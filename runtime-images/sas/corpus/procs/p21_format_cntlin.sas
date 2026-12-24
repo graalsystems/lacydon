@@ -3,7 +3,7 @@
    tables: WORK.F
    construct: PROC FORMAT CNTLIN= (FMTNAME, START, END, LABEL, TYPE, HLO)
 */
-/* Formats construits depuis une table de référence (forme courante : un référentiel importé d'un fichier). */
+/* Formats built from a reference table (common form: reference data imported from a file). */
 data ctl;
   length fmtname $8 start $10 end $10 label $20 type $1 hlo $1;
   fmtname = 'TRANCHE'; type = 'N';

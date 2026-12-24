@@ -13,13 +13,13 @@ import lombok.Data;
 
 import java.io.Serializable;
 
-/** Le corps de {@code POST /jobs/{jobId}/previews} (F2.4). */
+/** The body of {@code POST /jobs/{jobId}/previews} (F2.4). */
 @Data
 public class LowCodePreviewRequest implements Serializable {
-    /** L'étape du DAG à apercevoir (id de tâche). */
+    /** The DAG step to preview (task id). */
     private String task;
-    /** Lignes, 1 à 500 (défaut 100). */
+    /** Rows, 1 to 500 (default 100). */
     private Integer limit;
-    /** L'infrastructure du run ; absente : celle du dernier run du job. */
+    /** The run's infrastructure; absent: that of the job's last run. */
     private String infrastructureId;
 }

@@ -23,22 +23,22 @@ import {
 import { NODE_WIDTH } from './workflow-graph';
 
 /**
- * Un nœud d'étape, partagé par l'éditeur (problèmes signalés) et la page d'un run (statut). La couleur
- * n'est jamais seule : le statut a sa pastille (icône + libellé), un problème son icône.
+ * A step node, shared by the editor (problems flagged) and the page of a run (status). Color
+ * is never alone: the status has its badge (icon + label), a problem its icon.
  */
 export type StepNodeData = {
   task: ContractTask;
   problems?: number;
   status?: RunStatus;
-  /** Résumé d'un éventail sur la page d'un run (« 3 éléments »). */
+  /** Summary of a fan-out on the run page ("3 elements"). */
   detail?: string;
-  /** Une approbation qui attend une décision. */
+  /** An approval awaiting a decision. */
   waiting?: boolean;
-  /** Lecture (résumé, run) : le job ou le workflow que l'étape lance, affiché par son NOM (règle 21). */
+  /** Reading (summary, run): the job or workflow the step launches, shown by its NAME (rule 21). */
   reference?: { tenantId: string; projectId: string; target: StepTarget };
-  /** Lecture : la page où mène l'étape (son job, son workflow, ou le run lancé) et le libellé du lien. */
+  /** Reading: the page where the step leads (its job, its workflow, or the launched run) and the link label. */
   link?: { href: string; label: string };
-  /** Les connexions que l'étape lit et écrit (pastilles, `step-io.ts`), quand elles sont connues. */
+  /** The connections the step reads and writes (chips, `step-io.ts`), when known. */
   io?: StepIo;
 };
 export type StepFlowNode = Node<StepNodeData, 'step'>;
@@ -82,7 +82,7 @@ export function StepNode({ data, selected }: NodeProps<StepFlowNode>) {
       data-highlight={highlight}
     >
       <Handle type="target" position={Position.Left} />
-      {/* Hauteur FIXE (`STEP_HEADER_HEIGHT` de `graph-layout.ts`) : une ligne de nom, une ligne de cible. */}
+      {/* FIXED height (`STEP_HEADER_HEIGHT` of `graph-layout.ts`): one name line, one target line. */}
       <div className="flex h-13 items-center gap-2 px-3">
         <span
           className={cn(
@@ -93,7 +93,7 @@ export function StepNode({ data, selected }: NodeProps<StepFlowNode>) {
           <Icon className="size-3.5" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          {/* 14 px (lisible au zoom d'ajustement, 2026-11-08) sur une ligne ; le nom entier en infobulle. */}
+          {/* 14 px (readable at the fit zoom, 2026-11-08) on one line; the full name as tooltip. */}
           <div
             className="truncate text-sm leading-5 font-medium text-foreground"
             title={task.name || undefined}
@@ -120,7 +120,7 @@ export function StepNode({ data, selected }: NodeProps<StepFlowNode>) {
           </div>
         </div>
         {data.link && (
-          // Un vrai lien (clavier, clic du milieu) ; `nodrag nopan` : le presser ne déplace pas le graphe.
+          // A real link (keyboard, middle click); `nodrag nopan`: pressing it does not move the graph.
           <Link
             to={data.link.href}
             draggable={false}

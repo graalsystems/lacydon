@@ -31,12 +31,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   <li>{@code me/*} (client-config, certificate): {@code me} per (tenant, {@code sub}) — an authenticated human;</li>
  *   <li>the anonymous KKDCP relay: {@code proxyPerClient} per client address ({@code X-Real-IP}, never
  *       {@code X-Forwarded-For[0]}, rule 10; an IPv6 by its /56 — a subscriber holds at least that much; without it a
- *       single « unidentified » bucket); then {@code proxyPerUser} per KNOWN {@code proxyId} of a user (revue de DK1,
- *       2026-12-06 : one {@code proxyId} per user) and {@code proxyPerKdc} per KDC (all its users together), and
+ *       single "unidentified" bucket); then {@code proxyPerUser} per KNOWN {@code proxyId} of a user (DK1 review,
+ *       2026-12-06: one {@code proxyId} per user) and {@code proxyPerKdc} per KDC (all its users together), and
  *       {@code proxyPerFormerKdcKey} per KDC for its FORMER {@code proxyId} (second review of DK1, 2026-12-07: a budget
  *       of its own, outside {@code proxyPerKdc} — a few addresses that send TGS-REQ by that key no longer exhaust the
  *       budget of the KDC's users), and {@code proxyGlobal} for
- *       the UNKNOWN or malformed ones of the replica (revue KG2c n° 2 : a sweep of random ids never eats the budget of
+ *       the UNKNOWN or malformed ones of the replica (KG2c review no. 2: a sweep of random ids never eats the budget of
  *       the tenants that use their KDC). 128 random bits are not guessed: the different thresholds tell nothing a 200 does
  *       not tell already.</li>
  * </ul>

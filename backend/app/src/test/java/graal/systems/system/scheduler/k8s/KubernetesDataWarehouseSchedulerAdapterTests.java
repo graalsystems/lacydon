@@ -42,9 +42,9 @@ public class KubernetesDataWarehouseSchedulerAdapterTests {
 
     private final FreemarkerRenderer freemarkerRenderer = new FreemarkerRenderer(Optional.empty());
 
-    // fabric8 7 a supprime KubernetesServer, qui etait une @Rule JUnit 4 ; le remplacant publie
-    // en 8.0.0 est KubernetesMockServer, dont le cycle de vie se pilote a la main
-    // (init() / destroy()) et qui fabrique les clients avec createClient() et non getClient().
+    // fabric8 7 removed KubernetesServer, which was a JUnit 4 @Rule; the replacement published
+    // in 8.0.0 is KubernetesMockServer, whose lifecycle is driven by hand
+    // (init() / destroy()) and which creates clients with createClient() and not getClient().
     public final KubernetesMockServer server = new KubernetesMockServer(false);
 
     @BeforeEach

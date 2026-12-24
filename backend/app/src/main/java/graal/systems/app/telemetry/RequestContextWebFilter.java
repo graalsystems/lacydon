@@ -34,28 +34,28 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Le contexte d'une requête dans CHAQUE ligne de journal qu'elle produit : le MDC porte {@value #TENANT_ID},
- * {@value #PRINCIPAL_TYPE}, {@value #PRINCIPAL_ID}, {@value #PROJECT_ID} (s'il est dans le chemin) et
- * {@value #ROUTE} (le gabarit du contrat, {@code /api/v1/jobs/{jobId}}), à côté du {@code traceId} et du
- * {@code spanId} que pose Micrometer Tracing. En format structuré ({@code GRAAL_LOG_FORMAT=ecs}…), ce sont
- * des champs de la ligne JSON : Loki filtre par locataire sans analyser le texte.
+ * The context of a request in EVERY log line it produces: the MDC carries {@value #TENANT_ID},
+ * {@value #PRINCIPAL_TYPE}, {@value #PRINCIPAL_ID}, {@value #PROJECT_ID} (if it is in the path) and
+ * {@value #ROUTE} (the contract template, {@code /api/v1/jobs/{jobId}}), next to the {@code traceId} and the
+ * {@code spanId} set by Micrometer Tracing. In structured format ({@code GRAAL_LOG_FORMAT=ecs}…), these are
+ * fields of the JSON line: Loki filters by tenant without parsing the text.
  *
- * <h2>Comment le MDC suit la requête</h2>
- * <p>Le MDC est un {@code ThreadLocal}, et une requête WebFlux change de fil à chaque saut (boucle Netty,
- * connexion R2DBC, {@code boundedElastic}…). Les valeurs vivent donc dans le CONTEXTE Reactor, sous la clé
- * de {@link Slf4jThreadLocalAccessor} ; avec {@code spring.reactor.context-propagation: auto}
- * ({@code application.yml}), Reactor les recopie dans le MDC du fil qui exécute chaque opérateur, et les
- * retire en sortant. L'accesseur est enregistré une fois dans le {@link ContextRegistry} global.</p>
+ * <h2>How the MDC follows the request</h2>
+ * <p>The MDC is a {@code ThreadLocal}, and a WebFlux request changes thread at every hop (Netty loop,
+ * R2DBC connection, {@code boundedElastic}…). The values therefore live in the Reactor CONTEXT, under the key
+ * of {@link Slf4jThreadLocalAccessor}; with {@code spring.reactor.context-propagation: auto}
+ * ({@code application.yml}), Reactor copies them into the MDC of the thread that runs each operator, and
+ * removes them on the way out. The accessor is registered once in the global {@link ContextRegistry}.</p>
  *
- * <h2>Ce qui n'y entre jamais (RGPD)</h2>
- * <p>{@value #PRINCIPAL_ID} est l'identifiant sous lequel le RBAC vérifie l'appelant (identifiant graal de
- * l'utilisateur, ou {@code azp} d'un client machine) : jamais un nom d'utilisateur, jamais une adresse de
- * courriel. Ni jeton, ni corps, ni query.</p>
+ * <h2>What never goes in (GDPR)</h2>
+ * <p>{@value #PRINCIPAL_ID} is the identifier under which RBAC checks the caller (graal identifier of
+ * the user, or {@code azp} of a machine client): never a user name, never an e-mail
+ * address. No token, no body, no query.</p>
  *
- * <p>Ordre {@value #ORDER} : juste après la chaîne de sécurité ({@code WebFilterChainProxy}, -100), qui a
- * authentifié l'appelant ; avant le journal d'audit (0). Les {@code WebExceptionHandler} s'exécutent HORS de
- * la chaîne des filtres, donc hors de ce contexte : le gestionnaire des erreurs relit les mêmes valeurs dans
- * l'attribut {@value #ATTRIBUTE} de l'échange ({@link #withMdc}).</p>
+ * <p>Order {@value #ORDER}: right after the security chain ({@code WebFilterChainProxy}, -100), which
+ * authenticated the caller; before the audit log (0). The {@code WebExceptionHandler}s run OUTSIDE
+ * the filter chain, hence outside this context: the error handler re-reads the same values from
+ * the {@value #ATTRIBUTE} attribute of the exchange ({@link #withMdc}).</p>
  */
 @Component
 public class RequestContextWebFilter implements WebFilter, Ordered {
@@ -77,7 +77,7 @@ public class RequestContextWebFilter implements WebFilter, Ordered {
 
     private final AuditRoutes routes = AuditRoutes.fromContract();
 
-    /** Idempotent : un second enregistrement remplace le premier (même clé). */
+    /** Idempotent: a second registration replaces the first (same key). */
     static void registerMdcAccessor() {
         ContextRegistry.getInstance().registerThreadLocalAccessor(new Slf4jThreadLocalAccessor(KEYS.toArray(String[]::new)));
     }
@@ -90,7 +90,7 @@ public class RequestContextWebFilter implements WebFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         return ReactiveSecurityContextHolder.getContext()
-                // Une route publique peut porter un contexte SANS authentification : jamais un map vers null.
+                // A public route can carry a context WITHOUT authentication: never a map to null.
                 .flatMap(security -> Mono.justOrEmpty(security.getAuthentication()))
                 .map(Optional::of)
                 .defaultIfEmpty(Optional.empty())
@@ -104,7 +104,7 @@ public class RequestContextWebFilter implements WebFilter, Ordered {
                 });
     }
 
-    /** Les entrées du MDC de la requête ; une valeur absente n'est pas écrite. */
+    /** The MDC entries of the request; an absent value is not written. */
     Map<String, String> describe(ServerHttpRequest request, Authentication authentication) {
         Map<String, String> mdc = new LinkedHashMap<>();
         if (authentication instanceof InternalAuthentication internal) {
@@ -112,7 +112,7 @@ public class RequestContextWebFilter implements WebFilter, Ordered {
             put(mdc, PRINCIPAL_TYPE, internal.getType() == null ? null : internal.getType().name());
             put(mdc, PRINCIPAL_ID, AbstractRbacService.principalIdOf(internal));
         } else if (authentication instanceof SignatureAuthenticationToken) {
-            // Un appareil signé : son locataire a été vérifié par la chaîne de sécurité depuis X-Tenant.
+            // A signed device: its tenant was verified by the security chain from X-Tenant.
             put(mdc, TENANT_ID, request.getHeaders().getFirst("X-Tenant"));
             put(mdc, PRINCIPAL_TYPE, "DEVICE");
         }
@@ -136,8 +136,8 @@ public class RequestContextWebFilter implements WebFilter, Ordered {
     }
 
     /**
-     * Exécute {@code action} avec le MDC de la requête posé sur le fil courant, puis rend au MDC son état
-     * d'avant. Pour le code qui s'exécute hors de la chaîne des filtres (gestionnaires d'erreurs).
+     * Runs {@code action} with the request's MDC set on the current thread, then restores the MDC to its previous
+     * state. For code that runs outside the filter chain (error handlers).
      */
     public static void withMdc(ServerWebExchange exchange, Runnable action) {
         Map<String, String> mdc = exchange.getAttribute(ATTRIBUTE);

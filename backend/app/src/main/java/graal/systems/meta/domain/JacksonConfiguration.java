@@ -21,17 +21,17 @@ import org.springframework.context.annotation.Configuration;
 public class JacksonConfiguration {
 
     /**
-     * S1 : en Jackson 3, {@code ObjectMapper} est immuable — plus de {@code registerModule},
-     * {@code addMixIn} ni {@code enable}. La configuration passe par le constructeur de mapper,
-     * exposé par Boot 4 sous la forme d'un {@link JsonMapperBuilderCustomizer}. L'ancien
-     * {@code @PostConstruct} qui mutait le bean {@code ObjectMapper} partagé n'a plus d'équivalent.
+     * S1: in Jackson 3, {@code ObjectMapper} is immutable — no more {@code registerModule},
+     * {@code addMixIn} or {@code enable}. Configuration goes through the mapper builder,
+     * exposed by Boot 4 as a {@link JsonMapperBuilderCustomizer}. The old
+     * {@code @PostConstruct} that mutated the shared {@code ObjectMapper} bean has no equivalent any more.
      */
     /**
-     * S2 : nomme par service (metaJsonMapperBuilderCustomizer) et non plus
-     * {@code graalJsonMapperBuilderCustomizer}. Les neuf services enregistrent chacun LEURS
-     * mixins sur le constructeur de mapper partage : les neuf beans doivent coexister. Avec le
-     * meme nom, huit disparaissaient — le demarrage de {@code app} echouait sur
-     * {@code BeanDefinitionOverrideException}, ce qui est la bonne facon d'echouer.
+     * S2: named per service (metaJsonMapperBuilderCustomizer) and no longer
+     * {@code graalJsonMapperBuilderCustomizer}. The nine services each register THEIR
+     * mixins on the shared mapper builder: the nine beans must coexist. With the
+     * same name, eight disappeared — the startup of {@code app} failed on
+     * {@code BeanDefinitionOverrideException}, which is the right way to fail.
      */
     @Bean
     public JsonMapperBuilderCustomizer metaJsonMapperBuilderCustomizer() {

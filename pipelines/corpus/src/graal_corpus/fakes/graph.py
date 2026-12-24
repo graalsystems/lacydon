@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Faux Microsoft Graph (SharePoint) sur `httpx.MockTransport`."""
+"""Fake Microsoft Graph (SharePoint) on `httpx.MockTransport`."""
 
 from __future__ import annotations
 
@@ -166,7 +166,7 @@ class FakeGraph:
     def set_perms(
         self, drive: str, item_id: str, perms: list[dict[str, Any]] | None
     ) -> None:
-        """Change des droits SANS changer le contenu ni la version : le delta ne le voit pas."""
+        """Changes rights WITHOUT changing the content or the version: the delta does not see it."""
         self.items[drive][item_id]["perms"] = perms
 
     def delete(self, drive: str, item_id: str) -> None:
@@ -215,7 +215,7 @@ class FakeGraph:
             return httpx.Response(status, content=body)
         return httpx.Response(status, json=body)
 
-    # Calcul des droits --------------------------------------------------------------------
+    # Permission computation ---------------------------------------------------------------
 
     def effective(self, drive: str, item_id: str) -> list[dict[str, Any]]:
         items = self.items[drive]
@@ -229,7 +229,7 @@ class FakeGraph:
         return [{**p, "inheritedFrom": {"id": parent}} for p in inherited]
 
     def gone(self, drive: str, item_id: str) -> bool:
-        """Absent, supprimé, ou sous un dossier supprimé (le Graph réel répond 404 à ses enfants)."""
+        """Absent, deleted, or under a deleted folder (the real Graph answers 404 for its children)."""
         items = self.items.get(drive, {})
         current: str | None = item_id
         while current is not None:
@@ -313,7 +313,7 @@ class FakeGraph:
         parent: str | None = None,
         name: str | None = None,
     ) -> None:
-        """Déplace ou renomme : seul l'élément revient dans le delta, pas ses descendants."""
+        """Moves or renames: only the item comes back in the delta, not its descendants."""
         item = self.items[drive][item_id]
         item["parent"] = parent or item["parent"]
         item["name"] = name or item["name"]
@@ -329,7 +329,7 @@ class FakeGraph:
         return 200, item["content"]
 
     def _h_item(self, m: Any, params: dict[str, str]) -> tuple[int, Any]:
-        """`GET /drives/{d}/items/{id}` : l'existence seule (`$select=id`)."""
+        """`GET /drives/{d}/items/{id}`: existence alone (`$select=id`)."""
         if self.gone(m.group(1), m.group(2)):
             return 404, {"error": {"code": "itemNotFound"}}
         return 200, {"id": m.group(2)}

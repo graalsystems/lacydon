@@ -23,19 +23,19 @@ import java.util.Optional;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * Les tables {@code s_system} de l'edge (changelog {@code job-updates-1.20-edge}) : boîte d'envoi,
- * idempotence des événements, journaux envoyés, services voulus, codes d'enrôlement, présence.
+ * The edge {@code s_system} tables (changelog {@code job-updates-1.20-edge}): outbox,
+ * event idempotence, sent logs, wanted services, enrollment codes, presence.
  *
- * <p>Chaque écriture qui doit être UNIQUE à deux répliques l'est par la base, en UNE instruction :
- * {@code FOR UPDATE SKIP LOCKED} + bail pour la publication, clé primaire pour l'idempotence,
- * {@code DELETE … RETURNING} pour le code à usage unique, une CTE pour la génération de l'état désiré.</p>
+ * <p>Every write that must be UNIQUE with two replicas is made so by the database, in ONE statement:
+ * {@code FOR UPDATE SKIP LOCKED} + lease for publication, primary key for idempotence,
+ * {@code DELETE … RETURNING} for the single-use code, a CTE for the generation of the desired state.</p>
  */
 public class EdgeStore {
 
     public static final String QUEUED = "queued";
     public static final String SENT = "sent";
     public static final String EXPIRED = "expired";
-    /** Une commande {@code run} retirée avant sa publication (le run a été tué) : jamais envoyée. */
+    /** A {@code run} command withdrawn before its publication (the run was killed): never sent. */
     public static final String WITHDRAWN = "withdrawn";
 
     private final DatabaseClient db;
@@ -53,9 +53,9 @@ public class EdgeStore {
         return value == null ? null : value.toInstant();
     }
 
-    // ── boîte d'envoi ───────────────────────────────────────────────────────────────────────────
+    // ── outbox ───────────────────────────────────────────────────────────────────────────
 
-    /** Une ligne de {@code s_system.device_message} telle que l'éditeur la publie. */
+    /** A row of {@code s_system.device_message} as the publisher publishes it. */
     public record Outgoing(String id, String tenantId, String deviceId, String kind, String runId, String jobId,
                            String payload, Instant notAfter, int attempts, Instant created) {
     }
@@ -79,7 +79,7 @@ public class EdgeStore {
                 .then();
     }
 
-    /** Le run est écrit : ses commandes retenues partent tout de suite. */
+    /** The run is written: its held commands go out right away. */
     public Mono<Long> release(String tenantId, String runId, Instant now) {
         return this.db.sql("update s_system.device_message set available_at = :now, updated = :now"
                         + " where tenant_id = :tenant_id and run_id = :run_id and state = 'queued' and available_at > :now")
@@ -90,10 +90,10 @@ public class EdgeStore {
     }
 
     /**
-     * Prend au plus {@code limit} commandes à publier, pour {@code lease} : UNE seule réplique les voit
-     * ({@code FOR UPDATE SKIP LOCKED}, puis le bail). Une commande d'un device dont une autre commande
-     * est en vol chez une autre réplique attend (l'ordre d'un device est conservé, §2). Une commande
-     * {@code run} échue n'est plus publiée : {@link #expireUnacknowledged} la clôt.
+     * Takes at most {@code limit} commands to publish, for {@code lease}: ONE replica only sees them
+     * ({@code FOR UPDATE SKIP LOCKED}, then the lease). A command of a device that has another command
+     * in flight at another replica waits (a device's order is preserved, §2). An expired
+     * {@code run} command is no longer published: {@link #expireUnacknowledged} closes it.
      */
     public Mono<List<Outgoing>> claim(Instant now, java.time.Duration lease, int limit) {
         return this.db.sql("""
@@ -104,7 +104,7 @@ public class EdgeStore {
                                 where c.state = 'queued' and c.available_at <= :now
                                   and (c.lease_until is null or c.lease_until < :now)
                                   and (c.not_after is null or c.not_after > :now)
-                                  -- Dette 61 : rien ne part vers un device supprimé (commande remise en file après sa révocation).
+                                  -- Debt 61: nothing is sent to a deleted device (command requeued after its revocation).
                                   and exists (select 1 from s_system.device d where d.id = c.device_id)
                                   and not exists (select 1 from s_system.device_message o
                                                    where o.device_id = c.device_id and o.state = 'queued'
@@ -139,7 +139,7 @@ public class EdgeStore {
                 .fetch().rowsUpdated();
     }
 
-    /** Broker absent : la commande repart plus tard (reprise), sans bail. */
+    /** Broker absent: the command goes later (retry), without a lease. */
     public Mono<Long> retryLater(String id, Instant next, Instant now) {
         return this.db.sql("update s_system.device_message set lease_until = null, available_at = :next, updated = :now"
                         + " where id = :id and state = 'queued'")
@@ -149,7 +149,7 @@ public class EdgeStore {
                 .fetch().rowsUpdated();
     }
 
-    /** Une commande qu'on ne peut pas publier (désirée sans device) : close, avec sa raison. */
+    /** A command that cannot be published (desired without a device): closed, with its reason. */
     public Mono<Long> abandon(String id, String reason, Instant now) {
         return this.db.sql("update s_system.device_message set state = 'expired', reason = :reason, lease_until = null, updated = :now"
                         + " where id = :id and state = 'queued'")
@@ -159,7 +159,7 @@ public class EdgeStore {
                 .fetch().rowsUpdated();
     }
 
-    /** La commande {@code run} d'un run, si elle n'a JAMAIS été publiée ni n'est en vol : retirée. */
+    /** The {@code run} command of a run, if it has NEVER been published and is not in flight: withdrawn. */
     public Mono<Boolean> withdrawRun(String tenantId, String runId, Instant now) {
         return this.db.sql("update s_system.device_message set state = 'withdrawn', reason = 'RUN_KILLED', updated = :now"
                         + " where tenant_id = :tenant_id and run_id = :run_id and kind = 'run' and state = 'queued'"
@@ -171,7 +171,7 @@ public class EdgeStore {
                 .map(n -> n > 0);
     }
 
-    /** Ce que l'{@code ack} d'un device a acquitté : sa commande, si elle était encore en attente. */
+    /** What a device's {@code ack} acknowledged: its command, if it was still pending. */
     public record Acked(String kind, String runId, String jobId) {
     }
 
@@ -196,8 +196,8 @@ public class EdgeStore {
     }
 
     /**
-     * Les commandes {@code run} restées sans acquittement au-delà de {@code not_after} + marge : closes
-     * ({@code expired}), UNE fois, par une seule réplique ; le run passe {@code failed} ({@code RUN_EXPIRED}).
+     * The {@code run} commands left unacknowledged beyond {@code not_after} + margin: closed
+     * ({@code expired}), ONCE, by a single replica; the run goes {@code failed} ({@code RUN_EXPIRED}).
      */
     public Flux<Expired> expireUnacknowledged(Instant limit, Instant now, int max) {
         return this.db.sql("""
@@ -219,7 +219,7 @@ public class EdgeStore {
                 .all();
     }
 
-    /** L'état de livraison d'une commande (tests, console à venir). */
+    /** The delivery state of a command (tests, upcoming console). */
     public Mono<String> state(String messageId) {
         return this.db.sql("select state from s_system.device_message where id = :id")
                 .bind("id", messageId)
@@ -227,12 +227,12 @@ public class EdgeStore {
                 .one();
     }
 
-    // ── état désiré ─────────────────────────────────────────────────────────────────────────────
+    // ── desired state ─────────────────────────────────────────────────────────────────────────────
 
     /**
-     * Ajoute (ou remplace) un service voulu, AVANCE la génération du device et range une commande
-     * {@code desired} : une seule instruction, donc atomique — deux changements concurrents donnent
-     * deux générations distinctes.
+     * Adds (or replaces) a wanted service, ADVANCES the device's generation and stores a
+     * {@code desired} command: a single statement, hence atomic — two concurrent changes give
+     * two distinct generations.
      */
     public Mono<Long> addService(String tenantId, String deviceId, String runId, String jobId, String spec, String messageId,
                                  Instant availableAt, Instant now) {
@@ -263,7 +263,7 @@ public class EdgeStore {
                 .one();
     }
 
-    /** Retire un service voulu (run tué) ; même atomicité. Vide si ce run n'était pas un service. */
+    /** Removes a wanted service (killed run); same atomicity. Empty if this run was not a service. */
     public Mono<Long> removeService(String tenantId, String deviceId, String runId, String messageId, Instant now) {
         return this.db.sql("""
                         with s as (
@@ -287,7 +287,7 @@ public class EdgeStore {
                 .one();
     }
 
-    /** Une commande {@code desired} en réponse à une {@code presence} en retard, sauf s'il y en a déjà une en attente. */
+    /** A {@code desired} command in response to a late {@code presence}, unless one is already pending. */
     public Mono<Long> enqueueDesiredIfNone(String tenantId, String deviceId, String messageId, Instant now) {
         return this.db.sql("""
                         insert into s_system.device_message
@@ -309,7 +309,7 @@ public class EdgeStore {
     public record Desired(long generation, List<Service> services) {
     }
 
-    /** L'état désiré COMPLET d'un device, lu en une instruction (un seul instantané : génération et services). */
+    /** The COMPLETE desired state of a device, read in one statement (a single snapshot: generation and services). */
     public Mono<Desired> desired(String tenantId, String deviceId) {
         return this.db.sql("""
                         select d.desired_generation, s.run_id, s.spec
@@ -347,9 +347,9 @@ public class EdgeStore {
                 .defaultIfEmpty(Boolean.FALSE);
     }
 
-    // ── événements reçus ────────────────────────────────────────────────────────────────────────
+    // ── received events ────────────────────────────────────────────────────────────────────────
 
-    /** Idempotence (§4) : {@code true} si CET événement est vu pour la première fois (clé (device, id)). */
+    /** Idempotence (§4): {@code true} if THIS event is seen for the first time (key (device, id)). */
     public Mono<Boolean> claimEvent(String tenantId, String deviceId, String eventId, String kind, Instant now) {
         return this.db.sql("insert into s_system.device_event (device_id, id, tenant_id, kind, received_at)"
                         + " values (:device_id, :id, :tenant_id, :kind, :now) on conflict do nothing")
@@ -362,7 +362,7 @@ public class EdgeStore {
                 .map(n -> n > 0);
     }
 
-    /** Le traitement a échoué (base indisponible) : l'événement redevient « jamais vu », le broker le redonne. */
+    /** The processing failed (database unavailable): the event becomes "never seen" again, the broker redelivers it. */
     public Mono<Void> forgetEvent(String deviceId, String eventId) {
         return this.db.sql("delete from s_system.device_event where device_id = :device_id and id = :id")
                 .bind("device_id", deviceId)
@@ -370,7 +370,7 @@ public class EdgeStore {
                 .then();
     }
 
-    /** {@code presence} : en ligne / hors ligne, vu maintenant, version de l'agent ; rend la génération voulue. */
+    /** {@code presence}: online / offline, seen now, agent version; returns the wanted generation. */
     public Mono<Long> presence(String tenantId, String deviceId, boolean online, String agentVersion, Instant now) {
         return this.db.sql("""
                         update s_system.device
@@ -388,8 +388,8 @@ public class EdgeStore {
     }
 
     /**
-     * Le run désigné par un événement, avec son job, son projet et son device ; {@code endedAt} : quand il
-     * est devenu terminal ({@code finished_at}, à défaut sa dernière écriture), {@code null} s'il ne l'est pas.
+     * The run designated by an event, with its job, its project and its device; {@code endedAt}: when it
+     * became terminal ({@code finished_at}, failing that its last write), {@code null} if it is not.
      */
     public record RunRef(String runId, String jobId, String projectId, String deviceId, String status, Instant endedAt) {
         public RunRef(String runId, String jobId, String projectId, String deviceId, String status) {
@@ -414,16 +414,16 @@ public class EdgeStore {
                 .one();
     }
 
-    /** Ce que la révocation d'un device a retiré, et ses runs restés ouverts (à faire échouer). */
+    /** What the revocation of a device withdrew, and its runs left open (to be failed). */
     public record Revoked(long messages, long services, List<RunRef> openRuns) {
     }
 
     /**
-     * Dette 61 : un device supprimé ne reçoit plus rien. Ses commandes en attente (jamais publiées ni en vol)
-     * sont retirées ({@code DEVICE_REVOKED}), son état désiré vidé ; ses runs non terminés sont rendus pour que
-     * l'appelant les fasse échouer par {@link EdgeRunEvents} (mêmes effets que tout échec : notifications,
-     * déclencheurs, usage). Sa connexion OUVERTE est fermée à part ({@link EdgeBrokerConnections}) : le plugin
-     * MQTT ne redemande pas au hook un droit de sujet déjà accordé (mesuré sur dev le 2026-10-23).
+     * Debt 61: a deleted device receives nothing anymore. Its pending commands (never published nor in flight)
+     * are withdrawn ({@code DEVICE_REVOKED}), its desired state emptied; its unfinished runs are returned so that
+     * the caller fails them through {@link EdgeRunEvents} (same effects as any failure: notifications,
+     * triggers, usage). Its OPEN connection is closed separately ({@link EdgeBrokerConnections}): the MQTT
+     * plugin does not ask the hook again for a topic permission already granted (measured on dev on 2026-10-23).
      */
     public Mono<Revoked> revokeDevice(String tenantId, String deviceId, Instant now) {
         Mono<Long> messages = this.db.sql("update s_system.device_message set state = 'withdrawn', reason = 'DEVICE_REVOKED', updated = :now"
@@ -452,7 +452,7 @@ public class EdgeStore {
         return messages.flatMap(m -> services.flatMap(s -> runs.map(r -> new Revoked(m, s, r))));
     }
 
-    /** Le locataire d'un device (le broker ne donne que l'identifiant du device, §5). */
+    /** The tenant of a device (the broker only gives the device's id, §5). */
     public Mono<String> deviceTenant(String deviceId) {
         return this.db.sql("select tenant_id from s_system.device where id = :id")
                 .bind("id", deviceId)
@@ -460,12 +460,12 @@ public class EdgeStore {
                 .first();
     }
 
-    // ── jetons broker ───────────────────────────────────────────────────────────────────────────
+    // ── tokens broker ───────────────────────────────────────────────────────────────────────────
 
     /**
-     * Le nonce d'un jeton broker (§5) : {@code true} à sa première présentation, et aux suivantes tant
-     * qu'elles restent dans la fenêtre ({@code firstSeen ≥ windowStart}) et sous {@code maxUses} — une seule
-     * instruction, donc juste à deux répliques. {@code false} ensuite : un jeton rejoué.
+     * The nonce of a broker token (§5): {@code true} on its first presentation, and on the following ones as long
+     * as they stay within the window ({@code firstSeen ≥ windowStart}) and under {@code maxUses} — a single
+     * statement, hence correct with two replicas. {@code false} afterwards: a replayed token.
      */
     public Mono<Boolean> claimBrokerNonce(String deviceId, String nonce, Instant now, Instant windowStart, int maxUses, Instant expiresAt) {
         return this.db.sql("""
@@ -486,7 +486,7 @@ public class EdgeStore {
                 .hasElements();
     }
 
-    // ── journaux envoyés ────────────────────────────────────────────────────────────────────────
+    // ── sent logs ────────────────────────────────────────────────────────────────────────
 
     public record LogLine(Instant at, String stream, String line) {
     }
@@ -494,7 +494,7 @@ public class EdgeStore {
     public record StoredLine(long id, Instant at, String stream, String line) {
     }
 
-    /** Ce qu'un run a déjà gardé : lignes et OCTETS (UTF-8 du texte des lignes), pour les plafonds. */
+    /** What a run has already kept: lines and BYTES (UTF-8 of the line text), for the ceilings. */
     public record LogUsage(long lines, long bytes) {
     }
 
@@ -512,17 +512,17 @@ public class EdgeStore {
         return value instanceof Number n ? n.longValue() : 0L;
     }
 
-    /** Lignes déjà gardées pour un run (plafond). */
+    /** Lines already kept for a run (ceiling). */
     public Mono<Long> logCount(String tenantId, String runId) {
         return logUsage(tenantId, runId).map(LogUsage::lines);
     }
 
-    /** Lignes par instruction : 5 paramètres par ligne, loin de la borne de 65 535 du protocole PostgreSQL. */
+    /** Rows per statement: 5 parameters per row, far from the PostgreSQL protocol bound of 65,535. */
     static final int LOG_ROWS_PER_INSERT = 500;
 
     /**
-     * Ajoute un lot PAR LOTS d'instructions (une par {@value #LOG_ROWS_PER_INSERT} lignes, pas une par
-     * ligne) ; un {@code (run, seq, idx)} déjà vu est ignoré. Rend le nombre de lignes écrites.
+     * Adds a batch BY BATCHES of statements (one per {@value #LOG_ROWS_PER_INSERT} lines, not one per
+     * line); a {@code (run, seq, idx)} already seen is ignored. Returns the number of lines written.
      */
     public Mono<Long> appendLogs(String tenantId, String deviceId, String runId, long seq, List<LogLine> lines) {
         return appendLogs(tenantId, deviceId, runId, seq, lines, java.time.Instant.now());
@@ -542,7 +542,7 @@ public class EdgeStore {
                         if (i > from) {
                             sql.append(", ");
                         }
-                        // idx est un entier calculé ici, jamais une entrée : en littéral.
+                        // idx is an integer computed here, never an input: as a literal.
                         sql.append("(:tenant_id, :device_id, :run_id, :seq, ").append(i)
                                 .append(", :at").append(i).append(", :stream").append(i).append(", :line").append(i).append(", :received_at)");
                     }
@@ -563,7 +563,7 @@ public class EdgeStore {
                 .reduce(0L, Long::sum);
     }
 
-    /** Une page de journal, dans l'ordre d'arrivée, après le curseur {@code afterId}. */
+    /** A page of log, in order of arrival, after the cursor {@code afterId}. */
     public Flux<StoredLine> logs(String tenantId, String runId, long afterId, int limit) {
         return this.db.sql("""
                         select id, at, stream, line from s_system.device_run_log
@@ -578,7 +578,7 @@ public class EdgeStore {
                 .all();
     }
 
-    // ── codes d'enrôlement ──────────────────────────────────────────────────────────────────────
+    // ── enrollment codes ──────────────────────────────────────────────────────────────────────
 
     public record Code(String tenantId, String enrollmentId, Instant expiresAt) {
     }
@@ -601,7 +601,7 @@ public class EdgeStore {
                 .one();
     }
 
-    /** Usage unique : {@code DELETE … RETURNING} — de deux enrôlements simultanés du même code, un seul gagne. */
+    /** Single use: {@code DELETE … RETURNING} — of two simultaneous enrollments of the same code, only one wins. */
     public Mono<Boolean> consumeCode(String digest, Instant now) {
         return this.db.sql("delete from s_system.enrollment_code where digest = :digest and expires_at > :now returning digest")
                 .bind("digest", digest)
@@ -611,15 +611,15 @@ public class EdgeStore {
                 .hasElements();
     }
 
-    // ── ménage ──────────────────────────────────────────────────────────────────────────────────
+    // ── cleanup ──────────────────────────────────────────────────────────────────────────────────
 
     public Mono<Long> purge(Instant eventsBefore, Instant messagesBefore, Instant now) {
         return purge(eventsBefore, messagesBefore, messagesBefore, now);
     }
 
     /**
-     * Le ménage (rétention {@code graal.edge.retention}) : événements reçus (idempotence), codes échus,
-     * commandes closes, journaux envoyés (à leur heure de RÉCEPTION, pas celle du device).
+     * The cleanup (retention {@code graal.edge.retention}): received events (idempotence), expired codes,
+     * closed commands, sent logs (by their time of RECEIPT, not the device's).
      */
     public Mono<Long> purge(Instant eventsBefore, Instant messagesBefore, Instant logsBefore, Instant now) {
         return this.db.sql("delete from s_system.device_event where received_at < :before").bind("before", utc(eventsBefore)).fetch().rowsUpdated()

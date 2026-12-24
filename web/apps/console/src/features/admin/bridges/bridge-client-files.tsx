@@ -9,7 +9,7 @@ import { saveBlob } from '@/lib/download';
 import { YARN_METADATA, type ContractBridge } from './bridge-api';
 import { clientFiles, S3_FILE, s3Blob, TOKEN_FILE, tokenBlob, xmlBlob } from './bridge-files';
 
-/** Les commandes d'un poste client : code, pas texte d'interface (comme la commande d'un appareil). */
+/** The commands of a client workstation: code, not interface text (like the command of a device). */
 function usageCommands(bucket: string) {
   const target = bucket || '<bucket>';
   return [
@@ -23,11 +23,11 @@ function usageCommands(bucket: string) {
 }
 
 /**
- * Onglet « Fichiers client » d'un pont (ADR 0054) : les trois XML à poser dans `HADOOP_CONF_DIR`
- * et le fichier de jetons à désigner par `HADOOP_TOKEN_FILE_LOCATION`. Le fichier de jetons n'est
- * rendu par le serveur qu'à qui peut modifier le pont et utiliser son identité : sinon, l'écran le
- * dit au lieu de proposer un bouton. Les clés S3 du bucket (`graal-s3.env`) suivent le jeton, si
- * l'identité du pont y a droit : téléchargées, jamais affichées.
+ * "Client files" tab of a bridge (ADR 0054): the three XML files to put in `HADOOP_CONF_DIR`
+ * and the token file to designate with `HADOOP_TOKEN_FILE_LOCATION`. The server only returns the token
+ * file to whoever can modify the bridge and use its identity: otherwise, the screen says so
+ * instead of offering a button. The bucket's S3 keys (`graal-s3.env`) follow the token, if
+ * the bridge identity is entitled to them: downloaded, never displayed.
  */
 export function BridgeClientFiles({ bridge }: { bridge: ContractBridge }) {
   const { t } = useTranslation();

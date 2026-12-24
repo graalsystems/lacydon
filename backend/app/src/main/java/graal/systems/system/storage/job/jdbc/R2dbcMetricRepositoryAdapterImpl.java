@@ -42,28 +42,28 @@ import java.util.Optional;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * Les séries d'usage CPU et mémoire, lues dans {@code s_system.resource_usage} (ADR 0053), que
- * remplit {@code ResourceUsageSampler} à partir de l'API {@code metrics.k8s.io}.
+ * The CPU and memory usage series, read from {@code s_system.resource_usage} (ADR 0053), which
+ * {@code ResourceUsageSampler} fills from the {@code metrics.k8s.io} API.
  *
- * <p>Une série se calcule en deux temps : la somme des pods du périmètre à chaque relevé (un run Spark
- * ou un endpoint à trois répliques compte tous ses pods), puis la moyenne de ces sommes par pas
- * ({@code date_bin}), le pas étant celui de l'échantillonneur, allongé pour ne pas dépasser
- * {@link ResourceMetrics#MAX_POINTS} points. CPU en cœurs, mémoire en Mio.</p>
+ * <p>A series is computed in two stages: the sum of the pods of the scope at each sample (a Spark run
+ * or an endpoint with three replicas counts all its pods), then the average of those sums per step
+ * ({@code date_bin}), the step being that of the sampler, lengthened so as not to exceed
+ * {@link ResourceMetrics#MAX_POINTS} points. CPU in cores, memory in MiB.</p>
  *
- * <p>Toujours dans le locataire : chaque requête lie {@code tenant_id}. Le droit de lire le périmètre
- * est vérifié par le domaine, avant.</p>
+ * <p>Always within the tenant: every query binds {@code tenant_id}. The permission to read the scope
+ * is checked by the domain, beforehand.</p>
  *
- * <h2>Lecture mixte : relevés fins et cumul horaire (2026-10-19)</h2>
+ * <h2>Mixed read: fine samples and hourly rollup (2026-10-19)</h2>
  *
- * <p>Les relevés fins ne vivent que {@code graal.usage.retention.fine} (7 jours) ; au-delà, chaque
- * heure est lue dans {@code s_system.resource_usage_hourly} ({@code ResourceUsageRetention}). La
- * coupure est {@code least(heure(maintenant - fine), fin de la dernière heure cumulée)} : avant elle,
- * le cumul ; après, les relevés fins — une heure n'est jamais comptée deux fois, et un cumul en retard
- * ne fait pas de trou (on lit alors les relevés fins, que la purge n'a pas pu retirer : elle attend le
- * cumul). Les deux parts se fondent par pas en moyenne PONDÉRÉE par le nombre de relevés
- * ({@code sum / samples}), ce qui rend exactement la moyenne des relevés que donnait la seule table
- * fine. Un point venu du cumul porte {@code resolution = "hour"} ; un pas plus court que l'heure n'y
- * subdivise rien (un point par heure).</p>
+ * <p>Fine samples only live for {@code graal.usage.retention.fine} (7 days); beyond that, each
+ * hour is read from {@code s_system.resource_usage_hourly} ({@code ResourceUsageRetention}). The
+ * cut-off is {@code least(hour(now - fine), end of the last rolled-up hour)}: before it,
+ * the rollup; after it, the fine samples — an hour is never counted twice, and a late rollup
+ * leaves no gap (we then read the fine samples, which the purge could not remove: it waits for the
+ * rollup). The two parts merge per step as an average WEIGHTED by the number of samples
+ * ({@code sum / samples}), which gives exactly the average of the samples that the fine table alone
+ * gave. A point from the rollup carries {@code resolution = "hour"}; a step shorter than the hour
+ * subdivides nothing there (one point per hour).</p>
  */
 @Service
 public class R2dbcMetricRepositoryAdapterImpl implements MetricRepositoryAdapter, ResourceUsageRepositoryAdapter {
@@ -92,17 +92,17 @@ public class R2dbcMetricRepositoryAdapterImpl implements MetricRepositoryAdapter
         return instant.truncatedTo(ChronoUnit.HOURS);
     }
 
-    /** Le niveau du cumul horaire qui porte un périmètre : le nom de son genre, en minuscules. */
+    /** The level of the hourly rollup that carries a scope: the name of its kind, in lowercase. */
     static String scopeKind(MetricScope scope) {
         return scope.kind().name().toLowerCase(Locale.ROOT);
     }
 
-    /** L'identifiant du périmètre dans le cumul : vide pour le locataire entier. */
+    /** The ID of the scope in the rollup: empty for the whole tenant. */
     static String scopeKey(MetricScope scope) {
         return scope.kind() == MetricScope.Kind.TENANT ? "" : scope.id();
     }
 
-    /** La condition SQL d'un périmètre : liée en paramètre, jamais concaténée avec une valeur. */
+    /** The SQL condition of a scope: bound as a parameter, never concatenated with a value. */
     static String filter(MetricScope scope) {
         return switch (scope.kind()) {
             case RUN -> "scope_type = 'run' and scope_id = :scope_id";
@@ -202,15 +202,16 @@ public class R2dbcMetricRepositoryAdapterImpl implements MetricRepositoryAdapter
         return series(tenant, MetricScope.endpoint(endpoint.getId()), metric, from, to);
     }
 
-    // --- consommation mesurée (ADR 0089, taux d'utilisation) -----------------------------------
+    // --- measured consumption (ADR 0089, usage rate) ---------------------------------------
 
     /**
-     * La consommation de chaque périmètre, en une instruction : les périmètres arrivent en tableaux liés
-     * ({@code unnest … with ordinality}, jamais concaténés), relevés fins après la coupure, cumul horaire avant — la
-     * même coupure que {@link #sql}. Les sommes sont celles des LIGNES de pod (le cumul horaire somme déjà les pods de
-     * chaque relevé) : multipliées par le pas, elles donnent des cœurs-secondes et des octets-secondes. Une borne
-     * {@code from} dans une heure cumulée prend l'heure entière : à moins de 7 jours, le relevé fin est exact ; au-delà,
-     * le grain est l'heure.
+     * The consumption of each scope, in one statement: the scopes arrive as bound arrays
+     * ({@code unnest … with ordinality}, never concatenated), fine samples after the cut-off, hourly rollup before
+     * — the same cut-off as {@link #sql}. The sums are those of the pod ROWS (the hourly rollup already sums the
+     * pods of each sample): multiplied by the step, they give core-seconds and byte-seconds. A
+     * {@code from} bound within a rolled-up hour takes the whole hour: under 7 days, the fine sample is exact;
+     * beyond,
+     * the grain is the hour.
      */
     static final String CONSUMPTION = """
             with cut as (select least(:fine_cut, coalesce((select max(hour) from s_system.resource_usage_hourly)
@@ -278,7 +279,7 @@ public class R2dbcMetricRepositoryAdapterImpl implements MetricRepositoryAdapter
                 });
     }
 
-    // --- écriture (ResourceUsageSampler) ---------------------------------------------------------
+    // --- write (ResourceUsageSampler) ------------------------------------------------------------
 
     @Override
     public Mono<Long> saveSamples(List<ResourceUsageSample> samples) {
@@ -305,7 +306,7 @@ public class R2dbcMetricRepositoryAdapterImpl implements MetricRepositoryAdapter
                 .reduce(0L, Long::sum);
     }
 
-    // --- cumul horaire et rétention (ResourceUsageRetention) -------------------------------------
+    // --- hourly rollup and retention (ResourceUsageRetention) ------------------------------------
 
     @Override
     public Mono<Instant> rolledUpUntil() {
@@ -325,11 +326,11 @@ public class R2dbcMetricRepositoryAdapterImpl implements MetricRepositoryAdapter
     }
 
     /**
-     * Le cumul d'une heure, en une instruction. Deux temps, comme la lecture : la somme des pods à
-     * chaque relevé, pour chaque niveau de périmètre ({@code grouping sets}), puis, par périmètre, le
-     * nombre de ces relevés, leur somme et leur maximum. Le niveau {@code job} ne compte que les pods
-     * de RUN, comme le filtre de lecture ({@code scope_type = 'run' and job_id = …}) ; un
-     * {@code project_id} ou un {@code job_id} absent ne fait pas de ligne.
+     * The rollup of one hour, in one statement. Two stages, like the read: the sum of the pods at
+     * each sample, for each scope level ({@code grouping sets}), then, per scope, the
+     * number of those samples, their sum and their maximum. The {@code job} level only counts RUN
+     * pods, like the read filter ({@code scope_type = 'run' and job_id = …}); an
+     * absent {@code project_id} or {@code job_id} makes no row.
      */
     static final String ROLL_UP_HOUR = """
             insert into s_system.resource_usage_hourly(tenant_id, scope_kind, scope_id, hour, samples,

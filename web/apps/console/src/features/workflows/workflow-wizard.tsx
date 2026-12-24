@@ -32,19 +32,19 @@ import {
 } from './workflow-tasks';
 
 /**
- * Écran de référence n°3 bis — **un assistant**. Brief :
- * `docs/porting/vague-1/workflows-liste-et-nouveau.md` (route `/new/workflow`, acte 4 de la démo :
- * « je le planifie : tous les jours à 6 h »).
+ * Reference screen no. 3 bis — **a wizard**. Brief:
+ * `docs/porting/wave-1/workflow-list-and-creation.md` (route `/new/workflow`, act 4 of the demo:
+ * "I schedule it: every day at 6 a.m.").
  *
- * Le piège du legacy traité ici : `cron_expression` y était un champ texte libre **sans aucun
- * validateur** — un cron invalide partait en production sans un mot. Ici l'étape 2 ne se franchit
- * pas tant que l'expression n'est pas valide (`validateCron`), et l'étape 3 la montre avant envoi.
- * Revenir en arrière ne perd rien : `Wizard` n'a qu'un seul objet de valeurs.
+ * The legacy trap handled here: `cron_expression` was there a free text field **without any
+ * validator** — an invalid cron went to production without a word. Here step 2 cannot be passed
+ * as long as the expression is not valid (`validateCron`), and step 3 shows it before sending.
+ * Going back loses nothing: `Wizard` has a single values object.
  *
- * Étape « Tâches » (revue du 27/09, CW-11) : l'assistant créait des workflows sans aucune étape.
- * Chaque tâche lance un job du projet (`JobTask`), un script (`ScriptTask`) ou un sous-workflow
- * (`WorkflowTask`), attend (`TimeTask`), branche (`ConditionTask`) ou fait échouer le run (`ErrorTask`), et
- * dépend d'une tâche précédente ou d'aucune — logique dans `workflow-tasks.ts`.
+ * "Tasks" step (27/09 review, CW-11): the wizard created workflows without any step.
+ * Each task launches a project job (`JobTask`), a script (`ScriptTask`) or a sub-workflow
+ * (`WorkflowTask`), waits (`TimeTask`), branches (`ConditionTask`) or makes the run fail (`ErrorTask`), and
+ * depends on a previous task or on none — logic in `workflow-tasks.ts`.
  */
 const basicsSchema = z.object({
   name: z.custom<string>(
@@ -77,8 +77,8 @@ export function WorkflowWizard({ tenantId, projectId }: { tenantId: string; proj
         ? `${job.name ?? job.id} · ${t(`jobTypes.${job.options.type}`)}`
         : (job.name ?? job.id),
     }));
-  // Sous-workflows : les workflows du projet (le workflow créé n'existe pas encore, rien à exclure ;
-  // le serveur refuse tout cycle). Une page de 100 suffit à l'assistant.
+  // Sub-workflows: the project workflows (the created workflow does not exist yet, nothing to exclude;
+  // the server refuses any cycle). A page of 100 is enough for the wizard.
   const workflows = useQuery(workflowsQuery(tenantId, projectId, 0, 100));
   const workflowOptions = subWorkflowOptions(workflows.data?.items ?? [], undefined);
 
@@ -103,7 +103,7 @@ export function WorkflowWizard({ tenantId, projectId }: { tenantId: string; proj
           kind: 'text',
           label: t('workflows.fields.name'),
           required: true,
-          placeholder: 'conso-quotidien',
+          placeholder: 'conso-daily',
         },
         { name: 'description', kind: 'text', label: t('workflows.fields.description') },
       ],
@@ -173,8 +173,8 @@ export function WorkflowWizard({ tenantId, projectId }: { tenantId: string; proj
 }
 
 /**
- * Une carte par tâche ; ses champs sont des `FieldSpec` rendus par `FormFields` — aucun contrôle
- * écrit ici. Ajouter et retirer passent par `form.setValue`, comme n'importe quelle saisie.
+ * One card per task; its fields are `FieldSpec`s rendered by `FormFields` — no control
+ * written here. Adding and removing go through `form.setValue`, like any input.
  */
 function TasksEditor({
   form,

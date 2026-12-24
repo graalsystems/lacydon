@@ -6,9 +6,9 @@ import { cellText } from './warehouses/sql-query';
 type Row = { index: number; cells: unknown[] };
 
 /**
- * Des lignes lues PAGE PAR PAGE côté serveur (aperçu d'une table, d'un fichier) : `ResourceListPage` en
- * mode serveur. Le serveur ne rend pas de total, seulement `truncated` (« des lignes suivent ») : le
- * pied de page reçoit un total plancher (les lignes vues + 1 s'il en reste), jamais un faux compte exact.
+ * Rows read PAGE BY PAGE on the server side (preview of a table, of a file): `ResourceListPage` in
+ * server mode. The server returns no total, only `truncated` ("more rows follow"): the
+ * page footer receives a floor total (rows seen + 1 if more remain), never a false exact count.
  */
 export function PagedPreview({
   title,

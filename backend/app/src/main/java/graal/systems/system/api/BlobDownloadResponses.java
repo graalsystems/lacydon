@@ -26,9 +26,9 @@ import reactor.core.publisher.Mono;
 import java.util.function.Function;
 
 /**
- * Les réponses d'un téléchargement d'objet (bucket, bibliothèque) qui sait servir une plage d'octets
- * (2026-10-30) : 200 entier, 206 partiel, 416 hors de l'objet. Sans en-tête {@code Range}, la réponse est
- * celle d'avant, octet pour octet, plus {@code Accept-Ranges: bytes} quand le stockage sait borner.
+ * The responses of an object download (bucket, library) that knows how to serve a byte range (2026-10-30):
+ * 200 whole, 206 partial, 416 outside the object. Without a {@code Range} header, the response is the
+ * previous one, byte for byte, plus {@code Accept-Ranges: bytes} when the storage knows how to bound.
  */
 public final class BlobDownloadResponses {
 
@@ -36,10 +36,10 @@ public final class BlobDownloadResponses {
     }
 
     /**
-     * La plage demandée, ou {@code null} : pas de {@code Range}, une plage à ignorer ({@link ByteRange#parse}),
-     * ou un {@code If-Range}. Ce dernier conditionne la plage à une version de l'objet que l'on ne compare
-     * pas ici : servir l'objet entier est toujours juste (RFC 9110 §13.1.5), et aucun client de graal ne
-     * l'envoie.
+     * The requested range, or {@code null}: no {@code Range}, a range to ignore ({@link ByteRange#parse}),
+     * or an {@code If-Range}. The latter conditions the range on a version of the object that is not compared
+     * here: serving the whole object is always correct (RFC 9110 §13.1.5), and no graal client
+     * sends it.
      */
     public static ByteRange requestedRange(ServerRequest request) {
         HttpHeaders headers = request.headers().asHttpHeaders();
@@ -49,7 +49,7 @@ public final class BlobDownloadResponses {
         return ByteRange.parse(headers.getFirst(HttpHeaders.RANGE)).orElse(null);
     }
 
-    /** {@code filename} : le nom du {@code Content-Disposition}, tiré des métadonnées (clé ou nom déposé). */
+    /** {@code filename}: the name of the {@code Content-Disposition}, taken from the metadata (key or uploaded name). */
     public static Mono<ServerResponse> toResponse(BlobDownload download, Function<BlobMetadata, String> filename) {
         return switch (download) {
             case BlobDownload.Whole whole -> {

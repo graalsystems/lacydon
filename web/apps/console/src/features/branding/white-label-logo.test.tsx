@@ -29,14 +29,14 @@ function page(granted = ['/tenant/admin'], metadata: Record<string, unknown> = {
 const pick = (file: File) =>
   fireEvent.change(screen.getByTestId('white-label-logo-input'), { target: { files: [file] } });
 
-describe('marque blanche — téléverser le logo', () => {
+describe('white label — uploading the logo', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
   const writes = (method: string) =>
     fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === method);
   beforeEach(() => {
     window.__GRAAL_ENV__ = { apiUrl: '/api/v1' };
     resetRuntimeEnv();
-    // Les relectures d'un cache amorcé (droits, `/me`) rendent la même chose : seul le style change.
+    // Re-reads of a primed cache (permissions, `/me`) return the same thing: only the style changes.
     fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       const target = String(url);
       const json = { 'Content-Type': 'application/json' };
@@ -50,7 +50,7 @@ describe('marque blanche — téléverser le logo', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('refuse avant le réseau un type autre que PNG/SVG et un fichier de plus de 256 Ko', () => {
+  it('refuses before the network a type other than PNG/SVG and a file larger than 256 KB', () => {
     page();
     pick(new File(['GIF89a'], 'logo.gif', { type: 'image/gif' }));
     expect(screen.getByTestId('white-label-logo-problem').textContent).toContain('PNG or an SVG');
@@ -61,7 +61,7 @@ describe('marque blanche — téléverser le logo', () => {
     ).toEqual([]);
   });
 
-  it('envoie l’image telle quelle, avec son type, sur PUT /style/logo', async () => {
+  it('sends the image as is, with its type, on PUT /style/logo', async () => {
     page();
     const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'logo.png', { type: 'image/png' });
     pick(file);
@@ -72,7 +72,7 @@ describe('marque blanche — téléverser le logo', () => {
     expect(init.body).toBe(file);
   });
 
-  it('le bouton « Retirer » n’existe que pour un logo téléversé, et appelle DELETE', async () => {
+  it('the “Retirer” button exists only for an uploaded logo, and calls DELETE', async () => {
     const { unmount } = page(['/tenant/admin'], { logo_url: 'https://cdn.test/l.png' });
     expect(screen.queryByTestId('white-label-logo-remove')).toBeNull();
     unmount();

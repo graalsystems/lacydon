@@ -42,29 +42,30 @@ public class TicketManager implements TicketManagerInputPort {
     private final MessageSenderAdapter messageSenderAdapter;
     private final InstantFactory instantFactory;
     private final graal.systems.security.rbac.RbacService rbacService;
-    /** Le coffre (ADR 0015) : l'IBAN d'un mandat SEPA déclaré à l'inscription est scellé dans le ticket. */
+    /** The vault (ADR 0015): the IBAN of a SEPA mandate declared at signup is sealed in the ticket. */
     private final graal.systems.core.adapter.TenantSecretStore secrets;
 
     /**
-     * L'administrateur de la PLATEFORME (2026-10-03). Avant : tout jeton dont {@code iss} finit par
-     * {@code realms/admin} — une Application ou une identité de job du locataire {@code graal-admin}
-     * comprises, sans le rôle {@code platform-admin}. Garde : {@code PlatformAdministratorOnlyTest}.
+     * The PLATFORM administrator (2026-10-03). Before: any token whose {@code iss} ends with
+     * {@code realms/admin} — including an Application or a job identity of the {@code graal-admin}
+     * tenant, without the {@code platform-admin} role. Guard: {@code PlatformAdministratorOnlyTest}.
      */
     private Mono<Boolean> isAdmin() {
         return this.rbacService.isPlatformAdministrator();
     }
 
-    // vrai pour un anonyme ou un utilisateur ordinaire, faux pour l'administrateur de la PLATEFORME
-    // (2026-10-03 ; avant, tout jeton du realm admin). isPlatformAdministrator rend faux sans authentification.
-    // Depuis le 2026-10-06 (SEC-8), un jeton présenté sur POST /tickets est vérifié (GraalSecurityConfig,
-    // TOKEN_PASSTHROUGH_MATCHER) : avant, il n'y était jamais décodé et l'administrateur passait pour anonyme.
+    // true for an anonymous or ordinary user, false for the PLATFORM administrator
+    // (2026-10-03; before, any token of the admin realm). isPlatformAdministrator returns false without
+    // authentication.
+    // Since 2026-10-06 (SEC-8), a token presented on POST /tickets is verified (GraalSecurityConfig,
+    // TOKEN_PASSTHROUGH_MATCHER): before, it was never decoded there and the administrator passed for anonymous.
     private Mono<Boolean> isAnonymousOrNonAdmin() {
         return this.rbacService.isPlatformAdministrator().map(admin -> !admin);
     }
 
     /**
-     * Aucune authentification : la route publique {@code POST /tickets} appelée sans jeton (un jeton
-     * présent est toujours décodé, même sur une route publique : {@code GraalSecurityConfig}).
+     * No authentication: the public route {@code POST /tickets} called without a token (a token that is
+     * present is always decoded, even on a public route: {@code GraalSecurityConfig}).
      */
     static Mono<Boolean> isAnonymous() {
         return org.springframework.security.core.context.ReactiveSecurityContextHolder.getContext()
@@ -75,8 +76,8 @@ public class TicketManager implements TicketManagerInputPort {
 
     @Override
     public Flux<Ticket> findTickets(Tenant tenant) {
-        // Lecture réservée à /tenant/admin (2026-10-05) : un membre SANS affectation lisait les tickets des autres.
-        // « L'auteur voit les siens » attend l'enregistrement de l'auteur (un ticket n'en porte aucun).
+        // Reading reserved to /tenant/admin (2026-10-05): a member WITHOUT an assignment read other people's tickets.
+        // "The author sees their own" awaits the recording of the author (a ticket carries none).
         return isAdmin().flatMapMany(isAdmin -> isAdmin ? this.ticketRepositoryAdapter.findAllTickets()
                 : asTenantAdministrator(tenant, Mono.defer(() -> this.ticketRepositoryAdapter.findTickets(tenant).collectList())).flatMapMany(Flux::fromIterable));
     }
@@ -89,13 +90,13 @@ public class TicketManager implements TicketManagerInputPort {
     @Override
     public Mono<Ticket> createTicket(Optional<Tenant> tenant, Ticket ticket, Boolean validChallenge, graal.systems.support.SignatureEvidence evidence) {
 
-        // Jamais le ticket entier dans le journal : il porte, jusqu'ici, le mot de passe et l'IBAN EN CLAIR.
+        // Never the whole ticket in the log: it carries, up to here, the password and the IBAN IN CLEAR.
         log.info("Creating new ticket \"{}\" ({})...", ticket.getTitle(),
                 ticket.getDetails() == null ? null : ticket.getDetails().getClass().getSimpleName());
 
-        // SEC-8 (2026-10-06) : SANS compte, tout ticket exige un défi ALTCHA résolu (le formulaire de
-        // contact du site), plus seulement une demande d'abonnement. Avant, un anonyme ouvrait autant de
-        // tickets « issue » qu'il voulait, bornés par la seule limite de débit (TicketCreationRateLimit).
+        // SEC-8 (2026-10-06): WITHOUT an account, every ticket requires a solved ALTCHA challenge (the site's
+        // contact form), no longer only a subscription request. Before, an anonymous user opened as many
+        // "issue" tickets as they wanted, bounded only by the rate limit (TicketCreationRateLimit).
         Mono<Boolean> challengeIfAnonymous = Boolean.TRUE.equals(validChallenge) ? Mono.just(true)
                 : isAnonymous().flatMap(anonymous -> anonymous
                 ? Mono.<Boolean>error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("challenge"))
@@ -122,8 +123,8 @@ public class TicketManager implements TicketManagerInputPort {
             Mono<Ticket> mono = Mono.just(ticket);
             // Hide sensible payment informations and create payment method if necessary
             if (ticket.getDetails() instanceof SubscriptionDetails d) {
-                // Le mot de passe du futur administrateur est scellé AVANT toute écriture (ADR 0015) : le
-                // ticket persisté ne le porte jamais en clair (SubscriptionTicketSecrets).
+                // The future administrator's password is sealed BEFORE any write (ADR 0015): the
+                // persisted ticket never carries it in clear (SubscriptionTicketSecrets).
                 mono = mono.doOnNext(t -> graal.systems.support.SubscriptionTicketSecrets.sealPassword(this.secrets, d.getContact()));
                 mono = mono.flatMap(t -> getOrChangePaymentMethod(d, evidence, now)
                         .map(p -> {
@@ -152,24 +153,25 @@ public class TicketManager implements TicketManagerInputPort {
     }
 
     /**
-     * Le moyen de paiement d'une demande d'abonnement, tel que le ticket le garde jusqu'à la création du
-     * locataire ({@link ActionManager}), avec le fournisseur de paiement MANUEL (ADR 0036) :
+     * The means of payment of a subscription request, as the ticket keeps it until the tenant is
+     * created ({@link ActionManager}), with the MANUAL payment provider (ADR 0036):
      * <ul>
-     *   <li>essai et virement ({@code in_person}) : gardés tels quels, ils ne portent rien de sensible ;</li>
-     *   <li>prélèvement SEPA : mandat déclaré, IBAN vérifié puis scellé, preuve du consentement gardée
-     *       ({@link SignupSepaMandate}) ; billing tire la RUM et signe le mandat à la création du locataire,
-     *       puis le scellé quitte le ticket avant que sa fermeture ne soit écrite. Le ticket tant qu'il est
-     *       ouvert garde le scellé et la preuve en base, mais l'API ne les rend jamais (seul l'IBAN masqué) ;</li>
-     *   <li>carte et PayPal : 400 {@code PAYMENT_METHOD_NOT_ACCEPTED}, même quand Stripe est configuré — une
-     *       carte s'enregistre chez Stripe pour le client Stripe DU locataire, qui n'existe pas encore, et par
-     *       Stripe.js dans la console (ADR 0038 §4) : son numéro ne passe jamais par graal, donc jamais par
-     *       un ticket.</li>
+     *   <li>trial and bank transfer ({@code in_person}): kept as is, they carry nothing sensitive;</li>
+     *   <li>SEPA direct debit: declared mandate, IBAN checked then sealed, proof of consent kept
+     *       ({@link SignupSepaMandate}); billing draws the RUM and signs the mandate at tenant creation,
+     *       then the seal leaves the ticket before its closure is written. As long as the ticket is
+     *       open it keeps the seal and the proof in the database, but the API never returns them (only the masked
+     *       IBAN);</li>
+     *   <li>card and PayPal: 400 {@code PAYMENT_METHOD_NOT_ACCEPTED}, even when Stripe is configured — a
+     *       card is registered at Stripe for the Stripe customer OF the tenant, which does not exist yet, and by
+     *       Stripe.js in the console (ADR 0038 §4): its number never goes through graal, hence never through
+     *       a ticket.</li>
      * </ul>
-     * Avant le 2026-10-19 : tout moyen autre que l'essai répondait 501 {@code support-subscription-external-payment}
-     * (le brouillon du legacy, {@code changePaymentMethodToExternalPaymentMethod}, n'avait jamais été écrit).
+     * Before 2026-10-19: any means other than the trial answered 501 {@code support-subscription-external-payment}
+     * (the legacy draft, {@code changePaymentMethodToExternalPaymentMethod}, had never been written).
      */
     private Mono<PaymentMethod> getOrChangePaymentMethod(SubscriptionDetails d, graal.systems.support.SignatureEvidence evidence, Instant now) {
-        // Un abonnement sans moyen de paiement sortait en NPE, donc 500 (2026-10-06) : 400 qui nomme le champ.
+        // A subscription without a means of payment came out as NPE, hence 500 (2026-10-06): 400 that names the field.
         if (d.getPaymentMethod() == null || d.getPaymentMethod().getDetails() == null) {
             return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("payment_method"));
         }
@@ -200,7 +202,7 @@ public class TicketManager implements TicketManagerInputPort {
         return asTenantAdministrator(tenant, Mono.defer(() -> {
             Instant now = this.instantFactory.now();
             newTicket.setUpdated(now);
-            // Un PATCH qui pose un mot de passe en clair ne l'écrit pas en clair non plus.
+            // A PATCH that sets a clear password does not write it in clear either.
             if (newTicket.getDetails() instanceof SubscriptionDetails d) {
                 graal.systems.support.SubscriptionTicketSecrets.sealPassword(this.secrets, d.getContact());
             }
@@ -219,8 +221,9 @@ public class TicketManager implements TicketManagerInputPort {
     }
 
     /**
-     * Balayage des écritures (2026-10-03) : AUCUN contrôle de droit — tout utilisateur du locataire, même
-     * sans affectation, modifiait et supprimait les tickets de support de tout le locataire (la création reste ouverte : route publique). Désormais {@code /tenant/admin} sur le locataire (le Tenant Administrator).
+     * Sweep of the writes (2026-10-03): NO permission check — any user of the tenant, even
+     * without an assignment, modified and deleted the support tickets of the whole tenant (creation remains open:
+     * public route). Now {@code /tenant/admin} on the tenant (the Tenant Administrator).
      */
     private <T> Mono<T> asTenantAdministrator(Tenant tenant, Mono<T> work) {
         return this.rbacService.doIfPermission(tenant, graal.systems.security.rbac.CommonActions.TENANT, tenant.getId(),

@@ -57,10 +57,10 @@ public class FirewallRule implements Serializable, Persistable<String> {
     }
 
     /**
-     * Une ADRESSE IPv4 seule devient un bloc {@code /32} : c'est ce que lit le gabarit des NetworkPolicy
-     * ({@code ipBlock.cidr}). Un nom de la plateforme (la cible d'une entrante : {@code internal},
-     * {@code console}…) est rendu tel quel — avant, il devenait {@code console/32}, et c'est ce que
-     * l'écriture renvoyait en base (le dépôt lit ce getter). {@code null} reste {@code null}.
+     * A single IPv4 ADDRESS becomes a {@code /32} block: this is what the NetworkPolicy template reads
+     * ({@code ipBlock.cidr}). A platform name (the target of an ingress rule: {@code internal},
+     * {@code console}…) is returned as is — before, it became {@code console/32}, and that is what
+     * the write sent back to the database (the repository reads this getter). {@code null} remains {@code null}.
      */
     public String getTarget() {
         if (target == null || target.contains("/") || !IPV4_ADDRESS.matcher(target).matches()) {
@@ -75,17 +75,17 @@ public class FirewallRule implements Serializable, Persistable<String> {
     private static final java.util.regex.Pattern IPV4 = java.util.regex.Pattern.compile("^" + OCTET + "(\\." + OCTET + "){3}$");
     private static final java.util.regex.Pattern IPV4_CIDR = java.util.regex.Pattern.compile("^" + OCTET + "(\\." + OCTET + "){3}/(3[0-2]|[12]?\\d)$");
 
-    /** Une adresse IPv4 LITTÉRALE (jamais un nom : rien n'est résolu). Partagé par la validation et la vérification d'accès. */
+    /** A LITERAL IPv4 address (never a name: nothing is resolved). Shared by validation and access checking. */
     public static boolean isIpv4Address(String value) {
         return value != null && IPV4.matcher(value).matches();
     }
 
-    /** Une adresse IPv4 littérale ou un bloc CIDR IPv4. */
+    /** A literal IPv4 address or an IPv4 CIDR block. */
     public static boolean isIpv4AddressOrCidr(String value) {
         return isIpv4Address(value) || value != null && IPV4_CIDR.matcher(value).matches();
     }
 
-    /** Le sens normalisé ({@code ingress}/{@code egress}, minuscules, sans blancs), {@code null} s'il manque. */
+    /** The normalized direction ({@code ingress}/{@code egress}, lower case, no blanks), {@code null} if missing. */
     public static String normalizedType(String type) {
         return type == null ? null : type.trim().toLowerCase(java.util.Locale.ROOT);
     }

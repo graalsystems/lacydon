@@ -18,7 +18,7 @@ import { QualityBadge } from './quality-badge';
 const show = (value: unknown): string =>
   value === undefined || value === null ? '—' : typeof value === 'string' ? value : JSON.stringify(value);
 
-/** Contrôles en échec d'abord, puis par gravité (bloquant avant avertissement), puis dans l'ordre du rapport. */
+/** Failed checks first, then by severity (blocking before warning), then in the report's order. */
 export function orderChecks(checks: QualityCheck[]): QualityCheck[] {
   const severity = (check: QualityCheck) =>
     check.severity === 'error' ? 0 : check.severity === 'warning' ? 1 : 2;
@@ -34,9 +34,9 @@ export function orderChecks(checks: QualityCheck[]): QualityCheck[] {
 }
 
 /**
- * Onglet « Qualité » d'un run (lot L07, F2.5) : `GET …/quality`, le rapport que la tâche
- * « Contrôles qualité » a imprimé. Statut du run, contrôles EN ÉCHEC EN TÊTE. Un run sans rapport
- * (404 du backend) : l'état vide, pas une erreur.
+ * "Quality" tab of a run (lot L07, F2.5): `GET …/quality`, the report that the
+ * "Quality checks" task printed. Run status, FAILED checks FIRST. A run without a report
+ * (backend 404): the empty state, not an error.
  */
 export function RunQualityTab({
   tenantId,
@@ -159,7 +159,7 @@ export function RunQualityTab({
 
 type DatasetRow = OpenLineageDataset & { key: string };
 
-/** Les jeux lus (`inputs`) et écrits (`outputs`) de tous les événements d'un run, dédoublonnés. */
+/** The datasets read (`inputs`) and written (`outputs`) by all the events of a run, deduplicated. */
 export function runDatasets(events: { inputs?: OpenLineageDataset[]; outputs?: OpenLineageDataset[] }[]) {
   const collect = (pick: 'inputs' | 'outputs') => {
     const seen = new Map<string, DatasetRow>();
@@ -167,7 +167,7 @@ export function runDatasets(events: { inputs?: OpenLineageDataset[]; outputs?: O
       for (const dataset of event[pick] ?? []) {
         const key = `${dataset.namespace ?? ''}|${dataset.name ?? ''}`;
         const previous = seen.get(key);
-        // Le dernier événement porte le schéma le plus complet : il l'emporte.
+        // The last event carries the most complete schema: it wins.
         seen.set(key, { ...previous, ...dataset, key });
       }
     return [...seen.values()];
@@ -176,8 +176,8 @@ export function runDatasets(events: { inputs?: OpenLineageDataset[]; outputs?: O
 }
 
 /**
- * Onglet « Lignage » d'un run (lot L07) : `GET …/lineage`, les RunEvents OpenLineage tels que le run
- * les a imprimés ; jeux lus et écrits, chacun ouvrant son graphe.
+ * "Lineage" tab of a run (lot L07): `GET …/lineage`, the OpenLineage RunEvents as the run
+ * printed them; datasets read and written, each opening its graph.
  */
 export function RunLineageTab({
   tenantId,

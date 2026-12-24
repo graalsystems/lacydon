@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ConnectionCreatePage } from '@/features/data/connections/connection-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouvelle connexion de données (lot L07). */
+/** New data connection (lot L07). */
 export const Route = createFileRoute('/$tenant/projects/$projectId/connections/new')({
   component: NewConnectionRoute,
 });

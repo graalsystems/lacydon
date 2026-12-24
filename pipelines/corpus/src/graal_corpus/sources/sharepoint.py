@@ -1,40 +1,40 @@
 # SPDX-License-Identifier: Apache-2.0
-"""SharePoint par Microsoft Graph : `delta` par bibliothèque (drive), téléchargement, permissions.
+"""SharePoint through Microsoft Graph: `delta` per library (drive), download, permissions.
 
-Points d'API employés (voir « Ce qui n'est pas prouvé » du README) :
+API endpoints used (see "What is not proven" in the README):
 
-    GET /sites/{siteId}/drives                                 bibliothèques d'un site
-    GET /drives/{driveId}/root/delta                           changements (curseur = deltaLink)
-    GET /drives/{driveId}/items/{id}/content                   octets (redirection préauthentifiée)
-    GET /drives/{driveId}/items/{id}/permissions               droits effectifs (hérités ou propres)
-    GET /groups/{id}/transitiveMembers/microsoft.graph.user    membres d'un groupe Entra
-    GET /groups/{id}/owners                                    propriétaires d'un groupe 365
-    GET /groups?$filter=mailNickname eq '<alias>'              groupe 365 d'un site
-    GET /users/{id}?$select=mail,userPrincipalName             email d'un utilisateur
-    GET /sites/{id}?$select=webUrl                             adresse d'un site
+    GET /sites/{siteId}/drives                                 libraries of a site
+    GET /drives/{driveId}/root/delta                           changes (cursor = deltaLink)
+    GET /drives/{driveId}/items/{id}/content                   bytes (preauthenticated redirect)
+    GET /drives/{driveId}/items/{id}/permissions               effective permissions (inherited or own)
+    GET /groups/{id}/transitiveMembers/microsoft.graph.user    members of an Entra group
+    GET /groups/{id}/owners                                    owners of a 365 group
+    GET /groups?$filter=mailNickname eq '<alias>'              365 group of a site
+    GET /users/{id}?$select=mail,userPrincipalName             email of a user
+    GET /sites/{id}?$select=webUrl                             address of a site
 
-Conteneur = `<siteId>/<driveId>`. Chemin C2 = `sharepoint/<siteId>/<driveId>/<itemId>`.
+Container = `<siteId>/<driveId>`. C2 path = `sharepoint/<siteId>/<driveId>/<itemId>`.
 
-**Dossiers retenus.** `CORPUS_SHAREPOINT_FOLDERS` et `CORPUS_SHAREPOINT_EXCLUDE_FOLDERS` limitent une
-bibliothèque à des sous-arbres. Graph ne donne de delta que sur la racine d'une bibliothèque SharePoint :
-tout est donc listé, et un fichier n'est retenu que si son dossier, remonté d'identifiant en
-identifiant jusqu'à la racine, tombe dans le périmètre. Les dossiers vus par le delta sont gardés dans
-le curseur (`folders`) : un dossier renommé ou déplacé reste juste, et à la fin d'une passe les
-fichiers déjà connus sont reclassés (un dossier sorti du périmètre retire ses fichiers). Un fichier dont
-la chaîne de dossiers est incomplète est écarté (`unscoped`). Changer le périmètre relance une passe
-complète.
+**Selected folders.** `CORPUS_SHAREPOINT_FOLDERS` and `CORPUS_SHAREPOINT_EXCLUDE_FOLDERS` limit a
+library to subtrees. Graph only provides a delta on the root of a SharePoint library:
+so everything is listed, and a file is only kept if its folder, walked up identifier by
+identifier to the root, falls within the scope. The folders seen by the delta are kept in
+the cursor (`folders`): a renamed or moved folder stays correct, and at the end of a pass the
+already known files are reclassified (a folder that left the scope removes its files). A file whose
+folder chain is incomplete is set aside (`unscoped`). Changing the scope restarts a full
+pass.
 
-**Appels de permissions.** Par défaut (`CORPUS_FILE_PERMISSIONS=always`) les droits de chaque fichier
-sont lus : c'est le seul mode exact. Le mode `auto` est une économie d'appels que l'opérateur choisit
-en connaissance de cause : les droits d'un fichier y sont ceux de son dossier, sauf droits propres. On
-lit alors ceux du dossier parent (un appel par dossier et par exécution), et ceux du fichier lui-même
-SEULEMENT dans trois cas : (1) le fichier porte la facette `shared` (partagé, donc
-susceptible d'avoir des droits propres) ; (2) il fait partie des `CORPUS_PERMISSION_PROBE` premiers
-fichiers du dossier, lus en sonde : si l'un diffère du dossier, le dossier est marqué divergent et
-TOUS ses fichiers sont lus un à un ; (3) le mode est `always`. `never` ne lit jamais que les dossiers.
-Le risque d'`auto` et de `never` (un fichier à droits propres plus étroits que son dossier, non partagé,
-hors sonde, dans un dossier non divergent, est alors indexé avec les droits du dossier : il est
-SUR-PARTAGÉ) est dit dans le README ; c'est pourquoi aucun des deux n'est le défaut.
+**Permission calls.** By default (`CORPUS_FILE_PERMISSIONS=always`) the permissions of each file
+are read: it is the only exact mode. The `auto` mode saves calls, a choice the operator makes
+knowingly: a file's permissions there are those of its folder, unless it has its own. The
+permissions of the parent folder are then read (one call per folder and per run), and those of the file itself
+ONLY in three cases: (1) the file carries the `shared` facet (shared, hence
+likely to have its own permissions); (2) it is among the first `CORPUS_PERMISSION_PROBE`
+files of the folder, read as a probe: if one differs from the folder, the folder is marked divergent and
+ALL its files are read one by one; (3) the mode is `always`. `never` only ever reads folders.
+The risk of `auto` and `never` (a file with its own permissions narrower than its folder's, not shared,
+outside the probe, in a non-divergent folder, is then indexed with the folder's permissions: it is
+OVER-SHARED) is stated in the README; that is why neither of them is the default.
 """
 
 from __future__ import annotations
@@ -90,13 +90,13 @@ def split_container(container: str) -> tuple[str, str]:
     site_id, _, drive_id = container.rpartition("/")
     if not site_id or not drive_id:
         raise SourceError(
-            f"conteneur SharePoint attendu sous la forme <siteId>/<driveId> : {container!r}"
+            f"SharePoint container expected in the form <siteId>/<driveId>: {container!r}"
         )
     return site_id, drive_id
 
 
 def _folder_key(path: str) -> str:
-    """Chemin de dossier comparable : sans `/` de bord ni d'espace autour, casse ignorée."""
+    """Comparable folder path: no leading/trailing `/` or surrounding space, case ignored."""
     return "/".join(p.strip() for p in path.strip().strip("/").split("/")).casefold()
 
 
@@ -117,11 +117,11 @@ class _Cache:
     folders: dict[str, _Folder] = field(default_factory=dict)
     gone: set[str] = field(
         default_factory=set
-    )  # dossiers disparus : un seul appel chacun
+    )  # vanished folders: a single call each
 
 
 def permission_signature(perms: list[dict[str, Any]]) -> frozenset[Any]:
-    """Ce qui compte d'une liste de permissions : qui, avec quel rôle (ni l'id, ni l'héritage)."""
+    """What matters in a list of permissions: who, with which role (neither the id nor inheritance)."""
     out: set[Any] = set()
     for perm in perms:
         roles = tuple(sorted(perm.get("roles") or ()))
@@ -139,7 +139,7 @@ def permission_signature(perms: list[dict[str, Any]]) -> frozenset[Any]:
 
 
 def _identities(perm: Mapping[str, Any]) -> list[Mapping[str, Any]]:
-    """Les `identitySet` d'une permission (`grantedToV2`, ou `grantedToIdentitiesV2` d'un lien)."""
+    """The `identitySet`s of a permission (`grantedToV2`, or `grantedToIdentitiesV2` of a link)."""
     found: list[Mapping[str, Any]] = []
     if perm.get("grantedToV2"):
         found.append(perm["grantedToV2"])
@@ -188,12 +188,12 @@ class SharePointSource:
     def _url(self, path: str) -> str:
         return path if path.startswith("http") else f"{self.base}{path}"
 
-    # Conteneurs ----------------------------------------------------------------------------
+    # Containers ----------------------------------------------------------------------------
 
     def list_containers(self, site_id: str | None = None) -> list[str]:
-        """Les bibliothèques (`<siteId>/<driveId>`) d'un site ; `site_id` obligatoire."""
+        """The libraries (`<siteId>/<driveId>`) of a site; `site_id` required."""
         if not site_id:
-            raise SourceError("lister les bibliothèques demande un identifiant de site")
+            raise SourceError("listing the libraries requires a site identifier")
         drives = self._paged(f"/sites/{site_id}/drives")
         return sorted(f"{site_id}/{d['id']}" for d in drives)
 
@@ -224,7 +224,7 @@ class SharePointSource:
         site_id, drive_id = split_container(container)
         scope = self._scope_signature()
         if scope != (state.get("scope") or ""):
-            # Périmètre nouveau ou changé : passe complète, les fichiers sortis sont retirés.
+            # New or changed scope: full pass, the files that left are removed.
             state = {}
         full = (
             bool(state.get("full"))
@@ -244,7 +244,7 @@ class SharePointSource:
             params = None
             self.list_pages += 1
             if scope:
-                # Les dossiers d'abord : un fichier peut précéder son dossier dans la page.
+                # Folders first: a file may come before its folder in the page.
                 for item in data.get("value", []):
                     if item.get("deleted") is not None:
                         folders.pop(str(item["id"]), None)
@@ -301,7 +301,7 @@ class SharePointSource:
                 for path in sorted(set(known) - seen):
                     yield Remove(path)
             elif scope:
-                # Un dossier renommé ou déplacé ne fait pas revenir ses fichiers dans le delta.
+                # A renamed or moved folder does not bring its files back in the delta.
                 for path in sorted(set(known) - seen):
                     parent = str(
                         ((known[path].get("meta") or {}).get("parent_id")) or ""
@@ -315,7 +315,7 @@ class SharePointSource:
             )
             return
 
-    # Périmètre par dossiers ----------------------------------------------------------------
+    # Scope by folders ----------------------------------------------------------------------
 
     def _scope_signature(self) -> str:
         if not self.include_folders and not self.exclude_folders:
@@ -421,7 +421,7 @@ class SharePointSource:
 
         return Upsert(meta, fetch, layers)
 
-    # Rafraîchissement des permissions ------------------------------------------------------
+    # Refreshing the permissions ------------------------------------------------------------
 
     def refresh(
         self,
@@ -429,13 +429,13 @@ class SharePointSource:
         entries: Mapping[str, Mapping[str, Any]],
         scan_state: Mapping[str, Any] | None = None,
     ) -> Iterator[tuple[str, list[Layer] | None]]:
-        """Permissions seules ; `None` pour un fichier qui n'existe plus à la source.
+        """Permissions only; `None` for a file that no longer exists at the source.
 
-        Mode `always` : chaque fichier est relu (`/permissions`), un 404 dit la suppression, sans
-        appel de plus. Modes `auto` et `never` : les permissions d'un fichier sont déduites de son
-        dossier, aucun appel par fichier ne dirait donc qu'il a disparu ; l'existence est établie à
-        part, au moindre coût (voir `_vanished`). `scan_state` est le curseur de `extract`, lu sans
-        jamais être avancé ni écrit.
+        `always` mode: each file is reread (`/permissions`), a 404 tells the deletion, with no
+        extra call. `auto` and `never` modes: the permissions of a file are derived from its
+        folder, so no per-file call would tell that it is gone; existence is established
+        separately, at the lowest cost (see `_vanished`). `scan_state` is the `extract` cursor, read without
+        ever being advanced or written.
         """
         site_id, drive_id = split_container(container)
         vanished = (
@@ -469,22 +469,22 @@ class SharePointSource:
         entries: Mapping[str, Mapping[str, Any]],
         scan_state: Mapping[str, Any],
     ) -> set[str]:
-        """Chemins des fichiers supprimés, pour les entrées dont les droits ne sont pas relus un à un.
+        """Paths of the deleted files, for the entries whose permissions are not reread one by one.
 
-        Voie retenue, la plus sobre : le delta de la bibliothèque depuis le `delta_link` enregistré
-        par `extract`. Il coûte une requête par page de changements depuis le dernier extract (une
-        seule, le plus souvent), quel que soit le nombre de fichiers, alors que `GET …/items/{id}`
-        en coûte un par fichier. Le curseur n'est pas avancé : on lit l'URL, on n'enregistre rien,
-        `extract` reste seul propriétaire de l'état et verra les mêmes suppressions à son tour.
+        Chosen way, the most frugal: the library delta since the `delta_link` recorded
+        by `extract`. It costs one request per page of changes since the last extract (only
+        one, most often), whatever the number of files, whereas `GET …/items/{id}`
+        costs one per file. The cursor is not advanced: the URL is read, nothing is recorded,
+        `extract` stays the sole owner of the state and will see the same deletions in its turn.
 
-        Un dossier supprimé supprime ses fichiers : le delta ne liste que le dossier, les fichiers
-        dont le dossier parent direct y figure sont donc retirés avec lui. Un fichier plus profond
-        sous un ancêtre supprimé n'y figure pas ; il est repris par le chemin de lecture des
-        droits, dont le dossier parent répond 404 (puis le fichier lui-même).
+        A deleted folder deletes its files: the delta only lists the folder, so the files
+        whose direct parent folder appears in it are removed with it. A file deeper
+        under a deleted ancestor does not appear; it is caught by the permission read
+        path, whose parent folder answers 404 (then the file itself).
 
-        Repli, un `GET /drives/{d}/items/{id}?$select=id` par fichier (404 : supprimé) : pas de
-        `delta_link` (premier run interrompu, balayage en cours : il y a alors un `next_link`), un
-        delta expiré (404 ou 410, `resyncRequired`) ou plus long que `max_pages`.
+        Fallback, one `GET /drives/{d}/items/{id}?$select=id` per file (404: deleted): no
+        `delta_link` (first run interrupted, scan in progress: there is then a `next_link`), an
+        expired delta (404 or 410, `resyncRequired`) or longer than `max_pages`.
         """
         delta_link = (
             None if scan_state.get("next_link") else scan_state.get("delta_link")
@@ -511,7 +511,7 @@ class SharePointSource:
         return gone
 
     def _deleted_since(self, delta_link: str) -> set[str] | None:
-        """Ids supprimés depuis `delta_link` ; `None` si le delta n'est pas utilisable."""
+        """Ids deleted since `delta_link`; `None` if the delta is not usable."""
         deleted: set[str] = set()
         url: str | None = delta_link
         pages = 0
@@ -570,7 +570,7 @@ class SharePointSource:
         try:
             folder = self._folder(drive_id, parent_id)
         except _Gone:
-            # Dossier parent introuvable : on ne devine pas, le fichier est lu seul.
+            # Parent folder not found: we do not guess, the file is read on its own.
             return self._fetch_permissions(drive_id, item_id)
         if mode == "never":
             return folder.perms
@@ -591,8 +591,8 @@ class SharePointSource:
                 continue
             link = perm.get("link")
             if link and link.get("scope") != "users":
-                # Un lien anonyme ou « toute l'organisation » n'ouvre pas la consultation du
-                # corpus : le compter, ne pas l'élargir.
+                # An anonymous or "whole organization" link does not open the browsing of the
+                # corpus: count it, do not widen it.
                 self.ignored_links += 1
                 continue
             for identity in _identities(perm):
@@ -620,11 +620,11 @@ class SharePointSource:
         if not out and not any(
             identity.get(k) for k in ("user", "group", "siteUser", "siteGroup")
         ):
-            kinds = ",".join(sorted(identity)) or "vide"
+            kinds = ",".join(sorted(identity)) or "empty"
             out.append(UnresolvedEntry(f"identity:{kinds}"))
         return out
 
-    # Annuaire Entra ------------------------------------------------------------------------
+    # Entra directory -----------------------------------------------------------------------
 
     def _user_email(self, user_id: str) -> str | None:
         if user_id not in self._users:
@@ -652,7 +652,7 @@ class SharePointSource:
     def _members(
         self, group_id: str, *, owners: bool = False
     ) -> tuple[Member, ...] | None:
-        """Membres (ou propriétaires) d'un groupe ; None si inconnu, inaccessible ou trop grand."""
+        """Members (or owners) of a group; None if unknown, inaccessible or too large."""
         key = (group_id, owners)
         if key not in self._groups:
             try:
@@ -701,7 +701,7 @@ class SharePointSource:
             )
         return [GroupEntry(group_id, members, label, emit_group=not owners)]
 
-    # Groupes et utilisateurs SharePoint ----------------------------------------------------
+    # SharePoint groups and users ----------------------------------------------------------
 
     def _site_user(self, site_id: str, site_user: Mapping[str, Any]) -> list[Any]:
         login = str(site_user.get("loginName") or "")
@@ -745,7 +745,7 @@ class SharePointSource:
         return [UnresolvedEntry(f"siteGroup:{site_id}:{gid}:{display}")]
 
     def _m365_group(self, site_id: str) -> str | None:
-        """Groupe 365 du site : l'opérateur (`m365_groups`), sinon l'alias de l'adresse du site."""
+        """365 group of the site: the operator (`m365_groups`), otherwise the alias of the site address."""
         if site_id in self._m365:
             return self._m365[site_id]
         found = self.overrides.m365_groups.get(site_id)
@@ -776,7 +776,7 @@ class SharePointSource:
 
 
 class _Gone(Exception):
-    """L'élément n'existe plus à la source."""
+    """The item no longer exists at the source."""
 
 
 FetchFn = Callable[[], Fetched]

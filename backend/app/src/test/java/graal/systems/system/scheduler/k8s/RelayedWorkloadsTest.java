@@ -38,10 +38,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Revue sécurité du 2026-10-24, points 1 et 7 : un espace de travail (comme un endpoint, un flux, un
- * entrepôt) n'est pas créé sur une infrastructure NON fiable. Refus nommé, sans toucher au cluster. Depuis le
- * 2026-10-26, espace, endpoint et flux suivent le namespace d'une infrastructure FIABLE ({@link RelayNamespaces}) ;
- * l'entrepôt, joint par son adresse publique, reste refusé hors de {@code graal.run.namespace}.
+ * Security review of 2026-10-24, points 1 and 7: a workspace (like an endpoint, a stream, a
+ * warehouse) is not created on an UNTRUSTED infrastructure. Explicit refusal, without touching the cluster. Since
+ * 2026-10-26, workspaces, endpoints and streams follow the namespace of a TRUSTED infrastructure
+ * ({@link RelayNamespaces}); the warehouse, reached through its public address, stays refused outside
+ * {@code graal.run.namespace}.
  */
 class RelayedWorkloadsTest {
 
@@ -68,9 +69,9 @@ class RelayedWorkloadsTest {
     }
 
     @Test
-    @DisplayName("espace de travail sur une infrastructure non fiable (namespace propre ou non) : 400 INFRASTRUCTURE_WORKLOAD_UNSUPPORTED, cluster jamais joint")
+    @DisplayName("workspace on an untrusted infrastructure (own namespace or not): 400 INFRASTRUCTURE_WORKLOAD_UNSUPPORTED, cluster never contacted")
     void aWorkspaceIsRefusedOnAnUntrustedInfrastructure() {
-        for (Infrastructure infrastructure : new Infrastructure[]{infrastructure(false, null), infrastructure(false, "equipe-data")}) {
+        for (Infrastructure infrastructure : new Infrastructure[]{infrastructure(false, null), infrastructure(false, "team-data")}) {
             KubernetesClientFactory clients = Mockito.mock(KubernetesClientFactory.class);
             InfrastructureManagerInputPort infrastructures = Mockito.mock(InfrastructureManagerInputPort.class);
             when(infrastructures.findInfrastructureById(any(), eq("inf-1"))).thenReturn(Mono.just(infrastructure));
@@ -98,38 +99,38 @@ class RelayedWorkloadsTest {
     }
 
     @Test
-    @DisplayName("infrastructure de confiance sur graal.run.namespace (ou sans namespace propre) : accepté ; les autres charges servies suivent la même règle")
+    @DisplayName("trusted infrastructure on graal.run.namespace (or without its own namespace): accepted; the other served workloads follow the same rule")
     void aTrustedInfrastructureOnThePlatformNamespaceIsAccepted() {
         assertThat(RelayedWorkloads.refusal(tenant(), infrastructure(true, null), namespaces(), "endpoint")).isEmpty();
         assertThat(RelayedWorkloads.refusal(tenant(), infrastructure(true, "graal-run"), namespaces(), "stream")).isEmpty();
         assertThat(RelayedWorkloads.refusal(tenant(), infrastructure(false, null), namespaces(), "data warehouse"))
                 .hasValueSatisfying(e -> assertThat(e.getError().getMessage()).contains("data warehouse").contains("trusted = false"));
         for (String kind : new String[]{"workspace", "endpoint", "stream"}) {
-            assertThat(RelayedWorkloads.refusal(tenant(), infrastructure(true, "equipe-data"), namespaces(), kind))
-                    .as("%s sur une infrastructure fiable à namespace propre : graal-api la joint dans ce namespace", kind).isEmpty();
+            assertThat(RelayedWorkloads.refusal(tenant(), infrastructure(true, "team-data"), namespaces(), kind))
+                    .as("%s on a trusted infrastructure with its own namespace: graal-api reaches it in that namespace", kind).isEmpty();
         }
         for (String forbidden : new String[]{"graal", "kube-system"}) {
             assertThat(RelayedWorkloads.refusal(tenant(), infrastructure(true, forbidden), namespaces(), "workspace"))
-                    .as("revue du 2026-10-26 : %s, même fiable", forbidden)
+                    .as("review of 2026-10-26: %s, even trusted", forbidden)
                     .hasValueSatisfying(e -> assertThat(e.getError().getMessage()).contains(forbidden).contains("platform"));
         }
-        assertThat(RelayedWorkloads.refusal(tenant(), infrastructure(true, "equipe-data"), namespaces(), "data warehouse"))
-                .hasValueSatisfying(e -> assertThat(e.getError().getMessage()).contains("equipe-data").contains("graal-run"));
+        assertThat(RelayedWorkloads.refusal(tenant(), infrastructure(true, "team-data"), namespaces(), "data warehouse"))
+                .hasValueSatisfying(e -> assertThat(e.getError().getMessage()).contains("team-data").contains("graal-run"));
     }
 
     @Test
-    @DisplayName("2026-10-26 : espace ou endpoint sur une infrastructure fiable d'un AUTRE cluster : refusé (graal-api ne la joindrait pas)")
+    @DisplayName("2026-10-26: workspace or endpoint on a trusted infrastructure of ANOTHER cluster: refused (graal-api would not reach it)")
     void aServedWorkloadOnAnotherClusterIsRefused() {
-        KubernetesClientFactory autreCluster = Mockito.mock(KubernetesClientFactory.class);
-        when(autreCluster.isPlatformCluster(any())).thenReturn(false);
-        KubernetesClientFactory memeCluster = Mockito.mock(KubernetesClientFactory.class);
-        when(memeCluster.isPlatformCluster(any())).thenReturn(true);
+        KubernetesClientFactory otherCluster = Mockito.mock(KubernetesClientFactory.class);
+        when(otherCluster.isPlatformCluster(any())).thenReturn(false);
+        KubernetesClientFactory sameCluster = Mockito.mock(KubernetesClientFactory.class);
+        when(sameCluster.isPlatformCluster(any())).thenReturn(true);
         for (String kind : new String[]{"workspace", "endpoint"}) {
-            assertThat(RelayedWorkloads.refusal(tenant(), infrastructure(true, null), namespaces(), kind, autreCluster))
+            assertThat(RelayedWorkloads.refusal(tenant(), infrastructure(true, null), namespaces(), kind, otherCluster))
                     .hasValueSatisfying(e -> assertThat(e.getError().getMessage()).contains("not graal-api's"));
-            assertThat(RelayedWorkloads.refusal(tenant(), infrastructure(true, "equipe-data"), namespaces(), kind, memeCluster)).isEmpty();
+            assertThat(RelayedWorkloads.refusal(tenant(), infrastructure(true, "team-data"), namespaces(), kind, sameCluster)).isEmpty();
         }
-        assertThat(RelayedWorkloads.refusal(tenant(), infrastructure(false, null), namespaces(), "workspace", memeCluster))
-                .as("non fiable : le refus d'avant, inchangé").hasValueSatisfying(e -> assertThat(e.getError().getMessage()).contains("trusted = false"));
+        assertThat(RelayedWorkloads.refusal(tenant(), infrastructure(false, null), namespaces(), "workspace", sameCluster))
+                .as("untrusted: the previous refusal, unchanged").hasValueSatisfying(e -> assertThat(e.getError().getMessage()).contains("trusted = false"));
     }
 }

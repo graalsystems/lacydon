@@ -22,17 +22,17 @@ data:
     cd /workspace
     if [ -s /workspace/secrets/catalog/flink.sql ]; then
       export GRAAL_FLINK_CATALOG_SQL=/workspace/secrets/catalog/flink.sql
-      echo "Catalogue Iceberg graal du locataire : $GRAAL_FLINK_CATALOG_SQL (CREATE CATALOG graal)"
+      echo "graal Iceberg catalog of the tenant: $GRAAL_FLINK_CATALOG_SQL (CREATE CATALOG graal)"
     else
-      echo "Aucun jeton de catalogue pour ce run : catalogue Iceberg graal non configuré (identité sans droit /catalog/read, ou façade coupée)"
+      echo "No catalog token for this run: graal Iceberg catalog not configured (identity without the /catalog/read permission, or facade turned off)"
     fi
-    printf 'Flink local : conf ignoree (sans objet dans un seul pod) : %s\n' 'parallelism.default'
+    printf 'Local Flink: conf ignored (not applicable in a single pod): %s\n' 'parallelism.default'
     echo "Running (flink local, 2 slot(s), heap 5734m)..."
     /opt/flink/bin/flink run -t local \
       -Dtaskmanager.numberOfTaskSlots=2 \
       -Dparallelism.default=2 \
       -Dio.tmp.dirs=/tmp/flink-tmp \
-      '-Dpipeline.name=comptage' \
+      '-Dpipeline.name=count' \
       -C 'file:///workspace/lib/extra.jar' \
       -c 'fr.example.Pipeline' \
       '/workspace/target/pipeline.jar' 'arg0' 'arg1' 'run-arg0'

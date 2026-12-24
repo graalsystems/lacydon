@@ -25,9 +25,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le pendant de {@link ContractStabilityTest} : les arbitrages du S3 ne sont pas que des lignes de
- * YAML, ils doivent sortir du mapper reel — celui que {@code CoreBeans} configure, pas un
- * {@code JsonMapper} nu.
+ * The counterpart of {@link ContractStabilityTest}: the S3 decisions are not only lines of
+ * YAML, they must come out of the real mapper — the one {@code CoreBeans} configures, not a bare
+ * {@code JsonMapper}.
  */
 class ContractImplementationTest {
 
@@ -39,10 +39,10 @@ class ContractImplementationTest {
         return builder.build();
     }
 
-    // --- arbitrage 1 : le niveau champ ---------------------------------------------------------
+    // --- decision 1: the field level -----------------------------------------------------------
 
     @Test
-    @DisplayName("une erreur globale sort EXACTEMENT comme avant : pas de clef errors")
+    @DisplayName("a global error comes out EXACTLY as before: no errors key")
     void aGlobalErrorIsUnchangedOnTheWire() {
         String json = this.objectMapper.writeValueAsString(SharedErrorCodes.UNKNOWN.getError());
 
@@ -50,7 +50,7 @@ class ContractImplementationTest {
     }
 
     @Test
-    @DisplayName("MISSING_PARAMETER designe le champ fautif, code et message compris")
+    @DisplayName("MISSING_PARAMETER designates the faulty field, code and message included")
     void aMissingParameterNamesTheField() {
         Error error = SharedErrorCodes.MISSING_PARAMETER.getError("resource_id");
 
@@ -59,12 +59,12 @@ class ContractImplementationTest {
         assertThat(error.getErrors().get(0).getCode()).isEqualTo("MISSING_PARAMETER");
         assertThat(this.objectMapper.writeValueAsString(error))
                 .contains("\"field\":\"resource_id\"");
-        // Le message global ne change pas : un client qui ne lit que `message` ne voit rien passer.
+        // The global message does not change: a client that only reads `message` sees nothing.
         assertThat(error.getMessage()).isEqualTo("Parameter resource_id is mandatory");
     }
 
     @Test
-    @DisplayName("WRONG_TYPE_PARAMETER aussi, et sans perdre ses autres arguments")
+    @DisplayName("WRONG_TYPE_PARAMETER too, and without losing its other arguments")
     void aWrongTypeParameterNamesTheField() {
         Error error = SharedErrorCodes.WRONG_TYPE_PARAMETER.getError("mode", "pyspark,pandas", "ray");
 
@@ -76,7 +76,7 @@ class ContractImplementationTest {
     // --- arbitrage 3 : compatible_framework ----------------------------------------------------
 
     @Test
-    @DisplayName("un graphe sans la clef ne gagne PAS le champ (addition invisible)")
+    @DisplayName("a graph without the key does NOT gain the field (invisible addition)")
     void aGraphWithoutTheKeyIsUnchanged() {
         Graph graph = new Graph();
         graph.setId("g1");
@@ -86,7 +86,7 @@ class ContractImplementationTest {
     }
 
     @Test
-    @DisplayName("la map du legacy {framework: bool} se lit, et ne garde que les vrais")
+    @DisplayName("the legacy map {framework: bool} is read, and keeps only the true ones")
     void theLegacyMapShapeIsRead() {
         Graph graph = new Graph();
         Metadata metadata = new Metadata();
@@ -98,7 +98,7 @@ class ContractImplementationTest {
     }
 
     @Test
-    @DisplayName("la liste rendue par le low-code se lit telle quelle")
+    @DisplayName("the list returned by low-code is read as it is")
     void theLowcodeListShapeIsRead() {
         Graph graph = new Graph();
         Metadata metadata = new Metadata();
@@ -109,17 +109,17 @@ class ContractImplementationTest {
     }
 
     @Test
-    @DisplayName("un aller-retour par l'API conserve la valeur : le setter la reecrit dans metadata")
+    @DisplayName("a round trip through the API keeps the value: the setter writes it back into metadata")
     void theValueSurvivesARoundTrip() {
         Graph graph = new Graph();
         graph.setCompatibleFramework(List.of("pyspark", "pandas"));
 
-        // metadata est la seule colonne persistee (R2dbcGraphRepositoryAdapterImpl) : si la valeur
-        // n'y arrivait pas, elle serait perdue au premier createGraph/updateGraph.
+        // metadata is the only persisted column (R2dbcGraphRepositoryAdapterImpl): if the value
+        // did not get there, it would be lost at the first createGraph/updateGraph.
         assertThat(graph.getMetadata().any()).containsKey("compatible_framework");
 
-        // Pose explicitement : l'ordre du client est conserve tel quel (seule la DERIVATION
-        // depuis metadata trie, pour que deux lectures de la meme map soient comparables).
+        // Set explicitly: the client's order is kept as is (only the DERIVATION
+        // from metadata sorts, so that two reads of the same map are comparable).
         Graph reread = this.objectMapper.readValue(this.objectMapper.writeValueAsString(graph), Graph.class);
         assertThat(reread.getCompatibleFramework()).containsExactly("pyspark", "pandas");
         assertThat(reread.getMetadata().any()).containsKey("compatible_framework");
@@ -128,7 +128,7 @@ class ContractImplementationTest {
     // --- arbitrage 4 : Notification.vars -------------------------------------------------------
 
     @Test
-    @DisplayName("Notification.vars se lie a une map, pas a une chaine — c'est le contrat qui etait faux")
+    @DisplayName("Notification.vars binds to a map, not a string — it was the contract that was wrong")
     void notificationVarsIsAMap() {
         graal.systems.notification.Notification notification = this.objectMapper.readValue(
                 "{\"to\":\"a@b.c\",\"subject\":\"s\",\"body\":\"b\",\"vars\":{\"projet\":\"previsions\",\"runs\":3}}",

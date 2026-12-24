@@ -8,10 +8,10 @@ import { costStatsQuery, type CostDimension } from './usage-api';
 import { costTotal, DEFAULT_PERIOD, formatMoney, rangeOf } from './usage-model';
 
 /**
- * Onglet Coûts d'une ressource (job, workflow) : le coût de la ressource sur la période par défaut
- * de l'écran Usage. Jusqu'au 2026-10-05 ces onglets envoyaient `for=job:<id>`, que le backend
- * refuse (400) — ils passent désormais par `costStatsQuery`, comme l'écran Usage.
- * Lire les coûts exige le droit de lire la ressource : un 403 rend « accès refusé » traduit.
+ * Costs tab of a resource (job, workflow): the resource's cost over the default period
+ * of the Usage screen. Until 2026-10-05 these tabs sent `for=job:<id>`, which the backend
+ * rejects (400) — they now go through `costStatsQuery`, like the Usage screen.
+ * Reading costs requires the permission to read the resource: a 403 renders a translated "access denied".
  */
 export function ResourceCosts({
   tenantId,
@@ -23,7 +23,7 @@ export function ResourceCosts({
   testId: string;
 }) {
   const { t, i18n } = useTranslation();
-  // Période figée au montage : un `new Date()` à chaque rendu changerait la clé de requête.
+  // Period frozen at mount: a `new Date()` on each render would change the query key.
   const range = useMemo(() => rangeOf(DEFAULT_PERIOD, new Date()), []);
   const costs = useQuery(costStatsQuery(tenantId, dimension, range));
   if (costs.isPending) return <ResourceState kind="loading" rows={2} />;

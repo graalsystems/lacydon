@@ -10,9 +10,9 @@ package graal.systems.system;
  */
 
 /**
- * Ce qu'un locataire réserve à un instant sur ses infrastructures (SEC-12) : ses runs en cours
- * ({@link RunActivity#occupies}) et ses espaces de travail en marche, en millièmes de vCPU et en Mio
- * ({@link RunFootprint}). {@code runs} ne compte que les runs : c'est la base de {@code run.max.parallel}.
+ * What a tenant reserves at an instant on its infrastructures (SEC-12): its running runs
+ * ({@link RunActivity#occupies}) and its running workspaces, in thousandths of vCPU and in MiB
+ * ({@link RunFootprint}). {@code runs} only counts runs: it is the basis of {@code run.max.parallel}.
  */
 public record ResourceUsage(int runs, int workspaces, long milliCpus, long memoryMb) {
 

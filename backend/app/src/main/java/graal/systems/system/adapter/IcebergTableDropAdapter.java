@@ -13,16 +13,16 @@ import graal.systems.core.Tenant;
 import reactor.core.publisher.Mono;
 
 /**
- * La suppression d'une table du catalogue Iceberg par graal-api lui-même (ADR 0117, #446) : Polaris supprime
- * l'entrée SANS purger, et graal-api efface les fichiers plus tard, à débit plafonné. Sert là où graal-api
- * composerait sinon un {@code DROP TABLE} chez un Trino qui parle à Polaris en direct (Trino purge toujours au
- * DROP sur un catalogue REST, et Polaris refuse désormais toute purge).
+ * Deletion of an Iceberg catalog table by graal-api itself (ADR 0117, #446): Polaris removes the entry
+ * WITHOUT purging, and graal-api deletes the files later, at a capped rate. Used where graal-api would
+ * otherwise compose a {@code DROP TABLE} on a Trino that talks to Polaris directly (Trino always purges on
+ * DROP on a REST catalog, and Polaris now refuses any purge).
  */
 public interface IcebergTableDropAdapter {
 
-    /** Polaris est le catalogue ({@code graal.iceberg.catalog=rest}) et les purges passent par graal-api. */
+    /** Polaris is the catalog ({@code graal.iceberg.catalog=rest}) and purges go through graal-api. */
     boolean handlesDrops();
 
-    /** Supprime {@code table} du namespace du locataire s'il existe, puis met sa purge en file. */
+    /** Deletes {@code table} from the tenant's namespace if it exists, then queues its purge. */
     Mono<Void> dropTable(Tenant tenant, String table, String requestedBy);
 }

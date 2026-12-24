@@ -1,0 +1,35 @@
+# Writes of the contract that return neither 403, nor 404, nor 501 to a user of the tenant WITHOUT any
+# assignment (WritesRequireAPermissionTest, 2026-10-03). One line = an INTENDED and justified exception.
+# This list CAN ONLY SHRINK: a line whose status changes makes the test fail (remove it).
+# method path<TAB>expected status<TAB>reason
+#
+# — Writes open by design: the caller only acts for themselves.
+POST /graphs	201	personal DAG draft: the owner is forced (the caller); modifying or deleting requires being its owner or /tenant/admin
+POST /tickets	201	public route (support request, even anonymous); modifying or deleting requires /tenant/admin
+POST /triggers/{triggerId}/hooks	401	PUBLIC webhook of a trigger (ADR 0046): no token, checked by the HMAC signature of the body; every refusal returns the same 401
+POST /scim/v2/{tenantId}/Users	401	PUBLIC SCIM server of a tenant (ADR 0121): a JWT is not read there, only the tenant's SCIM token opens it; every refusal returns the same 401
+PUT /scim/v2/{tenantId}/Users/{userId}	401	PUBLIC SCIM server of a tenant (ADR 0121): a JWT is not read there, only the tenant's SCIM token opens it; every refusal returns the same 401
+PATCH /scim/v2/{tenantId}/Users/{userId}	401	PUBLIC SCIM server of a tenant (ADR 0121): a JWT is not read there, only the tenant's SCIM token opens it; every refusal returns the same 401
+DELETE /scim/v2/{tenantId}/Users/{userId}	401	PUBLIC SCIM server of a tenant (ADR 0121): a JWT is not read there, only the tenant's SCIM token opens it; every refusal returns the same 401
+POST /scim/v2/{tenantId}/Groups	401	PUBLIC SCIM server of a tenant (ADR 0121): a JWT is not read there, only the tenant's SCIM token opens it; every refusal returns the same 401
+PUT /scim/v2/{tenantId}/Groups/{groupId}	401	PUBLIC SCIM server of a tenant (ADR 0121): a JWT is not read there, only the tenant's SCIM token opens it; every refusal returns the same 401
+PATCH /scim/v2/{tenantId}/Groups/{groupId}	401	PUBLIC SCIM server of a tenant (ADR 0121): a JWT is not read there, only the tenant's SCIM token opens it; every refusal returns the same 401
+DELETE /scim/v2/{tenantId}/Groups/{groupId}	401	PUBLIC SCIM server of a tenant (ADR 0121): a JWT is not read there, only the tenant's SCIM token opens it; every refusal returns the same 401
+POST /search/history	200	one's own search history, and nothing else
+POST /client-errors	400	console error report (first-party, 2026-10-19): any authenticated caller, who only speaks about their own session; logged and counted, nothing is written to the database; the sweep body (unknown fields) is refused with 400, a valid report returns 202 (ClientErrorHandlerTest)
+POST /applications	500	open creation, forced owner (the caller; debt 22); 500 in the harness only: no administration Keycloak
+# — Validation BEFORE the permission check: the sweep body is not enough to reach it. The check
+#   that follows validation is named; a valid body without the permission is refused there.
+POST /code?download	400	source/destination parameters required; the code is only returned to the job's identity (fix/lowcode-definition)
+POST /code?verify	400	parameters required; verification of a DAG, writes nothing
+POST /datawarehouses	400	validation; then /datawarehouse/create on the tenant, or on the attached project for an external database (ADR 0096, DataWarehouseManager)
+POST /datawarehouses/{datawarehouseId}/queries	400	query required; then /datawarehouse/read (ADR 0020)
+POST /devices	400	public enrollment, refused without a valid signature (ADR 0027)
+POST /estimations	400	requests required; cost calculation, writes nothing
+POST /history	400	the caller's own browsing history
+POST /jobs/{jobId}/runs	400	validation; then /run/create on the project or the job (JobManager.createRunForJob)
+POST /jobs/{jobId}/runs/{runId}/events	400	tenant of the body required; then platform administrator only (EventManager)
+POST /workflows/{workflowId}/runs/{runId}/events	400	tenant of the body required; then platform administrator only (EventManager)
+POST /libraries	400	harness tenant without storage (TENANT_CONFIGURATION_ERROR); open upload: random key, overwrites nothing (debt 59)
+POST /streams	400	validation; then /stream/create on the tenant, or on the attached project for an external stream (ADR 0096, StreamManager)
+POST /workspaces	400	validation; then /workspace/create (WorkspaceManager)

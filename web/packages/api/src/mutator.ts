@@ -2,23 +2,23 @@
 import { ApiError, parseRetryAfter } from './http-error';
 import { getAccessToken, getCurrentTenant } from './tenant';
 
-/** Base de l'API, injectée à l'exécution par /env.js (une seule image pour tous les environnements). */
+/** API base, injected at run time by /env.js (a single image for all environments). */
 let baseUrl = '/api/v1';
 
 export function setApiBaseUrl(url: string): void {
   baseUrl = url.replace(/\/+$/, '');
 }
 
-/** Préfixe des médias types propriétaires du contrat : `application/vnd.graal.systems.v1.<ressource>+json`. */
+/** Prefix of the contract's vendor media types: `application/vnd.graal.systems.v1.<resource>+json`. */
 export const VND_PREFIX = 'application/vnd.graal.systems.v1.';
 
 /**
- * `Accept` par défaut. Mesuré le 2026-09-25 sur `graal-api` (main 9578bd0) :
- * `Accept: application/json` → **404** sur `GET /api/v1/projects`, `application/*+json` → 200.
- * Les routeurs WebFlux du backend posent `RequestPredicates.accept(<vnd>)` sur presque toutes les
- * routes, et Spring ne juge pas `application/json` compatible avec `application/vnd.x+json`
- * (`MimeType.isCompatibleWith` n'accepte le suffixe qu'avec un joker). Le joker de sous-type
- * `*+json` couvre à la fois les routes `vnd` et les rares routes en `application/json`
+ * Default `Accept`. Measured on 2026-09-25 on `graal-api` (main 9578bd0):
+ * `Accept: application/json` → **404** on `GET /api/v1/projects`, `application/*+json` → 200.
+ * The backend's WebFlux routers set `RequestPredicates.accept(<vnd>)` on almost all
+ * routes, and Spring does not consider `application/json` compatible with `application/vnd.x+json`
+ * (`MimeType.isCompatibleWith` only accepts the suffix with a wildcard). The subtype wildcard
+ * `*+json` covers both the `vnd` routes and the rare routes in `application/json`
  * (`/permissions`, `/roles/{id}/permissions`).
  */
 export const ACCEPT_JSON = 'application/*+json';
@@ -31,25 +31,25 @@ export type RequestConfig = {
   params?: Record<string, unknown> | undefined;
   data?: unknown;
   /**
-   * Corps déjà encodé (`FormData` pour `POST /code?download`) : envoyé tel quel, sans
-   * `JSON.stringify` ni `Content-Type` (le navigateur pose la frontière multipart).
+   * Already encoded body (`FormData` for `POST /code?download`): sent as is, without
+   * `JSON.stringify` or `Content-Type` (the browser sets the multipart boundary).
    */
   body?: FormData | Blob | string | undefined;
   headers?: Record<string, string> | undefined;
   signal?: AbortSignal | undefined;
   responseType?: 'json' | 'text' | 'blob' | undefined;
   /**
-   * Ressource du contrat (`project`, `job`, `role`…). Les écritures du backend exigent le média
-   * type EXACT en `Content-Type` (`RequestPredicates.contentType(<vnd>)`, sans joker possible sur
-   * une requête) : `POST /projects` en `application/json` répond 404. Quand elle est donnée, la
-   * ressource fixe aussi l'`Accept`.
+   * Contract resource (`project`, `job`, `role`…). The backend's writes require the EXACT media
+   * type in `Content-Type` (`RequestPredicates.contentType(<vnd>)`, no wildcard possible on
+   * a request): `POST /projects` in `application/json` answers 404. When given, the
+   * resource also fixes the `Accept`.
    */
   resource?: string | undefined;
 };
 
 function buildUrl(config: RequestConfig): string {
-  // Neuf chemins du contrat contiennent déjà une query string (`/code?download`, `/permissions?metadata`…) :
-  // on la préserve et on ajoute les paramètres derrière le bon séparateur.
+  // Nine paths of the contract already contain a query string (`/code?download`, `/permissions?metadata`…):
+  // we preserve it and add the parameters behind the right separator.
   const [path, embedded] = config.url.split('?', 2);
   const search = new URLSearchParams(embedded ?? '');
   for (const [key, value] of Object.entries(config.params ?? {})) {
@@ -62,18 +62,18 @@ function buildUrl(config: RequestConfig): string {
 }
 
 /**
- * Mutator unique du client orval : base d'exécution, `X-Tenant`, `Authorization`, media types
- * propriétaires (`application/vnd.graal.systems.v1.*+json`) et JSON Patch RFC 6902.
- * Aucun appel ne pose `X-Tenant` à la main.
+ * Single mutator of the orval client: runtime base, `X-Tenant`, `Authorization`, vendor media
+ * types (`application/vnd.graal.systems.v1.*+json`) and RFC 6902 JSON Patch.
+ * No call sets `X-Tenant` by hand.
  */
 export async function apiFetch<T>(config: RequestConfig): Promise<T> {
   return (await apiRequest<T>(config)).data;
 }
 
 /**
- * Même politique qu'`apiFetch`, mais rend aussi la réponse : certaines opérations du contrat
- * portent leur pagination dans un en-tête et non dans le corps (`X-Cursor` sur
- * `GET /jobs/{jobId}/runs/{runId}/logs`, lu par le LogViewer pour le suivi incrémental).
+ * Same policy as `apiFetch`, but also returns the response: some operations of the contract
+ * carry their pagination in a header and not in the body (`X-Cursor` on
+ * `GET /jobs/{jobId}/runs/{runId}/logs`, read by the LogViewer for incremental following).
  */
 export async function apiRequest<T>(config: RequestConfig): Promise<{ data: T; response: Response }> {
   const headers = new Headers(config.headers);
@@ -132,7 +132,7 @@ async function readBody(response: Response, responseType: RequestConfig['respons
   if (responseType === 'blob') return response.blob();
   if (responseType === 'text') return response.text();
   const contentType = response.headers.get('Content-Type') ?? '';
-  // Le backend renvoie des media types propriétaires : application/vnd.graal.systems.v1.<ressource>+json.
+  // The backend returns vendor media types: application/vnd.graal.systems.v1.<resource>+json.
   if (/\bjson\b/.test(contentType)) {
     const text = await response.text();
     return text ? (JSON.parse(text) as unknown) : undefined;

@@ -8,11 +8,11 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- XGBoost distribué SANS XGBoostJob (ADR 0018, ADR 0048 ; fiche §3.13) : N + 1 pods ; l'index 0 lance
-     le tracker Rabit (rangs triés par DMLC_TASK_ID = index du pod) en arrière-plan, puis le module au
-     rang 0. Le code de l'utilisateur ouvre
+<#-- Distributed XGBoost WITHOUT XGBoostJob (ADR 0018, ADR 0048; record §3.13): N + 1 pods; index 0 starts
+     the Rabit tracker (ranks sorted by DMLC_TASK_ID = pod index) in the background, then the module at
+     rank 0. The user code opens
      `xgboost.collective.CommunicatorContext(dmlc_tracker_uri=…, dmlc_tracker_port=…, dmlc_task_id=…)`
-     depuis DMLC_TRACKER_URI, DMLC_TRACKER_PORT et DMLC_TASK_ID. -->
+     from DMLC_TRACKER_URI, DMLC_TRACKER_PORT and DMLC_TASK_ID. -->
 #!/bin/bash
 <#include "debug.sh.ftl">
 <#include "local.prelude.sh.ftl">
@@ -29,15 +29,15 @@ from xgboost.tracker import RabitTracker
 tracker = RabitTracker(n_workers=int(os.environ["GRAAL_PODS"]), host_ip=os.environ["POD_IP"],
                        port=int(os.environ["GRAAL_PORT"]), sortby="task")
 tracker.start()
-print(f"tracker Rabit : {os.environ['GRAAL_PODS']} worker(s) attendu(s) sur {os.environ['POD_IP']}:{os.environ['GRAAL_PORT']}", flush=True)
+print(f"Rabit tracker: {os.environ['GRAAL_PODS']} worker(s) expected on {os.environ['POD_IP']}:{os.environ['GRAAL_PORT']}", flush=True)
 tracker.wait_for()
-print("tracker Rabit : terminé", flush=True)
+print("Rabit tracker: finished", flush=True)
 GRAAL_XGB_TRACKER
   TRACKER_PID=$!
 fi
 graal_wait_dns "$GRAAL_COORDINATOR" || exit 3
 graal_wait_tcp "$GRAAL_COORDINATOR" "$GRAAL_PORT" || exit 3
-echo "xgboost : rang $GRAAL_INDEX sur $GRAAL_PODS"
+echo "xgboost: rank $GRAAL_INDEX of $GRAAL_PODS"
 python3 -m ${shq(job.options.module)}<#list (job.parameters![]) + (run.parameters![]) as parameter> ${shq(parameter)}</#list>
 EXIT_CODE=$?
 if [ -n "$TRACKER_PID" ]; then

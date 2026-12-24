@@ -4,10 +4,10 @@ import { DagConversionError, toDag, type LowCodeDag } from './dag';
 import { checkFlow, toEdges, toNodes, type FlowProblem } from './graph-flow';
 
 /**
- * Un graphe enregistré (`Graph.metadata.flow`) → le DAG que porte un job low-code
- * (`LowCodeOptions.definition`). Même chaîne que l'export de l'éditeur : `checkFlow`, puis `toDag`.
- * Utilisé par l'assistant `jobs/new` et par le bouton « Créer un job » du canevas, pour qu'un job
- * ne parte jamais avec un DAG que le moteur refuserait.
+ * A saved graph (`Graph.metadata.flow`) → the DAG a low-code job carries
+ * (`LowCodeOptions.definition`). Same chain as the editor's export: `checkFlow`, then `toDag`.
+ * Used by the `jobs/new` wizard and by the canvas's "Create a job" button, so that a job
+ * never goes out with a DAG the engine would reject.
  */
 export type GraphDagOutcome =
   | { kind: 'ready'; dag: LowCodeDag }

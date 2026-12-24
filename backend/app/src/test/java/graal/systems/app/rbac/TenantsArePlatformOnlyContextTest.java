@@ -24,15 +24,15 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code /api/v1/tenants} est l'API de la PLATEFORME (2026-10-03, signalé par graal-20) : avant, aucun
- * contrôle au-delà de « authentifié » — un utilisateur ordinaire du locataire A listait tous les
- * locataires, supprimait B (realm compris) ou PATCHait ses métadonnées (l'endpoint S3 vers un stockage à
- * lui : exfiltration). Désormais {@code RbacService.isPlatformAdministrator()}, comme les devices, les
- * infrastructures et le catalogue des runtimes ; restent ouverts le lookup public {@code ?attribute=realm}
- * et la lecture de SON propre locataire (secrets caviardés).
+ * {@code /api/v1/tenants} is the PLATFORM's API (2026-10-03, reported by graal-20): before, there was no
+ * check beyond "authenticated" — an ordinary user of tenant A could list all tenants, delete B (realm
+ * included) or PATCH its metadata (the S3 endpoint to a storage of their own: exfiltration). From now on
+ * {@code RbacService.isPlatformAdministrator()}, like devices, infrastructures and the runtime
+ * catalog; the public lookup {@code ?attribute=realm} and reading one's OWN tenant (secrets redacted)
+ * remain open.
  *
- * <p>Non destructif : le PATCH porte {@code []} (aucune opération), et les refus ont lieu avant toute
- * écriture.</p>
+ * <p>Non-destructive: the PATCH carries {@code []} (no operation), and the refusals happen before any
+ * write.</p>
  */
 class TenantsArePlatformOnlyContextTest extends FullContextTest {
 
@@ -53,7 +53,7 @@ class TenantsArePlatformOnlyContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un membre sans affectation et un Tenant Administrator de A : 403 sur GET/POST /tenants, PATCH/DELETE de B et de A")
+    @DisplayName("a member without an assignment and a Tenant Administrator of A: 403 on GET/POST /tenants, PATCH/DELETE of B and of A")
     void onlyThePlatformManagesTenants() {
         String a = FullContext.TENANT_A;
         String b = FullContext.TENANT_B;
@@ -68,9 +68,9 @@ class TenantsArePlatformOnlyContextTest extends FullContextTest {
             check(violations, subject, "PATCH /tenants/A", status(HttpMethod.PATCH, "/api/v1/tenants/" + a, token, PATCH, "[]"));
             check(violations, subject, "DELETE /tenants/A", status(HttpMethod.DELETE, "/api/v1/tenants/" + a, token, null, null));
         }
-        assertThat(violations).as("opérations sur /tenants qui ne rendent pas 403").isEmpty();
+        assertThat(violations).as("operations on /tenants that do not return 403").isEmpty();
         assertThat(FullContext.queryString("select count(*)::text from s_tenant.tenant where id in ('" + a + "', '" + b + "')"))
-                .as("les deux locataires existent toujours").isEqualTo("2");
+                .as("both tenants still exist").isEqualTo("2");
     }
 
     private static void check(List<String> violations, String who, String what, int status) {
@@ -80,7 +80,7 @@ class TenantsArePlatformOnlyContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("restent ouverts : le lookup public ?attribute=realm, et SON propre locataire (sans secret) ; celui d'un autre : 404")
+    @DisplayName("remain open: the public lookup ?attribute=realm, and ONE'S OWN tenant (without secrets); another's: 404")
     void whatStaysOpen() {
         String carole = FullContext.userToken(FullContext.REALM_A, "sub-c");
         assertThat(this.client.get().uri("/api/v1/tenants/" + FullContext.TENANT_B + "?attribute=realm").accept(TENANT)
@@ -88,12 +88,12 @@ class TenantsArePlatformOnlyContextTest extends FullContextTest {
         EntityExchangeResult<String> own = this.client.get().uri("/api/v1/tenants/" + FullContext.TENANT_A).accept(TENANT)
                 .header("Authorization", "Bearer " + carole).header("X-Tenant", FullContext.TENANT_A)
                 .exchange().expectBody(String.class).returnResult();
-        assertThat(own.getStatus().value()).as("son locataire").isEqualTo(200);
-        assertThat(status(HttpMethod.GET, "/api/v1/tenants/" + FullContext.TENANT_B, carole, null, null)).as("celui d'un autre").isEqualTo(404);
+        assertThat(own.getStatus().value()).as("son tenant").isEqualTo(200);
+        assertThat(status(HttpMethod.GET, "/api/v1/tenants/" + FullContext.TENANT_B, carole, null, null)).as("someone else's").isEqualTo(404);
     }
 
     @Test
-    @DisplayName("l'administrateur de la plateforme liste tous les locataires")
+    @DisplayName("the platform administrator lists all tenants")
     void thePlatformSeesAll() {
         String body = this.client.get().uri("/api/v1/tenants").accept(TENANT)
                 .header("Authorization", "Bearer " + FullContext.platformAdminToken()).header("X-Tenant", FullContext.ADMIN_TENANT)
@@ -102,19 +102,19 @@ class TenantsArePlatformOnlyContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("PATCH par la plateforme : une clé de métadonnées secrète NOUVELLE est scellée en base et jamais rendue ; son locataire ne la lit pas non plus")
+    @DisplayName("PATCH by the platform: a NEW secret metadata key is sealed in the database and never returned; its tenant does not read it either")
     void aNewSecretKeyIsSealed() {
         String admin = FullContext.platformAdminToken();
         String body = this.client.patch().uri("/api/v1/tenants/" + FullContext.TENANT_A).accept(TENANT).contentType(PATCH)
                 .header("Authorization", "Bearer " + admin).header("X-Tenant", FullContext.ADMIN_TENANT)
-                .bodyValue("[{\"op\":\"add\",\"path\":\"/metadata/registry-password\",\"value\":\"sonde-en-clair\"}]")
+                .bodyValue("[{\"op\":\"add\",\"path\":\"/metadata/registry-password\",\"value\":\"clear-text-probe\"}]")
                 .exchange().expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
-        assertThat(body).doesNotContain("sonde-en-clair");
+        assertThat(body).doesNotContain("clear-text-probe");
         assertThat(FullContext.queryString("select metadata::jsonb ->> 'registry-password' from s_tenant.tenant where id = '" + FullContext.TENANT_A + "'"))
                 .as("en base").startsWith("enc:v2:");
         String own = this.client.get().uri("/api/v1/tenants/" + FullContext.TENANT_A).accept(TENANT)
                 .header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-c")).header("X-Tenant", FullContext.TENANT_A)
                 .exchange().expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
-        assertThat(own).doesNotContain("sonde-en-clair").doesNotContain("enc:v2:");
+        assertThat(own).doesNotContain("clear-text-probe").doesNotContain("enc:v2:");
     }
 }

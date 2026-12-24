@@ -56,16 +56,16 @@ public class BridgeManager implements BridgeManagerInputPort {
     private final QuotaManagerInputPort quotaManagerInputPort;
     private final RbacService rbacService;
 
-    /** Le pont YARN (ADR 0054) : absent si le domaine est coupé. */
+    /** The YARN bridge (ADR 0054): absent if the domain is switched off. */
     @Autowired(required = false)
     private graal.systems.system.port.YarnBridgeClientPort yarnBridgeClient;
 
     @Override
     public Mono<Bridge> updateBridge(Tenant tenant, Bridge oldBridge, Bridge newBridge) {
-        // Le type n'est pas modifiable (l'UPDATE ne l'écrit pas) : sans ceci, un PATCH `replace /type` faisait
-        // contrôler checkYarnBridge et withoutRenderedConfiguration sur un type que la base ne garde pas — un pont
-        // `yarn` changeait alors de projet sans /project/edit, et sa configuration rendue (jeton, clés S3) était
-        // enregistrée en clair (revue de sécurité du 2026-10-23, point 1).
+        // The type is not modifiable (the UPDATE does not write it): without this, a PATCH `replace /type` had
+        // checkYarnBridge and withoutRenderedConfiguration check a type that the database does not keep — a `yarn`
+        // bridge then changed project without /project/edit, and its rendered configuration (token, S3 keys) was
+        // stored in clear text (security review of 2026-10-23, item 1).
         if (newBridge != null && oldBridge != null && !StringUtils.equalsIgnoreCase(oldBridge.getType(), newBridge.getType())) {
             return Mono.error(() -> StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
                     "the type of a bridge cannot be changed (" + oldBridge.getType() + ")"));
@@ -77,11 +77,12 @@ public class BridgeManager implements BridgeManagerInputPort {
     }
 
     /**
-     * La {@code configuration} d'un pont {@code yarn} est RENDUE à chaque lecture ({@code findBridgeById} : fichiers
-     * Hadoop et, pour qui peut modifier le pont et utiliser son identité, le fichier de jetons). Le PATCH s'applique au
-     * pont tel que {@code findBridgeById} le rend : sans ceci, ce rendu — jeton compris — était ENREGISTRÉ en base,
-     * puis relu par {@code findBridges} pour tout lecteur du pont (trouvé le 2026-10-19 en portant le formulaire de la
-     * console). Elle n'est jamais une donnée du pont : vidée à la création et à chaque modification.
+     * The {@code configuration} of a {@code yarn} bridge is RENDERED at each read ({@code findBridgeById}:
+     * Hadoop files and, for whoever can modify the bridge and use its identity, the token file). The PATCH
+     * applies to the bridge as {@code findBridgeById} returns it: without this, this rendering — token included
+     * — was SAVED in the database, then read back by {@code findBridges} for any reader of the bridge (found on
+     * 2026-10-19 while porting the console form). It is never data of the bridge: emptied on creation and on
+     * each modification.
      */
     static Bridge withoutRenderedConfiguration(Bridge bridge) {
         if (bridge != null && "yarn".equalsIgnoreCase(bridge.getType())) {
@@ -91,11 +92,11 @@ public class BridgeManager implements BridgeManagerInputPort {
     }
 
     /**
-     * ADR 0054 : un pont {@code yarn} fait tourner les applications de ses clients sous l'identité qu'il nomme, dans
-     * le projet qu'il nomme. Le nommer exige donc ce que poser cette identité sur un job exige
-     * ({@code /identity/use} sur elle, ou être elle : 400 {@code IDENTITY_NOT_USABLE}, comme {@code JobManager}),
-     * et {@code /project/edit} sur le projet — sinon {@code /bridge/create} suffirait pour agir sous n'importe quelle
-     * identité du locataire. Contrôlé à la création et à chaque modification d'un pont {@code yarn}.
+     * ADR 0054: a {@code yarn} bridge runs its clients' applications under the identity it names, in the project
+     * it names. Naming it therefore requires what putting this identity on a job requires ({@code /identity/use}
+     * on it, or being it: 400 {@code IDENTITY_NOT_USABLE}, like {@code JobManager}), and {@code /project/edit}
+     * on the project — otherwise {@code /bridge/create} would be enough to act under any identity of the tenant.
+     * Checked on creation and on each modification of a {@code yarn} bridge.
      */
     Mono<Void> checkYarnBridge(Tenant tenant, Bridge bridge) {
         if (bridge == null || !"yarn".equalsIgnoreCase(bridge.getType())) {
@@ -109,7 +110,7 @@ public class BridgeManager implements BridgeManagerInputPort {
                 graal.systems.system.YarnBridgeMetadata.BUCKET}) {
             if (StringUtils.isBlank(graal.systems.system.YarnBridgeMetadata.get(bridge, key))) {
                 return Mono.error(() -> StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
-                        "un pont yarn nomme dans ses métadonnées " + key + " (ADR 0054)"));
+                        "a yarn bridge names " + key + " in its metadata (ADR 0054)"));
             }
         }
         try {
@@ -134,14 +135,17 @@ public class BridgeManager implements BridgeManagerInputPort {
                 .defaultIfEmpty(false);
     }
 
-    /** Une clé S3 durable sort de graal : la trace dit qui l'a reçue, pour quel pont et quel bucket (sans valeur). */
+    /**
+     * A long-lived S3 key leaves graal: the trace says who received it, for which bridge and which bucket (without
+     * value).
+     */
     private Mono<Void> auditS3Keys(Tenant tenant, Bridge bridge) {
         return ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)
                 .filter(InternalAuthentication.class::isInstance)
                 .mapNotNull(a -> AbstractRbacService.principalIdOf((InternalAuthentication) a))
                 .defaultIfEmpty("?")
-                .doOnNext(principal -> log.info("AUDIT pont YARN : clés S3 du bucket remises tenant={} bridge={} principal={}",
+                .doOnNext(principal -> log.info("AUDIT YARN bridge: S3 keys of the bucket handed out tenant={} bridge={} principal={}",
                         tenant.getId(), bridge.getId(), principal))
                 .then();
     }
@@ -163,7 +167,7 @@ public class BridgeManager implements BridgeManagerInputPort {
         return this.bridgeRepositoryAdapter.findAllBridges(tenant, pageable)
                 .flatMap(i -> Flux.fromIterable(i.getContent())
                         .filterWhen(b -> this.rbacService.hasPermission(tenant, b, CommonActions.BRIDGE_READ))
-                        // une configuration enregistrée avant le correctif (rendu, jeton compris) n'est jamais relue
+                        // a configuration saved before the fix (rendering, token included) is never read back
                         .map(BridgeManager::withoutRenderedConfiguration)
                         .collectList()
                         .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
@@ -177,22 +181,22 @@ public class BridgeManager implements BridgeManagerInputPort {
                     if (!"yarn".equalsIgnoreCase(bridge.getType())) {
                         return Mono.just(bridge);
                     }
-                    // Sans le pont YARN de graal (domaine coupé), plus de configuration à rendre : l'ancien rendu
-                    // (gabarits *-site.xml.ftl et bibliothèque cliente `yarn-rpc` du legacy) est retiré (ADR 0105, H0).
+                    // Without graal's YARN bridge (domain switched off), no more configuration to render: the old rendering
+                    // (*-site.xml.ftl templates and the legacy `yarn-rpc` client library) is removed (ADR 0105, H0).
                     if (this.yarnBridgeClient == null) {
                         return Mono.error(new graal.systems.core.FeatureDisabledException("yarn-bridge"));
                     }
-                    // ADR 0054 : la configuration d'un client Hadoop stock pour qui lit le pont ; le fichier de jetons
-                    // (qui agit sous l'identité du pont) et les clés S3 du bucket seulement pour qui peut le MODIFIER et
-                    // utiliser cette identité — un simple lecteur reçoit la configuration sans jeton ni clé.
+                    // ADR 0054: the configuration of a stock Hadoop client for whoever reads the bridge; the token file
+                    // (which acts under the bridge identity) and the S3 keys of the bucket only for whoever can MODIFY it and
+                    // use that identity — a mere reader receives the configuration without token or key.
                     String identityId = graal.systems.system.YarnBridgeMetadata.get(bridge,
                             graal.systems.system.YarnBridgeMetadata.IDENTITY);
                     Mono<Boolean> mayHoldToken = StringUtils.isBlank(identityId) ? Mono.just(false)
                             : this.rbacService.hasPermission(tenant, CommonActions.BRIDGE, bridge.getId(), CommonActions.BRIDGE_EDIT)
                             .flatMap(edit -> edit ? canUseIdentity(tenant, identityId) : Mono.just(false));
-                    // Les clés S3 du bucket ne vivent pas plus longtemps que les droits qui les ont fait remettre : à un
-                    // UTILISATEUR seulement — un agent ou une application (jeton CLIENT) reste gouverné requête par
-                    // requête (ADR 0080) et n'emporte pas de clés durables (revue du 2026-10-23, point 4).
+                    // The bucket's S3 keys do not live longer than the permissions that had them handed out: to a
+                    // USER only — an agent or an application (CLIENT token) stays governed request by
+                    // request (ADR 0080) and takes no long-lived keys with it (review of 2026-10-23, item 4).
                     return Mono.zip(mayHoldToken, callerIsUser())
                             .flatMap(t -> this.yarnBridgeClient.clientConfiguration(tenant, bridge, t.getT1(), t.getT1() && t.getT2()))
                             .flatMap(configuration -> {
@@ -252,7 +256,7 @@ public class BridgeManager implements BridgeManagerInputPort {
                                 .thenReturn(r)
                         )
         )
-                // Dette 17 : les affectations portées par la ressource partent avec elle.
+                // Debt 17: the assignments carried by the resource go with it.
                 .flatMap(deleted -> this.rbacService.forgetResource(tenant, CommonActions.BRIDGE, deleted.getId()).thenReturn(deleted));
     }
 }

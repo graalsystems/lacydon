@@ -36,10 +36,10 @@ import { isScimMember } from '../scim/scim-api';
 import { ScimBadge } from '../scim/scim-badge';
 
 /**
- * Utilisateur — détail (porting README #4). Onglets : résumé, définition (`PATCH /users/{id}`),
- * droits (ses affectations, révocables), activité (`GET /users/{id}/auditlogs` : ses connexions).
- * Un compte verrouillé ne se supprime pas (`UserManager#deleteUserById` → `USER_LOCKED`) : l'action
- * n'est pas proposée.
+ * User — detail (porting README #4). Tabs: summary, definition (`PATCH /users/{id}`),
+ * permissions (their assignments, revocable), activity (`GET /users/{id}/auditlogs`: their sign-ins).
+ * A locked account cannot be deleted (`UserManager#deleteUserById` → `USER_LOCKED`): the action
+ * is not offered.
  */
 export function MemberDetailPage({
   tenantId,

@@ -6,13 +6,13 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Copie HDFS → S3 (ADR 0105, lot H3) : un `hadoop distcp` en LOCAL par répertoire (image `hadoop`), du namenode de
-     la connexion `hdfs` vers le bucket du job (clés du Secret du run, HadoopS3Access ; Kerberos : ticket de
-     l'init-container kinit, KRB5CCNAME). Puis la vérification : fichiers et octets de chaque côté (`hadoop fs -count`).
-     Les répertoires des deux côtés diffèrent par nature (S3 n'a pas de répertoires), ils ne sont pas comparés ; les
-     sommes de contrôle non plus (celles de HDFS ne se recalculent pas sur S3A). Couples source → destination
-     calculés et validés en Java (HdfsCopy.plan) ; chaque valeur est un mot inerte (`shq`). Rapport : une étape par
-     répertoire (GRAAL_RUN_REPORT), totaux (GRAAL_RUN_RESULTS). Code 0 si toutes les copies (et vérifications) passent. -->
+<#-- HDFS → S3 copy (ADR 0105, lot H3): one LOCAL `hadoop distcp` per directory (`hadoop` image), from the namenode of
+     the `hdfs` connection to the job's bucket (keys from the run's Secret, HadoopS3Access; Kerberos: ticket of
+     the kinit init container, KRB5CCNAME). Then the verification: files and bytes on each side (`hadoop fs -count`).
+     The directories of the two sides differ by nature (S3 has no directories), they are not compared; neither
+     are checksums (HDFS's cannot be recomputed on S3A). Source → destination pairs
+     computed and validated in Java (HdfsCopy.plan); each value is an inert word (`shq`). Report: one step per
+     directory (GRAAL_RUN_REPORT), totals (GRAAL_RUN_RESULTS). Code 0 if all copies (and verifications) pass. -->
 <#assign jr = jvmRuntime>
 <#assign hc = hdfsCopy>
 #!/bin/bash
@@ -28,7 +28,7 @@ GRAAL_FAILED=0
 GRAAL_FILES=0
 GRAAL_BYTES=0
 GRAAL_T0=$SECONDS
-<#-- « répertoires fichiers octets » d'un chemin, ou rien (sortie hors forme, chemin absent). -->
+<#-- "directories files bytes" of a path, or nothing (malformed output, absent path). -->
 graal_count() {
   local out d f b rest
   out=$(/opt/hadoop/bin/hadoop fs -count "$1" 2>/dev/null) || return 1
@@ -44,17 +44,17 @@ graal_copy() {
   if [ "$rc" -ne 0 ]; then
     outcome=failure; status=distcp_failed; message="distcp, code $rc"
   else
-    outcome=success; status=copied; message="copié"
+    outcome=success; status=copied; message="copied"
 <#if hc.verify>
     if read -r sd sf sb <<<"$(graal_count "$src")" && [ -n "$sf" ] && read -r dd df db <<<"$(graal_count "$dst")" && [ -n "$df" ]; then
       if [ "$sf" = "$df" ] && [ "$sb" = "$db" ]; then
-        status=verified; message="vérifié : $sf fichiers, $sb octets"
+        status=verified; message="verified: $sf files, $sb bytes"
         GRAAL_FILES=$((GRAAL_FILES + sf)); GRAAL_BYTES=$((GRAAL_BYTES + sb))
       else
-        outcome=failure; status=mismatch; message="écart : HDFS $sf fichiers $sb octets, S3 $df fichiers $db octets"
+        outcome=failure; status=mismatch; message="mismatch: HDFS $sf files $sb bytes, S3 $df files $db bytes"
       fi
     else
-      outcome=failure; status=unverified; message="vérification impossible (hadoop fs -count)"
+      outcome=failure; status=unverified; message="verification impossible (hadoop fs -count)"
     fi
 </#if>
   fi

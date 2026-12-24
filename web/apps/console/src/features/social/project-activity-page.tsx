@@ -13,14 +13,14 @@ import { FollowButton } from './follow-button';
 import { timelineSummaryQuery } from './social-api';
 
 /**
- * Activité d'un projet (#52) — le fil de ce qui s'est passé dans le projet et ses ressources (jobs,
- * workflows, expériences, endpoints : la timeline d'une ressource comprend celle dont elle est le
- * parent), avec réactions et commentaires, le résumé des contributions
- * (`GET /activities/{id}/summary`) et le bouton « Suivre ».
+ * Activity of a project (#52) — the feed of what happened in the project and its resources (jobs,
+ * workflows, experiments, endpoints: a resource's timeline includes that of which it is the
+ * parent), with reactions and comments, the contribution summary
+ * (`GET /activities/{id}/summary`) and the "Follow" button.
  *
- * Revient sur un choix du portage de la vague 1 (« widgets Follow / timeline : timeline sociale
- * supprimée ») : le volet social est servi par graal-api depuis le 2026-10-06. Volet coupé
- * (`system.jdbc-timeline`, 501) : l'écran le dit, « fonction indisponible », sans rouge.
+ * Reverses a choice of the wave 1 port ("Follow / timeline widgets: social timeline
+ * removed"): the social panel has been served by graal-api since 2026-10-06. Panel disabled
+ * (`system.jdbc-timeline`, 501): the screen says so, "feature unavailable", without red.
  */
 export function ProjectActivityPage({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   return (
@@ -76,7 +76,7 @@ function ProjectActivity({ tenantId, projectId }: { tenantId: string; projectId:
   );
 }
 
-/** Contributions du projet : total, jours actifs, depuis quand. Coupé (501) : rien, le fil le dit. */
+/** Contributions of the project: total, active days, since when. Disabled (501): nothing, the feed says so. */
 function Summary({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   const { t, i18n } = useTranslation();
   const summary = useQuery(timelineSummaryQuery(tenantId, 'project', projectId, undefined));

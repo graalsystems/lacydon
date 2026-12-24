@@ -80,10 +80,10 @@ function BridgeType({ type }: { type: string | undefined }) {
 }
 
 /**
- * Bridges (lot L5) : le pont YARN de graal (ADR 0054). Un client Hadoop ou Spark non modifié y
- * soumet comme à un ResourceManager, pour qu'un `hadoop jar` existant vise graal sans changer son
- * code (argument de sortie de Cloudera/HDP). L'en-tête dit ce que la console sait : le pont n'est
- * joignable que si la plateforme a déployé son composant (`yarnBridge.enabled`).
+ * Bridges (lot L5): graal's YARN bridge (ADR 0054). An unmodified Hadoop or Spark client
+ * submits to it as to a ResourceManager, so that an existing `hadoop jar` targets graal without changing its
+ * code (Cloudera/HDP exit argument). The header says what the console knows: the bridge is only
+ * reachable if the platform deployed its component (`yarnBridge.enabled`).
  */
 export function BridgesPage({
   tenantId,
@@ -142,7 +142,7 @@ export function BridgesPage({
   );
 }
 
-/** Les sélecteurs du pont YARN, alimentés par les listes que la console lit déjà ailleurs. */
+/** The selectors of the YARN bridge, fed by the lists the console already reads elsewhere. */
 function useBridgeCatalogs(tenantId: string): BridgeCatalogs {
   const { t } = useTranslation();
   const projects = useQuery(projectsQuery(tenantId));
@@ -160,8 +160,8 @@ function useBridgeCatalogs(tenantId: string): BridgeCatalogs {
 }
 
 /**
- * `IDENTITY_NOT_USABLE` (400, `BridgeManager#checkYarnBridge`) vise un champ : l'identité. Les autres
- * refus (`INVALID_DEFINITION`, 403 sur le projet) restent dans le bandeau du formulaire.
+ * `IDENTITY_NOT_USABLE` (400, `BridgeManager#checkYarnBridge`) targets a field: the identity. The other
+ * refusals (`INVALID_DEFINITION`, 403 on the project) stay in the form banner.
  */
 function useBridgeServerErrors() {
   const { t } = useTranslation();
@@ -204,7 +204,7 @@ export function BridgeCreatePage({ tenantId }: { tenantId: string }) {
   );
 }
 
-/** Onglet Définition : description et métadonnées du pont, en JSON Patch (`updateBridge`). */
+/** Definition tab: description and metadata of the bridge, as JSON Patch (`updateBridge`). */
 function BridgeDefinition({
   tenantId,
   bridge,
@@ -251,7 +251,7 @@ function MetadataValue({
   bridge: ContractBridge;
   name: string;
   fallback?: string;
-  /** La valeur est l'identifiant d'un objet de la console : son nom et un lien vers sa page. */
+  /** The value is the id of a console object: its name and a link to its page. */
   reference?: { tenantId: string; kind: ReferenceKind };
 }) {
   const value = bridge.metadata?.[name];

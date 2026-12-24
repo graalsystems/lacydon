@@ -6,8 +6,8 @@ import { EntityName } from '@/features/references/entity-ref';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
 /**
- * Une table d'un entrepôt : colonnes et aperçu paginé, par `POST /datawarehouses/{id}/queries`.
- * `tableName` est `schéma.table` (entrepôt sans schéma déclaré) ou le nom seul.
+ * A table of a warehouse: columns and paginated preview, via `POST /datawarehouses/{id}/queries`.
+ * `tableName` is `schema.table` (warehouse without a declared schema) or the name alone.
  */
 export const Route = createFileRoute('/$tenant/sql/$warehouseId/tables/$tableName')({
   component: WarehouseTableRoute,

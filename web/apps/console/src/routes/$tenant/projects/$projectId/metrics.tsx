@@ -5,7 +5,7 @@ import { asMetricWindow, DEFAULT_METRIC_WINDOW, type MetricWindow } from '@/feat
 import { ProjectMetricsPage } from '@/features/projects/project-metrics-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Métriques d'un projet (porting README #28) ; la période vit dans l'URL (`?window=day`). */
+/** Metrics of a project (porting README #28); the period lives in the URL (`?window=day`). */
 export const Route = createFileRoute('/$tenant/projects/$projectId/metrics')({
   validateSearch: (search: Record<string, unknown>): { window?: MetricWindow } => {
     const period = asMetricWindow(search['window']);

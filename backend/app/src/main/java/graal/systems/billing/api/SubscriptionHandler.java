@@ -89,9 +89,9 @@ public class SubscriptionHandler {
     }
 
     /**
-     * {@code PATCH /subscriptions/{id}} (2026-10-06 ; 501 par le repli du contrat avant). Comme la
-     * création et la suppression : administrateur de la plateforme seul, vérifié AVANT de chercher
-     * l'abonnement ou de lire le patch ({@code RightBeforeValidationTest}).
+     * {@code PATCH /subscriptions/{id}} (2026-10-06; 501 through the contract fallback before). Like
+     * creation and deletion: platform administrator only, checked BEFORE looking up
+     * the subscription or reading the patch ({@code RightBeforeValidationTest}).
      */
     public Mono<ServerResponse> updateSubscription(ServerRequest request) {
         String subscriptionId = request.pathVariable("subscription_id");

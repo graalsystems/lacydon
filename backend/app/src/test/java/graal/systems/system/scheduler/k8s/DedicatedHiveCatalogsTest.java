@@ -36,7 +36,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-/** Le catalogue hive d'un Trino dédié (ADR 0106, lot H2c) : droit sur le projet, types, une identité, keytab liée. */
+/**
+ * The hive catalog of a dedicated Trino (ADR 0106, lot H2c): permission on the project, types, one identity,
+ * linked keytab.
+ */
 class DedicatedHiveCatalogsTest {
 
     private static DataConnection connection(String id, String type, String host, String principal) {
@@ -56,15 +59,15 @@ class DedicatedHiveCatalogsTest {
         Secret s = new Secret();
         s.setData("S0VZVEFC");
         s.setLabels(labelled
-                ? Map.of(LowCodeCredentials.PROJECT_LABEL, "projet", LowCodeCredentials.SECRET_HOST_LABEL, host, LowCodeCredentials.SECRET_KEYTAB_LABEL, "true")
-                : Map.of(LowCodeCredentials.PROJECT_LABEL, "projet", LowCodeCredentials.SECRET_HOST_LABEL, host));
+                ? Map.of(LowCodeCredentials.PROJECT_LABEL, "project", LowCodeCredentials.SECRET_HOST_LABEL, host, LowCodeCredentials.SECRET_KEYTAB_LABEL, "true")
+                : Map.of(LowCodeCredentials.PROJECT_LABEL, "project", LowCodeCredentials.SECRET_HOST_LABEL, host));
         return s;
     }
 
     @SuppressWarnings("unchecked")
     private static DedicatedHiveCatalogs catalogs(boolean projectEdit, Secret secret, DataConnection... all) {
         DataConnectionManagerInputPort port = Mockito.mock(DataConnectionManagerInputPort.class);
-        when(port.internalFindConnections(any(), eq("projet"))).thenReturn(Flux.just(all));
+        when(port.internalFindConnections(any(), eq("project"))).thenReturn(Flux.just(all));
         ObjectProvider<DataConnectionManagerInputPort> provider = Mockito.mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(port);
         SecretManagerInputPort secrets = Mockito.mock(SecretManagerInputPort.class);
@@ -77,14 +80,14 @@ class DedicatedHiveCatalogsTest {
 
     private static HiveCatalog catalog(String hdfs) {
         HiveCatalog c = new HiveCatalog();
-        c.setProjectId("projet");
+        c.setProjectId("project");
         c.setMetastoreConnectionId("hms");
         c.setHdfsConnectionId(hdfs);
         return c;
     }
 
     @Test
-    @DisplayName("une seule identité : même principal, MÊME keytab, mêmes KDC — sinon 400 ; la keytab doit porter son label")
+    @DisplayName("a single identity: same principal, SAME keytab, same KDCs — otherwise 400; the keytab must carry its label")
     void oneIdentityAndALabelledKeytab() {
         DataConnection hms = connection("hms", DataConnection.HIVE_METASTORE, "hms.lac.internal", "graal-svc@LAC.INTERNAL");
         DataConnection lac = connection("lac", DataConnection.HDFS, "nn.lac.internal", "graal-svc@LAC.INTERNAL");
@@ -102,11 +105,11 @@ class DedicatedHiveCatalogsTest {
 
         assertThatThrownBy(() -> catalogs(true, keytab("hms.lac.internal:9083", false), hms, lac)
                 .authorizeAndResolve(new Tenant(), catalog("lac")).block())
-                .as("un secret sans le label de keytab").hasMessageContaining("labelled");
+                .as("a secret without the keytab label").hasMessageContaining("labelled");
     }
 
     @Test
-    @DisplayName("sans le droit d'écrire le projet : refusé avant toute lecture ; un mauvais type de connexion : 400")
+    @DisplayName("without the permission to write the project: refused before any read; a wrong connection type: 400")
     void rightsAndTypes() {
         DataConnection hms = connection("hms", DataConnection.HIVE_METASTORE, "hms.lac.internal", null);
         assertThatThrownBy(() -> catalogs(false, null, hms).authorizeAndResolve(new Tenant(), catalog(null)).block())
@@ -122,7 +125,7 @@ class DedicatedHiveCatalogsTest {
                 .hasMessageContaining("must be a hive-metastore connection");
     }
 
-    // --- ADR 0114, lot K2 (PR 3) : une identité Kerberos du projet ---------------------------------------------------------
+    // --- ADR 0114, lot K2 (PR 3): a Kerberos identity of the project -------------------------------------------------
 
     private static DataConnection designating(String id, String type, String host, String source) {
         DataConnection c = KerberosIdentityCallersTest.projected(id, type, host);
@@ -133,29 +136,29 @@ class DedicatedHiveCatalogsTest {
     private static Secret identityKeytab(String realm) {
         Secret s = new Secret();
         s.setData("S0VZVEFC");
-        s.setLabels(Map.of(LowCodeCredentials.PROJECT_LABEL, "projet", LowCodeCredentials.SECRET_KEYTAB_LABEL, "true",
+        s.setLabels(Map.of(LowCodeCredentials.PROJECT_LABEL, "project", LowCodeCredentials.SECRET_KEYTAB_LABEL, "true",
                 LowCodeCredentials.SECRET_REALM_LABEL, realm));
         return s;
     }
 
     @Test
-    @DisplayName("K2 : identité PASSWORD sur un Trino dédié → 400 (le connecteur Hive de Trino veut une keytab) ; non projetée → 400")
+    @DisplayName("K2: PASSWORD identity on a dedicated Trino → 400 (Trino's Hive connector wants a keytab); not projected → 400")
     void passwordIdentityServesNoDedicatedEngine() {
         DataConnection hms = designating("hms", DataConnection.HIVE_METASTORE, "hms.ad.acme.fr", "password");
         assertThatThrownBy(() -> catalogs(true, identityKeytab("AD.ACME.FR"), hms).authorizeAndResolve(new Tenant(), catalog(null)).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("DATAWAREHOUSE_INVALID").hasMessageContaining("source password");
-        // ADR 0114, K3 : une identité cluster-secret ne sert que les runs de son infrastructure, jamais un moteur dédié.
+        // ADR 0114, K3: a cluster-secret identity only serves the runs of its infrastructure, never a dedicated engine.
         DataConnection inCluster = designating("hms", DataConnection.HIVE_METASTORE, "hms.ad.acme.fr", "cluster-secret");
         assertThatThrownBy(() -> catalogs(true, identityKeytab("AD.ACME.FR"), inCluster).authorizeAndResolve(new Tenant(), catalog(null)).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("DATAWAREHOUSE_INVALID").hasMessageContaining("source cluster-secret");
         DataConnection unprojected = connection("hms", DataConnection.HIVE_METASTORE, "hms.ad.acme.fr", null);
-        unprojected.setKerberosIdentityId("i-absente");
+        unprojected.setKerberosIdentityId("i-absent");
         assertThatThrownBy(() -> catalogs(true, null, unprojected).authorizeAndResolve(new Tenant(), catalog(null)).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("DATAWAREHOUSE_INVALID").hasMessageContaining("kerberos_identity_id");
     }
 
     @Test
-    @DisplayName("K2 : identité KEYTAB sur un Trino dédié — keytab de l'IDENTITÉ (projet, label de keytab, label de SON realm), KDC du realm à part")
+    @DisplayName("K2: KEYTAB identity on a dedicated Trino — the IDENTITY's keytab (project, keytab label, label of ITS realm), realm's KDC separately")
     void keytabIdentityServesADedicatedEngine() {
         DataConnection hms = designating("hms", DataConnection.HIVE_METASTORE, "hms.ad.acme.fr", "keytab");
         DedicatedHiveCatalogs.Resolved r = catalogs(true, identityKeytab("AD.ACME.FR"), hms).authorizeAndResolve(new Tenant(), catalog(null))
@@ -163,17 +166,17 @@ class DedicatedHiveCatalogsTest {
         assertThat(r.keytab()).isEqualTo("S0VZVEFC");
         assertThat(r.realmKdcs()).containsExactly("dc1.ad.acme.fr:88");
         assertThat(r.destinations()).contains("hms.ad.acme.fr:9083").doesNotContain("dc1.ad.acme.fr:88");
-        assertThatThrownBy(() -> catalogs(true, identityKeytab("AUTRE.FR"), hms).authorizeAndResolve(new Tenant(), catalog(null)).block())
-                .as("le label de realm du secret n'est pas celui de l'identité").hasMessageContaining("kerberos-realm=AD.ACME.FR");
+        assertThatThrownBy(() -> catalogs(true, identityKeytab("OTHER.FR"), hms).authorizeAndResolve(new Tenant(), catalog(null)).block())
+                .as("the secret's realm label is not that of the identity").hasMessageContaining("kerberos-realm=AD.ACME.FR");
     }
 
     @Test
-    @DisplayName("K2 (revue de #941, n° 1) : le demandeur sans /secret/read sur la keytab de l'identité est refusé, rien n'est lu")
+    @DisplayName("K2 (review of #941, no. 1): the requester without /secret/read on the identity's keytab is refused, nothing is read")
     @SuppressWarnings("unchecked")
     void requesterNeedsSecretReadOnTheIdentityKeytab() {
         DataConnection hms = designating("hms", DataConnection.HIVE_METASTORE, "hms.ad.acme.fr", "keytab");
         DataConnectionManagerInputPort port = Mockito.mock(DataConnectionManagerInputPort.class);
-        when(port.internalFindConnections(any(), eq("projet"))).thenReturn(Flux.just(hms));
+        when(port.internalFindConnections(any(), eq("project"))).thenReturn(Flux.just(hms));
         ObjectProvider<DataConnectionManagerInputPort> provider = Mockito.mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(port);
         SecretManagerInputPort secrets = Mockito.mock(SecretManagerInputPort.class);

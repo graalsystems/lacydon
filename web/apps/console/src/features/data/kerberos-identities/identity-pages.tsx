@@ -82,7 +82,7 @@ const EXPIRY_TONE: Record<ExpiryState, 'destructive' | 'warning' | 'secondary'> 
 const formatDate = (value: string, locale: string) =>
   new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value));
 
-/** La date d'expiration DÉCLARÉE et son état : « Expirée », « Expire bientôt » (< 14 j), sinon la date seule. */
+/** The DECLARED expiry date and its state: "Expired", "Expires soon" (< 14 d), otherwise the date alone. */
 export function IdentityExpiry({ identity, now }: { identity: KerberosIdentity; now: Date }) {
   const { t, i18n } = useTranslation();
   const state = expiryState(identity.expires_at, now);
@@ -109,7 +109,10 @@ export function SourceBadge({ source }: { source: IdentitySource | undefined }) 
   );
 }
 
-/** Le nom du realm d'une identité : celui désigné, celui du KDC géré, ou à défaut la fin du principal. */
+/**
+ * The name of an identity's realm: the one pointed to, that of the managed KDC, or failing that the end of the
+ * principal.
+ */
 function realmName(identity: KerberosIdentity, realms: readonly KerberosRealm[] | undefined): string {
   if (identity.source === 'managed')
     return managedRealmOf(realms)?.name ?? realmOfPrincipal(identity.principal);
@@ -119,13 +122,13 @@ function realmName(identity: KerberosIdentity, realms: readonly KerberosRealm[] 
 }
 
 /**
- * Identités Kerberos d'un projet (ADR 0114, lot K2) : liste. `GET …/kerberos-identities` rend un tableau nu,
- * pagination en mémoire. 501 `kerberos.identities` (backend d'avant K2) : un état nommé, pas une panne.
+ * Kerberos identities of a project (ADR 0114, lot K2): list. `GET …/kerberos-identities` returns a bare array,
+ * pagination in memory. 501 `kerberos.identities` (backend from before K2): an explicit state, not an outage.
  */
 export function IdentitiesPage({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   const { t } = useTranslation();
   const identities = useQuery(identitiesQuery(tenantId, projectId));
-  // Les realms nomment la colonne « Realm » : lus une fois la liste servie (pas de second 501 avant la PR 2).
+  // The realms name the "Realm" column: read once the list is served (no second 501 before PR 2).
   const realms = useQuery({ ...realmsQuery(tenantId), enabled: identities.isSuccess });
   const project = useQuery(projectQuery(tenantId, projectId));
   const now = new Date();
@@ -238,12 +241,12 @@ type Catalogs = {
   managedRealm: string | undefined;
   keytabSecrets: FieldOption[];
   passwordSecrets: FieldOption[];
-  /** `cluster-secret` : Kubernetes, privée, namespace propre (fiable ou non) ; les autres, nommées avec leur raison. */
+  /** `cluster-secret`: Kubernetes, private, own namespace (trusted or not); the others, named with their reason. */
   infrastructures: FieldOption[];
   refusedInfrastructures: { name: string; reason: ClusterSecretRefusal }[];
 };
 
-/** Realms, secrets étiquetés et infrastructures : les choix du formulaire. Un realm refusé (403, 501) n'empêche rien. */
+/** Realms, tagged secrets and infrastructures: the form's choices. A rejected realm (403, 501) prevents nothing. */
 function useIdentityCatalogs(tenantId: string, projectId: string) {
   const { t } = useTranslation();
   const realms = useQuery(realmsQuery(tenantId));
@@ -287,7 +290,7 @@ function identityFields(t: TFunction, source: IdentitySource, catalogs: Catalogs
       label: form('name'),
       description: form('nameHelp'),
       required: true,
-      placeholder: source === 'managed' ? 'run-projet' : 'svc-graal',
+      placeholder: source === 'managed' ? 'run-project' : 'svc-graal',
     },
   ];
   if (source === 'managed') return fields;
@@ -308,7 +311,7 @@ function identityFields(t: TFunction, source: IdentitySource, catalogs: Catalogs
       label: form('principal'),
       description: form('principalHelp'),
       required: true,
-      placeholder: 'svc-graal@AD.EXEMPLE.FR',
+      placeholder: 'svc-graal@AD.EXAMPLE.COM',
       wide: true,
     },
   );
@@ -380,7 +383,7 @@ function identityFields(t: TFunction, source: IdentitySource, catalogs: Catalogs
         label: form('kvno'),
         description: form('kvnoHelp'),
         min: 1,
-        // Des jetons de délégation n'ont pas de kvno : le champ n'existe que pour une keytab.
+        // Delegation tokens have no kvno: the field only exists for a keytab.
         visibleWhen: declaresKvno,
       },
     );
@@ -415,7 +418,7 @@ function identitySchema(t: TFunction, source: IdentitySource, catalogs: Catalogs
   });
 }
 
-/** Création par SOURCE : un choix, puis les champs de cette source seulement (le formulaire repart à chaque choix). */
+/** Creation by SOURCE: a choice, then only the fields of that source (the form restarts on each choice). */
 export function IdentityCreatePage({
   tenantId,
   projectId,
@@ -696,11 +699,12 @@ function DeleteIdentity({
     onSuccess: async () => {
       setOpen(false);
       toast.success(t('kerberosK2.identities.detail.removed', { name }));
-      // Quitter la page AVANT d'invalider : la liste couvre la clé de l'identité supprimée (sinon un 404 en console).
+      // Leave the page BEFORE invalidating: the list covers the key of the deleted identity (otherwise a 404 in the
+      // console).
       await navigate({ to: identityHref.identities(tenantId, projectId), replace: true });
       await queryClient.invalidateQueries({ queryKey: identityKeys.all(tenantId, projectId) });
     },
-    // 409 `KERBEROS_IDENTITY_IN_USE` : une connexion la désigne encore — dit en clair, traduit.
+    // 409 `KERBEROS_IDENTITY_IN_USE`: a connection still points to it — stated plainly, translated.
     onError: (error) => {
       setOpen(false);
       toast.error(k2Failure(t, error));

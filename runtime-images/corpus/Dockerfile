@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-# corpus — runtime du pipeline de gros corpus documentaire (pipelines/corpus), lancé comme un job de
-# type `dlt` (ADR 0110) : le code vient d'un dépôt git cloné par l'init-container `git-clone` du run
-# (image dlt de la PLATEFORME ; cette image-ci est celle du conteneur principal, `docker_image` du job),
-# puis `python -m graal_corpus.<étape>` avec PYTHONPATH = le répertoire du dépôt.
-# Ce que l'image ajoute à l'image dlt : MarkItDown (conversion html/docx/pptx/xlsx/pdf), pypdfium2
-# (rendu de page pour l'OCR) et tesseract (OCR des PDF scannés et des images, français et anglais).
-# Conventions : runtime-images/README.md. Smoke : smoke.sh.
+# corpus: runtime of the large document corpus pipeline (pipelines/corpus), launched as a job of
+# type `dlt` (ADR 0110): the code comes from a git repository cloned by the run's `git-clone` init container
+# (the PLATFORM's dlt image; this image is that of the main container, the job's `docker_image`),
+# then `python -m graal_corpus.<step>` with PYTHONPATH = the repository directory.
+# What the image adds to the dlt image: MarkItDown (html/docx/pptx/xlsx/pdf conversion), pypdfium2
+# (page rendering for OCR) and tesseract (OCR of scanned PDFs and images, French and English).
+# Conventions: runtime-images/README.md. Smoke: smoke.sh.
 
-# ── tesseract, compilé SANS libarchive ni libcurl ────────────────────────────────────────────────────
-# Le paquet Debian tesseract-ocr tire libarchive13t64, donc libxml2 2.9.14 : CVE-2026-6653 (CRITICAL), sans
-# version corrigée chez Debian au 2026-12-13, que le scan bloquant refuse. tesseract ne se sert de libarchive
-# que pour lire des modèles dans une archive, et de libcurl que pour lire une image par URL : le pipeline ne
-# fait ni l'un ni l'autre. Les outils d'entraînement (pango, cairo, ICU) ne sont pas construits non plus.
-# OpenMP reste coupé (défaut de l'amont) : un pod, plusieurs conversions en parallèle.
-# Quatre compilations de front, pas `nproc` : sur un nœud de CI il rend les cœurs du nœud, pas la limite du pod.
+# ── tesseract, compiled WITHOUT libarchive or libcurl ─────────────────────────────────────────────────
+# The Debian package tesseract-ocr pulls libarchive13t64, hence libxml2 2.9.14: CVE-2026-6653 (CRITICAL),
+# with no fixed version in Debian as of 2026-12-13, which the blocking scan refuses. tesseract only uses
+# libarchive to read models from an archive, and libcurl to read an image by URL: the pipeline does
+# neither. The training tools (pango, cairo, ICU) are not built either.
+# OpenMP stays off (upstream default): one pod, several conversions in parallel.
+# Four parallel compilations, not `nproc`: on a CI node it returns the node's cores, not the pod's limit.
 FROM python:3.12-slim-trixie@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f AS tesseract
 ARG TESSERACT_VERSION=5.5.5
 ARG TESSERACT_SHA256=b02cf6f37cfc95be5bf7e4b2d39e51997b1ac41f7beb4e2bd16777bb67561c79
@@ -35,10 +35,10 @@ RUN set -eu; \
 
 FROM python:3.12-slim-trixie@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
 
-# tini : PID 1 (§6.4) ; curl : init unseal (§6.3) ; git : clone du dépôt par l'init-container ;
-# libleptonica6 et libtiff6 : bibliothèques du tesseract compilé ci-dessus ; tesseract-ocr-{fra,eng,osd} : ses
-# modèles, sans dépendance vers le programme (OCR de repli : sans lui, les scans sont rejetés en `needs_ocr`).
-# Paquets Debian 13 épinglés au 2026-12-12 (trixie et trixie-security).
+# tini: PID 1 (§6.4); curl: unseal init (§6.3); git: clone of the repository by the init container;
+# libleptonica6 and libtiff6: libraries of the tesseract compiled above; tesseract-ocr-{fra,eng,osd}: its
+# models, without a dependency on the program (fallback OCR: without it, scans are rejected as `needs_ocr`).
+# Debian 13 packages pinned as of 2026-12-12 (trixie and trixie-security).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-3+b8 \
@@ -52,15 +52,15 @@ RUN apt-get update \
         tesseract-ocr-osd=1:4.1.0-2 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=tesseract /opt/tesseract/bin/tesseract /usr/local/bin/tesseract
-# Garde du build : aucune bibliothèque manquante, et ni libarchive, ni libxml2, ni libcurl chargées par tesseract.
+# Build guard: no missing library, and neither libarchive, libxml2 nor libcurl loaded by tesseract.
 RUN set -eu; \
     libs="$(ldd /usr/local/bin/tesseract)"; \
     if echo "$libs" | grep -E 'not found|libarchive|libxml2|libcurl'; then exit 1; fi; \
     TESSDATA_PREFIX=/usr/share/tesseract-ocr/5/tessdata tesseract --list-langs
 
-# Verrou complet, sha256 vérifiés, roues uniquement.
+# Complete lock file, sha256 verified, wheels only.
 COPY requirements.lock /tmp/requirements.lock
-# Index PyPI : la CI passe le cache de la plateforme ; ailleurs, PyPI (voir runtime-images/dbt).
+# PyPI index: CI passes the platform cache; elsewhere, PyPI (see runtime-images/dbt).
 ARG PIP_INDEX_URL=https://pypi.org/simple/
 ARG PIP_DEFAULT_TIMEOUT=15
 ARG UV_HTTP_TIMEOUT=30
@@ -69,18 +69,18 @@ RUN pip install --no-cache-dir --root-user-action=ignore --no-deps --require-has
     && pip check \
     && rm /tmp/requirements.lock
 
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5).
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5).
 RUN groupadd -g 10001 graal \
     && useradd -u 10001 -g 10001 -d /home/graal -m -s /bin/bash graal \
     && mkdir -p /workspace \
     && chown -R 10001:0 /workspace /home/graal \
     && chmod -R g=u /workspace /home/graal
 
-# Rootfs en lecture seule : l'état local de dlt (pipelines, fichiers de chargement) va sous /tmp.
-# RUNTIME__DLTHUB_TELEMETRY=false : aucune télémétrie sortante (le pod n'a d'egress que vers ses
-# connexions). GIT_TERMINAL_PROMPT=0 : un clone sans identifiant échoue au lieu d'attendre.
-# OMP/OPENBLAS/MKL_NUM_THREADS=1 : peu de fils natifs au moment du `fork` des conversions isolées.
-# OMP_THREAD_LIMIT=1 : tesseract mono-fil (un pod, plusieurs conversions en parallèle).
+# Read-only rootfs: dlt's local state (pipelines, load files) goes under /tmp.
+# RUNTIME__DLTHUB_TELEMETRY=false: no outbound telemetry (the pod only has egress to its
+# connections). GIT_TERMINAL_PROMPT=0: a clone without credentials fails instead of waiting.
+# OMP/OPENBLAS/MKL_NUM_THREADS=1: few native threads at the time of the `fork` of the isolated conversions.
+# OMP_THREAD_LIMIT=1: single-threaded tesseract (one pod, several conversions in parallel).
 ENV HOME=/home/graal \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

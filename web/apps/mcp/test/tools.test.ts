@@ -19,11 +19,11 @@ import {
 } from './harness.ts';
 
 /**
- * Chaque outil est exercé par un **vrai client MCP** (`Client` du SDK) branché sur le serveur par
- * un transport en mémoire : découverte, schéma d'entrée, appel, lecture du résultat.
- * L'API derrière est le faux de `src/testing/fake-api.ts`, servi par MSW.
+ * Each tool is exercised by a **real MCP client** (the SDK's `Client`) connected to the server through
+ * an in-memory transport: discovery, input schema, call, reading the result.
+ * The API behind is the fake of `src/testing/fake-api.ts`, served by MSW.
  *
- * Rien de tout cela n'a été éprouvé contre un vrai `graal-api` : il n'a jamais démarré.
+ * None of this has been exercised against a real `graal-api`: it has never started.
  */
 
 let harness: Harness;
@@ -40,8 +40,8 @@ afterEach(async () => {
   await harness.close();
 });
 
-describe('découverte', () => {
-  it('expose les outils sans les destructifs par défaut, avec leurs annotations', async () => {
+describe('discovery', () => {
+  it('exposes the tools without the destructive ones by default, with their annotations', async () => {
     const { tools } = await harness.client.listTools();
     expect(tools).toHaveLength(DEFAULT_TOOL_COUNT);
     const write = tools.filter((tool) => tool.annotations?.readOnlyHint === false);
@@ -81,13 +81,13 @@ describe('découverte', () => {
       'stop_datastore',
       'stop_workspace',
       'synchronize_catalog',
-      // 2026-11-26 : une écriture — le test d'une connexion kerbérisée ou http en run lance un run.
+      // 2026-11-26: a write — testing a kerberized or http-in-run connection launches a run.
       'test_connection',
       'update_workflow',
       'upload_bucket_file',
       'upload_code',
     ]);
-    // Sans GRAAL_MCP_ALLOW_DESTRUCTIVE, aucun outil destructif n'est seulement annoncé.
+    // Without GRAAL_MCP_ALLOW_DESTRUCTIVE, no destructive tool is even announced.
     expect(tools.every((tool) => tool.annotations?.destructiveHint === false)).toBe(true);
     expect(
       tools
@@ -96,13 +96,13 @@ describe('découverte', () => {
     ).toBe(true);
   });
 
-  it('les instructions du serveur annoncent le bon nombre d’outils et l’absence d’outil destructif', async () => {
+  it('the server instructions announce the right number of tools and the absence of destructive tools', async () => {
     const instructions = harness.client.getInstructions() ?? '';
-    expect(instructions).toContain(`${DEFAULT_TOOL_COUNT} outils`);
-    expect(instructions).toContain("Aucun outil destructif n'est exposé");
+    expect(instructions).toContain(`${DEFAULT_TOOL_COUNT} tools`);
+    expect(instructions).toContain('No destructive tool is exposed');
   });
 
-  it('avec GRAAL_MCP_ALLOW_DESTRUCTIVE=1, les 7 outils destructifs apparaissent, annotés comme tels', async () => {
+  it('with GRAAL_MCP_ALLOW_DESTRUCTIVE=1, the 7 destructive tools appear, annotated as such', async () => {
     const session = await connect(testConfig({ GRAAL_MCP_ALLOW_DESTRUCTIVE: '1' }));
     const { tools } = await session.client.listTools();
     expect(tools).toHaveLength(TOOL_COUNT);
@@ -119,11 +119,11 @@ describe('découverte', () => {
     for (const tool of destructive) {
       expect(tool.annotations).toMatchObject({ readOnlyHint: false, idempotentHint: true });
     }
-    expect(session.client.getInstructions()).toContain('dont 7 destructifs');
+    expect(session.client.getInstructions()).toContain('including 7 destructive');
     await session.close();
   });
 
-  it('un outil destructif non enregistré est inconnu du serveur', async () => {
+  it('an unregistered destructive tool is unknown to the server', async () => {
     const result = await harness.client.callTool({
       name: 'delete_workspace',
       arguments: { workspace_id: 'wks_jupyter' },
@@ -133,15 +133,15 @@ describe('découverte', () => {
   });
 });
 
-describe('outils de lecture', () => {
-  it('list_projects rend les projets du tenant', async () => {
+describe('read tools', () => {
+  it('list_projects returns the projects of the tenant', async () => {
     const { payload, isError } = await harness.call('list_projects');
     expect(isError).toBe(false);
     expect(payload.tenant).toBe('energie-demo');
     expect(payload.projects.map((project: { id: string }) => project.id)).toContain(FAKE_PROJECT);
   });
 
-  it('list_jobs pagine : page 0 taille 1, puis page 1', async () => {
+  it('list_jobs paginates: page 0 size 1, then page 1', async () => {
     const first = await harness.call('list_jobs', { project_id: FAKE_PROJECT, page: 0, size: 1 });
     expect(first.payload).toMatchObject({ total: 2, page: 0, size: 1, pages: 2 });
     expect(first.payload.jobs).toHaveLength(1);
@@ -149,22 +149,22 @@ describe('outils de lecture', () => {
     expect(second.payload.jobs[0].id).not.toBe(first.payload.jobs[0].id);
   });
 
-  it('list_jobs sans project_id passe par GET /jobs et filtre par type', async () => {
+  it('list_jobs without project_id goes through GET /jobs and filters by type', async () => {
     const { payload } = await harness.call('list_jobs', { type: 'python' });
     expect(payload.jobs.map((job: { name: string }) => job.name)).toEqual(['eco2mix-ingest']);
   });
 
-  it('get_job rend la définition complète', async () => {
+  it('get_job returns the full definition', async () => {
     const { payload } = await harness.call('get_job', { job_id: 'job_8f2c' });
     expect(payload.job).toMatchObject({ id: 'job_8f2c', options: { type: 'spark' } });
   });
 
-  it('get_run sans run_id rend le run le plus récent', async () => {
+  it('get_run without run_id returns the most recent run', async () => {
     const { payload } = await harness.call('get_run', { job_id: 'job_8f2c' });
     expect(payload.run.id).toBe('run_8f2c_1284');
   });
 
-  it('get_run remonte la raison nommée d’un échec (#1048) : coupé à la durée max, pas un échec du code', async () => {
+  it('get_run passes up the explicit reason of a failure (#1048): cut off at max duration, not a code failure', async () => {
     const failure = {
       reason: 'DEADLINE_EXCEEDED',
       message: 'Run stopped: it reached its maximum duration of 120 s (DEADLINE_EXCEEDED).',
@@ -187,7 +187,7 @@ describe('outils de lecture', () => {
     expect(plain.payload.failure).toBeUndefined();
   });
 
-  it('get_run_logs suit le curseur : le second appel ne renvoie rien de plus', async () => {
+  it('get_run_logs follows the cursor: the second call returns nothing more', async () => {
     const first = await harness.call('get_run_logs', { job_id: 'job_1a7e', run_id: 'run_1a7e_3310' });
     expect(first.payload.returned).toBe(40);
     expect(first.payload.next_cursor).toBe('40');
@@ -199,7 +199,7 @@ describe('outils de lecture', () => {
     expect(second.payload.returned).toBe(0);
   });
 
-  it('get_run_logs tronque au-delà de `limit`, en gardant la fin', async () => {
+  it('get_run_logs truncates beyond `limit`, keeping the end', async () => {
     const { payload } = await harness.call('get_run_logs', {
       job_id: 'job_1a7e',
       run_id: 'run_1a7e_3310',
@@ -210,7 +210,7 @@ describe('outils de lecture', () => {
     expect(payload.total_available).toBe(40);
   });
 
-  it('get_run_logs `wait_seconds` : run fini → tout le journal par le flux, `ended` et le statut final', async () => {
+  it('get_run_logs `wait_seconds`: finished run → the whole log via the stream, `ended` and the final status', async () => {
     const { payload } = await harness.call('get_run_logs', {
       job_id: 'job_1a7e',
       run_id: 'run_1a7e_3310',
@@ -223,7 +223,7 @@ describe('outils de lecture', () => {
     expect(payload.waited_ms).toBeLessThan(5_000);
   });
 
-  it('get_run_logs `wait_seconds` : run en cours sans ligne nouvelle → rend la main à l’échéance, pas de fin', async () => {
+  it('get_run_logs `wait_seconds`: running run without a new line → returns at the deadline, no end', async () => {
     const { payload } = await harness.call('get_run_logs', {
       job_id: 'job_8f2c',
       run_id: 'run_8f2c_1284',
@@ -236,11 +236,11 @@ describe('outils de lecture', () => {
     expect(payload.next_cursor).toBe('13');
   });
 
-  it('get_run_logs `wait_seconds` : flux coupé (501) → une lecture simple par curseur', async () => {
+  it('get_run_logs `wait_seconds`: stream disabled (501) → a plain cursor read', async () => {
     fake.respond('streamLogs', {
       status: 501,
       headers: { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' },
-      body: { code: 'feature_disabled', message: 'coupé' },
+      body: { code: 'feature_disabled', message: 'disabled' },
     });
     const { payload } = await harness.call('get_run_logs', {
       job_id: 'job_1a7e',
@@ -251,7 +251,7 @@ describe('outils de lecture', () => {
     expect(payload.total_available).toBe(40);
   });
 
-  it('list_catalog descend les 4 niveaux, chacun désigné par l’id du niveau précédent', async () => {
+  it('list_catalog goes down the 4 levels, each designated by the id of the previous level', async () => {
     type Entry = { id: string; name: string; technical_name: string };
     const layers = await harness.call('list_catalog');
     expect(layers.payload.level).toBe('layers');
@@ -264,23 +264,23 @@ describe('outils de lecture', () => {
     expect(eco2mix.technical_name).toBe('eco2mix');
 
     const tables = await harness.call('list_catalog', { layer: bronze.id, database: eco2mix.id });
-    const conso = (tables.payload.tables as Entry[]).find(
+    const consumption = (tables.payload.tables as Entry[]).find(
       (table) => table.technical_name === 'conso_regionale',
     )!;
-    expect(conso).toBeTruthy();
+    expect(consumption).toBeTruthy();
 
     const fields = await harness.call('list_catalog', {
       layer: bronze.id,
       database: eco2mix.id,
-      table: conso.id,
+      table: consumption.id,
     });
     expect(fields.payload.fields.map((field: { name: string }) => field.name)).toContain('eolien');
   });
 
-  it('list_catalog : le `name` affiché d’une couche, refusé par l’API (404), est résolu par l’outil', async () => {
-    // Mesuré le 2026-09-28 : `GET /layers/Raw/databases` → 404 LAYER_NOT_FOUND, la couche « Raw »
-    // ayant pour technical_name « raw ». Le faux reproduit ce refus (id ou technical_name) ; depuis le
-    // 2026-10-19 l'outil relit les couches sur 404 et rejoue avec le technical_name.
+  it('list_catalog: the displayed `name` of a layer, refused by the API (404), is resolved by the tool', async () => {
+    // Measured on 2026-09-28: `GET /layers/Raw/databases` → 404 LAYER_NOT_FOUND, the "Raw" layer
+    // having "raw" as technical_name. The fake reproduces this refusal (id or technical_name); since
+    // 2026-10-19 the tool rereads the layers on 404 and replays with the technical_name.
     const layers = await harness.call('list_catalog');
     const bronze = (layers.payload.layers as Array<{ id: string; name: string; technical_name: string }>)[0]!;
     expect(bronze.name).not.toBe(bronze.id);
@@ -302,20 +302,20 @@ describe('outils de lecture', () => {
     expect(unknown.payload.hint).toContain('bronze');
   });
 
-  it('list_catalog refuse une combinaison incohérente sans appeler l’API', async () => {
+  it('list_catalog refuses an inconsistent combination without calling the API', async () => {
     const { payload, isError } = await harness.call('list_catalog', { database: 'eco2mix' });
     expect(isError).toBe(true);
-    expect(payload.message).toContain('`database` exige `layer`');
+    expect(payload.message).toContain('`database` requires `layer`');
   });
 
-  it('list_bucket_files liste les buckets puis un chemin', async () => {
+  it('list_bucket_files lists the buckets then a path', async () => {
     const buckets = await harness.call('list_bucket_files');
     expect(buckets.payload.buckets.map((bucket: { id: string }) => bucket.id)).toContain('bkt_conso');
     const files = await harness.call('list_bucket_files', { bucket_id: 'bkt_conso', path: '/raw' });
     expect(files.payload.files[0].name).toBe('eco2mix-2026-09.csv');
   });
 
-  it('get_costs rend le montant, sa devise et la répartition', async () => {
+  it('get_costs returns the amount, its currency and the breakdown', async () => {
     const { payload } = await harness.call('get_costs');
     expect(payload.amount).toBe(1284.5);
     expect(payload.currency).toBe('EUR');
@@ -324,23 +324,23 @@ describe('outils de lecture', () => {
   });
 });
 
-describe('outils d’écriture', () => {
-  it('upload_code dépose le fichier et rend sa clé — sans projet, personne à notifier', async () => {
+describe('write tools', () => {
+  it('upload_code uploads the file and returns its key — without a project, nobody to notify', async () => {
     const content = Buffer.from('print("bonjour")\n').toString('base64');
     const { payload, isError } = await harness.call('upload_code', {
-      filename: 'agregat_grand_est.py',
+      filename: 'aggregate_grand_est.py',
       content,
     });
     expect(isError).toBe(false);
     expect(payload.code_key).toMatch(/^lib_/);
-    // Un téléversement ne touche aucun projet : sans GRAAL_MCP_PROJECT_ID ni GRAAL_MCP_NOTIFY_TO,
-    // il n'y a personne à qui adresser la notification, et l'outil le dit au lieu de le taire.
+    // An upload touches no project: without GRAAL_MCP_PROJECT_ID or GRAAL_MCP_NOTIFY_TO,
+    // there is nobody to address the notification to, and the tool says so instead of keeping quiet.
     expect(payload.notified).toBe(false);
-    expect(payload.notification_error).toContain('aucun destinataire');
-    expect(fake.libraries()[0]).toMatchObject({ filename: 'agregat_grand_est.py' });
+    expect(payload.notification_error).toContain('no recipient');
+    expect(fake.libraries()[0]).toMatchObject({ filename: 'aggregate_grand_est.py' });
   });
 
-  it('upload_code notifie le propriétaire du projet de la configuration (démo : previsions)', async () => {
+  it('upload_code notifies the owner of the configured project (demo: previsions)', async () => {
     const session = await connect(
       testConfig({
         GRAAL_MCP_TENANTS: JSON.stringify([
@@ -355,7 +355,7 @@ describe('outils d’écriture', () => {
       }),
     );
     const { payload } = await session.call('upload_code', {
-      filename: 'agregat_grand_est.py',
+      filename: 'aggregate_grand_est.py',
       content: Buffer.from('print("bonjour")\n').toString('base64'),
     });
     expect(payload.notified).toBe(true);
@@ -363,18 +363,18 @@ describe('outils d’écriture', () => {
     await session.close();
   });
 
-  it('upload_code refuse un contenu vide', async () => {
-    const { payload, isError } = await harness.call('upload_code', { filename: 'vide.py', content: '====' });
+  it('upload_code refuses empty content', async () => {
+    const { payload, isError } = await harness.call('upload_code', { filename: 'empty.py', content: '====' });
     expect(isError).toBe(true);
-    expect(payload.message).toContain('vide');
+    expect(payload.message).toContain('empty');
   });
 
-  it('create_job crée un job python étiqueté « agent »', async () => {
+  it('create_job creates a python job labeled "agent"', async () => {
     const { payload } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'agregat-grand-est',
+      name: 'aggregate-grand-est',
       type: 'python',
-      module: 'agregat_grand_est.py',
+      module: 'aggregate_grand_est.py',
       code_key: 'lib_test',
     });
     expect(payload.job_id).toMatch(/^job_/);
@@ -383,7 +383,7 @@ describe('outils d’écriture', () => {
     expect(payload.notified).toBe(true);
   });
 
-  it('create_job refuse un runtime inconnu dès la validation du schéma', async () => {
+  it('create_job refuses an unknown runtime already at schema validation', async () => {
     const result = await harness.client.callTool({
       name: 'create_job',
       arguments: { project_id: FAKE_PROJECT, name: 'x', type: 'cobol' },
@@ -395,32 +395,32 @@ describe('outils d’écriture', () => {
     expect(text).toContain(
       '"docker"|"tensorflow"|"pytorch"|"mxnet"|"xgboost"|"knime"|"airflow"|"sql"|"ray"|"sas"|"hadoop-assess"|"hdfs-copy"|"iceberg-migration"|"compare"|"kafka-mirror"|"dlt"',
     );
-    // Le job n'a pas été créé : le refus est antérieur à tout appel réseau.
+    // The job was not created: the refusal comes before any network call.
     expect(fake.jobs().some((job) => job.name === 'x')).toBe(false);
   });
 
-  it('create_job crée un job flink en cluster standalone : code_key devient le jar principal', async () => {
+  it('create_job creates a flink job on a standalone cluster: code_key becomes the main jar', async () => {
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'comptage-flink',
+      name: 'flink-count',
       type: 'flink',
       code_key: 'lib_flink',
-      main_class_name: 'fr.exemple.Comptage',
+      main_class_name: 'com.example.Count',
       number_task_managers: 2,
-      conf: { 'pipeline.name': 'comptage' },
+      conf: { 'pipeline.name': 'count' },
     });
     expect(isError).toBe(false);
     expect(payload.job.options).toMatchObject({
       type: 'flink',
       main_library: { type: 'file', key: 'lib_flink' },
-      main_class_name: 'fr.exemple.Comptage',
+      main_class_name: 'com.example.Count',
       number_task_managers: 2,
-      conf: { 'pipeline.name': 'comptage' },
+      conf: { 'pipeline.name': 'count' },
     });
     expect(payload.job.libraries).toBeUndefined();
   });
 
-  it('create_job crée un job apachesqoop (mot de passe par secret) et un job docker', async () => {
+  it('create_job creates an apachesqoop job (password by secret) and a docker job', async () => {
     const sqoop = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
       name: 'import-conso',
@@ -434,20 +434,20 @@ describe('outils d’écriture', () => {
     expect(sqoop.payload.job.secrets).toEqual(['sec_pg']);
     const docker = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'traitement',
+      name: 'processing',
       type: 'docker',
-      image: 'registry.example.com/equipe/traitement:1.0.0',
-      command: 'python -m traitement',
+      image: 'registry.example.com/team/processing:1.0.0',
+      command: 'python -m processing',
     });
     expect(docker.isError).toBe(false);
     expect(docker.payload.job.options).toMatchObject({
       type: 'docker',
-      image: 'registry.example.com/equipe/traitement:1.0.0',
+      image: 'registry.example.com/team/processing:1.0.0',
     });
   });
 
-  it('create_job refuse un job JVM sans jar, un job hive sans script, un job docker sans image', async () => {
-    for (const [type, attendu] of [
+  it('create_job refuses a JVM job without jar, a hive job without script, a docker job without image', async () => {
+    for (const [type, expectedValue] of [
       ['spring-batch', '`code_key`'],
       ['hive', '`lines`'],
       ['docker', '`image`'],
@@ -459,11 +459,11 @@ describe('outils d’écriture', () => {
         type,
       });
       expect(isError, type).toBe(true);
-      expect(payload.message).toContain(attendu);
+      expect(payload.message).toContain(expectedValue);
     }
   });
 
-  it('create_job lowcode transmet le mode (java, flink, beam s’exécutent depuis le lot L04)', async () => {
+  it('create_job lowcode passes on the mode (java, flink, beam run since lot L04)', async () => {
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
       name: 'dag-java',
@@ -475,10 +475,10 @@ describe('outils d’écriture', () => {
     expect(payload.job.options).toMatchObject({ type: 'lowcode', mode: 'java' });
   });
 
-  it('create_job crée un job pytorch distribué sur GPU (lot L05, ADR 0048)', async () => {
+  it('create_job creates a distributed pytorch job on GPU (lot L05, ADR 0048)', async () => {
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'entrainement-conso',
+      name: 'conso-training',
       type: 'pytorch',
       module: 'train.py',
       code_key: 'lib_train',
@@ -495,20 +495,20 @@ describe('outils d’écriture', () => {
     expect(payload.job.libraries).toEqual([{ type: 'file', key: 'lib_train' }]);
   });
 
-  it('create_job crée un job ray local : fichier .py dans `file`, module pointé dans `module_name`', async () => {
-    const fichier = await harness.call('create_job', {
+  it('create_job creates a local ray job: .py file in `file`, dotted module in `module_name`', async () => {
+    const uploadedFile = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'ray-fichier',
+      name: 'ray-file',
       type: 'ray',
-      module: 'calcul.py',
+      module: 'compute.py',
       code_key: 'lib_ray',
     });
-    expect(fichier.isError).toBe(false);
-    expect(fichier.payload.job.options).toMatchObject({ type: 'ray', file: 'calcul.py' });
-    expect(fichier.payload.job.options.module_name).toBeUndefined();
-    expect(fichier.payload.job.libraries).toEqual([{ type: 'file', key: 'lib_ray' }]);
-    // Ray local : aucun champ de cluster n'est envoyé tant que `number_workers` n'est pas demandé.
-    expect(fichier.payload.job.options.number_workers).toBeUndefined();
+    expect(uploadedFile.isError).toBe(false);
+    expect(uploadedFile.payload.job.options).toMatchObject({ type: 'ray', file: 'compute.py' });
+    expect(uploadedFile.payload.job.options.module_name).toBeUndefined();
+    expect(uploadedFile.payload.job.libraries).toEqual([{ type: 'file', key: 'lib_ray' }]);
+    // Local Ray: no cluster field is sent as long as `number_workers` is not requested.
+    expect(uploadedFile.payload.job.options.number_workers).toBeUndefined();
 
     const module = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
@@ -527,20 +527,24 @@ describe('outils d’écriture', () => {
     expect(module.payload.job.options.file).toBeUndefined();
   });
 
-  it('create_job crée un job ray réparti : number_workers part dans les options (tête + N workers côté backend)', async () => {
-    const reparti = await harness.call('create_job', {
+  it('create_job creates a distributed ray job: number_workers goes in the options (head + N workers backend side)', async () => {
+    const distributed = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'ray-reparti',
+      name: 'ray-distributed',
       type: 'ray',
-      module: 'calcul.py',
+      module: 'compute.py',
       code_key: 'lib_ray',
       number_workers: 3,
     });
-    expect(reparti.isError).toBe(false);
-    expect(reparti.payload.job.options).toMatchObject({ type: 'ray', file: 'calcul.py', number_workers: 3 });
+    expect(distributed.isError).toBe(false);
+    expect(distributed.payload.job.options).toMatchObject({
+      type: 'ray',
+      file: 'compute.py',
+      number_workers: 3,
+    });
   });
 
-  it('create_job refuse avant le réseau : number_workers sur un autre type que ray', async () => {
+  it('create_job refuses before the network: number_workers on a type other than ray', async () => {
     const before = fake.jobs().length;
     const cases: Array<[Record<string, unknown>, string]> = [
       [{ type: 'python', module: 'a.py', number_workers: 2 }, '`number_workers`'],
@@ -557,11 +561,11 @@ describe('outils d’écriture', () => {
     expect(fake.jobs().length).toBe(before);
   });
 
-  it('create_job refuse avant le réseau : ray sans module, ray sur GPU, package_name hors ray', async () => {
+  it('create_job refuses before the network: ray without module, ray on GPU, package_name outside ray', async () => {
     const before = fake.jobs().length;
     const cases: Array<[Record<string, unknown>, string]> = [
       [{ type: 'ray' }, '`module`'],
-      [{ type: 'ray', module: 'a.py', gpu: true }, 'pas d’image GPU'],
+      [{ type: 'ray', module: 'a.py', gpu: true }, 'no GPU image'],
       [{ type: 'python', module: 'a.py', package_name: 'p' }, '`package_name`'],
     ];
     for (const [extra, fragment] of cases) {
@@ -576,7 +580,7 @@ describe('outils d’écriture', () => {
     expect(fake.jobs().length).toBe(before);
   });
 
-  it('create_job crée un job knime (archive dans les options) et un job sql vers une table', async () => {
+  it('create_job creates a knime job (archive in the options) and a sql job to a table', async () => {
     const knime = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
       name: 'knime-count',
@@ -594,12 +598,12 @@ describe('outils d’écriture', () => {
 
     const sql = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'par-region',
+      name: 'by-region',
       type: 'sql',
       datawarehouse_id: 'dw_1',
       statement: 'SELECT region, avg(t) FROM temperature GROUP BY region',
       output: 'table',
-      table: 'par_region',
+      table: 'by_region',
       mode: 'replace',
     });
     expect(sql.isError).toBe(false);
@@ -607,12 +611,12 @@ describe('outils d’écriture', () => {
       type: 'sql',
       datawarehouse_id: 'dw_1',
       output: 'table',
-      table: 'par_region',
+      table: 'by_region',
       mode: 'replace',
     });
   });
 
-  it('create_job refuse avant le réseau : ML sans module, gpu sur mxnet, sql vers une table sans table', async () => {
+  it('create_job refuses before the network: ML without module, gpu on mxnet, sql to a table without a table', async () => {
     const before = fake.jobs().length;
     const cases: Array<[Record<string, unknown>, string]> = [
       [{ type: 'tensorflow' }, '`module`'],
@@ -627,11 +631,11 @@ describe('outils d’écriture', () => {
       [{ type: 'dlt' }, '`dlt`'],
       [
         { type: 'dlt', dlt: { repository: { url: 'https://g.example/p.git' } } },
-        '`dlt.module` OU `dlt.file`',
+        '`dlt.module` OR `dlt.file`',
       ],
       [
         { type: 'dlt', dlt: { repository: { url: 'https://g.example/p.git' }, module: 'a', file: 'b.py' } },
-        '`dlt.module` OU `dlt.file`',
+        '`dlt.module` OR `dlt.file`',
       ],
       [
         { type: 'dlt', dlt: { repository: { url: 'git@g.example:p.git' }, module: 'a' } },
@@ -652,7 +656,7 @@ describe('outils d’écriture', () => {
         { type: 'dbt', dbt: { repository: { url: 'https://g.example/p.git' }, project_dir: '/abs' } },
         '`dbt.project_dir`',
       ],
-      [{ type: 'dbt', dbt: { project_dir: 'relatif' } }, '`dbt.project_dir`'],
+      [{ type: 'dbt', dbt: { project_dir: 'relative' } }, '`dbt.project_dir`'],
       [
         { type: 'dbmate', dbmate: { repository: { url: 'https://g.example/p.git', password: 'x' } } },
         '`dbmate.repository.password`',
@@ -680,14 +684,14 @@ describe('outils d’écriture', () => {
     expect(fake.jobs().length).toBe(before);
   });
 
-  it('create_job iceberg-migration (ADR 0105, H4) : métastore, tables et action deviennent les options du contrat', async () => {
+  it('create_job iceberg-migration (ADR 0105, H4): metastore, tables and action become the contract options', async () => {
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
       name: 'conversion',
       type: 'iceberg-migration',
       iceberg_migration: {
         metastore_connection_id: 'cnx-hms',
-        tables: ['ventes.commandes'],
+        tables: ['ventes.orders'],
         action: 'snapshot',
       },
     });
@@ -695,19 +699,19 @@ describe('outils d’écriture', () => {
     expect(payload.job.options).toMatchObject({
       type: 'iceberg-migration',
       metastore_connection_id: 'cnx-hms',
-      tables: ['ventes.commandes'],
+      tables: ['ventes.orders'],
       action: 'snapshot',
     });
   });
 
-  it('create_job dlt (ADR 0110) : dépôt sans mot de passe, point d’entrée et connexions deviennent les options du contrat', async () => {
+  it('create_job dlt (ADR 0110): repository without password, entry point and connections become the contract options', async () => {
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
       name: 'entra-users',
       type: 'dlt',
       dlt: {
         repository: {
-          url: 'https://git.exemple.fr/data/client360.git',
+          url: 'https://git.example.com/data/client360.git',
           revision: 'main',
           username: 'graal-ci',
         },
@@ -724,7 +728,7 @@ describe('outils d’écriture', () => {
       type: 'dlt',
       repository: {
         type: 'git',
-        url: 'https://git.exemple.fr/data/client360.git',
+        url: 'https://git.example.com/data/client360.git',
         revision: 'main',
         username: 'graal-ci',
       },
@@ -738,7 +742,7 @@ describe('outils d’écriture', () => {
     expect(payload.job.options.repository).not.toHaveProperty('password');
   });
 
-  it('create_job dbt (ADR 0118) : mode git, dépôt sans mot de passe et chemins relatifs', async () => {
+  it('create_job dbt (ADR 0118): git mode, repository without password and relative paths', async () => {
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
       name: 'dbt-git',
@@ -746,8 +750,8 @@ describe('outils d’écriture', () => {
       dbt: {
         command: 'dbt build',
         adapter: 'postgres',
-        repository: { url: 'https://git.exemple.fr/data/dbt.git', revision: 'main', username: 'graal-ci' },
-        project_dir: 'projet',
+        repository: { url: 'https://git.example.com/data/dbt.git', revision: 'main', username: 'graal-ci' },
+        project_dir: 'project',
         profile: 'profiles',
       },
     });
@@ -758,11 +762,11 @@ describe('outils d’écriture', () => {
       adapter: 'postgres',
       repository: {
         type: 'git',
-        url: 'https://git.exemple.fr/data/dbt.git',
+        url: 'https://git.example.com/data/dbt.git',
         revision: 'main',
         username: 'graal-ci',
       },
-      project_dir: 'projet',
+      project_dir: 'project',
       profile: 'profiles',
     });
     expect(payload.job.options.repository).not.toHaveProperty('password');
@@ -773,20 +777,20 @@ describe('outils d’écriture', () => {
       project_id: FAKE_PROJECT,
       name: 'dbt-image',
       type: 'dbt',
-      dbt: { docker_image: 'harbor.exemple.fr/p/dbt:1', project_dir: '/opt/dbt/projet' },
+      dbt: { docker_image: 'harbor.example.com/p/dbt:1', project_dir: '/opt/dbt/project' },
     });
     expect(isError).toBe(false);
     expect(payload.job.options).toMatchObject({
-      project_dir: '/opt/dbt/projet',
-      docker_image: 'harbor.exemple.fr/p/dbt:1',
+      project_dir: '/opt/dbt/project',
+      docker_image: 'harbor.example.com/p/dbt:1',
     });
     expect(payload.job.options).not.toHaveProperty('repository');
   });
 
-  it('create_job kafka-mirror (ADR 0105, H10) : flux et sujets deviennent les options du contrat', async () => {
+  it('create_job kafka-mirror (ADR 0105, H10): streams and topics become the contract options', async () => {
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'miroir',
+      name: 'mirror',
       type: 'kafka-mirror',
       kafka_mirror: {
         source_stream_id: 'src',
@@ -804,14 +808,14 @@ describe('outils d’écriture', () => {
     });
   });
 
-  it('create_job compare (ADR 0105, H8) : les deux côtés et les clés deviennent les options du contrat', async () => {
+  it('create_job compare (ADR 0105, H8): both sides and the keys become the contract options', async () => {
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
       name: 'double-run',
       type: 'compare',
       compare: {
-        left: 'hive:ventes.commandes',
-        right: 'graal:lac.commandes',
+        left: 'hive:ventes.orders',
+        right: 'graal:lac.orders',
         keys: ['id'],
         metastore_connection_id: 'cnx-hms',
         fail_on_difference: true,
@@ -820,22 +824,22 @@ describe('outils d’écriture', () => {
     expect(isError).toBe(false);
     expect(payload.job.options).toMatchObject({
       type: 'compare',
-      left: 'hive:ventes.commandes',
-      right: 'graal:lac.commandes',
+      left: 'hive:ventes.orders',
+      right: 'graal:lac.orders',
       keys: ['id'],
       fail_on_difference: true,
     });
   });
 
-  it('create_job hdfs-copy (ADR 0105, H3) : connexion, répertoires et cible deviennent les options du contrat', async () => {
+  it('create_job hdfs-copy (ADR 0105, H3): connection, directories and target become the contract options', async () => {
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'copie-lac',
+      name: 'lake-copy',
       type: 'hdfs-copy',
       hdfs_copy: {
         connection_id: 'cnx-nn',
         sources: ['/data/raw'],
-        target: 's3a://lac-projet/hdfs',
+        target: 's3a://lake-project/hdfs',
         verify: false,
       },
     });
@@ -844,15 +848,15 @@ describe('outils d’écriture', () => {
       type: 'hdfs-copy',
       hdfs_connection_id: 'cnx-nn',
       sources: ['/data/raw'],
-      target: 's3a://lac-projet/hdfs',
+      target: 's3a://lake-project/hdfs',
       verify: false,
     });
   });
 
-  it('create_job hadoop-assess (ADR 0105, H6) : les sources deviennent les *_connection_id du contrat', async () => {
+  it('create_job hadoop-assess (ADR 0105, H6): the sources become the contract’s *_connection_id', async () => {
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'evaluation-parc',
+      name: 'fleet-evaluation',
       type: 'hadoop-assess',
       assess_sources: { resource_manager: 'cnx-rm', oozie: 'cnx-oozie', hdfs: 'cnx-nn' },
       hdfs_paths: ['/data', '/user/hive/warehouse'],
@@ -870,7 +874,7 @@ describe('outils d’écriture', () => {
     expect(payload.job.options).not.toHaveProperty('ranger_connection_id');
   });
 
-  it('create_job apachesqoop sur une connexion du projet (ADR 0071) : `connection_id` part, ni --connect ni password_env', async () => {
+  it('create_job apachesqoop on a project connection (ADR 0071): `connection_id` goes, neither --connect nor password_env', async () => {
     const command = 'import --table conso --target-dir s3a://bkt/sqoop/conso';
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
@@ -888,14 +892,14 @@ describe('outils d’écriture', () => {
     expect(payload.job.options).not.toHaveProperty('password_env');
   });
 
-  it('create_job apachesqoop refuse avant le réseau ce que graal-api refuserait en 400 (connection_id)', async () => {
+  it('create_job apachesqoop refuses before the network what graal-api would refuse with 400 (connection_id)', async () => {
     const before = fake.jobs().length;
     const cases: Array<[Record<string, unknown>, string]> = [
       [
         { connection_id: 'cnx-pg', command: 'import --connect jdbc:postgresql://h/d --table conso' },
         '`connection_id`',
       ],
-      [{ connection_id: 'cnx-pg', command: 'import --username=lecteur --table conso' }, '--username'],
+      [{ connection_id: 'cnx-pg', command: 'import --username=reader --table conso' }, '--username'],
       [
         { connection_id: 'cnx-pg', command: 'import --table conso', password_env: 'PG_PASSWORD' },
         '`password_env`',
@@ -916,7 +920,7 @@ describe('outils d’écriture', () => {
       project_id: FAKE_PROJECT,
       name: 'x-docker',
       type: 'docker',
-      image: 'registry.example.com/equipe/traitement:1.0.0',
+      image: 'registry.example.com/team/processing:1.0.0',
       connection_id: 'cnx-pg',
     });
     expect(docker.isError).toBe(true);
@@ -924,7 +928,7 @@ describe('outils d’écriture', () => {
     expect(fake.jobs().length).toBe(before);
   });
 
-  it('create_job crée un job sas : le programme part tel quel dans options.lines', async () => {
+  it('create_job creates a sas job: the program goes as is in options.lines', async () => {
     const lines = ['data a;', '  x = "&sysparm";', 'run;', 'proc means data=a; run;'];
     const { payload } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
@@ -938,10 +942,10 @@ describe('outils d’écriture', () => {
     expect(payload.job.libraries).toBeUndefined();
   });
 
-  it('create_job joint les fichiers d’un projet sas (`files`) en bibliothèques du run', async () => {
+  it('create_job attaches the files of a sas project (`files`) as run libraries', async () => {
     const { payload } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'croissance-cdc',
+      name: 'cdc-growth',
       type: 'sas',
       lines: ["%include 'cdc-source-code.sas';"],
       files: ['lib_cdc', 'lib_demo', 'lib_cdc'],
@@ -952,77 +956,81 @@ describe('outils d’écriture', () => {
     ]);
   });
 
-  it('create_job crée un projet sas : programme principal, archive, publication, autoexec en lines', async () => {
+  it('create_job creates a sas project: main program, archive, publication, autoexec in lines', async () => {
     const { payload } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'rapport-energie',
+      name: 'energy-report',
       type: 'sas',
       lines: ['%let annee = 2025;'],
-      program: 'programmes/rapport.sas',
-      archive_key: 'lib_projet_zip',
-      output: 's3://energie-demo/rapports',
+      program: 'programs/report.sas',
+      archive_key: 'lib_project_zip',
+      output: 's3://energie-demo/reports',
     });
     expect(payload.job.options).toMatchObject({
       type: 'sas',
       lines: ['%let annee = 2025;'],
-      program: 'programmes/rapport.sas',
-      archive: { type: 'file', key: 'lib_projet_zip' },
-      output: 's3://energie-demo/rapports',
+      program: 'programs/report.sas',
+      archive: { type: 'file', key: 'lib_project_zip' },
+      output: 's3://energie-demo/reports',
     });
     expect(payload.job.options.repository).toBeUndefined();
   });
 
-  it('create_job crée un projet sas depuis un dépôt git https, sans mot de passe', async () => {
+  it('create_job creates a sas project from an https git repository, without password', async () => {
     const { payload } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'rapport-git',
+      name: 'git-report',
       type: 'sas',
       program: 'main.sas',
       repository: {
-        url: 'https://git.example/equipe/sas.git',
+        url: 'https://git.example/team/sas.git',
         revision: 'main',
-        path: 'projet',
-        username: 'lecteur',
+        path: 'project',
+        username: 'reader',
       },
     });
     expect(payload.job.options.repository).toEqual({
       type: 'git',
-      url: 'https://git.example/equipe/sas.git',
+      url: 'https://git.example/team/sas.git',
       revision: 'main',
-      path: 'projet',
-      username: 'lecteur',
+      path: 'project',
+      username: 'reader',
     });
     expect(payload.job.options.lines).toBeUndefined();
   });
 
   it.each([
     [
-      'mot de passe git',
-      { program: 'main.sas', repository: { url: 'https://git.example/r.git', password: 'jeton' } },
-      'refusé par MCP',
+      'git password',
+      { program: 'main.sas', repository: { url: 'https://git.example/r.git', password: 'token' } },
+      'refused by MCP',
     ],
     [
-      'mot de passe git vide',
+      'empty git password',
       { program: 'main.sas', repository: { url: 'https://git.example/r.git', password: '' } },
       'console',
     ],
     [
-      'archive ET dépôt',
+      'archive AND repository',
       { program: 'main.sas', archive_key: 'lib_zip', repository: { url: 'https://git.example/r.git' } },
-      's’excluent',
+      'mutually exclusive',
     ],
-    ['dépôt ssh', { program: 'main.sas', repository: { url: 'git@git.example:r.git' } }, 'https://'],
-    ['programme hors du projet', { program: '../etc/passwd.sas', archive_key: 'lib_zip' }, 'chemin relatif'],
-    ['programme absolu', { program: '/etc/x.sas', archive_key: 'lib_zip' }, 'chemin relatif'],
-    ['programme sans .sas', { program: 'main.py', archive_key: 'lib_zip' }, '.sas'],
+    ['ssh repository', { program: 'main.sas', repository: { url: 'git@git.example:r.git' } }, 'https://'],
     [
-      'sous-dossier hors du dépôt',
-      { program: 'm.sas', repository: { url: 'https://g/r.git', path: '../x' } },
-      'sous-dossier',
+      'program outside the project',
+      { program: '../etc/passwd.sas', archive_key: 'lib_zip' },
+      'relative path',
     ],
-    ['publication hors s3', { lines: ['run;'], output: 's3://A_B/x' }, 's3://<bucket'],
-    ['ni lines ni program', { archive_key: 'lib_zip' }, '`program`'],
-  ])('create_job refuse un projet sas : %s', async (_cas, extra, expected) => {
+    ['absolute program', { program: '/etc/x.sas', archive_key: 'lib_zip' }, 'relative path'],
+    ['program without .sas', { program: 'main.py', archive_key: 'lib_zip' }, '.sas'],
+    [
+      'subfolder outside the repository',
+      { program: 'm.sas', repository: { url: 'https://g/r.git', path: '../x' } },
+      'subfolder',
+    ],
+    ['publication outside s3', { lines: ['run;'], output: 's3://A_B/x' }, 's3://<project bucket>'],
+    ['neither lines nor program', { archive_key: 'lib_zip' }, '`program`'],
+  ])('create_job refuses a sas project: %s', async (_cas, extra, expected) => {
     const before = fake.jobs().length;
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
@@ -1035,7 +1043,7 @@ describe('outils d’écriture', () => {
     expect(fake.jobs().length).toBe(before);
   });
 
-  it('create_job refuse program, archive_key ou une publication s3 hors d’un job sas', async () => {
+  it('create_job refuses program, archive_key or an s3 publication outside a sas job', async () => {
     for (const extra of [
       { program: 'main.sas' },
       { archive_key: 'lib_zip' },
@@ -1052,18 +1060,18 @@ describe('outils d’écriture', () => {
     }
   });
 
-  it('create_job refuse un job sas sans programme', async () => {
+  it('create_job refuses a sas job without a program', async () => {
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'vide',
+      name: 'empty',
       type: 'sas',
       lines: ['  '],
     });
     expect(isError).toBe(true);
-    expect(payload.message).toContain('programme SAS');
+    expect(payload.message).toContain('SAS program');
   });
 
-  it('create_job refuse un job bash sans lignes', async () => {
+  it('create_job refuses a bash job without lines', async () => {
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
       name: 'menage',
@@ -1073,7 +1081,7 @@ describe('outils d’écriture', () => {
     expect(payload.message).toContain('`lines`');
   });
 
-  it('run_job crée un run et get_run le retrouve', async () => {
+  it('run_job creates a run and get_run finds it', async () => {
     const run = await harness.call('run_job', { job_id: 'job_1a7e' });
     expect(run.payload.status).toBe('queued');
     expect(run.payload.notified).toBe(true);
@@ -1082,11 +1090,11 @@ describe('outils d’écriture', () => {
     expect(state.payload.run.initiator).toBe('agent-mcp');
   });
 
-  it('run_job : même Idempotency-Key = même run, external_ref lu par get_run et filtré par list_runs', async () => {
+  it('run_job: same Idempotency-Key = same run, external_ref read by get_run and filtered by list_runs', async () => {
     const first = await harness.call('run_job', {
       job_id: 'job_1a7e',
       idempotency_key: 'calc-2026-12-05-a',
-      external_ref: 'demande-42',
+      external_ref: 'request-42',
     });
     expect(first.isError).toBe(false);
     expect(first.payload.idempotent_replay).toBeUndefined();
@@ -1095,29 +1103,29 @@ describe('outils d’écriture', () => {
     const again = await harness.call('run_job', {
       job_id: 'job_1a7e',
       idempotency_key: 'calc-2026-12-05-a',
-      external_ref: 'demande-42',
+      external_ref: 'request-42',
     });
     expect(again.payload.run_id).toBe(first.payload.run_id);
     expect(again.payload.idempotent_replay).toBe(true);
-    // Rien n'a été lancé : pas de seconde notification.
+    // Nothing was launched: no second notification.
     expect(again.payload.notified).toBe(false);
 
     const other = await harness.call('run_job', {
       job_id: 'job_1a7e',
       idempotency_key: 'calc-2026-12-05-b',
-      external_ref: 'demande-43',
+      external_ref: 'request-43',
     });
     expect(other.payload.run_id).not.toBe(first.payload.run_id);
 
     const state = await harness.call('get_run', { job_id: 'job_1a7e', run_id: first.payload.run_id });
-    expect(state.payload.run.external_ref).toBe('demande-42');
+    expect(state.payload.run.external_ref).toBe('request-42');
 
-    const byJob = await harness.call('list_runs', { job_id: 'job_1a7e', external_ref: 'demande-42' });
+    const byJob = await harness.call('list_runs', { job_id: 'job_1a7e', external_ref: 'request-42' });
     expect(byJob.payload.runs.map((run: { id: string }) => run.id)).toEqual([first.payload.run_id]);
-    expect(byJob.payload.runs[0].external_ref).toBe('demande-42');
+    expect(byJob.payload.runs[0].external_ref).toBe('request-42');
   });
 
-  it('run_job : sans nom, le corps est déterministe (rejeu après approbation = même empreinte)', async () => {
+  it('run_job: without a name, the body is deterministic (replay after approval = same digest)', async () => {
     const one = await harness.call('run_job', { job_id: 'job_1a7e', external_ref: 'r-1' });
     const two = await harness.call('run_job', { job_id: 'job_1a7e', external_ref: 'r-1' });
     expect(one.payload.run.name).toBe('agent-mcp r-1');
@@ -1126,21 +1134,21 @@ describe('outils d’écriture', () => {
     expect(bare.payload.run.name).toBe('agent-mcp run');
   });
 
-  it('run_job refuse avant le réseau une clé d’idempotence ou une référence hors bornes', async () => {
-    // Refus de schéma (zod) : levé par le protocole, avant le handler et avant tout appel à l'API.
+  it('run_job refuses before the network an idempotency key or a reference out of bounds', async () => {
+    // Schema refusal (zod): thrown by the protocol, before the handler and before any API call.
     await expect(harness.call('run_job', { job_id: 'job_1a7e', idempotency_key: 'a b' })).rejects.toThrow();
     await expect(
       harness.call('run_job', { job_id: 'job_1a7e', external_ref: 'x'.repeat(257) }),
     ).rejects.toThrow();
   });
 
-  it('run_job transmet le type d’instance choisi au lancement (F4.2)', async () => {
+  it('run_job passes on the instance type chosen at launch (F4.2)', async () => {
     const run = await harness.call('run_job', { job_id: 'job_1a7e', instance_type: 'standard-4' });
     expect(run.isError).toBe(false);
     expect(run.payload.run.instance_type).toBe('standard-4');
   });
 
-  it('schedule_job pose un cron en JSON Patch RFC 6902', async () => {
+  it('schedule_job sets a cron with RFC 6902 JSON Patch', async () => {
     const { payload, isError } = await harness.call('schedule_job', {
       job_id: 'job_1a7e',
       cron_expression: '0 7 * * 1',
@@ -1154,8 +1162,8 @@ describe('outils d’écriture', () => {
         value: {
           type: 'cron',
           cron_expression: '0 7 * * 1',
-          // L'infrastructure entre DANS la planification : sinon le run planifié échouerait
-          // chaque lundi, comme `run_job` sans infrastructure (mesuré le 2026-09-25).
+          // The infrastructure goes INTO the schedule: otherwise the scheduled run would fail
+          // every Monday, like `run_job` without infrastructure (measured on 2026-09-25).
           infrastructure_id: 'inf_k3d',
           timezone: 'Europe/Paris',
         },
@@ -1165,7 +1173,7 @@ describe('outils d’écriture', () => {
     expect(payload.notified).toBe(true);
   });
 
-  it('schedule_job remplace une planification existante (op `replace`)', async () => {
+  it('schedule_job replaces an existing schedule (op `replace`)', async () => {
     const { payload } = await harness.call('schedule_job', {
       job_id: 'job_8f2c',
       cron_expression: '0 7 * * 1',
@@ -1173,16 +1181,16 @@ describe('outils d’écriture', () => {
     expect(payload.patch[0].op).toBe('replace');
   });
 
-  it('schedule_job refuse une expression cron mal formée', async () => {
+  it('schedule_job refuses a malformed cron expression', async () => {
     const { payload, isError } = await harness.call('schedule_job', {
       job_id: 'job_1a7e',
-      cron_expression: 'tous les lundis',
+      cron_expression: 'every Monday',
     });
     expect(isError).toBe(true);
-    expect(payload.message).toContain('5 champs');
+    expect(payload.message).toContain('5-field');
   });
 
-  it('schedule_job n’émet rien si la planification est déjà celle demandée', async () => {
+  it('schedule_job sends nothing if the schedule is already the requested one', async () => {
     const { payload, isError } = await harness.call('schedule_job', {
       job_id: 'job_8f2c',
       cron_expression: '0 6 * * *',
@@ -1191,25 +1199,25 @@ describe('outils d’écriture', () => {
     expect(payload.kind).toBe('out_of_scope');
   });
 
-  it('schedule_job garde le fuseau, le catch_up et l’infrastructure de la planification en place (défaut du 2026-10-10)', async () => {
-    // Une première planification complète, sur une infrastructure qui n'est PAS la première exposée.
+  it('schedule_job keeps the time zone, catch_up and infrastructure of the schedule in place (defect of 2026-10-10)', async () => {
+    // A first complete schedule, on an infrastructure that is NOT the first exposed one.
     const first = await harness.call('schedule_job', {
       job_id: 'job_1a7e',
       cron_expression: '0 7 * * 1',
       timezone: 'America/New_York',
-      infrastructure_id: 'inf_autre',
+      infrastructure_id: 'inf_other',
       catch_up: 'all',
     });
     expect(first.isError, JSON.stringify(first.payload)).toBe(false);
     expect(first.payload.schedule).toEqual({
       type: 'cron',
       cron_expression: '0 7 * * 1',
-      infrastructure_id: 'inf_autre',
+      infrastructure_id: 'inf_other',
       timezone: 'America/New_York',
       catch_up: 'all',
     });
-    // Puis seule l'heure change. Avant le correctif, le `replace` d'un bloc perdait le fuseau et le
-    // catch_up, et ramenait l'infrastructure à la première exposée (inf_k3d).
+    // Then only the hour changes. Before the fix, the `replace` as a whole lost the timezone and the
+    // catch_up, and brought the infrastructure back to the first exposed one (inf_k3d).
     const second = await harness.call('schedule_job', { job_id: 'job_1a7e', cron_expression: '30 8 * * 1' });
     expect(second.isError, JSON.stringify(second.payload)).toBe(false);
     expect(second.payload.patch).toEqual([
@@ -1219,7 +1227,7 @@ describe('outils d’écriture', () => {
         value: {
           type: 'cron',
           cron_expression: '30 8 * * 1',
-          infrastructure_id: 'inf_autre',
+          infrastructure_id: 'inf_other',
           timezone: 'America/New_York',
           catch_up: 'all',
         },
@@ -1227,13 +1235,13 @@ describe('outils d’écriture', () => {
     ]);
     expect(second.payload.kept_from_current.sort()).toEqual(['catch_up', 'infrastructure_id', 'timezone']);
     expect(fake.jobs().find((job) => job.id === 'job_1a7e')?.schedule).toMatchObject({
-      infrastructure_id: 'inf_autre',
+      infrastructure_id: 'inf_other',
       timezone: 'America/New_York',
       catch_up: 'all',
     });
   });
 
-  it('schedule_job pose catch_up, et un changement du seul catch_up est une écriture', async () => {
+  it('schedule_job sets catch_up, and a change of catch_up alone is a write', async () => {
     const { payload, isError } = await harness.call('schedule_job', {
       job_id: 'job_8f2c',
       cron_expression: '0 6 * * *',
@@ -1246,9 +1254,9 @@ describe('outils d’écriture', () => {
     });
   });
 
-  it('schedule_job refuse un catch_up inconnu avant tout appel réseau (schéma zod)', async () => {
+  it('schedule_job refuses an unknown catch_up before any network call (zod schema)', async () => {
     const before = fake.jobs().find((job) => job.id === 'job_8f2c')?.schedule;
-    // Un refus du schéma rend un texte d'erreur du protocole (« MCP error … »), pas une charge JSON.
+    // A schema refusal returns a protocol error text ("MCP error …"), not a JSON payload.
     const result = await harness.client.callTool({
       name: 'schedule_job',
       arguments: { job_id: 'job_8f2c', cron_expression: '0 7 * * *', catch_up: 'parfois' },
@@ -1259,14 +1267,14 @@ describe('outils d’écriture', () => {
     expect(fake.notifications()).toHaveLength(0);
   });
 
-  it('chaque écriture pousse une notification avec l’acteur agent-mcp', async () => {
+  it('every write pushes a notification with the actor agent-mcp', async () => {
     await harness.call('run_job', { job_id: 'job_1a7e' });
     await harness.call('schedule_job', { job_id: 'job_1a7e', cron_expression: '0 7 * * 1' });
     const notifications = fake.notifications();
     expect(notifications).toHaveLength(2);
     for (const notification of notifications) {
       expect((notification['vars'] as { actor: string }).actor).toBe('agent-mcp');
-      // Le destinataire est le propriétaire du projet touché, jamais le tenant (personne ne le lirait).
+      // The recipient is the owner of the project concerned, never the tenant (nobody would read it).
       expect(notification['to']).toBe('usr_camille');
     }
     expect(notifications.map((notification) => (notification['vars'] as { action: string }).action)).toEqual([
@@ -1275,7 +1283,7 @@ describe('outils d’écriture', () => {
     ]);
   });
 
-  it('une notification en échec ne fait pas échouer l’action', async () => {
+  it('a failed notification does not fail the action', async () => {
     fake.disable('sendNotification');
     const { payload, isError } = await harness.call('run_job', { job_id: 'job_1a7e' });
     expect(isError).toBe(false);
@@ -1286,20 +1294,20 @@ describe('outils d’écriture', () => {
 });
 
 /**
- * Ce que le vrai `graal-api` a imposé le 2026-09-25, rejoué ici pour ne pas le réapprendre :
- * un job veut un type d'instance, une identité et — pour un jeton machine — un propriétaire.
+ * What the real `graal-api` imposed on 2026-09-25, replayed here so as not to relearn it:
+ * a job wants an instance type, an identity and — for a machine token — an owner.
  */
-describe('create_job contre les exigences mesurées du backend', () => {
+describe('create_job against the measured requirements of the backend', () => {
   let harness: Harness;
   beforeEach(async () => {
     harness = await connect();
   });
   afterEach(() => harness.close());
 
-  it('choisit le plus petit type d’instance et la première identité quand rien n’est précisé', async () => {
+  it('picks the smallest instance type and the first identity when nothing is specified', async () => {
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'agregat-grand-est',
+      name: 'aggregate-grand-est',
       type: 'bash',
       lines: ['echo ok'],
     });
@@ -1309,21 +1317,21 @@ describe('create_job contre les exigences mesurées du backend', () => {
     const stored = fake.jobs().find((job) => job.id === payload.job_id);
     expect(stored?.options?.['instance_type']).toBe('standard-2');
     expect(stored?.identity_id).toBe('idn_conso');
-    // Mode Application graal : le job est créé sous l'identité du client (son `azp`).
+    // graal Application mode: the job is created under the client's identity (its `azp`).
     expect(stored?.owner).toBe(FAKE_CLIENT_ID);
   });
 
-  it('respecte le type d’instance et l’identité demandés, ou ceux de la configuration', async () => {
+  it('respects the requested instance type and identity, or those of the configuration', async () => {
     const explicit = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
       name: 'explicite',
       type: 'bash',
       lines: ['echo ok'],
       instance_type: 'standard-4',
-      identity_id: 'idn_autre',
+      identity_id: 'idn_other',
     });
     expect(explicit.payload.instance_type).toBe('standard-4');
-    expect(explicit.payload.identity_id).toBe('idn_autre');
+    expect(explicit.payload.identity_id).toBe('idn_other');
 
     const configured = await connect(
       testConfig({
@@ -1350,23 +1358,23 @@ describe('create_job contre les exigences mesurées du backend', () => {
     await configured.close();
   });
 
-  it('sans identité visible, un appelant client (jeton d’agent) pose la sienne sur le job', async () => {
-    // Un jeton d'agent EST une identité, que `GET /identities` ne lui montre pas sans rôle sur elle ;
-    // graal-api le laisse se poser lui-même (IdentityUse). Constaté en prod le 2026-12-18.
+  it('without a visible identity, a client caller (agent token) sets its own on the job', async () => {
+    // An agent token IS an identity, which `GET /identities` does not show it without a role on it;
+    // graal-api lets it set itself (IdentityUse). Observed in prod on 2026-12-18.
     fake.clearIdentities();
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'soi-meme',
+      name: 'oneself',
       type: 'bash',
       lines: ['echo ok'],
     });
     expect(isError).toBe(false);
     expect(payload.identity_id).toBe(FAKE_CLIENT_ID);
-    expect(fake.jobs().find((job) => job.name === 'soi-meme')?.identity_id).toBe(FAKE_CLIENT_ID);
+    expect(fake.jobs().find((job) => job.name === 'oneself')?.identity_id).toBe(FAKE_CLIENT_ID);
   });
 
-  it('sans identité dans le tenant, un jeton d’utilisateur est refusé avant tout appel, geste nommé', async () => {
-    // Un jeton d'utilisateur (azp = graal-ui) n'a pas de principal client : pas de recours à « soi ».
+  it('without an identity in the tenant, a user token is refused before any call, with the step named', async () => {
+    // A user token (azp = graal-ui) has no client principal: no falling back to "self".
     const context = {
       tenant: { tenant: FAKE_TENANT },
       api: { call: async () => ({ data: [] }), principal: async () => undefined },
@@ -1376,11 +1384,11 @@ describe('create_job contre les exigences mesurées du backend', () => {
       (error: unknown) => error,
     );
     expect(refusal).toBeInstanceOf(PreconditionError);
-    expect((refusal as PreconditionError).message).toContain('identité');
+    expect((refusal as PreconditionError).message).toContain('identity');
     expect((refusal as PreconditionError).hint).toContain('GRAAL_MCP_IDENTITY_ID');
   });
 
-  it('notifie le propriétaire du projet ET les destinataires configurés, une notification chacun', async () => {
+  it('notifies the project owner AND the configured recipients, one notification each', async () => {
     const session = await connect(
       testConfig({
         GRAAL_MCP_TENANTS: JSON.stringify([
@@ -1401,7 +1409,7 @@ describe('create_job contre les exigences mesurées du backend', () => {
     await session.close();
   });
 
-  it('un jeton présenté d’utilisateur n’envoie pas de propriétaire : le backend prend l’utilisateur', async () => {
+  it('a presented user token sends no owner: the backend takes the user', async () => {
     const { PresentedToken } = await import('../src/auth/token.ts');
     const { fakeToken } = await import('../src/testing/fake-api.ts');
     const { openSession } = await import('../src/server.ts');
@@ -1413,23 +1421,23 @@ describe('create_job contre les exigences mesurées du backend', () => {
       new PresentedToken(fakeToken(FAKE_KEYCLOAK_URL, FAKE_REALM, 'graal-ui'), FAKE_KEYCLOAK_URL),
     );
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    const client = new Client({ name: 'utilisateur', version: '0.0.0' });
+    const client = new Client({ name: 'user', version: '0.0.0' });
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
     const result = await client.callTool({
       name: 'create_job',
-      arguments: { project_id: FAKE_PROJECT, name: 'par-un-utilisateur', type: 'bash', lines: ['echo ok'] },
+      arguments: { project_id: FAKE_PROJECT, name: 'by-a-user', type: 'bash', lines: ['echo ok'] },
     });
     const payload = JSON.parse((result.content as Array<{ text?: string }>)[0]?.text ?? '{}');
-    // Le SDK omet `isError` quand tout va bien : comparer à `true`, pas à `false`.
+    // The SDK omits `isError` when all goes well: compare with `true`, not with `false`.
     expect(result.isError, JSON.stringify(payload)).not.toBe(true);
-    // Le faux applique la règle du résolveur : jeton d'utilisateur ⇒ le propriétaire est l'utilisateur,
-    // et le serveur MCP n'a envoyé aucun `owner` (sinon le faux l'aurait retenu tel quel).
+    // The fake applies the resolver's rule: user token ⇒ the owner is the user,
+    // and the MCP server sent no `owner` (otherwise the fake would have kept it as is).
     expect(fake.jobs().find((job) => job.id === payload.job_id)?.owner).toBe('usr_ui');
     await client.close();
     await server.close();
   });
 
-  it('run_job résout l’infrastructure et la transmet ; schedule_job la met dans la planification', async () => {
+  it('run_job resolves the infrastructure and passes it on; schedule_job puts it in the schedule', async () => {
     const run = await harness.call('run_job', { job_id: 'job_1a7e' });
     expect(run.isError).toBe(false);
     expect(run.payload.infrastructure_id).toBe('inf_k3d');
@@ -1439,32 +1447,32 @@ describe('create_job contre les exigences mesurées du backend', () => {
     expect(planned.payload.schedule.infrastructure_id).toBe('inf_k3d');
   });
 
-  it('run_job nomme le run : le backend l’exige (500 sans lui) et la console l’affiche', async () => {
+  it('run_job names the run: the backend requires it (500 without it) and the console displays it', async () => {
     const auto = await harness.call('run_job', { job_id: 'job_1a7e' });
     expect(auto.isError).toBe(false);
     expect(String(fake.runs().find((item) => item.id === auto.payload.run_id)?.name)).toMatch(/^agent-mcp /);
 
-    const named = await harness.call('run_job', { job_id: 'job_1a7e', name: 'agrégat Grand Est' });
-    expect(fake.runs().find((item) => item.id === named.payload.run_id)?.name).toBe('agrégat Grand Est');
+    const named = await harness.call('run_job', { job_id: 'job_1a7e', name: 'Grand Est aggregate' });
+    expect(fake.runs().find((item) => item.id === named.payload.run_id)?.name).toBe('Grand Est aggregate');
   });
 
-  it('sans infrastructure, run_job refuse avant l’appel et nomme le geste', async () => {
+  it('without infrastructure, run_job refuses before the call and names the step to take', async () => {
     fake.clearInfrastructures();
     const { payload, isError } = await harness.call('run_job', { job_id: 'job_1a7e' });
     expect(isError).toBe(true);
     expect(payload.kind).toBe('precondition_failed');
     expect(payload.message).toContain('infrastructure');
     expect(payload.hint).toContain('GRAAL_MCP_INFRASTRUCTURE_ID');
-    // Aucun run n'a été créé : le refus est antérieur à l'écriture.
+    // No run was created: the refusal comes before the write.
     expect(fake.runs().filter((item) => item.job_id === 'job_1a7e')).toHaveLength(1);
   });
 
-  it('une infrastructure explicite ou configurée l’emporte sur la résolution', async () => {
+  it('an explicit or configured infrastructure takes precedence over resolution', async () => {
     const explicit = await harness.call('run_job', {
       job_id: 'job_1a7e',
-      infrastructure_id: 'inf_explicite',
+      infrastructure_id: 'inf_explicit',
     });
-    expect(explicit.payload.infrastructure_id).toBe('inf_explicite');
+    expect(explicit.payload.infrastructure_id).toBe('inf_explicit');
 
     const configured = await connect(
       testConfig({
@@ -1484,14 +1492,14 @@ describe('create_job contre les exigences mesurées du backend', () => {
     await configured.close();
   });
 
-  it('R2.1 : une Application qui porte encore la revendication user écrit sous son propre client_id', async () => {
-    // Un client Keycloak créé avant R2.1 porte `user` = son créateur. graal-api l'ignore désormais :
-    // l'Application est un jeton CLIENT et doit nommer `owner` = son azp, jamais son créateur.
+  it('R2.1: an Application that still carries the user claim writes under its own client_id', async () => {
+    // A Keycloak client created before R2.1 carries `user` = its creator. graal-api now ignores it:
+    // the Application is a CLIENT token and must name `owner` = its azp, never its creator.
     fake.actAsUser('usr_camille');
     const session = await connect();
     const { payload, isError } = await session.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'pour-le-compte-de',
+      name: 'on-behalf-of',
       type: 'bash',
       lines: ['echo ok'],
     });

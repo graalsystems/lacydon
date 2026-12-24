@@ -56,7 +56,7 @@ public class ImageCheckingRunEnricher implements RunEnricher {
     private final SecretManagerInputPort secretManagerInputPort;
     private WebClient webClient;
 
-    /** Les URL du registre ; un test les dirige vers un registre simulé ({@link #withEndpoints}). */
+    /** The registry URLs; a test points them to a simulated registry ({@link #withEndpoints}). */
     private RegistryEndpoints endpoints = RegistryEndpoints.HTTPS;
 
     ImageCheckingRunEnricher withEndpoints(RegistryEndpoints endpoints) {
@@ -86,9 +86,9 @@ public class ImageCheckingRunEnricher implements RunEnricher {
     }
 
     private void acceptedCodecs(ClientCodecConfigurer clientCodecConfigurer) {
-        // Spring Framework 7 : Jackson2JsonEncoder / Jackson2JsonDecoder existent encore mais sont
-        // adosses a Jackson 2 (com.fasterxml.jackson.databind.ObjectMapper). Les codecs Jackson 3
-        // sont JacksonJsonEncoder / JacksonJsonDecoder, qui prennent un
+        // Spring Framework 7: Jackson2JsonEncoder / Jackson2JsonDecoder still exist but are
+        // backed by Jackson 2 (com.fasterxml.jackson.databind.ObjectMapper). The Jackson 3 codecs
+        // are JacksonJsonEncoder / JacksonJsonDecoder, which take a
         // tools.jackson.databind.json.JsonMapper.
         JsonMapper jsonMapper = JsonMapper.builder().build();
         MediaType dockerManifestV1 = MediaType.valueOf("application/vnd.docker.distribution.manifest.v1+prettyjws");
@@ -154,10 +154,10 @@ public class ImageCheckingRunEnricher implements RunEnricher {
     @Override
     public Mono<Tuple2<Job, JobRun>> verifyAndPrepareForRun(Tenant tenant, Job job, JobRun jobRun) {
 
-        // Lot L04 (2026-10-10) : un job docker sans `credentials` (les seuls que l'API accepte désormais,
-        // règle 9) tire son image d'un registre autorisé avec le secret de pull de la plateforme : rien à
-        // vérifier ici. Avant, `findSecretById(null)` sortait en 400 MISSING_PARAMETER « resource_id » à
-        // chaque lancement — aucun job docker n'avait jamais pu partir (run k3d du 2026-10-10).
+        // Lot L04 (2026-10-10): a docker job without `credentials` (the only ones the API now accepts,
+        // rule 9) pulls its image from an authorized registry with the platform's pull secret: nothing to
+        // check here. Before, `findSecretById(null)` came out as 400 MISSING_PARAMETER "resource_id" at
+        // every launch — no docker job had ever been able to start (k3d run of 2026-10-10).
         if (job.getOptions() instanceof DockerOptions options && org.apache.commons.lang3.StringUtils.isBlank(options.getCredentials())) {
             return Mono.just(Tuples.of(job, jobRun));
         }

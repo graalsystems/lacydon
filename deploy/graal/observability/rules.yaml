@@ -1,35 +1,35 @@
-# deploy/graal/observability/rules.yaml — les alertes de graal. SOURCE UNIQUE des groupes `graal-*`.
+# deploy/graal/observability/rules.yaml — graal's alerts. SINGLE SOURCE of the `graal-*` groups.
 #
-# Trois lecteurs, un seul fichier :
-#   1. deploy/graal/templates/rules.yaml le rend en VMRule ou PrometheusRule
-#      (`monitoring.rules.enabled`, faux par défaut) — installation autonome ;
-#   2. sur une plateforme hôte dont le vmalert n'admet qu'un VMRule par périmètre (deux VMRule y
-#      font boucler l'opérateur), les groupes sont COPIÉS dans le chart de monitoring de la
-#      plateforme. Dans un chart Helm, chaque `{{ $labels.x }}` s'écrit {{`{{ $labels.x }}`}} ;
-#   3. deploy/check-rules.py : chaque `expr` ne cite que des séries connues, chaque règle porte
-#      `severity`, `owner`, `tenant` et un `runbook_url` dont l'ancre existe dans
-#      docs/runbooks/observabilite.md ; vmalert -dryRun si l'image est présente.
+# Three readers, a single file:
+#   1. deploy/graal/templates/rules.yaml renders it as a VMRule or PrometheusRule
+#      (`monitoring.rules.enabled`, false by default) — standalone installation;
+#   2. on a host platform whose vmalert only admits one VMRule per scope (two VMRules there
+#      make the operator loop), the groups are COPIED into the platform's monitoring
+#      chart. In a Helm chart, each `{{ $labels.x }}` is written {{`{{ $labels.x }}`}};
+#   3. deploy/check-rules.py: each `expr` cites only known series, each rule carries
+#      `severity`, `owner`, `tenant` and a `runbook_url` whose anchor exists in
+#      docs/runbooks/observability.md; vmalert -dryRun if the image is present.
 #
-# Règles d'écriture (qualité des alertes) :
-#   - une alerte = une demande d'action humaine ; `critical` = maintenant, `warning` = cette semaine ;
-#   - le SYMPTÔME, pas la cause ;
-#   - TOLÉRANTE à une série absente : une métrique pas encore émise (catalogue en cours,
-#     branche obs/metriques) rend l'expression VIDE, donc muette — jamais une fausse alerte.
-#     Pas de `absent()` sur une série qui pourrait ne pas exister encore ;
-#   - PromQL compatible MetricsQL (vmalert) ;
-#   - `namespace="graal"` : remplacé par `.Values.namespace` au rendu du chart. Les métriques
-#     génériques (http_server_requests, r2dbc_pool, jvm) existent aussi chez les autres
-#     locataires du même VictoriaMetrics : ne jamais les citer sans ce filtre.
+# Writing rules (alert quality):
+#   - an alert = a request for human action; `critical` = now, `warning` = this week;
+#   - the SYMPTOM, not the cause;
+#   - TOLERANT of an absent series: a metric not yet emitted (catalog in progress,
+#     obs/metrics branch) makes the expression EMPTY, hence silent — never a false alert.
+#     No `absent()` on a series that might not exist yet;
+#   - PromQL compatible with MetricsQL (vmalert);
+#   - `namespace="graal"`: replaced by `.Values.namespace` when the chart is rendered. The generic
+#     metrics (http_server_requests, r2dbc_pool, jvm) also exist for the other
+#     tenants of the same VictoriaMetrics: never cite them without this filter.
 #
-# ⚠️ Renommer un groupe remet à zéro les `for:` ; ajouter un label à une règle EXISTANTE change
-# son empreinte et casse les silences posés à l'exécution. Renommer sur place, avec parcimonie.
+# ⚠️ Renaming a group resets the `for:` timers; adding a label to an EXISTING rule changes
+# its fingerprint and breaks the silences set at runtime. Rename in place, sparingly.
 groups:
   - name: graal-api
     interval: 1m
     rules:
-      # 5xx de graal-api, HORS 501 : `feature_disabled` est le contrat d'une fonction coupée
-      # (CLAUDE.md, règle 2), compté SERVER_ERROR par Boot mais voulu. Garde de trafic : au moins
-      # 3 requêtes/min, sinon une seule 500 la nuit en dev ferait 100 %.
+      # graal-api 5xx, EXCLUDING 501: `feature_disabled` is the contract of a turned-off feature
+      # (CLAUDE.md, rule 2), counted as SERVER_ERROR by Boot but intended. Traffic guard: at least
+      # 3 requests/min, otherwise a single 500 at night on dev would make 100%.
       - alert: GraalApiHighErrorRate
         expr: |
           (
@@ -45,15 +45,15 @@ groups:
           owner: graal
           tenant: graal
         annotations:
-          summary: "graal-api : plus de 5 % de réponses 5xx (hors 501) depuis 10 min"
-          description: "Taux de 5xx (hors 501 feature_disabled) : {{ $value | humanizePercentage }}."
-          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalapihigherrorrate"
+          summary: "graal-api: more than 5% 5xx responses (excluding 501) for 10 min"
+          description: "5xx rate (excluding 501 feature_disabled): {{ $value | humanizePercentage }}."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observability.md#graalapihigherrorrate"
 
-      # p95 hors routes LONGUES par construction : suivi de journaux (`…/logs`, long-polling
-      # X-Cursor, flux SSE `…/logs/stream`, téléchargement complet `…/logs/download`), WebSocket
-      # `/push`, flux SSE `/agent-activity/stream`. Exige l'histogramme
-      # (`http_server_requests_seconds_bucket`, percentiles-histogram de Boot) : sans lui,
-      # l'expression est vide et l'alerte muette.
+      # p95 excluding routes that are LONG by construction: log following (`…/logs`, long-polling
+      # X-Cursor, SSE stream `…/logs/stream`, full download `…/logs/download`), WebSocket
+      # `/push`, SSE stream `/agent-activity/stream`. Requires the histogram
+      # (`http_server_requests_seconds_bucket`, Boot percentiles-histogram): without it,
+      # the expression is empty and the alert silent.
       - alert: GraalApiSlowP95
         expr: |
           histogram_quantile(0.95,
@@ -65,12 +65,12 @@ groups:
           owner: graal
           tenant: graal
         annotations:
-          summary: "graal-api : p95 au-dessus de 2 s depuis 15 min (routes longues exclues)"
-          description: "p95 observé : {{ $value | humanizeDuration }}."
-          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalapislowp95"
+          summary: "graal-api: p95 above 2 s for 15 min (long routes excluded)"
+          description: "Observed p95: {{ $value | humanizeDuration }}."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observability.md#graalapislowp95"
 
-      # Des requêtes ATTENDENT une connexion R2DBC depuis 5 min : le pool est saturé. Au-delà de
-      # `spring.r2dbc.pool.max-acquire-time`, elles rendent 503 DATABASE_BUSY.
+      # Requests have been WAITING for an R2DBC connection for 5 min: the pool is saturated. Beyond
+      # `spring.r2dbc.pool.max-acquire-time`, they return 503 DATABASE_BUSY.
       - alert: GraalR2dbcPoolPending
         expr: |
           max by (pod) (r2dbc_pool_pending_connections{namespace="graal", container="api"}) > 0
@@ -80,12 +80,12 @@ groups:
           owner: graal
           tenant: graal
         annotations:
-          summary: "graal-api {{ $labels.pod }} : des requêtes attendent une connexion PostgreSQL depuis 5 min"
-          description: "{{ $value }} acquisition(s) en attente sur le pool R2DBC."
-          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalr2dbcpoolpending"
+          summary: "graal-api {{ $labels.pod }}: requests have been waiting for a PostgreSQL connection for 5 min"
+          description: "{{ $value }} acquisition(s) pending on the R2DBC pool."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observability.md#graalr2dbcpoolpending"
 
-      # Une ligne du journal d'audit n'a pas pu être écrite : une action a eu lieu sans trace.
-      # C'est une obligation (traçabilité), d'où `critical`.
+      # A line of the audit log could not be written: an action took place without a trace.
+      # It is an obligation (traceability), hence `critical`.
       - alert: GraalAuditActionsLost
         expr: |
           sum(increase(graal_audit_actions_total{namespace="graal", outcome="lost"}[15m])) > 0
@@ -94,15 +94,15 @@ groups:
           owner: graal
           tenant: graal
         annotations:
-          summary: "graal-api : des actions n'ont PAS été écrites au journal d'audit"
-          description: "{{ $value | humanize }} ligne(s) d'audit perdue(s) en 15 min."
-          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalauditactionslost"
+          summary: "graal-api: actions were NOT written to the audit log"
+          description: "{{ $value | humanize }} audit line(s) lost in 15 min."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observability.md#graalauditactionslost"
 
   - name: graal-runs
     interval: 1m
     rules:
-      # Aucune réplique ne tient un verrou de coordination : plus rien ne suit les runs, ne
-      # déclenche les workflows planifiés ni ne relève l'usage. Muette si la série n'existe pas.
+      # No replica holds a coordination lock: nothing follows the runs any more, triggers
+      # the scheduled workflows or samples usage. Silent if the series does not exist.
       - alert: GraalNoLeader
         expr: |
           max by (name) (graal_cluster_leader{namespace="graal"}) == 0
@@ -112,12 +112,12 @@ groups:
           owner: graal
           tenant: graal
         annotations:
-          summary: "graal-api : aucun leader pour « {{ $labels.name }} » depuis 5 min"
-          description: "Toutes les répliques de graal-api rapportent graal_cluster_leader{name=\"{{ $labels.name }}\"} = 0."
-          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalnoleader"
+          summary: "graal-api: no leader for '{{ $labels.name }}' for 5 min"
+          description: "All graal-api replicas report graal_cluster_leader{name=\"{{ $labels.name }}\"} = 0."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observability.md#graalnoleader"
 
-      # Un leader existe, mais il n'observe RIEN dans graal-run : les runs lancés ne changent
-      # plus d'état (restent RUNNING), sans aucune erreur visible côté utilisateur.
+      # A leader exists, but it observes NOTHING in graal-run: launched runs no longer
+      # change state (they stay RUNNING), with no error visible on the user side.
       - alert: GraalRunWatcherNoWatch
         expr: |
           sum(graal_run_watcher_watches{namespace="graal"}) == 0
@@ -129,11 +129,11 @@ groups:
           owner: graal
           tenant: graal
         annotations:
-          summary: "graal-api : un leader est élu mais aucun watch de runs n'est ouvert depuis 10 min"
-          description: "graal_run_watcher_watches = 0 alors qu'une réplique tient le verrou."
-          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalrunwatchernowatch"
+          summary: "graal-api: a leader is elected but no run watch has been open for 10 min"
+          description: "graal_run_watcher_watches = 0 while a replica holds the lock."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observability.md#graalrunwatchernowatch"
 
-      # Plus de la moitié des runs terminés échouent, sur un volume significatif (> 10 runs/h).
+      # More than half of the finished runs fail, on a significant volume (> 10 runs/h).
       - alert: GraalRunsFailureRateHigh
         expr: |
           (
@@ -149,11 +149,11 @@ groups:
           owner: graal
           tenant: graal
         annotations:
-          summary: "graal : plus de 50 % des runs échouent sur la dernière heure"
-          description: "Part des runs en échec : {{ $value | humanizePercentage }}."
-          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalrunsfailureratehigh"
+          summary: "graal: more than 50% of runs have failed over the last hour"
+          description: "Share of failed runs: {{ $value | humanizePercentage }}."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observability.md#graalrunsfailureratehigh"
 
-      # L'API Kubernetes répond 5xx à graal-api (création de pods, watches, quotas de graal-run).
+      # The Kubernetes API answers 5xx to graal-api (pod creation, watches, graal-run quotas).
       - alert: GraalKubernetesApi5xx
         expr: |
           (
@@ -169,13 +169,13 @@ groups:
           owner: graal
           tenant: graal
         annotations:
-          summary: "graal-api : l'API Kubernetes répond 5xx à plus de 5 % des appels"
-          description: "Taux de 5xx de l'API Kubernetes vue par graal-api : {{ $value | humanizePercentage }}."
-          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalkubernetesapi5xx"
+          summary: "graal-api: the Kubernetes API answers 5xx to more than 5% of calls"
+          description: "5xx rate of the Kubernetes API as seen by graal-api: {{ $value | humanizePercentage }}."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observability.md#graalkubernetesapi5xx"
 
-      # Le relevé d'usage CPU/mémoire (metrics.k8s.io) échoue SANS AUCUN succès : la facturation à
-      # l'usage et l'onglet Usage n'ont plus de données. Des échecs isolés entre des succès ne
-      # sont pas une alerte.
+      # The CPU/memory usage sampling (metrics.k8s.io) fails with NO success AT ALL: usage-based
+      # billing and the Usage tab have no more data. Isolated failures between successes are not
+      # an alert.
       - alert: GraalUsageSamplingFailing
         expr: |
           sum(increase(graal_metrics_sampling_failures_total{namespace="graal"}[15m])) > 0
@@ -187,11 +187,11 @@ groups:
           owner: graal
           tenant: graal
         annotations:
-          summary: "graal-api : le relevé d'usage des pods échoue sans aucun succès depuis 15 min"
-          description: "{{ $value | humanize }} échec(s) de relevé, 0 échantillon écrit."
-          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalusagesamplingfailing"
+          summary: "graal-api: pod usage sampling has been failing with no success for 15 min"
+          description: "{{ $value | humanize }} sampling failure(s), 0 samples written."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observability.md#graalusagesamplingfailing"
 
-      # Des notifications (courriel, webhook, Slack…) ne partent pas, en continu sur un canal.
+      # Notifications (email, webhook, Slack…) are not going out, continuously on one channel.
       - alert: GraalNotificationDeliveryFailing
         expr: |
           sum by (channel) (increase(graal_notifications_deliveries_total{namespace="graal", outcome=~"(?i)fail.*|error"}[30m])) > 0
@@ -201,6 +201,6 @@ groups:
           owner: graal
           tenant: graal
         annotations:
-          summary: "graal : des notifications « {{ $labels.channel }} » échouent depuis 15 min"
-          description: "{{ $value | humanize }} envoi(s) en échec sur 30 min, canal {{ $labels.channel }}."
-          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalnotificationdeliveryfailing"
+          summary: "graal: '{{ $labels.channel }}' notifications have been failing for 15 min"
+          description: "{{ $value | humanize }} send(s) failed over 30 min, channel {{ $labels.channel }}."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observability.md#graalnotificationdeliveryfailing"

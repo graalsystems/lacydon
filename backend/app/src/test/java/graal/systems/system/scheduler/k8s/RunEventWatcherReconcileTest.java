@@ -41,8 +41,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Réconciliation (2026-10-27) : un run dont le Job a disparu sans événement de fin (Job supprimé hors de graal)
- * restait {@code running} pour toujours et bloquait son workflow ({@code max_active_runs}). Mesuré sur dev.
+ * Reconciliation (2026-10-27): a run whose Job disappeared without an end event (Job deleted outside graal)
+ * stayed {@code running} forever and blocked its workflow ({@code max_active_runs}). Measured on dev.
  */
 class RunEventWatcherReconcileTest {
 
@@ -73,8 +73,8 @@ class RunEventWatcherReconcileTest {
         this.watcher = new RunEventWatcher(Mockito.mock(KubernetesClientFactory.class), new NamespaceUtils(), tenants,
                 Mockito.mock(InfrastructureRepositoryAdapter.class), this.events, Mockito.mock(LeaderElection.class),
                 Mockito.mock(ReplicaBus.class), false, 60, "", false);
-        // Le client simulé rend des listes de pods simulées (ni vides ni lisibles) : pas d'attente des résultats ici
-        // (RunEndJournalTest la couvre).
+        // The mocked client returns mocked pod lists (neither empty nor readable): no waiting for results here
+        // (RunEndJournalTest covers it).
         this.watcher.resultsWait = Duration.ZERO;
         this.client = Mockito.mock(KubernetesClient.class, Mockito.RETURNS_DEEP_STUBS);
         when(this.client.batch().v1().jobs()).thenReturn(this.jobs);
@@ -114,7 +114,7 @@ class RunEventWatcherReconcileTest {
     }
 
     @Test
-    @DisplayName("Job disparu : le run échoue, nommé (prestop puis failed)")
+    @DisplayName("Job gone: the run fails, explicitly (prestop then failed)")
     void aRunWhoseJobIsGoneFails() {
         serve();
         this.watcher.reconcile(this.client, NS, this.tenant, run("running", NOW.minus(Duration.ofMinutes(30))), NOW);
@@ -123,7 +123,7 @@ class RunEventWatcherReconcileTest {
     }
 
     @Test
-    @DisplayName("Job terminé sans événement vu : la fin que dit le Job, à son heure")
+    @DisplayName("Job finished without an event seen: the end the Job states, at its time")
     void aFinishedJobGivesItsOutcome() {
         serve(job("Complete"));
         this.watcher.reconcile(this.client, NS, this.tenant, run("running", NOW.minus(Duration.ofMinutes(30))), NOW);
@@ -132,7 +132,7 @@ class RunEventWatcherReconcileTest {
     }
 
     @Test
-    @DisplayName("Job encore actif : rien")
+    @DisplayName("Job still active: nothing")
     void anActiveJobChangesNothing() {
         serve(job(null));
         this.watcher.reconcile(this.client, NS, this.tenant, run("running", NOW.minus(Duration.ofMinutes(30))), NOW);
@@ -153,13 +153,13 @@ class RunEventWatcherReconcileTest {
     }
 
     @Test
-    @DisplayName("hors champ : run récent, continu, device, job SQL (sans Job Kubernetes) ; unknown après 15 min seulement")
+    @DisplayName("out of scope: recent run, continuous, device, SQL job (without Kubernetes Job); unknown only after 15 min")
     void onlySettledJobRunsAreDue() {
         assertThat(RunEventWatcher.due(with(run("running", NOW.minus(Duration.ofMinutes(30)))), NOW)).isTrue();
         assertThat(RunEventWatcher.due(with(run("running", NOW.minus(Duration.ofMinutes(1)))), NOW)).isFalse();
         assertThat(RunEventWatcher.due(with(run("complete", NOW.minus(Duration.ofMinutes(30)))), NOW)).isFalse();
         assertThat(RunEventWatcher.due(with(run("running", NOW.minus(Duration.ofMinutes(30))), new graal.systems.system.SqlOptions()), NOW))
-                .as("un job SQL n'a pas de Job : jamais jugé sur lui").isFalse();
+                .as("a SQL job has no Job: never judged on it").isFalse();
         JobRun continuous = run("running", NOW.minus(Duration.ofMinutes(30)));
         continuous.setContinuous(true);
         assertThat(RunEventWatcher.due(with(continuous), NOW)).isFalse();
@@ -168,8 +168,8 @@ class RunEventWatcherReconcileTest {
         assertThat(RunEventWatcher.due(with(device), NOW)).isFalse();
         JobRun launching = run("unknown", null);
         launching.setCreated(NOW.minus(Duration.ofMinutes(10)));
-        assertThat(RunEventWatcher.due(with(launching), NOW)).as("lancement peut-être en cours").isFalse();
+        assertThat(RunEventWatcher.due(with(launching), NOW)).as("launch possibly in progress").isFalse();
         launching.setCreated(NOW.minus(Duration.ofMinutes(20)));
-        assertThat(RunEventWatcher.due(with(launching), NOW)).as("Job supprimé avant de démarrer").isTrue();
+        assertThat(RunEventWatcher.due(with(launching), NOW)).as("Job deleted before starting").isTrue();
     }
 }

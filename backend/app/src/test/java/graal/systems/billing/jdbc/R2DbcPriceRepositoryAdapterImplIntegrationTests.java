@@ -28,8 +28,8 @@ import static com.ninja_squad.dbsetup.Operations.deleteAllFrom;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * `createPrice` insérait une colonne `tenant_id` absente de `s_billing.price` et liait l'enum
- * `ProductType` telle quelle : tout `POST /prices` finissait en 500 (mesuré le 2026-09-28).
+ * `createPrice` inserted a `tenant_id` column absent from `s_billing.price` and bound the
+ * `ProductType` enum as is: every `POST /prices` ended in 500 (measured on 2026-09-28).
  */
 @ActiveProfiles("jdbc-billing-test")
 @SpringBootTest
@@ -51,11 +51,11 @@ public class R2DbcPriceRepositoryAdapterImplIntegrationTests {
     }
 
     @Test
-    public void unPrixCreeSeRelitAvecSonTypeEtSonMontant() {
+    public void aCreatedPriceRereadsWithItsTypeAndAmount() {
         Tenant tenant = new Tenant();
         tenant.setId("energie-demo");
         Price price = new Price();
-        price.setId("prix-d0");
+        price.setId("price-d0");
         price.setCreated(Instant.now().truncatedTo(ChronoUnit.MICROS));
         price.setProductType(ProductType.INSTANCE);
         price.setProductReference("Standard_Development_D0_v1");
@@ -66,12 +66,12 @@ public class R2DbcPriceRepositoryAdapterImplIntegrationTests {
                 .create());
 
         this.priceRepositoryAdapter.createPrice(tenant, price).block();
-        Price relu = this.priceRepositoryAdapter.findPriceById(tenant, "prix-d0").block();
+        Price reread = this.priceRepositoryAdapter.findPriceById(tenant, "price-d0").block();
 
-        assertThat(relu).isNotNull();
-        assertThat(relu.getProductType()).isEqualTo(ProductType.INSTANCE);
-        assertThat(relu.getProductReference()).isEqualTo("Standard_Development_D0_v1");
-        assertThat(relu.getAmount().getNumber().numberValue(BigDecimal.class)).isEqualByComparingTo("7");
-        assertThat(relu.getAmount().getCurrency().getCurrencyCode()).isEqualTo("EUR");
+        assertThat(reread).isNotNull();
+        assertThat(reread.getProductType()).isEqualTo(ProductType.INSTANCE);
+        assertThat(reread.getProductReference()).isEqualTo("Standard_Development_D0_v1");
+        assertThat(reread.getAmount().getNumber().numberValue(BigDecimal.class)).isEqualByComparingTo("7");
+        assertThat(reread.getAmount().getCurrency().getCurrencyCode()).isEqualTo("EUR");
     }
 }

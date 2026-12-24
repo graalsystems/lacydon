@@ -32,11 +32,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Revue sécurité du 2026-10-02, point (4) : un {@code PATCH} JSON Patch
- * {@code {"op":"replace","path":"/id","value":"<autre>"}} faisait écrire une AUTRE ressource — le
- * droit était vérifié sur l'ancienne (la couche du chemin), l'écriture partait sur l'identifiant
- * patché. Après correctif, l'identifiant et la date de création écrits sont ceux de la ressource
- * du chemin, quoi que dise le patch.
+ * Security review of 2026-10-02, item (4): a JSON Patch {@code PATCH}
+ * {@code {"op":"replace","path":"/id","value":"<other>"}} caused ANOTHER resource to be written — the
+ * permission was checked on the old one (the layer of the path), the write went to the patched
+ * id. After the fix, the id and creation date written are those of the resource
+ * of the path, whatever the patch says.
  */
 class MetaManagerPatchIdentityTest {
 
@@ -62,7 +62,7 @@ class MetaManagerPatchIdentityTest {
         layer.setId("layer-mine");
         database.setId("db-mine");
         table.setId("table-mine");
-        // Le droit est accordé sur la couche du CHEMIN : on regarde où l'écriture part ensuite.
+        // The permission is granted on the PATH's layer: we look at where the write then goes.
         when(rbac.doIfPermission(any(Tenant.class), anyString(), anyString(), anyString(), any(Mono.class)))
                 .thenAnswer(inv -> inv.getArgument(4));
         when(layers.updateLayer(any(), any())).thenAnswer(inv -> Mono.just(inv.getArgument(1)));
@@ -73,7 +73,7 @@ class MetaManagerPatchIdentityTest {
     }
 
     @Test
-    @DisplayName("REFUS : un patch de /id sur une couche n'écrit pas une autre couche")
+    @DisplayName("REFUSAL: a patch of /id on a layer does not write another layer")
     void layerIdIsNotPatchable() {
         Layer old = new Layer();
         old.setId("layer-mine");
@@ -94,7 +94,7 @@ class MetaManagerPatchIdentityTest {
     }
 
     @Test
-    @DisplayName("REFUS : un patch de /id sur une base n'écrit pas une autre base")
+    @DisplayName("REFUSAL: a patch of /id on a database does not write another database")
     void databaseIdIsNotPatchable() {
         Database old = new Database();
         old.setId("db-mine");
@@ -111,7 +111,7 @@ class MetaManagerPatchIdentityTest {
     }
 
     @Test
-    @DisplayName("REFUS : un patch de /id sur une table n'écrit pas une autre table")
+    @DisplayName("REFUSAL: a patch of /id on a table does not write another table")
     void tableIdIsNotPatchable() {
         Table old = new Table();
         old.setId("table-mine");
@@ -128,7 +128,7 @@ class MetaManagerPatchIdentityTest {
     }
 
     @Test
-    @DisplayName("REFUS : un patch de /id sur un champ n'écrit pas un autre champ")
+    @DisplayName("REFUSAL: a patch of /id on a field does not write another field")
     void fieldIdIsNotPatchable() {
         Field old = new Field();
         old.setId("field-mine");

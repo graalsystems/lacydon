@@ -64,7 +64,7 @@ public class EtlInterpreter implements InterpreterAdapter {
         return validateProgram(program, destination).map(r -> true);
     }
 
-    /** Le rapport du moteur ({@code [schéma par tâche, frameworks]}), tel qu'il le rend. */
+    /** The engine report ({@code [schema per task, frameworks]}), as it returns it. */
     @Override
     public Mono<String> check(String program, String source, String destination) {
         return validateProgram(program, destination)
@@ -72,20 +72,20 @@ public class EtlInterpreter implements InterpreterAdapter {
     }
 
     /**
-     * Genere le code d'un DAG.
+     * Generates the code of a DAG.
      *
-     * <h2>Ce qui change ({@code docs/handoff/J2.md} §2ter, point 2)</h2>
-     * <p>Cette methode appelait {@code POST /code?language=…}. Cette route est marquee
-     * {@code # ----- DEPRECATED -----} cote Python depuis le <strong>2023-10-31</strong>
-     * (commit {@code da0361a66}), remplacee le meme jour par {@code POST /tasks/actions}. Le Java
-     * avait rattrape pour la VALIDATION une semaine plus tard, et jamais pour la generation :
-     * deux ans et trois mois. Elle a survecu parce qu'aucun test Python ne couvrait
-     * {@code /tasks/actions} pendant que le helper e2e tapait la route depreciee — le seul filet
-     * gardait en vie exactement ce qu'il fallait retirer.</p>
+     * <h2>What changes ({@code docs/handoff/J2.md} §2ter, point 2)</h2>
+     * <p>This method called {@code POST /code?language=…}. That route has been marked
+     * {@code # ----- DEPRECATED -----} on the Python side since <strong>2023-10-31</strong>
+     * (commit {@code da0361a66}), replaced the same day by {@code POST /tasks/actions}. The Java
+     * had caught up for VALIDATION a week later, and never for generation:
+     * two years and three months. It survived because no Python test covered
+     * {@code /tasks/actions} while the e2e helper hit the deprecated route — the only safety net
+     * kept alive exactly what had to be removed.</p>
      *
-     * <p>Meme route, meme corps que {@link #isValid}, seul le {@code type} change
-     * ({@code code} au lieu de {@code verify}) : c'est ce qui permet a {@code lowcode/} de
-     * supprimer {@code POST /code} maintenant qu'il n'a plus d'appelant.</p>
+     * <p>Same route, same body as {@link #isValid}, only the {@code type} changes
+     * ({@code code} instead of {@code verify}): this is what lets {@code lowcode/}
+     * delete {@code POST /code} now that it has no caller left.</p>
      */
     public Mono<Blob> translate(String program, String source, String destination) {
         ObjectNode action;
@@ -124,23 +124,23 @@ public class EtlInterpreter implements InterpreterAdapter {
     }
 
     /**
-     * Le moteur low-code injoignable (arrêté, nom introuvable, connexion refusée) : 503
-     * {@code SERVICE_UNAVAILABLE}, comme MLflow et le noyau — pas un 500 {@code UNKNOWN} anonyme (mesuré le
-     * 2026-10-29 : {@code POST /code?download} avec un moteur absent). Une réponse du moteur, même en erreur,
-     * garde son traitement.
+     * The low-code engine unreachable (stopped, name not found, connection refused): 503
+     * {@code SERVICE_UNAVAILABLE}, like MLflow and the kernel — not an anonymous 500 {@code UNKNOWN} (measured on
+     * 2026-10-29: {@code POST /code?download} with the engine absent). A response from the engine, even an error,
+     * keeps its handling.
      */
     static ServiceUnavailableException unavailable(WebClientRequestException e) {
-        log.warn("Moteur low-code injoignable : {}", e.getMessage());
+        log.warn("Low-code engine unreachable: {}", e.getMessage());
         return new ServiceUnavailableException("lowcode");
     }
 
     /**
-     * Le corps attendu par {@code POST /tasks/actions} :
+     * The body expected by {@code POST /tasks/actions}:
      * {@code {"type": "verify"|"code", "language": <LanguageType>, "dag": {…}}}.
      *
-     * <p>{@code language} est le {@code LanguageType} du service low-code, pas le {@code mode} du
-     * job : {@code apache_beam} y devient {@code beam}, et {@code ray} est refuse ici, avec le nom
-     * du champ fautif, plutot que de revenir en 422 pydantic. Voir {@link LowCodeLanguages}.</p>
+     * <p>{@code language} is the {@code LanguageType} of the low-code service, not the {@code mode} of the
+     * job: {@code apache_beam} becomes {@code beam} there, and {@code ray} is refused here, with the name
+     * of the faulty field, rather than coming back as a pydantic 422. See {@link LowCodeLanguages}.</p>
      */
     private ObjectNode action(String type, String program, String destination) {
         ObjectNode node = this.objectMapper.createObjectNode();
@@ -158,8 +158,8 @@ public class EtlInterpreter implements InterpreterAdapter {
             return Mono.error(e);
         }
 
-        // Revue du 2026-09-30, point 6 : plus de journal du DAG en debug — il pouvait porter des
-        // identifiants (password, sas_token, clés d'un job écrit avant le correctif).
+        // Review of 2026-09-30, point 6: no more debug logging of the DAG — it could carry
+        // credentials (password, sas_token, keys of a job written before the fix).
         log.debug("Validate program ({} bytes) on {}", program.length(), this.etlUrl + "/tasks/actions");
 
         return this.client

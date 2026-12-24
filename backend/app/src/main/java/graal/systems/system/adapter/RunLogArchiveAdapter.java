@@ -7,9 +7,9 @@ import java.util.List;
 import reactor.core.publisher.Mono;
 
 /**
- * L'archive du journal d'un run, dans le stockage objet du locataire : ce que Kubernetes garde
- * disparaît avec les pods (TTL d'une heure, tout de suite à l'annulation et pour les membres Spark ou
- * Flink). Une archive par run, toutes sources, dans l'ordre.
+ * The archive of a run log, in the tenant's object storage: what Kubernetes keeps
+ * disappears with the pods (TTL of one hour, immediately on cancellation and for Spark or
+ * Flink members). One archive per run, all sources, in order.
  */
 public interface RunLogArchiveAdapter {
 
@@ -17,7 +17,7 @@ public interface RunLogArchiveAdapter {
 
     Mono<Void> write(Tenant tenant, String projectId, String runId, List<LogEntry> entries);
 
-    /** Vide si le run n'a pas d'archive. */
+    /** Empty if the run has no archive. */
     Mono<List<LogEntry>> read(Tenant tenant, String projectId, String runId);
 
     Mono<Void> delete(Tenant tenant, String projectId, String runId);

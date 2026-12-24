@@ -23,16 +23,16 @@ import reactor.core.publisher.Mono;
 import java.util.Optional;
 
 /**
- * Le registre de modèles (F7.2, ADR 0042) : le registre de MLflow, vu par l'API {@code /api/v1}.
+ * The model registry (F7.2, ADR 0042): MLflow's registry, seen through the {@code /api/v1} API.
  *
- * <p>Droits, ceux des expériences du PROJET propriétaire (les mêmes que le proxy
- * {@code /mlflow/<locataire>/<projet>/**}) : lire = {@code /experiment/read}, créer et modifier un
- * modèle ou une version = {@code /experiment/edit}, supprimer = {@code /experiment/delete}. Un modèle
- * qu'on ne peut pas lire est ABSENT ({@code Mono.empty()}, 404 au handler), jamais un 403 : pas
- * d'oracle d'existence.</p>
+ * <p>Permissions are those of the experiments of the owning PROJECT (the same as the proxy
+ * {@code /mlflow/<tenant>/<project>/**}): read = {@code /experiment/read}, create and modify a
+ * model or a version = {@code /experiment/edit}, delete = {@code /experiment/delete}. A model
+ * one cannot read is ABSENT ({@code Mono.empty()}, 404 at the handler), never a 403: no
+ * existence oracle.</p>
  *
- * <p>C'est aussi le point d'entrée du serving (F7.4) : {@link #findModelVersion} rend la source et
- * l'état d'une version, {@link #downloadModel} ses artefacts en archive zip.</p>
+ * <p>It is also the entry point of serving (F7.4): {@link #findModelVersion} returns the source and
+ * state of a version, {@link #downloadModel} its artifacts as a zip archive.</p>
  */
 public interface ModelManagerInputPort {
 
@@ -40,26 +40,26 @@ public interface ModelManagerInputPort {
 
     Mono<Page<Model>> findModels(Tenant tenant, Pageable pageRequest, Optional<String> name);
 
-    /** Le modèle {@code <projet>.<nom>}, s'il existe et si l'appelant peut le lire. */
+    /** The model {@code <project>.<name>}, if it exists and the caller can read it. */
     Mono<Model> findModelById(Tenant tenant, String id);
 
-    /** {@code name} et {@code project_id} obligatoires ; le projet doit exister dans le locataire. */
+    /** {@code name} and {@code project_id} mandatory; the project must exist in the tenant. */
     Mono<Model> createModel(Tenant tenant, Model model);
 
-    /** Renommer, décrire, étiqueter ; le projet ne change pas. */
+    /** Rename, describe, tag; the project does not change. */
     Mono<Model> updateModel(Tenant tenant, Model current, Model wanted);
 
     Mono<Model> deleteModelById(Tenant tenant, String id);
 
     Mono<Page<ModelVersion>> findVersionsByModelId(Tenant tenant, String modelId, Pageable pageable, Optional<String> name);
 
-    /** Une version (numéro MLflow), si l'appelant peut lire son modèle. */
+    /** A version (MLflow number), if the caller can read its model. */
     Mono<ModelVersion> findModelVersion(Tenant tenant, String modelId, String versionId);
 
-    /** {@code source} obligatoire, DU projet du modèle ; MLflow attribue le numéro. */
+    /** {@code source} mandatory, FROM the model's project; MLflow assigns the number. */
     Mono<ModelVersion> createModelVersion(Tenant tenant, Model model, ModelVersion version);
 
-    /** Description, étape, alias, étiquettes ; source et run ne changent pas. */
+    /** Description, stage, aliases, tags; source and run do not change. */
     Mono<ModelVersion> updateModelVersion(Tenant tenant, Model model, ModelVersion current, ModelVersion wanted);
 
     Mono<Blob> downloadModel(Tenant tenant, String id, String versionId);

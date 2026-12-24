@@ -29,14 +29,14 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * Les connexions de type base (F1.1, F1.8, lot L07) : le test (version du serveur) et l'inspection
- * (tables et vues du schéma ; colonnes et premières lignes d'une table) par le MÊME chemin que les
- * entrepôts externes ({@link ExternalJdbc} : pilote, URL sans paramètre, propriétés sûres, politique
- * de destination). Connexion en lecture seule, transaction annulée, {@code setMaxRows}, délai borné.
+ * Database-type connections (F1.1, F1.8, lot L07): the test (server version) and the inspection
+ * (tables and views of the schema; columns and first rows of a table) through the SAME path as external
+ * warehouses ({@link ExternalJdbc}: driver, URL without parameters, safe properties, destination
+ * policy). Read-only connection, transaction rolled back, {@code setMaxRows}, bounded timeout.
  *
- * <p>L'objet inspecté ({@code schéma.table} ou {@code table}) est découpé et chaque partie validée
- * ({@value #IDENT_PATTERN}) puis quotée par le guillemet que le pilote annonce : aucun texte de
- * l'utilisateur n'arrive tel quel dans le SQL.</p>
+ * <p>The inspected object ({@code schema.table} or {@code table}) is split and each part validated
+ * ({@value #IDENT_PATTERN}) then quoted with the quote character the driver announces: no user
+ * text arrives as is in the SQL.</p>
  */
 @Slf4j
 @Component
@@ -75,7 +75,7 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
         return o;
     }
 
-    /** Résolution et ouverture, remplaçables en test (la règle de destination reste celle d'{@link ExternalJdbc}). */
+    /** Resolution and opening, replaceable in tests (the destination rule remains that of {@link ExternalJdbc}). */
     private ExternalJdbc.Resolver resolver = java.net.InetAddress::getAllByName;
     private ExternalJdbc.Connector connector = java.sql.DriverManager::getConnection;
 
@@ -91,7 +91,7 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
         this.namespaceUtils = namespaceUtils;
     }
 
-    /** Les namespaces où un entrepôt géré n'est jamais : plateforme, runs, {@code kube-*} (même règle que l'entrepôt). */
+    /** Namespaces where a managed warehouse never is: platform, runs, {@code kube-*} (same rule as the warehouse). */
     private boolean forbiddenManagedNamespace(String namespace) {
         if (this.namespaceUtils == null) {
             return namespace.startsWith("kube-");
@@ -100,8 +100,8 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
     }
 
     /**
-     * Les options d'une connexion qui désigne un entrepôt GÉRÉ (ADR 0108) : hôte et port de l'ENTREPÔT (jamais ceux de
-     * la ligne de la connexion), la base de la connexion ou, à défaut, celle de l'entrepôt.
+     * The options of a connection that designates a MANAGED warehouse (ADR 0108): host and port of the WAREHOUSE
+     * (never those of the connection's row), the connection's database or, failing that, the warehouse's.
      */
     static ExternalDataWarehouseOptions options(DataConnection c, DataWarehouse managed) {
         ExternalDataWarehouseOptions o = options(c);
@@ -213,7 +213,7 @@ public class JdbcConnectionProbe implements ConnectionProbeAdapter {
     }
 
     private static String catalog(Connection connection, DataConnection c) throws SQLException {
-        // MySQL et MariaDB rangent la base dans le « catalogue » JDBC, pas dans le schéma.
+        // MySQL and MariaDB put the database in the JDBC "catalog", not in the schema.
         return connection.getCatalog();
     }
 

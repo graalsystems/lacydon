@@ -5,7 +5,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['test/**/*.test.ts'],
-    // Les tests exercent un vrai serveur MCP sur un transport en mémoire : laisser de la marge.
+    // The tests exercise a real MCP server over an in-memory transport: leave some margin.
     testTimeout: 20_000,
   },
 });

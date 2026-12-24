@@ -48,15 +48,20 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Le traducteur Oozie → graal (ADR 0105, lot H5), PUR : il ne lit ni n'écrit rien d'autre que ce qu'on lui donne.
- * Correspondances (design §H5) : {@code spark} → job {@code spark} ; {@code hive}/{@code hive2} → {@code hive} (script
- * de {@code files}) ; {@code sqoop} → {@code apachesqoop} (ligne validée par {@link SqoopCommand}) ; {@code java} →
- * {@code apachehadoop} (le jar de {@code libraries}) ; {@code shell} → {@code bash} ; {@code fork}/{@code join} et les
- * transitions {@code ok} → {@code depends} ; coordinateur temporel → cron du workflow. Le reste est NOMMÉ dans le rapport,
- * avec sa raison : {@code pig}, {@code map-reduce} sans pilote, {@code fs}, {@code ssh}, {@code distcp} (job
- * {@code hdfs-copy}, H3), {@code email}, {@code sub-workflow}, les branches non par défaut d'un {@code decision}, les
- * chemins {@code error} vers une action, les coordinateurs à datasets, les bundles. Une action non traduite garde la
- * chaîne : ses successeurs dépendent de ses prédécesseurs.
+ * The Oozie → graal translator (ADR 0105, lot H5), PURE: it reads and writes nothing other than what it is
+ * given.
+ * Mappings (design §H5): {@code spark} → {@code spark} job; {@code hive}/{@code hive2} → {@code hive} (script
+ * from {@code files}); {@code sqoop} → {@code apachesqoop} (line validated by {@link SqoopCommand}); {@code
+ * java} →
+ * {@code apachehadoop} (the jar from {@code libraries}); {@code shell} → {@code bash}; {@code fork}/{@code join}
+ * and the
+ * {@code ok} transitions → {@code depends}; time coordinator → cron of the workflow. The rest is NAMED in the
+ * report,
+ * with its reason: {@code pig}, {@code map-reduce} without a driver, {@code fs}, {@code ssh}, {@code distcp}
+ * ({@code hdfs-copy} job, H3), {@code email}, {@code sub-workflow}, the non-default branches of a {@code
+ * decision}, the
+ * {@code error} paths to an action, dataset coordinators, bundles. An untranslated action keeps the
+ * chain: its successors depend on its predecessors.
  */
 public final class OozieTranslator {
 
@@ -74,7 +79,7 @@ public final class OozieTranslator {
     private OozieTranslator() {
     }
 
-    /** Le résultat : objets à appliquer (jobs nommés, workflow dont les {@link JobTask#getRef()} sont des NOMS de job) et rapport. */
+    /** The result: objects to apply (named jobs, workflow whose {@link JobTask#getRef()} are job NAMES) and report. */
     public record Translation(List<Job> jobs, Map<String, String> jobNodes, Workflow workflow, OozieImportReport report) {
     }
 
@@ -87,7 +92,7 @@ public final class OozieTranslator {
         Document wf = XmlSafety.parse(request.getWorkflowXml(), MAX_XML_BYTES, "workflow_xml");
         Element app = wf.getDocumentElement();
         if (!"workflow-app".equals(app.getLocalName())) {
-            throw new IllegalArgumentException("workflow_xml : élément racine <workflow-app> attendu");
+            throw new IllegalArgumentException("workflow_xml: root element <workflow-app> expected");
         }
         String wfName = resolver.text(app.getAttribute("name"));
         String prefix = name(StringUtils.defaultIfBlank(request.getNamePrefix(), StringUtils.defaultIfBlank(wfName, "oozie")));
@@ -99,21 +104,21 @@ public final class OozieTranslator {
                 case "start" -> start = e.getAttribute("to");
                 case "action", "fork", "join", "decision", "kill", "end" -> nodes.put(e.getAttribute("name"), e);
                 case "global", "parameters", "credentials" -> {
-                    // <global> (job-tracker, name-node, configuration) : servi par la plateforme ; <credentials> : par H1.
+                    // <global> (job-tracker, name-node, configuration): served by the platform; <credentials>: by H1.
                 }
-                default -> report.getUntranslated().add(Untranslated.of(e.getLocalName(), e.getLocalName(), "élément de workflow inconnu"));
+                default -> report.getUntranslated().add(Untranslated.of(e.getLocalName(), e.getLocalName(), "unknown workflow element"));
             }
         }
         if (start == null || !nodes.containsKey(start)) {
-            throw new IllegalArgumentException("workflow_xml : <start to=\"…\"/> vers un nœud du workflow attendu");
+            throw new IllegalArgumentException("workflow_xml: <start to=\"…\"/> pointing to a node of the workflow expected");
         }
         long actionCount = nodes.values().stream().filter(e -> "action".equals(e.getLocalName())).count();
         if (actionCount > MAX_ACTIONS) {
-            throw new IllegalArgumentException("workflow_xml : plus de " + MAX_ACTIONS + " actions");
+            throw new IllegalArgumentException("workflow_xml: more than " + MAX_ACTIONS + " actions");
         }
         report.setActions((int) actionCount);
 
-        // Les arêtes suivies (ok, fork, join, decision par défaut), du départ ; prédécesseurs de chaque nœud.
+        // The edges followed (ok, fork, join, default decision), from the start; predecessors of each node.
         Map<String, Set<String>> incoming = new LinkedHashMap<>();
         List<String> order = new ArrayList<>();
         List<String> queue = new ArrayList<>(List.of(start));
@@ -126,7 +131,7 @@ public final class OozieTranslator {
             }
             Element node = nodes.get(current);
             if (node == null) {
-                report.getUntranslated().add(Untranslated.of(current, "transition", "transition vers un nœud absent du workflow"));
+                report.getUntranslated().add(Untranslated.of(current, "transition", "transition to a node missing from the workflow"));
                 continue;
             }
             order.add(current);
@@ -173,7 +178,7 @@ public final class OozieTranslator {
         }
         Workflow workflow = new Workflow();
         workflow.setName(prefix);
-        workflow.setDescription("Importé d'Oozie (" + StringUtils.defaultIfBlank(wfName, "sans nom") + ")");
+        workflow.setDescription("Imported from Oozie (" + StringUtils.defaultIfBlank(wfName, "unnamed") + ")");
         workflow.setTasks(tasks);
         if (StringUtils.isNotBlank(request.getCoordinatorXml())) {
             coordinator(request.getCoordinatorXml(), resolver, workflow, report);
@@ -196,7 +201,7 @@ public final class OozieTranslator {
         return new Translation(jobs, jobNodes, workflow, report);
     }
 
-    /** Le nom du type de job au contrat (le domaine ne lit pas les mixins Jackson). */
+    /** The name of the job type in the contract (the domain does not read the Jackson mixins). */
     static String type(Options options) {
         if (options instanceof SparkOptions) {
             return "spark";
@@ -210,7 +215,7 @@ public final class OozieTranslator {
         return "bash";
     }
 
-    /** Les noms de tâches graal qui précèdent {@code node} : lui s'il est traduit, sinon ses propres prédécesseurs. */
+    /** The names of the graal tasks that precede {@code node}: itself if translated, otherwise its own predecessors. */
     private static Set<String> translatedBefore(String node, Map<String, Set<String>> incoming, Map<String, Element> nodes,
                                                 Map<String, String> jobOfNode, Map<String, Set<String>> memo, Set<String> path) {
         if (jobOfNode.containsKey(node)) {
@@ -231,7 +236,7 @@ public final class OozieTranslator {
         return result;
     }
 
-    /** Les transitions SUIVIES d'un nœud ; les autres vont au rapport. */
+    /** The transitions FOLLOWED from a node; the others go to the report. */
     private static List<String> next(Element node, OozieImportReport report, Map<String, Element> nodes) {
         String name = node.getAttribute("name");
         List<String> next = new ArrayList<>();
@@ -243,8 +248,8 @@ public final class OozieTranslator {
                     } else if ("error".equals(e.getLocalName())) {
                         Element target = nodes.get(e.getAttribute("to"));
                         if (target != null && !"kill".equals(target.getLocalName()) && !"end".equals(target.getLocalName())) {
-                            report.getUntranslated().add(Untranslated.of(name, "error", "chemin d'erreur vers « " + e.getAttribute("to")
-                                    + " » : à reprendre (un échec de tâche arrête le workflow graal ; voir trigger_rule)"));
+                            report.getUntranslated().add(Untranslated.of(name, "error", "error path to '" + e.getAttribute("to")
+                                    + "': to be redone (a task failure stops the graal workflow; see trigger_rule)"));
                         }
                     }
                 }
@@ -258,9 +263,9 @@ public final class OozieTranslator {
                         if ("default".equals(c.getLocalName())) {
                             next.add(c.getAttribute("to"));
                         } else if ("case".equals(c.getLocalName())) {
-                            report.getUntranslated().add(Untranslated.of(name, "decision", "branche « " + c.getAttribute("to")
-                                    + " » (prédicat EL " + StringUtils.abbreviate(c.getTextContent().strip(), 120)
-                                    + ") non suivie : seule la branche par défaut est importée ; à reprendre en ConditionTask"));
+                            report.getUntranslated().add(Untranslated.of(name, "decision", "branch '" + c.getAttribute("to")
+                                    + "' (EL predicate " + StringUtils.abbreviate(c.getTextContent().strip(), 120)
+                                    + ") not followed: only the default branch is imported; to be redone as a ConditionTask"));
                         }
                     }
                 }
@@ -272,13 +277,13 @@ public final class OozieTranslator {
         return next;
     }
 
-    /** Une action Oozie → un job graal, ou {@code null} (non traduite, la raison au rapport). */
+    /** An Oozie action → a graal job, or {@code null} (not translated, the reason in the report). */
     private static Job action(Element action, OozieImportRequest request, Resolver resolver, OozieImportReport report) {
         String node = action.getAttribute("name");
         Element body = children(action).stream().filter(e -> !"ok".equals(e.getLocalName()) && !"error".equals(e.getLocalName()))
                 .findFirst().orElse(null);
         if (body == null) {
-            report.getUntranslated().add(Untranslated.of(node, "action", "action vide"));
+            report.getUntranslated().add(Untranslated.of(node, "action", "empty action"));
             return null;
         }
         String type = body.getLocalName();
@@ -290,20 +295,20 @@ public final class OozieTranslator {
                 case "java" -> java(body, request, resolver, report);
                 case "shell" -> shell(body, request, resolver);
                 default -> throw new Untranslatable(switch (type) {
-                    case "pig" -> "Pig : pas de Pig dans graal, réécriture en Spark ou en low-code";
-                    case "map-reduce" -> "map-reduce sans classe pilote : fournir un pilote (Tool) pour le type apachemapreduce, ou passer par le pont YARN";
-                    case "fs" -> "fs : opérations de fichiers à réécrire en script (chemins hdfs:// → s3a://)";
-                    case "ssh" -> "ssh : pas d'exécution distante depuis graal";
-                    case "distcp" -> "distcp : copie HDFS → S3 par un job hdfs-copy (H3)";
-                    case "email" -> "email : à poser en notification du workflow graal";
-                    case "sub-workflow" -> "sub-workflow : importer le sous-workflow, puis le référencer par une WorkflowTask";
-                    default -> "type d'action « " + type + " » sans correspondance";
+                    case "pig" -> "Pig: no Pig in graal, rewrite in Spark or in low-code";
+                    case "map-reduce" -> "map-reduce without a driver class: provide a driver (Tool) for the apachemapreduce type, or go through the YARN bridge";
+                    case "fs" -> "fs: file operations to be rewritten as a script (hdfs:// paths → s3a://)";
+                    case "ssh" -> "ssh: no remote execution from graal";
+                    case "distcp" -> "distcp: HDFS → S3 copy by an hdfs-copy job (H3)";
+                    case "email" -> "email: to be set as a notification of the graal workflow";
+                    case "sub-workflow" -> "sub-workflow: import the sub-workflow, then reference it through a WorkflowTask";
+                    default -> "action type '" + type + "' has no equivalent";
                 });
             };
             Job job = new Job();
             options.setInstanceType(request.getInstanceType());
             job.setOptions(options);
-            job.setDescription("Importé d'Oozie : action « " + node + " » (" + type + ")");
+            job.setDescription("Imported from Oozie: action '" + node + "' (" + type + ")");
             List<String> args = texts(body, "arg");
             if (!args.isEmpty() && !(options instanceof SqoopOptions)) {
                 job.setParameters(args.stream().map(resolver::text).toList());
@@ -319,7 +324,7 @@ public final class OozieTranslator {
         SparkOptions o = new SparkOptions();
         String jar = resolver.text(text(body, "jar"));
         if (StringUtils.isBlank(jar)) {
-            throw new Untranslatable("spark sans <jar>");
+            throw new Untranslatable("spark without <jar>");
         }
         o.setMainLibrary(library(jar, request, report));
         String main = resolver.text(text(body, "class"));
@@ -334,7 +339,7 @@ public final class OozieTranslator {
                 conf.put(kv.substring(0, kv.indexOf('=')), kv.substring(kv.indexOf('=') + 1));
             } else if (words.get(i).startsWith("--")) {
                 report.getUntranslated().add(Untranslated.of(body.getParentNode() instanceof Element p ? p.getAttribute("name") : "spark",
-                        "spark-opts", "« " + words.get(i) + " » ignoré : les ressources viennent du type d'instance du job"));
+                        "spark-opts", "'" + words.get(i) + "' ignored: resources come from the job's instance type"));
                 if (i + 1 < words.size() && !words.get(i + 1).startsWith("--")) {
                     i++;
                 }
@@ -354,7 +359,7 @@ public final class OozieTranslator {
             if (file != null) {
                 report.getMissing().add(file);
             }
-            throw new Untranslatable("hive : le script « " + StringUtils.defaultString(file, "?") + " » n'est pas dans files");
+            throw new Untranslatable("hive: script '" + StringUtils.defaultString(file, "?") + "' is not in files");
         }
         Map<String, String> params = new LinkedHashMap<>();
         for (String p : texts(body, "param")) {
@@ -388,7 +393,7 @@ public final class OozieTranslator {
         try {
             SqoopCommand.parse(line);
         } catch (IllegalArgumentException e) {
-            throw new Untranslatable("sqoop : " + e.getMessage());
+            throw new Untranslatable("sqoop: " + e.getMessage());
         }
         SqoopOptions o = new SqoopOptions();
         o.setCommand(line);
@@ -398,13 +403,13 @@ public final class OozieTranslator {
     private static Options java(Element body, OozieImportRequest request, Resolver resolver, OozieImportReport report) {
         String main = resolver.text(text(body, "main-class"));
         if (StringUtils.isBlank(main)) {
-            throw new Untranslatable("java sans <main-class>");
+            throw new Untranslatable("java without <main-class>");
         }
         Map<String, String> libraries = request.getLibraries() == null ? Map.of() : request.getLibraries();
         List<String> jars = libraries.keySet().stream().filter(k -> k.endsWith(".jar")).sorted().toList();
         if (jars.size() != 1) {
-            throw new Untranslatable("java : " + (jars.isEmpty() ? "aucun jar dans libraries" : "plusieurs jars dans libraries")
-                    + " — le jar principal (lib/) est à désigner");
+            throw new Untranslatable("java: " + (jars.isEmpty() ? "no jar in libraries" : "several jars in libraries")
+                    + " — the main jar (lib/) must be designated");
         }
         ApacheHadoopOptions o = new ApacheHadoopOptions();
         o.setMainLibrary(library(jars.getFirst(), request, report));
@@ -415,7 +420,7 @@ public final class OozieTranslator {
     private static Options shell(Element body, OozieImportRequest request, Resolver resolver) {
         String exec = resolver.text(text(body, "exec"));
         if (StringUtils.isBlank(exec)) {
-            throw new Untranslatable("shell sans <exec>");
+            throw new Untranslatable("shell without <exec>");
         }
         String file = exec.substring(exec.lastIndexOf('/') + 1);
         String script = request.getFiles() == null ? null : request.getFiles().get(file);
@@ -425,9 +430,9 @@ public final class OozieTranslator {
         } else if (COMMAND.matcher(exec).matches()) {
             o.setLines(List.of(exec + " \"$@\""));
         } else {
-            throw new Untranslatable("shell : « " + StringUtils.abbreviate(exec, 80) + " » n'est ni un script de files ni une commande simple");
+            throw new Untranslatable("shell: '" + StringUtils.abbreviate(exec, 80) + "' is neither a script from files nor a simple command");
         }
-        // <argument> (shell) : les paramètres du job, comme <arg> ailleurs.
+        // <argument> (shell): the job's parameters, like <arg> elsewhere.
         return o;
     }
 
@@ -436,7 +441,7 @@ public final class OozieTranslator {
         String key = request.getLibraries() == null ? null : request.getLibraries().get(file);
         if (StringUtils.isBlank(key)) {
             report.getMissing().add(file);
-            throw new Untranslatable("« " + file + " » n'est pas dans libraries (déposer le fichier en bibliothèque, puis le nommer)");
+            throw new Untranslatable("'" + file + "' is not in libraries (upload the file as a library, then name it)");
         }
         FileLibrary library = new FileLibrary();
         library.setKey(key);
@@ -446,13 +451,13 @@ public final class OozieTranslator {
     private static void coordinator(String xml, Resolver resolver, Workflow workflow, OozieImportReport report) {
         Element coord = XmlSafety.parse(xml, MAX_XML_BYTES, "coordinator_xml").getDocumentElement();
         if (!"coordinator-app".equals(coord.getLocalName())) {
-            throw new IllegalArgumentException("coordinator_xml : élément racine <coordinator-app> attendu");
+            throw new IllegalArgumentException("coordinator_xml: root element <coordinator-app> expected");
         }
         String name = coord.getAttribute("name");
         for (Element e : children(coord)) {
             if ("input-events".equals(e.getLocalName()) || "datasets".equals(e.getLocalName())) {
-                report.getUntranslated().add(Untranslated.of(name, e.getLocalName(), "coordinateur à datasets : à poser en "
-                        + "déclencheur object_created sur le préfixe S3 copié (H3)"));
+                report.getUntranslated().add(Untranslated.of(name, e.getLocalName(), "coordinator with datasets: to be set as an "
+                        + "object_created trigger on the copied S3 prefix (H3)"));
             }
         }
         String frequency = coord.getAttribute("frequency").strip();
@@ -462,19 +467,19 @@ public final class OozieTranslator {
             try {
                 schedule.setTimezone(ZoneId.of(timezone));
             } catch (RuntimeException e) {
-                report.getUntranslated().add(Untranslated.of(name, "timezone", "fuseau « " + timezone + " » inconnu : Europe/Paris gardé"));
+                report.getUntranslated().add(Untranslated.of(name, "timezone", "unknown time zone '" + timezone + "': Europe/Paris kept"));
             }
         }
         ZonedDateTime startAt;
         try {
-            // L'heure de départ Oozie est en UTC ; le cron se lit dans le fuseau du coordinateur.
+            // The Oozie start time is in UTC; the cron is read in the coordinator's time zone.
             startAt = ZonedDateTime.parse(resolver.raw(coord.getAttribute("start")).strip()).withZoneSameInstant(schedule.getTimezone());
         } catch (DateTimeParseException e) {
             startAt = null;
         }
         String cron = cron(resolver.raw(frequency), startAt);
         if (cron == null) {
-            report.getUntranslated().add(Untranslated.of(name, "frequency", "fréquence « " + frequency + " » sans cron équivalent"));
+            report.getUntranslated().add(Untranslated.of(name, "frequency", "frequency '" + frequency + "' has no cron equivalent"));
             return;
         }
         schedule.setCron(Crons.parse(cron));
@@ -482,11 +487,11 @@ public final class OozieTranslator {
         report.setSchedule(cron);
         report.setTimezone(schedule.getTimezone().getId());
         if (StringUtils.isNotBlank(coord.getAttribute("end"))) {
-            report.getUntranslated().add(Untranslated.of(name, "end", "date de fin « " + coord.getAttribute("end") + " » : à couper à la main"));
+            report.getUntranslated().add(Untranslated.of(name, "end", "end date '" + coord.getAttribute("end") + "': to be disabled by hand"));
         }
     }
 
-    /** {@code ${coord:days(1)}}, un nombre de minutes, ou un cron à 5 champs → un cron ; {@code null} sans équivalent. */
+    /** {@code ${coord:days(1)}}, a number of minutes, or a 5-field cron → a cron; {@code null} without an equivalent. */
     static String cron(String frequency, ZonedDateTime start) {
         int minute = start == null ? 0 : start.getMinute();
         int hour = start == null ? 0 : start.getHour();
@@ -539,29 +544,29 @@ public final class OozieTranslator {
         Element bundle = XmlSafety.parse(xml, MAX_XML_BYTES, "bundle_xml").getDocumentElement();
         List<String> coordinators = children(bundle).stream().filter(e -> "coordinator".equals(e.getLocalName()))
                 .map(e -> e.getAttribute("name")).toList();
-        report.getUntranslated().add(Untranslated.of(bundle.getAttribute("name"), "bundle", "bundle : importer chaque coordinateur "
-                + "avec son workflow (" + String.join(", ", coordinators) + ")"));
+        report.getUntranslated().add(Untranslated.of(bundle.getAttribute("name"), "bundle", "bundle: import each coordinator "
+                + "with its workflow (" + String.join(", ", coordinators) + ")"));
     }
 
     private static void checkFiles(OozieImportRequest request) {
         Map<String, String> files = request.getFiles() == null ? Map.of() : request.getFiles();
         if (files.size() > MAX_FILES) {
-            throw new IllegalArgumentException("files : " + MAX_FILES + " fichiers au plus");
+            throw new IllegalArgumentException("files: at most " + MAX_FILES + " files");
         }
         files.forEach((k, v) -> {
             if (v != null && v.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_FILE_BYTES) {
-                throw new IllegalArgumentException("files : « " + k + " » dépasse " + MAX_FILE_BYTES + " octets");
+                throw new IllegalArgumentException("files: '" + k + "' exceeds " + MAX_FILE_BYTES + " bytes");
             }
         });
     }
 
-    /** Un nom de job ou de tâche graal : lettres, chiffres, tirets. */
+    /** A graal job or task name: letters, digits, hyphens. */
     static String name(String raw) {
         String n = NAME.matcher(StringUtils.defaultString(raw).strip()).replaceAll("-").replaceAll("^-+|-+$", "").toLowerCase(Locale.ROOT);
         return StringUtils.abbreviate(n.isEmpty() ? "oozie" : n, "", 100);
     }
 
-    /** Un argument Sqoop recollé en une ligne que {@link SqoopCommand} redécoupe à l'identique. */
+    /** A Sqoop argument glued back into a line that {@link SqoopCommand} splits again identically. */
     static String quote(String arg) {
         if (!arg.isEmpty() && !arg.matches(".*[\\s'\"\\\\].*")) {
             return arg;
@@ -572,7 +577,7 @@ public final class OozieTranslator {
         if (!arg.contains("\"") && !arg.contains("\\")) {
             return "\"" + arg + "\"";
         }
-        throw new Untranslatable("sqoop : un argument porte à la fois apostrophe et guillemet");
+        throw new Untranslatable("sqoop: an argument contains both an apostrophe and a quotation mark");
     }
 
     private static List<Element> children(Node parent) {
@@ -595,14 +600,14 @@ public final class OozieTranslator {
                 .map(e -> e.getTextContent().strip()).toList();
     }
 
-    /** Une action qui n'a pas de correspondance : sa raison va au rapport. */
+    /** An action that has no mapping: its reason goes to the report. */
     static final class Untranslatable extends RuntimeException {
         Untranslatable(String message) {
             super(message, null, false, false);
         }
     }
 
-    /** Les {@code ${…}} : {@code properties} (et {@code wf:conf('x')}), puis la réécriture des chemins. */
+    /** The {@code ${…}}: {@code properties} (and {@code wf:conf('x')}), then the path rewriting. */
     static final class Resolver {
         private final Map<String, String> properties;
         private final List<Map.Entry<String, String>> rewrites;
@@ -610,12 +615,12 @@ public final class OozieTranslator {
 
         Resolver(Map<String, String> properties, Map<String, String> rewrites) {
             this.properties = properties == null ? Map.of() : properties;
-            // Le préfixe le plus long d'abord : /data/raw avant /data.
+            // The longest prefix first: /data/raw before /data.
             this.rewrites = (rewrites == null ? Map.<String, String>of() : rewrites).entrySet().stream()
                     .sorted((a, b) -> Integer.compare(b.getKey().length(), a.getKey().length())).toList();
         }
 
-        /** Les {@code ${…}} résolus (10 passes au plus : une valeur peut en citer une autre), sans réécrire les chemins. */
+        /** The {@code ${…}} resolved (10 passes at most: one value may cite another), without rewriting paths. */
         String raw(String value) {
             if (value == null) {
                 return null;
@@ -666,7 +671,7 @@ public final class OozieTranslator {
         }
     }
 
-    /** Le découpage d'une ligne d'options (spark-opts) : celui de Sqoop, qui connaît les guillemets. */
+    /** The splitting of an options line (spark-opts): Sqoop's, which knows quotes. */
     static final class SqoopSplit {
         private SqoopSplit() {
         }

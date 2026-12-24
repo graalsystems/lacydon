@@ -25,11 +25,11 @@ logger = logging.getLogger(__name__)
 
 
 class FilterVisitor(IntVisitor):
-    """Filtre Flink : expressions de la Table API, `$("colonne").isEqual(valeur)`.
+    """Flink filter: Table API expressions, `$("column").isEqual(value)`.
 
-    Colonne et valeurs sont des littéraux Java (`java_str`, `java_value`). Corrige au
-    passage deux défauts de l'ancien visiteur : `isGreater` sans point (Java
-    invalide) et un `IN` réduit à sa première valeur (`return` dans la boucle).
+    Column and values are Java literals (`java_str`, `java_value`). Also fixes
+    two defects of the old visitor: `isGreater` without a dot (invalid
+    Java) and an `IN` reduced to its first value (`return` inside the loop).
     """
 
     def __init__(self):
@@ -44,7 +44,7 @@ class FilterVisitor(IntVisitor):
 
     @staticmethod
     def combine(function: str, expressions) -> str:
-        # `and(a, b, …)` et `or(a, b, …)` exigent au moins deux arguments.
+        # `and(a, b, …)` and `or(a, b, …)` require at least two arguments.
         if len(expressions) == 1:
             return expressions[0]
         return f"{function}({', '.join(expressions)})"

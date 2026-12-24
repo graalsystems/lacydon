@@ -5,10 +5,11 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-12-ecphoria.xml">
 
-    <!-- 2026-12-12 : le cinquième moteur de magasin géré, Ecphoria (famille search, ADR 0120). La politique par défaut de
-         DataStoreEngines#defaultPolicy : 1..5 répliques (défaut 1, 2 refusé par la capacité du moteur : pas de quorum Raft),
-         une copie (chaque réplique porte tout le journal). Une ligne déjà posée (par l'administrateur) n'est pas écrasée.
-         Le moteur reste INDISPONIBLE (501 datastore.ecphoria) tant que graal.datastore.ecphoria.image est vide. -->
+    <!-- 2026-12-12: the fifth managed data store engine, Ecphoria (search family, ADR 0120). The default policy of
+         DataStoreEngines#defaultPolicy: 1..5 replicas (default 1, 2 refused by the engine's capability: no
+         Raft quorum), one copy (each replica carries the whole log). A row already set (by the
+         administrator) is not overwritten. The engine stays UNAVAILABLE (501 datastore.ecphoria) as long
+         as graal.datastore.ecphoria.image is empty. -->
     <changeSet author="graal" id="updates-2026-12-12-ecphoria-1-policy-default">
         <sql>
             insert into ${database.defaultSchemaName}.datastore_engine_policy

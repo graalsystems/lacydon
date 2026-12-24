@@ -22,23 +22,23 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * L'egress d'un run low-code vers les destinations de SES secrets (décision de l'orchestrateur du
- * 2026-10-02, mesure k3d de la revue de sécurité) : la NetworkPolicy du run n'ouvrait que DNS, l'API,
- * Keycloak et S3 — la base déclarée était aussi fermée qu'un hôte arbitraire, et aucun connecteur SQL
- * ne pouvait la joindre.
+ * The egress of a low-code run to the destinations of ITS secrets (orchestrator decision of
+ * 2026-10-02, k3d measurement of the security review): the run's NetworkPolicy only opened DNS, the API,
+ * Keycloak and S3 — the declared database was as closed as an arbitrary host, and no SQL connector
+ * could reach it.
  *
- * <p>Une destination est le label {@code lowcode-host} d'un secret REMIS (lié au projet du job, à son
- * hôte, et lisible par l'identité du job : {@link LowCodeSecrets}) ; rien d'autre n'ouvre d'egress, et
- * rien n'est ouvert sans secret remis. L'hôte est résolu AU LANCEMENT : une entrée {@code /32} (ou
- * {@code /128}) par adresse, sur le seul port de la destination.</p>
+ * <p>A destination is the {@code lowcode-host} label of a secret that is HANDED OVER (bound to the job's
+ * project, to its host, and readable by the job's identity: {@link LowCodeSecrets}); nothing else opens
+ * egress, and nothing is opened without a secret handed over. The host is resolved AT LAUNCH: one {@code /32}
+ * (or {@code /128}) entry per address, on the destination's port only.</p>
  *
- * <p><strong>Limite, écrite</strong> : si le DNS de la destination change PENDANT le run, la nouvelle
- * adresse n'est pas ouverte (le run échoue à la connexion, il ne joint jamais autre chose) ; elle le
- * sera au run suivant. Un compte Azure ({@code *.blob.core.windows.net}) change d'adresses : un run
- * long peut le perdre.</p>
+ * <p><strong>Limit, in writing</strong>: if the destination's DNS changes DURING the run, the new
+ * address is not opened (the run fails on connection, it never reaches anything else); it will be
+ * on the next run. An Azure account ({@code *.blob.core.windows.net}) changes addresses: a long
+ * run may lose it.</p>
  *
- * <p>Refusé même lié à un secret : boucle locale, lien local ({@code 169.254.169.254}, métadonnées du
- * nœud), adresse nulle, multidiffusion.</p>
+ * <p>Refused even when bound to a secret: loopback, link-local ({@code 169.254.169.254}, node
+ * metadata), null address, multicast.</p>
  */
 @Slf4j
 final class LowCodeEgress {
@@ -46,14 +46,14 @@ final class LowCodeEgress {
     private LowCodeEgress() {
     }
 
-    /** {@code [{cidr, ports}]} pour le gabarit ; erreur LOWCODE_SECRET si une destination ne se résout pas. */
+    /** {@code [{cidr, ports}]} for the template; LOWCODE_SECRET error if a destination does not resolve. */
     static List<Map<String, Object>> resolve(Set<String> destinations) {
         return resolve(destinations, message -> StandardErrorCodes.LOWCODE_SECRET.wrapAsException(message), "low-code secret");
     }
 
     /**
-     * La même résolution pour un autre appelant (le catalogue {@code hive} d'un Trino dédié, ADR 0106, lot H2c) : ses
-     * refus sortent sous SON code, et le journal dit pour quoi l'egress s'ouvre.
+     * The same resolution for another caller (the {@code hive} catalog of a dedicated Trino, ADR 0106, lot H2c): its
+     * refusals come out under ITS code, and the log says what the egress is opened for.
      */
     static List<Map<String, Object>> resolve(Set<String> destinations, java.util.function.Function<String, RuntimeException> refusal, String what) {
         List<Map<String, Object>> egress = new ArrayList<>();
@@ -76,7 +76,7 @@ final class LowCodeEgress {
                 entry.put("ports", List.of(port));
                 egress.add(entry);
             }
-            log.info("Egress ({}) ouvert vers {} ({} adresse(s), port {})", what, host, addresses.length, port);
+            log.info("Egress ({}) opened to {} ({} address(es), port {})", what, host, addresses.length, port);
         }
         return egress;
     }

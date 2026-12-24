@@ -5,26 +5,27 @@ import { assertProjectAllowed, defineTool, type ToolContext } from './types.ts';
 import { id, items, pick } from './shared.ts';
 
 /**
- * Le KDC Kerberos GÉRÉ du locataire (ADR 0114, addendum du 2026-11-08, ligne « Console, MCP » ; lot KG2e) : deux
- * LECTURES, rien d'autre.
+ * The tenant's MANAGED Kerberos KDC (ADR 0114, addendum of 2026-11-08, row "Console, MCP"; lot KG2e): two
+ * READS, nothing else.
  *
- * **Jamais d'émission pour un agent** : aucun outil n'appelle `POST /kerberos/kdc/me/certificate`
- * (`issueKerberosUserCertificate`), ni ne crée, modifie ou supprime le KDC ou un principal, ni ne télécharge une keytab
- * (`test/contract.test.ts`). Un certificat PKINIT se demande depuis le poste de l'utilisateur, qui garde sa clé privée
- * (`graal kinit`, `web/apps/cli`) ; la keytab d'un service, depuis la console, par un administrateur.
+ * **Never any issuance for an agent**: no tool calls `POST /kerberos/kdc/me/certificate`
+ * (`issueKerberosUserCertificate`), nor creates, modifies or deletes the KDC or a principal, nor downloads a
+ * keytab (`test/contract.test.ts`). A PKINIT certificate is requested from the user's workstation, which keeps
+ * its private key (`graal kinit`, `web/apps/cli`); a service keytab, from the console, by an administrator.
  *
- * `kerberos_client_config` lit `GET /kerberos/kdc/me/client-config` : rien de secret (le realm, l'adresse du KDC,
- * l'autorité PKINIT — l'ancre PUBLIQUE de tout poste —, le `krb5.conf` rendu, le principal de l'appelant). graal-api
- * ne la rend qu'à un HUMAIN du realm du locataire : un jeton d'agent (`client_credentials`, mode Application) reçoit
- * 403, et c'est voulu. Projection stricte, première barrière ; `redactSecrets`, la seconde.
+ * `kerberos_client_config` reads `GET /kerberos/kdc/me/client-config`: nothing secret (the realm, the KDC
+ * address, the PKINIT authority — the PUBLIC anchor of every workstation —, the rendered `krb5.conf`, the
+ * caller's principal). graal-api returns it only to a HUMAN of the tenant's realm: an agent token
+ * (`client_credentials`, Application mode) gets 403, and that is intended. Strict projection, first barrier;
+ * `redactSecrets`, the second.
  */
 
-/** Les champs de `KerberosClientConfig` : ce qu'un poste doit savoir, jamais une clé ni un certificat d'utilisateur. */
+/** The fields of `KerberosClientConfig`: what a workstation must know, never a user key or certificate. */
 const CLIENT_CONFIG_FIELDS = ['realm', 'principal', 'kdc', 'proxy_url', 'ca_pem', 'krb5_conf'] as const;
-/** Les champs de `ManagedKdc` : jamais l'identifiant du secret scellé de la clé racine. */
+/** The fields of `ManagedKdc`: never the identifier of the sealed secret of the root key. */
 const KDC_FIELDS = ['realm', 'state', 'sso_users', 'infrastructure_id', 'host', 'port', 'created'] as const;
 
-/** Des refus nommés par graal-api, expliqués à l'agent (le corps et son `code` sont gardés). */
+/** Explicit refusals from graal-api, explained to the agent (the body and its `code` are kept). */
 const CLIENT_CONFIG_HINTS: Record<number, string> = {
   403:
     'Only a HUMAN user of the tenant realm, signed in through the SSO (the console client, or the graal CLI), gets the ' +
@@ -101,32 +102,34 @@ export const kerberosKdcStatus = defineTool({
       KDC_HINTS,
     );
     const kdc = pick(data, KDC_FIELDS) as Record<string, unknown>;
-    // `sso_users` absent veut dire faux (contrat) : l'agent ne doit pas avoir à le deviner.
+    // An absent `sso_users` means false (contract): the agent must not have to guess it.
     return { ...kdc, sso_users: kdc['sso_users'] === true };
   },
 });
 
 /*
- * Lot K2 de l'ADR 0114 (2026-11-25, plan K2/K3 §5) : les realms du locataire et les identités Kerberos d'un projet,
- * deux LECTURES. Aucun outil ne déclare, ne modifie ni ne supprime un realm ou une identité (`test/contract.test.ts`) :
- * une identité désigne une keytab ou un mot de passe de service, et ces gestes restent ceux d'un humain, dans la
- * console. Tant que graal-api ne les sert pas, les deux routes répondent 501 `feature_disabled` (raisons
- * `kerberos.realms`, `kerberos.identities`) : l'outil rend ce 501 tel quel, avec un `hint` qui le nomme.
+ * Lot K2 of ADR 0114 (2026-11-25, K2/K3 plan §5): the tenant's realms and a project's Kerberos identities,
+ * two READS. No tool declares, modifies or deletes a realm or an identity (`test/contract.test.ts`):
+ * an identity designates a keytab or a service password, and these actions remain a human's, in the
+ * console. As long as graal-api does not serve them, both routes answer 501 `feature_disabled` (reasons
+ * `kerberos.realms`, `kerberos.identities`): the tool returns that 501 as is, with a `hint` that names it.
  */
 
-/** Ce qu'un agent lit d'un realm : son nom, ses KDC, ses enctypes, géré ou déclaré. Rien d'autre. */
+/** What an agent reads of a realm: its name, its KDCs, its enctypes, managed or declared. Nothing else. */
 const REALM_FIELDS = ['id', 'name', 'kdcs', 'enctypes'] as const;
-/** Contrat : `enctypes` absent vaut ce couple (AES seul). L'agent n'a pas à le deviner. */
+/** Contract: an absent `enctypes` means this pair (AES only). The agent does not have to guess it. */
 const DEFAULT_ENCTYPES = ['aes256-cts-hmac-sha1-96', 'aes128-cts-hmac-sha1-96'];
 
 /**
- * Ce qu'un agent lit d'une identité. JAMAIS `secret_id`, `infrastructure_id`, `secret_name` ni `secret_key` : ils
- * désignent où vit la clé (un secret de la plateforme, un Secret du cluster du client), ce que l'agent n'a pas à
- * connaître pour choisir une identité. `id` est gardé : c'est la valeur de `kerberos_identity_id` d'une connexion.
+ * What an agent reads of an identity. NEVER `secret_id`, `infrastructure_id`, `secret_name` or `secret_key`:
+ * they
+ * designate where the key lives (a platform secret, a Secret of the customer's cluster), which the agent does
+ * not need to know to choose an identity. `id` is kept: it is the value of a connection's
+ * `kerberos_identity_id`.
  */
 const IDENTITY_FIELDS = ['id', 'name', 'principal', 'source', 'kvno', 'expires_at'] as const;
 
-/** Comme la console (plan K2/K3 §4) : « expire bientôt » à moins de 14 jours. */
+/** Like the console (K2/K3 plan §4): "expires soon" at less than 14 days. */
 const EXPIRING_SOON_MS = 14 * 24 * 60 * 60 * 1000;
 
 const REALM_HINTS: Record<number, string> = {
@@ -143,7 +146,7 @@ const IDENTITY_HINTS: Record<number, string> = {
     'of ADR 0114). Not a failure: do not retry. Existing connections keep their own Kerberos fields (list_connections).',
 };
 
-/** Projet visé : celui demandé, sinon celui de la configuration ; garde de projet avant le réseau. */
+/** Target project: the one requested, otherwise that of the configuration; project guard before the network. */
 function projectOf(context: ToolContext, requested: string | undefined): string {
   const projectId = requested ?? context.tenant.projectId;
   if (!projectId) {
@@ -155,14 +158,14 @@ function projectOf(context: ToolContext, requested: string | undefined): string 
   return projectId;
 }
 
-/** Le realm d'un principal `nom[/instance]@REALM` : ce qui suit le DERNIER `@`. */
+/** The realm of a `name[/instance]@REALM` principal: what follows the LAST `@`. */
 function realmOf(principal: unknown): string | null {
   if (typeof principal !== 'string') return null;
   const at = principal.lastIndexOf('@');
   return at > 0 && at < principal.length - 1 ? principal.slice(at + 1) : null;
 }
 
-/** L'état d'une identité d'après son expiration DÉCLARÉE (graal ne l'applique pas : affichage seulement). */
+/** The state of an identity based on its DECLARED expiry (graal does not enforce it: display only). */
 export function identityState(
   expiresAt: unknown,
   now: number = Date.now(),
@@ -194,7 +197,7 @@ export const listKerberosRealms = defineTool({
       const out = pick(realm, REALM_FIELDS) as Record<string, unknown>;
       const enctypes =
         Array.isArray(out['enctypes']) && out['enctypes'].length > 0 ? out['enctypes'] : DEFAULT_ENCTYPES;
-      // `managed` absent veut dire déclaré (contrat).
+      // An absent `managed` means declared (contract).
       return { ...out, enctypes, managed: (realm as { managed?: unknown } | null)?.managed === true };
     });
     return { total: realms.length, realms };

@@ -6,31 +6,31 @@ import { LOWCODE_LANGUAGES } from './read-data.ts';
 import { withForbiddenHint } from './shared.ts';
 
 /**
- * La galerie de gabarits low-code et les actions du moteur sur un DAG (2026-10-06), servies par
- * graal-api depuis #54 (`LowCodeManager`, ADR 0009) : `GET /templates…`, `POST /renders…`,
+ * The gallery of low-code templates and the engine's actions on a DAG (2026-10-06), served by
+ * graal-api since #54 (`LowCodeManager`, ADR 0009): `GET /templates…`, `POST /renders…`,
  * `POST /tasks/actions`.
  *
- * Les trois outils sont des LECTURES, même ceux qui appellent un `POST` : rendre un gabarit et
- * vérifier un DAG ne créent rien (le backend calcule, le moteur est sans état). Ils ne notifient donc
- * pas. Le passage à l'écriture se fait ensuite par `create_job` (type `lowcode`, `definition` = le DAG).
+ * All three tools are READS, even those that call a `POST`: rendering a template and
+ * verifying a DAG create nothing (the backend computes, the engine is stateless). So they do not
+ * notify. The move to writing is then done through `create_job` (type `lowcode`, `definition` = the DAG).
  *
- * Pourquoi `render_template` ne crée pas de GRAPHE : un graphe de la console range le tracé de
- * l'éditeur (`metadata.flow` : nœuds, positions, paramètres en mini-langage de la console), pas le
- * DAG du moteur. Passer d'un DAG à ce tracé demanderait de recopier ici le registre des nœuds de
- * l'éditeur (`web/apps/console/src/features/editor/node-types.ts`) ; un graphe sans tracé s'ouvrirait
- * vide. Le DAG rendu va donc au job, pas au graphe.
+ * Why `render_template` does not create a GRAPH: a console graph stores the editor's layout
+ * (`metadata.flow`: nodes, positions, parameters in the console's mini-language), not the
+ * engine's DAG. Going from a DAG to that layout would require copying here the editor's node
+ * registry (`web/apps/console/src/features/editor/node-types.ts`); a graph without a layout would open
+ * empty. So the rendered DAG goes to the job, not to the graph.
  *
- * Droits (graal-api, sur le locataire) : `/lowcode/read` pour lire la galerie et les actions
- * (Tenant Member et au-delà), `/lowcode/execute` pour rendre et vérifier (Tenant Developer, Tenant
+ * Permissions (graal-api, on the tenant): `/lowcode/read` to read the gallery and the actions
+ * (Tenant Member and above), `/lowcode/execute` to render and verify (Tenant Developer, Tenant
  * Privileged, Tenant Administrator).
  */
 
 export const LOWCODE_FORBIDDEN_HINT =
-  "La galerie low-code exige le rôle /lowcode/read sur le locataire (Tenant Member et au-delà) ; rendre un gabarit ou vérifier un DAG, /lowcode/execute (Tenant Developer, Tenant Privileged). Ne pas réessayer : le dire à l'utilisateur.";
+  'The low-code gallery requires the /lowcode/read role on the tenant (Tenant Member and above); rendering a template or checking a DAG, /lowcode/execute (Tenant Developer, Tenant Privileged). Do not retry: tell the user.';
 
 const withLowcodeHint = <T>(call: Promise<T>) => withForbiddenHint(call, LOWCODE_FORBIDDEN_HINT);
 
-/** Nom ou version d'un gabarit : segment de chemin du catalogue livré (`[a-z0-9._-]`). */
+/** Name or version of a template: path segment of the shipped catalog (`[a-z0-9._-]`). */
 const templateSegment = (what: string) =>
   z
     .string()
@@ -41,7 +41,7 @@ const templateSegment = (what: string) =>
 
 const path = (name: string) => `/templates/${encodeURIComponent(name)}/versions`;
 
-/** Les versions d'un gabarit, de la plus ancienne à la plus récente (ordre rendu par graal-api). */
+/** The versions of a template, from the oldest to the newest (order returned by graal-api). */
 async function versionsOf(context: ToolContext, name: string): Promise<string[]> {
   const { data } = await withLowcodeHint(
     context.api.call<unknown>({ method: 'GET', path: path(name), accept: 'application/json' }),
@@ -63,7 +63,7 @@ export const listTemplates = defineTool({
     version: templateSegment('Template version. Omitted: the latest.').optional(),
   },
   operations: [
-    { method: 'GET', path: '/templates', operationId: 'findTemplates', when: 'name omis' },
+    { method: 'GET', path: '/templates', operationId: 'findTemplates', when: 'name omitted' },
     { method: 'GET', path: '/templates/{name}/versions', operationId: 'findTemplateVersions', when: 'name' },
     {
       method: 'GET',
@@ -124,8 +124,8 @@ export const renderTemplate = defineTool({
     if (!version) {
       throw new ApiError(404, {
         code: 'TEMPLATE_NOT_FOUND',
-        message: `Le gabarit « ${args.name} » n'existe pas.`,
-        hint: 'list_templates donne les gabarits disponibles.',
+        message: `Template "${args.name}" does not exist.`,
+        hint: 'list_templates gives the available templates.',
       });
     }
     const { data } = await withLowcodeHint(
@@ -175,7 +175,7 @@ export const verifyDag = defineTool({
           body: { type: 'verify', language: args.language, dag: args.dag },
         }),
       );
-      // Le moteur rend `[schéma par tâche, frameworks]` (`full_dag_check`) ; toute autre forme est rendue telle quelle.
+      // The engine returns `[schema per task, frameworks]` (`full_dag_check`); any other shape is returned as is.
       const [schema, frameworks] = Array.isArray(data) ? data : [undefined, undefined];
       return {
         valid: true,
@@ -184,7 +184,7 @@ export const verifyDag = defineTool({
         ...(Array.isArray(frameworks) ? { frameworks } : {}),
       };
     } catch (error) {
-      // Un DAG refusé est la réponse de l'outil, pas sa panne (400 INVALID_DEFINITION, WRONG_TYPE_PARAMETER).
+      // A refused DAG is the tool's answer, not its failure (400 INVALID_DEFINITION, WRONG_TYPE_PARAMETER).
       if (error instanceof ApiError && error.status === 400) {
         const body = (error.body ?? {}) as { message?: string };
         return {

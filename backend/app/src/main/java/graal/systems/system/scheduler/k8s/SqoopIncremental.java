@@ -25,19 +25,21 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Sqoop incrémental (ADR 0105, lot H7) : la dernière valeur d'un import {@code --incremental} sans {@code --last-value}
- * explicite. La façade ({@code sqoop.facade.py.ftl}) publie {@code last_value} dans {@code GRAAL_RUN_RESULTS} ; graal-api
- * la range dans {@code run.metadata.results} ({@code EventManager.copyResults}) et la relit ici, au lancement suivant,
- * depuis le DERNIER run réussi du job. Aucun run réussi, ou aucun {@code last_value} : rien (la façade importe tout et le
- * dit dans le journal). Une valeur hors forme est écartée (WARN), jamais passée telle quelle : elle vient d'un run.
+ * Incremental Sqoop (ADR 0105, lot H7): the last value of an {@code --incremental} import without an explicit
+ * {@code --last-value}. The facade ({@code sqoop.facade.py.ftl}) publishes {@code last_value} in {@code
+ * GRAAL_RUN_RESULTS};
+ * graal-api stores it in {@code run.metadata.results} ({@code EventManager.copyResults}) and re-reads it here,
+ * at the next launch, from the job's LAST successful run. No successful run, or no {@code last_value}: nothing
+ * (the facade imports everything and says so in the log). A malformed value is dropped (WARN), never passed as
+ * is: it comes from a run.
  */
 @Slf4j
 @Component
 public class SqoopIncremental {
 
-    /** La clé du modèle des gabarits ({@code sqoop.run.sh.ftl}). */
+    /** The key of the templates' model ({@code sqoop.run.sh.ftl}). */
     public static final String MODEL = "sqoopLastValue";
-    /** Les états d'un run réussi. */
+    /** The states of a successful run. */
     static final Set<String> SUCCEEDED = Set.of("complete", "completed", "succeeded");
 
     private final JobRepositoryAdapter jobRepositoryAdapter;
@@ -46,7 +48,7 @@ public class SqoopIncremental {
         this.jobRepositoryAdapter = jobRepositoryAdapter;
     }
 
-    /** La dernière valeur à passer en {@code --last-value}, ou vide. */
+    /** The last value to pass as {@code --last-value}, or empty. */
     public Mono<Optional<String>> lastValue(Tenant tenant, Job job) {
         if (!(job.getOptions() instanceof SqoopOptions options) || options.getCommand() == null
                 || !SqoopCommand.needsLastValue(SqoopCommand.parse(options.getCommand()))) {
@@ -61,7 +63,7 @@ public class SqoopIncremental {
                 .defaultIfEmpty(Optional.empty());
     }
 
-    /** {@code results.last_value} d'un run, ou {@code null}. */
+    /** {@code results.last_value} of a run, or {@code null}. */
     static String lastValueOf(JobRun run) {
         if (run.getMetadata() == null) {
             return null;
@@ -74,10 +76,10 @@ public class SqoopIncremental {
         return value == null ? null : String.valueOf(value);
     }
 
-    /** La forme que {@code SqoopCommand} exige d'un {@code --last-value} explicite ; sinon {@code null}. */
+    /** The form that {@code SqoopCommand} requires of an explicit {@code --last-value}; otherwise {@code null}. */
     static String accepted(Job job, JobRun run, String value) {
         if (value.isEmpty() || value.length() > 256 || value.chars().anyMatch(Character::isISOControl)) {
-            log.warn("Sqoop incrémental : last_value du run {} du job {} hors forme, ignorée (tout sera importé)",
+            log.warn("Incremental Sqoop: last_value of run {} of job {} malformed, ignored (everything will be imported)",
                     run.getId(), job.getId());
             return null;
         }

@@ -19,13 +19,13 @@ import org.springframework.http.HttpMethod;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La liste blanche du proxy MLflow et la restriction du filtre de recherche, sans contexte. Le
- * parcours complet (securite, RBAC, relais) est dans {@code MlflowProxyContextTest}.
+ * The MLflow proxy's allowlist and the restriction of the search filter, without a context. The
+ * full journey (security, RBAC, relay) is in {@code MlflowProxyContextTest}.
  */
 class MlflowOperationTest {
 
     @Test
-    @DisplayName("les operations du client mlflow sont relayees, chacune avec le droit graal attendu")
+    @DisplayName("the operations of the mlflow client are relayed, each with the expected graal permission")
     void trackingOperationsAreClassified() {
         assertThat(MlflowOperation.classify(HttpMethod.POST, "/api/2.0/mlflow/experiments/create"))
                 .extracting(MlflowOperation::kind, MlflowOperation::permission)
@@ -35,8 +35,8 @@ class MlflowOperationTest {
         assertThat(MlflowOperation.classify(HttpMethod.POST, "/api/2.0/mlflow/runs/log-batch"))
                 .extracting(MlflowOperation::kind, MlflowOperation::permission)
                 .containsExactly(MlflowOperation.Kind.RUN_BODY, CommonActions.EXPERIMENT_EDIT);
-        // Cycle de vie d'un run (mlflow.end_run / MlflowClient.set_terminated → runs/update ; il n'y a pas
-        // de route REST « set-terminated ») : relayé sous le contrôle d'appartenance du run.
+        // Life cycle of a run (mlflow.end_run / MlflowClient.set_terminated → runs/update; there is no
+        // "set-terminated" REST route): relayed under the run's ownership check.
         for (String op : new String[]{"runs/update", "runs/delete", "runs/restore"}) {
             assertThat(MlflowOperation.classify(HttpMethod.POST, "/api/2.0/mlflow/" + op))
                     .as(op).extracting(MlflowOperation::kind, MlflowOperation::permission)
@@ -56,21 +56,21 @@ class MlflowOperationTest {
     }
 
     @Test
-    @DisplayName("ce que le proxy ne sait pas rattacher a un projet repond 501, avec la fonction nommee")
+    @DisplayName("what the proxy cannot attach to a project answers 501, with the feature named")
     void everythingElseIsUnsupported() {
-        assertThat(MlflowOperation.classify(HttpMethod.POST, "/api/2.0/mlflow/registered-models/inconnu").feature())
+        assertThat(MlflowOperation.classify(HttpMethod.POST, "/api/2.0/mlflow/registered-models/unknown").feature())
                 .isEqualTo("mlflow.model-registry");
         assertThat(MlflowOperation.classify(HttpMethod.GET, "/api/2.0/mlflow/traces/abc").feature())
                 .isEqualTo("mlflow.traces");
         assertThat(MlflowOperation.classify(HttpMethod.GET, "/ajax-api/2.0/mlflow/experiments/search").kind())
                 .isEqualTo(MlflowOperation.Kind.UNSUPPORTED);
-        // Une methode inattendue sur un chemin connu n'est pas relayee.
+        // An unexpected method on a known path is not relayed.
         assertThat(MlflowOperation.classify(HttpMethod.DELETE, "/api/2.0/mlflow/experiments/create").kind())
                 .isEqualTo(MlflowOperation.Kind.UNSUPPORTED);
     }
 
     @Test
-    @DisplayName("le filtre de recherche est restreint au projet, et les comparaisons de nom recoivent son prefixe")
+    @DisplayName("the search filter is restricted to the project, and name comparisons receive its prefix")
     void searchFilterIsScoped() {
         Tenant tenant = new Tenant();
         tenant.setId("t1");
@@ -85,7 +85,7 @@ class MlflowOperationTest {
     }
 
     @Test
-    @DisplayName("le locataire est lu dans le chemin /mlflow/<locataire>/<projet>/..., et nulle part ailleurs")
+    @DisplayName("the tenant is read in the path /mlflow/<tenant>/<project>/..., and nowhere else")
     void tenantComesFromThePath() {
         assertThat(MlflowTenantHeaderFilter.tenantOf("/mlflow/t1/p1/api/2.0/mlflow/runs/get")).isEqualTo("t1");
         assertThat(MlflowTenantHeaderFilter.tenantOf("/mlflow/t1")).isNull();
@@ -116,7 +116,7 @@ class MlflowOperationTest {
             "POST,model-versions/transition-stage,REGISTRY_NAME,/experiment/edit",
             "POST,model-versions/set-tag,REGISTRY_NAME,/experiment/edit",
             "DELETE,model-versions/delete-tag,REGISTRY_NAME,/experiment/edit"})
-    @DisplayName("registre de modèles (2026-10-03) : les 19 opérations de MLflow 3.16.1, sous les droits /experiment/* du projet")
+    @DisplayName("model registry (2026-10-03): the 19 operations of MLflow 3.16.1, under the /experiment/* permissions of the project")
     void modelRegistryIsRelayed(String method, String op, String kind, String permission) {
         MlflowOperation operation = MlflowOperation.classify(HttpMethod.valueOf(method), "/api/2.0/mlflow/" + op);
         assertThat(operation.kind()).isEqualTo(MlflowOperation.Kind.valueOf(kind));

@@ -25,33 +25,35 @@ const catalogs = {
 describe('stream', () => {
   const schema = streamSchema(t, catalogs);
 
-  it('nom : minuscules, chiffres, . _ -, 249 caractères au plus', () => {
-    expect(TOPIC_NAME.test('mesures-postes-sources')).toBe(true);
-    expect(TOPIC_NAME.test('Mesures')).toBe(false);
+  it('name: lowercase letters, digits, . _ -, 249 characters at most', () => {
+    expect(TOPIC_NAME.test('substation-measurements')).toBe(true);
+    expect(TOPIC_NAME.test('Measurements')).toBe(false);
     expect(TOPIC_NAME.test('a'.repeat(250))).toBe(false);
     expect(issues(schema.safeParse({ ...streamDefaults(catalogs), name: '' }))).toEqual({ name: 'required' });
   });
 
-  it('défauts : Kafka géré, l’infrastructure unique et le premier type d’instance pris d’office', () => {
+  it('defaults: managed Kafka, the single infrastructure and the first instance type chosen automatically', () => {
     expect(streamDefaults(catalogs)).toMatchObject({
       engine: 'kafka',
       infrastructure: 'inf_graal_run',
       instanceType: 'D2',
       identity: 'idn_agent_mcp',
     });
-    expect(issues(schema.safeParse({ ...streamDefaults(catalogs), name: 'releves' }))).toEqual({});
+    expect(issues(schema.safeParse({ ...streamDefaults(catalogs), name: 'readings' }))).toEqual({});
   });
 
-  it('identité exigée pour TOUT flux, géré comme externe (colonne NOT NULL côté serveur)', () => {
-    const sans = { ...streamDefaults(catalogs), name: 'releves', identity: '' };
-    expect(issues(schema.safeParse(sans))).toEqual({ identity: 'required' });
-    expect(issues(schema.safeParse({ ...sans, engine: 'external' }))).toEqual({ identity: 'required' });
-    expect(issues(schema.safeParse({ ...sans, identity: 'idn_inconnue' }))).toEqual({ identity: 'required' });
+  it('identity required for EVERY stream, managed or external (NOT NULL column server-side)', () => {
+    const without = { ...streamDefaults(catalogs), name: 'readings', identity: '' };
+    expect(issues(schema.safeParse(without))).toEqual({ identity: 'required' });
+    expect(issues(schema.safeParse({ ...without, engine: 'external' }))).toEqual({ identity: 'required' });
+    expect(issues(schema.safeParse({ ...without, identity: 'idn_unknown' }))).toEqual({
+      identity: 'required',
+    });
     expect(streamDefaults({ ...catalogs, identities: [] })).toMatchObject({ identity: '' });
   });
 
-  it('géré : infrastructure et type d’instance exigés, connus ; externe : ni l’un ni l’autre', () => {
-    const managed = { ...streamDefaults(catalogs), name: 'releves', infrastructure: '', instanceType: 'X' };
+  it('managed: infrastructure and instance type required, known; external: neither', () => {
+    const managed = { ...streamDefaults(catalogs), name: 'readings', infrastructure: '', instanceType: 'X' };
     expect(issues(schema.safeParse(managed))).toEqual({
       infrastructure: 'required',
       instanceType: 'required',
@@ -59,23 +61,23 @@ describe('stream', () => {
     expect(issues(schema.safeParse({ ...managed, engine: 'external' }))).toEqual({});
   });
 
-  it('conf Kafka : lignes clé=valeur, une ligne illisible est refusée avant l’envoi', () => {
-    expect(parseConf('log.retention.hours=24\n\n# commentaire\nnum.partitions = 3')).toEqual({
+  it('Kafka conf: key=value lines, an unreadable line is refused before sending', () => {
+    expect(parseConf('log.retention.hours=24\n\n# comment\nnum.partitions = 3')).toEqual({
       'log.retention.hours': '24',
       'num.partitions': '3',
     });
     expect(parseConf('Log.Retention=1')).toBeUndefined();
-    expect(parseConf('sans-egal')).toBeUndefined();
+    expect(parseConf('no-equals')).toBeUndefined();
     expect(
-      issues(schema.safeParse({ ...streamDefaults(catalogs), name: 'releves', conf: 'pas une clé' })),
+      issues(schema.safeParse({ ...streamDefaults(catalogs), name: 'readings', conf: 'not a key' })),
     ).toEqual({ conf: 'admin.streams.errors.conf' });
   });
 
-  it('corps : Kafka géré (un nœud, conf), Pulsar géré (sans conf), externe (sans options)', () => {
+  it('body: managed Kafka (one node, conf), managed Pulsar (no conf), external (no options)', () => {
     expect(
-      toStreamPayload({ ...streamDefaults(catalogs), name: 'releves', conf: 'log.retention.hours=24' }),
+      toStreamPayload({ ...streamDefaults(catalogs), name: 'readings', conf: 'log.retention.hours=24' }),
     ).toEqual({
-      name: 'releves',
+      name: 'readings',
       identity_id: 'idn_agent_mcp',
       type: 'managed',
       infrastructure_id: 'inf_graal_run',
@@ -98,21 +100,21 @@ describe('stream', () => {
     expect(
       toStreamPayload({
         ...streamDefaults(catalogs),
-        name: 'amont',
+        name: 'upstream',
         engine: 'external',
-        username: 'lecteur',
+        username: 'reader',
         password: 's3cret',
       }),
     ).toEqual({
-      name: 'amont',
+      name: 'upstream',
       identity_id: 'idn_agent_mcp',
       type: 'external',
-      username: 'lecteur',
+      username: 'reader',
       password: 's3cret',
     });
   });
 
-  it('champs : infrastructure et type d’instance pour un flux géré, conf pour Kafka, identifiants pour un externe', () => {
+  it('fields: infrastructure and instance type for a managed stream, conf for Kafka, credentials for an external one', () => {
     const visible = (engine: string) =>
       streamFields(t, catalogs)
         .filter((field) => !field.visibleWhen || field.visibleWhen({ engine }))
@@ -147,10 +149,10 @@ describe('stream', () => {
     ]);
   });
 
-  it('modification : nom et description, en JSON Patch minimal ; jamais le moteur', () => {
+  it('update: name and description, as minimal JSON Patch; never the engine', () => {
     const stream = {
       id: 'str_1',
-      name: 'releves',
+      name: 'readings',
       identity_id: 'idn_agent_mcp',
       description: 'Relevés',
       type: 'managed',
@@ -165,26 +167,26 @@ describe('stream', () => {
     ).toEqual([{ op: 'replace', path: '/description', value: 'Relevés minute' }]);
   });
 
-  it('étiquettes : envoyées à la création si présentes, omises sinon ; clé invalide refusée', () => {
+  it('labels: sent at creation if present, omitted otherwise; invalid key refused', () => {
     expect(
-      toStreamPayload({ ...streamDefaults(catalogs), name: 'releves', labels: { domaine: 'reseau' } }),
-    ).toMatchObject({ name: 'releves', labels: { domaine: 'reseau' } });
-    expect(toStreamPayload({ ...streamDefaults(catalogs), name: 'releves' })).not.toHaveProperty('labels');
+      toStreamPayload({ ...streamDefaults(catalogs), name: 'readings', labels: { domain: 'reseau' } }),
+    ).toMatchObject({ name: 'readings', labels: { domain: 'reseau' } });
+    expect(toStreamPayload({ ...streamDefaults(catalogs), name: 'readings' })).not.toHaveProperty('labels');
     expect(
-      issues(schema.safeParse({ ...streamDefaults(catalogs), name: 'releves', labels: { '-x': 'y' } })),
+      issues(schema.safeParse({ ...streamDefaults(catalogs), name: 'readings', labels: { '-x': 'y' } })),
     ).toEqual({ labels: 'invalidLabels' });
   });
 
-  it('modification des étiquettes : add, replace, remove en JSON Patch', () => {
-    const stream = { id: 'str_1', name: 'releves', labels: { domaine: 'reseau' } };
-    expect(streamValuesOf(stream)['labels']).toEqual({ domaine: 'reseau' });
+  it('label update: add, replace, remove as JSON Patch', () => {
+    const stream = { id: 'str_1', name: 'readings', labels: { domain: 'reseau' } };
+    expect(streamValuesOf(stream)['labels']).toEqual({ domain: 'reseau' });
     expect(toJsonPatch(stream, toStreamEditPayload(stream, streamValuesOf(stream)))).toEqual([]);
     expect(
       toJsonPatch(
         stream,
-        toStreamEditPayload(stream, { ...streamValuesOf(stream), labels: { domaine: 'eau' } }),
+        toStreamEditPayload(stream, { ...streamValuesOf(stream), labels: { domain: 'eau' } }),
       ),
-    ).toEqual([{ op: 'replace', path: '/labels/domaine', value: 'eau' }]);
+    ).toEqual([{ op: 'replace', path: '/labels/domain', value: 'eau' }]);
     expect(
       toJsonPatch(stream, toStreamEditPayload(stream, { ...streamValuesOf(stream), labels: {} })),
     ).toEqual([{ op: 'remove', path: '/labels' }]);
@@ -194,21 +196,21 @@ describe('stream', () => {
     ).toEqual([{ op: 'add', path: '/labels', value: { site: 'cholet' } }]);
   });
 
-  it('moteur affiché : kafka, pulsar, external', () => {
+  it('displayed engine: kafka, pulsar, external', () => {
     expect(engineOf({ type: 'managed', options: { type: 'pulsar' } })).toBe('pulsar');
     expect(engineOf({ type: 'external' })).toBe('external');
     expect(engineOf({})).toBeUndefined();
   });
 
-  it('refus du serveur traduits : clé réservée, type d’instance inconnu ; le reste passe tel quel', () => {
+  it('translated server refusals: reserved key, unknown instance type; the rest passes as is', () => {
     const reserved = new ApiError(400, {
       code: 'STREAM_INVALID',
       message: 'Stream invalid: conf: listeners is set by the platform',
     });
     expect(streamRefusal(t, reserved)).toBe('admin.streams.refusals.reservedKey:listeners');
-    const traduite = withStreamReason(t, reserved);
-    expect(traduite).toBeInstanceOf(ApiError);
-    expect((traduite as ApiError).body).toMatchObject({
+    const translated = withStreamReason(t, reserved);
+    expect(translated).toBeInstanceOf(ApiError);
+    expect((translated as ApiError).body).toMatchObject({
       reason: 'admin.streams.refusals.reservedKey:listeners',
     });
     expect(
@@ -230,7 +232,7 @@ describe('stream', () => {
         }),
       ),
     ).toBe('admin.streams.refusals.identity');
-    const autre = new ApiError(400, { code: 'MISSING_PARAMETER', message: 'x' });
-    expect(withStreamReason(t, autre)).toBe(autre);
+    const otherValue = new ApiError(400, { code: 'MISSING_PARAMETER', message: 'x' });
+    expect(withStreamReason(t, otherValue)).toBe(otherValue);
   });
 });

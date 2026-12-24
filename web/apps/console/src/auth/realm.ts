@@ -4,19 +4,19 @@ import { BRAND_NAME_MAX, isHexColor, isSameOriginLogo } from '@/features/brandin
 import { runtimeEnv } from '@/lib/env';
 
 /**
- * Lookup public `tenant → realm`.
+ * Public `tenant → realm` lookup.
  *
- * `GET /tenants/{tenantId}?attribute=realm` est la **seule** opération du contrat qui ne porte pas
- * `X-Tenant` : elle est appelée avant toute authentification, pour savoir quel realm Keycloak
- * interroger (un realm par tenant, cf. dev/keycloak/README.md §1). Le realm n'est donc jamais une
- * variable de build.
+ * `GET /tenants/{tenantId}?attribute=realm` is the **only** contract operation that does not carry
+ * `X-Tenant`: it is called before any authentication, to know which Keycloak realm to
+ * query (one realm per tenant, see dev/keycloak/README.md §1). The realm is therefore never a
+ * build variable.
  *
- * Le chemin porte déjà une query string dans la clé : on la préserve (même défaut que les 9 chemins
- * traités par `normalizeUrl` dans @graal/api).
+ * The path already carries a query string in the key: we preserve it (same defect as the 9 paths
+ * handled by `normalizeUrl` in @graal/api).
  */
 export type TenantRealm = { tenantId: string; realm: string; name: string };
 
-/** La marque publique d'un domaine personnalisé (avant connexion) : jamais rien de sensible. */
+/** The public brand of a custom domain (before sign-in): never anything sensitive. */
 export type PublicBrand = { brandName?: string; primaryColor?: string; logoUrl?: string };
 export type DomainTenant = TenantRealm & { brand?: PublicBrand };
 
@@ -40,8 +40,8 @@ export async function lookupRealm(tenantId: string, signal?: AbortSignal): Promi
 
   const base = runtimeEnv().apiUrl.replace(/\/+$/, '');
   const response = await fetch(`${base}/tenants/${encodeURIComponent(tenantId)}?attribute=realm`, {
-    // `application/json` n'est pas jugé compatible avec les médias types vnd du backend : voir
-    // `ACCEPT_JSON` dans @graal/api (mesuré : 404 sur les routes à prédicat `accept`).
+    // `application/json` is not considered compatible with the backend's vnd media types: see
+    // `ACCEPT_JSON` in @graal/api (measured: 404 on routes with an `accept` predicate).
     headers: { Accept: ACCEPT_JSON },
     credentials: 'omit',
     ...(signal ? { signal } : {}),
@@ -53,8 +53,8 @@ export async function lookupRealm(tenantId: string, signal?: AbortSignal): Promi
 
   const realm = (payload as { realm?: unknown } | undefined)?.realm;
   if (typeof realm !== 'string' || realm.length === 0) {
-    // Le contrat ne rend `realm` obligatoire nulle part : un 200 sans realm est un tenant inutilisable.
-    throw new ApiError(response.status, payload, 'realm absent de la réponse du lookup');
+    // The contract makes `realm` mandatory nowhere: a 200 without realm is an unusable tenant.
+    throw new ApiError(response.status, payload, 'realm missing from the lookup response');
   }
   const name = (payload as { name?: unknown }).name;
   const entry: TenantRealm = {
@@ -67,14 +67,14 @@ export async function lookupRealm(tenantId: string, signal?: AbortSignal): Promi
 }
 
 /**
- * F9.11 (2026-10-11) : la console servie sur le domaine personnalisé d'un locataire en déduit le
- * locataire — `GET /domains/{host}` (public, comme le lookup ci-dessus). `undefined` : aucun locataire
- * ne déclare cet hôte (404), ou l'hôte n'est pas un nom de domaine (boucle locale, adresse IP) — la
- * console garde alors son parcours ordinaire (dernier locataire, sinon /login).
+ * F9.11 (2026-10-11): the console served on a tenant's custom domain deduces the tenant from it
+ * — `GET /domains/{host}` (public, like the lookup above). `undefined`: no tenant
+ * declares this host (404), or the host is not a domain name (loopback, IP address) — the
+ * console then keeps its ordinary journey (last tenant, otherwise /login).
  */
 const domainCache = new Map<string, DomainTenant | null>();
 
-/** Lecture synchrone du cache (rempli avant le premier rendu par `prefetchHostBrand`). */
+/** Synchronous read of the cache (filled before the first render by `prefetchHostBrand`). */
 export const cachedDomain = (host: string): DomainTenant | undefined =>
   domainCache.get(host.toLowerCase()) ?? undefined;
 
@@ -118,7 +118,7 @@ export async function lookupDomain(host: string, signal?: AbortSignal): Promise<
   return entry;
 }
 
-/** Les mêmes règles que `brandingOf` : une valeur mal formée, ou un logo d'un autre hôte, est écartée. */
+/** The same rules as `brandingOf`: a malformed value, or a logo from another host, is discarded. */
 function parseBrand(raw: unknown): PublicBrand | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const source = raw as Record<string, unknown>;

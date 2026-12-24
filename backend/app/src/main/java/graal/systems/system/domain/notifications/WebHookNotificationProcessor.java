@@ -59,35 +59,35 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 /**
- * Les alertes par webhook d'un job ou d'un workflow.
+ * The webhook alerts of a job or a workflow.
  *
- * <p><b>Depuis le 2026-10-19</b> (chantier P2 « alertes produit ») :
+ * <p><b>Since 2026-10-19</b> (P2 workstream "product alerts"):
  * <ul>
- *   <li><b>signées</b> : {@code X-Graal-Signature: t=<epoch>,v1=<hex>} ({@link WebhookSignature}) avec le
- *   secret de la notification ({@link NotificationSecrets}) ; une notification d'avant cette date, sans
- *   {@code id}, part sans signature jusqu'à sa prochaine écriture ;</li>
- *   <li><b>reprises</b> : {@code graal.notifications.webhook.retries} (3) reprises, attente exponentielle à
- *   partir de {@code graal.notifications.webhook.backoff} (1 s), sur une réponse 5xx, un délai dépassé ou une
- *   connexion impossible ; <b>jamais</b> sur une réponse 4xx (le destinataire a refusé : rejouer ne
- *   changerait rien), ni sur une destination refusée (réseau interne, URL illisible) ;</li>
- *   <li><b>détachées</b> : l'envoi et ses reprises ne retiennent plus le traitement de l'événement de run ;</li>
- *   <li><b>tracées</b> : une ligne d'historique par alerte ({@link NotificationDeliveryHistory}) et la métrique
- *   {@code graal.notifications.deliveries} ;</li>
- *   <li>la fin du journal du run ({@code log_tail}) n'accompagne une alerte d'ÉCHEC de job que si la
- *   notification le demande ({@code include_log_tail}, faux par défaut).</li>
+ *   <li><b>signed</b>: {@code X-Graal-Signature: t=<epoch>,v1=<hex>} ({@link WebhookSignature}) with the
+ *   notification's secret ({@link NotificationSecrets}); a notification from before that date, without
+ *   {@code id}, goes unsigned until its next write;</li>
+ *   <li><b>retried</b>: {@code graal.notifications.webhook.retries} (3) retries, exponential wait starting from
+ *   {@code graal.notifications.webhook.backoff} (1 s), on a 5xx response, an exceeded timeout or an
+ *   impossible connection; <b>never</b> on a 4xx response (the recipient refused: replaying would
+ *   change nothing), nor on a refused destination (internal network, unreadable URL);</li>
+ *   <li><b>detached</b>: the send and its retries no longer hold up the processing of the run event;</li>
+ *   <li><b>traced</b>: one history row per alert ({@link NotificationDeliveryHistory}) and the metric
+ *   {@code graal.notifications.deliveries};</li>
+ *   <li>the end of the run log ({@code log_tail}) only accompanies a job FAILURE alert if the
+ *   notification asks for it ({@code include_log_tail}, false by default).</li>
  * </ul>
  */
 @Slf4j
 @Service
 public class WebHookNotificationProcessor implements NotificationProcessor {
 
-    /** Un webhook lent ne tient pas un fil de boundedElastic indéfiniment (avant : aucun délai). */
+    /** A slow webhook does not hold a boundedElastic thread indefinitely (before: no timeout). */
     static final int TIMEOUT_MS = 10_000;
     static final int LOG_TAIL_LINES = 30;
     static final int LOG_TAIL_CHARS = 4_000;
     static final Duration LOG_TAIL_TIMEOUT = Duration.ofSeconds(5);
 
-    /** {@code graal.notifications.deliveries} ; facultatif : les tests construisent ce processeur à la main. */
+    /** {@code graal.notifications.deliveries}; optional: the tests build this processor by hand. */
     private NotificationDeliveries metrics = new NotificationDeliveries(null);
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -98,7 +98,7 @@ public class WebHookNotificationProcessor implements NotificationProcessor {
     @Value("${graal.notifications.webhook.allow-private-networks:false}")
     private boolean allowPrivateNetworks;
 
-    /** La console, pour le lien de l'alerte (vide : pas de lien). */
+    /** The console, for the alert's link (empty: no link). */
     @Value("${public.urls.console:}")
     private String console;
 
@@ -114,7 +114,7 @@ public class WebHookNotificationProcessor implements NotificationProcessor {
     @Value("${keycloak.issuers:}")
     private String issuers;
 
-    /** Faux dans les tests : l'envoi est attendu au lieu d'être détaché. */
+    /** False in tests: the send is awaited instead of being detached. */
     boolean detached = true;
 
     @Setter
@@ -179,7 +179,7 @@ public class WebHookNotificationProcessor implements NotificationProcessor {
     @Override
     public void onAlert(Notification notification, Tenant tenant, java.util.Map<String, Object> payload) {
         if (notification instanceof WebHookNotification webHookNotification) {
-            // Alerte de SLA (lot L5) : même livraison signée, reprise et historisée que les autres (#162).
+            // SLA alert (lot L5): same signed, retried and recorded delivery as the others (#162).
             dispatch(webHookNotification, tenant, Mono.just(payload));
         }
     }
@@ -192,15 +192,15 @@ public class WebHookNotificationProcessor implements NotificationProcessor {
     private void dispatch(WebHookNotification hook, Tenant tenant, Mono<Map<String, Object>> payload) {
         Mono<NotificationDelivery> delivery = payload.flatMap(p -> deliver(hook, tenant, p));
         if (this.detached) {
-            delivery.subscribe(d -> { }, e -> log.error("Webhook de notification non envoyé : {}", e.getMessage()));
+            delivery.subscribe(d -> { }, e -> log.error("Notification webhook not sent: {}", e.getMessage()));
         } else {
             delivery.block();
         }
     }
 
     /**
-     * La fin du journal du run (au plus {@value #LOG_TAIL_LINES} lignes, {@value #LOG_TAIL_CHARS} caractères),
-     * lue sous l'identité système du locataire ; illisible ou trop lente : l'alerte part sans.
+     * The end of the run log (at most {@value #LOG_TAIL_LINES} lines, {@value #LOG_TAIL_CHARS} characters),
+     * read under the tenant's system identity; unreadable or too slow: the alert goes without it.
      */
     Mono<Map<String, Object>> withLogTail(Tenant tenant, Job job, JobRun run, Map<String, Object> payload) {
         if (this.logs == null) {
@@ -214,7 +214,7 @@ public class WebHookNotificationProcessor implements NotificationProcessor {
                     return out;
                 })
                 .onErrorResume(e -> {
-                    log.warn("Fin du journal du run {} illisible pour l'alerte : {}", run.getId(), e.getMessage());
+                    log.warn("End of the log of run {} unreadable for the alert: {}", run.getId(), e.getMessage());
                     return Mono.empty();
                 })
                 .defaultIfEmpty(payload);
@@ -233,7 +233,7 @@ public class WebHookNotificationProcessor implements NotificationProcessor {
         return text.length() <= LOG_TAIL_CHARS ? text : text.substring(text.length() - LOG_TAIL_CHARS);
     }
 
-    /** Une réponse 5xx : seule réponse reprise. */
+    /** A 5xx response: the only response retried. */
     static final class ServerError extends RuntimeException {
         final int status;
 
@@ -243,15 +243,15 @@ public class WebHookNotificationProcessor implements NotificationProcessor {
         }
     }
 
-    /** Reprise : 5xx, délai dépassé, connexion impossible. Jamais un 4xx ni une destination refusée. */
+    /** Retry: 5xx, exceeded timeout, impossible connection. Never a 4xx or a refused destination. */
     static boolean retryable(Throwable e) {
         return e instanceof ServerError || e instanceof IOException && !(e instanceof UnknownHostException);
     }
 
     /**
-     * L'envoi, avec ses reprises, puis sa ligne d'historique. Visible du paquet pour les tests.
-     * POST et PUT portent l'alerte en JSON ({@link AlertPayload}) ; GET et HEAD n'en portent pas.
-     * {@code X-Graal-Event} nomme l'événement.
+     * The send, with its retries, then its history row. Package-visible for tests.
+     * POST and PUT carry the alert as JSON ({@link AlertPayload}); GET and HEAD carry none.
+     * {@code X-Graal-Event} names the event.
      */
     Mono<NotificationDelivery> deliver(WebHookNotification hook, Tenant tenant, Map<String, Object> payload) {
         long started = System.nanoTime();
@@ -263,8 +263,8 @@ public class WebHookNotificationProcessor implements NotificationProcessor {
         Mono<Optional<String>> secret = (this.secrets == null || tenant == null ? Mono.<String>empty() : this.secrets.open(tenant, hook.getId()))
                 .map(Optional::of)
                 .onErrorResume(e -> {
-                    // Un secret qu'on ne sait plus ouvrir (clé du coffre tournée) : l'alerte part, non signée, et on le dit.
-                    log.error("Secret du webhook {} illisible : alerte envoyée sans signature ({})", hook.getId(), e.getMessage());
+                    // A secret that can no longer be opened (rotated vault key): the alert goes, unsigned, and we say so.
+                    log.error("Unreadable secret of webhook {}: alert sent without a signature ({})", hook.getId(), e.getMessage());
                     return Mono.empty();
                 })
                 .defaultIfEmpty(Optional.empty());
@@ -286,26 +286,26 @@ public class WebHookNotificationProcessor implements NotificationProcessor {
                     if (e instanceof ServerError serverError) {
                         delivery.setStatusCode(serverError.status);
                         delivery.setOutcome(NotificationDelivery.FAILED);
-                    } else if (e instanceof IllegalArgumentException || e instanceof UnknownHostException && String.valueOf(e.getMessage()).startsWith("webhook refusé")) {
+                    } else if (e instanceof IllegalArgumentException || e instanceof UnknownHostException && String.valueOf(e.getMessage()).startsWith("webhook refused")) {
                         delivery.setOutcome(NotificationDelivery.BLOCKED);
                         delivery.setError(e.getMessage());
                     } else {
                         delivery.setOutcome(NotificationDelivery.FAILED);
-                        delivery.setError(e.getClass().getSimpleName() + (e.getMessage() == null ? "" : " : " + e.getMessage()));
+                        delivery.setError(e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()));
                     }
                     return Mono.just(delivery);
                 })
                 .flatMap(d -> {
                     d.setAttempts(Math.max(1, attempts.get()));
                     d.setDurationMs(Duration.ofNanos(System.nanoTime() - started).toMillis());
-                    // Jamais les en-têtes (un jeton du destinataire), jamais la requête de l'URL.
+                    // Never the headers (a recipient token), never the URL query.
                     if (NotificationDelivery.DELIVERED.equals(d.getOutcome())) {
-                        log.info("Webhook de notification {} vers {} : HTTP {} ({} essai(s))", payload.get("event"), d.getDestination(), d.getStatusCode(), d.getAttempts());
+                        log.info("Notification webhook {} to {}: HTTP {} ({} attempt(s))", payload.get("event"), d.getDestination(), d.getStatusCode(), d.getAttempts());
                     } else {
-                        log.error("Webhook de notification {} non délivré vers {} : {} {} ({} essai(s))", payload.get("event"), d.getDestination(),
+                        log.error("Notification webhook {} not delivered to {}: {} {} ({} attempt(s))", payload.get("event"), d.getDestination(),
                                 d.getOutcome(), d.getStatusCode() != null ? "HTTP " + d.getStatusCode() : StringUtils.defaultString(d.getError()), d.getAttempts());
                     }
-                    // L'issue se compte toujours (graal.notifications.deliveries) ; la destination refusée compte failed.
+                    // The outcome is always counted (graal.notifications.deliveries); the refused destination counts as failed.
                     this.metrics.record("webhook", NotificationDeliveries.event(payload),
                             NotificationDelivery.DELIVERED.equals(d.getOutcome()) ? NotificationDeliveries.SENT : NotificationDeliveries.FAILED);
                     if (this.deliveries == null || d.getSourceKind() == null) {
@@ -315,11 +315,11 @@ public class WebHookNotificationProcessor implements NotificationProcessor {
                 });
     }
 
-    /** Un essai : le code HTTP (2xx, 3xx, 4xx), ou {@link ServerError} sur un 5xx ; une erreur réseau remonte. */
+    /** One attempt: the HTTP code (2xx, 3xx, 4xx), or {@link ServerError} on a 5xx; a network error propagates. */
     int attempt(WebHookNotification webHookNotification, Map<String, Object> payload, String secret, String deliveryId) throws IOException {
         Timeout t = Timeout.ofMilliseconds(this.timeout.toMillis());
-        // HttpClient 5 : le résolveur et les délais de connexion/socket vivent sur le gestionnaire de
-        // connexions, le délai d'attente d'une connexion et de la réponse sur la requête.
+        // HttpClient 5: the resolver and the connect/socket timeouts live on the connection
+        // manager, the timeout for waiting on a connection and on the response on the request.
         var connections = PoolingHttpClientConnectionManagerBuilder.create()
                 .setDnsResolver(WebhookDestinations.resolver(this.allowPrivateNetworks))
                 .setDefaultConnectionConfig(ConnectionConfig.custom().setConnectTimeout(t).setSocketTimeout(t).build())
@@ -332,7 +332,7 @@ public class WebHookNotificationProcessor implements NotificationProcessor {
             case "post" -> new HttpPost(url);
             case "put" -> new HttpPut(url);
             case "head" -> new HttpHead(url);
-            default -> throw new IllegalArgumentException("méthode de webhook refusée : " + method);
+            default -> throw new IllegalArgumentException("webhook method refused: " + method);
         };
         if (webHookNotification.getHeaders() != null) {
             webHookNotification.getHeaders().forEach(request::setHeader);
@@ -342,7 +342,7 @@ public class WebHookNotificationProcessor implements NotificationProcessor {
             body = AlertPayload.json(payload).getBytes(StandardCharsets.UTF_8);
             request.setEntity(new ByteArrayEntity(body, ContentType.APPLICATION_JSON));
         }
-        // Posés APRÈS les en-têtes du destinataire : ils ne se remplacent pas par la configuration.
+        // Set AFTER the recipient's headers: they cannot be replaced by the configuration.
         request.setHeader("X-Graal-Event", String.valueOf(payload.get("event")));
         request.setHeader(WebhookSignature.DELIVERY_HEADER, deliveryId);
         if (StringUtils.isNotEmpty(secret)) {
@@ -368,13 +368,13 @@ public class WebHookNotificationProcessor implements NotificationProcessor {
 
     static String redacted(Object url) {
         if (url == null) {
-            return "(sans URL)";
+            return "(no URL)";
         }
         try {
             URI uri = URI.create(url.toString());
             return uri.getScheme() + "://" + uri.getHost() + (uri.getPort() > 0 ? ":" + uri.getPort() : "") + (uri.getRawPath() == null ? "" : uri.getRawPath());
         } catch (IllegalArgumentException e) {
-            return "(URL illisible)";
+            return "(unreadable URL)";
         }
     }
 }

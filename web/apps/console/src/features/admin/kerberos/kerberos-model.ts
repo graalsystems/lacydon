@@ -14,19 +14,21 @@ import {
 } from './kerberos-api';
 
 /**
- * Logique pure de l'écran Kerberos (ADR 0114, KG2e), testée par `kerberos-model.test.ts`. Les motifs sont ceux du
- * serveur (`ManagedKdcManager`, `KerberosUserSso`) : refus avant l'aller-retour, le serveur reste le juge.
+ * Pure logic of the Kerberos screen (ADR 0114, KG2e), tested by `kerberos-model.test.ts`. The patterns are
+ * those of the
+ * server (`ManagedKdcManager`, `KerberosUserSso`): refusal before the round trip, the server remains the
+ * judge.
  */
 
 /** `ManagedKdcRequest.realm` : `^[A-Z0-9][A-Z0-9.-]{0,62}$`. */
 export const REALM = /^[A-Z0-9][A-Z0-9.-]{0,62}$/u;
 
-/** Le realm par défaut du serveur : l'identifiant du locataire en majuscules, suffixe `.GRAAL`. */
+/** The server's default realm: the tenant id in capitals, suffix `.GRAAL`. */
 export const defaultRealm = (tenant: string) => `${tenant.toUpperCase()}.GRAAL`;
 
-/** `KerberosPrincipalRequest.name` : `<service>/<hôte>`, sans realm ; `HTTP` est le seul service en majuscules. */
+/** `KerberosPrincipalRequest.name`: `<service>/<host>`, without realm; `HTTP` is the only service in capitals. */
 export const SERVICE_PRINCIPAL = /^(HTTP|[a-z][a-z0-9-]{0,30})\/[a-z0-9][a-z0-9.-]{0,200}$/u;
-/** Réservés par le serveur (400 `KERBEROS_KDC_INVALID`). */
+/** Reserved by the server (400 `KERBEROS_KDC_INVALID`). */
 const RESERVED_SERVICES = ['krbtgt', 'kadmin', 'kiprop', 'K', 'run'];
 
 export type ServicePrincipalProblem = 'format' | 'reserved';
@@ -44,9 +46,10 @@ export type KdcInfrastructureCatalog = {
 };
 
 /**
- * Où un KDC peut vivre : la règle de lieu des entrepôts gérés (ADR 0114 §1, ADR 0100) — infrastructure Kubernetes
- * FIABLE, PRIVÉE au locataire, à namespace propre. Le namespace des runs, que la console ne connaît pas, est refusé
- * par le serveur (400 `INFRASTRUCTURE_WORKLOAD_UNSUPPORTED`).
+ * Where a KDC can live: the location rule of managed warehouses (ADR 0114 §1, ADR 0100) — a TRUSTED Kubernetes
+ * infrastructure, PRIVATE to the tenant, with its own namespace. The namespace of runs, which the console
+ * does not know, is refused
+ * by the server (400 `INFRASTRUCTURE_WORKLOAD_UNSUPPORTED`).
  */
 export function kdcInfrastructureCatalog(
   infrastructures: ContractInfrastructureFull[] | undefined,
@@ -67,7 +70,7 @@ export function kdcInfrastructureCatalog(
   return catalog;
 }
 
-/** Un état inconnu du contrat se lit `unknown` (et s'affiche tel quel). */
+/** A state unknown to the contract reads `unknown` (and is displayed as is). */
 export const kdcState = (state: string | undefined): KdcState =>
   KDC_STATES.find((known) => known === state) ?? 'unknown';
 
@@ -79,50 +82,50 @@ export const KDC_STATE_TONE: Record<KdcState, 'success' | 'secondary' | 'info' |
   unknown: 'secondary',
 };
 
-/** Ce qu'un administrateur peut faire d'un principal, par sorte (ADR 0114 §1, addendum KG2 ; rétablir : KG2c) : */
+/** What an administrator can do with a principal, by kind (ADR 0114 §1, KG2 addendum; restore: KG2c): */
 export const principalActions = (kind: PrincipalKind | undefined, retired = false) => ({
-  // la keytab d'un run ne se télécharge jamais, celle d'un utilisateur n'existe pas (PKINIT, `-nokey`) ;
+  // the keytab of a run is never downloaded, that of a user does not exist (PKINIT, `-nokey`);
   keytab: kind === 'service',
-  // un run change de kvno avec son projet, un utilisateur n'a pas de clé ;
+  // a run changes kvno with its project, a user has no key;
   rotate: kind === 'service',
-  // un service est retiré ; un utilisateur est RÉVOQUÉ (son nom reste figé à son `sub`) ; un run vit avec son projet.
+  // a service is removed; a user is REVOKED (their name stays frozen to their `sub`); a run lives with its project.
   remove: kind === 'service',
   revoke: kind === 'user' && !retired,
-  // un membre révoqué se RÉTABLIT (même principal, même nom).
+  // a revoked member is RESTORED (same principal, same name).
   restore: kind === 'user' && retired,
 });
 
-/** Ordre d'affichage : les utilisateurs, puis les services, puis les runs ; par nom dans chaque sorte. */
+/** Display order: users, then services, then runs; by name within each kind. */
 const KIND_ORDER: Record<PrincipalKind, number> = { user: 0, service: 1, run: 2 };
-/** Ordre : membres actifs, membres révoqués, services, runs ; par nom dans chaque groupe. */
+/** Order: active members, revoked members, services, runs; by name within each group. */
 export const principalSortValue = (principal: KerberosPrincipal) =>
   `${principal.kind ? KIND_ORDER[principal.kind] : 9}${principal.retired ? 1 : 0}:${principal.name ?? ''}`;
 
-/** Le membre auquel un principal d'utilisateur est figé (`user_subject` = `remote_user_id`), s'il est connu. */
+/** The member to whom a user principal is frozen (`user_subject` = `remote_user_id`), if known. */
 export const memberOfSubject = (members: ContractMember[] | undefined, subject: string | undefined) =>
   subject ? (members ?? []).find((member) => member.remote_user_id === subject) : undefined;
 
-/** Les commandes du poste pour CE locataire (`web/apps/cli`, KG2d) : se connecter, puis obtenir le ticket. */
+/** The workstation commands for THIS tenant (`web/apps/cli`, KG2d): sign in, then obtain the ticket. */
 export function cliCommands(origin: string, tenant: string): string {
   return [`graal login --url ${origin} --tenant ${tenant}`, 'eval "$(graal kinit)"', 'klist'].join('\n');
 }
 
-/** Nom de fichier de l'autorité PKINIT d'un realm (`~/.config/graal/kerberos/<REALM>/ca.pem` pour la CLI). */
+/** File name of the PKINIT authority of a realm (`~/.config/graal/kerberos/<REALM>/ca.pem` for the CLI). */
 export const caFileName = (realm: string | undefined) => `${(realm ?? 'kerberos').toLowerCase()}-ca.pem`;
 export const krb5FileName = (realm: string | undefined) => `${(realm ?? 'kerberos').toLowerCase()}-krb5.conf`;
 
-/** Le texte d'un échec : le refus nommé du KDC traduit, sinon le 501, sinon celui des patterns. */
+/** Text of a failure: the translated named KDC refusal, else the 501, else that of the patterns. */
 export function kerberosFailure(t: TFunction, error: unknown): string {
   if (error instanceof ApiError && isKerberosCode(error.code)) return t(`kerberos.codes.${error.code}`);
   if (error instanceof ApiError && error.status === 501) return t('kerberos.codes.feature_disabled');
   return problemDescription(t, classifyError(error), error);
 }
 
-/** Le KDC n'existe pas : 404 `KERBEROS_KDC_NOT_FOUND` (l'écran propose alors de le créer). */
+/** The KDC does not exist: 404 `KERBEROS_KDC_NOT_FOUND` (the screen then offers to create it). */
 export const isKdcMissing = (error: unknown) =>
   error instanceof ApiError && error.status === 404 && error.code === 'KERBEROS_KDC_NOT_FOUND';
 
-/** Pourquoi la carte d'un membre n'a rien à montrer : chaque refus prévu de `me/client-config` a son texte. */
+/** Why a member's card has nothing to show: each expected refusal of `me/client-config` has its text. */
 export type KerberosCardRefusal = 'noKdc' | 'ssoOff' | 'notHuman' | 'nameInvalid' | 'unavailable';
 
 export function isKerberosRefusal(error: unknown): KerberosCardRefusal | undefined {

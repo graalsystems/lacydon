@@ -93,9 +93,9 @@ public class R2dbcTicketRepositoryAdapterImplIntegrationTests {
         Ticket ticket = new Ticket();
         ticket.setId("id-1");
         ticket.setTitle("Please, create me a tenant");
-        // Le domaine ouvre un ticket avec ce statut avant le dépôt (qui le lit sans repli).
+        // The domain opens a ticket with this status before the repository (which reads it without a fallback).
         ticket.setStatus(graal.systems.support.TicketStatus.OPEN);
-        ticket.setTenantId("platform-demo-azure"); // posé par le dépôt depuis le locataire
+        ticket.setTenantId("platform-demo-azure"); // set by the repository from the tenant
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         ticket.setCreated(now);
         ticket.setUpdated(now);

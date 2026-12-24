@@ -6,13 +6,13 @@ import { id, isoDate, pick } from './shared.ts';
 import { defineTool } from './types.ts';
 
 /**
- * La gouvernance des agents vue par un agent (ADR 0080 §6) — les agents connus, leur fil d'appels,
- * l'état d'une validation — et `run_agent`, qui lance un agent intégré (`src/agents/`).
+ * Agent governance as seen by an agent (ADR 0080 §6) — the known agents, their call feed,
+ * the state of an approval — and `run_agent`, which runs a built-in agent (`src/agents/`).
  *
- * Tout est en LECTURE : l'administration des politiques, la révocation et la décision sur une
- * validation sont des gestes HUMAINS (un approbateur ré-authentifié, jamais un jeton machine). Aucun
- * outil ne les expose. `get_approval_status` ne rend pas le corps de l'action figée (scellé par le
- * coffre côté graal-api) : son état et son résumé suffisent à décider de rejouer.
+ * Everything is READ-only: policy administration, revocation and the decision on an
+ * approval are HUMAN actions (a re-authenticated approver, never a machine token). No
+ * tool exposes them. `get_approval_status` does not return the body of the frozen action (sealed by the
+ * vault on the graal-api side): its state and summary are enough to decide to replay.
  */
 
 const JSON_TYPE = 'application/json';
@@ -139,7 +139,7 @@ export const getApprovalStatus = defineTool({
       path: `/approvals/${encodeURIComponent(args.approval_id)}`,
       accept: JSON_TYPE,
     });
-    // Jamais `body` : c'est l'action figée, scellée par le coffre de graal-api.
+    // Never `body`: it is the frozen action, sealed by graal-api's vault.
     const out = pick(data, [
       'id',
       'status',
@@ -201,11 +201,11 @@ export const runAgentTool = defineTool({
       method: 'POST',
       path: '/llm/v1/chat/completions',
       operationId: 'createChatCompletion',
-      when: 'à chaque étape ; les outils de la liste blanche appellent ensuite leurs propres opérations',
+      when: 'at each step; the allowlisted tools then call their own operations',
     },
   ],
   async run(context, args) {
-    // Import différé : le catalogue contient cet outil (pas de cycle à l'évaluation des modules).
+    // Deferred import: the catalog contains this tool (no cycle when modules are evaluated).
     const { TOOLS } = await import('./index.ts');
     return runAgent(context, {
       agent: args.agent,

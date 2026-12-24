@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Contrôles qualité intégrés (`expect`) et aperçu par étape (`preview`) — lot L07, §7 et §13.
+"""Built-in quality checks (`expect`) and per-step preview (`preview`): lot L07, §7 and §13.
 
-`expect` est un passe-plat : la sortie est l'entrée, inchangée ; les contrôles sont évalués à
-l'exécution par le module embarqué (`graal_runtime.expect`) qui écrit le rapport
-`GRAAL_QUALITY_REPORT` en fin de script. Un contrôle `error` en échec fait échouer le run.
+`expect` is a pass-through: the output is the input, unchanged; the checks are evaluated at
+run time by the embedded module (`graal_runtime.expect`), which writes the
+`GRAAL_QUALITY_REPORT` report at the end of the script. A failing `error` check makes the run fail.
 
-Les paramètres sont émis tels quels (`py_literal` du modèle validé) : aucune chaîne n'est du code,
-et le motif d'un contrôle `regex` est compilé ICI pour être refusé tôt s'il est invalide.
+The parameters are emitted as is (`py_literal` of the validated model): no string is code,
+and the pattern of a `regex` check is compiled HERE so that it is refused early if invalid.
 """
 
 import re
@@ -58,7 +58,7 @@ class UniqueCheck(_Check):
     @classmethod
     def _unique(cls, value):
         if len(set(value)) != len(value):
-            raise UnsafeValueError("contrôle unique : une colonne figure deux fois")
+            raise UnsafeValueError("unique check: a column appears twice")
         return value
 
 
@@ -71,14 +71,14 @@ class BetweenCheck(_Check):
     @model_validator(mode="after")
     def _bounds(self):
         if self.min is None and self.max is None:
-            raise UnsafeValueError("contrôle between : « min » ou « max » est attendu")
+            raise UnsafeValueError("between check: 'min' or 'max' is expected")
         if self.min is not None and self.max is not None and self.min > self.max:
-            raise UnsafeValueError("contrôle between : « min » dépasse « max »")
+            raise UnsafeValueError("between check: 'min' exceeds 'max'")
         return self
 
 
 class RegexCheck(_Check):
-    """La valeur ENTIÈRE doit correspondre au motif (nulls ignorés : voir `not_null`)."""
+    """The WHOLE value must match the pattern (nulls ignored: see `not_null`)."""
 
     check: Literal["regex"] = "regex"
     column: str = Field(min_length=1)
@@ -91,7 +91,7 @@ class RegexCheck(_Check):
             re.compile(value)
         except re.error as error:
             raise UnsafeValueError(
-                f"contrôle regex : motif refusé, invalide ({error})"
+                f"regex check: pattern refused, invalid ({error})"
             ) from None
         return value
 
@@ -105,16 +105,16 @@ class RowCountCheck(_Check):
     def _bounds(self):
         if self.min is None and self.max is None:
             raise UnsafeValueError(
-                "contrôle row_count : « min » ou « max » est attendu"
+                "row_count check: 'min' or 'max' is expected"
             )
         if self.min is not None and self.max is not None and self.min > self.max:
-            raise UnsafeValueError("contrôle row_count : « min » dépasse « max »")
+            raise UnsafeValueError("row_count check: 'min' exceeds 'max'")
         return self
 
 
 class FreshnessCheck(_Check):
-    """La valeur la plus récente de `column` (date ou texte ISO 8601, UTC si sans fuseau) a au
-    plus `max_age_seconds`."""
+    """The most recent value of `column` (date or ISO 8601 text, UTC if no time zone) is at
+    most `max_age_seconds` old."""
 
     check: Literal["freshness"] = "freshness"
     column: str = Field(min_length=1)

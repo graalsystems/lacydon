@@ -3,13 +3,13 @@ import type { ContractRun } from '@/api/contract';
 import type { ContractBucket } from '@/features/data/buckets/bucket-api';
 
 /**
- * Un fichier produit par le run, tel que le run le déclare dans son résumé (`GRAAL_RUN_RESULTS`,
- * rangé par graal-api dans `run.metadata.results.outputs`) : un job `sas` y liste son listing, ses
- * rapports ODS (HTML, EXCEL, CSV) et ses exports, et l'`uri` `s3://…` où il les a publiés (`output`).
+ * A file produced by the run, as the run declares it in its summary (`GRAAL_RUN_RESULTS`,
+ * stored by graal-api in `run.metadata.results.outputs`): a `sas` job lists there its listing, its
+ * ODS reports (HTML, EXCEL, CSV) and its exports, and the `s3://…` `uri` where it published them (`output`).
  */
 export type RunOutput = { kind: string; name: string; bytes?: number; uri?: string };
 
-/** Les sorties déclarées, lues prudemment : `results` est écrit par le run, pas par graal. */
+/** The declared outputs, read cautiously: `results` is written by the run, not by graal. */
 export function runOutputs(run: ContractRun | undefined): RunOutput[] {
   const metadata = (run?.metadata ?? {}) as Record<string, unknown>;
   const results = metadata['results'];
@@ -36,10 +36,10 @@ export function runOutputs(run: ContractRun | undefined): RunOutput[] {
 export type OutputLocation = { bucketId: string; key: string; folder: string };
 
 /**
- * Où lire une sortie `s3://<bucket>/<clé>` dans l'explorateur : le bucket du locataire dont l'URI
- * (`s3://<bucket>[/<base>]`, comme `LowCodeS3Credentials.s3BucketName`) nomme ce bucket S3, et la
- * clé RELATIVE à sa base — l'explorateur parle en chemins sous cette base. Aucun bucket, ou une clé
- * hors de sa base : `undefined` (l'URI reste affichée).
+ * Where to read an `s3://<bucket>/<key>` output in the explorer: the tenant bucket whose URI
+ * (`s3://<bucket>[/<base>]`, like `LowCodeS3Credentials.s3BucketName`) names this S3 bucket, and the
+ * key RELATIVE to its base — the explorer speaks in paths under that base. No bucket, or a key
+ * outside its base: `undefined` (the URI stays shown).
  */
 export function locateOutput(uri: string, buckets: readonly ContractBucket[]): OutputLocation | undefined {
   const match = /^s3:\/\/([^/]+)\/(.+)$/u.exec(uri);

@@ -30,11 +30,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * SEC-8 (2026-10-06), dans le VRAI contexte : l'ouverture d'un ticket sans compte passe par un défi
- * ALTCHA (à la place de Google reCAPTCHA). Le défi s'obtient sans jeton, se résout comme le fait le
- * widget, sert UNE fois — le registre est la table partagée {@code s_system.single_use}, donc une
- * seconde instance du vérificateur (une autre réplique) le refuse aussi —, et un ticket anonyme sans
- * défi est refusé. Un utilisateur authentifié n'en a pas besoin.
+ * SEC-8 (2026-10-06), in the REAL context: opening a ticket without an account goes through an ALTCHA
+ * challenge (instead of Google reCAPTCHA). The challenge is obtained without a token, is solved as the
+ * widget does, serves ONCE — the registry is the shared table {@code s_system.single_use}, so a
+ * second verifier instance (another replica) refuses it too —, and an anonymous ticket without
+ * a challenge is refused. An authenticated user does not need one.
  */
 class TicketChallengeContextTest extends FullContextTest {
 
@@ -66,11 +66,11 @@ class TicketChallengeContextTest extends FullContextTest {
                 return Base64.getEncoder().encodeToString(payload.getBytes(StandardCharsets.UTF_8));
             }
         }
-        throw new AssertionError("défi sans solution");
+        throw new AssertionError("challenge without a solution");
     }
 
     private EntityExchangeResult<String> create(String challenge, String authorization) {
-        String body = "{\"title\":\"" + this.marker + "\",\"description\":\"Demande de démo\",\"details\":{\"type\":\"issue\"}}";
+        String body = "{\"title\":\"" + this.marker + "\",\"description\":\"Demo request\",\"details\":{\"type\":\"issue\"}}";
         var request = this.client.post()
                 .uri(b -> {
                     b.path("/api/v1/tickets");
@@ -87,7 +87,7 @@ class TicketChallengeContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("sans jeton : défi obtenu, résolu, ticket créé ; le même défi rejoué est refusé")
+    @DisplayName("without a token: challenge obtained, solved, ticket created; the same challenge replayed is refused")
     void anAnonymousTicketNeedsASolvedChallengeOnce() throws Exception {
         String payload = solve(challenge());
 
@@ -101,7 +101,7 @@ class TicketChallengeContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("sans jeton ni défi : 400 MISSING_PARAMETER ; défi forgé : 400 INVALID_CHALLENGE ; rien d'écrit")
+    @DisplayName("neither token nor challenge: 400 MISSING_PARAMETER; forged challenge: 400 INVALID_CHALLENGE; nothing written")
     void anAnonymousTicketWithoutAValidChallengeIsRefused() throws Exception {
         EntityExchangeResult<String> none = create(null, null);
         assertThat(none.getStatus().value()).as(none.getResponseBody()).isEqualTo(400);
@@ -117,18 +117,18 @@ class TicketChallengeContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("deux répliques : un défi consommé par l'une est refusé par une autre instance du vérificateur (registre en base)")
+    @DisplayName("two replicas: a challenge consumed by one is refused by another instance of the verifier (registry in the database)")
     void aChallengeConsumedByOneReplicaIsRefusedByAnother() throws Exception {
         String payload = solve(challenge());
         assertThat(create(payload, null).getStatus().value()).isEqualTo(201);
 
-        // Une SECONDE instance, comme sur une autre réplique : même clé, même registre partagé.
+        // A SECOND instance, as on another replica: same key, same shared registry.
         AltchaSettings settings = this.context.getBean(AltchaSettings.class);
         ChallengeManager otherReplica = new ChallengeManager(settings, this.context.getBean(ChallengeReplayAdapter.class), Instant::now);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> otherReplica.processResponse(payload, null).block())
                 .hasMessageContaining("INVALID_CHALLENGE");
 
-        // Et un défi neuf, vérifié d'abord par l'autre instance, ne passe plus ensuite par l'API.
+        // And a fresh challenge, verified first by the other instance, then no longer passes through the API.
         String fresh = solve(challenge());
         assertThat(otherReplica.processResponse(fresh, null).block()).isTrue();
         EntityExchangeResult<String> again = create(fresh, null);
@@ -136,7 +136,7 @@ class TicketChallengeContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("authentifié : pas de défi exigé pour un ticket ordinaire")
+    @DisplayName("authenticated: no challenge required for an ordinary ticket")
     void anAuthenticatedUserNeedsNoChallenge() {
         FullContext.seedTwoTenants();
         EntityExchangeResult<String> r = create(null, "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"));
@@ -144,16 +144,16 @@ class TicketChallengeContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un jeton faux sur POST /tickets n'ouvre plus la porte de l'anonyme : 401 (il est vérifié)")
+    @DisplayName("a wrong token on POST /tickets no longer opens the anonymous door: 401 (it is verified)")
     void aForgedTokenIsNotAPassToSkipTheChallenge() {
         FullContext.seedTwoTenants();
-        EntityExchangeResult<String> r = create(null, "Bearer pas-un-jeton");
+        EntityExchangeResult<String> r = create(null, "Bearer not-a-token");
         assertThat(r.getStatus().value()).as(r.getResponseBody()).isEqualTo(401);
         assertThat(FullContext.queryString("select count(*) from s_support.ticket where title = '" + this.marker + "'")).isEqualTo("0");
     }
 
     @Test
-    @DisplayName("le défi est le format ALTCHA v1 que lit le widget, et ne coûte rien en base à l'émission")
+    @DisplayName("the challenge is the ALTCHA v1 format that the widget reads, and costs nothing in the database when issued")
     void theChallengeIsAltchaV1() {
         JsonNode c = challenge();
         java.util.List<String> fields = new java.util.ArrayList<>();

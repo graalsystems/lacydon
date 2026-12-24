@@ -58,12 +58,12 @@ class Buffer(VisitorBuffer):
         default_factory=lambda: StringBuffer(
             prefix="spark = SparkSession.builder"
             ".appName('Python Spark SQL basic Pipeline')"
-            # Dette 12, levée le 2026-10-10 : plus AUCUN `spark.jars.packages` (Ivy sans réseau
-            # dans le pod, et jackson 2.13 / hadoop-aws 3.2.2 en conflit avec l'image) : les
-            # jars viennent de l'image (`/opt/spark/jars`), jamais d'un téléchargement.
-            # Revue du 2026-10-02 (13) : un secret (mot de passe JDBC, jeton SAS) lu dans
-            # l'environnement passe dans la configuration Spark : masqué dans l'onglet
-            # Environment de l'UI et dans l'event log.
+            # Debt 12, lifted on 2026-10-10: NO `spark.jars.packages` at all any more (Ivy with no network
+            # in the pod, and jackson 2.13 / hadoop-aws 3.2.2 conflicting with the image): the
+            # jars come from the image (`/opt/spark/jars`), never from a download.
+            # 2026-10-02 review (13): a secret (JDBC password, SAS token) read from
+            # the environment goes into the Spark configuration: masked in the Environment
+            # tab of the UI and in the event log.
             ".config('spark.redaction.regex',"
             " '(?i)secret|password|token|access[.]?key|sas')",
             suffix=".getOrCreate()",
@@ -87,7 +87,7 @@ class Buffer(VisitorBuffer):
         ),
         metadata={"filename": "pyproject.toml"},
     )
-    # Lot L07 (2026-10-10) : le module d'exécution, fichier STATIQUE (aucune donnée du DAG).
+    # Lot L07 (2026-10-10): the runtime module, a STATIC file (no data from the DAG).
     runtime: StringBuffer = field(
         default_factory=lambda: StringBuffer(prefix=runtime_source(), unique=True),
         metadata={"filename": RUNTIME_FILENAME},

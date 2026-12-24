@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { groupsQuery, membersQuery } from '@/features/access/access-api';
 import type { PrincipalOption } from './catalog-governance';
 
-/** Noms des membres et des groupes, pour afficher un principal autrement que par son identifiant. */
+/** Names of members and groups, to display a principal by something other than its id. */
 export function usePrincipalOptions(tenantId: string, enabled = true): PrincipalOption[] {
   const { t } = useTranslation();
   const members = useQuery({ ...membersQuery(tenantId), enabled });

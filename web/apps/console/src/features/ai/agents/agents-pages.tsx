@@ -91,8 +91,8 @@ export function ApprovalStatusBadge({ status }: { status: ApprovalStatus }) {
   );
 }
 
-/** Résumé des droits d'une politique, en une ligne lisible. */
-/** Les garde-fous de calcul posés, en une ligne ; vide = aucun. */
+/** Summary of a policy's permissions, in one readable line. */
+/** The compute guardrails set, in one line; empty = none. */
 function computeLimitsLabel(limits: AgentPolicy['compute_limits']): string {
   if (!limits) return '';
   const parts: string[] = [];
@@ -157,12 +157,12 @@ function AgentState({ agent }: { agent: AgentSummary }) {
   return <Badge variant="secondary">{t('ai.agents.state.ungoverned')}</Badge>;
 }
 
-// --- Projet → Agents ---------------------------------------------------------------------------
+// --- Project → Agents ---------------------------------------------------------------------------
 
 /**
- * Projet → « Agents » : les agents connectés au locataire (droits, dernier appel, appels et refus de
- * l'heure, validations en attente) et le fil EN DIRECT de leurs appels sur ce projet ; onglet
- * « Validations » : les demandes d'agents qui attendent une personne.
+ * Project → "Agents": the agents connected to the tenant (permissions, last call, calls and refusals in the
+ * last hour, pending approvals) and the LIVE feed of their calls on this project; "Approvals"
+ * tab: the agent requests waiting for a person.
  */
 export function ProjectAgentsPage({
   tenantId,
@@ -393,9 +393,9 @@ function ValidationsTab({
   );
 }
 
-// --- Détail d'une validation -------------------------------------------------------------------
+// --- Detail of an approval ---------------------------------------------------------------------
 
-/** Le corps figé, lisible : du JSON indenté quand il en est, sinon tel quel. */
+/** The frozen body, readable: indented JSON when it is JSON, otherwise as is. */
 export function prettyBody(body: string | null | undefined, contentType: string | null | undefined): string {
   if (!body) return '';
   if (contentType && !/json/u.test(contentType)) return body;
@@ -407,10 +407,10 @@ export function prettyBody(body: string | null | undefined, contentType: string 
 }
 
 /**
- * Détail d'une validation : qui demande, quoi (méthode, chemin, corps figé), et la décision.
- * Décider exige une personne ré-authentifiée depuis moins de 5 minutes : sur 401
- * `REAUTHENTICATION_REQUIRED`, la console relance la connexion du realm et REJOUE la décision au
- * retour (`approval-decision.ts`), sans que l'utilisateur ait à recliquer.
+ * Detail of an approval: who asks, what (method, path, frozen body), and the decision.
+ * Deciding requires a person re-authenticated less than 5 minutes ago: on 401
+ * `REAUTHENTICATION_REQUIRED`, the console restarts the realm sign-in and REPLAYS the decision on
+ * return (`approval-decision.ts`), without the user having to click again.
  */
 export function ApprovalDetailPage({
   tenantId,
@@ -466,19 +466,19 @@ export function ApprovalDetailPage({
     return outcome;
   };
 
-  // Retour de la ré-authentification : la décision mémorisée pour CETTE validation est rejouée une fois.
+  // Return from re-authentication: the decision remembered for THIS approval is replayed once.
   const replayed = useRef(false);
   useEffect(() => {
     if (replayed.current || !session) return;
     replayed.current = true;
     const pending = takePendingDecision(tenantId, approvalId);
     if (!pending) return;
-    // Différé d'un tour : l'état de l'écran ne change pas pendant le rendu de l'effet.
+    // Deferred by one tick: the screen state does not change during the effect's render.
     queueMicrotask(() => {
       setState({ phase: 'replaying' });
       run(pending.decision, pending.comment).catch((error: unknown) => setState({ phase: 'idle', error }));
     });
-    // `run` change à chaque rendu ; seule compte la première session disponible.
+    // `run` changes on each render; only the first available session matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, tenantId, approvalId]);
 
@@ -635,7 +635,7 @@ export function ApprovalDetailPage({
                 try {
                   await run(deciding, String((payload as { comment?: string }).comment ?? '').trim());
                 } catch (error) {
-                  // Refus nommé (auteur de la politique, déjà décidée…) : dit et traduit sur la page.
+                  // Explicit refusal (policy author, already decided…): stated and translated on the page.
                   setDeciding(undefined);
                   setState({ phase: 'idle', error });
                 }
@@ -650,7 +650,7 @@ export function ApprovalDetailPage({
   );
 }
 
-// --- Administration → Agents (politiques) ------------------------------------------------------
+// --- Administration → Agents (policies) ------------------------------------------------------
 
 export function PoliciesPage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();

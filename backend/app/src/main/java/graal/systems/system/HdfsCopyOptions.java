@@ -14,22 +14,27 @@ import lombok.Data;
 import java.util.List;
 
 /**
- * Le type {@code hdfs-copy} (ADR 0105, lot H3) : copie de répertoires HDFS du client vers un bucket S3 du projet, par
- * {@code hadoop distcp} en local dans l'image {@code hadoop}, puis vérification (fichiers et octets de chaque côté).
- * La connexion {@code hdfs} donne le namenode (RPC) et, kerbérisée, le ticket du run (H1) ; le bucket de
- * {@code target} donne ses clés aux règles des runs Hadoop ({@code HadoopS3Access}).
+ * The {@code hdfs-copy} type (ADR 0105, lot H3): copy of the customer's HDFS directories to a project S3
+ * bucket, by
+ * {@code hadoop distcp} run locally in the {@code hadoop} image, then verification (files and bytes on each
+ * side).
+ * The {@code hdfs} connection gives the namenode (RPC) and, if kerberized, the run's ticket (H1); the bucket of
+ * {@code target} gives its keys according to the rules of Hadoop runs ({@code HadoopS3Access}).
  */
 @Data
 public class HdfsCopyOptions extends Options {
     private String hdfsConnectionId;
-    /** Les répertoires HDFS copiés (absolus), chacun vers {@code <target>/<son nom>}. */
+    /** The copied HDFS directories (absolute), each to {@code <target>/<its name>}. */
     private List<String> sources;
-    /** {@code s3a://<bucket>[/<préfixe>]} : un bucket du projet que l'identité du job lit et écrit. */
+    /** {@code s3a://<bucket>[/<prefix>]}: a project bucket that the job identity reads and writes. */
     private String target;
-    /** Vrai : réécrit tout ({@code -overwrite}) ; faux ou absent : ne copie que ce qui manque ou diffère ({@code -update}). */
+    /**
+     * True: rewrites everything ({@code -overwrite}); false or absent: only copies what is missing or differs
+     * ({@code -update}).
+     */
     private Boolean overwrite;
-    /** Faux : pas de vérification après copie ; absent : vérification. */
+    /** False: no verification after copy; absent: verification. */
     private Boolean verify;
-    /** Le nombre de copies parallèles ({@code -m}) ; absent : les cœurs du type d'instance. */
+    /** The number of parallel copies ({@code -m}); absent: the cores of the instance type. */
     private Integer maxMaps;
 }

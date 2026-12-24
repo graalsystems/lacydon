@@ -67,23 +67,24 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Les espaces de travail servis par graal-api (ADR 0028), chacun sur SON hôte :
- * {@code https://<id>.<platform.workspace.domain>/}. Une origine par espace : le code d'un espace
- * (sortie d'une cellule, extension) ne s'exécute ni sur l'origine de la console, ni sur celle d'un
- * autre espace.
+ * Workspaces served by graal-api (ADR 0028), each on ITS OWN host:
+ * {@code https://<id>.<platform.workspace.domain>/}. One origin per workspace: the code of a workspace
+ * (cell output, extension) runs neither on the console's origin, nor on that of another
+ * workspace.
  *
  * <ol>
- *   <li>Sur l'hôte de l'application : {@code POST /api/w/<id>/_session} (jeton Bearer, {@code X-Tenant})
- *       vérifie {@code /workspace/edit} et rend l'adresse d'ouverture, porteuse d'un TICKET signé, à
- *       usage unique, valable {@value #TICKET_SECONDS} s. Rien d'autre n'est servi sous {@code /api/w/}.</li>
- *   <li>Sur l'hôte de l'espace : {@code GET /_graal/open?ticket=…} consomme le ticket, pose le cookie
- *       {@code graal_ws} (host-only, {@code HttpOnly}, {@code Secure}, {@code SameSite=Strict}, 1 h) et
- *       renvoie vers {@code /}.</li>
- *   <li>Tout le reste sur l'hôte de l'espace : sans cookie valide pour CET espace, 401 et l'espace
- *       n'est pas joint. Avec, la requête (HTTP ou WebSocket) est relayée vers le Service de l'espace,
- *       sans le cookie de graal ni l'{@code Authorization} du navigateur, avec l'identifiant DÉRIVÉ
- *       que l'outil attend. Un WebSocket est fermé à l'expiration de la session. Les routes de
- *       graal-api ne sont jamais servies sur l'hôte d'un espace.</li>
+ *   <li>On the application host: {@code POST /api/w/<id>/_session} (Bearer token, {@code X-Tenant})
+ *       checks {@code /workspace/edit} and returns the opening address, carrying a signed, single-use
+ *       TICKET, valid {@value #TICKET_SECONDS} s. Nothing else is served under {@code /api/w/}.</li>
+ *   <li>On the workspace host: {@code GET /_graal/open?ticket=…} consumes the ticket, sets the
+ *       {@code graal_ws} cookie (host-only, {@code HttpOnly}, {@code Secure}, {@code SameSite=Strict}, 1 h)
+ *       and redirects to {@code /}.</li>
+ *   <li>Everything else on the workspace host: without a valid cookie for THIS workspace, 401 and the
+ *   workspace
+ *       is not reached. With it, the request (HTTP or WebSocket) is relayed to the workspace's Service,
+ *       without the graal cookie or the browser's {@code Authorization}, with the DERIVED credential
+ *       that the tool expects. A WebSocket is closed when the session expires. graal-api's routes
+ *       are never served on the host of a workspace.</li>
  * </ol>
  */
 @Slf4j
@@ -93,43 +94,46 @@ public class WorkspaceProxyFilter implements WebFilter {
     static final String OPEN = "/_graal/open";
     static final String RESERVED = "/_graal/";
     /**
-     * Préfixe {@code __Host-} : le navigateur refuse un cookie de ce nom posé avec un {@code Domain}
-     * ou hors de {@code /}. Les espaces partagent le domaine enregistrable de la console : sans ce
-     * préfixe, le code d'un espace pourrait poser un {@code graal_ws} au domaine parent (fixation).
+     * {@code __Host-} prefix: the browser refuses a cookie of this name set with a {@code Domain}
+     * or outside {@code /}. Workspaces share the registrable domain of the console: without this
+     * prefix, the code of one workspace could set a {@code graal_ws} on the parent domain (fixation).
      */
     static final String COOKIE = "__Host-graal_ws";
     private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS");
-    /** Les types servis (ADR 0028 ; grafana, superset, metabase et zeppelin depuis le 2026-10-19). */
+    /** The types served (ADR 0028; grafana, superset, metabase and zeppelin since 2026-10-19). */
     static final Set<String> SERVED = Set.of("vscode", "jupyter", "rstudio", "grafana", "superset", "metabase", "zeppelin");
-    /** L'utilisateur de l'image graal-runtime/rstudio, le seul que graal-auth-helper admet. */
+    /** The user of the graal-runtime/rstudio image, the only one graal-auth-helper admits. */
     static final String RSTUDIO_USER = "graal";
-    /** Le compte unique de Grafana et de Zeppelin (authentification basique), posé par le gabarit. */
+    /** The single account of Grafana and Zeppelin (basic authentication), set by the template. */
     static final String TOOL_USER = "graal";
-    /** Le compte local de Metabase, amorcé par graal-api à la première ouverture. */
+    /** Metabase's local account, bootstrapped by graal-api on first opening. */
     static final String METABASE_EMAIL = "graal@workspace.invalid";
-    /** Superset : l'identité de l'utilisateur graal, crue SEULEMENT avec l'identifiant dérivé ({@link #CREDENTIAL_HEADER}). */
+    /**
+     * Superset: the identity of the graal user, believed ONLY with the derived credential
+     * ({@link #CREDENTIAL_HEADER}).
+     */
     static final String SUPERSET_USER_HEADER = "X-Graal-User";
     static final String CREDENTIAL_HEADER = "X-Graal-Tool-Credential";
-    /** Les cookies de session de RStudio Server. */
+    /** RStudio Server's session cookies. */
     private static final Set<String> RSTUDIO_COOKIES = Set.of("user-id", "user-list-id", "persist-auth",
             "rs-csrf-token", "csrf-token", "port-token");
-    /** Le cookie de session de Flask (Superset). */
+    /** Flask's session cookie (Superset). */
     private static final Set<String> SUPERSET_COOKIES = Set.of("session");
-    /** Les cookies de session de Metabase. */
+    /** Metabase's session cookies. */
     private static final Set<String> METABASE_COOKIES = Set.of("metabase.SESSION", "metabase.TIMEOUT", "metabase.DEVICE");
     static final long TICKET_SECONDS = 60;
     static final Duration SESSION_TTL = Duration.ofHours(1);
 
     private static final Pattern SESSION_PATH = Pattern.compile("^/api/w/([a-z0-9-]{1,63})/_session$");
     /**
-     * {@code content-length} n'y est PAS : ce n'est pas un en-tête de saut (RFC 9110 §7.6.1), et le corps est
-     * relayé octet pour octet. Le retirer faisait partir chaque écriture en {@code Transfer-Encoding: chunked},
-     * que le serveur HTTP de RStudio ne lit pas : toute commande R répondait « jsonrpc error 6 (Invalid
-     * json-rpc request) » (dev, 2026-10-16). Jupyter et code-server, eux, acceptaient le corps chunked.
+     * {@code content-length} is NOT in it: it is not a hop-by-hop header (RFC 9110 §7.6.1), and the body is
+     * relayed byte for byte. Removing it made every write go out as {@code Transfer-Encoding: chunked},
+     * which RStudio's HTTP server does not read: every R command answered "jsonrpc error 6 (Invalid
+     * json-rpc request)" (dev, 2026-10-16). Jupyter and code-server accepted the chunked body.
      */
     private static final Set<String> HOP_BY_HOP = Set.of("connection", "keep-alive", "proxy-authenticate",
             "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "host");
-    /** {@code x-graal-*} : l'identité et l'identifiant que SEUL graal-api pose (Superset), jamais ceux du navigateur. */
+    /** {@code x-graal-*}: the identity and the credential that ONLY graal-api sets (Superset), never the browser's. */
     private static final Set<String> NOT_FORWARDED = Set.of("authorization", "cookie", "x-tenant", "origin",
             "x-forwarded-host", "x-forwarded-proto", "x-forwarded-for", "forwarded",
             "x-graal-user", "x-graal-tool-credential");
@@ -144,26 +148,26 @@ public class WorkspaceProxyFilter implements WebFilter {
     private final WebClient client;
     private final WebSocketClient webSocketClient;
     private final WebSocketService webSocketService = new HandshakeWebSocketService();
-    /** Usage du jeton dans {@code s_system.single_use}. */
+    /** Use of the token in {@code s_system.single_use}. */
     static final String TICKET_PURPOSE = "workspace-ticket";
 
     /**
-     * Les tickets consommés, EN BASE (2026-10-03) : un ticket ne s'échange qu'une fois, quelle que soit
-     * la réplique. Avant, une {@code ConcurrentHashMap} par réplique : à deux répliques, le même ticket
-     * ouvrait une session sur chacune.
+     * The consumed tickets, IN THE DATABASE (2026-10-03): a ticket is only exchanged once, whatever
+     * the replica. Before, one {@code ConcurrentHashMap} per replica: with two replicas, the same ticket
+     * opened a session on each.
      */
     private final SingleUseRepositoryAdapter consumed;
     /**
-     * La dernière activité de l'espace (dette 58, arrêt sur inactivité) : signalée à chaque requête et
-     * chaque trame relayées, écrite au plus une fois par minute. Jamais attendue par le relais.
+     * The last activity of the workspace (debt 58, stop on inactivity): reported at every request and
+     * every frame relayed, written at most once per minute. Never waited for by the relay.
      */
     private final WorkspaceActivityInputPort activity;
     /**
-     * Le namespace où joindre l'espace : celui de son infrastructure (2026-10-26), inscrit dans le ticket SIGNÉ à
-     * son émission, puis dans la session. Absent (tests à la main) : {@code graal.run.namespace}, comme avant.
+     * The namespace where to reach the workspace: that of its infrastructure (2026-10-26), written in the SIGNED
+     * ticket when issued, then in the session. Absent (manual tests): {@code graal.run.namespace}, as before.
      */
     private graal.systems.system.port.RelayNamespacePort relayNamespaces;
-    /** L'adresse de la console, sans {@code /} final ; vide = pas de renvoi (401). */
+    /** The console address, without trailing {@code /}; empty = no redirect (401). */
     private String consoleUrl = "";
 
     public WorkspaceProxyFilter(WorkspaceKeys keys, TenantManagerInputPort tenants, WorkspaceManagerInputPort workspaces,
@@ -194,16 +198,16 @@ public class WorkspaceProxyFilter implements WebFilter {
         this.upstream = upstream;
         this.domain = WorkspaceHosts.normalize(domain);
         this.clock = clock;
-        // Pas de suivi des redirections : celles de l'outil (login, dossier) reviennent au navigateur.
+        // No redirect following: those of the tool (login, folder) come back to the browser.
         HttpClient http = HttpClient.create().followRedirect(false).responseTimeout(Duration.ofMinutes(5));
         this.client = WebClient.builder().clientConnector(new ReactorClientHttpConnector(http)).build();
         this.webSocketClient = new ReactorNettyWebSocketClient(HttpClient.create());
     }
 
     /**
-     * L'adresse de la console ({@code public.urls.console}, 2026-11-08) : une NAVIGATION sans session sur l'hôte
-     * d'un espace y est renvoyée ({@code /workspaces/<id>/open}), la console ouvre l'espace elle-même. Vide : 401,
-     * comme avant. Le locataire n'est jamais lu ici (l'hôte de l'espace n'authentifie personne).
+     * The console address ({@code public.urls.console}, 2026-11-08): a NAVIGATION without a session on the host
+     * of a workspace is redirected there ({@code /workspaces/<id>/open}), the console opens the workspace
+     * itself. Empty: 401, as before. The tenant is never read here (the workspace host authenticates nobody).
      */
     public void setConsoleUrl(String consoleUrl) {
         this.consoleUrl = StringUtils.removeEnd(StringUtils.trimToEmpty(consoleUrl), "/");
@@ -222,7 +226,7 @@ public class WorkspaceProxyFilter implements WebFilter {
             return serveWorkspace(exchange, workspaceId);
         }
         if (WorkspaceHosts.isUnderDomain(host, this.domain)) {
-            // a.b.<domaine>, ou un label invalide : routé ici par le wildcard, jamais vers graal-api.
+            // a.b.<domain>, or an invalid label: routed here by the wildcard, never to graal-api.
             return status(exchange, HttpStatus.NOT_FOUND, "not found");
         }
         String path = exchange.getRequest().getPath().pathWithinApplication().value();
@@ -236,7 +240,7 @@ public class WorkspaceProxyFilter implements WebFilter {
         return chain.filter(exchange);
     }
 
-    // --- 1. la session, sur l'hôte de l'application ------------------------------------------
+    // --- 1. the session, on the application host ------------------------------------------
 
     private Mono<Void> openSession(ServerWebExchange exchange, String workspaceId) {
         if (!this.keys.enabled() || this.domain.isEmpty()) {
@@ -253,7 +257,7 @@ public class WorkspaceProxyFilter implements WebFilter {
                 .switchIfEmpty(Mono.error(StandardErrorCodes.UNAUTHORIZED.wrapAsException()))
                 .flatMap(authentication -> this.tenants.findTenantById(tenantId)
                         .switchIfEmpty(Mono.error(StandardErrorCodes.UNAUTHORIZED.wrapAsException()))
-                        // /workspace/edit : ouvrir un espace, c'est y exécuter du code.
+                        // /workspace/edit: opening a workspace means executing code in it.
                         .flatMap(tenant -> this.workspaces.openWorkspace(tenant, workspaceId)
                                 .switchIfEmpty(Mono.error(StandardErrorCodes.UNAUTHORIZED.wrapAsException()))
                                 .flatMap(workspace -> ticket(exchange, tenant, workspace, AbstractRbacService.principalIdOf(authentication)))));
@@ -280,7 +284,7 @@ public class WorkspaceProxyFilter implements WebFilter {
         });
     }
 
-    // --- 2 et 3. l'hôte de l'espace ----------------------------------------------------------
+    // --- 2 and 3. the workspace host ----------------------------------------------------------
 
     private Mono<Void> serveWorkspace(ServerWebExchange exchange, String workspaceId) {
         if (!this.keys.enabled()) {
@@ -307,9 +311,9 @@ public class WorkspaceProxyFilter implements WebFilter {
         }
         touch(session);
         String origin = WorkspaceHosts.origin(workspaceId, this.domain);
-        // La page de connexion de l'outil n'est jamais montrée (ni son formulaire relayé). Elle n'apparaît
-        // qu'une fois la session de l'outil perdue (expiration, redémarrage du pod), et l'utilisateur y
-        // taperait un mot de passe : il rouvre l'espace depuis la console.
+        // The tool's login page is never shown (nor its form relayed). It only appears
+        // once the tool session is lost (expiration, pod restart), and the user would
+        // type a password into it: they reopen the workspace from the console.
         if (signInPage(session.type(), request.getMethod().name(), path)) {
             if (isNavigation(request) && !this.consoleUrl.isEmpty()) {
                 return toConsole(exchange, workspaceId);
@@ -323,10 +327,10 @@ public class WorkspaceProxyFilter implements WebFilter {
             }
             return relayWebSocket(exchange, session);
         }
-        // CSRF : les espaces partagent le SITE de la console et des autres espaces (SameSite ne les
-        // sépare pas), et Jupyter se croit authentifié par jeton (graal-api l'injecte), donc il saute
-        // son propre contrôle XSRF (RStudio garde le sien). Une écriture ne vient que de la page de
-        // l'espace.
+        // CSRF: the workspaces share the SITE of the console and of the other workspaces (SameSite does not
+        // separate them), and Jupyter believes itself authenticated by token (graal-api injects it), so it skips
+        // its own XSRF check (RStudio keeps its own). A write only comes from the page of
+        // the workspace.
         if (!SAFE_METHODS.contains(request.getMethod().name()) && !sameOriginWrite(request, origin)) {
             return status(exchange, HttpStatus.FORBIDDEN, "cross-origin request refused");
         }
@@ -335,7 +339,7 @@ public class WorkspaceProxyFilter implements WebFilter {
 
     private Mono<Void> exchangeTicket(ServerWebExchange exchange, String workspaceId) {
         ServerHttpResponse response = exchange.getResponse();
-        // Le ticket est dans l'URL : il ne doit fuir ni par le Referer, ni par un cache.
+        // The ticket is in the URL: it must leak neither through the Referer nor through a cache.
         response.getHeaders().set("Referrer-Policy", "no-referrer");
         response.getHeaders().setCacheControl("no-store");
         long now = this.clock.instant().getEpochSecond();
@@ -361,7 +365,7 @@ public class WorkspaceProxyFilter implements WebFilter {
                 ticket.type(), ticket.userId(), expiresAt).withNamespace(ticket.namespace()));
         Mono<List<String>> toolCookies = switch (ticket.type()) {
             case "rstudio" -> rstudioSignIn(ticket, exchange.getRequest());
-            // Défense en profondeur, comme RStudio : l'outil DOIT refuser sans identifiant et l'accepter avec.
+            // Defense in depth, like RStudio: the tool MUST refuse without a credential and accept with it.
             case "grafana" -> basicAuthRequired(ticket, "/api/user").then(Mono.fromSupplier(List::<String>of));
             case "zeppelin" -> basicAuthRequired(ticket, "/api/security/ticket").then(Mono.fromSupplier(List::<String>of));
             case "superset" -> supersetSignIn(ticket);
@@ -374,7 +378,7 @@ public class WorkspaceProxyFilter implements WebFilter {
                     return openWith(response, value);
                 })
                 .onErrorResume(e -> {
-                    log.warn("espace {} : ouverture de la session de l'outil impossible : {}", workspaceId, e.toString());
+                    log.warn("workspace {}: unable to open the tool session: {}", workspaceId, e.toString());
                     return status(exchange, HttpStatus.BAD_GATEWAY, "workspace not reachable: is it started?");
                 });
     }
@@ -392,9 +396,12 @@ public class WorkspaceProxyFilter implements WebFilter {
         return response.setComplete();
     }
 
-    // --- le relais HTTP ----------------------------------------------------------------------
+    // --- the HTTP relay ----------------------------------------------------------------------
 
-    /** L'adresse de l'espace dans le cluster : son Service, dans le namespace de son infrastructure (signé dans la session). */
+    /**
+     * The address of the workspace in the cluster: its Service, in the namespace of its infrastructure (signed in
+     * the session).
+     */
     URI upstream(WorkspaceKeys.Session session, ServerHttpRequest request, boolean webSocket) {
         String base = upstreamBase(session);
         String query = request.getURI().getRawQuery();
@@ -410,27 +417,27 @@ public class WorkspaceProxyFilter implements WebFilter {
     }
 
     /**
-     * RStudio Server n'accepte qu'une connexion par formulaire (graal-auth-helper vérifie
-     * l'identifiant dérivé) : graal-api la fait à la place du navigateur, au moment de l'échange du
-     * ticket, et rend les cookies de session de RStudio, sans {@code Domain}, sur l'hôte de l'espace.
-     * Le formulaire exige le jeton CSRF que pose la page de connexion.
+     * RStudio Server only accepts a form login (graal-auth-helper checks the
+     * derived credential): graal-api performs it in place of the browser, at the time of the ticket
+     * exchange, and returns RStudio's session cookies, without {@code Domain}, on the workspace host.
+     * The form requires the CSRF token set by the login page.
      */
     Mono<List<String>> rstudioSignIn(WorkspaceKeys.Session ticket, ServerHttpRequest request) {
         String base = upstreamBase(ticket);
         String host = URI.create(WorkspaceHosts.origin(ticket.workspaceId(), this.domain)).getHost();
-        // RStudio renvoie un client qu'il ne reconnaît pas comme navigateur vers une page d'erreur.
+        // RStudio redirects a client it does not recognize as a browser to an error page.
         String agent = StringUtils.defaultIfBlank(request.getHeaders().getFirst(HttpHeaders.USER_AGENT),
                 "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36");
         String credential = this.keys.toolCredential(ticket.type(), ticket.workspaceId());
-        // Défense en profondeur : sans session, RStudio DOIT renvoyer vers sa connexion. Une image
-        // antérieure (--auth-none) servirait sans authentification : on refuse de l'ouvrir.
+        // Defense in depth: without a session, RStudio MUST redirect to its login. An older
+        // image (--auth-none) would serve without authentication: we refuse to open it.
         Mono<Void> authRequired = this.client.get().uri(URI.create(base + "/"))
                 .header(HttpHeaders.HOST, host).header(HttpHeaders.USER_AGENT, agent)
                 .exchangeToMono(root -> {
                     String location = StringUtils.defaultString(root.headers().asHttpHeaders().getFirst(HttpHeaders.LOCATION));
                     boolean required = root.statusCode().is3xxRedirection() && location.contains("auth-sign-in");
                     return root.releaseBody().then(required ? Mono.<Void>empty()
-                            : Mono.error(new IllegalStateException("RStudio sert sans authentification : image antérieure à l'ADR 0028 ?")));
+                            : Mono.error(new IllegalStateException("RStudio serves without authentication: image older than ADR 0028?")));
                 });
         return authRequired.then(this.client.get().uri(URI.create(base + "/auth-sign-in?appUri=%2F"))
                 .header(HttpHeaders.HOST, host).header(HttpHeaders.USER_AGENT, agent)
@@ -438,7 +445,7 @@ public class WorkspaceProxyFilter implements WebFilter {
                     ResponseCookie csrf = page.cookies().getFirst("rs-csrf-token");
                     return page.releaseBody().then(Mono.justOrEmpty(csrf));
                 })
-                .switchIfEmpty(Mono.error(new IllegalStateException("RStudio : pas de jeton CSRF sur la page de connexion")))
+                .switchIfEmpty(Mono.error(new IllegalStateException("RStudio: no CSRF token on the login page")))
                 .flatMap(csrf -> this.client.post().uri(URI.create(base + "/auth-do-sign-in"))
                         .header(HttpHeaders.HOST, host).header(HttpHeaders.USER_AGENT, agent)
                         .cookie("rs-csrf-token", csrf.getValue())
@@ -452,7 +459,7 @@ public class WorkspaceProxyFilter implements WebFilter {
                             List<String> cookies = signedIn.headers().header(HttpHeaders.SET_COOKIE);
                             if (location.contains("error=") || location.contains("auth-sign-in") || cookies.isEmpty()) {
                                 return signedIn.releaseBody().then(Mono.<List<String>>error(
-                                        new IllegalStateException("RStudio : connexion refusée")));
+                                        new IllegalStateException("RStudio: login refused")));
                             }
                             List<String> kept = new ArrayList<>();
                             cookies.forEach(c -> {
@@ -465,7 +472,7 @@ public class WorkspaceProxyFilter implements WebFilter {
                         })));
     }
 
-    /** L'hôte PUBLIC de l'espace, celui que l'outil doit croire servir. */
+    /** The PUBLIC host of the workspace, the one the tool must believe it serves. */
     private String publicHost(WorkspaceKeys.Session session) {
         return URI.create(WorkspaceHosts.origin(session.workspaceId(), this.domain)).getHost();
     }
@@ -475,36 +482,36 @@ public class WorkspaceProxyFilter implements WebFilter {
     }
 
     /**
-     * Grafana et Zeppelin (authentification basique) : sur {@code probe}, l'outil doit répondre 401 SANS
-     * identifiant (sinon il sert sans authentification : image ou configuration dérivée, on n'ouvre pas)
-     * et 2xx AVEC l'identifiant dérivé (sinon le navigateur ne verrait que des 401).
+     * Grafana and Zeppelin (basic authentication): on {@code probe}, the tool must answer 401 WITHOUT
+     * a credential (otherwise it serves without authentication: image or configuration drift, we do not open)
+     * and 2xx WITH the derived credential (otherwise the browser would only see 401s).
      */
     Mono<Void> basicAuthRequired(WorkspaceKeys.Session ticket, String probe) {
         URI uri = URI.create(upstreamBase(ticket) + probe);
         String host = publicHost(ticket);
         Mono<Void> refusedWithout = this.client.get().uri(uri).header(HttpHeaders.HOST, host)
                 .exchangeToMono(r -> r.releaseBody().then(r.statusCode().value() == 401 ? Mono.<Void>empty()
-                        : Mono.error(new IllegalStateException(ticket.type() + " sert sans authentification (" + r.statusCode() + ")"))));
+                        : Mono.error(new IllegalStateException(ticket.type() + " serves without authentication (" + r.statusCode() + ")"))));
         Mono<Void> acceptedWith = this.client.get().uri(uri).header(HttpHeaders.HOST, host)
                 .header(HttpHeaders.AUTHORIZATION, basic(TOOL_USER, this.keys.toolCredential(ticket.type(), ticket.workspaceId())))
                 .exchangeToMono(r -> r.releaseBody().then(r.statusCode().is2xxSuccessful() ? Mono.<Void>empty()
-                        : Mono.error(new IllegalStateException(ticket.type() + " refuse l'identifiant dérivé (" + r.statusCode() + ")"))));
+                        : Mono.error(new IllegalStateException(ticket.type() + " refuses the derived credential (" + r.statusCode() + ")"))));
         return refusedWithout.then(acceptedWith);
     }
 
     /**
-     * Superset (AUTH_REMOTE_USER, gardé par l'identifiant dérivé) : sans en-tête, {@code /api/v1/me/} DOIT
-     * répondre 401 ; graal-api ouvre ensuite la session à la place du navigateur ({@code /login/} avec
-     * l'identité et l'identifiant), vérifie qu'elle vaut ({@code /api/v1/me/} 200) et rend le cookie de
-     * session de Flask, sans {@code Domain}. Les requêtes suivantes portent encore l'identité et
-     * l'identifiant : une session perdue se rouvre seule, sans formulaire.
+     * Superset (AUTH_REMOTE_USER, guarded by the derived credential): without a header, {@code /api/v1/me/} MUST
+     * answer 401; graal-api then opens the session in place of the browser ({@code /login/} with
+     * the identity and the credential), checks that it holds ({@code /api/v1/me/} 200) and returns Flask's
+     * session cookie, without {@code Domain}. The following requests still carry the identity and
+     * the credential: a lost session reopens on its own, without a form.
      */
     Mono<List<String>> supersetSignIn(WorkspaceKeys.Session ticket) {
         String base = upstreamBase(ticket);
         String host = publicHost(ticket);
         Mono<Void> authRequired = this.client.get().uri(URI.create(base + "/api/v1/me/")).header(HttpHeaders.HOST, host)
                 .exchangeToMono(r -> r.releaseBody().then(r.statusCode().value() == 401 ? Mono.<Void>empty()
-                        : Mono.error(new IllegalStateException("Superset sert sans authentification (" + r.statusCode() + ")"))));
+                        : Mono.error(new IllegalStateException("Superset serves without authentication (" + r.statusCode() + ")"))));
         return authRequired.then(this.client.get().uri(URI.create(base + "/login/"))
                         .header(HttpHeaders.HOST, host).header("X-Forwarded-Proto", "https")
                         .header(SUPERSET_USER_HEADER, supersetUser(ticket))
@@ -514,27 +521,27 @@ public class WorkspaceProxyFilter implements WebFilter {
                     String session = cookies.stream().map(c -> c.split(";", 2)[0]).filter(c -> c.startsWith("session="))
                             .reduce((first, last) -> last).orElse(null);
                     if (session == null) {
-                        return Mono.error(new IllegalStateException("Superset : pas de cookie de session"));
+                        return Mono.error(new IllegalStateException("Superset: no session cookie"));
                     }
                     return this.client.get().uri(URI.create(base + "/api/v1/me/")).header(HttpHeaders.HOST, host)
                             .header(HttpHeaders.COOKIE, session)
                             .exchangeToMono(me -> me.releaseBody().then(me.statusCode().is2xxSuccessful() ? Mono.just(cookies)
-                                    : Mono.<List<String>>error(new IllegalStateException("Superset : connexion refusée (" + me.statusCode() + ")"))));
+                                    : Mono.<List<String>>error(new IllegalStateException("Superset: login refused (" + me.statusCode() + ")"))));
                 });
     }
 
-    /** L'utilisateur Superset : celui de graal qui ouvre l'espace (un identifiant, jamais vide). */
+    /** The Superset user: the graal user opening the workspace (an identifier, never empty). */
     static String supersetUser(WorkspaceKeys.Session session) {
         return StringUtils.defaultIfBlank(session.userId(), TOOL_USER);
     }
 
     /**
-     * Metabase OSS : ni en-tête d'identité, ni SSO (payant). Un compte local, {@value #METABASE_EMAIL},
-     * dont le mot de passe est l'identifiant dérivé : graal-api l'AMORCE à la première ouverture
-     * ({@code /api/setup}, tant que Metabase n'a aucun utilisateur), puis ouvre une session
-     * ({@code /api/session}) à chaque échange de ticket et rend ses cookies, sans {@code Domain}.
-     * Sans session, {@code /api/user/current} DOIT répondre 401. Un Metabase amorcé par quelqu'un
-     * d'autre refuse la connexion : 502, aucun cookie.
+     * Metabase OSS: no identity header, no SSO (paid). A local account, {@value #METABASE_EMAIL},
+     * whose password is the derived credential: graal-api BOOTSTRAPS it on first opening
+     * ({@code /api/setup}, as long as Metabase has no user), then opens a session
+     * ({@code /api/session}) at each ticket exchange and returns its cookies, without {@code Domain}.
+     * Without a session, {@code /api/user/current} MUST answer 401. A Metabase bootstrapped by someone
+     * else refuses the login: 502, no cookie.
      */
     Mono<List<String>> metabaseSignIn(WorkspaceKeys.Session ticket) {
         String base = upstreamBase(ticket);
@@ -542,7 +549,7 @@ public class WorkspaceProxyFilter implements WebFilter {
         String credential = this.keys.toolCredential(ticket.type(), ticket.workspaceId());
         Mono<Void> authRequired = this.client.get().uri(URI.create(base + "/api/user/current")).header(HttpHeaders.HOST, host)
                 .exchangeToMono(r -> r.releaseBody().then(r.statusCode().value() == 401 ? Mono.<Void>empty()
-                        : Mono.error(new IllegalStateException("Metabase sert sans authentification (" + r.statusCode() + ")"))));
+                        : Mono.error(new IllegalStateException("Metabase serves without authentication (" + r.statusCode() + ")"))));
         Mono<Void> setUp = this.client.get().uri(URI.create(base + "/api/session/properties")).header(HttpHeaders.HOST, host)
                 .retrieve().bodyToMono(Map.class)
                 .flatMap(properties -> {
@@ -551,7 +558,7 @@ public class WorkspaceProxyFilter implements WebFilter {
                     }
                     Object token = properties.get("setup-token");
                     if (!(token instanceof String setupToken) || setupToken.isBlank()) {
-                        return Mono.<Void>error(new IllegalStateException("Metabase : ni utilisateur ni jeton d'amorçage"));
+                        return Mono.<Void>error(new IllegalStateException("Metabase: no user and no setup token"));
                     }
                     Map<String, Object> body = Map.of(
                             "token", setupToken,
@@ -561,7 +568,7 @@ public class WorkspaceProxyFilter implements WebFilter {
                     return this.client.post().uri(URI.create(base + "/api/setup")).header(HttpHeaders.HOST, host)
                             .header("X-Forwarded-Proto", "https").contentType(MediaType.APPLICATION_JSON).bodyValue(body)
                             .exchangeToMono(r -> r.releaseBody().then(r.statusCode().is2xxSuccessful() ? Mono.<Void>empty()
-                                    : Mono.error(new IllegalStateException("Metabase : amorçage refusé (" + r.statusCode() + ")"))));
+                                    : Mono.error(new IllegalStateException("Metabase: setup refused (" + r.statusCode() + ")"))));
                 });
         Mono<List<String>> signIn = this.client.post().uri(URI.create(base + "/api/session")).header(HttpHeaders.HOST, host)
                 .header("X-Forwarded-Proto", "https").contentType(MediaType.APPLICATION_JSON)
@@ -570,12 +577,15 @@ public class WorkspaceProxyFilter implements WebFilter {
                     List<String> cookies = toolSetCookies(ticket.type(), r.headers().header(HttpHeaders.SET_COOKIE));
                     boolean ok = r.statusCode().is2xxSuccessful() && cookies.stream().anyMatch(c -> c.startsWith("metabase.SESSION="));
                     return r.releaseBody().then(ok ? Mono.just(cookies)
-                            : Mono.<List<String>>error(new IllegalStateException("Metabase : connexion refusée (" + r.statusCode() + ")")));
+                            : Mono.<List<String>>error(new IllegalStateException("Metabase: login refused (" + r.statusCode() + ")")));
                 });
         return authRequired.then(setUp).then(signIn);
     }
 
-    /** Les {@code Set-Cookie} d'une connexion ouverte par graal-api : ceux de l'outil seulement, réécrits (sans {@code Domain}). */
+    /**
+     * The {@code Set-Cookie} of a session opened by graal-api: those of the tool only, rewritten (without
+     * {@code Domain}).
+     */
     static List<String> toolSetCookies(String type, List<String> setCookies) {
         List<String> kept = new ArrayList<>();
         for (String cookie : setCookies) {
@@ -589,10 +599,10 @@ public class WorkspaceProxyFilter implements WebFilter {
     }
 
     /**
-     * Les chemins de CONNEXION de l'outil, jamais relayés (401, « rouvrir depuis la console ») : on n'y tape
-     * pas de mot de passe. Grafana : {@code /login} ; Zeppelin : {@code /api/login} (connexion et
-     * déconnexion) ; Metabase : ses pages de connexion et d'amorçage, l'amorçage et la connexion par mot de
-     * passe de son API ; RStudio : {@code /auth-sign-in}. Superset n'a pas de formulaire (AUTH_REMOTE_USER).
+     * The LOGIN paths of the tool, never relayed (401, "reopen from the console"): no password is typed
+     * there. Grafana: {@code /login}; Zeppelin: {@code /api/login} (login and logout); Metabase: its login and
+     * setup pages, the setup and the password login of its API; RStudio: {@code /auth-sign-in}. Superset has no
+     * form (AUTH_REMOTE_USER).
      */
     static boolean signInPage(String type, String method, String path) {
         return switch (type) {
@@ -607,7 +617,7 @@ public class WorkspaceProxyFilter implements WebFilter {
         };
     }
 
-    /** Les en-têtes envoyés à l'outil : ceux du navigateur, moins graal, plus l'identifiant dérivé. */
+    /** The headers sent to the tool: the browser's, minus graal, plus the derived credential. */
     HttpHeaders upstreamHeaders(ServerHttpRequest request, WorkspaceKeys.Session session) {
         HttpHeaders headers = new HttpHeaders();
         request.getHeaders().forEach((name, values) -> {
@@ -616,8 +626,8 @@ public class WorkspaceProxyFilter implements WebFilter {
                 headers.addAll(name, values);
             }
         });
-        // Les seuls cookies de l'OUTIL (liste blanche par type) : ni celui de graal, ni ceux qu'un
-        // autre espace ou la console poseraient au domaine parent.
+        // Only the TOOL's cookies (allowlist per type): neither graal's, nor those that another
+        // workspace or the console would set on the parent domain.
         StringBuilder cookies = new StringBuilder();
         request.getCookies().forEach((name, values) -> {
             if (toolCookie(session.type(), name)) {
@@ -633,21 +643,21 @@ public class WorkspaceProxyFilter implements WebFilter {
                 headers.set(SUPERSET_USER_HEADER, supersetUser(session));
                 headers.set(CREDENTIAL_HEADER, credential);
             }
-            // rstudio, metabase : rien à injecter, la session de l'outil ouverte à l'échange du ticket est dans ses cookies.
+            // rstudio, metabase: nothing to inject, the tool session opened at the ticket exchange is in its cookies.
             default -> {
             }
         }
         if (!cookies.isEmpty()) {
             headers.set(HttpHeaders.COOKIE, cookies.toString());
         }
-        // L'outil compare l'origine du navigateur à l'hôte qu'il croit servir : l'hôte PUBLIC de
-        // l'espace, fixé par la configuration, jamais celui que le client prétend.
+        // The tool compares the browser's origin with the host it believes it serves: the PUBLIC host of
+        // the workspace, set by the configuration, never the one the client claims.
         String origin = WorkspaceHosts.origin(session.workspaceId(), this.domain);
         String host = URI.create(origin).getHost();
         headers.set(HttpHeaders.HOST, host);
         headers.set("X-Forwarded-Host", host);
         headers.set("X-Forwarded-Proto", "https");
-        // L'Origin n'est transmise que si c'est déjà celle de l'espace : jamais blanchie.
+        // The Origin is only forwarded if it is already that of the workspace: never laundered.
         if (origin.equalsIgnoreCase(request.getHeaders().getOrigin())) {
             headers.set(HttpHeaders.ORIGIN, origin);
         }
@@ -655,9 +665,9 @@ public class WorkspaceProxyFilter implements WebFilter {
     }
 
     /**
-     * Les cookies que l'outil pose et relit : {@code _xsrf} et {@code username-*} pour Jupyter, ceux de session
-     * pour RStudio, Superset ({@code session}) et Metabase ({@code metabase.*}), {@code vscode-*} pour
-     * code-server ; AUCUN pour Grafana et Zeppelin, authentifiés à chaque requête.
+     * The cookies the tool sets and reads back: {@code _xsrf} and {@code username-*} for Jupyter, session ones
+     * for RStudio, Superset ({@code session}) and Metabase ({@code metabase.*}), {@code vscode-*} for
+     * code-server; NONE for Grafana and Zeppelin, authenticated at every request.
      */
     static boolean toolCookie(String type, String name) {
         return switch (type) {
@@ -670,7 +680,10 @@ public class WorkspaceProxyFilter implements WebFilter {
         };
     }
 
-    /** Une écriture : {@code Sec-Fetch-Site} doit être {@code same-origin}, et l'{@code Origin}, si présente, celle de l'espace. */
+    /**
+     * A write: {@code Sec-Fetch-Site} must be {@code same-origin}, and the {@code Origin}, if present, that of
+     * the workspace.
+     */
     static boolean sameOriginWrite(ServerHttpRequest request, String origin) {
         String site = request.getHeaders().getFirst("Sec-Fetch-Site");
         if (site != null && !"same-origin".equalsIgnoreCase(site)) {
@@ -699,22 +712,22 @@ public class WorkspaceProxyFilter implements WebFilter {
                     return response.writeWith(upstreamResponse.bodyToFlux(DataBuffer.class));
                 })
                 .onErrorResume(e -> !response.isCommitted(), e -> {
-                    log.warn("espace {} : relais impossible : {}", session.workspaceId(), e.toString());
+                    log.warn("workspace {}: relay impossible: {}", session.workspaceId(), e.toString());
                     return status(exchange, HttpStatus.BAD_GATEWAY, "workspace not reachable: is it started?");
                 });
     }
 
     /**
-     * Les en-têtes de l'outil, filtrés : ni hop-by-hop, ni {@code Access-Control-*} ; un
-     * {@code Set-Cookie} perd son {@code Domain} (il reste sur l'hôte de l'espace), et un cookie qui
-     * se ferait passer pour celui de graal est retiré.
+     * The tool's headers, filtered: no hop-by-hop, no {@code Access-Control-*}; a
+     * {@code Set-Cookie} loses its {@code Domain} (it stays on the workspace host), and a cookie that
+     * would pass itself off as graal's is removed.
      */
     static void copyResponseHeaders(HttpHeaders from, HttpHeaders to) {
         from.forEach((name, values) -> {
             String lower = name.toLowerCase(Locale.ROOT);
-            // Réponse : content-length reste retiré, comme avant — le corps est réécrit en flux par graal-api.
-            // www-authenticate : le navigateur ouvrirait sa boîte de connexion (Zeppelin répond 401 « Basic ») ; on
-            // n'y tape jamais de mot de passe, et graal-api retire de toute façon l'Authorization du navigateur.
+            // Response: content-length stays removed, as before — the body is rewritten as a stream by graal-api.
+            // www-authenticate: the browser would open its login box (Zeppelin answers 401 "Basic"); no
+            // password is ever typed into it, and graal-api removes the browser's Authorization anyway.
             if (HOP_BY_HOP.contains(lower) || lower.equals("content-length") || lower.startsWith("access-control-")
                     || lower.startsWith("x-accel-") || lower.equals("www-authenticate")) {
                 return;
@@ -734,8 +747,8 @@ public class WorkspaceProxyFilter implements WebFilter {
             }
             to.put(name, values);
         });
-        // L'outil se sert de cadres de MÊME origine (webviews de code-server) : sans cet en-tête,
-        // Spring Security poserait DENY.
+        // The tool uses SAME-origin frames (code-server webviews): without this header,
+        // Spring Security would set DENY.
         if (!to.containsHeader("X-Frame-Options")) {
             to.set("X-Frame-Options", "SAMEORIGIN");
         }
@@ -758,7 +771,7 @@ public class WorkspaceProxyFilter implements WebFilter {
         return out.toString();
     }
 
-    // --- le relais WebSocket -----------------------------------------------------------------
+    // --- the WebSocket relay -----------------------------------------------------------------
 
     private Mono<Void> relayWebSocket(ServerWebExchange exchange, WorkspaceKeys.Session session) {
         URI uri;
@@ -768,10 +781,10 @@ public class WorkspaceProxyFilter implements WebFilter {
             return status(exchange, HttpStatus.BAD_REQUEST, "bad request");
         }
         HttpHeaders headers = upstreamHeaders(exchange.getRequest(), session);
-        // Un WebSocket ne survit pas à sa session : il est fermé à son expiration.
+        // A WebSocket does not outlive its session: it is closed when the session expires.
         Duration left = Duration.ofSeconds(Math.max(0, session.expiresAt() - this.clock.instant().getEpochSecond()));
         WebSocketHandler handler = browser -> this.webSocketClient.execute(uri, headers, workspace -> {
-            // Une trame du navigateur (frappe, exécution d'une cellule) est une activité ; ping et pong n'en sont pas.
+            // A frame from the browser (keystroke, execution of a cell) is an activity; ping and pong are not.
             Mono<Void> toWorkspace = workspace.send(browser.receive()
                     .doOnNext(m -> {
                         if (m.getType() == WebSocketMessage.Type.TEXT || m.getType() == WebSocketMessage.Type.BINARY) {
@@ -799,24 +812,24 @@ public class WorkspaceProxyFilter implements WebFilter {
         };
     }
 
-    // --- outillage ---------------------------------------------------------------------------
+    // --- tooling ---------------------------------------------------------------------------
 
-    /** Signale l'activité sans l'attendre ni la laisser échouer le relais. */
+    /** Reports the activity without waiting for it or letting it make the relay fail. */
     private void touch(WorkspaceKeys.Session session) {
         try {
             this.activity.touch(session.tenantId(), session.workspaceId())
                     .onErrorResume(e -> Mono.empty())
                     .subscribe();
         } catch (RuntimeException e) {
-            // Port coupé (501) ou défaut de l'adaptateur : l'espace reste servi, seule la trace manque.
-            log.debug("espace {} : activité non signalée : {}", session.workspaceId(), e.toString());
+            // Port switched off (501) or adapter fault: the workspace stays served, only the trace is missing.
+            log.debug("workspace {}: activity not reported: {}", session.workspaceId(), e.toString());
         }
     }
 
     /**
-     * Une navigation de navigateur (barre d'adresse, lien, signet) : GET ou HEAD, {@code Accept} avec
-     * {@code text/html}, pas un WebSocket, et — quand le navigateur les envoie — {@code Sec-Fetch-Mode: navigate}
-     * et {@code Sec-Fetch-Dest: document}. Un appel de l'outil (XHR, fetch, iframe) garde son 401 JSON.
+     * A browser navigation (address bar, link, bookmark): GET or HEAD, {@code Accept} with
+     * {@code text/html}, not a WebSocket, and — when the browser sends them — {@code Sec-Fetch-Mode: navigate}
+     * and {@code Sec-Fetch-Dest: document}. A call from the tool (XHR, fetch, iframe) keeps its JSON 401.
      */
     static boolean isNavigation(ServerHttpRequest request) {
         String method = request.getMethod().name();
@@ -833,7 +846,10 @@ public class WorkspaceProxyFilter implements WebFilter {
         return accept.contains("text/html");
     }
 
-    /** 303 vers la page de la console qui ouvre l'espace ; l'identifiant vient de l'hôte (label DNS déjà validé). */
+    /**
+     * 303 to the console page that opens the workspace; the identifier comes from the host (DNS label already
+     * validated).
+     */
     private Mono<Void> toConsole(ServerWebExchange exchange, String workspaceId) {
         ServerHttpResponse response = exchange.getResponse();
         response.setStatusCode(HttpStatus.SEE_OTHER);

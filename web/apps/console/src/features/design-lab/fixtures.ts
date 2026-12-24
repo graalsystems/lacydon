@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Données fictives du design-lab (tenant `energie-demo`, projet `conso-energie`).
- * Personnes, domaines et jetons sont inventés ; aucun identifiant réel.
- * Horloge figée (NOW) pour des captures déterministes.
+ * Fictitious data of the design lab (tenant `energie-demo`, project `conso-energie`).
+ * People, domains and tokens are invented; no real identifier.
+ * Frozen clock (NOW) for deterministic captures.
  */
 import type { LogLine } from '@/components/patterns/log-viewer/log-viewer';
 import type { PaletteRecent } from '@/components/shell/command-palette';
@@ -23,7 +23,7 @@ export const MCP_URL = 'https://mcp.graal.systems/mcp';
 
 export const TENANTS: Tenant[] = [
   { id: 'energie-demo', name: 'energie-demo', realm: 'energie-demo' },
-  { id: 'collectivite-nord', name: 'collectivite-nord', realm: 'collectivite-nord' },
+  { id: 'northern-council', name: 'northern-council', realm: 'northern-council' },
   // Realm `admin` = tenant `graal-admin` en base (dev/keycloak/README.md §1).
   { id: 'graal-admin', name: 'graal-admin', realm: 'admin' },
 ];
@@ -75,7 +75,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'job_4b91',
-    name: 'temperatures-regionales',
+    name: 'regional-temperatures',
     type: 'python',
     status: 'running',
     lastRunNumber: 1127,
@@ -97,7 +97,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'job_2e44',
-    name: 'pipeline-qualite-donnees',
+    name: 'data-quality-pipeline',
     type: 'lowcode',
     status: 'succeeded',
     lastRunNumber: 842,
@@ -119,7 +119,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'job_5f6a',
-    name: 'features-hebdomadaires',
+    name: 'weekly-features',
     type: 'spark',
     status: 'queued',
     lastRunNumber: 47,
@@ -130,7 +130,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'job_0d28',
-    name: 'agregation-mensuelle',
+    name: 'monthly-aggregation',
     type: 'lowcode',
     status: 'succeeded',
     lastRunNumber: 19,
@@ -152,7 +152,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'job_e81f',
-    name: 'prevision-j-plus-1',
+    name: 'day-ahead-forecast',
     type: 'python',
     status: 'succeeded',
     lastRunNumber: 366,
@@ -163,7 +163,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'job_3aa9',
-    name: 'rafraichir-catalogue-trino',
+    name: 'trino-catalog-refresh',
     type: 'bash',
     status: 'succeeded',
     lastRunNumber: 1_542,
@@ -174,7 +174,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'job_6d7c',
-    name: 'nettoyage-donnees-brutes',
+    name: 'raw-data-cleanup',
     type: 'bash',
     status: 'cancelled',
     lastRunNumber: 88,
@@ -196,7 +196,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'job_7e1d',
-    name: 'sync-donnees-ouvertes',
+    name: 'open-data-sync',
     type: 'python',
     status: 'succeeded',
     lastRunNumber: 730,
@@ -207,7 +207,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'job_f90a',
-    name: 'bilan-sites-industriels',
+    name: 'industrial-sites-review',
     type: 'lowcode',
     status: 'succeeded',
     lastRunNumber: 63,
@@ -218,7 +218,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'job_12c8',
-    name: 'purge-artefacts-temporaires',
+    name: 'temporary-artifacts-purge',
     type: 'bash',
     status: 'skipped',
     lastRunNumber: 402,
@@ -229,7 +229,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'job_d4e6',
-    name: 'modele-pointe-hivernale',
+    name: 'winter-peak-model',
     type: 'python',
     status: 'succeeded',
     lastRunNumber: 12,
@@ -240,7 +240,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'job_a5b0',
-    name: 'tableau-bord-regions',
+    name: 'regions-dashboard',
     type: 'lowcode',
     status: 'succeeded',
     lastRunNumber: 256,
@@ -251,7 +251,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'job_8c3d',
-    name: 'controle-coherence-reseau',
+    name: 'grid-consistency-check',
     type: 'python',
     status: 'pending',
     lastRunNumber: 91,
@@ -262,7 +262,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'job_0b7f',
-    name: 'enrichissement-meteo',
+    name: 'weather-enrichment',
     type: 'spark',
     status: 'succeeded',
     lastRunNumber: 540,
@@ -273,7 +273,7 @@ export const JOBS: Job[] = [
   },
   {
     id: 'job_e2a1',
-    name: 'export-indicateurs-publics',
+    name: 'public-indicators-export',
     type: 'python',
     status: 'succeeded',
     lastRunNumber: 77,
@@ -295,7 +295,7 @@ export const RUN: Run = {
   startedAt: ago(252),
   elapsedSec: 252,
   image: 'graal-runtime/spark-py:3.5',
-  resources: '4 vCPU · 8 Gio',
+  resources: '4 vCPU · 8 GiB',
   instanceType: 'standard-4',
   attempt: '1 / 3',
   schedule: '0 6 * * *',
@@ -325,7 +325,7 @@ export const AGENTS: AgentConnection[] = [
   },
   {
     id: 'agt_3',
-    name: 'Agent qualité',
+    name: 'Quality agent',
     client: 'mcp-client',
     owner: 'Inès Moreau',
     tokenHint: 'agt_…07bd',
@@ -356,7 +356,7 @@ export const NOTIFICATIONS: AppNotification[] = [
   {
     id: 'n1',
     kind: 'agent',
-    title: 'Claude Code a lancé conso-regionale-daily',
+    title: 'Claude Code started conso-regionale-daily',
     detail: 'run #1284 · via MCP',
     at: ago(252),
     unread: true,
@@ -364,7 +364,7 @@ export const NOTIFICATIONS: AppNotification[] = [
   {
     id: 'n2',
     kind: 'failure',
-    title: 'regression-conso-temperature a échoué',
+    title: 'regression-conso-temperature failed',
     detail: 'run #58 · ModuleNotFoundError: statsmodels',
     at: ago(1_980),
     unread: true,
@@ -372,7 +372,7 @@ export const NOTIFICATIONS: AppNotification[] = [
   {
     id: 'n3',
     kind: 'warning',
-    title: 'Quota CPU du projet à 82 %',
+    title: 'Project CPU quota at 82%',
     detail: 'conso-energie · 13 / 16 vCPU',
     at: ago(3_000),
     unread: true,
@@ -380,7 +380,7 @@ export const NOTIFICATIONS: AppNotification[] = [
   {
     id: 'n4',
     kind: 'success',
-    title: 'pipeline-qualite-donnees a réussi',
+    title: 'data-quality-pipeline succeeded',
     detail: 'run #842 · 3 min 8 s',
     at: ago(3_300),
     unread: false,
@@ -394,7 +394,7 @@ export const RECENT: PaletteRecent[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Logs : ~2 000 lignes déterministes (Spark + Python), couleurs ANSI par niveau.
+// Logs: ~2,000 deterministic lines (Spark + Python), ANSI colors by level.
 // ---------------------------------------------------------------------------
 
 const ESC = '\u001b';
@@ -431,18 +431,14 @@ export function generateLogs(count = 2_048, seed = 1284): LogLine[] {
   push(
     'INFO',
     'graal.runner',
-    `Démarrage du run #1284 · job ${c('1', 'conso-regionale-daily')} · image graal-runtime/spark-py:3.5`,
+    `Starting run #1284 · job ${c('1', 'conso-regionale-daily')} · image graal-runtime/spark-py:3.5`,
   );
   push(
     'INFO',
     'graal.runner',
-    'Pod conso-regionale-daily-1284-driver planifié sur graal-run (PSA restricted, uid 10001)',
+    'Pod conso-regionale-daily-1284-driver scheduled on graal-run (PSA restricted, uid 10001)',
   );
-  push(
-    'INFO',
-    'graal.secrets',
-    '3 secrets montés en lecture seule : S3_ACCESS_KEY, S3_SECRET_KEY, TRINO_PASSWORD',
-  );
+  push('INFO', 'graal.secrets', '3 secrets mounted read-only: S3_ACCESS_KEY, S3_SECRET_KEY, TRINO_PASSWORD');
   push('INFO', 'SparkContext', 'Running Spark version 3.5.1');
   push(
     'WARN',
@@ -499,13 +495,13 @@ export function generateLogs(count = 2_048, seed = 1284): LogLine[] {
       push(
         'INFO',
         'graal.quality',
-        `Contrôle qualité ${pick(regions)} : ${Math.floor(rand() * 40)} valeurs manquantes sur consommation_mw, interpolation linéaire`,
+        `Quality check ${pick(regions)}: ${Math.floor(rand() * 40)} missing values on consommation_mw, linear interpolation`,
       );
     } else if (roll < 0.083) {
       push(
         'WARN',
         'graal.quality',
-        `${Math.floor(rand() * 60) + 5} lignes avec température hors plage [-25 °C, 45 °C] — écartées (${pick(regions)})`,
+        `${Math.floor(rand() * 60) + 5} rows with temperature out of range [-25 °C, 45 °C] — discarded (${pick(regions)})`,
       );
     } else if (roll < 0.087) {
       push(
@@ -545,7 +541,7 @@ export function generateLogs(count = 2_048, seed = 1284): LogLine[] {
   push(
     'INFO',
     'graal.runner',
-    `${c('32', '✔')} Étape agrégation terminée en 38,2 s · 12 régions · 1 216 488 lignes`,
+    `${c('32', '✔')} Aggregation step completed in 38.2 s · 12 regions · 1,216,488 rows`,
   );
   push(
     'INFO',
@@ -565,7 +561,7 @@ export function generateLogs(count = 2_048, seed = 1284): LogLine[] {
 }
 
 // ---------------------------------------------------------------------------
-// Éditeur : Lire S3 → Filtrer → Agréger → Écrire Parquet
+// Editor: Read S3 → Filter → Aggregate → Write Parquet
 // ---------------------------------------------------------------------------
 
 export type FlowNodeKind = 'source' | 'transform' | 'sink';

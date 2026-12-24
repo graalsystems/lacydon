@@ -63,9 +63,9 @@ public interface KerberosIdentityManagerInputPort {
     Mono<Boolean> deleteIdentity(Tenant tenant, Project project, String identityId);
 
     /**
-     * The purge of a DELETED tenant (revue sécurité de #941, n° 3), WITHOUT a right check (the caller is the purge of the
-     * tenant): every connection stops designating an identity, then every identity of the tenant goes. Returns the
-     * number of identities removed.
+     * The purge of a DELETED tenant (security review of #941, no. 3), WITHOUT a right check (the caller is the
+     * purge of the tenant): every connection stops designating an identity, then every identity of the tenant
+     * goes. Returns the number of identities removed.
      */
     default Mono<Long> internalPurgeTenantIdentities(Tenant tenant) {
         return Mono.just(0L);

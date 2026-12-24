@@ -23,11 +23,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le webhook d'un déclencheur (registre F3.11, ADR 0046) dans le VRAI contexte, à travers la VRAIE
- * chaîne de sécurité : un Tenant Administrator crée le déclencheur par l'API (le secret n'est rendu
- * qu'une fois, jamais relu), puis un appelant SANS jeton l'appelle — signé : 202 et l'événement au
- * journal ; mal signé ou périmé : 401 ; rejoué : 200 sans nouveau run. Une utilisatrice sans
- * affectation ne crée rien (403) et ne lit pas le déclencheur (404).
+ * The webhook of a trigger (register F3.11, ADR 0046) in the REAL context, through the REAL
+ * security chain: a Tenant Administrator creates the trigger through the API (the secret is returned
+ * only once, never read back), then a caller WITHOUT a token calls it — signed: 202 and the event in
+ * the log; badly signed or stale: 401; replayed: 200 with no new run. A user without any
+ * assignment creates nothing (403) and does not read the trigger (404).
  */
 class TriggerHookContextTest extends FullContextTest {
 
@@ -63,7 +63,7 @@ class TriggerHookContextTest extends FullContextTest {
     private EntityExchangeResult<String> create(String authorization) {
         String body = "{\"name\":\"" + this.marker + "\",\"type\":\"webhook\",\"target_kind\":\"job\",\"target_id\":\"bal-job\","
                 + "\"infrastructure_id\":\"bal-infrastructure\"}";
-        return this.client.post().uri("/api/v1/projects/c7-projet-a/triggers")
+        return this.client.post().uri("/api/v1/projects/c7-project-a/triggers")
                 .header(HttpHeaders.AUTHORIZATION, authorization).header("X-Tenant", FullContext.TENANT_A)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body)
                 .exchange().expectBody(String.class).returnResult();
@@ -79,7 +79,7 @@ class TriggerHookContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("créé par l'API (secret rendu une fois), appelé SANS jeton : signé → 202 ; mal signé, périmé, inconnu → 401 ; rejoué → 200")
+    @DisplayName("created through the API (secret returned once), called WITHOUT a token: signed → 202; badly signed, expired, unknown → 401; replayed → 200")
     void signedHook() throws Exception {
         EntityExchangeResult<String> created = create(alice());
         assertThat(created.getStatus().value()).as(created.getResponseBody()).isEqualTo(201);
@@ -91,13 +91,13 @@ class TriggerHookContextTest extends FullContextTest {
                 created.getResponseHeaders().getLocation().getScheme() + "://" + created.getResponseHeaders().getLocation().getAuthority()
                         + "/api/v1/triggers/" + id);
         assertThat(FullContext.queryString("select secret from s_system.run_trigger where id = '" + id + "'"))
-                .as("scellé en base").startsWith("enc:v2:").doesNotContain(secret);
+                .as("sealed in the database").startsWith("enc:v2:").doesNotContain(secret);
 
         EntityExchangeResult<String> read = this.client.get().uri("/api/v1/triggers/" + id)
                 .header(HttpHeaders.AUTHORIZATION, alice()).header("X-Tenant", FullContext.TENANT_A)
                 .exchange().expectBody(String.class).returnResult();
         assertThat(read.getStatus().value()).isEqualTo(200);
-        assertThat(this.json.readTree(read.getResponseBody()).has("secret")).as("jamais relu").isFalse();
+        assertThat(this.json.readTree(read.getResponseBody()).has("secret")).as("never read back").isFalse();
 
         byte[] body = "{\"ref\":\"main\"}".getBytes(StandardCharsets.UTF_8);
         String ts = String.valueOf(Instant.now().getEpochSecond());
@@ -105,12 +105,12 @@ class TriggerHookContextTest extends FullContextTest {
         assertThat(ok.getStatus().value()).as(ok.getResponseBody()).isEqualTo(202);
         assertThat(this.json.readTree(ok.getResponseBody()).get("event_key").asString()).isEqualTo("hook:d-1");
 
-        assertThat(hook(id, ts, sign(secret, ts, body), "d-1", body).getStatus().value()).as("rejoué").isEqualTo(200);
+        assertThat(hook(id, ts, sign(secret, ts, body), "d-1", body).getStatus().value()).as("replayed").isEqualTo(200);
 
         String old = String.valueOf(Instant.now().minusSeconds(900).getEpochSecond());
         assertThat(hook(id, ts, sign("faux", ts, body), null, body).getStatus().value()).isEqualTo(401);
         assertThat(hook(id, old, sign(secret, old, body), null, body).getStatus().value()).isEqualTo(401);
-        assertThat(hook("inconnu", ts, sign(secret, ts, body), null, body).getStatus().value()).isEqualTo(401);
+        assertThat(hook("unknown", ts, sign(secret, ts, body), null, body).getStatus().value()).isEqualTo(401);
 
         EntityExchangeResult<String> events = this.client.get().uri("/api/v1/triggers/" + id + "/events")
                 .header(HttpHeaders.AUTHORIZATION, alice()).header("X-Tenant", FullContext.TENANT_A)
@@ -120,7 +120,7 @@ class TriggerHookContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("une utilisatrice du locataire SANS affectation ne crée pas de déclencheur (403) et n'en lit aucun (404)")
+    @DisplayName("a user of the tenant WITHOUT an assignment does not create a trigger (403) and reads none (404)")
     void withoutRight() throws Exception {
         assertThat(create(carole()).getStatus().value()).isEqualTo(403);
         String id = this.json.readTree(create(alice()).getResponseBody()).get("id").asString();

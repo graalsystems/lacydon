@@ -13,7 +13,7 @@ import type { UsagePeriod } from '../usage/usage-model';
 import { subscriptionUsageQuery, type VcpuQuotaStatus } from './subscription-api';
 import { formatVcpu, subscriptionView, type SubscriptionView } from './subscription-model';
 
-/** Pourquoi le quota est inconnu, dit à l'administrateur (avec le geste qui le rendrait lisible). */
+/** Why the quota is unknown, told to the administrator (with the action that would make it readable). */
 function quotaReason(t: TFunction, status: VcpuQuotaStatus, namespace: string | null): string {
   const ns = namespace ?? 'graal-run';
   switch (status) {
@@ -30,7 +30,7 @@ function quotaReason(t: TFunction, status: VcpuQuotaStatus, namespace: string | 
   }
 }
 
-/** Un indicateur : libellé, valeur (ou « inconnu » et sa raison), complément. Skill `dataviz` : stat tile. */
+/** An indicator: label, value (or "unknown" and its reason), complement. `dataviz` skill: stat tile. */
 function Indicator({
   icon: Icon,
   label,
@@ -159,10 +159,10 @@ function Indicators({ view }: { view: SubscriptionView }) {
 }
 
 /**
- * La page « Abonnement » d'une installation `self-hosted` (ADR 0089, décision 4, chantier 5) : vCPU souscrits auprès
- * de l'éditeur, quota CPU du namespace des runs, pic réellement alloué sur la période — `GET /subscription-usage`.
- * Un inconnu n'est jamais 0 : l'indicateur dit « inconnu » et pourquoi. En `saas` l'entrée n'existe pas, et l'URL
- * ouverte à la main montre « fonction indisponible » (501, sans rouge).
+ * The "Subscription" page of a `self-hosted` installation (ADR 0089, decision 4, workstream 5): vCPU subscribed from
+ * the vendor, CPU quota of the runs namespace, peak actually allocated over the period — `GET /subscription-usage`.
+ * An unknown is never 0: the indicator says "unknown" and why. In `saas` the entry does not exist, and the URL
+ * opened by hand shows "feature unavailable" (501, without red).
  */
 export function SubscriptionPage({
   tenantId,

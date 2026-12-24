@@ -26,18 +26,18 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Un aller-retour JSON garde le type polymorphe (2026-10-03). Un PATCH sérialise l'objet, applique le
- * patch, puis le relit ({@code JsonUtils.applyPatch}) : si l'aller-retour perd le discriminant, TOUT
- * PATCH de ce type sort en 500. Mesuré sur les entrepôts externes : {@code ExternalDataWarehouseOptions}
- * déclarait un champ {@code type} homonyme du discriminant, écrit après lui à null (et l'arbre de json-patch
- * garde la dernière clé). Pour chaque base
- * polymorphe de l'application (son mixin, ou elle-même, porte {@code @JsonTypeInfo}), chaque sous-type
- * concret instanciable fait l'aller-retour avec le mapper de l'APPLICATION et doit revenir du même type.
+ * A JSON round trip keeps the polymorphic type (2026-10-03). A PATCH serializes the object, applies the
+ * patch, then reads it back ({@code JsonUtils.applyPatch}): if the round trip loses the discriminator, EVERY
+ * PATCH of this type comes out as a 500. Measured on external warehouses: {@code ExternalDataWarehouseOptions}
+ * declared a {@code type} field with the same name as the discriminator, written after it as null (and the
+ * json-patch tree keeps the last key). For each polymorphic
+ * base of the application (its mixin, or itself, carries {@code @JsonTypeInfo}), each instantiable concrete
+ * subtype does the round trip with the APPLICATION mapper and must come back with the same type.
  */
 class PolymorphicRoundTripContextTest extends FullContextTest {
 
     @Test
-    @DisplayName("chaque sous-type polymorphe revient du même type après un aller-retour JSON")
+    @DisplayName("each polymorphic subtype comes back with the same type after a JSON round trip")
     void everySubtypeSurvivesARoundTrip() throws Exception {
         ObjectMapper mapper = this.context.getBean(ObjectMapper.class);
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false) {
@@ -53,11 +53,11 @@ class PolymorphicRoundTripContextTest extends FullContextTest {
                 Class<?> c = Class.forName(definition.getBeanClassName(), false, getClass().getClassLoader());
                 java.security.CodeSource source = c.getProtectionDomain().getCodeSource();
                 if (source != null && source.getLocation().toString().contains("test-classes")) {
-                    continue; // les classes de test (doublures) ne sont pas l'application
+                    continue; // the test classes (doubles) are not the application
                 }
                 all.add(c);
             } catch (Throwable ignored) {
-                // classe non chargeable dans ce contexte (dépendance optionnelle) : hors mesure
+                // class not loadable in this context (optional dependency): not measured
             }
         }
         Map<Class<?>, String> bases = new LinkedHashMap<>();
@@ -79,8 +79,8 @@ class PolymorphicRoundTripContextTest extends FullContextTest {
                 if (!base.getKey().isAssignableFrom(c) || c.isInterface() || Modifier.isAbstract(c.getModifiers())) {
                     continue;
                 }
-                // Sans nom de type enregistré (@JsonTypeName sur la classe ou son mixin), le sous-type ne
-                // se crée pas depuis du JSON : aucun PATCH ne l'atteint. Listé, pas mesuré.
+                // Without a registered type name (@JsonTypeName on the class or its mixin), the subtype cannot
+                // be created from JSON: no PATCH reaches it. Listed, not measured.
                 Class<?> ownMixin = mapper.serializationConfig().findMixInClassFor(c);
                 boolean named = c.isAnnotationPresent(com.fasterxml.jackson.annotation.JsonTypeName.class)
                         || (ownMixin != null && ownMixin.isAnnotationPresent(com.fasterxml.jackson.annotation.JsonTypeName.class));
@@ -97,9 +97,9 @@ class PolymorphicRoundTripContextTest extends FullContextTest {
                 measured++;
                 String json = mapper.writerFor(base.getKey()).writeValueAsString(instance);
                 try {
-                    // LE chemin d'un PATCH, un patch vide : sérialisation par le mapper de l'application,
-                    // arbre Jackson 2 de json-patch (qui garde la DERNIÈRE clé en double), relecture. Un
-                    // readValue direct (Jackson 3 garde le premier discriminant) laissait passer le défaut.
+                    // THE path of a PATCH, an empty patch: serialization by the application mapper,
+                    // Jackson 2 tree of json-patch (which keeps the LAST duplicate key), reread. A
+                    // direct readValue (Jackson 3 keeps the first discriminator) let the defect through.
                     @SuppressWarnings("unchecked")
                     Object back = graal.systems.rest.JsonUtils.applyPatch(mapper,
                             new com.github.fge.jsonpatch.JsonPatch(java.util.List.of()), instance, (Class<Object>) base.getKey());
@@ -107,13 +107,13 @@ class PolymorphicRoundTripContextTest extends FullContextTest {
                         broken.add(c.getSimpleName() + " (" + base.getKey().getSimpleName() + ") → " + (back == null ? "null" : back.getClass().getSimpleName()));
                     }
                 } catch (Exception e) {
-                    broken.add(c.getSimpleName() + " (" + base.getKey().getSimpleName() + ") : " + e.getClass().getSimpleName() + " sur " + json);
+                    broken.add(c.getSimpleName() + " (" + base.getKey().getSimpleName() + "): " + e.getClass().getSimpleName() + " sur " + json);
                 }
             }
         }
-        assertThat(bases).as("bases polymorphes trouvées (un garde qui ne trouve rien serait vert)").hasSizeGreaterThan(5);
-        assertThat(measured).as("sous-types mesurés").isGreaterThan(20);
-        System.out.println("PolymorphicRoundTripContextTest : " + measured + " sous-types mesurés, sans nom de type (non atteignables) : " + unnamed);
-        assertThat(broken).as("sous-types qui perdent leur type à l'aller-retour (tout PATCH en 500)").isEmpty();
+        assertThat(bases).as("polymorphic bases found (a guard that finds nothing would be green)").hasSizeGreaterThan(5);
+        assertThat(measured).as("subtypes measured").isGreaterThan(20);
+        System.out.println("PolymorphicRoundTripContextTest: " + measured + " subtypes measured, without a type name (not reachable): " + unnamed);
+        assertThat(broken).as("subtypes that lose their type on the round trip (every PATCH in 500)").isEmpty();
     }
 }

@@ -8,8 +8,8 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
 /**
- * Onglet actif ET dossier courant dans l'URL (`?tab=files&path=raw/eco2mix/`) : un lien ou une
- * capture pointe sur un dossier précis, et le bouton Précédent du navigateur remonte d'un niveau.
+ * Active tab AND current folder in the URL (`?tab=files&path=raw/eco2mix/`): a link or a
+ * screenshot points to a precise folder, and the browser's Back button goes up one level.
  */
 export const Route = createFileRoute('/$tenant/buckets/$bucketId')({
   validateSearch: (search: Record<string, unknown>): { tab: BucketTab; path: string } => ({

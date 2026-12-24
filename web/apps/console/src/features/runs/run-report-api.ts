@@ -3,12 +3,12 @@ import { apiFetch } from '@graal/api';
 import { queryOptions } from '@tanstack/react-query';
 
 /**
- * Rapport d'exécution d'un run (lot L4, ADR 0083 §4) — `getRunReport` de `merged.yaml`,
- * `GET /jobs/{jobId}/runs/{runId}/report`. Un format de la PLATEFORME, pas d'un outil : n'importe quel
- * run (dbt, un script, une image personnalisée) le déclare par une ligne `GRAAL_RUN_REPORT {…}` de son
- * journal. `producer` n'est qu'un libellé ; l'écran ne connaît que `outcome`, l'issue normalisée.
- * Un run sans rapport répond 200 à listes vides (`available: false`), jamais 404.
- * Route servie en `application/json` (prédicat `accept(APPLICATION_JSON)` du routeur).
+ * Execution report of a run (lot L4, ADR 0083 §4) — `getRunReport` of `merged.yaml`,
+ * `GET /jobs/{jobId}/runs/{runId}/report`. A format of the PLATFORM, not of a tool: any
+ * run (dbt, a script, a custom image) declares it through a `GRAAL_RUN_REPORT {…}` line of its
+ * log. `producer` is only a label; the screen knows only `outcome`, the normalized outcome.
+ * A run without a report answers 200 with empty lists (`available: false`), never 404.
+ * Route served as `application/json` (router predicate `accept(APPLICATION_JSON)`).
  */
 export const RUN_OUTCOMES = ['failure', 'warning', 'unknown', 'skipped', 'success'] as const;
 export type RunOutcome = (typeof RUN_OUTCOMES)[number];
@@ -58,7 +58,7 @@ export const runReportQuery = (tenant: string, jobId: string, runId: string) =>
     queryFn: ({ signal }) => getRunReport(jobId, runId, signal),
   });
 
-/** Échecs d'abord (puis avertissements, inconnues, ignorées, réussies), puis les plus longues, puis l'ordre du rapport. */
+/** Failures first (then warnings, unknown, skipped, succeeded), then the longest, then the report order. */
 export function orderSteps(steps: RunReportStep[]): RunReportStep[] {
   const rank = (step: RunReportStep) => RUN_OUTCOMES.indexOf(asRunOutcome(step.outcome));
   return steps
@@ -72,7 +72,7 @@ export function orderSteps(steps: RunReportStep[]): RunReportStep[] {
     .map(({ step }) => step);
 }
 
-/** Nombre d'étapes par issue, pour le résumé. */
+/** Number of steps per outcome, for the summary. */
 export function countOutcomes(steps: RunReportStep[]): Record<RunOutcome, number> {
   const counts = Object.fromEntries(RUN_OUTCOMES.map((outcome) => [outcome, 0])) as Record<
     RunOutcome,

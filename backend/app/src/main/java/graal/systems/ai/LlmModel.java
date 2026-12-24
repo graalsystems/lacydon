@@ -12,10 +12,10 @@ package graal.systems.ai;
 import java.time.Instant;
 
 /**
- * Un modèle exposé par la passerelle sous un ALIAS ({@link #name()}, ce que l'appelant met dans
- * {@code model}), servi par un fournisseur sous son nom amont ({@link #upstreamModel()}).
+ * A model exposed by the gateway under an ALIAS ({@link #name()}, what the caller puts in
+ * {@code model}), served by a provider under its upstream name ({@link #upstreamModel()}).
  *
- * @param capability {@link #CHAT} ou {@link #EMBEDDING}
+ * @param capability {@link #CHAT} or {@link #EMBEDDING}
  */
 public record LlmModel(String id, String tenantId, String providerId, String name, String upstreamModel,
                        String capability, Integer contextWindow, boolean enabled, Instant created, Instant updated,

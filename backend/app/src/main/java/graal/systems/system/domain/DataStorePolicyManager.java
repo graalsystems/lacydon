@@ -32,15 +32,15 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * La politique des moteurs de magasins gérés (ADR 0120 §3, décision D4). Lire : tout membre du locataire (la console
- * borne le formulaire de création, le low-code lit les copies par défaut). Écrire : l'administrateur de la PLATEFORME
- * seul ({@link RbacService#isPlatformAdministrator()}, comme {@code /instance-types} et {@code /tenants/{id}/quotas}),
- * 403 {@code UNAUTHORIZED} pour tout autre, l'administrateur du locataire compris ; le corps n'est lu qu'APRÈS ce
- * contrôle ({@code RightBeforeValidationTest}).
+ * The policy of managed data store engines (ADR 0120 §3, decision D4). Reading: any member of the tenant
+ * (the console bounds the creation form, low-code reads the default copies). Writing: the PLATFORM
+ * administrator alone ({@link RbacService#isPlatformAdministrator()}, like {@code /instance-types} and
+ * {@code /tenants/{id}/quotas}), 403 {@code UNAUTHORIZED} for anyone else, the tenant administrator
+ * included; the body is only read AFTER this check ({@code RightBeforeValidationTest}).
  *
- * <p>Neo4j Enterprise (BYOL) : la référence de licence se pose sur la ligne D'UN locataire ; graal note qui l'a attestée
- * et quand. Sans elle, {@code enterprise} ne peut pas figurer dans les éditions du locataire (400), et un magasin
- * Enterprise répond 501 {@code datastore.neo4j-enterprise}.</p>
+ * <p>Neo4j Enterprise (BYOL): the license reference is set on the row OF one tenant; graal records who
+ * attested it and when. Without it, {@code enterprise} cannot appear in the tenant's editions (400), and an
+ * Enterprise data store answers 501 {@code datastore.neo4j-enterprise}.</p>
  */
 @Slf4j
 @Service
@@ -52,7 +52,7 @@ public class DataStorePolicyManager implements DataStorePolicyInputPort {
     private final TenantRegistryAdapter tenants;
     private final InstantFactory instantFactory;
 
-    /** Lot 9 : {@code capability.scale_down} n'est vrai que si le drapeau d'exécution l'est (sinon la descente est un 501). */
+    /** Lot 9: {@code capability.scale_down} is only true if the runtime flag is (otherwise scaling down is a 501). */
     @lombok.Setter
     @org.springframework.beans.factory.annotation.Value("${graal.datastore.scale-down.enabled:false}")
     private boolean scaleDownEnabled;
@@ -80,7 +80,10 @@ public class DataStorePolicyManager implements DataStorePolicyInputPort {
                 .map(rows -> withAvailability(DataStorePolicies.effective(engine, tenant.getId(), rows)));
     }
 
-    /** {@code available} : la politique l'active ET un moteur l'implémente avec une image Harbor ; sinon le motif. */
+    /**
+     * {@code available}: the policy enables it AND an engine implements it with a Harbor image; otherwise the
+     * reason.
+     */
     DataStoreEnginePolicy withAvailability(DataStoreEnginePolicy policy) {
         String reason = Boolean.FALSE.equals(policy.getEnabled()) ? "disabled by the platform" : this.engines.unavailable(policy.getEngine());
         policy.setAvailable(reason == null);
@@ -125,7 +128,7 @@ public class DataStorePolicyManager implements DataStorePolicyInputPort {
                                         if (licence.length() > 255) {
                                             return Mono.error(DataStorePolicies.invalid("licence_reference is 255 characters at most"));
                                         }
-                                        // Une ATTESTATION de l'administrateur : qui, quand. Pas une vérification de la licence.
+                                        // An ATTESTATION by the administrator: who, when. Not a verification of the license.
                                         p.setLicenceReference(licence);
                                         p.setLicenceAttestedBy(who);
                                         p.setLicenceAttestedAt(this.instantFactory.now());
@@ -133,7 +136,7 @@ public class DataStorePolicyManager implements DataStorePolicyInputPort {
                                     if (p.getEditions().contains(Neo4jDataStoreOptions.ENTERPRISE) && licence == null) {
                                         return Mono.error(DataStorePolicies.invalid("editions: enterprise needs a licence_reference (BYOL)"));
                                     }
-                                    log.info("Politique {} du locataire {} posée par {} (licence attestée : {})", e, tenant.getId(), who, licence != null);
+                                    log.info("Policy {} of tenant {} set by {} (license attested: {})", e, tenant.getId(), who, licence != null);
                                     return this.repository.savePolicy(p);
                                 }))
                                 .then(Mono.defer(() -> effective(tenant, e)))))));
@@ -163,7 +166,7 @@ public class DataStorePolicyManager implements DataStorePolicyInputPort {
                 .flatMap(admin -> admin ? Mono.<Void>empty() : Mono.<Void>error(StandardErrorCodes.UNAUTHORIZED.wrapAsException()));
     }
 
-    /** Qui atteste : le nom du principal du jeton (jamais une valeur secrète). */
+    /** Who attests: the principal name of the token (never a secret value). */
     private Mono<String> principal() {
         return ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)

@@ -53,11 +53,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * #1048 (2026-12-09) : un run coupé à sa durée maximale ({@code activeDeadlineSeconds} de son Job) finissait
- * {@code failed} sur « Oups... », sans raison, et avec un journal VIDE. Le contrôleur des Jobs supprime les pods à
- * l'échéance, puis pose {@code Failed} et émet {@code DeadlineExceeded} une fois qu'ils sont partis : à la lecture du
- * journal, plus aucun pod. Désormais l'événement {@code failed} porte {@code reason = DEADLINE_EXCEEDED} et
- * {@code max_duration_seconds}, et le journal lu à l'arrêt du conteneur principal ({@code Killing}) est repris.
+ * #1048 (2026-12-09): a run cut at its maximum duration ({@code activeDeadlineSeconds} of its Job) ended
+ * {@code failed} on "Oops...", without a reason, and with an EMPTY log. The Job controller deletes the pods at
+ * the deadline, then sets {@code Failed} and emits {@code DeadlineExceeded} once they are gone: when the log is
+ * read, there is no pod left. Now the {@code failed} event carries {@code reason = DEADLINE_EXCEEDED} and
+ * {@code max_duration_seconds}, and the log read when the main container stops ({@code Killing}) is reused.
  */
 class RunDeadlineExceededTest {
 
@@ -71,7 +71,7 @@ class RunDeadlineExceededTest {
     private KubernetesClient client;
     private EventManagerInputPort events;
     private RunEventWatcher watcher;
-    /** Le journal que rendrait le pod principal ; {@code null} = plus de pod. */
+    /** The log the main pod would return; {@code null} = no more pod. */
     private final AtomicReference<RunEventWatcher.RunJournal> podJournal = new AtomicReference<>();
 
     @BeforeEach
@@ -91,7 +91,7 @@ class RunDeadlineExceededTest {
                 Mockito.mock(ReplicaBus.class), false, 60, "", false) {
             @Override
             RunJournal journal(KubernetesClient client, String namespace, String jobId, String runId) {
-                // Le faux apiserver ne sert pas les journaux : le pod « parle » tant qu'il existe.
+                // The fake apiserver does not serve logs: the pod "talks" as long as it exists.
                 boolean podExists = !client.pods().inNamespace(namespace).withLabel(KubernetesUtils.RUN_ID, runId).list().getItems().isEmpty();
                 return podExists ? podJournal.get() : null;
             }
@@ -146,16 +146,16 @@ class RunDeadlineExceededTest {
     }
 
     @Test
-    @DisplayName("échéance dépassée : l'événement failed dit DEADLINE_EXCEEDED et la durée max, et garde le journal lu à l'arrêt du conteneur")
+    @DisplayName("deadline exceeded: the failed event says DEADLINE_EXCEEDED and the max duration, and keeps the log read when the container stopped")
     void deadlineExceededIsNamedAndKeepsTheLog() {
         createJob(120L, "DeadlineExceeded");
         createPod();
-        this.podJournal.set(new RunEventWatcher.RunJournal(null, Map.of(), "2026-12-09T10:00:01Z avant la coupure\n", null));
+        this.podJournal.set(new RunEventWatcher.RunJournal(null, Map.of(), "2026-12-09T10:00:01Z before the cut\n", null));
 
-        // Le contrôleur des Jobs supprime le pod : le kubelet arrête le conteneur principal.
+        // The Job controller deletes the pod: the kubelet stops the main container.
         this.watcher.onEvent(this.client, event("Pod", KEY + "-abcde", "Killing", "Stopping container " + KEY + "-driver"));
         deletePod();
-        // Puis, les pods partis, le Job est dit fini.
+        // Then, the pods gone, the Job is reported finished.
         this.watcher.onEvent(this.client, event("Job", KEY, "DeadlineExceeded", "Job was active longer than specified deadline"));
 
         graal.systems.system.Event failed = failedEvent();
@@ -163,12 +163,12 @@ class RunDeadlineExceededTest {
         assertThat(failed.getMetadata().any())
                 .containsEntry(RunFailures.REASON, RunFailures.DEADLINE_EXCEEDED)
                 .containsEntry(RunFailures.MAX_DURATION_SECONDS, 120L)
-                .containsEntry(RunRetentionManagerInputPort.LOG, "2026-12-09T10:00:01Z avant la coupure\n");
-        assertThat(this.watcher.stoppedJournals).as("repris une fois, puis oublié").isEmpty();
+                .containsEntry(RunRetentionManagerInputPort.LOG, "2026-12-09T10:00:01Z before the cut\n");
+        assertThat(this.watcher.stoppedJournals).as("retried once, then forgotten").isEmpty();
     }
 
     @Test
-    @DisplayName("fin reprise de l'état du Job (événement « Failed » générique) : la condition DeadlineExceeded suffit")
+    @DisplayName("end picked up from the Job state (generic 'Failed' event): the DeadlineExceeded condition is enough")
     void conditionAloneNamesTheDeadline() {
         createJob(300L, "DeadlineExceeded");
         assertThat(this.watcher.deadlineExceeded(this.client, NS, JOB, RUN, "Failed"))
@@ -176,31 +176,31 @@ class RunDeadlineExceededTest {
     }
 
     @Test
-    @DisplayName("échec du code (BackoffLimitExceeded) : ni raison ni durée, le message reste « Oups... »")
+    @DisplayName("code failure (BackoffLimitExceeded): neither reason nor duration, the message stays 'Oops...'")
     void anOrdinaryFailureCarriesNoReason() {
         createJob(120L, "BackoffLimitExceeded");
         this.watcher.onEvent(this.client, event("Job", KEY, "BackoffLimitExceeded", "Job has reached the specified backoff limit"));
 
         graal.systems.system.Event failed = failedEvent();
-        assertThat(failed.getMessage()).isEqualTo("Oups...");
+        assertThat(failed.getMessage()).isEqualTo("Oops...");
         assertThat(failed.getMetadata().any()).doesNotContainKeys(RunFailures.REASON, RunFailures.MAX_DURATION_SECONDS);
     }
 
     @Test
-    @DisplayName("journal lu au pod à la fin : il l'emporte sur celui lu à l'arrêt")
+    @DisplayName("log read from the pod at the end: it takes precedence over the one read at stop")
     void aLiveJournalWinsOverTheKeptOne() {
         createJob(120L, "DeadlineExceeded");
         createPod();
-        this.podJournal.set(new RunEventWatcher.RunJournal(null, Map.of(), "à l'arrêt\n", null));
+        this.podJournal.set(new RunEventWatcher.RunJournal(null, Map.of(), "at stop\n", null));
         this.watcher.onEvent(this.client, event("Pod", KEY + "-abcde", "Killing", "Stopping container " + KEY + "-driver"));
-        this.podJournal.set(new RunEventWatcher.RunJournal(null, Map.of(), "à l'arrêt\nà la fin\n", null));
+        this.podJournal.set(new RunEventWatcher.RunJournal(null, Map.of(), "at stop\nat the end\n", null));
         this.watcher.onEvent(this.client, event("Job", KEY, "DeadlineExceeded", "Job was active longer than specified deadline"));
 
-        assertThat(failedEvent().getMetadata().any()).containsEntry(RunRetentionManagerInputPort.LOG, "à l'arrêt\nà la fin\n");
+        assertThat(failedEvent().getMetadata().any()).containsEntry(RunRetentionManagerInputPort.LOG, "at stop\nat the end\n");
     }
 
     @Test
-    @DisplayName("l'arrêt d'un conteneur annexe (sidecar) ne lit rien")
+    @DisplayName("the stop of a side container (sidecar) reads nothing")
     void onlyTheMainContainerIsKept() {
         createPod();
         this.podJournal.set(new RunEventWatcher.RunJournal(null, Map.of(), "x\n", null));

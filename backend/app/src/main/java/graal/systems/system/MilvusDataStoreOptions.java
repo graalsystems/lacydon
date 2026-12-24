@@ -9,7 +9,7 @@ package graal.systems.system;
  * #L%
  */
 
-/** Milvus standalone (ADR 0120, lot 8) : pas encore d'option ; le moteur répond 501 {@code datastore.milvus}. */
+/** Milvus standalone (ADR 0120, lot 8): no option yet; the engine answers 501 {@code datastore.milvus}. */
 public class MilvusDataStoreOptions extends DataStoreOptions {
     @Override
     public String engine() {

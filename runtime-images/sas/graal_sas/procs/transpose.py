@@ -28,7 +28,7 @@ class ProcTranspose(Proc):
 
     def execute(self):
         if self.stmt("COPY"):
-            raise Unsupported("L'instruction COPY de PROC TRANSPOSE", self.line)
+            raise Unsupported("The COPY statement of PROC TRANSPOSE", self.line)
         t = self.apply_format_label(self.input_table())
         by = self.by_list(t)
         check_sorted_by(t, by, self.input_name, self.session)
@@ -44,7 +44,7 @@ class ProcTranspose(Proc):
         char_out = any(t.col(v).is_char for v in vars_)
         has_labels = any(t.col(v).label for v in vars_)
         groups = groups_by(t, by)
-        # noms des colonnes de sortie
+        # names of the output columns
         out_names = []
         out_labels = {}
         per_group = []
@@ -62,8 +62,8 @@ class ProcTranspose(Proc):
                     nm = valid_name((prefix or "") + raw + suffix)
                     names_in_group.append(nm)
                 if len({n.upper() for n in names_in_group}) != len(names_in_group) and "LET" not in self.flags:
-                    raise SasError("PROC TRANSPOSE : la valeur ID apparaît deux fois dans le même groupe BY "
-                                   "(employer LET).", self.line)
+                    raise SasError("PROC TRANSPOSE: the ID value occurs twice in the same BY group "
+                                   "(use LET).", self.line)
                 for k, nm in enumerate(names_in_group):
                     if nm.upper() not in {o.upper() for o in out_names}:
                         out_names.append(nm)
@@ -98,7 +98,7 @@ class ProcTranspose(Proc):
                     cells[pos] = x
                 row = list(key) + [col.name] + ([col.label or ""] if has_labels else []) + cells
                 rows.append(tuple(row))
-        # longueur de _NAME_
+        # length of _NAME_
         cols[len(by)].length = max([len(v) for v in vars_] + [8])
         out = Table.from_rows(cols, rows)
         target = self.dsrefs.get("OUT")

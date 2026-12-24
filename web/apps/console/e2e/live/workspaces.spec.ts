@@ -2,26 +2,26 @@
 import { expect, request, test, type Page } from '@playwright/test';
 
 /**
- * Espaces de travail de bout en bout sur une plateforme DÉPLOYÉE (C13, ADR 0028) : la console, graal-api,
- * Keycloak et un vrai pod Jupyter / code-server dans `graal-run`. Rien n'est simulé.
+ * End-to-end workspaces on a DEPLOYED platform (C13, ADR 0028): the console, graal-api,
+ * Keycloak and a real Jupyter / code-server pod in `graal-run`. Nothing is simulated.
  *
- * Contrairement aux autres smokes live (pile locale, sans Kubernetes), celui-ci vise une console
- * déployée, parce qu'un espace a besoin d'un cluster :
+ * Unlike the other live smoke tests (local stack, without Kubernetes), this one targets a
+ * deployed console, because a workspace needs a cluster:
  *   GRAAL_WS_ORIGIN=https://app.dev.graal.systems GRAAL_WS_TENANT=energie-demo GRAAL_WS_USER=claire \
  *   GRAAL_WS_PASSWORD=… pnpm -C web/apps/console exec playwright test e2e/live/workspaces.spec.ts
- * Le mot de passe vient du coffre ; il n'est écrit ni dans un fichier suivi ni dans une capture.
+ * The password comes from the vault; it is written neither to a tracked file nor to a capture.
  *
- * Preuves : claire ouvre un Jupyter depuis la console ; l'onglet arrive sur l'hôte de l'espace
- * (`<id>.ws.<domaine>`), une cellule s'exécute dans le noyau (`1+1` → `2`) par le relais WebSocket ;
- * claire ouvre un VS Code ; sans session, l'hôte de l'espace répond 401 ; un ticket rejoué, 401.
+ * Proofs: claire opens a Jupyter from the console; the tab arrives on the workspace host
+ * (`<id>.ws.<domain>`), a cell runs in the kernel (`1+1` → `2`) through the WebSocket relay;
+ * claire opens a VS Code; without a session, the workspace host answers 401; a replayed ticket, 401.
  */
 const ORIGIN = process.env['GRAAL_WS_ORIGIN'];
 const TENANT = process.env['GRAAL_WS_TENANT'] ?? 'energie-demo';
 const USER = process.env['GRAAL_WS_USER'] ?? 'claire';
 const PASSWORD = process.env['GRAAL_WS_PASSWORD'];
 
-test.skip(!ORIGIN || !PASSWORD, 'GRAAL_WS_ORIGIN / GRAAL_WS_PASSWORD absents : smoke des espaces sauté');
-// Démarrage à froid : tirage de l'image (≈ 1 Go pour Jupyter) puis démarrage de l'outil.
+test.skip(!ORIGIN || !PASSWORD, 'GRAAL_WS_ORIGIN / GRAAL_WS_PASSWORD not set: workspaces smoke test skipped');
+// Cold start: image pull (≈ 1 GB for Jupyter) then tool startup.
 test.setTimeout(10 * 60_000);
 
 async function signIn(page: Page): Promise<void> {
@@ -34,7 +34,7 @@ async function signIn(page: Page): Promise<void> {
   await page.waitForURL((url) => url.pathname.startsWith(`/${TENANT}/workspaces`), { timeout: 60_000 });
 }
 
-/** Crée un espace par le formulaire de la console et rend son id. */
+/** Creates a workspace through the console form and returns its id. */
 async function createWorkspace(
   page: Page,
   type: 'jupyter' | 'vscode' | 'rstudio',
@@ -44,12 +44,12 @@ async function createWorkspace(
   await page.locator('#field-name').fill(name);
   await page.locator('#field-description').fill('Smoke C13 — supprimé à la fin du test.');
   await page.getByTestId('workspace-form-submit').click();
-  // Le détail s'ouvre sur un onglet (`?tab=summary`, depuis les lots L01–L12) : la requête est permise.
+  // The detail opens on a tab (`?tab=summary`, since lots L01–L12): the query is allowed.
   await page.waitForURL(/\/workspaces\/[0-9a-f-]{36}(?:\?.*)?$/u, { timeout: 60_000 });
   return new URL(page.url()).pathname.split('/').pop() ?? '';
 }
 
-/** Clique « Ouvrir » quand l'espace tourne, et rend l'onglet de l'espace. */
+/** Clicks "Open" when the workspace is running, and returns the workspace tab. */
 async function open(page: Page, id: string): Promise<Page> {
   const button = page.getByTestId(`workspace-open-${id}`);
   await expect(button).toBeEnabled({ timeout: 8 * 60_000 });
@@ -76,7 +76,7 @@ async function remove(page: Page, id: string): Promise<void> {
   );
 }
 
-test('claire ouvre un Jupyter et une cellule s’exécute ; sans session, l’hôte de l’espace refuse', async ({
+test('claire opens a Jupyter and a cell executes; without a session, the workspace host refuses', async ({
   page,
 }) => {
   await signIn(page);
@@ -87,8 +87,8 @@ test('claire ouvre un Jupyter et une cellule s’exécute ; sans session, l’h�
     expect(new URL(workspaceOrigin).hostname).toMatch(new RegExp(`^${id}\\.ws\\.`, 'u'));
     await expect(tab.locator('#jp-main-dock-panel, .jp-LabShell').first()).toBeVisible({ timeout: 120_000 });
 
-    // Une cellule, exécutée dans le VRAI noyau, depuis la page de l'espace : REST pour démarrer le noyau,
-    // WebSocket pour l'exécution — les deux passent par le relais de graal-api.
+    // A cell, run in the REAL kernel, from the workspace page: REST to start the kernel,
+    // WebSocket for execution — both go through the graal-api relay.
     const result = await tab.evaluate(async () => {
       const kernel = (await (
         await fetch('/api/kernels', {
@@ -100,8 +100,8 @@ test('claire ouvre un Jupyter et une cellule s’exécute ; sans session, l’h�
       const socket = new WebSocket(`wss://${window.location.host}/api/kernels/${kernel.id}/channels`);
       const msgId = crypto.randomUUID();
       const output = await new Promise<string>((resolve, reject) => {
-        const timer = window.setTimeout(() => reject(new Error('pas de résultat en 60 s')), 60_000);
-        socket.onerror = () => reject(new Error('WebSocket refusé'));
+        const timer = window.setTimeout(() => reject(new Error('no result within 60 s')), 60_000);
+        socket.onerror = () => reject(new Error('WebSocket refused'));
         socket.onmessage = (event) => {
           const message = JSON.parse(String(event.data)) as {
             msg_type?: string;
@@ -144,7 +144,7 @@ test('claire ouvre un Jupyter et une cellule s’exécute ; sans session, l’h�
     });
     expect(result).toBe('2');
 
-    // Refus : un client SANS la session de l'espace (nouveau contexte, aucun cookie) ne joint rien.
+    // Refusal: a client WITHOUT the workspace session (new context, no cookie) reaches nothing.
     const anonymous = await request.newContext();
     expect((await anonymous.get(`${workspaceOrigin}/lab`, { maxRedirects: 0 })).status()).toBe(401);
     expect(
@@ -157,7 +157,7 @@ test('claire ouvre un Jupyter et une cellule s’exécute ; sans session, l’h�
   }
 });
 
-test('claire ouvre un VS Code sur l’hôte de son espace', async ({ page }) => {
+test('claire opens a VS Code on the host of their workspace', async ({ page }) => {
   await signIn(page);
   const id = await createWorkspace(page, 'vscode', `smoke-c13-vscode-${Date.now()}`);
   try {
@@ -170,19 +170,19 @@ test('claire ouvre un VS Code sur l’hôte de son espace', async ({ page }) => 
   }
 });
 
-test('claire ouvre un RStudio : la session est ouverte par graal-api, R calcule', async ({ page }) => {
+test('claire opens an RStudio: the session is opened by graal-api, R computes', async ({ page }) => {
   await signIn(page);
   const id = await createWorkspace(page, 'rstudio', `smoke-c13-rstudio-${Date.now()}`);
   try {
     const tab = await open(page, id);
     expect(new URL(tab.url()).hostname).toMatch(new RegExp(`^${id}\\.ws\\.`, 'u'));
-    // Jamais la page de connexion : graal-api a ouvert la session RStudio à l'échange du ticket.
+    // Never the login page: graal-api opened the RStudio session when exchanging the ticket.
     expect(new URL(tab.url()).pathname).not.toContain('auth-sign-in');
-    // La console elle-même : `.rstudio-themes-flat` existe aussi sur des éléments cachés (mode strict).
+    // The console itself: `.rstudio-themes-flat` also exists on hidden elements (strict mode).
     await expect(tab.locator('#rstudio_console_input')).toBeVisible({
       timeout: 180_000,
     });
-    // Du R, dans la vraie session : la console reçoit l'expression et affiche le résultat.
+    // Some R, in the real session: the console receives the expression and displays the result.
     const input = tab.locator('#rstudio_console_input');
     await input.click();
     await tab.keyboard.type('cat(6*7)');

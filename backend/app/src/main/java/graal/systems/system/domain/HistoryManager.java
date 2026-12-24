@@ -68,8 +68,8 @@ public class HistoryManager implements HistoryManagerInputPort {
     public Flux<Result> findResourceHistoryForUser(Tenant tenant) {
         return getUser()
                 .flatMapMany(user -> this.resourceHistoryRepositoryAdapter.findHistoryForUser(tenant, user)
-                        // Audit du 2026-10-25 : la règle de la recherche globale (ADR 0043) — relue sous le droit
-                        // de lecture de son type, rendue en résumé ; refusée ou d'un type non filtré, RETIRÉE.
+                        // Audit of 2026-10-25: the rule of the global search (ADR 0043) — read back under the read
+                        // permission of its type, returned as a summary; refused or of an unfiltered type, REMOVED.
                         .concatMap(r -> this.resultManager.enrich(tenant, r.getResourceId(), r.getResourceType()))
                         .concatMap(hit -> this.rbacService.hasAnyPermissions(tenant, SearchManager.readScopes(hit))
                                 .filter(Boolean::booleanValue)
@@ -90,9 +90,9 @@ public class HistoryManager implements HistoryManagerInputPort {
     }
 
     /**
-     * L'historique est celui d'un UTILISATEUR. Un jeton CLIENT n'en a pas : vide, et rien n'est écrit. Avant
-     * (2026-10-30), {@code .map(a -> a.getUser())} rendait {@code null} pour lui : « The mapper returned a
-     * null value », 500 — même défaut que la création d'une expérience par un jeton machine.
+     * The history is that of a USER. A CLIENT token has none: empty, and nothing is written. Before
+     * (2026-10-30), {@code .map(a -> a.getUser())} returned {@code null} for it: "The mapper returned a
+     * null value", 500 — same defect as the creation of an experiment by a machine token.
      */
     private Mono<User> getUser() {
         return ReactiveSecurityContextHolder.getContext()

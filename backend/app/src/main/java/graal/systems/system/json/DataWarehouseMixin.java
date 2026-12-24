@@ -24,7 +24,7 @@ public abstract class DataWarehouseMixin {
     private String identityId;
     @JsonProperty("public_url")
     private String publicUrl;
-    /** ADR 0108 : additif, absent quand il n'y a pas de connexion de la plateforme. */
+    /** ADR 0108: additive, absent when there is no platform connection. */
     @JsonProperty(value = "connection_id", access = JsonProperty.Access.READ_ONLY)
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
     private String connectionId;

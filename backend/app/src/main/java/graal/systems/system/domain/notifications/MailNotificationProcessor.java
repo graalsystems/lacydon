@@ -37,27 +37,28 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * Les alertes par courriel d'un job ou d'un workflow ({@code notifications.on_*} de type {@code mail}).
+ * The email alerts of a job or a workflow ({@code notifications.on_*} of type {@code mail}).
  *
- * <p>2026-10-10 (registre F3.10) : le SMTP était lu UNIQUEMENT dans les métadonnées du locataire
- * ({@code notification-mail-*}), sans défaut ; un locataire qui ne les avait pas — tous, en pratique —
- * levait une NPE avalée par le journal, et le mot de passe, scellé par le coffre (sa clé finit par
- * {@code -password}), partait chiffré au serveur. Désormais :
+ * <p>2026-10-10 (registry F3.10): SMTP was read ONLY from the tenant metadata
+ * ({@code notification-mail-*}), without a default; a tenant that did not have them — all of them, in practice —
+ * threw an NPE swallowed by the log, and the password, sealed by the vault (its key ends in
+ * {@code -password}), went to the server encrypted. From now on:
  * <ul>
- *   <li>le SMTP du LOCATAIRE s'il est configuré ({@code notification-mail-host}), mot de passe OUVERT
- *   par le coffre, {@code auth}/{@code starttls} posés selon qu'il y a un identifiant ;</li>
- *   <li>sinon celui de la PLATEFORME ({@code spring.mail}, le même que les courriels de la plateforme) ;</li>
- *   <li>expéditeur : {@code notification-mail-from} du locataire, sinon {@code graal.notifications.mail.from} ;</li>
- *   <li>texte : le contenu de {@link AlertPayload} (job ou workflow, run, statut, lien vers la console) ;
- *   sujet par défaut s'il n'est pas donné.</li>
+ *   <li>the TENANT's SMTP if it is configured ({@code notification-mail-host}), password OPENED
+ *   by the vault, {@code auth}/{@code starttls} set depending on whether there is a credential;</li>
+ *   <li>otherwise the PLATFORM's ({@code spring.mail}, the same as for the platform's emails);</li>
+ *   <li>sender: the tenant's {@code notification-mail-from}, otherwise {@code
+ *     graal.notifications.mail.from};</li>
+ *   <li>text: the content of {@link AlertPayload} (job or workflow, run, status, link to the console);
+ *   default subject if none is given.</li>
  * </ul>
- * L'appelant ({@code NotificationManager}) est déjà hors de la boucle d'événements (boundedElastic).
+ * The caller ({@code NotificationManager}) is already off the event loop (boundedElastic).
  */
 @Slf4j
 @Service
 public class MailNotificationProcessor implements NotificationProcessor {
 
-    /** {@code graal.notifications.deliveries} ; facultatif : les tests construisent ce processeur à la main. */
+    /** {@code graal.notifications.deliveries}; optional: the tests build this processor by hand. */
     private NotificationDeliveries metrics = new NotificationDeliveries(null);
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -142,7 +143,7 @@ public class MailNotificationProcessor implements NotificationProcessor {
         return value == null || StringUtils.isBlank(value.toString()) ? null : value.toString();
     }
 
-    /** Le message, visible du paquet pour les tests. */
+    /** The message, package-visible for tests. */
     SimpleMailMessage message(MailNotification mail, Tenant tenant, Map<String, Object> payload) {
         SimpleMailMessage message = new SimpleMailMessage();
         String from = metadata(tenant, "notification-mail-from");
@@ -153,7 +154,7 @@ public class MailNotificationProcessor implements NotificationProcessor {
         return message;
     }
 
-    /** L'expéditeur SMTP : celui du locataire s'il en a un, sinon celui de la plateforme (vide : aucun). */
+    /** The SMTP sender: the tenant's if it has one, otherwise the platform's (empty: none). */
     JavaMailSender sender(Tenant tenant) {
         String host = metadata(tenant, "notification-mail-host");
         if (host == null) {
@@ -171,45 +172,45 @@ public class MailNotificationProcessor implements NotificationProcessor {
             sender.setUsername(username);
             sender.setPassword(password == null ? null : this.secretStore.open(tenant, "notification-mail-password", password));
             props.put("mail.smtp.auth", "true");
-            // Un mot de passe ne part jamais en clair : STARTTLS exigé, pas seulement proposé.
+            // A password is never sent in clear text: STARTTLS required, not just offered.
             props.put("mail.smtp.starttls.enable", "true");
             props.put("mail.smtp.starttls.required", "true");
         }
-        // Pas de mail.debug : il écrit l'échange SMTP, AUTH compris (identifiants en base64), dans les journaux.
+        // No mail.debug: it writes the SMTP exchange, AUTH included (credentials in base64), to the logs.
         return sender;
     }
 
-    /** L'historique d'envoi (2026-10-19) ; absent dans les tests unitaires. */
+    /** The send history (2026-10-19); absent in unit tests. */
     @lombok.Setter
     @Autowired(required = false)
     @Lazy
     private NotificationDeliveryHistory deliveries;
 
-    /** L'envoi ; rend son issue ({@link NotificationDeliveries}, la métrique) sans jamais lever. */
+    /** The send; returns its outcome ({@link NotificationDeliveries}, the metric) without ever throwing. */
     String send(MailNotification mail, Tenant tenant, Map<String, Object> payload) {
         if (StringUtils.isBlank(mail.getTo())) {
-            log.warn("Alerte {} sans destinataire : ignorée", payload.get("event"));
+            log.warn("Alert {} without a recipient: ignored", payload.get("event"));
             return NotificationDeliveries.FAILED;
         }
         try {
             JavaMailSender sender = sender(tenant);
             if (sender == null) {
-                log.error("Alerte {} non envoyée : aucun SMTP (ni du locataire {}, ni de la plateforme)", payload.get("event"), tenant.getId());
-                record(tenant, payload, graal.systems.system.NotificationDelivery.FAILED, "aucun SMTP configuré");
+                log.error("Alert {} not sent: no SMTP (neither the tenant's {} nor the platform's)", payload.get("event"), tenant.getId());
+                record(tenant, payload, graal.systems.system.NotificationDelivery.FAILED, "no SMTP configured");
                 return NotificationDeliveries.UNSUPPORTED;
             }
             sender.send(message(mail, tenant, payload));
-            log.info("Alerte {} envoyée par courriel (run {})", payload.get("event"), payload.get("run_id"));
+            log.info("Alert {} sent by email (run {})", payload.get("event"), payload.get("run_id"));
             record(tenant, payload, graal.systems.system.NotificationDelivery.DELIVERED, null);
             return NotificationDeliveries.SENT;
         } catch (Exception e) {
-            log.error("Alerte {} non envoyée par courriel (run {}) : {}", payload.get("event"), payload.get("run_id"), e.getMessage());
+            log.error("Alert {} not sent by email (run {}): {}", payload.get("event"), payload.get("run_id"), e.getMessage());
             record(tenant, payload, graal.systems.system.NotificationDelivery.FAILED, e.getClass().getSimpleName());
             return NotificationDeliveries.FAILED;
         }
     }
 
-    /** Détaché : l'historique ne retient pas l'envoi. Ni destinataire ni contenu dans la ligne. */
+    /** Detached: the history does not hold up the send. Neither recipient nor content in the row. */
     private void record(Tenant tenant, Map<String, Object> payload, String outcome, String error) {
         graal.systems.system.NotificationDelivery delivery = NotificationDeliveryHistory.of(payload, "mail", null);
         if (this.deliveries == null || delivery == null) {

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Le scénario de bout en bout, partagé par le test sur faux services et le test sur un vrai Ecphoria.
+"""The end-to-end scenario, shared by the test on fake services and the test on a real Ecphoria.
 
-extract -> clean -> load -> acl_refresh sur Confluence ET SharePoint, puis on interroge le magasin
-comme le ferait un lecteur (principaux asserts) pour vérifier QUI voit QUOI.
+extract -> clean -> load -> acl_refresh on Confluence AND SharePoint, then the store is queried
+as a reader would (asserted principals) to check WHO sees WHAT.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ def spath(item: str) -> str:
 def run_end_to_end(
     env: Env, search: SearchFn | None, expire_all: Callable[[list[str]], None]
 ) -> None:
-    """`search(principals, requête)` renvoie les chemins visibles ; None : pas de clé de service."""
+    """`search(principals, requête)` returns the visible paths; None: no service key."""
     ids = seed_confluence(env.confluence)
     seed_sharepoint(env.graph)
 
@@ -42,12 +42,12 @@ def run_end_to_end(
         assert c["load"]["sent_documents"] == 5 and s["load"]["sent_documents"] == 3
         assert c["load"]["complete"] and s["load"]["complete"]
 
-        # Le magasin concorde avec les manifestes.
+        # The store agrees with the manifests.
         assert run_verify(env.runtime("", ""))["drift"] == []
 
         if search is not None:
             alice, carol = ["user:alice@x.fr"], ["user:carol@x.fr"]
-            # Chacun ne voit que ce que la source lui ouvre.
+            # Each one only sees what the source opens to them.
             assert cpath("1003") in search(alice, "Salaires")
             assert search(carol, "Salaires") == set()
             assert cpath("1005") in search(carol, "Runbook")
@@ -55,12 +55,12 @@ def run_end_to_end(
             assert spath("i-2") in search(alice, "Contrat")
             assert (
                 search([], "Runbook") == set()
-            )  # sans principal : seulement le non restreint
+            )  # without principal: only the unrestricted
             assert (
                 search(["org:all"], "Runbook") == set()
-            )  # org:all n'est dans aucune de ces ACL
+            )  # org:all is in none of these ACLs
 
-        # Révocation à la source : carol perd tout, par acl_refresh seul.
+        # Revocation at the source: carol loses everything, through acl_refresh alone.
         env.confluence.groups["g-eng"]["members"] = ["u-dave"]
         env.graph.set_perms(DRIVE, "f-open", [user_grant("e-bob")])
         rc = refresh(env, "confluence", "ENG")
@@ -73,7 +73,7 @@ def run_end_to_end(
             assert spath("i-1") in search(["user:bob@x.fr"], "Politique")
             assert spath("i-1") not in search(["user:carol@x.fr"], "Politique")
 
-        # Une page supprimée sort du magasin à la passe suivante.
+        # A deleted page leaves the store on the next pass.
         env.confluence.delete_page(ids["plain"])
         again = confluence(env)
         assert again["load"]["expired_documents"] == 1

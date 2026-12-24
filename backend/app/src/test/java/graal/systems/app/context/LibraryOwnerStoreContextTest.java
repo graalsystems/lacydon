@@ -17,7 +17,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** {@code s_system.library_owner} (dette 59) contre la vraie base migrée : écrire, relire, rejeu, oublier. */
+/** {@code s_system.library_owner} (debt 59) against the real migrated database: write, reread, replay, forget. */
 class LibraryOwnerStoreContextTest extends FullContextTest {
 
     @Test
@@ -28,10 +28,10 @@ class LibraryOwnerStoreContextTest extends FullContextTest {
 
         owners.recordOwner(tenant, library, "carole", Instant.now()).block();
         assertThat(owners.findOwner(tenant, library).block()).isEqualTo("carole");
-        // rejeu : le premier propriétaire reste
+        // replay: the first owner remains
         owners.recordOwner(tenant, library, "bob", Instant.now()).block();
         assertThat(owners.findOwner(tenant, library).block()).isEqualTo("carole");
-        // cloisonné par locataire
+        // isolated by tenant
         assertThat(owners.findOwner(FullContext.TENANT_B, library).block()).isNull();
 
         owners.forget(tenant, library).block();

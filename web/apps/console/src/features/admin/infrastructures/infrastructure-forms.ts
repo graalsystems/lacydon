@@ -23,26 +23,26 @@ import {
 } from './infrastructure-api';
 
 /**
- * Formulaire d'une infrastructure (lot L5), création et définition. Pur, testé par
+ * Form of an infrastructure (lot L5), creation and definition. Pure, tested by
  * `infrastructure-forms.test.ts`.
  *
- * Les types d'instance autorisés se cochent un par un (un interrupteur par type du catalogue,
- * champ `allow__<id>`) : un sélecteur multiple n'existe pas dans les patterns, et une liste libre
- * laisserait saisir un type inconnu.
+ * Allowed instance types are ticked one by one (one switch per catalog type,
+ * field `allow__<id>`): a multiple selector does not exist in the patterns, and a free list
+ * would let an unknown type be typed.
  *
- * Connexion (2026-10-24) : « cluster de la plateforme » (`in-cluster`, l'identité de graal-api) ou
- * « kubeconfig » (texte ou fichier importé, contexte facultatif) ; dans les deux cas un namespace
- * facultatif (vide = namespace d'exécution de la plateforme). Le kubeconfig n'est JAMAIS pré-rempli :
- * le serveur ne le rend pas. À l'édition, le laisser vide garde celui qui est enregistré — aucune
- * opération sur `/target/kubeconfig` n'est alors émise.
+ * Connection (2026-10-24): "platform cluster" (`in-cluster`, the graal-api identity) or
+ * "kubeconfig" (text or imported file, optional context); in both cases an optional
+ * namespace (empty = execution namespace of the platform). The kubeconfig is NEVER prefilled:
+ * the server does not return it. When editing, leaving it empty keeps the saved one — no
+ * operation on `/target/kubeconfig` is then emitted.
  */
 const ALLOW = 'allow__';
 export const allowField = (id: string) => `${ALLOW}${id}`;
 
-/** Label DNS-1123, comme `KubernetesTarget.namespace` au contrat (≤ 63, vide autorisé). */
+/** DNS-1123 label, like `KubernetesTarget.namespace` in the contract (≤ 63, empty allowed). */
 export const NAMESPACE = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/u;
 export const NAMESPACE_MAX = 63;
-/** Au-delà, ce n'est plus un kubeconfig (même ordre de grandeur que l'import de fichier). */
+/** Beyond that, it is no longer a kubeconfig (same order of magnitude as the file import). */
 export const KUBECONFIG_MAX = 1024 * 1024;
 const CONTEXT_MAX = 253;
 
@@ -50,14 +50,14 @@ export function allowedFrom(values: FormValues, catalog: readonly ContractInstan
   return catalog.map((type) => type.id ?? '').filter((id) => id !== '' && values[allowField(id)] === true);
 }
 
-/** Le mode de connexion d'une cible ; une infrastructure sans cible est `in-cluster` (graine du chart). */
+/** The connection mode of a target; an infrastructure without a target is `in-cluster` (chart seed). */
 export const modeOf = (target: ContractInfrastructureTarget | undefined): string =>
   target?.mode && target.mode !== '' ? target.mode : 'in-cluster';
 
 export type InfrastructureFormOptions = {
-  /** Mode de la cible enregistrée (édition) : un `frompod` reste proposé pour ne pas être perdu. */
+  /** Mode of the saved target (editing): a `frompod` stays offered so as not to be lost. */
   currentMode?: string;
-  /** Un kubeconfig est déjà enregistré : le champ vide le garde (édition en mode kubeconfig). */
+  /** A kubeconfig is already saved: the empty field keeps it (editing in kubeconfig mode). */
   storedKubeconfig?: boolean;
 };
 
@@ -100,10 +100,10 @@ export function infrastructureSchema(
     })
     .passthrough()
     .superRefine((values, context) => {
-      // Un kubeconfig est exigé en mode kubeconfig, sauf s'il y en a déjà un d'enregistré.
+      // A kubeconfig is required in kubeconfig mode, unless one is already saved.
       if (values.mode === 'kubeconfig' && !options.storedKubeconfig && text(values.kubeconfig) === '')
         context.addIssue({ code: 'custom', path: ['kubeconfig'], message: 'required' });
-      // Au moins un type d'instance : sans lui, aucun run ne peut être planifié sur la cible.
+      // At least one instance type: without it, no run can be scheduled on the target.
       if (catalog.length > 0 && allowedFrom(values as FormValues, catalog).length === 0)
         context.addIssue({
           code: 'custom',
@@ -145,7 +145,7 @@ export function infrastructureValuesOf(
     country: entry.country ?? '',
     mode: modeOf(entry.target),
     namespace: entry.target?.namespace ?? '',
-    // Jamais pré-rempli : le serveur ne rend pas le kubeconfig, et la console ne le garde pas.
+    // Never prefilled: the server does not return the kubeconfig, and the console does not keep it.
     kubeconfig: '',
     context: entry.target?.context ?? '',
     ...Object.fromEntries(
@@ -242,13 +242,13 @@ export function infrastructureFields(
   ];
 }
 
-/** Le kubeconfig tel que saisi (le YAML est sensible aux espaces) ; vide s'il n'y a que des blancs. */
+/** The kubeconfig as typed (YAML is sensitive to spaces); empty if there are only blanks. */
 const kubeconfigOf = (values: FormValues): string => {
   const raw = values['kubeconfig'];
   return typeof raw === 'string' && raw.trim() !== '' ? raw : '';
 };
 
-/** La cible décrite par le formulaire, sans clé vide. */
+/** The target described by the form, without empty keys. */
 export function targetFrom(values: FormValues): InfrastructureTargetInput {
   const mode = text(values['mode']) || 'in-cluster';
   const namespace = text(values['namespace']);
@@ -279,10 +279,10 @@ export function toInfrastructurePayload(
 }
 
 /**
- * Définition : l'objet complet ; seuls les champs édités changent. La cible n'est réécrite que si
- * le mode, le namespace ou le contexte change, ou si un NOUVEAU kubeconfig est saisi — un formulaire
- * réenvoyé tel quel n'émet aucune opération sur `/target`, et un kubeconfig laissé vide n'émet
- * jamais `/target/kubeconfig`.
+ * Definition: the complete object; only the edited fields change. The target is only rewritten if
+ * the mode, the namespace or the context changes, or if a NEW kubeconfig is typed — a form
+ * resubmitted as is emits no operation on `/target`, and a kubeconfig left empty never emits
+ * `/target/kubeconfig`.
  */
 export function toInfrastructureEditPayload(
   entry: Record<string, unknown>,
@@ -315,13 +315,13 @@ export function toInfrastructureEditPayload(
   return next;
 }
 
-/** `pods/log` · `roles.rbac.authorization.k8s.io` · `serviceaccounts graal-run` : ce que l'apiserver a jugé. */
+/** `pods/log` · `roles.rbac.authorization.k8s.io` · `serviceaccounts graal-run`: what the apiserver judged. */
 export const rightLabel = (check: ContractRightCheck): string =>
   `${check.resource ?? ''}${check.group ? `.${check.group}` : ''}${check.name ? ` ${check.name}` : ''}`;
 
-// --- erreurs nommées du serveur -------------------------------------------------------------
+// --- named server errors -------------------------------------------------------------
 
-/** Codes d'erreur de la vérification et de l'écriture d'une cible (contrat 89a4417c). */
+/** Error codes of the check and of the write of a target (contract 89a4417c). */
 export const INFRASTRUCTURE_ERROR_CODES = [
   'KUBECONFIG_INSUFFICIENT_RIGHTS',
   'KUBECONFIG_UNREACHABLE',
@@ -346,8 +346,8 @@ function bodyTexts(error: ApiError): string[] {
 }
 
 /**
- * Le code nommé d'une erreur : `code` du corps, sinon le préfixe d'un 403 levé par
- * `ResponseStatusException` (« KUBECONFIG_PLATFORM_ADMIN_ONLY: … », sans `code` dans le corps).
+ * The named code of an error: `code` of the body, otherwise the prefix of a 403 raised by
+ * `ResponseStatusException` ("KUBECONFIG_PLATFORM_ADMIN_ONLY: …", without `code` in the body).
  */
 export function infrastructureErrorCode(error: ApiError): InfrastructureErrorCode | undefined {
   const known = INFRASTRUCTURE_ERROR_CODES.find((code) => code === error.code);
@@ -360,9 +360,9 @@ export function infrastructureErrorCode(error: ApiError): InfrastructureErrorCod
 }
 
 /**
- * Le namespace et les droits manquants d'un 400 `KUBECONFIG_INSUFFICIENT_RIGHTS`, lus dans le
- * message (« The kubeconfig lacks rights in namespace NS: create pods, get serviceaccounts graal-run
- * (absent) (POST /infrastructures/{id}/check lists every right) »). `undefined` si illisible.
+ * The namespace and the missing permissions of a 400 `KUBECONFIG_INSUFFICIENT_RIGHTS`, read in the
+ * message ("The kubeconfig lacks rights in namespace NS: create pods, get serviceaccounts graal-run
+ * (absent) (POST /infrastructures/{id}/check lists every right)"). `undefined` if unreadable.
  */
 export function missingRightsOf(message: string): { namespace: string; rights: string[] } | undefined {
   const match = /lacks rights in namespace (\S+): ([\s\S]*)$/u.exec(message);
@@ -377,16 +377,16 @@ export function missingRightsOf(message: string): { namespace: string; rights: s
   return { namespace: match[1] ?? '', rights };
 }
 
-/** L'apiserver et la cause d'un 400 `KUBECONFIG_UNREACHABLE` (« The Kubernetes API server S cannot… : C »). */
+/** The apiserver and the cause of a 400 `KUBECONFIG_UNREACHABLE` ("The Kubernetes API server S cannot… : C"). */
 function unreachableOf(message: string): { server: string; cause: string } | undefined {
   const match = /API server (.+?) cannot be used with this kubeconfig: ([\s\S]*)$/u.exec(message);
   return match ? { server: match[1] ?? '', cause: (match[2] ?? '').trim() } : undefined;
 }
 
 /**
- * Raison FIXE d'un `KUBECONFIG_UNREACHABLE` (contrat, revue sécurité) : `unreachable`, `tls`,
- * `http_<code>`, `server_not_allowed`, `invalid_kubeconfig` — jamais un message d'exception. Une
- * raison inconnue (serveur antérieur) s'affiche telle quelle.
+ * FIXED reason of a `KUBECONFIG_UNREACHABLE` (contract, security review): `unreachable`, `tls`,
+ * `http_<code>`, `server_not_allowed`, `invalid_kubeconfig` — never an exception message. An
+ * unknown reason (earlier server) is displayed as is.
  */
 export function unreachableCause(t: TFunction, cause: string): string {
   const http = /^http_(\d{3})$/u.exec(cause);
@@ -406,9 +406,9 @@ export function unreachableCause(t: TFunction, cause: string): string {
 }
 
 /**
- * Message traduit d'une erreur nommée (création, définition, vérification) ; `undefined` pour une
- * erreur inconnue (le pattern garde alors son texte générique). Jamais de kubeconfig dans le texte :
- * le serveur n'en met aucun dans ses messages, et la console n'y ajoute que l'apiserver et le namespace.
+ * Translated message of a named error (creation, definition, check); `undefined` for an
+ * unknown error (the pattern then keeps its generic text). Never a kubeconfig in the text:
+ * the server puts none in its messages, and the console only adds the apiserver and the namespace.
  */
 export function infrastructureErrorMessage(t: TFunction, error: ApiError): string | undefined {
   const code = infrastructureErrorCode(error);
@@ -428,7 +428,7 @@ export function infrastructureErrorMessage(t: TFunction, error: ApiError): strin
       const parsed = texts.map(unreachableOf).find(Boolean);
       if (!parsed) return t('admin.infrastructures.serverErrors.unreachableUnknown');
       const cause = unreachableCause(t, parsed.cause);
-      // « of the kubeconfig » : le client n'a pas pu être construit, aucun apiserver n'a répondu.
+      // "of the kubeconfig": the client could not be built, no apiserver answered.
       return parsed.server === 'of the kubeconfig'
         ? t('admin.infrastructures.serverErrors.unreachableNoServer', { cause })
         : t('admin.infrastructures.serverErrors.unreachable', { server: parsed.server, cause });
@@ -450,7 +450,7 @@ export function infrastructureErrorMessage(t: TFunction, error: ApiError): strin
   }
 }
 
-/** `mapServerError` du formulaire : le bandeau traduit, et le champ fautif quand il est connu. */
+/** `mapServerError` of the form: the translated banner, and the faulty field when it is known. */
 export function infrastructureServerError(
   t: TFunction,
   error: ApiError,

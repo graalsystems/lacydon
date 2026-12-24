@@ -21,12 +21,12 @@ import java.time.Duration;
 import java.util.Map;
 
 /**
- * L'appartenance d'une expérience, d'un run ou d'un modèle journalisé MLflow à UN projet graal : les
- * tags {@value MlflowNames#TAG_TENANT} / {@value MlflowNames#TAG_PROJECT} de son expérience, posés à la
- * création et protégés ensuite (proxy et adaptateurs). Les tags ne changent jamais : mis en cache.
- * Même règle que {@code MlflowProxyHandler#ensureSource} — une version de modèle ne se crée que depuis
- * une source du projet, sinon le registre servirait à publier, sous un nom du projet, les poids d'un
- * autre.
+ * The ownership of an MLflow experiment, run or logged model by ONE graal project: the
+ * tags {@value MlflowNames#TAG_TENANT} / {@value MlflowNames#TAG_PROJECT} of its experiment, set at
+ * creation and protected afterwards (proxy and adapters). The tags never change: cached.
+ * Same rule as {@code MlflowProxyHandler#ensureSource} — a model version is only created from
+ * a source of the project, otherwise the registry would serve to publish, under a name of the project,
+ * another's weights.
  */
 public class MlflowOwnership {
 
@@ -63,7 +63,7 @@ public class MlflowOwnership {
                 .then();
     }
 
-    /** L'expérience d'un run, ou vide s'il n'existe pas. */
+    /** The experiment of a run, or empty if it does not exist. */
     public Mono<String> experimentOfRun(String runId) {
         String cached = this.runExperiments.getIfPresent(runId);
         if (cached != null) {
@@ -81,8 +81,8 @@ public class MlflowOwnership {
     }
 
     /**
-     * Le dossier d'artefacts SERVIS ({@code <expérience>/...}, chemin relatif de l'API
-     * {@code mlflow-artifacts}) que désigne une source, après en avoir vérifié l'appartenance.
+     * The SERVED artifact folder ({@code <experiment>/...}, path relative to the
+     * {@code mlflow-artifacts} API) that a source designates, after verifying its ownership.
      */
     public Mono<String> artifactRoot(String tenant, String project, String source) {
         if (source == null || source.isBlank()) {

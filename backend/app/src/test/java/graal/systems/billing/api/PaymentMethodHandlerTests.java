@@ -30,8 +30,8 @@ import reactor.core.publisher.Mono;
 
 import static org.mockito.Mockito.when;
 
-// S1 : en Boot 4, le bean WebTestClient ne vient plus d'un ContextCustomizer implicite ;
-// il faut importer WebTestClientAutoConfiguration par @AutoConfigureWebTestClient.
+// S1: in Boot 4, the WebTestClient bean no longer comes from an implicit ContextCustomizer;
+// WebTestClientAutoConfiguration must be imported through @AutoConfigureWebTestClient.
 @AutoConfigureWebTestClient
 @Import(TestAuthentication.class)
 @SpringBootTest(
@@ -127,7 +127,7 @@ public class PaymentMethodHandlerTests extends BaseHandlerTests {
         // Given
         PaymentMethod paymentMethod = new PaymentMethod();
         paymentMethod.setId("paymentMethod1");
-        // La carte vit dans details (DetailsMixin, « type ») ; PCI : jamais de CVC, numéro masqué.
+        // The card lives in details (DetailsMixin, "type"); PCI: never a CVC, masked number.
         CreditCardDetails card = new CreditCardDetails();
         card.setNumber("4242 4242 4242 4242");
         paymentMethod.setDetails(card);

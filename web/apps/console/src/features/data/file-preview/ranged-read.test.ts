@@ -9,14 +9,14 @@ import { detectPreviewFormat, PREVIEW_LIMITS } from './preview-kind';
 
 const SOURCE: DownloadSource = {
   url: '/buckets/bkt_1/data?download',
-  params: { path: 'rapports/gros.parquet' },
+  params: { path: 'reports/large.parquet' },
   headers: { Accept: 'application/octet-stream' },
 };
 
 /**
- * Un serveur qui sert `Range` comme le backend depuis le 2026-10-30 (206 / 416), et COMPTE les octets
- * réellement émis et les en-têtes `Range` reçus : la preuve qu'un aperçu ne tire que ce qu'il demande.
- * `ranges: false` : un backend d'AVANT, qui ignore `Range` et sert l'objet entier en flux.
+ * A server that serves `Range` like the backend since 2026-10-30 (206 / 416), and COUNTS the bytes
+ * actually sent and the `Range` headers received: the proof that a preview only pulls what it asks for.
+ * `ranges: false`: an OLDER backend, which ignores `Range` and serves the whole object as a stream.
  */
 function rangeServer(file: VirtualFile, { ranges = true, chunk = 64 * 1024 } = {}) {
   const sent = { bytes: 0, cancelled: 0 };
@@ -52,8 +52,8 @@ function rangeServer(file: VirtualFile, { ranges = true, chunk = 64 * 1024 } = {
   return { impl: impl as unknown as typeof fetch, sent, asked };
 }
 
-describe('plages d’octets — la règle du serveur (mock, miroir de ByteRange du backend)', () => {
-  it('une plage simple, un suffixe, une fin ramenée ; 416 hors de l’objet ; le reste ignoré', () => {
+describe('byte ranges — the server rule (mock, mirror of the backend ByteRange)', () => {
+  it('a simple range, a suffix, a clamped end; 416 outside the object; the rest ignored', () => {
     expect(requestedRange('bytes=0-99', 1000)).toEqual({ first: 0, last: 99 });
     expect(requestedRange('bytes=-8', 1000)).toEqual({ first: 992, last: 999 });
     expect(requestedRange('bytes=-5000', 1000)).toEqual({ first: 0, last: 999 });
@@ -66,8 +66,8 @@ describe('plages d’octets — la règle du serveur (mock, miroir de ByteRange 
   });
 });
 
-describe('aperçu par plages', () => {
-  it('texte : `Range: bytes=0-(512 Kio - 1)`, 206, tronqué — le serveur n’émet que la plage', async () => {
+describe('preview by ranges', () => {
+  it('text: `Range: bytes=0-(512 KiB - 1)`, 206, truncated — the server sends only the range', async () => {
     const content = previewContent('raw/eco2mix-brut/eco2mix-regional-cons-def-2025.csv');
     const server = rangeServer(fromBytes(content));
     const read = await readHead(SOURCE, PREVIEW_LIMITS.text, { fetchImpl: server.impl });
@@ -77,24 +77,29 @@ describe('aperçu par plages', () => {
     expect(server.sent.bytes).toBe(PREVIEW_LIMITS.text);
   });
 
-  it('texte entier plus petit que le plafond : 206 non tronqué ; objet vide : 416 → aperçu vide', async () => {
+  it('whole text smaller than the cap: 206 not truncated; empty object: 416 → empty preview', async () => {
     const small = await readHead(SOURCE, 1024, {
       fetchImpl: rangeServer(fromBytes(new Uint8Array([0x61, 0x0a]))).impl,
     });
     expect(small).toEqual({ bytes: new Uint8Array([0x61, 0x0a]), truncated: false });
-    const empty = await loadPreview({ name: 'vide.txt', size: 0 }, detectPreviewFormat('vide.txt'), SOURCE, {
-      fetchImpl: rangeServer(fromBytes(new Uint8Array())).impl,
-    });
+    const empty = await loadPreview(
+      { name: 'empty.txt', size: 0 },
+      detectPreviewFormat('empty.txt'),
+      SOURCE,
+      {
+        fetchImpl: rangeServer(fromBytes(new Uint8Array())).impl,
+      },
+    );
     expect(empty).toMatchObject({ kind: 'text', empty: true, truncated: false });
   });
 
-  it('Parquet de ~40 Mio : schéma + 100 lignes en DEUX requêtes (pied de page, premiers groupes), < 1 Mio tiré', async () => {
-    const big = previewFile('mesures-2019-2025.zstd.parquet');
+  it('~40 MiB Parquet: schema + 100 rows in TWO requests (footer, first groups), < 1 MiB pulled', async () => {
+    const big = previewFile('measurements-2019-2025.zstd.parquet');
     expect(big.size).toBeGreaterThan(PREVIEW_LIMITS.parquet);
     const server = rangeServer(big);
     const result = await loadPreview(
-      { name: 'mesures-2019-2025.zstd.parquet', size: big.size },
-      detectPreviewFormat('mesures-2019-2025.zstd.parquet'),
+      { name: 'measurements-2019-2025.zstd.parquet', size: big.size },
+      detectPreviewFormat('measurements-2019-2025.zstd.parquet'),
       SOURCE,
       { fetchImpl: server.impl },
     );
@@ -114,11 +119,11 @@ describe('aperçu par plages', () => {
     expect(server.sent.bytes).toBeLessThan(1024 * 1024);
   });
 
-  it('petit Parquet (< 512 Kio) : la plage suffixe le rend entier, aucune seconde requête', async () => {
-    const server = rangeServer(fromBytes(previewContent('echantillon.snappy.parquet')));
+  it('small Parquet (< 512 KiB): the suffix range returns it whole, no second request', async () => {
+    const server = rangeServer(fromBytes(previewContent('sample.snappy.parquet')));
     const result = await loadPreview(
-      { name: 'echantillon.snappy.parquet' },
-      detectPreviewFormat('echantillon.snappy.parquet'),
+      { name: 'sample.snappy.parquet' },
+      detectPreviewFormat('sample.snappy.parquet'),
       SOURCE,
       { fetchImpl: server.impl },
     );
@@ -126,12 +131,12 @@ describe('aperçu par plages', () => {
     expect(server.asked).toHaveLength(1);
   });
 
-  it('backend SANS Range (200) : Parquet de taille connue > 32 Mio refusé, connexion coupée aussitôt', async () => {
-    const big = previewFile('mesures-2019-2025.zstd.parquet');
+  it('backend WITHOUT Range (200): Parquet of known size > 32 MiB refused, connection cut at once', async () => {
+    const big = previewFile('measurements-2019-2025.zstd.parquet');
     const server = rangeServer(big, { ranges: false });
     const result = await loadPreview(
-      { name: 'mesures-2019-2025.zstd.parquet', size: big.size },
-      detectPreviewFormat('mesures-2019-2025.zstd.parquet'),
+      { name: 'measurements-2019-2025.zstd.parquet', size: big.size },
+      detectPreviewFormat('measurements-2019-2025.zstd.parquet'),
       SOURCE,
       { fetchImpl: server.impl },
     );
@@ -139,11 +144,11 @@ describe('aperçu par plages', () => {
     expect(server.sent.bytes).toBeLessThan(2 * 64 * 1024);
   });
 
-  it('backend SANS Range (200) : petit Parquet lu entier, comme avant (sans mesure de transfert)', async () => {
-    const server = rangeServer(fromBytes(previewContent('echantillon.zstd.parquet')), { ranges: false });
+  it('backend WITHOUT Range (200): small Parquet read whole, as before (without transfer measurement)', async () => {
+    const server = rangeServer(fromBytes(previewContent('sample.zstd.parquet')), { ranges: false });
     const result = await loadPreview(
-      { name: 'echantillon.zstd.parquet' },
-      detectPreviewFormat('echantillon.zstd.parquet'),
+      { name: 'sample.zstd.parquet' },
+      detectPreviewFormat('sample.zstd.parquet'),
       SOURCE,
       { fetchImpl: server.impl },
     );
@@ -151,8 +156,8 @@ describe('aperçu par plages', () => {
     expect(result.kind === 'parquet' && result.transfer).toBeUndefined();
   });
 
-  it('premiers groupes de lignes au-delà du budget : schéma seul, lignes non tirées', async () => {
-    const big = paddedParquet(previewContent('echantillon.zstd.parquet'), 1024);
+  it('first row groups beyond the budget: schema only, rows not pulled', async () => {
+    const big = paddedParquet(previewContent('sample.zstd.parquet'), 1024);
     const tail = big.slice(0, big.size).buffer as ArrayBuffer;
     const preview = await readParquetPreview(tail, 100, { rowBudget: 16 });
     expect(preview.columns.length).toBeGreaterThan(3);
@@ -160,11 +165,11 @@ describe('aperçu par plages', () => {
     expect(preview.rowsTooLarge).toBeGreaterThan(16);
   });
 
-  it('pas un Parquet (pied sans PAR1) : « contenu invalide », sans seconde requête', async () => {
-    const server = rangeServer(fromBytes(new TextEncoder().encode('PAR1 pas du tout un parquet')));
+  it('not a Parquet (footer without PAR1): “contenu invalide”, without a second request', async () => {
+    const server = rangeServer(fromBytes(new TextEncoder().encode('PAR1 not a parquet at all')));
     const result = await loadPreview(
-      { name: 'casse.parquet' },
-      detectPreviewFormat('casse.parquet'),
+      { name: 'broken.parquet' },
+      detectPreviewFormat('broken.parquet'),
       SOURCE,
       {
         fetchImpl: server.impl,

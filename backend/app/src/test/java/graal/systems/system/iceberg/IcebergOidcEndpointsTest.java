@@ -37,10 +37,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Les routes de l'émetteur OIDC (ADR 0087, ADR 0084 §2), par HTTP : découverte et JWKS que Polaris lit, jeton
- * du client technique de Trino (secret au formulaire ou en Basic), jeton d'un RUN contre son jeton de run
- * (actif, identité qui lit le catalogue : droits projetés, puis JWT ; terminé ou sans droit : refus),
- * renouvellement par échange (RFC 8693), et la règle « interne seulement » (404 derrière un ingress).
+ * The routes of the OIDC issuer (ADR 0087, ADR 0084 §2), over HTTP: discovery and JWKS that Polaris reads, the
+ * token of Trino's technical client (secret in the form or as Basic), the token of a RUN against its run token
+ * (active, identity that reads the catalog: permissions projected, then JWT; finished or without permission:
+ * refusal), renewal by exchange (RFC 8693), and the "internal only" rule (404 behind an ingress).
  */
 class IcebergOidcEndpointsTest {
 
@@ -81,7 +81,7 @@ class IcebergOidcEndpointsTest {
             Integer g = this.engines.get(t.getId() + "/" + dwh);
             return g == null ? Mono.empty() : Mono.just(g);
         });
-        this.runTokens = RunTokens.of("une-cle-de-jetons-de-run-de-test-assez-longue", null, false, Duration.ofHours(24)).orElseThrow();
+        this.runTokens = RunTokens.of("a-test-run-token-key-that-is-long-enough", null, false, Duration.ofHours(24)).orElseThrow();
         JobManagerInputPort jobs = Mockito.mock(JobManagerInputPort.class);
         Job job = new Job();
         job.setId("job-1");
@@ -102,7 +102,7 @@ class IcebergOidcEndpointsTest {
 
         IcebergOidcEndpoints endpoints = new IcebergOidcEndpoints(catalog, authenticator, tenants, "secret-trino");
         this.client = WebTestClient.bindToRouterFunction(RouterFunctions.route()
-                        .GET("/autre", r -> ServerResponse.ok().bodyValue("chaine")).build())
+                        .GET("/other", r -> ServerResponse.ok().bodyValue("chain")).build())
                 .webFilter(endpoints).build();
     }
 
@@ -112,7 +112,7 @@ class IcebergOidcEndpointsTest {
                 false, false);
     }
 
-    /** Les rôles de principal que Polaris a reçus pour {@code principal}. */
+    /** The principal roles that Polaris received for {@code principal}. */
     private java.util.Set<String> rolesOf(String principal) {
         return this.polaris.principals.getOrDefault(principal, java.util.Set.of());
     }
@@ -132,7 +132,7 @@ class IcebergOidcEndpointsTest {
     }
 
     @Test
-    @DisplayName("découverte et JWKS : ce que Polaris lit ; le reste de l'application n'est pas touché")
+    @DisplayName("discovery and JWKS: what Polaris reads; the rest of the application is not touched")
     void discovery() {
         JsonNode d = JSON.readTree(this.client.get().uri("/iceberg/oidc/.well-known/openid-configuration").exchange()
                 .expectStatus().isOk().expectBody().returnResult().getResponseBody());
@@ -141,18 +141,18 @@ class IcebergOidcEndpointsTest {
         JsonNode jwks = JSON.readTree(this.client.get().uri("/iceberg/oidc/jwks").exchange()
                 .expectStatus().isOk().expectBody().returnResult().getResponseBody());
         assertThat(jwks.path("keys").get(0).has("d")).isFalse();
-        this.client.get().uri("/autre").exchange().expectStatus().isOk();
+        this.client.get().uri("/other").exchange().expectStatus().isOk();
     }
 
     @Test
-    @DisplayName("interne seulement : derrière un ingress (X-Real-IP, X-Forwarded-For), 404")
+    @DisplayName("internal only: behind an ingress (X-Real-IP, X-Forwarded-For), 404")
     void internalOnly() {
         this.client.get().uri("/iceberg/oidc/jwks").header("X-Real-IP", "1.2.3.4").exchange().expectStatus().isNotFound();
         this.client.post().uri("/iceberg/oidc/token").header("X-Forwarded-For", "1.2.3.4").exchange().expectStatus().isNotFound();
     }
 
     @Test
-    @DisplayName("client technique : bon secret (corps ou Basic) → JWT sub = client, rôles ALL ; mauvais secret, client inconnu, root → 401")
+    @DisplayName("technical client: right secret (body or Basic) → JWT sub = client, roles ALL; wrong secret, unknown client, root → 401")
     void technicalClients() throws Exception {
         JsonNode ok = post("/iceberg/oidc/token", Map.of("grant_type", "client_credentials", "client_id", "trino-catalog",
                 "client_secret", "secret-trino", "scope", "polaris"), 200);
@@ -167,12 +167,12 @@ class IcebergOidcEndpointsTest {
                 .expectStatus().isOk().expectBody().returnResult().getResponseBody();
         assertThat(SignedJWT.parse(JSON.readTree(basic).path("access_token").asString("")).getJWTClaimsSet().getSubject()).isEqualTo("trino-catalog");
         assertThat(post("/iceberg/oidc/token", Map.of("grant_type", "client_credentials", "client_id", "trino-catalog",
-                "client_secret", "mauvais"), 401).path("error").asString("")).isEqualTo("invalid_client");
+                "client_secret", "bad"), 401).path("error").asString("")).isEqualTo("invalid_client");
         post("/iceberg/oidc/token", Map.of("grant_type", "client_credentials", "client_id", "graal-api", "client_secret", "x"), 401);
-        // Le principal d'administration de Polaris n'est JAMAIS un client : aucun secret ne le rend.
+        // Polaris's administration principal is NEVER a client: no secret yields it.
         post("/iceberg/oidc/token", Map.of("grant_type", "client_credentials", "client_id", "root", "client_secret", "secret-trino"), 401);
         post("/iceberg/oidc/token", Map.of("grant_type", "client_credentials", "client_id", "opa-bridge", "client_secret", "x"), 401);
-        // Revue du lot 1, point 4 : AUCUN échange pour un client technique — il repasse par son secret.
+        // Review of lot 1, item 4: NO exchange for a technical client — it goes back through its secret.
         assertThat(post("/iceberg/oidc/token", Map.of("grant_type", IcebergOidcEndpoints.TOKEN_EXCHANGE,
                 "subject_token", ok.path("access_token").asString("")), 400).path("error").asString("")).isEqualTo("unsupported_grant_type");
         post("/iceberg/oidc/token", Map.of("grant_type", IcebergOidcEndpoints.TOKEN_EXCHANGE,
@@ -180,7 +180,7 @@ class IcebergOidcEndpointsTest {
     }
 
     @Test
-    @DisplayName("échange d'un jeton de run : refusé quand le jeton de run d'origine a dépassé sa durée de vie, même run actif")
+    @DisplayName("exchange of a run token: refused when the original run token has exceeded its lifetime, even with the run active")
     void exchangeBoundedByRunTokenLifetime() {
         this.rbac.grant(tenant(), IDENTITY, "/catalog/read");
         Map<String, Object> claims = new java.util.LinkedHashMap<>();
@@ -197,12 +197,12 @@ class IcebergOidcEndpointsTest {
     }
 
     @Test
-    @DisplayName("mode jdbc : aucun jeton Polaris pour un run (501 feature_disabled)")
+    @DisplayName("jdbc mode: no Polaris token for a run (501 feature_disabled)")
     void jdbcModeRefusesRunTokens() {
         PolarisSettings jdbc = settings(PolarisSettings.Mode.JDBC);
         PolarisCatalog catalog = new PolarisCatalog(jdbc, this.issuer, new PolarisClient(jdbc, this.issuer), this.rbac, this.tenants,
                 new IcebergCatalogs(new IcebergSettings("", "", "", "graal", "s3://graal-iceberg/", "", "", "us-east-1", "", "", "")));
-        WebTestClient c = WebTestClient.bindToRouterFunction(RouterFunctions.route().GET("/autre", r -> ServerResponse.ok().build()).build())
+        WebTestClient c = WebTestClient.bindToRouterFunction(RouterFunctions.route().GET("/other", r -> ServerResponse.ok().build()).build())
                 .webFilter(new IcebergOidcEndpoints(catalog, this.authenticator, this.tenants, "secret-trino")).build();
         String grt = this.runTokens.issue(TENANT, "job-1", "run-1", IDENTITY, Instant.now());
         c.post().uri("/iceberg/" + TENANT + "/v1/oauth/tokens").contentType(MediaType.APPLICATION_FORM_URLENCODED)
@@ -211,11 +211,11 @@ class IcebergOidcEndpointsTest {
     }
 
     @Test
-    @DisplayName("jeton d'un RUN : actif et lecteur du catalogue → droits projetés puis JWT <locataire>~<identité> ; renouvelable ; mort avec le run")
+    @DisplayName("token of a RUN: active and catalog reader → permissions projected then JWT <tenant>~<identity>; renewable; dies with the run")
     void runToken() throws Exception {
         this.rbac.grant(tenant(), IDENTITY, "/catalog/read", "/catalog/edit");
         String grt = this.runTokens.issue(TENANT, "job-1", "run-1", IDENTITY, Instant.now());
-        // PyIceberg et Iceberg Java : `credential` sans « : » → client_secret seul.
+        // PyIceberg and Iceberg Java: `credential` without ":" → client_secret alone.
         JsonNode r = post("/iceberg/" + TENANT + "/v1/oauth/tokens", Map.of("grant_type", "client_credentials",
                 "client_secret", grt, "scope", "catalog"), 200);
         JWTClaimsSet c = SignedJWT.parse(r.path("access_token").asString("")).getJWTClaimsSet();
@@ -224,21 +224,21 @@ class IcebergOidcEndpointsTest {
         assertThat(c.getStringListClaim("roles")).containsExactly("PRINCIPAL_ROLE:ALL");
         assertThat(rolesOf(TENANT + "~" + IDENTITY)).containsExactlyInAnyOrder("t_energie_demo__read", "t_energie_demo__edit");
 
-        // Iceberg Java renouvelle par échange : accepté tant que le run vit.
+        // Iceberg Java renews by exchange: accepted as long as the run lives.
         JsonNode exchanged = post("/iceberg/" + TENANT + "/v1/oauth/tokens", Map.of("grant_type", IcebergOidcEndpoints.TOKEN_EXCHANGE,
                 "subject_token", r.path("access_token").asString(""), "subject_token_type", "urn:ietf:params:oauth:token-type:access_token"), 200);
         assertThat(SignedJWT.parse(exchanged.path("access_token").asString("")).getJWTClaimsSet().getSubject()).isEqualTo(TENANT + "~" + IDENTITY);
-        // Le jeton d'un locataire ne s'échange pas sur le chemin d'un autre.
-        post("/iceberg/autre-locataire/v1/oauth/tokens", Map.of("grant_type", IcebergOidcEndpoints.TOKEN_EXCHANGE,
+        // A tenant's token cannot be exchanged on another tenant's path.
+        post("/iceberg/other-tenant/v1/oauth/tokens", Map.of("grant_type", IcebergOidcEndpoints.TOKEN_EXCHANGE,
                 "subject_token", r.path("access_token").asString("")), 401);
-        // Ni un jeton de run sur le chemin d'un autre locataire.
-        post("/iceberg/autre-locataire/v1/oauth/tokens", Map.of("grant_type", "client_credentials", "client_secret", grt), 401);
-        // Un secret qui n'est pas un jeton de run.
+        // Nor a run token on another tenant's path.
+        post("/iceberg/other-tenant/v1/oauth/tokens", Map.of("grant_type", "client_credentials", "client_secret", grt), 401);
+        // A secret that is not a run token.
         post("/iceberg/" + TENANT + "/v1/oauth/tokens", Map.of("grant_type", "client_credentials", "client_secret", "secret-trino"), 401);
     }
 
     @Test
-    @DisplayName("run terminé → 401 ; identité sans /catalog/read → 403, et aucun grant posé")
+    @DisplayName("run finished → 401; identity without /catalog/read → 403, and no grant set")
     void refusals() throws Exception {
         String grt = this.runTokens.issue(TENANT, "job-1", "run-1", IDENTITY, Instant.now());
         assertThat(post("/iceberg/" + TENANT + "/v1/oauth/tokens", Map.of("grant_type", "client_credentials", "client_secret", grt), 403)
@@ -247,7 +247,7 @@ class IcebergOidcEndpointsTest {
         this.rbac.grant(tenant(), IDENTITY, "/catalog/read", "/catalog/edit");
         post("/iceberg/" + TENANT + "/v1/oauth/tokens", Map.of("grant_type", "client_credentials", "client_secret", grt), 200);
         assertThat(rolesOf(TENANT + "~" + IDENTITY)).hasSize(2);
-        // Revue de sécurité du lot Polaris, point 3 : la lecture perdue, le refus RETIRE aussi les rôles posés.
+        // Security review of the Polaris lot, item 3: read access lost, the refusal also REMOVES the roles set.
         this.rbac.revoke(tenant(), IDENTITY, "/catalog/read");
         post("/iceberg/" + TENANT + "/v1/oauth/tokens", Map.of("grant_type", "client_credentials", "client_secret", grt), 403);
         assertThat(rolesOf(TENANT + "~" + IDENTITY)).isEmpty();
@@ -259,7 +259,7 @@ class IcebergOidcEndpointsTest {
     private static final String ENGINE_ID = TENANT + "~engine-dwh-1";
 
     @Test
-    @DisplayName("Trino dédié : bon secret de la génération courante → 200 ; mauvais secret, ancienne génération → 401")
+    @DisplayName("dedicated Trino: right secret of the current generation → 200; wrong secret, old generation → 401")
     void engineSecretIsChecked() throws Exception {
         this.engines.put(TENANT + "/dwh-1", 0);
         String good = this.issuer.engineSecret(TENANT, "dwh-1", 0);
@@ -267,11 +267,11 @@ class IcebergOidcEndpointsTest {
                 Map.of("grant_type", "client_credentials", "client_id", ENGINE_ID, "client_secret", good), 200);
         JWTClaimsSet claims = SignedJWT.parse(ok.path("access_token").asString("")).getJWTClaimsSet();
         assertThat(claims.getStringClaim("graal_engine")).isEqualTo("dwh-1");
-        // la génération du secret est dans le jeton : le relais refuse un jeton d'une génération périmée
+        // the secret's generation is in the token: the relay refuses a token of a stale generation
         assertThat(claims.getLongClaim("graal_gen")).isEqualTo(0L);
         post("/iceberg/" + TENANT + "/v1/oauth/tokens",
-                Map.of("grant_type", "client_credentials", "client_id", ENGINE_ID, "client_secret", "mauvais"), 401);
-        // rotation : la génération monte, l'ancien secret est refusé, le nouveau accepté
+                Map.of("grant_type", "client_credentials", "client_id", ENGINE_ID, "client_secret", "bad"), 401);
+        // rotation: the generation rises, the old secret is refused, the new one accepted
         this.engines.put(TENANT + "/dwh-1", 1);
         post("/iceberg/" + TENANT + "/v1/oauth/tokens",
                 Map.of("grant_type", "client_credentials", "client_id", ENGINE_ID, "client_secret", good), 401);
@@ -280,18 +280,18 @@ class IcebergOidcEndpointsTest {
     }
 
     @Test
-    @DisplayName("Trino dédié : entrepôt supprimé → 401 comme un mauvais secret (aucun oracle) ; client_id d'un autre locataire refusé")
+    @DisplayName("dedicated Trino: deleted warehouse → 401 like a wrong secret (no oracle); client_id of another tenant refused")
     void engineOfDeletedWarehouseOrOtherTenant() {
         String good = this.issuer.engineSecret(TENANT, "dwh-1", 0);
         post("/iceberg/" + TENANT + "/v1/oauth/tokens",
                 Map.of("grant_type", "client_credentials", "client_id", ENGINE_ID, "client_secret", good), 401);
         post("/iceberg/" + TENANT + "/v1/oauth/tokens",
-                Map.of("grant_type", "client_credentials", "client_id", TENANT + "~engine-jamais-existe", "client_secret", "mauvais"), 401);
+                Map.of("grant_type", "client_credentials", "client_id", TENANT + "~engine-never-existe", "client_secret", "bad"), 401);
         this.engines.put(TENANT + "/dwh-1", 0);
-        // le client_id d'un AUTRE locataire sur le chemin de celui-ci n'est jamais un principal de moteur de ce locataire
+        // the client_id of ANOTHER tenant on this one's path is never an engine principal of this tenant
         int status = this.client.post().uri("/iceberg/" + TENANT + "/v1/oauth/tokens").contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                .body(BodyInserters.fromFormData("grant_type", "client_credentials").with("client_id", "autre~engine-dwh-1")
-                        .with("client_secret", this.issuer.engineSecret("autre", "dwh-1", 0)))
+                .body(BodyInserters.fromFormData("grant_type", "client_credentials").with("client_id", "other~engine-dwh-1")
+                        .with("client_secret", this.issuer.engineSecret("other", "dwh-1", 0)))
                 .exchange().returnResult(String.class).getStatus().value();
         assertThat(status).isIn(401, 403);
     }

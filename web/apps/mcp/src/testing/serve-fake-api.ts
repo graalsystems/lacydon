@@ -4,15 +4,15 @@ import { pathToFileURL } from 'node:url';
 import { handleApi, handleToken, type FakeRequest } from './fake-api.ts';
 
 /**
- * Sert le faux `graal-api` et le faux Keycloak sur un vrai port HTTP.
+ * Serves the fake `graal-api` and the fake Keycloak on a real HTTP port.
  *
- * Les tests unitaires passent par MSW (`msw.ts`) ; ce serveur-ci existe pour l'exercice « en vrai » :
- * un serveur MCP qui n'a jamais répondu à un appel n'est pas livré, et on ne peut pas s'en assurer
- * sans sockets.
+ * The unit tests go through MSW (`msw.ts`); this server exists for the "for real" exercise:
+ * an MCP server that has never answered a call is not delivered, and there is no way to make sure of it
+ * without sockets.
  *
- * Deux espaces de chemins :
- *   /realms/<realm>/protocol/openid-connect/token → faux Keycloak
- *   tout le reste                                  → faux graal-api
+ * Two path spaces:
+ *   /realms/<realm>/protocol/openid-connect/token → fake Keycloak
+ *   everything else                                → fake graal-api
  */
 export const DEFAULT_FAKE_PORT = 7333;
 
@@ -25,7 +25,7 @@ async function readBody(
   const contentType = req.headers['content-type'] ?? '';
   if (!contentType.startsWith('multipart/form-data')) return { text: buffer.toString('utf8'), parts: [] };
 
-  // Lecture minimale d'un corps multipart : on n'a besoin que du nom et de la taille des parties.
+  // Minimal reading of a multipart body: we only need the name and size of the parts.
   const boundary = /boundary=("?)([^";]+)\1/.exec(contentType)?.[2];
   if (!boundary) return { text: '', parts: [] };
   const parts: Array<{ filename: string; size: number; bytes: Uint8Array }> = [];
@@ -46,23 +46,23 @@ export type FakeApiHandle = {
   url: string;
   port: number;
   /**
-   * Requêtes reçues depuis le démarrage, jeton compris. Sert à prouver qu'une requête refusée
-   * par le serveur MCP (Host étranger, corps trop gros) n'est JAMAIS arrivée jusqu'à l'API.
+   * Requests received since startup, token included. Used to prove that a request refused
+   * by the MCP server (foreign Host, body too big) NEVER reached the API.
    */
   requests: () => number;
   close: () => Promise<void>;
 };
 
 /**
- * Recherche publique d'un tenant (`GET /tenants/<id>?attribute=realm`, sans jeton) : c'est ce que le
- * MCP interroge pour les tenants que `GRAAL_MCP_TENANTS` ne nomme pas. Les tests y posent des tenants,
- * simulent une panne (`down`) et comptent les appels (`lookups`).
+ * Public lookup of a tenant (`GET /tenants/<id>?attribute=realm`, without token): it is what the
+ * MCP queries for the tenants that `GRAAL_MCP_TENANTS` does not name. The tests set tenants there,
+ * simulate an outage (`down`) and count the calls (`lookups`).
  */
 export const fakeDirectory = {
   realms: new Map<string, string>(),
   down: false,
   lookups: 0,
-  /** Métadonnées RFC 8414 de Keycloak : panne simulée, et appels comptés. */
+  /** Keycloak RFC 8414 metadata: simulated outage, and counted calls. */
   kcDown: false,
   kcFetches: 0,
   reset() {
@@ -75,8 +75,8 @@ export const fakeDirectory = {
 };
 
 export function startFakeApi(requestedPort = DEFAULT_FAKE_PORT, host = '127.0.0.1'): Promise<FakeApiHandle> {
-  // Le port n'est connu qu'après `listen` quand on demande 0 (port libre attribué par le système) :
-  // l'`iss` des jetons doit porter le port réel, sinon la garde de realm rejette tout.
+  // The port is only known after `listen` when asking for 0 (free port assigned by the system):
+  // the `iss` of the tokens must carry the real port, otherwise the realm guard rejects everything.
   let port = requestedPort;
   let requests = 0;
   const server = createServer((req, res) => {
@@ -105,7 +105,7 @@ export function startFakeApi(requestedPort = DEFAULT_FAKE_PORT, host = '127.0.0.
       const realm = decodeURIComponent(kcMeta[1]);
       const base = `${issuer}/realms/${encodeURIComponent(realm)}`;
       if (fakeDirectory.kcDown) send(res, 503, {}, { error: 'down' });
-      else if (realm === 'inconnu-kc') send(res, 404, {}, { error: 'Realm does not exist' });
+      else if (realm === 'unknown-kc') send(res, 404, {}, { error: 'Realm does not exist' });
       else
         send(
           res,
@@ -181,8 +181,8 @@ export function startFakeApi(requestedPort = DEFAULT_FAKE_PORT, host = '127.0.0.
   });
 }
 
-// Lancement direct : `pnpm -C web/apps/mcp fake-api`
+// Launch direct : `pnpm -C web/apps/mcp fake-api`
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env['GRAAL_FAKE_API_PORT'] ?? DEFAULT_FAKE_PORT);
-  void startFakeApi(port).then((handle) => process.stderr.write(`faux graal-api sur ${handle.url}\n`));
+  void startFakeApi(port).then((handle) => process.stderr.write(`fake graal-api on ${handle.url}\n`));
 }

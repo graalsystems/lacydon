@@ -40,7 +40,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** {@code EdgeRunSpec} v1 (protocole §4.1) par type de job, et les refus nommés. */
+/** {@code EdgeRunSpec} v1 (protocol §4.1) by job type, and the explicit refusals. */
 class EdgeRunSpecBuilderTest {
 
     final Tenant tenant = new Tenant();
@@ -69,7 +69,7 @@ class EdgeRunSpecBuilderTest {
     static Job job(graal.systems.system.Options options) {
         Job job = new Job();
         job.setId("job-1");
-        job.setProjectId("projet-1");
+        job.setProjectId("project-1");
         job.setName("mon job");
         options.setInstanceType("small");
         job.setOptions(options);
@@ -88,22 +88,22 @@ class EdgeRunSpecBuilderTest {
         return ((List<Map<String, Object>>) spec.get("files")).stream()
                 .filter(f -> path.equals(f.get("path")))
                 .map(f -> new String(Base64.getDecoder().decode((String) f.get("content_b64")), StandardCharsets.UTF_8))
-                .findFirst().orElseThrow(() -> new AssertionError(path + " absent de " + spec.get("files")));
+                .findFirst().orElseThrow(() -> new AssertionError(path + " missing from " + spec.get("files")));
     }
 
     @Test
-    @DisplayName("python : run.sh du gabarit existant, /workspace devenu /graal/workspace, bibliothèque fichier DANS la spec")
+    @DisplayName("python: run.sh from the existing template, /workspace turned into /graal/workspace, file library IN the spec")
     void python() {
         PythonOptions options = new PythonOptions();
         options.setFile("main.py");
         Job job = job(options);
         FileLibrary library = new FileLibrary();
-        library.setKey("cle-1");
+        library.setKey("key-1");
         job.setLibraries(List.<Library>of(library));
         BlobMetadata metadata = new BlobMetadata();
         metadata.setFilename("main.py");
-        Mockito.when(this.libraries.findMetadataForId(this.tenant, "cle-1")).thenReturn(Mono.just(metadata));
-        Mockito.when(this.libraries.downloadLibrary(this.tenant, "cle-1"))
+        Mockito.when(this.libraries.findMetadataForId(this.tenant, "key-1")).thenReturn(Mono.just(metadata));
+        Mockito.when(this.libraries.downloadLibrary(this.tenant, "key-1"))
                 .thenReturn(Mono.just(new BytesBlob(metadata, "print('bonjour')".getBytes(StandardCharsets.UTF_8))));
 
         Map<String, Object> spec = this.builder.build(this.tenant, this.device, job, run(), this.types).block();
@@ -123,25 +123,25 @@ class EdgeRunSpecBuilderTest {
     }
 
     @Test
-    @DisplayName("revue sécurité (point 9) : la bibliothèque est cherchée dans le locataire DU RUN seulement (même règle que le chemin "
-            + "Kubernetes : le seau du locataire) ; absente → refus nommé LIBRARY_NOT_FOUND, rien n'est téléchargé")
+    @DisplayName("security review (point 9): the library is looked up in the tenant OF THE RUN only (same rule as the "
+            + "Kubernetes path: the tenant's bucket); absent → explicit LIBRARY_NOT_FOUND refusal, nothing is downloaded")
     void librariesAreResolvedInTheRunTenantOnly() {
         PythonOptions options = new PythonOptions();
         options.setFile("main.py");
         Job job = job(options);
         FileLibrary library = new FileLibrary();
-        library.setKey("cle-d-un-autre-locataire");
+        library.setKey("key-of-another-tenant");
         job.setLibraries(List.<Library>of(library));
         Mockito.when(this.libraries.findMetadataForId(Mockito.any(), Mockito.anyString())).thenReturn(Mono.empty());
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> this.builder.build(this.tenant, this.device, job, run(), this.types).block())
                 .satisfies(e -> assertThat(((InternalException) e).getError().getCode()).isEqualTo("LIBRARY_NOT_FOUND"));
-        Mockito.verify(this.libraries).findMetadataForId(Mockito.same(this.tenant), Mockito.eq("cle-d-un-autre-locataire"));
+        Mockito.verify(this.libraries).findMetadataForId(Mockito.same(this.tenant), Mockito.eq("key-of-another-tenant"));
         Mockito.verify(this.libraries, Mockito.never()).downloadLibrary(Mockito.any(), Mockito.anyString());
     }
 
     @Test
-    @DisplayName("bash : run.sh du gabarit, paramètres du job en mots inertes")
+    @DisplayName("bash: run.sh from the template, job parameters as inert words")
     void bash() {
         BashOptions options = new BashOptions();
         options.setLines(List.of("echo bonjour \"$1\""));
@@ -155,7 +155,7 @@ class EdgeRunSpecBuilderTest {
     }
 
     @Test
-    @DisplayName("notebook : le notebook inline encodé, le noyau, et /graal/workspace")
+    @DisplayName("notebook: the inline notebook encoded, the kernel, and /graal/workspace")
     void notebook() {
         NotebookOptions options = new NotebookOptions();
         options.setSource("{\"cells\":[],\"metadata\":{},\"nbformat\":4,\"nbformat_minor\":5}");
@@ -166,16 +166,16 @@ class EdgeRunSpecBuilderTest {
     }
 
     @Test
-    @DisplayName("docker ponctuel : son image, sa commande par /bin/sh -c ; continu : mode service, port déclaré")
+    @DisplayName("one-off docker: its image, its command through /bin/sh -c; continuous: service mode, declared port")
     void docker() {
         DockerOptions options = new DockerOptions();
-        options.setImage("registry.example.com/client/capteur:1.2");
+        options.setImage("registry.example.com/client/sensor:1.2");
         options.setCommand("exec /app/serve");
         options.setPort("8080");
         Job batch = job(options);
         Map<String, Object> spec = this.builder.build(this.tenant, this.device, batch, run(), this.types).block();
         assertThat(spec).containsEntry("type", "docker").containsEntry("mode", "batch")
-                .containsEntry("image", "registry.example.com/client/capteur:1.2")
+                .containsEntry("image", "registry.example.com/client/sensor:1.2")
                 .containsEntry("command", List.of("/bin/sh", "-c", "exec /app/serve", "graal-docker"))
                 .containsEntry("ports", List.of(Map.of("name", "http", "port", 8080)));
 
@@ -186,14 +186,14 @@ class EdgeRunSpecBuilderTest {
     }
 
     @Test
-    @DisplayName("refusés en le nommant : type hors des quatre, python continu, identité, secrets, identifiants de registre")
+    @DisplayName("refused by naming it: type outside the four, continuous python, identity, secrets, registry credentials")
     void refusals() {
         assertRefused(job(new SparkOptions()), "DEVICE_JOB_TYPE_UNSUPPORTED");
         Job continuousPython = job(new PythonOptions());
         continuousPython.setContinuous(true);
         assertRefused(continuousPython, "DEVICE_JOB_TYPE_UNSUPPORTED");
         Job withIdentity = job(new PythonOptions());
-        withIdentity.setIdentityId("identite-1");
+        withIdentity.setIdentityId("identity-1");
         assertRefused(withIdentity, "DEVICE_IDENTITY_UNSUPPORTED");
         Job withSecrets = job(new PythonOptions());
         withSecrets.setSecrets(List.of("secret-1"));
@@ -209,20 +209,20 @@ class EdgeRunSpecBuilderTest {
     }
 
     @Test
-    @DisplayName("une bibliothèque plus grosse que le plafond du message : DEVICE_SPEC_TOO_LARGE, lecture arrêtée")
+    @DisplayName("a library larger than the message cap: DEVICE_SPEC_TOO_LARGE, read stopped")
     void tooLarge() {
         EdgeRunSpecBuilder small = new EdgeRunSpecBuilder(new FreemarkerRenderer(Optional.empty()), job -> "image", this.libraries,
                 EdgeSettings.defaults().withMaxMessageBytes(1024));
         PythonOptions options = new PythonOptions();
-        options.setFile("gros.py");
+        options.setFile("large.py");
         Job job = job(options);
         FileLibrary library = new FileLibrary();
-        library.setKey("cle-2");
+        library.setKey("key-2");
         job.setLibraries(List.<Library>of(library));
         BlobMetadata metadata = new BlobMetadata();
-        metadata.setFilename("gros.py");
-        Mockito.when(this.libraries.findMetadataForId(this.tenant, "cle-2")).thenReturn(Mono.just(metadata));
-        Mockito.when(this.libraries.downloadLibrary(this.tenant, "cle-2")).thenReturn(Mono.just(new BytesBlob(metadata, new byte[4096])));
+        metadata.setFilename("large.py");
+        Mockito.when(this.libraries.findMetadataForId(this.tenant, "key-2")).thenReturn(Mono.just(metadata));
+        Mockito.when(this.libraries.downloadLibrary(this.tenant, "key-2")).thenReturn(Mono.just(new BytesBlob(metadata, new byte[4096])));
 
         assertThatThrownBy(() -> small.build(this.tenant, this.device, job, run(), this.types).block())
                 .isInstanceOf(InternalException.class)

@@ -12,15 +12,15 @@ package graal.systems.billing;
 import java.time.Instant;
 
 /**
- * Un mandat SEPA ACTIF, tel que le fichier de prélèvement en a besoin (ADR 0036, 0038) : l'IBAN y est
- * OUVERT (descellé), il ne sort jamais de graal-api autrement que dans le fichier {@code pain.008}
- * que télécharge l'administrateur de la plateforme.
+ * An ACTIVE SEPA mandate, as the direct debit file needs it (ADR 0036, 0038): the IBAN is
+ * OPENED (unsealed) in it; it never leaves graal-api other than in the {@code pain.008} file
+ * downloaded by the platform administrator.
  */
 public record SepaMandate(String reference, String holderName, String iban, Instant signedAt, Instant firstCollectionAt) {
 
     @Override
     public String toString() {
-        // Jamais l'IBAN dans un journal.
+        // Never the IBAN in a log.
         return "SepaMandate[" + this.reference + "]";
     }
 }

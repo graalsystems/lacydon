@@ -9,7 +9,7 @@ package graal.systems.app.architecture;
  * #L%
  */
 
-import graal.systems.app.Garde;
+import graal.systems.app.Guard;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -36,38 +36,38 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * L'architecture <strong>hexagonale</strong> de chaque contexte, verifiee par ArchUnit — ce que
- * les modules Maven {@code <contexte>/api}, {@code <contexte>/domain} et
- * {@code <contexte>/extensions/*} garantissaient par construction, et que la fusion des poms (C8)
- * va retirer. Chantier C7 de la revue du 2026-09-27.
+ * The <strong>hexagonal</strong> architecture of each context, checked by ArchUnit — what the
+ * Maven modules {@code <context>/api}, {@code <context>/domain} and
+ * {@code <context>/extensions/*} guaranteed by construction, and that the merge of the poms (C8)
+ * will remove. Workstream C7 of the 2026-09-27 review.
  *
- * <h2>Les trois couches d'un contexte, par paquet</h2>
+ * <h2>The three layers of a context, by package</h2>
  * <ul>
- *   <li><strong>API</strong> (le module Maven {@code api}) : le paquet du contexte (le modele),
- *       {@code .adapter} (ports sortants), {@code .port} (ports entrants), {@code .json} ;</li>
- *   <li><strong>domaine</strong> : {@code .domain..} ;</li>
- *   <li><strong>adaptateurs</strong> : tout le reste — {@code .api..} (REST), {@code .jdbc},
- *       {@code .storage..}, {@code .keycloak}, {@code .scheduler..}, {@code .blob..}… Un
- *       adaptateur est identifie par le premier segment qui suit le contexte
- *       ({@code graal.systems.system.scheduler.k8s} -> {@code scheduler}), sauf
- *       {@code tenant.adapter.kubernetes}, adaptateur range sous le paquet des ports.</li>
+ *   <li><strong>API</strong> (the Maven module {@code api}): the context package (the model),
+ *       {@code .adapter} (outbound ports), {@code .port} (inbound ports), {@code .json};</li>
+ *   <li><strong>domain</strong>: {@code .domain..};</li>
+ *   <li><strong>adapters</strong>: everything else — {@code .api..} (REST), {@code .jdbc},
+ *       {@code .storage..}, {@code .keycloak}, {@code .scheduler..}, {@code .blob..}… An
+ *       adapter is identified by the first segment that follows the context
+ *       ({@code graal.systems.system.scheduler.k8s} -> {@code scheduler}), except
+ *       {@code tenant.adapter.kubernetes}, an adapter filed under the ports package.</li>
  * </ul>
  *
- * <h2>Les regles</h2>
+ * <h2>The rules</h2>
  * <ol>
- *   <li>le domaine ne depend d'aucun adaptateur ;</li>
- *   <li>l'API (modele et ports) ne depend ni du domaine ni d'un adaptateur ;</li>
- *   <li>un adaptateur ne depend pas d'un autre adaptateur ;</li>
- *   <li>aucune classe sous l'ancien prefixe {@code fr.layer} (successeur de la garde antrun du C5,
- *       qui ne lit que les sources).</li>
+ *   <li>the domain depends on no adapter;</li>
+ *   <li>the API (model and ports) depends neither on the domain nor on an adapter;</li>
+ *   <li>an adapter does not depend on another adapter;</li>
+ *   <li>no class under the old {@code fr.layer} prefix (successor of the antrun guard of C5,
+ *       which only reads the sources).</li>
  * </ol>
- * <p>Les ecarts d'aujourd'hui sont figes dans {@value #ECARTS} ({@link Ratchet}) : la liste ne
- * peut que baisser.</p>
+ * <p>Today's deviations are frozen in {@value #GAPS} ({@link Ratchet}): the list can
+ * only go down.</p>
  */
-@Garde
+@Guard
 class HexagonalArchitectureTest {
 
-    static final String ECARTS = "src/test/resources/architecture/hexagonal-ecarts.txt";
+    static final String DISCREPANCIES = "src/test/resources/architecture/hexagonal-gaps.txt";
 
     static final Set<String> CONTEXTS = Set.of(
             "ai", "billing", "code", "firewall", "iam", "meta", "notification", "support", "system", "tenant");
@@ -85,37 +85,37 @@ class HexagonalArchitectureTest {
     }
 
     @Test
-    @DisplayName("les classes importees couvrent les dix contextes (le test ne tourne pas a vide)")
+    @DisplayName("the imported classes cover the ten contexts (the test does not run empty)")
     void theImportIsNotEmpty() {
         for (String context : CONTEXTS) {
             assertThat(classes.stream().filter(c -> layer(c).filter(l -> l.startsWith(context + " ")).isPresent()).count())
-                    .as("classes du contexte %s", context)
+                    .as("classes of context %s", context)
                     .isPositive();
         }
-        assertThat(classes.stream().filter(c -> layer(c).filter(l -> l.endsWith(" domaine")).isPresent()).count())
-                .as("classes de domaine").isGreaterThan(50);
+        assertThat(classes.stream().filter(c -> layer(c).filter(l -> l.endsWith(" domain")).isPresent()).count())
+                .as("domain classes").isGreaterThan(50);
     }
 
     @Test
-    @DisplayName("hexagone : domaine -/-> adaptateur, API -/-> domaine ni adaptateur, adaptateur -/-> autre adaptateur")
+    @DisplayName("hexagon: domain -/-> adapter, API -/-> domain or adapter, adapter -/-> other adapter")
     void theHexagonHolds() {
         TreeSet<String> observed = new TreeSet<>();
-        collect(observed, "R1 domaine -> adaptateur", noClasses().that(inLayer("domaine"))
-                .should().dependOnClassesThat(inLayer("adaptateur"))
-                .because("le domaine ne connait que ses ports"));
-        collect(observed, "R2 API -> domaine ou adaptateur", noClasses().that(inLayer("api"))
-                .should().dependOnClassesThat(inLayer("domaine").or(inLayer("adaptateur")))
-                .because("le modele et les ports ne dependent pas de ce qui les implemente"));
-        collect(observed, "R3 adaptateur -> autre adaptateur", classes().that(inLayer("adaptateur"))
+        collect(observed, "R1 domain -> adapter", noClasses().that(inLayer("domain"))
+                .should().dependOnClassesThat(inLayer("adapter"))
+                .because("the domain only knows its ports"));
+        collect(observed, "R2 API -> domain or adapter", noClasses().that(inLayer("api"))
+                .should().dependOnClassesThat(inLayer("domain").or(inLayer("adapter")))
+                .because("the model and the ports do not depend on what implements them"));
+        collect(observed, "R3 adapter -> other adapter", classes().that(inLayer("adapter"))
                 .should(notDependOnAnotherAdapter())
-                .because("deux adaptateurs se parlent par les ports du domaine"));
-        collect(observed, "R4 paquet fr.layer", noClasses().should().resideInAPackage("fr.layer.."));
-        Ratchet.check("Architecture hexagonale", Path.of(ECARTS), observed);
+                .because("two adapters talk to each other through the domain ports"));
+        collect(observed, "R4 package fr.layer", noClasses().should().resideInAPackage("fr.layer.."));
+        Ratchet.check("Architecture hexagonale", Path.of(DISCREPANCIES), observed);
     }
 
-    // --- couches -----------------------------------------------------------------------------
+    // --- layers ------------------------------------------------------------------------------
 
-    /** {@code "<contexte> api|domaine|adaptateur"} pour une classe d'un contexte, vide sinon. */
+    /** {@code "<context> api|domain|adapter"} for a class of a context, empty otherwise. */
     static Optional<String> layer(JavaClass type) {
         String name = type.getPackageName();
         if (!name.startsWith("graal.systems.")) {
@@ -130,12 +130,12 @@ class HexagonalArchitectureTest {
             return Optional.of(context + " api");
         }
         if (segments[1].equals("domain")) {
-            return Optional.of(context + " domaine");
+            return Optional.of(context + " domain");
         }
-        return Optional.of(context + " adaptateur");
+        return Optional.of(context + " adapter");
     }
 
-    /** L'adaptateur d'une classe : {@code system.scheduler}, {@code tenant.adapter.kubernetes}… */
+    /** The adapter of a class: {@code system.scheduler}, {@code tenant.adapter.kubernetes}… */
     static String adapter(JavaClass type) {
         String[] segments = type.getPackageName().substring("graal.systems.".length()).split("\\.");
         if (segments.length >= 3 && segments[1].equals("adapter")) {
@@ -145,7 +145,7 @@ class HexagonalArchitectureTest {
     }
 
     private static DescribedPredicate<JavaClass> inLayer(String layer) {
-        return new DescribedPredicate<>("dans la couche " + layer + " d'un contexte") {
+        return new DescribedPredicate<>("in the " + layer + " layer of a context") {
             @Override
             public boolean test(JavaClass input) {
                 return layer(input).filter(l -> l.endsWith(" " + layer)).isPresent();
@@ -153,9 +153,9 @@ class HexagonalArchitectureTest {
         };
     }
 
-    /** Regle 3 : une dependance vers une classe d'un AUTRE adaptateur (meme contexte ou non). */
+    /** Rule 3: a dependency on a class of ANOTHER adapter (same context or not). */
     private static ArchCondition<JavaClass> notDependOnAnotherAdapter() {
-        return new ArchCondition<>("ne dependre d'aucun autre adaptateur") {
+        return new ArchCondition<>("depend on no other adapter") {
             @Override
             public void check(JavaClass item, ConditionEvents events) {
                 String own = adapter(item);

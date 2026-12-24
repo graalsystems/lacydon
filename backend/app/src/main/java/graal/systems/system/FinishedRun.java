@@ -10,9 +10,9 @@ package graal.systems.system;
  */
 
 /**
- * Un run terminé de la fenêtre des statistiques (lot L5, 2026-10-21) : échoué ou non, et sa durée (création →
- * dernière mise à jour). Dans le modèle, pas dans le domaine : le port {@code SlaRepositoryAdapter} le rend, et un
- * port ne dépend pas du domaine ({@code HexagonalArchitectureTest}).
+ * A finished run of the statistics window (lot L5, 2026-10-21): failed or not, and its duration (creation →
+ * last update). In the model, not in the domain: the {@code SlaRepositoryAdapter} port returns it, and a
+ * port does not depend on the domain ({@code HexagonalArchitectureTest}).
  */
 public record FinishedRun(boolean failed, double seconds) {
 }

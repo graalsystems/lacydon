@@ -6,7 +6,7 @@ import type { Context, Run } from '../../src/context.ts';
 
 export type TestContext = Context & { stdout: () => string; stderr: () => string; opened: string[] };
 
-/** Un contexte isolé : $HOME et $TMPDIR jetables, sorties capturées, attentes instantanées. */
+/** An isolated context: throwaway $HOME and $TMPDIR, captured outputs, instant waits. */
 export function testContext(overrides: Partial<Context> = {}): TestContext {
   const home = mkdtempSync(join(tmpdir(), 'graal-cli-test-'));
   const tmp = mkdtempSync(join(tmpdir(), 'graal-cli-tmp-'));

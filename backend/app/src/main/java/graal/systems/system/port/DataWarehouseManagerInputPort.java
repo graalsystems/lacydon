@@ -25,13 +25,13 @@ import reactor.core.publisher.Mono;
 
 public interface DataWarehouseManagerInputPort {
 
-    /** La page, SANS état : pour les ponts internes, qui ne lisent pas le cluster. */
+    /** The page, WITHOUT state: for internal bridges, which do not read the cluster. */
     Mono<Page<DataWarehouse>> findDataWarehouses(Tenant tenant, Pageable pageable);
 
-    /** La page de {@code GET /datawarehouses} : chaque état comme au détail, {@code unknown} si l'infrastructure ne répond pas à temps. */
+    /** The page of {@code GET /datawarehouses}: each state as in the detail, {@code unknown} if the infrastructure does not answer in time. */
     Mono<Page<DataWarehouse>> findDataWarehousesWithStatus(Tenant tenant, Pageable pageable);
 
-    /** Le Trino du locataire : le plus ancien Trino dédié {@code running} (ADR 0104, lot 2) ; vide s'il n'y en a pas. */
+    /** The tenant's Trino: the oldest {@code running} dedicated Trino (ADR 0104, lot 2); empty if there is none. */
     Mono<DataWarehouse> findTenantTrino(Tenant tenant);
 
     Mono<DataWarehouse> findDataWarehouseById(Tenant tenant, String id);
@@ -42,36 +42,37 @@ public interface DataWarehouseManagerInputPort {
 
     Mono<DataWarehouse> deleteDataWarehouseById(Tenant tenant, String id);
 
-    /** {@code purge} : retire aussi les volumes d'une base gérée (ADR 0100) ; par défaut, ils sont gardés. */
+    /** {@code purge}: also removes the volumes of a managed database (ADR 0100); by default, they are kept. */
     default Mono<DataWarehouse> deleteDataWarehouseById(Tenant tenant, String id, boolean purge) {
         return deleteDataWarehouseById(tenant, id);
     }
 
-    /** Démarre une base gérée (ADR 0100) : le StatefulSet repasse à une réplique ; vide si l'entrepôt n'existe pas. */
+    /** Starts a managed database (ADR 0100): the StatefulSet goes back to one replica; empty if the warehouse does not exist. */
     Mono<DataWarehouse> startDataWarehouse(Tenant tenant, String id);
 
-    /** Arrête une base gérée : zéro réplique, le volume reste. Vide si l'entrepôt n'existe pas. */
+    /** Stops a managed database: zero replicas, the volume remains. Empty if the warehouse does not exist. */
     Mono<DataWarehouse> stopDataWarehouse(Tenant tenant, String id);
 
     /**
-     * ADR 0113, suite 3 : fait tourner les secrets d'un Trino dédié EN MARCHE (génération, Secret, redémarrage). Vide si
-     * l'entrepôt n'existe pas. Par défaut : fonction coupée.
+     * ADR 0113, follow-up 3: rotates the secrets of a RUNNING dedicated Trino (generation, Secret, restart).
+     * Empty if the warehouse does not exist. By default: feature off.
      */
     default Mono<DataWarehouse> rotateDataWarehouse(Tenant tenant, String id) {
         return Mono.error(new graal.systems.core.FeatureDisabledException("datawarehouse.engine-rotation"));
     }
 
     /**
-     * ADR 0119 : promeut un cluster PostgreSQL adopté (standby d'un cluster Zalando) : il quitte le standby et devient
-     * inscriptible. Vide si l'entrepôt n'existe pas. Par défaut : fonction coupée.
+     * ADR 0119: promotes an adopted PostgreSQL cluster (standby of a Zalando cluster): it leaves standby and becomes
+     * writable. Empty if the warehouse does not exist. By default: feature off.
      */
     default Mono<DataWarehouse> promoteDataWarehouse(Tenant tenant, String id) {
         return Mono.error(new graal.systems.core.FeatureDisabledException("datawarehouse.adopted-cluster"));
     }
 
     /**
-     * ADR 0100 (addendum) / ADR 0119 : monte la majeure PostgreSQL d'un entrepôt géré ou d'un cluster adopté promu vers celle que la
-     * plateforme déploie. Vide si l'entrepôt n'existe pas. Par défaut : fonction coupée.
+     * ADR 0100 (addendum) / ADR 0119: upgrades the PostgreSQL major version of a managed warehouse or a promoted
+     * adopted cluster to the one the platform deploys. Empty if the warehouse does not exist. By default: feature
+     * off.
      */
     default Mono<DataWarehouse> upgradeDataWarehouse(Tenant tenant, String id) {
         return Mono.error(new graal.systems.core.FeatureDisabledException("datawarehouse.managed-upgrade"));
@@ -83,14 +84,14 @@ public interface DataWarehouseManagerInputPort {
 
     Mono<DataWarehouse> createChangesForDataWarehouse(Tenant tenant, DataWarehouse dataWarehouse, Flux<Blob> changes);
 
-    /** Une instruction de LECTURE sur l'entrepôt, une page de résultat (ADR 0020 §5). */
+    /** A READ statement on the warehouse, one page of results (ADR 0020 §5). */
     Mono<DataWarehouseQueryResult> queryDataWarehouse(Tenant tenant, DataWarehouse dataWarehouse, DataWarehouseQuery query);
 
     /**
-     * Le mot de passe du compte de MIGRATION ({@code graal_migrate}) d'une base GÉRÉE, pour le seul Secret d'un run
-     * {@code database-migration} (ADR 0100, addendum du 2026-11-12) : refusé si l'IDENTITÉ {@code identityId} du job n'a
-     * pas {@code /datawarehouse/edit} sur l'entrepôt, jamais d'après le droit du lanceur. Interne : aucune route ne le rend.
-     * Par défaut : fonction coupée.
+     * The password of the MIGRATION account ({@code graal_migrate}) of a MANAGED database, for the Secret of a
+     * {@code database-migration} run only (ADR 0100, addendum of 2026-11-12): refused if the job's IDENTITY
+     * {@code identityId} does not have {@code /datawarehouse/edit} on the warehouse, never based on the
+     * launcher's permission. Internal: no route returns it. By default: feature off.
      */
     default Mono<String> internalMigrationPassword(Tenant tenant, DataWarehouse dataWarehouse, String identityId) {
         return Mono.error(new graal.systems.core.FeatureDisabledException("datawarehouse.managed-database"));

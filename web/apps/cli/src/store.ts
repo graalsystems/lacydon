@@ -7,16 +7,16 @@ import type { Context } from './context.ts';
 import { CliError, EXIT } from './errors.ts';
 
 /**
- * Ce que `graal login` garde sur le poste. Le jeton de RAFRAÎCHISSEMENT y est : c'est lui qui évite de
- * refaire le device flow à chaque `graal kinit` pendant la session Keycloak de `graal-cli` (30 min
- * d'inactivité, 8 h au plus, posées par `CliClient`). Il ne vaut que sur ce client, dont le jeton
- * d'accès n'est accepté que sur `/kerberos/kdc/me/*` (ADR 0114, précision KG2b). Point de revue
- * sécurité : fichier 0600 dans un répertoire 0700, refusé à la lecture s'il est plus ouvert (comme ssh),
- * révoqué par `graal logout`.
+ * What `graal login` keeps on the workstation. The REFRESH token is in it: it is what avoids
+ * redoing the device flow at every `graal kinit` during the Keycloak session of `graal-cli` (30 min
+ * of inactivity, 8 h at most, set by `CliClient`). It is only valid on that client, whose access
+ * token is only accepted on `/kerberos/kdc/me/*` (ADR 0114, KG2b clarification). Security
+ * review point: 0600 file in a 0700 directory, refused on read if it is more open (like ssh),
+ * revoked by `graal logout`.
  */
 export type Session = {
   version: 1;
-  /** Base du contrat, `…/api/v1`. */
+  /** Base of the contract, `…/api/v1`. */
   apiUrl: string;
   tenant: string;
   realm: string;
@@ -25,12 +25,12 @@ export type Session = {
   tokenEndpoint: string;
   revocationEndpoint?: string;
   accessToken: string;
-  /** Époque en millisecondes. */
+  /** Epoch in milliseconds. */
   accessExpiresAt: number;
   refreshToken?: string;
   refreshExpiresAt?: number;
   username?: string;
-  /** Realm KERBEROS du dernier `graal kinit` (≠ realm Keycloak), relu par `kdestroy` et revalidé. */
+  /** KERBEROS realm of the last `graal kinit` (≠ Keycloak realm), read back by `kdestroy` and revalidated. */
   kerberosRealm?: string;
 };
 
@@ -42,11 +42,11 @@ export function configDir(ctx: Pick<Context, 'env' | 'home'>): string {
 
 export const sessionPath = (ctx: Pick<Context, 'env' | 'home'>) => join(configDir(ctx), 'session.json');
 
-/** Le krb5.conf et l'autorité PKINIT d'un realm : rien de secret, gardés pour `kvno` et les outils du poste. */
+/** The krb5.conf and the PKINIT authority of a realm: nothing secret, kept for `kvno` and the workstation tools. */
 export const kerberosDir = (ctx: Pick<Context, 'env' | 'home'>, realm: string) =>
   join(configDir(ctx), 'kerberos', realm);
 
-/** Un répertoire privé (0700), créé au besoin ; refusé s'il est un lien symbolique ou à quelqu'un d'autre. */
+/** A private directory (0700), created if needed; refused if it is a symbolic link or belongs to someone else. */
 export async function ensurePrivateDir(path: string, ctx: Pick<Context, 'platform' | 'uid'>): Promise<void> {
   await mkdir(path, { recursive: true, mode: 0o700 });
   if (ctx.platform === 'win32') return;
@@ -61,9 +61,9 @@ export async function ensurePrivateDir(path: string, ctx: Pick<Context, 'platfor
 }
 
 /**
- * Écrit un fichier 0600 de façon atomique : un fichier temporaire créé en exclusif (`wx`, jamais un lien
- * suivi), écrit, synchronisé, puis renommé sur la cible. Un lecteur ne voit jamais un fichier à moitié
- * écrit, ni un instant où le contenu serait lisible par un autre utilisateur.
+ * Writes a 0600 file atomically: a temporary file created exclusively (`wx`, never a followed
+ * link), written, synced, then renamed onto the target. A reader never sees a half-written
+ * file, nor a moment where the content would be readable by another user.
  */
 export async function writePrivateFile(
   path: string,
@@ -81,7 +81,7 @@ export async function writePrivateFile(
     }
     await rename(tmp, path);
   } catch (error) {
-    // Jamais un temporaire laissé derrière : il porterait le même contenu que la cible.
+    // Never a temporary file left behind: it would carry the same content as the target.
     await rm(tmp, { force: true });
     throw error;
   }
@@ -95,10 +95,10 @@ export async function saveSession(ctx: Context, session: Session): Promise<strin
 }
 
 /**
- * La session, ou `undefined` si l'on ne s'est jamais connecté. Ouverte SANS suivre de lien
- * (`O_NOFOLLOW`), mode et propriétaire contrôlés sur le descripteur ouvert (pas de course entre contrôle
- * et lecture). Un fichier trop ouvert est REFUSÉ — sauf `forRevocation` : `graal logout` le lit alors
- * une dernière fois, pour révoquer le jeton qui a pu fuiter, puis l'efface.
+ * The session, or `undefined` if one never signed in. Opened WITHOUT following a link
+ * (`O_NOFOLLOW`), mode and owner checked on the open descriptor (no race between check
+ * and read). A file that is too open is REFUSED — except with `forRevocation`: `graal logout` then reads it
+ * one last time, to revoke the token that may have leaked, then deletes it.
  */
 export async function loadSession(
   ctx: Context,

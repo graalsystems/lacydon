@@ -10,18 +10,18 @@ import type { ContractDataWarehouse } from './warehouse-api';
 import { instanceTypeOptionLabel } from '@/lib/instance-type-format';
 
 /**
- * Entrepôts GÉRÉS par graal (ADR 0100) : une base PostgreSQL, MySQL ou MariaDB déployée par graal-api
- * dans le namespace d'une infrastructure FIABLE et PRIVÉE au locataire (StatefulSet à une réplique,
- * volume persistant, Service, NetworkPolicy). Logique pure, testée par `managed-warehouse.test.ts`.
+ * Warehouses MANAGED by graal (ADR 0100): a PostgreSQL, MySQL or MariaDB database deployed by graal-api
+ * into the namespace of a TRUSTED infrastructure PRIVATE to the tenant (single-replica StatefulSet,
+ * persistent volume, Service, NetworkPolicy). Pure logic, tested by `managed-warehouse.test.ts`.
  *
- * Les règles d'infrastructure sont celles de `RelayedWorkloads.managedDatabaseRefusal` (backend) :
- *   - cible Kubernetes, sinon 400 `INFRASTRUCTURE_WORKLOAD_UNSUPPORTED` ;
- *   - `trusted` vrai (cible écrite par la plateforme) ;
- *   - `type: private` : la ligne appartient au locataire (`POST /infrastructures?private_tenant_id=`) ; une
- *     infrastructure globale ou partagée est refusée ;
- *   - un namespace propre (jamais celui des runs). La console ne connaît pas le nom du namespace des runs
- *     ni celui de la plateforme : ce refus-là vient du serveur, et il est affiché par son code.
- * La console ne propose QUE les infrastructures qui passent ; les autres sont nommées avec leur raison.
+ * The infrastructure rules are those of `RelayedWorkloads.managedDatabaseRefusal` (backend):
+ *   - Kubernetes target, otherwise 400 `INFRASTRUCTURE_WORKLOAD_UNSUPPORTED`;
+ *   - `trusted` true (target written by the platform);
+ *   - `type: private`: the row belongs to the tenant (`POST /infrastructures?private_tenant_id=`); a
+ *     global or shared infrastructure is rejected;
+ *   - an own namespace (never that of the runs). The console does not know the name of the runs
+ *     namespace or of the platform's: that refusal comes from the server, and is displayed by its code.
+ * The console ONLY offers the infrastructures that pass; the others are named with their reason.
  */
 export const MANAGED_ENGINES = ['postgresql', 'mysql', 'mariadb'] as const;
 export type ManagedEngine = (typeof MANAGED_ENGINES)[number];
@@ -29,17 +29,17 @@ export type ManagedEngine = (typeof MANAGED_ENGINES)[number];
 export const isManagedEngine = (value: unknown): value is ManagedEngine =>
   typeof value === 'string' && (MANAGED_ENGINES as readonly string[]).includes(value);
 
-/** Un entrepôt PostgreSQL, MySQL ou MariaDB GÉRÉ — démarrable, arrêtable, volume à purger ou non. */
+/** A MANAGED PostgreSQL, MySQL or MariaDB warehouse — startable, stoppable, volume to purge or not. */
 export const isManagedDatabase = (warehouse: ContractDataWarehouse | undefined): boolean =>
   warehouse?.type === 'managed' && isManagedEngine(warehouse.options?.type);
 
-/** Défauts du serveur (`KubernetesManagedDatabaseSchedulerAdapter`) : volume de 10 Gio, base `graal`. */
+/** Server defaults (`KubernetesManagedDatabaseSchedulerAdapter`): 10 GiB volume, database `graal`. */
 export const DEFAULT_STORAGE_SIZE = '10Gi';
-/** Suggestion seulement : la classe Ceph RBD du paved road. Le champ reste obligatoire (ADR 0100 §2, lot 1). */
+/** Suggestion only: the paved road's Ceph RBD class. The field stays mandatory (ADR 0100 §2, lot 1). */
 export const DEFAULT_STORAGE_CLASS = 'csi-rbd-sc';
 export const DEFAULT_DATABASE = 'graal';
 
-/** Mêmes motifs que le serveur : refus avant l'aller-retour, le serveur reste le juge. */
+/** Same patterns as the server: refusal before the round trip, the server remains the judge. */
 export const STORAGE_SIZE = /^[1-9][0-9]{0,5}(Mi|Gi|Ti)$/u;
 export const STORAGE_CLASS = /^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$/u;
 export const DATABASE = /^[A-Za-z0-9_]{1,63}$/u;
@@ -50,7 +50,7 @@ export type ManagedInfrastructure = {
   id: string;
   name: string;
   namespace: string;
-  /** Types d'instance proposés : ceux qu'autorise l'infrastructure, à défaut tout le catalogue. */
+  /** Instance types offered: those the infrastructure allows, or failing that the whole catalog. */
   instanceTypes: { value: string; label: string }[];
 };
 
@@ -61,10 +61,10 @@ export type ManagedCatalog = {
 
 export const EMPTY_MANAGED_CATALOG: ManagedCatalog = { selectable: [], refused: [] };
 
-/** La première raison de refus d'une infrastructure pour un entrepôt géré, ou `undefined`. */
+/** The first reason an infrastructure is rejected for a managed warehouse, or `undefined`. */
 export function managedRefusal(infrastructure: ContractInfrastructureFull): ManagedRefusal | undefined {
   if ((infrastructure.target?.type ?? '').toLowerCase() !== 'kubernetes') return 'notKubernetes';
-  // `trusted` est toujours rendu par ce serveur (booléen primitif, vrai par défaut côté backend).
+  // `trusted` is always returned by this server (primitive boolean, true by default on the backend side).
   if (infrastructure.trusted === false) return 'untrusted';
   if (infrastructure.type !== 'private') return 'shared';
   if (!infrastructure.target?.namespace?.trim()) return 'noNamespace';
@@ -102,12 +102,12 @@ export function managedCatalog(
 }
 
 /**
- * Nom du champ « type d'instance » propre à une infrastructure : la liste dépend de l'infrastructure
- * choisie, et `FieldSpec.options` est statique — un champ par infrastructure, visible quand elle l'est.
+ * Name of the "instance type" field specific to an infrastructure: the list depends on the chosen
+ * infrastructure, and `FieldSpec.options` is static — one field per infrastructure, visible when it is.
  */
 export const instanceTypeField = (index: number) => `instanceType_${index}`;
 
-/** `host:port` d'un entrepôt, posé par le serveur pour une base gérée. */
+/** `host:port` of a warehouse, set by the server for a managed database. */
 export function connectionAddress(warehouse: ContractDataWarehouse | undefined): string | undefined {
   const host = warehouse?.options?.host;
   if (!host) return undefined;
@@ -115,11 +115,11 @@ export function connectionAddress(warehouse: ContractDataWarehouse | undefined):
   return typeof port === 'number' ? `${host}:${port}` : host;
 }
 
-/** Démarrer n'a de sens qu'arrêté (ou en échec, inconnu) ; arrêter, qu'en service ou en démarrage. */
+/** Start only makes sense when stopped (or failed, unknown); stop, only when running or starting. */
 export const canStart = (status: string | undefined) => !['running', 'starting'].includes(status ?? '');
 export const canStop = (status: string | undefined) => status !== 'stopped';
 
-/** Paramètre du serveur → champ du formulaire. */
+/** Server parameter → form field. */
 const FIELD_OF_PARAMETER: Record<string, string> = {
   infrastructure_id: 'infrastructure',
   storage_size: 'storageSize',
@@ -137,11 +137,11 @@ const bodyText = (error: ApiError) => {
 };
 
 /**
- * Refus nommés de la création d'un entrepôt géré, rendus par leur code : un message traduit pour le
- * bandeau et, quand le serveur nomme le paramètre, l'erreur sur le champ. Le 501 `feature_disabled`
- * n'est pas traité ici : `ResourceForm` le dit déjà « fonction indisponible », sans rouge.
+ * Explicit refusals of creating a managed warehouse, rendered by their code: a translated message for the
+ * banner and, when the server names the parameter, the error on the field. The 501 `feature_disabled`
+ * is not handled here: `ResourceForm` already says "feature unavailable", without red.
  *
- * `instanceField` : le champ « type d'instance » visible (il dépend de l'infrastructure choisie).
+ * `instanceField`: the visible "instance type" field (it depends on the chosen infrastructure).
  */
 export function managedServerErrors(
   t: TFunction,

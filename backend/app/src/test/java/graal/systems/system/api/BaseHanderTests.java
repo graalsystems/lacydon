@@ -19,8 +19,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 
-// Dette 13 : le gestionnaire des InternalException est UNIQUE (app.errors) ; il venait avant
-// d'une copie dans le paquet api de chaque module, que le contexte de tranche ramassait.
+// Debt 13: the InternalException handler is UNIQUE (app.errors); it used to come
+// from a copy in each module's api package, which the slice context picked up.
 @org.springframework.context.annotation.Import(graal.systems.app.errors.InternalErrorWebExceptionHandler.class)
 public abstract class BaseHanderTests {
 
@@ -42,25 +42,25 @@ public abstract class BaseHanderTests {
     @MockitoBean
     protected SocialManagerInputPort socialManagerInputPort;
 
-    // L'orchestration (2026-10-10) : backfills et déclencheurs, balayés avec le paquet api.
+    // Orchestration (2026-10-10): backfills and triggers, swept along with the api package.
     @MockitoBean
     protected graal.systems.system.port.BackfillManagerInputPort backfillManagerInputPort;
 
     @MockitoBean
     protected graal.systems.system.port.TriggerManagerInputPort triggerManagerInputPort;
 
-    // L'apply par nom (lot L6, 2026-10-21) : `ApplyRestApiConfig` est balayé avec le paquet api.
+    // Apply by name (lot L6, 2026-10-21): `ApplyRestApiConfig` is swept along with the api package.
     @MockitoBean
     protected graal.systems.system.port.ApplyManagerInputPort applyManagerInputPort;
 
-    // Les compteurs de fenêtre des runs (lot L5, 2026-10-21), lus par JobHandler et WorkflowHandler.
+    // The run window counters (lot L5, 2026-10-21), read by JobHandler and WorkflowHandler.
     @MockitoBean
     protected graal.systems.system.port.RunStatsInputPort runStatsEnricher;
 
-    // Journal et rapport conservés d'un run (lots L3+L4, 2026-10-21), lus par JobHandler.
+    // A run's kept log and report (lots L3+L4, 2026-10-21), read by JobHandler.
     @MockitoBean
     protected graal.systems.system.port.RunRetentionManagerInputPort runRetentionManagerInputPort;
-    /** Les derniers envois d'alertes d'un job (`GET /jobs/{id}/notification-deliveries`, 2026-10-19). */
+    /** The latest alert deliveries of a job (`GET /jobs/{id}/notification-deliveries`, 2026-10-19). */
     @MockitoBean
     protected graal.systems.system.port.NotificationManagerInputPort notificationManagerInputPort;
 
@@ -72,7 +72,7 @@ public abstract class BaseHanderTests {
     @MockitoBean
     protected WorkspaceManagerInputPort workspaceManagerInputPort;
 
-    /** Sessions interactives (ADR 0042 §5) : `RestApiConfig` route `/sessions` vers `SessionHandler`. */
+    /** Interactive sessions (ADR 0042 §5): `RestApiConfig` routes `/sessions` to `SessionHandler`. */
     @MockitoBean
     protected SessionManagerInputPort sessionManagerInputPort;
 
@@ -94,8 +94,8 @@ public abstract class BaseHanderTests {
     @MockitoBean
     protected JobSchedulerAdapter jobSchedulerAdapter;
 
-    // InfrastructureHandler choisit sa vue (Internal ou Public) par isPlatformAdministrator (2026-10-03) :
-    // un mock nu rendrait null, d'où un défaut à « pas administrateur de la plateforme ».
+    // InfrastructureHandler chooses its view (Internal or Public) by isPlatformAdministrator (2026-10-03):
+    // a bare mock would return null, hence a default of "not platform administrator".
     @MockitoBean
     protected graal.systems.security.rbac.RbacService rbacService;
 
@@ -113,7 +113,7 @@ public abstract class BaseHanderTests {
     @MockitoBean
     protected JobManagerInputPort jobManagerInputPort;
 
-    /** 2026-12-05 : les créations idempotentes (`Idempotency-Key`), lues par JobHandler et ProjectHandler. */
+    /** 2026-12-05: idempotent creations (`Idempotency-Key`), read by JobHandler and ProjectHandler. */
     @MockitoBean
     protected IdempotentCreationInputPort idempotentCreationInputPort;
 
@@ -132,19 +132,19 @@ public abstract class BaseHanderTests {
     @MockitoBean
     protected SecretManagerInputPort secretManagerInputPort;
 
-    /** ADR 0095 : le coffre externe du locataire (SecretStoreHandler). */
+    /** ADR 0095: the tenant's external vault (SecretStoreHandler). */
     @MockitoBean
     protected graal.systems.system.port.SecretStoreManagerInputPort secretStoreManagerInputPort;
 
-    /** Lot KG1 : le KDC Kerberos géré du locataire (ManagedKdcHandler). */
+    /** Lot KG1: the tenant's managed Kerberos KDC (ManagedKdcHandler). */
     @MockitoBean
     protected graal.systems.system.port.ManagedKdcManagerInputPort managedKdcManagerInputPort;
 
-    /** ADR 0114, lot K2 : les realms et identités Kerberos (KerberosIdentityHandler). */
+    /** ADR 0114, lot K2: Kerberos realms and identities (KerberosIdentityHandler). */
     @MockitoBean
     protected graal.systems.system.port.KerberosIdentityManagerInputPort kerberosIdentityManagerInputPort;
 
-    /** ADR 0120 (2026-11-14) : les magasins gérés et la politique de leurs moteurs. */
+    /** ADR 0120 (2026-11-14): managed data stores and the policy of their engines. */
     @MockitoBean
     protected graal.systems.system.port.DataStoreManagerInputPort dataStoreManagerInputPort;
     @MockitoBean
@@ -179,13 +179,13 @@ public abstract class BaseHanderTests {
     protected GraphManagerInputPort graphManagerInputPort;
     @MockitoBean
     protected ModelHandler modelHandler;
-    /** F7.4 (ADR 0063) : la route hors contrat du modèle d'un endpoint ; ses dépendances ne sont pas dans ce harnais. */
+    /** F7.4 (ADR 0063): the out-of-contract route of an endpoint's model; its dependencies are not in this harness. */
     @MockitoBean
     protected ServingModelHandler servingModelHandler;
-    // Lot L07 : connexions de données, lignage et qualité, aperçu low-code.
+    // Lot L07: data connections, lineage and quality, low-code preview.
     @MockitoBean
     protected graal.systems.system.port.DataConnectionManagerInputPort dataConnectionManagerInputPort;
-    /** 2026-11-06 : les flux sortants des connexions (écran du pare-feu). */
+    /** 2026-11-06: the outgoing flows of connections (firewall screen). */
     @MockitoBean
     protected graal.systems.system.port.ConnectionEgressManagerInputPort connectionEgressManagerInputPort;
     @MockitoBean

@@ -36,13 +36,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Le lignage OpenLineage d'un run {@code dlt} (ADR 0110, {@code templates/dlt_openlineage.py}) : chaque événement est
- * VALIDÉ contre le schéma OpenLineage 2-0-2 ({@code RunEvent}) et chaque facette contre le schéma que nomme son
- * {@code _schemaURL} — copies sous {@code src/test/resources/lineage/openlineage-2-0-2/}, téléchargées le 2026-11-05
- * depuis openlineage.io, aucun accès réseau pendant le test. Les jeux de sortie sont nommés comme les sources de dbt
- * (openlineage-dbt 1.55) pour que dlt et dbt se rejoignent sur la même base ; les entrées sont les connexions liées
- * en {@code source} (ADR 0109), sans jamais lire une valeur secrète. Le script est joué par {@code python3 -I}, comme
- * dans le run.
+ * The OpenLineage lineage of a {@code dlt} run (ADR 0110, {@code templates/dlt_openlineage.py}): each event is
+ * VALIDATED against the OpenLineage 2-0-2 schema ({@code RunEvent}) and each facet against the schema named by its
+ * {@code _schemaURL} — copies under {@code src/test/resources/lineage/openlineage-2-0-2/}, downloaded on 2026-11-05
+ * from openlineage.io, no network access during the test. Output datasets are named like dbt's sources
+ * (openlineage-dbt 1.55) so that dlt and dbt meet on the same database; inputs are the connections bound
+ * as {@code source} (ADR 0109), without ever reading a secret value. The script is run by {@code python3 -I}, as
+ * in the run.
  */
 class DltLineageTest {
 
@@ -51,7 +51,7 @@ class DltLineageTest {
     private static final String RUN_EVENT = SPEC + "2-0-2/OpenLineage.json#/$defs/RunEvent";
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
-    /** Le schéma 2-0-2 et ses facettes, résolus dans les ressources du test (jamais sur le réseau). */
+    /** The 2-0-2 schema and its facets, resolved in the test resources (never over the network). */
     static final SchemaRegistry REGISTRY = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12,
             builder -> builder.schemaIdResolvers(resolvers -> resolvers.mappings(id -> {
                 if (id.startsWith(SPEC + "2-0-2/")) {
@@ -88,11 +88,11 @@ class DltLineageTest {
 
     // ── validation ────────────────────────────────────────────────────────────────────────────────
 
-    /** Les erreurs de schéma d'un événement : le RunEvent, puis chaque facette contre son {@code _schemaURL}. */
+    /** The schema errors of an event: the RunEvent, then each facet against its {@code _schemaURL}. */
     static List<String> violations(JsonNode event) {
         List<String> errors = new ArrayList<>();
         for (Error e : REGISTRY.getSchema(SchemaLocation.of(RUN_EVENT)).validate(event)) {
-            errors.add("RunEvent : " + e);
+            errors.add("RunEvent: " + e);
         }
         List<JsonNode> facets = new ArrayList<>();
         collect(event.path("run").path("facets"), facets);
@@ -107,12 +107,12 @@ class DltLineageTest {
         for (JsonNode facet : facets) {
             String url = facet.path("_schemaURL").asString("");
             if (!url.startsWith(SPEC + "facets/")) {
-                errors.add("facette sans _schemaURL OpenLineage : " + facet);
+                errors.add("facet without an OpenLineage _schemaURL: " + facet);
                 continue;
             }
             String file = url.contains("#") ? url.substring(0, url.indexOf('#')) : url;
             for (Error e : REGISTRY.getSchema(SchemaLocation.of(url)).validate(facet)) {
-                errors.add(file.substring(file.lastIndexOf('/') + 1) + " : " + e);
+                errors.add(file.substring(file.lastIndexOf('/') + 1) + ": " + e);
             }
         }
         return errors;
@@ -124,7 +124,7 @@ class DltLineageTest {
         }
     }
 
-    /** Pour {@link DltRunTest} : des événements relus par {@link RunArtifacts}, tous valides. */
+    /** For {@link DltRunTest}: events read back by {@link RunArtifacts}, all valid. */
     static void assertValid(List<Map<String, Object>> events) {
         assertThat(events).isNotEmpty();
         for (Map<String, Object> event : events) {
@@ -133,7 +133,7 @@ class DltLineageTest {
         }
     }
 
-    // ── le script, joué comme dans le run ─────────────────────────────────────────────────────────
+    // ── the script, run as in the run ─────────────────────────────────────────────────────────────
 
     record Emitted(String output, List<Map<String, Object>> events) {
     }
@@ -158,7 +158,7 @@ class DltLineageTest {
         process.getOutputStream().close();
         String out = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertThat(process.waitFor(60, TimeUnit.SECONDS)).isTrue();
-        assertThat(process.exitValue()).as("le lignage ne fait jamais échouer le run :\n" + out).isZero();
+        assertThat(process.exitValue()).as("lineage never makes the run fail:\n" + out).isZero();
         Object events = RunArtifacts.parse(out).get(LineageManagerInputPort.OPENLINEAGE);
         return new Emitted(out, events == null ? List.of() : (List<Map<String, Object>>) events);
     }
@@ -190,40 +190,40 @@ class DltLineageTest {
         return list(datasets).stream().map(d -> d.get("namespace") + " " + d.get("name")).toList();
     }
 
-    // ── les cas ───────────────────────────────────────────────────────────────────────────────────
+    // ── the cases ─────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("PostgreSQL : sorties nommées comme les sources de dbt, entrées = liaisons source, tout valide contre OpenLineage 2-0-2")
+    @DisplayName("PostgreSQL: outputs named like dbt's sources, inputs = source bindings, everything valid against OpenLineage 2-0-2")
     void aPostgresLoadIsNamedLikeDbtAndValid() throws Exception {
         Map<String, String> bindings = new LinkedHashMap<>();
         bindings.put("ENTRA_ROLE", "source");
         bindings.put("ENTRA_TYPE", "http");
         bindings.put("ENTRA_BASE_URL", "https://graph.microsoft.com/v1.0");
-        bindings.put("ENTRA_TOKEN", "jeton-qui-ne-doit-pas-sortir");
+        bindings.put("ENTRA_TOKEN", "token-that-must-not-leak");
         bindings.put("ERP__ROLE", "source");
         bindings.put("ERP__TYPE", "postgresql");
         bindings.put("ERP__HOST", "erp.example.internal");
         bindings.put("ERP__PORT", "6432");
         bindings.put("ERP__DATABASE", "erp");
         bindings.put("ERP__SCHEMA", "public");
-        bindings.put("ERP__PASSWORD", "mot-de-passe-qui-ne-doit-pas-sortir");
+        bindings.put("ERP__PASSWORD", "password-that-must-not-leak");
         bindings.put("LAC_ROLE", "source");
         bindings.put("LAC_TYPE", "s3");
-        bindings.put("LAC_BUCKET", "lac-projet");
-        bindings.put("LAC_PATH", "/brut/entra/");
-        bindings.put("LAC_SECRET_ACCESS_KEY", "cle-qui-ne-doit-pas-sortir");
-        // une liaison en destination n'est pas une entrée
+        bindings.put("LAC_BUCKET", "lac-project");
+        bindings.put("LAC_PATH", "/raw/entra/");
+        bindings.put("LAC_SECRET_ACCESS_KEY", "key-that-must-not-leak");
+        // a binding as destination is not an input
         bindings.put("DWH_ROLE", "destination");
         bindings.put("DWH_TYPE", "postgresql");
         bindings.put("DWH_HOST", "pg.example.internal");
         Emitted emitted = emit(traces(POSTGRES), "0", bindings);
 
-        assertThat(emitted.output()).doesNotContain("qui-ne-doit-pas-sortir").contains("dlt : lignage OpenLineage, 3 événement(s)");
+        assertThat(emitted.output()).doesNotContain("that-must-not-leak").contains("dlt: OpenLineage lineage, 3 event(s)");
         List<Map<String, Object>> events = emitted.events();
         assertThat(events).extracting(e -> e.get("eventType")).containsExactly("START", "COMPLETE", "COMPLETE");
         assertValid(events);
 
-        // le run graal encadre : job = identifiant du job dans le namespace du locataire, run = le run graal
+        // the enclosing graal run: job = job identifier in the tenant's namespace, run = the graal run
         assertThat(map(events.getFirst().get("job"))).containsEntry("namespace", "tenant-a").containsEntry("name", "job-id");
         assertThat(map(events.getFirst().get("run"))).containsEntry("runId", "6c1d3f2e-7a4b-4c5d-9e8f-0a1b2c3d4e5f");
         assertThat(events.getFirst()).containsEntry("eventTime", "2026-11-05T07:59:59Z");
@@ -231,7 +231,7 @@ class DltLineageTest {
         Map<String, Object> pipeline = events.get(1);
         assertThat(map(pipeline.get("job"))).containsEntry("namespace", "tenant-a").containsEntry("name", "entra");
         assertThat(pipeline).containsEntry("eventTime", "2026-11-05T08:00:04+00:00").containsEntry("producer", "https://graal.systems/runtime/dlt");
-        // sorties : postgres://hôte:port, <base>.<dataset>.<table> — les tables _dlt_* écartées
+        // outputs: postgres://host:port, <base>.<dataset>.<table> — the _dlt_* tables excluded
         assertThat(qualified(pipeline.get("outputs"))).containsExactly(
                 "postgres://pg.example.internal:5432 analytics.raw.users",
                 "postgres://pg.example.internal:5432 analytics.raw.users__roles");
@@ -239,12 +239,12 @@ class DltLineageTest {
         assertThat(map(map(users.get("facets")).get("schema")).get("fields")).isEqualTo(List.of(
                 Map.of("name", "id", "type", "text"), Map.of("name", "display_name", "type", "text"), Map.of("name", "_dlt_id", "type", "text")));
         assertThat(map(map(users.get("outputFacets")).get("outputStatistics"))).containsEntry("rowCount", 3);
-        // entrées : http (hôte, chemin), base (port déclaré), s3 (bucket, chemin) ; jamais la destination
+        // inputs: http (host, path), database (declared port), s3 (bucket, path); never the destination
         assertThat(qualified(pipeline.get("inputs"))).containsExactlyInAnyOrder(
                 "https://graph.microsoft.com /v1.0",
                 "postgres://erp.example.internal:6432 erp.public",
-                "s3://lac-projet brut/entra");
-        // le run du pipeline est rattaché au run graal (facette parent), moteur dlt
+                "s3://lac-project raw/entra");
+        // the pipeline run is attached to the graal run (parent facet), dlt engine
         Map<String, Object> facets = map(map(pipeline.get("run")).get("facets"));
         assertThat(map(map(facets.get("parent")).get("run"))).containsEntry("runId", "6c1d3f2e-7a4b-4c5d-9e8f-0a1b2c3d4e5f");
         assertThat(map(facets.get("processing_engine"))).containsEntry("name", "dlt").containsEntry("version", "1.29.1");
@@ -252,24 +252,24 @@ class DltLineageTest {
     }
 
     @Test
-    @DisplayName("DuckDB et système de fichiers : duckdb://<fichier> et <nom>.<dataset>.<table> ; s3://<bucket> et <chemin>/<dataset>/<table>")
+    @DisplayName("DuckDB and file system: duckdb://<file> and <nom>.<dataset>.<table>; s3://<bucket> and <path>/<dataset>/<table>")
     void duckDbAndFilesystemDestinations() throws Exception {
         Emitted duck = emit(traces("""
-                {"name":"duckdb","dataset":"brut","scheme":"duckdb","host":null,"port":null,"path":"/tmp/work/demo.duckdb"}"""), "0", Map.of());
+                {"name":"duckdb","dataset":"raw","scheme":"duckdb","host":null,"port":null,"path":"/tmp/work/demo.duckdb"}"""), "0", Map.of());
         assertValid(duck.events());
         assertThat(qualified(duck.events().get(1).get("outputs"))).containsExactly(
-                "duckdb:///tmp/work/demo.duckdb demo.brut.users", "duckdb:///tmp/work/demo.duckdb demo.brut.users__roles");
+                "duckdb:///tmp/work/demo.duckdb demo.raw.users", "duckdb:///tmp/work/demo.duckdb demo.raw.users__roles");
         assertThat(list(duck.events().get(1).get("inputs"))).isEmpty();
 
         Emitted files = emit(traces("""
-                {"name":"filesystem","dataset":"brut","scheme":"s3","host":"lac-projet","port":null,"database":"entra","bucket":"lac-projet","path":"/entra"}"""), "0", Map.of());
+                {"name":"filesystem","dataset":"raw","scheme":"s3","host":"lac-project","port":null,"database":"entra","bucket":"lac-project","path":"/entra"}"""), "0", Map.of());
         assertValid(files.events());
         assertThat(qualified(files.events().get(1).get("outputs"))).containsExactly(
-                "s3://lac-projet entra/brut/users", "s3://lac-projet entra/brut/users__roles");
+                "s3://lac-project entra/raw/users", "s3://lac-project entra/raw/users__roles");
     }
 
     @Test
-    @DisplayName("un chargement en échec, puis le programme sort en 1 : FAIL et errorMessage valides, rien de chargé")
+    @DisplayName("a failing load, then the program exits with 1: FAIL and errorMessage valid, nothing loaded")
     void aFailedPipelineIsAValidFailEvent() throws Exception {
         String failed = traces(POSTGRES)
                 .replace("\"completed_tables\":[\"_dlt_pipeline_state\",\"_dlt_loads\",\"users\",\"users__roles\"]", "\"completed_tables\":[]")
@@ -289,7 +289,7 @@ class DltLineageTest {
     }
 
     @Test
-    @DisplayName("aucune trace (le programme n'a lancé aucun pipeline) : START puis COMPLETE du run graal, valides")
+    @DisplayName("no trace (the program launched no pipeline): START then COMPLETE of the graal run, valid")
     void noPipelineStillFramesTheRun() throws Exception {
         Emitted emitted = emit("", "0", Map.of());
         assertValid(emitted.events());
@@ -297,7 +297,7 @@ class DltLineageTest {
     }
 
     @Test
-    @DisplayName("le validateur n'est pas complaisant : un événement sans producer, une facette mal typée sont refusés")
+    @DisplayName("the validator is not lenient: an event without a producer, a badly typed facet are refused")
     void theValidatorRefusesWhatTheSchemaForbids() throws Exception {
         List<Map<String, Object>> events = emit(traces(POSTGRES), "0", Map.of()).events();
         ObjectNode withoutProducer = MAPPER.valueToTree(events.get(1));
@@ -305,7 +305,7 @@ class DltLineageTest {
         assertThat(violations(withoutProducer)).anyMatch(v -> v.startsWith("RunEvent") && v.contains("producer"));
 
         ObjectNode badFacet = MAPPER.valueToTree(events.get(1));
-        ((ObjectNode) badFacet.path("outputs").get(0).path("outputFacets").path("outputStatistics")).put("rowCount", "trois");
+        ((ObjectNode) badFacet.path("outputs").get(0).path("outputFacets").path("outputStatistics")).put("rowCount", "three");
         assertThat(violations(badFacet)).anyMatch(v -> v.startsWith("OutputStatisticsOutputDatasetFacet.json"));
 
         ObjectNode badType = MAPPER.valueToTree(events.get(1));

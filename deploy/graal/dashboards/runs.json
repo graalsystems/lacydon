@@ -1,7 +1,7 @@
 {
   "uid": "graal-runs",
   "title": "graal — runs",
-  "description": "Runs (lancés, terminés, durée, attente, échecs), workflows, notifications, LLM, agents, MCP. Source : deploy/graal/dashboards/runs.json.",
+  "description": "Runs (launched, finished, duration, wait, failures), workflows, notifications, LLM, agents, MCP. Source: deploy/graal/dashboards/runs.json.",
   "tags": [
     "graal"
   ],
@@ -44,7 +44,7 @@
           "value": "graal"
         },
         "hide": 0,
-        "description": "Namespace de graal (label `namespace` posé par le scrape ; le profil local le pose aussi)."
+        "description": "graal namespace (`namespace` label set by the scrape; the local profile sets it too)."
       }
     ]
   },
@@ -64,7 +64,7 @@
     },
     {
       "type": "stat",
-      "title": "Runs lancés (période)",
+      "title": "Runs launched (period)",
       "description": "",
       "id": 2,
       "datasource": {
@@ -125,7 +125,7 @@
     },
     {
       "type": "stat",
-      "title": "Runs terminés (période)",
+      "title": "Runs finished (period)",
       "description": "",
       "id": 3,
       "datasource": {
@@ -186,8 +186,8 @@
     },
     {
       "type": "stat",
-      "title": "Part d'échecs (période)",
-      "description": "> 50 % sur plus de 10 runs/h : alerte GraalRunsFailureRateHigh.",
+      "title": "Failure share (period)",
+      "description": "> 50% over more than 10 runs/h: GraalRunsFailureRateHigh alert.",
       "id": 4,
       "datasource": {
         "type": "prometheus",
@@ -256,7 +256,7 @@
     },
     {
       "type": "stat",
-      "title": "Durée p95 (période)",
+      "title": "p95 duration (period)",
       "description": "",
       "id": 5,
       "datasource": {
@@ -317,7 +317,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Lancés par type et issue",
+      "title": "Launched by type and outcome",
       "description": "",
       "id": 6,
       "datasource": {
@@ -373,7 +373,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Terminés par statut",
+      "title": "Finished by status",
       "description": "",
       "id": 7,
       "datasource": {
@@ -429,7 +429,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Durée des runs (p50 / p95)",
+      "title": "Run duration (p50 / p95)",
       "description": "",
       "id": 8,
       "datasource": {
@@ -495,7 +495,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Attente avant démarrage (p50 / p95)",
+      "title": "Wait before start (p50 / p95)",
       "description": "",
       "id": 9,
       "datasource": {
@@ -561,7 +561,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Échecs par type",
+      "title": "Failures by type",
       "description": "",
       "id": 10,
       "datasource": {
@@ -630,7 +630,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Durée moyenne d'un tick du planificateur",
+      "title": "Mean duration of a scheduler tick",
       "description": "",
       "id": 12,
       "datasource": {
@@ -679,14 +679,14 @@
           },
           "refId": "A",
           "expr": "sum(rate(graal_workflow_ticks_seconds_sum{namespace=\"$namespace\"}[$__rate_interval])) / sum(rate(graal_workflow_ticks_seconds_count{namespace=\"$namespace\"}[$__rate_interval]))",
-          "legendFormat": "moyenne",
+          "legendFormat": "mean",
           "range": true
         }
       ]
     },
     {
       "type": "timeseries",
-      "title": "Étapes de workflow par issue",
+      "title": "Workflow steps by outcome",
       "description": "",
       "id": 13,
       "datasource": {
@@ -755,8 +755,8 @@
     },
     {
       "type": "timeseries",
-      "title": "Envois par canal et issue",
-      "description": "Échecs continus sur un canal : alerte GraalNotificationDeliveryFailing.",
+      "title": "Sends by channel and outcome",
+      "description": "Continuous failures on a channel: GraalNotificationDeliveryFailing alert.",
       "id": 15,
       "datasource": {
         "type": "prometheus",
@@ -811,7 +811,7 @@
     },
     {
       "type": "row",
-      "title": "LLM et agents",
+      "title": "LLM and agents",
       "collapsed": false,
       "id": 16,
       "gridPos": {
@@ -824,7 +824,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Requêtes LLM par modèle et issue",
+      "title": "LLM requests by model and outcome",
       "description": "",
       "id": 17,
       "datasource": {
@@ -880,7 +880,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Latence LLM moyenne par modèle",
+      "title": "Mean LLM latency by model",
       "description": "",
       "id": 18,
       "datasource": {
@@ -936,7 +936,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Jetons LLM",
+      "title": "LLM tokens",
       "description": "",
       "id": 19,
       "datasource": {
@@ -992,7 +992,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Décisions de l'agent",
+      "title": "Agent decisions",
       "description": "",
       "id": 20,
       "datasource": {
@@ -1048,7 +1048,7 @@
     },
     {
       "type": "row",
-      "title": "Serveur MCP",
+      "title": "MCP server",
       "collapsed": false,
       "id": 21,
       "gridPos": {
@@ -1061,7 +1061,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Appels d'outils par outil et issue",
+      "title": "Tool calls by tool and outcome",
       "description": "",
       "id": 22,
       "datasource": {
@@ -1117,7 +1117,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Durée p95 par outil",
+      "title": "p95 duration by tool",
       "description": "",
       "id": 23,
       "datasource": {

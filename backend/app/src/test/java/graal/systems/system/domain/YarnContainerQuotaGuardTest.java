@@ -42,7 +42,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** ADR 0105, lot H7 : les conteneurs YARN d'un run réservés au quota des runs avant leurs pods. */
+/** ADR 0105, lot H7: a run's YARN containers reserved against the run quota before its pods. */
 class YarnContainerQuotaGuardTest {
 
     final QuotaManagerInputPort quotas = mock(QuotaManagerInputPort.class);
@@ -87,7 +87,7 @@ class YarnContainerQuotaGuardTest {
     }
 
     @Test
-    @DisplayName("admis : les nouveaux slots sont écrits avec le plus petit type d'instance sans GPU qui couvre le pod")
+    @DisplayName("admitted: the new slots are written with the smallest instance type without GPU that covers the pod")
     @SuppressWarnings("unchecked")
     void admitted() {
         when(this.containers.findByRuns(any(), any())).thenReturn(Flux.empty());
@@ -101,7 +101,7 @@ class YarnContainerQuotaGuardTest {
     }
 
     @Test
-    @DisplayName("refus nommé runs.cpu.max quand l'usage plus les conteneurs dépasse ; rien n'est écrit")
+    @DisplayName("explicit runs.cpu.max refusal when usage plus containers exceeds it; nothing is written")
     void refusedByTheRunsQuota() {
         when(this.containers.findByRuns(any(), any())).thenReturn(Flux.empty());
         when(this.usage.currentUsage(any())).thenReturn(Mono.just(new ResourceUsage(2, 0, 7000, 4096)));
@@ -112,7 +112,7 @@ class YarnContainerQuotaGuardTest {
     }
 
     @Test
-    @DisplayName("plafond CUMULÉ de l'application ; un slot déjà réservé n'est ni recompté ni réécrit")
+    @DisplayName("CUMULATIVE cap of the application; an already reserved slot is neither recounted nor rewritten")
     void cumulativeCapAndKnownSlots() {
         YarnContainer known = new YarnContainer("t1", "run-1", "job-1", "application_1_1", "c0", 1, 1024, 1408, "s", Instant.EPOCH);
         YarnContainer known2 = new YarnContainer("t1", "run-1", "job-1", "application_1_1", "c1", 1, 1024, 1408, "s", Instant.EPOCH);
@@ -127,7 +127,7 @@ class YarnContainerQuotaGuardTest {
     }
 
     @Test
-    @DisplayName("aucun type du catalogue ne couvre le pod : réservé sans type (non facturé, compté au quota)")
+    @DisplayName("no catalog type covers the pod: reserved without a type (not billed, counted in the quota)")
     void noCoveringInstanceType() {
         assertThat(YarnContainerQuotaGuard.instanceType(List.of(type("s", 1, "2GB", 0)), 4, 1408)).isNull();
         assertThat(YarnContainerQuotaGuard.instanceType(List.of(type("gpu", 8, "64GB", 1)), 1, 1408)).isNull();

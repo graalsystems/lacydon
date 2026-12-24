@@ -45,12 +45,12 @@ import {
 } from './session-api';
 import { EntityRef } from '@/features/references/entity-ref';
 
-/** Créer une session, c'est créer un espace de travail (`/workspace/create` sur le locataire). */
+/** Creating a session is creating a workspace (`/workspace/create` on the tenant). */
 const CREATE_PERMISSION = '/workspace/create';
 
 /**
- * Sessions interactives — liste (ADR 0042 §5). Un tableau nu au contrat : pagination en mémoire.
- * L'état affiché est celui du pod de l'espace `kernel` qui porte la session.
+ * Interactive sessions — list (ADR 0042 §5). A bare array in the contract: in-memory pagination.
+ * The state shown is that of the pod of the `kernel` workspace carrying the session.
  */
 export function SessionsPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
@@ -135,7 +135,7 @@ const sessionSchema = z.object({
   ),
 });
 
-/** Les valeurs du formulaire → les paramètres de `POST /sessions` ; « aucun projet » n'est jamais envoyé. */
+/** The form values → the parameters of `POST /sessions`; "no project" is never sent. */
 export function toSessionInput(values: FormValues): SessionInput {
   const project = text(values['project_id']);
   const kernel = text(values['kernel']);
@@ -148,7 +148,7 @@ export function toSessionInput(values: FormValues): SessionInput {
   };
 }
 
-/** Nouvelle session : un espace `kernel` est créé et démarré ; le noyau répond ~1 min plus tard. */
+/** New session: a `kernel` workspace is created and started; the kernel answers ~1 min later. */
 export function SessionCreatePage({ tenantId, initialCode }: { tenantId: string; initialCode?: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -161,7 +161,7 @@ export function SessionCreatePage({ tenantId, initialCode }: { tenantId: string;
     onSuccess: async (created) => {
       toast.success(t('sessions.created', { name: created.name ?? '' }));
       await queryClient.invalidateQueries({ queryKey: sessionKeys.all(tenantId) });
-      // Le code venu du catalogue (`?code=`) suit la session créée : il préremplit sa première cellule.
+      // The code coming from the catalog (`?code=`) follows the created session: it prefills its first cell.
       await navigate({
         to: created.id ? sessionHref(tenantId, created.id) : sessionsHref(tenantId),
         ...(created.id && initialCode ? { search: { code: initialCode } } : {}),
@@ -252,7 +252,7 @@ export function SessionCreatePage({ tenantId, initialCode }: { tenantId: string;
 
 type Cell = { code: string; result?: SessionResult; error?: string };
 
-/** Une sortie de cellule, en texte : flux, résultat ou erreur (jamais de HTML de noyau). */
+/** A cell output, as text: stream, result or error (never kernel HTML). */
 function CellOutputs({ cell }: { cell: Cell }) {
   const { t } = useTranslation();
   if (cell.error) return <p className="text-control text-danger-text">{cell.error}</p>;
@@ -286,10 +286,10 @@ function CellOutputs({ cell }: { cell: Cell }) {
 }
 
 /**
- * Détail d'une session : son état, et des cellules exécutées dans le noyau (l'état Python survit
- * d'une cellule à l'autre). Exécuter exige d'OUVRIR l'espace de la session (`/workspace/edit`, ou
- * `/project/edit` sur son projet) : un refus revient en 403 et s'affiche sous la cellule. 503 : le
- * noyau démarre encore.
+ * Detail of a session: its state, and cells executed in the kernel (the Python state survives
+ * from one cell to the next). Executing requires OPENING the session workspace (`/workspace/edit`, or
+ * `/project/edit` on its project): a refusal comes back as 403 and shows under the cell. 503: the
+ * kernel is still starting.
  */
 export function SessionDetailPage({
   tenantId,
@@ -298,7 +298,7 @@ export function SessionDetailPage({
 }: {
   tenantId: string;
   sessionId: string;
-  /** Cellule préremplie (`?code=`), jamais exécutée sans un clic. */
+  /** Prefilled cell (`?code=`), never executed without a click. */
   initialCode?: string;
 }) {
   const { t } = useTranslation();
@@ -337,7 +337,7 @@ export function SessionDetailPage({
     mutationFn: () => deleteSession(sessionId),
     onSuccess: async () => {
       toast.success(t('sessions.deleted', { name: session.data?.name ?? sessionId }));
-      // La session n'existe plus : sa lecture ne doit pas être rejouée (404), seule la liste l'est.
+      // The session no longer exists: its read must not be replayed (404), only the list is.
       queryClient.removeQueries({ queryKey: sessionKeys.one(tenantId, sessionId) });
       await navigate({ to: sessionsHref(tenantId) });
       await queryClient.invalidateQueries({ queryKey: sessionKeys.all(tenantId), exact: true });

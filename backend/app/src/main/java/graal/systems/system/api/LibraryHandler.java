@@ -93,7 +93,7 @@ public class LibraryHandler {
 
     public Mono<ServerResponse> downloadLibrary(ServerRequest request) {
         String libraryId = request.pathVariable("library_id");
-        // `Range: bytes=…` (2026-10-30) : 206 / 416 ; sans plage, la réponse d'avant.
+        // `Range: bytes=…` (2026-10-30): 206 / 416; without a range, the previous response.
         graal.systems.core.ByteRange range = BlobDownloadResponses.requestedRange(request);
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant -> this.libraryManagerInputPort.downloadLibrary(tenant, libraryId, range)
@@ -108,8 +108,8 @@ public class LibraryHandler {
         String libraryId = request.pathVariable("library_id");
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant ->
-                        // Mono<Void> : `then`, pas `flatMap` — un Mono<Void> n'émet rien, le flatMap ne
-                        // s'exécutait jamais et la suppression réussie répondait 200 sans corps (2026-10-25).
+                        // Mono<Void>: `then`, not `flatMap` — a Mono<Void> emits nothing, the flatMap never
+                        // executed and the successful deletion answered 200 with no body (2026-10-25).
                         this.libraryManagerInputPort.deleteLibraryById(tenant, libraryId)
                                 .then(ServerResponse.accepted().build()))
                 ;

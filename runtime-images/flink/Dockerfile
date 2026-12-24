@@ -1,44 +1,45 @@
 # SPDX-License-Identifier: Apache-2.0
-# flink — runtime des jobs Flink (docs/design/orchestrateur-runs.md §3.9, catalogue §3.27), et
-# jobmanager des runs Beam sur Flink (§3.22). Flink 1.20 (LTS), reconstruit depuis l'image
-# officielle avec :
-#   - USER 10001 numérique (l'amont tourne en root puis descend en `flink` 9999 par gosu : sous
-#     PSA restricted, ni root ni gosu) ;
-#   - tini en PID 1 (§6.4) ; curl est déjà dans le socle (init unseal, script s3-credentials) ;
-#   - greffon S3 `flink-s3-fs-hadoop` activé AU BUILD (ENABLE_BUILT_IN_PLUGINS de l'entrypoint
-#     amont le fait à chaque démarrage, en écrivant dans l'image : incompatible readOnlyRootFilesystem) ;
-#   - Iceberg : `iceberg-flink-runtime-1.20` **1.11.0** — le CODE d'Iceberg (client REST, S3FileIO,
-#     signature déportée) à la MÊME version que Spark (spark-py) et Trino 483 (aligné le 2026-10-19, lot 0
-#     du catalogue ; 1.12.0 du 2026-10-15 au 2026-10-19) — et `iceberg-aws-bundle` **1.12.0**, qui ne
-#     porte AUCUNE classe d'Iceberg (le SDK AWS v2 2.54.17 et ses dépendances relogées sous
-#     org/apache/iceberg/aws/shaded) : la 1.11.0 ombre netty 4.2.13 (CVE-2026-75595, CRITICAL, scan
-#     bloquant), la 1.12.0 netty 4.2.18. Même montage que spark-py (Iceberg 1.11.0 + SDK AWS 2.55.10).
-#     Le bundle 1.12.0 ne porte plus que le client HTTP `apache5`, que le code d'Iceberg 1.11.0 ne
-#     connaît pas (ClassNotFoundException ApacheHttpClient$Builder au premier accès S3, mesuré sur k3d le
-#     2026-10-19) : `apache-client` 2.54.17 (la version du SDK du bundle) et ses dépendances
-#     httpclient 4.5.14, httpcore 4.4.16, commons-codec 1.17.1 sont ajoutés.
-#     Et le client Hadoop ombré (`hadoop-client-api`/`-runtime` + commons-logging) :
-#     le catalogue Iceberg de Flink exige org.apache.hadoop.conf.Configuration sur le classpath.
-#     Tous les jars viennent de Maven Central, sha256 vérifiés.
+# flink: runtime of the Flink jobs (docs/design/run-orchestrator.md §3.9, catalog §3.27), and
+# jobmanager of the Beam on Flink runs (§3.22). Flink 1.20 (LTS), rebuilt from the official
+# image with:
+#   - numeric USER 10001 (upstream runs as root then drops to `flink` 9999 through gosu: under
+#     PSA restricted, neither root nor gosu);
+#   - tini as PID 1 (§6.4); curl is already in the base (unseal init, s3-credentials script);
+#   - S3 plugin `flink-s3-fs-hadoop` enabled AT BUILD (ENABLE_BUILT_IN_PLUGINS of the upstream
+#     entrypoint does it at every startup, writing into the image: incompatible with readOnlyRootFilesystem);
+#   - Iceberg: `iceberg-flink-runtime-1.20` **1.11.0**, Iceberg's CODE (REST client, S3FileIO,
+#     delegated signing) at the SAME version as Spark (spark-py) and Trino 483 (aligned on 2026-10-19, lot 0
+#     of the catalog; 1.12.0 from 2026-10-15 to 2026-10-19), and `iceberg-aws-bundle` **1.12.0**, which carries
+#     NO Iceberg class (the AWS SDK v2 2.54.17 and its dependencies relocated under
+#     org/apache/iceberg/aws/shaded): 1.11.0 shades netty 4.2.13 (CVE-2026-75595, CRITICAL, blocking
+#     scan), 1.12.0 netty 4.2.18. Same setup as spark-py (Iceberg 1.11.0 + AWS SDK 2.55.10).
+#     The 1.12.0 bundle only carries the `apache5` HTTP client, which Iceberg 1.11.0's code does not
+#     know (ClassNotFoundException ApacheHttpClient$Builder on the first S3 access, measured on k3d on
+#     2026-10-19): `apache-client` 2.54.17 (the SDK version of the bundle) and its dependencies
+#     httpclient 4.5.14, httpcore 4.4.16, commons-codec 1.17.1 are added.
+#     And the shaded Hadoop client (`hadoop-client-api`/`-runtime` + commons-logging):
+#     Flink's Iceberg catalog requires org.apache.hadoop.conf.Configuration on the classpath.
+#     All jars come from Maven Central, sha256 verified.
 #
-# Démarrage (fiche §3.9) : local = `flink run -t local -c "$GRAAL_MAIN_CLASS" /workspace/files/<jar>` ;
-# distribué = `standalone-job.sh start-foreground …` / `taskmanager.sh start-foreground …` avec
-# FLINK_CONF_DIR=/opt/graal/conf/flink (ConfigMap) et les valeurs propres au membre en -D. L'entrypoint
-# amont (/docker-entrypoint.sh, qui réécrit conf/config.yaml à chaque démarrage) n'est plus l'ENTRYPOINT.
-# Écritures : FLINK_LOG_DIR et io.tmp.dirs dans /tmp ; rien d'autre hors HOME et /workspace.
+# Startup (record §3.9): local = `flink run -t local -c "$GRAAL_MAIN_CLASS" /workspace/files/<jar>`;
+# distributed = `standalone-job.sh start-foreground …` / `taskmanager.sh start-foreground …` with
+# FLINK_CONF_DIR=/opt/graal/conf/flink (ConfigMap) and the member-specific values as -D. The upstream
+# entrypoint (/docker-entrypoint.sh, which rewrites conf/config.yaml at every startup) is no longer the
+# ENTRYPOINT.
+# Writes: FLINK_LOG_DIR and io.tmp.dirs under /tmp; nothing else outside HOME and /workspace.
 FROM flink:1.20.5-scala_2.12-java17@sha256:b5f45470f4fb459b074e9da0ffe6ccf1f6b653d99b315a7b74563ceb5c2df2b8
 
 USER root
 
-# Paquet Ubuntu 22.04 (socle eclipse-temurin:17-jre-jammy) épinglé.
+# Pinned Ubuntu 22.04 package (eclipse-temurin:17-jre-jammy base).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tini=0.19.0-1 \
     && rm -rf /var/lib/apt/lists/*
 
-# L'installation reste à `flink` (9999, uid de l'amont) : l'uid 10001 du run ne peut modifier ni
-# lib/ ni plugins/ (pas de `chown -R` global, qui recopierait tout /opt/flink dans une couche).
-# conf/, log/ et usrlib/ passent à 10001 pour un usage hors pod sans readOnlyRootFilesystem.
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
+# The installation stays owned by `flink` (9999, upstream uid): the run's uid 10001 can modify neither
+# lib/ nor plugins/ (no global `chown -R`, which would copy all of /opt/flink into a layer).
+# conf/, log/ and usrlib/ go to 10001 for use outside a pod without readOnlyRootFilesystem.
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
 RUN set -eu; \
     mkdir -p /opt/flink/plugins/s3-fs-hadoop; \
     cp /opt/flink/opt/flink-s3-fs-hadoop-1.20.5.jar /opt/flink/plugins/s3-fs-hadoop/; \
@@ -68,19 +69,19 @@ RUN set -eu; \
     mkdir -p /workspace/files /opt/flink/usrlib; \
     chown -R 10001:0 /opt/flink/conf /opt/flink/log /opt/flink/usrlib /workspace /home/graal; \
     chmod -R g=u /opt/flink/conf /opt/flink/log /opt/flink/usrlib /workspace /home/graal
-# CVE-2026-114938 (CRITICAL, OpenJDK, compilateur JIT sur x86-64 AVX-512 VBMI) : JDK du 2026-11-17 au moins
-# (11.0.33.1, 17.0.21.1, 21.0.13.1, 25.0.5.1). Garde : le build échoue si la JVM n'est pas à cette version.
-RUN /opt/java/openjdk/bin/java -version 2>&1 | grep -q 'version "17\.0\.21\.1' || { echo "JDK attendu 17.0.21.1" >&2; /opt/java/openjdk/bin/java -version >&2; exit 1; }
+# CVE-2026-114938 (CRITICAL, OpenJDK, JIT compiler on x86-64 AVX-512 VBMI): JDK of 2026-11-17 at least
+# (11.0.33.1, 17.0.21.1, 21.0.13.1, 25.0.5.1). Guard: the build fails if the JVM is not at this version.
+RUN /opt/java/openjdk/bin/java -version 2>&1 | grep -q 'version "17\.0\.21\.1' || { echo "expected JDK 17.0.21.1" >&2; /opt/java/openjdk/bin/java -version >&2; exit 1; }
 
-# CVE-2026-114820 (CVSS 9.1, avis OpenJDK du 2026-10-24, JDK-8395690) : les clés de huit intermédiaires
-# eMudhra sont compromises ; une JVM qui fait confiance aux racines emSign accepte un certificat forgé.
-# trivy ne voit pas un JRE posé par archive : aucun rapport ne le signalait. Geste de
-# https://openjdk.org/emudhra, même recette que backend/Dockerfile (#801) : retrait PAR MOTIF (alias ou
-# sujet : les alias de Temurin sont tirés du sujet), puis garde — le build échoue si le magasin est
-# illisible ou s'il y reste une entrée eMudhra/emSign/« AAA Certificate Services ».
-# Mesuré le 2026-11-11 dans l'image épinglée (sha256:1ce8018f…) : Temurin 17.0.20.1+1 du socle flink, 118
-# entrées dont 4 emSign → 114.
-# À retirer quand le JRE embarquera JDK-8395690.
+# CVE-2026-114820 (CVSS 9.1, OpenJDK advisory of 2026-10-24, JDK-8395690): the keys of eight eMudhra
+# intermediates are compromised; a JVM that trusts the emSign roots accepts a forged certificate.
+# trivy does not see a JRE installed from an archive: no report flagged it. Procedure of
+# https://openjdk.org/emudhra, same recipe as backend/Dockerfile (#801): removal BY PATTERN (alias or
+# subject: Temurin's aliases are derived from the subject), then a guard: the build fails if the store is
+# unreadable or if an eMudhra/emSign/"AAA Certificate Services" entry remains in it.
+# Measured on 2026-11-11 in the pinned image (sha256:1ce8018f…): Temurin 17.0.20.1+1 of the flink base, 118
+# entries, 4 of them emSign → 114.
+# To be removed when the JRE ships JDK-8395690.
 RUN ks=/opt/java/openjdk/lib/security/cacerts; \
     kt() { /opt/java/openjdk/bin/keytool -J-Duser.language=en -storepass changeit -keystore "$ks" "$@"; }; \
     kt -list >/dev/null \

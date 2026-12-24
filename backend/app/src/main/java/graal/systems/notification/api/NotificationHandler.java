@@ -39,9 +39,9 @@ public class NotificationHandler {
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant ->
                         request.bodyToMono(Notification.class)
-                                // Mono<Void> : `then`, pas `flatMap` — un Mono<Void> n'émet rien, le flatMap ne
-                                // s'exécutait jamais : notification rangée, 200 sans corps au lieu de 201 (2026-10-25).
-                                // `then` DANS le flatMap : un corps absent reste sans réponse, comme avant.
+                                // Mono<Void>: `then`, not `flatMap` — a Mono<Void> emits nothing, the flatMap never
+                                // executed: notification stored, 200 with no body instead of 201 (2026-10-25).
+                                // `then` INSIDE the flatMap: an absent body stays without a response, as before.
                                 .flatMap(notification -> this.notificationManagerInputPort.sendNotification(tenant, notification)
                                         .then(ServerResponse.status(HttpStatus.CREATED).build()))
                 );

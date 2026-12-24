@@ -27,10 +27,10 @@ import tools.jackson.databind.ObjectMapper;
 import static graal.systems.system.api.Constants.DATA_ERROR;
 
 /**
- * Les sessions interactives ({@code /sessions}, tag {@code sessions} du contrat ; ADR 0042 §5). Le
- * contrat est celui du moteur low-code legacy (FastAPI : {@code application/json}, paramètres en
- * requête) ; les additions sont des TYPES DE MÉDIA : {@code session+json} pour lire la session
- * entière, {@code sessioncell+json} pour exécuter une cellule de code.
+ * Interactive sessions ({@code /sessions}, tag {@code sessions} of the contract; ADR 0042 §5). The
+ * contract is that of the legacy low-code engine (FastAPI: {@code application/json}, query
+ * parameters); the additions are MEDIA TYPES: {@code session+json} to read the whole
+ * session, {@code sessioncell+json} to execute a code cell.
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -44,7 +44,7 @@ public class SessionHandler {
     private final TenantWebArgumentResolver tenantWebArgumentResolver;
     private final ObjectMapper objectMapper;
 
-    /** {@code GET /sessions?inactive=&expiration_time=} : les sessions lisibles (expiration en minutes, défaut 10). */
+    /** {@code GET /sessions?inactive=&expiration_time=}: the readable sessions (expiration in minutes, default 10). */
     public Mono<ServerResponse> findSessions(ServerRequest request) {
         boolean inactive = request.queryParam("inactive").map(Boolean::parseBoolean).orElse(false);
         int expiration;
@@ -71,13 +71,13 @@ public class SessionHandler {
     }
 
     private static boolean accepts(ServerRequest request, MediaType type) {
-        // Demandé EXPLICITEMENT : `*/*` (curl, navigateurs) garde la réponse du contrat legacy.
+        // Asked for EXPLICITLY: `*/*` (curl, browsers) keeps the response of the legacy contract.
         return request.headers().accept().stream().anyMatch(m -> !m.isWildcardType() && !m.isWildcardSubtype() && type.isCompatibleWith(m));
     }
 
     /**
-     * {@code GET /sessions/{id}} : l'état du noyau ({@code "running"}, {@code "starting"}…) en chaîne JSON
-     * (le contrat legacy rendait une chaîne), ou la session entière si {@code Accept: …session+json}.
+     * {@code GET /sessions/{id}}: the kernel state ({@code "running"}, {@code "starting"}…) as a JSON string
+     * (the legacy contract returned a string), or the whole session if {@code Accept: …session+json}.
      */
     public Mono<ServerResponse> findSession(ServerRequest request) {
         String id = request.pathVariable("session_id");
@@ -91,9 +91,9 @@ public class SessionHandler {
     }
 
     /**
-     * {@code POST /sessions/{id}} : une cellule ({@code Content-Type: …sessioncell+json},
-     * {@code {"code", "timeout_seconds"}}) ou un DAG low-code ({@code application/json}, le contrat
-     * legacy), exécuté dans le noyau. Le corps n'est lu qu'APRÈS le droit d'ouvrir la session.
+     * {@code POST /sessions/{id}}: a cell ({@code Content-Type: …sessioncell+json},
+     * {@code {"code", "timeout_seconds"}}) or a low-code DAG ({@code application/json}, the legacy
+     * contract), executed in the kernel. The body is only read AFTER the permission to open the session.
      */
     public Mono<ServerResponse> runSession(ServerRequest request) {
         String id = request.pathVariable("session_id");
@@ -111,7 +111,7 @@ public class SessionHandler {
                 .switchIfEmpty(notFound(id));
     }
 
-    /** {@code DELETE /sessions/{id}} : la session ET son espace {@code kernel} ({@code /workspace/delete}). */
+    /** {@code DELETE /sessions/{id}}: the session AND its {@code kernel} workspace ({@code /workspace/delete}). */
     public Mono<ServerResponse> deleteSession(ServerRequest request) {
         String id = request.pathVariable("session_id");
         return this.tenantWebArgumentResolver.getTenant(request)
@@ -121,7 +121,7 @@ public class SessionHandler {
                 .switchIfEmpty(notFound(id));
     }
 
-    /** Une chaîne JSON, en octets : jamais ré-encodée par un codec. */
+    /** A JSON string, as bytes: never re-encoded by a codec. */
     private byte[] json(String value) {
         return this.objectMapper.writeValueAsBytes(value);
     }

@@ -38,12 +38,14 @@ import static graal.systems.system.api.Constants.DATA_KERBEROS_IDENTITY;
 import static graal.systems.system.api.Constants.DATA_KERBEROS_REALM;
 
 /**
- * Les realms Kerberos du locataire ({@code /kerberos/realms}) et les identités Kerberos d'un projet
- * ({@code /projects/{projectId}/kerberos-identities}) : ADR 0114, points 3 et 4, lot K2 (PR des ressources, 2026-11-25).
+ * The tenant's Kerberos realms ({@code /kerberos/realms}) and the Kerberos identities of a project
+ * ({@code /projects/{projectId}/kerberos-identities}): ADR 0114, items 3 and 4, lot K2 (resources PR,
+ * 2026-11-25).
  *
- * <p>Le corps est passé NON LU au domaine ({@link KerberosIdentityManagerInputPort}), qui vérifie le droit avant de le lire ;
- * un PATCH (JSON Patch, RFC 6902) s'applique à la VUE courante, celle d'un {@code GET}. Les vues sont écrites ici, champ par
- * champ, sans valeur vide (NON_EMPTY) : jamais une valeur de secret, jamais une clé.</p>
+ * <p>The body is passed UNREAD to the domain ({@link KerberosIdentityManagerInputPort}), which checks the
+ * permission before reading it; a PATCH (JSON Patch, RFC 6902) applies to the current VIEW, that of a
+ * {@code GET}. The views are written here, field by field, without empty values (NON_EMPTY): never a secret
+ * value, never a key.</p>
  */
 @Component
 public class KerberosIdentityHandler {
@@ -122,7 +124,10 @@ public class KerberosIdentityHandler {
         return ServerResponse.status(HttpStatus.NOT_FOUND).contentType(DATA_ERROR).bodyValue(code.getError(args));
     }
 
-    /** Le PATCH : le document JSON Patch du corps, appliqué à la vue courante (lu APRÈS le droit, par le domaine). */
+    /**
+     * The PATCH: the JSON Patch document of the body, applied to the current view (read AFTER the permission, by
+     * the domain).
+     */
     private Mono<Map<String, Object>> patched(ServerRequest request, Map<String, Object> current) {
         return request.bodyToMono(JsonNode.class)
                 .switchIfEmpty(Mono.error(() -> StandardErrorCodes.MISSING_PARAMETER.wrapAsException("body")))
@@ -171,7 +176,7 @@ public class KerberosIdentityHandler {
 
     // --- /projects/{projectId}/kerberos-identities ------------------------------------------------------------------
 
-    /** Le projet se lit d'abord ({@code /project/read}, sinon 403 ; absent : 404), comme pour les connexions. */
+    /** The project is read first ({@code /project/read}, otherwise 403; absent: 404), as for connections. */
     private Mono<ServerResponse> withProject(ServerRequest request, BiFunction<Tenant, Project, Mono<ServerResponse>> then) {
         String projectId = request.pathVariable("project_id");
         return this.tenants.getTenant(request)

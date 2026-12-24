@@ -33,63 +33,64 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
- * UNE NetworkPolicy PAR RUN dans {@code graal-run} (ADR 0019 ; revue du 2026-09-28, §2.2.3).
+ * ONE NetworkPolicy PER RUN in {@code graal-run} (ADR 0019; review of 2026-09-28, §2.2.3).
  *
- * <h2>Avant les pods, et possédée par le Job</h2>
- * <p>Deux exigences qui se contredisent en apparence : la policy doit exister AVANT le premier pod
- * du run, et porter une {@code ownerReference} vers le Job, pour que le ramasse-miettes de
- * Kubernetes la supprime avec lui (TTL, kill, suppression). Or l'{@code uid} du Job n'existe
- * qu'après sa création, le Role n'accorde ni {@code update} ni {@code patch} sur les NetworkPolicy
- * (PR infra #756), et ni {@code patch} sur les Jobs (un Job suspendu ne pourrait pas être relancé).
- * D'où quatre gestes, qui n'utilisent que {@code create} et {@code delete} :</p>
+ * <h2>Before the pods, and owned by the Job</h2>
+ * <p>Two requirements that apparently contradict each other: the policy must exist BEFORE the first pod
+ * of the run, and carry an {@code ownerReference} to the Job, so that the Kubernetes garbage collector
+ * deletes it with the Job (TTL, kill, deletion). But the Job's {@code uid} only exists
+ * after its creation, the Role grants neither {@code update} nor {@code patch} on NetworkPolicies
+ * (infra PR #756), nor {@code patch} on Jobs (a suspended Job could not be resumed).
+ * Hence four actions, which only use {@code create} and {@code delete}:</p>
  * <ol>
- *   <li>{@code create} de la policy d'AMORCE ({@code <clé>-run-network-boot}), sans propriétaire ;
- *       un refus (403 avant la PR infra, admission…) fait échouer le run AVANT le Job : un run sans
- *       policy ne démarre pas (ADR 0019, conséquences) ;</li>
- *   <li>{@code create} du Job (ou du Deployment, du TFJob…) ;</li>
- *   <li>{@code create} de la MÊME policy sous son nom définitif ({@code <clé>-run-network}), avec
- *       l'{@code ownerReference} vers le Job ;</li>
- *   <li>{@code delete} de l'amorce.</li>
+ *   <li>{@code create} the BOOTSTRAP policy ({@code <key>-run-network-boot}), without an owner;
+ *       a refusal (403 before the infra PR, admission…) fails the run BEFORE the Job: a run without
+ *       a policy does not start (ADR 0019, consequences);</li>
+ *   <li>{@code create} the Job (or the Deployment, the TFJob…);</li>
+ *   <li>{@code create} the SAME policy under its final name ({@code <key>-run-network}), with
+ *       the {@code ownerReference} to the Job;</li>
+ *   <li>{@code delete} the bootstrap one.</li>
  * </ol>
- * <p>Les NetworkPolicy s'additionnent : entre 2 et 4, deux policies identiques valent une seule.
- * Aucun pod du run n'existe donc sans son isolation. Si le processus meurt entre 1 et 4, l'amorce
- * reste : elle porte les labels du run ({@code run_id}…), que {@code cleanForRun} et le ménage de
- * {@code cleanTarget} balaient.</p>
+ * <p>NetworkPolicies add up: between 2 and 4, two identical policies are worth a single one.
+ * So no pod of the run exists without its isolation. If the process dies between 1 and 4, the bootstrap
+ * policy remains: it carries the run's labels ({@code run_id}…), which {@code cleanForRun} and the cleanup of
+ * {@code cleanTarget} sweep up.</p>
  *
- * <h2>Ce qu'elle autorise</h2>
- * <p>Le gabarit {@code network-policies-run.yaml.ftl} le dit ligne à ligne. Réglages :
- * {@code graal.run.network-policy.*} ({@code application.yml}). ⚠️ Une NetworkPolicy ne sait
- * qu'AJOUTER des autorisations : tant que la politique de base de l'exploitant ouvre l'intra-namespace de
- * {@code graal-run}, cette policy n'isole rien (ADR 0019, décision 2).</p>
- * <p>DNS (ADR 0083, addendum 2026-11-02) : avec `dns-restricted` (et Cilium), la NetworkPolicy n'ouvre aucun 53 (l'union
- * avec la règle L7 de la CNP en faisait un canal d'exfiltration) ; la CNP, posée pour tout run, porte seule le DNS.</p>
+ * <h2>What it allows</h2>
+ * <p>The {@code network-policies-run.yaml.ftl} template says it line by line. Settings:
+ * {@code graal.run.network-policy.*} ({@code application.yml}). ⚠️ A NetworkPolicy can only
+ * ADD permissions: as long as the operator's base policy opens intra-namespace traffic in
+ * {@code graal-run}, this policy isolates nothing (ADR 0019, decision 2).</p>
+ * <p>DNS (ADR 0083, addendum 2026-11-02): with `dns-restricted` (and Cilium), the NetworkPolicy opens no port
+ * 53 (its union with the CNP's L7 rule made it an exfiltration channel); the CNP, set for every run, carries
+ * DNS alone.</p>
  */
 @Slf4j
 @Component
 public class RunNetworkPolicies {
 
-    /** Le label qui désigne les pods d'un run. Posé par les gabarits, écarté des labels utilisateur. */
+    /** The label that designates the pods of a run. Set by the templates, kept out of user labels. */
     public static final String RUN_LABEL = "graal.systems/run-id";
     /**
-     * Clé du modèle : des egress PROPRES à ce run ({@code [{cidr, ports}]}), en plus de ceux de la
-     * plateforme — aujourd'hui les destinations des secrets d'un DAG low-code ({@link LowCodeEgress}).
+     * Model key: egresses SPECIFIC to this run ({@code [{cidr, ports}]}), on top of those of the
+     * platform — today the destinations of the secrets of a low-code DAG ({@link LowCodeEgress}).
      */
     public static final String EXTRA_EGRESS = "runExtraEgress";
     /**
-     * Clé du modèle : des egress PROPRES à ce run vers un namespace du cluster ({@code [{namespace, ports}]}),
-     * pour les connexions dont l'hôte est {@code <svc>.<ns>.svc} (lot L1, ADR 0083).
+     * Model key: egresses SPECIFIC to this run to a namespace of the cluster ({@code [{namespace, ports}]}),
+     * for connections whose host is {@code <svc>.<ns>.svc} (lot L1, ADR 0083).
      */
     public static final String EXTRA_NAMESPACES = "runExtraNamespaces";
-    /** Clé du modèle : les FQDN exacts (connexions {@code http}) de ce run, ouverts par la CiliumNetworkPolicy. */
+    /** Model key: the exact FQDNs ({@code http} connections) of this run, opened by the CiliumNetworkPolicy. */
     public static final String EXTRA_FQDNS = "runExtraFqdns";
     static final String TEMPLATE = "network-policies-run.yaml.ftl";
     static final String CILIUM_TEMPLATE = "cilium-network-policy-run.yaml.ftl";
 
     private static final Pattern CIDR = Pattern.compile("^[0-9a-fA-F:.]+/\\d{1,3}$");
     private static final Pattern DNS_LABEL = Pattern.compile("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$");
-    /** Un domaine (cluster-domain) : des labels DNS séparés par des points. */
+    /** A domain (cluster-domain): DNS labels separated by dots. */
     private static final Pattern DOMAIN = Pattern.compile("^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$");
-    /** Un motif DNS Cilium : lettres, chiffres, tiret, souligné, point et {@code *}. */
+    /** A Cilium DNS pattern: letters, digits, hyphen, underscore, dot and {@code *}. */
     private static final Pattern DNS_PATTERN = Pattern.compile("^[-a-zA-Z0-9_.*]+$");
     private static final Pattern PORTS = Pattern.compile("^\\d{1,5}(\\+\\d{1,5})*$");
 
@@ -100,30 +101,31 @@ public class RunNetworkPolicies {
     private final List<Integer> platformPorts;
     private final List<EgressCidr> cidrs;
     private final Map<String, String> platformApiLabels;
-    /** Le domaine du cluster (suffixe de {@code <svc>.<ns>.svc.<domaine>}), pour les motifs DNS de la CNP. */
+    /** The cluster domain (suffix of {@code <svc>.<ns>.svc.<domain>}), for the DNS patterns of the CNP. */
     private final String clusterDomain;
-    /** Motifs DNS Cilium en plus (ex. un S3 / RGW adressé par nom) : {@code graal.run.network-policy.dns-extra-patterns}. */
+    /** Extra Cilium DNS patterns (e.g. an S3/RGW by name): {@code graal.run.network-policy.dns-extra-patterns}. */
     private final List<String> dnsExtraPatterns;
-    /** Vrai : le cluster a Cilium et les connexions {@code http} ouvrent une CiliumNetworkPolicy (501 sinon). */
+    /** True: the cluster has Cilium and {@code http} connections open a CiliumNetworkPolicy (501 otherwise). */
     @Getter
     @org.springframework.beans.factory.annotation.Value("${graal.run.network-policy.cilium:false}")
     @lombok.Setter
     private boolean cilium;
     /**
-     * Vrai : le DNS du run ne vit QUE dans la CiliumNetworkPolicy (NetworkPolicy sans 53, CNP pour tout run, DNS L7 avec
-     * motifs du cluster). Exige {@code cilium} et, côté Cilium, {@code tofqdns-dns-reject-response-code: nameError}
-     * (ADR 0083, addendum 2026-11-02) : avec {@code refused}, glibc arrête la search-list au premier refus. Faux : inchangé.
+     * True: the run's DNS lives ONLY in the CiliumNetworkPolicy (NetworkPolicy without 53, CNP for every run, L7
+     * DNS with the cluster's patterns). Requires {@code cilium} and, on the Cilium side, {@code
+     * tofqdns-dns-reject-response-code: nameError} (ADR 0083, addendum 2026-11-02): with {@code refused}, glibc
+     * stops the search list at the first refusal. False: unchanged.
      */
     @Getter
     @org.springframework.beans.factory.annotation.Value("${graal.run.network-policy.dns-restricted:false}")
     @lombok.Setter
     private boolean dnsRestricted;
 
-    /** Une sortie par CIDR, sur des ports TCP nommés : jamais « tous les ports ». */
+    /** An egress by CIDR, on named TCP ports: never "all ports". */
     public record EgressCidr(String cidr, List<Integer> ports) {
     }
 
-    /** Le constructeur d'avant le correctif DNS (domaine {@code cluster.local}, aucun motif en plus). */
+    /** The constructor from before the DNS fix (domain {@code cluster.local}, no extra pattern). */
     public RunNetworkPolicies(boolean enabled, String dnsNamespace, String platformNamespace, String platformPorts,
                               String egressCidrs, String platformApiLabels) {
         this(enabled, dnsNamespace, platformNamespace, platformPorts, egressCidrs, platformApiLabels, "cluster.local", "");
@@ -146,20 +148,20 @@ public class RunNetworkPolicies {
         this.platformApiLabels = parseLabels(platformApiLabels);
         this.clusterDomain = StringUtils.defaultIfBlank(clusterDomain, "cluster.local").trim().toLowerCase(java.util.Locale.ROOT);
         if (!DOMAIN.matcher(this.clusterDomain).matches()) {
-            throw new IllegalArgumentException("graal.run.network-policy.cluster-domain : « " + this.clusterDomain + " » n'est pas un domaine");
+            throw new IllegalArgumentException("graal.run.network-policy.cluster-domain: '" + this.clusterDomain + "' is not a domain");
         }
         this.dnsExtraPatterns = parseDnsPatterns(dnsExtraPatterns);
         if (!enabled) {
-            log.warn("NetworkPolicy par run COUPÉE (graal.run.network-policy.enabled=false) : les pods des runs de graal-run ne sont PAS isolés les uns des autres");
+            log.warn("Per-run NetworkPolicy DISABLED (graal.run.network-policy.enabled=false): the run pods of graal-run are NOT isolated from one another");
         }
     }
 
-    /** Les défauts de {@code application.yml} : pour les adaptateurs construits à la main (tests). */
+    /** The defaults of {@code application.yml}: for adapters built by hand (tests). */
     public static RunNetworkPolicies defaults() {
         return new RunNetworkPolicies(true, "kube-system", "graal", "8080", "", "app=graal-api");
     }
 
-    /** {@code p[,p…]} : des motifs DNS Cilium ({@code matchPattern}), refusés au démarrage s'ils sortent de l'alphabet DNS. */
+    /** {@code p[,p…]}: Cilium DNS patterns ({@code matchPattern}), refused at startup if they leave the DNS alphabet. */
     static List<String> parseDnsPatterns(String value) {
         List<String> patterns = new ArrayList<>();
         for (String entry : StringUtils.defaultString(value).split(",")) {
@@ -168,7 +170,7 @@ public class RunNetworkPolicies {
                 continue;
             }
             if (!DNS_PATTERN.matcher(e).matches() || "*".equals(e) || e.startsWith("**")) {
-                throw new IllegalArgumentException("graal.run.network-policy.dns-extra-patterns : « " + e + " » n'est pas un motif DNS borné (« * » seul et « ** » refusés)");
+                throw new IllegalArgumentException("graal.run.network-policy.dns-extra-patterns: '" + e + "' is not a bounded DNS pattern ('*' alone and '**' refused)");
             }
             patterns.add(e);
         }
@@ -176,10 +178,10 @@ public class RunNetworkPolicies {
     }
 
     /**
-     * Les motifs {@code matchPattern} du DNS d'un run : pour chaque namespace qu'il peut joindre (le sien,
-     * la plateforme, les cibles de ses connexions {@code <svc>.<ns>.svc}), {@code *.<ns>.svc.<domaine>}
-     * (un service) et {@code *.*.<ns>.svc.<domaine>} (un pod d'un service headless, ex. le maître Spark
-     * {@code master.r-<clé>.<ns>.svc.<domaine>}), puis les motifs configurés. {@code *} ne couvre pas le point.
+     * The {@code matchPattern} patterns of a run's DNS: for each namespace it can reach (its own,
+     * the platform's, the targets of its {@code <svc>.<ns>.svc} connections), {@code *.<ns>.svc.<domain>}
+     * (a service) and {@code *.*.<ns>.svc.<domain>} (a pod of a headless service, e.g. the Spark master
+     * {@code master.r-<key>.<ns>.svc.<domain>}), then the configured patterns. {@code *} does not cover the dot.
      */
     List<String> dnsPatterns(String namespace, Map<String, Object> root) {
         java.util.Set<String> namespaces = new java.util.LinkedHashSet<>();
@@ -199,7 +201,7 @@ public class RunNetworkPolicies {
         List<String> patterns = new ArrayList<>();
         for (String ns : namespaces) {
             if (!DNS_LABEL.matcher(ns).matches()) {
-                throw new IllegalArgumentException("Namespace « " + ns + " » : pas un label DNS, motif DNS refusé");
+                throw new IllegalArgumentException("Namespace '" + ns + "': not a DNS label, DNS pattern refused");
             }
             patterns.add("*." + ns + ".svc." + this.clusterDomain);
             patterns.add("*.*." + ns + ".svc." + this.clusterDomain);
@@ -208,7 +210,7 @@ public class RunNetworkPolicies {
         return List.copyOf(patterns);
     }
 
-    /** Les labels des pods de graal-api : seuls à joindre un espace de travail (ADR 0028). */
+    /** The labels of the graal-api pods: the only ones to reach a workspace (ADR 0028). */
     Map<String, String> platformApiLabels() {
         return this.platformApiLabels;
     }
@@ -223,19 +225,19 @@ public class RunNetworkPolicies {
             }
             int eq = e.indexOf('=');
             if (eq <= 0 || eq == e.length() - 1) {
-                throw new IllegalArgumentException("graal.run.network-policy.platform-api-labels : « " + e + " » n'est pas k=v");
+                throw new IllegalArgumentException("graal.run.network-policy.platform-api-labels: '" + e + "' is not k=v");
             }
             labels.put(e.substring(0, eq).trim(), e.substring(eq + 1).trim());
         }
         return Map.copyOf(labels);
     }
 
-    /** Les sorties par adresse de chaque run ({@code egress-cidrs}). */
+    /** The address-based egresses of every run ({@code egress-cidrs}). */
     public List<EgressCidr> egressCidrs() {
         return this.cidrs;
     }
 
-    /** Le namespace de la plateforme : celui d'où graal-api joint un espace de travail (ADR 0028). */
+    /** The platform namespace: the one from which graal-api reaches a workspace (ADR 0028). */
     String platformNamespace() {
         return this.platformNamespace;
     }
@@ -262,15 +264,15 @@ public class RunNetworkPolicies {
                     .withGroup("cilium.io").withVersion("v2").withKind("CiliumNetworkPolicy")
                     .withPlural("ciliumnetworkpolicies").withNamespaced(true).build();
 
-    /** Les FQDN exacts que ce run ouvre (vide : pas de CiliumNetworkPolicy). */
+    /** The exact FQDNs that this run opens (empty: no CiliumNetworkPolicy). */
     @SuppressWarnings("unchecked")
     static List<String> fqdnsOf(Map<String, Object> root) {
         return root.get(EXTRA_FQDNS) instanceof List<?> l ? (List<String>) l : List.of();
     }
 
     /**
-     * La CiliumNetworkPolicy du run sous ce nom ; jamais rendue sans le drapeau. Avec le drapeau, elle l'est
-     * pour TOUT run (FQDN ou non) : elle porte seule son DNS (voir {@link #render}).
+     * The run's CiliumNetworkPolicy under this name; never rendered without the flag. With the flag, it is
+     * rendered for EVERY run (FQDN or not): it carries the run's DNS alone (see {@link #render}).
      */
     io.fabric8.kubernetes.api.model.GenericKubernetesResource renderCilium(FreemarkerRenderer renderer, Map<String, Object> root, String name, String namespace) {
         Map<String, Object> model = new LinkedHashMap<>(root);
@@ -289,9 +291,9 @@ public class RunNetworkPolicies {
     }
 
     /**
-     * {@code egress-cidrs} : des entrées séparées par des virgules, {@code <cidr>:<port>[+<port>…]}.
-     * Ex. {@code 10.0.40.1/32:80+443,10.0.40.10/32:7480}. Une entrée sans port est REFUSÉE au
-     * démarrage : « tout port vers ce CIDR » n'est pas « au plus juste ».
+     * {@code egress-cidrs}: comma-separated entries, {@code <cidr>:<port>[+<port>…]}.
+     * E.g. {@code 10.0.40.1/32:80+443,10.0.40.10/32:7480}. An entry without a port is REFUSED at
+     * startup: "any port to this CIDR" is not "least privilege".
      */
     static List<EgressCidr> parseCidrs(String value) {
         List<EgressCidr> result = new ArrayList<>();
@@ -305,11 +307,11 @@ public class RunNetworkPolicies {
             }
             int sep = e.lastIndexOf(':');
             if (sep <= 0 || !PORTS.matcher(e.substring(sep + 1)).matches()) {
-                throw new IllegalArgumentException("graal.run.network-policy.egress-cidrs : « " + e + " » n'est pas <cidr>:<port>[+<port>…]");
+                throw new IllegalArgumentException("graal.run.network-policy.egress-cidrs: '" + e + "' is not <cidr>:<port>[+<port>…]");
             }
             String cidr = e.substring(0, sep);
             if (!CIDR.matcher(cidr).matches()) {
-                throw new IllegalArgumentException("graal.run.network-policy.egress-cidrs : « " + cidr + " » n'est pas un CIDR");
+                throw new IllegalArgumentException("graal.run.network-policy.egress-cidrs: '" + cidr + "' is not a CIDR");
             }
             result.add(new EgressCidr(cidr, parsePorts(e.substring(sep + 1), "egress-cidrs")));
         }
@@ -323,13 +325,13 @@ public class RunNetworkPolicies {
         List<Integer> ports = Arrays.stream(value.split("\\+")).map(String::trim).filter(s -> !s.isEmpty()).map(Integer::valueOf).toList();
         for (Integer port : ports) {
             if (port < 1 || port > 65535) {
-                throw new IllegalArgumentException("graal.run.network-policy." + property + " : port hors bornes " + port);
+                throw new IllegalArgumentException("graal.run.network-policy." + property + ": port out of range " + port);
             }
         }
         return ports;
     }
 
-    /** Le modèle {@code networkPolicy} du gabarit. */
+    /** The {@code networkPolicy} model of the template. */
     Map<String, Object> model(String name, String ingressNamespace) {
         Map<String, Object> model = new LinkedHashMap<>();
         model.put("name", name);
@@ -339,7 +341,7 @@ public class RunNetworkPolicies {
         model.put("dnsNamespace", this.dnsNamespace);
         model.put("platformNamespace", this.platformNamespace);
         model.put("platformPorts", this.platformPorts);
-        // Des Map, pas les records : l'enveloppe FreeMarker du projet n'expose pas leurs composants.
+        // Maps, not records: the project's FreeMarker wrapper does not expose their components.
         model.put("cidrs", this.cidrs.stream().map(c -> Map.of("cidr", c.cidr(), "ports", c.ports())).toList());
         model.put("namespaces", List.of());
         return model;
@@ -357,33 +359,33 @@ public class RunNetworkPolicies {
         if (root.get(EXTRA_NAMESPACES) instanceof List<?> namespaces && !namespaces.isEmpty()) {
             policy.put("namespaces", namespaces);
         }
-        // Cilium : le DNS (avec son L7) vit dans la CiliumNetworkPolicy du run, jamais ici sans L7 (union des policies).
+        // Cilium: DNS (with its L7) lives in the run's CiliumNetworkPolicy, never here without L7 (union of policies).
         policy.put("dnsInCilium", this.cilium && this.dnsRestricted);
         model.put("networkPolicy", policy);
         return Serialization.unmarshal(renderer.renderFromTemplateAsString(TEMPLATE, model), NetworkPolicy.class);
     }
 
     /**
-     * Crée l'isolation du run, puis ce qui porte ses pods ({@code deployer}), dans l'ordre décrit
-     * en tête de classe. Rend le propriétaire (le Job, le Deployment…).
+     * Creates the run's isolation, then what carries its pods ({@code deployer}), in the order described
+     * at the top of the class. Returns the owner (the Job, the Deployment…).
      *
-     * @param ingressNamespace un namespace admis en ENTRÉE en plus du run (la plateforme, pour un espace de travail, un
-     *                         endpoint ou un flux géré, borné par {@code ingressPodLabels}) ; {@code null} pour un run
-     *                         de job, qui n'accepte que son propre run — job continu compris depuis le 2026-11-26 (plus
-     *                         d'Ingress, ADR 0018)
+     * @param ingressNamespace a namespace allowed INBOUND on top of the run (the platform, for a workspace, an
+     *                         endpoint or a managed stream, bounded by {@code ingressPodLabels}); {@code null} for
+     *                         a job run, which only accepts its own run — continuous job included since 2026-11-26
+     *                         (no more Ingress, ADR 0018)
      */
     HasMetadata deploy(KubernetesClient client, FreemarkerRenderer renderer, Map<String, Object> root, String namespace,
-                       String key, String ingressNamespace, Supplier<HasMetadata> deployer) {
+                       String key, String ingressNamespace, Supplier<HasMetadata> deployAction) {
         if (!this.enabled) {
-            return deployer.get();
+            return deployAction.get();
         }
         NetworkPolicy boot = render(renderer, root, bootName(key), ingressNamespace);
-        // 1. L'amorce. Un refus ici arrête le run AVANT tout pod.
+        // 1. The bootstrap. A refusal here stops the run BEFORE any pod.
         client.network().v1().networkPolicies().inNamespace(namespace).resource(boot).create();
-        // 1 bis. L'amorce Cilium : même cycle de vie. Avec `dns-restricted`, TOUT run a sa CiliumNetworkPolicy (le
-        // DNS y est seul, la NetworkPolicy ne l'ouvre plus) ; avec `cilium` seul, seulement s'il y a des FQDN
-        // (comportement d'avant le correctif) ; sans drapeau, aucune ne part (le refus 501 d'une
-        // connexion `http` est déjà levé en amont, RunConnections#requireFqdnSupport, jamais un repli en /32).
+        // 1 bis. The Cilium bootstrap: same life cycle. With `dns-restricted`, EVERY run has its CiliumNetworkPolicy
+        // (DNS is only there, the NetworkPolicy no longer opens it); with `cilium` alone, only if there are FQDNs
+        // (behavior from before the fix); without a flag, none is sent (the 501 refusal of an
+        // `http` connection is already raised upstream, RunConnections#requireFqdnSupport, never a fallback to /32).
         boolean fqdn = this.cilium && (this.dnsRestricted || !fqdnsOf(root).isEmpty());
         io.fabric8.kubernetes.api.model.GenericKubernetesResource ciliumBoot = null;
         if (fqdn) {
@@ -396,22 +398,22 @@ public class RunNetworkPolicies {
             }
         }
 
-        // 2. Le Job. S'il échoue, l'amorce n'a plus rien à protéger.
+        // 2. The Job. If it fails, the bootstrap has nothing left to protect.
         HasMetadata owner;
         try {
-            owner = deployer.get();
+            owner = deployAction.get();
         } catch (RuntimeException e) {
             deleteQuietly(client, namespace, bootName(key));
             deleteCiliumQuietly(client, namespace, ciliumBootName(key), fqdn);
             throw e;
         }
         if (owner == null || owner.getMetadata() == null || owner.getMetadata().getUid() == null) {
-            // Sans uid, pas d'ownerReference : l'amorce reste, et le ménage par labels la balaiera.
-            log.warn("Run {} : le propriétaire créé n'a pas d'uid, la NetworkPolicy {} reste sans propriétaire", key, bootName(key));
+            // Without a uid, no ownerReference: the bootstrap stays, and the label-based cleanup will sweep it up.
+            log.warn("Run {}: the created owner has no uid, NetworkPolicy {} stays without an owner", key, bootName(key));
             return owner;
         }
 
-        // 3. La policy définitive, possédée par le Job : le GC la supprime avec lui.
+        // 3. The final policy, owned by the Job: the GC deletes it with it.
         NetworkPolicy owned = new NetworkPolicyBuilder(boot)
                 .editMetadata()
                 .withName(name(key))
@@ -426,29 +428,29 @@ public class RunNetworkPolicies {
         try {
             client.network().v1().networkPolicies().inNamespace(namespace).resource(owned).create();
         } catch (RuntimeException e) {
-            // Pas de run à moitié isolé : on retire le Job (ses pods partent avec lui), puis l'amorce.
-            log.error("Run {} : NetworkPolicy {} refusée, le {} {} est supprimé", key, name(key), owner.getKind(), owner.getMetadata().getName(), e);
+            // No half-isolated run: we remove the Job (its pods go with it), then the bootstrap.
+            log.error("Run {}: NetworkPolicy {} refused, {} {} is deleted", key, name(key), owner.getKind(), owner.getMetadata().getName(), e);
             try {
                 client.resource(owner).inNamespace(namespace).withPropagationPolicy(DeletionPropagation.BACKGROUND).delete();
             } catch (RuntimeException deletion) {
-                log.error("Run {} : suppression du {} {} impossible", key, owner.getKind(), owner.getMetadata().getName(), deletion);
+                log.error("Run {}: cannot delete the {} {}", key, owner.getKind(), owner.getMetadata().getName(), deletion);
             }
             deleteQuietly(client, namespace, bootName(key));
             deleteCiliumQuietly(client, namespace, ciliumBootName(key), fqdn);
             throw e;
         }
         if (fqdn) {
-            // 3 bis. La CiliumNetworkPolicy définitive, possédée par le Job comme la NetworkPolicy.
+            // 3 bis. The final CiliumNetworkPolicy, owned by the Job like the NetworkPolicy.
             io.fabric8.kubernetes.api.model.GenericKubernetesResource ownedCilium = renderCilium(renderer, root, ciliumName(key), namespace);
             ownedCilium.getMetadata().setOwnerReferences(owned.getMetadata().getOwnerReferences());
             try {
                 client.genericKubernetesResources(CILIUM).inNamespace(namespace).resource(ownedCilium).create();
             } catch (RuntimeException e) {
-                log.error("Run {} : CiliumNetworkPolicy {} refusée, le {} {} est supprimé", key, ciliumName(key), owner.getKind(), owner.getMetadata().getName(), e);
+                log.error("Run {}: CiliumNetworkPolicy {} refused, {} {} is deleted", key, ciliumName(key), owner.getKind(), owner.getMetadata().getName(), e);
                 try {
                     client.resource(owner).inNamespace(namespace).withPropagationPolicy(DeletionPropagation.BACKGROUND).delete();
                 } catch (RuntimeException deletion) {
-                    log.error("Run {} : suppression du {} {} impossible", key, owner.getKind(), owner.getMetadata().getName(), deletion);
+                    log.error("Run {}: cannot delete the {} {}", key, owner.getKind(), owner.getMetadata().getName(), deletion);
                 }
                 deleteQuietly(client, namespace, bootName(key));
                 deleteCiliumQuietly(client, namespace, ciliumBootName(key), true);
@@ -457,7 +459,7 @@ public class RunNetworkPolicies {
             deleteCiliumQuietly(client, namespace, ciliumBootName(key), true);
         }
 
-        // 4. L'amorce n'a plus d'objet.
+        // 4. The bootstrap has no purpose left.
         deleteQuietly(client, namespace, bootName(key));
         return owner;
     }
@@ -469,7 +471,7 @@ public class RunNetworkPolicies {
         try {
             client.genericKubernetesResources(CILIUM).inNamespace(namespace).withName(name).delete();
         } catch (RuntimeException e) {
-            log.warn("CiliumNetworkPolicy {} : suppression impossible (le ménage par labels du run la reprendra)", name, e);
+            log.warn("CiliumNetworkPolicy {}: deletion impossible (the run's label-based cleanup will take it up)", name, e);
         }
     }
 
@@ -477,7 +479,7 @@ public class RunNetworkPolicies {
         try {
             client.network().v1().networkPolicies().inNamespace(namespace).withName(name).delete();
         } catch (RuntimeException e) {
-            log.warn("NetworkPolicy {} : suppression impossible (le ménage par labels du run la reprendra)", name, e);
+            log.warn("NetworkPolicy {}: deletion impossible (the run's label-based cleanup will take it up)", name, e);
         }
     }
 }

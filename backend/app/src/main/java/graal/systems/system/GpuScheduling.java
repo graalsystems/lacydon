@@ -21,27 +21,27 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Où un pod GPU peut tourner sur une infrastructure (ou un device) : lu dans SES métadonnées, jamais
- * deviné (F4.3, lot L05 ; remplace l'affinité {@code gpu=yes} codée en dur du legacy).
+ * Where a GPU pod can run on an infrastructure (or a device): read from ITS metadata, never
+ * guessed (F4.3, lot L05; replaces the legacy's hardcoded {@code gpu=yes} affinity).
  *
  * <pre>
  * metadata.gpu = {
- *   "enabled": true,                                   // obligatoire : sans lui, aucun run GPU
- *   "resource": "nvidia.com/gpu",                      // la ressource étendue demandée (défaut)
+ *   "enabled": true,                                   // mandatory: without it, no GPU run
+ *   "resource": "nvidia.com/gpu",                      // the requested extended resource (default)
  *   "node_selector": {"nvidia.com/gpu.present": "true"},
  *   "tolerations": [{"key": "nvidia.com/gpu", "operator": "Exists", "effect": "NoSchedule"}]
  * }
  * </pre>
  *
- * <p>Sans {@code tolerations}, celle du plugin NVIDIA ({@code nvidia.com/gpu}, {@code Exists},
- * {@code NoSchedule}) est posée. Une infrastructure qui ne déclare pas {@code enabled: true} n'a
- * <strong>aucun nœud GPU connu</strong> : un run GPU y est refusé en 400 {@code GPU_UNAVAILABLE},
- * avant tout objet Kubernetes — le Role de graal-api ne lit pas les nœuds (objets cluster-scoped), et
- * un pod qui attendrait une carte absente resterait {@code Pending} jusqu'à son délai.</p>
+ * <p>Without {@code tolerations}, that of the NVIDIA plugin ({@code nvidia.com/gpu}, {@code Exists},
+ * {@code NoSchedule}) is set. An infrastructure that does not declare {@code enabled: true} has
+ * <strong>no known GPU node</strong>: a GPU run is refused there with 400 {@code GPU_UNAVAILABLE},
+ * before any Kubernetes object — graal-api's Role does not read nodes (cluster-scoped objects), and
+ * a pod waiting for an absent card would stay {@code Pending} until its deadline.</p>
  *
- * @param resource     le nom de la ressource étendue ({@code nvidia.com/gpu})
- * @param nodeSelector les labels de nœud exigés
- * @param tolerations  les tolérances posées sur le pod
+ * @param resource     the name of the extended resource ({@code nvidia.com/gpu})
+ * @param nodeSelector the required node labels
+ * @param tolerations  the tolerations set on the pod
  */
 public record GpuScheduling(String resource, Map<String, String> nodeSelector, List<Map<String, String>> tolerations) {
 
@@ -54,7 +54,7 @@ public record GpuScheduling(String resource, Map<String, String> nodeSelector, L
     private static final Set<String> OPERATORS = Set.of("Exists", "Equal");
     private static final Set<String> EFFECTS = Set.of("NoSchedule", "PreferNoSchedule", "NoExecute");
 
-    /** Le placement GPU déclaré par la cible ; vide si elle n'en déclare pas (ou pas {@code enabled}). */
+    /** The GPU placement declared by the target; empty if it declares none (or no {@code enabled}). */
     public static Optional<GpuScheduling> of(WithTargetAndMetadata target) {
         Metadata metadata = target == null ? null : target.getMetadata();
         Object raw = metadata == null ? null : metadata.any().get(METADATA_KEY);
@@ -119,14 +119,14 @@ public record GpuScheduling(String resource, Map<String, String> nodeSelector, L
         return value != null && StringUtils.equalsIgnoreCase(String.valueOf(value), "true");
     }
 
-    /** Les types de job qui savent se servir d'une carte (images {@code <type>-gpu}). */
+    /** The job types that know how to use a card ({@code <type>-gpu} images). */
     public static boolean supportsGpu(Options options) {
         return options instanceof TensorflowOptions || options instanceof PytorchOptions || options instanceof XgboostOptions;
     }
 
     /**
-     * Le type d'instance du POD d'un job (celui des membres pour un entraînement distribué), après le
-     * choix éventuel du lancement — celui qui doit porter les cartes.
+     * The instance type of the POD of a job (that of the members for a distributed training), after the
+     * possible launch-time choice — the one that must carry the cards.
      */
     public static String podInstanceType(Options options) {
         return DistributedTraining.of(options).map(DistributedTraining::instanceType)

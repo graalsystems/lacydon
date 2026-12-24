@@ -47,13 +47,13 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 
 /**
- * ADR 0121 sur le VRAI contexte ({@code graal-api} complet, PostgreSQL Testcontainers) : le serveur SCIM d'un locataire
- * tel que Microsoft Entra l'appelle, et son administration.
+ * ADR 0121 on the REAL context (full {@code graal-api}, PostgreSQL Testcontainers): a tenant's SCIM server
+ * as Microsoft Entra calls it, and its administration.
  *
- * <p>Keycloak est simulé là où les autres tests de contexte le simulent : le port {@link RemoteUserRegistryAdapter}
- * ({@code @MockitoBean}, comme {@code MfaPolicyContextTest}), adossé à un realm en mémoire ({@link FakeRealm}) qui tient
- * les comptes, leur état et leurs liens fédérés — et refuse, comme Keycloak, une identité déjà liée à un autre
- * compte. L'adaptateur Keycloak réel est prouvé contre un vrai Keycloak par {@code KeycloakScimProvisioningLiveTest}.</p>
+ * <p>Keycloak is simulated where the other context tests simulate it: the {@link RemoteUserRegistryAdapter} port
+ * ({@code @MockitoBean}, like {@code MfaPolicyContextTest}), backed by an in-memory realm ({@link FakeRealm}) that holds
+ * the accounts, their state and their federated links — and refuses, like Keycloak, an identity already linked to another
+ * account. The real Keycloak adapter is proven against a real Keycloak by {@code KeycloakScimProvisioningLiveTest}.</p>
  */
 class ScimContextTest extends FullContextTest {
 
@@ -78,8 +78,8 @@ class ScimContextTest extends FullContextTest {
         FullContext.seedTwoTenants();
         FullContext.sql(
                 "insert into s_iam.identity_provider(id, tenant_id, type, name, client_id, client_secret, created, updated) values "
-                        + "('" + ENTRA + "', '" + TENANT_A + "', 'microsoft', 'Entra', 'client', 'secret-de-test', now(), now()), "
-                        + "('" + LDAP + "', '" + TENANT_A + "', 'ldap', 'Annuaire', null, null, now(), now()) on conflict do nothing");
+                        + "('" + ENTRA + "', '" + TENANT_A + "', 'microsoft', 'Entra', 'client', 'test-secret', now(), now()), "
+                        + "('" + LDAP + "', '" + TENANT_A + "', 'ldap', 'Directory', null, null, now(), now()) on conflict do nothing");
         this.realm.wire(this.keycloak);
     }
 
@@ -111,16 +111,16 @@ class ScimContextTest extends FullContextTest {
                 .exchange().expectBody(String.class).returnResult();
     }
 
-    /** Arme SCIM pour le locataire A (fournisseur de liaison : Entra) et rend le jeton, montré une fois. */
+    /** Arms SCIM for tenant A (link provider: Entra) and returns the token, shown once. */
     private String arm() {
         EntityExchangeResult<String> bound = adminCall(HttpMethod.PUT, "/api/v1/scim/configuration", "sub-a", "{\"identity_provider_id\":\"" + ENTRA + "\"}");
-        assertThat(bound.getStatus().value()).as("PUT : %s", bound.getResponseBody()).isEqualTo(200);
+        assertThat(bound.getStatus().value()).as("PUT: %s", bound.getResponseBody()).isEqualTo(200);
         EntityExchangeResult<String> token = adminCall(HttpMethod.POST, "/api/v1/scim/configuration/token", "sub-a", null);
-        assertThat(token.getStatus().value()).as("POST token : %s", token.getResponseBody()).isEqualTo(200);
+        assertThat(token.getStatus().value()).as("POST token: %s", token.getResponseBody()).isEqualTo(200);
         return json(token).get("token").asString();
     }
 
-    // --- serveur SCIM ------------------------------------------------------------------------------------------
+    // --- server SCIM ------------------------------------------------------------------------------------------
 
     private EntityExchangeResult<String> scim(HttpMethod method, String tenant, String path, String authorization, String body) {
         WebTestClient.RequestBodySpec spec = this.client.method(method).uri(BASE + tenant + path).accept(SCIM);
@@ -142,7 +142,7 @@ class ScimContextTest extends FullContextTest {
     private static String entraUser(String userName, String objectId, String given, String family, String mail) {
         return "{\"schemas\":[\"urn:ietf:params:scim:schemas:core:2.0:User\",\"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User\"],"
                 + "\"externalId\":\"" + objectId + "\",\"userName\":\"" + userName + "\",\"active\":true,"
-                + "\"displayName\":\"" + given + " " + family + "\",\"title\":\"Ingénieure\","
+                + "\"displayName\":\"" + given + " " + family + "\",\"title\":\"Engineer\","
                 + "\"emails\":[{\"primary\":true,\"type\":\"work\",\"value\":\"" + mail + "\"}],"
                 + "\"meta\":{\"resourceType\":\"User\"},\"name\":{\"formatted\":\"" + given + " " + family + "\",\"familyName\":\"" + family
                 + "\",\"givenName\":\"" + given + "\"},"
@@ -152,15 +152,15 @@ class ScimContextTest extends FullContextTest {
     private String create(String token, String userName, String objectId) {
         EntityExchangeResult<String> created = scim(HttpMethod.POST, "/Users", token,
                 entraUser(userName, objectId, "Ada", "Lovelace", userName));
-        assertThat(created.getStatus().value()).as("POST /Users : %s", created.getResponseBody()).isEqualTo(201);
+        assertThat(created.getStatus().value()).as("POST /Users: %s", created.getResponseBody()).isEqualTo(201);
         return json(created).get("id").asString();
     }
 
     @Test
-    @DisplayName("401 IDENTIQUE sans jeton, jeton faux, jeton JWT, jeton mal formé, locataire inconnu, SCIM non armé ; jamais le jeton en base")
+    @DisplayName("IDENTICAL 401 without a token, wrong token, JWT token, malformed token, unknown tenant, SCIM not armed; never the token in the database")
     void everyAuthenticationFailureIsTheSame401() throws Exception {
         String token = arm();
-        assertThat(scim(HttpMethod.GET, "/Users", token, null).getStatus().value()).as("témoin : le bon jeton").isEqualTo(200);
+        assertThat(scim(HttpMethod.GET, "/Users", token, null).getStatus().value()).as("control: the right token").isEqualTo(200);
 
         List<EntityExchangeResult<String>> refused = List.of(
                 scim(HttpMethod.GET, TENANT_A, "/Users", null, null),
@@ -169,22 +169,22 @@ class ScimContextTest extends FullContextTest {
                 scim(HttpMethod.GET, TENANT_A, "/Users", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"), null),
                 scim(HttpMethod.GET, TENANT_A, "/Users", "Bearer a b c", null),
                 scim(HttpMethod.GET, TENANT_A, "/Users", "Basic " + token, null),
-                scim(HttpMethod.GET, "locataire-inconnu", "/Users", "Bearer " + token, null),
+                scim(HttpMethod.GET, "tenant-unknown", "/Users", "Bearer " + token, null),
                 scim(HttpMethod.GET, TENANT_B, "/Users", "Bearer " + token, null),
                 scim(HttpMethod.POST, TENANT_B, "/Users", "Bearer " + token, entraUser("x@b.test", "oid-x", "X", "Y", "x@b.test")),
                 scim(HttpMethod.GET, TENANT_A, "/ServiceProviderConfig", null, null));
         String first = refused.getFirst().getResponseBody();
         for (EntityExchangeResult<String> result : refused) {
             assertThat(result.getStatus().value()).as("%s", result.getUrl()).isEqualTo(401);
-            assertThat(result.getResponseBody()).as("même corps").isEqualTo(first);
+            assertThat(result.getResponseBody()).as("same body").isEqualTo(first);
             assertThat(result.getResponseHeaders().getContentType()).isNotNull();
             assertThat(result.getResponseHeaders().getContentType().isCompatibleWith(SCIM)).isTrue();
             assertThat(result.getResponseHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE)).startsWith("Bearer");
         }
         assertThat(first).contains("urn:ietf:params:scim:api:messages:2.0:Error").contains("\"status\":\"401\"");
-        assertThat(this.realm.accounts).as("rien de créé chez B").isEmpty();
+        assertThat(this.realm.accounts).as("nothing created on B's side").isEmpty();
 
-        // Seule l'empreinte SHA-256 est gardée.
+        // Only the SHA-256 digest is kept.
         String stored = FullContext.queryString("select token_hash from s_iam.scim_configuration where tenant_id = '" + TENANT_A + "'");
         assertThat(stored).isEqualTo(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8))));
         assertThat(FullContext.queryString("select count(*)::text from s_iam.scim_configuration where token_hash like '%" + token.substring(11, 30) + "%'"))
@@ -192,7 +192,7 @@ class ScimContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("administration : /tenant/admin seul ; jeton montré une fois ; rotation (l'ancien refusé) ; désarmement ; IdP de liaison vérifié")
+    @DisplayName("administration: /tenant/admin only; token shown once; rotation (the old one refused); disarming; linking IdP checked")
     void administration() {
         for (HttpMethod method : new HttpMethod[]{HttpMethod.GET, HttpMethod.PUT, HttpMethod.DELETE}) {
             assertThat(adminCall(method, "/api/v1/scim/configuration", "sub-c", method == HttpMethod.PUT ? "{}" : null).getStatus().value())
@@ -204,7 +204,7 @@ class ScimContextTest extends FullContextTest {
         assertThat(none.get("armed").asBoolean()).isFalse();
         assertThat(none.get("path").asString()).isEqualTo("/api/v1/scim/v2/" + TENANT_A);
 
-        assertThat(adminCall(HttpMethod.PUT, "/api/v1/scim/configuration", "sub-a", "{\"identity_provider_id\":\"inconnu\"}").getResponseBody())
+        assertThat(adminCall(HttpMethod.PUT, "/api/v1/scim/configuration", "sub-a", "{\"identity_provider_id\":\"unknown\"}").getResponseBody())
                 .contains("SCIM_IDENTITY_PROVIDER_INVALID");
         EntityExchangeResult<String> ldap = adminCall(HttpMethod.PUT, "/api/v1/scim/configuration", "sub-a", "{\"identity_provider_id\":\"" + LDAP + "\"}");
         assertThat(ldap.getStatus().value()).isEqualTo(400);
@@ -220,18 +220,18 @@ class ScimContextTest extends FullContextTest {
 
         String second = json(adminCall(HttpMethod.POST, "/api/v1/scim/configuration/token", "sub-a", null)).get("token").asString();
         assertThat(second).isNotEqualTo(first);
-        assertThat(scim(HttpMethod.GET, "/Users", first, null).getStatus().value()).as("l'ancien jeton").isEqualTo(401);
-        assertThat(scim(HttpMethod.GET, "/Users", second, null).getStatus().value()).as("le nouveau").isEqualTo(200);
+        assertThat(scim(HttpMethod.GET, "/Users", first, null).getStatus().value()).as("the old token").isEqualTo(401);
+        assertThat(scim(HttpMethod.GET, "/Users", second, null).getStatus().value()).as("the new one").isEqualTo(200);
         JsonNode used = json(adminCall(HttpMethod.GET, "/api/v1/scim/configuration", "sub-a", null));
-        assertThat(used.get("last_used")).as("dernier usage noté").isNotNull();
+        assertThat(used.get("last_used")).as("last use recorded").isNotNull();
 
         assertThat(adminCall(HttpMethod.DELETE, "/api/v1/scim/configuration", "sub-a", null).getStatus().value()).isEqualTo(204);
-        assertThat(scim(HttpMethod.GET, "/Users", second, null).getStatus().value()).as("désarmé").isEqualTo(401);
+        assertThat(scim(HttpMethod.GET, "/Users", second, null).getStatus().value()).as("disarmed").isEqualTo(401);
         assertThat(json(adminCall(HttpMethod.GET, "/api/v1/scim/configuration", "sub-a", null)).get("armed").asBoolean()).isFalse();
     }
 
     @Test
-    @DisplayName("test de connexion d'Entra (filtre sur un GUID inconnu : 200 vide), découverte, filtre non pris en charge : 400 invalidFilter")
+    @DisplayName("Entra's connection test (filter on an unknown GUID: empty 200), discovery, unsupported filter: 400 invalidFilter")
     void connectionTestAndDiscovery() {
         String token = arm();
         EntityExchangeResult<String> probe = scim(HttpMethod.GET, "/Users?filter=" + encode("userName eq \"" + UUID.randomUUID() + "\""), token, null);
@@ -256,7 +256,7 @@ class ScimContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("utilisateur : POST (compte sans mot de passe, lié par l'oid), GET, filtres d'Entra, PATCH (formes d'Entra, booléen en chaîne), PUT, DELETE")
+    @DisplayName("user: POST (account without a password, linked by the oid), GET, Entra filters, PATCH (Entra shapes, boolean as a string), PUT, DELETE")
     void userLifecycle() {
         String token = arm();
         String oid = UUID.randomUUID().toString();
@@ -271,7 +271,7 @@ class ScimContextTest extends FullContextTest {
         assertThat(ada.get("active").asBoolean()).isTrue();
         assertThat(ada.get("meta").get("resourceType").asString()).isEqualTo("User");
 
-        // Le compte du realm : sans mot de passe, actif, lié à (Entra, oid) ; la fiche graal : origin scim.
+        // The realm account: without password, active, linked to (Entra, oid); the graal record: origin scim.
         String remote = FullContext.queryString("select remote_user_id from s_iam.\"user\" where id = '" + id + "'");
         User account = this.realm.accounts.get(remote);
         assertThat(account).isNotNull();
@@ -290,15 +290,15 @@ class ScimContextTest extends FullContextTest {
             assertThat(found.get("Resources").get(0).get("id").asString()).as(filter).isEqualTo(id);
         }
 
-        // Désactivation, comme Entra : op en majuscule, booléen en CHAÎNE.
+        // Deactivation, like Entra: op capitalized, boolean as a STRING.
         EntityExchangeResult<String> disabled = scim(HttpMethod.PATCH, "/Users/" + id, token,
                 "{" + PATCH_OP + ",\"Operations\":[{\"op\":\"Replace\",\"path\":\"active\",\"value\":\"False\"}]}");
         assertThat(disabled.getStatus().value()).as("%s", disabled.getResponseBody()).isEqualTo(200);
         assertThat(json(disabled).get("active").asBoolean()).isFalse();
-        assertThat(this.realm.enabled.get(remote)).as("compte Keycloak désactivé").isFalse();
+        assertThat(this.realm.enabled.get(remote)).as("Keycloak account disabled").isFalse();
         assertThat(FullContext.queryString("select locked::text from s_iam.\"user\" where id = '" + id + "'")).isEqualTo("true");
 
-        // Réactivation et prénom, sans path (clés en chemins) ; puis l'adresse par emails[type eq "work"].value.
+        // Reactivation and first name, without path (keys as paths); then the address by emails[type eq "work"].value.
         EntityExchangeResult<String> enabled = scim(HttpMethod.PATCH, "/Users/" + id, token,
                 "{" + PATCH_OP + ",\"Operations\":[{\"op\":\"replace\",\"value\":{\"active\":true,\"name.givenName\":\"Augusta\"}},"
                         + "{\"op\":\"Add\",\"path\":\"emails[type eq \\\"work\\\"].value\",\"value\":\"augusta@a.test\"},"
@@ -308,18 +308,18 @@ class ScimContextTest extends FullContextTest {
         assertThat(json(enabled).get("name").get("givenName").asString()).isEqualTo("Augusta");
         assertThat(json(enabled).get("emails").get(0).get("value").asString()).isEqualTo("augusta@a.test");
         assertThat(this.realm.enabled.get(remote)).isTrue();
-        assertThat(this.realm.accounts.get(remote).getFirstname()).as("profil poussé à Keycloak").isEqualTo("Augusta");
+        assertThat(this.realm.accounts.get(remote).getFirstname()).as("profile pushed to Keycloak").isEqualTo("Augusta");
         assertThat(FullContext.queryString("select locked::text from s_iam.\"user\" where id = '" + id + "'")).isEqualTo("false");
 
         EntityExchangeResult<String> replaced = scim(HttpMethod.PUT, "/Users/" + id, token, entraUser("Ada.Lovelace@A.test", oid, "Ada", "King", "ada@a.test"));
         assertThat(replaced.getStatus().value()).as("%s", replaced.getResponseBody()).isEqualTo(200);
         assertThat(json(replaced).get("name").get("familyName").asString()).isEqualTo("King");
 
-        // Une affectation de rôle sur un projet : la suppression l'oublie.
+        // A role assignment on a project: deletion forgets it.
         FullContext.sql("insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
-                + "('scim-ra-ada', '" + TENANT_A + "', '0000-0000-0000-0005', '" + id + "', 'user', 'c7-projet-a', 'project', now(), now())");
+                + "('scim-ra-ada', '" + TENANT_A + "', '0000-0000-0000-0005', '" + id + "', 'user', 'c7-project-a', 'project', now(), now())");
         assertThat(scim(HttpMethod.DELETE, "/Users/" + id, token, null).getStatus().value()).isEqualTo(204);
-        assertThat(this.realm.accounts).as("compte Keycloak supprimé").doesNotContainKey(remote);
+        assertThat(this.realm.accounts).as("Keycloak account deleted").doesNotContainKey(remote);
         assertThat(FullContext.queryString("select count(*)::text from s_iam.\"user\" where id = '" + id + "'")).isEqualTo("0");
         assertThat(FullContext.queryString("select count(*)::text from s_iam.role_assignment where principal_id = '" + id + "'")).isEqualTo("0");
         EntityExchangeResult<String> gone = scim(HttpMethod.GET, "/Users/" + id, token, null);
@@ -327,25 +327,25 @@ class ScimContextTest extends FullContextTest {
         assertThat(gone.getResponseBody()).contains("urn:ietf:params:scim:api:messages:2.0:Error");
         assertThat(scim(HttpMethod.DELETE, "/Users/" + id, token, null).getStatus().value()).isEqualTo(404);
 
-        // Le journal d'audit du locataire : acteur SCIM.
+        // The tenant's audit log: SCIM actor.
         assertThat(FullContext.queryString("select count(*)::text from s_iam.audit_action where tenant_id = '" + TENANT_A
                 + "' and principal_type = 'SCIM' and actor = 'SCIM' and principal_name = 'scim' and method = 'DELETE' and http_status = 204 and path = '"
                 + BASE + TENANT_A + "/Users/" + id + "'")).isEqualTo("1");
     }
 
     @Test
-    @DisplayName("adoption d'un compte du locataire (en base, puis du seul realm) ; 409 uniqueness s'il est lié à une AUTRE identité ou déjà provisionné")
+    @DisplayName("adoption of one of the tenant's accounts (in the database, then from the realm only); 409 uniqueness if it is linked to ANOTHER identity or already provisioned")
     void adoption() {
         String token = arm();
-        // Grace s'est déjà connectée par SSO (fiche graal + compte du realm, sans lien Entra).
+        // Grace has already signed in through SSO (graal record + realm account, without Entra link).
         this.realm.account("kc-grace", "grace@a.test", "grace@a.test");
         FullContext.sql("insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, origin, locked, created, updated) values "
                 + "('scim-grace', '" + TENANT_A + "', 'kc-grace', 'grace@a.test', '***************', 'grace@a.test', 'sso', false, now(), now())");
         String gOid = UUID.randomUUID().toString();
         EntityExchangeResult<String> adopted = scim(HttpMethod.POST, "/Users", token, entraUser("Grace@A.test", gOid, "Grace", "Hopper", "grace@a.test"));
         assertThat(adopted.getStatus().value()).as("%s", adopted.getResponseBody()).isEqualTo(201);
-        assertThat(json(adopted).get("id").asString()).as("le même compte, pas un double").isEqualTo("scim-grace");
-        assertThat(this.realm.created).as("aucun compte créé").isEmpty();
+        assertThat(json(adopted).get("id").asString()).as("the same account, not a duplicate").isEqualTo("scim-grace");
+        assertThat(this.realm.created).as("no account created").isEmpty();
         assertThat(this.realm.links.get("kc-grace")).containsExactly(new FederatedIdentityLink(ENTRA, gOid, "Grace@A.test"));
         assertThat(FullContext.queryString("select origin from s_iam.\"user\" where id = 'scim-grace'")).isEqualTo("scim");
 
@@ -353,9 +353,9 @@ class ScimContextTest extends FullContextTest {
         assertThat(twice.getStatus().value()).isEqualTo(409);
         assertThat(json(twice).get("scimType").asString()).isEqualTo("uniqueness");
 
-        // Linus : un compte lié à une AUTRE identité Entra — refusé, rien n'est touché.
+        // Linus: an account linked to ANOTHER Entra identity — refused, nothing is touched.
         this.realm.account("kc-linus", "linus@a.test", "linus@a.test");
-        this.realm.links.put("kc-linus", new CopyOnWriteArrayList<>(List.of(new FederatedIdentityLink(ENTRA, "une-autre-personne", "linus"))));
+        this.realm.links.put("kc-linus", new CopyOnWriteArrayList<>(List.of(new FederatedIdentityLink(ENTRA, "another-person", "linus"))));
         FullContext.sql("insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, origin, locked, created, updated) values "
                 + "('scim-linus', '" + TENANT_A + "', 'kc-linus', 'linus@a.test', '***************', 'linus@a.test', 'sso', false, now(), now())");
         EntityExchangeResult<String> taken = scim(HttpMethod.POST, "/Users", token, entraUser("linus@a.test", UUID.randomUUID().toString(), "Linus", "T", "linus@a.test"));
@@ -363,7 +363,7 @@ class ScimContextTest extends FullContextTest {
         assertThat(json(taken).get("scimType").asString()).isEqualTo("uniqueness");
         assertThat(FullContext.queryString("select origin from s_iam.\"user\" where id = 'scim-linus'")).isEqualTo("sso");
 
-        // Barbara n'existe que dans le realm (préparée à la main) : importée et adoptée, sans nouveau compte.
+        // Barbara only exists in the realm (prepared by hand): imported and adopted, without a new account.
         this.realm.account("kc-barbara", "barbara@a.test", "barbara@a.test");
         EntityExchangeResult<String> imported = scim(HttpMethod.POST, "/Users", token, entraUser("barbara@a.test", UUID.randomUUID().toString(), "Barbara", "Liskov", "barbara@a.test"));
         assertThat(imported.getStatus().value()).as("%s", imported.getResponseBody()).isEqualTo(201);
@@ -371,21 +371,21 @@ class ScimContextTest extends FullContextTest {
         assertThat(FullContext.queryString("select remote_user_id from s_iam.\"user\" where id = '" + barbara + "'")).isEqualTo("kc-barbara");
         assertThat(this.realm.created).isEmpty();
 
-        // Un compte VERROUILLÉ (l'administrateur d'une souscription) ne s'adopte pas : l'annuaire pourrait ensuite le supprimer.
+        // A LOCKED account (the administrator of a subscription) is not adopted: the directory could then delete it.
         FullContext.sql("insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, origin, locked, created, updated) values "
                 + "('scim-root', '" + TENANT_A + "', 'kc-root', 'root@a.test', '***************', 'root@a.test', 'sso', true, now(), now())");
         EntityExchangeResult<String> locked = scim(HttpMethod.POST, "/Users", token, entraUser("root@a.test", UUID.randomUUID().toString(), "R", "R", "root@a.test"));
         assertThat(locked.getStatus().value()).as("%s", locked.getResponseBody()).isEqualTo(409);
         assertThat(FullContext.queryString("select origin from s_iam.\"user\" where id = 'scim-root'")).isEqualTo("sso");
 
-        // Une identité Entra déjà liée à un autre compte du realm : l'adaptateur la refuse (Keycloak, lui, ne le fait pas), SCIM rend 409 et ne laisse rien.
+        // An Entra identity already linked to another account of the realm: the adapter refuses it (Keycloak does not), SCIM returns 409 and leaves nothing.
         EntityExchangeResult<String> stolen = scim(HttpMethod.POST, "/Users", token, entraUser("mallory@a.test", gOid, "M", "M", "mallory@a.test"));
         assertThat(stolen.getStatus().value()).as("%s", stolen.getResponseBody()).isEqualTo(409);
         assertThat(FullContext.queryString("select count(*)::text from s_iam.\"user\" where username = 'mallory@a.test'")).isEqualTo("0");
     }
 
     @Test
-    @DisplayName("groupes : POST avec membres, PATCH add/remove/replace et members[value eq …], membre inconnu 400, nom pris 409, DELETE ; API graal : 409 GROUP_MANAGED_BY_SCIM")
+    @DisplayName("groups: POST with members, PATCH add/remove/replace and members[value eq …], unknown member 400, name taken 409, DELETE; graal API: 409 GROUP_MANAGED_BY_SCIM")
     void groups() {
         String token = arm();
         String u1 = create(token, "u1@a.test", UUID.randomUUID().toString());
@@ -414,7 +414,7 @@ class ScimContextTest extends FullContextTest {
         assertThat(members(replaced)).containsExactly(u1);
 
         EntityExchangeResult<String> unknown = scim(HttpMethod.PATCH, "/Groups/" + group, token,
-                "{" + PATCH_OP + ",\"Operations\":[{\"op\":\"Add\",\"path\":\"members\",\"value\":[{\"value\":\"personne\"}]}]}");
+                "{" + PATCH_OP + ",\"Operations\":[{\"op\":\"Add\",\"path\":\"members\",\"value\":[{\"value\":\"person\"}]}]}");
         assertThat(unknown.getStatus().value()).as("%s", unknown.getResponseBody()).isEqualTo(400);
         assertThat(json(unknown).get("scimType").asString()).isEqualTo("invalidValue");
 
@@ -423,18 +423,18 @@ class ScimContextTest extends FullContextTest {
         assertThat(filtered.get("Resources").get(0).has("members")).isFalse();
         assertThat(json(scim(HttpMethod.GET, "/Groups?filter=" + encode("externalId eq \"" + gOid + "\""), token, null)).get("totalResults").asInt()).isEqualTo(1);
 
-        // Un groupe INTERNE : invisible du serveur SCIM, et son nom ne s'adopte pas.
+        // An INTERNAL group: invisible to the SCIM server, and its name is not adopted.
         FullContext.sql("insert into s_iam.\"group\"(id, tenant_id, name, created, updated, locked) values "
-                + "('scim-interne', '" + TENANT_A + "', 'Équipe interne', now(), now(), false)");
-        assertThat(json(scim(HttpMethod.GET, "/Groups?filter=" + encode("displayName eq \"Équipe interne\""), token, null)).get("totalResults").asInt()).isZero();
-        assertThat(scim(HttpMethod.GET, "/Groups/scim-interne", token, null).getStatus().value()).isEqualTo(404);
-        EntityExchangeResult<String> clash = scim(HttpMethod.POST, "/Groups", token, "{\"displayName\":\"équipe interne\"}");
+                + "('scim-internal', '" + TENANT_A + "', 'Internal team', now(), now(), false)");
+        assertThat(json(scim(HttpMethod.GET, "/Groups?filter=" + encode("displayName eq \"Internal team\""), token, null)).get("totalResults").asInt()).isZero();
+        assertThat(scim(HttpMethod.GET, "/Groups/scim-internal", token, null).getStatus().value()).isEqualTo(404);
+        EntityExchangeResult<String> clash = scim(HttpMethod.POST, "/Groups", token, "{\"displayName\":\"internal team\"}");
         assertThat(clash.getStatus().value()).isEqualTo(409);
         assertThat(json(clash).get("scimType").asString()).isEqualTo("uniqueness");
 
-        // L'API graal : le groupe SCIM est en lecture seule (ADR 0121 §4).
+        // The graal API: the SCIM group is read-only (ADR 0121 §4).
         EntityExchangeResult<String> patched = admin(HttpMethod.PATCH, "/api/v1/groups/" + group, "sub-a").accept(GROUP).contentType(PATCH)
-                .bodyValue("[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"détourné\"}]").exchange().expectBody(String.class).returnResult();
+                .bodyValue("[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"hijacked\"}]").exchange().expectBody(String.class).returnResult();
         assertThat(patched.getStatus().value()).as("%s", patched.getResponseBody()).isEqualTo(409);
         assertThat(patched.getResponseBody()).contains("GROUP_MANAGED_BY_SCIM");
         for (EntityExchangeResult<String> refused : List.of(
@@ -444,35 +444,35 @@ class ScimContextTest extends FullContextTest {
             assertThat(refused.getStatus().value()).as("%s %s", refused.getMethod(), refused.getUrl()).isEqualTo(409);
             assertThat(refused.getResponseBody()).contains("GROUP_MANAGED_BY_SCIM");
         }
-        // … alors qu'un groupe interne reste modifiable.
-        assertThat(admin(HttpMethod.PUT, "/api/v1/groups/scim-interne/users/" + u2, "sub-a").exchange().expectBody(String.class).returnResult()
+        // … while an internal group remains modifiable.
+        assertThat(admin(HttpMethod.PUT, "/api/v1/groups/scim-internal/users/" + u2, "sub-a").exchange().expectBody(String.class).returnResult()
                 .getStatus().value()).isEqualTo(204);
 
-        // Un rôle donné au groupe SCIM, puis sa suppression par SCIM : l'affectation part avec lui.
+        // A role given to the SCIM group, then its deletion by SCIM: the assignment goes with it.
         FullContext.sql("insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
-                + "('scim-ra-groupe', '" + TENANT_A + "', '0000-0000-0000-0005', '" + group + "', 'group', 'c7-projet-a', 'project', now(), now())");
+                + "('scim-ra-group', '" + TENANT_A + "', '0000-0000-0000-0005', '" + group + "', 'group', 'c7-project-a', 'project', now(), now())");
         assertThat(scim(HttpMethod.DELETE, "/Groups/" + group, token, null).getStatus().value()).isEqualTo(204);
         assertThat(FullContext.queryString("select count(*)::text from s_iam.\"group\" where id = '" + group + "'")).isEqualTo("0");
         assertThat(FullContext.queryString("select count(*)::text from s_iam.role_assignment where principal_id = '" + group + "'")).isEqualTo("0");
-        assertThat(scim(HttpMethod.DELETE, "/Groups/scim-interne", token, null).getStatus().value()).as("un groupe interne ne se supprime pas par SCIM").isEqualTo(404);
+        assertThat(scim(HttpMethod.DELETE, "/Groups/scim-internal", token, null).getStatus().value()).as("an internal group cannot be deleted through SCIM").isEqualTo(404);
     }
 
     @Test
-    @DisplayName("PUT d'un groupe : remplace TOUS les membres ; corps trop gros : 413 au format SCIM ; JSON invalide : 400 invalidSyntax")
+    @DisplayName("PUT of a group: replaces ALL the members; body too large: 413 in SCIM format; invalid JSON: 400 invalidSyntax")
     void replaceGroupAndLimits() {
         String token = arm();
         String u1 = create(token, "v1@a.test", UUID.randomUUID().toString());
         String u2 = create(token, "v2@a.test", UUID.randomUUID().toString());
-        String group = json(scim(HttpMethod.POST, "/Groups", token, "{\"displayName\":\"Remplacé\",\"members\":[{\"value\":\"" + u1 + "\"}]}")).get("id").asString();
+        String group = json(scim(HttpMethod.POST, "/Groups", token, "{\"displayName\":\"Replaced\",\"members\":[{\"value\":\"" + u1 + "\"}]}")).get("id").asString();
         EntityExchangeResult<String> put = scim(HttpMethod.PUT, "/Groups/" + group, token,
-                "{\"displayName\":\"Remplacé\",\"members\":[{\"value\":\"" + u2 + "\"}]}");
+                "{\"displayName\":\"Replaced\",\"members\":[{\"value\":\"" + u2 + "\"}]}");
         assertThat(put.getStatus().value()).as("%s", put.getResponseBody()).isEqualTo(200);
         assertThat(members(json(put))).containsExactly(u2);
 
         EntityExchangeResult<String> large = scim(HttpMethod.POST, "/Users", token, "{\"userName\":\"" + "x".repeat(1024 * 1024 + 10) + "\"}");
         assertThat(large.getStatus().value()).isEqualTo(413);
         assertThat(large.getResponseBody()).contains("urn:ietf:params:scim:api:messages:2.0:Error");
-        EntityExchangeResult<String> broken = scim(HttpMethod.POST, "/Users", token, "{pas du json");
+        EntityExchangeResult<String> broken = scim(HttpMethod.POST, "/Users", token, "{not json");
         assertThat(broken.getStatus().value()).isEqualTo(400);
         assertThat(json(broken).get("scimType").asString()).isEqualTo("invalidSyntax");
         EntityExchangeResult<String> nameless = scim(HttpMethod.POST, "/Users", token, "{\"externalId\":\"x\"}");
@@ -492,12 +492,12 @@ class ScimContextTest extends FullContextTest {
         return ids;
     }
 
-    /** Le filtre tel quel : WebTestClient encode lui-même la requête (un %22 déjà encodé partirait en %2522). */
+    /** The filter as is: WebTestClient encodes the query itself (an already encoded %22 would go out as %2522). */
     private static String encode(String value) {
         return value;
     }
 
-    /** Un realm Keycloak en mémoire : comptes, état, liens fédérés ; une identité ne se lie qu'à un compte. */
+    /** An in-memory Keycloak realm: accounts, state, federated links; an identity is linked to one account only. */
     static final class FakeRealm {
         final Map<String, User> accounts = new ConcurrentHashMap<>();
         final Map<String, Boolean> enabled = new ConcurrentHashMap<>();

@@ -4,9 +4,9 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Smoke de l'onglet « Usage » (ADR 0053) : CPU et mémoire de la dernière heure d'un espace de travail
- * et d'un endpoint (`getMetricsForWorkspace`, `getMetricsForEndpoint`, MSW `usage-handlers.ts`) ;
- * aucune erreur de console. Captures dans `docs/design/routes/`.
+ * Smoke test of the "Use" tab (ADR 0053): CPU and memory over the last hour of a workspace
+ * and of an endpoint (`getMetricsForWorkspace`, `getMetricsForEndpoint`, MSW `usage-handlers.ts`);
+ * no console error. Captures in `docs/design/routes/`.
  */
 const SHOTS = resolve(import.meta.dirname, '../../../../docs/design/routes');
 const TENANT = 'energie-demo';
@@ -41,18 +41,18 @@ async function signIn(page: Page, path: string) {
 
 test.beforeAll(() => mkdirSync(SHOTS, { recursive: true }));
 
-test('usage : CPU et mémoire d’un espace de travail puis d’un endpoint', async ({ page }) => {
+test('usage: CPU and memory of a workspace then of an endpoint', async ({ page }) => {
   const errors = watchConsole(page);
   const workspace = `/${TENANT}/workspaces/wks-jupyter-conso`;
   await signIn(page, workspace);
   await page.goto(`${workspace}?tab=usage`);
   const panel = page.getByTestId('usage-panel');
-  // Premier rendu de l'onglet (route chargée à la demande) : la CI Tekton chargée dépassait les 5 s par défaut
-  // (deux échecs de suite sur c28a8d37, vert sur le poste).
+  // First render of the tab (route loaded on demand): the loaded Tekton CI exceeded the default 5 s
+  // (two failures in a row on c28a8d37, green on the workstation).
   await expect(panel).toBeVisible({ timeout: 15_000 });
   await expect(panel.getByTestId('run-metric')).toHaveCount(2);
   await expect(panel.getByRole('img', { name: /CPU/u })).toBeVisible();
-  await shoot(page, 'usage-espace');
+  await shoot(page, 'usage-space');
 
   await page.goto(`/${TENANT}/projects/prj_conso/endpoints/ept_prevision_conso?tab=usage`);
   await expect(page.getByTestId('usage-panel').getByTestId('run-metric')).toHaveCount(2);

@@ -5,9 +5,9 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-21-workflow-max-active-runs.xml">
 
-    <!-- 2026-10-21, lot L2 (sémantique des workflows) : le plafond de runs actifs d'un workflow. NULL = illimité
-         (tous les workflows existants le restent). Au-delà, un lancement manuel est refusé en 409
-         `workflow_concurrency` et un tick cron est sauté. Colonne ADDITIVE ; rollback : la supprimer. -->
+    <!-- 2026-10-21, lot L2 (workflow semantics): the ceiling of active runs of a workflow. NULL = unlimited
+         (all existing workflows stay so). Beyond it, a manual launch is refused with 409
+         `workflow_concurrency` and a cron tick is skipped. ADDITIVE column; rollback: drop it. -->
     <changeSet author="graal" id="2026-10-21-workflow-max-active-runs-1-column">
         <preConditions onFail="MARK_RAN">
             <not>

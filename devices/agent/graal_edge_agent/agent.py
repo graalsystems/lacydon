@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Boucle principale de l'agent. Aucune exception ne la tue : chaque tâche est isolée, journalisée,
-et réessayée au passage suivant."""
+"""Main loop of the agent. No exception kills it: each task is isolated, logged,
+and retried on the next pass."""
 
 from __future__ import annotations
 
@@ -27,12 +27,12 @@ log = logging.getLogger("graal_edge_agent.agent")
 HEARTBEAT = Path(os.environ.get("GRAAL_EDGE_HEARTBEAT", "/tmp/graal-edge-agent.heartbeat"))
 STORE_FILE = "agent.db"
 PURGE_AFTER_MS = 8 * 24 * 3600 * 1000  # session broker (7 j) + not_after (24 h)
-# Relecture des clés de la plateforme (§3.1) : c'est elle qui porte la révocation, même sans kid inconnu.
+# Rereading the platform keys (§3.1): this is what carries revocation, even without an unknown kid.
 KEYS_REFRESH_S = 3600
 
 
 class PolicyHolder:
-    """Relit ``policy.yaml`` quand il change ; un fichier invalide = refus de tout (journal ERROR)."""
+    """Rereads ``policy.yaml`` when it changes; an invalid file = refusal of everything (ERROR log)."""
 
     def __init__(self, path: str):
         self.path = path
@@ -49,16 +49,16 @@ class PolicyHolder:
             try:
                 self._policy = Policy.load(self.path)
                 log.info(
-                    "politique chargée",
+                    "policy loaded",
                     extra={
                         "source": self._policy.source,
                         "registries": list(self._policy.allowed_registries),
                     },
                 )
             except Exception as e:
-                self._policy = Policy(source=f"{self.path} invalide")
+                self._policy = Policy(source=f"{self.path} invalid")
                 log.error(
-                    "politique invalide : tout run est refusé",
+                    "invalid policy: every run is refused",
                     extra={"path": self.path, "error": str(e)},
                 )
         return self._policy
@@ -119,7 +119,7 @@ class Agent:
             policy=self.policy,
             clock=clock,
         )
-        self.inflight: dict[int, int] = {}  # mid MQTT → seq de l'outbox
+        self.inflight: dict[int, int] = {}  # MQTT mid → outbox seq
         self.wake = threading.Event()
         self.stop = threading.Event()
         self.timers = {
@@ -143,7 +143,7 @@ class Agent:
             clock=clock,
         )
 
-    # ── rappels du lien ───────────────────────────────────────────────────────
+    # ── link callbacks ────────────────────────────────────────────────────────
 
     def _on_command(self, topic: str, raw: bytes) -> bool:
         ack = self.commands.handle(topic, raw)
@@ -160,10 +160,10 @@ class Agent:
         self.store.put("last_connected_ms", str(self.emitter.now_ms()))
         self.timers["presence"].now()
 
-    # ── tâches ────────────────────────────────────────────────────────────────
+    # ── tasks ─────────────────────────────────────────────────────────────────
 
     def pump(self) -> None:
-        """File locale → broker, dans l'ordre (priorité, puis arrivée), au plus ``max_inflight`` en vol."""
+        """Local queue → broker, in order (priority, then arrival), at most ``max_inflight`` in flight."""
         if not self.link.connected:
             return
         room = self.config.max_inflight - len(self.inflight)
@@ -185,7 +185,7 @@ class Agent:
         try:
             fn()
         except Exception:
-            log.exception("tâche en échec : nouvel essai au prochain passage", extra={"task": name})
+            log.exception("task failed: new attempt at the next pass", extra={"task": name})
 
     def step(self) -> None:
         t = self.timers
@@ -219,18 +219,18 @@ class Agent:
         for sig in (signal.SIGTERM, signal.SIGINT):
             try:
                 signal.signal(sig, lambda *_: self.stop.set())
-            except ValueError:  # pas dans le fil principal (tests)
+            except ValueError:  # not in the main thread (tests)
                 pass
         watcher = threading.Thread(target=self._watch, name="k8s-watch", daemon=True)
         watcher.start()
         log.info(
-            "agent démarré",
+            "agent started",
             extra={"device_id": self.identity.device_id, "tenant": self.identity.tenant},
         )
         while not self.stop.is_set():
             self.link.tick(timeout=0.5)
             self.step()
-        log.info("arrêt de l'agent")
+        log.info("agent stopping")
         self._safe("close", self.link.close)
         self.store.close()
 
@@ -238,4 +238,4 @@ class Agent:
         try:
             self.backend.watch(self.stop, self.wake.set)
         except Exception:
-            log.exception("watch des pods arrêté : la resynchronisation périodique prend le relais")
+            log.exception("pod watch stopped: the periodic resynchronization takes over")

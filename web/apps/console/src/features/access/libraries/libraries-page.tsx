@@ -24,14 +24,14 @@ import {
 } from '../access-api';
 
 /**
- * Librairies — liste, dépôt, téléchargement, suppression (porting README #44 ; revue DM-14).
- * `GET /libraries` rend les `BlobMetadata` du bucket `libraries` du tenant ; l'identifiant d'une
- * librairie est sa `key` (un UUID), le nom lisible est `filename`. C'est là que `upload_code` du MCP
- * et le champ « Librairies » d'un job (`python.run.sh.ftl` : `pip install`) vont chercher le code.
+ * Libraries — list, upload, download, deletion (porting README #44; DM-14 review).
+ * `GET /libraries` returns the `BlobMetadata` of the tenant's `libraries` bucket; the identifier of a
+ * library is its `key` (a UUID), the readable name is `filename`. This is where the MCP `upload_code`
+ * and a job's "Libraries" field (`python.run.sh.ftl`: `pip install`) fetch the code.
  *
- * Le backend n'applique AUCUN droit aux librairies (`LibraryManager`, 0 appel `rbacService`, revue
- * DM-14) : les gestes ne sont donc pas gardés par `Can` — il n'y a pas de chaîne de permission à
- * vérifier. L'écran le dit (`scopeNote`) plutôt que de laisser croire à un cloisonnement par projet.
+ * The backend applies NO permission to libraries (`LibraryManager`, 0 `rbacService` calls, DM-14
+ * review): the gestures are therefore not guarded by `Can` — there is no permission string to
+ * check. The screen says so (`scopeNote`) rather than suggesting a per-project isolation.
  */
 export function LibrariesPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
@@ -39,7 +39,7 @@ export function LibrariesPage({ tenantId }: { tenantId: string }) {
   const libraries = useQuery(librariesQuery(tenantId));
   const input = useRef<HTMLInputElement>(null);
   const [removing, setRemoving] = useState<ContractLibrary | undefined>();
-  // Aperçu (2026-10-30) : même requête que Télécharger (`GET /libraries/{id}`), lue plafonnée.
+  // Preview (2026-10-30): same request as Download (`GET /libraries/{id}`), read with a cap.
   const [previewing, setPreviewing] = useState<ContractLibrary | null>(null);
   const now = new Date();
   const nameOf = (library: ContractLibrary) => library.filename || library.key || '';
@@ -64,12 +64,12 @@ export function LibrariesPage({ tenantId }: { tenantId: string }) {
       toast.success(t('access.libraries.deleted', { name: nameOf(library) }));
       await queryClient.invalidateQueries({ queryKey: accessKeys.libraries(tenantId) });
     },
-    // 403 (d40545fa : /tenant/admin) et 503/504 : messages traduits, comme DeleteAction.
+    // 403 (d40545fa: /tenant/admin) and 503/504: translated messages, like DeleteAction.
     onError: (error) => toast.error(deleteFailureMessage(t, error)),
   });
 
-  // Le téléchargement passe entier en mémoire (Blob : l'appel porte le jeton), puis `saveBlob`, qui
-  // ne révoque l'URL d'objet qu'après coup (Firefox, Safari).
+  // The download goes entirely through memory (Blob: the call carries the token), then `saveBlob`, which
+  // only revokes the object URL afterwards (Firefox, Safari).
   const download = async (library: ContractLibrary) => {
     try {
       saveBlob(await downloadLibrary(library.key ?? ''), nameOf(library));
@@ -168,9 +168,9 @@ export function LibrariesPage({ tenantId }: { tenantId: string }) {
             >
               <DownloadIcon />
             </Button>
-            {/* Supprimer : son PROPRIÉTAIRE (enregistré à l'envoi depuis b445d7b9, dette 59) ou qui porte
-                /tenant/admin. La liste ne dit pas qui est propriétaire : le bouton reste actif, et un
-                refus revient en 403, dit et traduit (deleteFailureMessage). */}
+            {/* Delete: its OWNER (recorded at upload since b445d7b9, debt 59) or whoever holds
+                /tenant/admin. The list does not say who the owner is: the button stays enabled, and a
+                refusal comes back as 403, stated and translated (deleteFailureMessage). */}
             <Button
               variant="ghost"
               size="icon-sm"

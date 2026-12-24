@@ -10,7 +10,7 @@ import { billingHref } from './billing-href';
 import { invoiceFilename, maskIban, paymentKind } from './billing-model';
 import { PAYMENT_METHOD_CODES } from './billing-shared';
 
-/** `Prélèvement SEPA · FR76 •••• •••• 0189`, `Virement bancaire`… — le libellé d'un moyen, partout le même. */
+/** `SEPA direct debit · FR76 •••• •••• 0189`, `Bank transfer`… — a method's label, the same everywhere. */
 export function usePaymentMethodLabel() {
   const { t } = useTranslation();
   return (method: ContractPaymentMethod): string => {
@@ -26,8 +26,8 @@ export function usePaymentMethodLabel() {
 }
 
 /**
- * Le texte d'un refus sur un moyen de paiement : un code connu du contrat a sa traduction
- * (`CAN_NOT_DELETE_FAVORITE` → « désignez d'abord un autre favori »), sinon `fallback`.
+ * The text of a refusal on a payment method: a code known to the contract has its translation
+ * (`CAN_NOT_DELETE_FAVORITE` → "first designate another favorite"), otherwise `fallback`.
  */
 export function usePaymentMethodFailure() {
   const { t } = useTranslation();
@@ -38,9 +38,9 @@ export function usePaymentMethodFailure() {
 }
 
 /**
- * Télécharger le PDF d'une facture : le blob entier en mémoire (l'appel porte le jeton), puis
- * `saveBlob`, qui ne révoque l'URL d'objet qu'après coup. Un 501 `feature_disabled` (rendu PDF
- * coupé sur l'installation) est « fonction indisponible », en ton neutre — jamais un toast rouge.
+ * Download an invoice's PDF: the whole blob in memory (the call carries the token), then
+ * `saveBlob`, which only revokes the object URL afterwards. A 501 `feature_disabled` (PDF rendering
+ * switched off on the installation) is "feature unavailable", in a neutral tone — never a red toast.
  */
 export function useInvoiceDownload() {
   const { t } = useTranslation();
@@ -64,7 +64,7 @@ export function useInvoiceDownload() {
   };
 }
 
-/** Enregistre un moyen de paiement, puis revient à la liste (mandat SEPA, virement, carte Stripe). */
+/** Saves a payment method, then returns to the list (SEPA mandate, bank transfer, Stripe card). */
 export function useCreatePaymentMethod(tenantId: string) {
   const { t } = useTranslation();
   const navigate = useNavigate();

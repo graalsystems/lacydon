@@ -21,7 +21,7 @@ public final class KerberosTrusts {
     /** The rule of the realms of graal (the KDC, the image): upper case, digits, dots, dashes. */
     public static final Pattern REALM = Pattern.compile("^[A-Z0-9][A-Z0-9.-]{0,62}$");
     /**
-     * A partner realm (revue KG3 n° 8): DNS labels in upper case (no empty label, no dash at the edge of a label), 63
+     * A partner realm (KG3 review, no. 8): DNS labels in upper case (no empty label, no dash at the edge of a label), 63
      * characters at most — the image applies the same rule.
      */
     public static final Pattern PARTNER = Pattern.compile("^(?=.{1,63}$)[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?(\\.[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?)*$");
@@ -59,7 +59,7 @@ public final class KerberosTrusts {
     /**
      * The fragment the clients of the PARTNER merge into their {@code krb5.conf}: the managed realm and its KDC — the address
      * INSIDE the cluster, never the KKDCP relay, whose {@code proxyId} would then sit on every workstation of the partner
-     * (revue KG3 n° 4) — and the DIRECT path partner → managed realm ({@code [capaths]}: without it MIT walks the hierarchy
+     * (KG3 review, no. 4) — and the DIRECT path partner → managed realm ({@code [capaths]}: without it MIT walks the hierarchy
      * and asks the partner for {@code krbtgt/<parent>@…}). No {@code [domain_realm]}: graal does not know the hosts of the
      * services, the administrator adds them.
      */

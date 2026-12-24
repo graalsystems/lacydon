@@ -17,18 +17,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Le côté RUN du pont (ADR 0054) : exécute dans le pod du run l'application YARN qu'un client a soumise.
+ * The RUN side of the bridge (ADR 0054): executes in the run pod the YARN application a client submitted.
  *
- * <p>MapReduce : les ressources de l'ApplicationMaster (job.xml, job.jar) sont lues sur le stockage de
- * l'application (S3A, identifiants du bucket du pont remis par le Secret du run), puis le job décrit par
- * job.xml est exécuté en mode LOCAL dans ce pod ({@code mapreduce.framework.name=local}), comme tous les
- * types de graal en v1 (D1). Les découpages sont recalculés ; la sortie est validée par le même
- * OutputCommitter que sur un cluster. Code de sortie : 0 succès, 1 échec du job, 3 type d'application
- * non pris en charge.</p>
+ * <p>MapReduce: the ApplicationMaster resources (job.xml, job.jar) are read from the application’s
+ * storage (S3A, credentials of the bridge bucket delivered by the run Secret), then the job described by
+ * job.xml is executed in LOCAL mode in this pod ({@code mapreduce.framework.name=local}), like all
+ * graal types in v1 (D1). The splits are recomputed; the output is committed by the same
+ * OutputCommitter as on a cluster. Exit code: 0 success, 1 job failure, 3 unsupported application
+ * type.</p>
  *
- * <p>Entrées : {@code GRAAL_YARN_APPLICATION} (JSON : type, ressources), {@code GRAAL_YARN_S3_ENDPOINT},
- * {@code GRAAL_YARN_S3_PATH_STYLE}, et les identifiants S3 dans {@code AWS_ACCESS_KEY_ID} /
- * {@code AWS_SECRET_ACCESS_KEY} (Secret du run, jamais en clair dans la spec).</p>
+ * <p>Inputs: {@code GRAAL_YARN_APPLICATION} (JSON: type, resources), {@code GRAAL_YARN_S3_ENDPOINT},
+ * {@code GRAAL_YARN_S3_PATH_STYLE}, and the S3 credentials in {@code AWS_ACCESS_KEY_ID} /
+ * {@code AWS_SECRET_ACCESS_KEY} (run Secret, never in clear text in the spec).</p>
  */
 public final class LocalReplay {
 
@@ -55,10 +55,10 @@ public final class LocalReplay {
             conf.set("fs.s3a.access.key", ak);
             conf.set("fs.s3a.secret.key", sk);
         }
-        // pas de journal d'audit S3A ni de magic committer en mode local
+        // no S3A audit log and no magic committer in local mode
         conf.setBoolean("fs.s3a.audit.enabled", false);
-        // le flux « analytics accelerator » de Hadoop 3.4.3 se fige sur les gros objets d'un S3 compatible
-        // (SeaweedFS, mesuré le 2026-10-11 sur une archive de 150 Mo) : flux classique
+        // the "analytics accelerator" stream of Hadoop 3.4.3 hangs on large objects of an S3-compatible storage
+        // (SeaweedFS, measured on 2026-10-11 on a 150 MB archive): classic stream
         conf.set("fs.s3a.input.stream.type", "classic");
         conf.setBoolean("fs.s3a.analytics.accelerator.enabled", false);
     }
@@ -66,33 +66,33 @@ public final class LocalReplay {
     public static void main(String[] args) throws Exception {
         String raw = System.getenv("GRAAL_YARN_APPLICATION");
         if ((raw == null || raw.isBlank()) && args.length > 0) {
-            // paramètre du run graal : la description de l'application, en base64 (graal-api, ADR 0054)
+            // graal run parameter: the description of the application, in base64 (graal-api, ADR 0054)
             raw = new String(java.util.Base64.getDecoder().decode(args[0].trim()), java.nio.charset.StandardCharsets.UTF_8);
         }
         if (raw == null || raw.isBlank()) {
-            System.err.println("GRAAL_YARN_APPLICATION absente");
+            System.err.println("GRAAL_YARN_APPLICATION missing");
             System.exit(2);
         }
         JsonNode app = GraalApi.JSON.readTree(raw);
         String type = app.path("type").asText("");
         if ("distributed".equals(app.path("mode").asText(""))) {
-            // phase 2 : ce pod est le NodeManager émulé qui porte l'ApplicationMaster ; chaque conteneur demandé
-            // par celui-ci sera un pod de plus du run (NodeManagerShim, ADR 0054)
-            System.out.println("graal : application YARN " + app.path("application_id").asText() + " (" + type
-                    + ", mode réparti) : ce pod porte l'ApplicationMaster");
+            // phase 2: this pod is the emulated NodeManager that carries the ApplicationMaster; each container requested
+            // by the latter will be one more pod of the run (NodeManagerShim, ADR 0054)
+            System.out.println("graal: YARN application " + app.path("application_id").asText() + " (" + type
+                    + ", distributed mode): this pod carries the ApplicationMaster");
             int code;
             try {
                 code = NodeManagerShim.runAsApplicationMasterHost(app);
             } catch (Exception e) {
-                System.err.println("graal-nm : " + e);
+                System.err.println("graal-nm: " + e);
                 code = 1;
             }
             System.exit(code);
         }
-        System.out.println("graal : application YARN " + app.path("application_id").asText() + " (" + type + ")");
+        System.out.println("graal: YARN application " + app.path("application_id").asText() + " (" + type + ")");
         if (!"MAPREDUCE".equalsIgnoreCase(type)) {
-            System.err.println("ERROR: le type d'application YARN « " + type + " » n'est pas pris en charge par le pont "
-                    + "de graal (MAPREDUCE seulement en phase 1, ADR 0054).");
+            System.err.println("ERROR: YARN application type '" + type + "' is not supported by the graal "
+                    + "bridge (MAPREDUCE only in phase 1, ADR 0054).");
             System.exit(3);
         }
         File dir = new File(System.getenv().getOrDefault("GRAAL_YARN_WORKDIR", "/tmp/graal-yarn"));
@@ -110,7 +110,7 @@ public final class LocalReplay {
             File local = new File(dir, name.replace('/', '_'));
             Path src = new Path(URI.create(url));
             FileSystem fs = src.getFileSystem(base);
-            System.out.println("graal : localisation de " + name + " depuis " + url);
+            System.out.println("graal: localizing " + name + " from " + url);
             fs.copyToLocalFile(false, src, new Path(local.toURI()), true);
             if (name.equals("job.xml")) {
                 jobXml = local;
@@ -119,7 +119,7 @@ public final class LocalReplay {
             }
         }
         if (jobXml == null) {
-            System.err.println("ERROR: job.xml absent des ressources de l'ApplicationMaster");
+            System.err.println("ERROR: job.xml missing from the ApplicationMaster resources");
             System.exit(1);
         }
         ClassLoader cl = new URLClassLoader(jars.toArray(new URL[0]), LocalReplay.class.getClassLoader());
@@ -127,7 +127,7 @@ public final class LocalReplay {
         JobConf conf = new JobConf(false);
         conf.setClassLoader(cl);
         conf.addResource(new Path(jobXml.toURI()));
-        // mode local dans ce pod : aucune autre ressource YARN n'est demandée
+        // local mode in this pod: no other YARN resource is requested
         conf.set("mapreduce.framework.name", "local");
         conf.set("mapreduce.jobtracker.staging.root.dir", new File(dir, "staging").toURI().toString());
         conf.set("mapreduce.cluster.local.dir", new File(dir, "local").getAbsolutePath());
@@ -143,8 +143,8 @@ public final class LocalReplay {
         storage(conf);
         Job job = Job.getInstance(conf);
         boolean ok = job.waitForCompletion(true);
-        System.out.println("graal : job MapReduce " + (ok ? "terminé avec succès" : "en échec"));
-        // les compteurs, rangés par graal dans le run (RunResults) et rendus par l'historique émulé
+        System.out.println("graal: MapReduce job " + (ok ? "completed successfully" : "failed"));
+        // the counters, stored by graal in the run (RunResults) and returned by the emulated history
         com.fasterxml.jackson.databind.node.ObjectNode results = GraalApi.JSON.createObjectNode();
         results.put("application_id", app.path("application_id").asText());
         results.put("succeeded", ok);
@@ -157,7 +157,7 @@ public final class LocalReplay {
                 }
             }
         } catch (Exception e) {
-            System.out.println("graal : compteurs illisibles (" + e + ")");
+            System.out.println("graal: unreadable counters (" + e + ")");
         }
         String line = GraalApi.JSON.writeValueAsString(results);
         if (line.length() < 60000) {

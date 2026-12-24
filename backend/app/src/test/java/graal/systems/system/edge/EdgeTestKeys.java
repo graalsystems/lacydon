@@ -24,7 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** Clés, CSR et enveloppes de TEST, générées à l'exécution (aucune clé dans le dépôt). */
+/** TEST keys, CSRs and envelopes, generated at runtime (no key in the repository). */
 final class EdgeTestKeys {
 
     private EdgeTestKeys() {
@@ -44,7 +44,7 @@ final class EdgeTestKeys {
         }
     }
 
-    /** La clé privée en PEM PKCS#8, comme GRAAL_EDGE_SIGNING_KEY la porterait. */
+    /** The private key in PKCS#8 PEM, as GRAAL_EDGE_SIGNING_KEY would carry it. */
     static String pem(java.security.PrivateKey key) {
         try (StringWriter out = new StringWriter(); JcaPEMWriter writer = new JcaPEMWriter(out)) {
             writer.writeObject(new org.bouncycastle.util.io.pem.PemObject("PRIVATE KEY", key.getEncoded()));
@@ -55,7 +55,7 @@ final class EdgeTestKeys {
         }
     }
 
-    /** La clé publique en PEM SPKI, comme GRAAL_EDGE_PREVIOUS_PUBLIC_KEYS la porterait. */
+    /** The public key in SPKI PEM, as GRAAL_EDGE_PREVIOUS_PUBLIC_KEYS would carry it. */
     static String publicPem(java.security.PublicKey key) {
         try (StringWriter out = new StringWriter(); JcaPEMWriter writer = new JcaPEMWriter(out)) {
             writer.writeObject(new org.bouncycastle.util.io.pem.PemObject("PUBLIC KEY", key.getEncoded()));
@@ -66,10 +66,10 @@ final class EdgeTestKeys {
         }
     }
 
-    /** Une CSR PEM signée par {@code signer} et portant la clé publique de {@code subject}. */
+    /** A PEM CSR signed by {@code signer} and carrying the public key of {@code subject}. */
     static String csr(KeyPair subject, java.security.PrivateKey signer) {
         try {
-            PKCS10CertificationRequest request = new JcaPKCS10CertificationRequestBuilder(new X500Name("CN=site-de-test"), subject.getPublic())
+            PKCS10CertificationRequest request = new JcaPKCS10CertificationRequestBuilder(new X500Name("CN=test-site"), subject.getPublic())
                     .build(new JcaContentSignerBuilder("SHA256withECDSA").build(signer));
             try (StringWriter out = new StringWriter(); JcaPEMWriter writer = new JcaPEMWriter(out)) {
                 writer.writeObject(request);
@@ -89,7 +89,7 @@ final class EdgeTestKeys {
         return device;
     }
 
-    /** Un message v1 du device, sérialisé (ce sont ces octets qui sont signés). */
+    /** A v1 message of the device, serialized (these are the bytes that are signed). */
     static byte[] message(String kind, String tenant, String device, Map<String, Object> body) {
         return message(UUID.randomUUID().toString(), kind, tenant, device, body);
     }
@@ -98,7 +98,7 @@ final class EdgeTestKeys {
         return message(id, kind, tenant, device, 1_760_000_000_000L, body);
     }
 
-    /** {@code at} libre (un nombre, une chaîne, une valeur absurde) : l'heure que le device prétend. */
+    /** {@code at} free (a number, a string, an absurd value): the time the device claims. */
     static byte[] message(String id, String kind, String tenant, String device, Object at, Map<String, Object> body) {
         Map<String, Object> message = new LinkedHashMap<>();
         message.put("v", 1);
@@ -111,7 +111,7 @@ final class EdgeTestKeys {
         return EdgeJson.write(message);
     }
 
-    /** L'enveloppe JSON signée par {@code key}, avec le {@code kid} de {@code kidOf}. */
+    /** The JSON envelope signed by {@code key}, with the {@code kid} of {@code kidOf}. */
     static byte[] envelope(byte[] payload, java.security.PrivateKey key, java.security.PublicKey kidOf) {
         return new EdgeEnvelope(payload, EdgeCrypto.sign(key, payload), EdgeCrypto.kid(kidOf)).toJson();
     }

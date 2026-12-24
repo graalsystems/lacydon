@@ -26,18 +26,18 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Les jetons du pont YARN (ADR 0054) : {@code gyt1.<charge base64url>.<HMAC-SHA256 base64url>}. graal-api
- * les ÉMET (dans le fichier de jetons Hadoop que rend {@code GET /bridges/{id}}) et les VÉRIFIE (routes
- * {@code /yarn/v1/**}) ; le pont ({@code runtime-images/yarn-bridge}, même format, même clé) les vérifie
- * pendant la poignée de main SASL de Hadoop. La clé ({@code graal.yarn.token-key}, ≥ 32 octets) n'est
- * jamais dans git ; sans elle, aucun jeton n'est émis ni accepté (501 {@code feature_disabled}).
+ * The tokens of the YARN bridge (ADR 0054): {@code gyt1.<base64url payload>.<base64url HMAC-SHA256>}. graal-api
+ * ISSUES them (in the Hadoop token file that {@code GET /bridges/{id}} returns) and VERIFIES them
+ * ({@code /yarn/v1/**} routes); the bridge ({@code runtime-images/yarn-bridge}, same format, same key) verifies
+ * them during Hadoop's SASL handshake. The key ({@code graal.yarn.token-key}, ≥ 32 bytes) is
+ * never in git; without it, no token is issued or accepted (501 {@code feature_disabled}).
  *
- * <p>Le mot de passe Hadoop du jeton (DIGEST-MD5) vaut {@code HMAC-SHA256(clé, "pw|" + jeton)}.</p>
+ * <p>The token's Hadoop password (DIGEST-MD5) is {@code HMAC-SHA256(key, "pw|" + token)}.</p>
  */
 public final class YarnBridgeTokens {
 
     public static final String PREFIX = "gyt1.";
-    /** Sortes de jeton que sélectionne un client Hadoop pour le RM et pour l'historique MapReduce. */
+    /** Token kinds that a Hadoop client selects for the RM and for the MapReduce history server. */
     public static final String RM_KIND = "RM_DELEGATION_TOKEN";
     public static final String HISTORY_KIND = "MR_DELEGATION_TOKEN";
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -47,12 +47,12 @@ public final class YarnBridgeTokens {
 
     public YarnBridgeTokens(byte[] key) {
         if (key == null || key.length < 32) {
-            throw new IllegalArgumentException("graal.yarn.token-key doit faire au moins 32 octets");
+            throw new IllegalArgumentException("graal.yarn.token-key must be at least 32 bytes long");
         }
         this.key = key.clone();
     }
 
-    /** Les revendications d'un jeton : locataire, pont, projet, identité graal, expiration (s). */
+    /** The claims of a token: tenant, bridge, project, graal identity, expiry (s). */
     public record Claims(String tenant, String bridge, String project, String identity, long exp, String token) {
         @Override
         public String toString() {
@@ -60,12 +60,12 @@ public final class YarnBridgeTokens {
         }
     }
 
-    /** Le jeton d'enregistrement des NodeManagers émulés d'une application (mode réparti) : HMAC(clé, "nm|" + id). */
+    /** The registration token of an application's emulated NodeManagers (distributed mode): HMAC(key, "nm|" + id). */
     public String nmRegistrationToken(String applicationId) {
         return graal.systems.system.YarnApplicationKeys.nmRegistrationToken(this.key, applicationId);
     }
 
-    /** La clé des NMTokens et jetons de conteneur d'une application (mode réparti) : HMAC(clé, "nmkey|" + id). */
+    /** The key of an application's NMTokens and container tokens (distributed mode): HMAC(key, "nmkey|" + id). */
     public String nmKey(String applicationId) {
         return graal.systems.system.YarnApplicationKeys.nmKey(this.key, applicationId);
     }
@@ -76,7 +76,7 @@ public final class YarnBridgeTokens {
             mac.init(new SecretKeySpec(this.key, "HmacSHA256"));
             return mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("HmacSHA256 indisponible", e);
+            throw new IllegalStateException("HmacSHA256 unavailable", e);
         }
     }
 
@@ -129,10 +129,10 @@ public final class YarnBridgeTokens {
     }
 
     /**
-     * Le fichier de jetons Hadoop ({@code HADOOP_TOKEN_FILE_LOCATION}), au format WRITABLE de
-     * {@code Credentials#writeTokenStorageToStream} : {@code HDTS}, version 0, puis les jetons — le même jeton
-     * deux fois, pour le RM ({@value #RM_KIND}, {@code hôte:port}) et pour l'historique ({@value #HISTORY_KIND},
-     * {@code hôte:port d'historique}). Écrit sans dépendre de hadoop-common.
+     * The Hadoop token file ({@code HADOOP_TOKEN_FILE_LOCATION}), in the WRITABLE format of
+     * {@code Credentials#writeTokenStorageToStream}: {@code HDTS}, version 0, then the tokens — the same token
+     * twice, for the RM ({@value #RM_KIND}, {@code host:port}) and for the history server ({@value #HISTORY_KIND},
+     * history {@code host:port}). Written without depending on hadoop-common.
      */
     public byte[] tokenStorageFile(String token, String rmService, String historyService) {
         try {
@@ -164,7 +164,7 @@ public final class YarnBridgeTokens {
         out.write(text(service));
     }
 
-    /** Un {@code org.apache.hadoop.io.Text} sérialisé : longueur en vint, puis l'UTF-8. */
+    /** A serialized {@code org.apache.hadoop.io.Text}: length as a vint, then the UTF-8. */
     static byte[] text(String s) throws IOException {
         byte[] b = s.getBytes(StandardCharsets.UTF_8);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -175,7 +175,7 @@ public final class YarnBridgeTokens {
         return bytes.toByteArray();
     }
 
-    /** {@code WritableUtils.writeVLong} de Hadoop, recopié de sa spécification (format zéro-compressé). */
+    /** Hadoop's {@code WritableUtils.writeVLong}, copied from its specification (zero-compressed format). */
     static void writeVLong(DataOutputStream out, long i) throws IOException {
         if (i >= -112 && i <= 127) {
             out.writeByte((byte) i);

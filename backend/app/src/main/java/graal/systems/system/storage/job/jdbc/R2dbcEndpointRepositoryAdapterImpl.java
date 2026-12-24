@@ -95,7 +95,7 @@ public class R2dbcEndpointRepositoryAdapterImpl implements EndpointRepositoryAda
                 .bind("metadata", fromOrEmpty(JsonUtils.toJson(this.objectMapper, endpoint.getMetadata(), new TypeReference<>() {
                 }), String.class))
                 .bind("replicas", fromOrEmpty(endpoint.getReplicas(), Integer.class))
-                // Les étiquettes s'éditent depuis la console (2026-11-05) : avant, un PATCH /labels rendait 200 sans rien écrire.
+                // Labels are edited from the console (2026-11-05): before, PATCH /labels returned 200 without writing anything.
                 .bind("labels", fromOrEmpty(JsonUtils.toJson(this.objectMapper, endpoint.getLabels(), new TypeReference<>() {
                 }), String.class))
                 .bind("updated", endpoint.getUpdated())
@@ -103,7 +103,7 @@ public class R2dbcEndpointRepositoryAdapterImpl implements EndpointRepositoryAda
                 .bind("project_id", project.getId())
                 .bind("id", endpoint.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(endpoint, () -> StandardErrorCodes.ENDPOINT_NOT_FOUND.getError(endpoint.getId())))
                 ;
     }
@@ -188,7 +188,7 @@ public class R2dbcEndpointRepositoryAdapterImpl implements EndpointRepositoryAda
                 .bind("project_id", project.getId())
                 .bind("id", endpoint.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.ENDPOINT_NOT_FOUND.getError(endpoint.getId())));
     }
 

@@ -17,13 +17,14 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 public abstract class UserMixin {
 
-    // Dette 15 (2026-10-03) : sérialisé `remoteUserId` (camelCase), hors contrat. Déclaré au contrat
-    // sous `remote_user_id`, omis quand il est inconnu (NON_EMPTY, ADR 0014). Un PATCH ne le change
-    // pas (JsonUtils.DESIGNATION).
+    // Debt 15 (2026-10-03): `remoteUserId` (camelCase) was serialized, outside the contract. Declared in the
+    // contract
+    // as `remote_user_id`, omitted when unknown (NON_EMPTY, ADR 0014). A PATCH does not change
+    // it (JsonUtils.DESIGNATION).
     @JsonProperty("remote_user_id")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String remoteUserId;
-    // Accepté en ENTRÉE (création d'un utilisateur, transmis à Keycloak), jamais sérialisé.
+    // Accepted on INPUT (creating a user, passed to Keycloak), never serialized.
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String password;
 

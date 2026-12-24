@@ -16,9 +16,9 @@ import org.springframework.web.reactive.function.server.RouterFunctions;
 import org.springframework.web.reactive.function.server.ServerResponse;
 
 /**
- * Le routeur de l'apply par nom (lot L6, 2026-10-21). Balayé avec le paquet {@code graal.systems.system.api} par
- * {@link RestApiConfig}, sous le même drapeau ({@code graal.system.rest-api.enabled}). Sans prédicat
- * d'{@code Accept} ni de {@code Content-Type}, comme les connexions : le CLI envoie {@code application/json}.
+ * The router of apply by name (lot L6, 2026-10-21). Scanned with the {@code graal.systems.system.api}
+ * package by {@link RestApiConfig}, under the same flag ({@code graal.system.rest-api.enabled}). No
+ * {@code Accept} or {@code Content-Type} predicate, like connections: the CLI sends {@code application/json}.
  */
 @Configuration
 public class ApplyRestApiConfig {

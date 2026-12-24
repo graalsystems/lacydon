@@ -5,13 +5,13 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.6-social.xml">
 
-    <!-- 2026-10-06, feat/social : le volet social du contrat (activités, commentaires, réactions,
-         abonnements), jusque-là en 501 par le repli du contrat. L'ancien service Python le gardait dans
-         Cassandra (keyspace timeline, une table par vue) ; ici quatre tables PostgreSQL, et la timeline
-         d'une ressource se calcule par requête au lieu d'être recopiée chez chaque abonné (fan-out).
-         Une activité porte sa cible, le parent direct de la cible (le projet d'un job, la base d'une
-         table) et son ancêtre (le projet, ou le catalogue d'une table) : la timeline d'un projet est
-         « cible, parent ou ancêtre = ce projet ». timestamptz d'emblée (ADR 0031). Additive. -->
+    <!-- 2026-10-06, feat/social: the social part of the contract (activities, comments, reactions,
+         subscriptions), until then answered with 501 by the contract fallback. The old Python service kept
+         it in Cassandra (timeline keyspace, one table per view); here four PostgreSQL tables, and a
+         resource's timeline is computed by query instead of being copied to each subscriber (fan-out).
+         An activity holds its target, the target's direct parent (a job's project, a
+         table's database) and its ancestor (the project, or a table's catalog): a project's timeline is
+         "target, parent or ancestor = this project". timestamptz from the start (ADR 0031). Additive. -->
     <changeSet author="graal" id="updates-1.6-social-1-activity">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -31,7 +31,7 @@
             <column name="verb" type="VARCHAR(64)">
                 <constraints nullable="false"/>
             </column>
-            <!-- NULL : une activité écrite par la plateforme (POST /activities sous le jeton plateforme). -->
+            <!-- NULL: an activity written by the platform (POST /activities under the platform token). -->
             <column name="actor_id" type="VARCHAR(255)"/>
             <column name="target_type" type="VARCHAR(32)">
                 <constraints nullable="false"/>
@@ -109,8 +109,8 @@
         </createIndex>
     </changeSet>
 
-    <!-- Une réaction par utilisateur et par activité, comme dans l'ancien service : réagir autrement
-         remplace la réaction précédente. -->
+    <!-- One reaction per user and per activity, as in the old service: reacting differently
+         replaces the previous reaction. -->
     <changeSet author="graal" id="updates-1.6-social-3-reaction">
         <preConditions onFail="MARK_RAN">
             <not>

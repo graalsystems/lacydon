@@ -27,13 +27,13 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Revue de sécurité de l'essai sans fin (PR #657, 2026-11-07), de bout en bout : vrai contexte, vraie base, vrai RBAC.
+ * Security review of the endless trial (PR #657, 2026-11-07), end to end: real context, real database, real RBAC.
  * <ul>
- *   <li>un administrateur HUMAIN de la plateforme (utilisateur du locataire {@code graal-admin}, realm {@code admin})
- *       pose un essai sans fin sur le locataire A et en change l'échéance ;</li>
- *   <li>le jeton MACHINE de la plateforme ({@code platform-admin}) ne pose pas d'essai sans fin : 403 ;</li>
- *   <li>l'administrateur du locataire A : {@code /details/expire} seul, puis {@code /details/amount} seul → 403 ;
- *       {@code /status} ou {@code /id} → 400, rien d'écrit.</li>
+ *   <li>a HUMAN platform administrator (user of the {@code graal-admin} tenant, realm {@code admin})
+ *       sets an endless trial on tenant A and changes its expiry;</li>
+ *   <li>the platform MACHINE token ({@code platform-admin}) does not set an endless trial: 403;</li>
+ *   <li>the administrator of tenant A: {@code /details/expire} alone, then {@code /details/amount} alone → 403;
+ *       {@code /status} or {@code /id} → 400, nothing written.</li>
  * </ul>
  */
 class PaymentMethodTrialReviewContextTest extends FullContextTest {
@@ -41,8 +41,8 @@ class PaymentMethodTrialReviewContextTest extends FullContextTest {
     static final MediaType PAYMENT_METHOD = MediaType.parseMediaType("application/vnd.graal.systems.v1.paymentmethod+json");
     static final MediaType PATCH = MediaType.parseMediaType("application/json-patch+json;charset=UTF-8");
     static final String A = FullContext.TENANT_A;
-    static final String PLATFORM_USER = "c7-user-plateforme";
-    static final String PLATFORM_SUBJECT = "sub-plateforme-humaine";
+    static final String PLATFORM_USER = "c7-user-platform";
+    static final String PLATFORM_SUBJECT = "sub-platform-humaine";
     static final ObjectMapper JSON = JsonMapper.builder().build();
 
     private final List<String> paymentMethods = new ArrayList<>();
@@ -52,8 +52,8 @@ class PaymentMethodTrialReviewContextTest extends FullContextTest {
         FullContext.seedTwoTenants();
         cleanUp();
         FullContext.sql("insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) values "
-                + "('" + PLATFORM_USER + "', '" + FullContext.ADMIN_TENANT + "', '" + PLATFORM_SUBJECT + "', 'plateforme', "
-                + "'***************', 'plateforme@graal.test', false, now(), now()) on conflict do nothing");
+                + "('" + PLATFORM_USER + "', '" + FullContext.ADMIN_TENANT + "', '" + PLATFORM_SUBJECT + "', 'platform', "
+                + "'***************', 'platform@graal.test', false, now(), now()) on conflict do nothing");
     }
 
     @AfterEach
@@ -110,7 +110,7 @@ class PaymentMethodTrialReviewContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("administrateur HUMAIN de la plateforme : essai sans fin posé sur A, échéance changée, même identifiant")
+    @DisplayName("HUMAN platform administrator: open-ended trial set on A, due date changed, same identifier")
     void aHumanPlatformAdministratorSetsAndChangesTheTrial() {
         String id = unlimitedTrialOnA();
         EntityExchangeResult<byte[]> bounded = patch(humanPlatformAdministrator(), id,
@@ -122,7 +122,7 @@ class PaymentMethodTrialReviewContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("jeton MACHINE de la plateforme (platform-admin) : pas d'essai sans fin, 403")
+    @DisplayName("platform MACHINE token (platform-admin): no open-ended trial, 403")
     void thePlatformMachineTokenCannotCreateAnUnlimitedTrial() {
         EntityExchangeResult<byte[]> created = call(HttpMethod.POST, "/api/v1/paymentmethods", FullContext.platformAdminToken(),
                 FullContext.ADMIN_TENANT, PAYMENT_METHOD, "{\"details\":{\"type\":\"trial\",\"unlimited\":true}}");
@@ -133,7 +133,7 @@ class PaymentMethodTrialReviewContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("administrateur du locataire : /details/expire seul → 403, /details/amount seul → 403, rien d'écrit")
+    @DisplayName("tenant administrator: /details/expire alone → 403, /details/amount alone → 403, nothing written")
     void aTenantAdministratorCannotPatchOneBoundOfTheTrial() {
         String id = unlimitedTrialOnA();
         String before = storedDetails(id);
@@ -150,7 +150,7 @@ class PaymentMethodTrialReviewContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("/status et /id ne se patchent pas : 400, rien d'écrit")
+    @DisplayName("/status and /id cannot be patched: 400, nothing written")
     void statusAndIdAreNotPatchable() {
         String id = unlimitedTrialOnA();
         String before = storedDetails(id);
@@ -159,7 +159,7 @@ class PaymentMethodTrialReviewContextTest extends FullContextTest {
         assertThat(status.getStatus().value()).as(body(status)).isEqualTo(400);
 
         EntityExchangeResult<byte[]> other = patch(humanPlatformAdministrator(), id,
-                "[{\"op\":\"replace\",\"path\":\"/id\",\"value\":\"c7-un-autre-moyen\"}]");
+                "[{\"op\":\"replace\",\"path\":\"/id\",\"value\":\"c7-another-medium\"}]");
         assertThat(other.getStatus().value()).as(body(other)).isEqualTo(400);
 
         assertThat(storedDetails(id)).isEqualTo(before);

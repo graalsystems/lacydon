@@ -17,10 +17,10 @@ import { offeredPaymentKinds, parseNewPaymentKind } from './billing-shared';
 
 const t = ((key: string) => key) as unknown as TFunction;
 
-describe('mandat SEPA', () => {
+describe('mandate SEPA', () => {
   const schema = sepaMandateSchema(t);
 
-  it('titulaire, IBAN valide et acceptation exigés', () => {
+  it('holder, valid IBAN and acceptance required', () => {
     expect(schema.safeParse(sepaMandateDefaults()).success).toBe(false);
     expect(
       schema.safeParse({
@@ -31,7 +31,7 @@ describe('mandat SEPA', () => {
     ).toBe(true);
   });
 
-  it('un IBAN faux se refuse avant le réseau, avec le texte traduit', () => {
+  it('a wrong IBAN is refused before the network, with the translated text', () => {
     const result = schema.safeParse({
       holderName: 'X',
       iban: 'FR76 3000 6000 0112 3456 7890 188',
@@ -43,14 +43,14 @@ describe('mandat SEPA', () => {
     );
   });
 
-  it('sans acceptation du mandat, rien ne part', () => {
+  it('without accepting the mandate, nothing is sent', () => {
     const result = schema.safeParse({ holderName: 'X', iban: 'FR7630006000011234567890189', accept: false });
     expect(result.error?.issues.map((issue) => issue.message)).toContain(
       'billing.paymentMethods.sepa.errors.accept',
     );
   });
 
-  it('le corps : IBAN normalisé, titulaire, et la RUM du serveur en remote_payment_method_id', () => {
+  it('the body: normalized IBAN, holder, and the server UMR as remote_payment_method_id', () => {
     expect(
       toSepaPayload(
         { holderName: '  Énergie Démo SAS ', iban: 'fr76 3000 6000 0112 3456 7890 189', accept: true },
@@ -62,31 +62,31 @@ describe('mandat SEPA', () => {
     });
   });
 
-  it('le virement bancaire n’a rien à saisir', () => {
+  it('bank transfer has nothing to type', () => {
     expect(toBankTransferPayload()).toEqual({ details: { type: 'in_person' } });
   });
 });
 
-describe('payer une facture', () => {
+describe('pay an invoice', () => {
   const methods = [
     { id: 'pm_a', status: 'succeeded', favorite: false },
     { id: 'pm_b', status: 'succeeded', favorite: true },
   ];
 
-  it('le favori est proposé d’abord, sinon le premier', () => {
+  it('the default is offered first, otherwise the first one', () => {
     expect(defaultPaymentMethodId(methods)).toBe('pm_b');
     expect(defaultPaymentMethodId([methods[0]!])).toBe('pm_a');
     expect(defaultPaymentMethodId([])).toBe('');
   });
 
-  it('seuls les moyens proposés sont acceptés', () => {
+  it('only the offered methods are accepted', () => {
     const schema = payInvoiceSchema(methods);
     expect(schema.safeParse({ paymentMethodId: 'pm_a' }).success).toBe(true);
-    expect(schema.safeParse({ paymentMethodId: 'pm_inconnu' }).success).toBe(false);
+    expect(schema.safeParse({ paymentMethodId: 'pm_unknown' }).success).toBe(false);
   });
 });
 
-describe('générer la facture d’un mois', () => {
+describe('generate a month’s invoice', () => {
   const schema = generateInvoiceSchema(t);
   it('AAAA-MM seulement', () => {
     expect(schema.safeParse({ month: '2026-09' }).success).toBe(true);
@@ -96,8 +96,8 @@ describe('générer la facture d’un mois', () => {
   });
 });
 
-describe('essai et choix offerts (2026-11-06)', () => {
-  it('sans fin : `unlimited` seul ; borné : fin de journée UTC et plafond en euros', () => {
+describe('trial and offered choices (2026-11-06)', () => {
+  it('open-ended: `unlimited` alone; bounded: end of UTC day and cap in euros', () => {
     expect(toTrialDetails({ ...trialDefaults(), unlimited: true })).toEqual({
       type: 'trial',
       unlimited: true,
@@ -109,7 +109,7 @@ describe('essai et choix offerts (2026-11-06)', () => {
     });
   });
 
-  it('les bornes ne sont exigées que d’un essai borné', () => {
+  it('bounds are required only for a bounded trial', () => {
     const schema = trialSchema(t);
     expect(schema.safeParse({ unlimited: true, expire: '', amount: undefined }).success).toBe(true);
     expect(schema.safeParse({ unlimited: false, expire: '2026-12-31', amount: 0 }).success).toBe(true);
@@ -117,7 +117,7 @@ describe('essai et choix offerts (2026-11-06)', () => {
     expect(schema.safeParse({ unlimited: false, expire: '2026-12-31', amount: -1 }).success).toBe(false);
   });
 
-  it('l’essai en place pré-remplit la modification', () => {
+  it('the trial in place prefills the edit', () => {
     expect(
       trialDefaults({
         type: 'trial',
@@ -127,10 +127,10 @@ describe('essai et choix offerts (2026-11-06)', () => {
     ).toEqual({ unlimited: false, expire: '2026-12-31', amount: 200 });
   });
 
-  it('SEPA et virement toujours ; carte avec une clé publiable ; essai pour la plateforme', () => {
+  it('SEPA and bank transfer always; card with a publishable key; trial for the platform', () => {
     expect(offeredPaymentKinds({ card: false, trial: false })).toEqual(['sepa', 'transfer']);
     expect(offeredPaymentKinds({ card: true, trial: true })).toEqual(['sepa', 'transfer', 'card', 'trial']);
     expect(parseNewPaymentKind('card')).toBe('card');
-    expect(parseNewPaymentKind('autre')).toBe('sepa');
+    expect(parseNewPaymentKind('other')).toBe('sepa');
   });
 });

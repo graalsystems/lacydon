@@ -38,8 +38,8 @@ class ConnectorVisitor(AbstractVisitor):
 
     @dispatch(S3Connector)
     def visit(self, connector):
-        # Les identifiants sont LUS dans l'environnement du conteneur
-        # (`System.getenv`), jamais écrits dans la source (correctif du 2026-09-29).
+        # The credentials are READ from the container environment
+        # (`System.getenv`), never written in the source (fix of 2026-09-29).
         self.buffer.session.append(
             self.conf_set_code(
                 "spark.hadoop.fs.s3a.access.key", java_env(S3_ACCESS_KEY_ENV)
@@ -50,7 +50,7 @@ class ConnectorVisitor(AbstractVisitor):
         )
 
         if connector.options.endpoint is not None:
-            # Toujours la référence : l'endpoint vient du bucket (S3ConnectorOptions).
+            # Still the reference: the endpoint comes from the bucket (S3ConnectorOptions).
             endpoint = java_env(S3_ENDPOINT_ENV)
             self.buffer.session.append(
                 self.conf_set_code("spark.hadoop.fs.s3a.endpoint", endpoint)
@@ -66,7 +66,7 @@ class ConnectorVisitor(AbstractVisitor):
 
         if connector.options.session_token is not None:
             pass
-            # Implementer ici la connexion avec token
+            # Implement the token-based connection here
         else:
             self.buffer.session.append(
                 """conf.set("spark.hadoop.fs.s3a.aws.credentials.provider", "org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider");"""
@@ -105,6 +105,6 @@ class ConnectorVisitor(AbstractVisitor):
 
     @dispatch(SQLConnector)
     def visit(self, connector):
-        # AUCUN pilote JDBC dans l'image jvm (vérifié le 2026-10-02) : un connecteur SQL Java
-        # Spark échouera à la connexion (« No suitable driver »). Dette ouverte.
+        # NO JDBC driver in the jvm image (checked on 2026-10-02): a Java Spark SQL
+        # connector will fail to connect ("No suitable driver"). Open debt.
         pass

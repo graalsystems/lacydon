@@ -1,19 +1,19 @@
 {{- if and .Values.edge.enabled .Values.edge.registry.enabled }}
 {{- /*
-  Relais d'images des sites edge (ADR 0099). Quand le registre de la plateforme (`edge.registry.upstream`)
-  n'a pas d'adresse sur Internet, un site hors du réseau de l'exploitant ne tire ni l'agent ni les runtimes
-  de ses runs. Ce nginx relaie, sous `/v2/` de l'hôte de l'API, le projet PUBLIC `graal-runtime` de ce
-  registre (Harbor), et rien d'autre :
+  Image relay of the edge sites (ADR 0099). When the platform registry (`edge.registry.upstream`)
+  has no address on the Internet, a site outside the operator's network pulls neither the agent nor the
+  runtimes of its runs. This nginx relays, under `/v2/` of the API host, the PUBLIC `graal-runtime` project of that
+  registry (Harbor), and nothing else:
 
-    /v2/            le « ping » du protocole : 401 et le défi de Harbor, realm RÉÉCRIT vers /v2/_token ;
-    /v2/_token      le jeton ANONYME de Harbor, pour `repository:graal-runtime/<dépôt>:pull` seulement
-                    (tout en-tête Authorization du client est retiré : aucun identifiant ne passe) ;
-    /v2/graal-runtime/<dépôt>/(manifests|blobs)/sha256:<64 hex>
-                    GET et HEAD, PAR DIGEST seulement : ni étiquette, ni catalogue, ni écriture.
+    /v2/            the protocol's "ping": 401 and Harbor's challenge, realm REWRITTEN to /v2/_token;
+    /v2/_token      Harbor's ANONYMOUS token, for `repository:graal-runtime/<repository>:pull` only
+                    (any client Authorization header is removed: no credential gets through);
+    /v2/graal-runtime/<repository>/(manifests|blobs)/sha256:<64 hex>
+                    GET and HEAD, BY DIGEST only: no tag, no catalog, no writing.
 
-  Tout le reste : 404. Aucun Secret (le projet est public), aucun état, aucun tampon disque.
-  install.sh détecte le relais (401 + realm de la même origine) et l'écrit en miroir dans
-  /etc/rancher/k3s/registries.yaml : les références d'images et leurs digests ne changent pas.
+  Everything else: 404. No Secret (the project is public), no state, no disk buffer.
+  install.sh detects the relay (401 + realm of the same origin) and writes it as a mirror in
+  /etc/rancher/k3s/registries.yaml: the image references and their digests do not change.
 */ -}}
 {{- $fullname := include "graal.fullname" . }}
 {{- $r := .Values.edge.registry }}
@@ -43,7 +43,7 @@ metadata:
   labels:
     {{- include "graal.labels" (dict "ctx" . "component" "edge-registry") | nindent 4 }}
 spec:
-  # Sans état : une réplique suffit, un site rejoue un tirage interrompu.
+  # Stateless: one replica is enough, a site replays an interrupted pull.
   replicas: 1
   revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
   selector:
@@ -65,14 +65,14 @@ spec:
         - name: nginx
           image: {{ include "graal.image" (dict "ctx" . "img" $r.image "name" "edge.registry") }}
           imagePullPolicy: {{ $r.image.pullPolicy }}
-          # Pas l'entrypoint de l'image : ses scripts réécrivent /etc/nginx (rootfs figé ici).
+          # Not the image's entrypoint: its scripts rewrite /etc/nginx (frozen rootfs here).
           command: ["nginx", "-c", "/etc/graal-registry/nginx.conf", "-g", "daemon off;"]
           securityContext:
             {{- include "graal.containerSecurityContext" . | nindent 12 }}
           ports:
             - { name: http, containerPort: {{ $r.port }}, protocol: TCP }
           {{- if .Values.probes.enabled }}
-          # nginx écoute en moins d'une seconde ; l'upstream est résolu au chargement de la configuration.
+          # nginx listens in less than a second; the upstream is resolved when the configuration is loaded.
           startupProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 2

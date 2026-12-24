@@ -2,25 +2,25 @@
 import { mcpSnippets } from '@/components/shell/connect-agent';
 
 /**
- * Ce qu'on donne à l'utilisateur après la création d'un jeton : obtenir un jeton d'accès, puis
- * brancher Claude Code sur le serveur MCP. Pur, testé par `token-snippets.test.ts`.
+ * What the user is given after creating a token: get an access token, then
+ * plug Claude Code into the MCP server. Pure, tested by `token-snippets.test.ts`.
  *
- * Le secret client n'apparaît JAMAIS dans une commande : `read -rs` le lit sans écho (il n'entre ni
- * dans l'historique du shell, ni dans le presse-papiers avec la commande), puis il passe à `curl`
- * par l'entrée standard (`client_secret@-`) — pas dans la liste des processus. C'est la forme de
- * `client_credentials_token` (`dev/lib/common.sh`). Le serveur MCP relaie le jeton présenté tel quel
- * (mode « jeton présenté », `web/apps/mcp/CLAUDE.md`) : c'est bien un JETON D'ACCÈS qu'il attend,
- * pas le secret.
+ * The client secret NEVER appears in a command: `read -rs` reads it without echo (it enters neither
+ * the shell history nor the clipboard with the command), then it goes to `curl`
+ * through standard input (`client_secret@-`) — not in the process list. This is the form of
+ * `client_credentials_token` (`dev/lib/common.sh`). The MCP server relays the presented token as is
+ * ("presented token" mode, `web/apps/mcp/CLAUDE.md`): it is indeed an ACCESS TOKEN it expects,
+ * not the secret.
  */
 export const SECRET_VAR = 'GRAAL_AGENT_CLIENT_SECRET';
 export const TOKEN_VAR = 'GRAAL_AGENT_TOKEN';
 
-/** `<keycloak>/realms/<realm>/protocol/openid-connect/token` — le realm du tenant. */
+/** `<keycloak>/realms/<realm>/protocol/openid-connect/token` — the tenant realm. */
 export function tokenEndpoint(oidcBaseUrl: string, realm: string): string {
   return `${oidcBaseUrl.replace(/\/+$/u, '')}/realms/${encodeURIComponent(realm)}/protocol/openid-connect/token`;
 }
 
-/** Deux commandes : lire le secret sans écho, puis échanger `client_credentials` contre un jeton. */
+/** Two commands: read the secret without echo, then exchange `client_credentials` for a token. */
 export function accessTokenCommand(tokenUrl: string, clientId: string): string {
   return [
     `read -rs ${SECRET_VAR}`,
@@ -32,5 +32,5 @@ export function accessTokenCommand(tokenUrl: string, clientId: string): string {
   ].join('\n');
 }
 
-/** L'extrait `claude mcp add` : le même que le panneau « Connecter un agent » de la barre supérieure. */
+/** The `claude mcp add` snippet: the same as the "Connect an agent" panel of the top bar. */
 export const claudeMcpAddCommand = (mcpUrl: string): string => mcpSnippets(mcpUrl).claudeCode;

@@ -25,18 +25,18 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * La validation d'un logo televerse (marque blanche, 2026-11-17). Pure : octets + type declare -> la
- * raison du refus, ou vide. Le logo est servi sans authentification a tout visiteur, par l'origine de la
- * console : il doit etre INERTE.
+ * Validation of an uploaded logo (white label, 2026-11-17). Pure: bytes + declared type -> the
+ * reason for refusal, or empty. The logo is served without authentication to any visitor, from the console's
+ * origin: it must be INERT.
  *
  * <ul>
- *   <li>taille : {@value #MAX_BYTES} octets au plus ;</li>
- *   <li>PNG : signature, bloc IHDR en tete, cote 1 a {@value #MAX_SIDE} px ;</li>
- *   <li>SVG : XML bien forme SANS DOCTYPE (pas d'entite externe, pas de « billion laughs »), racine
- *       {@code svg}, et refuses : tout script, {@code foreignObject}, {@code iframe}/{@code object}/
- *       {@code embed}, animation ({@code animate}, {@code set}), {@code image}, instruction
- *       {@code xml-stylesheet}, gestionnaire {@code on*}, lien ({@code href}) qui ne soit pas un
- *       fragment {@code #id}, {@code url(...)} ou {@code @import} vers autre chose qu'un fragment,
+ *   <li>size: {@value #MAX_BYTES} bytes at most;</li>
+ *   <li>PNG: signature, IHDR chunk first, side 1 to {@value #MAX_SIDE} px;</li>
+ *   <li>SVG: well-formed XML WITHOUT DOCTYPE (no external entity, no "billion laughs"), root
+ *       {@code svg}, and refused: any script, {@code foreignObject}, {@code iframe}/{@code object}/
+ *       {@code embed}, animation ({@code animate}, {@code set}), {@code image}, {@code xml-stylesheet}
+ *       instruction, {@code on*} handler, link ({@code href}) that is not a
+ *       {@code #id} fragment, {@code url(...)} or {@code @import} to anything other than a fragment,
  *       {@code javascript:}.</li>
  * </ul>
  */
@@ -112,7 +112,7 @@ public final class LogoValidator {
             return Optional.of("the SVG is not well-formed XML without DOCTYPE");
         }
         for (Node n = doc.getFirstChild(); n != null; n = n.getNextSibling()) {
-            // Le prologue (xml-stylesheet…) est hors de la racine : il se vérifie ici.
+            // The prolog (xml-stylesheet…) is outside the root: it is checked here.
             if (n.getNodeType() == Node.PROCESSING_INSTRUCTION_NODE) {
                 return Optional.of("the SVG must not contain processing instructions");
             }
@@ -180,7 +180,7 @@ public final class LogoValidator {
         return css(value);
     }
 
-    /** Un texte CSS ou une valeur d'attribut : ni script, ni import, ni url() hors fragment. */
+    /** A CSS text or an attribute value: no script, no import, no url() other than a fragment. */
     private static Optional<String> css(String text) {
         if (text == null) {
             return Optional.empty();
@@ -199,7 +199,7 @@ public final class LogoValidator {
         return Optional.empty();
     }
 
-    /** L'empreinte hexadecimale SHA-256. */
+    /** L'fingerprint hexadecimale SHA-256. */
     public static String sha256(byte[] content) {
         try {
             byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(content);

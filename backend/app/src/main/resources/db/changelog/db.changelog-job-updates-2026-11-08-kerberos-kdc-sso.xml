@@ -5,9 +5,9 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-08-kerberos-kdc-sso.xml">
 
-    <!-- 2026-11-08, lot KG2a (ADR 0114, addendum) : l'interrupteur des tickets d'utilisateurs par SSO d'un KDC géré. Vrai :
-         graal-api pose GRAAL_KDC_PKINIT=1 sur le Deployment (autorité PKINIT dérivée de la clé racine, dans le pod).
-         Colonne ADDITIVE, fausse par défaut : un KDC existant ne change pas. Rollback : la supprimer. -->
+    <!-- 2026-11-08, lot KG2a (ADR 0114, addendum): the switch for user tickets through SSO of a managed KDC. True:
+         graal-api sets GRAAL_KDC_PKINIT=1 on the Deployment (PKINIT authority derived from the root key,
+         in the pod). ADDITIVE column, false by default: an existing KDC does not change. Rollback: drop it. -->
     <changeSet author="graal" id="updates-2026-11-08-kerberos-kdc-sso-users">
         <preConditions onFail="MARK_RAN">
             <not>

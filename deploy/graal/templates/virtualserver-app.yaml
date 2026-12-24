@@ -1,14 +1,14 @@
 {{- if eq (include "graal.ingressKind" .) "virtualserver" }}
 ---
-# UN SEUL hôte public pour la console ET l'API, et c'est un choix (ADR 0006) :
-# l'image de la console a `GRAAL_API_URL=/api/v1` par défaut, donc le navigateur
-# appelle l'API en MÊME ORIGINE. Cela supprime d'un coup CORS côté backend, le
-# préflight OPTIONS sur chaque requête, et l'élargissement de `connect-src` dans
-# la CSP que l'image pose elle-même.
+# ONE SINGLE public host for the console AND the API, and it is a choice (ADR 0006):
+# the console image has `GRAAL_API_URL=/api/v1` by default, so the browser
+# calls the API on the SAME ORIGIN. This removes in one go CORS on the backend side, the
+# OPTIONS preflight on every request, and the widening of `connect-src` in
+# the CSP that the image sets itself.
 #
-# Si la plateforme hôte réserve certains domaines (règle d'admission), le domaine
-# de graal ne doit pas en faire partie. L'Issuer est le NAMESPACÉ `graal-issuer`
-# rendu par le socle du locataire — un ClusterIssuer peut y être refusé.
+# If the host platform reserves some domains (admission rule), graal's domain
+# must not be one of them. The Issuer is the NAMESPACED `graal-issuer`
+# rendered by the tenant baseline — a ClusterIssuer may be refused there.
 apiVersion: k8s.nginx.org/v1
 kind: VirtualServer
 metadata:
@@ -18,9 +18,9 @@ metadata:
     {{- include "graal.labels" (dict "ctx" . "component" "app") | nindent 4 }}
 spec:
   host: {{ include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host) }}
-  {{- /* `api.ingress.tls.secretName` : le certificat FOURNI de cet hôte, sans cert-manager. */}}
+  {{- /* `api.ingress.tls.secretName`: the PROVIDED certificate of this host, without cert-manager. */}}
   {{- include "graal.vsTls" (dict "ctx" . "component" "app" "secret" .Values.api.ingress.tls.secretName) | trim | nindent 2 }}
-  {{- /* Routes propres à l'hôte de la plateforme (relais d'images, ADR 0099) : marqueur retiré aussitôt. */ -}}
+  {{- /* Routes specific to the platform host (image relay, ADR 0099): marker removed right after. */ -}}
   {{- $_ := set . "graalPlatformHost" true }}
   {{- include "graal.appVsUpstreamsRoutes" . | nindent 2 }}
   {{- $_ := unset . "graalPlatformHost" }}
@@ -29,18 +29,18 @@ spec:
 {{- range $domain := .Values.customDomains }}{{ $seen = append $seen ($domain.host | lower) }}{{ end }}
 {{- range $i, $alias := .Values.api.ingress.aliases }}
 {{- if not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$" (toString $alias)) }}
-{{- fail (printf "graal: api.ingress.aliases[%d] = %q n'est pas un nom d'hote (minuscules, sans schema ni chemin)" $i (toString $alias)) }}
+{{- fail (printf "graal: api.ingress.aliases[%d] = %q is not a host name (lowercase, without scheme or path)" $i (toString $alias)) }}
 {{- end }}
 {{- if has $alias $seen }}
-{{- fail (printf "graal: api.ingress.aliases[%d] = %q est deja servi (api.ingress.host, un autre alias ou customDomains) : deux VirtualServer pour un meme hote, NGINX n'en garde qu'un" $i $alias) }}
+{{- fail (printf "graal: api.ingress.aliases[%d] = %q is already served (api.ingress.host, another alias or customDomains): two VirtualServers for the same host, NGINX keeps only one" $i $alias) }}
 {{- end }}
 {{- $seen = append $seen $alias }}
 ---
-# ALIAS de l'hôte applicatif (`api.ingress.aliases`), après un changement d'hôte : les clients
-# des machines enregistrés avec l'ancien hôte (webhooks Stripe, mandataire KDC, boîtiers de l'edge,
-# relais d'images, jetons d'API) continuent d'être servis ICI, par les mêmes routes que l'hôte
-# canonique ; un navigateur (`/`, la console) est renvoyé vers {{ $appHost }} en 301, même chemin et
-# même requête. Certificat de cert-manager (`tlsIssuer`), comme l'hôte applicatif avant le changement.
+# ALIAS of the application host (`api.ingress.aliases`), after a host change: machine
+# clients registered with the old host (Stripe webhooks, KDC proxy, edge devices,
+# image relay, API tokens) keep being served HERE, by the same routes as the canonical
+# host; a browser (`/`, the console) is redirected to {{ $appHost }} with a 301, same path and
+# same query. Certificate from cert-manager (`tlsIssuer`), like the application host before the change.
 apiVersion: k8s.nginx.org/v1
 kind: VirtualServer
 metadata:
@@ -50,7 +50,7 @@ metadata:
     {{- include "graal.labels" (dict "ctx" $ "component" "app") | nindent 4 }}
 spec:
   host: {{ $alias | quote }}
-  {{- /* Le premier alias reprend le Secret de l'hôte applicatif quand celui-ci porte un certificat fourni : pas de réémission. */}}
+  {{- /* The first alias takes over the application host Secret when the latter carries a provided certificate: no reissue. */}}
   {{- $component := ternary "app" (printf "app-alias-%s" (include "graal.domainSlug" $alias)) (and (eq $i 0) (not (empty $.Values.api.ingress.tls.secretName))) }}
   {{- include "graal.vsTls" (dict "ctx" $ "component" $component) | trim | nindent 2 }}
   {{- $_ := set $ "graalPlatformHost" true }}

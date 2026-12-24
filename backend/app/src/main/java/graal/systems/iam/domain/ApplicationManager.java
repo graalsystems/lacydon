@@ -41,11 +41,11 @@ public class ApplicationManager implements ApplicationManagerInputPort {
     private final RemoteApplicationRegistryAdapter remoteApplicationRegistryAdapter;
     private final RbacService rbacService;
 
-    // SEC-10 (2026-10-06) : aucune lecture ne relit plus le secret du client Keycloak. Chaque GET /applications
-    // (liste, par id, par nom, par id distant) appelait `enrichApplicationFromRemoteData`, qui allait chercher
-    // le secret dans Keycloak et le rendait EN CLAIR (`remote_application_secret`) — et sortait en 400
-    // APPLICATION_CREATION_FAILED dès que Keycloak ne répondait pas. Le secret est rendu UNE fois, à la
-    // création (POST /applications) ; perdu, l'application se supprime et se recrée.
+    // SEC-10 (2026-10-06): no read reads back the Keycloak client secret any more. Every GET /applications
+    // (list, by id, by name, by remote id) called `enrichApplicationFromRemoteData`, which fetched
+    // the secret from Keycloak and returned it IN CLEAR TEXT (`remote_application_secret`) — and came out as a 400
+    // APPLICATION_CREATION_FAILED as soon as Keycloak did not answer. The secret is returned ONCE, at
+    // creation (POST /applications); if lost, the application is deleted and recreated.
     @Override
     public Mono<Application> findApplicationByRemoteApplicationId(Tenant tenant, String remoteApplicationId) {
         return this.localApplicationRepositoryAdapter.findApplicationByRemoteApplicationId(tenant, remoteApplicationId);
@@ -65,7 +65,7 @@ public class ApplicationManager implements ApplicationManagerInputPort {
 
     }
 
-    /** L'appelant, et s'il est l'administrateur de la PLATEFORME (2026-10-03 ; avant, tout jeton du realm admin). */
+    /** The caller, and whether they are the PLATFORM administrator (2026-10-03; before, any admin realm token). */
     private Mono<Tuple2<InternalAuthentication, Boolean>> isAdmin() {
         return ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)
@@ -130,9 +130,9 @@ public class ApplicationManager implements ApplicationManagerInputPort {
 
     @Override
     public Mono<Application> deleteApplicationById(Tenant tenant, String id) {
-        // Audit du 2026-10-03 : AUCUN droit n'était vérifié — tout utilisateur du locataire supprimait
-        // l'application (l'agent) d'un autre. Son propriétaire la supprime ; sinon /application/delete
-        // sur elle (le Tenant Administrator, /*).
+        // Audit of 2026-10-03: NO permission was checked — any user of the tenant could delete
+        // another's application (agent). Its owner deletes it; otherwise /application/delete
+        // on it (the Tenant Administrator, /*).
         return this.localApplicationRepositoryAdapter.findApplicationById(tenant, id)
                 .flatMap(application -> ReactiveSecurityContextHolder.getContext()
                         .map(SecurityContext::getAuthentication)
@@ -142,8 +142,8 @@ public class ApplicationManager implements ApplicationManagerInputPort {
                         .flatMap(owner -> {
                             Mono<Application> delete = Mono.defer(() -> this.remoteApplicationRegistryAdapter.deleteApplication(tenant, application)
                                     .then(this.localApplicationRepositoryAdapter.deleteApplicationById(tenant, id))
-                                    // Dette 17 : ses affectations (principal « client », son id) et celles posées
-                                    // sur elle, APRÈS la suppression.
+                                    // Debt 17: its assignments (principal "client", its id) and those set
+                                    // on it, AFTER the deletion.
                                     .then(Mono.defer(() -> this.rbacService.forgetPrincipal(tenant, "client", application.getId())))
                                     .then(Mono.defer(() -> this.rbacService.forgetResource(tenant, CommonActions.APPLICATION, application.getId())))
                                     .thenReturn(application));

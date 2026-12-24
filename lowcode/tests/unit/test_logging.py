@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Journaux du moteur : LOG_FORMAT, format JSON, trace_id lu dans traceparent / X-Request-Id."""
+"""Engine logs: LOG_FORMAT, JSON format, trace_id read from traceparent / X-Request-Id."""
 
 import io
 import json
@@ -21,11 +21,11 @@ TRACEPARENT = f"00-{TRACE_ID}-00f067aa0ba902b7-01"
     [
         (TRACEPARENT, None, TRACE_ID),
         (TRACEPARENT.upper(), None, TRACE_ID),
-        (TRACEPARENT, "autre", TRACE_ID),
+        (TRACEPARENT, "other", TRACE_ID),
         (None, "req-42:a.b", "req-42:a.b"),
         ("00-00000000000000000000000000000000-00f067aa0ba902b7-01", "repli", "repli"),
-        ("pas-un-traceparent", None, None),
-        (None, "avec espace", None),
+        ("not-a-traceparent", None, None),
+        (None, "with space", None),
         (None, "x" * 129, None),
         (None, None, None),
     ],
@@ -63,24 +63,24 @@ def test_json_formatter_one_valid_line_per_record():
     logger.addHandler(_json_handler(stream))
     logger.setLevel(logging.INFO)
     try:
-        logger.info("sans requête : %s", "ok")
+        logger.info("without a request: %s", "ok")
         try:
-            raise RuntimeError("panne « simulée »")
+            raise RuntimeError("“simulated” failure")
         except RuntimeError:
-            logger.exception("échec")
+            logger.exception("failure")
     finally:
         logger.handlers.clear()
     lines = stream.getvalue().splitlines()
     assert len(lines) == 2
     first, second = (json.loads(line) for line in lines)
-    assert first["message"] == "sans requête : ok"
+    assert first["message"] == "without a request: ok"
     assert first["log.level"] == "INFO"
     assert first["log.logger"] == "test.lowcode.json"
     assert first["service.name"] == "graal-lowcode"
     assert "trace_id" not in first
     assert second["log.level"] == "ERROR"
     assert second["error.type"] == "RuntimeError"
-    assert "panne « simulée »" in second["error.stack_trace"]
+    assert "“simulated” failure" in second["error.stack_trace"]
 
 
 def _traced_app(stream: io.StringIO) -> TestClient:
@@ -93,7 +93,7 @@ def _traced_app(stream: io.StringIO) -> TestClient:
 
     @app.get("/trace")
     async def trace():
-        logger.info("dans la requête")
+        logger.info("in the request")
         return {"trace_id": log.current_trace_id()}
 
     app.add_middleware(log.TraceContextMiddleware)
@@ -111,7 +111,7 @@ def test_middleware_sets_the_trace_id_of_the_request():
         "trace_id": "req-7"
     }
     assert client.get("/trace").json() == {"trace_id": None}
-    # Hors requête : rien ne fuit d'une requête à l'autre.
+    # Outside a request: nothing leaks from one request to another.
     assert log.current_trace_id() is None
 
     lines = [json.loads(line) for line in stream.getvalue().splitlines()]
@@ -122,7 +122,7 @@ def test_json_configuration_applies_to_the_process(monkeypatch, capsys):
     monkeypatch.setenv("LOG_FORMAT", "json")
     try:
         log.configure_logging()
-        logging.getLogger("etl.essai").info("en JSON")
+        logging.getLogger("etl.trial").info("en JSON")
         out = capsys.readouterr().out.strip().splitlines()
         assert json.loads(out[-1])["message"] == "en JSON"
     finally:

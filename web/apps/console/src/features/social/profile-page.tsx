@@ -17,14 +17,14 @@ import { socialFailureMessage } from './social-messages';
 import { asSocialType, followingQuery, socialKeys, unfollow, type SocialResourceType } from './social-api';
 
 /**
- * Le profil de l'utilisateur courant (volet social, #52) — `/$tenant/me`, entrées « Profil » et
- * « Abonnements » du menu utilisateur :
- *   - **Mon fil** : `GET /activities?resource_type=user&resource_id=<moi>` — mes gestes ET l'activité
- *     de ce que je suis (`SocialManager` : la timeline d'un utilisateur se calcule) ;
- *   - **Abonnements** : `GET /users/{moi}/following`, avec « Ne plus suivre » par ligne.
+ * The current user's profile (social panel, #52) — `/$tenant/me`, "Profile" and
+ * "Following" entries of the user menu:
+ *   - **My feed**: `GET /activities?resource_type=user&resource_id=<me>` — my actions AND the activity
+ *     of what I follow (`SocialManager`: a user's timeline is computed);
+ *   - **Following**: `GET /users/{me}/following`, with "Unfollow" per row.
  *
- * L'utilisateur vient de `GET /me` : on ne lit jamais le profil d'un autre ici (le contrat le
- * permettrait sous `/user/read`, ce n'est pas l'objet de l'écran).
+ * The user comes from `GET /me`: we never read someone else's profile here (the contract would
+ * allow it under `/user/read`, that is not the purpose of the screen).
  */
 
 export function ProfilePage({
@@ -53,7 +53,7 @@ export function ProfilePage({
       content: () => <Following tenantId={tenantId} userId={userId} />,
     },
     {
-      // ADR 0114 (KG2e) : ce qu'un poste doit savoir pour obtenir un ticket du KDC géré par le SSO.
+      // ADR 0114 (KG2e): what a workstation must know to obtain a ticket from the managed KDC through SSO.
       id: 'kerberos',
       label: t('social.profile.tabs.kerberos'),
       content: () => <KerberosMemberCard tenantId={tenantId} />,
@@ -79,7 +79,10 @@ export function ProfilePage({
 
 type FollowedRef = { id: string; type?: string };
 
-/** Le nom d'une ressource suivie, et son écran quand on sait l'atteindre. Jamais inventé : à défaut, l'id. */
+/**
+ * The name of a followed resource, and its screen when we know how to reach it. Never made up: failing that,
+ * the id.
+ */
 function FollowedName({ tenantId, item }: { tenantId: string; item: FollowedRef }) {
   const type = asSocialType(item.type);
   const projects = useQuery({ ...projectsQuery(tenantId), enabled: type === 'project' });
@@ -131,7 +134,7 @@ function Unfollow({ tenantId, userId, item }: { tenantId: string; userId: string
     },
     onError: (error) => toast.error(socialFailureMessage(t, error, 'follow')),
   });
-  // Un type inconnu de la console n'a pas de route de désabonnement connue : pas de geste.
+  // A type unknown to the console has no known unfollow route: no action.
   if (!type) return null;
   return (
     <Button

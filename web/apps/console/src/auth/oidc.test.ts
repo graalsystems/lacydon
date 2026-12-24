@@ -11,50 +11,50 @@ describe('configuration OIDC', () => {
     resetRuntimeEnv();
   });
 
-  it('pointe sur le realm du tenant, avec le client public graal-ui', () => {
+  it('points to the tenant realm, with the public client graal-ui', () => {
     const settings = oidcSettings('energie-demo');
     expect(settings.authority).toBe('http://localhost:8089/realms/energie-demo');
     expect(settings.client_id).toBe('graal-ui');
     expect(settings.response_type).toBe('code');
   });
 
-  it('sépare redirect_uri et silent_redirect_uri', () => {
-    // Sans cette séparation, l'iframe de renouvellement silencieux consomme une seconde fois
-    // le code PKCE de la connexion interactive (« Code already used »).
+  it('separates redirect_uri and silent_redirect_uri', () => {
+    // Without this separation, the silent renewal iframe consumes a second time
+    // the PKCE code of the interactive sign-in ("Code already used").
     const settings = oidcSettings('energie-demo');
     expect(settings.redirect_uri).toMatch(/\/callback$/);
     expect(settings.silent_redirect_uri).toMatch(/\/silent-callback$/);
     expect(settings.redirect_uri).not.toBe(settings.silent_redirect_uri);
   });
 
-  it('renouvelle en silence et ne persiste rien au-delà de l’onglet', () => {
+  it('renews silently and persists nothing beyond the tab', () => {
     const settings = oidcSettings('energie-demo');
     expect(settings.automaticSilentRenew).toBe(true);
-    // sessionStorage : les jetons meurent avec l'onglet.
-    settings.userStore?.set('sonde', 'valeur');
-    expect(window.sessionStorage.getItem('oidc.sonde')).toBe('valeur');
+    // sessionStorage: tokens die with the tab.
+    settings.userStore?.set('probe', 'value');
+    expect(window.sessionStorage.getItem('oidc.probe')).toBe('value');
     expect(window.localStorage.length).toBe(0);
   });
 
-  it('garde un UserManager par realm, et un seul', () => {
+  it('keeps one UserManager per realm, and only one', () => {
     const first = userManagerFor('energie-demo');
     expect(userManagerFor('energie-demo')).toBe(first);
-    expect(userManagerFor('collectivite-nord')).not.toBe(first);
+    expect(userManagerFor('northern-council')).not.toBe(first);
   });
 
-  it('n’ouvre pas d’iframe prompt=none sans jeton de rafraîchissement', async () => {
-    // L'iframe vers Keycloak est refusée par la CSP de la console : la tenter coûtait deux erreurs en
-    // console et ~10 s d'attente avant /login, pour un tenant sans session (dev, 2026-11-08).
+  it('does not open a prompt=none iframe without a refresh token', async () => {
+    // The iframe to Keycloak is refused by the console CSP: attempting it cost two console errors
+    // and ~10 s of waiting before /login, for a tenant without a session (dev, 2026-11-08).
     window.__GRAAL_ENV__ = { oidcBaseUrl: 'http://localhost:8089/', oidcClientId: 'graal-ui', auth: 'oidc' };
     resetRuntimeEnv();
-    const manager = userManagerFor('operateur');
+    const manager = userManagerFor('operator');
     const silent = vi.spyOn(manager, 'signinSilent').mockResolvedValue(null);
     const getUser = vi.spyOn(manager, 'getUser').mockResolvedValue(null);
-    await expect(authProvider().renew('operateur', 'operateur')).resolves.toBeNull();
+    await expect(authProvider().renew('operator', 'operator')).resolves.toBeNull();
     expect(silent).not.toHaveBeenCalled();
 
     getUser.mockResolvedValue({ refresh_token: 'r' } as Awaited<ReturnType<typeof manager.getUser>>);
-    await authProvider().renew('operateur', 'operateur');
+    await authProvider().renew('operator', 'operator');
     expect(silent).toHaveBeenCalledOnce();
   });
 });

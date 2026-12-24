@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Le serveur de noyau d'une SESSION graal (ADR 0042 §5) : un noyau Jupyter (ipykernel) vivant, piloté
-par HTTP par graal-api, et par lui seul.
+"""The kernel server of a graal SESSION (ADR 0042 §5): a live Jupyter (ipykernel) kernel, driven
+over HTTP by graal-api, and by it alone.
 
-Lancé dans l'image jupyter de la plateforme, comme pod d'un espace de travail de type `kernel`
-(Deployment, Service et NetworkPolicy de l'ADR 0028 : entrée depuis les pods de graal-api seulement).
-Chaque requête porte `Authorization: token <identifiant dérivé de l'espace>` (GRAAL_KERNEL_TOKEN, le
-même mécanisme que JUPYTER_TOKEN d'un espace jupyter) ; sans lui, 403.
+Launched in the platform's jupyter image, as the pod of a workspace of type `kernel`
+(Deployment, Service and NetworkPolicy of ADR 0028: ingress from graal-api pods only).
+Each request carries `Authorization: token <credential derived from the workspace>` (GRAAL_KERNEL_TOKEN, the
+same mechanism as a jupyter workspace's JUPYTER_TOKEN); without it, 403.
 
-  GET  /health      l'état du noyau (sans corps sensible)
+  GET  /health      the kernel's state (no sensitive body)
   POST /execute     {"code": "...", "timeout_seconds": 60} -> {"status", "execution_count", "outputs", "duration_ms"}
-  POST /interrupt   interrompt la cellule en cours
-  POST /restart     redémarre le noyau (l'état est perdu)
+  POST /interrupt   interrupts the running cell
+  POST /restart     restarts the kernel (state is lost)
 
-Une cellule à la fois (verrou) : l'ordre des cellules est celui des appels, comme dans un notebook.
-Sorties bornées : 1 Mio de texte par cellule, au-delà « … ».
-Bibliothèque standard + jupyter_client seulement (présents dans l'image) : rien à installer.
+One cell at a time (lock): the order of cells is that of the calls, as in a notebook.
+Bounded outputs: 1 MiB of text per cell, beyond that "…".
+Standard library + jupyter_client only (present in the image): nothing to install.
 """
 import hmac
 import json
@@ -36,7 +36,7 @@ MAX_TEXT = 1024 * 1024
 KEPT_MIME = ("text/plain", "text/html", "text/markdown", "image/png", "image/svg+xml", "application/json")
 
 if len(TOKEN) < 16:
-    sys.exit("GRAAL_KERNEL_TOKEN absent ou trop court : le serveur de noyau refuse de démarrer")
+    sys.exit("GRAAL_KERNEL_TOKEN missing or too short: the kernel server refuses to start")
 
 os.makedirs(WORKDIR, exist_ok=True)
 lock = threading.Lock()
@@ -106,7 +106,7 @@ def execute(code, timeout):
 class Handler(BaseHTTPRequestHandler):
     server_version = "graal-kernel"
 
-    def log_message(self, fmt, *args):  # une ligne par requête, jamais le corps (le code de l'utilisateur)
+    def log_message(self, fmt, *args):  # one line per request, never the body (the user's code)
         sys.stderr.write("%s %s\n" % (self.command, self.path))
 
     def reply(self, status, body):
@@ -162,5 +162,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     start()
-    print("graal-kernel : noyau %s prêt, port %d" % (KERNEL, PORT), flush=True)
+    print("graal-kernel: kernel %s ready, port %d" % (KERNEL, PORT), flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

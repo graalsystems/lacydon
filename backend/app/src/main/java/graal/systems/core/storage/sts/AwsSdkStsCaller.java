@@ -23,14 +23,16 @@ import java.net.URI;
 import java.time.Duration;
 
 /**
- * {@code AssumeRole} par le SDK AWS v2, endpoint remplacé ([ADR 0101]) : Ceph RGW (dev, prod) ou MinIO (k3d, poste,
- * installation autonome). AUCUNE reprise dans le SDK — {@link RunStorageCredentials} les borne lui-même — et des
- * délais courts : un STS lent échoue vite plutôt que d'occuper une place du plafond.
+ * {@code AssumeRole} through the AWS SDK v2, endpoint overridden ([ADR 0101]): Ceph RGW (dev, prod) or MinIO
+ * (k3d,
+ * workstation, standalone installation). NO retry in the SDK — {@link RunStorageCredentials} bounds them itself
+ * — and
+ * short timeouts: a slow STS fails fast rather than occupying a slot under the ceiling.
  */
 public class AwsSdkStsCaller implements StsCaller {
 
     private final StsClient client;
-    /** RGW exige une ARN de rôle ; MinIO n'en veut pas (droits = ceux de l'appelant ∩ la session) : vide = non envoyée. */
+    /** RGW requires a role ARN; MinIO wants none (permissions = the caller's ∩ the session): empty = not sent. */
     private final String roleArn;
 
     public AwsSdkStsCaller(StsSettings settings) {
@@ -58,12 +60,12 @@ public class AwsSdkStsCaller implements StsCaller {
         } catch (AwsServiceException e) {
             throw classify(e.statusCode(), e.awsErrorDetails() == null ? null : e.awsErrorDetails().errorCode());
         } catch (SdkException e) {
-            // Réseau, délai, réponse illisible : une panne. Jamais le message (il peut citer l'URL signée).
+            // Network, timeout, unreadable response: an outage. Never the message (it may quote the signed URL).
             throw new RunStorageCredentialsException(RunStorageCredentialsException.Reason.UNAVAILABLE, e.getClass().getSimpleName());
         }
     }
 
-    /** 429, 5xx et {@code Throttling}/{@code SlowDown} : panne transitoire ; tout autre 4xx : refus (configuration). */
+    /** 429, 5xx and {@code Throttling}/{@code SlowDown}: transient outage; any other 4xx: refusal (configuration). */
     static RunStorageCredentialsException classify(int status, String code) {
         if (status == 429 || "Throttling".equals(code) || "SlowDown".equals(code)) {
             return new RunStorageCredentialsException(RunStorageCredentialsException.Reason.THROTTLED, "the STS throttles (" + status + ")");

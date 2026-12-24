@@ -90,7 +90,7 @@ public class CodeHandlerTests extends BaseHandlerTests {
         WebTestClient.ResponseSpec actions = this.webTestClient
                 .post()
                 .uri(getBase() + "/code?download&source=sas&destination=beam")
-                // Le contrat : corps multipart, le code source en partie fichier (fix/lowcode-definition).
+                // The contract: multipart body, the source code as a file part (fix/lowcode-definition).
                 .body(BodyInserters.fromMultipartData(source()))
                 .exchange();
 

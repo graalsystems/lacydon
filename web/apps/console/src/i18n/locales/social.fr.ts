@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Textes des volets du 2026-10-06 (français, langue de référence) : le volet social (#52, clé
- * `social`) et la galerie de gabarits low-code avec « Vérifier » (#54, clé `gallery`). Branchés
- * dans `fr.ts` ; `social.en.ts` porte exactement les mêmes clés (typage + `i18n.test.ts`).
+ * Texts of the 2026-10-06 panels (French, reference language): the social panel (#52, key
+ * `social`) and the low-code template gallery with "Vérifier" (#54, key `gallery`). Plugged
+ * into `fr.ts`; `social.en.ts` carries exactly the same keys (typing + `i18n.test.ts`).
  */
 export const socialFr = {
   page: {

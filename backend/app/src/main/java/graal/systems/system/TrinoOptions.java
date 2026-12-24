@@ -21,6 +21,6 @@ public class TrinoOptions extends ManagedDataWarehouseOptions {
     private String workerInstanceType;
     private Map<String, String> conf;
     private Integer numberWorkers = 1;
-    /** Moteur DÉDIÉ seulement : le catalogue {@code hive} en lecture seule (ADR 0106, lot H2c). */
+    /** DEDICATED engine only: the {@code hive} catalog, read-only (ADR 0106, lot H2c). */
     private HiveCatalog hiveCatalog;
 }

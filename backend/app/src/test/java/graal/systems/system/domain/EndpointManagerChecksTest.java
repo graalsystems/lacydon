@@ -21,7 +21,7 @@ import java.util.function.Consumer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Les contrôles d'un endpoint de serving (F7.4, ADR 0063), avant le cluster et avant toute écriture. */
+/** The checks of a serving endpoint (F7.4, ADR 0063), before the cluster and before any write. */
 class EndpointManagerChecksTest {
 
     private static Project project() {
@@ -57,7 +57,7 @@ class EndpointManagerChecksTest {
     }
 
     @Test
-    @DisplayName("création : chaque champ requis, les répliques de 0 à 10, le modèle du projet de l'endpoint")
+    @DisplayName("creation: every field required, replicas from 0 to 10, the model from the endpoint's project")
     void creationChecks() {
         assertThat(code(EndpointManager.checkCreation(project(), valid()))).isNull();
         assertThat(code(EndpointManager.checkCreation(project(), with(e -> e.setReplicas(0))))).isNull();
@@ -68,23 +68,23 @@ class EndpointManagerChecksTest {
         }
         assertThat(code(EndpointManager.checkCreation(project(), with(e -> e.setReplicas(11))))).isEqualTo("WRONG_TYPE_PARAMETER");
         assertThat(code(EndpointManager.checkCreation(project(), with(e -> e.setReplicas(-1))))).isEqualTo("WRONG_TYPE_PARAMETER");
-        // `p10.x` ne commence pas par `p1.` : le préfixe inclut le point.
+        // `p10.x` does not start with `p1.`: the prefix includes the dot.
         assertThat(code(EndpointManager.checkCreation(project(), with(e -> e.setModelId("p10.prevision"))))).isEqualTo("ENDPOINT_INVALID");
-        assertThat(code(EndpointManager.checkCreation(project(), with(e -> e.setModelId("autre.prevision"))))).isEqualTo("ENDPOINT_INVALID");
+        assertThat(code(EndpointManager.checkCreation(project(), with(e -> e.setModelId("other.prevision"))))).isEqualTo("ENDPOINT_INVALID");
     }
 
     @Test
-    @DisplayName("modification : modèle, version, type, infrastructure et type d'instance immuables ; répliques de 0 à 10")
+    @DisplayName("update: model, version, type, infrastructure and instance type immutable; replicas from 0 to 10")
     void updateChecks() {
         Endpoint old = with(e -> e.setReplicas(1));
         assertThat(code(EndpointManager.checkUpdate(old, with(e -> e.setReplicas(0))))).isNull();
         assertThat(code(EndpointManager.checkUpdate(old, with(e -> {
             e.setReplicas(3);
-            e.setName("renomme");
+            e.setName("renamed");
             e.setDescription("ok");
         })))).isNull();
-        for (Consumer<Endpoint> change : java.util.List.<Consumer<Endpoint>>of(e -> e.setModelId("p1.autre"), e -> e.setModelVersion("4"),
-                e -> e.setType("sklearn"), e -> e.setInfrastructureId("autre"), e -> e.setInstanceType("large"))) {
+        for (Consumer<Endpoint> change : java.util.List.<Consumer<Endpoint>>of(e -> e.setModelId("p1.other"), e -> e.setModelVersion("4"),
+                e -> e.setType("sklearn"), e -> e.setInfrastructureId("other"), e -> e.setInstanceType("large"))) {
             Endpoint changed = with(change.andThen(e -> e.setReplicas(1)));
             assertThat(code(EndpointManager.checkUpdate(old, changed))).isEqualTo("ENDPOINT_INVALID");
         }

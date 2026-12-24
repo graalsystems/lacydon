@@ -8,11 +8,11 @@ import { UsagePanel } from '@/features/usage/usage-panel';
 import { asMetricWindow, METRIC_WINDOWS, type MetricWindow } from './metric-window';
 
 /**
- * Métriques d'un projet (porting README #28, legacy `project/metrics` — un écran VIDE dans
- * l'ancienne console, sans aucun appel). Ici les séries CPU et mémoire de
- * `GET /projects/{id}/metrics?metric=cpu|memory&from&to` (`getMetricsForProject`, ADR 0053) : la
- * somme des pods portant le label du projet, c'est-à-dire ses runs. Lecture gardée par le droit de
- * lire le projet, comme au backend (`ProjectManager#findProjectById`).
+ * Metrics of a project (README porting #28, legacy `project/metrics` — an EMPTY screen in
+ * the old console, without any call). Here, the CPU and memory series of
+ * `GET /projects/{id}/metrics?metric=cpu|memory&from&to` (`getMetricsForProject`, ADR 0053): the
+ * sum of the pods carrying the project label, that is, its runs. Read guarded by the permission to
+ * read the project, as in the backend (`ProjectManager#findProjectById`).
  */
 export function ProjectMetricsPage({
   tenantId,

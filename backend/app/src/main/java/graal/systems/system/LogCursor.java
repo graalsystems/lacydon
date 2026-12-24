@@ -13,18 +13,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Curseur du journal d'un run : où en est le lecteur, <strong>source par source</strong>.
+ * Cursor of a run's log: where the reader is, <strong>source by source</strong>.
  *
- * <p>L'ancien curseur était un seul horodatage commun à tous les pods, comparé en strict
- * {@code isAfter} : deux lignes de même horodatage, ou un pod qui écrivait plus tard qu'un autre,
- * étaient perdues. Ici, chaque source garde l'horodatage de sa dernière ligne livrée et le
- * <em>rang</em> à cet horodatage (combien de lignes de cette seconde exacte ont déjà été livrées) :
- * une ligne est nouvelle si elle est plus récente, ou de même horodatage et de rang supérieur.
+ * <p>The old cursor was a single timestamp common to all pods, compared with a strict
+ * {@code isAfter}: two lines with the same timestamp, or a pod writing later than another,
+ * were lost. Here, each source keeps the timestamp of its last delivered line and the
+ * <em>rank</em> at this timestamp (how many lines of that exact second have already been delivered):
+ * a line is new if it is more recent, or has the same timestamp and a higher rank.
  *
- * <p>Format opaque : {@code v2.} puis Base64url de lignes {@code source\tinstant\trang}. L'ancien
- * format (Base64 d'une date ISO) reste lu, avec son ancienne sémantique. Au-delà de
- * {@link #MAX_ENCODED} caractères, les positions se replient sur la plus ancienne (source
- * {@code *}, rang 0) : on peut alors relire des doublons, jamais perdre une ligne.
+ * <p>Opaque format: {@code v2.} then Base64url of {@code source\tinstant\trang} lines. The old
+ * format (Base64 of an ISO date) is still read, with its old semantics. Beyond
+ * {@link #MAX_ENCODED} characters, the positions fall back to the oldest one (source
+ * {@code *}, rank 0): duplicates may then be re-read, never a line lost.
  */
 public final class LogCursor {
 
@@ -32,12 +32,12 @@ public final class LogCursor {
     static final String ANY = "*";
     static final int MAX_ENCODED = 2048;
 
-    /** Horodatage et rang de la prochaine ligne attendue à cet horodatage. */
+    /** Timestamp and rank of the next line expected at this timestamp. */
     public record Position(Instant at, int rank) {
     }
 
     private final Map<String, Position> positions;
-    /** Ancien curseur : un horodatage commun, strictement après. */
+    /** Old cursor: a common timestamp, strictly after. */
     private final Instant legacy;
 
     private LogCursor(Map<String, Position> positions, Instant legacy) {
@@ -49,7 +49,7 @@ public final class LogCursor {
         return new LogCursor(Map.of(), null);
     }
 
-    /** Un curseur illisible lève {@link IllegalArgumentException} : c'est une erreur de l'appelant. */
+    /** An unreadable cursor raises {@link IllegalArgumentException}: it is a caller error. */
     public static LogCursor parse(String raw) {
         if (raw == null || raw.isBlank()) {
             return start();
@@ -66,7 +66,7 @@ public final class LogCursor {
             }
             String[] parts = line.split("\t");
             if (parts.length != 3) {
-                throw new IllegalArgumentException("curseur de journal illisible");
+                throw new IllegalArgumentException("unreadable log cursor");
             }
             positions.put(parts[0], new Position(Instant.parse(parts[1]), Integer.parseInt(parts[2])));
         }
@@ -74,8 +74,8 @@ public final class LogCursor {
     }
 
     /**
-     * Depuis quand lire une source (le {@code sinceTime} de Kubernetes est à la seconde : on arrondit
-     * en dessous et {@link #accepts} filtre le reste). {@code null} : depuis le début du run.
+     * Since when to read a source (Kubernetes' {@code sinceTime} is to the second: we round
+     * down and {@link #accepts} filters the rest). {@code null}: since the start of the run.
      */
     public Instant since(String source) {
         if (legacy != null) {
@@ -85,7 +85,7 @@ public final class LogCursor {
         return position == null ? null : position.at().truncatedTo(ChronoUnit.SECONDS);
     }
 
-    /** {@code rank} : rang de la ligne parmi celles de la même source et du même horodatage exact. */
+    /** {@code rank}: rank of the line among those of the same source and exact same timestamp. */
     public boolean accepts(String source, Instant at, int rank) {
         if (legacy != null) {
             return at.isAfter(legacy);
@@ -98,7 +98,7 @@ public final class LogCursor {
         return order > 0 || (order == 0 && rank >= position.rank());
     }
 
-    /** Le curseur après livraison de {@code delivered} (triées par horodatage dans chaque source). */
+    /** The cursor after delivery of {@code delivered} (sorted by timestamp within each source). */
     public LogCursor advance(List<LogEntry> delivered) {
         if (delivered.isEmpty()) {
             return this;
@@ -110,7 +110,7 @@ public final class LogCursor {
             next.put(entry.getSource(), new Position(entry.getAt(), rank));
         }
         if (legacy != null) {
-            // Les sources muettes depuis l'ancien curseur repartent de lui, en inclusif : rien de perdu.
+            // The sources silent since the old cursor restart from it, inclusively: nothing lost.
             next.putIfAbsent(ANY, new Position(legacy, 0));
         }
         return new LogCursor(Collections.unmodifiableMap(next), null);

@@ -1,9 +1,9 @@
 /* graal-corpus
    exit: 0
    tables: WORK.AC
-   log: compilée depuis la bibliothèque d'autocall
-   log: SYSGET : la variable d'environnement GRAAL_CORPUS_ABSENTE n'existe pas
-   construct: OPTIONS SASAUTOS= / MAUTOSOURCE (autocall), %SYSGET et SYSGET()
+   log: compiled from the autocall library
+   log: SYSGET: the environment variable GRAAL_CORPUS_ABSENTE does not exist
+   construct: OPTIONS SASAUTOS= / MAUTOSOURCE (autocall), %SYSGET and SYSGET()
 */
 options mautosource sasautos=('macros' sasautos);
 %let absente = %sysget(GRAAL_CORPUS_ABSENTE);

@@ -25,18 +25,19 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Les routes de l'edge (protocole v1 §7) :
+ * The edge routes (protocol v1 §7):
  * <ul>
- *   <li>{@code POST /api/v1/edge/enroll} — PUBLIQUE, corps et débit bornés comme {@code POST /devices}
- *       ({@code DeviceRegistrationBodyLimit}, {@code DeviceRegistrationRateLimit}) ;</li>
- *   <li>{@code GET /api/v1/edge/keys} et {@code GET /api/v1/edge/install.sh} — publiques, sans secret ;</li>
- *   <li>{@code POST /internal/edge/broker/{user,vhost,resource,topic}} — INTERNE : le contrat de
- *       {@code rabbitmq_auth_backend_http}. Hors contrat {@code /api/v1}. Refusée (404) dès qu'elle arrive
- *       par l'Ingress, reconnu à ses en-têtes de relais ({@code X-Real-IP}, que NGINX pose toujours,
- *       {@code X-Forwarded-For}, {@code Forwarded}) — la même garde que la façade Iceberg et les jetons de
- *       run du proxy MLflow ; l'Ingress la refuse aussi (chart, lot E3).</li>
+ *   <li>{@code POST /api/v1/edge/enroll} — PUBLIC, body and rate bounded like {@code POST /devices}
+ *       ({@code DeviceRegistrationBodyLimit}, {@code DeviceRegistrationRateLimit});</li>
+ *   <li>{@code GET /api/v1/edge/keys} and {@code GET /api/v1/edge/install.sh} — public, without secrets;</li>
+ *   <li>{@code POST /internal/edge/broker/{user,vhost,resource,topic}} — INTERNAL: the contract of
+ *       {@code rabbitmq_auth_backend_http}. Outside the {@code /api/v1} contract. Refused (404) as soon as it
+ *       arrives
+ *       through the Ingress, recognized by its forwarding headers ({@code X-Real-IP}, which NGINX always sets,
+ *       {@code X-Forwarded-For}, {@code Forwarded}) — the same guard as the Iceberg facade and the run
+ *       tokens of the MLflow proxy; the Ingress refuses it too (chart, lot E3).</li>
  * </ul>
- * Mode agent coupé : 501 {@code feature_disabled} (règle 2), et {@code deny} pour le broker.
+ * Agent mode disabled: 501 {@code feature_disabled} (rule 2), and {@code deny} for the broker.
  */
 @Slf4j
 public class EdgeHandler {
@@ -51,15 +52,15 @@ public class EdgeHandler {
     private final EdgeBrokerAuth broker;
     private final FreemarkerRenderer renderer;
     private final InstantFactory clock;
-    /** La liste signée, gardée moins de 5 min (§7) : une signature par minute, pas par requête. */
+    /** The signed list, kept less than 5 min (§7): one signature per minute, not per request. */
     private final java.util.concurrent.atomic.AtomicReference<SignedKeys> signedKeys = new java.util.concurrent.atomic.AtomicReference<>();
 
-    /** Un préfixe de registre inerte en shell et en sed : hôte[:port], chemin, `/` final facultatif. */
+    /** A registry prefix that is inert in shell and in sed: host[:port], path, optional trailing `/`. */
     static final Pattern SAFE_REGISTRY_PREFIX = Pattern.compile("[a-z0-9.-]+(:[0-9]{1,5})?(/[a-z0-9._-]+)*/?");
     /**
-     * Le projet public des runtimes ({@code graal.runtime.public-image-prefix}) : la politique locale par défaut
-     * d'un site ne laisse passer que lui. Vide (défaut, DP-1 2026-11-12 ; avant, le registre d'un exploitant écrit
-     * dans le gabarit) : `allowed_registries: []`, tout run refusé jusqu'à ce que le site nomme ses registres.
+     * The public project of the runtimes ({@code graal.runtime.public-image-prefix}): the default local policy
+     * of a site lets only it through. Empty (default, DP-1 2026-11-12; before, the registry of an operator written
+     * in the template): `allowed_registries: []`, every run refused until the site names its registries.
      */
     private String publicImagePrefix = "";
     static final java.time.Duration KEYS_CACHE = java.time.Duration.ofMinutes(1);
@@ -80,13 +81,13 @@ public class EdgeHandler {
     public void setPublicImagePrefix(String publicImagePrefix) {
         String prefix = publicImagePrefix == null ? "" : publicImagePrefix.strip();
         if (!prefix.isEmpty() && !SAFE_REGISTRY_PREFIX.matcher(prefix).matches()) {
-            log.warn("graal.runtime.public-image-prefix ignoré pour la politique des sites edge : préfixe mal formé");
+            log.warn("graal.runtime.public-image-prefix ignored for the policy of the edge sites: malformed prefix");
             prefix = "";
         }
         this.publicImagePrefix = prefix;
     }
 
-    /** La liste YAML en ligne des registres de la politique par défaut : {@code []} ou {@code ["<préfixe>"]}. */
+    /** The inline YAML list of the registries of the default policy: {@code []} or {@code ["<prefix>"]}. */
     String policyRegistries() {
         return this.publicImagePrefix.isEmpty() ? "[]" : "[\"" + this.publicImagePrefix + "\"]";
     }
@@ -114,8 +115,8 @@ public class EdgeHandler {
     }
 
     /**
-     * L'enveloppe §3 de la liste des clés (§3.1), plus le champ {@code keys} en clair (contrat additif,
-     * ignoré par l'agent). Recalculée au plus une fois par {@link #KEYS_CACHE}.
+     * The §3 envelope of the key list (§3.1), plus the {@code keys} field in clear text (additive contract,
+     * ignored by the agent). Recomputed at most once per {@link #KEYS_CACHE}.
      */
     String signedKeys() {
         java.time.Instant now = this.clock.now();
@@ -154,7 +155,7 @@ public class EdgeHandler {
                 .bodyValue(script);
     }
 
-    /** Arrivée par l'Ingress (en-têtes de relais) : la route interne n'existe pas pour l'extérieur. */
+    /** Arrived through the Ingress (forwarding headers): the internal route does not exist to the outside. */
     static boolean relayed(ServerRequest request) {
         HttpHeaders headers = request.headers().asHttpHeaders();
         return headers.containsHeader("X-Real-IP") || headers.containsHeader("X-Forwarded-For")
@@ -163,7 +164,7 @@ public class EdgeHandler {
 
     public Mono<ServerResponse> brokerDecision(ServerRequest request) {
         if (relayed(request)) {
-            log.warn("Edge broker : {} appelée À TRAVERS un relais (en-têtes X-Real-IP / X-Forwarded-*) — refusée", request.path());
+            log.warn("Edge broker: {} called THROUGH a relay (X-Real-IP / X-Forwarded-* headers) — refused", request.path());
             return ServerResponse.status(HttpStatus.NOT_FOUND).build();
         }
         String kind = request.pathVariable("kind");
@@ -182,7 +183,7 @@ public class EdgeHandler {
                 })
                 .flatMap(form -> this.broker.decide(kind, form))
                 .onErrorResume(e -> {
-                    log.warn("Edge broker : décision {} impossible ({}) — refus", kind, e.toString());
+                    log.warn("Edge broker: decision {} impossible ({}) — refused", kind, e.toString());
                     return Mono.just(false);
                 })
                 .flatMap(allowed -> text(allowed ? "allow" : "deny"));

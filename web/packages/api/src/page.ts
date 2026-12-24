@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Pagination du contrat (`common-v100.yaml#/components/schemas/Page`) : `total` est le nombre
- * total d'éléments et `pages` le nombre de pages.
+ * Contract pagination (`common-v100.yaml#/components/schemas/Page`): `total` is the total
+ * number of elements and `pages` the number of pages.
  *
- * Mesuré le 2026-09-25 sur `graal-api` (main 9578bd0) : le backend sérialisait **la page Spring
- * Data** telle quelle — `totalElements`, `totalPages`, `numberOfElements`, `pageable`, `empty` —
- * et non la forme du contrat (`GET /projects/{id}/jobs?page=0&size=5` → `{"content":[],…,
- * "totalElements":0,"totalPages":0}`), écart signalé dans `docs/handoff/J3-13.md`. La cause était
- * le module Jackson de Feign, dont les mixins écrasaient `PageMixin` : depuis le chantier C6
- * (2026-09-27), qui a retiré Feign, la page sort dans la forme du contrat (`total`, `pages`,
- * `content`), figée côté backend par `PageWireFormatTest`. Les deux formes restent acceptées ici,
- * pour une API d'avant C6.
+ * Measured on 2026-09-25 on `graal-api` (main 9578bd0): the backend serialized **the Spring
+ * Data page** as is — `totalElements`, `totalPages`, `numberOfElements`, `pageable`, `empty` —
+ * and not the contract shape (`GET /projects/{id}/jobs?page=0&size=5` → `{"content":[],…,
+ * "totalElements":0,"totalPages":0}`), a gap reported in `docs/handoff/J3-13.md`. The cause was
+ * Feign's Jackson module, whose mixins overwrote `PageMixin`: since workstream C6
+ * (2026-09-27), which removed Feign, the page comes out in the contract shape (`total`, `pages`,
+ * `content`), pinned on the backend side by `PageWireFormatTest`. Both shapes remain accepted here,
+ * for an API from before C6.
  *
- * Certaines listes du contrat sont des **tableaux nus** (`GET /projects`, `GET /roles`…) : elles
- * se normalisent aussi, en une page unique — un écran de liste n'a pas à savoir laquelle il lit.
+ * Some lists of the contract are **bare arrays** (`GET /projects`, `GET /roles`…): they are
+ * normalized too, into a single page — a list screen does not have to know which one it reads.
  */
 export type SpringPage<T> = {
   content: T[];
@@ -21,7 +21,7 @@ export type SpringPage<T> = {
   size: number;
   total?: number;
   pages?: number;
-  /** Forme Spring Data, celle qu'émettait le backend avant le chantier C6. */
+  /** Spring Data shape, the one the backend emitted before workstream C6. */
   totalElements?: number;
   totalPages?: number;
   numberOfElements?: number;
@@ -33,7 +33,7 @@ export type PageParams = { page?: number; size?: number; sort?: string[] };
 
 export type NormalizedPage<T> = { items: T[]; total: number; page: number; size: number; pages: number };
 
-/** Normalise une réponse paginée du contrat (ou un tableau nu) vers la forme attendue par les patterns de liste. */
+/** Normalizes a paginated response of the contract (or a bare array) into the shape expected by the list patterns. */
 export function toPage<T>(payload: SpringPage<T> | T[]): NormalizedPage<T> {
   if (Array.isArray(payload)) {
     return { items: payload, total: payload.length, page: 0, size: payload.length, pages: 1 };
@@ -51,10 +51,10 @@ export function toPage<T>(payload: SpringPage<T> | T[]): NormalizedPage<T> {
 }
 
 /**
- * Lit TOUTES les pages d'une liste paginée du contrat (`GET /streams`, 2026-10-30) pour un écran qui cherche et trie
- * côté client : la première page dit combien il y en a (`pages`), les suivantes sont lues dans l'ordre. Borné à
- * `maxPages` (garde-fou contre une liste sans fin ; `total` dit alors combien existent). Une page vide arrête la
- * lecture (liste raccourcie entre deux appels). Un tableau nu est une page unique.
+ * Reads ALL the pages of a paginated list of the contract (`GET /streams`, 2026-10-30) for a screen that
+ * searches and sorts on the client side: the first page says how many there are (`pages`), the following ones
+ * are read in order. Bounded to `maxPages` (guardrail against an endless list; `total` then says how many
+ * exist). An empty page stops the reading (list shortened between two calls). A bare array is a single page.
  */
 export async function fetchAllPages<T>(
   fetchPage: (page: number) => Promise<SpringPage<T> | T[]>,

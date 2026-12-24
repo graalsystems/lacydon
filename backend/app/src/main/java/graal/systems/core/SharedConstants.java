@@ -17,24 +17,24 @@ public interface SharedConstants {
     String ADMIN_REALM_FULL = "realms/" + ADMIN_REALM;
 
     /**
-     * Alias du fournisseur d'identite pose par {@code graal-api} dans chaque realm tenant et qui
-     * pointe sur le realm plateforme. C'est lui, et lui seul, que Keycloak utilise dans
+     * Alias of the identity provider set by {@code graal-api} in each tenant realm, which
+     * points to the platform realm. It is this, and this alone, that Keycloak uses in
      * {@code /realms/<realm>/broker/<alias>/token}.
      *
-     * <p>S3 : le provisionnement creait l'alias {@code admin} avec le <em>nom d'affichage</em>
-     * {@code keycloak-admin}, et le resolveur d'authentification allait chercher
-     * {@code /broker/keycloak-admin/token}. Keycloak route sur l'alias, pas sur le nom
-     * d'affichage : l'appel repondait 404, silencieusement, et l'elevation « administrateur
-     * plateforme » dans un realm tenant n'a donc jamais pu fonctionner. Une seule constante
-     * desormais, citee des deux cotes.</p>
+     * <p>S3: provisioning created the alias {@code admin} with the <em>display name</em>
+     * {@code keycloak-admin}, and the authentication resolver went looking for
+     * {@code /broker/keycloak-admin/token}. Keycloak routes on the alias, not on the display
+     * name: the call answered 404, silently, and the "platform administrator" elevation
+     * in a tenant realm could therefore never work. A single constant
+     * now, quoted on both sides.</p>
      */
     String ADMIN_IDP_ALIAS = "admin";
 
     /**
-     * Role de realm pose par un mappeur d'IdP (« hardcoded role », FORCE a chaque connexion) sur tout
-     * utilisateur federe depuis le realm {@link #ADMIN_REALM} : il figure dans {@code realm_access.roles}
-     * du jeton du locataire. C'est un INDICE (un administrateur du locataire peut aussi l'attribuer a la
-     * main) ; la preuve reste l'echange de jeton du broker, cote serveur.
+     * Realm role set by an IdP mapper ("hardcoded role", FORCE on each login) on every
+     * user federated from the realm {@link #ADMIN_REALM}: it appears in {@code realm_access.roles}
+     * of the tenant token. It is a HINT (a tenant administrator can also assign it by
+     * hand); the proof remains the broker token exchange, on the server side.
      */
     String ADMIN_IDP_ROLE = "graal-platform-admin";
 }

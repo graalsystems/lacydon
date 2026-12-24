@@ -25,9 +25,10 @@ import tools.jackson.databind.JsonNode;
 import java.util.Map;
 
 /**
- * L'import Ranger (ADR 0105, lot H9) : {@link RangerTranslator} sous le droit d'écrire le projet, vérifié AVANT la
- * lecture du corps (comme l'import Oozie). Essai à blanc seulement : les propositions se posent par
- * {@code POST /assignments}, après relecture — un import ne donne jamais un droit d'office.
+ * The Ranger import (ADR 0105, lot H9): {@link RangerTranslator} under the permission to write the project,
+ * checked
+ * BEFORE the body is read (like the Oozie import). Dry run only: the proposals are set through
+ * {@code POST /assignments}, after review — an import never grants a permission automatically.
  */
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))

@@ -7,24 +7,25 @@
  #L%
 -->
 <#import "securitycontext.ftl" as securitycontext>
-<#-- Un magasin GÉRÉ OpenSearch (ADR 0120, lot 6 ; OpenSearchEngine, KubernetesDataStoreSchedulerAdapter) : UN StatefulSet de
-     `replicas` nœuds (1, ou 3 et plus) dans le namespace de l'infrastructure FIABLE et privée du locataire, image Harbor
-     `opensearchproject/opensearch:<version>` (uid 1000).
-     - TOUJOURS en mode cluster : seed hosts = le Service headless `${headlessName}` (publishNotReadyAddresses), premiers
-       gestionnaires = les trois premiers membres ; `podManagementPolicy: Parallel` (OrderedReady attendrait un quorum
-       qui ne vient jamais) ;
-     - init-container `config` (même image, racine en lecture seule) : configuration de l'image recopiée dans un emptyDir,
-       certificat sous config/graal-tls, utilisateurs internes (CONDENSÉS bcrypt du Secret `${secretName}`), rôles
-       graal_rw / graal_ro, opensearch.yml — script figé d'OpenSearchEngine, aucune valeur de l'utilisateur ;
-     - transport ${transportPort?c} et HTTP ${httpPort?c} en TLS sur le certificat AUTO-SIGNÉ du magasin (`${tlsSecretName}`),
-       autorité de lui-même ; nodes_dn = son sujet ;
-     - node.store.allow_mmap: false (vm.max_map_count hors d'atteinte sous PSA restricted) ; le bootstrap check nofile
-       (≥ 65535) dépend du LimitNOFILE de containerd sur les nœuds (non vérifié ici) ;
-     - sonde : /_plugins/_security/health, sans identifiant (mesuré : 200 sans compte, 401 ailleurs) ;
-     - PSA restricted : non-root (1000), toutes capacités retirées, seccomp RuntimeDefault, racine en LECTURE SEULE
-       (emptyDir : config, logs, /tmp ; mesuré sous Docker le 2026-11-14) ;
-     - volume `data` (PVC), politique `Retain` à la suppression ET à la mise à l'échelle.
-     Ni ServiceAccount, ni Ingress, ni ConfigMap. Labels et options libres de l'utilisateur NON rendus. -->
+<#-- A MANAGED OpenSearch data store (ADR 0120, lot 6; OpenSearchEngine, KubernetesDataStoreSchedulerAdapter): ONE
+     StatefulSet of `replicas` nodes (1, or 3 and more) in the namespace of the tenant's TRUSTED and private
+     infrastructure, Harbor image `opensearchproject/opensearch:<version>` (uid 1000).
+     - ALWAYS in cluster mode: seed hosts = the headless Service `${headlessName}` (publishNotReadyAddresses),
+       initial managers = the first three members; `podManagementPolicy: Parallel` (OrderedReady would wait
+       for a quorum that never comes);
+     - `config` init container (same image, read-only root): the image configuration copied into an emptyDir,
+       certificate under config/graal-tls, internal users (bcrypt DIGESTS from Secret `${secretName}`), roles
+       graal_rw / graal_ro, opensearch.yml — frozen OpenSearchEngine script, no user value;
+     - transport ${transportPort?c} and HTTP ${httpPort?c} in TLS on the data store's SELF-SIGNED certificate
+       (`${tlsSecretName}`), its own authority; nodes_dn = its subject;
+     - node.store.allow_mmap: false (vm.max_map_count out of reach under PSA restricted); the nofile
+       bootstrap check (≥ 65535) depends on containerd's LimitNOFILE on the nodes (not verified here);
+     - probe: /_plugins/_security/health, without credential (measured: 200 without an account, 401
+       elsewhere);
+     - PSA restricted: non-root (1000), all capabilities dropped, seccomp RuntimeDefault, READ-ONLY root
+       (emptyDir: config, logs, /tmp; measured under Docker on 2026-11-14);
+     - `data` volume (PVC), `Retain` policy on deletion AND on scaling.
+     No ServiceAccount, no Ingress, no ConfigMap. The user's labels and free options NOT rendered. -->
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -79,7 +80,7 @@ spec:
         - name: logs
           emptyDir:
             sizeLimit: 1Gi
-        <#-- 288 = 0440 ; le kubelet rend les fichiers root:fsGroup, lisibles par le moteur (uid 1000, groupe 1000). -->
+        <#-- 288 = 0440; the kubelet renders the files root:fsGroup, readable by the engine (uid 1000, group 1000). -->
         - name: tls
           secret:
             secretName: ${tlsSecretName}

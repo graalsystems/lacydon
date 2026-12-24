@@ -14,19 +14,19 @@ package graal.systems.system;
 import lombok.Data;
 
 /**
- * Les options d'un job de CONSTRUCTION d'image de runtime (type {@code runtime}). Ce chemin est
- * <strong>coupé</strong> en v1 (dette 53 de {@code backend/CLAUDE.md}, soldée le 2026-10-03) : il
- * faisait tourner dans {@code graal-run} un init-container {@code ubuntu:xenial} et l'exécuteur
- * {@code gcr.io/kaniko-project/executor:debug}, deux images hors du registre de la plateforme,
- * avec les identifiants du registre du locataire en ligne de commande. La classe reste pour lire
- * le contrat et les jobs déjà stockés ; toute création, mise à jour ou exécution d'un tel job, et
- * toute construction de runtime, répond <strong>501 {@code feature_disabled}</strong>
+ * The options of a runtime image BUILD job (type {@code runtime}). This path is
+ * <strong>cut off</strong> in v1 (debt 53 of {@code backend/CLAUDE.md}, settled on 2026-10-03): it
+ * ran in {@code graal-run} a {@code ubuntu:xenial} init container and the
+ * {@code gcr.io/kaniko-project/executor:debug} executor, two images from outside the platform registry,
+ * with the tenant's registry credentials on the command line. The class remains in order to read
+ * the contract and the jobs already stored; any creation, update or execution of such a job, and
+ * any runtime build, answers <strong>501 {@code feature_disabled}</strong>
  * ({@value #BUILD_FEATURE}).
  */
 @Data
 public class RuntimeOptions extends Options {
 
-    /** La fonction que nomme la réponse 501 d'une construction de runtime. */
+    /** The feature named by the 501 response of a runtime build. */
     public static final String BUILD_FEATURE = "runtime-build";
 
     private String script;

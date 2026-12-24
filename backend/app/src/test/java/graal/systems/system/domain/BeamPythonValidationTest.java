@@ -21,8 +21,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * §3.22 (2026-11-09) : le langage d'un job {@code beam}, validé à l'écriture ({@link JobManager#checkJvmFamily}).
- * Chaque refus est une {@link InternalException} nommée, rendue en 400 par le gestionnaire unique.
+ * §3.22 (2026-11-09): the language of a {@code beam} job, validated on write ({@link JobManager#checkJvmFamily}).
+ * Each refusal is an explicit {@link InternalException}, rendered as 400 by the single handler.
  */
 class BeamPythonValidationTest {
 
@@ -30,37 +30,37 @@ class BeamPythonValidationTest {
         BeamOptions beam = new BeamOptions();
         beam.setLanguage("python");
         beam.setInstanceType("s");
-        beam.setFile("pipelines/comptage.py");
+        beam.setFile("pipelines/count.py");
         return beam;
     }
 
     @Test
-    @DisplayName("python : file OU module suffit, sans main_library ; DirectRunner et FlinkRunner")
+    @DisplayName("python: file OR module is enough, without main_library; DirectRunner and FlinkRunner")
     void aPythonPipelineNeedsNoJar() {
         assertThatCode(() -> JobManager.checkJvmFamily(DistributedHiveSqoopValidationTest.TYPES, python())).doesNotThrowAnyException();
         BeamOptions module = python();
         module.setFile(null);
-        module.setModule("pipelines.comptage");
+        module.setModule("pipelines.count");
         module.setRunner("flink");
         module.setNumberTaskManagers(2);
         assertThatCode(() -> JobManager.checkJvmFamily(DistributedHiveSqoopValidationTest.TYPES, module)).doesNotThrowAnyException();
     }
 
     @Test
-    @DisplayName("python : ni file ni module, ou les deux → 400 nommé")
+    @DisplayName("python: neither file nor module, or both → explicit 400")
     void pythonNeedsExactlyOneEntryPoint() {
         BeamOptions none = python();
         none.setFile(" ");
         assertThatThrownBy(() -> JobManager.checkJvmFamily(DistributedHiveSqoopValidationTest.TYPES, none))
                 .isInstanceOf(InternalException.class).hasMessageContaining("file (ou module)");
         BeamOptions both = python();
-        both.setModule("pipelines.comptage");
+        both.setModule("pipelines.count");
         assertThatThrownBy(() -> JobManager.checkJvmFamily(DistributedHiveSqoopValidationTest.TYPES, both))
-                .isInstanceOf(InternalException.class).hasMessageContaining("pas les deux");
+                .isInstanceOf(InternalException.class).hasMessageContaining("not both");
     }
 
     @Test
-    @DisplayName("python : runner spark refusé (absent des images), langage inconnu refusé")
+    @DisplayName("python: spark runner refused (absent from the images), unknown language refused")
     void sparkRunnerAndUnknownLanguageAreRefused() {
         BeamOptions spark = python();
         spark.setRunner("spark");
@@ -73,7 +73,7 @@ class BeamPythonValidationTest {
     }
 
     @Test
-    @DisplayName("python : jar, classe et -D refusés ; module et fichier à forme fermée")
+    @DisplayName("python: jar, class and -D refused; module and file with a closed shape")
     void javaFieldsAndOddPathsAreRefused() {
         BeamOptions jar = python();
         jar.setMainLibrary(new FileLibrary());
@@ -97,7 +97,7 @@ class BeamPythonValidationTest {
     }
 
     @Test
-    @DisplayName("java (défaut) : main_library toujours exigé ; file et module refusés")
+    @DisplayName("java (default): main_library still required; file and module refused")
     void javaStaysAsBefore() {
         BeamOptions java = new BeamOptions();
         java.setInstanceType("s");

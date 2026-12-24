@@ -28,8 +28,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Lot L05 (F4.2) : le catalogue des types d'instance est GLOBAL, écrit par l'administrateur de la
- * plateforme seul, et un type qui sert encore ne se retire pas.
+ * Lot L05 (F4.2): the instance type catalog is GLOBAL, written by the platform administrator
+ * only, and a type still in use cannot be removed.
  */
 class InstanceTypeCatalogueTest {
 
@@ -44,7 +44,7 @@ class InstanceTypeCatalogueTest {
     }
 
     @Test
-    @DisplayName("hors administrateur de la plateforme : refusé AVANT de lire le corps, rien d'écrit")
+    @DisplayName("anyone but the platform administrator: refused BEFORE reading the body, nothing written")
     void onlyThePlatformAdministratorWrites() {
         when(this.rbac.isPlatformAdministrator()).thenReturn(Mono.just(false));
         boolean[] bodyRead = {false};
@@ -62,7 +62,7 @@ class InstanceTypeCatalogueTest {
     }
 
     @Test
-    @DisplayName("création : écrit un type valide ; un identifiant pris ou une taille absurde → 400 INSTANCE_TYPE_INVALID")
+    @DisplayName("creation: writes a valid type; an id already taken or an absurd size → 400 INSTANCE_TYPE_INVALID")
     void creation() {
         when(this.rbac.isPlatformAdministrator()).thenReturn(Mono.just(true));
         when(this.repository.findInstanceTypeById(any(), anyString())).thenReturn(Mono.empty());
@@ -85,7 +85,7 @@ class InstanceTypeCatalogueTest {
     }
 
     @Test
-    @DisplayName("suppression : un type nommé par un job, un run ou un espace → 400 INSTANCE_TYPE_IN_USE ; inconnu → 404")
+    @DisplayName("deletion: a type named by a job, a run or a workspace → 400 INSTANCE_TYPE_IN_USE; unknown → 404")
     void deletion() {
         when(this.rbac.isPlatformAdministrator()).thenReturn(Mono.just(true));
         when(this.repository.findInstanceTypeById(any(), anyString())).thenReturn(Mono.just(gpuType("Standard_GPU_X1_v1")));

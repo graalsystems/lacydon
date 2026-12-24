@@ -25,7 +25,7 @@ public abstract class EndpointMixin {
     private String deviceId;
     @JsonProperty("public_url")
     private String publicUrl;
-    // F7.4 (ADR 0063), additions NON_EMPTY : absentes du JSON d'un endpoint qui ne les porte pas.
+    // F7.4 (ADR 0063), NON_EMPTY additions: absent from the JSON of an endpoint that does not carry them.
     @JsonProperty("model_id")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String modelId;

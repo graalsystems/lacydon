@@ -43,9 +43,9 @@ import {
 } from './firewall-forms';
 
 /**
- * Garde des gestes : `/tenant/admin`, comme le backend (écritures depuis d40545fa, LECTURES depuis
- * ccfeabee). Un membre sans ce droit reçoit 403 dès la lecture : liste et détail rendent l'état
- * « accès refusé » traduit (`ResourceState`), l'administrateur de la plateforme garde sa vue.
+ * Guard of gestures: `/tenant/admin`, like the backend (writes since d40545fa, READS since
+ * ccfeabee). A member without this permission gets 403 from the read: list and detail render the
+ * translated "access denied" state (`ResourceState`), the platform administrator keeps their view.
  */
 const guard = (tenantId: string) => ({
   permission: '/tenant/admin',
@@ -64,7 +64,7 @@ function Direction({ type }: { type: string | undefined }) {
   );
 }
 
-/** Vérifier une adresse (`GET /firewall/rules/check/{ip}`) : réponse « autorisée » ou « refusée ». */
+/** Check an address (`GET /firewall/rules/check/{ip}`): answer "allowed" or "denied". */
 function IpCheck() {
   const { t } = useTranslation();
   const [verdict, setVerdict] = useState<{ ip: string; granted: boolean } | undefined>();
@@ -109,9 +109,9 @@ function IpCheck() {
 }
 
 /**
- * Pare-feu — règles du tenant (porting README #20–22). Revue du 27/09 : rien n'APPLIQUE ces règles
- * au trafic aujourd'hui ; l'écran le dit dans son en-tête, et la vérification d'une adresse
- * interroge la même logique que le backend.
+ * Firewall — tenant rules (porting README #20–22). 27/09 review: nothing APPLIES these rules
+ * to traffic today; the screen says so in its header, and the check of an address
+ * queries the same logic as the backend.
  */
 export function FirewallPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();

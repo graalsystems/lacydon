@@ -33,8 +33,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * ADR 0129 : la liaison automatique par adresse, sans réseau. Flux créé et complété s'il manque, fournisseur et mappeur
- * posés, RIEN écrit quand le realm est conforme, liaison retirée d'un fournisseur non déclaré — et rien supprimé.
+ * ADR 0129: automatic linking by address, without a network. Flow created and completed if missing, provider and
+ * mapper set, NOTHING written when the realm is compliant, link removed from an undeclared provider — and
+ * nothing deleted.
  */
 class KeycloakTrustedBrokerLoginTest {
 
@@ -98,7 +99,7 @@ class KeycloakTrustedBrokerLoginTest {
     }
 
     @Test
-    @DisplayName("realm vierge : flux créé (création si unique, PUIS liaison auto, toutes deux ALTERNATIVE), fournisseur et mappeur posés")
+    @DisplayName("blank realm: flow created (create if unique, THEN automatic linking, both ALTERNATIVE), provider and mapper set")
     void aBlankRealmGetsTheFlowAndTheProvider() {
         when(this.flows.getFlows()).thenReturn(List.of());
         List<AuthenticationExecutionInfoRepresentation> created = List.of(
@@ -131,7 +132,7 @@ class KeycloakTrustedBrokerLoginTest {
     }
 
     @Test
-    @DisplayName("conforme : aucune écriture (ni flux, ni exécution, ni fournisseur, ni mappeur), aucun changement rendu")
+    @DisplayName("compliant: no write (neither flow, nor execution, nor provider, nor mapper), no change reported")
     void aConformingRealmIsNotWritten() {
         conformingFlow();
         IdentityProviderResource sso = idp("sso", "keycloak-oidc", KeycloakTrustedBrokerLogin.FLOW, true, List.of(usernameMapper()));
@@ -151,7 +152,7 @@ class KeycloakTrustedBrokerLoginTest {
     }
 
     @Test
-    @DisplayName("une exigence dérivée (liaison auto passée à DISABLED à la main) est rétablie")
+    @DisplayName("a derived requirement (automatic linking set to DISABLED by hand) is restored")
     void aDriftedRequirementIsRestored() {
         conformingFlow();
         when(this.flows.getExecutions(KeycloakTrustedBrokerLogin.FLOW)).thenReturn(List.of(
@@ -166,10 +167,10 @@ class KeycloakTrustedBrokerLoginTest {
     }
 
     @Test
-    @DisplayName("un fournisseur qui relie sans être déclaré revient au flux par défaut, trustEmail faux — sauf si le tour est incomplet")
+    @DisplayName("a provider that links without being declared returns to the default flow, trustEmail false — unless the round is incomplete")
     void undeclaredLinkingIsRevoked() {
         conformingFlow();
-        IdentityProviderResource former = idp("ancien", "keycloak-oidc", KeycloakTrustedBrokerLogin.FLOW, true, List.of());
+        IdentityProviderResource former = idp("old", "keycloak-oidc", KeycloakTrustedBrokerLogin.FLOW, true, List.of());
 
         assertThat(KeycloakTrustedBrokerLogin.converge(this.realm, Set.of(), false)).isEmpty();
         verify(former, never()).update(any());
@@ -180,7 +181,7 @@ class KeycloakTrustedBrokerLoginTest {
         verify(former).update(updated.capture());
         assertThat(updated.getValue().isTrustEmail()).isFalse();
         assertThat(updated.getValue().getFirstBrokerLoginFlowAlias()).isEqualTo("first broker login");
-        assertThat(changes).singleElement().asString().contains("RETIRÉE");
+        assertThat(changes).singleElement().asString().contains("REMOVED");
         verify(this.providers, never()).create(any());
         verify(former, never()).remove();
         verify(this.flows, never()).deleteFlow(anyString());

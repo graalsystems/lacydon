@@ -21,12 +21,12 @@ import {
 import { DEFAULT_MODE, DEFAULT_THEME, isThemeId, type Mode, type ThemeId } from './themes';
 
 const STORAGE_KEY = 'graal.theme';
-/** Un favicon par thème : un seul aujourd'hui (graal-night), l'entrée d'une marque blanche demain. */
+/** One favicon per theme: only one today (graal-night), a white label's entry tomorrow. */
 const FAVICONS: Record<ThemeId, string> = { 'graal-night': faviconGraal };
 
-/** Ce qui est mémorisé : le thème et la PRÉFÉRENCE de mode (`system` compris). */
+/** What is saved: the theme and the mode PREFERENCE (`system` included). */
 type Stored = { theme: ThemeId; mode: ModePreference };
-/** Ce qui est appliqué : `mode` est toujours résolu (`dark` | `light`). */
+/** What is applied: `mode` is always resolved (`dark` | `light`). */
 type ThemeState = { theme: ThemeId; mode: Mode; preference: ModePreference };
 type ThemeContextValue = ThemeState & {
   setTheme: (theme: ThemeId) => void;
@@ -35,19 +35,19 @@ type ThemeContextValue = ThemeState & {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-/** Le thème posé sur <html> : celui du déploiement s'il y en a un (`deployment-theme.ts`), sinon le choix mémorisé. */
+/** The theme set on <html>: the deployment's if there is one (`deployment-theme.ts`), otherwise the saved choice. */
 const appliedThemeId = (theme: ThemeId): string => deploymentTheme()?.id ?? theme;
 
-/** Le mode quand rien n'est mémorisé : celui du thème de déploiement, sinon DEFAULT_MODE. */
+/** The mode when nothing is saved: the deployment theme's, otherwise DEFAULT_MODE. */
 const defaultMode = (): Mode => deploymentTheme()?.defaultMode ?? DEFAULT_MODE;
 
 function readStored(): Stored {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Record<string, unknown>;
     return {
-      // Un identifiant inconnu — `or`, `ultraviolet`, `signal`, les trois directions de J2 retirées
-      // le 2026-09-28, et `graal`, le thème Graphite remplacé par `graal-night` à l'adoption du design
-      // system — retombe sur le défaut, sans erreur : il est encore dans des navigateurs.
+      // An unknown identifier — `or`, `ultraviolet`, `signal`, the three J2 directions removed
+      // on 2026-09-28, and `graal`, the Graphite theme replaced by `graal-night` when the design
+      // system was adopted — falls back to the default, without error: it is still in some browsers.
       theme: isThemeId(raw['theme']) ? raw['theme'] : DEFAULT_THEME,
       mode: isModePreference(raw['mode']) ? raw['mode'] : defaultMode(),
     };
@@ -63,9 +63,9 @@ function setFavicon(theme: ThemeId) {
     link.rel = 'icon';
     document.head.append(link);
   }
-  // Le logo d'une marque (`applyBrandIcon`) prime sur l'icône du thème.
+  // A brand's logo (`applyBrandIcon`) takes precedence over the theme's icon.
   if (link.hasAttribute('data-brand-icon')) return;
-  // Le favicon d'un thème de déploiement remplace celui de graal-night.
+  // The favicon of a deployment theme replaces graal-night's.
   const deployed = deploymentTheme()?.favicon;
   if (deployed) {
     link.removeAttribute('type');
@@ -77,9 +77,9 @@ function setFavicon(theme: ThemeId) {
 }
 
 /**
- * Applique le thème mémorisé (ou DEFAULT_THEME / DEFAULT_MODE) AVANT le premier rendu.
- * Appelé une fois depuis main.tsx : `index.html` ne fige aucun thème, et le thème par défaut
- * reste un seul changement dans `src/theme/themes.ts`.
+ * Applies the saved theme (or DEFAULT_THEME / DEFAULT_MODE) BEFORE the first render.
+ * Called once from main.tsx: `index.html` hard-codes no theme, and the default theme
+ * remains a single change in `src/theme/themes.ts`.
  */
 export function applyStoredTheme(): ThemeState {
   const stored = readStored();
@@ -90,8 +90,8 @@ export function applyStoredTheme(): ThemeState {
 }
 
 /**
- * Thème (graal-night) × sombre / clair / système, appliqué sur <html data-theme data-mode> et
- * persisté (localStorage). La direction visuelle n'est plus un choix de l'utilisateur.
+ * Theme (graal-night) × dark / light / system, applied on <html data-theme data-mode> and
+ * persisted (localStorage). The visual direction is no longer a user choice.
  */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [stored, setStored] = useState<Stored>(readStored);
@@ -104,12 +104,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
     } catch {
-      // stockage indisponible (navigation privée) : thème non persisté
+      // storage unavailable (private browsing): theme not persisted
     }
   }, [stored, mode]);
 
-  // Mises à jour fonctionnelles : setTheme et setMode appelés dans le même commit
-  // ne s'écrasent pas l'un l'autre (le design lab pilote les deux depuis l'URL).
+  // Functional updates: setTheme and setMode called in the same commit
+  // do not overwrite each other (the design lab drives both from the URL).
   const value = useMemo<ThemeContextValue>(
     () => ({
       theme: stored.theme,
@@ -128,12 +128,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
 export function useTheme(): ThemeContextValue {
   const ctx = useContext(ThemeContext);
-  if (!ctx) throw new Error('useTheme doit être utilisé sous <ThemeProvider>.');
+  if (!ctx) throw new Error('useTheme must be used under <ThemeProvider>.');
   return ctx;
 }
 
-/** Le mode résolu, sans exiger le ThemeProvider (une coquille rendue seule, un test) : sombre sans lui. */
-// Même exception que `useTheme` : le hook vit avec le contexte qu'il lit.
+/** The resolved mode, without requiring the ThemeProvider (a shell rendered alone, a test): dark without it. */
+// Same exception as `useTheme`: the hook lives with the context it reads.
 // eslint-disable-next-line react-refresh/only-export-components
 export function useThemeMode(): Mode {
   return useContext(ThemeContext)?.mode ?? DEFAULT_MODE;

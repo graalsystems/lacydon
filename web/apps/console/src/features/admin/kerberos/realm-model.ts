@@ -3,22 +3,23 @@ import type { FormValues } from '@/components/patterns';
 import { REALM_ENCTYPES, type KerberosRealm, type KerberosRealmInput, type RealmEnctype } from './realm-api';
 
 /**
- * Logique pure de l'onglet « Realms » (ADR 0114, lot K2), testée par `realm-model.test.ts`. Les règles sont celles
- * du contrat (`KerberosRealm`) et du plan : le serveur reste le juge, la console refuse avant l'aller-retour ce qui
- * ne passera pas.
+ * Pure logic of the "Realms" tab (ADR 0114, lot K2), tested by `realm-model.test.ts`. The rules are those
+ * of the contract (`KerberosRealm`) and of the plan: the server remains the judge, the console refuses
+ * before the round trip what
+ * will not pass.
  */
 
-/** `Krb5Conf.REALM`, en majuscules (le contrat : « DNS labels in upper case »). */
+/** `Krb5Conf.REALM`, in capitals (the contract: "DNS labels in upper case"). */
 export const REALM_NAME = /^[A-Z0-9](?:[A-Z0-9._-]{0,252}[A-Z0-9])?$/u;
-/** `hôte` ou `hôte:port`, comme les KDC d'une connexion (`DataConnections`). */
+/** `host` or `host:port`, like the KDCs of a connection (`DataConnections`). */
 const HOST_PORT = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,252})(?::(\d{1,5}))?$/u;
-/** Un hôte, ou un suffixe DNS `.exemple.fr` (`[domain_realm]`). */
+/** A host, or a DNS suffix `.example.com` (`[domain_realm]`). */
 const DOMAIN = /^\.?[A-Za-z0-9](?:[A-Za-z0-9-]{0,62})(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}))*$/u;
 export const MAX_KDCS = 5;
-/** Plancher des durées : 5 min (plancher AD de 120 s + marge). */
+/** Floor of the durations: 5 min (AD floor of 120 s + margin). */
 export const MIN_LIFETIME = 300;
 
-/** Le nom d'un champ « chiffrement » du formulaire (un interrupteur par enctype du contrat). */
+/** The name of an "encryption" field of the form (one switch per enctype of the contract). */
 export const enctypeField = (enctype: RealmEnctype) => `enctype_${REALM_ENCTYPES.indexOf(enctype)}`;
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
@@ -32,7 +33,7 @@ const rows = (value: unknown): CapathRow[] =>
 const lifetime = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 
-/** Un nom refusé avant l'envoi : format, réservé à la plateforme, realm du KDC géré, déjà déclaré. */
+/** A name refused before sending: format, reserved to the platform, realm of the managed KDC, already declared. */
 export type RealmNameProblem = 'nameFormat' | 'nameReserved' | 'nameManaged' | 'nameTaken';
 
 export function realmNameProblem(
@@ -56,7 +57,7 @@ export const isDomainEntry = (value: string): boolean => DOMAIN.test(value);
 
 export type RealmIssue = { path: string; key: string; params?: Record<string, string | number> };
 
-/** Les refus du formulaire, chacun sous SON champ (`kerberosK2.realms.form.problems.<key>`). */
+/** The refusals of the form, each under ITS field (`kerberosK2.realms.form.problems.<key>`). */
 export function realmIssues(
   values: FormValues,
   context: { mode: 'create' | 'edit'; managedRealm?: string | undefined; declared?: readonly string[] },
@@ -102,7 +103,7 @@ export function realmIssues(
   return issues;
 }
 
-/** Les valeurs du formulaire : vide en création, celles du realm lu en édition. */
+/** The values of the form: empty on creation, those of the realm read on editing. */
 export function realmValues(realm?: KerberosRealm): FormValues {
   const enctypes = realm?.enctypes ?? [];
   return {
@@ -119,7 +120,7 @@ export function realmValues(realm?: KerberosRealm): FormValues {
   };
 }
 
-/** Les champs modifiables, de la forme du contrat ; un champ vide n'est pas émis (le défaut du serveur). */
+/** The modifiable fields, in the shape of the contract; an empty field is not emitted (the server default). */
 function realmFields(values: FormValues): Omit<KerberosRealmInput, 'name'> {
   const out: Omit<KerberosRealmInput, 'name'> = { kdcs: lines(values['kdcs']) };
   const enctypes = REALM_ENCTYPES.filter((enctype) => values[enctypeField(enctype)] === true);
@@ -157,8 +158,9 @@ const EDITABLE = [
 ] as const;
 
 /**
- * Édition : l'objet COMPLET (`toJsonPatch` compare à l'original) — les champs modifiables remplacés, un champ vidé
- * retiré, le nom (immuable) et les champs du serveur gardés.
+ * Editing: the COMPLETE object (`toJsonPatch` compares with the original) — modifiable fields replaced, an
+ * emptied field
+ * removed, the name (immutable) and the server fields kept.
  */
 export function toRealmEdit(realm: KerberosRealm, values: FormValues): KerberosRealm {
   const next: Record<string, unknown> = { ...realm };
@@ -166,7 +168,7 @@ export function toRealmEdit(realm: KerberosRealm, values: FormValues): KerberosR
   return { ...next, ...realmFields(values) } as KerberosRealm;
 }
 
-/** Une durée lisible : `36000` → `10 h`, `5400` → `1 h 30 min`, `300` → `5 min`, `45` → `45 s`. */
+/** A readable duration: `36000` → `10 h`, `5400` → `1 h 30 min`, `300` → `5 min`, `45` → `45 s`. */
 export function formatLifetime(seconds: number | undefined): string | undefined {
   if (seconds === undefined) return undefined;
   const hours = Math.floor(seconds / 3600);
@@ -178,9 +180,9 @@ export function formatLifetime(seconds: number | undefined): string | undefined 
   return parts.length > 0 ? parts.join(' ') : '0 s';
 }
 
-/** Les realms déclarés d'abord (par nom), le realm du KDC géré à la fin. */
+/** Declared realms first (by name), the realm of the managed KDC at the end. */
 export const realmSortValue = (realm: KerberosRealm) => `${realm.managed ? 1 : 0}:${realm.name ?? ''}`;
 
-/** Le realm du KDC géré, s'il est projeté dans la liste. */
+/** The realm of the managed KDC, if it is projected in the list. */
 export const managedRealmOf = (realms: readonly KerberosRealm[] | undefined) =>
   (realms ?? []).find((realm) => realm.managed === true);

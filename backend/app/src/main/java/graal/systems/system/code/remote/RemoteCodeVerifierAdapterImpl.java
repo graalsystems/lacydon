@@ -43,14 +43,14 @@ import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Appelle le service low-code pour valider un DAG.
+ * Calls the low-code service to validate a DAG.
  *
- * <p><strong>Aucune authentification.</strong> Le client OAuth2 {@code client_credentials} que
- * cette classe portait servait a joindre {@code code-api}, le microservice Java intermediaire du
- * legacy, retire du perimetre. Le service low-code, lui, est ClusterIP, sans route publique, et le
- * chart ne lui monte aucun secret : il n'a rien pour verifier un jeton
- * ({@code docs/adr/0009-lowcode-service-sans-etat.md}). Le filtre OAuth a donc ete retire plutot
- * que repointe — garder un jeton la ou personne ne le lit entretient l'illusion d'un controle.</p>
+ * <p><strong>No authentication.</strong> The OAuth2 {@code client_credentials} client that
+ * this class carried was used to reach {@code code-api}, the intermediate Java microservice of the
+ * legacy, removed from the scope. The low-code service is ClusterIP, with no public route, and the
+ * chart mounts no secret into it: it has nothing to verify a token with
+ * ({@code docs/adr/0009-lowcode-stateless-service.md}). The OAuth filter was therefore removed rather
+ * than repointed — keeping a token where nobody reads it maintains the illusion of a check.</p>
  */
 @Slf4j
 @Service
@@ -58,9 +58,9 @@ import java.util.concurrent.TimeUnit;
 public class RemoteCodeVerifierAdapterImpl implements CodeVerifierAdapter {
 
     /**
-     * {@code LOWCODE_URL}, la racine du service low-code — <strong>sans chemin</strong>
-     * ({@code http://<release>-lowcode-svc}). Le {@code /api/v1} du legacy appartenait a la
-     * gateway et au code-api, pas au service Python, qui n'a aucun {@code root_path}.
+     * {@code LOWCODE_URL}, the root of the low-code service — <strong>without a path</strong>
+     * ({@code http://<release>-lowcode-svc}). The legacy {@code /api/v1} belonged to the
+     * gateway and to code-api, not to the Python service, which has no {@code root_path}.
      */
     @Setter
     @Value("${urls.code.url}")
@@ -96,34 +96,34 @@ public class RemoteCodeVerifierAdapterImpl implements CodeVerifierAdapter {
         return WebClient.builder()
                 .exchangeStrategies(strategies)
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
-                // Le moteur low-code journalise sous le traceId de la requête de graal-api (trace_id).
+                // The low-code engine logs under the traceId of the graal-api request (trace_id).
                 .filter(graal.systems.core.reactive.TraceparentPropagation.filter())
                 .build();
     }
 
     /**
-     * Valide un DAG low-code avant de lancer le run.
+     * Validates a low-code DAG before launching the run.
      *
-     * <h2>Ce qui change (S4 anticipe au S3, {@code docs/handoff/J2.md} §2ter)</h2>
-     * <p>L'appel partait en {@code POST {urls.code.url}/code?verify&source=&destination=} en
-     * multipart, avec un jeton {@code client_credentials} et un en-tete {@code X-Tenant}. Ces
-     * trois choses appartenaient a un service qui n'existe plus : {@code code-api}, le
-     * microservice Java intermediaire du legacy (port 8088), dont {@code ?verify} etait un
-     * discriminant de route interne. Le service low-code Python n'a <strong>jamais</strong> connu
-     * ni {@code ?verify}, ni {@code ?download} ({@code git log -S "?verify"} sur le low-code : 0
-     * commit). Detail et preuves dans {@code lowcode/IMPORT.md} §5 et
-     * {@code docs/adr/0009-lowcode-service-sans-etat.md}.</p>
+     * <h2>What changes (S4 brought forward to S3, {@code docs/handoff/J2.md} §2ter)</h2>
+     * <p>The call went out as {@code POST {urls.code.url}/code?verify&source=&destination=} in
+     * multipart, with a {@code client_credentials} token and an {@code X-Tenant} header. These
+     * three things belonged to a service that no longer exists: {@code code-api}, the
+     * intermediate Java microservice of the legacy (port 8088), where {@code ?verify} was an
+     * internal route discriminant. The Python low-code service has <strong>never</strong> known
+     * {@code ?verify} or {@code ?download} ({@code git log -S "?verify"} on low-code: 0
+     * commits). Details and proof in {@code lowcode/IMPORT.md} §5 and
+     * {@code docs/adr/0009-lowcode-stateless-service.md}.</p>
      *
-     * <p>Desormais : {@code POST {LOWCODE_URL}/tasks/actions}, JSON,
-     * {@code {"type":"verify","language":…,"dag":…}}. <strong>Sans en-tete d'authentification et
-     * sans {@code X-Tenant}</strong> : le service est ClusterIP, sans route publique, et le chart
-     * ne lui monte aucun secret — il n'a rien pour verifier un jeton. Lui en envoyer un
-     * entretiendrait l'illusion d'un controle. Le controle du locataire et des droits appartient a
-     * graal-api, en amont, et il a deja eu lieu quand on arrive ici.</p>
+     * <p>From now on: {@code POST {LOWCODE_URL}/tasks/actions}, JSON,
+     * {@code {"type":"verify","language":…,"dag":…}}. <strong>With no authentication header and
+     * no {@code X-Tenant}</strong>: the service is ClusterIP, with no public route, and the chart
+     * mounts no secret into it — it has nothing to verify a token with. Sending it one
+     * would maintain the illusion of a check. Checking the tenant and permissions belongs to
+     * graal-api, upstream, and it has already happened by the time we get here.</p>
      *
-     * @param destination le {@code mode} du job, traduit en {@code LanguageType} par
-     *                    {@link LowCodeLanguages} — {@code ray} est refuse ici plutot que de
-     *                    revenir en 422 du low-code
+     * @param destination the job's {@code mode}, translated into a {@code LanguageType} by
+     *                    {@link LowCodeLanguages} — {@code ray} is refused here rather than
+     *                    coming back as a 422 from low-code
      */
     @Override
     public Mono<Boolean> verify(Tenant tenant, String source, String destination, String program) {
@@ -161,7 +161,7 @@ public class RemoteCodeVerifierAdapterImpl implements CodeVerifierAdapter {
                 .onErrorMap(WebClientRequestException.class, RemoteCodeVerifierAdapterImpl::unavailable);
     }
 
-    /** {@code POST /tasks/actions} {@code type=code} : l'archive du code du DAG (sessions, ADR 0042 §5). */
+    /** {@code POST /tasks/actions} {@code type=code}: the archive of the DAG code (sessions, ADR 0042 §5). */
     @Override
     public Mono<byte[]> generate(Tenant tenant, String destination, String program) {
         String language;
@@ -194,23 +194,23 @@ public class RemoteCodeVerifierAdapterImpl implements CodeVerifierAdapter {
                     try {
                         body = r.getBody() == null ? null : this.objectMapper.readTree(r.getBody());
                     } catch (Exception e) {
-                        // corps non JSON
+                        // body non JSON
                     }
                     return Mono.error(toError(r.getStatusCode().value(), body));
                 })
                 .onErrorMap(WebClientRequestException.class, RemoteCodeVerifierAdapterImpl::unavailable);
     }
 
-    /** Le moteur low-code injoignable : 503 {@code SERVICE_UNAVAILABLE}, pas un 500 anonyme (2026-10-29). */
+    /** The low-code engine unreachable: 503 {@code SERVICE_UNAVAILABLE}, not an anonymous 500 (2026-10-29). */
     static ServiceUnavailableException unavailable(WebClientRequestException e) {
-        log.warn("Moteur low-code injoignable : {}", e.getMessage());
+        log.warn("Low-code engine unreachable: {}", e.getMessage());
         return new ServiceUnavailableException("lowcode");
     }
 
     /**
-     * Le low-code repond {@code {"detail": ...}} (HTTPException FastAPI) ou
-     * {@code {"detail": [{"msg": ...}]}} (validation pydantic, 422). On remonte le message, pas un
-     * « UNKNOWN » qui oblige a lire les journaux du pod.
+     * Low-code answers {@code {"detail": ...}} (FastAPI HTTPException) or
+     * {@code {"detail": [{"msg": ...}]}} (pydantic validation, 422). We surface the message, not an
+     * "UNKNOWN" that forces reading the pod logs.
      */
     private InternalException toError(int status, JsonNode body) {
         if (body == null) {

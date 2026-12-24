@@ -2,9 +2,9 @@
 import { MOCK_JOB_ID } from './social-db';
 
 /**
- * Cas du test de contrat pour les alertes d'un job (chantier P2, 2026-10-19) : ajout d'un webhook
- * (réponse validée contre `Job` / `WebHookNotification`, `secret` compris), type `ai` en 501,
- * derniers envois (`NotificationDelivery`).
+ * Contract test cases for a job's alerts (workstream P2, 2026-10-19): adding a webhook
+ * (response validated against `Job` / `WebHookNotification`, `secret` included), `ai` type as 501,
+ * last deliveries (`NotificationDelivery`).
  */
 export type AlertsCase = {
   name: string;
@@ -21,7 +21,7 @@ const PATCH_TYPE = 'application/json-patch+json;charset=UTF-8';
 export function alertsCases(): AlertsCase[] {
   return [
     {
-      name: 'A ajouter un webhook signé et un courriel',
+      name: 'A add a signed webhook and an email',
       method: 'PATCH',
       path: `/jobs/${MOCK_JOB_ID}`,
       body: [
@@ -45,26 +45,26 @@ export function alertsCases(): AlertsCase[] {
       status: 200,
     },
     {
-      name: 'A notification ai refusée (501)',
+      name: 'A ai notification refused (501)',
       method: 'PATCH',
       path: `/jobs/${MOCK_JOB_ID}`,
       body: [
-        { op: 'add', path: '/notifications', value: { on_failure: [{ type: 'ai', key: 'cle-factice' }] } },
+        { op: 'add', path: '/notifications', value: { on_failure: [{ type: 'ai', key: 'dummy-key' }] } },
       ],
       contentType: PATCH_TYPE,
       status: 501,
     },
     {
-      name: 'A derniers envois d’un job',
+      name: 'A latest deliveries of a job',
       method: 'GET',
       path: `/jobs/${MOCK_JOB_ID}/notification-deliveries`,
       accept: 'application/json',
       status: 200,
     },
     {
-      name: 'A derniers envois d’un job inconnu',
+      name: 'A latest deliveries of an unknown job',
       method: 'GET',
-      path: '/jobs/job_inconnu/notification-deliveries',
+      path: '/jobs/job_unknown/notification-deliveries',
       accept: 'application/json',
       status: 404,
     },

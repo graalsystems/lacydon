@@ -11,46 +11,46 @@ const session = (tenantId: string, realm: string): Session => ({
   tenantId,
   realm,
   user: { name: 'Claire', email: 'claire@example.org', initials: 'C' },
-  accessToken: 'jeton',
+  accessToken: 'token',
   expiresAt: Math.floor(Date.now() / 1000) + 3_600,
 });
 
-describe('administrateur de la plateforme (sans requête)', () => {
+describe('platform administrator (without a request)', () => {
   beforeEach(() => {
     sessionStorage.clear();
     resetAuthStore();
     setSession(null);
   });
 
-  describe('OIDC : le realm de la session décide', () => {
+  describe('OIDC: the session realm decides', () => {
     beforeEach(() => {
       window.__GRAAL_ENV__ = { auth: 'oidc', oidcBaseUrl: 'http://localhost:8089' };
       resetRuntimeEnv();
     });
 
-    it('le realm `admin` (locataire graal-admin) est celui de SharedConstants.ADMIN_REALM', () => {
+    it('the `admin` realm (tenant graal-admin) is that of SharedConstants.ADMIN_REALM', () => {
       expect(PLATFORM_ADMIN_REALM).toBe('admin');
       expect(isPlatformAdmin(session('graal-admin', 'admin'))).toBe(true);
     });
 
-    it('un utilisateur d’un autre realm ne l’est pas (claire sur energie-demo, dev 2026-10-15)', () => {
+    it('a user from another realm is not (claire on energie-demo, dev 2026-10-15)', () => {
       expect(isPlatformAdmin(session('energie-demo', 'energie-demo-8d432892'))).toBe(false);
-      // Un locataire nommé « admin » mais servi par un autre realm ne l'est pas non plus.
+      // A tenant named "admin" but served by another realm is not one either.
       expect(isPlatformAdmin(session('admin', 'admin-1234'))).toBe(false);
     });
 
-    it('échoue fermé sans session', () => {
+    it('fails closed without a session', () => {
       expect(isPlatformAdmin(null)).toBe(false);
     });
 
-    it('le drapeau des mocks n’a aucun effet hors mocks', () => {
+    it('the mocks flag has no effect outside mocks', () => {
       sessionStorage.setItem(MOCK_NOT_PLATFORM_ADMIN_KEY, 'forbidden');
       expect(isPlatformAdmin(session('graal-admin', 'admin'))).toBe(true);
       sessionStorage.removeItem(MOCK_NOT_PLATFORM_ADMIN_KEY);
       expect(isPlatformAdmin(session('energie-demo', 'energie-demo'))).toBe(false);
     });
 
-    it('usePlatformAdmin suit la session courante', () => {
+    it('usePlatformAdmin follows the current session', () => {
       const { result } = renderHook(() => usePlatformAdmin());
       expect(result.current.isPlatformAdmin).toBe(false);
       act(() => setSession(session('graal-admin', 'admin')));
@@ -60,17 +60,17 @@ describe('administrateur de la plateforme (sans requête)', () => {
     });
   });
 
-  describe('mocks : l’utilisateur fictif l’est, sauf `graal.mock.tenants = forbidden`', () => {
+  describe('mocks: the fictitious user is one, unless `graal.mock.tenants = forbidden`', () => {
     beforeEach(() => {
       window.__GRAAL_ENV__ = { mocks: '1' };
       resetRuntimeEnv();
     });
 
-    it('administrateur par défaut — comme `GET /tenants` du mock, qui rend 200', () => {
+    it('administrator by default — like the mock’s `GET /tenants`, which returns 200', () => {
       expect(isPlatformAdmin(session('energie-demo', 'energie-demo'))).toBe(true);
     });
 
-    it('non administrateur avec le drapeau — comme `GET /tenants` du mock, qui rend 403', () => {
+    it('not an administrator with the flag — like the mock’s `GET /tenants`, which returns 403', () => {
       sessionStorage.setItem(MOCK_NOT_PLATFORM_ADMIN_KEY, 'forbidden');
       expect(isPlatformAdmin(session('energie-demo', 'energie-demo'))).toBe(false);
     });

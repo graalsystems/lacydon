@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Jeu de données et cas des tâches de préparation (2026-09-28) — un outil, pas une suite.
+"""Dataset and cases of the preparation tasks (2026-09-28): a tool, not a suite.
 
-Chaque cas est un DAG `lecture CSV → tâche(s) → écriture CSV`, le schéma que la
-vérification doit inférer pour la tâche, et les lignes attendues à l'exécution. Les
-mêmes cas servent :
+Each case is a DAG `read CSV → task(s) → write CSV`, the schema that verification
+must infer for the task, and the rows expected at execution. The same cases are used:
 
-- à la génération dans les six langages (`test_prep_generation.py`) : code analysable,
-  ou refus NOMMÉ quand le langage ne sait pas porter la tâche (`REFUSED`) ;
-- à l'exécution réelle du code généré (`test_prep_execution.py`) : Pandas toujours,
-  Dask, PySpark et Beam quand ils sont installés.
+- for generation in the six languages (`test_prep_generation.py`): parseable code,
+  or EXPLICIT refusal when the language cannot carry the task (`REFUSED`);
+- for real execution of the generated code (`test_prep_execution.py`): Pandas always,
+  Dask, PySpark and Beam when they are installed.
 
-Les données portent volontairement une apostrophe (« Côte d'Azur »), un séparateur qui
-est un métacaractère d'expression régulière (« | ») et des nulls.
+The data deliberately carries an apostrophe ("Côte d'Azur"), a separator that
+is a regular expression metacharacter ("|") and nulls.
 """
 
 import csv
@@ -26,26 +25,26 @@ BZH = "Bretagne"
 
 STRUCTURE = [
     {"name": "region", "type": "str"},
-    {"name": "ville", "type": "str"},
-    {"name": "mois", "type": "str"},
-    {"name": "produit", "type": "str"},
-    {"name": "qte", "type": "double"},
-    {"name": "prix", "type": "double"},
+    {"name": "city", "type": "str"},
+    {"name": "period", "type": "str"},
+    {"name": "product", "type": "str"},
+    {"name": "qty", "type": "double"},
+    {"name": "price", "type": "double"},
     {"name": "tags", "type": "str"},
-    # 2026-10-27 : une date au format français (dont une impossible et une mal formée)
-    # et une référence de commande, pour les boîtes `date_parse` et `regex`.
+    # 2026-10-27: a date in French format (including an impossible one and a malformed one)
+    # and an order reference, for the `date_parse` and `regex` blocks.
     {"name": "date_fr", "type": "str"},
     {"name": "ref", "type": "str"},
 ]
 HEADER = [column["name"] for column in STRUCTURE]
-# `qte` est lue en double : une colonne entière avec un null n'a pas de type pandas
-# non nullable, et le lecteur Pandas généré impose `dtype`.
+# `qty` is read as double: an integer column with a null has no non-nullable pandas
+# type, and the generated Pandas reader imposes `dtype`.
 ROWS = [
     [
         PACA,
         "Nice",
         "2024-01-15",
-        "pomme",
+        "pear",
         "3",
         "1.5",
         "bio|local",
@@ -56,25 +55,25 @@ ROWS = [
         PACA,
         "Nice",
         "2024-02-10",
-        "poire",
+        "apple",
         "1",
         "2.0",
         "local",
         "10/02/2024",
         "CMD-0007/B",
     ],
-    [PACA, "Toulon", "2024-01-20", "pomme", "5", "1.5", "", "31/02/2024", ""],
-    [BZH, "Rennes", "2024-03-05", "pomme", "2", "1.25", "bio", "5/3/2024", "REF 12"],
-    [BZH, "Rennes", "2024-03-05", "poire", "", "2.5", "bio|promo", "", "cmd-0099/C"],
+    [PACA, "Toulon", "2024-01-20", "pear", "5", "1.5", "", "31/02/2024", ""],
+    [BZH, "Rennes", "2024-03-05", "pear", "2", "1.25", "bio", "5/3/2024", "REF 12"],
+    [BZH, "Rennes", "2024-03-05", "apple", "", "2.5", "bio|promo", "", "cmd-0099/C"],
 ]
 
 LANGUAGES = ("pandas", "pyspark", "dask", "beam", "java", "flink", "polars", "duckdb")
-# Exports du 2026-10-27 : code généré, exécuté et comparé à Pandas ici, sans runtime de run.
+# Exports of 2026-10-27: code generated, executed and compared with Pandas here, without a run runtime.
 EXPORTS = ("polars", "duckdb")
 
 
 def normalize(value):
-    """Une cellule CSV, quel que soit le moteur : null → None, `3.0` → 3, `1.50` → 1.5."""
+    """A CSV cell, whatever the engine: null → None, `3.0` → 3, `1.50` → 1.5."""
     if value is None:
         return None
     text = str(value).strip()
@@ -90,15 +89,15 @@ def normalize(value):
 
 
 def write_input(folder: Path, header: bool = True) -> Path:
-    with (folder / "entree.csv").open("w", newline="", encoding="utf-8") as handle:
+    with (folder / "input.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         if header:
             writer.writerow(HEADER)
         writer.writerows(ROWS)
-    return folder / "entree"
+    return folder / "input"
 
 
-# ── Construction des DAG ──────────────────────────────────────────────────────
+# ── Building the DAGs ─────────────────────────────────────────────────────────
 
 
 def read(task_id: str, path: str, structure=None, header: bool = True) -> dict:
@@ -140,21 +139,21 @@ def step(task_id: str, task_type: str, dependency, params: dict) -> dict:
 
 @dataclass
 class Case:
-    """`tasks(src)` : les tâches entre la lecture `src` et l'écriture ; la dernière est
-    celle dont le schéma est vérifié et le résultat écrit."""
+    """`tasks(src)`: the tasks between the read `src` and the write; the last one is
+    the one whose schema is checked and whose result is written."""
 
     tasks: Callable[[str], List[dict]]
     schema: List[Tuple[str, str]]
     rows: Optional[List[tuple]] = None
-    # Vérification alternative quand le résultat n'est pas déterministe.
+    # Alternative check when the result is not deterministic.
     check: Optional[Callable[[List[str], List[tuple]], None]] = None
     extra_reads: Tuple[str, ...] = ()
-    # Langages qui ne comparent pas les lignes (le code tourne, le résultat diffère
-    # d'une façon documentée) : aucun aujourd'hui, la place est gardée pour le dire.
+    # Languages that do not compare the rows (the code runs, the result differs
+    # in a documented way): none today, the slot is kept to say so.
     loose: Tuple[str, ...] = field(default=())
 
     def dag(self, input_path: str, output_path: str, header: bool = True) -> dict:
-        """`header=False` pour Flink : il n'écrit pas d'en-tête CSV (FrameworkVisitor)."""
+        """`header=False` for Flink: it does not write a CSV header (FrameworkVisitor)."""
         tasks = self.tasks("src")
         reads = [
             read(name, input_path, header=header) for name in ("src", *self.extra_reads)
@@ -182,18 +181,18 @@ def expect_subset(size: int):
 
 CASES: Dict[str, Case] = {
     "select": Case(
-        lambda s: [step("t", "select", s, {"columns": ["produit", "region"]})],
-        [("produit", "str"), ("region", "str")],
+        lambda s: [step("t", "select", s, {"columns": ["product", "region"]})],
+        [("product", "str"), ("region", "str")],
         rows=[
-            ("pomme", PACA),
-            ("poire", PACA),
-            ("pomme", PACA),
-            ("pomme", BZH),
-            ("poire", BZH),
+            ("pear", PACA),
+            ("apple", PACA),
+            ("pear", PACA),
+            ("pear", BZH),
+            ("apple", BZH),
         ],
     ),
     "union": Case(
-        # La seconde entrée a ses colonnes dans un autre ordre : l'union est PAR NOM.
+        # The second input has its columns in another order: the union is BY NAME.
         lambda s: [
             step("reverse", "select", "src2", {"columns": list(reversed(HEADER))}),
             step("t", "union", [s, "reverse"], {"distinct": False}),
@@ -225,13 +224,13 @@ CASES: Dict[str, Case] = {
                 "compute",
                 s,
                 {
-                    "column": "montant d'achat",
+                    "column": "buyer's amount",
                     "expression": {
                         "type": "multiply",
-                        "left": {"type": "column", "name": "qte"},
+                        "left": {"type": "column", "name": "qty"},
                         "right": {
                             "type": "add",
-                            "left": {"type": "column", "name": "prix"},
+                            "left": {"type": "column", "name": "price"},
                             "right": {"type": "literal", "value": 1},
                         },
                     },
@@ -242,7 +241,7 @@ CASES: Dict[str, Case] = {
                 "compute",
                 "t",
                 {
-                    "column": "demi",
+                    "column": "half",
                     "expression": {
                         "type": "divide",
                         "left": {"type": "literal", "value": 5},
@@ -251,10 +250,10 @@ CASES: Dict[str, Case] = {
                 },
             ),
             step(
-                "t3", "select", "t2", {"columns": ["ville", "montant d'achat", "demi"]}
+                "t3", "select", "t2", {"columns": ["city", "buyer's amount", "half"]}
             ),
         ],
-        [("ville", "str"), ("montant d'achat", "double"), ("demi", "double")],
+        [("city", "str"), ("buyer's amount", "double"), ("half", "double")],
         rows=[
             ("Nice", 7.5, 2.5),
             ("Nice", 3, 2.5),
@@ -271,15 +270,15 @@ CASES: Dict[str, Case] = {
                 s,
                 {
                     "columns": [
-                        {"name": "prix", "type": "int32"},
-                        {"name": "qte", "type": "str"},
+                        {"name": "price", "type": "int32"},
+                        {"name": "qty", "type": "str"},
                     ]
                 },
             ),
-            step("t2", "select", "t", {"columns": ["ville", "prix", "qte"]}),
+            step("t2", "select", "t", {"columns": ["city", "price", "qty"]}),
         ],
-        [("ville", "str"), ("prix", "int32"), ("qte", "str")],
-        # `qte` lue en double puis convertie en texte : « 3.0 », normalisé en 3.
+        [("city", "str"), ("price", "int32"), ("qty", "str")],
+        # `qty` read as double then converted to text: "3.0", normalized to 3.
         rows=[
             ("Nice", 1, 3),
             ("Nice", 2, 1),
@@ -290,21 +289,21 @@ CASES: Dict[str, Case] = {
     ),
     "fill-null": Case(
         lambda s: [
-            step("t", "fill_null", s, {"values": {"qte": 0, "tags": "aucun"}}),
-            step("t2", "select", "t", {"columns": ["produit", "qte", "tags"]}),
+            step("t", "fill_null", s, {"values": {"qty": 0, "tags": "none"}}),
+            step("t2", "select", "t", {"columns": ["product", "qty", "tags"]}),
         ],
-        [("produit", "str"), ("qte", "double"), ("tags", "str")],
+        [("product", "str"), ("qty", "double"), ("tags", "str")],
         rows=[
-            ("pomme", 3, "bio|local"),
-            ("poire", 1, "local"),
-            ("pomme", 5, "aucun"),
-            ("pomme", 2, "bio"),
-            ("poire", 0, "bio|promo"),
+            ("pear", 3, "bio|local"),
+            ("apple", 1, "local"),
+            ("pear", 5, "none"),
+            ("pear", 2, "bio"),
+            ("apple", 0, "bio|promo"),
         ],
     ),
     "drop-null": Case(
         lambda s: [
-            step("t", "drop_null", s, {"columns": ["qte", "prix"], "how": "any"})
+            step("t", "drop_null", s, {"columns": ["qty", "price"], "how": "any"})
         ],
         [(column["name"], column["type"]) for column in STRUCTURE],
         rows=[row for row in input_rows() if row[4] is not None],
@@ -317,20 +316,20 @@ CASES: Dict[str, Case] = {
                 s,
                 {
                     "index": ["region"],
-                    "pivot_column": "produit",
-                    "value_column": "qte",
+                    "pivot_column": "product",
+                    "value_column": "qty",
                     "aggregation": "sum",
-                    "pivot_values": ["pomme", "poire", "kiwi"],
+                    "pivot_values": ["pear", "apple", "kiwi"],
                 },
             )
         ],
         [
             ("region", "str"),
-            ("pomme", "double"),
-            ("poire", "double"),
+            ("pear", "double"),
+            ("apple", "double"),
             ("kiwi", "double"),
         ],
-        # (Bretagne, poire) n'a qu'une quantité nulle : null, pas 0 ; kiwi n'existe pas.
+        # (Bretagne, apple: apple) only has a null quantity: null, not 0; kiwi does not exist.
         rows=[(PACA, 8, 1, None), (BZH, 2, None, None)],
     ),
     "unpivot": Case(
@@ -340,25 +339,25 @@ CASES: Dict[str, Case] = {
                 "unpivot",
                 s,
                 {
-                    "id_columns": ["ville", "produit"],
-                    "value_columns": ["qte", "prix"],
-                    "variable_column": "mesure",
-                    "value_column": "valeur",
+                    "id_columns": ["city", "product"],
+                    "value_columns": ["qty", "price"],
+                    "variable_column": "measure",
+                    "value_column": "value",
                 },
             )
         ],
-        [("ville", "str"), ("produit", "str"), ("mesure", "str"), ("valeur", "double")],
+        [("city", "str"), ("product", "str"), ("measure", "str"), ("value", "double")],
         rows=[
-            ("Nice", "pomme", "qte", 3),
-            ("Nice", "poire", "qte", 1),
-            ("Toulon", "pomme", "qte", 5),
-            ("Rennes", "pomme", "qte", 2),
-            ("Rennes", "poire", "qte", None),
-            ("Nice", "pomme", "prix", 1.5),
-            ("Nice", "poire", "prix", 2),
-            ("Toulon", "pomme", "prix", 1.5),
-            ("Rennes", "pomme", "prix", 1.25),
-            ("Rennes", "poire", "prix", 2.5),
+            ("Nice", "pear", "qty", 3),
+            ("Nice", "apple", "qty", 1),
+            ("Toulon", "pear", "qty", 5),
+            ("Rennes", "pear", "qty", 2),
+            ("Rennes", "apple", "qty", None),
+            ("Nice", "pear", "price", 1.5),
+            ("Nice", "apple", "price", 2),
+            ("Toulon", "pear", "price", 1.5),
+            ("Rennes", "pear", "price", 1.25),
+            ("Rennes", "apple", "price", 2.5),
         ],
     ),
     "window-row-number": Case(
@@ -371,23 +370,23 @@ CASES: Dict[str, Case] = {
                     "function": "row_number",
                     "partition_by": ["region"],
                     "order_by": [
-                        {"name": "mois", "direction": "asc"},
-                        {"name": "produit"},
+                        {"name": "period", "direction": "asc"},
+                        {"name": "product"},
                     ],
-                    "output": "rang",
+                    "output": "rank",
                 },
             ),
             step(
-                "t2", "select", "t", {"columns": ["region", "mois", "produit", "rang"]}
+                "t2", "select", "t", {"columns": ["region", "period", "product", "rank"]}
             ),
         ],
-        [("region", "str"), ("mois", "str"), ("produit", "str"), ("rang", "int32")],
+        [("region", "str"), ("period", "str"), ("product", "str"), ("rank", "int32")],
         rows=[
-            (PACA, "2024-01-15", "pomme", 1),
-            (PACA, "2024-01-20", "pomme", 2),
-            (PACA, "2024-02-10", "poire", 3),
-            (BZH, "2024-03-05", "poire", 1),
-            (BZH, "2024-03-05", "pomme", 2),
+            (PACA, "2024-01-15", "pear", 1),
+            (PACA, "2024-01-20", "pear", 2),
+            (PACA, "2024-02-10", "apple", 3),
+            (BZH, "2024-03-05", "apple", 1),
+            (BZH, "2024-03-05", "pear", 2),
         ],
     ),
     "window-rank": Case(
@@ -399,21 +398,21 @@ CASES: Dict[str, Case] = {
                 {
                     "function": "rank",
                     "partition_by": ["region"],
-                    "order_by": [{"name": "mois", "direction": "desc"}],
-                    "output": "rang",
+                    "order_by": [{"name": "period", "direction": "desc"}],
+                    "output": "rank",
                 },
             ),
             step(
-                "t2", "select", "t", {"columns": ["region", "mois", "produit", "rang"]}
+                "t2", "select", "t", {"columns": ["region", "period", "product", "rank"]}
             ),
         ],
-        [("region", "str"), ("mois", "str"), ("produit", "str"), ("rang", "int32")],
+        [("region", "str"), ("period", "str"), ("product", "str"), ("rank", "int32")],
         rows=[
-            (PACA, "2024-02-10", "poire", 1),
-            (PACA, "2024-01-20", "pomme", 2),
-            (PACA, "2024-01-15", "pomme", 3),
-            (BZH, "2024-03-05", "poire", 1),
-            (BZH, "2024-03-05", "pomme", 1),
+            (PACA, "2024-02-10", "apple", 1),
+            (PACA, "2024-01-20", "pear", 2),
+            (PACA, "2024-01-15", "pear", 3),
+            (BZH, "2024-03-05", "apple", 1),
+            (BZH, "2024-03-05", "pear", 1),
         ],
     ),
     "window-dense-rank": Case(
@@ -424,19 +423,19 @@ CASES: Dict[str, Case] = {
                 s,
                 {
                     "function": "dense_rank",
-                    "order_by": [{"name": "prix", "direction": "desc"}],
-                    "output": "rang",
+                    "order_by": [{"name": "price", "direction": "desc"}],
+                    "output": "rank",
                 },
             ),
-            step("t2", "select", "t", {"columns": ["ville", "produit", "rang"]}),
+            step("t2", "select", "t", {"columns": ["city", "product", "rank"]}),
         ],
-        [("ville", "str"), ("produit", "str"), ("rang", "int32")],
+        [("city", "str"), ("product", "str"), ("rank", "int32")],
         rows=[
-            ("Rennes", "poire", 1),
-            ("Nice", "poire", 2),
-            ("Nice", "pomme", 3),
-            ("Toulon", "pomme", 3),
-            ("Rennes", "pomme", 4),
+            ("Rennes", "apple", 1),
+            ("Nice", "apple", 2),
+            ("Nice", "pear", 3),
+            ("Toulon", "pear", 3),
+            ("Rennes", "pear", 4),
         ],
     ),
     "window-cumulative-sum": Case(
@@ -448,38 +447,38 @@ CASES: Dict[str, Case] = {
                 {
                     "function": "cumulative_sum",
                     "partition_by": ["region"],
-                    "order_by": [{"name": "mois"}, {"name": "produit"}],
-                    "column": "prix",
-                    "output": "cumul",
+                    "order_by": [{"name": "period"}, {"name": "product"}],
+                    "column": "price",
+                    "output": "total",
                 },
             ),
             step(
-                "t2", "select", "t", {"columns": ["region", "mois", "produit", "cumul"]}
+                "t2", "select", "t", {"columns": ["region", "period", "product", "total"]}
             ),
         ],
-        [("region", "str"), ("mois", "str"), ("produit", "str"), ("cumul", "double")],
+        [("region", "str"), ("period", "str"), ("product", "str"), ("total", "double")],
         rows=[
-            (PACA, "2024-01-15", "pomme", 1.5),
-            (PACA, "2024-01-20", "pomme", 3),
-            (PACA, "2024-02-10", "poire", 5),
-            (BZH, "2024-03-05", "poire", 2.5),
-            (BZH, "2024-03-05", "pomme", 3.75),
+            (PACA, "2024-01-15", "pear", 1.5),
+            (PACA, "2024-01-20", "pear", 3),
+            (PACA, "2024-02-10", "apple", 5),
+            (BZH, "2024-03-05", "apple", 2.5),
+            (BZH, "2024-03-05", "pear", 3.75),
         ],
     ),
     "explode": Case(
         lambda s: [
             step("t", "explode", s, {"column": "tags", "separator": "|"}),
-            step("t2", "select", "t", {"columns": ["ville", "produit", "tags"]}),
+            step("t2", "select", "t", {"columns": ["city", "product", "tags"]}),
         ],
-        [("ville", "str"), ("produit", "str"), ("tags", "str")],
+        [("city", "str"), ("product", "str"), ("tags", "str")],
         rows=[
-            ("Nice", "pomme", "bio"),
-            ("Nice", "pomme", "local"),
-            ("Nice", "poire", "local"),
-            ("Toulon", "pomme", None),
-            ("Rennes", "pomme", "bio"),
-            ("Rennes", "poire", "bio"),
-            ("Rennes", "poire", "promo"),
+            ("Nice", "pear", "bio"),
+            ("Nice", "pear", "local"),
+            ("Nice", "apple", "local"),
+            ("Toulon", "pear", None),
+            ("Rennes", "pear", "bio"),
+            ("Rennes", "apple", "bio"),
+            ("Rennes", "apple", "promo"),
         ],
     ),
     "string": Case(
@@ -490,10 +489,10 @@ CASES: Dict[str, Case] = {
                 s,
                 {"column": "region", "operation": "upper", "output": "REGION"},
             ),
-            step("t2", "string", "t", {"column": "ville", "operation": "lower"}),
-            step("t3", "select", "t2", {"columns": ["REGION", "ville"]}),
+            step("t2", "string", "t", {"column": "city", "operation": "lower"}),
+            step("t3", "select", "t2", {"columns": ["REGION", "city"]}),
         ],
-        [("REGION", "str"), ("ville", "str")],
+        [("REGION", "str"), ("city", "str")],
         rows=[
             (PACA.upper(), "nice"),
             (PACA.upper(), "nice"),
@@ -505,17 +504,17 @@ CASES: Dict[str, Case] = {
     "date-part": Case(
         lambda s: [
             step(
-                "t", "date_part", s, {"column": "mois", "part": "month", "output": "m"}
+                "t", "date_part", s, {"column": "period", "part": "month", "output": "m"}
             ),
             step(
                 "t2",
                 "date_part",
                 "t",
-                {"column": "mois", "part": "year", "output": "annee"},
+                {"column": "period", "part": "year", "output": "order_year"},
             ),
-            step("t3", "select", "t2", {"columns": ["mois", "m", "annee"]}),
+            step("t3", "select", "t2", {"columns": ["period", "m", "order_year"]}),
         ],
-        [("mois", "str"), ("m", "int32"), ("annee", "int32")],
+        [("period", "str"), ("m", "int32"), ("order_year", "int32")],
         rows=[
             ("2024-01-15", 1, 2024),
             ("2024-02-10", 2, 2024),
@@ -524,30 +523,30 @@ CASES: Dict[str, Case] = {
             ("2024-03-05", 3, 2024),
         ],
     ),
-    # ── Lot « fonctions » (2026-10-27) ────────────────────────────────────────
+    # ── Lot "functions" (2026-10-27) ────────────────────────────────────────
     "deduplicate": Case(
-        # La ligne la plus RÉCENTE par ville ; Rennes a deux lignes le même jour,
-        # départagées par le produit.
+        # The most RECENT row per city; Rennes has two rows on the same day,
+        # separated by the product.
         lambda s: [
             step(
                 "t",
                 "deduplicate",
                 s,
                 {
-                    "keys": ["ville"],
+                    "keys": ["city"],
                     "order_by": [
-                        {"name": "mois", "direction": "desc"},
-                        {"name": "produit", "direction": "asc"},
+                        {"name": "period", "direction": "desc"},
+                        {"name": "product", "direction": "asc"},
                     ],
                 },
             ),
-            step("t2", "select", "t", {"columns": ["ville", "mois", "produit"]}),
+            step("t2", "select", "t", {"columns": ["city", "period", "product"]}),
         ],
-        [("ville", "str"), ("mois", "str"), ("produit", "str")],
+        [("city", "str"), ("period", "str"), ("product", "str")],
         rows=[
-            ("Nice", "2024-02-10", "poire"),
-            ("Toulon", "2024-01-20", "pomme"),
-            ("Rennes", "2024-03-05", "poire"),
+            ("Nice", "2024-02-10", "apple"),
+            ("Toulon", "2024-01-20", "pear"),
+            ("Rennes", "2024-03-05", "apple"),
         ],
     ),
     "window-lag-lead": Case(
@@ -559,9 +558,9 @@ CASES: Dict[str, Case] = {
                 {
                     "function": "lag",
                     "partition_by": ["region"],
-                    "order_by": [{"name": "mois"}, {"name": "produit"}],
-                    "column": "prix",
-                    "output": "prix_precedent",
+                    "order_by": [{"name": "period"}, {"name": "product"}],
+                    "column": "price",
+                    "output": "price_previous",
                 },
             ),
             step(
@@ -571,10 +570,10 @@ CASES: Dict[str, Case] = {
                 {
                     "function": "lead",
                     "partition_by": ["region"],
-                    "order_by": [{"name": "mois"}, {"name": "produit"}],
-                    "column": "qte",
+                    "order_by": [{"name": "period"}, {"name": "product"}],
+                    "column": "qty",
                     "offset": 1,
-                    "output": "qte_suivante",
+                    "output": "qty_next",
                 },
             ),
             step(
@@ -584,27 +583,27 @@ CASES: Dict[str, Case] = {
                 {
                     "columns": [
                         "region",
-                        "mois",
-                        "produit",
-                        "prix_precedent",
-                        "qte_suivante",
+                        "period",
+                        "product",
+                        "price_previous",
+                        "qty_next",
                     ]
                 },
             ),
         ],
         [
             ("region", "str"),
-            ("mois", "str"),
-            ("produit", "str"),
-            ("prix_precedent", "double"),
-            ("qte_suivante", "double"),
+            ("period", "str"),
+            ("product", "str"),
+            ("price_previous", "double"),
+            ("qty_next", "double"),
         ],
         rows=[
-            (PACA, "2024-01-15", "pomme", None, 5),
-            (PACA, "2024-01-20", "pomme", 1.5, 1),
-            (PACA, "2024-02-10", "poire", 1.5, None),
-            (BZH, "2024-03-05", "poire", None, 2),
-            (BZH, "2024-03-05", "pomme", 2.5, None),
+            (PACA, "2024-01-15", "pear", None, 5),
+            (PACA, "2024-01-20", "pear", 1.5, 1),
+            (PACA, "2024-02-10", "apple", 1.5, None),
+            (BZH, "2024-03-05", "apple", None, 2),
+            (BZH, "2024-03-05", "pear", 2.5, None),
         ],
     ),
     "window-rolling": Case(
@@ -616,49 +615,49 @@ CASES: Dict[str, Case] = {
                 {
                     "function": "rolling_mean",
                     "partition_by": ["region"],
-                    "order_by": [{"name": "mois"}, {"name": "produit"}],
-                    "column": "prix",
+                    "order_by": [{"name": "period"}, {"name": "product"}],
+                    "column": "price",
                     "size": 2,
-                    "output": "prix_moyen_2",
+                    "output": "price_medium_2",
                 },
             ),
-            # Sans partition, sur tout le jeu ; le null de Rennes (poire) est ignoré.
+            # Without partition, over the whole dataset; the null of Rennes (apple) is ignored.
             step(
                 "t2",
                 "window",
                 "t",
                 {
                     "function": "rolling_sum",
-                    "order_by": [{"name": "mois"}, {"name": "produit"}],
-                    "column": "qte",
+                    "order_by": [{"name": "period"}, {"name": "product"}],
+                    "column": "qty",
                     "size": 2,
-                    "output": "qte_2",
+                    "output": "qty_2",
                 },
             ),
             step(
                 "t3",
                 "select",
                 "t2",
-                {"columns": ["mois", "produit", "prix_moyen_2", "qte_2"]},
+                {"columns": ["period", "product", "price_medium_2", "qty_2"]},
             ),
         ],
         [
-            ("mois", "str"),
-            ("produit", "str"),
-            ("prix_moyen_2", "double"),
-            ("qte_2", "double"),
+            ("period", "str"),
+            ("product", "str"),
+            ("price_medium_2", "double"),
+            ("qty_2", "double"),
         ],
         rows=[
-            ("2024-01-15", "pomme", 1.5, 3),
-            ("2024-01-20", "pomme", 1.5, 8),
-            ("2024-02-10", "poire", 1.75, 6),
-            ("2024-03-05", "poire", 2.5, 1),
-            ("2024-03-05", "pomme", 1.875, 2),
+            ("2024-01-15", "pear", 1.5, 3),
+            ("2024-01-20", "pear", 1.5, 8),
+            ("2024-02-10", "apple", 1.75, 6),
+            ("2024-03-05", "apple", 2.5, 1),
+            ("2024-03-05", "pear", 1.875, 2),
         ],
     ),
     "regex-extract": Case(
-        # Groupe 2 de la première correspondance, puis toute la correspondance (groupe 0) ;
-        # sensible à la casse (« cmd-0099/C » ne correspond pas au premier motif).
+        # Group 2 of the first match, then the whole match (group 0);
+        # case sensitive ("cmd-0099/C" does not match the first pattern).
         lambda s: [
             step(
                 "t",
@@ -669,7 +668,7 @@ CASES: Dict[str, Case] = {
                     "operation": "extract",
                     "pattern": "([A-Z]+)-(\\d+)",
                     "group": 2,
-                    "output": "numero",
+                    "output": "ref_number",
                 },
             ),
             step(
@@ -681,12 +680,12 @@ CASES: Dict[str, Case] = {
                     "operation": "extract",
                     "pattern": "\\d+",
                     "group": 0,
-                    "output": "chiffres",
+                    "output": "digits",
                 },
             ),
-            step("t3", "select", "t2", {"columns": ["ref", "numero", "chiffres"]}),
+            step("t3", "select", "t2", {"columns": ["ref", "ref_number", "digits"]}),
         ],
-        [("ref", "str"), ("numero", "str"), ("chiffres", "str")],
+        [("ref", "str"), ("ref_number", "str"), ("digits", "str")],
         rows=[
             ("CMD-0042/A", "0042", "0042"),
             ("CMD-0007/B", "0007", "0007"),
@@ -706,12 +705,12 @@ CASES: Dict[str, Case] = {
                     "operation": "replace",
                     "pattern": "[0-9]",
                     "replacement": "#",
-                    "output": "masquee",
+                    "output": "masked",
                 },
             ),
-            step("t2", "select", "t", {"columns": ["ville", "masquee"]}),
+            step("t2", "select", "t", {"columns": ["city", "masked"]}),
         ],
-        [("ville", "str"), ("masquee", "str")],
+        [("city", "str"), ("masked", "str")],
         rows=[
             ("Nice", "CMD-####/A"),
             ("Nice", "CMD-####/B"),
@@ -721,7 +720,7 @@ CASES: Dict[str, Case] = {
         ],
     ),
     "date-parse": Case(
-        # 31/02 n'existe pas, « 5/3/2024 » n'a pas la forme JJ/MM/AAAA : nulls partout.
+        # 31/02 does not exist, "5/3/2024" does not have the JJ/MM/AAAA shape: nulls everywhere.
         lambda s: [
             step(
                 "t",
@@ -753,41 +752,41 @@ CASES: Dict[str, Case] = {
                 "bin",
                 s,
                 {
-                    "column": "prix",
+                    "column": "price",
                     "edges": [0, 1.5, 2.5, 10],
-                    "labels": ["bas", "moyen", "haut"],
-                    "output": "gamme",
+                    "labels": ["low", "medium", "high"],
+                    "output": "tier",
                 },
             ),
-            # 5 est hors des bornes [0, 4[ : null ; une quantité nulle aussi.
+            # 5 is outside the bounds [0, 4[: null; a null quantity too.
             step(
                 "t2",
                 "bin",
                 "t",
                 {
-                    "column": "qte",
+                    "column": "qty",
                     "edges": [0, 2, 4],
-                    "labels": ["peu", "beaucoup"],
+                    "labels": ["few", "many"],
                     "output": "volume",
                 },
             ),
-            step("t3", "select", "t2", {"columns": ["prix", "gamme", "qte", "volume"]}),
+            step("t3", "select", "t2", {"columns": ["price", "tier", "qty", "volume"]}),
         ],
-        [("prix", "double"), ("gamme", "str"), ("qte", "double"), ("volume", "str")],
+        [("price", "double"), ("tier", "str"), ("qty", "double"), ("volume", "str")],
         rows=[
-            (1.5, "moyen", 3, "beaucoup"),
-            (2.0, "moyen", 1, "peu"),
-            (1.5, "moyen", 5, None),
-            (1.25, "bas", 2, "beaucoup"),
-            (2.5, "haut", None, None),
+            (1.5, "medium", 3, "many"),
+            (2.0, "medium", 1, "few"),
+            (1.5, "medium", 5, None),
+            (1.25, "low", 2, "many"),
+            (2.5, "high", None, None),
         ],
     ),
 }
 
-# Ce que chaque langage refuse, par un `UnsupportedTaskError` nommé à la vérification.
+# What each language refuses, with an explicit `UnsupportedTaskError` at verification.
 REFUSED = {
-    # 2026-10-27 : DuckDB ne distingue pas « REGION » de « region » (identifiants
-    # insensibles à la casse) ; le cas `string` produit les deux.
+    # 2026-10-27: DuckDB does not distinguish "REGION" from "region" (case-insensitive
+    # identifiers); the `string` case produces both.
     ("string", "duckdb"),
     ("deduplicate", "beam"),
     ("window-lag-lead", "beam"),
@@ -805,14 +804,14 @@ REFUSED = {
 }
 
 
-# ── Lecture et comparaison des résultats ──────────────────────────────────────
+# ── Reading and comparing the results ─────────────────────────────────────────
 
 
 def read_output(
     base: Path, names: Optional[List[str]] = None
 ) -> Tuple[List[str], List[tuple]]:
-    """Le résultat écrit : un fichier (Pandas, Dask), un dossier de parts (Spark, Flink)
-    ou des éclats (Beam, `sortie.csv-00000-of-00001`). `names` : sortie sans en-tête."""
+    """The written result: a file (Pandas, Dask), a directory of parts (Spark, Flink)
+    or shards (Beam, `output.csv-00000-of-00001`). `names`: output without header."""
     target = Path(f"{base}.csv")
     if target.is_dir():
         files = sorted(glob.glob(str(target / "part-*")))
@@ -820,7 +819,7 @@ def read_output(
         files = [str(target)]
     else:
         files = sorted(glob.glob(f"{target}-*"))
-    assert files, f"aucune sortie sous {target}"
+    assert files, f"no output under {target}"
     header: List[str] = []
     rows: List[tuple] = []
     for name in files:

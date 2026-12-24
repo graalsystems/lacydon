@@ -17,13 +17,13 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
-/** La validation d'un job {@code kafka-mirror} (ADR 0105, lot H10), à l'écriture. */
+/** The validation of a {@code kafka-mirror} job (ADR 0105, lot H10), on write. */
 public final class KafkaMirror {
 
     public static final int MAX_TOPICS = 50;
     public static final int DEFAULT_DURATION = 3600;
     public static final int MAX_DURATION = 7 * 24 * 3600;
-    /** Les caractères d'un nom de sujet Kafka, plus ceux d'une expression régulière simple. Rien qui sorte d'un .properties. */
+    /** The characters of a Kafka topic name, plus those of a simple regular expression. Nothing that escapes a .properties. */
     private static final Pattern TOPIC = Pattern.compile("[A-Za-z0-9._\\-*+?^$()\\[\\]|\\\\]{1,249}");
     private static final Pattern ENV = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,127}");
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9-]{1,64}");

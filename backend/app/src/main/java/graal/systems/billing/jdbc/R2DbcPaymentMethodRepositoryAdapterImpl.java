@@ -93,8 +93,8 @@ public class R2DbcPaymentMethodRepositoryAdapterImpl implements LocalPaymentMeth
                 .bind("id", paymentMethod.getId())
                 .bind("tenant_id", tenant.getId())
                 .bind("provider", paymentMethod.getProvider())
-                // L01 (2026-10-10) : le statut posé par le fournisseur (mandat signé, moyen Stripe vérifié)
-                // n'était pas écrit — seul un webhook Stripe le posait, après coup.
+                // L01 (2026-10-10): the status set by the provider (signed mandate, verified Stripe method)
+                // was not written — only a Stripe webhook set it, after the fact.
                 .bind("status", fromOrEmpty(paymentMethod.getStatus(), String.class))
                 .bind("remote_payment_method_id", fromOrEmpty(paymentMethod.getRemotePaymentMethodId(), String.class))
                 .bind("favorite", fromOrEmpty(paymentMethod.getFavorite(), Boolean.class))
@@ -115,7 +115,7 @@ public class R2DbcPaymentMethodRepositoryAdapterImpl implements LocalPaymentMeth
                 .bind("tenant_id", tenant.getId())
                 .bind("id", paymentMethod.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.PAYMENT_METHOD_NOT_FOUND.getError(paymentMethod.getId())));
     }
 
@@ -214,7 +214,7 @@ public class R2DbcPaymentMethodRepositoryAdapterImpl implements LocalPaymentMeth
                 .bind("tenant_id", tenant.getId())
                 .bind("id", paymentMethod.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(paymentMethod, () -> StandardErrorCodes.PAYMENT_METHOD_NOT_FOUND.getError(paymentMethod.getId())))
                 ;
     }

@@ -28,7 +28,7 @@ public interface Constants {
     MediaType DATA_DATAWAREHOUSE = MediaType.parseMediaType("application/vnd.graal.systems.v1.datawarehouse+json;charset=UTF-8");
     MediaType DATA_CHANGE = MediaType.parseMediaType("application/vnd.graal.systems.v1.change+json;charset=UTF-8");
     MediaType DATA_TABLE = MediaType.parseMediaType("application/vnd.graal.systems.v1.table+json;charset=UTF-8");
-    /** {@code POST /datawarehouses/{id}/queries} (ADR 0020 §5) : la requête ET sa page de résultat. */
+    /** {@code POST /datawarehouses/{id}/queries} (ADR 0020 §5): the query AND its result page. */
     MediaType DATA_QUERY = MediaType.parseMediaType("application/vnd.graal.systems.v1.query+json;charset=UTF-8");
     MediaType DATA_WORKFLOW = MediaType.parseMediaType("application/vnd.graal.systems.v1.workflow+json;charset=UTF-8");
     MediaType DATA_WORKFLOW_RUN = MediaType.parseMediaType("application/vnd.graal.systems.v1.workflowrun+json;charset=UTF-8");
@@ -47,7 +47,7 @@ public interface Constants {
     MediaType DATA_CONNECTION_TEST = MediaType.parseMediaType("application/vnd.graal.systems.v1.connection-test+json;charset=UTF-8");
     MediaType DATA_STREAM_INSPECTION = MediaType.parseMediaType("application/vnd.graal.systems.v1.stream-inspection+json;charset=UTF-8");
     MediaType DATA_CONNECTION_INSPECTION = MediaType.parseMediaType("application/vnd.graal.systems.v1.connection-inspection+json;charset=UTF-8");
-    // ADR 0114, lot K2 (2026-11-25) : les realms Kerberos du locataire et les identités Kerberos d'un projet.
+    // ADR 0114, lot K2 (2026-11-25): the tenant's Kerberos realms and the Kerberos identities of a project.
     MediaType DATA_KERBEROS_REALM = MediaType.parseMediaType("application/vnd.graal.systems.v1.kerberos-realm+json;charset=UTF-8");
     MediaType DATA_KERBEROS_IDENTITY = MediaType.parseMediaType("application/vnd.graal.systems.v1.kerberos-identity+json;charset=UTF-8");
     MediaType DATA_LINEAGE = MediaType.parseMediaType("application/vnd.graal.systems.v1.lineage+json;charset=UTF-8");

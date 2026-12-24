@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { RuntimeCreatePage } from '@/features/admin/runtimes/runtime-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouveau runtime (porting README #40). */
+/** New runtime (porting README #40). */
 export const Route = createFileRoute('/$tenant/runtimes/new')({ component: NewRuntimeRoute });
 
 function NewRuntimeRoute() {

@@ -3,32 +3,32 @@ import { apiFetch, toPage, vndMediaType, type NormalizedPage, type SpringPage } 
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 
 /**
- * Facturation (lot L01, 2026-10-10) — tags `paymentmethod`, `invoice`, `transaction`, `stripe` du
- * contrat. Appels typés locaux, comme les aires récentes (le client orval n'est ni versionné ni
- * exporté par `@graal/api`).
+ * Billing (lot L01, 2026-10-10) — tags `paymentmethod`, `invoice`, `transaction`, `stripe` of the
+ * contract. Local typed calls, like the recent areas (the orval client is neither versioned nor
+ * exported by `@graal/api`).
  *
- * Ce que le contrat et le backend disent (lecture de `billing/`, contrat du 2026-10-10) :
- *   - lectures ET écritures exigent `/tenant/admin` sur le locataire (`PaymentMethodManager`,
- *     `TransactionManager#asTenantAdministrator`) : un membre ordinaire reçoit 403 dès la lecture ;
- *   - générer la facture d'un mois (`POST /invoices?month=`) et solder une transaction à la main
- *     (`PATCH /transactions/{id}`) sont réservés à l'administrateur de la PLATEFORME
- *     (`RbacService#isPlatformAdministrator`) ;
- *   - le fournisseur de paiement par défaut est `manual` (aucun service externe) : prélèvement SEPA
- *     sous un mandat signé dans la console, ou virement aux coordonnées de l'opérateur, la référence
- *     du virement étant le numéro de facture ; `stripe` seulement quand l'opérateur l'a configuré ;
- *   - le favori ne se supprime pas (400 `CAN_NOT_DELETE_FAVORITE`) ; seul un moyen valide
- *     (`succeeded`) devient favori (400 `CAN_NOT_SET_FAVORITE`).
+ * What the contract and the backend say (reading `billing/`, contract of 2026-10-10):
+ *   - reads AND writes require `/tenant/admin` on the tenant (`PaymentMethodManager`,
+ *     `TransactionManager#asTenantAdministrator`): an ordinary member gets 403 from the first read;
+ *   - generating a month's invoice (`POST /invoices?month=`) and settling a transaction by hand
+ *     (`PATCH /transactions/{id}`) are reserved for the PLATFORM administrator
+ *     (`RbacService#isPlatformAdministrator`);
+ *   - the default payment provider is `manual` (no external service): SEPA direct debit
+ *     under a mandate signed in the console, or bank transfer to the operator's bank details, the transfer
+ *     reference being the invoice number; `stripe` only when the operator has configured it;
+ *   - the favorite cannot be deleted (400 `CAN_NOT_DELETE_FAVORITE`); only a valid method
+ *     (`succeeded`) becomes favorite (400 `CAN_NOT_SET_FAVORITE`).
  */
 
-/** `common-v100.yaml#/components/schemas/Amount` : le montant est une CHAÎNE au contrat. */
+/** `common-v100.yaml#/components/schemas/Amount`: the amount is a STRING in the contract. */
 export type ContractAmount = { amount?: string | number; currency?: string };
 
-/** `ISSUED` et `REFUND_DUE` : les statuts d'un avoir (ADR 0038). */
+/** `ISSUED` and `REFUND_DUE`: the statuses of a credit note (ADR 0038). */
 export const INVOICE_STATUSES = ['UNPAID', 'PAID', 'CANCELLED', 'ISSUED', 'REFUND_DUE'] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 
 export type ContractInvoice = {
-  /** Numéro de facture ou d'avoir (`GS-2026-0042` depuis D7, `GS42` avant) : c'est aussi la référence d'un virement. */
+  /** Invoice or credit note number (`GS-2026-0042` since D7, `GS42` before): it is also a transfer's reference. */
   id?: string;
   tenant_id?: string;
   status?: string;
@@ -38,11 +38,11 @@ export type ContractInvoice = {
   total?: ContractAmount;
   sub_total?: ContractAmount;
   taxes_total?: ContractAmount;
-  /** `invoice` ou `credit_note` : une facture émise s'annule par un avoir, jamais supprimée (ADR 0038). */
+  /** `invoice` or `credit_note`: an issued invoice is canceled by a credit note, never deleted (ADR 0038). */
   kind?: 'invoice' | 'credit_note' | string;
-  /** Sur un avoir : la facture qu'il annule. */
+  /** On a credit note: the invoice it cancels. */
   credited_invoice_id?: string;
-  /** Sur une facture annulée : son avoir. */
+  /** On a canceled invoice: its credit note. */
   credit_note_id?: string;
   metadata?: Record<string, unknown>;
 };
@@ -68,7 +68,7 @@ export type ContractTransaction = {
   status?: string;
   remote_transaction_id?: string;
   payment_method_id?: string;
-  /** Référence à porter sur le virement (le numéro de facture), ou la RUM d'un prélèvement SEPA. */
+  /** Reference to put on the bank transfer (the invoice number), or the UMR of a SEPA direct debit. */
   payment_reference?: string;
   initiator?: string;
   metadata?: Record<string, unknown>;
@@ -76,7 +76,7 @@ export type ContractTransaction = {
   updated?: string;
 };
 
-/** `Details` du contrat (discriminant `type`) : `sepa`, `in_person`, `credit_card`, `trial`, `paypal`. */
+/** The contract's `Details` (discriminant `type`): `sepa`, `in_person`, `credit_card`, `trial`, `paypal`. */
 export type PaymentDetails = {
   type?: string;
   iban?: string;
@@ -89,11 +89,11 @@ export type PaymentDetails = {
   number?: string;
   expiration_month?: string;
   expiration_year?: string;
-  /** Essai (`trial`) : fin de l'essai (ISO) ; absent sur un essai sans fin. */
+  /** Trial (`trial`): end of the trial (ISO); absent on a trial without end. */
   expire?: string;
-  /** Essai : plafond consommable pendant l'essai ; absent sur un essai sans fin. */
+  /** Trial: cap consumable during the trial; absent on a trial without end. */
   amount?: ContractAmount;
-  /** Essai sans fin ni plafond, posé par l'administrateur de la PLATEFORME seul (2026-11-06). */
+  /** Trial without end or cap, set by the PLATFORM administrator only (2026-11-06). */
   unlimited?: boolean;
 };
 
@@ -111,7 +111,7 @@ export type ContractPaymentMethod = {
 
 export type BankTransferCoordinates = { beneficiary?: string; iban?: string; bic?: string };
 
-/** `GET /stripe/public-key` : le fournisseur de paiement en service et ce qu'il faut à la console. */
+/** `GET /stripe/public-key`: the payment provider in service and what the console needs. */
 export type PaymentProviderConfiguration = {
   provider?: 'manual' | 'stripe';
   public_key?: string;
@@ -120,7 +120,7 @@ export type PaymentProviderConfiguration = {
   sepa_creditor_name?: string;
 };
 
-/** `POST /stripe/create-setup-intent` : avec `manual`, la référence unique de mandat (RUM) à signer. */
+/** `POST /stripe/create-setup-intent`: with `manual`, the unique mandate reference (UMR) to sign. */
 export type PaymentSetup = {
   provider?: 'manual' | 'stripe';
   client_secret?: string;
@@ -129,22 +129,22 @@ export type PaymentSetup = {
   sepa_creditor_name?: string;
 };
 
-/** Corps de `POST /paymentmethods` que la console sait produire (fournisseur `manual`). */
+/** Body of `POST /paymentmethods` that the console can produce (`manual` provider). */
 export type PaymentMethodInput =
   | { details: { type: 'sepa'; iban: string; holder_name: string }; remote_payment_method_id: string }
   | { details: { type: 'in_person' } }
-  /** Fournisseur `stripe` : la carte confirmée par Stripe.js, connue de graal par son seul `pm_…`. */
+  /** `stripe` provider: the card confirmed by Stripe.js, known to graal only by its `pm_…`. */
   | { details: { type: 'credit_card' }; remote_payment_method_id: string }
   /**
-   * Essai : borné (`expire`, `amount`) ou sans fin (`unlimited`). Les bornes et `unlimited` ne sont
-   * acceptés que de l'administrateur de la PLATEFORME (403 `UNAUTHORIZED` sinon).
+   * Trial: bounded (`expire`, `amount`) or without end (`unlimited`). The bounds and `unlimited` are only
+   * accepted from the PLATFORM administrator (403 `UNAUTHORIZED` otherwise).
    */
   | { details: TrialInput };
 
 export type TrialInput = { type: 'trial'; unlimited?: boolean; expire?: string; amount?: ContractAmount };
 
 const enc = encodeURIComponent;
-/** Média des éditions : JSON Patch, tel que le contrat l'écrit pour `updatePaymentMethod` et `updateTransaction`. */
+/** Media type of edits: JSON Patch, as the contract writes it for `updatePaymentMethod` and `updateTransaction`. */
 export const JSON_PATCH = 'application/json-patch+json;charset=UTF-8';
 
 type PageQuery = { page?: number; size?: number; status?: string | undefined };
@@ -156,15 +156,15 @@ const pageParams = ({ page, size, status }: PageQuery) => ({
 
 export const BILLING_PAGE_SIZE = 20;
 
-// --- fournisseur de paiement ---------------------------------------------------------------
+// --- payment provider ----------------------------------------------------------------------
 
 export const getPaymentProvider = (signal?: AbortSignal) =>
   apiFetch<PaymentProviderConfiguration>({ url: '/stripe/public-key', method: 'GET', signal });
 
 /**
- * Sans corps : le serveur prépare la RUM (manual) ou un SetupIntent (stripe). `provider: 'manual'`
- * tire une RUM même quand Stripe est en service : le mandat SEPA déclaré et le virement ne dépendent
- * d'aucun fournisseur externe (2026-11-06).
+ * Without a body: the server prepares the UMR (manual) or a SetupIntent (stripe). `provider: 'manual'`
+ * draws a UMR even when Stripe is in service: the declared SEPA mandate and the bank transfer depend
+ * on no external provider (2026-11-06).
  */
 export const createPaymentSetup = (provider?: 'manual') =>
   apiFetch<PaymentSetup>({
@@ -173,7 +173,7 @@ export const createPaymentSetup = (provider?: 'manual') =>
     ...(provider ? { params: { provider } } : {}),
   });
 
-// --- moyens de paiement --------------------------------------------------------------------
+// --- payment methods -----------------------------------------------------------------------
 
 export const listPaymentMethods = (signal?: AbortSignal) =>
   apiFetch<ContractPaymentMethod[]>({
@@ -183,7 +183,7 @@ export const listPaymentMethods = (signal?: AbortSignal) =>
     signal,
   });
 
-/** Média `application/vnd.graal.systems.v1.paymentmethod+json`, exigé par le routeur. */
+/** Media type `application/vnd.graal.systems.v1.paymentmethod+json`, required by the router. */
 export const createPaymentMethod = (input: PaymentMethodInput) =>
   apiFetch<ContractPaymentMethod>({
     url: '/paymentmethods',
@@ -192,7 +192,7 @@ export const createPaymentMethod = (input: PaymentMethodInput) =>
     resource: 'paymentmethod',
   });
 
-/** Le favori change par un JSON Patch sur `/favorite` (jamais un PUT complet). */
+/** The favorite changes through a JSON Patch on `/favorite` (never a full PUT). */
 export const setFavoritePaymentMethod = (paymentMethodId: string) =>
   apiFetch<ContractPaymentMethod>({
     url: `/paymentmethods/${enc(paymentMethodId)}`,
@@ -202,8 +202,8 @@ export const setFavoritePaymentMethod = (paymentMethodId: string) =>
   });
 
 /**
- * Administrateur de la PLATEFORME : changer l'essai d'un locataire (sans fin, ou borné). Les détails se
- * remplacent d'un bloc : `replace /details` (JSON Patch) ; un autre appelant reçoit 403.
+ * PLATFORM administrator: change a tenant's trial (without end, or bounded). The details are
+ * replaced as a whole: `replace /details` (JSON Patch); another caller gets 403.
  */
 export const updateTrial = (paymentMethodId: string, details: TrialInput) =>
   apiFetch<ContractPaymentMethod>({
@@ -213,11 +213,11 @@ export const updateTrial = (paymentMethodId: string, details: TrialInput) =>
     headers: { 'Content-Type': JSON_PATCH, Accept: vndMediaType('paymentmethod') },
   });
 
-/** 202 sans corps ; 400 `CAN_NOT_DELETE_FAVORITE` sur le favori (sauf l'essai, retiré par la plateforme). */
+/** 202 without a body; 400 `CAN_NOT_DELETE_FAVORITE` on the favorite (except the trial, removed by the platform). */
 export const deletePaymentMethod = (paymentMethodId: string) =>
   apiFetch<void>({ url: `/paymentmethods/${enc(paymentMethodId)}`, method: 'DELETE' });
 
-// --- factures ------------------------------------------------------------------------------
+// --- invoices ------------------------------------------------------------------------------
 
 export const listInvoices = async (query: PageQuery, signal?: AbortSignal) =>
   toPage(
@@ -239,9 +239,9 @@ export const getInvoice = (invoiceId: string, signal?: AbortSignal) =>
   });
 
 /**
- * Le PDF d'une facture : `GET /invoices/{id}?download`. Le routeur choisit cette route sur la
- * PRÉSENCE de `download` (sinon il rend la facture en JSON) ; `responseType: 'blob'` pose
- * `Accept: *\/*`, ce que le contrat admet (`application/octet-stream`).
+ * The PDF of an invoice: `GET /invoices/{id}?download`. The router picks this route on the
+ * PRESENCE of `download` (otherwise it returns the invoice as JSON); `responseType: 'blob'` sets
+ * `Accept: *\/*`, which the contract allows (`application/octet-stream`).
  */
 export const downloadInvoice = (invoiceId: string) =>
   apiFetch<Blob>({
@@ -251,13 +251,13 @@ export const downloadInvoice = (invoiceId: string) =>
     headers: { Accept: 'application/pdf, */*' },
   });
 
-/** Administrateur de la plateforme : la facture d'un mois (`YYYY-MM`) du locataire courant. */
+/** Platform administrator: a month's invoice (`YYYY-MM`) for the current tenant. */
 export const createInvoice = (month: string) =>
   apiFetch<ContractInvoice>({ url: '/invoices', method: 'POST', params: { month }, resource: 'invoice' });
 
 /**
- * Administrateur de la plateforme : annuler une facture émise par un AVOIR, numéroté dans la même séquence
- * (`POST /invoices/{id}/credit-notes`, 201 avec l'avoir ; ADR 0038). Une facture ne se supprime plus.
+ * Platform administrator: cancel an issued invoice with a CREDIT NOTE, numbered in the same sequence
+ * (`POST /invoices/{id}/credit-notes`, 201 with the credit note; ADR 0038). An invoice is no longer deleted.
  */
 export const cancelInvoice = (invoiceId: string) =>
   apiFetch<ContractInvoice>({
@@ -267,8 +267,8 @@ export const cancelInvoice = (invoiceId: string) =>
   });
 
 /**
- * Administrateur de la plateforme : le fichier de prélèvement SEPA `pain.008.001.08` des factures dues, tous
- * locataires (`POST /sepa/direct-debits`). `undefined` sur 204 : rien à prélever.
+ * Platform administrator: the SEPA direct debit file `pain.008.001.08` of the invoices due, all
+ * tenants (`POST /sepa/direct-debits`). `undefined` on 204: nothing to collect.
  */
 export const createSepaDirectDebits = (collectionDate?: string) =>
   apiFetch<Blob | undefined>({
@@ -302,7 +302,7 @@ export const getTransaction = (transactionId: string, signal?: AbortSignal) =>
     signal,
   });
 
-/** Payer une facture : la transaction naît `pending` avec le fournisseur `manual`. */
+/** Pay an invoice: the transaction is born `pending` with the `manual` provider. */
 export const payInvoice = (invoiceId: string, paymentMethodId: string) =>
   apiFetch<ContractTransaction>({
     url: '/transactions',
@@ -311,7 +311,7 @@ export const payInvoice = (invoiceId: string, paymentMethodId: string) =>
     resource: 'transaction',
   });
 
-/** Administrateur de la plateforme : solder une transaction encaissée hors de graal-api. */
+/** Platform administrator: settle a transaction collected outside graal-api. */
 export const settleTransaction = (transactionId: string, status: 'succeeded' | 'failed') =>
   apiFetch<ContractTransaction>({
     url: `/transactions/${enc(transactionId)}`,
@@ -367,7 +367,7 @@ export const transactionsQuery = (tenant: string, page: number, status = '') =>
     placeholderData: keepPreviousData,
   });
 
-/** Les transactions d'UNE facture : le contrat n'a pas de filtre `invoiceId`, on lit une page large. */
+/** The transactions of ONE invoice: the contract has no `invoiceId` filter, we read a large page. */
 export const invoiceTransactionsQuery = (tenant: string) =>
   queryOptions({
     queryKey: [...billingKeys.transactions(tenant), 'all'] as const,

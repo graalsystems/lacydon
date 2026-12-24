@@ -14,38 +14,38 @@ import graal.systems.core.Metadata;
 import graal.systems.core.User;
 
 /**
- * Où SCIM pose ses marques sur les fiches graal (ADR 0121 §3 et §4) : {@code User.origin = scim},
- * {@code metadata.external_id} ; pour un groupe, {@code metadata.origin = scim} et {@code metadata.external_id}.
+ * Where SCIM puts its marks on graal records (ADR 0121 §3 and §4): {@code User.origin = scim},
+ * {@code metadata.external_id}; for a group, {@code metadata.origin = scim} and {@code metadata.external_id}.
  */
 public final class ScimAttributes {
 
-    /** L'origine d'une fiche posée par SCIM ({@code User.origin}, {@code Group.metadata.origin}). */
+    /** The origin of a record set by SCIM ({@code User.origin}, {@code Group.metadata.origin}). */
     public static final String ORIGIN = "scim";
-    /** Clé de métadonnées : l'origine d'un groupe. */
+    /** Metadata key: the origin of a group. */
     public static final String META_ORIGIN = "origin";
-    /** Clé de métadonnées : l'{@code externalId} SCIM (pour Entra, l'objectId de la personne ou du groupe). */
+    /** Metadata key: the SCIM {@code externalId} (for Entra, the objectId of the person or the group). */
     public static final String META_EXTERNAL_ID = "external_id";
-    /** Clé de métadonnées : le {@code userName} SCIM tel qu'envoyé (le compte Keycloak le met en minuscules). */
+    /** Metadata key: the SCIM {@code userName} as sent (the Keycloak account lower-cases it). */
     public static final String META_USER_NAME = "scim_user_name";
-    /** Clé de métadonnées : l'état {@code active} SCIM (booléen). */
+    /** Metadata key: the SCIM {@code active} state (boolean). */
     public static final String META_ACTIVE = "scim_active";
-    /** Clé de métadonnées : le {@code displayName} SCIM d'un utilisateur. */
+    /** Metadata key: the SCIM {@code displayName} of a user. */
     public static final String META_DISPLAY_NAME = "scim_display_name";
 
     private ScimAttributes() {
     }
 
-    /** Vrai pour un groupe géré par l'annuaire : en lecture seule hors SCIM (409 GROUP_MANAGED_BY_SCIM). */
+    /** True for a group managed by the directory: read-only outside SCIM (409 GROUP_MANAGED_BY_SCIM). */
     public static boolean isScimGroup(Group group) {
         return group != null && ORIGIN.equals(text(group.getMetadata(), META_ORIGIN));
     }
 
-    /** Vrai pour un utilisateur provisionné (ou adopté) par SCIM. */
+    /** True for a user provisioned (or adopted) by SCIM. */
     public static boolean isScimUser(User user) {
         return user != null && ORIGIN.equals(user.getOrigin());
     }
 
-    /** La valeur texte d'une clé de métadonnées, ou {@code null}. */
+    /** The text value of a metadata key, or {@code null}. */
     public static String text(Metadata metadata, String key) {
         if (metadata == null) {
             return null;

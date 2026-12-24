@@ -1,6 +1,6 @@
 /* graal-corpus
    exit: 2
-   error: ne sont pas triées
+   error: are not sorted
 */
 data a; input g x; datalines;
 2 1

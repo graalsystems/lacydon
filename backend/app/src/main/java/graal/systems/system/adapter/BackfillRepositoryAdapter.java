@@ -10,45 +10,46 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 import java.util.List;
 
-/** Les backfills et leurs dates ({@code s_system.backfill}, {@code s_system.backfill_item}). */
+/** Backfills and their dates ({@code s_system.backfill}, {@code s_system.backfill_item}). */
 public interface BackfillRepositoryAdapter {
 
     /**
-     * Écrit le backfill et ses dates EN ATTENTE, dans une transaction. Une date déjà réservée par un
-     * autre backfill non annulé de la même cible (index unique) rend 400 {@code BACKFILL_OVERLAP} et
-     * n'écrit rien.
+     * Writes the backfill and its PENDING dates, in one transaction. A date already reserved by
+     * another non-canceled backfill of the same target (unique index) returns 400 {@code BACKFILL_OVERLAP} and
+     * writes nothing.
      */
     Mono<Backfill> create(Tenant tenant, Backfill backfill, List<Instant> logicalDates);
 
-    /** Le backfill avec ses compteurs, dans SON locataire et pour SA cible ; vide sinon. */
+    /** The backfill with its counters, in ITS tenant and for ITS target; empty otherwise. */
     Mono<Backfill> find(Tenant tenant, String kind, String targetId, String id);
 
-    /** Les backfills d'une cible, dans SON locataire, les plus récents d'abord, au plus {@code limit}. */
+    /** The backfills of a target, in ITS tenant, most recent first, at most {@code limit}. */
     Flux<Backfill> list(Tenant tenant, String kind, String targetId, int limit);
 
     /**
-     * Annule : le backfill passe {@code cancelled}, ses dates en attente aussi. Rend les dates DÉJÀ
-     * lancées et non finies (leurs runs sont à tuer). Vide si le backfill n'existe pas ou n'est plus en cours.
+     * Cancel: the backfill becomes {@code cancelled}, its pending dates too. Returns the dates ALREADY
+     * launched and not finished (their runs are to be killed). Empty if the backfill does not exist or is no
+     * longer running.
      */
     Flux<BackfillItem> cancel(Tenant tenant, String kind, String targetId, String id, Instant now);
 
     /**
-     * RÉSERVE au plus {@code limit} dates à lancer, toutes cibles confondues, sans dépasser le
-     * parallélisme de chaque backfill ({@code FOR UPDATE SKIP LOCKED}, passées {@code launched} dans la
-     * même transaction). Deux répliques ne réservent jamais la même date.
+     * RESERVES at most {@code limit} dates to launch, all targets together, without exceeding the
+     * parallelism of each backfill ({@code FOR UPDATE SKIP LOCKED}, set to {@code launched} in the
+     * same transaction). Two replicas never reserve the same date.
      */
     Flux<BackfillItem> claimLaunchable(int limit, Instant now);
 
     Mono<Void> markLaunched(BackfillItem item, String runId, Instant now);
 
-    /** Rend la date à l'attente (refus temporaire, un quota par exemple). */
+    /** Puts the date back to pending (temporary refusal, a quota for example). */
     Mono<Void> markPending(BackfillItem item, Instant now);
 
     Mono<Void> markFinished(BackfillItem item, String status, String error, Instant now);
 
-    /** Les dates lancées dont le run n'est pas encore relu comme fini. */
+    /** The launched dates whose run has not yet been read back as finished. */
     Flux<BackfillItem> launched(int limit);
 
-    /** Passe {@code complete} les backfills en cours qui n'ont plus rien en attente ni en cours. */
+    /** Sets to {@code complete} the running backfills that have nothing left pending or running. */
     Mono<Void> completeFinished(Instant now);
 }

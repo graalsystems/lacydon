@@ -25,7 +25,7 @@ import {
   type UsageLine,
 } from './usage-model';
 
-/** Libellé d'un type de produit ; un type inconnu du contrat s'affiche tel quel. */
+/** Label of a product type; a type unknown to the contract is shown as is. */
 function productTypeLabel(t: TFunction, type: string): string {
   switch (type) {
     case 'INSTANCE':
@@ -41,7 +41,7 @@ function productTypeLabel(t: TFunction, type: string): string {
   }
 }
 
-/** Tuile « libellé / valeur » (skill `dataviz`, stat tile) : la valeur en chiffres proportionnels. */
+/** "Label / value" tile (`dataviz` skill, stat tile): the value in proportional figures. */
 function StatTile({ label, value, testId }: { label: string; value: string; testId?: string }) {
   return (
     <div className="min-w-36 space-y-1 rounded-lg border bg-surface-1 px-4 py-3" data-testid={testId}>
@@ -52,8 +52,8 @@ function StatTile({ label, value, testId }: { label: string; value: string; test
 }
 
 /**
- * La règle de calcul, dite là où s'affichent des minutes et des montants (ADR 0089) : la minute entamée, du démarrage
- * effectif à la fin — avec le lien vers la grille (« Tarifs »), lisible par tout membre du locataire.
+ * The calculation rule, stated where minutes and amounts are displayed (ADR 0089): the started minute, from the
+ * actual start to the end — with the link to the price list ("Rates"), readable by any member of the tenant.
  */
 export function BillingRule({ tenantId, testId }: { tenantId: string; testId?: string }) {
   const { t } = useTranslation();
@@ -68,9 +68,9 @@ export function BillingRule({ tenantId, testId }: { tenantId: string; testId?: s
 }
 
 /**
- * Montant total, ventilation par type de produit et coût par période d'une DIMENSION (le tenant ou
- * un projet) sur une période. `GET /costs` répond 501 si la facturation est coupée : l'état
- * « fonction indisponible » du pattern, sans rouge.
+ * Total amount, breakdown by product type and cost per period of one DIMENSION (the tenant or
+ * a project) over a period. `GET /costs` answers 501 if billing is switched off: the pattern's
+ * "feature unavailable" state, without red.
  */
 export function CostOverview({
   tenantId,
@@ -119,7 +119,7 @@ export function CostOverview({
   );
 }
 
-/** « 1 234 min (20,6 h) », « 12,5 Go » : l'unité de facturation, lisible. */
+/** "1,234 min (20.6 h)", "12.5 GB": the billing unit, readable. */
 function quantityText(line: UsageLine, t: TFunction, locale: string): string {
   if (line.unit === 'minutes')
     return t('admin.usage.quantity.minutes', {
@@ -131,7 +131,7 @@ function quantityText(line: UsageLine, t: TFunction, locale: string): string {
   return formatNumber(line.quantity, locale);
 }
 
-/** Consommation regroupée par type de produit et référence (`GET /usages`). */
+/** Consumption grouped by product type and reference (`GET /usages`). */
 export function UsageLines({
   tenantId,
   dimension,

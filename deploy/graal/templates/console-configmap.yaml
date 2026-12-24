@@ -1,12 +1,12 @@
 {{- if .Values.console.enabled }}
 ---
-# Configuration d'EXÉCUTION de la console, injectée dans `/env.js` au démarrage
-# par l'envsubst de nginx-unprivileged (filtre `GRAAL_`). Une seule image pour
-# tous les environnements : l'URL de l'API et celle de Keycloak ne sont pas des
-# variables de BUILD.
+# RUNTIME configuration of the console, injected into `/env.js` at startup
+# by the nginx-unprivileged envsubst (`GRAAL_` filter). A single image for
+# all environments: the API URL and the Keycloak one are not
+# BUILD variables.
 #
-# Aucun secret ici, et il ne peut pas y en avoir : le contenu de `/env.js` est
-# servi tel quel à tout navigateur.
+# No secret here, and there cannot be any: the content of `/env.js` is
+# served as is to every browser.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -15,60 +15,60 @@ metadata:
   labels:
     {{- include "graal.labels" (dict "ctx" . "component" "console") | nindent 4 }}
 data:
-  # Requis par l'entrypoint de l'image (docker/Dockerfile) : le rootfs est en
-  # lecture seule, envsubst écrit donc dans le tmpfs.
+  # Required by the image entrypoint (docker/Dockerfile): the rootfs is
+  # read-only, so envsubst writes into the tmpfs.
   NGINX_ENVSUBST_OUTPUT_DIR: /tmp/nginx
   NGINX_ENVSUBST_FILTER: "GRAAL_"
-  # Borne le nombre de workers nginx sur la LIMITE CPU du conteneur et non sur
-  # les cœurs du nœud (sans cela nginx ouvre un worker par cœur des gros nœuds et se fait OOMKiller).
+  # Bounds the number of nginx workers on the CPU LIMIT of the container and not on
+  # the node's cores (without this nginx opens one worker per core of the large nodes and gets OOM-killed).
   NGINX_ENTRYPOINT_WORKER_PROCESSES_AUTOTUNE: "1"
 
-  # Même origine que la console : l'API est routée sur `/api` du MÊME hôte par
-  # le VirtualServer. C'est ce qui rend la CSP `connect-src 'self'` suffisante et
-  # évite d'ouvrir CORS côté API.
+  # Same origin as the console: the API is routed on `/api` of the SAME host by
+  # the VirtualServer. That is what makes the CSP `connect-src 'self'` sufficient and
+  # avoids opening CORS on the API side.
   GRAAL_API_URL: {{ .Values.console.env.apiUrl | quote }}
   GRAAL_OIDC_BASE_URL: {{ .Values.console.env.oidcBaseUrl | default (printf "%s://%s" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "identity" "override" ""))) | quote }}
-  # Client public du realm. Doit correspondre au clientId du realm importé par
-  # deploy/keycloak (contrat : dev/keycloak/README.md §3).
+  # Public client of the realm. Must match the clientId of the realm imported by
+  # deploy/keycloak (contract: dev/keycloak/README.md §3).
   GRAAL_OIDC_CLIENT_ID: {{ .Values.console.env.oidcClientId | quote }}
-  # Interrupteurs d'EXÉCUTION, séparés à dessein : `mocks` branche MSW sur
-  # l'API, `auth` choisit le fournisseur d'identité. Vides = API réelle et
-  # OIDC réel. Ne JAMAIS les armer ailleurs qu'en développement : `auth: mock`
-  # ouvre la console sans authentification.
+  # RUNTIME switches, separate on purpose: `mocks` plugs MSW onto
+  # the API, `auth` chooses the identity provider. Empty = real API and
+  # real OIDC. NEVER arm them anywhere but in development: `auth: mock`
+  # opens the console without authentication.
   GRAAL_MOCKS: {{ .Values.console.env.mocks | quote }}
   GRAAL_AUTH: {{ .Values.console.env.auth | quote }}
-  # Recopiée telle quelle dans l'extrait `claude mcp add` : c'est le POINT D'ENTRÉE, chemin `/mcp`
-  # compris — l'ancien défaut `https://mcp.<domaine>` (sans chemin) donnait un 404 à tout agent,
-  # et pointait vers un hôte qu'aucun chart ne servait. Dérivée du MÊME hôte que le VirtualServer
-  # du MCP, et vide tant que le MCP n'est pas servi.
+  # Copied as is into the `claude mcp add` snippet: it is the ENTRY POINT, path `/mcp`
+  # included — the old default `https://mcp.<domain>` (without a path) gave every agent a 404,
+  # and pointed to a host that no chart served. Derived from the SAME host as the MCP
+  # VirtualServer, and empty as long as the MCP is not served.
   {{- $mcpUrl := "" }}
   {{- if .Values.mcp.enabled }}
   {{-   $mcpUrl = printf "%s://%s/mcp" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "mcp" "override" .Values.mcp.ingress.host)) }}
   {{- end }}
   GRAAL_MCP_URL: {{ .Values.console.env.mcpUrl | default $mcpUrl | quote }}
-  # Badge de souveraineté : où tourne RÉELLEMENT cette instance. Jamais une
-  # valeur flatteuse par défaut — c'est un claim affiché à l'utilisateur.
+  # Sovereignty badge: where this instance REALLY runs. Never a
+  # flattering default value — it is a claim displayed to the user.
   GRAAL_HOSTING_LABEL: {{ .Values.console.env.hostingLabel | quote }}
   GRAAL_HOSTING_COUNTRY: {{ .Values.console.env.hostingCountry | quote }}
   GRAAL_DEFAULT_TENANT: {{ .Values.console.env.defaultTenant | quote }}
-  # Thème de déploiement : l'URL du dossier de `graal-theme folder`
-  # (`theme.resolved.json` + `theme.css`). VIDE tant qu'aucun thème n'est
-  # fourni : la console ne fait alors aucune requête et garde son thème d'origine. Quand
-  # `console.theme.configMap` monte le dossier, il est servi sur `/theme`.
+  # Deployment theme: the URL of the `graal-theme folder` directory
+  # (`theme.resolved.json` + `theme.css`). EMPTY as long as no theme is
+  # provided: the console then makes no request and keeps its original theme. When
+  # `console.theme.configMap` mounts the directory, it is served on `/theme`.
   GRAAL_THEME_URL: {{ .Values.console.env.themeUrl | default (ternary "/theme" "" (not (empty (.Values.console.theme).configMap))) | quote }}
-  # Le modèle de facturation (ADR 0089), la MÊME valeur que GRAAL_BILLING_MODE de graal-api : la console n'affiche la
-  # page « Abonnement » qu'en `self-hosted` (en `saas`, l'opération répond 501). Un masque, pas un droit.
+  # The billing model (ADR 0089), the SAME value as graal-api's GRAAL_BILLING_MODE: the console only shows the
+  # "Subscription" page in `self-hosted` (in `saas`, the operation answers 501). A mask, not a permission.
   GRAAL_BILLING_MODE: {{ (.Values.billing).mode | default "self-hosted" | quote }}
-  # Élargissement de `connect-src`. Keycloak est sur un AUTRE hôte
-  # (identity.<domaine>). Le « sauf si un jour » du commentaire précédent est
-  # ARRIVÉ : oidc-client-ts est configuré en `automaticSilentRenew`, et il
-  # échange le code puis rafraîchit les jetons par `fetch` sur l'endpoint
-  # token. Avec `connect-src 'self'` seul, la connexion échoue en
-  # environnement déployé — pas en local, où le serveur de dev n'applique pas
-  # la même CSP. L'origine de Keycloak est donc dans le défaut, dérivée du
-  # même hôte que GRAAL_OIDC_BASE_URL pour qu'elles ne divergent jamais.
+  # Widening of `connect-src`. Keycloak is on ANOTHER host
+  # (identity.<domain>). The "unless one day" of the previous comment has
+  # ARRIVED: oidc-client-ts is configured with `automaticSilentRenew`, and it
+  # exchanges the code then refreshes the tokens through `fetch` on the token
+  # endpoint. With `connect-src 'self'` alone, login fails in a
+  # deployed environment — not locally, where the dev server does not apply
+  # the same CSP. The Keycloak origin is therefore in the default, derived from the
+  # same host as GRAAL_OIDC_BASE_URL so that they never diverge.
   {{- $connect := .Values.console.env.cspConnectSrc | default (.Values.console.env.oidcBaseUrl | default (printf "%s://%s" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "identity" "override" "")))) }}
-  {{- /* Stripe (ADR 0038) : la CSP ne s'ouvre à Stripe que si une clé publiable est configurée. */}}
+  {{- /* Stripe (ADR 0038): the CSP only opens to Stripe if a publishable key is configured. */}}
   {{- if .Values.api.billing.stripePublicKey }}
   GRAAL_CSP_CONNECT_SRC: {{ printf "%s https://api.stripe.com" $connect | quote }}
   GRAAL_CSP_SCRIPT_SRC: "https://js.stripe.com"

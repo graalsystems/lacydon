@@ -39,9 +39,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Les exécuteurs des étapes d'appel (ADR 0102) contre un vrai serveur HTTP local : connexion (base, jeton porteur,
- * CIDR permis), statut attendu et condition de succès, A2A, OpenMetadata (ingestion, qualité), capteur HTTP ; le refus
- * d'une destination interne sans connexion ; et l'échec nommé d'un fournisseur d'agent inconnu (ADR 0102 §7).
+ * The executors of the call steps (ADR 0102) against a real local HTTP server: connection (database, bearer token,
+ * allowed CIDR), expected status and success condition, A2A, OpenMetadata (ingestion, quality), HTTP sensor; refusal
+ * of an internal destination without a connection; and the explicit failure of an unknown agent provider (ADR 0102 §7).
  */
 class StepExecutorsTest {
 
@@ -64,7 +64,7 @@ class StepExecutorsTest {
         c.setAuthType("bearer");
         this.connection = new OpenedConnection(c, "s3cr3t");
         this.http = new WorkflowHttp();
-        // La boucle locale n'est jamais permise hors du banc : il l'ouvre, à lui seul.
+        // The loopback is never allowed outside the test bench: it opens it, for itself alone.
         this.http.permitLoopbackForTests();
         this.connections = new Connections(null) {
             @Override
@@ -82,7 +82,7 @@ class StepExecutorsTest {
     private void handle(HttpExchange exchange) throws IOException {
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         String key = exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath();
-        // Ce qui est VRAIMENT parti sur le fil : le chemin encodé.
+        // What REALLY went over the wire: the encoded path.
         this.seen.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getRawPath() + " "
                 + exchange.getRequestHeaders().getFirst("Authorization") + " " + body);
         String answer = this.answers.getOrDefault(key, "404|{}");
@@ -110,7 +110,7 @@ class StepExecutorsTest {
     }
 
     @Test
-    @DisplayName("http : base de la connexion, jeton porteur, gabarits, statut et condition de succès")
+    @DisplayName("http: connection base, bearer token, templates, status and success condition")
     void httpCall() {
         this.answers.put("POST /v1/tables/orders", "201|{\"rows\": 12, \"state\": \"ok\"}");
         HttpTask task = new HttpTask();
@@ -132,7 +132,7 @@ class StepExecutorsTest {
     }
 
     @Test
-    @DisplayName("http sans connexion : une adresse interne est refusée")
+    @DisplayName("http without connection: an internal address is refused")
     void internalUrlRefused() {
         HttpTask task = new HttpTask();
         task.setName("api");
@@ -145,14 +145,14 @@ class StepExecutorsTest {
     }
 
     @Test
-    @DisplayName("agent : un fournisseur inconnu échoue en le nommant, sans appel ni repli sur llm (ADR 0102 §7)")
+    @DisplayName("agent: an unknown provider fails naming it, with no call or fallback to llm (ADR 0102 §7)")
     void unknownProviderFailsNamed() {
         AtomicInteger llmCalls = new AtomicInteger();
         WorkflowAiAdapter llm = (WorkflowAiAdapter) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{WorkflowAiAdapter.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "chat", "embeddings", "retrieve" -> {
                         llmCalls.incrementAndGet();
-                        yield Mono.just(Map.of("text", "réponse de la passerelle"));
+                        yield Mono.just(Map.of("text", "response from the gateway"));
                     }
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
@@ -163,25 +163,25 @@ class StepExecutorsTest {
         AgentStepExecutor executor = new AgentStepExecutor(beans.getBeanProvider(WorkflowAiAdapter.class), this.http, this.connections);
         AgentTask task = new AgentTask();
         task.setName("fix");
-        task.setProvider("plateforme_tierce");
+        task.setProvider("platform_third");
         task.setConnectionId("c-1");
-        task.setPrompt("Corriger la table");
+        task.setPrompt("Fix the table");
         for (Supplier<Mono<StepResult>> attempt : List.<Supplier<Mono<StepResult>>>of(
                 () -> executor.start(call(task, Map.of())), () -> executor.poll(call(task, Map.of("started", true))))) {
             assertThatThrownBy(() -> attempt.get().block())
-                    .hasMessageContaining("étape « fix » : provider « plateforme_tierce » inconnu (a2a, llm)");
+                    .hasMessageContaining("step 'fix': unknown provider 'platform_third' (a2a, llm)");
         }
         assertThat(llmCalls).hasValue(0);
         assertThat(this.seen).isEmpty();
 
-        // Le témoin : le même exécuteur sert bien llm par la passerelle.
+        // The control: the same executor does serve llm through the gateway.
         task.setProvider(AgentTask.LLM);
         assertThat(executor.start(call(task, Map.of())).block()).isInstanceOf(StepResult.Done.class);
         assertThat(llmCalls).hasValue(1);
     }
 
     @Test
-    @DisplayName("agent a2a : message/send, tâche en cours, puis tasks/get jusqu'à completed")
+    @DisplayName("a2a agent: message/send, task running, then tasks/get until completed")
     void a2a() {
         this.answers.put("POST /a2a", "200|{\"jsonrpc\": \"2.0\", \"id\": \"1\", \"result\": {\"kind\": \"task\", \"id\": \"task-9\","
                 + " \"status\": {\"state\": \"working\"}}}");
@@ -203,7 +203,7 @@ class StepExecutorsTest {
     }
 
     @Test
-    @DisplayName("OpenMetadata : ingestion déclenchée puis suivie ; qualité au-delà du seuil en échec")
+    @DisplayName("OpenMetadata: ingestion triggered then followed; quality beyond the threshold fails")
     void openMetadata() {
         this.answers.put("GET /api/v1/services/ingestionPipelines/name/pg.lineage", "200|{\"id\": \"ip-1\"}");
         this.answers.put("POST /api/v1/services/ingestionPipelines/trigger/ip-1", "200|{}");
@@ -237,7 +237,7 @@ class StepExecutorsTest {
     }
 
     @Test
-    @DisplayName("capteur http : pas encore, puis la condition est vraie")
+    @DisplayName("http sensor: not yet, then the condition is true")
     void httpSensor() {
         this.answers.put("GET /status", "200|{\"ready\": false}");
         WaitTask task = new WaitTask();
@@ -255,7 +255,7 @@ class StepExecutorsTest {
     }
 
     @Test
-    @DisplayName("une valeur amont ne réécrit ni le chemin ni le JSON d'un appel ; | raw et | json restent explicites")
+    @DisplayName("an upstream value rewrites neither the path nor the JSON of a call; | raw and | json stay explicit")
     void templatedValuesAreEscaped() {
         this.answers.put("POST /users/../admin/keys?x=", "200|{}");
         HttpTask task = new HttpTask();
@@ -281,7 +281,7 @@ class StepExecutorsTest {
     }
 
     @Test
-    @DisplayName("sorties : les valeurs des clés de secret sont caviardées, à toute profondeur")
+    @DisplayName("outputs: the values of secret keys are redacted, at any depth")
     void outputsAreRedacted() {
         Object redacted = WorkflowHttp.redact(Map.of("body", Map.of("access_token", "eyJ…", "token_type", "bearer", "expires_in", 3600,
                 "items", List.of(Map.of("api_key", "k", "name", "x")))));
@@ -290,7 +290,7 @@ class StepExecutorsTest {
     }
 
     @Test
-    @DisplayName("DNS épinglé : une adresse interne résolue est refusée AVANT toute connexion ; une URL brute hors 80/443 aussi")
+    @DisplayName("pinned DNS: a resolved internal address is refused BEFORE any connection; a raw URL outside 80/443 too")
     void resolvedAddressesArePinnedAndChecked() {
         WorkflowHttp pinned = new WorkflowHttp();
         pinned.setResolver(host -> new java.net.InetAddress[]{java.net.InetAddress.getByName("10.1.2.3")});
@@ -302,7 +302,7 @@ class StepExecutorsTest {
         pinned.setAllowedCidrs("10.1.0.0/16");
         pinned.setResolver(host -> new java.net.InetAddress[]{java.net.InetAddress.getByName("10.1.2.3"), java.net.InetAddress.getByName("169.254.169.254")});
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> new HttpStepExecutor(pinned, this.connections).start(call(viaConnection, Map.of())).block())
-                .as("une seule adresse interdite parmi celles résolues suffit").hasMessageContaining("destination refused");
+                .as("a single forbidden address among those resolved is enough").hasMessageContaining("destination refused");
 
         HttpTask raw = new HttpTask();
         raw.setName("api");

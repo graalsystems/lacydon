@@ -17,22 +17,22 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Un serveur de modèles compatible OpenAI. Les corps sont ceux de l'API OpenAI, le {@code model} déjà
- * remplacé par le nom AMONT. Les échecs sortent en {@code AiException} (502 {@code upstream_unavailable}
- * ou {@code upstream_error}, 400 {@code upstream_rejected}).
+ * An OpenAI-compatible model server. The bodies are those of the OpenAI API, the {@code model} already
+ * replaced by the UPSTREAM name. Failures come out as {@code AiException} (502 {@code upstream_unavailable}
+ * or {@code upstream_error}, 400 {@code upstream_rejected}).
  *
  * @see graal.systems.ai.AiException
  */
 public interface LlmUpstreamAdapter {
 
-    /** @param apiKey la clé de l'amont EN CLAIR (ouverte par le domaine), ou {@code null} */
+    /** @param apiKey the upstream key IN CLEAR TEXT (opened by the domain), or {@code null} */
     Mono<Map<String, Object>> chat(LlmProvider provider, String apiKey, Map<String, Object> body);
 
-    /** Les {@code data:} du flux SSE de l'amont, dans l'ordre, sans le {@code [DONE]} final. */
+    /** The {@code data:} of the upstream SSE stream, in order, without the final {@code [DONE]}. */
     Flux<String> chatStream(LlmProvider provider, String apiKey, Map<String, Object> body);
 
     Mono<Map<String, Object>> embeddings(LlmProvider provider, String apiKey, Map<String, Object> body);
 
-    /** Les identifiants de {@code GET /models} de l'amont : le contrôle de connexion d'un fournisseur. */
+    /** The identifiers from the upstream's {@code GET /models}: a provider's connection check. */
     Mono<List<String>> models(LlmProvider provider, String apiKey);
 }

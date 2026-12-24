@@ -28,15 +28,15 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Un module de stockage n'ecrit que dans SON schema — correctif obligatoire du plan
- * ({@code docs/plan-relance.md} §2 : « schema faux dans {@code R2DbcInvoiceRepositoryAdapterImpl}
- * (s_system au lieu de s_billing) »).
+ * A storage module only writes to ITS schema — mandatory fix of the plan
+ * ({@code docs/relaunch-plan.md} §2: "wrong schema in {@code R2DbcInvoiceRepositoryAdapterImpl}
+ * (s_system instead of s_billing)").
  *
- * <p>Le SQL est ecrit a la main et qualifie par schema : rien ne rattrape une faute de frappe a la
- * compilation, et rien ne la rattrape non plus au demarrage — l'erreur n'apparait qu'au premier
- * appel de la methode fautive, en production. Trouve ici : {@code insert into s_system.invoice_item},
- * {@code delete from s_system.transaction}, {@code delete from s_system.subscription} — trois
- * tables qui vivent dans {@code s_billing}. Ce test fige la regle plutot que ces trois cas.</p>
+ * <p>The SQL is written by hand and qualified by schema: nothing catches a typo at compile
+ * time, and nothing catches it at startup either — the error only appears on the first
+ * call of the faulty method, in production. Found here: {@code insert into s_system.invoice_item},
+ * {@code delete from s_system.transaction}, {@code delete from s_system.subscription} — three
+ * tables that live in {@code s_billing}. This test pins the rule rather than these three cases.</p>
  */
 class StorageSchemaIsolationTest {
 
@@ -45,12 +45,12 @@ class StorageSchemaIsolationTest {
     private static final Pattern PACKAGE = Pattern.compile("(?m)^package\\s+([\\w.]+)\\s*;");
 
     /**
-     * Paquet de stockage → le seul schema qu'il a le droit de citer.
+     * Storage package → the only schema it is allowed to mention.
      *
-     * <p>Cle par PAQUET Java, et non plus par module Maven : la fusion des poms (C8) deplace les
-     * fichiers de {@code <contexte>/extensions/jdbc-*} vers {@code app}, sans changer leur paquet.
-     * Un chemin de module ecrit ici aurait fait tourner ce test a vide apres la fusion ; un paquet
-     * absent le fait echouer.</p>
+     * <p>Keyed by Java PACKAGE, and no longer by Maven module: the merge of the poms (C8) moves the
+     * files from {@code <context>/extensions/jdbc-*} to {@code app}, without changing their package.
+     * A module path written here would have made this test run on nothing after the merge; a missing
+     * package makes it fail.</p>
      */
     private static final Map<String, String> EXPECTED = new LinkedHashMap<>(Map.of(
             "graal.systems.billing.jdbc", "s_billing",
@@ -64,7 +64,7 @@ class StorageSchemaIsolationTest {
             "graal.systems.tenant.jdbc", "s_tenant"));
 
     @Test
-    @DisplayName("chaque paquet de stockage ne cite que son propre schema")
+    @DisplayName("each storage package only references its own schema")
     void everyStorageModuleStaysInItsOwnSchema() throws IOException {
         List<String> offenders = new ArrayList<>();
         Map<String, Integer> inspected = new LinkedHashMap<>();
@@ -88,17 +88,17 @@ class StorageSchemaIsolationTest {
             }
             found.remove(expected);
             if (!found.isEmpty()) {
-                offenders.add(ROOT.relativize(file) + " cite " + found + " au lieu de " + expected);
+                offenders.add(ROOT.relativize(file) + " references " + found + " instead of " + expected);
             }
         }
 
-        assertThat(inspected).as("fichiers inspectes par paquet de stockage (aucun ne doit manquer)")
+        assertThat(inspected).as("files inspected per storage package (none must be missing)")
                 .allSatisfy((pkg, count) -> assertThat(count).as(pkg).isPositive());
-        assertThat(inspected.values().stream().mapToInt(Integer::intValue).sum()).as("fichiers inspectes").isGreaterThan(40);
+        assertThat(inspected.values().stream().mapToInt(Integer::intValue).sum()).as("files inspectes").isGreaterThan(40);
         assertThat(offenders).isEmpty();
     }
 
-    /** Toutes les sources principales du backend, quel que soit leur module Maven. */
+    /** All the main sources of the backend, whatever their Maven module. */
     private static List<Path> mainSources() throws IOException {
         try (Stream<Path> walk = Files.walk(ROOT)) {
             return walk.filter(Files::isRegularFile)

@@ -22,23 +22,23 @@ import java.sql.Statement;
 import java.util.Optional;
 
 /**
- * Une base PostgreSQL JETABLE pour les preuves « deux répliques » (audit R3.6) : chaque test crée
- * DEUX instances de service (deux pools R2DBC, deux bus, deux élections) sur LA MÊME base, comme
- * deux pods de {@code graal-api}.
+ * A DISPOSABLE PostgreSQL database for the "two replicas" proofs (audit R3.6): each test creates
+ * TWO service instances (two R2DBC pools, two buses, two elections) on THE SAME database, like
+ * two {@code graal-api} pods.
  *
- * <p>Un conteneur {@code postgres:16-alpine} (Testcontainers), partagé par la JVM de test, une base
- * neuve par classe ({@link #create}) ; ou, sans Docker, la base désignée par
- * {@code GRAAL_TEST_POSTGRES_URL} / {@code _USER} / {@code _PASSWORD} — la convention de
- * {@code FullContext}, où la base est alors partagée.</p>
+ * <p>A {@code postgres:16-alpine} container (Testcontainers), shared by the test JVM, a new
+ * database per class ({@link #create}); or, without Docker, the database designated by
+ * {@code GRAAL_TEST_POSTGRES_URL} / {@code _USER} / {@code _PASSWORD} — the convention of
+ * {@code FullContext}, where the database is then shared.</p>
  */
 public final class ReplicaTestDatabase {
 
     private static PostgreSQLContainer container;
 
     /**
-     * Le pilote PostgreSQL directement, JAMAIS {@code DriverManager} : celui-ci charge tous les
-     * pilotes du classpath, dont Snowflake, qui inscrit sa copie ombrée de BouncyCastle parmi les
-     * fournisseurs JCA (voir {@code ReplicaClusterConfiguration#replicaJdbcConnections}).
+     * The PostgreSQL driver directly, NEVER {@code DriverManager}: the latter loads all the
+     * drivers on the classpath, including Snowflake, which registers its shaded copy of BouncyCastle among the
+     * JCA providers (see {@code ReplicaClusterConfiguration#replicaJdbcConnections}).
      */
     public static final Driver DRIVER = new org.postgresql.Driver();
 
@@ -65,16 +65,16 @@ public final class ReplicaTestDatabase {
         this.password = password;
     }
 
-    /** Une base neuve nommée {@code name} (minuscules), ou la base externe si l'on n'a pas Docker. */
+    /** A new database named {@code name} (lowercase), or the external database if there is no Docker. */
     public static synchronized ReplicaTestDatabase create(String name) throws Exception {
         String external = System.getenv("GRAAL_TEST_POSTGRES_URL");
         if (external != null && !external.isBlank()) {
             String user = Optional.ofNullable(System.getenv("GRAAL_TEST_POSTGRES_USER")).orElse("postgres");
             String password = Optional.ofNullable(System.getenv("GRAAL_TEST_POSTGRES_PASSWORD")).orElse("");
-            // Base EXTERNE (sidecar de la CI Tekton) : elle est partagée par TOUS les tests du
-            // build. On y crée donc, comme avec Testcontainers, une base NEUVE nommée `name` :
-            // sinon un test qui compte des lignes (UserPasswordNotStoredTest) voit celles des
-            // autres — rouge en CI, vert en local, constaté le 2026-10-02 (graal-api-54jrs).
+            // EXTERNAL database (sidecar of the Tekton CI): it is shared by ALL the tests of the
+            // build. So, as with Testcontainers, we create a NEW database named `name` there:
+            // otherwise a test that counts rows (UserPasswordNotStoredTest) sees those of the
+            // others — red in CI, green locally, observed on 2026-10-02 (graal-api-54jrs).
             java.net.URI uri = java.net.URI.create(external.substring("jdbc:".length()));
             String query = uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery();
             try (Connection connection = DRIVER.connect(external, credentials(user, password));
@@ -92,7 +92,7 @@ public final class ReplicaTestDatabase {
             Runtime.getRuntime().addShutdownHook(new Thread(container::stop));
         }
         String admin = container.getJdbcUrl();
-        // Sous un build parallèle (-T1C), le port mappé peut refuser un instant après « prêt ».
+        // Under a parallel build (-T1C), the mapped port may refuse a moment after "ready".
         for (int attempt = 1; ; attempt++) {
             try (Connection connection = DRIVER.connect(admin, credentials("graal", "graal"));
                  Statement statement = connection.createStatement()) {
@@ -115,7 +115,7 @@ public final class ReplicaTestDatabase {
         return connections("graal-test");
     }
 
-    /** Des connexions marquées {@code application_name} : un test peut tuer celles d'UN « pod ». */
+    /** Connections tagged with {@code application_name}: a test can kill those of ONE "pod". */
     public JdbcConnections connections(String applicationName) {
         return () -> {
             java.util.Properties properties = new java.util.Properties();
@@ -126,12 +126,12 @@ public final class ReplicaTestDatabase {
         };
     }
 
-    /** Coupe, côté serveur, toutes les sessions de ce « pod » — une coupure réseau, vue de la base. */
+    /** Cuts, server side, all the sessions of this "pod" — a network cut, as seen from the database. */
     public void kill(String applicationName) throws SQLException {
         execute("select pg_terminate_backend(pid) from pg_stat_activity where application_name = '" + applicationName + "'");
     }
 
-    /** Un « pod » : son propre pool R2DBC sur la base commune. */
+    /** A "pod": its own R2DBC pool on the common database. */
     public DatabaseClient newDatabaseClient() {
         ConnectionFactory factory = ConnectionFactories.get(this.r2dbcUrl.replaceFirst("//", "//" + this.user + ":" + this.password + "@"));
         return DatabaseClient.create(factory);
@@ -141,7 +141,7 @@ public final class ReplicaTestDatabase {
         return ConnectionFactories.get(this.r2dbcUrl.replaceFirst("//", "//" + this.user + ":" + this.password + "@"));
     }
 
-    /** Joue un changelog maître dans son schéma, comme {@code GraalMigrations}. */
+    /** Plays a master changelog in its schema, like {@code GraalMigrations}. */
     public void migrate(String schema, String changeLog) throws Exception {
         try (Connection connection = connections().open(); Statement statement = connection.createStatement()) {
             statement.execute("CREATE SCHEMA IF NOT EXISTS " + schema);
@@ -162,12 +162,12 @@ public final class ReplicaTestDatabase {
         }
     }
 
-    /** Une petite attente active, bornée : les répliques se parlent de façon asynchrone. */
+    /** A small bounded busy wait: the replicas talk to each other asynchronously. */
     public static void await(String what, java.time.Duration timeout, java.util.function.BooleanSupplier condition) throws InterruptedException {
         long deadline = System.nanoTime() + timeout.toNanos();
         while (!condition.getAsBoolean()) {
             if (System.nanoTime() > deadline) {
-                throw new AssertionError("délai dépassé (" + timeout + ") : " + what);
+                throw new AssertionError("timeout exceeded (" + timeout + "): " + what);
             }
             Thread.sleep(50);
         }

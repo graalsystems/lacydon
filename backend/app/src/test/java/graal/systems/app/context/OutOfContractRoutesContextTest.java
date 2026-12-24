@@ -20,8 +20,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Dette 52 (2026-10-03) : les routes servies hors contrat qui y entrent, contrôlées dans le vrai
- * contexte — droits et réponses qu'elles annoncent désormais.
+ * Debt 52 (2026-10-03): the routes served outside the contract that enter it, checked in the real
+ * context — permissions and responses they now announce.
  */
 class OutOfContractRoutesContextTest extends FullContextTest {
 
@@ -41,34 +41,34 @@ class OutOfContractRoutesContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("catalogue des runtimes : l'administrateur de la plateforme crée runtime et version (201, type runtimeversion) ; un Tenant Administrator reçoit 403 (version) ou 501 (création)")
+    @DisplayName("runtime catalog: the platform administrator creates a runtime and a version (201, type runtimeversion); a Tenant Administrator gets 403 (version) or 501 (creation)")
     void runtimeCatalogIsPlatformOnly() {
         String admin = FullContext.platformAdminToken();
         String name = "rt-" + UUID.randomUUID().toString().substring(0, 8);
         EntityExchangeResult<String> runtime = post(admin, FullContext.ADMIN_TENANT, "/api/v1/runtimes", RUNTIME,
                 "{\"name\":\"" + name + "\",\"technical_name\":\"" + name + "\",\"description\":\"d\"}");
-        assertThat(runtime.getStatus().value()).as("POST /runtimes : %s", runtime.getResponseBody()).isEqualTo(201);
+        assertThat(runtime.getStatus().value()).as("POST /runtimes: %s", runtime.getResponseBody()).isEqualTo(201);
         String body = runtime.getResponseBody();
         int at = body.indexOf("\"id\":\"") + 6;
         String id = body.substring(at, body.indexOf('"', at));
 
         EntityExchangeResult<String> version = post(admin, FullContext.ADMIN_TENANT, "/api/v1/runtimes/" + id + "/versions", VERSION,
                 "{\"name\":\"1.0\",\"technical_name\":\"v1\",\"enabled\":true}");
-        assertThat(version.getStatus().value()).as("POST version : %s", version.getResponseBody()).isEqualTo(201);
-        assertThat(version.getResponseHeaders().getContentType()).as("avant : le type d'un PROJET")
+        assertThat(version.getStatus().value()).as("POST version: %s", version.getResponseBody()).isEqualTo(201);
+        assertThat(version.getResponseHeaders().getContentType()).as("before: the type of a PROJECT")
                 .isNotNull().matches(t -> t.isCompatibleWith(VERSION));
 
-        // Le catalogue est GLOBAL : un Tenant Administrator d'un locataire n'y écrit pas.
+        // The catalog is GLOBAL: a Tenant Administrator of a tenant does not write to it.
         String alice = FullContext.userToken(FullContext.REALM_A, "sub-a");
         assertThat(post(alice, FullContext.TENANT_A, "/api/v1/runtimes/" + id + "/versions", VERSION,
                 "{\"name\":\"2.0\",\"technical_name\":\"v2\",\"enabled\":true}").getStatus().value())
-                .as("version par un Tenant Administrator").isEqualTo(403);
+                .as("version by a Tenant Administrator").isEqualTo(403);
         assertThat(post(alice, FullContext.TENANT_A, "/api/v1/runtimes", RUNTIME, "{\"name\":\"x\",\"technical_name\":\"x\"}")
-                .getStatus().value()).as("création par un Tenant Administrator : build coupé (dette 53)").isEqualTo(501);
+                .getStatus().value()).as("creation by a Tenant Administrator: build off (debt 53)").isEqualTo(501);
     }
 
     @Test
-    @DisplayName("GET /streams/{id}/logs : 404 pour un stream inconnu (500 avant : la route nommait sa variable datawarehouse_id)")
+    @DisplayName("GET /streams/{id}/logs: 404 for an unknown stream (500 before: the route named its variable datawarehouse_id)")
     void streamLogsRouteWorks() {
         String alice = FullContext.userToken(FullContext.REALM_A, "sub-a");
         int status = this.client.get().uri("/api/v1/streams/" + UUID.randomUUID() + "/logs").accept(LOG)

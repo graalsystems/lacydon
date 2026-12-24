@@ -105,7 +105,7 @@ public class R2dbcWorkspaceRepositoryAdapterImplIntegrationTests {
         assertThat(result).isNull();
     }
 
-    /** SEC-12 : un espace arrêté sort de la somme des ressources, repris il y revient ; pas d'autre locataire. */
+    /** SEC-12: a stopped workspace leaves the resource sum, resumed it comes back; no other tenant. */
     @Test
     public void runningWorkspacesFollowTheStoppedFlag() {
 
@@ -114,7 +114,7 @@ public class R2dbcWorkspaceRepositoryAdapterImplIntegrationTests {
         Workspace kept = this.workspaceRepositoryAdapter.createWorkspace(tenant, getWorkspace()).block();
         Workspace stopped = this.workspaceRepositoryAdapter.createWorkspace(tenant, getWorkspace()).block();
         Tenant other = new Tenant();
-        other.setId("autre-locataire");
+        other.setId("other-tenant");
         this.workspaceRepositoryAdapter.createWorkspace(other, getWorkspace()).block();
 
         // When
@@ -128,7 +128,7 @@ public class R2dbcWorkspaceRepositoryAdapterImplIntegrationTests {
         assertThat(this.workspaceRepositoryAdapter.findRunningWorkspacesOnInfrastructures(tenant).collectList().block())
                 .extracting(Workspace::getId).containsExactlyInAnyOrder(kept.getId(), stopped.getId());
 
-        // L'espace d'un autre locataire ne se marque pas depuis celui-ci : 404, rien d'écrit.
+        // Another tenant's workspace is not marked from this one: 404, nothing written.
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                 this.workspaceRepositoryAdapter.markWorkspaceStopped(other, kept.getId(), true).block())
                 .isInstanceOf(graal.systems.core.NothingWrittenException.class);
@@ -136,7 +136,7 @@ public class R2dbcWorkspaceRepositoryAdapterImplIntegrationTests {
 
     private Workspace getWorkspace() {
         Workspace workspace = new Workspace();
-        // Le domaine pose l'identifiant (UUID) et le propriétaire avant le dépôt : on fait pareil.
+        // The domain sets the identifier (UUID) and the owner before the repository: we do the same.
         workspace.setId(java.util.UUID.randomUUID().toString());
         workspace.setOwner("owner-1");
         workspace.setType("jupyter");

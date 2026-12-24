@@ -48,20 +48,20 @@ import java.util.function.Function;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Un entrepôt géré contre un apiserver simulé À ÉTAT (ADR 0100) : créer pose le StatefulSet, le Service, la
- * NetworkPolicy et le Secret (possédé par le StatefulSet) dans le namespace de l'infrastructure, rien dans
- * {@code graal-run} ; arrêter et démarrer patchent {@code spec.replicas} ; supprimer garde le volume, {@code purge}
- * le retire ; un échec en cours de route retire tout.
+ * A managed warehouse against a STATEFUL mock apiserver (ADR 0100): creating sets up the StatefulSet, the Service,
+ * the NetworkPolicy and the Secret (owned by the StatefulSet) in the infrastructure's namespace, nothing in
+ * {@code graal-run}; stop and start patch {@code spec.replicas}; delete keeps the volume, {@code purge}
+ * removes it; a failure along the way removes everything.
  */
 class ManagedDatabaseSchedulerObjectsTest {
 
     private static final String NS = ManagedDatabaseTemplateComplianceTest.NAMESPACE;
-    /** Valeur factice, composée à l'exécution : aucun littéral ressemblant à un secret dans git. */
-    private static final String RO_PASSWORD = String.join("-", "lecture", "seule", "generee", "pour", "le", "test");
-    private static final String PASSWORD = String.join("-", "mot", "de", "passe", "genere", "pour", "le", "test");
-    /** Alphanumérique, comme ceux que tire graal-api (le Secret de migration n'admet que cette forme). */
-    private static final String MIGRATE_PASSWORD = String.join("", "migration", "Generee", "Pour", "Le", "Test", "42");
-    private static final String OTHER_MIGRATE_PASSWORD = String.join("", "autre", "Candidat", "Pour", "La", "Reprise", "7");
+    /** Dummy value, composed at run time: no literal resembling a secret in git. */
+    private static final String RO_PASSWORD = String.join("-", "read", "only", "generated", "for", "the", "test");
+    private static final String PASSWORD = String.join("-", "password", "generated", "for", "the", "test");
+    /** Alphanumeric, like those graal-api draws (the migration Secret only accepts that shape). */
+    private static final String MIGRATE_PASSWORD = String.join("", "migration", "Generated", "For", "The", "Test", "42");
+    private static final String OTHER_MIGRATE_PASSWORD = String.join("", "other", "Candidate", "For", "The", "Retry", "7");
 
     private final KubernetesMockServer server = new KubernetesMockServer(new Context(), new MockWebServer(), new HashMap<>(),
             new KubernetesCrudDispatcher(), false);
@@ -115,7 +115,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("prepare : le serveur décide l'hôte (<svc>.<ns>.svc), le port, la base par défaut, le compte et la version")
+    @DisplayName("prepare: the server decides the host (<svc>.<ns>.svc), the port, the default database, the account and the version")
     void prepareSetsWhatTheServerDecides() {
         DataWarehouse dw = ManagedDatabaseTemplateComplianceTest.dataWarehouse("mysql");
         ExternalDataWarehouseOptions options = (ExternalDataWarehouseOptions) dw.getOptions();
@@ -133,10 +133,10 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("prepare : taille, base invalides, type d'instance absent ou inconnu, infrastructure absente : 400 nommé")
+    @DisplayName("prepare: invalid size or database, missing or unknown instance type, missing infrastructure: explicit 400")
     void prepareRefusesBadInput() {
         DataWarehouse dw = ManagedDatabaseTemplateComplianceTest.dataWarehouse("postgresql");
-        ((ExternalDataWarehouseOptions) dw.getOptions()).setStorageSize("beaucoup");
+        ((ExternalDataWarehouseOptions) dw.getOptions()).setStorageSize("many");
         StepVerifier.create(this.adapter.prepare(TemplateModels.tenant(), dw))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("WRONG_TYPE_PARAMETER"));
         DataWarehouse db = ManagedDatabaseTemplateComplianceTest.dataWarehouse("postgresql");
@@ -160,18 +160,18 @@ class ManagedDatabaseSchedulerObjectsTest {
         StepVerifier.create(this.adapter.prepare(TemplateModels.tenant(), noClass))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("MISSING_PARAMETER").hasMessageContaining("storage_class"));
         DataWarehouse unknown = ManagedDatabaseTemplateComplianceTest.dataWarehouse("postgresql");
-        ((ExternalDataWarehouseOptions) unknown.getOptions()).setInstanceType("Inconnu");
+        ((ExternalDataWarehouseOptions) unknown.getOptions()).setInstanceType("Unknown");
         StepVerifier.create(this.adapter.prepare(TemplateModels.tenant(), unknown))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("WRONG_TYPE_PARAMETER"));
         DataWarehouse noInfra = ManagedDatabaseTemplateComplianceTest.dataWarehouse("postgresql");
-        noInfra.setInfrastructureId("absente");
-        Mockito.when(this.infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("absente"))).thenReturn(Mono.empty());
+        noInfra.setInfrastructureId("absent");
+        Mockito.when(this.infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("absent"))).thenReturn(Mono.empty());
         StepVerifier.create(this.adapter.prepare(TemplateModels.tenant(), noInfra))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("INFRASTRUCTURE_NOT_FOUND"));
     }
 
     @Test
-    @DisplayName("cycle de vie : créer, lire l'état, arrêter, démarrer, supprimer (volume gardé), supprimer avec purge")
+    @DisplayName("lifecycle: create, read the state, stop, start, delete (volume kept), delete with purge")
     void lifecycle() {
         DataWarehouse dw = prepared("postgresql");
         String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
@@ -226,10 +226,10 @@ class ManagedDatabaseSchedulerObjectsTest {
         assertThat(sts.toString()).doesNotContain(MIGRATE_PASSWORD);
         assertThat(sanOf(pem)).containsExactlyInAnyOrder(name + "." + NS + ".svc", name, name + "." + NS, name + "." + NS + ".svc.cluster.local");
         assertThat(((ExternalDataWarehouseOptions) dw.getOptions()).getHost()).isEqualTo(name + "." + NS + ".svc");
-        // Règle 9 : rien dans graal-run.
+        // Rule 9: nothing in graal-run.
         assertThat(this.client.secrets().inNamespace("graal-run").list().getItems()).isEmpty();
         assertThat(this.client.apps().statefulSets().inNamespace("graal-run").list().getItems()).isEmpty();
-        // Le mot de passe ne figure dans aucun autre objet.
+        // The password does not appear in any other object.
         assertThat(sts.toString()).doesNotContain(PASSWORD);
 
         StepVerifier.create(this.adapter.findStatus(TemplateModels.tenant(), dw)).expectNext("starting").verifyComplete();
@@ -254,7 +254,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("revue #439 : infrastructure devenue non fiable ou partagée — start/stop refusés par leur nom, suppression et état sans toucher au cluster")
+    @DisplayName("review #439: infrastructure that became untrusted or shared — start/stop explicitly refused, delete and state without touching the cluster")
     void aRefusedInfrastructureIsNeverReachedAgain() {
         DataWarehouse dw = prepared("postgresql");
         String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
@@ -289,12 +289,12 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("migration : une base du lot 1 (sans TLS) reçoit son Secret tls et un gabarit de pod avec TLS, volume intact ; rejouée, elle remplace le certificat")
+    @DisplayName("migration: a lot 1 database (without TLS) gets its tls Secret and a pod template with TLS, volume intact; replayed, it replaces the certificate")
     @SuppressWarnings("unchecked")
     void aLegacyDatabaseGetsTls() {
         DataWarehouse dw = prepared("postgresql");
         String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
-        // L'état du lot 1 : StatefulSet sans args ni volume tls, aucun Secret tls, aucun certificat dans la ligne.
+        // The state of lot 1: StatefulSet without args or tls volume, no tls Secret, no certificate in the row.
         this.adapter.deploy(this.client, NS, this.adapter.model(TemplateModels.tenant(), dw,
                         TemplateModels.instanceTypes().get(TemplateModels.INSTANCE_TYPE), NS, 1, false),
                 TemplateModels.tenant(), dw, PASSWORD, RO_PASSWORD, null, null);
@@ -314,7 +314,7 @@ class ManagedDatabaseSchedulerObjectsTest {
             assertThat(v.getName()).isEqualTo("tls");
             assertThat(v.getSecret().getDefaultMode()).isEqualTo(0600);
         });
-        // Ce que la migration ne touche pas : le volume (volumeClaimTemplates), le nombre de répliques, le Secret des mots de passe.
+        // What the migration does not touch: the volume (volumeClaimTemplates), the replica count, the passwords Secret.
         assertThat(after.getSpec().getVolumeClaimTemplates()).isEqualTo(before.getSpec().getVolumeClaimTemplates());
         assertThat(after.getSpec().getReplicas()).isEqualTo(before.getSpec().getReplicas());
         assertThat(this.client.secrets().inNamespace(NS).withName(KubernetesManagedDatabaseSchedulerAdapter.secretName(dw.getId())).get()).isNotNull();
@@ -322,8 +322,8 @@ class ManagedDatabaseSchedulerObjectsTest {
         assertThat(new String(Base64.getDecoder().decode(tls.getData().get("tls.crt")), StandardCharsets.US_ASCII)).isEqualTo(pem[0]);
         assertThat(tls.getMetadata().getOwnerReferences()).singleElement().satisfies(r -> assertThat(r.getUid()).isEqualTo(after.getMetadata().getUid()));
 
-        // Rejouée (la ligne n'avait pas été écrite, ou un second start concurrent) : le Secret, qui est le nôtre, est
-        // REPRIS — même certificat, même clé —, jamais remplacé (revue de #466 : ligne et Secret ne divergent pas).
+        // Replayed (the row had not been written, or a second concurrent start): the Secret, which is ours, is
+        // REUSED — same certificate, same key —, never replaced (review of #466: row and Secret do not diverge).
         String[] again = new String[1];
         StepVerifier.create(this.adapter.enableTls(TemplateModels.tenant(), dw)).consumeNextWith(p -> again[0] = p).verifyComplete();
         assertThat(again[0]).isEqualTo(pem[0]);
@@ -332,7 +332,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("revue de #466 : deux starts concurrents d'une base du lot 1 finissent avec UN certificat, celui du Secret, rendu aux deux")
+    @DisplayName("review of #466: two concurrent starts of a lot 1 database end with ONE certificate, the Secret's, returned to both")
     void concurrentStartsAgreeOnOneCertificate() {
         DataWarehouse dw = prepared("postgresql");
         this.adapter.deploy(this.client, NS, this.adapter.model(TemplateModels.tenant(), dw,
@@ -348,14 +348,14 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("revue de #466 : un Secret -tls qui n'est PAS le nôtre (autre propriétaire) est remplacé, jamais épinglé")
+    @DisplayName("review of #466: a -tls Secret that is NOT ours (other owner) is replaced, never pinned")
     void aForeignTlsSecretIsReplaced() {
         DataWarehouse dw = prepared("postgresql");
         this.adapter.deploy(this.client, NS, this.adapter.model(TemplateModels.tenant(), dw,
                         TemplateModels.instanceTypes().get(TemplateModels.INSTANCE_TYPE), NS, 1, false),
                 TemplateModels.tenant(), dw, PASSWORD, RO_PASSWORD, null, null);
         String name = KubernetesManagedDatabaseSchedulerAdapter.tlsSecretName(dw.getId());
-        String planted = graal.systems.system.scheduler.k8s.SelfSignedCertificate.generate(java.util.List.of("ailleurs"), java.time.Instant.now()).certificatePem();
+        String planted = graal.systems.system.scheduler.k8s.SelfSignedCertificate.generate(java.util.List.of("elsewhere"), java.time.Instant.now()).certificatePem();
         this.client.secrets().inNamespace(NS).resource(new SecretBuilder().withNewMetadata().withName(name).withNamespace(NS).endMetadata()
                 .withType("kubernetes.io/tls")
                 .withData(java.util.Map.of("tls.crt", Base64.getEncoder().encodeToString(planted.getBytes(StandardCharsets.US_ASCII)),
@@ -368,7 +368,10 @@ class ManagedDatabaseSchedulerObjectsTest {
         assertThat(tls.getMetadata().getOwnerReferences()).singleElement();
     }
 
-    /** Une base créée AVEC TLS mais avant le compte de migration (2026-10-30 → 2026-11-12) : ni Secret -migrate, ni conteneur accounts. */
+    /**
+     * A database created WITH TLS but before the migration account (2026-10-30 → 2026-11-12): no -migrate Secret, no
+     * accounts container.
+     */
     private void deployBeforeTheMigrationAccount(DataWarehouse dw) {
         this.adapter.deploy(this.client, NS, this.adapter.model(TemplateModels.tenant(), dw,
                         TemplateModels.instanceTypes().get(TemplateModels.INSTANCE_TYPE), NS, 1, true, false),
@@ -377,7 +380,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("compte de migration d'une base d'avant lui : Secret -migrate (possédé), conteneur accounts, TLS et volume gardés ; rejoué, le mot de passe du Secret est repris")
+    @DisplayName("migration account of a database that predates it: -migrate Secret (owned), accounts container, TLS and volume kept; replayed, the Secret's password is reused")
     void aDatabaseOfBeforeGetsItsMigrationAccount() {
         DataWarehouse dw = prepared("postgresql");
         String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
@@ -433,7 +436,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("un start qui re-rend le pod garde l'image du StatefulSet existant : la majeure d'une base ne change pas par un réglage")
+    @DisplayName("a start that re-renders the pod keeps the image of the existing StatefulSet: a database's major does not change through a setting")
     void aReRenderedPodKeepsTheExistingImage() {
         DataWarehouse dw = prepared("postgresql");
         String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
@@ -455,7 +458,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("boucle locale : le start d'une PostgreSQL d'avant le pg_hba.conf de la plateforme re-rend son pod (TLS, accounts, volume et Secrets gardés) ; à jour, il ne touche que les répliques")
+    @DisplayName("loopback: the start of a PostgreSQL older than the platform's pg_hba.conf re-renders its pod (TLS, accounts, volume and Secrets kept); up to date, it only touches the replicas")
     void aStartGivesAnOldPostgresqlThePlatformHbaFile() {
         DataWarehouse dw = prepared("postgresql");
         String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
@@ -491,7 +494,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("boucle locale : sans Secret -migrate à nous, le re-rendu du start ne cite pas le conteneur accounts ; MySQL : le start ne re-rend rien")
+    @DisplayName("loopback: without a -migrate Secret of ours, the re-render at start does not reference the accounts container; MySQL: the start re-renders nothing")
     void theStartRendersOnlyWhatExists() {
         DataWarehouse dw = prepared("postgresql");
         String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
@@ -513,7 +516,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("deux reprises concurrentes d'une base d'avant le compte s'accordent sur UN mot de passe, celui du Secret")
+    @DisplayName("two concurrent resumes of a database that predates the account agree on ONE password, the Secret's")
     void concurrentStartsAgreeOnOneMigrationPassword() {
         DataWarehouse dw = prepared("mysql");
         deployBeforeTheMigrationAccount(dw);
@@ -527,7 +530,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("un Secret -migrate qui n'est PAS le nôtre, ou dont le mot de passe n'a pas la forme tirée par graal-api, est remplacé")
+    @DisplayName("a -migrate Secret that is NOT ours, or whose password does not have the shape drawn by graal-api, is replaced")
     void aForeignMigrationSecretIsReplaced() {
         DataWarehouse dw = prepared("mariadb");
         deployBeforeTheMigrationAccount(dw);
@@ -549,7 +552,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("compte de migration d'un entrepôt sans StatefulSet : DATAWAREHOUSE_NOT_FOUND, aucun Secret créé")
+    @DisplayName("migration account of a warehouse without a StatefulSet: DATAWAREHOUSE_NOT_FOUND, no Secret created")
     void enableMigrationAccountWithoutStatefulSet() {
         DataWarehouse dw = prepared("postgresql");
         StepVerifier.create(this.adapter.enableMigrationAccount(TemplateModels.tenant(), dw, MIGRATE_PASSWORD))
@@ -558,7 +561,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("migration d'un entrepôt sans StatefulSet : DATAWAREHOUSE_NOT_FOUND, aucun Secret créé")
+    @DisplayName("migration of a warehouse without a StatefulSet: DATAWAREHOUSE_NOT_FOUND, no Secret created")
     void enableTlsWithoutStatefulSet() {
         DataWarehouse dw = prepared("mysql");
         StepVerifier.create(this.adapter.enableTls(TemplateModels.tenant(), dw))
@@ -567,7 +570,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("démarrer un entrepôt sans StatefulSet : DATAWAREHOUSE_NOT_FOUND")
+    @DisplayName("starting a warehouse without a StatefulSet: DATAWAREHOUSE_NOT_FOUND")
     void startWithoutStatefulSet() {
         DataWarehouse dw = prepared("mariadb");
         StepVerifier.create(this.adapter.start(TemplateModels.tenant(), dw))
@@ -575,10 +578,10 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("un échec en cours de déploiement retire tout ce qui a été créé, volumes compris")
+    @DisplayName("a failure during deployment removes everything that was created, volumes included")
     void aFailureCleansEverything() {
         DataWarehouse dw = prepared("postgresql");
-        // Le Secret existe déjà : sa création échoue (409) APRÈS celle du StatefulSet, du Service et de la NetworkPolicy.
+        // The Secret already exists: its creation fails (409) AFTER that of the StatefulSet, Service and NetworkPolicy.
         this.client.secrets().inNamespace(NS).resource(new SecretBuilder().withNewMetadata()
                 .withName(KubernetesManagedDatabaseSchedulerAdapter.secretName(dw.getId())).endMetadata().build()).create();
         putPvc(dw);
@@ -589,7 +592,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("image hors Harbor : 501 (FeatureDisabledException), rien de créé")
+    @DisplayName("image outside Harbor: 501 (FeatureDisabledException), nothing created")
     void aNonHarborImageIsRefused() {
         NamespaceUtils namespaces = new NamespaceUtils();
         namespaces.setRunNamespace("graal-run");
@@ -600,14 +603,14 @@ class ManagedDatabaseSchedulerObjectsTest {
         KubernetesManagedDatabaseSchedulerAdapter bad = new KubernetesManagedDatabaseSchedulerAdapter(null, new FreemarkerRenderer(Optional.empty()),
                 this.infrastructures, instanceTypes, namespaces, RunNetworkPolicies.defaults(), "docker.io/library/postgres:17",
                 "registry.example.com/x/mysql:8", "registry.example.com/x/mariadb:11");
-        // DP-1 : la contrainte de registre n'a plus de défaut ; celle de l'exploitant, posée par le test.
+        // DP-1: the registry constraint no longer has a default; that of the operator, set by the test.
         bad.setImageRegistries("registry.example.com/");
         StepVerifier.create(bad.prepare(TemplateModels.tenant(), ManagedDatabaseTemplateComplianceTest.dataWarehouse("postgresql")))
                 .verifyErrorSatisfies(e -> assertThat(e).isInstanceOf(FeatureDisabledException.class));
     }
 
     @Test
-    @DisplayName("DP-1 : images sans défaut (vides : 501) ; sans contrainte de registre, toute image bien formée ; avec, les registres nommés seuls")
+    @DisplayName("DP-1: images without a default (empty: 501); without a registry constraint, any well-formed image; with one, only the named registries")
     void imagesAndRegistriesAreExplicit() {
         KubernetesManagedDatabaseSchedulerAdapter none = new KubernetesManagedDatabaseSchedulerAdapter(null, new FreemarkerRenderer(Optional.empty()),
                 null, null, new NamespaceUtils(), RunNetworkPolicies.defaults(), "", "", "");
@@ -625,7 +628,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("réseau coupé (graal.run.network-policy.enabled=false) : 501 nommé, rien n'est déployé ouvert")
+    @DisplayName("network isolation off (graal.run.network-policy.enabled=false): explicit 501, nothing is deployed open")
     void withoutNetworkPoliciesItIsRefused() {
         KubernetesManagedDatabaseSchedulerAdapter noPolicies = new KubernetesManagedDatabaseSchedulerAdapter(
                 Mockito.mock(KubernetesClientFactory.class), new FreemarkerRenderer(Optional.empty()), this.infrastructures,
@@ -647,7 +650,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("platform-api-labels vide : la règle de la plateforme n'est pas rendue (un sélecteur vide ouvrirait tout le namespace)")
+    @DisplayName("empty platform-api-labels: the platform rule is not rendered (an empty selector would open the whole namespace)")
     void emptyPlatformLabelsRenderNoPlatformRule() {
         KubernetesManagedDatabaseSchedulerAdapter noLabels = new KubernetesManagedDatabaseSchedulerAdapter(
                 Mockito.mock(KubernetesClientFactory.class), new FreemarkerRenderer(Optional.empty()), this.infrastructures,
@@ -661,8 +664,8 @@ class ManagedDatabaseSchedulerObjectsTest {
                 noLabels.modelFor(TemplateModels.tenant(), dw, TemplateModels.instanceTypes().values().iterator().next(), NS));
         io.fabric8.kubernetes.api.model.networking.v1.NetworkPolicy np =
                 io.fabric8.kubernetes.client.utils.Serialization.unmarshal(yaml, io.fabric8.kubernetes.api.model.networking.v1.NetworkPolicy.class);
-        // Sans labels de graal-api : jamais de règle graal-api (un sélecteur vide ouvrirait le namespace). Les pods de run
-        // (namespace d'exécution + tenant_id) et les clients marqués de l'entrepôt restent les seules sources.
+        // Without graal-api labels: never a graal-api rule (an empty selector would open the namespace). The run pods
+        // (run namespace + tenant_id) and the marked clients of the warehouse remain the only sources.
         assertThat(np.getSpec().getIngress()).singleElement().satisfies(rule -> {
             assertThat(rule.getFrom()).hasSize(2);
             assertThat(rule.getFrom().toString()).doesNotContain("graal-api");
@@ -671,7 +674,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("storage_size au-delà du plafond (1Ti par défaut, configurable) : 400 nommé")
+    @DisplayName("storage_size above the cap (1Ti by default, configurable): explicit 400")
     void storageSizeIsCapped() {
         DataWarehouse dw = ManagedDatabaseTemplateComplianceTest.dataWarehouse("postgresql");
         ((ExternalDataWarehouseOptions) dw.getOptions()).setStorageSize("2Ti");
@@ -684,7 +687,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("scripts d'init : compte graal_ro sans FILE/SUPER (mysql, mariadb) ; le nom du service JDBC suit le nom déployé")
+    @DisplayName("init scripts: graal_ro account without FILE/SUPER (mysql, mariadb); the JDBC service name follows the deployed name")
     void initScriptsAndServiceName() {
         for (String engine : new String[]{"mysql", "mariadb"}) {
             assertThat(KubernetesManagedDatabaseSchedulerAdapter.initScript(engine))
@@ -708,7 +711,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("ADR 0119 : updateAdoptedClients réécrit la NetworkPolicy d'un cluster adopté sans toucher au cluster")
+    @DisplayName("ADR 0119: updateAdoptedClients rewrites the NetworkPolicy of an adopted cluster without touching the cluster")
     void updateAdoptedClientsRewritesThePolicy() {
         DataWarehouse dw = adoptedWith();
         String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
@@ -727,7 +730,7 @@ class ManagedDatabaseSchedulerObjectsTest {
         assertThat(ZalandoAdoptedCluster.find(this.client, NS, name)).isNotNull();
 
         StepVerifier.create(this.adapter.updateAdoptedClients(tenant, adoptedWith("kube-system"))).expectError().verify();
-        // sans cluster : 404, rien n'est créé
+        // without a cluster: 404, nothing is created
         DataWarehouse absent = adoptedWith("insights360");
         absent.setId("absent");
         StepVerifier.create(this.adapter.updateAdoptedClients(tenant, absent)).expectError().verify();
@@ -735,7 +738,7 @@ class ManagedDatabaseSchedulerObjectsTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    @DisplayName("ADR 0119 : updateAdoptedBackup pose l'identité S3 du cluster si son Secret existe, la retire sur une valeur vide")
+    @DisplayName("ADR 0119: updateAdoptedBackup sets the cluster's S3 identity if its Secret exists, removes it on an empty value")
     void updateAdoptedBackupSetsTheClustersOwnIdentity() {
         DataWarehouse dw = adoptedWith();
         String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
@@ -746,7 +749,7 @@ class ManagedDatabaseSchedulerObjectsTest {
                         "graal-run", "postgres-operator"));
         String secret = name + "-walg-prod";
         ((PostgreSQLOptions) dw.getOptions()).getAdopt().setBackupSecret(secret);
-        // absent : refusé, le CR ne change pas (un pod redémarré sans le Secret ne démarrerait pas)
+        // absent: refused, the CR does not change (a pod restarted without the Secret would not start)
         StepVerifier.create(this.adapter.updateAdoptedBackup(tenant, dw)).expectError().verify();
         this.client.secrets().inNamespace(NS).resource(new io.fabric8.kubernetes.api.model.SecretBuilder().withNewMetadata().withName(secret)
                 .endMetadata().addToData(java.util.Map.of("WAL_S3_BUCKET", "eA==", "AWS_ACCESS_KEY_ID", "eA==", "AWS_SECRET_ACCESS_KEY", "eA=="))
@@ -755,26 +758,26 @@ class ManagedDatabaseSchedulerObjectsTest {
         java.util.List<java.util.Map<String, Object>> env = (java.util.List<java.util.Map<String, Object>>)
                 ZalandoAdoptedCluster.specOf(ZalandoAdoptedCluster.find(this.client, NS, name)).get("env");
         assertThat(env).extracting(e -> e.get("name")).contains("WAL_S3_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "STANDBY_USE_WALG_RESTORE");
-        // rejoué : pas de doublon
+        // replayed: no duplicate
         StepVerifier.create(this.adapter.updateAdoptedBackup(tenant, dw)).verifyComplete();
         env = (java.util.List<java.util.Map<String, Object>>) ZalandoAdoptedCluster.specOf(ZalandoAdoptedCluster.find(this.client, NS, name)).get("env");
         assertThat(env).filteredOn(e -> "AWS_ACCESS_KEY_ID".equals(e.get("name"))).hasSize(1);
-        // un autre cluster : refusé
+        // another cluster: refused
         ((PostgreSQLOptions) dw.getOptions()).getAdopt().setBackupSecret("dw-other-walg-prod");
         StepVerifier.create(this.adapter.updateAdoptedBackup(tenant, dw)).expectError().verify();
-        // vide : retirée
+        // empty: removed
         ((PostgreSQLOptions) dw.getOptions()).getAdopt().setBackupSecret(null);
         StepVerifier.create(this.adapter.updateAdoptedBackup(tenant, dw)).verifyComplete();
         env = (java.util.List<java.util.Map<String, Object>>) ZalandoAdoptedCluster.specOf(ZalandoAdoptedCluster.find(this.client, NS, name)).get("env");
         assertThat(env).extracting(e -> e.get("name")).doesNotContain("WAL_S3_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY");
     }
 
-    // --- montée de majeure (ADR 0100, addendum) ---------------------------------------------------
+    // --- major upgrade (ADR 0100, addendum) -------------------------------------------------------
 
     private static final String PG17 = "registry.example.com/dockerhub-proxy/library/postgres:17";
     private static final String PG18 = "registry.example.com/dockerhub-proxy/library/postgres:18";
 
-    /** Le même adaptateur, une autre image configurée : la plateforme a changé de majeure. */
+    /** The same adapter, another configured image: the platform has changed major. */
     private KubernetesManagedDatabaseSchedulerAdapter adapterOn(String postgresImage) {
         NamespaceUtils namespaces = new NamespaceUtils();
         namespaces.setRunNamespace("graal-run");
@@ -807,20 +810,20 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("montée de majeure : arrêt, Job de copie restreint, bascule (image et PGDATA), retour arrière gardé en annotation")
+    @DisplayName("major upgrade: shutdown, restricted copy Job, switchover (image and PGDATA), rollback kept as an annotation")
     void aManagedDatabaseIsUpgradedByCopy() {
         DataWarehouse dw = prepared("postgresql");
         String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
         deployedOn17(dw);
         var tenant = TemplateModels.tenant();
         KubernetesManagedDatabaseSchedulerAdapter upgrader = adapterOn(PG18);
-        // La base d'avant : sous la majeure 17 (le gabarit du test rend l'image de l'adaptateur de base).
+        // The previous database: under major 17 (the test's template renders the base adapter's image).
         this.client.apps().statefulSets().inNamespace(NS).withName(name).edit(s -> {
             s.getSpec().getTemplate().getSpec().getContainers().forEach(c -> c.setImage(PG17));
             return s;
         });
 
-        // 1. demande : arrêt, rien d'autre
+        // 1. request: stop, nothing else
         StepVerifier.create(upgrader.upgrade(tenant, dw, false)).expectNext("stopping").verifyComplete();
         assertThat(sts(name).getSpec().getReplicas()).isZero();
         assertThat(sts(name).getMetadata().getAnnotations()).containsEntry(ManagedPostgresUpgrade.PHASE, "stopping")
@@ -828,20 +831,20 @@ class ManagedDatabaseSchedulerObjectsTest {
                 .containsEntry(ManagedPostgresUpgrade.PREVIOUS_IMAGE, PG17);
         assertThat(this.client.batch().v1().jobs().inNamespace(NS).list().getItems()).isEmpty();
         StepVerifier.create(upgrader.findStatus(tenant, dw)).expectNext("starting").verifyComplete();
-        // une montée vers une AUTRE majeure pendant celle-ci : refusée, nommée
+        // an upgrade to ANOTHER major during this one: refused, named
         StepVerifier.create(adapterOn("registry.example.com/dockerhub-proxy/library/postgres:19").upgrade(tenant, dw, false))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("in progress"));
-        // un start pendant la montée : refusé
+        // a start during the upgrade: refused
         StepVerifier.create(upgrader.start(tenant, dw)).verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("in progress"));
 
-        // 2. tant qu'un pod de la base existe, pas de Job (RWO, et un second serveur sur le même répertoire)
+        // 2. as long as a pod of the database exists, no Job (RWO, and a second server on the same directory)
         this.client.pods().inNamespace(NS).resource(new io.fabric8.kubernetes.api.model.PodBuilder().withNewMetadata()
                 .withName(name + "-0").addToLabels("app", name).endMetadata().build()).create();
         StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("stopping").verifyComplete();
         assertThat(this.client.batch().v1().jobs().inNamespace(NS).list().getItems()).isEmpty();
         this.client.pods().inNamespace(NS).withName(name + "-0").delete();
 
-        // 3. le Job
+        // 3. the Job
         StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("copying").verifyComplete();
         io.fabric8.kubernetes.api.model.batch.v1.Job job = this.client.batch().v1().jobs().inNamespace(NS).withName(name + "-upgrade-18").get();
         assertThat(job).isNotNull();
@@ -850,7 +853,8 @@ class ManagedDatabaseSchedulerObjectsTest {
         assertThat(pod.getServiceAccountName()).isNull();
         assertThat(pod.getSecurityContext().getRunAsNonRoot()).isTrue();
         assertThat(pod.getSecurityContext().getSeccompProfile().getType()).isEqualTo("RuntimeDefault");
-        // Sans OnRootMismatch le kubelet ouvre tout le volume au groupe et PostgreSQL refuse son répertoire (mesuré sur un cluster).
+        // Without OnRootMismatch the kubelet opens the whole volume to the group and PostgreSQL refuses its directory
+        // (measured on a cluster).
         assertThat(pod.getSecurityContext().getFsGroup()).isEqualTo(999L);
         assertThat(pod.getSecurityContext().getFsGroupChangePolicy()).isEqualTo("OnRootMismatch");
         assertThat(pod.getVolumes()).extracting(v -> v.getName()).containsExactly("data", "sock", "tmp");
@@ -867,7 +871,7 @@ class ManagedDatabaseSchedulerObjectsTest {
             assertThat(c.getEnv()).extracting(e -> e.getName()).doesNotContain("PGPASSWORD", "POSTGRES_PASSWORD");
             assertThat(c.getEnv()).allSatisfy(e -> assertThat(e.getValueFrom()).isNull());
         });
-        // Le serveur de l'ancienne majeure tourne sous l'IMAGE d'avant, jamais sur le réseau ; la copie sous la nouvelle.
+        // The old major's server runs under the previous IMAGE, never on the network; the copy under the new one.
         assertThat(all.get(1).getImage()).isEqualTo(PG17);
         assertThat(all.get(1).getRestartPolicy()).isEqualTo("Always");
         assertThat(all.get(0).getImage()).isEqualTo(PG18);
@@ -878,13 +882,13 @@ class ManagedDatabaseSchedulerObjectsTest {
         assertThat(ManagedPostgresUpgrade.PRECHECK).contains("is not a copy of ours").doesNotContain("rm -rf \"$OLD");
         assertThat(job.getSpec().getBackoffLimit()).isZero();
         assertThat(job.toString()).doesNotContain(PASSWORD, RO_PASSWORD, MIGRATE_PASSWORD);
-        // Règle 9 : rien dans graal-run.
+        // Rule 9: nothing in graal-run.
         assertThat(this.client.batch().v1().jobs().inNamespace("graal-run").list().getItems()).isEmpty();
-        // Un pas de plus tant que le Job travaille : rien ne change.
+        // One more step while the Job is working: nothing changes.
         StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("copying").verifyComplete();
         assertThat(this.client.batch().v1().jobs().inNamespace(NS).list().getItems()).hasSize(1);
 
-        // 4. la bascule
+        // 4. the switchover
         finishJob(name + "-upgrade-18", true);
         StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("switched").verifyComplete();
         StatefulSet after = sts(name);
@@ -895,13 +899,13 @@ class ManagedDatabaseSchedulerObjectsTest {
                 .containsEntry(ManagedPostgresUpgrade.UPGRADED_FROM, "17").containsEntry(ManagedPostgresUpgrade.PREVIOUS_IMAGE, PG17)
                 .containsEntry(ManagedPostgresUpgrade.PREVIOUS_PGDATA, "/var/lib/postgresql/data/pgdata");
         assertThat(dw.getVersion()).isEqualTo("18");
-        // Le volume est le MÊME : aucun PVC ni StatefulSet recréé, le Secret du StatefulSet est toujours le sien.
+        // The volume is the SAME: no PVC or StatefulSet recreated, the StatefulSet's Secret is still its own.
         assertThat(after.getMetadata().getUid()).isEqualTo(sts(name).getMetadata().getUid());
-        // Terminé : un suivi le dit, une demande neuve est refusée (déjà à la cible).
+        // Done: a follow-up says so, a new request is refused (already at the target).
         StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("switched").verifyComplete();
         StepVerifier.create(upgrader.upgrade(tenant, dw, false)).verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("already at major 18"));
 
-        // 5. un start ou un enableTls re-rend le pod SANS défaire la bascule : image ET PGDATA gardés
+        // 5. a start or an enableTls re-renders the pod WITHOUT undoing the switchover: image AND PGDATA kept
         this.client.apps().statefulSets().inNamespace(NS).withName(name).edit(s -> {
             s.getSpec().getTemplate().getMetadata().getAnnotations().clear();
             return s;
@@ -913,7 +917,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("montée de majeure ratée : la base reste arrêtée sur l'ancienne majeure ; un appel relance, un start l'abandonne et rend l'ancienne base")
+    @DisplayName("failed major upgrade: the database stays stopped on the old major; one call reruns it, a start abandons it and brings back the old database")
     void aFailedUpgradeLeavesThePreviousDatabase() {
         DataWarehouse dw = prepared("postgresql");
         String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
@@ -932,16 +936,16 @@ class ManagedDatabaseSchedulerObjectsTest {
         StepVerifier.create(upgrader.findStatus(tenant, dw)).expectNext("failed").verifyComplete();
         assertThat(sts(name).getSpec().getReplicas()).isZero();
         assertThat(sts(name).getSpec().getTemplate().getSpec().getContainers().get(0).getImage()).isEqualTo(PG17);
-        // un suivi ne relance jamais
+        // a follow-up never reruns
         StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("failed").verifyComplete();
-        // la demande de l'utilisateur relance : Job retiré, phase stopping
+        // the user's request reruns: Job removed, stopping phase
         StepVerifier.create(upgrader.upgrade(tenant, dw, false)).expectNext("stopping").verifyComplete();
         assertThat(this.client.batch().v1().jobs().inNamespace(NS).list().getItems()).isEmpty();
         StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("copying").verifyComplete();
         finishJob(name + "-upgrade-18", false);
         StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("failed").verifyComplete();
 
-        // abandon : un start rend l'ancienne base, sans trace de montée
+        // abort: a start brings back the old database, with no trace of an upgrade
         StepVerifier.create(upgrader.start(tenant, dw)).verifyComplete();
         StatefulSet after = sts(name);
         assertThat(after.getSpec().getReplicas()).isEqualTo(1);
@@ -953,26 +957,26 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("montée de majeure refusée : même majeure, image sans majeure lisible, base absente, MySQL")
+    @DisplayName("major upgrade refused: same major, image without a readable major, missing database, MySQL")
     void anUpgradeIsRefusedWhenThereIsNothingToUpgrade() {
         DataWarehouse dw = prepared("postgresql");
         deployedOn17(dw);
         var tenant = TemplateModels.tenant();
-        // l'image configurée est celle de la base : rien à monter
+        // the configured image is the database's: nothing to upgrade
         StepVerifier.create(this.adapter.upgrade(tenant, dw, false)).verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("already at major 17"));
-        // une image sans majeure lisible ne devient pas une cible
+        // an image with no readable major does not become a target
         StepVerifier.create(adapterOn("registry.example.com/dockerhub-proxy/library/postgres:latest").upgrade(tenant, dw, false))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("major version tag"));
-        // aucune image configurée : 501, comme partout
+        // no configured image: 501, like everywhere
         StepVerifier.create(adapterOn("").upgrade(tenant, dw, false)).verifyError(FeatureDisabledException.class);
-        // aucun StatefulSet
+        // no StatefulSet
         DataWarehouse absent = prepared("postgresql");
         absent.setId("00000000-0000-0000-0000-000000000000");
         StepVerifier.create(adapterOn(PG18).upgrade(tenant, absent, false)).expectError().verify();
     }
 
     @Test
-    @DisplayName("la majeure d'un pg_dumpall à l'autre : majorOf lit le tag, pas un digest ni latest")
+    @DisplayName("the major from one pg_dumpall to the other: majorOf reads the tag, not a digest or latest")
     void theMajorIsReadFromTheTag() {
         assertThat(ManagedPostgresUpgrade.majorOf("registry/x/postgres:18")).isEqualTo(18);
         assertThat(ManagedPostgresUpgrade.majorOf("registry/x/postgres:18.1-alpine@sha256:abc")).isEqualTo(18);
@@ -983,7 +987,7 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("adopté : la montée patche version et image du CR promu ; refusée en standby, arrêté ou déjà à la cible")
+    @DisplayName("adopted: the upgrade patches version and image of the promoted CR; refused in standby, stopped or already at the target")
     @SuppressWarnings("unchecked")
     void anAdoptedClusterIsUpgradedByTheOperator() {
         DataWarehouse dw = adoptedWith();
@@ -996,10 +1000,10 @@ class ManagedDatabaseSchedulerObjectsTest {
                         "graal-run", "postgres-operator"));
         this.adapter.setZalandoDefaultVersion("18");
         this.adapter.setSpiloImage("registry.example.com/ghcr-proxy/zalando/spilo-18:4.1-p2");
-        // encore un standby : sa majeure est celle de la source
+        // still a standby: its major is the source's
         StepVerifier.create(this.adapter.upgrade(tenant, dw, false)).verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("standby"));
         ZalandoAdoptedCluster.promote(this.client, NS, name);
-        // arrêté : refusé
+        // stopped: refused
         ZalandoAdoptedCluster.scale(this.client, NS, name, false);
         StepVerifier.create(this.adapter.upgrade(tenant, dw, false)).verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("stopped"));
         ZalandoAdoptedCluster.scale(this.client, NS, name, true);
@@ -1009,9 +1013,9 @@ class ManagedDatabaseSchedulerObjectsTest {
         assertThat((java.util.Map<String, Object>) spec.get("postgresql")).containsEntry("version", "18");
         assertThat(spec).containsEntry("dockerImage", "registry.example.com/ghcr-proxy/zalando/spilo-18:4.1-p2");
         assertThat(dw.getVersion()).isEqualTo("18");
-        // les réglages du standby ne sont pas perdus, et rien d'autre ne bouge
+        // the standby settings are not lost, and nothing else moves
         assertThat(spec).containsKeys("volume", "resources", "numberOfInstances").doesNotContainKey("standby");
-        // déjà à la cible
+        // already at the target
         StepVerifier.create(this.adapter.upgrade(tenant, dw, false)).verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("already at major 18"));
     }
 }

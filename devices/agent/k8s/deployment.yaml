@@ -1,7 +1,7 @@
-# L'agent : une seule réplique (un seul écrivain de la base SQLite, un seul client MQTT
-# graal-<device_id>), Recreate pour ne jamais avoir deux pods sur le PVC. PSA restricted complet.
-# install.sh embarque CE fichier (contrôle de dérive en CI) ;
-# il y remplace l'image (par digest) et l'empreinte de la configuration.
+# The agent: a single replica (a single writer of the SQLite database, a single MQTT client
+# graal-<device_id>), Recreate so as never to have two pods on the PVC. Full PSA restricted.
+# install.sh embeds THIS file (drift check in CI);
+# it replaces in it the image (by digest) and the configuration fingerprint.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -23,11 +23,11 @@ spec:
         app.kubernetes.io/name: graal-edge-agent
         app.kubernetes.io/part-of: graal
       annotations:
-        # La configuration n'est lue qu'au démarrage : une empreinte qui change relance le pod.
-        graal.systems/config-sha256: "manuel"
+        # The configuration is only read at start-up: a changing fingerprint restarts the pod.
+        graal.systems/config-sha256: "manual"
     spec:
       serviceAccountName: graal-edge-agent
-      # L'agent parle au k3s local avec SON jeton (Role borné à graal-run) ; les runs, eux, n'en ont pas.
+      # The agent talks to the local k3s with ITS token (Role bounded to graal-run); runs have none.
       automountServiceAccountToken: true
       enableServiceLinks: false
       terminationGracePeriodSeconds: 30
@@ -47,16 +47,16 @@ spec:
           env:
             - name: GRAAL_EDGE_CONFIG
               value: /etc/graal/edge-agent.yaml
-            # Code d'enrôlement à usage unique (24 h). Absent : l'agent attend un
-            # « graal-edge-agent enroll » ou est déjà enrôlé. install.sh supprime le Secret une
-            # fois le site en ligne.
+            # Single-use enrollment code (24 h). Absent: the agent waits for a
+            # "graal-edge-agent enroll" or is already enrolled. install.sh deletes the Secret once
+            # the site is online.
             - name: GRAAL_EDGE_ENROLL_CODE
               valueFrom:
                 secretKeyRef:
                   name: graal-edge-enroll
                   key: code
                   optional: true
-            # Proxy d'entreprise AVEC identifiants (sinon « proxy: » dans edge-agent.yaml).
+            # Corporate proxy WITH credentials (otherwise "proxy:" in edge-agent.yaml).
             - name: GRAAL_EDGE_PROXY
               valueFrom:
                 secretKeyRef:
@@ -80,8 +80,8 @@ spec:
               drop: ["ALL"]
             seccompProfile:
               type: RuntimeDefault
-          # La boucle principale écrit /tmp/graal-edge-agent.heartbeat à chaque passage (aussi en
-          # attente d'enrôlement ou de k3s). Pas de sonde de disponibilité : l'agent ne sert rien.
+          # The main loop writes /tmp/graal-edge-agent.heartbeat at each pass (also while
+          # waiting for enrollment or for k3s). No readiness probe: the agent serves nothing.
           livenessProbe:
             exec:
               command: ["/opt/venv/bin/graal-edge-agent", "health"]
@@ -101,8 +101,8 @@ spec:
         - name: state
           persistentVolumeClaim:
             claimName: graal-edge-state
-        # /etc/graal = edge-agent.yaml (+ ca.pem, mqtt-url) de la configuration, policy.yaml de la
-        # politique. Pas de subPath : une politique modifiée arrive dans le pod sans redémarrage.
+        # /etc/graal = edge-agent.yaml (+ ca.pem, mqtt-url) from the configuration, policy.yaml from the
+        # policy. No subPath: a modified policy reaches the pod without restarting.
         - name: config
           projected:
             defaultMode: 0444

@@ -18,18 +18,18 @@ import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
 /**
- * Le locataire d'une requete MLflow vient de son CHEMIN, {@code /mlflow/<locataire>/<projet>/...}.
+ * The tenant of an MLflow request comes from its PATH, {@code /mlflow/<tenant>/<project>/...}.
  *
- * <p>La chaine de securite de graal-api choisit le realm Keycloak d'apres l'en-tete
- * {@code X-Tenant} ({@code TenantBasedReactiveAuthenticationManagerResolver}). Le client
- * {@code mlflow} ne sait poser qu'un en-tete, {@code Authorization: Bearer
- * $MLFLOW_TRACKING_TOKEN} : l'URL de suivi porte donc le locataire, et ce filtre le recopie dans
- * {@code X-Tenant} AVANT la chaine de securite (ordre {@value #ORDER}, la chaine est a -100).</p>
+ * <p>graal-api's security chain chooses the Keycloak realm from the {@code X-Tenant}
+ * header ({@code TenantBasedReactiveAuthenticationManagerResolver}). The {@code mlflow}
+ * client only knows how to set one header, {@code Authorization: Bearer
+ * $MLFLOW_TRACKING_TOKEN}: the tracking URL therefore carries the tenant, and this filter copies it into
+ * {@code X-Tenant} BEFORE the security chain (order {@value #ORDER}, the chain is at -100).</p>
  *
- * <p>La valeur fournie par l'appelant est ECRASEE, jamais completee : le locataire au nom
- * duquel le jeton est valide est exactement celui que le proxy utilise ensuite. Un jeton du realm
- * A sur un chemin du locataire B est donc refuse par la chaine (401), comme sur {@code /api/v1}.
- * Aucune autre route n'est touchee.</p>
+ * <p>The value supplied by the caller is OVERWRITTEN, never completed: the tenant in whose
+ * name the token is validated is exactly the one the proxy then uses. A token of realm
+ * A on a path of tenant B is therefore refused by the chain (401), as on {@code /api/v1}.
+ * No other route is affected.</p>
  */
 public class MlflowTenantHeaderFilter implements WebFilter, Ordered {
 
@@ -47,7 +47,7 @@ public class MlflowTenantHeaderFilter implements WebFilter, Ordered {
         return chain.filter(exchange.mutate().request(request).build());
     }
 
-    /** Le locataire de {@code /mlflow/<locataire>/<projet>/...}, ou {@code null} hors de ce prefixe. */
+    /** The tenant of {@code /mlflow/<tenant>/<project>/...}, or {@code null} outside this prefix. */
     static String tenantOf(String path) {
         if (!path.startsWith("/mlflow/")) {
             return null;

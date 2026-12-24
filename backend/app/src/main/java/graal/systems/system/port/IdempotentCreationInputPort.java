@@ -16,19 +16,22 @@ import reactor.core.publisher.Mono;
 import java.util.function.Function;
 
 /**
- * Les créations IDEMPOTENTES ({@code Idempotency-Key}) : réserver la clé AVANT de créer, créer sous un identifiant
- * attribué d'avance, et rendre la ressource déjà créée à tout rejeu. Voir {@link graal.systems.system.IdempotencyKeys}.
+ * IDEMPOTENT creations ({@code Idempotency-Key}): reserve the key BEFORE creating, create under an identifier
+ * assigned in advance, and return the already created resource on any replay. See {@link
+ * graal.systems.system.IdempotencyKeys}.
  */
 public interface IdempotentCreationInputPort {
 
     /**
-     * @param principal   l'appelant (la clé est à lui : deux appelants peuvent choisir la même clé sans se voir)
-     * @param operation   l'opération du contrat ({@code createRunForJob}, {@code createJobForProject})
-     * @param fingerprint ce que la clé désigne ; une clé déjà réservée pour une autre empreinte : 409
+     * @param principal   the caller (the key is theirs: two callers can choose the same key without seeing each
+     * other)
+     * @param operation   the contract operation ({@code createRunForJob}, {@code createJobForProject})
+     * @param fingerprint what the key designates; a key already reserved for another fingerprint: 409
      *                    {@code IDEMPOTENCY_KEY_REUSED}
-     * @param create      crée la ressource sous l'identifiant reçu (posé aussi dans le contexte Reactor,
-     *                    {@link IdempotentCreation#ID_KEY}) ; vide = la cible n'existe pas
-     * @param find        relit une ressource par son identifiant, droits compris ; vide = elle n'existe pas (ou plus)
+     * @param create      creates the resource under the identifier received (also set in the Reactor context,
+     *                    {@link IdempotentCreation#ID_KEY}); empty = the target does not exist
+     * @param find        re-reads a resource by its identifier, permissions included; empty = it does not exist
+     * (anymore)
      */
     <T> Mono<IdempotentCreation.Outcome<T>> execute(Tenant tenant, String principal, String operation, String key,
                                                     String fingerprint, Function<String, Mono<T>> create,

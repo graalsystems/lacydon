@@ -14,27 +14,27 @@ import lombok.Data;
 import java.time.Instant;
 
 /**
- * Une SESSION interactive (ADR 0042 §5) : un noyau Jupyter vivant, porté par un espace de travail de
- * type {@code kernel} (Deployment, Service et NetworkPolicy de l'ADR 0028), dont graal-api relaie
- * l'exécution des cellules ({@code POST /sessions/{id}}). Remplace les sessions « live coding » du
- * moteur low-code sur un Zeppelin permanent (legacy), retirées avec lui.
+ * An interactive SESSION (ADR 0042 §5): a live Jupyter kernel, carried by a workspace of
+ * type {@code kernel} (Deployment, Service and NetworkPolicy of ADR 0028), to which graal-api relays
+ * cell execution ({@code POST /sessions/{id}}). Replaces the "live coding" sessions of the
+ * low-code engine on a permanent Zeppelin (legacy), removed along with them.
  */
 @Data
 public class Session {
     private String id;
     private String tenantId;
-    /** L'espace de travail {@code kernel} qui porte le noyau : ses droits sont ceux de la session. */
+    /** The {@code kernel} workspace that carries the kernel: its permissions are those of the session. */
     private String workspaceId;
     private String projectId;
     private String name;
-    /** Le noyau ({@code python3}). */
+    /** The kernel ({@code python3}). */
     private String kernel;
     private String owner;
-    /** L'état de l'espace : {@code starting}, {@code running}, {@code stopped}… (lu à la demande). */
+    /** The state of the workspace: {@code starting}, {@code running}, {@code stopped}… (read on demand). */
     private String status;
-    /** Au contrat legacy : l'adresse interne du noyau n'est JAMAIS rendue (vide). */
+    /** In the legacy contract: the internal address of the kernel is NEVER returned (empty). */
     private String address = "";
-    /** Au contrat legacy (Zeppelin) : sans objet, vide. */
+    /** In the legacy contract (Zeppelin): not applicable, empty. */
     private String notebookId = "";
     private Instant created;
     private Instant lastTimeUsed;

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-# À sourcer. `http_code <hôte> <port> <chemin> [délai]` imprime le code HTTP d'un GET (000 si rien ne répond).
-# curl s'il existe ; sinon bash seul (/dev/tcp) : l'image GraalVM d'Oracle de la CI native n'a ni curl ni python3.
+# To be sourced. `http_code <host> <port> <path> [timeout]` prints the HTTP code of a GET (000 if nothing answers).
+# curl if it exists; otherwise bash alone (/dev/tcp): Oracle's GraalVM image of the native CI has neither curl nor
+# python3.
 http_code() {
   local host=$1 port=$2 path=$3 delay=${4:-5} line
   if command -v curl >/dev/null 2>&1; then
@@ -15,7 +16,7 @@ http_code() {
   printf '%s' "${line:0:3}" | grep -E '^[0-9]{3}$' || printf '000'
 }
 
-# `http_body <hôte> <port> <chemin> [délai]` imprime le corps d'un GET (vide si rien ne répond).
+# `http_body <host> <port> <path> [timeout]` prints the body of a GET (empty if nothing answers).
 http_body() {
   local host=$1 port=$2 path=$3 delay=${4:-5}
   if command -v curl >/dev/null 2>&1; then
@@ -28,5 +29,5 @@ http_body() {
     sed "1,/^\r\{0,1\}$/d" <&3' "$host" "$port" "$path" 2>/dev/null || true
 }
 
-# `alive <pid>` : vrai si le processus vit (un zombie, mort mais pas encore attendu, répond encore à kill -0).
+# `alive <pid>`: true if the process lives (a zombie, dead but not yet waited on, still answers kill -0).
 alive() { [ -d "/proc/$1" ] && ! grep -qs '^State:.*Z' "/proc/$1/status"; }

@@ -7,24 +7,25 @@
 <#import "securitycontext.ftl" as securitycontext>
 <#import "_otel-env.ftl" as otelenv>
 <#import "_kerberos.ftl" as krb5>
-<#-- ADR 0114, lot K1, seconde partie (2026-11-23) : avec un ticket Kerberos, CHAQUE worker a sa propre paire
-     kinit + krb5-renew (la keytab ne passe jamais d'un pod à l'autre) et le cache en lecture seule ; le worker
-     écrit le core-site.xml kerbérisé (kerberos.hadoop.sh.ftl) avant de démarrer, et ses executors en héritent
-     (HADOOP_CONF_DIR sur leur classpath, KRB5CCNAME, JDK_JAVA_OPTIONS). Un executor de Spark standalone tourne sous un
-     utilisateur DISTANT (SparkHadoopUtil#createSparkUser : createRemoteUser, auth SIMPLE, seules les Credentials sont
-     recopiées) et ce mode n'a pas de gestionnaire de jetons (StandaloneSchedulerBackend) : le ticket du pod ne lui sert
-     donc pas pour HDFS. Le worker obtient lui-même, de son ticket, les jetons de délégation HDFS des namenodes cités
-     (spark.distributed.tokens.sh.ftl, HADOOP_TOKEN_FILE_LOCATION, volume en mémoire), que ses executors chargent. -->
+<#-- ADR 0114, lot K1, second part (2026-11-23): with a Kerberos ticket, EACH worker has its own kinit + krb5-renew
+     pair (the keytab never passes from one pod to another) and the cache read-only; the worker
+     writes the kerberized core-site.xml (kerberos.hadoop.sh.ftl) before starting, and its executors inherit it
+     (HADOOP_CONF_DIR on their classpath, KRB5CCNAME, JDK_JAVA_OPTIONS). A standalone Spark executor runs under a
+     REMOTE user (SparkHadoopUtil#createSparkUser: createRemoteUser, SIMPLE auth, only the Credentials are
+     copied) and this mode has no token manager (StandaloneSchedulerBackend): the pod's ticket is therefore of no
+     use to it for HDFS. The worker obtains itself, from its ticket, the HDFS delegation tokens of the listed namenodes
+     (spark.distributed.tokens.sh.ftl, HADOOP_TOKEN_FILE_LOCATION, in-memory volume), which its executors load. -->
 <#assign krb5Pod = (kerberos?? && runCredentialsSecret??)>
-<#-- Revue sécurité du 2026-11-23 : (n° 2) le master standalone ne parle ni à HDFS ni au métastore — il n'a NI keytab NI
-     ticket ; (n° 1) les workers naissent SUSPENDUS (Job `suspend`) et RunEventWatcher les reprend quand le conteneur du
-     driver démarre, donc après SON kinit réussi : une keytab au mauvais kvno ne coûte qu'UNE demande au KDC (un AD
-     compte chaque « Preauthentication failed » pour verrouiller le compte de service du client), pas une par pod. -->
-<#-- Spark DISTRIBUÉ (2026-10-10, registre F4.1, ADR 0018 et 0036 ; fiche orchestrateur-runs §3.3) : le
-     master et les workers standalone d'UN run, créés par graal-api APRÈS le Job du driver, et possédés par
-     lui (le GC les supprime avec lui ; RunEventWatcher les supprime dès la fin du driver). Aucun objet
-     hors du Role graal-scheduler : un Service sans IP et deux Jobs. Les pods portent graal.systems/run-id :
-     la NetworkPolicy du run (ADR 0019), créée avant le driver, les isole déjà. -->
+<#-- Security review of 2026-11-23: (no. 2) the standalone master talks neither to HDFS nor to the metastore — it has NO
+     keytab and NO ticket; (no. 1) the workers are born SUSPENDED (Job `suspend`) and RunEventWatcher resumes them when
+     the driver container starts, therefore after ITS successful kinit: a keytab with the wrong kvno only costs ONE
+     request to the KDC (an AD counts each "Preauthentication failed" towards locking the customer's service account),
+     not one per pod. -->
+<#-- DISTRIBUTED Spark (2026-10-10, registry F4.1, ADR 0018 and 0036; record orchestrator-runs §3.3): the
+     standalone master and workers of ONE run, created by graal-api AFTER the driver's Job, and owned by
+     it (the GC deletes them with it; RunEventWatcher deletes them as soon as the driver ends). No object
+     outside the graal-scheduler Role: a Service without IP and two Jobs. The pods carry graal.systems/run-id:
+     the run's NetworkPolicy (ADR 0019), created before the driver, already isolates them. -->
 <#assign sd = sparkDistributed>
 <#macro labels member>
     tenant_id: ${tenant.id}
@@ -79,7 +80,7 @@
             medium: Memory
             sizeLimit: 1Mi
 </#if>
-      <#-- Le SIGTERM de fin de run annule les jetons de délégation (spark.distributed.tokens.sh.ftl) : 60 s pour le faire. -->
+      <#-- The end-of-run SIGTERM cancels the delegation tokens (spark.distributed.tokens.sh.ftl): 60 s to do it. -->
       terminationGracePeriodSeconds: 60
       initContainers:
 <@krb5.initContainers pad="        " secret=runCredentialsSecret/>
@@ -195,15 +196,15 @@ spec:
           image: ${image}
           imagePullPolicy: IfNotPresent
           command: ["/bin/bash", "-c"]
-          <#-- Le worker s'annonce par son IP (POD_IP) ; ses exécuteurs écrivent stdout et stderr sous
-               /workspace/work/<application>/<exécuteur>/, pas sur la sortie du conteneur : graal-api ne
-               lit que celle-ci (journal en direct, archive). Chaque fichier d'exécuteur y est donc recopié
-               dès qu'il apparaît, par une boucle bash qui ouvre le fichier UNE fois et garde sa position :
-               ni réouverture ni retour en arrière, donc ni doublon ni fragment de ligne (tail -F relisait la fin
-               d'une ligne à l'arrêt de l'exécuteur, #228). Une ligne pas encore terminée attend son saut de
-               ligne. La boucle s'arrête avec le worker (le tail de uutils, Ubuntu 26.04, ignorait --pid avec -F)
-               après un dernier tour ; un dernier balayage rattrape les fichiers apparus juste avant sa fin. Tout
-               est lu par le builtin read : le cat de uutils écrit par splice() et peut rester bloqué. -->
+          <#-- The worker announces itself by its IP (POD_IP); its executors write stdout and stderr under
+               /workspace/work/<application>/<executor>/, not to the container output: graal-api only
+               reads the latter (live log, archive). Each executor file is therefore copied into it
+               as soon as it appears, by a bash loop that opens the file ONCE and keeps its position:
+               no reopening and no going back, hence no duplicate and no line fragment (tail -F reread the end
+               of a line when the executor stopped, #228). A line not yet finished waits for its line
+               break. The loop stops with the worker (the uutils tail, Ubuntu 26.04, ignored --pid with -F)
+               after a last pass; a final sweep catches the files that appeared just before its end. Everything
+               is read with the read builtin: the uutils cat writes through splice() and may stay blocked. -->
           args:
             - |
 <#if krb5Pod>

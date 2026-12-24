@@ -14,17 +14,17 @@ import type { ContractModelVersion } from './models/model-api';
 import { MODEL_STAGES, type ModelStage, type VersionOrigin } from './models/model-stage';
 
 /**
- * Formulaires de l'aire ML — expérience et modèle (création, onglet Définition), version de modèle,
- * changement d'étape. Pur : schémas zod, `FieldSpec` et codage vers le contrat, testés par
- * `ml-forms.test.ts`. Les messages d'erreur sont des clés de `patterns.form.errors`.
+ * Forms of the ML area — experiment and model (creation, Definition tab), model version,
+ * stage change. Pure: zod schemas, `FieldSpec` and encoding to the contract, tested by
+ * `ml-forms.test.ts`. Error messages are keys of `patterns.form.errors`.
  */
 export const NAME_MAX = 128;
 export const VERSION_NAME_MAX = 64;
-/** Un numéro de version reste un segment d'URI et un nom de fichier : pas d'espace ni de `/`. */
+/** A version number remains a URI segment and a file name: no space or `/`. */
 export const VERSION_NAME = /^[0-9A-Za-z._-]+$/u;
 /**
- * Source d'une version : une URI (`s3://…`, `mlflow_artifact:/…`, `runs:/<run>/model`) ou rien. Le
- * schéma admet `_` (hors RFC 3986) : c'est celui des artefacts de graal (`ExperimentManager`).
+ * Source of a version: a URI (`s3://…`, `mlflow_artifact:/…`, `runs:/<run>/model`) or nothing. The
+ * scheme allows `_` (outside RFC 3986): it is that of graal's artifacts (`ExperimentManager`).
  */
 const SOURCE_URI = /^[a-z][a-z0-9+._-]*:\/\S+$/iu;
 
@@ -35,12 +35,12 @@ const name = z
   .custom<string>(nonEmpty, 'required')
   .refine((value) => text(value).length <= NAME_MAX, 'tooLong');
 
-/** Expérience ou modèle : les deux portent `name`, `description`, `labels` au contrat. */
+/** Experiment or model: both carry `name`, `description`, `labels` in the contract. */
 export type MlResource = 'experiment' | 'model';
 
 /**
- * Les étiquettes (`labels`) se saisissent comme sur tous les écrans : `labelsField` / `labelsSchema`
- * / `labelsPayload` de `@/components/patterns`.
+ * Labels (`labels`) are entered as on all screens: `labelsField` / `labelsSchema`
+ * / `labelsPayload` of `@/components/patterns`.
  */
 export const resourceSchema = z.object({
   name,
@@ -70,8 +70,8 @@ export function resourceFields(kind: MlResource, t: TFunction): FieldSpec[] {
 }
 
 /**
- * Un modèle appartient à un PROJET (ADR 0042 §1, `Model.project_id` obligatoire à la création et
- * immuable) : son identifiant est `<projet>.<nom>` et ses droits sont ceux des expériences du projet.
+ * A model belongs to a PROJECT (ADR 0042 §1, `Model.project_id` mandatory at creation and
+ * immutable): its id is `<project>.<name>` and its permissions are those of the project's experiments.
  */
 export const modelCreateSchema = resourceSchema.extend({
   project_id: z.custom<string>(nonEmpty, 'required'),
@@ -103,7 +103,7 @@ export function resourceDefaults(entry?: {
   };
 }
 
-/** Valeurs du formulaire de création → corps `Experiment` / `Model`. Rien de vide n'est envoyé. */
+/** Values of the creation form → `Experiment` / `Model` body. Nothing empty is sent. */
 export function toCreatePayload(values: FormValues): Record<string, unknown> {
   const description = text(values['description']);
   const projectId = text(values['project_id']);
@@ -117,8 +117,8 @@ export function toCreatePayload(values: FormValues): Record<string, unknown> {
 }
 
 /**
- * Objet COMPLET édité : `toJsonPatch` compare à l'original et ne doit pas voir disparaître les clés
- * non éditées (`id`, `owner`, `created`…). Un champ vidé est retiré, jamais mis à `''` ni `{}`.
+ * COMPLETE edited object: `toJsonPatch` compares it with the original and must not see the unedited
+ * keys disappear (`id`, `owner`, `created`…). A cleared field is removed, never set to `''` or `{}`.
  */
 export function toEditPayload(entry: Record<string, unknown>, values: FormValues): Record<string, unknown> {
   const next: Record<string, unknown> = { ...entry };
@@ -132,7 +132,7 @@ export function toEditPayload(entry: Record<string, unknown>, values: FormValues
   return next;
 }
 
-// --- version de modèle ---------------------------------------------------------
+// --- model version -------------------------------------------------------------
 
 export const versionSchema = z.object({
   name: z
@@ -140,8 +140,8 @@ export const versionSchema = z.object({
     .refine((value) => VERSION_NAME.test(text(value)), 'invalid')
     .refine((value) => text(value).length <= VERSION_NAME_MAX, 'tooLong'),
   description: z.unknown().optional(),
-  // Obligatoire : une version naît d'une source DU PROJET (`runs:/<run>/<chemin>`, `mlflow-artifacts:/…`,
-  // `models:/…`), vérifiée par le registre (400 `MODEL_INVALID` sinon).
+  // Mandatory: a version is born from a source OF THE PROJECT (`runs:/<run>/<path>`, `mlflow-artifacts:/…`,
+  // `models:/…`), checked by the registry (400 `MODEL_INVALID` otherwise).
   source: z.custom<string>(nonEmpty, 'required').refine((value) => SOURCE_URI.test(text(value)), 'invalid'),
 });
 
@@ -180,8 +180,8 @@ export const versionDefaults = (versionName: string, source = ''): FormValues =>
 });
 
 /**
- * Valeurs → corps `ModelVersion`. Une version naît à l'étape `None` (comme sous MLflow) ; son run
- * d'origine, quand elle vient d'un run, est rangé dans `metadata` (convention de `model-stage.ts`).
+ * Values → `ModelVersion` body. A version is born at stage `None` (as under MLflow); its source
+ * run, when it comes from a run, is stored in `metadata` (convention of `model-stage.ts`).
  */
 export function toVersionPayload(values: FormValues, origin: VersionOrigin = {}): ContractModelVersion {
   const description = text(values['description']);
@@ -189,7 +189,7 @@ export function toVersionPayload(values: FormValues, origin: VersionOrigin = {})
   return {
     name: text(values['name']),
     ...(description ? { description } : {}),
-    // Les champs du contrat (ADR 0042 §1) ; la convention `metadata.*` reste écrite pour les écrans existants.
+    // The contract fields (ADR 0042 §1); the `metadata.*` convention is still written for the existing screens.
     ...(source ? { source } : {}),
     ...(origin.runId ? { run_id: origin.runId } : {}),
     metadata: {
@@ -202,7 +202,7 @@ export function toVersionPayload(values: FormValues, origin: VersionOrigin = {})
   };
 }
 
-// --- changement d'étape --------------------------------------------------------
+// --- stage change --------------------------------------------------------------
 
 export const stageSchema = z.object({
   stage: z.custom<ModelStage>(
@@ -220,7 +220,7 @@ export function stageFields(t: TFunction): FieldSpec[] {
       label: t('ml.stages.field'),
       required: true,
       options: MODEL_STAGES.map((stage) => ({ value: stage, label: t(`ml.stages.values.${stage}`) })),
-      // Une colonne : le formulaire vit dans une boîte de dialogue étroite.
+      // One column: the form lives in a narrow dialog box.
       wide: true,
     },
     {

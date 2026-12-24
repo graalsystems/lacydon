@@ -28,9 +28,9 @@ const ROUTES = [
 ];
 
 /**
- * L'entrepôt et le droit `/datawarehouse/read` sont mis en cache AVANT le rendu : formulaire et
- * bouton « Requêter » sont armés au premier rendu, sans attendre la chaîne `/datawarehouses/{id}`,
- * `/me` → `/permissions` contre l'échéance d'horloge d'un `waitFor`.
+ * The warehouse and the `/datawarehouse/read` permission are cached BEFORE rendering: form and
+ * "Query" button are armed at the first render, without waiting for the chain `/datawarehouses/{id}`,
+ * `/me` → `/permissions` against the clock deadline of a `waitFor`.
  */
 function loadedClient() {
   const client = seedPermissions(createTestQueryClient(), {
@@ -50,23 +50,23 @@ const render = () =>
     { client: loadedClient() },
   );
 
-describe('écran SQL — POST /datawarehouses/{id}/queries (ADR 0020 §5)', () => {
+describe('SQL screen — POST /datawarehouses/{id}/queries (ADR 0020 §5)', () => {
   afterEach(() => {
     delete window.__GRAAL_ENV__;
     resetRuntimeEnv();
     vi.unstubAllGlobals();
   });
 
-  it('un entrepôt Trino affiche sa portée : tout le locataire (ADR 0029)', async () => {
+  it('a Trino warehouse shows its scope: the whole tenant (ADR 0029)', async () => {
     stubFetch(ROUTES);
     render();
     expect(screen.getByTestId('sql-scope-tenant')).toBeTruthy();
   });
 
-  it('la requête part en POST …/queries et le résultat s’affiche en colonnes', async () => {
+  it('the query is sent as POST …/queries and the result is shown in columns', async () => {
     stubFetch(ROUTES);
     render();
-    // `#field-<nom>` : crochet stable des patterns, indépendant de la langue du navigateur de test.
+    // `#field-<name>`: stable hook of the patterns, independent of the test browser's language.
     screen.getByTestId('sql-query-form');
     const sql = document.getElementById('field-sql') as HTMLTextAreaElement;
     fireEvent.change(sql, { target: { value: 'SELECT region, tmoy FROM curated.conso_temperature;' } });

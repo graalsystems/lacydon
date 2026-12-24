@@ -129,7 +129,7 @@ public class R2DbcUsageRepositoryAdapterImplIntegrationTests {
         expected1b.setPeriod(Arrays.asList(now.minus(4, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES)));
         expected1b.setProductType(ProductType.INSTANCE);
         expected1b.setProductReference("Standard_G1");
-        // Le dépôt regroupe par produit sans ordre garanti entre produits (l'ordre est dans chaque série).
+        // The repository groups by product with no guaranteed order between products (the order is within each series).
         assertThat(result1).containsExactlyInAnyOrder(expected1b, expected1);
 
         // When

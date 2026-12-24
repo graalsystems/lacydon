@@ -111,18 +111,18 @@ public class FirewallRuleHandler {
     }
 
     /**
-     * {@code GET /firewall/rules/check/{ip}} : une règle ENTRANTE du locataire dont la source (adresse ou bloc
-     * CIDR) contient {@code ip} l'autorise. Ce que la route gouverne, relevé le 2026-10-06 : RIEN côté
-     * plateforme — dans le legacy, la passerelle Spring Cloud Gateway (`FirewallGatewayFilterFactory`)
-     * l'appelait sur chaque requête ; graal n'a pas de passerelle, et ni l'API, ni le relais des espaces de
-     * travail, ni le serveur MCP, ni l'ingress ne l'appellent. Son seul appelant est l'écran « Vérifier une
-     * adresse » de la console (administration du pare-feu). Lecture des règles sous {@code /tenant/admin}.
+     * {@code GET /firewall/rules/check/{ip}}: an INGRESS rule of the tenant whose source (address or CIDR
+     * block) contains {@code ip} allows it. What the route governs, established on 2026-10-06: NOTHING on the
+     * platform side — in the legacy code, the Spring Cloud Gateway gateway (`FirewallGatewayFilterFactory`)
+     * called it on every request; graal has no gateway, and neither the API, nor the workspace
+     * relay, nor the MCP server, nor the ingress calls it. Its only caller is the console's "Check an
+     * address" screen (firewall administration). Reading the rules under {@code /tenant/admin}.
      *
-     * <p>Avant le 2026-10-06, le sens était comparé à {@code "Ingress"} (majuscule) alors que le contrat, la
-     * console et {@code FirewallRuleValidation} écrivent {@code ingress} : aucune règle n'accordait rien (seule
-     * {@code 0.0.0.0}, cas legacy gardé, répondait vrai). Désormais le sens est normalisé comme à l'écriture.
-     * L'adresse demandée et la source de la règle sont des littéraux IPv4 : un nom (qui partait en résolution
-     * DNS sur la boucle d'événements) est refusé en 400, une source illisible ne correspond à rien.</p>
+     * <p>Before 2026-10-06, the direction was compared to {@code "Ingress"} (capitalized) while the contract, the
+     * console and {@code FirewallRuleValidation} write {@code ingress}: no rule granted anything (only
+     * {@code 0.0.0.0}, a legacy case that was kept, answered true). Now the direction is normalized as on write.
+     * The requested address and the rule source are IPv4 literals: a name (which went to DNS
+     * resolution on the event loop) is refused with a 400, an unreadable source matches nothing.</p>
      */
     public Mono<ServerResponse> checkAccess(ServerRequest request) {
         var inputIpOptional = request.pathVariable("ip");

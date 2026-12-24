@@ -32,13 +32,13 @@ import reactor.core.publisher.Mono;
 import static graal.systems.app.errors.MalformedBodyWebExceptionHandler.DATA_ERROR;
 
 /**
- * LE gestionnaire des {@link InternalException} de graal-api : une seule instance, d'ordre {@code -2},
- * derrière {@code MalformedBodyWebExceptionHandler} (-4) et {@code FeatureDisabledWebExceptionHandler}
- * (-3). Il y en avait huit copies identiques, une par module REST, au paquet près, toutes en
- * {@code @Order(-2)} : une seule servait, sans qu'on sache laquelle (2026-10-02, dette 13).
- * {@code SingleInternalErrorHandlerTest} échoue si une seconde réapparaît.
+ * THE handler of graal-api's {@link InternalException}: a single instance, of order {@code -2},
+ * behind {@code MalformedBodyWebExceptionHandler} (-4) and {@code FeatureDisabledWebExceptionHandler}
+ * (-3). There were eight identical copies of it, one per REST module, differing only in package, all
+ * {@code @Order(-2)}: only one served, without anyone knowing which (2026-10-02, debt 13).
+ * {@code SingleInternalErrorHandlerTest} fails if a second one reappears.
  *
- * <p>Statut : {@link RefusalStatus} (401/403 pour un refus de droit, 400 sinon).</p>
+ * <p>Status: {@link RefusalStatus} (401/403 for a permission refusal, 400 otherwise).</p>
  */
 @Slf4j
 @Component
@@ -62,16 +62,16 @@ public class InternalErrorWebExceptionHandler extends AbstractErrorWebExceptionH
             return Mono.error(responseStatusException);
         }
         if (error instanceof InternalException internalException) {
-            // Dette 13 : un refus de droit sort en 401/403 (RefusalStatus), le reste en 400 comme avant.
-            // Plus en ERROR « INTERNAL_SERVER_ERROR » : c'est une erreur de l'appelant, pas du serveur.
+            // Debt 13: a permission refusal comes out as 401/403 (RefusalStatus), the rest as 400 as before.
+            // No longer logged as ERROR "INTERNAL_SERVER_ERROR": it is a caller error, not a server one.
             RequestContextWebFilter.withMdc(request.exchange(), () ->
-                    log.info("{} {} : {}", request.method(), request.path(), internalException.getError() == null ? null : internalException.getError().getCode()));
+                    log.info("{} {}: {}", request.method(), request.path(), internalException.getError() == null ? null : internalException.getError().getCode()));
             return RefusalStatus.response(internalException, request)
                     .contentType(DATA_ERROR)
                     .bodyValue(internalException.getError());
         }
-        // Un JSON Patch inapplicable (chemin absent…) est une erreur de l'appelant : 400 nommé, plus un 500
-        // (relevé par le balayage des écritures, 2026-10-03 : PATCH /style, /invoices… sortaient en 500).
+        // An inapplicable JSON Patch (missing path…) is a caller error: explicit 400, no longer a 500
+        // (found by the sweep of writes, 2026-10-03: PATCH /style, /invoices… came out as 500).
         for (Throwable t = error; t != null; t = t.getCause() == t ? null : t.getCause()) {
             if (t instanceof com.github.fge.jsonpatch.JsonPatchException patch) {
                 return ServerResponse.status(HttpStatus.BAD_REQUEST)
@@ -79,11 +79,11 @@ public class InternalErrorWebExceptionHandler extends AbstractErrorWebExceptionH
                         .bodyValue(SharedErrorCodes.INVALID_PATCH.getError(String.valueOf(patch.getMessage())));
             }
         }
-        // Un champ obligatoire absent : 400 qui le NOMME, plus un 500 UNKNOWN (2026-10-05, MissingField).
+        // A missing mandatory field: a 400 that NAMES it, no longer a 500 UNKNOWN (2026-10-05, MissingField).
         java.util.Optional<String> missing = MissingField.of(error);
         if (missing.isPresent()) {
             RequestContextWebFilter.withMdc(request.exchange(), () ->
-                    log.warn("{} {} : champ obligatoire absent « {} » ({})", request.method(), request.path(), missing.get(), error.getClass().getSimpleName()));
+                    log.warn("{} {}: required field missing '{}' ({})", request.method(), request.path(), missing.get(), error.getClass().getSimpleName()));
             return ServerResponse.status(HttpStatus.BAD_REQUEST)
                     .contentType(DATA_ERROR)
                     .bodyValue(SharedErrorCodes.MISSING_PARAMETER.getError(missing.get()));
@@ -92,23 +92,23 @@ public class InternalErrorWebExceptionHandler extends AbstractErrorWebExceptionH
         if (database.isPresent()) {
             DatabaseUnavailable.Verdict verdict = database.get();
             RequestContextWebFilter.withMdc(request.exchange(), () ->
-                    log.warn("{} {} : {} ({})", request.method(), request.path(), verdict.code().getCode(), verdict.reason()));
+                    log.warn("{} {}: {} ({})", request.method(), request.path(), verdict.code().getCode(), verdict.reason()));
             return ServerResponse.status(verdict.status())
                     .header(org.springframework.http.HttpHeaders.RETRY_AFTER, "5")
                     .contentType(DATA_ERROR)
                     .bodyValue(verdict.code().getError(verdict.reason()).withTraceId(RequestIdWebFilter.requestId(request.exchange())));
         }
-        // La référence de la requête : la même que l'en-tête X-Request-Id, la trace dans Tempo, les
-        // lignes de journal (traceId) et la ligne d'audit (request_id). C'est ce qu'un utilisateur cite.
+        // The request reference: the same as the X-Request-Id header, the trace in Tempo, the
+        // log lines (traceId) and the audit row (request_id). It is what a user quotes.
         return ServerResponse.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .contentType(DATA_ERROR)
                 .bodyValue(SharedErrorCodes.UNKNOWN.getError().withTraceId(RequestIdWebFilter.requestId(request.exchange())));
     }
 
     /**
-     * Le journal d'une erreur 5xx (écrit par la classe mère), avec le contexte de la requête dans le MDC :
-     * un gestionnaire d'erreurs s'exécute hors de la chaîne des filtres, donc hors du contexte Reactor où
-     * {@link RequestContextWebFilter} l'a posé.
+     * The log of a 5xx error (written by the parent class), with the request context in the MDC:
+     * an error handler runs outside the filter chain, hence outside the Reactor context where
+     * {@link RequestContextWebFilter} put it.
      */
     @Override
     protected void logError(ServerRequest request, ServerResponse response, Throwable throwable) {

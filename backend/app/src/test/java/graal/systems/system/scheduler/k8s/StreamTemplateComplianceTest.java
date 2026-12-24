@@ -39,10 +39,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Les objets d'un flux GÉRÉ (dettes 53 et 57) : un Deployment PSA restricted (racine en lecture seule,
- * graal-runner sans jeton, aucun Secret, ressources plafonnées à la LimitRange de {@code graal-run}), un
- * Service ClusterIP, la NetworkPolicy du run (entrée : graal-api et les runs du locataire) et celle de
- * sortie des runs du locataire vers le flux. Le YAML est PARSÉ, pas cherché par chaînes.
+ * The objects of a MANAGED stream (debts 53 and 57): a PSA restricted Deployment (read-only root,
+ * graal-runner without token, no Secret, resources capped at the LimitRange of {@code graal-run}), a
+ * ClusterIP Service, the run's NetworkPolicy (ingress: graal-api and the tenant's runs) and the egress one
+ * from the tenant's runs to the stream. The YAML is PARSED, not searched with strings.
  */
 class StreamTemplateComplianceTest {
 
@@ -107,7 +107,7 @@ class StreamTemplateComplianceTest {
         return env;
     }
 
-    @ParameterizedTest(name = "{0} : PSA restricted, racine en lecture seule, graal-runner sans jeton, aucun Secret, 2 CPU / 4 Gi au plus")
+    @ParameterizedTest(name = "{0}: PSA restricted, read-only root, graal-runner without token, no Secret, 2 CPU / 4 Gi at most")
     @ValueSource(strings = {"kafka", "pulsar"})
     @SuppressWarnings("unchecked")
     void theDeploymentIsRestricted(String engine) {
@@ -136,15 +136,15 @@ class StreamTemplateComplianceTest {
                 .containsEntry("readOnlyRootFilesystem", true);
         assertThat((Map<String, Object>) security.get("capabilities")).containsEntry("drop", List.of("ALL"));
         assertThat((Map<String, Object>) security.get("seccompProfile")).containsEntry("type", "RuntimeDefault");
-        // L'instance de test fait 2 CPU / 8 Go : la mémoire est plafonnée à 4 Gi (LimitRange de graal-run).
+        // The test instance has 2 CPU / 8 GB: memory is capped at 4 Gi (graal-run's LimitRange).
         Map<String, Object> resources = (Map<String, Object>) container.get("resources");
         assertThat((Map<String, Object>) resources.get("limits")).containsEntry("cpu", "2").containsEntry("memory", "4096Mi");
         assertThat((Map<String, Object>) resources.get("requests")).containsEntry("cpu", "2").containsEntry("memory", "4096Mi");
         assertThat(container).containsKeys("readinessProbe", "livenessProbe");
-        // /tmp (configuration, journaux), HOME et les données : rien d'autre n'est inscriptible.
+        // /tmp (configuration, logs), HOME and the data: nothing else is writable.
         assertThat((List<Map<String, Object>>) container.get("volumeMounts")).extracting(m -> m.get("mountPath"))
                 .containsExactlyInAnyOrder("/tmp", "/home/graal", "kafka".equals(engine) ? "/var/lib/kafka/data" : "/pulsar/data");
-        // Le label du run (NetworkPolicy) et ceux du ménage par labels.
+        // The run label (NetworkPolicy) and those of the label-based cleanup.
         assertThat(at(deployment, "spec", "template", "metadata", "labels"))
                 .containsEntry(RunNetworkPolicies.RUN_LABEL, STREAM_ID).containsEntry("tenant_id", "energie-demo")
                 .containsEntry("stream_id", STREAM_ID).containsEntry("type", engine);
@@ -152,7 +152,7 @@ class StreamTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("kafka : un nœud KRaft (broker + contrôleur), sans ZooKeeper, annoncé sous le nom du Service, conf de l'utilisateur en KAFKA_*")
+    @DisplayName("kafka: one KRaft node (broker + controller), without ZooKeeper, advertised under the Service name, user conf as KAFKA_*")
     @SuppressWarnings("unchecked")
     void kafkaIsASingleKraftNode() {
         Map<String, Object> deployment = load(this.renderer.renderFromTemplateAsString("stream.deployment.yaml.ftl", model("kafka")));
@@ -171,14 +171,14 @@ class StreamTemplateComplianceTest {
                 .containsEntry("CLUSTER_ID", KubernetesStreamSchedulerAdapter.kafkaClusterId(STREAM_ID))
                 .containsEntry("KAFKA_LOG_RETENTION_HOURS", "24")
                 .containsEntry("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false");
-        // graal-kafka-start déduirait le nœud de POD_NAME (ordinal de StatefulSet) : jamais posé ici.
+        // graal-kafka-start would deduce the node from POD_NAME (StatefulSet ordinal): never set here.
         assertThat(env).doesNotContainKey("POD_NAME").doesNotContainKey("KAFKA_ZOOKEEPER_CONNECT");
         assertThat(KubernetesStreamSchedulerAdapter.kafkaClusterId(STREAM_ID)).hasSize(22).matches("[A-Za-z0-9_-]{22}");
         assertThat((List<Map<String, Object>>) container.get("ports")).extracting(p -> p.get("containerPort")).containsExactly(9092);
     }
 
     @Test
-    @DisplayName("pulsar : standalone par graal-pulsar-start, annoncé sous le nom du Service, mémoire bornée sous la limite")
+    @DisplayName("pulsar: standalone through graal-pulsar-start, advertised under the Service name, memory bounded under the limit")
     @SuppressWarnings("unchecked")
     void pulsarIsStandalone() {
         Map<String, Object> deployment = load(this.renderer.renderFromTemplateAsString("stream.deployment.yaml.ftl", model("pulsar")));
@@ -186,20 +186,20 @@ class StreamTemplateComplianceTest {
         String host = KubernetesStreamSchedulerAdapter.resourceName(STREAM_ID) + ".graal-run.svc";
         assertThat((List<Object>) container.get("args")).containsExactly("/usr/local/bin/graal-pulsar-start",
                 "--advertised-address", host, "--no-functions-worker", "--no-stream-storage");
-        // 35 % + 35 % de 4096 Mi : tas et mémoire directe tiennent sous la limite (le défaut amont : 2g + 4g).
+        // 35 % + 35 % of 4096 Mi: heap and direct memory fit under the limit (the upstream default: 2g + 4g).
         assertThat(env(container)).containsEntry("PULSAR_MEM", "-Xms1433m -Xmx1433m -XX:MaxDirectMemorySize=1433m");
         assertThat((List<Map<String, Object>>) container.get("ports")).extracting(p -> p.get("containerPort")).containsExactly(6650, 8080);
         Map<String, Object> readiness = (Map<String, Object>) container.get("readinessProbe");
         assertThat(String.valueOf(readiness.get("exec"))).contains("/admin/v2/namespaces/public/default");
-        // Dev, 2026-10-20 : Pulsar s'appelle lui-même par son nom annoncé, et un pod de graal-run ne joint pas son
-        // propre Service. Le nom annoncé se résout en local DANS le pod.
+        // Dev, 2026-10-20: Pulsar calls itself by its advertised name, and a graal-run pod does not reach its
+        // own Service. The advertised name resolves locally IN the pod.
         List<Map<String, Object>> aliases = (List<Map<String, Object>>) at(deployment, "spec", "template", "spec").get("hostAliases");
         assertThat(aliases).hasSize(1);
         assertThat(aliases.get(0)).containsEntry("ip", "127.0.0.1");
         assertThat((List<Object>) aliases.get(0).get("hostnames")).containsExactly(host);
     }
 
-    @ParameterizedTest(name = "{0} : Service ClusterIP, nom DNS-1035, ports du moteur seulement")
+    @ParameterizedTest(name = "{0}: ClusterIP Service, DNS-1035 name, engine ports only")
     @ValueSource(strings = {"kafka", "pulsar"})
     @SuppressWarnings("unchecked")
     void theServiceIsClusterIp(String engine) {
@@ -215,7 +215,7 @@ class StreamTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("NetworkPolicy du flux : entrée = son run, graal-api (namespace + labels) et les runs du MÊME locataire ; rien d'autre")
+    @DisplayName("stream NetworkPolicy: ingress = its run, graal-api (namespace + labels) and runs of the SAME tenant; nothing else")
     void theRunPolicyOpensToTheTenantRunsAndGraalApi() {
         NetworkPolicy policy = RunNetworkPolicies.defaults().render(this.renderer, model("kafka"),
                 RunNetworkPolicies.name(Utils.sig40(STREAM_ID)), "graal");
@@ -228,7 +228,7 @@ class StreamTemplateComplianceTest {
         assertThat(peers.get(0).getPodSelector().getMatchLabels()).containsEntry(RunNetworkPolicies.RUN_LABEL, STREAM_ID);
         assertThat(peers.get(1).getNamespaceSelector().getMatchLabels()).containsEntry("kubernetes.io/metadata.name", "graal");
         assertThat(peers.get(1).getPodSelector().getMatchLabels()).containsEntry("app", "graal-api");
-        assertThat(peers.get(2).getNamespaceSelector()).as("même namespace : graal-run").isNull();
+        assertThat(peers.get(2).getNamespaceSelector()).as("same namespace: graal-run").isNull();
         assertThat(peers.get(2).getPodSelector().getMatchLabels()).containsExactlyEntriesOf(Map.of("tenant_id", "energie-demo"));
         assertThat(peers.get(2).getPodSelector().getMatchExpressions()).singleElement().satisfies(e -> {
             assertThat(e.getKey()).isEqualTo(RunNetworkPolicies.RUN_LABEL);
@@ -237,7 +237,7 @@ class StreamTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("la policy d'un JOB est inchangée : aucune ouverture aux runs du locataire hors flux")
+    @DisplayName("a JOB's policy is unchanged: no opening to the tenant's runs outside streams")
     void aJobPolicyDoesNotOpenToTheTenant() {
         Map<String, Object> root = TemplateModels.run(TemplateModels.job(TemplateModels.options("python")));
         NetworkPolicy policy = TemplateModels.NETWORK_POLICIES.render(this.renderer, root, "p", null);
@@ -245,7 +245,7 @@ class StreamTemplateComplianceTest {
         assertThat(policy.getMetadata().getLabels()).doesNotContainKey("stream_id");
     }
 
-    @ParameterizedTest(name = "{0} : sortie des runs du locataire vers le flux, sur ses seuls ports")
+    @ParameterizedTest(name = "{0}: egress from the tenant's runs to the stream, on its ports only")
     @ValueSource(strings = {"kafka", "pulsar"})
     void theClientsPolicyOpensOnlyTheStreamPorts(String engine) {
         NetworkPolicy policy = Serialization.unmarshal(
@@ -269,7 +269,7 @@ class StreamTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("conf Kafka : une valeur hostile reste UNE valeur (pas de YAML injecté)")
+    @DisplayName("Kafka conf: a hostile value stays ONE value (no injected YAML)")
     @SuppressWarnings("unchecked")
     void kafkaConfValuesCannotInjectYaml() {
         Stream stream = stream("kafka");
@@ -285,7 +285,7 @@ class StreamTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("conf Kafka : clé réservée (écoutes, quorum, répertoires, tas), clé hors grammaire → 400 STREAM_INVALID")
+    @DisplayName("Kafka conf: reserved key (listeners, quorum, directories, heap), key outside the grammar → 400 STREAM_INVALID")
     void reservedOrInvalidKafkaKeysAreRefused() {
         for (String key : List.of("listeners", "advertised.listeners", "controller.quorum.voters", "log.dirs", "process.roles",
                 "heap.opts", "opts", "Log.Retention", "a b", "x\ny", "")) {
@@ -297,16 +297,16 @@ class StreamTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("conf Pulsar : non appliquée par le standalone, donc refusée plutôt qu'ignorée")
+    @DisplayName("Pulsar conf: not applied by the standalone, so refused rather than ignored")
     void pulsarConfIsRefused() {
-        assertThatThrownBy(() -> KubernetesStreamSchedulerAdapter.pulsarConf(Map.of("managedLedgerDefaultEnsembleSize", "1")))
+        assertThatThrownBy(() -> KubernetesStreamSchedulerAdapter.pulsarConf(Map.of("managedLedgerDefaultSetSize", "1")))
                 .isInstanceOf(InternalException.class).hasMessageContaining("STREAM_INVALID");
         KubernetesStreamSchedulerAdapter.pulsarConf(Map.of());
         KubernetesStreamSchedulerAdapter.pulsarConf(null);
     }
 
     @Test
-    @DisplayName("ressources : plafonnées à 2 CPU / 4096 Mi, jamais sous 100m / 512 Mi")
+    @DisplayName("resources: capped at 2 CPU / 4096 Mi, never below 100m / 512 Mi")
     void resourcesAreCapped() {
         InstanceType big = new InstanceType();
         big.setCpus(8);
@@ -321,7 +321,7 @@ class StreamTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("plancher par moteur (dev, 2026-10-19 : Pulsar sur D0 jamais prêt) : Pulsar 1 CPU / 3072 Mi, Kafka 500m / 1024 Mi")
+    @DisplayName("floor per engine (dev, 2026-10-19: Pulsar on D0 never ready): Pulsar 1 CPU / 3072 Mi, Kafka 500m / 1024 Mi")
     void enginesHaveAFloor() {
         InstanceType d0 = new InstanceType();
         d0.setCpus(0.25);
@@ -332,11 +332,11 @@ class StreamTemplateComplianceTest {
         assertThat(KubernetesStreamSchedulerAdapter.floorMemoryMi("kafka")).isEqualTo(1024);
         InstanceType big = new InstanceType();
         big.setCpus(8);
-        assertThat(KubernetesStreamSchedulerAdapter.cpu(big, "pulsar")).as("jamais au-delà de la LimitRange").isEqualTo("2");
+        assertThat(KubernetesStreamSchedulerAdapter.cpu(big, "pulsar")).as("never beyond the LimitRange").isEqualTo("2");
     }
 
     @Test
-    @DisplayName("adresse d'amorçage : le Service dans graal-run (kafka host:9092, pulsar pulsar://host:6650)")
+    @DisplayName("bootstrap address: the Service in graal-run (kafka host:9092, pulsar pulsar://host:6650)")
     void addresses() {
         String name = KubernetesStreamSchedulerAdapter.resourceName(STREAM_ID);
         assertThat(adapter().address(TemplateModels.tenant(), stream("kafka"))).isEqualTo(name + ".graal-run.svc:9092");
@@ -348,7 +348,7 @@ class StreamTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("les versions annoncées sont celles des Dockerfile de runtime-images/kafka et runtime-images/pulsar")
+    @DisplayName("the advertised versions are those of the Dockerfiles of runtime-images/kafka and runtime-images/pulsar")
     void versionsFollowTheDockerfiles() throws Exception {
         java.nio.file.Path root = java.nio.file.Path.of(System.getProperty("rootroot.basedir", "..")).resolve("..");
         String kafka = java.nio.file.Files.readString(root.resolve("runtime-images/kafka/Dockerfile"));

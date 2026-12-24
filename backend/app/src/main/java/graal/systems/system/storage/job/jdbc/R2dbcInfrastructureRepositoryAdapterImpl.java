@@ -57,30 +57,30 @@ public class R2dbcInfrastructureRepositoryAdapterImpl implements InfrastructureR
         infrastructure.setCreated(row.get("created", Instant.class));
         infrastructure.setAllowedInstanceTypes(JsonUtils.parseJson(getObjectMapper(), row.get("allowed_instance_types", String.class), new TypeReference<>() {
         }));
-        // 2026-10-30 : les clés nommées comme un secret sont scellées en base, ouvertes ici (InfrastructureMetadataSecrets).
+        // 2026-10-30: keys named like a secret are sealed in the database, opened here (InfrastructureMetadataSecrets).
         infrastructure.setMetadata(InfrastructureMetadataSecrets.open(tenantSecretStore(), row.get("tenant_id", String.class), row.get("id", String.class),
                 JsonUtils.parseJson(getObjectMapper(), row.get("metadata", String.class), new TypeReference<>() {
                 })));
         infrastructure.setLocked(row.get("locked", Boolean.class));
-        // 2026-10-24 : une colonne absente (lecture d'avant la migration) vaut « de confiance », comme son défaut.
+        // 2026-10-24: a missing column (read from before the migration) counts as "trusted", like its default.
         Boolean trusted = meta.contains("trusted") ? row.get("trusted", Boolean.class) : null;
         infrastructure.setTrusted(trusted == null || trusted);
         if (infrastructure.getTarget() instanceof graal.systems.core.KubernetesTarget kubernetes) {
-            // Le client d'une cible non fiable rejoue la politique d'adresse et épingle l'IP (DefaultKubernetesClientFactory).
+            // The client of an untrusted target replays the address policy and pins the IP (DefaultKubernetesClientFactory).
             kubernetes.setUntrusted(!infrastructure.isTrusted());
         }
         return infrastructure;
     };
 
     private final DatabaseClient databaseClient;
-    /** Le coffre des locataires : scelle le kubeconfig de {@code target} (dette 39). Absent si son module est coupé. */
+    /** The tenants' vault: seals the kubeconfig of {@code target} (debt 39). Absent if its module is turned off. */
     private final org.springframework.beans.factory.ObjectProvider<graal.systems.core.adapter.TenantSecretStore> tenantSecretStoreProvider;
 
     private graal.systems.core.adapter.TenantSecretStore tenantSecretStore() {
         return this.tenantSecretStoreProvider.getIfAvailable();
     }
 
-    /** Les métadonnées telles qu'elles partent en base : clés secrètes scellées (création et PATCH, 2026-10-30). */
+    /** The metadata as it goes to the database: secret keys sealed (creation and PATCH, 2026-10-30). */
     private graal.systems.core.Metadata metadataForStorage(Tenant tenant, Infrastructure infrastructure) {
         return InfrastructureMetadataSecrets.forStorage(tenantSecretStore(), tenant != null ? tenant.getId() : null,
                 infrastructure.getId(), infrastructure.getMetadata());
@@ -90,32 +90,32 @@ public class R2dbcInfrastructureRepositoryAdapterImpl implements InfrastructureR
 
     @Override
     /**
-     * ⚠️ CETTE MISE A JOUR N'ECRIVAIT QUE 8 DES 16 COLONNES QUE LA CREATION POSE.
+     * ⚠️ THIS UPDATE ONLY WROTE 8 OF THE 16 COLUMNS THAT CREATION SETS.
      *
-     * <p>Manquaient {@code location}, {@code country}, {@code labels} et — le plus couteux —
-     * {@code target}, c'est-a-dire le mode de connexion et le kubeconfig. Or le {@code then()}
-     * suivi de {@code thenReturn(infrastructure)} rendait l'objet <strong>en memoire</strong> :
-     * l'appelant recevait donc <strong>200 avec la valeur qu'il venait de demander</strong>, et la
-     * base gardait l'ancienne. Mesure du 2026-09-27, sur la meme ressource :</p>
+     * <p>{@code location}, {@code country}, {@code labels} and — the costliest —
+     * {@code target}, that is the connection mode and the kubeconfig, were missing. And the {@code then()}
+     * followed by {@code thenReturn(infrastructure)} returned the <strong>in-memory</strong> object:
+     * the caller therefore received <strong>200 with the value they had just asked for</strong>, and the
+     * database kept the old one. Measured on 2026-09-27, on the same resource:</p>
      *
      * <pre>
-     * PATCH /infrastructures/{id}  replace /description  -> 200 "SONDE"  puis GET -> "SONDE"   ✔
-     * PATCH /infrastructures/{id}  replace /location     -> 200 "SONDE"  puis GET -> l'ancienne ✘
-     * PATCH /infrastructures/{id}  replace /target/…     -> 200 patchee  puis GET -> l'ancienne ✘
+     * PATCH /infrastructures/{id}  replace /description  -> 200 "PROBE"  then GET -> "PROBE"   ✔
+     * PATCH /infrastructures/{id}  replace /location     -> 200 "PROBE"  then GET -> the old one ✘
+     * PATCH /infrastructures/{id}  replace /target/…     -> 200 patched  then GET -> the old one ✘
      * </pre>
      *
-     * <p>C'est le membre le plus trompeur de la famille de la dette 29 de {@code backend/CLAUDE.md}
-     * (un code de succes pour une operation qui n'a pas eu lieu), parce que la reponse
-     * <strong>affiche</strong> la valeur qu'on croit avoir ecrite. Et ce n'est pas generique : la
-     * meme sonde sur {@code PATCH /projects/{id}} persiste correctement — c'etait bien cette
-     * requete-la, pas l'infrastructure JSON-Patch en general.</p>
+     * <p>This is the most misleading member of the debt 29 family of {@code backend/CLAUDE.md}
+     * (a success code for an operation that did not happen), because the response
+     * <strong>displays</strong> the value one believes was written. And it is not generic: the
+     * same probe on {@code PATCH /projects/{id}} persists correctly — it really was this
+     * query, not the JSON Patch infrastructure in general.</p>
      *
-     * <p>Conséquence vécue : {@code dev/k3d/platform/up.sh} conseille de « recreer l'infrastructure »
-     * du seed quand le ServiceAccount change, et la seule voie qui marche est {@code DELETE} puis
-     * {@code POST} — un PATCH du kubeconfig n'ecrivait rien tout en disant l'avoir fait.</p>
+     * <p>Consequence experienced: {@code dev/k3d/platform/up.sh} advises to "recreate the infrastructure"
+     * of the seed when the ServiceAccount changes, and the only way that works is {@code DELETE} then
+     * {@code POST} — a PATCH of the kubeconfig wrote nothing while saying it had.</p>
      *
-     * <p>{@code id}, {@code tenant_id}, {@code type} et {@code created} restent hors de la mise a
-     * jour, et c'est voulu : ce sont l'identite et le perimetre de propriete de la ligne.</p>
+     * <p>{@code id}, {@code tenant_id}, {@code type} and {@code created} stay out of the
+     * update, on purpose: they are the identity and the ownership scope of the row.</p>
      */
     public Mono<Infrastructure> updateInfrastructure(Tenant tenant, Infrastructure infrastructure) {
         String sql = """
@@ -150,7 +150,7 @@ public class R2dbcInfrastructureRepositoryAdapterImpl implements InfrastructureR
                 }), String.class))
                 .bind("locked", infrastructure.isLocked())
                 .bind("trusted", infrastructure.isTrusted())
-                // Revue sécurité de #954, mineur 2 : l'empreinte du cluster, recalculée à CHAQUE écriture (cible en clair ici).
+                // Security review of #954, minor 2: cluster fingerprint, recomputed at EVERY write (target in plaintext here).
                 .bind("cluster_fingerprint", fromOrEmpty(graal.systems.system.KerberosClusterSecrets.clusterFingerprint(infrastructure.getTarget()), String.class))
                 .bind("location", fromOrEmpty(infrastructure.getLocation(), String.class))
                 .bind("country", fromOrEmpty(infrastructure.getCountry(), String.class))
@@ -163,14 +163,14 @@ public class R2dbcInfrastructureRepositoryAdapterImpl implements InfrastructureR
             spec = spec.bind("tenant_id", tenant.getId());
         }
         return spec
-                // ⚠️ ON COMPTE LES LIGNES. Le `then().thenReturn(infrastructure)` d'avant rendait
-                // l'objet meme quand le `where` ne trouvait rien — donc 200 sur l'infrastructure
-                // d'un autre locataire, avec le corps qu'on avait envoye. Un Mono vide ici donne un
-                // 404 INFRASTRUCTURE_NOT_FOUND propre : le `switchIfEmpty` existe deja dans
+                // ⚠️ WE COUNT THE ROWS. The previous `then().thenReturn(infrastructure)` returned
+                // the object even when the `where` found nothing — so 200 on another tenant's
+                // infrastructure, with the body that had been sent. An empty Mono here gives a
+                // clean 404 INFRASTRUCTURE_NOT_FOUND: the `switchIfEmpty` already exists in
                 // `InfrastructureHandler.updateInfrastructure`.
                 .fetch()
                 .rowsUpdated()
-                .flatMap(lignes -> lignes > 0 ? Mono.just(infrastructure) : Mono.empty())
+                .flatMap(lines -> lines > 0 ? Mono.just(infrastructure) : Mono.empty())
                 ;
     }
 
@@ -225,13 +225,13 @@ public class R2dbcInfrastructureRepositoryAdapterImpl implements InfrastructureR
                 .bind("description", fromOrEmpty(infrastructure.getDescription(), String.class))
                 .bind("latitude", fromOrEmpty(infrastructure.getLatitude(), BigDecimal.class))
                 .bind("longitude", fromOrEmpty(infrastructure.getLongitude(), BigDecimal.class))
-                // CINQUIEME occurrence de la meme faute dans ce depot (apres tenant.sku,
-                // tenant.type, job.identity_id et jobrun.name) : `bind(nom, null)` n'est PAS une
-                // liaison a NULL, le pilote R2DBC leve
+                // FIFTH occurrence of the same mistake in this repository (after tenant.sku,
+                // tenant.type, job.identity_id and jobrun.name): `bind(name, null)` is NOT a
+                // NULL binding, the R2DBC driver throws
                 //   IllegalArgumentException: Value for parameter country must not be null.
-                // Mesure du 2026-09-26 : POST /api/v1/infrastructures sans `country` -> 500
-                // anonyme, alors que le contrat ne rend ce champ obligatoire nulle part.
-                // Un champ facultatif s'ecrit NULL ; il ne fait pas tomber la requete.
+                // Measured on 2026-09-26: POST /api/v1/infrastructures without `country` -> anonymous
+                // 500, although the contract makes this field mandatory nowhere.
+                // An optional field is written as NULL; it does not bring the request down.
                 .bind("country", fromOrEmpty(infrastructure.getCountry(), String.class))
                 .bind("location", fromOrEmpty(infrastructure.getLocation(), String.class))
                 .bind("labels", fromOrEmpty(JsonUtils.toJson(this.objectMapper, infrastructure.getLabels(), new TypeReference<>() {
@@ -252,14 +252,14 @@ public class R2dbcInfrastructureRepositoryAdapterImpl implements InfrastructureR
     }
 
     /**
-     * La suppression porte sur le périmètre d'écriture ({@link #writeScope}), et dit si une ligne est
-     * partie : {@code false} devient un 404 propre plutôt qu'un 202 muet.
+     * The deletion applies to the write scope ({@link #writeScope}), and says whether a row went
+     * away: {@code false} becomes a clean 404 rather than a silent 202.
      *
-     * <p>Historique : le 2026-09-26, {@code DELETE} d'une infrastructure globale rendait 202 sans rien
-     * supprimer (lecture plus large que l'écriture). Le correctif d'alors avait élargi la suppression
-     * aux globales — pour un locataire aussi, donc un Tenant Administrator supprimait l'infrastructure
-     * de la plateforme. Le 2026-10-03, l'écriture d'une globale est réservée à l'administrateur de la
-     * plateforme ({@code InfrastructureManager}), et un locataire qui la vise reçoit 404.</p>
+     * <p>History: on 2026-09-26, {@code DELETE} of a global infrastructure returned 202 without deleting
+     * anything (read scope wider than write scope). The fix at the time had widened deletion
+     * to global ones — for a tenant too, so a Tenant Administrator deleted the platform's
+     * infrastructure. On 2026-10-03, writing a global one is reserved to the platform
+     * administrator ({@code InfrastructureManager}), and a tenant targeting it gets a 404.</p>
      */
     @Override
     public Mono<Boolean> deleteInfrastructure(Tenant tenant, Infrastructure infrastructure) {
@@ -273,12 +273,12 @@ public class R2dbcInfrastructureRepositoryAdapterImpl implements InfrastructureR
     }
 
     /**
-     * Le périmètre d'ÉCRITURE (2026-10-03, balayage des écritures muettes). La lecture voit les
-     * infrastructures du locataire ET les globales (un locataire lance ses jobs sur une infrastructure
-     * de la plateforme) ; l'écriture, non. Avant, update et delete acceptaient aussi les globales pour
-     * un locataire : un Tenant Administrator modifiait ou supprimait l'infrastructure de la PLATEFORME
-     * (mesuré par WritesAreRealTest : 200 et 202, écrits). Avec un locataire : ses lignes privées
-     * seulement ; sans locataire (administrateur de la plateforme) : les globales seulement.
+     * The WRITE scope (2026-10-03, sweep of silent writes). Reads see the tenant's
+     * infrastructures AND the global ones (a tenant launches its jobs on a platform
+     * infrastructure); writes do not. Before, update and delete also accepted global ones for
+     * a tenant: a Tenant Administrator modified or deleted the PLATFORM's infrastructure
+     * (measured by WritesAreRealTest: 200 and 202, written). With a tenant: its private rows
+     * only; without a tenant (platform administrator): global ones only.
      */
     static String writeScope(Tenant tenant) {
         return tenant != null
@@ -286,7 +286,7 @@ public class R2dbcInfrastructureRepositoryAdapterImpl implements InfrastructureR
                 : "coalesce(trim(tenant_id), '') = ''";
     }
 
-    /** Le propriétaire : {@code tenant_id} de la ligne, chaîne vide pour une globale, vide si absente. */
+    /** The owner: the row's {@code tenant_id}, empty string for a global one, empty if absent. */
     @Override
     public Mono<String> findOwnerTenantId(String id) {
         return this.databaseClient
@@ -310,16 +310,18 @@ public class R2dbcInfrastructureRepositoryAdapterImpl implements InfrastructureR
                 .one();
     }
 
-    /** Une ligne lue pour {@link #namespaceSharing} : jamais le kubeconfig, seulement le namespace en clair et l'empreinte. */
+    /** A row read for {@link #namespaceSharing}: never the kubeconfig, only the plain namespace and fingerprint. */
     private record NamespaceRow(String id, String owner, String namespace, String fingerprint) {
     }
 
     @Override
     public Mono<graal.systems.system.KerberosClusterSecrets.NamespaceSharing> namespaceSharing(Infrastructure infrastructure, String namespace) {
-        // Lu en Java, pas par `cast(target as jsonb)` : une ligne au `target` illisible ferait échouer toute la requête. Seul
-        // le champ `namespace`, en clair, est lu ; le kubeconfig (scellé) n'est jamais ouvert ici. Revue sécurité de #954,
-        // mineur 2 : le couple (cluster, namespace), cluster comparé par `cluster_fingerprint` (posée à chaque écriture ;
-        // absente d'une ligne jamais réécrite depuis la colonne = même cluster, par prudence).
+        // Read in Java, not with `cast(target as jsonb)`: a row with an unreadable `target` would fail the whole query.
+        // Only
+        // the `namespace` field, in plaintext, is read; the kubeconfig (sealed) is never opened here. Security review
+        // of #954, minor 2: the (cluster, namespace) pair, cluster compared by `cluster_fingerprint` (set at every
+        // write;
+        // absent from a row never rewritten since the column = same cluster, to be safe).
         String computed = graal.systems.system.KerberosClusterSecrets.clusterFingerprint(infrastructure.getTarget());
         return this.databaseClient
                 .sql("select id, coalesce(trim(tenant_id), '') as owner, target, cluster_fingerprint from s_system.infrastructure where target is not null")
@@ -348,7 +350,7 @@ public class R2dbcInfrastructureRepositoryAdapterImpl implements InfrastructureR
                 });
     }
 
-    /** Le {@code namespace} en clair d'un {@code target} JSON, ou {@code null} (vide, illisible). */
+    /** The plaintext {@code namespace} of a JSON {@code target}, or {@code null} (empty, unreadable). */
     String namespaceOf(String target) {
         try {
             tools.jackson.databind.JsonNode node = this.objectMapper.readTree(target);

@@ -11,12 +11,12 @@ import { formatRelative } from '@/lib/format';
 import { EntityRef } from '@/features/references/entity-ref';
 
 /**
- * Choix du graphe à ouvrir dans l'éditeur bas-code — `GET /graphs` (`findGraphs`, message
- * `my_graph_list`/`all_graph_list` du legacy). Le legacy présentait cette liste **dans** l'iframe ;
- * ici c'est une route de la console, donc un `ResourceListPage` comme toutes les autres listes.
+ * Choice of the graph to open in the low-code editor — `GET /graphs` (`findGraphs`, legacy
+ * `my_graph_list`/`all_graph_list` message). The legacy presented this list **inside** the iframe;
+ * here it is a console route, hence a `ResourceListPage` like all the other lists.
  *
- * `GET /graphs` accepte `page` et `size` (contrat vérifié) : pagination serveur. Ni `q` ni `sort`,
- * donc recherche et tri restent en mémoire.
+ * `GET /graphs` accepts `page` and `size` (contract checked): server pagination. Neither `q` nor `sort`,
+ * so search and sort stay in memory.
  */
 const PAGE_SIZE = 10;
 
@@ -83,8 +83,8 @@ export function GraphsPage({
       defaultSort={{ columnId: 'name', direction: 'asc' }}
       pagination={{ mode: 'server', page, size: PAGE_SIZE, onPageChange }}
       primaryAction={{ label: t('editor.new'), icon: PlusIcon, to: `/${tenantId}/editor/new` }}
-      // « Partir d'un gabarit » (#54) : la galerie livrée avec graal-api. Lire la galerie demande
-      // `/lowcode/read` sur le locataire ; sans lui, l'entrée n'existe pas.
+      // "Start from a template" (#54): the gallery shipped with graal-api. Reading the gallery requires
+      // `/lowcode/read` on the tenant; without it, the entry does not exist.
       secondaryActions={
         <Can permission="/lowcode/read" resource={{ type: 'tenant', id: tenantId }}>
           <Button variant="outline" size="sm" asChild>

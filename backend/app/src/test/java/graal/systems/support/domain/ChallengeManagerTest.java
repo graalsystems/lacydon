@@ -30,13 +30,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Le défi ALTCHA des tickets sans compte (SEC-8, 2026-10-06), qui remplace Google reCAPTCHA : un défi
- * résolu passe une fois ; rejoué, expiré, signé par une autre clé, faux, illisible ou d'un autre
- * algorithme, il est refusé en 400 {@code INVALID_CHALLENGE} ; sans clé, la fonction répond 501.
+ * The ALTCHA challenge of tickets without an account (SEC-8, 2026-10-06), which replaces Google reCAPTCHA: a
+ * solved challenge passes once; replayed, expired, signed by another key, wrong, unreadable or of another
+ * algorithm, it is refused with 400 {@code INVALID_CHALLENGE}; without a key, the function answers 501.
  */
 class ChallengeManagerTest {
 
-    static final String KEY = "cle-altcha-du-test-unitaire-assez-longue";
+    static final String KEY = "altcha-key-of-the-unit-test-long-enough";
     private final AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-10-06T10:00:00Z"));
     private final Set<String> claimed = new HashSet<>();
     private final ChallengeReplayAdapter replay = (challenge, expiresAt, at) -> Mono.just(this.claimed.add(challenge));
@@ -49,14 +49,14 @@ class ChallengeManagerTest {
         return new ChallengeManager(settings, this.replay, this.now::get);
     }
 
-    /** Ce que fait le widget : retrouver le nombre, puis base64(JSON). */
+    /** What the widget does: find the number, then base64(JSON). */
     static String solve(TicketChallenge c) {
         for (long n = 0; n <= c.getMaxnumber(); n++) {
             if (ChallengeManager.sha256(c.getSalt() + n).equals(c.getChallenge())) {
                 return payload(c.getAlgorithm(), c.getChallenge(), n, c.getSalt(), c.getSignature());
             }
         }
-        throw new AssertionError("aucune solution dans [0, maxnumber]");
+        throw new AssertionError("no solution in [0, maxnumber]");
     }
 
     static String payload(String algorithm, String challenge, long number, String salt, String signature) {
@@ -72,7 +72,7 @@ class ChallengeManagerTest {
     }
 
     @Test
-    @DisplayName("un défi émis porte SHA-256, un sel à échéance, une signature HMAC ; résolu, il passe")
+    @DisplayName("an issued challenge carries SHA-256, an expiring salt, an HMAC signature; solved, it passes")
     void aSolvedChallengeIsAccepted() {
         ChallengeManager m = manager(KEY);
         TicketChallenge c = m.createChallenge().block();
@@ -85,7 +85,7 @@ class ChallengeManagerTest {
     }
 
     @Test
-    @DisplayName("rejoué : refusé, même résolu (usage unique)")
+    @DisplayName("replayed: refused, even solved (single use)")
     void aReplayedChallengeIsRefused() {
         ChallengeManager m = manager(KEY);
         String payload = solve(m.createChallenge().block());
@@ -94,7 +94,7 @@ class ChallengeManagerTest {
     }
 
     @Test
-    @DisplayName("expiré : refusé, et sans consommer le registre")
+    @DisplayName("expired: refused, and without consuming the registry")
     void anExpiredChallengeIsRefused() {
         ChallengeManager m = manager(KEY);
         String payload = solve(m.createChallenge().block());
@@ -104,12 +104,12 @@ class ChallengeManagerTest {
     }
 
     @Test
-    @DisplayName("signé par une autre clé, ou dont l'échéance est repoussée : refusé")
+    @DisplayName("signed by another key, or whose expiry is pushed back: refused")
     void aForgedChallengeIsRefused() {
-        TicketChallenge other = manager("une-autre-cle-altcha-tout-aussi-longue").createChallenge().block();
+        TicketChallenge other = manager("another-altcha-key-just-as-long-ok").createChallenge().block();
         refused(manager(KEY).processResponse(solve(other), null));
 
-        // Repousser l'échéance change le sel, donc le défi : la signature ne couvre plus rien de valable.
+        // Pushing back the deadline changes the salt, hence the challenge: the signature no longer covers anything valid.
         ChallengeManager m = manager(KEY);
         TicketChallenge c = m.createChallenge().block();
         String salt = c.getSalt().replaceAll("expires=\\d+", "expires=" + this.now.get().plus(Duration.ofDays(365)).getEpochSecond());
@@ -118,7 +118,7 @@ class ChallengeManagerTest {
     }
 
     @Test
-    @DisplayName("mauvaise solution, autre algorithme, charge illisible ou trop longue : refusé")
+    @DisplayName("wrong solution, other algorithm, unreadable or too long payload: refused")
     void aWrongOrMalformedPayloadIsRefused() {
         ChallengeManager m = manager(KEY);
         TicketChallenge c = m.createChallenge().block();
@@ -131,17 +131,17 @@ class ChallengeManagerTest {
         refused(m.processResponse("A".repeat(4000), null));
         refused(m.processResponse("", null));
         assertThat(this.claimed).isEmpty();
-        // La bonne charge passe toujours après ces refus : aucun n'a consommé le défi.
+        // The right payload still passes after these refusals: none of them consumed the challenge.
         StepVerifier.create(m.processResponse(good, null)).expectNext(true).verifyComplete();
     }
 
     @Test
-    @DisplayName("sans clé : 501 altcha à l'émission comme à la vérification ; clé trop courte : refus de démarrer")
+    @DisplayName("without a key: 501 altcha on issuance as on verification; key too short: refusal to start")
     void withoutKeyTheFeatureIsDisabled() {
         ChallengeManager m = manager("");
         StepVerifier.create(m.createChallenge()).expectError(FeatureDisabledException.class).verify();
         StepVerifier.create(m.processResponse("x", null)).expectError(FeatureDisabledException.class).verify();
-        assertThatThrownBy(() -> manager("trop-courte")).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> manager("too-short")).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("GRAAL_ALTCHA_HMAC_KEY");
     }
 }

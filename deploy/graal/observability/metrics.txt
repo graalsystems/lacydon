@@ -1,7 +1,7 @@
-# Métriques Prometheus graal_* exposées par graal-api sur /actuator/prometheus (VMPodScrape du chart).
-# Rendu depuis le catalogue GraalMeter (backend/app/.../core/metrics/GraalMeter.java) par
-# MetricsCatalogueContextTest ; régénérer par INVENTORY_UPDATE=true, ne jamais éditer à la main.
-# Tags : aucun locataire, projet, job, run ni utilisateur (MeterTagsContextTest).
+# Prometheus graal_* metrics exposed by graal-api on /actuator/prometheus (VMPodScrape of the chart).
+# Rendered from the GraalMeter catalog (backend/app/.../core/metrics/GraalMeter.java) by
+# MetricsCatalogueContextTest; regenerate with INVENTORY_UPDATE=true, never edit by hand.
+# Tags: no tenant, project, job, run or user (MeterTagsContextTest).
 graal_agent_decisions_total
 graal_audit_actions_total
 graal_billing_monthly_invoices_total

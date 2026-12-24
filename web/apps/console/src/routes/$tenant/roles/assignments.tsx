@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { AssignmentsPage } from '@/features/security/assignments-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Segment statique : gagne sur `/$tenant/roles/$roleId` (rang du routeur), aucun rôle ne s'appelle « assignments ». */
+/** Static segment: wins over `/$tenant/roles/$roleId` (router rank), no role is called "assignments". */
 export const Route = createFileRoute('/$tenant/roles/assignments')({ component: AssignmentsRoute });
 
 function AssignmentsRoute() {

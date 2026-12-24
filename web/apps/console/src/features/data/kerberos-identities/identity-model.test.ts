@@ -29,19 +29,19 @@ const SECRETS = [{ value: 'krb-keytab', label: 'KRB_KEYTAB' }];
 const keys = (issues: { path: string; key: string }[]) => issues.map((issue) => `${issue.path}:${issue.key}`);
 const DAY = 86_400_000;
 
-describe('identités Kerberos (ADR 0114, lot K2) — lecture', () => {
-  it('expiration DÉCLARÉE : expirée, expire bientôt (< 14 j), à venir, non déclarée', () => {
+describe('Kerberos identities (ADR 0114, lot K2) — reading', () => {
+  it('DECLARED expiry: expired, expires soon (< 14 d), upcoming, not declared', () => {
     const now = new Date('2026-11-25T12:00:00Z');
     const at = (days: number) => new Date(now.getTime() + days * DAY).toISOString();
     expect(expiryState(undefined, now)).toBe('none');
-    expect(expiryState('pas une date', now)).toBe('none');
+    expect(expiryState('not a date', now)).toBe('none');
     expect(expiryState(at(-1), now)).toBe('expired');
     expect(expiryState(at(0), now)).toBe('expired');
     expect(expiryState(at(13.9), now)).toBe('soon');
     expect(expiryState(at(14), now)).toBe('ok');
   });
 
-  it('sources, realms proposés (jamais la projection du KDC géré), principal géré, realm d’un principal', () => {
+  it('sources, offered realms (never the managed KDC projection), managed principal, realm of a principal', () => {
     expect(sourceKey('cluster-secret')).toBe('clusterSecret');
     expect(sourceKey('password')).toBe('password');
     expect(declaredRealms(REALMS)).toEqual([{ value: 'rlm_ad', label: 'AD.ENERGIE.FR' }]);
@@ -50,7 +50,7 @@ describe('identités Kerberos (ADR 0114, lot K2) — lecture', () => {
     expect(realmOfPrincipal(undefined)).toBe('');
   });
 
-  it('secrets proposés : ceux du projet, portant le label de LEUR source', () => {
+  it('offered secrets: those of the project, carrying the label of THEIR source', () => {
     const secrets: { id: string; name: string; labels: Record<string, string> }[] = [
       {
         id: 'a',
@@ -65,7 +65,7 @@ describe('identités Kerberos (ADR 0114, lot K2) — lecture', () => {
       {
         id: 'c',
         name: 'C',
-        labels: { 'graal.systems/project': 'autre', 'graal.systems/kerberos-keytab': 'true' },
+        labels: { 'graal.systems/project': 'other', 'graal.systems/kerberos-keytab': 'true' },
       },
       { id: 'd', name: 'D', labels: { 'graal.systems/project': 'prj' } },
     ];
@@ -77,7 +77,7 @@ describe('identités Kerberos (ADR 0114, lot K2) — lecture', () => {
     ]);
   });
 
-  it('dates : AAAA-MM-JJ ↔ instant UTC ; une date impossible est refusée', () => {
+  it('dates: YYYY-MM-DD ↔ UTC instant; an impossible date is refused', () => {
     expect(dateToInstant('2027-06-30')).toBe('2027-06-30T00:00:00Z');
     expect(dateToInstant('2027-02-30')).toBeUndefined();
     expect(dateToInstant('30/06/2027')).toBeUndefined();
@@ -85,7 +85,7 @@ describe('identités Kerberos (ADR 0114, lot K2) — lecture', () => {
   });
 });
 
-describe('identités Kerberos — formulaire par source', () => {
+describe('Kerberos identities — form by source', () => {
   const keytab = {
     ...identityValues(),
     name: 'svc-graal',
@@ -95,7 +95,7 @@ describe('identités Kerberos — formulaire par source', () => {
   };
   const context = { realms: REALMS, secrets: SECRETS, managedRealm: 'ENERGIE-DEMO.GRAAL' };
 
-  it('keytab : realm déclaré, principal de CE realm, secret étiqueté', () => {
+  it('keytab: declared realm, principal of THIS realm, labeled secret', () => {
     expect(identityIssues('keytab', keytab, context)).toEqual([]);
     expect(keys(identityIssues('keytab', { ...keytab, name: 'Svc Graal' }, context))).toEqual(['name:name']);
     expect(keys(identityIssues('keytab', { ...keytab, realm: 'kdc_energie' }, context))).toEqual([
@@ -104,10 +104,10 @@ describe('identités Kerberos — formulaire par source', () => {
     expect(keys(identityIssues('keytab', { ...keytab, principal: 'svc-graal' }, context))).toEqual([
       'principal:principal',
     ]);
-    expect(keys(identityIssues('keytab', { ...keytab, principal: 'svc@AUTRE.FR' }, context))).toEqual([
+    expect(keys(identityIssues('keytab', { ...keytab, principal: 'svc@OTHER.COM' }, context))).toEqual([
       'principal:principalRealm',
     ]);
-    expect(keys(identityIssues('keytab', { ...keytab, secret: 'inconnu' }, context))).toEqual([
+    expect(keys(identityIssues('keytab', { ...keytab, secret: 'unknown' }, context))).toEqual([
       'secret:required',
     ]);
     expect(keys(identityIssues('keytab', { ...keytab, expiresAt: '31/12/2027' }, context))).toEqual([
@@ -123,7 +123,7 @@ describe('identités Kerberos — formulaire par source', () => {
     });
   });
 
-  it('Secret du cluster : infrastructure, nom et clé exigés ; contenu toujours émis ; kvno pour une keytab seulement', () => {
+  it('cluster Secret: infrastructure, name and key required; content always emitted; kvno for a keytab only', () => {
     const cluster = {
       ...identityValues(),
       name: 'svc-cluster',
@@ -149,7 +149,7 @@ describe('identités Kerberos — formulaire par source', () => {
       content: 'keytab',
       kvno: 3,
     });
-    // Des jetons de délégation n'ont pas de kvno : ni contrôlé, ni émis.
+    // Delegation tokens have no kvno: neither checked nor emitted.
     const tokens = { ...filled, content: 'delegation-token', kvno: 0 };
     expect(identityIssues('cluster-secret', tokens, context)).toEqual([]);
     expect(toIdentityInput('cluster-secret', tokens)).toEqual({
@@ -162,22 +162,22 @@ describe('identités Kerberos — formulaire par source', () => {
       secret_key: 'keytab',
       content: 'delegation-token',
     });
-    // Les règles PURES de KerberosClusterSecrets, avant l'envoi.
+    // The PURE rules of KerberosClusterSecrets, before sending.
     expect(
       keys(
         identityIssues(
           'cluster-secret',
           { ...filled, secretName: 'run-1-run-credentials', secretKey: 'a/b' },
-          { ...context, infrastructures: [{ value: 'autre', label: 'autre' }] },
+          { ...context, infrastructures: [{ value: 'other', label: 'other' }] },
         ),
       ),
     ).toEqual(['infrastructure:required', 'secretName:secretNameReserved', 'secretKey:secretKey']);
-    expect(keys(identityIssues('cluster-secret', { ...filled, secretName: 'Pas_Un_Nom' }, context))).toEqual([
+    expect(keys(identityIssues('cluster-secret', { ...filled, secretName: 'Not_A_Name' }, context))).toEqual([
       'secretName:secretName',
     ]);
   });
 
-  it('Secret du cluster : noms que graal crée, forme d’un nom et d’une clé de Secret', () => {
+  it('cluster Secret: names that graal creates, shape of a Secret name and key', () => {
     expect(secretNameProblem('svc-graal-keytab')).toBeUndefined();
     expect(secretNameProblem('svc.graal')).toBeUndefined();
     expect(secretNameProblem('Svc')).toBe('format');
@@ -193,50 +193,50 @@ describe('identités Kerberos — formulaire par source', () => {
     expect(secretKeyProblem('a/b')).toBe('format');
   });
 
-  it('Secret du cluster : infrastructures proposées (Kubernetes, privée, namespace propre ; non fiable admise)', () => {
+  it('cluster Secret: offered infrastructures (Kubernetes, private, own namespace; untrusted allowed)', () => {
     const catalog = clusterSecretCatalog([
       {
         id: 'c',
         name: 'cluster-client',
         type: 'private',
         trusted: false,
-        target: { type: 'kubernetes', namespace: 'equipe' },
+        target: { type: 'kubernetes', namespace: 'team' },
       },
       { id: 'g', name: 'graal-run', type: 'kubernetes', target: { type: 'kubernetes' } },
-      { id: 'n', name: 'sans-ns', type: 'private', target: { type: 'kubernetes' } },
+      { id: 'n', name: 'no-ns', type: 'private', target: { type: 'kubernetes' } },
       { id: 'b', name: 'baremetal', type: 'private', target: { type: 'baremetal', namespace: 'x' } },
-      { name: 'sans-id', type: 'private', target: { type: 'kubernetes', namespace: 'x' } },
+      { name: 'no-id', type: 'private', target: { type: 'kubernetes', namespace: 'x' } },
     ]);
     expect(catalog.selectable).toEqual([
-      { id: 'c', name: 'cluster-client', namespace: 'equipe', trusted: false },
+      { id: 'c', name: 'cluster-client', namespace: 'team', trusted: false },
     ]);
     expect(catalog.refused).toEqual([
       { id: 'g', name: 'graal-run', reason: 'shared' },
-      { id: 'n', name: 'sans-ns', reason: 'noNamespace' },
+      { id: 'n', name: 'no-ns', reason: 'noNamespace' },
       { id: 'b', name: 'baremetal', reason: 'notKubernetes' },
     ]);
   });
 
-  it('KDC géré : le nom seul ; sans KDC géré, refusé avant l’envoi', () => {
-    expect(identityIssues('managed', { ...identityValues(), name: 'run-projet' }, context)).toEqual([]);
+  it('managed KDC: the name only; without a managed KDC, refused before sending', () => {
+    expect(identityIssues('managed', { ...identityValues(), name: 'run-project' }, context)).toEqual([]);
     expect(
       keys(
         identityIssues(
           'managed',
-          { ...identityValues(), name: 'run-projet' },
+          { ...identityValues(), name: 'run-project' },
           { ...context, managedRealm: undefined },
         ),
       ),
     ).toEqual(['name:noKdc']);
-    expect(toIdentityInput('managed', { ...identityValues(), name: 'run-projet', principal: 'x@Y' })).toEqual(
-      {
-        name: 'run-projet',
-        source: 'managed',
-      },
-    );
+    expect(
+      toIdentityInput('managed', { ...identityValues(), name: 'run-project', principal: 'x@Y' }),
+    ).toEqual({
+      name: 'run-project',
+      source: 'managed',
+    });
   });
 
-  it('définition : relue puis réécrite, aucune opération ; le kvno OBSERVÉ d’une keytab n’est jamais écrit', () => {
+  it('definition: read back then rewritten, no operation; the OBSERVED kvno of a keytab is never written', () => {
     const identity: KerberosIdentity = {
       id: 'kid',
       project_id: 'prj',

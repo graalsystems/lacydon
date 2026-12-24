@@ -16,7 +16,7 @@ const toOptions = (items: readonly Named[] | undefined): FieldOption[] | undefin
     ?.filter((item): item is Named & { id: string } => Boolean(item.id))
     .map((item) => ({ value: item.id, label: item.name ? `${item.name} · ${item.id}` : item.id }));
 
-/** Les modèles de la passerelle, ceux de chat d'abord, chacun avec sa capacité dans le libellé. */
+/** The gateway models, chat ones first, each with its capability in the label. */
 export function gatewayModelOptions(models: readonly GatewayModel[] | undefined): FieldOption[] | undefined {
   if (!models) return undefined;
   const rank = (model: GatewayModel) => (model.capability === 'embedding' ? 1 : 0);
@@ -30,9 +30,9 @@ export function gatewayModelOptions(models: readonly GatewayModel[] | undefined)
 }
 
 /**
- * Les listes du projet qu'un champ d'étape peut proposer. Une liste n'est demandée que si l'étape
- * sélectionnée en a besoin (`needed`) : ouvrir l'éditeur ne déclenche pas huit requêtes. Une liste en
- * échec (501 compris) ou en cours de chargement rend `undefined` : le champ redevient un champ texte.
+ * The project lists a step field can offer. A list is requested only if the selected step
+ * needs it (`needed`): opening the editor does not fire eight requests. A list that failed
+ * (501 included) or is still loading returns `undefined`: the field becomes a text field again.
  */
 export function useStepOptions(
   tenantId: string,
@@ -52,7 +52,7 @@ export function useStepOptions(
   const llmModels = useQuery({ ...gatewayModelsQuery(tenantId), enabled: on('llmModels') });
   return {
     jobs: toOptions(jobs.data?.items),
-    // Un workflow ne se lance pas lui-même (le serveur refuse aussi tout cycle indirect).
+    // A workflow does not launch itself (the server also refuses any indirect cycle).
     workflows: toOptions(workflows.data?.items.filter((workflow) => workflow.id !== currentWorkflowId)),
     httpConnections: toOptions(connections.data?.filter((connection) => connection.type === 'http')),
     endpoints: toOptions(endpoints.data?.items),

@@ -15,54 +15,54 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Le {@code uri.path} d'un bucket Azure (2026-10-27) : compte, conteneur, base — et ce qui est refusé. */
+/** The {@code uri.path} of an Azure bucket (2026-10-27): account, container, base — and what is refused. */
 class AzureBlobLocationTest {
 
     @Test
-    @DisplayName("les formes du portail, de Spark et de Hadoop donnent le même emplacement")
+    @DisplayName("the portal, Spark and Hadoop forms give the same location")
     void forms() {
-        AzureBlobLocation expected = new AzureBlobLocation("comptepreuve", "graal-preuve", "mesures/2026");
-        assertThat(AzureBlobLocation.parse("https://comptepreuve.blob.core.windows.net/graal-preuve/mesures/2026")).isEqualTo(expected);
-        assertThat(AzureBlobLocation.parse("https://ComptePreuve.blob.core.windows.net/graal-preuve/mesures/2026/")).isEqualTo(expected);
-        assertThat(AzureBlobLocation.parse("abfss://graal-preuve@comptepreuve.dfs.core.windows.net/mesures/2026")).isEqualTo(expected);
-        assertThat(AzureBlobLocation.parse("wasbs://graal-preuve@comptepreuve.blob.core.windows.net//mesures/2026")).isEqualTo(expected);
-        assertThat(AzureBlobLocation.parse(" https://comptepreuve.blob.core.windows.net/graal-preuve "))
-                .isEqualTo(new AzureBlobLocation("comptepreuve", "graal-preuve", ""));
-        assertThat(AzureBlobLocation.parse("https://comptepreuve.blob.core.chinacloudapi.cn/$root").container()).isEqualTo("$root");
+        AzureBlobLocation expected = new AzureBlobLocation("accountproof", "graal-proof", "measurements/2026");
+        assertThat(AzureBlobLocation.parse("https://accountproof.blob.core.windows.net/graal-proof/measurements/2026")).isEqualTo(expected);
+        assertThat(AzureBlobLocation.parse("https://AccountProof.blob.core.windows.net/graal-proof/measurements/2026/")).isEqualTo(expected);
+        assertThat(AzureBlobLocation.parse("abfss://graal-proof@accountproof.dfs.core.windows.net/measurements/2026")).isEqualTo(expected);
+        assertThat(AzureBlobLocation.parse("wasbs://graal-proof@accountproof.blob.core.windows.net//measurements/2026")).isEqualTo(expected);
+        assertThat(AzureBlobLocation.parse(" https://accountproof.blob.core.windows.net/graal-proof "))
+                .isEqualTo(new AzureBlobLocation("accountproof", "graal-proof", ""));
+        assertThat(AzureBlobLocation.parse("https://accountproof.blob.core.chinacloudapi.cn/$root").container()).isEqualTo("$root");
     }
 
     @Test
-    @DisplayName("refusés : autre schéma, hôte qui n'est pas un compte, compte ou conteneur mal nommé, . et ..")
+    @DisplayName("refused: other scheme, host that is not an account, badly named account or container, . and ..")
     void refused() {
         for (String path : new String[]{
-                null, "", "s3://graal-preuve",
-                "http://comptepreuve.blob.core.windows.net/graal-preuve",
-                "https://comptepreuve.blob.core.windows.net",
-                "https://comptepreuve.blob.core.windows.net/",
-                "https://10.0.0.1/graal-preuve",
-                "https://graal-preuve.blob.core.windows.net/graal-preuve",
-                "https://ab.blob.core.windows.net/graal-preuve",
-                "https://comptepreuve.blob.core.windows.net/Graal-Preuve",
-                "https://comptepreuve.blob.core.windows.net/graal--preuve",
-                "https://comptepreuve.blob.core.windows.net/graal-preuve/../autre",
-                "https://comptepreuve.blob.core.windows.net/graal-preuve/a/./b",
-                "abfss://graal-preuve@comptepreuve.svc.cluster.local/x",
-                "https://comptepreuve.blob.core.windows.net/graal-preuve?sv=2024"}) {
+                null, "", "s3://graal-proof",
+                "http://accountproof.blob.core.windows.net/graal-proof",
+                "https://accountproof.blob.core.windows.net",
+                "https://accountproof.blob.core.windows.net/",
+                "https://10.0.0.1/graal-proof",
+                "https://graal-proof.blob.core.windows.net/graal-proof",
+                "https://ab.blob.core.windows.net/graal-proof",
+                "https://accountproof.blob.core.windows.net/Graal-Proof",
+                "https://accountproof.blob.core.windows.net/graal--proof",
+                "https://accountproof.blob.core.windows.net/graal-proof/../other",
+                "https://accountproof.blob.core.windows.net/graal-proof/a/./b",
+                "abfss://graal-proof@accountproof.svc.cluster.local/x",
+                "https://accountproof.blob.core.windows.net/graal-proof?sv=2024"}) {
             assertThatThrownBy(() -> AzureBlobLocation.parse(path)).as(String.valueOf(path)).isInstanceOf(IllegalArgumentException.class);
         }
     }
 
     @Test
-    @DisplayName("les clés : sous la base, sans barre en tête ni en fin ; la liste d'un dossier finit par /")
+    @DisplayName("the keys: under the base, without a leading or trailing slash; a folder listing ends with /")
     void keys() {
-        AzureBlobLocation withBase = new AzureBlobLocation("comptepreuve", "graal-preuve", "base");
+        AzureBlobLocation withBase = new AzureBlobLocation("accountproof", "graal-proof", "base");
         assertThat(withBase.key("/")).isEqualTo("base");
         assertThat(withBase.key("raw/a.csv")).isEqualTo("base/raw/a.csv");
         assertThat(withBase.listingPrefix("/")).isEqualTo("base/");
         assertThat(withBase.listingPrefix("raw")).isEqualTo("base/raw/");
         assertThat(withBase.relative("base/raw/a.csv")).isEqualTo("raw/a.csv");
 
-        AzureBlobLocation root = new AzureBlobLocation("comptepreuve", "graal-preuve", "");
+        AzureBlobLocation root = new AzureBlobLocation("accountproof", "graal-proof", "");
         assertThat(root.key("/raw/a.csv")).isEqualTo("raw/a.csv");
         assertThat(root.listingPrefix("")).isEmpty();
         assertThat(root.listingPrefix("/raw/")).isEqualTo("raw/");
@@ -70,17 +70,17 @@ class AzureBlobLocationTest {
     }
 
     @Test
-    @DisplayName("un chemin d'utilisateur ne remonte jamais au-dessus de la base (ni vers un autre conteneur)")
+    @DisplayName("a user path never climbs above the base (nor to another container)")
     void noTraversal() {
-        AzureBlobLocation location = new AzureBlobLocation("comptepreuve", "graal-preuve", "base");
-        for (String path : new String[]{"..", "../autre-conteneur/x", "raw/../../x", "./x", "raw\\..\\x", "a\u0000b"}) {
+        AzureBlobLocation location = new AzureBlobLocation("accountproof", "graal-proof", "base");
+        for (String path : new String[]{"..", "../other-container/x", "raw/../../x", "./x", "raw\\..\\x", "a\u0000b"}) {
             assertThatThrownBy(() -> location.key(path)).as(path).isInstanceOf(IllegalArgumentException.class);
         }
-        assertThat(location.key("raw/..fichier")).isEqualTo("base/raw/..fichier");
+        assertThat(location.key("raw/..file")).isEqualTo("base/raw/..file");
     }
 
     @Test
-    @DisplayName("tenant Entra ID : un GUID ou un domaine, jamais un morceau d'URL")
+    @DisplayName("Entra ID tenant: a GUID or a domain, never a piece of a URL")
     void tenantIds() {
         assertThat(AzureUri.isTenantId("3b72b1c7-aea9-48a5-a5c3-4079d37a2456")).isTrue();
         assertThat(AzureUri.isTenantId("contoso.onmicrosoft.com")).isTrue();

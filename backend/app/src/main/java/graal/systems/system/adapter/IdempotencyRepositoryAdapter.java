@@ -14,25 +14,25 @@ import reactor.core.publisher.Mono;
 
 import java.time.Instant;
 
-/** Le stockage des clés d'idempotence ({@code s_system.idempotency_key}). */
+/** The storage of idempotency keys ({@code s_system.idempotency_key}). */
 public interface IdempotencyRepositoryAdapter {
 
-    /** Réserve la clé ; {@code false} si elle l'est déjà (par n'importe qui, en cours ou terminée). Atomique. */
+    /** Reserves the key; {@code false} if it already is (by anyone, in progress or finished). Atomic. */
     Mono<Boolean> claim(Claim claim);
 
-    /** La réservation de cette clé, ou vide. */
+    /** The reservation of this key, or empty. */
     Mono<Claim> find(String tenantId, String principalId, String operation, String key);
 
     /**
-     * Reprend une réservation abandonnée (sa requête n'a rien créé et n'a plus de raison d'aboutir) : nouvel
-     * identifiant, nouvelle date, seulement si la ligne est encore celle qu'on a lue. {@code false} : quelqu'un
-     * l'a reprise avant.
+     * Takes over an abandoned reservation (its request created nothing and no longer has a reason to succeed):
+     * new identifier, new date, only if the row is still the one that was read. {@code false}: someone took it
+     * over first.
      */
     Mono<Boolean> reclaim(Claim stale, String newResourceId, Instant now);
 
-    /** Libère la réservation de {@code resourceId} (la création a échoué : la clé redevient utilisable). */
+    /** Releases the reservation of {@code resourceId} (the creation failed: the key becomes usable again). */
     Mono<Void> release(Claim claim);
 
-    /** Retire les réservations du locataire plus vieilles que {@code cutoff}. */
+    /** Removes the tenant's reservations older than {@code cutoff}. */
     Mono<Long> purgeBefore(String tenantId, Instant cutoff);
 }

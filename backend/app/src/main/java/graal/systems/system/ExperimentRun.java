@@ -69,9 +69,12 @@ public class ExperimentRun implements Serializable, Persistable<String> {
     private Metadata metadata;
 
     private Map<String, String> labels = new HashMap<>();
-    /** Le job graal dont un run a créé ce run d'expérience (tag {@code graal.job_id} posé par le proxy MLflow, ADR 0042 §2). */
+    /**
+     * The graal job a run of which created this experiment run ({@code graal.job_id} tag set by the MLflow proxy,
+     * ADR 0042 §2).
+     */
     private String jobId;
-    /** Le run de ce job (tag {@code graal.job_run_id}). */
+    /** The run of this job ({@code graal.job_run_id} tag). */
     private String jobRunId;
     @Transient
     public boolean isNew() {

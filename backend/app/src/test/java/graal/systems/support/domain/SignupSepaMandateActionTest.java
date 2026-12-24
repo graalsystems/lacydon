@@ -41,9 +41,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * La création du locataire d'une demande d'abonnement payée par prélèvement SEPA (2026-10-19) : l'IBAN scellé
- * dans le ticket est ouvert pour le seul appel à billing ({@code declareSepaMandate}), avec la preuve gardée ;
- * le ticket fermé ne garde plus le scellé. Un ticket SEPA sans scellé n'est pas un mandat déclaré : refusé.
+ * The creation of the tenant of a subscription request paid by SEPA direct debit (2026-10-19): the IBAN sealed
+ * in the ticket is opened only for the call to billing ({@code declareSepaMandate}), with the proof kept;
+ * the closed ticket no longer keeps the sealed value. A SEPA ticket without a sealed value is not a declared
+ * mandate: refused.
  */
 class SignupSepaMandateActionTest {
 
@@ -52,9 +53,9 @@ class SignupSepaMandateActionTest {
     private final PaymentMethodAdapter paymentMethods = Mockito.mock(PaymentMethodAdapter.class);
     private final TenantBillingAdapter billing = Mockito.mock(TenantBillingAdapter.class);
     private final TicketManagerInputPort tickets = Mockito.mock(TicketManagerInputPort.class);
-    /** Les clés de métadonnées du moyen de paiement AU MOMENT où la fermeture du ticket est écrite. */
+    /** The metadata keys of the payment method AT THE MOMENT the closing of the ticket is written. */
     private final java.util.List<java.util.Set<String>> keysWhenClosed = new java.util.ArrayList<>();
-    /** Le mot de passe du contact AU MOMENT où la fermeture du ticket est écrite. */
+    /** The contact's password AT THE MOMENT the closing of the ticket is written. */
     private final java.util.List<String> passwordsWhenClosed = new java.util.ArrayList<>();
     private final UserRepositoryAdapter users = Mockito.mock(UserRepositoryAdapter.class);
     private ActionManager manager;
@@ -73,7 +74,7 @@ class SignupSepaMandateActionTest {
         Mockito.when(this.tickets.updateTicket(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any())).thenAnswer(a -> {
             Ticket written = a.getArgument(2);
             PaymentMethod pm = ((SubscriptionDetails) written.getDetails()).getPaymentMethod();
-            // Copie à l'instant de l'écriture : l'objet est mutable, un captor seul le verrait APRÈS coup.
+            // Copy at the instant of writing: the object is mutable, a captor alone would see it AFTER the fact.
             this.keysWhenClosed.add(pm == null || pm.getMetadata() == null ? java.util.Set.of() : java.util.Set.copyOf(pm.getMetadata().any().keySet()));
             Contact contact = ((SubscriptionDetails) written.getDetails()).getContact();
             this.passwordsWhenClosed.add(contact == null ? null : contact.getPassword());
@@ -102,7 +103,7 @@ class SignupSepaMandateActionTest {
     }
 
     @Test
-    @DisplayName("SEPA déclaré : billing reçoit l'IBAN en clair, le titulaire et la preuve ; le ticket oublie le scellé")
+    @DisplayName("declared SEPA: billing receives the clear-text IBAN, the holder and the proof; the ticket forgets the sealed value")
     void theDeclaredMandateIsSignedForTheNewTenant() {
         PaymentMethod declared = SignupSepaMandate.declare(this.secrets, new PaymentMethod(),
                 SubscriptionPaymentMethodTest.sepa("Energie SA", SubscriptionPaymentMethodTest.IBAN),
@@ -118,14 +119,14 @@ class SignupSepaMandateActionTest {
         SepaDetails clear = (SepaDetails) sent.getValue().getDetails();
         assertThat(clear.getIban()).isEqualTo(SubscriptionPaymentMethodTest.IBAN);
         assertThat(clear.getHolderName()).isEqualTo("Energie SA");
-        assertThat(sent.getValue().getMetadata()).as("rien du ticket ne part vers billing hors du mandat").isNull();
+        assertThat(sent.getValue().getMetadata()).as("nothing of the ticket goes to billing apart from the mandate").isNull();
         assertThat(proof.getValue()).isEqualTo(new SignatureEvidence("203.0.113.7", "Mozilla/5.0"));
 
         assertThat(declared.getMetadata().any()).doesNotContainKey(SignupSepaMandate.SEALED_IBAN)
                 .containsKey(SignupSepaMandate.SIGNED_IP);
-        assertThat(((SepaDetails) declared.getDetails()).getIban()).as("le ticket garde l'IBAN masqué").contains("*");
+        assertThat(((SepaDetails) declared.getDetails()).getIban()).as("the ticket keeps the masked IBAN").contains("*");
 
-        // La fermeture ÉCRIT le ticket : à cet instant, le scellé doit déjà en être sorti.
+        // Closing WRITES the ticket: at that instant, the sealed value must already be out of it.
         ArgumentCaptor<Ticket> closed = ArgumentCaptor.forClass(Ticket.class);
         org.mockito.InOrder order = Mockito.inOrder(this.paymentMethods, this.tickets);
         order.verify(this.paymentMethods).declareSepaMandate(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any());
@@ -137,45 +138,45 @@ class SignupSepaMandateActionTest {
     }
 
     @Test
-    @DisplayName("mot de passe scellé : descellé pour createUser seulement ; la fermeture écrit le ticket SANS mot de passe")
+    @DisplayName("sealed password: unsealed for createUser only; closing writes the ticket WITHOUT a password")
     void thePasswordIsOpenedForTheUserAndGoneWhenClosed() {
         PaymentMethod trial = new PaymentMethod();
         trial.setDetails(new graal.systems.core.TrialDetails());
         Mockito.when(this.paymentMethods.createPaymentMethod(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.empty());
         Ticket ticket = ticket(trial);
-        String sealed = graal.systems.support.SubscriptionTicketSecrets.sealPassword(this.secrets, "pas-un-vrai");
+        String sealed = graal.systems.support.SubscriptionTicketSecrets.sealPassword(this.secrets, "not-a-real-one");
         ((SubscriptionDetails) ticket.getDetails()).getContact().setPassword(sealed);
 
         this.manager.execute(ticket, new Action()).block();
 
         ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
         Mockito.verify(this.users).createUser(ArgumentMatchers.same(this.created), user.capture());
-        assertThat(user.getValue().getPassword()).as("Keycloak reçoit le clair").isEqualTo("pas-un-vrai");
+        assertThat(user.getValue().getPassword()).as("Keycloak receives the clear text").isEqualTo("not-a-real-one");
         org.mockito.InOrder order = Mockito.inOrder(this.users, this.tickets);
         order.verify(this.users).createUser(ArgumentMatchers.any(), ArgumentMatchers.any());
         order.verify(this.tickets).updateTicket(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any());
-        assertThat(this.passwordsWhenClosed).as("ni clair ni scellé dans le ticket fermé").containsExactly((String) null);
+        assertThat(this.passwordsWhenClosed).as("neither clear nor sealed in the closed ticket").containsExactly((String) null);
     }
 
     @Test
-    @DisplayName("ticket d'avant le scellement (mot de passe en clair) : createUser le reçoit tel quel, le ticket fermé ne le garde pas")
+    @DisplayName("ticket from before sealing (clear-text password): createUser receives it as is, the closed ticket does not keep it")
     void aLegacyPlaintextPasswordStillWorks() {
         PaymentMethod trial = new PaymentMethod();
         trial.setDetails(new graal.systems.core.TrialDetails());
         Mockito.when(this.paymentMethods.createPaymentMethod(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.empty());
         Ticket ticket = ticket(trial);
-        ((SubscriptionDetails) ticket.getDetails()).getContact().setPassword("ancien-clair");
+        ((SubscriptionDetails) ticket.getDetails()).getContact().setPassword("old-clair");
 
         this.manager.execute(ticket, new Action()).block();
 
         ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
         Mockito.verify(this.users).createUser(ArgumentMatchers.any(), user.capture());
-        assertThat(user.getValue().getPassword()).isEqualTo("ancien-clair");
+        assertThat(user.getValue().getPassword()).isEqualTo("old-clair");
         assertThat(this.passwordsWhenClosed).containsExactly((String) null);
     }
 
     @Test
-    @DisplayName("SEPA sans scellé (IBAN en clair dans le ticket) : 400 MANDATE_INVALID, billing n'est pas appelé")
+    @DisplayName("SEPA without a sealed value (clear-text IBAN in the ticket): 400 MANDATE_INVALID, billing is not called")
     void aSepaTicketWithoutSealIsRefused() {
         PaymentMethod raw = new PaymentMethod();
         raw.setDetails(SubscriptionPaymentMethodTest.sepa("Energie SA", SubscriptionPaymentMethodTest.IBAN));
@@ -187,14 +188,14 @@ class SignupSepaMandateActionTest {
     }
 
     @Test
-    @DisplayName("billing refuse le mandat : l'erreur remonte et le scellé reste au ticket (rejouable)")
+    @DisplayName("billing refuses the mandate: the error propagates and the sealed value stays on the ticket (replayable)")
     void aRefusalKeepsTheSeal() {
         PaymentMethod declared = SignupSepaMandate.declare(this.secrets, new PaymentMethod(),
                 SubscriptionPaymentMethodTest.sepa("Energie SA", SubscriptionPaymentMethodTest.IBAN), SignatureEvidence.none(), Instant.now());
         Mockito.when(this.paymentMethods.declareSepaMandate(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any()))
-                .thenReturn(Mono.error(new IllegalStateException("refus")));
+                .thenReturn(Mono.error(new IllegalStateException("refusal")));
 
-        assertThatThrownBy(() -> this.manager.execute(ticket(declared), new Action()).block()).hasMessageContaining("refus");
+        assertThatThrownBy(() -> this.manager.execute(ticket(declared), new Action()).block()).hasMessageContaining("refusal");
         assertThat(declared.getMetadata().any()).containsKey(SignupSepaMandate.SEALED_IBAN);
         Mockito.verify(this.tickets, Mockito.never()).updateTicket(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any());
     }

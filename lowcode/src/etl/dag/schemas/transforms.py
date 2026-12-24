@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Paramètres des tâches de préparation de données (2026-09-28).
+"""Parameters of the data preparation tasks (2026-09-28).
 
-Quatorze boîtes qu'un utilisateur attend d'un outil de préparation : sélection, union,
-limite, échantillon, colonne calculée, conversion de type, valeurs nulles (remplacer,
-supprimer), pivot, dépivot, fenêtre, explosion d'une liste, opérations sur le texte et
-sur les dates.
+Fourteen blocks that a user expects from a preparation tool: select, union,
+limit, sample, computed column, type conversion, null values (replace,
+drop), pivot, unpivot, window, explode of a list, operations on text and
+on dates.
 
-Deux règles, reprises de `codegen.py` :
+Two rules, taken from `codegen.py`:
 
-- **aucune chaîne n'est du code** : colonne, séparateur, valeur de remplacement, valeur
-  de pivot… sont des *données* que les visiteurs émettent par les portes de `codegen.py` ;
-- **la colonne calculée n'est pas une chaîne** : son expression est un ARBRE
+- **no string is code**: column, separator, replacement value, pivot value… are
+  *data* that the visitors emit through the doors of `codegen.py`;
+- **the computed column is not a string**: its expression is a TREE
   (`{"type": "multiply", "left": {"type": "column", …}, "right": {"type": "literal", …}}`),
-  jamais un texte à réanalyser (`pandas.eval`, SQL, `expr()` Spark) — c'est ce qui la
-  rend traduisible dans les six langages sans ouvrir une injection.
+  never a text to be parsed again (`pandas.eval`, SQL, Spark `expr()`): that is what
+  makes it translatable into the six languages without opening an injection.
 """
 
 import math
@@ -44,7 +44,7 @@ from etl.dag.schemas.enums import (
 )
 from etl.dag.schemas.params import Params
 
-# Bornes : un DAG vient d'un utilisateur, rien n'y est illimité.
+# Bounds: a DAG comes from a user, nothing in it is unlimited.
 MAX_EXPRESSION_NODES = 64
 MAX_PIVOT_VALUES = 100
 MAX_LIMIT = 1_000_000_000
@@ -58,41 +58,41 @@ def _unique(values: List[str], what: str) -> List[str]:
     seen = set()
     for value in values:
         if value in seen:
-            raise UnsafeValueError(f"{what} : « {value} » figure deux fois")
+            raise UnsafeValueError(f"{what}: '{value}' appears twice")
         seen.add(value)
     return values
 
 
 def _check_order(columns: List[Dict[str, str]], what: str) -> List[Dict[str, str]]:
-    """Même règle que `OrderParams` : `direction` devient un nom de méthode."""
+    """Same rule as `OrderParams`: `direction` becomes a method name."""
     for column in columns:
         if "name" not in column:
-            raise UnsafeValueError(f"{what} : chaque colonne doit porter un « name »")
+            raise UnsafeValueError(f"{what}: each column must carry a 'name'")
         if column.get("direction", "asc") not in ("asc", "desc"):
             raise UnsafeValueError(
-                f"{what} : direction {column.get('direction')!r} refusée pour la "
-                f"colonne {column['name']!r}, attendu « asc » ou « desc »"
+                f"{what}: direction {column.get('direction')!r} refused for the "
+                f"column {column['name']!r}, expected 'asc' or 'desc'"
             )
         column.setdefault("direction", "asc")
     return columns
 
 
-# ── Expression de la colonne calculée ─────────────────────────────────────────
+# ── Expression of the computed column ─────────────────────────────────────────
 
 
 class ColumnExpression(BaseModel):
     type: Literal["column"] = "column"
-    name: str = Field(description="Colonne lue.", min_length=1)
+    name: str = Field(description="Column read.", min_length=1)
 
 
 class LiteralExpression(BaseModel):
     type: Literal["literal"] = "literal"
-    value: Union[StrictInt, StrictFloat] = Field(description="Nombre littéral.")
+    value: Union[StrictInt, StrictFloat] = Field(description="Literal number.")
 
 
 class BinaryExpression(BaseModel):
     type: Literal["add", "subtract", "multiply", "divide"] = Field(
-        description="Opération arithmétique. `divide` rend toujours un décimal."
+        description="Arithmetic operation. `divide` always returns a decimal."
     )
     left: "Expression"
     right: "Expression"
@@ -123,54 +123,54 @@ def expression_columns(expression) -> List[str]:
     return []
 
 
-# ── Paramètres ────────────────────────────────────────────────────────────────
+# ── Parameters ────────────────────────────────────────────────────────────────
 
 
 class SelectParams(Params):
     columns: List[str] = Field(
-        description="Colonnes gardées, dans cet ordre.", min_length=1
+        description="Columns kept, in this order.", min_length=1
     )
 
     @field_validator("columns")
     @classmethod
     def check_unique(cls, columns):
-        return _unique(columns, "sélection")
+        return _unique(columns, "selection")
 
 
 class UnionParams(Params):
     distinct: bool = Field(
         default=False,
-        description="Retirer les doublons après l'union (UNION plutôt que UNION ALL).",
+        description="Remove duplicates after the union (UNION rather than UNION ALL).",
     )
 
 
 class LimitParams(Params):
-    n: int = Field(description="Nombre de lignes gardées.", ge=0, le=MAX_LIMIT)
+    n: int = Field(description="Number of rows kept.", ge=0, le=MAX_LIMIT)
 
 
 class SampleParams(Params):
     fraction: float = Field(
-        description="Part des lignes gardées (tirage de Bernoulli), dans ]0, 1].",
+        description="Fraction of rows kept (Bernoulli draw), in ]0, 1].",
         gt=0,
         le=1,
     )
     seed: Optional[int] = Field(
-        default=None, description="Graine du tirage.", ge=0, le=2**31 - 1
+        default=None, description="Sampling seed.", ge=0, le=2**31 - 1
     )
 
 
 class ComputeParams(Params):
     column: str = Field(
-        description="Colonne produite (remplacée si elle existe).", min_length=1
+        description="Produced column (replaced if it exists).", min_length=1
     )
-    expression: Expression = Field(description="Expression arithmétique, en arbre.")
+    expression: Expression = Field(description="Arithmetic expression, as a tree.")
 
     @field_validator("expression")
     @classmethod
     def check_size(cls, expression):
         if expression_nodes(expression) > MAX_EXPRESSION_NODES:
             raise UnsafeValueError(
-                f"colonne calculée : expression de plus de {MAX_EXPRESSION_NODES} nœuds"
+                f"computed column: expression of more than {MAX_EXPRESSION_NODES} nodes"
             )
         return expression
 
@@ -182,90 +182,90 @@ class CastColumn(BaseModel):
 
 class CastParams(Params):
     columns: List[CastColumn] = Field(
-        description="Colonnes converties et leur type cible.", min_length=1
+        description="Converted columns and their target type.", min_length=1
     )
 
     @field_validator("columns")
     @classmethod
     def check_unique(cls, columns):
-        _unique([column.name for column in columns], "conversion de type")
+        _unique([column.name for column in columns], "type conversion")
         return columns
 
 
 class FillNullParams(Params):
     values: Dict[str, Scalar] = Field(
-        description="Valeur de remplacement des nulls, par colonne.", min_length=1
+        description="Replacement value for nulls, per column.", min_length=1
     )
 
 
 class DropNullParams(Params):
-    columns: List[str] = Field(description="Colonnes examinées.", min_length=1)
+    columns: List[str] = Field(description="Columns examined.", min_length=1)
     how: NullHandling = Field(
         default=NullHandling.ANY,
-        description="`any` : une colonne nulle suffit ; `all` : toutes doivent l'être.",
+        description="`any`: one null column is enough; `all`: all must be null.",
     )
 
     @field_validator("columns")
     @classmethod
     def check_unique(cls, columns):
-        return _unique(columns, "suppression des nulls")
+        return _unique(columns, "null removal")
 
 
 class PivotParams(Params):
-    index: List[str] = Field(description="Colonnes gardées en lignes.", min_length=1)
+    index: List[str] = Field(description="Columns kept as rows.", min_length=1)
     pivot_column: str = Field(
-        description="Colonne (texte) dont les valeurs deviennent des colonnes."
+        description="(Text) column whose values become columns."
     )
-    value_column: str = Field(description="Colonne agrégée.")
+    value_column: str = Field(description="Aggregated column.")
     aggregation: PivotAggregation = Field(default=PivotAggregation.SUM)
     pivot_values: List[str] = Field(
-        description="Valeurs de `pivot_column` qui deviennent des colonnes. Explicites : "
-        "le schéma de sortie doit être connu avant l'exécution.",
+        description="Values of `pivot_column` that become columns. Explicit: "
+        "the output schema must be known before execution.",
         min_length=1,
         max_length=MAX_PIVOT_VALUES,
     )
 
     @model_validator(mode="after")
     def check_names(self):
-        _unique(self.index, "pivot, colonnes gardées")
-        _unique(self.pivot_values, "pivot, valeurs")
+        _unique(self.index, "pivot, kept columns")
+        _unique(self.pivot_values, "pivot, values")
         for value in self.pivot_values:
             if value == "":
-                raise UnsafeValueError("pivot : une valeur de pivot est vide")
+                raise UnsafeValueError("pivot: a pivot value is empty")
             if value in self.index:
                 raise UnsafeValueError(
-                    f"pivot : la valeur « {value} » porte le nom d'une colonne gardée"
+                    f"pivot: the value '{value}' has the name of a kept column"
                 )
         return self
 
 
 class UnpivotParams(Params):
     id_columns: List[str] = Field(
-        default_factory=list, description="Colonnes gardées telles quelles."
+        default_factory=list, description="Columns kept as is."
     )
     value_columns: List[str] = Field(
-        description="Colonnes dépivotées : chacune devient une ligne.", min_length=1
+        description="Unpivoted columns: each becomes a row.", min_length=1
     )
     variable_column: str = Field(default="variable", min_length=1)
     value_column: str = Field(default="value", min_length=1)
 
     @model_validator(mode="after")
     def check_names(self):
-        _unique(self.id_columns + self.value_columns, "dépivot, colonnes")
+        _unique(self.id_columns + self.value_columns, "unpivot, columns")
         if self.variable_column == self.value_column:
             raise UnsafeValueError(
-                "dépivot : colonnes « variable » et « valeur » identiques"
+                "unpivot: identical 'variable' and 'value' columns"
             )
         for name in (self.variable_column, self.value_column):
             if name in self.id_columns:
                 raise UnsafeValueError(
-                    f"dépivot : « {name} » porte le nom d'une colonne gardée"
+                    f"unpivot: '{name}' has the name of a kept column"
                 )
         return self
 
 
-# Fonctions de fenêtre qui lisent une colonne, et celles qui prennent un décalage ou
-# une taille de cadre (2026-10-27).
+# Window functions that read a column, and those that take an offset or a
+# frame size (2026-10-27).
 WINDOW_WITH_COLUMN = {
     WindowFunction.CUMULATIVE_SUM,
     WindowFunction.LAG,
@@ -280,50 +280,50 @@ WINDOW_WITH_SIZE = {WindowFunction.ROLLING_SUM, WindowFunction.ROLLING_MEAN}
 class WindowParams(Params):
     function: WindowFunction
     partition_by: List[str] = Field(
-        default_factory=list, description="Colonnes de partition (vide : tout le jeu)."
+        default_factory=list, description="Partition columns (empty: the whole set)."
     )
     order_by: List[Dict[str, str]] = Field(
-        description="Tri dans la partition : `[{name, direction}]`.", min_length=1
+        description="Sort within the partition: `[{name, direction}]`.", min_length=1
     )
     column: Optional[str] = Field(
         default=None,
-        description="Colonne lue (`cumulative_sum`, `lag`, `lead`, `rolling_sum`, "
+        description="Column read (`cumulative_sum`, `lag`, `lead`, `rolling_sum`, "
         "`rolling_mean`).",
     )
     offset: Optional[int] = Field(
         default=None,
-        description="Décalage en lignes de `lag`/`lead` (défaut 1).",
+        description="Offset in rows of `lag`/`lead` (default 1).",
         ge=1,
         le=MAX_WINDOW_ROWS,
     )
     size: Optional[int] = Field(
         default=None,
-        description="Cadre glissant de `rolling_*`, en lignes : la ligne courante et "
-        "les `size - 1` précédentes de la partition (cadre partiel en tête).",
+        description="Sliding frame of `rolling_*`, in rows: the current row and "
+        "the `size - 1` previous ones of the partition (partial frame at the start).",
         ge=1,
         le=MAX_WINDOW_ROWS,
     )
-    output: str = Field(description="Colonne produite.", min_length=1)
+    output: str = Field(description="Column produced.", min_length=1)
 
     @field_validator("order_by")
     @classmethod
     def check_order(cls, columns):
-        return _check_order(columns, "fenêtre")
+        return _check_order(columns, "window")
 
     @model_validator(mode="after")
     def check_column(self):
-        _unique(self.partition_by, "fenêtre, partition")
+        _unique(self.partition_by, "window, partition")
         name = self.function.value
         if self.function in WINDOW_WITH_COLUMN and not self.column:
-            raise UnsafeValueError(f"fenêtre : `{name}` exige une « column »")
+            raise UnsafeValueError(f"window: `{name}` requires a 'column'")
         if self.function not in WINDOW_WITH_COLUMN and self.column:
-            raise UnsafeValueError(f"fenêtre : `{name}` ne prend pas de « column »")
+            raise UnsafeValueError(f"window: `{name}` takes no 'column'")
         if self.function not in WINDOW_WITH_OFFSET and self.offset is not None:
-            raise UnsafeValueError(f"fenêtre : `{name}` ne prend pas d'« offset »")
+            raise UnsafeValueError(f"window: `{name}` takes no 'offset'")
         if self.function in WINDOW_WITH_SIZE and self.size is None:
-            raise UnsafeValueError(f"fenêtre : `{name}` exige une « size »")
+            raise UnsafeValueError(f"window: `{name}` requires a 'size'")
         if self.function not in WINDOW_WITH_SIZE and self.size is not None:
-            raise UnsafeValueError(f"fenêtre : `{name}` ne prend pas de « size »")
+            raise UnsafeValueError(f"window: `{name}` takes no 'size'")
         return self
 
     @property
@@ -332,9 +332,9 @@ class WindowParams(Params):
 
 
 class ExplodeParams(Params):
-    column: str = Field(description="Colonne texte éclatée en lignes.")
+    column: str = Field(description="Text column split into rows.")
     separator: str = Field(
-        description="Séparateur, pris littéralement (jamais une expression régulière).",
+        description="Separator, taken literally (never a regular expression).",
         min_length=1,
         max_length=256,
     )
@@ -344,70 +344,70 @@ class StringParams(Params):
     column: str
     operation: StringOperation
     output: Optional[str] = Field(
-        default=None, description="Colonne produite (défaut : la colonne elle-même)."
+        default=None, description="Produced column (default: the column itself)."
     )
 
 
 class DatePartParams(Params):
-    column: str = Field(description="Colonne texte au format ISO `AAAA-MM-JJ`.")
+    column: str = Field(description="Text column in ISO `YYYY-MM-DD` format.")
     part: DatePart
-    output: str = Field(description="Colonne produite (entier).", min_length=1)
+    output: str = Field(description="Output column (integer).", min_length=1)
 
 
-# ── Lot « fonctions » (2026-10-27) ────────────────────────────────────────────
+# ── Lot "functions" (2026-10-27) ────────────────────────────────────────────
 
 
 class DeduplicateParams(Params):
-    """Une ligne par clé : la PREMIÈRE selon `order_by` (nulls en dernier).
+    """One row per key: the FIRST according to `order_by` (nulls last).
 
-    `distinct` garde une ligne quelconque ; ici l'utilisateur dit laquelle (la plus
-    récente, la plus chère…). Deux lignes d'une même clé à égalité sur `order_by` :
-    laquelle reste n'est pas garantie (comme en SQL)."""
+    `distinct` keeps an arbitrary row; here the user says which one (the most
+    recent, the most expensive…). For two rows of the same key tied on `order_by`,
+    which one remains is not guaranteed (as in SQL)."""
 
-    keys: List[str] = Field(description="Colonnes de la clé.", min_length=1)
+    keys: List[str] = Field(description="Key columns.", min_length=1)
     order_by: List[Dict[str, str]] = Field(
-        description="Ordre dans la clé, `[{name, direction}]` : la première ligne reste.",
+        description="Order within the key, `[{name, direction}]`: the first row remains.",
         min_length=1,
     )
 
     @field_validator("order_by")
     @classmethod
     def check_order(cls, columns):
-        return _check_order(columns, "dédoublonnage")
+        return _check_order(columns, "deduplication")
 
     @model_validator(mode="after")
     def check_names(self):
-        _unique(self.keys, "dédoublonnage, clé")
-        _unique([column["name"] for column in self.order_by], "dédoublonnage, ordre")
+        _unique(self.keys, "deduplication, key")
+        _unique([column["name"] for column in self.order_by], "deduplication, order")
         for column in self.order_by:
             if column["name"] in self.keys:
                 raise UnsafeValueError(
-                    f"dédoublonnage : « {column['name']} » est dans la clé et dans "
-                    "l'ordre"
+                    f"deduplication: '{column['name']}' is in the key and in "
+                    "the order"
                 )
         return self
 
 
 class RegexParams(Params):
-    """Expression régulière sur une colonne texte : sous-ensemble PORTABLE
-    (`etl.dag.portable`), recherche (pas correspondance entière), sensible à la casse."""
+    """Regular expression on a text column: PORTABLE subset
+    (`etl.dag.portable`), search (not a full match), case sensitive."""
 
     column: str = Field(min_length=1)
     operation: RegexOperation
     pattern: str = Field(min_length=1, max_length=256)
     group: int = Field(
         default=1,
-        description="`extract` : groupe rendu (0 : toute la correspondance).",
+        description="`extract`: group returned (0: the whole match).",
         ge=0,
         le=9,
     )
     replacement: str = Field(
         default="",
-        description="`replace` : texte LITTÉRAL, sans antislash ni dollar.",
+        description="`replace`: LITERAL text, without backslash or dollar.",
         max_length=256,
     )
     output: Optional[str] = Field(
-        default=None, description="Colonne produite (défaut : la colonne elle-même)."
+        default=None, description="Produced column (default: the column itself)."
     )
 
     @model_validator(mode="after")
@@ -415,7 +415,7 @@ class RegexParams(Params):
         groups = check_portable_regex(self.pattern)
         if self.operation == RegexOperation.EXTRACT and self.group > groups:
             raise UnsafeValueError(
-                f"regex : groupe {self.group} demandé, le motif n'en a que {groups}"
+                f"regex: group {self.group} requested, the pattern only has {groups}"
             )
         if self.operation == RegexOperation.REPLACE:
             check_literal_replacement(self.replacement)
@@ -423,48 +423,48 @@ class RegexParams(Params):
 
 
 class DateParseParams(Params):
-    """Texte daté dans un format de la liste fermée → texte ISO `AAAA-MM-JJ`
-    (`AAAA-MM-JJ HH:MM:SS` pour un format avec heure). Mal formé ou impossible : null."""
+    """Text dated in a format of the closed list → ISO text `AAAA-MM-JJ`
+    (`AAAA-MM-JJ HH:MM:SS` for a format with a time). Malformed or impossible: null."""
 
     column: str = Field(min_length=1)
     format: DateFormat
     output: Optional[str] = Field(
-        default=None, description="Colonne produite (défaut : la colonne elle-même)."
+        default=None, description="Produced column (default: the column itself)."
     )
 
 
 class BinParams(Params):
-    """Discrétisation : `labels[i]` pour `edges[i] <= valeur < edges[i + 1]` ; hors des
-    bornes ou null : null."""
+    """Binning: `labels[i]` for `edges[i] <= value < edges[i + 1]`; outside the
+    bounds or null: null."""
 
     column: str = Field(min_length=1)
     edges: List[Union[StrictInt, StrictFloat]] = Field(
-        description="Bornes strictement croissantes.",
+        description="Strictly increasing bounds.",
         min_length=2,
         max_length=MAX_BINS + 1,
     )
-    labels: List[str] = Field(description="Une étiquette par intervalle.", min_length=1)
+    labels: List[str] = Field(description="One label per interval.", min_length=1)
     output: str = Field(min_length=1)
 
     @model_validator(mode="after")
     def check_bins(self):
         for value in self.edges:
             if isinstance(value, float) and not math.isfinite(value):
-                raise UnsafeValueError("discrétisation : borne non finie")
+                raise UnsafeValueError("binning: non-finite bound")
         if any(right <= left for left, right in zip(self.edges, self.edges[1:])):
             raise UnsafeValueError(
-                "discrétisation : les bornes doivent être strictement croissantes"
+                "binning: the bounds must be strictly increasing"
             )
         if len(self.labels) != len(self.edges) - 1:
             raise UnsafeValueError(
-                f"discrétisation : {len(self.edges) - 1} intervalles, "
-                f"{len(self.labels)} étiquettes"
+                f"binning: {len(self.edges) - 1} intervals, "
+                f"{len(self.labels)} labels"
             )
-        _unique(self.labels, "discrétisation, étiquettes")
+        _unique(self.labels, "binning, labels")
         if any(label == "" for label in self.labels):
-            raise UnsafeValueError("discrétisation : étiquette vide")
+            raise UnsafeValueError("binning: empty label")
         return self
 
     def intervals(self):
-        """`[(borne basse, borne haute, étiquette)]`."""
+        """`[(lower bound, upper bound, label)]`."""
         return list(zip(self.edges, self.edges[1:], self.labels))

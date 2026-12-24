@@ -16,9 +16,9 @@ import lombok.Data;
 import java.io.Serializable;
 
 /**
- * Le corps de {@code POST /datawarehouses/{id}/queries} (ADR 0020 §5) : une instruction de LECTURE,
- * la taille de la page ({@code limit}, plafonnée par {@code graal.datawarehouse.query.max-rows}) et
- * son numéro ({@code page}, à partir de 0).
+ * The body of {@code POST /datawarehouses/{id}/queries} (ADR 0020 §5): a READ statement,
+ * the page size ({@code limit}, capped by {@code graal.datawarehouse.query.max-rows}) and
+ * its number ({@code page}, starting at 0).
  */
 @Data
 public class DataWarehouseQuery implements Serializable {

@@ -2,22 +2,22 @@
 import { computeLevels, NODE_WIDTH, type EditorStep } from './workflow-graph';
 
 /**
- * Mise en page EN COUCHES du graphe d'un workflow — les ÉTAPES seules, le flux de contrôle (retour de Vincent du
- * 2026-11-08 : les connexions en nœuds mêlaient flux de contrôle et flux de données ; elles sont désormais des
- * pastilles sur les cartes, `step-io.ts`).
+ * LAYERED layout of a workflow graph — the STEPS alone, the control flow (feedback from Vincent of
+ * 2026-11-08: connections as nodes mixed control flow and data flow; they are now
+ * chips on the cards, `step-io.ts`).
  *
- * 1. **Rangs** : une colonne par profondeur (`computeLevels`).
- * 2. **Ordre** dans chaque colonne (Sugiyama) : un lien qui saute des colonnes y passe par des nœuds fictifs, puis
- *    quelques passes alternées (descente, remontée) rangent chaque colonne au BARYCENTRE de ses voisins, suivies
- *    d'échanges de voisins ; on garde l'ordre qui croise le moins (`crossings`).
- * 3. **Hauteurs** : chaque étape vise le centre de ses parents ; la colonne est empilée sans recouvrement, tailles
- *    MESURÉES comprises (pastilles, pied de statut). Une colonne plus longue que `maxRows` se replie en
- *    sous-colonnes DÉCALÉES (en quinconce) : la ligne qui sort d'une carte passe entre les cartes de la sous-colonne
- *    voisine, jamais dessous.
- * 4. **Liens** (`edgeRoutes`) : chaque lien `smoothstep` descend dans l'écart LIBRE le plus proche du milieu
- *    (`stepPosition`), là où ni ses deux traits horizontaux ni son trait vertical ne passent sous une carte.
+ * 1. **Ranks**: one column per depth (`computeLevels`).
+ * 2. **Order** within each column (Sugiyama): a link that skips columns goes through dummy nodes, then
+ *    a few alternating passes (down, up) arrange each column at the BARYCENTER of its neighbors, followed
+ *    by neighbor swaps; we keep the order that crosses least (`crossings`).
+ * 3. **Heights**: each step aims at the center of its parents; the column is stacked without overlap, MEASURED
+ *    sizes included (chips, status footer). A column longer than `maxRows` folds into STAGGERED
+ *    sub-columns: the line leaving a card passes between the cards of the neighboring sub-column,
+ *    never under them.
+ * 4. **Links** (`edgeRoutes`): each `smoothstep` link goes down in the FREE gap closest to the middle
+ *    (`stepPosition`), where neither its two horizontal segments nor its vertical segment pass under a card.
  *
- * Aucune dépendance (ni dagre, ni elk) : le graphe d'un workflow compte quelques dizaines d'étapes.
+ * No dependency (neither dagre nor elk): a workflow graph has a few dozen steps.
  */
 export type Size = { width: number; height: number };
 export type Box = { x: number; y: number; width: number; height: number };
@@ -27,30 +27,30 @@ export type GraphLayout = {
   positions: Map<string, XY>;
   width: number;
   height: number;
-  /** Croisements de liens entre colonnes voisines, après réduction (nœuds fictifs compris). */
+  /** Link crossings between neighboring columns, after reduction (dummy nodes included). */
   crossings: number;
-  /** Croisements dans l'ordre de départ (positions enregistrées) : ce que la réduction a gagné. */
+  /** Crossings in the starting order (saved positions): what the reduction gained. */
   initialCrossings: number;
 };
 
-/** En-tête d'une carte (icône, nom, cible), bordures comprises. */
+/** Header of a card (icon, name, target), borders included. */
 export const STEP_HEADER_HEIGHT = 54;
-/** Une rangée de pastilles (`↓` sources, `↑` destinations), hauteur FIXE. */
+/** A row of chips (`↓` sources, `↑` destinations), FIXED height. */
 export const IO_ROW_HEIGHT = 24;
-/** Le bloc des rangées : son filet et sa marge. */
+/** The block of rows: its rule and its margin. */
 export const IO_BLOCK_PADDING = 9;
-/** Pied d'une carte (statut, éventail, verrou). */
+/** Footer of a card (status, fan-out, lock). */
 export const STEP_FOOTER_HEIGHT = 37;
 
-/** Écart entre deux colonnes (rangs), entre deux sous-colonnes d'un rang replié, entre deux cartes. */
+/** Gap between two columns (ranks), between two sub-columns of a folded rank, between two cards. */
 const LAYER_GAP = 72;
 const SUBCOLUMN_GAP = 40;
 const ROW_GAP = 24;
-/** Distance minimale entre un trait de lien et une carte qu'il longe. */
+/** Minimum distance between a link segment and a card it runs along. */
 const LINE_MARGIN = 10;
 const SWEEPS = 8;
 
-/** Taille d'une carte avant mesure : en-tête, rangées de pastilles, pied. */
+/** Size of a card before measurement: header, chip rows, footer. */
 export const estimatedStepSize = (footer: boolean, ioRows = 0): Size => ({
   width: NODE_WIDTH,
   height:
@@ -84,12 +84,12 @@ function graphOf(steps: readonly EditorStep[]): Graph {
   return { rank, parents, ranks: steps.length === 0 ? 0 : Math.max(0, ...rank.values()) + 1 };
 }
 
-/** Un lien entre deux colonnes VOISINES (les liens longs passent par des nœuds fictifs). */
+/** A link between two NEIGHBORING columns (long links go through dummy nodes). */
 type Hop = { from: string; to: string };
 
 /**
- * L'ordre de chaque colonne qui croise le moins : départ = l'ordre rangé par l'utilisateur (positions
- * enregistrées), puis barycentres alternés et échanges de voisins. Rend aussi les croisements avant et après.
+ * The order of each column that crosses least: start = the order arranged by the user (saved
+ * positions), then alternating barycenters and neighbor swaps. Also returns the crossings before and after.
  */
 export function orderLayers(steps: readonly EditorStep[]): {
   layers: string[][];
@@ -108,13 +108,13 @@ export function orderLayers(steps: readonly EditorStep[]): {
   ))
     layers[rank.get(step.id) ?? 0]!.push(step.id);
 
-  // Les liens entre colonnes voisines ; un lien qui saute des colonnes y laisse un nœud fictif par colonne.
+  // The links between neighboring columns; a link that skips columns leaves a dummy node per column there.
   const hops: Hop[][] = Array.from({ length: Math.max(0, ranks - 1) }, () => []);
   for (const step of steps)
     for (const parent of parents.get(step.id) ?? []) {
       const from = rank.get(parent) ?? 0;
       const to = rank.get(step.id) ?? 0;
-      if (to <= from) continue; // cycle : la validation le signale, rien à ranger
+      if (to <= from) continue; // cycle: validation flags it, nothing to arrange
       let previous = parent;
       for (let r = from + 1; r < to; r += 1) {
         const dummy = `~${parent}>${step.id}#${r}`;
@@ -163,7 +163,7 @@ export function orderLayers(steps: readonly EditorStep[]): {
   return { layers: best, crossings: bestCrossings, initialCrossings };
 }
 
-/** Croisements entre deux colonnes voisines : paires de liens dont les extrémités s'inversent. */
+/** Crossings between two neighboring columns: pairs of links whose ends are inverted. */
 function crossingsBetween(upper: readonly string[], lower: readonly string[], hops: readonly Hop[]): number {
   const a = new Map(upper.map((id, position) => [id, position]));
   const b = new Map(lower.map((id, position) => [id, position]));
@@ -181,7 +181,7 @@ function totalCrossings(layers: readonly string[][], hops: readonly Hop[][]): nu
   return hops.reduce((sum, links, r) => sum + crossingsBetween(layers[r]!, layers[r + 1]!, links), 0);
 }
 
-/** Échange deux voisins d'une colonne tant que cela retire des croisements (deux passes au plus). */
+/** Swaps two neighbors of a column as long as that removes crossings (two passes at most). */
 function transpose(layers: string[][], hops: readonly Hop[][]): void {
   for (let pass = 0; pass < 2; pass += 1) {
     let improved = false;
@@ -201,8 +201,8 @@ function transpose(layers: string[][], hops: readonly Hop[][]): void {
 }
 
 /**
- * La mise en page des étapes. `maxRows` : au-delà, une colonne se replie en sous-colonnes en quinconce (le
- * résumé choisit la valeur qui fait tenir le graphe au plus grand zoom, `fittedLayout`).
+ * The layout of the steps. `maxRows`: beyond it, a column folds into staggered sub-columns (the
+ * summary picks the value that makes the graph fit at the largest zoom, `fittedLayout`).
  */
 export function layeredLayout(
   steps: readonly EditorStep[],
@@ -228,7 +228,7 @@ export function layeredLayout(
         : Number.NaN;
     });
     if (columns === 1) {
-      // Sans parent placé : à la suite de la précédente.
+      // No placed parent: after the previous one.
       let next = 0;
       const targets = ids.map((id, position) => {
         const height = sizeOf(id).height;
@@ -241,7 +241,7 @@ export function layeredLayout(
     } else {
       zigzag(ids, columns, sizeOf, top);
       ids.forEach((id, position) => left.set(id, x + (position % columns) * (columnWidth + SUBCOLUMN_GAP)));
-      // La colonne repliée vise, en bloc, le centre de ses parents.
+      // The folded column aims, as a block, at the center of its parents.
       const wanted = desired.filter((value) => !Number.isNaN(value));
       if (wanted.length > 0) {
         const shift =
@@ -268,8 +268,8 @@ export function layeredLayout(
 }
 
 /**
- * Empile une colonne dans l'ordre donné, chaque carte au plus près du centre visé, sans recouvrement : balayage
- * de haut en bas, puis recentrage de la colonne entière (l'écart moyen).
+ * Stacks a column in the given order, each card as close as possible to the targeted center, without overlap:
+ * top-to-bottom sweep, then recentering of the whole column (the mean offset).
  */
 function stack(
   ids: readonly string[],
@@ -290,10 +290,10 @@ function stack(
 }
 
 /**
- * Une colonne repliée en `columns` sous-colonnes, l'ordre courant en zigzag (1re carte à gauche, 2e à droite…).
- * Chaque carte descend jusqu'à ce que (a) elle ne recouvre pas la précédente de sa sous-colonne, (b) la ligne
- * centrale d'aucune carte d'une AUTRE sous-colonne ne la traverse, (c) sa propre ligne centrale ne traverse aucune
- * carte d'une autre sous-colonne : les liens entrent et sortent à mi-hauteur, ils passent donc entre les cartes.
+ * A column folded into `columns` sub-columns, the current order in zigzag (1st card on the left, 2nd on the
+ * right…). Each card goes down until (a) it does not overlap the previous one of its sub-column, (b) the
+ * center line of no card of ANOTHER sub-column crosses it, (c) its own center line crosses no
+ * card of another sub-column: links enter and leave at mid-height, so they pass between the cards.
  */
 function zigzag(
   ids: readonly string[],
@@ -330,8 +330,8 @@ function zigzag(
 }
 
 /**
- * La mise en page qui fait tenir le graphe dans `frame` au plus grand zoom : d'un seul tenant, ou les rangs
- * longs repliés en sous-colonnes (6, 4 ou 3 cartes de haut). À zoom égal (à 2 % près), la moins repliée.
+ * The layout that makes the graph fit in `frame` at the largest zoom: in one piece, or with the long
+ * ranks folded into sub-columns (6, 4 or 3 cards high). At equal zoom (within 2 %), the least folded one.
  */
 export function fittedLayout(
   steps: readonly EditorStep[],
@@ -352,7 +352,7 @@ export function fittedLayout(
   return best ?? { ...layeredLayout(steps, sizeOf), zoom: 1 };
 }
 
-/** Le zoom qui fait tenir `layout` dans `frame` (marge de 6 % de chaque côté), plafonné à 1. */
+/** The zoom that makes `layout` fit in `frame` (6 % margin on each side), capped at 1. */
 export const zoomToFit = (layout: Pick<GraphLayout, 'width' | 'height'>, frame: Size): number =>
   Math.min(
     1,
@@ -361,10 +361,10 @@ export const zoomToFit = (layout: Pick<GraphLayout, 'width' | 'height'>, frame: 
   );
 
 /**
- * Où descend chaque lien `smoothstep` (`stepPosition`, 0 = à la source, 1 = à la cible) : dans l'écart LIBRE —
- * entre deux colonnes de cartes — le plus proche du milieu, tel que ni ses traits horizontaux (à mi-hauteur de la
- * source, puis de la cible) ni son trait vertical ne passent sous une autre carte. Sans écart libre, celui qui en
- * traverse le moins.
+ * Where each `smoothstep` link goes down (`stepPosition`, 0 = at the source, 1 = at the target): in the
+ * FREE gap — between two columns of cards — closest to the middle, such that neither its horizontal segments (at
+ * mid-height of the source, then of the target) nor its vertical segment pass under another card. With no free
+ * gap, the one that crosses the fewest.
  */
 export function edgeRoutes(
   edges: readonly { id: string; source: string; target: string }[],
@@ -382,7 +382,7 @@ export function edgeRoutes(
     const sy = s.y + s.height / 2;
     const ty = t.y + t.height / 2;
     const obstacles = all.flatMap(([id, box]) => (id === edge.source || id === edge.target ? [] : [box]));
-    // Les écarts verticaux libres entre `sx` et `tx` : leur milieu est un point de descente candidat.
+    // The free vertical gaps between `sx` and `tx`: their middle is a candidate descent point.
     const spans = obstacles
       .filter((box) => box.x < tx && box.x + box.width > sx)
       .map(
@@ -424,13 +424,14 @@ const crossesVertical = (box: Box, x: number, y1: number, y2: number) =>
   Math.max(y1, y2) > box.y &&
   Math.min(y1, y2) < box.y + box.height;
 
-/** Les boîtes des étapes à leurs positions. */
+/** The boxes of the steps at their positions. */
 export const boxesOf = (positions: ReadonlyMap<string, XY>, sizeOf: (id: string) => Size): Map<string, Box> =>
   new Map([...positions].map(([id, { x, y }]) => [id, { x, y, ...sizeOf(id) }]));
 
 /**
- * Éditeur : les positions enregistrées sont-elles à refaire ? Oui si une étape n'en a pas, ou si deux cartes se
- * recouvrent à leur taille estimée (pastilles comprises) — la forme du graphe jugé illisible en prod le 2026-11-08.
+ * Editor: are the saved positions to be redone? Yes if a step has none, or if two cards
+ * overlap at their estimated size (chips included) — the shape of the graph judged unreadable in
+ * production on 2026-11-08.
  */
 export function needsAutoLayout(steps: readonly EditorStep[], sizeOf: (id: string) => Size): boolean {
   const boxes: Box[] = [];

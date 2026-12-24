@@ -64,7 +64,7 @@ public class EtlCodeInterpreterConfig {
         return WebClient.builder()
                 .exchangeStrategies(strategies)
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
-                // Le moteur low-code journalise sous le traceId de la requête de graal-api (trace_id).
+                // The low-code engine logs under the traceId of the graal-api request (trace_id).
                 .filter(graal.systems.core.reactive.TraceparentPropagation.filter())
                 .build();
     }

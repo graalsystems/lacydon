@@ -1,12 +1,12 @@
 [project]
 name = "graal-seed"
 version = "0.1.0"
-description = "Seed de démonstration graal : met la plateforme dans l'état de départ du scénario (locataire energie-demo, claire, projet previsions, données ODRÉ, catalogue, DAG, job). Idempotent, --check, --reset."
+description = "graal demo seed: puts the platform in the starting state of the scenario (tenant energie-demo, claire, previsions project, ODRÉ data, catalog, DAG, job). Idempotent, --check, --reset."
 readme = "README.md"
 requires-python = ">=3.13"
 license = "Apache-2.0"
 
-# Versions relevées sur PyPI le 2026-09-25 ; bornées à la majeure suivante comme lowcode/pyproject.toml.
+# Versions taken from PyPI on 2026-09-25; capped at the next major like lowcode/pyproject.toml.
 dependencies = [
     "httpx>=0.28.1,<0.29",
     "boto3>=1.43.0,<2",

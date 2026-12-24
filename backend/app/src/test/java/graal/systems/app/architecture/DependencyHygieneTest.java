@@ -9,7 +9,7 @@ package graal.systems.app.architecture;
  * #L%
  */
 
-import graal.systems.app.Garde;
+import graal.systems.app.Guard;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -21,23 +21,23 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Hygiene des dependances (dettes 7, 11 et 24 de {@code backend/CLAUDE.md}, 2026-10-03) : ce qui a
- * ete retire du classpath ne revient pas par un import.
+ * Dependency hygiene (debts 7, 11 and 24 of {@code backend/CLAUDE.md}, 2026-10-03): what has
+ * been removed from the classpath does not come back through an import.
  * <ul>
- *   <li>HttpComponents 4.x ({@code org.apache.http}) : en fin de vie, plus epingle. Il reste
- *       TRANSITIF de keycloak-admin-client (moteur de resteasy-client) ; notre code passe par
- *       HttpClient 5 ({@code org.apache.hc}), gere par Boot ;</li>
- *   <li>springdoc-openapi 1.5.8 (ligne Boot 2) : retire, {@code /docs/v100.yaml} sert le
- *       contrat sans lui ;</li>
- *   <li>stripe-java : retire, Stripe est hors perimetre v1.</li>
- *   <li>snowflake-jdbc : retire le 2026-10-03 (dette 11), REVENU le 2026-10-27 (ADR 0094, decision de
- *       Vincent : Snowflake entrepot de plein droit) en scope {@code runtime} — aucune classe de graal-api
- *       ne l'importe, tout passe par {@code java.sql} ;</li>
- *   <li>le pilote DB2 d'IBM ({@code com.ibm.db2:jcc}, licence IPLA sans droit de redistribution
- *       verifiable) ne doit JAMAIS entrer dans l'image : scope {@code test}, l'exploitant le fournit.</li>
+ *   <li>HttpComponents 4.x ({@code org.apache.http}): end of life, no longer pinned. It remains
+ *       a TRANSITIVE dependency of keycloak-admin-client (resteasy-client engine); our code goes through
+ *       HttpClient 5 ({@code org.apache.hc}), managed by Boot;</li>
+ *   <li>springdoc-openapi 1.5.8 (Boot 2 line): removed, {@code /docs/v100.yaml} serves the
+ *       contract without it;</li>
+ *   <li>stripe-java: removed, Stripe is out of v1 scope.</li>
+ *   <li>snowflake-jdbc: removed on 2026-10-03 (debt 11), BACK on 2026-10-27 (ADR 0094, decision by
+ *       Vincent: Snowflake as a full-fledged warehouse) in {@code runtime} scope — no graal-api class
+ *       imports it, everything goes through {@code java.sql};</li>
+ *   <li>IBM's DB2 driver ({@code com.ibm.db2:jcc}, IPLA license without verifiable redistribution
+ *       right) must NEVER enter the image: {@code test} scope, the operator supplies it.</li>
  * </ul>
  */
-@Garde
+@Guard
 class DependencyHygieneTest {
 
     private static JavaClasses classes;
@@ -50,17 +50,17 @@ class DependencyHygieneTest {
     }
 
     @Test
-    @DisplayName("aucune classe de graal-api n'importe HttpComponents 4, springdoc, Snowflake, IBM JCC ni Stripe")
+    @DisplayName("no graal-api class imports HttpComponents 4, springdoc, Snowflake, IBM JCC or Stripe")
     void noRetiredLibraryIsUsed() {
         assertThat(classes.size()).as("classes importees").isGreaterThan(1000);
         noClasses().should().dependOnClassesThat().resideInAnyPackage(
                         "org.apache.http..", "org.springdoc..", "net.snowflake..", "com.ibm.db2..", "com.stripe..")
-                .because("dettes 7, 11 et 24 ; ADR 0094 : les pilotes JDBC ne se parlent que par java.sql")
+                .because("debts 7, 11 and 24; ADR 0094: JDBC drivers are only spoken to through java.sql")
                 .check(classes);
     }
 
     @Test
-    @DisplayName("springdoc et Stripe ne sont plus sur le classpath ; HttpClient 5 et Snowflake (ADR 0094) le sont")
+    @DisplayName("springdoc and Stripe are no longer on the classpath; HttpClient 5 and Snowflake (ADR 0094) are")
     void retiredLibrariesAreAbsent() {
         for (String gone : new String[]{
                 "org.springdoc.core.SpringDocConfiguration",
@@ -72,7 +72,7 @@ class DependencyHygieneTest {
     }
 
     @Test
-    @DisplayName("ADR 0094 : le pilote DB2 d'IBM (com.ibm.db2:jcc) n'est jamais dans l'image (au plus en scope test)")
+    @DisplayName("ADR 0094: IBM's DB2 driver (com.ibm.db2:jcc) is never in the image (at most in test scope)")
     void ibmDriverIsNeverShipped() throws Exception {
         java.nio.file.Path pom = java.nio.file.Path.of(System.getProperty("basedir", ".")).resolve("pom.xml");
         org.w3c.dom.Document doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(pom.toFile());
@@ -85,9 +85,9 @@ class DependencyHygieneTest {
                 assertThat(child(dep, "scope")).as("scope de com.ibm.db2:" + child(dep, "artifactId")).isEqualTo("test");
             }
         }
-        // Le dépôt public n'en porte aucune (licence IBM IPLA, non redistribuable) ; un exploitant qui rejoue
-        // ExternalDriversTest l'ajoute, en scope test et une seule fois.
-        assertThat(found).as("dependances com.ibm.db2 dans " + pom).isLessThanOrEqualTo(1);
+        // The public repository carries none (IBM IPLA license, not redistributable); an operator who replays
+        // ExternalDriversTest adds it, in test scope and only once.
+        assertThat(found).as("com.ibm.db2 dependencies in " + pom).isLessThanOrEqualTo(1);
     }
 
     private static String child(org.w3c.dom.Element parent, String tag) {
@@ -96,12 +96,12 @@ class DependencyHygieneTest {
     }
 
     @Test
-    @DisplayName("une seule copie d'OkHttp sur le classpath (4.12, celle de MinIO) : plus d'okhttp-jvm 5 tiré par l'exporteur OTLP")
+    @DisplayName("a single copy of OkHttp on the classpath (4.12, MinIO's): no more okhttp-jvm 5 pulled in by the OTLP exporter")
     void oneOkHttpOnTheClasspath() throws Exception {
         java.util.List<java.net.URL> copies = java.util.Collections.list(
                 DependencyHygieneTest.class.getClassLoader().getResources("okhttp3/OkHttpClient.class"));
-        assertThat(copies).as("copies de okhttp3.OkHttpClient : %s", copies).hasSize(1);
-        assertThat(present("io.opentelemetry.exporter.sender.jdk.internal.JdkHttpSender")).as("exporteur OTLP sur le client du JDK").isTrue();
+        assertThat(copies).as("copies de okhttp3.OkHttpClient: %s", copies).hasSize(1);
+        assertThat(present("io.opentelemetry.exporter.sender.jdk.internal.JdkHttpSender")).as("OTLP exporter on the JDK client").isTrue();
     }
 
     private static boolean present(String className) {

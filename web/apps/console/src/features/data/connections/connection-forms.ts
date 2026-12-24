@@ -22,48 +22,48 @@ import {
 } from './connection-api';
 
 /**
- * Formulaires des connexions de données (lot L07) : création (champs qui changent selon le type),
- * définition (JSON Patch). Purs, testés par `connection-forms.test.ts`, et rejoués par le test de
- * contrat des mocks (`handlers.contract.l07.ts`) : ce que la console envoie est validé contre
+ * Forms of data connections (lot L07): creation (fields that change with the type),
+ * definition (JSON Patch). Pure, tested by `connection-forms.test.ts`, and replayed by the
+ * contract test of the mocks (`handlers.contract.l07.ts`): what the console sends is validated against
  * `merged.yaml`.
  *
- * Le secret : on en CHOISIT un du projet (labels `graal.systems/project` = le projet et
- * `lowcode-host` = la destination — sinon le backend refuse en `CONNECTION_SECRET`), ou on le CRÉE
- * ici avec ces deux labels (`POST /secrets`, comme l'écran des secrets). La valeur saisie part une
- * fois dans `POST /secrets` ; la connexion n'en porte que l'identifiant.
+ * The secret: one either CHOOSES one of the project (labels `graal.systems/project` = the project and
+ * `lowcode-host` = the destination — otherwise the backend rejects with `CONNECTION_SECRET`), or CREATES it
+ * here with these two labels (`POST /secrets`, like the secrets screen). The typed value is sent
+ * once in `POST /secrets`; the connection only carries its id.
  */
 export type SecretChoice = {
   id: string;
   name: string;
   host?: string | undefined;
-  /** `lowcode-api-host` (ADR 0112) : l'hôte de `base_url`, exigé en plus pour un mode OAuth. */
+  /** `lowcode-api-host` (ADR 0112): the host of `base_url`, also required for an OAuth mode. */
   apiHost?: string | undefined;
   keytab?: boolean;
 };
 export type ConnectionCatalogs = {
   buckets: FieldOption[];
   secrets: SecretChoice[];
-  /** ADR 0114, K2 : les identités Kerberos du projet (nom, principal). Absent : aucune. */
+  /** ADR 0114, K2: the project's Kerberos identities (name, principal). Absent: none. */
   identities?: FieldOption[];
-  /** Les identités ne sont pas servies (501) ou pas lisibles : seul l'ancien mode reste. */
+  /** The identities are not served (501) or not readable: only the old mode remains. */
   identitiesUnavailable?: boolean;
-  /** ADR 0114, K3b : les identités à jetons de délégation (`cluster-secret`, `delegation-token`) — `hdfs` seulement. */
+  /** ADR 0114, K3b: the identities with delegation tokens (`cluster-secret`, `delegation-token`) — `hdfs` only. */
   tokenIdentities?: readonly string[];
 };
 
 export const SECRET_MODES = ['none', 'existing', 'new'] as const;
 export type SecretMode = (typeof SECRET_MODES)[number];
-/** Valeur du sélecteur « chiffrement » qui n'envoie rien : le défaut du pilote. */
+/** Value of the "encryption" selector that sends nothing: the driver's default. */
 export const SSL_DEFAULT = 'default';
-/** Valeur du sélecteur « version de Hive » qui n'envoie rien : le client intégré de Spark. */
+/** Value of the "Hive version" selector that sends nothing: Spark's built-in client. */
 export const HIVE_VERSION_DEFAULT = 'default';
-/** Valeur du sélecteur « Identité Kerberos » qui n'envoie rien : authentification simple. */
+/** Value of the "Kerberos identity" selector that sends nothing: simple authentication. */
 export const IDENTITY_NONE = 'none';
 
-/** Nom d'une connexion : il sert de repère dans les DAG et les journaux. */
+/** Name of a connection: it serves as a reference in DAGs and logs. */
 export const CONNECTION_NAME = /^[a-z0-9][a-z0-9_-]{0,62}$/u;
 const BASE_URL = /^https?:\/\/[^/\s?#]+$/u;
-/** Les règles du backend (`DataConnections`, ADR 0112), reproduites avant l'envoi. */
+/** The backend rules (`DataConnections`, ADR 0112), reproduced before sending. */
 const BASE_URL_HTTPS = /^https:\/\/[^/\s?#]+$/u;
 export const TOKEN_URL =
   /^https:\/\/[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[1-9][0-9]{0,4})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]{0,1024})?$/u;
@@ -71,7 +71,7 @@ export const OAUTH_ID = /^[\x21-\x7E]{1,255}$/u;
 export const SCOPE_TOKEN = /^[\x21\x23-\x5B\x5D-\x7E]+$/u;
 export const MAX_SCOPE = 1024;
 const PORT_MAX = 65_535;
-/** Un principal Kerberos (`nom[/instance]@REALM`), la règle du backend (`DataConnections.PRINCIPAL`). */
+/** A Kerberos principal (`name[/instance]@REALM`), the backend rule (`DataConnections.PRINCIPAL`). */
 export const KERBEROS_PRINCIPAL = /^[A-Za-z0-9._-]{1,64}(\/[A-Za-z0-9._-]{1,253})?@[A-Za-z0-9.-]{1,253}$/u;
 const HOST_PORT = /^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$/u;
 const MAX_KDCS = 5;
@@ -81,7 +81,7 @@ const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 const raw = (value: unknown) => (typeof value === 'string' ? value : '');
 const typeOf = (values: Record<string, unknown>): ConnectionType | undefined =>
   CONNECTION_TYPES.find((type) => type === values['type']);
-/** Une liste saisie en texte (virgules, espaces ou retours à la ligne), sans doublon. */
+/** A list typed as text (commas, spaces or line breaks), without duplicates. */
 export const hostList = (value: unknown): string[] => [
   ...new Set(
     text(value)
@@ -90,7 +90,7 @@ export const hostList = (value: unknown): string[] => [
   ),
 ];
 /**
- * Les types qui s'authentifient par Kerberos (ADR 0105, 0106 ; Kafka : ADR 0114). Kafka ne se déclare QU'avec
+ * The types that authenticate with Kerberos (ADR 0105, 0106; Kafka: ADR 0114). Kafka is ONLY declared with
  * Kerberos (SASL GSSAPI).
  */
 export const KERBEROS_TYPES: readonly ConnectionType[] = ['hdfs', 'hive-metastore', 'kafka'];
@@ -99,50 +99,50 @@ export const usesKerberos = (values: Record<string, unknown>) => {
   return type !== undefined && KERBEROS_TYPES.includes(type);
 };
 /**
- * L'ANCIEN mode (ADR 0114, K2 : `kerberos_principal`, `kerberos_kdcs`, `kerberos_managed` dépréciés, acceptés toute
- * la v1) : principal, KDC et keytab sur la connexion, replié sous « Ancien mode ». Sinon, le sélecteur
- * « Identité Kerberos » (`kerberos_identity_id`).
+ * The OLD mode (ADR 0114, K2: `kerberos_principal`, `kerberos_kdcs`, `kerberos_managed` deprecated, accepted
+ * throughout v1): principal, KDC and keytab on the connection, folded under "Old mode". Otherwise, the
+ * "Kerberos identity" selector (`kerberos_identity_id`).
  */
 export const usesLegacyKerberos = (values: Record<string, unknown>) =>
   usesKerberos(values) && values['kerberosLegacy'] === true;
 export const usesIdentity = (values: Record<string, unknown>) =>
   usesKerberos(values) && values['kerberosLegacy'] !== true;
-/** L'identité choisie (`kerberos_identity_id`), ou rien. */
+/** The chosen identity (`kerberos_identity_id`), or nothing. */
 export const chosenIdentity = (values: Record<string, unknown>) => {
   const identity = text(values['kerberosIdentity']);
   return usesIdentity(values) && identity !== '' && identity !== IDENTITY_NONE ? identity : undefined;
 };
-/** Ancien mode avec un principal saisi : KDC et keytab exigés (ADR 0105, lot H1 ; métastore Hive, ADR 0106). */
+/** Old mode with a typed principal: KDC and keytab required (ADR 0105, lot H1; Hive metastore, ADR 0106). */
 export const isLegacyKerberized = (values: Record<string, unknown>) =>
   usesLegacyKerberos(values) && text(values['kerberosPrincipal']) !== '';
-/** Une connexion kerbérisée : une identité choisie, ou l'ancien mode (principal saisi, ou KDC géré). */
+/** A kerberized connection: a chosen identity, or the old mode (typed principal, or managed KDC). */
 export const isKerberized = (values: Record<string, unknown>) =>
   chosenIdentity(values) !== undefined ||
   isLegacyKerberized(values) ||
   (usesLegacyKerberos(values) && values['kerberosManaged'] === true);
 
-/** Une connexion `http` en mode OAuth (ADR 0112) : le jeton est obtenu par le run. */
+/** An `http` connection in OAuth mode (ADR 0112): the token is obtained by the run. */
 export const isOAuth = (values: Record<string, unknown>) =>
   typeOf(values) === 'http' && OAUTH_AUTH_TYPES.some((mode) => mode === values['authType']);
 export const isJwtBearer = (values: Record<string, unknown>) =>
   typeOf(values) === 'http' && values['authType'] === 'oauth2-jwt-bearer';
 
-/** Les champs qu'un type montre. */
+/** The fields a type shows. */
 export const usesHost = (type: unknown) =>
   isDatabaseType(type) || type === 'sftp' || type === 'hdfs' || type === 'hive-metastore' || type === 'kafka';
-/** Ni utilisateur ni chemin : le métastore Hive et le broker Kafka. */
+/** Neither user nor path: the Hive metastore and the Kafka broker. */
 const NO_PATH_TYPES: readonly string[] = ['hive-metastore', 'kafka'];
 export const usesSecret = (values: Record<string, unknown>) => {
   const type = typeOf(values);
   if (!type || type === 's3') return false;
   if (type === 'http') return values['authType'] !== undefined && values['authType'] !== 'none';
-  // hdfs, métastore Hive, Kafka : un secret seulement en ANCIEN mode Kerberos (la keytab) ; une identité porte la
-  // sienne, et sans Kerberos, aucun.
+  // hdfs, Hive metastore, Kafka: a secret only in the OLD Kerberos mode (the keytab); an identity carries its
+  // own, and without Kerberos, none.
   if (KERBEROS_TYPES.includes(type)) return isLegacyKerberized(values);
   return true;
 };
 
-/** La destination (`hôte:port`) des valeurs du formulaire : le label `lowcode-host` attendu. */
+/** The destination (`host:port`) of the form values: the expected `lowcode-host` label. */
 export function formDestination(values: Record<string, unknown>): string | undefined {
   return connectionDestination({
     type: typeOf(values),
@@ -153,9 +153,9 @@ export function formDestination(values: Record<string, unknown>): string | undef
 }
 
 /**
- * Les deux hôtes qu'un secret OAuth lie (ADR 0112) : `token` (hôte de `token_url`, label `lowcode-host`,
- * là où part le secret client ou l'assertion) et `api` (hôte de `base_url`, label `lowcode-api-host`, là
- * où part le jeton obtenu).
+ * The two hosts an OAuth secret binds (ADR 0112): `token` (host of `token_url`, label `lowcode-host`,
+ * where the client secret or assertion is sent) and `api` (host of `base_url`, label `lowcode-api-host`, where
+ * the obtained token is sent).
  */
 export function oauthDestinations(values: Record<string, unknown>): { token?: string; api?: string } {
   const token = connectionDestination({ type: 'http', base_url: text(values['tokenUrl']) || undefined });
@@ -163,7 +163,7 @@ export function oauthDestinations(values: Record<string, unknown>): { token?: st
   return { ...(token ? { token } : {}), ...(api ? { api } : {}) };
 }
 
-/** Les secrets PROPOSÉS : ceux du projet, jamais un secret de bucket. */
+/** The secrets OFFERED: those of the project, never a bucket secret. */
 export function secretChoices(
   secrets: { id?: string; name?: string; labels?: Record<string, string> }[],
   projectId: string,
@@ -193,8 +193,8 @@ const optionalPort = z
   );
 
 /**
- * Schéma de création ou de définition. Les règles qui dépendent du type sont posées par
- * `superRefine`, chacune sur SON champ (le pattern affiche l'erreur sous le contrôle).
+ * Creation or definition schema. The rules that depend on the type are set by
+ * `superRefine`, each on ITS field (the pattern displays the error under the control).
  */
 export function connectionSchema(t: TFunction, catalogs: ConnectionCatalogs, mode: 'create' | 'edit') {
   return z
@@ -256,7 +256,7 @@ export function connectionSchema(t: TFunction, catalogs: ConnectionCatalogs, mod
       const secretMode = values['secretMode'];
       const oauth = isOAuth(values);
       const destinations = oauthDestinations(values);
-      // Un mode OAuth lie le secret à l'hôte du point de jeton ; `lowcode-api-host` porte celui de l'API.
+      // An OAuth mode binds the secret to the token endpoint's host; `lowcode-api-host` carries that of the API.
       const destination = oauth ? destinations.token : formDestination(values);
       if (secretMode === 'existing') {
         const chosen = catalogs.secrets.find((secret) => secret.id === values['secretId']);
@@ -298,7 +298,7 @@ export function connectionSchema(t: TFunction, catalogs: ConnectionCatalogs, mod
 
 type Issue = (path: string, message: string) => void;
 
-/** Les champs OAuth (ADR 0112) : mêmes règles que `DataConnections#oauth`, chacune sous SON champ. */
+/** The OAuth fields (ADR 0112): same rules as `DataConnections#oauth`, each under ITS field. */
 function oauthIssues(t: TFunction, values: Record<string, unknown>, issue: Issue) {
   const jwt = isJwtBearer(values);
   if (!BASE_URL_HTTPS.test(text(values['baseUrl'])) && text(values['baseUrl']) !== '')
@@ -332,7 +332,7 @@ function oauthIssues(t: TFunction, values: Record<string, unknown>, issue: Issue
     issue('tokenSubject', t('connections.errors.oauthId'));
 }
 
-/** Le secret client tient sur UNE ligne (le run l'envoie tel quel au point de jeton). */
+/** The client secret fits on ONE line (the run sends it as is to the token endpoint). */
 type SecretProblem =
   | 'connections.errors.clientSecretLines'
   | 'connections.errors.keyFileNoKey'
@@ -343,8 +343,8 @@ function clientSecretProblem(value: string): SecretProblem | undefined {
 }
 
 /**
- * La clé d'un compte de service : le fichier JSON remis par Google (porteur de `private_key`), ou une
- * clé PEM seule. Le backend relit la clé à l'usage ; ceci n'écarte que le fichier évidemment faux.
+ * A service account key: the JSON file issued by Google (carrying `private_key`), or a
+ * PEM key alone. The backend reads the key again at use; this only rejects the obviously wrong file.
  */
 function serviceAccountKeyProblem(value: string): SecretProblem | undefined {
   const key = value.trim();
@@ -402,7 +402,7 @@ export function connectionDefaults(type: ConnectionType = 'postgresql'): FormVal
   };
 }
 
-/** Valeurs du formulaire de définition, depuis la connexion lue. */
+/** Values of the definition form, from the connection read. */
 export function connectionValues(connection: ContractConnection): FormValues {
   return {
     ...connectionDefaults(typeOf({ type: connection.type }) ?? 'postgresql'),
@@ -428,7 +428,7 @@ export function connectionValues(connection: ContractConnection): FormValues {
     kerberosKdcs: (connection.kerberos_kdcs ?? []).join(', '),
     kerberosServicePrincipal: connection.kerberos_service_principal ?? '',
     kerberosIdentity: connection.kerberos_identity_id ?? IDENTITY_NONE,
-    // Une connexion de l'ancien mode s'ouvre dépliée sur ses champs ; une identité, sur le sélecteur.
+    // A connection in the old mode opens expanded on its fields; an identity, on the selector.
     kerberosLegacy: Boolean(connection.kerberos_principal) || connection.kerberos_managed === true,
     kerberosManaged: connection.kerberos_managed === true,
     datanodes: (connection.datanodes ?? []).join(', '),
@@ -468,7 +468,7 @@ export function connectionFields(
       kind: 'text',
       label: t('connections.fields.host'),
       required: true,
-      placeholder: 'pg.exemple.internal',
+      placeholder: 'pg.example.internal',
       visibleWhen: (values) => usesHost(values['type']),
     },
     {
@@ -526,7 +526,7 @@ export function connectionFields(
       kind: 'text',
       label: t('connections.fields.datanodes'),
       description: t('connections.fields.datanodesHelp'),
-      placeholder: 'dn1.exemple.internal, dn2.exemple.internal',
+      placeholder: 'dn1.example.internal, dn2.example.internal',
       wide: true,
       visibleWhen: (values) => type(values) === 'hdfs',
     },
@@ -557,7 +557,7 @@ export function connectionFields(
       kind: 'text',
       label: t('connections.fields.kerberosPrincipal'),
       description: t('connections.fields.kerberosPrincipalHelp'),
-      placeholder: 'graal-svc@EXEMPLE.FR',
+      placeholder: 'graal-svc@EXAMPLE.COM',
       wide: true,
       visibleWhen: (values) => usesLegacyKerberos(values) && values['kerberosManaged'] !== true,
     },
@@ -567,7 +567,7 @@ export function connectionFields(
       label: t('connections.fields.kerberosKdcs'),
       description: t('connections.fields.kerberosKdcsHelp'),
       required: true,
-      placeholder: 'kdc1.exemple.internal, kdc2.exemple.internal:88',
+      placeholder: 'kdc1.example.internal, kdc2.example.internal:88',
       visibleWhen: isLegacyKerberized,
     },
     {
@@ -575,7 +575,7 @@ export function connectionFields(
       kind: 'text',
       label: t('connections.fields.kerberosServicePrincipal'),
       description: t('connections.fields.kerberosServicePrincipalHelp'),
-      placeholder: 'nn/_HOST@EXEMPLE.FR',
+      placeholder: 'nn/_HOST@EXAMPLE.COM',
       visibleWhen: isKerberized,
     },
     {
@@ -619,7 +619,7 @@ export function connectionFields(
       label: t('connections.fields.baseUrl'),
       description: t('connections.fields.baseUrlHelp'),
       required: true,
-      placeholder: 'https://api.exemple.fr',
+      placeholder: 'https://api.example.com',
       visibleWhen: (values) => type(values) === 'http',
     },
     {
@@ -756,11 +756,11 @@ export function connectionFields(
       wide: true,
     },
   ];
-  // Le type ne change pas après la création (le backend le refuse) : la définition ne le montre pas.
+  // The type does not change after creation (the backend rejects it): the definition does not show it.
   return mode === 'edit' ? fields.filter((field) => field.name !== 'type') : fields;
 }
 
-/** Les champs du contrat, depuis les valeurs plates : seuls ceux du type, jamais une chaîne vide. */
+/** The contract's fields, from flat values: only those of the type, never an empty string. */
 function contractFields(values: FormValues): Omit<ConnectionInput, 'name' | 'type'> {
   const type = typeOf(values);
   const out: Record<string, unknown> = {};
@@ -814,7 +814,7 @@ function contractFields(values: FormValues): Omit<ConnectionInput, 'name' | 'typ
   return out;
 }
 
-/** Ce que la création envoie : la connexion, et le secret à créer d'abord s'il y en a un. */
+/** What creation sends: the connection, and the secret to create first if there is one. */
 export type ConnectionCreatePayload = {
   connection: ConnectionInput;
   secret?: { name: string; data: string; description?: string; labels: Record<string, string> };
@@ -825,7 +825,8 @@ export function toConnectionPayload(values: FormValues, projectId: string): Conn
   const connection: ConnectionInput = { name: text(values['name']), type, ...contractFields(values) };
   const oauth = isOAuth(values);
   const destinations = oauthDestinations(values);
-  // OAuth : le secret part au point de jeton (`lowcode-host`), le jeton obtenu à l'API (`lowcode-api-host`).
+  // OAuth: the secret goes to the token endpoint (`lowcode-host`), the obtained token to the API
+  // (`lowcode-api-host`).
   const destination = oauth ? destinations.token : formDestination(values);
   if (!usesSecret(values) || values['secretMode'] !== 'new' || !destination) return { connection };
   return {
@@ -845,8 +846,8 @@ export function toConnectionPayload(values: FormValues, projectId: string): Conn
 }
 
 /**
- * Définition : l'objet COMPLET édité (`toJsonPatch` compare à l'original) — les champs du type
- * remplacés, un champ vidé retiré (jamais mis à `''`), les champs serveur (`id`, `owner`…) gardés.
+ * Definition: the COMPLETE edited object (`toJsonPatch` compares with the original) — the type's fields
+ * replaced, a cleared field removed (never set to `''`), the server fields (`id`, `owner`…) kept.
  */
 const EDITABLE = [
   'description',

@@ -29,18 +29,18 @@ import {
 import type { JobType } from './types';
 
 /**
- * Briques partagées par l'assistant de création (`job-wizard.tsx`) et le détail d'un job
- * (`job-detail-page.tsx`, `job-type-summary.tsx`) : les catalogues des sélecteurs, les règles croisées
- * propres à un type, l'affichage d'une valeur de formulaire et le masque d'un secret.
+ * Building blocks shared by the creation wizard (`job-wizard.tsx`) and a job's detail
+ * (`job-detail-page.tsx`, `job-type-summary.tsx`): the selector catalogs, the cross rules
+ * specific to a type, the display of a form value and the mask of a secret.
  */
 
-/** Ce qu'affiche un secret : il se saisit, il ne se relit jamais (récapitulatif, Résumé). */
+/** What a secret displays: it is typed, it is never read back (recap, Summary). */
 export const SECRET_MASK = '••••••••';
 
 /**
- * Les catalogues des sélecteurs d'options (`JobTypeCatalogs`) : types d'instance, graphes low-code,
- * archives .zip de Bibliothèques (projet SAS). Les connexions relationnelles d'un job Sqoop se lisent à
- * part (`useSqoopConnections`), pour ce type seulement. `libraryOptions` alimente le champ Bibliothèques.
+ * The catalogs of the option selectors (`JobTypeCatalogs`): instance types, low-code graphs,
+ * .zip archives of Libraries (SAS project). The relational connections of a Sqoop job are read
+ * separately (`useSqoopConnections`), for that type only. `libraryOptions` feeds the Libraries field.
  */
 export function useJobCatalogs(
   tenantId: string,
@@ -53,7 +53,7 @@ export function useJobCatalogs(
   const instanceTypes = useQuery(instanceTypesQuery(tenantId));
   const graphList = useQuery({ ...graphsQuery(tenantId), enabled: graphs });
   const libraryList = useQuery({ ...librariesQuery(tenantId), enabled: libraries });
-  // Les fichiers déposés dans Bibliothèques : choisis par leur nom, envoyés par leur clé (FileLibrary.key).
+  // The files uploaded to Libraries: chosen by their name, sent by their key (FileLibrary.key).
   const libraryOptions: FieldOption[] = (libraryList.data ?? [])
     .filter((item): item is typeof item & { key: string } => Boolean(item.key))
     .map((item) => ({ value: item.key, label: item.filename ?? item.key }));
@@ -73,9 +73,9 @@ export function useJobCatalogs(
 }
 
 /**
- * Les connexions RELATIONNELLES du projet, en options du sélecteur « Connexion du projet » d'un job
- * Sqoop (ADR 0071). Demandées pour ce type seulement : un autre job n'appelle pas `/connections`.
- * Une liste refusée (403, 501) laisse le seul choix « aucune », l'ancienne syntaxe.
+ * The project's RELATIONAL connections, as options of the "Project connection" selector of a Sqoop
+ * job (ADR 0071). Requested for this type only: another job does not call `/connections`.
+ * A rejected list (403, 501) leaves only the "none" choice, the old syntax.
  */
 export function useSqoopConnections(tenantId: string, projectId: string, type: JobType): FieldOption[] {
   const connections = useQuery({
@@ -91,8 +91,8 @@ export function useSqoopConnections(tenantId: string, projectId: string, type: J
 }
 
 /**
- * Les sources des types de la sortie d'Hadoop (ADR 0105 : `hadoop-assess`, `hdfs-copy`, `iceberg-migration`,
- * `compare`) : connexions `http`, `hdfs` et `hive-metastore` du projet. Demandées pour ces types seulement.
+ * The sources of the Hadoop exit types (ADR 0105: `hadoop-assess`, `hdfs-copy`, `iceberg-migration`,
+ * `compare`): `http`, `hdfs` and `hive-metastore` connections of the project. Requested for these types only.
  */
 export function useAssessConnections(
   tenantId: string,
@@ -119,9 +119,9 @@ export function useAssessConnections(
 }
 
 /**
- * TOUTES les connexions du projet, choisies par leur nom (`name · type`) : `options.connections`, les
- * « Connexions réseau » du run (champ `dltConnections` à la création d'un job dlt, `networkConnections` à
- * l'édition de tout job). La requête est celle de la page des connexions et des références (`connectionsQuery`).
+ * ALL the project's connections, chosen by their name (`name · type`): `options.connections`, the
+ * run's "Network connections" (field `dltConnections` when creating a dlt job, `networkConnections` when
+ * editing any job). The query is that of the connections and references page (`connectionsQuery`).
  */
 export function useProjectConnections(tenantId: string, projectId: string, enabled = true): FieldOption[] {
   const connections = useQuery({ ...connectionsQuery(tenantId, projectId), enabled });
@@ -131,7 +131,7 @@ export function useProjectConnections(tenantId: string, projectId: string, enabl
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** Les refus d'un job Sqoop (connexion du projet ou `--connect`), traduits, rapportés à leur champ. */
+/** The refusals of a Sqoop job (project connection or `--connect`), translated, attached to their field. */
 export function sqoopIssues(t: TFunction, values: FormValues): { path: string; message: string }[] {
   return sqoopFormProblems(values).map(({ path, problem }) => ({
     path,
@@ -139,7 +139,7 @@ export function sqoopIssues(t: TFunction, values: FormValues): { path: string; m
   }));
 }
 
-/** Les refus d'un job beam (jar d'un pipeline Java, fichier ou module d'un pipeline Python), traduits. */
+/** The refusals of a beam job (jar of a Java pipeline, file or module of a Python pipeline), translated. */
 export function beamIssues(t: TFunction, values: FormValues): { path: string; message: string }[] {
   return beamFormProblems(values).map(({ path, problem }) => ({
     path,
@@ -147,7 +147,7 @@ export function beamIssues(t: TFunction, values: FormValues): { path: string; me
   }));
 }
 
-/** Une valeur de formulaire, lisible sur une ligne : libellé de l'option, liste, paires `clé=valeur`. */
+/** A form value, readable on one line: option label, list, `key=value` pairs. */
 export function displayValue(value: unknown, options: FieldOption[] | undefined): string {
   if (value === undefined || value === null) return '';
   if (Array.isArray(value))
@@ -165,7 +165,7 @@ export function displayValue(value: unknown, options: FieldOption[] | undefined)
   return options?.find((option) => option.value === text)?.label ?? text;
 }
 
-/** Copie de `value` où toute valeur rangée sous une clé secrète devient `SECRET_MASK`. */
+/** Copy of `value` where any value stored under a secret key becomes `SECRET_MASK`. */
 export function maskSecrets(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(maskSecrets);
   if (typeof value !== 'object' || value === null) return value;
@@ -179,13 +179,13 @@ export function maskSecrets(value: unknown): unknown {
   );
 }
 
-// --- connexions liées (ADR 0109) ----------------------------------------------
+// --- bound connections (ADR 0109) ---------------------------------------------
 
 /**
- * Les connexions du projet qu'un job peut LIER (bases, `http`, `s3`), en options du champ, et la liste
- * complète (règles croisées : connexion du projet, type, destination). Une seule requête, celle de la page
- * des connexions et des références (`connectionsQuery`) : nommer une connexion liée ne relit rien.
- * Une liste refusée (403, 501) laisse les liaisons en place sous leur identifiant ; le serveur juge.
+ * The project's connections a job can BIND (databases, `http`, `s3`), as field options, and the complete
+ * list (cross rules: project connection, type, destination). A single query, that of the connections and
+ * references page (`connectionsQuery`): naming a bound connection reads nothing again.
+ * A rejected list (403, 501) leaves the bindings in place under their id; the server judges.
  */
 export function useBindableConnections(
   tenantId: string,
@@ -204,7 +204,7 @@ export function useBindableConnections(
   };
 }
 
-/** Le champ « Connexions liées » : une ligne par liaison, connexion + rôle + préfixe. */
+/** The "Bound connections" field: one line per binding, connection + role + prefix. */
 export function connectionBindingsField(
   t: TFunction,
   connections: FieldOption[],
@@ -242,8 +242,8 @@ export function connectionBindingsField(
 }
 
 /**
- * Les refus des liaisons (`ConnectionBindingRules`), traduits, rapportés au champ : le premier seulement
- * (un champ n'affiche qu'un message), qui nomme la liaison par son rang.
+ * The refusals of the bindings (`ConnectionBindingRules`), translated, attached to the field: the first only
+ * (a field only displays one message), which names the binding by its rank.
  */
 export function bindingIssues(
   t: TFunction,
@@ -265,8 +265,8 @@ export function bindingIssues(
 }
 
 /**
- * Un 400 `JOB_INVALID` qui nomme une liaison (`connection_bindings[i]: …`) : rapporté au champ des liaisons,
- * avec le texte du serveur (il nomme le droit, le type ou la variable en cause).
+ * A 400 `JOB_INVALID` that names a binding (`connection_bindings[i]: …`): attached to the bindings field,
+ * with the server's text (it names the permission, type or variable at fault).
  */
 export function bindingServerErrors(error: ApiError): FieldErrors {
   if (error.status !== 400) return {};
@@ -280,7 +280,7 @@ export function bindingServerErrors(error: ApiError): FieldErrors {
   return text ? { [BINDINGS_KEY]: text } : {};
 }
 
-/** La convention `errors` du corps d'erreur (`{field, message}[]`), à défaut de niveau champ au contrat. */
+/** The `errors` convention of the error body (`{field, message}[]`), for lack of a field level in the contract. */
 export function listedFieldErrors(error: ApiError): FieldErrors {
   const body = (typeof error.body === 'object' && error.body !== null ? error.body : {}) as {
     errors?: unknown;
@@ -293,7 +293,7 @@ export function listedFieldErrors(error: ApiError): FieldErrors {
   );
 }
 
-/** Une liaison sur une ligne (récapitulatif de l'assistant) : connexion, rôle, préfixe. */
+/** A binding on one line (wizard recap): connection, role, prefix. */
 export function bindingsText(t: TFunction, values: FormValues, connections: FieldOption[]): string {
   return (encodeBindings(values[BINDINGS_KEY]) ?? [])
     .map((binding) => {

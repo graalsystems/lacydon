@@ -32,18 +32,19 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Le modèle d'un run {@code kafka-mirror} (ADR 0105, lot H10), au LANCEMENT : les deux flux relus (droits vérifiés à
- * l'écriture du job : lecture de la source, écriture de la cible), la configuration de MirrorMaker 2 en lignes
- * {@code clé=valeur} déjà validées, les clusters SASL (mécanisme, utilisateur, NOM du secret du job qui porte le mot de
- * passe — la configuration JAAS est écrite par le run depuis son environnement, jamais ici ; le mot de passe scellé d'un
- * flux externe est un secret du locataire que le job peut citer dans {@code secrets}), et les brokers EXTERNES à ouvrir
- * dans l'egress du run. Sujets répliqués sous le même nom ({@code IdentityReplicationPolicy}) : c'est une migration.
+ * The model of a {@code kafka-mirror} run (ADR 0105, lot H10), at LAUNCH: the two streams re-read
+ * (permissions checked when the job was written: read on the source, write on the target), the MirrorMaker 2
+ * configuration as already validated {@code key=value} lines, the SASL clusters (mechanism, user, NAME of the
+ * job secret that carries the password — the JAAS configuration is written by the run from its environment,
+ * never here; the sealed password of an external stream is a tenant secret that the job can cite in {@code
+ * secrets}), and the EXTERNAL brokers to open in the run's egress. Topics replicated under the same name
+ * ({@code IdentityReplicationPolicy}): this is a migration.
  *
- * <p>Un flux GÉRÉ n'entre pas dans ces destinations : il vit dans le namespace d'exécution ({@code <svc>.graal-run.svc}),
- * que la règle des connexions refuse à juste titre ({@code RunConnections#namespaceRules} : 400
- * {@code RUN_CONNECTION_INVALID}, mesuré sur dev le 2026-11-05), et il porte déjà ses propres NetworkPolicy — entrée
- * depuis les runs de SON locataire, sortie de ces runs vers lui ({@code stream.network-policy-clients.yaml.ftl},
- * {@code KubernetesStreamSchedulerAdapter}).</p>
+ * <p>A MANAGED stream does not enter these destinations: it lives in the execution namespace ({@code
+ * <svc>.graal-run.svc}), which the connection rule rightly refuses ({@code RunConnections#namespaceRules}: 400
+ * {@code RUN_CONNECTION_INVALID}, measured on dev on 2026-11-05), and it already has its own NetworkPolicies
+ * — ingress from the runs of ITS tenant, egress from those runs to it ({@code
+ * stream.network-policy-clients.yaml.ftl}, {@code KubernetesStreamSchedulerAdapter}).</p>
  */
 @Component
 public class KafkaMirrorSources {
@@ -79,11 +80,11 @@ public class KafkaMirrorSources {
     static Map<String, Object> build(KafkaMirrorOptions options, Stream source, Stream target) {
         List<String> lines = new ArrayList<>(List.of("clusters=source, target",
                 "source->target.enabled=true", "target->source.enabled=false",
-                // `\` est un échappement dans un .properties : doublé, l'expression arrive intacte à MirrorMaker 2.
+                // `\` is an escape in a .properties file: doubled, the expression reaches MirrorMaker 2 intact.
                 "source->target.topics=" + String.join("|", KafkaMirror.topics(options.getTopics())).replace("\\", "\\\\"),
                 "replication.policy.class=org.apache.kafka.connect.mirror.IdentityReplicationPolicy",
                 "sync.topic.acls.enabled=false", "emit.heartbeats.enabled=true", "emit.checkpoints.enabled=true",
-                // un flux géré a UN nœud : facteur 1 pour les sujets internes de MirrorMaker 2 et ceux qu'il crée.
+                // a managed stream has ONE node: factor 1 for MirrorMaker 2's internal topics and those it creates.
                 "replication.factor=1", "checkpoints.topic.replication.factor=1", "heartbeats.topic.replication.factor=1",
                 "offset-syncs.topic.replication.factor=1", "offset.storage.replication.factor=1",
                 "status.storage.replication.factor=1", "config.storage.replication.factor=1"));
@@ -141,7 +142,7 @@ public class KafkaMirrorSources {
         }
     }
 
-    /** Les brokers à ouvrir dans l'egress du run ({@code hôte:port}), vide pour un autre job. */
+    /** The brokers to open in the run's egress ({@code host:port}), empty for another job. */
     @SuppressWarnings("unchecked")
     static List<String> destinations(Map<String, Object> root) {
         return root.get(MODEL) instanceof Map<?, ?> m && m.get("destinations") instanceof List<?> l ? (List<String>) l : List.of();

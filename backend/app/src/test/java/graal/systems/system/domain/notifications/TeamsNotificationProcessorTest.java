@@ -37,8 +37,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le canal Teams (lot L5, 2026-10-21) : la carte part sur l'URL du secret du locataire, et l'URL (son chemin
- * est le secret) n'apparaît dans AUCUN journal, ni au succès ni à l'échec.
+ * The Teams channel (lot L5, 2026-10-21): the card goes to the URL of the tenant's secret, and the URL (its path
+ * is the secret) appears in NO log, neither on success nor on failure.
  */
 class TeamsNotificationProcessorTest {
 
@@ -95,13 +95,13 @@ class TeamsNotificationProcessorTest {
     private static TeamsNotification teams() {
         TeamsNotification t = new TeamsNotification();
         t.setSecret("sec-1");
-        t.setTitle("Alerte nightly");
+        t.setTitle("Alert nightly");
         return t;
     }
 
     private static Map<String, Object> payload() {
         return Map.of("event", "sla.late", "tenant_id", "t1", "project_id", "p1", "job_id", "j1", "status", "late",
-                "detail", "dernier succès il y a 7200 s", "url", "https://app.test/jobs/j1");
+                "detail", "last success 7200 s ago", "url", "https://app.test/jobs/j1");
     }
 
     private void assertNoLeak() {
@@ -112,21 +112,21 @@ class TeamsNotificationProcessorTest {
     }
 
     @Test
-    @DisplayName("succès : la carte adaptative part sur l'URL du secret, rien de l'URL dans les journaux")
+    @DisplayName("success: the adaptive card is sent to the URL of the secret, nothing of the URL in the logs")
     void sends() {
         Tenant tenant = new Tenant();
         tenant.setId("t1");
         processor(this.url(), true).onAlert(teams(), tenant, payload());
         assertThat(this.paths).hasSize(1);
         assertThat(this.paths.get(0)).contains("/webhook/" + TOKEN);
-        assertThat(this.bodies.get(0)).contains("AdaptiveCard").contains("Alerte nightly").contains("dernier succès il y a 7200 s")
+        assertThat(this.bodies.get(0)).contains("AdaptiveCard").contains("Alert nightly").contains("last success 7200 s ago")
                 .doesNotContain(TOKEN);
         assertThat(this.logs.list).isNotEmpty();
         assertNoLeak();
     }
 
     @Test
-    @DisplayName("l'URL peut être stockée en base64 dans le secret")
+    @DisplayName("the URL may be stored base64-encoded in the secret")
     void base64Secret() {
         Tenant tenant = new Tenant();
         tenant.setId("t1");
@@ -137,7 +137,7 @@ class TeamsNotificationProcessorTest {
     }
 
     @Test
-    @DisplayName("échec HTTP ou réseau : journal sans l'URL ni le message de l'exception")
+    @DisplayName("HTTP or network failure: log without the URL or the exception message")
     void failureDoesNotLeak() {
         Tenant tenant = new Tenant();
         tenant.setId("t1");
@@ -152,7 +152,7 @@ class TeamsNotificationProcessorTest {
     }
 
     @Test
-    @DisplayName("sans allow-private-networks, une adresse locale et http sont refusés : rien n'est posté")
+    @DisplayName("without allow-private-networks, a local address and http are refused: nothing is posted")
     void privateAddressRefused() {
         Tenant tenant = new Tenant();
         tenant.setId("t1");
@@ -162,7 +162,7 @@ class TeamsNotificationProcessorTest {
     }
 
     @Test
-    @DisplayName("la carte ne contient aucun secret, seulement le contenu de l'alerte")
+    @DisplayName("the card contains no secret, only the content of the alert")
     void cardHasNoSecret() throws Exception {
         String json = tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(TeamsNotificationProcessor.card(teams(), payload()));
         assertThat(json).contains("Action.OpenUrl").doesNotContain("sec-1").doesNotContain(TOKEN);

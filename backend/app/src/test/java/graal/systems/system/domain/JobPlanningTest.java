@@ -29,30 +29,30 @@ class JobPlanningTest {
     }
 
     @Test
-    @DisplayName("l'échéance suivante est STRICTEMENT après l'instant donné")
-    void strictementApres() {
+    @DisplayName("the next occurrence is STRICTLY after the given instant")
+    void strictlyAfter() {
         Instant pile = Instant.parse("2026-09-30T10:05:00Z");
         assertThat(JobPlanning.nextFire("*/5 * * * *", "UTC", pile)).contains(Instant.parse("2026-09-30T10:10:00Z"));
         assertThat(JobPlanning.nextFire("*/5 * * * *", "UTC", pile.minusSeconds(1))).contains(pile);
     }
 
     @Test
-    @DisplayName("le fuseau du job est respecté : 03:00 à Paris, c'est 01:00 UTC en été")
-    void fuseau() {
-        Instant apres = Instant.parse("2026-07-01T00:00:00Z");
-        assertThat(JobPlanning.nextFire("0 3 * * *", "Europe/Paris", apres)).contains(Instant.parse("2026-07-01T01:00:00Z"));
+    @DisplayName("the job's time zone is respected: 03:00 in Paris is 01:00 UTC in summer")
+    void timeZone() {
+        Instant after = Instant.parse("2026-07-01T00:00:00Z");
+        assertThat(JobPlanning.nextFire("0 3 * * *", "Europe/Paris", after)).contains(Instant.parse("2026-07-01T01:00:00Z"));
     }
 
     @Test
-    @DisplayName("aucun rattrapage : après une nuit d'arrêt, UNE échéance, puis la suivante depuis maintenant")
-    void aucunRattrapage() {
-        Instant reveil = Instant.parse("2026-09-30T08:00:30Z");
-        // Un job « toutes les minutes » arrêté depuis 22:00 : la prochaine est 08:01, pas 22:01.
-        assertThat(JobPlanning.nextFire("* * * * *", "UTC", reveil)).contains(Instant.parse("2026-09-30T08:01:00Z"));
+    @DisplayName("no backfill: after a night of downtime, ONE occurrence, then the next one from now")
+    void noCatchUp() {
+        Instant wakeUp = Instant.parse("2026-09-30T08:00:30Z");
+        // An "every minute" job stopped since 22:00: the next one is 08:01, not 22:01.
+        assertThat(JobPlanning.nextFire("* * * * *", "UTC", wakeUp)).contains(Instant.parse("2026-09-30T08:01:00Z"));
     }
 
     @Test
-    @DisplayName("un job planifié par cron donne une ligne portant sa prochaine échéance et sa cible")
+    @DisplayName("a cron-scheduled job yields a row carrying its next occurrence and its target")
     void planCron() {
         Optional<PlannedJob> plan = JobPlanning.plan("energie-demo", job("0 * * * *", "UTC"), Instant.parse("2026-09-30T10:15:00Z"));
         assertThat(plan).hasValueSatisfying(p -> {
@@ -65,7 +65,7 @@ class JobPlanningTest {
     }
 
     @Test
-    @DisplayName("un job qui n'est pas planifié par cron n'a pas de ligne (un PATCH qui retire le cron l'efface)")
+    @DisplayName("a job that is not cron-scheduled has no row (a PATCH that removes the cron erases it)")
     void planRunOnce() {
         Job job = new Job();
         job.setId("job-2");

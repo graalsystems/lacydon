@@ -15,13 +15,13 @@ import {
 } from './audit-actions-api';
 
 /**
- * Barre de filtres SERVEUR du journal d'audit, posée dans l'emplacement `serverFilters` de
- * `ResourceListPage` (les `filters` du pattern filtrent en mémoire la page chargée, or ceux-ci
- * partent dans la requête : `GET /audit/actions?actor=…&kind=…&result=…`). L'état reste à
- * l'écran ; composée uniquement de primitives `components/ui`.
+ * SERVER-side filter bar of the audit log, placed in the `serverFilters` slot of
+ * `ResourceListPage` (the pattern's `filters` filter the loaded page in memory, whereas these
+ * go into the request: `GET /audit/actions?actor=…&kind=…&result=…`). The state stays in
+ * the screen; composed only of `components/ui` primitives.
  *
- * La période est convertie en instant au moment où on la CHOISIT (`from`), pas à chaque rendu :
- * sinon la clé de requête changerait à chaque seconde.
+ * The period is converted to an instant at the time it is CHOSEN (`from`), not at each render:
+ * otherwise the query key would change every second.
  */
 const ALL = 'all';
 
@@ -33,7 +33,7 @@ export function AuditActionFiltersBar({
   onChange: (values: AuditFilterValues) => void;
 }) {
   const { t } = useTranslation();
-  // Les champs libres s'appliquent à la validation (Entrée ou perte de focus), pas à chaque frappe.
+  // Free-text fields apply on validation (Enter or loss of focus), not at each keystroke.
   const [draft, setDraft] = useState({
     action: values.action,
     project: values.project,

@@ -27,8 +27,9 @@ import reactor.core.publisher.Mono;
 import static graal.systems.system.api.Constants.DATA_ERROR;
 
 /**
- * {@code POST /projects/{project_id}/imports/oozie} (ADR 0105, lot H5). 200 : essai à blanc, ou rien de créé ; 201 : au
- * moins un job ou le workflow créé. Le projet se lit d'abord (absent : 404) ; le droit d'écrire, avant le corps.
+ * {@code POST /projects/{project_id}/imports/oozie} (ADR 0105, lot H5). 200: dry run, or nothing created;
+ * 201: at least one job or the workflow created. The project is read first (absent: 404); the write
+ * permission, before the body.
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))

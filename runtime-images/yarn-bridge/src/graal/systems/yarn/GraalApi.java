@@ -15,10 +15,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 /**
- * Les appels du pont à graal-api, sous {@code /yarn/v1/**} (hors contrat {@code /api/v1}, comme
- * {@code /iceberg/**}). Chaque appel porte le jeton de pont de L'UTILISATEUR ({@code Authorization:
- * GraalYarn <jeton>}) : graal-api le vérifie et agit sous l'identité qu'il nomme, avec ses seules
- * affectations. Le pont n'a AUCUN identifiant à lui vers graal-api, ni aucun droit Kubernetes.
+ * The bridge’s calls to graal-api, under {@code /yarn/v1/**} (outside the {@code /api/v1} contract, like
+ * {@code /iceberg/**}). Each call carries the bridge token of THE USER ({@code Authorization:
+ * GraalYarn <token>}): graal-api verifies it and acts under the identity it names, with that identity’s
+ * assignments only. The bridge has NO credential of its own towards graal-api, nor any Kubernetes permission.
  */
 public final class GraalApi {
 
@@ -32,7 +32,7 @@ public final class GraalApi {
         this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     }
 
-    /** Une réponse : le code HTTP et le corps JSON (ou null). */
+    /** A response: the HTTP code and the JSON body (or null). */
     public static final class Reply {
         public final int status;
         public final JsonNode body;
@@ -54,7 +54,7 @@ public final class GraalApi {
         return send(token, null, method, path, body);
     }
 
-    /** {@code nmToken} non nul : appel au nom d'UNE application (jeton HMAC de l'application), sans jeton client. */
+    /** {@code nmToken} non-null: call on behalf of ONE application (application HMAC token), without a client token. */
     private Reply send(String token, String nmToken, String method, String path, JsonNode body) throws IOException {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(this.base + path))
                 .timeout(Duration.ofSeconds(30))
@@ -83,7 +83,7 @@ public final class GraalApi {
             return new Reply(r.statusCode(), n);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IOException("appel à graal-api interrompu", e);
+            throw new IOException("call to graal-api interrupted", e);
         }
     }
 
@@ -99,7 +99,7 @@ public final class GraalApi {
         return send(token, "GET", "/yarn/v1/applications", null);
     }
 
-    /** Mode réparti : un pod de plus par conteneur demandé par l'ApplicationMaster (ADR 0054, phase 2). */
+    /** Distributed mode: one more pod per container requested by the ApplicationMaster (ADR 0054, phase 2). */
     public Reply containers(String nmToken, String applicationId, ObjectNode body) throws IOException {
         return send(null, nmToken, "POST", "/yarn/v1/applications/" + URLEncoder.encode(applicationId, StandardCharsets.UTF_8)
                 + "/containers", body);

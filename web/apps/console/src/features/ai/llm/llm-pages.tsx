@@ -73,11 +73,11 @@ import {
 import { EntityRef } from '@/features/references/entity-ref';
 
 /**
- * Passerelle LLM (lot L08, ADR 0080 §2–3) : Administration → « Passerelle LLM ». Trois onglets —
- * Modèles (fournisseurs compatibles OpenAI et alias de modèles, test de connexion), Budgets (par
- * projet, avec la consommation de la fenêtre courante), Journal des appels (métadonnées seulement).
- * Tout exige `/llm/admin` sur le locataire, comme le backend ; un membre sans ce droit voit l'état
- * « accès refusé » de la page, pas un onglet à moitié vide.
+ * LLM gateway (lot L08, ADR 0080 §2–3): Administration → "LLM gateway". Three tabs —
+ * Models (OpenAI-compatible providers and model aliases, connection test), Budgets (per
+ * project, with the consumption of the current window), Call log (metadata only).
+ * Everything requires `/llm/admin` on the tenant, like the backend; a member without this permission sees the
+ * page's "access denied" state, not a half-empty tab.
  */
 const guard = (tenantId: string) => ({
   permission: '/llm/admin',
@@ -262,8 +262,8 @@ function ModelsTab({ tenantId }: { tenantId: string }) {
 type BudgetRow = { projectId: string; name: string; view: LlmBudgetView | undefined; written: boolean };
 
 /**
- * Budgets : un par projet. `GET /llm/budgets` ne rend que ceux qui sont ÉCRITS ; la vue de chaque
- * projet (`GET /llm/budgets/{id}`) donne le défaut de la plateforme et la consommation de la fenêtre.
+ * Budgets: one per project. `GET /llm/budgets` only returns those that are WRITTEN; the view of each
+ * project (`GET /llm/budgets/{id}`) gives the platform default and the consumption of the window.
  */
 function BudgetsTab({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
@@ -355,13 +355,13 @@ type Since = (typeof SINCE)[number];
 const sinceIso = (since: Since, now: Date) =>
   new Date(now.getTime() - { '1d': 1, '7d': 7, '30d': 30 }[since] * 86_400_000).toISOString();
 
-/** Journal des appels : modèle, jetons, latence, statut, éléments masqués, appelant — jamais de contenu. */
+/** Call log: model, tokens, latency, status, masked items, caller — never content. */
 export function UsagesTab({ tenantId, projectId }: { tenantId: string; projectId?: string }) {
   const { t } = useTranslation();
   const projects = useQuery(projectsQuery(tenantId));
   const [project, setProject] = useState<string>(projectId ?? 'all');
   const [since, setSince] = useState<Since>('7d');
-  // L'instant de référence est figé au choix de la période : la clé de cache ne bouge pas à chaque rendu.
+  // The reference instant is frozen when the period is chosen: the cache key does not move on each render.
   const [anchor] = useState(() => new Date());
   const filter = useMemo(
     () => ({
@@ -518,7 +518,7 @@ export function UsagesTab({ tenantId, projectId }: { tenantId: string; projectId
   );
 }
 
-// --- fournisseurs -----------------------------------------------------------------------------
+// --- suppliers -----------------------------------------------------------------------------
 
 export function ProviderCreatePage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
@@ -731,7 +731,7 @@ export function ProviderDetailPage({
   );
 }
 
-// --- modèles ----------------------------------------------------------------------------------
+// --- models -----------------------------------------------------------------------------------
 
 export function ModelCreatePage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
@@ -885,7 +885,7 @@ export function ModelDetailPage({
   );
 }
 
-// --- budget d'un projet -----------------------------------------------------------------------
+// --- project budget ---------------------------------------------------------------------------
 
 export function BudgetDetailPage({
   tenantId,
@@ -906,7 +906,7 @@ export function BudgetDetailPage({
   const view = budget.data;
   const used = view?.consumption?.used ?? 0;
   const reserved = view?.consumption?.reserved ?? 0;
-  // Pas de query dans un `to` de lien (TanStack la prendrait pour du chemin) : retour sur la passerelle.
+  // No query in a link's `to` (TanStack would take it for path): back to the gateway.
   const backTo = aiHref.llm(tenantId);
   const tabs: DetailTab[] = [
     {
@@ -968,7 +968,7 @@ export function BudgetDetailPage({
               toPayload={toBudgetPayload}
               submitLabel={t('ai.llm.budgets.save')}
               onCreate={async (payload) => {
-                // PUT au contrat (créer ou remplacer le budget écrit) : l'objet n'a que ces trois champs.
+                // PUT in the contract (create or replace the written budget): the object only has these three fields.
                 await saveLlmBudget(projectId, payload as LlmBudgetInput);
                 toast.success(t('ai.llm.budgets.saved', { project: name }));
                 await Promise.all([
@@ -1021,13 +1021,13 @@ export function BudgetDetailPage({
   );
 }
 
-/** Toast d'échec traduit pour les gestes sans formulaire (révocation, test). */
+/** Translated failure toast for actions without a form (revocation, test). */
 export const llmFailure = aiProblemText;
 
-/** Garde des gestes de la passerelle, exportée pour la navigation. */
+/** Guard of the gateway actions, exported for navigation. */
 export const llmGuard = guard;
 
-/** `Can` sur le droit d'administration de la passerelle (bouton « Nouvelle clé » d'un projet). */
+/** `Can` on the gateway administration permission ("New key" button of a project). */
 export function CanAdminLlm({ projectId, children }: { projectId: string; children: React.ReactElement }) {
   return (
     <Can permission="/llm/admin" resource={{ type: 'project', id: projectId }} mode="disable">

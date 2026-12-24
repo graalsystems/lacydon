@@ -1,21 +1,21 @@
-# Porte J4 — un vrai job Python sur `graal-run`, en PodSecurity `restricted`.
+# Gate J4 — a real Python job on `graal-run`, in `restricted` PodSecurity.
 #
-# ── CE QUE CE FICHIER PROUVE, ET CE QU'IL NE PROUVE PAS ───────────────────────
-# Il prouve que le CHEMIN d'exécution tient : l'identité `graal-api` a le droit
-# de créer un Job dans `graal-run` (Role `graal-scheduler`), l'image de runtime
-# `graal-runtime/python` tourne sans root, sans capacité et avec un rootfs en
-# lecture seule, et le pod est ADMIS par PSA `restricted`.
+# ── WHAT THIS FILE PROVES, AND WHAT IT DOES NOT ───────────────────────────────
+# It proves that the execution PATH holds: the `graal-api` identity has the permission
+# to create a Job in `graal-run` (Role `graal-scheduler`), the runtime image
+# `graal-runtime/python` runs without root, without capabilities and with a read-only
+# rootfs, and the pod is ADMITTED by PSA `restricted`.
 #
-# Il ne prouve PAS que le scheduler de graal-api sait l'écrire : le gabarit
-# `backend/system/extensions/kubernetes-scheduler/.../job.yaml.ftl` ne pose
-# AUCUN securityContext et demande `serviceAccountName: ${job.id}-sa`, un compte
-# de service par job que le Role `graal-scheduler` interdit de créer. Tel quel,
-# un job produit par le backend serait refusé deux fois. C'est le correctif S2/S4
-# du périmètre backend (macro securityContext + `TemplateComplianceTest`).
+# It does NOT prove that the graal-api scheduler knows how to write it: the template
+# `backend/system/extensions/kubernetes-scheduler/.../job.yaml.ftl` sets
+# NO securityContext and asks for `serviceAccountName: ${job.id}-sa`, a per-job
+# service account that the `graal-scheduler` Role forbids creating. As is,
+# a job produced by the backend would be refused twice. This is fix S2/S4
+# of the backend scope (securityContext macro + `TemplateComplianceTest`).
 #
-# Le job est créé AVEC LE KUBECONFIG DU SERVICEACCOUNT `graal-api`
-# (dev/k3d/graal-api.kubeconfig), pas avec l'admin du cluster : sinon on ne
-# vérifierait que PSA, jamais le RBAC.
+# The job is created WITH THE KUBECONFIG OF THE `graal-api` SERVICEACCOUNT
+# (dev/k3d/graal-api.kubeconfig), not with the cluster admin: otherwise only PSA
+# would be verified, never RBAC.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -35,8 +35,8 @@ spec:
         pod_type: main
         type: python
     spec:
-      # SA posé par la plateforme (platform/graal-runtime), jeton NON monté :
-      # un espace de travail exécute du code d'utilisateur.
+      # SA set up by the platform (platform/graal-runtime), token NOT mounted:
+      # a workspace runs user code.
       serviceAccountName: graal-runner
       automountServiceAccountToken: false
       restartPolicy: Never
@@ -57,8 +57,8 @@ spec:
               import os, platform, sys, tempfile
               import pandas as pd
               df = pd.DataFrame({"n": [1, 2, 3]})
-              # Une écriture réelle : le rootfs est en lecture seule, seul
-              # /tmp (emptyDir) doit accepter l'octet.
+              # A real write: the rootfs is read-only, only
+              # /tmp (emptyDir) must accept the byte.
               p = os.path.join(tempfile.gettempdir(), "check.csv")
               df.to_csv(p, index=False)
               assert open(p).read().splitlines()[0] == "n"

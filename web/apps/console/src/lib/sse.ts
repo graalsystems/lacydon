@@ -2,17 +2,17 @@
 import { ApiError, getAccessToken, getCurrentTenant, parseRetryAfter } from '@graal/api';
 
 /**
- * Flux SSE lus par `fetch` (ReadableStream). `EventSource` ne pose AUCUN en-tête : ni
- * `Authorization`, ni `X-Tenant` ; on lit donc la réponse soi-même, avec les deux en-têtes du
- * mutator, et on la découpe selon la grammaire du W3C (« Server-sent events », § 9.2) : lignes
- * terminées par LF, CR ou CRLF ; ligne vide = fin d'un événement ; `:` en tête = commentaire ;
- * `champ: valeur` (un seul espace retiré) ; plusieurs `data` se joignent par LF.
+ * SSE streams read by `fetch` (ReadableStream). `EventSource` sets NO header: neither
+ * `Authorization`, nor `X-Tenant`; so we read the response ourselves, with the two headers of the
+ * mutator, and split it according to the W3C grammar ("Server-sent events", § 9.2): lines
+ * ended by LF, CR or CRLF; empty line = end of an event; leading `:` = comment;
+ * `field: value` (a single space removed); several `data` are joined with LF.
  */
 export type SseMessage = { event: string; data: string; id?: string };
 
 /**
- * Analyseur incrémental : on lui passe les morceaux de texte DANS L'ORDRE, tels que le réseau les
- * découpe (une ligne, un événement, voire un CRLF, peuvent être coupés en deux).
+ * Incremental parser: it is given the pieces of text IN ORDER, as the network splits
+ * them (a line, an event, even a CRLF, can be cut in two).
  */
 export function createSseParser(onMessage: (message: SseMessage) => void): (chunk: string) => void {
   let buffer = '';
@@ -31,7 +31,7 @@ export function createSseParser(onMessage: (message: SseMessage) => void): (chun
 
   const line = (text: string) => {
     if (text === '') return dispatch();
-    if (text.startsWith(':')) return; // commentaire : `connected`, `keep-alive`
+    if (text.startsWith(':')) return; // comment : `connected`, `keep-alive`
     const colon = text.indexOf(':');
     const field = colon < 0 ? text : text.slice(0, colon);
     let value = colon < 0 ? '' : text.slice(colon + 1);
@@ -39,12 +39,12 @@ export function createSseParser(onMessage: (message: SseMessage) => void): (chun
     if (field === 'event') event = value;
     else if (field === 'data') data.push(value);
     else if (field === 'id' && !value.includes('\0')) id = value;
-    // `retry` et les champs inconnus sont ignorés : la reconnexion est décidée par la console.
+    // `retry` and unknown fields are ignored: reconnection is decided by the console.
   };
 
   return (chunk: string) => {
     let text = chunk;
-    // Un CR en fin de morceau précédent suivi d'un LF ici : c'est UN seul saut de ligne (CRLF).
+    // A CR at the end of the previous piece followed by an LF here: it is ONE single line break (CRLF).
     if (pendingCr && text.startsWith('\n')) text = text.slice(1);
     pendingCr = false;
     buffer += text;
@@ -64,9 +64,9 @@ export function createSseParser(onMessage: (message: SseMessage) => void): (chun
 }
 
 /**
- * Ouvre un flux et rend la main QUAND IL SE FERME (fin normale : le serveur a coupé). Lève une
- * `ApiError` si la réponse n'est pas un 2xx (403 sans droit, 429 trop de flux, 501 fonction
- * coupée…), et l'erreur d'annulation quand `signal` est déclenché.
+ * Opens a stream and returns WHEN IT CLOSES (normal end: the server cut). Throws an
+ * `ApiError` if the response is not a 2xx (403 without permission, 429 too many streams, 501 disabled
+ * feature…), and the abort error when `signal` is triggered.
  */
 export async function openSse({
   url,
@@ -102,7 +102,7 @@ export async function openSse({
     try {
       body = text ? (JSON.parse(text) as unknown) : undefined;
     } catch {
-      // corps non JSON : gardé tel quel
+      // non-JSON body: kept as is
     }
     throw new ApiError(
       response.status,
@@ -111,7 +111,7 @@ export async function openSse({
       parseRetryAfter(response.headers.get('Retry-After')),
     );
   }
-  if (!response.body) throw new ApiError(response.status, undefined, 'SSE sans corps');
+  if (!response.body) throw new ApiError(response.status, undefined, 'SSE without body');
   onOpen?.();
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -128,9 +128,9 @@ export async function openSse({
   }
 }
 
-/** Délai avant la n-ième reconnexion : 2 s, 4 s, 8 s… plafonné à 30 s. */
+/** Delay before the n-th reconnection: 2 s, 4 s, 8 s… capped at 30 s. */
 export const reconnectDelay = (attempt: number) => Math.min(30_000, 2_000 * 2 ** Math.max(0, attempt));
 
-/** Un refus qui ne changera pas en réessayant : pas de reconnexion, l'écran reste en interrogation. */
+/** A refusal that will not change on retry: no reconnection, the screen stays on polling. */
 export const isTerminalStreamError = (error: unknown) =>
   error instanceof ApiError && [400, 403, 404, 501].includes(error.status);

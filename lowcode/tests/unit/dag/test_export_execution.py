@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Export complet EXÉCUTÉ (lot L07, §9, F2.2) : l'archive Pandas (et PySpark) d'un DAG de
-référence local est extraite comme dans `/workspace` d'un pod, puis `python src/code.py` tourne
-dans un sous-processus (`cwd` = racine de l'archive).
+"""Complete export EXECUTED (lot L07, §9, F2.2): the Pandas (and PySpark) archive of a local
+reference DAG is extracted as in a pod's `/workspace`, then `python src/code.py` runs
+in a subprocess (`cwd` = root of the archive).
 
-DAG : lecture CSV → filtre → contrôles qualité (`expect`) → renommage → écritures Parquet ET JSON.
-On vérifie les sorties, la ligne `GRAAL_QUALITY_REPORT` et la ligne `GRAAL_OPENLINEAGE` (lignage
-colonne exact), puis qu'un contrôle `error` en échec fait échouer le run APRÈS le rapport.
+DAG: CSV read → filter → quality checks (`expect`) → rename → Parquet AND JSON writes.
+We check the outputs, the `GRAAL_QUALITY_REPORT` line and the `GRAAL_OPENLINEAGE` line (exact
+column lineage), then that a failing `error` check makes the run fail AFTER the report.
 
-PySpark : marqué, sauté sans `pyspark` ou sans java (`uv run --group spark pytest …`, avec
-`JAVA_HOME=$HOME/.local/opt/jdk-17` : il passe sur le poste, mesuré le 2026-10-10).
+PySpark: marked, skipped without `pyspark` or without java (`uv run --group spark pytest …`, with
+`JAVA_HOME=$HOME/.local/opt/jdk-17`: it passes on the workstation, measured on 2026-10-10).
 """
 
 import csv
@@ -33,9 +33,9 @@ JDK = Path(os.environ.get("GRAAL_LOWCODE_JDK", Path.home() / ".local/opt/jdk-17"
 
 def spark_ready():
     if importlib.util.find_spec("pyspark") is None:
-        return "pyspark absent : uv run --group spark pytest"
+        return "pyspark missing: uv run --group spark pytest"
     if not (JDK / "bin" / "java").exists() and shutil.which("java") is None:
-        return "pas de java (JAVA_HOME=$HOME/.local/opt/jdk-17)"
+        return "no java (JAVA_HOME=$HOME/.local/opt/jdk-17)"
     return None
 
 
@@ -51,7 +51,7 @@ def reference_dag(folder: Path, severity: str = "error", minimum: int = 0) -> di
         "id": "export-reference",
         "tasks": [
             {
-                "id": "lecture",
+                "id": "read",
                 "type": "read",
                 "params": {
                     "type": "file",
@@ -59,27 +59,27 @@ def reference_dag(folder: Path, severity: str = "error", minimum: int = 0) -> di
                     "object": {
                         "type": "csv",
                         "header": True,
-                        "path": str(folder / "entree"),
+                        "path": str(folder / "input"),
                     },
                 },
             },
             {
-                "id": "filtre",
+                "id": "filter",
                 "type": "filter",
-                "dependency": ["lecture"],
-                "params": {"type": "greater", "left": "prix", "right": "5"},
+                "dependency": ["read"],
+                "params": {"type": "greater", "left": "price", "right": "5"},
             },
             {
-                "id": "qualite",
+                "id": "quality",
                 "type": "expect",
-                "dependency": ["filtre"],
+                "dependency": ["filter"],
                 "params": {
                     "checks": [
                         {"check": "not_null", "column": "ville"},
                         {"check": "unique", "columns": ["id"]},
                         {
                             "check": "between",
-                            "column": "prix",
+                            "column": "price",
                             "min": minimum,
                             "max": 100,
                         },
@@ -100,29 +100,29 @@ def reference_dag(folder: Path, severity: str = "error", minimum: int = 0) -> di
                 },
             },  # fmt: skip
             {
-                "id": "renommage",
+                "id": "rename",
                 "type": "rename",
-                "dependency": ["qualite"],
-                "params": {"old_name": "prix", "new_name": "prix_ttc"},
+                "dependency": ["quality"],
+                "params": {"old_name": "price", "new_name": "price_ttc"},
             },
             {
                 "id": "parquet",
                 "type": "write",
-                "dependency": ["renommage"],
+                "dependency": ["rename"],
                 "params": {
                     "type": "file",
                     "connector": {"type": "local"},
-                    "object": {"type": "parquet", "path": str(folder / "sortie")},
+                    "object": {"type": "parquet", "path": str(folder / "output")},
                 },
             },
             {
                 "id": "json",
                 "type": "write",
-                "dependency": ["renommage"],
+                "dependency": ["rename"],
                 "params": {
                     "type": "file",
                     "connector": {"type": "local"},
-                    "object": {"type": "json", "path": str(folder / "sortie")},
+                    "object": {"type": "json", "path": str(folder / "output")},
                 },
             },
         ],
@@ -130,9 +130,9 @@ def reference_dag(folder: Path, severity: str = "error", minimum: int = 0) -> di
 
 
 def write_input(folder: Path):
-    with (folder / "entree.csv").open("w", newline="", encoding="utf-8") as handle:
+    with (folder / "input.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["id", "ville", "prix"])
+        writer.writerow(["id", "ville", "price"])
         writer.writerow(["1", "Nice", "10"])
         writer.writerow(["2", "Toulon", "20"])
         writer.writerow(["3", "L'Isle-sur-la-Sorgue", "6"])
@@ -180,15 +180,15 @@ def run(client, folder: Path, language: str, dag: dict):
     for line in completed.stdout.splitlines():
         prefix, _, payload = line.partition(" ")
         if prefix.startswith("GRAAL_"):
-            assert prefix not in lines, f"{prefix} écrite deux fois"
+            assert prefix not in lines, f"{prefix} written twice"
             lines[prefix] = json.loads(payload)
     return completed, lines
 
 
 EXPECTED_LINEAGE = {
-    "id": [("file", "entree.csv", "id")],
-    "ville": [("file", "entree.csv", "ville")],
-    "prix_ttc": [("file", "entree.csv", "prix")],
+    "id": [("file", "input.csv", "id")],
+    "ville": [("file", "input.csv", "ville")],
+    "price_ttc": [("file", "input.csv", "price")],
 }
 
 
@@ -199,12 +199,12 @@ def check_lineage(event: dict, folder: Path, language: str):
     assert event["run"]["runId"] == "0b6b2f0e-6a8e-4c43-9a59-5f0e4d0c7a11"
     assert event["job"] == {"namespace": "acme", "name": "export-reference"}
     assert [(d["namespace"], d["name"]) for d in event["inputs"]] == [
-        ("file", str(folder / "entree.csv"))
+        ("file", str(folder / "input.csv"))
     ]
-    # Ordre des écritures = ordre topologique du DAG (non spécifié entre deux sœurs).
+    # Order of the writes = topological order of the DAG (unspecified between two siblings).
     assert sorted(d["name"] for d in event["outputs"]) == [
-        str(folder / "sortie.json"),
-        str(folder / "sortie.parquet"),
+        str(folder / "output.json"),
+        str(folder / "output.parquet"),
     ]
     for output in event["outputs"]:
         fields = output["facets"]["columnLineage"]["fields"]
@@ -217,7 +217,7 @@ def check_lineage(event: dict, folder: Path, language: str):
         }
         assert resolved == EXPECTED_LINEAGE, language
         names = [f["name"] for f in output["facets"]["schema"]["fields"]]
-        assert names == ["id", "ville", "prix_ttc"]
+        assert names == ["id", "ville", "price_ttc"]
     assert json.loads((folder / "openlineage.json").read_text()) == event
 
 
@@ -231,17 +231,17 @@ def check_report(report: dict, status: str):
     assert by_check["unique"]["observed"] == {"rows": 3, "duplicate_rows": 0}
     assert by_check["between"]["observed"]["min"] == 6
     assert by_check["between"]["observed"]["max"] == 20
-    # « L'Isle-sur-la-Sorgue » respecte le motif ; l'ensemble {Nice, Toulon} ne la contient pas.
+    # "L'Isle-sur-la-Sorgue" matches the pattern; the set {Nice, Toulon} does not contain it.
     assert by_check["regex"]["status"] == "passed"
     assert by_check["row_count"]["observed"] == {"rows": 3}
     assert by_check["in_set"]["status"] == "failed"
     assert by_check["in_set"]["observed"] == {"rows": 3, "outside": 1}
-    # Jamais de valeur de ligne dans le rapport : seulement des compteurs et min/max.
+    # Never a row value in the report: only counters and min/max.
     assert "Isle" not in json.dumps(report)
 
 
 def read_json_output(path: Path) -> pd.DataFrame:
-    if path.is_dir():  # Spark : un dossier de fichiers part-*
+    if path.is_dir():  # Spark: a directory of part-* files
         return pd.concat(
             [pd.read_json(p, lines=True) for p in sorted(path.glob("part-*.json"))],
             ignore_index=True,
@@ -270,11 +270,11 @@ def test_exported_archive_runs_with_report_and_lineage(client, tmp_path, languag
     )
     assert completed.returncode == 0, completed.stderr[-3000:]
 
-    parquet = pd.read_parquet(tmp_path / "sortie.parquet").sort_values("id")
-    assert list(parquet.columns) == ["id", "ville", "prix_ttc"]
+    parquet = pd.read_parquet(tmp_path / "output.parquet").sort_values("id")
+    assert list(parquet.columns) == ["id", "ville", "price_ttc"]
     assert parquet["ville"].tolist() == ["Nice", "Toulon", "L'Isle-sur-la-Sorgue"]
-    as_json = read_json_output(tmp_path / "sortie.json").sort_values("id")
-    assert as_json["prix_ttc"].tolist() == [10, 20, 6]
+    as_json = read_json_output(tmp_path / "output.json").sort_values("id")
+    assert as_json["price_ttc"].tolist() == [10, 20, 6]
 
     check_report(lines["GRAAL_QUALITY_REPORT"], "warning")
     check_lineage(lines["GRAAL_OPENLINEAGE"], tmp_path, language)
@@ -291,6 +291,6 @@ def test_failed_error_check_fails_the_run_after_the_report(client, tmp_path, lan
     check_report(lines["GRAAL_QUALITY_REPORT"], "failed")
     event = lines["GRAAL_OPENLINEAGE"]
     assert event["eventType"] == "FAIL"
-    # Rien n'a été écrit : le contrôle bloque les tâches aval.
+    # Nothing was written: the check blocks the downstream tasks.
     assert event["outputs"] == []
-    assert not (tmp_path / "sortie.parquet").exists()
+    assert not (tmp_path / "output.parquet").exists()

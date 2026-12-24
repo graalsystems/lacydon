@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Usage CPU et mémoire (ADR 0053, 2026-10-10). Branché dans `fr.ts` sous `resourceUsage`. */
+/** CPU and memory usage (ADR 0053, 2026-10-10). Plugged into `fr.ts` under `resourceUsage`. */
 export const resourceUsageFr = {
   tab: 'Usage',
   help: 'CPU et mémoire de la dernière heure, relevés toutes les 30 s sur le cluster et sommés sur les pods.',

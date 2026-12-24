@@ -15,13 +15,13 @@ import {
 } from './bucket-forms';
 
 /**
- * Déclarer un bucket (porting README #68, legacy `data/bucket/new`). `POST /buckets` : les clés partent
- * une fois et rejoignent le coffre du locataire (`BucketManager#createBucket`, ADR 0015). Ce n'est plus
- * un 501 : le `tenant-secret-store` du legacy (Vault) est remplacé par le coffre chiffré en base depuis
- * le 2026-09-26 (dette 26 du backend).
+ * Declare a bucket (porting README #68, legacy `data/bucket/new`). `POST /buckets`: the keys are sent
+ * once and go into the tenant's vault (`BucketManager#createBucket`, ADR 0015). It is no longer
+ * a 501: the legacy `tenant-secret-store` (Vault) has been replaced by the vault encrypted in the database
+ * since 2026-09-26 (backend debt 26).
  *
- * Les clés ne restent dans aucun cache : `EphemeralMutations` pour la mutation interne de
- * `ResourceForm`, et `createBucket` appelé directement.
+ * The keys stay in no cache: `EphemeralMutations` for the internal mutation of
+ * `ResourceForm`, and `createBucket` called directly.
  */
 export function BucketCreatePage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();

@@ -5,7 +5,7 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 import { WorkflowEditorPage } from '@/features/workflows/graph/workflow-editor';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Modifier un workflow dans l'éditeur de graphe (ADR 0102) : enregistré en JSON Patch. */
+/** Edit a workflow in the graph editor (ADR 0102): saved as JSON Patch. */
 export const Route = createFileRoute('/$tenant/projects/$projectId/workflows/$workflowId/editor')({
   component: WorkflowEditorRoute,
 });

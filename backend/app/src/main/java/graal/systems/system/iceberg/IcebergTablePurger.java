@@ -54,44 +54,52 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Efface les fichiers d'une table Iceberg SUPPRIMÉE, à la place de Polaris (ADR 0117, #446). BLOQUANT.
+ * Erases the files of a DROPPED Iceberg table, in place of Polaris (ADR 0117, #446). BLOCKING.
  *
- * <h2>Pourquoi pas Polaris</h2>
- * <p>Polaris 1.8.0 purge par une tâche qui lance UN fil virtuel par fichier
- * ({@code ManifestFileCleanupTaskHandler}, {@code Executors.newVirtualThreadPerTaskExecutor()}) contre l'UNIQUE pool
- * HTTP S3 du processus (Iceberg 1.11 partage le client Apache entre tous les {@code S3FileIO} de même configuration,
- * {@code HttpClientCache} ; 50 connexions par défaut). Au-delà de 50 suppressions en vol, un fil qui attend une
- * connexion s'endort DANS un {@code synchronized} d'httpcore 4.4.16 ({@code AbstractConnPool$2.get}) : sur le JDK 21
- * de l'image, il ÉPINGLE son porteur. Avec un CPU, les porteurs sont tous épinglés par des fils qui attendent, et
- * les 50 fils qui TIENNENT une connexion ne sont jamais reprogrammés : connexions jamais rendues, fermées par le
- * stockage, {@code CLOSE_WAIT}. Tout l'Iceberg de Polaris (commits de tous les locataires) attend le même pool : 500.
- * Mesuré le 2026-11-12 sur Polaris 1.8.0 {@code --cpus=1} (banc {@code dev/k3d/polaris/purge-isolee/}).</p>
+ * <h2>Why not Polaris</h2>
+ * <p>Polaris 1.8.0 purges with a task that starts ONE virtual thread per file
+ * ({@code ManifestFileCleanupTaskHandler}, {@code Executors.newVirtualThreadPerTaskExecutor()}) against the
+ * SINGLE
+ * S3 HTTP pool of the process (Iceberg 1.11 shares the Apache client between all {@code S3FileIO} instances
+ * with the
+ * same configuration, {@code HttpClientCache}; 50 connections by default). Beyond 50 deletes in flight, a thread
+ * waiting for a connection goes to sleep INSIDE a {@code synchronized} of httpcore 4.4.16
+ * ({@code AbstractConnPool$2.get}): on the image's JDK 21, it PINS its carrier. With one CPU, the carriers are
+ * all
+ * pinned by waiting threads, and the 50 threads that HOLD a connection are never rescheduled: connections never
+ * returned, closed by the storage, {@code CLOSE_WAIT}. All of Polaris's Iceberg work (commits of every tenant)
+ * waits
+ * for the same pool: 500.
+ * Measured on 2026-11-12 on Polaris 1.8.0 {@code --cpus=1} (test bench {@code
+ * dev/k3d/polaris/purge-isolee/}).</p>
  *
- * <h2>Ce que fait graal-api à la place</h2>
+ * <h2>What graal-api does instead</h2>
  * <ul>
- *   <li>un client S3 PROPRE à la purge ({@code UrlConnectionHttpClient} : aucun pool partagé, ni avec Polaris ni
- *       avec le reste de graal-api), fermé à la fin ;</li>
- *   <li>une requête à la fois : lecture des métadonnées et des manifestes, puis {@code DeleteObjects} par lots de
- *       {@link IcebergPurgeSettings#batchSize()} clés, débit plafonné à {@link IcebergPurgeSettings#objectsPerSecond()} ;</li>
- *   <li>l'ordre d'Iceberg ({@code CatalogUtil#dropTableData}) : fichiers de données (si {@code gc.enabled}), manifestes,
- *       listes de manifestes, métadonnées précédentes, statistiques, et le fichier de métadonnées COURANT en dernier
- *       — une reprise relit donc toujours ce qui reste ;</li>
- *   <li>rien hors de l'emplacement de la table : une clé d'un autre bucket, hors de {@code <table>/} ou à segment
- *       {@code .}/{@code ..} est COMPTÉE ({@code skipped}) et laissée. L'emplacement lui-même doit être strictement
- *       sous {@code [<préfixe>/]t_<locataire>/}. Avec le STS (production), les identifiants de la purge le disent
- *       aussi au stockage : lecture sous le préfixe du locataire, suppression sous celui de la table, rien d'autre.</li>
+ *   <li>an S3 client OF ITS OWN for the purge ({@code UrlConnectionHttpClient}: no shared pool, neither with
+ *     Polaris
+ *       nor with the rest of graal-api), closed at the end;</li>
+ *   <li>one request at a time: reading the metadata and manifests, then {@code DeleteObjects} in batches of
+ *       {@link IcebergPurgeSettings#batchSize()} keys, rate capped at {@link
+ *       IcebergPurgeSettings#objectsPerSecond()};</li>
+ *   <li>Iceberg's order ({@code CatalogUtil#dropTableData}): data files (if {@code gc.enabled}), manifests,
+ *       manifest lists, previous metadata, statistics, and the CURRENT metadata file last
+ *       — so a retry always re-reads what is left;</li>
+ *   <li>nothing outside the table's location: a key from another bucket, outside {@code <table>/} or with a
+ *       {@code .}/{@code ..} segment is COUNTED ({@code skipped}) and left. The location itself must be strictly
+ *       under {@code [<prefix>/]t_<tenant>/}. With STS (production), the purge credentials tell the storage
+ *       the same thing: read under the tenant's prefix, delete under the table's, nothing else.</li>
  * </ul>
  */
 @Slf4j
 public class IcebergTablePurger {
 
-    /** Ouvre un client S3 borné : lecture sous {@code readPrefix}, suppression sous {@code deletePrefix}. */
+    /** Opens a bounded S3 client: read under {@code readPrefix}, delete under {@code deletePrefix}. */
     @FunctionalInterface
     public interface S3Access {
         Session open(String bucket, String readPrefix, String deletePrefix);
     }
 
-    /** Le client d'UNE purge, et ce qu'il faut fermer avec lui (le client STS). */
+    /** The client of ONE purge, and what must be closed with it (the STS client). */
     public record Session(S3Client s3, AutoCloseable onClose) implements AutoCloseable {
         @Override
         public void close() {
@@ -101,31 +109,31 @@ public class IcebergTablePurger {
                     this.onClose.close();
                 }
             } catch (Exception e) {
-                log.debug("Purge Iceberg : fermeture du client ({})", e.toString());
+                log.debug("Iceberg purge: client close ({})", e.toString());
             }
         }
     }
 
-    /** Appelé après chaque lot : renouvelle le bail de la purge. */
+    /** Called after each batch: renews the purge lease. */
     @FunctionalInterface
     public interface Progress {
         void deleted(long total);
     }
 
-    /** Attente du plafond de débit (remplaçable par les tests). */
+    /** Wait for the rate cap (replaceable by tests). */
     @FunctionalInterface
     interface Sleeper {
         void sleep(long millis) throws InterruptedException;
     }
 
-    /** Une purge qu'aucune reprise ne fera aboutir (emplacement hors du locataire, autre bucket) : terminale. */
+    /** A purge that no retry will get through (location outside the tenant, another bucket): terminal. */
     public static final class Refused extends RuntimeException {
         Refused(String message) {
             super(message);
         }
     }
 
-    /** Objets supprimés, et laissés (hors de la table, ou refusés par le stockage). */
+    /** Objects deleted, and left (outside the table, or refused by the storage). */
     public record Result(long deleted, long skipped) {
     }
 
@@ -138,8 +146,8 @@ public class IcebergTablePurger {
     private Sleeper sleeper = Thread::sleep;
 
     /**
-     * @param bucket     le bucket du catalogue ({@code graal.iceberg.polaris.storage.bucket})
-     * @param rootPrefix son préfixe de clés ({@code …storage.key-prefix}), vide s'il n'y en a pas
+     * @param bucket     the catalog bucket ({@code graal.iceberg.polaris.storage.bucket})
+     * @param rootPrefix its key prefix ({@code …storage.key-prefix}), empty if there is none
      */
     public IcebergTablePurger(IcebergPurgeSettings settings, String bucket, String rootPrefix, S3Access access) {
         this.settings = settings;
@@ -154,12 +162,12 @@ public class IcebergTablePurger {
         return this;
     }
 
-    /** Le préfixe de clés d'un locataire : {@code [<préfixe>/]t_<locataire>/}. */
+    /** A tenant's key prefix: {@code [<prefix>/]t_<tenant>/}. */
     String tenantPrefix(String tenantId) {
         return this.rootPrefix + TenantSchemas.of(tenantId) + "/";
     }
 
-    /** L'emplacement d'une table, vérifié : {@code [bucket, préfixe/]} strictement sous le locataire. Sinon {@link Refused}. */
+    /** A table's location, verified: {@code [bucket, prefix/]} strictly under the tenant. Otherwise {@link Refused}. */
     String[] tablePrefix(String tenantId, String tableLocation) {
         String[] loc = parse(tableLocation);
         if (loc == null || !this.bucket.equals(loc[0])) {
@@ -174,8 +182,8 @@ public class IcebergTablePurger {
     }
 
     /**
-     * Efface les fichiers de la table dont {@code metadataLocation} était le fichier de métadonnées courant au moment
-     * du DROP. Un fichier de métadonnées absent = purge déjà faite (il est effacé en dernier) : 0 objet.
+     * Erases the files of the table whose current metadata file was {@code metadataLocation} at the time of
+     * the DROP. A missing metadata file = purge already done (it is erased last): 0 objects.
      */
     public Result purge(String tenantId, String metadataLocation, String tableLocation, Progress progress) {
         String[] table = tablePrefix(tenantId, tableLocation);
@@ -191,7 +199,7 @@ public class IcebergTablePurger {
             try {
                 metadata = TableMetadataParser.read(io, metadataLocation);
             } catch (NotFoundException e) {
-                log.info("Purge Iceberg : {} déjà absent, rien à effacer", metadataLocation);
+                log.info("Iceberg purge: {} already missing, nothing to erase", metadataLocation);
                 return new Result(0, 0);
             }
             Set<String> manifestLists = new LinkedHashSet<>();
@@ -203,8 +211,8 @@ public class IcebergTablePurger {
                 try {
                     snapshot.allManifests(io).forEach(m -> manifests.putIfAbsent(m.path(), m));
                 } catch (NotFoundException e) {
-                    // Liste effacée par une tentative précédente : ses manifestes (et leurs fichiers) l'ont été avant elle.
-                    log.debug("Purge Iceberg : liste de manifestes {} absente", snapshot.manifestListLocation());
+                    // List erased by a previous attempt: its manifests (and their files) were erased before it.
+                    log.debug("Iceberg purge: manifest list {} missing", snapshot.manifestListLocation());
                 }
             }
             if (PropertyUtil.propertyAsBoolean(metadata.properties(), "gc.enabled", true)) {
@@ -233,14 +241,14 @@ public class IcebergTablePurger {
                 deleter.add(file.location());
             }
         } catch (NotFoundException e) {
-            // Manifeste effacé par une tentative précédente : ses fichiers l'ont été avant lui.
-            log.debug("Purge Iceberg : manifeste {} absent", manifest.path());
+            // Manifest erased by a previous attempt: its files were erased before it.
+            log.debug("Iceberg purge: manifest {} missing", manifest.path());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
-    /** Les suppressions, par lots, au débit plafonné ; les clés hors de la table sont comptées et laissées. */
+    /** The deletes, in batches, at the capped rate; keys outside the table are counted and left. */
     private final class Deleter implements AutoCloseable {
         private final S3Client s3;
         private final String tableBucket;
@@ -284,7 +292,7 @@ public class IcebergTablePurger {
                 refused = deleteOneByOne(ids);
             }
             if (refused > 0) {
-                log.warn("Purge Iceberg : {} objet(s) sous {} refusés par le stockage", refused, this.tablePrefix);
+                log.warn("Iceberg purge: {} object(s) under {} refused by the storage", refused, this.tablePrefix);
             }
             this.deleted += ids.size() - refused;
             this.skipped += refused;
@@ -296,9 +304,9 @@ public class IcebergTablePurger {
         }
 
         /**
-         * {@code DeleteObjects} ; -1 si le stockage refuse l'opération ENTIÈRE (403, ou tous les objets refusés) : un
-         * RGW peut évaluer la suppression multiple contre l'ARN du BUCKET, que la politique de session (bornée à la
-         * table) n'accorde pas. On passe alors, pour le reste de la purge, à une suppression par objet.
+         * {@code DeleteObjects}; -1 if the storage refuses the WHOLE operation (403, or every object refused): an
+         * RGW may evaluate multi-delete against the ARN of the BUCKET, which the session policy (bounded to the
+         * table) does not grant. The rest of the purge then moves to one delete per object.
          */
         private long deleteObjects(List<ObjectIdentifier> ids) {
             DeleteObjectsResponse r;
@@ -309,19 +317,19 @@ public class IcebergTablePurger {
                 if (e.statusCode() != 403) {
                     throw e;
                 }
-                log.info("Purge Iceberg : DeleteObjects refusé (403) sous {}, suppression objet par objet", this.tablePrefix);
+                log.info("Iceberg purge: DeleteObjects refused (403) under {}, deleting object by object", this.tablePrefix);
                 this.bulk = false;
                 return -1;
             }
             long refused = 0;
             for (S3Error error : r.errors()) {
-                // Un objet déjà absent n'est pas une erreur pour S3 ; un refus (AccessDenied) est laissé, compté.
+                // An already missing object is not an error for S3; a refusal (AccessDenied) is left and counted.
                 if (!"NoSuchKey".equals(error.code())) {
                     refused++;
                 }
             }
             if (refused == ids.size() && r.errors().stream().allMatch(e -> "AccessDenied".equals(e.code()))) {
-                log.info("Purge Iceberg : DeleteObjects refusé objet par objet sous {}, suppression unitaire", this.tablePrefix);
+                log.info("Iceberg purge: DeleteObjects refused object by object under {}, deleting one at a time", this.tablePrefix);
                 this.bulk = false;
                 return -1;
             }
@@ -352,7 +360,7 @@ public class IcebergTablePurger {
                     IcebergTablePurger.this.sleeper.sleep(wait);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    throw new IllegalStateException("purge interrompue", e);
+                    throw new IllegalStateException("purge interrupted", e);
                 }
             }
         }
@@ -360,13 +368,13 @@ public class IcebergTablePurger {
         @Override
         public void close() {
             if (this.skippedOutside > 0) {
-                log.warn("Purge Iceberg : {} fichier(s) référencé(s) hors de s3://{}/{} laissé(s) en place", this.skippedOutside,
+                log.warn("Iceberg purge: {} referenced file(s) outside s3://{}/{} left in place", this.skippedOutside,
                         this.tableBucket, this.tablePrefix);
             }
         }
     }
 
-    /** {@code s3://bucket/clé} (aussi {@code s3a://}, {@code s3n://}) → [bucket, clé] ; {@code null} sinon. */
+    /** {@code s3://bucket/key} (also {@code s3a://}, {@code s3n://}) → [bucket, key]; {@code null} otherwise. */
     static String[] parse(String location) {
         if (location == null) {
             return null;
@@ -388,19 +396,19 @@ public class IcebergTablePurger {
         return new String[]{rest.substring(0, slash), rest.substring(slash + 1)};
     }
 
-    /** Une clé à segment {@code .} ou {@code ..}, ou à barres doublées : jamais touchée (politique du bucket, ADR 0087 §6). */
+    /** A key with a {@code .} or {@code ..} segment, or with doubled slashes: never touched (bucket policy, ADR 0087 §6). */
     static boolean dotSegment(String key) {
         String k = "/" + key;
         return k.contains("/../") || k.contains("/./") || k.endsWith("/..") || k.endsWith("/.") || k.contains("//");
     }
 
-    // ── Accès S3 de la purge ───────────────────────────────────────────────────────────────────
+    // ── S3 access for the purge ────────────────────────────────────────────────────────────────
 
     /**
-     * L'accès de production : le compte RGW de Polaris (le seul qui ait la confiance du rôle STS du bucket), et,
-     * avec un rôle, des identifiants d'{@code AssumeRole} dont la politique de SESSION ne permet que la lecture sous
-     * le préfixe du locataire et la suppression sous celui de la table (renouvelés par le SDK). Sans rôle (boucle
-     * locale), les clés du compte directement : la borne de graal-api ({@link Deleter#add}) reste la seule.
+     * The production access: Polaris's RGW account (the only one trusted by the bucket's STS role), and,
+     * with a role, {@code AssumeRole} credentials whose SESSION policy allows only reading under
+     * the tenant's prefix and deleting under the table's (renewed by the SDK). Without a role (local
+     * loop), the account keys directly: graal-api's bound ({@link Deleter#add}) remains the only one.
      */
     public static S3Access stsScoped(PolarisSettings.Storage storage) {
         return (bucket, readPrefix, deletePrefix) -> {
@@ -439,7 +447,7 @@ public class IcebergTablePurger {
         };
     }
 
-    /** Lecture sous le locataire, suppression sous la table : rien d'autre (ni écriture, ni liste, ni ACL). */
+    /** Read under the tenant, delete under the table: nothing else (no write, no list, no ACL). */
     static String sessionPolicy(String bucket, String readPrefix, String deletePrefix) {
         List<Object> st = new ArrayList<>();
         st.add(Map.of("Effect", "Allow", "Action", "s3:GetObject", "Resource", "arn:aws:s3:::" + bucket + "/" + readPrefix + "*"));

@@ -19,13 +19,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * ADR 0054 : le job des applications d'un pont, créé à la première soumission, passe les contraintes de la table
- * {@code job} — {@code scope} est NOT NULL, et JobManager ne le pose pas (400 « Parameter scope is mandatory » sur dev).
+ * ADR 0054: the job of a bridge's applications, created at the first submission, passes the constraints of the
+ * {@code job} table — {@code scope} is NOT NULL, and JobManager does not set it (400 "Parameter scope is mandatory" on dev).
  */
 class YarnBridgeJobTest {
 
     @Test
-    @DisplayName("le job du pont : scope user, identité, projet, pont et bucket du pont")
+    @DisplayName("the bridge job: user scope, identity, project, bridge and bridge bucket")
     void bridgeJobIsComplete() {
         Tenant tenant = new Tenant();
         tenant.setId("energie-demo");
@@ -78,18 +78,18 @@ class YarnBridgeJobTest {
     }
 
     @Test
-    @DisplayName("un job de pont créé sous une ancienne image est réaligné sur celle de graal-api avant la soumission")
+    @DisplayName("a bridge job created under an old image is realigned on graal-api's before submission")
     void aStaleBridgeJobFollowsTheCurrentImage() {
         Tenant tenant = new Tenant();
         tenant.setId("energie-demo");
         JobManagerInputPort jobs = Mockito.mock(JobManagerInputPort.class);
-        Mockito.when(jobs.findJobByJobId(tenant, "job-1")).thenReturn(Mono.just(bridgeJob("yarn-bridge:ancienne")));
+        Mockito.when(jobs.findJobByJobId(tenant, "job-1")).thenReturn(Mono.just(bridgeJob("yarn-bridge:old")));
         ArgumentCaptor<Job> updated = ArgumentCaptor.forClass(Job.class);
         Mockito.when(jobs.updateJob(eq(tenant), any(), updated.capture())).thenAnswer(inv -> Mono.just(inv.getArgument(2)));
         YarnApplications apps = new YarnApplications(null,
                 new YarnBridgeSettings("graal-yarn-bridge:8032", 10020, 3600, "yarn-bridge:courante", 600), null, null, null, jobs, null);
 
-        Job job = apps.current(caller(tenant), bridgeJob("yarn-bridge:ancienne")).block();
+        Job job = apps.current(caller(tenant), bridgeJob("yarn-bridge:old")).block();
 
         assertThat(((graal.systems.system.BashOptions) job.getOptions()).getDockerImage()).isEqualTo("yarn-bridge:courante");
         assertThat(((graal.systems.system.BashOptions) updated.getValue().getOptions()).getDockerImage()).isEqualTo("yarn-bridge:courante");
@@ -97,7 +97,7 @@ class YarnBridgeJobTest {
     }
 
     @Test
-    @DisplayName("un job de pont à jour n'est pas réécrit")
+    @DisplayName("an up-to-date bridge job is not rewritten")
     void aCurrentBridgeJobIsNotRewritten() {
         Tenant tenant = new Tenant();
         tenant.setId("energie-demo");
@@ -112,19 +112,19 @@ class YarnBridgeJobTest {
     }
 
     @Test
-    @DisplayName("un réalignement refusé garde le job tel quel et ne bloque pas la soumission")
+    @DisplayName("a refused realignment keeps the job as is and does not block submission")
     void aRefusedRealignmentKeepsTheJob() {
         Tenant tenant = new Tenant();
         tenant.setId("energie-demo");
         JobManagerInputPort jobs = Mockito.mock(JobManagerInputPort.class);
-        Mockito.when(jobs.findJobByJobId(tenant, "job-1")).thenReturn(Mono.just(bridgeJob("yarn-bridge:ancienne")));
-        Mockito.when(jobs.updateJob(eq(tenant), any(), any())).thenReturn(Mono.error(new IllegalStateException("refus")));
+        Mockito.when(jobs.findJobByJobId(tenant, "job-1")).thenReturn(Mono.just(bridgeJob("yarn-bridge:old")));
+        Mockito.when(jobs.updateJob(eq(tenant), any(), any())).thenReturn(Mono.error(new IllegalStateException("refusal")));
         YarnApplications apps = new YarnApplications(null,
                 new YarnBridgeSettings("graal-yarn-bridge:8032", 10020, 3600, "yarn-bridge:courante", 600), null, null, null, jobs, null);
 
-        Job job = apps.current(caller(tenant), bridgeJob("yarn-bridge:ancienne")).block();
+        Job job = apps.current(caller(tenant), bridgeJob("yarn-bridge:old")).block();
 
         assertThat(job).isNotNull();
-        assertThat(((graal.systems.system.BashOptions) job.getOptions()).getDockerImage()).isEqualTo("yarn-bridge:ancienne");
+        assertThat(((graal.systems.system.BashOptions) job.getOptions()).getDockerImage()).isEqualTo("yarn-bridge:old");
     }
 }

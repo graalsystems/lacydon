@@ -8,10 +8,10 @@ import { RunMeasuresTab } from './run-measures-tab';
 
 const ERROR = 'application/vnd.graal.systems.v1.error+json';
 
-describe('métriques déclarées d’un run (ADR 0111)', () => {
+describe('declared metrics of a run (ADR 0111)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('une ligne par mesure : nom, dimensions triées, valeur, unité traduite', async () => {
+  it('one line per measure: name, sorted dimensions, value, translated unit', async () => {
     stubFetch([
       {
         match: /\/runs\/run_1\/measures$/u,
@@ -25,7 +25,7 @@ describe('métriques déclarées d’un run (ADR 0111)', () => {
               dimensions: { status: 'success', command: 'run' },
             },
             { name: 'run.duration_seconds', value: 63, unit: 'seconds', dimensions: {} },
-            { name: 'x.inconnue', value: 1, unit: 'furlongs', dimensions: {} },
+            { name: 'x.unknown', value: 1, unit: 'furlongs', dimensions: {} },
           ],
         },
       },
@@ -35,19 +35,19 @@ describe('métriques déclarées d’un run (ADR 0111)', () => {
     await within(table).findByText('dbt.nodes');
     expect(within(table).getByText('command=run, status=success')).toBeTruthy();
     expect(within(table).getByText('run.duration_seconds')).toBeTruthy();
-    // Une unité inconnue s'affiche telle quelle, jamais une clé i18n brute.
+    // An unknown unit is shown as is, never a raw i18n key.
     expect(within(table).getByText('furlongs')).toBeTruthy();
     expect(within(table).queryByText(/run\.measures\.units/u)).toBeNull();
   });
 
-  it('un run sans mesure : état vide, pas une erreur', async () => {
+  it('a run without a measure: empty state, not an error', async () => {
     stubFetch([{ match: /\/measures$/u, body: { run_id: 'run_1', measures: [] } }]);
     renderWithProviders(<RunMeasuresTab tenantId="t" jobId="job_1" runId="run_1" />);
     expect(await screen.findByText(/GRAAL_RUN_METRICS/u)).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('un 501 feature_disabled devient « fonction indisponible », sans alerte', async () => {
+  it('a 501 feature_disabled becomes “fonction indisponible”, without an alert', async () => {
     stubFetch([
       {
         match: /\/measures$/u,
@@ -62,10 +62,10 @@ describe('métriques déclarées d’un run (ADR 0111)', () => {
   });
 });
 
-describe('graphes des métriques d’un run (retour du 2026-11-06)', () => {
+describe('metric charts of a run (feedback of 2026-11-06)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('une mesure à dimension : une barre par table, triées, valeurs en texte ; un scalaire : une tuile', async () => {
+  it('a measure with a dimension: one bar per table, sorted, values as text; a scalar: a tile', async () => {
     stubFetch([
       {
         match: /\/runs\/run_1\/measures$/u,
@@ -82,7 +82,7 @@ describe('graphes des métriques d’un run (retour du 2026-11-06)', () => {
               name: 'dlt.rows_loaded',
               value: 18432,
               unit: 'rows',
-              dimensions: { pipeline: 'p', table: 'contrats' },
+              dimensions: { pipeline: 'p', table: 'contracts' },
             },
             {
               name: 'dlt.rows_loaded',
@@ -97,12 +97,12 @@ describe('graphes des métriques d’un run (retour du 2026-11-06)', () => {
     ]);
     renderWithProviders(<RunMeasuresTab tenantId="t" jobId="job_1" runId="run_1" />);
     const chart = await screen.findByTestId('run-measure-chart-dlt.rows_loaded');
-    // Titre : ce qui varie (la table) ; la dimension commune (pipeline) en sous-titre.
+    // Title: what varies (the table); the common dimension (pipeline) as subtitle.
     expect(within(chart).getByText('dlt.rows_loaded by table')).toBeTruthy();
     expect(within(chart).getByText('pipeline=p')).toBeTruthy();
     const bars = within(chart).getAllByTestId('run-measure-bar');
     expect(bars.map((bar) => bar.textContent)).toEqual([
-      'contrats18,432 rows',
+      'contracts18,432 rows',
       'avenants6,120 rows',
       'clients2,304 rows',
     ]);
@@ -111,10 +111,10 @@ describe('graphes des métriques d’un run (retour du 2026-11-06)', () => {
   });
 });
 
-describe('courbe d’une mesure du job (ADR 0111)', () => {
+describe('curve of a job measure (ADR 0111)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('le premier nom connu est tracé sur 30 jours, la fenêtre part en `from`', async () => {
+  it('the first known name is plotted over 30 days, the window is sent as `from`', async () => {
     stubFetch([
       {
         match: /\/jobs\/job_1\/measures\/dbt\.rows_affected/u,
@@ -143,7 +143,7 @@ describe('courbe d’une mesure du job (ADR 0111)', () => {
     expect(calls.some((url) => /measures\/dbt\.rows_affected\?from=/u.test(url))).toBe(true);
   });
 
-  it('les mesures déclarées par le run passent avant celles de la plateforme (run.*)', async () => {
+  it('measures declared by the run come before the platform ones (run.*)', async () => {
     stubFetch([
       {
         match: /\/jobs\/job_1\/measures\/dlt\.rows_loaded/u,
@@ -165,11 +165,11 @@ describe('courbe d’une mesure du job (ADR 0111)', () => {
     ]);
     renderWithProviders(<JobMeasureCurve tenantId="t" jobId="job_1" />);
     expect(await screen.findByRole('img', { name: /dlt\.rows_loaded/u })).toBeTruthy();
-    // Un seul point : un repère visible, pas une ligne plate sans rien.
+    // A single point: a visible marker, not a flat line with nothing.
     expect(screen.getAllByTestId('run-metric-marker')).toHaveLength(1);
   });
 
-  it('aucun nom connu : la section n’existe pas', async () => {
+  it('no known name: the section does not exist', async () => {
     stubFetch([{ match: /\/jobs\/job_1\/measures$/u, body: { names: [] } }]);
     renderWithProviders(<JobMeasureCurve tenantId="t" jobId="job_1" />);
     await vi.waitFor(() =>
@@ -180,7 +180,7 @@ describe('courbe d’une mesure du job (ADR 0111)', () => {
 });
 
 describe('aides pures', () => {
-  it('defaultMeasure : une mesure déclarée en lignes, puis une déclarée, puis la plateforme', () => {
+  it('defaultMeasure: a declared measure in rows, then a declared one, then the platform', () => {
     expect(
       defaultMeasure([
         { name: 'dlt.failed_jobs', unit: 'count' },
@@ -200,7 +200,7 @@ describe('aides pures', () => {
     expect(defaultMeasure([])).toBeUndefined();
   });
 
-  it('toChartPoints trie du plus ancien au plus récent et écarte les points incomplets', () => {
+  it('toChartPoints sorts from oldest to newest and discards incomplete points', () => {
     expect(
       toChartPoints([
         { at: '2026-11-02T00:00:00Z', value: 2 },
@@ -213,12 +213,12 @@ describe('aides pures', () => {
     ]);
   });
 
-  it('dimensionsLabel est trié et stable', () => {
+  it('dimensionsLabel is sorted and stable', () => {
     expect(dimensionsLabel({ b: '2', a: '1' })).toBe('a=1, b=2');
     expect(dimensionsLabel(undefined)).toBe('');
   });
 
-  it('thirtyDaysAgo : début de journée UTC, 30 jours avant', () => {
+  it('thirtyDaysAgo: start of UTC day, 30 days before', () => {
     expect(thirtyDaysAgo(new Date('2026-11-05T15:30:00Z'))).toBe('2026-10-06T00:00:00.000Z');
   });
 });

@@ -55,17 +55,17 @@ import { isDataStoreTab, type DataStoreTab } from './datastore-tabs';
 import { DataStoreStatusBadge, EngineLabel } from './datastore-ui';
 
 /**
- * Magasin géré — détail (ADR 0120). Six onglets, chacun sur une opération du contrat :
- *   - Résumé (`findDataStoreById`) : moteur, édition, état, version, infrastructure, type d'instance, volume,
- *     réplication, projet, CONNEXION gérée liée (ADR 0108 : celle que les jobs du projet lient), propriétaire ;
- *   - Accès : les adresses (`endpoints`, dans le cluster seulement) et le certificat auto-signé à épingler ;
- *   - Réplication : mise à l'échelle par `PATCH` de `replication.replicas` (JSON Patch), bornée par la politique
- *     effective ; une descente répond 501 `datastore.scale-down` tant qu'elle n'est pas prouvée (non proposée
- *     quand le moteur ne sait pas descendre) ;
- *   - Journal (`getDataStoreLogs`), Contenu (`inspectDataStore` : collections, index ou labels), Définition (nom,
- *     description, étiquettes).
- * Démarrer / Arrêter et Supprimer (volumes gardés, ou `purge=true` après saisie du nom) en tête.
- * Tant qu'il démarre, la fiche est relue toutes les 3 s.
+ * Managed store — detail (ADR 0120). Six tabs, each on an operation of the contract:
+ *   - Summary (`findDataStoreById`): engine, edition, state, version, infrastructure, instance type, volume,
+ *     replication, project, bound managed CONNECTION (ADR 0108: the one the project's jobs bind), owner;
+ *   - Access: the addresses (`endpoints`, in-cluster only) and the self-signed certificate to pin;
+ *   - Replication: scaling by `PATCH` of `replication.replicas` (JSON Patch), bounded by the effective
+ *     policy; a scale-down answers 501 `datastore.scale-down` as long as it is not proven (not offered
+ *     when the engine cannot scale down);
+ *   - Log (`getDataStoreLogs`), Contents (`inspectDataStore`: collections, indexes or labels), Definition (name,
+ *     description, tags).
+ * Start / Stop and Delete (volumes kept, or `purge=true` after typing the name) at the top.
+ * While it is starting, the record is read again every 3 s.
  */
 export function DataStoreDetailPage({
   tenantId,
@@ -217,7 +217,7 @@ const definitionValues = (store: ContractDataStore): FormValues => ({
   description: store.description ?? '',
   labels: labelsValue(store.labels),
 });
-/** Objet COMPLET édité : une description ou des étiquettes vidées sont retirées, jamais `''` ni `{}`. */
+/** COMPLETE edited object: a cleared description or tags are removed, never `''` or `{}`. */
 function toDefinitionPayload(store: ContractDataStore, values: FormValues): ContractDataStore {
   const next: ContractDataStore = { ...store, name: text(values['name']) };
   const description = text(values['description']);
@@ -269,7 +269,7 @@ function SummaryTab({
           </span>
         </DefinitionRow>
         <DefinitionRow label={t('datastores.detail.connection')}>
-          {/* ADR 0108 : la connexion gérée que graal a créée pour ce magasin, dans son projet. */}
+          {/* ADR 0108: the managed connection graal created for this store, in its project. */}
           <span data-testid="datastore-connection">
             <EntityRef
               tenantId={tenantId}
@@ -349,9 +349,9 @@ function EcphoriaSummaryRows({ store }: { store: ContractDataStore }) {
 }
 
 /**
- * Les secrets d'un magasin Ecphoria, par leur NOM seulement (jamais leur valeur) : ce qu'un job peut lier
- * (clé en lecture seule : rôle « source » ; clé d'écriture : rôle « destination ») et ce qui reste à la
- * plateforme (administration). Puis les clés et clients externes DÉCLARÉS, en lecture seule ici.
+ * The secrets of an Ecphoria store, by their NAME only (never their value): what a job can bind
+ * (read-only key: "source" role; write key: "destination" role) and what stays with the
+ * platform (administration). Then the DECLARED keys and external clients, read-only here.
  */
 function EcphoriaSecrets({ store }: { store: ContractDataStore }) {
   const { t } = useTranslation();
@@ -420,10 +420,10 @@ function EcphoriaSecrets({ store }: { store: ContractDataStore }) {
 }
 
 /**
- * Clés et clients externes d'un magasin Ecphoria : `PATCH` de `/options/client_keys` et
- * `/options/external_clients` (JSON Patch). Le serveur re-rend le Secret des clés et la NetworkPolicy et
- * redémarre les pods (une fois) ; un `PATCH` identique ne redémarre rien. L'index (fournisseur de vecteurs,
- * profil lexical) ne se change pas : 400 `DATASTORE_OPTIONS_IMMUTABLE`, dit ici avec sa raison.
+ * Keys and external clients of an Ecphoria store: `PATCH` of `/options/client_keys` and
+ * `/options/external_clients` (JSON Patch). The server re-renders the keys Secret and the NetworkPolicy and
+ * restarts the pods (once); an identical `PATCH` restarts nothing. The index (embeddings provider,
+ * lexical profile) cannot be changed: 400 `DATASTORE_OPTIONS_IMMUTABLE`, stated here with its reason.
  */
 function ClientsTab({
   store,
@@ -542,9 +542,9 @@ function AccessTab({ store }: { store: ContractDataStore | undefined }) {
 }
 
 /**
- * Mise à l'échelle : `PATCH` JSON Patch (`/replication/replicas`, `/replication/copies`). Les valeurs
- * proposées sont celles de la politique EFFECTIVE (`GET /datastore-engines`) ; quand le moteur ne sait pas
- * descendre (`capability.scale_down` faux — lot 9 de l'ADR), seules les valeurs ≥ réplicas en place.
+ * Scaling: JSON Patch `PATCH` (`/replication/replicas`, `/replication/copies`). The values
+ * offered are those of the EFFECTIVE policy (`GET /datastore-engines`); when the engine cannot
+ * scale down (`capability.scale_down` false — lot 9 of the ADR), only values ≥ current replicas.
  */
 function ScaleTab({
   tenantId,

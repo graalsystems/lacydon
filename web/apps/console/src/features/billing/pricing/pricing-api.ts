@@ -4,17 +4,17 @@ import { queryOptions } from '@tanstack/react-query';
 import type { ContractAmount } from '../billing-api';
 
 /**
- * La page « Tarifs » (ADR 0089) : trois opérations, toutes ouvertes à un membre ORDINAIRE du locataire (vérifié au
- * backend, `rbac/lectures-sans-droit.tsv` et `PricingMemberContextTest`) :
+ * The "Rates" page (ADR 0089): three operations, all open to an ORDINARY member of the tenant (verified in the
+ * backend, `rbac/reads-without-permission.tsv` and `PricingMemberContextTest`):
  *
- * - `GET /prices` (`findPrices`) — la grille (prix MENSUEL d'un type d'instance), lue par tout utilisateur authentifié
- *   (décision du 2026-10-05 : la grille est la même pour tous et publiée sur le site) ; l'écrire est réservé à
- *   l'administrateur de la plateforme (403 sinon) ;
- * - `GET /instance-types` (`findInstanceTypes`) — le catalogue GLOBAL : vCPU, mémoire, GPU de chaque type ;
- * - `POST /estimations` (`createEstimation`) — le coût d'une quantité (minutes × instances) à la grille, calculé par
- *   `CostManager` comme les coûts et la facture. N'écrit rien.
+ * - `GET /prices` (`findPrices`) — the price list (MONTHLY price of an instance type), read by any authenticated
+ *   user (decision of 2026-10-05: the price list is the same for everyone and published on the site); writing it
+ *   is reserved for the platform administrator (403 otherwise);
+ * - `GET /instance-types` (`findInstanceTypes`) — the GLOBAL catalog: vCPU, memory, GPU of each type;
+ * - `POST /estimations` (`createEstimation`) — the cost of a quantity (minutes × instances) at the price list,
+ *   computed by `CostManager` like the costs and the invoice. Writes nothing.
  *
- * Appels typés locaux sur `merged.yaml` (« TODO client généré »), comme le reste de l'aire Facturation.
+ * Local typed calls on `merged.yaml` ("TODO generated client"), like the rest of the Billing area.
  */
 export type ContractPrice = {
   id?: string;
@@ -28,11 +28,11 @@ export type ContractPrice = {
 export type ContractEstimationRequest = {
   name?: string;
   currency?: string;
-  /** `BigDecimal` du backend : nombre JSON ; le contrat dit chaîne. */
+  /** The backend's `BigDecimal`: JSON number; the contract says string. */
   amount?: string | number;
   product_type?: 'INSTANCE' | 'BANDWIDTH' | 'SUPPORT';
   product_reference?: string;
-  /** Minutes × instances pour un type d'instance (`Usage.quantity`). */
+  /** Minutes × instances for an instance type (`Usage.quantity`). */
   quantity?: number;
 };
 
@@ -66,7 +66,7 @@ export const pricesQuery = (tenant: string) =>
     queryFn: ({ signal }) => listPrices(signal),
   });
 
-/** Une estimation est un calcul pur : même demande, même réponse — gardée 5 min, jamais relancée en boucle. */
+/** An estimate is a pure computation: same request, same response — kept 5 min, never rerun in a loop. */
 export const estimationQuery = (tenant: string, estimation: ContractEstimation) =>
   queryOptions({
     queryKey: pricingKeys.estimation(tenant, estimation),

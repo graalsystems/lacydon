@@ -4,13 +4,13 @@ import { dirname, isAbsolute, join } from 'node:path';
 import type { Context } from './context.ts';
 import { CliError, EXIT } from './errors.ts';
 
-/** Le marqueur du `krb5.conf` de graal (`KerberosUserSso.ANCHORS_PLACEHOLDER`). */
+/** The marker of graal’s `krb5.conf` (`KerberosUserSso.ANCHORS_PLACEHOLDER`). */
 export const ANCHORS_PLACEHOLDER = '@GRAAL_PKINIT_ANCHORS@';
 
-/** Realm de graal (`KerberosUserSso.REALM`) et principal d'utilisateur (un composant, ADR 0114). */
+/** graal realm (`KerberosUserSso.REALM`) and user principal (one component, ADR 0114). */
 const REALM = /^[A-Z0-9](?:[A-Z0-9.-]{0,253}[A-Z0-9])?$/;
 const USER_PRINCIPAL = /^([a-z][a-z0-9._-]{0,63})@([A-Z0-9][A-Z0-9.-]*)$/;
-// eslint-disable-next-line no-control-regex -- c'est précisément ce qu'on refuse
+// eslint-disable-next-line no-control-regex -- this is precisely what we reject
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
 export function checkRealm(realm: string): string {
@@ -18,7 +18,7 @@ export function checkRealm(realm: string): string {
   return realm;
 }
 
-/** `nom@REALM` de l'appelant, tel que graal le rend ; rien d'autre ne part sur la ligne de `kinit`. */
+/** The caller’s `name@REALM`, as graal returns it; nothing else goes onto the `kinit` line. */
 export function checkPrincipal(principal: string, realm: string): string {
   const match = USER_PRINCIPAL.exec(principal);
   if (!match || match[2] !== realm) {
@@ -28,8 +28,8 @@ export function checkPrincipal(principal: string, realm: string): string {
 }
 
 /**
- * `proxy_url` (relais MS-KKDCP du lot KG2c) : une URL https sans rien qui puisse sortir de la valeur
- * d'une ligne du profil krb5 (retour à la ligne, accolade, espace).
+ * `proxy_url` (MS-KKDCP relay of lot KG2c): an https URL with nothing that could escape the value
+ * of a krb5 profile line (line break, brace, space).
  */
 export function checkProxyUrl(raw: string, env: NodeJS.ProcessEnv): string {
   let url: URL;
@@ -46,10 +46,10 @@ export function checkProxyUrl(raw: string, env: NodeJS.ProcessEnv): string {
 }
 
 /**
- * Les seules clés que le `krb5.conf` de graal peut porter (`KerberosUserSso.krb5Conf`, plus ce dont un
- * relais KKDCP pourrait avoir besoin). Le fichier remplace `/etc/krb5.conf` pour tout le shell qui fait
- * `eval "$(graal kinit)"` : un serveur ne doit pas pouvoir y glisser un greffon (`[plugins] … module`),
- * un `include`, un cache par défaut ailleurs, un autre realm ni une autre ancre.
+ * The only keys graal’s `krb5.conf` may carry (`KerberosUserSso.krb5Conf`, plus what a
+ * KKDCP relay might need). The file replaces `/etc/krb5.conf` for the whole shell that runs
+ * `eval "$(graal kinit)"`: a server must not be able to slip into it a plugin (`[plugins] … module`),
+ * an `include`, a default cache elsewhere, another realm or another anchor.
  */
 const LIBDEFAULTS = new Set([
   'default_realm',
@@ -79,7 +79,7 @@ const REALM_KEYS = new Set([
 const KDC_ADDRESS = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,253})(?::\d{1,5})?$/;
 const VALUE = /^[A-Za-z0-9 ._:/@,+=-]*$/;
 
-/** Le gabarit rendu par graal, vérifié ligne à ligne contre la liste blanche ci-dessus. */
+/** The template returned by graal, checked line by line against the allowlist above. */
 export function checkKrb5Template(template: string, realm: string): void {
   const refuse = (why: string) => {
     throw new CliError(EXIT.error, `graal answered an unexpected krb5.conf (${why}): refused.`);
@@ -126,10 +126,10 @@ export function checkKrb5Template(template: string, realm: string): void {
 }
 
 /**
- * Le `krb5.conf` du poste : celui que graal a rendu (vérifié par `checkKrb5Template`), l'ancre PKINIT
- * remplacée par le chemin où la CLI a écrit `ca_pem`, et, si graal annonce un relais KKDCP, chaque
- * `kdc = …` du realm remplacé par son URL (MIT ≥ 1.13 parle MS-KKDCP sur un `kdc = https://…`). Sans
- * relais, l'adresse rendue est gardée telle quelle : c'est celle du KDC dans le cluster.
+ * The workstation `krb5.conf`: the one graal returned (checked by `checkKrb5Template`), the PKINIT anchor
+ * replaced with the path where the CLI wrote `ca_pem`, and, if graal announces a KKDCP relay, each
+ * `kdc = …` of the realm replaced with its URL (MIT ≥ 1.13 speaks MS-KKDCP on a `kdc = https://…`). Without
+ * a relay, the returned address is kept as is: it is that of the KDC in the cluster.
  */
 export function renderKrb5Conf(
   template: string,
@@ -157,7 +157,7 @@ export function renderKrb5Conf(
   return conf.endsWith('\n') ? conf : `${conf}\n`;
 }
 
-/** Le cache par défaut : `KRB5CCNAME` s'il est posé, sinon le défaut de MIT, `FILE:/tmp/krb5cc_<uid>`. */
+/** The default cache: `KRB5CCNAME` if set, otherwise the MIT default, `FILE:/tmp/krb5cc_<uid>`. */
 export function defaultCache(ctx: Pick<Context, 'env' | 'uid'>): string {
   const fromEnv = ctx.env['KRB5CCNAME'];
   if (fromEnv) return fromEnv;
@@ -175,9 +175,9 @@ export function checkCache(cache: string): string {
 }
 
 /**
- * La ligne de `kinit` : un TABLEAU d'arguments passé à `spawn` sans shell — aucun caractère n'y est
- * interprété. Les chemins viennent de la CLI (répertoire temporaire), le principal est vérifié. MIT
- * sépare certificat et clé par une virgule dans `FILE:` : une virgule dans un chemin est refusée.
+ * The `kinit` line: an ARRAY of arguments passed to `spawn` without a shell — no character is
+ * interpreted there. The paths come from the CLI (temporary directory), the principal is checked. MIT
+ * separates certificate and key with a comma in `FILE:`: a comma in a path is rejected.
  */
 export function kinitArgs(options: {
   certPath: string;
@@ -201,13 +201,13 @@ export function kinitArgs(options: {
   ];
 }
 
-/** `klist -V` de MIT : « Kerberos 5 version 1.21.3 ». */
+/** MIT’s `klist -V`: "Kerberos 5 version 1.21.3". */
 export function parseMitVersion(output: string): [number, number] | undefined {
   const match = /Kerberos 5 version (\d+)\.(\d+)/.exec(output);
   return match ? [Number(match[1]), Number(match[2])] : undefined;
 }
 
-/** Les programmes MIT du poste : `kinit` (ou `--kinit`), et `klist`/`kdestroy` à côté de lui. */
+/** The MIT programs of the workstation: `kinit` (or `--kinit`), and `klist`/`kdestroy` next to it. */
 export type Tools = { kinit: string; klist: string; kdestroy: string };
 
 export function tools(kinit: string | undefined): Tools {
@@ -225,7 +225,7 @@ const PKINIT_HINT =
 const K5TLS_HINT =
   'Install the TLS plugin of MIT Kerberos (Debian/Ubuntu: krb5-k5tls ca-certificates; Fedora/RHEL: krb5-workstation, which carries it; Alpine: krb5), or pass --no-pkinit-check if it lives elsewhere.';
 
-/** Les répertoires de bibliothèques où MIT range ses greffons, sur les systèmes courants. */
+/** The library directories where MIT stores its plugins, on common systems. */
 async function libDirs(kinit: string | undefined): Promise<string[]> {
   const libdirs = [
     '/usr/lib64',
@@ -239,28 +239,28 @@ async function libDirs(kinit: string | undefined): Promise<string[]> {
       if (/-linux-gnu|-linux-musl/.test(entry)) libdirs.push(join('/usr/lib', entry));
     }
   } catch {
-    // pas de /usr/lib : macOS sans Homebrew, ou un poste exotique
+    // no /usr/lib: macOS without Homebrew, or an exotic workstation
   }
   if (kinit) libdirs.unshift(join(dirname(dirname(kinit)), 'lib'));
   return libdirs;
 }
 
-/** Le premier greffon MIT présent parmi `<libdir>/krb5/plugins/<relative>`. */
+/** The first MIT plugin present among `<libdir>/krb5/plugins/<relative>`. */
 async function hasPlugin(kinit: string | undefined, relative: string): Promise<boolean> {
   for (const dir of await libDirs(kinit)) {
     try {
       if ((await stat(join(dir, 'krb5', 'plugins', relative))).isFile()) return true;
     } catch {
-      // absent ici
+      // absent here
     }
   }
   return false;
 }
 
 /**
- * Le relais HTTPS du KDC (KKDCP, `kdc = https://…`) exige le greffon TLS de MIT (`k5tls`), un paquet À PART sur
- * Debian/Ubuntu (`krb5-k5tls`) : sans lui, `kinit` échoue en « Cannot contact any KDC », ce qui ressemble à une
- * panne du relais (mesuré sur dev, lot KG2f, 2026-11-09). Vérifié avant tout appel à `me/certificate`.
+ * The HTTPS relay of the KDC (KKDCP, `kdc = https://…`) requires the MIT TLS plugin (`k5tls`), a SEPARATE package on
+ * Debian/Ubuntu (`krb5-k5tls`): without it, `kinit` fails with "Cannot contact any KDC", which looks like a
+ * relay outage (measured on dev, lot KG2f, 2026-11-09). Checked before any call to `me/certificate`.
  */
 export async function checkK5tls(options: { pkinitCheck: boolean; kinitPath?: string }): Promise<void> {
   if (!options.pkinitCheck) return;
@@ -274,8 +274,8 @@ export async function checkK5tls(options: { pkinitCheck: boolean; kinitPath?: st
 }
 
 /**
- * MIT krb5 ≥ 1.13 avec PKINIT, sinon un message clair. Heimdal (macOS) et Windows natif : hors périmètre
- * de la v1 (ADR 0114, ligne « Poste » : v1.1).
+ * MIT krb5 ≥ 1.13 with PKINIT, otherwise a clear message. Heimdal (macOS) and native Windows: out of scope
+ * for v1 (ADR 0114, "Workstation" row: v1.1).
  */
 export async function checkKerberos(
   ctx: Context,
@@ -321,7 +321,7 @@ export async function checkKerberos(
   return `${major}.${minor}`;
 }
 
-/** Une explication pour les échecs connus de `kinit`, sans rien deviner de plus. */
+/** An explanation for the known `kinit` failures, without guessing anything more. */
 export function kinitHint(stderr: string, proxied: boolean): string | undefined {
   if (/Cannot contact any KDC|Cannot find KDC|unable to reach any KDC/i.test(stderr)) {
     return proxied

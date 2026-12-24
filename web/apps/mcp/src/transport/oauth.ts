@@ -3,40 +3,40 @@ import type { OAuthConfig, ServerConfig, TenantConfig } from '../config.ts';
 import { realmOf } from '../auth/token.ts';
 
 /**
- * OAuth pour les connecteurs (claude.ai) : RFC 9728 (métadonnées de la ressource), RFC 8414
- * (métadonnées du serveur d'autorisation), RFC 7591 (inscription), spécification MCP Authorization
+ * OAuth for the connectors (claude.ai): RFC 9728 (resource metadata), RFC 8414
+ * (authorization server metadata), RFC 7591 (registration), MCP Authorization specification
  * 2025-06-18 / 2025-11-25.
  *
- * Ce serveur N'ÉMET AUCUN JETON et ne crée AUCUN client. Keycloak reste le seul serveur d'autorisation :
+ * This server ISSUES NO TOKEN and creates NO client. Keycloak remains the only authorization server:
  *
- * - `authorization_servers` de la ressource désigne le realm Keycloak du tenant ;
- * - `registration_endpoint` est ici, et se contente de RENDRE le client public qui existe déjà dans
- *   chaque realm de tenant (`graal-ui`, `token_endpoint_auth_method: none`, PKCE S256 imposé côté
- *   Keycloak) si — et seulement si — chaque `redirect_uri` demandée est dans une liste blanche exacte.
- *   Keycloak refuse l'inscription anonyme, et c'est voulu : une DCR ouverte créerait de vrais clients.
- * - le jeton obtenu est donc celui de la console (`azp = graal-ui`) : graal-api le traite comme un
- *   jeton d'UTILISATEUR, signature vérifiée par lui, comme pour un jeton collé dans un en-tête.
+ * - `authorization_servers` of the resource designates the tenant's Keycloak realm;
+ * - `registration_endpoint` is here, and merely RETURNS the public client that already exists in
+ *   each tenant realm (`graal-ui`, `token_endpoint_auth_method: none`, PKCE S256 enforced on the
+ *   Keycloak side) if — and only if — each requested `redirect_uri` is in an exact allowlist.
+ *   Keycloak refuses anonymous registration, and that is intended: an open DCR would create real clients.
+ * - the token obtained is therefore the console's (`azp = graal-ui`): graal-api treats it as a
+ *   USER token, signature verified by it, as for a token pasted into a header.
  *
- * L'`issuer` est CELUI DE KEYCLOAK (`<identity>/realms/<realm>`) : une façade qui annoncerait un autre
- * émetteur est refusée par claude.ai, qui le compare à l'`iss` (RFC 9207) de la réponse d'autorisation
- * (mesuré le 2026-10-29 en prod). Les métadonnées RFC 8414 sont donc servies À L'URL DE KEYCLOAK
- * (`<identity>/.well-known/oauth-authorization-server/realms/<realm>`, insertion de chemin, routée vers ce
- * serveur par le VirtualServer d'identité) ; seul `registration_endpoint` y change.
+ * The `issuer` is KEYCLOAK'S (`<identity>/realms/<realm>`): a facade that announced another
+ * issuer is refused by claude.ai, which compares it with the `iss` (RFC 9207) of the authorization response
+ * (measured on 2026-10-29 in prod). The RFC 8414 metadata are therefore served AT KEYCLOAK'S URL
+ * (`<identity>/.well-known/oauth-authorization-server/realms/<realm>`, path insertion, routed to this
+ * server by the identity VirtualServer); only `registration_endpoint` changes in them.
  */
 
-/** Redirections des connecteurs de claude.ai. Liste blanche EXACTE (Keycloak compare à l'identique). */
+/** Redirects of the claude.ai connectors. EXACT allowlist (Keycloak compares verbatim). */
 export const CLAUDE_REDIRECT_URIS: readonly string[] = [
   'https://claude.ai/api/mcp/auth_callback',
   'https://claude.com/api/mcp/auth_callback',
 ];
 
-/** Origines de navigateur des clients ci-dessus : les seules admises sur `/register` si un `Origin` est présent. */
+/** Browser origins of the clients above: the only ones allowed on `/register` if an `Origin` is present. */
 export const CLAUDE_ORIGINS: readonly string[] = ['https://claude.ai', 'https://claude.com'];
 
-/** Redirection d'un Claude Code : `http://localhost:<port>/callback`, ou `127.0.0.1` / `[::1]`. */
+/** Redirect of a Claude Code: `http://localhost:<port>/callback`, or `127.0.0.1` / `[::1]`. */
 const LOOPBACK_CALLBACK = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):([1-9][0-9]{0,4})\/callback$/;
 
-/** Étendues annoncées : celles que `graal-ui` porte par défaut. Rien d'autre n'est demandé. */
+/** Advertised scopes: those `graal-ui` carries by default. Nothing else is requested. */
 export const OAUTH_SCOPES: readonly string[] = ['openid', 'profile', 'email'];
 
 const TENANT_NAME = /^[A-Za-z0-9._-]{1,128}$/;
@@ -45,10 +45,10 @@ export type OAuthRoute =
   | { kind: 'resource-metadata'; tenant: string }
   | { kind: 'register'; tenant: string }
   | { kind: 'mcp'; tenant: string }
-  /** `/.well-known/oauth-authorization-server/realms/<realm>` : relayé ici par l'hôte d'identité (VirtualServer). */
+  /** `/.well-known/oauth-authorization-server/realms/<realm>`: relayed here by the identity host (VirtualServer). */
   | { kind: 'kc-metadata'; realm: string };
 
-/** Reconnaît les routes OAuth ; `undefined` pour tout le reste (404 ou `/mcp` historique). */
+/** Recognizes the OAuth routes; `undefined` for everything else (404 or the historical `/mcp`). */
 export function matchOAuthRoute(pathname: string): OAuthRoute | undefined {
   const patterns: [RegExp, 'resource-metadata' | 'register' | 'mcp' | 'kc-metadata'][] = [
     [/^\/\.well-known\/oauth-protected-resource\/t\/([^/]+)\/mcp$/, 'resource-metadata'],
@@ -76,11 +76,11 @@ export const issuerUrl = (oauth: OAuthConfig, tenant: string) => `${oauth.public
 export const resourceMetadataUrl = (oauth: OAuthConfig, tenant: string) =>
   `${oauth.publicUrl}/.well-known/oauth-protected-resource/t/${tenant}/mcp`;
 
-/** RFC 9728 §3 : la ressource, son serveur d'autorisation, et comment y présenter le jeton. */
+/** RFC 9728 §3: the resource, its authorization server, and how to present the token to it. */
 export function protectedResourceMetadata(oauth: OAuthConfig, tenant: string, keycloakIssuer: string) {
   return {
     resource: resourceUrl(oauth, tenant),
-    // Le VRAI émetteur (Keycloak) : le client le compare à l'`iss` de la réponse d'autorisation (RFC 9207).
+    // The REAL issuer (Keycloak): the client compares it with the `iss` of the authorization response (RFC 9207).
     authorization_servers: [keycloakIssuer],
     bearer_methods_supported: ['header'],
     scopes_supported: [...OAUTH_SCOPES],
@@ -88,20 +88,20 @@ export function protectedResourceMetadata(oauth: OAuthConfig, tenant: string, ke
   };
 }
 
-/** L'émetteur d'un realm, tel que Keycloak l'annonce (`KC_HOSTNAME`) : `<keycloak public>/realms/<realm>`. */
+/** The issuer of a realm, as Keycloak announces it (`KC_HOSTNAME`): `<keycloak public>/realms/<realm>`. */
 export const keycloakIssuer = (config: ServerConfig, realm: string) =>
   `${config.keycloakUrl}/realms/${encodeURIComponent(realm)}`;
 
 /**
- * RFC 8414 d'un tenant : le document de Keycloak, identique en tout point (issuer compris) sauf
- * `registration_endpoint`, remplacé par l'inscription en liste blanche de ce serveur (la DCR de Keycloak
- * refuse l'anonyme, et une DCR ouverte créerait de vrais clients).
+ * RFC 8414 of a tenant: Keycloak's document, identical in every respect (issuer included) except
+ * `registration_endpoint`, replaced by this server's allowlisted registration (Keycloak's DCR
+ * refuses anonymous requests, and an open DCR would create real clients).
  */
 export function withRegistration(doc: Record<string, unknown>, oauth: OAuthConfig, tenant: string) {
   return { ...doc, registration_endpoint: `${oauth.publicUrl}/t/${tenant}/register` };
 }
 
-/** En-tête `WWW-Authenticate` d'un 401 (RFC 9728 §5.1, RFC 6750 §3). */
+/** `WWW-Authenticate` header of a 401 (RFC 9728 §5.1, RFC 6750 §3). */
 export function wwwAuthenticate(
   oauth: OAuthConfig,
   tenant: string,
@@ -113,14 +113,14 @@ export function wwwAuthenticate(
 }
 
 /**
- * Le jeton présenté sur `/t/<tenant>/mcp` : renvoie une cause lisible s'il ne peut pas servir, sinon
- * `undefined`. Ne vérifie PAS la signature (c'est graal-api qui la vérifie, à chaque appel) : seulement
- * ce qui permet de répondre 401 — donc de faire reprendre le flux au client — plutôt que de laisser
- * passer un jeton périmé ou d'un autre realm jusqu'à un échec d'outil que le client ne sait pas lire.
- * Le jeton n'est jamais journalisé ni cité.
+ * The token presented on `/t/<tenant>/mcp`: returns a readable cause if it cannot be used, otherwise
+ * `undefined`. Does NOT verify the signature (graal-api verifies it, on every call): only
+ * what makes it possible to answer 401 — hence to make the client resume the flow — rather than let
+ * an expired token or one from another realm through to a tool failure that the client cannot read.
+ * The token is never logged or quoted.
  */
 export type TokenProblem = {
-  /** 401 : le client peut reprendre le flux ; 403 : le jeton est lisible mais n'est pas pour ce tenant. */
+  /** 401: the client can resume the flow; 403: the token is readable but is not for this tenant. */
   status: 401 | 403;
   description: string;
 };
@@ -131,7 +131,7 @@ export function tokenProblem(
   keycloakUrl: string,
   nowMs: number = Date.now(),
 ): TokenProblem | undefined {
-  const unreadable: TokenProblem = { status: 401, description: 'jeton illisible (JWT attendu)' };
+  const unreadable: TokenProblem = { status: 401, description: 'unreadable token (JWT expected)' };
   const payload = token.split('.')[1];
   if (token.split('.').length !== 3 || !payload) return unreadable;
   let claims: { exp?: unknown };
@@ -140,16 +140,16 @@ export function tokenProblem(
   } catch {
     return unreadable;
   }
-  // Le realm est celui que l'annuaire a trouvé pour le tenant du chemin : un jeton d'un autre realm
-  // n'est pas « à refaire » (le même flux donnerait le même jeton), il n'est pas pour ce tenant : 403.
+  // The realm is the one the directory found for the tenant of the path: a token from another realm
+  // is not "to be redone" (the same flow would give the same token), it is not for this tenant: 403.
   if (realmOf(token, keycloakUrl) !== tenant.realm)
-    return { status: 403, description: 'jeton émis par un autre realm que celui du tenant' };
+    return { status: 403, description: 'token issued by a realm other than the tenant’s' };
   if (typeof claims.exp === 'number' && claims.exp * 1000 <= nowMs)
-    return { status: 401, description: 'jeton expiré' };
+    return { status: 401, description: 'token expired' };
   return undefined;
 }
 
-/** Une redirect_uri est-elle admise ? Égalité EXACTE avec la liste blanche, ou le motif de Claude Code. */
+/** Is a redirect_uri allowed? EXACT equality with the allowlist, or the Claude Code pattern. */
 export function isAllowedRedirectUri(oauth: OAuthConfig, uri: string): boolean {
   if (CLAUDE_REDIRECT_URIS.includes(uri) || oauth.extraRedirectUris.includes(uri)) return true;
   const loopback = LOOPBACK_CALLBACK.exec(uri);
@@ -163,9 +163,9 @@ export type RegistrationResult =
 const MAX_REDIRECT_URIS = 10;
 
 /**
- * RFC 7591, sans rien créer : rend le client public du realm si la demande est celle d'un client
- * public à code d'autorisation et que TOUTES ses `redirect_uris` sont dans la liste blanche.
- * Aucun secret n'existe, aucun n'est rendu.
+ * RFC 7591, without creating anything: returns the realm's public client if the request is that of a public
+ * authorization code client and ALL its `redirect_uris` are in the allowlist.
+ * No secret exists, none is returned.
  */
 export function registerClient(oauth: OAuthConfig, body: unknown): RegistrationResult {
   const refuse = (error: string, error_description: string): RegistrationResult => ({
@@ -173,7 +173,7 @@ export function registerClient(oauth: OAuthConfig, body: unknown): RegistrationR
     body: { error, error_description },
   });
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-    return refuse('invalid_client_metadata', 'Corps JSON objet attendu (RFC 7591).');
+    return refuse('invalid_client_metadata', 'A JSON object body is expected (RFC 7591).');
   }
   const metadata = body as Record<string, unknown>;
 
@@ -186,28 +186,25 @@ export function registerClient(oauth: OAuthConfig, body: unknown): RegistrationR
   ) {
     return refuse(
       'invalid_redirect_uri',
-      `redirect_uris : une à ${MAX_REDIRECT_URIS} URI (chaînes) attendues.`,
+      `redirect_uris: one to ${MAX_REDIRECT_URIS} URIs (strings) expected.`,
     );
   }
   const rejected = (uris as string[]).filter((uri) => !isAllowedRedirectUri(oauth, uri));
   if (rejected.length > 0) {
-    // On nomme la cause, jamais la valeur renvoyée par l'appelant.
-    return refuse(
-      'invalid_redirect_uri',
-      `${rejected.length} redirect_uri hors de la liste blanche de ce serveur.`,
-    );
+    // We name the cause, never the value sent by the caller.
+    return refuse('invalid_redirect_uri', `${rejected.length} redirect_uri outside this server’s allowlist.`);
   }
 
-  // claude.ai demande `client_secret_post` (mesuré le 2026-10-30, ofid_b0c0803ea15436a2). RFC 7591
-  // §3.2.1 : le serveur peut remplacer une valeur demandée, le client doit utiliser celles rendues —
-  // on rend donc `none`, sans secret. Seules les méthodes à secret partagé sont ainsi ramenées à
-  // `none` ; une méthode à clé (private_key_jwt, tls_client_auth) reste refusée.
+  // claude.ai asks for `client_secret_post` (measured on 2026-10-30, ofid_b0c0803ea15436a2). RFC 7591
+  // §3.2.1: the server may replace a requested value, the client must use the ones returned —
+  // so we return `none`, without a secret. Only the shared-secret methods are brought back to
+  // `none` this way; a key-based method (private_key_jwt, tls_client_auth) remains refused.
   const method = metadata['token_endpoint_auth_method'];
   const replaceable = new Set(['none', 'client_secret_post', 'client_secret_basic']);
   if (method !== undefined && !(typeof method === 'string' && replaceable.has(method))) {
     return refuse(
       'invalid_client_metadata',
-      'Seul token_endpoint_auth_method "none" (client public + PKCE) est offert.',
+      'Only token_endpoint_auth_method "none" (public client + PKCE) is offered.',
     );
   }
   const allowedGrants = new Set(['authorization_code', 'refresh_token']);
@@ -216,11 +213,11 @@ export function registerClient(oauth: OAuthConfig, body: unknown): RegistrationR
     grants !== undefined &&
     !(Array.isArray(grants) && grants.every((g) => typeof g === 'string' && allowedGrants.has(g)))
   ) {
-    return refuse('invalid_client_metadata', 'grant_types : authorization_code et refresh_token seulement.');
+    return refuse('invalid_client_metadata', 'grant_types: authorization_code and refresh_token only.');
   }
   const responses = metadata['response_types'];
   if (responses !== undefined && !(Array.isArray(responses) && responses.every((r) => r === 'code'))) {
-    return refuse('invalid_client_metadata', 'response_types : "code" seulement.');
+    return refuse('invalid_client_metadata', 'response_types: "code" only.');
   }
 
   return {

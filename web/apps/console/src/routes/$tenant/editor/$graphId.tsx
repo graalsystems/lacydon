@@ -6,9 +6,9 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
 /**
- * Éditeur bas-code, acte 3 : `docs/porting/vague-1/editeur-bas-code.md`.
- * Route `/draw/:resourceType/:drawMode/:graphId` en legacy — les trois segments servaient à
- * router les messages de l'iframe. Sans iframe, seul l'identifiant du graphe reste utile.
+ * Low-code editor, act 3: `docs/porting/wave-1/low-code-editor.md`.
+ * Route `/draw/:resourceType/:drawMode/:graphId` in legacy — the three segments were used to
+ * route the iframe's messages. Without an iframe, only the graph id remains useful.
  */
 export const Route = createFileRoute('/$tenant/editor/$graphId')({ component: EditorRoute });
 

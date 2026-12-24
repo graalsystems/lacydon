@@ -2,20 +2,20 @@
 import { dimensionsLabel, type RunMeasure } from './run-measures-api';
 
 /**
- * Les mesures d'un run, rangées pour l'onglet Métriques (retour de Vincent du 2026-11-06 : « un tableau ») :
- *   - une mesure À DIMENSION (plusieurs lignes d'un même nom, ex. `dlt.rows_loaded` par `table`) devient un
- *     graphe en barres horizontales, une barre par valeur de dimension, triées de la plus grande à la plus petite ;
- *   - une mesure SCALAIRE (une seule ligne de ce nom) devient une tuile.
- * Les dimensions communes à toutes les lignes d'un nom (`command=run` des mesures dbt) ne distinguent rien :
- * seule la partie qui varie nomme une barre.
+ * The measures of a run, arranged for the Metrics tab (feedback from Vincent of 2026-11-06: "a table"):
+ *   - a measure WITH A DIMENSION (several rows of one name, e.g. `dlt.rows_loaded` by `table`) becomes a
+ *     horizontal bar chart, one bar per dimension value, sorted from the largest to the smallest;
+ *   - a SCALAR measure (a single row of that name) becomes a tile.
+ * The dimensions common to all rows of a name (`command=run` of dbt measures) distinguish nothing:
+ * only the part that varies names a bar.
  */
 export type MeasureBar = { key: string; label: string; value: number };
 export type MeasureChartModel = {
   name: string;
   unit: string | undefined;
-  /** Clés de dimension qui varient d'une barre à l'autre (titre « par table »). */
+  /** Dimension keys that vary from one bar to another (title "by table"). */
   by: string[];
-  /** Dimensions partagées par toutes les barres (`command=run`), lues sous le titre. */
+  /** Dimensions shared by all bars (`command=run`), read under the title. */
   common: string;
   bars: MeasureBar[];
 };
@@ -26,10 +26,10 @@ export type MeasureTileModel = {
   dimensions: string;
 };
 
-/** Au-delà, les barres les plus petites sont regroupées (« n autres », lues dans le tableau). */
+/** Beyond that, the smallest bars are grouped ("n others", read in the table). */
 export const MAX_BARS = 12;
 
-/** Les mesures déclarées par le run d'abord, celles de la plateforme (`run.*`) ensuite, puis par nom. */
+/** The measures declared by the run first, those of the platform (`run.*`) next, then by name. */
 export const byDeclaredFirst = (a: string, b: string): number => {
   const platform = (name: string) => (name.startsWith('run.') ? 1 : 0);
   return platform(a) - platform(b) || a.localeCompare(b);
@@ -72,7 +72,7 @@ export function groupMeasures(measures: readonly RunMeasure[]): {
   return { charts, tiles };
 }
 
-/** Les `MAX_BARS` premières barres, et ce qui reste (nombre et total), lu dans le tableau. */
+/** The first `MAX_BARS` bars, and what remains (number and total), read in the table. */
 export function foldBars(bars: readonly MeasureBar[]): {
   shown: MeasureBar[];
   rest: { count: number; total: number } | undefined;

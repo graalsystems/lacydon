@@ -3,41 +3,41 @@ import { z } from 'zod';
 import { DEFAULT_TRACE_SAMPLE_RATIO } from './telemetry.ts';
 
 /**
- * Configuration du serveur MCP graal.
+ * Configuration of the graal MCP server.
  *
- * Règle non négociable : **le tenant n'est jamais un argument d'outil**. Il est porté par les
- * identifiants d'une *Application graal* (client credentials Keycloak, un couple par tenant) et
- * figé pour toute la session. Un agent ne peut donc pas sortir de son tenant en changeant un
- * paramètre d'appel — il faudrait qu'il possède le secret d'une autre Application.
+ * Non-negotiable rule: **the tenant is never a tool argument**. It is carried by the
+ * credentials of a *graal Application* (Keycloak client credentials, one pair per tenant) and
+ * fixed for the whole session. An agent therefore cannot leave its tenant by changing a
+ * call parameter — it would have to possess the secret of another Application.
  *
- * Aucun secret n'est journalisé : `redact()` est la seule forme imprimable d'une config.
+ * No secret is logged: `redact()` is the only printable form of a config.
  */
 
-/** Port par défaut du transport HTTP. 5173 (console) et 4321 (site) sont déjà pris sur le poste. */
+/** Default port of the HTTP transport. 5173 (console) and 4321 (site) are already taken on the workstation. */
 export const DEFAULT_HTTP_PORT = 7332;
 
-/** Base de `graal-api`, préfixe `/api/v1` compris (voir `loadConfig`). */
+/** Base of `graal-api`, `/api/v1` prefix included (see `loadConfig`). */
 export const DEFAULT_API_URL = 'http://localhost:8080/api/v1';
 
 /**
- * Taille maximale d'un corps de requête sur `POST /mcp` : 1 Mio. Au-delà, 413. Un appel d'outil
- * légitime pèse quelques Kio ; le plus gros, `upload_code`, porte du code en base64 — un fichier
- * plus lourd qu'un Mio n'a rien à faire dans un message JSON-RPC (le SDK en accepterait 4).
+ * Maximum size of a request body on `POST /mcp`: 1 MiB. Beyond it, 413. A legitimate tool call
+ * weighs a few KiB; the biggest one, `upload_code`, carries code as base64 — a file heavier
+ * than one MiB has no business in a JSON-RPC message (the SDK would accept 4).
  */
 export const DEFAULT_MAX_BODY_BYTES = 1_048_576;
 
-/** Noms sous lesquels la boucle locale se présente dans un en-tête `Host`. */
+/** Names under which local loopback shows up in a `Host` header. */
 export const LOOPBACK_HOSTNAMES = ['localhost', '127.0.0.1', '[::1]'] as const;
 
-/** Adresses d'écoute « toutes interfaces » : elles ne disent pas sous quel nom on nous joint. */
+/** "All interfaces" listen addresses: they do not say under which name we are reached. */
 const WILDCARD_HOSTS = new Set(['0.0.0.0', '::', '[::]']);
 
 /**
- * Nom d'hôte d'une valeur d'en-tête `Host` ou d'une entrée de `GRAAL_MCP_ALLOWED_HOSTS`, sans le
- * port et en minuscules (`[::1]` garde ses crochets, comme dans une URL). `undefined` si la valeur
- * n'est pas un hôte (un chemin, une URL complète…). Même lecture que le middleware
- * `hostHeaderValidation` du SDK MCP : le port ne compte pas, c'est le NOM que le DNS rebinding
- * falsifie.
+ * Host name of a `Host` header value or of a `GRAAL_MCP_ALLOWED_HOSTS` entry, without the
+ * port and in lowercase (`[::1]` keeps its brackets, as in a URL). `undefined` if the value
+ * is not a host (a path, a full URL…). Same reading as the MCP SDK's
+ * `hostHeaderValidation` middleware: the port does not count, it is the NAME that DNS rebinding
+ * forges.
  */
 export function hostnameOf(value: string): string | undefined {
   const trimmed = value.trim();
@@ -50,16 +50,16 @@ export function hostnameOf(value: string): string | undefined {
 }
 
 /**
- * Origine canonique (`schéma://hôte[:port]`) d'une entrée de `GRAAL_MCP_ALLOWED_ORIGINS` ou d'un
- * en-tête `Origin`. `undefined` pour `null` (document opaque : fichier local, iframe sandboxée)
- * et pour tout ce qui n'est pas une origine http(s).
+ * Canonical origin (`scheme://host[:port]`) of a `GRAAL_MCP_ALLOWED_ORIGINS` entry or of an
+ * `Origin` header. `undefined` for `null` (opaque document: local file, sandboxed iframe)
+ * and for anything that is not an http(s) origin.
  */
 export function originOf(value: string): string | undefined {
   try {
     const url = new URL(value.trim());
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined;
-    // `URL.origin` supprime le port par défaut et met l'hôte en minuscules : deux écritures d'une
-    // même origine se comparent donc à l'identique.
+    // `URL.origin` removes the default port and lowercases the host: two spellings of the
+    // same origin therefore compare as identical.
     return url.origin;
   } catch {
     return undefined;
@@ -67,26 +67,26 @@ export function originOf(value: string): string | undefined {
 }
 
 /**
- * Hôtes admis par défaut, déduits de l'adresse d'écoute : la boucle locale, plus l'adresse
- * d'écoute elle-même si c'en est une précise. Une adresse « toutes interfaces » (`0.0.0.0`, `::`)
- * n'en ajoute aucune : le nom public (`mcp.<domaine>`) doit alors être déclaré, et `startHttp`
- * refuse de démarrer sans lui.
+ * Hosts allowed by default, deduced from the listen address: local loopback, plus the listen
+ * address itself if it is a specific one. An "all interfaces" address (`0.0.0.0`, `::`)
+ * adds none: the public name (`mcp.<domain>`) must then be declared, and `startHttp`
+ * refuses to start without it.
  */
 export function defaultAllowedHosts(httpHost: string): string[] {
   const hosts: string[] = [...LOOPBACK_HOSTNAMES];
   if (WILDCARD_HOSTS.has(httpHost)) return hosts;
-  // Une adresse IPv6 nue (`::1`, `fd00::5`) s'écrit entre crochets dans un en-tête `Host`.
+  // A bare IPv6 address (`::1`, `fd00::5`) is written in brackets in a `Host` header.
   const own = hostnameOf(httpHost.includes(':') && !httpHost.startsWith('[') ? `[${httpHost}]` : httpHost);
   if (own && !hosts.includes(own)) hosts.push(own);
   return hosts;
 }
 
-/** L'adresse d'écoute couvre-t-elle toutes les interfaces ? */
+/** Does the listen address cover all interfaces? */
 export function isWildcardHost(httpHost: string): boolean {
   return WILDCARD_HOSTS.has(httpHost);
 }
 
-/** `GRAAL_MCP_NOTIFY_TO` : identifiants séparés par des virgules. */
+/** `GRAAL_MCP_NOTIFY_TO`: comma-separated identifiers. */
 const splitList = (value: string | undefined): string[] | undefined => {
   const items = (value ?? '')
     .split(',')
@@ -96,50 +96,50 @@ const splitList = (value: string | undefined): string[] | undefined => {
 };
 
 export const tenantConfigSchema = z.object({
-  /** Identifiant du tenant : c'est la valeur de l'en-tête `X-Tenant` de toutes les requêtes. */
+  /** Tenant identifier: it is the value of the `X-Tenant` header of all requests. */
   tenant: z.string().min(1),
-  /** Realm Keycloak du tenant (un realm par tenant, cf. dev/keycloak/README.md §1). */
+  /** Keycloak realm of the tenant (one realm per tenant, see dev/keycloak/README.md §1). */
   realm: z.string().min(1),
-  /** `remote_application_id` de l'Application graal (schéma `Application` du contrat). */
+  /** `remote_application_id` of the graal Application (`Application` schema of the contract). */
   clientId: z.string().min(1),
   /**
-   * `remote_application_secret` de l'Application graal. Jamais journalisé, jamais rendu.
-   * Facultatif : en mode « jeton présenté » (`GRAAL_MCP_REQUIRE_BEARER=1`) le serveur ne détient
-   * aucun secret et se contente de relayer le jeton de l'appelant.
+   * `remote_application_secret` of the graal Application. Never logged, never returned.
+   * Optional: in "presented token" mode (`GRAAL_MCP_REQUIRE_BEARER=1`) the server holds
+   * no secret and only relays the caller's token.
    */
   clientSecret: z.string().min(1).optional(),
   /**
-   * Projet unique auquel l'agent est limité (démo : `previsions`).
-   * Garde-fou **côté client**, en plus du RBAC du backend — jamais à sa place.
+   * Single project the agent is limited to (demo: `previsions`).
+   * **Client-side** guardrail, in addition to the backend's RBAC — never in its place.
    */
   projectId: z.string().min(1).optional(),
   /**
-   * Identité (schéma `Identity` du contrat) posée par défaut sur les jobs que `create_job` crée.
-   * Mesuré le 2026-09-25 contre `graal-api` : `job.identity_id` est `NOT NULL` en base et le
-   * backend répond **500** quand le champ manque (`R2dbcJobRepositoryAdapterImpl.createJob`,
-   * « Value for parameter identity_id must not be null »). Vide : la première identité du tenant
-   * (`GET /identities`), et une erreur lisible s'il n'y en a aucune.
+   * Identity (`Identity` schema of the contract) set by default on the jobs `create_job` creates.
+   * Measured on 2026-09-25 against `graal-api`: `job.identity_id` is `NOT NULL` in the database and the
+   * backend answers **500** when the field is missing (`R2dbcJobRepositoryAdapterImpl.createJob`,
+   * "Value for parameter identity_id must not be null"). Empty: the first identity of the tenant
+   * (`GET /identities`), and a readable error if there is none.
    */
   identityId: z.string().min(1).optional(),
   /**
-   * Type d'instance par défaut des jobs créés. Mesuré : sans `options.instance_type`, `graal-api`
-   * répond 400 `MISSING_PARAMETER` « Parameter instanceType is mandatory ». Vide : le plus petit
-   * de `GET /instance-types`.
+   * Default instance type of the jobs created. Measured: without `options.instance_type`, `graal-api`
+   * answers 400 `MISSING_PARAMETER` "Parameter instanceType is mandatory". Empty: the smallest
+   * from `GET /instance-types`.
    */
   instanceType: z.string().min(1).optional(),
   /**
-   * Infrastructure sur laquelle les runs sont lancés et planifiés. Mesuré le 2026-09-25 : sans
-   * elle, `POST /jobs/{id}/runs` répond **500** (« Need at least an infrastructure or a device »,
-   * `JobManager.createRun`). Vide : la première de `GET /infrastructures` (le chantier 12 en a
-   * livré une **globale**, `tenant_id` vide, visible par tous les locataires).
+   * Infrastructure on which runs are launched and scheduled. Measured on 2026-09-25: without
+   * it, `POST /jobs/{id}/runs` answers **500** ("Need at least an infrastructure or a device",
+   * `JobManager.createRun`). Empty: the first from `GET /infrastructures` (workstream 12
+   * delivered a **global** one, empty `tenant_id`, visible to all tenants).
    */
   infrastructureId: z.string().min(1).optional(),
   /**
-   * Identifiants d'utilisateur qui reçoivent les notifications « Agent », en plus du propriétaire
-   * du projet touché. Mesuré : `POST /notifications` range chaque notification sous son champ `to`,
-   * qui est l'identifiant **interne** d'un utilisateur, et `GET /notifications` ne rend que celles
-   * de l'utilisateur connecté (`NotificationManager`, `NotificationHandler`). Un `to` qui ne
-   * désigne personne est une lettre morte : personne ne verra le badge.
+   * User identifiers that receive the "Agent" notifications, in addition to the owner of the
+   * project concerned. Measured: `POST /notifications` files each notification under its `to` field,
+   * which is the **internal** identifier of a user, and `GET /notifications` returns only those
+   * of the signed-in user (`NotificationManager`, `NotificationHandler`). A `to` that designates
+   * nobody is a dead letter: nobody will see the badge.
    */
   notifyTo: z.array(z.string().min(1)).optional(),
 });
@@ -149,68 +149,68 @@ export type TenantConfig = z.infer<typeof tenantConfigSchema>;
 export type ServerConfig = {
   apiBaseUrl: string;
   keycloakUrl: string;
-  /** Keycloak par le Service interne (métadonnées RFC 8414 du connecteur) ; défaut : `keycloakUrl`. */
+  /** Keycloak through the internal Service (RFC 8414 metadata of the connector); default: `keycloakUrl`. */
   keycloakInternalUrl: string;
   tenants: ReadonlyMap<string, TenantConfig>;
   defaultTenant: string | undefined;
-  /** Pousser une notification dans la console à chaque action d'écriture (P9 : la démo en dépend). */
+  /** Push a notification to the console on each write action (P9: the demo depends on it). */
   notify: boolean;
   /**
-   * Exiger que l'appelant présente son propre jeton (`Authorization: Bearer …`).
+   * Require the caller to present its own token (`Authorization: Bearer …`).
    *
-   * À `false`, le serveur utilise les identifiants de l'Application graal qu'il détient : tout
-   * ce qui atteint le port obtient les droits de l'agent. C'est acceptable sur la boucle locale
-   * (stdio, ou HTTP sur 127.0.0.1), **jamais** sur une adresse exposée — d'où la garde de
-   * `startHttp`, qui refuse d'écouter hors loopback sans ce réglage.
+   * When `false`, the server uses the graal Application credentials it holds: anything that
+   * reaches the port gets the agent's permissions. This is acceptable on local loopback
+   * (stdio, or HTTP on 127.0.0.1), **never** on an exposed address — hence the guard in
+   * `startHttp`, which refuses to listen outside loopback without this setting.
    */
   requireBearer: boolean;
   httpHost: string;
   httpPort: number;
   /**
-   * Noms d'hôte (sans port) acceptés dans l'en-tête `Host` de `POST /mcp` — la garde contre le
-   * DNS rebinding. Une page hostile qui fait résoudre `attaquant.example` vers 127.0.0.1 atteint
-   * bien le port, mais son navigateur envoie `Host: attaquant.example` : refusé en 403.
-   * `GRAAL_MCP_ALLOWED_HOSTS` (liste séparée par des virgules), sinon `defaultAllowedHosts`.
-   * `allowedHostsDeclared` dit si la liste vient de l'environnement ou des défauts.
+   * Host names (without port) accepted in the `Host` header of `POST /mcp` — the guard against
+   * DNS rebinding. A hostile page that makes `attacker.example` resolve to 127.0.0.1 does reach
+   * the port, but its browser sends `Host: attacker.example`: refused with 403.
+   * `GRAAL_MCP_ALLOWED_HOSTS` (comma-separated list), otherwise `defaultAllowedHosts`.
+   * `allowedHostsDeclared` says whether the list comes from the environment or from the defaults.
    */
   allowedHosts: string[];
   allowedHostsDeclared: boolean;
   /**
-   * Origines (`https://console.exemple.fr`) admises dans l'en-tête `Origin`. Vide par défaut :
-   * aucun navigateur n'a à parler à ce serveur. Les clients MCP (Claude Code, Claude Desktop, le
-   * SDK) n'envoient pas d'`Origin` et ne sont donc pas concernés ; une requête qui en porte un
-   * vient d'une page web, et la spécification MCP impose de la vérifier.
+   * Origins (`https://console.example.com`) allowed in the `Origin` header. Empty by default:
+   * no browser has to talk to this server. MCP clients (Claude Code, Claude Desktop, the
+   * SDK) send no `Origin` and are therefore not concerned; a request that carries one
+   * comes from a web page, and the MCP specification requires checking it.
    */
   allowedOrigins: string[];
-  /** Taille maximale d'un corps de requête, en octets (`GRAAL_MCP_MAX_BODY_BYTES`) ; au-delà, 413. */
+  /** Maximum size of a request body, in bytes (`GRAAL_MCP_MAX_BODY_BYTES`); beyond it, 413. */
   maxBodyBytes: number;
   /**
-   * Enregistrer les outils destructifs (arrêt d'un run, suppression d'un espace de travail ou de
-   * fichiers) — `GRAAL_MCP_ALLOW_DESTRUCTIVE=1`, et rien d'autre. Faux par défaut : un agent ne
-   * détruit rien tant que l'exploitant ne l'a pas décidé (ADR 0022).
+   * Register the destructive tools (stopping a run, deleting a workspace or files)
+   * — `GRAAL_MCP_ALLOW_DESTRUCTIVE=1`, and nothing else. False by default: an agent
+   * destroys nothing until the operator has decided so (ADR 0022).
    */
   allowDestructive: boolean;
   /**
-   * Port du listener des métriques Prometheus (`GRAAL_MCP_METRICS_PORT`) ; `undefined` (variable
-   * vide ou absente) = aucun listener. JAMAIS le port principal : l'ingress y route `/` en entier.
+   * Port of the Prometheus metrics listener (`GRAAL_MCP_METRICS_PORT`); `undefined` (empty
+   * or absent variable) = no listener. NEVER the main port: the ingress routes the whole of `/` there.
    */
   metricsPort: number | undefined;
-  /** Part des appels d'outils dont le `traceparent` est marqué échantillonné (`GRAAL_MCP_TRACE_SAMPLE_RATIO`). */
+  /** Share of tool calls whose `traceparent` is marked as sampled (`GRAAL_MCP_TRACE_SAMPLE_RATIO`). */
   traceSampleRatio: number;
   /**
-   * OAuth pour les connecteurs (claude.ai) — `GRAAL_MCP_PUBLIC_URL`. `undefined` = désactivé : aucune
-   * route `/t/<tenant>/…` ni `/.well-known/…`, le serveur ne parle que le jeton en en-tête. Voir
+   * OAuth for the connectors (claude.ai) — `GRAAL_MCP_PUBLIC_URL`. `undefined` = disabled: no
+   * `/t/<tenant>/…` or `/.well-known/…` route, the server only speaks the header token. See
    * `transport/oauth.ts`.
    */
   oauth: OAuthConfig | undefined;
 };
 
 export type OAuthConfig = {
-  /** Origine publique du serveur (`https://mcp.dev.graal.systems`), sans chemin ni `/` final. */
+  /** Public origin of the server (`https://mcp.dev.graal.systems`), without path or trailing `/`. */
   publicUrl: string;
-  /** Client PUBLIC existant de chaque realm de tenant que l'« inscription » rend (jamais créé ici). */
+  /** Existing PUBLIC client of each tenant realm that "registration" returns (never created here). */
   clientId: string;
-  /** Redirect URIs exactes admises en plus des défauts (`GRAAL_MCP_OAUTH_REDIRECT_URIS`). */
+  /** Exact redirect URIs allowed in addition to the defaults (`GRAAL_MCP_OAUTH_REDIRECT_URIS`). */
   extraRedirectUris: string[];
 };
 
@@ -226,8 +226,8 @@ export class UnknownTenantError extends Error {
   readonly known: string[];
   constructor(tenant: string, known: string[]) {
     super(
-      `Tenant « ${tenant} » inconnu de ce serveur MCP. Tenants configurés : ${
-        known.length ? known.join(', ') : '(aucun)'
+      `Tenant "${tenant}" unknown to this MCP server. Configured tenants: ${
+        known.length ? known.join(', ') : '(none)'
       }.`,
     );
     this.name = 'UnknownTenantError';
@@ -239,17 +239,17 @@ export class UnknownTenantError extends Error {
 const trimSlash = (url: string) => url.replace(/\/+$/, '');
 
 /**
- * Lit la configuration depuis l'environnement.
+ * Reads the configuration from the environment.
  *
- * Deux formes, exclusives :
- * - multi-tenant : `GRAAL_MCP_TENANTS` = tableau JSON de `TenantConfig` ;
- * - mono-tenant : `GRAAL_MCP_TENANT` / `GRAAL_MCP_REALM` / `GRAAL_MCP_CLIENT_ID` /
- *   `GRAAL_MCP_CLIENT_SECRET` (+ `GRAAL_MCP_PROJECT_ID` facultatif).
+ * Two forms, mutually exclusive:
+ * - multi-tenant: `GRAAL_MCP_TENANTS` = JSON array of `TenantConfig`;
+ * - single-tenant: `GRAAL_MCP_TENANT` / `GRAAL_MCP_REALM` / `GRAAL_MCP_CLIENT_ID` /
+ *   `GRAAL_MCP_CLIENT_SECRET` (+ optional `GRAAL_MCP_PROJECT_ID`).
  */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
-  // Le préfixe fait partie de la base : le contrat ne déclare pas de `servers:` et graal-api sert
-  // ses routes sous `/api/v1` (mesuré le 2026-09-25 : `GET /projects` → 404, `GET /api/v1/projects`
-  // → 200). Sans lui, tous les outils échouent, et le premier symptôme est un « not_found ».
+  // The prefix is part of the base: the contract declares no `servers:` and graal-api serves
+  // its routes under `/api/v1` (measured on 2026-09-25: `GET /projects` → 404, `GET /api/v1/projects`
+  // → 200). Without it, all the tools fail, and the first symptom is a "not_found".
   const apiBaseUrl = trimSlash(env['GRAAL_API_URL'] ?? DEFAULT_API_URL);
   const keycloakUrl = trimSlash(env['GRAAL_KEYCLOAK_URL'] ?? 'http://localhost:8089');
   const keycloakInternalUrl = trimSlash(env['GRAAL_KEYCLOAK_INTERNAL_URL'] || keycloakUrl);
@@ -261,12 +261,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     try {
       parsed = JSON.parse(raw);
     } catch {
-      throw new ConfigError('GRAAL_MCP_TENANTS doit être un tableau JSON de configurations de tenant.');
+      throw new ConfigError('GRAAL_MCP_TENANTS must be a JSON array of tenant configurations.');
     }
     const list = z.array(tenantConfigSchema).safeParse(parsed);
     if (!list.success) {
       throw new ConfigError(
-        `GRAAL_MCP_TENANTS invalide : ${list.error.issues.map((i) => i.message).join(' ; ')}`,
+        `Invalid GRAAL_MCP_TENANTS: ${list.error.issues.map((i) => i.message).join(' ; ')}`,
       );
     }
     for (const entry of list.data) tenants.set(entry.tenant, entry);
@@ -284,7 +284,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     });
     if (!single.success) {
       throw new ConfigError(
-        'Configuration mono-tenant incomplète : GRAAL_MCP_TENANT et GRAAL_MCP_CLIENT_ID sont requis (GRAAL_MCP_CLIENT_SECRET aussi, hors mode jeton présenté).',
+        'Incomplete single-tenant configuration: GRAAL_MCP_TENANT and GRAAL_MCP_CLIENT_ID are required (GRAAL_MCP_CLIENT_SECRET too, except in presented-token mode).',
       );
     }
     tenants.set(single.data.tenant, single.data);
@@ -292,7 +292,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
 
   if (tenants.size === 0) {
     throw new ConfigError(
-      'Aucun tenant configuré : renseigner GRAAL_MCP_TENANTS (JSON) ou GRAAL_MCP_TENANT + GRAAL_MCP_CLIENT_ID + GRAAL_MCP_CLIENT_SECRET.',
+      'No tenant configured: set GRAAL_MCP_TENANTS (JSON) or GRAAL_MCP_TENANT + GRAAL_MCP_CLIENT_ID + GRAAL_MCP_CLIENT_SECRET.',
     );
   }
 
@@ -302,24 +302,24 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   }
   const defaultTenant = requested ?? (tenants.size === 1 ? [...tenants.keys()][0] : undefined);
 
-  // `0` est accepté : il demande au système un port libre (utilisé par les tests).
+  // `0` is accepted: it asks the system for a free port (used by the tests).
   const port = Number(env['GRAAL_MCP_PORT'] ?? DEFAULT_HTTP_PORT);
   if (!Number.isInteger(port) || port < 0 || port > 65_535) {
-    throw new ConfigError(`GRAAL_MCP_PORT invalide : ${env['GRAAL_MCP_PORT']}`);
+    throw new ConfigError(`Invalid GRAAL_MCP_PORT: ${env['GRAAL_MCP_PORT']}`);
   }
 
   const httpHost = env['GRAAL_MCP_HOST'] ?? '127.0.0.1';
 
-  // Une entrée illisible est une erreur de configuration, jamais un joker silencieux.
+  // An unreadable entry is a configuration error, never a silent wildcard.
   const hostEntries = splitList(env['GRAAL_MCP_ALLOWED_HOSTS']);
   const allowedHosts = (hostEntries ?? defaultAllowedHosts(httpHost)).map((entry) => {
     if (entry === '*') {
       throw new ConfigError(
-        'GRAAL_MCP_ALLOWED_HOSTS=* est refusé : la garde contre le DNS rebinding ne se désactive pas. Nommer les hôtes publics (ex. mcp.exemple.fr).',
+        'GRAAL_MCP_ALLOWED_HOSTS=* is refused: the DNS rebinding guard cannot be disabled. Name the public hosts (e.g. mcp.example.com).',
       );
     }
     const hostname = hostnameOf(entry);
-    if (!hostname) throw new ConfigError(`GRAAL_MCP_ALLOWED_HOSTS : « ${entry} » n'est pas un nom d'hôte.`);
+    if (!hostname) throw new ConfigError(`GRAAL_MCP_ALLOWED_HOSTS: "${entry}" is not a host name.`);
     return hostname;
   });
 
@@ -327,7 +327,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     const origin = originOf(entry);
     if (!origin) {
       throw new ConfigError(
-        `GRAAL_MCP_ALLOWED_ORIGINS : « ${entry} » n'est pas une origine http(s) (forme attendue : https://console.exemple.fr).`,
+        `GRAAL_MCP_ALLOWED_ORIGINS: "${entry}" is not an http(s) origin (expected form: https://console.example.com).`,
       );
     }
     return origin;
@@ -337,13 +337,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const maxBodyBytes = rawLimit === undefined || rawLimit === '' ? DEFAULT_MAX_BODY_BYTES : Number(rawLimit);
   if (!Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1) {
     throw new ConfigError(
-      `GRAAL_MCP_MAX_BODY_BYTES invalide : ${rawLimit} (entier d'octets strictement positif).`,
+      `Invalid GRAAL_MCP_MAX_BODY_BYTES: ${rawLimit} (strictly positive integer number of bytes).`,
     );
   }
 
-  // SEC-14 (2026-10-06) : les outils destructifs ne s'ouvrent que sur un serveur NON EXPOSÉ — écoute sur la
-  // boucle locale et aucun nom public admis. Le serveur déployé (mcp.<domaine>, écoute 0.0.0.0) ne peut
-  // donc jamais les annoncer, même si la variable arrivait dans son environnement.
+  // SEC-14 (2026-10-06): the destructive tools only open on a NON-EXPOSED server — listening on
+  // local loopback and no public name allowed. The deployed server (mcp.<domain>, listening on 0.0.0.0)
+  // can therefore never announce them, even if the variable got into its environment.
   const allowDestructive = parseAllowDestructive(env['GRAAL_MCP_ALLOW_DESTRUCTIVE']);
   const loopback = new Set<string>(LOOPBACK_HOSTNAMES);
   const ownHost = hostnameOf(
@@ -356,7 +356,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     allowedHosts.some((host) => !loopback.has(host));
   if (allowDestructive && exposed) {
     throw new ConfigError(
-      'GRAAL_MCP_ALLOW_DESTRUCTIVE=1 est refusé sur un serveur exposé (SEC-14) : écoute hors de la boucle locale ou nom public dans GRAAL_MCP_ALLOWED_HOSTS. Les outils destructifs ne s’ouvrent que sur un serveur local.',
+      'GRAAL_MCP_ALLOW_DESTRUCTIVE=1 is refused on an exposed server (SEC-14): listening outside the loopback or public name in GRAAL_MCP_ALLOWED_HOSTS. Destructive tools only open on a local server.',
     );
   }
 
@@ -367,19 +367,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     (!Number.isInteger(metricsPort) || metricsPort < 0 || metricsPort > 65_535)
   ) {
     throw new ConfigError(
-      `GRAAL_MCP_METRICS_PORT invalide : ${rawMetricsPort} (port TCP, vide = aucun listener).`,
+      `Invalid GRAAL_MCP_METRICS_PORT: ${rawMetricsPort} (TCP port, empty = no listener).`,
     );
   }
   if (metricsPort !== undefined && metricsPort !== 0 && metricsPort === port) {
     throw new ConfigError(
-      `GRAAL_MCP_METRICS_PORT (${metricsPort}) ne peut pas être GRAAL_MCP_PORT : l'ingress route ce port en entier, les métriques y seraient publiques.`,
+      `GRAAL_MCP_METRICS_PORT (${metricsPort}) cannot be GRAAL_MCP_PORT: the ingress routes this whole port, the metrics would be public there.`,
     );
   }
 
   const rawRatio = (env['GRAAL_MCP_TRACE_SAMPLE_RATIO'] ?? '').trim();
   const traceSampleRatio = rawRatio === '' ? DEFAULT_TRACE_SAMPLE_RATIO : Number(rawRatio);
   if (!Number.isFinite(traceSampleRatio) || traceSampleRatio < 0 || traceSampleRatio > 1) {
-    throw new ConfigError(`GRAAL_MCP_TRACE_SAMPLE_RATIO invalide : ${rawRatio} (nombre entre 0 et 1).`);
+    throw new ConfigError(`Invalid GRAAL_MCP_TRACE_SAMPLE_RATIO: ${rawRatio} (number between 0 and 1).`);
   }
 
   const oauth = loadOAuth(env, allowedHosts);
@@ -406,9 +406,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
 }
 
 /**
- * `GRAAL_MCP_PUBLIC_URL` : l'origine sous laquelle les clients joignent ce serveur. Elle sert à écrire les
- * URL des métadonnées OAuth (`resource`, `issuer`, `registration_endpoint`) : on ne la déduit JAMAIS de
- * l'en-tête `Host`, que l'appelant choisit. Son nom d'hôte doit être admis par la garde Host.
+ * `GRAAL_MCP_PUBLIC_URL`: the origin under which clients reach this server. It is used to write the
+ * URLs of the OAuth metadata (`resource`, `issuer`, `registration_endpoint`): it is NEVER deduced from
+ * the `Host` header, which the caller chooses. Its host name must be allowed by the Host guard.
  */
 function loadOAuth(env: NodeJS.ProcessEnv, allowedHosts: string[]): OAuthConfig | undefined {
   const raw = (env['GRAAL_MCP_PUBLIC_URL'] ?? '').trim();
@@ -417,22 +417,18 @@ function loadOAuth(env: NodeJS.ProcessEnv, allowedHosts: string[]): OAuthConfig 
   try {
     url = new URL(raw);
   } catch {
-    throw new ConfigError(
-      `GRAAL_MCP_PUBLIC_URL invalide : « ${raw} » (forme attendue : https://mcp.exemple.fr).`,
-    );
+    throw new ConfigError(`Invalid GRAAL_MCP_PUBLIC_URL: "${raw}" (expected form: https://mcp.example.com).`);
   }
   const loopback = new Set<string>(LOOPBACK_HOSTNAMES);
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback.has(url.hostname))) {
-    throw new ConfigError(
-      'GRAAL_MCP_PUBLIC_URL doit être en https (http n’est admis que sur la boucle locale).',
-    );
+    throw new ConfigError('GRAAL_MCP_PUBLIC_URL must be https (http is only allowed on the loopback).');
   }
   if ((url.pathname !== '/' && url.pathname !== '') || url.search || url.hash || url.username) {
-    throw new ConfigError('GRAAL_MCP_PUBLIC_URL est une origine : ni chemin, ni requête, ni identifiants.');
+    throw new ConfigError('GRAAL_MCP_PUBLIC_URL is an origin: no path, no query, no credentials.');
   }
   if (!allowedHosts.includes(url.hostname.toLowerCase())) {
     throw new ConfigError(
-      `GRAAL_MCP_PUBLIC_URL (${url.hostname}) n’est pas dans GRAAL_MCP_ALLOWED_HOSTS : les clients seraient refusés en 403.`,
+      `GRAAL_MCP_PUBLIC_URL (${url.hostname}) is not in GRAAL_MCP_ALLOWED_HOSTS: clients would be refused with 403.`,
     );
   }
   const extraRedirectUris = (splitList(env['GRAAL_MCP_OAUTH_REDIRECT_URIS']) ?? []).map((entry) => {
@@ -440,7 +436,7 @@ function loadOAuth(env: NodeJS.ProcessEnv, allowedHosts: string[]): OAuthConfig 
     try {
       uri = new URL(entry);
     } catch {
-      throw new ConfigError(`GRAAL_MCP_OAUTH_REDIRECT_URIS : « ${entry} » n'est pas une URL.`);
+      throw new ConfigError(`GRAAL_MCP_OAUTH_REDIRECT_URIS: "${entry}" is not a URL.`);
     }
     const ok =
       (uri.protocol === 'https:' || (uri.protocol === 'http:' && loopback.has(uri.hostname))) &&
@@ -448,7 +444,7 @@ function loadOAuth(env: NodeJS.ProcessEnv, allowedHosts: string[]): OAuthConfig 
       !entry.includes('*');
     if (!ok) {
       throw new ConfigError(
-        `GRAAL_MCP_OAUTH_REDIRECT_URIS : « ${entry} » refusée (https ou boucle locale, sans fragment ni joker).`,
+        `GRAAL_MCP_OAUTH_REDIRECT_URIS: "${entry}" refused (https or loopback, without fragment or wildcard).`,
       );
     }
     return entry;
@@ -460,35 +456,33 @@ function loadOAuth(env: NodeJS.ProcessEnv, allowedHosts: string[]): OAuthConfig 
   };
 }
 
-/** `1` ou `true` ouvrent ; vide ou `0`/`false` ferment ; toute autre valeur est une erreur, pas un repli. */
+/** `1` or `true` open; empty or `0`/`false` close; any other value is an error, not a fallback. */
 function parseAllowDestructive(raw: string | undefined): boolean {
   const value = (raw ?? '').trim().toLowerCase();
   if (value === '' || value === '0' || value === 'false') return false;
   if (value === '1' || value === 'true') return true;
-  throw new ConfigError(
-    `GRAAL_MCP_ALLOW_DESTRUCTIVE invalide : « ${raw} » (1 pour ouvrir, 0 ou vide pour fermer).`,
-  );
+  throw new ConfigError(`Invalid GRAAL_MCP_ALLOW_DESTRUCTIVE: "${raw}" (1 to open, 0 or empty to close).`);
 }
 
-/** Retrouve le tenant à partir du realm porté par un jeton. Sert au mode « jeton présenté ». */
+/** Finds the tenant from the realm carried by a token. Used by "presented token" mode. */
 export function tenantByRealm(config: ServerConfig, realm: string | undefined): TenantConfig {
   const match = realm ? [...config.tenants.values()].find((tenant) => tenant.realm === realm) : undefined;
-  if (!match) throw new UnknownTenantError(`realm ${realm ?? '(illisible)'}`, [...config.tenants.keys()]);
+  if (!match) throw new UnknownTenantError(`realm ${realm ?? '(unreadable)'}`, [...config.tenants.keys()]);
   return match;
 }
 
-/** Résout le tenant d'une session. Un tenant inconnu est une erreur explicite, jamais un repli. */
+/** Resolves a session's tenant. An unknown tenant is an explicit error, never a fallback. */
 export function resolveTenant(config: ServerConfig, requested: string | undefined): TenantConfig {
   const name = requested ?? config.defaultTenant;
   if (!name) {
-    throw new UnknownTenantError('(non précisé)', [...config.tenants.keys()]);
+    throw new UnknownTenantError('(not specified)', [...config.tenants.keys()]);
   }
   const tenant = config.tenants.get(name);
   if (!tenant) throw new UnknownTenantError(name, [...config.tenants.keys()]);
   return tenant;
 }
 
-/** Seule représentation imprimable d'une configuration : les secrets n'en sortent jamais. */
+/** Only printable representation of a configuration: secrets never come out of it. */
 export function redact(config: ServerConfig): Record<string, unknown> {
   return {
     apiBaseUrl: config.apiBaseUrl,

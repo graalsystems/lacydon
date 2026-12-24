@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { QuotasPage } from '@/features/admin/quotas/quotas-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Quotas et capacité du tenant (porting README #48). */
+/** Quotas and capacity of the tenant (porting README #48). */
 export const Route = createFileRoute('/$tenant/resources/quotas/')({ component: QuotasRoute });
 
 function QuotasRoute() {

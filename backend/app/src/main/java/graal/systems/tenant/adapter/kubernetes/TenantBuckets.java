@@ -18,24 +18,24 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Les trois buckets d'un locataire, partagés par {@link CephTenantPlatformAdapter} et
- * {@link MinioTenantPlatformAdapter} : {@code <id>-libraries}, {@code <id>-projects} et, depuis le
+ * The three buckets of a tenant, shared by {@link CephTenantPlatformAdapter} and
+ * {@link MinioTenantPlatformAdapter}: {@code <id>-libraries}, {@code <id>-projects} and, since
  * 2026-10-30, {@code <id>-datalake}.
  *
- * <h2>Le lac n'était provisionné par aucun adaptateur</h2>
- * <p>Relevé en prod le 2026-10-30 (job SQL {@code 3767838d} de {@code graal-admin}) : {@code /data} et la
- * sortie fichier d'un job SQL rendaient {@code TENANT_CONFIGURATION_ERROR} sur tout locataire. Le lac suit
- * désormais le modèle des deux autres (mêmes utilisateurs, mêmes clés scellées, ADR 0015), avec deux
- * différences :</p>
+ * <h2>The lake was provisioned by no adapter</h2>
+ * <p>Noted on prod on 2026-10-30 (SQL job {@code 3767838d} of {@code graal-admin}): {@code /data} and the
+ * file output of a SQL job returned {@code TENANT_CONFIGURATION_ERROR} on every tenant. The lake now
+ * follows the model of the two others (same users, same sealed keys, ADR 0015), with two
+ * differences:</p>
  * <ul>
- *   <li><strong>ses réglages ({@code type}, région, endpoints, path-style, TLS) sont écrits sur le
- *       locataire</strong>, pas posés à la lecture comme ceux de {@code libraries}/{@code projects}
- *       ({@link PlatformDefaultConfig#METADATA_KEYS}). Un {@code datalake-blob-storage-type=s3} posé à la
- *       lecture sur un locataire SANS bucket enverrait {@code DataManager} et les gabarits hadoop sur un
- *       bucket absent ; écrit au provisionnement, le type dit que le lac existe ;</li>
- *   <li><strong>un lac posé à la main (dev) est respecté</strong> : son bucket et son endpoint sont ceux
- *       qu'on éprouve, et des clés qui y marchent ne sont jamais touchées. Un lac d'un autre type que
- *       {@code s3} n'est pas à nous : ignoré.</li>
+ *   <li><strong>its settings ({@code type}, region, endpoints, path-style, TLS) are written on the
+ *       tenant</strong>, not set at read time like those of {@code libraries}/{@code projects}
+ *       ({@link PlatformDefaultConfig#METADATA_KEYS}). A {@code datalake-blob-storage-type=s3} set at
+ *       read time on a tenant WITHOUT a bucket would send {@code DataManager} and the hadoop templates to a
+ *       missing bucket; written at provisioning, the type says that the lake exists;</li>
+ *   <li><strong>a lake set up by hand (dev) is respected</strong>: its bucket and its endpoint are the ones
+ *       exercised, and keys that work there are never touched. A lake of a type other than
+ *       {@code s3} is not ours: ignored.</li>
  * </ul>
  */
 @Slf4j
@@ -46,7 +46,7 @@ final class TenantBuckets {
     static final String DATALAKE = "datalake";
     static final List<String> PREFIXES = List.of(LIBRARIES, PROJECTS, DATALAKE);
 
-    /** Les réglages du lac écrits sur le locataire (jamais les clés, qui sont scellées à part). */
+    /** The lake settings written on the tenant (never the keys, which are sealed separately). */
     static final List<String> DATALAKE_SETTINGS = List.of("type", "region", "path-style-access", "ssl",
             "endpoint-internal", "endpoint");
 
@@ -57,14 +57,14 @@ final class TenantBuckets {
         return prefix + "-blob-storage-" + suffix;
     }
 
-    /** Le bucket que l'adaptateur crée : {@code <id>-<préfixe>}. */
+    /** The bucket that the adapter creates: {@code <id>-<prefix>}. */
     static String ours(Tenant tenant, String prefix) {
         return tenant.getId() + "-" + prefix;
     }
 
     /**
-     * Le bucket dont on éprouve les clés en place : pour le lac, celui des métadonnées s'il y en a un (posé à
-     * la main en dev) ; sinon le nôtre. {@code libraries}/{@code projects} : toujours le nôtre (inchangé).
+     * The bucket on which the keys in place are exercised: for the lake, that of the metadata if there is one (set
+     * up by hand on dev); otherwise ours. {@code libraries}/{@code projects}: always ours (unchanged).
      */
     static String inPlace(Tenant tenant, String prefix) {
         if (DATALAKE.equals(prefix)) {
@@ -76,19 +76,19 @@ final class TenantBuckets {
         return ours(tenant, prefix);
     }
 
-    /** Un lac déclaré d'un autre type que {@code s3} : aucun adaptateur S3 ne le sert, il n'est pas à nous. */
+    /** A lake declared of a type other than {@code s3}: no S3 adapter serves it, it is not ours. */
     static boolean foreignDatalake(Tenant tenant) {
         Object type = value(tenant, key(DATALAKE, "type"));
         if (type != null && !"s3".equals(type.toString())) {
-            log.warn("Locataire {} : lac de type « {} », pas « s3 » — non provisionné, laissé tel quel", tenant.getId(), type);
+            log.warn("Tenant {}: lake of type '{}', not 's3' — not provisioned, left as is", tenant.getId(), type);
             return true;
         }
         return false;
     }
 
     /**
-     * Complète les réglages du lac ABSENTS par ceux de la plateforme, sans en écraser aucun. Rend les clés
-     * posées.
+     * Completes the MISSING lake settings with those of the platform, without overwriting any. Returns the keys
+     * set.
      */
     static List<String> completeDatalakeSettings(Tenant tenant, PlatformDefaultConfig config) {
         List<String> written = new ArrayList<>();
@@ -104,9 +104,9 @@ final class TenantBuckets {
     }
 
     /**
-     * Les réglages de la plateforme, à la place de ceux du locataire : seulement quand on (re)crée le lac sur
-     * le stockage de la plateforme (clés absentes ou REFUSÉES), sinon les nouvelles clés iraient vers un
-     * endpoint posé à la main. Rend les clés dont la valeur a changé (noms, jamais les valeurs).
+     * The platform's settings, in place of the tenant's: only when we (re)create the lake on
+     * the platform's storage (keys absent or REFUSED), otherwise the new keys would go to an
+     * endpoint set by hand. Returns the keys whose value changed (names, never the values).
      */
     static List<String> platformDatalakeSettings(Tenant tenant, PlatformDefaultConfig config) {
         List<String> replaced = new ArrayList<>();
@@ -123,12 +123,12 @@ final class TenantBuckets {
             tenant.getMetadata().set(key, platform);
         }
         if (!replaced.isEmpty()) {
-            log.warn("Locataire {} : lac recréé sur le stockage de la plateforme, réglages remplacés : {}", tenant.getId(), replaced);
+            log.warn("Tenant {}: lake recreated on the platform's storage, settings replaced: {}", tenant.getId(), replaced);
         }
         return replaced;
     }
 
-    /** Valeur de plateforme ({@code platform.default.metadatas.datalake-blob-storage-*}) ; le type vaut {@code s3} par défaut. */
+    /** Platform value ({@code platform.default.metadatas.datalake-blob-storage-*}); type defaults to {@code s3}. */
     private static String platformValue(PlatformDefaultConfig config, String suffix) {
         String value = config.getMetadatas() == null ? null : config.getMetadatas().get(key(DATALAKE, suffix));
         if (value == null || value.isBlank()) {

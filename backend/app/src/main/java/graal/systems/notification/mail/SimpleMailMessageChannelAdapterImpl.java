@@ -57,9 +57,9 @@ public class SimpleMailMessageChannelAdapterImpl implements MessageChannelAdapte
             helper.setSubject(message.getSubject());
             helper.setText(message.getBody(), true);
 
-            // `send` ouvre une connexion SMTP et attend le serveur : c'est un appel bloquant. Il part
-            // sur boundedElastic, jamais sur le fil qui s'abonne — la boucle d'evenements pour
-            // POST /messages, le fil de l'appelant pour les ponts de notification (depuis C6).
+            // `send` opens an SMTP connection and waits for the server: it is a blocking call. It goes
+            // on boundedElastic, never on the subscribing thread — the event loop for
+            // POST /messages, the caller's thread for the notification bridges (since C6).
             Mono<Message> sendMessage = Blocking.call(() -> {
                 this.emailSender.send(mimeMessage);
                 return message;
@@ -69,9 +69,9 @@ public class SimpleMailMessageChannelAdapterImpl implements MessageChannelAdapte
                 Blob blob = attachment.get();
                 String filename = blob.getMetadata().getFilename();
 
-                // JavaMail relit la piece jointe (type, puis ecriture) : il lui faut une source qui
-                // rende un flux neuf a chaque appel. Une InputStreamResource est refusee par
-                // MimeMessageHelper (« Passed-in Resource contains an open stream »).
+                // JavaMail re-reads the attachment (type, then write): it needs a source that
+                // returns a fresh stream on each call. An InputStreamResource is refused by
+                // MimeMessageHelper ("Passed-in Resource contains an open stream").
                 return blob.toBytes().flatMap(bytes -> {
                     try {
                         helper.addAttachment(filename, new ByteArrayResource(bytes));

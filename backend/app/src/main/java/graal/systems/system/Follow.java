@@ -11,6 +11,6 @@ package graal.systems.system;
 
 import java.time.Instant;
 
-/** Un abonnement : l'utilisateur {@code followerId} suit la ressource {@code resourceType}/{@code resourceId}. */
+/** A subscription: the user {@code followerId} follows the resource {@code resourceType}/{@code resourceId}. */
 public record Follow(String id, String tenantId, String resourceType, String resourceId, String followerId, Instant created) {
 }

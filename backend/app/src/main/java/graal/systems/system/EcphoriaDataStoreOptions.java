@@ -22,25 +22,27 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Ecphoria (ADR 0120, moteur de la famille {@code search}) : une mémoire documentaire interrogeable (recherche hybride,
- * lexicale et vectorielle) qui tient dans un seul binaire.
+ * Ecphoria (ADR 0120, engine of the {@code search} family): a queryable document memory (hybrid search,
+ * lexical and vector) that fits in a single binary.
  *
  * <ul>
- *   <li>{@code embedding} : le fournisseur de vecteurs ({@code none}, {@code ollama}, {@code openai_compatible},
- *       {@code local}), son modèle, sa dimension et son adresse ;</li>
- *   <li>{@code lexical_profile} : {@code default} ou {@code multilingual} ;</li>
- *   <li>{@code client_keys} : des clés d'API déclarées par leur EMPREINTE seule ({@code sha256}) — la plateforme ne
- *       détient jamais le secret d'un client ; Ecphoria les accepte sous la forme {@code sha256:<64 hex>@<locataire>:<rôle>} ;</li>
- *   <li>{@code external_clients} : des pods hors du locataire (un namespace et les labels de leurs pods) admis en entrée
- *       sur le port client par la NetworkPolicy du magasin.</li>
+ *   <li>{@code embedding}: the vector provider ({@code none}, {@code ollama}, {@code openai_compatible},
+ *       {@code local}), its model, its dimension and its address;</li>
+ *   <li>{@code lexical_profile}: {@code default} or {@code multilingual};</li>
+ *   <li>{@code client_keys}: API keys declared by their FINGERPRINT only ({@code sha256}) — the platform never
+ *       holds a client's secret; Ecphoria accepts them in the form {@code sha256:<64 hex>@<tenant>:<role>};</li>
+ *   <li>{@code external_clients}: pods outside the tenant (a namespace and the labels of their pods) admitted
+ *   inbound
+ *       on the client port by the store's NetworkPolicy.</li>
  * </ul>
  *
- * <p>Ces options se posent à la création du magasin ; après elle, seuls {@code client_keys} et {@code external_clients} se
- * modifient (PATCH : {@link #accessSettings()}), {@code embedding} et {@code lexical_profile} jamais
- * ({@link #indexSettings()}, 400 {@code DATASTORE_OPTIONS_IMMUTABLE}). {@link #validate()} refuse, en 400 {@code DATASTORE_INVALID} qui
- * nomme le champ, tout ce qui sortirait de ces formes (rôle inconnu, empreinte qui n'est pas 64 chiffres hexadécimaux
- * minuscules, noms en double, namespace qui n'est pas une étiquette DNS, {@code pod_labels} vide : un sélecteur de pods
- * vide ouvrirait tout un namespace).</p>
+ * <p>These options are set when the store is created; afterwards, only {@code client_keys} and {@code
+ * external_clients}
+ * can be modified (PATCH: {@link #accessSettings()}), {@code embedding} and {@code lexical_profile} never
+ * ({@link #indexSettings()}, 400 {@code DATASTORE_OPTIONS_IMMUTABLE}). {@link #validate()} refuses, with 400
+ * {@code DATASTORE_INVALID} naming the field, everything that would fall outside these shapes (unknown role,
+ * fingerprint that is not 64 lowercase hexadecimal digits, duplicate names, namespace that is not a DNS label,
+ * empty {@code pod_labels}: an empty pod selector would open a whole namespace).</p>
  */
 @Getter
 @Setter
@@ -53,7 +55,7 @@ public class EcphoriaDataStoreOptions extends DataStoreOptions {
     public static final String EMBEDDING_NONE = "none";
     public static final List<String> EMBEDDING_PROVIDERS = List.of(EMBEDDING_NONE, "ollama", "openai_compatible", "local");
 
-    /** Les rôles d'une clé cliente : {@code service} lit et peut affirmer les principaux d'un appelant (contrat C3). */
+    /** The roles of a client key: {@code service} reads and can assert a caller's principals (contract C3). */
     public static final List<String> ROLES = List.of("reader", "writer", "service", "admin");
 
     public static final int MAX_CLIENT_KEYS = 20;
@@ -64,7 +66,7 @@ public class EcphoriaDataStoreOptions extends DataStoreOptions {
     private static final Pattern NAME = Pattern.compile("[a-z0-9]([a-z0-9_-]{0,61}[a-z0-9])?");
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern DNS_LABEL = Pattern.compile("[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?");
-    /** Un segment de label Kubernetes (nom ou valeur), 63 caractères au plus. */
+    /** A Kubernetes label segment (name or value), 63 characters at most. */
     private static final Pattern LABEL_NAME = Pattern.compile("[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?");
     private static final Pattern LABEL_VALUE = Pattern.compile("([A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?");
     private static final Pattern DNS_SUBDOMAIN = Pattern.compile("[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?");
@@ -79,7 +81,7 @@ public class EcphoriaDataStoreOptions extends DataStoreOptions {
         return "ecphoria";
     }
 
-    /** Le fournisseur de vecteurs. */
+    /** The vector provider. */
     @Getter
     @Setter
     public static class Embedding {
@@ -89,7 +91,7 @@ public class EcphoriaDataStoreOptions extends DataStoreOptions {
         private String url;
     }
 
-    /** Une clé d'API déclarée par son empreinte : jamais le secret. */
+    /** An API key declared by its fingerprint: never the secret. */
     @Getter
     @Setter
     public static class ClientKey {
@@ -98,7 +100,7 @@ public class EcphoriaDataStoreOptions extends DataStoreOptions {
         private String sha256;
     }
 
-    /** Des pods d'un autre namespace admis sur le port client. */
+    /** Pods of another namespace admitted on the client port. */
     @Getter
     @Setter
     public static class ExternalClient {
@@ -106,20 +108,20 @@ public class EcphoriaDataStoreOptions extends DataStoreOptions {
         private Map<String, String> podLabels;
     }
 
-    /** Le profil lexical, {@code default} si absent. */
+    /** The lexical profile, {@code default} if absent. */
     public String effectiveLexicalProfile() {
         return lexicalProfile == null || lexicalProfile.isBlank() ? LEXICAL_DEFAULT : lexicalProfile.strip().toLowerCase(Locale.ROOT);
     }
 
-    /** Le fournisseur de vecteurs, {@code none} si absent. */
+    /** The vector provider, {@code none} if absent. */
     public String effectiveProvider() {
         return embedding == null || embedding.getProvider() == null || embedding.getProvider().isBlank()
                 ? EMBEDDING_NONE : embedding.getProvider().strip().toLowerCase(Locale.ROOT);
     }
 
     /**
-     * Valide et normalise EN PLACE (casse du fournisseur, du profil, du rôle, de l'empreinte) ; 400
-     * {@code DATASTORE_INVALID} nommant le champ sinon.
+     * Validates and normalizes IN PLACE (case of the provider, profile, role, fingerprint); 400
+     * {@code DATASTORE_INVALID} naming the field otherwise.
      */
     public void validate() {
         validateEmbedding();
@@ -221,7 +223,7 @@ public class EcphoriaDataStoreOptions extends DataStoreOptions {
             client.setNamespace(namespace);
             Map<String, String> labels = client.getPodLabels();
             if (labels == null || labels.isEmpty()) {
-                // Un sélecteur de pods vide admettrait TOUS les pods du namespace.
+                // An empty pod selector would admit ALL the pods of the namespace.
                 throw invalid(at + ".pod_labels is required: an empty selector would open the whole namespace " + namespace);
             }
             if (labels.size() > MAX_POD_LABELS) {
@@ -243,7 +245,7 @@ public class EcphoriaDataStoreOptions extends DataStoreOptions {
         }
     }
 
-    /** {@code [prefixe DNS/]nom}, comme un label Kubernetes. */
+    /** {@code [DNS prefix/]name}, like a Kubernetes label. */
     private static boolean labelKey(String key) {
         int slash = key.indexOf('/');
         if (slash < 0) {
@@ -263,9 +265,10 @@ public class EcphoriaDataStoreOptions extends DataStoreOptions {
     }
 
     /**
-     * Ce qui fixe l'index du magasin : fournisseur, modèle, dimension et adresse des vecteurs, profil lexical. Les changer
-     * rendrait les vecteurs et les jetons déjà écrits incohérents avec les requêtes : cette valeur canonique ne change
-     * jamais après la création. À comparer après {@link #validate()} (normalisation).
+     * What fixes the store's index: provider, model, dimension and address of the vectors, lexical profile.
+     * Changing them
+     * would make the vectors and tokens already written inconsistent with queries: this canonical value never
+     * changes after creation. To be compared after {@link #validate()} (normalization).
      */
     public String indexSettings() {
         Embedding e = embedding;
@@ -277,8 +280,8 @@ public class EcphoriaDataStoreOptions extends DataStoreOptions {
     }
 
     /**
-     * Ce qui se modifie après la création : les clés clientes (nom, rôle, empreinte) et les clients externes (namespace,
-     * labels), indépendamment de l'ordre de déclaration. Deux options de même valeur canonique ne demandent aucun geste.
+     * What can be modified after creation: client keys (name, role, fingerprint) and external clients (namespace,
+     * labels), independently of the declaration order. Two options with the same canonical value require no action.
      */
     public String accessSettings() {
         List<String> keys = new ArrayList<>();
@@ -294,12 +297,12 @@ public class EcphoriaDataStoreOptions extends DataStoreOptions {
         return keys + "/" + clients;
     }
 
-    /** Les clés déclarées (jamais {@code null}). */
+    /** The declared keys (never {@code null}). */
     public List<ClientKey> clientKeysOrEmpty() {
         return clientKeys == null ? List.of() : new ArrayList<>(clientKeys);
     }
 
-    /** Les clients externes (jamais {@code null}). */
+    /** The external clients (never {@code null}). */
     public List<ExternalClient> externalClientsOrEmpty() {
         return externalClients == null ? List.of() : new ArrayList<>(externalClients);
     }

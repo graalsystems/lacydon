@@ -14,10 +14,10 @@ import {
 } from './shared.ts';
 
 /**
- * Endpoints de serving (F7.4, ADR 0063) : un endpoint sert UNE version du registre de modèles
- * (`model_id` = `<projet>.<nom>`, `model_version`) à `replicas` répliques, appelée par graal-api.
- * Lire et appeler demandent le droit de LECTURE de l'endpoint (interroger un modèle n'écrit rien) ;
- * créer et changer les répliques sont des écritures notifiées. Aucun outil ne supprime un endpoint.
+ * Serving endpoints (F7.4, ADR 0063): an endpoint serves ONE version of the model registry
+ * (`model_id` = `<project>.<name>`, `model_version`) with `replicas` replicas, called by graal-api.
+ * Reading and calling require the READ permission of the endpoint (querying a model writes nothing);
+ * creating and changing replicas are notified writes. No tool deletes an endpoint.
  */
 
 const ENDPOINT_FIELDS = [
@@ -182,12 +182,17 @@ export const createEndpoint = defineTool({
   },
   operations: [
     { method: 'POST', path: '/projects/{projectId}/endpoints', operationId: 'createEndpointForProject' },
-    { method: 'GET', path: '/instance-types', operationId: 'findInstanceTypes', when: 'instance_type omis' },
+    {
+      method: 'GET',
+      path: '/instance-types',
+      operationId: 'findInstanceTypes',
+      when: 'instance_type omitted',
+    },
     {
       method: 'GET',
       path: '/infrastructures',
       operationId: 'findInfrastructures',
-      when: 'infrastructure_id omis',
+      when: 'infrastructure_id omitted',
     },
     ...NOTIFY_OPERATIONS,
   ],
@@ -216,8 +221,8 @@ export const createEndpoint = defineTool({
     });
     const notified = await context.notify({
       icon: 'brain-circuit',
-      subject: `Endpoint créé : ${args.name}`,
-      body: `Un agent MCP sert ${args.model_id} version ${args.model_version} derrière l'endpoint « ${args.name} ».`,
+      subject: `Endpoint created: ${args.name}`,
+      body: `An MCP agent serves ${args.model_id} version ${args.model_version} behind endpoint "${args.name}".`,
       vars: { action: 'create_endpoint', endpoint_id: data?.id ?? '', model_id: args.model_id },
       to: await recipientsFor(context.api, args.project_id),
     });
@@ -264,9 +269,9 @@ export const scaleEndpoint = defineTool({
       icon: 'brain-circuit',
       subject:
         args.replicas === 0
-          ? `Endpoint arrêté : ${name}`
-          : `Endpoint à ${args.replicas} réplique(s) : ${name}`,
-      body: `Un agent MCP a porté l'endpoint « ${name} » à ${args.replicas} réplique(s).`,
+          ? `Endpoint stopped: ${name}`
+          : `Endpoint at ${args.replicas} replica(s): ${name}`,
+      body: `An MCP agent scaled endpoint "${name}" to ${args.replicas} replica(s).`,
       vars: { action: 'scale_endpoint', endpoint_id: args.endpoint_id, replicas: String(args.replicas) },
       to: await recipientsFor(context.api, args.project_id),
     });

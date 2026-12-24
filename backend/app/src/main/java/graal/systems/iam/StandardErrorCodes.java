@@ -33,11 +33,11 @@ public enum StandardErrorCodes {
     USER_NOT_FOUND("USER_NOT_FOUND", "User %s doesn't exist"),
     USER_LOCKED("USER_LOCKED", "User %s is locked"),
     ROLE_NOT_FOUND("ROLE_NOT_FOUND", "Role %s doesn't exist"),
-    /** 400 : l'affectation désigne une ressource absente du locataire (type, id). */
+    /** 400: the assignment designates a resource absent from the tenant (type, id). */
     RESOURCE_NOT_FOUND("RESOURCE_NOT_FOUND", "Resource %s %s doesn't exist"),
     INTERNAL_ROLE("INTERNAL_ROLE", "Can not delete internal role %s"),
     ASSIGNMENT_NOT_FOUND("ASSIGNMENT_NOT_FOUND", "Assignment %s doesn't exist"),
-    /** 400 (lot KG2b) : un client PUBLIC partagé par tous les utilisateurs du realm (console, CLI) ne reçoit aucun rôle. */
+    /** 400 (lot KG2b): a PUBLIC client shared by all the users of the realm (console, CLI) receives no role. */
     ASSIGNMENT_PRINCIPAL_RESERVED("ASSIGNMENT_PRINCIPAL_RESERVED", "The client %s is shared by every user of the realm: it receives no role"),
     EXTERNAL_USER_NOT_FOUND("EXTERNAL_USER_NOT_FOUND", "External user %s doesn't exist"),
     IDENTITY_CREATION_FAILED("IDENTITY_CREATION_FAILED", "Can not create the identity %s"),
@@ -50,18 +50,18 @@ public enum StandardErrorCodes {
     MFA_POLICY_INVALID("MFA_POLICY_INVALID", "MFA policy invalid: %s"),
     MFA_POLICY_UPDATE_FAILED("MFA_POLICY_UPDATE_FAILED", "Can not apply the MFA policy on the identity server: %s"),
     USER_PASSWORD_NOT_PATCHABLE("USER_PASSWORD_NOT_PATCHABLE", "The password of a user is not changed by a PATCH: it is changed on the identity server"),
-    /** 403 (revue sécurité du 2026-12-06) : sur sa propre fiche, sans /user/edit, seuls firstname, lastname et description se changent. */
+    /** 403 (security review of 2026-12-06): without /user/edit, only name and description of one's own record. */
     USER_FIELD_NOT_SELF_EDITABLE("USER_FIELD_NOT_SELF_EDITABLE", "A user changes only firstname, lastname and description of his own account: %s requires the permission to edit the user"),
-    /** 400 (revue sécurité de #1035) : prénom ou nom de plus de 255 caractères, ou porteur d'un caractère de contrôle. */
+    /** 400 (security review of #1035): first or last name over 255 characters, or containing a control character. */
     USER_FIELD_INVALID("USER_FIELD_INVALID", "Field %s of the user is invalid: %s"),
     IDENTITY_PROVIDER_TYPE_IMMUTABLE("IDENTITY_PROVIDER_TYPE_IMMUTABLE", "The type of identity provider %s can not be changed: delete it and create a new one"),
     USER_CREATION_FAILED("USER_CREATION_FAILED", "Can not create the user %s"),
     USER_DELETION_FAILED("USER_DELETION_FAILED", "Can not delete the user %s"),
-    /** 409 (ADR 0121 §4) : un groupe géré par l'annuaire ne se modifie que par SCIM. */
+    /** 409 (ADR 0121 §4): a group managed by the directory is only changed through SCIM. */
     GROUP_MANAGED_BY_SCIM("GROUP_MANAGED_BY_SCIM", "Group %s is managed by the directory of the tenant (SCIM): change it there"),
-    /** 409 (ADR 0121 §3) : l'identité du fournisseur courtier est déjà liée à un autre compte du realm. */
+    /** 409 (ADR 0121 §3): the identity of the brokered provider is already linked to another account of the realm. */
     FEDERATED_IDENTITY_TAKEN("FEDERATED_IDENTITY_TAKEN", "The identity %s of the identity provider %s is already linked to another account"),
-    /** 400 (ADR 0121 §2) : le fournisseur de liaison SCIM doit être un fournisseur courtier du locataire (pas une fédération LDAP). */
+    /** 400 (ADR 0121 §2): the SCIM linking provider must be a brokered provider of the tenant (not LDAP federation). */
     SCIM_IDENTITY_PROVIDER_INVALID("SCIM_IDENTITY_PROVIDER_INVALID", "Identity provider %s can not be the SCIM binding: %s"),
     AUTH_ERROR("AUTH_ERROR", "Unable to authenticate");
 

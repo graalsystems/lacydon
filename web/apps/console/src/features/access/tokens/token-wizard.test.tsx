@@ -18,13 +18,13 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
 }));
 
 const TENANT = 'energie-demo';
-/** Réponse de `POST /applications` : le backend y met le secret Keycloak EN CLAIR. */
+/** Response of `POST /applications`: the backend puts the Keycloak secret in it IN CLEAR TEXT. */
 const CREATED_APPLICATION = {
-  id: 'app_ci_nocturne',
-  name: 'ci-nocturne',
+  id: 'app_ci_nightly',
+  name: 'nightly-ci',
   user_id: 'usr_yanis',
-  remote_application_id: 'kc-client-ci-nocturne',
-  remote_application_secret: 'valeur-factice-ci-nocturne',
+  remote_application_id: 'kc-client-nightly-ci',
+  remote_application_secret: 'dummy-value-nightly-ci',
   created: '2026-09-27T08:00:00Z',
   updated: '2026-09-27T08:00:00Z',
 };
@@ -44,9 +44,9 @@ const posts = () =>
     .map(([url]) => new URL(String(url), 'http://localhost').pathname);
 
 /**
- * Le verdict sur `/identity/create` est mis en cache AVANT le rendu : l'assistant (qui attend ce
- * verdict pour choisir ses valeurs initiales) s'ouvre au premier rendu, au lieu d'attendre la chaîne
- * `/me` → `/permissions` contre l'échéance d'horloge d'un `findBy` (1 s, dépassée sur une CI chargée).
+ * The verdict on `/identity/create` is cached BEFORE the render: the wizard (which waits for this
+ * verdict to choose its initial values) opens at the first render, instead of waiting for the
+ * `/me` → `/permissions` chain against the clock deadline of a `findBy` (1 s, exceeded on a loaded CI).
  */
 const render = (permissions: string[]) =>
   renderWithProviders(
@@ -65,13 +65,13 @@ const render = (permissions: string[]) =>
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('Nouveau jeton — qui peut entrer', () => {
-  it('sans `/identity/create`, un utilisateur crée quand même son jeton API personnel', async () => {
+describe('New token — who can get in', () => {
+  it('without `/identity/create`, a user still creates their personal API token', async () => {
     stubFetch(routes(['/project/read']));
     const { container } = render(['/project/read']);
 
-    // Pas d'écran « accès refusé » : l'assistant s'ouvre, jeton API présélectionné, et l'agent
-    // absent est expliqué.
+    // No "access denied" screen: the wizard opens, API token preselected, and the absent
+    // agent is explained.
     const wizard = screen.getByTestId('token-wizard');
     expect(screen.queryByTestId('resource-state-forbidden')).toBeNull();
     expect(screen.getByTestId('token-kind-help-api')).toBeTruthy();
@@ -79,7 +79,7 @@ describe('Nouveau jeton — qui peut entrer', () => {
 
     fireEvent.click(screen.getByTestId('token-wizard-next'));
     await waitFor(() => expect(wizard.getAttribute('data-step')).toBe('identity'));
-    fireEvent.change(container.querySelector('#field-name')!, { target: { value: 'ci-nocturne' } });
+    fireEvent.change(container.querySelector('#field-name')!, { target: { value: 'nightly-ci' } });
     fireEvent.click(screen.getByTestId('token-wizard-next'));
     await waitFor(() => expect(wizard.getAttribute('data-step')).toBe('rights'));
     fireEvent.click(screen.getByTestId('token-wizard-next'));
@@ -87,12 +87,12 @@ describe('Nouveau jeton — qui peut entrer', () => {
     fireEvent.click(screen.getByTestId('token-wizard-finish'));
 
     await screen.findByTestId('token-reveal');
-    // Une seule création, et c'est une Application : aucune identité du tenant n'est créée.
+    // A single creation, and it is an Application: no tenant identity is created.
     expect(posts()).toEqual(['/api/v1/applications']);
-    expect(screen.getByTestId('token-client-id').textContent).toContain('app_ci_nocturne');
+    expect(screen.getByTestId('token-client-id').textContent).toContain('app_ci_nightly');
   });
 
-  it('avec `/identity/create`, le jeton d’agent est proposé en premier, sans note de réserve', async () => {
+  it('with `/identity/create`, the agent token is offered first, without a reservation note', async () => {
     stubFetch(routes(['/identity/create']));
     render(['/identity/create']);
     screen.getByTestId('token-wizard');

@@ -23,10 +23,10 @@ import java.util.Map;
 import static graal.systems.ai.api.AiResponses.iso;
 
 /**
- * Le format de fil des ressources de la passerelle : snake_case, comme le contrat ({@code merged.yaml},
- * schémas {@code LlmProvider}, {@code LlmModel}, {@code LlmKey}, {@code LlmBudget}, {@code LlmUsage}).
- * Une clé d'amont n'en sort jamais (seulement {@code has_api_key}) ; une clé de projet n'en sort qu'à sa
- * création ({@link #createdKey}).
+ * The wire format of the gateway resources: snake_case, like the contract ({@code merged.yaml},
+ * schemas {@code LlmProvider}, {@code LlmModel}, {@code LlmKey}, {@code LlmBudget}, {@code LlmUsage}).
+ * An upstream key never comes out (only {@code has_api_key}); a project key only comes out at its
+ * creation ({@link #createdKey}).
  */
 final class AiViews {
 

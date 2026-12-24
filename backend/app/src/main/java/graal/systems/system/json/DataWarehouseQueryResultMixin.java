@@ -13,7 +13,7 @@ package graal.systems.system.json;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/** Forme de {@code DataWarehouseQueryResult} au contrat ({@code merged.yaml}) : snake_case. */
+/** Shape of {@code DataWarehouseQueryResult} in the contract ({@code merged.yaml}): snake_case. */
 public abstract class DataWarehouseQueryResultMixin {
     @JsonProperty("elapsed_ms")
     private long elapsedMs;

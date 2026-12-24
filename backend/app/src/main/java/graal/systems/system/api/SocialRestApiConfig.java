@@ -19,19 +19,19 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import java.util.Map;
 
 /**
- * Le routeur du volet social (feat/social, 2026-10-06) : les 39 opérations des tags {@code activity}
- * et {@code follow} du contrat, qui répondaient 501 par le repli du contrat. Balayé avec le paquet
- * {@code graal.systems.system.api} par {@link RestApiConfig}, donc sous le même drapeau
- * ({@code graal.system.rest-api.enabled}) ; le stockage, lui, est sous
- * {@code graal.system.jdbc-timeline.enabled} — coupé, les routes répondent 501 par le port.
+ * The router of the social area (feat/social, 2026-10-06): the 39 operations of the {@code activity} and
+ * {@code follow} tags of the contract, which answered 501 through the contract fallback. Scanned with the
+ * {@code graal.systems.system.api} package by {@link RestApiConfig}, hence under the same flag
+ * ({@code graal.system.rest-api.enabled}); the storage, for its part, is under
+ * {@code graal.system.jdbc-timeline.enabled} — switched off, the routes answer 501 through the port.
  *
- * <p>Aucun prédicat d'{@code Accept} ni de {@code Content-Type} : le contrat déclare
- * {@code application/json}, et la console n'envoie que {@code Accept: *}{@code /*}.</p>
+ * <p>No {@code Accept} or {@code Content-Type} predicate: the contract declares
+ * {@code application/json}, and the console only sends {@code Accept: *}{@code /*}.</p>
  */
 @Configuration
 public class SocialRestApiConfig {
 
-    /** Le segment de chemin de chaque type qu'on peut suivre ; la variable est {@code <type>_id}. */
+    /** The path segment of each type that can be followed; the variable is {@code <type>_id}. */
     static final Map<String, String> FOLLOWABLE = Map.of(
             SocialResource.CATALOG, "/catalogs",
             SocialResource.DATABASE, "/databases",

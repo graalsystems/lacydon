@@ -21,29 +21,31 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Les connexions d'un projet qu'un job cite ({@link Options#getConnections()}), et ce qu'elles
- * demandent à la NetworkPolicy du run (lot L1, ADR 0083 §2 ; ADR 0071 §4, 2026-10-21).
+ * The connections of a project that a job cites ({@link Options#getConnections()}), and what they
+ * ask of the run's NetworkPolicy (lot L1, ADR 0083 §2; ADR 0071 §4, 2026-10-21).
  *
- * <p>Trois sortes de destination, jamais d'autre :</p>
+ * <p>Three kinds of destination, never any other:</p>
  * <ul>
- *   <li>un hôte de service du cluster {@code <svc>.<ns>.svc[.cluster.local]} : une règle
- *       {@code namespaceSelector} + port (pas d'{@code ipBlock} : l'IP d'un Service est traduite avant
- *       la politique) ; le locataire destinataire consent par sa moitié d'ingress ;</li>
- *   <li>une connexion {@code http} : son FQDN exact, 443/TCP, par une CiliumNetworkPolicy du run — sans
- *       Cilium, {@code feature_disabled} {@value #FQDN_FEATURE}, jamais un repli en /32 (IP de CDN
- *       partagées). Exception (2026-10-21) : une API servie DANS le cluster ({@code http(s)://<svc>.<ns>.svc[:port]},
- *       les bouchons d'API d'un client sur dev par exemple) suit la règle des services du cluster, sans Cilium ;</li>
- *   <li>tout autre hôte ({@code hôte:port}) : les /32 résolus au lancement ({@code LowCodeEgress}).</li>
+ *   <li>a cluster service host {@code <svc>.<ns>.svc[.cluster.local]}: a
+ *       {@code namespaceSelector} + port rule (no {@code ipBlock}: a Service IP is translated before
+ *       the policy); the destination tenant consents through its ingress half;</li>
+ *   <li>an {@code http} connection: its exact FQDN, 443/TCP, through a CiliumNetworkPolicy of the run — without
+ *       Cilium, {@code feature_disabled} {@value #FQDN_FEATURE}, never a /32 fallback (shared CDN
+ *       IPs). Exception (2026-10-21): an API served INSIDE the cluster ({@code http(s)://<svc>.<ns>.svc[:port]},
+ *       a customer's API mocks on dev for example) follows the cluster services rule, without Cilium;</li>
+ *   <li>any other host ({@code host:port}): the /32s resolved at launch ({@code LowCodeEgress}).</li>
  * </ul>
  *
- * <p>Une connexion {@code http} qui porte une {@code address} (2026-10-27) est ÉPINGLÉE : ni FQDN ni DNS, le pod du
- * run reçoit {@code hostAliases} (nom de {@code base_url} → adresse) et sa NetworkPolicy un egress /32 sur le port
- * de {@code base_url} ({@link Pinned}). Elle ne demande pas Cilium.</p>
+ * <p>An {@code http} connection that carries an {@code address} (2026-10-27) is PINNED: neither FQDN nor DNS,
+ * the run's
+ * pod receives {@code hostAliases} (name of {@code base_url} → address) and its NetworkPolicy a /32 egress on
+ * the port
+ * of {@code base_url} ({@link Pinned}). It does not require Cilium.</p>
  */
 public final class RunConnections {
 
     public static final String FQDN_FEATURE = "run-egress/fqdn";
-    /** Au-delà, refus : chaque connexion ouvre une règle de plus dans une policy qui doit rester lisible. */
+    /** Beyond this, refusal: each connection opens one more rule in a policy that must stay readable. */
     public static final int MAX = 16;
 
     private static final Pattern CLUSTER_HOST = Pattern.compile("^([a-z0-9]([a-z0-9-]*[a-z0-9])?)\\.([a-z0-9]([a-z0-9-]*[a-z0-9])?)\\.svc(\\.cluster\\.local)?$");
@@ -53,8 +55,8 @@ public final class RunConnections {
     }
 
     /**
-     * Ce qu'un run ouvre : {@code hostPorts} ({@code hôte:port}, hors cluster), {@code clusterPorts}
-     * ({@code ns:port}) et {@code fqdns} (noms exacts, 443/TCP).
+     * What a run opens: {@code hostPorts} ({@code host:port}, outside the cluster), {@code clusterPorts}
+     * ({@code ns:port}) and {@code fqdns} (exact names, 443/TCP).
      */
     public record Destinations(Set<String> hostPorts, Set<String> clusterPorts, Set<String> fqdns, List<Pinned> pinned,
                                Set<String> realmKdcs) {
@@ -74,11 +76,11 @@ public final class RunConnections {
         }
     }
 
-    /** Une connexion {@code http} épinglée : son nom, l'adresse où le joindre, le port de {@code base_url}. */
+    /** A pinned {@code http} connection: its name, the address at which to reach it, the port of {@code base_url}. */
     public record Pinned(String host, String address, int port) {
     }
 
-    /** Les connexions du projet que ces ids désignent ; 400 {@code RUN_CONNECTION_INVALID} sur un id inconnu. */
+    /** The project connections designated by these ids; 400 {@code RUN_CONNECTION_INVALID} on an unknown id. */
     public static List<DataConnection> select(List<String> ids, List<DataConnection> projectConnections, String projectId) {
         if (ids == null || ids.isEmpty()) {
             return List.of();
@@ -93,9 +95,11 @@ public final class RunConnections {
                     .orElseThrow(() -> StandardErrorCodes.RUN_CONNECTION_INVALID.wrapAsException(
                             "Connection " + id + " is not a data connection of project " + projectId + " (options.connections)"));
             if (found.designatesKerberosIdentity() && found.getKerberosProjection() == null && !found.managedKerberos()) {
-                // ADR 0114, lot K2 (PR 3) : une identité que la lecture du run n'a pas pu projeter (introuvable, d'un autre
-                // projet, realm sans KDC, jetons de délégation hors hdfs) — un refus NOMMÉ avant tout effet, jamais un run parti en
-                // authentification simple. (Identité `managed` sans KDC géré : KERBEROS_KDC_NOT_FOUND au lancement.)
+                // ADR 0114, lot K2 (PR 3): an identity that reading the run could not project (not found, of another
+                // project, realm without a KDC, delegation tokens outside hdfs) — an EXPLICIT refusal before any effect,
+                // never a run
+                // started with simple authentication. (A `managed` identity without a managed KDC: KERBEROS_KDC_NOT_FOUND at
+                // launch.)
                 throw StandardErrorCodes.RUN_CONNECTION_INVALID.wrapAsException("Connection " + id
                         + " designates a Kerberos identity (kerberos_identity_id) that a run cannot use: it is not an identity of project "
                         + projectId + " whose source a run serves (keytab, password, cluster-secret, managed; delegation tokens serve hdfs connections only)");
@@ -107,11 +111,11 @@ public final class RunConnections {
     }
 
     /**
-     * ADR 0114, lot K2 (PR 3) : un run porte UNE identité Kerberos. Explicite ({@code kerberos_identity_id}) : une seule
-     * identité désignée par les connexions citées ; mélangée à une identité implicite (une connexion d'avant,
-     * {@code kerberos_principal} ou {@code kerberos_managed}) : 400 qui dit de CONVERTIR — même si les deux nomment le même
-     * principal, le run n'a qu'une source de clé. (Deux identités implicites différentes : refus de
-     * {@code KerberosConnections} au lancement, inchangé.)
+     * ADR 0114, lot K2 (PR 3): a run carries ONE Kerberos identity. Explicit ({@code kerberos_identity_id}): a single
+     * identity designated by the cited connections; mixed with an implicit identity (an earlier connection,
+     * {@code kerberos_principal} or {@code kerberos_managed}): 400 that says to CONVERT — even if both name the same
+     * principal, the run has only one key source. (Two different implicit identities: refusal by
+     * {@code KerberosConnections} at launch, unchanged.)
      */
     public static void requireOneKerberosIdentity(List<DataConnection> selected) {
         List<DataConnection> explicit = selected.stream().filter(DataConnection::designatesKerberosIdentity).toList();
@@ -135,7 +139,7 @@ public final class RunConnections {
         }
     }
 
-    /** {@code feature_disabled} ({@value #FQDN_FEATURE}) si une connexion {@code http} est citée sans Cilium. */
+    /** {@code feature_disabled} ({@value #FQDN_FEATURE}) if an {@code http} connection is cited without Cilium. */
     public static void requireFqdnSupport(List<DataConnection> connections, boolean cilium) {
         if (!cilium && connections.stream().anyMatch(c -> DataConnection.HTTP.equals(c.getType()) && !isClusterHttp(c) && !isPinned(c)
                 || c.oauth() && !isClusterTokenUrl(c))) {
@@ -143,8 +147,8 @@ public final class RunConnections {
         }
     }
 
-    /** Vrai pour une connexion {@code http} dont l'hôte est un service du cluster : elle ouvre une règle de namespace, pas de FQDN. */
-    /** Vrai si le point de jeton d'une connexion OAuth (ADR 0112) est un service du cluster. */
+    /** True for an {@code http} connection whose host is a cluster service: it opens a namespace rule, not an FQDN one. */
+    /** True if the token endpoint of an OAuth connection (ADR 0112) is a cluster service. */
     public static boolean isClusterTokenUrl(DataConnection c) {
         String d = c.tokenDestination();
         return d != null && isClusterHost(d.substring(0, d.lastIndexOf(':')));
@@ -161,26 +165,26 @@ public final class RunConnections {
         }
     }
 
-    /** Vrai pour une connexion {@code http} qui porte une adresse épinglée. */
+    /** True for an {@code http} connection that carries a pinned address. */
     public static boolean isPinned(DataConnection c) {
         return DataConnection.HTTP.equals(c.getType()) && c.getAddress() != null && !c.getAddress().isBlank();
     }
 
-    /** Vrai pour {@code <svc>.<ns>.svc[.cluster.local]}. */
+    /** True for {@code <svc>.<ns>.svc[.cluster.local]}. */
     public static boolean isClusterHost(String host) {
         return host != null && CLUSTER_HOST.matcher(host.toLowerCase(Locale.ROOT)).matches();
     }
 
-    /** Le namespace d'un hôte de service du cluster. */
+    /** The namespace of a cluster service host. */
     public static String namespaceOf(String host) {
         Matcher m = CLUSTER_HOST.matcher(host.toLowerCase(Locale.ROOT));
         if (!m.matches()) {
-            throw new IllegalArgumentException(host + " n'est pas un hôte de service du cluster");
+            throw new IllegalArgumentException(host + " is not a cluster service host");
         }
         return m.group(3);
     }
 
-    /** Sépare une destination {@code hôte:port} déjà canonique. */
+    /** Splits an already canonical {@code host:port} destination. */
     public static Destinations classify(Set<String> hostPorts) {
         Set<String> outside = new LinkedHashSet<>();
         Set<String> cluster = new LinkedHashSet<>();
@@ -197,9 +201,9 @@ public final class RunConnections {
     }
 
     /**
-     * {@code [{namespace, ports}]} pour le gabarit, depuis des {@code ns:port}. Refus nommés : les
-     * namespaces {@code kube-*} et ceux de la plateforme, d'exécution ou d'ingress ({@code forbidden}) — un
-     * run n'y a rien à joindre par une connexion de projet.
+     * {@code [{namespace, ports}]} for the template, from {@code ns:port} entries. Explicit refusals: the
+     * {@code kube-*} namespaces and those of the platform, execution or ingress ({@code forbidden}) — a
+     * run has nothing to reach there through a project connection.
      */
     public static List<java.util.Map<String, Object>> namespaceRules(Set<String> clusterPorts, java.util.Collection<String> forbidden) {
         java.util.Map<String, java.util.TreeSet<Integer>> byNamespace = new java.util.TreeMap<>();
@@ -222,13 +226,13 @@ public final class RunConnections {
     }
 
     /**
-     * Les destinations de ces connexions. Refus nommés (400 {@code RUN_CONNECTION_INVALID}) : une
-     * connexion {@code http} dont l'URL n'est pas {@code https://<fqdn exact>} sur 443 (l'adresse IP, le
-     * joker et les autres ports n'ont pas de règle FQDN), un hôte de service hors forme.
+     * The destinations of these connections. Explicit refusals (400 {@code RUN_CONNECTION_INVALID}): an
+     * {@code http} connection whose URL is not {@code https://<fqdn>} on 443 (IP addresses, wildcards
+     * and other ports have no FQDN rule), a malformed service host.
      */
-    /** Les ports d'un datanode qu'un run joint : HTTP (WebHDFS, après la redirection) et transfert de blocs (RPC). */
+    /** The ports of a datanode that a run reaches: HTTP (WebHDFS, after the redirect) and block transfer (RPC). */
     static final List<Integer> HDFS_DATANODE_PORTS = List.of(9864, 9866);
-    /** Le port d'un KDC sans port explicite. */
+    /** The port of a KDC without an explicit port. */
     static final int KDC_PORT = 88;
 
     public static Destinations of(List<DataConnection> connections) {
@@ -237,7 +241,7 @@ public final class RunConnections {
         Set<String> fqdns = new LinkedHashSet<>();
         List<Pinned> pinned = new ArrayList<>();
         for (DataConnection c : connections) {
-            // ADR 0112 : le point de jeton d'un mode OAuth s'ouvre comme base_url — nom exact en 443, ou service du cluster.
+            // ADR 0112: the token endpoint of an OAuth mode opens like base_url — exact name on 443, or cluster service.
             if (c.oauth()) {
                 if (isClusterTokenUrl(c)) {
                     hostPorts.add(c.tokenDestination());
@@ -264,22 +268,22 @@ public final class RunConnections {
             }
             if (DataConnection.HDFS.equals(c.getType()) && c.getHost() != null) {
                 hostPorts.add(c.getHost().strip().toLowerCase(Locale.ROOT) + ":" + (c.getRpcPort() == null ? 8020 : c.getRpcPort()));
-                // ADR 0105, lot H1 : les datanodes DÉCLARÉS (HTTP 9864 pour WebHDFS, transfert 9866 pour le RPC).
+                // ADR 0105, lot H1: the DECLARED datanodes (HTTP 9864 for WebHDFS, transfer 9866 for RPC).
                 for (String datanode : c.getDatanodes() == null ? List.<String>of() : c.getDatanodes()) {
                     for (int port : HDFS_DATANODE_PORTS) {
                         hostPorts.add(datanode + ":" + port);
                     }
                 }
             }
-            // Les KDC d'une connexion kerbérisée, hdfs ou métastore Hive (TCP seulement : le krb5.conf du run pose
+            // The KDCs of a kerberized connection, hdfs or Hive metastore (TCP only: the run's krb5.conf sets
             // udp_preference_limit = 1).
-            // Le KDC GÉRÉ (lot KG1) n'est pas une destination générique : son egress vise SES pods sur le port du
-            // conteneur (8888, la NetworkPolicy se lit après la traduction du Service), même dans le namespace
-            // d'exécution, par la règle que pose KerberosConnections.Resolved#egress.
-            // ADR 0114, lot K2 (PR 3) : les KDC d'un realm DÉCLARÉ (realm d'une identité explicite, realm d'un principal de
-            // service) sont une destination à part (`realmKdcs`) : résolus au lancement sous la politique de destination
-            // (`KerberosRealmEgress` : jamais boucle locale, lien local, adresse privée hors `allowed-cidrs`). Les KDC
-            // d'une connexion d'avant (`kerberos_kdcs`) gardent leur chemin. Le realm du KDC GÉRÉ : sa règle à lui.
+            // The MANAGED KDC (lot KG1) is not a generic destination: its egress targets ITS pods on the container
+            // port (8888, the NetworkPolicy is read after the Service translation), even in the execution
+            // namespace, through the rule that KerberosConnections.Resolved#egress sets.
+            // ADR 0114, lot K2 (PR 3): the KDCs of a DECLARED realm (realm of an explicit identity, realm of a service
+            // principal) are a separate destination (`realmKdcs`): resolved at launch under the destination policy
+            // (`KerberosRealmEgress`: never loopback, link-local, private address outside `allowed-cidrs`). The KDCs
+            // of an earlier connection (`kerberos_kdcs`) keep their path. The realm of the MANAGED KDC: its own rule.
             KerberosProjection projection = c.getKerberosProjection();
             if (c.kerberos() && !c.managedKerberos()) {
                 Set<String> target = projection != null && projection.explicit() && projection.realm() != null && !projection.realm().isManaged()
@@ -300,7 +304,7 @@ public final class RunConnections {
         return new Destinations(classified.hostPorts(), classified.clusterPorts(), fqdns, List.copyOf(pinned), realmKdcs);
     }
 
-    /** {@code hôte:port} d'un KDC ({@value #KDC_PORT} sans port). */
+    /** {@code host:port} of a KDC ({@value #KDC_PORT} without a port). */
     static String kdcHostPort(String kdc) {
         return kdc.contains(":") ? kdc : kdc + ":" + KDC_PORT;
     }

@@ -22,12 +22,12 @@ import java.time.Instant;
 
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
-/** {@code s_iam.scim_configuration} (ADR 0121) : une ligne par locataire, l'empreinte du jeton, jamais le jeton. */
+/** {@code s_iam.scim_configuration} (ADR 0121): one row per tenant, the digest of the token, never the token. */
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class R2DbcScimConfigurationRepositoryAdapterImpl implements ScimConfigurationRepositoryAdapter {
 
-    /** Au plus une écriture de {@code last_used} par minute et par locataire. */
+    /** At most one write of {@code last_used} per minute and per tenant. */
     static final Duration TOUCH_EVERY = Duration.ofMinutes(1);
 
     private final DatabaseClient databaseClient;

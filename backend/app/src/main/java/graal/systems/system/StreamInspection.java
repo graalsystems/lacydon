@@ -21,8 +21,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Ce que l'inspection d'un flux rend (Kafka ou Pulsar), en lecture seule. Les valeurs sont du TEXTE (jamais interprété
- * côté serveur) tronqué à {@link #MAX_VALUE_BYTES} ; le total d'une réponse ne dépasse pas {@link #MAX_TOTAL_BYTES}.
+ * What the inspection of a stream (Kafka or Pulsar) returns, read-only. Values are TEXT (never interpreted
+ * server side) truncated at {@link #MAX_VALUE_BYTES}; the total of a response does not exceed {@link
+ * #MAX_TOTAL_BYTES}.
  */
 @Data
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -43,7 +44,7 @@ public class StreamInspection implements Serializable {
     private List<PartitionInfo> partitions = new ArrayList<>();
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private List<Message> messages = new ArrayList<>();
-    /** Des sujets, des partitions ou des messages ont été écartés (plafonds ci-dessus). */
+    /** Topics, partitions or messages were left out (caps above). */
     private boolean truncated;
     @JsonProperty("elapsed_ms")
     private long elapsedMs;
@@ -66,7 +67,7 @@ public class StreamInspection implements Serializable {
         private Long beginOffset;
         @JsonProperty("end_offset")
         private Long endOffset;
-        /** Messages retenus dans la partition (Kafka : fin - début ; Pulsar : entrées du ledger). */
+        /** Messages retained in the partition (Kafka: end - start; Pulsar: ledger entries). */
         private Long messages;
     }
 
@@ -81,11 +82,11 @@ public class StreamInspection implements Serializable {
         private Long offset;
         private Instant timestamp;
         private String key;
-        /** Le texte du message (UTF-8, caractères invalides remplacés), tronqué à 4 Kio. */
+        /** The text of the message (UTF-8, invalid characters replaced), truncated at 4 KiB. */
         private String value;
         @JsonProperty("value_truncated")
         private boolean valueTruncated;
-        /** Taille du message en octets, avant troncature. */
+        /** Size of the message in bytes, before truncation. */
         @JsonProperty("value_size")
         private Long valueSize;
     }

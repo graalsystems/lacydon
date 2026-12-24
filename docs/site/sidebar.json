@@ -1,5 +1,5 @@
 {
-  "$comment": "Barre latérale de la doc de graal Data Platform sur graal.systems : groupes et pages dans l'ordre, libellés FR et EN. `page` est le nom du fichier sans .md, dans fr/ ET en/ ; `site: true` : page rédigée par le site (offre de graal), pas ici.",
+  "$comment": "Sidebar of the graal Data Platform docs on graal.systems: groups and pages in order, FR and EN labels. `page` is the file name without .md, in fr/ AND en/; `site: true`: page written by the site (graal's offer), not here.",
   "groups": [
     {
       "label": {
@@ -10,7 +10,7 @@
         {
           "page": "index",
           "label": {
-            "fr": "Vue d’ensemble",
+            "fr": "Vue d’set",
             "en": "Overview"
           }
         },
@@ -39,7 +39,7 @@
         {
           "page": "examples",
           "label": {
-            "fr": "Exemples",
+            "fr": "Examples",
             "en": "Examples"
           },
           "site": true

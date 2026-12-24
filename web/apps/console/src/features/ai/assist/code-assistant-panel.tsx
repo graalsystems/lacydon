@@ -9,9 +9,9 @@ import { AiProblem } from '../ai-problem';
 import { assistCode, type CodeAssistInput, type CodeAssistResult } from './assist-api';
 
 /**
- * Assistant de code réutilisable (`POST /assist/code`) : expliquer, générer ou compléter, imputé au
- * budget du projet. Posé sur la page outil d'un projet et dans le détail d'un job (panneau latéral,
- * prérempli avec le script du job). Le résultat n'écrit RIEN : l'utilisateur le copie s'il le veut.
+ * Reusable code assistant (`POST /assist/code`): explain, generate or complete, charged to the
+ * project's budget. Placed on a project's tool page and in a job's detail (side panel,
+ * prefilled with the job's script). The result writes NOTHING: the user copies it if they wish.
  */
 export function CodeAssistantPanel({
   projectId,

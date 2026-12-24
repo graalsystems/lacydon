@@ -52,11 +52,11 @@ import { EntityRef } from '@/features/references/entity-ref';
 import { useReferenceName } from '@/features/references/use-reference';
 
 /**
- * Expérience — détail (porting README #81, brief `docs/porting/vague-2/experiences.md`). Quatre
- * onglets, chacun sur une opération du contrat : Runs (`findRunsForExperiment`), Résumé
- * (`findExperimentById` + `getExperimentById`, les métriques suivies), Définition
- * (`updateExperiment`, JSON Patch), Permissions (renvoie à l'écran des affectations, gardé par
- * `/experiment/grant`). Le widget Follow/timeline du legacy n'est pas porté (périmètre v1 §8).
+ * Experiment — detail (porting README #81, brief `docs/porting/wave-2/experiments.md`). Four
+ * tabs, each on one contract operation: Runs (`findRunsForExperiment`), Summary
+ * (`findExperimentById` + `getExperimentById`, the tracked metrics), Definition
+ * (`updateExperiment`, JSON Patch), Permissions (links to the assignments screen, guarded by
+ * `/experiment/grant`). The legacy Follow/timeline widget is not ported (v1 scope §8).
  */
 export function ExperimentDetailPage({
   tenantId,
@@ -79,15 +79,15 @@ export function ExperimentDetailPage({
   const [confirm, setConfirm] = useState(false);
   const data = experiment.data;
   const name = data?.name ?? experimentId;
-  // `owner` est un identifiant d'utilisateur : son nom dans la phrase, sinon un tiret.
+  // `owner` is a user id: their name in the sentence, otherwise a dash.
   const ownerName = useReferenceName(tenantId, 'principal', data?.owner) ?? '—';
 
   const remove = useMutation({
     mutationFn: () => deleteExperiment(projectId, experimentId),
     onSuccess: async () => {
       toast.success(t('ml.experiments.deleted', { name }));
-      // Quitter l'écran AVANT d'invalider : sa requête, encore active, serait relancée sur une
-      // ressource qui n'existe plus (404 en console).
+      // Leave the screen BEFORE invalidating: its query, still active, would be run again on a
+      // resource that no longer exists (404 in the console).
       await navigate({ to: experimentsHref(tenantId, projectId), replace: true });
       queryClient.removeQueries({ queryKey: experimentKeys.experiment(tenantId, projectId, experimentId) });
       await queryClient.invalidateQueries({ queryKey: experimentKeys.all(tenantId, projectId) });
@@ -274,7 +274,7 @@ function RunsTab({
       ]}
       defaultSort={{ columnId: 'start', direction: 'desc' }}
       pagination={{ mode: 'client', size: 20 }}
-      // Comparer n'a de sens qu'à partir de deux runs : l'action n'est pas proposée avant.
+      // Comparing only makes sense from two runs: the action is not offered before.
       {...((runs.data?.total ?? 0) >= 2
         ? {
             primaryAction: {
@@ -408,9 +408,9 @@ function DefinitionTab({
 }
 
 /**
- * Les droits se donnent sur l'écran des affectations : ce bouton y mène, gardé par
- * `/experiment/grant`. Un bouton et non un lien : `Can` grise un bouton (`disabled`), il ne
- * désarme pas une ancre, qui resterait cliquable.
+ * Permissions are granted on the assignments screen: this button leads there, guarded by
+ * `/experiment/grant`. A button and not a link: `Can` grays out a button (`disabled`), it does not
+ * disarm an anchor, which would stay clickable.
  */
 function PermissionsTab({ tenantId, experimentId }: { tenantId: string; experimentId: string }) {
   const { t } = useTranslation();

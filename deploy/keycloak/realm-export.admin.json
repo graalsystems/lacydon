@@ -37,7 +37,7 @@
     "realm": [
       {
         "name": "platform-admin",
-        "description": "Administrateur de la plateforme graal (API d'administration : tenants, capacité, runtimes). graal-api doit l'exiger sur les jetons du realm admin une fois le correctif RBAC des jetons client fait (S3 du plan)."
+        "description": "Administrator of the graal platform (administration API: tenants, capacity, runtimes). graal-api must require it on admin realm tokens once the RBAC fix for client tokens is done (S3 of the plan)."
       }
     ]
   },
@@ -79,7 +79,7 @@
     {
       "clientId": "graal-ui",
       "name": "graal — console",
-      "description": "Console React (SPA). Client public : code flow + PKCE S256 uniquement.",
+      "description": "Console React (SPA). Public client: code flow + PKCE S256 only.",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": true,
@@ -104,7 +104,7 @@
     {
       "clientId": "graal-seed",
       "name": "graal — seed / smoke",
-      "description": "Compte de service des scripts de seed et de smoke. client_credentials uniquement ; rôle realm platform-admin.",
+      "description": "Service account of the seed and smoke scripts. client_credentials only; platform-admin realm role.",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -121,8 +121,8 @@
 {{- end }}
     {
       "clientId": "graal-internal",
-      "name": "graal — appels internes",
-      "description": "Remplace à lui seul les 15 clients *-api du legacy : jeton client_credentials des appels loopback résiduels de graal-api (propriétés internal.*).",
+      "name": "graal — internal calls",
+      "description": "Replaces on its own the 15 *-api clients of the legacy: client_credentials token of graal-api's remaining loopback calls (internal.* properties).",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -138,8 +138,8 @@
     },
     {
       "clientId": "graal-broker",
-      "name": "graal — fédération des admins plateforme",
-      "description": "Amont de l'IdP « admin » des realms tenant (keycloak.federated-client-*). Joker en fin d'URI seulement : /realms/*/broker/*/endpoint était refusé (2026-11-03).",
+      "name": "graal — platform admin federation",
+      "description": "Upstream of the \"admin\" IdP of the tenant realms (keycloak.federated-client-*). Wildcard at the end of the URI only: /realms/*/broker/*/endpoint was refused (2026-11-03).",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,

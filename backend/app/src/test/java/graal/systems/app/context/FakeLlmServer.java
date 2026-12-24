@@ -28,31 +28,34 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 
 /**
- * Un faux serveur compatible OpenAI, DÉTERMINISTE, pour les tests de la passerelle (ADR 0080) :
- * {@code POST /v1/chat/completions} (avec ou sans flux SSE), {@code POST /v1/embeddings},
- * {@code GET /v1/models}. Il garde chaque corps reçu ({@link #requests()}) : c'est par lui qu'un test
- * prouve ce que le modèle a VU (un IBAN masqué, le nom amont du modèle).
+ * A DETERMINISTIC fake OpenAI-compatible server, for the gateway tests (ADR 0080):
+ * {@code POST /v1/chat/completions} (with or without SSE stream), {@code POST /v1/embeddings},
+ * {@code GET /v1/models}. It keeps every body received ({@link #requests()}): that is how a test
+ * proves what the model SAW (a masked IBAN, the upstream model name).
  *
  * <ul>
- *   <li>réponse de chat : celle de {@link #respondWith} si posée, sinon « Réponse simulée : »
- *       suivi du dernier message utilisateur ;</li>
- *   <li>modèle {@code panne} : 500 ;</li>
- *   <li>vecteurs : un sac de mots haché sur {@value #DIMENSION} dimensions, normalisé — deux textes
- *       qui partagent des mots sont proches, ce qui suffit à un test de recherche.</li>
+ *   <li>chat response: that of {@link #respondWith} if set, otherwise "Simulated response:"
+ *       followed by the last user message;</li>
+ *   <li>model {@code outage}: 500;</li>
+ *   <li>vectors: a bag of words hashed over {@value #DIMENSION} dimensions, normalized — two texts
+ *       that share words are close, which is enough for a search test.</li>
  * </ul>
  */
 public final class FakeLlmServer {
 
     public static final int DIMENSION = 16;
-    public static final String CHAT_MODEL = "modele-test";
-    public static final String EMBEDDING_MODEL = "vecteurs-test";
+    public static final String CHAT_MODEL = "model-test";
+    public static final String EMBEDDING_MODEL = "vectors-test";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static FakeLlmServer instance;
 
     private final HttpServer server;
     private final List<Map<String, Object>> requests = new CopyOnWriteArrayList<>();
-    /** L'en-tête {@code traceparent} de chaque requête reçue ({@code ""} s'il manque) : un tiers ne le reçoit jamais. */
+    /**
+     * The {@code traceparent} header of each request received ({@code ""} if missing): a third party never
+     *     receives it.
+     */
     private final List<String> traceparents = new CopyOnWriteArrayList<>();
     private volatile Function<Map<String, Object>, String> responder;
 
@@ -79,7 +82,7 @@ public final class FakeLlmServer {
         return "http://" + this.server.getAddress().getAddress().getHostAddress() + ":" + this.server.getAddress().getPort() + "/v1";
     }
 
-    /** Les corps reçus, dans l'ordre. */
+    /** The bodies received, in order. */
     public List<String> traceparents() {
         return this.traceparents;
     }
@@ -92,7 +95,7 @@ public final class FakeLlmServer {
         return this.requests.isEmpty() ? Map.of() : this.requests.getLast();
     }
 
-    /** La réponse des prochaines complétions ({@code null} : la réponse par défaut). */
+    /** The response of the next completions ({@code null}: the default response). */
     public void respondWith(Function<Map<String, Object>, String> responder) {
         this.responder = responder;
     }
@@ -124,8 +127,8 @@ public final class FakeLlmServer {
     private void chat(HttpExchange exchange) throws IOException {
         try (exchange) {
             Map<String, Object> body = read(exchange);
-            if ("panne".equals(body.get("model"))) {
-                send(exchange, 500, Map.of("error", Map.of("message", "panne simulée")));
+            if ("outage".equals(body.get("model"))) {
+                send(exchange, 500, Map.of("error", Map.of("message", "simulated outage")));
                 return;
             }
             String last = "";
@@ -139,7 +142,7 @@ public final class FakeLlmServer {
                 }
             }
             Function<Map<String, Object>, String> r = this.responder;
-            String answer = r != null ? r.apply(body) : "Réponse simulée : " + last;
+            String answer = r != null ? r.apply(body) : "Simulated response: " + last;
             int prompt = promptChars / 4 + 1;
             int completion = answer.length() / 4 + 1;
             if (Boolean.TRUE.equals(body.get("stream"))) {
@@ -196,7 +199,7 @@ public final class FakeLlmServer {
         }
     }
 
-    /** Sac de mots haché, normalisé : déterministe, et proche pour deux textes qui partagent des mots. */
+    /** Hashed bag of words, normalized: deterministic, and close for two texts that share words. */
     public static List<Double> vector(String text) {
         double[] v = new double[DIMENSION];
         for (String word : text.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) {

@@ -6,11 +6,11 @@ import { setSession } from '@/auth/auth-store';
 import { CallbackPage, type CallbackState } from '@/features/auth/callback-page';
 
 /**
- * Retour du fournisseur d'identité : échange du code d'autorisation contre les jetons
- * (PKCE S256), puis navigation vers la cible mémorisée dans le `state` OIDC.
+ * Return from the identity provider: exchange of the authorization code for tokens
+ * (PKCE S256), then navigation to the target saved in the OIDC `state`.
  *
- * Route distincte de /silent-callback : une iframe de renouvellement silencieux qui
- * atterrirait ici consommerait une seconde fois le même code (« Code already used »).
+ * A route distinct from /silent-callback: a silent renewal iframe that landed here
+ * would consume the same code a second time ("Code already used").
  */
 export const Route = createFileRoute('/callback')({ component: CallbackRoute });
 

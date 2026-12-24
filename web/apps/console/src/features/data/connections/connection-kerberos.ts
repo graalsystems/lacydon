@@ -9,13 +9,16 @@ import type { ContractConnection } from './connection-api';
 import { KERBEROS_TYPES } from './connection-forms';
 
 /**
- * Conversion d'une connexion de l'ANCIEN mode Kerberos (`kerberos_principal` + `kerberos_kdcs` + keytab en
- * `secret_id`, ou `kerberos_managed`) en identité Kerberos du projet (ADR 0114, lot K2) : logique pure, testée par
- * `connection-kerberos.test.ts`. Le geste (`connection-kerberos-convert.tsx`) déclare le realm s'il manque, crée
- * l'identité préremplie, puis PATCH la connexion pour qu'elle la désigne.
+ * Conversion of a connection in the OLD Kerberos mode (`kerberos_principal` + `kerberos_kdcs` + keytab in
+ * `secret_id`, or `kerberos_managed`) into a project Kerberos identity (ADR 0114, lot K2): pure logic, tested by
+ * `connection-kerberos.test.ts`. The action (`connection-kerberos-convert.tsx`) declares the realm if missing,
+ * creates the prefilled identity, then PATCHes the connection so that it points to it.
  */
 
-/** Les champs dépréciés de la connexion, ou rien si elle n'est pas en ancien mode (ou désigne déjà une identité). */
+/**
+ * The deprecated fields of the connection, or nothing if it is not in the old mode (or already points to an
+ * identity).
+ */
 export type LegacyKerberos = {
   managed: boolean;
   principal: string;
@@ -39,12 +42,12 @@ export function legacyKerberos(connection: ContractConnection): LegacyKerberos |
   };
 }
 
-/** Un nom d'identité libre dans le projet : `<connexion>-kerberos`, puis `-2`, `-3`… (63 caractères au plus). */
+/** A free identity name in the project: `<connection>-kerberos`, then `-2`, `-3`… (at most 63 characters). */
 export function convertedName(
   connection: ContractConnection,
   identities: readonly KerberosIdentity[],
 ): string {
-  const base = `${(connection.name ?? 'connexion').toLowerCase().replace(/[^a-z0-9_-]+/gu, '-')}`.slice(
+  const base = `${(connection.name ?? 'connection').toLowerCase().replace(/[^a-z0-9_-]+/gu, '-')}`.slice(
     0,
     50,
   );
@@ -59,9 +62,9 @@ export function convertedName(
 
 export type ConversionPlan = {
   legacy: LegacyKerberos;
-  /** Le realm déjà déclaré (par son nom), s'il existe. */
+  /** The realm already declared (by its name), if it exists. */
   realm: KerberosRealm | undefined;
-  /** Le realm à déclarer d'abord (nom et KDC de la connexion), sinon rien. */
+  /** The realm to declare first (name and KDC of the connection), otherwise nothing. */
   realmToCreate: { name: string; kdcs: string[] } | undefined;
 };
 
@@ -80,7 +83,7 @@ export function conversionPlan(
   };
 }
 
-/** L'identité préremplie : la keytab de la connexion (même secret), ou le principal du projet dans le KDC géré. */
+/** The prefilled identity: the connection's keytab (same secret), or the project's principal in the managed KDC. */
 export function conversionInput(
   plan: ConversionPlan,
   name: string,
@@ -96,7 +99,7 @@ export function conversionInput(
   };
 }
 
-/** La connexion convertie (objet complet, pour `toJsonPatch`) : les champs dépréciés et la keytab retirés. */
+/** The converted connection (complete object, for `toJsonPatch`): the deprecated fields and the keytab removed. */
 export function convertedConnection(connection: ContractConnection, identityId: string): ContractConnection {
   const next: ContractConnection = { ...connection, kerberos_identity_id: identityId };
   delete next.kerberos_principal;
@@ -106,5 +109,5 @@ export function convertedConnection(connection: ContractConnection, identityId: 
   return next;
 }
 
-/** Un type kerbérisable (HDFS, métastore Hive, Kafka) : il désigne une identité Kerberos. */
+/** A kerberizable type (HDFS, Hive metastore, Kafka): it points to a Kerberos identity. */
 export const isKerberosType = (type: string | undefined) => KERBEROS_TYPES.some((known) => known === type);

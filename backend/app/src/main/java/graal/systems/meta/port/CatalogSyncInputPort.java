@@ -12,34 +12,34 @@ import graal.systems.meta.CatalogSynchronization;
 import reactor.core.publisher.Mono;
 
 /**
- * La synchronisation du catalogue de gouvernance avec le catalogue technique (2026-10-19).
+ * The synchronization of the governance catalog with the technical catalog (2026-10-19).
  *
- * <p>Trois déclencheurs aujourd'hui (la demande, la période, la fin de tout run), un quatrième prévu :
- * les événements d'un catalogue REST (Polaris), par {@link #onTableChanged}.</p>
+ * <p>Three triggers today (the request, the period, the end of any run), a fourth planned:
+ * the events of a REST catalog (Polaris), through {@link #onTableChanged}.</p>
  */
 public interface CatalogSyncInputPort {
 
-    /** {@code POST /layers/{layer}/synchronization} : droit {@code /catalog/edit} sur la couche ; rend le compte rendu. */
+    /** {@code POST /layers/{layer}/synchronization}: {@code /catalog/edit} permission on the layer; returns the report. */
     Mono<CatalogSynchronization> synchronize(Tenant tenant, String layer);
 
-    /** {@code GET /layers/{layer}/synchronization} : droit {@code /catalog/read} sur la couche. */
+    /** {@code GET /layers/{layer}/synchronization}: {@code /catalog/read} permission on the layer. */
     Mono<CatalogSynchronization> lastSynchronization(Tenant tenant, String layer);
 
-    /** La réconciliation de la plateforme (période, fin de run) : sans contrôle de droit, sous bail. */
+    /** The platform reconciliation (period, end of run): no permission check, under lease. */
     Mono<CatalogSynchronization> reconcile(Tenant tenant, String trigger);
 
     /**
-     * La réconciliation de la couche {@code hive} (métastores publiés, ADR 0106, lot H2b) : sans contrôle de droit,
-     * sous son propre bail ; indépendante du catalogue technique Iceberg.
+     * The reconciliation of the {@code hive} layer (published metastores, ADR 0106, lot H2b): no permission check,
+     * under its own lease; independent of the Iceberg technical catalog.
      */
     Mono<CatalogSynchronization> reconcileExternal(Tenant tenant, String trigger);
 
-    /** La même, lancée sans être attendue (fin de run : l'événement du run n'attend pas le catalogue). */
+    /** The same, launched without being awaited (end of run: the run event does not wait for the catalog). */
     void requestReconcile(Tenant tenant, String trigger);
 
     /**
-     * Un événement du catalogue technique sur UNE table (création, commit, suppression, évolution de
-     * schéma) : la table est relue et reportée, ou marquée {@code dropped} si elle n'existe plus.
+     * A technical catalog event on ONE table (creation, commit, deletion, schema
+     * evolution): the table is re-read and carried over, or marked {@code dropped} if it no longer exists.
      */
     Mono<Void> onTableChanged(Tenant tenant, String namespace, String name);
 }

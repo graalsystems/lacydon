@@ -1,21 +1,22 @@
-# Lignage OpenLineage d'un run dbt (2026-11-04), écrit par dbt.run.sh.ftl dans /tmp/graal-dbt et lancé
-# APRÈS les commandes : il ne lit que des fichiers (manifest.json, run_results.json de chaque commande,
-# catalog.json s'il existe, profiles.yml), n'ouvre aucune connexion et n'imprime que des lignes
-# `GRAAL_OPENLINEAGE {RunEvent}` — le canal des runs low-code (ADR 0072), relu par RunEventWatcher à la fin
-# du Job. Aucun jeton, aucun réseau, aucun paquet : seuls PyYAML et Jinja2, que dbt-core apporte. C'est
-# voulu : un job dbt tourne souvent dans l'IMAGE DU CLIENT (option project_dir), où graal n'installe rien.
+# OpenLineage lineage of a dbt run (2026-11-04), written by dbt.run.sh.ftl into /tmp/graal-dbt and launched
+# AFTER the commands: it only reads files (manifest.json, each command's run_results.json,
+# catalog.json if it exists, profiles.yml), opens no connection and only prints
+# `GRAAL_OPENLINEAGE {RunEvent}` lines — the channel of low-code runs (ADR 0072), read back by
+# RunEventWatcher at the end of the Job. No token, no network, no package: only PyYAML and Jinja2, which
+# dbt-core brings. This is intended: a dbt job often runs in the CUSTOMER'S IMAGE (option project_dir), where
+# graal installs nothing.
 #
-# Les jeux sont nommés comme openlineage-dbt 1.55 (DbtArtifactProcessor) : namespace tiré du profil
-# (`postgres://<hôte>:<port>`, `trino://<hôte>:<port>`…), nom `<database>.<schema>.<alias>` pour un
-# modèle ou un snapshot, `<database>.<schema>.<identifier>` pour une source ; même sélection
-# (modèles et snapshots exécutés, un événement de tests par modèle ou source testé, un par test
-# singulier). Écarts, voulus et bornés : seul l'événement TERMINAL de chaque nœud est imprimé (le START
-# porte les mêmes jeux, et graal borne les événements par run) ; pas de lignage colonne (il faudrait
-# openlineage-sql) ; un test « skipped » n'est pas compté comme échoué ; un événement parent (le run
-# graal : job = GRAAL_JOB, run = GRAAL_RUN) encadre les nœuds, comme le job parent de la commande d'openlineage-dbt.
+# Datasets are named like openlineage-dbt 1.55 (DbtArtifactProcessor): namespace taken from the profile
+# (`postgres://<host>:<port>`, `trino://<host>:<port>`…), name `<database>.<schema>.<alias>` for a
+# model or a snapshot, `<database>.<schema>.<identifier>` for a source; same selection
+# (executed models and snapshots, one test event per tested model or source, one per singular
+# test). Deviations, intended and bounded: only the TERMINAL event of each node is printed (the START
+# carries the same datasets, and graal bounds events per run); no column lineage (it would take
+# openlineage-sql); a "skipped" test is not counted as failed; a parent event (the graal
+# run: job = GRAAL_JOB, run = GRAAL_RUN) frames the nodes, like the parent job of the openlineage-dbt command.
 #
-# Un échec ici ne fait JAMAIS échouer le run : toute erreur est rattrapée, journalisée en une ligne, et le
-# script sort en 0. Le code de sortie du run reste celui de dbt.
+# A failure here NEVER makes the run fail: every error is caught, logged in one line, and the
+# script exits 0. The run's exit code remains that of dbt.
 import datetime
 import json
 import os
@@ -38,7 +39,7 @@ SCHEMAS = {
     "parent": "1-2-0/ParentRunFacet.json#/$defs/ParentRunFacet",
     "test": "1-0-1/TestRunFacet.json#/$defs/TestRunFacet",
 }
-# Bornes : graal garde 500 événements par run (RunArtifacts) et ignore un événement de plus de 1 Mio.
+# Bounds: graal keeps 500 events per run (RunArtifacts) and ignores an event over 1 MiB.
 MAX_EVENTS = 400
 MAX_EVENT_BYTES = 1_000_000
 MAX_SQL = 20_000
@@ -67,7 +68,7 @@ def load(path):
 
 
 def run_uuid(value, *parts):
-    """L'identifiant du run graal s'il est un UUID ; sinon (et pour un nœud) un UUID v5 stable."""
+    """The graal run identifier if it is a UUID; otherwise (and for a node) a stable UUID v5."""
     if not parts:
         try:
             return str(uuid.UUID(value))
@@ -76,21 +77,21 @@ def run_uuid(value, *parts):
     return str(uuid.uuid5(uuid.NAMESPACE_URL, "graal:" + ":".join([value or ""] + list(parts))))
 
 
-# ── Profil : le namespace des jeux ─────────────────────────────────────────────────────────────
+# ── Profile: the datasets' namespace ───────────────────────────────────────────────────────────
 
 def env_var(name, default=None):
     if name in os.environ:
         return os.environ[name]
     if default is not None:
         return default
-    raise KeyError("variable d'environnement absente : " + name)
+    raise KeyError("missing environment variable: " + name)
 
 
 def renderer():
     import jinja2
     env = jinja2.Environment(extensions=["jinja2.ext.do"])
     env.globals["env_var"] = env_var
-    # dbt les déclare ; openlineage-dbt les rend tels quels (as_number : identité).
+    # dbt declares them; openlineage-dbt returns them as is (as_number: identity).
     env.filters.update({"as_number": lambda x: x, "as_text": lambda x: x, "as_bool": lambda x: x,
                         "as_native": lambda x: x})
     return env
@@ -103,7 +104,7 @@ def rendered(env, value):
 
 
 def profile(project_dir, profiles_dir, target):
-    """La sortie du profil, ses SEULES clés utiles au namespace rendues (jamais un mot de passe)."""
+    """The profile's output, returning ONLY the keys useful for the namespace (never a password)."""
     import yaml
     env = renderer()
     with open(os.path.join(project_dir, "dbt_project.yml"), encoding="utf-8") as f:
@@ -114,17 +115,17 @@ def profile(project_dir, profiles_dir, target):
     target = target or rendered(env, entry.get("target"))
     output = (entry.get("outputs") or {}).get(target)
     if not isinstance(output, dict):
-        raise KeyError("profil " + str(name) + ", cible " + str(target) + " : absente de profiles.yml")
+        raise KeyError("profile " + str(name) + ", target " + str(target) + ": missing from profiles.yml")
     keys = ("type", "host", "port", "server", "path", "database", "dbname")
     return {k: str(rendered(env, output[k])) for k in keys if output.get(k) is not None}
 
 
 def namespace(p):
-    """Comme DbtArtifactProcessor.extract_namespace (openlineage-dbt 1.55), pour les adaptateurs courants."""
+    """Like DbtArtifactProcessor.extract_namespace (openlineage-dbt 1.55), for the common adapters."""
     kind = p.get("type", "").lower()
     if kind in ("postgres", "redshift", "clickhouse", "trino", "presto"):
         if not p.get("host") or not p.get("port"):
-            raise KeyError("profil " + kind + " sans host ou port")
+            raise KeyError("profile " + kind + " without host or port")
         return kind + "://" + p["host"] + ":" + p["port"]
     if kind == "duckdb" and p.get("path"):
         return "duckdb://" + p["path"]
@@ -132,10 +133,10 @@ def namespace(p):
         return "mssql://" + p["server"] + ":" + p["port"]
     if kind == "bigquery":
         return "bigquery"
-    raise KeyError("adaptateur dbt non pris en charge pour le lignage : " + (kind or "inconnu"))
+    raise KeyError("dbt adapter not supported for lineage: " + (kind or "unknown"))
 
 
-# ── Jeux et événements ─────────────────────────────────────────────────────────────────────────
+# ── Datasets and events ────────────────────────────────────────────────────────────────────────
 
 def dataset_name(database, schema, table):
     return ".".join([p for p in (database, schema, table) if p])
@@ -205,7 +206,7 @@ class Lineage:
                 "inputs": inputs, "outputs": outputs}
 
     def execution(self, command, results):
-        """Modèles et snapshots exécutés : COMPLETE (jeu écrit) ou FAIL (sans sortie), comme parse_execution."""
+        """Executed models and snapshots: COMPLETE (dataset written) or FAIL (no output), like parse_execution."""
         events = []
         for r in results:
             uid = str(r.get("unique_id") or "")
@@ -244,7 +245,7 @@ class Lineage:
         return events
 
     def tests(self, command, results):
-        """Un événement par modèle ou source testé (assertions), un par test singulier, comme parse_test."""
+        """One event per tested model or source (assertions), one per singular test, like parse_test."""
         assertions = {}
         singular = []
         for r in results:
@@ -279,7 +280,7 @@ class Lineage:
             elif uid.startswith("source."):
                 node, kind = self.sources.get(uid), "source"
             else:
-                continue  # comme openlineage-dbt : les assertions sur une seed ne sortent pas
+                continue  # like openlineage-dbt: assertions on a seed are not emitted
             if not node:
                 continue
             quality = facet("dataQualityAssertions", {"assertions": items})
@@ -317,7 +318,7 @@ def expected(config, severity):
 
 
 def bounded(event):
-    """Le JSON d'un événement, sous MAX_EVENT_BYTES : sans SQL, puis sans schémas ; None sinon."""
+    """An event's JSON, under MAX_EVENT_BYTES: without SQL, then without schemas; None otherwise."""
     text = json.dumps(event, separators=(",", ":"))
     if len(text) > MAX_EVENT_BYTES:
         event["job"]["facets"].pop("sql", None)
@@ -337,7 +338,7 @@ def main(argv):
     run = os.environ.get("GRAAL_RUN") or ""
     manifest = load(os.path.join(TARGET, "manifest.json"))
     if not manifest:
-        print("dbt : lignage OpenLineage non émis (manifest.json absent)", flush=True)
+        print("dbt: OpenLineage lineage not emitted (manifest.json missing)", flush=True)
         return
     p = profile(project_dir, profiles_dir, target)
     lineage = Lineage(namespace(p), tenant, job, run, manifest, load(os.path.join(TARGET, "catalog.json")),
@@ -369,13 +370,13 @@ def main(argv):
         lines.append(text)
     for text in lines:
         print("GRAAL_OPENLINEAGE " + text, flush=True)
-    print("dbt : lignage OpenLineage, %d événement(s), namespace %s%s" % (
-        len(lines), lineage.ns, (", %d non émis (plafond)" % dropped) if dropped else ""), flush=True)
+    print("dbt: OpenLineage lineage, %d event(s), namespace %s%s" % (
+        len(lines), lineage.ns, (", %d not emitted (cap)" % dropped) if dropped else ""), flush=True)
 
 
 if __name__ == "__main__":
     try:
         main(sys.argv[1:])
-    except Exception as e:  # jamais un échec du run
-        print("dbt : lignage OpenLineage non émis (%s : %s)" % (type(e).__name__, str(e)[:200]), flush=True)
+    except Exception as e:  # never a run failure
+        print("dbt: OpenLineage lineage not emitted (%s: %s)" % (type(e).__name__, str(e)[:200]), flush=True)
     sys.exit(0)

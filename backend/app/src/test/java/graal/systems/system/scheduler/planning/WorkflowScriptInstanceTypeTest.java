@@ -24,9 +24,9 @@ import java.time.Instant;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 2026-10-19 (dev) : le job géré d'une étape script n'avait pas de type d'instance, et job.yaml.ftl échouait
- * sur `job.options.instanceType` — toute étape script finissait « non lancée ». Elle prend désormais le plus
- * petit type d'instance du locataire.
+ * 2026-10-19 (dev): the managed job of a script step had no instance type, and job.yaml.ftl failed
+ * on `job.options.instanceType` — every script step ended "not launched". It now takes the tenant's
+ * smallest instance type.
  */
 class WorkflowScriptInstanceTypeTest {
 
@@ -39,7 +39,7 @@ class WorkflowScriptInstanceTypeTest {
     }
 
     @Test
-    @DisplayName("le job d'une étape script reçoit le plus petit type d'instance du locataire")
+    @DisplayName("the job of a script step receives the tenant's smallest instance type")
     void theScriptJobGetsTheSmallestInstanceType() {
         Tenant tenant = new Tenant();
         tenant.setId("energie-demo");
@@ -50,14 +50,14 @@ class WorkflowScriptInstanceTypeTest {
                 .thenAnswer(inv -> Mono.just(inv.getArgument(2)));
         InstanceTypeRepositoryAdapter instanceTypes = Mockito.mock(InstanceTypeRepositoryAdapter.class);
         Mockito.when(instanceTypes.findInstanceTypes(tenant)).thenReturn(Flux.just(
-                type("grand", 2, 4096), type("D0", 0.25, 512), type("moyen", 0.25, 1024)));
+                type("grand", 2, 4096), type("D0", 0.25, 512), type("medium", 0.25, 1024)));
 
         WorkflowScriptJobs scriptJobs = new WorkflowScriptJobs(jobs);
         scriptJobs.useInstanceTypes(instanceTypes);
         Workflow workflow = new Workflow();
         workflow.setId("wf-1");
         workflow.setProjectId("p-1");
-        workflow.setName("preuve");
+        workflow.setName("proof");
         ScriptTask task = new ScriptTask();
         task.setName("verif");
         task.setScript("echo ok");

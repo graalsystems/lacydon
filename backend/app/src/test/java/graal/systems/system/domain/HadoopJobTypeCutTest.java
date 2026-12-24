@@ -26,9 +26,9 @@ import java.util.Collections;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Type {@code hadoop} brut coupé (2026-11-03, {@code docs/handoff/preuve-hadoop-staging-sts.md}) : création,
- * mise à jour et lancement répondent 501 {@code job-type/hadoop} — avant tout adaptateur (les dépendances
- * du gestionnaire sont nulles ici : si la garde laissait passer, le test tomberait en NPE).
+ * Raw {@code hadoop} type turned off (2026-11-03, {@code docs/handoff/preuve-hadoop-staging-sts.md}): creation,
+ * update and launch answer 501 {@code job-type/hadoop} — before any adapter (the manager's dependencies are null
+ * here: if the guard let it through, the test would fail with an NPE).
  */
 class HadoopJobTypeCutTest {
 
@@ -45,21 +45,21 @@ class HadoopJobTypeCutTest {
     }
 
     @Test
-    @DisplayName("POST d'un job hadoop : 501 job-type/hadoop")
+    @DisplayName("POST d'un job hadoop: 501 job-type/hadoop")
     void createIs501() {
         StepVerifier.create(this.jobManager.createJob(this.tenant, new Project(), hadoop()))
                 .verifyErrorSatisfies(HadoopJobTypeCutTest::assertCut);
     }
 
     @Test
-    @DisplayName("PATCH d'un job hadoop stocké : 501 job-type/hadoop")
+    @DisplayName("PATCH of a stored hadoop job: 501 job-type/hadoop")
     void updateIs501() {
         StepVerifier.create(this.jobManager.updateJob(this.tenant, hadoop(), hadoop()))
                 .verifyErrorSatisfies(HadoopJobTypeCutTest::assertCut);
     }
 
     @Test
-    @DisplayName("la garde du lancement refuse le seul type hadoop")
+    @DisplayName("the launch guard refuses only the hadoop type")
     void launchGuard() {
         StepVerifier.create(JobManager.refuseHadoopJobType(hadoop())).verifyErrorSatisfies(HadoopJobTypeCutTest::assertCut);
         Job python = new Job();
@@ -72,7 +72,7 @@ class HadoopJobTypeCutTest {
         HadoopOptions options = new HadoopOptions();
         options.setApplicationType("MAPREDUCE");
         options.setJobId("job_1700000000000_0001");
-        options.setCommand("echo coupé");
+        options.setCommand("echo disabled");
         Job job = new Job();
         job.setId("job-id");
         job.setOptions(options);

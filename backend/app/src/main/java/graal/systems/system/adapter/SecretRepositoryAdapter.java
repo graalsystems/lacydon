@@ -33,11 +33,11 @@ public interface SecretRepositoryAdapter {
     Mono<Secret> updateSecret(Tenant tenant, Secret secret);
 
     /**
-     * Remplace la valeur STOCKÉE d'un secret si elle vaut encore {@code expected} (ADR 0095, migration entre la base
-     * et le coffre externe) : une écriture concurrente gagne. Vrai si la ligne a été écrite.
+     * Replaces the STORED value of a secret if it still equals {@code expected} (ADR 0095, migration between the
+     * database and the external vault): a concurrent write wins. True if the row was written.
      */
     Mono<Boolean> replaceData(Tenant tenant, String id, String expected, String replacement);
 
-    /** Combien de valeurs stockées commencent par {@code prefix}, et combien non (ADR 0095). */
+    /** How many stored values start with {@code prefix}, and how many do not (ADR 0095). */
     Mono<long[]> countData(Tenant tenant, String prefix);
 }

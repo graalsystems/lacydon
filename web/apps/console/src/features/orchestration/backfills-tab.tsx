@@ -36,12 +36,12 @@ import {
 } from './orchestration-forms';
 
 /**
- * Onglet « Backfills » du détail d'un job ou d'un workflow planifié (2026-10-10) : la liste
- * (`findJobBackfills` / `findWorkflowBackfills`), la création (début, fin, parallélisme), la
- * progression (relue toutes les 5 s tant qu'un backfill tourne) et l'annulation. Le droit exigé par
- * le backend est `/run/create` sur la cible ou son projet (`BackfillManager`).
+ * "Backfills" tab of the detail view of a job or scheduled workflow (2026-10-10): the list
+ * (`findJobBackfills` / `findWorkflowBackfills`), creation (start, end, parallelism), progress
+ * (re-read every 5 s while a backfill is running) and cancellation. The permission required by
+ * the backend is `/run/create` on the target or its project (`BackfillManager`).
  *
- * Sans planification cron, il n'y a rien à rejouer : l'onglet le dit, sans appel.
+ * Without a cron schedule, there is nothing to replay: the tab says so, without a call.
  */
 export function BackfillsTab({
   tenantId,
@@ -242,7 +242,7 @@ function BackfillList({
   );
 }
 
-/** Avancement d'un backfill : barre (piste et remplissage de la même teinte) ET texte, jamais la couleur seule. */
+/** Progress of a backfill: a bar (track and fill in the same hue) AND text, never color alone. */
 function Progress({ backfill }: { backfill: ContractBackfill }) {
   const { t } = useTranslation();
   const { done, total, percent } = backfillProgress(backfill);

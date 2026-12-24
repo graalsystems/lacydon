@@ -32,13 +32,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * La garde du moyen de paiement — correctif obligatoire du plan
- * ({@code docs/plan-relance.md} §2, « gate moyen de paiement … dans JobManager, vers la l.308 »).
+ * The payment method guard — mandatory fix of the plan
+ * ({@code docs/relaunch-plan.md} §2, "payment method gate … in JobManager, around l.308").
  *
- * <p>Etat trouve : {@code checkPaymentMethodAndCosts} exigeait un moyen de paiement valide avant
- * CHAQUE run, sans interrupteur. Le perimetre v1 supprime Stripe et la facturation, et le seul
- * adaptateur restant est un client Feign en boucle sur soi-meme : <strong>tout run echouait</strong>
- * sur {@code NO_VALID_PAYMENT_METHOD}. La garde devient un drapeau explicite, coupe par defaut.</p>
+ * <p>State found: {@code checkPaymentMethodAndCosts} required a valid payment method before
+ * EVERY run, with no switch. The v1 scope removes Stripe and billing, and the only
+ * remaining adapter is a Feign client looping back to itself: <strong>every run failed</strong>
+ * with {@code NO_VALID_PAYMENT_METHOD}. The guard becomes an explicit flag, off by default.</p>
  */
 @ExtendWith(MockitoExtension.class)
 class PaymentMethodGateTest {
@@ -59,19 +59,19 @@ class PaymentMethodGateTest {
     }
 
     @Test
-    @DisplayName("par defaut la garde est coupee : le run passe, et rien n'est demande a la facturation")
+    @DisplayName("by default the guard is off: the run passes, and nothing is asked of billing")
     void byDefaultTheGateIsOff() {
         StepVerifier.create(this.jobManager.checkPaymentMethodAndCosts(this.tenant))
                 .expectNext(true)
                 .verifyComplete();
 
-        // Le point qui compte : on n'appelle meme pas l'adaptateur. Avant le correctif, cet appel
-        // partait vers un client Feign en boucle sur l'application elle-meme.
+        // The point that matters: the adapter is not even called. Before the fix, that call
+        // went to a Feign client looping back to the application itself.
         verifyNoInteractions(this.paymentMethodRepositoryAdapter);
     }
 
     @Test
-    @DisplayName("garde armee et aucun moyen de paiement : le run est refuse")
+    @DisplayName("guard armed and no payment method: the run is refused")
     void whenArmedAndNoPaymentMethodTheRunIsRefused() {
         this.jobManager.setPaymentMethodGateEnabled(true);
         when(this.paymentMethodRepositoryAdapter.findFavoriteOrRandomValidPaymentMethod(this.tenant))
@@ -84,7 +84,7 @@ class PaymentMethodGateTest {
     }
 
     @Test
-    @DisplayName("garde armee et un moyen de paiement valide : le run passe")
+    @DisplayName("guard armed and a valid payment method: the run passes")
     void whenArmedAndAPaymentMethodExistsTheRunPasses() {
         this.jobManager.setPaymentMethodGateEnabled(true);
         when(this.paymentMethodRepositoryAdapter.findFavoriteOrRandomValidPaymentMethod(this.tenant))
@@ -96,15 +96,15 @@ class PaymentMethodGateTest {
     }
 
     @Test
-    @DisplayName("les trois gestionnaires qui portent la garde utilisent le MEME drapeau")
+    @DisplayName("the three managers that carry the guard use the SAME flag")
     void theThreeManagersShareTheSameFlag() throws NoSuchFieldException {
         for (Class<?> manager : new Class<?>[]{JobManager.class, DataWarehouseManager.class, StreamManager.class}) {
             Field field = manager.getDeclaredField("paymentMethodGateEnabled");
             Value value = field.getAnnotation(Value.class);
 
-            assertThat(value).as("%s n'injecte pas le drapeau", manager.getSimpleName()).isNotNull();
+            assertThat(value).as("%s does not inject the flag", manager.getSimpleName()).isNotNull();
             assertThat(value.value())
-                    .as("%s : valeur par defaut", manager.getSimpleName())
+                    .as("%s: default value", manager.getSimpleName())
                     .isEqualTo("${graal.billing.payment-method-gate.enabled:false}");
         }
     }

@@ -64,14 +64,14 @@ public interface MetaManagerInputPort {
 
     Mono<Field> deleteFieldByIdOrName(Tenant tenant, Layer layer, Database database, Table table, String idOrName);
 
-    /** F5.3 (lot L07) : la recherche dans le catalogue, filtrée par le droit de lire chaque couche. */
+    /** F5.3 (lot L07): search in the catalog, filtered by the permission to read each layer. */
     default Flux<graal.systems.meta.TableSearchResult> searchTables(Tenant tenant, String search, int limit) {
         return searchTables(tenant, graal.systems.meta.TableSearchQuery.text(search), limit);
     }
 
-    /** 2026-10-19 : recherche à facettes ; le filtre de droit est appliqué AVANT la limite. */
+    /** 2026-10-19: faceted search; the permission filter is applied BEFORE the limit. */
     Flux<graal.systems.meta.TableSearchResult> searchTables(Tenant tenant, graal.systems.meta.TableSearchQuery query, int limit);
 
-    /** Les comptes par facette, sur les seules tables lisibles. */
+    /** The per-facet counts, on readable tables only. */
     Mono<graal.systems.meta.TableSearchFacets> findTableFacets(Tenant tenant, graal.systems.meta.TableSearchQuery query);
 }

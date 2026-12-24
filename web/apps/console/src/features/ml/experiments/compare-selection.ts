@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Sélection des runs comparés — dans l'URL (`?runs=`), pour qu'une comparaison se partage par un
- * lien et se capture. Fonctions pures, testées par `compare-selection.test.ts`.
+ * Selection of the compared runs — in the URL (`?runs=`), so that a comparison is shared by a
+ * link and can be screenshotted. Pure functions, tested by `compare-selection.test.ts`.
  *
- * **Trois runs au plus.** Chaque run comparé porte une teinte de la palette de graphiques du thème
- * (`--color-chart-1..3`), une forme de marqueur (rond, carré, losange) et un motif de trait (plein,
- * tirets, pointillés). Depuis DA-6, la palette est propre aux graphiques et reste distincte sous
- * deutéranopie, protanopie et tritanopie (ΔE OKLab × 100 ≥ 10 entre toutes les paires, tenu par
- * `@graalsystems/tokens`, voir CONTRAST.md) ; au-delà de trois courbes, un graphique devient illisible
- * bien avant que la palette s'épuise. La couleur reste doublée : forme, trait, libellé direct et
- * légende portent l'identité (WCAG 1.4.1).
+ * **Three runs at most.** Each compared run carries a hue of the theme's chart palette
+ * (`--color-chart-1..3`), a marker shape (circle, square, diamond) and a line pattern (solid,
+ * dashes, dots). Since DA-6, the palette is specific to charts and stays distinct under
+ * deuteranopia, protanopia and tritanopia (ΔE OKLab × 100 ≥ 10 between all pairs, held by
+ * `@graalsystems/tokens`, see CONTRAST.md); beyond three curves, a chart becomes unreadable
+ * long before the palette runs out. Color stays doubled: shape, line, direct label and
+ * legend carry identity (WCAG 1.4.1).
  *
- * **La couleur suit le run, pas son rang.** Retirer un run ne repeint pas les autres : la sélection
- * garde des emplacements fixes, un emplacement libéré reste vide (`runs=,run_b,run_c`) et le
- * prochain run ajouté le reprend.
+ * **Color follows the run, not its rank.** Removing a run does not repaint the others: the selection
+ * keeps fixed slots, a freed slot stays empty (`runs=,run_b,run_c`) and the
+ * next run added takes it back.
  */
 export const MAX_COMPARED = 3;
 
-/** Emplacements 0..2 → un identifiant de run, ou `null` pour un emplacement libre. */
+/** Slots 0..2 → a run id, or `null` for a free slot. */
 export type RunSelection = readonly (string | null)[];
 
 const trimTail = (slots: (string | null)[]): (string | null)[] => {
@@ -26,7 +26,7 @@ const trimTail = (slots: (string | null)[]): (string | null)[] => {
   return out;
 };
 
-/** `?runs=a,,c` (ou un tableau) → emplacements. Un doublon libère son emplacement. */
+/** `?runs=a,,c` (or an array) → slots. A duplicate frees its slot. */
 export function parseSelection(raw: unknown): (string | null)[] {
   const parts =
     typeof raw === 'string' ? raw.split(',') : Array.isArray(raw) ? raw.map((part) => String(part)) : [];
@@ -40,7 +40,7 @@ export function parseSelection(raw: unknown): (string | null)[] {
   return trimTail(slots);
 }
 
-/** Emplacements → valeur de `?runs=` ; `undefined` quand la sélection est vide. */
+/** Slots → value of `?runs=`; `undefined` when the selection is empty. */
 export function serializeSelection(selection: RunSelection): string | undefined {
   const slots = trimTail([...selection]);
   return slots.length === 0 ? undefined : slots.map((id) => id ?? '').join(',');
@@ -54,7 +54,7 @@ export const slotOf = (selection: RunSelection, runId: string): number | undefin
   return index < 0 ? undefined : index;
 };
 
-/** Ajoute un run au premier emplacement libre ; sans place, la sélection est rendue telle quelle. */
+/** Adds a run to the first free slot; without room, the selection is returned as is. */
 export function addRun(selection: RunSelection, runId: string): (string | null)[] {
   if (selection.includes(runId)) return [...selection];
   const free = selection.indexOf(null);
@@ -63,14 +63,14 @@ export function addRun(selection: RunSelection, runId: string): (string | null)[
   return [...selection, runId];
 }
 
-/** Retire un run : son emplacement devient libre, les autres runs gardent le leur (et leur couleur). */
+/** Removes a run: its slot becomes free, the other runs keep theirs (and their color). */
 export function removeRun(selection: RunSelection, runId: string): (string | null)[] {
   return trimTail(selection.map((id) => (id === runId ? null : id)));
 }
 
 /**
- * Nouvelle sélection d'après la liste cochée par l'utilisateur (`ToggleGroup`, ordre quelconque) :
- * les runs décochés libèrent leur emplacement, les nouveaux prennent les places libres.
+ * New selection from the list checked by the user (`ToggleGroup`, any order):
+ * unchecked runs free their slot, new ones take the free places.
  */
 export function applyToggle(selection: RunSelection, checked: readonly string[]): (string | null)[] {
   let next: (string | null)[] = [...selection];
@@ -80,8 +80,8 @@ export function applyToggle(selection: RunSelection, checked: readonly string[])
 }
 
 /**
- * Sélection par défaut quand l'URL n'en porte pas : les runs les plus récents (au plus trois),
- * dans l'ordre de la liste reçue.
+ * Default selection when the URL carries none: the most recent runs (at most three),
+ * in the order of the received list.
  */
 export function defaultSelection(runs: readonly { id?: string; start?: string }[]): string[] {
   return [...runs]

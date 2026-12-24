@@ -15,40 +15,41 @@ import reactor.core.publisher.Mono;
 import java.util.List;
 
 /**
- * Port sortant (ADR 0104, lot 2, D3) : le compte d'ÉCRITURE d'un Trino dédié (sortie {@code table} des jobs SQL),
- * limité par les règles du moteur au schéma {@code t_<locataire>} du catalogue {@code iceberg}, et le compte de LECTURE
- * interne de graal-api. Leurs mots de passe sont dérivés de la clé de signature de graal-api ET de la génération du
- * secret du moteur (ADR 0113, suite 2), jamais stockés ; implémenté par
- * {@code graal.systems.system.iceberg.DedicatedIcebergCatalogs}.
+ * Outbound port (ADR 0104, lot 2, D3): the WRITE account of a dedicated Trino ({@code table} output of SQL
+ * jobs), limited by the engine rules to the {@code t_<tenant>} schema of the {@code iceberg} catalog, and
+ * the internal READ account of graal-api. Their passwords are derived from graal-api's signing key AND from
+ * the generation of the engine secret (ADR 0113, follow-up 2), never stored; implemented by {@code
+ * graal.systems.system.iceberg.DedicatedIcebergCatalogs}.
  *
- * <p>Les mots de passe sont rendus par une lecture FRAÎCHE de la génération, à chaque connexion : après une rotation
- * (reprise d'un moteur arrêté, {@code POST …/rotate}), graal-api ne se connecte jamais avec une génération périmée.
- * Les candidats suivent la génération courante (la précédente, puis la génération 0) : graal-api ne les essaie que sur
- * un refus d'AUTHENTIFICATION, le temps qu'un moteur en cours de redémarrage, ou déployé avant la suite 2, porte le
- * Secret de la génération courante. Le moteur, lui, ne connaît que les condensés de SA génération.</p>
+ * <p>Passwords are returned by a FRESH read of the generation, at each connection: after a rotation (resume
+ * of a stopped engine, {@code POST …/rotate}), graal-api never connects with a stale generation. Candidates
+ * follow the current generation (the previous one, then generation 0): graal-api only tries them on an
+ * AUTHENTICATION refusal, for the time it takes an engine that is restarting, or deployed before follow-up
+ * 2, to carry the Secret of the current generation. The engine itself only knows the hashes of ITS
+ * generation.</p>
  */
 public interface EngineWriterCredentialsAdapter {
 
-    /** Le catalogue du lac dans le moteur. */
+    /** The lake catalog in the engine. */
     String catalog();
 
-    /** Le nom du compte d'écriture. */
+    /** The name of the write account. */
     String writerUser();
 
     /**
-     * Les mots de passe candidats du compte d'écriture de CET entrepôt, génération courante d'abord (jamais vide quand le
-     * catalogue REST est servi) ; vide sans catalogue REST.
+     * The candidate passwords of the write account of THIS warehouse, current generation first (never empty when
+     * the REST catalog is served); empty without a REST catalog.
      */
     Mono<List<String>> writerPasswords(Tenant tenant, String dataWarehouseId);
 
-    /** Le nom du compte de LECTURE interne (SELECT seul sur le schéma du locataire). */
+    /** The name of the internal READ account (SELECT only on the tenant's schema). */
     default String readerUser() {
         return "graal_reader";
     }
 
     /**
-     * Les mots de passe candidats du compte de lecture de CET entrepôt, génération courante d'abord ; vide sans catalogue
-     * REST. L'appelant ne s'en sert qu'APRÈS avoir vérifié le droit {@code /catalog/read} de l'utilisateur.
+     * The candidate passwords of the read account of THIS warehouse, current generation first; empty without a
+     * REST catalog. The caller only uses them AFTER having checked the user's {@code /catalog/read} permission.
      */
     default Mono<List<String>> readerPasswords(Tenant tenant, String dataWarehouseId) {
         return Mono.just(List.of());

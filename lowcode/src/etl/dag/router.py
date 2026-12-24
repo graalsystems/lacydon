@@ -18,8 +18,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 ok_status_code = 200
 ko_status_code = 400
-# Une valeur du DAG qui ne peut pas être émise sans danger (C2 b) : 422, comme
-# les refus de validation pydantic, avec le même message.
+# A DAG value that cannot be emitted safely (C2 b): 422, like
+# the pydantic validation refusals, with the same message.
 unsafe_status_code = 422
 
 # # set metric for /code route
@@ -267,9 +267,9 @@ async def tasks_actions(request: Action):
         ) from exception
     except Exception as exception:
         logging.critical(exception, exc_info=True)
-        # `detail` DOIT être sérialisable : passer l'exception elle-même
-        # (legacy) faisait échouer l'encodage de la réponse et rendait un 500
-        # opaque au lieu du 400 attendu.
+        # `detail` MUST be serializable: passing the exception itself
+        # (legacy) made the encoding of the response fail and returned an opaque
+        # 500 instead of the expected 400.
         raise HTTPException(
             status_code=ko_status_code,
             detail=str(exception),

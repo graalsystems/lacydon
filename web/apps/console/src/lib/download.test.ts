@@ -2,7 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REVOKE_DELAY_MS, saveBlob } from './download';
 
-/** jsdom n'implémente pas les URL d'objet : on les remplace le temps du test, puis on rend l'original. */
+/**
+ * jsdom does not implement object URLs: they are replaced for the duration of the test, then the original
+ * is restored.
+ */
 const original = {
   create: Object.getOwnPropertyDescriptor(URL, 'createObjectURL'),
   revoke: Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL'),
@@ -12,7 +15,7 @@ const restore = (name: 'createObjectURL' | 'revokeObjectURL', descriptor?: Prope
   else Reflect.deleteProperty(URL, name);
 };
 
-describe('saveBlob — téléchargement d’un blob', () => {
+describe('saveBlob — downloading a blob', () => {
   const revoke = vi.fn();
   let clicks: { download: string; href: string; attached: boolean }[] = [];
 
@@ -22,7 +25,7 @@ describe('saveBlob — téléchargement d’un blob', () => {
     revoke.mockReset();
     Object.defineProperty(URL, 'createObjectURL', { value: () => 'blob:console/1', configurable: true });
     Object.defineProperty(URL, 'revokeObjectURL', { value: revoke, configurable: true });
-    // jsdom ne télécharge pas (et journalise « navigation non implémentée ») : on relève le clic.
+    // jsdom does not download (and logs "navigation not implemented"): we record the click.
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
       clicks.push({ download: this.download, href: this.href, attached: this.isConnected });
     });
@@ -35,7 +38,7 @@ describe('saveBlob — téléchargement d’un blob', () => {
     restore('revokeObjectURL', original.revoke);
   });
 
-  it('l’URL n’est PAS révoquée au clic — seulement après le délai (Firefox, Safari)', () => {
+  it('the URL is NOT revoked on click — only after the delay (Firefox, Safari)', () => {
     saveBlob(new Blob(['code;nom\n']), 'stations-meteo.csv');
     expect(clicks).toEqual([{ download: 'stations-meteo.csv', href: 'blob:console/1', attached: true }]);
     expect(revoke).not.toHaveBeenCalled();
@@ -45,16 +48,16 @@ describe('saveBlob — téléchargement d’un blob', () => {
     expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:console/1');
   });
 
-  it('l’ancre ne reste pas dans le document', () => {
+  it('the anchor does not stay in the document', () => {
     saveBlob(new Blob(['x']), 'a.txt');
     expect(document.querySelectorAll('a[download]')).toHaveLength(0);
   });
 
-  it('un clic qui lève détache l’ancre et libère l’URL quand même', () => {
+  it('a click that throws still detaches the anchor and releases the URL', () => {
     vi.mocked(HTMLAnchorElement.prototype.click).mockImplementation(() => {
-      throw new Error('bloqué');
+      throw new Error('blocked');
     });
-    expect(() => saveBlob(new Blob(['x']), 'a.txt')).toThrow('bloqué');
+    expect(() => saveBlob(new Blob(['x']), 'a.txt')).toThrow('blocked');
     expect(document.querySelectorAll('a[download]')).toHaveLength(0);
     vi.advanceTimersByTime(REVOKE_DELAY_MS);
     expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:console/1');

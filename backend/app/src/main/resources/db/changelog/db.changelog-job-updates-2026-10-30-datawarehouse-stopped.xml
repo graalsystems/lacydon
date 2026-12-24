@@ -5,12 +5,13 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-30-datawarehouse-stopped.xml">
 
-    <!-- 2026-10-30 (ADR 0100 §4) : les pods d'un entrepôt GÉRÉ (postgresql, mysql, mariadb, Trino dédié, Starburst)
-         comptent dans runs.cpu.max / runs.memory.max comme un espace de travail en marche. Comme
-         `s_system.workspace.stopped`, l'état VOULU est noté par graal-api : `true` après un arrêt réussi
-         (POST …/stop), `false` à la création et avant une reprise (POST …/start). Les lignes existantes sont
-         toutes déployées en marche (aucun arrêt n'était noté) : `false` par défaut, elles comptent dès la mise à jour.
-         Colonne ADDITIVE, jamais lue d'un corps de requête ni rendue par le contrat ; rollback : la supprimer. -->
+    <!-- 2026-10-30 (ADR 0100 §4): the pods of a MANAGED warehouse (postgresql, mysql, mariadb, dedicated Trino,
+ Starburst)
+         count in runs.cpu.max / runs.memory.max like a running workspace. As for
+         `s_system.workspace.stopped`, the WANTED state is noted by graal-api: `true` after a successful stop
+         (POST …/stop), `false` at creation and before a resume (POST …/start). Existing rows are
+         all deployed and running (no stop was noted): `false` by default, they count as of the upgrade.
+         ADDITIVE column, never read from a request body nor returned by the contract; rollback: drop it. -->
     <changeSet author="graal" id="2026-10-30-datawarehouse-stopped-1-column">
         <preConditions onFail="MARK_RAN">
             <not>

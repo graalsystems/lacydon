@@ -2,23 +2,23 @@
 import { readFileSync } from 'node:fs';
 
 /**
- * Banc de `scripts/live-proof.sh` contre un VRAI Keycloak (l'image de `CliClientDeviceFlowLiveTest`) :
+ * Test bench of `scripts/live-proof.sh` against a REAL Keycloak (the image of `CliClientDeviceFlowLiveTest`):
  *
- *   node scripts/live-keycloak.ts setup               realm, utilisatrice carole, client graal-cli
- *                                                    (la représentation de `CliClient`, mot pour mot)
- *   node scripts/live-keycloak.ts approve <fichier>   lit l'adresse et le code que `graal login` écrit sur
- *                                                    stderr, se connecte et CONSENT comme le ferait un
- *                                                    navigateur (formulaires HTML de Keycloak)
- *   node scripts/live-keycloak.ts refused <session>  le jeton de rafraîchissement d'une session est-il
- *                                                    refusé (après `graal logout`) ?
+ *   node scripts/live-keycloak.ts setup               realm, user carole, graal-cli client
+ *                                                    (the `CliClient` representation, word for word)
+ *   node scripts/live-keycloak.ts approve <file>      reads the address and code that `graal login` writes to
+ *                                                    stderr, signs in and CONSENTS as a
+ *                                                    browser would (Keycloak HTML forms)
+ *   node scripts/live-keycloak.ts refused <session>   is the refresh token of a session
+ *                                                    refused (after `graal logout`)?
  *
- * Variables : KC_URL, KC_REALM, KC_ADMIN_SECRET_FILE, KC_USER_SECRET_FILE — jetables, créées par live-proof.sh.
+ * Variables: KC_URL, KC_REALM, KC_ADMIN_SECRET_FILE, KC_USER_SECRET_FILE — throwaway, created by live-proof.sh.
  */
 const env = process.env;
 const KC = env['KC_URL'] ?? 'http://kc:8080';
 const REALM = env['KC_REALM'] ?? 'acme-realm';
 const log = (line: string) => process.stderr.write(`[keycloak] ${line}\n`);
-/** Un secret jetable du banc, lu dans le fichier que nomme la variable (jamais passé en clair). */
+/** A throwaway secret of the bench, read from the file named by the variable (never passed in clear text). */
 const need = (name: string) => {
   const file = env[name];
   if (!file) throw new Error(`${name} is required`);
@@ -67,7 +67,7 @@ async function setup(): Promise<void> {
   await admin(token, 'POST', `/${REALM}/clients`, {
     clientId: 'graal-cli',
     name: 'graal CLI',
-    description: 'graal login (device flow) : tickets Kerberos des utilisateurs par SSO',
+    description: 'graal login (device flow): users’ Kerberos tickets through SSO',
     enabled: true,
     protocol: 'openid-connect',
     notBefore: 0,
@@ -92,7 +92,7 @@ async function setup(): Promise<void> {
       'client.session.idle.timeout': '1800',
       'client.session.max.lifespan': '28800',
       'display.on.consent.screen': 'true',
-      'consent.screen.text': 'graal CLI : obtenir des tickets Kerberos à votre nom (8 h au plus)',
+      'consent.screen.text': 'graal CLI: obtain Kerberos tickets in your name (8 h at most)',
     },
   });
   log(`realm ${REALM}, user carole, client graal-cli (device flow only, consent required)`);
@@ -116,7 +116,7 @@ async function approve(file: string): Promise<void> {
       text = '';
     }
   }
-  // Comme un utilisateur qui clique le lien complet (il porte le code), à la manière de CliClientDeviceFlowLiveTest.
+  // Like a user clicking the complete link (it carries the code), the way CliClientDeviceFlowLiveTest does.
   const address = /open directly: (\S+)\)/.exec(text)?.[1] ?? /open (\S+)/.exec(text)?.[1];
   const userCode = /enter the code: (\S+)/.exec(text)?.[1];
   if (!address || !userCode) throw new Error('graal login printed no address or code');
@@ -164,10 +164,10 @@ async function approve(file: string): Promise<void> {
     if (fields.has('device_user_code') && !fields.get('device_user_code'))
       fields.set('device_user_code', userCode);
     if (/name="accept"/.test(page)) {
-      consent = consent || page.includes('tickets Kerberos');
+      consent = consent || page.includes('Kerberos tickets');
       fields.set('accept', 'Yes');
       log(
-        `consent screen${page.includes('tickets Kerberos') ? ' (« … tickets Kerberos à votre nom »)' : ''}: accepted`,
+        `consent screen${page.includes('Kerberos tickets') ? ' (“… Kerberos tickets in your name”)' : ''}: accepted`,
       );
     }
     url = new URL(unescape(form[1]!), url).toString();

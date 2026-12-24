@@ -17,34 +17,34 @@ import {
   usageUnit,
 } from './usage-model';
 
-describe('usage et coûts — calculs', () => {
-  it('période : 30, 90 ou 365 jours, 365 par défaut (comme le backend)', () => {
+describe('usage and costs — calculations', () => {
+  it('period: 30, 90 or 365 days, 365 by default (like the backend)', () => {
     expect(asPeriod('30')).toBe(30);
     expect(asPeriod(90)).toBe(90);
     expect(asPeriod('7')).toBe(DEFAULT_PERIOD);
     expect(asPeriod(undefined)).toBe(365);
   });
 
-  it('fenêtre au jour près : la clé de cache ne bouge pas dans la journée', () => {
+  it('day-precise window: the cache key does not move during the day', () => {
     const morning = rangeOf(30, new Date('2026-09-28T07:00:00Z'));
     const evening = rangeOf(30, new Date('2026-09-28T21:30:00Z'));
     expect(morning).toEqual(evening);
     expect(morning).toEqual({ from: '2026-08-29T00:00:00.000Z', to: '2026-09-28T23:59:59.000Z' });
   });
 
-  it('total : `total` du contrat, sinon `amount` à plat (MonetaryAmount @JsonUnwrapped), EUR par défaut', () => {
+  it('total: the contract `total`, otherwise flat `amount` (MonetaryAmount @JsonUnwrapped), EUR by default', () => {
     expect(costTotal({ total: 12.5 })).toEqual({ amount: 12.5, currency: 'EUR' });
     expect(costTotal({ amount: 3, currency: 'USD' })).toEqual({ amount: 3, currency: 'USD' });
     expect(costTotal(undefined)).toEqual({ amount: 0, currency: 'EUR' });
   });
 
-  it('montant localisé ; une devise inconnue ne fait pas planter l’écran', () => {
+  it('localized amount; an unknown currency does not crash the screen', () => {
     expect(formatMoney(1234.5, 'EUR', 'fr')).toMatch(/1\s?234,50\s?€/u);
     expect(formatMoney(2, 'EUR', 'en')).toBe('€2.00');
-    expect(formatMoney(2, 'pas-une-devise', 'fr')).toBe('2.00 pas-une-devise');
+    expect(formatMoney(2, 'not-a-currency', 'fr')).toBe('2.00 not-a-currency');
   });
 
-  it('barres : `period[i]` ↔ `budget[i]`, triées ; au-delà de 62 périodes, regroupées par semaine', () => {
+  it('bars: `period[i]` ↔ `budget[i]`, sorted; beyond 62 periods, grouped by week', () => {
     expect(costBuckets({ period: ['2026-09-02T00:00:00Z', '2026-09-01T00:00:00Z'], budget: [2, 1] })).toEqual(
       {
         unit: 'day',
@@ -59,19 +59,19 @@ describe('usage et coûts — calculs', () => {
     );
     const weekly = costBuckets({ period: days, budget: days.map(() => 1) });
     expect(weekly.unit).toBe('week');
-    // Chaque semaine commence un lundi (UTC) et la somme est conservée.
+    // Each week starts on a Monday (UTC) and the sum is preserved.
     expect(weekly.buckets.every((bucket) => new Date(bucket.start).getUTCDay() === 1)).toBe(true);
     expect(weekly.buckets.reduce((sum, bucket) => sum + bucket.value, 0)).toBe(days.length);
   });
 
-  it('ventilation par type : ordre stable, sans les types à zéro', () => {
+  it('breakdown by type: stable order, without zero types', () => {
     expect(costByType({ by_type: { LOGS: 1, INSTANCE: 5, EGRESS: 0 } })).toEqual([
       { type: 'INSTANCE', amount: 5 },
       { type: 'LOGS', amount: 1 },
     ]);
   });
 
-  it('consommation regroupée par type et référence, jobs distincts comptés', () => {
+  it('consumption grouped by type and reference, distinct jobs counted', () => {
     const lines = aggregateUsages([
       {
         product_type: 'INSTANCE',
@@ -113,7 +113,7 @@ describe('usage et coûts — calculs', () => {
     expect(usageUnit('SUPPORT')).toBe('units');
   });
 
-  it('coûts par projet : nom résolu quand lisible, id brut sinon, ligne sans projet, non tarifé dédoublonné', () => {
+  it('costs per project: name resolved when readable, raw id otherwise, line without project, unpriced deduplicated', () => {
     const rows = projectCostRows(
       [
         {
@@ -142,7 +142,7 @@ describe('usage et coûts — calculs', () => {
     expect(projectCostRows(undefined, undefined)).toEqual([]);
   });
 
-  it('taux d’utilisation (ADR 0089) : absent sans alloué, null quand rien n’est mesuré, alerte douce sous 30 %', () => {
+  it('utilization rate (ADR 0089): absent without allocation, null when nothing is measured, soft alert below 30%', () => {
     const [measured, unmeasured, noInstance] = projectCostRows(
       [
         {

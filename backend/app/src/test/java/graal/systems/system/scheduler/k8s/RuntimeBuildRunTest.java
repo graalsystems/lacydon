@@ -26,14 +26,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * ADR 0097 : l'ordonnanceur ne croit la spécification d'un run de construction qu'après l'avoir recoupée — la base
- * avec la TABLE des images, le dépôt avec les métadonnées du LOCATAIRE, les exigences revalidées.
+ * ADR 0097: the scheduler only believes a build run's specification after cross-checking it — the database
+ * against the images TABLE, the repository against the TENANT's metadata, the requirements revalidated.
  */
 class RuntimeBuildRunTest {
 
     private static final String REPOSITORY = "registry.example.com/graal-builds/energie-demo";
     private static final RuntimeBuildRun.Settings SETTINGS = RuntimeBuildRun.Settings.of(
-            "https://packages.build.operateur.com/pypi/pypi-org/simple/", "python", "linux/amd64", "4Gi", "");
+            "https://packages.build.operator.com/pypi/pypi-org/simple/", "python", "linux/amd64", "4Gi", "");
     private static final RuntimeImageResolver IMAGES = TestRuntimeImages.of(Map.of(
             "python", "registry.example.com/graal-runtime/python:245e@sha256:" + "c".repeat(64)));
 
@@ -62,7 +62,7 @@ class RuntimeBuildRunTest {
     }
 
     @Test
-    @DisplayName("Le modèle : base de la table, cible = dépôt du locataire + id du run, exigences revalidées, egress borné")
+    @DisplayName("The model: base from the table, target = tenant repository + run id, requirements revalidated, egress bounded")
     void model() {
         spec("python", REPOSITORY + "/runtime-rt-1", List.of("pandas==2.2.3"));
         Map<String, Object> model = RuntimeBuildRun.model(this.tenant, this.run, SETTINGS, IMAGES);
@@ -71,14 +71,14 @@ class RuntimeBuildRunTest {
                 .containsEntry("requirements", "pandas==2.2.3\n")
                 .containsEntry("insecure", false)
                 .containsEntry("pipTrustedHost", "");
-        assertThat(RuntimeBuildRun.destinations(model)).containsExactly("registry.example.com:443", "packages.build.operateur.com:443");
-        assertThat(RuntimeBuildRun.fqdns(RuntimeBuildRun.destinations(model))).containsExactly("registry.example.com", "packages.build.operateur.com");
+        assertThat(RuntimeBuildRun.destinations(model)).containsExactly("registry.example.com:443", "packages.build.operator.com:443");
+        assertThat(RuntimeBuildRun.fqdns(RuntimeBuildRun.destinations(model))).containsExactly("registry.example.com", "packages.build.operator.com");
     }
 
     @Test
-    @DisplayName("Une spécification qui vise le dépôt d'un AUTRE locataire, ou une base hors liste : 400, rien de rendu")
+    @DisplayName("A spec targeting ANOTHER tenant's repository, or a base outside the list: 400, nothing rendered")
     void forgedSpecificationsAreRefused() {
-        spec("python", "registry.example.com/graal-builds/un-autre/runtime-rt-1", List.of("pandas==2.2.3"));
+        spec("python", "registry.example.com/graal-builds/another/runtime-rt-1", List.of("pandas==2.2.3"));
         assertInvalid(() -> RuntimeBuildRun.model(this.tenant, this.run, SETTINGS, IMAGES));
         spec("jupyter", REPOSITORY + "/runtime-rt-1", List.of("pandas==2.2.3"));
         assertInvalid(() -> RuntimeBuildRun.model(this.tenant, this.run, SETTINGS, IMAGES));
@@ -89,7 +89,7 @@ class RuntimeBuildRunTest {
     }
 
     @Test
-    @DisplayName("Sans index pip ou sans dépôt du locataire : 501 runtime-build")
+    @DisplayName("Without a pip index or without a tenant repository: 501 runtime-build")
     void disabled() {
         spec("python", REPOSITORY + "/runtime-rt-1", List.of("pandas==2.2.3"));
         assertThatThrownBy(() -> RuntimeBuildRun.model(this.tenant, this.run,
@@ -99,7 +99,7 @@ class RuntimeBuildRunTest {
     }
 
     @Test
-    @DisplayName("Boucle locale : registre HTTP déclaré « insecure », index HTTP en trusted-host, ports explicites")
+    @DisplayName("Local loop: HTTP registry declared 'insecure', HTTP index as trusted-host, explicit ports")
     void localLoop() {
         this.tenant.getMetadata().set(RuntimeBuilds.KEY_REPOSITORY, "k3d-graalbuild-registry:5000/graal-builds/energie-demo");
         spec("python", "k3d-graalbuild-registry:5000/graal-builds/energie-demo/runtime-rt-1", List.of("tabulate==0.9.0"));

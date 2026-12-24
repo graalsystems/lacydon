@@ -44,10 +44,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * ADR 0117 (#446) : le relais ne laisse JAMAIS partir une purge chez Polaris. Un {@code DROP … PURGE} y part en
- * {@code purgeRequested=false}, la table est relue d'abord (emplacement, métadonnées), et la purge n'est mise en file
- * que si Polaris a accepté le DROP. La règle {@code admins} du locataire refuse en 403, avant Polaris, la purge d'un
- * run dont l'identité n'administre pas le locataire.
+ * ADR 0117 (#446): the relay NEVER lets a purge reach Polaris. A {@code DROP … PURGE} goes there as
+ * {@code purgeRequested=false}, the table is read first (location, metadata), and the purge is only queued
+ * if Polaris accepted the DROP. The tenant's {@code admins} rule refuses with 403, before Polaris, the purge of a
+ * run whose identity does not administer the tenant.
  */
 class IcebergPolarisRelayPurgeTest {
 
@@ -70,7 +70,7 @@ class IcebergPolarisRelayPurgeTest {
     private volatile String policy = null;
     private volatile boolean admin = false;
     private final AtomicReference<Authentication> seenByRbac = new AtomicReference<>();
-    private final Authentication runIdentity = new TestingAuthenticationToken("identite-du-run", "x");
+    private final Authentication runIdentity = new TestingAuthenticationToken("run-identity", "x");
     private HttpServer upstream;
     private IcebergOidcIssuer issuer;
     private WebTestClient client;
@@ -160,7 +160,7 @@ class IcebergPolarisRelayPurgeTest {
         when(runTokens.authenticateClaims(any())).thenReturn(Mono.just(this.runIdentity));
         IcebergPolarisRelay relay = new IcebergPolarisRelay(catalog, true).withPurges(purges, runTokens, tenants);
         this.client = WebTestClient.bindToRouterFunction(RouterFunctions.route()
-                .GET("/autre", r -> ServerResponse.ok().bodyValue("chaine")).build()).webFilter(relay).build();
+                .GET("/other", r -> ServerResponse.ok().bodyValue("chain")).build()).webFilter(relay).build();
     }
 
     @AfterEach
@@ -190,13 +190,13 @@ class IcebergPolarisRelayPurgeTest {
     }
 
     @Test
-    @DisplayName("DROP … PURGE d'un run : la table est relue sous le compte de graal-api, le DROP part SANS purge sous le jeton du run, la purge est en file")
+    @DisplayName("DROP … PURGE of a run: the table is reread under graal-api's account, the DROP goes WITHOUT purge under the run token, the purge is queued")
     void aPurgeNeverReachesPolaris() {
         String token = runToken();
         drop(token, "?purgeRequested=true").expectStatus().isNoContent();
 
         assertThat(this.seen).extracting(Seen::method).containsExactly("GET", "DELETE");
-        assertThat(this.seen.get(0).authorization()).as("relu sous le compte d'administration, pas sous le jeton du run")
+        assertThat(this.seen.get(0).authorization()).as("reread under the administration account, not under the run token")
                 .isNotEqualTo("Bearer " + token);
         assertThat(deletes()).singleElement().satisfies(d -> {
             assertThat(d.uri()).isEqualTo(TABLE_PATH + "?purgeRequested=false");
@@ -206,7 +206,7 @@ class IcebergPolarisRelayPurgeTest {
     }
 
     @Test
-    @DisplayName("Polaris refuse le DROP (droit) : sa réponse passe telle quelle, rien n'est mis en file")
+    @DisplayName("Polaris refuses the DROP (permission): its response passes through as is, nothing is queued")
     void aRefusedDropIsNotPurged() {
         this.deleteStatus = 403;
         drop(runToken(), "?purgeRequested=true").expectStatus().isForbidden();
@@ -215,14 +215,14 @@ class IcebergPolarisRelayPurgeTest {
     }
 
     @Test
-    @DisplayName("règle « admins » : la purge d'un run qui n'administre pas le locataire est refusée (403) AVANT Polaris ; le DROP simple passe")
+    @DisplayName("under the 'admins' rule, the purge of a run that does not administer the tenant is refused (403) BEFORE Polaris; the plain DROP passes")
     void adminsOnly() {
         this.policy = "admins";
         drop(runToken(), "?purgeRequested=true").expectStatus().isForbidden()
                 .expectBody().jsonPath("$.error.type").isEqualTo("ForbiddenException");
         assertThat(this.seen).isEmpty();
         assertThat(this.enqueued).isEmpty();
-        assertThat(this.seenByRbac.get()).as("le droit est jugé sous l'identité du RUN").isSameAs(this.runIdentity);
+        assertThat(this.seenByRbac.get()).as("the permission is judged under the identity of the RUN").isSameAs(this.runIdentity);
 
         drop(runToken(), "").expectStatus().isNoContent();
         assertThat(deletes()).singleElement().extracting(Seen::uri).isEqualTo(TABLE_PATH);
@@ -236,15 +236,15 @@ class IcebergPolarisRelayPurgeTest {
     }
 
     @Test
-    @DisplayName("une règle inconnue vaut « admins » (on ferme)")
+    @DisplayName("an unknown rule counts as 'admins' (fail closed)")
     void unknownPolicyCloses() {
-        this.policy = "peut-etre";
+        this.policy = "perhaps";
         drop(runToken(), "?purgeRequested=true").expectStatus().isForbidden();
         assertThat(this.seen).isEmpty();
     }
 
     @Test
-    @DisplayName("le moteur d'un entrepôt dédié (sortie replace composée par graal-api) : purge en file, même sous « admins »")
+    @DisplayName("the engine of a dedicated warehouse (replace output composed by graal-api): purge queued, even under 'admins'")
     void engineDropsAreQueued() {
         this.policy = "admins";
         drop(engineToken(), "?purgeRequested=true").expectStatus().isNoContent();
@@ -253,7 +253,7 @@ class IcebergPolarisRelayPurgeTest {
     }
 
     @Test
-    @DisplayName("purgeRequested en toute casse, parmi d'autres paramètres : réécrit, les autres gardés")
+    @DisplayName("purgeRequested in any case, among other parameters: rewritten, the others kept")
     void anyCase() {
         drop(runToken(), "?a=1&purgeRequested=TRUE&b=2").expectStatus().isNoContent();
         assertThat(deletes()).singleElement().extracting(Seen::uri).isEqualTo(TABLE_PATH + "?a=1&purgeRequested=false&b=2");

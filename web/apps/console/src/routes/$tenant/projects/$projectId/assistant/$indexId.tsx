@@ -6,7 +6,7 @@ import { IndexDetailPage } from '@/features/ai/rag/rag-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Un index : conversation sourcée, recherche, documents. */
+/** An index: sourced conversation, search, documents. */
 export const Route = createFileRoute('/$tenant/projects/$projectId/assistant/$indexId')({
   validateSearch: (search: Record<string, unknown>): { tab: IndexTab } => ({
     tab: asIndexTab(search['tab']),

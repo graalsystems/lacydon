@@ -47,17 +47,17 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
- * La liaison EXPLICITE d'un magasin {@code ecphoria} à un job (ADR 0109 étendue) : les variables rendues, le mode d'accès
- * (le rôle de la liaison : {@code source} lit, {@code destination} écrit), la clé d'administration jamais remise, les
- * refus (droit, autre projet, autre moteur, sans magasin), et l'absence de {@code _SSLROOTCERT} sur une adresse http. Le
- * droit de l'identité sur le magasin se décide dans {@code DataStoreManager#internalRunAccount}
- * ({@code DataStoreManagerTest}) : ici il est doublé, c'est le câblage de la liaison qui est éprouvé.
+ * The EXPLICIT binding of an {@code ecphoria} store to a job (extended ADR 0109): the rendered variables, the access
+ * mode (the binding's role: {@code source} reads, {@code destination} writes), the admin key never handed out, the
+ * refusals (permission, other project, other engine, no store), and the absence of {@code _SSLROOTCERT} on an http
+ * address. The identity's permission on the store is decided in {@code DataStoreManager#internalRunAccount}
+ * ({@code DataStoreManagerTest}): here it is mocked, what is tested is the binding's wiring.
  */
 class EcphoriaJobBindingsTest {
 
     private static final String PEM = "-----BEGIN CERTIFICATE-----\nZmF1eA==\n-----END CERTIFICATE-----\n";
-    private static final String READ_KEY = "cleLectureFactice";
-    private static final String WRITE_KEY = "cleEcritureFactice";
+    private static final String READ_KEY = "dummyReadKey";
+    private static final String WRITE_KEY = "keyWriteDummy";
 
     private final Tenant tenant = new Tenant();
     private final DataConnectionManagerInputPort connections = Mockito.mock(DataConnectionManagerInputPort.class);
@@ -66,9 +66,9 @@ class EcphoriaJobBindingsTest {
 
     {
         this.tenant.setId("t");
-        when(this.connections.internalFindConnections(any(), eq("projet"))).thenAnswer(i -> Flux.fromIterable(this.projectConnections));
-        when(this.stores.internalRunAccount(any(), eq("ds-e"), eq("identite"), eq(false))).thenReturn(Mono.just(account("http://kb.ns.svc:8432", READ_KEY, PEM)));
-        when(this.stores.internalRunAccount(any(), eq("ds-e"), eq("identite"), eq(true))).thenReturn(Mono.just(account("http://kb.ns.svc:8432", WRITE_KEY, PEM)));
+        when(this.connections.internalFindConnections(any(), eq("project"))).thenAnswer(i -> Flux.fromIterable(this.projectConnections));
+        when(this.stores.internalRunAccount(any(), eq("ds-e"), eq("identity"), eq(false))).thenReturn(Mono.just(account("http://kb.ns.svc:8432", READ_KEY, PEM)));
+        when(this.stores.internalRunAccount(any(), eq("ds-e"), eq("identity"), eq(true))).thenReturn(Mono.just(account("http://kb.ns.svc:8432", WRITE_KEY, PEM)));
     }
 
     private static DataStoreRunAccount account(String baseUrl, String key, String certificate) {
@@ -96,8 +96,8 @@ class EcphoriaJobBindingsTest {
         options.setConnectionBindings(List.of(bindings));
         Job job = new Job();
         job.setId("j");
-        job.setProjectId("projet");
-        job.setIdentityId("identite");
+        job.setProjectId("project");
+        job.setIdentityId("identity");
         job.setOptions(options);
         return job;
     }
@@ -106,7 +106,7 @@ class EcphoriaJobBindingsTest {
         DataConnection c = new DataConnection();
         c.setId(id);
         c.setType(type);
-        c.setProjectId("projet");
+        c.setProjectId("project");
         c.setDataStoreId(dataStoreId);
         c.setHost("kb.ns.svc");
         c.setPort(8432);
@@ -123,7 +123,7 @@ class EcphoriaJobBindingsTest {
     }
 
     @Test
-    @DisplayName("source : clé de LECTURE seule ; BASE_URL, TENANT, TYPE, ROLE en clair, API_KEY au Secret du run ; pas de _SSLROOTCERT sur une adresse http ; egress vers le service")
+    @DisplayName("source: READ key only; BASE_URL, TENANT, TYPE, ROLE in clear, API_KEY in the run Secret; no _SSLROOTCERT on an http address; egress to the service")
     void readBinding() {
         connection("c-e", "ecphoria", "ds-e");
         ConnectionBindings.Resolved r = resolve(job(new ConnectionBinding("c-e", "source", "ECPHORIA")));
@@ -137,39 +137,39 @@ class EcphoriaJobBindingsTest {
         assertThat(v.get("ECPHORIA_API_KEY").value()).isEqualTo(READ_KEY);
         assertThat(v).doesNotContainKey("ECPHORIA_SSLROOTCERT");
         assertThat(r.hosts()).containsExactly("kb.ns.svc:8432");
-        // La clé n'est que dans le Secret du run, jamais dans le modèle du gabarit du Job.
+        // The key is only in the run's Secret, never in the Job template's model.
         assertThat(r.secretData()).containsEntry("binding.ECPHORIA_API_KEY", READ_KEY);
         assertThat(r.model().toString()).doesNotContain(READ_KEY);
-        Mockito.verify(this.stores).internalRunAccount(any(), eq("ds-e"), eq("identite"), eq(false));
+        Mockito.verify(this.stores).internalRunAccount(any(), eq("ds-e"), eq("identity"), eq(false));
         Mockito.verify(this.stores, Mockito.never()).internalRunAccount(any(), anyString(), anyString(), eq(true));
     }
 
     @Test
-    @DisplayName("destination : clé d'ÉCRITURE ; la clé de lecture n'est pas remise")
+    @DisplayName("destination: WRITE key; the read key is not handed over")
     void writeBinding() {
         connection("c-e", "ecphoria", "ds-e");
         ConnectionBindings.Resolved r = resolve(job(new ConnectionBinding("c-e", "destination", "ECPHORIA")));
         assertThat(byName(r).get("ECPHORIA_API_KEY").value()).isEqualTo(WRITE_KEY);
         assertThat(r.secretData().values()).doesNotContain(READ_KEY);
-        Mockito.verify(this.stores).internalRunAccount(any(), eq("ds-e"), eq("identite"), eq(true));
+        Mockito.verify(this.stores).internalRunAccount(any(), eq("ds-e"), eq("identity"), eq(true));
     }
 
     @Test
-    @DisplayName("la clé d'administration n'est jamais liable : la liaison n'appelle le magasin qu'avec lecture ou écriture, quel que soit le rôle")
+    @DisplayName("the administration key is never bindable: the binding calls the store only with read or write, whatever the role")
     void adminKeyIsNeverBound() {
         connection("c-e", "ecphoria", "ds-e");
         for (String role : List.of("source", "destination")) {
             resolve(job(new ConnectionBinding("c-e", role, "ECPHORIA")));
         }
-        Mockito.verify(this.stores, Mockito.times(2)).internalRunAccount(any(), eq("ds-e"), eq("identite"), anyBoolean());
+        Mockito.verify(this.stores, Mockito.times(2)).internalRunAccount(any(), eq("ds-e"), eq("identity"), anyBoolean());
         Mockito.verifyNoMoreInteractions(this.stores);
-        // Un rôle « admin » n'existe pas dans la liaison : refusé à la forme.
+        // An "admin" role does not exist in the binding: refused on shape.
         assertThatThrownBy(() -> ConnectionBindingRules.validate(List.of(new ConnectionBinding("c-e", "admin", "ECPHORIA"))))
                 .isInstanceOf(InternalException.class).hasMessageContaining("JOB_INVALID").hasMessageContaining("source or destination");
     }
 
     @Test
-    @DisplayName("adresse https : _SSLROOTCERT est le certificat du magasin, en fichier monté ; jamais en clair")
+    @DisplayName("https address: _SSLROOTCERT is the store certificate, as a mounted file; never in clear")
     void httpsEndpointCarriesTheCertificate() {
         when(this.stores.internalRunAccount(any(), eq("ds-s"), anyString(), anyBoolean()))
                 .thenReturn(Mono.just(account("https://kb.ns.svc:8432", READ_KEY, PEM)));
@@ -183,30 +183,30 @@ class EcphoriaJobBindingsTest {
     }
 
     @Test
-    @DisplayName("droit refusé (l'identité du job n'a pas /datastore/edit) : l'erreur du magasin est propagée, aucune variable")
+    @DisplayName("permission refused (the job identity does not have /datastore/edit): the store's error is propagated, no variable")
     void rightRefusedIsPropagated() {
-        when(this.stores.internalRunAccount(any(), eq("ds-e"), eq("identite"), eq(true))).thenReturn(Mono.error(
-                graal.systems.system.StandardErrorCodes.JOB_INVALID.wrapAsException("the identity identite of the job needs /datastore/edit")));
+        when(this.stores.internalRunAccount(any(), eq("ds-e"), eq("identity"), eq(true))).thenReturn(Mono.error(
+                graal.systems.system.StandardErrorCodes.JOB_INVALID.wrapAsException("the identity identity of the job needs /datastore/edit")));
         connection("c-e", "ecphoria", "ds-e");
         assertThatThrownBy(() -> resolve(job(new ConnectionBinding("c-e", "destination", "ECPHORIA"))))
                 .hasMessageContaining("JOB_INVALID").hasMessageContaining("/datastore/edit");
-        // Et en lecture, avec le droit de lecture seul, la liaison passe.
+        // And for reading, with the read permission only, the binding passes.
         assertThat(resolve(job(new ConnectionBinding("c-e", "source", "ECPHORIA"))).variables()).isNotEmpty();
     }
 
     @Test
-    @DisplayName("un projet ne lie pas le magasin d'un autre projet : la connexion n'est pas dans les connexions du projet du job")
+    @DisplayName("a project does not bind another project's store: the connection is not among the connections of the job's project")
     void anotherProjectsStoreIsRefused() {
-        DataConnection foreign = connection("c-autre", "ecphoria", "ds-e");
+        DataConnection foreign = connection("c-other", "ecphoria", "ds-e");
         this.projectConnections.clear();
-        foreign.setProjectId("autre");
-        assertThatThrownBy(() -> resolve(job(new ConnectionBinding("c-autre", "source", "ECPHORIA"))))
-                .hasMessageContaining("RUN_CONNECTION_INVALID").hasMessageContaining("is not a data connection of project projet");
+        foreign.setProjectId("other");
+        assertThatThrownBy(() -> resolve(job(new ConnectionBinding("c-other", "source", "ECPHORIA"))))
+                .hasMessageContaining("RUN_CONNECTION_INVALID").hasMessageContaining("is not a data connection of project project");
         Mockito.verifyNoInteractions(this.stores);
     }
 
     @Test
-    @DisplayName("les autres moteurs gérés restent refusés à la liaison explicite ; une connexion ecphoria sans magasin aussi ; le magasin d'un autre moteur derrière une connexion ecphoria aussi")
+    @DisplayName("the other managed engines remain refused for explicit binding; an ecphoria connection without a store too; another engine's store behind an ecphoria connection too")
     void otherEnginesAreStillRefused() {
         for (String type : List.of("qdrant", "neo4j", "milvus", "opensearch")) {
             DataConnection c = connection("c-" + type, type, "ds-x");
@@ -219,7 +219,7 @@ class EcphoriaJobBindingsTest {
         assertThatThrownBy(() -> ConnectionBindingRules.check(0, new ConnectionBinding("c-nu", "source", "P"), bare, Map.of()))
                 .hasMessageContaining("JOB_INVALID").hasMessageContaining("designates no managed data store");
         assertThatThrownBy(() -> resolve(job(new ConnectionBinding("c-nu", "source", "ECPHORIA")))).hasMessageContaining("designates no managed data store");
-        // Une connexion ecphoria dont le magasin répond comme un autre moteur : refusé, rien n'est remis.
+        // An ecphoria connection whose store answers like another engine: refused, nothing is handed out.
         when(this.stores.internalRunAccount(any(), eq("ds-q"), anyString(), anyBoolean())).thenReturn(Mono.just(
                 new DataStoreRunAccount("qdrant", "https://q.ns.svc:6333", "q.ns.svc", 6333, "", "x", PEM)));
         connection("c-q", "ecphoria", "ds-q");
@@ -227,18 +227,18 @@ class EcphoriaJobBindingsTest {
     }
 
     @Test
-    @DisplayName("les noms : une variable de la liaison déjà posée par options.env est refusée à l'écriture ; names() liste les six")
+    @DisplayName("the names: a binding variable already set by options.env is refused at write time; names() lists the six")
     void namesCollideWithUserEnv() {
         DataConnection c = connection("c-e", "ecphoria", "ds-e");
         ConnectionBinding b = new ConnectionBinding("c-e", "source", "ECPHORIA");
         assertThat(ConnectionBindingRules.names("ecphoria", "ECPHORIA")).containsExactlyInAnyOrder("ECPHORIA_TYPE", "ECPHORIA_ROLE",
                 "ECPHORIA_BASE_URL", "ECPHORIA_API_KEY", "ECPHORIA_TENANT", "ECPHORIA_SSLROOTCERT");
-        ConnectionBindingRules.check(0, b, c, Map.of("AUTRE", "x"));
+        ConnectionBindingRules.check(0, b, c, Map.of("OTHER", "x"));
         assertThatThrownBy(() -> ConnectionBindingRules.check(0, b, c, Map.of("ECPHORIA_API_KEY", "x"))).hasMessageContaining("ECPHORIA_API_KEY");
     }
 
     @Test
-    @DisplayName("jamais vers le cluster d'un device")
+    @DisplayName("never to the cluster of a device")
     void neverToADevice() {
         connection("c-e", "ecphoria", "ds-e");
         JobRun onDevice = new JobRun();

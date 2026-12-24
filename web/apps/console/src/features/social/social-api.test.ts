@@ -12,23 +12,23 @@ import {
   SOCIAL_RESOURCE_TYPES,
 } from './social-api';
 
-describe('volet social — présentation', () => {
-  it('chaque type suivable a son droit de lecture (celui que `SocialManager` exige)', () => {
+describe('social panel — presentation', () => {
+  it('each followable type has its read permission (the one `SocialManager` requires)', () => {
     for (const type of SOCIAL_RESOURCE_TYPES) expect(READ_PERMISSION[type]).toMatch(/^\/[a-z]+\/read$/u);
     expect(READ_PERMISSION.table).toBe('/catalog/read');
   });
 
-  it('verbes : connus, abonnements, et rien d’inventé', () => {
+  it('verbs: known, subscriptions, and nothing invented', () => {
     expect(knownVerb('jobrun')).toBe('jobrun');
     expect(knownVerb('jobexploded')).toBeUndefined();
     expect(followVerb('jobfollow')).toEqual({ follow: true, type: 'job' });
     expect(followVerb('projectunfollow')).toEqual({ follow: false, type: 'project' });
-    // `userfollow` est un verbe CONNU (« suit »), pas un abonnement à une ressource.
+    // `userfollow` is a KNOWN verb ("follows"), not a subscription to a resource.
     expect(followVerb('userfollow')).toBeUndefined();
     expect(followVerb(42)).toBeUndefined();
   });
 
-  it('auteur : prénom nom, sinon identifiant de connexion, sinon id', () => {
+  it('author: first and last name, otherwise login, otherwise id', () => {
     expect(actorName({ id: 'u1', firstname: 'Claire', lastname: 'Dupont', username: 'claire' })).toBe(
       'Claire Dupont',
     );
@@ -37,7 +37,7 @@ describe('volet social — présentation', () => {
     expect(actorName(undefined)).toBeUndefined();
   });
 
-  it('réactions : les miennes, et le compte détaillé l’emporte sur celui de la timeline', () => {
+  it('reactions: mine, and the detailed count wins over the timeline one', () => {
     const detailed = [
       { id: 'celebrate', count: 2, users: [{ id: 'usr_yanis' }, { id: 'usr_claire' }] },
       { id: 'like', count: 1, users: [{ id: 'usr_camille' }] },
@@ -49,7 +49,7 @@ describe('volet social — présentation', () => {
     expect(reactionCount('eyes', detailed, undefined)).toBe(0);
   });
 
-  it('abonnement : je suis parmi les abonnés, ou pas', () => {
+  it('subscription: I am among the followers, or not', () => {
     expect(isFollowing([{ id: 'usr_camille' }], 'usr_camille')).toBe(true);
     expect(isFollowing([{ id: 'usr_yanis' }], 'usr_camille')).toBe(false);
     expect(isFollowing(undefined, 'usr_camille')).toBe(false);
@@ -57,21 +57,21 @@ describe('volet social — présentation', () => {
   });
 });
 
-describe('volet social — liens d’une activité', () => {
+describe('social panel — links of an activity', () => {
   const job = {
     verb: 'jobrun',
     target: { type: 'job', id: 'job_8f2c', name: 'conso' },
     parent: { type: 'project', id: 'prj_conso' },
     run: { id: 'run_1284', name: 'run 1284' },
   };
-  it('la cible, rangée sous son projet ; le run d’un jobrun', () => {
+  it('the target, filed under its project; the run of a jobrun', () => {
     expect(targetHref('energie-demo', job)).toBe('/energie-demo/projects/prj_conso/jobs/job_8f2c');
     expect(runHref('energie-demo', job)).toBe('/energie-demo/projects/prj_conso/jobs/job_8f2c/runs/run_1284');
     expect(targetHref('t', { verb: 'projectupdate', target: { type: 'project', id: 'p' } })).toBe(
       '/t/projects/p',
     );
   });
-  it('une ressource supprimée, sans projet ou d’un type sans écran ne mène nulle part', () => {
+  it('a deleted resource, without a project or of a type without a screen leads nowhere', () => {
     expect(targetHref('t', { ...job, verb: 'jobdeletion' })).toBeUndefined();
     expect(targetHref('t', { verb: 'jobrun', target: { type: 'job', id: 'j' } })).toBeUndefined();
     expect(targetHref('t', { verb: 'tablefollow', target: { type: 'table', id: 'x' } })).toBeUndefined();

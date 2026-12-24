@@ -17,10 +17,10 @@ import {
 } from './catalog-api';
 
 /**
- * Synchronisation d'un catalogue (la couche `iceberg`) avec le catalogue Iceberg du moteur
- * (2026-10-19) : `GET` / `POST /layers/{layer}/synchronization`. Un 501 (pas de catalogue Iceberg)
- * se dit en ton neutre et retire le bouton ; une synchronisation en cours ou en file est relue
- * toutes les 3 s (`layerSynchronizationQuery`).
+ * Synchronization of a catalog (the `iceberg` layer) with the engine's Iceberg catalog
+ * (2026-10-19): `GET` / `POST /layers/{layer}/synchronization`. A 501 (no Iceberg catalog)
+ * is stated in a neutral tone and removes the button; a synchronization running or queued is read again
+ * every 3 s (`layerSynchronizationQuery`).
  */
 const STATUS_VARIANTS: Record<SyncStatus, 'success' | 'info' | 'scheduled' | 'destructive' | 'secondary'> = {
   completed: 'success',

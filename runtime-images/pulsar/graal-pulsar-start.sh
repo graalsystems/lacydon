@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Démarre Pulsar en standalone (orchestrateur-runs.md §4.4) : broker, BookKeeper et
-# magasin de métadonnées dans le même processus, ports 6650 (binaire) et 8080 (admin HTTP).
-# Données sous $PULSAR_DATA_DIR (volume persistant du StatefulSet), journaux sous
-# $PULSAR_LOG_DIR (/tmp) : rien d'autre n'est écrit, racine en lecture seule possible.
-# Les arguments sont transmis à `pulsar standalone` (ex. --advertised-address).
+# Starts Pulsar in standalone mode (run-orchestrator.md §4.4): broker, BookKeeper and
+# metadata store in the same process, ports 6650 (binary) and 8080 (HTTP admin).
+# Data under $PULSAR_DATA_DIR (StatefulSet persistent volume), logs under
+# $PULSAR_LOG_DIR (/tmp): nothing else is written, read-only root possible.
+# The arguments are passed to `pulsar standalone` (e.g. --advertised-address).
 set -euo pipefail
 
 data="${PULSAR_DATA_DIR:-/pulsar/data}"

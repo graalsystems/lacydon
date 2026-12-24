@@ -5,9 +5,9 @@ import { CliError, EXIT } from './errors.ts';
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /**
- * Une URL que la CLI accepte d'appeler : HTTPS, ou HTTP vers la boucle locale (boucle `dev/`). Ailleurs,
- * HTTP n'est permis que par `GRAAL_CLI_INSECURE_HTTP=1` — réservé aux bancs de test (`scripts/live-proof.sh`),
- * jamais à un poste réel : un jeton y partirait en clair.
+ * A URL the CLI accepts to call: HTTPS, or HTTP to loopback (`dev/` loop). Elsewhere,
+ * HTTP is only allowed by `GRAAL_CLI_INSECURE_HTTP=1` — reserved to test benches (`scripts/live-proof.sh`),
+ * never on a real workstation: a token would go out in clear text there.
  */
 export function checkUrl(raw: string, what: string, ctx: Pick<Context, 'env'>): URL {
   let url: URL;
@@ -29,17 +29,17 @@ export function checkUrl(raw: string, what: string, ctx: Pick<Context, 'env'>): 
 }
 
 /**
- * Une chaîne venue du réseau, rendue affichable : sans caractère de contrôle (séquences ANSI, retours à la
- * ligne qui réécriraient le terminal ou fabriqueraient une fausse consigne), bornée à 500 caractères.
+ * A string coming from the network, made displayable: without control characters (ANSI sequences, line
+ * breaks that would rewrite the terminal or forge a fake instruction), bounded to 500 characters.
  */
 export function clean(value: string): string {
-  // eslint-disable-next-line no-control-regex -- c'est précisément ce qu'on retire
+  // eslint-disable-next-line no-control-regex -- this is precisely what we remove
   return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').slice(0, 500);
 }
 
 export type HttpResponse = { status: number; headers: Headers; text: string; json: unknown };
 
-/** Un appel HTTP borné dans le temps ; toute panne de transport devient « indisponible » (code 8). */
+/** A time-bounded HTTP call; any transport failure becomes "unavailable" (code 8). */
 export async function http(
   ctx: Pick<Context, 'fetch'>,
   url: string,

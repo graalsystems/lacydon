@@ -30,18 +30,18 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * F8.12 / SEC-12 (2026-10-10) : un espace de travail qu'on CREE ou qu'on REPREND est refuse quand
- * son pod (une replique de son {@code instanceType}) depasserait {@code job.cpu.max} /
- * {@code job.memory.max}, ou ferait depasser au locataire {@code runs.cpu.max} /
- * {@code runs.memory.max} — la somme des runs en cours et des espaces en marche, la meme que pour un
- * run ({@link ResourceQuotaRules}). Avant, l'espace etait COMPTE dans la somme mais rien ne le
- * refusait : un locataire au plafond pouvait encore ouvrir des espaces sans limite.
+ * F8.12 / SEC-12 (2026-10-10): a workspace that is CREATED or RESUMED is refused when
+ * its pod (one replica of its {@code instanceType}) would exceed {@code job.cpu.max} /
+ * {@code job.memory.max}, or would push the tenant past {@code runs.cpu.max} /
+ * {@code runs.memory.max} — the sum of running runs and running workspaces, the same as for a
+ * run ({@link ResourceQuotaRules}). Before, the workspace was COUNTED in the sum but nothing
+ * refused it: a tenant at the ceiling could still open workspaces without limit.
  *
- * <p>Meme verrou que le lancement d'un run ({@code pg_advisory_xact_lock} par locataire,
- * {@link JobRepositoryAdapter#lockRunLaunches}) : deux creations simultanees, ou une creation et un
- * lancement, ne passent pas toutes deux sous le plafond. Le verrou tient jusqu'a la fin de la
- * transaction de l'appelant ({@code @Transactional} sur la creation et la reprise), donc jusqu'a
- * l'ecriture qui fait compter l'espace.</p>
+ * <p>Same lock as launching a run ({@code pg_advisory_xact_lock} per tenant,
+ * {@link JobRepositoryAdapter#lockRunLaunches}): two simultaneous creations, or a creation and a
+ * launch, do not both pass under the ceiling. The lock holds until the end of the
+ * caller's transaction ({@code @Transactional} on creation and resume), hence until
+ * the write that makes the workspace count.</p>
  */
 @Slf4j
 @Service
@@ -57,7 +57,7 @@ public class WorkspaceQuotaGuard {
     private final JobRepositoryAdapter jobRepositoryAdapter;
     private final ResourceUsageInputPort resourceUsageInputPort;
 
-    /** Vide si l'espace peut tourner ; sinon 400 {@code QUOTA_EXCEEDED} qui nomme la cle. */
+    /** Empty if the workspace may run; otherwise 400 {@code QUOTA_EXCEEDED} naming the key. */
     public Mono<Void> admit(Tenant tenant, Workspace workspace) {
         return this.quotaManagerInputPort.findQuotaLimitsForTenantOrSkuOrDefault(tenant)
                 .filter(q -> KEYS.contains(q.getKey()))
@@ -84,7 +84,7 @@ public class WorkspaceQuotaGuard {
     }
 
     private static Mono<Void> refuse(Tenant tenant, Workspace workspace, RuntimeException error) {
-        log.info("Espace de travail {} refusé pour le locataire {} : {}", workspace.getId(), tenant.getId(), error.getMessage());
+        log.info("Workspace {} refused for tenant {}: {}", workspace.getId(), tenant.getId(), error.getMessage());
         return Mono.error(error);
     }
 }

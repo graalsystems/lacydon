@@ -17,7 +17,7 @@ import reactor.core.publisher.Mono;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Un dépôt de clé en mémoire et un coffre qui préfixe : la vraie génération de clé, sans base. */
+/** An in-memory key repository and a vault that prefixes: the real key generation, without a database. */
 final class TestSigning {
 
     static final AtomicInteger SEALS = new AtomicInteger();

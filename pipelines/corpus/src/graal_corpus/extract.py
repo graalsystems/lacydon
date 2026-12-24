@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Étape `extract` : un conteneur (espace Confluence, bibliothèque SharePoint) par exécution.
+"""Step `extract`: one container (Confluence space, SharePoint library) per run.
 
-Liste les changements, stocke les octets nouveaux (`raw/<sha256>`), résout les ACL, réécrit le
-manifeste de façon atomique et sauvegarde le curseur. **Bornée en temps** : elle s'arrête proprement à
-`CORPUS_MAX_RUNTIME_MINUTES` (45 par défaut) ou quelques minutes avant l'expiration d'un jeton OAuth —
-jamais renouvelé pendant un run (ADR 0112) —, après avoir écrit un point de reprise. Le code de sortie
-reste 0 ; le résumé porte `"complete": false`.
+Lists the changes, stores the new bytes (`raw/<sha256>`), resolves the ACLs, rewrites the
+manifest atomically and saves the cursor. **Time bounded**: it stops cleanly at
+`CORPUS_MAX_RUNTIME_MINUTES` (45 by default) or a few minutes before an OAuth token expires
+(never renewed during a run, ADR 0112), after writing a checkpoint. The exit code
+stays 0; the summary carries `"complete": false`.
 
-Reprise : le manifeste garde chaque document déjà traité (même version : ignoré) et le curseur de la
-source (`state/…`, deltaLink SharePoint) dit où continuer.
+Resume: the manifest keeps each document already processed (same version: ignored) and the source
+cursor (`state/…`, SharePoint deltaLink) says where to continue.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ ERROR_SAMPLES = 10
 
 
 def apply_acl(entry: Entry, resolved_acl: Any, now: str) -> bool:
-    """Pose l'ACL résolue ; vrai si elle a changé (liste ou non résolus)."""
+    """Sets the resolved ACL; true if it changed (list or unresolved)."""
     changed = entry.get("acl") != resolved_acl.acl or entry.get("acl_unresolved") != (
         resolved_acl.unresolved_summary
     )
@@ -98,7 +98,7 @@ def _extract(rt: Runtime) -> dict[str, Any]:
                 except AuthError:
                     stopped = "auth_error"
                     break
-                except Exception as err:  # noqa: BLE001 - un document ne casse pas le run
+                except Exception as err:  # noqa: BLE001 - one document does not break the run
                     stats["errors"] += 1
                     if len(errors) < ERROR_SAMPLES:
                         errors.append(
@@ -159,7 +159,7 @@ def _extract(rt: Runtime) -> dict[str, Any]:
 
 
 def _upsert(rt: Runtime, manifest: Manifest, event: Upsert, facts: Facts) -> bool:
-    """Un document nouveau ou changé : octets, ACL, ligne de manifeste. Vrai si nouveau."""
+    """A new or changed document: bytes, ACL, manifest line. True if new."""
     s = rt.settings
     fetched = event.fetch()
     meta = event.meta

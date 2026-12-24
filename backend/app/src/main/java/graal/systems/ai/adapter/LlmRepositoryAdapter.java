@@ -20,10 +20,10 @@ import reactor.core.publisher.Mono;
 
 import java.time.Instant;
 
-/** Le stockage de la passerelle LLM, schéma {@code s_ai}. Toute lecture est bornée au locataire. */
+/** The storage of the LLM gateway, schema {@code s_ai}. Every read is bounded to the tenant. */
 public interface LlmRepositoryAdapter {
 
-    // --- fournisseurs ----------------------------------------------------------------------------
+    // --- suppliers ----------------------------------------------------------------------------
 
     Flux<LlmProvider> findProviders(String tenantId);
 
@@ -33,10 +33,10 @@ public interface LlmRepositoryAdapter {
 
     Mono<LlmProvider> updateProvider(LlmProvider provider);
 
-    /** Supprime le fournisseur ET ses modèles ; vrai si une ligne a été supprimée. */
+    /** Deletes the provider AND its models; true if a row was deleted. */
     Mono<Boolean> deleteProvider(String tenantId, String id);
 
-    // --- modèles ---------------------------------------------------------------------------------
+    // --- models ----------------------------------------------------------------------------------
 
     Flux<LlmModel> findModels(String tenantId);
 
@@ -50,21 +50,21 @@ public interface LlmRepositoryAdapter {
 
     Mono<Boolean> deleteModel(String tenantId, String id);
 
-    // --- clés ------------------------------------------------------------------------------------
+    // --- keys ------------------------------------------------------------------------------------
 
-    /** @param projectId {@code null} = toutes les clés du locataire */
+    /** @param projectId {@code null} = all the tenant's keys */
     Flux<LlmKey> findKeys(String tenantId, String projectId);
 
     Mono<LlmKey> findKey(String tenantId, String id);
 
     Mono<LlmKey> createKey(LlmKey key);
 
-    /** Pose la date de révocation si elle ne l'est pas ; vrai si la clé existe. */
+    /** Sets the revocation date if it is not set; true if the key exists. */
     Mono<Boolean> revokeKey(String tenantId, String id, Instant at);
 
     Mono<Void> touchKey(String tenantId, String id, Instant at);
 
-    // --- budgets et consommation -----------------------------------------------------------------
+    // --- budgets and consumption -----------------------------------------------------------------
 
     Flux<LlmBudget> findBudgets(String tenantId);
 
@@ -75,13 +75,13 @@ public interface LlmRepositoryAdapter {
     Mono<Boolean> deleteBudget(String tenantId, String projectId);
 
     /**
-     * Réserve {@code tokens} jetons dans la fenêtre, ATOMIQUEMENT : rend vide si
-     * {@code used + reserved + tokens} dépasserait {@code limit} (aucune réservation n'est alors faite).
+     * Reserves {@code tokens} tokens in the window, ATOMICALLY: returns empty if
+     * {@code used + reserved + tokens} would exceed {@code limit} (no reservation is then made).
      */
     Mono<LlmConsumption> reserve(String tenantId, String projectId, String period, Instant windowStart,
                                  Instant windowEnd, long limit, long tokens);
 
-    /** Rend la réservation et compte la consommation réelle. */
+    /** Returns the reservation and counts the actual consumption. */
     Mono<Void> settle(String tenantId, String projectId, Instant windowStart, long reserved, long actual);
 
     Mono<LlmConsumption> consumption(String tenantId, String projectId, String period, Instant windowStart,
@@ -91,10 +91,10 @@ public interface LlmRepositoryAdapter {
 
     Mono<Void> recordUsage(LlmUsage usage);
 
-    /** Les plus récents d'abord, au plus {@code limit}, depuis {@code since}. */
+    /** The most recent first, at most {@code limit}, since {@code since}. */
     Flux<LlmUsage> findUsages(String tenantId, String projectId, Instant since, int limit);
 
-    // --- rattachement ----------------------------------------------------------------------------
+    // --- attachment ----------------------------------------------------------------------------
 
     Mono<Boolean> projectExists(String tenantId, String projectId);
 }

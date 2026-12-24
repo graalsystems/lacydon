@@ -86,7 +86,7 @@ public class R2dbcGraphRepositoryAdapterImpl implements GraphRepositoryAdapter {
                 .bind("tenant_id", tenant.getId())
                 .bind("id", graph.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(graph, () -> StandardErrorCodes.GRAPH_NOT_FOUND.getError(graph.getId())))
                 ;
     }
@@ -141,32 +141,32 @@ public class R2dbcGraphRepositoryAdapterImpl implements GraphRepositoryAdapter {
                 .bind("tenant_id", tenant.getId())
                 .bind("id", graph.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.GRAPH_NOT_FOUND.getError(graph.getId())));
     }
 
     @Transactional(readOnly = true)
     @Override
     public Mono<Page<Graph>> findGraphs(Tenant tenant, Pageable pageable, Optional<String> owner, Optional<String> type) {
-        // Filtres LIÉS, jamais concaténés dans le SQL (injection SQL relevée le 2026-10-06).
-        java.util.Map<String, Object> filtres = new java.util.HashMap<>();
+        // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
+        java.util.Map<String, Object> filters = new java.util.HashMap<>();
         String resultsSql = "select * from s_system.graph where tenant_id = :tenant_id";
         String countSql = "select count(*) as total from s_system.graph where tenant_id = :tenant_id";
         if (owner.isPresent()) {
             resultsSql += " and owner = :f_owner";
-            filtres.put("f_owner", owner.get());
+            filters.put("f_owner", owner.get());
             countSql += " and owner = :f_owner";
         }
         if (type.isPresent()) {
             resultsSql += " and type = :f_type";
-            filtres.put("f_type", type.get());
+            filters.put("f_type", type.get());
             countSql += " and type = :f_type";
         }
         resultsSql += " limit :limit offset :offset";
         return Mono.zip(
                         this.databaseClient
                                 .sql(resultsSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .bind("limit", pageable.getPageSize())
                                 .bind("offset", pageable.getOffset())
@@ -175,7 +175,7 @@ public class R2dbcGraphRepositoryAdapterImpl implements GraphRepositoryAdapter {
                                 .collectList(),
                         this.databaseClient
                                 .sql(countSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .map(this.totalMapper)
                                 .one()

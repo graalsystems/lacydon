@@ -48,8 +48,8 @@ public class R2dbcInfrastructureTenantConfigurationRepositoryAdapterImpl impleme
         configuration.setInfrastructureId(row.get("infrastructure_id", String.class));
         configuration.setUpdated(row.get("updated", Instant.class));
         configuration.setCreated(row.get("created", Instant.class));
-        // 2026-10-31 : comme s_system.infrastructure.metadata (#484), les clés nommées comme un secret sont scellées en
-        // base (InfrastructureMetadataSecrets.tenantConfigurationKey) et ouvertes ici, marquées secrètes.
+        // 2026-10-31: like s_system.infrastructure.metadata (#484), keys named like a secret are sealed in
+        // the database (InfrastructureMetadataSecrets.tenantConfigurationKey) and opened here, marked secret.
         configuration.setMetadata(InfrastructureMetadataSecrets.open(tenantSecretStore(), row.get("tenant_id", String.class),
                 row.get("id", String.class), JsonUtils.parseJson(getObjectMapper(), row.get("metadata", String.class), new TypeReference<>() {
                 }), InfrastructureMetadataSecrets::tenantConfigurationKey));

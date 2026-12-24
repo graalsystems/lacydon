@@ -11,9 +11,9 @@ import { CatalogSearchBar, CatalogSearchResults } from '@/features/data/catalog/
 import { ConsoleShell } from '@/features/shell/console-shell';
 
 /**
- * Catalogue — les catalogues (couches du contrat), et la recherche des tables (`GET /tables`, lot
- * L07 ; facettes, colonnes et tables disparues le 2026-10-19). Tous les critères vivent dans l'URL
- * (`?search=&column=&tag=&owner=…`) : un lien ou une capture pointe sur un résultat filtré.
+ * Catalog — the catalogs (layers of the contract), and table search (`GET /tables`, lot
+ * L07; facets, columns and vanished tables on 2026-10-19). All criteria live in the URL
+ * (`?search=&column=&tag=&owner=…`): a link or a screenshot points to a filtered result.
  */
 export const Route = createFileRoute('/$tenant/catalog/')({
   validateSearch: (search: Record<string, unknown>): CatalogSearchParams => parseCatalogSearch(search),

@@ -110,13 +110,13 @@ class Task(BaseModel, IntVisited):
     @field_validator("id")
     @classmethod
     def check_id(cls, value: str) -> str:
-        """L'id devient un nom de variable du code généré (`df_<id>`) : liste blanche."""
+        """The id becomes a variable name in the generated code (`df_<id>`): allowlist."""
         return check_task_id(value)
 
     @field_validator("dependency", check_fields=False)
     @classmethod
     def check_dependency(cls, value):
-        """Les dépendances désignent des ids de tâche : même liste blanche."""
+        """Dependencies refer to task ids: same allowlist."""
         for task_id in value or []:
             check_task_id(task_id)
         return value
@@ -390,336 +390,336 @@ class PredictModelTask(Task):
     )
 
 
-# ── Préparation de données (2026-09-28) ───────────────────────────────────────
-# Une entrée (`dependency` de longueur 1), sauf l'union (2 à 16 entrées).
+# ── Data preparation (2026-09-28) ─────────────────────────────────────────────
+# One input (`dependency` of length 1), except for the union (2 to 16 inputs).
 
 
 class SelectTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: SelectParams = Field(
-        description="Paramètres de la tâche « sélection de colonnes ».",
+        description="Parameters of the “column selection” task.",
         title="SelectTask parameters",
     )
     type: Literal[TaskType.SELECT] = Field(
         default=TaskType.SELECT,
-        description="Type de la tâche « sélection de colonnes ».",
+        description="Type of the “column selection” task.",
         title="SelectTask type",
     )
 
 
 class UnionTask(Task):
     dependency: conlist(str, min_length=2, max_length=16) = Field(
-        description="Tables réunies, par nom de colonne (2 à 16).",
+        description="Tables combined, by column name (2 to 16).",
         title="Dependency list",
     )
     params: UnionParams = Field(
-        description="Paramètres de la tâche « union ».",
+        description="Parameters of the “union” task.",
         title="UnionTask parameters",
     )
     type: Literal[TaskType.UNION] = Field(
         default=TaskType.UNION,
-        description="Type de la tâche « union ».",
+        description="Type of the “union” task.",
         title="UnionTask type",
     )
 
 
 class LimitTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: LimitParams = Field(
-        description="Paramètres de la tâche « limite ».",
+        description="Parameters of the “limit” task.",
         title="LimitTask parameters",
     )
     type: Literal[TaskType.LIMIT] = Field(
         default=TaskType.LIMIT,
-        description="Type de la tâche « limite ».",
+        description="Type of the “limit” task.",
         title="LimitTask type",
     )
 
 
 class SampleTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: SampleParams = Field(
-        description="Paramètres de la tâche « échantillon ».",
+        description="Parameters of the “sample” task.",
         title="SampleTask parameters",
     )
     type: Literal[TaskType.SAMPLE] = Field(
         default=TaskType.SAMPLE,
-        description="Type de la tâche « échantillon ».",
+        description="Type of the “sample” task.",
         title="SampleTask type",
     )
 
 
 class ComputeTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: ComputeParams = Field(
-        description="Paramètres de la tâche « colonne calculée ».",
+        description="Parameters of the “computed column” task.",
         title="ComputeTask parameters",
     )
     type: Literal[TaskType.COMPUTE] = Field(
         default=TaskType.COMPUTE,
-        description="Type de la tâche « colonne calculée ».",
+        description="Type of the “computed column” task.",
         title="ComputeTask type",
     )
 
 
 class CastTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: CastParams = Field(
-        description="Paramètres de la tâche « conversion de type ».",
+        description="Parameters of the “type conversion” task.",
         title="CastTask parameters",
     )
     type: Literal[TaskType.CAST] = Field(
         default=TaskType.CAST,
-        description="Type de la tâche « conversion de type ».",
+        description="Type of the “type conversion” task.",
         title="CastTask type",
     )
 
 
 class FillNullTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: FillNullParams = Field(
-        description="Paramètres de la tâche « remplacement des nulls ».",
+        description="Parameters of the “null replacement” task.",
         title="FillNullTask parameters",
     )
     type: Literal[TaskType.FILL_NULL] = Field(
         default=TaskType.FILL_NULL,
-        description="Type de la tâche « remplacement des nulls ».",
+        description="Type of the “null replacement” task.",
         title="FillNullTask type",
     )
 
 
 class DropNullTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: DropNullParams = Field(
-        description="Paramètres de la tâche « suppression des nulls ».",
+        description="Parameters of the “null removal” task.",
         title="DropNullTask parameters",
     )
     type: Literal[TaskType.DROP_NULL] = Field(
         default=TaskType.DROP_NULL,
-        description="Type de la tâche « suppression des nulls ».",
+        description="Type of the “null removal” task.",
         title="DropNullTask type",
     )
 
 
 class PivotTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: PivotParams = Field(
-        description="Paramètres de la tâche « pivot ».",
+        description="Parameters of the “pivot” task.",
         title="PivotTask parameters",
     )
     type: Literal[TaskType.PIVOT] = Field(
         default=TaskType.PIVOT,
-        description="Type de la tâche « pivot ».",
+        description="Type of the “pivot” task.",
         title="PivotTask type",
     )
 
 
 class UnpivotTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: UnpivotParams = Field(
-        description="Paramètres de la tâche « dépivot ».",
+        description="Parameters of the “unpivot” task.",
         title="UnpivotTask parameters",
     )
     type: Literal[TaskType.UNPIVOT] = Field(
         default=TaskType.UNPIVOT,
-        description="Type de la tâche « dépivot ».",
+        description="Type of the “unpivot” task.",
         title="UnpivotTask type",
     )
 
 
 class WindowTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: WindowParams = Field(
-        description="Paramètres de la tâche « fenêtre ».",
+        description="Parameters of the “window” task.",
         title="WindowTask parameters",
     )
     type: Literal[TaskType.WINDOW] = Field(
         default=TaskType.WINDOW,
-        description="Type de la tâche « fenêtre ».",
+        description="Type of the “window” task.",
         title="WindowTask type",
     )
 
 
 class ExplodeTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: ExplodeParams = Field(
-        description="Paramètres de la tâche « explosion ».",
+        description="Parameters of the “explode” task.",
         title="ExplodeTask parameters",
     )
     type: Literal[TaskType.EXPLODE] = Field(
         default=TaskType.EXPLODE,
-        description="Type de la tâche « explosion ».",
+        description="Type of the “explode” task.",
         title="ExplodeTask type",
     )
 
 
 class StringTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: StringParams = Field(
-        description="Paramètres de la tâche « opération sur le texte ».",
+        description="Parameters of the “text operation” task.",
         title="StringTask parameters",
     )
     type: Literal[TaskType.STRING] = Field(
         default=TaskType.STRING,
-        description="Type de la tâche « opération sur le texte ».",
+        description="Type of the “text operation” task.",
         title="StringTask type",
     )
 
 
 class DatePartTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: DatePartParams = Field(
-        description="Paramètres de la tâche « extraction de date ».",
+        description="Parameters of the “date extraction” task.",
         title="DatePartTask parameters",
     )
     type: Literal[TaskType.DATE_PART] = Field(
         default=TaskType.DATE_PART,
-        description="Type de la tâche « extraction de date ».",
+        description="Type of the “date extraction” task.",
         title="DatePartTask type",
     )
 
 
-# ── Lot L07 (2026-10-10) : contrôles qualité et aperçu ─────────────────────────
+# ── Lot L07 (2026-10-10): quality checks and preview ───────────────────────────
 
 
 class ExpectTask(Task):
-    """Contrôles qualité : passe-plat (la sortie est l'entrée, inchangée)."""
+    """Quality checks: pass-through (the output is the input, unchanged)."""
 
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: ExpectParams = Field(
-        description="Contrôles évalués à l'exécution.",
+        description="Checks evaluated at execution.",
         title="ExpectTask parameters",
     )
     type: Literal[TaskType.EXPECT] = Field(
         default=TaskType.EXPECT,
-        description="Type de la tâche « contrôles qualité ».",
+        description="Type of the “quality checks” task.",
         title="ExpectTask type",
     )
 
 
 class PreviewTask(Task):
-    """Aperçu des premières lignes de l'entrée (ligne `GRAAL_PREVIEW`) : passe-plat."""
+    """Preview of the first rows of the input (`GRAAL_PREVIEW` line): pass-through."""
 
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche dont on veut l'aperçu.",
+        description="The task to preview.",
         title="Dependency list",
     )
     params: PreviewParams = Field(
         default_factory=PreviewParams,
-        description="Nombre de lignes (1 à 500, défaut 100).",
+        description="Number of rows (1 to 500, default 100).",
         title="PreviewTask parameters",
     )
     type: Literal[TaskType.PREVIEW] = Field(
         default=TaskType.PREVIEW,
-        description="Type de la tâche « aperçu ».",
+        description="Type of the “preview” task.",
         title="PreviewTask type",
     )
 
 
-# ── Lot « fonctions » (2026-10-27) ────────────────────────────────────────────
+# ── Lot "functions" (2026-10-27) ────────────────────────────────────────────
 
 
 class DeduplicateTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: DeduplicateParams = Field(
-        description="Paramètres de la tâche « dédoublonnage ordonné ».",
+        description="Parameters of the “ordered deduplication” task.",
         title="DeduplicateTask parameters",
     )
     type: Literal[TaskType.DEDUPLICATE] = Field(
         default=TaskType.DEDUPLICATE,
-        description="Type de la tâche « dédoublonnage ordonné ».",
+        description="Type of the “ordered deduplication” task.",
         title="DeduplicateTask type",
     )
 
 
 class RegexTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: RegexParams = Field(
-        description="Paramètres de la tâche « expression régulière ».",
+        description="Parameters of the “regular expression” task.",
         title="RegexTask parameters",
     )
     type: Literal[TaskType.REGEX] = Field(
         default=TaskType.REGEX,
-        description="Type de la tâche « expression régulière ».",
+        description="Type of the “regular expression” task.",
         title="RegexTask type",
     )
 
 
 class DateParseTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: DateParseParams = Field(
-        description="Paramètres de la tâche « lecture de date ».",
+        description="Parameters of the “date parsing” task.",
         title="DateParseTask parameters",
     )
     type: Literal[TaskType.DATE_PARSE] = Field(
         default=TaskType.DATE_PARSE,
-        description="Type de la tâche « lecture de date ».",
+        description="Type of the “date parsing” task.",
         title="DateParseTask type",
     )
 
 
 class BinTask(Task):
     dependency: conlist(str, min_length=1, max_length=1) = Field(
-        description="La tâche d'entrée.",
+        description="The input task.",
         title="Dependency list",
     )
     params: BinParams = Field(
-        description="Paramètres de la tâche « discrétisation ».",
+        description="Parameters of the “binning” task.",
         title="BinTask parameters",
     )
     type: Literal[TaskType.BIN] = Field(
         default=TaskType.BIN,
-        description="Type de la tâche « discrétisation ».",
+        description="Type of the “binning” task.",
         title="BinTask type",
     )

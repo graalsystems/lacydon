@@ -9,12 +9,12 @@ vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }));
 
 const { retry, retryDelay } = queryClientOptions.queries;
 
-describe('queryClientOptions — nouveaux essais', () => {
-  it('une écriture n’est jamais retentée d’office', () => {
+describe('queryClientOptions: retries', () => {
+  it('a write is never retried automatically', () => {
     expect(queryClientOptions.mutations.retry).toBe(false);
   });
 
-  it('une lecture en 503 est retentée une fois, après le Retry-After (plafonné à 10 s)', () => {
+  it('a read that gets a 503 is retried once, after the Retry-After (capped at 10 s)', () => {
     const busy = new ApiError(503, { code: 'DATABASE_BUSY' }, undefined, 5);
     expect(retry(0, busy)).toBe(true);
     expect(retry(1, busy)).toBe(false);
@@ -22,7 +22,7 @@ describe('queryClientOptions — nouveaux essais', () => {
     expect(retryDelay(0, new ApiError(503, {}, undefined, 120))).toBe(10_000);
   });
 
-  it('refus, absence et fonction coupée ne sont pas retentés', () => {
+  it('refusal, missing resource and disabled feature are not retried', () => {
     for (const status of [401, 403, 404, 501]) expect(retry(0, new ApiError(status, {}))).toBe(false);
   });
 });
@@ -32,7 +32,7 @@ describe('createQueryClient — onError global', () => {
   const TRACE = '4bf92f3577b34da6a3ce929d0e0e4736';
   const failing = (error: unknown) => () => Promise.reject(error);
 
-  it('sans meta.errorToast, ni requête ni mutation ne lève de toast : l’écran signale déjà l’échec', async () => {
+  it('without meta.errorToast, neither query nor mutation raises a toast: the screen already reports the failure', async () => {
     toastError.mockClear();
     const client = createQueryClient();
     const boom = new ApiError(500, { traceId: TRACE });
@@ -45,7 +45,7 @@ describe('createQueryClient — onError global', () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
-  it('meta.errorToast : toast traduit, avec la référence d’une erreur serveur', async () => {
+  it('meta.errorToast: translated toast, with the reference of a server error', async () => {
     toastError.mockClear();
     const client = createQueryClient();
     await client
@@ -71,7 +71,7 @@ describe('createQueryClient — onError global', () => {
     expect(toastError.mock.calls[0]?.[1]).not.toHaveProperty('description');
   });
 
-  it('meta.errorToast ne transforme jamais un 501 feature_disabled en toast', async () => {
+  it('meta.errorToast never turns a 501 feature_disabled into a toast', async () => {
     toastError.mockClear();
     const client = createQueryClient();
     await client
@@ -86,8 +86,8 @@ describe('createQueryClient — onError global', () => {
   });
 });
 
-describe('createQueryClient — rapport à graal-api', () => {
-  it('chaque échec de requête et de mutation est confié au rapporteur, avec sa sorte', async () => {
+describe('createQueryClient — reporting to graal-api', () => {
+  it('every query and mutation failure is handed to the reporter, with its kind', async () => {
     const report = vi.fn();
     const client = createQueryClient(report);
     const boom = new ApiError(500, {});

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { InfrastructureCreatePage } from '@/features/admin/infrastructures/infrastructure-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouvelle infrastructure (mode in-cluster seulement, revue RT-02). */
+/** New infrastructure (in-cluster mode only, review RT-02). */
 export const Route = createFileRoute('/$tenant/resources/infrastructures/new')({
   component: NewInfrastructureRoute,
 });

@@ -12,32 +12,32 @@ import {
 } from './billing-api';
 
 /**
- * Règles pures de l'aire Facturation (testées par `billing-model.test.ts`) : montants, IBAN,
- * statuts et gestes permis. Aucun texte : les écrans traduisent les clés qu'elles rendent.
+ * Pure rules of the Billing area (tested by `billing-model.test.ts`): amounts, IBAN,
+ * statuses and allowed actions. No text: the screens translate the keys they return.
  */
 
 export type BadgeTone = 'success' | 'info' | 'secondary' | 'destructive' | 'warning' | 'scheduled';
 
-/** Le montant du contrat est une chaîne (`"1234.50"`) ; un nombre est accepté aussi. */
+/** The contract's amount is a string (`"1234.50"`); a number is accepted too. */
 export function amountValue(amount: ContractAmount | undefined): number | undefined {
   if (!amount) return undefined;
   const raw = typeof amount.amount === 'number' ? amount.amount : Number.parseFloat(amount.amount ?? '');
   return Number.isFinite(raw) ? raw : undefined;
 }
 
-/** `1 234,50 €` ; `undefined` quand le contrat ne porte pas de montant lisible. */
+/** `€1,234.50`; `undefined` when the contract carries no readable amount. */
 export function formatAmount(amount: ContractAmount | undefined, locale: string): string | undefined {
   const value = amountValue(amount);
   if (value === undefined) return undefined;
   return formatMoney(value, amount?.currency || 'EUR', locale);
 }
 
-/** IBAN sans espaces, en capitales : la forme que le serveur reçoit. */
+/** IBAN without spaces, in capitals: the form the server receives. */
 export const normalizeIban = (value: string) => value.replace(/\s+/gu, '').toUpperCase();
 
 /**
- * Contrôle ISO 13616 (clé mod 97) avant tout aller-retour : un IBAN mal recopié se refuse ici, pas
- * au premier prélèvement.
+ * ISO 13616 check (mod 97 check digits) before any round trip: a mistyped IBAN is rejected here, not
+ * at the first direct debit.
  */
 export function isValidIban(value: string): boolean {
   const iban = normalizeIban(value);
@@ -52,9 +52,9 @@ export function isValidIban(value: string): boolean {
 }
 
 /**
- * Un IBAN tel qu'on l'AFFICHE : `FR76 •••• •••• 0189`. Le serveur le rend déjà masqué
- * (`FR76*******************0189`, fournisseur manuel ; `FR**…0189` par Stripe) : on n'en garde que le
- * pays, la clé et les 4 derniers caractères ; s'il arrivait en clair, la console le masque elle-même.
+ * An IBAN as it is DISPLAYED: `FR76 •••• •••• 0189`. The server already returns it masked
+ * (`FR76*******************0189`, manual provider; `FR**…0189` by Stripe): we keep only the
+ * country, the check digits and the last 4 characters; if it arrived in clear, the console masks it itself.
  */
 export function maskIban(value: string | undefined): string | undefined {
   if (!value) return undefined;
@@ -67,10 +67,10 @@ export function maskIban(value: string | undefined): string | undefined {
   return `${iban.slice(0, 4)} •••• •••• ${iban.slice(-4)}`;
 }
 
-/** Groupes de 4 pour la lecture d'un IBAN d'opérateur (coordonnées de virement, publiques). */
+/** Groups of 4 for reading an operator's IBAN (bank transfer details, public). */
 export const groupIban = (value: string) => normalizeIban(value).replace(/(.{4})(?=.)/gu, '$1 ');
 
-// --- statuts --------------------------------------------------------------------------------
+// --- statuses --------------------------------------------------------------------------------
 
 export const invoiceStatus = (value: string | undefined): InvoiceStatus | undefined =>
   INVOICE_STATUSES.find((status) => status === value?.toUpperCase());
@@ -86,7 +86,7 @@ export const INVOICE_TONE: Record<InvoiceStatus, BadgeTone> = {
 export const transactionStatus = (value: string | undefined): TransactionStatus | undefined =>
   TRANSACTION_STATUSES.find((status) => status === value?.toLowerCase());
 
-/** Grille des statuts de la console : planifié/en attente = ambre, en cours = bleu. */
+/** The console's status grid: scheduled/pending = amber, in progress = blue. */
 export const TRANSACTION_TONE: Record<TransactionStatus, BadgeTone> = {
   scheduled: 'scheduled',
   pending: 'scheduled',
@@ -111,22 +111,22 @@ export type PaymentKind = (typeof PAYMENT_KINDS)[number];
 export const paymentKind = (method: ContractPaymentMethod): PaymentKind | undefined =>
   PAYMENT_KINDS.find((kind) => kind === method.details?.type);
 
-// --- gestes permis --------------------------------------------------------------------------
+// --- allowed gestures -------------------------------------------------------------------------
 
-/** Seule une facture IMPAYÉE se paie. */
+/** Only an UNPAID invoice can be paid. */
 export const isPayable = (invoice: ContractInvoice | undefined) =>
   invoice?.kind !== 'credit_note' && invoiceStatus(invoice?.status) === 'UNPAID';
 
-/** S'annule par un avoir : une FACTURE (pas un avoir) qui n'est pas déjà annulée (ADR 0038). */
+/** Canceled by a credit note: an INVOICE (not a credit note) that is not already canceled (ADR 0038). */
 export const isCancellable = (invoice: ContractInvoice | undefined) =>
   Boolean(invoice?.id) && invoice?.kind !== 'credit_note' && invoiceStatus(invoice?.status) !== 'CANCELLED';
 
-/** Un moyen de paiement utilisable pour payer : valide. */
+/** A payment method usable to pay: valid. */
 export const isUsable = (method: ContractPaymentMethod) => paymentMethodStatus(method.status) === 'succeeded';
 
 /**
- * « Toujours une méthode » (2026-11-06) : ce qui manque au locataire pour régler ses factures.
- * `none` = aucun moyen ; `invalid` = des moyens, aucun valide ; `undefined` = au moins un valide.
+ * "Always a method" (2026-11-06): what the tenant lacks to settle its invoices.
+ * `none` = no method; `invalid` = methods, none valid; `undefined` = at least one valid.
  */
 export function missingPaymentMethod(
   methods: ContractPaymentMethod[] | undefined,
@@ -136,7 +136,7 @@ export function missingPaymentMethod(
   return methods.some(isUsable) ? undefined : 'invalid';
 }
 
-/** L'essai : sans fin (`unlimited`), ou borné par une date et un plafond. */
+/** The trial: without end (`unlimited`), or bounded by a date and a cap. */
 export type TrialState =
   | { kind: 'unlimited' }
   | { kind: 'bounded'; expire?: string | undefined; amount?: ContractAmount | undefined };
@@ -147,35 +147,35 @@ export function trialState(method: ContractPaymentMethod): TrialState | undefine
   return { kind: 'bounded', expire: method.details.expire, amount: method.details.amount };
 }
 
-/** Devient favori : valide et pas déjà favori (`CAN_NOT_SET_FAVORITE` sinon). */
+/** Becomes favorite: valid and not already favorite (`CAN_NOT_SET_FAVORITE` otherwise). */
 export const canBecomeFavorite = (method: ContractPaymentMethod) =>
   isUsable(method) && method.favorite !== true;
 
 /**
- * Se solde à la main : une transaction encore ouverte (`scheduled`, `pending` — la liste
- * `TransactionManager.SETTLEABLE` du backend), que Stripe ne gère pas (son webhook la solde, et
- * `commited` est un prélèvement Stripe en cours). Le serveur refuse le reste en 400 ; la console ne
- * le propose pas.
+ * Settled by hand: a transaction still open (`scheduled`, `pending` — the backend's
+ * `TransactionManager.SETTLEABLE` list), which Stripe does not manage (its webhook settles it, and
+ * `commited` is a Stripe direct debit in progress). The server rejects the rest with 400; the console does not
+ * offer it.
  */
 export function isSettleable(transaction: ContractTransaction | undefined): boolean {
   const status = transactionStatus(transaction?.status);
-  // `commited` : un prélèvement présenté dans un fichier SEPA (ADR 0038), soldé une fois le relevé lu.
+  // `commited`: a direct debit presented in a SEPA file (ADR 0038), settled once the statement is read.
   if (status !== 'scheduled' && status !== 'pending' && status !== 'commited') return false;
   return transaction?.provider !== 'stripe';
 }
 
-// --- périodes -------------------------------------------------------------------------------
+// --- periods --------------------------------------------------------------------------------
 
 export const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/u;
 
-/** Le mois à facturer par défaut : le mois PRÉCÉDENT celui de `now`, en `YYYY-MM`. */
+/** The default month to invoice: the month BEFORE that of `now`, as `YYYY-MM`. */
 export function previousMonth(now: Date): string {
   const year = now.getUTCFullYear();
-  const month = now.getUTCMonth(); // 0 = janvier : le mois précédent, en base 1
+  const month = now.getUTCMonth(); // 0 = January: the previous month, 1-based
   return month === 0 ? `${year - 1}-12` : `${year}-${String(month).padStart(2, '0')}`;
 }
 
-/** « septembre 2026 » pour une facture mensuelle, sinon la plage « 1 sept. – 15 sept. 2026 ». */
+/** "September 2026" for a monthly invoice, otherwise the range "Sep 1 – Sep 15, 2026". */
 export function formatPeriod(
   start: string | undefined,
   end: string | undefined,
@@ -202,7 +202,7 @@ export function formatPeriod(
   return `${day.format(from)} – ${day.format(to)}`;
 }
 
-/** Date courte d'un horodatage du contrat, `—` géré par l'écran. */
+/** Short date of a contract timestamp, `—` handled by the screen. */
 export function formatDate(value: string | undefined, locale: string): string | undefined {
   if (!value) return undefined;
   const date = new Date(value);
@@ -211,8 +211,8 @@ export function formatDate(value: string | undefined, locale: string): string | 
 }
 
 /**
- * Le JOUR d'une échéance, lu en UTC : la fin d'un essai saisie « 2026-12-31 » part à 23:59:59 UTC, et
- * reste le 31 décembre affiché à Paris (où il est déjà le 1er janvier à 00:59).
+ * The DAY of a due date, read in UTC: the end of a trial entered as "2026-12-31" is sent at 23:59:59 UTC, and
+ * stays December 31 as displayed in Paris (where it is already January 1 at 00:59).
  */
 export function formatDay(value: string | undefined, locale: string): string | undefined {
   if (!value) return undefined;
@@ -221,5 +221,5 @@ export function formatDay(value: string | undefined, locale: string): string | u
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
 }
 
-/** Nom du fichier proposé au téléchargement : le numéro de facture, sans caractère de chemin. */
+/** File name offered for download: the invoice number, without path characters. */
 export const invoiceFilename = (invoiceId: string) => `${invoiceId.replace(/[^A-Za-z0-9._-]/gu, '_')}.pdf`;

@@ -31,11 +31,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 
 /**
- * ADR 0114, lot K2, PR des ressources (2026-11-25), dans le VRAI graal-api (chaîne de sécurité, RBAC, base, contrat) :
- * {@code /kerberos/realms}. Seul l'ordonnanceur du KDC géré est simulé (adresse du KDC). Prouve : 403 AVANT la lecture du
- * corps ; cycle de vie ; règles (AES seul, durées, KDC jamais du cluster, nom jamais GRAAL) ; deux locataires, même nom,
- * accès croisé → 404 ; projection en lecture seule du KDC géré ; unicité croisée dans les deux sens (realm déclaré au nom
- * du KDC géré, KDC géré au nom d'un realm déclaré) ; 409 en usage ; lecture par l'éditeur d'un projet.
+ * ADR 0114, lot K2, resources PR (2026-11-25), in the REAL graal-api (security chain, RBAC, database, contract):
+ * {@code /kerberos/realms}. Only the managed KDC scheduler is mocked (KDC address). Proves: 403 BEFORE reading
+ * the body; life cycle; rules (AES only, durations, KDC never in the cluster, name never GRAAL); two tenants,
+ * same name, cross access → 404; read-only projection of the managed KDC; cross uniqueness in both directions
+ * (declared realm named like the managed KDC, managed KDC named like a declared realm); 409 in use; read by a
+ * project's editor.
  */
 class KerberosRealmContextTest extends FullContextTest {
 
@@ -55,13 +56,13 @@ class KerberosRealmContextTest extends FullContextTest {
     void seed() {
         FullContext.seedTwoTenants();
         clean();
-        this.project = "c7k2-projet-" + UUID.randomUUID();
+        this.project = "c7k2-project-" + UUID.randomUUID();
         FullContext.sql(
                 "insert into s_system.project(id, tenant_id, name, description, scope, created, updated, locked, favorite, badge, owner) values "
-                        + "('" + this.project + "', '" + A + "', 'Projet K2', 'k2', 'user', now(), now(), false, false, '#0a0a0a', 'c7-user-a')",
+                        + "('" + this.project + "', '" + A + "', 'Project K2', 'k2', 'user', now(), now(), false, false, '#0a0a0a', 'c7-user-a')",
                 "insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) values "
                         + "('" + EDITOR + "', '" + A + "', 'sub-k2e', 'edith', '***************', 'edith@graal.test', false, now(), now()) on conflict do nothing",
-                // Project Contributor du projet du test : /project/edit sur LUI, rien sur le locataire.
+                // Project Contributor of the test's project: /project/edit on IT, nothing on the tenant.
                 "insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
                         + "('c7k2-ra-e', '" + A + "', '0000-0000-0000-0005', '" + EDITOR + "', 'user', '" + this.project + "', 'project', now(), now()) "
                         + "on conflict (id) do update set resource_id = excluded.resource_id");
@@ -116,10 +117,10 @@ class KerberosRealmContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("sans droit (carole) : 403 sur les cinq opérations, AVANT la lecture du corps, ressource existante ou non")
+    @DisplayName("without the permission (carole): 403 on the five operations, BEFORE the body is read, whether the resource exists or not")
     void theRightComesBeforeTheBody() {
         String id = create("sub-a", A, AD);
-        for (String target : new String[]{id, "r-inconnu"}) {
+        for (String target : new String[]{id, "r-unknown"}) {
             status(call(HttpMethod.GET, "/kerberos/realms/" + target, "sub-c", A, REALM, null), 403, "UNAUTHORIZED");
             status(call(HttpMethod.PATCH, "/kerberos/realms/" + target, "sub-c", A, PATCH, "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":[1]}]"), 403, "UNAUTHORIZED");
             status(call(HttpMethod.DELETE, "/kerberos/realms/" + target, "sub-c", A, REALM, null), 403, "UNAUTHORIZED");
@@ -131,7 +132,7 @@ class KerberosRealmContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("cycle de vie : créer (201 + Location, normalisé), lister, lire, PATCH (KDC, description), nom immuable, supprimer (204), relire (404)")
+    @DisplayName("lifecycle: create (201 + Location, normalized), list, read, PATCH (KDC, description), immutable name, delete (204), read again (404)")
     void lifecycle() {
         EntityExchangeResult<String> created = alice(HttpMethod.POST, "/kerberos/realms", AD);
         status(created, 201, null);
@@ -144,7 +145,7 @@ class KerberosRealmContextTest extends FullContextTest {
         assertThat(body.get("capaths").toString()).isEqualTo("{\"C7-K2.GRAAL\":\".\"}");
         assertThat(body.get("ticket_lifetime").asInt()).isEqualTo(3600);
         assertThat(body.get("owner").asString()).isEqualTo("c7-user-a");
-        assertThat(body.has("managed")).as("NON_EMPTY : absent d'un realm déclaré").isFalse();
+        assertThat(body.has("managed")).as("NON_EMPTY: absent from a declared realm").isFalse();
 
         EntityExchangeResult<String> list = alice(HttpMethod.GET, "/kerberos/realms", null);
         status(list, 200, null);
@@ -153,14 +154,14 @@ class KerberosRealmContextTest extends FullContextTest {
         status(alice(HttpMethod.GET, "/kerberos/realms/" + id, null), 200, "AD.ACME.FR");
 
         EntityExchangeResult<String> patched = alice(HttpMethod.PATCH, "/kerberos/realms/" + id,
-                "[{\"op\":\"replace\",\"path\":\"/kdcs\",\"value\":[\"dc3.ad.acme.fr\"]},{\"op\":\"replace\",\"path\":\"/description\",\"value\":\"neuf\"},"
+                "[{\"op\":\"replace\",\"path\":\"/kdcs\",\"value\":[\"dc3.ad.acme.fr\"]},{\"op\":\"replace\",\"path\":\"/description\",\"value\":\"new\"},"
                         + "{\"op\":\"remove\",\"path\":\"/capaths\"}]");
         status(patched, 200, null);
         assertThat(json(patched).get("kdcs").toString()).isEqualTo("[\"dc3.ad.acme.fr\"]");
         assertThat(json(patched).has("capaths")).isFalse();
         assertThat(FullContext.queryString("select kdcs || '|' || description || '|' || coalesce(capaths, '-') from s_system.kerberos_realm where id = '" + id + "'"))
-                .isEqualTo("dc3.ad.acme.fr|neuf|-");
-        status(alice(HttpMethod.PATCH, "/kerberos/realms/" + id, "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"AUTRE.FR\"}]"), 400, "KERBEROS_REALM_INVALID");
+                .isEqualTo("dc3.ad.acme.fr|new|-");
+        status(alice(HttpMethod.PATCH, "/kerberos/realms/" + id, "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"OTHER.FR\"}]"), 400, "KERBEROS_REALM_INVALID");
         status(alice(HttpMethod.PATCH, "/kerberos/realms/" + id, "[{\"op\":\"replace\",\"path\":\"/enctypes\",\"value\":[\"arcfour-hmac\"]}]"), 400, "KERBEROS_REALM_INVALID");
 
         status(alice(HttpMethod.DELETE, "/kerberos/realms/" + id, null), 204, null);
@@ -170,7 +171,7 @@ class KerberosRealmContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("règles : AES seul (RC4, DES → 400), durées ≥ 300 s, KDC jamais du cluster ni la boucle locale, nom jamais GRAAL, champ inconnu, doublon → 409")
+    @DisplayName("rules: AES only (RC4, DES → 400), lifetimes ≥ 300 s, KDC never of the cluster nor loopback, name never GRAAL, unknown field, duplicate → 409")
     void rules() {
         String[] invalid = {
                 "{\"name\":\"AD.ACME.FR\",\"kdcs\":[\"dc1.acme.fr\"],\"enctypes\":[\"rc4-hmac\"]}",
@@ -180,7 +181,7 @@ class KerberosRealmContextTest extends FullContextTest {
                 "{\"name\":\"AD.ACME.FR\",\"kdcs\":[\"localhost\"]}",
                 "{\"name\":\"AD.ACME.FR\",\"kdcs\":[\"127.0.0.1:88\"]}",
                 "{\"name\":\"AD.ACME.FR\",\"kdcs\":[\"169.254.169.254\"]}",
-                // Revue sécurité de #941, n° 2 : adresses déguisées en nom (glibc : 127.0.0.1, 169.254.169.254).
+                // Security review of #941, no. 2: addresses disguised as a name (glibc: 127.0.0.1, 169.254.169.254).
                 "{\"name\":\"AD.ACME.FR\",\"kdcs\":[\"0x7f.1\"]}",
                 "{\"name\":\"AD.ACME.FR\",\"kdcs\":[\"0x7f000001:88\"]}",
                 "{\"name\":\"AD.ACME.FR\",\"kdcs\":[\"0xa9.0xfe.0xa9.0xfe\"]}",
@@ -195,7 +196,7 @@ class KerberosRealmContextTest extends FullContextTest {
                 "{\"name\":\"GRAAL\",\"kdcs\":[\"dc1.acme.fr\"]}",
                 "{\"name\":\"AD.ACME.FR\",\"kdcs\":[\"dc1.acme.fr\"],\"domain_realm\":[\"..acme.fr\"]}",
                 "{\"name\":\"AD.ACME.FR\",\"kdcs\":[\"dc1.acme.fr\"],\"capaths\":{\"ad.acme.fr\":\".\"}}",
-                "{\"name\":\"AD.ACME.FR\",\"kdcs\":[\"dc1.acme.fr\"],\"inconnu\":1}",
+                "{\"name\":\"AD.ACME.FR\",\"kdcs\":[\"dc1.acme.fr\"],\"unknown\":1}",
         };
         for (String body : invalid) {
             EntityExchangeResult<String> r = alice(HttpMethod.POST, "/kerberos/realms", body);
@@ -203,14 +204,14 @@ class KerberosRealmContextTest extends FullContextTest {
             assertThat(r.getResponseBody()).as(body).contains("KERBEROS_REALM_INVALID");
         }
         status(alice(HttpMethod.POST, "/kerberos/realms", ""), 400, null);
-        assertThat(FullContext.queryString("select count(*) from s_system.kerberos_realm where tenant_id = '" + A + "'")).as("rien d'écrit").isEqualTo("0");
+        assertThat(FullContext.queryString("select count(*) from s_system.kerberos_realm where tenant_id = '" + A + "'")).as("nothing written").isEqualTo("0");
 
         create("sub-a", A, "{\"name\":\"AD.ACME.FR\",\"kdcs\":[\"10.0.0.5\"]}");
         status(alice(HttpMethod.POST, "/kerberos/realms", "{\"name\":\"AD.ACME.FR\",\"kdcs\":[\"dc1.acme.fr\"]}"), 409, "KERBEROS_REALM_ALREADY_EXISTS");
     }
 
     @Test
-    @DisplayName("deux locataires déclarent le MÊME realm, chacun ses KDC ; l'accès croisé rend 404, comme un id inconnu")
+    @DisplayName("two tenants declare the SAME realm, each its own KDCs; cross access returns 404, like an unknown id")
     void twoTenantsSameRealm() {
         String a = create("sub-a", A, "{\"name\":\"AD.ACME.FR\",\"kdcs\":[\"dc.a.acme.fr\"]}");
         String b = create("sub-b", B, "{\"name\":\"AD.ACME.FR\",\"kdcs\":[\"dc.b.acme.fr\"]}");
@@ -225,11 +226,11 @@ class KerberosRealmContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("KDC géré : son realm est PROJETÉ (managed, id du KDC, lecture seule : PATCH et DELETE → 400) ; unicité croisée dans les deux sens (409)")
+    @DisplayName("managed KDC: its realm is PROJECTED (managed, id of the KDC, read-only: PATCH and DELETE → 400); cross uniqueness in both directions (409)")
     void managedProjectionAndCrossUniqueness() {
         String kdc = "kdc-k2-" + UUID.randomUUID().toString().substring(0, 8);
         FullContext.sql("insert into s_system.kerberos_kdc(id, tenant_id, infrastructure_id, realm, root_secret_id, sso_users, proxy_id, created, updated) values ('"
-                + kdc + "', '" + A + "', 'infra-k2', 'K2-GERE.TEST', 'kdc-root-k2', false, '2b2c3d4e5f60718293a4b5c6d7e8f90a', now(), now())");
+                + kdc + "', '" + A + "', 'infra-k2', 'K2-MANAGED.TEST', 'kdc-root-k2', false, '2b2c3d4e5f60718293a4b5c6d7e8f90a', now(), now())");
         String declared = create("sub-a", A, AD);
 
         EntityExchangeResult<String> list = alice(HttpMethod.GET, "/kerberos/realms", null);
@@ -238,7 +239,7 @@ class KerberosRealmContextTest extends FullContextTest {
         assertThat(all).hasSize(2);
         JsonNode managed = all.get(1);
         assertThat(managed.get("id").asString()).isEqualTo(kdc);
-        assertThat(managed.get("name").asString()).isEqualTo("K2-GERE.TEST");
+        assertThat(managed.get("name").asString()).isEqualTo("K2-MANAGED.TEST");
         assertThat(managed.get("managed").asBoolean()).isTrue();
         assertThat(managed.get("kdcs").toString()).isEqualTo("[\"kdc-k2.tenant-a.svc.cluster.local:88\"]");
         status(alice(HttpMethod.GET, "/kerberos/realms/" + kdc, null), 200, "\"managed\":true");
@@ -246,9 +247,9 @@ class KerberosRealmContextTest extends FullContextTest {
         status(alice(HttpMethod.DELETE, "/kerberos/realms/" + kdc, null), 400, "KERBEROS_REALM_INVALID");
         assertThat(FullContext.queryString("select count(*) from s_system.kerberos_kdc where id = '" + kdc + "'")).isEqualTo("1");
 
-        // un realm déclaré au nom du KDC géré
-        status(alice(HttpMethod.POST, "/kerberos/realms", "{\"name\":\"K2-GERE.TEST\",\"kdcs\":[\"dc1.acme.fr\"]}"), 409, "KERBEROS_REALM_ALREADY_EXISTS");
-        // le KDC géré au nom d'un realm déclaré (le KDC existant retiré d'abord : un seul par locataire)
+        // a declared realm named like the managed KDC
+        status(alice(HttpMethod.POST, "/kerberos/realms", "{\"name\":\"K2-MANAGED.TEST\",\"kdcs\":[\"dc1.acme.fr\"]}"), 409, "KERBEROS_REALM_ALREADY_EXISTS");
+        // the managed KDC named like a declared realm (the existing KDC removed first: only one per tenant)
         FullContext.sql("delete from s_system.kerberos_kdc where id = '" + kdc + "'");
         EntityExchangeResult<String> kdcCreated = call(HttpMethod.POST, "/kerberos/kdc", "sub-a", A, MediaType.APPLICATION_JSON,
                 "{\"infrastructure_id\":\"infra-k2\",\"realm\":\"AD.ACME.FR\"}");
@@ -256,22 +257,23 @@ class KerberosRealmContextTest extends FullContextTest {
         Mockito.verify(this.scheduler, Mockito.never()).prepare(any(), any());
         assertThat(declared).isNotBlank();
 
-        // Preuve dev de K2 (#949) : un KDC géré au realm par défaut `<LOCATAIRE>.GRAAL` — un realm déclaré à son nom est
-        // le conflit annoncé (409), pas le refus des noms réservés (400) ; un autre *.GRAAL reste 400.
+        // Dev proof of K2 (#949): a managed KDC with the default realm `<TENANT>.GRAAL` — a declared realm with its name
+        // is the announced conflict (409), not the refusal of reserved names (400); another *.GRAAL remains 400.
         FullContext.sql("insert into s_system.kerberos_kdc(id, tenant_id, infrastructure_id, realm, root_secret_id, sso_users, proxy_id, created, updated) values ('"
                 + kdc + "', '" + A + "', 'infra-k2', 'C7-K2.GRAAL', 'kdc-root-k2', false, '3b2c3d4e5f60718293a4b5c6d7e8f90a', now(), now())");
         status(alice(HttpMethod.POST, "/kerberos/realms", "{\"name\":\"C7-K2.GRAAL\",\"kdcs\":[\"dc1.acme.fr\"]}"), 409, "KERBEROS_REALM_ALREADY_EXISTS");
-        status(alice(HttpMethod.POST, "/kerberos/realms", "{\"name\":\"AUTRE.GRAAL\",\"kdcs\":[\"dc1.acme.fr\"]}"), 400, "KERBEROS_REALM_INVALID");
+        status(alice(HttpMethod.POST, "/kerberos/realms", "{\"name\":\"OTHER.GRAAL\",\"kdcs\":[\"dc1.acme.fr\"]}"), 400, "KERBEROS_REALM_INVALID");
     }
 
     /**
-     * Revue sécurité de K2/K4 (2026-11-25, mineur 5) : déplacer les KDC d'un realm, c'est choisir à qui les runs de ses
-     * identités présentent un PA-ENC-TIMESTAMP cassable hors ligne. Un rôle sur mesure qui porte {@code /tenant/admin}
-     * SANS {@code /secret/read} (le Tenant Administrator du catalogue, {@code /*}, lit tout) ne déplace plus les KDC d'un
-     * realm qui a une identité {@code password} ou {@code keytab} ; il en change encore la description.
+     * Security review of K2/K4 (2026-11-25, minor 5): moving a realm's KDCs means choosing to whom the runs of its
+     * identities present a PA-ENC-TIMESTAMP crackable offline. A custom role that carries {@code /tenant/admin}
+     * WITHOUT {@code /secret/read} (the catalog's Tenant Administrator, {@code /*}, reads everything) no longer moves
+     * the KDCs of a realm that has a {@code password} or {@code keytab} identity; it can still change its
+     * description.
      */
     @Test
-    @DisplayName("revue K2/K4 : /tenant/admin sans /secret/read sur le mot de passe d'une identité du realm → ses kdcs ne bougent pas (403) ; description et ordre oui ; Tenant Administrator oui")
+    @DisplayName("K2/K4 review: /tenant/admin without /secret/read on the password of an identity of the realm → its kdcs do not move (403); description and order yes; Tenant Administrator yes")
     void movingTheKdcsOfARealmRequiresReadingItsIdentitiesKeys() {
         String id = create("sub-a", A, AD);
         FullContext.sql("insert into s_system.kerberos_identity(id, tenant_id, project_id, name, principal, realm_id, source, secret_id, created, updated) values "
@@ -279,20 +281,20 @@ class KerberosRealmContextTest extends FullContextTest {
                 "insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) values "
                         + "('k2m5-user-t', '" + A + "', 'sub-k2m5', 'tom', '***************', 'tom@graal.test', false, now(), now()) on conflict do nothing",
                 "insert into s_iam.role(id, type, name, description, created, updated, metadata) values "
-                        + "('k2m5-role-t', 'internal', 'Admin sans secrets', 'test', now(), now(), '{}') on conflict do nothing",
+                        + "('k2m5-role-t', 'internal', 'Admin without secrets', 'test', now(), now(), '{}') on conflict do nothing",
                 "insert into s_iam.permission(id, role_id, permission) values ('k2m5-perm-t', 'k2m5-role-t', '/tenant/admin') on conflict do nothing",
                 "insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
                         + "('k2m5-ra-t', '" + A + "', 'k2m5-role-t', 'k2m5-user-t', 'user', '" + A + "', 'tenant', now(), now()) on conflict do nothing");
         try {
-            String move = "[{\"op\":\"replace\",\"path\":\"/kdcs\",\"value\":[\"kdc.attaquant.example\"]}]";
+            String move = "[{\"op\":\"replace\",\"path\":\"/kdcs\",\"value\":[\"kdc.attacker.example\"]}]";
             status(call(HttpMethod.PATCH, "/kerberos/realms/" + id, "sub-k2m5", A, PATCH, move), 403, "UNAUTHORIZED");
             assertThat(FullContext.queryString("select kdcs from s_system.kerberos_realm where id = '" + id + "'"))
-                    .as("rien n'est écrit").doesNotContain("attaquant");
-            // Les autres champs, et le même ensemble de KDC dans un autre ordre : permis.
+                    .as("nothing is written").doesNotContain("attacker");
+            // The other fields, and the same set of KDCs in another order: allowed.
             status(call(HttpMethod.PATCH, "/kerberos/realms/" + id, "sub-k2m5", A, PATCH,
                     "[{\"op\":\"replace\",\"path\":\"/description\",\"value\":\"x\"},"
                             + "{\"op\":\"replace\",\"path\":\"/kdcs\",\"value\":[\"dc2.ad.acme.fr:88\",\"dc1.ad.acme.fr\"]}]"), 200, null);
-            // Le Tenant Administrator du catalogue (/*) lit le secret : il déplace les KDC.
+            // The catalog's Tenant Administrator (/*) reads the secret: they move the KDCs.
             status(alice(HttpMethod.PATCH, "/kerberos/realms/" + id, "[{\"op\":\"replace\",\"path\":\"/kdcs\",\"value\":[\"dc3.ad.acme.fr\"]}]"), 200, null);
             assertThat(FullContext.queryString("select kdcs from s_system.kerberos_realm where id = '" + id + "'")).contains("dc3.ad.acme.fr");
         } finally {
@@ -304,7 +306,7 @@ class KerberosRealmContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("une identité désigne le realm : DELETE → 409 KERBEROS_REALM_IN_USE, rien n'est retiré")
+    @DisplayName("an identity designates the realm: DELETE → 409 KERBEROS_REALM_IN_USE, nothing is removed")
     void inUse() {
         String id = create("sub-a", A, AD);
         FullContext.sql("insert into s_system.kerberos_identity(id, tenant_id, project_id, name, principal, realm_id, source, secret_id, created, updated) values "
@@ -314,12 +316,12 @@ class KerberosRealmContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("l'éditeur d'UN projet lit les realms (il choisit celui de son identité), sans les écrire (403)")
+    @DisplayName("the editor of ONE project reads the realms (they choose that of their identity), without writing them (403)")
     void aProjectEditorReadsTheRealms() {
         String id = create("sub-a", A, AD);
         status(call(HttpMethod.GET, "/kerberos/realms", "sub-k2e", A, REALM, null), 200, "AD.ACME.FR");
         status(call(HttpMethod.GET, "/kerberos/realms/" + id, "sub-k2e", A, REALM, null), 200, "AD.ACME.FR");
-        status(call(HttpMethod.POST, "/kerberos/realms", "sub-k2e", A, REALM, "{\"name\":\"AUTRE.FR\",\"kdcs\":[\"dc.autre.fr\"]}"), 403, "UNAUTHORIZED");
+        status(call(HttpMethod.POST, "/kerberos/realms", "sub-k2e", A, REALM, "{\"name\":\"OTHER.FR\",\"kdcs\":[\"dc.other.fr\"]}"), 403, "UNAUTHORIZED");
         status(call(HttpMethod.DELETE, "/kerberos/realms/" + id, "sub-k2e", A, REALM, null), 403, "UNAUTHORIZED");
     }
 
@@ -348,18 +350,18 @@ class KerberosRealmContextTest extends FullContextTest {
     }
 
     /**
-     * ADR 0114, K2 (PR 3) — écart n° 1 de #941 : l'unicité CROISÉE realm déclaré / realm du KDC géré tenue par la BASE, sous
-     * le verrou des noms de realm du locataire ({@code pg_advisory_xact_lock}), pas seulement par la vérification des
-     * gestionnaires : les dépôts SEULS refusent dans les deux sens, et des créations SIMULTANÉES des deux côtés ne laissent
-     * jamais deux lignes du même nom.
+     * ADR 0114, K2 (PR 3) — gap no. 1 of #941: the CROSS uniqueness declared realm / managed KDC realm held by the
+     * DATABASE, under the lock on the tenant's realm names ({@code pg_advisory_xact_lock}), not only by the
+     * managers' check: the repositories ALONE refuse in both directions, and SIMULTANEOUS creations on both sides
+     * never leave two rows with the same name.
      */
     @Test
-    @DisplayName("unicité croisée sous verrou : chaque dépôt refuse le nom de l'autre table ; 12 courses realm/KDC simultanées → une seule ligne à chaque fois")
+    @DisplayName("cross uniqueness under lock: each repository refuses the name of the other table; 12 simultaneous realm/KDC races → a single row every time")
     void crossUniquenessIsHeldUnderTheLock() {
         graal.systems.system.adapter.KerberosIdentityRepositoryAdapter realms = this.context.getBean(graal.systems.system.adapter.KerberosIdentityRepositoryAdapter.class);
         graal.systems.system.adapter.ManagedKdcRepositoryAdapter kdcs = this.context.getBean(graal.systems.system.adapter.ManagedKdcRepositoryAdapter.class);
-        ManagedKdc kdc = kdcs.createKdc(kdcNamed("VERROU.TEST")).block(java.time.Duration.ofSeconds(10));
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> realms.createRealm(declared("VERROU.TEST")).block(java.time.Duration.ofSeconds(10)))
+        ManagedKdc kdc = kdcs.createKdc(kdcNamed("LOCK.TEST")).block(java.time.Duration.ofSeconds(10));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> realms.createRealm(declared("LOCK.TEST")).block(java.time.Duration.ofSeconds(10)))
                 .isInstanceOf(graal.systems.system.adapter.KerberosIdentityRepositoryAdapter.RealmNameTaken.class);
         assertThat(FullContext.queryString("select count(*) from s_system.kerberos_realm where tenant_id = '" + A + "'")).isEqualTo("0");
         FullContext.sql("delete from s_system.kerberos_kdc where id = '" + kdc.getId() + "'");
@@ -372,9 +374,9 @@ class KerberosRealmContextTest extends FullContextTest {
         for (int i = 0; i < 12; i++) {
             String name = "COURSE" + i + ".TEST";
             reactor.core.publisher.Mono<String> realm = realms.createRealm(declared(name)).map(r -> "realm")
-                    .onErrorResume(e -> reactor.core.publisher.Mono.just("refus")).subscribeOn(reactor.core.scheduler.Schedulers.parallel());
+                    .onErrorResume(e -> reactor.core.publisher.Mono.just("refusal")).subscribeOn(reactor.core.scheduler.Schedulers.parallel());
             reactor.core.publisher.Mono<String> managed = kdcs.createKdc(kdcNamed(name)).map(k -> "kdc")
-                    .onErrorResume(e -> reactor.core.publisher.Mono.just("refus")).subscribeOn(reactor.core.scheduler.Schedulers.parallel());
+                    .onErrorResume(e -> reactor.core.publisher.Mono.just("refusal")).subscribeOn(reactor.core.scheduler.Schedulers.parallel());
             reactor.util.function.Tuple2<String, String> both = reactor.core.publisher.Mono.zip(realm, managed).block(java.time.Duration.ofSeconds(20));
             long rows = Long.parseLong(FullContext.queryString("select (select count(*) from s_system.kerberos_realm where tenant_id = '" + A
                     + "' and name = '" + name + "') + (select count(*) from s_system.kerberos_kdc where tenant_id = '" + A + "' and realm = '" + name + "')"));

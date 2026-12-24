@@ -19,9 +19,9 @@ public class SepaDetails extends Details {
     private String bankCode;
     private String country;
     private String branchCode;
-    /** Le titulaire du compte, débiteur nommé sur le mandat (fournisseur manuel, L01 2026-10-10). */
+    /** The account holder, the debtor named on the mandate (manual provider, L01 2026-10-10). */
     private String holderName;
-    /** La référence unique de mandat (RUM), tirée par {@code POST /stripe/create-setup-intent}. */
+    /** The unique mandate reference (RUM), drawn by {@code POST /stripe/create-setup-intent}. */
     private String mandateReference;
     private java.time.Instant mandateSignedAt;
 }

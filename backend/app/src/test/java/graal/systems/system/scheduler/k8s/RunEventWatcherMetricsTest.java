@@ -29,25 +29,25 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 /**
- * {@code graal.run.watcher.events{outcome}} et {@code graal.run.watcher.watches} : l'événement remis au
- * gestionnaire est {@code applied} (inséré), {@code duplicate} (déjà traité : contrainte d'unicité) ou
- * {@code error}. Aucun run ni locataire en tag.
+ * {@code graal.run.watcher.events{outcome}} and {@code graal.run.watcher.watches}: the event handed to the
+ * manager is {@code applied} (inserted), {@code duplicate} (already processed: uniqueness constraint) or
+ * {@code error}. No run or tenant as a tag.
  */
 class RunEventWatcherMetricsTest {
 
     @Test
-    @DisplayName("applied, duplicate, error : une issue par événement remis ; la jauge des watches vaut 0 sans leader")
+    @DisplayName("applied, duplicate, error: one outcome per delivered event; the watches gauge is 0 without a leader")
     void eachEmittedEventHasAnOutcome() {
         TenantRegistryAdapter tenants = Mockito.mock(TenantRegistryAdapter.class);
         Tenant acme = new Tenant();
         acme.setId("acme");
         when(tenants.findTenantById("acme")).thenReturn(Mono.just(acme));
-        when(tenants.findTenantById("inconnu")).thenReturn(Mono.empty());
+        when(tenants.findTenantById("unknown")).thenReturn(Mono.empty());
         EventManagerInputPort events = Mockito.mock(EventManagerInputPort.class);
         when(events.createEventForObjectTypeAndId(any(), any()))
                 .thenReturn(Mono.just(new Event()))
                 .thenReturn(Mono.empty())
-                .thenReturn(Mono.error(new IllegalStateException("base indisponible")));
+                .thenReturn(Mono.error(new IllegalStateException("base unavailable")));
         RunEventWatcher watcher = new RunEventWatcher(Mockito.mock(KubernetesClientFactory.class), Mockito.mock(NamespaceUtils.class),
                 tenants, Mockito.mock(InfrastructureRepositoryAdapter.class), events, LeaderElection.ALWAYS, new LocalReplicaBus(),
                 true, 60, "", true);
@@ -58,7 +58,7 @@ class RunEventWatcherMetricsTest {
         watcher.emit("acme", "p1", "j1", "r1", "complete", "Done!", "complete", at, null);
         watcher.emit("acme", "p1", "j1", "r1", "complete", "Done!", "complete", at, null);
         watcher.emit("acme", "p1", "j1", "r1", "complete", "Done!", "complete", at, null);
-        watcher.emit("inconnu", "p1", "j1", "r2", "started", "Run just started!", "running", at, null);
+        watcher.emit("unknown", "p1", "j1", "r2", "started", "Run just started!", "running", at, null);
 
         assertThat(registry.get("graal.run.watcher.events").tag("outcome", "applied").counter().count()).isEqualTo(1);
         assertThat(registry.get("graal.run.watcher.events").tag("outcome", "duplicate").counter().count()).isEqualTo(1);

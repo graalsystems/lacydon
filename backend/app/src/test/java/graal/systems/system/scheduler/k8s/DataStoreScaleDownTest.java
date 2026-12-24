@@ -22,22 +22,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Le DRAINAGE d'un membre avant une descente d'échelle (ADR 0120 §3, lot 9), contre un faux moteur en HTTPS épinglé
- * ({@link FakeEngineServer}) : l'ordre des gestes propres à chaque moteur, le compte qui les porte, l'attente bornée.
- * Ce que les VRAIS moteurs en disent : OpenSearch mesuré sous Docker (2026-11-14) ; Qdrant et Neo4j Enterprise : non
- * mesurés, à prouver sur k3d ({@code DataStoreEnginesK3dLiveTest}).
+ * The DRAINING of a member before a scale-down (ADR 0120 §3, lot 9), against a fake engine over pinned HTTPS
+ * ({@link FakeEngineServer}): the order of each engine's own steps, the account that carries them, the bounded
+ * wait. What the REAL engines say of it: OpenSearch measured under Docker (2026-11-14); Qdrant and Neo4j
+ * Enterprise: not measured, to be proven on k3d ({@code DataStoreEnginesK3dLiveTest}).
  */
 class DataStoreScaleDownTest {
 
     private static final String MEMBER = "ds-abc-2";
-    private static final String ADMIN = String.join("", "Admin", "Factice", "42");
+    private static final String ADMIN = String.join("", "Admin", "Dummy", "42");
 
     private static String basic(String user, String password) {
         return "Basic " + Base64.getEncoder().encodeToString((user + ":" + password).getBytes(StandardCharsets.UTF_8));
     }
 
     @Test
-    @DisplayName("OpenSearch : exclusion d'allocation, attente du dernier shard, exclusion de vote ; puis levée des exclusions — compte admin")
+    @DisplayName("OpenSearch: allocation exclusion, wait for the last shard, voting exclusion; then exclusions lifted — admin account")
     void openSearch() throws Exception {
         AtomicInteger polls = new AtomicInteger();
         try (FakeEngineServer server = new FakeEngineServer(r -> {
@@ -63,7 +63,7 @@ class DataStoreScaleDownTest {
     }
 
     @Test
-    @DisplayName("OpenSearch : un nœud qui garde ses shards au-delà de l'attente — 400 nommé, aucune exclusion de vote")
+    @DisplayName("OpenSearch: a node that keeps its shards beyond the wait — explicit 400, no voting exclusion")
     void openSearchTimeout() throws Exception {
         try (FakeEngineServer server = new FakeEngineServer(r -> r.path().startsWith("/_cat/allocation/")
                 ? new FakeEngineServer.Reply(200, "[{\"shards\":\"1\"}]")
@@ -75,7 +75,7 @@ class DataStoreScaleDownTest {
     }
 
     @Test
-    @DisplayName("Qdrant : shard copié ailleurs → drop_replica, shard seul → move_shard vers le pair le moins chargé ; puis DELETE /cluster/peer — clé d'écriture")
+    @DisplayName("Qdrant: shard copied elsewhere → drop_replica, lone shard → move_shard to the least loaded peer; then DELETE /cluster/peer — write key")
     void qdrant() throws Exception {
         AtomicInteger round = new AtomicInteger();
         String peers = "{\"result\":{\"peers\":{"
@@ -90,7 +90,7 @@ class DataStoreScaleDownTest {
                 return new FakeEngineServer.Reply(200, "{\"result\":{\"collections\":[{\"name\":\"docs\"}]}}");
             }
             if (r.method().equals("GET") && r.path().equals("/collections/docs/cluster")) {
-                // Premier tour : shard 0 sur 11 et 33, shard 1 sur 33 seul, 22 vide. Ensuite : plus rien sur 33.
+                // First round: shard 0 on 11 and 33, shard 1 on 33 alone, 22 empty. Then: nothing left on 33.
                 return new FakeEngineServer.Reply(200, round.incrementAndGet() == 1
                         ? "{\"result\":{\"peer_id\":11,\"local_shards\":[{\"shard_id\":0}],\"remote_shards\":[{\"shard_id\":0,\"peer_id\":33},{\"shard_id\":1,\"peer_id\":33}],\"shard_transfers\":[]}}"
                         : "{\"result\":{\"peer_id\":11,\"local_shards\":[{\"shard_id\":0}],\"remote_shards\":[{\"shard_id\":1,\"peer_id\":22}],\"shard_transfers\":[]}}");
@@ -108,7 +108,7 @@ class DataStoreScaleDownTest {
     }
 
     @Test
-    @DisplayName("Neo4j Enterprise : DEALLOCATE DATABASES FROM SERVER, attente de Deallocated, puis DROP SERVER — base system, compte neo4j")
+    @DisplayName("Neo4j Enterprise: DEALLOCATE DATABASES FROM SERVER, wait for Deallocated, then DROP SERVER — system database, neo4j account")
     void neo4jEnterprise() throws Exception {
         AtomicInteger shows = new AtomicInteger();
         String id = "0b7a4c1e-2f3d-4e5a-9b6c-7d8e9f0a1b2c";

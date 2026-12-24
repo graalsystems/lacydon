@@ -26,15 +26,15 @@ public abstract class Options implements Serializable {
     private String instanceType;
     private Map<String, String> env = new HashMap<>();
     /**
-     * Lot L1 (ADR 0083 §2, 2026-10-21) : les connexions du projet ({@code /projects/{id}/connections},
-     * ADR 0071) dont ce job a besoin, par id. La NetworkPolicy du run n'ouvre que leurs destinations,
-     * quel que soit le type de job. Absent : aucun egress propre au run.
+     * Lot L1 (ADR 0083 §2, 2026-10-21): the project connections ({@code /projects/{id}/connections},
+     * ADR 0071) that this job needs, by id. The run's NetworkPolicy only opens their destinations,
+     * whatever the job type. Absent: no egress specific to the run.
      */
     private java.util.List<String> connections;
     /**
-     * ADR 0109 (2026-11-05) : les connexions du projet LIÉES au job — le run en reçoit les éléments en variables
-     * {@code <prefix>_*} ({@link ConnectionBindingRules}). Une liaison implique {@link #connections} : la connexion liée
-     * ouvre la sortie réseau du run comme une connexion citée.
+     * ADR 0109 (2026-11-05): the project connections BOUND to the job — the run receives their elements in variables
+     * {@code <prefix>_*} ({@link ConnectionBindingRules}). A binding implies {@link #connections}: the bound connection
+     * opens the run's network egress like a cited connection.
      */
     private java.util.List<ConnectionBinding> connectionBindings;
 }

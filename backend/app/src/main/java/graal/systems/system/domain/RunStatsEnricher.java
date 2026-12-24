@@ -26,9 +26,9 @@ import reactor.core.publisher.Mono;
 import java.time.Duration;
 
 /**
- * Complète les compteurs d'un job ou d'un workflow ({@link RunStats}) des statistiques de la fenêtre
- * (lot L5, 2026-10-21) : p50/p95 de durée, taux d'échec, dernier succès. Appelé APRÈS le contrôle de droit
- * du gestionnaire (qui a déjà rendu les compteurs) : jamais de statistique pour qui n'a pas le droit.
+ * Completes the counters of a job or a workflow ({@link RunStats}) with the window statistics
+ * (lot L5, 2026-10-21): p50/p95 of duration, failure rate, last success. Called AFTER the manager's permission
+ * check (which has already returned the counters): never a statistic for whoever does not have the permission.
  */
 @Service
 @RequiredArgsConstructor(onConstructor = @__({@Autowired, @Lazy}))

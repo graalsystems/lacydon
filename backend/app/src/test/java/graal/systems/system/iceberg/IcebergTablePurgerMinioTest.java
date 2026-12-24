@@ -51,10 +51,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * {@link IcebergTablePurger} contre un VRAI stockage S3 (MinIO) et une VRAIE table Iceberg (métadonnées, listes de
- * manifestes et manifestes écrits par Iceberg 1.11) : tout ce que la table référence sous son emplacement est effacé,
- * rien d'autre — ni la table voisine au préfixe ressemblant, ni un fichier d'un autre locataire qu'un manifeste
- * forgé désignerait. Avec le STS, le stockage le refuse aussi (politique de session). ADR 0117, #446.
+ * {@link IcebergTablePurger} against a REAL S3 storage (MinIO) and a REAL Iceberg table (metadata, manifest
+ * lists and manifests written by Iceberg 1.11): everything the table references under its location is erased,
+ * nothing else — neither the neighboring table with a look-alike prefix, nor another tenant's file that a forged
+ * manifest would point to. With STS, the storage refuses it too (session policy). ADR 0117, #446.
  */
 @org.testcontainers.junit.jupiter.Testcontainers(disabledWithoutDocker = true)
 class IcebergTablePurgerMinioTest {
@@ -79,7 +79,7 @@ class IcebergTablePurgerMinioTest {
         endpoint = "http://" + host + ":" + minio.getMappedPort(9000);
         root = s3(CountingMinio.ACCESS_KEY, CountingMinio.SECRET_KEY);
         root.createBucket(r -> r.bucket(BUCKET));
-        // Le compte « de Polaris » : tout le bucket, comme le rôle STS du RGW ; la session le borne.
+        // The "Polaris" account: the whole bucket, like the RGW's STS role; the session bounds it.
         MinioAdminClient admin = MinioAdminClient.builder().endpoint(endpoint)
                 .credentials(CountingMinio.ACCESS_KEY, CountingMinio.SECRET_KEY).build();
         admin.addCannedPolicy("lake-all", """
@@ -103,7 +103,7 @@ class IcebergTablePurgerMinioTest {
                 .httpClient(UrlConnectionHttpClient.create()).build();
     }
 
-    /** Des opérations de table minimales sur S3 : Iceberg écrit lui-même métadonnées, listes et manifestes. */
+    /** Minimal table operations on S3: Iceberg itself writes metadata, lists and manifests. */
     static final class S3TableOps extends BaseMetastoreTableOperations {
         private final FileIO io;
         private final String name;
@@ -141,7 +141,10 @@ class IcebergTablePurgerMinioTest {
 
     private static final Schema SCHEMA = new Schema(Types.NestedField.optional(1, "k", Types.LongType.get()));
 
-    /** Une table à {@code s3://lake/<prefix>} : {@code files} objets de données en deux ajouts, plus {@code extra} référencés. */
+    /**
+     * A table at {@code s3://lake/<prefix>}: {@code files} data objects in two appends, plus {@code extra}
+     * referenced.
+     */
     private static S3TableOps table(String prefix, int files, List<String> extra) {
         S3FileIO io = new S3FileIO(() -> root);
         S3TableOps ops = new S3TableOps(io, prefix);
@@ -179,51 +182,51 @@ class IcebergTablePurgerMinioTest {
     }
 
     @Test
-    @DisplayName("tout ce que la table référence sous son emplacement est effacé, rien d'autre ; la reprise est sans effet")
+    @DisplayName("everything the table references under its location is erased, nothing else; resuming has no effect")
     void purgesTheTableAndNothingElse() {
         String tenant = "acme";
-        root.putObject(r -> r.bucket(BUCKET).key("t_other/secret.parquet"), RequestBody.fromString("à B"));
-        root.putObject(r -> r.bucket(BUCKET).key("t_acme/autre/x.parquet"), RequestBody.fromString("autre table de A"));
+        root.putObject(r -> r.bucket(BUCKET).key("t_other/secret.parquet"), RequestBody.fromString("belongs to B"));
+        root.putObject(r -> r.bucket(BUCKET).key("t_acme/other/x.parquet"), RequestBody.fromString("another table of A"));
         S3TableOps neighbour = table("t_acme/sales_2", 4, List.of());
         S3TableOps sales = table("t_acme/sales", 40,
-                List.of("s3://lake/t_other/secret.parquet", "s3://lake/t_acme/autre/x.parquet", "s3://lake/t_acme/sales/../../t_other/secret.parquet"));
+                List.of("s3://lake/t_other/secret.parquet", "s3://lake/t_acme/other/x.parquet", "s3://lake/t_acme/sales/../../t_other/secret.parquet"));
         int before = keys("t_acme/sales/").size();
-        assertThat(before).as("40 données + 2 manifestes + 2 listes + 3 métadonnées").isEqualTo(47);
+        assertThat(before).as("40 data + 2 manifests + 2 lists + 3 metadata").isEqualTo(47);
         List<String> neighbourKeys = keys("t_acme/sales_2/");
 
         IcebergPurgeSettings settings = new IcebergPurgeSettings(true, Duration.ofSeconds(5), 10, 100_000, Duration.ofMinutes(10), 5,
                 IcebergPurgeSettings.Policy.ALLOWED);
         AtomicLong progress = new AtomicLong();
         List<Long> waits = new ArrayList<>();
-        IcebergTablePurger purger = new IcebergTablePurger(settings, BUCKET, "", IcebergTablePurger.stsScoped(storage("")))
+        IcebergTablePurger purgeTables = new IcebergTablePurger(settings, BUCKET, "", IcebergTablePurger.stsScoped(storage("")))
                 .withSleeper(waits::add);
-        IcebergTablePurger.Result r = purger.purge(tenant, sales.metadataLocation(), "s3://lake/t_acme/sales", progress::set);
+        IcebergTablePurger.Result r = purgeTables.purge(tenant, sales.metadataLocation(), "s3://lake/t_acme/sales", progress::set);
 
         assertThat(keys("t_acme/sales/")).isEmpty();
         assertThat(r.deleted()).isEqualTo(47);
-        assertThat(r.skipped()).as("deux fichiers hors de la table, une clé à ..").isEqualTo(3);
+        assertThat(r.skipped()).as("two files outside the table, one key with ..").isEqualTo(3);
         assertThat(progress.get()).isEqualTo(47);
         assertThat(keys("t_other/")).containsExactly("t_other/secret.parquet");
-        assertThat(keys("t_acme/autre/")).containsExactly("t_acme/autre/x.parquet");
+        assertThat(keys("t_acme/other/")).containsExactly("t_acme/other/x.parquet");
         assertThat(keys("t_acme/sales_2/")).containsExactlyElementsOf(neighbourKeys);
 
-        // Reprise après coup : le fichier de métadonnées (effacé en dernier) n'est plus là, rien à faire.
-        assertThat(purger.purge(tenant, sales.metadataLocation(), "s3://lake/t_acme/sales", null)).isEqualTo(new IcebergTablePurger.Result(0, 0));
+        // Picked up after the fact: the metadata file (erased last) is no longer there, nothing to do.
+        assertThat(purgeTables.purge(tenant, sales.metadataLocation(), "s3://lake/t_acme/sales", null)).isEqualTo(new IcebergTablePurger.Result(0, 0));
         assertThat(neighbour.metadataLocation()).isNotNull();
     }
 
     @Test
-    @DisplayName("STS : la session ne lit que sous le locataire et ne supprime que sous la table (le stockage refuse le reste)")
+    @DisplayName("STS: the session only reads under the tenant and only deletes under the table (the storage refuses the rest)")
     void theSessionIsBoundedByTheStorage() {
-        root.putObject(r -> r.bucket(BUCKET).key("t_beta/voisin/y.parquet"), RequestBody.fromString("y"));
+        root.putObject(r -> r.bucket(BUCKET).key("t_beta/neighbour/y.parquet"), RequestBody.fromString("y"));
         root.putObject(r -> r.bucket(BUCKET).key("t_gamma/z.parquet"), RequestBody.fromString("z"));
         S3TableOps t = table("t_beta/orders", 6, List.of());
         try (IcebergTablePurger.Session session = IcebergTablePurger.stsScoped(storage("arn:aws:iam:::role/graal-iceberg-tenant"))
                 .open(BUCKET, "t_beta/", "t_beta/orders/")) {
             S3Client s3 = session.s3();
-            assertThat(s3.getObjectAsBytes(r -> r.bucket(BUCKET).key("t_beta/voisin/y.parquet")).asUtf8String()).isEqualTo("y");
+            assertThat(s3.getObjectAsBytes(r -> r.bucket(BUCKET).key("t_beta/neighbour/y.parquet")).asUtf8String()).isEqualTo("y");
             assertThat(status(() -> s3.getObjectAsBytes(r -> r.bucket(BUCKET).key("t_gamma/z.parquet")))).isEqualTo(403);
-            assertThat(status(() -> s3.deleteObject(r -> r.bucket(BUCKET).key("t_beta/voisin/y.parquet")))).isEqualTo(403);
+            assertThat(status(() -> s3.deleteObject(r -> r.bucket(BUCKET).key("t_beta/neighbour/y.parquet")))).isEqualTo(403);
             assertThat(status(() -> s3.putObject(r -> r.bucket(BUCKET).key("t_beta/orders/new"), RequestBody.fromString("n")))).isEqualTo(403);
         }
         IcebergPurgeSettings settings = new IcebergPurgeSettings(true, Duration.ofSeconds(5), 500, 100_000, Duration.ofMinutes(10), 5,
@@ -233,22 +236,22 @@ class IcebergTablePurgerMinioTest {
                 .purge("beta", t.metadataLocation(), "s3://lake/t_beta/orders", null);
         assertThat(keys("t_beta/orders/")).isEmpty();
         assertThat(r.deleted()).isEqualTo(6 + 2 + 2 + 3);
-        assertThat(keys("t_beta/voisin/")).containsExactly("t_beta/voisin/y.parquet");
+        assertThat(keys("t_beta/neighbour/")).containsExactly("t_beta/neighbour/y.parquet");
     }
 
     @Test
-    @DisplayName("refus terminal : table hors du locataire, autre bucket, racine du locataire")
+    @DisplayName("terminal refusal: table outside the tenant, other bucket, tenant root")
     void refusesOutsideTheTenant() {
-        IcebergTablePurger purger = new IcebergTablePurger(IcebergPurgeSettings.defaults(), BUCKET, "", (b, r, d) -> {
-            throw new AssertionError("aucun accès S3 ne doit être ouvert");
+        IcebergTablePurger purgeTables = new IcebergTablePurger(IcebergPurgeSettings.defaults(), BUCKET, "", (b, r, d) -> {
+            throw new AssertionError("no S3 access must be opened");
         });
-        assertThatThrownBy(() -> purger.purge("acme", "s3://lake/t_other/x/metadata/v1.metadata.json", "s3://lake/t_other/x", null))
+        assertThatThrownBy(() -> purgeTables.purge("acme", "s3://lake/t_other/x/metadata/v1.metadata.json", "s3://lake/t_other/x", null))
                 .isInstanceOf(IcebergTablePurger.Refused.class);
-        assertThatThrownBy(() -> purger.purge("acme", "s3://ailleurs/t_acme/x/metadata/v1.metadata.json", "s3://ailleurs/t_acme/x", null))
+        assertThatThrownBy(() -> purgeTables.purge("acme", "s3://elsewhere/t_acme/x/metadata/v1.metadata.json", "s3://elsewhere/t_acme/x", null))
                 .isInstanceOf(IcebergTablePurger.Refused.class);
-        assertThatThrownBy(() -> purger.purge("acme", "s3://lake/t_acme/metadata/v1.metadata.json", "s3://lake/t_acme/", null))
+        assertThatThrownBy(() -> purgeTables.purge("acme", "s3://lake/t_acme/metadata/v1.metadata.json", "s3://lake/t_acme/", null))
                 .isInstanceOf(IcebergTablePurger.Refused.class);
-        assertThatThrownBy(() -> purger.purge("acme", "s3://lake/t_other/x/v1.metadata.json", "s3://lake/t_acme/x", null))
+        assertThatThrownBy(() -> purgeTables.purge("acme", "s3://lake/t_other/x/v1.metadata.json", "s3://lake/t_acme/x", null))
                 .isInstanceOf(IcebergTablePurger.Refused.class);
     }
 

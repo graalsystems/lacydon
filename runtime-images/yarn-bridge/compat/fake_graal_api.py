@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Un faux graal-api pour le banc de compatibilité du pont YARN (ADR 0105, lot H12).
+"""A fake graal-api for the compatibility bench of the YARN bridge (ADR 0105, lot H12).
 
-Il sert les routes /yarn/v1 que le pont appelle, avec les règles de graal-api (YarnApplications) :
+It serves the /yarn/v1 routes that the bridge calls, with the rules of graal-api (YarnApplications):
 
-- soumettre : identifiant et type contrôlés (MAPREDUCE, SPARK), ressources de l'ApplicationMaster hors ``s3a://``
-  refusées en 400 nommé, SPARK refusé en mode local ; en mode ``local`` une application MAPREDUCE est EXÉCUTÉE comme
-  dans le pod d'un run : ``graal.systems.yarn.LocalReplay <description en base64>`` (même description que graal-api),
-  avec les clés S3 du banc dans l'environnement ; l'état suit le run (queued, running, complete ou failed), avec
-  ``start``, ``finish``, ``user`` et les compteurs de la dernière ligne ``GRAAL_RUN_RESULTS`` ;
-- lister, lire, tuer ; en mode ``distributed`` (application SPARK) la soumission est seulement enregistrée, et l'état
-  sauvegardé par l'ApplicationMaster se relit et s'écrit (``GET``/``PUT …/state``, jeton d'application).
+- submit: identifier and type checked (MAPREDUCE, SPARK), ApplicationMaster resources outside ``s3a://``
+  refused with an explicit 400, SPARK refused in local mode; in ``local`` mode a MAPREDUCE application is EXECUTED as
+  in a run pod: ``graal.systems.yarn.LocalReplay <base64 description>`` (same description as graal-api),
+  with the bench S3 keys in the environment; the state follows the run (queued, running, complete or failed), with
+  ``start``, ``finish``, ``user`` and the counters of the last ``GRAAL_RUN_RESULTS`` line;
+- list, read, kill; in ``distributed`` mode (SPARK application) the submission is only recorded, and the state
+  saved by the ApplicationMaster is read back and written (``GET``/``PUT …/state``, application token).
 
-Chaque requête est écrite sur stdout (méthode, chemin, présence du jeton), jamais le jeton lui-même.
+Each request is written to stdout (method, path, presence of the token), never the token itself.
 
     python3 fake_graal_api.py <port>
 
-Environnement : ``GRAAL_COMPAT_MODE`` (auto, défaut : MAPREDUCE en local, SPARK en réparti ; local ; distributed), ``GRAAL_COMPAT_JAVA`` et
-``GRAAL_COMPAT_REPLAY_CP`` (le JDK et le classpath du côté run : le pont et hadoop-aws), ``GRAAL_YARN_S3_ENDPOINT``,
-``AWS_ACCESS_KEY_ID``, ``AWS_SECRET_ACCESS_KEY`` (MinIO du banc), transmis à LocalReplay.
+Environment: ``GRAAL_COMPAT_MODE`` (auto, default: MAPREDUCE local, SPARK distributed; local; distributed), ``GRAAL_COMPAT_JAVA`` and
+``GRAAL_COMPAT_REPLAY_CP`` (the JDK and classpath of the run side: the bridge and hadoop-aws), ``GRAAL_YARN_S3_ENDPOINT``,
+``AWS_ACCESS_KEY_ID``, ``AWS_SECRET_ACCESS_KEY`` (bench MinIO), passed on to LocalReplay.
 """
 import base64
 import json
@@ -37,7 +37,7 @@ MODE = os.environ.get("GRAAL_COMPAT_MODE", "auto").lower()
 
 
 def mode_for(app_type):
-    """auto : MAPREDUCE exécuté en local, SPARK accepté comme par un pont `mode=distributed` (soumission seule)."""
+    """auto: MAPREDUCE executed locally, SPARK accepted as by a `mode=distributed` bridge (submission only)."""
     if MODE == "auto":
         return "local" if app_type == "MAPREDUCE" else "distributed"
     return MODE
@@ -48,7 +48,7 @@ def now_ms():
 
 
 def replay(app_id, description):
-    """Le run : LocalReplay dans un processus, comme le pod d'un run (exec java … LocalReplay "$1")."""
+    """The run: LocalReplay in a process, like a run pod (exec java … LocalReplay "$1")."""
     encoded = base64.b64encode(json.dumps(description).encode()).decode()
     with LOCK:
         APPS[app_id]["state"] = "running"
@@ -71,7 +71,7 @@ def replay(app_id, description):
         app["finish"] = now_ms()
         if isinstance(results, dict) and isinstance(results.get("counters"), dict):
             app["counters"] = results["counters"]
-    print("API run %s terminé : code %d, état %s, compteurs %s" % (app_id, process.returncode, app["state"],
+    print("API run %s finished: code %d, state %s, counters %s" % (app_id, process.returncode, app["state"],
                                                                    "oui" if "counters" in app else "non"), flush=True)
 
 
@@ -93,7 +93,7 @@ class Handler(BaseHTTPRequestHandler):
     def trace(self):
         auth = self.headers.get("Authorization", "")
         nm = self.headers.get("X-Graal-NM-Token", "")
-        print("API %s %s jeton=%s" % (self.command, self.path.split("?")[0],
+        print("API %s %s token=%s" % (self.command, self.path.split("?")[0],
                                       "oui" if auth.startswith("GraalYarn ") else ("application" if nm else "non")), flush=True)
 
     def body(self):
@@ -112,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 4 and parts[:3] == ["yarn", "v1", "applications"]:
                 app = APPS.get(parts[3])
                 return self.reply(200, dict(app)) if app else self.reply(404, {"code": "APPLICATION_NOT_FOUND",
-                                                                                "message": "application inconnue"})
+                                                                                "message": "unknown application"})
             if len(parts) == 5 and parts[4] == "state" and parts[3] in APPS:
                 return self.reply(200, {"application_id": parts[3], "state": STATES.get(parts[3], "")})
         return self.reply(404, {"code": "NOT_FOUND"})
@@ -134,17 +134,17 @@ class Handler(BaseHTTPRequestHandler):
             app_id = body.get("application_id", "")
             app_type = str(body.get("type", "")).upper()
             if not APP_ID.match(app_id):
-                return self.refuse("application_id invalide")
+                return self.refuse("invalid application_id")
             if app_type not in ("MAPREDUCE", "SPARK"):
-                return self.refuse("Le type d'application YARN « %s » n'est pas pris en charge par le pont de graal" % app_type)
+                return self.refuse("YARN application type '%s' is not supported by the graal bridge" % app_type)
             mode = mode_for(app_type)
             if app_type != "MAPREDUCE" and mode == "local":
-                return self.refuse("Une application %s exige le mode réparti du pont (metadata mode=distributed)" % app_type)
+                return self.refuse("A %s application requires the bridge's distributed mode (metadata mode=distributed)" % app_type)
             resources = []
             for r in body.get("am", {}).get("resources", []):
                 url = r.get("url", "")
                 if not url.startswith("s3a://"):
-                    return self.refuse("Ressource « %s » hors du stockage du pont (s3a:// attendu) : %s" % (r.get("name", ""), url))
+                    return self.refuse("Resource “%s” outside the bridge storage (s3a:// expected): %s" % (r.get("name", ""), url))
                 resources.append({"name": r.get("name", ""), "url": url, "type": r.get("type", "")})
             description = {"application_id": app_id, "name": body.get("name", "")[:200], "type": app_type,
                            "queue": body.get("queue") or "default", "mode": mode, "am": {"resources": resources}}
@@ -154,7 +154,7 @@ class Handler(BaseHTTPRequestHandler):
                                 "state": "queued" if mode == "local" else "running", "run_id": "run-" + app_id[-4:],
                                 "job_id": "job-1", "start": now_ms(), "finish": 0,
                                 "diagnostics": "run graal run-%s" % app_id[-4:]}
-            print("API soumission %s type=%s ressources=%d %s" % (app_id, app_type, len(resources),
+            print("API submission %s type=%s resources=%d %s" % (app_id, app_type, len(resources),
                                                                   " ".join(sorted(r["name"] for r in resources))), flush=True)
             if mode == "local":
                 threading.Thread(target=replay, args=(app_id, description), daemon=True).start()

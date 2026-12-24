@@ -32,9 +32,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 
 /**
- * Un faux moteur de magasin en HTTPS sur {@code localhost}, avec un certificat de {@link SelfSignedCertificate} — celui
- * que graal-api épingle ({@link DataStoreHttp}, vérification COMPLÈTE). Chaque requête est notée
- * ({@code MÉTHODE chemin?requête corps}) ; la réponse vient de {@code handler}.
+ * A fake store engine over HTTPS on {@code localhost}, with a certificate from {@link SelfSignedCertificate} — the one
+ * graal-api pins ({@link DataStoreHttp}, FULL verification). Each request is recorded
+ * ({@code METHOD path?query body}); the answer comes from {@code handler}.
  */
 final class FakeEngineServer implements AutoCloseable {
 

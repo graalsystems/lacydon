@@ -18,21 +18,21 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Revue de contrôle du 2026-09-30, point 3 : un {@code PATCH /jobs/{job}/runs/{run}} ne réécrit ni la
- * définition figée ni son empreinte ({@code JobManager.keepFrozenLowCodeDefinition}, appelé par
- * {@code internalUpdateRun}). Sans lui, un auteur changeait le code qu'un run déjà lancé fait traduire.
+ * Control review of 2026-09-30, item 3: a {@code PATCH /jobs/{job}/runs/{run}} rewrites neither the frozen
+ * definition nor its digest ({@code JobManager.keepFrozenLowCodeDefinition}, called by
+ * {@code internalUpdateRun}). Without it, an author changed the code that an already launched run has translated.
  */
 class FrozenLowCodeRunTest {
 
     @Test
-    @DisplayName("un PATCH qui réécrit lowcode_definition ET son empreinte ne change rien au run stocké")
+    @DisplayName("a PATCH that rewrites lowcode_definition AND its fingerprint changes nothing in the stored run")
     void aPatchCannotRewriteTheFrozenDefinition() {
         JobRun stored = run(Map2.of(LowCodeCredentials.RUN_DEFINITION, "{\"id\":\"original\"}",
                 LowCodeCredentials.RUN_DEFINITION_SHA256, LowCodeCredentials.sha256("{\"id\":\"original\"}"),
-                LowCodeCredentials.RUN_MODE, "pandas", LowCodeCredentials.RUN_IDENTITY, "identite-du-job"));
+                LowCodeCredentials.RUN_MODE, "pandas", LowCodeCredentials.RUN_IDENTITY, "job-identity"));
         JobRun patched = run(Map2.of(LowCodeCredentials.RUN_DEFINITION, "{\"id\":\"pirate\"}",
                 LowCodeCredentials.RUN_DEFINITION_SHA256, LowCodeCredentials.sha256("{\"id\":\"pirate\"}"),
-                LowCodeCredentials.RUN_MODE, "pyspark", LowCodeCredentials.RUN_IDENTITY, "autre-identite"));
+                LowCodeCredentials.RUN_MODE, "pyspark", LowCodeCredentials.RUN_IDENTITY, "other-identity"));
         patched.getMetadata().set("note", "libre");
 
         JobManager.keepFrozenLowCodeDefinition(stored, patched);
@@ -41,12 +41,12 @@ class FrozenLowCodeRunTest {
                 .containsEntry(LowCodeCredentials.RUN_DEFINITION, "{\"id\":\"original\"}")
                 .containsEntry(LowCodeCredentials.RUN_DEFINITION_SHA256, LowCodeCredentials.sha256("{\"id\":\"original\"}"))
                 .containsEntry(LowCodeCredentials.RUN_MODE, "pandas")
-                .containsEntry(LowCodeCredentials.RUN_IDENTITY, "identite-du-job")
+                .containsEntry(LowCodeCredentials.RUN_IDENTITY, "job-identity")
                 .containsEntry("note", "libre");
     }
 
     @Test
-    @DisplayName("un PATCH ne peut pas AJOUTER une définition figée à un run qui n'en a pas")
+    @DisplayName("a PATCH cannot ADD a frozen definition to a run that has none")
     void aPatchCannotAddAFrozenDefinition() {
         JobRun stored = run(Map2.of());
         JobRun patched = run(Map2.of(LowCodeCredentials.RUN_DEFINITION, "{}",

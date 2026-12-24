@@ -21,9 +21,9 @@ import reactor.core.publisher.Mono;
 import java.util.function.Function;
 
 /**
- * Les connexions de données d'un projet (lot L07). Droits : LIRE = {@code /project/read} sur le
- * projet, ÉCRIRE, TESTER, INSPECTER = {@code /project/edit} (tester ou inspecter ouvre le secret).
- * Les corps sont lus APRÈS le contrôle de droit ({@code RightBeforeValidationTest}) : ils arrivent en
+ * The data connections of a project (lot L07). Permissions: READ = {@code /project/read} on the
+ * project, WRITE, TEST, INSPECT = {@code /project/edit} (testing or inspecting opens the secret).
+ * Bodies are read AFTER the permission check ({@code RightBeforeValidationTest}): they arrive as
  * {@code Mono}.
  */
 public interface DataConnectionManagerInputPort {
@@ -43,23 +43,26 @@ public interface DataConnectionManagerInputPort {
     }
 
     /**
-     * Le test, sur l'infrastructure {@code infrastructureId} quand l'appelant la nomme (paramètre {@code infrastructure_id},
-     * pour un test qui passe par un run : {@code http} sous {@code test-in-run}, toute connexion kerbérisée depuis le lot
-     * K4 de l'ADR 0114) ; {@code null} : le choix réglé.
+     * The test, on the infrastructure {@code infrastructureId} when the caller names it ({@code infrastructure_id}
+     * parameter,
+     * for a test that goes through a run: {@code http} under {@code test-in-run}, any Kerberized connection since
+     * lot
+     * K4 of ADR 0114); {@code null}: the configured choice.
      */
     Mono<ConnectionTestResult> testConnection(Tenant tenant, Project project, String id, String infrastructureId);
 
     Mono<ConnectionInspection> inspectConnection(Tenant tenant, Project project, String id, Mono<ConnectionInspectRequest> body);
 
-    /** Les connexions d'un projet, sans contrôle de droit : pour l'ordonnanceur (egress d'un run). */
+    /** The connections of a project, without permission check: for the scheduler (egress of a run). */
     Flux<DataConnection> internalFindConnections(Tenant tenant, String projectId);
 
-    /** Plateforme seule (pont du catalogue) : les connexions publiées au catalogue du locataire (ADR 0106, lot H2b). */
+    /** Platform only (catalog bridge): the connections published to the tenant's catalog (ADR 0106, lot H2b). */
     Flux<DataConnection> internalPublishedConnections(Tenant tenant);
 
     /**
-     * Plateforme seule (pont du catalogue) : les tables d'une connexion publiée, au plus {@code max} (une de plus
-     * signale une liste tronquée). La connexion est relue : dépubliée ou supprimée entre-temps, rien n'est rendu.
+     * Platform only (catalog bridge): the tables of a published connection, at most {@code max} (one more
+     * signals a truncated list). The connection is re-read: unpublished or deleted in the meantime, nothing is
+     * returned.
      */
     Mono<java.util.List<graal.systems.core.catalog.EngineTable>> internalHarvest(Tenant tenant, String projectId, String connectionId, int max);
     /**

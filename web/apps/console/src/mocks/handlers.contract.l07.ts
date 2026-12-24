@@ -11,10 +11,10 @@ import { MOCK_PROJECT_ID } from './db';
 import { LINEAGE_JOB, LINEAGE_RUN_ID, SEED_PREVIEW_ID } from './l07-db';
 
 /**
- * Cas du test de contrat pour le lot L07 (`handlers.contract.test.ts` les ajoute à `CASES`) :
- * connexions de données, lignage, qualité, recherche du catalogue, aperçu par étape. Les corps de
- * requête sortent des MÊMES encodeurs que les écrans (formulaire de connexion, définition, aperçu) :
- * ce que la console envoie est validé contre `merged.yaml`.
+ * Contract test cases for lot L07 (`handlers.contract.test.ts` adds them to `CASES`):
+ * data connections, lineage, quality, catalog search, per-step preview. The request
+ * bodies come from the SAME encoders as the screens (connection form, definition, preview):
+ * what the console sends is validated against `merged.yaml`.
  */
 export type L07Case = {
   name: string;
@@ -32,19 +32,19 @@ const PG = `${CONNECTIONS}/cnx_pg_conso`;
 const SFTP = `${CONNECTIONS}/cnx_sftp_meteo`;
 const RUN = `/jobs/${LINEAGE_JOB.id}/runs/${LINEAGE_RUN_ID}`;
 
-/** La connexion `pg-conso` de la graine, telle que l'écran de définition la lit. */
+/** The seed's `pg-conso` connection, as the definition screen reads it. */
 const PG_SEED = {
   id: 'cnx_pg_conso',
   name: 'pg-conso',
-  description: 'Base de consommation horaire du distributeur (lecture seule).',
+  description: 'Distributor’s hourly consumption database (read-only).',
   type: 'postgresql',
   project_id: MOCK_PROJECT_ID,
   host: 'pg-conso.energie-demo.internal',
   port: 5432,
   database: 'conso',
   schema: 'public',
-  username: 'lecteur',
-  secret_id: 'pg-conso-lecteur',
+  username: 'reader',
+  secret_id: 'pg-conso-reader',
   ssl_mode: 'require' as const,
 };
 
@@ -55,31 +55,31 @@ export function l07Cases(): L07Case[] {
       name: 'pg-reseau',
       host: 'pg-conso.energie-demo.internal',
       database: 'reseau',
-      username: 'lecteur',
+      username: 'reader',
       sslMode: 'verify',
       secretMode: 'existing',
-      secretId: 'pg-conso-lecteur',
+      secretId: 'pg-conso-reader',
     },
     MOCK_PROJECT_ID,
   ).connection;
   const sftp = toConnectionPayload(
     {
       ...connectionDefaults('sftp'),
-      name: 'sftp-autre',
-      host: 'sftp.autre.example.fr',
+      name: 'sftp-other',
+      host: 'sftp.other.example.fr',
       secretMode: 'existing',
-      secretId: 'pg-conso-lecteur',
+      secretId: 'pg-conso-reader',
     },
     MOCK_PROJECT_ID,
   ).connection;
   const oauthValues = {
     ...connectionDefaults('http'),
-    name: 'api-interne',
-    baseUrl: 'https://api.interne.example.fr',
+    name: 'internal-api',
+    baseUrl: 'https://api.internal.example.fr',
     authType: 'oauth2-client-credentials',
     tokenUrl: 'https://login.microsoftonline.com/tenant/oauth2/v2.0/token',
     clientId: 'app-graal',
-    scope: 'api://interne/.default',
+    scope: 'api://internal/.default',
     secretMode: 'existing',
     secretId: 'api-oauth-entra',
   };
@@ -103,20 +103,20 @@ export function l07Cases(): L07Case[] {
     PG_SEED,
     toConnectionEditPayload(PG_SEED, {
       ...connectionValues(PG_SEED),
-      description: 'Base de consommation (réplica).',
+      description: 'Consumption database (replica).',
     }),
   );
   return [
-    // --- connexions --------------------------------------------------------------------------
-    { name: 'L07 connexions du projet', method: 'GET', path: CONNECTIONS, status: 200 },
+    // --- connections --------------------------------------------------------------------------
+    { name: 'L07 project connections', method: 'GET', path: CONNECTIONS, status: 200 },
     {
-      name: 'L07 connexions d’un projet inconnu',
+      name: 'L07 connections of an unknown project',
       method: 'GET',
-      path: '/projects/prj_inconnu/connections',
+      path: '/projects/prj_unknown/connections',
       status: 404,
     },
     {
-      name: 'L07 créer une connexion PostgreSQL',
+      name: 'L07 create a PostgreSQL connection',
       method: 'POST',
       path: CONNECTIONS,
       body: created,
@@ -124,7 +124,7 @@ export function l07Cases(): L07Case[] {
       status: 201,
     },
     {
-      name: 'L07 créer une connexion S3',
+      name: 'L07 create an S3 connection',
       method: 'POST',
       path: CONNECTIONS,
       body: s3,
@@ -132,7 +132,7 @@ export function l07Cases(): L07Case[] {
       status: 201,
     },
     {
-      name: 'L07 un secret lié à une autre destination est refusé',
+      name: 'L07 a secret bound to another destination is refused',
       method: 'POST',
       path: CONNECTIONS,
       body: sftp,
@@ -140,7 +140,7 @@ export function l07Cases(): L07Case[] {
       status: 400,
     },
     {
-      name: 'L07 créer une connexion OAuth (client_credentials)',
+      name: 'L07 create an OAuth connection (client_credentials)',
       method: 'POST',
       path: CONNECTIONS,
       body: oauth,
@@ -148,7 +148,7 @@ export function l07Cases(): L07Case[] {
       status: 201,
     },
     {
-      name: 'L07 OAuth : le secret doit être lié à l’hôte du point de jeton',
+      name: 'L07 OAuth: the secret must be bound to the token endpoint’s host',
       method: 'POST',
       path: CONNECTIONS,
       body: oauthJwt,
@@ -156,17 +156,17 @@ export function l07Cases(): L07Case[] {
       status: 400,
     },
     {
-      name: 'L07 OAuth : l’URL de base est en https',
+      name: 'L07 OAuth: the base URL is https',
       method: 'POST',
       path: CONNECTIONS,
-      body: { ...oauth, base_url: 'http://api.interne.example.fr' },
+      body: { ...oauth, base_url: 'http://api.internal.example.fr' },
       contentType: JSON_TYPE,
       status: 400,
     },
-    { name: 'L07 une connexion', method: 'GET', path: PG, status: 200 },
-    { name: 'L07 une connexion inconnue', method: 'GET', path: `${CONNECTIONS}/cnx_inconnue`, status: 404 },
+    { name: 'L07 a connection', method: 'GET', path: PG, status: 200 },
+    { name: 'L07 an unknown connection', method: 'GET', path: `${CONNECTIONS}/cnx_unknown`, status: 404 },
     {
-      name: 'L07 définir une connexion (JSON Patch)',
+      name: 'L07 define a connection (JSON Patch)',
       method: 'PATCH',
       path: PG,
       body: edit,
@@ -174,22 +174,22 @@ export function l07Cases(): L07Case[] {
       status: 200,
     },
     {
-      name: 'L07 épingler l’empreinte SFTP',
+      name: 'L07 pin the SFTP fingerprint',
       method: 'PATCH',
       path: SFTP,
       body: [{ op: 'add', path: '/host_key', value: 'SHA256:q3Vb8m0Z5xR1yTqk2pLw7nE4sA9cD6fH0jK3uV5iO2g' }],
       contentType: 'application/json-patch+json',
       status: 200,
     },
-    // ADR 0108 : la connexion de la plateforme d'une base gérée (data_warehouse_id, managed), et ses refus.
+    // ADR 0108: the platform connection of a managed database (data_warehouse_id, managed), and its refusals.
     {
-      name: 'ADR 0108 la connexion d’une base gérée',
+      name: 'ADR 0108 the connection of a managed database',
       method: 'GET',
       path: `${CONNECTIONS}/cnx_pg_referentiel`,
       status: 200,
     },
     {
-      name: 'ADR 0108 son hôte ne se modifie pas',
+      name: 'ADR 0108 its host cannot be changed',
       method: 'PATCH',
       path: `${CONNECTIONS}/cnx_pg_referentiel`,
       body: [{ op: 'replace', path: '/host', value: '10.0.0.1' }],
@@ -197,27 +197,27 @@ export function l07Cases(): L07Case[] {
       status: 400,
     },
     {
-      name: 'ADR 0108 elle ne se supprime pas à la main',
+      name: 'ADR 0108 it cannot be deleted by hand',
       method: 'DELETE',
       path: `${CONNECTIONS}/cnx_pg_referentiel`,
       status: 400,
     },
     {
-      name: 'L07 supprimer une connexion',
+      name: 'L07 delete a connection',
       method: 'DELETE',
       path: `${CONNECTIONS}/cnx_hdfs_lac`,
       status: 202,
     },
-    { name: 'L07 tester une connexion', method: 'POST', path: `${PG}/test`, body: {}, status: 200 },
+    { name: 'L07 test a connection', method: 'POST', path: `${PG}/test`, body: {}, status: 200 },
     {
-      name: 'L07 tester un SFTP sans empreinte',
+      name: 'L07 test an SFTP without a fingerprint',
       method: 'POST',
       path: `${SFTP}/test`,
       body: {},
       status: 200,
     },
     {
-      name: 'L07 inspecter une base',
+      name: 'L07 inspect a database',
       method: 'POST',
       path: `${PG}/inspect`,
       body: { limit: 20 },
@@ -225,15 +225,15 @@ export function l07Cases(): L07Case[] {
       status: 200,
     },
     {
-      name: 'L07 inspecter une table',
+      name: 'L07 inspect a table',
       method: 'POST',
       path: `${PG}/inspect`,
-      body: { object: 'public.consommation_horaire', limit: 20 },
+      body: { object: 'public.consommation_hourly', limit: 20 },
       contentType: JSON_TYPE,
       status: 200,
     },
     {
-      name: 'L07 inspecter un dossier SFTP',
+      name: 'L07 inspect an SFTP folder',
       method: 'POST',
       path: `${SFTP}/inspect`,
       body: { object: 'normales/', limit: 20 },
@@ -241,60 +241,60 @@ export function l07Cases(): L07Case[] {
       status: 200,
     },
     {
-      name: 'L07 inspecter, limite hors bornes',
+      name: 'L07 inspect, limit out of bounds',
       method: 'POST',
       path: `${PG}/inspect`,
       body: { limit: 500 },
       status: 400,
     },
-    // --- lignage et qualité ------------------------------------------------------------------
+    // --- lineage and quality -----------------------------------------------------------------
     {
-      name: 'L07 jeux du lignage',
+      name: 'L07 lineage datasets',
       method: 'GET',
       path: '/lineage/datasets',
       query: 'limit=200',
       status: 200,
     },
     {
-      name: 'L07 jeux du lignage, recherche',
+      name: 'L07 lineage datasets, search',
       method: 'GET',
       path: '/lineage/datasets',
       query: 'search=tmoy&limit=200',
       status: 200,
     },
     {
-      name: 'L07 graphe d’un jeu',
+      name: 'L07 graph of a dataset',
       method: 'GET',
       path: '/lineage/graph',
       query: `namespace=${encodeURIComponent('s3://energie-demo')}&name=${encodeURIComponent('curated/conso_temperature')}&depth=2`,
       status: 200,
     },
     {
-      name: 'L07 graphe d’un jeu inconnu',
+      name: 'L07 graph of an unknown dataset',
       method: 'GET',
       path: '/lineage/graph',
       query: 'namespace=s3%3A%2F%2Finconnu&name=rien',
       status: 404,
     },
-    { name: 'L07 événements OpenLineage d’un run', method: 'GET', path: `${RUN}/lineage`, status: 200 },
-    { name: 'L07 rapport de qualité d’un run', method: 'GET', path: `${RUN}/quality`, status: 200 },
+    { name: 'L07 OpenLineage events of a run', method: 'GET', path: `${RUN}/lineage`, status: 200 },
+    { name: 'L07 quality report of a run', method: 'GET', path: `${RUN}/quality`, status: 200 },
     {
-      name: 'L07 un run sans rapport de qualité',
+      name: 'L07 a run without a quality report',
       method: 'GET',
       path: '/jobs/job_8f2c/runs/run_8f2c_1284/quality',
       status: 404,
     },
-    // --- recherche du catalogue --------------------------------------------------------------
+    // --- catalog search ----------------------------------------------------------------------
     {
-      name: 'L07 rechercher dans le catalogue',
+      name: 'L07 search the catalog',
       method: 'GET',
       path: '/tables',
       query: 'search=tmoy&limit=50',
       status: 200,
     },
-    // --- aperçu par étape --------------------------------------------------------------------
+    // --- per-step preview --------------------------------------------------------------------
     {
-      name: 'L07 lancer l’aperçu d’une étape',
+      name: 'L07 launch the preview of a step',
       method: 'POST',
       path: `/jobs/${LINEAGE_JOB.id}/previews`,
       body: toPreviewInput({ task: 'agregat', limit: 100 }),
@@ -302,28 +302,28 @@ export function l07Cases(): L07Case[] {
       status: 202,
     },
     {
-      name: 'L07 aperçu d’une étape inconnue',
+      name: 'L07 preview of an unknown step',
       method: 'POST',
       path: `/jobs/${LINEAGE_JOB.id}/previews`,
-      body: toPreviewInput({ task: 'inconnue', limit: 100 }),
+      body: toPreviewInput({ task: 'unknown', limit: 100 }),
       contentType: JSON_TYPE,
       status: 400,
     },
     {
-      name: 'L07 relire un aperçu',
+      name: 'L07 read a preview again',
       method: 'GET',
       path: `/jobs/${LINEAGE_JOB.id}/previews/${SEED_PREVIEW_ID}`,
       status: 200,
     },
     {
-      name: 'L07 aperçu inconnu',
+      name: 'L07 unknown preview',
       method: 'GET',
-      path: `/jobs/${LINEAGE_JOB.id}/previews/prv_inconnu`,
+      path: `/jobs/${LINEAGE_JOB.id}/previews/prv_unknown`,
       status: 404,
     },
-    // --- la table que le lignage verse au catalogue -------------------------------------------
+    // --- the table that lineage feeds into the catalog ----------------------------------------
     {
-      name: 'L07 table de la couche lineage',
+      name: 'L07 table of the lineage layer',
       method: 'GET',
       path: `/layers/lineage/databases/${encodeURIComponent('s3://energie-demo')}/tables/${encodeURIComponent('curated/conso_temperature')}`,
       status: 200,
@@ -332,9 +332,9 @@ export function l07Cases(): L07Case[] {
 }
 
 /**
- * Aucun écart déclaré : `Table1.metadata` est typé `additionalProperties: {type: object}` au contrat
- * alors que le lignage y range des CHAÎNES (`LineageManager#syncOutputs`), mais le validateur de
- * `src/test/openapi.ts` ne descend pas dans `additionalProperties` (mesuré le 2026-10-11 : le cas
- * « table de la couche lineage » passe sans exception). À corriger au contrat (`type: string`).
+ * No declared deviation: `Table1.metadata` is typed `additionalProperties: {type: object}` in the contract
+ * while lineage stores STRINGS there (`LineageManager#syncOutputs`), but the validator of
+ * `src/test/openapi.ts` does not descend into `additionalProperties` (measured on 2026-10-11: the case
+ * "table of the lineage layer" passes without exception). To be fixed in the contract (`type: string`).
  */
 export const L07_CONTRACT_DEFECTS: Record<string, { proof: string; symptom: string }> = {};

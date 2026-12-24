@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { TokenWizardPage } from '@/features/access/tokens/token-wizard';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Segment statique : gagne sur les détails (`agents/$identityId`, `api/$applicationId`). */
+/** Static segment: wins over the details (`agents/$identityId`, `api/$applicationId`). */
 export const Route = createFileRoute('/$tenant/tokens/new')({ component: NewTokenRoute });
 
 function NewTokenRoute() {

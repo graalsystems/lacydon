@@ -4,24 +4,24 @@ import { runtimeEnv } from '@/lib/env';
 import { managedRefusal } from '@/features/data/warehouses/managed-warehouse';
 import { adminDb } from './admin-db';
 import { CURRENT_USER, OTHER_USERS, MOCK_PROJECT_ID } from './db';
-import { forbiddenFor, sansAdmin } from './sans-admin';
+import { forbiddenFor, withoutAdmin } from './no-admin';
 
 /**
- * Le KDC Kerberos GÉRÉ du locataire (ADR 0114 : KG1, KG2b ; écran KG2e) : `GET|POST|PATCH|DELETE /kerberos/kdc`,
+ * The tenant's MANAGED Kerberos KDC (ADR 0114: KG1, KG2b; screen KG2e): `GET|POST|PATCH|DELETE /kerberos/kdc`,
  * `GET me/client-config`, `GET|POST /kerberos/kdc/principals`, `DELETE …/{id}`, `POST …/{id}/rotate`,
- * `GET …/{id}/keytab`, avec les règles du backend (`ManagedKdcManager`) :
- *   - `/tenant/admin` AVANT le corps sur toutes les routes de l'administrateur (`graal.mock.sans-admin` → 403) ;
- *   - `me/client-config` : un humain du realm du locataire (sinon 403), puis pas de KDC 404, image absente 501,
- *     `sso_users` faux 409 `KERBEROS_SSO_USERS_DISABLED` ; LECTURE seule, rien n'est créé ;
- *   - un principal d'UTILISATEUR supprimé est RÉVOQUÉ (il sort de la liste, son nom reste figé) ; la keytab d'un run
- *     ne se télécharge jamais (400) ; un nom de service réservé ou mal formé : 400, un nom pris : 409.
- * Le mock ne connaît pas `POST me/certificate` : la console ne l'appelle jamais (la CLI le fait).
+ * `GET …/{id}/keytab`, with the backend's rules (`ManagedKdcManager`):
+ *   - `/tenant/admin` BEFORE the body on all the administrator routes (`graal.mock.no-admin` → 403);
+ *   - `me/client-config`: a human of the tenant realm (otherwise 403), then no KDC 404, image absent 501,
+ *     `sso_users` false 409 `KERBEROS_SSO_USERS_DISABLED`; READ only, nothing is created;
+ *   - a deleted USER principal is REVOKED (it leaves the list, its name stays frozen); the keytab of a run
+ *     is never downloaded (400); a reserved or malformed service name: 400, a taken name: 409.
+ * The mock does not know `POST me/certificate`: the console never calls it (the CLI does).
  *
- * `sessionStorage['graal.mock.kerberos']` (absent : `energie-demo` n'a pas de KDC) :
- *   `demo` — KDC prêt, `sso_users` vrai, deux utilisateurs, deux services, un run ;
- *   `empty` — aucun KDC, l'infrastructure privée `kerberos-energie` est là (créer) ;
- *   `sso-off` — KDC prêt, `sso_users` faux ;  `off` — KDC posé mais image absente (501 sur les gestes et `me/*`) ;
- *   `me-forbidden` — `me/client-config` répond 403 (administrateur de la plateforme, jeton machine).
+ * `sessionStorage['graal.mock.kerberos']` (absent: `energie-demo` has no KDC):
+ *   `demo` — KDC ready, `sso_users` true, two users, two services, one run;
+ *   `empty` — no KDC, the private infrastructure `kerberos-energie` is there (create);
+ *   `sso-off` — KDC ready, `sso_users` false;  `off` — KDC set but image absent (501 on the actions and `me/*`);
+ *   `me-forbidden` — `me/client-config` answers 403 (platform administrator, machine token).
  */
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const ERROR_HEADERS = { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' };
@@ -43,7 +43,7 @@ type Kdc = {
   state: 'stopped' | 'starting' | 'running' | 'failed' | 'unknown';
   sso_users: boolean;
   created: string;
-  /** Lectures restantes avant `running` (un KDC créé démarre : la console relit toutes les 3 s). */
+  /** Remaining reads before `running` (a created KDC starts: the console re-reads every 3 s). */
   startingReads: number;
 };
 type Principal = {
@@ -72,7 +72,7 @@ export function resetKerberosDb(): void {
 const mode = () =>
   typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem('graal.mock.kerberos');
 
-/** La graine `demo` d'`energie-demo` : le KDC de l'infrastructure privée `kerberos-energie`. */
+/** The `demo` seed of `energie-demo`: the KDC of the private infrastructure `kerberos-energie`. */
 export function demoKerberos(ssoUsers = true): TenantKerberos {
   return {
     kdc: {
@@ -147,8 +147,8 @@ function of(tenant: string): TenantKerberos {
 }
 
 /**
- * Le KDC géré d'un locataire, pour les realms et identités du lot K2 (`kerberos-k2-handlers.ts`) : la projection
- * de son realm (`managed: true`) et le principal d'une identité `managed`.
+ * The managed KDC of a tenant, for the realms and identities of lot K2 (`kerberos-k2-handlers.ts`): the projection
+ * of its realm (`managed: true`) and the principal of a `managed` identity.
  */
 export function managedKdcOf(
   tenant: string,
@@ -164,7 +164,7 @@ export function managedKdcOf(
     : undefined;
 }
 
-/** Tests : poser l'état Kerberos d'un locataire. */
+/** Tests: set the Kerberos state of a tenant. */
 export function seedKerberos(tenant: string, value: TenantKerberos): void {
   state.set(tenant, structuredClone(value));
 }
@@ -205,8 +205,8 @@ const SERVICE = /^(HTTP|[a-z][a-z0-9-]{0,30})\/[a-z0-9][a-z0-9.-]{0,200}$/u;
 const RESERVED = ['krbtgt', 'kadmin', 'kiprop', 'K', 'run'];
 
 /**
- * L'autorité PKINIT du realm : un PEM FACTICE (le corps encode une phrase, ce n'est pas un certificat). Le vrai est
- * public de toute façon : c'est l'ancre de tout poste.
+ * The PKINIT authority of the realm: a FAKE PEM (the body encodes a sentence, it is not a certificate). The real
+ * one is public anyway: it is the anchor of every workstation.
  */
 const caPem = (realm: string) =>
   [
@@ -216,7 +216,7 @@ const caPem = (realm: string) =>
     '',
   ].join('\n');
 
-/** Le `krb5.conf` que rend `KerberosUserSso.krb5Conf` (AES seul, TCP seul, sans DNS, ancre en marqueur). */
+/** The `krb5.conf` that `KerberosUserSso.krb5Conf` returns (AES only, TCP only, without DNS, anchor as a marker). */
 const AES = 'aes256-cts-hmac-sha1-96 aes128-cts-hmac-sha1-96';
 const krb5Conf = (realm: string, kdc: string) =>
   [
@@ -242,7 +242,7 @@ const krb5Conf = (realm: string, kdc: string) =>
     '',
   ].join('\n');
 
-/** Le nom Kerberos de l'utilisateur courant (`KerberosUserSso.normalise`, cas du mock : déjà conforme). */
+/** The Kerberos name of the current user (`KerberosUserSso.normalise`, mock case: already compliant). */
 const callerName = () => (CURRENT_USER.username ?? '').toLowerCase();
 
 async function bodyOf(request: Request): Promise<Record<string, unknown>> {
@@ -257,16 +257,16 @@ async function bodyOf(request: Request): Promise<Record<string, unknown>> {
 export function kerberosHandlers() {
   return [
     http.get(route('/kerberos/kdc'), ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const { kdc } = of(tenantOf(request));
       return kdc ? HttpResponse.json(kdcView(kdc), { headers: JSON_HEADERS }) : noKdc();
     }),
 
     http.post(route('/kerberos/kdc'), async ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const tenant = tenantOf(request);
       const current = of(tenant);
-      // Ordre du serveur (`ManagedKdcManager#createKdc`) : 501, puis le corps, puis 409.
+      // Server order (`ManagedKdcManager#createKdc`): 501, then the body, then 409.
       if (unavailable()) return featureDisabled();
       const body = await bodyOf(request);
       const infrastructureId = body['infrastructure_id'];
@@ -290,7 +290,7 @@ export function kerberosHandlers() {
           `The tenant already has a managed Kerberos KDC (realm ${current.kdc.realm})`,
         );
       const infrastructure = adminDb.infrastructure(tenant, infrastructureId);
-      // Même règle de lieu que les entrepôts gérés ; le namespace des runs n'est connu que du serveur.
+      // Same location rule as managed warehouses; the runs' namespace is known only to the server.
       if (
         !infrastructure ||
         managedRefusal(infrastructure) ||
@@ -317,7 +317,7 @@ export function kerberosHandlers() {
     }),
 
     http.patch(route('/kerberos/kdc'), async ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const current = of(tenantOf(request));
       if (!current.kdc) return noKdc();
       if (unavailable()) return featureDisabled();
@@ -332,7 +332,7 @@ export function kerberosHandlers() {
     }),
 
     http.delete(route('/kerberos/kdc'), ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const current = of(tenantOf(request));
       if (!current.kdc) return noKdc();
       current.kdc = undefined;
@@ -341,7 +341,7 @@ export function kerberosHandlers() {
     }),
 
     http.get(route('/kerberos/kdc/me/client-config'), ({ request }) => {
-      // Un humain du realm du locataire — jamais un administrateur de la plateforme ni un jeton machine.
+      // A human of the tenant realm — never a platform administrator nor a machine token.
       if (mode() === 'me-forbidden') return forbiddenFor('a human user of the realm of the tenant');
       const { kdc, principals } = of(tenantOf(request));
       if (!kdc) return noKdc();
@@ -369,10 +369,10 @@ export function kerberosHandlers() {
     }),
 
     http.get(route('/kerberos/kdc/principals'), ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const { kdc, principals } = of(tenantOf(request));
       if (!kdc) return noKdc();
-      // KG2c : `include_retired=true` rend AUSSI les membres révoqués (`retired: true`), pour les rétablir.
+      // KG2c: `include_retired=true` ALSO returns the revoked members (`retired: true`), to restore them.
       const withRetired = new URL(request.url).searchParams.get('include_retired') === 'true';
       return HttpResponse.json(
         principals
@@ -384,7 +384,7 @@ export function kerberosHandlers() {
     }),
 
     http.post(route('/kerberos/kdc/principals'), async ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const current = of(tenantOf(request));
       if (!current.kdc) return noKdc();
       if (unavailable()) return featureDisabled();
@@ -409,7 +409,7 @@ export function kerberosHandlers() {
     }),
 
     http.delete(route('/kerberos/kdc/principals/:principalId'), ({ params, request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const current = of(tenantOf(request));
       if (!current.kdc) return noKdc();
       if (unavailable()) return featureDisabled();
@@ -417,15 +417,15 @@ export function kerberosHandlers() {
       const found = current.principals.find((principal) => principal.id === id && !principal.retired);
       if (!found)
         return problem(404, 'KERBEROS_PRINCIPAL_NOT_FOUND', `Kerberos principal ${id} doesn't exist`);
-      // Un utilisateur est RÉVOQUÉ (gardé, hors liste : son nom ne sera jamais donné à un autre) ; un service, retiré.
+      // A user is REVOKED (kept, off the list: their name will never be given to another); a service, removed.
       if (found.kind === 'user') found.retired = true;
       else current.principals = current.principals.filter((principal) => principal !== found);
       return new HttpResponse(null, { status: 204 });
     }),
 
-    // KG2c : rétablir un membre révoqué (même principal, même nom), sous le plafond de 500 membres actifs.
+    // KG2c: restore a revoked member (same principal, same name), under the cap of 500 active members.
     http.post(route('/kerberos/kdc/principals/:principalId/restore'), ({ params, request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const current = of(tenantOf(request));
       if (!current.kdc) return noKdc();
       if (unavailable()) return featureDisabled();
@@ -449,7 +449,7 @@ export function kerberosHandlers() {
     }),
 
     http.post(route('/kerberos/kdc/principals/:principalId/rotate'), ({ params, request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const current = of(tenantOf(request));
       if (!current.kdc) return noKdc();
       if (unavailable()) return featureDisabled();
@@ -462,7 +462,7 @@ export function kerberosHandlers() {
     }),
 
     http.get(route('/kerberos/kdc/principals/:principalId/keytab'), ({ params, request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       const current = of(tenantOf(request));
       if (!current.kdc) return noKdc();
       const id = String(params['principalId']);
@@ -471,7 +471,7 @@ export function kerberosHandlers() {
         return problem(404, 'KERBEROS_PRINCIPAL_NOT_FOUND', `Kerberos principal ${id} doesn't exist`);
       if (found.kind !== 'service')
         return problem(400, 'KERBEROS_KDC_INVALID', 'Managed Kerberos KDC invalid: only a service keytab');
-      // Une keytab MIT factice : l'octet de version 0x0502, puis rien d'utilisable.
+      // A fake MIT keytab: the version byte 0x0502, then nothing usable.
       return new HttpResponse(new Uint8Array([0x05, 0x02, 0x00, 0x00, 0x00, 0x00]), {
         headers: {
           'Content-Type': 'application/octet-stream',

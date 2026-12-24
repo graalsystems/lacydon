@@ -23,32 +23,33 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * L'authentification et l'autorisation par sujet du broker (protocole v1 §5), déléguées à graal-api par
- * {@code rabbitmq_auth_backend_http} sur {@code /internal/edge/broker/{user,vhost,resource,topic}}.
+ * The broker's authentication and per-topic authorization (protocol v1 §5), delegated to graal-api by
+ * {@code rabbitmq_auth_backend_http} on {@code /internal/edge/broker/{user,vhost,resource,topic}}.
  *
  * <ul>
- *   <li>{@code user} : nom = {@code <d>}, mot de passe = jeton court
- *       {@code GRAAL-EDGE-V1.<t>.<d>.<exp>.<nonce>.<base64url(sig)>}, {@code sig} = ECDSA P-256/SHA-256 de
- *       {@code GRAAL-EDGE-MQTT-V1\n<t>\n<d>\n<exp>\n<nonce>} par la clé DU device ; {@code exp} dans
- *       les 5 minutes ({@link #MAX_TOKEN_SECONDS}) ; nonce à usage UNIQUE par connexion
- *       ({@code s_system.edge_broker_nonce}, partagé par les répliques : RabbitMQ appelle {@code user} DEUX fois
- *       par CONNECT — authentification puis autorisation, deux entrées distinctes de {@code auth_cache} —, le
- *       même jeton passe donc {@link #NONCE_USES} fois dans les {@link #NONCE_WINDOW_SECONDS} s qui suivent sa
- *       première présentation, jamais au-delà) ; device en mode agent ;</li>
- *   <li>{@code client_id} = {@code graal-<d>} EXIGÉ sur {@code user}, {@code vhost}, {@code resource} et
- *       ({@code variable_map.client_id}) {@code topic} — banc E0, RabbitMQ 4.3.6 : il arrive sur les quatre ;
- *       sans lui, un device reprenait la session persistante d'un autre et lisait ses commandes en file ;</li>
- *   <li>{@code vhost} : le vhost configuré seulement ;</li>
- *   <li>{@code resource} : EXACTEMENT ce que le plugin MQTT demande (banc E0) — l'échange {@code amq.topic}
- *       en {@code read}/{@code write} (jamais {@code configure}), la file de session QoS 1
- *       {@code mqtt-subscription-graal-<d>qos1} et la file du Will différé {@code mqtt-will-graal-<d>} en
- *       {@code configure}/{@code read}/{@code write} ; rien d'autre (ni la file QoS 0 : QoS 1 partout, §1) ;</li>
- *   <li>{@code topic} : {@code read} sur {@code graal.v1.<t>.<d>.cmd}, {@code write} sur
- *       {@code graal.v1.<t>.<d>.evt}, sur {@code amq.topic} — tout le reste est refusé : autre device,
- *       autre locataire, joker ({@code #}, {@code *}), autre échange.</li>
+ *   <li>{@code user}: name = {@code <d>}, password = short token
+ *       {@code GRAAL-EDGE-V1.<t>.<d>.<exp>.<nonce>.<base64url(sig)>}, {@code sig} = ECDSA P-256/SHA-256 of
+ *       {@code GRAAL-EDGE-MQTT-V1\n<t>\n<d>\n<exp>\n<nonce>} by the device's OWN key; {@code exp} within
+ *       5 minutes ({@link #MAX_TOKEN_SECONDS}); nonce used ONCE per connection
+ *       ({@code s_system.edge_broker_nonce}, shared by the replicas: RabbitMQ calls {@code user} TWICE
+ *       per CONNECT — authentication then authorization, two distinct entries of {@code auth_cache} —, so the
+ *       same token passes {@link #NONCE_USES} times within the {@link #NONCE_WINDOW_SECONDS} s following its
+ *       first presentation, never beyond); device in agent mode;</li>
+ *   <li>{@code client_id} = {@code graal-<d>} REQUIRED on {@code user}, {@code vhost}, {@code resource} and
+ *       ({@code variable_map.client_id}) {@code topic} — bench E0, RabbitMQ 4.3.6: it arrives on all four;
+ *       without it, a device took over another's persistent session and read its queued commands;</li>
+ *   <li>{@code vhost}: the configured vhost only;</li>
+ *   <li>{@code resource}: EXACTLY what the MQTT plugin asks for (bench E0) — the {@code amq.topic} exchange
+ *       in {@code read}/{@code write} (never {@code configure}), the QoS 1 session queue
+ *       {@code mqtt-subscription-graal-<d>qos1} and the delayed Will queue {@code mqtt-will-graal-<d>} in
+ *       {@code configure}/{@code read}/{@code write}; nothing else (nor the QoS 0 queue: QoS 1 everywhere,
+ *       §1);</li>
+ *   <li>{@code topic}: {@code read} on {@code graal.v1.<t>.<d>.cmd}, {@code write} on
+ *       {@code graal.v1.<t>.<d>.evt}, on {@code amq.topic} — everything else is refused: another device,
+ *       another tenant, a wildcard ({@code #}, {@code *}), another exchange.</li>
  * </ul>
- * <p>Le compte AMQP de graal-api est un utilisateur INTERNE au broker, jamais délégué ici : ce backend ne
- * connaît que des devices.</p>
+ * <p>The AMQP account of graal-api is a user INTERNAL to the broker, never delegated here: this backend only
+ * knows devices.</p>
  */
 @Slf4j
 public class EdgeBrokerAuth {
@@ -57,13 +58,13 @@ public class EdgeBrokerAuth {
     static final Pattern PART = Pattern.compile("[A-Za-z0-9_-]{1,128}");
     static final Pattern NONCE = Pattern.compile("[A-Za-z0-9_-]{16,64}");
     /**
-     * Durée de vie maximale d'un jeton broker (revue sécurité, 2026-10-19 : 5 min au lieu d'1 h). Un jeton
-     * ne sert qu'à OUVRIR une connexion MQTT ; la session persiste au-delà de {@code exp}.
+     * Maximum lifetime of a broker token (security review, 2026-10-19: 5 min instead of 1 h). A token
+     * only serves to OPEN an MQTT connection; the session persists beyond {@code exp}.
      */
     static final long MAX_TOKEN_SECONDS = 300;
-    /** Présentations d'un même jeton admises : les deux appels {@code user} d'UN CONNECT (banc E0). */
+    /** Presentations of the same token admitted: the two {@code user} calls of ONE CONNECT (bench E0). */
     static final int NONCE_USES = 2;
-    /** La fenêtre de ces présentations, depuis la première. */
+    /** The window of these presentations, from the first. */
     static final long NONCE_WINDOW_SECONDS = 30;
     static final long CLOCK_SKEW_SECONDS = 60;
     static final Set<String> RESOURCE_PERMISSIONS = Set.of("configure", "write", "read");
@@ -80,7 +81,7 @@ public class EdgeBrokerAuth {
         this.clock = clock;
     }
 
-    /** La réponse d'un appel du broker : {@code allow} ou {@code deny}. */
+    /** The response to a broker call: {@code allow} or {@code deny}. */
     public Mono<Boolean> decide(String path, Map<String, String> form) {
         return switch (path) {
             case "user" -> user(form.get("username"), form.get("password"), form.get("client_id"));
@@ -95,7 +96,7 @@ public class EdgeBrokerAuth {
 
     // ── user ────────────────────────────────────────────────────────────────────────────────────
 
-    /** Le jeton découpé, s'il a la forme du §5 ; sinon {@code null}. */
+    /** The token split up, if it has the shape of §5; otherwise {@code null}. */
     record Token(String tenant, String device, long exp, String nonce, byte[] sig) {
         String signed() {
             return EdgeCrypto.TOKEN_SIGNED_PREFIX + "\n" + tenant + "\n" + device + "\n" + exp + "\n" + nonce;
@@ -125,9 +126,9 @@ public class EdgeBrokerAuth {
     }
 
     /**
-     * @param clientId le {@code client_id} MQTT, que {@code rabbitmq_auth_backend_http} transmet au
-     *                 {@code user_path} pour une connexion MQTT (absent pour AMQP : refus — un device ne parle
-     *                 que MQTT, et le compte AMQP de graal-api est interne au broker)
+     * @param clientId the MQTT {@code client_id}, which {@code rabbitmq_auth_backend_http} passes to the
+     *                 {@code user_path} for an MQTT connection (absent for AMQP: refusal — a device only speaks
+     *                 MQTT, and the AMQP account of graal-api is internal to the broker)
      */
     public Mono<Boolean> user(String username, String password, String clientId) {
         Token token = parse(password);
@@ -135,8 +136,8 @@ public class EdgeBrokerAuth {
             return deny("user", username, "malformed token, or token for another device");
         }
         if (clientId == null || !clientId.equals("graal-" + username)) {
-            // Sans cette garde, un device prenait le client_id d'un autre : sa session persistante (ses
-            // commandes en attente) et le Will de l'autre.
+            // Without this guard, a device took another's client_id: its persistent session (its
+            // pending commands) and the other's Will.
             return deny("user", username, "client_id " + clientId + " is not graal-" + username);
         }
         Instant instant = this.clock.now();
@@ -149,8 +150,8 @@ public class EdgeBrokerAuth {
                     if (!EdgeCrypto.verify(device.getPublicKey(), token.signed().getBytes(StandardCharsets.UTF_8), token.sig())) {
                         return deny("user", username, "token signature does not match the device key");
                     }
-                    // Signature vérifiée d'abord : un inconnu n'écrit rien en base. Puis le nonce : les deux appels
-                    // du même CONNECT passent, un rejeu plus tard (ou une troisième présentation) non.
+                    // Signature checked first: a stranger writes nothing to the database. Then the nonce: the two calls
+                    // of the same CONNECT pass, a later replay (or a third presentation) does not.
                     return this.store.claimBrokerNonce(token.device(), token.nonce(), instant, instant.minusSeconds(NONCE_WINDOW_SECONDS),
                                     NONCE_USES, Instant.ofEpochSecond(token.exp()).plusSeconds(CLOCK_SKEW_SECONDS))
                             .flatMap(fresh -> fresh ? Mono.just(true) : deny("user", username, "token already used (nonce replayed)"));
@@ -165,7 +166,7 @@ public class EdgeBrokerAuth {
                 .filter(d -> DeviceModes.isAgent(d) && d.getPublicKey() != null);
     }
 
-    /** Le locataire du device {@code username}, s'il existe en mode agent. */
+    /** The tenant of the device {@code username}, if it exists in agent mode. */
     private Mono<String> tenantOf(String username) {
         if (username == null || !PART.matcher(username).matches()) {
             return Mono.empty();
@@ -202,10 +203,11 @@ public class EdgeBrokerAuth {
         }
         boolean allowed;
         if ("exchange".equals(resource)) {
-            // Publier (write) et lier sa file de session (read) sur amq.topic ; jamais le déclarer ni un autre échange.
+            // Publish (write) and bind its session queue (read) on amq.topic; never declare it or another exchange.
             allowed = EdgeSettings.EXCHANGE.equals(name) && !"configure".equals(permission);
         } else if ("queue".equals(resource)) {
-            // Les files de session MQTT du SEUL client graal-<d> (plugin RabbitMQ MQTT) : abonnement QoS 0/1, Will différé.
+            // The MQTT session queues of the client graal-<d> ONLY (RabbitMQ MQTT plugin): QoS 0/1 subscription,
+            // delayed Will.
             String client = "graal-" + username;
             allowed = name != null && (name.equals("mqtt-subscription-" + client + "qos1") || name.equals("mqtt-will-" + client));
         } else {
@@ -222,8 +224,8 @@ public class EdgeBrokerAuth {
             return deny("topic", username, resource + " " + name);
         }
         if (clientId == null || !clientId.equals("graal-" + username)) {
-            // Refus par défaut (revue sécurité, 2026-10-19) : le plugin MQTT transmet toujours
-            // variable_map.client_id ; son absence n'est pas une connexion de device.
+            // Refused by default (security review, 2026-10-19): the MQTT plugin always passes
+            // variable_map.client_id; its absence is not a device connection.
             return deny("topic", username, "client_id " + clientId + " is not graal-" + username);
         }
         if (routingKey == null || routingKey.contains("#") || routingKey.contains("*")) {
@@ -239,11 +241,11 @@ public class EdgeBrokerAuth {
     }
 
     private static Mono<Boolean> deny(String path, String username, String why) {
-        log.info("Edge broker : refus {} pour {} — {}", path, username, why);
+        log.info("Edge broker: refused {} for {} — {}", path, username, why);
         return Mono.just(false);
     }
 
-    /** Pour les tests : le jeton du §5 signé par {@code key}. */
+    /** For tests: the token of §5 signed by {@code key}. */
     static String token(java.security.PrivateKey key, String tenant, String device, long exp, String nonce) {
         String signed = EdgeCrypto.TOKEN_SIGNED_PREFIX + "\n" + tenant + "\n" + device + "\n" + exp + "\n" + nonce;
         byte[] sig = EdgeCrypto.sign(key, signed.getBytes(StandardCharsets.UTF_8));

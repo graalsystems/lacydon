@@ -20,9 +20,9 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 
 /**
- * {@code s_system.idempotency_key} (changelog {@code job-updates-2026-12-05-idempotency-key}). La clé primaire
- * (locataire, appelant, opération, clé) fait l'exclusion mutuelle : {@code on conflict do nothing} laisse une seule
- * requête réserver, les autres lisent.
+ * {@code s_system.idempotency_key} (changelog {@code job-updates-2026-12-05-idempotency-key}). The primary key
+ * (tenant, caller, operation, key) provides mutual exclusion: {@code on conflict do nothing} lets a single
+ * request reserve, the others read.
  */
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))

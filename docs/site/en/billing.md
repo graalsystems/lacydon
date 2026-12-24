@@ -109,17 +109,17 @@ exports them for your departments and teams. It is included in the subscription.
 
 ## For operators
 
-The graal.systems SaaS price list is versioned in `dev/billing/grille-saas.csv`. The
+The graal.systems SaaS price list is versioned in `dev/billing/saas-price-grid.csv`. The
 `price_per_minute` column is authoritative; `amount` is the stored monthly price, equal to
-`price_per_minute × 43,200`. The `dev/billing/poser-grille.sh` script sets it on a platform through
+`price_per_minute × 43,200`. The `dev/billing/set-price-grid.sh` script sets it on a platform through
 the API:
 
 ```bash
 # plan: writes nothing, lists the prices to create, change, or that are identical
-dev/billing/poser-grille.sh dev
+dev/billing/set-price-grid.sh dev
 
 # write: creates the missing prices and changes the different amounts
-dev/billing/poser-grille.sh dev --appliquer
+dev/billing/set-price-grid.sh dev --appliquer
 ```
 
 A price present on the platform but absent from the file is never deleted (it may carry usage): it

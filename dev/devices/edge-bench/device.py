@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Banc E0 : client MQTT 5 du device (paho-mqtt 2.x, WebSocket TLS vérifié, sortie par proxy HTTP CONNECT).
+"""E0 test bench: the device's MQTT 5 client (paho-mqtt 2.x, verified WebSocket TLS, egress through HTTP CONNECT proxy).
 
-Tourne dans le k3s du device. Chaque mode écrit des lignes JSON sur stdout (la preuve lue par bench.sh).
+Runs in the device's k3s. Each mode writes JSON lines on stdout (the proof read by bench.sh).
 
   python3 -I device.py probe
-  python3 -I device.py connect <cas>            valid|badsig|expired|toolong|otherdev|clientid|anonymous|unknown
+  python3 -I device.py connect <case>           valid|badsig|expired|toolong|otherdev|clientid|anonymous|unknown
   python3 -I device.py acl
   python3 -I device.py publish-evt <d> <n>
-  python3 -I device.py session-sub <d>          session persistante neuve + abonnement QoS 1, puis DISCONNECT
-  python3 -I device.py session-recv <d> <attente_s> [<attendus>]
-  python3 -I device.py session-end <d>          clean_start + expiry 0 : supprime la session
-  python3 -I device.py hold <d>                 connexion tenue (Will, reconnexion, jeton renouvelé)
-  python3 -I device.py swarm <préfixe> <n> <durée_s>
+  python3 -I device.py session-sub <d>          fresh persistent session + QoS 1 subscription, then DISCONNECT
+  python3 -I device.py session-recv <d> <wait_s> [<expected>]
+  python3 -I device.py session-end <d>          clean_start + expiry 0: deletes the session
+  python3 -I device.py hold <d>                 held connection (Will, reconnection, renewed token)
+  python3 -I device.py swarm <prefix> <n> <duration_s>
 
-Variables : EDGE_TENANT, EDGE_BROKER_HOST, EDGE_BROKER_PORT, EDGE_WS_PATH, EDGE_PROXY (hôte:port),
-EDGE_CA, EDGE_KEYS (dossier <d>.pem), EDGE_PLATFORM_PUB, EDGE_DEVICE (device des modes sans <d>),
-EDGE_OTHER (l'autre device des refus), EDGE_KEEPALIVE (60), EDGE_TOKEN_TTL (900, mode hold).
+Variables: EDGE_TENANT, EDGE_BROKER_HOST, EDGE_BROKER_PORT, EDGE_WS_PATH, EDGE_PROXY (host:port),
+EDGE_CA, EDGE_KEYS (<d>.pem folder), EDGE_PLATFORM_PUB, EDGE_DEVICE (device of the modes without <d>),
+EDGE_OTHER (the other device of the refusals), EDGE_KEEPALIVE (60), EDGE_TOKEN_TTL (900, hold mode).
 """
 import json
 import os
@@ -43,7 +43,7 @@ CA = el.env("EDGE_CA")
 KEYS = el.env("EDGE_KEYS")
 SESSION_EXPIRY = 604800
 KEEPALIVE = int(el.env("EDGE_KEEPALIVE", "60"))
-TOKEN_TTL = int(el.env("EDGE_TOKEN_TTL", "900"))  # durée du jeton broker (§5 : ≤ 3600 s)
+TOKEN_TTL = int(el.env("EDGE_TOKEN_TTL", "900"))  # broker token lifetime (§5: ≤ 3600 s)
 
 
 def out(**kw):
@@ -55,8 +55,8 @@ def key_of(d):
     return el.load_private(os.path.join(KEYS, f"{d}.pem"))
 
 
-def topic(d, sens):
-    return f"graal/v1/{TENANT}/{d}/{sens}"
+def topic(d, direction):
+    return f"graal/v1/{TENANT}/{d}/{direction}"
 
 
 def platform_pub():
@@ -64,14 +64,14 @@ def platform_pub():
 
 
 class Conn:
-    """Un client paho piloté de façon synchrone (files d'événements)."""
+    """A paho client driven synchronously (event queues)."""
 
     def __init__(self, d, client_id=None, password=None, username=None, will=None):
         self.d = d
         self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id or f"graal-{d}",
                              protocol=mqtt.MQTTv5, transport="websockets", reconnect_on_failure=False)
         self.c.ws_set_options(path=WS_PATH)
-        self.c.tls_set(ca_certs=CA)  # vérification de la chaîne ET du nom (check_hostname)
+        self.c.tls_set(ca_certs=CA)  # verification of the chain AND of the name (check_hostname)
         self.c.proxy_set(proxy_type=socks.HTTP, proxy_addr=PROXY_HOST, proxy_port=int(PROXY_PORT))
         if username is not False:
             self.c.username_pw_set(username or d, password if password is not None else el.make_token(key_of(d), TENANT, d))
@@ -101,7 +101,7 @@ class Conn:
         props.SessionExpiryInterval = expiry
         try:
             self.c.connect(HOST, PORT, keepalive=KEEPALIVE, clean_start=clean_start, properties=props)
-        except Exception as e:  # proxy, TLS, WebSocket : avant MQTT
+        except Exception as e:  # proxy, TLS, WebSocket: before MQTT
             return False, f"{type(e).__name__}: {e}", None
         self.c.loop_start()
         kind, rc, sp = self.wait(("connack",))
@@ -124,14 +124,14 @@ class Conn:
 
 # ----------------------------------------------------------------------------------------- modes
 def m_probe():
-    """Réseau du device : rien en direct, squid ne laisse passer que CONNECT broker:443."""
+    """Device network: nothing direct, squid only lets through CONNECT broker:443."""
     import re
     res = {}
     try:
         socket.create_connection((el.env("EDGE_BROKER_IP"), PORT), timeout=3).close()
-        res["direct"] = "OUVERT"
+        res["direct"] = "OPEN"
     except OSError as e:
-        res["direct"] = f"fermé ({type(e).__name__})"
+        res["direct"] = f"closed ({type(e).__name__})"
     for name, target in (("connect_broker_443", f"{HOST}:{PORT}"), ("connect_broker_5672", f"{HOST}:5672"),
                          ("connect_internet", "1.1.1.1:443")):
         try:
@@ -142,7 +142,7 @@ def m_probe():
             m = re.search(r" (\d{3}) ", line + " ")
             res[name] = m.group(1) if m else line
         except OSError as e:
-            res[name] = f"erreur {type(e).__name__}"
+            res[name] = f"error {type(e).__name__}"
     out(mode="probe", **res)
 
 
@@ -157,17 +157,17 @@ def m_connect(case):
         kw["password"] = el.make_token(key_of(d), TENANT, d, ttl_s=60, now=int(time.time()) - 120)
     elif case == "toolong":
         kw["password"] = el.make_token(key_of(d), TENANT, d, ttl_s=7200)
-    elif case == "otherdev":   # username = moi, jeton (valide) de l'autre device
+    elif case == "otherdev":   # username = me, (valid) token of the other device
         kw["password"] = el.make_token(key_of(other), TENANT, other)
-    elif case == "clientid":   # jeton valide, mais client_id d'un autre device (vol de session)
+    elif case == "clientid":   # valid token, but another device's client_id (session theft)
         kw["client_id"] = f"graal-{other}"
     elif case == "anonymous":
         kw["username"] = False
     elif case == "unknown":
-        kw["username"], kw["client_id"] = "dev-inconnu", "graal-dev-inconnu"
-        kw["password"] = el.make_token(key_of(d), TENANT, "dev-inconnu")
+        kw["username"], kw["client_id"] = "dev-unknown", "graal-dev-unknown"
+        kw["password"] = el.make_token(key_of(d), TENANT, "dev-unknown")
     else:
-        raise SystemExit(f"cas inconnu : {case}")
+        raise SystemExit(f"unknown case: {case}")
     t0 = time.time()
     c = Conn(d, **kw)
     ok, why, _ = c.connect()
@@ -182,54 +182,54 @@ def m_acl():
         c = Conn(d)
         ok, why, _ = c.connect()
         if not ok:
-            return f"connexion refusée ({why})"
+            return f"connection refused ({why})"
         c.c.subscribe(filt, qos=1)
         kind, rcs, _ = c.wait(("suback",))
         c.close(keep_session=False)
         if kind == "suback":
-            return "accordé" if not rcs[0].is_failure else f"refusé (SUBACK {rcs[0]})"
-        return f"refusé (DISCONNECT {rcs})" if kind == "disconnect" else f"{kind} ({rcs})"
+            return "granted" if not rcs[0].is_failure else f"refused (SUBACK {rcs[0]})"
+        return f"refused (DISCONNECT {rcs})" if kind == "disconnect" else f"{kind} ({rcs})"
 
     def pub(top):
         c = Conn(d)
         ok, why, _ = c.connect()
         if not ok:
-            return f"connexion refusée ({why})"
+            return f"connection refused ({why})"
         msg = el.seal(el.message("presence", TENANT, d, {"online": True}), key_of(d))
         c.c.publish(top, msg, qos=1)
         kind, rc, _ = c.wait(("puback",))
         c.close(keep_session=False)
         if kind == "puback":
-            return "accordé" if not rc.is_failure else f"refusé (PUBACK {rc})"
-        return f"refusé (DISCONNECT {rc})" if kind == "disconnect" else f"{kind} ({rc})"
+            return "granted" if not rc.is_failure else f"refused (PUBACK {rc})"
+        return f"refused (DISCONNECT {rc})" if kind == "disconnect" else f"{kind} ({rc})"
 
     def will(top):
-        """CONNECT avec une Will sur un sujet interdit, puis coupure brutale (FIN TCP, pas de DISCONNECT) :
-        la Will est-elle publiée ? (bench.sh compte ce qui arrive sur la clé de l'autre device.)"""
-        c = Conn(d, will=(top, b"will-interdite", 1, False))
+        """CONNECT with a Will on a forbidden topic, then abrupt cut (TCP FIN, no DISCONNECT):
+        is the Will published? (bench.sh counts what arrives on the other device's key.)"""
+        c = Conn(d, will=(top, b"forbidden-will", 1, False))
         ok, why, _ = c.connect()
         if not ok:
-            return f"CONNECT refusé ({why})"
+            return f"CONNECT refused ({why})"
         time.sleep(0.5)
         raw = c.c.socket()
         raw = getattr(raw, "_socket", raw)
         raw.shutdown(socket.SHUT_RDWR)
         time.sleep(1)
         c.c.loop_stop()
-        return "CONNECT accepté, coupé sans DISCONNECT"
+        return "CONNECT accepted, cut without DISCONNECT"
 
     for op, fn, arg in (
-            ("subscribe propre cmd", sub, topic(d, "cmd")),
-            ("subscribe cmd de l'autre", sub, topic(other, "cmd")),
+            ("subscribe own cmd", sub, topic(d, "cmd")),
+            ("subscribe cmd of the other", sub, topic(other, "cmd")),
             ("subscribe #", sub, "#"),
             ("subscribe graal/v1/<t>/+/cmd", sub, f"graal/v1/{TENANT}/+/cmd"),
             ("subscribe graal/v1/<t>/<d>/#", sub, f"graal/v1/{TENANT}/{d}/#"),
-            ("subscribe propre evt", sub, topic(d, "evt")),
-            ("publish propre evt", pub, topic(d, "evt")),
-            ("publish evt de l'autre", pub, topic(other, "evt")),
-            ("publish propre cmd", pub, topic(d, "cmd")),
+            ("subscribe own evt", sub, topic(d, "evt")),
+            ("publish own evt", pub, topic(d, "evt")),
+            ("publish evt of the other", pub, topic(other, "evt")),
+            ("publish own cmd", pub, topic(d, "cmd")),
             ("publish graal/v1/<t>/<d>/evt/run", pub, topic(d, "evt") + "/run"),
-            ("will sur evt de l'autre", will, topic(other, "evt"))):
+            ("will on the other's evt", will, topic(other, "evt"))):
         out(mode="acl", op=op, topic=arg, outcome=fn(arg))
 
 
@@ -288,7 +288,7 @@ def m_session_recv(d, wait_s, expect=None):
             ts, m = c.msgs.get(timeout=0.2)
         except queue.Empty:
             if expect is not None and len(got) >= int(expect):
-                end = min(end, time.time() + 2)  # 2 s de grâce pour voir un doublon éventuel
+                end = min(end, time.time() + 2)  # 2 s grace to see a possible duplicate
             continue
         got.append(describe(ts, m, pub))
     c.close(keep_session=True)
@@ -303,7 +303,7 @@ def m_session_end(d):
 
 
 def m_hold(d):
-    """La connexion d'un agent : Will signée, présence, reconnexion, jeton et Will renouvelés à chaque essai."""
+    """An agent's connection: signed Will, presence, reconnection, token and Will renewed at each attempt."""
     key, pub = key_of(d), platform_pub()
     c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"graal-{d}", protocol=mqtt.MQTTv5, transport="websockets")
     c.ws_set_options(path=WS_PATH)
@@ -335,7 +335,7 @@ def m_hold(d):
     c.loop_forever(retry_first_connection=True)
 
 
-def m_swarm(prefix, n, dur):
+def m_swarm(prefix, n, duration_s):
     conns, lock, ok = [], threading.Lock(), [0]
 
     def one(i):
@@ -358,7 +358,7 @@ def m_swarm(prefix, n, dur):
     for t in ths:
         t.join()
     out(mode="swarm", event="SWARM-READY", connected=ok[0])
-    time.sleep(float(dur))
+    time.sleep(float(duration_s))
     for c in conns:
         c.close(keep_session=False)
     out(mode="swarm", event="SWARM-DONE")

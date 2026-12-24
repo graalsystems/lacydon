@@ -7,9 +7,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 
 /**
- * Le planificateur interne (R2.3, ADR 0018), monté avec l'ordonnanceur Kubernetes et sous SON
- * drapeau ({@code WorkloadsModule.SystemExtensionsKubernetesScheduler}) : sans ordonnanceur, un
- * run planifié n'aurait nulle part où tourner.
+ * The internal scheduler (R2.3, ADR 0018), mounted with the Kubernetes orchestrator and under ITS
+ * flag ({@code WorkloadsModule.SystemExtensionsKubernetesScheduler}): without an orchestrator, a
+ * scheduled run would have nowhere to run.
  */
 @Configuration
 @ComponentScan(basePackageClasses = PlanningConfig.class,

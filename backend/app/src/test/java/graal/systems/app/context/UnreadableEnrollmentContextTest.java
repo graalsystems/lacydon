@@ -21,21 +21,21 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Une ligne {@code s_system.enrollment} au certificat illisible (2026-10-03) faisait tomber en 500 toute la
- * liste des enrôlements du locataire. Désormais elle est lue sans certificat (WARN), reste listée et
- * supprimable ; un appareil qui s'en réclamerait est refusé (DeviceManager.enrollmentViolation).
+ * A {@code s_system.enrollment} row with an unreadable certificate (2026-10-03) made the whole
+ * list of the tenant's enrollments fail with 500. From now on it is read without certificate (WARN), stays
+ * listed and deletable; a device claiming it would be refused (DeviceManager.enrollmentViolation).
  */
 class UnreadableEnrollmentContextTest extends FullContextTest {
 
     static final MediaType ENROLLMENT = MediaType.parseMediaType("application/vnd.graal.systems.v1.enrollment+json");
 
-    private final String enrollment = "illisible-" + UUID.randomUUID();
+    private final String enrollment = "unreadable-" + UUID.randomUUID();
 
     @BeforeEach
     void seed() {
         FullContext.seedTwoTenants();
         FullContext.sql("insert into s_system.enrollment(id, tenant_id, created, updated, device_certificate, platform_public_key) values "
-                + "('" + this.enrollment + "', '" + FullContext.TENANT_A + "', now(), now(), 'pas-un-certificat', 'pas-une-cle')");
+                + "('" + this.enrollment + "', '" + FullContext.TENANT_A + "', now(), now(), 'not-a-certificate', 'not-a-key')");
     }
 
     @AfterEach
@@ -44,7 +44,7 @@ class UnreadableEnrollmentContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un enrôlement illisible reste listé, et ne fait plus tomber la liste")
+    @DisplayName("an unreadable enrollment stays listed, and no longer brings down the list")
     void theListSurvives() {
         EntityExchangeResult<String> listed = this.client.get().uri("/api/v1/enrollments").accept(ENROLLMENT)
                 .header("X-Tenant", FullContext.TENANT_A).header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"))

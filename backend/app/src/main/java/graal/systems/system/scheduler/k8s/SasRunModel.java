@@ -28,22 +28,22 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 /**
- * Le modèle d'un run {@code sas} (ADR 0052) pour {@code sas.run.sh.ftl}, {@code sas.run.sh.yaml.ftl} et
- * {@code job.yaml.ftl} : ce que {@code graal-sas run} reçoit. Calculé par la MÊME méthode en production
- * ({@code KubernetesJobSchedulerAdapter.preSAS}) et dans les tests ({@code TemplateModels}).
+ * The model of a {@code sas} run (ADR 0052) for {@code sas.run.sh.ftl}, {@code sas.run.sh.yaml.ftl} and
+ * {@code job.yaml.ftl}: what {@code graal-sas run} receives. Computed by the SAME method in production
+ * ({@code KubernetesJobSchedulerAdapter.preSAS}) and in tests ({@code TemplateModels}).
  *
  * <ul>
- *   <li>{@code inline} : le job porte des lignes, qui partent dans la ConfigMap ({@code program.sas}, monté en
- *       lecture seule sous {@code /etc/graal-sas}) ; sans elles, ni clé ni montage ;</li>
- *   <li>{@code program} : le programme principal du projet, ou {@code /etc/graal-sas/program.sas} ;
- *       {@code autoexec} : les lignes s'exécutent avant lui ;</li>
- *   <li>{@code archive} : le NOM du fichier de l'archive, déposé par {@code prepare-s3} dans {@code /workspace} ;
- *       {@code git} : URL, révision, sous-dossier, utilisateur du dépôt — le mot de passe, lui, n'est jamais dans
- *       le modèle : {@code gitPassword} dit seulement qu'il arrive par le Secret du run ;</li>
- *   <li>{@code publish} : {@code <output>/<nom du job>/<id du run>}.</li>
+ *   <li>{@code inline}: the job carries lines, which go into the ConfigMap ({@code program.sas}, mounted
+ *       read-only under {@code /etc/graal-sas}); without them, neither key nor mount;</li>
+ *   <li>{@code program}: the project's main program, or {@code /etc/graal-sas/program.sas};
+ *       {@code autoexec}: the lines run before it;</li>
+ *   <li>{@code archive}: the NAME of the archive file, placed by {@code prepare-s3} in {@code /workspace};
+ *       {@code git}: URL, revision, subfolder, repository user — the password, for its part, is never in
+ *       the model: {@code gitPassword} only says that it arrives through the run's Secret;</li>
+ *   <li>{@code publish}: {@code <output>/<job name>/<run id>}.</li>
  * </ul>
- * Chaque valeur est passée par {@code shq} dans le gabarit ; celles qui commencent par une valeur de l'utilisateur
- * s'écrivent {@code --option=valeur} (une valeur en {@code -…} n'est jamais lue comme une option).
+ * Each value is passed through {@code shq} in the template; those that start with a user value
+ * are written {@code --option=value} (a value starting with {@code -…} is never read as an option).
  */
 final class SasRunModel {
 
@@ -82,9 +82,10 @@ final class SasRunModel {
     }
 
     /**
-     * Le bucket que le run lit et écrit : celui de {@code output} et des {@code LIBNAME … S3} sans clés des lignes.
-     * Un seul par run (noms de variables fixes, comme le low-code et Hadoop) ; deux, ou un nom qui n'est pas un nom
-     * de bucket : 400 {@code LOWCODE_S3_BUCKET}, avant tout objet Kubernetes.
+     * The bucket the run reads and writes: that of {@code output} and of the {@code LIBNAME … S3} without keys of
+     * the lines.
+     * Only one per run (fixed variable names, like low-code and Hadoop); two, or a name that is not a bucket
+     * name: 400 {@code LOWCODE_S3_BUCKET}, before any Kubernetes object.
      */
     static Optional<String> bucket(SASOptions options) {
         Set<String> buckets = new TreeSet<>();
@@ -94,7 +95,7 @@ final class SasRunModel {
         for (String name : SasPrograms.libnameS3Buckets(options)) {
             if (!name.matches("[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]")) {
                 throw StandardErrorCodes.LOWCODE_S3_BUCKET.wrapAsException(
-                        "s3://" + StringUtils.abbreviate(name, 70) + " : not a S3 bucket name (lower case, 3 to 63 characters)");
+                        "s3://" + StringUtils.abbreviate(name, 70) + ": not a S3 bucket name (lower case, 3 to 63 characters)");
             }
             buckets.add(name);
         }
@@ -105,7 +106,7 @@ final class SasRunModel {
         return buckets.stream().findFirst();
     }
 
-    /** Le nom du job sans accents, réduit à {@code [A-Za-z0-9._-]} (80 au plus) ; à défaut, son identifiant. */
+    /** The job name without accents, reduced to {@code [A-Za-z0-9._-]} (80 at most); failing that, its ID. */
     static String slug(Job job) {
         String ascii = StringUtils.stripAccents(StringUtils.defaultString(job.getName()));
         String slug = StringUtils.strip(NOT_SAFE.matcher(ascii).replaceAll("-"), "-.");
@@ -119,7 +120,7 @@ final class SasRunModel {
                 .map(ResolvedLibrary::getName)
                 .findFirst()
                 .orElseThrow(() -> StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
-                        "options.archive : la bibliothèque " + StringUtils.abbreviate(archive.getKey(), 80) + " est introuvable"));
+                        "options.archive: library " + StringUtils.abbreviate(archive.getKey(), 80) + " not found"));
     }
 
     private static void putIfNotBlank(Map<String, Object> model, String key, String value) {

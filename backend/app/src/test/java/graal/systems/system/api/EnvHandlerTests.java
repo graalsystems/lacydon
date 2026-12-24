@@ -26,8 +26,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
 
-// S1 : en Boot 4, le bean WebTestClient ne vient plus d'un ContextCustomizer implicite ;
-// il faut importer WebTestClientAutoConfiguration par @AutoConfigureWebTestClient.
+// S1: in Boot 4, the WebTestClient bean no longer comes from an implicit ContextCustomizer;
+// WebTestClientAutoConfiguration must be imported through @AutoConfigureWebTestClient.
 @AutoConfigureWebTestClient
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,

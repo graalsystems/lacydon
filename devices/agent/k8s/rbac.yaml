@@ -1,10 +1,10 @@
-# Les droits de l'agent : un Role dans graal-run, rien de cluster-scoped, aucun Secret.
-# Chaque verbe correspond à un appel de graal_edge_agent/k8s.py (KubeBackend) ; rien de plus :
-#   create / get+update (409 → replace) / list (suivi, ménage) / delete (annulation, ménage)
-# - Jobs : immuables (jamais update), lus par list seulement.
-# - Pods : list + watch (statuts), pods/log : get (logs, GRAAL_RUN_RESULTS). Jamais exec ni attach.
-# - ServiceAccounts : get + create (le SA sans jeton des runs, posé une fois, jamais modifié).
-# La version du k3s (/version) est publique pour tout compte authentifié (system:public-info-viewer).
+# The agent's permissions: a Role in graal-run, nothing cluster-scoped, no Secret.
+# Each verb matches a call of graal_edge_agent/k8s.py (KubeBackend); nothing more:
+#   create / get+update (409 → replace) / list (tracking, cleanup) / delete (cancellation, cleanup)
+# - Jobs: immutable (never update), read through list only.
+# - Pods: list + watch (statuses), pods/log: get (logs, GRAAL_RUN_RESULTS). Never exec or attach.
+# - ServiceAccounts: get + create (the token-less SA of runs, set once, never modified).
+# The k3s version (/version) is public for any authenticated account (system:public-info-viewer).
 apiVersion: v1
 kind: ServiceAccount
 metadata:

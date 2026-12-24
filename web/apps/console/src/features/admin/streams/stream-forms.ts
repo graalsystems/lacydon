@@ -14,28 +14,28 @@ import { descriptionField, edited, oneOf, optionalText, text, withText } from '.
 import { MANAGED_ENGINES, STREAM_ENGINES, type ManagedEngine, type StreamInput } from './stream-api';
 
 /**
- * Formulaire d'un stream. Pur, testé par `stream-forms.test.ts`.
+ * Form of a stream. Pure, tested by `stream-forms.test.ts`.
  *
- * Le moteur décide des champs : Kafka ou Pulsar GÉRÉ (infrastructure + type d'instance, mêmes
- * sélecteurs que les espaces de travail ; configuration `clé=valeur` pour Kafka), ou flux EXTERNE
- * (identifiant et mot de passe facultatifs). Un seul nœud par flux géré (`number_brokers: 1`) : le
- * backend refuse plus en 501 `stream.multi-node`.
+ * The engine decides the fields: MANAGED Kafka or Pulsar (infrastructure + instance type, same
+ * selectors as workspaces; `key=value` configuration for Kafka), or EXTERNAL stream
+ * (optional username and password). A single node per managed stream (`number_brokers: 1`): the
+ * backend refuses more with 501 `stream.multi-node`.
  *
- * La configuration Kafka se saisit en lignes `clé=valeur` (et pas par le champ `keyvalue` des
- * patterns, qui n'ajoute pas de première paire — piège consigné dans `apps/console/CLAUDE.md`). Les
- * clés posées par la plateforme (écoutes, quorum, répertoires, tas) sont refusées par le SERVEUR,
- * en 400 `STREAM_INVALID` : la console traduit ce refus, elle ne duplique pas la liste.
+ * The Kafka configuration is typed as `key=value` lines (and not through the `keyvalue` field of the
+ * patterns, which does not add a first pair — trap recorded in `apps/console/CLAUDE.md`). The
+ * keys set by the platform (listeners, quorum, directories, heap) are refused by the SERVER,
+ * with 400 `STREAM_INVALID`: the console translates this refusal, it does not duplicate the list.
  */
 export const TOPIC_NAME = /^[a-z0-9][a-z0-9._-]{0,248}$/u;
 
-/** Une clé de configuration Kafka : la grammaire que le serveur accepte (`log.retention.hours`). */
+/** A Kafka configuration key: the grammar the server accepts (`log.retention.hours`). */
 export const CONF_KEY = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)*$/u;
 
 /**
- * `identities` : les identités (comptes machine) non verrouillées du tenant, comme l'assistant de
- * création d'un job. `identity_id` est OBLIGATOIRE pour TOUT flux, géré ou externe : la colonne
- * `s_system.stream.identity_id` est NOT NULL, et le serveur répond sinon 400 `MISSING_PARAMETER`
- * (champ `identity_id`) — mesuré sur dev le 2026-10-19.
+ * `identities`: the unlocked identities (machine accounts) of the tenant, like the job creation
+ * wizard. `identity_id` is MANDATORY for EVERY stream, managed or external: the column
+ * `s_system.stream.identity_id` is NOT NULL, and the server otherwise answers 400 `MISSING_PARAMETER`
+ * (field `identity_id`) — measured on dev on 2026-10-19.
  */
 export type StreamCatalogs = {
   instanceTypes: FieldOption[];
@@ -46,7 +46,7 @@ export type StreamCatalogs = {
 const isManaged = (values: Record<string, unknown>) =>
   MANAGED_ENGINES.some((engine) => engine === values['engine']);
 
-/** `clé=valeur` par ligne (lignes vides et `#` ignorées) ; `undefined` si une ligne est illisible. */
+/** `key=value` per line (empty lines and `#` ignored); `undefined` if a line is unreadable. */
 export function parseConf(value: unknown): Record<string, string> | undefined {
   const conf: Record<string, string> = {};
   for (const raw of (typeof value === 'string' ? value : '').split(/\r?\n/u)) {
@@ -87,7 +87,7 @@ export function streamSchema(t: TFunction, catalogs: StreamCatalogs) {
     });
 }
 
-/** Une seule infrastructure : prise d'office, comme pour les espaces de travail. */
+/** A single infrastructure: taken automatically, as for workspaces. */
 export const streamDefaults = (catalogs: StreamCatalogs): FormValues => ({
   name: '',
   engine: 'kafka',
@@ -109,7 +109,7 @@ export function streamFields(t: TFunction, catalogs: StreamCatalogs): FieldSpec[
       label: t('admin.streams.fields.name'),
       description: t('admin.streams.fields.nameHelp'),
       required: true,
-      placeholder: 'mesures-postes-sources',
+      placeholder: 'substation-measurements',
     },
     {
       name: 'engine',
@@ -208,7 +208,7 @@ export function toStreamPayload(values: FormValues): StreamInput {
   };
 }
 
-/** Définition : nom, description et étiquettes. Le moteur et les options ne changent pas après la création. */
+/** Definition: name, description and tags. The engine and the options do not change after creation. */
 export function streamEditSchema(t: TFunction) {
   return z.object({
     name: z
@@ -243,7 +243,7 @@ export const streamValuesOf = (stream: {
   labels: labelsValue(stream.labels),
 });
 
-/** Objet complet pour `toJsonPatch` : `labels` posé s'il en reste, retiré sinon. */
+/** Complete object for `toJsonPatch`: `labels` set if any remain, removed otherwise. */
 export const toStreamEditPayload = (entry: Record<string, unknown>, values: FormValues) => {
   const next = edited(entry, values, ['name', 'description']);
   const labels = labelsPayload(values['labels']);

@@ -7,20 +7,20 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Un déclencheur sur événement (2026-10-10, registre F3.11, ADR 0046) : il lance un run de sa CIBLE
- * (un job ou un workflow de son projet) quand un événement arrive.
+ * An event trigger (2026-10-10, registry F3.11, ADR 0046): it launches a run of its TARGET
+ * (a job or a workflow of its project) when an event arrives.
  *
  * <ul>
- *   <li>{@value #RUN_COMPLETED} : la fin d'un run d'une SOURCE ({@code sourceKind} job ou workflow,
- *   {@code sourceId}), dans l'un des {@code statuses} (défaut : {@code complete}) ;</li>
- *   <li>{@value #OBJECT_CREATED} : l'arrivée d'un objet sous {@code prefix} dans un bucket du locataire
- *   ({@code sourceKind} = bucket, {@code sourceId}) — capteur interrogé par la réplique leader ; les
- *   objets présents à la création du déclencheur ne lancent rien ;</li>
- *   <li>{@value #WEBHOOK} : un appel {@code POST /triggers/{id}/hooks} signé HMAC-SHA256 par le secret
- *   du déclencheur, rendu UNE fois à la création (ou à la rotation), scellé en base.</li>
+ *   <li>{@value #RUN_COMPLETED}: the end of a run of a SOURCE ({@code sourceKind} job or workflow,
+ *   {@code sourceId}), in one of the {@code statuses} (default: {@code complete});</li>
+ *   <li>{@value #OBJECT_CREATED}: the arrival of an object under {@code prefix} in a tenant bucket
+ *   ({@code sourceKind} = bucket, {@code sourceId}) — sensor polled by the leader replica; the
+ *   objects present when the trigger is created launch nothing;</li>
+ *   <li>{@value #WEBHOOK}: a {@code POST /triggers/{id}/hooks} call signed with HMAC-SHA256 by the
+ *   trigger's secret, returned ONCE at creation (or rotation), sealed in the database.</li>
  * </ul>
- * Un événement ne lance qu'un run (mémoire {@code s_system.run_trigger_event}) ; le run reçoit
- * {@code GRAAL_TRIGGER} et {@code GRAAL_TRIGGER_EVENT}.
+ * One event launches only one run (memory {@code s_system.run_trigger_event}); the run receives
+ * {@code GRAAL_TRIGGER} and {@code GRAAL_TRIGGER_EVENT}.
  */
 @Data
 public class Trigger {
@@ -47,9 +47,9 @@ public class Trigger {
     private String sourceId;
     private List<String> statuses;
     private String prefix;
-    /** Le secret EN CLAIR d'un webhook : seulement dans la réponse de création et de rotation. */
+    /** The CLEAR-TEXT secret of a webhook: only in the creation and rotation responses. */
     private String secret;
-    /** L'URL PUBLIQUE du webhook ({@code graal.system.triggers.public-url} + chemin), rendue, jamais écrite. */
+    /** The PUBLIC URL of the webhook ({@code graal.system.triggers.public-url} + path), returned, never written. */
     private String hookUrl;
     private boolean baselined;
     private String owner;

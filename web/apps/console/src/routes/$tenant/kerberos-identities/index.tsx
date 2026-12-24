@@ -5,8 +5,9 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 import { ProjectResolver } from '@/features/shell/project-resolver';
 
 /**
- * `/$tenant/kerberos-identities` — entrée « Identités Kerberos » hors projet : redirige vers
- * `/$tenant/projects/$projectId/kerberos-identities` (une identité est portée par un projet au contrat, ADR 0114 K2).
+ * `/$tenant/kerberos-identities` — "Kerberos identities" entry outside a project: redirects to
+ * `/$tenant/projects/$projectId/kerberos-identities` (an identity is held by a project in the contract,
+ * ADR 0114 K2).
  */
 export const Route = createFileRoute('/$tenant/kerberos-identities/')({ component: IdentitiesRoute });
 

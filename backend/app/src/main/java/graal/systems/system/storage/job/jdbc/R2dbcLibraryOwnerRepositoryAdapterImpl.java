@@ -19,7 +19,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
-/** {@code s_system.library_owner} (dette 59). {@code created} en {@code timestamptz}, lié en UTC (ADR 0031). */
+/** {@code s_system.library_owner} (debt 59). {@code created} as {@code timestamptz}, bound in UTC (ADR 0031). */
 @Service
 public class R2dbcLibraryOwnerRepositoryAdapterImpl implements LibraryOwnerRepositoryAdapter {
 
@@ -32,8 +32,8 @@ public class R2dbcLibraryOwnerRepositoryAdapterImpl implements LibraryOwnerRepos
 
     @Override
     public Mono<Void> recordOwner(String tenantId, String libraryId, String owner, Instant created) {
-        // la clé de la bibliothèque est tirée au hasard par le serveur : un conflit ne peut venir que
-        // d'un rejeu, et ne réécrit pas le propriétaire
+        // the library key is drawn at random by the server: a conflict can only come from
+        // a replay, and does not rewrite the owner
         return this.databaseClient.sql("""
                         insert into s_system.library_owner (tenant_id, library_id, owner, created)
                         values (:tenant_id, :library_id, :owner, :created)

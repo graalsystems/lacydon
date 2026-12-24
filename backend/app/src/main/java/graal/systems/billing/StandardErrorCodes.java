@@ -34,22 +34,22 @@ public enum StandardErrorCodes {
     INVALID_PAYMENT_METHOD("INVALID_PAYMENT_METHOD", "Invalid payment method %s"),
     USAGE_NOT_RECORDED("USAGE_NOT_RECORDED", "Usage not recorded"),
     CUSTOMER_NOT_FOUND("CUSTOMER_NOT_FOUND", "Customer not found for tenant %s"),
-    // un seul argument partout : « %s/%s » levait MissingFormatArgumentException, donc tout 404 d'un prix était un 500
+    // a single argument everywhere: "%s/%s" threw MissingFormatArgumentException, so every 404 on a price was a 500
     PRICE_NOT_FOUND("PRICE_NOT_FOUND", "Price %s doesn't exist"),
-    // 2026-10-06 (feat/501-facturation) : un prix appliqué à l'usage d'un locataire abonné ne se supprime pas
+    // 2026-10-06 (feat/501-billing): a price applied to the usage of a subscribed tenant is not deleted
     PRICE_IN_USE("PRICE_IN_USE", "Price %s is used by an active subscription"),
     PRICE_INVALID("PRICE_INVALID", "Invalid price %s: %s"),
     SUBSCRIPTION_INVALID("SUBSCRIPTION_INVALID", "Invalid subscription %s: %s"),
     NOT_IMPLEMENTED("NOT_IMPLEMENTED", "Not implemented"),
     UNAUTHORIZED("UNAUTHORIZED", "Not authorized"),
-    // L01 (2026-10-10) : génération des factures, fournisseur de paiement, règlement à la main.
+    // L01 (2026-10-10): invoice generation, payment provider, manual settlement.
     INVOICE_ALREADY_EXISTS("INVOICE_ALREADY_EXISTS", "Invoice %s already covers this period"),
     INVOICE_GENERATION_FAILED("INVOICE_GENERATION_FAILED", "Invoice can not be generated: %s"),
     TRANSACTION_NOT_FOUND("TRANSACTION_NOT_FOUND", "Transaction %s doesn't exist"),
     TRANSACTION_NOT_SETTLEABLE("TRANSACTION_NOT_SETTLEABLE", "Transaction %s can not be settled by hand: %s"),
     PAYMENT_PROVIDER_UNSUPPORTED("PAYMENT_PROVIDER_UNSUPPORTED", "Payment method %s is not supported by the %s payment provider"),
     MANDATE_INVALID("MANDATE_INVALID", "Invalid SEPA mandate %s: %s"),
-    // L01 vague 2 (ADR 0038) : avoirs, prélèvements SEPA.
+    // L01 wave 2 (ADR 0038): credit notes, SEPA direct debits.
     INVOICE_ISSUED("INVOICE_ISSUED", "Invoice %s is issued: it is cancelled by a credit note (POST /invoices/%s/credit-notes), never deleted"),
     INVOICE_NOT_PAYABLE("INVOICE_NOT_PAYABLE", "Invoice %s can not be paid: %s"),
     SEPA_CREDITOR_NOT_CONFIGURED("SEPA_CREDITOR_NOT_CONFIGURED", "SEPA creditor not configured: issuer name, bank IBAN and creditor identifier (ICS) are required"),

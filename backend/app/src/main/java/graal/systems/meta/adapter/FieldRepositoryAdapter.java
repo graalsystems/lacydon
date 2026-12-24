@@ -31,6 +31,6 @@ public interface FieldRepositoryAdapter {
 
     Mono<Field> findFieldByIdOrName(Tenant tenant, Layer layer, Database database, Table table, String idOrName);
 
-    /** Écrit SEULEMENT les colonnes techniques (type, type Trino, nullabilité, position, état) : voir TableRepositoryAdapter#updateTechnical. */
+    /** Writes ONLY the technical columns (type, Trino type, nullability, position, state): see TableRepositoryAdapter#updateTechnical. */
     Mono<Field> updateTechnical(Tenant tenant, Table table, Field field);
 }

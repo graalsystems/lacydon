@@ -70,7 +70,7 @@ public class BucketManager implements BucketManagerInputPort {
 
     private final List<BucketStorageAdapter> bucketsStorageAdapters;
 
-    /** Hors constructeur (champ non final) : sert à supprimer comme système les secrets d'un bucket. */
+    /** Outside the constructor (non-final field): used to delete a bucket's secrets as system. */
     @Setter
     @Value("${keycloak.issuers:}")
     private String issuerOrigin;
@@ -80,9 +80,9 @@ public class BucketManager implements BucketManagerInputPort {
                 .filter(e -> e.isSupported(tenant, bucket))
                 .findFirst()
                 .orElseThrow(() -> {
-                    // Lot L07 (F1.2) : un bucket GCP ou générique n'a pas d'adaptateur : 501 nommé (la fonction
-                    // existe au contrat et elle est éteinte), pas un 400 de configuration du locataire. Azure
-                    // a le sien depuis le 2026-10-27 (AzureBucketStorageAdapter).
+                    // Lot L07 (F1.2): a GCP or generic bucket has no adapter: explicit 501 (the feature
+                    // exists in the contract and it is switched off), not a 400 about tenant configuration. Azure
+                    // has had its own since 2026-10-27 (AzureBucketStorageAdapter).
                     Uri uri = bucket.getUri();
                     if (uri instanceof GcpUri || uri instanceof GenericUri) {
                         return new graal.systems.core.FeatureDisabledException("bucket." + (uri instanceof GcpUri ? "gcp" : "generic"));
@@ -94,9 +94,9 @@ public class BucketManager implements BucketManagerInputPort {
 
     @Override
     public Mono<Bucket> createBucket(Tenant tenant, Bucket bucket) {
-        // ADR 0096 : /bucket/create (plus /bucket/edit, qui ouvrait l'écriture dans TOUS les buckets du
-        // locataire) ; sur le projet pour un bucket S3 existant qui lui est rattaché, sur le locataire seul
-        // pour un bucket géré ; /project/edit pour rattacher. Le droit d'abord : rien n'est lu ni écrit avant.
+        // ADR 0096: /bucket/create (plus /bucket/edit, which opened writing into ALL the buckets of the
+        // tenant); on the project for an existing S3 bucket attached to it, on the tenant alone
+        // for a managed bucket; /project/edit to attach. Permission first: nothing is read or written before.
         return DataResourceRights.doIfCanCreate(this.rbacService, tenant, CommonActions.BUCKET_CREATE,
                 bucket.getUri() instanceof ManagedS3Uri, bucket.getLabels(), Mono.defer(() -> createBucketUnchecked(tenant, bucket)));
     }
@@ -110,11 +110,11 @@ public class BucketManager implements BucketManagerInputPort {
                                                         .flatMap(b -> {
                                                             if (b.getT1()) {
                                                                 if (bucket.getUri() instanceof ManagedS3Uri managedS3Uri) {
-                                                                    // Prod, 2026-10-30 : tout se vérifie AVANT la première écriture (ligne du
-                                                                    // bucket, secrets de clés). Sans `infrastructure_id`, le `bind(id, null)`
-                                                                    // rendait « Parameter id is mandatory » ; une infrastructure inconnue
-                                                                    // laissait la création continuer (`.then` après un vide) ; une infrastructure
-                                                                    // sans métadonnées de stockage sortait en 500 dans l'adaptateur, bucket écrit.
+                                                                    // Prod, 2026-10-30: everything is checked BEFORE the first write (bucket
+                                                                    // row, key secrets). Without `infrastructure_id`, the `bind(id, null)`
+                                                                    // returned "Parameter id is mandatory"; an unknown infrastructure
+                                                                    // let the creation continue (`.then` after an empty); an infrastructure
+                                                                    // without storage metadata came out as a 500 in the adapter, bucket written.
                                                                     if (StringUtils.isBlank(managedS3Uri.getInfrastructureId())) {
                                                                         return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("infrastructure_id"));
                                                                     }
@@ -159,7 +159,7 @@ public class BucketManager implements BucketManagerInputPort {
 
     private Mono<Bucket> internalCreateBucket(Tenant tenant, Authentication a, Bucket bucket) {
         if (bucket.getUri() == null) {
-            // NPE sur getUri().getClass() → 500 (2026-10-05, NoServerErrorOnWritesTest) ; avant tout secret créé.
+            // NPE on getUri().getClass() → 500 (2026-10-05, NoServerErrorOnWritesTest); before any secret is created.
             return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("uri"));
         }
         Instant now = this.instantFactory.now();
@@ -206,14 +206,14 @@ public class BucketManager implements BucketManagerInputPort {
                         managedS3Uri.setSecretKey(t2.getT2().getId());
                         return this.bucketRepositoryAdapter.createBucket(tenant, bucket)
                                 .onErrorStop()
-                                // Le stockage refuse (ou l'infrastructure ne sert pas) : la ligne et ses secrets
-                                // partent, l'erreur d'origine est rendue. Avant (prod, 2026-10-30), un bucket géré
-                                // restait en base sans bucket de stockage derrière.
+                                // The storage refuses (or the infrastructure does not serve): the row and its secrets
+                                // go, the original error is returned. Before (prod, 2026-10-30), a managed bucket
+                                // stayed in the database with no storage bucket behind it.
                                 .flatMap(b -> this.bucketInfrastructureAdapter.createManagedBucket(tenant, b, t2.getT1(), t2.getT2())
                                         .onErrorResume(e -> this.bucketRepositoryAdapter.deleteBucket(tenant, b.getId())
                                                 .then(deleteCredentialSecrets(tenant, b))
                                                 .onErrorResume(cleanup -> {
-                                                    log.warn("Bucket géré {} non retiré après l'échec du stockage : {}", b.getId(), cleanup.toString());
+                                                    log.warn("Managed bucket {} not removed after the storage failure: {}", b.getId(), cleanup.toString());
                                                     return Mono.empty();
                                                 })
                                                 .then(Mono.<Bucket>error(e))))
@@ -260,8 +260,8 @@ public class BucketManager implements BucketManagerInputPort {
                         return internalCreateAndIndexBucket(tenant, bucket);
                     });
         } else if (bucket.getUri() instanceof AzureUri azureUri) {
-            // 2026-10-27 : tout est vérifié AVANT le premier secret écrit. Avant, un client_id absent
-            // levait un NullPointerException (500) ; un chemin illisible n'était vu qu'à la première lecture.
+            // 2026-10-27: everything is checked BEFORE the first secret is written. Before, an absent client_id
+            // raised a NullPointerException (500); an unreadable path was only seen at the first read.
             try {
                 checkAzureDeclaration(azureUri);
             } catch (RuntimeException e) {
@@ -310,8 +310,8 @@ public class BucketManager implements BucketManagerInputPort {
     }
 
     /**
-     * Une déclaration Azure lisible ({@link AzureBlobLocation}) et UNE authentification : la clé du compte,
-     * ou le principal de service complet (tenant, client, secret). 400 nommé sinon, jamais un 500.
+     * A readable Azure declaration ({@link AzureBlobLocation}) and ONE authentication: the account key,
+     * or the complete service principal (tenant, client, secret). Otherwise an explicit 400, never a 500.
      */
     static void checkAzureDeclaration(AzureUri uri) {
         try {
@@ -345,9 +345,9 @@ public class BucketManager implements BucketManagerInputPort {
     }
 
     /**
-     * Un secret de clés du bucket, créé comme SYSTÈME (ADR 0096) : le droit de créer le bucket suffit, il
-     * n'exige pas en plus {@code /secret/create} sur le locataire — exigence cachée qui refusait la
-     * création à un Data Engineer. Le secret porte le label {@code bucket} et part avec lui
+     * A key secret of the bucket, created as SYSTEM (ADR 0096): the permission to create the bucket is enough,
+     * it does not additionally require {@code /secret/create} on the tenant — a hidden requirement that refused
+     * creation to a Data Engineer. The secret carries the label {@code bucket} and goes with it
      * ({@link #deleteCredentialSecrets}).
      */
     private Mono<Secret> companionSecret(Tenant tenant, Secret secret) {
@@ -380,13 +380,16 @@ public class BucketManager implements BucketManagerInputPort {
                                 .then(this.quotaManagerInputPort.incrementOrDecrementValueForQuota(tenant, Quotas.BUCKETS_MAX, -1))
                                 .thenReturn(bucket)
                         ))
-                // Dette 17 : les affectations portées par la ressource partent avec elle.
+                // Debt 17: the assignments carried by the resource go with it.
                 .flatMap(deleted -> this.rbacService.forgetResource(tenant, CommonActions.BUCKET, deleted.getId()).thenReturn(deleted))
-                // ADR 0108 : sa connexion de la plateforme aussi.
+                // ADR 0108: its platform connection too.
                 .flatMap(deleted -> ManagedConnectionHooks.forget(this.managedConnections, tenant, graal.systems.system.ManagedResource.BUCKET, deleted.getId()).thenReturn(deleted));
     }
 
-    /** La connexion de la plateforme de chaque bucket géré (ADR 0108) ; absente des tests qui construisent ce gestionnaire à la main. */
+    /**
+     * The platform connection of each managed bucket (ADR 0108); absent from the tests that build this manager by
+     * hand.
+     */
     private org.springframework.beans.factory.ObjectProvider<graal.systems.system.port.ManagedConnectionsInputPort> managedConnections;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -395,10 +398,10 @@ public class BucketManager implements BucketManagerInputPort {
     }
 
     /**
-     * Les secrets de clés que la déclaration du bucket a créés (S3 : accès et secret ; Azure : client ; GCP :
-     * compte de service) partent avec lui. Avant (dev, 2026-10-25), ils restaient orphelins dans les secrets
-     * du locataire, valeur comprise. Supprimés comme système : qui a le droit de supprimer le bucket n'a pas
-     * forcément `/secret/delete` sur eux. Un échec est journalisé, il ne remet pas le bucket.
+     * The key secrets that the bucket declaration created (S3: access and secret; Azure: client; GCP:
+     * service account) go with it. Before (dev, 2026-10-25), they stayed orphaned among the tenant's
+     * secrets, value included. Deleted as system: whoever has the permission to delete the bucket does not
+     * necessarily have `/secret/delete` on them. A failure is logged, it does not bring the bucket back.
      */
     private Mono<Void> deleteCredentialSecrets(Tenant tenant, Bucket bucket) {
         List<String> ids = new ArrayList<>();
@@ -416,13 +419,13 @@ public class BucketManager implements BucketManagerInputPort {
         } else if (uri instanceof GcpUri gcpUri) {
             ids.add(gcpUri.getServiceAccountCredentials());
         }
-        // Filtrer AVANT le Flux : un identifiant absent (Azure par clé de compte : ni client ni secret) est un
-        // null, que Flux.fromIterable refuse (NPE → 500 au DELETE, dev, 2026-10-27).
+        // Filter BEFORE the Flux: an absent identifier (Azure by account key: neither client nor secret) is a
+        // null, which Flux.fromIterable refuses (NPE → 500 on DELETE, dev, 2026-10-27).
         return Flux.fromStream(ids.stream().filter(StringUtils::isNotBlank))
                 .concatMap(secretId -> SystemAuthentications.runAsSystem(
                                 this.secretManagerInputPort.deleteSecretById(tenant, secretId), tenant.getId(), this.issuerOrigin)
                         .onErrorResume(e -> {
-                            log.warn("Secret {} du bucket {} non supprimé : {}", secretId, bucket.getId(), e.toString());
+                            log.warn("Secret {} of bucket {} not deleted: {}", secretId, bucket.getId(), e.toString());
                             return Mono.empty();
                         }))
                 .then();
@@ -437,21 +440,21 @@ public class BucketManager implements BucketManagerInputPort {
         }
         return this.rbacService.doIfPermission(tenant, CommonActions.BUCKET, oldBucket.getId(), CommonActions.BUCKET_EDIT,
                 DataResourceRights.doIfCanAttach(this.rbacService, tenant, newBucket.getLabels(), oldBucket.getLabels(),
-                        // defer : le dépôt n'est atteint qu'une fois les droits accordés.
-                        // Un bucket MANAGÉ n'est réécrit qu'en base : rien ne reporte un PATCH sur l'infrastructure
-                        // (ni quota — `setBucketQuota` est commenté à la création —, ni région). Ce qui désigne le
-                        // bucket réel (chemin, clés, infrastructure) est donc immuable : checkImmutableUri.
+                        // defer: the repository is only reached once the permissions are granted.
+                        // A MANAGED bucket is only rewritten in the database: nothing carries a PATCH over to the infrastructure
+                        // (neither quota — `setBucketQuota` is commented out at creation — nor region). What designates the
+                        // real bucket (path, keys, infrastructure) is therefore immutable: checkImmutableUri.
                         Mono.defer(() -> this.bucketRepositoryAdapter.updateBucket(tenant, newBucket))
                                 .flatMap(j -> this.searchOperationAdapter.update(tenant, j).thenReturn(j)))
         );
     }
 
     /**
-     * Revue de contrôle du 2026-09-30, point 1 (BLOQUANT) : un PATCH ne change ni le type d'URI, ni
-     * {@code path}, ni {@code access_key}/{@code secret_key}. Ces deux derniers sont les IDENTIFIANTS des
-     * secrets du bucket : les réécrire faisait pointer un bucket vers les secrets d'un autre, que le
-     * low-code ouvrait ensuite sous l'authentification système. L'endpoint, lui, reste modifiable
-     * (le seed le répare), et il est le seul à l'être parmi les champs d'accès.
+     * Control review of 2026-09-30, item 1 (BLOCKING): a PATCH changes neither the URI type, nor
+     * {@code path}, nor {@code access_key}/{@code secret_key}. The latter two are the IDS of the
+     * bucket's secrets: rewriting them made a bucket point to the secrets of another, which the
+     * low-code then opened under system authentication. The endpoint, for its part, remains modifiable
+     * (the seed repairs it), and it is the only one among the access fields.
      */
     static void checkImmutableUri(Bucket oldBucket, Bucket newBucket) {
         Uri before = oldBucket.getUri();
@@ -468,9 +471,9 @@ public class BucketManager implements BucketManagerInputPort {
         if (!Objects.equals(accessKeyOf(before), accessKeyOf(after)) || !Objects.equals(secretKeyOf(before), secretKeyOf(after))) {
             throw StandardErrorCodes.BUCKET_IMMUTABLE.wrapAsException("uri.access_key and uri.secret_key can not be changed");
         }
-        // 2026-10-27 : la même règle pour les IDENTIFIANTS de secrets d'un bucket Azure ou GCP. Depuis qu'un
-        // adaptateur Azure les ouvre au nom de la plateforme, les réécrire ferait servir à ce bucket la clé
-        // ou le principal de service d'un autre.
+        // 2026-10-27: the same rule for the secret IDS of an Azure or GCP bucket. Since an
+        // Azure adapter opens them in the name of the platform, rewriting them would have this bucket use the key
+        // or service principal of another.
         if (before instanceof AzureUri b && after instanceof AzureUri a
                 && (!Objects.equals(b.getClientId(), a.getClientId()) || !Objects.equals(b.getClientSecret(), a.getClientSecret())
                 || !Objects.equals(b.getAccountKey(), a.getAccountKey()))) {
@@ -479,10 +482,10 @@ public class BucketManager implements BucketManagerInputPort {
         if (before instanceof GcpUri b && after instanceof GcpUri a && !Objects.equals(b.getServiceAccountCredentials(), a.getServiceAccountCredentials())) {
             throw StandardErrorCodes.BUCKET_IMMUTABLE.wrapAsException("uri.service_account_credentials can not be changed");
         }
-        // 2026-10-06 (l'ancien `TODO for managed bucket`) : la suppression d'un bucket managé ouvre l'infrastructure
-        // NOMMÉE par la ligne, avec ses identifiants d'administration, et y vide puis supprime le bucket de ce nom
-        // (MinioManagedBucketInfrastructureAdapter.deleteManagedBucket). Changer `infrastructure_id` par un PATCH
-        // y faisait viser le bucket homonyme d'une AUTRE infrastructure — et la création ne l'y a jamais posé.
+        // 2026-10-06 (the old `TODO for managed bucket`): deleting a managed bucket opens the infrastructure NAMED
+        // by the row, with its administration credentials, and empties then deletes there the bucket of that name
+        // (MinioManagedBucketInfrastructureAdapter.deleteManagedBucket). Changing `infrastructure_id` through a
+        // PATCH made it target the same-named bucket of ANOTHER infrastructure — and creation never put it there.
         if (before instanceof ManagedS3Uri b && after instanceof ManagedS3Uri a && !Objects.equals(b.getInfrastructureId(), a.getInfrastructureId())) {
             throw StandardErrorCodes.BUCKET_IMMUTABLE.wrapAsException("uri.infrastructure_id of a managed bucket can not be changed");
         }
@@ -506,8 +509,8 @@ public class BucketManager implements BucketManagerInputPort {
 
     private Function<Bucket, Mono<? extends Bucket>> enrichBucket(Tenant tenant) {
         return bucket -> {
-            // Lecture TOLÉRANTE (2026-10-30) : une infrastructure sans métadonnées (ou sans région) faisait tomber
-            // en 500 la lecture du bucket et toute la liste `GET /buckets` qui le contient. Ce qui manque reste vide.
+            // TOLERANT read (2026-10-30): an infrastructure without metadata (or without region) made reading the
+            // bucket, and the whole `GET /buckets` list containing it, fail with a 500. What is missing stays empty.
             if (bucket.getUri() instanceof ManagedS3Uri managedS3Uri && StringUtils.isNotBlank(managedS3Uri.getInfrastructureId())) {
                 return this.infrastructureRepositoryAdapter.findInfrastructureById(tenant, managedS3Uri.getInfrastructureId())
                         .map(i -> {
@@ -561,7 +564,10 @@ public class BucketManager implements BucketManagerInputPort {
         return getAdapter(tenant, bucket).downloadFile(tenant, bucket, id);
     }
 
-    /** Mêmes droits que l'objet entier : le bucket a été lu sous {@code /bucket/read} ({@link #findBucketByBucketId}). */
+    /**
+     * Same permissions as the whole object: the bucket was read under {@code /bucket/read}
+     * ({@link #findBucketByBucketId}).
+     */
     @Override
     public Mono<graal.systems.core.BlobDownload> downloadFile(Tenant tenant, Bucket bucket, String id, graal.systems.core.ByteRange range) {
         return getAdapter(tenant, bucket).downloadFile(tenant, bucket, id, range);

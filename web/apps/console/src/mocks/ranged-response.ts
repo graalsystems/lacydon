@@ -2,8 +2,8 @@
 import { HttpResponse } from 'msw';
 
 /**
- * Un fichier servi par les mocks, sans être forcément matérialisé : `slice` rend `[start, end)`. Le
- * « gros Parquet » de l'aperçu fait ~40 Mio annoncés et n'en occupe que quelques Kio en mémoire.
+ * A file served by the mocks, without necessarily being materialized: `slice` returns `[start, end)`. The
+ * "big Parquet" of the preview announces ~40 MiB and occupies only a few KiB of memory.
  */
 export type VirtualFile = { size: number; slice: (start: number, end: number) => Uint8Array };
 
@@ -13,9 +13,9 @@ export const fromBytes = (bytes: Uint8Array): VirtualFile => ({
 });
 
 /**
- * `Range: bytes=…` comme le backend le sert depuis le 2026-10-30 (`BlobDownloadResponses`, `ByteRange`) :
- * UNE plage (`a-b`, `a-`, `-n`) → 206 + `Content-Range` ; hors de l'objet (ou `-0`, ou objet vide) → 416
- * `bytes *∕taille` ; plusieurs plages, autre unité, syntaxe invalide → ignorée, 200 entier.
+ * `Range: bytes=…` as the backend has served it since 2026-10-30 (`BlobDownloadResponses`, `ByteRange`):
+ * ONE range (`a-b`, `a-`, `-n`) → 206 + `Content-Range`; outside the object (or `-0`, or empty object) → 416
+ * `bytes *∕size`; several ranges, another unit, invalid syntax → ignored, 200 whole.
  */
 export function requestedRange(
   header: string | null,
@@ -36,7 +36,7 @@ export function requestedRange(
   return { first, last: b === '' ? size - 1 : Math.min(Number(b), size - 1) };
 }
 
-/** Le corps de l'objet entier, en morceaux de 1 Mio : un gros fichier n'est jamais copié d'un bloc. */
+/** The body of the whole object, in 1 MiB chunks: a big file is never copied in one block. */
 function stream(file: VirtualFile, start: number, end: number): ReadableStream<Uint8Array> {
   let offset = start;
   return new ReadableStream<Uint8Array>({
@@ -50,18 +50,18 @@ function stream(file: VirtualFile, start: number, end: number): ReadableStream<U
 }
 
 /**
- * Backend d'AVANT le 2026-10-30, qui ignore `Range` (e2e, mocks seulement :
- * `sessionStorage['graal.mock.sans-range'] = '1'`) : l'objet entier, en 200 — le repli de l'aperçu.
+ * Backend from BEFORE 2026-10-30, which ignores `Range` (e2e, mocks only:
+ * `sessionStorage['graal.mock.without-range'] = '1'`): the whole object, as 200 — the preview's fallback.
  */
-export const sansRange = () =>
-  typeof sessionStorage !== 'undefined' && sessionStorage.getItem('graal.mock.sans-range') === '1';
+export const withoutRange = () =>
+  typeof sessionStorage !== 'undefined' && sessionStorage.getItem('graal.mock.without-range') === '1';
 
 export function rangedResponse(
   request: Request,
   file: VirtualFile,
   headers: Record<string, string>,
 ): HttpResponse<BodyInit> {
-  if (sansRange())
+  if (withoutRange())
     return new HttpResponse(stream(file, 0, file.size), {
       headers: { ...headers, 'Content-Length': String(file.size) },
     });

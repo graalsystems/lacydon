@@ -1,0 +1,29 @@
+# Routes that graal-api serves and that merged.yaml does not describe (RouterFunction only).
+# Pinned by RoutesOutsideContractTest (app module). This list CAN ONLY SHRINK:
+#   - a new route outside the contract makes the test fail: describe it in the contract, or remove it;
+#   - a route removed or added to the contract must be removed from here (ROUTES_OUTSIDE_CONTRACT_UPDATE=true).
+# One line = METHOD path, path variables written {}.
+ANY /mlflow/{}/{}/{}
+DELETE /iceberg/{}/v1/namespaces/{}/tables/{}
+GET /iceberg/{}/v1/config
+GET /iceberg/{}/v1/namespaces
+GET /iceberg/{}/v1/namespaces/{}
+GET /iceberg/{}/v1/namespaces/{}/tables
+GET /iceberg/{}/v1/namespaces/{}/tables/{}
+GET /serving/{}/{}/model.zip
+GET /yarn/v1/applications
+GET /yarn/v1/applications/{}
+GET /yarn/v1/applications/{}/state
+HEAD /iceberg/{}/v1/namespaces/{}
+HEAD /iceberg/{}/v1/namespaces/{}/tables/{}
+POST /iceberg/{}/run-token
+POST /iceberg/{}/v1/aws/s3/sign
+POST /iceberg/{}/v1/namespaces
+POST /iceberg/{}/v1/namespaces/{}/tables
+POST /iceberg/{}/v1/namespaces/{}/tables/{}
+POST /iceberg/{}/v1/namespaces/{}/tables/{}/metrics
+POST /internal/edge/broker/{}
+POST /yarn/v1/applications
+POST /yarn/v1/applications/{}/containers
+POST /yarn/v1/applications/{}/kill
+PUT /yarn/v1/applications/{}/state

@@ -25,18 +25,19 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Un {@code PatchOp} SCIM (RFC 7644 §3.5.2) sous les formes que Microsoft Entra envoie réellement :
+ * A SCIM {@code PatchOp} (RFC 7644 §3.5.2) in the forms that Microsoft Entra actually sends:
  * <ul>
- *   <li>{@code op} sans casse ({@code add}, {@code Replace}, {@code Remove}) ;</li>
- *   <li>avec {@code path} ({@code active}, {@code displayName}, {@code name.givenName},
+ *   <li>{@code op} case-insensitive ({@code add}, {@code Replace}, {@code Remove});</li>
+ *   <li>with {@code path} ({@code active}, {@code displayName}, {@code name.givenName},
  *       {@code emails[type eq "work"].value}, {@code externalId}, {@code userName}, {@code members},
- *       {@code members[value eq "<id>"]}), préfixe de schéma compris ;</li>
- *   <li>sans {@code path}, une valeur objet dont les clés sont des attributs ou des chemins
- *       ({@code {"name.givenName": "…", "active": false}}) ;</li>
- *   <li>booléens en chaîne ({@code "False"}).</li>
+ *       {@code members[value eq "<id>"]}), schema prefix included;</li>
+ *   <li>without {@code path}, an object value whose keys are attributes or paths
+ *       ({@code {"name.givenName": "…", "active": false}});</li>
+ *   <li>booleans as strings ({@code "False"}).</li>
  * </ul>
- * Un attribut que graal ne garde pas (titre, téléphone, adresse, extension entreprise…) est IGNORÉ : refuser ferait
- * échouer tout le cycle d'Entra pour une information que graal n'a pas où ranger.
+ * An attribute that graal does not keep (title, phone, address, enterprise extension…) is IGNORED: refusing
+ * would make
+ * the whole Entra cycle fail for a piece of information that graal has nowhere to store.
  */
 final class ScimPatch {
 
@@ -45,7 +46,7 @@ final class ScimPatch {
     private ScimPatch() {
     }
 
-    /** Une opération, {@code op} en minuscules, {@code path} normalisé ({@code null} sans chemin). */
+    /** An operation, {@code op} in lower case, {@code path} normalized ({@code null} without a path). */
     record Operation(String op, String path, String rawPath, JsonNode value) {
     }
 
@@ -72,9 +73,9 @@ final class ScimPatch {
         return list;
     }
 
-    // --- utilisateurs ------------------------------------------------------------------------------------------
+    // --- users ------------------------------------------------------------------------------------------
 
-    /** L'état d'un utilisateur après les opérations ; {@code current} n'est pas modifié. */
+    /** The state of a user after the operations; {@code current} is not modified. */
     static ScimUser user(ScimUser current, JsonNode body) {
         UserState state = new UserState(current);
         for (Operation operation : operations(body)) {
@@ -138,7 +139,7 @@ final class ScimPatch {
                         }
                     }
                 }
-                // emails[type eq "work"].value, normalisé en emails.value ; ou le tableau entier.
+                // emails[type eq "work"].value, normalized to emails.value; or the whole array.
                 case "emails.value" -> {
                     if (!remove) {
                         this.email = value != null && value.isArray() ? ScimJson.email(value) : ScimJson.text(value, "emails.value");
@@ -150,7 +151,7 @@ final class ScimPatch {
                     }
                 }
                 default -> {
-                    // Ignoré : graal ne garde pas cet attribut (voir la javadoc de la classe).
+                    // Ignored: graal does not keep this attribute (see the class javadoc).
                 }
             }
         }
@@ -161,9 +162,9 @@ final class ScimPatch {
         }
     }
 
-    // --- groupes -----------------------------------------------------------------------------------------------
+    // --- groups -----------------------------------------------------------------------------------------------
 
-    /** Le changement que portent les opérations sur un groupe. */
+    /** The change that the operations on a group carry. */
     static ScimGroupChange group(JsonNode body) {
         String displayName = null;
         String externalId = null;
@@ -197,7 +198,7 @@ final class ScimPatch {
                             }
                         }
                         default -> {
-                            // Ignoré.
+                            // Ignored.
                         }
                     }
                 }
@@ -235,7 +236,7 @@ final class ScimPatch {
                         default -> {
                             JsonNode value = operation.value();
                             if (value == null || value.isNull()) {
-                                // Retirer sans valeur : tous les membres partent.
+                                // Remove without a value: all the members go.
                                 replace = new LinkedHashSet<>();
                                 add.clear();
                                 remove.clear();
@@ -248,7 +249,7 @@ final class ScimPatch {
                     }
                 }
                 default -> {
-                    // Ignoré.
+                    // Ignored.
                 }
             }
         }
@@ -262,7 +263,7 @@ final class ScimPatch {
         }
         List<ScimGroup.Member> members = ScimJson.members(value.isArray() ? value : null);
         if (!value.isArray()) {
-            // Un seul membre, en objet ({"value": "<id>"}).
+            // A single member, as an object ({"value": "<id>"}).
             String one = ScimJson.text(ScimJson.field(value, "value"), "members.value");
             if (one == null || one.isBlank()) {
                 throw ScimException.invalidValue("A member has no value");

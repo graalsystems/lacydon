@@ -8,16 +8,17 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- ADR 0019 : UNE NetworkPolicy PAR RUN dans le namespace d'execution partage (graal-run).
-     Elle choisit les pods du run par `graal.systems/run-id` (pose par job.yaml.ftl, pod.yaml.ftl et
-     les gabarits des CRD, jamais par l'utilisateur : ses labels `graal.systems/*` sont ecartes).
-     Ingress : les pods du MEME run, rien d'autre pour un run de job (job continu compris : il n'a plus
-     d'Ingress depuis le 2026-11-26, ADR 0018) ; un espace, un endpoint ou un flux y ajoutent la
-     plateforme (networkPolicy.ingressNamespace + ingressPodLabels). Egress : le meme run, le DNS, la plateforme (graal-api et Keycloak,
-     namespace `graal`, ports cites) et les CIDR configures (S3 / RGW). Le modele `networkPolicy` vient
-     de RunNetworkPolicies#model ; l'ownerReference vers le Job est posee en Java, apres sa creation.
-     ⚠️ Les NetworkPolicy s'ADDITIONNENT : tant que la baseline du namespace autorise
-     l'intra-namespace, cette policy n'isole rien (ADR 0019, decision 2). -->
+<#-- ADR 0019: ONE NetworkPolicy PER RUN in the shared execution namespace (graal-run).
+     It selects the run's pods by `graal.systems/run-id` (set by job.yaml.ftl, pod.yaml.ftl and
+     the CRD templates, never by the user: their `graal.systems/*` labels are discarded).
+     Ingress: the pods of the SAME run, nothing else for a job run (continuous job included: it has had
+     no Ingress since 2026-11-26, ADR 0018); a workspace, an endpoint or a stream add the
+     platform to it (networkPolicy.ingressNamespace + ingressPodLabels). Egress: the same run, DNS, the
+     platform (graal-api and Keycloak, namespace `graal`, listed ports) and the configured CIDRs (S3 / RGW).
+     The `networkPolicy` model comes from RunNetworkPolicies#model; the ownerReference to the Job is set in
+     Java, after its creation.
+     ⚠️ NetworkPolicies ADD UP: as long as the namespace baseline allows
+     intra-namespace traffic, this policy isolates nothing (ADR 0019, decision 2). -->
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -25,17 +26,17 @@ metadata:
   namespace: ${namespace}
   labels:
     tenant_id: ${tenant.id}
-<#-- Un espace de travail (ADR 0028) n'a ni job ni projet : son id tient lieu de `run.id`. -->
+<#-- A workspace (ADR 0028) has neither job nor project: its id stands for `run.id`. -->
 <#if job??>
     project_id: ${job.projectId}
     job_id: ${job.id}
     run_id: ${run.id}
 <#elseif endpoint??>
-<#-- Un endpoint de serving (ADR 0063) : son id tient lieu de `run.id`, comme un espace. -->
+<#-- A serving endpoint (ADR 0063): its id stands for `run.id`, as for a workspace. -->
     project_id: ${project.id}
     endpoint_id: ${run.id}
 <#elseif stream??>
-<#-- Un flux géré (dettes 53 et 57) : son id tient lieu de `run.id`, comme un espace. -->
+<#-- A managed stream (debts 53 and 57): its id stands for `run.id`, as for a workspace. -->
     stream_id: ${run.id}
 <#else>
     workspace_id: ${run.id}
@@ -57,7 +58,7 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ${networkPolicy.ingressNamespace}
-<#-- Un espace de travail (ADR 0028) : les seuls pods de graal-api, pas tout le namespace. -->
+<#-- A workspace (ADR 0028): the graal-api pods only, not the whole namespace. -->
 <#if ingressPodLabels?? && ingressPodLabels?has_content>
           podSelector:
             matchLabels:
@@ -66,8 +67,8 @@ spec:
 </#list>
 </#if>
 </#if>
-<#-- Un flux géré : les pods des runs du MÊME locataire (labels posés par les gabarits, jamais par
-     l'utilisateur ; `graal.systems/run-id` exclut tout pod qui n'est pas un run de graal). -->
+<#-- A managed stream: the pods of the runs of the SAME tenant (labels set by the templates, never by
+     the user; `graal.systems/run-id` excludes any pod that is not a graal run). -->
 <#if ingressTenantRuns?? && ingressTenantRuns?has_content>
         - podSelector:
             matchLabels:
@@ -81,11 +82,12 @@ spec:
         - podSelector:
             matchLabels:
               graal.systems/run-id: ${run.id}
-<#-- DNS. Sans Cilium : kube-dns, 53, sans L7 (une NetworkPolicy ne sait pas filtrer un nom). AVEC Cilium
-     (`networkPolicy.dnsInCilium`) : AUCUNE regle ici. Cilium fait l'UNION des policies : une regle 53 sans L7
-     ouverte ici laisserait resoudre TOUT nom malgre la regle `dns` L7 de la CiliumNetworkPolicy du run, et
-     le DNS serait un canal d'exfiltration (mesure sur dev le 2026-11-02 : example.org resolu depuis un run
-     a connexion `http`). Le DNS vit alors entierement dans cilium-network-policy-run.yaml.ftl. -->
+<#-- DNS. Without Cilium: kube-dns, 53, without L7 (a NetworkPolicy cannot filter a name). WITH Cilium
+     (`networkPolicy.dnsInCilium`): NO rule here. Cilium takes the UNION of the policies: a port 53 rule
+     without L7 opened here would let ANY name resolve despite the L7 `dns` rule of the run's
+     CiliumNetworkPolicy, and DNS would be an exfiltration channel (measured on dev on 2026-11-02:
+     example.org resolved from a run with an `http` connection). DNS then lives entirely in
+     cilium-network-policy-run.yaml.ftl. -->
 <#if !(networkPolicy.dnsInCilium!false)>
     - to:
         - namespaceSelector:
@@ -111,16 +113,16 @@ spec:
           port: ${port?c}
 </#list>
 </#if>
-<#-- Un service du cluster (`<svc>.<ns>.svc`, connexion du projet : ADR 0083) : le namespace et le port,
-     jamais un ipBlock (l'IP d'un Service est traduite avant la politique). Le locataire destinataire
-     consent par sa moitie d'ingress. -->
+<#-- A cluster service (`<svc>.<ns>.svc`, project connection: ADR 0083): the namespace and the port,
+     never an ipBlock (the IP of a Service is translated before the policy). The destination tenant
+     consents through its ingress half. -->
 <#list networkPolicy.namespaces![] as target>
     - to:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ${target.namespace}
 <#if target.podLabels??>
-          <#-- Lot KG1 : les seuls pods du KDC géré du locataire (labels posés par la plateforme). -->
+          <#-- Lot KG1: the pods of the tenant's managed KDC only (labels set by the platform). -->
           podSelector:
             matchLabels:
 <#list target.podLabels?keys as key>

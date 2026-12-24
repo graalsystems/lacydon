@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Lexer des instructions SAS (après le préprocesseur macro). Écrit pour graal : aucune grammaire
-reprise du legacy ni d'un dépôt tiers (docs/design/port-sas.md §6).
+"""Lexer of SAS statements (after the macro preprocessor). Written for graal: no grammar
+taken from the legacy or from a third-party repository (docs/design/sas-port.md §6).
 
-Les formats (``date9.``, ``$20.``, ``8.2``) ne sont pas des jetons : le parseur les lit à la demande
-(``read_format``), parce que seul le contexte dit si ``x.`` est un format."""
+Formats (``date9.``, ``$20.``, ``8.2``) are not tokens: the parser reads them on demand
+(``read_format``), because only the context says whether ``x.`` is a format."""
 
 import re
 from dataclasses import dataclass
@@ -71,7 +71,7 @@ class Lexer:
             out = []
             while True:
                 if j >= n:
-                    self.error("Chaîne de caractères non terminée")
+                    self.error("Unterminated character string")
                 if t[j] == q:
                     if j + 1 < n and t[j + 1] == q:
                         out.append(q)
@@ -93,10 +93,10 @@ class Lexer:
         if c.isdigit() or (c == "." and p + 1 < n and t[p + 1].isdigit()):
             m = NUM_RE.match(t, p)
             s = m.group(0)
-            # « 1-10 » (colonnes) ou « x1-x3 » : le parseur s'en charge ; ici, un nombre.
+            # "1-10" (columns) or "x1-x3": the parser takes care of it; here, a number.
             return Token("NUM", float(s), p, m.end(), space_before=space)
         if c == ".":
-            # manquant « . » ou spécial « .A » / « ._ » — sauf collé derrière un nom (lib.table)
+            # missing "." or special ".A" / "._" — unless stuck behind a name (lib.table)
             prev = self.prev
             glued = prev is not None and prev.end == p and prev.kind in ("NAME",)
             if not glued:
@@ -107,7 +107,7 @@ class Lexer:
         for op in OPS:
             if t.startswith(op, p):
                 return Token("OP", op, p, p + len(op), space_before=space)
-        self.error(f"Caractère inattendu « {c} »")
+        self.error(f"Unexpected character '{c}'")
 
     def peek(self, k=0):
         while len(self._buf) <= k:
@@ -144,24 +144,24 @@ class Lexer:
     def expect_op(self, op):
         tok = self.next()
         if not tok.is_op(op):
-            self.error(f"« {op} » attendu, trouvé « {self._show(tok)} »")
+            self.error(f"“{op}” expected, found “{self._show(tok)}”")
         return tok
 
-    def expect_name(self, what="un nom"):
+    def expect_name(self, what="a name"):
         tok = self.next()
         if tok.kind != "NAME":
-            self.error(f"{what} attendu, trouvé « {self._show(tok)} »")
+            self.error(f"{what} expected, found '{self._show(tok)}'")
         return tok.value
 
     def _show(self, tok):
         if tok.kind == "EOF":
-            return "fin de l'instruction"
+            return "end of the statement"
         if tok.kind == "STR":
             return repr(tok.value)
         return str(tok.value if tok.kind != "MISSING" else "." + tok.value)
 
     def raw_pos(self):
-        """La position brute du prochain jeton (le tampon est vidé)."""
+        """The raw position of the next token (the buffer is emptied)."""
         p = self._buf[0].pos if self._buf else self._skip_ws(self.pos)
         return p
 
@@ -170,13 +170,13 @@ class Lexer:
         self.pos = p
 
     def try_format(self):
-        """Lit un format/informat (``date9.``, ``$char10.``, ``8.2``, ``$20.``) s'il y en a un ici."""
+        """Reads a format/informat (``date9.``, ``$char10.``, ``8.2``, ``$20.``) if there is one here."""
         p = self.raw_pos()
         m = FORMAT_RE.match(self.text, p)
         if not m:
             return None
         s = m.group(1)
-        # « a.b » sans chiffres après le point n'est pas un format si un nom suit (lib.table)
+        # "a.b" without digits after the dot is not a format if a name follows (lib.table)
         if re.match(r"^[A-Za-z_]\w*\.[A-Za-z_]", self.text[p:]):
             return None
         self.reset_to(m.end())
@@ -188,25 +188,25 @@ class Lexer:
         return self.text[p:]
 
     def dsname(self):
-        """Un nom de table : ``lib.membre`` ou ``membre`` (sans les options)."""
+        """A table name: ``lib.member`` or ``member`` (without the options)."""
         tok = self.next()
         if tok.kind == "STR" and tok.suffix == "":
-            return tok.value  # chemin entre guillemets
+            return tok.value  # quoted path
         if tok.kind != "NAME":
-            self.error(f"Nom de table attendu, trouvé « {self._show(tok)} »")
+            self.error(f"Table name expected, found '{self._show(tok)}'")
         name = tok.value
         nxt = self.peek()
         if nxt.is_op(".") and nxt.pos == tok.end:
             self.next()
             n2 = self.next()
             if n2.kind != "NAME":
-                self.error("Nom de membre attendu après la bibliothèque")
+                self.error("Member name expected after the library")
             name = name + "." + n2.value
         return name
 
 
 def split_statements(text):
-    """Découpe un texte en instructions (au « ; » hors chaînes). Rend [(texte, début)]."""
+    """Splits a text into statements (at the ";" outside strings). Returns [(text, start)]."""
     out = []
     i = 0
     start = 0

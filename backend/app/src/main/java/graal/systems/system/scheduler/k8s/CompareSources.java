@@ -28,10 +28,11 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Le modèle d'un run {@code compare} (ADR 0105, lot H8), au LANCEMENT : la configuration Spark du métastore du client
- * quand un côté est {@code hive:} (celle de {@link HiveMetastoreConnections#conf}, H2d ; Kerberos par le {@code kinit}
- * de H1), et le plan JSON passé au script ({@link Compare#plan}). Un côté {@code parquet:}/{@code orc:} reçoit la
- * configuration S3A du bucket du run par {@link HadoopS3Access} (aucune clé ici). Aucun secret.
+ * The model of a {@code compare} run (ADR 0105, lot H8), at LAUNCH: the Spark configuration of the customer's
+ * metastore when a side is {@code hive:} (that of {@link HiveMetastoreConnections#conf}, H2d; Kerberos
+ * through H1's {@code kinit}), and the JSON plan passed to the script ({@link Compare#plan}). A {@code
+ * parquet:}/{@code orc:} side receives the S3A configuration of the run's bucket through {@link
+ * HadoopS3Access} (no key here). No secret.
  */
 @Component
 public class CompareSources {

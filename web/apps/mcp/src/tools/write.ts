@@ -29,35 +29,35 @@ import {
 } from './orchestration.ts';
 
 /**
- * Les outils d'écriture. Ce fichier porte les 4 d'origine (ADR 0012) ; les autres, dont les
- * outils destructifs, vivent dans `write-more.ts` (ADR 0022).
+ * The write tools. This file carries the 4 original ones (ADR 0012); the others, including the
+ * destructive tools, live in `write-more.ts` (ADR 0022).
  *
- * Deux invariants, tous deux non négociables :
- * 1. **rien de destructif n'est exposé par défaut** — les outils qui arrêtent ou suppriment
- *    (`destructive: true`) ne sont enregistrés que si l'exploitant pose
- *    `GRAAL_MCP_ALLOW_DESTRUCTIVE=1` ; c'est l'argument qui rend l'acte 7 acceptable par un RSSI ;
- * 2. **chaque écriture réussie pousse une notification** dans la console (`POST /notifications`),
- *    avec l'acteur `agent-mcp`. Le résultat de l'outil porte `notified`, pour que l'agent puisse
- *    dire à l'écran si la trace est partie.
+ * Two invariants, both non-negotiable:
+ * 1. **nothing destructive is exposed by default** — the tools that stop or delete
+ *    (`destructive: true`) are only registered if the operator sets
+ *    `GRAAL_MCP_ALLOW_DESTRUCTIVE=1`; it is the argument that makes act 7 acceptable to a CISO;
+ * 2. **every successful write pushes a notification** to the console (`POST /notifications`),
+ *    with the actor `agent-mcp`. The tool result carries `notified`, so that the agent can
+ *    say on screen whether the trace went out.
  *
- * Ce que le vrai `graal-api` a imposé le 2026-09-25 (mesuré contre `localhost:8080`, projet créé
- * par un utilisateur, jetons `graal-seed` et `platform-admin`) :
- * - un job sans `options.instance_type` → 400 `MISSING_PARAMETER` « instanceType is mandatory » ;
- * - un job sans `identity_id` → **500** (colonne `NOT NULL`, liaison R2DBC sans `bindNull`) ;
- * - un job ou un run créé par un jeton **machine** sans `owner` → 400 `MISSING_OWNER`
- *   (`JobManager.createJob` / `createRun`) ; avec `owner` = `azp` du jeton → 201 ;
- * - un run sans infrastructure → 500 « Need at least an infrastructure or a device » (c'est le
- *   chantier de l'exécution, pas celui-ci : l'outil rend l'erreur telle quelle).
+ * What the real `graal-api` imposed on 2026-09-25 (measured against `localhost:8080`, project created
+ * by a user, `graal-seed` and `platform-admin` tokens):
+ * - a job without `options.instance_type` → 400 `MISSING_PARAMETER` "instanceType is mandatory";
+ * - a job without `identity_id` → **500** (`NOT NULL` column, R2DBC binding without `bindNull`);
+ * - a job or a run created by a **machine** token without `owner` → 400 `MISSING_OWNER`
+ *   (`JobManager.createJob` / `createRun`); with `owner` = the token's `azp` → 201;
+ * - a run without infrastructure → 500 "Need at least an infrastructure or a device" (that is the
+ *   execution workstream, not this one: the tool returns the error as is).
  */
 
 /**
- * Les runtimes que `create_job` sait créer : les quatre d'origine (périmètre v1), les types JVM, flux et
- * Hadoop du registre §0 (lot L04, 2026-10-10 : prouvés sur k3d par `dev/smoke/types-jvm-flux.sh`), puis ceux
- * prouvés sur k3d par le lot L05 (ADR 0048) — entraînement distribué, KNIME, Airflow, SQL — et `sas` (L12).
+ * The runtimes `create_job` can create: the four original ones (v1 scope), the JVM, streaming and
+ * Hadoop types of registry §0 (lot L04, 2026-10-10: proven on k3d by `dev/smoke/types-jvm-flux.sh`), then those
+ * proven on k3d by lot L05 (ADR 0048) — distributed training, KNIME, Airflow, SQL — and `sas` (L12).
  */
 /**
- * Les options de connexion présentes sur une ligne Sqoop (`--opt valeur` ou `--opt=valeur`, guillemets
- * retirés comme `SqoopCommand#split`) : avec `connection_id`, graal-api refuse --connect et --username.
+ * The connection options present on a Sqoop line (`--opt value` or `--opt=value`, quotes
+ * removed like `SqoopCommand#split`): with `connection_id`, graal-api refuses --connect and --username.
  */
 export function sqoopConnectionOptionsIn(command: string): string[] {
   const words = command
@@ -92,30 +92,30 @@ const JOB_TYPES = [
   'knime',
   'airflow',
   'sql',
-  // Ray : LOCAL par défaut (une tête `ray start --head` dans l'unique pod du run) ; RÉPARTI dès `number_workers` >= 2
-  // (un Job indexé : tête + workers, un pod chacun).
+  // Ray: LOCAL by default (a `ray start --head` head in the single pod of the run); DISTRIBUTED from
+  // `number_workers` >= 2 (an indexed Job: head + workers, one pod each).
   'ray',
-  // L12 (ADR 0052) : un programme SAS exécuté SANS licence SAS (graal-sas).
+  // L12 (ADR 0052): a SAS program executed WITHOUT a SAS license (graal-sas).
   'sas',
-  // ADR 0105, lot H6 : l'évaluation d'un parc Hadoop, en lecture seule (rapport : get_run_report).
+  // ADR 0105, lot H6: the assessment of a Hadoop estate, read-only (report: get_run_report).
   'hadoop-assess',
-  // ADR 0105, lot H3 : copie de répertoires HDFS vers un bucket du projet (distcp), puis vérification.
+  // ADR 0105, lot H3: copy of HDFS directories to a project bucket (distcp), then verification.
   'hdfs-copy',
-  // ADR 0105, lot H4 : tables Hive du client → tables Iceberg de graal.
+  // ADR 0105, lot H4: the customer's Hive tables → graal Iceberg tables.
   'iceberg-migration',
-  // ADR 0105, lot H8 : comparateur de double run, verdict dans les résultats du run.
+  // ADR 0105, lot H8: double run comparator, verdict in the run results.
   'compare',
-  // ADR 0105, lot H10 : MirrorMaker 2 d'un flux Kafka vers un autre.
+  // ADR 0105, lot H10: MirrorMaker 2 from one Kafka stream to another.
   'kafka-mirror',
-  // ADR 0110 : un pipeline dlt tiré d'un dépôt git, dans l'image dlt de la plateforme.
+  // ADR 0110: a dlt pipeline pulled from a git repository, in the platform's dlt image.
   'dlt',
-  // ADR 0118 : les migrations SQL d'un dépôt git appliquées par dbmate, dans l'image dbmate de la plateforme.
+  // ADR 0118: the SQL migrations of a git repository applied by dbmate, in the platform's dbmate image.
   'dbmate',
-  // ADR 0118 : un projet dbt tiré d'un dépôt git (mode git) ou livré dans l'image (mode image).
+  // ADR 0118: a dbt project pulled from a git repository (git mode) or delivered in the image (image mode).
   'dbt',
 ] as const;
 
-/** Les types JVM dont `code_key` est le jar principal (`main_library`), comme pour Spark. */
+/** The JVM types whose `code_key` is the main jar (`main_library`), as for Spark. */
 const MAIN_LIBRARY_TYPES = new Set<string>([
   'spark',
   'flink',
@@ -128,17 +128,17 @@ const MAIN_LIBRARY_TYPES = new Set<string>([
   'apachemapreduce',
 ]);
 const LOWCODE_MODES = ['pyspark', 'pandas', 'dask', 'java', 'flink', 'beam'] as const;
-/** Job sql vers une table : créer (défaut) ou remplacer. `mode` sert aussi au langage du low-code. */
+/** sql job to a table: create (default) or replace. `mode` also serves for the low-code language. */
 const SQL_TABLE_MODES = ['create', 'replace'] as const;
 
-/** Entraînement distribué (ADR 0048) : un module Python, N workers, carte GPU possible sauf MXNet. */
+/** Distributed training (ADR 0048): a Python module, N workers, GPU card possible except for MXNet. */
 const DISTRIBUTED_TYPES = new Set<string>(['tensorflow', 'pytorch', 'mxnet', 'xgboost']);
-/** Les seuls runtimes qui ont une image `<type>-gpu` (GpuScheduling.supportsGpu côté backend). */
+/** The only runtimes that have a `<type>-gpu` image (GpuScheduling.supportsGpu on the backend side). */
 const GPU_TYPES = new Set<string>(['tensorflow', 'pytorch', 'xgboost']);
 
 const fileLibrary = (key: string) => ({ type: 'file', key });
 
-/** Un chemin DANS le projet SAS : relatif, sans `..`, ni `/` ni `\\` ni `-` en tête (graal-api l'exige aussi). */
+/** A path INSIDE the SAS project: relative, without `..`, nor leading `/`, `\\` or `-` (graal-api requires it too). */
 const isProjectPath = (value: string) =>
   value.trim() !== '' &&
   !value.startsWith('/') &&
@@ -148,13 +148,13 @@ const isProjectPath = (value: string) =>
   // eslint-disable-next-line no-control-regex
   !/[\u0000-\u001f\u007f]/u.test(value);
 
-/** `s3://<bucket>/<préfixe>` : la forme que graal-api accepte pour `output` d'un job sas. */
+/** `s3://<bucket>/<prefix>`: the shape graal-api accepts for the `output` of a sas job. */
 const SAS_OUTPUT = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](\/.*)?$/u;
 
 /**
- * Le dépôt git d'un projet SAS. Objet ouvert (`looseObject`) pour VOIR une clé de mot de passe et la refuser
- * en clair plutôt que de l'écarter en silence : un agent ne transporte pas d'identifiant git, il se pose dans
- * la console (graal-api le scelle à l'écriture).
+ * The git repository of a SAS project. Open object (`looseObject`) so as to SEE a password key and refuse it
+ * openly rather than drop it silently: an agent does not carry git credentials, they are set in
+ * the console (graal-api seals them on write).
  */
 const sasRepository = z
   .looseObject({
@@ -174,8 +174,9 @@ const sasRepository = z
   );
 
 /**
- * Job dlt (ADR 0110) : les MÊMES règles que `DltPrograms.check` côté graal-api, dites avant le réseau. Le dépôt suit
- * la règle de sas : aucun identifiant git par MCP (un dépôt privé reçoit son mot de passe dans la console).
+ * dlt job (ADR 0110): the SAME rules as `DltPrograms.check` on the graal-api side, stated before the network.
+ * The repository follows
+ * the sas rule: no git credential through MCP (a private repository receives its password in the console).
  */
 const DLT_PATH = /^(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}$/u;
 const dltJob = z
@@ -237,8 +238,8 @@ const dltJob = z
   );
 
 /**
- * Job dbmate (ADR 0118) : les MÊMES règles que `DbmatePrograms.check` côté graal-api, dites avant le réseau. Même règle
- * de sas que dlt : aucun identifiant git par MCP.
+ * dbmate job (ADR 0118): the SAME rules as `DbmatePrograms.check` on the graal-api side, stated before the
+ * network. Same sas rule as dlt: no git credential through MCP.
  */
 const dbmateJob = z
   .looseObject({
@@ -284,9 +285,9 @@ const dbmateJob = z
   );
 
 /**
- * Job dbt (ADR 0118, #861) : deux modes. Avec `repository`, le projet est cloné par la plateforme et `project_dir` et
- * `profile` sont RELATIFS au dépôt ; sans, `docker_image` livre le projet et `project_dir` est absolu. Même règle de
- * sas : aucun identifiant git par MCP.
+ * dbt job (ADR 0118, #861): two modes. With `repository`, the project is cloned by the platform and
+ * `project_dir` and `profile` are RELATIVE to the repository; without it, `docker_image` delivers the project
+ * and `project_dir` is absolute. Same sas rule: no git credential through MCP.
  */
 const dbtJob = z
   .looseObject({
@@ -332,74 +333,74 @@ const dbtJob = z
       'project_dir). The repository password is never carried by MCP: set it in the console.',
   );
 
-/** Les contrôles d'un job dbt, avant tout appel. */
+/** The checks of a dbt job, before any call. */
 const checkDbtJob = (dbt: z.infer<typeof dbtJob> | undefined) => {
   if (!dbt) {
-    throw new TypeError('Un job dbt demande `dbt` (dépôt git, ou image et project_dir absolu).');
+    throw new TypeError('A dbt job requires `dbt` (git repository, or image and absolute project_dir).');
   }
   const relative = (path: string | undefined) =>
     !path || (!path.startsWith('/') && !path.split('/').includes('..'));
   if (!dbt.repository) {
     if (dbt.project_dir && !dbt.project_dir.startsWith('/')) {
-      throw new TypeError('`dbt.project_dir` : un chemin absolu dans l’image (sans `dbt.repository`).');
+      throw new TypeError('`dbt.project_dir`: an absolute path in the image (without `dbt.repository`).');
     }
     return;
   }
   const secretKey = Object.keys(dbt.repository).find((key) => /pass|secret|token/iu.test(key));
   if (secretKey) {
     throw new TypeError(
-      `\`dbt.repository.${secretKey}\` est refusé par MCP : un agent ne transporte pas d’identifiant git. ` +
-        'Poser le mot de passe du dépôt dans la console (graal-api le scelle), puis relancer sans lui.',
+      `\`dbt.repository.${secretKey}\` is refused by MCP: an agent does not carry git credentials. ` +
+        'Set the repository password in the console (graal-api seals it), then launch again without it.',
     );
   }
   if (!dbt.repository.url.startsWith('https://')) {
-    throw new TypeError('`dbt.repository.url` : une URL https:// (ni ssh, ni git://, ni file).');
+    throw new TypeError('`dbt.repository.url`: an https:// URL (no ssh, git:// or file).');
   }
   if (!relative(dbt.project_dir) || !relative(dbt.profile)) {
     throw new TypeError(
-      '`dbt.project_dir` et `dbt.profile` : relatifs au dépôt, sans « .. », avec `dbt.repository`.',
+      '`dbt.project_dir` and `dbt.profile`: relative to the repository, without "..", with `dbt.repository`.',
     );
   }
 };
 
-/** Les contrôles d'un job dbmate, avant tout appel. */
+/** The checks of a dbmate job, before any call. */
 const checkDbmateJob = (dbmate: z.infer<typeof dbmateJob> | undefined) => {
   if (!dbmate) {
-    throw new TypeError('Un job dbmate demande `dbmate` (dépôt, dossier des migrations).');
+    throw new TypeError('A dbmate job requires `dbmate` (repository, migrations folder).');
   }
   const secretKey = Object.keys(dbmate.repository).find((key) => /pass|secret|token/iu.test(key));
   if (secretKey) {
     throw new TypeError(
-      `\`dbmate.repository.${secretKey}\` est refusé par MCP : un agent ne transporte pas d’identifiant git. ` +
-        'Poser le mot de passe du dépôt dans la console (graal-api le scelle), puis relancer sans lui.',
+      `\`dbmate.repository.${secretKey}\` is refused by MCP: an agent does not carry git credentials. ` +
+        'Set the repository password in the console (graal-api seals it), then launch again without it.',
     );
   }
   if (!dbmate.repository.url.startsWith('https://')) {
-    throw new TypeError('`dbmate.repository.url` : une URL https:// (ni ssh, ni git://, ni file).');
+    throw new TypeError('`dbmate.repository.url`: an https:// URL (no ssh, git:// or file).');
   }
 };
 
-/** Les contrôles d'un job dlt, avant tout appel. */
+/** The checks of a dlt job, before any call. */
 const checkDltJob = (dlt: z.infer<typeof dltJob> | undefined) => {
   if (!dlt) {
-    throw new TypeError('Un job dlt demande `dlt` (dépôt, et un module ou un fichier).');
+    throw new TypeError('A dlt job requires `dlt` (repository, and a module or a file).');
   }
   const secretKey = Object.keys(dlt.repository).find((key) => /pass|secret|token/iu.test(key));
   if (secretKey) {
     throw new TypeError(
-      `\`dlt.repository.${secretKey}\` est refusé par MCP : un agent ne transporte pas d’identifiant git. ` +
-        'Poser le mot de passe du dépôt dans la console (graal-api le scelle), puis relancer sans lui.',
+      `\`dlt.repository.${secretKey}\` is refused by MCP: an agent does not carry git credentials. ` +
+        'Set the repository password in the console (graal-api seals it), then launch again without it.',
     );
   }
   if (!dlt.repository.url.startsWith('https://')) {
-    throw new TypeError('`dlt.repository.url` : une URL https:// (ni ssh, ni git://, ni file).');
+    throw new TypeError('`dlt.repository.url`: an https:// URL (no ssh, git:// or file).');
   }
   if (Boolean(dlt.module) === Boolean(dlt.file)) {
-    throw new TypeError('Un job dlt demande `dlt.module` OU `dlt.file`, un seul des deux.');
+    throw new TypeError('A dlt job requires `dlt.module` OR `dlt.file`, only one of the two.');
   }
 };
 
-/** Les contrôles d'un projet SAS (program, archive_key, repository, output), avant tout appel. */
+/** The checks of a SAS project (program, archive_key, repository, output), before any call. */
 const checkSasProject = (args: {
   lines?: string[] | undefined;
   program?: string | undefined;
@@ -410,46 +411,46 @@ const checkSasProject = (args: {
   const hasLines = Boolean(args.lines && args.lines.some((line) => line.trim() !== ''));
   if (!hasLines && !args.program) {
     throw new TypeError(
-      'Un job sas demande `lines` (le programme SAS) ou `program` (le programme principal du projet).',
+      'A sas job requires `lines` (the SAS program) or `program` (the main program of the project).',
     );
   }
   if (args.program !== undefined && (!isProjectPath(args.program) || !/\.sas$/iu.test(args.program))) {
     throw new TypeError(
-      '`program` : un chemin relatif dans le projet, sans `..` ni `/` initial, qui finit par .sas.',
+      '`program`: a relative path in the project, without `..` or leading `/`, ending in .sas.',
     );
   }
   if (args.archive_key && args.repository) {
     throw new TypeError(
-      '`archive_key` et `repository` s’excluent : un projet vient d’une archive OU d’un dépôt.',
+      '`archive_key` and `repository` are mutually exclusive: a project comes from an archive OR a repository.',
     );
   }
   if (args.repository) {
     const secretKey = Object.keys(args.repository).find((key) => /pass|secret|token/iu.test(key));
     if (secretKey) {
       throw new TypeError(
-        `\`repository.${secretKey}\` est refusé par MCP : un agent ne transporte pas d’identifiant git. ` +
-          'Poser le mot de passe du dépôt dans la console (graal-api le scelle), puis relancer sans lui.',
+        `\`repository.${secretKey}\` is refused by MCP: an agent does not carry git credentials. ` +
+          'Set the repository password in the console (graal-api seals it), then launch again without it.',
       );
     }
     const url = args.repository.url;
     if (typeof url !== 'string' || !url.startsWith('https://')) {
-      throw new TypeError('`repository.url` : une URL https:// (ni ssh, ni git://, ni file).');
+      throw new TypeError('`repository.url`: an https:// URL (no ssh, git:// or file).');
     }
     const path = args.repository.path;
     if (typeof path === 'string' && !isProjectPath(path)) {
-      throw new TypeError('`repository.path` : un sous-dossier relatif, sans `..` ni `/` initial.');
+      throw new TypeError('`repository.path`: a relative subfolder, without `..` or leading `/`.');
     }
   }
   if (args.output !== undefined && (!SAS_OUTPUT.test(args.output) || args.output.split('/').includes('..'))) {
     throw new TypeError(
-      '`output` d’un job sas : s3://<bucket du projet>/<préfixe> (ex. s3://energie-demo/rapports).',
+      '`output` of a sas job: s3://<project bucket>/<prefix> (e.g. s3://energie-demo/reports).',
     );
   }
 };
 
 /**
- * Les fichiers copiés dans le répertoire du run : `code_key` quand il n'est pas l'artefact principal du type
- * (Spark, JVM, KNIME le portent dans leurs options ; sql n'a pas de pod), puis `files`, sans doublon.
+ * The files copied into the run directory: `code_key` when it is not the main artifact of the type
+ * (Spark, JVM, KNIME carry it in their options; sql has no pod), then `files`, without duplicates.
  */
 const jobLibraries = (args: {
   type: string;
@@ -478,7 +479,7 @@ export const uploadCode = defineTool({
       .min(1)
       .max(255)
       .regex(/^[^/\\]+$/, 'filename: a file name, not a path')
-      .describe('File name, extension included (e.g. agregat_grand_est.py).'),
+      .describe('File name, extension included (e.g. aggregate_grand_est.py).'),
     content: z.string().min(1).describe('File content, base64-encoded.'),
     description: z.string().max(500).optional().describe('Why this upload — shown in the notification.'),
   },
@@ -488,9 +489,9 @@ export const uploadCode = defineTool({
     try {
       bytes = Uint8Array.from(Buffer.from(args.content, 'base64'));
     } catch {
-      throw new TypeError('`content` doit être du base64.');
+      throw new TypeError('`content` must be base64.');
     }
-    if (bytes.length === 0) throw new TypeError('`content` est vide une fois décodé.');
+    if (bytes.length === 0) throw new TypeError('`content` is empty once decoded.');
 
     const data = await context.api.upload<unknown>('/libraries', args.filename, bytes, MEDIA.blobmetadata);
     const blobs = Array.isArray(data) ? data : [data];
@@ -498,8 +499,8 @@ export const uploadCode = defineTool({
 
     const notified = await context.notify({
       icon: 'upload',
-      subject: `Code téléversé : ${args.filename}`,
-      body: args.description ?? `${args.filename} (${bytes.length} octets) déposé par un agent MCP.`,
+      subject: `Code uploaded: ${args.filename}`,
+      body: args.description ?? `${args.filename} (${bytes.length} bytes) uploaded by an MCP agent.`,
       vars: {
         action: 'upload_code',
         filename: args.filename,
@@ -516,7 +517,7 @@ export const uploadCode = defineTool({
       notified: notified.delivered,
       notified_users: notified.recipients,
       ...(notified.reason ? { notification_error: notified.reason } : {}),
-      next: 'Passer `code_key` à create_job.',
+      next: 'Pass `code_key` to create_job.',
     };
   },
 });
@@ -584,7 +585,7 @@ export const createJob = defineTool({
       .string()
       .optional()
       .describe(
-        'python, tensorflow, pytorch, mxnet, xgboost: entry module or file (e.g. agregat_grand_est.py). ' +
+        'python, tensorflow, pytorch, mxnet, xgboost: entry module or file (e.g. aggregate_grand_est.py). ' +
           'ray: a .py file shipped with `code_key` (run as `python3 <file>`) or a dotted module (`python3 -m`); ' +
           '`ray.init()` joins the head of the run by itself (RAY_ADDRESS), no address to give.',
       ),
@@ -741,7 +742,7 @@ export const createJob = defineTool({
         sample_rows: z.number().int().min(0).max(100).optional(),
         fail_on_difference: z.boolean().optional(),
         metastore_connection_id: z.string().optional(),
-        // Le HDFS où vivent les fichiers des tables du côté hive: (egress du namenode et des datanodes).
+        // The HDFS where the files of the hive-side tables live: (egress of the namenode and datanodes).
         hdfs_connection_id: z.string().optional(),
       })
       .optional()
@@ -850,22 +851,27 @@ export const createJob = defineTool({
   },
   operations: [
     { method: 'POST', path: '/projects/{projectId}/jobs', operationId: 'createJobForProject' },
-    { method: 'GET', path: '/instance-types', operationId: 'findInstanceTypes', when: 'instance_type omis' },
-    { method: 'GET', path: '/identities', operationId: 'findIdentities', when: 'identity_id omis' },
+    {
+      method: 'GET',
+      path: '/instance-types',
+      operationId: 'findInstanceTypes',
+      when: 'instance_type omitted',
+    },
+    { method: 'GET', path: '/identities', operationId: 'findIdentities', when: 'identity_id omitted' },
     ...NOTIFY_OPERATIONS,
   ],
   async run(context, args) {
     assertProjectAllowed(context.tenant, args.project_id);
     if (args.type === 'python' && !args.module && !args.code_key) {
-      throw new TypeError('Un job python demande `module` (et généralement `code_key`).');
+      throw new TypeError('A python job requires `module` (and usually `code_key`).');
     }
     if (args.type === 'bash' && (!args.lines || args.lines.length === 0)) {
-      throw new TypeError('Un job bash demande `lines`.');
+      throw new TypeError('A bash job requires `lines`.');
     }
     if (args.type === 'sas') {
       checkSasProject(args);
     } else if (args.program || args.archive_key || args.repository) {
-      throw new TypeError('`program`, `archive_key` et `repository` ne valent que pour un job sas.');
+      throw new TypeError('`program`, `archive_key` and `repository` only apply to a sas job.');
     }
     if (
       args.type !== 'sas' &&
@@ -873,119 +879,119 @@ export const createJob = defineTool({
       args.output !== 'file' &&
       args.output !== 'table'
     ) {
-      throw new TypeError('`output` vaut file ou table (job sql) ; s3://… seulement pour un job sas.');
+      throw new TypeError('`output` is file or table (sql job); s3://… only for a sas job.');
     }
     if (args.type === 'lowcode' && !args.definition) {
-      throw new TypeError('Un job lowcode demande `definition` (le DAG exporté par l’éditeur).');
+      throw new TypeError('A lowcode job requires `definition` (the DAG exported by the editor).');
     }
     if (args.type === 'lowcode' && args.mode && !(LOWCODE_MODES as readonly string[]).includes(args.mode)) {
       throw new TypeError('`mode` d’un job lowcode : pyspark, pandas, dask, java, flink ou beam.');
     }
     if (MAIN_LIBRARY_TYPES.has(args.type) && args.type !== 'spark' && !args.code_key) {
       throw new TypeError(
-        `Un job ${args.type} demande \`code_key\` : le jar principal, déposé par \`upload_code\`.`,
+        `A ${args.type} job requires \`code_key\`: the main jar, uploaded by \`upload_code\`.`,
       );
     }
     if (args.type === 'hive' && (!args.lines || args.lines.length === 0)) {
-      throw new TypeError('Un job hive demande `lines` (le script HiveQL).');
+      throw new TypeError('A hive job requires `lines` (the HiveQL script).');
     }
     if (args.type === 'apachesqoop' && !args.command) {
-      throw new TypeError('Un job apachesqoop demande `command` (la ligne Sqoop, sans le mot sqoop).');
+      throw new TypeError('An apachesqoop job requires `command` (the Sqoop line, without the word sqoop).');
     }
     if (args.connection_id && args.type !== 'apachesqoop') {
-      throw new TypeError('`connection_id` ne vaut que pour un job apachesqoop.');
+      throw new TypeError('`connection_id` only applies to an apachesqoop job.');
     }
     if (args.type === 'apachesqoop' && args.command) {
-      // Sqoop clé en main (ADR 0071) : les refus de graal-api (400), dits avant le réseau.
+      // Turnkey Sqoop (ADR 0071): graal-api's refusals (400), stated before the network.
       const present = sqoopConnectionOptionsIn(args.command);
       if (args.connection_id && (present.length > 0 || args.password_env)) {
         throw new TypeError(
-          'Avec `connection_id`, la connexion fournit --connect, --username et le mot de passe : ' +
-            'les retirer de `command` et omettre `password_env`.',
+          'With `connection_id`, the connection provides --connect, --username and the password: ' +
+            'remove them from `command` and omit `password_env`.',
         );
       }
       if (!args.connection_id && !present.includes('--connect')) {
         throw new TypeError(
-          'Un job apachesqoop demande `connection_id` (une connexion du projet) ou --connect dans `command`.',
+          'An apachesqoop job requires `connection_id` (a connection of the project) or --connect in `command`.',
         );
       }
     }
     if (args.type === 'docker' && !args.image) {
-      throw new TypeError('Un job docker demande `image` (depuis un registre autorisé).');
+      throw new TypeError('A docker job requires `image` (from an allowed registry).');
     }
     if (DISTRIBUTED_TYPES.has(args.type) && !args.module) {
-      throw new TypeError(
-        `Un job ${args.type} demande \`module\` (le script d’entraînement, avec \`code_key\`).`,
-      );
+      throw new TypeError(`A ${args.type} job requires \`module\` (the training script, with \`code_key\`).`);
     }
     if (args.gpu && !GPU_TYPES.has(args.type)) {
       throw new TypeError(
-        `\`gpu\` ne vaut que pour tensorflow, pytorch et xgboost (le runtime ${args.type} n’a pas d’image GPU).`,
+        `\`gpu\` only applies to tensorflow, pytorch and xgboost (the ${args.type} runtime has no GPU image).`,
       );
     }
     if (args.type === 'ray' && !args.module) {
       throw new TypeError(
-        'Un job ray demande `module` (un fichier .py livré par `code_key`, ou un module pointé).',
+        'A ray job requires `module` (a .py file delivered by `code_key`, or a dotted module).',
       );
     }
     if (args.package_name && args.type !== 'ray') {
-      throw new TypeError('`package_name` ne vaut que pour un job ray.');
+      throw new TypeError('`package_name` only applies to a ray job.');
     }
     if (args.number_workers !== undefined && args.type !== 'ray') {
       throw new TypeError(
-        '`number_workers` ne vaut que pour un job ray (les entraînements distribués prennent `number_replicas`).',
+        '`number_workers` only applies to a ray job (distributed trainings take `number_replicas`).',
       );
     }
     if (args.type === 'knime' && (!args.code_key || !args.workflow)) {
-      throw new TypeError('Un job knime demande `code_key` (l’archive du workflow) et `workflow`.');
+      throw new TypeError('A knime job requires `code_key` (the workflow archive) and `workflow`.');
     }
     if (args.type === 'airflow' && (!args.code_key || !args.dag_id)) {
-      throw new TypeError('Un job airflow demande `code_key` (le fichier du DAG) et `dag_id`.');
+      throw new TypeError('An airflow job requires `code_key` (the DAG file) and `dag_id`.');
     }
     if (args.type === 'kafka-mirror' && !args.kafka_mirror) {
-      throw new TypeError('Un job kafka-mirror demande `kafka_mirror` (flux source, flux cible, sujets).');
+      throw new TypeError(
+        'A kafka-mirror job requires `kafka_mirror` (source stream, target stream, topics).',
+      );
     }
     if (args.type === 'dlt') {
       checkDltJob(args.dlt);
     } else if (args.dlt) {
-      throw new TypeError('`dlt` ne vaut que pour un job dlt.');
+      throw new TypeError('`dlt` only applies to a dlt job.');
     }
     if (args.type === 'dbmate') {
       checkDbmateJob(args.dbmate);
     } else if (args.dbmate) {
-      throw new TypeError('`dbmate` ne vaut que pour un job dbmate.');
+      throw new TypeError('`dbmate` only applies to a dbmate job.');
     }
     if (args.type === 'dbt') {
       checkDbtJob(args.dbt);
     } else if (args.dbt) {
-      throw new TypeError('`dbt` ne vaut que pour un job dbt.');
+      throw new TypeError('`dbt` only applies to a dbt job.');
     }
     if (args.type === 'compare' && !args.compare) {
-      throw new TypeError('Un job compare demande `compare` (côtés left et right).');
+      throw new TypeError('A compare job requires `compare` (left and right sides).');
     }
     if (args.type === 'iceberg-migration' && !args.iceberg_migration) {
-      throw new TypeError('Un job iceberg-migration demande `iceberg_migration` (métastore et tables).');
+      throw new TypeError('An iceberg-migration job requires `iceberg_migration` (metastore and tables).');
     }
     if (args.iceberg_migration?.action === 'migrate' && args.iceberg_migration.allow_migrate !== true) {
-      throw new TypeError('`migrate` écrit dans le métastore du client : poser `allow_migrate: true`.');
+      throw new TypeError('`migrate` writes to the customer’s metastore: set `allow_migrate: true`.');
     }
     if (args.type === 'hdfs-copy' && !args.hdfs_copy) {
       throw new TypeError(
-        'Un job hdfs-copy demande `hdfs_copy` (connexion hdfs, répertoires, cible s3a://).',
+        'An hdfs-copy job requires `hdfs_copy` (hdfs connection, directories, s3a:// target).',
       );
     }
     if (args.type === 'hadoop-assess' && !Object.values(args.assess_sources ?? {}).some(Boolean)) {
-      throw new TypeError('Un job hadoop-assess demande au moins une source dans `assess_sources`.');
+      throw new TypeError('A hadoop-assess job requires at least one source in `assess_sources`.');
     }
     if (args.type === 'sql') {
       if (!args.datawarehouse_id || !args.statement) {
-        throw new TypeError('Un job sql demande `datawarehouse_id` et `statement`.');
+        throw new TypeError('A sql job requires `datawarehouse_id` and `statement`.');
       }
       if (args.output === 'table' && !args.table) {
-        throw new TypeError('Un job sql vers une table demande `table`.');
+        throw new TypeError('A sql job to a table requires `table`.');
       }
       if (args.mode && !(SQL_TABLE_MODES as readonly string[]).includes(args.mode)) {
-        throw new TypeError('`mode` d’un job sql : create ou replace.');
+        throw new TypeError('`mode` of a sql job: create or replace.');
       }
     }
 
@@ -1009,7 +1015,7 @@ export const createJob = defineTool({
       ...(MAIN_LIBRARY_TYPES.has(args.type) && args.main_class_name
         ? { main_class_name: args.main_class_name }
         : {}),
-      // Spark et les types JVM référencent leur jar principal, les autres runtimes passent par `libraries`.
+      // Spark and the JVM types reference their main jar, the other runtimes go through `libraries`.
       ...(MAIN_LIBRARY_TYPES.has(args.type) && args.code_key
         ? { main_library: fileLibrary(args.code_key) }
         : {}),
@@ -1038,18 +1044,18 @@ export const createJob = defineTool({
       ...(DISTRIBUTED_TYPES.has(args.type) && args.number_replicas !== undefined
         ? { number_replicas: args.number_replicas }
         : {}),
-      // Ray local : un fichier .py part dans `file` (python3 /workspace/<file>), un module pointé dans `module_name`.
+      // Local Ray: a .py file goes into `file` (python3 /workspace/<file>), a dotted module into `module_name`.
       ...(args.type === 'ray' && args.module
         ? args.module.endsWith('.py')
           ? { file: args.module }
           : { module_name: args.module, ...(args.package_name ? { package_name: args.package_name } : {}) }
         : {}),
-      // Ray réparti : au moins 2 workers (en dessous, le backend reste en local, un seul pod).
+      // Distributed Ray: at least 2 workers (below that, the backend stays local, a single pod).
       ...(args.type === 'ray' && args.number_workers !== undefined
         ? { number_workers: args.number_workers }
         : {}),
       ...(args.gpu ? { gpu: true } : {}),
-      // KNIME référence son archive dans ses options, comme Spark son artefact principal.
+      // KNIME references its archive in its options, like Spark its main artifact.
       ...(args.type === 'knime' && args.code_key
         ? { archive: fileLibrary(args.code_key), workflow: args.workflow }
         : {}),
@@ -1057,7 +1063,7 @@ export const createJob = defineTool({
       ...(args.type === 'iceberg-migration' && args.iceberg_migration ? { ...args.iceberg_migration } : {}),
       ...(args.type === 'compare' && args.compare ? { ...args.compare } : {}),
       ...(args.type === 'kafka-mirror' && args.kafka_mirror ? { ...args.kafka_mirror } : {}),
-      // Pipeline dlt (ADR 0110) : le dépôt sans mot de passe (refusé plus haut), le reste tel que le contrat le nomme.
+      // dlt pipeline (ADR 0110): the repository without password (refused above), the rest as the contract names it.
       ...(args.type === 'dlt' && args.dlt
         ? {
             repository: {
@@ -1075,7 +1081,7 @@ export const createJob = defineTool({
             ...(args.dlt.connections ? { connections: args.dlt.connections } : {}),
           }
         : {}),
-      // Migrations dbmate (ADR 0118) : le dépôt sans mot de passe (refusé plus haut).
+      // dbmate migrations (ADR 0118): the repository without password (refused above).
       ...(args.type === 'dbmate' && args.dbmate
         ? {
             repository: {
@@ -1093,7 +1099,7 @@ export const createJob = defineTool({
             ...(args.dbmate.python_path ? { python_path: args.dbmate.python_path } : {}),
           }
         : {}),
-      // dbt (ADR 0118) : mode git (repository sans mot de passe, refusé plus haut) ou mode image.
+      // dbt (ADR 0118): git mode (repository without password, refused above) or image mode.
       ...(args.type === 'dbt' && args.dbt
         ? {
             ...(args.dbt.command ? { command: args.dbt.command } : {}),
@@ -1138,7 +1144,7 @@ export const createJob = defineTool({
             ...(args.window_days !== undefined ? { window_days: args.window_days } : {}),
           }
         : {}),
-      // Un projet SAS : programme principal, archive OU dépôt (sans mot de passe), publication des sorties.
+      // A SAS project: main program, archive OR repository (without password), publication of outputs.
       ...(args.type === 'sas'
         ? {
             ...(args.program ? { program: args.program } : {}),
@@ -1174,7 +1180,7 @@ export const createJob = defineTool({
       name: args.name,
       project_id: args.project_id,
       identity_id: identityId,
-      // Jeton machine : le backend exige un propriétaire explicite (400 MISSING_OWNER sinon).
+      // Machine token: the backend requires an explicit owner (400 MISSING_OWNER otherwise).
       ...(owner ? { owner } : {}),
       ...(args.description ? { description: args.description } : {}),
       ...(args.parameters ? { parameters: args.parameters } : {}),
@@ -1183,7 +1189,7 @@ export const createJob = defineTool({
       ...(jobLibraries(args).length > 0 ? { libraries: jobLibraries(args) } : {}),
       ...(args.secrets ? { secrets: args.secrets } : {}),
       options,
-      // Trace lisible dans la console : c'est ce qui allume le badge « Agent » sur la liste des jobs.
+      // Trace readable in the console: it is what lights the "Agent" badge on the job list.
       labels: { 'graal.systems/created-by': 'agent', 'graal.systems/agent': 'agent-mcp' },
     };
 
@@ -1201,8 +1207,8 @@ export const createJob = defineTool({
       ? { delivered: false, recipients: [] as string[], reason: undefined as string | undefined }
       : await context.notify({
           icon: 'plus',
-          subject: `Job créé : ${data?.name ?? args.name}`,
-          body: `Un agent MCP a créé le job « ${args.name} » (${args.type}) dans le projet ${args.project_id}.`,
+          subject: `Job created: ${data?.name ?? args.name}`,
+          body: `An MCP agent created job "${args.name}" (${args.type}) in project ${args.project_id}.`,
           vars: {
             action: 'create_job',
             project_id: args.project_id,
@@ -1222,7 +1228,7 @@ export const createJob = defineTool({
       notified: notified.delivered,
       notified_users: notified.recipients,
       ...(notified.reason ? { notification_error: notified.reason } : {}),
-      next: 'run_job pour lancer, schedule_job pour planifier.',
+      next: 'run_job to launch, schedule_job to schedule.',
     };
   },
 });
@@ -1290,13 +1296,13 @@ export const runJob = defineTool({
       method: 'GET',
       path: '/infrastructures',
       operationId: 'findInfrastructures',
-      when: 'infrastructure_id et device_id omis',
+      when: 'infrastructure_id and device_id omitted',
     },
     ...NOTIFY_OPERATIONS,
   ],
   async run(context, args) {
-    // Le backend prend l'infrastructure AVANT le device (`JobManager.createRunForJob`) : les deux
-    // ensemble, le device serait ignoré en silence. Refusé avant le réseau.
+    // The backend takes the infrastructure BEFORE the device (`JobManager.createRunForJob`): with both
+    // together, the device would be silently ignored. Refused before the network.
     if (args.device_id && args.infrastructure_id) {
       throw new TypeError('Pass `infrastructure_id` or `device_id`, not both.');
     }
@@ -1318,11 +1324,11 @@ export const runJob = defineTool({
       idempotencyKey: args.idempotency_key,
       body: {
         job_id: args.job_id,
-        // `name` est OBLIGATOIRE : mesuré le 2026-09-26, `createRunForJob` le lie sans `bindNull`
-        // et le backend répond 500 « Value for parameter name must not be null » quand il manque.
-        // C'est aussi ce que la console affiche dans la liste des exécutions.
-        // Déterministe (pas d'horodatage) : un rejeu après approbation doit porter le MÊME corps, sinon
-        // graal-api compare une autre empreinte (409 APPROVAL_MISMATCH) ; la même clé donne le même nom.
+        // `name` is MANDATORY: measured on 2026-09-26, `createRunForJob` binds it without `bindNull`
+        // and the backend answers 500 "Value for parameter name must not be null" when it is missing.
+        // It is also what the console shows in the list of runs.
+        // Deterministic (no timestamp): a replay after approval must carry the SAME body, otherwise
+        // graal-api compares a different fingerprint (409 APPROVAL_MISMATCH); the same key gives the same name.
         name: args.name ?? `agent-mcp ${args.external_ref ?? args.idempotency_key ?? 'run'}`.slice(0, 200),
         initiator: 'agent-mcp',
         ...(deviceId ? { device_id: deviceId } : { infrastructure_id: infrastructureId }),
@@ -1333,14 +1339,14 @@ export const runJob = defineTool({
       },
     });
 
-    // Rejeu d'une clé déjà servie : le run existe, personne n'a rien lancé — pas de notification.
+    // Replay of a key already served: the run exists, nobody launched anything — no notification.
     const replayed = response?.headers?.get('Idempotent-Replayed') === 'true';
     const notified = replayed
       ? { delivered: false, recipients: [] as string[], reason: undefined as string | undefined }
       : await context.notify({
           icon: 'play',
-          subject: `Exécution lancée : ${args.job_id}`,
-          body: `Un agent MCP a lancé le job ${args.job_id} (run ${data?.id ?? '?'}).`,
+          subject: `Run launched: ${args.job_id}`,
+          body: `An MCP agent launched job ${args.job_id} (run ${data?.id ?? '?'}).`,
           vars: {
             action: 'run_job',
             job_id: args.job_id,
@@ -1359,7 +1365,7 @@ export const runJob = defineTool({
       notified: notified.delivered,
       notified_users: notified.recipients,
       ...(notified.reason ? { notification_error: notified.reason } : {}),
-      next: 'get_run_logs avec wait_seconds: 30 et next_cursor, jusqu’à ended (statut final compris).',
+      next: 'get_run_logs with wait_seconds: 30 and next_cursor, until ended (final status included).',
     };
   },
 });
@@ -1390,14 +1396,14 @@ export const scheduleJob = defineTool({
   },
   operations: scheduleOperations('job'),
   async run(context, args) {
-    // Le cœur (lecture, garde de projet, champs gardés, `add`/`replace`, refus « rien à changer »)
-    // est partagé avec `schedule_workflow` : `planCron` (`orchestration.ts`).
+    // The core (read, project guard, kept fields, `add`/`replace`, "nothing to change" refusal)
+    // is shared with `schedule_workflow`: `planCron` (`orchestration.ts`).
     const planned = await planCron(context, 'job', args.job_id, args);
 
     const notified = await context.notify({
       icon: 'calendar',
-      subject: `Job planifié : ${planned.data?.name ?? planned.before.name ?? args.job_id}`,
-      body: `Un agent MCP a planifié le job ${args.job_id} sur « ${planned.schedule.cron_expression} ».`,
+      subject: `Job scheduled: ${planned.data?.name ?? planned.before.name ?? args.job_id}`,
+      body: `An MCP agent scheduled job ${args.job_id} on "${planned.schedule.cron_expression}".`,
       vars: {
         action: 'schedule_job',
         job_id: args.job_id,
@@ -1421,8 +1427,8 @@ export const scheduleJob = defineTool({
 });
 
 /**
- * ADR 0105, lot H5 : importer une application Oozie (workflow, coordinateur, job.properties) dans un projet. Essai à
- * blanc par défaut ; le rapport nomme ce qui n'est pas traduit, avec sa raison.
+ * ADR 0105, lot H5: import an Oozie application (workflow, coordinator, job.properties) into a project. Dry run
+ * by default; the report names what is not translated, with its reason.
  */
 export const importOozie = defineTool({
   name: 'import_oozie',
@@ -1481,27 +1487,27 @@ export const importOozie = defineTool({
       method: 'GET',
       path: '/identities',
       operationId: 'findIdentities',
-      when: 'dry_run: false sans identity_id',
+      when: 'dry_run: false without identity_id',
     },
     {
       method: 'GET',
       path: '/infrastructures',
       operationId: 'findInfrastructures',
-      when: 'dry_run: false avec un coordinateur, sans infrastructure_id',
+      when: 'dry_run: false with a coordinator, without infrastructure_id',
     },
     ...NOTIFY_OPERATIONS,
   ],
   async run(context, args) {
     if (args.dry_run === false && !args.instance_type) {
       throw new TypeError(
-        'Appliquer un import Oozie demande `instance_type` (le type d’instance des jobs créés).',
+        'Applying an Oozie import requires `instance_type` (the instance type of the created jobs).',
       );
     }
     assertProjectAllowed(context.tenant, args.project_id);
     const { project_id: projectId, ...body } = args;
     if (args.dry_run === false) {
       body.identity_id = await resolveIdentity(context, args.identity_id);
-      // Un workflow planifié nomme où tournent ses runs : graal-api refuse un cron sans cible (2026-11-05).
+      // A scheduled workflow names where its runs execute: graal-api refuses a cron without a target (2026-11-05).
       if (args.coordinator_xml)
         body.infrastructure_id = await resolveInfrastructure(context, args.infrastructure_id);
     }
@@ -1516,8 +1522,8 @@ export const importOozie = defineTool({
     const notified = applied
       ? await context.notify({
           icon: 'workflow',
-          subject: `Import Oozie appliqué : ${String((data?.['workflow'] as { name?: string } | undefined)?.name ?? '')}`,
-          body: `Un agent MCP a importé une application Oozie dans le projet ${projectId}.`,
+          subject: `Oozie import applied: ${String((data?.['workflow'] as { name?: string } | undefined)?.name ?? '')}`,
+          body: `An MCP agent imported an Oozie application into project ${projectId}.`,
           vars: { action: 'import_oozie', project_id: projectId },
           to: await recipientsFor(context.api, projectId),
         })
@@ -1527,35 +1533,35 @@ export const importOozie = defineTool({
       ...(notified ? { notified: notified.delivered, notified_users: notified.recipients } : {}),
       next:
         args.dry_run === false
-          ? 'Le workflow importé se lance avec run_workflow ; relire le rapport « untranslated » avec l’équipe.'
-          : 'Relire « untranslated », puis rappeler avec dry_run: false et instance_type pour appliquer.',
+          ? 'The imported workflow is launched with run_workflow; review the "untranslated" report with the team.'
+          : 'Review "untranslated", then call again with dry_run: false and instance_type to apply.',
     };
   },
 });
 
-/** Les 4 outils d'écriture d'origine (ADR 0012), dans leur ordre historique. */
+/** The 4 original write tools (ADR 0012), in their historical order. */
 export const coreWriteTools = [uploadCode, createJob, runJob, scheduleJob];
 
-/** Toutes les écritures, destructives comprises (celles-ci ne sont enregistrées que sur option). */
+/** All the writes, destructive ones included (those are only registered opt-in). */
 export const writeTools = [
   ...coreWriteTools,
-  // ADR 0105, lot H5 : import d'une application Oozie (essai à blanc par défaut).
+  // ADR 0105, lot H5: import of an Oozie application (dry run by default).
   importOozie,
   ...moreWriteTools,
   ...socialWriteTools,
   ...endpointWriteTools,
   ...mlSessionWriteTools,
   ...orchestrationWriteTools,
-  // Lot L07 (2026-10-10) : déclarer une connexion de données, prévisualiser une étape low-code.
+  // Lot L07 (2026-10-10): declare a data connection, preview a low-code step.
   ...connectionWriteTools,
   ...previewWriteTools,
-  // Chantier P2 « alertes produit » (2026-10-19, ADR 0081 amendée) : les alertes d'un job.
+  // Workstream P2 "product alerts" (2026-10-19, ADR 0081 amended): the alerts of a job.
   ...alertWriteTools,
-  // Couche de gouvernance du catalogue (2026-10-19) : propriétaire, tags, classification, certification, synchronisation.
+  // Catalog governance layer (2026-10-19): owner, tags, classification, certification, synchronization.
   ...catalogWriteTools,
-  // ADR 0102 (2026-11-03) : créer, appliquer par nom, décider d'une étape d'approbation.
+  // ADR 0102 (2026-11-03): create, apply by name, decide on an approval step.
   ...workflowWriteTools,
-  // ADR 0120 (lot 5, 2026-11-14) : créer, mettre à l'échelle, démarrer, arrêter un magasin géré (volumes gardés).
+  // ADR 0120 (lot 5, 2026-11-14): create, scale, start, stop a managed data store (volumes kept).
   ...datastoreWriteTools,
   ...destructiveTools,
   ...mlSessionDestructiveTools,

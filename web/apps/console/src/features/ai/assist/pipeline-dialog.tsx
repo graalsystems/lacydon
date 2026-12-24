@@ -25,7 +25,7 @@ const STATUS_ICON = {
   unverified: CircleHelpIcon,
 } as const;
 
-/** Le DAG rendu est-il chargeable dans le canevas ? Sinon, le refus NOMMÉ de `fromDag`. */
+/** Can the returned DAG be loaded into the canvas? Otherwise, the EXPLICIT refusal from `fromDag`. */
 export function importGenerated(
   dag: Record<string, unknown> | undefined,
 ): { ok: true; nodes: GraalNode[]; edges: Edge[] } | { ok: false; error: DagImportError | Error } {
@@ -37,10 +37,10 @@ export function importGenerated(
 }
 
 /**
- * « Décrire le pipeline » (éditeur low-code) : une description en langage naturel →
- * `POST /graphs/generate` → un DAG du moteur, vérifié par lui (`valid`), refusé (`invalid`) ou non
- * vérifié faute de moteur (`unverified`). Rien n'est remplacé sans l'accord de l'utilisateur :
- * « Charger dans l'éditeur » remplace le canevas (non enregistré : « Enregistrer » reste à faire).
+ * "Describe the pipeline" (low-code editor): a natural-language description →
+ * `POST /graphs/generate` → an engine DAG, checked by it (`valid`), rejected (`invalid`) or not
+ * checked for lack of an engine (`unverified`). Nothing is replaced without the user's consent:
+ * "Load into the editor" replaces the canvas (not saved: "Save" still has to be done).
  */
 export function PipelineDialog({
   open,

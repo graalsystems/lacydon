@@ -13,11 +13,11 @@ import lombok.Data;
 
 import java.io.Serializable;
 
-/** Le corps de {@code POST /streams/{id}/inspect} : sans sujet, la liste des sujets ; avec, ses partitions et ses derniers messages. */
+/** The body of {@code POST /streams/{id}/inspect}: without a topic, the list of topics; with one, its partitions and last messages. */
 @Data
 public class StreamInspectRequest implements Serializable {
-    /** Nom du sujet (topic) ; absent, les sujets sont listés. */
+    /** Topic name; when absent, the topics are listed. */
     private String topic;
-    /** Derniers messages à lire, 1 à 100 (défaut 20). */
+    /** Last messages to read, 1 to 100 (default 20). */
     private Integer limit;
 }

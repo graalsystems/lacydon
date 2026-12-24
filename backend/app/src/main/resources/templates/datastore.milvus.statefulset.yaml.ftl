@@ -7,19 +7,21 @@
  #L%
 -->
 <#import "securitycontext.ftl" as securitycontext>
-<#-- Un magasin GÉRÉ Milvus 2.5 STANDALONE (ADR 0120, lot 8 ; MilvusEngine, KubernetesDataStoreSchedulerAdapter) : UNE réplique
-     (la politique impose max = 1), etcd EMBARQUÉ sur la boucle locale du pod, stockage LOCAL sur le volume `data`, dans le
-     namespace de l'infrastructure FIABLE et privée du locataire, image Harbor `milvusdb/milvus:<version>`.
-     - authentification (authorizationEnabled), mot de passe de root posé au premier démarrage (defaultRootPassword, Secret
-       `${secretName}`) ; conteneur `accounts` (même image, curl) : graal_rw et graal_ro par REST v2 ;
-     - TLS à sens unique (tlsMode 1) sur le certificat AUTO-SIGNÉ du magasin : gRPC ${grpcPort?c} et REST v2 sur ${restPort?c}
-       (port DISTINCT : sur le port partagé, Milvus 2.5 refuse le TLS) ; ${metricsPort?c} (santé, en clair) pour les sondes
-       seulement, hors Service ;
-     - PSA restricted : uid/gid 1000 NON root, toutes capacités retirées, seccomp RuntimeDefault, racine en LECTURE SEULE
-       (emptyDir /tmp) ; groupe SUPPLÉMENTAIRE 0 : l'image officielle ne se lit que par lui (/milvus/lib, /milvus/configs en
-       drwxrwxr--, mesuré le 2026-11-14) ;
-     - volume `data` (/var/lib/milvus : etcd, données), politique `Retain`.
-     Ni ServiceAccount, ni Ingress, ni ConfigMap. Labels et options libres de l'utilisateur NON rendus. -->
+<#-- A MANAGED Milvus 2.5 STANDALONE data store (ADR 0120, lot 8; MilvusEngine,
+ KubernetesDataStoreSchedulerAdapter):
+     ONE replica (the policy imposes max = 1), etcd EMBEDDED on the pod's loopback, LOCAL storage on the
+     `data` volume, in the namespace of the tenant's TRUSTED and private infrastructure, Harbor image
+     `milvusdb/milvus:<version>`.
+     - authentication (authorizationEnabled), root password set at first start-up (defaultRootPassword, Secret
+       `${secretName}`); `accounts` container (same image, curl): graal_rw and graal_ro via REST v2;
+     - one-way TLS (tlsMode 1) on the data store's SELF-SIGNED certificate: gRPC ${grpcPort?c} and REST v2 on
+       ${restPort?c} (SEPARATE port: on the shared port, Milvus 2.5 refuses TLS); ${metricsPort?c} (health,
+       in clear text) for probes only, outside the Service;
+     - PSA restricted: uid/gid 1000 NON-root, all capabilities dropped, seccomp RuntimeDefault, READ-ONLY root
+       (emptyDir /tmp); SUPPLEMENTARY group 0: the official image is only readable through it (/milvus/lib,
+       /milvus/configs in drwxrwxr--, measured on 2026-11-14);
+     - `data` volume (/var/lib/milvus: etcd, data), `Retain` policy.
+     No ServiceAccount, no Ingress, no ConfigMap. The user's labels and free options NOT rendered. -->
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -46,8 +48,8 @@ spec:
   template:
     metadata:
       annotations:
-        # Le conteneur des journaux de GET /datastores/{id}/logs : le moteur, pas `accounts` (graal-api le NOMME d'après
-        # cette annotation, KubernetesDataStoreSchedulerAdapter.logContainer ; l'apiserver ne la lit pas).
+        # The log container of GET /datastores/{id}/logs: the engine, not `accounts` (graal-api NAMES it from
+        # this annotation, KubernetesDataStoreSchedulerAdapter.logContainer; the apiserver does not read it).
         kubectl.kubernetes.io/default-container: milvus
       labels:
         tenant_id: "${tenant.id?json_string}"
@@ -76,7 +78,7 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 1Gi
-        <#-- 288 = 0440 ; le kubelet rend les fichiers root:fsGroup, lisibles par le moteur (uid 1000, groupe 1000). -->
+        <#-- 288 = 0440; the kubelet renders the files root:fsGroup, readable by the engine (uid 1000, group 1000). -->
         - name: tls
           secret:
             secretName: ${tlsSecretName}

@@ -20,7 +20,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** F9.8 (ADR 0053) : les variables OTEL_* d'un run. */
+/** F9.8 (ADR 0053): a run's OTEL_* variables. */
 class RunTelemetryTest {
 
     private static Tenant tenant() {
@@ -43,7 +43,7 @@ class RunTelemetryTest {
     }
 
     @Test
-    @DisplayName("sans collecteur des runs : exportateurs à none, attributs et traceparent posés")
+    @DisplayName("without a runs collector: exporters set to none, attributes and traceparent set")
     void withoutCollector() {
         Map<String, String> env = RunTelemetry.env(tenant(), job(), run(), "python", List.of(),
                 "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", "");
@@ -55,7 +55,7 @@ class RunTelemetryTest {
     }
 
     @Test
-    @DisplayName("avec collecteur : son adresse ; une clé de l'utilisateur gagne ; une valeur hors format est omise")
+    @DisplayName("with a collector: its address; a user key wins; an ill-formatted value is omitted")
     void withCollectorAndUserOverride() {
         Job job = job();
         job.setProjectId("p,1=x");
@@ -66,7 +66,7 @@ class RunTelemetryTest {
     }
 
     @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("cluster du locataire (contre-revue du 2026-10-24, I) : sans endpoint OTLP interne, exporteurs coupés, attributs gardés")
+    @org.junit.jupiter.api.DisplayName("tenant's cluster (counter-review of 2026-10-24, I): without an internal OTLP endpoint, exporters off, attributes kept")
     void anUntrustedClusterGetsNoInternalExporter() {
         java.util.Map<String, String> env = RunTelemetry.withoutExporter(java.util.Map.of(
                 "OTEL_SERVICE_NAME", "graal-run-bash",

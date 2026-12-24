@@ -4,14 +4,14 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Smokes du provisionnement SCIM d'un locataire (ADR 0121, §6 console) : la section « Provisionnement SCIM » de
- * `/$tenant/identity-providers` (état, URL du locataire, jeton montré UNE fois, rotation confirmée, désarmement, IdP
- * de liaison, consigne Entra), ses refus (501 `feature_disabled`, membre sans `/tenant/admin`), et les marques
- * « SCIM » des membres et des groupes (groupe en lecture seule). Tout passe par MSW (`scim-handlers.ts`, scénarios
- * `graal.mock.scim`).
+ * Smoke tests of a tenant's SCIM provisioning (ADR 0121, §6 console): the "SCIM provisioning" section of
+ * `/$tenant/identity-providers` (state, tenant URL, token shown ONCE, confirmed rotation, disarming, binding
+ * IdP, Entra instructions), its refusals (501 `feature_disabled`, member without `/tenant/admin`), and the
+ * "SCIM" marks of members and groups (read-only group). Everything goes through MSW (`scim-handlers.ts`,
+ * `graal.mock.scim` scenarios).
  *
- * Definition of done : chaque route se rend sans une seule erreur de console (les 4xx/5xx VOULUS du mock sont comptés
- * à part, `expected`) et laisse une capture `scim-*.png` dans `docs/design/routes/`.
+ * Definition of done: every route renders without a single console error (the mock's INTENDED 4xx/5xx are
+ * counted separately, `expected`) and leaves a `scim-*.png` capture in `docs/design/routes/`.
  */
 const SHOTS = resolve(import.meta.dirname, '../../../../docs/design/routes');
 const TENANT = 'energie-demo';
@@ -30,7 +30,7 @@ function watchConsole(page: Page) {
   return { errors, resources };
 }
 
-/** Aucune erreur de console ; `expected` = le nombre de réponses en erreur VOULUES par le scénario. */
+/** No console error; `expected` = the number of error responses INTENDED by the scenario. */
 function clean(watch: ReturnType<typeof watchConsole>, expected = 0) {
   expect(watch.errors).toEqual([]);
   expect(watch.resources).toHaveLength(expected);
@@ -61,15 +61,13 @@ async function scenario(page: Page, values: Record<string, string>) {
   }, values);
 }
 
-/** Un jeton SCIM en clair : préfixe `graal_scim_` puis 43 caractères base64url (256 bits). */
+/** A clear-text SCIM token: `graal_scim_` prefix then 43 base64url characters (256 bits). */
 const TOKEN = /graal_scim_[A-Za-z0-9_-]{43}/u;
 
 test.beforeAll(() => mkdirSync(SHOTS, { recursive: true }));
 
-test.describe('Provisionnement SCIM : section des fournisseurs d’identité (ADR 0121)', () => {
-  test('armé : état, URL du locataire, rotation confirmée (jeton montré une fois), désarmement', async ({
-    page,
-  }) => {
+test.describe('SCIM provisioning: identity providers section (ADR 0121)', () => {
+  test('armed: state, tenant URL, confirmed rotation (token shown once), disarming', async ({ page }) => {
     const watch = watchConsole(page);
     await signIn(page, PROVIDERS);
     const section = page.getByTestId('scim-section');
@@ -80,14 +78,14 @@ test.describe('Provisionnement SCIM : section des fournisseurs d’identité (AD
     await expect(section.getByTestId('scim-entra')).toContainText('objectId → externalId');
     await expect(section.getByTestId('scim-entra')).toContainText('utilisateurs et les groupes affectés');
     expect(await page.locator('body').innerText()).not.toMatch(TOKEN);
-    await shoot(page, 'scim-fournisseurs');
+    await shoot(page, 'scim-suppliers');
 
-    // L'IdP de liaison ne propose pas la fédération AD (400 au backend) : « Aucun » et Entra seulement.
+    // The binding IdP does not offer AD federation (400 from the backend): "None" and Entra only.
     await section.getByTestId('scim-identity-provider').click();
     await expect(page.getByRole('option')).toHaveText(['Aucun', 'Entra ID — energie-demo']);
     await page.keyboard.press('Escape');
 
-    // Rotation : confirmation d'abord, l'ancien cesse aussitôt.
+    // Rotation: confirmation first, the old one stops immediately.
     await section.getByTestId('scim-rotate').click();
     await expect(page.getByTestId('scim-rotate-dialog')).toContainText('cesse AUSSITÔT');
     await page.getByTestId('scim-rotate-dialog-confirm').click();
@@ -95,24 +93,24 @@ test.describe('Provisionnement SCIM : section des fournisseurs d’identité (AD
     await expect(secret).toHaveText(TOKEN);
     const token = (await secret.textContent()) ?? '';
     await expect(section.getByTestId('scim-token-last4')).toHaveText(`••••${token.slice(-4)}`);
-    await shoot(page, 'scim-jeton-une-fois');
+    await shoot(page, 'scim-token-once');
 
     await page.getByTestId('scim-token-done').click();
     await expect(page.getByTestId('scim-token-secret')).toHaveCount(0);
     expect(await page.locator('body').innerText()).not.toContain(token);
 
-    // Désarmer : confirmation, puis « Non armé » ; les comptes provisionnés restent.
+    // Disarm: confirmation, then "Not armed"; provisioned accounts remain.
     await section.getByTestId('scim-disarm').click();
     await expect(page.getByTestId('scim-disarm-dialog')).toContainText('restent');
     await page.getByTestId('scim-disarm-dialog-confirm').click();
     await expect(section.getByTestId('scim-state')).toHaveText('Non armé');
     await expect(section.getByTestId('scim-disarm')).toHaveCount(0);
     await expect(section.getByTestId('scim-identity-provider-none')).toBeVisible();
-    await shoot(page, 'scim-desarme');
+    await shoot(page, 'scim-disarmed');
     clean(watch);
   });
 
-  test('non armé : créer le jeton sans confirmation, puis lier l’IdP Entra', async ({ page }) => {
+  test('not armed: create the token without confirmation, then bind the Entra IdP', async ({ page }) => {
     await scenario(page, { 'graal.mock.scim': 'disarmed' });
     const watch = watchConsole(page);
     await signIn(page, PROVIDERS);
@@ -130,18 +128,18 @@ test.describe('Provisionnement SCIM : section des fournisseurs d’identité (AD
     clean(watch);
   });
 
-  test('501 `feature_disabled` : « désactivé sur cette installation »', async ({ page }) => {
+  test('501 `feature_disabled`: “disabled on this installation”', async ({ page }) => {
     await scenario(page, { 'graal.mock.scim': 'off' });
     const watch = watchConsole(page);
     await signIn(page, PROVIDERS);
     await expect(page.getByTestId('scim-disabled')).toContainText('désactivé sur cette installation');
     await expect(page.getByTestId('scim-rotate')).toHaveCount(0);
-    await shoot(page, 'scim-coupe');
+    await shoot(page, 'scim-cut');
     clean(watch, 1);
   });
 
-  test('membre sans `/tenant/admin` : la section n’existe pas', async ({ page }) => {
-    await scenario(page, { 'graal.mock.sans-admin': '1' });
+  test('member without `/tenant/admin`: the section does not exist', async ({ page }) => {
+    await scenario(page, { 'graal.mock.no-admin': '1' });
     const watch = watchConsole(page);
     await signIn(page, PROVIDERS);
     await expect(page.getByTestId('identity-providers-list')).toContainText('Entra ID');
@@ -150,8 +148,8 @@ test.describe('Provisionnement SCIM : section des fournisseurs d’identité (AD
   });
 });
 
-test.describe('Marques SCIM : membres et groupes provisionnés (ADR 0121)', () => {
-  test('badge « SCIM » sur Inès et sur « Analystes Énergie », groupe en lecture seule', async ({ page }) => {
+test.describe('SCIM marks: provisioned members and groups (ADR 0121)', () => {
+  test('“SCIM” badge on Inès and on “Energy Analysts”, read-only group', async ({ page }) => {
     const watch = watchConsole(page);
     await signIn(page, `/${TENANT}/members`);
     await expect(page.getByTestId('member-scim-usr_ines_moreau')).toHaveText('SCIM');
@@ -159,15 +157,15 @@ test.describe('Marques SCIM : membres et groupes provisionnés (ADR 0121)', () =
     await page.waitForURL((url) => url.pathname === `/${TENANT}/members/usr_ines_moreau`);
     await expect(page.getByTestId('member-summary-scim')).toBeVisible();
     await expect(page.getByTestId('member-external-id')).toHaveText('9b2e4f60-3c1d-4a8e-b7f5-2d6c8e0a1f34');
-    await shoot(page, 'scim-membre');
+    await shoot(page, 'scim-member');
 
     await page.goto(`/${TENANT}/groups`);
     await expect(page.getByTestId('group-scim-grp_entra_analystes')).toHaveText('SCIM');
-    await page.getByRole('link', { name: 'Analystes Énergie' }).click();
+    await page.getByRole('link', { name: 'Energy Analysts' }).click();
     await page.waitForURL((url) => url.pathname === `/${TENANT}/groups/grp_entra_analystes`);
     await expect(page.getByTestId('group-scim-note')).toContainText('Microsoft Entra ID');
     await expect(page.getByTestId('group-delete')).toHaveCount(0);
-    await shoot(page, 'scim-groupe');
+    await shoot(page, 'scim-group');
     clean(watch);
   });
 });

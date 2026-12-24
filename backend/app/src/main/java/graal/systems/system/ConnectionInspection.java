@@ -18,9 +18,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * F1.8 (lot L07) : ce qu'il y a derrière une connexion. Sans {@code object} : la liste des objets
- * (tables et vues d'une base, entrées d'un dossier). Avec : le schéma inféré de l'objet et un
- * aperçu de ses premières lignes ({@code limit}, 100 au plus).
+ * F1.8 (lot L07): what there is behind a connection. Without {@code object}: the list of objects
+ * (tables and views of a database, entries of a folder). With it: the inferred schema of the object and a
+ * preview of its first rows ({@code limit}, 100 at most).
  */
 @Data
 public class ConnectionInspection implements Serializable {
@@ -38,7 +38,7 @@ public class ConnectionInspection implements Serializable {
     @AllArgsConstructor
     public static class Entry implements Serializable {
         private String name;
-        /** {@code table}, {@code view}, {@code file}, {@code directory}, {@code database} (métastore Hive, ADR 0106). */
+        /** {@code table}, {@code view}, {@code file}, {@code directory}, {@code database} (Hive metastore, ADR 0106). */
         private String kind;
         private Long size;
     }

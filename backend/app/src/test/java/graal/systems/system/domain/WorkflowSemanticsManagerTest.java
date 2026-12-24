@@ -46,9 +46,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Lot L2 (2026-10-21) côté gestionnaire : le plafond {@code max_active_runs} (409), les paramètres du run (400),
- * la validation à l'écriture (400) et le rejeu d'un run terminé (droit AVANT validation, 409 si pas terminé,
- * étapes réussies reprises).
+ * Lot L2 (2026-10-21) manager side: the {@code max_active_runs} cap (409), run parameters (400),
+ * validation on write (400) and replay of a finished run (permission BEFORE validation, 409 if not finished,
+ * succeeded steps reused).
  */
 class WorkflowSemanticsManagerTest {
 
@@ -74,12 +74,12 @@ class WorkflowSemanticsManagerTest {
         Mockito.when(this.rbac.hasAnyPermissions(any(Tenant.class), anyList())).thenReturn(Mono.just(true));
         this.wf = workflow(job("a"), job("b", "a"));
         this.wf.setId("wf-1");
-        this.wf.setProjectId("projet-1");
+        this.wf.setProjectId("project-1");
         Project project = new Project();
-        project.setId("projet-1");
+        project.setId("project-1");
         Mockito.when(this.workflows.findWorkflowById(any(), eq("wf-1"))).thenReturn(Mono.just(this.wf));
         Mockito.when(infrastructures.findInfrastructureById(any(), eq("infra-1"))).thenReturn(Mono.just(new Infrastructure()));
-        Mockito.when(projects.findProjectById(any(), eq("projet-1"))).thenReturn(Mono.just(project));
+        Mockito.when(projects.findProjectById(any(), eq("project-1"))).thenReturn(Mono.just(project));
         Mockito.when(this.workflows.createRunForWorkflow(any(), any(), any())).thenAnswer(i -> {
             WorkflowRun created = i.getArgument(2);
             created.setId("wr-new");
@@ -92,7 +92,7 @@ class WorkflowSemanticsManagerTest {
         Mockito.when(jobs.findJobByJobId(any(), anyString())).thenAnswer(i -> {
             graal.systems.system.Job job = new graal.systems.system.Job();
             job.setId(i.getArgument(1));
-            job.setProjectId("projet-1");
+            job.setProjectId("project-1");
             return Mono.just(job);
         });
         graal.systems.system.port.ProjectManagerInputPort projectManager = Mockito.mock(graal.systems.system.port.ProjectManagerInputPort.class);
@@ -118,8 +118,8 @@ class WorkflowSemanticsManagerTest {
     }
 
     @Test
-    @DisplayName("max_active_runs atteint : 409 workflow_concurrency, aucun run créé ; en dessous : le run part")
-    void plafond() {
+    @DisplayName("max_active_runs reached: 409 workflow_concurrency, no run created; below: the run starts")
+    void cap() {
         this.wf.setMaxActiveRuns(2);
         Mockito.when(this.workflows.countActiveRuns(any(), eq("wf-1"))).thenReturn(Mono.just(2L));
         StepVerifier.create(asSystem(this.manager.createRunForWorkflow(new Tenant(), "wf-1", run())))
@@ -135,17 +135,17 @@ class WorkflowSemanticsManagerTest {
     }
 
     @Test
-    @DisplayName("sans max_active_runs : illimité, le compte n'est même pas lu")
-    void illimite() {
+    @DisplayName("without max_active_runs: unlimited, the count is not even read")
+    void unlimited() {
         StepVerifier.create(asSystem(this.manager.createRunForWorkflow(new Tenant(), "wf-1", run()))).expectNextCount(1).verifyComplete();
         Mockito.verify(this.workflows, Mockito.never()).countActiveRuns(any(), anyString());
     }
 
     @Test
-    @DisplayName("paramètres de run invalides : 400 WORKFLOW_INVALID, aucun run créé")
-    void parametresInvalides() {
+    @DisplayName("invalid run parameters: 400 WORKFLOW_INVALID, no run created")
+    void invalidParameters() {
         WorkflowRun run = run();
-        run.setParameters(List.of("sans-egal"));
+        run.setParameters(List.of("without-equals"));
         StepVerifier.create(asSystem(this.manager.createRunForWorkflow(new Tenant(), "wf-1", run)))
                 .expectErrorSatisfies(e -> assertRefusal(e, "WORKFLOW_INVALID"))
                 .verify();
@@ -153,23 +153,23 @@ class WorkflowSemanticsManagerTest {
     }
 
     @Test
-    @DisplayName("écriture : timeout_seconds hors bornes ou max_active_runs < 1 → 400 WORKFLOW_INVALID, rien n'est écrit")
-    void ecritureBornee() {
+    @DisplayName("write: timeout_seconds out of bounds or max_active_runs < 1 → 400 WORKFLOW_INVALID, nothing is written")
+    void boundedWrite() {
         Workflow old = workflow(job("a"));
         old.setId("wf-1");
-        old.setProjectId("projet-1");
-        Workflow hors = workflow(job("a"));
-        ((graal.systems.system.JobTask) hors.getTasks().getFirst()).setTimeoutSeconds(86401);
-        StepVerifier.create(asSystem(this.manager.updateWorkflow(new Tenant(), old, hors)))
+        old.setProjectId("project-1");
+        Workflow outside = workflow(job("a"));
+        ((graal.systems.system.JobTask) outside.getTasks().getFirst()).setTimeoutSeconds(86401);
+        StepVerifier.create(asSystem(this.manager.updateWorkflow(new Tenant(), old, outside)))
                 .expectErrorSatisfies(e -> assertRefusal(e, "WORKFLOW_INVALID")).verify();
-        Workflow plafond = workflow(job("a"));
-        plafond.setMaxActiveRuns(0);
-        StepVerifier.create(asSystem(this.manager.updateWorkflow(new Tenant(), old, plafond)))
+        Workflow cap = workflow(job("a"));
+        cap.setMaxActiveRuns(0);
+        StepVerifier.create(asSystem(this.manager.updateWorkflow(new Tenant(), old, cap)))
                 .expectErrorSatisfies(e -> assertRefusal(e, "WORKFLOW_INVALID")).verify();
         Mockito.verify(this.workflows, Mockito.never()).updateWorkflow(any(), any());
-        Workflow createHors = workflow(job("a"));
-        ((graal.systems.system.JobTask) createHors.getTasks().getFirst()).setTimeoutSeconds(0);
-        StepVerifier.create(asSystem(this.manager.createWorkflow(new Tenant(), new Project(), createHors)))
+        Workflow createOutside = workflow(job("a"));
+        ((graal.systems.system.JobTask) createOutside.getTasks().getFirst()).setTimeoutSeconds(0);
+        StepVerifier.create(asSystem(this.manager.createWorkflow(new Tenant(), new Project(), createOutside)))
                 .expectErrorSatisfies(e -> assertRefusal(e, "WORKFLOW_INVALID")).verify();
     }
 
@@ -193,7 +193,7 @@ class WorkflowSemanticsManagerTest {
     }
 
     @Test
-    @DisplayName("rerun d'un run terminé : nouveau run, rerun_of, paramètres repris ; les étapes réussies sont reprises, les autres non")
+    @DisplayName("rerun of a finished run: new run, rerun_of, parameters taken over; successful steps are taken over, the others not")
     void rerun() {
         origin("failed");
         Mockito.when(this.steps.findSteps("wr-old")).thenReturn(Flux.just(
@@ -214,19 +214,19 @@ class WorkflowSemanticsManagerTest {
                 .verifyComplete();
         ArgumentCaptor<WorkflowRunStep> reserved = ArgumentCaptor.forClass(WorkflowRunStep.class);
         Mockito.verify(this.steps).reserve(reserved.capture());
-        assertThat(reserved.getValue().workflowRunId()).as("repris dans le NOUVEAU run").isEqualTo("wr-new");
+        assertThat(reserved.getValue().workflowRunId()).as("taken over into the NEW run").isEqualTo("wr-new");
         assertThat(reserved.getValue().taskName()).isEqualTo("a");
         assertThat(reserved.getValue().status()).isEqualTo(WorkflowRunStep.SUCCEEDED);
         assertThat(reserved.getValue().jobRunId()).isEqualTo("run-a");
-        // Les étapes sont reprises AVANT que le run ne soit confié à l'ordonnanceur (qui le passe running).
+        // The steps are reused BEFORE the run is handed to the scheduler (which moves it to running).
         var order = Mockito.inOrder(this.steps, this.scheduler);
         order.verify(this.steps).reserve(any());
         order.verify(this.scheduler).run(any(), any(), any());
     }
 
     @Test
-    @DisplayName("rerun d'un run PAS terminé : 409 workflow_run_not_finished, rien n'est créé")
-    void rerunPasTermine() {
+    @DisplayName("rerun of an UNFINISHED run: 409 workflow_run_not_finished, nothing is created")
+    void rerunNotFinished() {
         origin("running");
         StepVerifier.create(asSystem(this.manager.rerunWorkflowRun(new Tenant(), "wf-1", "wr-old")))
                 .expectErrorSatisfies(e -> {
@@ -238,9 +238,9 @@ class WorkflowSemanticsManagerTest {
     }
 
     @Test
-    @DisplayName("rerun : le droit de lancer est contrôlé AVANT le run d'origine (un refus ne révèle ni 404 ni 409)")
+    @DisplayName("rerun: the permission to launch is checked BEFORE the original run (a refusal reveals neither 404 nor 409)")
     @SuppressWarnings("unchecked")
-    void rerunDroitAvantValidation() {
+    void rerunPermissionBeforeValidation() {
         origin("running");
         Mockito.when(this.rbac.doIfAnyPermissions(any(Tenant.class), anyList(), any(Mono.class)))
                 .thenReturn(Mono.error(graal.systems.core.SharedErrorCodes.UNAUTHORIZED.wrapAsException("/run/create")));
@@ -250,12 +250,12 @@ class WorkflowSemanticsManagerTest {
         Mockito.verify(this.workflows, Mockito.never()).createRunForWorkflow(any(), any(), any());
         ArgumentCaptor<List<Scope>> scopes = ArgumentCaptor.forClass(List.class);
         Mockito.verify(this.rbac).doIfAnyPermissions(any(Tenant.class), scopes.capture(), any(Mono.class));
-        assertThat(scopes.getValue()).extracting(Scope::toString).anyMatch(x -> x.contains("projet-1")).anyMatch(x -> x.contains("wf-1"));
+        assertThat(scopes.getValue()).extracting(Scope::toString).anyMatch(x -> x.contains("project-1")).anyMatch(x -> x.contains("wf-1"));
     }
 
     @Test
-    @DisplayName("rerun d'un run inconnu : 404 (NothingWrittenException RUN_NOT_FOUND)")
-    void rerunInconnu() {
+    @DisplayName("rerun of an unknown run: 404 (NothingWrittenException RUN_NOT_FOUND)")
+    void rerunUnknown() {
         Mockito.when(this.workflows.findRunByWorkflowIdAndRunId(any(), eq("wf-1"), eq("absent"))).thenReturn(Mono.empty());
         StepVerifier.create(asSystem(this.manager.rerunWorkflowRun(new Tenant(), "wf-1", "absent")))
                 .expectError(graal.systems.core.NothingWrittenException.class)
@@ -263,9 +263,9 @@ class WorkflowSemanticsManagerTest {
     }
 
     /**
-     * Un faux adaptateur à transaction : {@code lockRunAdmission} prend un verrou (un par workflow) que seule la FIN
-     * de l'appel (le COMMIT / ROLLBACK de la vraie transaction) relâche ; {@code countActiveRuns} est lent exprès
-     * (la fenêtre de la course) ; l'insertion incrémente le compte.
+     * A fake adapter with a transaction: {@code lockRunAdmission} takes a lock (one per workflow) that only the END
+     * of the call (the COMMIT / ROLLBACK of the real transaction) releases; {@code countActiveRuns} is slow on
+     * purpose (the race window); insertion increments the count.
      */
     private AtomicInteger transactionalFake(boolean lockWorks) {
         AtomicInteger active = new AtomicInteger();
@@ -293,7 +293,7 @@ class WorkflowSemanticsManagerTest {
 
     private java.util.function.Consumer<AtomicBoolean> release;
 
-    /** Un appel « dans sa transaction » : le verrou n'est relâché qu'à la fin, succès, refus ou annulation. */
+    /** A call "inside its transaction": the lock is only released at the end, success, refusal or cancellation. */
     private <T> Mono<T> inTransaction(Mono<T> call) {
         return Mono.defer(() -> {
             AtomicBoolean held = new AtomicBoolean();
@@ -321,30 +321,30 @@ class WorkflowSemanticsManagerTest {
         long refused = outcomes.stream().filter(o -> o instanceof ConflictException
                 && "workflow_concurrency".equals(((InternalException) o).getError().getCode())).count();
         if (lockWorks) {
-            assertThat(accepted).as("au plus max_active_runs acceptés").isEqualTo(max);
-            assertThat(refused).as("les autres en 409 workflow_concurrency").isEqualTo(n - max);
+            assertThat(accepted).as("at most max_active_runs accepted").isEqualTo(max);
+            assertThat(refused).as("the others with 409 workflow_concurrency").isEqualTo(n - max);
             assertThat(active.get()).isEqualTo(max);
         } else {
-            // Témoin négatif : sans verrou, la course est réelle (sinon le test ne prouverait rien).
-            assertThat(accepted).as("sans verrou, le plafond est dépassé").isGreaterThan(max);
+            // Negative control: without a lock, the race is real (otherwise the test would prove nothing).
+            assertThat(accepted).as("without a lock, the cap is exceeded").isGreaterThan(max);
         }
     }
 
     @Test
-    @DisplayName("N lancements simultanés : au plus max_active_runs acceptés, les autres en 409 (verrou d'admission)")
-    void lancementsConcurrents() {
+    @DisplayName("N simultaneous launches: at most max_active_runs accepted, the others with 409 (admission lock)")
+    void concurrentLaunches() {
         launchConcurrently(16, 3, false, transactionalFake(true), true);
     }
 
     @Test
-    @DisplayName("N rejeux simultanés d'un run terminé : au plus max_active_runs acceptés, les autres en 409")
-    void rejeuxConcurrents() {
+    @DisplayName("N simultaneous replays of a finished run: at most max_active_runs accepted, the others with 409")
+    void concurrentReplays() {
         launchConcurrently(16, 3, true, transactionalFake(true), true);
     }
 
     @Test
-    @DisplayName("témoin : sans verrou d'admission, le même scénario dépasse le plafond (la course existe)")
-    void temoinSansVerrou() {
+    @DisplayName("control: without the admission lock, the same scenario exceeds the cap (the race exists)")
+    void controlWithoutLock() {
         launchConcurrently(16, 3, false, transactionalFake(false), false);
     }
 }

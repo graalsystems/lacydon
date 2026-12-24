@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Démarre un nœud Kafka KRaft avec les scripts de l'image amont (/etc/kafka/docker/run),
-# qui traduisent les variables KAFKA_* en server.properties.
+# Starts a Kafka KRaft node with the scripts of the upstream image (/etc/kafka/docker/run),
+# which translate the KAFKA_* variables into server.properties.
 #
-# - Configuration finale écrite dans /tmp/kafka/config (cible du lien /opt/kafka/config) :
-#   aucune écriture hors de /tmp, compatible readOnlyRootFilesystem.
-# - StatefulSet (orchestrateur-runs.md §4.4) : si KAFKA_NODE_ID n'est pas posé et que
-#   POD_NAME l'est (API descendante, §2.6), l'identifiant du nœud est l'ordinal du pod.
-# - Sans aucune variable : nœud unique broker+contrôleur, PLAINTEXT sur localhost:9092,
-#   contrôleur sur 9093, données dans /tmp/kraft-combined-logs (défauts amont).
+# - Final configuration written to /tmp/kafka/config (target of the /opt/kafka/config link):
+#   no write outside /tmp, compatible with readOnlyRootFilesystem.
+# - StatefulSet (run-orchestrator.md §4.4): if KAFKA_NODE_ID is not set and
+#   POD_NAME is (downward API, §2.6), the node identifier is the pod ordinal.
+# - Without any variable: single broker+controller node, PLAINTEXT on localhost:9092,
+#   controller on 9093, data in /tmp/kraft-combined-logs (upstream defaults).
 set -euo pipefail
 
 mkdir -p /tmp/kafka/config

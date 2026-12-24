@@ -83,7 +83,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * and patches the REAL KDC (image {@code runtime-images/kdc}) through the real adapter —
  * <ol>
  *   <li>a person created in the realm has its principal IN THE KDC before any {@code kinit} of hers and before any
- *       certificate: an AS-REQ without pre-authentication answers « pre-authentication required », not « client not found »
+ *       certificate: an AS-REQ without pre-authentication answers "pre-authentication required", not "client not found"
  *       (the principal exists, and in {@code +requires_preauth});</li>
  *   <li>the first certificate ({@code me/certificate}, the {@code graal kinit} path) makes no rollout, and its PKINIT
  *       {@code kinit} gives a TGT then a service ticket;</li>
@@ -91,7 +91,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *       certificate is refused (client not found);</li>
  *   <li>reactivated: put back, the same name, {@code kinit} again;</li>
  *   <li>during every grouped patch, a TGS loop with a TGT of a run issued BEFORE: 0 refused;</li>
- *   <li>revue de DK1 (2026-12-06) : the {@code proxyId} of a USER — its own AS-REQ relayed to the REAL KDC (KRB-ERROR 25,
+ *   <li>DK1 review (2026-12-06): the {@code proxyId} of a USER — its own AS-REQ relayed to the REAL KDC (KRB-ERROR 25,
  *       the principal exists), the AS-REQ of ANOTHER name by it: the uniform 404, the KDC never asked; revoked, its
  *       {@code proxyId} (the former one and the renewed one) → 404;</li>
  *   <li>the administrator's DELETE of a principal ALREADY revoked by the directory: the person unlocked, the round does
@@ -110,7 +110,7 @@ class ManagedKdcUserSyncK3dLiveTest {
 
     private final List<User> users = new CopyOnWriteArrayList<>();
     private final List<String> patches = new CopyOnWriteArrayList<>();
-    /** Revue de DK1 : the next patch of the Deployment is refused (an apiserver that fails). */
+    /** DK1 review: the next patch of the Deployment is refused (an apiserver that fails). */
     private final java.util.concurrent.atomic.AtomicBoolean refusePatch = new java.util.concurrent.atomic.AtomicBoolean();
     /** The port-forward to the CURRENT pod of the KDC: the relay of graal-api, from this JVM. */
     private final java.util.concurrent.atomic.AtomicReference<LocalPortForward> forward = new java.util.concurrent.atomic.AtomicReference<>();
@@ -126,7 +126,7 @@ class ManagedKdcUserSyncK3dLiveTest {
     }
 
     @Test
-    @DisplayName("k3d DK1 : principal présent AVANT tout kinit, premier certificat sans rollout, désactivation → retiré et AS-REQ refusé, réactivation → rétabli, un patch par tour, 0 TGS refusé")
+    @DisplayName("k3d DK1: principal present BEFORE any kinit, first certificate without rollout, deactivation → removed and AS-REQ refused, reactivation → restored, one patch per cycle, 0 TGS refused")
     @SuppressWarnings("unchecked")
     void principalsFollowThePersonsOnK3d() throws Exception {
         String namespace = env("GRAAL_TEST_K3D_KDC_NAMESPACE");
@@ -155,8 +155,8 @@ class ManagedKdcUserSyncK3dLiveTest {
             KubernetesManagedKdcSchedulerAdapter adapter = Mockito.spy(real);
             Mockito.doAnswer(inv -> {
                 if (this.refusePatch.getAndSet(false)) {
-                    log.info("k3d DK1 : patch du Deployment REFUSÉ (simulé)");
-                    return Mono.error(new IllegalStateException("apiserver muet (simulé)"));
+                    log.info("k3d DK1: Deployment patch REFUSED (simulated)");
+                    return Mono.error(new IllegalStateException("silent apiserver (simulated)"));
                 }
                 List<ManagedKdcPrincipal> list = inv.getArgument(2);
                 this.patches.add(KubernetesManagedKdcSchedulerAdapter.principals(inv.getArgument(1), list));
@@ -194,7 +194,7 @@ class ManagedKdcUserSyncK3dLiveTest {
             Mockito.when(tenants.findTenantById(tenant.getId())).thenReturn(Mono.just(tenant));
             UserRepositoryAdapter directory = Mockito.mock(UserRepositoryAdapter.class);
             Mockito.when(directory.findUsers(ArgumentMatchers.any())).thenAnswer(inv -> Flux.fromIterable(new ArrayList<>(this.users)));
-            // Revue de DK1 : the names come from the Keycloak accounts (here: the same user names as the records).
+            // DK1 review: the names come from the Keycloak accounts (here: the same user names as the records).
             KerberosUserDirectoryAdapter accounts = new KerberosUserDirectoryAdapter() {
                 @Override
                 public Mono<java.util.Set<String>> missingUsers(Tenant t, java.util.Collection<String> subjects) {
@@ -235,10 +235,10 @@ class ManagedKdcUserSyncK3dLiveTest {
                 boolean ready = adapter.awaitPrincipals(tenant, kdc, List.of(runPrincipal, servicePrincipal), Duration.ofMinutes(3))
                         .block(Duration.ofMinutes(4));
                 if (!ready) {
-                    log.error("k3d DK1 : KDC pas prêt : {}", ManagedKdcK3dLiveTest.diagnose(namespace, name));
+                    log.error("k3d DK1: KDC not ready: {}", ManagedKdcK3dLiveTest.diagnose(namespace, name));
                 }
                 assertThat(ready).isTrue();
-                log.info("k3d DK1 : KDC {} prêt (PKINIT) en {} s", name, Duration.between(start, Instant.now()).toSeconds());
+                log.info("k3d DK1: KDC {} ready (PKINIT) in {} s", name, Duration.between(start, Instant.now()).toSeconds());
                 client = ManagedKdcK3dLiveTest.clientPod(admin, runNamespace, "kdc-dk1-run", Map.of("tenant_id", tenant.getId(), "graal.systems/run-id", "dk1"),
                         host, Map.of("KT_RUN", b64(KdcKeys.keytab(root, REALM, run, 1)), "KT_SVC1", b64(KdcKeys.keytab(root, REALM, SERVICE, 1)),
                                 "KT_SVC2", b64(KdcKeys.keytab(root, REALM, SERVICE, 2)), "KT_FOREIGN", b64(KdcKeys.keytab(root, REALM, SERVICE, 3))));
@@ -248,51 +248,51 @@ class ManagedKdcUserSyncK3dLiveTest {
                 assertThat(exec(admin, runNamespace, client, kinit).output()).contains("KINIT_OK");
                 String sso = writeSsoFiles(admin, runNamespace, client, host, new KdcPkinit(root));
 
-                // Les personnes « créées dans le realm » : alice, bob, Éloïse — aucune n'a encore de principal.
+                // The persons "created in the realm": alice, bob, Éloïse — none has a principal yet.
                 User alice = user("sub-alice", "alice");
                 User bob = user("sub-bob", "Bob.Martin");
                 user("sub-eloise", "Éloïse.Roux");
                 for (String principal : List.of("alice", "bob.martin", "eloise.roux")) {
-                    assertThat(asReq(admin, runNamespace, client, principal)).as(principal + " avant le tour").contains("not found in Kerberos database");
+                    assertThat(asReq(admin, runNamespace, client, principal)).as(principal + " before the cycle").contains("not found in Kerberos database");
                 }
 
-                // 1. Le tour : trois créations, UN patch, 0 TGS refusé pendant le rollout.
+                // 1. The round: three creations, ONE patch, 0 TGS refused during the rollout.
                 String counts = tgsWhile(admin, runNamespace, client, run, () -> manager.syncDirectoryUsers().block(Duration.ofSeconds(60)),
-                        () -> served(adapter, repository, tenant, kdc), "tour DK1 : 3 personnes créées d'avance");
+                        () -> served(adapter, repository, tenant, kdc), "DK1 cycle: 3 people created in advance");
                 assertThat(counts).doesNotContain("ko");
-                assertThat(this.patches).as("un seul patch pour le tour").hasSize(1);
+                assertThat(this.patches).as("a single patch for the pass").hasSize(1);
                 assertThat(this.patches.getFirst()).contains("alice:1:sso").contains("bob.martin:1:sso").contains("eloise.roux:1:sso");
                 for (String principal : List.of("alice", "bob.martin", "eloise.roux")) {
                     String answer = asReq(admin, runNamespace, client, principal);
-                    log.info("k3d DK1 : AS-REQ sans pré-authentification pour {} AVANT tout kinit : {}", principal, lastLines(answer));
-                    assertThat(answer).as(principal + " : présent dans le KDC avant tout kinit").doesNotContain("not found in Kerberos database");
+                    log.info("k3d DK1: AS-REQ without pre-authentication for {} BEFORE any kinit: {}", principal, lastLines(answer));
+                    assertThat(answer).as(principal + ": present in the KDC before any kinit").doesNotContain("not found in Kerberos database");
                 }
 
-                // 2. Le premier certificat (chemin de graal kinit) : aucun rollout, puis TGT et ticket de service.
+                // 2. The first certificate (graal kinit path): no rollout, then TGT and service ticket.
                 String certificate = certificate(manager, tenant, alice, KEYS);
-                assertThat(this.patches).as("le premier graal kinit ne fait plus de rollout").hasSize(1);
+                assertThat(this.patches).as("the first graal kinit no longer triggers a rollout").hasSize(1);
                 Exec first = pkinit(admin, runNamespace, client, sso, "alice", certificate, KEYS);
                 assertThat(first.exit()).as(first.output()).isZero();
                 assertThat(first.output()).contains("Default principal: alice@" + REALM).contains(SERVICE + "@" + REALM + ": kvno = 1");
-                log.info("k3d DK1 : premier certificat sans rollout → TGT alice@{} puis ticket de service", REALM);
+                log.info("k3d DK1: first certificate without rollout → TGT alice@{} then service ticket", REALM);
 
-                // 3. Deux désactivations dans le même tour : UN patch, retirés du KDC, AS-REQ PKINIT refusé.
+                // 3. Two deactivations in the same round: ONE patch, removed from the KDC, PKINIT AS-REQ refused.
                 alice.setLocked(true);
                 bob.setLocked(true);
                 counts = tgsWhile(admin, runNamespace, client, run, () -> manager.syncDirectoryUsers().block(Duration.ofSeconds(60)),
-                        () -> served(adapter, repository, tenant, kdc), "tour DK1 : 2 personnes désactivées");
+                        () -> served(adapter, repository, tenant, kdc), "DK1 cycle: 2 people deactivated");
                 assertThat(counts).doesNotContain("ko");
                 assertThat(this.patches).hasSize(2);
                 assertThat(this.patches.getLast()).doesNotContain("alice:").doesNotContain("bob.martin:").contains("eloise.roux:1:sso");
                 String forged = issueDirectly(new KdcPkinit(root), "alice", KEYS);
                 Exec refused = pkinit(admin, runNamespace, client, sso, "alice", forged, KEYS);
-                log.info("k3d DK1 : alice désactivée, AS-REQ PKINIT avec un certificat VALIDE : {}", lastLines(refused.output()));
+                log.info("k3d DK1: alice deactivated, PKINIT AS-REQ with a VALID certificate: {}", lastLines(refused.output()));
                 assertThat(refused.exit()).isNotZero();
                 assertThat(refused.output()).contains("not found in Kerberos database");
                 Exec oldTgt = exec(admin, runNamespace, client, "KRB5_CONFIG=" + sso + " KRB5CCNAME=FILE:/tmp/cc-alice timeout 10 kvno "
                         + SERVICE + "@" + REALM + " 2>&1; echo exit=$?");
-                log.info("k3d DK1 : TGT d'alice émis AVANT la désactivation, nouveau ticket de service demandé après : {}", lastLines(oldTgt.output()));
-                // Revue de DK1, MESURE (point 7) : a service ticket that is NOT in alice's cache (the run principal, never asked by
+                log.info("k3d DK1: alice's TGT issued BEFORE the deactivation, new service ticket requested after: {}", lastLines(oldTgt.output()));
+                // DK1 review, MEASUREMENT (point 7): a service ticket that is NOT in alice's cache (the run principal, never asked by
                 // her), so a real TGS-REQ reaches the NEW pod (rollout over), whose database no longer has alice. The KDC log says
                 // whether it issued.
                 Exec cache = exec(admin, runNamespace, client, "KRB5_CONFIG=" + sso + " KRB5CCNAME=FILE:/tmp/cc-alice klist 2>&1");
@@ -300,88 +300,88 @@ class ManagedKdcUserSyncK3dLiveTest {
                         + run + "@" + REALM + " 2>&1; echo exit=$?");
                 String kdcLog = ManagedKdcK3dLiveTest.diagnose(namespace, name);
                 String tgsLine = kdcLog.lines().filter(l -> l.contains("TGS_REQ") && l.contains("alice@") && l.contains(run))
-                        .reduce((a, b) -> b).orElse("(aucune ligne TGS_REQ d'alice pour " + run + " au journal lu)");
-                log.info("k3d revue DK1 : MESURE MIT 1.21 — TGT d'alice émis AVANT sa révocation, après le rollout (nouveau pod, alice absente "
-                        + "de sa base), TGS-REQ d'un service JAMAIS demandé ({}) : {} ; cache : {} ; journal du KDC : {}", run,
+                        .reduce((a, b) -> b).orElse("(no TGS_REQ line from alice for " + run + " in the log read)");
+                log.info("k3d DK1 review: MIT 1.21 MEASUREMENT — alice's TGT issued BEFORE her revocation, after the rollout (new pod, alice absent "
+                        + "from its database), TGS-REQ for a service NEVER requested ({}): {}; cache: {}; KDC log: {}", run,
                         lastLines(fresh.output()), lastLines(cache.output()), tgsLine);
 
-                // 4. Réactivation : rétablie, même nom, certificat puis TGT.
+                // 4. Reactivation: restored, same name, certificate then TGT.
                 alice.setLocked(false);
                 bob.setLocked(false);
                 counts = tgsWhile(admin, runNamespace, client, run, () -> manager.syncDirectoryUsers().block(Duration.ofSeconds(60)),
-                        () -> served(adapter, repository, tenant, kdc), "tour DK1 : 2 personnes réactivées");
+                        () -> served(adapter, repository, tenant, kdc), "DK1 cycle: 2 people reactivated");
                 assertThat(counts).doesNotContain("ko");
                 assertThat(this.patches).hasSize(3);
                 assertThat(this.patches.getLast()).contains("alice:1:sso").contains("bob.martin:1:sso");
                 String again = certificate(manager, tenant, alice, KEYS);
-                assertThat(this.patches).as("rétablie par le tour : le certificat ne patche pas").hasSize(3);
+                assertThat(this.patches).as("restored by the cycle: the certificate does not patch").hasSize(3);
                 Exec back = pkinit(admin, runNamespace, client, sso, "alice", again, KEYS);
                 assertThat(back.exit()).as(back.output()).isZero();
                 assertThat(back.output()).contains("Default principal: alice@" + REALM);
-                log.info("k3d DK1 : réactivée → TGT alice@{} de nouveau ; patchs du Deployment : {}", REALM, this.patches.size());
+                log.info("k3d DK1: reactivated → TGT alice@{} again; Deployment patches: {}", REALM, this.patches.size());
 
-                // 5. Revue de DK1 : le proxyId PAR UTILISATEUR, contre le VRAI KDC (relais de graal-api, TCP).
+                // 5. DK1 review: the PER-USER proxyId, against the REAL KDC (graal-api relay, TCP).
                 openForward(admin, namespace, name);
                 String aliceProxy = repository.bySubject("sub-alice").getProxyId();
                 assertThat(aliceProxy).matches("^[0-9a-f]{32}$");
                 int own = krbError(relayed(manager, aliceProxy, "alice"));
-                log.info("k3d revue DK1 : proxyId d'alice + AS-REQ d'alice → relayé, KRB-ERROR {} du KDC (25 = PREAUTH_REQUIRED)", own);
+                log.info("k3d DK1 review: alice's proxyId + alice's AS-REQ → relayed, KRB-ERROR {} from the KDC (25 = PREAUTH_REQUIRED)", own);
                 assertThat(own).isEqualTo(25);
-                for (String other : List.of("bob.martin", "eloise.roux", "personne-" + UUID.randomUUID().toString().substring(0, 6))) {
-                    assertThat(relayCode(manager, aliceProxy, other)).as("AS-REQ de " + other + " par le proxyId d'alice").isEqualTo("KERBEROS_KDC_PROXY_NOT_FOUND");
+                for (String other : List.of("bob.martin", "eloise.roux", "person-" + UUID.randomUUID().toString().substring(0, 6))) {
+                    assertThat(relayCode(manager, aliceProxy, other)).as("AS-REQ from " + other + " with alice's proxyId").isEqualTo("KERBEROS_KDC_PROXY_NOT_FOUND");
                 }
                 // The same AS-REQs straight to the KDC (no relay): it would have told them apart.
                 int bobDirect = krbError(KdcProxyMessage.decodeReply(KdcProxyMessage.encodeReply(tcp.exchange("127.0.0.1",
                         this.forward.get().getLocalPort(), KdcProxyMessage.encodeAsReq("bob.martin", REALM)).block(Duration.ofSeconds(15)))));
                 int unknownDirect = krbError(KdcProxyMessage.decodeReply(KdcProxyMessage.encodeReply(tcp.exchange("127.0.0.1",
-                        this.forward.get().getLocalPort(), KdcProxyMessage.encodeAsReq("personne-x", REALM)).block(Duration.ofSeconds(15)))));
-                log.info("k3d revue DK1 : sans relais, le KDC distingue bob.martin (KRB-ERROR {}) d'un inconnu (KRB-ERROR {}) : l'oracle que le relais ferme",
+                        this.forward.get().getLocalPort(), KdcProxyMessage.encodeAsReq("person-x", REALM)).block(Duration.ofSeconds(15)))));
+                log.info("k3d DK1 review: without the relay, the KDC distinguishes bob.martin (KRB-ERROR {}) from an unknown user (KRB-ERROR {}): the oracle that the relay closes",
                         bobDirect, unknownDirect);
                 assertThat(bobDirect).isEqualTo(25);
                 assertThat(unknownDirect).isEqualTo(6);
 
-                // 6. Revue de DK1 (bloquant) : DELETE de l'administrateur d'un principal déjà révoqué par l'annuaire.
+                // 6. DK1 review (blocking): the administrator's DELETE of a principal already revoked by the directory.
                 alice.setLocked(true);
                 counts = tgsWhile(admin, runNamespace, client, run, () -> manager.syncDirectoryUsers().block(Duration.ofSeconds(60)),
-                        () -> served(adapter, repository, tenant, kdc), "revue DK1 : alice désactivée");
+                        () -> served(adapter, repository, tenant, kdc), "DK1 review: alice deactivated");
                 assertThat(counts).doesNotContain("ko");
                 String revokedProxy = repository.bySubject("sub-alice").getProxyId();
                 assertThat(revokedProxy).isNotEqualTo(aliceProxy);
-                assertThat(relayCode(manager, aliceProxy, "alice")).as("ANCIEN proxyId d'alice après révocation").isEqualTo("KERBEROS_KDC_PROXY_NOT_FOUND");
-                assertThat(relayCode(manager, revokedProxy, "alice")).as("proxyId renouvelé, principal révoqué").isEqualTo("KERBEROS_KDC_PROXY_NOT_FOUND");
+                assertThat(relayCode(manager, aliceProxy, "alice")).as("alice's OLD proxyId after revocation").isEqualTo("KERBEROS_KDC_PROXY_NOT_FOUND");
+                assertThat(relayCode(manager, revokedProxy, "alice")).as("proxyId renewed, principal revoked").isEqualTo("KERBEROS_KDC_PROXY_NOT_FOUND");
                 String aliceId = repository.bySubject("sub-alice").getId();
                 assertThat(manager.deletePrincipal(tenant, aliceId).block(Duration.ofSeconds(30))).isTrue();
                 assertThat(repository.bySubject("sub-alice").getRetiredReason()).isEqualTo(ManagedKdcPrincipal.REVOKED_BY_ADMIN);
                 int before = this.patches.size();
                 alice.setLocked(false);
                 manager.syncDirectoryUsers().block(Duration.ofSeconds(60));
-                assertThat(this.patches).as("déverrouillée : aucun rétablissement, aucun patch").hasSize(before);
+                assertThat(this.patches).as("unlocked: no restoration, no patch").hasSize(before);
                 Exec stillRefused = pkinit(admin, runNamespace, client, sso, "alice", issueDirectly(new KdcPkinit(root), "alice", KEYS), KEYS);
-                log.info("k3d revue DK1 : révoquée par l'administrateur puis déverrouillée, AS-REQ PKINIT : {}", lastLines(stillRefused.output()));
+                log.info("k3d DK1 review: revoked by the administrator then unlocked, PKINIT AS-REQ: {}", lastLines(stillRefused.output()));
                 assertThat(stillRefused.exit()).isNotZero();
                 assertThat(stillRefused.output()).contains("not found in Kerberos database");
 
-                // 7. Revue de DK1 : patch raté, puis changement de leader → la liste est repoussée.
+                // 7. DK1 review: missed patch, then leader change → the list is pushed again.
                 bob.setLocked(true);
                 this.refusePatch.set(true);
                 int beforeRefused = this.patches.size();
                 manager.syncDirectoryUsers().block(Duration.ofSeconds(60));
-                assertThat(this.patches).as("patch refusé").hasSize(beforeRefused);
-                assertThat(repository.kdc(tenant.getId()).getPrincipalsPendingSince()).as("liste à pousser, en base").isNotNull();
+                assertThat(this.patches).as("patch refused").hasSize(beforeRefused);
+                assertThat(repository.kdc(tenant.getId()).getPrincipalsPendingSince()).as("list to push, in the database").isNotNull();
                 String bobServed = asReq(admin, runNamespace, client, "bob.martin");
-                log.info("k3d revue DK1 : bob révoqué en base, patch refusé : le KDC le sert ENCORE (AS-REQ : {})", lastLines(bobServed));
+                log.info("k3d DK1 review: bob revoked in the database, patch refused: the KDC STILL serves him (AS-REQ: {})", lastLines(bobServed));
                 assertThat(bobServed).doesNotContain("not found in Kerberos database");
                 ManagedKdcManager next = leader.get();
                 counts = tgsWhile(admin, runNamespace, client, run, () -> next.syncDirectoryUsers().block(Duration.ofSeconds(60)),
-                        () -> served(adapter, repository, tenant, kdc), "revue DK1 : nouveau leader, liste repoussée");
+                        () -> served(adapter, repository, tenant, kdc), "DK1 review: new leader, list pushed again");
                 assertThat(counts).doesNotContain("ko");
                 assertThat(this.patches).hasSize(beforeRefused + 1);
                 assertThat(this.patches.getLast()).doesNotContain("bob.martin:");
                 assertThat(repository.kdc(tenant.getId()).getPrincipalsPendingSince()).isNull();
                 String bobGone = asReq(admin, runNamespace, client, "bob.martin");
-                log.info("k3d revue DK1 : nouveau leader : bob retiré du KDC (AS-REQ : {})", lastLines(bobGone));
+                log.info("k3d DK1 review: new leader: bob removed from the KDC (AS-REQ: {})", lastLines(bobGone));
                 assertThat(bobGone).contains("not found in Kerberos database");
-                log.info("k3d DK1 + revue : patchs du Deployment sur tout le banc : {}", this.patches.size());
+                log.info("k3d DK1 + review: Deployment patches across the whole test bench: {}", this.patches.size());
             } finally {
                 LocalPortForward open = this.forward.getAndSet(null);
                 if (open != null) {
@@ -392,7 +392,7 @@ class ManagedKdcUserSyncK3dLiveTest {
                 }
                 adapter.delete(tenant, kdc).block(Duration.ofMinutes(1));
                 ManagedKdcK3dLiveTest.awaitGone(admin, namespace, name);
-                log.info("k3d DK1 : démontage : plus aucun objet {} dans {}", name, namespace);
+                log.info("k3d DK1: teardown: no {} object left in {}", name, namespace);
             }
         }
     }
@@ -408,7 +408,7 @@ class ManagedKdcUserSyncK3dLiveTest {
                         && p.getStatus().getConditions().stream().anyMatch(c -> "Ready".equals(c.getType()) && "True".equals(c.getStatus())))
                 .map(p -> p.getMetadata().getName()).findFirst().orElseThrow();
         this.forward.set(admin.pods().inNamespace(namespace).withName(pod).portForward(8888));
-        log.info("k3d revue DK1 : port-forward vers {} ({})", pod, this.forward.get().getLocalPort());
+        log.info("k3d DK1 review: port-forward to {} ({})", pod, this.forward.get().getLocalPort());
     }
 
     /** The relay of the manager (anonymous), an AS-REQ for {@code name}; the Kerberos reply. */
@@ -418,7 +418,7 @@ class ManagedKdcUserSyncK3dLiveTest {
         return KdcProxyMessage.decodeReply(reply);
     }
 
-    /** The code of the relay's refusal for an AS-REQ of {@code name} by {@code proxyId}, or « relayed ». */
+    /** The code of the relay's refusal for an AS-REQ of {@code name} by {@code proxyId}, or "relayed". */
     private static String relayCode(ManagedKdcManager manager, String proxyId, String name) {
         try {
             relayed(manager, proxyId, name);
@@ -486,8 +486,8 @@ class ManagedKdcUserSyncK3dLiveTest {
     }
 
     /**
-     * An AS-REQ WITHOUT pre-authentication for {@code principal} (kinit with no password on its input): « not found in
-     * Kerberos database » when the KDC has no such principal; otherwise the KDC asks for pre-authentication (the principal
+     * An AS-REQ WITHOUT pre-authentication for {@code principal} (kinit with no password on its input): "not found in
+     * Kerberos database" when the KDC has no such principal; otherwise the KDC asks for pre-authentication (the principal
      * exists, {@code +requires_preauth}) and kinit fails on the missing password or method.
      */
     private static String asReq(KubernetesClient admin, String namespace, String pod, String principal) throws Exception {
@@ -541,7 +541,7 @@ class ManagedKdcUserSyncK3dLiveTest {
         long seconds = Duration.between(patched, Instant.now()).toSeconds();
         TimeUnit.SECONDS.sleep(10);
         String counts = exec(admin, namespace, pod, "sort " + logFile + " | uniq -c").output().replace('\n', ' ').trim();
-        log.info("k3d DK1 : {} : tour {} ; rollout prêt en {} s ; TGS pendant le rollout avec le TGT d'avant : {}", what, result, seconds, counts);
+        log.info("k3d DK1: {}: cycle {}; rollout ready in {} s; TGS during the rollout with the earlier TGT: {}", what, result, seconds, counts);
         assertThat(counts).as(what).contains("ok");
         return counts;
     }

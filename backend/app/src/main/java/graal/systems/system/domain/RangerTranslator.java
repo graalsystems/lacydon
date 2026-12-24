@@ -21,22 +21,23 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * L'import Ranger (ADR 0105, lot H9), PUR : l'export JSON des politiques d'Apache Ranger ({@code {"policies": [...]}},
- * format de {@code /service/plugins/policies/exportJson}) devient des PROPOSITIONS d'affectations graal — jamais
- * appliquées d'office : un administrateur les relit et les pose par {@code POST /assignments}.
+ * The Ranger import (ADR 0105, lot H9), PURE: the JSON export of Apache Ranger policies ({@code {"policies":
+ * [...]}},
+ * format of {@code /service/plugins/policies/exportJson}) becomes PROPOSALS of graal assignments — never
+ * applied automatically: an administrator reviews them and sets them through {@code POST /assignments}.
  *
  * <ul>
- *   <li>HDFS : un chemin → rôle de bucket ({@code read}/{@code execute} : lecteur ; {@code write} : contributeur),
- *       ressource = le chemin, à rapprocher du bucket où H3 l'a copié ;</li>
- *   <li>Hive, Trino, Presto, Impala : base et table → rôle de catalogue ({@code select}/{@code read} : lecteur ;
- *       écritures et DDL : contributeur ; {@code delegateAdmin} : propriétaire) ;</li>
- *   <li>non traduit, avec sa raison : politique désactivée, refus et exceptions (graal n'a pas de refus), filtres de
- *       lignes et masques (droits par colonne de Trino, F5.12), droits par colonne, rôles Ranger, autres services.</li>
+ *   <li>HDFS: a path → bucket role ({@code read}/{@code execute}: reader; {@code write}: contributor),
+ *       resource = the path, to be reconciled with the bucket where H3 copied it;</li>
+ *   <li>Hive, Trino, Presto, Impala: database and table → catalog role ({@code select}/{@code read}: reader;
+ *       writes and DDL: contributor; {@code delegateAdmin}: owner);</li>
+ *   <li>not translated, with its reason: disabled policy, denies and exceptions (graal has no deny), row filters
+ *       and masks (Trino column permissions, F5.12), column permissions, Ranger roles, other services.</li>
  * </ul>
  */
 public final class RangerTranslator {
 
-    /** Au-delà, l'export est refusé (400) : une instance Ranger réelle se découpe par service. */
+    /** Beyond that, the export is refused (400): a real Ranger instance is split by service. */
     public static final int MAX_POLICIES = 5000;
 
     private static final Set<String> SQL_SERVICES = Set.of("hive", "trino", "presto", "impala");
@@ -46,14 +47,14 @@ public final class RangerTranslator {
     private RangerTranslator() {
     }
 
-    /** Le rapport : {@code policies}, {@code proposals} (sans doublon), {@code untranslated}. */
+    /** The report: {@code policies}, {@code proposals} (without duplicates), {@code untranslated}. */
     public static Map<String, Object> translate(JsonNode export) {
         JsonNode policies = export == null ? null : export.isArray() ? export : export.path("policies");
         if (policies == null || !policies.isArray()) {
-            throw new IllegalArgumentException("policies : l'export JSON de Ranger ({\"policies\": [...]}) est attendu");
+            throw new IllegalArgumentException("policies: the Ranger JSON export ({\"policies\": [...]}) is expected");
         }
         if (policies.size() > MAX_POLICIES) {
-            throw new IllegalArgumentException("policies : " + policies.size() + " politiques, " + MAX_POLICIES + " au plus par import");
+            throw new IllegalArgumentException("policies: " + policies.size() + " policies, at most " + MAX_POLICIES + " per import");
         }
         Map<String, Map<String, Object>> proposals = new LinkedHashMap<>();
         List<Map<String, Object>> untranslated = new ArrayList<>();
@@ -62,21 +63,21 @@ public final class RangerTranslator {
             String service = text(policy, "service");
             String type = text(policy, "serviceType").toLowerCase(Locale.ROOT);
             if (policy.has("isEnabled") && !policy.path("isEnabled").asBoolean(true)) {
-                untranslated.add(skip(name, service, "politique désactivée"));
+                untranslated.add(skip(name, service, "policy disabled"));
                 continue;
             }
             int policyType = policy.path("policyType").asInt(0);
             if (policyType == 1 || nonEmpty(policy, "dataMaskPolicyItems")) {
-                untranslated.add(skip(name, service, "masque de colonne : droits par colonne de Trino, à reprendre à la main (F5.12)"));
+                untranslated.add(skip(name, service, "column mask: Trino column-level permissions, to be redone by hand (F5.12)"));
                 continue;
             }
             if (policyType == 2 || nonEmpty(policy, "rowFilterPolicyItems")) {
-                untranslated.add(skip(name, service, "filtre de lignes : à reprendre à la main (F5.12)"));
+                untranslated.add(skip(name, service, "row filter: to be redone by hand (F5.12)"));
                 continue;
             }
             for (String deny : List.of("denyPolicyItems", "allowExceptions", "denyExceptions")) {
                 if (nonEmpty(policy, deny)) {
-                    untranslated.add(skip(name, service, deny + " : graal n'a pas de refus explicite, les autres éléments sont proposés"));
+                    untranslated.add(skip(name, service, deny + ": graal has no explicit deny, the other items are proposed"));
                 }
             }
             String resourceType;
@@ -88,14 +89,14 @@ public final class RangerTranslator {
             } else if (SQL_SERVICES.contains(type)) {
                 List<String> columns = values(resources, "column");
                 if (!columns.isEmpty() && !columns.equals(List.of("*"))) {
-                    untranslated.add(skip(name, service, "droits par colonne (" + String.join(",", columns)
-                            + ") : à reprendre à la main (F5.12)"));
+                    untranslated.add(skip(name, service, "column-level permissions (" + String.join(",", columns)
+                            + "): to be redone by hand (F5.12)"));
                     continue;
                 }
                 resourceType = "catalog";
                 resource = String.join(",", values(resources, "database")) + "." + String.join(",", values(resources, "table"));
             } else {
-                untranslated.add(skip(name, service, "service « " + type + " » sans équivalent graal (HDFS, Hive, Trino, Presto, Impala traduits)"));
+                untranslated.add(skip(name, service, "service '" + type + "' has no graal equivalent (HDFS, Hive, Trino, Presto, Impala are translated)"));
                 continue;
             }
             for (JsonNode item : policy.path("policyItems")) {
@@ -116,7 +117,7 @@ public final class RangerTranslator {
                     add(proposals, name, service, "group", group, role, resourceType, resource, accesses);
                 }
                 for (String rangerRole : strings(item.path("roles"))) {
-                    untranslated.add(skip(name, service, "rôle Ranger « " + rangerRole + " » : créer le groupe graal équivalent, puis réimporter"));
+                    untranslated.add(skip(name, service, "Ranger role '" + rangerRole + "': create the equivalent graal group, then import again"));
                 }
             }
         }

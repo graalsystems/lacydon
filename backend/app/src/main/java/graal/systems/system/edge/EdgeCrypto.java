@@ -29,22 +29,22 @@ import java.util.Base64;
 import java.util.HexFormat;
 
 /**
- * Les primitives du protocole edge v1 (devices/protocole-v1.md §3 et §5) : ECDSA P-256/SHA-256 en DER,
- * {@code kid} = 16 premiers caractères hex du SHA-256 de la clé publique (SubjectPublicKeyInfo DER).
+ * The primitives of edge protocol v1 (devices/protocol-v1.md §3 and §5): ECDSA P-256/SHA-256 in DER,
+ * {@code kid} = first 16 hex characters of the SHA-256 of the public key (SubjectPublicKeyInfo DER).
  *
- * <p>Le {@code kid} est calculé sur la forme CANONIQUE de la clé (courbe NOMMÉE secp256r1, point non
- * compressé) : c'est celle qu'écrit la bibliothèque {@code cryptography} de l'agent, et une clé
- * BouncyCastle peut s'encoder avec des paramètres explicites — un autre DER, donc un autre {@code kid}.</p>
+ * <p>The {@code kid} is computed on the CANONICAL form of the key (NAMED curve secp256r1, uncompressed
+ * point): that is what the agent's {@code cryptography} library writes, and a BouncyCastle
+ * key can be encoded with explicit parameters — another DER, hence another {@code kid}.</p>
  */
 public final class EdgeCrypto {
 
-    /** {@code GRAAL-EDGE-MQTT-V1} : le préfixe signé du jeton broker (§5). */
+    /** {@code GRAAL-EDGE-MQTT-V1}: the signed prefix of the broker token (§5). */
     public static final String TOKEN_SIGNED_PREFIX = "GRAAL-EDGE-MQTT-V1";
 
     private EdgeCrypto() {
     }
 
-    /** La clé est-elle une clé EC sur P-256 ? */
+    /** Is the key an EC key on P-256? */
     public static boolean isP256(PublicKey key) {
         try {
             canonicalSpki(key);
@@ -55,10 +55,10 @@ public final class EdgeCrypto {
     }
 
     /**
-     * Le SubjectPublicKeyInfo DER canonique d'une clé P-256 : {@code id-ecPublicKey}, courbe nommée
-     * {@code secp256r1}, point non compressé.
+     * The canonical SubjectPublicKeyInfo DER of a P-256 key: {@code id-ecPublicKey}, named curve
+     * {@code secp256r1}, uncompressed point.
      *
-     * @throws IllegalArgumentException une clé qui n'est pas une clé EC P-256
+     * @throws IllegalArgumentException a key that is not an EC P-256 key
      */
     public static byte[] canonicalSpki(PublicKey key) {
         if (!(key instanceof ECPublicKey ec)) {
@@ -93,7 +93,10 @@ public final class EdgeCrypto {
         System.arraycopy(raw, start, out, offset + 32 - length, length);
     }
 
-    /** Une SubjectPublicKeyInfo qui désigne EXPLICITEMENT la courbe nommée secp256r1 (refus d'une courbe à paramètres explicites). */
+    /**
+     * A SubjectPublicKeyInfo that EXPLICITLY designates the named curve secp256r1 (refusal of a curve with
+     * explicit parameters).
+     */
     public static boolean isNamedP256(SubjectPublicKeyInfo info) {
         if (info == null || !X9ObjectIdentifiers.id_ecPublicKey.equals(info.getAlgorithm().getAlgorithm())) {
             return false;
@@ -102,17 +105,17 @@ public final class EdgeCrypto {
                 && SECObjectIdentifiers.secp256r1.equals(curve);
     }
 
-    /** La clé publique Java d'un DER SubjectPublicKeyInfo (BouncyCastle privé, comme les devices de l'ADR 0027). */
+    /** The Java public key of a DER SubjectPublicKeyInfo (private BouncyCastle, like the devices of ADR 0027). */
     public static PublicKey publicKey(byte[] spki) throws GeneralSecurityException {
         return KeyFactory.getInstance(CryptoUtils.ALGORITHM, CryptoUtils.BOUNCY_CASTLE).generatePublic(new X509EncodedKeySpec(spki));
     }
 
-    /** {@code kid} (§3) : 16 premiers caractères hex du SHA-256 du SubjectPublicKeyInfo canonique. */
+    /** {@code kid} (§3): first 16 hex characters of the SHA-256 of the canonical SubjectPublicKeyInfo. */
     public static String kid(PublicKey key) {
         return HexFormat.of().formatHex(sha256(canonicalSpki(key))).substring(0, 16);
     }
 
-    /** La clé publique en PEM ({@code BEGIN PUBLIC KEY}), forme canonique. */
+    /** The public key in PEM ({@code BEGIN PUBLIC KEY}), canonical form. */
     public static String toPem(PublicKey key) {
         String body = Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII)).encodeToString(canonicalSpki(key));
         return "-----BEGIN PUBLIC KEY-----\n" + body + "\n-----END PUBLIC KEY-----\n";
@@ -126,7 +129,7 @@ public final class EdgeCrypto {
         }
     }
 
-    /** Signature ECDSA P-256/SHA-256, encodée DER (§3). */
+    /** ECDSA P-256/SHA-256 signature, DER encoded (§3). */
     public static byte[] sign(PrivateKey key, byte[] data) {
         try {
             Signature signature = Signature.getInstance(CryptoUtils.SIGNATURE_ALGORITHM, CryptoUtils.BOUNCY_CASTLE);
@@ -138,7 +141,7 @@ public final class EdgeCrypto {
         }
     }
 
-    /** Vérifie une signature DER ; toute signature illisible est fausse (jamais une exception). */
+    /** Verifies a DER signature; any unreadable signature is false (never an exception). */
     public static boolean verify(PublicKey key, byte[] data, byte[] signature) {
         if (key == null || data == null || signature == null) {
             return false;

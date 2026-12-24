@@ -7,39 +7,39 @@ const reason = (text: string): string => {
   try {
     parseChecks('q', text);
   } catch (error) {
-    return error instanceof DagConversionError ? error.reason : 'autre';
+    return error instanceof DagConversionError ? error.reason : 'other';
   }
   return 'accepté';
 };
 
-describe('parseChecks — un contrôle par ligne, forme du moteur', () => {
-  it('lit les sept contrôles du moteur', () => {
+describe('parseChecks — one check per line, engine shape', () => {
+  it('reads the seven engine checks', () => {
     expect(
       parseChecks(
         'q',
         [
           'not_null(id)',
-          'unique(id, jour)',
-          'between(montant, min=0, max=1000.5)',
+          'unique(id, day)',
+          'between(amount, min=0, max=1000.5)',
           "regex(code, '^[0-9]{2,5}$')",
           'row_count(max=10)',
           'freshness(maj, 3600)',
-          "in_set(statut, 'ouvert', \"l'autre\", 1, 2.5, true)",
+          "in_set(status, 'open', \"l'other\", 1, 2.5, true)",
         ].join('\n'),
       ),
     ).toEqual([
       { check: 'not_null', column: 'id' },
-      { check: 'unique', columns: ['id', 'jour'] },
-      { check: 'between', column: 'montant', min: 0, max: 1000.5 },
-      // La virgule du quantificateur est entre apostrophes : elle ne coupe pas.
+      { check: 'unique', columns: ['id', 'day'] },
+      { check: 'between', column: 'amount', min: 0, max: 1000.5 },
+      // The quantifier's comma is between apostrophes: it does not split.
       { check: 'regex', column: 'code', pattern: '^[0-9]{2,5}$' },
       { check: 'row_count', max: 10 },
       { check: 'freshness', column: 'maj', max_age_seconds: 3600 },
-      { check: 'in_set', column: 'statut', values: ['ouvert', "l'autre", 1, 2.5, true] },
+      { check: 'in_set', column: 'status', values: ['open', "l'other", 1, 2.5, true] },
     ]);
   });
 
-  it('positionnel ou nommé : même contrôle ; severity sur chacun ; lignes vides ignorées', () => {
+  it('positional or named: same check; severity on each; empty lines ignored', () => {
     expect(parseChecks('q', 'between(v, 1, 2)\n\n')).toEqual(parseChecks('q', 'between(v, min=1, max=2)'));
     expect(parseChecks('q', 'freshness(d, max_age_seconds=60)')).toEqual(
       parseChecks('q', 'freshness(d, 60)'),
@@ -52,8 +52,8 @@ describe('parseChecks — un contrôle par ligne, forme du moteur', () => {
     ]);
   });
 
-  it('refuse ce que le moteur refuserait, en nommant la ligne', () => {
-    expect(reason('inconnu(x)')).toBe('badCheck');
+  it('refuses what the engine would refuse, naming the line', () => {
+    expect(reason('unknown(x)')).toBe('badCheck');
     expect(reason('not_null()')).toBe('badCheck');
     expect(reason("not_null('id')")).toBe('badCheck');
     expect(reason('between(v)')).toBe('badCheck');
@@ -61,12 +61,12 @@ describe('parseChecks — un contrôle par ligne, forme du moteur', () => {
     expect(reason('row_count(min=-1)')).toBe('badCheck');
     expect(reason('row_count(min=1.5)')).toBe('badCheck');
     expect(reason('freshness(d, 0)')).toBe('badCheck');
-    expect(reason('regex(c, motif_sans_guillemets)')).toBe('badCheck');
+    expect(reason('regex(c, pattern_without_quotes)')).toBe('badCheck');
     expect(reason("regex(c, 'non fermé)")).toBe('badCheck');
     expect(reason('unique(a, a)')).toBe('badCheck');
     expect(reason('in_set(c)')).toBe('badCheck');
     expect(reason('not_null(id, severity=fatal)')).toBe('badCheck');
-    expect(reason('not_null(id, inconnu=1)')).toBe('badCheck');
+    expect(reason('not_null(id, unknown=1)')).toBe('badCheck');
     expect(reason('not_null(df.col)')).toBe('badColumn');
     expect(reason(Array.from({ length: 65 }, () => 'not_null(id)').join('\n'))).toBe('badCheck');
     expect(reason('  ')).toBe('missingParam');
@@ -74,17 +74,17 @@ describe('parseChecks — un contrôle par ligne, forme du moteur', () => {
 });
 
 describe('formatChecks — l’inverse exact', () => {
-  it('parseChecks(formatChecks(checks)) rend les mêmes contrôles', () => {
+  it('parseChecks(formatChecks(checks)) gives the same checks', () => {
     const checks = parseChecks(
       'q',
       [
         'not_null(id, severity=warning)',
-        'unique(id, jour)',
-        'between(montant, max=10)',
+        'unique(id, day)',
+        'between(amount, max=10)',
         `regex(code, "^l'[a-z]+$")`,
         'row_count(min=0, max=3)',
         'freshness(maj, 86400)',
-        "in_set(statut, 'a', 1, false)",
+        "in_set(status, 'a', 1, false)",
       ].join('\n'),
     );
     const text = formatChecks(checks);
@@ -92,9 +92,9 @@ describe('formatChecks — l’inverse exact', () => {
     expect(parseChecks('q', text)).toEqual(checks);
   });
 
-  it('rend `undefined` sur ce qui ne s’écrit pas dans la syntaxe (le moteur l’ouvrirait faux)', () => {
+  it('returns `undefined` on what cannot be written in the syntax (the engine would open it wrong)', () => {
     expect(formatChecks([])).toBeUndefined();
-    expect(formatChecks([{ check: 'inconnu', column: 'x' }])).toBeUndefined();
+    expect(formatChecks([{ check: 'unknown', column: 'x' }])).toBeUndefined();
     expect(formatChecks([{ check: 'regex', column: 'x', pattern: `a'b"c` }])).toBeUndefined();
     expect(formatChecks([{ check: 'not_null', column: 'x', extra: 1 }])).toBeUndefined();
     expect(formatChecks([{ check: 'not_null', column: 'x', severity: 'fatal' }])).toBeUndefined();

@@ -8,11 +8,11 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- SEC-5 (2026-10-06) : le mode debug n'exécute plus AUCUNE commande venue du job. Il recopiait ligne à
-     ligne la métadonnée `debugCommands` dans le script, que tout porteur de la métadonnée du job
-     pouvait remplir. Il ne reste que des blocs FIXES, écrits ici, choisis par la métadonnée `debug`
-     (liste séparée par des virgules : target, java, python, log4j, gpu, ou all) ; une entrée inconnue
-     ne fait rien. -->
+<#-- SEC-5 (2026-10-06): debug mode no longer executes ANY command coming from the job. It copied the
+     `debugCommands` metadata line by line into the script, which anyone holding the job's metadata
+     could fill. Only FIXED blocks remain, written here, chosen by the `debug` metadata
+     (comma-separated list: target, java, python, log4j, gpu, or all); an unknown entry
+     does nothing. -->
 <#if job.metadata.any()['debug']??>
 <#assign debugFlags = (job.metadata.any()['debug']?is_string)?then(job.metadata.any()['debug']?lower_case?split(","), ["all"])>
 <#function debugOn entry><#return debugFlags?seq_contains(entry) || debugFlags?seq_contains("all")></#function>

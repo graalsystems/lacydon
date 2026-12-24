@@ -24,18 +24,22 @@ import java.time.Instant;
 import java.util.function.Supplier;
 
 /**
- * La séquence des factures et avoirs, par année civile (décision D7, ADR 0098), dans {@code s_billing.identifier} :
+ * The sequence of invoices and credit notes, per calendar year (decision D7, ADR 0098), in
+ * {@code s_billing.identifier}:
  *
  * <ol>
- *   <li>{@code SELECT … FOR UPDATE} sur la ligne {@code invoice} — le compteur d'avant D7, gelé, qui ne sert plus que
- *       de VERROU : toutes les émissions de l'instance passent l'une après l'autre, quelle que soit l'année ;</li>
- *   <li>l'horloge est lue sous ce verrou (date du document, donc année de la séquence) ;</li>
- *   <li>{@code INSERT … ON CONFLICT DO UPDATE … RETURNING} sur la ligne {@code invoice:<année>} : crée la séquence
- *       de l'année à son premier document (rang 1), l'incrémente ensuite.</li>
+ *   <li>{@code SELECT … FOR UPDATE} on the {@code invoice} row — the pre-D7 counter, frozen, which now only
+ *   serves
+ *       as a LOCK: all the issues of the instance go one after the other, whatever the year;</li>
+ *   <li>the clock is read under this lock (date of the document, hence year of the sequence);</li>
+ *   <li>{@code INSERT … ON CONFLICT DO UPDATE … RETURNING} on the {@code invoice:<year>} row: creates the
+ *   sequence
+ *       of the year at its first document (rank 1), increments it afterwards.</li>
  * </ol>
- * Les deux instructions s'exécutent dans la transaction de l'appelant (celle qui écrit la facture) : le verrou tient
- * jusqu'au commit, un rollback rend le rang. Ni {@code MAX()+1} (deux lecteurs lisent le même maximum), ni
- * {@code SEQUENCE} PostgreSQL (un {@code nextval} n'est pas rendu au rollback : trou). Preuve :
+ * Both statements run in the caller's transaction (the one that writes the invoice): the lock holds
+ * until the commit, a rollback gives the rank back. Neither {@code MAX()+1} (two readers read the same maximum),
+ * nor
+ * a PostgreSQL {@code SEQUENCE} (a {@code nextval} is not given back on rollback: gap). Proof:
  * {@code InvoiceNumberSequenceOnPostgresTest}.
  */
 @Slf4j
@@ -43,7 +47,7 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class R2DbcIdentifierGeneratorRepositoryAdapterImpl implements IdentifierGeneratorRepositoryAdapter {
 
-    /** La ligne d'avant D7 : son {@code value} n'est plus incrémenté, elle sérialise les émissions. */
+    /** The pre-D7 row: its {@code value} is no longer incremented, it serializes the issues. */
     static final String LOCK = "invoice";
 
     private final DatabaseClient databaseClient;

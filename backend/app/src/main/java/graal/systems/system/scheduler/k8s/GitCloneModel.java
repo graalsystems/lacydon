@@ -16,10 +16,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Le modèle {@code gitClone} de l'init-container {@code git-clone} de {@code job.yaml.ftl} (ADR 0110, 0118) : commun
- * aux types qui tirent leur code d'un dépôt ({@code dlt}, {@code dbmate}, {@code dbt} en mode git). Le mot de passe
- * n'y est JAMAIS : {@code gitPassword} dit seulement qu'il arrive par le Secret du run. {@code gitImage} est l'image de
- * la PLATEFORME (dlt), quelle que soit l'image du job.
+ * The {@code gitClone} model of the {@code git-clone} init container of {@code job.yaml.ftl} (ADR 0110,
+ * 0118): common to the types that pull their code from a repository ({@code dlt}, {@code dbmate}, {@code dbt}
+ * in git mode). The password is NEVER in it: {@code gitPassword} only says that it arrives through the run's
+ * Secret. {@code gitImage} is the PLATFORM's image (dlt), whatever the job's image.
  */
 final class GitCloneModel {
 

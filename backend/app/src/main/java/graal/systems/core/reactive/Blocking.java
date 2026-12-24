@@ -19,43 +19,43 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 /**
- * Un appel <strong>bloquant</strong> (Feign, client Kubernetes, admin Keycloak, S3) rendu à une
- * chaîne réactive, sur un fil qui a le droit de bloquer.
+ * A <strong>blocking</strong> call (Feign, Kubernetes client, Keycloak admin, S3) returned to a
+ * reactive chain, on a thread that is allowed to block.
  *
- * <h2>Pourquoi ce type existe, et ce qu'il a coûté de ne pas l'avoir</h2>
+ * <h2>Why this type exists, and what not having it cost</h2>
  *
- * <p>{@code Mono.fromCallable(…)} exécute son {@link Callable} <strong>sur le fil qui
- * s'abonne</strong>. Dans une application WebFlux, ce fil est une boucle d'événements : soit
- * {@code reactor-http-nio-*} (le serveur), soit {@code reactor-tcp-nio-*} (la connexion R2DBC, dès
- * que la chaîne vient d'une requête SQL). Y bloquer ne ralentit pas un appel : ça arrête
- * <strong>tout ce que cette boucle sert</strong>.</p>
+ * <p>{@code Mono.fromCallable(…)} runs its {@link Callable} <strong>on the thread that
+ * subscribes</strong>. In a WebFlux application, that thread is an event loop: either
+ * {@code reactor-http-nio-*} (the server) or {@code reactor-tcp-nio-*} (the R2DBC connection, as soon
+ * as the chain comes from a SQL query). Blocking there does not slow down one call: it stops
+ * <strong>everything that loop serves</strong>.</p>
  *
- * <p>Et graal est un <strong>monolithe</strong> dont les adaptateurs {@code Remote*} parlaient à
- * {@code localhost} jusqu'au chantier C6 : leurs appels Feign étaient des <strong>auto-appels</strong>.
- * Bloquer la boucle revenait donc à empêcher le processus de servir la requête qu'il attendait
- * lui-même. Mesuré le 2026-09-27, sous la charge de la suite Playwright live :</p>
+ * <p>And graal is a <strong>monolith</strong> whose {@code Remote*} adapters talked to
+ * {@code localhost} until workstream C6: their Feign calls were <strong>self-calls</strong>.
+ * Blocking the loop therefore amounted to preventing the process from serving the request it was itself
+ * waiting for. Measured on 2026-09-27, under the load of the live Playwright suite:</p>
  *
  * <pre>
  * feign.RetryableException: Read timed out executing
  *     GET http://localhost:8080/api/v1/remote/users/00000000-0000-4000-8000-000000000001
- *   sur le fil [reactor-tcp-nio-15]
+ *   on thread [reactor-tcp-nio-15]
  * </pre>
  *
- * <p>La même requête, lancée depuis l'extérieur au même moment : <strong>200 en 70 ms</strong>. Le
- * défaut n'est donc visible qu'en concurrence, et il se présente comme un écran vide — la console
- * rendait son {@code <h1>} et rien dessous, sans message d'erreur. Quatre contrôles de la suite
- * live tombaient dessus, dont le login de l'acte 2.</p>
+ * <p>The same request, sent from outside at the same moment: <strong>200 in 70 ms</strong>. The
+ * defect is therefore only visible under concurrency, and it shows up as an empty screen — the console
+ * rendered its {@code <h1>} and nothing below, without an error message. Four checks of the live
+ * suite fell on it, including the login of act 2.</p>
  *
- * <h2>Ce que ce type n'est pas</h2>
+ * <h2>What this type is not</h2>
  *
- * <p>Ce n'est <strong>pas</strong> une autorisation de bloquer. C'est un aveu localisé : tant qu'un
- * client est bloquant (Kubernetes, admin Keycloak, S3), l'appel doit partir sur
- * {@link Schedulers#boundedElastic()}. Pour les appels de l'API à elle-même, la vraie correction —
- * un appel en processus direct — est faite depuis C6 : les ponts de {@code graal.systems.app.bridge}
- * appellent des ports réactifs et n'ont plus rien à déporter.</p>
+ * <p>It is <strong>not</strong> a permission to block. It is a localized admission: as long as a
+ * client is blocking (Kubernetes, Keycloak admin, S3), the call must go to
+ * {@link Schedulers#boundedElastic()}. For the API's calls to itself, the real fix —
+ * a direct in-process call — has been in place since C6: the bridges of {@code graal.systems.app.bridge}
+ * call reactive ports and have nothing left to offload.</p>
  *
  * @see <a href="https://projectreactor.io/docs/core/release/reference/#faq.wrap-blocking">Reactor,
- *      « How do I wrap a synchronous, blocking call? »</a>
+ *      "How do I wrap a synchronous, blocking call?"</a>
  */
 public final class Blocking {
 
@@ -63,27 +63,27 @@ public final class Blocking {
     }
 
     /**
-     * Le {@code Mono} d'un appel bloquant, abonné sur {@link Schedulers#boundedElastic()}.
+     * The {@code Mono} of a blocking call, subscribed on {@link Schedulers#boundedElastic()}.
      *
-     * <p>Remplace {@code Mono.fromCallable(…)} partout où le corps bloque. Le
-     * {@code subscribeOn} porte sur <strong>toute la chaîne en amont</strong> du point d'abonnement,
-     * donc il est correct de l'appliquer ici et de chaîner {@code .map(…)} ensuite.</p>
+     * <p>Replaces {@code Mono.fromCallable(…)} wherever the body blocks. The
+     * {@code subscribeOn} applies to <strong>the whole chain upstream</strong> of the subscription point,
+     * so it is correct to apply it here and chain {@code .map(…)} afterwards.</p>
      */
-    public static <T> Mono<T> call(Callable<? extends T> appelBloquant) {
-        return Mono.<T>fromCallable(appelBloquant).subscribeOn(Schedulers.boundedElastic());
+    public static <T> Mono<T> call(Callable<? extends T> blockingCall) {
+        return Mono.<T>fromCallable(blockingCall).subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
-     * Le {@code Flux} des éléments d'un appel bloquant qui rend une collection.
+     * The {@code Flux} of the elements of a blocking call that returns a collection.
      *
-     * <p>Préférable au {@code Blocking.call(…).flatMapMany(Flux::fromIterable)} écrit à la main, et
-     * pas seulement pour la concision : un corps Feign vide rend {@code null},
-     * {@code Flux.fromIterable(null)} lève alors un {@code NullPointerException}, alors qu'ici
-     * {@code Mono.fromCallable} d'un {@code null} donne un {@code Mono} <strong>vide</strong> et
-     * {@code flatMapIterable} n'est jamais appelé — le flux est vide, ce qui est la réponse
-     * juste.</p>
+     * <p>Preferable to a hand-written {@code Blocking.call(…).flatMapMany(Flux::fromIterable)}, and
+     * not only for concision: an empty Feign body returns {@code null},
+     * {@code Flux.fromIterable(null)} then throws a {@code NullPointerException}, whereas here
+     * {@code Mono.fromCallable} of a {@code null} gives an <strong>empty</strong> {@code Mono} and
+     * {@code flatMapIterable} is never called — the flux is empty, which is the right
+     * answer.</p>
      */
-    public static <T> Flux<T> callMany(Callable<? extends Collection<T>> appelBloquant) {
-        return Blocking.<Collection<T>>call(appelBloquant).flatMapIterable(collection -> collection);
+    public static <T> Flux<T> callMany(Callable<? extends Collection<T>> blockingCall) {
+        return Blocking.<Collection<T>>call(blockingCall).flatMapIterable(collection -> collection);
     }
 }

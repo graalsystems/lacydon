@@ -47,13 +47,13 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Schéma inféré et premières lignes d'un fichier (F1.8, lot L07) : CSV/TSV, JSON (tableau ou une
- * ligne par objet), Parquet (pied de fichier, lu en mémoire sans système de fichiers Hadoop) et SAS
- * {@code .sas7bdat} (parso). Le format vient de l'extension ; tout le reste est refusé en
- * {@code CONNECTION_INVALID} nommé.
+ * Inferred schema and first rows of a file (F1.8, lot L07): CSV/TSV, JSON (array or one
+ * line per object), Parquet (file footer, read in memory without a Hadoop file system) and SAS
+ * {@code .sas7bdat} (parso). The format comes from the extension; everything else is refused with an
+ * explicit {@code CONNECTION_INVALID}.
  *
- * <p>Bornes : 100 lignes, 64 Kio par cellule (coupée et suivie de « … », {@code truncated}), 200
- * colonnes. Le fichier entier est en mémoire : l'appelant borne sa taille avant de le lire.</p>
+ * <p>Bounds: 100 rows, 64 KiB per cell (cut and followed by "…", {@code truncated}), 200
+ * columns. The whole file is in memory: the caller bounds its size before reading it.</p>
  */
 public final class FilePreviews {
 
@@ -67,7 +67,7 @@ public final class FilePreviews {
     private FilePreviews() {
     }
 
-    /** Le format d'un fichier par son extension, ou {@code null} s'il n'est pas lisible. */
+    /** The format of a file from its extension, or {@code null} if it is not readable. */
     public static String format(String name) {
         String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".csv")) {
@@ -172,7 +172,10 @@ public final class FilePreviews {
         return best;
     }
 
-    /** {@code integer}, {@code double}, {@code boolean}, {@code date}, {@code string} : la famille commune des valeurs non vides. */
+    /**
+     * {@code integer}, {@code double}, {@code boolean}, {@code date}, {@code string}: the common family of the
+     * non-empty values.
+     */
     static String inferType(List<String> values) {
         boolean any = false;
         boolean integer = true;
@@ -329,7 +332,7 @@ public final class FilePreviews {
         };
     }
 
-    /** Un fichier Parquet tenu en mémoire. */
+    /** A Parquet file held in memory. */
     static final class BytesInputFile implements InputFile {
         private final byte[] data;
 
@@ -380,7 +383,7 @@ public final class FilePreviews {
         SasFileReader reader = new SasFileReaderImpl(new ByteArrayInputStream(content));
         List<Column> columns = reader.getColumns();
         if (columns == null || columns.isEmpty()) {
-            // parso ne lève pas sur un fichier qui n'est pas du SAS : il rend zéro colonne.
+            // parso does not throw on a file that is not SAS: it returns zero columns.
             throw StandardErrorCodes.CONNECTION_INVALID.wrapAsException("not a sas7bdat file, or no column");
         }
         int width = Math.min(columns.size(), MAX_COLUMNS);
@@ -421,7 +424,7 @@ public final class FilePreviews {
         return value;
     }
 
-    /** Un lecteur utilisable en flux (SFTP, WebHDFS) : on lit au plus {@code max} octets, sinon refus. */
+    /** A reader usable as a stream (SFTP, WebHDFS): at most {@code max} bytes are read, otherwise refusal. */
     static byte[] readAtMost(java.io.InputStream in, long max) throws IOException {
         byte[] data = in.readNBytes((int) Math.min(Integer.MAX_VALUE - 8, max + 1));
         if (data.length > max) {

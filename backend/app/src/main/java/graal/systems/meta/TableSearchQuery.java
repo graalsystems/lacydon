@@ -10,8 +10,8 @@ package graal.systems.meta;
 import java.util.List;
 
 /**
- * Une recherche dans le catalogue (GET /tables et /tables/facets) : texte, filtres de facettes, et les
- * couches LISIBLES par l'appelant — le filtre RBAC entre dans la requête SQL, AVANT la limite.
+ * A search in the catalog (GET /tables and /tables/facets): text, facet filters, and the
+ * layers the caller CAN READ — the RBAC filter goes into the SQL query, BEFORE the limit.
  */
 public record TableSearchQuery(String search, String layer, String format, String tag, String owner, String certification,
                                String quality, String classification, String column, boolean includeDropped,

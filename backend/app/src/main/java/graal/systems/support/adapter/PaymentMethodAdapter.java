@@ -20,8 +20,8 @@ public interface PaymentMethodAdapter {
     Mono<Void> createPaymentMethod(Tenant tenant, PaymentMethod paymentMethod);
 
     /**
-     * Un prélèvement SEPA déclaré à l'inscription (ADR 0036, fournisseur MANUEL) : billing tire la référence
-     * de mandat du locataire, puis le signe avec cet IBAN (en clair, le temps de l'appel) et cette preuve.
+     * A SEPA direct debit declared at signup (ADR 0036, MANUAL provider): billing draws the tenant's mandate
+     * reference, then signs it with this IBAN (in clear, for the duration of the call) and this proof.
      */
     Mono<Void> declareSepaMandate(Tenant tenant, PaymentMethod paymentMethod, graal.systems.support.SignatureEvidence evidence);
 

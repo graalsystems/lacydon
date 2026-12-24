@@ -7,7 +7,7 @@ type LoginSearch = { tenant?: string; returnTo?: string };
 export const Route = createFileRoute('/login')({
   validateSearch: (search: Record<string, unknown>): LoginSearch => ({
     ...(typeof search['tenant'] === 'string' ? { tenant: search['tenant'] } : {}),
-    // On ne renvoie que sur un chemin interne : un returnTo absolu serait une redirection ouverte.
+    // We only redirect to an internal path: an absolute returnTo would be an open redirect.
     ...(typeof search['returnTo'] === 'string' && search['returnTo'].startsWith('/')
       ? { returnTo: search['returnTo'] }
       : {}),

@@ -19,9 +19,9 @@ import org.springframework.web.reactive.function.server.RouterFunctions;
 import org.springframework.web.reactive.function.server.ServerResponse;
 
 /**
- * Les routes du contexte {@code ai} (ADR 0080), sous {@code /api/v1}. Aucun prédicat d'{@code Accept} ni de
- * {@code Content-Type} : le contrat déclare {@code application/json}, et un client OpenAI n'envoie pas
- * toujours l'un ou l'autre.
+ * The routes of the {@code ai} context (ADR 0080), under {@code /api/v1}. No predicate on {@code Accept} or
+ * {@code Content-Type}: the contract declares {@code application/json}, and an OpenAI client does not
+ * always send one or the other.
  */
 @Configuration
 @ComponentScan(basePackageClasses = AiRestApiConfiguration.class,

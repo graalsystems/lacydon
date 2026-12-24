@@ -34,7 +34,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-/** {@link SqoopConnections} : la source JDBC d'un job Sqoop désignée par une connexion du projet (ADR 0071). */
+/** {@link SqoopConnections}: the JDBC source of a Sqoop job designated by a connection of the project (ADR 0071). */
 class SqoopConnectionsTest {
 
     private static DataConnection connection(String type, String host, Integer port, String ssl) {
@@ -44,13 +44,13 @@ class SqoopConnectionsTest {
         c.setHost(host);
         c.setPort(port);
         c.setDatabase("energie");
-        c.setUsername("lecteur");
+        c.setUsername("reader");
         c.setSslMode(ssl);
         return c;
     }
 
     @Test
-    @DisplayName("URL JDBC par type : pilotes de l'image spark-py (PostgreSQL, MariaDB pour MySQL, SQL Server, Oracle)")
+    @DisplayName("JDBC URL per type: drivers of the spark-py image (PostgreSQL, MariaDB for MySQL, SQL Server, Oracle)")
     void jdbcUrls() {
         assertThat(SqoopConnections.jdbcUrl(connection("postgresql", "pg.example", null, "require")))
                 .isEqualTo("jdbc:postgresql://pg.example:5432/energie?connectTimeout=10&loginTimeout=30&sslmode=require");
@@ -64,7 +64,7 @@ class SqoopConnectionsTest {
     }
 
     @Test
-    @DisplayName("destination d'un --connect d'origine : hôte:port, port par défaut du pilote")
+    @DisplayName("destination of an original --connect: host:port, driver default port")
     void destinations() {
         assertThat(SqoopConnections.destination("jdbc:postgresql://PG.example/db")).isEqualTo("pg.example:5432");
         assertThat(SqoopConnections.destination("jdbc:mysql://my.example:3307/db?x=1")).isEqualTo("my.example:3307");
@@ -91,42 +91,42 @@ class SqoopConnectionsTest {
     }
 
     @Test
-    @DisplayName("connexion : URL, utilisateur, mot de passe par le secret LIÉ à la destination, egress vers elle")
+    @DisplayName("connection: URL, user, password through the secret BOUND to the destination, egress to it")
     void resolvesAConnection() {
         DataConnection c = connection("postgresql", "pg.example", null, null);
         c.setSecretId("secret-pg");
         LowCodeSecrets secrets = Mockito.mock(LowCodeSecrets.class);
-        when(secrets.boundSecret(any(), any(), eq("secret-pg"), eq("pg.example:5432"))).thenReturn(Mono.just("mot-de-passe"));
+        when(secrets.boundSecret(any(), any(), eq("secret-pg"), eq("pg.example:5432"))).thenReturn(Mono.just("password"));
         Optional<SqoopConnections.Resolved> r = connections(c, secrets)
                 .resolve(new Tenant(), job("import --table t --hive-import", "cnx-1"), TemplateModels.jobRun()).block(Duration.ofSeconds(5));
 
         assertThat(r).hasValueSatisfying(v -> {
             assertThat(v.url()).startsWith("jdbc:postgresql://pg.example:5432/energie");
-            assertThat(v.username()).isEqualTo("lecteur");
-            assertThat(v.env()).isEqualTo(Map.of(SqoopConnections.PASSWORD_ENV, "mot-de-passe"));
+            assertThat(v.username()).isEqualTo("reader");
+            assertThat(v.env()).isEqualTo(Map.of(SqoopConnections.PASSWORD_ENV, "password"));
             assertThat(v.hosts()).isEqualTo(Set.of("pg.example:5432"));
-            assertThat(v.toString()).doesNotContain("mot-de-passe");
+            assertThat(v.toString()).doesNotContain("password");
         });
     }
 
     @Test
-    @DisplayName("connexion inconnue du projet, non relationnelle, ou secret refusé : 400, rien n'est remis")
+    @DisplayName("connection unknown to the project, non-relational, or secret refused: 400, nothing is handed over")
     void refusals() {
         LowCodeSecrets secrets = Mockito.mock(LowCodeSecrets.class);
         when(secrets.boundSecret(any(), any(), anyString(), anyString())).thenReturn(Mono.error(new IllegalStateException("LOWCODE_SECRET")));
         DataConnection pg = connection("postgresql", "pg.example", null, null);
-        assertThatThrownBy(() -> connections(pg, secrets).resolve(new Tenant(), job("import --table t", "autre"), TemplateModels.jobRun()).block())
-                .isInstanceOf(InternalException.class).hasMessageContaining("autre");
+        assertThatThrownBy(() -> connections(pg, secrets).resolve(new Tenant(), job("import --table t", "other"), TemplateModels.jobRun()).block())
+                .isInstanceOf(InternalException.class).hasMessageContaining("other");
         assertThatThrownBy(() -> connections(connection("sftp", "h", null, null), secrets)
                 .resolve(new Tenant(), job("import --table t", "cnx-1"), TemplateModels.jobRun()).block())
-                .isInstanceOf(InternalException.class).hasMessageContaining("une base est attendue");
+                .isInstanceOf(InternalException.class).hasMessageContaining("a database is expected");
         pg.setSecretId("secret-x");
         assertThatThrownBy(() -> connections(pg, secrets).resolve(new Tenant(), job("import --table t", "cnx-1"), TemplateModels.jobRun()).block())
                 .hasMessageContaining("LOWCODE_SECRET");
     }
 
     @Test
-    @DisplayName("ligne d'origine : egress ouvert seulement si une connexion du projet DÉCLARE la destination")
+    @DisplayName("original line: egress opened only if a connection of the project DECLARES the destination")
     void legacyConnectOpensOnlyDeclaredDestinations() {
         LowCodeSecrets secrets = Mockito.mock(LowCodeSecrets.class);
         SqoopConnections declared = connections(connection("postgresql", "pg.example", null, null), secrets);
@@ -136,7 +136,7 @@ class SqoopConnectionsTest {
             assertThat(v.env()).isEmpty();
             assertThat(v.hosts()).containsExactly("pg.example:5432");
         });
-        assertThat(declared.resolve(new Tenant(), job("import --connect jdbc:postgresql://ailleurs.example/x --table t", null),
+        assertThat(declared.resolve(new Tenant(), job("import --connect jdbc:postgresql://elsewhere.example/x --table t", null),
                 TemplateModels.jobRun()).block()).isEmpty();
         Mockito.verifyNoInteractions(secrets);
     }

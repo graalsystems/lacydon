@@ -14,23 +14,23 @@ import { hostBrand } from '@/features/branding/host-brand';
 import { useDeploymentBrand } from '@/features/branding/use-deployment-brand';
 import { runtimeEnv } from '@/lib/env';
 
-/** Alias de l'IdP qui fédère le realm `admin` dans chaque realm de tenant (SharedConstants.ADMIN_IDP_ALIAS). */
+/** Alias of the IdP that federates the `admin` realm in each tenant realm (SharedConstants.ADMIN_IDP_ALIAS). */
 const PLATFORM_ADMIN_IDP = 'admin';
 const TENANT_PATTERN = /^[a-z0-9]([a-z0-9-]{0,60}[a-z0-9])?$/;
 
 type LoginError = 'required' | 'invalid' | 'unknownTenant' | 'unreachable';
 
 /**
- * Page de connexion. Le tenant saisi est résolu en realm Keycloak par le **lookup public**
- * (`GET /tenants/{id}?attribute=realm`), puis oidc-client-ts prend la main : un `UserManager`
- * par realm, code flow + PKCE S256 sur le client public `graal-ui`.
- * Passe « nuit électrique » (2026-10-02) : fond en aurore granuleuse (celle du site, atténuée),
- * accroche et titre en Geist 300, carte à angle droit et ombre décalée ; pied de page
- * « Hébergé sur : <infra> · <pays> » (valeurs de env.js).
+ * Sign-in page. The tenant typed is resolved into a Keycloak realm by the **public lookup**
+ * (`GET /tenants/{id}?attribute=realm`), then oidc-client-ts takes over: one `UserManager`
+ * per realm, code flow + PKCE S256 on the public client `graal-ui`.
+ * "Electric night" pass (2026-10-02): grainy aurora background (the site's, toned down),
+ * tagline and title in Geist 300, square-cornered card with offset shadow; page footer
+ * "Hosted on: <infra> · <country>" (values from env.js).
  *
- * L'organisation est pré-remplie, dans cet ordre : celle de l'URL (`?tenant=`, posée par la garde d'une
- * route), celle du domaine personnalisé qui sert la page (lu avant le rendu par `prefetchHostBrand`), la
- * dernière retenue par ce navigateur (`lastTenant`, en localStorage), sinon celle de env.js.
+ * The organization is prefilled, in this order: that of the URL (`?tenant=`, set by a route's
+ * guard), that of the custom domain serving the page (read before rendering by `prefetchHostBrand`), the
+ * last one kept by this browser (`lastTenant`, in localStorage), otherwise that of env.js.
  */
 export function LoginPage({ defaultTenant, returnTo = '/' }: { defaultTenant?: string; returnTo?: string }) {
   const { t } = useTranslation();
@@ -44,14 +44,14 @@ export function LoginPage({ defaultTenant, returnTo = '/' }: { defaultTenant?: s
   );
   const [error, setError] = useState<LoginError | null>(null);
   const [pending, setPending] = useState(false);
-  // Marque du domaine personnalisé (lue avant le rendu) : logo et nom à la place du sigle graal.
-  // Sans marque de domaine : celle du thème de déploiement (`GRAAL_THEME_URL`), sinon le logo graal.
+  // Brand of the custom domain (read before rendering): logo and name instead of the graal mark.
+  // Without a domain brand: that of the deployment theme (`GRAAL_THEME_URL`), otherwise the graal logo.
   const host = hostBrand();
   const deployed = useDeploymentBrand();
   const brand = host?.logoUrl || host?.brandName ? host : (deployed ?? host);
   const [logoFailed, setLogoFailed] = useState(false);
-  // Le logo du thème de déploiement n'est qu'un symbole (`deploymentBrand` rend alors logo ET nom) : le nom
-  // du produit s'écrit à côté. Le logo d'un domaine personnalisé reste seul, comme avant.
+  // The deployment theme's logo is only a symbol (`deploymentBrand` then returns logo AND name): the product
+  // name is written next to it. The logo of a custom domain stays alone, as before.
   const nameBesideLogo = brand === deployed && Boolean(deployed?.brandName);
 
   const submit = (event: FormEvent, idpHint?: string) => {
@@ -65,8 +65,8 @@ export function LoginPage({ defaultTenant, returnTo = '/' }: { defaultTenant?: s
       try {
         const { realm } = await lookupRealm(value);
         await beginSignIn({ tenantId: value, realm, returnTo, ...(idpHint ? { idpHint } : {}) });
-        // beginSignIn quitte la page (redirection vers le fournisseur d'identité) : on reste
-        // en état « redirection » jusqu'à ce que le navigateur change de document.
+        // beginSignIn leaves the page (redirect to the identity provider): we stay
+        // in the "redirecting" state until the browser changes document.
       } catch (cause) {
         setPending(false);
         setError(cause instanceof ApiError && cause.status === 404 ? 'unknownTenant' : 'unreachable');
@@ -80,9 +80,9 @@ export function LoginPage({ defaultTenant, returnTo = '/' }: { defaultTenant?: s
         <div className="w-full max-w-90 space-y-8">
           <div className="space-y-5">
             {brand?.logoUrl && !logoFailed && nameBesideLogo ? (
-              // Comme la page de connexion de l'Agentic Platform : le symbole, puis le nom du produit.
+              // Like the Agentic Platform sign-in page: the symbol, then the product name.
               <span className="flex items-center gap-2.5" data-testid="login-brand">
-                {/* Décoratif : le nom écrit à côté le dit déjà. */}
+                {/* Decorative: the name written next to it already says it. */}
                 <img
                   src={brand.logoUrl}
                   alt=""
@@ -155,8 +155,8 @@ export function LoginPage({ defaultTenant, returnTo = '/' }: { defaultTenant?: s
                 {pending && <Spinner />}
                 {pending ? t('login.redirecting') : t('login.continue')}
               </Button>
-              {/* Lien secondaire, pas un second bouton : le libellé est long, il doit pouvoir passer à la
-                  ligne dans la carte (le `whitespace-nowrap` du bouton le faisait déborder, 2026-11-03). */}
+              {/* Secondary link, not a second button: the label is long, it must be able to wrap
+                  in the card (the button's `whitespace-nowrap` made it overflow, 2026-11-03). */}
               <Button
                 type="button"
                 variant="ghost"
@@ -184,7 +184,7 @@ export function LoginPage({ defaultTenant, returnTo = '/' }: { defaultTenant?: s
           <a className="hover:text-foreground" href="/docs/confidentialite">
             {t('login.privacy')}
           </a>
-          <a className="hover:text-foreground" href="/docs/securite">
+          <a className="hover:text-foreground" href="/docs/security">
             {t('login.security')}
           </a>
           <span className="font-mono">{t('login.version', { version: __APP_VERSION__ })}</span>

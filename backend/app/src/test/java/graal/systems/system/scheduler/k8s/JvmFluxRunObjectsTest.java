@@ -49,11 +49,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Lot L04 (2026-10-10) : les types JVM, flux et Hadoop du registre §0, et le cluster Flink standalone
- * du run (ADR 0044, seconde étape). Contre un apiserver SIMULÉ qui refuse tout ce qui n'est pas
- * attendu : un run ne crée que sa ConfigMap {@code run.sh} (et celle des scripts du cluster Flink),
- * puis — après son Job — le Service et les deux Deployments du cluster, possédés par lui. Ni
- * ServiceAccount, ni RoleBinding, ni Secret, ni CRD.
+ * Lot L04 (2026-10-10): the JVM, streaming and Hadoop types of the §0 registry, and the run's standalone Flink
+ * cluster (ADR 0044, second step). Against a MOCK apiserver that refuses everything that is not
+ * expected: a run creates only its {@code run.sh} ConfigMap (and that of the Flink cluster scripts),
+ * then — after its Job — the cluster's Service and two Deployments, owned by it. No
+ * ServiceAccount, no RoleBinding, no Secret, no CRD.
  */
 class JvmFluxRunObjectsTest {
 
@@ -106,10 +106,10 @@ class JvmFluxRunObjectsTest {
         return created;
     }
 
-    @ParameterizedTest(name = "{0} : une seule ConfigMap run.sh, lancement « {1} »")
+    @ParameterizedTest(name = "{0}: a single run.sh ConfigMap, launch '{1}'")
     @CsvSource(delimiter = '|', value = {
             "spring-batch | java -Xmx5734m -XX:ActiveProcessorCount=2",
-            "spring-cloud-data-flow | '-Dspring.cloud.task.name=tache-quotidienne'",
+            "spring-cloud-data-flow | '-Dspring.cloud.task.name=task-daily'",
             "akka-data-pipeline | -cp \"$CP\" 'fr.example.Main'",
             "beam | '--runner=DirectRunner'",
             "apachehadoop | /opt/hadoop/bin/hadoop jar '/workspace/app/main.jar'",
@@ -129,7 +129,7 @@ class JvmFluxRunObjectsTest {
     }
 
     @Test
-    @DisplayName("beam sur FlinkRunner : la ConfigMap des scripts du cluster, puis run.sh qui attend le cluster et vise fjm-<clé>")
+    @DisplayName("beam on FlinkRunner: the cluster scripts ConfigMap, then run.sh that waits for the cluster and targets fjm-<key>")
     void beamOnFlinkCreatesTheClusterScriptsFirst() throws Exception {
         List<ConfigMap> created = createJvmFamily("beam-flink");
         assertThat(created).extracting(c -> c.getMetadata().getName())
@@ -138,42 +138,42 @@ class JvmFluxRunObjectsTest {
         String runSh = created.get(1).getData().get("run.sh");
         assertThat(runSh).contains("FLINK_REST='http://fjm-runkey:8081'")
                 .contains("'--runner=FlinkRunner'").contains("'--flinkMaster=fjm-runkey:8081'")
-                // 2 TaskManagers de 4 cœurs : parallélisme 8.
+                // 2 TaskManagers with 4 cores: parallelism 8.
                 .contains("--parallelism=8").contains("CP=\"$CP:/opt/beam/lib/*\"");
         assertThat(runSh.indexOf("until flink_ready; do")).isLessThan(runSh.indexOf("'--runner=FlinkRunner'"));
     }
 
     @Test
-    @DisplayName("beam python, DirectRunner (§3.22) : une ConfigMap run.sh, python3 du fichier, workers en multi_processing")
+    @DisplayName("beam python, DirectRunner (§3.22): one run.sh ConfigMap, python3 of the file, workers in multi_processing")
     void beamPythonDirect() throws Exception {
         List<ConfigMap> created = createJvmFamily("beam-python");
         assertThat(created).extracting(c -> c.getMetadata().getName()).containsExactly("runkey-run-configmap");
         String runSh = created.getFirst().getData().get("run.sh");
-        assertThat(runSh).contains("python3 '/workspace/pipelines/comptage.py'").contains("'--runner=DirectRunner'")
+        assertThat(runSh).contains("python3 '/workspace/pipelines/count.py'").contains("'--runner=DirectRunner'")
                 .contains("--direct_num_workers=2").contains("--direct_running_mode=multi_processing")
                 .doesNotContain("java ").doesNotContain("FlinkRunner").doesNotContain("flink_ready")
-                // DirectRunner : les DoFn tournent dans ce pod, le prélude suffit ; rien n'est mis en scène.
+                // DirectRunner: the DoFns run in this pod, the prelude is enough; nothing is staged.
                 .doesNotContain("extra_package").doesNotContain("graal-beam-wheels");
     }
 
     @Test
-    @DisplayName("beam python sur FlinkRunner (§3.22) : scripts du cluster, TaskManagers flink-beam (60 % pour Flink), pilote par le serveur de jobs préchargé")
+    @DisplayName("beam python on FlinkRunner (§3.22): cluster scripts, flink-beam TaskManagers (60% for Flink), driver through the preloaded job server")
     void beamPythonOnFlink() throws Exception {
         List<ConfigMap> created = createJvmFamily("beam-python-flink");
         assertThat(created).extracting(c -> c.getMetadata().getName())
                 .containsExactly("runkey-flink-configmap", "runkey-run-configmap");
-        // TaskManager G8 (16 Gio) : 60 % à Flink, le reste aux harnais SDK Python (boot, mode PROCESS).
+        // TaskManager G8 (16 GiB): 60 % for Flink, the rest for the Python SDK harnesses (boot, PROCESS mode).
         assertThat(created.getFirst().getData().get("taskmanager.sh")).contains("taskmanager.memory.process.size=9830m");
         String runSh = created.get(1).getData().get("run.sh");
         assertThat(runSh).contains("FLINK_REST='http://fjm-runkey:8081'")
                 .contains("'--runner=FlinkRunner'").contains("'--flink_master=fjm-runkey:8081'").contains("--parallelism=8")
                 .contains("--flink_job_server_jar=\"$JOB_SERVER_JAR\"").contains("--flink_submit_uber_jar")
                 .contains("--environment_type=PROCESS")
-                // 2026-11-10 : le harnais n'ouvre jamais d'index pip ; il trouve les paquets mis en scène (/tmp/staged).
+                // 2026-11-10: the harness never opens a pip index; it finds the staged packages (/tmp/staged).
                 .contains("--environment_config='{\"command\":\"/opt/apache/beam/boot\",\"env\":{\"PIP_NO_INDEX\":\"1\",\"PIP_FIND_LINKS\":\"/tmp/staged\"}}'")
                 .contains("\"${EXTRA_PACKAGES[@]}\"")
-                // Ni requirements (pip download dans le pilote, pip réseau dans le harnais) ni setup_file (sdist reconstruit
-                // par le harnais) : seulement des roues, construites ici hors ligne.
+                // Neither requirements (pip download in the driver, network pip in the harness) nor setup_file (sdist rebuilt
+                // by the harness): only wheels, built here offline.
                 .doesNotContain("--requirements_file").doesNotContain("--setup_file")
                 .contains("--no-deps --no-build-isolation --no-index")
                 .doesNotContain("direct_num_workers");
@@ -189,7 +189,7 @@ class JvmFluxRunObjectsTest {
     }
 
     @Test
-    @DisplayName("flink standalone : scripts du cluster puis run.sh client (flink run -m), jamais -t local ; un jar en plus est refusé")
+    @DisplayName("flink standalone: cluster scripts then client run.sh (flink run -m), never -t local; an extra jar is refused")
     void flinkStandaloneIsAClientOfItsCluster() throws Exception {
         Job job = TemplateModels.job(TemplateModels.options("flink-standalone"));
         FlinkOptions options = (FlinkOptions) job.getOptions();
@@ -206,10 +206,10 @@ class JvmFluxRunObjectsTest {
         assertThat(scripts.getData().get("jobmanager.sh"))
                 .contains("exec /opt/flink/bin/jobmanager.sh start-foreground")
                 .contains("-D jobmanager.rpc.address=fjm-runkey")
-                // 90 % de 8 Gio.
+                // 90 % of 8 GiB.
                 .contains("-D jobmanager.memory.process.size=7372m")
-                .contains("-D 'pipeline.name=comptage'").contains("-D 'state.backend.type=hashmap'")
-                // rest.port est fixé par le cluster : la valeur de l'utilisateur est écartée.
+                .contains("-D 'pipeline.name=count'").contains("-D 'state.backend.type=hashmap'")
+                // rest.port is set by the cluster: the user's value is discarded.
                 .doesNotContain("9999");
         assertThat(scripts.getData().get("taskmanager.sh"))
                 .contains("-D taskmanager.numberOfTaskSlots=4").contains("-D taskmanager.memory.process.size=14745m")
@@ -222,17 +222,17 @@ class JvmFluxRunObjectsTest {
         ResolvedLibrary extra = library(new FileLibrary(), "lib/extra.jar");
         assertThatThrownBy(() -> KubernetesJobSchedulerAdapter.createFlinkLocalResources(this.client, this.renderer, again,
                 NAMESPACE, TemplateModels.instanceTypes(), job, List.of(main, extra)))
-                .isInstanceOf(InternalException.class).hasMessageContaining("un seul jar");
+                .isInstanceOf(InternalException.class).hasMessageContaining("a single jar");
     }
 
     @Test
-    @DisplayName("cluster Flink : Service fjm-<clé> puis Deployments JobManager et TaskManagers, tous possédés par le Job du run")
+    @DisplayName("Flink cluster: Service fjm-<key> then JobManager and TaskManagers Deployments, all owned by the run's Job")
     void theClusterIsOwnedByTheRunJob() throws Exception {
         this.server.expect().post().withPath("/api/v1/namespaces/" + NAMESPACE + "/services").andReturn(201, new Service()).always();
         this.server.expect().post().withPath("/apis/apps/v1/namespaces/" + NAMESPACE + "/deployments").andReturn(201, new Deployment()).always();
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("flink-standalone")));
         io.fabric8.kubernetes.api.model.batch.v1.Job owner = new JobBuilder().withNewMetadata().withName("runkey-job")
-                .withUid("uid-du-job").endMetadata().build();
+                .withUid("job-uid").endMetadata().build();
 
         RunFlinkCluster.deploy(this.client, this.renderer, root, NAMESPACE, owner);
 
@@ -251,7 +251,7 @@ class JvmFluxRunObjectsTest {
             assertThat(object.getMetadata().getOwnerReferences()).singleElement()
                     .satisfies(ref -> {
                         assertThat(ref.getKind()).isEqualTo("Job");
-                        assertThat(ref.getUid()).isEqualTo("uid-du-job");
+                        assertThat(ref.getUid()).isEqualTo("job-uid");
                     });
             assertThat(object.getMetadata().getLabels()).containsEntry("run_id", "run-id").containsEntry("job_id", "job-id");
         }
@@ -263,13 +263,13 @@ class JvmFluxRunObjectsTest {
     }
 
     @Test
-    @DisplayName("cluster Flink refusé par l'apiserver : le Job du run est supprimé, l'erreur remonte")
+    @DisplayName("Flink cluster refused by the apiserver: the run's Job is deleted, the error propagates")
     void aRefusedClusterDeletesTheRunJob() {
         this.server.expect().post().withPath("/api/v1/namespaces/" + NAMESPACE + "/services").andReturn(403, "{}").always();
         this.server.expect().delete().withPath("/apis/batch/v1/namespaces/" + NAMESPACE + "/jobs/runkey-job").andReturn(200, "{}").once();
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("flink-standalone")));
         io.fabric8.kubernetes.api.model.batch.v1.Job owner = new JobBuilder().withNewMetadata().withName("runkey-job")
-                .withNamespace(NAMESPACE).withUid("uid-du-job").endMetadata().build();
+                .withNamespace(NAMESPACE).withUid("job-uid").endMetadata().build();
 
         assertThatThrownBy(() -> RunFlinkCluster.deploy(this.client, this.renderer, root, NAMESPACE, owner))
                 .isInstanceOf(RuntimeException.class);
@@ -287,7 +287,7 @@ class JvmFluxRunObjectsTest {
     }
 
     @Test
-    @DisplayName("FlinkClusterSpec : local sans TaskManager, standalone dès 1 ; types d'instance par défaut = instance_type")
+    @DisplayName("FlinkClusterSpec: local without TaskManager, standalone from 1; default instance types = instance_type")
     void flinkClusterSpec() {
         FlinkOptions flink = new FlinkOptions();
         flink.setInstanceType("D2");
@@ -298,7 +298,7 @@ class JvmFluxRunObjectsTest {
         assertThat(FlinkClusterSpec.of(flink)).contains(new FlinkClusterSpec("D2", "D2", 3));
         flink.setTaskManagerInstanceType("G0");
         assertThat(FlinkClusterSpec.of(flink)).contains(new FlinkClusterSpec("D2", "G0", 3));
-        flink.setNumberTaskManagers("trois");
+        flink.setNumberTaskManagers("three");
         assertThatThrownBy(() -> FlinkClusterSpec.of(flink)).isInstanceOf(IllegalArgumentException.class);
 
         BeamOptions beam = new BeamOptions();
@@ -309,13 +309,13 @@ class JvmFluxRunObjectsTest {
     }
 
     @Test
-    @DisplayName("quotas et facturation : un cluster Flink compte son client, son JobManager et ses TaskManagers")
+    @DisplayName("quotas and billing: a Flink cluster counts its client, its JobManager and its TaskManagers")
     void theClusterIsCountedForQuotasAndBilling() {
         Job job = TemplateModels.job(TemplateModels.options("flink-standalone"));
         FlinkOptions flink = (FlinkOptions) job.getOptions();
         flink.setJobManagerInstanceType(TemplateModels.INSTANCE_TYPE);
         flink.setTaskManagerInstanceType(TemplateModels.BIG_INSTANCE_TYPE);
-        // client G4 (2 CPU, 8 Gio) + JobManager G4 + 2 TaskManagers G8 (4 CPU, 16 Gio).
+        // client G4 (2 CPU, 8 GiB) + JobManager G4 + 2 TaskManagers G8 (4 CPU, 16 GiB).
         assertThat(RunFootprint.of(job, TemplateModels.instanceTypes()))
                 .isEqualTo(new RunFootprint(2000 + 2000 + 2 * 4000, 8192 + 8192 + 2 * 16384));
         assertThat(EventManager.getInstanceTypes(job))
@@ -327,21 +327,21 @@ class JvmFluxRunObjectsTest {
     }
 
     @Test
-    @DisplayName("Sqoop : mots sans shell, outil de la liste, jamais de mot de passe sur la ligne")
+    @DisplayName("Sqoop: words without a shell, tool from the list, never a password on the line")
     void sqoopCommand() {
         assertThat(SqoopCommand.parse("import --connect 'jdbc:postgresql://h:5432/d?x=1&y=2' --query \"SELECT * FROM t WHERE \\$CONDITIONS\" -m 1"))
                 .containsExactly("import", "--connect", "jdbc:postgresql://h:5432/d?x=1&y=2", "--query",
                         "SELECT * FROM t WHERE $CONDITIONS", "-m", "1");
         assertThat(SqoopCommand.parse("eval --query $(id)")).containsExactly("eval", "--query", "$(id)");
-        assertThatThrownBy(() -> SqoopCommand.parse("job --exec x")).hasMessageContaining("outil Sqoop");
-        assertThatThrownBy(() -> SqoopCommand.parse("import --hbase-table t")).hasMessageContaining("non prise en charge");
-        assertThatThrownBy(() -> SqoopCommand.parse("import --table")).hasMessageContaining("attend une valeur");
+        assertThatThrownBy(() -> SqoopCommand.parse("job --exec x")).hasMessageContaining("Sqoop tool 'job' refused");
+        assertThatThrownBy(() -> SqoopCommand.parse("import --hbase-table t")).hasMessageContaining("not supported");
+        assertThatThrownBy(() -> SqoopCommand.parse("import --table")).hasMessageContaining("expects a value");
         assertThatThrownBy(() -> SqoopCommand.parse("import --password secret")).hasMessageContaining("--password");
         assertThatThrownBy(() -> SqoopCommand.parse("import --password=secret")).hasMessageContaining("--password");
         assertThatThrownBy(() -> SqoopCommand.parse("import -P")).hasMessageContaining("-P");
         assertThatThrownBy(() -> SqoopCommand.parse("import --password-file /etc/shadow")).hasMessageContaining("--password-file");
-        assertThatThrownBy(() -> SqoopCommand.parse("import 'non fermé")).hasMessageContaining("non fermé");
-        assertThatThrownBy(() -> SqoopCommand.parse("  ")).hasMessageContaining("requise");
+        assertThatThrownBy(() -> SqoopCommand.parse("import 'unclosed")).hasMessageContaining("unclosed");
+        assertThatThrownBy(() -> SqoopCommand.parse("  ")).hasMessageContaining("is required");
 
         SqoopOptions options = (SqoopOptions) TemplateModels.options("apachesqoop");
         options.setPasswordEnv("X$(id)");
@@ -350,17 +350,17 @@ class JvmFluxRunObjectsTest {
     }
 
     @Test
-    @DisplayName("Pulsar : un nom court devient persistent://public/default/<nom>, une URL complète passe, le reste est refusé")
+    @DisplayName("Pulsar: a short name becomes persistent://public/default/<nom>, a full URL passes, the rest is refused")
     void pulsarTopics() {
-        assertThat(PulsarJobOptions.normalizedTopics(List.of("entrees", " ", "non-persistent://t/ns/s")))
-                .containsExactly("persistent://public/default/entrees", "non-persistent://t/ns/s");
+        assertThat(PulsarJobOptions.normalizedTopics(List.of("inputs", " ", "non-persistent://t/ns/s")))
+                .containsExactly("persistent://public/default/inputs", "non-persistent://t/ns/s");
         assertThat(PulsarJobOptions.normalizedTopics(null)).isEmpty();
         assertThatThrownBy(() -> PulsarJobOptions.normalizedTopics(List.of("a b"))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> PulsarJobOptions.normalizedTopics(List.of("$(id)"))).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    @DisplayName("tailles : -Xmx à 70 % de l'instance ; Pulsar partage le pod (broker 35 % + 20 % direct, programme 25 %)")
+    @DisplayName("sizes: -Xmx at 70% of the instance; Pulsar shares the pod (broker 35% + 20% direct, program 25%)")
     void sizes() {
         Map<String, Object> jvm = JvmRuntimeMode.model("k", TemplateModels.options("spring-batch"), TemplateModels.instanceTypes());
         assertThat(jvm).containsEntry("cpus", 2).containsEntry("heapMb", 5734L)

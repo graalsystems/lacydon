@@ -16,14 +16,14 @@ import lombok.Data;
 import lombok.Setter;
 
 /**
- * Une carte, telle que graal la garde : <strong>jamais de CVC, jamais le numéro complet</strong>
- * (PCI DSS). Le prestataire de paiement tient la carte ; graal n'en garde que de quoi l'afficher.
+ * A card, as graal keeps it: <strong>never the CVC, never the full number</strong>
+ * (PCI DSS). The payment provider holds the card; graal only keeps what is needed to display it.
  *
- * <p>Le CVC n'a plus de champ : un {@code cvc} reçu est ignoré à la lecture du JSON
- * ({@code CreditCardDetailsMixin}), il n'atteint ni la mémoire ni la base. Le numéro est masqué
- * DÈS l'affectation ({@link #setNumber}) : quel que soit le chemin (requête, base, pont), l'objet ne
- * porte que les quatre derniers chiffres. Les lignes écrites avant sont purgées par les changelogs
- * {@code billing-updates-0.1-carte} et {@code support-updates-0.2-carte}.</p>
+ * <p>The CVC no longer has a field: a received {@code cvc} is ignored when the JSON is read
+ * ({@code CreditCardDetailsMixin}), it reaches neither memory nor the database. The number is masked
+ * AS SOON AS it is assigned ({@link #setNumber}): whatever the path (request, database, bridge), the object only
+ * carries the last four digits. Rows written before are purged by the changelogs
+ * {@code billing-updates-0.1-carte} and {@code support-updates-0.2-carte}.</p>
  */
 @Data
 public class CreditCardDetails extends Details {
@@ -36,7 +36,7 @@ public class CreditCardDetails extends Details {
         this.number = mask(number);
     }
 
-    /** {@code **** **** **** 1234} — idempotent : un numéro déjà masqué le reste. */
+    /** {@code **** **** **** 1234} — idempotent: an already masked number stays so. */
     public static String mask(String number) {
         if (number == null) {
             return null;

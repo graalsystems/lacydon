@@ -3,15 +3,15 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { FakeRequest, FakeResponse } from './fake-api.ts';
 
 /**
- * Routes du faux `graal-api` pour l'ADR 0080 : passerelle LLM (avec un MODÈLE DÉTERMINISTE scripté),
- * RAG, assistants, dérive, agents et validations — et une **gouvernance simulée** qui rejoue ce que
- * fait `AgentPolicyWebFilter` : 202 `approval_required` (requête figée par son empreinte), rejeu avec
- * `X-Graal-Approval` (409 `APPROVAL_PENDING` / `APPROVAL_MISMATCH` / `APPROVAL_ALREADY_USED`), refus
- * nommés (403 `AGENT_REVOKED`…).
+ * Routes of the fake `graal-api` for ADR 0080: LLM gateway (with a scripted DETERMINISTIC MODEL),
+ * RAG, assistants, drift, agents and approvals — and a **simulated governance** that replays what
+ * `AgentPolicyWebFilter` does: 202 `approval_required` (request frozen by its fingerprint), replay with
+ * `X-Graal-Approval` (409 `APPROVAL_PENDING` / `APPROVAL_MISMATCH` / `APPROVAL_ALREADY_USED`), explicit
+ * refusals (403 `AGENT_REVOKED`…).
  *
- * Formes : celles du contrat (`merged.yaml`, tags `llm`, `rag`, `assistant`, `agent`, `drift`) ; les
- * erreurs de `/llm/v1/**` au format OpenAI. Un faux n'est pas une preuve : il dit que le serveur MCP
- * parle au contrat, rien de ce que fera le vrai backend.
+ * Shapes: those of the contract (`merged.yaml`, tags `llm`, `rag`, `assistant`, `agent`, `drift`); the
+ * `/llm/v1/**` errors in OpenAI format. A fake is not a proof: it says that the MCP server speaks
+ * to the contract, nothing about what the real backend will do.
  */
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -41,7 +41,7 @@ const openAiError = (
   body: { error: { message, type: status === 429 ? 'rate_limit_error' : 'invalid_request_error', code } },
 });
 
-/** Une étape scriptée du faux modèle : des appels d'outils, ou une réponse finale. */
+/** A scripted step of the fake model: tool calls, or a final answer. */
 export type ScriptedReply =
   | { tool_calls: Array<{ name: string; arguments: Record<string, unknown> | string }>; content?: string }
   | { content: string };
@@ -73,7 +73,7 @@ type AiState = {
   quotaExhausted: boolean;
   approvalRules: Rule[];
   approvals: Map<string, Approval>;
-  /** Refus imposé à toute requête d'agent (`AGENT_REVOKED`, `AGENT_OUTSIDE_HOURS`…). */
+  /** Refusal forced on every agent request (`AGENT_REVOKED`, `AGENT_OUTSIDE_HOURS`…). */
   denial: { status: number; code: string; message: string; retryAfter?: number } | undefined;
   describeRequests: Array<Record<string, unknown>>;
   driftQueries: Array<Record<string, string>>;
@@ -100,8 +100,8 @@ let ai = seed();
 const NOW = '2026-10-10T09:00:00Z';
 const PROJECT = 'prj_conso';
 
-/** Valeur sensible plantée dans une réponse (liste des modèles) : elle ne doit pas sortir. */
-export const PLANTED_AI_SECRET = 'cle-fournisseur-llm-ne-doit-pas-sortir';
+/** Sensitive value planted in a response (list of models): it must not come out. */
+export const PLANTED_AI_SECRET = 'llm-provider-key-must-not-leak';
 
 export const MODELS = [
   {
@@ -126,7 +126,7 @@ const INDEXES = [
     id: 'rag_runbooks',
     project_id: PROJECT,
     name: 'runbooks-exploitation',
-    description: 'Procédures d’exploitation de la plateforme.',
+    description: 'Operating procedures of the platform.',
     embedding_model: 'nomic-embed-text',
     dimension: 768,
     chunk_size: 800,
@@ -154,27 +154,27 @@ const CHUNKS = [
   {
     chunk_id: 'chk_1',
     document_id: 'doc_oom',
-    title: 'Run en échec : mémoire',
+    title: 'Failed run: memory',
     source: 'runbooks/oom.md',
     ordinal: 0,
     content:
-      'Un run Spark qui échoue avec OutOfMemoryError manque de mémoire : passer au type d’instance supérieur (standard-8) ou réduire la partition.',
+      'A Spark run that fails with OutOfMemoryError lacks memory: move to the next instance type (standard-8) or reduce the partition.',
   },
   {
     chunk_id: 'chk_2',
     document_id: 'doc_oom',
-    title: 'Run en échec : mémoire',
+    title: 'Failed run: memory',
     source: 'runbooks/oom.md',
     ordinal: 1,
-    content: 'Relancer le run avec rerun_run une fois le type d’instance changé.',
+    content: 'Rerun the run with rerun_run once the instance type is changed.',
   },
   {
     chunk_id: 'chk_3',
     document_id: 'doc_s3',
-    title: 'Accès S3 refusé',
+    title: 'S3 access denied',
     source: 'runbooks/s3.md',
     ordinal: 0,
-    content: 'Une erreur AccessDenied sur un bucket vient d’une identité sans droit de lecture.',
+    content: 'An AccessDenied error on a bucket comes from an identity without read permission.',
   },
 ];
 
@@ -200,7 +200,7 @@ function search(query: string, topK: number) {
 }
 
 const DAG = {
-  name: 'conso-filtree',
+  name: 'filtered-conso',
   tasks: [
     { id: 'read', type: 'read_file', params: { path: 's3://raw/eco2mix.csv', format: 'csv' } },
     { id: 'filter', type: 'filter', depends: ['read'], params: { condition: "region == 'Grand Est'" } },
@@ -257,7 +257,7 @@ const AGENT_LIST = [
     policy: {
       id: 'pol_mcp',
       principal_id: 'agent-mcp',
-      name: 'Agent MCP de la démo',
+      name: 'Demo MCP agent',
       allowed_operations: ['find*', 'createChatCompletion', 'createJobForProject', 'createRunForJob'],
       allowed_projects: [PROJECT],
       max_requests_per_hour: 600,
@@ -330,7 +330,7 @@ const ACTIVITY = [
   },
 ];
 
-/** Empreinte de la requête figée : méthode, chemin, requête et corps, comme `AgentGovernanceManager`. */
+/** Fingerprint of the frozen request: method, path, query and body, like `AgentGovernanceManager`. */
 function fingerprint(request: FakeRequest): string {
   const body =
     request.body === undefined
@@ -344,12 +344,12 @@ function fingerprint(request: FakeRequest): string {
     .digest('hex');
 }
 
-/** Contrôle des tests sur la partie IA du faux. */
+/** Test controls over the AI part of the fake. */
 export const fakeAi = {
   reset: () => {
     ai = seed();
   },
-  /** Le faux modèle rendra ces réponses, dans l'ordre (la dernière en boucle si `repeatLast`). */
+  /** The fake model will return these responses, in order (the last one in a loop if `repeatLast`). */
   scriptLlm: (replies: ScriptedReply[], options: { repeatLast?: boolean } = {}) => {
     ai.script = [...replies];
     ai.repeatLast = options.repeatLast === true;
@@ -358,7 +358,7 @@ export const fakeAi = {
   exhaustQuota: (exhausted = true) => {
     ai.quotaExhausted = exhausted;
   },
-  /** Soumet à validation humaine les requêtes qui correspondent (comme `approval_operations`). */
+  /** Submits matching requests to human approval (like `approval_operations`). */
   requireApproval: (method: string, pattern: RegExp, operationId = `${method} ${pattern.source}`) => {
     ai.approvalRules.push({ method, pattern, operationId });
   },
@@ -377,19 +377,19 @@ export const fakeAi = {
         ...(comment ? { comment } : {}),
       });
   },
-  /** Toute requête de l'agent est refusée ainsi (révocation, heures, débit). `undefined` lève le refus. */
+  /** Every agent request is refused this way (revocation, hours, rate). `undefined` lifts the refusal. */
   deny: (denial: AiState['denial']) => {
     ai.denial = denial;
   },
   describeRequests: () => ai.describeRequests,
   driftQueries: () => ai.driftQueries,
-  /** Requêtes rejouées avec succès (`X-Graal-Approval` valide) : `METHOD chemin`. */
+  /** Requests replayed successfully (valid `X-Graal-Approval`): `METHOD path`. */
   replays: () => ai.replays,
 };
 
 /**
- * La gouvernance, avant toute route : un refus imposé, une validation exigée (202) ou un rejeu.
- * Rend `undefined` pour laisser la requête passer.
+ * Governance, before any route: a forced refusal, a required approval (202) or a replay.
+ * Returns `undefined` to let the request through.
  */
 export function governAi(request: FakeRequest): FakeResponse | undefined {
   if (ai.denial) {
@@ -474,12 +474,12 @@ function chat(request: FakeRequest): FakeResponse {
   const body = (request.body ?? {}) as Record<string, unknown>;
   ai.llmRequests.push({ project, body });
   const messages = Array.isArray(body['messages']) ? (body['messages'] as Array<{ content?: unknown }>) : [];
-  // Masquage simulé : chaque adresse électronique du prompt compte pour une donnée masquée.
+  // Simulated masking: each email address in the prompt counts as one masked item.
   const masked = (JSON.stringify(messages).match(/[\w.+-]+@[\w-]+\.[\w.]+/g) ?? []).length;
   const next = ai.script.length > 1 || !ai.repeatLast ? ai.script.shift() : ai.script[0];
   const lastUser = [...messages].reverse().find((m) => (m as { role?: string }).role === 'user');
   const reply: ScriptedReply = next ?? {
-    content: `Réponse du faux modèle à : ${String(lastUser?.content ?? '')}`,
+    content: `Fake model’s answer to: ${String(lastUser?.content ?? '')}`,
   };
   const toolCalls =
     'tool_calls' in reply
@@ -561,7 +561,7 @@ const ROUTES: Route[] = [
       const body = (request.body ?? {}) as { question?: string; top_k?: number };
       const sources = search(String(body.question ?? ''), body.top_k ?? 3);
       return json({
-        answer: `D'après [1], ${sources[0]?.content ?? 'rien de pertinent.'}`,
+        answer: `According to [1], ${sources[0]?.content ?? 'nothing relevant.'}`,
         model: 'qwen2.5-0.5b',
         sources,
         cited: sources.length ? [1] : [],
@@ -575,7 +575,7 @@ const ROUTES: Route[] = [
     handle: (request) => {
       const body = (request.body ?? {}) as { description?: string; project_id?: string };
       if (!body.project_id) return graalError(400, 'MISSING_PARAMETER', 'project_id is required');
-      const invalid = /invalide|impossible/i.test(String(body.description ?? ''));
+      const invalid = /invalid|impossible/i.test(String(body.description ?? ''));
       return json({
         status: invalid ? 'invalid' : 'valid',
         dag: DAG,
@@ -599,7 +599,7 @@ const ROUTES: Route[] = [
         table_id: 'tbl_conso_temp_daily',
         table: String(body['table'] ?? ''),
         description:
-          'Consommation électrique quotidienne par région, jointe aux températures (une ligne par jour et par région).',
+          'Daily electricity consumption by region, joined with temperatures (one row per day and per region).',
         status: body['apply'] === true ? 'applied' : 'generated',
         profile: [{ column: 'region', type: 'string', nulls: 0, distinct: 12 }],
         sample_rows: 50,
@@ -640,14 +640,14 @@ const ROUTES: Route[] = [
     handle: (_request, [approvalId]) => {
       const approval = ai.approvals.get(approvalId!);
       if (!approval) return graalError(404, 'APPROVAL_NOT_FOUND', `Approval ${approvalId} does not exist`);
-      // Le vrai backend rend le corps scellé ; le faux en plante un pour prouver que l'outil le tait.
+      // The real backend returns the body sealed; the fake plants one to prove the tool keeps it quiet.
       const { fingerprint: _fingerprint, ...visible } = approval;
       return json({ ...visible, body: 'eyJzY2VsbGUiOnRydWV9' });
     },
   },
 ];
 
-/** Rend la réponse d'une route de l'ADR 0080, ou `undefined` pour laisser les autres répondre. */
+/** Returns the response of an ADR 0080 route, or `undefined` to let the others answer. */
 export function handleAi(request: FakeRequest): FakeResponse | undefined {
   for (const route of ROUTES) {
     if (route.method !== request.method) continue;

@@ -3,16 +3,16 @@ import { runtimeEnv } from '@/lib/env';
 import type { ContractSubscriptionUsage, VcpuQuotaStatus } from './subscription-api';
 
 /**
- * Calculs purs de la page « Abonnement » (ADR 0089, chantier 5), testés par `subscription-model.test.ts`.
+ * Pure computations of the "Subscription" page (ADR 0089, workstream 5), tested by `subscription-model.test.ts`.
  */
 
 /**
- * Mocks seulement : `sessionStorage['graal.mock.billing-mode'] = 'saas'` simule une installation `saas` (l'entrée de
- * menu disparaît, le handler MSW répond 501). Hors mocks, seul `env.js` décide.
+ * Mocks only: `sessionStorage['graal.mock.billing-mode'] = 'saas'` simulates a `saas` installation (the menu
+ * entry disappears, the MSW handler answers 501). Outside mocks, only `env.js` decides.
  */
 export const MOCK_BILLING_MODE_KEY = 'graal.mock.billing-mode';
 
-/** Le modèle de facturation du déploiement, lu dans `env.js` (`GRAAL_BILLING_MODE`, même valeur que graal-api). */
+/** The billing model of the deployment, read from `env.js` (`GRAAL_BILLING_MODE`, same value as graal-api). */
 export function billingMode(): 'saas' | 'self-hosted' {
   const env = runtimeEnv();
   if (env.mocks) {
@@ -20,16 +20,16 @@ export function billingMode(): 'saas' | 'self-hosted' {
       const forced = window.sessionStorage.getItem(MOCK_BILLING_MODE_KEY);
       if (forced === 'saas' || forced === 'self-hosted') return forced;
     } catch {
-      // stockage inaccessible : la valeur d'env.js
+      // storage inaccessible: the env.js value
     }
   }
   return env.billingMode;
 }
 
 /**
- * L'entrée « Abonnement » n'existe que pour l'administrateur de la PLATEFORME d'une installation `self-hosted` : en
- * `saas`, l'abonnement au vCPU ne concerne personne (l'opération répond 501). Un masque : le backend refuse de toute
- * façon (403, 501).
+ * The "Subscription" entry only exists for the PLATFORM administrator of a `self-hosted` installation: in
+ * `saas`, the vCPU subscription concerns nobody (the operation answers 501). A mask: the backend refuses
+ * anyway (403, 501).
  */
 export function showsSubscription(
   isPlatformAdmin: boolean,
@@ -51,9 +51,9 @@ export type SubscriptionView = {
   peak: number | null;
   peakAt: string | null;
   unsized: string[];
-  /** Le pic dépasse les vCPU souscrits (les deux connus). */
+  /** The peak exceeds the subscribed vCPU (both known). */
   peakOverSubscribed: boolean;
-  /** Le quota du cluster autorise plus que l'abonnement (les deux connus). */
+  /** The cluster quota allows more than the subscription (both known). */
   quotaOverSubscribed: boolean;
 };
 
@@ -76,7 +76,7 @@ export function subscriptionView(usage: ContractSubscriptionUsage): Subscription
   };
 }
 
-/** Un nombre de vCPU (au plus 3 décimales, sans zéros inutiles). */
+/** A number of vCPU (at most 3 decimals, without useless zeros). */
 export function formatVcpu(value: number, locale: string): string {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(value);
 }

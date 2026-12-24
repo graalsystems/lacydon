@@ -3,10 +3,10 @@ import { http, HttpResponse } from 'msw';
 import { runtimeEnv } from '@/lib/env';
 
 /**
- * `POST /client-errors` (`reportClientError`) : en mocks, les rapports de la console
- * (`lib/client-errors.ts`) s'arrêtent ici — rien ne sort du navigateur. Mêmes refus que graal-api
- * pour un corps hors contrat (400 `CLIENT_ERROR_INVALID`) ; sinon 202 sans corps. Les rapports
- * reçus restent lisibles dans `receivedClientErrors()` (tests).
+ * `POST /client-errors` (`reportClientError`): in mocks, the console reports
+ * (`lib/client-errors.ts`) stop here — nothing leaves the browser. Same refusals as graal-api
+ * for a body outside the contract (400 `CLIENT_ERROR_INVALID`); otherwise 202 without body. The reports
+ * received stay readable in `receivedClientErrors()` (tests).
  */
 const FIELDS = new Set(['kind', 'message', 'stack', 'route', 'userAgent', 'traceId', 'release']);
 const KINDS = new Set(['render', 'query', 'mutation', 'other']);

@@ -20,13 +20,14 @@ import reactor.core.publisher.Mono;
 import reactor.util.context.ContextView;
 
 /**
- * L'en-tête W3C {@value #HEADER} sur un appel sortant fait par un {@code WebClient} construit à la main
- * ({@code WebClient.builder()} sans l'{@code ObservationRegistry} de Boot, qui ne propage rien) : l'appelé
- * (le moteur low-code) journalise alors sous le {@code traceId} de la requête de graal-api qui l'a appelé.
+ * The W3C {@value #HEADER} header on an outgoing call made by a hand-built {@code WebClient}
+ * ({@code WebClient.builder()} without Boot's {@code ObservationRegistry}, which propagates nothing): the callee
+ * (the low-code engine) then logs under the {@code traceId} of the graal-api request that called it.
  *
- * <p>La trace est lue dans le contexte Reactor de l'appel (l'observation que WebFlux y pose pour la requête
- * entrante, ou une observation imbriquée). Sans trace — appel hors requête, traceur sans effet —, rien n'est
- * ajouté ; un {@value #HEADER} déjà posé n'est jamais remplacé.</p>
+ * <p>The trace is read from the Reactor context of the call (the observation that WebFlux puts there for the
+ * incoming
+ * request, or a nested observation). Without a trace — call outside a request, no-op tracer —, nothing is
+ * added; an already set {@value #HEADER} is never replaced.</p>
  */
 public final class TraceparentPropagation {
 
@@ -47,7 +48,7 @@ public final class TraceparentPropagation {
         return traceparent == null ? request : ClientRequest.from(request).header(HEADER, traceparent).build();
     }
 
-    /** {@code 00-<traceId>-<spanId>-<01|00>}, ou {@code null} sans trace dans le contexte. */
+    /** {@code 00-<traceId>-<spanId>-<01|00>}, or {@code null} without a trace in the context. */
     static String traceparent(ContextView context) {
         if (!(context.getOrDefault(ObservationThreadLocalAccessor.KEY, null) instanceof Observation observation)) {
             return null;

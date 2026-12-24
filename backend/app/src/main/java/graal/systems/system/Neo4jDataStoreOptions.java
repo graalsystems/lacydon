@@ -13,8 +13,8 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * Neo4j (ADR 0120, lot 7) : {@code edition} = {@code community} (défaut, une réplique) ou {@code enterprise} (BYOL :
- * 501 {@code datastore.neo4j-enterprise} sans licence attestée pour le locataire).
+ * Neo4j (ADR 0120, lot 7): {@code edition} = {@code community} (default, one replica) or {@code enterprise} (BYOL:
+ * 501 {@code datastore.neo4j-enterprise} without an attested license for the tenant).
  */
 @Getter
 @Setter

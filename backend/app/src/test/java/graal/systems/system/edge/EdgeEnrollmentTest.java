@@ -35,7 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
-/** L'enrôlement edge par code et CSR (ADR 0085 §7, protocole v1 §7). */
+/** Edge enrollment by code and CSR (ADR 0085 §7, protocol v1 §7). */
 class EdgeEnrollmentTest {
 
     static final Instant NOW = Instant.parse("2026-10-19T10:00:00Z");
@@ -68,12 +68,12 @@ class EdgeEnrollmentTest {
         assertThat(e).isInstanceOf(InternalException.class);
         InternalException internal = (InternalException) e;
         assertThat(internal.getError().getCode()).isEqualTo("ENROLLMENT_REFUSED");
-        // Opaque pour l'appelant anonyme : la raison est au journal, pas dans la réponse.
+        // Opaque to the anonymous caller: the reason is in the log, not in the response.
         assertThat(internal.getError().getMessage()).isEqualTo("Enrollment refused");
     }
 
     @Test
-    @DisplayName("POST /enrollments : un code XXXX-XXXX sans ambiguïté, sa commande d'installation, l'EMPREINTE seule en base, 24 h")
+    @DisplayName("POST /enrollments: an unambiguous XXXX-XXXX code, its installation command, the FINGERPRINT only in the database, 24 h")
     void issueCode() {
         Enrollment e = new Enrollment();
         e.setId("enr-1");
@@ -84,12 +84,12 @@ class EdgeEnrollmentTest {
                 .isEqualTo("curl -fsSL https://api.graal.example/api/v1/edge/install.sh | sudo sh -s -- --code " + issued.getCode());
         ArgumentCaptor<String> digest = ArgumentCaptor.forClass(String.class);
         Mockito.verify(this.store).saveCode(digest.capture(), eq("tenant-a"), eq("enr-1"), eq(NOW.plus(Duration.ofHours(24))), eq(NOW));
-        assertThat(digest.getValue()).as("jamais le code en clair").doesNotContain(issued.getCode().replace("-", ""))
+        assertThat(digest.getValue()).as("never the code in clear").doesNotContain(issued.getCode().replace("-", ""))
                 .isEqualTo(this.keys.codeDigest(issued.getCode().replace("-", "")));
     }
 
     @Test
-    @DisplayName("mode agent coupé : POST /enrollments sans code, /edge/enroll en 501")
+    @DisplayName("agent mode disabled: POST /enrollments without a code, /edge/enroll with 501")
     void disabled() {
         EdgeEnrollment off = new EdgeEnrollment(EdgeSettings.defaults(), EdgeKeys.disabled("test"), this.store, this.devices, this.tenants, () -> NOW);
         Enrollment e = new Enrollment();
@@ -99,7 +99,7 @@ class EdgeEnrollmentTest {
     }
 
     @Test
-    @DisplayName("enrôlement valide : la clé de la CSR, le code consommé par enrollAgent, la réponse du §7")
+    @DisplayName("valid enrollment: the CSR key, the code consumed by enrollAgent, the response of §7")
     void validEnrollment() {
         KeyPair device = EdgeTestKeys.p256();
         String digest = this.keys.codeDigest("ABCDEFGH");
@@ -120,7 +120,7 @@ class EdgeEnrollmentTest {
     }
 
     @Test
-    @DisplayName("code échu : refusé (opaque), aucun device")
+    @DisplayName("expired code: refused (opaque), no device")
     void expiredCode() {
         KeyPair device = EdgeTestKeys.p256();
         Mockito.when(this.store.findCode(this.keys.codeDigest("ABCDEFGH")))
@@ -131,7 +131,7 @@ class EdgeEnrollmentTest {
     }
 
     @Test
-    @DisplayName("code déjà utilisé (ou inconnu) : refusé, aucun device")
+    @DisplayName("code already used (or unknown): refused, no device")
     void reusedCode() {
         KeyPair device = EdgeTestKeys.p256();
         Mockito.when(this.store.findCode(anyString())).thenReturn(Mono.empty());
@@ -141,7 +141,7 @@ class EdgeEnrollmentTest {
     }
 
     @Test
-    @DisplayName("consommé par une requête concurrente entre la lecture et la création : refusé (enrollAgent le dit)")
+    @DisplayName("consumed by a concurrent request between the read and the creation: refused (enrollAgent says so)")
     void concurrentlyConsumed() {
         KeyPair device = EdgeTestKeys.p256();
         Mockito.when(this.store.findCode(anyString())).thenReturn(Mono.just(new EdgeStore.Code("tenant-a", "enr-1", NOW.plusSeconds(60))));
@@ -152,7 +152,7 @@ class EdgeEnrollmentTest {
     }
 
     @Test
-    @DisplayName("CSR pas en P-256 : refusée avant même de lire le code")
+    @DisplayName("CSR not in P-256: refused even before reading the code")
     void csrNotP256() {
         KeyPair p384 = EdgeTestKeys.ec("secp384r1");
         assertThatThrownBy(() -> this.enrollment.enroll(body("ABCD-EFGH", EdgeTestKeys.csr(p384, p384.getPrivate()))).block())
@@ -161,7 +161,7 @@ class EdgeEnrollmentTest {
     }
 
     @Test
-    @DisplayName("CSR sans preuve de possession (signée par une autre clé) : refusée")
+    @DisplayName("CSR without proof of possession (signed by another key): refused")
     void csrWithoutProofOfPossession() {
         KeyPair device = EdgeTestKeys.p256();
         KeyPair attacker = EdgeTestKeys.p256();
@@ -171,10 +171,10 @@ class EdgeEnrollmentTest {
     }
 
     @Test
-    @DisplayName("corps illisible, code mal formé, CSR illisible : refusés")
+    @DisplayName("unreadable body, malformed code, unreadable CSR: refused")
     void badBodies() {
         KeyPair device = EdgeTestKeys.p256();
-        for (byte[] body : List.of("pas du json".getBytes(), new byte[0], body("1234", EdgeTestKeys.csr(device, device.getPrivate())),
+        for (byte[] body : List.of("not json".getBytes(), new byte[0], body("1234", EdgeTestKeys.csr(device, device.getPrivate())),
                 body("ABCD-EFGH", "-----BEGIN CERTIFICATE REQUEST-----\nAAAA\n-----END CERTIFICATE REQUEST-----"))) {
             assertThatThrownBy(() -> this.enrollment.enroll(body).block()).satisfies(EdgeEnrollmentTest::assertRefused);
         }
@@ -182,7 +182,7 @@ class EdgeEnrollmentTest {
     }
 
     @Test
-    @DisplayName("normalisation : casse, tiret, ambiguïtés exclues (I, O, 0, 1)")
+    @DisplayName("normalization: case, hyphen, ambiguities excluded (I, O, 0, 1)")
     void normalization() {
         assertThat(EdgeEnrollment.normalize(" abcd-efgh ")).hasValue("ABCDEFGH");
         assertThat(EdgeEnrollment.normalize("ABCD-EFG1")).isEmpty();

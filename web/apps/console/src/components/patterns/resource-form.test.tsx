@@ -16,10 +16,10 @@ const fields: FieldSpec[] = [
   { name: 'description', kind: 'text', label: 'Description' },
 ];
 
-const original = { id: 'job_1', name: 'conso', description: 'avant', timeout_seconds: 3600 };
+const original = { id: 'job_1', name: 'conso', description: 'before', timeout_seconds: 3600 };
 
 describe('ResourceForm', () => {
-  it('bloque l’envoi et montre l’erreur de champ quand le schéma refuse', async () => {
+  it('blocks submission and shows the field error when the schema refuses', async () => {
     const onCreate = vi.fn();
     renderWithProviders(
       <ResourceForm
@@ -35,7 +35,7 @@ describe('ResourceForm', () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
-  it('en édition, n’émet AUCUNE requête quand rien n’a changé', async () => {
+  it('in edit mode, sends NO request when nothing changed', async () => {
     const onPatch = vi.fn(async () => undefined);
     renderWithProviders(
       <ResourceForm
@@ -43,7 +43,7 @@ describe('ResourceForm', () => {
         original={original}
         schema={schema}
         fields={fields}
-        initialValues={{ name: 'conso', description: 'avant' }}
+        initialValues={{ name: 'conso', description: 'before' }}
         toPayload={(values) => ({ ...original, name: values['name'], description: values['description'] })}
         onPatch={onPatch}
       />,
@@ -53,7 +53,7 @@ describe('ResourceForm', () => {
     expect(onPatch).not.toHaveBeenCalled();
   });
 
-  it('en édition, émet un JSON Patch RFC 6902 minimal', async () => {
+  it('in edit mode, sends a minimal RFC 6902 JSON Patch', async () => {
     let captured: JsonPatchOperation[] = [];
     renderWithProviders(
       <ResourceForm
@@ -61,7 +61,7 @@ describe('ResourceForm', () => {
         original={original}
         schema={schema}
         fields={fields}
-        initialValues={{ name: 'conso', description: 'avant' }}
+        initialValues={{ name: 'conso', description: 'before' }}
         toPayload={(values) => ({ ...original, name: values['name'], description: values['description'] })}
         onPatch={async (operations) => {
           captured = operations;
@@ -74,7 +74,7 @@ describe('ResourceForm', () => {
     expect(captured).toEqual([{ op: 'replace', path: '/description', value: 'après' }]);
   });
 
-  it('affiche un 501 feature_disabled en ton neutre, pas en erreur rouge', async () => {
+  it('shows a 501 feature_disabled in a neutral tone, not as a red error', async () => {
     renderWithProviders(
       <ResourceForm
         mode="create"
@@ -82,17 +82,17 @@ describe('ResourceForm', () => {
         fields={fields}
         initialValues={{ name: 'ok', description: '' }}
         onCreate={async () => {
-          throw new ApiError(501, { code: 'feature_disabled', reason: 'Coupée.' });
+          throw new ApiError(501, { code: 'feature_disabled', reason: 'Disabled.' });
         }}
       />,
     );
     fireEvent.click(screen.getByTestId('resource-form-submit'));
     const banner = await screen.findByTestId('resource-form-error');
     expect(banner.getAttribute('data-kind')).toBe('unavailable');
-    expect(banner.textContent).toContain('Coupée.');
+    expect(banner.textContent).toContain('Disabled.');
   });
 
-  it('un 403 est dit par le texte traduit, sans le message brut du contrat', async () => {
+  it('a 403 is told by the translated text, without the raw contract message', async () => {
     renderWithProviders(
       <ResourceForm
         mode="create"
@@ -115,7 +115,7 @@ describe('ResourceForm', () => {
     expect(banner.textContent).not.toContain('/user/create');
   });
 
-  it('un 503 DATABASE_BUSY : « base occupée, réessayez dans N s », traduit, en avertissement', async () => {
+  it('a 503 DATABASE_BUSY: “database busy, try again in N s”, translated, as a warning', async () => {
     renderWithProviders(
       <ResourceForm
         mode="create"
@@ -135,17 +135,17 @@ describe('ResourceForm', () => {
     expect(banner.textContent).not.toContain('database busy');
   });
 
-  it('remonte les erreurs de champ du serveur sur le bon champ', async () => {
+  it('surfaces the server field errors on the right field', async () => {
     renderWithProviders(
       <ResourceForm
         mode="create"
         schema={schema}
         fields={fields}
-        initialValues={{ name: 'deja-pris', description: '' }}
+        initialValues={{ name: 'already-taken', description: '' }}
         onCreate={async () => {
           throw new ApiError(409, {
             code: 'project_already_exists',
-            reason: 'Déjà pris.',
+            reason: 'Already taken.',
             errors: { name: 'Ce nom est déjà utilisé.' },
           });
         }}
@@ -155,7 +155,7 @@ describe('ResourceForm', () => {
     expect(await screen.findByText('Ce nom est déjà utilisé.')).toBeTruthy();
   });
 
-  it('un champ `secret` est masqué, sans saisie automatique, et sa valeur part dans le corps', async () => {
+  it('a `secret` field is masked, without autofill, and its value goes in the body', async () => {
     const onCreate = vi.fn(async () => undefined);
     renderWithProviders(
       <ResourceForm
@@ -171,14 +171,14 @@ describe('ResourceForm', () => {
     expect(input.getAttribute('autocomplete')).toBe('new-password');
     expect(input.getAttribute('spellcheck')).toBe('false');
     fireEvent.change(input, { target: { value: 's3cr3t' } });
-    // La valeur saisie n'apparaît jamais comme texte dans le document.
+    // The entered value never appears as text in the document.
     expect(screen.queryByText('s3cr3t')).toBeNull();
     fireEvent.click(screen.getByTestId('resource-form-submit'));
     await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
     expect(onCreate).toHaveBeenCalledWith({ name: 'PG_PASSWORD', description: '', value: 's3cr3t' });
   });
 
-  it('un champ `textfile` : chasse fixe, sans correcteur, et un fichier importé remplit le champ', async () => {
+  it('a `textfile` field: monospace, no spellcheck, and an imported file fills the field', async () => {
     const onCreate = vi.fn(async () => undefined);
     renderWithProviders(
       <ResourceForm
@@ -207,7 +207,7 @@ describe('ResourceForm', () => {
     });
   });
 
-  it('un fichier de plus de 1 Mio est refusé à l’import, le champ reste vide', async () => {
+  it('a file larger than 1 MiB is refused on import, the field stays empty', async () => {
     renderWithProviders(
       <ResourceForm
         mode="create"
@@ -223,7 +223,7 @@ describe('ResourceForm', () => {
     expect((document.getElementById('field-kubeconfig') as HTMLTextAreaElement).value).toBe('');
   });
 
-  it('le `message` d’un `mapServerError` remplace la description du bandeau', async () => {
+  it('the `message` of a `mapServerError` replaces the banner description', async () => {
     renderWithProviders(
       <ResourceForm
         mode="create"
@@ -233,16 +233,16 @@ describe('ResourceForm', () => {
         onCreate={async () => {
           throw new ApiError(400, { code: 'KUBECONFIG_INSUFFICIENT_RIGHTS', message: 'lacks rights' });
         }}
-        mapServerError={() => ({ message: 'Droits manquants : create pods.' })}
+        mapServerError={() => ({ message: 'Missing permissions: create pods.' })}
       />,
     );
     fireEvent.click(screen.getByTestId('resource-form-submit'));
     const banner = await screen.findByTestId('resource-form-error');
-    expect(banner.textContent).toContain('Droits manquants : create pods.');
+    expect(banner.textContent).toContain('Missing permissions: create pods.');
     expect(banner.textContent).not.toContain('lacks rights');
   });
 
-  it('un champ `rows` : lignes à colonnes fixes, ajout borné par `max`, valeur en place gardée', async () => {
+  it('a `rows` field: rows with fixed columns, adding bounded by `max`, existing value kept', async () => {
     const onCreate = vi.fn(async () => undefined);
     renderWithProviders(
       <ResourceForm
@@ -275,13 +275,13 @@ describe('ResourceForm', () => {
       />,
     );
     const group = screen.getByRole('group', { name: 'Bindings' });
-    // La connexion absente du catalogue reste choisie, sous sa valeur.
+    // The connection absent from the catalog stays selected, under its value.
     expect(group.textContent).toContain('cnx_retiree');
     fireEvent.click(screen.getByTestId('rows-bindings-add'));
     const prefix = screen.getByLabelText('Prefix, row 2') as HTMLInputElement;
     expect(prefix.className).toContain('font-mono');
     fireEvent.change(prefix, { target: { value: 'NEW' } });
-    // Deux lignes : `max` atteint, plus d'ajout.
+    // Two rows: `max` reached, no more adding.
     expect((screen.getByTestId('rows-bindings-add') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Remove row 1' }));
     expect((screen.getByTestId('rows-bindings-add') as HTMLButtonElement).disabled).toBe(false);

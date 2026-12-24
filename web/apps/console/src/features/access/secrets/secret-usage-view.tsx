@@ -7,7 +7,7 @@ import { EntityRefView } from '@/features/references/entity-ref';
 import { cn } from '@/lib/utils';
 import type { SecretUsage, SecretUsageState } from './secret-usage';
 
-/** Destinations d'un secret (labels `lowcode-host`, `lowcode-api-host`), en chasse fixe. */
+/** Destinations of a secret (`lowcode-host`, `lowcode-api-host` labels), monospaced. */
 export function SecretDestinations({ hosts }: { hosts: string[] }) {
   if (hosts.length === 0) return <span className="text-muted-foreground">—</span>;
   return (
@@ -43,8 +43,8 @@ function entriesOf(tenantId: string, usage: SecretUsage): UsageEntry[] {
 }
 
 /**
- * « Utilisé par » : les jobs (`Job.secrets`) et les connexions (`secret_id`) qui nomment ce secret, chacun
- * par son NOM et un lien vers sa page (règle 21). `limit` : au-delà, « +N » ; sans limite (détail), tout.
+ * "Used by": the jobs (`Job.secrets`) and connections (`secret_id`) that name this secret, each
+ * by its NAME with a link to its page (rule 21). `limit`: beyond it, "+N"; without limit (detail), everything.
  */
 export function SecretUsageList({
   tenantId,

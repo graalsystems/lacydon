@@ -37,9 +37,9 @@ public class X509CertificateDeserializer extends StdDeserializer<X509Certificate
             X509Certificate enrollmentCertificate = (X509Certificate) sslKeyStore.getCertificate(CryptoUtils.CERTIFICATE_NAME);
             return enrollmentCertificate;
         } catch (GeneralSecurityException | IOException e) {
-            // S1 : serialize()/deserialize() ne declarent plus d'exception verifiee en Jackson 3.
-            // KeyStore.load()/store() levent une IOException : elle est desormais capturee ici.
-            throw new IllegalArgumentException("Certificat X509 illisible", e);
+            // S1: serialize()/deserialize() no longer declare a checked exception in Jackson 3.
+            // KeyStore.load()/store() throw an IOException: it is now caught here.
+            throw new IllegalArgumentException("Unreadable X509 certificate", e);
         }
     }
 }

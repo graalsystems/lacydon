@@ -32,11 +32,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 
 /**
- * Les séries d'usage d'un espace de travail et d'un endpoint de serving (ADR 0053, opérations
- * {@code getMetricsForWorkspace} et {@code getMetricsForEndpoint} ajoutées au contrat le 2026-10-10).
- * Mêmes paramètres que les autres opérations {@code metrics} : {@code metric} requis, fenêtre
- * {@code from}/{@code to} (la dernière heure par défaut). L'objet est lu par son gestionnaire, qui
- * porte le droit de lecture : refusé → 403, inexistant → 404.
+ * The usage series of a workspace and a serving endpoint (ADR 0053, operations
+ * {@code getMetricsForWorkspace} and {@code getMetricsForEndpoint} added to the contract on 2026-10-10).
+ * Same parameters as the other {@code metrics} operations: {@code metric} required, window
+ * {@code from}/{@code to} (the last hour by default). The object is read by its manager, which
+ * carries the read permission: refused → 403, nonexistent → 404.
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -52,7 +52,7 @@ public class UsageMetricsHandler {
     record Window(String metric, Instant from, Instant to) {
     }
 
-    /** {@code metric}, {@code from}, {@code to} : absents → la dernière heure ; illisibles → 400, jamais 500. */
+    /** {@code metric}, {@code from}, {@code to}: absent → the last hour; unreadable → 400, never 500. */
     static Window window(ServerRequest request, Instant now) {
         String metric = request.queryParam("metric").filter(m -> !m.isBlank())
                 .orElseThrow(() -> SharedErrorCodes.MISSING_PARAMETER.wrapAsException("metric"));

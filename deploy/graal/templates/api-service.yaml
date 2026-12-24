@@ -13,15 +13,15 @@ spec:
       targetPort: http
       protocol: TCP
       name: http
-    # L'actuator, pour un appel interne au cluster (smoke, preuve airgap). Les routes
-    # publiques (VirtualServer, Ingress) visent le port 80 et lui seul.
+    # The actuator, for an internal cluster call (smoke, airgap proof). The public
+    # routes (VirtualServer, Ingress) target port 80 and it alone.
     - port: {{ .Values.api.managementPort }}
       targetPort: management
       protocol: TCP
       name: management
     {{- if and .Values.edge.enabled (gt (int .Values.edge.hookPort) 0) }}
-    # Le hook du broker edge (ADR 0085), appelé par le pod du broker seul. Aucun VirtualServer
-    # ne vise ce port ; la CiliumNetworkPolicy de la plateforme hôte le réserve au broker.
+    # The edge broker hook (ADR 0085), called by the broker pod only. No VirtualServer
+    # targets this port; the host platform's CiliumNetworkPolicy reserves it for the broker.
     - port: {{ .Values.edge.hookPort }}
       targetPort: edge-hook
       protocol: TCP

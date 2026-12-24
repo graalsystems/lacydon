@@ -4,15 +4,15 @@ package graal.systems.system;
 import java.time.Instant;
 
 /**
- * Une TENTATIVE d'étape d'un run de workflow (2026-10-10, registre F3.7/F3.9) : la ligne de
- * {@code s_system.workflow_run_step}. L'état d'exécution d'un workflow vit en base, plus dans la
- * mémoire d'une réplique : un redémarrage de graal-api reprend là où il en était.
+ * One ATTEMPT of a step of a workflow run (2026-10-10, registry F3.7/F3.9): the row of
+ * {@code s_system.workflow_run_step}. The execution state of a workflow lives in the database, no longer in
+ * the memory of a replica: a restart of graal-api resumes where it was.
  *
- * <p>Statuts : {@value #STARTING} (la tentative est réservée, son run de job pas encore noté),
- * {@value #RUNNING} (un run de job existe, {@code jobRunId}), puis {@value #SUCCEEDED} ou
- * {@value #FAILED}. Un jalon (début, fin) s'écrit directement {@value #SUCCEEDED}.
+ * <p>Statuses: {@value #STARTING} (the attempt is reserved, its job run not yet recorded),
+ * {@value #RUNNING} (a job run exists, {@code jobRunId}), then {@value #SUCCEEDED} or
+ * {@value #FAILED}. A milestone (start, end) is written directly as {@value #SUCCEEDED}.
  *
- * @param attempt la tentative, à partir de 1 ; une reprise ({@code Task#retries}) en crée une nouvelle
+ * @param attempt the attempt, starting at 1; a retry ({@code Task#retries}) creates a new one
  */
 public record WorkflowRunStep(String workflowRunId, String tenantId, String taskName, int attempt,
                               String jobId, String jobRunId, String status, String error,
@@ -67,8 +67,8 @@ public record WorkflowRunStep(String workflowRunId, String tenantId, String task
     public static final String SUCCEEDED = "succeeded";
     public static final String FAILED = "failed";
     /**
-     * Étape SAUTÉE (2026-10-19) : une {@code ConditionTask} fausse, ou une étape en aval d'elle. Elle
-     * compte comme terminée pour la fin du run, jamais comme un échec.
+     * SKIPPED step (2026-10-19): a false {@code ConditionTask}, or a step downstream of it. It
+     * counts as finished for the end of the run, never as a failure.
      */
     public static final String SKIPPED = "skipped";
 

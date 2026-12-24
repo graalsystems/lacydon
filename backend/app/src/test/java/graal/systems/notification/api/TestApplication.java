@@ -23,8 +23,8 @@ import org.springframework.context.annotation.Configuration;
 public class TestApplication {
 
     /**
-     * S1 : en Jackson 3 l'{@code ObjectMapper} est immuable ; la configuration passe par le
-     * constructeur de mapper, exposé par Boot 4 sous la forme d'un {@code JsonMapperBuilderCustomizer}.
+     * S1: in Jackson 3 the {@code ObjectMapper} is immutable; configuration goes through the
+     * mapper builder, exposed by Boot 4 as a {@code JsonMapperBuilderCustomizer}.
      */
     @Bean
     public JsonMapperBuilderCustomizer graalJsonMapperBuilderCustomizer() {

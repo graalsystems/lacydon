@@ -5,13 +5,13 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-09-kerberos-kdcproxy.xml">
 
-    <!-- 2026-11-09, lot KG2c (ADR 0114, addendum) : la clé de routage du relais HTTPS KKDCP d'un KDC géré
-         (POST /api/v1/kerberos/kdcproxy/<proxy_id>). 128 bits aléatoires en hexadécimal (32 caractères), posés par
-         graal-api à la création (SecureRandom) ; les KDC EXISTANTS reçoivent la leur ici, une par ligne : le défaut
-         volatil est évalué pour chaque ligne au moment de l'ajout de la colonne (PostgreSQL réécrit la table).
-         gen_random_uuid() est natif depuis PostgreSQL 13 et tiré de pg_strong_random ; deux UUID v4 (244 bits
-         aléatoires) passés par SHA-256, 128 bits gardés. Unique : un proxy_id ne mène qu'à UN KDC.
-         Colonne ADDITIVE. Rollback : la supprimer. -->
+    <!-- 2026-11-09, lot KG2c (ADR 0114, addendum): the routing key of the HTTPS KKDCP relay of a managed KDC
+         (POST /api/v1/kerberos/kdcproxy/<proxy_id>). 128 random bits in hexadecimal (32 characters), set by
+         graal-api at creation (SecureRandom); EXISTING KDCs receive theirs here, one per row: the volatile
+         default is evaluated for each row when the column is added (PostgreSQL rewrites the table).
+         gen_random_uuid() is native since PostgreSQL 13 and drawn from pg_strong_random; two UUID v4 (244
+         random bits) passed through SHA-256, 128 bits kept. Unique: a proxy_id only leads to ONE KDC.
+         ADDITIVE column. Rollback: drop it. -->
     <changeSet author="graal" id="updates-2026-11-09-kerberos-kdc-proxy-id">
         <preConditions onFail="MARK_RAN">
             <not>

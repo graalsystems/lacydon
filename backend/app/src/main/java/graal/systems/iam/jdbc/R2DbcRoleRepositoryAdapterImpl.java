@@ -104,7 +104,7 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                         )
                         """)
                 .bind("id", role.getId())
-                // Le locataire propriétaire (changelog iam-updates-1.1) : un rôle custom n'est plus visible des autres.
+                // The owning tenant (changelog iam-updates-1.1): a custom role is no longer visible to others.
                 .bind("tenant_id", tenant.getId())
                 .bind("name", fromOrEmpty(role.getName(), String.class))
                 .bind("description", fromOrEmpty(role.getDescription(), String.class))
@@ -130,7 +130,7 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                         where tenant_id = :tenant_id and id = :id
                         """)
                 .bind("id", role.getId())
-                // Le locataire propriétaire (changelog iam-updates-1.1) : un rôle custom n'est plus visible des autres.
+                // The owning tenant (changelog iam-updates-1.1): a custom role is no longer visible to others.
                 .bind("tenant_id", tenant.getId())
                 .bind("name", fromOrEmpty(role.getName(), String.class))
                 .bind("description", fromOrEmpty(role.getDescription(), String.class))
@@ -138,7 +138,7 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                 .bind("metadata", fromOrEmpty(JsonUtils.toJson(this.objectMapper, role.getMetadata(), new TypeReference<>() {
                 }), String.class))
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(role, () -> StandardErrorCodes.ROLE_NOT_FOUND.getError(role.getId())));
     }
 
@@ -146,8 +146,8 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
     @Override
     public Mono<Void> deleteRole(Tenant tenant, Role role) {
         return this.databaseClient
-                // Le rôle DU locataire seulement : un rôle de la plateforme (tenant_id NULL) ou d'un autre
-                // locataire n'est pas supprimé, et le dire plutôt que rendre 202 (dette 29).
+                // The tenant's OWN role only: a platform role (tenant_id NULL) or another
+                // tenant's is not deleted, and we say so rather than return 202 (debt 29).
                 .sql("delete from s_iam.role where id = :id and tenant_id = :tenant_id")
                 .bind("tenant_id", tenant.getId())
                 .bind("id", role.getId())
@@ -165,7 +165,7 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                 .bind("tenant_id", tenant.getId())
                 .bind("id", roleAssignment.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.ASSIGNMENT_NOT_FOUND.getError(roleAssignment.getId())));
     }
 
@@ -214,8 +214,8 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
     @Override
     public Mono<Void> deletePermissionByRole(Tenant tenant, Role role) {
         return this.databaseClient
-                // s_iam.permission n'a pas de tenant_id : « where tenant_id = … » faisait échouer TOUT
-                // DELETE /roles. Appelé après deleteRole, qui a vérifié que le rôle est du locataire.
+                // s_iam.permission has no tenant_id: "where tenant_id = …" made EVERY
+                // DELETE /roles fail. Called after deleteRole, which checked that the role belongs to the tenant.
                 .sql("delete from s_iam.permission where role_id = :role_id")
                 .bind("role_id", role.getId())
                 .then();
@@ -242,29 +242,29 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
     }
 
     /**
-     * Cree une affectation, ou rend CELLE QUI EXISTE DEJA.
+     * Creates an assignment, or returns THE ONE THAT ALREADY EXISTS.
      *
-     * <p>⚠️ Le {@code on conflict … do nothing} ci-dessous est volontaire — reaffecter deux fois le
-     * meme role au meme principal sur la meme ressource n'est pas une erreur. Mais l'ancien code
-     * enchainait {@code .then().thenReturn(roleAssignment)}, donc il rendait l'objet EN MEMOIRE avec
-     * l'UUID qu'il venait de tirer, <strong>que la ligne ait ete inseree ou non</strong>.</p>
+     * <p>⚠️ The {@code on conflict … do nothing} below is deliberate — assigning the same
+     * role to the same principal on the same resource twice is not an error. But the old code
+     * chained {@code .then().thenReturn(roleAssignment)}, so it returned the IN-MEMORY object with
+     * the UUID it had just drawn, <strong>whether the row had been inserted or not</strong>.</p>
      *
-     * <p>Mesure du 2026-09-27, deuxieme appel identique :</p>
+     * <p>Measured on 2026-09-27, second identical call:</p>
      * <pre>
      * POST /api/v1/assignments                  -> 201, id=05c7ff7e-…, created=2026-09-27T11:04:17Z
      * GET  /api/v1/assignments/05c7ff7e-…       -> 404 ASSIGNMENT_NOT_FOUND
      * </pre>
      *
-     * <p>Un identifiant fantome, avec un code de succes : meme famille que la dette 29 de
-     * {@code backend/CLAUDE.md} (le 202 qui ne supprimait rien). La console en heritait un defaut
-     * bien plus visible — elle cherche la ligne qu'elle vient de creer dans une liste <em>triee par
-     * date</em> et paginee a 20 : l'affectation reellement presente datait de la veille, donc page 4,
-     * et l'ecran affichait « rien de neuf » sans une erreur. C'est le contrôle live
-     * {@code affectations : revocation REELLE} qui tombait dessus.</p>
+     * <p>A ghost id, with a success code: same family as debt 29 of
+     * {@code backend/CLAUDE.md} (the 202 that deleted nothing). The console inherited a much more
+     * visible defect from it — it looks for the row it has just created in a list <em>sorted by
+     * date</em> and paged at 20: the assignment actually present dated from the day before, hence page 4,
+     * and the screen showed "nothing new" without an error. It is the live check
+     * {@code assignments : revocation REELLE} that fell on it.</p>
      *
-     * <p>On compte donc les lignes ecrites, et sur zero on relit la ligne existante par sa CLE
-     * NATURELLE — les six colonnes de {@code role_assignment_3_constraint_1}. L'appelant recoit un
-     * identifiant qu'il peut relire et revoquer, ce qui est la seule reponse honnete.</p>
+     * <p>So the written rows are counted, and on zero the existing row is re-read by its NATURAL
+     * KEY — the six columns of {@code role_assignment_3_constraint_1}. The caller receives an
+     * id they can read back and revoke, which is the only honest answer.</p>
      */
     @Transactional(readOnly = false)
     @Override
@@ -311,20 +311,20 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                 }), String.class))
                 .fetch()
                 .rowsUpdated()
-                .flatMap(lignes -> lignes > 0
+                .flatMap(lines -> lines > 0
                         ? Mono.just(roleAssignment)
                         : findRoleAssignmentByNaturalKey(tenant, roleAssignment));
     }
 
     /**
-     * L'affectation identifiee par les six colonnes de {@code role_assignment_3_constraint_1}.
+     * The assignment identified by the six columns of {@code role_assignment_3_constraint_1}.
      *
-     * <p>Sert au seul cas ou l'insertion n'a rien ecrit : la ligne existe, et c'est SON identifiant
-     * qu'il faut rendre. Le {@code switchIfEmpty} ne devrait jamais partir — une insertion sans ligne
-     * ecrite et sans conflit voudrait dire que la contrainte a change sous le code — mais une
-     * {@code Mono} vide rendrait ici un 404 muet, donc on le dit.</p>
+     * <p>Serves the only case where the insert wrote nothing: the row exists, and it is ITS id
+     * that must be returned. The {@code switchIfEmpty} should never fire — an insert without a written
+     * row and without a conflict would mean that the constraint has changed under the code — but an
+     * empty {@code Mono} would give a silent 404 here, so we say it.</p>
      */
-    private Mono<RoleAssignment> findRoleAssignmentByNaturalKey(Tenant tenant, RoleAssignment demande) {
+    private Mono<RoleAssignment> findRoleAssignmentByNaturalKey(Tenant tenant, RoleAssignment requested) {
         return this.databaseClient
                 .sql("select " +
                         "ra.id as \"ra_id\"," +
@@ -340,17 +340,17 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                         " and ra.principal_id = :principal_id and ra.principal_type = :principal_type" +
                         " and ra.resource_id = :resource_id and ra.resource_type = :resource_type")
                 .bind("tenant_id", tenant.getId())
-                .bind("role_id", demande.getRoleId())
-                .bind("principal_id", demande.getPrincipalId())
-                .bind("principal_type", demande.getPrincipalType())
-                .bind("resource_id", demande.getResourceId())
-                .bind("resource_type", demande.getResourceType())
+                .bind("role_id", requested.getRoleId())
+                .bind("principal_id", requested.getPrincipalId())
+                .bind("principal_type", requested.getPrincipalType())
+                .bind("resource_id", requested.getResourceId())
+                .bind("resource_type", requested.getResourceType())
                 .map(this.roleAssignmentMapper)
                 .one()
                 .switchIfEmpty(Mono.error(new IllegalStateException(
-                        "affectation ni inseree ni trouvee par sa cle naturelle : role=" + demande.getRoleId()
-                                + " principal=" + demande.getPrincipalType() + "/" + demande.getPrincipalId()
-                                + " ressource=" + demande.getResourceType() + "/" + demande.getResourceId())));
+                        "assignment neither inserted nor found by its natural key: role=" + requested.getRoleId()
+                                + " principal=" + requested.getPrincipalType() + "/" + requested.getPrincipalId()
+                                + " resource=" + requested.getResourceType() + "/" + requested.getResourceId())));
     }
 
     @Transactional(readOnly = true)
@@ -409,15 +409,15 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                             or
                             (ra.resource_type = 'tenant' and ra.resource_id = :tenant_id)
                         )
-                        -- INDISPENSABLE avec le `left join` ci-dessus : une affectation vers un
-                        -- role qui n'a AUCUNE ligne dans s_iam.permission rend une ligne dont
-                        -- a.permission est NULL. Le `map` en aval appelle alors sink.next(null),
-                        -- que Reactor refuse (`NullPointerException: data` dans
-                        -- PostgresqlResult.map) : la requete de l'utilisateur sort en 500 anonyme
-                        -- au lieu d'un refus d'autorisation. Le cas n'est pas theorique — les
-                        -- roles `Catalog Owner`, `Catalog Contributor` et `Catalog Reader` du seed
-                        -- ont zero permission, et les neuf identifiants mal formes de CommonRoles
-                        -- pointaient vers des roles inexistants.
+                        -- ESSENTIAL with the `left join` above: an assignment to a
+                        -- role that has NO row in s_iam.permission yields a row whose
+                        -- a.permission is NULL. The downstream `map` then calls sink.next(null),
+                        -- which Reactor refuses (`NullPointerException: data` in
+                        -- PostgresqlResult.map): the user's request ends in an anonymous 500
+                        -- instead of an authorization refusal. The case is not theoretical — the
+                        -- seed roles `Catalog Owner`, `Catalog Contributor` and `Catalog Reader`
+                        -- have zero permissions, and the nine malformed identifiers of CommonRoles
+                        -- pointed to roles that did not exist.
                         and a.permission is not null
                         """)
                 .bind("tenant_id", tenant.getId())
@@ -430,8 +430,8 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
     }
 
     /**
-     * R2.1 (revue du 2026-09-28) : les groupes d'un utilisateur, pour que
-     * {@code AbstractRbacService} evalue aussi les affectations {@code principal_type = 'group'}.
+     * R2.1 (review of 2026-09-28): the groups of a user, so that
+     * {@code AbstractRbacService} also evaluates {@code principal_type = 'group'} assignments.
      */
     @Transactional(readOnly = true)
     @Override
@@ -506,9 +506,9 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
     @Override
     public Flux<RoleAndAssignment> findRolesAssignedForGroup(Tenant tenant, Group group) {
         return this.databaseClient
-                // Les colonnes nommées `r_*` / `ra_*` que lit roleAndAssignmentMapper, comme pour une identité.
-                // Avant le 2026-10-03 : `select r.*, ra.*`, donc « Column name 'r_id' does not exist » — 500 à
-                // chaque groupe qui porte une affectation (dette 18).
+                // The columns named `r_*` / `ra_*` that roleAndAssignmentMapper reads, as for an identity.
+                // Before 2026-10-03: `select r.*, ra.*`, hence "Column name 'r_id' does not exist" — 500 on
+                // every group that holds an assignment (debt 18).
                 .sql("select " +
                         "r.id as \"r_id\"," +
                         "r.name as \"r_name\"," +
@@ -611,8 +611,8 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                 .all();
     }
 
-    // Dette 51 : un rôle sans locataire n'est visible de tous que s'il est LIVRÉ ; un custom sans
-    // locataire (d'avant iam-updates-1.1, que iam-updates-1.3 n'a pas pu rattacher) n'est plus montré.
+    // Debt 51: a role without a tenant is only visible to all if it is SHIPPED; a custom one without
+    // a tenant (from before iam-updates-1.1, that iam-updates-1.3 could not attach) is no longer shown.
     @Transactional(readOnly = true)
     @Override
     public Flux<Role> findRoles(Tenant tenant) {

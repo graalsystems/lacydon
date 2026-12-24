@@ -20,17 +20,17 @@ import reactor.core.publisher.Mono;
 
 public interface EndpointSchedulerAdapter {
 
-    /** F7.4 (ADR 0063) : ce qui rend un endpoint impossible à servir, AVANT toute écriture (501, 400). */
+    /** F7.4 (ADR 0063): what makes an endpoint impossible to serve, BEFORE any write (501, 400). */
     default Mono<Void> validate(Tenant tenant, Project project, Endpoint endpoint) {
         return Mono.empty();
     }
 
-    /** {@code GET /v2/models/model} du serveur de modèle, relayé par graal-api. */
+    /** {@code GET /v2/models/model} of the model server, relayed by graal-api. */
     default Mono<tools.jackson.databind.JsonNode> metadata(Tenant tenant, Project project, Endpoint endpoint) {
         return Mono.error(new graal.systems.core.FeatureDisabledException("endpoints"));
     }
 
-    /** Une inférence, relayée par graal-api (protocole V2 ou forme MLflow). */
+    /** An inference, relayed by graal-api (V2 protocol or MLflow form). */
     default Mono<tools.jackson.databind.JsonNode> infer(Tenant tenant, Project project, Endpoint endpoint, tools.jackson.databind.JsonNode inputs) {
         return Mono.error(new graal.systems.core.FeatureDisabledException("endpoints"));
     }

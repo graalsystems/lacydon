@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
 
-/** ADR 0089, chantier 5 : la page « Abonnement » ({@link SubscriptionUsageManager}). */
+/** ADR 0089, workstream 5: the "Subscription" page ({@link SubscriptionUsageManager}). */
 class SubscriptionUsageManagerTest {
 
     static final Instant NOW = Instant.parse("2026-10-26T12:00:00Z");
@@ -62,7 +62,7 @@ class SubscriptionUsageManagerTest {
     }
 
     @Test
-    @DisplayName("saas : 501 feature_disabled billing.vcpu-subscription, sans rien lire")
+    @DisplayName("saas: 501 feature_disabled billing.vcpu-subscription, without reading anything")
     void saasIsDisabled() {
         assertThatThrownBy(() -> manager(BillingMode.SAAS, "64").getSubscriptionUsage(this.tenant, FROM, NOW).block())
                 .isInstanceOf(FeatureDisabledException.class).hasMessageContaining(SubscriptionUsageManager.FEATURE);
@@ -70,7 +70,7 @@ class SubscriptionUsageManagerTest {
     }
 
     @Test
-    @DisplayName("réservée à l'administrateur de la plateforme : 403 UNAUTHORIZED sinon")
+    @DisplayName("reserved to the platform administrator: 403 UNAUTHORIZED otherwise")
     void platformAdministratorOnly() {
         Mockito.when(this.rbac.isPlatformAdministrator()).thenReturn(Mono.just(false));
         assertThatThrownBy(() -> manager(BillingMode.SELF_HOSTED, "64").getSubscriptionUsage(this.tenant, FROM, NOW).block())
@@ -79,7 +79,7 @@ class SubscriptionUsageManagerTest {
     }
 
     @Test
-    @DisplayName("souscrits, quota et pic ; le pic tient compte de l'alloué MAINTENANT quand la période le contient")
+    @DisplayName("subscribed, quota and peak; the peak takes into account what is allocated NOW when the period contains it")
     void subscribedQuotaPeak() {
         Mockito.when(this.measures.runQuota()).thenReturn(Mono.just(new RunQuota("graal-run", "ok", "limits.cpu", 48d, 6d)));
         SubscriptionUsage usage = manager(BillingMode.SELF_HOSTED, "64").getSubscriptionUsage(this.tenant, FROM, NOW).block();
@@ -88,17 +88,17 @@ class SubscriptionUsageManagerTest {
         assertThat(usage.vcpuQuota()).isEqualByComparingTo("48");
         assertThat(usage.vcpuQuotaStatus()).isEqualTo("ok");
         assertThat(usage.vcpuInUse()).isEqualByComparingTo("6");
-        assertThat(usage.vcpuPeakAllocated()).as("2 × m.large = 8 vCPU > 6 en cours").isEqualByComparingTo("8");
+        assertThat(usage.vcpuPeakAllocated()).as("2 × m.large = 8 vCPU > 6 running").isEqualByComparingTo("8");
         assertThat(usage.vcpuPeakAt()).as("120 minutes d'instance sur 2 instances = 1 h").isEqualTo(Instant.parse("2026-10-10T11:00:00Z"));
 
         Mockito.when(this.measures.runQuota()).thenReturn(Mono.just(new RunQuota("graal-run", "ok", "limits.cpu", 48d, 12d)));
         SubscriptionUsage busy = manager(BillingMode.SELF_HOSTED, "64").getSubscriptionUsage(this.tenant, FROM, NOW).block();
-        assertThat(busy.vcpuPeakAllocated()).as("les charges en cours n'ont pas encore de ligne d'usage").isEqualByComparingTo("12");
+        assertThat(busy.vcpuPeakAllocated()).as("running loads do not have a usage line yet").isEqualByComparingTo("12");
         assertThat(busy.vcpuPeakAt()).isEqualTo(NOW);
     }
 
     @Test
-    @DisplayName("inconnus rendus null avec leur raison : réglage absent, quota interdit (403), lecteur en panne")
+    @DisplayName("unknowns returned null with their reason: setting absent, quota forbidden (403), reader down")
     void unknownsAreNull() {
         Mockito.when(this.measures.runQuota()).thenReturn(Mono.just(new RunQuota("graal-run", "forbidden", null, null, null)));
         SubscriptionUsage usage = manager(BillingMode.SELF_HOSTED, "").getSubscriptionUsage(this.tenant, FROM, NOW).block();
@@ -113,12 +113,12 @@ class SubscriptionUsageManagerTest {
     }
 
     @Test
-    @DisplayName("GRAAL_BILLING_SUBSCRIPTION_VCPU : vide = inconnu ; un nombre > 0 ; sinon le démarrage s'arrête en nommant la variable")
+    @DisplayName("GRAAL_BILLING_SUBSCRIPTION_VCPU: empty = unknown; a number > 0; otherwise startup stops, naming the variable")
     void subscribedIsParsed() {
         assertThat(SubscriptionUsageManager.parseSubscribed(" ")).isNull();
         assertThat(SubscriptionUsageManager.parseSubscribed("32")).isEqualByComparingTo("32");
         assertThat(SubscriptionUsageManager.parseSubscribed("12.5")).isEqualByComparingTo("12.5");
         assertThatThrownBy(() -> SubscriptionUsageManager.parseSubscribed("0")).hasMessageContaining("GRAAL_BILLING_SUBSCRIPTION_VCPU");
-        assertThatThrownBy(() -> SubscriptionUsageManager.parseSubscribed("beaucoup")).hasMessageContaining("GRAAL_BILLING_SUBSCRIPTION_VCPU");
+        assertThatThrownBy(() -> SubscriptionUsageManager.parseSubscribed("many")).hasMessageContaining("GRAAL_BILLING_SUBSCRIPTION_VCPU");
     }
 }

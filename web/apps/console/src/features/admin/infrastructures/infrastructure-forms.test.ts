@@ -25,17 +25,17 @@ const CATALOG = [
 describe('infrastructure', () => {
   const schema = infrastructureSchema(t, CATALOG);
 
-  it('un interrupteur par type d’instance ; les types sans GPU sont cochés par défaut', () => {
+  it('one switch per instance type; types without GPU are checked by default', () => {
     const defaults = infrastructureDefaults(CATALOG);
     expect(defaults[allowField('Standard_Development_D2_v1')]).toBe(true);
     expect(defaults[allowField('Standard_GPU_N8_v1')]).toBe(false);
     const switches = infrastructureFields(t, CATALOG).filter((field) => field.kind === 'switch');
-    // Tailles par le formateur partagé (`Intl` : espaces insécables, ramenés à l'espace pour comparer).
+    // Sizes by the shared formatter (`Intl`: non-breaking spaces, turned into spaces for comparison).
     expect(switches.map((field) => [field.label, field.description?.replace(/\s/gu, ' ')])).toEqual([
       ['Standard_Development_D2_v1', '2 vCPU · 4 Go'],
       ['Standard_GPU_N8_v1', '8 vCPU · 64 Go · 1 GPU · 24 Go'],
     ]);
-    // Le kubeconfig n'apparaît qu'en mode kubeconfig, en champ « texte ou fichier ».
+    // The kubeconfig only appears in kubeconfig mode, as a "text or file" field.
     const kubeconfig = infrastructureFields(t, CATALOG).find((field) => field.name === 'kubeconfig');
     expect(kubeconfig?.kind).toBe('textfile');
     expect(kubeconfig?.accept).toContain('.kubeconfig');
@@ -43,7 +43,7 @@ describe('infrastructure', () => {
     expect(kubeconfig?.visibleWhen?.({ mode: 'kubeconfig' })).toBe(true);
   });
 
-  it('nom k8s, pays ISO, et au moins un type d’instance', () => {
+  it('k8s name, ISO country, and at least one instance type', () => {
     const valid = { ...infrastructureDefaults(CATALOG), name: 'graal-run-batch' };
     expect(schema.safeParse(valid).success).toBe(true);
     expect(
@@ -62,7 +62,7 @@ describe('infrastructure', () => {
     });
   });
 
-  it('corps : cible `kubernetes` en mode `in-cluster`, types cochés seulement', () => {
+  it('body: `kubernetes` target in `in-cluster` mode, checked types only', () => {
     expect(
       toInfrastructurePayload(
         {
@@ -83,7 +83,7 @@ describe('infrastructure', () => {
     });
   });
 
-  it('définition : la cible n’est jamais touchée ; ajouter un type remplace la liste, rien d’autre', () => {
+  it('definition: the target is never touched; adding a type replaces the list, nothing else', () => {
     const entry = {
       id: 'inf_1',
       name: 'graal-run',
@@ -98,7 +98,7 @@ describe('infrastructure', () => {
       entry,
       toInfrastructureEditPayload(entry, { ...values, [allowField('Standard_GPU_N8_v1')]: true }, CATALOG),
     );
-    // `toJsonPatch` remplace un tableau en entier (pas d'opérations par indice).
+    // `toJsonPatch` replaces an array entirely (no per-index operations).
     expect(patch).toEqual([
       {
         op: 'replace',
@@ -116,14 +116,14 @@ const KUBECONFIG = [
   'clusters:',
   '- name: client',
   '  cluster:',
-  '    server: https://api.cluster-client.exemple.fr:6443',
+  '    server: https://api.cluster-client.example.com:6443',
 ].join('\n');
 
-describe('infrastructure — connexion par kubeconfig et namespace', () => {
+describe('infrastructure — connection by kubeconfig and namespace', () => {
   const create = infrastructureSchema(t, CATALOG);
   const valid = { ...infrastructureDefaults(CATALOG), name: 'cluster-client' };
 
-  it('namespace : label DNS-1123 de 63 caractères au plus, vide accepté', () => {
+  it('namespace: DNS-1123 label of at most 63 characters, empty accepted', () => {
     expect(create.safeParse({ ...valid, namespace: '' }).success).toBe(true);
     expect(create.safeParse({ ...valid, namespace: 'graal-runs-2' }).success).toBe(true);
     for (const namespace of ['Graal', '-graal', 'graal-', 'graal_run', 'a'.repeat(64)])
@@ -132,7 +132,7 @@ describe('infrastructure — connexion par kubeconfig et namespace', () => {
       });
   });
 
-  it('mode kubeconfig : kubeconfig exigé à la création, pas à l’édition quand il est enregistré', () => {
+  it('kubeconfig mode: kubeconfig required at creation, not at editing when it is saved', () => {
     expect(issues(create.safeParse({ ...valid, mode: 'kubeconfig', kubeconfig: '  ' }))).toEqual({
       kubeconfig: 'required',
     });
@@ -141,7 +141,7 @@ describe('infrastructure — connexion par kubeconfig et namespace', () => {
     expect(issues(create.safeParse({ ...valid, mode: 'frompod' }))).toEqual({ mode: 'required' });
   });
 
-  it('corps : kubeconfig tel quel, contexte et namespace ; rien de vide', () => {
+  it('body: kubeconfig as is, context and namespace; nothing empty', () => {
     expect(
       toInfrastructurePayload(
         { ...valid, mode: 'kubeconfig', kubeconfig: KUBECONFIG, context: ' prod ', namespace: 'graal-runs' },
@@ -154,14 +154,14 @@ describe('infrastructure — connexion par kubeconfig et namespace', () => {
       context: 'prod',
       namespace: 'graal-runs',
     });
-    // En in-cluster, un kubeconfig resté dans le formulaire ne part JAMAIS.
+    // In in-cluster mode, a kubeconfig left in the form is NEVER sent.
     expect(
       toInfrastructurePayload({ ...valid, kubeconfig: KUBECONFIG, context: 'prod', namespace: '' }, CATALOG)
         .target,
     ).toEqual({ type: 'kubernetes', mode: 'in-cluster' });
   });
 
-  it('édition : kubeconfig jamais pré-rempli ; vide = aucune opération sur /target/kubeconfig', () => {
+  it('editing: kubeconfig never prefilled; empty = no operation on /target/kubeconfig', () => {
     const entry = {
       id: 'inf_2',
       name: 'cluster-client',
@@ -185,13 +185,13 @@ describe('infrastructure — connexion par kubeconfig et namespace', () => {
     expect(patch({ kubeconfig: KUBECONFIG })).toEqual([
       { op: 'add', path: '/target/kubeconfig', value: KUBECONFIG },
     ]);
-    // Retour au cluster de la plateforme : le contexte tombe, le namespace vidé aussi.
+    // Back to the platform cluster: the context is dropped, the namespace emptied too.
     expect(patch({ mode: 'in-cluster', namespace: '' })).toEqual([
       { op: 'replace', path: '/target/mode', value: 'in-cluster' },
       { op: 'remove', path: '/target/namespace' },
       { op: 'remove', path: '/target/context' },
     ]);
-    // Un mode inconnu de la console (`frompod`) reste proposé, pour ne pas être perdu.
+    // A mode unknown to the console (`frompod`) stays offered, so as not to be lost.
     const fields = infrastructureFields(t, CATALOG, { currentMode: 'frompod', mode: 'edit' });
     expect(fields.find((field) => field.name === 'mode')?.options?.map((option) => option.value)).toEqual([
       'in-cluster',
@@ -200,7 +200,7 @@ describe('infrastructure — connexion par kubeconfig et namespace', () => {
     ]);
   });
 
-  it('édition d’une graine sans cible : aucune opération /target tant que rien ne change', () => {
+  it('editing a seed without a target: no /target operation as long as nothing changes', () => {
     const entry = { id: 'inf_graal_run', name: 'graal-run', type: 'kubernetes', allowed_instance_types: [] };
     const values = infrastructureValuesOf(entry, CATALOG);
     expect(
@@ -221,14 +221,14 @@ describe('infrastructure — connexion par kubeconfig et namespace', () => {
   });
 });
 
-describe('infrastructure — erreurs nommées du serveur', () => {
+describe('infrastructure — explicit server errors', () => {
   const insufficient = new ApiError(400, {
     code: 'KUBECONFIG_INSUFFICIENT_RIGHTS',
     message:
       'The kubeconfig lacks rights in namespace graal-runs: create pods, get serviceaccounts graal-run (absent) (POST /infrastructures/{id}/check lists every right)',
   });
 
-  it('droits insuffisants : namespace et liste des droits manquants, lus dans le message', () => {
+  it('insufficient permissions: namespace and list of missing permissions, read from the message', () => {
     expect(missingRightsOf(String((insufficient.body as { message: string }).message))).toEqual({
       namespace: 'graal-runs',
       rights: ['create pods', 'get serviceaccounts graal-run (absent)'],
@@ -239,7 +239,7 @@ describe('infrastructure — erreurs nommées du serveur', () => {
     });
   });
 
-  it('403 sans code dans le corps : le préfixe du message suffit', () => {
+  it('403 without a code in the body: the message prefix is enough', () => {
     const forbidden = new ApiError(403, {
       status: 403,
       error: 'Forbidden',
@@ -252,7 +252,7 @@ describe('infrastructure — erreurs nommées du serveur', () => {
     );
   });
 
-  it('apiserver injoignable, namespace refusé, erreur inconnue', () => {
+  it('unreachable apiserver, namespace refused, unknown error', () => {
     const unreachable = new ApiError(400, {
       code: 'KUBECONFIG_UNREACHABLE',
       message:
@@ -261,7 +261,7 @@ describe('infrastructure — erreurs nommées du serveur', () => {
     expect(infrastructureErrorMessage(t, unreachable)).toBe(
       'admin.infrastructures.serverErrors.unreachable:https://10.0.0.1:6443,Unauthorized',
     );
-    // Raisons FIXES du serveur (revue sécurité) : traduites ; client non construit : sans apiserver.
+    // FIXED reasons from the server (security review): translated; client not built: without apiserver.
     const fixed = (server: string, cause: string) =>
       infrastructureErrorMessage(
         t,

@@ -15,27 +15,27 @@ import java.sql.Statement;
 import java.util.Map;
 
 /**
- * Toute session PostgreSQL ouverte par graal-api tourne en {@code TimeZone=UTC}, quel que soit le
- * réglage du serveur ou de la JVM (ADR 0031, étape 1, 2026-10-03).
+ * Every PostgreSQL session opened by graal-api runs in {@code TimeZone=UTC}, whatever the
+ * server or JVM setting (ADR 0031, step 1, 2026-10-03).
  *
- * <p>Les colonnes de date sont des {@code timestamp} sans fuseau, écrits en UTC. Le {@code TimeZone}
- * de la session décide de la conversion d'un {@code timestamptz} vers elles (et inversement) : il
- * vaut aujourd'hui UTC parce que le serveur l'est (local, Spilo de dev) — un invariant que rien
- * n'imposait. La migration en {@code timestamptz} (étape 4) s'appuie sur lui pendant qu'une ancienne
- * réplique écrit encore en OID {@code TIMESTAMP}.</p>
+ * <p>The date columns are {@code timestamp}s without time zone, written in UTC. The session's {@code TimeZone}
+ * decides the conversion of a {@code timestamptz} to them (and back): it is
+ * UTC today because the server is (local, dev Spilo) — an invariant that nothing
+ * enforced. The migration to {@code timestamptz} (step 4) relies on it while an old
+ * replica still writes with OID {@code TIMESTAMP}.</p>
  */
 public final class SessionTimeZone {
 
-    /** Paramètre de démarrage de la session, côté r2dbc-postgresql ({@code options}). */
+    /** Session startup parameter, on the r2dbc-postgresql side ({@code options}). */
     public static final Map<String, String> R2DBC_OPTIONS = Map.of("TimeZone", "UTC");
 
     private SessionTimeZone() {
     }
 
     /**
-     * Met une connexion JDBC en UTC, à son ouverture. PAS par la propriété {@code options=-c TimeZone=UTC} :
-     * pgjdbc envoie de lui-même un paramètre {@code TimeZone} (celui de la JVM), qui l'emporte —
-     * mesuré le 2026-10-03, JVM en Europe/Paris : la session restait en Europe/Paris.
+     * Puts a JDBC connection in UTC, when it is opened. NOT through the property {@code options=-c TimeZone=UTC}:
+     * pgjdbc sends a {@code TimeZone} parameter of its own (that of the JVM), which wins —
+     * measured on 2026-10-03, JVM in Europe/Paris: the session stayed in Europe/Paris.
      */
     public static Connection jdbc(Connection connection) throws SQLException {
         try (Statement statement = connection.createStatement()) {

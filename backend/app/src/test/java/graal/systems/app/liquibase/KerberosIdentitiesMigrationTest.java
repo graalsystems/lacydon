@@ -29,18 +29,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Le changelog {@code job-updates-2026-11-25-kerberos-identities} (ADR 0114, lot K2, PR des ressources) — la preuve
- * « MigrationsIT » du plan K2/K3 (§7 ligne 2) : trois changesets ADDITIFS, chacun sauté s'il est déjà là (MARK_RAN) et
- * doté d'un rollback ; sur une base neuve, les deux tables, la colonne de la connexion, l'unicité (locataire, nom) d'un
- * realm et (locataire, projet, nom) d'une identité, et les clés étrangères RESTRICT (un realm désigné, une identité
- * désignée ne se suppriment pas) ; une base déjà migrée se rejoue sans rien changer.
+ * The changelog {@code job-updates-2026-11-25-kerberos-identities} (ADR 0114, lot K2, resources PR) — the
+ * "MigrationsIT" proof of the K2/K3 plan (§7 line 2): three ADDITIVE changesets, each skipped if already there
+ * (MARK_RAN) and given a rollback; on a new database, the two tables, the connection column, the uniqueness
+ * (tenant, name) of a realm and (tenant, project, name) of an identity, and the RESTRICT foreign keys (a
+ * designated realm, a designated identity cannot be deleted); an already migrated database is replayed without
+ * changing anything.
  */
 class KerberosIdentitiesMigrationTest {
 
     static final String CHANGELOG = "db/changelog/db.changelog-job-updates-2026-11-25-kerberos-identities.xml";
 
     @Test
-    @DisplayName("trois changesets, chacun MARK_RAN et rollback ; inclus dans le maître du contexte job")
+    @DisplayName("three changesets, each with MARK_RAN and rollback; included in the master of the job context")
     void theChangelogIsAdditive() throws Exception {
         Document doc;
         try (InputStream in = getClass().getClassLoader().getResourceAsStream(CHANGELOG)) {
@@ -54,10 +55,10 @@ class KerberosIdentitiesMigrationTest {
             Element pre = (Element) set.getElementsByTagName("preConditions").item(0);
             assertThat(pre).as(set.getAttribute("id")).isNotNull();
             assertThat(pre.getAttribute("onFail")).as(set.getAttribute("id")).isEqualTo("MARK_RAN");
-            assertThat(set.getElementsByTagName("rollback").getLength()).as(set.getAttribute("id") + " : rollback").isEqualTo(1);
+            assertThat(set.getElementsByTagName("rollback").getLength()).as(set.getAttribute("id") + ": rollback").isEqualTo(1);
             assertThat(set.getElementsByTagName("dropColumn").getLength() + set.getElementsByTagName("dropTable").getLength()
                     + set.getElementsByTagName("sql").getLength())
-                    .as(set.getAttribute("id") + " : rien ne retire ni ne réécrit, hors rollback")
+                    .as(set.getAttribute("id") + ": nothing removes or rewrites, outside rollback")
                     .isEqualTo(((Element) set.getElementsByTagName("rollback").item(0)).getElementsByTagName("dropColumn").getLength()
                             + ((Element) set.getElementsByTagName("rollback").item(0)).getElementsByTagName("dropTable").getLength());
         }
@@ -67,9 +68,9 @@ class KerberosIdentitiesMigrationTest {
     }
 
     @Test
-    @DisplayName("base neuve : tables, colonne, unicités ; un realm désigné par une identité, une identité désignée par une connexion ne se suppriment pas (RESTRICT) ; rejouée, rien ne change")
+    @DisplayName("new database: tables, column, unique constraints; a realm designated by an identity, an identity designated by a connection cannot be deleted (RESTRICT); replayed, nothing changes")
     void aFreshBaseHoldsTheTablesAndTheRestrictions() throws Exception {
-        ReplicaTestDatabase db = ReplicaTestDatabase.create("kerberos_identites");
+        ReplicaTestDatabase db = ReplicaTestDatabase.create("kerberos_identities");
         migrate(db);
         try (Connection connection = db.connections().open(); Statement statement = connection.createStatement()) {
             assertThat(count(statement, "select count(*) from information_schema.tables where table_schema = 's_system' "
@@ -89,8 +90,8 @@ class KerberosIdentitiesMigrationTest {
             assertThatThrownBy(() -> statement.executeUpdate("insert into s_system.kerberos_identity(id, tenant_id, project_id, name, source, created, updated) "
                     + "values ('i-2', 't-1', 'p-1', 'svc', 'managed', now(), now())"))
                     .isInstanceOf(SQLException.class).hasMessageContaining("uq_kerberos_identity_name");
-            // RESTRICT : PostgreSQL 18 rend 23001 (restrict_violation), les majeures précédentes 23503
-            // (foreign_key_violation). Les deux sont de la classe 23, la seule que le code applicatif lit.
+            // RESTRICT: PostgreSQL 18 returns 23001 (restrict_violation), earlier majors 23503
+            // (foreign_key_violation). Both are of class 23, the only one the application code reads.
             assertThatThrownBy(() -> statement.executeUpdate("delete from s_system.kerberos_realm where id = 'r-1'"))
                     .isInstanceOf(SQLException.class).satisfies(e -> assertThat(((SQLException) e).getSQLState()).isIn("23001", "23503"))
                     .hasMessageContaining("fk_kerberos_identity_realm");
@@ -99,11 +100,11 @@ class KerberosIdentitiesMigrationTest {
                     + "values ('c-1', 't-1', 'p-1', 'lac', 'hdfs', 'nn.acme.fr', now(), now(), 'i-1')");
             assertThatThrownBy(() -> statement.executeUpdate("delete from s_system.kerberos_identity where id = 'i-1'"))
                     .isInstanceOf(SQLException.class).hasMessageContaining("fk_data_connection_kerberos_identity");
-            assertThatThrownBy(() -> statement.executeUpdate("update s_system.data_connection set kerberos_identity_id = 'inconnue' where id = 'c-1'"))
+            assertThatThrownBy(() -> statement.executeUpdate("update s_system.data_connection set kerberos_identity_id = 'unknown' where id = 'c-1'"))
                     .isInstanceOf(SQLException.class).hasMessageContaining("fk_data_connection_kerberos_identity");
         }
 
-        migrate(db); // déjà là : rien n'est rejoué, rien ne tombe
+        migrate(db); // already there: nothing is replayed, nothing falls
 
         try (Connection connection = db.connections().open(); Statement statement = connection.createStatement()) {
             assertThat(count(statement, "select count(*) from s_system.databasechangelog where id like 'updates-2026-11-25-%'")).isEqualTo(3);
@@ -113,9 +114,9 @@ class KerberosIdentitiesMigrationTest {
     }
 
     @Test
-    @DisplayName("une base où les objets existent déjà, sans trace au journal : les trois changesets sont marqués joués (MARK_RAN), sans erreur")
+    @DisplayName("a database where the objects already exist, without a trace in the log: the three changesets are marked as run (MARK_RAN), without error")
     void anExistingSchemaIsMarkedRan() throws Exception {
-        ReplicaTestDatabase db = ReplicaTestDatabase.create("kerberos_identites_mark_ran");
+        ReplicaTestDatabase db = ReplicaTestDatabase.create("kerberos_identities_mark_ran");
         migrate(db);
         try (Connection connection = db.connections().open(); Statement statement = connection.createStatement()) {
             statement.executeUpdate("delete from s_system.databasechangelog where id like 'updates-2026-11-25-%'");

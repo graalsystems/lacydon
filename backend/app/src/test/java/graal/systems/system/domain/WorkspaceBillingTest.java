@@ -34,10 +34,10 @@ import java.time.temporal.ChronoUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * F8.12 (2026-10-10) : l'usage d'un espace de travail est facture PAR PERIODE DE MARCHE — a chaque
- * arret, et a la suppression pour la periode en cours seulement — et rattache a son projet, pour
- * qu'il entre dans les couts du projet. Avant : une seule ligne a la suppression, creation →
- * maintenant (periodes arretees comprises), sans projet.
+ * F8.12 (2026-10-10): a workspace's usage is billed PER RUNNING PERIOD — at each
+ * stop, and at deletion for the current period only — and attached to its project, so
+ * that it enters the project's costs. Before: a single row at deletion, creation →
+ * now (stopped periods included), without a project.
  */
 class WorkspaceBillingTest {
 
@@ -83,7 +83,7 @@ class WorkspaceBillingTest {
     }
 
     @Test
-    @DisplayName("arreter un espace en marche depuis 90 min : une ligne de 90 minutes, rattachee a l'espace ET au projet")
+    @DisplayName("stopping a workspace running for 90 min: a 90-minute row, attached to the workspace AND the project")
     void stoppingBillsTheRunningPeriod() {
         Mockito.when(this.workspaces.findRunningSince(this.tenant, "ws-1")).thenReturn(Mono.just(NOW.minus(90, ChronoUnit.MINUTES)));
         this.manager.stopWorkspace(this.tenant, "ws-1").block();
@@ -97,7 +97,7 @@ class WorkspaceBillingTest {
     }
 
     @Test
-    @DisplayName("2026-10-26 : en marche depuis 90 min, mais le mois a été clos il y a 30 min → l'arrêt ne facture que 30 min ; période déjà réservée → rien")
+    @DisplayName("2026-10-26: running for 90 min, but the month was closed 30 min ago → the stop bills only 30 min; period already reserved → nothing")
     void stoppingBillsFromTheLastClosedPeriod() {
         graal.systems.system.adapter.UsagePeriodRepositoryAdapter periods = Mockito.mock(graal.systems.system.adapter.UsagePeriodRepositoryAdapter.class);
         this.manager.setUsagePeriodRepositoryAdapter(periods);
@@ -115,7 +115,7 @@ class WorkspaceBillingTest {
     }
 
     @Test
-    @DisplayName("arreter un espace deja arrete : rien n'est refacture")
+    @DisplayName("stopping an already stopped workspace: nothing is billed again")
     void stoppingAStoppedWorkspaceBillsNothing() {
         Mockito.when(this.workspaces.findRunningSince(this.tenant, "ws-1")).thenReturn(Mono.empty());
         this.manager.stopWorkspace(this.tenant, "ws-1").block();
@@ -123,7 +123,7 @@ class WorkspaceBillingTest {
     }
 
     @Test
-    @DisplayName("supprimer un espace en marche : seule la periode en cours (20 min), pas creation → maintenant (30 jours)")
+    @DisplayName("deleting a running workspace: only the current period (20 min), not creation → now (30 days)")
     void deletingBillsOnlyTheCurrentPeriod() {
         Mockito.when(this.workspaces.findRunningSince(this.tenant, "ws-1")).thenReturn(Mono.just(NOW.minus(20, ChronoUnit.MINUTES)));
         this.manager.deleteWorkspaceById(this.tenant, "ws-1").block();
@@ -133,7 +133,7 @@ class WorkspaceBillingTest {
     }
 
     @Test
-    @DisplayName("supprimer un espace arrete : sa derniere periode a deja ete facturee a l'arret")
+    @DisplayName("deleting a stopped workspace: its last period has already been billed at stop")
     void deletingAStoppedWorkspaceBillsNothing() {
         Mockito.when(this.workspaces.findRunningSince(this.tenant, "ws-1")).thenReturn(Mono.empty());
         this.manager.deleteWorkspaceById(this.tenant, "ws-1").block();
@@ -141,7 +141,7 @@ class WorkspaceBillingTest {
     }
 
     @Test
-    @DisplayName("un usage qui ne s'ecrit pas ne fait pas echouer l'arret")
+    @DisplayName("a usage that cannot be written does not make the stop fail")
     void aBillingFailureNeverFailsTheStop() {
         Mockito.when(this.workspaces.findRunningSince(this.tenant, "ws-1")).thenReturn(Mono.just(NOW.minus(5, ChronoUnit.MINUTES)));
         Mockito.doReturn(Mono.error(new IllegalStateException("base"))).when(this.usages).createUsage(ArgumentMatchers.any(), ArgumentMatchers.any());

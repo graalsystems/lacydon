@@ -3,10 +3,10 @@ import { isPlatformAdmin } from './auth-service';
 import { useSession } from './auth-store';
 
 /**
- * L'utilisateur courant est-il administrateur de la PLATEFORME ? Lu sur la session (realm `admin`),
- * sans requête : voir `isPlatformAdmin`. Gouverne le sélecteur d'organisation de `ConsoleShell`
- * (`GET /tenants` n'est demandé qu'à lui) et les gestes réservés de la facturation (générer une
- * facture, solder une transaction). Le backend refuse de toute façon (403) : ce n'est qu'un masque.
+ * Is the current user a PLATFORM administrator? Read from the session (realm `admin`),
+ * without a request: see `isPlatformAdmin`. Governs the organization selector of `ConsoleShell`
+ * (`GET /tenants` is only requested for them) and the reserved billing gestures (generate an
+ * invoice, settle a transaction). The backend refuses anyway (403): this is only a mask.
  */
 export function usePlatformAdmin(): { isPlatformAdmin: boolean } {
   return { isPlatformAdmin: isPlatformAdmin(useSession()) };

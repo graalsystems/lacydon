@@ -22,9 +22,9 @@ import java.lang.reflect.Constructor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 2026-10-25 (dev) : supprimer un bucket S3 déclaré laissait ses deux secrets de clés (accès, secret)
- * orphelins dans les secrets du locataire. Ils partent désormais avec lui, et un échec de suppression
- * d'un secret ne remet pas le bucket.
+ * 2026-10-25 (dev): deleting a declared S3 bucket left its two key secrets (access, secret)
+ * orphaned in the tenant's secrets. They now go with it, and a failure to delete a secret
+ * does not restore the bucket.
  */
 class BucketDeleteSecretsTest {
 
@@ -54,9 +54,9 @@ class BucketDeleteSecretsTest {
                 .thenReturn(Mono.just(0));
 
         S3Uri uri = new S3Uri();
-        uri.setPath("s3://mesures");
+        uri.setPath("s3://measurements");
         uri.setAccessKey("secret-acces");
-        uri.setSecretKey("secret-cle");
+        uri.setSecretKey("secret-key");
         Bucket bucket = new Bucket();
         bucket.setId("b1");
         bucket.setUri(uri);
@@ -64,43 +64,43 @@ class BucketDeleteSecretsTest {
     }
 
     @Test
-    @DisplayName("supprimer un bucket S3 supprime ses deux secrets de clés")
+    @DisplayName("deleting an S3 bucket deletes its two key secrets")
     void secretsGoWithTheBucket() {
         Mockito.when(this.secrets.deleteSecretById(ArgumentMatchers.eq(this.tenant), ArgumentMatchers.anyString())).thenReturn(Mono.just(new Secret()));
 
         assertThat(this.manager.deleteBucketById(this.tenant, "b1").block()).isNotNull();
 
         Mockito.verify(this.secrets).deleteSecretById(this.tenant, "secret-acces");
-        Mockito.verify(this.secrets).deleteSecretById(this.tenant, "secret-cle");
+        Mockito.verify(this.secrets).deleteSecretById(this.tenant, "secret-key");
         Mockito.verify(this.repository).deleteBucket(this.tenant, "b1");
     }
 
     @Test
-    @DisplayName("un secret déjà absent ne fait pas échouer la suppression du bucket")
+    @DisplayName("an already absent secret does not make the bucket deletion fail")
     void aMissingSecretDoesNotBlock() {
         Mockito.when(this.secrets.deleteSecretById(this.tenant, "secret-acces")).thenReturn(Mono.error(new IllegalStateException("absent")));
-        Mockito.when(this.secrets.deleteSecretById(this.tenant, "secret-cle")).thenReturn(Mono.just(new Secret()));
+        Mockito.when(this.secrets.deleteSecretById(this.tenant, "secret-key")).thenReturn(Mono.just(new Secret()));
 
         assertThat(this.manager.deleteBucketById(this.tenant, "b1").block()).isNotNull();
 
-        Mockito.verify(this.secrets).deleteSecretById(this.tenant, "secret-cle");
+        Mockito.verify(this.secrets).deleteSecretById(this.tenant, "secret-key");
     }
 
     @Test
-    @DisplayName("Azure par clé de compte (ni client ni secret) : la suppression ne lève pas, la clé de compte part")
+    @DisplayName("Azure by account key (neither client nor secret): the deletion does not throw, the account key is removed")
     void azureAccountKeyOnly() {
         graal.systems.system.AzureUri uri = new graal.systems.system.AzureUri();
-        uri.setPath("https://compte.blob.core.windows.net/conteneur");
-        uri.setAccountKey("secret-cle-compte");
+        uri.setPath("https://account.blob.core.windows.net/container");
+        uri.setAccountKey("secret-key-account");
         Bucket bucket = new Bucket();
         bucket.setId("b2");
         bucket.setUri(uri);
         Mockito.when(this.repository.findBucketByBucketId(this.tenant, "b2")).thenReturn(Mono.just(bucket));
-        Mockito.when(this.secrets.deleteSecretById(this.tenant, "secret-cle-compte")).thenReturn(Mono.just(new Secret()));
+        Mockito.when(this.secrets.deleteSecretById(this.tenant, "secret-key-account")).thenReturn(Mono.just(new Secret()));
 
         assertThat(this.manager.deleteBucketById(this.tenant, "b2").block()).isNotNull();
 
-        Mockito.verify(this.secrets).deleteSecretById(this.tenant, "secret-cle-compte");
+        Mockito.verify(this.secrets).deleteSecretById(this.tenant, "secret-key-account");
         Mockito.verify(this.secrets, Mockito.times(1)).deleteSecretById(ArgumentMatchers.any(), ArgumentMatchers.anyString());
     }
 

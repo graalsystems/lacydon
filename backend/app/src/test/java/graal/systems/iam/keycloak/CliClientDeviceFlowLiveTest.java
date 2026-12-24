@@ -41,16 +41,17 @@ import java.util.regex.Matcher;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Lot KG2b contre un VRAI Keycloak 26.7.4 : le client {@code graal-cli} posé par {@link CliClient#ensure} (le code de la
- * création d'un locataire et de {@code CliClientSync}) donne un jeton d'utilisateur par le DEVICE FLOW (RFC 8628 : code
- * d'appareil, connexion de l'utilisateur dans un navigateur, échange) — {@code azp = graal-cli}, {@code preferred_username},
- * {@code sub}, émetteur du realm, ce que lit {@code TenantBasedReactiveAuthenticationManagerResolver#isCliPath} — et rien
- * d'autre : mot de passe (ROPC), code d'autorisation et client_credentials refusés. Second {@code ensure} : rien à faire.
- * <strong>Docker requis</strong> : sans Docker (CI Tekton), le test est SAUTÉ.
+ * Lot KG2b against a REAL Keycloak 26.7.4: the {@code graal-cli} client set by {@link CliClient#ensure} (the
+ * code of tenant creation and of {@code CliClientSync}) gives a user token through the DEVICE FLOW (RFC 8628:
+ * device code, user sign-in in a browser, exchange) — {@code azp = graal-cli}, {@code preferred_username},
+ * {@code sub}, the realm's issuer, what {@code TenantBasedReactiveAuthenticationManagerResolver#isCliPath} reads
+ * — and nothing else: password (ROPC), authorization code and client_credentials refused. Second
+ * {@code ensure}: nothing to do.
+ * <strong>Docker required</strong>: without Docker (Tekton CI), the test is SKIPPED.
  */
 class CliClientDeviceFlowLiveTest {
 
-    static final String REALM = "cli-locataire";
+    static final String REALM = "cli-tenant";
     static final String KC_ADMIN_PASSWORD = UUID.randomUUID().toString();
     static final String PASSWORD = UUID.randomUUID().toString();
     static final JsonMapper JSON = JsonMapper.builder().build();
@@ -62,7 +63,7 @@ class CliClientDeviceFlowLiveTest {
 
     @BeforeAll
     static void start() {
-        Assumptions.assumeTrue(KeycloakFederationLiveTest.dockerAvailable(), "Docker absent : preuve live du client de la CLI sautée");
+        Assumptions.assumeTrue(KeycloakFederationLiveTest.dockerAvailable(), "Docker absent: live proof of the CLI client skipped");
         keycloak = new GenericContainer<>(KeycloakFederationLiveTest.KEYCLOAK_IMAGE)
                 .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
                 .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", KC_ADMIN_PASSWORD)
@@ -113,7 +114,7 @@ class CliClientDeviceFlowLiveTest {
     }
 
     @Test
-    @DisplayName("graal-cli : device flow avec écran de consentement → jeton azp=graal-cli de l'utilisateur ; ROPC, code d'autorisation, client_credentials refusés ; idempotent")
+    @DisplayName("graal-cli: device flow with consent screen → token azp=graal-cli of the user; ROPC, authorization code, client_credentials refused; idempotent")
     void deviceFlowOnly() throws Exception {
         assertThat(CliClient.ensure(admin.realm(REALM), "graal-cli")).hasSize(1);
         assertThat(CliClient.ensure(admin.realm(REALM), "graal-cli")).as("second passage").isEmpty();
@@ -180,7 +181,7 @@ class CliClientDeviceFlowLiveTest {
                 fields.put("device_user_code", grant.get("user_code").asString());
             }
             if (page.body().contains("name=\"accept\"")) {
-                consent = consent || page.body().contains("tickets Kerberos");
+                consent = consent || page.body().contains("Kerberos tickets");
                 fields.put("accept", "Yes");
             }
             next = action;
@@ -188,7 +189,7 @@ class CliClientDeviceFlowLiveTest {
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .POST(HttpRequest.BodyPublishers.ofString(KeycloakFederationLiveTest.form(fields))));
         }
-        assertThat(consent).as("écran de consentement qui dit ce qui est donné").isTrue();
+        assertThat(consent).as("consent screen that says what is granted").isTrue();
         // RFC 8628 §3.5: the client polls no faster than `interval` (slow_down otherwise).
         long interval = grant.has("interval") ? grant.get("interval").asLong() : 5;
         HttpResponse<String> token = null;
@@ -200,13 +201,13 @@ class CliClientDeviceFlowLiveTest {
                 break;
             }
         }
-        assertThat(token.statusCode()).as(token.body() + " / dernière page : " + page.statusCode()).isEqualTo(200);
+        assertThat(token.statusCode()).as(token.body() + " / last page: " + page.statusCode()).isEqualTo(200);
         String access = JSON.readTree(token.body()).get("access_token").asString();
         JsonNode claims = JSON.readTree(new String(Base64.getUrlDecoder().decode(access.split("\\.")[1]), StandardCharsets.UTF_8));
         assertThat(claims.get("azp").asString()).isEqualTo("graal-cli");
         assertThat(claims.get("preferred_username").asString()).isEqualTo("alice");
         assertThat(claims.get("sub").asString()).isEqualTo(aliceId);
         assertThat(claims.get("iss").asString()).endsWith("/realms/" + REALM);
-        assertThat(JSON.readTree(token.body()).has("refresh_token")).as("la CLI renouvelle sa session").isTrue();
+        assertThat(JSON.readTree(token.body()).has("refresh_token")).as("the CLI renews its session").isTrue();
     }
 }

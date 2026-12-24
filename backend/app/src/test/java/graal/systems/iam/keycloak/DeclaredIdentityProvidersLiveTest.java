@@ -61,30 +61,31 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * ADR 0129 (2026-12-17) : un fournisseur d'identité DÉCLARÉ, contre un VRAI Keycloak 26.7.4, par le vrai chemin de
- * l'API ({@link IdentityProviderManager} + {@link KeycloakRemoteIdentityProviderRegistryAdapter}, base en mémoire).
- * Le realm {@code platform} joue le SSO de Diametral avec un client PUBLIC {@code graal-data} (PKCE S256, comme en
- * production) ; le realm {@code locataire} a déjà un compte LOCAL de même adresse, et un fournisseur « Entra » créé à la
- * main. La déclaration donne :
+ * ADR 0129 (2026-12-17): a DECLARED identity provider, against a REAL Keycloak 26.7.4, through the real API
+ * path ({@link IdentityProviderManager} + {@link KeycloakRemoteIdentityProviderRegistryAdapter}, in-memory
+ * database). The {@code platform} realm plays Diametral's SSO with a PUBLIC client {@code graal-data} (PKCE
+ * S256, as in production); the {@code tenant} realm already has a LOCAL account with the same address, and
+ * an "Entra" provider created by hand. The declaration gives:
  * <ul>
- *   <li>le fournisseur créé (découverte importée), le redirecteur par défaut posé, le flux d'auto-liaison créé et lié,
- *       l'Entra intact ;</li>
- *   <li>un second passage qui n'écrit RIEN — mesuré par les événements d'administration du realm ;</li>
- *   <li>un parcours de navigateur : la console part droit au SSO, la connexion revient avec un code sans AUCUNE page du
- *       realm du locataire (ni « lier le compte », ni revue de profil) et le compte EXISTANT est relié, aucun créé — le
- *       secret de convention est ignoré par le client public ;</li>
- *   <li>la déclaration passée à {@code false} : la liaison est retirée, rien n'est supprimé.</li>
+ *   <li>the provider created (discovery imported), the default redirector set, the auto-linking flow created and
+ *       bound, the Entra one untouched;</li>
+ *   <li>a second pass that writes NOTHING — measured by the realm's admin events;</li>
+ *   <li>a browser journey: the console goes straight to the SSO, sign-in comes back with a code without ANY page
+ *       of the tenant's realm (neither "link account" nor profile review) and the EXISTING account is linked,
+ *       none created — the convention secret is ignored by the public client;</li>
+ *   <li>the declaration switched to {@code false}: the link is removed, nothing is deleted.</li>
  * </ul>
- * Keycloak écoute sur le MÊME port dans le conteneur et sur le poste : l'URL de découverte importée par Keycloak vaut
- * aussi pour le navigateur du test. <strong>Docker requis</strong> : sans Docker (CI Tekton), le test est SAUTÉ — les
- * tests unitaires {@code DeclaredIdentityProvidersTest}, {@code KeycloakTrustedBrokerLoginTest} et
- * {@code EmailLinkingIsOperatorOnlyTest} tiennent la même promesse sans réseau.
+ * Keycloak listens on the SAME port in the container and on the workstation: the discovery URL imported by
+ * Keycloak also works for the test's browser. <strong>Docker required</strong>: without Docker (Tekton CI), the
+ * test is SKIPPED — the unit tests {@code DeclaredIdentityProvidersTest},
+ * {@code KeycloakTrustedBrokerLoginTest} and {@code EmailLinkingIsOperatorOnlyTest} keep the same promise
+ * without a network.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class DeclaredIdentityProvidersLiveTest {
 
     static final String SSO = "platform";
-    static final String REALM = "locataire";
+    static final String REALM = "tenant";
     static final String APP = "console";
     static final String CALLBACK = "http://localhost/console-callback";
     static final String EMAIL = "jeanne.martin@diametral.example";
@@ -103,7 +104,7 @@ class DeclaredIdentityProvidersLiveTest {
 
     @BeforeAll
     static void start() throws Exception {
-        Assumptions.assumeTrue(KeycloakFederationLiveTest.dockerAvailable(), "Docker absent : preuve live des fournisseurs déclarés sautée");
+        Assumptions.assumeTrue(KeycloakFederationLiveTest.dockerAvailable(), "Docker absent: live proof of the declared providers skipped");
         int port;
         try (ServerSocket socket = new ServerSocket(0)) {
             port = socket.getLocalPort();
@@ -121,7 +122,7 @@ class DeclaredIdentityProvidersLiveTest {
         admin = KeycloakBuilder.builder().serverUrl(baseUrl).realm("master").clientId("admin-cli")
                 .username("admin").password(KC_ADMIN_PASSWORD).build();
 
-        // Le SSO de Diametral : un client PUBLIC (PKCE S256), une personne à l'adresse vérifiée.
+        // Diametral's SSO: a PUBLIC client (PKCE S256), a person with a verified address.
         realm(SSO);
         ClientRepresentation broker = new ClientRepresentation();
         broker.setClientId("graal-data");
@@ -132,30 +133,31 @@ class DeclaredIdentityProvidersLiveTest {
         admin.realm(SSO).clients().create(broker).close();
         admin.realm(SSO).users().create(user("jeanne.martin", true, PASSWORD)).close();
 
-        // Le realm du locataire : la console, un compte LOCAL de même adresse (autre nom d'utilisateur), l'Entra fait main.
+        // The tenant's realm: the console, a LOCAL account with the same address (another user name), the hand-made
+        // Entra.
         realm(REALM);
-        RealmResource locataire = admin.realm(REALM);
-        RealmRepresentation events = locataire.toRepresentation();
+        RealmResource tenantRef = admin.realm(REALM);
+        RealmRepresentation events = tenantRef.toRepresentation();
         events.setAdminEventsEnabled(true);
         events.setAdminEventsDetailsEnabled(true);
-        locataire.update(events);
+        tenantRef.update(events);
         ClientRepresentation app = new ClientRepresentation();
         app.setClientId(APP);
         app.setPublicClient(true);
         app.setStandardFlowEnabled(true);
         app.setRedirectUris(List.of(CALLBACK));
-        locataire.clients().create(app).close();
-        locataire.users().create(user("jeanne", false, UUID.randomUUID().toString())).close();
-        localUserId = locataire.users().search("jeanne", true).get(0).getId();
+        tenantRef.clients().create(app).close();
+        tenantRef.users().create(user("jeanne", false, UUID.randomUUID().toString())).close();
+        localUserId = tenantRef.users().search("jeanne", true).get(0).getId();
         IdentityProviderRepresentation entra = new IdentityProviderRepresentation();
         entra.setAlias("entra");
         entra.setDisplayName("Microsoft Entra (Diametral)");
         entra.setProviderId("oidc");
         entra.setEnabled(true);
         entra.setConfig(new HashMap<>(Map.of("authorizationUrl", "https://login.microsoftonline.com/x/oauth2/v2.0/authorize",
-                "tokenUrl", "https://login.microsoftonline.com/x/oauth2/v2.0/token", "clientId", "entra-app", "clientSecret", "vrai-secret",
+                "tokenUrl", "https://login.microsoftonline.com/x/oauth2/v2.0/token", "clientId", "entra-app", "clientSecret", "true-secret",
                 "clientAuthMethod", "client_secret_post")));
-        locataire.identityProviders().create(entra).close();
+        tenantRef.identityProviders().create(entra).close();
 
         tenant = new Tenant();
         tenant.setId("diametral");
@@ -168,7 +170,7 @@ class DeclaredIdentityProvidersLiveTest {
         entraRow.setType("oidc");
         entraRow.setName("Microsoft Entra (Diametral)");
         entraRow.setClientId("entra-app");
-        entraRow.setClientSecret("vrai-secret");
+        entraRow.setClientSecret("true-secret");
         Metadata metadata = new Metadata();
         metadata.set("authorization_url", "https://login.microsoftonline.com/x/oauth2/v2.0/authorize");
         metadata.set("token_url", "https://login.microsoftonline.com/x/oauth2/v2.0/token");
@@ -229,7 +231,7 @@ class DeclaredIdentityProvidersLiveTest {
 
     @Test
     @Order(1)
-    @DisplayName("premier passage : fournisseur créé (découverte importée), redirecteur par défaut posé, flux d'auto-liaison créé et lié ; l'Entra intact")
+    @DisplayName("first pass: provider created (discovery imported), default redirector set, auto-linking flow created and bound; the Entra intact")
     void firstPassCreatesEverything() {
         admin.realm(REALM).clearAdminEvents();
         List<String> changes = reconciler(true).reconcile().block();
@@ -238,8 +240,8 @@ class DeclaredIdentityProvidersLiveTest {
         List<IdentityProvider> declared = store.of(tenant).values().stream().filter(p -> "SSO Diametral".equals(p.getName())).toList();
         assertThat(declared).hasSize(1);
         alias = declared.get(0).getId();
-        RealmResource locataire = admin.realm(REALM);
-        IdentityProviderRepresentation sso = locataire.identityProviders().get(alias).toRepresentation();
+        RealmResource tenantRef = admin.realm(REALM);
+        IdentityProviderRepresentation sso = tenantRef.identityProviders().get(alias).toRepresentation();
         assertThat(sso.getDisplayName()).isEqualTo("SSO Diametral");
         assertThat(sso.getProviderId()).isEqualTo("keycloak-oidc");
         assertThat(sso.getConfig()).containsEntry("clientId", "graal-data")
@@ -248,24 +250,24 @@ class DeclaredIdentityProvidersLiveTest {
                 .containsEntry("authorizationUrl", baseUrl + "/realms/" + SSO + "/protocol/openid-connect/auth");
         assertThat(sso.isTrustEmail()).isTrue();
         assertThat(sso.getFirstBrokerLoginFlowAlias()).isEqualTo(KeycloakTrustedBrokerLogin.FLOW);
-        assertThat(KeycloakDefaultIdentityProvider.read(locataire)).contains(alias);
+        assertThat(KeycloakDefaultIdentityProvider.read(tenantRef)).contains(alias);
 
-        List<AuthenticationExecutionInfoRepresentation> flow = locataire.flows().getExecutions(KeycloakTrustedBrokerLogin.FLOW);
+        List<AuthenticationExecutionInfoRepresentation> flow = tenantRef.flows().getExecutions(KeycloakTrustedBrokerLogin.FLOW);
         assertThat(flow).extracting(e -> e.getLevel() + ":" + (e.getProviderId() == null ? e.getDisplayName() : e.getProviderId()) + ":" + e.getRequirement())
                 .containsExactly("0:idp-create-user-if-unique:ALTERNATIVE", "0:idp-auto-link:ALTERNATIVE");
-        assertThat(locataire.identityProviders().get(alias).getMappers())
+        assertThat(tenantRef.identityProviders().get(alias).getMappers())
                 .anyMatch(m -> KeycloakTrustedBrokerLogin.USERNAME_MAPPER.equals(m.getName()));
 
-        IdentityProviderRepresentation entra = locataire.identityProviders().get("entra").toRepresentation();
+        IdentityProviderRepresentation entra = tenantRef.identityProviders().get("entra").toRepresentation();
         assertThat(entra.getFirstBrokerLoginFlowAlias()).isNotEqualTo(KeycloakTrustedBrokerLogin.FLOW);
         assertThat(entra.isTrustEmail()).isNotEqualTo(Boolean.TRUE);
-        assertThat(store.of(tenant).get("entra").getClientSecret()).isEqualTo("vrai-secret");
-        assertThat(locataire.getAdminEvents()).as("la mesure des écritures voit bien celles du premier passage").isNotEmpty();
+        assertThat(store.of(tenant).get("entra").getClientSecret()).isEqualTo("true-secret");
+        assertThat(tenantRef.getAdminEvents()).as("the measurement of writes does see those of the first pass").isNotEmpty();
     }
 
     @Test
     @Order(2)
-    @DisplayName("second passage : aucun changement, AUCUNE écriture (événements d'administration du realm vides, base intacte)")
+    @DisplayName("second pass: no change, NO write (realm admin events empty, database intact)")
     void secondPassWritesNothing() {
         admin.realm(REALM).clearAdminEvents();
         int creates = store.creates;
@@ -281,13 +283,13 @@ class DeclaredIdentityProvidersLiveTest {
 
     @Test
     @Order(3)
-    @DisplayName("navigateur : droit au SSO, retour avec un code sans aucune page du realm, le compte EXISTANT relié, aucun créé")
+    @DisplayName("browser: straight to the SSO, back with a code without any realm page, the EXISTING account linked, none created")
     void theExistingAccountIsLinkedWithoutAnyPrompt() throws Exception {
         List<String> visited = new ArrayList<>();
         String code = login(visited);
 
-        assertThat(code).as("parcours : %s", visited).isNotBlank();
-        assertThat(visited.get(1)).as("la console part droit vers le courtier, sans formulaire du realm")
+        assertThat(code).as("parcours: %s", visited).isNotBlank();
+        assertThat(visited.get(1)).as("the console goes straight to the broker, without a realm form")
                 .contains("/realms/" + REALM + "/broker/" + alias + "/login");
         List<UserRepresentation> withTheAddress = admin.realm(REALM).users().searchByEmail(EMAIL, true);
         assertThat(withTheAddress).extracting(UserRepresentation::getId).containsExactly(localUserId);
@@ -297,24 +299,24 @@ class DeclaredIdentityProvidersLiveTest {
 
     @Test
     @Order(4)
-    @DisplayName("déclaration passée à false : la liaison est retirée (flux par défaut, trustEmail faux) ; rien n'est supprimé")
+    @DisplayName("declaration set to false: the linking is removed (default flow, trustEmail false); nothing is deleted")
     void unlinkingRevokesAndDeletesNothing() {
         List<String> changes = reconciler(false).reconcile().block();
 
-        assertThat(changes).anyMatch(c -> c.contains("RETIRÉE"));
-        RealmResource locataire = admin.realm(REALM);
-        IdentityProviderRepresentation sso = locataire.identityProviders().get(alias).toRepresentation();
+        assertThat(changes).anyMatch(c -> c.contains("REMOVED"));
+        RealmResource tenantRef = admin.realm(REALM);
+        IdentityProviderRepresentation sso = tenantRef.identityProviders().get(alias).toRepresentation();
         assertThat(sso.isTrustEmail()).isFalse();
         assertThat(sso.getFirstBrokerLoginFlowAlias()).isEqualTo("first broker login");
-        assertThat(locataire.identityProviders().findAll()).extracting(IdentityProviderRepresentation::getAlias).contains(alias, "entra");
-        assertThat(locataire.flows().getFlows()).anyMatch(f -> KeycloakTrustedBrokerLogin.FLOW.equals(f.getAlias()));
+        assertThat(tenantRef.identityProviders().findAll()).extracting(IdentityProviderRepresentation::getAlias).contains(alias, "entra");
+        assertThat(tenantRef.flows().getFlows()).anyMatch(f -> KeycloakTrustedBrokerLogin.FLOW.equals(f.getAlias()));
         assertThat(store.of(tenant)).containsKeys(alias, "entra");
         assertThat(store.deletes).isZero();
     }
 
     /**
-     * Une demande d'autorisation de la console au realm du locataire, menée jusqu'au code. Seul le SSO peut afficher une
-     * page (son formulaire) : une page 200 du realm du locataire (« lier le compte », revue de profil) fait échouer.
+     * An authorization request from the console to the tenant's realm, carried through to the code. Only the SSO may
+     * display a page (its form): a 200 page from the tenant's realm ("link account", profile review) fails the test.
      */
     static String login(List<String> visited) throws Exception {
         Map<String, String> jar = new LinkedHashMap<>();
@@ -335,11 +337,11 @@ class DeclaredIdentityProvidersLiveTest {
                 response = KeycloakFederationLiveTest.send(http, jar, HttpRequest.newBuilder(next).GET());
                 continue;
             }
-            assertThat(response.statusCode()).as("étape %d (%s) : %s", step, next, response.body()).isEqualTo(200);
-            assertThat(next.getPath()).as("page inattendue du realm du locataire à l'étape %d : %s", step, response.body())
+            assertThat(response.statusCode()).as("step %d (%s): %s", step, next, response.body()).isEqualTo(200);
+            assertThat(next.getPath()).as("unexpected page of the tenant's realm at step %d: %s", step, response.body())
                     .startsWith("/realms/" + SSO + "/");
             Matcher form = KeycloakMfaPolicyLiveTest.FORM.matcher(response.body());
-            assertThat(form.find()).as("formulaire du SSO à l'étape %d : %s", step, response.body()).isTrue();
+            assertThat(form.find()).as("SSO form at step %d: %s", step, response.body()).isTrue();
             URI action = next.resolve(KeycloakFederationLiveTest.unescape(form.group(1)));
             Map<String, String> fields = new LinkedHashMap<>();
             Matcher input = KeycloakMfaPolicyLiveTest.INPUT.matcher(form.group(2));
@@ -360,6 +362,6 @@ class DeclaredIdentityProvidersLiveTest {
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .POST(HttpRequest.BodyPublishers.ofString(KeycloakMfaPolicyLiveTest.form(fields))));
         }
-        throw new AssertionError("parcours non terminé en 20 étapes : " + visited);
+        throw new AssertionError("journey not completed in 20 steps: " + visited);
     }
 }

@@ -13,14 +13,18 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-iam-updates-1.11-magasins.xml">
 
-    <!-- 2026-11-14 (ADR 0120, lot 2) : les droits des magasins gérés non SQL (/datastore/create|read|edit|delete), sur le
-         modèle des entrepôts (ADR 0096, iam-updates-1.9-ressources-donnees) :
-         - Data Store Owner / Contributor / Reader (0053-0055, nouveaux), comme Data Warehouse Owner / Contributor / Reader ;
-           le créateur d'un magasin en devient Owner ;
-         - Tenant Privileged : /datastore/* (il a /datawarehouse/*) ; Tenant Member : /datastore/read (il a /datawarehouse/read) ;
-         - Data Engineer, Project Owner, Project Contributor : /datastore/create (un magasin est toujours GÉRÉ : la création
-           se vérifie sur le LOCATAIRE, le droit sur le projet ne suffit pas, comme un entrepôt géré).
-         Identifiants dans une plage propre (0000-0000-0117-*) : loadUpdateData est clé sur `id`. Contexte graal, additif. -->
+    <!-- 2026-11-14 (ADR 0120, lot 2): the permissions of managed non-SQL data stores
+ (/datastore/create|read|edit|delete), on the
+         model of warehouses (ADR 0096, iam-updates-1.9-ressources-donnees):
+         - Data Store Owner / Contributor / Reader (0053-0055, new), like Data Warehouse Owner /
+           Contributor / Reader; the creator of a data store becomes its Owner;
+         - Tenant Privileged: /datastore/* (it has /datawarehouse/*); Tenant Member: /datastore/read (it
+           has /datawarehouse/read);
+         - Data Engineer, Project Owner, Project Contributor: /datastore/create (a data store is always
+           MANAGED: creation is checked on the TENANT, the permission on the project is not enough, as for
+           a managed warehouse).
+         Identifiers in a range of their own (0000-0000-0117-*): loadUpdateData is keyed on `id`. graal
+         context, additive. -->
     <changeSet author="graal" id="update-1.11-magasins-data-role" context="graal">
         <validCheckSum>ANY</validCheckSum>
         <loadUpdateData

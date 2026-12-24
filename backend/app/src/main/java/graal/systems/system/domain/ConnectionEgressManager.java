@@ -39,18 +39,20 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Les flux sortants que les connexions du locataire ouvrent aux runs (2026-11-06, écran « Pare-feu » de la console).
+ * The outbound flows that the tenant's connections open to runs (2026-11-06, "Firewall" screen of the
+ * console).
  *
- * <p>Ce qui fait foi est la NetworkPolicy d'un run ({@code RunNetworkPolicies}, ADR 0019), dont les destinations
- * sortent de {@link RunConnections#of} sur les connexions que le job cite ({@code options.connections}) ou lie
- * ({@code options.connection_bindings}, qui impliquent la citation, ADR 0109). On rejoue ici ce même calcul, une
- * connexion à la fois, pour le DIRE — rien n'est ouvert ni refusé par cette lecture, et les règles du pare-feu du
- * locataire ({@code /firewall/rules}) n'y entrent pas.</p>
+ * <p>What is authoritative is the NetworkPolicy of a run ({@code RunNetworkPolicies}, ADR 0019), whose
+ * destinations come from {@link RunConnections#of} over the connections that the job cites
+ * ({@code options.connections}) or binds ({@code options.connection_bindings}, which imply citation,
+ * ADR 0109). The same computation is replayed here, one connection at a time, in order to SAY it — nothing
+ * is opened or refused by this read, and the tenant's firewall rules ({@code /firewall/rules}) do not come
+ * into it.</p>
  *
- * <p>Trois lectures, quelle que soit la taille du locataire : ses projets, ses connexions, ses jobs ({@code scope =
- * user}). Droits : une connexion se lit avec {@code /project/read} sur son projet (comme
- * {@code GET /projects/{id}/connections}) ; un job n'est nommé qu'à qui le lit ({@code /job/read} sur lui ou son
- * projet, comme {@code GET /jobs}). Un membre sans affectation reçoit une liste vide.</p>
+ * <p>Three reads, whatever the size of the tenant: its projects, its connections, its jobs
+ * ({@code scope = user}). Permissions: a connection is read with {@code /project/read} on its project (like
+ * {@code GET /projects/{id}/connections}); a job is only named to whoever reads it ({@code /job/read} on it
+ * or its project, like {@code GET /jobs}). A member without an assignment receives an empty list.</p>
  */
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -85,7 +87,7 @@ public class ConnectionEgressManager implements ConnectionEgressManagerInputPort
                 });
     }
 
-    /** Les flux, triés par nom de projet puis de connexion (l'ordre de l'écran). */
+    /** The flows, sorted by project name then connection name (the order of the screen). */
     static List<ConnectionEgressFlow> flows(List<DataConnection> connections, List<Job> jobs, Map<String, Project> projects) {
         List<ConnectionEgressFlow> flows = new ArrayList<>();
         List<DataConnection> sorted = new ArrayList<>(connections);
@@ -99,7 +101,7 @@ public class ConnectionEgressManager implements ConnectionEgressManagerInputPort
             try {
                 destinations = destinations(RunConnections.of(List.of(connection)));
             } catch (graal.systems.core.InternalException e) {
-                // Le refus que le lancement rendrait (400 RUN_CONNECTION_INVALID) : dit, pas levé.
+                // The refusal the launch would return (400 RUN_CONNECTION_INVALID): stated, not raised.
                 refused = e.getError() == null || e.getError().getMessage() == null ? e.getMessage() : e.getError().getMessage();
             } catch (IllegalArgumentException e) {
                 refused = e.getMessage();
@@ -117,7 +119,7 @@ public class ConnectionEgressManager implements ConnectionEgressManagerInputPort
         return flows;
     }
 
-    /** Ordre des noms sans égard aux accents ni à la casse (« Énergie » avant « Météo »). */
+    /** Name order regardless of accents and case ("Énergie" before "Météo"). */
     private static final Comparator<String> NAMES = (a, b) -> {
         java.text.Collator collator = java.text.Collator.getInstance(java.util.Locale.FRENCH);
         collator.setStrength(java.text.Collator.PRIMARY);
@@ -135,7 +137,7 @@ public class ConnectionEgressManager implements ConnectionEgressManagerInputPort
             out.add(new ConnectionEgressFlow.Destination(ConnectionEgressFlow.HOST, hostPort.substring(0, colon), null,
                     port(hostPort.substring(colon + 1)), null));
         }
-        // ADR 0114, K2 (PR 3) : les KDC d'un realm déclaré (connexion lue pour un run : identité projetée).
+        // ADR 0114, K2 (PR 3): the KDCs of a declared realm (connection read for a run: projected identity).
         for (String hostPort : d.realmKdcs()) {
             int colon = hostPort.lastIndexOf(':');
             out.add(new ConnectionEgressFlow.Destination(ConnectionEgressFlow.HOST, hostPort.substring(0, colon), null,
@@ -163,12 +165,12 @@ public class ConnectionEgressManager implements ConnectionEgressManagerInputPort
         }
     }
 
-    /** Les jobs qui citent ou lient cette connexion, par nom. */
+    /** The jobs that cite or bind this connection, by name. */
     private static List<ConnectionEgressFlow.JobUse> uses(DataConnection connection, List<Job> jobs) {
         List<ConnectionEgressFlow.JobUse> uses = new ArrayList<>();
         for (Job job : jobs) {
-            // Une connexion n'est citable que par un job de SON projet (RunConnections.select) : un id d'un autre
-            // projet ne lui ouvre rien.
+            // A connection can only be cited by a job of ITS project (RunConnections.select): an id from another
+            // project opens nothing to it.
             if (!connection.getProjectId().equals(job.getProjectId())) {
                 continue;
             }
@@ -194,7 +196,7 @@ public class ConnectionEgressManager implements ConnectionEgressManagerInputPort
                 : job.getOptions().getConnectionBindings();
     }
 
-    /** Les connexions qu'un job nomme, citées ou liées. */
+    /** The connections a job names, cited or bound. */
     static Set<String> citedConnections(Job job) {
         Map<String, Boolean> ids = new LinkedHashMap<>();
         if (job.getOptions() != null && job.getOptions().getConnections() != null) {

@@ -14,9 +14,9 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Ce qu'un visiteur non connecte peut lire de la marque d'un locataire (marque blanche avant connexion,
- * 2026-11-17) : le nom, la couleur principale et le chemin du logo SERVI PAR graal — rien d'autre. Les
- * autres cles de {@code Style.metadata} (libres, legacy) ne sortent jamais par la.
+ * What a non-logged-in visitor can read of a tenant's brand (white label before login,
+ * 2026-11-17): the name, the main color and the path of the logo SERVED BY graal — nothing else. The
+ * other keys of {@code Style.metadata} (free, legacy) never go out this way.
  */
 public final class PublicBrand {
 
@@ -27,12 +27,12 @@ public final class PublicBrand {
     private PublicBrand() {
     }
 
-    /** Le chemin same-origin du logo televerse d'un locataire, versionne par son empreinte. */
+    /** The same-origin path of a tenant's uploaded logo, versioned by its fingerprint. */
     public static String logoPath(String tenantId, String sha256) {
         return "/api/v1/brand/" + tenantId + "/logo" + (sha256 == null ? "" : "?v=" + sha256.substring(0, 16));
     }
 
-    /** {@code true} si {@code value} est le chemin same-origin du logo de CE locataire. */
+    /** {@code true} if {@code value} is the same-origin path of THIS tenant's logo. */
     public static boolean isOwnLogoPath(String value, String tenantId) {
         if (value == null || tenantId == null) {
             return false;
@@ -50,9 +50,9 @@ public final class PublicBrand {
     }
 
     /**
-     * Les champs publics, dans un ordre fixe, une valeur absente ou mal formee omise. Un {@code logo_url}
-     * externe (https) n'est PAS rendu : la CSP de la console le bloquerait, et un lien externe lu avant
-     * connexion enverrait l'IP du visiteur a un tiers.
+     * The public fields, in a fixed order, an absent or malformed value omitted. An external (https)
+     * {@code logo_url} is NOT returned: the console's CSP would block it, and an external link read before
+     * login would send the visitor's IP to a third party.
      */
     public static Map<String, String> of(Style style, String tenantId) {
         Map<String, String> brand = new LinkedHashMap<>();

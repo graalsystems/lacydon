@@ -4,12 +4,12 @@ import { notPlatformAdmin } from './billing-db';
 import type { ContractInfrastructure } from './db';
 
 /**
- * Règles de la cible Kubernetes d'une infrastructure, en mock (contrat 89a4417c,
- * `InfrastructureManager#checkTargetWrite` et `POST /infrastructures/{id}/check`).
+ * Rules of the Kubernetes target of an infrastructure, in mock (contract 89a4417c,
+ * `InfrastructureManager#checkTargetWrite` and `POST /infrastructures/{id}/check`).
  *
- * Rejouable à l'identique : un namespace qui finit par `-lecture` simule un kubeconfig sans les
- * droits requis (400 `KUBECONFIG_INSUFFICIENT_RIGHTS`), un kubeconfig sans `server:` un apiserver
- * injoignable (400 `KUBECONFIG_UNREACHABLE`). Le kubeconfig n'est jamais gardé ni rendu.
+ * Replayable identically: a namespace ending in `-read` simulates a kubeconfig without the
+ * required permissions (400 `KUBECONFIG_INSUFFICIENT_RIGHTS`), a kubeconfig without `server:` an unreachable
+ * apiserver (400 `KUBECONFIG_UNREACHABLE`). The kubeconfig is never kept or returned.
  */
 const ERROR = { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' };
 const badRequest = (code: string, reason: string) =>
@@ -19,7 +19,7 @@ const NAMESPACE = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/u;
 const MODES = ['in-cluster', 'kubeconfig', 'frompod'];
 const str = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
-/** Les droits du Role `graal-scheduler` de référence, tels que l'apiserver les juge. */
+/** The permissions of the reference `graal-scheduler` Role, as the apiserver judges them. */
 const RIGHTS = [
   { verb: 'create', resource: 'pods', group: '', required: true },
   { verb: 'get', resource: 'pods', group: '', required: true },
@@ -38,7 +38,7 @@ const RIGHTS = [
 const MISSING = (namespace: string) =>
   `The kubeconfig lacks rights in namespace ${namespace}: create pods, get pods/log, get serviceaccounts graal-run (absent) (POST /infrastructures/{id}/check lists every right)`;
 
-/** Le refus nommé d'une cible, ou `undefined` si elle s'écrit. */
+/** The explicit refusal of a target, or `undefined` if it can be written. */
 export function infrastructureTargetRefusal(
   target: Record<string, unknown>,
   options: { storedKubeconfig?: boolean } = {},
@@ -63,11 +63,11 @@ export function infrastructureTargetRefusal(
   } else if (target['kubeconfig'] !== undefined) {
     return badRequest('INVALID_PARAMETER', `A kubeconfig is only read in mode kubeconfig, not ${mode}`);
   }
-  if (namespace.endsWith('-lecture')) return badRequest('KUBECONFIG_INSUFFICIENT_RIGHTS', MISSING(namespace));
+  if (namespace.endsWith('-read')) return badRequest('KUBECONFIG_INSUFFICIENT_RIGHTS', MISSING(namespace));
   return undefined;
 }
 
-/** Ce que le serveur garde ET rend de la cible : jamais le kubeconfig. */
+/** What the server keeps AND returns of the target: never the kubeconfig. */
 export function storedTarget(target: Record<string, unknown>): NonNullable<ContractInfrastructure['target']> {
   const namespace = str(target['namespace']);
   const context = str(target['context']);
@@ -81,8 +81,8 @@ export function storedTarget(target: Record<string, unknown>): NonNullable<Contr
 }
 
 /**
- * Création : un admin de LOCATAIRE qui pose un kubeconfig, un namespace ou un contexte rend la cible
- * non fiable (`TargetChange.of(null, after)` ne compte pas le mode). Sinon fiable.
+ * Creation: a TENANT admin who sets a kubeconfig, a namespace or a context makes the target
+ * untrusted (`TargetChange.of(null, after)` does not count the mode). Otherwise trusted.
  */
 export function trustedAtCreation(target: Record<string, unknown> | undefined): boolean {
   return !(
@@ -92,13 +92,13 @@ export function trustedAtCreation(target: Record<string, unknown> | undefined): 
   );
 }
 
-/** Modification de la cible : vraie si la plateforme l'écrit, fausse si c'est un admin de locataire. */
+/** Modification of the target: true if the platform writes it, false if it is a tenant admin. */
 export const trustedAfterTargetWrite = (): boolean => !notPlatformAdmin();
 
 /**
- * 400 `KUBECONFIG_REQUIRED` : un admin de locataire qui change seul le namespace ou le contexte d'une
- * cible dont les identifiants viennent de la plateforme (fiable, mode kubeconfig) doit envoyer son
- * propre kubeconfig dans la même requête.
+ * 400 `KUBECONFIG_REQUIRED`: a tenant admin who changes alone the namespace or context of a
+ * target whose credentials come from the platform (trusted, kubeconfig mode) must send their
+ * own kubeconfig in the same request.
  */
 export function kubeconfigRequired(
   before: ContractInfrastructure,
@@ -117,13 +117,13 @@ export function kubeconfigRequired(
     : undefined;
 }
 
-/** `InfrastructureCheck` : prêt, sauf `graal-run-gpu` (ServiceAccount absent, logs refusés). */
+/** `InfrastructureCheck`: ready, except `graal-run-gpu` (ServiceAccount absent, logs refused). */
 export function infrastructureCheck(infrastructure: ContractInfrastructure) {
   const incomplete = infrastructure.id === 'inf_graal_run_gpu';
   const kubeconfig = infrastructure.target?.mode === 'kubeconfig';
   return {
     namespace: infrastructure.target?.namespace ?? 'graal-run',
-    server: kubeconfig ? 'https://api.cluster-client.exemple.fr:6443' : 'https://10.43.0.1:443',
+    server: kubeconfig ? 'https://api.cluster-client.example.com:6443' : 'https://10.43.0.1:443',
     checks: RIGHTS.map((right) => {
       const refused =
         incomplete &&

@@ -12,7 +12,7 @@ const agentNotification = {
 };
 
 describe('toAppNotifications', () => {
-  it('lit la forme interne du backend et allume le badge tant que la notification n’a pas été vue', () => {
+  it('reads the backend’s internal form and lights the badge until the notification is seen', () => {
     const [first] = toAppNotifications([agentNotification], new Set(), NOW);
     expect(first?.kind).toBe('agent');
     expect(first?.title).toBe(agentNotification.subject);
@@ -26,7 +26,7 @@ describe('toAppNotifications', () => {
     expect(seen?.unread).toBe(false);
   });
 
-  it('reconnaît une notification du serveur MCP à sa signature `actor_kind`, quel que soit son icône', () => {
+  it('recognizes an MCP server notification by its `actor_kind` signature, whatever its icon', () => {
     const [fromMcp] = toAppNotifications(
       [
         {
@@ -49,28 +49,28 @@ describe('toAppNotifications', () => {
     expect(human?.kind).toBe('success');
   });
 
-  it('affiche la plus récente en premier (le backend garde l’ordre d’arrivée)', () => {
+  it('shows the most recent first (the backend keeps arrival order)', () => {
     const items = toAppNotifications(
       [
-        { subject: 'ancienne', body: '', vars: {} },
-        { subject: 'récente', body: '', vars: {} },
+        { subject: 'old', body: '', vars: {} },
+        { subject: 'recent', body: '', vars: {} },
       ],
       new Set(),
       NOW,
     );
-    expect(items.map((item) => item.title)).toEqual(['récente', 'ancienne']);
-    // Sans `vars.at`, la date est celle de la première observation — jamais « Invalid Date ».
+    expect(items.map((item) => item.title)).toEqual(['recent', 'old']);
+    // Without `vars.at`, the date is that of the first observation — never "Invalid Date".
     expect(Number.isNaN(Date.parse(items[0]?.at ?? ''))).toBe(false);
   });
 
-  it('ne lit pas un icon inconnu comme un échec', () => {
+  it('does not read an unknown icon as a failure', () => {
     const [item] = toAppNotifications([{ icon: 'info', subject: 'x', body: 'y' }], new Set(), NOW);
     expect(item?.kind).toBe('success');
   });
 });
 
 describe('toAgentConnections / toAgentEvents', () => {
-  it('marque en ligne une identité qui a agi il y a moins de 15 minutes', () => {
+  it('marks as online an identity that acted less than 15 minutes ago', () => {
     const [agent] = toAgentConnections(
       [{ id: 'idn_1234abcd', name: 'agent-mcp', type: 'internal', created: '2026-09-20T00:00:00Z' }],
       [agentNotification],
@@ -81,11 +81,11 @@ describe('toAgentConnections / toAgentEvents', () => {
     expect(agent?.tokenHint).toBe('idn_…abcd');
   });
 
-  it('ne garde dans le flux que les outils MCP connus', () => {
+  it('keeps in the feed only the known MCP tools', () => {
     const events = toAgentEvents(
       [
         agentNotification,
-        { icon: 'agent', subject: 'x', body: '', vars: { actor: 'agent-mcp', tool: 'inconnu' } },
+        { icon: 'agent', subject: 'x', body: '', vars: { actor: 'agent-mcp', tool: 'unknown' } },
       ],
       NOW,
     );

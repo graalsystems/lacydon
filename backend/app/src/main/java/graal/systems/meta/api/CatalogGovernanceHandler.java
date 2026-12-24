@@ -33,11 +33,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Les routes de la couche de gouvernance (2026-10-19) : synchronisation d'une couche, sous-ressources
- * d'une table (snapshots, statistiques, aperçu, usages), facettes de la recherche, glossaire.
+ * The routes of the governance layer (2026-10-19): synchronization of a layer, sub-resources
+ * of a table (snapshots, statistics, preview, usages), search facets, glossary.
  *
- * <p>Une table se résout comme dans {@link MetaHandler} — couche, base, table, chacune sous le droit de
- * lecture de la couche — et un maillon absent rend le 404 nommé.</p>
+ * <p>A table is resolved as in {@link MetaHandler} — layer, database, table, each under the layer's
+ * read permission — and a missing link returns the explicit 404.</p>
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -79,7 +79,7 @@ public class CatalogGovernanceHandler {
                                         .map(table -> new Located(tenant, layer, database, table)))));
     }
 
-    /** Un entier de requête borné ; absent : {@code fallback} ; pas un entier : 400 nommé. */
+    /** A bounded request integer; absent: {@code fallback}; not an integer: explicit 400. */
     static int intParam(ServerRequest request, String name, int fallback) {
         String raw = request.queryParam(name).orElse("").strip();
         if (raw.isEmpty()) {
@@ -92,7 +92,7 @@ public class CatalogGovernanceHandler {
         }
     }
 
-    /** Les filtres de {@code GET /tables} et {@code /tables/facets}. */
+    /** The filters of {@code GET /tables} and {@code /tables/facets}. */
     static TableSearchQuery query(ServerRequest request) {
         return new TableSearchQuery(request.queryParam("search").orElse(""), request.queryParam("layer").orElse(null),
                 request.queryParam("format").orElse(null), request.queryParam("tag").orElse(null), request.queryParam("owner").orElse(null),
@@ -117,7 +117,7 @@ public class CatalogGovernanceHandler {
                 .flatMap(report -> ServerResponse.ok().contentType(SYNC).bodyValue(report));
     }
 
-    // --- sous-ressources d'une table ------------------------------------------------------------------
+    // --- sub-resources of a table ------------------------------------------------------------------
 
     public Mono<ServerResponse> snapshots(ServerRequest request) {
         return Mono.fromCallable(() -> intParam(request, "limit", 50))
@@ -149,7 +149,7 @@ public class CatalogGovernanceHandler {
                 .flatMap(usage -> ServerResponse.ok().contentType(USAGE).bodyValue(usage));
     }
 
-    // --- recherche --------------------------------------------------------------------------------------
+    // --- search --------------------------------------------------------------------------------------
 
     public Mono<ServerResponse> facets(ServerRequest request) {
         return this.tenantWebArgumentResolver.getTenant(request)
@@ -157,7 +157,7 @@ public class CatalogGovernanceHandler {
                 .flatMap(facets -> ServerResponse.ok().contentType(FACETS).bodyValue(facets));
     }
 
-    // --- glossaire --------------------------------------------------------------------------------------
+    // --- glossary --------------------------------------------------------------------------------------
 
     private static Mono<ServerResponse> conflict(graal.systems.meta.GlossaryTermConflictException e) {
         return ServerResponse.status(HttpStatus.CONFLICT).contentType(Constants.DATA_ERROR).bodyValue(e.getError());
@@ -187,7 +187,7 @@ public class CatalogGovernanceHandler {
 
     static final MediaType ATLAS_IMPORT = MediaType.parseMediaType("application/vnd.graal.systems.v1.atlasimport+json;charset=UTF-8");
 
-    /** {@code POST /imports/atlas} (ADR 0105, lot H9) : 201 si au moins un terme est créé, 200 sinon (essai à blanc compris). */
+    /** {@code POST /imports/atlas} (ADR 0105, lot H9): 201 if at least one term is created, 200 otherwise (dry run included). */
     public Mono<ServerResponse> importAtlas(ServerRequest request) {
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant -> this.glossary.importAtlas(tenant, request.bodyToMono(JsonNode.class)))

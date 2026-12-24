@@ -18,7 +18,7 @@ import com.fasterxml.jackson.annotation.JsonView;
 import graal.systems.core.Views;
 
 @JsonTypeName("credit_card")
-// PCI : un « cvc » reçu (le contrat le déclare encore) est IGNORÉ, jamais gardé ni rendu.
+// PCI: a received "cvc" (the contract still declares it) is IGNORED, never kept or returned.
 @JsonIgnoreProperties(value = {"cvc"}, allowSetters = false)
 public abstract class CreditCardDetailsMixin {
     @JsonProperty("number")

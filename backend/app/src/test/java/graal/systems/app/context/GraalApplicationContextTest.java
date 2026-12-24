@@ -32,23 +32,23 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le <strong>vrai</strong> contexte de {@code graal-api} demarre, et sa chaine de securite tient
- * ce qu'elle promet — chantier C7 de la revue du 2026-09-27 (demandes b et c).
+ * The <strong>real</strong> context of {@code graal-api} starts, and its security chain keeps
+ * what it promises — workstream C7 of the 2026-09-27 review (requests b and c).
  *
- * <h2>Pourquoi ce test manquait</h2>
- * <p>Jusqu'ici, aucun test ne montait le contexte complet ({@code backend/COLLAPSE.md} : « aucun
- * test ne monte le contexte complet ») : chaque module se testait seul, avec sa propre
- * {@code TestApplication}. Or la fusion des poms (C8) va retirer la seule garde qui existait entre
- * les modules — la frontiere Maven. Un bean perdu par un balayage, une chaine de securite qui ne
- * s'enregistre plus (c'est arrive : {@code @EnableWebFluxSecurity} sans {@code @Configuration}), un
- * locataire qui lit les donnees d'un autre : rien de cela ne se voyait avant le demarrage de
- * l'image. Ce test le voit avant.</p>
+ * <h2>Why this test was missing</h2>
+ * <p>Until now, no test brought up the full context ({@code backend/COLLAPSE.md}: "no
+ * test brings up the full context"): each module was tested alone, with its own
+ * {@code TestApplication}. But the merge of the poms (C8) will remove the only guard that existed between
+ * modules — the Maven boundary. A bean lost by a scan, a security chain that no longer
+ * registers (it happened: {@code @EnableWebFluxSecurity} without {@code @Configuration}), a
+ * tenant reading another's data: none of this was visible before the image
+ * started. This test sees it beforehand.</p>
  *
- * <h2>Ce qui est reel, ce qui est simule</h2>
- * <p>Reels : le {@code main} ({@link GraalApplication#main}), les neuf migrations sur un PostgreSQL
- * jetable, la chaine de securite, la resolution du realm par locataire, la verification de
- * signature, d'expiration et d'emetteur des jetons, le RBAC en base, les routeurs. Simule : le seul
- * appel que la chaine fait a Keycloak, le telechargement des cles publiques ({@link FullContext}).</p>
+ * <h2>What is real, what is simulated</h2>
+ * <p>Real: the {@code main} ({@link GraalApplication#main}), the nine migrations on a throwaway
+ * PostgreSQL, the security chain, the realm resolution per tenant, the verification of
+ * signature, expiry and issuer of tokens, RBAC in the database, the routers. Simulated: the only
+ * call the chain makes to Keycloak, the download of public keys ({@link FullContext}).</p>
  */
 class GraalApplicationContextTest extends FullContextTest {
 
@@ -58,8 +58,8 @@ class GraalApplicationContextTest extends FullContextTest {
     static final String REALM_B = FullContext.REALM_B;
 
     /**
-     * Deux locataires, leurs administrateurs, une utilisatrice sans affectation, un projet chacun
-     * ({@link FullContext#seedTwoTenants()}). Apres le demarrage du contexte, donc des migrations.
+     * Two tenants, their administrators, a user without assignment, one project each
+     * ({@link FullContext#seedTwoTenants()}). After the context starts, hence after the migrations.
      */
     @BeforeEach
     void twoTenants() {
@@ -67,20 +67,20 @@ class GraalApplicationContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("le contexte complet demarre par le main, avec la chaine de securite unique et les routeurs")
+    @DisplayName("the full context starts from main, with the single security chain and the routers")
     void theFullContextStartsThroughTheMainMethod() {
         assertThat(this.context.getBeanNamesForType(org.springframework.security.web.server.SecurityWebFilterChain.class))
-                .as("une et une seule chaine de securite (GraalSecurityConfig)")
+                .as("one and only one security chain (GraalSecurityConfig)")
                 .containsExactly("springSecurityFilterChain");
         assertThat(this.context.getBeansOfType(RouterFunctionMapping.class)).as("routeurs WebFlux").isNotEmpty();
-        // FullyQualifiedAnnotationBeanNameGenerator, pose par GraalApplication.application() : sans
-        // lui, neuf classes homonymes font echouer le demarrage. Le nom d'une configuration
-        // importee est son FQCN — preuve que c'est bien le main qui a construit ce contexte.
+        // FullyQualifiedAnnotationBeanNameGenerator, set by GraalApplication.application(): without
+        // it, nine classes with the same name make startup fail. The name of an imported
+        // configuration is its FQCN — proof that it is indeed main that built this context.
         assertThat(this.context.containsBeanDefinition(RestApiSecurityConfig.class.getName())).isTrue();
     }
 
     @Test
-    @DisplayName("sans jeton : 401 sur une route protegee")
+    @DisplayName("without a token: 401 on a protected route")
     void anAnonymousRequestIsRejected() {
         this.client.get().uri("/api/v1/jobs")
                 .header("X-Tenant", TENANT_A)
@@ -92,7 +92,7 @@ class GraalApplicationContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("GET /me rend remote_user_id (le sub du jeton), au nom du contrat ; POST /projects rend 201 et Location (dettes 14 et 15)")
+    @DisplayName("GET /me returns remote_user_id (the token's sub), under the contract's name; POST /projects returns 201 and Location (debts 14 and 15)")
     void meAndCreateProjectFollowTheContract() {
         String alice = FullContext.userToken(REALM_A, "sub-a");
         this.client.get().uri("/api/v1/me")
@@ -109,21 +109,21 @@ class GraalApplicationContextTest extends FullContextTest {
                 .header("X-Tenant", TENANT_A)
                 .header("Authorization", "Bearer " + alice)
                 .contentType(project).accept(project)
-                .bodyValue("{\"name\":\"dette-14-" + java.util.UUID.randomUUID() + "\",\"scope\":\"user\"}")
+                .bodyValue("{\"name\":\"debt-14-" + java.util.UUID.randomUUID() + "\",\"scope\":\"user\"}")
                 .exchange()
                 .expectStatus().isCreated()
                 .expectHeader().exists("Location")
-                // Sans description (facultative) : 500 avant le 2026-10-03 ; badge tiré avec UN « # ».
+                // Without a description (optional): 500 before 2026-10-03; badge drawn with ONE "#".
                 .expectBody()
                 .jsonPath("$.badge").value(badge -> assertThat((String) badge).matches("#[0-9a-f]{6}"));
     }
 
     @Test
-    @DisplayName("un jeton illisible ou sans iss : 401, pas 500 (CompositeJwtDecoder, 2026-10-03)")
+    @DisplayName("an unreadable token or one without iss: 401, not 500 (CompositeJwtDecoder, 2026-10-03)")
     void aMalformedTokenIsUnauthorizedNotAnError() {
         String withoutIssuer = FullContext.token(REALM_A, "sub-a", FullContext.UI_CLIENT,
                 java.util.Collections.singletonMap("iss", null));
-        for (String token : new String[]{"pas-un-jwt", "a.b.c", withoutIssuer}) {
+        for (String token : new String[]{"not-a-jwt", "a.b.c", withoutIssuer}) {
             this.client.get().uri("/api/v1/projects")
                     .header("X-Tenant", TENANT_A)
                     .header("Authorization", "Bearer " + token)
@@ -133,7 +133,7 @@ class GraalApplicationContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("le lookup public locataire -> realm repond 200 sans jeton, et rien de plus")
+    @DisplayName("the public tenant -> realm lookup answers 200 without a token, and nothing more")
     void theRealmLookupIsPublic() {
         this.client.get().uri("/api/v1/tenants/graal-admin?attribute=realm")
                 .exchange()
@@ -143,31 +143,31 @@ class GraalApplicationContextTest extends FullContextTest {
                 .jsonPath("$.realm").isEqualTo("admin")
                 .jsonPath("$.metadata").doesNotExist();
 
-        // Sans le parametre, c'est la fiche complete : elle reste authentifiee.
+        // Without the parameter, it is the full record: it remains authenticated.
         this.client.get().uri("/api/v1/tenants/graal-admin")
                 .exchange()
                 .expectStatus().isUnauthorized();
     }
 
     @Test
-    @DisplayName("un jeton valide ouvre son locataire : controle positif des refus qui suivent")
+    @DisplayName("a valid token opens its tenant: positive control of the refusals that follow")
     void aValidTokenOpensItsOwnTenant() {
-        this.client.get().uri("/api/v1/projects/c7-projet-a")
+        this.client.get().uri("/api/v1/projects/c7-project-a")
                 .header("Authorization", "Bearer " + FullContext.userToken(REALM_A, "sub-a"))
                 .header("X-Tenant", TENANT_A)
                 .accept(MediaType.ALL)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.id").isEqualTo("c7-projet-a")
-                .jsonPath("$.name").isEqualTo("Projet A");
-        assertThat(FullContext.jwksCalls()).as("la signature est verifiee contre le JWKS du realm").isPositive();
+                .jsonPath("$.id").isEqualTo("c7-project-a")
+                .jsonPath("$.name").isEqualTo("Project A");
+        assertThat(FullContext.jwksCalls()).as("the signature is verified against the realm's JWKS").isPositive();
     }
 
     @Test
-    @DisplayName("un jeton d'utilisateur sans aucune affectation est refuse")
+    @DisplayName("a user token without any assignment is refused")
     void aUserTokenWithoutAssignmentIsRefused() {
-        this.client.get().uri("/api/v1/projects/c7-projet-a")
+        this.client.get().uri("/api/v1/projects/c7-project-a")
                 .header("Authorization", "Bearer " + FullContext.userToken(REALM_A, "sub-c"))
                 .header("X-Tenant", TENANT_A)
                 .accept(MediaType.ALL)
@@ -179,16 +179,16 @@ class GraalApplicationContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un jeton machine sans aucune affectation est refuse (plus de blanc-seing CLIENT)")
+    @DisplayName("a machine token without any assignment is refused (no more CLIENT blank check)")
     void aClientTokenWithoutAssignmentIsRefused() {
         String agent = FullContext.clientToken(REALM_A, "graal-agent");
 
-        this.client.get().uri("/api/v1/projects/c7-projet-a")
+        this.client.get().uri("/api/v1/projects/c7-project-a")
                 .header("Authorization", "Bearer " + agent)
                 .header("X-Tenant", TENANT_A)
                 .accept(MediaType.ALL)
                 .exchange()
-                // 403 depuis la dette 13 (2026-10-02 : authentifié, sans le droit) ; avant, 400.
+                // 403 since debt 13 (2026-10-02: authenticated, without the permission); before, 400.
                 .expectStatus().isEqualTo(HttpStatus.FORBIDDEN)
                 .expectBody()
                 .jsonPath("$.code").isEqualTo("UNAUTHORIZED")
@@ -199,7 +199,7 @@ class GraalApplicationContextTest extends FullContextTest {
                 .header("X-Tenant", TENANT_A)
                 .contentType(MediaType.parseMediaType("application/vnd.graal.systems.v1.project+json"))
                 .accept(MediaType.ALL)
-                .bodyValue(Map.of("name", "cree par un agent sans droit", "description", "refuse"))
+                .bodyValue(Map.of("name", "created by an agent without the permission", "description", "refuse"))
                 .exchange()
                 .expectStatus().isEqualTo(HttpStatus.FORBIDDEN)
                 .expectBody()
@@ -207,14 +207,14 @@ class GraalApplicationContextTest extends FullContextTest {
     }
 
     /**
-     * Revue sécurité de rotateIdentitySecret (point 4) : avec le VRAI RBAC, un jeton d'Application
-     * sans affectation n'obtient pas de nouveau secret, et rien ne tourne — la base garde son secret
-     * (aucun appel à Keycloak n'a donc abouti : une rotation l'aurait réécrit).
+     * Security review of rotateIdentitySecret (point 4): with the REAL RBAC, an Application token
+     * without assignment does not get a new secret, and nothing is rotated — the database keeps its secret
+     * (so no call to Keycloak succeeded: a rotation would have rewritten it).
      */
     @Test
-    @DisplayName("rotation : une Application sans affectation est refusee, et rien ne tourne")
+    @DisplayName("rotation: an Application without an assignment is refused, and nothing is rotated")
     void anApplicationWithoutAssignmentCannotRotateAnIdentitySecret() {
-        String avant = FullContext.queryString("select secret from s_iam.identity where id = '" + FullContext.IDENTITY_A + "'");
+        String beforeValue = FullContext.queryString("select secret from s_iam.identity where id = '" + FullContext.IDENTITY_A + "'");
         String agent = FullContext.clientToken(REALM_A, "graal-agent");
 
         this.client.post().uri("/api/v1/identities/" + FullContext.IDENTITY_A + "/secret")
@@ -222,18 +222,18 @@ class GraalApplicationContextTest extends FullContextTest {
                 .header("X-Tenant", TENANT_A)
                 .accept(MediaType.ALL)
                 .exchange()
-                // 403 depuis la dette 13 (authentifié, sans le droit) ; qu'aucun secret ne sorte.
+                // 403 since debt 13 (authenticated, without the permission); let no secret out.
                 .expectStatus().isEqualTo(HttpStatus.FORBIDDEN)
                 .expectBody()
                 .jsonPath("$.code").isEqualTo("UNAUTHORIZED")
                 .jsonPath("$.secret").doesNotExist();
 
         assertThat(FullContext.queryString("select secret from s_iam.identity where id = '" + FullContext.IDENTITY_A + "'"))
-                .as("le secret en base ne doit pas avoir tourne").isEqualTo(avant);
+                .as("the secret in the database must not have been rotated").isEqualTo(beforeValue);
     }
 
     @Test
-    @DisplayName("rotation : un jeton du realm A presente au locataire B est refuse")
+    @DisplayName("rotation: a token of realm A presented to tenant B is refused")
     void aTokenOfRealmACannotRotateInTenantB() {
         String alice = FullContext.userToken(REALM_A, "sub-a");
 
@@ -246,14 +246,14 @@ class GraalApplicationContextTest extends FullContextTest {
     }
 
     /**
-     * GET /assignments enrichit chaque affectation de son principal dans UNE transaction, donc sur
-     * une seule connexion R2DBC. Deux défauts mesurés sur une base qui a vécu (2026-10-01/02) : un
-     * flatMap sans borne débordait la file de la connexion (500), un concatMap direct interbloquait
-     * (le curseur des affectations occupe la connexion que la lecture du principal attend : requête
-     * suspendue). Seule une vraie base les montre : 300 affectations, réponse 200 dans le délai.
+     * GET /assignments enriches each assignment with its principal in ONE transaction, hence on
+     * a single R2DBC connection. Two defects measured on a database that has lived (2026-10-01/02): an
+     * unbounded flatMap overflowed the connection queue (500), a direct concatMap deadlocked
+     * (the assignments cursor holds the connection that reading the principal waits for: request
+     * suspended). Only a real database shows them: 300 assignments, 200 response within the timeout.
      */
     @Test
-    @DisplayName("GET /assignments : 300 affectations sur une vraie base, 200 sans deborder ni interbloquer")
+    @DisplayName("GET /assignments: 300 assignments on a real database, 200 without overflowing or deadlocking")
     void manyAssignmentsAreListedWithoutExhaustingOrDeadlockingTheConnection() {
         StringBuilder values = new StringBuilder();
         for (int i = 0; i < 300; i++) {
@@ -267,8 +267,8 @@ class GraalApplicationContextTest extends FullContextTest {
         FullContext.sql("insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, "
                 + "resource_id, resource_type, created, updated) values " + values + " on conflict do nothing");
 
-        // Tampon du client de test relevé (256 Ko par défaut) : 300 affectations PLUS celles que les autres tests
-        // du contexte partagé ont posées dans TENANT_A dépassent 256 Ko selon l'ordre d'exécution (verify du 2026-11-02).
+        // Test client buffer raised (256 KB by default): 300 assignments PLUS those that the other tests
+        // of the shared context set in TENANT_A exceed 256 KB depending on execution order (verify of 2026-11-02).
         this.client.mutate().responseTimeout(java.time.Duration.ofSeconds(20))
                 .codecs(c -> c.defaultCodecs().maxInMemorySize(4 * 1024 * 1024)).build()
                 .get().uri("/api/v1/assignments")
@@ -282,14 +282,14 @@ class GraalApplicationContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("acces croise : le locataire A ne lit pas le projet du locataire B")
+    @DisplayName("cross access: tenant A does not read tenant B's project")
     void aTenantCannotReadAnotherTenantsProject() {
         String alice = FullContext.userToken(REALM_A, "sub-a");
 
-        // Alice est administratrice de SON locataire : le RBAC lui accorde /project/* dans A. Le
-        // projet de B n'est pas dans A : le depot le filtre par locataire, et la reponse est un
-        // 404 qui ne dit rien de B.
-        this.client.get().uri("/api/v1/projects/c7-projet-b")
+        // Alice is administrator of HER tenant: RBAC grants her /project/* in A. B's
+        // project is not in A: the repository filters it by tenant, and the response is a
+        // 404 that says nothing about B.
+        this.client.get().uri("/api/v1/projects/c7-project-b")
                 .header("Authorization", "Bearer " + alice)
                 .header("X-Tenant", TENANT_A)
                 .accept(MediaType.ALL)
@@ -299,7 +299,7 @@ class GraalApplicationContextTest extends FullContextTest {
                 .jsonPath("$.code").isEqualTo("PROJECT_NOT_FOUND")
                 .jsonPath("$.name").doesNotExist();
 
-        // La liste de A ne contient que A.
+        // A's list contains only A.
         this.client.get().uri("/api/v1/projects")
                 .header("Authorization", "Bearer " + alice)
                 .header("X-Tenant", TENANT_A)
@@ -307,18 +307,18 @@ class GraalApplicationContextTest extends FullContextTest {
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$[?(@.id == 'c7-projet-a')]").exists()
-                .jsonPath("$[?(@.id == 'c7-projet-b')]").doesNotExist();
+                .jsonPath("$[?(@.id == 'c7-project-a')]").exists()
+                .jsonPath("$[?(@.id == 'c7-project-b')]").doesNotExist();
     }
 
     @Test
-    @DisplayName("acces croise : un jeton du realm A presente au locataire B est refuse (401)")
+    @DisplayName("cross access: a token of realm A presented to tenant B is refused (401)")
     void aTokenOfRealmAIsRejectedByTenantB() {
         String alice = FullContext.userToken(REALM_A, "sub-a");
 
-        // Le decodeur du locataire B n'accepte que les emetteurs .../realms/c7-realm-b (et le realm
-        // plateforme) : le jeton d'Alice, bien signe, a le mauvais emetteur.
-        this.client.get().uri("/api/v1/projects/c7-projet-b")
+        // Tenant B's decoder only accepts the issuers .../realms/c7-realm-b (and the platform
+        // realm): Alice's token, correctly signed, has the wrong issuer.
+        this.client.get().uri("/api/v1/projects/c7-project-b")
                 .header("Authorization", "Bearer " + alice)
                 .header("X-Tenant", TENANT_B)
                 .accept(MediaType.ALL)
@@ -334,16 +334,16 @@ class GraalApplicationContextTest extends FullContextTest {
     }
 
     /**
-     * {@code source} et {@code destination} sont OBLIGATOIRES dans {@code merged.yaml}
-     * ({@code downloadCode}, {@code verifyCode}) depuis le C7 ; le contrat les disait facultatifs
-     * avant. Le predicat du routeur les exigeait : une requete qui les omettait tombait dans le repli
-     * du contrat et repondait 501 {@code feature_disabled} — « fonction non activee », alors qu'elle
-     * l'est. Elle doit atteindre le handler, qui rend l'erreur de validation (400). Le nom de la
-     * methode date d'avant l'alignement du contrat ; il est garde pour la continuite du decompte des
-     * tests.
+     * {@code source} and {@code destination} are MANDATORY in {@code merged.yaml}
+     * ({@code downloadCode}, {@code verifyCode}) since C7; the contract said they were optional
+     * before. The router predicate required them: a request that omitted them fell into the contract
+     * fallback and answered 501 {@code feature_disabled} — "function not enabled", while it
+     * is. It must reach the handler, which returns the validation error (400). The method name
+     * predates the contract alignment; it is kept for continuity of the test
+     * count.
      */
     @Test
-    @DisplayName("POST /code?download et ?verify sans source ni destination : erreur de validation, pas 501")
+    @DisplayName("POST /code?download and ?verify without a source or destination: validation error, not 501")
     void theCodeOperationsValidateTheirOptionalParameters() {
         for (String discriminant : List.of("download", "verify")) {
             this.client.post().uri("/api/v1/code?" + discriminant)
@@ -358,22 +358,22 @@ class GraalApplicationContextTest extends FullContextTest {
     }
 
     /**
-     * Les beans que les quatre balayages retrecis au renommage C5 (PR #8, « Changements de
-     * perimetre ») couvraient AVANT le renommage, et que plus rien ne prouvait presents au
-     * demarrage reel :
+     * The beans that the four scans narrowed at the C5 rename (PR #8, "Scope
+     * changes") covered BEFORE the rename, and that nothing proved present anymore at
+     * real startup:
      * <ol>
-     *   <li>et 2. {@code RestApiConfig} de {@code system/rest-api} et sa {@code TestApplication}
-     *       ne balaient plus {@code graal.systems.rest.security} ({@code shared/rest-api-security}) ;</li>
-     *   <li value="3">{@code KeycloakConfiguration} d'{@code iam} ne balaie plus
-     *       {@link KeycloakTenantIdentityAdapter} de {@code tenant} ;</li>
-     *   <li>{@code IdentityConfiguration} de {@code tenant} ne balaie plus les cinq classes
-     *       Keycloak d'{@code iam}.</li>
+     *   <li>and 2. {@code RestApiConfig} of {@code system/rest-api} and its {@code TestApplication}
+     *       no longer scan {@code graal.systems.rest.security} ({@code shared/rest-api-security});</li>
+     *   <li value="3">{@code KeycloakConfiguration} of {@code iam} no longer scans
+     *       {@link KeycloakTenantIdentityAdapter} of {@code tenant};</li>
+     *   <li>{@code IdentityConfiguration} of {@code tenant} no longer scans the five Keycloak
+     *       classes of {@code iam}.</li>
      * </ol>
-     * Chacun doit etre la, et UNE fois : deux balayages qui se recouvrent donneraient la meme
-     * definition (meme nom FQCN), mais deux definitions d'un meme type seraient un doublon.
+     * Each must be there, and ONCE: two overlapping scans would give the same
+     * definition (same FQCN name), but two definitions of the same type would be a duplicate.
      */
     @Test
-    @DisplayName("les beans des quatre balayages retrecis au C5 sont presents, chacun une fois")
+    @DisplayName("the beans of the four scans narrowed at C5 are present, each exactly once")
     void theBeansOfTheFourNarrowedScansArePresentOnce() {
         Map<Class<?>, Integer> counts = new LinkedHashMap<>();
         for (Class<?> type : List.of(
@@ -387,7 +387,7 @@ class GraalApplicationContextTest extends FullContextTest {
                 KeycloakRemoteUserRegistryAdapter.class)) {
             counts.put(type, this.context.getBeanNamesForType(type).length);
         }
-        assertThat(counts).as("nombre de beans par type").allSatisfy((type, count) ->
+        assertThat(counts).as("number of beans per type").allSatisfy((type, count) ->
                 assertThat(count).as(type.getName()).isEqualTo(1));
     }
 }

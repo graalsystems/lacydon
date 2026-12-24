@@ -28,12 +28,12 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import reactor.core.publisher.Mono;
 
 /**
- * Traduit {@link FeatureDisabledException} en <strong>501 {@code feature_disabled}</strong>.
+ * Translates {@link FeatureDisabledException} into <strong>501 {@code feature_disabled}</strong>.
  *
- * <p>Ordre {@code -3}, donc devant {@code InternalErrorWebExceptionHandler} (app.errors, unique depuis le 2026-10-02)
- * (ordre {@code -2}). Toute erreur qui n'est PAS une fonction coupee est renvoyee telle quelle par
- * {@code Mono.error(...)} : Spring passe alors au gestionnaire suivant de la chaine. C'est le meme
- * mecanisme que celui utilise pour laisser passer les {@code ResponseStatusException}.</p>
+ * <p>Order {@code -3}, hence ahead of {@code InternalErrorWebExceptionHandler} (app.errors, single since
+ * 2026-10-02) (order {@code -2}). Any error that is NOT a switched-off feature is returned as is by
+ * {@code Mono.error(...)}: Spring then moves to the next handler of the chain. It is the same
+ * mechanism as the one used to let {@code ResponseStatusException} through.</p>
  */
 @Slf4j
 @Component
@@ -57,12 +57,12 @@ public class FeatureDisabledWebExceptionHandler extends AbstractErrorWebExceptio
     private Mono<ServerResponse> render(ServerRequest request) {
         Throwable error = getError(request);
         if (error instanceof FeatureDisabledException disabled) {
-            log.info("501 feature_disabled sur {} : {}", request.path(), disabled.getFeature());
+            log.info("501 feature_disabled on {}: {}", request.path(), disabled.getFeature());
             return ServerResponse.status(HttpStatus.NOT_IMPLEMENTED)
                     .contentType(MediaType.APPLICATION_JSON)
                     .bodyValue(disabled.getError());
         }
-        // Pas pour nous : on laisse la main au gestionnaire suivant (ordre -2).
+        // Not for us: we hand over to the next handler (order -2).
         return Mono.error(error);
     }
 }

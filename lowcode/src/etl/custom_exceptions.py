@@ -18,11 +18,11 @@ class InternalError(Exception):
 
 
 class UnsupportedTaskError(InternalError):
-    """Un langage ne sait pas porter une tâche : le DAG est refusé à la vérification.
+    """A language cannot carry a task: the DAG is refused at verification.
 
-    Levée par `FrameworkVisitor` quand le langage demandé est celui qui ne sait pas faire ;
-    sans langage demandé, ce langage est seulement retiré de la liste des frameworks
-    compatibles. Jamais de code approximatif à la place.
+    Raised by `FrameworkVisitor` when the requested language is the one that cannot do it;
+    without a requested language, that language is only removed from the list of compatible
+    frameworks. Never approximate code instead.
     """
 
     def __init__(self, task_type: str, language: str, reason: str, task_id: str):
@@ -94,10 +94,10 @@ async def service_exception_handler(request: Request, exc: ServiceException):
     )
 
 
-# Champs dont la valeur reçue ne doit JAMAIS revenir dans une réponse 422 : une clé S3
-# littérale y est refusée (correctif du 2026-09-29), et la réponse par défaut de FastAPI
-# recopie l'entrée fautive (`input`) — donc la clé, jusque dans les journaux de l'appelant.
-# Lot L07 (2026-10-10) : `private_key` (SFTP) et `token` (API REST) s'y ajoutent.
+# Fields whose received value must NEVER come back in a 422 response: a literal S3 key
+# is refused there (fix of 2026-09-29), and FastAPI's default response
+# copies the faulty input (`input`) — hence the key, right into the caller's logs.
+# Lot L07 (2026-10-10): `private_key` (SFTP) and `token` (REST API) are added to them.
 REDACTED_FIELDS = frozenset(
     {
         "access_key",
@@ -113,7 +113,7 @@ REDACTED_FIELDS = frozenset(
 
 
 async def request_validation_exception_handler(request, exc):
-    """Le 422 de FastAPI, sans l'entrée fautive quand elle vise un identifiant."""
+    """FastAPI's 422, without the faulty input when it concerns a credential."""
     from fastapi.encoders import jsonable_encoder
     from fastapi.responses import JSONResponse
 

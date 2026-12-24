@@ -17,9 +17,9 @@ import lombok.Data;
 import java.time.Instant;
 
 /**
- * Les comptes de runs (toute l'histoire) et, depuis le lot L5 (2026-10-21), les statistiques de durée sur
- * une fenêtre glissante : p50 / p95 de la durée des runs terminés, taux d'échec, dernier succès.
- * La durée d'un run va de sa création à sa dernière mise à jour (mise en file d'attente comprise).
+ * Run counts (whole history) and, since lot L5 (2026-10-21), duration statistics over
+ * a sliding window: p50 / p95 of the duration of finished runs, failure rate, last success.
+ * The duration of a run goes from its creation to its last update (queueing included).
  */
 @Data
 @AllArgsConstructor
@@ -35,20 +35,20 @@ public class RunStats {
 
     private long runningRuns;
 
-    /** Fenêtre des statistiques ci-dessous, en jours. */
+    /** Window of the statistics below, in days. */
     private Integer windowDays;
 
-    /** Nombre de runs terminés (complete ou failed) dans la fenêtre. */
+    /** Number of finished runs (complete or failed) in the window. */
     private Long finishedRuns;
 
     private Double durationP50Seconds;
 
     private Double durationP95Seconds;
 
-    /** failed / (complete + failed) dans la fenêtre ; absent sans run terminé. */
+    /** failed / (complete + failed) in the window; absent with no finished run. */
     private Double failureRate;
 
-    /** Dernier run complete, toutes dates (hors fenêtre comprise) ; absent s'il n'y en a jamais eu. */
+    /** Last complete run, all dates (outside the window included); absent if there has never been one. */
     private Instant lastSuccessAt;
 
     public RunStats(long totalRuns, long completedRuns, long failedRuns, long unknownRuns, long runningRuns) {

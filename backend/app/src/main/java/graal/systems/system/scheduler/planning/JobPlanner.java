@@ -34,32 +34,32 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 
 /**
- * Le planificateur cron, DANS graal-api (R2.3, ADR 0018). Il remplace le CronJob Kubernetes
- * {@code batch/v1beta1} que l'ordonnanceur créait à la création du job — une API supprimée depuis
- * Kubernetes 1.25, et un objet que le Role {@code graal-scheduler} ne permet pas.
+ * The cron scheduler, INSIDE graal-api (R2.3, ADR 0018). It replaces the {@code batch/v1beta1} Kubernetes
+ * CronJob that the orchestrator created when the job was created — an API removed since
+ * Kubernetes 1.25, and an object that the {@code graal-scheduler} Role does not allow.
  *
- * <p>À chaque tic ({@code graal.system.planner.interval}, 15 s par défaut) : réserver les échéances
- * dues ({@link JobScheduleRepositoryAdapter#claimDue} : {@code FOR UPDATE SKIP LOCKED}, échéance
- * avancée dans la même transaction, VALIDÉE avant tout lancement), puis lancer pour chacune les dates
- * logiques que donne sa politique de rattrapage ({@link JobPlanning#fires}) : un run NORMAL de job
- * par {@link JobManagerInputPort#createRunForJob}, ou — depuis le 2026-10-06 — un run de workflow
- * par {@link WorkflowManagerInputPort#createRunForWorkflow}. Le même chemin qu'un run lancé à la main,
- * donc les mêmes enrichisseurs, les mêmes quotas.
+ * <p>At each tick ({@code graal.system.planner.interval}, 15 s by default): reserve the due
+ * occurrences ({@link JobScheduleRepositoryAdapter#claimDue}: {@code FOR UPDATE SKIP LOCKED}, occurrence
+ * advanced in the same transaction, COMMITTED before any launch), then launch for each one the logical
+ * dates given by its catch-up policy ({@link JobPlanning#fires}): a NORMAL job run
+ * through {@link JobManagerInputPort#createRunForJob}, or — since 2026-10-06 — a workflow run
+ * through {@link WorkflowManagerInputPort#createRunForWorkflow}. The same path as a run launched by hand,
+ * so the same enrichers, the same quotas.
  *
- * <p><b>Au plus une fois, sur une seule réplique.</b> Seule la réplique LEADER tique (même élection que
- * le suivi des runs, {@link LeaderElection}) ; et une échéance n'est réservée qu'une fois même si deux
- * répliques se croyaient leader un instant (verrou de ligne, avance dans la transaction). L'avance est
- * validée AVANT la création des runs : si graal-api meurt entre les deux, ces runs-là sont perdus,
- * jamais doublés. Preuve : {@code PlannerCatchUpTwoReplicasTest}.
+ * <p><b>At most once, on a single replica.</b> Only the LEADER replica ticks (same election as
+ * run watching, {@link LeaderElection}); and an occurrence is reserved only once even if two
+ * replicas thought they were leader for a moment (row lock, advance in the transaction). The advance is
+ * committed BEFORE the runs are created: if graal-api dies between the two, those runs are lost,
+ * never duplicated. Proof: {@code PlannerCatchUpTwoReplicasTest}.
  *
- * <p><b>Rattrapage</b> (2026-10-06) : après un redémarrage ou un changement de leader, les occurrences
- * manquées dans la fenêtre ({@code graal.system.planner.catch-up-window}, 24 h) sont lancées selon la
- * politique de la planification ({@code catch_up} : none, last — défaut —, all), chaque run portant sa
- * date logique ({@link LogicalDate}).
+ * <p><b>Catch-up</b> (2026-10-06): after a restart or a leader change, the occurrences
+ * missed within the window ({@code graal.system.planner.catch-up-window}, 24 h) are launched according to the
+ * schedule's policy ({@code catch_up}: none, last — default —, all), each run carrying its
+ * logical date ({@link LogicalDate}).
  *
- * <p><b>Identité.</b> Le run est créé sous l'identité système ({@link SystemAuthentications}) : un
- * planificateur n'a pas d'utilisateur, et le droit de planifier a été vérifié quand le {@code schedule}
- * a été écrit (création ou PATCH, {@code JOB_EDIT} / {@code WORKFLOW_EDIT}).
+ * <p><b>Identity.</b> The run is created under the system identity ({@link SystemAuthentications}): a
+ * scheduler has no user, and the permission to schedule was checked when the {@code schedule}
+ * was written (creation or PATCH, {@code JOB_EDIT} / {@code WORKFLOW_EDIT}).
  */
 @Slf4j
 @Service
@@ -67,7 +67,7 @@ public class JobPlanner implements SmartLifecycle {
 
     static final DateTimeFormatter RUN_NAME = DateTimeFormatter.ofPattern("'cron-'yyyyMMdd-HHmm").withZone(ZoneOffset.UTC);
 
-    /** Un run lancé par un tic : sa cible, son identifiant et sa date logique. */
+    /** A run launched by a tick: its target, its ID and its logical date. */
     public record Fired(String kind, String targetId, String runId, Instant logicalDate) {
     }
 
@@ -119,32 +119,32 @@ public class JobPlanner implements SmartLifecycle {
     }
 
     /**
-     * Un tic : les runs lancés pour les échéances dues à {@code now}. Une échéance en échec (locataire
-     * disparu, infrastructure supprimée, quota) est journalisée et n'arrête pas les autres. Une réplique
-     * qui n'est pas leader ne fait rien.
+     * One tick: the runs launched for the occurrences due at {@code now}. A failed occurrence (tenant
+     * gone, infrastructure deleted, quota) is logged and does not stop the others. A replica
+     * that is not leader does nothing.
      */
     public Flux<Fired> tick(Instant now) {
         if (!this.leadership.isLeader()) {
             return Flux.empty();
         }
-        // collectList : la réservation est VALIDÉE (fin de la transaction) avant le premier lancement.
+        // collectList: the reservation is COMMITTED (end of the transaction) before the first launch.
         return this.jobScheduleRepositoryAdapter.claimDue(now, this.batch, planned -> JobPlanning.nextFire(planned, now))
                 .collectList()
                 .flatMapMany(Flux::fromIterable)
                 .concatMap(planned -> Flux.fromIterable(JobPlanning.fires(planned, now, this.interval.multipliedBy(2),
                                 this.catchUpWindow, this.catchUpMax))
                         .concatMap(logicalDate -> fire(planned, logicalDate)
-                                .doOnNext(fired -> log.info("planificateur : run {} lancé pour le {} {} (locataire {}, date logique {})",
+                                .doOnNext(fired -> log.info("planner: run {} launched for {} {} (tenant {}, logical date {})",
                                         fired.runId(), planned.kind(), planned.jobId(), planned.tenantId(), logicalDate))
                                 .onErrorResume(e -> {
-                                    // Lot L2 (2026-10-21) : max_active_runs atteint, l'échéance est SAUTÉE (pas un incident).
+                                    // Lot L2 (2026-10-21): max_active_runs reached, the occurrence is SKIPPED (not an incident).
                                     if (e instanceof graal.systems.core.ConflictException conflict && conflict.getError() != null
                                             && StandardErrorCodes.WORKFLOW_CONCURRENCY.getCode().equals(conflict.getError().getCode())) {
-                                        log.info("planificateur : date logique {} du {} {} (locataire {}) sautée, {}",
+                                        log.info("planner: logical date {} of {} {} (tenant {}) skipped, {}",
                                                 logicalDate, planned.kind(), planned.jobId(), planned.tenantId(), conflict.getError().getMessage());
                                         return Mono.empty();
                                     }
-                                    log.warn("planificateur : date logique {} du {} {} (locataire {}) sans run : {}",
+                                    log.warn("planner: logical date {} of {} {} (tenant {}) without a run: {}",
                                             logicalDate, planned.kind(), planned.jobId(), planned.tenantId(), e.toString());
                                     return Mono.empty();
                                 })));
@@ -154,7 +154,7 @@ public class JobPlanner implements SmartLifecycle {
         Metadata metadata = new Metadata();
         LogicalDate.set(metadata, logicalDate);
         String name = RUN_NAME.format(logicalDate);
-        String description = "Run planifié (cron « " + planned.cron() + " », " + planned.timezone() + ", date logique " + logicalDate + ")";
+        String description = "Scheduled run (cron '" + planned.cron() + "', " + planned.timezone() + ", logical date " + logicalDate + ")";
         Mono<Tenant> tenant = this.tenantRegistryAdapter.findTenantById(planned.tenantId());
         Mono<Fired> fired;
         if (planned.isWorkflow()) {
@@ -173,9 +173,9 @@ public class JobPlanner implements SmartLifecycle {
             run.setDescription(description);
             run.setInfrastructureId(planned.infrastructureId());
             run.setDeviceId(planned.deviceId());
-            // Le PROPRIÉTAIRE du run est l'appelant lui-même, comme createRunForJob l'exige d'un client
-            // (revue sécurité du 2026-09-29, checkClientOwner) : ici graal-api, qui lance le run. Sans
-            // lui, chaque échéance tombait en 400 MISSING_OWNER (mesuré sur dev le 2026-09-30).
+            // The OWNER of the run is the caller itself, as createRunForJob requires of a client
+            // (security review of 2026-09-29, checkClientOwner): here graal-api, which launches the run. Without
+            // it, every occurrence ended in 400 MISSING_OWNER (measured on dev on 2026-09-30).
             run.setOwner(SystemAuthentications.SUBJECT);
             run.setMetadata(metadata);
             fired = tenant.flatMap(t -> this.jobManagerInputPort.createRunForJob(t, planned.jobId(), run))
@@ -187,17 +187,17 @@ public class JobPlanner implements SmartLifecycle {
     @Override
     public void start() {
         if (!this.enabled) {
-            log.info("planificateur : coupé (graal.system.planner.enabled=false)");
+            log.info("planner: disabled (graal.system.planner.enabled=false)");
             return;
         }
-        log.info("planificateur : tic toutes les {}, {} échéance(s) au plus par tic, rattrapage sur {}", this.interval,
+        log.info("planner: tick every {}, at most {} due date(s) per tick, backfill over {}", this.interval,
                 this.batch, this.catchUpWindow);
         this.loop = Flux.interval(this.interval, this.interval, Schedulers.boundedElastic())
-                // onBackpressureDrop : un tic encore en cours fait sauter le suivant, il ne s'empile pas.
+                // onBackpressureDrop: a tick still in progress makes the next one be skipped, it does not pile up.
                 .onBackpressureDrop()
                 .concatMap(t -> tick(this.instantFactory.now())
                         .onErrorResume(e -> {
-                            log.error("planificateur : tic en échec", e);
+                            log.error("planner: tick failed", e);
                             return Mono.empty();
                         }), 1)
                 .subscribe();

@@ -8,13 +8,13 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Dask LOCAL (D1, v1.1 ; fiche orchestrateur-runs.md §3.7, LocalRuntimeMode) : un LocalCluster DANS
-     le pod — 1 worker, `cpus` threads, limite mémoire = 90 % du conteneur. Plus de KubeCluster
-     (dask_kubernetes créait des pods de workers avec un ServiceAccount et un jeton : règle 8), plus de
-     ConfigMap kubernetes.yaml. `Client()` du code utilisateur rejoint ce cluster : DASK_SCHEDULER_ADDRESS
-     est posé avant de l'appeler (comme en mode distribué).
-     Valeurs utilisateur (paquet, module, fonction, fichier, paramètres) en VARIABLES, entre apostrophes
-     (`shq`) : jamais collées dans le source Python. -->
+<#-- LOCAL Dask (D1, v1.1; record run-orchestrator.md §3.7, LocalRuntimeMode): a LocalCluster INSIDE
+     the pod — 1 worker, `cpus` threads, memory limit = 90% of the container. No more KubeCluster
+     (dask_kubernetes created worker pods with a ServiceAccount and a token: rule 8), no more
+     kubernetes.yaml ConfigMap. The user code's `Client()` joins this cluster: DASK_SCHEDULER_ADDRESS
+     is set before calling it (as in distributed mode).
+     User values (package, module, function, file, parameters) in VARIABLES, between apostrophes
+     (`shq`): never pasted into the Python source. -->
 <#assign lr = localRuntime>
 #!/bin/bash
 <#include "debug.sh.ftl">

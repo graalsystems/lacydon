@@ -37,14 +37,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Les garde-fous de calcul d'une politique d'agent, jugés au lancement d'un run : chaque borne, son code stable, son
- * message qui la nomme, le refus noté dans le fil des appels et dans le journal d'audit, et le comportement d'avant
- * quand rien n'est posé.
+ * The compute guardrails of an agent policy, assessed when a run is launched: each bound, its stable code, its
+ * message that names it, the refusal recorded in the call thread and in the audit log, and the previous behavior
+ * when nothing is set.
  */
 class AgentComputeManagerTest {
 
     static final Instant NOW = Instant.parse("2026-12-05T12:00:00Z");
-    /** 0,01 par minute et par instance. */
+    /** 0.01 per minute and per instance. */
     static final Map<String, BigDecimal> PRICES = Map.of("small", new BigDecimal("0.01"), "gpu", new BigDecimal("0.50"));
 
     final AgentRepositoryAdapter repository = mock(AgentRepositoryAdapter.class);
@@ -77,7 +77,7 @@ class AgentComputeManagerTest {
         return launch("bash", Map.of("small", 1), false, 3600L);
     }
 
-    /** Le refus, avec ce que le filtre des agents et le journal d'audit en apprennent. */
+    /** The refusal, with what the agent filter and the audit log learn from it. */
     record Refusal(AiException error, AgentDenialTrail.Denial denial, boolean audited) {
     }
 
@@ -87,7 +87,7 @@ class AgentComputeManagerTest {
         Throwable error = this.manager.authorize(launch)
                 .contextWrite(c -> c.put(AgentDenialTrail.KEY, trail).put(AuditTrail.KEY, audit))
                 .map(v -> (Throwable) null).onErrorResume(Mono::just).block();
-        assertThat(error).as("le lancement devait être refusé").isInstanceOf(AiException.class);
+        assertThat(error).as("the launch should have been refused").isInstanceOf(AiException.class);
         return new Refusal((AiException) error, trail.denial(), audit.denial() != null);
     }
 
@@ -96,7 +96,7 @@ class AgentComputeManagerTest {
     }
 
     @Test
-    @DisplayName("sans politique, ou sans garde-fous de calcul : le lancement passe comme avant, rien n'est compté")
+    @DisplayName("without a policy, or without compute guardrails: the launch goes through as before, nothing is counted")
     void withoutLimitsNothingChanges() {
         when(this.repository.findPolicyByPrincipal("t", "agent")).thenReturn(Mono.empty());
         assertThat(allowed(launch("ray", Map.of("gpu", 8), false, 999_999L))).isEqualTo(RunLaunchVerdict.UNRESTRICTED);
@@ -106,7 +106,7 @@ class AgentComputeManagerTest {
     }
 
     @Test
-    @DisplayName("type d'instance hors liste : 403 AGENT_INSTANCE_TYPE_NOT_ALLOWED, qui nomme le type ; refus noté au fil et à l'audit")
+    @DisplayName("instance type not in the list: 403 AGENT_INSTANCE_TYPE_NOT_ALLOWED, which names the type; refusal recorded in the feed and in the audit")
     void instanceTypeNotAllowed() {
         policy(limits(List.of("small", "Standard_*"), null, null, null, null, null));
         assertThat(allowed(launch("bash", Map.of("small", 1), false, 60L))).isEqualTo(RunLaunchVerdict.UNRESTRICTED);
@@ -122,14 +122,14 @@ class AgentComputeManagerTest {
     }
 
     @Test
-    @DisplayName("liste vide : aucun type d'instance n'est permis")
+    @DisplayName("empty list: no instance type is allowed")
     void emptyListAllowsNothing() {
         policy(limits(List.of(), null, null, null, null, null));
         assertThat(refused(launch()).error().code()).isEqualTo("AGENT_INSTANCE_TYPE_NOT_ALLOWED");
     }
 
     @Test
-    @DisplayName("type de job hors liste : 403 AGENT_JOB_TYPE_NOT_ALLOWED")
+    @DisplayName("job type not in the list: 403 AGENT_JOB_TYPE_NOT_ALLOWED")
     void jobTypeNotAllowed() {
         policy(limits(null, List.of("bash", "python"), null, null, null, null));
         assertThat(allowed(launch("python", Map.of("small", 1), false, 60L))).isEqualTo(RunLaunchVerdict.UNRESTRICTED);
@@ -139,7 +139,7 @@ class AgentComputeManagerTest {
     }
 
     @Test
-    @DisplayName("durée maximale posée : un job de 3600 s est coupé à 600 s, un job de 300 s garde la sienne, un job sans échéance reçoit la borne")
+    @DisplayName("maximum duration set: a 3600 s job is cut to 600 s, a 300 s job keeps its own, a job without a deadline gets the bound")
     void durationIsLoweredNotRefused() {
         policy(limits(null, null, 600L, null, null, null));
         assertThat(allowed(launch("bash", Map.of("small", 1), false, 3600L)).timeoutSeconds()).isEqualTo(600L);
@@ -148,7 +148,7 @@ class AgentComputeManagerTest {
     }
 
     @Test
-    @DisplayName("un job continu n'a pas d'échéance à couper : 403 AGENT_RUN_DURATION_UNENFORCEABLE")
+    @DisplayName("a continuous job has no deadline to cut: 403 AGENT_RUN_DURATION_UNENFORCEABLE")
     void continuousJobCannotBeCapped() {
         policy(limits(null, null, 600L, null, null, null));
         Refusal refusal = refused(launch("bash", Map.of("small", 1), true, 3600L));
@@ -157,24 +157,25 @@ class AgentComputeManagerTest {
     }
 
     @Test
-    @DisplayName("plafond de dépense par run : prix × échéance ; au-dessus 403 AGENT_RUN_COST_EXCEEDED, au plafond ou dessous passe")
+    @DisplayName("spending cap per run: price × deadline; above, 403 AGENT_RUN_COST_EXCEEDED, at the cap or below goes through")
     void runCostCap() {
-        // 1 instance « small » à 0,01/min, 60 min = 0,60 ; 4 « small » = 2,40.
+        // 1 "small" instance at 0.01/min, 60 min = 0.60; 4 "small" = 2.40.
         policy(limits(null, null, null, null, "1.00", null));
         assertThat(allowed(launch("bash", Map.of("small", 1), false, 3600L))).isEqualTo(RunLaunchVerdict.UNRESTRICTED);
         Refusal refusal = refused(launch("spark", Map.of("small", 4), false, 3600L));
         assertThat(refusal.error().status()).isEqualTo(403);
         assertThat(refusal.error().code()).isEqualTo("AGENT_RUN_COST_EXCEEDED");
         assertThat(refusal.error().getMessage()).contains("1.00 EUR").contains("2.4 EUR").contains("3600 s");
-        // La borne de durée raccourcit l'échéance : le même run, borné à 10 minutes, coûte 0,40 et passe.
+        // The duration bound shortens the deadline: the same run, bounded to 10 minutes, costs 0.40 and passes.
         policy(limits(null, null, 600L, null, "1.00", null));
         assertThat(allowed(launch("spark", Map.of("small", 4), false, 3600L)).timeoutSeconds()).isEqualTo(600L);
     }
 
     @Test
-    @DisplayName("la grille publiée (GET /instance-types, price_per_minute) est celle de l'estimation : prix × pods × minutes au plafond passe, un centime de moins refuse")
+    @DisplayName("the published price list (GET /instance-types, price_per_minute) is the one of the estimate: price × pods × minutes at the cap goes through, one cent less refuses")
     void thePublishedPriceIsTheOneTheGuardEstimatesWith() {
-        // Issue tranibor-agents#104 : l'agent calcule son pire cas sur prices(), le garde-fou juge sur les mêmes chiffres.
+        // Issue tranibor-agents#104: the agent computes its worst case on prices(), the guardrail judges on the same
+        //     figures.
         AgentComputeAdapter.Prices published = this.manager.prices("t").block();
         assertThat(published).isNotNull();
         assertThat(published.currency()).isEqualTo("EUR");
@@ -184,13 +185,13 @@ class AgentComputeManagerTest {
         assertThat(allowed(launch("spark", Map.of("small", 4), false, 3600L))).isEqualTo(RunLaunchVerdict.UNRESTRICTED);
         policy(limits(null, null, null, null, worstCase.subtract(new BigDecimal("0.01")).toPlainString(), null));
         assertThat(refused(launch("spark", Map.of("small", 4), false, 3600L)).error().code()).isEqualTo("AGENT_RUN_COST_EXCEEDED");
-        // Un type sans prix publié est celui que le garde-fou refuse en AGENT_RUN_COST_UNKNOWN.
+        // A type without a published price is the one the guardrail refuses with AGENT_RUN_COST_UNKNOWN.
         assertThat(published.perInstanceMinute()).doesNotContainKey("mystery");
         assertThat(refused(launch("bash", Map.of("mystery", 1), false, 60L)).error().code()).isEqualTo("AGENT_RUN_COST_UNKNOWN");
     }
 
     @Test
-    @DisplayName("un plafond de dépense ne s'ouvre jamais sur l'inconnu : sans échéance 403 AGENT_RUN_COST_UNBOUNDED, sans prix 403 AGENT_RUN_COST_UNKNOWN")
+    @DisplayName("a spending cap never opens onto the unknown: without a deadline 403 AGENT_RUN_COST_UNBOUNDED, without a price 403 AGENT_RUN_COST_UNKNOWN")
     void costCapFailsClosed() {
         policy(limits(null, null, null, null, "1000", null));
         assertThat(refused(launch("bash", Map.of("small", 1), true, null)).error().code()).isEqualTo("AGENT_RUN_COST_UNBOUNDED");
@@ -201,7 +202,7 @@ class AgentComputeManagerTest {
     }
 
     @Test
-    @DisplayName("runs simultanés : au plafond, 429 AGENT_CONCURRENT_RUNS_EXCEEDED avec Retry-After ; les runs finis ne comptent pas ; les lancements sont sérialisés")
+    @DisplayName("concurrent runs: at the cap, 429 AGENT_CONCURRENT_RUNS_EXCEEDED with Retry-After; finished runs do not count; launches are serialized")
     void concurrentRuns() {
         policy(limits(null, null, null, 2, null, null));
         when(this.compute.recentRuns("t", "agent", NOW.minusSeconds(86_400))).thenReturn(Flux.just(
@@ -222,9 +223,10 @@ class AgentComputeManagerTest {
     }
 
     @Test
-    @DisplayName("dépense du jour : runs finis à leur durée facturée, runs en cours à leur échéance, plus le nouveau run ; au-dessus 429 AGENT_DAILY_COST_EXCEEDED")
+    @DisplayName("spend of the day: finished runs at their billed duration, running ones at their deadline, plus the new run; above, 429 AGENT_DAILY_COST_EXCEEDED")
     void dailyCost() {
-        // Un run fini : démarré 20 min avant sa fin = 0,20. Un run en cours, échéance 1 h = 0,60. Le nouveau, 1 h = 0,60. Total 1,40.
+        // A finished run: started 20 min before its end = 0.20. A running run, 1 h deadline = 0.60. The new one, 1 h =
+        //     0.60. Total 1.40.
         when(this.compute.recentRuns("t", "agent", NOW.minusSeconds(86_400))).thenReturn(Flux.just(
                 new RecentRun("done", NOW.minusSeconds(7200), NOW.minusSeconds(6000), NOW.minusSeconds(4800), false, true, Map.of("small", 1), 3600L),
                 run("live", true, false, 3600L, NOW.minusSeconds(600), NOW.minusSeconds(500))));
@@ -239,7 +241,7 @@ class AgentComputeManagerTest {
     }
 
     @Test
-    @DisplayName("une politique révoquée n'est plus jugée ici (le filtre la refuse déjà : AGENT_REVOKED)")
+    @DisplayName("a revoked policy is no longer judged here (the filter already refuses it: AGENT_REVOKED)")
     void revokedPolicyIsLeftToTheFilter() {
         AgentPolicy revoked = new AgentPolicy("p", "t", "agent", "agent", null, null, null, null, null, null, NOW, "u", "x", "u", NOW, NOW,
                 limits(List.of(), null, null, null, null, null));

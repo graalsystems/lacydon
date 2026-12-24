@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Fichiers du client Hadoop d'un pont YARN (ADR 0054), tels que `GET /bridges/{id}` les rend dans
- * `configuration` (`YarnClientConfig#render`) : trois XML en texte et, pour qui peut modifier le pont
- * ET utiliser son identité, `graal-yarn.tokens` — un fichier BINAIRE de jetons Hadoop
- * (`Credentials#writeTokenStorageFile`), encodé en base64 — et, si l'identité du pont peut lire et
- * écrire son bucket, `graal-s3.env` : les clés S3 du bucket (`AWS_*`), à télécharger, jamais
- * affichées. Pur, testé par `bridge-files.test.ts`.
+ * Files of the Hadoop client of a YARN bridge (ADR 0054), as `GET /bridges/{id}` returns them in
+ * `configuration` (`YarnClientConfig#render`): three XML files as text and, for whoever can modify the bridge
+ * AND use its identity, `graal-yarn.tokens` — a BINARY Hadoop token file
+ * (`Credentials#writeTokenStorageFile`), base64-encoded — and, if the bridge identity can read and
+ * write its bucket, `graal-s3.env`: the bucket's S3 keys (`AWS_*`), to download, never
+ * displayed. Pure, tested by `bridge-files.test.ts`.
  */
 export const CLIENT_XML_FILES = ['core-site.xml', 'yarn-site.xml', 'mapred-site.xml'] as const;
 export const TOKEN_FILE = 'graal-yarn.tokens';
@@ -16,13 +16,13 @@ export const TOKEN_TYPE = 'application/octet-stream';
 export const S3_TYPE = 'text/plain';
 
 export type ClientFiles = {
-  /** Les XML rendus, dans l'ordre de `CLIENT_XML_FILES`. */
+  /** The returned XML files, in the order of `CLIENT_XML_FILES`. */
   xml: { name: string; content: string }[];
-  /** Le fichier de jetons en base64, absent si le serveur ne l'a pas rendu. */
+  /** The base64 token file, absent if the server did not return it. */
   token: string | undefined;
-  /** Les clés S3 du bucket (`KEY=valeur`), absentes si le serveur ne les a pas rendues. */
+  /** The bucket's S3 keys (`KEY=value`), absent if the server did not return them. */
   s3: string | undefined;
-  /** Toute autre entrée (pont d'un autre type, ancien rendu) : affichée telle quelle. */
+  /** Any other entry (bridge of another type, old rendering): displayed as is. */
   others: [string, string][];
 };
 
@@ -43,8 +43,8 @@ export function clientFiles(configuration: Record<string, string> | undefined): 
 }
 
 /**
- * Base64 (blancs tolérés) → octets. `undefined` si la chaîne n'est pas du base64 : on ne propose
- * jamais au téléchargement un fichier de jetons tronqué ou réinterprété en texte.
+ * Base64 (whitespace tolerated) → bytes. `undefined` if the string is not base64: we never
+ * offer for download a truncated token file or one reinterpreted as text.
  */
 export function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> | undefined {
   const compact = base64.replace(/\s+/gu, '');

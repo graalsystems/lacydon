@@ -17,19 +17,19 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * La base des tests d'intégration des dépôts R2DBC ({@code *IntegrationTest(s)}, profils
- * {@code jdbc-<contexte>-test}) : une base NEUVE par profil, fournie par {@link ReplicaTestDatabase}.
- * C'est Testcontainers sur le poste, et le sidecar PostgreSQL de la Task {@code graal-maven-verify}
- * en CI ({@code GRAAL_TEST_POSTGRES_URL}).
+ * The database of the integration tests of the R2DBC repositories ({@code *IntegrationTest(s)}, profiles
+ * {@code jdbc-<context>-test}): a NEW database per profile, provided by {@link ReplicaTestDatabase}.
+ * That is Testcontainers on the workstation, and the PostgreSQL sidecar of the {@code graal-maven-verify} Task
+ * in CI ({@code GRAAL_TEST_POSTGRES_URL}).
  *
- * <p>Avant (dette 2 de {@code backend/CLAUDE.md}), ces tests visaient {@code localhost:5432/master}
- * (utilisateur {@code sa}), une base qui n'existait nulle part : ils ne tournaient jamais
- * ({@code skip.integration.tests=true}), et c'est ce qui a caché des changelogs cassés.</p>
+ * <p>Before (debt 2 of {@code backend/CLAUDE.md}), these tests targeted {@code localhost:5432/master}
+ * (user {@code sa}), a database that existed nowhere: they never ran
+ * ({@code skip.integration.tests=true}), and that is what hid broken changelogs.</p>
  *
- * <p>Enregistré par {@code META-INF/spring.factories} des ressources de test, il n'agit QUE sous un
- * profil {@code jdbc-*-test} : les autres contextes (vrai contexte, gardes) gardent leur base. La
- * base porte le nom du schéma Liquibase et du profil, donc deux profils ne partagent jamais leurs
- * lignes.</p>
+ * <p>Registered by {@code META-INF/spring.factories} of the test resources, it acts ONLY under a
+ * {@code jdbc-*-test} profile: the other contexts (real context, guards) keep their database. The
+ * database carries the name of the Liquibase schema and of the profile, so two profiles never share their
+ * rows.</p>
  */
 public class IntegrationTestDatabaseInitializer implements ApplicationContextInitializer<ConfigurableApplicationContext> {
 
@@ -47,14 +47,14 @@ public class IntegrationTestDatabaseInitializer implements ApplicationContextIni
         ReplicaTestDatabase database;
         try {
             database = ReplicaTestDatabase.create(name);
-            // application.yml coupe le Liquibase de Spring (l'application migre par GraalMigrations) :
-            // le changelog du profil est joué ici, dans le contexte de seed `graal` — celui de la
-            // production. Un changelog cassé fait donc échouer ces tests, ce qui est leur raison d'être.
+            // application.yml turns off Spring's Liquibase (the application migrates through GraalMigrations):
+            // the profile's changelog is played here, in the `graal` seed context — that of
+            // production. A broken changelog therefore fails these tests, which is their reason for being.
             if (changeLog != null && !changeLog.isBlank()) {
                 database.migrate(schema, changeLog);
             }
         } catch (Exception e) {
-            throw new IllegalStateException("base de test d'intégration « " + name + " » impossible à créer", e);
+            throw new IllegalStateException("cannot create integration test database '" + name + "'", e);
         }
         context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("integration-test-database", Map.of(
                 "spring.r2dbc.url", database.r2dbcUrl,

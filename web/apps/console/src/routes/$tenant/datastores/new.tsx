@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { DataStoreCreatePage } from '@/features/data/datastores/datastore-create-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouveau magasin géré (ADR 0120) : moteur, placement, réplication bornée par la politique, coût. */
+/** New managed store (ADR 0120): engine, placement, replication bounded by the policy, cost. */
 export const Route = createFileRoute('/$tenant/datastores/new')({
   validateSearch: (search: Record<string, unknown>): { project?: string } =>
     typeof search['project'] === 'string' && search['project'] ? { project: search['project'] } : {},

@@ -9,9 +9,9 @@ import { startHttp, type HttpServerHandle } from '../src/transport/http.ts';
 import { DEFAULT_TOOL_COUNT, exposedTools, parseProfile, READ_TOOL_COUNT } from '../src/tools/index.ts';
 
 /**
- * Profil `?profile=read` (DA1, « talk to your data ») : un client qui ne doit rien écrire, comme un
- * assistant de l'Agentic Platform, ne voit AUCUN outil d'écriture. Le test échoue si le filtre saute :
- * sans lui, `create_job` serait listé et appelable avec le jeton de la personne.
+ * `?profile=read` profile (DA1, "talk to your data"): a client that must write nothing, like an
+ * assistant of the Agentic Platform, sees NO write tool. The test fails if the filter goes:
+ * without it, `create_job` would be listed and callable with the person's token.
  */
 
 let api: Awaited<ReturnType<typeof startFakeApi>>;
@@ -24,14 +24,14 @@ beforeAll(async () => {
       GRAAL_API_URL: api.url,
       GRAAL_KEYCLOAK_URL: api.url,
       GRAAL_MCP_PORT: '0',
-      // Les destructifs sont OUVERTS par l'exploitant : le profil de lecture les masque quand même.
+      // The destructive tools are OPENED by the operator: the read profile hides them anyway.
       GRAAL_MCP_ALLOW_DESTRUCTIVE: '1',
       GRAAL_MCP_TENANTS: JSON.stringify([
         {
           tenant: 'energie-demo',
           realm: 'energie-demo',
           clientId: 'agent-mcp',
-          clientSecret: 'secret-de-test-non-reel',
+          clientSecret: 'not-a-real-test-secret',
         },
       ]),
     } as NodeJS.ProcessEnv),
@@ -53,7 +53,7 @@ async function client(query = ''): Promise<Client> {
 }
 
 describe('profil de lecture (?profile=read)', () => {
-  it('ne liste que des outils de lecture, et ceux de la parcours DA1', async () => {
+  it('lists only read tools, and those of the DA1 user journey', async () => {
     const c = await client('?profile=read');
     const { tools } = await c.listTools();
     const names = tools.map((t) => t.name);
@@ -71,13 +71,13 @@ describe('profil de lecture (?profile=read)', () => {
     }
     expect(names).not.toContain('create_job');
     expect(names).not.toContain('run_job');
-    // Le test d'une connexion kerbérisée ou http en run lance un run (écriture depuis le 2026-11-26).
+    // Testing a kerberized or http-in-run connection launches a run (write since 2026-11-26).
     expect(names).not.toContain('test_connection');
     expect(tools).toHaveLength(READ_TOOL_COUNT);
     await c.close();
   });
 
-  it('sans le paramètre, le catalogue complet reste exposé (le profil ne change rien par défaut)', async () => {
+  it('without the parameter, the full catalog remains exposed (the profile changes nothing by default)', async () => {
     const c = await client();
     const { tools } = await c.listTools();
     expect(tools.length).toBeGreaterThan(READ_TOOL_COUNT);
@@ -85,7 +85,7 @@ describe('profil de lecture (?profile=read)', () => {
     await c.close();
   });
 
-  it('un outil d’écriture appelé quand même est inconnu du serveur', async () => {
+  it('a write tool called anyway is unknown to the server', async () => {
     const c = await client('?profile=read');
     const result = await c
       .callTool({
@@ -99,7 +99,7 @@ describe('profil de lecture (?profile=read)', () => {
     await c.close();
   });
 
-  it('un profil inconnu est refusé en 400, jamais ignoré', async () => {
+  it('an unknown profile is refused with 400, never ignored', async () => {
     const response = await fetch(`${mcp.url}?profile=admin`, {
       method: 'POST',
       headers: {

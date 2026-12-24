@@ -247,8 +247,8 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
 
     @Override
     public Mono<WorkflowRun> updateRun(Tenant tenant, Workflow workflow, WorkflowRun workflowRun) {
-        // Écriture de l'ordonnanceur (watcher d'événements, lancement) : zéro ligne n'y est pas une
-        // erreur — la couper interromprait l'usage facturé qui suit (dette 29, 2026-10-06).
+        // Write by the scheduler (event watcher, launch): zero rows is not an
+        // error there — cutting it off would interrupt the billed usage that follows (debt 29, 2026-10-06).
         return runUpdate(tenant, workflow, workflowRun)
                 .then()
                 .thenReturn(workflowRun);
@@ -256,8 +256,8 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
 
     @Override
     public Mono<WorkflowRun> updateExistingRun(Tenant tenant, Workflow workflow, WorkflowRun workflowRun) {
-        // PATCH de l'API : la ligne lue par le handler a pu disparaître avant l'écriture (DELETE
-        // concurrent) ; zéro ligne = 404 RUN_NOT_FOUND, plus un 200 sur un run qui n'existe plus.
+        // API PATCH: the row read by the handler may have disappeared before the write (concurrent
+        // DELETE); zero rows = 404 RUN_NOT_FOUND, no longer a 200 on a run that no longer exists.
         return runUpdate(tenant, workflow, workflowRun)
                 .fetch().rowsUpdated()
                 .flatMap(NothingWrittenException.atLeastOne(workflowRun, () -> StandardErrorCodes.RUN_NOT_FOUND.getError(workflowRun.getId(), workflow.getId())));
@@ -325,8 +325,8 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
                 }), String.class))
                 .bind("parameters", fromOrEmpty(JsonUtils.toJson(this.objectMapper, workflow.getParameters(), new TypeReference<>() {
                 }), String.class))
-                // `schedule` est facultatif au contrat et la colonne admet NULL : `bind(nom, null)` levait
-                // « must not be null », donc 500 sur tout workflow sans planification (2026-10-03).
+                // `schedule` is optional in the contract and the column allows NULL: `bind(name, null)` threw
+                // "must not be null", hence a 500 on every workflow without a schedule (2026-10-03).
                 .bind("schedule", fromOrEmpty(JsonUtils.toJson(this.objectMapper, workflow.getSchedule(), new TypeReference<>() {
                 }), String.class))
                 .bind("max_active_runs", fromOrEmpty(workflow.getMaxActiveRuns(), Integer.class))
@@ -337,7 +337,7 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
                 }), String.class))
                 .bind("updated", workflow.getUpdated())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(workflow, () -> StandardErrorCodes.WORKFLOW_NOT_FOUND.getError(workflow.getId())))
                 ;
     }
@@ -356,8 +356,8 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
     @Transactional
     @Override
     public Mono<Void> lockRunAdmission(Tenant tenant, String workflowId) {
-        // Verrou consultatif de transaction : relâché au COMMIT/ROLLBACK de la transaction du lancement, donc
-        // APRÈS l'insertion du run. Le suivant lit alors le compte à jour (READ COMMITTED : un instantané par requête).
+        // Transaction advisory lock: released at the COMMIT/ROLLBACK of the launch transaction, so
+        // AFTER the run is inserted. The next one then reads an up-to-date count (READ COMMITTED: a snapshot per query).
         return this.databaseClient
                 .sql("select pg_advisory_xact_lock(hashtextextended(:key, 0))")
                 .bind("key", "workflow-run-admission/" + tenant.getId() + "/" + workflowId)
@@ -369,8 +369,8 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
     @Transactional(readOnly = true)
     @Override
     public Mono<Long> countActiveRuns(Tenant tenant, String workflowId) {
-        // Lot L2 (2026-10-21) : « actif » = pas terminé ; `unknown` est le court instant entre l'insertion et le
-        // passage en `running` du lancement.
+        // Lot L2 (2026-10-21): "active" = not finished; `unknown` is the brief moment between the insert and the
+        // switch to `running` at launch.
         return this.databaseClient
                 .sql("select count(*) as n from s_system.workflow_run where tenant_id = :tenant_id and workflow_id = :workflow_id and status in ('unknown', 'running')")
                 .bind("tenant_id", tenant.getId())
@@ -400,7 +400,7 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
                 .bind("workflow_id", workflow.getId())
                 .bind("run_id", workflowRun.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.RUN_NOT_FOUND.getError(workflowRun.getId(), workflow.getId())));
     }
 
@@ -481,8 +481,8 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
                 }), String.class))
                 .bind("parameters", fromOrEmpty(JsonUtils.toJson(this.objectMapper, workflow.getParameters(), new TypeReference<>() {
                 }), String.class))
-                // `schedule` est facultatif au contrat et la colonne admet NULL : `bind(nom, null)` levait
-                // « must not be null », donc 500 sur tout workflow sans planification (2026-10-03).
+                // `schedule` is optional in the contract and the column allows NULL: `bind(name, null)` threw
+                // "must not be null", hence a 500 on every workflow without a schedule (2026-10-03).
                 .bind("schedule", fromOrEmpty(JsonUtils.toJson(this.objectMapper, workflow.getSchedule(), new TypeReference<>() {
                 }), String.class))
                 .bind("max_active_runs", fromOrEmpty(workflow.getMaxActiveRuns(), Integer.class))
@@ -512,7 +512,7 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
                 .bind("tenant_id", tenant.getId())
                 .bind("id", workflow.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.WORKFLOW_NOT_FOUND.getError(workflow.getId())));
     }
 

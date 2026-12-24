@@ -40,9 +40,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Revue de sécurité du 2026-10-20, défaut 1 : le droit qui décide des bornes min/max des statistiques est
- * CELUI de l'aperçu — {@code /datawarehouse/read} sur l'entrepôt trino de la plateforme — vérifié sous
- * l'identité de l'APPELANT ; seule la recherche de l'entrepôt passe par l'identité de la plateforme.
+ * Security review of 2026-10-20, defect 1: the permission that decides on the min/max bounds of the statistics is
+ * THAT of the preview — {@code /datawarehouse/read} on the platform's trino warehouse — checked under
+ * the CALLER's identity; only the lookup of the warehouse goes through the platform identity.
  */
 class CatalogBridgesTest {
 
@@ -65,17 +65,17 @@ class CatalogBridgesTest {
     void setUp() {
         this.warehouses = mock(DataWarehouseManagerInputPort.class);
         this.rbac = mock(RbacService.class);
-        // le droit : seul « lecteur-entrepot » porte /datawarehouse/read sur dw-1
+        // the permission: only "reader-warehouse" holds /datawarehouse/read on dw-1
         when(this.rbac.hasPermission(any(Tenant.class), eq(CommonActions.DATAWAREHOUSE), anyString(), eq(CommonActions.DATAWAREHOUSE_READ)))
                 .thenAnswer(inv -> currentAuthentication().doOnNext(this.checkedAs::add)
-                        .map(a -> "lecteur-entrepot".equals(a.getName()) && "dw-1".equals(inv.getArgument(2)))
+                        .map(a -> "reader-warehouse".equals(a.getName()) && "dw-1".equals(inv.getArgument(2)))
                         .defaultIfEmpty(false));
         this.bridge = new CatalogBridges(mock(ObjectProvider.class), this.warehouses, new InternalCall("", "graal-internal", "platform-admin"),
                 this.rbac, "iceberg").metaTablePreviewBridge();
     }
 
     void warehouses(DataWarehouse... found) {
-        // ADR 0104 D3 : « le Trino du locataire » (le plus ancien dédié en marche), trouvé sous l'identité de la plateforme
+        // ADR 0104 D3: "the tenant's Trino" (the oldest running dedicated one), found under the platform identity
         when(this.warehouses.findTenantTrino(any())).thenAnswer(inv -> currentAuthentication().doOnNext(this.searchedAs::add)
                 .flatMap(a -> found.length == 0 ? reactor.core.publisher.Mono.<DataWarehouse>empty() : reactor.core.publisher.Mono.just(found[0]))
                 .switchIfEmpty(reactor.core.publisher.Mono.defer(() -> found.length == 0 ? reactor.core.publisher.Mono.empty()
@@ -89,22 +89,22 @@ class CatalogBridgesTest {
     }
 
     @Test
-    @DisplayName("lecteur de l'entrepôt : vrai ; lecteur du seul catalogue : faux ; le droit est vérifié sous l'identité de l'APPELANT")
+    @DisplayName("warehouse reader: true; reader of the catalog only: false; the permission is checked under the CALLER's identity")
     void rightOfTheCaller() {
         warehouses(trino("dw-1"));
-        assertThat(allows("lecteur-entrepot")).isTrue();
-        assertThat(allows("lecteur-catalogue")).isFalse();
-        assertThat(this.checkedAs).extracting(Authentication::getName).containsExactly("lecteur-entrepot", "lecteur-catalogue");
+        assertThat(allows("reader-warehouse")).isTrue();
+        assertThat(allows("reader-catalogue")).isFalse();
+        assertThat(this.checkedAs).extracting(Authentication::getName).containsExactly("reader-warehouse", "reader-catalogue");
         assertThat(this.checkedAs).noneMatch(InternalAuthentication.class::isInstance);
-        // la recherche de l'entrepôt, elle, sous l'identité de la plateforme (pour distinguer 501 et 403)
+        // the warehouse lookup, for its part, under the platform identity (to tell 501 from 403)
         assertThat(this.searchedAs).hasSize(2).allMatch(InternalAuthentication.class::isInstance);
     }
 
     @Test
-    @DisplayName("pas d'entrepôt trino (pas d'aperçu possible) : faux, sans vérifier de droit")
+    @DisplayName("no trino warehouse (no preview possible): false, without checking a permission")
     void noTrinoWarehouse() {
         warehouses();
-        assertThat(allows("lecteur-entrepot")).isFalse();
+        assertThat(allows("reader-warehouse")).isFalse();
         verify(this.rbac, never()).hasPermission(any(Tenant.class), anyString(), anyString(), anyString());
     }
 }

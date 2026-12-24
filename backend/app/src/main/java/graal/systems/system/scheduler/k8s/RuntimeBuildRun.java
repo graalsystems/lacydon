@@ -28,29 +28,30 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Le modèle d'un run de CONSTRUCTION d'image de runtime (ADR 0097), recalculé par l'ordonnanceur au lancement :
- * la spécification posée par le domaine dans le run ({@link RuntimeBuilds#RUN_METADATA}) n'est crue qu'après
- * vérification contre ce qui fait foi ici — la table des images (la base), les métadonnées du LOCATAIRE (le dépôt
- * de destination), la configuration de la plateforme (l'index des paquets). Sans Spring, pour les tests.
+ * The model of a runtime image BUILD run (ADR 0097), recomputed by the scheduler at launch:
+ * the specification put in the run by the domain ({@link RuntimeBuilds#RUN_METADATA}) is only believed after
+ * being checked against what is authoritative here — the image table (the database), the TENANT metadata (the
+ * destination repository), the platform configuration (the package index). Without Spring, for tests.
  *
- * <p>Le pod rendu ({@code runtime-build.yaml.ftl}) a deux conteneurs, et la séparation est la sécurité :</p>
+ * <p>The rendered pod ({@code runtime-build.yaml.ftl}) has two containers, and the separation is the
+ * security:</p>
  * <ol>
- *   <li>{@code install} (init, l'image de BASE elle-même, code du locataire) : {@code pip install --user
- *       --only-binary=:all:} dans {@code /layer}, PYTHONUSERBASE déplacé ; aucun Secret, aucun jeton ;</li>
- *   <li>{@code <clé>-driver} (l'outil de la plateforme, {@code image-builder}) : archive {@code /layer}, puis
- *       {@code crane append} sur la base et poussée ; lui SEUL monte l'identifiant de poussée (la clé
- *       {@value #AUTH_KEY} du Secret du run, en {@code config.json}), et publie le digest par
+ *   <li>{@code install} (init, the BASE image itself, tenant code): {@code pip install --user
+ *       --only-binary=:all:} into {@code /layer}, PYTHONUSERBASE moved; no Secret, no token;</li>
+ *   <li>{@code <key>-driver} (the platform's tool, {@code image-builder}): archives {@code /layer}, then
+ *       {@code crane append} onto the base and push; IT ALONE mounts the push credential (the key
+ *       {@value #AUTH_KEY} of the run's Secret, as {@code config.json}), and publishes the digest through
  *       {@code GRAAL_RUN_RESULTS}.</li>
  * </ol>
  */
 final class RuntimeBuildRun {
 
-    /** La clé du modèle FreeMarker. */
+    /** The key of the FreeMarker model. */
     static final String MODEL = "runtimeBuild";
-    /** La clé du Secret du run qui porte le {@code config.json} de poussée (ADR 0025 : Secret possédé par le Job). */
+    /** The key of the run's Secret that carries the push {@code config.json} (ADR 0025: Secret owned by the Job). */
     static final String AUTH_KEY = "GRAAL_REGISTRY_AUTH";
 
-    /** La configuration de la plateforme ({@code graal.runtime.build.*}). */
+    /** The platform configuration ({@code graal.runtime.build.*}). */
     record Settings(String pipIndexUrl, List<String> bases, String platform, String layerSizeLimit, List<String> insecureRegistries) {
 
         static Settings of(String pipIndexUrl, String bases, String platform, String layerSizeLimit, String insecureRegistries) {
@@ -68,8 +69,8 @@ final class RuntimeBuildRun {
     }
 
     /**
-     * Le modèle du gabarit, ou 400 {@code RUNTIME_BUILD_INVALID} / 501 nommé. Ne fait confiance à la spécification
-     * du run que pour ce qu'elle ne peut pas falsifier : chaque champ est recoupé.
+     * The template's model, or explicit 400 {@code RUNTIME_BUILD_INVALID} / 501. It trusts the run's
+     * specification only for what the run cannot forge: every field is cross-checked.
      */
     static Map<String, Object> model(Tenant tenant, JobRun run, Settings settings, RuntimeImageResolver resolver) {
         Map<String, Object> spec = RuntimeBuilds.specOf(run).orElseThrow(() ->
@@ -83,9 +84,9 @@ final class RuntimeBuildRun {
         }
         String baseImage = resolver.require(base);
         if (!baseImage.equals(text(spec, RuntimeBuilds.SPEC_BASE_IMAGE))) {
-            // La table a changé entre le lancement et le rendu : on construit sur la base de la TABLE, et on le dit.
+            // The table changed between the launch and the rendering: we build on the base from the TABLE, and say so.
             org.slf4j.LoggerFactory.getLogger(RuntimeBuildRun.class)
-                    .info("Construction {} : base {} relue dans la table ({}), la spécification portait {}", run.getId(), base, baseImage,
+                    .info("Build {}: base {} reread from the table ({}), the specification carried {}", run.getId(), base, baseImage,
                             text(spec, RuntimeBuilds.SPEC_BASE_IMAGE));
         }
         String repository = RuntimeBuilds.repository(tenant).orElseThrow(() ->
@@ -116,7 +117,7 @@ final class RuntimeBuildRun {
         return model;
     }
 
-    /** Les lignes {@code nom==version} de la spécification, revalidées (aucune option pip ne passe). */
+    /** The {@code name==version} lines of the specification, revalidated (no pip option gets through). */
     @SuppressWarnings("unchecked")
     static List<String> requirements(Map<String, Object> spec) {
         Object raw = spec.get(RuntimeBuilds.SPEC_REQUIREMENTS);
@@ -135,7 +136,7 @@ final class RuntimeBuildRun {
         return RuntimeBuilds.requirements(dependencies);
     }
 
-    /** {@code hôte:port} du registre de destination, du registre de base et de l'index : l'egress du run, rien d'autre. */
+    /** {@code host:port} of the destination registry, base registry and index: the run's egress, nothing else. */
     static Set<String> destinations(Map<String, Object> model) {
         Set<String> destinations = new LinkedHashSet<>();
         boolean insecure = Boolean.TRUE.equals(model.get("insecure"));
@@ -146,7 +147,7 @@ final class RuntimeBuildRun {
         return destinations;
     }
 
-    /** Les noms d'hôte (sans port) des destinations : la CiliumNetworkPolicy du run les ouvre en 443. */
+    /** The host names (without port) of the destinations: the run's CiliumNetworkPolicy opens them on 443. */
     static List<String> fqdns(Set<String> destinations) {
         return destinations.stream().filter(d -> d.endsWith(":443")).map(d -> d.substring(0, d.lastIndexOf(':')))
                 .filter(h -> !h.matches("[0-9.]+") && h.contains(".")).distinct().toList();

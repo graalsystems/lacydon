@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Formatages partagés par les écrans de l'aire Données (buckets, catalogue, entrepôts). Aucun
- * texte ici : les unités sortent d'`Intl.NumberFormat`.
+ * Formatting shared by the screens of the Data area (buckets, catalog, warehouses). No
+ * text here: units come out of `Intl.NumberFormat`.
  */
 
 /**
- * Taille d'un objet. Le contrat déclare `BlobMetadata.size` en **chaîne**, le backend émet un
- * **nombre** (`Long size`) : les deux sont acceptés, et une valeur illisible rend `—`. Implémentation partagée
- * avec les types d'instance (`@/lib/instance-type-format`).
+ * Size of an object. The contract declares `BlobMetadata.size` as a **string**, the backend emits a
+ * **number** (`Long size`): both are accepted, and an unreadable value renders `—`. Implementation shared
+ * with instance types (`@/lib/instance-type-format`).
  */
 export { formatBytes } from '@/lib/instance-type-format';
 

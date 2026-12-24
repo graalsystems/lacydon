@@ -15,12 +15,12 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Set;
 
 /**
- * F8.8 (2026-10-11) : la politique de double facteur d'un locataire, appliquee a SON realm Keycloak.
+ * F8.8 (2026-10-11): the two-factor policy of a tenant, applied to THEIR Keycloak realm.
  *
- * @param policy  {@code OFF} (mot de passe seul), {@code ADMINS} (obligatoire pour les Tenant
- *                Administrators), {@code ALL} (obligatoire pour tous les utilisateurs)
- * @param method  {@code OTP} (application TOTP) ou {@code WEBAUTHN} (cle de securite, passkey)
- * @param administrators en lecture : le nombre de comptes soumis au titre de {@code ADMINS}
+ * @param policy  {@code OFF} (password only), {@code ADMINS} (mandatory for Tenant
+ *                Administrators), {@code ALL} (mandatory for all users)
+ * @param method  {@code OTP} (TOTP application) or {@code WEBAUTHN} (security key, passkey)
+ * @param administrators on read: the number of accounts subject under {@code ADMINS}
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record MfaPolicy(String policy, String method, @JsonProperty("administrators") Integer administrators) {

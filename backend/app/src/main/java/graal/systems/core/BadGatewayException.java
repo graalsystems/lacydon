@@ -10,10 +10,10 @@ package graal.systems.core;
  */
 
 /**
- * Un service EXTERNE choisi par le locataire ne répond pas comme il faut — son coffre de secrets (ADR 0095,
- * 2026-10-27) : injoignable, identifiants refusés, valeur disparue. {@code RefusalStatus} la sort en
- * <strong>502</strong>, avec le code nommé de l'erreur ({@code SECRET_STORE_UNAVAILABLE}…) : ni une erreur de
- * l'appelant (400), ni une panne de graal (500), ni un service interne de la plateforme (503).
+ * An EXTERNAL service chosen by the tenant does not answer as it should — their secret vault (ADR 0095,
+ * 2026-10-27): unreachable, credentials refused, value gone. {@code RefusalStatus} turns it into
+ * <strong>502</strong>, with the explicit error code ({@code SECRET_STORE_UNAVAILABLE}…): neither an error of
+ * the caller (400), nor a graal failure (500), nor an internal service of the platform (503).
  */
 public class BadGatewayException extends InternalException {
 

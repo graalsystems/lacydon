@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Liste les conteneurs d'une source (espaces Confluence, bibliothèques d'un site SharePoint).
+"""Lists the containers of a source (Confluence spaces, libraries of a SharePoint site).
 
-Sert à remplir l'entrée `containers` du workflow (`for_each`) :
+Used to fill the `containers` input of the workflow (`for_each`):
 
     python -m graal_corpus.containers target=confluence
     python -m graal_corpus.containers target=sharepoint site=<siteId>
 
-Écrit sur la sortie standard un tableau JSON de `<source>/<conteneur>`.
+Writes on standard output a JSON array of `<source>/<container>`.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         settings = Settings.from_env(argv)
         if settings.source not in {"confluence", "sharepoint"}:
             raise ConfigError(
-                "CORPUS_SOURCE (ou target=<source>) doit valoir confluence ou sharepoint"
+                "CORPUS_SOURCE (or target=<source>) must be confluence or sharepoint"
             )
         rt = Runtime.from_settings(settings)
         source, _, _ = rt.build_source()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Seuils de la jauge « consommé / limite » (voir `usage-meter.tsx`). */
+/** Thresholds of the "consumed / limit" gauge (see `usage-meter.tsx`). */
 export const WARNING_RATIO = 0.75;
 export const DANGER_RATIO = 0.9;
 

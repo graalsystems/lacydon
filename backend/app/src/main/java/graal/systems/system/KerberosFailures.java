@@ -14,14 +14,15 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Les raisons NOMMÉES d'un ticket Kerberos refusé à un run (ADR 0114, lot K1) : les codes qu'écrit
- * {@code kerberos-ticket.sh} dans le message de fin de ses conteneurs, et ce qu'ils disent à l'utilisateur (anglais,
- * comme les autres événements de run). Partagées par l'ordonnanceur ({@code KerberosRunFailures}, événement
- * {@code failed} du run) et par le test d'une connexion kerbérisée ({@link ConnectionTestRuns}, lot K4).
+ * The NAMED reasons for a Kerberos ticket refused to a run (ADR 0114, lot K1): the codes that
+ * {@code kerberos-ticket.sh} writes into the termination message of its containers, and what they tell the
+ * user (English,
+ * like the other run events). Shared by the scheduler ({@code KerberosRunFailures}, {@code failed} event
+ * of the run) and by the test of a kerberized connection ({@link ConnectionTestRuns}, lot K4).
  */
 public final class KerberosFailures {
 
-    /** Le code → son explication ; un code hors de cette table n'est jamais repris. */
+    /** The code → its explanation; a code outside this table is never carried over. */
     public static final Map<String, String> CODES;
 
     static {
@@ -34,10 +35,11 @@ public final class KerberosFailures {
                 + "aes128-cts-hmac-sha1-96), RC4 and DES are refused");
         codes.put("KERBEROS_KEYTAB_NO_KEY", "the keytab holds no AES key for this principal (principal name or case, or an RC4-only keytab)");
         codes.put("KERBEROS_KEYTAB_INVALID", "the keytab is unreadable");
-        // ADR 0114, lot K2 (PR 3) : une identité `password`, dont le mot de passe n'a pas pu être écrit pour kinit.
+        // ADR 0114, lot K2 (PR 3): a `password` identity, whose password could not be written for kinit.
         codes.put("KERBEROS_PASSWORD_INVALID", "the password of the Kerberos identity is unreadable (the value of its secret is the base64 of the password)");
-        // ADR 0114, lot K3 : une identité `cluster-secret` — le Secret du namespace de l'infrastructure, que graal ne lit
-        // jamais, monté par le kubelet : absent, ou sans la clé déclarée.
+        // ADR 0114, lot K3: a `cluster-secret` identity — the Secret of the infrastructure's namespace, which graal
+        // never
+        // reads, mounted by the kubelet: absent, or without the declared key.
         codes.put("KERBEROS_KEYTAB_SECRET_NOT_FOUND", "the Secret of the Kerberos identity (cluster-secret) is absent from the namespace "
                 + "of the infrastructure, or has no such key (secret_name, secret_key)");
         codes.put("KERBEROS_DELEGATION_TOKEN_NOT_FOUND", "the Secret of the Hadoop delegation tokens (cluster-secret, delegation-token) is "
@@ -52,7 +54,7 @@ public final class KerberosFailures {
     private KerberosFailures() {
     }
 
-    /** Vrai pour un code de la table. */
+    /** True for a code of the table. */
     public static boolean known(Object code) {
         return code instanceof String s && CODES.containsKey(s);
     }

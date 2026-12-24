@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Configuration : variables d'environnement seulement (liaisons de connexions + `CORPUS_*`).
+"""Configuration: environment variables only (connection bindings + `CORPUS_*`).
 
-Les paramètres d'une étape de workflow arrivent de trois façons, fusionnées dans cet ordre (le
-dernier gagne) : l'environnement, `GRAAL_WORKFLOW_PARAMETERS` (objet JSON posé par la plateforme),
-puis les arguments `nom=valeur` de la ligne de commande. Un paramètre `container=ENG` devient
-`CORPUS_CONTAINER=ENG` ; `target=confluence/ENG` donne `CORPUS_SOURCE` et `CORPUS_CONTAINER`.
+The parameters of a workflow step arrive in three ways, merged in this order (the
+last one wins): the environment, `GRAAL_WORKFLOW_PARAMETERS` (JSON object set by the platform),
+then the `name=value` arguments of the command line. A parameter `container=ENG` becomes
+`CORPUS_CONTAINER=ENG`; `target=confluence/ENG` gives `CORPUS_SOURCE` and `CORPUS_CONTAINER`.
 """
 
 from __future__ import annotations
@@ -25,13 +25,13 @@ TRUE = {"1", "true", "yes", "on", "oui"}
 
 
 class ConfigError(Exception):
-    """Configuration absente ou invalide : l'étape s'arrête avec le code 2."""
+    """Missing or invalid configuration: the step stops with code 2."""
 
 
 def merge_params(
     argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
 ) -> dict[str, str]:
-    """Environnement fusionné avec les paramètres du workflow et de la ligne de commande."""
+    """Environment merged with the parameters of the workflow and of the command line."""
     merged = dict(os.environ if env is None else env)
     params: dict[str, Any] = {}
     raw = merged.get("GRAAL_WORKFLOW_PARAMETERS", "").strip()
@@ -40,7 +40,7 @@ def merge_params(
             decoded = json.loads(raw)
         except json.JSONDecodeError as err:
             raise ConfigError(
-                f"GRAAL_WORKFLOW_PARAMETERS n'est pas du JSON : {err}"
+                f"GRAAL_WORKFLOW_PARAMETERS is not JSON: {err}"
             ) from err
         if isinstance(decoded, dict):
             params.update(decoded)
@@ -67,7 +67,7 @@ def _int(env: Mapping[str, str], name: str, default: int) -> int:
     try:
         return int(raw)
     except ValueError as err:
-        raise ConfigError(f"{name} doit être un entier, reçu {raw!r}") from err
+        raise ConfigError(f"{name} must be an integer, got {raw!r}") from err
 
 
 def _float(env: Mapping[str, str], name: str, default: float) -> float:
@@ -77,7 +77,7 @@ def _float(env: Mapping[str, str], name: str, default: float) -> float:
     try:
         return float(raw)
     except ValueError as err:
-        raise ConfigError(f"{name} doit être un nombre, reçu {raw!r}") from err
+        raise ConfigError(f"{name} must be a number, got {raw!r}") from err
 
 
 def _bool(env: Mapping[str, str], name: str, default: bool = False) -> bool:
@@ -86,7 +86,7 @@ def _bool(env: Mapping[str, str], name: str, default: bool = False) -> bool:
 
 
 def _bars(env: Mapping[str, str], name: str) -> tuple[str, ...]:
-    """Liste séparée par `|`, que SharePoint interdit dans un nom (les virgules y sont permises)."""
+    """List separated by `|`, which SharePoint forbids in a name (commas are allowed there)."""
     return tuple(
         x.strip().strip("/") for x in env.get(name, "").split("|") if x.strip()
     )
@@ -98,7 +98,7 @@ def _csv(env: Mapping[str, str], name: str, default: str = "") -> tuple[str, ...
 
 @dataclass(frozen=True)
 class Binding:
-    """Variables d'une liaison de connexion (ADR 0109/0112), lues sous un préfixe."""
+    """Variables of a connection binding (ADR 0109/0112), read under a prefix."""
 
     prefix: str
     base_url: str
@@ -109,7 +109,7 @@ class Binding:
 
 
 def read_binding(env: Mapping[str, str], prefix: str) -> Binding | None:
-    """La liaison `http` (ou datastore) de préfixe `prefix`, ou None si `<P>_BASE_URL` manque."""
+    """The `http` (or datastore) binding with prefix `prefix`, or None if `<P>_BASE_URL` is missing."""
     base = env.get(f"{prefix}_BASE_URL", "").strip()
     if not base:
         return None
@@ -138,7 +138,7 @@ def read_binding(env: Mapping[str, str], prefix: str) -> Binding | None:
             expires_at = float(expires)
         except ValueError as err:
             raise ConfigError(
-                f"{prefix}_TOKEN_EXPIRES_AT n'est pas une date epoch"
+                f"{prefix}_TOKEN_EXPIRES_AT is not an epoch date"
             ) from err
     cert = env.get(f"{prefix}_SSLROOTCERT", "").strip() or None
     return Binding(prefix, base.rstrip("/"), headers, expires_at, cert)
@@ -167,7 +167,7 @@ class Settings:
     file_permissions: str
     permission_probe: int
     max_group_members: int
-    # Exécution
+    # Execution
     max_runtime_minutes: float
     max_pages: int
     http_retries: int
@@ -176,7 +176,7 @@ class Settings:
     sharepoint_folders: tuple[str, ...]
     sharepoint_exclude_folders: tuple[str, ...]
     max_raw_bytes: int
-    # Nettoyage
+    # Cleanup
     min_chars: int
     max_markdown_chars: int
     convert_timeout: float
@@ -189,7 +189,7 @@ class Settings:
     ocr_languages: str
     ocr_max_pages: int
     clean_force: bool
-    # Tables, vérification
+    # Tables, verification
     publish_tables: bool
     verify_tolerance: int
     prefixes: dict[str, str]
@@ -206,7 +206,7 @@ class Settings:
             storage_url = e.get(f"{store_prefix}_URL", "").strip()
             if not storage_url:
                 raise ConfigError(
-                    f"stockage absent : CORPUS_STORAGE_URL, ou la liaison s3 de préfixe "
+                    f"storage missing: CORPUS_STORAGE_URL, or the s3 binding with prefix "
                     f"{store_prefix} ({store_prefix}_URL)"
                 )
         if storage_url.startswith(("s3://", "s3a://")):
@@ -279,19 +279,19 @@ class Settings:
 
     def require_target(self) -> None:
         if self.source not in {"confluence", "sharepoint"}:
-            raise ConfigError("CORPUS_SOURCE doit valoir confluence ou sharepoint")
+            raise ConfigError("CORPUS_SOURCE must be confluence or sharepoint")
         if not self.container:
             raise ConfigError(
-                "CORPUS_CONTAINER est obligatoire (espace Confluence, site/drive)"
+                "CORPUS_CONTAINER is required (Confluence space, site/drive)"
             )
 
     def source_binding(self) -> Binding:
         prefix = self.prefixes[self.source]
         binding = read_binding(self.env, prefix)
         if binding is None:
-            raise ConfigError(f"liaison http absente : {prefix}_BASE_URL")
-        # L'adresse d'une connexion `http` de la plateforme n'a pas de chemin (`https://hôte[:port]`) : la racine de
-        # l'API s'ajoute ici quand il en faut une.
+            raise ConfigError(f"http binding missing: {prefix}_BASE_URL")
+        # The address of a platform `http` connection has no path (`https://host[:port]`): the API
+        # root is added here when one is needed.
         return replace(binding, base_url=self._api_root(binding.base_url))
 
     def _api_root(self, base_url: str) -> str:
@@ -300,13 +300,13 @@ class Settings:
             return base if urlparse(base).path else f"{base}{GRAPH_VERSION}"
         if not self.confluence_cloud_id:
             return base
-        # Jeton à portées (compte de service Atlassian) : la passerelle, jamais l'adresse du site.
+        # Scoped token (Atlassian service account): the gateway, never the site address.
         if not re.fullmatch(r"[0-9A-Za-z-]+", self.confluence_cloud_id):
-            raise ConfigError("CORPUS_CONFLUENCE_CLOUD_ID : identifiant invalide")
+            raise ConfigError("CORPUS_CONFLUENCE_CLOUD_ID: invalid identifier")
         if not self.confluence_site_host:
             raise ConfigError(
-                "CORPUS_CONFLUENCE_SITE_HOST (<site>.atlassian.net) est obligatoire avec "
-                "CORPUS_CONFLUENCE_CLOUD_ID : la passerelle ne dit pas l'adresse du site"
+                "CORPUS_CONFLUENCE_SITE_HOST (<site>.atlassian.net) is mandatory with "
+                "CORPUS_CONFLUENCE_CLOUD_ID: the gateway does not tell the site address"
             )
         return f"{base}/ex/confluence/{self.confluence_cloud_id}"
 
@@ -315,11 +315,11 @@ class Settings:
         binding = read_binding(self.env, prefix)
         if binding is None:
             raise ConfigError(
-                f"liaison du magasin Ecphoria absente : {prefix}_BASE_URL"
+                f"Ecphoria store binding missing: {prefix}_BASE_URL"
             )
         key = self.env.get(f"{prefix}_API_KEY", "").strip()
         if not key:
-            raise ConfigError(f"{prefix}_API_KEY est obligatoire")
+            raise ConfigError(f"{prefix}_API_KEY is required")
         headers = {"Authorization": f"Bearer {key}"}
         tenant = self.env.get(f"{prefix}_TENANT", "").strip()
         if tenant:

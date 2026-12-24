@@ -4,9 +4,9 @@ import { EntityRef } from './entity-ref';
 import { referenceKindOf } from './reference-kinds';
 
 /**
- * Une ressource nommée par son TYPE RBAC et son identifiant (`resource_type` + `resource_id` d'une
- * affectation, d'une ligne d'audit, d'un ticket) : « Job · nom-du-job », lien compris. Un type sans
- * page dans la console (`tenant`, `catalog`…) garde son libellé brut et l'identifiant tel quel.
+ * A resource named by its RBAC TYPE and its id (`resource_type` + `resource_id` of an
+ * assignment, an audit row, a ticket): "Job · job-name", link included. A type with no
+ * page in the console (`tenant`, `catalog`…) keeps its raw label and the id as is.
  */
 export function ResourceRef({
   tenantId,

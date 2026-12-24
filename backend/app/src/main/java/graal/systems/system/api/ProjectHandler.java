@@ -108,8 +108,8 @@ public class ProjectHandler {
     }
 
     /**
-     * {@code Idempotency-Key} : un rejeu rend le job déjà créé (200, {@code Idempotent-Replayed: true}) au lieu d'en créer
-     * un second. La clé désigne (projet, nom du job).
+     * {@code Idempotency-Key}: a replay returns the already created job (200, {@code Idempotent-Replayed: true})
+     * instead of creating a second one. The key designates (project, job name).
      */
     private Mono<ServerResponse> idempotentJob(ServerRequest request, Tenant tenant, Project project, String projectId,
                                                String key, Job job) {
@@ -376,12 +376,12 @@ public class ProjectHandler {
                                                             blob.setMetadata(metadata);
                                                             return blob;
                                                         }))
-                                                // Mono<Void> : `then`, pas `flatMap` — un Mono<Void> n'émet rien,
-                                                // le flatMap ne s'exécutait jamais et le switchIfEmpty ci-dessous
-                                                // répondait 404 PROJECT_NOT_FOUND à une bannière bien déposée
-                                                // (2026-10-25). Le 404 ne vaut plus que pour un projet introuvable.
-                                                // 201 comme le contrat (`uploadBanner`) : le 202 d'origine n'a
-                                                // jamais été rendu, aucun client n'en dépend.
+                                                // Mono<Void>: `then`, not `flatMap` — a Mono<Void> emits nothing,
+                                                // the flatMap never executed and the switchIfEmpty below
+                                                // answered 404 PROJECT_NOT_FOUND to a successfully uploaded banner
+                                                // (2026-10-25). The 404 now only applies to a project not found.
+                                                // 201 as the contract says (`uploadBanner`): the original 202 was
+                                                // never returned, no client depends on it.
                                                 .then(ServerResponse.status(HttpStatus.CREATED).build()))
                                 .switchIfEmpty(ServerResponse.status(HttpStatus.NOT_FOUND)
                                         .contentType(DATA_ERROR)

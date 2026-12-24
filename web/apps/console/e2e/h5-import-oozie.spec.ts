@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
-/** Mêmes conventions que `patterns.spec.ts` : MSW, aucune erreur de console, une capture. */
+/** Same conventions as `patterns.spec.ts`: MSW, no console error, one screenshot. */
 const SHOTS = resolve(import.meta.dirname, '../../../../docs/design/routes');
 const TENANT = 'energie-demo';
 
@@ -35,8 +35,8 @@ async function signIn(page: Page, target: string) {
 
 test.beforeAll(() => mkdirSync(SHOTS, { recursive: true }));
 
-// ADR 0105, lot H5 : l'écran d'import Oozie, sur les faux de MSW (le traducteur est côté graal-api).
-test('Import Oozie — /$tenant/projects/$projectId/workflows/import-oozie : essai à blanc, rapport, aucune erreur console', async ({
+// ADR 0105, lot H5: the Oozie import screen, on the MSW fakes (the translator is on the graal-api side).
+test('Oozie import — /$tenant/projects/$projectId/workflows/import-oozie: dry run, report, no console error', async ({
   page,
 }) => {
   const errors = watchConsole(page);
@@ -45,10 +45,10 @@ test('Import Oozie — /$tenant/projects/$projectId/workflows/import-oozie : ess
   await page.waitForURL('**/workflows/import-oozie');
   await expect(page.getByTestId('oozie-import')).toBeVisible();
 
-  // Une ligne de job.properties sans séparateur bloque l'envoi, nommée.
+  // A job.properties line without a separator blocks sending, and is named.
   await page
     .getByTestId('oozie-workflow')
-    .fill('<workflow-app name="ventes-quotidien"><start to="a"/></workflow-app>');
+    .fill('<workflow-app name="sales-daily"><start to="a"/></workflow-app>');
   await page.getByTestId('oozie-properties').fill('nameNode=hdfs://nn:8020\nfaute');
   await expect(page.getByTestId('oozie-invalid')).toContainText('ligne 2');
   await expect(page.getByTestId('oozie-dry-run')).toBeDisabled();
@@ -56,10 +56,10 @@ test('Import Oozie — /$tenant/projects/$projectId/workflows/import-oozie : ess
 
   await page.getByTestId('oozie-dry-run').click();
   await expect(page.getByTestId('oozie-report')).toContainText('Essai à blanc');
-  await expect(page.getByTestId('oozie-report-jobs')).toContainText('ventes-quotidien-agregat');
+  await expect(page.getByTestId('oozie-report-jobs')).toContainText('sales-daily-agregat');
   await expect(page.getByTestId('oozie-report-untranslated')).toContainText('Pig');
   await expect(page.getByTestId('oozie-apply')).toBeDisabled();
-  await shoot(page, 'h5-import-oozie-essai');
+  await shoot(page, 'h5-import-oozie-trial');
 
   expect(errors).toEqual([]);
 });

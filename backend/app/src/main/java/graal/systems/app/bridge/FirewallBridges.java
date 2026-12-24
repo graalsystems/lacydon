@@ -19,19 +19,19 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Le pont vers le domaine <strong>firewall</strong> : les regles d'acces d'un locataire, lues par
- * {@code system} quand il expose un job, un flux ou un entrepot.
+ * The bridge to the <strong>firewall</strong> domain: a tenant's access rules, read by
+ * {@code system} when it exposes a job, a stream or a warehouse.
  *
- * <h2>Ce qui est remplace</h2>
- * <p>{@code system/extensions/remote-firewall} : 1 adaptateur, 1 methode, vers
- * {@code GET /firewall/rules} du meme processus.</p>
+ * <h2>What is replaced</h2>
+ * <p>{@code system/extensions/remote-firewall}: 1 adapter, 1 method, to
+ * {@code GET /firewall/rules} of the same process.</p>
  *
- * <h2>Meme semantique que l'appel HTTP</h2>
+ * <h2>Same semantics as the HTTP call</h2>
  * <ul>
- *   <li><strong>Identite</strong> : celle du jeton interne ({@link InternalCall}) ;</li>
- *   <li><strong>Locataire</strong> : le port ne recoit qu'un identifiant ; il est resolu par le
- *       {@link TenantManagerInputPort} de firewall, comme l'en-tete {@code X-Tenant} l'etait, et
- *       {@code TENANT_NOT_FOUND} s'il est inconnu.</li>
+ *   <li><strong>Identity</strong>: that of the internal token ({@link InternalCall});</li>
+ *   <li><strong>Tenant</strong>: the port only receives an identifier; it is resolved by firewall's
+ *       {@link TenantManagerInputPort}, as the {@code X-Tenant} header was, and
+ *       {@code TENANT_NOT_FOUND} if unknown.</li>
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)

@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Conversion des octets d'un document en Markdown, isolée du reste du run.
+"""Conversion of the bytes of a document to Markdown, isolated from the rest of the run.
 
-Un document pathologique (PDF qui boucle, archive piégée, bibliothèque qui plante) ne doit ni figer ni
-faire tomber l'étape : chaque conversion tourne dans un **processus fils** (`fork`) avec un délai ; au
-dépassement le fils est tué (`kill`), une sortie anormale (signal, mémoire) est rapportée comme un
-rejet comptable. Le père ne lit que le texte rendu.
+A pathological document (a looping PDF, a booby-trapped archive, a crashing library) must neither freeze nor
+bring down the step: each conversion runs in a **child process** (`fork`) with a timeout; when it is
+exceeded the child is killed (`kill`), an abnormal exit (signal, memory) is reported as a
+countable rejection. The parent only reads the returned text.
 
-OCR : seulement si un binaire `tesseract` est présent (`shutil.which`). Sinon un PDF sans texte ou une
-image est rejeté avec la raison `needs_ocr`.
+OCR: only if a `tesseract` binary is present (`shutil.which`). Otherwise a PDF without text or an
+image is rejected with the reason `needs_ocr`.
 """
 
 from __future__ import annotations
@@ -43,11 +43,11 @@ MIME_KIND = {
 
 
 class NeedsOcr(Exception):
-    """Le document n'a pas de texte et aucun OCR n'est disponible."""
+    """The document has no text and no OCR is available."""
 
 
 class Unsupported(Exception):
-    """Format non pris en charge."""
+    """Unsupported format."""
 
 
 def detect_kind(mime: str, name: str) -> str | None:
@@ -93,9 +93,9 @@ _MIMES = {
 
 
 def preload() -> None:
-    """Importe MarkItDown AVANT les `fork` : les fils héritent des modules au lieu de les relire.
+    """Imports MarkItDown BEFORE the `fork`s: the children inherit the modules instead of rereading them.
 
-    Les bibliothèques de calcul sont bridées à un fil : moins de fils natifs au moment du `fork`.
+    The compute libraries are limited to one thread: fewer native threads at the time of the `fork`.
     """
     for var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ.setdefault(var, "1")
@@ -104,10 +104,10 @@ def preload() -> None:
 
 
 def _markitdown(data: bytes, extension: str) -> str:
-    """Convertit avec le convertisseur de MarkItDown du format, sans passer par la détection.
+    """Converts with MarkItDown's converter for the format, without going through detection.
 
-    `MarkItDown.convert_stream` instancie un détecteur de type (Magika, un modèle ONNX) à chaque
-    appel ; le format est déjà connu, on appelle donc directement le convertisseur.
+    `MarkItDown.convert_stream` instantiates a type detector (Magika, an ONNX model) on each
+    call; the format is already known, so the converter is called directly.
     """
     from markitdown import StreamInfo
     from markitdown.converters import (
@@ -139,13 +139,13 @@ _NS_REL = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 
 
 def _pptx_plain(data: bytes) -> str:
-    """Texte d'un .pptx lu directement dans le XML des diapositives, sans python-pptx.
+    """Text of a .pptx read directly from the XML of the slides, without python-pptx.
 
-    Repli de `_markitdown` : python-pptx lève `NotImplementedError` sur une forme sans géométrie
-    qu'il ne sait pas typer, et MarkItDown perd alors toute la présentation. Ici chaque paragraphe
-    `a:p` est lu tel quel, dans l'ordre de la présentation, avec le texte des SmartArt
-    (`diagramData`) et des notes rattachés à chaque diapositive. `xml.etree` ne résout aucune entité
-    externe ; la conversion tourne de toute façon dans un fils borné en mémoire et en temps.
+    Fallback of `_markitdown`: python-pptx raises `NotImplementedError` on a shape without geometry
+    that it cannot type, and MarkItDown then loses the whole presentation. Here each `a:p`
+    paragraph is read as is, in presentation order, with the text of the SmartArt
+    (`diagramData`) and of the notes attached to each slide. `xml.etree` resolves no external
+    entity; the conversion runs in a child bounded in memory and time anyway.
     """
     import xml.etree.ElementTree as ET
     import zipfile
@@ -214,7 +214,7 @@ def _pptx_plain(data: bytes) -> str:
 
 
 def _pptx(data: bytes) -> str:
-    """MarkItDown d'abord (tableaux, graphiques, titres) ; le XML brut si python-pptx échoue."""
+    """MarkItDown first (tables, charts, headings); the raw XML if python-pptx fails."""
     try:
         return _markitdown(data, "pptx")
     except MemoryError:
@@ -262,7 +262,7 @@ def _ocr_pdf(data: bytes, opts: ConvertOptions) -> str:
 
 
 def default_convert(data: bytes, kind: str, opts: ConvertOptions | None = None) -> str:
-    """Markdown d'un document. Lève `NeedsOcr` ou `Unsupported`, ou l'erreur de la bibliothèque."""
+    """Markdown of a document. Raises `NeedsOcr` or `Unsupported`, or the library's error."""
     opts = opts or ConvertOptions()
     if kind == "text":
         return data.decode("utf-8", errors="replace")
@@ -275,7 +275,7 @@ def default_convert(data: bytes, kind: str, opts: ConvertOptions | None = None) 
         if len(text.strip()) >= 20:
             return text
         if not have_tesseract():
-            raise NeedsOcr("pdf sans texte")
+            raise NeedsOcr("pdf without text")
         return _ocr_pdf(data, opts)
     if kind == "image":
         if not have_tesseract():
@@ -291,7 +291,7 @@ def default_convert(data: bytes, kind: str, opts: ConvertOptions | None = None) 
 class Outcome:
     key: str
     ok: bool
-    value: str  # le Markdown si ok, sinon `<raison>: <détail>`
+    value: str  # the Markdown if ok, otherwise `<reason>: <detail>`
 
 
 def _child(conn: Connection, fn: Callable[[], str], memory_mb: int) -> None:
@@ -308,7 +308,7 @@ def _child(conn: Connection, fn: Callable[[], str], memory_mb: int) -> None:
         conn.send(("unsupported_type", str(err)))
     except MemoryError:
         conn.send(("convert_error", "MemoryError"))
-    except BaseException as err:  # noqa: BLE001 - tout est rapporté, rien ne remonte
+    except BaseException as err:  # noqa: BLE001 - everything is reported, nothing propagates
         conn.send(("convert_error", f"{type(err).__name__}: {err}"[:300]))
     finally:
         conn.close()
@@ -321,10 +321,10 @@ def run_isolated(
     timeout: float = 120.0,
     memory_mb: int = 0,
 ) -> Iterator[Outcome]:
-    """Exécute chaque tâche dans un processus fils, `workers` à la fois, avec un délai par tâche.
+    """Runs each task in a child process, `workers` at a time, with a timeout per task.
 
-    Les raisons d'échec sont celles du manifeste : `convert_timeout`, `convert_error`,
-    `needs_ocr`, `unsupported_type`. Un fils qui meurt sans répondre est `convert_error`.
+    The failure reasons are those of the manifest: `convert_timeout`, `convert_error`,
+    `needs_ocr`, `unsupported_type`. A child that dies without answering is `convert_error`.
     """
     ctx = mp.get_context("fork")
     pending = iter(tasks)
@@ -354,7 +354,7 @@ def run_isolated(
                 yield Outcome(
                     key,
                     False,
-                    f"convert_error: processus fils mort (code {proc.exitcode})",
+                    f"convert_error: child process died (code {proc.exitcode})",
                 )
                 continue
             finally:
@@ -374,4 +374,4 @@ def run_isolated(
                 proc.join(5)
                 conn.close()
                 del running[conn]
-                yield Outcome(key, False, f"convert_timeout: plus de {timeout:g} s")
+                yield Outcome(key, False, f"convert_timeout: more than {timeout:g} s")

@@ -65,8 +65,8 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
 
     @Override
     public Mono<Workspace> create(Tenant tenant, Workspace workspace) {
-        // Le type, la clé et l'image AVANT tout objet du cluster : un espace qui ne peut pas être servi
-        // répond 501 sans rien laisser derrière lui.
+        // The type, the key and the image BEFORE any cluster object: a workspace that cannot be served
+        // answers 501 without leaving anything behind.
         final String[] imageAndVersion;
         try {
             requireServable(this.workspaceKeys, workspace);
@@ -89,9 +89,9 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
                                 String namespace = this.namespaceUtils.getRunNamespace(tenant, target);
                                 String key = Utils.sig40(workspace.getId());
                                 Map<String, Object> root = model(this.workspaceKeys, this.runNetworkPolicies.platformApiLabels(), tenant, workspace, t2.getT2(), key, namespace, imageAndVersion);
-                                // ADR 0028 : une NetworkPolicy (entrée depuis la plateforme seulement), un
-                                // Deployment, un Service. Ni ServiceAccount, ni RoleBinding, ni Secret, ni
-                                // Ingress, ni ConfigMap.
+                                // ADR 0028: one NetworkPolicy (ingress from the platform only), one
+                                // Deployment, one Service. Neither ServiceAccount, nor RoleBinding, nor Secret, nor
+                                // Ingress, nor ConfigMap.
                                 this.runNetworkPolicies.deploy(kubernetesClient, this.freemarkerRenderer, root, namespace, key,
                                         this.runNetworkPolicies.platformNamespace(), () -> {
                                             Deployment deployment = kubernetesClient.apps().deployments().inNamespace(namespace)
@@ -111,17 +111,17 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
     }
 
     /**
-     * Le serveur de noyau d'une session (ADR 0042 §5) : {@code graal_kernel_server.py}, livré avec graal-api,
-     * dans une ConfigMap montée par le pod. Créée APRÈS le Deployment, avec une {@code ownerReference} vers
-     * lui (le Role n'accorde ni {@code patch} ni {@code update} sur les ConfigMaps) : le pod attend son
-     * volume quelques secondes, et la ConfigMap part avec l'espace.
+     * The kernel server of a session (ADR 0042 §5): {@code graal_kernel_server.py}, shipped with graal-api,
+     * in a ConfigMap mounted by the pod. Created AFTER the Deployment, with an {@code ownerReference} to
+     * it (the Role grants neither {@code patch} nor {@code update} on ConfigMaps): the pod waits for its
+     * volume a few seconds, and the ConfigMap goes with the workspace.
      */
     private void kernelServer(io.fabric8.kubernetes.client.KubernetesClient kubernetesClient, String namespace, String name,
                               Tenant tenant, Workspace workspace) {
         Deployment owner = kubernetesClient.apps().deployments().inNamespace(namespace).withName(name).get();
         String script;
         try (java.io.InputStream in = KubernetesWorkspaceSchedulerAdapter.class.getResourceAsStream("/kernel/graal_kernel_server.py")) {
-            script = new String(java.util.Objects.requireNonNull(in, "graal_kernel_server.py absent du jar").readAllBytes(), StandardCharsets.UTF_8);
+            script = new String(java.util.Objects.requireNonNull(in, "graal_kernel_server.py missing from the jar").readAllBytes(), StandardCharsets.UTF_8);
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
@@ -143,9 +143,9 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
     }
 
     /**
-     * Le port sur lequel l'outil écoute dans le pod. La NetworkPolicy de l'infra n'ouvre, de la plateforme
-     * vers {@code graal-run}, que 4180, 8080, 8888 et 8787 : grafana, superset, metabase et zeppelin sont
-     * réglés pour écouter sur 8080 (variables du gabarit), pas sur leur port d'origine (3000, 8088).
+     * The port on which the tool listens in the pod. The infra NetworkPolicy only opens, from the platform
+     * to {@code graal-run}, 4180, 8080, 8888 and 8787: grafana, superset, metabase and zeppelin are
+     * configured to listen on 8080 (template variables), not on their original port (3000, 8088).
      */
     static int toolPort(String type) {
         return switch (type) {
@@ -155,17 +155,17 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
         };
     }
 
-    /** Plafond par conteneur du LimitRange du locataire posé par l'exploitant (Kyverno) : au-delà, le pod est refusé. */
+    /** Per-container cap of the tenant LimitRange set by the operator (Kyverno): beyond it, the pod is refused. */
     static final double MAX_CPU = 2;
     static final double MAX_MEMORY_MB = 4096;
 
     /**
-     * Les ressources de l'espace : celles du type d'instance, relevées au PLANCHER de l'outil, bornées par le
-     * LimitRange. Mesuré sur dev le 2026-10-19 : Metabase sur l'instance D0 (250m / 512M) avait 121 Mo de tas
-     * JVM, plantait au premier démarrage puis ne devenait jamais prêt. Zeppelin (JVM, interpréteurs) a le même
-     * besoin ; Superset (gunicorn) un peu moins. Les autres outils gardent le type d'instance tel quel.
+     * The workspace resources: those of the instance type, raised to the tool's FLOOR, bounded by the
+     * LimitRange. Measured on dev on 2026-10-19: Metabase on the D0 instance (250m / 512M) had 121 MB of JVM
+     * heap, crashed at first startup then never became ready. Zeppelin (JVM, interpreters) has the same
+     * need; Superset (gunicorn) a bit less. The other tools keep the instance type as is.
      *
-     * @return {@code [cpu, mémoire en Mo]}
+     * @return {@code [cpu, memory in MB]}
      */
     static double[] resources(String type, double cpus, double memoryMb) {
         double[] floor = switch (type == null ? "" : type) {
@@ -176,7 +176,7 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
         return new double[]{Math.min(MAX_CPU, Math.max(cpus, floor[0])), Math.min(MAX_MEMORY_MB, Math.max(memoryMb, floor[1]))};
     }
 
-    /** Le modèle des gabarits {@code workspace.*.yaml.ftl} et de la NetworkPolicy de l'espace. */
+    /** The model of the {@code workspace.*.yaml.ftl} templates and of the workspace NetworkPolicy. */
     static Map<String, Object> model(WorkspaceKeys keys, Map<String, String> platformApiLabels, Tenant tenant, Workspace workspace, Map<String, InstanceType> instanceTypes,
                                      String key, String namespace, String[] imageAndVersion) {
         Map<String, Object> root = new HashMap<>();
@@ -184,7 +184,7 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
         root.put("workspace", workspace);
         root.put("instanceTypes", instanceTypes);
         root.put("key", key);
-        // Deployment et Service : un seul nom, qui commence par une lettre (DNS-1035).
+        // Deployment and Service: a single name, which starts with a letter (DNS-1035).
         root.put("name", Utils.workspaceResourceName(workspace.getId()));
         root.put("namespace", namespace);
         root.put("image", imageAndVersion[0]);
@@ -196,19 +196,19 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
                 instanceType == null || instanceType.getMemory() == null ? 0 : instanceType.getMemory().toMegabytes());
         root.put("cpu", resources[0]);
         root.put("memoryMb", (long) resources[1]);
-        // La NetworkPolicy de run choisit ses pods par `run.id` : pour un espace, son id. L'entrée
-        // n'est ouverte qu'aux pods de graal-api, le relais (pas à tout le namespace de la plateforme).
+        // The run NetworkPolicy selects its pods by `run.id`: for a workspace, its id. Ingress
+        // is only opened to graal-api's pods, the relay (not to the whole platform namespace).
         root.put("run", Map.of("id", workspace.getId()));
         root.put("ingressPodLabels", platformApiLabels);
         return root;
     }
 
     /**
-     * Seuls {@code vscode}, {@code jupyter}, {@code rstudio} (ADR 0028), {@code kernel} (sessions, ADR 0042 §5)
-     * et, depuis le 2026-10-19, {@code grafana}, {@code superset}, {@code metabase} et {@code zeppelin}
-     * (même modèle : un conteneur Harbor, un outil qui n'admet que le relais) sont servis, et seulement si
-     * la clé des espaces est posée. Les autres types ({@code sas-studio}, {@code livecoding}…) tiraient des
-     * images et des sidecars hors Harbor : 501 jusqu'à leur reprise sur ce modèle.
+     * Only {@code vscode}, {@code jupyter}, {@code rstudio} (ADR 0028), {@code kernel} (sessions, ADR 0042 §5)
+     * and, since 2026-10-19, {@code grafana}, {@code superset}, {@code metabase} and {@code zeppelin}
+     * (same model: one Harbor container, a tool that only admits the relay) are served, and only if
+     * the workspaces key is set. The other types ({@code sas-studio}, {@code livecoding}…) pulled
+     * images and sidecars outside Harbor: 501 until they are redone on this model.
      */
     static void requireServable(WorkspaceKeys keys, Workspace workspace) {
         if (!RuntimeImageResolver.MANAGED_WORKSPACES.contains(workspace.getType())) {
@@ -245,13 +245,13 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
                             case "vscode" -> "/home/coder/projects";
                             case "jupyter" -> "/home/jovyan/work";
                             case "rstudio" -> "/home/graal";
-                            // Le volume de l'espace (ZEPPELIN_NOTEBOOK_DIR=/workspace/notebook) ; /opt/zeppelin
-                            // appartient à root dans l'image graal-runtime/zeppelin.
+                            // The workspace volume (ZEPPELIN_NOTEBOOK_DIR=/workspace/notebook); /opt/zeppelin
+                            // belongs to root in the graal-runtime/zeppelin image.
                             case "zeppelin" -> "/workspace";
                             default -> null;
                         };
                         if (basePath == null) {
-                            // superset, metabase, grafana : pas de dossier de travail. 400 nommé, pas 500.
+                            // superset, metabase, grafana: no working directory. Explicit 400, not 500.
                             return Mono.error(StandardErrorCodes.WORKSPACE_INVALID.wrapAsException(
                                     "no file upload in a " + workspace.getType() + " workspace"));
                         }
@@ -299,7 +299,7 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
     @Override
     public Mono<Void> start(Tenant tenant, Workspace workspace) {
         return this.infrastructureManagerInputPort.findInfrastructureById(tenant, workspace.getInfrastructureId())
-                // Dette 58 : sans infrastructure, rien n'est démarré ni arrêté — le dire, pas un 202 muet (dette 29).
+                // Debt 58: without infrastructure, nothing is started or stopped — say so, not a silent 202 (debt 29).
                 .switchIfEmpty(Mono.error(StandardErrorCodes.INFRASTRUCTURE_NOT_FOUND.wrapAsException(workspace.getInfrastructureId())))
                 .flatMap(i -> {
                     Optional<graal.systems.core.InternalException> refused = RelayedWorkloads.refusal(tenant, i, this.namespaceUtils, "workspace", this.kubernetesClientFactory);
@@ -313,8 +313,8 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
                         labels.put(KubernetesUtils.TENANT_ID, tenant.getId());
                         labels.put(KubernetesUtils.WORKSPACE_ID, workspace.getId());
 
-                        // Par label, pas par nom (2026-10-03) : vaut pour les espaces créés sous l'ancien nom
-                        // `<sig40>-workspace` comme sous le nouveau `ws-<sig40>`.
+                        // By label, not by name (2026-10-03): works for workspaces created under the old name
+                        // `<sig40>-workspace` as well as under the new `ws-<sig40>`.
                         return setReplicas(kubernetesClient, namespace, labels, 1);
                     });
                 })
@@ -322,13 +322,13 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
     }
 
     /**
-     * Pose {@code spec.replicas} des Deployments de l'espace par un PATCH JSON merge, sans
-     * {@code resourceVersion}. Avant le 2026-12-08 : {@code edit()} (lecture puis JSON patch portant
-     * la version lue) — un Deployment modifié entre les deux (contrôleur qui écrit son statut,
-     * démarrage relancé) rendait 409 Conflict, et le démarrage répondait 500 (vu sur dev le 2026-12-06,
-     * relancer suffisait). Le merge patch ne pose que le champ voulu : rien à mettre en conflit.
-     * {@code scale()} reste exclu : la sous-ressource deployments/scale n'est pas accordée par le Role
-     * graal-scheduler.
+     * Sets {@code spec.replicas} of the workspace Deployments through a JSON merge PATCH, without
+     * {@code resourceVersion}. Before 2026-12-08: {@code edit()} (read then JSON patch carrying
+     * the version read) — a Deployment modified between the two (controller writing its status,
+     * restarted startup) returned 409 Conflict, and startup answered 500 (seen on dev on 2026-12-06,
+     * retrying was enough). The merge patch only sets the wanted field: nothing to conflict with.
+     * {@code scale()} remains excluded: the deployments/scale subresource is not granted by the
+     * graal-scheduler Role.
      */
     static int setReplicas(io.fabric8.kubernetes.client.KubernetesClient client, String namespace,
                            Map<String, String> labels, int replicas) {
@@ -347,7 +347,7 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
     @Override
     public Mono<Void> stop(Tenant tenant, Workspace workspace) {
         return this.infrastructureManagerInputPort.findInfrastructureById(tenant, workspace.getInfrastructureId())
-                // Dette 58 : sans infrastructure, rien n'est démarré ni arrêté — le dire, pas un 202 muet (dette 29).
+                // Debt 58: without infrastructure, nothing is started or stopped — say so, not a silent 202 (debt 29).
                 .switchIfEmpty(Mono.error(StandardErrorCodes.INFRASTRUCTURE_NOT_FOUND.wrapAsException(workspace.getInfrastructureId())))
                 .flatMap(i -> {
                     KubernetesTarget target = (KubernetesTarget) i.getTarget();
@@ -357,8 +357,8 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
                         labels.put(KubernetesUtils.TENANT_ID, tenant.getId());
                         labels.put(KubernetesUtils.WORKSPACE_ID, workspace.getId());
 
-                        // Par label, pas par nom (2026-10-03) : vaut pour les espaces créés sous l'ancien nom
-                        // `<sig40>-workspace` comme sous le nouveau `ws-<sig40>`.
+                        // By label, not by name (2026-10-03): works for workspaces created under the old name
+                        // `<sig40>-workspace` as well as under the new `ws-<sig40>`.
                         return setReplicas(kubernetesClient, namespace, labels, 0);
                     });
                 })
@@ -409,12 +409,12 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
     }
 
     /**
-     * L'état d'un espace lu sur son pod. Un pod PRÉSENT mais pas encore prêt (image en cours de tirage,
-     * conteneur qui démarre) est {@code starting}, pas {@code stopped} : la console ne relit un espace
-     * que dans un état de transition ({@code starting}, {@code pending}, {@code stopping}). Avec
-     * {@code stopped}, elle cessait de relire juste après la création, et « Ouvrir » restait grisé une
-     * fois le pod prêt (mesuré sur dev le 2026-10-16 : Jupyter Ready, bouton désactivé 8 min). Sur
-     * k3d, l'image en cache rendait le pod prêt avant la première lecture : le défaut ne se voyait pas.
+     * The state of a workspace read from its pod. A pod that is PRESENT but not ready yet (image being pulled,
+     * container starting) is {@code starting}, not {@code stopped}: the console only re-reads a workspace
+     * while it is in a transition state ({@code starting}, {@code pending}, {@code stopping}). With
+     * {@code stopped}, it stopped re-reading right after creation, and "Open" stayed greyed out once
+     * the pod was ready (measured on dev on 2026-10-16: Jupyter Ready, button disabled 8 min). On
+     * k3d, the cached image made the pod ready before the first read: the flaw did not show.
      */
     static String statusOf(Pod pod) {
         if (pod == null) {
@@ -435,17 +435,17 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
     }
 
     /**
-     * L'image du conteneur d'un espace de travail (D1 du 2026-09-29, ADR 0028, ADR 0030).
+     * The container image of a workspace (D1 of 2026-09-29, ADR 0028, ADR 0030).
      *
-     * <p>{@code vscode} et {@code jupyter} lisent {@code graal.runtime.images.<type>}
-     * ({@code GRAAL_RUNTIME_IMAGE_VSCODE}, {@code _JUPYTER}), comme les jobs (ADR 0016) : une
-     * référence COMPLÈTE du projet Harbor {@code graal-runtime}, tirée PAR DIGEST
-     * ({@code repo:tag@sha256:<64 hex>}, la règle de la chaîne d'approvisionnement). Vide : le type
-     * répond <strong>501 {@code feature_disabled}</strong> ({@code runtime-image/<type>}), jamais un
-     * pull de Docker Hub. Sans digest : refus explicite, avant tout objet du cluster.</p>
+     * <p>{@code vscode} and {@code jupyter} read {@code graal.runtime.images.<type>}
+     * ({@code GRAAL_RUNTIME_IMAGE_VSCODE}, {@code _JUPYTER}), like jobs (ADR 0016): a
+     * FULL reference of the Harbor project {@code graal-runtime}, pulled BY DIGEST
+     * ({@code repo:tag@sha256:<64 hex>}, the supply chain rule). Empty: the type
+     * answers <strong>501 {@code feature_disabled}</strong> ({@code runtime-image/<type>}), never a
+     * Docker Hub pull. Without a digest: explicit refusal, before any cluster object.</p>
      *
-     * @return {@code [image, version]} pour le modèle : {@code version} est {@code tag@sha256:…}, et le
-     * gabarit rend {@code image: <image>:<version>}
+     * @return {@code [image, version]} for the model: {@code version} is {@code tag@sha256:…}, and the
+     * template renders {@code image: <image>:<version>}
      */
     static String[] imageAndVersion(RuntimeImageResolver resolver, Workspace workspace) {
         String reference = resolver.require(workspace.getType());
@@ -453,10 +453,10 @@ public class KubernetesWorkspaceSchedulerAdapter implements WorkspaceSchedulerAd
         String named = at < 0 ? reference : reference.substring(0, at);
         int colon = named.lastIndexOf(':');
         if (at < 0 || !reference.substring(at + 1).matches("sha256:[0-9a-f]{64}") || colon <= named.lastIndexOf('/')) {
-            // Une image mal épinglée est une configuration de l'exploitant, pas une panne : le type n'est pas
-            // servable ici, 501 `runtime-image/<type>` comme une image absente (avant : IllegalStateException,
-            // donc 500 UNKNOWN, mesuré le 2026-11-01). Le journal nomme le réglage et la règle.
-            log.error("L'image de l'espace de travail « {} » doit être tirée par digest, tag compris (repo:tag@sha256:<64 hex>) : {}{}={} — type coupé (501)",
+            // A badly pinned image is an operator configuration, not an outage: the type cannot be
+            // served here, 501 `runtime-image/<type>` like a missing image (before: IllegalStateException,
+            // hence 500 UNKNOWN, measured on 2026-11-01). The log names the setting and the rule.
+            log.error("The image of workspace '{}' must be pulled by digest, tag included (repo:tag@sha256:<64 hex>): {}{}={} — type disabled (501)",
                     workspace.getType(), RuntimeImageResolver.PREFIX, workspace.getType(), reference);
             throw new FeatureDisabledException("runtime-image/" + workspace.getType());
         }

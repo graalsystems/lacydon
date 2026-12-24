@@ -29,9 +29,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Rotation du secret d'une identite ({@code rotateIdentitySecret}) : Keycloak simule, coffre reel
- * (ADR 0015). Ce que la route doit garantir : les deux copies du secret — client Keycloak et
- * {@code s_iam.identity.secret} scelle — changent ensemble, sous {@code IDENTITY_EDIT}.
+ * Rotation of an identity's secret ({@code rotateIdentitySecret}): Keycloak mocked, real vault
+ * (ADR 0015). What the route must guarantee: both copies of the secret — Keycloak client and sealed
+ * {@code s_iam.identity.secret} — change together, under {@code IDENTITY_EDIT}.
  */
 class IdentityManagerRotationTest {
 
@@ -60,17 +60,17 @@ class IdentityManagerRotationTest {
         this.tenant.setName("energie-demo");
         this.tenant.setMetadata(new Metadata());
 
-        this.oldSealed = this.store.seal(this.tenant, "identity:runner-1", "ancien-secret");
+        this.oldSealed = this.store.seal(this.tenant, "identity:runner-1", "old-secret");
         Identity stored = new Identity();
         stored.setId("runner-1");
         stored.setName("previsions-runner");
         stored.setSecret(this.oldSealed);
         when(this.local.findIdentityById(this.tenant, "runner-1")).thenReturn(Mono.just(stored));
-        when(this.local.findIdentityById(this.tenant, "inconnue")).thenReturn(Mono.empty());
+        when(this.local.findIdentityById(this.tenant, "unknown")).thenReturn(Mono.empty());
         when(this.local.updateIdentity(eq(this.tenant), any(Identity.class)))
                 .thenAnswer(invocation -> Mono.just(invocation.getArgument(1)));
-        when(this.remote.regenerateSecret(eq(this.tenant), any(Identity.class))).thenReturn(Mono.just("nouveau-secret"));
-        when(this.remote.readSecret(eq(this.tenant), any(Identity.class))).thenReturn(Mono.just("nouveau-secret"));
+        when(this.remote.regenerateSecret(eq(this.tenant), any(Identity.class))).thenReturn(Mono.just("new-secret"));
+        when(this.remote.readSecret(eq(this.tenant), any(Identity.class))).thenReturn(Mono.just("new-secret"));
     }
 
     @SuppressWarnings("unchecked")
@@ -80,27 +80,27 @@ class IdentityManagerRotationTest {
     }
 
     @Test
-    @DisplayName("Keycloak regenere, la base recoit le nouveau secret SCELLE, l'appelant recoit le clair")
-    void rotation_regenere_puis_scelle() {
+    @DisplayName("Keycloak regenerates, the database receives the new SEALED secret, the caller receives the clear text")
+    void rotation_regenerates_then_seals() {
         rbacAllows();
 
         StepVerifier.create(this.manager.rotateIdentitySecret(this.tenant, "runner-1"))
                 .assertNext(identity -> {
                     assertThat(identity.getId()).isEqualTo("runner-1");
-                    assertThat(identity.getSecret()).isEqualTo("nouveau-secret");
+                    assertThat(identity.getSecret()).isEqualTo("new-secret");
                 })
                 .verifyComplete();
 
         verify(this.remote).regenerateSecret(eq(this.tenant), any(Identity.class));
         ArgumentCaptor<Identity> written = ArgumentCaptor.forClass(Identity.class);
         verify(this.local).updateIdentity(eq(this.tenant), written.capture());
-        // Le secret ECRIT est verifie par le test suivant (la meme instance est remise en clair apres).
+        // The secret WRITTEN is checked by the next test (the same instance is put back in plaintext afterwards).
         assertThat(written.getValue().getUpdated()).isEqualTo(NOW);
     }
 
     @Test
-    @DisplayName("La valeur ECRITE en base est scellee, differente de l'ancienne, et s'ouvre sur le nouveau secret")
-    void la_base_recoit_un_secret_scelle_different() {
+    @DisplayName("The value WRITTEN to the database is sealed, different from the old one, and opens to the new secret")
+    void the_database_receives_a_different_sealed_secret() {
         rbacAllows();
         String[] sealedAtWrite = new String[1];
         when(this.local.updateIdentity(eq(this.tenant), any(Identity.class))).thenAnswer(invocation -> {
@@ -115,16 +115,16 @@ class IdentityManagerRotationTest {
 
         assertThat(sealedAtWrite[0])
                 .isNotNull()
-                .doesNotContain("nouveau-secret")
+                .doesNotContain("new-secret")
                 .isNotEqualTo(this.oldSealed);
         assertThat(this.store.isSealed(sealedAtWrite[0])).isTrue();
-        assertThat(this.store.open(this.tenant, "identity:runner-1", sealedAtWrite[0])).isEqualTo("nouveau-secret");
+        assertThat(this.store.open(this.tenant, "identity:runner-1", sealedAtWrite[0])).isEqualTo("new-secret");
     }
 
     @Test
-    @DisplayName("Sans IDENTITY_EDIT : refus, Keycloak n'est pas appele, la base n'est pas touchee")
+    @DisplayName("Without IDENTITY_EDIT: refusal, Keycloak is not called, the database is not touched")
     @SuppressWarnings("unchecked")
-    void refus_sans_identity_edit() {
+    void refusal_without_identity_edit() {
         IllegalStateException denied = new IllegalStateException("UNAUTHORIZED");
         when(this.rbac.doIfPermission(eq(this.tenant), eq(CommonActions.IDENTITY), eq("runner-1"), eq(CommonActions.IDENTITY_EDIT), any(Mono.class)))
                 .thenReturn(Mono.error(denied));
@@ -138,9 +138,9 @@ class IdentityManagerRotationTest {
     }
 
     @Test
-    @DisplayName("Identite inconnue : vide (404 cote API), ni RBAC ni Keycloak")
-    void identite_inconnue() {
-        StepVerifier.create(this.manager.rotateIdentitySecret(this.tenant, "inconnue"))
+    @DisplayName("Unknown identity: empty (404 on the API side), neither RBAC nor Keycloak")
+    void unknown_identity() {
+        StepVerifier.create(this.manager.rotateIdentitySecret(this.tenant, "unknown"))
                 .verifyComplete();
 
         verify(this.remote, never()).regenerateSecret(any(), any());
@@ -148,10 +148,10 @@ class IdentityManagerRotationTest {
     }
 
     @Test
-    @DisplayName("Echec de l'ecriture en base APRES la regeneration : l'erreur est renvoyee, pas avalee")
-    void echec_base_apres_regeneration_renvoye() {
+    @DisplayName("Database write failure AFTER the regeneration: the error is returned, not swallowed")
+    void database_failure_after_regeneration_is_returned() {
         rbacAllows();
-        RuntimeException dbDown = new RuntimeException("base indisponible");
+        RuntimeException dbDown = new RuntimeException("base unavailable");
         when(this.local.updateIdentity(eq(this.tenant), any(Identity.class))).thenReturn(Mono.error(dbDown));
 
         StepVerifier.create(this.manager.rotateIdentitySecret(this.tenant, "runner-1"))
@@ -163,15 +163,15 @@ class IdentityManagerRotationTest {
     }
 
     @Test
-    @DisplayName("Rotation concurrente : Keycloak a change entre-temps, la base converge vers SA valeur et c'est elle qui est rendue")
-    void rotation_concurrente_converge_vers_keycloak() {
+    @DisplayName("Concurrent rotation: Keycloak changed in the meantime, the database converges to ITS value and that is the one returned")
+    void concurrent_rotation_converges_to_keycloak() {
         rbacAllows();
-        // Une autre rotation a regenere apres la notre : Keycloak porte « secret-B ».
+        // Another rotation regenerated after ours: Keycloak carries "secret-B".
         when(this.remote.readSecret(eq(this.tenant), any(Identity.class))).thenReturn(Mono.just("secret-B"));
-        java.util.List<String> ecrits = new java.util.ArrayList<>();
+        java.util.List<String> writtenEntries = new java.util.ArrayList<>();
         when(this.local.updateIdentity(eq(this.tenant), any(Identity.class))).thenAnswer(invocation -> {
             Identity i = invocation.getArgument(1);
-            ecrits.add(this.store.open(this.tenant, "identity:runner-1", i.getSecret()));
+            writtenEntries.add(this.store.open(this.tenant, "identity:runner-1", i.getSecret()));
             return Mono.just(i);
         });
 
@@ -179,12 +179,12 @@ class IdentityManagerRotationTest {
                 .assertNext(identity -> assertThat(identity.getSecret()).isEqualTo("secret-B"))
                 .verifyComplete();
 
-        assertThat(ecrits).containsExactly("nouveau-secret", "secret-B");
+        assertThat(writtenEntries).containsExactly("new-secret", "secret-B");
     }
 
     @Test
-    @DisplayName("Divergence persistante : echec explicite apres les tentatives, jamais un 200 menteur")
-    void divergence_persistante_echoue() {
+    @DisplayName("Persistent divergence: explicit failure after the attempts, never a lying 200")
+    void persistent_divergence_fails() {
         rbacAllows();
         java.util.concurrent.atomic.AtomicInteger n = new java.util.concurrent.atomic.AtomicInteger();
         when(this.remote.readSecret(eq(this.tenant), any(Identity.class)))

@@ -24,9 +24,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 2026-10-23 (dev) : {@code GET /instance-types} avec {@code Accept: …instancetype+json} (au lieu de
- * {@code …instance-type+json}) tombait dans le repli et rendait 501 {@code feature_disabled}, comme une
- * fonction coupee. Un type que le contrat n'offre pas rend desormais 406.
+ * 2026-10-23 (dev): {@code GET /instance-types} with {@code Accept: …instancetype+json} (instead of
+ * {@code …instance-type+json}) fell into the fallback and returned 501 {@code feature_disabled}, like a
+ * disabled function. A type that the contract does not offer now returns 406.
  */
 class ContractFallbackAcceptTest {
 
@@ -49,12 +49,12 @@ class ContractFallbackAcceptTest {
         ServerRequest built = ServerRequest.create(MockServerWebExchange.from(request),
                 HandlerStrategies.withDefaults().messageReaders());
         HandlerFunction<ServerResponse> handler = router().route(built).block();
-        assertThat(handler).as("le repli connait l'operation").isNotNull();
+        assertThat(handler).as("the fallback knows the operation").isNotNull();
         return handler.handle(built);
     }
 
     @Test
-    @DisplayName("seuls les types des reponses 2xx sont retenus")
+    @DisplayName("only the types of the 2xx responses are kept")
     void onlySuccessTypes() {
         Map<String, Object> contract = Map.of("paths", Map.of("/x", Map.of("get", Map.of("operationId", "x",
                 "responses", Map.of("200", Map.of("content", Map.of(SERVED, Map.of())),
@@ -64,7 +64,7 @@ class ContractFallbackAcceptTest {
     }
 
     @Test
-    @DisplayName("Accept admis (type du contrat, */* ou absent) : 501 feature_disabled")
+    @DisplayName("Accept admitted (contract type, */* or absent): 501 feature_disabled")
     void acceptedTypeStays501() {
         StepVerifier.create(call(SERVED)).expectError(FeatureDisabledException.class).verify();
         StepVerifier.create(call("*/*")).expectError(FeatureDisabledException.class).verify();
@@ -72,7 +72,7 @@ class ContractFallbackAcceptTest {
     }
 
     @Test
-    @DisplayName("Accept d'un type que le contrat n'offre pas : 406, pas 501")
+    @DisplayName("Accept of a type the contract does not offer: 406, not 501")
     void unknownTypeIs406() {
         StepVerifier.create(call("application/vnd.graal.systems.v1.instancetype+json"))
                 .expectErrorSatisfies(e -> {
@@ -97,12 +97,12 @@ class ContractFallbackAcceptTest {
         }
         ServerRequest built = ServerRequest.create(MockServerWebExchange.from(request), HandlerStrategies.withDefaults().messageReaders());
         HandlerFunction<ServerResponse> handler = ContractFallbackRouting.routes(ContractOperations.parse(contract)).route(built).block();
-        assertThat(handler).as("le repli connait l'operation").isNotNull();
+        assertThat(handler).as("the fallback knows the operation").isNotNull();
         return handler.handle(built);
     }
 
     @Test
-    @DisplayName("prod 2026-10-30 : corps d'un type que le contrat ne declare pas (PATCH en application/json) : 415, pas 501")
+    @DisplayName("prod 2026-10-30: body of a type the contract does not declare (PATCH in application/json): 415, not 501")
     void undeclaredBodyTypeIs415() {
         StepVerifier.create(patchRun("application/json"))
                 .expectErrorSatisfies(e -> {
@@ -110,14 +110,14 @@ class ContractFallbackAcceptTest {
                     UnsupportedMediaTypeStatusException refused = (UnsupportedMediaTypeStatusException) e;
                     assertThat(refused.getStatusCode().value()).isEqualTo(415);
                     assertThat(refused.getSupportedMediaTypes()).containsExactly(MediaType.parseMediaType(PATCH));
-                    // PATCH : l'en-tete Accept-Patch dit au client le type attendu.
+                    // PATCH: the Accept-Patch header tells the client the expected type.
                     assertThat(refused.getHeaders().getFirst("Accept-Patch")).contains("application/json-patch+json");
                 })
                 .verify();
     }
 
     @Test
-    @DisplayName("corps du type declare, ou sans Content-Type : le repli reste 501 feature_disabled")
+    @DisplayName("body of the declared type, or without Content-Type: the fallback remains 501 feature_disabled")
     void declaredBodyTypeStays501() {
         StepVerifier.create(patchRun("application/json-patch+json")).expectError(FeatureDisabledException.class).verify();
         StepVerifier.create(patchRun(null)).expectError(FeatureDisabledException.class).verify();

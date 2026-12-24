@@ -13,13 +13,13 @@ import graal.systems.support.ClientError;
 import reactor.core.publisher.Mono;
 
 /**
- * Les erreurs de la console rapportées à l'API du déploiement lui-même ({@code POST /client-errors},
- * 2026-10-19). First-party : rien ne part ailleurs que vers {@code graal-api}, qui journalise et compte —
- * aucune écriture en base, aucun tiers.
+ * The console errors reported to the deployment's own API ({@code POST /client-errors},
+ * 2026-10-19). First-party: nothing goes anywhere else than to {@code graal-api}, which logs and counts —
+ * no database write, no third party.
  */
 public interface ClientErrorInputPort {
 
-    /** Raisons de refus comptées par {@code graal.client.errors.rejected} (étiquette {@code reason}, bornée). */
+    /** Refusal reasons counted by {@code graal.client.errors.rejected} ({@code reason} label, bounded). */
     enum Rejection {
         RATE_LIMITED, TOO_LARGE, INVALID;
 
@@ -29,18 +29,18 @@ public interface ClientErrorInputPort {
     }
 
     /**
-     * Un rapport de plus pour cet appelant : {@code true} s'il reste sous le plafond par minute,
-     * {@code false} au-delà (429). Erreur {@code FeatureDisabledException} si la fonction est coupée
-     * ({@code graal.client-errors.enabled=false}) : 501 {@code feature_disabled}.
+     * One more report for this caller: {@code true} if it stays under the per-minute cap,
+     * {@code false} beyond (429). Error {@code FeatureDisabledException} if the feature is off
+     * ({@code graal.client-errors.enabled=false}): 501 {@code feature_disabled}.
      */
     Mono<Boolean> admit(String tenantId, String principalId);
 
     /**
-     * Valide, nettoie (troncature, query strings retirées), journalise en WARN et compte. Erreur
-     * {@code CLIENT_ERROR_INVALID} (400) si un champ est absent ou hors format.
+     * Validates, cleans (truncation, query strings removed), logs at WARN and counts. Error
+     * {@code CLIENT_ERROR_INVALID} (400) if a field is absent or out of format.
      */
     Mono<Void> report(String tenantId, String principalId, ClientError error);
 
-    /** Compte un rapport refusé avant d'atteindre {@link #report} (corps trop gros, mal formé). */
+    /** Counts a report refused before reaching {@link #report} (body too large, malformed). */
     void rejected(Rejection reason);
 }

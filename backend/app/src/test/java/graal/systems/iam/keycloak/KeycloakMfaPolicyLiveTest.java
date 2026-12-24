@@ -51,24 +51,24 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * F8.8 (2026-10-11) : le double facteur impose par graal dans le realm d'un locataire, contre un VRAI
- * Keycloak 26.7.4 et un vrai parcours de navigateur. L'adaptateur de graal
- * ({@link KeycloakMfaPolicyAdapter}, celui que {@code PUT /mfa-policy} appelle) pose la politique ;
- * le test se connecte ensuite comme un utilisateur :
+ * F8.8 (2026-10-11): the two-factor authentication imposed by graal in a tenant's realm, against a REAL
+ * Keycloak 26.7.4 and a real browser journey. graal's adapter
+ * ({@link KeycloakMfaPolicyAdapter}, the one {@code PUT /mfa-policy} calls) sets the policy;
+ * the test then signs in as a user:
  * <ul>
- *   <li>{@code ADMINS}/{@code OTP} : l'administratrice doit configurer une application TOTP apres son
- *       mot de passe (code calcule ici, RFC 6238), puis le saisir a la connexion suivante ;
- *       l'utilisateur ordinaire se connecte au mot de passe seul ;</li>
- *   <li>{@code ALL} : l'utilisateur ordinaire doit a son tour configurer le TOTP ;</li>
- *   <li>{@code ALL}/{@code WEBAUTHN} : la page d'enregistrement d'une cle de securite s'affiche ;</li>
- *   <li>{@code OFF} : retour au mot de passe seul, flux de graal supprime.</li>
+ *   <li>{@code ADMINS}/{@code OTP}: the administrator must configure a TOTP application after her
+ *       password (code computed here, RFC 6238), then enter it at the next sign-in;
+ *       the ordinary user signs in with the password alone;</li>
+ *   <li>{@code ALL}: the ordinary user must in turn configure TOTP;</li>
+ *   <li>{@code ALL}/{@code WEBAUTHN}: the security key registration page is displayed;</li>
+ *   <li>{@code OFF}: back to password only, graal's flow removed.</li>
  * </ul>
- * <strong>Docker requis</strong> : sans Docker (CI Tekton), le test est SAUTE.
+ * <strong>Docker required</strong>: without Docker (Tekton CI), the test is SKIPPED.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class KeycloakMfaPolicyLiveTest {
 
-    static final String REALM = "mfa-locataire";
+    static final String REALM = "mfa-tenant";
     static final String APP = "mfa-app";
     static final String CALLBACK = "http://localhost/mfa-callback";
     static final String KC_ADMIN_PASSWORD = UUID.randomUUID().toString();
@@ -85,7 +85,7 @@ class KeycloakMfaPolicyLiveTest {
 
     @BeforeAll
     static void start() {
-        Assumptions.assumeTrue(KeycloakFederationLiveTest.dockerAvailable(), "Docker absent : preuve live du double facteur sautee");
+        Assumptions.assumeTrue(KeycloakFederationLiveTest.dockerAvailable(), "Docker absent: live proof of two-factor skipped");
         keycloak = new GenericContainer<>(KeycloakFederationLiveTest.KEYCLOAK_IMAGE)
                 .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
                 .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", KC_ADMIN_PASSWORD)
@@ -148,7 +148,7 @@ class KeycloakMfaPolicyLiveTest {
 
     @Test
     @Order(1)
-    @DisplayName("ADMINS / OTP : l'administratrice configure puis saisit son TOTP ; l'utilisateur ordinaire entre au mot de passe seul")
+    @DisplayName("ADMINS / OTP: the administrator sets up then enters their TOTP; the ordinary user gets in with the password alone")
     void administratorsMustUseTotp() throws Exception {
         adapter.applyPolicy(tenant, new MfaPolicy(MfaPolicy.ADMINS, MfaPolicy.OTP, null), List.of(aliceId)).block();
         MfaPolicy read = adapter.findPolicy(tenant).block();
@@ -158,21 +158,21 @@ class KeycloakMfaPolicyLiveTest {
 
         Login alice = login("alice");
         assertThat(alice.pagesSeen()).as("configuration TOTP demandee").anyMatch(p -> p.contains("totpSecret"));
-        assertThat(alice.code()).as("connexion menee a son terme").isNotBlank();
+        assertThat(alice.code()).as("login carried through to the end").isNotBlank();
         aliceTotpSecret = alice.totpSecret();
 
         Login again = login("alice");
-        assertThat(again.pagesSeen()).as("code TOTP demande a la connexion suivante").anyMatch(p -> p.contains("name=\"otp\""));
+        assertThat(again.pagesSeen()).as("TOTP code asked at the next sign-in").anyMatch(p -> p.contains("name=\"otp\""));
         assertThat(again.code()).isNotBlank();
 
         Login bob = login("bob");
-        assertThat(bob.pagesSeen()).as("bob : aucun second facteur").noneMatch(p -> p.contains("totpSecret") || p.contains("name=\"otp\""));
+        assertThat(bob.pagesSeen()).as("bob: no second factor").noneMatch(p -> p.contains("totpSecret") || p.contains("name=\"otp\""));
         assertThat(bob.code()).isNotBlank();
     }
 
     @Test
     @Order(2)
-    @DisplayName("ALL / OTP : l'utilisateur ordinaire doit a son tour configurer son TOTP")
+    @DisplayName("ALL / OTP: the ordinary user must in turn set up their TOTP")
     void everybodyMustUseTotp() throws Exception {
         adapter.applyPolicy(tenant, new MfaPolicy(MfaPolicy.ALL, MfaPolicy.OTP, null), List.of()).block();
         assertThat(adapter.findPolicy(tenant).block().policy()).isEqualTo(MfaPolicy.ALL);
@@ -183,42 +183,42 @@ class KeycloakMfaPolicyLiveTest {
 
     @Test
     @Order(3)
-    @DisplayName("ALL / WEBAUTHN : la page d'enregistrement d'une cle de securite s'affiche apres le mot de passe")
+    @DisplayName("ALL / WEBAUTHN: the security key registration page is displayed after the password")
     void webauthnRegistrationIsRequired() throws Exception {
         adapter.applyPolicy(tenant, new MfaPolicy(MfaPolicy.ALL, MfaPolicy.WEBAUTHN, null), List.of()).block();
         assertThat(adapter.findPolicy(tenant).block().method()).isEqualTo(MfaPolicy.WEBAUTHN);
-        // carole n'a encore aucun facteur (bob a configure son TOTP au test precedent).
+        // carole has no factor yet (bob configured his TOTP in the previous test).
         String page = passwordStep("carole");
         assertThat(page.toLowerCase()).as("page d'enregistrement WebAuthn").contains("webauthn");
     }
 
     @Test
     @Order(4)
-    @DisplayName("OFF : flux de graal supprime, role retire, plus aucune configuration exigee ; un facteur deja configure reste demande")
+    @DisplayName("OFF: graal flow deleted, role removed, no more setup required; an already configured factor is still asked")
     void offRestoresThePasswordOnly() throws Exception {
-        // Une configuration demandee et jamais faite, telle que Keycloak la laisse sur le compte quand le
-        // formulaire OTP le rencontre sans facteur (OTPFormAuthenticator#setRequiredActions). Posee ici
-        // par l'API d'administration : selon la version, WebAuthn la tient dans la session seulement.
+        // A configuration requested and never done, as Keycloak leaves it on the account when the
+        // OTP form meets it without a factor (OTPFormAuthenticator#setRequiredActions). Set here
+        // through the admin API: depending on the version, WebAuthn keeps it in the session only.
         UserRepresentation pending = new UserRepresentation();
         pending.setRequiredActions(List.of(KeycloakMfaPolicyAdapter.CONFIGURE_TOTP));
         admin.realm(REALM).users().get(caroleId()).update(pending);
         assertThat(admin.realm(REALM).users().get(caroleId()).toRepresentation().getRequiredActions())
-                .as("en attente avant OFF").containsExactly(KeycloakMfaPolicyAdapter.CONFIGURE_TOTP);
+                .as("pending before OFF").containsExactly(KeycloakMfaPolicyAdapter.CONFIGURE_TOTP);
         adapter.applyPolicy(tenant, MfaPolicy.off(), List.of()).block();
         assertThat(adapter.findPolicy(tenant).block().policy()).isEqualTo(MfaPolicy.OFF);
         assertThat(admin.realm(REALM).flows().getFlows()).noneMatch(f -> KeycloakMfaPolicyAdapter.FLOW.equals(f.getAlias()));
         assertThat(admin.realm(REALM).roles().list()).noneMatch(r -> KeycloakMfaPolicyAdapter.ROLE.equals(r.getName())
                 && !admin.realm(REALM).roles().get(r.getName()).getUserMembers(0, 10).isEmpty());
         assertThat(admin.realm(REALM).users().get(caroleId()).toRepresentation().getRequiredActions())
-                .as("plus rien en attente").isNullOrEmpty();
+                .as("nothing pending any more").isNullOrEmpty();
 
         Login carole = login("carole");
-        assertThat(carole.pagesSeen()).as("carole : mot de passe seul")
+        assertThat(carole.pagesSeen()).as("carole: password only")
                 .noneMatch(p -> p.contains("name=\"otp\"") || p.contains("totpSecret") || p.toLowerCase().contains("webauthn"));
         assertThat(carole.code()).isNotBlank();
 
-        // alice a configure un TOTP sous ADMINS : le flux browser de Keycloak le lui demande encore
-        // (OTP conditionnel) — graal ne supprime jamais une credential.
+        // alice configured a TOTP under ADMINS: Keycloak's browser flow still asks her for it
+        // (conditional OTP) — graal never deletes a credential.
         Login alice = login("alice");
         assertThat(alice.pagesSeen()).noneMatch(p -> p.contains("totpSecret"));
         assertThat(alice.code()).isNotBlank();
@@ -228,7 +228,7 @@ class KeycloakMfaPolicyLiveTest {
         return admin.realm(REALM).users().search("carole", true).getFirst().getId();
     }
 
-    // --- navigateur et TOTP ---------------------------------------------------------------------------
+    // --- browser and TOTP ----------------------------------------------------------------------------
 
     record Login(String code, List<String> pagesSeen, String totpSecret) {
     }
@@ -242,7 +242,7 @@ class KeycloakMfaPolicyLiveTest {
                 "client_id", APP, "redirect_uri", CALLBACK, "response_type", "code", "scope", "openid")));
     }
 
-    /** La page qui suit le mot de passe (sans aller plus loin). */
+    /** The page that follows the password (without going any further). */
     static String passwordStep(String username) throws Exception {
         Map<String, String> jar = new LinkedHashMap<>();
         HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
@@ -261,7 +261,7 @@ class KeycloakMfaPolicyLiveTest {
         return after.body();
     }
 
-    /** Une connexion complete ; les formulaires de configuration et de saisie TOTP sont remplis. */
+    /** A complete sign-in; the TOTP configuration and entry forms are filled in. */
     static Login login(String username) throws Exception {
         Map<String, String> jar = new LinkedHashMap<>();
         HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
@@ -280,10 +280,10 @@ class KeycloakMfaPolicyLiveTest {
                 response = KeycloakFederationLiveTest.send(http, jar, HttpRequest.newBuilder(next).GET());
                 continue;
             }
-            assertThat(response.statusCode()).as("etape %d : %s", step, response.body()).isEqualTo(200);
+            assertThat(response.statusCode()).as("step %d: %s", step, response.body()).isEqualTo(200);
             pages.add(response.body());
             Matcher form = FORM.matcher(response.body());
-            assertThat(form.find()).as("formulaire a l'etape %d : %s", step, response.body()).isTrue();
+            assertThat(form.find()).as("form at step %d: %s", step, response.body()).isTrue();
             URI action = next.resolve(KeycloakFederationLiveTest.unescape(form.group(1)));
             Map<String, String> fields = new LinkedHashMap<>();
             Matcher input = INPUT.matcher(form.group(2));
@@ -307,7 +307,7 @@ class KeycloakMfaPolicyLiveTest {
                 fields.put("userLabel", "graal-test");
             }
             if (fields.containsKey("otp")) {
-                assertThat(totpSecret).as("secret TOTP connu pour %s", username).isNotNull();
+                assertThat(totpSecret).as("TOTP secret known for %s", username).isNotNull();
                 fields.put("otp", totp(totpSecret));
             }
             next = action;
@@ -315,16 +315,16 @@ class KeycloakMfaPolicyLiveTest {
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .POST(HttpRequest.BodyPublishers.ofString(form(fields))));
         }
-        throw new AssertionError("connexion non terminee en 15 etapes");
+        throw new AssertionError("login not completed in 15 steps");
     }
 
-    /** RFC 6238 (TOTP, HMAC-SHA1, 30 s, 6 chiffres) sur les octets du secret, comme Keycloak. */
+    /** RFC 6238 (TOTP, HMAC-SHA1, 30 s, 6 digits) on the secret's bytes, like Keycloak. */
     static long lastCounter = -1;
 
     static String totp(String secret) throws Exception {
         long counter = System.currentTimeMillis() / 1000 / 30;
         if (counter == lastCounter) {
-            // Keycloak refuse un code deja servi : attendre la fenetre suivante.
+            // Keycloak refuses an already used code: wait for the next window.
             Thread.sleep((counter + 1) * 30_000 - System.currentTimeMillis() + 1_000);
             counter = System.currentTimeMillis() / 1000 / 30;
         }

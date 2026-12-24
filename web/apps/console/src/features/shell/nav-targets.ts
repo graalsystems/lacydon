@@ -6,71 +6,71 @@ import { billingHref } from '@/features/billing/billing-href';
 import { PROJECT_SECTIONS, projectHref, type ProjectSection } from './current-project';
 
 /**
- * Cibles des entrées de navigation (barre latérale et palette ⌘K) — un seul endroit, testé
- * (`nav-targets.test.ts`). Les entrées de `PROJECT_ITEMS` vivent sous un projet (bloc « Projet » de la
- * barre latérale, portée `project` de `nav.ts`) ; les autres sont au niveau du tenant. Depuis le lot L5, TOUTES les entrées de `nav.ts` ont une cible : le test parcourt
- * `NAV_GROUPS` et échoue sur une entrée inerte.
+ * Targets of the navigation entries (sidebar and ⌘K palette) — a single place, tested
+ * (`nav-targets.test.ts`). The entries of `PROJECT_ITEMS` live under a project ("Project" block of the
+ * sidebar, `project` scope of `nav.ts`); the others are at tenant level. Since lot L5, ALL entries of
+ * `nav.ts` have a target: the test walks `NAV_GROUPS` and fails on an inert entry.
  */
 const PROJECT_ITEMS: Partial<Record<NavItemId, ProjectSection>> = {
   overview: 'overview',
   jobs: 'jobs',
   workflows: 'workflows',
-  // ML (lot L3) : une expérience appartient à un projet (`/projects/{id}/experiments`).
+  // ML (lot L3): an experiment belongs to a project (`/projects/{id}/experiments`).
   experiments: 'experiments',
-  // Serving (lot L5) : un endpoint appartient à un projet (`/projects/{id}/endpoints`).
+  // Serving (lot L5): an endpoint belongs to a project (`/projects/{id}/endpoints`).
   endpoints: 'endpoints',
-  // Orchestration (2026-10-10) : les déclencheurs sur événement d'un projet.
+  // Orchestration (2026-10-10): the event triggers of a project.
   triggers: 'triggers',
-  // Lot L08 : tout ce qui consomme le budget d'un projet ou porte son `project_id`.
+  // Lot L08: everything that consumes a project's budget or carries its `project_id`.
   llmKeys: 'llmKeys',
   assistant: 'assistant',
   codeAssistant: 'codeAssistant',
   agents: 'agents',
-  // Connexions de données (lot L07) : une connexion appartient à un projet (`/projects/{id}/connections`).
+  // Data connections (lot L07): a connection belongs to a project (`/projects/{id}/connections`).
   connections: 'connections',
-  // ADR 0114, lot K2 : une identité Kerberos appartient à un projet (`/projects/{id}/kerberos-identities`).
+  // ADR 0114, lot K2: a Kerberos identity belongs to a project (`/projects/{id}/kerberos-identities`).
   kerberosIdentities: 'kerberosIdentities',
 };
 
 const TENANT_ITEMS: Partial<Record<NavItemId, (tenant: string) => string>> = {
   projects: (tenant) => `/${tenant}/projects`,
-  // L'éditeur bas-code est au niveau du tenant (les graphes ne sont pas portés par un projet
-  // au contrat).
+  // The low-code editor is at tenant level (graphs are not carried by a project
+  // in the contract).
   editor: (tenant) => `/${tenant}/editor`,
-  // Données (lot L2) : buckets et explorateur, catalogue, entrepôts SQL. Au niveau du tenant, comme
-  // au contrat (`/buckets`, `/layers`, `/datawarehouses` ne sont pas portés par un projet).
+  // Data (lot L2): buckets and explorer, catalog, SQL warehouses. At tenant level, as in
+  // the contract (`/buckets`, `/layers`, `/datawarehouses` are not carried by a project).
   buckets: (tenant) => `/${tenant}/buckets`,
   catalog: (tenant) => `/${tenant}/catalog`,
-  // Glossaire métier (2026-10-19), au niveau du tenant comme au contrat (`/glossary/terms`).
+  // Business glossary (2026-10-19), at tenant level as in the contract (`/glossary/terms`).
   glossary: (tenant) => `/${tenant}/glossary`,
   sql: (tenant) => `/${tenant}/sql`,
-  // ADR 0120 : magasins gérés non SQL, au niveau du tenant comme au contrat (`/datastores`).
+  // ADR 0120: non-SQL managed stores, at tenant level as in the contract (`/datastores`).
   datastores: (tenant) => `/${tenant}/datastores`,
-  // Lignage (lot L07) : au niveau du tenant, comme au contrat (`/lineage/*` n'est pas porté par un projet).
+  // Lineage (lot L07): at tenant level, as in the contract (`/lineage/*` is not carried by a project).
   lineage: (tenant) => `/${tenant}/lineage`,
-  // ML (lot L3) : le registre de modèles est au niveau du tenant, comme au contrat (`/models`).
+  // ML (lot L3): the model registry is at tenant level, as in the contract (`/models`).
   models: (tenant) => `/${tenant}/models`,
-  // Gouvernance (acte 7b) : rôles et affectations, journal d'audit.
+  // Governance (act 7b): roles and assignments, audit log.
   roles: (tenant) => `/${tenant}/roles`,
   audit: (tenant) => `/${tenant}/audit`,
   auditTrail: (tenant) => `/${tenant}/audit-trail`,
   branding: (tenant) => `/${tenant}/branding`,
   mfa: (tenant) => `/${tenant}/mfa`,
-  // Accès (lot L4), au niveau du tenant comme au contrat : membres de l'organisation (utilisateurs,
-  // d'où l'on rejoint groupes et fournisseurs d'identité), jetons d'agent et API, secrets,
-  // librairies. Les membres d'UN projet vivent sous le projet (`/projects/{id}/members`), rejoints
-  // depuis sa vue d'ensemble.
+  // Access (lot L4), at tenant level as in the contract: organization members (users,
+  // from where one reaches groups and identity providers), agent and API tokens, secrets,
+  // libraries. The members of ONE project live under the project (`/projects/{id}/members`), reached
+  // from its overview.
   members: (tenant) => `/${tenant}/members`,
   tokens: (tenant) => `/${tenant}/tokens`,
   secrets: (tenant) => `/${tenant}/secrets`,
-  // ADR 0095 : le coffre des secrets du locataire (administration du locataire).
+  // ADR 0095: the tenant's secret vault (tenant administration).
   secretStore: (tenant) => `/${tenant}/secret-store`,
-  // ADR 0114 (KG2e) : le KDC Kerberos géré (administration du locataire).
+  // ADR 0114 (KG2e): the managed Kerberos KDC (tenant administration).
   kerberos: (tenant) => `/${tenant}/kerberos`,
   libraries: (tenant) => `/${tenant}/libraries`,
-  // Lot L5 (administration et exécution), au niveau du tenant comme au contrat. « Activité » est la
-  // page complète des notifications ; Jupyter, VS Code et RStudio ouvrent la liste des espaces de
-  // travail de CE type.
+  // Lot L5 (administration and execution), at tenant level as in the contract. "Activity" is the
+  // full notifications page; Jupyter, VS Code and RStudio open the list of workspaces
+  // of THAT type.
   activity: (tenant) => adminHref.notifications(tenant),
   streams: (tenant) => adminHref.streams(tenant),
   jupyter: (tenant) => adminHref.workspacesOfKind(tenant, 'jupyter'),
@@ -87,26 +87,26 @@ const TENANT_ITEMS: Partial<Record<NavItemId, (tenant: string) => string>> = {
   usage: (tenant) => adminHref.usage(tenant),
   quotas: (tenant) => adminHref.quotas(tenant),
   tickets: (tenant) => adminHref.tickets(tenant),
-  // Lot L01 : facturation du locataire (`/invoices`, `/transactions`, `/paymentmethods`).
+  // Lot L01: tenant billing (`/invoices`, `/transactions`, `/paymentmethods`).
   invoices: (tenant) => billingHref.invoices(tenant),
   transactions: (tenant) => billingHref.transactions(tenant),
   paymentMethods: (tenant) => billingHref.paymentMethods(tenant),
-  // ADR 0089 : la grille de prix à la minute et la calculatrice (tout membre du locataire).
+  // ADR 0089: the per-minute price list and the calculator (every tenant member).
   pricing: (tenant) => billingHref.pricing(tenant),
-  // Lot L08 : passerelle LLM et politiques d'agents, au niveau du locataire comme au contrat.
+  // Lot L08: LLM gateway and agent policies, at tenant level as in the contract.
   llmGateway: (tenant) => aiHref.llm(tenant),
   agentPolicies: (tenant) => aiHref.policies(tenant),
-  // ADR 0089 : l'abonnement au vCPU (self-hosted, administrateur de la plateforme ; la garde est dans ConsoleShell).
+  // ADR 0089: the vCPU subscription (self-hosted, platform administrator; the guard is in ConsoleShell).
   subscription: (tenant) => adminHref.subscription(tenant),
 };
 
 /**
- * Section de projet d'une entrée (`jobs` → `/jobs`), ou `undefined` pour une entrée de l'organisation.
- * Sert au sélecteur de projet (changer de projet garde la section) et au test des portées de `nav.ts`.
+ * Project section of an entry (`jobs` → `/jobs`), or `undefined` for an organization entry.
+ * Used by the project selector (changing project keeps the section) and by the test of the `nav.ts` scopes.
  */
 export const projectSectionOf = (id: NavItemId): ProjectSection | undefined => PROJECT_ITEMS[id];
 
-/** Cible d'une entrée de navigation, ou `undefined` si l'écran n'existe pas encore. */
+/** Target of a navigation entry, or `undefined` if the screen does not exist yet. */
 export function navTarget(
   tenantId: string,
   projectId: string | undefined,

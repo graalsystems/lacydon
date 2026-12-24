@@ -61,22 +61,22 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
- * Le chemin complet d'un appareil (ADR 0027), sans base ni réseau : un enrôlement émis par
- * {@link EnrollmentManager}, son certificat posté par l'appareil dans un PKCS#12, l'appareil créé
- * par {@link DeviceManager}, puis son {@code PATCH} signé.
+ * The complete path of a device (ADR 0027), without database or network: an enrollment issued by
+ * {@link EnrollmentManager}, its certificate posted by the device in a PKCS#12, the device created
+ * by {@link DeviceManager}, then its signed {@code PATCH}.
  */
 class DeviceEnrollmentTest {
 
     static final Instant NOW = Instant.parse("2026-09-30T12:00:00Z");
-    /** Ce que voit l'appelant anonyme de POST /devices, quelle que soit la raison (point 5). */
+    /** What the anonymous caller of POST /devices sees, whatever the reason (item 5). */
     static final String OPAQUE = "ENROLLMENT_REFUSED Enrollment refused";
 
     private final AtomicReference<Instant> clock = new AtomicReference<>(NOW);
     private final Map<String, Enrollment> enrollments = new HashMap<>();
     private final Map<String, Device> devices = new HashMap<>();
-    /** Le locataire de chaque ligne : les dépôts simulés filtrent par locataire, comme le SQL. */
+    /** The tenant of each row: the mocked repositories filter by tenant, like the SQL. */
     private final Map<String, String> owners = new HashMap<>();
-    private Tenant autre;
+    private Tenant another;
     private Tenant tenant;
     private EnrollmentManager enrollmentManager;
     private DeviceManager deviceManager;
@@ -84,10 +84,10 @@ class DeviceEnrollmentTest {
 
     @BeforeAll
     static void provider() {
-        // Le VRAI BouncyCastle sous le nom « BC ». Un test qui a joué Liquibase avant celui-ci a fait
-        // charger tous les pilotes JDBC, dont Snowflake, qui inscrit sa copie ombrée de BouncyCastle :
-        // sans ce remplacement, ce test lisait les PKCS#12 avec elle — qui ignore le plafond
-        // d'itérations de DeviceManager (rouge selon l'ordre des tests, mesuré le 2026-10-02).
+        // The REAL BouncyCastle under the name "BC". A test that ran Liquibase before this one had all the
+        // JDBC drivers loaded, including Snowflake, which registers its shaded copy of BouncyCastle:
+        // without this replacement, this test read the PKCS#12s with it — which ignores DeviceManager's
+        // iteration cap (red depending on test order, measured on 2026-10-02).
         if (!(Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) instanceof BouncyCastleProvider)) {
             Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME);
             Security.addProvider(new BouncyCastleProvider());
@@ -137,13 +137,13 @@ class DeviceEnrollmentTest {
         when(quotas.canUpdateQuota(any(), anyString(), anyInt())).thenReturn(Mono.just(Tuples.of(true, 10, 0, 1)));
         when(quotas.incrementOrDecrementValueForQuota(any(), anyString(), anyInt())).thenReturn(Mono.just(1));
         TenantManagerInputPort tenants = Mockito.mock(TenantManagerInputPort.class);
-        this.autre = new Tenant();
-        this.autre.setId("autre");
-        this.autre.setName("Autre locataire");
-        this.autre.setMetadata(new Metadata());
+        this.another = new Tenant();
+        this.another.setId("other");
+        this.another.setName("Other tenant");
+        this.another.setMetadata(new Metadata());
         when(tenants.findTenantById(anyString())).thenAnswer(i -> switch (i.<String>getArgument(0)) {
             case "graal-admin" -> Mono.just(this.tenant);
-            case "autre" -> Mono.just(this.autre);
+            case "other" -> Mono.just(this.another);
             default -> Mono.empty();
         });
         SearchOperationAdapter search = Mockito.mock(SearchOperationAdapter.class);
@@ -162,7 +162,7 @@ class DeviceEnrollmentTest {
     }
 
     @Test
-    @DisplayName("POST /enrollments sans /tenant/admin (agent MCP, simple membre) : refusé, aucun certificat émis")
+    @DisplayName("POST /enrollments without /tenant/admin (MCP agent, plain member): refused, no certificate issued")
     @SuppressWarnings("unchecked")
     void enrollmentRequiresTenantAdmin() {
         when(this.rbac.doIfPermission(any(Tenant.class), eq(CommonActions.TENANT), eq("graal-admin"), eq(CommonActions.TENANT_ADMIN), any(Mono.class)))
@@ -171,8 +171,8 @@ class DeviceEnrollmentTest {
         enrollment.setDescription("tentative");
         assertThatThrownBy(() -> this.enrollmentManager.createEnrollment(this.tenant, enrollment).block())
                 .satisfies(e -> assertThat(refusal(e)).contains("UNAUTHORIZED"));
-        assertThat(this.enrollments).as("aucun enrôlement écrit").isEmpty();
-        assertThat(enrollment.getDeviceCertificate()).as("aucun certificat émis").isNull();
+        assertThat(this.enrollments).as("no enrollment written").isEmpty();
+        assertThat(enrollment.getDeviceCertificate()).as("no certificate issued").isNull();
     }
 
     private Enrollment enroll() {
@@ -181,7 +181,7 @@ class DeviceEnrollmentTest {
         return this.enrollmentManager.createEnrollment(this.tenant, enrollment).block();
     }
 
-    /** Ce que fait l'agent : le certificat de l'enrôlement, seul, dans un PKCS#12 au mot de passe vide. */
+    /** What the agent does: the enrollment's certificate, alone, in a PKCS#12 with an empty password. */
     static byte[] pkcs12(X509Certificate certificate) throws Exception {
         KeyStore store = KeyStore.getInstance(CryptoUtils.PKCS_12, CryptoUtils.PLATFORM_PKCS12_PROVIDER);
         store.load(null, null);
@@ -203,7 +203,7 @@ class DeviceEnrollmentTest {
     }
 
     @Test
-    @DisplayName("POST /enrollments : le certificat émis porte locataire, enrôlement, URL de l'API et une échéance ; CN <= 64")
+    @DisplayName("POST /enrollments: the issued certificate carries tenant, enrollment, API URL and an expiry; CN <= 64")
     void enrollmentCertificate() {
         Enrollment enrollment = enroll();
         X509Certificate certificate = enrollment.getDeviceCertificate();
@@ -215,7 +215,7 @@ class DeviceEnrollmentTest {
     }
 
     @Test
-    @DisplayName("sans URL configurée ni métadonnée du locataire (graal-admin) : l'extension 2.5.4.87 est omise, pas de 500")
+    @DisplayName("with no configured URL or tenant metadata (graal-admin): the 2.5.4.87 extension is omitted, no 500")
     void enrollmentWithoutEndpoint() {
         this.enrollmentManager.setDevicesApiEndpoint("");
         Enrollment enrollment = enroll();
@@ -225,7 +225,7 @@ class DeviceEnrollmentTest {
     }
 
     @Test
-    @DisplayName("POST /devices : le certificat de l'enrôlement crée l'appareil, rend sa clé privée, et ne sert qu'UNE fois")
+    @DisplayName("POST /devices: the enrollment certificate creates the device, returns its private key, and works only ONCE")
     void enrollOnce() throws Exception {
         Enrollment enrollment = enroll();
         byte[] p12 = pkcs12(enrollment.getDeviceCertificate());
@@ -235,17 +235,17 @@ class DeviceEnrollmentTest {
         assertThat(device.getPrivateKey()).isNotNull();
         assertThat(device.getPublicKey()).isNotNull();
         assertThat(device.getName()).isEqualTo("appliance atelier 3");
-        assertThat(this.enrollments).as("l'enrôlement est consommé").isEmpty();
+        assertThat(this.enrollments).as("the enrollment is consumed").isEmpty();
 
         assertThatThrownBy(() -> this.deviceManager.createDevice(part(p12)).block())
                 .satisfies(e -> assertThat(refusal(e)).isEqualTo(OPAQUE));
     }
 
     @Test
-    @DisplayName("POST /devices : certificat forgé (bonnes extensions, autre clé), enrôlement expiré, PKCS#12 illisible → 400 ENROLLMENT_REFUSED")
+    @DisplayName("POST /devices: forged certificate (right extensions, other key), expired enrollment, unreadable PKCS#12 → 400 ENROLLMENT_REFUSED")
     void refusals() throws Exception {
         Enrollment genuine = enroll();
-        // Un faux : bonnes extensions, mais émis pour un AUTRE enrôlement (autre clé racine).
+        // A fake: good extensions, but issued for ANOTHER enrollment (another root key).
         Enrollment other = enroll();
         assertThat(this.deviceManager.enrollmentViolation(this.enrollments.get(genuine.getId()), other.getDeviceCertificate(), NOW))
                 .hasValueSatisfying(r -> assertThat(r).contains("not issued for this enrollment"));
@@ -255,9 +255,9 @@ class DeviceEnrollmentTest {
                 .satisfies(e -> assertThat(refusal(e)).isEqualTo(OPAQUE));
         this.clock.set(NOW);
 
-        assertThatThrownBy(() -> this.deviceManager.createDevice(part("pas un pkcs12".getBytes())).block())
+        assertThatThrownBy(() -> this.deviceManager.createDevice(part("not a pkcs12".getBytes())).block())
                 .satisfies(e -> assertThat(refusal(e)).isEqualTo(OPAQUE));
-        assertThatThrownBy(() -> DeviceManager.readEnrollmentCertificate("pas un pkcs12".getBytes()))
+        assertThatThrownBy(() -> DeviceManager.readEnrollmentCertificate("not a pkcs12".getBytes()))
                 .satisfies(e -> assertThat(refusal(e)).contains("PKCS#12"));
         assertThatThrownBy(() -> this.deviceManager.createDevice(Flux.empty()).block())
                 .satisfies(e -> assertThat(refusal(e)).contains("ENROLLMENT_REFUSED"));
@@ -287,14 +287,14 @@ class DeviceEnrollmentTest {
     static final String KUBECONFIG = """
             apiVersion: v1
             kind: Config
-            clusters: [{name: appareil, cluster: {server: "https://10.75.0.2:6443", certificate-authority-data: Zm9v}}]
-            users: [{name: graal, user: {token: jeton-de-test}}]
-            contexts: [{name: appareil, context: {cluster: appareil, user: graal, namespace: graal-run}}]
-            current-context: appareil
+            clusters: [{name: device, cluster: {server: "https://10.75.0.2:6443", certificate-authority-data: Zm9v}}]
+            users: [{name: graal, user: {token: test-token}}]
+            contexts: [{name: device, context: {cluster: device, user: graal, namespace: graal-run}}]
+            current-context: device
             """;
 
     @Test
-    @DisplayName("PATCH signé par l'appareil : pose son kubeconfig ; un /id patché ne réécrit pas un AUTRE appareil")
+    @DisplayName("PATCH signed by the device: sets its kubeconfig; a patched /id does not overwrite ANOTHER device")
     void signedPatchSetsKubeconfigAndCannotRetargetAnotherDevice() throws Exception {
         Device device = enrolledDevice();
         PrivateKey privateKey = device.getPrivateKey();
@@ -302,7 +302,7 @@ class DeviceEnrollmentTest {
         java.security.KeyPair keys = new java.security.KeyPair(device.getPublicKey(), privateKey);
 
         Device patched = copy(device);
-        patched.setId("un-autre-appareil");
+        patched.setId("another-device");
         patched.setTarget(kubeconfigTarget(KUBECONFIG));
         SignatureAuthenticationToken token = DeviceRequestVerifierTest.signed(keys, "PATCH", "/api/v1/devices/" + device.getId(),
                 NOW, "nonce-patch-000000000001", DeviceRequestVerifierTest.BODY_SHA);
@@ -311,10 +311,10 @@ class DeviceEnrollmentTest {
                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(token)).block();
         assertThat(saved.getId()).isEqualTo(device.getId());
         assertThat(saved.getPublicKey()).isEqualTo(device.getPublicKey());
-        assertThat(this.devices).doesNotContainKey("un-autre-appareil");
+        assertThat(this.devices).doesNotContainKey("another-device");
         assertThat(((KubernetesTarget) this.devices.get(device.getId()).getTarget()).getKubeconfig()).startsWith("base64:");
 
-        // Rejouée telle quelle : refusée.
+        // Replayed as is: refused.
         SignatureAuthenticationToken replay = new SignatureAuthenticationToken(token.getSignature(), token.getMethod(), token.getPath(),
                 token.getTenant(), token.getDate(), token.getNonce(), token.getContentSha256());
         assertThatThrownBy(() -> this.deviceManager.updateDevice(this.tenant, device, copy(device))
@@ -323,7 +323,7 @@ class DeviceEnrollmentTest {
     }
 
     @Test
-    @DisplayName("cible d'un appareil : kubeconfig seulement — ni in-cluster, ni exec-plugin ; un humain non admin ne la change pas (403)")
+    @DisplayName("target of a device: kubeconfig only — neither in-cluster nor exec-plugin; a non-admin human does not change it (403)")
     void deviceTargetRules() throws Exception {
         KubernetesTarget inCluster = new KubernetesTarget();
         inCluster.setMode("in-cluster");
@@ -335,33 +335,33 @@ class DeviceEnrollmentTest {
         Device device = enrolledDevice();
         Device patched = copy(device);
         patched.setTarget(kubeconfigTarget(KUBECONFIG));
-        // Sans signature (un utilisateur avec DEVICE_EDIT, pas administrateur de la plateforme).
+        // Without a signature (a user with DEVICE_EDIT, not platform administrator).
         assertThatThrownBy(() -> this.deviceManager.updateDevice(this.tenant, device, patched).block())
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining(DeviceManager.KUBECONFIG_PLATFORM_ADMIN_ONLY);
-        // Un changement de nom, lui, passe sous DEVICE_EDIT.
+        // A name change, for its part, passes under DEVICE_EDIT.
         Device renamed = copy(device);
-        renamed.setName("nouveau nom");
-        assertThat(this.deviceManager.updateDevice(this.tenant, device, renamed).block().getName()).isEqualTo("nouveau nom");
+        renamed.setName("new name");
+        assertThat(this.deviceManager.updateDevice(this.tenant, device, renamed).block().getName()).isEqualTo("new name");
     }
 
     @Test
-    @DisplayName("un run ne part pas vers un appareil sans kubeconfig (400 DEVICE_NOT_READY) ni inconnu (DEVICE_NOT_FOUND)")
+    @DisplayName("a run does not go to a device without a kubeconfig (400 DEVICE_NOT_READY) or an unknown one (DEVICE_NOT_FOUND)")
     void runNeedsADeviceWithATarget() throws Exception {
         Device device = enrolledDevice();
-        DeviceApiserverPolicy ouverte = new DeviceApiserverPolicy("10.75.0.0/24", "10.42.0.0/16");
-        assertThatThrownBy(() -> JobManager.deviceReadyForRun(Mono.just(device), device.getId(), ouverte).block())
+        DeviceApiserverPolicy opened = new DeviceApiserverPolicy("10.75.0.0/24", "10.42.0.0/16");
+        assertThatThrownBy(() -> JobManager.deviceReadyForRun(Mono.just(device), device.getId(), opened).block())
                 .satisfies(e -> assertThat(refusal(e)).contains("DEVICE_NOT_READY"));
-        assertThatThrownBy(() -> JobManager.deviceReadyForRun(Mono.empty(), "inconnu", ouverte).block())
+        assertThatThrownBy(() -> JobManager.deviceReadyForRun(Mono.empty(), "unknown", opened).block())
                 .satisfies(e -> assertThat(refusal(e)).contains("DEVICE_NOT_FOUND"));
         device.setTarget(kubeconfigTarget(KUBECONFIG));
-        // Revue N4 : sans politique, le run est refusé (plus jamais « pas de politique = pas de contrôle »).
+        // Review N4: without a policy, the run is refused (never again "no policy = no check").
         assertThatThrownBy(() -> JobManager.deviceReadyForRun(Mono.just(device), device.getId(), null).block())
                 .satisfies(e -> assertThat(refusal(e)).contains("INVALID_DEVICE_TARGET").contains("no device apiserver policy"));
-        assertThat(JobManager.deviceReadyForRun(Mono.just(device), device.getId(), ouverte).block()).isSameAs(device);
-        // La liste blanche est relue AU LANCEMENT : vidée depuis l'écriture, le run est refusé.
-        DeviceApiserverPolicy fermee = new DeviceApiserverPolicy("", "10.42.0.0/16");
-        assertThatThrownBy(() -> JobManager.deviceReadyForRun(Mono.just(device), device.getId(), fermee).block())
+        assertThat(JobManager.deviceReadyForRun(Mono.just(device), device.getId(), opened).block()).isSameAs(device);
+        // The allowlist is read again AT LAUNCH: emptied since the write, the run is refused.
+        DeviceApiserverPolicy closedPolicy = new DeviceApiserverPolicy("", "10.42.0.0/16");
+        assertThatThrownBy(() -> JobManager.deviceReadyForRun(Mono.just(device), device.getId(), closedPolicy).block())
                 .satisfies(e -> assertThat(refusal(e)).contains("INVALID_DEVICE_TARGET").contains("allowed-apiserver-cidrs"));
         assertThat(JobManager.deviceReadyForRun(Mono.just(device), device.getId(),
                 new DeviceApiserverPolicy("10.75.0.0/24", "10.42.0.0/16")).block()).isSameAs(device);
@@ -377,7 +377,7 @@ class DeviceEnrollmentTest {
     }
 
     @Test
-    @DisplayName("ADR 0025 « cluster externe » : identité seulement vers un device trusted ; clés RGW (fichier, low-code) jamais vers un device")
+    @DisplayName("ADR 0025 'external cluster': identity only to a trusted device; RGW keys (file, low-code) never to a device")
     void whatARunMayCarryToADevice() {
         Device device = new Device();
         device.setId("d1");
@@ -392,26 +392,26 @@ class DeviceEnrollmentTest {
         assertThat(JobManager.deviceRunViolation(device, job(null, new graal.systems.system.LowCodeOptions())))
                 .hasValueSatisfying(e -> assertThat(refusal(e)).contains("DEVICE_S3_UNSUPPORTED"));
 
-        // Revue de contrôle, point 3 : mot de passe d'entrepôt (migration) et identifiants de registre.
+        // Control review, item 3: warehouse password (migration) and registry credentials.
         assertThat(JobManager.deviceRunViolation(device, job(null, new graal.systems.system.DatabaseMigrationOptions())))
                 .hasValueSatisfying(e -> assertThat(refusal(e)).contains("DEVICE_NOT_TRUSTED"));
-        graal.systems.system.DockerOptions avecRegistre = new graal.systems.system.DockerOptions();
-        avecRegistre.setCredentials("secret-registre");
-        assertThat(JobManager.deviceRunViolation(device, job(null, avecRegistre)))
+        graal.systems.system.DockerOptions withRegistry = new graal.systems.system.DockerOptions();
+        withRegistry.setCredentials("secret-registry");
+        assertThat(JobManager.deviceRunViolation(device, job(null, withRegistry)))
                 .hasValueSatisfying(e -> assertThat(refusal(e)).contains("DEVICE_NOT_TRUSTED"));
         assertThat(JobManager.deviceRunViolation(device, job(null, new graal.systems.system.DockerOptions()))).isEmpty();
 
         device.setTrusted(true);
         assertThat(JobManager.deviceRunViolation(device, job("ident", new graal.systems.system.BashOptions()))).isEmpty();
         assertThat(JobManager.deviceRunViolation(device, job(null, new graal.systems.system.DatabaseMigrationOptions()))).isEmpty();
-        assertThat(JobManager.deviceRunViolation(device, job(null, avecRegistre))).isEmpty();
+        assertThat(JobManager.deviceRunViolation(device, job(null, withRegistry))).isEmpty();
         assertThat(JobManager.deviceRunViolation(device, job("ident", new graal.systems.system.BashOptions(), file)))
-                .as("même fiable, un device ne reçoit pas les clés RGW du locataire")
+                .as("even when trusted, a device does not receive the tenant's RGW keys")
                 .hasValueSatisfying(e -> assertThat(refusal(e)).contains("DEVICE_S3_UNSUPPORTED"));
     }
 
     @Test
-    @DisplayName("trusted : un device enrôlé naît non fiable ; ni lui (signature) ni un non-admin ne se déclarent fiables ; l'admin plateforme oui")
+    @DisplayName("trusted: an enrolled device starts untrusted; neither it (signature) nor a non-admin declares itself trusted; the platform admin does")
     void onlyThePlatformAdminTrustsADevice() throws Exception {
         Device device = enrolledDevice();
         assertThat(device.isTrusted()).isFalse();
@@ -437,7 +437,7 @@ class DeviceEnrollmentTest {
         assertThat(this.deviceManager.updateDevice(this.tenant, device, byAdmin).block().isTrusted()).isTrue();
     }
 
-    /** Un PKCS#12 « legacy » (3DES, comme `openssl -legacy`) au nombre d'itérations choisi, mot de passe vide. */
+    /** A "legacy" PKCS#12 (3DES, like `openssl -legacy`) with the chosen number of iterations, empty password. */
     static byte[] legacyPkcs12(X509Certificate certificate, int iterations) throws Exception {
         org.bouncycastle.pkcs.jcajce.JcaPKCS12SafeBagBuilder bag = new org.bouncycastle.pkcs.jcajce.JcaPKCS12SafeBagBuilder(certificate);
         bag.addBagAttribute(org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers.pkcs_9_at_friendlyName,
@@ -452,35 +452,35 @@ class DeviceEnrollmentTest {
     }
 
     @Test
-    @DisplayName("route publique : un PKCS#12 à 200 000 itérations est refusé (plafond BouncyCastle) ; le même à 2 048 passe")
+    @DisplayName("public route: a PKCS#12 with 200,000 iterations is refused (BouncyCastle cap); the same one with 2,048 passes")
     void pkcs12IterationCountIsBounded() throws Exception {
         assertThat(System.getProperty(DeviceManager.PKCS12_MAX_ITERATIONS_PROPERTY)).isEqualTo(DeviceManager.PKCS12_MAX_ITERATIONS);
         X509Certificate certificate = enroll().getDeviceCertificate();
         assertThat(DeviceManager.readEnrollmentCertificate(legacyPkcs12(certificate, 2048))).isEqualTo(certificate);
-        byte[] lourd = legacyPkcs12(certificate, 200_000);
-        assertThatThrownBy(() -> DeviceManager.readEnrollmentCertificate(lourd))
+        byte[] heavyKeystore = legacyPkcs12(certificate, 200_000);
+        assertThatThrownBy(() -> DeviceManager.readEnrollmentCertificate(heavyKeystore))
                 .satisfies(e -> assertThat(refusal(e)).contains("ENROLLMENT_REFUSED"));
     }
 
     @Test
-    @DisplayName("route publique : la signature de l'enrôlement est vérifiée AVANT le quota (un faux n'apprend rien du quota)")
+    @DisplayName("public route: the enrollment signature is verified BEFORE the quota (a forgery learns nothing about the quota)")
     void signatureBeforeQuota() throws Exception {
         Enrollment genuine = enroll();
         Enrollment other = enroll();
-        // Le certificat de « other » présenté contre l'enrôlement de « genuine » : refus de signature.
+        // The certificate of "other" presented against the enrollment of "genuine": signature refusal.
         this.enrollments.get(genuine.getId()).setPlatformPublicKey(other.getPlatformPublicKey());
         this.enrollments.remove(other.getId());
         QuotaManagerInputPort quotas = Mockito.mock(QuotaManagerInputPort.class);
         when(quotas.canUpdateQuota(any(), anyString(), anyInt())).thenReturn(Mono.just(Tuples.of(false, 0, 0, 1)));
         org.springframework.test.util.ReflectionTestUtils.setField(this.deviceManager, "quotaManagerInputPort", quotas);
 
-        // Vrai certificat de genuine, clé publique d'enrôlement remplacée : signature fausse.
+        // Real certificate of genuine, enrollment public key replaced: wrong signature.
         assertThatThrownBy(() -> this.deviceManager.createDevice(part(pkcs12(genuine.getDeviceCertificate()))).block())
                 .satisfies(e -> assertThat(refusal(e)).contains("ENROLLMENT_REFUSED").doesNotContain("QUOTA"));
         Mockito.verifyNoInteractions(quotas);
     }
 
-    /** Un VRAI certificat auto-signé (pas un enrôlement) portant les extensions choisies. */
+    /** A REAL self-signed certificate (not an enrollment) carrying the chosen extensions. */
     static X509Certificate selfSigned(String tenantId, String enrollmentId) throws Exception {
         java.security.KeyPair keys = CryptoUtils.getKeyPairGenerator(new java.security.SecureRandom()).generateKeyPair();
         org.bouncycastle.asn1.x500.X500Name name = new org.bouncycastle.asn1.x500.X500Name("O=GraalSystems,CN=forge");
@@ -494,55 +494,55 @@ class DeviceEnrollmentTest {
     }
 
     @Test
-    @DisplayName("revue point 14 : certificat AUTO-SIGNÉ aux extensions arbitraires (bon locataire, vrai enrôlement) → refusé, enrôlement intact")
+    @DisplayName("review point 14: SELF-SIGNED certificate with arbitrary extensions (right tenant, real enrollment) → refused, enrollment intact")
     void selfSignedCertificateWithArbitraryExtensions() throws Exception {
         Enrollment genuine = enroll();
         assertThatThrownBy(() -> this.deviceManager.createDevice(part(pkcs12(selfSigned("graal-admin", genuine.getId())))).block())
                 .satisfies(e -> assertThat(refusal(e)).contains("ENROLLMENT_REFUSED"));
-        assertThat(this.enrollments).as("un faux ne consomme pas l'enrôlement").containsKey(genuine.getId());
+        assertThat(this.enrollments).as("a forgery does not consume the enrollment").containsKey(genuine.getId());
         assertThat(this.devices).isEmpty();
     }
 
     @Test
-    @DisplayName("revue point 14 : mauvais locataire — l'enrôlement de B présenté au nom de A, ou un certificat qui prétend B : refusés")
+    @DisplayName("review point 14: wrong tenant — B's enrollment presented in A's name, or a certificate that claims B: refused")
     void wrongTenant() throws Exception {
-        Enrollment deB = this.enrollmentManager.createEnrollment(this.autre, new Enrollment()).block();
-        // Un certificat qui annonce le locataire A avec l'enrôlement de B : introuvable chez A.
+        Enrollment deB = this.enrollmentManager.createEnrollment(this.another, new Enrollment()).block();
+        // A certificate that announces tenant A with B's enrollment: not found at A.
         assertThatThrownBy(() -> this.deviceManager.createDevice(part(pkcs12(selfSigned("graal-admin", deB.getId())))).block())
                 .satisfies(e -> assertThat(refusal(e)).contains("ENROLLMENT_REFUSED"));
-        // Un certificat qui annonce B et son enrôlement, mais n'en vient pas : signature refusée.
-        assertThatThrownBy(() -> this.deviceManager.createDevice(part(pkcs12(selfSigned("autre", deB.getId())))).block())
+        // A certificate that announces B and its enrollment, but does not come from it: signature refused.
+        assertThatThrownBy(() -> this.deviceManager.createDevice(part(pkcs12(selfSigned("other", deB.getId())))).block())
                 .satisfies(e -> assertThat(refusal(e)).contains("ENROLLMENT_REFUSED"));
         assertThat(this.devices).isEmpty();
 
-        // Un device de A, une requête dûment signée par lui mais présentée sous X-Tenant B : il n'existe pas chez B.
+        // A device of A, a request duly signed by it but presented under X-Tenant B: it does not exist at B.
         Device device = enrolledDevice();
         java.security.KeyPair keys = new java.security.KeyPair(device.getPublicKey(), device.getPrivateKey());
-        SignatureAuthenticationToken sousB = DeviceRequestVerifierTest.signed(keys, "GET", "/api/v1/devices/" + device.getId(),
+        SignatureAuthenticationToken underB = DeviceRequestVerifierTest.signed(keys, "GET", "/api/v1/devices/" + device.getId(),
                 NOW, "nonce-tenant-0000000001", SignatureAuthenticationToken.EMPTY_BODY_SHA256);
-        assertThat(this.deviceManager.findDeviceById(this.autre, device.getId())
-                .contextWrite(ReactiveSecurityContextHolder.withAuthentication(sousB)).blockOptional()).isEmpty();
+        assertThat(this.deviceManager.findDeviceById(this.another, device.getId())
+                .contextWrite(ReactiveSecurityContextHolder.withAuthentication(underB)).blockOptional()).isEmpty();
     }
 
     @Test
-    @DisplayName("revue point 6 : enrôlement consommé par une requête concurrente entre la lecture et la création → refusé, aucun device")
+    @DisplayName("review point 6: enrollment consumed by a concurrent request between the read and the creation → refused, no device")
     void concurrentConsumption() throws Exception {
         Enrollment enrollment = enroll();
         byte[] p12 = pkcs12(enrollment.getDeviceCertificate());
         EnrollmentRepositoryAdapter repository = (EnrollmentRepositoryAdapter) org.springframework.test.util.ReflectionTestUtils
                 .getField(this.deviceManager, "enrollmentRepositoryAdapter");
-        // L'autre requête a gagné : la lecture voit encore l'enrôlement, la suppression ne rend rien.
+        // The other request won: the read still sees the enrollment, the deletion returns nothing.
         when(repository.consumeEnrollment(any(), eq(enrollment.getId()))).thenReturn(Mono.just(false));
         assertThatThrownBy(() -> this.deviceManager.createDevice(part(p12)).block())
                 .satisfies(e -> assertThat(refusal(e)).isEqualTo(OPAQUE));
         assertThat(this.devices).isEmpty();
     }
 
-    static final String KUBECONFIG_AUTRE_JETON = KUBECONFIG.replace("jeton-de-test", "jeton-renouvele");
-    static final String KUBECONFIG_AUTRE_CLUSTER = KUBECONFIG.replace("10.75.0.2", "10.75.0.9");
+    static final String KUBECONFIG_OTHER_TOKEN = KUBECONFIG.replace("test-token", "token-renouvele");
+    static final String KUBECONFIG_OTHER_CLUSTER = KUBECONFIG.replace("10.75.0.2", "10.75.0.9");
 
     @Test
-    @DisplayName("revue N3 : un device fiable qui désigne par PATCH signé un AUTRE cluster perd sa confiance ; un renouvellement de jeton la garde")
+    @DisplayName("N3 review: a trusted device that designates ANOTHER cluster through a signed PATCH loses its trust; a token renewal keeps it")
     void trustFollowsTheCluster() throws Exception {
         Device device = enrolledDevice();
         java.security.KeyPair keys = new java.security.KeyPair(device.getPublicKey(), device.getPrivateKey());
@@ -551,32 +551,32 @@ class DeviceEnrollmentTest {
         device.setTrusted(true);
         this.devices.put(device.getId(), device);
 
-        Device renouvele = copy(device);
-        renouvele.setTarget(kubeconfigTarget(KUBECONFIG_AUTRE_JETON));
+        Device renewed = copy(device);
+        renewed.setTarget(kubeconfigTarget(KUBECONFIG_OTHER_TOKEN));
         SignatureAuthenticationToken t1 = DeviceRequestVerifierTest.signed(keys, "PATCH", "/api/v1/devices/" + device.getId(),
                 NOW, "nonce-n3-0000000000001", DeviceRequestVerifierTest.BODY_SHA);
-        Device apres1 = this.deviceManager.updateDevice(this.tenant, device, renouvele)
+        Device after1 = this.deviceManager.updateDevice(this.tenant, device, renewed)
                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(t1)).block();
-        assertThat(apres1.isTrusted()).as("même cluster, jeton renouvelé : la confiance reste").isTrue();
+        assertThat(after1.isTrusted()).as("same cluster, renewed token: trust remains").isTrue();
 
-        Device ailleurs = copy(apres1);
-        ailleurs.setTarget(kubeconfigTarget(KUBECONFIG_AUTRE_CLUSTER));
+        Device elsewhere = copy(after1);
+        elsewhere.setTarget(kubeconfigTarget(KUBECONFIG_OTHER_CLUSTER));
         SignatureAuthenticationToken t2 = DeviceRequestVerifierTest.signed(keys, "PATCH", "/api/v1/devices/" + device.getId(),
                 NOW, "nonce-n3-0000000000002", DeviceRequestVerifierTest.BODY_SHA);
-        Device apres2 = this.deviceManager.updateDevice(this.tenant, apres1, ailleurs)
+        Device after2 = this.deviceManager.updateDevice(this.tenant, after1, elsewhere)
                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(t2)).block();
-        assertThat(apres2.isTrusted()).as("autre cluster : la confiance tombe").isFalse();
+        assertThat(after2.isTrusted()).as("other cluster: trust is dropped").isFalse();
     }
 
     @Test
-    @DisplayName("revue N5 : un humain SANS DEVICE_EDIT est refusé par le RBAC avant tout contrôle de cible")
+    @DisplayName("N5 review: a human WITHOUT DEVICE_EDIT is refused by RBAC before any target check")
     @SuppressWarnings("unchecked")
     void rbacBeforeTargetCheck() throws Exception {
         Device device = enrolledDevice();
         when(this.rbac.doIfPermission(any(Tenant.class), eq(CommonActions.DEVICE), eq(device.getId()), eq(CommonActions.DEVICE_EDIT), any(Mono.class)))
                 .thenReturn(Mono.error(StandardErrorCodes.UNAUTHORIZED.wrapAsException()));
         Device patched = copy(device);
-        // Une cible invalide : sans RBAC d'abord, l'appelant apprendrait pourquoi elle l'est.
+        // An invalid target: without RBAC first, the caller would learn why it is.
         patched.setTarget(kubeconfigTarget("users: [{name: x, user: {exec: {command: id}}}]"));
         assertThatThrownBy(() -> this.deviceManager.updateDevice(this.tenant, device, patched).block())
                 .satisfies(e -> assertThat(refusal(e)).contains("UNAUTHORIZED").doesNotContain("exec"));

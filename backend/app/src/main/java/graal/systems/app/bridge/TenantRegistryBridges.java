@@ -16,50 +16,50 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Le registre des locataires, lu EN MEMOIRE.
+ * The tenant registry, read IN MEMORY.
  *
- * <h2>La recursion que ceci supprime</h2>
- * <p>Huit modules declarent chacun leur propre interface {@code TenantRegistryAdapter}, et les
- * huit n'avaient qu'une implementation : un appel HTTP {@code GET /api/v1/tenants/&lt;id&gt;} vers
- * le service {@code tenant-api} voisin. En monolithe, ce voisin, c'est soi-meme.</p>
+ * <h2>The recursion this removes</h2>
+ * <p>Eight modules each declare their own {@code TenantRegistryAdapter} interface, and the
+ * eight had only one implementation: an HTTP call {@code GET /api/v1/tenants/&lt;id&gt;} to
+ * the neighboring {@code tenant-api} service. In a monolith, that neighbor is oneself.</p>
  *
- * <p>Or la chaine de securite resout le locataire du jeton par
- * {@code TenantManagerInputPort::findTenantById} — donc par cet adaptateur — sur CHAQUE requete
- * authentifiee. Le resultat, mesure le 2026-09-25 en demarrant l'image contre un vrai Keycloak :</p>
+ * <p>Now the security chain resolves the token's tenant through
+ * {@code TenantManagerInputPort::findTenantById} — hence through this adapter — on EVERY authenticated
+ * request. The result, measured on 2026-09-25 by starting the image against a real Keycloak:</p>
  * <pre>
- *   GET /api/v1/tenants            (jeton platform-admin valide)
- *     -&gt; chaine de securite -&gt; Feign GET /api/v1/tenants/graal-admin  (sur soi-meme)
- *        -&gt; chaine de securite -&gt; Feign GET /api/v1/tenants/graal-admin
- *           -&gt; ... jusqu'a epuisement des connexions
- *   "GET /api/v1/tenants" 500 en 60451 ms   (Read timed out)
+ *   GET /api/v1/tenants            (valid platform-admin token)
+ *     -&gt; security chain -&gt; Feign GET /api/v1/tenants/graal-admin  (on itself)
+ *        -&gt; security chain -&gt; Feign GET /api/v1/tenants/graal-admin
+ *           -&gt; ... until connections are exhausted
+ *   "GET /api/v1/tenants" 500 in 60451 ms   (Read timed out)
  * </pre>
- * <p>Avant que les intercepteurs OIDC des clients Feign ne soient branches, l'appel interne
- * partait SANS jeton : il echouait en 401 des le premier tour. La recursion etait donc masquee
- * par une autre panne, et le symptome visible etait un 500 immediat au lieu d'un 500 a 60 s.
- * Dans les deux cas : <strong>aucune requete authentifiee ne pouvait aboutir</strong>.</p>
+ * <p>Before the OIDC interceptors of the Feign clients were plugged in, the internal call
+ * went out WITHOUT a token: it failed with 401 on the first round. The recursion was therefore hidden
+ * by another failure, and the visible symptom was an immediate 500 instead of a 500 after 60 s.
+ * In both cases: <strong>no authenticated request could succeed</strong>.</p>
  *
- * <h2>Ce que fait ce fichier</h2>
- * <p>Les huit extensions {@code remote-tenant-registry} ont d'abord ete coupees par drapeau, puis
- * supprimees avec leurs drapeaux (chantier C3, 2026-09-27). Les huit ponts ci-dessous sont
- * desormais la seule implementation de ces ports : ils delèguent a l'adaptateur R2DBC du module
- * {@code tenant} — la source de verite, celle qui lit vraiment la table {@code s_tenant.tenant}.
- * Un appel en memoire, sans jeton a se presenter a soi-meme, sans aller-retour reseau.</p>
+ * <h2>What this file does</h2>
+ * <p>The eight {@code remote-tenant-registry} extensions were first switched off by flag, then
+ * removed along with their flags (workstream C3, 2026-09-27). The eight bridges below are
+ * now the only implementation of these ports: they delegate to the R2DBC adapter of the {@code tenant}
+ * module — the source of truth, the one that really reads the {@code s_tenant.tenant} table.
+ * An in-memory call, without a token to present to oneself, without a network round trip.</p>
  *
- * <p>C'etait la premiere tranche de l'etape S6 du plan (remplacer les 57 clients Feign par des
- * ponts in-process), faite en premier parce que c'etait la seule sur le chemin de TOUTES les
- * requetes. Le chantier C6 (2026-09-27) a fait le reste : {@link IamBridges},
+ * <p>It was the first slice of step S6 of the plan (replacing the 57 Feign clients with
+ * in-process bridges), done first because it was the only one on the path of ALL
+ * requests. Workstream C6 (2026-09-27) did the rest: {@link IamBridges},
  * {@link NotificationBridges}, {@link BillingBridges}, {@link MetaBridges}, {@link FirewallBridges}.</p>
  *
- * <h2>Un ecart de comportement, assume</h2>
- * <p>L'adaptateur distant traduisait un 4xx en {@code TENANT_NOT_FOUND}. L'adaptateur R2DBC rend
- * un {@code Mono} vide. Pour un locataire inconnu sur une route authentifiee, la reponse passe
- * donc de 500 a 401 — ce qui est a la fois plus juste et moins bavard : l'API ne dit plus a un
- * porteur de jeton si un identifiant de locataire existe.</p>
+ * <h2>One accepted difference in behavior</h2>
+ * <p>The remote adapter translated a 4xx into {@code TENANT_NOT_FOUND}. The R2DBC adapter returns
+ * an empty {@code Mono}. For an unknown tenant on an authenticated route, the response therefore goes
+ * from 500 to 401 — which is both more correct and less talkative: the API no longer tells a
+ * token bearer whether a tenant identifier exists.</p>
  */
 @Configuration(proxyBeanMethods = false)
 public class TenantRegistryBridges {
 
-    /** Le registre qui lit la base. Tous les ponts ci-dessous lui delèguent. */
+    /** The registry that reads the database. All the bridges below delegate to it. */
     private final graal.systems.tenant.adapter.TenantRegistryAdapter source;
 
     public TenantRegistryBridges(graal.systems.tenant.adapter.TenantRegistryAdapter source) {
@@ -171,13 +171,13 @@ public class TenantRegistryBridges {
         };
     }
 
-    /** Le contexte ai (ADR 0080) : lecture seule, comme les autres. */
+    /** The ai context (ADR 0080): read-only, like the others. */
     @Bean
     public graal.systems.ai.adapter.TenantRegistryAdapter aiTenantRegistryBridge() {
         return source::findTenantById;
     }
 
-    /** Seul des huit a porter {@code createTenant} : le support cree un locataire a l'inscription. */
+    /** The only one of the eight that carries {@code createTenant}: support creates a tenant at sign-up. */
     @Bean
     public graal.systems.support.adapter.TenantRegistryAdapter supportTenantRegistryBridge() {
         return new graal.systems.support.adapter.TenantRegistryAdapter() {

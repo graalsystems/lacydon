@@ -32,13 +32,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Revue de contrôle du 2026-09-30 (fix/lowcode-definition-2), points 1 et 2 : ce qu'un PATCH de bucket
- * ne peut plus faire. Un droit {@code /bucket/edit} ne suffit ni à réécrire les identifiants de secrets
- * d'un bucket (point 1), ni à désigner le projet qui reçoit ses clés (point 2).
+ * Control review of 2026-09-30 (fix/lowcode-definition-2), items 1 and 2: what a bucket PATCH
+ * can no longer do. A {@code /bucket/edit} permission is enough neither to rewrite a bucket's secret ids
+ * (item 1), nor to designate the project that receives its keys (item 2).
  */
 class BucketManagerSecurityTest {
 
-    private static final String PROJECT = "projet-cible";
+    private static final String PROJECT = "project-target";
 
     private final Tenant tenant = new Tenant();
     private BucketManager manager;
@@ -56,12 +56,12 @@ class BucketManagerSecurityTest {
         this.manager = (BucketManager) constructor.newInstance(arguments);
         this.repository = find(arguments, BucketRepositoryAdapter.class);
         this.rbac = find(arguments, RbacService.class);
-        // Droit sur le BUCKET accordé ; droit /project/edit sur le projet visé REFUSÉ.
+        // Permission on the BUCKET granted; /project/edit permission on the targeted project REFUSED.
         Mockito.when(this.rbac.doIfPermission(ArgumentMatchers.any(), ArgumentMatchers.eq("bucket"), ArgumentMatchers.anyString(),
                 ArgumentMatchers.anyString(), ArgumentMatchers.<Mono<Object>>any())).thenAnswer(a -> a.getArgument(4));
         Mockito.when(this.rbac.doIfPermission(ArgumentMatchers.any(), ArgumentMatchers.eq("project"), ArgumentMatchers.anyString(),
-                ArgumentMatchers.anyString(), ArgumentMatchers.<Mono<Object>>any())).thenReturn(Mono.error(new IllegalStateException("/project/edit refusé")));
-        // ADR 0096 : le droit de CRÉER (locataire, ou projet rattaché) accordé ; le rattachement reste refusé.
+                ArgumentMatchers.anyString(), ArgumentMatchers.<Mono<Object>>any())).thenReturn(Mono.error(new IllegalStateException("/project/edit refused")));
+        // ADR 0096: the right to CREATE (tenant, or attached project) granted; the attachment remains refused.
         Mockito.when(this.rbac.doIfAnyPermissions(ArgumentMatchers.any(), ArgumentMatchers.anyList(), ArgumentMatchers.<Mono<Object>>any()))
                 .thenAnswer(a -> a.getArgument(2));
         Mockito.when(this.repository.updateBucket(ArgumentMatchers.any(), ArgumentMatchers.any())).thenAnswer(a -> Mono.just(a.getArgument(1)));
@@ -69,10 +69,10 @@ class BucketManagerSecurityTest {
     }
 
     @Test
-    @DisplayName("point 1 : un PATCH qui réécrit uri.access_key (l'identifiant d'un secret) → 400 BUCKET_IMMUTABLE, rien n'est écrit")
+    @DisplayName("point 1: a PATCH that rewrites uri.access_key (the identifier of a secret) → 400 BUCKET_IMMUTABLE, nothing is written")
     void accessKeyCannotBeRewritten() {
         Bucket before = bucket("secret-a", "secret-b", "http://rgw", Map.of());
-        Bucket after = bucket("secret-d-un-autre-bucket", "secret-b", "http://rgw", Map.of());
+        Bucket after = bucket("secret-of-another-bucket", "secret-b", "http://rgw", Map.of());
 
         assertThatThrownBy(() -> this.manager.updateBucket(this.tenant, before, after).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("BUCKET_IMMUTABLE");
@@ -80,19 +80,19 @@ class BucketManagerSecurityTest {
     }
 
     @Test
-    @DisplayName("point 1 : ni uri.secret_key, ni uri.path ne changent")
+    @DisplayName("point 1: neither uri.secret_key nor uri.path change")
     void secretKeyAndPathCannotBeRewritten() {
         Bucket before = bucket("secret-a", "secret-b", "http://rgw", Map.of());
         assertThatThrownBy(() -> this.manager.updateBucket(this.tenant, before, bucket("secret-a", "secret-x", "http://rgw", Map.of())).block())
                 .hasMessageContaining("BUCKET_IMMUTABLE");
         Bucket otherPath = bucket("secret-a", "secret-b", "http://rgw", Map.of());
-        otherPath.getUri().setPath("s3://un-autre");
+        otherPath.getUri().setPath("s3://another");
         assertThatThrownBy(() -> this.manager.updateBucket(this.tenant, before, otherPath).block())
                 .hasMessageContaining("BUCKET_IMMUTABLE");
     }
 
     @Test
-    @DisplayName("bucket managé : l'infrastructure qui le porte ne change pas par PATCH (sa suppression y viserait un bucket homonyme) ; ses quotas, si")
+    @DisplayName("managed bucket: the infrastructure that carries it does not change by PATCH (its deletion would target a bucket of the same name there); its quotas do")
     void managedBucketInfrastructureCannotBeRewritten() {
         Bucket before = managed("infra-a", 100);
         assertThatThrownBy(() -> this.manager.updateBucket(this.tenant, before, managed("infra-b", 100)).block())
@@ -118,16 +118,16 @@ class BucketManagerSecurityTest {
     }
 
     @Test
-    @DisplayName("l'endpoint reste modifiable (le seed le répare), avec le seul droit sur le bucket")
+    @DisplayName("the endpoint remains modifiable (the seed repairs it), with the permission on the bucket only")
     void endpointCanStillChange() {
-        Bucket before = bucket("secret-a", "secret-b", "http://ancien", Map.of());
-        Bucket after = bucket("secret-a", "secret-b", "http://nouveau", Map.of());
+        Bucket before = bucket("secret-a", "secret-b", "http://old", Map.of());
+        Bucket after = bucket("secret-a", "secret-b", "http://new", Map.of());
 
         assertThat(this.manager.updateBucket(this.tenant, before, after).block()).isSameAs(after);
     }
 
     @Test
-    @DisplayName("point 2 : poser le label de projet par PATCH exige /project/edit sur ce projet → refusé, rien n'est écrit")
+    @DisplayName("point 2: setting the project label through PATCH requires /project/edit on that project → refused, nothing is written")
     void projectLabelNeedsProjectEditOnUpdate() {
         Bucket before = bucket("secret-a", "secret-b", "http://rgw", Map.of());
         Bucket after = bucket("secret-a", "secret-b", "http://rgw", Map.of(LowCodeCredentials.PROJECT_LABEL, PROJECT));
@@ -139,16 +139,16 @@ class BucketManagerSecurityTest {
     }
 
     @Test
-    @DisplayName("point 2 : un label de projet inchangé ne redemande rien")
+    @DisplayName("point 2: an unchanged project label asks for nothing again")
     void unchangedProjectLabelIsFree() {
         Map<String, String> labels = Map.of(LowCodeCredentials.PROJECT_LABEL, PROJECT);
-        Bucket after = bucket("secret-a", "secret-b", "http://nouveau", labels);
+        Bucket after = bucket("secret-a", "secret-b", "http://new", labels);
 
         assertThat(this.manager.updateBucket(this.tenant, bucket("secret-a", "secret-b", "http://rgw", labels), after).block()).isSameAs(after);
     }
 
     @Test
-    @DisplayName("point 2 : créer un bucket qui porte déjà le label de projet exige /project/edit sur ce projet")
+    @DisplayName("point 2: creating a bucket that already carries the project label requires /project/edit on that project")
     void projectLabelNeedsProjectEditOnCreate() {
         Bucket bucket = bucket(null, null, "http://rgw", Map.of(LowCodeCredentials.PROJECT_LABEL, PROJECT));
 
@@ -175,6 +175,6 @@ class BucketManagerSecurityTest {
                 return type.cast(argument);
             }
         }
-        throw new IllegalStateException(type + " absent du constructeur de BucketManager");
+        throw new IllegalStateException(type + " missing from the BucketManager constructor");
     }
 }

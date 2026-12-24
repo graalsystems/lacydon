@@ -39,7 +39,7 @@ and the executors can import it:
 from pathlib import Path
 from pyspark.sql import SparkSession
 
-spark = SparkSession.builder.appName("ventes").getOrCreate()
+spark = SparkSession.builder.appName("sales").getOrCreate()
 archive = Path(__file__).resolve().parent / "tools.zip"
 if archive.is_file():
     spark.sparkContext.addPyFile(str(archive))
@@ -60,10 +60,10 @@ A Spark job receives your organization's `graal` Iceberg catalog, already config
 key, no catalog address in the code.
 
 ```python
-ventes = spark.table("ventes")
-(ventes.groupBy("region")
-       .sum("chiffre_affaires")
-       .writeTo("ventes_par_region")
+sales = spark.table("sales")
+(sales.groupBy("region")
+       .sum("revenue")
+       .writeTo("sales_by_region")
        .createOrReplace())
 ```
 
@@ -75,11 +75,11 @@ ZIP_KEY=$(graalctl libraries upload tools.zip)
 
 cat > job.json <<JSON
 {
-  "name": "spark-ventes",
+  "name": "spark-sales",
   "identity_id": "$IDENTITY_ID",
   "timeout_seconds": 1800,
   "max_retries": 1,
-  "parameters": ["--table", "ventes"],
+  "parameters": ["--table", "sales"],
   "libraries": [
     { "type": "file", "key": "$SCRIPT_KEY" },
     { "type": "file", "key": "$ZIP_KEY" }
@@ -120,13 +120,13 @@ master, `number_executors` workers (16 at most) sized by `executor_instance_type
 the run's pod, sized by `instance_type`.
 
 ```bash
-cat > distribue.json <<'JSON'
+cat > distributed.json <<'JSON'
 [
   { "op": "add", "path": "/options/number_executors", "value": 4 },
   { "op": "add", "path": "/options/executor_instance_type", "value": "Standard_Development_D2_v1" }
 ]
 JSON
-graalctl jobs patch "$JOB_ID" -f distribue.json
+graalctl jobs patch "$JOB_ID" -f distributed.json
 graalctl jobs run "$JOB_ID" --follow
 ```
 

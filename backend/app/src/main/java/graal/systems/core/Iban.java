@@ -14,9 +14,9 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * L'IBAN (ISO 13616) : forme normalisée, clé de contrôle, masque. Partagé par le fournisseur de paiement
- * manuel (billing, mandat signé dans la console) et l'inscription (support, mandat déclaré sur le
- * formulaire d'abonnement), qui doivent refuser exactement les mêmes IBAN.
+ * The IBAN (ISO 13616): normalized form, check digits, mask. Shared by the manual payment
+ * provider (billing, mandate signed in the console) and sign-up (support, mandate declared on the
+ * subscription form), which must refuse exactly the same IBANs.
  */
 public final class Iban {
 
@@ -25,12 +25,12 @@ public final class Iban {
     private Iban() {
     }
 
-    /** Sans espaces, en capitales ; {@code ""} pour {@code null}. */
+    /** Without spaces, in capitals; {@code ""} for {@code null}. */
     public static String normalize(String iban) {
         return iban == null ? "" : iban.replaceAll("\\s", "").toUpperCase(Locale.ROOT);
     }
 
-    /** ISO 13616 : quatre premiers caractères en fin, lettres en nombres (A = 10), reste modulo 97 = 1. */
+    /** ISO 13616: first four characters moved to the end, letters to numbers (A = 10), remainder modulo 97 = 1. */
     public static boolean isValid(String iban) {
         if (iban == null || !IBAN.matcher(iban).matches()) {
             return false;
@@ -43,7 +43,7 @@ public final class Iban {
         return new BigInteger(digits.toString()).mod(BigInteger.valueOf(97)).intValue() == 1;
     }
 
-    /** {@code FR76********************0189} : pays, clé, et les quatre derniers seulement. IBAN valide attendu. */
+    /** {@code FR76********************0189}: country, check digits, and only the last four. A valid IBAN is expected. */
     public static String mask(String iban) {
         return iban.substring(0, 4) + "*".repeat(Math.max(0, iban.length() - 8)) + iban.substring(iban.length() - 4);
     }

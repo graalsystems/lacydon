@@ -47,10 +47,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Dette 27 (2026-10-06) : l'echec du courriel de facture etait journalise en WARN, sans le numero
- * de la facture — le gabarit manquant est ainsi passe inapercu. Le paiement, lui, doit rester
- * enregistre : l'erreur est rattrapee (le prestataire de paiement rejouerait sinon sa notification),
- * mais en ERROR et en nommant la facture.
+ * Debt 27 (2026-10-06): the failure of the invoice email was logged at WARN, without the invoice
+ * number — that is how the missing template went unnoticed. The payment must still remain
+ * recorded: the error is caught (the payment provider would otherwise replay its notification),
+ * but at ERROR and naming the invoice.
  */
 class TransactionManagerInvoiceMailTest {
 
@@ -103,12 +103,12 @@ class TransactionManagerInvoiceMailTest {
     }
 
     @Test
-    @DisplayName("un gabarit de courriel introuvable : paiement enregistre, ERREUR journalisee avec le numero de facture")
+    @DisplayName("an email template not found: payment recorded, ERROR logged with the invoice number")
     void aTemplateFailureIsLoggedAsAnErrorNamingTheInvoice() {
-        // L'erreur que le vrai moteur rend pour un gabarit absent — le defaut de la dette 27.
+        // The error the real engine returns for an absent template — the defect of debt 27.
         FreemarkerRenderer renderer = new FreemarkerRenderer(Optional.empty());
         when(this.messages.sendInvoiceMail(eq(this.tenant), any(), eq(this.invoice), eq(Optional.of(this.pdf))))
-                .thenReturn(Mono.fromCallable(() -> renderer.renderFromTemplateAsString("absent-dette-27.html", Map.of())).then());
+                .thenReturn(Mono.fromCallable(() -> renderer.renderFromTemplateAsString("absent-debt-27.html", Map.of())).then());
 
         this.manager.updateTransactionStatusByRemoteTransactionId(this.tenant, "pi_1", "succeeded").block();
 
@@ -122,12 +122,12 @@ class TransactionManagerInvoiceMailTest {
                 .satisfies(e -> {
                     assertThat(e.getLevel()).isEqualTo(Level.ERROR);
                     assertThat(e.getFormattedMessage()).contains("INV-2026-0042").contains("energie-demo");
-                    assertThat(e.getThrowableProxy()).as("la cause est journalisee").isNotNull();
+                    assertThat(e.getThrowableProxy()).as("the cause is logged").isNotNull();
                 });
     }
 
     @Test
-    @DisplayName("un courriel parti : aucune erreur journalisee")
+    @DisplayName("an email sent: no error logged")
     void aSentMailLogsNoError() {
         when(this.messages.sendInvoiceMail(eq(this.tenant), any(), eq(this.invoice), eq(Optional.of(this.pdf)))).thenReturn(Mono.empty());
 
@@ -138,11 +138,11 @@ class TransactionManagerInvoiceMailTest {
     }
 
     /**
-     * Ce que l'adaptateur R2DBC rend pour une facture sans document (génération PDF coupée, R3.1) :
-     * un blob sans métadonnées ni octets. Le courriel part sans pièce jointe, aucune erreur.
+     * What the R2DBC adapter returns for an invoice without a document (PDF generation turned off, R3.1):
+     * a blob with neither metadata nor bytes. The email goes out without an attachment, no error.
      */
     @Test
-    @DisplayName("une facture sans document : courriel envoyé SANS pièce jointe, aucune erreur")
+    @DisplayName("an invoice without a document: email sent WITHOUT an attachment, no error")
     void anInvoiceWithoutDocumentIsMailedWithoutAttachment() {
         when(this.invoices.downloadInvoiceById(this.tenant, "INV-2026-0042"))
                 .thenReturn(Mono.just(new graal.systems.core.BytesBlob(null, null)));
@@ -156,7 +156,7 @@ class TransactionManagerInvoiceMailTest {
     }
 
     @Test
-    @DisplayName("document() : un blob sans métadonnées ou sans octets n'est pas un document")
+    @DisplayName("document(): a blob without metadata or without bytes is not a document")
     void documentRecognisesOnlyARealDocument() {
         assertThat(TransactionManager.document(null)).isEmpty();
         assertThat(TransactionManager.document(new graal.systems.core.BytesBlob(null, null))).isEmpty();

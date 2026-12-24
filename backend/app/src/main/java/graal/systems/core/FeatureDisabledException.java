@@ -12,21 +12,21 @@ package graal.systems.core;
 import lombok.Getter;
 
 /**
- * Levee par un bouchon de port sans adaptateur : la fonction existe dans le contrat mais n'est pas
- * branchee dans cette installation.
+ * Thrown by a port stub without an adapter: the feature exists in the contract but is not
+ * wired in this installation.
  *
- * <p>Regle 2 de {@code CLAUDE.md} : <strong>une fonction coupee repond 501 {@code feature_disabled},
- * jamais 404</strong>. Un 404 dirait « cette ressource n'existe pas », ce qui est faux et pousse le
- * front a traiter le cas comme une erreur metier ; un 501 dit « pas implemente ici », ce que le
- * client genere depuis {@code merged.yaml} sait distinguer.</p>
+ * <p>Rule 2 of {@code CLAUDE.md}: <strong>a turned-off feature answers 501 {@code feature_disabled},
+ * never 404</strong>. A 404 would say "this resource does not exist", which is false and pushes the
+ * front end to treat the case as a business error; a 501 says "not implemented here", which the
+ * client generated from {@code merged.yaml} can tell apart.</p>
  *
- * <p>La traduction en reponse HTTP est faite par
+ * <p>The translation into an HTTP response is done by
  * {@code graal.systems.app.disabled.FeatureDisabledWebExceptionHandler}.</p>
  */
 @Getter
 public class FeatureDisabledException extends RuntimeException {
 
-    /** Code stable, celui attendu par le contrat. */
+    /** Stable code, the one expected by the contract. */
     public static final String CODE = "feature_disabled";
 
     private final String feature;
@@ -39,7 +39,7 @@ public class FeatureDisabledException extends RuntimeException {
     public Error getError() {
         Error error = new Error();
         error.setCode(CODE);
-        error.setMessage("La fonction « %s » n'est pas activée sur cette installation.".formatted(this.feature));
+        error.setMessage("The feature '%s' is not enabled on this installation.".formatted(this.feature));
         return error;
     }
 }

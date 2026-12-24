@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { CodeAssistantPage } from '@/features/ai/assist/code-assistant-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Projet → « Assistant de code » : expliquer, générer, compléter (`POST /assist/code`). */
+/** Project → "Code assistant": explain, generate, complete (`POST /assist/code`). */
 export const Route = createFileRoute('/$tenant/projects/$projectId/code-assistant')({
   component: CodeAssistantRoute,
 });

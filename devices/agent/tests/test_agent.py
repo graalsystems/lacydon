@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""La boucle de l'agent avec un faux lien MQTT : file → broker, PUBACK, présence, Will, robustesse."""
+"""The agent loop with a fake MQTT link: queue → broker, PUBACK, presence, Will, robustness."""
 
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ def sent_kinds(agent, device_key):
     return [open_event(d, device_key)["kind"] for _, d in agent.link.sent]
 
 
-def test_rien_ne_part_hors_ligne_puis_tout_dans_l_ordre(agent, device_key, store):
+def test_nothing_sent_offline_then_all_in_order(agent, device_key, store):
     agent.emitter.emit("log", {"run_id": "r", "seq": 1, "lines": []})
     agent.emitter.run("r", "running")
     agent.step()
@@ -89,18 +89,18 @@ def test_rien_ne_part_hors_ligne_puis_tout_dans_l_ordre(agent, device_key, store
     assert store.outbox_all() == []
 
 
-def test_puback_purge_seulement_ce_qui_est_acquitte(agent, store):
+def test_puback_purges_only_what_is_acknowledged(agent, store):
     agent.link.connect()
     for _ in range(3):
         agent.emitter.ack(str(uuid.uuid4()), "accepted")
     agent.step()
     mid, _ = agent.link.sent[0]
     agent.link.on_delivered(mid)
-    assert len(store.outbox_all()) == 3  # 2 ack + 1 présence restent
+    assert len(store.outbox_all()) == 3  # 2 acks + 1 presence remain
     assert len(agent.inflight) == 3
 
 
-def test_plafond_en_vol(agent, config):
+def test_in_flight_cap(agent, config):
     config.max_inflight = 2
     agent.link.connect()
     for _ in range(5):
@@ -112,13 +112,13 @@ def test_plafond_en_vol(agent, config):
     assert len(agent.link.sent) == 2
 
 
-def test_will_est_une_presence_hors_ligne_signee(agent, device_key):
+def test_will_is_a_signed_offline_presence(agent, device_key):
     will = open_event(agent.emitter.will(), device_key)
     assert will["kind"] == "presence" and will["body"]["online"] is False
     assert will["tenant"] == TENANT and will["device"] == DEVICE
 
 
-def test_presence_periodique_avec_generation(agent, device_key, clock, store):
+def test_periodic_presence_with_generation(agent, device_key, clock, store):
     agent.link.connect()
     store.generation_applied = 4
     agent.step()
@@ -133,7 +133,7 @@ def test_presence_periodique_avec_generation(agent, device_key, clock, store):
     assert body["k3s_version"] == "v1.31.4+k3s1" and set(body["capacity"]) == {"cpu", "memory"}
 
 
-def test_commande_de_bout_en_bout(agent, platform, clock, backend, device_key):
+def test_command_end_to_end(agent, platform, clock, backend, device_key):
     agent.link.connect()
     run_id = str(uuid.uuid4())
     msg = platform.message("run", {"run_id": run_id, "spec": spec()}, not_after=int(clock()) + 60)
@@ -147,15 +147,15 @@ def test_commande_de_bout_en_bout(agent, platform, clock, backend, device_key):
     ]
 
 
-def test_aucune_exception_ne_tue_la_boucle(agent, backend, monkeypatch):
+def test_no_exception_kills_the_loop(agent, backend, monkeypatch):
     def boom(*a, **k):
-        raise RuntimeError("k3s en panne")
+        raise RuntimeError("k3s is down")
 
     monkeypatch.setattr(backend, "list", boom)
     monkeypatch.setattr(backend, "version", boom)
     agent.store.insert_run("r", source="run", mode="batch", spec=spec(), digest="d", now_ms=0)
     agent.store.set_status("r", "applied", 0)
-    agent.step()  # ne lève pas
+    agent.step()  # does not throw
     agent.step()
 
 

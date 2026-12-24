@@ -17,4 +17,4 @@ data:
     mkdir -p "$HOME" /workspace/out
     export GRAAL_SAS_SYSPARM='arg0 arg1 run-arg0'
     cd /workspace
-    graal-sas run 'main.sas' --out /workspace/out --files /workspace --secrets /workspace/secrets/unseal.properties --project-git 'https://git.example/equipe/sas-energie.git' '--git-revision=v1.2.0' '--git-subdir=projet' '--git-user=lecteur' --project-dir /workspace/project
+    graal-sas run 'main.sas' --out /workspace/out --files /workspace --secrets /workspace/secrets/unseal.properties --project-git 'https://git.example/team/sas-energy.git' '--git-revision=v1.2.0' '--git-subdir=project' '--git-user=reader' --project-dir /workspace/project

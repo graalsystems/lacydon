@@ -30,7 +30,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Le cycle de vie d'un locataire : l'identifiant, le doublon, et le cache a la suppression (chantier 11). */
+/** A tenant's lifecycle: the identifier, the duplicate, and the cache on deletion (workstream 11). */
 class TenantManagerTest {
 
     private TenantRegistryAdapter registry;
@@ -49,8 +49,8 @@ class TenantManagerTest {
 
     private TenantManager newManager() {
         InstantFactory clock = () -> Instant.parse("2026-09-25T12:00:00Z");
-        // `ObjectProvider` vide : le port de purge est FACULTATIF, et ce test doit continuer de
-        // mesurer la suppression telle qu'elle est sans lui (cf. TenantDataPurgeAdapter).
+        // Empty `ObjectProvider`: the purge port is OPTIONAL, and this test must keep
+        // measuring deletion as it is without it (cf. TenantDataPurgeAdapter).
         TenantManager manager = new TenantManager(this.registry, this.identity, List.of(this.platform),
                 new ObjectProvider<TenantDataPurgeAdapter>() {
                     @Override
@@ -78,7 +78,7 @@ class TenantManagerTest {
     }
 
     @Test
-    @DisplayName("audit R3.6 : une mise à jour sur la réplique A invalide le cache de la réplique B")
+    @DisplayName("audit R3.6: an update on replica A invalidates replica B's cache")
     void updateOnAInvalidatesB() {
         LocalReplicaBus bus = new LocalReplicaBus();
         TenantManager a = newManager();
@@ -93,15 +93,15 @@ class TenantManagerTest {
         assertThat(b.findTenantByTenantId("energie-demo").block().getName()).isEqualTo("v1");
 
         when(this.registry.findTenantById("energie-demo")).thenReturn(Mono.just(v2));
-        assertThat(b.findTenantByTenantId("energie-demo").block().getName()).as("B sert son cache").isEqualTo("v1");
+        assertThat(b.findTenantByTenantId("energie-demo").block().getName()).as("B serves its cache").isEqualTo("v1");
         when(this.registry.updateTenant(any())).thenReturn(Mono.just(v2));
         a.updateTenant(v1, v2).block();
 
-        assertThat(b.findTenantByTenantId("energie-demo").block().getName()).as("B relit après l'invalidation diffusée par A").isEqualTo("v2");
+        assertThat(b.findTenantByTenantId("energie-demo").block().getName()).as("B reads again after the invalidation broadcast by A").isEqualTo("v2");
     }
 
     @Test
-    @DisplayName("audit R3.6 : à la reprise d'une écoute coupée (RESYNC), la réplique vide tout son cache")
+    @DisplayName("audit R3.6: on resumption of a cut listening (RESYNC), the replica empties its whole cache")
     void resyncEmptiesTheCache() {
         LocalReplicaBus bus = new LocalReplicaBus();
         TenantManager b = newManager();
@@ -137,7 +137,7 @@ class TenantManagerTest {
     }
 
     @Test
-    @DisplayName("un identifiant fourni est honore : la demo veut `X-Tenant: energie-demo`, pas un UUID")
+    @DisplayName("a provided id is honored: the demo wants `X-Tenant: energie-demo`, not a UUID")
     void aProvidedIdIsKept() {
         when(this.registry.findTenantById("energie-demo")).thenReturn(Mono.empty());
         happyPath();
@@ -151,7 +151,7 @@ class TenantManagerTest {
     }
 
     @Test
-    @DisplayName("création : le realm (idp), puis la ligne (registre), puis les ressources, puis la réécriture enrichie")
+    @DisplayName("creation: the realm (idp), then the row (registry), then the resources, then the enriched rewrite")
     void provisionGoesIdpThenRegistryThenResources() {
         when(this.registry.findTenantById("energie-demo")).thenReturn(Mono.empty());
         happyPath();
@@ -167,7 +167,7 @@ class TenantManagerTest {
     }
 
     @Test
-    @DisplayName("sans identifiant, un UUID — comportement d'avant")
+    @DisplayName("without an id, a UUID — previous behavior")
     void withoutAnIdAUuidIsGenerated() {
         when(this.registry.findTenantById(any())).thenReturn(Mono.empty());
         happyPath();
@@ -178,7 +178,7 @@ class TenantManagerTest {
     }
 
     @Test
-    @DisplayName("un identifiant mal forme est refuse AVANT toute creation (il devient un en-tete, une URL, un bucket)")
+    @DisplayName("a malformed id is refused BEFORE any creation (it becomes a header, a URL, a bucket)")
     void aMalformedIdIsRefusedBeforeAnything() {
         assertThatThrownBy(() -> this.manager.createTenant(tenant("Energie Demo!")).block())
                 .isInstanceOf(InternalException.class)
@@ -189,7 +189,7 @@ class TenantManagerTest {
     }
 
     @Test
-    @DisplayName("un doublon est refuse AVANT toute creation : la compensation supprime par id, elle aurait efface l'existant")
+    @DisplayName("a duplicate is refused BEFORE any creation: the compensation deletes by id, it would have erased the existing one")
     void aDuplicateIsRefusedBeforeAnything() {
         when(this.registry.findTenantById("energie-demo")).thenReturn(Mono.just(tenant("energie-demo")));
 
@@ -203,7 +203,7 @@ class TenantManagerTest {
     }
 
     @Test
-    @DisplayName("la suppression invalide le cache : sinon le locataire reste resolu — et authentifie — pendant 60 minutes")
+    @DisplayName("deletion invalidates the cache: otherwise the tenant stays resolved — and authenticated — for 60 minutes")
     void deletingATenantInvalidatesTheCache() {
         Tenant existing = tenant("energie-demo");
         when(this.registry.findTenantById("energie-demo")).thenReturn(Mono.just(existing));
@@ -211,39 +211,39 @@ class TenantManagerTest {
         when(this.platform.deleteTenantResources(any())).thenReturn(Mono.just(existing));
         when(this.registry.deleteTenantById("energie-demo")).thenReturn(Mono.empty());
 
-        // Une lecture d'abord : c'est elle qui remplit le cache.
+        // A read first: it is what fills the cache.
         assertThat(this.manager.findTenantByTenantId("energie-demo").block()).isNotNull();
         this.manager.deleteTenantByTenantId("energie-demo").block();
 
-        // Apres la suppression, la lecture doit repartir en base (qui, elle, ne le trouve plus).
+        // After deletion, the read must go back to the database (which no longer finds it).
         when(this.registry.findTenantById("energie-demo")).thenReturn(Mono.empty());
         assertThat(this.manager.findTenantByTenantId("energie-demo").block()).isNull();
-        // 3 appels : la lecture initiale, celle de la suppression, et celle d'apres — donc le cache a bien ete vide.
+        // 3 calls: the initial read, the deletion's, and the one after — so the cache was indeed emptied.
         verify(this.registry, org.mockito.Mockito.times(3)).findTenantById("energie-demo");
     }
 
     @Test
-    @DisplayName("les colonnes NOT NULL que seul l'appelant connait sont exigees AVANT de creer le realm")
+    @DisplayName("the NOT NULL columns that only the caller knows are required BEFORE creating the realm")
     void nameAndEmailAreRequiredUpFront() {
-        Tenant sansNom = tenant("energie-demo");
-        sansNom.setName(null);
-        assertThatThrownBy(() -> this.manager.createTenant(sansNom).block())
+        Tenant withoutName = tenant("energie-demo");
+        withoutName.setName(null);
+        assertThatThrownBy(() -> this.manager.createTenant(withoutName).block())
                 .isInstanceOf(InternalException.class)
                 .hasMessageContaining("name");
 
-        Tenant sansCourriel = tenant("energie-demo");
-        sansCourriel.setEmail("  ");
-        assertThatThrownBy(() -> this.manager.createTenant(sansCourriel).block())
+        Tenant withoutEmail = tenant("energie-demo");
+        withoutEmail.setEmail("  ");
+        assertThatThrownBy(() -> this.manager.createTenant(withoutEmail).block())
                 .isInstanceOf(InternalException.class)
                 .hasMessageContaining("email");
 
-        // Aucun realm Keycloak cree, aucune ligne : c'est tout l'interet de refuser a l'entree.
+        // No Keycloak realm created, no row: that is the whole point of refusing at the entry.
         verify(this.identity, never()).createTenant(any());
         verify(this.registry, never()).createTenant(any());
     }
 
     @Test
-    @DisplayName("le locataire plateforme ne se supprime pas")
+    @DisplayName("the platform tenant cannot be deleted")
     void theAdminTenantCannotBeDeleted() {
         assertThatThrownBy(() -> this.manager.deleteTenantByTenantId("graal-admin").block())
                 .isInstanceOf(InternalException.class)
@@ -252,7 +252,7 @@ class TenantManagerTest {
     }
 
     @Test
-    @DisplayName("reprovisionnement : les ressources sur le locataire EN BASE, puis réécriture et cache invalidé")
+    @DisplayName("reprovisioning: the resources on the tenant IN THE DATABASE, then rewrite and cache invalidated")
     void reprovisionStorageRunsTheAdapterOnTheStoredTenant() {
         Tenant stored = tenant("energie-demo");
         when(this.registry.findTenantById("energie-demo")).thenReturn(Mono.just(stored));
@@ -266,10 +266,10 @@ class TenantManagerTest {
     }
 
     @Test
-    @DisplayName("reprovisionnement d'un locataire inconnu : vide, aucun adaptateur appelé")
+    @DisplayName("reprovisioning of an unknown tenant: empty, no adapter called")
     void reprovisionStorageOfAnUnknownTenantIsEmpty() {
-        when(this.registry.findTenantById("inconnu")).thenReturn(Mono.empty());
-        assertThat(this.manager.reprovisionStorage("inconnu").block()).isNull();
+        when(this.registry.findTenantById("unknown")).thenReturn(Mono.empty());
+        assertThat(this.manager.reprovisionStorage("unknown").block()).isNull();
         verify(this.platform, never()).createTenantResources(any());
     }
 }

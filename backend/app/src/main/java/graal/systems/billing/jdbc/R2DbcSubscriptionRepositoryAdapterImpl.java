@@ -83,9 +83,9 @@ public class R2DbcSubscriptionRepositoryAdapterImpl implements SubscriptionRepos
                             :updated
                         )
                         """)
-                // 2026-10-26 (test de bout en bout de la facturation SaaS sur dev) : le statut n'était pas écrit — le
-                // 201 rendait celui du corps, la ligne restait à NULL, et l'émission mensuelle (ADR 0089), qui lit un
-                // statut vide comme « active », aurait facturé une souscription créée résiliée ou suspendue.
+                // 2026-10-26 (end-to-end test of SaaS billing on dev): the status was not written — the
+                // 201 returned that of the body, the row stayed NULL, and monthly issuing (ADR 0089), which reads an
+                // empty status as "active", would have billed a subscription created as canceled or suspended.
                 .bind("status", fromOrEmpty(subscription.getStatus(), String.class))
                 .bind("id", subscription.getId())
                 .bind("tenant_id", tenant.getId())
@@ -108,7 +108,7 @@ public class R2DbcSubscriptionRepositoryAdapterImpl implements SubscriptionRepos
                 .bind("tenant_id", tenant.getId())
                 .bind("id", subscription.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.SUBSCRIPTION_NOT_FOUND.getError(subscription.getId())));
     }
 
@@ -129,16 +129,16 @@ public class R2DbcSubscriptionRepositoryAdapterImpl implements SubscriptionRepos
                 .bind("updated", subscription.getUpdated())
                 .bind("company", fromOrEmpty(JsonUtils.toJson(this.objectMapper, subscription.getCompany(), new TypeReference<>() {
                 }), String.class))
-                // Le JSON du contact, comme à la création. Avant le 2026-10-06 : l'objet `Contact` lui-même,
-                // qu'aucun codec R2DBC ne sait écrire — toute mise à jour d'abonnement échouait.
+                // The JSON of the contact, as at creation. Before 2026-10-06: the `Contact` object itself,
+                // which no R2DBC codec can write — every subscription update failed.
                 .bind("contact", fromOrEmpty(JsonUtils.toJson(this.objectMapper, subscription.getContact(), new TypeReference<>() {
                 }), String.class))
-                // le statut (actif / résilié) est ce que lit la garde « prix en usage » (PriceManager, dette 60)
+                // the status (active / canceled) is what the "price in use" guard reads (PriceManager, debt 60)
                 .bind("status", fromOrEmpty(subscription.getStatus(), String.class))
                 .bind("tenant_id", tenant.getId())
                 .bind("id", subscription.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(subscription, () -> StandardErrorCodes.SUBSCRIPTION_NOT_FOUND.getError(subscription.getId())))
                 ;
     }

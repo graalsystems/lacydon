@@ -52,20 +52,20 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * La passerelle LLM souveraine (F7.6, ADR 0080 §2) : chaque appel passe par cinq étapes, dans cet
- * ordre, et aucune n'est sautée.
+ * The sovereign LLM gateway (F7.6, ADR 0080 §2): every call goes through five steps, in this
+ * order, and none is skipped.
  *
  * <ol>
- *   <li><strong>Qui</strong> : la clé de projet présentée, ou un jeton graal qui porte {@code /llm/use}
- *       sur le projet nommé ({@link #caller}) ;</li>
- *   <li><strong>Quel modèle</strong> : l'alias demandé, chez le locataire puis sur la plateforme
- *       (404 {@code model_not_found}) ;</li>
- *   <li><strong>Masquage</strong> des données personnelles du prompt ({@link PiiMasker}), si le budget du
- *       projet le demande — c'est le défaut ;</li>
- *   <li><strong>Réservation</strong> atomique des jetons estimés dans la fenêtre du budget (429
- *       {@code llm_quota_exceeded} avec {@code Retry-After} au-delà) ;</li>
- *   <li><strong>Appel</strong> de l'amont, puis réconciliation (jetons réels de l'amont, à défaut
- *       estimés) et ligne du journal d'usage — métadonnées seulement, jamais le contenu.</li>
+ *   <li><strong>Who</strong>: the project key presented, or a graal token that holds {@code /llm/use}
+ *       on the named project ({@link #caller});</li>
+ *   <li><strong>Which model</strong>: the requested alias, at the tenant then on the platform
+ *       (404 {@code model_not_found});</li>
+ *   <li><strong>Masking</strong> of the personal data in the prompt ({@link PiiMasker}), if the project
+ *       budget asks for it — which is the default;</li>
+ *   <li>Atomic <strong>reservation</strong> of the estimated tokens in the budget window (429
+ *       {@code llm_quota_exceeded} with {@code Retry-After} beyond it);</li>
+ *   <li><strong>Call</strong> to the upstream, then reconciliation (the upstream's actual tokens, failing that
+ *       estimated ones) and usage log line — metadata only, never the content.</li>
  * </ol>
  */
 @Slf4j
@@ -92,7 +92,7 @@ public class LlmGatewayManager implements LlmGatewayInputPort {
         this.json = json;
     }
 
-    /** {@code graal.llm.requests} et {@code graal.llm.tokens} ; facultatif (tests construits à la main). */
+    /** {@code graal.llm.requests} and {@code graal.llm.tokens}; optional (hand-built tests). */
     private MeterRegistry meterRegistry = GraalMeter.noop();
 
     @Autowired(required = false)
@@ -101,9 +101,9 @@ public class LlmGatewayManager implements LlmGatewayInputPort {
     }
 
     /**
-     * Le modèle d'une métrique : le nom d'un modèle de la PLATEFORME (liste bornée, configurée par son
-     * administrateur), {@code tenant} pour un modèle déclaré par un locataire — son nom est choisi par le
-     * locataire, il ferait une série par locataire.
+     * The model of a metric: the name of a PLATFORM model (bounded list, configured by its
+     * administrator), {@code tenant} for a model declared by a tenant — its name is chosen by the
+     * tenant, it would create one series per tenant.
      */
     static String modelTag(LlmModel model) {
         if (model == null) {
@@ -112,12 +112,12 @@ public class LlmGatewayManager implements LlmGatewayInputPort {
         return model.platform() ? model.name() : "tenant";
     }
 
-    /** Pour les tests : une horloge fixe. */
+    /** For tests: a fixed clock. */
     void clock(Clock clock) {
         this.clock = clock;
     }
 
-    // --- 1. qui -----------------------------------------------------------------------------------
+    // --- 1. who -----------------------------------------------------------------------------------
 
     @Override
     public Mono<LlmCaller> caller(Tenant tenant, String projectId) {
@@ -132,8 +132,8 @@ public class LlmGatewayManager implements LlmGatewayInputPort {
                 return Mono.just(new LlmCaller(tenant.getId(), keyProject, "llm-key", keyId, keyId));
             }
             if (StringUtils.isBlank(projectId)) {
-                // Le droit d'abord (RightBeforeValidationTest) : sans /llm/use au niveau du locataire, un 403 ;
-                // sinon le 400 qui dit quoi nommer.
+                // Permission first (RightBeforeValidationTest): without /llm/use at tenant level, a 403;
+                // otherwise the 400 that says what to name.
                 return this.rbac.hasPermission(tenant, Scope.of("tenant", tenant.getId(), USE)).flatMap(any -> Mono.error(any
                         ? AiException.badRequest("project_required", "Name the project with the X-Graal-Project header, or call with a project key")
                         : AiException.forbidden("permission_denied", "You need /llm/use on a project, named by the X-Graal-Project header")));
@@ -213,7 +213,7 @@ public class LlmGatewayManager implements LlmGatewayInputPort {
         });
     }
 
-    /** Les modèles actifs du locataire, puis ceux de la plateforme qu'un alias du locataire ne masque pas. */
+    /** The tenant's active models, then those of the platform that a tenant alias does not shadow. */
     Flux<LlmModel> availableModels(String tenantId) {
         return this.repository.findModels(tenantId).filter(LlmModel::enabled).collectList().flatMapMany(own -> {
             List<LlmModel> all = new ArrayList<>(own);
@@ -226,7 +226,7 @@ public class LlmGatewayManager implements LlmGatewayInputPort {
         });
     }
 
-    // --- cœur -------------------------------------------------------------------------------------
+    // --- core -------------------------------------------------------------------------------------
 
     record Resolved(LlmModel model, LlmProvider provider, String apiKey) {
     }
@@ -243,7 +243,7 @@ public class LlmGatewayManager implements LlmGatewayInputPort {
         return traced(caller, operation, () -> completeUntraced(caller, body, operation));
     }
 
-    /** Le span {@code graal.trace.llm.request} ; facultatif. */
+    /** Le span {@code graal.trace.llm.request} ; optional. */
     private ObservationRegistry observationRegistry = ObservationRegistry.NOOP;
 
     @Autowired(required = false)
@@ -252,9 +252,9 @@ public class LlmGatewayManager implements LlmGatewayInputPort {
     }
 
     /**
-     * Une requête de la passerelle observée : opération (bornée) en attribut faible cardinalité, locataire
-     * et projet en attributs du span. Le span ne part JAMAIS vers le fournisseur : le client de l'amont
-     * n'est pas instrumenté (aucun {@code traceparent} chez un tiers).
+     * An observed gateway request: operation (bounded) as a low-cardinality attribute, tenant
+     * and project as span attributes. The span NEVER goes to the provider: the upstream client
+     * is not instrumented (no {@code traceparent} at a third party).
      */
     private <T> Mono<T> traced(LlmCaller caller, String operation, java.util.function.Supplier<Mono<T>> source) {
         return GraalObservations.observe(this.observationRegistry, GraalObservations.LLM_REQUEST, "llm request",
@@ -308,7 +308,7 @@ public class LlmGatewayManager implements LlmGatewayInputPort {
                             int completion = completionTokens.get() >= 0 ? completionTokens.get() : (characters.get() + 3) / 4;
                             end = finish(caller, prepared, operation, prompt, completion, 200, null);
                         }
-                        end.subscribe(null, e -> log.error("Passerelle LLM : réconciliation du flux perdue ({})", e.toString()));
+                        end.subscribe(null, e -> log.error("LLM gateway: stream reconciliation lost ({})", e.toString()));
                     });
         });
     }
@@ -336,7 +336,7 @@ public class LlmGatewayManager implements LlmGatewayInputPort {
             }
             return this.json.writeValueAsString(chunk);
         } catch (RuntimeException e) {
-            // Un morceau illisible passe tel quel : le client OpenAI saura, ou non, le lire.
+            // An unreadable chunk goes through as is: the OpenAI client will, or will not, be able to read it.
             return data;
         }
     }
@@ -441,12 +441,12 @@ public class LlmGatewayManager implements LlmGatewayInputPort {
         }));
     }
 
-    // --- 2. quel modèle -------------------------------------------------------------------------
+    // --- 2. which model ------------------------------------------------------------------------
 
     Mono<Resolved> resolve(String tenantId, String requested, String capability) {
         String name = StringUtils.isNotBlank(requested) ? requested.trim() : this.settings.defaultModel(capability).orElse(null);
         if (name == null) {
-            // Sans modèle de plateforme pour cette capacité (ADR 0115) : le premier modèle actif déclaré par le locataire.
+            // Without a platform model for this capability (ADR 0115): the first active model declared by the tenant.
             return this.repository.findModels(tenantId)
                     .filter(model -> model.enabled() && capability.equals(model.capability()))
                     .map(LlmModel::name)
@@ -505,7 +505,7 @@ public class LlmGatewayManager implements LlmGatewayInputPort {
         return new LlmBudget(tenantId, projectId, LlmBudget.DAY, this.settings.defaultDailyTokenLimit(), true, null);
     }
 
-    /** La fenêtre courante d'un budget : le jour UTC, ou le mois UTC. */
+    /** The current window of a budget: the UTC day, or the UTC month. */
     static Instant[] window(String period, Instant now) {
         LocalDate day = now.atZone(ZoneOffset.UTC).toLocalDate();
         if (LlmBudget.MONTH.equals(period)) {
@@ -527,7 +527,7 @@ public class LlmGatewayManager implements LlmGatewayInputPort {
                         Duration.between(now, window[1]).toSeconds())));
     }
 
-    // --- 5. réconciliation et journal ---------------------------------------------------------------
+    // --- 5. reconciliation and log ------------------------------------------------------------------
 
     private Mono<Void> finish(LlmCaller caller, Prepared prepared, String operation, int prompt, int completion,
                               int status, String errorCode) {
@@ -550,8 +550,8 @@ public class LlmGatewayManager implements LlmGatewayInputPort {
                 .then(this.repository.recordUsage(usage))
                 .then(touch)
                 .onErrorResume(e -> {
-                    // Le journal ne fait jamais échouer l'appel qu'il décrit : la réponse est déjà là.
-                    log.error("Passerelle LLM : usage non enregistré pour le projet {} ({})", caller.projectId(), e.toString());
+                    // The log never makes the call it describes fail: the response is already there.
+                    log.error("LLM gateway: usage not recorded for project {} ({})", caller.projectId(), e.toString());
                     return Mono.empty();
                 });
     }
@@ -562,7 +562,7 @@ public class LlmGatewayManager implements LlmGatewayInputPort {
         return finish(caller, prepared, operation, 0, 0, status, code);
     }
 
-    // --- outillage ------------------------------------------------------------------------------
+    // --- tooling ------------------------------------------------------------------------------
 
     int maxTokens(Map<String, Object> body) {
         Object raw = body.get("max_tokens") != null ? body.get("max_tokens") : body.get("max_completion_tokens");

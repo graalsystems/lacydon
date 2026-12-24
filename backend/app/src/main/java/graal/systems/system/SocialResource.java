@@ -13,12 +13,12 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Une ressource que le volet social sait suivre, commenter ou mettre dans une timeline
- * ({@code ResourceType} du contrat) : son type, son identifiant, son nom, sa date de création, et
- * les deux ressources qui la contiennent — le <strong>parent</strong> direct (le projet d'un job, la
- * base d'une table) et l'<strong>ancêtre</strong> le plus haut (le projet, ou le catalogue d'une
- * table). Les deux servent à la timeline d'un conteneur et au droit de lecture des ressources qui
- * n'en portent pas en propre (une base, une table se lisent par leur catalogue).
+ * A resource that the social area can follow, comment on or put in a timeline
+ * ({@code ResourceType} of the contract): its type, its id, its name, its creation date, and
+ * the two resources that contain it — the direct <strong>parent</strong> (the project of a job, the
+ * database of a table) and the topmost <strong>ancestor</strong> (the project, or the catalog of a
+ * table). Both serve the timeline of a container and the read permission of resources that
+ * have none of their own (a database, a table are read through their catalog).
  */
 public record SocialResource(String type, String id, String name, Instant created,
                              String parentType, String parentId,
@@ -34,7 +34,7 @@ public record SocialResource(String type, String id, String name, Instant create
     public static final String EXPERIMENT = "experiment";
     public static final String ENDPOINT = "endpoint";
 
-    /** Les valeurs de {@code ResourceType} au contrat, dans son ordre. */
+    /** The values of {@code ResourceType} in the contract, in its order. */
     public static final List<String> TYPES = List.of(CATALOG, DATABASE, JOB, PROJECT, TABLE, USER, WORKFLOW, EXPERIMENT, ENDPOINT);
 
     public static boolean isType(String type) {

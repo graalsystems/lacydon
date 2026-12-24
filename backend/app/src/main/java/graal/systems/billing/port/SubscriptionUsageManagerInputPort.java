@@ -13,7 +13,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.Instant;
 
-/** La page « Abonnement » d'une installation {@code self-hosted} (ADR 0089, chantier 5) : administrateur de la plateforme. */
+/** The "Subscription" page of a {@code self-hosted} install (ADR 0089, workstream 5): platform administrator. */
 public interface SubscriptionUsageManagerInputPort {
 
     Mono<SubscriptionUsage> getSubscriptionUsage(Tenant tenant, Instant from, Instant to);

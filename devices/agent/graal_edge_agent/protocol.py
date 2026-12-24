@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Constantes et messages du protocole v1 (``devices/protocole-v1.md`` §2 et §4)."""
+"""Constants and messages of protocol v1 (``devices/protocol-v1.md`` §2 and §4)."""
 
 from __future__ import annotations
 
@@ -9,17 +9,17 @@ from typing import Any
 
 VERSION = 1
 
-# Commandes (plateforme → device) et événements (device → plateforme).
+# Commands (platform → device) and events (device → platform).
 CMD_RUN, CMD_CANCEL, CMD_DESIRED = "run", "cancel", "desired"
 EVT_PRESENCE, EVT_ACK, EVT_RUN, EVT_LOG = "presence", "ack", "run", "log"
-# Liste signée des clés de la plateforme (GET /api/v1/edge/keys, §3.1) : jamais sur MQTT.
+# Signed list of the platform keys (GET /api/v1/edge/keys, §3.1): never over MQTT.
 KIND_KEYS = "keys"
 
 ACCEPTED, REJECTED, DUPLICATE, EXPIRED = "accepted", "rejected", "duplicate", "expired"
 RUNNING, COMPLETE, FAILED, KILLED = "running", "complete", "failed", "killed"
 TERMINAL = frozenset({COMPLETE, FAILED, KILLED})
 
-# Priorité d'envoi de la file locale (§6) : ack et run, puis presence, puis log.
+# Sending priority of the local queue (§6): ack and run, then presence, then log.
 PRIORITY = {EVT_ACK: 0, EVT_RUN: 0, EVT_PRESENCE: 1, EVT_LOG: 2}
 
 
@@ -44,7 +44,7 @@ def is_uuid(value: object) -> bool:
 def new_message(
     kind: str, tenant: str, device: str, body: dict[str, Any], at_ms: int, **extra: Any
 ) -> tuple[str, bytes]:
-    """Un message v1 sérialisé : ``(id, octets)``. Ce sont CES octets qui sont signés."""
+    """A serialized v1 message: ``(id, bytes)``. THESE bytes are what is signed."""
     message_id = str(uuid.uuid4())
     message: dict[str, Any] = {
         "v": VERSION,

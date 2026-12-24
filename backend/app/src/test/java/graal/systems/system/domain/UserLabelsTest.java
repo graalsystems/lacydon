@@ -19,7 +19,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** ADR 0083, lot L0 : l'API refuse une clé réservée ou une valeur qui sortirait du label. */
+/** ADR 0083, lot L0: the API refuses a reserved key or a value that would go outside the label. */
 class UserLabelsTest {
 
     private static Metadata with(String key, Object value) {
@@ -43,9 +43,9 @@ class UserLabelsTest {
 
     @Test
     void aValueOrAKeyThatLeavesTheLabelIsRefused() {
-        assertThat(refusal("labels", Map.of("equipe", "data\n        graal.systems/run-id: autre"))).contains("invalid value");
+        assertThat(refusal("labels", Map.of("team", "data\n        graal.systems/run-id: other"))).contains("invalid value");
         assertThat(refusal("affinity", Map.of("k", "v\n      serviceAccountName: x"))).contains("invalid value");
-        assertThat(refusal("labels", Map.of("equipe", "a".repeat(64)))).contains("invalid value");
+        assertThat(refusal("labels", Map.of("team", "a".repeat(64)))).contains("invalid value");
         assertThat(refusal("labels", Map.of("a\nb", "v"))).contains("invalid key");
         assertThat(refusal("labels", Map.of("Bad_Prefix/x", "v"))).contains("invalid key");
         assertThat(refusal("toleration", Map.of("k", Map.of("nested", "v")))).contains("invalid value");
@@ -53,9 +53,9 @@ class UserLabelsTest {
 
     @Test
     void ordinaryLabelsPass() {
-        assertThat(refusal("labels", Map.of("equipe", "data", "cost", 12, "critique", true, "vide", "",
+        assertThat(refusal("labels", Map.of("team", "data", "cost", 12, "critical", true, "empty", "",
                 "example.com/owner", "client360"))).isNull();
-        assertThat(refusal("affinity", Map.of("graal.systems/pool", "calcul", "kubernetes.io/hostname", "n1"))).isNull();
+        assertThat(refusal("affinity", Map.of("graal.systems/pool", "compute", "kubernetes.io/hostname", "n1"))).isNull();
         assertThat(refusal("toleration", Map.of("graal.systems/dedie", "oui"))).isNull();
         assertThat(UserLabels.check(null, StandardErrorCodes.JOB_INVALID)).isNull();
         assertThat(UserLabels.check(new Metadata(), StandardErrorCodes.JOB_INVALID)).isNull();
@@ -63,15 +63,15 @@ class UserLabelsTest {
 
     @Test
     void aNonObjectIsRefused() {
-        assertThat(refusal("labels", "equipe=data")).contains("metadata.labels must be an object");
+        assertThat(refusal("labels", "team=data")).contains("metadata.labels must be an object");
     }
 
     @Test
     void verifyIsLazyAndFails() {
-        StepVerifier.create(UserLabels.verify(with("labels", Map.of("tenant_id", "autre")), StandardErrorCodes.JOB_INVALID))
+        StepVerifier.create(UserLabels.verify(with("labels", Map.of("tenant_id", "other")), StandardErrorCodes.JOB_INVALID))
                 .expectErrorSatisfies(e -> assertThat(e.getMessage()).contains("reserved"))
                 .verify();
-        StepVerifier.create(UserLabels.verify(with("labels", Map.of("equipe", "data")), StandardErrorCodes.JOB_INVALID))
+        StepVerifier.create(UserLabels.verify(with("labels", Map.of("team", "data")), StandardErrorCodes.JOB_INVALID))
                 .verifyComplete();
     }
 }

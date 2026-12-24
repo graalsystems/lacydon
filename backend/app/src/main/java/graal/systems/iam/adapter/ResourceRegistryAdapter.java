@@ -13,17 +13,17 @@ import graal.systems.core.Tenant;
 import reactor.core.publisher.Mono;
 
 /**
- * L'existence d'une ressource du locataire, pour {@code POST /assignments} (2026-10-06) : une affectation
- * n'est posée que sur une ressource qui existe. Les ressources vivent dans les autres contextes
- * (system, meta, iam) : l'implémentation est un pont de {@code graal.systems.app.bridge}, qui lit leurs
- * dépôts sans contrôle de droit — le droit de PARTAGER ({@code /<type>/grant}) est vérifié avant.
+ * The existence of a tenant resource, for {@code POST /assignments} (2026-10-06): an assignment
+ * is only set on a resource that exists. Resources live in the other contexts
+ * (system, meta, iam): the implementation is a bridge of {@code graal.systems.app.bridge}, which reads their
+ * repositories without a permission check — the permission to SHARE ({@code /<type>/grant}) is checked before.
  */
 public interface ResourceRegistryAdapter {
 
     /**
-     * Vrai si la ressource {@code (resourceType, resourceId)} existe dans le locataire. Un type que le RBAC
-     * n'évalue jamais (aucune affectation ne pourrait servir) rend une erreur 400
-     * {@code WRONG_TYPE_PARAMETER} qui nomme {@code resource_type}.
+     * True if the resource {@code (resourceType, resourceId)} exists in the tenant. A type that RBAC
+     * never evaluates (no assignment could serve) returns a 400 error
+     * {@code WRONG_TYPE_PARAMETER} which names {@code resource_type}.
      */
     Mono<Boolean> exists(Tenant tenant, String resourceType, String resourceId);
 }

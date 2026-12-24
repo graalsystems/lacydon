@@ -29,9 +29,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Dette 58 (2026-10-06) : le balayage arrête les espaces inactifs ET en marche, de tous les
- * locataires, par le chemin de {@code stopWorkspace}, sous l'identité système ; le leader seul ;
- * rien quand la durée vaut 0.
+ * Debt 58 (2026-10-06): the sweep stops the workspaces that are inactive AND running, of all
+ * tenants, through the path of {@code stopWorkspace}, under the system identity; the leader only;
+ * nothing when the duration is 0.
  */
 class WorkspaceIdleSweeperTest {
 
@@ -50,15 +50,15 @@ class WorkspaceIdleSweeperTest {
         this.manager = Mockito.mock(WorkspaceManagerInputPort.class);
         Mockito.when(this.tenants.findTenantById(ArgumentMatchers.anyString())).thenAnswer(inv -> Mono.just(tenant(inv.getArgument(0))));
         Mockito.when(this.repository.findIdleWorkspaces(NOW.minus(AFTER))).thenReturn(Flux.just(
-                new IdleWorkspace("t-a", workspace("ws-a-marche")),
-                new IdleWorkspace("t-b", workspace("ws-b-arrete")),
-                new IdleWorkspace("t-b", workspace("ws-b-marche")),
-                new IdleWorkspace("t-b", workspace("ws-b-panne"))));
-        Map<String, String> status = Map.of("ws-a-marche", "running", "ws-b-arrete", "stopped", "ws-b-marche", "running");
+                new IdleWorkspace("t-a", workspace("ws-a-running")),
+                new IdleWorkspace("t-b", workspace("ws-b-stopped")),
+                new IdleWorkspace("t-b", workspace("ws-b-running")),
+                new IdleWorkspace("t-b", workspace("ws-b-outage"))));
+        Map<String, String> status = Map.of("ws-a-running", "running", "ws-b-stopped", "stopped", "ws-b-running", "running");
         Mockito.when(this.manager.findWorkspaceById(ArgumentMatchers.any(), ArgumentMatchers.anyString())).thenAnswer(inv -> {
             String id = inv.getArgument(1);
-            if ("ws-b-panne".equals(id)) {
-                return Mono.error(new IllegalStateException("cluster injoignable"));
+            if ("ws-b-outage".equals(id)) {
+                return Mono.error(new IllegalStateException("cluster unreachable"));
             }
             Workspace w = workspace(id);
             w.setStatus(status.get(id));
@@ -69,7 +69,7 @@ class WorkspaceIdleSweeperTest {
             String id = inv.getArgument(1);
             return ReactiveSecurityContextHolder.getContext()
                     .map(c -> (InternalAuthentication) c.getAuthentication())
-                    // L'identité système DU locataire de l'espace (SystemAuthentications.system).
+                    // The system identity OF the workspace's tenant (SystemAuthentications.system).
                     .filter(a -> a.isAdmin() && tenant.getId().equals(a.getTenantId()))
                     .doOnNext(a -> this.stoppedAsSystem.add(tenant.getId() + "/" + id))
                     .thenReturn(workspace(id));
@@ -93,16 +93,16 @@ class WorkspaceIdleSweeperTest {
     }
 
     @Test
-    @DisplayName("arrête les espaces inactifs EN MARCHE de tous les locataires, sous l'identité système ; un arrêté n'est pas touché ; une panne n'arrête pas le balayage")
+    @DisplayName("stops the RUNNING idle workspaces of all tenants, under the system identity; a stopped one is not touched; a failure does not stop the sweep")
     void stopsOnlyIdleRunningWorkspacesOfAnyTenant() {
         assertThat(sweeper(LeaderElection.ALWAYS, AFTER).sweep(NOW).block()).isEqualTo(2L);
-        assertThat(this.stoppedAsSystem).containsExactly("t-a/ws-a-marche", "t-b/ws-b-marche");
-        Mockito.verify(this.manager, Mockito.never()).stopWorkspace(ArgumentMatchers.any(), ArgumentMatchers.eq("ws-b-arrete"));
-        Mockito.verify(this.manager, Mockito.never()).stopWorkspace(ArgumentMatchers.any(), ArgumentMatchers.eq("ws-b-panne"));
+        assertThat(this.stoppedAsSystem).containsExactly("t-a/ws-a-running", "t-b/ws-b-running");
+        Mockito.verify(this.manager, Mockito.never()).stopWorkspace(ArgumentMatchers.any(), ArgumentMatchers.eq("ws-b-stopped"));
+        Mockito.verify(this.manager, Mockito.never()).stopWorkspace(ArgumentMatchers.any(), ArgumentMatchers.eq("ws-b-outage"));
     }
 
     @Test
-    @DisplayName("0 coupe le balayage : rien n'est lu, rien n'est arrêté")
+    @DisplayName("0 disables the sweep: nothing is read, nothing is stopped")
     void zeroDisables() {
         WorkspaceIdleSweeper disabled = sweeper(LeaderElection.ALWAYS, Duration.ZERO);
         assertThat(disabled.enabled()).isFalse();
@@ -113,7 +113,7 @@ class WorkspaceIdleSweeperTest {
     }
 
     @Test
-    @DisplayName("hors du leader, rien ; devenue leader, la même réplique balaie")
+    @DisplayName("not the leader, nothing; once leader, the same replica sweeps")
     void leaderOnly() {
         Sinks.Many<Boolean> changes = Sinks.many().replay().latest();
         boolean[] leader = {false};

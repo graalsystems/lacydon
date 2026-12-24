@@ -46,18 +46,19 @@ import {
 } from './engine-policy';
 
 /**
- * Politique des moteurs de magasins gérés (ADR 0120, décision D4) — écran de la PLATEFORME : comme la page
- * « Abonnement », il n'existe que pour l'administrateur de la plateforme (`usePlatformAdmin`, déduit de la
- * session, sans requête ; l'entrée de navigation porte `scope: 'platform'`). Le backend refuse de toute façon
- * (403 `UNAUTHORIZED`, administrateur du locataire compris).
+ * Policy of managed store engines (ADR 0120, decision D4) — PLATFORM screen: like the
+ * "Subscription" page, it only exists for the platform administrator (`usePlatformAdmin`, deduced from the
+ * session, without a request; the navigation entry carries `scope: 'platform'`). The backend refuses anyway
+ * (403 `UNAUTHORIZED`, tenant administrator included).
  *
- * La liste lit `GET /datastore-engines` : la politique EFFECTIVE pour le locataire de l'URL (`scope` : sa ligne,
- * ou le défaut), la capacité de chaque moteur et sa disponibilité. Le détail d'un moteur écrit :
- *   - la politique PAR DÉFAUT (`PUT /datastore-engines/{engine}`) ;
- *   - la SURCHARGE du locataire de l'URL (`PUT /tenants/{tenantId}/datastore-engines/{engine}`), où s'atteste la
- *     licence Neo4j Enterprise (BYOL : référence, auteur et date posés par le serveur), et son retrait (`DELETE`).
- * Le contrat ne rend pas la politique par défaut à un locataire qui a sa propre ligne : son formulaire part
- * alors de la politique effective, ce que l'écran dit.
+ * The list reads `GET /datastore-engines`: the EFFECTIVE policy for the tenant of the URL (`scope`: its row,
+ * or the default), the capability of each engine and its availability. The detail of an engine writes:
+ *   - the DEFAULT policy (`PUT /datastore-engines/{engine}`);
+ *   - the OVERRIDE of the URL tenant (`PUT /tenants/{tenantId}/datastore-engines/{engine}`), where the
+ *     Neo4j Enterprise license is attested (BYOL: reference, author and date set by the server), and its
+ *     removal (`DELETE`).
+ * The contract does not return the default policy to a tenant that has its own row: its form then
+ * starts from the effective policy, which the screen says.
  */
 function PlatformOnly({ children }: { children: React.ReactNode }) {
   const { isPlatformAdmin } = usePlatformAdmin();

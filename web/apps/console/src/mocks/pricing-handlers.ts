@@ -5,12 +5,13 @@ import { runtimeEnv } from '@/lib/env';
 import { estimate, PRICES } from './pricing-db';
 
 /**
- * Handlers MSW de la page « Tarifs » (ADR 0089) : `GET /prices` (la vraie grille SaaS, `pricing-db.ts`) et
- * `POST /estimations` (même calcul que `CostManager.getEstimation`). Comme le backend, aucun droit n'est exigé : un
- * membre ordinaire (`graal.mock.sans-admin`) lit la grille et estime. Chemins, statuts et médias types validés contre
- * `merged.yaml` (`handlers.contract.billing.ts`).
+ * MSW handlers of the "Pricing" page (ADR 0089): `GET /prices` (the real SaaS price list, `pricing-db.ts`) and
+ * `POST /estimations` (same computation as `CostManager.getEstimation`). Like the backend, no permission is
+ * required: an
+ * ordinary member (`graal.mock.no-admin`) reads the price list and estimates. Paths, statuses and media types
+ * validated against `merged.yaml` (`handlers.contract.billing.ts`).
  *
- * Simulation : `sessionStorage['graal.mock.prices'] = 'empty'` — aucune grille posée (état vide de la page).
+ * Simulation: `sessionStorage['graal.mock.prices'] = 'empty'` — no price list set (empty state of the page).
  */
 const MEDIA = (resource: string) => ({ 'Content-Type': `application/vnd.graal.systems.v1.${resource}+json` });
 const route = (path: string) => `${runtimeEnv().apiUrl.replace(/\/+$/u, '')}${path}`;
@@ -31,7 +32,7 @@ export function pricingHandlers() {
       } catch {
         input = undefined;
       }
-      // `CostManager.getEstimation` : sans demande, 400 MISSING_PARAMETER (avant tout calcul).
+      // `CostManager.getEstimation`: without a request, 400 MISSING_PARAMETER (before any computation).
       if (!input?.requests?.length) {
         return HttpResponse.json(
           { code: 'MISSING_PARAMETER', message: 'Missing parameter: requests', reason: 'requests' },

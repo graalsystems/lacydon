@@ -22,10 +22,10 @@ class AggregationVisitor(AbstractVisitor):
         self.task = task
 
     def aliased(self, function: str, columns, prefix: str = "", alias: str = None):
-        """`mean("x").alias("mean_x"), …` — colonne et alias sont des littéraux.
+        """`mean("x").alias("mean_x"), …`: column and alias are literals.
 
-        L'ancienne jointure `'", "'.join(...)` rendait un code invalide dès deux
-        colonnes (`mean("a").alias("mean_a")", "mean("b")…`).
+        The old join `'", "'.join(...)` produced invalid code from two
+        columns on (`mean("a").alias("mean_a")", "mean("b")…`).
         """
         expressions = [
             f"{function}({py_str(column)})"

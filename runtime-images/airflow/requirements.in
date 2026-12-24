@@ -1,8 +1,8 @@
-# Entrées directes de l'image airflow (§3.16) : Airflow 3 + fournisseurs common-sql,
-# trino, amazon, résolus sous le fichier de contraintes officiel
+# Direct inputs of the airflow image (§3.16): Airflow 3 + common-sql,
+# trino, amazon providers, resolved under the official constraints file
 # https://raw.githubusercontent.com/apache/airflow/constraints-3.3.2/constraints-3.12.txt
-# (versions des fournisseurs = celles de ces contraintes). Verrou avec sha256 :
-# requirements.lock (commande en tête du verrou).
+# (provider versions = those of these constraints). Lock with sha256:
+# requirements.lock (command at the top of the lock).
 apache-airflow==3.3.2
 apache-airflow-providers-common-sql==2.1.1
 apache-airflow-providers-trino==6.6.1

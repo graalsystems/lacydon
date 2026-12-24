@@ -7,30 +7,31 @@ import { assertProjectAllowed, defineTool } from './types.ts';
 import { id, items, notification, NOTIFY_OPERATIONS, pick, tail, withNotFoundHint } from './shared.ts';
 
 /**
- * Recherche dans le catalogue, lignage OpenLineage, rapport de qualité d'un run et aperçu d'une
- * étape low-code (lot L07, 2026-10-10 ; F5.3, F5.5, F2.5, F2.4).
+ * Catalog search, OpenLineage lineage, quality report of a run and preview of a
+ * low-code step (lot L07, 2026-10-10; F5.3, F5.5, F2.5, F2.4).
  *
- * Cinq lectures (`list_lineage_datasets`, `get_lineage`, `get_run_lineage`, `get_run_quality`,
- * `get_preview` ; `search_catalog` vit dans `catalog.ts` depuis le 2026-10-19) et une écriture : `preview_lowcode_step` LANCE un run éphémère
- * (le DAG du job réduit à l'étape et à ses ancêtres, plus une tâche qui imprime au plus `limit`
- * lignes). C'est un run comme un autre côté plateforme — droit `/run/create`, quotas, secrets du
- * projet —, donc une écriture : garde de projet avant le réseau, notification « Agent » après.
- * Le job lui-même n'est pas modifié.
+ * Five reads (`list_lineage_datasets`, `get_lineage`, `get_run_lineage`, `get_run_quality`,
+ * `get_preview`; `search_catalog` has lived in `catalog.ts` since 2026-10-19) and one write:
+ * `preview_lowcode_step` LAUNCHES an ephemeral run
+ * (the job's DAG reduced to the step and its ancestors, plus a task that prints at most `limit`
+ * rows). It is a run like any other on the platform side — `/run/create` permission, quotas, project
+ * secrets —, hence a write: project guard before the network, "Agent" notification after.
+ * The job itself is not modified.
  *
- * Les espaces de noms OpenLineage sont des URI (`postgres://hôte:5432`, `s3://bucket`) : une URI qui
- * porterait des identifiants (`postgres://user:motdepasse@hôte`) aurait sa partie secrète masquée
- * avant de sortir (`scrubUriCredentials`), en plus du filet `redactSecrets` qui ne voit que les NOMS
- * de clés.
+ * OpenLineage namespaces are URIs (`postgres://host:5432`, `s3://bucket`): a URI that
+ * carried credentials (`postgres://user:password@host`) would have its secret part masked
+ * before coming out (`scrubUriCredentials`), in addition to the `redactSecrets` net which only sees key
+ * NAMES.
  */
 
 /**
- * `schéma://utilisateur:motdepasse@` → `schéma://utilisateur:[redacted]@`, dans toute chaîne. Le mot de
- * passe peut contenir `/` ou `:` (clés secrètes S3/MinIO : revue du 2026-10-19) : tout ce qui suit le
- * premier `:` de l'utilisateur jusqu'au `@` est masqué — quitte à masquer trop, jamais trop peu.
+ * `scheme://user:password@` → `scheme://user:[redacted]@`, in any string. The password
+ * may contain `/` or `:` (S3/MinIO secret keys: review of 2026-10-19): everything that follows the
+ * first `:` of the user up to the `@` is masked — at the risk of masking too much, never too little.
  */
 const URI_CREDENTIALS = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@:]+):([^\s@]+)@/gi;
 
-/** Paramètres d'une URL signée (S3 présignée, SAS Azure, jeton en clair) : la valeur est masquée. */
+/** Parameters of a signed URL (presigned S3, Azure SAS, token in plain text): the value is masked. */
 const SIGNED_PARAMS =
   /([?&](?:X-Amz-(?:Credential|Signature|Security-Token)|sig|signature|token|access_token)=)[^&\s#"]+/gi;
 
@@ -47,13 +48,13 @@ export function scrubUriCredentials(value: unknown, depth = 0): unknown {
   );
 }
 
-/** Texte libre envoyé en paramètre de requête : borné, sans caractère de contrôle. */
+/** Free text sent as a query parameter: bounded, without control characters. */
 const text = (what: string, max: number) =>
   z
     .string()
     .min(1)
     .max(max)
-    // eslint-disable-next-line no-control-regex -- c'est précisément ce qu'on refuse
+    // eslint-disable-next-line no-control-regex -- this is precisely what we reject
     .refine((value) => !/[\u0000-\u001f]/.test(value), `${what} must not contain control characters`)
     .describe(what);
 
@@ -227,7 +228,7 @@ export const getRunQuality = defineTool({
   },
 });
 
-/** Issues normalisées d'une étape (`RunReport.OUTCOMES` du backend), dans l'ordre où l'agent les lit. */
+/** Normalized outcomes of a step (`RunReport.OUTCOMES` of the backend), in the order the agent reads them. */
 const OUTCOME_ORDER = ['failure', 'warning', 'unknown', 'skipped', 'success'];
 
 type ReportStep = { outcome?: string; duration_seconds?: number };
@@ -297,7 +298,7 @@ export const getRunReport = defineTool({
   },
 });
 
-/** Champs du schéma `LowCodePreview` du contrat. */
+/** Fields of the contract's `LowCodePreview` schema. */
 const PREVIEW_FIELDS = [
   'id',
   'job_id',
@@ -340,9 +341,9 @@ export const getPreview = defineTool({
 });
 
 /**
- * Le corps d'un `202`. Le mutator de `@graal/api` ne lit AUCUN corps de 202 (il rend `undefined`,
- * pensé pour les 202 vides de `startWorkspace`) ; `createLowCodePreview` en porte un, l'aperçu créé.
- * Le flux n'ayant pas été consommé, on le relit ici. À retirer quand le mutator lira les 202.
+ * The body of a `202`. The `@graal/api` mutator reads NO 202 body (it returns `undefined`,
+ * designed for the empty 202s of `startWorkspace`); `createLowCodePreview` carries one, the created preview.
+ * Since the stream has not been consumed, we read it back here. To be removed when the mutator reads 202s.
  */
 async function acceptedBody<T>(result: { data: T | undefined; response: Response }): Promise<T | undefined> {
   if (result.data !== undefined || result.response.status !== 202 || result.response.bodyUsed)
@@ -356,7 +357,7 @@ async function acceptedBody<T>(result: { data: T | undefined; response: Response
   }
 }
 
-/** Identifiant d'une tâche du DAG (`LowCodePreviewManager.TASK_ID`). */
+/** Identifier of a DAG task (`LowCodePreviewManager.TASK_ID`). */
 const TASK_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
 type LowCodeJob = {
@@ -365,7 +366,7 @@ type LowCodeJob = {
   options?: { type?: string; definition?: unknown };
 };
 
-/** Les identifiants des tâches du DAG du job, quand la définition est lisible (objet ou chaîne JSON). */
+/** The identifiers of the job's DAG tasks, when the definition is readable (object or JSON string). */
 function taskIds(definition: unknown): string[] | undefined {
   let dag = definition;
   if (typeof dag === 'string') {
@@ -413,7 +414,7 @@ export const previewLowcodeStep = defineTool({
       method: 'GET',
       path: '/jobs/{jobId}',
       operationId: 'findJobByJobId',
-      when: 'lecture avant aperçu (garde de projet, type, étape)',
+      when: 'read before preview (project guard, type, step)',
     },
     { method: 'POST', path: '/jobs/{jobId}/previews', operationId: 'createLowCodePreview' },
     ...NOTIFY_OPERATIONS,
@@ -425,8 +426,8 @@ export const previewLowcodeStep = defineTool({
     const type = job?.options?.type;
     if (type && type !== 'lowcode') {
       throw new PreconditionError(
-        `Le job ${args.job_id} est de type « ${type} » : seul un job low-code se prévisualise par étape.`,
-        'list_jobs avec type lowcode donne les jobs prévisualisables.',
+        `Job ${args.job_id} is of type "${type}": only a low-code job can be previewed step by step.`,
+        'list_jobs with type lowcode gives the previewable jobs.',
       );
     }
     const known = taskIds(job?.options?.definition);
@@ -435,8 +436,8 @@ export const previewLowcodeStep = defineTool({
         `No step \`${args.task}\` in the DAG of job ${args.job_id}. Known steps: ${known.join(', ') || '(none)'}.`,
       );
     }
-    // Sans infrastructure nommée, le backend prend celle du dernier run du job (sinon 400 nommé) :
-    // plus juste que « la première exposée », puisque le job y a déjà tourné.
+    // Without a named infrastructure, the backend takes that of the job's last run (otherwise explicit 400):
+    // more accurate than "the first exposed", since the job has already run there.
     const infrastructureId = args.infrastructure_id ?? context.tenant.infrastructureId;
     const created = await context.api.call<Preview | undefined>({
       method: 'POST',
@@ -452,8 +453,8 @@ export const previewLowcodeStep = defineTool({
     const data = await acceptedBody(created);
     const notified = await context.notify({
       icon: 'eye',
-      subject: `Aperçu lancé : ${job?.name ?? args.job_id} › ${args.task}`,
-      body: `Un agent MCP a lancé l'aperçu de l'étape « ${args.task} » du job ${args.job_id} (run ${data?.run_id ?? '?'}).`,
+      subject: `Preview launched: ${job?.name ?? args.job_id} › ${args.task}`,
+      body: `An MCP agent launched the preview of step "${args.task}" of job ${args.job_id} (run ${data?.run_id ?? '?'}).`,
       vars: {
         action: 'preview_lowcode_step',
         job_id: args.job_id,
@@ -479,7 +480,7 @@ export const lineageReadTools = [
   getLineage,
   getRunLineage,
   getRunQuality,
-  // Lot L4 (2026-10-21, ADR 0083 §4) : le rapport déclaré par le run, quel que soit son outil.
+  // Lot L4 (2026-10-21, ADR 0083 §4): the report declared by the run, whatever its tool.
   getRunReport,
   getPreview,
 ];

@@ -33,11 +33,11 @@ import java.util.Iterator;
 import java.util.Map;
 
 /**
- * Le JobHistoryServer émulé ({@code HSClientProtocol}, port 10020 par défaut) : sans lui, un client
- * MapReduce dont l'application est {@code FINISHED} se rabat sur {@code 0.0.0.0:10020} et échoue. Il rend
- * l'état du job (celui du run graal) et ses compteurs quand le run les a publiés
- * ({@code GRAAL_RUN_RESULTS} de {@link LocalReplay}). Même règle que le RM : un jeton de pont (sorte
- * {@code MR_DELEGATION_TOKEN}, même identifiant) est exigé.
+ * The emulated JobHistoryServer ({@code HSClientProtocol}, port 10020 by default): without it, a MapReduce
+ * client whose application is {@code FINISHED} falls back to {@code 0.0.0.0:10020} and fails. It returns
+ * the job state (that of the graal run) and its counters when the run has published them
+ * ({@code GRAAL_RUN_RESULTS} of {@link LocalReplay}). Same rule as the RM: a bridge token (kind
+ * {@code MR_DELEGATION_TOKEN}, same identifier) is required.
  */
 public final class HistoryService implements InvocationHandler {
 
@@ -56,8 +56,8 @@ public final class HistoryService implements InvocationHandler {
 
     private BridgeTokens.Claims caller() throws AccessControlException {
         if (Bridge.tokens() == null) {
-            throw new AccessControlException("Le pont YARN de graal n'est pas configuré (clé des jetons absente, "
-                    + "YARN_BRIDGE_TOKEN_KEY) : tout appel est refusé.");
+            throw new AccessControlException("The graal YARN bridge is not configured (token key missing, "
+                    + "YARN_BRIDGE_TOKEN_KEY): every call is refused.");
         }
         UserGroupInformation ugi = Server.getRemoteUser();
         if (ugi != null) {
@@ -71,7 +71,7 @@ public final class HistoryService implements InvocationHandler {
                 }
             }
         }
-        throw new AccessControlException("L'historique MapReduce de graal exige un jeton de pont.");
+        throw new AccessControlException("The graal MapReduce history requires a bridge token.");
     }
 
     @Override
@@ -124,7 +124,7 @@ public final class HistoryService implements InvocationHandler {
                 return r;
             }
             default:
-                throw new YarnException(method.getName() + " n'est pas pris en charge par l'historique MapReduce de graal "
+                throw new YarnException(method.getName() + " is not supported by the graal MapReduce history "
                         + "(ADR 0054)");
         }
     }
@@ -147,7 +147,7 @@ public final class HistoryService implements InvocationHandler {
         }
     }
 
-    /** {"groupe": {"compteur": valeur}} → compteurs MapReduce. */
+    /** {"group": {"counter": value}} → MapReduce counters. */
     static Counters counters(JsonNode groups) {
         Counters out = RECORDS.newRecordInstance(Counters.class);
         if (groups == null || !groups.isObject()) {

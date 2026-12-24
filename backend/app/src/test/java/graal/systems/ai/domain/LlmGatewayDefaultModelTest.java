@@ -24,7 +24,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
-/** Sans modèle de conversation de plateforme (ADR 0115), celui du locataire sert de défaut. */
+/** Without a platform chat model (ADR 0115), the tenant's one serves as default. */
 class LlmGatewayDefaultModelTest {
 
     private static final String TENANT = "t";

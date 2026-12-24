@@ -6,7 +6,7 @@ import { isWarehouseTab, type WarehouseTab } from '@/features/data/warehouses/wa
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** L'onglet actif vit dans l'URL (`?tab=tables`) : une capture ou un lien pointe sur un onglet précis. */
+/** The active tab lives in the URL (`?tab=tables`): a screenshot or a link points to a precise tab. */
 export const Route = createFileRoute('/$tenant/sql/$warehouseId/')({
   validateSearch: (search: Record<string, unknown>): { tab: WarehouseTab } => ({
     tab: isWarehouseTab(search['tab']) ? search['tab'] : 'summary',

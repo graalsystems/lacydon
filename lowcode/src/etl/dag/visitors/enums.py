@@ -9,14 +9,14 @@ VECTOR = "vector"
 
 
 def dag_type(table, type_name, where: str):
-    """Le membre de `table` (`SparkTypes`, `PandasTypes`, `FlinkTypes`, `SQLTypes`) d'un type de
-    colonne du DAG. Le type `vector` (ADR 0120) n'a de traduction que dans le module d'exécution
-    (Pandas, PySpark) : ailleurs, refus NOMMÉ (422) plutôt qu'un `ValueError` anonyme."""
+    """The member of `table` (`SparkTypes`, `PandasTypes`, `FlinkTypes`, `SQLTypes`) for a DAG
+    column type. The `vector` type (ADR 0120) only has a translation in the runtime module
+    (Pandas, PySpark): elsewhere, an EXPLICIT refusal (422) rather than an anonymous `ValueError`."""
     if str(type_name).strip().lower() == VECTOR:
         raise UnsafeValueError(
-            f"type de colonne « vector » refusé dans {where} : une liste de float32 ne s'y "
-            "exprime pas (lire un vecteur par un magasin Qdrant, Milvus, OpenSearch ou Neo4j, "
-            "ou le convertir par un « cast » en Pandas ou PySpark)"
+            f"column type 'vector' refused in {where}: a list of float32 cannot be "
+            "expressed there (read a vector through a Qdrant, Milvus, OpenSearch or Neo4j data store, "
+            "or convert it with a 'cast' in Pandas or PySpark)"
         )
     return table(type_name)
 
@@ -80,9 +80,9 @@ class FlinkTypes(str, Enum):
     BOOLEAN = "bool"
     INT = "int32"
     BIGINT = "int64"
-    # `DataTypes.DOUBLE()` : le nom `DoubleType` (repris des types Spark) émettait un
-    # `DataTypes.DoubleType()` que javac refuse — constaté le 2026-09-28 en compilant
-    # le code Flink contre flink-table-api-java 1.17.0.
+    # `DataTypes.DOUBLE()`: the name `DoubleType` (taken from the Spark types) emitted a
+    # `DataTypes.DoubleType()` that javac rejects, observed on 2026-09-28 when compiling
+    # the Flink code against flink-table-api-java 1.17.0.
     DOUBLE = "double"
 
 
@@ -90,8 +90,8 @@ class SQLTypes(str, Enum):
     """Map the dag input to SQLTypes."""
 
     INT = "int32"
-    # Lot L07 : `int64` est un type de colonne du DAG (`ColumnType`) ; sans lui, une lecture SQL
-    # PySpark (ou Java) qui le déclarait levait `ValueError` à la génération.
+    # Lot L07: `int64` is a DAG column type (`ColumnType`); without it, a PySpark (or Java)
+    # SQL read that declared it raised `ValueError` at generation.
     BIGINT = "int64"
     STRING = "str"
     BOOL = "bool"
@@ -99,9 +99,9 @@ class SQLTypes(str, Enum):
 
     @property
     def spark_ddl(self) -> str:
-        """Le type DDL Spark du `customSchema` JDBC. Avant (mesuré sur k3d le 2026-10-02) : le NOM du
-        membre, donc `DECIMAL` — decimal(10,0) pour Spark, 12.5 relu 13 — et `BOOL`, que Spark
-        refuse."""
+        """The Spark DDL type of the JDBC `customSchema`. Before (measured on k3d on 2026-10-02): the NAME
+        of the member, hence `DECIMAL`, which is decimal(10,0) for Spark (12.5 read back as 13), and
+        `BOOL`, which Spark rejects."""
         return {
             "int32": "INT",
             "int64": "BIGINT",

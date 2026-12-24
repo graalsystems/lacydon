@@ -1,45 +1,45 @@
 # SPDX-License-Identifier: Apache-2.0
-# polaris — le catalogue Iceberg REST de la PLATEFORME (ADR 0087, deploy/graal `polaris.image`), dérivé
-# de la copie octet pour octet de apache/polaris:1.8.0. Écart à l'ADR
-# 0087 §1 (« copie, sans reconstruction ») décidé par Vincent le 2026-11-11 : voir la « Précision du
-# 2026-11-11 » de l'ADR. Premier build CI : le Trigger `graal-runtime-polaris-trigger` arrivait dans le même
-# commit que ce fichier (#812) et n'existait pas encore au moment du push ; c'est le commit suivant qui le lance.
+# polaris — the Iceberg REST catalog of the PLATFORM (ADR 0087, deploy/graal `polaris.image`), derived
+# from the byte-for-byte copy of apache/polaris:1.8.0. Deviation from ADR
+# 0087 §1 ("copy, without rebuild") decided by Vincent on 2026-11-11: see the "Clarification of
+# 2026-11-11" of the ADR. First CI build: the `graal-runtime-polaris-trigger` Trigger arrived in the same
+# commit as this file (#812) and did not exist yet at push time; the next commit is the one that launches it.
 #
-# UNE seule différence voulue avec l'amont : la confiance TLS.
-#   1. `ca-certificates` 2025.2.80 (base UBI 9 de l'amont) → 2026.2.92, version EXACTE, des dépôts
-#      UBI 9 que l'image déclare déjà (ubi-9-baseos-rpms) : CVE-2026-114406, retrait de confiance
-#      d'intermédiaires eMudhra compromis (même affaire que CVE-2026-114820, openjdk.org/emudhra).
-#      Le %post du paquet régénère le magasin système ET le cacerts du JRE : sur cette base,
+# ONE single intended difference from upstream: TLS trust.
+#   1. `ca-certificates` 2025.2.80 (upstream UBI 9 base) → 2026.2.92, EXACT version, from the
+#      UBI 9 repositories the image already declares (ubi-9-baseos-rpms): CVE-2026-114406, distrust of
+#      compromised eMudhra intermediates (same matter as CVE-2026-114820, openjdk.org/emudhra).
+#      The package %post regenerates the system store AND the JRE cacerts: on this base,
 #      /usr/lib/jvm/jre/lib/security/cacerts → /etc/pki/java/cacerts → /etc/pki/ca-trust/extracted/
-#      java/cacerts, produit par update-ca-trust (mesuré le 2026-11-11).
-#   2. Le paquet corrigé GARDE des racines eMudhra (mesuré le 2026-11-11 : ancres « emSign Root CA -
-#      G1 », « - G2 », « - C2 », « ECC Root CA - C3 », « Root CS CA - G2 » ; « emSign Root CA - G1 »
-#      encore dans tls-ca-bundle.pem et dans le cacerts Java). Même geste que backend/Dockerfile,
-#      façon Red Hat : chaque ANCRE dont le libellé correspond au motif est extraite dans
-#      /etc/pki/ca-trust/source/blocklist/, puis update-ca-trust réécrit tous les magasins dérivés.
-#      Par MOTIF (pas par liste d'empreintes) : une future base qui en ajouterait une est couverte.
-#   3. GARDE de build : le build ÉCHOUE si la version de ca-certificates n'est pas celle épinglée, ou
-#      s'il reste une seule ancre eMudhra/emSign dans le magasin système, dans les bundles PEM servis
-#      aux clients (tls, email, objsign) ou dans le cacerts du JRE.
+#      java/cacerts, produced by update-ca-trust (measured on 2026-11-11).
+#   2. The fixed package KEEPS eMudhra roots (measured on 2026-11-11: anchors "emSign Root CA -
+#      G1", "- G2", "- C2", "ECC Root CA - C3", "Root CS CA - G2"; "emSign Root CA - G1"
+#      still in tls-ca-bundle.pem and in the Java cacerts). Same procedure as backend/Dockerfile,
+#      Red Hat style: each ANCHOR whose label matches the pattern is extracted into
+#      /etc/pki/ca-trust/source/blocklist/, then update-ca-trust rewrites all derived stores.
+#      BY PATTERN (not by a list of fingerprints): a future base that adds one is covered.
+#   3. Build GUARD: the build FAILS if the ca-certificates version is not the pinned one, or
+#      if a single eMudhra/emSign anchor remains in the system store, in the PEM bundles served
+#      to clients (tls, email, objsign) or in the JRE cacerts.
 #
-# On garde l'identité, la commande (/opt/jboss/container/java/run/run-java.sh), le répertoire et la
-# disposition de l'amont. `USER 10000:10001` = `polaris` de l'amont (uid=10000 gid=10001, mesuré),
-# en numérique pour que le kubelet vérifie runAsNonRoot sans lire /etc/passwd ; le chart pose déjà
+# We keep the upstream identity, command (/opt/jboss/container/java/run/run-java.sh), directory and
+# layout. `USER 10000:10001` = upstream `polaris` (uid=10000 gid=10001, measured),
+# in numeric form so that the kubelet checks runAsNonRoot without reading /etc/passwd; the chart already sets
 # runAsUser 10000 / runAsGroup 10001.
 #
-# Retour à la copie directe : dès qu'une version de Polaris > 1.8.0 sort avec ca-certificates ≥
-# 2026.2.92 ET sans ancre eMudhra — supprimer ce dossier et son Trigger, et repointer polaris.env.
+# Going back to the direct copy: as soon as a Polaris version > 1.8.0 comes out with ca-certificates ≥
+# 2026.2.92 AND without an eMudhra anchor — delete this directory and its Trigger, and repoint polaris.env.
 #
-# BASE : l'image amont, épinglée par le digest de son manifeste linux/amd64 (celui de la copie que la CI
-# de l'exploitant fait dans son registre). Par l'index multi-architecture :
+# BASE: the upstream image, pinned by the digest of its linux/amd64 manifest (the one of the copy the operator’s
+# CI makes into its registry). Through the multi-architecture index:
 #   --build-arg BASE=apache/polaris@sha256:347615e736cab2c9be0d8c464552ac930be4755302bb0aeb745216bbae99ba5b
-# (l'index amont, qui résout en amd64 vers ce même manifeste).
+# (the upstream index, which resolves on amd64 to this same manifest).
 ARG BASE=apache/polaris:1.8.0@sha256:532cb22f6ddaf479f0e6b7d50f5561cd4d5c001b4d6c02da984ca9321e8d16c0
 FROM ${BASE}
 
 ARG CA_CERTIFICATES=2026.2.92_v9.0.319-90.3.el9_8
-# 2026-12-05 : JDK de la base 21.0.12.1.1 → 21.0.13.1.2 (CVE-2026-114938, CRITICAL, Trivy de la CI), paquet
-# signé Red Hat des dépôts UBI 9. Version VÉRIFIÉE ; à retirer quand la base livre ≥ 21.0.13.
+# 2026-12-05: base JDK 21.0.12.1.1 → 21.0.13.1.2 (CVE-2026-114938, CRITICAL, CI Trivy), Red Hat-signed
+# package from the UBI 9 repositories. Version VERIFIED; to be removed when the base ships ≥ 21.0.13.
 ARG JDK=21.0.13.1.2-1.2.el9
 
 USER 0:0
@@ -47,31 +47,31 @@ RUN set -eu; \
     microdnf -y --nodocs --setopt=install_weak_deps=0 update "java-21-openjdk-headless-1:${JDK}"; \
     microdnf clean all; \
     [ "$(rpm -q --qf '%{VERSION}-%{RELEASE}' java-21-openjdk-headless)" = "${JDK}" ] \
-      || { echo "java-21-openjdk-headless n'est pas en ${JDK}" >&2; exit 1; }; \
+      || { echo "java-21-openjdk-headless is not at ${JDK}" >&2; exit 1; }; \
     java -version 2>&1 | grep -q 'version "21\.0\.13' \
-      || { echo "java -version n'est pas 21.0.13" >&2; java -version >&2; exit 1; }
+      || { echo "java -version is not 21.0.13" >&2; java -version >&2; exit 1; }
 RUN set -eu; \
     microdnf -y --nodocs --setopt=install_weak_deps=0 update "ca-certificates-${CA_CERTIFICATES}"; \
     microdnf clean all; \
     [ "$(rpm -q --qf '%{VERSION}-%{RELEASE}' ca-certificates)" = "${CA_CERTIFICATES}" ] \
-      || { echo "ca-certificates n'est pas en ${CA_CERTIFICATES}" >&2; exit 1; }; \
-    MOTIF='emsign|emudhra|aaa certificate services'; \
+      || { echo "ca-certificates is not at ${CA_CERTIFICATES}" >&2; exit 1; }; \
+    PATTERN='emsign|emudhra|aaa certificate services'; \
     n=0; \
-    for uri in $(trust list --filter=ca-anchors | awk -v m="${MOTIF}" \
+    for uri in $(trust list --filter=ca-anchors | awk -v m="${PATTERN}" \
                    '/^pkcs11:/ {u=$0} /^ *label:/ {if (tolower($0) ~ m) print u}'); do \
       n=$((n + 1)); \
       trust extract --format=x509-file --filter="${uri}" "/etc/pki/ca-trust/source/blocklist/graal-emudhra-${n}.der"; \
     done; \
-    echo "ancres eMudhra mises en liste de blocage : ${n}"; \
+    echo "eMudhra anchors put in the blocklist: ${n}"; \
     update-ca-trust extract; \
-    ! trust list --filter=ca-anchors | grep -iqE "label: .*(${MOTIF})" \
-      || { echo "ancre eMudhra restante dans le magasin système" >&2; exit 1; }; \
-    ! grep -iqE "^# .*(${MOTIF})" /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
+    ! trust list --filter=ca-anchors | grep -iqE "label: .*(${PATTERN})" \
+      || { echo "eMudhra anchor remaining in the system store" >&2; exit 1; }; \
+    ! grep -iqE "^# .*(${PATTERN})" /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
         /etc/pki/ca-trust/extracted/pem/email-ca-bundle.pem /etc/pki/ca-trust/extracted/pem/objsign-ca-bundle.pem \
-      || { echo "racine eMudhra restante dans un bundle PEM" >&2; exit 1; }; \
+      || { echo "eMudhra root remaining in a PEM bundle" >&2; exit 1; }; \
     ! keytool -list -v -cacerts -storepass changeit 2>/dev/null | grep -iqE 'emudhra|emsign|AAA Certificate Services' \
-      || { echo "racine eMudhra restante dans le cacerts du JRE" >&2; exit 1; }; \
+      || { echo "eMudhra root left in the JRE cacerts" >&2; exit 1; }; \
     [ "$(readlink -f /usr/lib/jvm/jre/lib/security/cacerts)" = /etc/pki/ca-trust/extracted/java/cacerts ] \
-      || { echo "le cacerts du JRE n'est plus celui d'update-ca-trust" >&2; exit 1; }
+      || { echo "the JRE cacerts is no longer the one from update-ca-trust" >&2; exit 1; }
 
 USER 10000:10001

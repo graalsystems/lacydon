@@ -135,10 +135,10 @@ data:
     s3.path-style-access=${iceberg.pathStyle?c}
 </#if>
 <#if hive??>
-  <#-- ADR 0106, lot H2c : le métastore Hive d'un projet, en LECTURE SEULE (rules.json : SELECT seulement, aucune
-       procédure, aucune écriture permise par le connecteur), et HDFS quand une connexion hdfs est rattachée. Valeurs
-       d'une connexion VALIDÉE (hôte et principaux en liste blanche). La keytab n'est pas ici : Secret ${secretName},
-       monté sur /etc/graal-krb5. -->
+  <#-- ADR 0106, lot H2c: a project's Hive metastore, READ-ONLY (rules.json: SELECT only, no
+       procedure, no write allowed by the connector), and HDFS when an hdfs connection is attached. Values
+       of a VALIDATED connection (host and principals allowlisted). The keytab is not here: Secret
+       ${secretName}, mounted on /etc/graal-krb5. -->
   ${hive.catalog}.properties: |
     connector.name=hive
     hive.metastore.uri=${hive.metastoreUri}

@@ -17,8 +17,8 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Revue sécurité du 2026-10-24 (ADR 0025) : une infrastructure NON fiable refuse, par un code nommé, le run
- * qui emporterait un secret de la plateforme ou du locataire ; de confiance, rien ne change.
+ * Security review of 2026-10-24 (ADR 0025): an UNTRUSTED infrastructure refuses, with an explicit code, the run
+ * that would carry a platform or tenant secret; a trusted one, nothing changes.
  */
 class UntrustedClustersTest {
 
@@ -37,7 +37,7 @@ class UntrustedClustersTest {
     }
 
     @Test
-    @DisplayName("non fiable : identité, bibliothèque fichier, low-code, migration de base -> INFRASTRUCTURE_NOT_TRUSTED qui le dit")
+    @DisplayName("untrusted: identity, file library, low-code, database migration -> INFRASTRUCTURE_NOT_TRUSTED, which says so")
     void anUntrustedInfrastructureRefusesWhatCarriesSecrets() {
         assertThat(UntrustedClusters.infrastructureRunViolation(infrastructure(false), job(new BashOptions(), "identity-1")))
                 .hasValueSatisfying(e -> {
@@ -56,7 +56,7 @@ class UntrustedClustersTest {
     }
 
     @Test
-    @DisplayName("non fiable, job sans secret : accepté ; de confiance : rien ne change ; device et infra non fiable sont des clusters du locataire")
+    @DisplayName("untrusted, job without a secret: accepted; trusted: nothing changes; device and untrusted infra are tenant clusters")
     void otherwiseNothingIsRefused() {
         assertThat(UntrustedClusters.infrastructureRunViolation(infrastructure(false), job(new BashOptions(), null))).isEmpty();
         assertThat(UntrustedClusters.infrastructureRunViolation(infrastructure(true), job(new BashOptions(), "identity-1"))).isEmpty();
@@ -65,9 +65,9 @@ class UntrustedClustersTest {
         assertThat(UntrustedClusters.isUntrusted(infrastructure(true))).isFalse();
     }
 
-    /** ADR 0114, lot K3 (amende l'ADR 0088 §4) : seule une clé Kerberos qui PART de graal est retenue. */
+    /** ADR 0114, lot K3 (amends ADR 0088 §4): only a Kerberos key that LEAVES graal is retained. */
     @Test
-    @DisplayName("K3 : keytab du coffre, mot de passe, KDC géré, connexion d'avant PARTENT de graal ; un Secret du cluster du client (cluster-secret) non")
+    @DisplayName("K3: vault keytab, password, managed KDC, earlier connection LEAVE graal; a Secret of the client's cluster (cluster-secret) does not")
     void onlyAKeytabThatLeavesGraalIsWithheld() {
         for (String source : List.of(KerberosIdentity.KEYTAB, KerberosIdentity.PASSWORD, KerberosIdentity.MANAGED)) {
             assertThat(UntrustedClusters.keytabLeavesGraal(designating(source, null))).as(source).isTrue();
@@ -77,14 +77,14 @@ class UntrustedClustersTest {
         DataConnection before = new DataConnection();
         before.setType(DataConnection.HDFS);
         before.setKerberosPrincipal("svc@AD.ACME.FR");
-        assertThat(UntrustedClusters.keytabLeavesGraal(before)).as("connexion d'avant (kerberos_principal)").isTrue();
+        assertThat(UntrustedClusters.keytabLeavesGraal(before)).as("earlier connection (kerberos_principal)").isTrue();
         DataConnection unprojected = new DataConnection();
         unprojected.setType(DataConnection.HDFS);
         unprojected.setKerberosIdentityId("i-x");
-        assertThat(UntrustedClusters.keytabLeavesGraal(unprojected)).as("non projetée : retenue").isTrue();
+        assertThat(UntrustedClusters.keytabLeavesGraal(unprojected)).as("not projected: kept").isTrue();
         DataConnection plain = new DataConnection();
         plain.setType(DataConnection.HDFS);
-        assertThat(UntrustedClusters.keytabLeavesGraal(plain)).as("sans Kerberos").isFalse();
+        assertThat(UntrustedClusters.keytabLeavesGraal(plain)).as("without Kerberos").isFalse();
     }
 
     private static DataConnection designating(String source, String content) {

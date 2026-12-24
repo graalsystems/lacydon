@@ -26,9 +26,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Les réponses du contexte {@code ai} : corps JSON, et les erreurs nommées — au format graal
- * ({@code Error}, {@code application/vnd.graal.systems.v1.error+json}) pour l'administration, au format
- * OpenAI ({@code {"error":{…}}}) sous {@code /llm/v1/}, que les clients OpenAI savent lire.
+ * The responses of the {@code ai} context: JSON bodies, and explicit errors — in graal format
+ * ({@code Error}, {@code application/vnd.graal.systems.v1.error+json}) for administration, in
+ * OpenAI format ({@code {"error":{…}}}) under {@code /llm/v1/}, which OpenAI clients can read.
  */
 public final class AiResponses {
 
@@ -50,7 +50,7 @@ public final class AiResponses {
         return ServerResponse.noContent().build();
     }
 
-    /** Une {@link AiException} au format graal ; le reste est rendu au gestionnaire unique. */
+    /** An {@link AiException} in graal format; everything else is handed to the single handler. */
     public static Mono<ServerResponse> graalError(Throwable e) {
         if (e instanceof AiException ai) {
             Error error = new Error();
@@ -65,7 +65,7 @@ public final class AiResponses {
         return Mono.error(e);
     }
 
-    /** Une erreur au format OpenAI : {@code {"error":{"message","type","code"}}}. */
+    /** An error in OpenAI format: {@code {"error":{"message","type","code"}}}. */
     public static Mono<ServerResponse> openAiError(ServerRequest request, Throwable e) {
         int status;
         String code;
@@ -115,7 +115,7 @@ public final class AiResponses {
         return instant == null ? null : instant.toString();
     }
 
-    /** Une page JSON : les éléments sous {@code items}, comme les autres listes du contexte. */
+    /** A JSON page: the elements under {@code items}, like the other lists of the context. */
     static Map<String, Object> list(List<?> items) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("items", items);

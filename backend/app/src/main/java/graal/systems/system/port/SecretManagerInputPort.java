@@ -25,8 +25,8 @@ public interface SecretManagerInputPort {
     Mono<Secret> findSecretById(Tenant tenant, String id);
 
     /**
-     * Le secret SANS ouvrir sa valeur ({@code data} reste sous sa forme stockée) : ce que lit l'API, qui ne rend
-     * jamais la valeur. Ne dépend donc pas du coffre externe du locataire (ADR 0095). Mêmes droits que
+     * The secret WITHOUT opening its value ({@code data} stays in its stored form): what the API reads, which
+     * never returns the value. So it does not depend on the tenant's external vault (ADR 0095). Same permissions as
      * {@link #findSecretById}.
      */
     default Mono<Secret> findSecretMetadataById(Tenant tenant, String id) {
@@ -42,13 +42,13 @@ public interface SecretManagerInputPort {
     Flux<Secret> findSecretsByIds(Tenant tenant, List<String> ids);
 
     /**
-     * La valeur d'un secret TENU par la plateforme ({@link graal.systems.system.HeldSecrets} : la clé racine d'un KDC
-     * géré), que {@link #findSecretById} et {@link #findSecretsByIds} refusent à tout appelant. Sans contrôle de
-     * droit : réservé au gestionnaire qui l'a créé, qui contrôle le sien avant. Vide si le secret n'existe pas ou
-     * n'est pas tenu.
+     * The value of a secret HELD by the platform ({@link graal.systems.system.HeldSecrets}: the root key of a
+     * managed KDC), which {@link #findSecretById} and {@link #findSecretsByIds} refuse to every caller. Without
+     * permission check: reserved for the manager that created it, which checks its own beforehand. Empty if the
+     * secret does not exist or is not held.
      */
     Mono<Secret> internalOpenHeldSecret(Tenant tenant, String id);
 
-    /** Retire un secret tenu par la plateforme, que {@link #deleteSecretById} refuse. Mêmes réserves. */
+    /** Removes a secret held by the platform, which {@link #deleteSecretById} refuses. Same reservations. */
     Mono<Secret> internalDeleteHeldSecret(Tenant tenant, String id);
 }

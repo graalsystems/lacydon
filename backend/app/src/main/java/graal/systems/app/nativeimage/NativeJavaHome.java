@@ -18,13 +18,14 @@ import java.nio.file.Path;
 import java.util.Optional;
 
 /**
- * Pose {@code java.home} dans le binaire natif (chantier natif, ADR 0107 « Natif »), où GraalVM le laisse NUL. Des
- * bibliothèques le lisent sans garde : le SDK Azure ({@code JdkHttpClientBuilder#getNetworkProperties}, client construit
- * par {@code AzureBucketStorageAdapter} au démarrage) faisait {@code Paths.get(null, "conf", "net.properties")}, et le
- * binaire s'arrêtait en {@code NullPointerException} (2026-11-06). Valeur posée : le dossier du binaire — un
- * {@code conf/net.properties} absent y est lu comme vide ; dans l'image, ce dossier est en lecture seule. Sans chemin de
- * commande connu : un dossier VIDE créé pour l'occasion, jamais le dossier courant (revue du 2026-11-07 : un
- * {@code conf/net.properties} déposé là y fixerait le mandataire HTTP du client Azure). Sur la JVM, rien ne change.
+ * Sets {@code java.home} in the native binary (native workstream, ADR 0107 "Native"), where GraalVM leaves it
+ * NULL. Some libraries read it without a guard: the Azure SDK ({@code
+ * JdkHttpClientBuilder#getNetworkProperties}, client built by {@code AzureBucketStorageAdapter} at startup) did
+ * {@code Paths.get(null, "conf", "net.properties")}, and the binary stopped with a {@code NullPointerException}
+ * (2026-11-06). Value set: the folder of the binary — an absent {@code conf/net.properties} is read there as
+ * empty; in the image, that folder is read-only. Without a known command path: an EMPTY folder created for the
+ * occasion, never the current folder (review of 2026-11-07: a {@code conf/net.properties} dropped there would
+ * set the HTTP proxy of the Azure client). On the JVM, nothing changes.
  */
 public final class NativeJavaHome {
 
@@ -48,7 +49,7 @@ public final class NativeJavaHome {
         try {
             return Files.createTempDirectory("graal-java-home").toString();
         } catch (IOException e) {
-            throw new UncheckedIOException("java.home : aucun dossier vide n'a pu être créé", e);
+            throw new UncheckedIOException("java.home: no empty directory could be created", e);
         }
     }
 }

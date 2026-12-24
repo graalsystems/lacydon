@@ -49,28 +49,29 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Le domaine des applications YARN (ADR 0054) : ce que le pont ({@code runtime-images/yarn-bridge}) demande à
- * graal-api pour une application soumise par un client Hadoop.
+ * The domain of YARN applications (ADR 0054): what the bridge ({@code runtime-images/yarn-bridge}) asks of
+ * graal-api for an application submitted by a Hadoop client.
  *
- * <p><strong>Une application = un run</strong> du job du pont (un job {@code bash} par pont, {@code bridge_id}
- * posé, créé à la première soumission), sous l'IDENTITÉ que nomme le jeton : jeton CLIENT dont {@code azp} est
- * l'identité, comme celui de Keycloak, d'un émetteur propre ({@link #ISSUER}). Le RBAC est donc celui de
- * l'identité (créer un job et un run dans le projet du pont) : le jeton ne donne aucun droit qu'elle n'a pas.
- * Le run exécute l'application dans un pod (mode local, D1) par {@code LocalReplay} ; le stockage de
- * l'application est le bucket du pont, dont les clés arrivent au run par son Secret, pour l'identité du job
- * seulement ({@code LowCodeS3Credentials}).</p>
+ * <p><strong>One application = one run</strong> of the bridge's job (one {@code bash} job per bridge, {@code
+ * bridge_id} set, created at the first submission), under the IDENTITY that the token names: a CLIENT token
+ * whose {@code azp} is the identity, like Keycloak's, from its own issuer ({@link #ISSUER}). RBAC is therefore
+ * that of the identity (create a job and a run in the bridge's project): the token gives no permission it does
+ * not have.
+ * The run executes the application in a pod (local mode, D1) through {@code LocalReplay}; the application's
+ * storage is the bridge's bucket, whose keys reach the run through its Secret, for the job's identity
+ * only ({@code LowCodeS3Credentials}).</p>
  */
 @Slf4j
 public class YarnApplications implements graal.systems.system.port.YarnBridgeClientPort {
 
     public static final String ISSUER = "http://graal-api.internal/yarn-bridge-token";
-    /** Métadonnées d'un pont qui le rendent utilisable par un client Hadoop. */
+    /** Metadata of a bridge that make it usable by a Hadoop client. */
     public static final String META_PROJECT = graal.systems.system.YarnBridgeMetadata.PROJECT;
     public static final String META_IDENTITY = graal.systems.system.YarnBridgeMetadata.IDENTITY;
     public static final String META_INFRASTRUCTURE = graal.systems.system.YarnBridgeMetadata.INFRASTRUCTURE;
     public static final String META_BUCKET = graal.systems.system.YarnBridgeMetadata.BUCKET;
     public static final String META_INSTANCE_TYPE = graal.systems.system.YarnBridgeMetadata.INSTANCE_TYPE;
-    /** Labels du job du pont : le pont, et le bucket dont le run reçoit les clés. */
+    /** Labels of the bridge's job: the bridge, and the bucket whose keys the run receives. */
     public static final String LABEL_BRIDGE = "graal.systems/yarn-bridge";
     public static final String LABEL_BUCKET = "graal.systems/yarn-bucket";
     static final String RUN_META = "yarn";
@@ -91,15 +92,15 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
     private YarnApplicationStates states;
     private graal.systems.system.port.BucketKeysPort bucketKeys;
 
-    /** Les clés S3 du bucket du pont pour le client (absent : la configuration n'en porte pas). */
+    /** The S3 keys of the bridge's bucket for the client (absent: the configuration carries none). */
     public YarnApplications withBucketKeys(graal.systems.system.port.BucketKeysPort bucketKeys) {
         this.bucketKeys = bucketKeys;
         return this;
     }
 
-    /** H11 (ADR 0105) : clés temporaires pour le client externe ; absent = clés du bucket. */
+    /** H11 (ADR 0105): temporary keys for the external client; absent = the bucket's keys. */
     private YarnS3SessionTokens sessionTokens;
-    /** L'identifiant de la clé S3 d'ADMINISTRATION de la plateforme ({@code s3.admin.access-id}) : jamais remise. */
+    /** The ID of the platform's S3 ADMINISTRATION key ({@code s3.admin.access-id}): never handed over. */
     private String platformAdminAccessKey;
 
     public YarnApplications withSessionTokens(YarnS3SessionTokens sessionTokens) {
@@ -113,25 +114,26 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
     }
 
     /**
-     * Les clés d'un bucket ne sortent vers un client que si ce ne sont pas celles de l'administration S3 de la
-     * plateforme. Mesuré sur dev le 2026-11-06 : le bucket de démo `energie-demo` avait été déclaré avec les clés de
-     * `graal-app-dev`, utilisateur RGW aux caps `users=*`, `buckets=*`, et `graal-s3.env` les remettait à tout client
-     * du pont — l'administration du RGW partagé (dev, prod, sauvegardes) depuis un poste. Refus nommé (WARN, jamais la
-     * clé) et aucune clé remise, AVANT tout échange STS (des clés temporaires de ce compte auraient la même portée).
+     * A bucket's keys only go out to a client if they are not those of the platform's S3
+     * administration. Measured on dev on 2026-11-06: the demo bucket `energie-demo` had been declared with the keys
+     * of `graal-app-dev`, an RGW user with caps `users=*`, `buckets=*`, and `graal-s3.env` handed them to every
+     * client of the bridge — administration of the shared RGW (dev, prod, backups) from a workstation. Explicit
+     * refusal (WARN, never the key) and no key handed over, BEFORE any STS exchange (temporary keys of that account
+     * would have the same scope).
      */
     Optional<graal.systems.system.port.BucketKeysPort.Keys> notPlatformAdmin(Bridge bridge,
             Optional<graal.systems.system.port.BucketKeysPort.Keys> keys) {
         if (this.platformAdminAccessKey != null && keys.isPresent()
                 && this.platformAdminAccessKey.equals(StringUtils.trim(keys.get().accessKey()))) {
-            log.warn("Pont YARN {} : le bucket {} est déclaré avec la clé S3 d'administration de la plateforme ; aucune clé "
-                    + "remise au client (déclarer le bucket avec un utilisateur S3 borné au bucket)",
+            log.warn("YARN bridge {}: bucket {} is declared with the platform's administration S3 key; no key "
+                    + "handed to the client (declare the bucket with an S3 user limited to the bucket)",
                     bridge.getId(), meta(bridge, META_BUCKET));
             return Optional.empty();
         }
         return keys;
     }
 
-    /** ADR 0105, H7 : les quotas du locataire ({@code yarn.*}) ; absent = le seul réglage global. */
+    /** ADR 0105, H7: the tenant's quotas ({@code yarn.*}); absent = the global setting only. */
     private java.util.function.Supplier<graal.systems.system.port.QuotaManagerInputPort> quotas = () -> null;
 
     public YarnApplications withQuotas(java.util.function.Supplier<graal.systems.system.port.QuotaManagerInputPort> quotas) {
@@ -140,10 +142,11 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
     }
 
     /**
-     * ADR 0105, H7 : une demande de conteneurs tenue aux plafonds DU LOCATAIRE (quotas {@code yarn.containers.max},
-     * {@code yarn.container.memory-mb.max}, {@code yarn.container.vcores.max} : portée tenant, puis sku, puis le
-     * réglage global qui tient lieu de défaut), jamais au-dessus du réglage global ({@code specs()} l'a déjà vérifié).
-     * Au-delà : 400 qui nomme la clé et le plafond, aucun pod créé.
+     * ADR 0105, H7: a container request held to the TENANT's caps (quotas {@code yarn.containers.max},
+     * {@code yarn.container.memory-mb.max}, {@code yarn.container.vcores.max}: tenant scope, then sku, then the
+     * global setting that serves as default), never above the global setting ({@code specs()} has already checked
+     * it).
+     * Beyond that: 400 that names the key and the cap, no pod created.
      */
     Mono<Integer> withinTenantLimits(Tenant tenant,
                                      List<graal.systems.system.adapter.YarnContainerSchedulerAdapter.ContainerSpec> specs) {
@@ -162,24 +165,24 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
                     long vcores = Math.min(this.settings.maxContainerVcores(), limits.getOrDefault(
                             graal.systems.core.Quotas.YARN_CONTAINER_VCORES_MAX, this.settings.maxContainerVcores()));
                     if (specs.size() > containers) {
-                        return Mono.error(new YarnError(400, specs.size() + " conteneur(s) demandé(s), plafond du locataire "
+                        return Mono.error(new YarnError(400, specs.size() + " container(s) requested, tenant cap "
                                 + graal.systems.core.Quotas.YARN_CONTAINERS_MAX + " = " + containers));
                     }
                     for (graal.systems.system.adapter.YarnContainerSchedulerAdapter.ContainerSpec spec : specs) {
                         if (spec.memoryMb() > memory) {
-                            return Mono.error(new YarnError(400, "conteneur " + spec.slot() + " : " + spec.memoryMb()
-                                    + " Mio, plafond du locataire " + graal.systems.core.Quotas.YARN_CONTAINER_MEMORY_MAX + " = " + memory));
+                            return Mono.error(new YarnError(400, "container " + spec.slot() + ": " + spec.memoryMb()
+                                    + " MiB, tenant cap " + graal.systems.core.Quotas.YARN_CONTAINER_MEMORY_MAX + " = " + memory));
                         }
                         if (spec.vcores() > vcores) {
-                            return Mono.error(new YarnError(400, "conteneur " + spec.slot() + " : " + spec.vcores()
-                                    + " vCPU, plafond du locataire " + graal.systems.core.Quotas.YARN_CONTAINER_VCORES_MAX + " = " + vcores));
+                            return Mono.error(new YarnError(400, "container " + spec.slot() + ": " + spec.vcores()
+                                    + " vCPU, tenant cap " + graal.systems.core.Quotas.YARN_CONTAINER_VCORES_MAX + " = " + vcores));
                         }
                     }
                     return Mono.just((int) containers);
                 });
     }
 
-    /** ADR 0105, H7 : la réservation des conteneurs au quota des runs (absent : aucune, tests sans base). */
+    /** ADR 0105, H7: the reservation of containers against the run quota (absent: none, tests without a database). */
     private java.util.function.Supplier<graal.systems.system.port.YarnContainerReservationPort> reservations = () -> null;
 
     public YarnApplications withReservations(java.util.function.Supplier<graal.systems.system.port.YarnContainerReservationPort> reservations) {
@@ -188,8 +191,8 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
     }
 
     /**
-     * Les conteneurs pas encore enregistrés du run, réservés au quota des runs du locataire AVANT leurs pods ; un refus
-     * ({@code QUOTA_EXCEEDED}) est rendu au pont en 400, avec son message.
+     * The run's containers not yet recorded, reserved against the tenant's run quota BEFORE their pods; a refusal
+     * ({@code QUOTA_EXCEEDED}) is returned to the bridge as a 400, with its message.
      */
     Mono<Void> reserve(Tenant tenant, Job job, JobRun run, String applicationId,
                        List<graal.systems.system.adapter.YarnContainerSchedulerAdapter.ContainerSpec> specs, int maxContainers) {
@@ -201,7 +204,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
                 .onErrorMap(graal.systems.core.InternalException.class, e -> new YarnError(400, e.getMessage()));
     }
 
-    /** Le magasin de l'état des applications réparties (absent dans les tests sans base). */
+    /** The store of the state of distributed applications (absent in tests without a database). */
     public YarnApplications withStates(YarnApplicationStates states) {
         this.states = states;
         return this;
@@ -227,7 +230,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
         this.instanceTypes = instanceTypes;
     }
 
-    /** Une erreur rendue au pont avec son code HTTP (il la relaie au client Hadoop). */
+    /** An error returned to the bridge with its HTTP code (it relays it to the Hadoop client). */
     public static final class YarnError extends RuntimeException {
         final int status;
 
@@ -241,7 +244,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
         return this.settings;
     }
 
-    /** Les jetons ({@code null} sans clé). */
+    /** The tokens ({@code null} without a key). */
     public YarnBridgeTokens tokens() {
         return this.tokens;
     }
@@ -250,7 +253,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
         return this.tokens != null;
     }
 
-    /** Un appel authentifié : le jeton vérifié, le locataire et le pont relus. */
+    /** An authenticated call: the token checked, the tenant and the bridge re-read. */
     record Caller(YarnBridgeTokens.Claims claims, Tenant tenant, Bridge bridge) {
     }
 
@@ -261,7 +264,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
         String token = StringUtils.removeStart(StringUtils.trimToEmpty(authorization), "GraalYarn ").trim();
         Optional<YarnBridgeTokens.Claims> claims = this.tokens.verify(token, Instant.now().getEpochSecond());
         if (claims.isEmpty()) {
-            return Mono.error(new YarnError(401, "jeton de pont invalide, expiré, ou pont qui ne le reconnaît plus"));
+            return Mono.error(new YarnError(401, "bridge token invalid, expired, or bridge no longer recognizes it"));
         }
         YarnBridgeTokens.Claims c = claims.get();
         return SystemAuthentications.runAsSystem(this.tenants.findTenantById(c.tenant())
@@ -270,7 +273,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
                 .filter(caller -> "yarn".equalsIgnoreCase(caller.bridge().getType())
                         && c.identity().equals(meta(caller.bridge(), META_IDENTITY))
                         && c.project().equals(meta(caller.bridge(), META_PROJECT)))
-                .switchIfEmpty(Mono.error(() -> new YarnError(401, "jeton de pont invalide, expiré, ou pont qui ne le reconnaît plus")));
+                .switchIfEmpty(Mono.error(() -> new YarnError(401, "bridge token invalid, expired, or bridge no longer recognizes it")));
     }
 
     public static String meta(Bridge bridge, String key) {
@@ -281,8 +284,8 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
     public Mono<Map<String, String>> clientConfiguration(Tenant tenant, Bridge bridge, boolean withToken, boolean withS3Keys) {
         Map<String, String> files = YarnClientConfig.render(bridge, this.settings, withToken ? this.tokens : null,
                 tenant.getId(), Instant.now());
-        // Les clés S3 du bucket avec le jeton seulement : sans elles, un client externe n'a aucun chemin par graal
-        // vers le staging et les données (le fichier de jetons agit déjà sous l'identité du pont, qui les a).
+        // The bucket's S3 keys with the token only: without them, an external client has no path through graal
+        // to the staging and the data (the token file already acts under the bridge's identity, which has them).
         if (!withS3Keys || !files.containsKey(YarnClientConfig.TOKEN_FILE) || this.bucketKeys == null) {
             return Mono.just(files);
         }
@@ -296,7 +299,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
                 });
     }
 
-    /** L'authentification de l'identité du pont : un jeton CLIENT ({@code azp}), émetteur {@link #ISSUER}. */
+    /** The authentication of the bridge's identity: a CLIENT token ({@code azp}), issuer {@link #ISSUER}. */
     static InternalAuthentication identity(Caller caller) {
         Instant now = Instant.now();
         Jwt jwt = Jwt.withTokenValue("graal-yarn-bridge")
@@ -315,7 +318,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
         return mono.contextWrite(ReactiveSecurityContextHolder.withAuthentication(identity(caller)));
     }
 
-    /** Le job du pont : celui qui porte {@code bridge_id}, sinon il est créé (une fois). */
+    /** The bridge's job: the one carrying {@code bridge_id}, otherwise it is created (once). */
     Mono<Job> bridgeJob(Caller caller) {
         String bridgeId = caller.bridge().getId();
         String projectId = caller.claims().project();
@@ -329,18 +332,19 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
         return asIdentity(caller, existing.switchIfEmpty(Mono.defer(() -> createJob(caller))));
     }
 
-    /** La commande du conteneur d'un run du pont (rejeu local, ou ApplicationMaster et conteneurs en mode réparti). */
+    /** The container command of a bridge run (local replay, or ApplicationMaster and containers when distributed). */
     static final List<String> LAUNCH_LINES = List.of(
             "exec java -XX:MaxRAMPercentage=70 -cp \"/opt/graal/yarn-bridge/lib/*:$(hadoop classpath)\" "
                     + "graal.systems.yarn.LocalReplay \"$1\"");
 
     /**
-     * Le job d'un pont est créé UNE fois puis réutilisé, et ses options figeaient l'image du pont de ce jour-là : une
-     * montée de {@code graal.runtime.images.yarn-bridge} n'atteignait jamais un pont existant. Mesuré sur dev le
-     * 2026-11-05 : le pont créé le 2026-10-23 lançait encore {@code yarn-bridge:31fc96ab} sous un graal-api qui annonçait
-     * {@code 89ed1ab7}, et l'ApplicationMaster d'un {@code yarn jar} de Hadoop 3.4.3 partait sans commande puis s'arrêtait
-     * en code 0 sans finir l'application. Le job réutilisé est donc réaligné (image, commande) avant chaque soumission ;
-     * un échec de la mise à jour garde le job tel quel et le dit, sans refuser la soumission.
+     * A bridge's job is created ONCE then reused, and its options froze the bridge image of that day: an
+     * upgrade of {@code graal.runtime.images.yarn-bridge} never reached an existing bridge. Measured on dev on
+     * 2026-11-05: the bridge created on 2026-10-23 was still launching {@code yarn-bridge:31fc96ab} under a
+     * graal-api that announced {@code 89ed1ab7}, and the ApplicationMaster of a Hadoop 3.4.3 {@code yarn jar}
+     * started without a command then stopped with code 0 without finishing the application. The reused job is
+     * therefore realigned (image, command) before each submission; a failed update keeps the job as is and says so,
+     * without refusing the submission.
      */
     Mono<Job> current(Caller caller, Job job) {
         if (!(job.getOptions() instanceof BashOptions options)) {
@@ -362,10 +366,10 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
                     options.setLines(LAUNCH_LINES);
                     return this.jobs.updateJob(caller.tenant(), old, job);
                 })
-                .doOnNext(updated -> log.info("Pont YARN {} : job {} réaligné (image {} -> {})",
+                .doOnNext(updated -> log.info("YARN bridge {}: job {} re-aligned (image {} -> {})",
                         caller.bridge().getId(), job.getId(), before, image))
                 .onErrorResume(e -> {
-                    log.warn("Pont YARN {} : le job {} n'a pas pu être réaligné sur l'image {} ({}) ; il garde {}",
+                    log.warn("YARN bridge {}: job {} could not be re-aligned on image {} ({}); it keeps {}",
                             caller.bridge().getId(), job.getId(), image, e.getMessage(), before);
                     options.setDockerImage(before);
                     options.setLines(beforeLines);
@@ -379,8 +383,8 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
         String bucket = meta(bridge, META_BUCKET);
         if (bucket.isEmpty() || meta(bridge, META_INFRASTRUCTURE).isEmpty()) {
             return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
-                    "Le pont " + bridge.getId() + " doit nommer dans ses métadonnées " + META_BUCKET + ", "
-                            + META_INFRASTRUCTURE + ", " + META_PROJECT + " et " + META_IDENTITY));
+                    "Bridge " + bridge.getId() + " must name in its metadata " + META_BUCKET + ", "
+                            + META_INFRASTRUCTURE + ", " + META_PROJECT + " and " + META_IDENTITY));
         }
         Mono<String> instanceType = StringUtils.isNotBlank(meta(bridge, META_INSTANCE_TYPE))
                 ? Mono.just(meta(bridge, META_INSTANCE_TYPE))
@@ -389,15 +393,15 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
                 .sort(Comparator.comparingLong((InstanceType t) -> t.getMemory().toMegabytes()).thenComparing(InstanceType::getId))
                 .map(InstanceType::getId)
                 .next()
-                .switchIfEmpty(Mono.error(() -> StandardErrorCodes.INVALID_DEFINITION.wrapAsException("aucun type d'instance")));
+                .switchIfEmpty(Mono.error(() -> StandardErrorCodes.INVALID_DEFINITION.wrapAsException("no instance type")));
         return instanceType.flatMap(it -> this.projects.findProjectById(caller.tenant(), caller.claims().project())
                 .flatMap(project -> {
                     Job job = new Job();
                     job.setName("yarn-" + bridge.getId());
-                    // `job.scope` est NOT NULL : le handler REST pose « user », pas JobManager — sans lui, la première
-                    // soumission d'un pont rendait 400 « Parameter scope is mandatory » (mesuré sur dev le 2026-10-23).
+                    // `job.scope` is NOT NULL: the REST handler sets "user", not JobManager — without it, the first
+                    // submission of a bridge returned 400 "Parameter scope is mandatory" (measured on dev on 2026-10-23).
                     job.setScope("user");
-                    job.setDescription("Applications YARN soumises au pont " + bridge.getId() + " (ADR 0054)");
+                    job.setDescription("YARN applications submitted to bridge " + bridge.getId() + " (ADR 0054)");
                     job.setProjectId(project.getId());
                     job.setBridgeId(bridge.getId());
                     job.setIdentityId(caller.claims().identity());
@@ -412,7 +416,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
                     labels.put(LABEL_BRIDGE, bridge.getId());
                     labels.put(LABEL_BUCKET, bucket);
                     job.setLabels(labels);
-                    log.info("Pont YARN {} : création du job de ses applications dans le projet {}", bridge.getId(), project.getId());
+                    log.info("YARN bridge {}: creating the job for its applications in project {}", bridge.getId(), project.getId());
                     return this.jobs.createJob(caller.tenant(), project, job);
                 }));
     }
@@ -422,22 +426,22 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
             String appId = body.path("application_id").asString("");
             String type = body.path("type").asString("").toUpperCase(Locale.ROOT);
             if (!APP_ID.matcher(appId).matches()) {
-                return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException("application_id invalide"));
+                return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException("invalid application_id"));
             }
             if (!SUPPORTED_TYPES.contains(type)) {
                 return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
-                        "Le type d'application YARN « " + type + " » n'est pas pris en charge par le pont de graal "
-                                + "(MAPREDUCE, SPARK ; ADR 0054)"));
+                        "YARN application type '" + type + "' is not supported by graal's bridge "
+                                + "(MAPREDUCE, SPARK; ADR 0054)"));
             }
             String mode = StringUtils.defaultIfBlank(meta(caller.bridge(), META_MODE), this.settings.defaultMode())
                     .toLowerCase(Locale.ROOT);
             if (!mode.equals("local") && !mode.equals("distributed")) {
                 return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
-                        "mode du pont « " + mode + " » inconnu (local ou distributed)"));
+                        "unknown bridge mode '" + mode + "' (local or distributed)"));
             }
             if (!"MAPREDUCE".equals(type) && mode.equals("local")) {
                 return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
-                        "Une application " + type + " exige le mode réparti du pont (metadata mode=distributed)"));
+                        "A " + type + " application requires the bridge's distributed mode (metadata mode=distributed)"));
             }
             Map<String, Object> app = new LinkedHashMap<>();
             app.put("application_id", appId);
@@ -450,7 +454,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
                 String url = r.path("url").asString("");
                 if (!url.startsWith("s3a://")) {
                     return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
-                            "Ressource « " + r.path("name").asString("") + " » hors du stockage du pont (s3a:// attendu) : " + url));
+                            "Resource '" + r.path("name").asString("") + "' outside the bridge's storage (s3a:// expected): " + url));
                 }
                 Map<String, String> m = new LinkedHashMap<>();
                 m.put("name", r.path("name").asString(""));
@@ -461,7 +465,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
             app.put("am", Map.of("resources", resources));
             String encoded = Base64.getEncoder().encodeToString(JSON.writeValueAsString(app).getBytes(StandardCharsets.UTF_8));
             if (encoded.length() > 64 * 1024) {
-                return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException("description d'application trop grande"));
+                return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException("application description too large"));
             }
             return bridgeJob(caller).flatMap(job -> {
                 JobRun run = new JobRun();
@@ -482,7 +486,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
                             out.put("job_id", job.getId());
                             out.put("run_id", created.getId());
                             out.put("mode", mode);
-                            log.info("Pont YARN {} : application {} → run {}", caller.bridge().getId(), appId, created.getId());
+                            log.info("YARN bridge {}: application {} → run {}", caller.bridge().getId(), appId, created.getId());
                             return out;
                         });
             });
@@ -533,7 +537,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
                 .filter(r -> applicationId.equals(applicationId(r).orElse(null)))
                 .next()
                 .map(r -> report(caller, r))
-                .switchIfEmpty(Mono.error(() -> new YarnError(404, "application " + applicationId + " inconnue"))));
+                .switchIfEmpty(Mono.error(() -> new YarnError(404, "application " + applicationId + " unknown"))));
     }
 
     public Mono<Map<String, Object>> list(String authorization) {
@@ -548,7 +552,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
         return authenticate(authorization).flatMap(caller -> runs(caller)
                 .filter(r -> applicationId.equals(applicationId(r).orElse(null)))
                 .next()
-                .switchIfEmpty(Mono.error(() -> new YarnError(404, "application " + applicationId + " inconnue")))
+                .switchIfEmpty(Mono.error(() -> new YarnError(404, "application " + applicationId + " unknown")))
                 .flatMap(run -> asIdentity(caller, this.jobs.findJobByJobId(caller.tenant(), run.getJobId())
                         .flatMap(job -> {
                             JobRun killed = new JobRun();
@@ -571,14 +575,14 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
     }
 
     /**
-     * Mode réparti : les conteneurs que l'ordonnanceur émulé demande pour l'application deviennent des pods du run
-     * (un par conteneur), sous l'identité du jeton. Refusé pour une application en mode local, terminée, ou au-delà
-     * des bornes du pont (nombre de conteneurs, mémoire, cœurs).
+     * Distributed mode: the containers that the emulated scheduler requests for the application become pods of the
+     * run (one per container), under the token's identity. Refused for an application in local mode, finished, or
+     * beyond the bridge's bounds (number of containers, memory, cores).
      */
     /**
-     * L'appel d'un composant pour UNE application répartie (le pont, ses NodeManagers) : jeton
-     * {@code HMAC(clé, "nm|" + application)} ({@code X-Graal-NM-Token}), et la ligne d'état que graal-api a créée à
-     * la soumission (locataire, job, run). Rien d'autre que cette application n'est atteignable avec ce jeton.
+     * The call of a component for ONE distributed application (the bridge, its NodeManagers): token
+     * {@code HMAC(key, "nm|" + application)} ({@code X-Graal-NM-Token}), and the state row that graal-api created at
+     * submission (tenant, job, run). Nothing but that application is reachable with this token.
      */
     Mono<YarnApplicationStates.Row> authenticateApplication(String nmToken, String applicationId) {
         if (this.tokens == null) {
@@ -587,13 +591,13 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
         if (!APP_ID.matcher(applicationId).matches() || nmToken == null
                 || !java.security.MessageDigest.isEqual(nmToken.getBytes(StandardCharsets.UTF_8),
                 this.tokens.nmRegistrationToken(applicationId).getBytes(StandardCharsets.UTF_8))) {
-            return Mono.error(new YarnError(401, "jeton d'application invalide"));
+            return Mono.error(new YarnError(401, "invalid application token"));
         }
         if (this.states == null) {
-            return Mono.error(new YarnError(501, "état des applications réparties indisponible"));
+            return Mono.error(new YarnError(501, "state of the distributed applications unavailable"));
         }
         return this.states.find(applicationId)
-                .switchIfEmpty(Mono.error(() -> new YarnError(404, "application " + applicationId + " inconnue")));
+                .switchIfEmpty(Mono.error(() -> new YarnError(404, "application " + applicationId + " unknown")));
     }
 
     public Mono<Map<String, Object>> loadState(String nmToken, String applicationId) {
@@ -608,19 +612,19 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
     public Mono<Map<String, Object>> saveState(String nmToken, String applicationId, JsonNode body) {
         String state = body.path("state").isString() ? body.path("state").asString() : body.path("state").toString();
         if (state.length() > 4 * 1024 * 1024) {
-            return Mono.error(new YarnError(413, "état d'application trop grand"));
+            return Mono.error(new YarnError(413, "application state too large"));
         }
         return authenticateApplication(nmToken, applicationId)
                 .flatMap(row -> this.states.save(applicationId, state))
                 .map(saved -> Map.<String, Object>of("application_id", applicationId, "saved", saved));
     }
 
-    /** Conteneurs demandés par le pont avec le jeton de l'application (après un redémarrage, sans jeton client). */
+    /** Containers requested by the bridge with the application's token (after a restart, without a client token). */
     public Mono<Map<String, Object>> containersForApplication(String nmToken, String applicationId, JsonNode body) {
         return authenticateApplication(nmToken, applicationId).flatMap(row -> {
             graal.systems.system.adapter.YarnContainerSchedulerAdapter launcher = this.containers.get();
             if (launcher == null) {
-                return Mono.error(new YarnError(501, "aucun ordonnanceur de conteneurs YARN dans cette installation"));
+                return Mono.error(new YarnError(501, "no YARN container scheduler in this installation"));
             }
             List<graal.systems.system.adapter.YarnContainerSchedulerAdapter.ContainerSpec> specs;
             try {
@@ -634,7 +638,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
                                     .flatMap(run -> {
                                         String status = run.getStatus() == null ? "" : run.getStatus().toLowerCase(Locale.ROOT);
                                         if (Set.of("complete", "completed", "failed", "error", "killed", "cancelled").contains(status)) {
-                                            return Mono.error(new YarnError(409, "l'application " + applicationId + " est terminée"));
+                                            return Mono.error(new YarnError(409, "application " + applicationId + " is finished"));
                                         }
                                         return reserve(tenant, job, run, applicationId, specs, max)
                                                 .then(launcher.createYarnContainers(tenant, job, run, applicationId, specs));
@@ -652,12 +656,12 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
             if (!SLOT.matcher(slot).matches() || Integer.parseInt(slot.substring(1)) > this.settings.maxContainers() * 4
                     || mem < 128 || mem > this.settings.maxContainerMemoryMb()
                     || vcores < 1 || vcores > this.settings.maxContainerVcores()) {
-                throw new YarnError(400, "conteneur hors des bornes du pont : " + c);
+                throw new YarnError(400, "container outside the bridge's bounds: " + c);
             }
             specs.add(new graal.systems.system.adapter.YarnContainerSchedulerAdapter.ContainerSpec(slot, mem, vcores));
         }
         if (specs.isEmpty() || specs.size() > this.settings.maxContainers()) {
-            throw new YarnError(400, "nombre de conteneurs demandés invalide (1 à " + this.settings.maxContainers() + ")");
+            throw new YarnError(400, "invalid number of requested containers (1 to " + this.settings.maxContainers() + ")");
         }
         return specs;
     }
@@ -666,7 +670,7 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
         return authenticate(authorization).flatMap(caller -> {
             graal.systems.system.adapter.YarnContainerSchedulerAdapter launcher = this.containers.get();
             if (launcher == null) {
-                return Mono.error(new YarnError(501, "aucun ordonnanceur de conteneurs YARN dans cette installation"));
+                return Mono.error(new YarnError(501, "no YARN container scheduler in this installation"));
             }
             List<graal.systems.system.adapter.YarnContainerSchedulerAdapter.ContainerSpec> specs = new ArrayList<>();
             for (JsonNode c : body.path("containers")) {
@@ -676,27 +680,27 @@ public class YarnApplications implements graal.systems.system.port.YarnBridgeCli
                 if (!SLOT.matcher(slot).matches() || Integer.parseInt(slot.substring(1)) > this.settings.maxContainers() * 4
                         || mem < 128 || mem > this.settings.maxContainerMemoryMb()
                         || vcores < 1 || vcores > this.settings.maxContainerVcores()) {
-                    return Mono.error(new YarnError(400, "conteneur hors des bornes du pont : " + c));
+                    return Mono.error(new YarnError(400, "container outside the bridge's bounds: " + c));
                 }
                 specs.add(new graal.systems.system.adapter.YarnContainerSchedulerAdapter.ContainerSpec(slot, mem, vcores));
             }
             if (specs.isEmpty() || specs.size() > this.settings.maxContainers()) {
-                return Mono.error(new YarnError(400, "nombre de conteneurs demandés invalide (1 à "
+                return Mono.error(new YarnError(400, "invalid number of requested containers (1 to "
                         + this.settings.maxContainers() + ")"));
             }
             return runs(caller)
                     .filter(r -> applicationId.equals(applicationId(r).orElse(null)))
                     .next()
-                    .switchIfEmpty(Mono.error(() -> new YarnError(404, "application " + applicationId + " inconnue")))
+                    .switchIfEmpty(Mono.error(() -> new YarnError(404, "application " + applicationId + " unknown")))
                     .flatMap(run -> {
                         @SuppressWarnings("unchecked")
                         Map<String, Object> app = (Map<String, Object>) run.getMetadata().any().get(RUN_META);
                         if (!"distributed".equals(String.valueOf(app.get("mode")))) {
-                            return Mono.error(new YarnError(409, "l'application " + applicationId + " n'est pas en mode réparti"));
+                            return Mono.error(new YarnError(409, "application " + applicationId + " is not in distributed mode"));
                         }
                         String status = run.getStatus() == null ? "" : run.getStatus().toLowerCase(Locale.ROOT);
                         if (Set.of("complete", "completed", "failed", "error", "killed", "cancelled").contains(status)) {
-                            return Mono.error(new YarnError(409, "l'application " + applicationId + " est terminée"));
+                            return Mono.error(new YarnError(409, "application " + applicationId + " is finished"));
                         }
                         return withinTenantLimits(caller.tenant(), specs)
                                 .flatMap(max -> asIdentity(caller, this.jobs.findJobByJobId(caller.tenant(), run.getJobId()))

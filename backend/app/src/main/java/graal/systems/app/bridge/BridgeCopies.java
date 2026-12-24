@@ -14,32 +14,32 @@ import graal.systems.core.PaymentMethod;
 import org.springframework.beans.BeanUtils;
 
 /**
- * Copies des objets qu'un pont TRANSMET au domaine voisin.
+ * Copies of the objects that a bridge PASSES to the neighboring domain.
  *
- * <h2>Pourquoi copier</h2>
- * <p>Par HTTP, l'appele recevait une copie : le corps de la requete etait serialise d'un cote,
- * deserialise de l'autre. Ce qu'il modifiait ensuite ne revenait jamais a l'appelant. En memoire,
- * c'est le MEME objet — et plusieurs gestionnaires cibles ecrivent dans ce qu'ils recoivent :</p>
+ * <h2>Why copy</h2>
+ * <p>Over HTTP, the callee received a copy: the request body was serialized on one side,
+ * deserialized on the other. What it then modified never came back to the caller. In memory,
+ * it is the SAME object — and several target handlers write into what they receive:</p>
  * <ul>
- *   <li>{@code UserManager.createUser} pose {@code id}, {@code created}, {@code updated}, puis
- *       remplace le mot de passe par des etoiles ;</li>
- *   <li>{@code PaymentMethodManager.createPaymentMethod} pose {@code id}, {@code favorite},
- *       {@code provider}, et ecrit {@code expire} et {@code amount} DANS les details d'essai ;</li>
- *   <li>{@code UsageManager.createUsage} pose {@code id} et {@code created}.</li>
+ *   <li>{@code UserManager.createUser} sets {@code id}, {@code created}, {@code updated}, then
+ *       replaces the password with asterisks;</li>
+ *   <li>{@code PaymentMethodManager.createPaymentMethod} sets {@code id}, {@code favorite},
+ *       {@code provider}, and writes {@code expire} and {@code amount} INTO the trial details;</li>
+ *   <li>{@code UsageManager.createUsage} sets {@code id} and {@code created}.</li>
  * </ul>
- * <p>Le deuxieme cas n'est pas theorique : le support passe le moyen de paiement du ticket
- * d'inscription, puis referme ce meme ticket et l'ecrit en base. Sans copie, le ticket serait
- * enregistre avec l'echeance et le montant de l'essai que la facturation vient d'y inscrire.</p>
+ * <p>The second case is not theoretical: support passes the payment method of the sign-up
+ * ticket, then closes that same ticket and writes it to the database. Without a copy, the ticket would be
+ * saved with the expiry date and the amount of the trial that billing has just written into it.</p>
  *
- * <p>Copie superficielle par les accesseurs ({@link BeanUtils#copyProperties}), plus une copie des
- * details d'un moyen de paiement, les seuls objets imbriques qu'un gestionnaire cible modifie.</p>
+ * <p>Shallow copy through the accessors ({@link BeanUtils#copyProperties}), plus a copy of the
+ * details of a payment method, the only nested objects that a target handler modifies.</p>
  */
 final class BridgeCopies {
 
     private BridgeCopies() {
     }
 
-    /** Copie superficielle d'un objet a constructeur sans argument ; {@code null} reste {@code null}. */
+    /** Shallow copy of an object with a no-argument constructor; {@code null} stays {@code null}. */
     static <T> T copy(T source) {
         if (source == null) {
             return null;
@@ -50,7 +50,7 @@ final class BridgeCopies {
         return target;
     }
 
-    /** Copie d'un moyen de paiement, details compris. */
+    /** Copy of a payment method, details included. */
     static PaymentMethod copy(PaymentMethod source) {
         if (source == null) {
             return null;

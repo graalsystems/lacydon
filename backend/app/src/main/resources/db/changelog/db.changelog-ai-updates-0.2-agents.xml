@@ -5,9 +5,9 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-ai-updates-0.2-agents.xml">
 
-    <!-- La gouvernance des agents (F8.3-F8.6, ADR 0080 §6) : une politique par jeton machine, les
-         actions en attente de validation humaine (corps scellé, empreinte), le fil des appels d'agents.
-         Listes et heures en JSON dans des colonnes TEXT. timestamptz (ADR 0031). Additive. -->
+    <!-- Agent governance (F8.3-F8.6, ADR 0080 §6): one policy per machine token, the
+         actions awaiting human approval (sealed body, fingerprint), the stream of agent calls.
+         Lists and hours as JSON in TEXT columns. timestamptz (ADR 0031). Additive. -->
     <changeSet author="graal" id="ai-agents-1-agent-policy">
         <preConditions onFail="MARK_RAN">
             <not>

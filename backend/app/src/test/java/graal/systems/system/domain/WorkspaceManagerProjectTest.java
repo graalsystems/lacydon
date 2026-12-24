@@ -30,9 +30,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Dettes 41 et 58 (2026-10-06) : un espace rattaché à un projet s'ouvre, se modifie, se démarre et
- * s'arrête par qui modifie le projet ; le rattachement exige un projet DU locataire, modifiable par
- * l'appelant. Ordonnanceur Kubernetes simulé ; RBAC simulé par un ensemble de droits accordés.
+ * Debts 41 and 58 (2026-10-06): a workspace attached to a project is opened, modified, started and
+ * stopped by whoever modifies the project; attaching requires a project OF the tenant, modifiable by
+ * the caller. Kubernetes scheduler mocked; RBAC simulated by a set of granted permissions.
  */
 class WorkspaceManagerProjectTest {
 
@@ -73,7 +73,7 @@ class WorkspaceManagerProjectTest {
     }
 
     private static <T> Mono<T> refused() {
-        return Mono.error(SharedErrorCodes.UNAUTHORIZED.wrapAsException("refusé"));
+        return Mono.error(SharedErrorCodes.UNAUTHORIZED.wrapAsException("refused"));
     }
 
     private Workspace workspace(String id, String projectId) {
@@ -92,7 +92,7 @@ class WorkspaceManagerProjectTest {
     }
 
     @Test
-    @DisplayName("qui modifie le projet démarre, arrête et ouvre l'espace qui y est rattaché")
+    @DisplayName("whoever edits the project starts, stops and opens the workspace attached to it")
     void aProjectEditorDrivesTheAttachedWorkspace() {
         Workspace workspace = workspace("ws-1", "p-1");
         this.granted.add(CommonActions.PROJECT + ":p-1:" + CommonActions.PROJECT_EDIT);
@@ -102,14 +102,14 @@ class WorkspaceManagerProjectTest {
         assertThat(this.manager.openWorkspace(this.tenant, "ws-1").block()).isSameAs(workspace);
         Mockito.verify(this.scheduler).start(this.tenant, workspace);
         Mockito.verify(this.scheduler).stop(this.tenant, workspace);
-        // SEC-12 : l'état voulu suit, pour la somme des ressources du locataire.
-        // F8.12 : la reprise d'un espace arrêté pose le début de sa période de marche.
+        // SEC-12: the desired state follows, for the sum of the tenant's resources.
+        // F8.12: resuming a stopped workspace sets the start of its running period.
         Mockito.verify(this.workspaces).markWorkspaceStarted(ArgumentMatchers.eq(this.tenant), ArgumentMatchers.eq("ws-1"), ArgumentMatchers.any());
         Mockito.verify(this.workspaces).markWorkspaceStopped(this.tenant, "ws-1", true);
     }
 
     @Test
-    @DisplayName("le droit d'un projet ne vaut rien sur un espace qui n'y est PAS rattaché ; la lecture du projet n'ouvre pas")
+    @DisplayName("a project permission is worth nothing on a workspace NOT attached to it; reading the project does not open it")
     void aProjectRightDoesNotReachAnotherWorkspace() {
         workspace("ws-libre", null);
         workspace("ws-1", "p-1");
@@ -118,16 +118,16 @@ class WorkspaceManagerProjectTest {
 
         assertThatThrownBy(() -> this.manager.startWorkspace(this.tenant, "ws-libre").block()).hasMessageContaining("UNAUTHORIZED");
         this.granted.remove(CommonActions.PROJECT + ":p-1:" + CommonActions.PROJECT_EDIT);
-        assertThatThrownBy(() -> this.manager.openWorkspace(this.tenant, "ws-1").block()).as("lecteur du projet").hasMessageContaining("UNAUTHORIZED");
+        assertThatThrownBy(() -> this.manager.openWorkspace(this.tenant, "ws-1").block()).as("project reader").hasMessageContaining("UNAUTHORIZED");
         assertThatThrownBy(() -> this.manager.stopWorkspace(this.tenant, "ws-1").block()).hasMessageContaining("UNAUTHORIZED");
         Mockito.verifyNoInteractions(this.scheduler);
     }
 
     @Test
-    @DisplayName("un espace sans type est refusé en MISSING_PARAMETER, pas en NullPointerException (500)")
+    @DisplayName("a workspace without a type is refused with MISSING_PARAMETER, not a NullPointerException (500)")
     void aWorkspaceWithoutTypeIsAMissingParameter() {
         Workspace workspace = new Workspace();
-        workspace.setName("sans-type");
+        workspace.setName("without-type");
 
         assertThatThrownBy(() -> this.manager.createWorkspace(this.tenant, workspace).block()).hasMessageContaining("MISSING_PARAMETER");
         workspace.setType("  ");
@@ -136,34 +136,34 @@ class WorkspaceManagerProjectTest {
     }
 
     @Test
-    @DisplayName("/workspace/edit sur l'espace suffit toujours ; sans aucun droit, refus — que l'espace existe ou non")
+    @DisplayName("/workspace/edit on the workspace is always enough; without any permission, refusal — whether the workspace exists or not")
     void theWorkspaceRightStillWorksAndAStrangerIsRefused() {
         Workspace workspace = workspace("ws-1", "p-1");
-        Mockito.when(this.workspaces.findWorkspaceById(this.tenant, "inconnu")).thenReturn(Mono.empty());
+        Mockito.when(this.workspaces.findWorkspaceById(this.tenant, "unknown")).thenReturn(Mono.empty());
 
         assertThatThrownBy(() -> this.manager.stopWorkspace(this.tenant, "ws-1").block()).hasMessageContaining("UNAUTHORIZED");
-        assertThatThrownBy(() -> this.manager.stopWorkspace(this.tenant, "inconnu").block()).as("même refus, pas de 404 révélateur").hasMessageContaining("UNAUTHORIZED");
+        assertThatThrownBy(() -> this.manager.stopWorkspace(this.tenant, "unknown").block()).as("same refusal, no revealing 404").hasMessageContaining("UNAUTHORIZED");
 
         this.granted.add(CommonActions.WORKSPACE + ":ws-1:" + CommonActions.WORKSPACE_EDIT);
-        this.granted.add(CommonActions.WORKSPACE + ":inconnu:" + CommonActions.WORKSPACE_EDIT);
+        this.granted.add(CommonActions.WORKSPACE + ":unknown:" + CommonActions.WORKSPACE_EDIT);
         assertThat(this.manager.stopWorkspace(this.tenant, "ws-1").block()).isSameAs(workspace);
-        assertThat(this.manager.stopWorkspace(this.tenant, "inconnu").blockOptional()).as("avec le droit : vide, donc 404").isEmpty();
+        assertThat(this.manager.stopWorkspace(this.tenant, "unknown").blockOptional()).as("with the permission: empty, hence 404").isEmpty();
     }
 
     @Test
-    @DisplayName("rattacher à un projet d'un AUTRE locataire (absent de celui-ci) : PROJECT_NOT_FOUND, rien d'écrit")
+    @DisplayName("attaching to a project of ANOTHER tenant (absent from this one): PROJECT_NOT_FOUND, nothing written")
     void attachingToAForeignProjectIsRefused() {
         Workspace old = workspace("ws-1", null);
         this.granted.add(CommonActions.WORKSPACE + ":ws-1:" + CommonActions.WORKSPACE_EDIT);
-        Mockito.when(this.projects.findProjectById(this.tenant, "p-de-b")).thenReturn(Mono.empty());
-        Workspace patched = copy(old, "p-de-b");
+        Mockito.when(this.projects.findProjectById(this.tenant, "p-of-b")).thenReturn(Mono.empty());
+        Workspace patched = copy(old, "p-of-b");
 
         assertThatThrownBy(() -> this.manager.updateWorkspace(this.tenant, old, patched).block()).hasMessageContaining("PROJECT_NOT_FOUND");
         Mockito.verify(this.workspaces, Mockito.never()).updateWorkspace(ArgumentMatchers.any(), ArgumentMatchers.any());
     }
 
     @Test
-    @DisplayName("rattacher exige /project/edit sur le NOUVEAU projet ; avec lui, le rattachement s'écrit")
+    @DisplayName("attaching requires /project/edit on the NEW project; with it, the attachment is written")
     void attachingRequiresTheProjectEditRight() {
         Workspace old = workspace("ws-1", null);
         project("p-1");

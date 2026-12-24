@@ -26,28 +26,28 @@ import java.util.Map;
 public class PlatformDefaultConfig {
 
     /**
-     * Metadonnees posees par defaut sur CHAQUE locataire lu ({@code R2dbcTenantRegistryAdapterImpl},
-     * les trois {@code *TenantPlatformAdapter}).
+     * Metadata set by default on EVERY tenant read ({@code R2dbcTenantRegistryAdapterImpl},
+     * the three {@code *TenantPlatformAdapter}).
      *
-     * <p>S3 — <strong>initialisee, et ce n'est pas un detail</strong>. La valeur venait de
-     * {@code platform-tenant.yml}, un fichier que le monolithe ne charge plus : la carte etait donc
-     * {@code null}, et le premier {@code getMetadatas().get(key)} levait un
-     * {@code NullPointerException}. Mesure sur l'image, contre une vraie base :
+     * <p>S3 — <strong>initialized, and this is not a detail</strong>. The value came from
+     * {@code platform-tenant.yml}, a file the monolith no longer loads: the map was therefore
+     * {@code null}, and the first {@code getMetadatas().get(key)} threw a
+     * {@code NullPointerException}. Measured on the image, against a real database:
      * {@code GET /api/v1/tenants/graal-admin?attribute=realm} → <strong>500</strong>,
-     * « Cannot invoke "java.util.Map.get(Object)" because the return value of
-     * PlatformDefaultConfig.getMetadatas() is null ». Aucun locataire ne pouvait etre lu, ni par la
-     * page de login, ni par le resolveur d'emetteur — donc aucun appel authentifie non plus.</p>
+     * "Cannot invoke "java.util.Map.get(Object)" because the return value of
+     * PlatformDefaultConfig.getMetadatas() is null". No tenant could be read, neither by the
+     * login page nor by the issuer resolver — hence no authenticated call either.</p>
      *
-     * <p>Une carte vide veut dire « aucun defaut de plateforme » : chaque locataire garde ses
-     * propres metadonnees. Pour en poser, {@code platform.default.metadatas.<cle>}.</p>
+     * <p>An empty map means "no platform default": each tenant keeps its
+     * own metadata. To set some, {@code platform.default.metadatas.<key>}.</p>
      */
     private Map<String, String> metadatas = new HashMap<>();
 
     public static final List<String> METADATA_KEYS = Lists.newArrayList(
-            // Le lac (`datalake-blob-storage-*`) n'est PAS posé à la lecture (2026-10-30) : un `type=s3` sur un
-            // locataire sans bucket enverrait DataManager et les gabarits hadoop sur un bucket absent. Ses réglages
-            // (`platform.default.metadatas.datalake-*`) sont écrits sur le locataire par l'adaptateur de stockage
-            // qui crée `<id>-datalake` (TenantBuckets) : le type présent dit que le lac existe.
+            // The lake (`datalake-blob-storage-*`) is NOT set at read time (2026-10-30): a `type=s3` on a
+            // tenant without a bucket would send DataManager and the hadoop templates to a missing bucket. Its settings
+            // (`platform.default.metadatas.datalake-*`) are written on the tenant by the storage adapter
+            // that creates `<id>-datalake` (TenantBuckets): the presence of the type says that the lake exists.
             "vault-endpoint",
             "vault-token",
             "libraries-blob-storage-type",

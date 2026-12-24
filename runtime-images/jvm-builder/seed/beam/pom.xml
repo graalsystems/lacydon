@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!--
-  Projet d'amorçage du dépôt Maven hors ligne de jvm-builder, volet Beam (catalogue §3.27 :
-  « JDK 17 + Maven + dépôt hors ligne (Beam, Flink Table API) »). Il met dans le dépôt ce qu'il faut
-  pour compiler un pipeline Beam 2.76.0 et en faire un jar autonome (maven-shade-plugin 3.6.2) pour
-  les runners Direct et Flink 1.20 — les mêmes versions que l'image beam-java.
+  Bootstrap project of the offline Maven repository of jvm-builder, Beam part (catalog §3.27:
+  "JDK 17 + Maven + offline repository (Beam, Flink Table API)"). It puts into the repository what is needed
+  to compile a Beam 2.76.0 pipeline and make it a standalone jar (maven-shade-plugin 3.6.2) for
+  the Direct and Flink 1.20 runners, the same versions as the beam-java image.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

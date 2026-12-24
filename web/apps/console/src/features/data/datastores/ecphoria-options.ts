@@ -15,12 +15,12 @@ import {
 } from './datastore-api';
 
 /**
- * Les options d'un magasin Ecphoria (ADR 0126) : index (fournisseur de vecteurs, profil lexical — fixés à la
- * création) et accès (clés clientes déclarées par leur EMPREINTE SHA-256, clients externes par espace de noms et
- * étiquettes de pods — modifiables ensuite, `PATCH` de `/options/client_keys` et `/options/external_clients`).
- * Les règles recopient `EcphoriaDataStoreOptions.validate()` du serveur, qui reste le juge (400
- * `DATASTORE_INVALID` nommant le champ) ; les valeurs du formulaire sont plates (`ec…`), les lignes des champs
- * `rows` sont des chaînes (`pod_labels` s'écrit `clé=valeur,clé=valeur`).
+ * The options of an Ecphoria store (ADR 0126): index (embeddings provider, lexical profile — fixed at
+ * creation) and access (client keys declared by their SHA-256 FINGERPRINT, external clients by namespace and
+ * pod labels — modifiable afterwards, `PATCH` of `/options/client_keys` and `/options/external_clients`).
+ * The rules copy the server's `EcphoriaDataStoreOptions.validate()`, which remains the judge (400
+ * `DATASTORE_INVALID` naming the field); the form values are flat (`ec…`), the rows of `rows` fields
+ * are strings (`pod_labels` is written `key=value,key=value`).
  */
 
 export const MAX_CLIENT_KEYS = 20;
@@ -35,15 +35,15 @@ const LABEL_NAME = /^[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$/u;
 const LABEL_VALUE = /^([A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?$/u;
 const PROVIDER_URL = /^https?:\/\/[^\s"'\\]{1,2040}$/u;
 
-/** Les noms des secrets d'un magasin Ecphoria, tels que le serveur les pose (jamais leur valeur). */
+/** The names of an Ecphoria store's secrets, as the server sets them (never their value). */
 export const ECPHORIA_SECRETS = [
   { name: 'read-only-api-key', mode: 'read' },
   { name: 'write-api-key', mode: 'write' },
   { name: 'admin-api-key', mode: 'admin' },
 ] as const;
 
-/** L'empreinte à saisir, pour la commande donnée en aide : `printf %s "$CLE" | sha256sum`. */
-export const FINGERPRINT_COMMAND = 'printf %s "$CLE" | sha256sum';
+/** The fingerprint to enter, for the command given as help: `printf %s "$KEY" | sha256sum`. */
+export const FINGERPRINT_COMMAND = 'printf %s "$KEY" | sha256sum';
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
@@ -61,7 +61,7 @@ export const asRows = (value: unknown): Row[] =>
     : [];
 const blank = (row: Row) => Object.values(row).every((cell) => cell.trim() === '');
 
-/** `app=corpus,tier=job` → `{app: 'corpus', tier: 'job'}` ; `undefined` quand une paire est mal formée. */
+/** `app=corpus,tier=job` → `{app: 'corpus', tier: 'job'}`; `undefined` when a pair is malformed. */
 export function parsePodLabels(value: string): Record<string, string> | undefined {
   const labels: Record<string, string> = {};
   for (const part of value.split(',')) {
@@ -82,9 +82,9 @@ export const formatPodLabels = (labels: Record<string, string> | undefined): str
     .map(([key, value]) => `${key}=${value}`)
     .join(',');
 
-// ── Champs ────────────────────────────────────────────────────────────────────
+// ── Fields ────────────────────────────────────────────────────────────────────
 
-/** L'index : fournisseur de vecteurs et profil lexical — fixés à la création. */
+/** The index: embeddings provider and lexical profile — fixed at creation. */
 export function ecphoriaIndexFields(t: TFunction): FieldSpec[] {
   const embedded = (values: FormValues) =>
     ['ollama', 'openai_compatible', 'local'].includes(String(values['ecEmbeddingProvider'] ?? 'none'));
@@ -128,14 +128,14 @@ export function ecphoriaIndexFields(t: TFunction): FieldSpec[] {
       kind: 'text',
       label: t('datastores.ecphoria.fields.providerUrl'),
       description: t('datastores.ecphoria.fields.providerUrlHelp'),
-      placeholder: 'http://ollama.exemple.svc:11434',
+      placeholder: 'http://ollama.example.svc:11434',
       wide: true,
       visibleWhen: embedded,
     },
   ];
 }
 
-/** Les deux listes modifiables après création : clés (par empreinte) et clients externes. */
+/** The two lists modifiable after creation: keys (by fingerprint) and external clients. */
 export function ecphoriaAccessFields(t: TFunction): FieldSpec[] {
   return [
     {
@@ -150,7 +150,7 @@ export function ecphoriaAccessFields(t: TFunction): FieldSpec[] {
           label: t('datastores.ecphoria.columns.keyName'),
           kind: 'text',
           mono: true,
-          placeholder: 'moteur-de-recherche',
+          placeholder: 'search-engine-of',
         },
         {
           name: 'role',
@@ -183,7 +183,7 @@ export function ecphoriaAccessFields(t: TFunction): FieldSpec[] {
           label: t('datastores.ecphoria.columns.namespace'),
           kind: 'text',
           mono: true,
-          placeholder: 'moteur-recherche',
+          placeholder: 'search-engine',
         },
         {
           name: 'labels',
@@ -197,7 +197,7 @@ export function ecphoriaAccessFields(t: TFunction): FieldSpec[] {
   ];
 }
 
-// ── Valeurs, schémas, charges utiles ──────────────────────────────────────────
+// ── Values, schemas, payloads ─────────────────────────────────────────────────
 
 export const ecphoriaDefaults = (): FormValues => ({
   ecEmbeddingProvider: 'none',
@@ -209,7 +209,7 @@ export const ecphoriaDefaults = (): FormValues => ({
   ecExternalClients: [],
 });
 
-/** Les valeurs du formulaire d'accès d'un magasin existant. */
+/** The values of the access form of an existing store. */
 export const accessValues = (store: ContractDataStore): FormValues => ({
   ecClientKeys: (store.options?.client_keys ?? []).map((key) => ({
     name: key.name,
@@ -268,14 +268,14 @@ function accessIssues(t: TFunction, values: FormValues): Issue[] {
   return issues;
 }
 
-/** Le schéma du formulaire d'accès seul (clés et clients), sur l'onglet de la fiche. */
+/** The schema of the access form alone (keys and clients), on the record's tab. */
 export const accessSchema = (t: TFunction) =>
   z.custom<FormValues>().superRefine((values, context) => {
     for (const issue of accessIssues(t, values))
       context.addIssue({ code: 'custom', path: [issue.path], message: issue.message });
   });
 
-/** Les refus de l'étape « Options Ecphoria » de la création : index + accès. */
+/** The refusals of the creation's "Ecphoria options" step: index + access. */
 export function ecphoriaIssues(t: TFunction, values: FormValues): Issue[] {
   const issues: Issue[] = [];
   const add = (path: string, message: string) => issues.push({ path, message });
@@ -333,7 +333,7 @@ export const toExternalClients = (values: FormValues): EcphoriaExternalClient[] 
       pod_labels: parsePodLabels(text(row['labels'])) ?? {},
     }));
 
-/** Les `options` d'un `POST /datastores` Ecphoria. */
+/** The `options` of an Ecphoria `POST /datastores`. */
 export function toEcphoriaOptions(values: FormValues): DataStoreInput['options'] {
   const keys = toClientKeys(values);
   const clients = toExternalClients(values);
@@ -347,8 +347,8 @@ export function toEcphoriaOptions(values: FormValues): DataStoreInput['options']
 }
 
 /**
- * Le magasin COMPLET avec ses clés et clients édités : `toJsonPatch` n'émet que `/options/client_keys` et
- * `/options/external_clients`. Une liste vidée est retirée, sauf si elle n'existait pas (rien à émettre).
+ * The COMPLETE store with its edited keys and clients: `toJsonPatch` only emits `/options/client_keys` and
+ * `/options/external_clients`. An emptied list is removed, unless it did not exist (nothing to emit).
  */
 export function toAccessPayload(store: ContractDataStore, values: FormValues): ContractDataStore {
   const options = { ...(store.options ?? { engine: 'ecphoria' }) };

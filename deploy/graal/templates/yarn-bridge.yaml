@@ -1,8 +1,8 @@
 {{- if .Values.yarnBridge.enabled }}
 ---
-# Pont YARN (ADR 0054) : un ResourceManager et un historique MapReduce ÉMULÉS (serveur RPC de Hadoop 3.4.3,
-# SASL TOKEN seulement). Une application soumise devient un run graal, créé par graal-api sous l'identité du
-# jeton de pont. Aucun droit Kubernetes (jeton non monté), aucun identifiant vers graal-api.
+# YARN bridge (ADR 0054): an EMULATED ResourceManager and MapReduce history server (Hadoop 3.4.3 RPC server,
+# SASL TOKEN only). A submitted application becomes a graal run, created by graal-api under the identity of the
+# bridge token. No Kubernetes permission (token not mounted), no credential towards graal-api.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -11,11 +11,11 @@ metadata:
   labels:
     {{- include "graal.labels" (dict "ctx" . "component" "yarn-bridge") | nindent 4 }}
   annotations:
-    # La clé YARN_BRIDGE_TOKEN_KEY vient de graal-app-secrets : posée ou tournée au coffre, le pont doit
-    # redémarrer avec graal-api, sinon les deux signent avec des clés différentes (dev, 2026-10-23).
+    # The YARN_BRIDGE_TOKEN_KEY key comes from graal-app-secrets: set or rotated in the vault, the bridge must
+    # restart with graal-api, otherwise the two sign with different keys (dev, 2026-10-23).
     {{- include "graal.secretAutoReload" . | nindent 4 }}
 spec:
-  # Une réplique : les identifiants d'application sont tirés d'un horodatage de démarrage.
+  # One replica: the application ids are drawn from a startup timestamp.
   replicas: 1
   revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
   strategy:
@@ -72,7 +72,7 @@ spec:
               value: {{ .Values.yarnBridge.maxContainerMemoryMb | quote }}
             - name: GRAAL_YARN_MAX_VCORES
               value: {{ .Values.yarnBridge.maxContainerVcores | quote }}
-            # Absente : le pont écoute et refuse chaque appel en le disant (pod sain, fonction coupée).
+            # Absent: the bridge listens and refuses each call, saying so (healthy pod, feature off).
             - name: GRAAL_YARN_TOKEN_KEY
               valueFrom:
                 secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: YARN_BRIDGE_TOKEN_KEY, optional: true }
@@ -138,17 +138,18 @@ spec:
 {{- with .Values.yarnBridge.exposure }}
 {{- if .type }}
 {{- if not (has .type (list "NodePort" "LoadBalancer" "TransportServer")) }}
-{{- fail "yarnBridge.exposure.type : NodePort, LoadBalancer ou TransportServer (vide = interne seulement)" }}
+{{- fail "yarnBridge.exposure.type: NodePort, LoadBalancer or TransportServer (empty = internal only)" }}
 {{- end }}
 {{- if eq .type "TransportServer" }}
 {{- if not (and .transportServer.rmListener .transportServer.historyListener) }}
-{{- fail "yarnBridge.exposure.transportServer : rmListener et historyListener (listeners TCP de la GlobalConfiguration NGINX, posés par l'infra)" }}
+{{- fail "yarnBridge.exposure.transportServer: rmListener and historyListener (TCP listeners of the NGINX GlobalConfiguration, set by the infra)" }}
 {{- end }}
 {{- range $role, $port := dict "rm" $.Values.yarnBridge.rmPort "history" $.Values.yarnBridge.historyPort }}
 ---
-# ADR 0105, lot H11 : le client Hadoop joint le pont par un listener TCP DÉDIÉ du contrôleur NGINX (un par port ;
-# la GlobalConfiguration qui les déclare est de l'infra, cluster). RM et historique SEULEMENT ; SASL TOKEN
-# obligatoire. Pas de TLS ajouté ici : Hadoop RPC chiffre par SASL (`hadoop.rpc.protection`) côté client.
+# ADR 0105, lot H11: the Hadoop client reaches the bridge through a DEDICATED TCP listener of the NGINX
+# controller (one per port; the GlobalConfiguration that declares them belongs to the infra, cluster). RM and
+# history ONLY; SASL TOKEN mandatory. No TLS added here: Hadoop RPC encrypts through SASL
+# (`hadoop.rpc.protection`) on the client side.
 apiVersion: k8s.nginx.org/v1
 kind: TransportServer
 metadata:
@@ -172,8 +173,8 @@ spec:
 {{- end }}
 {{- else }}
 ---
-# Exposition hors du cluster d'un client Hadoop (ADR 0054) : RM et historique SEULEMENT, jamais l'ordonnanceur
-# ni le guichet des NodeManagers (internes au cluster). SASL TOKEN obligatoire sur les deux ports.
+# Exposure outside the cluster to a Hadoop client (ADR 0054): RM and history ONLY, never the scheduler
+# or the NodeManager endpoint (internal to the cluster). SASL TOKEN mandatory on both ports.
 apiVersion: v1
 kind: Service
 metadata:

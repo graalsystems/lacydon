@@ -20,14 +20,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Lot L07 (F1.2) : un bucket GCP ou générique n'a pas d'adaptateur de stockage. Le lister répond
- * 501 {@code feature_disabled} nommé (règle 2 du CLAUDE.md), et non plus un 400 de configuration.
- * Azure a le sien depuis le 2026-10-27 : son bucket va à l'adaptateur qui le sert, plus au 501.
+ * Lot L07 (F1.2): a GCP or generic bucket has no storage adapter. Listing it answers an explicit
+ * 501 {@code feature_disabled} (rule 2 of CLAUDE.md), and no longer a configuration 400.
+ * Azure has had its own since 2026-10-27: its bucket goes to the adapter that serves it, no longer to the 501.
  */
 class BucketWithoutAdapterTest {
 
     @Test
-    void unBucketGcpOuGeneriqueRepond501() throws Exception {
+    void aGcpOrGenericBucketAnswers501() throws Exception {
         BucketManager manager = manager(List.of());
         Tenant tenant = new Tenant();
         tenant.setId("energie-demo");
@@ -39,7 +39,7 @@ class BucketWithoutAdapterTest {
     }
 
     @Test
-    void unBucketAzureVaASonAdaptateur() throws Exception {
+    void anAzureBucketGoesToItsAdapter() throws Exception {
         BucketStorageAdapter azure = Mockito.mock(BucketStorageAdapter.class);
         Mockito.when(azure.isSupported(Mockito.any(), Mockito.argThat(b -> b.getUri() instanceof AzureUri))).thenReturn(true);
         Mockito.when(azure.getChildren(Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(Flux.empty());

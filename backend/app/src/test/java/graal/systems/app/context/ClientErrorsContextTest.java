@@ -15,15 +15,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
 /**
- * {@code POST /api/v1/client-errors} dans le VRAI {@code graal-api} (chaîne de sécurité unique, routeurs,
- * repli du contrat) : un anonyme est refusé (401), un membre du locataire SANS affectation rapporte (202 —
- * il ne parle que de sa session), un corps invalide reçoit le 400 du handler et pas le 501 du repli.
- * Les autres statuts (413, 429, 501) : {@code ClientErrorHandlerTest}.
+ * {@code POST /api/v1/client-errors} in the REAL {@code graal-api} (single security chain, routers,
+ * contract fallback): an anonymous caller is refused (401), a tenant member WITHOUT assignment reports (202 —
+ * they only talk about their session), an invalid body receives the handler's 400 and not the fallback's 501.
+ * The other statuses (413, 429, 501): {@code ClientErrorHandlerTest}.
  */
 class ClientErrorsContextTest extends FullContextTest {
 
     static final MediaType CLIENT_ERROR = MediaType.parseMediaType("application/vnd.graal.systems.v1.clienterror+json");
-    static final String VALID = "{\"kind\":\"render\",\"message\":\"Cannot read properties of undefined\",\"route\":\"/c7-locataire-a/jobs\"}";
+    static final String VALID = "{\"kind\":\"render\",\"message\":\"Cannot read properties of undefined\",\"route\":\"/c7-tenant-a/jobs\"}";
 
     @BeforeEach
     void seed() {
@@ -31,7 +31,7 @@ class ClientErrorsContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("anonyme : 401")
+    @DisplayName("anonymous: 401")
     void anonymousIsRefused() {
         this.client.post().uri("/api/v1/client-errors").header("X-Tenant", FullContext.TENANT_A)
                 .contentType(CLIENT_ERROR).bodyValue(VALID).exchange()
@@ -39,7 +39,7 @@ class ClientErrorsContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("membre sans affectation : 202 ; corps invalide : 400 du handler")
+    @DisplayName("member without an assignment: 202; invalid body: 400 from the handler")
     void aMemberReports() {
         String carole = FullContext.userToken(FullContext.REALM_A, "sub-c");
         this.client.post().uri("/api/v1/client-errors").header("X-Tenant", FullContext.TENANT_A)

@@ -12,9 +12,9 @@ package graal.systems.core.metrics;
 import java.util.Locale;
 
 /**
- * La règle de cardinalité des métriques de graal-api, partagée par les tests : aucune clé de tag ne
- * nomme un locataire, un run, un job, un utilisateur ou un projet. Ces identifiants sont illimités ;
- * ils vont aux traces (attributs de span), aux journaux et en base.
+ * The metric cardinality rule of graal-api, shared by the tests: no tag key names
+ * a tenant, a run, a job, a user or a project. These ids are unbounded;
+ * they go to traces (span attributes), logs and the database.
  */
 public final class MeterTagRules {
 
@@ -23,8 +23,8 @@ public final class MeterTagRules {
 
     /**
      * {@code tenant*}, {@code run} / {@code run_*} / {@code runid}, {@code job_id}, {@code user*},
-     * {@code project*} (casse et séparateurs ignorés). « run » est un MOT : {@code runtime} (le tag de
-     * {@code jvm.info}) n'est pas un identifiant de run.
+     * {@code project*} (case and separators ignored). "run" is a WORD: {@code runtime} (the tag of
+     * {@code jvm.info}) is not a run id.
      */
     public static boolean forbidden(String key) {
         String k = key.toLowerCase(Locale.ROOT).replace('.', '_').replace('-', '_');

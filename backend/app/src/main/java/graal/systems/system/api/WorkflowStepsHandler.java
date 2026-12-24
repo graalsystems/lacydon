@@ -36,7 +36,7 @@ public class WorkflowStepsHandler {
         String runId = request.pathVariable("run_id");
         String taskName = request.pathVariable("task_name");
         return this.tenants.getTenant(request)
-                // Le corps n'est lu qu'APRÈS le droit (le gestionnaire s'y abonne une fois le droit vérifié).
+                // The body is only read AFTER the permission (the manager subscribes to it once the permission is checked).
                 .flatMap(tenant -> this.workflows.decideStep(tenant, workflowId, runId, taskName, request.bodyToMono(WorkflowStepDecision.class)))
                 .map(BackfillHandler::step)
                 .flatMap(step -> ServerResponse.ok().contentType(MediaType.APPLICATION_JSON).bodyValue(step))

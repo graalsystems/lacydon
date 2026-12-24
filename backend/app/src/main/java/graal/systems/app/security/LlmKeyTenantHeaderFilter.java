@@ -22,15 +22,15 @@ import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
 /**
- * Le locataire d'une requête présentée avec une clé de projet de la passerelle LLM vient de la CLÉ
- * ({@code gk1.<locataire>.<id>.<secret>}, ADR 0080) : un client OpenAI ne sait poser qu'un en-tête,
- * {@code Authorization}. Ce filtre recopie ce locataire dans {@code X-Tenant} AVANT la chaîne de
- * sécurité (ordre {@value #ORDER}, la chaîne est à -100), comme {@code MlflowTenantHeaderFilter} le fait
- * depuis le chemin.
+ * The tenant of a request presented with a project key of the LLM gateway comes from the KEY
+ * ({@code gk1.<tenant>.<id>.<secret>}, ADR 0080): an OpenAI client can only set one header,
+ * {@code Authorization}. This filter copies that tenant into {@code X-Tenant} BEFORE the security
+ * chain (order {@value #ORDER}, the chain is at -100), as {@code MlflowTenantHeaderFilter} does
+ * from the path.
  *
- * <p>La valeur fournie par l'appelant est ÉCRASÉE : la clé est vérifiée ensuite contre ce même locataire
- * ({@code LlmKeyAuthenticator}). Aucune autre route n'est touchée — hors de {@code /api/v1/llm/v1/}, la
- * clé n'est pas lue du tout.</p>
+ * <p>The value supplied by the caller is OVERWRITTEN: the key is then verified against that same tenant
+ * ({@code LlmKeyAuthenticator}). No other route is affected — outside {@code /api/v1/llm/v1/}, the
+ * key is not read at all.</p>
  */
 @Component
 public class LlmKeyTenantHeaderFilter implements WebFilter, Ordered {

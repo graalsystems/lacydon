@@ -16,18 +16,18 @@ import lombok.Builder;
 import java.time.Instant;
 
 /**
- * Une ligne du journal d'audit des ACTIONS (R2.4, revue du 2026-09-28 §1.10) : qui (humain ou
- * agent), quand, sur quoi, avec quel resultat. Table {@code s_iam.audit_action}, en ajout seul.
+ * A row of the audit log of ACTIONS (R2.4, review of 2026-09-28 §1.10): who (human or
+ * agent), when, on what, with what result. Table {@code s_iam.audit_action}, append-only.
  *
- * <p><strong>Aucune donnee sensible</strong> : ni corps de requete, ni chaine de requete, ni
- * en-tete, ni jeton, ni secret. Le chemin est celui de la requete SANS sa query ; les identifiants
- * sont ceux des ressources, jamais leurs valeurs.</p>
+ * <p><strong>No sensitive data</strong>: neither request body, nor query string, nor
+ * header, nor token, nor secret. The path is that of the request WITHOUT its query; the ids
+ * are those of the resources, never their values.</p>
  *
- * @param principalType {@code USER} (un humain, par la console), {@code CLIENT} (un jeton machine :
- *                      agent MCP, Application, identite) ou {@code DEVICE}
- * @param principalId   l'identifiant sous lequel le RBAC verifie l'appelant (utilisateur interne, ou
- *                      {@code azp} d'un jeton machine)
- * @param result        {@code ALLOWED} ou {@code DENIED} (refus RBAC) ; le statut HTTP dit le reste
+ * @param principalType {@code USER} (a human, through the console), {@code CLIENT} (a machine token:
+ *                      MCP agent, Application, identity) or {@code DEVICE}
+ * @param principalId   the id under which RBAC checks the caller (internal user, or
+ *                      {@code azp} of a machine token)
+ * @param result        {@code ALLOWED} or {@code DENIED} (RBAC refusal); the HTTP status says the rest
  */
 @Builder(toBuilder = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -50,11 +50,11 @@ public record AuditAction(
         @JsonProperty("http_status") Integer httpStatus,
         @JsonProperty("request_id") String requestId,
         String ip,
-        /* F8.10 (2026-10-10) : HUMAN, AGENT ou DEVICE — qui a agi, deduit du jeton (jamais d'un en-tete). */
+        /* F8.10 (2026-10-10): HUMAN, AGENT or DEVICE — who acted, deduced from the token (never from a header). */
         String actor,
         /* F8.10 (2026-10-10) : READ (GET, HEAD) ou WRITE. */
         String kind,
-        /* 2026-12-05 : la référence externe posée au lancement d'un run (POST /jobs/{id}/runs), sinon absente. */
+        /* 2026-12-05: the external reference set when a run is launched (POST /jobs/{id}/runs), otherwise absent. */
         @JsonProperty("external_ref") String externalRef) {
 
     public static final String ALLOWED = "ALLOWED";
@@ -63,16 +63,16 @@ public record AuditAction(
     public static final String HUMAN = "HUMAN";
     public static final String AGENT = "AGENT";
     public static final String DEVICE = "DEVICE";
-    /** ADR 0121 §7 : l'annuaire du locataire, par son serveur SCIM (type de principal ET acteur). */
+    /** ADR 0121 §7: the tenant's directory, through its SCIM server (principal type AND actor). */
     public static final String SCIM = "SCIM";
     public static final String READ = "READ";
     public static final String WRITE = "WRITE";
 
     /**
-     * L'acteur d'un type de principal : un jeton d'UTILISATEUR est un humain (console, ou un outil
-     * qui lui presente son propre jeton) ; un jeton de CLIENT est un agent (serveur MCP en
-     * {@code client_credentials}, Application graal, identite d'un job) ; un appareil signe est un
-     * appareil. Sert aussi a relire les lignes d'avant la colonne {@code actor}.
+     * The actor of a principal type: a USER token is a human (console, or a tool
+     * that presents their own token); a CLIENT token is an agent (MCP server in
+     * {@code client_credentials}, graal Application, identity of a job); a signed device is a
+     * device. Also used to re-read the rows from before the {@code actor} column.
      */
     public static String actorOf(String principalType) {
         if (principalType == null) {
@@ -86,7 +86,7 @@ public record AuditAction(
         };
     }
 
-    /** La nature d'une methode HTTP : {@code GET} et {@code HEAD} lisent, le reste ecrit. */
+    /** The nature of an HTTP method: {@code GET} and {@code HEAD} read, the rest write. */
     public static String kindOf(String method) {
         return method == null ? null : ("GET".equals(method) || "HEAD".equals(method) ? READ : WRITE);
     }

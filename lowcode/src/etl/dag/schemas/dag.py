@@ -63,7 +63,7 @@ DiscriminatedUnionTask = Annotated[
         WriteTask,
         PredictModelTask,
         PrintTask,
-        # Préparation de données (2026-09-28)
+        # Data preparation (2026-09-28)
         SelectTask,
         UnionTask,
         LimitTask,
@@ -81,7 +81,7 @@ DiscriminatedUnionTask = Annotated[
         # Lot L07 (2026-10-10)
         ExpectTask,
         PreviewTask,
-        # Lot « fonctions » (2026-10-27)
+        # Lot "functions" (2026-10-27)
         DeduplicateTask,
         RegexTask,
         DateParseTask,
@@ -130,19 +130,19 @@ class DagUnverified(BaseModel):
     @field_validator("tasks")
     @classmethod
     def check_variable_names(cls, tasks: list):
-        """Deux ids distincts ne doivent pas donner le même nom de variable.
+        """Two distinct ids must not give the same variable name.
 
-        `var()` change « - » en « _ » (les ids de la console sont `readS3-2`) :
-        `a-b` et `a_b` écriraient tous deux `df_a_b`, et la seconde tâche
-        écraserait silencieusement la première.
+        `var()` changes "-" into "_" (the console ids are `readS3-2`):
+        `a-b` and `a_b` would both write `df_a_b`, and the second task
+        would silently overwrite the first.
         """
         seen = {}
         for task in tasks:
             name = var("df", task.id)
             if name in seen and seen[name] != task.id:
                 raise UnsafeValueError(
-                    f"identifiants de tâche en collision : {seen[name]!r} et "
-                    f"{task.id!r} donnent tous deux la variable {name!r}"
+                    f"colliding task identifiers: {seen[name]!r} and "
+                    f"{task.id!r} both give the variable {name!r}"
                 )
             seen[name] = task.id
         return tasks
@@ -191,8 +191,8 @@ class DagUnverified(BaseModel):
         logger.info(f"Initializing {language.value} as the main visitor")
 
         visitor = VisitorFactory.get_visitor(language=language)
-        # Pandas et PySpark (lot L07) : `gr.start(...)` avec le plan de lignage, puis
-        # `gr.observe(...)` après chaque tâche.
+        # Pandas and PySpark (lot L07): `gr.start(...)` with the lineage plan, then
+        # `gr.observe(...)` after each task.
         before, after = (
             getattr(visitor, "before_tasks", None),
             getattr(visitor, "after_task", None),
@@ -206,10 +206,10 @@ class DagUnverified(BaseModel):
         return visitor.to_zip()
 
     def get_notebook_code(self) -> Buffer:
-        """Get the generated code line by line, plutôt que sous forme de zip.
+        """Get the generated code line by line, rather than as a zip.
 
-        Même chemin DAG → code que `get_zipped_code`, sans l'archive : c'est la
-        forme dont a besoin un éditeur qui affiche le code au fil de l'édition.
+        Same DAG → code path as `get_zipped_code`, without the archive: it is the
+        shape needed by an editor that displays the code as it is being edited.
         """
         logger.info(f"Computing the code of DAG {self.id}.")
 
@@ -341,7 +341,7 @@ class DagUnverified(BaseModel):
         if type_connector == ConnectorType.AZURE.value:
             for task in self.tasks:
                 if task.id == task_id:
-                    # L'affectation ne repasse pas par le validateur pydantic : vérifier ici.
+                    # The assignment does not go back through the pydantic validator: check here.
                     task.params.connector.options.sas_token = check_secret_ref(
                         token, "sas_token"
                     )
@@ -379,9 +379,9 @@ class DagUnverified(BaseModel):
         :param api_client: client api returning the generated code from the dag.json
         :param dag_name: code dag to be generated
         """
-        # `/tasks/actions` et NON `/code?language=` : `/code` est marquée
-        # DEPRECATED depuis 2023-10-31 et n'a survécu que parce que ce helper de
-        # test était son dernier appelant. Voir IMPORT.md, « conventions d'appel ».
+        # `/tasks/actions` and NOT `/code?language=`: `/code` has been marked
+        # DEPRECATED since 2023-10-31 and only survived because this test
+        # helper was its last caller. See IMPORT.md, "conventions d'call".
         response = api.post(
             "/tasks/actions",
             json={

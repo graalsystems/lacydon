@@ -6,10 +6,10 @@ import { cn } from '@/lib/utils';
 import { meterLevel, type MeterLevel } from './meter-model';
 
 /**
- * Jauge « consommé / limite » (quota, capacité). Méthode de la skill `dataviz` : un **meter**, le
- * remplissage porte la gravité (information → alerte → danger) sur une piste d'un pas plus clair
- * de la MÊME teinte ; la gravité n'est jamais portée par la couleur seule — valeur, pourcentage et,
- * au-delà du seuil, une icône et un libellé.
+ * "Consumed / limit" gauge (quota, capacity). Method of the `dataviz` skill: a **meter**, the
+ * fill carries the severity (information → warning → danger) on a track one step lighter
+ * of the SAME hue; severity is never carried by color alone — value, percentage and,
+ * beyond the threshold, an icon and a label.
  */
 const TRACK: Record<MeterLevel, string> = {
   normal: 'bg-info-subtle',
@@ -27,7 +27,7 @@ export function UsageMeter({
 }: {
   current: number;
   limit: number;
-  /** Nom accessible de la jauge, déjà traduit. */
+  /** Accessible name of the gauge, already translated. */
   label: string;
   unit?: string;
   testId?: string;

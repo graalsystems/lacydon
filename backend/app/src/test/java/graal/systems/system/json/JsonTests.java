@@ -82,7 +82,7 @@ public class JsonTests {
         assertThat(back).isInstanceOf(PythonOptions.class);
         assertThat(back.getConnections()).containsExactly("conn-a", "conn-b");
         assertThat(back.getDockerImage()).isEqualTo(options.getDockerImage());
-        // Entrée écrite à la main par un client : même clé.
+        // Input written by hand by a client: same key.
         assertThat(this.objectMapper.readValue("{\"type\":\"python\",\"connections\":[\"x\"]}", Options.class).getConnections())
                 .containsExactly("x");
     }

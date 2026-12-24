@@ -57,15 +57,15 @@ public class UsageManager implements UsageManagerInputPort {
 
     @Override
     public Flux<Usage> findUsages(Tenant tenant, Instant from, Instant to) {
-        // Les usages (facturation) de TOUT le locataire : /tenant/admin (2026-10-05, ReadsRequireAPermissionTest —
-        // tout membre les lisait). L'administrateur de la plateforme et les appels internes passent (RbacService).
+        // The usage (billing) of the WHOLE tenant: /tenant/admin (2026-10-05, ReadsRequireAPermissionTest —
+        // any member could read it). The platform administrator and internal calls pass (RbacService).
         return BillingReads.asTenantAdministrator(this.rbacService, tenant,
                 Flux.defer(() -> this.usageRepositoryAdapter.findUsages(tenant, from, to)));
     }
 
     @Override
     public Flux<Usage> findUsages(Tenant tenant, Instant from, Instant to, Map<String, String> dimensions) {
-        // Ceux d'une ressource : qui peut la lire (projet, job), ou l'administrateur du locataire.
+        // That of a resource: whoever can read it (project, job), or the tenant administrator.
         return this.rbacService.doIfAnyPermissions(tenant, BillingReads.readersOf(tenant, dimensions),
                 Flux.defer(() -> this.usageRepositoryAdapter.findUsages(tenant, from, to, dimensions)));
     }

@@ -1,16 +1,16 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
- * Feuille d'entrée de la console. Aucune couleur ici : tout vient des paquets @graalsystems/*.
- * Ordre : Tailwind → preset graal (rôles, échelles, variantes et animations shadcn) → noms hérités de
- * la console (`--color-signal*`) → base → thème `graal-night` (angles droits) et sa direction
- * « nuit électrique » → feuille des composants @graalsystems/react.
+ * Entry stylesheet of the console. No color here: everything comes from the @graalsystems/* packages.
+ * Order: Tailwind → graal preset (roles, scales, shadcn variants and animations) → names inherited from
+ * the console (`--color-signal*`) → base → `graal-night` theme (square corners) and its "electric night"
+ * direction → stylesheet of the @graalsystems/react components.
  *
- * DIRECTION « nuit électrique » (2026-10-02, demande de Vincent : « comme pour le site, je veux
- * que l'app ait le style de Temporal ») : angles droits, filets teintés violet, bouton principal en
- * dégradé, boutons / onglets / en-têtes de tableau / navigation en Geist Mono, titres en Geist 300.
- * Elle vit désormais dans le design system (`@graalsystems/themes/graal-night/direction.css`, partagée avec le
- * site) ; la teinte vient de `primary` (`--g-night-tint`, par défaut), l'accent indigo-violet unique,
- * et non de `agent`, le fuchsia RÉSERVÉ aux agents IA. Ne reste ici que ce qui est propre à la console.
+ * "Electric night" DIRECTION (2026-10-02, Vincent's request: "as for the site, I want the app to have
+ * the Temporal style"): square corners, violet-tinted rules, gradient primary button, buttons / tabs /
+ * table headers / navigation in Geist Mono, headings in Geist 300.
+ * It now lives in the design system (`@graalsystems/themes/graal-night/direction.css`, shared with the
+ * site); the hue comes from `primary` (`--g-night-tint`, by default), the single indigo-violet accent,
+ * and not from `agent`, the fuchsia RESERVED for AI agents. Only what is specific to the console remains here.
  */
 @import "tailwindcss";
 @import "@graalsystems/tailwind/preset.css";
@@ -22,9 +22,9 @@
 
 @layer base {
   /*
-   * Les filets sont violets : le gris des bordures tiré vers la teinte de la direction. La formule,
-   * pas var(--color-line) : elle suit un data-mode imbriqué, et les mêmes trois variables de réglage
-   * que `--color-line` (direction.css).
+   * The rules are violet: the gray of the borders pulled toward the hue of the direction. The formula,
+   * not var(--color-line): it follows a nested data-mode, and the same three tuning variables as
+   * `--color-line` (direction.css).
    */
   *,
   ::before,
@@ -37,11 +37,11 @@
   }
 
   /*
-   * Titres : la taille porte la hiérarchie, pas la graisse (page-header.tsx pose font-light). La police est
-   * celle des titres du thème (`--g-font-title` : Geist sous graal-night, Ufficio sous Diametral), pas sa
-   * graisse (`@graalsystems/tailwind/titles.css` imposerait `--g-font-title-weight` aux titres sans
-   * utilitaire). Pas de gras simulé : une police de titre livrée en une seule graisse (Ufficio 300) reste
-   * dessinée telle quelle sous un `font-semibold`.
+   * Headings: size carries the hierarchy, not weight (page-header.tsx sets font-light). The font is that of
+   * the theme's headings (`--g-font-title`: Geist under graal-night, Ufficio under Diametral), not its
+   * weight (`@graalsystems/tailwind/titles.css` would force `--g-font-title-weight` on headings without a
+   * utility). No faux bold: a heading font shipped in a single weight (Ufficio 300) stays drawn as is under
+   * a `font-semibold`.
    */
   h1,
   h2 {
@@ -52,29 +52,29 @@
 }
 
 /*
- * ─── À RETIRER AVEC @graalsystems/themes 0.2.0 ─────────────────────────────────────────────────────────
- * Équivalent local de l'interrupteur `<html data-direction="plain">` de la direction 0.2.0, que la console
- * pose sous un thème de déploiement qui n'hérite pas de graal-night (features/branding/deployment-theme.ts).
- * direction.css 0.1.0 n'est pas limitée par `data-theme` : sans ces règles, Diametral recevrait les filets
- * teintés, le bouton principal en dégradé, la mono des boutons et libellés et le filet d'aurore de la nuit.
- * Chaque règle ne fait que rendre ce que la 0.2.0 rend sous l'attribut : elles restent sans effet nuisible
- * une fois la 0.2.0 importée, et se retirent toutes ensemble. `@layer components`, après la direction : un
- * utilitaire posé sur l'élément l'emporte toujours, comme sous la 0.2.0. Aucune couleur : des rôles `--g-*`.
+ * ─── TO REMOVE WITH @graalsystems/themes 0.2.0 ─────────────────────────────────────────────────────────
+ * Local equivalent of the `<html data-direction="plain">` switch of direction 0.2.0, which the console
+ * sets under a deployment theme that does not inherit from graal-night (features/branding/deployment-theme.ts).
+ * direction.css 0.1.0 is not limited by `data-theme`: without these rules, Diametral would receive the tinted
+ * rules, the gradient primary button, the mono of buttons and labels and the aurora rule of the night.
+ * Each rule only renders what 0.2.0 renders under the attribute: they remain harmless once 0.2.0 is
+ * imported, and are all removed together. `@layer components`, after the direction: a utility set on the
+ * element always wins, as under 0.2.0. No color: `--g-*` roles.
  */
 @layer components {
-  /* Filets : `line`, `line-strong` et la règle `border-color` ci-dessus reviennent au gris `--g-border`. */
+  /* Rules: `line`, `line-strong` and the `border-color` rule above go back to the `--g-border` gray. */
   :root[data-direction="plain"] {
     --g-night-line-mix: 0%;
     --g-night-line-strong-mix: 0%;
   }
 
-  /* Bouton principal : l'aplat `bg-primary` de la variante, sans dégradé (au repos, au survol, en clair). */
+  /* Primary button: the flat `bg-primary` of the variant, without gradient (at rest, on hover, in light mode). */
   :root[data-direction="plain"] [data-slot="button"][data-variant="default"],
   :root[data-direction="plain"] [data-slot="button"][data-variant="default"]:hover {
     background-image: none;
   }
 
-  /* Boutons, onglets, bascules, entrées et libellés de navigation, en-têtes de tableau : plus de mono. */
+  /* Buttons, tabs, toggles, navigation entries and labels, table headers: no more mono. */
   :root[data-direction="plain"] [data-slot="button"],
   :root[data-direction="plain"] [data-slot="tabs-trigger"],
   :root[data-direction="plain"] [data-slot="toggle-group-item"],
@@ -84,30 +84,30 @@
     font-family: inherit;
   }
 
-  /* L'espacement des capitales de la nuit ; les capitales elles-mêmes sont celles du composant (`uppercase`). */
+  /* The letter spacing of the night's capitals; the capitals themselves are the component's (`uppercase`). */
   :root[data-direction="plain"] [data-slot="table-head"],
   :root[data-direction="plain"] [data-slot="sidebar-group-label"] {
     letter-spacing: inherit;
   }
 
-  /* Eyebrow : sans la mono ni les capitales espacées (aucune n'est posée aujourd'hui dans la console). */
+  /* Eyebrow: without the mono or the spaced capitals (none is used in the console today). */
   :root[data-direction="plain"] .eyebrow {
     font-family: inherit;
     letter-spacing: inherit;
     text-transform: none;
   }
 
-  /* Filet d'aurore sous la barre du haut (top-bar.tsx) : plus rien. */
+  /* Aurora rule under the top bar (top-bar.tsx): nothing anymore. */
   :root[data-direction="plain"] .rule-aurora::after {
     content: none;
   }
 }
-/* ─── fin de « à retirer avec @graalsystems/themes 0.2.0 » ─────────────────────────────────────────────── */
+/* ─── end of "to remove with @graalsystems/themes 0.2.0" ─────────────────────────────────────────────── */
 
 /*
- * Entrée active de la navigation : aplat d'accent léger et filet d'accent, en plus du liseré de
- * 2 px posé par app-sidebar.tsx. HORS calque : la variante shadcn pose `data-active:bg-sidebar-accent`
- * dans le calque des utilitaires, qu'une règle de composant ne battrait pas.
+ * Active navigation entry: light accent fill and accent rule, in addition to the 2 px edge stripe set by
+ * app-sidebar.tsx. OUTSIDE any layer: the shadcn variant sets `data-active:bg-sidebar-accent` in the
+ * utilities layer, which a component rule would not beat.
  */
 [data-slot="sidebar-menu-button"][data-active="true"] {
   background-color: color-mix(in oklch, var(--g-primary) 14%, var(--g-sidebar));
@@ -115,10 +115,10 @@
 }
 
 /*
- * Console « plate » (thème qui n'hérite pas de graal-night, `<html data-direction="plain">`, Diametral) :
- * l'entrée active est en gris clair, comme dans l'Agentic Platform (`--g-surface-3`, le `sidebar-accent`
- * du preset), sans filet d'accent. Seul l'indicateur (app-sidebar.tsx) garde la couleur principale. Pas
- * lié à @graalsystems/themes : reste après la 0.2.0.
+ * "Flat" console (theme that does not inherit from graal-night, `<html data-direction="plain">`, Diametral):
+ * the active entry is light gray, as in the Agentic Platform (`--g-surface-3`, the preset's
+ * `sidebar-accent`), without an accent rule. Only the indicator (app-sidebar.tsx) keeps the primary color.
+ * Not tied to @graalsystems/themes: stays after 0.2.0.
  */
 :root[data-direction="plain"] [data-slot="sidebar-menu-button"][data-active="true"] {
   background-color: var(--g-surface-3);

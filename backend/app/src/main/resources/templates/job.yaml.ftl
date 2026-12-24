@@ -13,9 +13,9 @@
 <#import "_otel-env.ftl" as otelenv>
 <#import "_cpu-env.ftl" as cpuenv>
 <#import "_kerberos.ftl" as krb5>
-<#-- C4 : `jobType` est le nom JSON (@JsonTypeName) des options du job : spark, python,
-     database-migration... Pose par KubernetesJobSchedulerAdapter (TemplateTypes), il remplace le
-     nom de classe Java, qui changeait avec le paquet sans que le compilateur le voie. -->
+<#-- C4: `jobType` is the JSON name (@JsonTypeName) of the job's options: spark, python,
+     database-migration... Set by KubernetesJobSchedulerAdapter (TemplateTypes), it replaces the
+     Java class name, which changed with the package without the compiler seeing it. -->
 ---
 apiVersion: batch/v1
 kind: Job
@@ -43,7 +43,7 @@ metadata:
 <#if jobType == "dbt">
     type: dbt
 </#if>
-<#-- Ray réparti : le label `type` est posé par le bloc `distributed??` plus bas (une clé en double fait refuser le Job). -->
+<#-- Distributed Ray: the `type` label is set by the `distributed??` block below (a duplicate key gets the Job rejected). -->
 <#if jobType == "ray" && !distributed??>
     type: ray
 </#if>
@@ -65,7 +65,7 @@ metadata:
 <#if jobType == "database-migration">
     type: database-migration
 </#if>
-<#-- Lot L04 (2026-10-10) : types JVM, flux, Hadoop et docker du registre §0. -->
+<#-- Lot L04 (2026-10-10): JVM, stream, Hadoop and docker types of registry §0. -->
 <#if ["spring-batch", "spring-cloud-data-flow", "akka-data-pipeline", "beam", "pulsar", "apachehadoop", "apachemapreduce", "apachesqoop", "hive", "docker", "hadoop-assess", "hdfs-copy", "iceberg-migration", "compare", "kafka-mirror", "dlt", "dbmate"]?seq_contains(jobType)>
     type: "${jobType?json_string}"
 </#if>
@@ -97,9 +97,9 @@ spec:
       app: "jupyter-${run.id?json_string}"
 </#if>
 <#if distributed??>
-<#-- ADR 0048 : UN Job indexé de `pods` pods (l'index 0 coordonne). Complete quand TOUS les index le
-     sont ; Failed au premier pod en échec (backoffLimit 0) : un run échoue si un membre échoue, et il
-     est relançable (ADR 0018). maxRetries ne recrée pas un membre : le rendez-vous serait rompu. -->
+<#-- ADR 0048: ONE indexed Job of `pods` pods (index 0 coordinates). Complete when ALL indexes
+     are; Failed at the first failed pod (backoffLimit 0): a run fails if one member fails, and it
+     can be rerun (ADR 0018). maxRetries does not recreate a member: the rendezvous would be broken. -->
   parallelism: ${distributed.pods?c}
   completions: ${distributed.pods?c}
   completionMode: Indexed
@@ -115,8 +115,8 @@ spec:
     rules:
 </#if>
 <#if jobType == "sas">
-  <#-- Un programme SAS en ERROR (2) ou hors liste (3) ne se corrige pas en le relançant : le Job échoue
-       aussitôt, même avec max_retries > 0. Une panne du moteur (1) ou un OOM (137) gardent les essais. -->
+  <#-- A SAS program in ERROR (2) or off the list (3) is not fixed by rerunning it: the Job fails
+       at once, even with max_retries > 0. An engine failure (1) or an OOM (137) keep their attempts. -->
       - action: FailJob
         onExitCodes:
           containerName: ${key}-driver
@@ -124,13 +124,13 @@ spec:
           values: [2, 3]
 </#if>
 <#if kerberos?? && runCredentialsSecret??>
-<#-- ADR 0114, K1 : une panne Kerberos qui ne se corrige pas en relançant (kinit sort en 3) échoue le Job aussitôt. -->
+<#-- ADR 0114, K1: a Kerberos failure that rerunning cannot fix (kinit exits with 3) fails the Job at once. -->
 <@krb5.failurePolicyRule pad="      "/>
 </#if>
   activeDeadlineSeconds: ${job.timeoutSeconds?c}
-<#-- Revue sécurité de K4 (2026-11-25) : le run d'un TEST de connexion (sa keytab ou le secret de la sonde au Secret du
-     run, parti avec le Job par ownerReference) ne vit pas une heure après sa fin. graal-api le supprime dès le résultat
-     lu (ConnectionTestRunManager#stop) ; ce TTL ne sert que si personne ne l'a fait. -->
+<#-- K4 security review (2026-11-25): the run of a connection TEST (its keytab or the probe secret in the run's
+     Secret, removed with the Job through ownerReference) does not live for an hour after it ends. graal-api deletes it
+     as soon as the result is read (ConnectionTestRunManager#stop); this TTL only matters if nobody did. -->
   ttlSecondsAfterFinished: <#if connectionProbe??>300<#else>3600</#if>
 </#if>
   template:
@@ -197,15 +197,15 @@ spec:
           </#list>
         </#if>
     spec:
-<#-- S3 : le ServiceAccount est FOURNI par la plateforme, il n'est plus cree par job.
-     `${job.id}-sa` demandait un SA par job, que le Role `graal-scheduler` interdit justement de
-     creer (`dev/keycloak/README.md`, verbes Kubernetes) : le pod n'aurait jamais demarre. Et le
-     jeton d'API n'est pas monte — un job utilisateur n'a rien a demander a l'apiserver. -->
+<#-- S3: the ServiceAccount is PROVIDED by the platform, it is no longer created per job.
+     `${job.id}-sa` required one SA per job, which the `graal-scheduler` Role precisely forbids
+     creating (`dev/keycloak/README.md`, Kubernetes verbs): the pod would never have started. And the
+     API token is not mounted — a user job has nothing to ask the apiserver. -->
       serviceAccountName: ${runnerServiceAccount!"graal-runner"}
       automountServiceAccountToken: false
 <#if runHostAliases?has_content>
-      <#-- Connexions `http` épinglées (2026-10-27, DataConnection#address) : le nom de base_url résolu dans le pod
-           vers l'adresse déclarée ; l'egress /32 correspondant est dans la NetworkPolicy du run. -->
+      <#-- Pinned `http` connections (2026-10-27, DataConnection#address): the base_url name resolved in the pod
+           to the declared address; the matching /32 egress is in the run's NetworkPolicy. -->
       hostAliases:
 <#list runHostAliases as alias>
         - ip: "${alias.ip?json_string}"
@@ -213,16 +213,16 @@ spec:
             - "${alias.host?json_string}"
 </#list>
 </#if>
-<#-- docker : l'image du PROJET. Son utilisateur est inconnu (souvent root) : l'UID est IMPOSÉ (10001),
-     runAsNonRoot ferait sinon refuser un conteneur root par le kubelet — panne visible, mais évitable. -->
+<#-- docker: the PROJECT's image. Its user is unknown (often root): the UID is FORCED (10001),
+     otherwise runAsNonRoot would have the kubelet reject a root container — a visible but avoidable failure. -->
       <@indent count=6><@securitycontext.podSecurityContext runAsUser=(jobType == "docker")/></@indent>
       restartPolicy: Never
 <#if distributed??>
-      <#-- Le nom DNS stable de chaque pod : <clé>-job-<index>.<service>.<ns>.svc (Service headless). -->
+      <#-- The stable DNS name of each pod: <key>-job-<index>.<service>.<ns>.svc (headless Service). -->
       subdomain: ${distributed.service}
 </#if>
-<#-- F4.3 (lot L05) : un pod GPU va sur les nœuds que DÉCLARE son infrastructure (metadata.gpu :
-     GpuScheduling), jamais sur un label codé en dur. Valeurs de l'administrateur, échappées quand même. -->
+<#-- F4.3 (lot L05): a GPU pod goes to the nodes DECLARED by its infrastructure (metadata.gpu:
+     GpuScheduling), never to a hard-coded label. Administrator values, escaped all the same. -->
       <#if (gpu?? && gpu.nodeSelector?has_content) || job.metadata.any()['affinity']?has_content>
       nodeSelector:
         <#if gpu??>
@@ -263,7 +263,7 @@ spec:
         - name: workspace-volume
           emptyDir: {}
 <#if jobType != "docker">
-<#-- Un job docker n'a pas de run.sh (son image, ou `command` en ligne) : ni ConfigMap ni volume (2026-11-25). -->
+<#-- A docker job has no run.sh (its image, or inline `command`): no ConfigMap and no volume (2026-11-25). -->
         - name: run-command-volume
           configMap:
             defaultMode: 493
@@ -298,16 +298,16 @@ spec:
             name: ${key}-liquibase-configmap
         </#if>
         <#if jobType == "ray" && !distributed??>
-        <#-- Ray local (D1, v1.1) : son magasin d'objets vit dans /dev/shm, que le runtime de conteneurs
-             limite à 64 Mio. Un emptyDir en mémoire, borné à la taille du magasin (LocalRuntimeMode),
-             compté dans la limite mémoire du conteneur. -->
+        <#-- Local Ray (D1, v1.1): its object store lives in /dev/shm, which the container runtime
+             limits to 64 MiB. An in-memory emptyDir, bounded to the store size (LocalRuntimeMode),
+             counted in the container's memory limit. -->
         - name: dshm
           emptyDir:
             medium: Memory
             sizeLimit: ${localRuntime.shmMb?c}Mi
         </#if>
         <#if distributed??>
-        <#-- /dev/shm en mémoire (DataLoader de PyTorch, magasins partagés), borné, compté dans la limite. -->
+        <#-- /dev/shm in memory (PyTorch DataLoader, shared stores), bounded, counted in the limit. -->
         - name: dshm
           emptyDir:
             medium: Memory
@@ -325,28 +325,28 @@ spec:
         - name: tmp-volume
           emptyDir: {}
         <#if gitClone??>
-        <#-- L'aide GIT_ASKPASS (mot de passe git) vit en mémoire, montée dans l'init-container git-clone SEUL. -->
+        <#-- The GIT_ASKPASS helper (git password) lives in memory, mounted in the git-clone init container ONLY. -->
         - name: git-askpass
           emptyDir:
             medium: Memory
             sizeLimit: 1Mi
         </#if>
         <#if kerberos?? && runCredentialsSecret??>
-        <#-- Kerberos (ADR 0105 H1, ADR 0114 K1) : le cache du ticket et le krb5.conf du run, en mémoire, bornés ; la
-             keytab, elle, ne vit que dans le second volume, monté dans l'init-container kinit et le sidecar krb5-renew. -->
+        <#-- Kerberos (ADR 0105 H1, ADR 0114 K1): the run's ticket cache and krb5.conf, in memory, bounded; the
+             keytab only lives in the second volume, mounted in the kinit init container and the krb5-renew sidecar. -->
 <@krb5.volumes pad="        "/>
         </#if>
         <#if connectionBindings?? && (connectionBindings.tokens![])?has_content && runCredentialsSecret??>
-        <#-- ADR 0112 : les jetons OAuth des connexions liées, écrits par l'init-container connection-token, en mémoire
-             et bornés ; le conteneur principal les monte en lecture seule. Ni secret client ni assertion n'y passent. -->
+        <#-- ADR 0112: the OAuth tokens of bound connections, written by the connection-token init container, in memory
+             and bounded; the main container mounts them read-only. No client secret or assertion goes through. -->
         - name: connection-tokens
           emptyDir:
             medium: Memory
             sizeLimit: 1Mi
         </#if>
         <#if connectionBindings?? && connectionBindings.files?has_content && runCredentialsSecret??>
-        <#-- ADR 0109 : les SEULES clés `binding.*` des fichiers d'une liaison (items), jamais tout le Secret du run.
-             Un certificat (pas une clé privée) : lisible par l'utilisateur du conteneur (0444). -->
+        <#-- ADR 0109: ONLY the `binding.*` keys of a binding's files (items), never the whole run Secret.
+             A certificate (not a private key): readable by the container user (0444). -->
         - name: connection-files
           secret:
             secretName: ${runCredentialsSecret}
@@ -358,10 +358,10 @@ spec:
 </#list>
         </#if>
       initContainers:
-<#-- S6 : `pull-secrets-and-files` rappelle l'API avec l'IDENTITE du job (client Keycloak). Sans
-     identite, un job n'a rien a demander a l'API : pas d'init-container. L'init `kubeconfig` est
-     retire : il lisait le jeton du ServiceAccount — qui n'est plus monte — pour un compte
-     (`graal-runner`) qui n'a aucun droit ; il ne pouvait plus produire qu'un kubeconfig vide. -->
+<#-- S6: `pull-secrets-and-files` calls the API back with the job's IDENTITY (Keycloak client). Without
+     identity, a job has nothing to ask the API: no init container. The `kubeconfig` init is
+     removed: it read the ServiceAccount token — which is no longer mounted — for an account
+     (`graal-runner`) that has no permission; it could only produce an empty kubeconfig. -->
 <#if identity??>
 <@indent count=8>
   <#include "pull-secrets-and-files.yaml.ftl">
@@ -372,8 +372,8 @@ spec:
         - name: "fetch-job-xml"
           <@indent count=10><@securitycontext.containerSecurityContext/></@indent>
           image: "amazon/aws-cli:2.7.21"
-          <#-- SEC-5 (2026-10-06) : utilisateur hadoop (métadonnée du job) et identifiant de job hadoop
-               (option) arrivent par l'environnement ; le script est fixe. -->
+          <#-- SEC-5 (2026-10-06): hadoop user (job metadata) and hadoop job id
+               (option) come through the environment; the script is fixed. -->
           command:
             - "/bin/sh"
             - "-c"
@@ -397,8 +397,8 @@ spec:
               value: "${(hadoopStagingUser!(job.metadata.any()['hadoop-user']!""))?json_string}"
             - name: "GRAAL_HADOOP_JOB_ID"
               value: "${(job.options.jobId!"")?json_string}"
-<#-- Contre-revue du 2026-10-24 (C) : les clés du datalake ne sont plus dans la spec du pod — le Secret du
-     run (`datalakeS3Secret`, jamais posé pour un cluster du locataire), par secretKeyRef. -->
+<#-- Counter-review of 2026-10-24 (C): the datalake keys are no longer in the pod spec — the run's
+     Secret (`datalakeS3Secret`, never set for a tenant cluster), through secretKeyRef. -->
 <#if datalakeS3Secret?? && runCredentialsSecret??>
             - name: "AWS_ACCESS_KEY_ID"
               valueFrom:
@@ -411,7 +411,7 @@ spec:
                   name: "${runCredentialsSecret}"
                   key: "GRAAL_DATALAKE_SECRET_ACCESS_KEY"
 <#if datalakeS3SessionToken??>
-<#-- ADR 0101 : identifiants TEMPORAIRES bornés au staging du job (lecture) ; aws-cli lit le jeton de session. -->
+<#-- ADR 0101: TEMPORARY credentials limited to the job's staging (read); aws-cli reads the session token. -->
             - name: "AWS_SESSION_TOKEN"
               valueFrom:
                 secretKeyRef:
@@ -426,24 +426,26 @@ spec:
               name: "hadoop-filecache-volume"
   </#if>
 </#if>
-<#-- L12 (2026-10-10, ADR 0052) : l'init-container « sas-code » est RETIRÉ. Il appelait /api/v1/code pour
-     transpiler le programme en Java, le compilait par javac dans le pod et « réparait » un échec en ajoutant
-     une accolade. Le programme arrive maintenant tel quel par la ConfigMap du run (program.sas), et graal-sas
-     l'interprète dans le conteneur principal. -->
+<#-- L12 (2026-10-10, ADR 0052): the "sas-code" init container is REMOVED. It called /api/v1/code to
+     transpile the program into Java, compiled it with javac in the pod and "repaired" a failure by adding
+     a brace. The program now arrives as is through the run's ConfigMap (program.sas), and graal-sas
+     interprets it in the main container. -->
 <@indent count=8>
   <#include "low-code.yaml.ftl">
 </@indent>
 <#if kerberos?? && runCredentialsSecret??>
-<#-- Kerberos (ADR 0105 H1, ADR 0114 K1) : le premier ticket (init-container kinit, seul lecteur de la keytab du Secret du
-     run) puis le sidecar NATIF krb5-renew qui le renouvelle depuis la keytab ; le conteneur principal attend un TGT
-     valide (startupProbe du sidecar) et ne monte que le cache, en lecture seule. Fragments : _kerberos.ftl. -->
+<#-- Kerberos (ADR 0105 H1, ADR 0114 K1): the first ticket (kinit init container, the only reader of the keytab
+     of the run's Secret), then the NATIVE krb5-renew sidecar that renews it from the keytab; the main
+     container waits for a valid TGT (startupProbe of the sidecar) and only mounts the cache, read-only.
+     Fragments: _kerberos.ftl. -->
 <@krb5.initContainers pad="        " secret=runCredentialsSecret/>
 </#if>
 <#if connectionBindings?? && (connectionBindings.tokens![])?has_content && runCredentialsSecret??>
-<#-- ADR 0112 : le jeton OAuth de chaque connexion http LIÉE, obtenu ICI, par la plateforme : le secret client ou
-     l'assertion signée par graal-api (clé `token.<P>` du Secret du run, secretKeyRef) n'est lu que par ce conteneur.
-     Le script est FIXE (connection-token.sh, inclus sans interpolation) ; tout arrive par l'environnement. Sortie
-     réseau : l'hôte de token_url, ouvert comme base_url (RunConnections). -->
+<#-- ADR 0112: the OAuth token of each BOUND http connection, obtained HERE, by the platform: the client secret
+     or the assertion signed by graal-api (key `token.<P>` of the run's Secret, secretKeyRef) is only read
+     by this container. The script is FIXED (connection-token.sh, included without interpolation);
+     everything comes through the environment. Network egress: the host of token_url, opened like base_url
+     (RunConnections). -->
         - name: connection-token
           <@indent count=10><@securitycontext.containerSecurityContext readOnlyRootFilesystem=true/></@indent>
           image: "${toolboxImage}"
@@ -457,9 +459,9 @@ spec:
           env:
             - name: "GRAAL_OAUTH_COUNT"
               value: "${connectionBindings.tokens?size?c}"
-<#-- Revue du 2026-11-05 : Kubernetes développe $(NOM) dans un `value` à partir des variables DÉJÀ déclarées. Toutes
-     les valeurs en clair d'abord, échappées ($ → $$, rendu littéral), puis, seulement ensuite, les preuves du Secret
-     du run : un `scope=$(GRAAL_OAUTH_0_PROOF)` d'une liaison ne lit jamais la preuve d'une autre. -->
+<#-- Review of 2026-11-05: Kubernetes expands $(NAME) in a `value` from the variables ALREADY declared. All
+     plain values first, escaped ($ → $$, rendered literally), then, only afterwards, the proofs from the run's
+     Secret: a `scope=$(GRAAL_OAUTH_0_PROOF)` of one binding never reads the proof of another. -->
 <#list connectionBindings.tokens as t>
             - name: "GRAAL_OAUTH_${t?index?c}_GRANT"
               value: "${t.grant?json_string?replace("$", "$$")}"
@@ -488,12 +490,13 @@ spec:
               mountPath: /graal-tokens
 </#if>
 <#if gitClone??>
-<#-- ADR 0110 et 0118 : le dépôt git d'un job dlt, dbmate ou dbt (modèle gitClone), cloné par la PLATEFORME (image dlt, qui porte git) dans /workspace/repo
-     (emptyDir), en profondeur 1. Ce conteneur est le SEUL porteur de GRAAL_GIT_PASSWORD (Secret du run,
-     secretKeyRef), remis à git par un GIT_ASKPASS qui le lit dans l'environnement : jamais dans une URL, ni dans
-     .git/config, ni sur une ligne de commande. Le script est FIXE ; URL (https, sans identifiant : DltPrograms),
-     révision et utilisateur arrivent par l'environnement. La sortie réseau vers l'hôte du dépôt est celle du run :
-     une connexion http du projet vers cet hôte, citée dans options.connections. -->
+<#-- ADR 0110 and 0118: the git repository of a dlt, dbmate or dbt job (gitClone model), cloned by the PLATFORM
+     (dlt image, which ships git) into /workspace/repo (emptyDir), at depth 1. This container is the ONLY
+     holder of GRAAL_GIT_PASSWORD (run Secret, secretKeyRef), handed to git by a GIT_ASKPASS that reads it
+     from the environment: never in a URL, nor in .git/config, nor on a command line. The script is FIXED;
+     URL (https, without credentials: DltPrograms), revision and user come through the environment. Network
+     egress to the repository host is that of the run: an http connection of the project to that host,
+     listed in options.connections. -->
         - name: git-clone
           <@indent count=10><@securitycontext.containerSecurityContext readOnlyRootFilesystem=true/></@indent>
           image: "${gitClone.gitImage?json_string}"
@@ -510,7 +513,7 @@ spec:
               ASKPASS=/tmp/graal-git/askpass
               trap 'rm -f "$ASKPASS"' EXIT
 </#noparse>
-<#-- Dépôt public : ni aide GIT_ASKPASS ni mention du mot de passe dans le pod. -->
+<#-- Public repository: neither a GIT_ASKPASS helper nor any mention of the password in the pod. -->
 <#if gitClone.gitPassword && runCredentialsSecret??>
 <#noparse>
               if [ -n "${GRAAL_GIT_PASSWORD:-}" ]; then
@@ -528,7 +531,7 @@ spec:
               git remote add origin "$GRAAL_GIT_URL"
               REF="${GRAAL_GIT_REVISION:-HEAD}"
               if ! git -c credential.helper= -c protocol.allow=never -c protocol.https.allow=always -c http.followRedirects=false fetch -q --depth 1 --no-tags origin "$REF"; then
-                echo "git-clone : échec du clone de $GRAAL_GIT_URL ($REF). Vérifier l'URL, la révision (branche, étiquette ou commit complet), l'identifiant, et qu'une connexion http du projet vers l'hôte du dépôt est citée dans options.connections (sortie réseau du run)." >&2
+                echo "git-clone: failed to clone $GRAAL_GIT_URL ($REF). Check the URL, the revision (branch, tag or full commit), the credentials, and that an http connection of the project to the repository host is listed in options.connections (run network egress)." >&2
                 exit 1
               fi
               git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
@@ -559,19 +562,19 @@ spec:
             - name: workspace-volume
               mountPath: /workspace
 </#if>
-<#-- Dette 53 (2026-10-03) : la branche jobType "runtime" (init « render » sur ubuntu:xenial, conteneur
-     kaniko qui poussait l'image construite) est RETIREE. La construction d'image de runtime est coupee
-     en 501 feature_disabled (runtime-build) : RuntimeManager, JobManager et RuntimeImageResolver. -->
+<#-- Debt 53 (2026-10-03): the jobType "runtime" branch ("render" init on ubuntu:xenial, kaniko
+     container that pushed the built image) is REMOVED. Runtime image build is disabled
+     with 501 feature_disabled (runtime-build): RuntimeManager, JobManager and RuntimeImageResolver. -->
 <#if initContainers?has_content>
 <@indent count=8>
 ${initContainers}
 </@indent>
   </#if>
 <#if jobType == "docker" && job.options.initSteps?has_content>
-<#-- Étapes préalables d'un job docker (2026-10-26, DockerInitStep) : chacune dans SON image (allowlists vérifiées à
-     la création du job et au lancement), après les init-containers de la plateforme (les secrets du job sont alors
-     dans /workspace), l'une après l'autre ; /tmp et /workspace sont ceux du conteneur principal. Le fragment des
-     secrets précède la commande, comme pour `command`. Valeurs échappées pour YAML (`?json_string`). -->
+<#-- Preliminary steps of a docker job (2026-10-26, DockerInitStep): each in ITS OWN image (allowlists checked at
+     job creation and at launch), after the platform's init containers (the job secrets are then in
+     /workspace), one after the other; /tmp and /workspace are those of the main container. The secrets fragment
+     precedes the command, as for `command`. Values escaped for YAML (`?json_string`). -->
 <#assign stepInstanceType = job.options.instanceType>
 <#list job.options.initSteps as step>
 <#assign stepScript><#include "secrets.env.sh.ftl">
@@ -630,20 +633,20 @@ ${step.command}</#assign>
 </#list>
 </#if>
       containers:
-<#-- S6 : le sidecar `reaper` est RETIRE. Il interrogeait l'apiserver (`kubectl get pod`) avec le
-     jeton du ServiceAccount pour signaler aux autres sidecars la fin du conteneur principal. Or le
-     jeton n'est plus monte et `graal-runner` n'a aucun droit : la boucle ne pouvait plus que
-     tourner pour toujours — et un Job dont un conteneur ne termine jamais ne passe JAMAIS
-     `Complete`. Les sidecars qu'il servait (metriques, lineage) sont coupes depuis le S3. -->
-<#-- S3 : le sidecar de metriques est COUPE, comme le prevoit le plan (« sidecar de metriques
-     coupe »). Trois raisons, dans cet ordre :
-     1. il pousse vers VictoriaMetrics, retire du perimetre v1 — MetricRepositoryAdapter repond
-        deja 501 feature_disabled (graal.systems.app.disabled) ;
-     2. il portait `metric-storage-username` et `metric-storage-password` SUR LA LIGNE DE COMMANDE
-        du conteneur : visibles dans `ps`, dans le spec du pod, et dans tout `kubectl get pod -o yaml` ;
-     3. il faisait `curl -s -k`, donc sans verifier le certificat du collecteur.
-     Le retirer supprime un conteneur, deux secrets en clair et un `-k`. A rouvrir avec un vrai
-     adaptateur de metriques, pas avant. -->
+<#-- S6: the `reaper` sidecar is REMOVED. It queried the apiserver (`kubectl get pod`) with the
+     ServiceAccount token to tell the other sidecars that the main container had ended. But the
+     token is no longer mounted and `graal-runner` has no permission: the loop could only
+     run forever — and a Job with a container that never terminates NEVER becomes
+     `Complete`. The sidecars it served (metrics, lineage) have been disabled since S3. -->
+<#-- S3: the metrics sidecar is DISABLED, as the plan provides ("metrics sidecar
+     disabled"). Three reasons, in this order:
+     1. it pushes to VictoriaMetrics, removed from the v1 scope — MetricRepositoryAdapter already
+        answers 501 feature_disabled (graal.systems.app.disabled);
+     2. it carried `metric-storage-username` and `metric-storage-password` ON THE COMMAND LINE
+        of the container: visible in `ps`, in the pod spec, and in any `kubectl get pod -o yaml`;
+     3. it ran `curl -s -k`, so without verifying the collector's certificate.
+     Removing it removes one container, two plaintext secrets and a `-k`. To be reopened with a real
+     metrics adapter, not before. -->
 <#--        - name : sidecar-container-->
 <#--          image: graalsystems/openlineage-api:latest-->
 <#--          ports:-->
@@ -666,12 +669,12 @@ ${step.command}</#assign>
         - name: ${key}-driver
           <@indent count=10><@securitycontext.containerSecurityContext readOnlyRootFilesystem=(jobType == "spark" || jobType == "dbt" || jobType == "dask" || jobType == "ray" || jobType == "sas" || jobType == "knime" || jobType == "airflow" || jobType == "hadoop-assess" || jobType == "dlt" || jobType == "dbmate" || distributed?? || jobType == "flink" || (["spring-batch", "spring-cloud-data-flow", "akka-data-pipeline", "beam", "pulsar", "apachehadoop", "apachemapreduce", "apachesqoop", "hive", "docker", "hdfs-copy", "iceberg-migration", "compare", "kafka-mirror"]?seq_contains(jobType) && jobType != "docker"))/></@indent>
 <#if jobType == "docker">
-<#-- docker : l'entrée de l'image, ou `command` (le programme de l'utilisateur, dans SON image, exécuté
-     par conception) ; les paramètres du job et du run en arguments positionnels. Valeurs échappées pour
-     YAML (`?json_string`) : un saut de ligne n'injecte rien dans le manifeste. -->
-<#-- 2026-10-21 (ADR 0083, L1 n° 5) : avant `command`, le fragment POSIX des secrets du job les expose en
-     variables d'environnement, comme pour python, bash, dbt et la JVM (une image d'un client lit son
-     environnement, pas /workspace/secrets). Sans `command`, l'entrée de l'image ne les reçoit pas. -->
+<#-- docker: the image entrypoint, or `command` (the user's program, in THEIR image, executed
+     by design); the job and run parameters as positional arguments. Values escaped for
+     YAML (`?json_string`): a line break injects nothing into the manifest. -->
+<#-- 2026-10-21 (ADR 0083, L1 no. 5): before `command`, the POSIX fragment of the job secrets exposes them as
+     environment variables, as for python, bash, dbt and the JVM (a customer image reads its
+     environment, not /workspace/secrets). Without `command`, the image entrypoint does not receive them. -->
 <#if job.options.command?has_content>
 <#assign dockerScript><#include "secrets.env.sh.ftl">
 ${job.options.command}</#assign>
@@ -692,15 +695,15 @@ ${job.options.command}</#assign>
           args:
             - /bin/run.sh
 </#if>
-<#-- Le type d'instance du conteneur : celui du job, ou, pour un entraînement distribué, celui de
-     CHAQUE membre (DistributedTraining : workers, puis maître/serveur/scheduler, puis instanceType). -->
+<#-- The container's instance type: that of the job, or, for distributed training, that of
+     EACH member (DistributedTraining: workers, then master/server/scheduler, then instanceType). -->
 <#assign podInstanceType = ((distributed.instanceType)!job.options.instanceType)>
           resources:
             limits:
               cpu: ${instanceTypes[podInstanceType].cpus?c}
               memory: ${instanceTypes[podInstanceType].memory.toMegabytes()?c + 'M'}
 <#if gpu??>
-              <#-- Une ressource étendue ne se sur-souscrit pas : la limite vaut la demande. -->
+              <#-- An extended resource cannot be oversubscribed: the limit equals the request. -->
               "${gpu.resource?json_string}": ${gpu.count?c}
 </#if>
             requests:
@@ -761,19 +764,19 @@ ${job.options.command}</#assign>
               mountPath: /tmp
             - name: workspace-volume
               mountPath: /workspace
-            <#-- ADR 0114, K1 : le cache (renouvelé par le sidecar krb5-renew) et le krb5.conf, en LECTURE SEULE. MIT 1.20 et
-                 1.21 y lisent le TGT sans y ranger les tickets de service (kvno, gss_init_sec_context : mesuré le
-                 2026-11-22) ; la keytab n'y est jamais. -->
+            <#-- ADR 0114, K1: the cache (renewed by the krb5-renew sidecar) and krb5.conf, READ-ONLY. MIT 1.20 and
+                 1.21 read the TGT from it without storing service tickets there (kvno,
+                 gss_init_sec_context: measured on 2026-11-22); the keytab is never there. -->
             <#if kerberos?? && runCredentialsSecret??>
 <@krb5.mount pad="            "/>
             </#if>
-            <#-- ADR 0112 : les jetons OAuth obtenus par connection-token, en lecture seule (exportés par secrets.env.sh.ftl). -->
+            <#-- ADR 0112: the OAuth tokens obtained by connection-token, read-only (exported by secrets.env.sh.ftl). -->
             <#if connectionBindings?? && (connectionBindings.tokens![])?has_content && runCredentialsSecret??>
             - name: connection-tokens
               mountPath: "${connectionBindings.tokensMountPath?j_string}"
               readOnly: true
             </#if>
-            <#-- ADR 0109 : les fichiers des connexions liées (certificat d'un entrepôt géré), en lecture seule. -->
+            <#-- ADR 0109: the files of bound connections (certificate of a managed warehouse), read-only. -->
             <#if connectionBindings?? && connectionBindings.files?has_content && runCredentialsSecret??>
             - name: connection-files
               mountPath: "${connectionBindings.mountPath?j_string}"
@@ -786,27 +789,27 @@ ${job.options.command}</#assign>
               - "metadata.local"
       </#if>
           env:
-            <#-- Sortie Python non tamponnée : sur un pipe, python bufferise stdout par blocs de plusieurs Kio et
-                 le journal du run arrivait par à-coups, ou seulement à la sortie. Posée avant les variables de
-                 l'utilisateur : la sienne gagne (la dernière occurrence l'emporte). -->
+            <#-- Unbuffered Python output: on a pipe, python buffers stdout in blocks of several KiB and
+                 the run log arrived in bursts, or only at exit. Set before the user's variables:
+                 theirs wins (the last occurrence takes precedence). -->
             - name: "PYTHONUNBUFFERED"
               value: "1"
         <@cpuenv.env pad="            " cpus=instanceTypes[podInstanceType].cpus/>
-        <#-- F9.8 (ADR 0053) : OTEL_* et TRACEPARENT du lancement ; une clé posée par l'utilisateur gagne (RunTelemetry). -->
+        <#-- F9.8 (ADR 0053): OTEL_* and TRACEPARENT of the launch; a key set by the user wins (RunTelemetry). -->
         <@otelenv.env pad="            "/>
         <#if job.options.env?has_content>
           <#list job.options.env?keys as key>
-            <#-- Valeurs UTILISATEUR : entre guillemets et échappées, sinon un saut de ligne injecte du YAML (ex. un secretKeyRef vers le Secret d'un autre run). Revue sécurité du 2026-09-28. -->
+            <#-- USER values: quoted and escaped, otherwise a line break injects YAML (e.g. a secretKeyRef to the Secret of another run). Security review of 2026-09-28. -->
             - name: "${key?json_string}"
               value: "${job.options.env[key]?json_string}"
           </#list>
         </#if>
 <#if connectionBindings??>
-            <#-- ADR 0109 : les valeurs EN CLAIR des connexions LIÉES (hôte, port, URL d'API, chemin d'un fichier monté),
-                 APRÈS options.env (une liaison gagne ; JobManager refuse déjà un nom posé des deux côtés) et AVANT toute
-                 variable lue d'un Secret (revue du 2026-11-05) ; échappées $ → $$ : Kubernetes ne développe jamais un
-                 $(NOM) venu d'une connexion. Valeurs par ?j_string : ?json_string écrit « \/ » en tête d'un chemin, que
-                 SnakeYAML refuse dans une chaîne entre guillemets. -->
+            <#-- ADR 0109: the PLAIN values of BOUND connections (host, port, API URL, path of a mounted file),
+                 AFTER options.env (a binding wins; JobManager already rejects a name set on both sides) and BEFORE any
+                 variable read from a Secret (review of 2026-11-05); escaped $ → $$: Kubernetes never expands a
+                 $(NAME) coming from a connection. Values through ?j_string: ?json_string writes "\/" at the start of a
+                 path, which SnakeYAML rejects in a quoted string. -->
 <#list connectionBindings.env as bindingEnv>
             - name: "${bindingEnv.name?json_string}"
               value: "${bindingEnv.value?j_string?replace("$", "$$")}"
@@ -817,9 +820,9 @@ ${job.options.command}</#assign>
               value: "${videoBrokerServiceLocalIp?json_string}"
       </#if>
 <#if jobType == "database-migration" && runCredentialsSecret??>
-            <#-- Migration de base (2026-10-02) : le mot de passe de la base cible (Liquibase le lit dans
-                 LIQUIBASE_COMMAND_PASSWORD), l'identité qui publie le changelog, et le mot de passe git,
-                 par le Secret du run (ADR 0025) — ils étaient en clair dans des ConfigMaps du run. -->
+            <#-- Database migration (2026-10-02): the password of the target database (Liquibase reads it from
+                 LIQUIBASE_COMMAND_PASSWORD), the identity that publishes the changelog, and the git password,
+                 through the run's Secret (ADR 0025) — they were in plain text in the run's ConfigMaps. -->
             - name: LIQUIBASE_COMMAND_PASSWORD
               valueFrom: { secretKeyRef: { name: "${runCredentialsSecret}", key: GRAAL_DATABASE_PASSWORD } }
             - name: GRAAL_IDENTITY_ID
@@ -830,18 +833,18 @@ ${job.options.command}</#assign>
               valueFrom: { secretKeyRef: { name: "${runCredentialsSecret}", key: GRAAL_GIT_PASSWORD, optional: true } }
 </#if>
 <#if jobType == "sas" && runCredentialsSecret?? && ((sasRun.gitPassword)!false)>
-            <#-- Projet SAS en dépôt git privé (2026-10-19) : le mot de passe, scellé dans le job, ouvert au
-                 lancement pour le seul Secret du run (ADR 0025) ; graal-sas le lit dans GRAAL_GIT_PASSWORD. -->
+            <#-- SAS project in a private git repository (2026-10-19): the password, sealed in the job, opened at
+                 launch for the run's Secret only (ADR 0025); graal-sas reads it from GRAAL_GIT_PASSWORD. -->
             - name: GRAAL_GIT_PASSWORD
               valueFrom: { secretKeyRef: { name: "${runCredentialsSecret}", key: GRAAL_GIT_PASSWORD } }
 </#if>
 <#if lowcodeS3?? && runCredentialsSecret??>
-            <#-- fix/lowcode-definition (2026-09-29) : le code low-code généré lit ses identifiants S3
-                 dans l'environnement (lowcode/, règle 10), jamais un littéral. Ils viennent du secret
-                 du bucket, par le Secret du run (ADR 0025, mise à jour du 2026-09-29). Même chemin, depuis le
-                 2026-10-19, pour un run apachehadoop / apachemapreduce / apachesqoop qui nomme un s3a://<bucket>
-                 (HadoopS3Access) : S3A les lit dans l'environnement (fournisseur EnvironmentVariableCredentialsProvider) ; et pour
-                 un run sas qui publie (output) ou nomme un LIBNAME S3 sans clés (SasRunModel) : s3fs les lit de même. -->
+            <#-- fix/lowcode-definition (2026-09-29): the generated low-code reads its S3 credentials
+                from the environment (lowcode/, rule 10), never a literal. They come from the bucket's
+                secret, through the run's Secret (ADR 0025, update of 2026-09-29). Same path, since
+                2026-10-19, for an apachehadoop / apachemapreduce / apachesqoop run that names an s3a://<bucket>
+                (HadoopS3Access): S3A reads them from the environment (EnvironmentVariableCredentialsProvider); and for
+                a sas run that publishes (output) or names an S3 LIBNAME without keys (SasRunModel): s3fs reads them alike. -->
             - name: AWS_ACCESS_KEY_ID
               valueFrom: { secretKeyRef: { name: "${runCredentialsSecret}", key: LOWCODE_S3_ACCESS_KEY_ID } }
             - name: AWS_SECRET_ACCESS_KEY
@@ -850,21 +853,21 @@ ${job.options.command}</#assign>
               value: "${(lowcodeS3Endpoint!'')?json_string}"
 </#if>
 <#if lowcodeSecrets?? && runCredentialsSecret??>
-            <#-- Dette 34 (2026-10-02) : le mot de passe SQL et le jeton SAS d'un DAG low-code sont des
-                 références ${r"${secret:<id>}"} ; le code généré lit LOWCODE_SECRET_<ID>, posée ici depuis
-                 le Secret du run (LowCodeSecrets). Les noms viennent d'ids validés ([A-Z0-9_]). -->
+            <#-- Debt 34 (2026-10-02): the SQL password and SAS token of a low-code DAG are
+                 ${r"${secret:<id>}"} references; the generated code reads LOWCODE_SECRET_<ID>, set here from
+                 the run's Secret (LowCodeSecrets). The names come from validated ids ([A-Z0-9_]). -->
 <#list lowcodeSecrets as secretEnv>
             - name: ${secretEnv}
               valueFrom: { secretKeyRef: { name: "${runCredentialsSecret}", key: ${secretEnv} } }
 </#list>
 </#if>
 <#if connectionBindings??>
-            <#-- ADR 0109 : les connexions LIÉES au job. Posées APRÈS options.env (une liaison gagne ; JobManager refuse
-                 déjà un nom posé des deux côtés). En clair : ce qui n'est pas secret (hôte, port, URL d'API, chemin d'un
-                 fichier monté) ; par secretKeyRef du Secret du run : mot de passe, jeton, clés, DSN. Noms validés à
-                 l'écriture ([A-Z][A-Z0-9_]*), cités quand même. Valeurs par ?j_string : ?json_string écrit « \/ » en tête
-                 d'un chemin, que SnakeYAML refuse dans une chaîne entre guillemets. -->
-<#-- Les valeurs en clair des liaisons sont posées plus haut, avant toute référence à un Secret. -->
+            <#-- ADR 0109: the connections BOUND to the job. Set AFTER options.env (a binding wins; JobManager already
+                 rejects a name set on both sides). Plain: what is not secret (host, port, API URL, path of a
+                 mounted file); through secretKeyRef of the run's Secret: password, token, keys, DSN. Names validated on
+                 write ([A-Z][A-Z0-9_]*), quoted all the same. Values through ?j_string: ?json_string writes "\/" at the
+                 start of a path, which SnakeYAML rejects in a quoted string. -->
+<#-- The plain values of bindings are set higher up, before any reference to a Secret. -->
 <#if runCredentialsSecret??>
 <#list connectionBindings.secretEnv as bindingSecret>
             - name: "${bindingSecret.name?json_string}"
@@ -873,14 +876,14 @@ ${job.options.command}</#assign>
 </#if>
 </#if>
 <#if connectionProbe?? && (connectionProbe.secretEnv!'')?has_content && runCredentialsSecret??>
-            <#-- Test d'une connexion http par un run (ADR 0071, addendum du 2026-11-04) : le secret de la connexion,
-                 lu par la sonde de la plateforme (connection-probe.run.sh.ftl) et elle seule. -->
+            <#-- Test of an http connection by a run (ADR 0071, addendum of 2026-11-04): the connection secret,
+                 read by the platform probe (connection-probe.run.sh.ftl) and by it alone. -->
             - name: ${connectionProbe.secretEnv}
               valueFrom: { secretKeyRef: { name: "${runCredentialsSecret}", key: ${connectionProbe.secretEnv} } }
 </#if>
 <#if yarnNode?? && runCredentialsSecret??>
-            <#-- Pont YARN, mode réparti (ADR 0054, phase 2) : ce pod est le NodeManager émulé qui porte
-                 l'ApplicationMaster ; jeton d'enregistrement et clé des NMTokens de L'APPLICATION par le Secret du run. -->
+            <#-- YARN bridge, distributed mode (ADR 0054, phase 2): this pod is the emulated NodeManager that hosts
+                 the ApplicationMaster; registration token and NMTokens key of THE APPLICATION through the run's Secret. -->
             - name: POD_IP
               valueFrom: { fieldRef: { fieldPath: status.podIP } }
             - name: GRAAL_YARN_APPLICATION_ID
@@ -905,13 +908,13 @@ ${job.options.command}</#assign>
             - name: GRAAL_RUN
               value: "${run.id?json_string}"
 <#if logicalDate??>
-            <#-- Date LOGIQUE du run (rattrapage, backfill ; 2026-10-06) : ISO-8601 relu comme Instant
-                 en Java (LogicalDate), quoté ici. Absente d'un run lancé à la main. -->
+            <#-- LOGICAL date of the run (backfill; 2026-10-06): ISO-8601 read back as an Instant
+                 in Java (LogicalDate), quoted here. Absent from a run started by hand. -->
             - name: GRAAL_LOGICAL_DATE
               value: "${logicalDate?json_string}"
 </#if>
 <#if attempt??>
-            <#-- Tentative d'une étape de workflow (reprise, 2026-10-10) : entier 1-99 (RunAttempt). -->
+            <#-- Attempt of a workflow step (retry, 2026-10-10): integer 1-99 (RunAttempt). -->
             - name: GRAAL_ATTEMPT
               value: "${attempt?c}"
 </#if>
@@ -920,12 +923,12 @@ ${job.options.command}</#assign>
               value: "${workflowRunId?json_string}"
 </#if>
 <#if workflowParameters??>
-            <#-- Paramètres du run de workflow (lot L2, 2026-10-21) : objet JSON borné (RunAttempt), cité. -->
+            <#-- Workflow run parameters (lot L2, 2026-10-21): bounded JSON object (RunAttempt), quoted. -->
             - name: GRAAL_WORKFLOW_PARAMETERS
               value: "${workflowParameters?json_string}"
 </#if>
 <#if triggerId??>
-            <#-- Déclencheur sur événement (2026-10-10, F3.11) : identifiant et événement (JSON borné, cité). -->
+            <#-- Event trigger (2026-10-10, F3.11): identifier and event (bounded JSON, quoted). -->
             - name: GRAAL_TRIGGER
               value: "${triggerId?json_string}"
 </#if>
@@ -952,9 +955,9 @@ ${job.options.command}</#assign>
                 fieldRef:
                   fieldPath: status.podIP
             <#if kerberos?? && runCredentialsSecret??>
-            <#-- Kerberos (ADR 0105 H1, ADR 0114 K1) : le cache du ticket (MIT, Python ; Hadoop le lit par KRB5CCNAME) et
-                 le krb5.conf — les outils MIT lisent KRB5_CONFIG, la JVM java.security.krb5.conf, posée par
-                 JDK_JAVA_OPTIONS (lanceur `java` seul) sauf si l'utilisateur pose déjà cette variable. -->
+            <#-- Kerberos (ADR 0105 H1, ADR 0114 K1): the ticket cache (MIT, Python; Hadoop reads it through KRB5CCNAME) and
+                 krb5.conf — the MIT tools read KRB5_CONFIG, the JVM java.security.krb5.conf, set by
+                 JDK_JAVA_OPTIONS (`java` launcher only) unless the user already sets that variable. -->
 <@krb5.env pad="            " javaOptions=!((job.options.env['JDK_JAVA_OPTIONS'])??)/>
             </#if>
             <#if jobType == "spark">
@@ -962,9 +965,9 @@ ${job.options.command}</#assign>
               value: /opt/spark
             </#if>
             <#if sparkDistributed?? && runCredentialsSecret??>
-            <#-- Spark distribué (2026-10-10, ADR 0047) : le secret de spark.authenticate du RUN, lu par
-                 Spark dans _SPARK_AUTH_SECRET (jamais en ligne de commande). Exception bornée à la règle 9 :
-                 une seule clé, générée pour ce run, partagée par ses seuls master, workers et driver. -->
+            <#-- Distributed Spark (2026-10-10, ADR 0047): the RUN's spark.authenticate secret, read by
+                Spark from _SPARK_AUTH_SECRET (never on the command line). Bounded exception to rule 9:
+                a single key, generated for this run, shared only by its master, workers and driver. -->
             - name: _SPARK_AUTH_SECRET
               valueFrom:
                 secretKeyRef:
@@ -975,17 +978,17 @@ ${job.options.command}</#assign>
             - name: FLINK_HOME
               value: /opt/flink
             </#if>
-<#-- S6 : l'image vient du RuntimeImageResolver (type -> image, GRAAL_RUNTIME_IMAGE_*), jamais du
-     gabarit ni de Docker Hub. Le suffixe -gpu du legacy est applique par le resolveur. -->
+<#-- S6: the image comes from RuntimeImageResolver (type -> image, GRAAL_RUNTIME_IMAGE_*), never from the
+     template nor from Docker Hub. The legacy -gpu suffix is applied by the resolver. -->
           image: ${image}
           imagePullPolicy: IfNotPresent
-<#-- S3 : plus d'imagePullSecrets. Il pointait sur un Secret `${job.id}-s` cree par job dans le
-     namespace d'execution — or `graal-run` ne doit recevoir AUCUN Secret, c'est la decision qui
-     protege du code utilisateur qui irait lire les cles. Les images de runtime vivent dans le
-     projet Harbor PUBLIC `graal-runtime` et se tirent anonymement.
-     Lot L1 (ADR 0083) : une image d'un registre PRIVE du locataire (allowlist du locataire) se tire avec
-     `runnerImagePullSecret` = `<cle-du-run>-pull`, le SEUL Secret de pull que graal-api cree (possede par
-     le Job, jamais un identifiant porte par le job) ; il est pose dans le modele par l'adaptateur. -->
+<#-- S3: no more imagePullSecrets. It pointed to a `${job.id}-s` Secret created per job in the
+     execution namespace — but `graal-run` must receive NO Secret, this is the decision that
+     protects against user code that would go and read the keys. The runtime images live in the
+     PUBLIC Harbor project `graal-runtime` and are pulled anonymously.
+     Lot L1 (ADR 0083): an image from a PRIVATE registry of the tenant (tenant allowlist) is pulled with
+     `runnerImagePullSecret` = `<run-key>-pull`, the ONLY pull Secret that graal-api creates (owned by
+     the Job, never a credential carried by the job); the adapter puts it in the model. -->
 <#if runnerImagePullSecret?has_content>
       imagePullSecrets:
       - name: ${runnerImagePullSecret}

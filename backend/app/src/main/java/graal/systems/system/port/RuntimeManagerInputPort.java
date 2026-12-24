@@ -32,8 +32,8 @@ public interface RuntimeManagerInputPort {
     Mono<JobRun> buildRuntime(Tenant tenant, String id);
 
     /**
-     * ADR 0097 : construit une version d'un runtime du locataire sur une infrastructure ({@code versionId} vide =
-     * la plus récente).
+     * ADR 0097: builds a version of a tenant runtime on an infrastructure (empty {@code versionId} =
+     * the most recent).
      */
     default Mono<JobRun> buildRuntime(Tenant tenant, String id, String versionId, String infrastructureId) {
         return buildRuntime(tenant, id);

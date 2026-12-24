@@ -22,18 +22,18 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * {@code graal.k8s.api.requests{verb, code_class}} : chaque réponse d'un apiserver (requête, ouverture
- * de watch), et chaque échec de connexion ({@code code_class=error}). Posé sur TOUS les clients de
- * {@link DefaultKubernetesClientFactory} (infrastructures et devices) par
+ * {@code graal.k8s.api.requests{verb, code_class}}: each response of an apiserver (request, watch
+ * opening), and each connection failure ({@code code_class=error}). Set on ALL the clients of
+ * {@link DefaultKubernetesClientFactory} (infrastructures and devices) by
  * {@code addOrReplaceInterceptor}.
  *
- * <p>Ni l'hôte, ni le chemin, ni la ressource : ils nommeraient un device, un namespace ou un run.
- * Une rafale de 403 (Role incomplet), de 429 (apiserver qui étrangle) ou d'erreurs de connexion se lit
- * sans eux ; le détail est dans les journaux.</p>
+ * <p>Neither host, nor path, nor resource: they would name a device, a namespace or a run.
+ * A burst of 403 (incomplete Role), of 429 (apiserver throttling) or of connection errors can be read
+ * without them; the detail is in the logs.</p>
  */
 public final class KubernetesApiMetrics implements Interceptor {
 
-    /** Le nom de l'intercepteur dans le client fabric8. */
+    /** The name of the interceptor in the fabric8 client. */
     public static final String NAME = "graal-metrics";
 
     static final Set<String> VERBS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS");
@@ -58,13 +58,13 @@ public final class KubernetesApiMetrics implements Interceptor {
         GraalMeter.K8S_API_REQUESTS.counter(this.registry, verb(request), codeClass).increment();
     }
 
-    /** Le verbe HTTP, borné : une méthode inconnue devient {@code OTHER}. */
+    /** The HTTP verb, bounded: an unknown method becomes {@code OTHER}. */
     static String verb(HttpRequest request) {
         String method = request == null || request.method() == null ? "" : request.method().toUpperCase(Locale.ROOT);
         return VERBS.contains(method) ? method : "OTHER";
     }
 
-    /** {@code 2xx}, {@code 3xx}, {@code 4xx}, {@code 5xx} ; hors plage : {@code error}. */
+    /** {@code 2xx}, {@code 3xx}, {@code 4xx}, {@code 5xx}; out of range: {@code error}. */
     static String codeClass(int code) {
         if (code < 100 || code > 599) {
             return "error";

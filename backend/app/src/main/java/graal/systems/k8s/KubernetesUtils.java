@@ -48,20 +48,20 @@ public class KubernetesUtils {
     public static final String TENANT_ID = "tenant_id";
     public static final String STREAM_ID = "stream_id";
     /**
-     * Lot L1 (ADR 0083 §3, 2026-10-21) : les labels de CONFIANCE, posés par les gabarits de graal seul
-     * ({@code graal.systems/*} est réservé côté utilisateur depuis le lot L0). Les lecteurs de la
-     * plateforme ({@code RunEventWatcher}, {@code ResourceUsageSampler}) les préfèrent à toute autre clé.
+     * Lot L1 (ADR 0083 §3, 2026-10-21): the TRUSTED labels, set by graal templates only
+     * ({@code graal.systems/*} has been reserved on the user side since lot L0). The platform's readers
+     * ({@code RunEventWatcher}, {@code ResourceUsageSampler}) prefer them to any other key.
      */
     public static final String TRUST_TENANT = "graal.systems/tenant";
     public static final String TRUST_PROJECT = "graal.systems/project";
     public static final String INSTANCE_TYPE = "instance_type";
 
-    /** Le locataire d'un pod : le label de confiance, à défaut {@code tenant_id} (pods lancés avant le lot L1). */
+    /** The tenant of a pod: the trusted label, failing that {@code tenant_id} (pods launched before lot L1). */
     public static String tenantOf(Map<String, String> labels) {
         return trusted(labels, TRUST_TENANT, TENANT_ID);
     }
 
-    /** Le projet d'un pod : le label de confiance, à défaut {@code project_id} (pods lancés avant le lot L1). */
+    /** The project of a pod: the trusted label, failing that {@code project_id} (pods launched before lot L1). */
     public static String projectOf(Map<String, String> labels) {
         return trusted(labels, TRUST_PROJECT, PROJECT_ID);
     }
@@ -86,11 +86,11 @@ public class KubernetesUtils {
             });
 
     /**
-     * Supprime, PAR NOM, chaque ressource qui porte ces labels. {@code withLabels(..).delete()} de
-     * fabric8 est un DELETE de collection (verbe {@code deletecollection}) que le Role
-     * {@code graal-scheduler} n'accorde pas (infra, platform/graal-runtime) : 403, que ces ménages
-     * avalaient — un run tué gardait son Job et ses pods, ses ConfigMaps restaient (dette 21).
-     * {@code list} puis {@code delete} par nom : les deux verbes accordés.
+     * Deletes, BY NAME, each resource that carries these labels. fabric8's {@code withLabels(..).delete()}
+     * is a collection DELETE (verb {@code deletecollection}) that the Role
+     * {@code graal-scheduler} does not grant (infra, platform/graal-runtime): 403, which these cleanups
+     * swallowed — a killed run kept its Job and pods, its ConfigMaps remained (debt 21).
+     * {@code list} then {@code delete} by name: the two verbs granted.
      */
     public static <T extends io.fabric8.kubernetes.api.model.HasMetadata, L extends io.fabric8.kubernetes.api.model.KubernetesResourceList<T>> int deleteEach(
             io.fabric8.kubernetes.client.dsl.NonNamespaceOperation<T, L, ? extends io.fabric8.kubernetes.client.dsl.Resource<T>> resources,
@@ -108,14 +108,14 @@ public class KubernetesUtils {
     }
 
     /**
-     * Le ménage d'un job, d'un projet ou d'un locataire. Ne vise QUE les types que le Role
-     * {@code graal-scheduler} accorde (infra, platform/graal-runtime) : Jobs, Deployments, Services,
-     * ConfigMaps, NetworkPolicies, pods. Avant, il tentait aussi CronJobs, Ingresses, RBAC,
-     * ServiceAccounts, ReplicaSets et six CRD Kubeflow — que le Role ne permet ni de créer ni de
-     * supprimer : un 403 journalisé à chaque appel. Les Secrets ne sont pas listables (le Role ne
-     * donne pas {@code list}) : celui d'un run part avec son Job (ownerReference, ADR 0025), les pods
-     * avec leur Job ou leur Deployment. Chaque type est supprimé PAR NOM ({@link #deleteEach}) et
-     * isolément : un échec n'empêche pas les autres.
+     * The cleanup of a job, a project or a tenant. Only targets the types that the Role
+     * {@code graal-scheduler} grants (infra, platform/graal-runtime): Jobs, Deployments, Services,
+     * ConfigMaps, NetworkPolicies, pods. Before, it also tried CronJobs, Ingresses, RBAC,
+     * ServiceAccounts, ReplicaSets and six Kubeflow CRDs — which the Role allows neither creating nor
+     * deleting: a logged 403 on each call. Secrets cannot be listed (the Role does not
+     * grant {@code list}): a run's secret goes with its Job (ownerReference, ADR 0025), pods
+     * with their Job or Deployment. Each type is deleted BY NAME ({@link #deleteEach}) and
+     * in isolation: one failure does not prevent the others.
      */
     public Mono<Void> deleteAllResourcesWithLabels(KubernetesClient kubernetesClient, String namespace, Map<String, String> labels) {
         return deleteResourcesWithLabels(kubernetesClient, namespace, labels);
@@ -128,25 +128,25 @@ public class KubernetesUtils {
     }
 
     /**
-     * Comme {@link #deleteAllResourcesWithLabels}, mais en ERREUR si un type n'a pas pu être supprimé (après avoir tenté
-     * tous les autres) : l'appelant sait que des objets restent et peut les nommer (2026-11-24, {@code DELETE /jobs/{id}}
-     * sur une cible injoignable — avant, chaque échec était avalé ici et le ménage se disait fait).
+     * Like {@link #deleteAllResourcesWithLabels}, but in ERROR if a type could not be deleted (after trying
+     * all the others): the caller knows that objects remain and can name them (2026-11-24, {@code DELETE /jobs/{id}}
+     * on an unreachable target — before, each failure was swallowed here and the cleanup claimed to be done).
      */
     public Mono<Void> deleteResourcesWithLabelsOrFail(KubernetesClient kubernetesClient, String namespace, Map<String, String> labels) {
         return Mono.fromRunnable(() -> {
                     List<String> failed = deleteEachKind(kubernetesClient, namespace, labels);
                     if (!failed.isEmpty()) {
-                        throw new IllegalStateException("ménage incomplet dans " + namespace + " (" + String.join(", ", failed) + ")");
+                        throw new IllegalStateException("incomplete cleanup in " + namespace + " (" + String.join(", ", failed) + ")");
                     }
                 })
                 .subscribeOn(Schedulers.boundedElastic())
                 .then();
     }
 
-    /** Chaque type, isolément ; rend ceux qui n'ont pas pu être supprimés (échec, ou ménage interrompu avant eux). */
+    /** Each type, in isolation; returns those that could not be deleted (failure, or cleanup interrupted before them). */
     private static List<String> deleteEachKind(KubernetesClient kubernetesClient, String namespace, Map<String, String> labels) {
         List<String> failed = new java.util.ArrayList<>();
-        // Le Job d'abord (ses pods partent avec lui, propagation par défaut), puis le reste.
+        // The Job first (its pods go with it, default propagation), then the rest.
         deleteQuietly("jobs", labels, failed, () -> deleteEach(kubernetesClient.batch().v1().jobs().inNamespace(namespace), labels));
         deleteQuietly("deployments", labels, failed, () -> deleteEach(kubernetesClient.apps().deployments().inNamespace(namespace), labels));
         deleteQuietly("services", labels, failed, () -> deleteEach(kubernetesClient.services().inNamespace(namespace), labels));
@@ -157,17 +157,17 @@ public class KubernetesUtils {
     }
 
     private static void deleteQuietly(String kind, Map<String, String> labels, List<String> failed, java.util.function.IntSupplier delete) {
-        // Ménage abandonné par son appelant (délai d'un DELETE /jobs dépassé, 2026-11-24) : le fil est interrompu, les
-        // types suivants ne sont plus tentés — chacun attendrait encore fabric8 sur une cible injoignable.
+        // Cleanup abandoned by its caller (timeout of a DELETE /jobs exceeded, 2026-11-24): the thread is interrupted,
+        // the following types are no longer attempted — each would still wait for fabric8 on an unreachable target.
         if (Thread.currentThread().isInterrupted()) {
-            log.debug("Ménage abandonné avant les {} pour {}", kind, labels);
+            log.debug("Cleanup abandoned before the {} for {}", kind, labels);
             failed.add(kind);
             return;
         }
         try {
             int n = delete.getAsInt();
             if (n > 0) {
-                log.info("{} {} supprimé(s) pour {}", n, kind, labels);
+                log.info("{} {} deleted for {}", n, kind, labels);
             }
         } catch (RuntimeException e) {
             log.error("Can not delete {} for labels {}", kind, labels, e);
@@ -176,29 +176,29 @@ public class KubernetesUtils {
     }
 
     /**
-     * Un objet de run listé par {@link #findResourcesWithLabels} : son namespace, ses labels {@code job_id} et
-     * {@code run_id}, et son {@code metadata.creationTimestamp} — {@code null} s'il manque ou ne se lit pas : l'objet
-     * est alors tenu pour RÉCENT, donc jamais supprimé par le ménage.
+     * A run object listed by {@link #findResourcesWithLabels}: its namespace, its {@code job_id} and
+     * {@code run_id} labels, and its {@code metadata.creationTimestamp} — {@code null} if missing or unreadable:
+     * the object is then considered RECENT, hence never deleted by the cleanup.
      */
     public record RunObject(String namespace, String jobId, String runId, java.time.Instant created) {
 
-        /** Plus jeune que {@code minAge} à {@code now}, ou d'âge inconnu. */
+        /** Younger than {@code minAge} at {@code now}, or of unknown age. */
         public boolean youngerThan(java.time.Duration minAge, java.time.Instant now) {
             return this.created == null || this.created.isAfter(now.minus(minAge));
         }
     }
 
     /**
-     * Les objets DE CE LOCATAIRE qui portent {@code job_id} et {@code run_id} : seulement les types listables par le Role.
-     * Filtré par {@code tenant_id} côté apiserver (revue sécurité du 2026-11-25) : le namespace des runs est PARTAGÉ par
-     * tous les locataires d'une infrastructure globale, et {@code clean-tenant} supprimait, comme « job inconnu », les
-     * objets en cours des AUTRES locataires. Un objet sans {@code tenant_id} n'est jamais listé (donc jamais supprimé).
-     * Chaque objet porte sa date de création (revue sécurité de K4, 2026-11-25) : le ménage ignore les objets récents,
-     * ceux d'un run dont la ligne n'est pas encore validée ({@code KubernetesJobSchedulerAdapter#cleanTarget}).
+     * The objects OF THIS TENANT that carry {@code job_id} and {@code run_id}: only the types the Role can list.
+     * Filtered by {@code tenant_id} on the apiserver side (security review of 2026-11-25): the run namespace is SHARED by
+     * all the tenants of a global infrastructure, and {@code clean-tenant} deleted, as "unknown job", the
+     * running objects of OTHER tenants. An object without {@code tenant_id} is never listed (hence never deleted).
+     * Each object carries its creation date (K4 security review, 2026-11-25): the cleanup ignores recent objects,
+     * those of a run whose row is not yet committed ({@code KubernetesJobSchedulerAdapter#cleanTarget}).
      */
     public Flux<RunObject> findResourcesWithLabels(KubernetesClient kubernetesClient, String namespace, String tenantId) {
         if (tenantId == null || tenantId.isBlank()) {
-            return Flux.error(new IllegalArgumentException("findResourcesWithLabels : locataire obligatoire"));
+            return Flux.error(new IllegalArgumentException("findResourcesWithLabels: tenant is mandatory"));
         }
         return Flux.merge(
                         wrapFlux(Blocking.call(() ->
@@ -226,7 +226,7 @@ public class KubernetesUtils {
         return flux
                 .subscribeOn(Schedulers.boundedElastic()).flatMapMany(i -> i)
                 .onErrorContinue((e, i) -> {
-                    log.error("Can not retrieve Kubernetes ressources:", e);
+                    log.error("Can not retrieve Kubernetes resources:", e);
                 });
     }
     private Function<HasMetadata, RunObject> runObject(String namespace) {
@@ -237,10 +237,11 @@ public class KubernetesUtils {
     }
 
     /**
-     * L'heure de l'APISERVER (revue sécurité de K2/K4, 2026-11-25, mineur 2) : l'en-tête {@code Date} de sa réponse à
-     * {@code GET /version} (lisible par tout compte authentifié, quel que soit le Role ; un refus porte aussi l'en-tête),
-     * vide si l'apiserver ne répond pas ou si l'en-tête manque ou ne se lit pas. BLOQUANT (≤ 15 s) : par
-     * {@code Blocking.call}. C'est l'horloge des {@code creationTimestamp} que l'apiserver pose, pas celle de graal-api.
+     * The time of the APISERVER (K2/K4 security review, 2026-11-25, minor 2): the {@code Date} header of its response to
+     * {@code GET /version} (readable by any authenticated account, whatever the Role; a refusal carries the header too),
+     * empty if the apiserver does not respond or if the header is missing or unreadable. BLOCKING (≤ 15 s): through
+     * {@code Blocking.call}. It is the clock of the {@code creationTimestamp} values that the apiserver sets, not that
+     * of graal-api.
      */
     public static java.util.Optional<java.time.Instant> apiserverTime(KubernetesClient client) {
         try {
@@ -259,12 +260,12 @@ public class KubernetesUtils {
             Thread.currentThread().interrupt();
             return java.util.Optional.empty();
         } catch (Exception e) {
-            log.warn("Heure de l'apiserver illisible ({})", e.getClass().getSimpleName());
+            log.warn("Apiserver time unreadable ({})", e.getClass().getSimpleName());
             return java.util.Optional.empty();
         }
     }
 
-    /** Un en-tête {@code Date} (RFC 1123), ou {@code null}. */
+    /** A {@code Date} header (RFC 1123), or {@code null}. */
     public static java.time.Instant httpDate(String value) {
         try {
             return java.time.ZonedDateTime.parse(value.strip(), java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
@@ -273,7 +274,7 @@ public class KubernetesUtils {
         }
     }
 
-    /** {@code metadata.creationTimestamp} (RFC 3339), ou {@code null} s'il manque ou ne se lit pas. */
+    /** {@code metadata.creationTimestamp} (RFC 3339), or {@code null} if missing or unreadable. */
     public static java.time.Instant creationTimestamp(HasMetadata object) {
         String value = object.getMetadata() == null ? null : object.getMetadata().getCreationTimestamp();
         if (value == null || value.isBlank()) {

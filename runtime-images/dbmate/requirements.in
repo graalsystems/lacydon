@@ -1,4 +1,4 @@
-# Entrées directes de l'image dbmate (ADR 0118) : le client PostgreSQL des scripts « après » d'un job dbmate
-# (ex. client360 : database/scripts/apply_role_passwords.py, qui ne lit que psycopg et la bibliothèque standard).
-# Version = celle du uv.lock d'client360 / de l'image dlt. Verrou complet : requirements.lock.
+# Direct inputs of the dbmate image (ADR 0118): the PostgreSQL client of the "after" scripts of a dbmate job
+# (e.g. client360: database/scripts/apply_role_passwords.py, which only reads psycopg and the standard library).
+# Version = that of client360's uv.lock / of the dlt image. Complete lock: requirements.lock.
 psycopg[binary]==3.3.4

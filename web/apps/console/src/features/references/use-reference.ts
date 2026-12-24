@@ -11,8 +11,8 @@ import {
 export type ReferenceOptions = {
   scope?: ReferenceScope;
   /**
-   * `list` (défaut) : la liste de la ressource d'abord — un tableau de N lignes ne lance qu'une
-   * requête. `one` : le détail d'abord — un fil d'Ariane, dont la page lit déjà ce détail.
+   * `list` (default): the resource list first — a table of N rows fires only one
+   * request. `one`: the detail first — a breadcrumb, whose page already reads that detail.
    */
   prefer?: 'list' | 'one';
 };
@@ -21,10 +21,10 @@ export type ReferenceState =
   | { status: 'empty' }
   | { status: 'pending'; id: string }
   | { status: 'found'; id: string; name: string | undefined; href: string | undefined }
-  /** `missing` : une liste complète ne la contient pas (supprimée, hors de portée). */
+  /** `missing`: a complete list does not contain it (deleted, out of reach). */
   | { status: 'unresolved'; id: string; missing: boolean };
 
-/** Trois sources au plus (un « principal » : utilisateurs, identités ; une liste paginée : liste, détail). */
+/** Three sources at most (a "principal": users, identities; a paginated list: list, detail). */
 const SLOTS = 3;
 
 type Slot = UseQueryOptions<unknown, Error, Resolution, QueryKey>;
@@ -34,10 +34,10 @@ const off = (slot: number): Slot => ({ queryKey: ['reference', 'off', slot], que
 type SlotResult = { enabled: boolean; settled: boolean; data: Resolution | undefined; failed: boolean };
 
 /**
- * Résout une référence `kind` + `id` en nom et en adresse, par les requêtes de la ressource elle-même
- * (mêmes clés de cache que ses écrans : rien n'est lu deux fois). Les sources sont interrogées l'une
- * après l'autre, la suivante seulement si la précédente n'a pas trouvé ; une liste COMPLÈTE qui ne
- * contient pas l'objet arrête la recherche avant le détail (qui finirait en 404).
+ * Resolves a `kind` + `id` reference to a name and an address, through the requests of the resource itself
+ * (same cache keys as its screens: nothing is read twice). The sources are queried one
+ * after another, the next only if the previous one did not find it; a COMPLETE list that does not
+ * contain the object stops the search before the detail (which would end in 404).
  */
 export function useReference(
   tenantId: string,
@@ -45,7 +45,7 @@ export function useReference(
   id: string | null | undefined,
   { scope = {}, prefer = 'list' }: ReferenceOptions = {},
 ): ReferenceState {
-  // Sans tenant (design lab, fixtures) : rien à lire, le repli s'affiche.
+  // Without a tenant (design lab, fixtures): nothing to read, the fallback is shown.
   const sources: ReferenceSource[] =
     id && tenantId ? referenceSources(kind, tenantId, id, scope, prefer).slice(0, SLOTS) : [];
 
@@ -56,7 +56,7 @@ export function useReference(
     if (slot === 0) return source.options;
     const previous = results[slot - 1];
     if (!previous?.enabled || !previous.settled || previous.data?.state === 'found') return off(slot);
-    // Une liste complète a dit « absent » : le détail ne trouverait rien de plus.
+    // A complete list said "absent": the detail would find nothing more.
     if (previous.data?.state === 'missing' && source.via === 'one') return off(slot);
     return source.options;
   };
@@ -73,7 +73,7 @@ export function useReference(
     };
   };
 
-  // Nombre fixe d'appels : les règles des hooks valent aussi ici.
+  // Fixed number of calls: the rules of hooks apply here too.
   const first = useQuery(optionsFor(0));
   track(0, first);
   const second = useQuery(optionsFor(1));
@@ -91,7 +91,7 @@ export function useReference(
   return { status: 'unresolved', id, missing };
 }
 
-/** Le nom seul (pour une phrase traduite) : `undefined` tant qu'il n'est pas connu. */
+/** The name alone (for a translated sentence): `undefined` as long as it is not known. */
 export function useReferenceName(
   tenantId: string,
   kind: ReferenceKind,

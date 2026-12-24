@@ -10,9 +10,9 @@ package graal.systems.core.catalog;
 import java.util.Set;
 
 /**
- * Un propriétaire ou un steward du catalogue : un utilisateur ou un groupe du locataire (2026-10-19).
- * {@code type} est une liste fermée ; l'existence du principal n'est pas vérifiée ici (un groupe peut
- * venir d'un fournisseur d'identité fédéré).
+ * An owner or steward of the catalog: a user or a group of the tenant (2026-10-19).
+ * {@code type} is a closed list; the existence of the principal is not checked here (a group may
+ * come from a federated identity provider).
  */
 public record CatalogPrincipal(String type, String id) {
 
@@ -20,7 +20,7 @@ public record CatalogPrincipal(String type, String id) {
     public static final String GROUP = "group";
     public static final Set<String> TYPES = Set.of(USER, GROUP);
 
-    /** {@code user:<id>} — la forme des facettes et des filtres de recherche. */
+    /** {@code user:<id>} — the form used by facets and search filters. */
     public String key() {
         return this.type + ":" + this.id;
     }

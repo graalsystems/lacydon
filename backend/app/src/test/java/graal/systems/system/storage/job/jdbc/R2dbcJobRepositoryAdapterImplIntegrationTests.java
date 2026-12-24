@@ -97,9 +97,9 @@ public class R2dbcJobRepositoryAdapterImplIntegrationTests {
     }
 
     /**
-     * Lot L05 (2026-10-11) : un job dont les options ne se relisent plus (type d'une autre version)
-     * ne fait pas échouer la liste des runs actifs — elle sert au quota de chaque lancement du
-     * locataire. Il revient sans options, le run reste compté.
+     * Lot L05 (2026-10-11): a job whose options can no longer be read back (type from another version)
+     * does not fail the list of active runs — it feeds the quota of every launch of the
+     * tenant. It comes back without options, the run stays counted.
      */
     @Test
     public void anUnreadableJobDoesNotBreakTheActiveRuns() {
@@ -107,7 +107,7 @@ public class R2dbcJobRepositoryAdapterImplIntegrationTests {
         Job job = this.jobRepositoryAdapter.createJob(tenant, getProject(), getJob()).block();
         JobRun jobRun = this.jobRepositoryAdapter.createRunForJob(tenant, job, getRun(job)).block();
         new DbSetup(this.destination, com.ninja_squad.dbsetup.Operations.sql(
-                "update s_system.job set options = '{\"type\":\"type-d-une-autre-version\"}' where id = '" + job.getId() + "'")).launch();
+                "update s_system.job set options = '{\"type\":\"type-of-another-version\"}' where id = '" + job.getId() + "'")).launch();
 
         List<graal.systems.system.RunWithJob> result = this.jobRepositoryAdapter
                 .findRunsOnInfrastructuresByStatuses(tenant, List.of("unknown")).collectList().block();
@@ -247,7 +247,7 @@ public class R2dbcJobRepositoryAdapterImplIntegrationTests {
     private JobRun getRun(Job job) {
         JobRun jobRun = new JobRun();
         jobRun.setJobId(job.getId());
-        // Le domaine pose l'identifiant (UUID) et le propriétaire avant le dépôt : on fait pareil.
+        // The domain sets the identifier (UUID) and the owner before the repository: we do the same.
         jobRun.setId(java.util.UUID.randomUUID().toString());
         jobRun.setOwner("owner-1");
         jobRun.setProjectId(job.getProjectId());
@@ -267,7 +267,7 @@ public class R2dbcJobRepositoryAdapterImplIntegrationTests {
 
     private Job getJob() {
         Job job = new Job();
-        // Le domaine pose l'identifiant (UUID) et le propriétaire avant le dépôt : on fait pareil.
+        // The domain sets the identifier (UUID) and the owner before the repository: we do the same.
         job.setId(java.util.UUID.randomUUID().toString());
         job.setOwner("owner-1");
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);

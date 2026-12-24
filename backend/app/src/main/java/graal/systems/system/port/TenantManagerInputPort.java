@@ -23,16 +23,16 @@ public interface TenantManagerInputPort {
 
     Mono<Style> updateStyle(Tenant tenant, Style oldStyle, Style newStyle);
 
-    /** F9.11 (2026-10-11) : le locataire qui a declare {@code host} comme domaine personnalise (vide sinon). */
+    /** F9.11 (2026-10-11): the tenant that declared {@code host} as its custom domain (empty otherwise). */
     Mono<Tenant> findTenantByDomain(String host);
 
-    /** Marque blanche (2026-11-17) : le logo televerse d'un locataire, public (vide s'il n'en a pas). */
+    /** White label (2026-11-17): the uploaded logo of a tenant, public (empty if it has none). */
     Mono<graal.systems.system.StyleLogo> findLogo(String tenantId);
 
-    /** Verifie (taille, type, contenu inerte) et range le logo, puis pointe {@code logo_url} dessus. {@code /tenant/admin}. */
+    /** Verifies (size, type, inert content) and stores the logo, then points {@code logo_url} to it. {@code /tenant/admin}. */
     Mono<Style> putLogo(Tenant tenant, String contentType, byte[] content);
 
-    /** Retire le logo televerse et le {@code logo_url} qui y pointait. {@code /tenant/admin}. */
+    /** Removes the uploaded logo and the {@code logo_url} that pointed to it. {@code /tenant/admin}. */
     Mono<Style> deleteLogo(Tenant tenant);
 
 }

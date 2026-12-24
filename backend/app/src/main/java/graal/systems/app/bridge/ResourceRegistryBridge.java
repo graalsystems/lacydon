@@ -45,14 +45,14 @@ import java.util.TreeSet;
 import java.util.function.BiFunction;
 
 /**
- * L'existence d'une ressource pour {@code POST /assignments} ({@link ResourceRegistryAdapter}, 2026-10-06).
- * Un type par ressource que le RBAC évalue ({@code doIfPermission}/{@code hasPermission} sur ce type) ;
- * la ressource est lue dans le dépôt de son contexte, borné au locataire, sans contrôle de droit (le droit
- * de partager est vérifié avant, par {@code RoleManager}).
+ * The existence of a resource for {@code POST /assignments} ({@link ResourceRegistryAdapter}, 2026-10-06).
+ * One type per resource that RBAC evaluates ({@code doIfPermission}/{@code hasPermission} on this type);
+ * the resource is read in its context's repository, bounded to the tenant, without a permission check (the
+ * right to share is checked beforehand, by {@code RoleManager}).
  *
- * <p>Les dépôts sont résolus à l'appel ({@link ObjectProvider}) : un contexte coupé par son drapeau ne
- * fait pas tomber le démarrage, et une affectation sur l'une de ses ressources répond 501
- * {@code feature_disabled} (règle 2).</p>
+ * <p>The repositories are resolved at call time ({@link ObjectProvider}): a context switched off by its flag
+ * does not bring startup down, and an assignment on one of its resources answers 501
+ * {@code feature_disabled} (rule 2).</p>
  */
 @Service
 public class ResourceRegistryBridge implements ResourceRegistryAdapter {
@@ -79,8 +79,8 @@ public class ResourceRegistryBridge implements ResourceRegistryAdapter {
                                   ObjectProvider<LocalUserRepositoryAdapter> users,
                                   ObjectProvider<LocalApplicationRepositoryAdapter> applications,
                                   ObjectProvider<DataStoreRepositoryAdapter> dataStores) {
-        // Le locataire lui-même : une affectation sur un AUTRE locataire ne servirait jamais (le RBAC lit
-        // les affectations sous le locataire de la requête).
+        // The tenant itself: an assignment on ANOTHER tenant would never be used (RBAC reads
+        // the assignments under the tenant of the request).
         this.finders.put(CommonActions.TENANT, (tenant, id) -> Objects.equals(tenant.getId(), id) ? Mono.just(tenant) : Mono.empty());
         put(CommonActions.PROJECT, projects, (a, t, id) -> a.findProjectById(t, id));
         put(CommonActions.JOB, jobs, (a, t, id) -> a.findJobByJobId(t, id));
@@ -91,15 +91,15 @@ public class ResourceRegistryBridge implements ResourceRegistryAdapter {
         put(CommonActions.INFRASTRUCTURE, infrastructures, (a, t, id) -> a.findInfrastructureById(t, id));
         put(CommonActions.WORKSPACE, workspaces, (a, t, id) -> a.findWorkspaceById(t, id));
         put(CommonActions.DATAWAREHOUSE, dataWarehouses, (a, t, id) -> a.findDataWarehouseById(t, id));
-        // Magasins gérés (ADR 0120) : le RBAC évalue /datastore/* sur le magasin (DataStoreManager, liaisons du low-code).
+        // Managed data stores (ADR 0120): RBAC evaluates /datastore/* on the store (DataStoreManager, low-code bindings).
         put(CommonActions.DATASTORE, dataStores, (a, t, id) -> a.findDataStoreById(t, id));
         put(CommonActions.STREAM, streams, (a, t, id) -> a.findStreamById(t, id));
         put(CommonActions.ENDPOINT, endpoints, (a, t, id) -> a.findEndpointById(t, id));
         put(CommonActions.DEVICE, devices, (a, t, id) -> a.findDeviceById(t, id));
         put(CommonActions.ENROLLMENT, enrollments, (a, t, id) -> a.findEnrollmentById(t, id));
         put(CommonActions.BRIDGE, bridges, (a, t, id) -> a.findBridgeById(t, id));
-        // Une couche du catalogue se désigne par son id (MetaManager : CATALOG sur layer.getId()) ; le dépôt
-        // cherche aussi par nom, d'où la comparaison.
+        // A catalog layer is designated by its id (MetaManager: CATALOG on layer.getId()); the repository
+        // also searches by name, hence the comparison.
         put(CommonActions.CATALOG, layers, (a, t, id) -> a.findLayerByIdOrName(t, id).filter(l -> id.equals(l.getId())));
         put(CommonActions.IDENTITY, identities, (a, t, id) -> a.findIdentityById(t, id));
         put(CommonActions.GROUP, groups, (a, t, id) -> a.findGroupById(t, id));
@@ -122,7 +122,7 @@ public class ResourceRegistryBridge implements ResourceRegistryAdapter {
         });
     }
 
-    /** Les types acceptés, triés (le message d'erreur et les tests les nomment). */
+    /** The accepted types, sorted (the error message and the tests name them). */
     public java.util.SortedSet<String> types() {
         return new TreeSet<>(this.finders.keySet());
     }

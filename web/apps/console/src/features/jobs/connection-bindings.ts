@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Les connexions LIÉES à un job (ADR 0109, 2026-11-05) : `options.connection_bindings`, au plus 16
- * `{connection_id, role, prefix}`. Chaque run reçoit les éléments de la connexion en variables de son
- * conteneur principal, `<prefix><sep><SUFFIXE>` (`sep` = `__` si le préfixe en contient déjà, `_` sinon).
+ * The connections BOUND to a job (ADR 0109, 2026-11-05): `options.connection_bindings`, at most 16
+ * `{connection_id, role, prefix}`. Each run receives the connection's elements as variables of its
+ * main container, `<prefix><sep><SUFFIX>` (`sep` = `__` if the prefix already contains one, `_` otherwise).
  *
- * Mêmes règles que `ConnectionBindingRules` côté graal-api (400 `JOB_INVALID` qui nomme la liaison) :
- * appliquées avant l'envoi par l'assistant et l'onglet Définition, rejouées par le mock MSW. Ce module
- * n'importe rien : la console, les mocks et le graphe des workflows le lisent.
+ * Same rules as `ConnectionBindingRules` on the graal-api side (400 `JOB_INVALID` naming the binding):
+ * applied before sending by the wizard and the Definition tab, replayed by the MSW mock. This module
+ * imports nothing: the console, the mocks and the workflow graph read it.
  */
 
 export const BINDING_ROLES = ['source', 'destination'] as const;
@@ -20,7 +20,7 @@ export type ConnectionBinding = { connection_id: string; role: BindingRole; pref
 export const MAX_CONNECTION_BINDINGS = 16;
 /** `ConnectionBindingRules.PREFIX_PATTERN`. */
 export const BINDING_PREFIX = /^[A-Z][A-Z0-9_]{0,47}$/u;
-/** Les préfixes des variables de la plateforme : une liaison ne les prend pas, ni leurs sous-préfixes. */
+/** The prefixes of the platform variables: a binding does not take them, nor their sub-prefixes. */
 export const RESERVED_BINDING_PREFIXES = [
   'GRAAL',
   'LOWCODE',
@@ -40,14 +40,14 @@ export const RESERVED_BINDING_PREFIXES = [
 
 const DATABASES = ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle'] as const;
 /**
- * Les types qu'une liaison sait remettre à un run : les bases, `http`, `s3` et `ecphoria` — la connexion GÉRÉE d'un
- * magasin Ecphoria (`ConnectionBindingRules.supports`, ADR 0109 étendu). Les autres magasins gérés ne se lient pas.
+ * The types a binding can hand to a run: databases, `http`, `s3` and `ecphoria` — the MANAGED connection of an
+ * Ecphoria store (`ConnectionBindingRules.supports`, extended ADR 0109). The other managed stores cannot be bound.
  */
 export const BINDABLE_CONNECTION_TYPES = [...DATABASES, 'http', 's3', 'ecphoria'] as const;
 export const isBindableConnectionType = (value: unknown): boolean =>
   typeof value === 'string' && (BINDABLE_CONNECTION_TYPES as readonly string[]).includes(value);
 
-/** Ce que porte une variable : en clair dans le Job, au Secret du run (`secretKeyRef`), ou un fichier monté. */
+/** What a variable carries: in clear in the Job, in the run's Secret (`secretKeyRef`), or a mounted file. */
 export type BindingVariableKind = 'plain' | 'secret' | 'file';
 
 const DATABASE_SUFFIXES: readonly [string, BindingVariableKind][] = [
@@ -69,7 +69,7 @@ const HTTP_SUFFIXES: readonly [string, BindingVariableKind][] = [
   ['TYPE', 'plain'],
   ['ROLE', 'plain'],
   ['BASE_URL', 'plain'],
-  // la même valeur que BASE_URL, sous le nom que lisent les programmes d'client360 (BOOND_API_URL…)
+  // the same value as BASE_URL, under the name client360's programs read (BOOND_API_URL…)
   ['URL', 'plain'],
   ['USER', 'plain'],
   ['PASSWORD', 'secret'],
@@ -78,9 +78,9 @@ const HTTP_SUFFIXES: readonly [string, BindingVariableKind][] = [
   ['AUTH_HEADER', 'secret'],
 ];
 /**
- * Les modes OAuth d'une connexion `http` (ADR 0112) : le run n'a ni mot de passe ni jeton figé, un jeton
- * est obtenu au lancement. Ce que la liaison pose alors : le jeton et l'en-tête prêts à l'emploi
- * (`TOKEN`, `AUTH_HEADER`, issus du fichier du jeton, jamais d'une valeur de l'objet) et son échéance.
+ * The OAuth modes of an `http` connection (ADR 0112): the run has neither password nor fixed token, a token
+ * is obtained at launch. What the binding then sets: the ready-to-use token and header
+ * (`TOKEN`, `AUTH_HEADER`, taken from the token file, never from a value of the object) and its expiry.
  */
 const HTTP_OAUTH_SUFFIXES: readonly [string, BindingVariableKind][] = [
   ['TYPE', 'plain'],
@@ -94,7 +94,7 @@ const HTTP_OAUTH_SUFFIXES: readonly [string, BindingVariableKind][] = [
   ['AUTH_HEADER', 'secret'],
   ['TOKEN_EXPIRES_AT', 'plain'],
 ];
-/** Les noms de plus que pose une liaison OAuth (chemins des fichiers du jeton) : réservés, comme les autres. */
+/** The extra names an OAuth binding sets (paths of the token files): reserved, like the others. */
 const HTTP_OAUTH_RESERVED = ['TOKEN_FILE', 'AUTH_HEADER_FILE'];
 export const OAUTH_BINDING_AUTH_TYPES = ['oauth2-client-credentials', 'oauth2-jwt-bearer'] as const;
 export const isOAuthAuthType = (authType: string | undefined): boolean =>
@@ -113,9 +113,10 @@ const S3_SUFFIXES: readonly [string, BindingVariableKind][] = [
 ];
 
 /**
- * Un magasin Ecphoria : l'URL, la clé (au Secret du run), le locataire (`default`) et, seulement si l'adresse est en
- * https, le certificat. Le rôle est le MODE D'ACCÈS : `source` reçoit la clé en lecture seule (droit
- * `/datastore/read`), `destination` la clé d'écriture (droit `/datastore/edit`) ; la clé d'administration ne se lie jamais.
+ * An Ecphoria store: the URL, the key (in the run's Secret), the tenant (`default`) and, only if the address is
+ * https, the certificate. The role is the ACCESS MODE: `source` receives the read-only key (permission
+ * `/datastore/read`), `destination` the write key (permission `/datastore/edit`); the administration key is never
+ * bound.
  */
 const ECPHORIA_SUFFIXES: readonly [string, BindingVariableKind][] = [
   ['TYPE', 'plain'],
@@ -131,8 +132,8 @@ export const bindingVariable = (prefix: string, suffix: string): string =>
   `${prefix}${bindingSeparator(prefix)}${suffix}`;
 
 /**
- * Tous les noms qu'une liaison de ce type PEUT poser (selon les champs de la connexion, certains restent
- * absents) — `ConnectionBindingRules.names`. Un type non liable : aucun.
+ * All the names a binding of this type CAN set (depending on the connection's fields, some stay
+ * absent) — `ConnectionBindingRules.names`. A non-bindable type: none.
  */
 export function bindingVariables(
   type: string | undefined,
@@ -156,7 +157,7 @@ export function bindingVariables(
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
-/** Les liaisons d'un `Job.options` (forme du contrat), telles qu'enregistrées ; rien si la clé est absente. */
+/** The bindings of a `Job.options` (contract shape), as saved; nothing if the key is absent. */
 export function bindingsOf(options: unknown): ConnectionBinding[] {
   const raw = (options as { connection_bindings?: unknown } | null | undefined)?.connection_bindings;
   if (!Array.isArray(raw)) return [];
@@ -177,20 +178,23 @@ export type BindingProblem =
   | 'prefixReserved'
   | 'prefixDuplicate'
   | 'prefixOverlap'
-  /** La connexion n'est pas une connexion du projet (la liste du projet est connue). */
+  /** The connection is not a connection of the project (the project's list is known). */
   | 'connectionUnknown'
-  /** `sftp`, `hdfs`, `hive-metastore`, `trino`, `kafka`, `pulsar` : citables dans `connections`, pas liables. */
+  /** `sftp`, `hdfs`, `hive-metastore`, `trino`, `kafka`, `pulsar`: citable in `connections`, not bindable. */
   | 'connectionUnsupported'
-  /** Base sans hôte, `http` sans `base_url`, `s3` sans `bucket_id`, `ecphoria` sans `data_store_id`. */
+  /**
+   * Database without host, `http` without `base_url`, `s3` without `bucket_id`, `ecphoria` without
+   * `data_store_id`.
+   */
   | 'connectionIncomplete'
-  /** `options.env` pose déjà une variable de la liaison. */
+  /** `options.env` already sets a variable of the binding. */
   | 'envCollision';
 
 export type BindingIssue = {
-  /** Rang de la liaison (0 = la première) ; -1 pour la liste entière (`tooMany`). */
+  /** Rank of the binding (0 = the first); -1 for the whole list (`tooMany`). */
   index: number;
   problem: BindingProblem;
-  /** Le préfixe ou la variable en cause, pour le message. */
+  /** The prefix or variable at fault, for the message. */
   detail?: string;
 };
 
@@ -205,9 +209,9 @@ type KnownConnection = {
 };
 
 /**
- * Ce qui fait refuser ces liaisons par graal-api, dans l'ordre de `ConnectionBindingRules.validate` puis
- * `check`. `connections` : les connexions du PROJET, quand la liste est chargée (sans elle, seule la forme
- * est jugée ; le serveur reste le juge). `env` : les variables d'environnement du job.
+ * What makes graal-api reject these bindings, in the order of `ConnectionBindingRules.validate` then
+ * `check`. `connections`: the PROJECT's connections, when the list is loaded (without it, only the shape
+ * is judged; the server remains the judge). `env`: the job's environment variables.
  */
 export function connectionBindingProblems(
   bindings: readonly { connection_id?: unknown; role?: unknown; prefix?: unknown }[],
@@ -290,8 +294,8 @@ export function connectionBindingProblems(
 }
 
 /**
- * Les jobs qui lient une connexion (« Utilisée par » d'une connexion), calculés sur la LISTE des jobs du
- * projet : une ligne par liaison (un job qui lie deux fois la même connexion, sous deux préfixes, en a deux).
+ * The jobs that bind a connection ("Used by" of a connection), computed on the project's job
+ * LIST: one line per binding (a job that binds the same connection twice, under two prefixes, has two).
  */
 export function jobsBindingConnection<J extends { id?: string; name?: string; options?: unknown }>(
   jobs: readonly J[],

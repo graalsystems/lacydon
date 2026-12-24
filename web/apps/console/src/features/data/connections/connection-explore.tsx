@@ -24,18 +24,18 @@ import {
   type InspectedObject,
 } from './connection-api';
 
-/** Chemin d'un objet listé : le dossier courant + son nom (un dossier finit par `/`). */
+/** Path of a listed object: the current folder + its name (a folder ends with `/`). */
 export function childObject(folder: string, entry: InspectedObject): string {
   const name = (entry.name ?? '').replace(/^\/+/u, '');
   const path = isFolder(folder) && folder ? `${folder}${name}` : name;
-  // Une base d'un métastore Hive se parcourt comme un dossier : « base/ », puis « base/table ».
+  // A database of a Hive metastore is browsed like a folder: "database/", then "database/table".
   return (entry.kind === 'directory' || entry.kind === 'database') && !path.endsWith('/') ? `${path}/` : path;
 }
 
-/** Un dossier (ou la racine) se LISTE ; un objet se PRÉVISUALISE (`DataConnectionManager#inspectBucket`). */
+/** A folder (or the root) is LISTED; an object is PREVIEWED (`DataConnectionManager#inspectBucket`). */
 export const isFolder = (object: string) => object === '' || object.endsWith('/');
 
-/** Les dossiers parents d'un chemin, racine exclue : `a/b/` → [`a/`, `a/b/`]. */
+/** The parent folders of a path, root excluded: `a/b/` → [`a/`, `a/b/`]. */
 export function crumbsOf(object: string): { path: string; label: string }[] {
   const parts = object.split('/').filter(Boolean);
   return parts.map((label, index) => ({
@@ -53,10 +53,10 @@ const KIND_ICONS = {
 } as const;
 
 /**
- * « Explorer » une connexion : `POST …/inspect` (lecture seule). Sans objet, ce que la connexion
- * contient (tables et vues d'une base ; dossiers et fichiers d'un SFTP, d'un HDFS, d'un bucket) ; un
- * clic ouvre l'objet — un dossier se liste à son tour, une table ou un fichier montre ses colonnes
- * et ses premières lignes. L'objet ouvert est dans l'URL (`?object=`).
+ * "Explore" a connection: `POST …/inspect` (read-only). Without an object, what the connection
+ * contains (tables and views of a database; folders and files of an SFTP, HDFS or bucket); a
+ * click opens the object — a folder is listed in turn, a table or a file shows its columns
+ * and first rows. The open object is in the URL (`?object=`).
  */
 export function ConnectionExploreTab({
   tenantId,
@@ -71,19 +71,19 @@ export function ConnectionExploreTab({
 }) {
   const { t, i18n } = useTranslation();
   const id = connection.id ?? '';
-  // Un métastore Hive est hiérarchique (base, puis table) : même fil d'Ariane qu'un système de fichiers.
+  // A Hive metastore is hierarchical (database, then table): same breadcrumb as a file system.
   const files = isFileType(connection.type) || connection.type === 'hive-metastore';
-  // Une API REST n'a pas d'objets : son chemin d'aperçu par défaut se prévisualise d'emblée.
+  // A REST API has no objects: its default preview path is previewed right away.
   const [page, setPage] = useState(0);
   const [pageObject, setPageObject] = useState(object);
-  // Un autre objet repart de sa première page (état dérivé : pas d'effet, pas de page périmée un rendu).
+  // Another object starts again from its first page (derived state: no effect, no stale page for one render).
   if (pageObject !== object) {
     setPageObject(object);
     setPage(0);
   }
   const inspection = useQuery({
     ...inspectionQuery(tenantId, projectId, id, object, page),
-    // Changer de page garde la précédente à l'écran ; changer d'objet, jamais.
+    // Changing page keeps the previous one on screen; changing object, never.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[6] === object ? previous : undefined,
   });
@@ -101,7 +101,7 @@ export function ConnectionExploreTab({
     </Link>
   );
 
-  // Fil de l'objet courant, en LIGNE (la description d'un en-tête est un `<p>`).
+  // Breadcrumb of the current object, INLINE (a header's description is a `<p>`).
   const trail = (
     <span
       className="inline-flex flex-wrap items-center gap-1 font-mono text-xs"
@@ -180,7 +180,7 @@ export function ConnectionExploreTab({
     ];
     return (
       <ResourceListPage<InspectedObject>
-        // Un dossier = une liste neuve (page, recherche et tri repartent de zéro).
+        // A folder = a fresh list (page, search and sort start from scratch).
         key={object}
         title={t('connections.explore.title')}
         description={trail}

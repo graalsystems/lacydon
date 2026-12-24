@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { WorkflowEditorPage } from '@/features/workflows/graph/workflow-editor';
 
-/** Créer un workflow dans l'éditeur de graphe (ADR 0102) ; l'assistant pas à pas reste sur `new`. */
+/** Create a workflow in the graph editor (ADR 0102); the step-by-step wizard stays on `new`. */
 export const Route = createFileRoute('/$tenant/projects/$projectId/workflows/editor')({
   component: NewWorkflowEditorRoute,
 });

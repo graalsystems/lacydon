@@ -1,19 +1,19 @@
-# POSTE LOCAL SEULEMENT — rien de tel dans deploy/ (ADR 0020 §3 : Trino sans Ingress, joint par
-# graal-api seul, en ClusterIP).
+# LOCAL WORKSTATION ONLY — nothing like it in deploy/ (ADR 0020 §3: Trino without Ingress, reached
+# by graal-api alone, as ClusterIP).
 #
-# Pourquoi il existe : sur le poste, la « pile A » fait tourner graal-api HORS du cluster
-# (dev/api-image.sh, conteneur `graal-api-local-*`, attaché au réseau docker `k3d-graal`). Il ne
-# résout pas les noms de Service du cluster ; il joint en revanche le NŒUD k3d par son nom de
-# conteneur. Ce NodePort expose donc le Trino du chart sur `https://k3d-graal-server-0:30443`
-# (nom porté par le certificat : `trino.tls.extraDnsNames` de values/graal-local.yaml), et
-# dev/api-image.sh pose `GRAAL_DATAWAREHOUSE_TRINO_URL` dessus.
+# Why it exists: on the workstation, "stack A" runs graal-api OUTSIDE the cluster
+# (dev/api-image.sh, `graal-api-local-*` container, attached to the `k3d-graal` docker network). It
+# does not resolve the cluster's Service names; it does however reach the k3d NODE by its container
+# name. This NodePort therefore exposes the chart's Trino on `https://k3d-graal-server-0:30443`
+# (name carried by the certificate: `trino.tls.extraDnsNames` of values/graal-local.yaml), and
+# dev/api-image.sh points `GRAAL_DATAWAREHOUSE_TRINO_URL` at it.
 #
-# Rien n'est publié sur l'hôte (k3d ne mappe pas les NodePorts) : seuls les conteneurs du réseau
-# `k3d-graal` le voient. Et Trino exige quand même un jeton signé par la clé TRINO_JWT_KEY.
+# Nothing is published on the host (k3d does not map NodePorts): only the containers of the
+# `k3d-graal` network see it. And Trino still requires a token signed by the TRINO_JWT_KEY key.
 apiVersion: v1
 kind: Service
 metadata:
-  name: graal-trino-poste-local
+  name: graal-trino-workstation
   namespace: graal
   labels:
     app.kubernetes.io/part-of: dev-k3d-platform

@@ -112,7 +112,7 @@ def generate_code(emulators, set_env_variables, test_client):
     return generate
 
 
-@pytest.fixture(scope="session", autouse=True)  # TODO : changer le scope pour module
+@pytest.fixture(scope="session", autouse=True)  # TODO: change the scope to module
 def network():
     client = docker.from_env(timeout=180)
     client_containers = client.containers.list(all=True)

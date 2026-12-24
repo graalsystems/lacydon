@@ -29,19 +29,22 @@ import java.util.Map;
 import java.util.concurrent.TimeoutException;
 
 /**
- * La valeur d'un secret du locataire ({@code s_system.secret.data}), où qu'elle vive (ADR 0095).
+ * The value of a tenant secret ({@code s_system.secret.data}), wherever it lives (ADR 0095).
  *
  * <ul>
- *   <li><strong>À l'écriture</strong> : dans le coffre externe du locataire s'il en a un et que ses écritures y vont
- *       ({@code writes: external}) — la colonne ne garde que la référence {@value #EXTERNAL_PREFIX}{@code <fournisseur>:<réf>} ;
- *       sinon scellée en base ({@link TenantSecretStore}, ADR 0015).</li>
- *   <li><strong>À la lecture</strong> : par la FORME de la valeur — {@code ext:} dans le coffre externe, le reste par le
- *       coffre en base (qui rend telle quelle une valeur qu'il ne reconnaît pas). Une base où les deux formes coexistent
- *       se lit sans migration.</li>
+ *   <li><strong>On write</strong>: into the tenant's external vault if it has one and its writes go there
+ *       ({@code writes: external}) — the column only keeps the reference
+ *       {@value #EXTERNAL_PREFIX}{@code <provider>:<ref>}; otherwise sealed in the database
+ *       ({@link TenantSecretStore}, ADR 0015).</li>
+ *   <li><strong>On read</strong>: by the SHAPE of the value — {@code ext:} in the external vault, the rest by
+ *     the
+ *       database vault (which returns as is a value it does not recognize). A database where both forms coexist
+ *       is read without migration.</li>
  * </ul>
  *
- * <p>Tout appel au coffre externe est borné ({@code graal.secrets.external.timeout}) et ses échecs sont nommés (502) ;
- * aucun cache de valeur claire.</p>
+ * <p>Every call to the external vault is bounded ({@code graal.secrets.external.timeout}) and its failures are
+ * explicit
+ * (502); no cache of clear values.</p>
  */
 @Slf4j
 @Service
@@ -69,7 +72,7 @@ public class TenantSecretValues {
         this.timeout = timeout;
     }
 
-    /** Hors Spring (tests) : des fournisseurs donnés. */
+    /** Outside Spring (tests): given providers. */
     public TenantSecretValues(TenantSecretStore store, SecretStoreRepositoryAdapter settings,
                               java.util.List<ExternalSecretStoreAdapter> adapters, Duration timeout) {
         this.store = store;
@@ -85,17 +88,17 @@ public class TenantSecretValues {
         return stored != null && stored.startsWith(EXTERNAL_PREFIX);
     }
 
-    /** Vrai si la valeur est déjà sous une forme stockée (scellée en base ou référence externe) : on ne la rescelle pas. */
+    /** True if the value is already in a stored form (sealed in the database or external reference): it is not resealed. */
     public boolean isSealed(String stored) {
         return stored != null && (isExternal(stored) || this.store.isSealed(stored));
     }
 
-    /** La clé de scellement d'un secret en base (donnée associée AES-GCM) : stable et propre au secret. */
+    /** The sealing key of a secret in the database (AES-GCM associated data): stable and specific to the secret. */
     public static String databaseKey(String secretId) {
         return "secret/" + secretId;
     }
 
-    /** Scelle la valeur là où vont les écritures du locataire, rend ce qu'il faut ranger dans la colonne. */
+    /** Seals the value where the tenant's writes go, returns what must be stored in the column. */
     public Mono<String> seal(Tenant tenant, String secretId, String plaintext) {
         if (plaintext == null) {
             return Mono.empty();
@@ -117,7 +120,7 @@ public class TenantSecretValues {
                 .map(reference -> EXTERNAL_PREFIX + settings.provider() + ":" + reference);
     }
 
-    /** Le clair d'une valeur stockée ; vide si la valeur l'est. */
+    /** The clear text of a stored value; empty if the value is. */
     public Mono<String> open(Tenant tenant, String secretId, String stored) {
         if (stored == null) {
             return Mono.empty();
@@ -129,7 +132,7 @@ public class TenantSecretValues {
                 bounded(target.adapter().read(target.connection(), target.reference()), target.connection().provider()));
     }
 
-    /** Supprime la valeur du coffre externe ; sans effet pour une valeur en base. */
+    /** Deletes the value from the external vault; no effect for a value in the database. */
     public Mono<Void> forget(Tenant tenant, String stored) {
         if (!isExternal(stored)) {
             return Mono.empty();
@@ -138,7 +141,7 @@ public class TenantSecretValues {
                 bounded(target.adapter().delete(target.connection(), target.reference()), target.connection().provider()));
     }
 
-    /** Le fournisseur d'une référence externe ({@code azure-key-vault}…), {@code null} sinon. */
+    /** The provider of an external reference ({@code azure-key-vault}…), {@code null} otherwise. */
     public static String providerOf(String stored) {
         if (!isExternal(stored)) {
             return null;
@@ -167,8 +170,8 @@ public class TenantSecretValues {
     }
 
     /**
-     * Les fournisseurs, résolus au premier usage : coupé par son drapeau ({@code system.jdbc-secret-storage}), le port
-     * n'a qu'un bouchon 501, qui n'a pas de nom.
+     * The providers, resolved on first use: disabled by its flag ({@code system.jdbc-secret-storage}), the port
+     * only has a 501 stub, which has no name.
      */
     private Map<String, ExternalSecretStoreAdapter> adapters() {
         Map<String, ExternalSecretStoreAdapter> resolved = this.adapters;
@@ -178,7 +181,7 @@ public class TenantSecretValues {
                 try {
                     map.put(a.provider(), a);
                 } catch (RuntimeException stub) {
-                    // bouchon 501 d'un module coupé
+                    // 501 stub of a disabled module
                 }
             });
             resolved = Map.copyOf(map);
@@ -195,7 +198,7 @@ public class TenantSecretValues {
         return adapter;
     }
 
-    /** La connexion du coffre : paramètres et identifiants ouverts par le coffre en base. */
+    /** The vault connection: parameters and credentials opened by the database vault. */
     public SecretStoreConnection connection(Tenant tenant, SecretStoreSettings settings) {
         return new SecretStoreConnection(settings.provider(), tenant.getId(), settings.parameters(), openCredentials(tenant, settings));
     }
@@ -208,7 +211,7 @@ public class TenantSecretValues {
         return new HashMap<>(JSON.readValue(json, MAP));
     }
 
-    /** Les identifiants du coffre, scellés EN BASE (une valeur), ou {@code null} s'il n'y en a pas. */
+    /** The vault's credentials, sealed IN THE DATABASE (one value), or {@code null} if there are none. */
     public String sealCredentials(Tenant tenant, Map<String, String> credentials) {
         if (credentials == null || credentials.isEmpty()) {
             return null;
@@ -216,17 +219,17 @@ public class TenantSecretValues {
         return this.store.seal(tenant, SecretStoreSettings.credentialsKey(tenant.getId()), JSON.writeValueAsString(credentials));
     }
 
-    /** Borne l'appel ; un délai dépassé est un coffre injoignable (502), jamais un 500. */
+    /** Bounds the call; an exceeded timeout is an unreachable vault (502), never a 500. */
     <T> Mono<T> bounded(Mono<T> call, String provider) {
         return call.timeout(this.timeout)
                 .onErrorMap(TimeoutException.class, e -> StandardErrorCodes.SECRET_STORE_UNAVAILABLE.badGateway(provider,
                         "no answer within " + this.timeout.toSeconds() + " s"))
-                // Filet : un échec que l'adaptateur n'a pas nommé reste un coffre qui ne sert pas, pas un 500 anonyme.
-                // Seul le TYPE de l'erreur est dit (un message de SDK peut citer une URL signée, jamais un identifiant,
-                // mais rien ne le garantit).
+                // Safety net: a failure that the adapter did not name remains a vault that does not serve, not an anonymous 500.
+                // Only the TYPE of the error is stated (an SDK message may cite a signed URL, never a credential,
+                // but nothing guarantees it).
                 .onErrorMap(e -> !(e instanceof graal.systems.core.InternalException) && !(e instanceof graal.systems.core.FeatureDisabledException),
                         e -> {
-                            log.warn("Coffre externe {} : échec non nommé ({})", provider, e.getClass().getName());
+                            log.warn("External vault {}: unnamed failure ({})", provider, e.getClass().getName());
                             return StandardErrorCodes.SECRET_STORE_UNAVAILABLE.badGateway(provider, e.getClass().getSimpleName());
                         });
     }

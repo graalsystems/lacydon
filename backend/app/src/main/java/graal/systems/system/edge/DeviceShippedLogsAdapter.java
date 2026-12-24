@@ -28,10 +28,10 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * Les journaux d'un run de device en mode {@code agent} (ADR 0085) : ceux que le device a ENVOYÉS par ses
- * événements {@code log}, rangés dans {@code s_system.device_run_log} (plafonnés par run). Relus par
- * {@code GET /jobs/{id}/runs/{id}/logs} avec la même pagination que l'existant : un curseur opaque en
- * base64 (en-tête {@code X-Cursor}), inchangé quand rien de nouveau n'est arrivé.
+ * The logs of a device run in {@code agent} mode (ADR 0085): those the device SENT through its
+ * {@code log} events, stored in {@code s_system.device_run_log} (capped per run). Read back by
+ * {@code GET /jobs/{id}/runs/{id}/logs} with the same pagination as the existing one: an opaque cursor in
+ * base64 (header {@code X-Cursor}), unchanged when nothing new has arrived.
  */
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class DeviceShippedLogsAdapter implements RemoteLoggingManagerAdapter {
@@ -50,7 +50,7 @@ public class DeviceShippedLogsAdapter implements RemoteLoggingManagerAdapter {
         return DeviceModes.isAgent(withTargetAndMetadata);
     }
 
-    /** {@code edge:<id>} en base64 ; un curseur illisible (ou d'un autre adaptateur) repart du début. */
+    /** {@code edge:<id>} in base64; an unreadable cursor (or one from another adapter) starts over. */
     static long afterId(String cursor) {
         if (cursor == null || cursor.isBlank()) {
             return 0L;
@@ -82,7 +82,7 @@ public class DeviceShippedLogsAdapter implements RemoteLoggingManagerAdapter {
                         entry.setLevel("stderr".equalsIgnoreCase(line.stream()) ? "error" : "info");
                         return entry;
                     }).toList());
-                    // Rien de neuf : le curseur reçu reste le bon (comme KubernetesJobSchedulerAdapter#getLogs).
+                    // Nothing new: the cursor received remains the right one (like KubernetesJobSchedulerAdapter#getLogs).
                     page.setCursor(lines.isEmpty() ? cursor : cursor(lines.get(lines.size() - 1).id()));
                     return page;
                 });

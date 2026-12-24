@@ -39,9 +39,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Le jeton d'un principal de service (bucket Azure, 2026-10-27) contre un Entra ID simulé : le flux
- * « client credentials » tel que Microsoft le décrit, le jeton gardé jusqu'à cinq minutes de son
- * expiration, et un refus qui ne nomme que le code OAuth — jamais le secret.
+ * The token of a service principal (Azure bucket, 2026-10-27) against a mocked Entra ID: the
+ * "client credentials" flow as Microsoft describes it, the token kept until five minutes before its
+ * expiration, and a refusal that names only the OAuth code — never the secret.
  */
 class AzureClientSecretCredentialTest {
 
@@ -79,40 +79,40 @@ class AzureClientSecretCredentialTest {
     }
 
     @Test
-    @DisplayName("POST <autorité>/<tenant>/oauth2/v2.0/token, grant client_credentials, portée du stockage ; jeton gardé")
+    @DisplayName("POST <authority>/<tenant>/oauth2/v2.0/token, client_credentials grant, storage scope; token kept")
     void clientCredentialsFlowAndCache() {
-        this.answer.set("{\"token_type\":\"Bearer\",\"expires_in\":3599,\"access_token\":\"jeton-1\"}");
+        this.answer.set("{\"token_type\":\"Bearer\",\"expires_in\":3599,\"access_token\":\"token-1\"}");
         MutableClock clock = new MutableClock(Instant.parse("2026-10-27T10:00:00Z"));
-        AzureClientSecretCredential credential = new AzureClientSecretCredential(HttpClient.createDefault(), authority(), TENANT, "client-id", "secret+avec&signes=", clock);
+        AzureClientSecretCredential credential = new AzureClientSecretCredential(HttpClient.createDefault(), authority(), TENANT, "client-id", "secret+with&signs=", clock);
 
         AccessToken first = credential.getToken(STORAGE).block();
-        assertThat(first.getToken()).isEqualTo("jeton-1");
+        assertThat(first.getToken()).isEqualTo("token-1");
         assertThat(first.getExpiresAt().toInstant()).isEqualTo(Instant.parse("2026-10-27T10:59:59Z"));
         assertThat(this.paths).containsExactly("POST /" + TENANT + "/oauth2/v2.0/token application/x-www-form-urlencoded");
         assertThat(this.forms.getFirst()).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "grant_type", "client_credentials",
                 "client_id", "client-id",
-                "client_secret", "secret+avec&signes=",
+                "client_secret", "secret+with&signs=",
                 "scope", "https://storage.azure.com/.default"));
 
-        // Gardé : aucune requête de plus tant qu'il reste plus de cinq minutes.
+        // Kept: no further request as long as more than five minutes remain.
         clock.advance(Duration.ofMinutes(50));
-        assertThat(credential.getToken(STORAGE).block().getToken()).isEqualTo("jeton-1");
+        assertThat(credential.getToken(STORAGE).block().getToken()).isEqualTo("token-1");
         assertThat(this.paths).hasSize(1);
 
-        // À moins de cinq minutes de l'expiration : renouvelé.
-        this.answer.set("{\"token_type\":\"Bearer\",\"expires_in\":\"3599\",\"access_token\":\"jeton-2\"}");
+        // Less than five minutes from expiration: renewed.
+        this.answer.set("{\"token_type\":\"Bearer\",\"expires_in\":\"3599\",\"access_token\":\"token-2\"}");
         clock.advance(Duration.ofMinutes(6));
-        assertThat(credential.getToken(STORAGE).block().getToken()).isEqualTo("jeton-2");
+        assertThat(credential.getToken(STORAGE).block().getToken()).isEqualTo("token-2");
         assertThat(this.paths).hasSize(2);
     }
 
     @Test
-    @DisplayName("un refus d'Entra ID : 400 BUCKET_STORAGE_REFUSED qui nomme invalid_client, sans le secret ni la description")
+    @DisplayName("an Entra ID refusal: 400 BUCKET_STORAGE_REFUSED naming invalid_client, without the secret or the description")
     void refusalNamesTheOauthCodeOnly() {
         this.status.set(401);
         this.answer.set("{\"error\":\"invalid_client\",\"error_description\":\"AADSTS7000215: Invalid client secret provided. Trace ID: x\"}");
-        AzureClientSecretCredential credential = new AzureClientSecretCredential(HttpClient.createDefault(), authority(), TENANT, "client-id", "le-secret-du-client", Clock.systemUTC());
+        AzureClientSecretCredential credential = new AzureClientSecretCredential(HttpClient.createDefault(), authority(), TENANT, "client-id", "the-client-secret", Clock.systemUTC());
 
         assertThatThrownBy(() -> credential.getToken(STORAGE).block())
                 .isInstanceOf(InternalException.class)
@@ -120,12 +120,12 @@ class AzureClientSecretCredentialTest {
                     InternalException internal = (InternalException) e;
                     assertThat(internal.getError().getCode()).isEqualTo("BUCKET_STORAGE_REFUSED");
                     assertThat(internal.getError().getMessage()).contains("invalid_client").contains("401")
-                            .doesNotContain("le-secret-du-client").doesNotContain("AADSTS");
+                            .doesNotContain("the-client-secret").doesNotContain("AADSTS");
                 });
     }
 
     @Test
-    @DisplayName("un tenant qui n'est ni un GUID ni un domaine n'entre pas dans l'URL du jeton")
+    @DisplayName("a tenant that is neither a GUID nor a domain does not enter the token URL")
     void tenantIsNotAnUrlFragment() {
         for (String tenant : new String[]{"../common", "a/b", "x?y=1", "", null}) {
             assertThatThrownBy(() -> new AzureClientSecretCredential(HttpClient.createDefault(), authority(), tenant, "c", "s", Clock.systemUTC()))

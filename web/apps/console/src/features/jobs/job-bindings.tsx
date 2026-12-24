@@ -10,9 +10,9 @@ import { cn } from '@/lib/utils';
 import { bindingsOf, bindingVariables, isOAuthAuthType, type BindingRole } from './connection-bindings';
 
 /**
- * Le rôle d'une liaison (ADR 0109) : jamais un statut, donc jamais une couleur de statut — un libellé et
- * une flèche (entrée : la source, sortie : la destination). Partagé par le Résumé d'un job, « Utilisée
- * par » d'une connexion et les nœuds de connexion du graphe d'un workflow.
+ * The role of a binding (ADR 0109): never a status, hence never a status color — a label and
+ * an arrow (inbound: the source, outbound: the destination). Shared by a job's Summary, a connection's
+ * "Used by" and the connection nodes of a workflow graph.
  */
 export function BindingRoleBadge({ role, className }: { role: BindingRole; className?: string }) {
   const { t } = useTranslation();
@@ -30,10 +30,10 @@ export function BindingRoleBadge({ role, className }: { role: BindingRole; class
 }
 
 /**
- * Onglet Résumé — les connexions LIÉES du job : la connexion par son NOM et un lien (règle 21), son rôle,
- * son préfixe, et les variables que chaque run reçoit (`bindingVariables`, mêmes noms que graal-api ;
- * les secrètes viennent du Secret du run, jamais en clair). Une seule requête : la liste des connexions
- * du projet, celle des références.
+ * Summary tab — the job's BOUND connections: the connection by its NAME and a link (rule 21), its role,
+ * its prefix, and the variables each run receives (`bindingVariables`, same names as graal-api;
+ * the secret ones come from the run's Secret, never in clear). A single query: the project's
+ * connection list, that of the references.
  */
 export function JobBindingsSummary({
   tenantId,
@@ -93,7 +93,7 @@ export function JobBindingsSummary({
                     <span key={variable.name} className="font-mono">
                       {variable.name}
                       {variable.kind !== 'plain' && (
-                        <span className="font-sans">
+                        <span className="font-without">
                           {' · '}
                           {t(`connectionBindings.summary.${variable.kind}`)}
                         </span>

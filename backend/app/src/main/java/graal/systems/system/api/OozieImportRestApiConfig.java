@@ -23,7 +23,7 @@ public class OozieImportRestApiConfig {
     public RouterFunction<ServerResponse> oozieImportApiRouterFunction(OozieImportHandler handler, RangerImportHandler ranger) {
         return RouterFunctions.route()
                 .POST(Constants.V1 + "/projects/{project_id}/imports/oozie", handler::importOozie)
-                // ADR 0105, lot H9 : l'import Ranger, des propositions d'affectations (essai à blanc seulement).
+                // ADR 0105, lot H9: the Ranger import, assignment proposals (dry run only).
                 .POST(Constants.V1 + "/projects/{project_id}/imports/ranger", ranger::importRanger)
                 .build();
     }

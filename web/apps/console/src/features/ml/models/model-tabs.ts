@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Onglets du détail d'un modèle et d'une version. L'onglet actif vit dans l'URL (`?tab=`). */
+/** Tabs of the detail view of a model and of a version. The active tab lives in the URL (`?tab=`). */
 export const MODEL_TABS = ['versions', 'summary', 'definition'] as const;
 export type ModelTab = (typeof MODEL_TABS)[number];
 

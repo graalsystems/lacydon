@@ -25,29 +25,29 @@ import java.util.TreeMap;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La FORME servie de chaque liste du contrat est celle que {@code merged.yaml} declare : un tableau
- * nu ({@code type: array}) ou une page ({@code $ref …Page}, objet a {@code content}).
+ * The served SHAPE of each list of the contract is the one {@code merged.yaml} declares: a bare
+ * array ({@code type: array}) or a page ({@code $ref …Page}, object with {@code content}).
  *
- * <p>Pourquoi (2026-10-30) : {@code GET /streams} rendait une page depuis toujours alors que le contrat
- * declarait un tableau ; la console, qui suivait le contrat, tombait dans sa frontiere d'erreur en
- * prod. Aucun test ne comparait la reponse REELLE a la declaration : {@code ContractStabilityTest} lit
- * le contrat seul, {@code OpenApiContractCoverageTest} ne regarde que le routage.</p>
+ * <p>Why (2026-10-30): {@code GET /streams} had always returned a page while the contract
+ * declared an array; the console, which followed the contract, fell into its error boundary in
+ * prod. No test compared the REAL response with the declaration: {@code ContractStabilityTest} reads
+ * the contract alone, {@code OpenApiContractCoverageTest} only looks at routing.</p>
  *
- * <p>Comment : dans le vrai contexte, chaque {@code GET} du contrat SANS variable de chemin ni
- * parametre obligatoire, dont la reponse 200 est un tableau ou une page, est appele par l'administrateur
- * de la plateforme sur le locataire {@code graal-admin}. Seule une reponse 200 est jugee (une liste
- * vide garde sa forme : {@code []} ou {@code {"content":[],…}}) ; les autres sont imprimees, pas
- * jugees. Les listes sous une ressource ({@code /projects/{projectId}/jobs}) ne sont pas couvertes
- * ici ; le releve statique du 2026-10-30 (ports {@code Mono<Page<…>>} rapproches de leurs handlers)
- * n'y a trouve aucun autre ecart.</p>
+ * <p>How: in the real context, each {@code GET} of the contract WITHOUT a path variable or
+ * mandatory parameter, whose 200 response is an array or a page, is called by the platform
+ * administrator on the tenant {@code graal-admin}. Only a 200 response is judged (an empty list
+ * keeps its shape: {@code []} or {@code {"content":[],…}}); the others are printed, not
+ * judged. Lists under a resource ({@code /projects/{projectId}/jobs}) are not covered
+ * here; the static reading of 2026-10-30 (ports {@code Mono<Page<…>>} matched with their handlers)
+ * found no other deviation there.</p>
  */
 class ListShapeContractTest extends FullContextTest {
 
-    /** Le nombre de listes de premier niveau jugees sur une 200 : 54 mesurees le 2026-10-30 ; il ne baisse pas en silence. */
+    /** The number of top-level lists judged on a 200: 54 measured on 2026-10-30; it does not go down silently. */
     private static final int AT_LEAST_JUDGED = 50;
 
     @Test
-    @DisplayName("chaque liste du contrat rend la forme declaree (tableau ou page), GET /streams compris")
+    @DisplayName("each list of the contract returns the declared shape (array or page), GET /streams included")
     void everyListAnswersTheDeclaredShape() {
         String admin = FullContext.platformAdminToken();
         Map<String, String> wrong = new TreeMap<>();
@@ -68,31 +68,32 @@ class ListShapeContractTest extends FullContextTest {
             }
             judged.add(path);
             String served = body.startsWith("[") ? "array"
-                    : body.startsWith("{") && body.contains("\"content\"") ? "page" : "autre";
+                    : body.startsWith("{") && body.contains("\"content\"") ? "page" : "other";
             if (!served.equals(list.shape())) {
-                wrong.put(list.operationId() + " GET " + path, "declare " + list.shape() + ", sert " + served);
+                wrong.put(list.operationId() + " GET " + path, "declares " + list.shape() + ", serves " + served);
             }
-            // 2026-10-31 : sans size, la page servie a la taille que le contrat declare par defaut (#484 : 200 declare, 20 servi).
+            // 2026-10-31: without size, the page served at the size the contract declares by default (#484: 200 declared,
+            //     20 served).
             if ("page".equals(served) && list.sizeDefault() != null) {
                 tools.jackson.databind.JsonNode size = tools.jackson.databind.json.JsonMapper.builder().build().readTree(body).path("size");
                 if (size.isNumber()) {
                     sized.add(path);
                     if (!list.sizeDefault().equals(size.asText())) {
-                        wrong.put(list.operationId() + " GET " + path, "declare size=" + list.sizeDefault() + " par defaut, sert size=" + size.asText());
+                        wrong.put(list.operationId() + " GET " + path, "declares size=" + list.sizeDefault() + " by default, serves size=" + size.asText());
                     }
                 }
             }
         });
 
-        System.out.printf("ListShapeContractTest : %d listes jugees, %d non jugees %s%n", judged.size(), unjudged.size(), unjudged);
-        assertThat(wrong).as("listes dont la forme servie n'est pas celle du contrat").isEmpty();
-        assertThat(judged).as("listes jugees sur une 200").contains("/streams").hasSizeGreaterThanOrEqualTo(AT_LEAST_JUDGED);
-        System.out.printf("ListShapeContractTest : %d pages jugees sur leur size par defaut %s%n", sized.size(), sized);
-        assertThat(sized).as("pages dont la size servie sans parametre est comparee au defaut declare")
+        System.out.printf("ListShapeContractTest: %d lists judged, %d not judged %s%n", judged.size(), unjudged.size(), unjudged);
+        assertThat(wrong).as("lists whose served shape is not the one in the contract").isEmpty();
+        assertThat(judged).as("lists judged on a 200").contains("/streams").hasSizeGreaterThanOrEqualTo(AT_LEAST_JUDGED);
+        System.out.printf("ListShapeContractTest: %d pages judged on their default size %s%n", sized.size(), sized);
+        assertThat(sized).as("pages whose size served without a parameter is compared with the declared default")
                 .contains("/streams", "/jobs", "/graphs", "/datawarehouses");
     }
 
-    /** {@code sizeDefault} : le défaut déclaré du paramètre de requête {@code size}, {@code null} s'il n'y en a pas. */
+    /** {@code sizeDefault}: the declared default of the query parameter {@code size}, {@code null} if there is none. */
     record ListOperation(String operationId, String media, String shape, String sizeDefault) {
     }
 
@@ -108,7 +109,7 @@ class ListShapeContractTest extends FullContextTest {
                 .findFirst().orElse(null);
     }
 
-    /** {@code chemin -> (operationId, media 200, array|page)} pour les GET de premier niveau. */
+    /** {@code path -> (operationId, media 200, array|page)} for the top-level GETs. */
     @SuppressWarnings("unchecked")
     static Map<String, ListOperation> lists() {
         Map<String, ListOperation> lists = new TreeMap<>();

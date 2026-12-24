@@ -2,27 +2,27 @@
 import { column, DagConversionError } from './dag';
 
 /**
- * Tâche « Contrôles qualité » (`expect`, lot L07 §7) : le texte du nœud ↔ les `checks` du moteur
+ * "Quality checks" task (`expect`, lot L07 §7): the node text ↔ the engine's `checks`
  * (`lowcode/src/etl/dag/schemas/quality.py`).
  *
- * Le canevas ne range que du texte (`metadata.flow`) : un contrôle par ligne, dans une syntaxe
- * d'appel lisible, que `formatChecks` réécrit à l'identique (`parseChecks(formatChecks(x))` = `x`) :
+ * The canvas only stores text (`metadata.flow`): one check per line, in a readable call
+ * syntax, which `formatChecks` rewrites identically (`parseChecks(formatChecks(x))` = `x`):
  *
  *     not_null(id)
- *     unique(id, jour)
- *     between(montant, min=0, max=1000)        ← ou between(montant, 0, 1000)
+ *     unique(id, day)
+ *     between(amount, min=0, max=1000)        ← or between(amount, 0, 1000)
  *     regex(code, '^[0-9]{5}$')
  *     row_count(min=1)
- *     freshness(horodatage, 86400)             ← ou max_age_seconds=86400
- *     in_set(statut, 'ouvert', 'clos', 1, true)
+ *     freshness(horodatage, 86400)             ← or max_age_seconds=86400
+ *     in_set(status, 'open', 'clos', 1, true)
  *
- * Chaque contrôle accepte `severity=warning` (ou `error`, le défaut du moteur) : un `warning` en
- * échec laisse passer le run, un `error` le fait échouer. Une valeur texte est entre apostrophes
- * (ou guillemets, sans échappement : un motif qui contient les deux est refusé).
+ * Each check accepts `severity=warning` (or `error`, the engine's default): a failing
+ * `warning` lets the run through, an `error` fails it. A text value is between apostrophes
+ * (or double quotes, without escaping: a pattern containing both is rejected).
  *
- * Mêmes bornes que le moteur, vérifiées ici pour nommer le nœud : 64 contrôles, 32 colonnes par
- * `unique`, 1 000 valeurs par `in_set`, `min` ≤ `max`, au moins une borne. Le motif d'un `regex`
- * est compilé par le MOTEUR (syntaxe Python) : la console ne le juge pas.
+ * Same bounds as the engine, checked here to name the node: 64 checks, 32 columns per
+ * `unique`, 1,000 values per `in_set`, `min` ≤ `max`, at least one bound. The pattern of a `regex`
+ * is compiled by the ENGINE (Python syntax): the console does not judge it.
  */
 export const CHECK_KINDS = [
   'not_null',
@@ -56,7 +56,7 @@ const MAX_AGE = 10 * 366 * 86_400;
 
 type Argument = { key?: string; raw: string; quoted: boolean };
 
-/** `a, 'b, c', key=1` → trois arguments ; une virgule entre guillemets ne coupe pas. */
+/** `a, 'b, c', key=1` → three arguments; a comma inside quotes does not split. */
 function splitArguments(nodeId: string, line: string, inner: string): Argument[] {
   const parts: string[] = [];
   let current = '';
@@ -214,7 +214,7 @@ function parseLine(nodeId: string, line: string): QualityCheck {
   return severity ? { ...check, severity } : check;
 }
 
-/** Le texte du nœud (un contrôle par ligne, lignes vides ignorées) → `checks` du moteur. */
+/** The node text (one check per line, empty lines ignored) → the engine's `checks`. */
 export function parseChecks(nodeId: string, value: string | undefined): QualityCheck[] {
   const lines = (value ?? '')
     .split(/\r?\n/u)
@@ -225,11 +225,11 @@ export function parseChecks(nodeId: string, value: string | undefined): QualityC
   return lines.map((line) => parseLine(nodeId, line));
 }
 
-/** Colonnes citées par les contrôles (le moteur les exige dans le schéma propagé). */
+/** Columns cited by the checks (the engine requires them in the propagated schema). */
 export const citedColumns = (checks: QualityCheck[]): string[] =>
   checks.flatMap((check) => (check.column ? [check.column] : (check.columns ?? [])));
 
-/** Un texte entre apostrophes, ou guillemets s'il en contient ; `undefined` s'il porte les deux. */
+/** A text between apostrophes, or double quotes if it contains any; `undefined` if it carries both. */
 function quote(value: string): string | undefined {
   if (!value.includes("'")) return `'${value}'`;
   if (!value.includes('"')) return `"${value}"`;
@@ -246,9 +246,9 @@ const formatValue = (value: unknown): string | undefined =>
         : undefined;
 
 /**
- * L'inverse : `checks` du moteur → le texte du nœud. `undefined` si un contrôle ne s'écrit pas
- * dans cette syntaxe (champ inconnu, motif qui porte apostrophe ET guillemet…) : l'import le
- * refuse en le nommant plutôt que d'ouvrir un contrôle faux.
+ * The inverse: the engine's `checks` → the node text. `undefined` if a check cannot be written
+ * in this syntax (unknown field, pattern carrying both apostrophe AND double quote…): the import
+ * rejects it naming it rather than opening a wrong check.
  */
 export function formatChecks(checks: unknown): string | undefined {
   if (!Array.isArray(checks) || checks.length === 0) return undefined;

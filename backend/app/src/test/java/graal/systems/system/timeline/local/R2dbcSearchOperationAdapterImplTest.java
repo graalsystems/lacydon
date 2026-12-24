@@ -14,11 +14,11 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** La requête de recherche ne contient jamais le terme : il est réduit, puis lié (ADR 0043). */
+/** The search query never contains the term: it is reduced, then bound (ADR 0043). */
 class R2dbcSearchOperationAdapterImplTest {
 
     @Test
-    @DisplayName("tsquery : des préfixes de mots, en minuscules, tous exigés ; rien de cherchable → vide")
+    @DisplayName("tsquery: word prefixes, lowercased, all required; nothing searchable → empty")
     void tsqueryKeepsOnlyWords() {
         assertThat(R2dbcSearchOperationAdapterImpl.tsquery("Prévisions  ventes-2026")).isEqualTo("prévisions:* & ventes:* & 2026:*");
         assertThat(R2dbcSearchOperationAdapterImpl.tsquery("a' or '1'='1 & !b:*")).isEqualTo("a:* & or:* & 1:* & 1:* & b:*");
@@ -27,13 +27,13 @@ class R2dbcSearchOperationAdapterImplTest {
     }
 
     @Test
-    @DisplayName("motif ILIKE : %, _ et \\ échappés")
+    @DisplayName("ILIKE pattern: %, _ and \\ escaped")
     void patternEscapesMetacharacters() {
         assertThat(R2dbcSearchOperationAdapterImpl.pattern(" 50%_a\\b ")).isEqualTo("%50\\%\\_a\\\\b%");
     }
 
     @Test
-    @DisplayName("la requête ne lit aucune table sensible, et chaque branche est cloisonnée au locataire")
+    @DisplayName("the query reads no sensitive table, and each branch is isolated to the tenant")
     void noSensitiveTable() {
         String sql = R2dbcSearchOperationAdapterImpl.SQL;
         assertThat(sql).doesNotContain("secret", "identity", "\"user\"", "s_iam");

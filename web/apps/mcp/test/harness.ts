@@ -14,7 +14,7 @@ import {
   FAKE_TENANT,
 } from '../src/testing/fake-api.ts';
 
-/** Banc d'essai : MSW intercepte le faux graal-api, un client MCP réel parle au serveur en mémoire. */
+/** Test bench: MSW intercepts the fake graal-api, a real MCP client talks to the in-memory server. */
 
 export const msw = setupServer(...fakeHandlers());
 
@@ -36,7 +36,7 @@ export function testConfig(overrides: Partial<NodeJS.ProcessEnv> = {}): ServerCo
 
 export type Harness = {
   client: Client;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- les résultats d'outils sont du JSON libre, assertés sur place
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tool results are free-form JSON, asserted in place
   call: (name: string, args?: Record<string, unknown>) => Promise<{ payload: any; isError: boolean }>;
   close: () => Promise<void>;
 };

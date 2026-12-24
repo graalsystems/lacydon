@@ -23,7 +23,10 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.JsonNode;
 
-/** {@code POST /projects/{project_id}/imports/ranger} (ADR 0105, lot H9) : 200 et les propositions, rien d'écrit. */
+/**
+ * {@code POST /projects/{project_id}/imports/ranger} (ADR 0105, lot H9): 200 and the proposals, nothing
+ * written.
+ */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class RangerImportHandler {

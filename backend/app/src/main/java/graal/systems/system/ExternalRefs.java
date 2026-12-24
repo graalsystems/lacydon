@@ -12,14 +12,15 @@ package graal.systems.system;
 import java.util.Optional;
 
 /**
- * La <strong>référence externe</strong> d'un run : une chaîne LIBRE, posée par l'appelant au lancement
- * ({@code external_ref} de {@code POST /jobs/{jobId}/runs}) pour retrouver son run (identifiant de sa demande, d'un
- * élément de travail…). La plateforme ne l'interprète pas : elle la range, la rend avec le run, la filtre
- * ({@code ?external_ref=}) et l'écrit dans la ligne d'audit de la création. Jamais modifiée ensuite.
+ * The <strong>external reference</strong> of a run: a FREE string, set by the caller at launch
+ * ({@code external_ref} of {@code POST /jobs/{jobId}/runs}) to find their run again (identifier of their
+ * request, of a
+ * work item…). The platform does not interpret it: it stores it, returns it with the run, filters on it
+ * ({@code ?external_ref=}) and writes it into the audit line of the creation. Never modified afterwards.
  *
- * <p>Bornée à {@value #MAX_LENGTH} caractères, sans caractère de contrôle (un saut de ligne dans un journal ou un
- * CSV fausse la lecture) ; l'espace est permis, la chaîne vide ne l'est pas. Ce n'est PAS un secret : elle est
- * lisible par tout lecteur du run et du journal d'audit.</p>
+ * <p>Bounded to {@value #MAX_LENGTH} characters, without control characters (a line break in a log or a
+ * CSV distorts the reading); space is allowed, the empty string is not. It is NOT a secret: it is
+ * readable by any reader of the run and of the audit log.</p>
  */
 public final class ExternalRefs {
 
@@ -28,7 +29,7 @@ public final class ExternalRefs {
     private ExternalRefs() {
     }
 
-    /** La référence si elle est valable, sinon 400 {@code EXTERNAL_REF_INVALID}. {@code null} reste {@code null}. */
+    /** The reference if it is valid, otherwise 400 {@code EXTERNAL_REF_INVALID}. {@code null} stays {@code null}. */
     public static String check(String value) {
         if (value == null) {
             return null;
@@ -40,7 +41,7 @@ public final class ExternalRefs {
         return value;
     }
 
-    /** Le filtre {@code ?external_ref=} : absent ou vide = pas de filtre ; sinon les mêmes règles que l'écriture. */
+    /** The {@code ?external_ref=} filter: absent or empty = no filter; otherwise the same rules as on write. */
     public static Optional<String> filter(Optional<String> queryParam) {
         return queryParam.filter(v -> !v.isEmpty()).map(ExternalRefs::check);
     }

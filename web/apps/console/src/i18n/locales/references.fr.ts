@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Références entre objets (2026-11-04) : `features/references/`. Le nom de chaque sorte sert à
- * l'infobulle et au libellé accessible d'une référence non résolue.
+ * References between objects (2026-11-04): `features/references/`. The name of each kind is used for
+ * the tooltip and the accessible label of an unresolved reference.
  */
 export const referencesFr = {
   copied: 'Identifiant copié',

@@ -6,20 +6,21 @@
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.21-edge-revue.xml">
 
     <!--
-    Revue sécurité de l'edge (2026-10-19). ADDITIF : deux colonnes nullables (ou à défaut), deux index.
+    Edge security review (2026-10-19). ADDITIVE: two columns, nullable (or with a default), two indexes.
 
-      run.finished_at             le moment où la FIN du run a été prise en compte (événement complete,
-                                  failed ou killed) : posée par UNE instruction conditionnelle
-                                  (JobRepositoryAdapter.transitionRun), elle rend les effets de fin
-                                  (résultats, usage, notifications, déclencheurs) uniques — un device qui
-                                  rejoue sa fin, ou deux répliques, n'en relancent aucun. Les runs déjà
-                                  terminaux sont marqués finis à la migration (leurs effets ont eu lieu).
-      device_run_log.received_at  l'heure PLATEFORME de réception d'une ligne : la rétention s'y applique
-                                  (l'heure `at` vient du device)
-      edge_broker_nonce           les nonces des jetons broker déjà présentés (protocole v1 §5) : un jeton ne
-                                  sert qu'à UN CONNECT (RabbitMQ appelle /user deux fois par CONNECT : deux
-                                  présentations dans les 30 s, jamais plus) ; purgés après leur échéance
-    Rollback : supprimer les colonnes, les index et la table.
+      run.finished_at             the moment the END of the run was taken into account (complete,
+                                  failed or killed event): set by ONE conditional statement
+                                  (JobRepositoryAdapter.transitionRun), it makes the end effects
+                                  (results, usage, notifications, triggers) unique — a device that
+                                  replays its end, or two replicas, relaunch none of them. Runs already
+                                  terminal are marked finished at migration time (their effects have
+                                  happened).
+      device_run_log.received_at  the PLATFORM time a line was received: retention applies to it
+                                  (the `at` time comes from the device)
+      edge_broker_nonce           the nonces of broker tokens already presented (protocol v1 §5): a token only
+                                  serves for ONE CONNECT (RabbitMQ calls /user twice per CONNECT: two
+                                  presentations within 30 s, never more); purged after their expiry
+    Rollback: drop the columns, indexes and table.
     -->
     <changeSet author="graal" id="updates-1.21-edge-revue-1-run-finished-at">
         <preConditions onFail="MARK_RAN">

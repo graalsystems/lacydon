@@ -23,14 +23,14 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code POST /projects/{project_id}/imports/oozie} (ADR 0105, lot H5) dans le vrai contexte : essai à blanc (rien
- * d'écrit), application (jobs puis workflow, tâches référencées par id), réimport idempotent (mêmes objets), XML hostile
- * refusé en 400, droit d'écrire le projet exigé avant la lecture du corps.
+ * {@code POST /projects/{project_id}/imports/oozie} (ADR 0105, lot H5) in the real context: dry run (nothing
+ * written), apply (jobs then workflow, tasks referenced by id), idempotent reimport (same objects), hostile XML
+ * refused with 400, permission to write the project required before reading the body.
  */
 class OozieImportContextTest extends FullContextTest {
 
     static final String TENANT_A = FullContext.TENANT_A;
-    static final String PROJECT = "c7-projet-a";
+    static final String PROJECT = "c7-project-a";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final String prefix = "oz-" + UUID.randomUUID().toString().substring(0, 8);
@@ -73,7 +73,7 @@ class OozieImportContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("essai à blanc : 200, rapport (2 jobs prévus, pig non traduit), rien d'écrit ; puis application 201 et réimport 200 idempotent")
+    @DisplayName("dry run: 200, report (2 jobs expected, pig not translated), nothing written; then apply 201 and idempotent reimport 200")
     void dryRunApplyReimport() {
         EntityExchangeResult<String> dry = post(owner(), body(true));
         assertThat(dry.getStatus().value()).as(dry.getResponseBody()).isEqualTo(200);
@@ -101,13 +101,13 @@ class OozieImportContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("XML hostile (DOCTYPE, XXE) : 400 nommé, rien d'écrit ; sans droit sur le projet : refusé avant la lecture du corps")
+    @DisplayName("hostile XML (DOCTYPE, XXE): explicit 400, nothing written; without permission on the project: refused before the body is read")
     void hostileAndRights() {
         EntityExchangeResult<String> xxe = post(owner(), "{\"workflow_xml\":\"<!DOCTYPE w [<!ENTITY x SYSTEM \\\"file:///etc/passwd\\\">]><workflow-app>&x;</workflow-app>\",\"dry_run\":false,\"instance_type\":\"oz-s\"}");
         assertThat(xxe.getStatus().value()).as(xxe.getResponseBody()).isEqualTo(400);
         assertThat(xxe.getResponseBody()).contains("INVALID_DEFINITION").doesNotContain("root:");
 
-        EntityExchangeResult<String> stranger = post(FullContext.userToken(FullContext.REALM_A, "sub-c"), "{pas du json");
+        EntityExchangeResult<String> stranger = post(FullContext.userToken(FullContext.REALM_A, "sub-c"), "{not json");
         assertThat(stranger.getStatus().value()).as(stranger.getResponseBody()).isIn(403, 404);
     }
 }

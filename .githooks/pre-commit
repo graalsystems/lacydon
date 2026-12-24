@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Gate anti-secrets : aucun commit ne passe si gitleaks trouve quelque chose dans le diff indexé.
-# Ne jamais contourner (--no-verify est bloqué côté Claude par .claude/hooks/protect-infra.sh).
+# Anti-secret gate: no commit goes through if gitleaks finds anything in the staged diff.
+# Never bypass it (--no-verify is blocked on the Claude side by .claude/hooks/protect-infra.sh).
 set -euo pipefail
 
 if ! command -v gitleaks >/dev/null 2>&1; then
-  echo "pre-commit: gitleaks introuvable (installer dans ~/.local/bin). Commit refusé." >&2
+  echo "pre-commit: gitleaks not found (install it in ~/.local/bin). Commit refused." >&2
   exit 1
 fi
 

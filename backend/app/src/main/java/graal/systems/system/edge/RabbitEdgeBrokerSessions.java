@@ -15,7 +15,10 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
-/** {@link EdgeBrokerSessions} par l'AMQP de graal-api ({@code queue.delete}, idempotent : une file absente n'est pas une erreur). */
+/**
+ * {@link EdgeBrokerSessions} through graal-api's AMQP ({@code queue.delete}, idempotent: an absent queue is not
+ * an error).
+ */
 @Slf4j
 public class RabbitEdgeBrokerSessions implements EdgeBrokerSessions {
 
@@ -30,6 +33,6 @@ public class RabbitEdgeBrokerSessions implements EdgeBrokerSessions {
         return Flux.fromIterable(EdgeBrokerSessions.sessionQueues(deviceId))
                 .concatMap(queue -> Mono.fromCallable(() -> this.admin.deleteQueue(queue)).subscribeOn(Schedulers.boundedElastic()))
                 .then()
-                .doOnSuccess(v -> log.info("Edge : files de session MQTT du device {} supprimées — sa connexion au broker est coupée", deviceId));
+                .doOnSuccess(v -> log.info("Edge: MQTT session queues of device {} deleted — its broker connection is cut", deviceId));
     }
 }

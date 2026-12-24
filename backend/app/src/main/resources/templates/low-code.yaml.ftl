@@ -13,10 +13,10 @@
 - name: "low-code"
   <@indent count=2><@securitycontext.containerSecurityContext/></@indent>
   image: "${lowcodeImage}"
-  <#-- SEC-5 (2026-10-06) : le script ci-dessous est FIXE. Toute valeur variable (identifiants, URL, mode
-       low-code) arrive par l'environnement, échappée pour YAML par `?json_string`, et le script ne
-       la lit que par "$VARIABLE" entre guillemets : rien de ce qui vient du job n'est écrit dans le
-       heredoc, donc rien ne peut le fermer (ligne `EOF`) ni y être interprété. -->
+  <#-- SEC-5 (2026-10-06): the script below is FIXED. Every variable value (credentials, URL, low-code
+       mode) comes through the environment, escaped for YAML by `?json_string`, and the script only
+       reads it through a quoted "$VARIABLE": nothing coming from the job is written into the
+       heredoc, so nothing can close it (`EOF` line) or be interpreted in it. -->
   env:
     - name: GRAAL_TENANT_ID
       value: "${tenant.id?json_string}"
@@ -33,7 +33,8 @@
     - name: GRAAL_LOWCODE_MODE
       value: "${(job.metadata.any()['mode']!"")?json_string}"
 <#if runCredentialsSecret?? && identity??>
-  <#-- R0.3 : l'identité vient du Secret du run, jamais de la spec du pod (args lisibles par `kubectl get pod -o yaml`). -->
+  <#-- R0.3: the identity comes from the run's Secret, never from the pod spec (args readable through `kubectl get
+    pod -o yaml`). -->
     - name: GRAAL_IDENTITY_ID
       valueFrom: { secretKeyRef: { name: "${runCredentialsSecret}", key: GRAAL_IDENTITY_ID } }
     - name: GRAAL_IDENTITY_SECRET
@@ -44,8 +45,8 @@
     - "-c"
     - |
       /bin/sh <<'EOF'
-      # Ni trace du shell ni curl verbeux (R0.3) : ils écrivaient le secret de l'identité et le jeton
-      # dans les logs du pod.
+      # No shell trace and no verbose curl (R0.3): they wrote the identity secret and the token
+      # into the pod logs.
       set -e
       set -o errexit
 
@@ -55,18 +56,18 @@
       curl -o response.json -sS --location --request POST --user-agent "$USER_AGENT" "$GRAAL_TOKEN_URL" -H "Content-Type=x-www-form-urlencoded" --header "Authorization: Basic $BEARER" -d "grant_type=client_credentials"
       export TOKEN=$(cat response.json | jq -r -c '.access_token')
 
-      # Correctif du 2026-09-29 : le DAG (sa DÉFINITION) n'est plus dans ce pod. Il était
-      # collé ici (heredoc), donc lisible par `kubectl get pod -o yaml`, clés S3 comprises. Le pod
-      # n'envoie que la référence de son run ; graal-api relit la définition stockée dans le job et
-      # ne rend le code qu'à l'identité de ce job.
+      # Fix of 2026-09-29: the DAG (its DEFINITION) is no longer in this pod. It was
+      # pasted here (heredoc), therefore readable through `kubectl get pod -o yaml`, S3 keys included. The pod
+      # only sends the reference of its run; graal-api rereads the DAG stored in the job and
+      # only returns the code to the identity of that job.
       curl -XPOST --form "job_id=$GRAAL_JOB_ID" --form "run_id=$GRAAL_RUN_ID" --user-agent "$USER_AGENT" -sS -H "Authorization:Bearer $TOKEN" -H "X-Tenant:$GRAAL_TENANT_ID" "$GRAAL_API_URL/api/v1/code?download&source=etl&destination=$GRAAL_LOWCODE_MODE" --output /workspace/etl_code_archive.zip -S -f
 
       # Uncompress archive
       unzip /workspace/etl_code_archive.zip -d /workspace/
 
-      <#-- Pas de changement de mode : les fichiers sont écrits par le même uid que le conteneur du job,
-           et /workspace (emptyDir) n'appartient pas à ce uid : le changement y échoue (« Operation not
-           permitted », run k3d du 2026-09-29), comme l'option longue recursive sous BusyBox avant lui. -->
+      <#-- No mode change: the files are written by the same uid as the job container,
+           and /workspace (emptyDir) does not belong to that uid: the change fails there ("Operation not
+           permitted", k3d run of 2026-09-29), as did the long recursive option under BusyBox before it. -->
       echo "- Low code:"
       ls -allR /workspace/
 
@@ -76,10 +77,10 @@
   volumeMounts:
     - name: workspace-volume
       mountPath: /workspace
-<#-- Lot L04 (2026-10-10, dette 54 fermée) : le code JVM généré (java, flink) est COMPILÉ dans le pod, sans
-     Maven ni réseau. Le javac est celui de l'image spark (JDK 17, la seule image de runtime-images/ qui en
-     porte un) ; le classpath : /opt/spark/jars pour java, les jars de l'image flink (copiés par un
-     init-container) pour flink. Script FIXE ; les chemins arrivent par l'environnement. pom.xml n'est pas lu. -->
+<#-- Lot L04 (2026-10-10, debt 54 closed): the generated JVM code (java, flink) is COMPILED in the pod, without
+     Maven or network. The javac is that of the spark image (JDK 17, the only image of runtime-images/ that
+     ships one); the classpath: /opt/spark/jars for java, the jars of the flink image (copied by an
+     init container) for flink. FIXED script; the paths come through the environment. pom.xml is not read. -->
 <#if lowcodeBuild??>
 <#if lowcodeBuild.flinkImage??>
 - name: "low-code-flink-lib"

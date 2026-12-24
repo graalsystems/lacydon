@@ -28,10 +28,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Rebinding DNS (revue sécurité du 2026-10-24, point 2) : le client d'une cible NON FIABLE rejoue la
- * politique d'adresse à sa construction et se connecte à l'adresse validée, épinglée dans le résolveur de
- * SON Vert.x — un DNS qui change de réponse ensuite ne le déplace plus ; le nom vérifié par TLS reste celui
- * de l'URL. Faux DNS : aucune requête réseau.
+ * DNS rebinding (security review of 2026-10-24, item 2): the client of an UNTRUSTED target replays the
+ * address policy at construction and connects to the validated address, pinned in the resolver of
+ * ITS Vert.x — a DNS that changes its answer afterwards no longer moves it; the name verified by TLS remains
+ * that of the URL. Fake DNS: no network request.
  */
 class KubeconfigServerPinTest {
 
@@ -46,7 +46,7 @@ class KubeconfigServerPinTest {
     private final KubeconfigServerPolicy policy = new KubeconfigServerPolicy("https://rebind.example:443", KubeconfigServerPinTest::resolve);
 
     @Test
-    @DisplayName("pin : apiserver public -> son adresse ; interne hors liste -> refus ; liste blanche -> épinglée ; http ou inconnu -> refus")
+    @DisplayName("pin: public apiserver -> its address; internal outside the list -> refusal; allow list -> pinned; http or unknown -> refusal")
     void pinReplaysThePolicy() {
         KubeconfigServerPolicy.Pin pin = this.policy.pin("https://api.cluster.example:6443");
         assertThat(pin.host()).isEqualTo("api.cluster.example");
@@ -55,13 +55,13 @@ class KubeconfigServerPinTest {
 
         KubeconfigServerPolicy closed = new KubeconfigServerPolicy("", KubeconfigServerPinTest::resolve);
         assertThatThrownBy(() -> closed.pin("https://rebind.example:443")).isInstanceOf(KubeconfigServerPolicy.RefusedServerException.class);
-        assertThat(this.policy.pin("https://rebind.example:443/").address().getHostAddress()).as("URL de la liste blanche").isEqualTo("10.43.0.5");
+        assertThat(this.policy.pin("https://rebind.example:443/").address().getHostAddress()).as("allow-listed URL").isEqualTo("10.43.0.5");
         assertThatThrownBy(() -> closed.pin("http://api.cluster.example:6443")).isInstanceOf(KubeconfigServerPolicy.RefusedServerException.class);
-        assertThatThrownBy(() -> closed.pin("https://inconnu.example:6443")).isInstanceOf(KubeconfigServerPolicy.RefusedServerException.class);
+        assertThatThrownBy(() -> closed.pin("https://unknown.example:6443")).isInstanceOf(KubeconfigServerPolicy.RefusedServerException.class);
     }
 
     @Test
-    @DisplayName("le Vert.x épinglé envoie le nom de l'apiserver à l'adresse validée, sans DNS (nom inexistant joint quand même)")
+    @DisplayName("the pinned Vert.x sends the apiserver name to the validated address, without DNS (a nonexistent name is reached anyway)")
     void thePinnedVertxConnectsToTheValidatedAddress() {
         KubernetesMockServer server = new KubernetesMockServer(false);
         server.init();
@@ -72,9 +72,9 @@ class KubeconfigServerPinTest {
                     .andReturn(200, new ConfigMapBuilder().withNewMetadata().withName("joint").withNamespace("ns").endMetadata().build()).always();
             int port = direct.getMasterUrl().getPort();
             vertx = DefaultKubernetesClientFactory.pinnedVertx(
-                    new KubeconfigServerPolicy.Pin("apiserver.inexistant.invalid", InetAddress.getLoopbackAddress()));
+                    new KubeconfigServerPolicy.Pin("apiserver.missing.invalid", InetAddress.getLoopbackAddress()));
             client = new KubernetesClientBuilder().withHttpClientFactory(new Vertx5HttpClientFactory(vertx))
-                    .withConfig(new ConfigBuilder().withMasterUrl("http://apiserver.inexistant.invalid:" + port)
+                    .withConfig(new ConfigBuilder().withMasterUrl("http://apiserver.missing.invalid:" + port)
                             .withRequestRetryBackoffLimit(0).build())
                     .build();
 
@@ -91,7 +91,7 @@ class KubeconfigServerPinTest {
     }
 
     @Test
-    @DisplayName("fabrique : la cible NON FIABLE dont le nom résout désormais vers une adresse interne n'obtient pas de client ; la même, de confiance, si")
+    @DisplayName("factory: the UNTRUSTED target whose name now resolves to an internal address gets no client; the same one, trusted, does")
     void theFactoryReplaysThePolicyForAnUntrustedTarget() {
         DefaultKubernetesClientFactory factory = new DefaultKubernetesClientFactory();
         factory.setKubeconfigServerPolicy(new KubeconfigServerPolicy("", KubeconfigServerPinTest::resolve));

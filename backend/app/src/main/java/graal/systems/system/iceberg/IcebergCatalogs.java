@@ -21,12 +21,12 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Le catalogue Iceberg JDBC de la plateforme, vu de graal-api (ADR 0029) : le MÊME que lit Trino
- * (base {@code iceberg}, nom de catalogue {@code graal}, schéma V1), ouvert paresseusement au premier
- * appel. Sans URL JDBC, la façade répond 501 {@code feature_disabled: iceberg}.
+ * The platform's JDBC Iceberg catalog, seen from graal-api (ADR 0029): the SAME one that Trino reads
+ * (database {@code iceberg}, catalog name {@code graal}, V1 schema), opened lazily on the first
+ * call. Without a JDBC URL, the facade answers 501 {@code feature_disabled: iceberg}.
  *
- * <p>Les fichiers de métadonnées (JSON, manifestes) sont lus et écrits par {@code S3FileIO}, avec les
- * clés de l'entrepôt — celles qui ne quittent jamais graal-api : les runs n'obtiennent que des
+ * <p>Metadata files (JSON, manifests) are read and written by {@code S3FileIO}, with the warehouse
+ * keys — those that never leave graal-api: runs only obtain
  * signatures ({@link S3RequestSigner}).</p>
  */
 @Slf4j
@@ -36,7 +36,7 @@ public class IcebergCatalogs {
 
     final IcebergSettings settings;
 
-    /** L'URL de graal-api vue d'un run (préfixe de la façade et du relais). */
+    /** The graal-api URL as seen by a run (prefix of the facade and the relay). */
     public String apiUrl() {
         return this.settings.apiUrl();
     }
@@ -51,7 +51,7 @@ public class IcebergCatalogs {
         return StringUtils.isNotBlank(this.settings.jdbcUrl());
     }
 
-    /** Le catalogue, ouvert au premier appel. Appel BLOQUANT (JDBC) : sur un fil élastique. */
+    /** The catalog, opened on the first call. BLOCKING call (JDBC): on an elastic thread. */
     public JdbcCatalog catalog() {
         if (!enabled()) {
             throw new FeatureDisabledException(FEATURE);
@@ -64,14 +64,14 @@ public class IcebergCatalogs {
                     c = new JdbcCatalog();
                     c.initialize(this.settings.catalogName(), properties());
                     this.catalog = c;
-                    log.info("Catalogue Iceberg JDBC « {} » ouvert, entrepôt {}", this.settings.catalogName(), this.settings.warehouse());
+                    log.info("JDBC Iceberg catalog '{}' opened, warehouse {}", this.settings.catalogName(), this.settings.warehouse());
                 }
             }
         }
         return c;
     }
 
-    /** Le FileIO de l'entrepôt (lecture des manifestes d'un commit, avant de l'accepter). */
+    /** The warehouse FileIO (reads the manifests of a commit, before accepting it). */
     public org.apache.iceberg.io.FileIO io() {
         org.apache.iceberg.io.FileIO f = this.io;
         if (f == null) {
@@ -92,7 +92,7 @@ public class IcebergCatalogs {
         p.put("jdbc.user", this.settings.jdbcUser());
         p.put("jdbc.password", this.settings.jdbcPassword());
         p.put("jdbc.schema-version", "V1");
-        // Les tables du catalogue existent déjà : Trino les a créées (init-container `iceberg-catalog`).
+        // The catalog tables already exist: Trino created them (`iceberg-catalog` init-container).
         p.put("jdbc.init-catalog-tables", "false");
         p.put("warehouse", this.settings.warehouse());
         p.put("io-impl", "org.apache.iceberg.aws.s3.S3FileIO");
@@ -105,18 +105,18 @@ public class IcebergCatalogs {
         return p;
     }
 
-    /** Le bucket de l'entrepôt ({@code s3://<bucket>/…}). */
+    /** The warehouse bucket ({@code s3://<bucket>/…}). */
     String warehouseBucket() {
         return URI.create(this.settings.warehouse()).getHost();
     }
 
-    /** Le préfixe (sans {@code /} initial ni final) de l'entrepôt dans son bucket ; vide si à la racine. */
+    /** The prefix (without leading or trailing {@code /}) of the warehouse in its bucket; empty if at the root. */
     String warehousePrefix() {
         String path = URI.create(this.settings.warehouse()).getPath();
         return StringUtils.strip(path == null ? "" : path, "/");
     }
 
-    /** Pour les tests : un catalogue fourni. */
+    /** For tests: a provided catalog. */
     void use(JdbcCatalog jdbcCatalog) {
         this.catalog = jdbcCatalog;
     }

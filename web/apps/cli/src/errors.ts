@@ -1,31 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Codes de sortie STABLES de la CLI (documentés par `graal --help` et `CLAUDE.md`). Un script qui
- * enchaîne `graal kinit` peut s'y fier : ils ne changent pas de sens d'une version à l'autre.
+ * STABLE exit codes of the CLI (documented by `graal --help` and `CLAUDE.md`). A script that
+ * chains `graal kinit` can rely on them: they do not change meaning from one version to the next.
  */
 export const EXIT = {
   ok: 0,
-  /** Erreur inattendue (bogue, réponse illisible). */
+  /** Unexpected error (bug, unreadable response). */
   error: 1,
-  /** Ligne de commande invalide. */
+  /** Invalid command line. */
   usage: 2,
-  /** Pas de session, session expirée ou jeton refusé (401) : `graal login`. */
+  /** No session, session expired or token refused (401): `graal login`. */
   login: 3,
-  /** graal refuse (400, 403, 404, 409) : rien que la CLI puisse corriger seule. */
+  /** graal refuses (400, 403, 404, 409): nothing the CLI can fix on its own. */
   refused: 4,
-  /** Fonction coupée côté serveur (501 `feature_disabled`). */
+  /** Feature turned off on the server side (501 `feature_disabled`). */
   disabled: 5,
-  /** Kerberos du poste absent ou non pris en charge (MIT ≥ 1.13 avec PKINIT exigé). */
+  /** Kerberos of the workstation absent or not supported (MIT ≥ 1.13 with PKINIT required). */
   kerberos: 6,
-  /** `kinit` (ou `kdestroy`) a échoué. */
+  /** `kinit` (or `kdestroy`) failed. */
   kinit: 7,
-  /** Réseau, délai dépassé, serveur indisponible (5xx hors 501). */
+  /** Network, timeout, server unavailable (5xx other than 501). */
   unavailable: 8,
 } as const;
 
 export type ExitCode = (typeof EXIT)[keyof typeof EXIT];
 
-/** Une erreur destinée à l'utilisateur : un message court, un code de sortie, un indice facultatif. */
+/** An error meant for the user: a short message, an exit code, an optional hint. */
 export class CliError extends Error {
   readonly exitCode: ExitCode;
   readonly hint: string | undefined;

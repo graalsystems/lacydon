@@ -58,9 +58,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Les ponts billing : un test par pont (cinq beans), et ce que la frontiere HTTP imposait —
- * l'emetteur plateforme que {@code SubscriptionManager} exige, le locataire relu, la copie de ce
- * qui est transmis, la boucle d'usages.
+ * The billing bridges: one test per bridge (five beans), and what the HTTP boundary imposed —
+ * the platform issuer that {@code SubscriptionManager} requires, the tenant reread, the copy of what
+ * is transmitted, the usage loop.
  */
 class BillingBridgesTest {
 
@@ -83,7 +83,7 @@ class BillingBridgesTest {
     @BeforeEach
     void before() {
         when(this.tenants.findTenantById("energie-demo")).thenReturn(Mono.just(this.billingTenant).hide());
-        when(this.tenants.findTenantById("inconnu")).thenReturn(Mono.<Tenant>empty().hide());
+        when(this.tenants.findTenantById("unknown")).thenReturn(Mono.<Tenant>empty().hide());
         when(this.instantFactory.now()).thenReturn(NOW);
     }
 
@@ -92,19 +92,19 @@ class BillingBridgesTest {
     }
 
     /**
-     * Le pont est APPELE depuis un fil non bloquant de Reactor, pas seulement souscrit : un
-     * {@code block()} a l'assemblage leverait aussi {@code IllegalStateException}.
+     * The bridge is CALLED from a non-blocking Reactor thread, not only subscribed: a
+     * {@code block()} at assembly would also throw {@code IllegalStateException}.
      */
     private static <T> T call(Supplier<Mono<T>> mono) {
         return Mono.defer(mono).subscribeOn(Schedulers.parallel()).block();
     }
 
     @Test
-    @DisplayName("support : PaymentMethodAdapter, sur une copie, details compris")
+    @DisplayName("support: PaymentMethodAdapter, on a copy, details included")
     void supportPaymentMethodBridge() {
         var bridge = this.bridges.supportPaymentMethodBridge();
         when(this.paymentMethods.createPaymentMethod(eq(this.billingTenant), any())).thenAnswer(i -> {
-            // Ce que PaymentMethodManager fait vraiment : il ecrit dans ce qu'il recoit.
+            // What PaymentMethodManager really does: it writes into what it receives.
             PaymentMethod received = i.getArgument(1);
             received.setId("pm-1");
             ((TrialDetails) received.getDetails()).setExpire(NOW);
@@ -115,19 +115,19 @@ class BillingBridgesTest {
 
         call(() -> bridge.createPaymentMethod(this.tenant, trial));
 
-        assertThat(trial.getId()).as("le moyen de paiement du ticket reste intact").isNull();
-        assertThat(((TrialDetails) trial.getDetails()).getExpire()).as("ses details aussi").isNull();
+        assertThat(trial.getId()).as("the ticket's payment method stays intact").isNull();
+        assertThat(((TrialDetails) trial.getDetails()).getExpire()).as("its details too").isNull();
         assertInternal(1);
 
-        // Le convertisseur de l'adaptateur Feign refusait des details inconnus : refus conserve.
+        // The Feign adapter's converter rejected unknown details: rejection kept.
         assertNamedError(() -> call(() -> bridge.createPaymentMethod(this.tenant, new PaymentMethod())), "UNKNOWN");
-        // Un corps vide : rien a creer, rien de cree.
+        // An empty body: nothing to create, nothing created.
         call(() -> bridge.createPaymentMethod(this.tenant, null));
         verify(this.paymentMethods, times(1)).createPaymentMethod(any(), any());
     }
 
     @Test
-    @DisplayName("support : un essai venu de l'inscription (publique) ne choisit ni « sans limite », ni son échéance, ni son plafond")
+    @DisplayName("support: a trial coming from sign-up (public) chooses neither 'unlimited', nor its end date, nor its cap")
     void signupTrialCarriesNoPrivilegedBound() {
         var bridge = this.bridges.supportPaymentMethodBridge();
         List<TrialDetails> received = new ArrayList<>();
@@ -145,16 +145,17 @@ class BillingBridgesTest {
 
         call(() -> bridge.createPaymentMethod(this.tenant, trial));
 
-        // Le pont agit sous l'identité interne, que billing tient pour la plateforme : il ne doit rien lui transmettre.
+        // The bridge acts under the internal identity, which billing treats as the platform: it must transmit nothing
+        //     to it.
         assertThat(received).hasSize(1);
         assertThat(received.get(0).getUnlimited()).isNull();
         assertThat(received.get(0).getExpire()).isNull();
         assertThat(received.get(0).getAmount()).isNull();
-        assertThat(asked.getUnlimited()).as("le ticket reste intact").isTrue();
+        assertThat(asked.getUnlimited()).as("the ticket stays intact").isTrue();
     }
 
     @Test
-    @DisplayName("support : TenantBillingAdapter, abonnement de l'inscription ; suppression non branchee")
+    @DisplayName("support: TenantBillingAdapter, subscription of the signup; deletion not wired")
     void supportTenantBillingBridge() {
         var bridge = this.bridges.supportTenantBillingBridge();
         when(this.subscriptions.createSubscription(eq(this.billingTenant), any())).thenAnswer(i -> observed(i.getArgument(1)));
@@ -173,20 +174,20 @@ class BillingBridgesTest {
 
         ArgumentCaptor<Subscription> subscription = ArgumentCaptor.forClass(Subscription.class);
         verify(this.subscriptions).createSubscription(eq(this.billingTenant), subscription.capture());
-        // Ville en lettres, site et TVA : le modele d'echange les perdait (ou levait sur la ville).
+        // City in letters, site and VAT: the exchange model lost them (or threw on the city).
         assertThat(subscription.getValue().getCompany()).isEqualTo(company).isNotSameAs(company);
         assertThat(subscription.getValue().getContact()).isEqualTo(contact).isNotSameAs(contact);
         assertThat(subscription.getValue().getId()).isNull();
-        // SubscriptionManager.createSubscription n'accepte que l'emetteur plateforme.
+        // SubscriptionManager.createSubscription only accepts the platform issuer.
         assertInternal(1);
-        // deletePaymentMethod (501 support-payment-method-deletion) est retiree du port le 2026-10-19 : la
-        // suppression est servie par DELETE /paymentmethods/{id} (PaymentMethodManager.deletePaymentMethodById).
+        // deletePaymentMethod (501 support-payment-method-deletion) was removed from the port on 2026-10-19: deletion
+        // is served by DELETE /paymentmethods/{id} (PaymentMethodManager.deletePaymentMethodById).
         assertThat(graal.systems.support.adapter.TenantBillingAdapter.class.getDeclaredMethods())
                 .extracting(java.lang.reflect.Method::getName).containsExactly("createSubscription");
     }
 
     @Test
-    @DisplayName("support : PaymentMethodAdapter, mandat SEPA declare a l'inscription — fournisseur manuel, identite interne, copie")
+    @DisplayName("support: PaymentMethodAdapter, SEPA mandate declared at signup — manual provider, internal identity, copy")
     void supportSepaMandateBridge() {
         var bridge = this.bridges.supportPaymentMethodBridge();
         when(this.paymentMethods.createPaymentMethodUnderNewMandate(eq(this.billingTenant), any(), any())).thenAnswer(i -> {
@@ -205,10 +206,10 @@ class BillingBridgesTest {
         ArgumentCaptor<graal.systems.billing.MandateEvidence> evidence = ArgumentCaptor.forClass(graal.systems.billing.MandateEvidence.class);
         verify(this.paymentMethods).createPaymentMethodUnderNewMandate(eq(this.billingTenant), any(), evidence.capture());
         assertThat(evidence.getValue()).isEqualTo(new graal.systems.billing.MandateEvidence("203.0.113.7", "Mozilla/5.0"));
-        assertThat(declared.getId()).as("le moyen de paiement du ticket reste intact").isNull();
+        assertThat(declared.getId()).as("the ticket's payment method stays intact").isNull();
         assertInternal(1);
 
-        // Autre chose qu'un prelevement SEPA : refuse avant billing.
+        // Anything other than a SEPA direct debit: rejected before billing.
         PaymentMethod trial = new PaymentMethod();
         trial.setDetails(new TrialDetails());
         assertNamedError(() -> call(() -> bridge.declareSepaMandate(this.tenant, trial, null)), "INVALID_PAYMENT_METHOD");
@@ -216,7 +217,7 @@ class BillingBridgesTest {
     }
 
     @Test
-    @DisplayName("system : CostRepositoryAdapter, le total sur dix ans")
+    @DisplayName("system: CostRepositoryAdapter, the total over ten years")
     void systemCostRepositoryBridge() {
         CostStats stats = new CostStats();
         stats.setTotal(Monetary.getDefaultAmountFactory().setCurrency("EUR").setNumber(12.5).create());
@@ -233,7 +234,7 @@ class BillingBridgesTest {
     }
 
     @Test
-    @DisplayName("system : PaymentMethodRepositoryAdapter, vide reste vide, erreur reste erreur")
+    @DisplayName("system: PaymentMethodRepositoryAdapter, empty stays empty, error stays error")
     void systemPaymentMethodRepositoryBridge() {
         var bridge = this.bridges.systemPaymentMethodRepositoryBridge();
         PaymentMethod favorite = new PaymentMethod();
@@ -250,13 +251,13 @@ class BillingBridgesTest {
     }
 
     @Test
-    @DisplayName("system : UsageRepositoryAdapter, un usage, puis un lot un par un, derniere erreur a la fin")
+    @DisplayName("system: UsageRepositoryAdapter, one usage, then a batch one by one, last error at the end")
     void systemUsageRepositoryBridge() {
         var bridge = this.bridges.systemUsageRepositoryBridge();
         when(this.usages.recordUsage(eq(this.billingTenant), any())).thenAnswer(i -> {
             Usage received = i.getArgument(1);
-            if ("casse".equals(received.getProductReference())) {
-                return Mono.error(new IllegalStateException("base indisponible"));
+            if ("broken".equals(received.getProductReference())) {
+                return Mono.error(new IllegalStateException("base unavailable"));
             }
             received.setId("usage-" + received.getProductReference());
             return observed(received);
@@ -265,26 +266,26 @@ class BillingBridgesTest {
         Usage egress = usage("egress");
         Usage created = call(() -> bridge.createUsage(this.tenant, egress));
         assertThat(created.getId()).isEqualTo("usage-egress");
-        assertThat(egress.getId()).as("l'usage de l'appelant reste intact").isNull();
+        assertThat(egress.getId()).as("the caller's usage stays intact").isNull();
 
         List<Usage> batch = call(() -> bridge.createUsages(this.tenant, List.of(usage("a"), usage("b"))));
         assertThat(batch).extracting(Usage::getId).containsExactly("usage-a", "usage-b");
 
-        // Comme la boucle Feign : un echec n'arrete pas les suivants, et l'erreur tombe a la fin.
-        assertThatThrownBy(() -> call(() -> bridge.createUsages(this.tenant, List.of(usage("casse"), usage("c")))))
+        // Like the Feign loop: a failure does not stop the following ones, and the error comes at the end.
+        assertThatThrownBy(() -> call(() -> bridge.createUsages(this.tenant, List.of(usage("broken"), usage("c")))))
                 .isInstanceOf(IllegalStateException.class);
         ArgumentCaptor<Usage> sent = ArgumentCaptor.forClass(Usage.class);
         verify(this.usages, times(5)).recordUsage(eq(this.billingTenant), sent.capture());
-        assertThat(sent.getAllValues()).extracting(Usage::getProductReference).containsExactly("egress", "a", "b", "casse", "c");
+        assertThat(sent.getAllValues()).extracting(Usage::getProductReference).containsExactly("egress", "a", "b", "broken", "c");
         assertInternal(4);
     }
 
     @Test
-    @DisplayName("locataire inconnu de billing : TENANT_NOT_FOUND avant le gestionnaire")
+    @DisplayName("tenant unknown to billing: TENANT_NOT_FOUND before the manager")
     void anUnknownTenantIsRefusedBeforeTheManager() {
-        assertNamedError(() -> call(() -> this.bridges.systemUsageRepositoryBridge().createUsage(tenant("inconnu"), usage("x"))), "TENANT_NOT_FOUND");
+        assertNamedError(() -> call(() -> this.bridges.systemUsageRepositoryBridge().createUsage(tenant("unknown"), usage("x"))), "TENANT_NOT_FOUND");
         verify(this.usages, never()).recordUsage(any(), any());
-        assertThatThrownBy(() -> call(() -> this.bridges.supportTenantBillingBridge().createSubscription(tenant("inconnu"), new SubscriptionDetails())))
+        assertThatThrownBy(() -> call(() -> this.bridges.supportTenantBillingBridge().createSubscription(tenant("unknown"), new SubscriptionDetails())))
                 .isInstanceOf(InternalException.class);
         verify(this.subscriptions, never()).createSubscription(any(), any());
     }

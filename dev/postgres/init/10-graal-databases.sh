@@ -1,9 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# Premier démarrage du volume postgres-data seulement (docker-entrypoint-initdb.d).
-# Crée l'utilisateur applicatif graal + sa base, et la base de Keycloak.
-# Les schémas reprennent ceux du legacy (un schéma par ancien service) ; Liquibase peut aussi
-# les créer lui-même (IF NOT EXISTS des deux côtés). Pour tout rejouer : `docker compose -f dev/compose.yaml down -v`.
+# First startup of the postgres-data volume only (docker-entrypoint-initdb.d).
+# Creates the graal application user + its database, and the Keycloak database.
+# The schemas follow those of the legacy (one schema per former service); Liquibase can also
+# create them itself (IF NOT EXISTS on both sides). To replay everything: `docker compose -f dev/compose.yaml down -v`.
 set -eu
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres \

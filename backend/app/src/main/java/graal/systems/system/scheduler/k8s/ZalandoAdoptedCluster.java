@@ -36,14 +36,15 @@ import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
- * Un cluster Zalando ({@code postgresql.acid.zalan.do}) ADOPTÉ (ADR 0119) : une copie en STANDBY du cluster d'un
- * locataire, créée par graal-api dans le namespace de l'infrastructure, qui rejoue l'archive WAL-G de la source par
- * {@code spec.standby.s3_wal_path}. Jamais un accès à la source : ni réseau vers ses pods, ni objet de son namespace.
+ * A Zalando ({@code postgresql.acid.zalan.do}) cluster ADOPTED (ADR 0119): a STANDBY copy of a tenant's cluster,
+ * created by graal-api in the infrastructure's namespace, which replays the source's WAL-G archive through
+ * {@code spec.standby.s3_wal_path}. Never access to the source: neither network to its pods, nor an object of
+ * its namespace.
  *
- * <p>Pur côté Kubernetes : chaque méthode reçoit un client et un namespace, l'appelant (l'adaptateur) fait le
- * {@code subscribeOn} et la règle d'admission de l'infrastructure. Le nom du cluster est celui de l'entrepôt
- * ({@code dw-<sig40>}) : l'opérateur exige le préfixe {@code <teamId>-}, et son Service maître porte ce même nom, donc
- * l'hôte de l'entrepôt ne change pas.</p>
+ * <p>Pure on the Kubernetes side: each method receives a client and a namespace, the caller (the adapter) does
+ * the {@code subscribeOn} and the infrastructure's admission rule. The cluster name is that of the warehouse
+ * ({@code dw-<sig40>}): the operator requires the {@code <teamId>-} prefix, and its master Service bears that
+ * same name, so the warehouse host does not change.</p>
  */
 final class ZalandoAdoptedCluster {
 
@@ -51,15 +52,15 @@ final class ZalandoAdoptedCluster {
     static final ResourceDefinitionContext CONTEXT = new ResourceDefinitionContext.Builder()
             .withGroup("acid.zalan.do").withVersion("v1").withKind("postgresql").withPlural("postgresqls").withNamespaced(true).build();
 
-    /** Les clés du secret du locataire (JSON), lues par le gestionnaire. */
+    /** The keys of the tenant's secret (JSON), read by the manager. */
     static final String S3_ACCESS_KEY = "s3_access_key";
     static final String S3_SECRET_KEY = "s3_secret_key";
     static final String POSTGRES_PASSWORD = "postgres_password";
     static final String STANDBY_PASSWORD = "standby_password";
 
-    /** Majeure d'un cluster adopté sans {@code source_version} ni majeure lisible dans {@code s3_wal_path} (ADR 0119, PostgreSQL 18). */
+    /** Major version of an adopted cluster with neither {@code source_version} nor one in {@code s3_wal_path} (ADR 0119). */
     static final String DEFAULT_VERSION = "18";
-    /** Spilo range l'archive d'une majeure sous {@code .../wal/<majeure>}. */
+    /** Spilo stores the archive of a major version under {@code .../wal/<major>}. */
     static final Pattern WAL_PATH_VERSION = Pattern.compile("/wal/([0-9]{1,2})/?$");
     static final int STANDBY_INSTANCES = 1;
     static final int PRIMARY_INSTANCES = 2;
@@ -68,44 +69,45 @@ final class ZalandoAdoptedCluster {
     static final Pattern VERSION = Pattern.compile("^(1[0-9]|[0-9])$");
     static final Pattern REGION = Pattern.compile("^[a-z0-9-]{1,32}$");
     /**
-     * Les réglages qu'un hot standby doit avoir au moins égaux à ceux de la source (sinon PostgreSQL refuse de rejouer, ou
-     * Patroni réclame un redémarrage à chaque synchro). Liste fermée : rien d'autre ne passe de la requête au CR.
+     * The settings a hot standby must have at least equal to those of the source (otherwise PostgreSQL refuses to
+     * replay, or Patroni asks for a restart at every sync). Closed list: nothing else goes from the request to the
+     * CR.
      */
     static final java.util.Set<String> PARAMETERS = java.util.Set.of("max_connections", "max_worker_processes", "max_wal_senders",
             "max_prepared_transactions", "max_locks_per_transaction");
     static final Pattern PARAMETER_VALUE = Pattern.compile("^[0-9]{1,6}$");
 
-    /** Au plus ce nombre de namespaces clients (ADR 0119, 2026-12-10). */
+    /** At most this many client namespaces (ADR 0119, 2026-12-10). */
     static final int MAX_CLIENT_NAMESPACES = 5;
     static final Pattern NAMESPACE = Pattern.compile("^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$");
-    /** Suffixe d'environnement du Secret de sauvegarde ({@code <cluster>-walg-<env>}, rôle {@code postgres-walg-bucket}). */
+    /** Environment suffix of the backup Secret ({@code <cluster>-walg-<env>}, role {@code postgres-walg-bucket}). */
     static final Pattern BACKUP_ENV = Pattern.compile("^[a-z0-9]{1,16}$");
-    /** Les clés que le Secret de sauvegarde porte, et les variables de Spilo qu'elles deviennent (mêmes noms). */
+    /** The keys the backup Secret carries, and the Spilo variables they become (same names). */
     static final List<String> BACKUP_KEYS = List.of("WAL_S3_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY");
-    /** Jamais ouverts à la base, sans exception : les namespaces du système (et {@code kube-*}). */
+    /** Never opened to the database, without exception: the system namespaces (and {@code kube-*}). */
     static final java.util.Set<String> FORBIDDEN_CLIENT_NAMESPACES = java.util.Set.of("kube-system", "kube-public", "kube-node-lease", "default");
 
     private ZalandoAdoptedCluster() {
     }
 
-    /** Le secret des clés S3 de l'archive (lues par {@code secretKeyRef} dans le pod). */
+    /** The secret of the archive's S3 keys (read through {@code secretKeyRef} in the pod). */
     static String s3SecretName(String clusterName) {
         return clusterName + "-s3";
     }
 
-    /** Les Secrets que l'opérateur réutilise s'ils existent : {@code <role>.<cluster>.credentials.postgresql.acid.zalan.do}. */
+    /** Secrets the operator reuses if present: {@code <role>.<cluster>.credentials.postgresql.acid.zalan.do}. */
     static String roleSecretName(String role, String clusterName) {
         return role + "." + clusterName + ".credentials.postgresql.acid.zalan.do";
     }
 
-    /** Refuse une option mal formée AVANT tout secret et tout objet ; {@code null} = valide. */
+    /** Refuses a malformed option BEFORE any secret and any object; {@code null} = valid. */
     static String refusal(AdoptOptions adopt) {
         return refusal(adopt, null, null);
     }
 
     /**
-     * {@link #refusal(AdoptOptions)} et, pour {@code client_namespaces}, le namespace de la plateforme et celui des runs du
-     * locataire (jamais ouverts : ils ont leurs propres règles). Nul = non contrôlé.
+     * {@link #refusal(AdoptOptions)} and, for {@code client_namespaces}, the platform namespace and that of the
+     * tenant's runs (never opened: they have their own rules). Null = not checked.
      */
     static String refusal(AdoptOptions adopt, String platformNamespace, String runNamespace) {
         if (adopt == null) {
@@ -153,7 +155,7 @@ final class ZalandoAdoptedCluster {
         return clientNamespacesRefusal(adopt.getClientNamespaces(), platformNamespace, runNamespace);
     }
 
-    /** Les namespaces clients : au plus 5, label DNS-1123, sans doublon, jamais un namespace du système, de la plateforme ou des runs. */
+    /** Client namespaces: at most 5, DNS-1123 label, no duplicates, never a system, platform or runs namespace. */
     static String clientNamespacesRefusal(List<String> namespaces, String platformNamespace, String runNamespace) {
         if (namespaces == null) {
             return null;
@@ -186,7 +188,7 @@ final class ZalandoAdoptedCluster {
         return versionOf(adopt, DEFAULT_VERSION);
     }
 
-    /** La majeure que le chemin d'archive de Spilo porte ({@code .../wal/17}), {@code null} si le chemin n'en porte pas. */
+    /** The major version in Spilo's archive path ({@code .../wal/17}), {@code null} if the path carries none. */
     static String walPathVersion(String s3WalPath) {
         if (s3WalPath == null) {
             return null;
@@ -196,10 +198,12 @@ final class ZalandoAdoptedCluster {
     }
 
     /**
-     * La majeure du cluster. Un standby rejoue l'archive de la source : sa majeure DOIT être celle de la source. Dans
-     * l'ordre : {@code adopt.source_version} si elle est donnée ; sinon celle que porte {@code adopt.s3_wal_path}
-     * ({@code .../wal/17}) ; sinon {@code defaultVersion} (réglage de l'exploitant,
-     * {@code graal.datawarehouse.managed.zalando.default-version}), qui ne vaut donc que pour une archive sans majeure lisible.
+     * The cluster's major version. A standby replays the source's archive: its major version MUST be the source's.
+     * In
+     * order: {@code adopt.source_version} if given; otherwise the one {@code adopt.s3_wal_path} carries
+     * ({@code .../wal/17}); otherwise {@code defaultVersion} (operator setting,
+     * {@code graal.datawarehouse.managed.zalando.default-version}), which therefore only applies to an archive
+     * without a readable major version.
      */
     static String versionOf(AdoptOptions adopt, String defaultVersion) {
         if (adopt.getSourceVersion() != null && !adopt.getSourceVersion().isBlank()) {
@@ -212,23 +216,23 @@ final class ZalandoAdoptedCluster {
         return defaultVersion == null || defaultVersion.isBlank() ? DEFAULT_VERSION : defaultVersion.trim();
     }
 
-    /** Le CR : un standby de l'archive, jamais un {@code clone} ni un accès à la source. Aucune valeur secrète. */
+    /** The CR: a standby of the archive, never a {@code clone} or access to the source. No secret value. */
     static Map<String, Object> clusterSpec(String name, String namespace, Map<String, String> labels, AdoptOptions adopt, String cpu,
                                            long memoryMi, String storageSize, String storageClass) {
         return clusterSpec(name, namespace, labels, adopt, cpu, memoryMi, storageSize, storageClass, null);
     }
 
     /**
-     * {@code dockerImage} : l'image Spilo du cluster (celle de la source, depuis le registre de l'exploitant). Vide :
-     * celle de l'opérateur, refusée par une admission qui n'admet que le registre de la plateforme (mesuré sur dev le
-     * 2026-11-15 : {@code tenant-guardrails} refuse {@code ghcr.io/zalando/spilo-17}, CR en CreateFailed).
+     * {@code dockerImage}: the cluster's Spilo image (that of the source, from the operator's registry). Empty:
+     * the operator's one, refused by an admission that only allows the platform's registry (measured on dev on
+     * 2026-11-15: {@code tenant-guardrails} refuses {@code ghcr.io/zalando/spilo-17}, CR in CreateFailed).
      */
     static Map<String, Object> clusterSpec(String name, String namespace, Map<String, String> labels, AdoptOptions adopt, String cpu,
                                            long memoryMi, String storageSize, String storageClass, String dockerImage) {
         return clusterSpec(name, namespace, labels, adopt, cpu, memoryMi, storageSize, storageClass, dockerImage, DEFAULT_VERSION);
     }
 
-    /** {@code defaultVersion} : la majeure quand {@code adopt.source_version} est absente (voir {@link #versionOf(AdoptOptions, String)}). */
+    /** {@code defaultVersion}: used without {@code adopt.source_version} (see {@link #versionOf(AdoptOptions, String)}). */
     static Map<String, Object> clusterSpec(String name, String namespace, Map<String, String> labels, AdoptOptions adopt, String cpu,
                                            long memoryMi, String storageSize, String storageClass, String dockerImage,
                                            String defaultVersion) {
@@ -287,9 +291,9 @@ final class ZalandoAdoptedCluster {
     }
 
     /**
-     * L'identité S3 PROPRE au cluster, pour l'archivage de ses WAL et ses sauvegardes : sans elle, la configuration de
-     * l'opérateur ne donne qu'un bucket sans clés et {@code wal-push} échoue (ADR 0119, mesuré le 2026-12-11). Vide si
-     * aucun Secret n'est désigné.
+     * The S3 identity SPECIFIC to the cluster, for archiving its WALs and for its backups: without it, the
+     * operator's configuration only gives a bucket without keys and {@code wal-push} fails (ADR 0119, measured on
+     * 2026-12-11). Empty if no Secret is designated.
      */
     static List<Map<String, Object>> backupEnv(String backupSecret) {
         List<Map<String, Object>> env = new ArrayList<>();
@@ -301,7 +305,7 @@ final class ZalandoAdoptedCluster {
         return env;
     }
 
-    /** Le Secret de sauvegarde ne peut être que {@code <cluster>-walg-<env>} : jamais celui d'un autre cluster du namespace. */
+    /** The backup Secret can only be {@code <cluster>-walg-<env>}: never that of another cluster of the namespace. */
     static String backupSecretRefusal(String name, String backupSecret) {
         if (backupSecret == null || backupSecret.isBlank()) {
             return null;
@@ -315,9 +319,9 @@ final class ZalandoAdoptedCluster {
     }
 
     /**
-     * Pose (ou retire, {@code backupSecret} vide) l'identité S3 de sauvegarde dans le CR. Le Secret doit EXISTER : un
-     * {@code secretKeyRef} absent laisserait les pods redémarrés en {@code CreateContainerConfigError}. L'opérateur
-     * redémarre les pods (bascule Patroni) pour appliquer l'environnement.
+     * Sets (or removes, {@code backupSecret} empty) the backup S3 identity in the CR. The Secret must EXIST: a
+     * missing {@code secretKeyRef} would leave the restarted pods in {@code CreateContainerConfigError}. The
+     * operator restarts the pods (Patroni switchover) to apply the environment.
      */
     static void setBackup(KubernetesClient client, String namespace, String name, String backupSecret) {
         String refused = backupSecretRefusal(name, backupSecret);
@@ -358,7 +362,7 @@ final class ZalandoAdoptedCluster {
                 .withType("Opaque").withData(data).build();
     }
 
-    /** Les Secrets que le cluster lit : les clés S3 et les mots de passe de la source ({@code postgres}, {@code standby}). */
+    /** The Secrets the cluster reads: the S3 keys and the source's passwords ({@code postgres}, {@code standby}). */
     static List<Secret> secrets(String name, String namespace, Map<String, String> labels, Map<String, String> credentials) {
         return List.of(
                 secret(s3SecretName(name), namespace, labels, Map.of(
@@ -370,9 +374,10 @@ final class ZalandoAdoptedCluster {
     }
 
     /**
-     * L'entrée du cluster, sur le seul port de la base (5432) : les pods de graal-api, les runs du locataire, les pods du
-     * locataire qui portent l'étiquette d'adhésion de CET entrepôt ; et sur 5432 et 8008 les pods du cluster entre eux et
-     * l'opérateur. Plus, sur 5432 seulement, TOUS les pods de chaque namespace de {@code clientNamespaces} (jamais 8008). AUCUNE règle de sortie n'est posée : un standby joint S3, le DNS et l'API Kubernetes (Patroni).
+     * The cluster's ingress, on the database port only (5432): the graal-api pods, the tenant's runs, the tenant's
+     * pods that carry the membership label of THIS warehouse; and on 5432 and 8008 the cluster's pods among
+     * themselves and the operator. Plus, on 5432 only, ALL the pods of each namespace of {@code clientNamespaces}
+     * (never 8008). NO egress rule is set: a standby reaches S3, DNS and the Kubernetes API (Patroni).
      */
     static NetworkPolicy networkPolicy(String name, String namespace, Map<String, String> labels, Tenant tenant, String platformNamespace,
                                        Map<String, String> platformApiLabels, String runNamespace, String operatorNamespace) {
@@ -422,11 +427,12 @@ final class ZalandoAdoptedCluster {
     }
 
     /**
-     * Réécrit la politique réseau d'un cluster déjà adopté : le cluster, lui, n'est pas touché. Suppression puis création,
-     * et non `update` : le Role de graal n'accorde que get/list/watch/create/delete sur les NetworkPolicy
-     * (`deploy/install/graal-run-rbac.yaml`, et le Role du paved road) — mesuré sur dev le 2026-12-10, un `update` rendait
-     * 403. Entre les deux appels, le namespace reste sous sa politique par défaut (default-deny) : la fenêtre FERME, elle
-     * n'ouvre rien.
+     * Rewrites the network policy of an already adopted cluster: the cluster itself is not touched. Deletion then
+     * creation, and not `update`: graal's Role only grants get/list/watch/create/delete on NetworkPolicies
+     * (`deploy/install/graal-run-rbac.yaml`, and the paved road Role) — measured on dev on 2026-12-10, an `update`
+     * returned
+     * 403. Between the two calls, the namespace stays under its default policy (default-deny): the window CLOSES, it
+     * opens nothing.
      */
     static void replaceNetworkPolicy(KubernetesClient client, String namespace, NetworkPolicy policy) {
         var policies = client.network().v1().networkPolicies().inNamespace(namespace);
@@ -435,7 +441,7 @@ final class ZalandoAdoptedCluster {
         policies.resource(policy).create();
     }
 
-    /** Secrets d'abord (le pod les lit), puis le CR, puis la politique réseau ; un échec retire ce qui a été créé. */
+    /** Secrets first (the pod reads them), then the CR, then the network policy; a failure removes what was created. */
     static void create(KubernetesClient client, String namespace, String name, Map<String, Object> cr, List<Secret> secrets, NetworkPolicy policy) {
         try {
             client.network().v1().networkPolicies().inNamespace(namespace).resource(policy).create();
@@ -448,7 +454,7 @@ final class ZalandoAdoptedCluster {
             try {
                 remove(client, namespace, name, true);
             } catch (RuntimeException cleanup) {
-                // le ménage est un filet : l'erreur d'origine est la seule rendue
+                // the cleanup is a safety net: the original error is the only one returned
             }
             throw e;
         }
@@ -464,7 +470,7 @@ final class ZalandoAdoptedCluster {
         return cr != null && specOf(cr).get("standby") != null;
     }
 
-    /** Le nombre d'instances voulu : 0 arrêté, 1 pendant le standby, 2 une fois promu. */
+    /** The desired number of instances: 0 stopped, 1 during standby, 2 once promoted. */
     static void scale(KubernetesClient client, String namespace, String name, boolean running) {
         edit(client, namespace, name, cr -> {
             Map<String, Object> spec = specOf(cr);
@@ -473,7 +479,7 @@ final class ZalandoAdoptedCluster {
         });
     }
 
-    /** Retirer {@code spec.standby} (et l'environnement {@code STANDBY_*}) : l'opérateur promeut. Irréversible. */
+    /** Removing {@code spec.standby} (and the {@code STANDBY_*} environment): the operator promotes. Irreversible. */
     static void promote(KubernetesClient client, String namespace, String name) {
         edit(client, namespace, name, cr -> {
             Map<String, Object> spec = specOf(cr);
@@ -495,10 +501,10 @@ final class ZalandoAdoptedCluster {
     }
 
     /**
-     * Monte la majeure d'un cluster PROMU : {@code spec.postgresql.version} et, si l'exploitant en donne une,
-     * {@code spec.dockerImage} (l'image Spilo de la cible). C'est l'OPÉRATEUR qui fait le {@code pg_upgrade} (son mode de
-     * montée de majeure doit être {@code manual} ou {@code full}). Refus 409 nommé : encore en standby (sa majeure est celle de
-     * la source), arrêté (0 instance), déjà à la cible ou au-delà.
+     * Upgrades the major version of a PROMOTED cluster: {@code spec.postgresql.version} and, if the operator gives
+     * one, {@code spec.dockerImage} (the target's Spilo image). It is the OPERATOR that does the {@code pg_upgrade}
+     * (its major upgrade mode must be {@code manual} or {@code full}). Explicit 409 refusal: still in standby (its
+     * major version is that of the source), stopped (0 instances), already at the target or beyond.
      */
     static void upgrade(KubernetesClient client, String namespace, String name, String targetVersion, String dockerImage) {
         GenericKubernetesResource cr = find(client, namespace, name);
@@ -563,9 +569,10 @@ final class ZalandoAdoptedCluster {
     }
 
     /**
-     * Retire le CR (l'opérateur retire StatefulSet et Services), la politique réseau et nos Secrets, PAR NOM (le Role n'a
-     * ni {@code deletecollection} ni {@code list} des secrets) ; les volumes seulement si {@code purge}, par le label que
-     * l'opérateur pose sur ses PVC ({@code cluster-name}). Ne touche rien d'autre que ce qui porte le nom de CET entrepôt.
+     * Removes the CR (the operator removes StatefulSet and Services), the network policy and our Secrets, BY NAME
+     * (the Role has neither {@code deletecollection} nor {@code list} on secrets); the volumes only if {@code
+     * purge}, through the label that the operator puts on its PVCs ({@code cluster-name}). Touches nothing but what
+     * bears the name of THIS warehouse.
      */
     static void remove(KubernetesClient client, String namespace, String name, boolean purge) {
         client.genericKubernetesResources(CONTEXT).inNamespace(namespace).withName(name).delete();
@@ -580,7 +587,7 @@ final class ZalandoAdoptedCluster {
         }
     }
 
-    /** {@code running}, {@code starting}, {@code stopped}, {@code failed} ou {@code unknown}, d'après le statut du CR. */
+    /** {@code running}, {@code starting}, {@code stopped}, {@code failed} or {@code unknown}, from the CR status. */
     static String status(GenericKubernetesResource cr) {
         if (cr == null) {
             return "unknown";

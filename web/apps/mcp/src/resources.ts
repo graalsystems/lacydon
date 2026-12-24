@@ -8,30 +8,30 @@ import { items } from './tools/shared.ts';
 import type { ContractOperation, ToolContext } from './tools/types.ts';
 
 /**
- * Le catalogue en **ressources MCP** (`resources/list`, `resources/read`) : chaque table et chaque
- * terme du glossaire est un document Markdown, sous un en-tête Open Knowledge Format. C'est ce que lit
- * une base de connaissances branchée sur ce serveur (ADR 0123) : tout lecteur des ressources d'un serveur
- * MCP, sans que ce code en nomme aucun (ADR 0082).
+ * The catalog as **MCP resources** (`resources/list`, `resources/read`): each table and each
+ * glossary term is a Markdown document, under an Open Knowledge Format header. It is what a knowledge
+ * base plugged into this server reads (ADR 0123): any reader of an MCP server's resources, without
+ * this code naming any (ADR 0082).
  *
- * - **Identité** : `graal://catalog/<couche>/<base>/<table>` (les `technical_name`) et
- *   `graal://glossary/<id>`. La liste est COMPLÈTE ou elle échoue : un lecteur retire de sa base ce que
- *   la liste ne porte plus, une liste tronquée y effacerait des documents. Une page Spring de plus
- *   d'une page est suivie jusqu'au bout ; au-delà de `MAX_RESOURCES`, c'est une erreur.
- * - **Version** : le `updated` que graal-api rend, en `annotations.lastModified`.
- * - **Droits** : graal-api filtre ce que l'identité de la session peut lire, comme pour les outils.
- * - **Masquage** : ni emplacement (`uri`, `public_uri`), ni propriété Iceberg ne sortent ; le reste
- *   passe par `scrubCatalog`.
- * - **Statut** : une table `dropped` ou de certification `deprecated` est `status: deprecated` (un
- *   lecteur ne la sert plus) ; une certification `certified` devient `verified` (par, le).
+ * - **Identity**: `graal://catalog/<layer>/<database>/<table>` (the `technical_name`s) and
+ *   `graal://glossary/<id>`. The list is COMPLETE or it fails: a reader removes from its base what
+ *   the list no longer carries, a truncated list would erase documents there. A Spring page of more
+ *   than one page is followed to the end; beyond `MAX_RESOURCES`, it is an error.
+ * - **Version**: the `updated` that graal-api returns, as `annotations.lastModified`.
+ * - **Permissions**: graal-api filters what the session's identity can read, as for the tools.
+ * - **Masking**: neither location (`uri`, `public_uri`) nor Iceberg property comes out; the rest
+ *   goes through `scrubCatalog`.
+ * - **Status**: a `dropped` table or one with `deprecated` certification is `status: deprecated` (a
+ *   reader no longer serves it); a `certified` certification becomes `verified` (by, on).
  */
 
 export const MAX_RESOURCES = 5000;
 const MAX_PAGES = 100;
 const MIME = 'text/markdown';
-/** `resources/read` d'une ressource que graal-api ne connaît pas (ou plus) : le code du protocole. */
+/** `resources/read` of a resource that graal-api does not know (or no longer knows): the protocol's code. */
 export const RESOURCE_NOT_FOUND = -32002;
 
-/** Les opérations du contrat que lisent les ressources (vérifiées par `test/contract.test.ts`). */
+/** The contract operations that the resources read (checked by `test/contract.test.ts`). */
 export const RESOURCE_OPERATIONS: ContractOperation[] = [
   { method: 'GET', path: '/layers', operationId: 'findLayers' },
   { method: 'GET', path: '/layers/{layer_name}/databases', operationId: 'findDatabases' },
@@ -63,7 +63,7 @@ const TERM_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const keyOk = (value: string | undefined): value is string =>
   value !== undefined && catalogKey('key').safeParse(value).success;
 
-/** Toutes les entrées d'une liste : un tableau, ou chaque page d'une page Spring. */
+/** All the entries of a list: an array, or each page of a Spring page. */
 async function every(context: ToolContext, path: string, accept: string): Promise<Loose[]> {
   const first = await context.api.call<unknown>({ method: 'GET', path, accept });
   const head = items<Loose>(first.data);
@@ -88,7 +88,7 @@ function resource(uri: string, name: string, title: string, updated: unknown): R
   };
 }
 
-/** Chaque table de chaque base de chaque couche, puis chaque terme du glossaire. */
+/** Each table of each database of each layer, then each glossary term. */
 export async function listCatalogResources(context: ToolContext): Promise<Resource[]> {
   const out: Resource[] = [];
   const add = (entry: Resource) => {
@@ -126,9 +126,9 @@ export async function listCatalogResources(context: ToolContext): Promise<Resour
   return out;
 }
 
-// --- rendu -----------------------------------------------------------------------------------
+// --- render -----------------------------------------------------------------------------------
 
-/** Un en-tête OKF : chaque valeur en JSON, qui est du YAML (1.2) valide, échappements compris. */
+/** An OKF header: each value in JSON, which is valid YAML (1.2), escapes included. */
 function header(fields: Record<string, unknown>): string {
   const lines = Object.entries(fields)
     .filter(([, value]) => value !== undefined && !(Array.isArray(value) && value.length === 0))
@@ -149,7 +149,7 @@ const strings = (value: unknown): string[] =>
         .filter((item): item is string => item !== undefined)
     : [];
 
-/** Une cellule de tableau Markdown : une ligne, sans `|`. */
+/** A Markdown table cell: one line, without `|`. */
 const cell = (value: unknown) =>
   (str(value) ?? (typeof value === 'boolean' ? (value ? 'yes' : 'no') : ''))
     .replace(/\s+/g, ' ')
@@ -232,7 +232,7 @@ export function termDocument(uri: string, term: Loose): string {
   );
 }
 
-// --- lecture ---------------------------------------------------------------------------------
+// --- read ---------------------------------------------------------------------------------
 
 function notFound(uri: string): McpError {
   return new McpError(RESOURCE_NOT_FOUND, `Resource not found: ${uri}`);
@@ -292,7 +292,7 @@ export async function readTerm(
   });
 }
 
-/** Enregistre les deux gabarits ; la liste des deux est faite une fois, par le premier. */
+/** Registers the two templates; the list of both is built once, by the first one. */
 export function registerCatalogResources(server: McpServer, context: ToolContext): void {
   server.registerResource(
     'catalog-tables',

@@ -46,9 +46,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Un bucket GÉRÉ (prod, 2026-10-30, trace db22a7d40c623f6717e1876056d40770) : une infrastructure sans métadonnées
- * de stockage rendait 500 APRÈS l'écriture du bucket et de ses secrets. Tout se vérifie désormais avant la
- * première écriture ; et un refus du stockage retire ce qui a été écrit.
+ * A MANAGED bucket (prod, 2026-10-30, trace db22a7d40c623f6717e1876056d40770): an infrastructure without
+ * storage metadata returned 500 AFTER writing the bucket and its secrets. Everything is now checked before the
+ * first write; and a refusal from the storage removes what had been written.
  */
 class BucketManagerManagedTest {
 
@@ -82,7 +82,7 @@ class BucketManagerManagedTest {
                 .thenReturn(Mono.just(Tuples.of(true, 0, 0, 100)));
         Mockito.when(find(arguments, InfrastructureRepositoryAdapter.class).findInfrastructureById(this.tenant, "infra-1"))
                 .thenReturn(Mono.just(this.infrastructure));
-        Mockito.when(find(arguments, InfrastructureRepositoryAdapter.class).findInfrastructureById(this.tenant, "inconnue"))
+        Mockito.when(find(arguments, InfrastructureRepositoryAdapter.class).findInfrastructureById(this.tenant, "unknown"))
                 .thenReturn(Mono.empty());
         Mockito.when(find(arguments, SearchOperationAdapter.class).save(ArgumentMatchers.any(Tenant.class), ArgumentMatchers.any())).thenReturn(Mono.empty());
         Mockito.when(this.secrets.createSecret(ArgumentMatchers.any(), ArgumentMatchers.any())).thenAnswer(a -> {
@@ -97,10 +97,10 @@ class BucketManagerManagedTest {
 
     private Mono<Bucket> create(String infrastructureId) {
         ManagedS3Uri uri = new ManagedS3Uri();
-        uri.setPath("s3://mesures");
+        uri.setPath("s3://measurements");
         uri.setInfrastructureId(infrastructureId);
         Bucket bucket = new Bucket();
-        bucket.setName("mesures");
+        bucket.setName("measurements");
         bucket.setUri(uri);
         User alice = new User();
         alice.setId("usr-alice");
@@ -115,7 +115,7 @@ class BucketManagerManagedTest {
     }
 
     @Test
-    @DisplayName("infrastructure sans métadonnées : 400 INFRASTRUCTURE_CONFIGURATION_ERROR qui nomme les clés absentes, rien d'écrit")
+    @DisplayName("infrastructure without metadata: 400 INFRASTRUCTURE_CONFIGURATION_ERROR naming the absent keys, nothing written")
     void noMetadataIsNamedBeforeAnyWrite() {
         this.infrastructure.setMetadata(null);
 
@@ -129,7 +129,7 @@ class BucketManagerManagedTest {
     }
 
     @Test
-    @DisplayName("métadonnées partielles : seule la clé absente est nommée, jamais une valeur")
+    @DisplayName("partial metadata: only the absent key is named, never a value")
     void onlyTheMissingKeyIsNamed() {
         Metadata metadata = new Metadata();
         metadata.set(ManagedBucketStorage.ENDPOINT, "http://rgw:7480");
@@ -143,20 +143,20 @@ class BucketManagerManagedTest {
     }
 
     @Test
-    @DisplayName("sans infrastructure_id : MISSING_PARAMETER nomme infrastructure_id (plus « id ») ; inconnue : INFRASTRUCTURE_NOT_FOUND")
+    @DisplayName("without infrastructure_id: MISSING_PARAMETER names infrastructure_id (no longer “id”); unknown: INFRASTRUCTURE_NOT_FOUND")
     void theInfrastructureIdIsNamed() {
         assertThatThrownBy(() -> create(null).block())
                 .isInstanceOfSatisfying(InternalException.class, e -> {
                     assertThat(e.getError().getCode()).isEqualTo("MISSING_PARAMETER");
                     assertThat(e.getError().getMessage()).contains("infrastructure_id");
                 });
-        assertThatThrownBy(() -> create("inconnue").block())
+        assertThatThrownBy(() -> create("unknown").block())
                 .isInstanceOfSatisfying(InternalException.class, e -> assertThat(e.getError().getCode()).isEqualTo("INFRASTRUCTURE_NOT_FOUND"));
         nothingWritten();
     }
 
     @Test
-    @DisplayName("le stockage refuse : l'erreur nommée est rendue, la ligne du bucket et ses deux secrets sont retirés")
+    @DisplayName("the storage refuses: the explicit error is returned, the bucket row and its two secrets are removed")
     void aStorageRefusalLeavesNothing() {
         Metadata metadata = new Metadata();
         metadata.set(ManagedBucketStorage.ENDPOINT, "http://rgw:7480");
@@ -164,7 +164,7 @@ class BucketManagerManagedTest {
         metadata.set(ManagedBucketStorage.ACCESS_SECRET, "secret-admin");
         this.infrastructure.setMetadata(metadata);
         Mockito.when(this.storage.createManagedBucket(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any()))
-                .thenReturn(Mono.error(StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException("AccessDenied on bucket mesures")));
+                .thenReturn(Mono.error(StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException("AccessDenied on bucket measurements")));
 
         assertThatThrownBy(() -> create("infra-1").block())
                 .isInstanceOfSatisfying(InternalException.class, e -> assertThat(e.getError().getCode()).isEqualTo("BUCKET_STORAGE_REFUSED"));

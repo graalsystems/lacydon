@@ -2,11 +2,11 @@
 import type { CatalogLevel } from './catalog-api';
 
 /**
- * Onglets du détail d'une entrée du catalogue. L'onglet actif vit dans l'URL (`?tab=`).
- *   - catalogue (couche) et base : Contenu (les enfants), Résumé, Définition ;
- *   - table (standard Unity Catalog Explorer / DataHub, 2026-10-19) : Vue d'ensemble, Schéma,
- *     Aperçu, Statistiques, Historique, Lignage, Usages, Définition ;
- *   - champ : Résumé, Définition (pas d'enfants).
+ * Tabs of the detail of a catalog entry. The active tab lives in the URL (`?tab=`).
+ *   - catalog (layer) and database: Contents (the children), Summary, Definition;
+ *   - table (Unity Catalog Explorer / DataHub standard, 2026-10-19): Overview, Schema,
+ *     Preview, Statistics, History, Lineage, Usages, Definition;
+ *   - field: Summary, Definition (no children).
  */
 export const CATALOG_TABS = [
   'overview',
@@ -47,8 +47,8 @@ export const defaultCatalogTab = (level: CatalogLevel): CatalogTab =>
   level === 'table' ? 'overview' : level === 'field' ? 'summary' : 'content';
 
 /**
- * L'onglet affiché pour un `?tab=` : les liens d'avant le 2026-10-19 vers une table (`content` = ses
- * champs, `summary`) tombent sur leurs successeurs (Schéma, Vue d'ensemble), pas sur un onglet vide.
+ * The tab displayed for a `?tab=`: links from before 2026-10-19 to a table (`content` = its
+ * fields, `summary`) land on their successors (Schema, Overview), not on an empty tab.
  */
 export function resolveCatalogTab(level: CatalogLevel, tab: CatalogTab | undefined): CatalogTab {
   if (level === 'table' && tab === 'content') return 'schema';
@@ -56,6 +56,6 @@ export function resolveCatalogTab(level: CatalogLevel, tab: CatalogTab | undefin
   return tab && tabsFor(level).includes(tab) ? tab : defaultCatalogTab(level);
 }
 
-/** `validateSearch` des routes du catalogue : `?tab=` facultatif (le défaut dépend du niveau). */
+/** `validateSearch` of the catalog routes: `?tab=` optional (the default depends on the level). */
 export const catalogSearch = (search: Record<string, unknown>): { tab?: CatalogTab } =>
   isCatalogTab(search['tab']) ? { tab: search['tab'] } : {};

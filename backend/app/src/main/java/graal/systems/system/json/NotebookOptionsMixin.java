@@ -15,7 +15,7 @@ import com.fasterxml.jackson.annotation.JsonTypeName;
 
 import java.util.Map;
 
-/** Le type {@code notebook} du contrat (ADR 0042 §4). */
+/** The {@code notebook} type of the contract (ADR 0042 §4). */
 @JsonTypeName("notebook")
 public abstract class NotebookOptionsMixin {
 

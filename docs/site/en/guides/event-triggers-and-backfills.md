@@ -22,22 +22,22 @@ Triggers are created through the API (`POST /projects/{projectId}/triggers`), th
 ```bash
 BUCKET_ID=$(graalctl api /buckets -o json | jq -r '(.content? // .)[0].id')
 
-cat > trigger-fichier.json <<JSON
+cat > trigger-file.json <<JSON
 {
-  "name": "nouveau-releve",
+  "name": "new-releve",
   "type": "object_created",
   "source_kind": "bucket",
   "source_id": "$BUCKET_ID",
-  "prefix": "entrant/releves/",
+  "prefix": "entrant/readings/",
   "target_kind": "job",
   "target_id": "$JOB_ID",
   "infrastructure_id": "$INFRA_ID"
 }
 JSON
-graalctl api /projects/$PROJECT_ID/triggers -d @trigger-fichier.json
+graalctl api /projects/$PROJECT_ID/triggers -d @trigger-file.json
 ```
 
-Each object dropped under `entrant/releves/` starts a run of the job. Objects **already present** when
+Each object dropped under `entrant/readings/` starts a run of the job. Objects **already present** when
 the trigger is created do not set it off. The run receives the trigger's identifier in
 `GRAAL_TRIGGER` and the description of the event in `GRAAL_TRIGGER_EVENT`.
 
@@ -47,18 +47,18 @@ schedule.
 ## 2. When another run ends
 
 ```bash
-cat > trigger-chaine.json <<JSON
+cat > trigger-chain.json <<JSON
 {
-  "name": "apres-le-pipeline-energie",
+  "name": "after-the-energy-pipeline",
   "type": "run_completed",
   "source_kind": "workflow",
   "source_id": "$WF_ENERGIE",
   "statuses": ["complete"],
   "target_kind": "workflow",
-  "target_id": "$WF_RAPPORT"
+  "target_id": "$WF_REPORT"
 }
 JSON
-graalctl api /projects/$PROJECT_ID/triggers -d @trigger-chaine.json
+graalctl api /projects/$PROJECT_ID/triggers -d @trigger-chain.json
 ```
 
 `statuses` chooses which endings trigger: `complete` (the default), `failed`, `killed`. A
@@ -83,7 +83,7 @@ in the calling system's vault. A new secret is obtained with
 The caller signs each request; no token is required:
 
 ```bash
-BODY='{"lot":"2026-11-30","lignes":12840}'
+BODY='{"batch":"2026-11-30","rows":12840}'
 TS=$(date +%s)
 SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$TRIGGER_SECRET" -hex | sed 's/^.* //')
 
@@ -123,7 +123,7 @@ this variable rather than today's date.
 
 ```python
 import os, datetime
-jour = datetime.date.fromisoformat(os.environ["GRAAL_LOGICAL_DATE"][:10])
+day = datetime.date.fromisoformat(os.environ["GRAAL_LOGICAL_DATE"][:10])
 ```
 
 To replay November, three runs at a time at most:

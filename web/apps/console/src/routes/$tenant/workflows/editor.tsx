@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { WorkflowProjectPicker } from '@/features/workflows/workflow-project-picker';
 
-/** « Nouveau workflow » hors projet : l'éditeur de graphe s'ouvre dans un projet, choisi si nécessaire. */
+/** "New workflow" outside a project: the graph editor opens in a project, chosen if needed. */
 export const Route = createFileRoute('/$tenant/workflows/editor')({ component: WorkflowEditorEntryRoute });
 
 function WorkflowEditorEntryRoute() {

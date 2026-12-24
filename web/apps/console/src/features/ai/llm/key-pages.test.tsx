@@ -9,12 +9,12 @@ import { llmKeysQuery, type LlmKey } from './llm-api';
 
 const TENANT = 'energie-demo';
 const PROJECT = 'prj_conso';
-const SECRET = 'gk1.energie-demo.key_neuve.SsecretFactice0123456789';
+const SECRET = 'gk1.energie-demo.key_new.SsecretDummy0123456789';
 const LISTED = {
-  id: 'key_ancienne',
+  id: 'key_old',
   project_id: PROJECT,
   name: 'job-resume',
-  prefix: 'gk1.energie-demo.key_ancienne',
+  prefix: 'gk1.energie-demo.key_old',
   last_four: '7Q2x',
   created: '2026-10-01T08:00:00Z',
   revoked: null,
@@ -32,9 +32,9 @@ function stub() {
       if (url.pathname.endsWith('/llm/keys') && method === 'POST') {
         const created = {
           ...LISTED,
-          id: 'key_neuve',
-          name: 'job-essai',
-          prefix: 'gk1.energie-demo.key_neuve',
+          id: 'key_new',
+          name: 'trial-job',
+          prefix: 'gk1.energie-demo.key_new',
           last_four: '6789',
         };
         keys = [...keys, created];
@@ -52,12 +52,12 @@ function stub() {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('clés de la passerelle : la clé ne s’affiche qu’une fois', () => {
-  it('créée, elle est montrée avec Copier et l’avertissement ; fermée, elle n’existe plus nulle part', async () => {
+describe('gateway keys: the key is shown only once', () => {
+  it('created, it is shown with Copy and the warning; closed, it no longer exists anywhere', async () => {
     stub();
-    // Droits et liste en cache : l'écran est armé dès le premier rendu, sans attendre la chaîne
-    // `/me` → `/permissions` → `Can` contre l'échéance d'horloge d'un `waitFor` (1 s, dépassée sur
-    // une CI chargée).
+    // Permissions and list cached: the screen is armed from the first render, without waiting for the chain
+    // `/me` → `/permissions` → `Can` against the clock deadline of a `waitFor` (1 s, exceeded on
+    // loaded CI).
     const client = seedPermissions(createTestQueryClient(), {
       tenantId: TENANT,
       resource: { type: 'project', id: PROJECT },
@@ -70,24 +70,24 @@ describe('clés de la passerelle : la clé ne s’affiche qu’une fois', () => 
       </PermissionsProvider>,
       { client },
     );
-    // La liste ne montre que préfixe…quatre derniers caractères.
+    // The list only shows prefix…last four characters.
     screen.getByText('job-resume');
-    expect(screen.getAllByTestId('llm-key-hint')[0]?.textContent).toBe('gk1.energie-demo.key_ancienne…7Q2x');
+    expect(screen.getAllByTestId('llm-key-hint')[0]?.textContent).toBe('gk1.energie-demo.key_old…7Q2x');
 
     const create = screen.getByTestId('resource-list-primary-action');
     expect(create.hasAttribute('disabled')).toBe(false);
     fireEvent.click(create);
     const form = screen.getByTestId('llm-key-form');
-    fireEvent.change(form.querySelector('#field-name')!, { target: { value: 'job-essai' } });
+    fireEvent.change(form.querySelector('#field-name')!, { target: { value: 'trial-job' } });
     fireEvent.click(screen.getByTestId('llm-key-form-submit'));
 
     expect((await screen.findByTestId('llm-key-secret')).textContent).toBe(SECRET);
     expect(screen.getByTestId('llm-key-copy')).toBeTruthy();
     expect(screen.getByTestId('llm-key-reveal').textContent).toContain(i18n.t('ai.keys.reveal.once'));
-    // L'exemple de commande ne contient pas la clé : elle est lue sur l'entrée standard.
+    // The command example does not contain the key: it is read from standard input.
     expect(screen.getByTestId('llm-key-snippet').textContent).not.toContain(SECRET);
 
-    // Ni le cache des requêtes ni celui des mutations ne gardent la clé.
+    // Neither the query cache nor the mutation cache keeps the key.
     const cached = JSON.stringify([
       client
         .getQueryCache()
@@ -98,24 +98,24 @@ describe('clés de la passerelle : la clé ne s’affiche qu’une fois', () => 
         .getAll()
         .map((mutation) => mutation.state.data),
     ]);
-    expect(cached).not.toContain('SsecretFactice');
+    expect(cached).not.toContain('SsecretDummy');
 
     fireEvent.click(screen.getByTestId('llm-key-done'));
     await waitFor(() => expect(screen.queryByTestId('llm-key-secret')).toBeNull());
     expect(document.body.textContent).not.toContain(SECRET);
-    // La nouvelle clé est listée, masquée.
+    // The new key is listed, masked.
     await waitFor(() =>
       expect(screen.getAllByTestId('llm-key-hint').map((node) => node.textContent)).toContain(
-        'gk1.energie-demo.key_neuve…6789',
+        'gk1.energie-demo.key_new…6789',
       ),
     );
-    // Délai propre à CE test, pas d'attente : ~560 ms de calcul à vide (dont ~250 ms de premier
-    // rendu à froid de la liste), donc au-delà des 5 s par défaut quand le cœur est très partagé.
-    // Mesuré le 2026-10-15, 30 processus à froid, `taskset -c 0` + 16 boucles CPU (~17x) :
-    // 4,98 à 7,68 s (médiane ~6,1 s) ; à ~9x : jusqu'à 3,99 s. 7,68 s × 1,5 ≈ 11,5 s, arrondi à 12 s.
+    // A timeout specific to THIS test, not a wait: ~560 ms of computation when idle (of which ~250 ms of first
+    // cold render of the list), hence beyond the default 5 s when the core is heavily shared.
+    // Measured on 2026-10-15, 30 cold processes, `taskset -c 0` + 16 CPU loops (~17x):
+    // 4.98 to 7.68 s (median ~6.1 s); at ~9x: up to 3.99 s. 7.68 s × 1.5 ≈ 11.5 s, rounded to 12 s.
   }, 12_000);
 
-  it('l’exemple de commande lit la clé sur l’entrée standard', () => {
+  it('the example command reads the key from standard input', () => {
     const command = chatCompletionsCommand(
       '/api/v1',
       'https://graal.example',

@@ -38,16 +38,16 @@ import java.util.Map;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Le client d'un serveur compatible OpenAI (vLLM, Ollama, llama.cpp, TGI…) : {@code POST /chat/completions},
- * {@code POST /embeddings}, {@code GET /models} sous l'URL de base du fournisseur.
+ * The client of an OpenAI-compatible server (vLLM, Ollama, llama.cpp, TGI…): {@code POST /chat/completions},
+ * {@code POST /embeddings}, {@code GET /models} under the provider's base URL.
  *
- * <h2>Garde réseau</h2>
- * <p>L'URL d'un fournisseur de LOCATAIRE est choisie par son administrateur et appelée DEPUIS graal-api :
- * la boucle locale, le lien local (métadonnées du nœud, 169.254.169.254), l'adresse nulle et la
- * multidiffusion sont refusées à chaque appel, après résolution. Le réseau privé reste permis : c'est là
- * que tourne le serveur de modèles d'un client souverain. Le fournisseur de PLATEFORME, posé par
- * l'opérateur, n'est pas soumis à cette garde. La sortie réseau de graal-api reste bornée par la
- * plateforme (NetworkPolicy du locataire) : une URL hors de ses règles n'aboutit pas.</p>
+ * <h2>Network guard</h2>
+ * <p>The URL of a TENANT provider is chosen by its administrator and called FROM graal-api:
+ * loopback, link-local (node metadata, 169.254.169.254), the unspecified address and
+ * multicast are refused on every call, after resolution. The private network stays allowed: that is where
+ * a sovereign customer's model server runs. The PLATFORM provider, set by
+ * the operator, is not subject to this guard. The network egress of graal-api remains bounded by the
+ * platform (tenant NetworkPolicy): a URL outside its rules goes nowhere.</p>
  */
 @Slf4j
 @Component
@@ -133,7 +133,7 @@ public class OpenAiCompatibleUpstream implements LlmUpstreamAdapter {
         return base + path;
     }
 
-    /** La garde réseau des fournisseurs de locataire (voir la classe). */
+    /** The network guard of tenant providers (see the class). */
     Mono<Void> guard(LlmProvider provider) {
         if (provider.platform()) {
             return Mono.empty();
@@ -173,7 +173,7 @@ public class OpenAiCompatibleUpstream implements LlmUpstreamAdapter {
         return false;
     }
 
-    /** Une panne de l'amont devient une erreur nommée : 502, ou 400 si l'amont refuse la requête. */
+    /** An upstream failure becomes an explicit error: 502, or 400 if the upstream refuses the request. */
     static Throwable translate(LlmProvider provider, Throwable e) {
         if (e instanceof AiException) {
             return e;
@@ -192,7 +192,7 @@ public class OpenAiCompatibleUpstream implements LlmUpstreamAdapter {
         if (e instanceof WebClientRequestException || e instanceof TimeoutException || e.getCause() instanceof TimeoutException) {
             return AiException.upstream("upstream_unavailable", "The model server " + provider.name() + " is unreachable: " + e.getMessage());
         }
-        log.warn("Passerelle LLM : échec inattendu vers {} ({})", provider.name(), e.toString());
+        log.warn("LLM gateway: unexpected failure to {} ({})", provider.name(), e.toString());
         return AiException.upstream("upstream_error", "The model server " + provider.name() + " failed: " + e.getMessage());
     }
 }

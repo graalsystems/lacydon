@@ -32,8 +32,8 @@ import reactor.core.publisher.Mono;
 import static graal.systems.system.api.admin.Constants.DATA_ACTION;
 import static org.mockito.Mockito.when;
 
-// S1 : en Boot 4, le bean WebTestClient ne vient plus d'un ContextCustomizer implicite ;
-// il faut importer WebTestClientAutoConfiguration par @AutoConfigureWebTestClient.
+// S1: in Boot 4, the WebTestClient bean no longer comes from an implicit ContextCustomizer;
+// WebTestClientAutoConfiguration must be imported through @AutoConfigureWebTestClient.
 @AutoConfigureWebTestClient
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -62,13 +62,13 @@ public class AdminHandlerTest {
     }
 
     /**
-     * Revue sécurité du 2026-11-25 : {@code POST /actions} est réservé à l'administrateur de la plateforme. Hors de lui,
-     * l'action n'est jamais exécutée (le {@code verifyNoMoreInteractions} du {@code @AfterEach} le prouve) ; le 403
-     * lui-même est rendu par le gestionnaire d'erreurs de l'application, absent de cette tranche :
-     * {@code ActionsArePlatformOnlyContextTest} le mesure dans le vrai contexte.
+     * Security review of 2026-11-25: {@code POST /actions} is reserved to the platform administrator. For anyone
+     * else, the action is never executed (the {@code verifyNoMoreInteractions} of the {@code @AfterEach} proves it);
+     * the 403 itself is returned by the application's error handler, absent from this slice:
+     * {@code ActionsArePlatformOnlyContextTest} measures it in the real context.
      */
     @Test
-    @DisplayName("POST /actions par un appelant qui n'est pas administrateur de la plateforme : aucune action exécutée")
+    @DisplayName("POST /actions by a caller who is not platform administrator: no action executed")
     public void anActionIsNeverExecutedForAnyoneButThePlatformAdministrator() {
         when(this.rbacService.isPlatformAdministrator()).thenReturn(Mono.just(false));
 
@@ -80,7 +80,7 @@ public class AdminHandlerTest {
                 .bodyValue("""
                         {
                             "type": "clean-tenant",
-                            "metadata":{"tenant":"autre-locataire"}
+                            "metadata":{"tenant":"other-tenant"}
                         }
                         """)
                 .exchange()

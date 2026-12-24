@@ -27,7 +27,7 @@ public interface Constants {
     MediaType DATA_ESTIMATION = MediaType.parseMediaType("application/vnd.graal.systems.v1.estimation+json;charset=UTF-8");
     MediaType DATA_SUBSCRIPTION = MediaType.parseMediaType("application/vnd.graal.systems.v1.subscription+json;charset=UTF-8");
     MediaType DATA_USAGE = MediaType.parseMediaType("application/vnd.graal.systems.v1.usage+json;charset=UTF-8");
-    /** ADR 0089 : la page « Abonnement » ({@code GET /subscription-usage}). */
+    /** ADR 0089: the "Subscription" page ({@code GET /subscription-usage}). */
     MediaType DATA_SUBSCRIPTION_USAGE = MediaType.parseMediaType("application/vnd.graal.systems.v1.subscription-usage+json;charset=UTF-8");
     MediaType DATA_ERROR = MediaType.parseMediaType("application/vnd.graal.systems.v1.error+json;charset=UTF-8");
     MediaType DATA_PATCH = MediaType.parseMediaType("application/json-patch+json;charset=UTF-8");

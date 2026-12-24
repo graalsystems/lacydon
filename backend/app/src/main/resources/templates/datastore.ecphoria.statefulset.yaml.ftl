@@ -7,25 +7,30 @@
  #L%
 -->
 <#import "securitycontext.ftl" as securitycontext>
-<#-- Un magasin GÉRÉ Ecphoria (ADR 0120 ; EcphoriaEngine, KubernetesDataStoreSchedulerAdapter) : UN StatefulSet de
-     `replicas` nœuds dans le namespace de l'infrastructure FIABLE et privée du locataire (jamais graal-run, jamais le
-     namespace de la plateforme), image `ecphoria` fournie par l'exploitant (aucune image par défaut dans le code), uid 1000.
-     - REST + MCP sur ${httpPort?c} en HTTP CLAIR par défaut (`tls` faux : la NetworkPolicy du magasin et les clés d'API sont
-       la frontière) ; `tls` vrai (réglage d'exploitant graal.datastore.ecphoria.tls) : le certificat AUTO-SIGNÉ du magasin
-       (Secret `${tlsSecretName}`) est monté sous `${tlsPath}`, ECPHORIA_GATEWAY__TLS__CERT_PATH et _KEY_PATH le désignent,
-       les sondes passent en HTTPS. Rendu de gabarit seulement : voir EcphoriaEngine ;
-     - `podManagementPolicy: Parallel` : un groupe Raft démarre tous ses nœuds ensemble, le plus petit identifiant fonde le
-       groupe, les autres sont tirés dedans par le chef ;
-     - groupe Raft seulement au-delà d'une réplique (`clusterSize` > 1) : le script de EcphoriaEngine bâtit la liste des
-       voteurs sur le Service headless ; le secret partagé des RPC vient du Secret `${secretName}` ;
-     - clés d'API : seules les EMPREINTES (`gateway-api-keys`) vont à Ecphoria, par secretKeyRef, jamais en clair dans le
-       gabarit ; `/health` (vivacité) et `/ready` (prêt : un chef Raft existe) répondent sans clé ;
-     - PSA restricted : non-root (1000), toutes capacités retirées, seccomp RuntimeDefault, pas d'élévation, racine en
-       LECTURE SEULE : le moteur n'écrit que sous /data (le volume) et /tmp (emptyDir : préparation des sauvegardes) ;
-       répertoire de travail /data (les chemins relatifs du moteur, audit et journal Raft, y tombent) ;
-     - volumes : un volumeClaimTemplate `data`, politique `Retain` à la suppression ET à la mise à l'échelle : arrêter
-       (0 réplique) ou supprimer garde les données, seul `?purge=true` les retire.
-     Ni ServiceAccount (aucun jeton monté), ni Ingress, ni ConfigMap. Labels et options libres de l'utilisateur NON rendus. -->
+<#-- A MANAGED Ecphoria data store (ADR 0120; EcphoriaEngine, KubernetesDataStoreSchedulerAdapter): ONE
+ StatefulSet of
+     `replicas` nodes in the namespace of the tenant's TRUSTED and private infrastructure (never graal-run,
+     never the platform namespace), `ecphoria` image provided by the operator (no default image in the
+     code), uid 1000.
+     - REST + MCP on ${httpPort?c} over PLAIN HTTP by default (`tls` false: the data store's NetworkPolicy
+       and the API keys are the boundary); `tls` true (operator setting graal.datastore.ecphoria.tls): the
+       data store's SELF-SIGNED certificate (Secret `${tlsSecretName}`) is mounted under `${tlsPath}`,
+       ECPHORIA_GATEWAY__TLS__CERT_PATH and _KEY_PATH point to it, the probes switch to HTTPS. Template
+       rendering only: see EcphoriaEngine;
+     - `podManagementPolicy: Parallel`: a Raft group starts all its nodes together, the smallest identifier
+       founds the group, the others are pulled into it by the leader;
+     - Raft group only beyond one replica (`clusterSize` > 1): the EcphoriaEngine script builds the list of
+       voters on the headless Service; the shared secret of the RPCs comes from the Secret `${secretName}`;
+     - API keys: only the FINGERPRINTS (`gateway-api-keys`) go to Ecphoria, by secretKeyRef, never in clear
+       text in the template; `/health` (liveness) and `/ready` (ready: a Raft leader exists) answer without
+       a key;
+     - PSA restricted: non-root (1000), all capabilities dropped, seccomp RuntimeDefault, no escalation,
+       READ-ONLY root: the engine only writes under /data (the volume) and /tmp (emptyDir: backup
+       preparation); working directory /data (the engine's relative paths, audit and Raft log, land there);
+     - volumes: a volumeClaimTemplate `data`, `Retain` policy on deletion AND on scaling: stopping
+       (0 replicas) or deleting keeps the data, only `?purge=true` removes it.
+     No ServiceAccount (no token mounted), no Ingress, no ConfigMap. The user's labels and free options NOT
+     rendered. -->
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -79,7 +84,7 @@ spec:
           emptyDir:
             sizeLimit: 1Gi
 <#if tls!false>
-        <#-- 288 = 0440 ; le kubelet rend les fichiers root:fsGroup, lisibles par le moteur (uid 1000, groupe 1000). -->
+        <#-- 288 = 0440; the kubelet renders the files root:fsGroup, readable by the engine (uid 1000, group 1000). -->
         - name: tls
           secret:
             secretName: ${tlsSecretName}

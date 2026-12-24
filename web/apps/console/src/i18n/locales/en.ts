@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { fr } from './fr';
-import { connectionBindingsEn } from './liaisons.en';
-import { projectColorEn, projectContentsEn, secretUsageEn } from './vue-projet.en';
+import { connectionBindingsEn } from './bindings.en';
+import { projectColorEn, projectContentsEn, secretUsageEn } from './project-overview.en';
 import { aiEn } from './ai.en';
 import { adminEn } from './admin.en';
 import { secretStoreEn } from './secret-store.en';
@@ -9,17 +9,17 @@ import { kerberosEn } from './kerberos.en';
 import { kerberosK2En } from './kerberos-k2.en';
 import { scimEn } from './scim.en';
 import { billingEn } from './billing.en';
-import { catalogTableEn, glossaryEn } from './catalogue.en';
-import { catalogSearchEn, connectionsEn, lineageEn, previewEn, qualityEn } from './donnees.en';
+import { catalogTableEn, glossaryEn } from './catalog.en';
+import { catalogSearchEn, connectionsEn, lineageEn, previewEn, qualityEn } from './data.en';
 import { galleryEn, socialEn } from './social.en';
 import { searchEn } from './search.en';
 import { resourceUsageEn } from './usage.en';
-import { filePreviewEn } from './apercu-fichier.en';
+import { filePreviewEn } from './file-preview.en';
 import { orchestrationEn } from './orchestration.en';
 import { referencesEn } from './references.en';
 import { workflowEditorEn } from './workflow-editor.en';
 import { alertsEn } from './alerts.en';
-import { managedWarehouseEn } from './entrepots-geres.en';
+import { managedWarehouseEn } from './managed-warehouses.en';
 import { datastoresEn } from './datastores.en';
 import {
   bucketManageEn,
@@ -27,9 +27,9 @@ import {
   projectMetricsEn,
   projectSettingsEn,
   warehouseManageEn,
-} from './gestes.en';
+} from './gestures.en';
 
-/** Même arborescence que fr.ts, valeurs libres (chaînes). */
+/** Same tree as fr.ts, free values (strings). */
 type DeepStrings<T> = { [K in keyof T]: T[K] extends string ? string : DeepStrings<T[K]> };
 
 export const en: DeepStrings<typeof fr> = {
@@ -344,7 +344,7 @@ export const en: DeepStrings<typeof fr> = {
     language: 'Language',
     documentation: 'Documentation',
     apiDocs: 'API documentation',
-    thirdPartyNotices: 'Third-party licences',
+    thirdPartyNotices: 'Third-party licenses',
     signOut: 'Sign out',
     dark: 'Dark',
     light: 'Light',
@@ -1020,8 +1020,8 @@ export const en: DeepStrings<typeof fr> = {
         mainLibraryRequired: 'A Java Beam pipeline needs its jar: choose a library.',
         fileRequired: 'Enter the pipeline’s Python file, relative to /workspace.',
         fileInvalid: 'The file must be relative to /workspace: no leading /, no “..” segment.',
-        moduleRequired: 'Enter the pipeline’s Python module (e.g. pipelines.comptage).',
-        moduleInvalid: 'Invalid Python module: identifiers separated by dots (e.g. pipelines.comptage).',
+        moduleRequired: 'Enter the pipeline’s Python module (e.g. pipelines.count).',
+        moduleInvalid: 'Invalid Python module: identifiers separated by dots (e.g. pipelines.count).',
       },
       sqoop: {
         connectionNotice:
@@ -3022,15 +3022,15 @@ export const en: DeepStrings<typeof fr> = {
   gallery: galleryEn,
   // 2026-10-10 — global search (ADR 0043): `search.en.ts`.
   search: searchEn,
-  // 2026-10-10 — usage CPU et mémoire (ADR 0053) : `usage.en.ts`.
+  // 2026-10-10 — CPU and memory usage (ADR 0053): `usage.en.ts`.
   resourceUsage: resourceUsageEn,
   // 2026-10-10 — orchestration (retries, catch-up, backfills, triggers): `orchestration.en.ts`.
   orchestration: orchestrationEn,
-  // 2026-11-03 — éditeur de graphe des workflows, lancement avec paramètres, run (ADR 0102).
+  // 2026-11-03 — workflow graph editor, launch with parameters, run (ADR 0102).
   workflowEditor: workflowEditorEn,
-  // 2026-10-19 — alertes d'un job (webhooks signés, derniers envois) : `alerts.en.ts`.
+  // 2026-10-19 — job alerts (signed webhooks, last deliveries): `alerts.en.ts`.
   alerts: alertsEn,
-  // Lot L07 — connections, lineage, quality, step preview, catalog search: `donnees.en.ts`.
+  // Lot L07 — connections, lineage, quality, step preview, catalog search: `data.en.ts`.
   connections: connectionsEn,
   lineage: lineageEn,
   quality: qualityEn,
@@ -3038,20 +3038,20 @@ export const en: DeepStrings<typeof fr> = {
   catalogSearch: catalogSearchEn,
   catalogTable: catalogTableEn,
   glossary: glossaryEn,
-  // 2026-10-23 — gaps with the Angular console: `gestes.en.ts`.
+  // 2026-10-23 — gaps with the Angular console: `gestures.en.ts`.
   projectSettings: projectSettingsEn,
   projectMetrics: projectMetricsEn,
   bucketManage: bucketManageEn,
   warehouseManage: warehouseManageEn,
   managedWarehouse: managedWarehouseEn,
-  // 2026-11-14 — magasins gérés non SQL (ADR 0120) : `datastores.en.ts`.
+  // 2026-11-14 — non-SQL managed stores (ADR 0120): `datastores.en.ts`.
   datastores: datastoresEn,
   preferences: preferencesEn,
-  // 2026-10-30 — file preview (buckets, libraries): `apercu-fichier.en.ts`.
+  // 2026-10-30 — file preview (buckets, libraries): `file-preview.en.ts`.
   filePreview: filePreviewEn,
   // 2026-11-04 — references between objects (name + link): `references.en.ts`.
   references: referencesEn,
-  // 2026-11-05 — connections bound to a job (ADR 0109): `liaisons.en.ts`.
+  // 2026-11-05 — connections bound to a job (ADR 0109): `bindings.en.ts`.
   connectionBindings: connectionBindingsEn,
   projectContents: projectContentsEn,
   projectColor: projectColorEn,

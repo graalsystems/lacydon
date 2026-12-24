@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * État, moteur et mode d'un entrepôt. Le contrat les porte en chaînes libres (`DataWarehouse.status`,
- * `type`, `options.type`) : les valeurs connues ont leur libellé, une valeur inconnue s'affiche
- * telle quelle — jamais maquillée en « en service ».
+ * State, engine and mode of a warehouse. The contract carries them as free strings (`DataWarehouse.status`,
+ * `type`, `options.type`): known values have their label, an unknown value is displayed
+ * as is — never disguised as "running".
  */
 export const WAREHOUSE_STATUSES = ['running', 'starting', 'stopped', 'pending', 'failed'] as const;
 export type WarehouseStatus = (typeof WAREHOUSE_STATUSES)[number];
@@ -11,8 +11,8 @@ export const warehouseStatus = (value: string | undefined): WarehouseStatus | 'u
   WAREHOUSE_STATUSES.find((status) => status === value?.toLowerCase()) ?? 'unknown';
 
 /**
- * Moteur de l'entrepôt (`options.type`) : Trino de la plateforme (ADR 0020) ou une base externe
- * (`EXTERNAL_ENGINES`, DB2 et Snowflake compris depuis l'ADR 0094). Un autre moteur (`starburst`…) : « autre ».
+ * Engine of the warehouse (`options.type`): platform Trino (ADR 0020) or an external database
+ * (`EXTERNAL_ENGINES`, DB2 and Snowflake included since ADR 0094). Another engine (`starburst`…): "other".
  */
 export const WAREHOUSE_ENGINES = [
   'trino',
@@ -29,6 +29,6 @@ export type WarehouseEngine = (typeof WAREHOUSE_ENGINES)[number];
 export const warehouseEngine = (type: string | undefined): WarehouseEngine | 'unknown' =>
   WAREHOUSE_ENGINES.find((engine) => engine === type) ?? 'unknown';
 
-/** Mode : `managed` (graal l'héberge) ou `external` (connexion à un entrepôt existant). */
+/** Mode: `managed` (graal hosts it) or `external` (connection to an existing warehouse). */
 export const warehouseKind = (type: string | undefined): 'managed' | 'external' | 'unknown' =>
   type === 'managed' || type === 'external' ? type : 'unknown';

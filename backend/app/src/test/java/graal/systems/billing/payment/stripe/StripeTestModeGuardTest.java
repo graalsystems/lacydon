@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** D9 (2026-11-15) : Stripe forcé en mode test par configuration, prod comprise. */
+/** D9 (2026-11-15): Stripe forced into test mode by configuration, prod included. */
 class StripeTestModeGuardTest {
 
     private static StripeProperties props(String secret, String pub, boolean allowLive) {
@@ -19,32 +19,32 @@ class StripeTestModeGuardTest {
     }
 
     @Test
-    @DisplayName("Par défaut allow-live est faux")
+    @DisplayName("By default allow-live is false")
     void defaultIsFalse() {
         assertThatCode(() -> new StripeProperties().isAllowLive()).doesNotThrowAnyException();
         org.assertj.core.api.Assertions.assertThat(new StripeProperties().isAllowLive()).isFalse();
     }
 
     @Test
-    @DisplayName("Des clés de test passent")
+    @DisplayName("Test keys pass")
     void testKeysPass() {
         assertThatCode(() -> StripeConfiguration.assertTestMode(props("sk_test_x", "pk_test_x", false))).doesNotThrowAnyException();
         assertThatCode(() -> StripeConfiguration.assertTestMode(props("rk_test_x", "", false))).doesNotThrowAnyException();
     }
 
     @Test
-    @DisplayName("Une clé live, ou une clé inconnue, refuse le démarrage sans le drapeau")
+    @DisplayName("A live key, or an unknown key, refuses startup without the flag")
     void liveKeysRefused() {
         assertThatThrownBy(() -> StripeConfiguration.assertTestMode(props("sk_live_x", "pk_live_x", false)))
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> StripeConfiguration.assertTestMode(props("sk_test_x", "pk_live_x", false)))
                 .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> StripeConfiguration.assertTestMode(props("n-importe-quoi", "", false)))
+        assertThatThrownBy(() -> StripeConfiguration.assertTestMode(props("anything", "", false)))
                 .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
-    @DisplayName("Le drapeau explicite allow-live=true lève la garde")
+    @DisplayName("The explicit flag allow-live=true lifts the guard")
     void explicitFlagLifts() {
         assertThatCode(() -> StripeConfiguration.assertTestMode(props("sk_live_x", "pk_live_x", true))).doesNotThrowAnyException();
     }

@@ -73,7 +73,7 @@ public class InvoiceManagerTests {
         Mockito.when(this.invoiceRepositoryAdapter.findInvoiceById(this.tenant, invoiceId)).thenReturn(Mono.empty());
 
         // When
-        // la lecture d'une facture est réservée à /tenant/admin (2026-10-05) : l'administrateur de la plateforme l'a
+        // reading an invoice is reserved to /tenant/admin (2026-10-05): the platform administrator has it
         Mono<Invoice> mono = this.invoiceManager.findInvoiceByInvoiceId(this.tenant, invoiceId)
                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(platformAdministrator()));
 
@@ -100,7 +100,7 @@ public class InvoiceManagerTests {
         Mockito.when(this.invoiceRepositoryAdapter.findInvoiceById(this.tenant, invoiceId)).thenReturn(Mono.just(invoice));
 
         // When
-        // la lecture d'une facture est réservée à /tenant/admin (2026-10-05) : l'administrateur de la plateforme l'a
+        // reading an invoice is reserved to /tenant/admin (2026-10-05): the platform administrator has it
         Mono<Invoice> mono = this.invoiceManager.findInvoiceByInvoiceId(this.tenant, invoiceId)
                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(platformAdministrator()));
 
@@ -117,9 +117,9 @@ public class InvoiceManagerTests {
     }
 
     /**
-     * La génération revient (L01, 2026-10-10) : un administrateur de la plateforme passe le contrôle et
-     * atteint la garde « une facture par mois » — ici une facture existe déjà pour la période, rien
-     * d'autre n'est lu ni écrit. La génération complète : {@code InvoiceGenerationTest}.
+     * Generation is back (L01, 2026-10-10): a platform administrator passes the check and
+     * reaches the "one invoice per month" guard — here an invoice already exists for the period, nothing
+     * else is read or written. Full generation: {@code InvoiceGenerationTest}.
      */
     @Test
     public void createInvoice_asAdmin_reachesTheGeneration() {
@@ -143,7 +143,7 @@ public class InvoiceManagerTests {
         Mockito.verify(this.invoiceRepositoryAdapter).findInvoiceForPeriod(this.tenant, Instant.parse("2026-09-01T00:00:00Z"));
     }
 
-    /** Le contrôle d'accès reste en tête : un non-administrateur garde le refus d'avant. */
+    /** Access control remains first: a non-administrator keeps the previous refusal. */
     @Test
     public void createInvoice_asTenantUser_isStillUnauthorized() {
 
@@ -163,9 +163,9 @@ public class InvoiceManagerTests {
     }
 
     /**
-     * Le cœur du lot du 2026-10-03 : un jeton MACHINE du realm admin, SANS le rôle platform-admin (une
-     * Application ou une identité de job du locataire graal-admin), n'est plus administrateur. Avant, le
-     * seul émetteur suffisait.
+     * The heart of the 2026-10-03 lot: a MACHINE token of the admin realm, WITHOUT the platform-admin role (an
+     * Application or a job identity of the graal-admin tenant), is no longer an administrator. Before, the
+     * issuer alone was enough.
      */
     @Test
     public void createInvoice_asAdminRealmMachineWithoutPlatformRole_isUnauthorized() {
@@ -177,7 +177,7 @@ public class InvoiceManagerTests {
                 .verify();
     }
 
-    /** Le jeton machine de la plateforme (rôle platform-admin) reste administrateur. */
+    /** The platform's machine token (platform-admin role) remains an administrator. */
     @Test
     public void createInvoice_asPlatformMachineToken_reachesTheGeneration() {
         Invoice existing = new Invoice();
@@ -192,7 +192,7 @@ public class InvoiceManagerTests {
         Mockito.verify(this.invoiceRepositoryAdapter).findInvoiceForPeriod(Mockito.eq(this.tenant), Mockito.any());
     }
 
-    /** Un utilisateur du locataire plateforme, résolu par la chaîne de sécurité ({@code isAdmin}). */
+    /** A user of the platform tenant, resolved by the security chain ({@code isAdmin}). */
     private static graal.systems.core.InternalAuthentication platformAdministrator() {
         return new graal.systems.core.InternalAuthentication("graal-admin", graal.systems.core.AuthenticationType.USER,
                 new graal.systems.core.User(), jwt("https://sso/" + SharedConstants.ADMIN_REALM_FULL, false), java.util.List.of(), true, "");
@@ -208,7 +208,7 @@ public class InvoiceManagerTests {
                 .header("alg", "RS256")
                 .issuer(issuer)
                 .subject("sub")
-                .claim("azp", "un-client")
+                .claim("azp", "a-client")
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(300));
         if (platformRole) {
@@ -217,7 +217,7 @@ public class InvoiceManagerTests {
         return builder.build();
     }
 
-    /** La vraie règle d'AbstractRbacService ; aucune affectation en base. */
+    /** AbstractRbacService's real rule; no assignment in the database. */
     private static final class PlatformRuleOnly extends graal.systems.security.rbac.AbstractRbacService {
         @Override
         public Mono<Void> assign(Tenant tenant, String roleId, String principalType, String principalId, String resourceType, String resourceId) {
@@ -232,7 +232,7 @@ public class InvoiceManagerTests {
 
     @Test
     public void findInvoiceByInvoiceId_asMemberWithoutRight_isRefused() {
-        // un membre du locataire, sans affectation : la facture ne se lit pas (ReadsRequireAPermissionTest)
+        // a member of the tenant, without any assignment: the invoice cannot be read (ReadsRequireAPermissionTest)
         Mono<Invoice> mono = this.invoiceManager.findInvoiceByInvoiceId(this.tenant, "inv-1")
                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(machineToken("https://sso/realms/tenant-xxx", false)));
         StepVerifier.create(mono).expectError().verify();

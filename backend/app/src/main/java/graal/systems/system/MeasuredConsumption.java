@@ -8,15 +8,17 @@ package graal.systems.system;
  */
 
 /**
- * La consommation MESURÉE d'un {@link MeasuredScope} (ADR 0053 pour le relevé, ADR 0089 pour l'usage qu'on en fait) :
- * la somme, sur ses relevés, du CPU et de la mémoire de ses pods, multipliée par le pas de l'échantillonneur.
+ * The MEASURED consumption of a {@link MeasuredScope} (ADR 0053 for the sampling, ADR 0089 for the use made
+ * of it):
+ * the sum, over its samples, of the CPU and memory of its pods, multiplied by the sampler step.
  *
  * <ul>
- *   <li>{@code samples} : le nombre de relevés de pod (lignes du relevé fin, ou leur cumul horaire). 0 = rien n'a été
- *       mesuré pour ce périmètre — pas « il n'a rien consommé » : run plus court qu'un pas, relevé coupé (403 sur
- *       {@code metrics.k8s.io}), ou relevés purgés (au-delà de 90 jours) ;</li>
- *   <li>{@code cpuCoreHours} : cœurs × heures consommés (millicœurs relevés × pas ÷ 3 600 000) ;</li>
- *   <li>{@code memoryGibHours} : Gio × heures occupés (octets relevés × pas ÷ 2³⁰ ÷ 3 600).</li>
+ *   <li>{@code samples}: the number of pod samples (rows of the fine readings, or their hourly rollup). 0 =
+ *   nothing was
+ *       measured for this scope — not "it consumed nothing": run shorter than a step, sampling off (403 on
+ *       {@code metrics.k8s.io}), or samples purged (beyond 90 days);</li>
+ *   <li>{@code cpuCoreHours}: cores × hours consumed (sampled millicores × step ÷ 3,600,000);</li>
+ *   <li>{@code memoryGibHours}: GiB × hours occupied (sampled bytes × step ÷ 2³⁰ ÷ 3,600).</li>
  * </ul>
  */
 public record MeasuredConsumption(long samples, double cpuCoreHours, double memoryGibHours) {

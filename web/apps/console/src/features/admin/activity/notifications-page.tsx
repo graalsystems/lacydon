@@ -34,14 +34,14 @@ type Row = ReturnType<typeof toAppNotifications>[number] & {
 };
 
 /**
- * Activité — la page complète des notifications (porting README #89 ; entrée « Activité » de la
- * navigation). Même source que la cloche et le panneau Agents : `GET /notifications`, interrogé
- * toutes les 4 s. Une notification d'agent (`icon: 'agent'`, `vars.actor`, `vars.tool`) porte le
- * badge Agent : c'est la trace visible de l'acte 7.
+ * Activity — the full notifications page (porting README #89; "Activity" entry of the
+ * navigation). Same source as the bell and the Agents panel: `GET /notifications`, polled
+ * every 4 s. An agent notification (`icon: 'agent'`, `vars.actor`, `vars.tool`) carries the
+ * Agent badge: it is the visible trace of act 7.
  *
- * Ce que le backend garde (revue FI-15) : les 10 dernières notifications par destinataire, EN
- * MÉMOIRE (`NotificationManager`, `HashMap` statique) — perdues au redémarrage de graal-api. La
- * page le dit ; la persistance dans `s_notification` est un chantier backend (C15).
+ * What the backend keeps (FI-15 review): the last 10 notifications per recipient, IN
+ * MEMORY (`NotificationManager`, static `HashMap`) — lost when graal-api restarts. The
+ * page says so; persistence in `s_notification` is a backend workstream (C15).
  */
 export function NotificationsPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();

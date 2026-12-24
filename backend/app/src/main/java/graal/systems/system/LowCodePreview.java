@@ -16,10 +16,10 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * L'aperçu d'une étape d'un DAG low-code (F2.4, lot L07) : un run ÉPHÉMÈRE sur échantillon (les
- * ancêtres de l'étape + une tâche {@code preview}), dont le résultat ({@code GRAAL_PREVIEW}) est relu
- * à la fin du run. {@code status} : {@code pending}, {@code running}, {@code complete},
- * {@code failed}. {@code result} : {@code columns}, {@code rows}, {@code truncated}.
+ * The preview of a step of a low-code DAG (F2.4, lot L07): an EPHEMERAL run on a sample (the
+ * ancestors of the step + a {@code preview} task), whose result ({@code GRAAL_PREVIEW}) is read back
+ * at the end of the run. {@code status}: {@code pending}, {@code running}, {@code complete},
+ * {@code failed}. {@code result}: {@code columns}, {@code rows}, {@code truncated}.
  */
 @Data
 public class LowCodePreview implements Serializable {

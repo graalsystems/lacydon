@@ -13,11 +13,11 @@ import { billingHref } from './billing-href';
 import { useCreatePaymentMethod } from './billing-hooks';
 
 /**
- * La carte, quand le fournisseur est Stripe (ADR 0038). Le numéro de carte ne touche JAMAIS graal : il est
- * saisi dans l'élément Stripe.js (une iframe de js.stripe.com), qui confirme le SetupIntent préparé par
- * `POST /stripe/create-setup-intent` ; graal ne reçoit que l'identifiant `pm_…`, relu chez Stripe à
- * l'enregistrement. Stripe.js se charge depuis js.stripe.com — seul chargement que Stripe admet — et la
- * CSP de la console ne s'y ouvre que lorsqu'une clé publiable est configurée.
+ * The card, when the provider is Stripe (ADR 0038). The card number NEVER touches graal: it is
+ * entered in the Stripe.js element (an iframe from js.stripe.com), which confirms the SetupIntent prepared by
+ * `POST /stripe/create-setup-intent`; graal only receives the `pm_…` identifier, read again from Stripe at
+ * registration. Stripe.js is loaded from js.stripe.com — the only loading Stripe allows — and the
+ * console's CSP only opens to it when a publishable key is configured.
  */
 
 type CardElement = { mount(target: HTMLElement): void; destroy(): void };
@@ -40,7 +40,7 @@ const STRIPE_JS = 'https://js.stripe.com/v3/';
 
 let loading: Promise<StripeFactory> | null = null;
 
-/** Charge Stripe.js une fois par page. */
+/** Loads Stripe.js once per page. */
 function loadStripe(): Promise<StripeFactory> {
   if (window.Stripe) return Promise.resolve(window.Stripe);
   if (!loading) {

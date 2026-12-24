@@ -29,13 +29,13 @@ import java.util.List;
 
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
-/** Voir {@link ManagedKdcRepositoryAdapter} ; tables du changelog {@code job-updates-2026-11-08-kerberos-kdc}. */
+/** See {@link ManagedKdcRepositoryAdapter}; tables of changelog {@code job-updates-2026-11-08-kerberos-kdc}. */
 @Service
 public class R2dbcManagedKdcRepositoryAdapterImpl implements ManagedKdcRepositoryAdapter {
 
     private static final String PRINCIPAL_COLUMNS = "id, kdc_id, tenant_id, name, kind, project_id, user_subject, retired, retired_reason, proxy_id, kvno, created";
     /**
-     * A new KKDCP routing key of a user principal (revue de DK1, 2026-12-06), computed by PostgreSQL in the statement that
+     * A new KKDCP routing key of a user principal (DK1 review, 2026-12-06), computed by PostgreSQL in the statement that
      * revokes or restores it: two UUID v4 ({@code gen_random_uuid()}, from {@code pg_strong_random}) through SHA-256, 128 bits
      * kept — the expression of the changelog {@code job-updates-2026-11-09-kerberos-kdcproxy}.
      */
@@ -131,8 +131,8 @@ public class R2dbcManagedKdcRepositoryAdapterImpl implements ManagedKdcRepositor
     @Override
     @Transactional
     public Mono<ManagedKdc> createKdc(ManagedKdc kdc) {
-        // ADR 0114, K2 (revue de #941, écart n° 1) : l'unicité CROISÉE avec les realms déclarés, sous le verrou des noms de
-        // realm du locataire (le même que createRealm), relâché au COMMIT.
+        // ADR 0114, K2 (review of #941, gap no. 1): CROSS uniqueness with the declared realms, under the lock of the
+        // tenant's realm names (the same as createRealm), released at COMMIT.
         return R2dbcKerberosIdentityRepositoryAdapterImpl.lockRealmNames(this.databaseClient, kdc.getTenantId())
                 .then(Mono.defer(() -> insertKdc(kdc)));
     }
@@ -159,10 +159,10 @@ public class R2dbcManagedKdcRepositoryAdapterImpl implements ManagedKdcRepositor
     public Mono<Void> deleteKdc(String tenantId, String kdcId) {
         return this.databaseClient.sql("delete from s_system.kerberos_principal where tenant_id = :tenant_id and kdc_id = :kdc_id")
                 .bind("tenant_id", tenantId).bind("kdc_id", kdcId).then()
-                // Lot KG3 : ses confiances aussi (un KDC recréé a une autre clé racine, donc d'autres mots de passe).
+                // Lot KG3: its trusts too (a recreated KDC has another root key, hence other passwords).
                 .then(this.databaseClient.sql("delete from s_system.kerberos_trust where tenant_id = :tenant_id and kdc_id = :kdc_id")
                         .bind("tenant_id", tenantId).bind("kdc_id", kdcId).then())
-                // Lot DK1 : les personnes qu'il ne publiait pas.
+                // Lot DK1: the people it did not publish.
                 .then(this.databaseClient.sql("delete from s_system.kerberos_user_issue where tenant_id = :tenant_id and kdc_id = :kdc_id")
                         .bind("tenant_id", tenantId).bind("kdc_id", kdcId).then())
                 .then(this.databaseClient.sql("delete from s_system.kerberos_kdc where tenant_id = :tenant_id and id = :kdc_id")
@@ -224,11 +224,11 @@ public class R2dbcManagedKdcRepositoryAdapterImpl implements ManagedKdcRepositor
     @Override
     public Mono<Void> deletePrincipal(String tenantId, String kdcId, String principalId) {
         // A user principal stays as a tombstone (its name is never given to another sub); any other kind goes.
-        // Lot DK1 : by the ADMINISTRATOR (reason admin) — the synchronisation never puts it back. Revue de DK1 (2026-12-06,
-        // bloquant) : ALREADY revoked by the directory, it becomes the administrator's — before, `and not retired` kept
-        // `directory` and the next round put it back at the person's reactivation, against the contract (« only POST
-        // …/restore puts it back »). `deleted` (the account is gone from Keycloak) stays `deleted`. Its KKDCP routing key is
-        // renewed.
+        // Lot DK1: by the ADMINISTRATOR (reason admin) — the synchronisation never puts it back. Review of DK1
+        // (2026-12-06, blocking): ALREADY revoked by the directory, it becomes the administrator's — before, `and not
+        // retired` kept `directory` and the next round put it back at the person's reactivation, against the contract
+        // ("only POST …/restore puts it back"). `deleted` (the account is gone from Keycloak) stays `deleted`. Its
+        // KKDCP routing key is renewed.
         return this.databaseClient.sql("update s_system.kerberos_principal set retired = true,"
                         + " retired_reason = case when retired_reason = 'deleted' then 'deleted' else 'admin' end,"
                         + " proxy_id = " + NEW_PROXY_ID
@@ -330,8 +330,8 @@ public class R2dbcManagedKdcRepositoryAdapterImpl implements ManagedKdcRepositor
     }
 
     /**
-     * The lock of the users of ONE KDC (revue KG2b : « compté sans verrou ») — transaction-scoped, released at the COMMIT,
-     * after the insert: the next creation counts it (READ COMMITTED, a snapshot per statement).
+     * The lock of the users of ONE KDC (KG2b review: "counted without a lock") — transaction-scoped, released at
+     * the COMMIT, after the insert: the next creation counts it (READ COMMITTED, a snapshot per statement).
      */
     private Mono<Void> lockUsers(String kdcId) {
         return this.databaseClient.sql("select pg_advisory_xact_lock(hashtextextended(:key, 0))")
@@ -380,9 +380,9 @@ public class R2dbcManagedKdcRepositoryAdapterImpl implements ManagedKdcRepositor
 
     @Override
     public Mono<Boolean> revokeUserPrincipal(String tenantId, String kdcId, String principalId, String reason) {
-        // Revue de DK1 (2026-12-06) : `deleted` (the account is gone from Keycloak) wins over `directory` — a person
-        // deactivated in graal, then deleted from Keycloak, is never put back by a reactivation. Any other revoked principal
-        // keeps its reason. The KKDCP routing key is renewed.
+        // Review of DK1 (2026-12-06): `deleted` (the account is gone from Keycloak) wins over `directory` — a person
+        // deactivated in graal, then deleted from Keycloak, is never put back by a reactivation. Any other revoked
+        // principal keeps its reason. The KKDCP routing key is renewed.
         return this.databaseClient.sql("update s_system.kerberos_principal set retired = true, retired_reason = :reason,"
                         + " proxy_id = " + NEW_PROXY_ID
                         + " where tenant_id = :tenant_id and kdc_id = :kdc_id and id = :id and kind = 'user'"
@@ -405,9 +405,9 @@ public class R2dbcManagedKdcRepositoryAdapterImpl implements ManagedKdcRepositor
     }
 
     /**
-     * Revue de DK1 (2026-12-06) : a DIFF, no longer « delete all, insert all » — a round where nothing changed writes
-     * nothing but {@code users_synced_at}; a person whose issue changed (user id, name, reason, since) is deleted then
-     * inserted, one that is gone is deleted.
+     * Review of DK1 (2026-12-06): a DIFF, no longer "delete all, insert all" — a round where nothing changed writes
+     * nothing but {@code users_synced_at}; a person whose issue changed (user id, name, reason, since) is deleted
+     * then inserted, one that is gone is deleted.
      */
     @Transactional
     @Override
@@ -459,7 +459,7 @@ public class R2dbcManagedKdcRepositoryAdapterImpl implements ManagedKdcRepositor
         return instant == null ? null : instant.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     }
 
-    // --- revue de DK1 (2026-12-06) ---------------------------------------------------------------------------------------
+    // --- review of DK1 (2026-12-06) -------------------------------------------------------------------------------
 
     @Override
     public Mono<ManagedKdcPrincipal> findPrincipalIncludingRetired(String tenantId, String kdcId, String principalId) {
@@ -499,8 +499,8 @@ public class R2dbcManagedKdcRepositoryAdapterImpl implements ManagedKdcRepositor
 
     @Override
     public Mono<Void> markPrincipalsPending(String tenantId, String kdcId) {
-        // Seconde revue de DK1 (2026-12-07) : l'horloge de PostgreSQL (clock_timestamp, pas now() : l'instant de
-        // l'instruction, même dans une transaction longue), jamais celle de la réplique.
+        // Second review of DK1 (2026-12-07): PostgreSQL's clock (clock_timestamp, not now(): the instant of
+        // the statement, even in a long transaction), never that of the replica.
         return this.databaseClient.sql("update s_system.kerberos_kdc"
                         + " set principals_pending_since = greatest(coalesce(principals_pending_since, clock_timestamp()), clock_timestamp())"
                         + " where tenant_id = :tenant_id and id = :kdc_id")
@@ -521,7 +521,7 @@ public class R2dbcManagedKdcRepositoryAdapterImpl implements ManagedKdcRepositor
                 .bind("up_to", utc(upTo)).bind("tenant_id", tenantId).bind("kdc_id", kdcId).then();
     }
 
-    // --- lot KG3 : les confiances ----------------------------------------------------------------------------------------
+    // --- lot KG3: trusts ------------------------------------------------------------------------------------------
 
     @Override
     public Flux<ManagedKdcTrust> findTrusts(String tenantId, String kdcId) {
@@ -541,7 +541,7 @@ public class R2dbcManagedKdcRepositoryAdapterImpl implements ManagedKdcRepositor
                 .one();
     }
 
-    /** The lock of the trusts of ONE KDC: the count, the « active of that partner » and the kvno are read under it. */
+    /** The lock of the trusts of ONE KDC: the count, the "active of that partner" and the kvno are read under it. */
     private Mono<Void> lockTrusts(String kdcId) {
         return this.databaseClient.sql("select pg_advisory_xact_lock(hashtextextended(:key, 0))")
                 .bind("key", "kerberos-kdc-trusts/" + kdcId)

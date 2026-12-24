@@ -28,9 +28,9 @@ public interface TenantManagerInputPort {
     Mono<Tenant> deleteTenantByTenantId(String tenantId);
 
     /**
-     * Reprovisionne le stockage objet d'un locataire EXISTANT (2026-10-03) : buckets et identifiants
-     * crees s'ils manquent, gardes s'ils marchent, scelles (ADR 0015). Idempotent. Vide si le
-     * locataire n'existe pas.
+     * Reprovisions the object storage of an EXISTING tenant (2026-10-03): buckets and credentials
+     * created if missing, kept if they work, sealed (ADR 0015). Idempotent. Empty if the
+     * tenant does not exist.
      */
     Mono<Tenant> reprovisionStorage(String tenantId);
 }

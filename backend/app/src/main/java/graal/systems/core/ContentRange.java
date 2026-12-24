@@ -14,13 +14,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * La plage d'octets EFFECTIVEMENT servie : {@code Content-Range: bytes first-last/total} d'une réponse 206
- * (RFC 9110 §14.4). C'est aussi ce que rend un stockage S3 à un {@code GetObject} borné : on le relit
- * plutôt que de le recalculer, la taille de l'objet vient avec.
+ * The byte range ACTUALLY served: {@code Content-Range: bytes first-last/total} of a 206 response
+ * (RFC 9110 §14.4). It is also what an S3 storage returns to a bounded {@code GetObject}: it is read back
+ * rather than recomputed, the object size comes with it.
  *
- * @param first premier octet servi
- * @param last  dernier octet servi, inclus
- * @param total taille de l'objet entier
+ * @param first first byte served
+ * @param last  last byte served, inclusive
+ * @param total size of the whole object
  */
 public record ContentRange(long first, long last, long total) {
 
@@ -28,11 +28,11 @@ public record ContentRange(long first, long last, long total) {
 
     public ContentRange {
         if (first < 0 || last < first || total <= last) {
-            throw new IllegalArgumentException("plage incohérente : " + first + "-" + last + "/" + total);
+            throw new IllegalArgumentException("inconsistent range: " + first + "-" + last + "/" + total);
         }
     }
 
-    /** Nombre d'octets servis : le {@code Content-Length} de la réponse 206. */
+    /** Number of bytes served: the {@code Content-Length} of the 206 response. */
     public long length() {
         return this.last - this.first + 1;
     }
@@ -41,14 +41,14 @@ public record ContentRange(long first, long last, long total) {
         return "bytes " + this.first + "-" + this.last + "/" + this.total;
     }
 
-    /** Le {@code Content-Range} d'un 416 : la taille seule, pour que le client se recale. */
+    /** The {@code Content-Range} of a 416: the size only, so the client can readjust. */
     public static String unsatisfied(long total) {
         return "bytes */" + total;
     }
 
     /**
-     * Un {@code Content-Range} reçu, ou vide s'il est absent, non numérique ou incohérent (une taille
-     * inconnue, {@code bytes 0-9/*}, est traitée comme une absence : on servira l'objet entier).
+     * A received {@code Content-Range}, or empty if it is absent, non-numeric or inconsistent (an unknown
+     * size, {@code bytes 0-9/*}, is treated as an absence: the whole object will be served).
      */
     public static Optional<ContentRange> parse(String header) {
         if (header == null) {

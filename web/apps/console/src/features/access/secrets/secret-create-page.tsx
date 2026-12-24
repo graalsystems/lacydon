@@ -9,9 +9,9 @@ import { EphemeralMutations } from '../ephemeral-mutations';
 import { secretCreateSchema, secretFields, toSecretCreatePayload } from '../access-forms';
 
 /**
- * Nouveau secret (porting README #46). La valeur est saisie dans un champ masqué et part une fois
- * dans `data` : le backend la scelle avant d'écrire (`SecretManager#createSecret`, AES-GCM, ADR 0015).
- * La réponse porte le clair ; `createSecret` le retire avant qu'il ne touche l'écran.
+ * New secret (porting README #46). The value is typed in a masked field and goes once
+ * in `data`: the backend seals it before writing (`SecretManager#createSecret`, AES-GCM, ADR 0015).
+ * The response carries the clear text; `createSecret` removes it before it reaches the screen.
  */
 export function SecretCreatePage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
@@ -19,8 +19,8 @@ export function SecretCreatePage({ tenantId }: { tenantId: string }) {
   const queryClient = useQueryClient();
   const create = useMutation({
     mutationFn: (payload: ReturnType<typeof toSecretCreatePayload>) => createSecret(payload),
-    // La valeur saisie est dans `variables` : on ne garde pas cette mutation après usage. Celle,
-    // INTERNE, de `ResourceForm` (pattern gelé) vit dans le cache à part d'`EphemeralMutations`.
+    // The typed value is in `variables`: we do not keep this mutation after use. The
+    // INTERNAL one of `ResourceForm` (frozen pattern) lives in the separate cache of `EphemeralMutations`.
     gcTime: 0,
     onSuccess: async (secret) => {
       toast.success(t('access.secrets.created', { name: secret.name ?? '' }));

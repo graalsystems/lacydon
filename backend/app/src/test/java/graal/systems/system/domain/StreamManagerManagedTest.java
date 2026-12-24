@@ -53,10 +53,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Les flux GÉRÉS Kafka et Pulsar ne répondent plus 501 (dettes 53 et 57, 2026-10-19) : le domaine prépare
- * le flux (image, type d'instance) AVANT toute écriture, l'écrit, le fait déployer par l'ordonnanceur, le
- * supprime avec ses objets du cluster. Un flux à plusieurs nœuds reste en 501 (un seul est servi), et un
- * refus du cluster ne laisse pas de ligne derrière lui.
+ * The MANAGED Kafka and Pulsar streams no longer answer 501 (debts 53 and 57, 2026-10-19): the domain prepares
+ * the stream (image, instance type) BEFORE any write, writes it, has it deployed by the scheduler,
+ * deletes it with its cluster objects. A multi-node stream remains at 501 (only one is served), and a
+ * refusal from the cluster leaves no row behind it.
  */
 class StreamManagerManagedTest {
 
@@ -87,7 +87,7 @@ class StreamManagerManagedTest {
         Mockito.when(this.clock.now()).thenReturn(Instant.parse("2026-10-19T08:00:00Z"));
         Mockito.when(this.rbac.doIfPermission(any(), ArgumentMatchers.anyString(), ArgumentMatchers.anyString(), ArgumentMatchers.anyString(),
                 ArgumentMatchers.<Mono<Object>>any())).thenAnswer(inv -> inv.getArgument(4));
-        // ADR 0096 : créer passe par DataResourceRights (locataire, ou projet rattaché).
+        // ADR 0096: creating goes through DataResourceRights (tenant, or attached project).
         Mockito.when(this.rbac.doIfAnyPermissions(any(), ArgumentMatchers.anyList(), ArgumentMatchers.<Mono<Object>>any()))
                 .thenAnswer(inv -> inv.getArgument(2));
         Mockito.when(this.rbac.hasPermission(any(), ArgumentMatchers.any(graal.systems.security.rbac.Scope.class))).thenReturn(Mono.just(true));
@@ -141,7 +141,7 @@ class StreamManagerManagedTest {
         return stream;
     }
 
-    @ParameterizedTest(name = "{0} : préparé, écrit, déployé — pas de 501")
+    @ParameterizedTest(name = "{0}: prepared, written, deployed — no 501")
     @ValueSource(strings = {"kafka", "pulsar"})
     void aManagedStreamIsDeployed(String engine) {
         Stream stream = managed(engine);
@@ -161,7 +161,7 @@ class StreamManagerManagedTest {
         Mockito.verify(this.rbac).assignForCurrentUser(eq(this.tenant), any(), any(), eq(stream.getId()));
     }
 
-    @ParameterizedTest(name = "{0} : refusé à la préparation (image absente) → rien n'est écrit")
+    @ParameterizedTest(name = "{0}: refused at preparation (image absent) → nothing is written")
     @ValueSource(strings = {"kafka", "pulsar"})
     void aRefusalAtPreparationWritesNothing(String engine) {
         Mockito.doReturn(Mono.error(new FeatureDisabledException("runtime-image/" + engine)))
@@ -175,7 +175,7 @@ class StreamManagerManagedTest {
     }
 
     @Test
-    @DisplayName("le cluster refuse : la ligne est retirée, le quota n'est pas compté, l'erreur d'origine est rendue")
+    @DisplayName("the cluster refuses: the row is removed, the quota is not counted, the original error is returned")
     void aClusterRefusalRemovesTheRow() {
         Mockito.doReturn(Mono.error(new IllegalStateException("403 networkpolicies")))
                 .when(this.scheduler).create(any(), any(), any(), any());
@@ -186,7 +186,7 @@ class StreamManagerManagedTest {
         Mockito.verify(this.quotas, Mockito.never()).incrementOrDecrementValueForQuota(any(), any(), any());
     }
 
-    @ParameterizedTest(name = "{0} à 3 nœuds : 501 stream.multi-node, avant toute écriture")
+    @ParameterizedTest(name = "{0} with 3 nodes: 501 stream.multi-node, before any write")
     @ValueSource(strings = {"kafka", "pulsar"})
     void severalNodesAreNotServed(String engine) {
         Stream stream = managed(engine);
@@ -201,7 +201,7 @@ class StreamManagerManagedTest {
         Mockito.verifyNoInteractions(this.scheduler, this.secrets, this.repository);
     }
 
-    @ParameterizedTest(name = "{0} : supprimé, objets du cluster compris, usage d'UN nœud")
+    @ParameterizedTest(name = "{0}: deleted, cluster objects included, usage of ONE node")
     @ValueSource(strings = {"kafka", "pulsar"})
     void aManagedStreamIsDeleted(String engine) {
         Stream stream = managed(engine);
@@ -221,7 +221,7 @@ class StreamManagerManagedTest {
     }
 
     @Test
-    @DisplayName("lu : état et adresse d'amorçage donnés par l'ordonnanceur (Service ClusterIP), plus l'URL d'Ingress")
+    @DisplayName("read: state and bootstrap address given by the scheduler (ClusterIP Service), plus the Ingress URL")
     @SuppressWarnings("unchecked")
     void readingAManagedStreamGivesItsAddress() {
         Stream stream = managed("kafka");
@@ -239,7 +239,7 @@ class StreamManagerManagedTest {
     }
 
     @Test
-    @DisplayName("lu, cluster qui ne répond pas ou état absent : `unknown`, le flux reste lisible (avant : 500 UNKNOWN, ou 404)")
+    @DisplayName("read, cluster not responding or state absent: `unknown`, the stream remains readable (before: 500 UNKNOWN, or 404)")
     void anUnreadableStatusIsUnknown() {
         Stream stream = managed("kafka");
         stream.setId("st-1");
@@ -261,13 +261,13 @@ class StreamManagerManagedTest {
 
     private static Stream external() {
         Stream stream = new Stream();
-        stream.setName("amont");
+        stream.setName("upstream");
         stream.setType(StreamManager.EXTERNAL);
         stream.setIdentityId("idn-claire");
         return stream;
     }
 
-    @ParameterizedTest(name = "{0} sans identity_id : 400 MISSING_PARAMETER, rien n'est écrit (avant : 500 à l'insertion)")
+    @ParameterizedTest(name = "{0} without identity_id: 400 MISSING_PARAMETER, nothing is written (before: 500 at insertion)")
     @ValueSource(strings = {"managed", "external"})
     void aStreamWithoutIdentityIsRefused(String type) {
         Stream stream = "managed".equals(type) ? managed("kafka") : external();
@@ -278,7 +278,7 @@ class StreamManagerManagedTest {
     }
 
     @Test
-    @DisplayName("flux externe SANS mot de passe : créé sans secret (avant : NPE, 500)")
+    @DisplayName("external stream WITHOUT a password: created without a secret (before: NPE, 500)")
     void anExternalStreamWithoutPassword() {
         StepVerifier.create(asUser(this.manager.createStream(this.tenant, external())))
                 .assertNext(s -> {
@@ -290,10 +290,10 @@ class StreamManagerManagedTest {
     }
 
     @Test
-    @DisplayName("flux externe AVEC mot de passe : scellé dans le coffre, la ligne ne garde que l'identifiant du secret")
+    @DisplayName("external stream WITH a password: sealed in the vault, the row only keeps the secret's id")
     void anExternalStreamWithPassword() {
         Stream stream = external();
-        stream.setPassword("mot-de-passe-amont");
+        stream.setPassword("password-upstream");
         StepVerifier.create(asUser(this.manager.createStream(this.tenant, stream)))
                 .assertNext(s -> assertThat(s.getPassword()).isEqualTo("secret-1"))
                 .verifyComplete();
@@ -301,14 +301,14 @@ class StreamManagerManagedTest {
     }
 
     @Test
-    @DisplayName("PATCH d'un flux externe (sans options) : passe ; changer managed/external : 400 STREAM_INVALID")
+    @DisplayName("PATCH of an external stream (without options): passes; changing managed/external: 400 STREAM_INVALID")
     @SuppressWarnings("unchecked")
     void patchingAnExternalStream() {
         Stream old = external();
         old.setId("st-2");
         Stream renamed = external();
         renamed.setId("st-2");
-        renamed.setName("amont-v2");
+        renamed.setName("upstream-v2");
         Mockito.when(this.repository.updateStream(this.tenant, renamed)).thenReturn(Mono.just(renamed));
         Mockito.when(this.search.update(any(Tenant.class), any())).thenReturn(Mono.empty());
         StepVerifier.create(asUser(this.manager.updateStream(this.tenant, old, renamed))).expectNext(renamed).verifyComplete();
@@ -320,10 +320,10 @@ class StreamManagerManagedTest {
     }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("identité d'un flux : sans /identity/use, 400 IDENTITY_NOT_USABLE et rien n'est écrit ; avec, le flux est créé")
+    @org.junit.jupiter.api.DisplayName("identity of a stream: without /identity/use, 400 IDENTITY_NOT_USABLE and nothing is written; with it, the stream is created")
     void theStreamIdentityMustBeUsable() {
         Stream refused = managed("kafka");
-        refused.setIdentityId("idn-autre");
+        refused.setIdentityId("idn-other");
         Mockito.when(this.rbac.hasPermission(any(), ArgumentMatchers.any(graal.systems.security.rbac.Scope.class))).thenReturn(Mono.just(false));
         StepVerifier.create(asUser(this.manager.createStream(this.tenant, refused)))
                 .expectErrorSatisfies(e -> org.assertj.core.api.Assertions.assertThat(e).hasMessageContaining("IDENTITY_NOT_USABLE"))

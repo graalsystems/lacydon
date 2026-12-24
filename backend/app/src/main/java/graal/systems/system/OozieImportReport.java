@@ -14,36 +14,36 @@ import lombok.Data;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Le rapport d'un import Oozie (ADR 0105, lot H5) : ce qui est (ou serait) créé, et ce qui n'est pas traduit. */
+/** The report of an Oozie import (ADR 0105, lot H5): what is (or would be) created, and what is not translated. */
 @Data
 public class OozieImportReport {
     private boolean dryRun;
     private Imported workflow;
     private List<Imported> jobs = new ArrayList<>();
-    /** Le cron du workflow, traduit du coordinateur ; absent sans coordinateur. */
+    /** The workflow cron, translated from the coordinator; absent without a coordinator. */
     private String schedule;
     private String timezone;
     private List<Untranslated> untranslated = new ArrayList<>();
-    /** Les {@code ${…}} sans valeur dans {@code properties}, laissés tels quels. */
+    /** The {@code ${…}} without a value in {@code properties}, left as they are. */
     private List<String> unresolved = new ArrayList<>();
-    /** Les jars et fichiers cités par le workflow, absents de {@code libraries} et {@code files}. */
+    /** The jars and files cited by the workflow, absent from {@code libraries} and {@code files}. */
     private List<String> missing = new ArrayList<>();
-    /** Les actions du workflow, et celles traduites en jobs. */
+    /** The actions of the workflow, and those translated into jobs. */
     private int actions;
     private int translatedActions;
 
-    /** Un objet graal créé, mis à jour, ou prévu (essai à blanc : sans {@code id}). */
+    /** A graal object created, updated, or planned (dry run: without {@code id}). */
     @Data
     public static class Imported {
         private String name;
         private String type;
         private String id;
         private Boolean created;
-        /** Le nœud Oozie d'origine. */
+        /** The original Oozie node. */
         private String node;
     }
 
-    /** Un élément Oozie non traduit, et pourquoi. */
+    /** An Oozie element not translated, and why. */
     @Data
     public static class Untranslated {
         private String node;

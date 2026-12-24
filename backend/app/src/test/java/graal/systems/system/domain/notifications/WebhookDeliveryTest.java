@@ -39,15 +39,15 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 
 /**
- * L'envoi d'une alerte par webhook (chantier P2, 2026-10-19) contre un vrai serveur HTTP local :
- * signature {@code X-Graal-Signature: t=…,v1=…} vérifiable avec le secret, 3 reprises sur 5xx et délai
- * dépassé, aucune sur 4xx ni sur destination refusée, une ligne d'historique par alerte, fin du journal
- * seulement sur option.
+ * Sending an alert by webhook (workstream P2, 2026-10-19) against a real local HTTP server:
+ * {@code X-Graal-Signature: t=…,v1=…} signature verifiable with the secret, 3 retries on 5xx and timeout,
+ * none on 4xx or on a refused destination, one history row per alert, end of the log
+ * only as an option.
  */
 class WebhookDeliveryTest {
 
-    /** Secret FACTICE de test. */
-    private static final String SECRET = "secret-de-test-factice-0000000000000000000000000000000000000000";
+    /** DUMMY test secret. */
+    private static final String SECRET = "test-secret-dummy-0000000000000000000000000000000000000000";
     private static final Pattern SIGNATURE = Pattern.compile("t=(\\d+),v1=([0-9a-f]{64})");
 
     record Received(String signature, String delivery, String body) {
@@ -55,7 +55,7 @@ class WebhookDeliveryTest {
 
     private HttpServer server;
     private final List<Received> received = new CopyOnWriteArrayList<>();
-    /** Les statuts à rendre, dans l'ordre ; vide : 204. Un statut négatif : attendre 600 ms puis 204. */
+    /** The statuses to return, in order; empty: 204. A negative status: wait 600 ms then 204. */
     private final Deque<Integer> statuses = new ArrayDeque<>();
     private final List<NotificationDelivery> recorded = new CopyOnWriteArrayList<>();
     private WebHookNotificationProcessor processor;
@@ -64,7 +64,7 @@ class WebhookDeliveryTest {
     @BeforeEach
     void start() throws Exception {
         this.server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-        this.server.createContext("/alerte", exchange -> {
+        this.server.createContext("/alert", exchange -> {
             this.received.add(new Received(exchange.getRequestHeaders().getFirst(WebhookSignature.HEADER),
                     exchange.getRequestHeaders().getFirst(WebhookSignature.DELIVERY_HEADER),
                     new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
@@ -113,9 +113,9 @@ class WebhookDeliveryTest {
     private WebHookNotification hook(String id) {
         WebHookNotification hook = new WebHookNotification();
         hook.setId(id);
-        hook.setUrl("http://127.0.0.1:" + this.server.getAddress().getPort() + "/alerte?jeton=ne-doit-pas-apparaitre");
+        hook.setUrl("http://127.0.0.1:" + this.server.getAddress().getPort() + "/alert?token=must-not-appear");
         hook.setMethod("POST");
-        // Un en-tête qui tente d'usurper la signature : remplacé par la vraie.
+        // A header that tries to usurp the signature: replaced by the real one.
         hook.setHeaders(Map.of(WebhookSignature.HEADER, "t=1,v1=00"));
         return hook;
     }
@@ -142,7 +142,7 @@ class WebhookDeliveryTest {
     }
 
     @Test
-    @DisplayName("signée : t=<epoch>,v1=HMAC-SHA256(secret, t.corps), vérifiable par le destinataire ; X-Graal-Delivery ; lien vers le run ; pas de fin de journal par défaut")
+    @DisplayName("signed: t=<epoch>,v1=HMAC-SHA256(secret, t.body), verifiable by the recipient; X-Graal-Delivery; link to the run; no log tail by default")
     void signed() throws Exception {
         this.processor.onFailure(hook("n-1"), this.tenant, job(), run());
 
@@ -153,7 +153,7 @@ class WebhookDeliveryTest {
         long t = Long.parseLong(m.group(1));
         assertThat(Math.abs(Instant.now().getEpochSecond() - t)).isLessThan(60);
         assertThat(m.group(2)).isEqualTo(WebhookSignature.hmac(SECRET, t, r.body().getBytes(StandardCharsets.UTF_8)));
-        assertThat(m.group(2)).isNotEqualTo(WebhookSignature.hmac("un-autre-secret", t, r.body().getBytes(StandardCharsets.UTF_8)));
+        assertThat(m.group(2)).isNotEqualTo(WebhookSignature.hmac("another-secret", t, r.body().getBytes(StandardCharsets.UTF_8)));
         assertThat(r.delivery()).isNotBlank();
         JsonNode body = JsonMapper.builder().build().readTree(r.body());
         assertThat(body.get("url").asString()).isEqualTo("https://app.graal.test/energie-demo/projects/p-1/jobs/job-1/runs/run-42");
@@ -170,11 +170,11 @@ class WebhookDeliveryTest {
         assertThat(d.getNotificationId()).isEqualTo("n-1");
         assertThat(d.getEvent()).isEqualTo("run.failed");
         assertThat(d.getId()).isEqualTo(r.delivery());
-        assertThat(d.getDestination()).doesNotContain("jeton").endsWith("/alerte");
+        assertThat(d.getDestination()).doesNotContain("token").endsWith("/alert");
     }
 
     @Test
-    @DisplayName("sans secret (notification d'avant le 2026-10-19) : envoyée sans signature, l'en-tête usurpé retiré")
+    @DisplayName("without a secret (notification from before 2026-10-19): sent without a signature, the spoofed header removed")
     void unsignedLegacy() {
         this.processor.onSuccess(hook(null), this.tenant, job(), run());
         assertThat(this.received).hasSize(1);
@@ -182,7 +182,7 @@ class WebhookDeliveryTest {
     }
 
     @Test
-    @DisplayName("5xx puis 2xx : reprise, délivrée au 3e essai, même X-Graal-Delivery, signature recalculée")
+    @DisplayName("5xx then 2xx: retried, delivered on the 3rd attempt, same X-Graal-Delivery, signature recomputed")
     void retriedOnServerError() {
         statuses(503, 502);
         this.processor.onFailure(hook("n-1"), this.tenant, job(), run());
@@ -193,7 +193,7 @@ class WebhookDeliveryTest {
     }
 
     @Test
-    @DisplayName("5xx persistant : 1 essai + 3 reprises, puis échec noté avec le dernier statut")
+    @DisplayName("persistent 5xx: 1 attempt + 3 retries, then failure recorded with the last status")
     void giveUpAfterThreeRetries() {
         statuses(500, 500, 500, 500, 500);
         this.processor.onFailure(hook("n-1"), this.tenant, job(), run());
@@ -205,7 +205,7 @@ class WebhookDeliveryTest {
     }
 
     @Test
-    @DisplayName("4xx : jamais repris")
+    @DisplayName("4xx: never retried")
     void neverRetriedOnClientError() {
         statuses(410);
         this.processor.onFailure(hook("n-1"), this.tenant, job(), run());
@@ -216,7 +216,7 @@ class WebhookDeliveryTest {
     }
 
     @Test
-    @DisplayName("délai dépassé : repris, délivré à l'essai suivant")
+    @DisplayName("timeout exceeded: retried, delivered on the next attempt")
     void retriedOnTimeout() {
         statuses(-1);
         this.processor.onFailure(hook("n-1"), this.tenant, job(), run());
@@ -225,7 +225,7 @@ class WebhookDeliveryTest {
     }
 
     @Test
-    @DisplayName("destination interne refusée : bloquée, jamais reprise, rien n'arrive")
+    @DisplayName("internal destination refused: blocked, never retried, nothing arrives")
     void blocked() {
         ReflectionTestUtils.setField(this.processor, "allowPrivateNetworks", false);
         this.processor.onFailure(hook("n-1"), this.tenant, job(), run());
@@ -235,7 +235,7 @@ class WebhookDeliveryTest {
     }
 
     @Test
-    @DisplayName("include_log_tail : la fin du journal (30 lignes au plus) accompagne l'alerte d'échec ; jamais celle de succès")
+    @DisplayName("include_log_tail: the end of the log (30 lines at most) accompanies the failure alert; never the success one")
     void logTailOnlyOnOption() throws Exception {
         LoggingManagerInputPort logs = Mockito.mock(LoggingManagerInputPort.class);
         PagedLogs paged = new PagedLogs();
@@ -243,7 +243,7 @@ class WebhookDeliveryTest {
         for (int i = 0; i < 40; i++) {
             LogEntry e = new LogEntry();
             e.setAt(Instant.parse("2026-10-19T12:00:00Z").plusSeconds(i));
-            e.setMessage("ligne " + i);
+            e.setMessage("row " + i);
             entries.add(e);
         }
         paged.setLogs(entries);
@@ -257,7 +257,7 @@ class WebhookDeliveryTest {
 
         JsonNode failure = JsonMapper.builder().build().readTree(this.received.get(0).body());
         String tail = failure.get("log_tail").asString();
-        assertThat(tail).startsWith("ligne 10").endsWith("ligne 39");
+        assertThat(tail).startsWith("row 10").endsWith("row 39");
         assertThat(tail.split("\n")).hasSize(30);
         assertThat(JsonMapper.builder().build().readTree(this.received.get(1).body()).has("log_tail")).isFalse();
     }

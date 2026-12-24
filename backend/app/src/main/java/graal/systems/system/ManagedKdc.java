@@ -71,7 +71,7 @@ public class ManagedKdc {
      */
     private Instant usersSyncedAt;
     /**
-     * Since when the list of the rows has not reached the Deployment (revue de DK1, 2026-12-06): set when a patch fails, or
+     * Since when the list of the rows has not reached the Deployment (DK1 review, 2026-12-06): set when a patch fails, or
      * by a round BEFORE its patch (its rows already changed), cleared by the next patch that succeeds, under the lock of
      * the KDC. Read by every round of the leader: a patch that failed is pushed again even after a change of leader.
      * Null: the KDC serves its rows.

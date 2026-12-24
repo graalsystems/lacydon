@@ -56,11 +56,11 @@ public class QuotaManager implements QuotaManagerInputPort {
     private final TenantRegistryAdapter tenantRegistryAdapter;
 
     /**
-     * Les clés dont la valeur courante est un USAGE, pas un compteur (SEC-12, 2026-10-06) : elle se
-     * calcule à la lecture depuis les runs en cours et les espaces en marche ({@link ResourceUsageInputPort}),
-     * jamais depuis {@code quota_current}, que rien n'incrémente pour elles. vCPU et Gio arrondis au-dessus
-     * ({@code current} est un entier). {@code job.cpu.max} et {@code job.memory.max} bornent UN run :
-     * pas de valeur courante, 0.
+     * The keys whose current value is a USAGE, not a counter (SEC-12, 2026-10-06): it is
+     * computed on read from the running runs and workspaces ({@link ResourceUsageInputPort}),
+     * never from {@code quota_current}, which nothing increments for them. vCPUs and GiB rounded up
+     * ({@code current} is an integer). {@code job.cpu.max} and {@code job.memory.max} bound ONE run:
+     * no current value, 0.
      */
     static final Set<String> LIVE_KEYS = Set.of(Quotas.RUN_MAX_PARALLEL, Quotas.RUNS_CPU_MAX, Quotas.RUNS_MEMORY_MAX);
 
@@ -112,7 +112,7 @@ public class QuotaManager implements QuotaManagerInputPort {
         return this.filterForTenantOrSkuOrDefault(this.quotaRepositoryAdapter.findQuotas(tenant));
     }
 
-    /** Remplace {@code current} des {@link #LIVE_KEYS} par l'usage calculé ; une seule lecture d'usage. */
+    /** Replaces the {@code current} of {@link #LIVE_KEYS} with the computed usage; a single usage read. */
     private Flux<Quota> withLiveUsage(Tenant tenant, List<Quota> quotas) {
         if (quotas.stream().noneMatch(q -> LIVE_KEYS.contains(q.getKey()))) {
             return Flux.fromIterable(quotas);
@@ -162,10 +162,12 @@ public class QuotaManager implements QuotaManagerInputPort {
 
 
     /**
-     * Une ligne par clé : portée {@code tenant}, sinon {@code sku}, sinon {@code default}. Depuis D6 (2026-10-27), la
-     * limite d'une ligne {@code default} de {@code runs.cpu.max} / {@code runs.memory.max} est celle du réglage
-     * ({@link RunQuotaDefaults}), et le réglage tient lieu de ligne {@code default} absente : {@code wanted} dit quelles
-     * clés réglées la lecture demande (toutes pour une liste, une seule pour une clé).
+     * One row per key: scope {@code tenant}, otherwise {@code sku}, otherwise {@code default}. Since D6
+     * (2026-10-27), the
+     * limit of a {@code default} row of {@code runs.cpu.max} / {@code runs.memory.max} is that of the setting
+     * ({@link RunQuotaDefaults}), and the setting stands in for a missing {@code default} row: {@code wanted} says
+     * which
+     * configured keys the read asks for (all for a list, only one for a key).
      */
     private Flux<Quota> filterForTenantOrSkuOrDefault(Flux<Quota> quotas, Predicate<String> wanted) {
         return quotas
@@ -189,11 +191,11 @@ public class QuotaManager implements QuotaManagerInputPort {
         return filterForTenantOrSkuOrDefault(quotas, key -> true);
     }
 
-    // --- administrateur de la PLATEFORME : le plafond d'un locataire (D6, 2026-10-27) ----------------------------------
+    // --- PLATFORM administrator: the ceiling of a tenant (D6, 2026-10-27) ----------------------------------
 
     /**
-     * Les quotas effectifs d'un AUTRE locataire, avec leur usage : ce que verrait {@code GET /quotas} de ce locataire.
-     * Administrateur de la plateforme seul (403 {@code UNAUTHORIZED} avant toute lecture) ; locataire inconnu → 404
+     * The effective quotas of ANOTHER tenant, with their usage: what that tenant's {@code GET /quotas} would see.
+     * Platform administrator only (403 {@code UNAUTHORIZED} before any read); unknown tenant → 404
      * {@code TENANT_NOT_FOUND}.
      */
     @Override
@@ -202,17 +204,18 @@ public class QuotaManager implements QuotaManagerInputPort {
                 .flatMap(target -> findQuotasForTenantOrSkuOrDefault(target).collectList())));
     }
 
-    /** Le locataire visé par l'administrateur de la plateforme ; absent → 404 {@code TENANT_NOT_FOUND}. */
+    /** The tenant targeted by the platform administrator; absent → 404 {@code TENANT_NOT_FOUND}. */
     private Mono<Tenant> target(String tenantId) {
         return this.tenantRegistryAdapter.findTenantById(tenantId)
                 .switchIfEmpty(Mono.error(() -> new NothingWrittenException(StandardErrorCodes.TENANT_NOT_FOUND.getError(tenantId))));
     }
 
     /**
-     * Pose (ou remplace) la limite de portée {@code tenant} d'une clé pour un locataire. Le corps n'est lu qu'APRÈS le
-     * contrôle de droit ({@code RightBeforeValidationTest}). La clé doit exister pour ce locataire (une ligne de portée
-     * default, sku ou tenant, ou un défaut réglé) — sinon 404 {@code QUOTA_NOT_FOUND} ; la limite est un entier dans
-     * [0, {@value #MAX_LIMIT}] — sinon 400 {@code QUOTA_INVALID}. Rend le quota effectif, usage compris.
+     * Sets (or replaces) the {@code tenant}-scoped limit of a key for a tenant. The body is only read AFTER the
+     * permission check ({@code RightBeforeValidationTest}). The key must exist for this tenant (a row of scope
+     * default, sku or tenant, or a configured default) — otherwise 404 {@code QUOTA_NOT_FOUND}; the limit is an
+     * integer in
+     * [0, {@value #MAX_LIMIT}] — otherwise 400 {@code QUOTA_INVALID}. Returns the effective quota, usage included.
      */
     @Override
     public Mono<Quota> setTenantQuota(String tenantId, String key, Mono<Object> limit) {
@@ -237,8 +240,8 @@ public class QuotaManager implements QuotaManagerInputPort {
     }
 
     /**
-     * Retire la limite de portée {@code tenant} d'une clé : le locataire revient au défaut (sku, puis plateforme).
-     * Le locataire n'en avait pas : 404 {@code QUOTA_NOT_FOUND} (rien n'a été écrit).
+     * Removes the {@code tenant}-scoped limit of a key: the tenant goes back to the default (sku, then platform).
+     * The tenant had none: 404 {@code QUOTA_NOT_FOUND} (nothing was written).
      */
     @Override
     public Mono<Void> deleteTenantQuota(String tenantId, String key) {
@@ -247,7 +250,7 @@ public class QuotaManager implements QuotaManagerInputPort {
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.QUOTA_NOT_FOUND.getError(key)))));
     }
 
-    /** Le plus grand plafond accepté : au-delà, une faute de frappe plutôt qu'une intention. */
+    /** The largest accepted ceiling: beyond it, a typo rather than an intention. */
     static final int MAX_LIMIT = 1_000_000;
 
     static int validLimit(Object raw) {

@@ -47,13 +47,13 @@ public class GroupManager implements GroupManagerInputPort {
     private final DirectoryReaders directoryReaders;
 
     /**
-     * Les groupes sont de l'annuaire (2026-10-03) : {@code /group/read} OU {@code /user/read} sur le
-     * locataire. {@code /user/read} suffit pour que le formulaire de partage d'un Project Owner
-     * (Tenant Member) propose les groupes ; un jeton sans affectation n'y lit plus rien.
+     * Groups belong to the directory (2026-10-03): {@code /group/read} OR {@code /user/read} on the
+     * tenant. {@code /user/read} is enough for the sharing form of a Project Owner
+     * (Tenant Member) to offer the groups; a token without an assignment reads nothing there any more.
      */
     @Override
     public Flux<Group> findGroups(Tenant tenant) {
-        // ADR 0121 §5 : aussi pour le lead d'un projet (/project/grant sur au moins un projet du locataire).
+        // ADR 0121 §5: also for a project lead (/project/grant on at least one project of the tenant).
         return this.directoryReaders.doIfDirectoryReader(tenant, directory(tenant),
                         this.localGroupRepositoryAdapter.findGroups(tenant).collectList())
                 .flatMapMany(Flux::fromIterable);
@@ -69,7 +69,7 @@ public class GroupManager implements GroupManagerInputPort {
         return this.localGroupRepositoryAdapter.findGroupByName(tenant, name);
     }
 
-    /** Même règle que la liste ; un groupe inconnu reste vide (404) pour qui a le droit de lire l'annuaire. */
+    /** Same rule as the list; an unknown group remains empty (404) for whoever may read the directory. */
     @Override
     public Mono<Group> findGroupById(Tenant tenant, String id) {
         return this.directoryReaders.doIfDirectoryReader(tenant, directory(tenant),
@@ -82,11 +82,11 @@ public class GroupManager implements GroupManagerInputPort {
         group.setUpdated(now);
         group.setCreated(now);
         group.setId(UUID.randomUUID().toString());
-        // ADR 0121 §4 : seul le serveur SCIM pose l'origine `scim` (un groupe ainsi marqué n'est plus modifiable ici).
+        // ADR 0121 §4: only the SCIM server sets the `scim` origin (a group so marked can no longer be changed here).
         withoutScimOrigin(group);
-        // Audit du 2026-10-03 (dette 18) : ni la création ni la suppression ne vérifiaient AUCUN droit
-        // — tout utilisateur du locataire créait et supprimait des groupes. Seul le Tenant
-        // Administrator (`/*`) porte `/group/*` dans le catalogue seedé.
+        // Audit of 2026-10-03 (debt 18): neither creation nor deletion checked ANY permission
+        // — any user of the tenant could create and delete groups. Only the Tenant
+        // Administrator (`/*`) holds `/group/*` in the seeded catalog.
         return this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.GROUP_CREATE,
                 this.localGroupRepositoryAdapter.createGroup(tenant, group));
     }
@@ -104,7 +104,7 @@ public class GroupManager implements GroupManagerInputPort {
         );
     }
 
-    /** 409 (ADR 0121 §4) : un groupe de l'annuaire ne se renomme, ne se supprime ni ne change de membres que par SCIM. */
+    /** 409 (ADR 0121 §4): a directory group is only renamed, deleted or has its members changed through SCIM. */
     private static ConflictException managedByScim(Group group) {
         return new ConflictException(StandardErrorCodes.GROUP_MANAGED_BY_SCIM.getError(group.getId()));
     }
@@ -143,8 +143,8 @@ public class GroupManager implements GroupManagerInputPort {
 
     @Override
     public Mono<Boolean> addMember(Tenant tenant, Group group, String userId) {
-        // Le droit d'abord, puis l'existence : un appelant sans /group/grant n'apprend pas quels
-        // identifiants d'utilisateur existent. Un utilisateur d'un AUTRE locataire est introuvable ici.
+        // The permission first, then existence: a caller without /group/grant does not learn which
+        // user ids exist. A user of ANOTHER tenant cannot be found here.
         return this.rbacService.doIfPermission(tenant, CommonActions.GROUP, group.getId(), CommonActions.GROUP_GRANT,
                 Mono.defer(() -> ScimAttributes.isScimGroup(group) ? Mono.<Boolean>error(managedByScim(group))
                         : this.localUserRepositoryAdapter.findUserById(tenant, userId)

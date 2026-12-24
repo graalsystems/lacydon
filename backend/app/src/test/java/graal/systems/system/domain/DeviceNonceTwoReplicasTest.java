@@ -34,9 +34,9 @@ import static graal.systems.system.domain.DeviceRequestVerifierTest.signed;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Audit R3.6, dette 38 : le registre des nonces d'un appareil est PARTAGÉ. Deux
- * {@link DeviceRequestVerifier} — deux pools R2DBC, deux adaptateurs — sur la MÊME base, comme
- * deux pods ; le changelog {@code s_system} joué tel qu'en production.
+ * Audit R3.6, debt 38: the nonce register of a device is SHARED. Two
+ * {@link DeviceRequestVerifier} — two R2DBC pools, two adapters — on the SAME database, like
+ * two pods; the {@code s_system} changelog played as in production.
  */
 class DeviceNonceTwoReplicasTest {
 
@@ -46,7 +46,7 @@ class DeviceNonceTwoReplicasTest {
     private static final AtomicReference<Instant> clock = new AtomicReference<>(NOW);
     private static DeviceRequestVerifier a;
     private static DeviceRequestVerifier b;
-    private static DatabaseClient lecteur;
+    private static DatabaseClient reader;
     private static KeyPair keys;
     private static Device device;
 
@@ -59,7 +59,7 @@ class DeviceNonceTwoReplicasTest {
         db.migrate("s_system", "classpath:/db/changelog/db.changelog-job-master.xml");
         a = new DeviceRequestVerifier(clock::get, Duration.ofMinutes(5), new R2dbcDeviceNonceRepositoryAdapterImpl(db.newDatabaseClient()));
         b = new DeviceRequestVerifier(clock::get, Duration.ofMinutes(5), new R2dbcDeviceNonceRepositoryAdapterImpl(db.newDatabaseClient()));
-        lecteur = db.newDatabaseClient();
+        reader = db.newDatabaseClient();
         keys = CryptoUtils.getKeyPairGenerator(new SecureRandom()).generateKeyPair();
         device = new Device();
         device.setId("device-r36");
@@ -70,28 +70,28 @@ class DeviceNonceTwoReplicasTest {
         return signed(keys, "PATCH", "/api/v1/devices/device-r36", clock.get(), nonce, BODY_SHA);
     }
 
-    /** La même capture, rejouée : un nouveau jeton (nouvelle requête HTTP), les mêmes octets. */
+    /** The same capture, replayed: a new token (new HTTP request), the same bytes. */
     private static SignatureAuthenticationToken replay(SignatureAuthenticationToken t) {
         return new SignatureAuthenticationToken(t.getSignature(), t.getMethod(), t.getPath(), t.getTenant(),
                 t.getDate(), t.getNonce(), t.getContentSha256());
     }
 
     @Test
-    @DisplayName("un nonce accepté par A puis rejoué vers B est REFUSÉ par B")
+    @DisplayName("a nonce accepted by A then replayed to B is REFUSED by B")
     void replayOnTheOtherReplicaIsRefused() throws Exception {
         SignatureAuthenticationToken first = patch("nonce-r36-00000000000001");
-        assertThat(a.verify(device, first).block()).as("A accepte la requête fraîche").isEmpty();
+        assertThat(a.verify(device, first).block()).as("A accepts the fresh request").isEmpty();
 
         assertThat(b.verify(device, replay(first)).block())
-                .as("B refuse la même requête rejouée")
+                .as("B refuses the same replayed request")
                 .hasValueSatisfying(r -> assertThat(r).contains("replayed"));
         assertThat(a.verify(device, replay(first)).block())
-                .as("et A aussi")
+                .as("and A too")
                 .hasValueSatisfying(r -> assertThat(r).contains("replayed"));
     }
 
     @Test
-    @DisplayName("le même nonce présenté au même instant aux deux répliques : une seule l'accepte")
+    @DisplayName("the same nonce presented at the same instant to both replicas: only one accepts it")
     void concurrentPresentationsOnlyOneWins() throws Exception {
         SignatureAuthenticationToken capture = patch("nonce-r36-00000000000002");
         List<Optional<String>> verdicts = Flux.range(0, 8)
@@ -99,11 +99,11 @@ class DeviceNonceTwoReplicasTest {
                 .collectList()
                 .block(Duration.ofSeconds(30));
         assertThat(verdicts).hasSize(8);
-        assertThat(verdicts.stream().filter(Optional::isEmpty).count()).as("acceptée une fois, et une seule").isEqualTo(1);
+        assertThat(verdicts.stream().filter(Optional::isEmpty).count()).as("accepted once, and only once").isEqualTo(1);
     }
 
     @Test
-    @DisplayName("une signature invalide ne consomme pas le nonce : la vraie requête passe ensuite sur l'autre réplique")
+    @DisplayName("an invalid signature does not consume the nonce: the real request then passes on the other replica")
     void invalidSignatureDoesNotBurnTheNonce() throws Exception {
         SignatureAuthenticationToken good = patch("nonce-r36-00000000000003");
         SignatureAuthenticationToken forged = new SignatureAuthenticationToken(good.getSignature(), "GET", good.getPath(),
@@ -113,20 +113,20 @@ class DeviceNonceTwoReplicasTest {
     }
 
     @Test
-    @DisplayName("purge : les nonces plus vieux que deux fois la fenêtre disparaissent")
+    @DisplayName("purge: nonces older than twice the window disappear")
     void oldNoncesArePurged() throws Exception {
         assertThat(a.verify(device, patch("nonce-r36-00000000000004")).block()).isEmpty();
-        long avant = count();
-        assertThat(avant).isPositive();
+        long beforeValue = count();
+        assertThat(beforeValue).isPositive();
 
-        // Onze minutes plus tard (> 2 × 5 min), et plus d'une minute depuis la dernière purge.
+        // Eleven minutes later (> 2 × 5 min), and more than a minute since the last purge.
         clock.set(NOW.plus(Duration.ofMinutes(11)));
         try {
             assertThat(a.verify(device, patch("nonce-r36-00000000000005")).block()).isEmpty();
-            Long anciens = lecteur.sql("select count(*) as n from s_system.device_nonce where seen_at < :limite")
-                    .bind("limite", java.time.LocalDateTime.ofInstant(NOW.plus(Duration.ofMinutes(1)), java.time.ZoneOffset.UTC))
+            Long oldOnes = reader.sql("select count(*) as n from s_system.device_nonce where seen_at < :limit")
+                    .bind("limit", java.time.LocalDateTime.ofInstant(NOW.plus(Duration.ofMinutes(1)), java.time.ZoneOffset.UTC))
                     .map((row, meta) -> row.get("n", Long.class)).one().block();
-            assertThat(anciens).as("les lignes d'avant la fenêtre sont purgées").isZero();
+            assertThat(oldOnes).as("rows from before the window are purged").isZero();
             assertThat(count()).isEqualTo(1L);
         } finally {
             clock.set(NOW);
@@ -134,7 +134,7 @@ class DeviceNonceTwoReplicasTest {
     }
 
     private static long count() {
-        return lecteur.sql("select count(*) as n from s_system.device_nonce")
+        return reader.sql("select count(*) as n from s_system.device_nonce")
                 .map((row, meta) -> row.get("n", Long.class)).one().block();
     }
 }

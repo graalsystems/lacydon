@@ -15,22 +15,23 @@ import graal.systems.system.DataConnection;
 import graal.systems.system.DataWarehouse;
 
 /**
- * Joindre une connexion pour la tester ou l'inspecter (F1.8, lot L07). Une implémentation par famille
- * ({@link #supports}) : bases par JDBC ({@code system.sql}), SFTP, API REST et HDFS
- * ({@code system.connection}). Les méthodes BLOQUENT (réseau, pilotes) : le domaine les appelle par
- * {@code Blocking.call}, jamais sur une boucle d'événements.
+ * Reaching a connection to test or inspect it (F1.8, lot L07). One implementation per family
+ * ({@link #supports}): databases over JDBC ({@code system.sql}), SFTP, REST API and HDFS
+ * ({@code system.connection}). The methods BLOCK (network, drivers): the domain calls them through
+ * {@code Blocking.call}, never on an event loop.
  *
- * <p>{@code secret} est la valeur OUVERTE du secret lié (mot de passe, clé privée, jeton), ou
- * {@code null} ; une implémentation ne la journalise jamais et ne la renvoie dans aucun message.</p>
+ * <p>{@code secret} is the OPENED value of the linked secret (password, private key, token), or
+ * {@code null}; an implementation never logs it and never returns it in any message.</p>
  */
 public interface ConnectionProbeAdapter {
 
     boolean supports(String type);
 
     /**
-     * La garde de destination SEULE (politique {@code graal.connections.allowed-cidrs}), sans rien envoyer : le test
-     * d'une connexion {@code http} par un run ({@code ConnectionTestRunInputPort}) la passe AVANT tout lancement.
-     * BLOQUE (résolution DNS). Lève {@code CONNECTION_INVALID} sur une destination refusée ; rien par défaut.
+     * The destination guard ALONE (policy {@code graal.connections.allowed-cidrs}), without sending anything:
+     * the test of an {@code http} connection by a run ({@code ConnectionTestRunInputPort}) goes through it
+     * BEFORE any launch. BLOCKS (DNS resolution). Raises {@code CONNECTION_INVALID} on a refused destination;
+     * nothing by default.
      */
     default void checkDestination(DataConnection connection) {
     }
@@ -40,10 +41,10 @@ public interface ConnectionProbeAdapter {
     ConnectionInspection inspect(DataConnection connection, String secret, String object, int limit);
 
     /**
-     * Une connexion qui désigne un entrepôt GÉRÉ du locataire (ADR 0108), lu et autorisé par le domaine : la destination
-     * est celle de l'entrepôt ({@code <service>.<namespace>.svc}, politique de l'entrepôt géré) et la confiance TLS est
-     * SON certificat épinglé, jamais {@code allowed-cidrs}. Par défaut : refusé (une famille qui ne sait pas joindre
-     * un entrepôt géré ne retombe pas sur la règle ordinaire).
+     * A connection that designates a MANAGED warehouse of the tenant (ADR 0108), read and authorized by the
+     * domain: the destination is that of the warehouse ({@code <service>.<namespace>.svc}, managed warehouse
+     * policy) and the TLS trust is ITS pinned certificate, never {@code allowed-cidrs}. By default: refused (a
+     * family that cannot reach a managed warehouse does not fall back to the ordinary rule).
      */
     default ConnectionTestResult test(DataConnection connection, String secret, DataWarehouse managedWarehouse) {
         if (managedWarehouse == null) {
@@ -52,7 +53,7 @@ public interface ConnectionProbeAdapter {
         throw new graal.systems.core.FeatureDisabledException("connection.managed." + connection.getType());
     }
 
-    /** Voir {@link #test(DataConnection, String, DataWarehouse)}. */
+    /** See {@link #test(DataConnection, String, DataWarehouse)}. */
     default ConnectionInspection inspect(DataConnection connection, String secret, String object, int limit, DataWarehouse managedWarehouse) {
         if (managedWarehouse == null) {
             return inspect(connection, secret, object, limit);
@@ -60,7 +61,7 @@ public interface ConnectionProbeAdapter {
         throw new graal.systems.core.FeatureDisabledException("connection.managed." + connection.getType());
     }
 
-    /** Schéma et aperçu d'un fichier déjà lu (bucket S3) : {@code name} donne le format par son extension. */
+    /** Schema and preview of a file already read (S3 bucket): {@code name} gives the format by its extension. */
     default ConnectionInspection preview(String name, byte[] content, int limit) {
         throw new UnsupportedOperationException("preview");
     }

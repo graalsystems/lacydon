@@ -3,13 +3,13 @@ import type { TFunction } from 'i18next';
 import { classifyError, errorCode, errorDetail, problemDescription } from '@/components/patterns';
 
 /**
- * Le message d'une suppression refusée ou échouée, partagé par `DeleteAction` et les suppressions
- * en ligne (bibliothèques…) : refus de droit (401/403) dit et traduit, base occupée (503/504)
- * « réessayez dans N s », sinon la raison du contrat. Jamais le `message` anglais d'un 403.
+ * The message of a refused or failed deletion, shared by `DeleteAction` and inline
+ * deletions (libraries…): permission refusal (401/403) stated and translated, busy database (503/504)
+ * "retry in N s", otherwise the contract reason. Never the English `message` of a 403.
  */
 export function deleteFailureMessage(t: TFunction, error: unknown): string {
-  // ADR 0121 : un groupe SCIM ne s'écrit que par l'annuaire (409). L'écran masque déjà le geste ; si le 409
-  // arrive quand même (groupe passé sous SCIM entre-temps), il est dit en clair, pas en anglais du backend.
+  // ADR 0121: a SCIM group is only written by the directory (409). The screen already hides the gesture; if the 409
+  // arrives anyway (group moved under SCIM meanwhile), it is stated plainly, not in backend English.
   if (errorCode(error) === 'GROUP_MANAGED_BY_SCIM') return t('access.scim.group.managed');
   const kind = classifyError(error);
   if (kind === 'forbidden') return t('access.common.deleteForbidden');

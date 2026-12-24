@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Textes de l'écran « Coffre des secrets » (ADR 0095, 2026-10-27), langue de référence. Branché sous la
- * clé `secretStore` de `fr.ts` ; `secret-store.en.ts` porte exactement les mêmes clés.
+ * Texts of the "Coffre des secrets" screen (ADR 0095, 2026-10-27), reference language. Plugged in under the
+ * `secretStore` key of `fr.ts`; `secret-store.en.ts` carries exactly the same keys.
  */
 export const secretStoreFr = {
   title: 'Coffre des secrets',

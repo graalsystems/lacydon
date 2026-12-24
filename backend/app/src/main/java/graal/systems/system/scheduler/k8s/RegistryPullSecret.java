@@ -36,37 +36,38 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * L'identifiant de registre d'un run dont l'image n'est pas dans le projet public {@code graal-runtime}
+ * The registry credential of a run whose image is not in the public {@code graal-runtime} project
  * (lot L1, ADR 0083 §1, 2026-10-21).
  *
- * <p>L'identifiant est un SECRET DU LOCATAIRE (scellé, ADR 0015), désigné par la métadonnée
- * {@value TenantImages#KEY_REGISTRY_SECRET} que seul l'administrateur de la plateforme écrit ; jamais un
- * identifiant porté par le job (règle 9 de {@code backend/CLAUDE.md}). Il n'est remis qu'à une image que
- * l'allowlist du locataire autorise, et seulement si le {@code server} du secret est le registre de
- * l'image : sinon 400 {@code REGISTRY_SECRET_INVALID}, nommé, jamais un échec de pull muet.</p>
+ * <p>The credential is a TENANT SECRET (sealed, ADR 0015), designated by the metadata entry
+ * {@value TenantImages#KEY_REGISTRY_SECRET} that only the platform administrator writes; never a
+ * credential carried by the job (rule 9 of {@code backend/CLAUDE.md}). It is handed only to an image that
+ * the tenant's allowlist permits, and only if the secret's {@code server} is the image's
+ * registry: otherwise 400 {@code REGISTRY_SECRET_INVALID}, explicit, never a silent pull failure.</p>
  *
- * <p>Au lancement, graal-api crée {@code <clé>-pull} ({@code kubernetes.io/dockerconfigjson}) avec une
- * {@code ownerReference} vers le Job, comme {@code <clé>-run-credentials} : le ramasse-miettes le supprime
- * avec le run, et c'est le seul Secret que les gabarits citent en {@code imagePullSecrets}.</p>
+ * <p>At launch, graal-api creates {@code <key>-pull} ({@code kubernetes.io/dockerconfigjson}) with an
+ * {@code ownerReference} to the Job, like {@code <key>-run-credentials}: the garbage collector deletes it
+ * with the run, and it is the only Secret that the templates cite in {@code imagePullSecrets}.</p>
  *
- * <p><b>Images de runtime privées de la PLATEFORME</b> (2026-10-24, SECURITY.md §7.5) : une image de la
- * table des runtimes publiée sous {@code graal.runtime.private-image.prefix} (par exemple le projet
- * Harbor privé {@code graal-runtime-gpu} : licence NVIDIA, aucune redistribution publique) se tire avec
- * l'identifiant de la PLATEFORME ({@code graal.runtime.private-image.username} / {@code .password}, un
- * robot en lecture seule sur ce seul projet), remis par run dans le même {@code <clé>-pull}. Jamais pour une
- * image nommée par le job ({@code docker_image}, {@code options.image}) : celle-là reste au locataire. Le
- * préfixe posé sans identifiant répond 501 {@code runtime-image/private-pull}.</p>
+ * <p><b>PLATFORM private runtime images</b> (2026-10-24, SECURITY.md §7.5): an image from the
+ * runtime table published under {@code graal.runtime.private-image.prefix} (for example the private Harbor
+ * project {@code graal-runtime-gpu}: NVIDIA license, no public redistribution) is pulled with
+ * the PLATFORM's credential ({@code graal.runtime.private-image.username} / {@code .password}, a
+ * read-only robot on that project only), handed over per run in the same {@code <key>-pull}. Never for an
+ * image named by the job ({@code docker_image}, {@code options.image}): that one remains the tenant's business.
+ * The
+ * prefix set without a credential answers 501 {@code runtime-image/private-pull}.</p>
  */
 @Slf4j
 @Component
 public class RegistryPullSecret {
 
-    /** Le registre, son compte et son mot de passe, tels que le secret scellé les porte. */
+    /** The registry, its account and its password, as the sealed secret carries them. */
     public record Auth(String server, String username, String password) {
         /** Never the password in a log line or an exception message (review of #466). */
         @Override
         public String toString() {
-            return "Auth[server=" + server + ", username=" + username + ", password=" + (password == null || password.isEmpty() ? "<vide>" : "***") + "]";
+            return "Auth[server=" + server + ", username=" + username + ", password=" + (password == null || password.isEmpty() ? "<empty>" : "***") + "]";
         }
     }
 
@@ -96,9 +97,9 @@ public class RegistryPullSecret {
     }
 
     /**
-     * L'identifiant de la plateforme pour une image de runtime résolue sous le préfixe privé, vide sinon.
-     * {@code runtimeImage} n'est QUE l'image de la table des runtimes (l'appelant ne la passe pas pour un job
-     * qui nomme son image) ; un préfixe sans identifiant : 501 {@value #PRIVATE_PULL_FEATURE}.
+     * The platform credential for a runtime image resolved under the private prefix, empty otherwise.
+     * {@code runtimeImage} is ONLY the image from the runtime table (the caller does not pass it for a job
+     * that names its own image); a prefix without a credential: 501 {@value #PRIVATE_PULL_FEATURE}.
      */
     Optional<Auth> platformAuth(String runtimeImage) {
         if (this.privatePrefix.isEmpty() || runtimeImage == null
@@ -111,7 +112,7 @@ public class RegistryPullSecret {
         return Optional.of(new Auth(TenantImages.registryOf(runtimeImage), this.privateUsername, this.privatePassword));
     }
 
-    /** {@link #resolve(Tenant, Job)}, plus l'image de runtime résolue ({@code null} si le job nomme la sienne). */
+    /** {@link #resolve(Tenant, Job)}, plus the resolved runtime image ({@code null} if the job names its own). */
     public Mono<Optional<Auth>> resolve(Tenant tenant, Job job, String runtimeImage) {
         Optional<Auth> platform;
         try {
@@ -128,8 +129,8 @@ public class RegistryPullSecret {
     }
 
     /**
-     * Vide si aucune image du run n'en a besoin. 400 {@code IMAGE_NOT_ALLOWED_FOR_TENANT} (allowlist du
-     * locataire) ou {@code REGISTRY_SECRET_INVALID} sinon.
+     * Empty if no image of the run needs one. Otherwise 400 {@code IMAGE_NOT_ALLOWED_FOR_TENANT} (tenant
+     * allowlist) or {@code REGISTRY_SECRET_INVALID}.
      */
     public Mono<Optional<Auth>> resolve(Tenant tenant, Job job) {
         try {
@@ -154,9 +155,9 @@ public class RegistryPullSecret {
     }
 
     /**
-     * L'identifiant de POUSSÉE d'une construction d'image du locataire (ADR 0097) : le secret scellé désigné par
-     * {@code runtime-build-secret-id}, même format que celui de pull, et dont le {@code server} doit être le
-     * registre de l'image cible. 400 {@code REGISTRY_SECRET_INVALID} sinon ; jamais un identifiant du job.
+     * The PUSH credential of a tenant's image build (ADR 0097): the sealed secret designated by
+     * {@code runtime-build-secret-id}, same format as the pull one, and whose {@code server} must be the
+     * registry of the target image. Otherwise 400 {@code REGISTRY_SECRET_INVALID}; never a credential from the job.
      */
     public Mono<Auth> pushAuth(Tenant tenant, String secretId, String target) {
         return SystemAuthentications.runAsSystem(this.secretManagerInputPort.findSecretById(tenant, secretId), tenant.getId(), this.issuers)
@@ -165,7 +166,7 @@ public class RegistryPullSecret {
                         "The runtime build secret " + secretId + " of this tenant does not exist")));
     }
 
-    /** Le secret décodé et rapproché des images ; 400 nommé s'il est mal formé ou d'un autre registre. */
+    /** The secret decoded and reconciled with the images; explicit 400 if it is malformed or from another registry. */
     static Auth authOf(Secret secret, String id, List<String> images) {
         Auth auth;
         try {
@@ -195,7 +196,7 @@ public class RegistryPullSecret {
         return key + "-pull";
     }
 
-    /** Le contenu {@code .dockerconfigjson} : une entrée par registre, jamais plus. */
+    /** The {@code .dockerconfigjson} content: one entry per registry, never more. */
     static String dockerConfigJson(Auth auth) {
         Map<String, Object> entry = new LinkedHashMap<>();
         entry.put("username", auth.username());
@@ -204,10 +205,10 @@ public class RegistryPullSecret {
         return JSON.writeValueAsString(Map.of("auths", Map.of(auth.server(), entry)));
     }
 
-    /** Crée {@code <clé>-pull}, possédé par le Job (le ramasse-miettes l'emporte avec lui). {@code create} seul. */
+    /** Creates {@code <key>-pull}, owned by the Job (garbage collected along with it). {@code create} only. */
     static void create(KubernetesClient client, Tenant tenant, Job job, String runId, String namespace, String key, HasMetadata owner, Auth auth) {
         if (owner == null || owner.getMetadata() == null || owner.getMetadata().getUid() == null) {
-            log.warn("Run {} : pas de propriétaire pour le Secret {}, il n'est pas créé", key, name(key));
+            log.warn("Run {}: no owner for Secret {}, it is not created", key, name(key));
             return;
         }
         io.fabric8.kubernetes.api.model.Secret secret = new SecretBuilder()

@@ -5,12 +5,12 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-l07-donnees.xml">
 
-    <!-- 2026-10-10, lot L07 « connecteurs, données, catalogue et lignage ». Additif, timestamptz
-         d'emblée (ADR 0031). Nommé par son lot et non par un numéro : huit lots écrivent des
-         changelogs le même jour. -->
+    <!-- 2026-10-10, lot L07 "connectors, data, catalog and lineage". Additive, timestamptz
+         from the start (ADR 0031). Named after its lot and not by a number: eight lots write
+         changelogs on the same day. -->
 
-    <!-- Connexions de données d'un projet (F1.x, F1.8). Aucune valeur sensible : la colonne secret_id renvoie à un secret de
-         la plateforme, lié au projet et à la destination. -->
+    <!-- Data connections of a project (F1.x, F1.8). No sensitive value: the secret_id column refers to a platform
+         secret, bound to the project and to the destination. -->
     <changeSet author="graal" id="updates-l07-1-data-connection">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -62,9 +62,9 @@
         </createIndex>
     </changeSet>
 
-    <!-- Lignage OpenLineage (F5.5) : les événements bruts émis par les runs (relus dans le journal du
-         pod à la fin du run), puis la projection interrogeable — jeux, arêtes run → jeu, et lignage
-         colonne par colonne. -->
+    <!-- OpenLineage lineage (F5.5): the raw events emitted by runs (read back from the pod's
+         log at the end of the run), then the queryable projection — datasets, run → dataset edges, and
+         column-by-column lineage. -->
     <changeSet author="graal" id="updates-l07-2-lineage">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -192,7 +192,7 @@
         </createIndex>
     </changeSet>
 
-    <!-- Contrôles qualité (F2.5) : le rapport d'un run, tel que le run l'a imprimé. -->
+    <!-- Quality checks (F2.5): a run's report, as the run printed it. -->
     <changeSet author="graal" id="updates-l07-3-run-quality">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -220,7 +220,7 @@
         </createTable>
     </changeSet>
 
-    <!-- Aperçu par étape (F2.4) : un run éphémère sur échantillon, son résultat. -->
+    <!-- Per-step preview (F2.4): an ephemeral run on a sample, its result. -->
     <changeSet author="graal" id="updates-l07-4-lowcode-preview">
         <preConditions onFail="MARK_RAN">
             <not>

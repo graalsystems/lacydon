@@ -18,15 +18,15 @@ data:
     if [ -f /workspace/secrets/unseal.properties ]; then
       COUNT=0
       while IFS= read -r LINE || [ -n "$LINE" ]; do
-        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
-        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+        # A line without an equals sign (continuation of a value with a line break) is not an entry: without this
+        # guardrail, it became the variable NAME=NAME (the whole line served as name AND value).
         case "$LINE" in *=*) ;; *) continue ;; esac
         NAME=${LINE%%=*}
         case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
         export "$NAME=${LINE#*=}"
         COUNT=$((COUNT + 1))
       done < /workspace/secrets/unseal.properties
-      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+      echo "$COUNT job secret(s) exposed as environment variables"
     fi
     if [ -d /var/run/graal-connection-tokens ]; then
       for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
@@ -43,7 +43,7 @@ data:
     echo "Running ("'spring-cloud-data-flow'", 2 CPU, heap 5734m)..."
     java -Xmx5734m -XX:ActiveProcessorCount=2 -Djava.io.tmpdir=/tmp/graal-tmp \
       '-Dfile.encoding=UTF-8' \
-      '-Dspring.cloud.task.name=tache-quotidienne' \
+      '-Dspring.cloud.task.name=task-daily' \
       '-Dspring.profiles.active=prod' \
       -cp "$CP" 'fr.example.Main' \
       'arg0' \

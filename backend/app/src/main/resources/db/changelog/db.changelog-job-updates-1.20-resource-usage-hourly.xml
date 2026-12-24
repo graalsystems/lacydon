@@ -5,24 +5,24 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.20-resource-usage-hourly.xml">
 
-    <!-- 2026-10-19 (`obs/retention-usage`, chantier P2) : le cumul HORAIRE des relevés de
-         `resource_usage` (ADR 0053, mise à jour du 2026-10-19). Les relevés fins (un par pod et par pas
-         de 30 s) ne sont gardés que graal.usage.retention.fine (7 jours) ; chaque heure complète est
-         cumulée ici, gardée graal.usage.retention.hourly (90 jours), par ResourceUsageRetention
-         (réplique leader seule).
+    <!-- 2026-10-19 (`obs/retention-usage`, workstream P2): the HOURLY aggregate of the readings of
+         `resource_usage` (ADR 0053, update of 2026-10-19). Fine-grained readings (one per pod and per 30 s
+         step) are only kept for graal.usage.retention.fine (7 days); each complete hour is
+         aggregated here, kept for graal.usage.retention.hourly (90 days), by ResourceUsageRetention
+         (leader replica only).
 
-         Une ligne par (locataire, périmètre, heure), le périmètre étant l'un de ceux que lisent les
-         opérations `metrics` du contrat : run, workspace, endpoint (le pod rattaché), job (ses runs),
-         project (tout ce qui porte le projet), tenant (tout ; scope_id vide). Cumuler AUSSI les
-         agrégats, plutôt que de les recalculer depuis les lignes de run, est ce qui garde la lecture
-         exacte : la valeur d'un projet est la moyenne, sur SES relevés, de la somme de ses pods — un
-         compte de relevés par run ne permet pas de la retrouver (deux runs successifs dans l'heure ne
-         partagent aucun relevé).
+         One row per (tenant, scope, hour), the scope being one of those read by the
+         `metrics` operations of the contract: run, workspace, endpoint (the attached pod), job (its runs),
+         project (everything that carries the project), tenant (everything; empty scope_id). ALSO
+         aggregating the aggregates, rather than recomputing them from the run rows, is what keeps the reading
+         exact: a project's value is the average, over ITS readings, of the sum of its pods — a
+         count of readings per run does not allow finding it again (two successive runs within the hour
+         share no reading).
 
-         `samples` : le nombre de relevés (pas) où le périmètre avait au moins un pod ;
-         `*_sum` : la somme, sur ces relevés, de la somme des pods (moyenne = sum / samples) ;
-         `*_max` : le plus fort de ces relevés (pic). La clé primaire porte l'upsert qui rend un
-         second cumul de la même heure inoffensif. timestamptz d'emblée (ADR 0031). Additive. -->
+         `samples`: the number of readings (steps) where the scope had at least one pod;
+         `*_sum`: the sum, over these readings, of the sum of the pods (average = sum / samples);
+         `*_max`: the highest of these readings (peak). The primary key carries the upsert that makes a
+         second aggregation of the same hour harmless. timestamptz from the start (ADR 0031). Additive. -->
     <changeSet author="graal" id="updates-1.20-resource-usage-hourly-1-table">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -37,7 +37,7 @@
             <column name="scope_kind" type="VARCHAR(32)">
                 <constraints nullable="false"/>
             </column>
-            <!-- l'identifiant du périmètre ; '' pour tenant -->
+            <!-- the identifier of the scope; '' for tenant -->
             <column name="scope_id" type="VARCHAR(255)">
                 <constraints nullable="false"/>
             </column>
@@ -62,7 +62,7 @@
         </createTable>
         <addPrimaryKey tableName="resource_usage_hourly" columnNames="tenant_id, scope_kind, scope_id, hour"
                        constraintName="pk_resource_usage_hourly"/>
-        <!-- La purge (hour < …) et le filigrane du cumul (max(hour)). -->
+        <!-- The purge (hour < …) and the aggregation watermark (max(hour)). -->
         <createIndex tableName="resource_usage_hourly" indexName="ix_resource_usage_hourly_hour">
             <column name="hour"/>
         </createIndex>

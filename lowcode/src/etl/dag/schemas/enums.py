@@ -16,7 +16,7 @@ class ConnectorType(str, Enum):
     HTTP = "http"
     ICEBERG = "iceberg"
     POSTGRESQL_CDC = "postgresql_cdc"
-    # Magasins gérés non SQL (ADR 0120, 2026-11-14) : l'id de la connexion du projet seulement.
+    # Non-SQL managed data stores (ADR 0120, 2026-11-14): the id of the project connection only.
     NEO4J = "neo4j"
     QDRANT = "qdrant"
     MILVUS = "milvus"
@@ -32,8 +32,8 @@ class LanguageType(str, Enum):
     DASK = "dask"
     BEAM = "beam"
     FLINK = "flink"
-    # Exports (2026-10-27) : code généré et vérifié, sans runtime de run en v1
-    # (graal-api répond 501 `lowcode-mode/<mode>` au lancement).
+    # Exports (2026-10-27): code generated and checked, with no run runtime in v1
+    # (graal-api answers 501 `lowcode-mode/<mode>` at launch).
     POLARS = "polars"
     DUCKDB = "duckdb"
 
@@ -80,7 +80,7 @@ class FileType(str, Enum):
 
     CSV = "csv"
     PARQUET = "parquet"
-    # Lot L07 (2026-10-10) : sas7bdat en lecture seulement.
+    # Lot L07 (2026-10-10): sas7bdat, read only.
     SAS7BDAT = "sas7bdat"
     JSON = "json"
 
@@ -95,7 +95,7 @@ class ObjectType(str, Enum):
     HTTP = "http"
     ICEBERG = "iceberg"
     CDC = "cdc"
-    # Magasins gérés non SQL (ADR 0120, 2026-11-14)
+    # Non-SQL managed data stores (ADR 0120, 2026-11-14)
     NEO4J = "neo4j"
     QDRANT = "qdrant"
     MILVUS = "milvus"
@@ -165,7 +165,7 @@ class TaskType(str, Enum):
     PRINT = "print"
     TRAIN_MODEL = "train_model"
     PREDICT_MODEL = "predict_model"
-    # Préparation de données (2026-09-28) : les boîtes attendues d'un outil ETL.
+    # Data preparation (2026-09-28): the blocks expected from an ETL tool.
     SELECT = "select"
     UNION = "union"
     LIMIT = "limit"
@@ -180,11 +180,11 @@ class TaskType(str, Enum):
     EXPLODE = "explode"
     STRING = "string"
     DATE_PART = "date_part"
-    # Lot L07 (2026-10-10) : contrôles qualité et aperçu par étape.
+    # Lot L07 (2026-10-10): quality checks and per-step preview.
     EXPECT = "expect"
     PREVIEW = "preview"
-    # Lot « fonctions » (2026-10-27) : dédoublonnage ordonné, expressions régulières,
-    # lecture de dates, discrétisation.
+    # "Functions" lot (2026-10-27): ordered deduplication, regular expressions,
+    # date parsing, binning.
     DEDUPLICATE = "deduplicate"
     REGEX = "regex"
     DATE_PARSE = "date_parse"
@@ -192,26 +192,26 @@ class TaskType(str, Enum):
 
 
 class ColumnType(str, Enum):
-    """Types de colonne d'un schéma de DAG : les valeurs de `SparkTypes`/`PandasTypes`."""
+    """Column types of a DAG schema: the values of `SparkTypes`/`PandasTypes`."""
 
     INT32 = "int32"
     INT64 = "int64"
     STR = "str"
     BOOL = "bool"
     DOUBLE = "double"
-    # ADR 0120 (2026-11-14) : liste de float32 de dimension fixe (Pandas et PySpark seulement).
+    # ADR 0120 (2026-11-14): list of float32 of fixed dimension (Pandas and PySpark only).
     VECTOR = "vector"
 
 
 class NullHandling(str, Enum):
-    """`drop_null` : supprimer la ligne si UNE colonne est nulle, ou si TOUTES le sont."""
+    """`drop_null`: drop the row if ONE column is null, or if ALL are."""
 
     ANY = "any"
     ALL = "all"
 
 
 class PivotAggregation(str, Enum):
-    """Agrégation d'un pivot (une seule par pivot)."""
+    """Aggregation of a pivot (only one per pivot)."""
 
     SUM = "sum"
     MEAN = "mean"
@@ -221,14 +221,14 @@ class PivotAggregation(str, Enum):
 
 
 class WindowFunction(str, Enum):
-    """Fonctions de fenêtre."""
+    """Window functions."""
 
     ROW_NUMBER = "row_number"
     RANK = "rank"
     DENSE_RANK = "dense_rank"
     CUMULATIVE_SUM = "cumulative_sum"
-    # 2026-10-27 : décalages et fenêtres glissantes (en LIGNES, cadre `size` lignes
-    # jusqu'à la ligne courante, fenêtre partielle en tête de partition).
+    # 2026-10-27: shifts and rolling windows (in ROWS, a frame of `size` rows
+    # up to the current row, partial window at the start of the partition).
     LAG = "lag"
     LEAD = "lead"
     ROLLING_SUM = "rolling_sum"
@@ -236,7 +236,7 @@ class WindowFunction(str, Enum):
 
 
 class StringOperation(str, Enum):
-    """Opérations sur une colonne texte. `trim` retire les ESPACES (comme SQL TRIM)."""
+    """Operations on a text column. `trim` removes SPACES (like SQL TRIM)."""
 
     UPPER = "upper"
     LOWER = "lower"
@@ -244,7 +244,7 @@ class StringOperation(str, Enum):
 
 
 class DatePart(str, Enum):
-    """Partie extraite d'une date (texte ISO `AAAA-MM-JJ[ HH:MM:SS]`)."""
+    """Part extracted from a date (ISO text `AAAA-MM-JJ[ HH:MM:SS]`)."""
 
     YEAR = "year"
     QUARTER = "quarter"
@@ -253,19 +253,19 @@ class DatePart(str, Enum):
 
 
 class RegexOperation(str, Enum):
-    """`extract` : le groupe demandé de la PREMIÈRE correspondance (null sinon) ;
-    `replace` : toutes les correspondances remplacées par un texte LITTÉRAL."""
+    """`extract`: the requested group of the FIRST match (null otherwise);
+    `replace`: every match replaced with a LITERAL text."""
 
     EXTRACT = "extract"
     REPLACE = "replace"
 
 
 class DateFormat(str, Enum):
-    """Formats de date lus par `date_parse` : liste FERMÉE, traduite par moteur.
+    """Date formats read by `date_parse`: a CLOSED list, translated per engine.
 
-    Jour, mois et heures sur DEUX chiffres, année sur quatre : chaque moteur vérifie
-    d'abord la forme (expression régulière), puis la date ; une date impossible
-    (31/02) ou mal formée donne un null partout.
+    Day, month and hours on TWO digits, year on four: each engine first checks
+    the shape (regular expression), then the date; an impossible date
+    (31/02) or a malformed one gives null everywhere.
     """
 
     DD_MM_YYYY = "DD/MM/YYYY"
@@ -280,9 +280,9 @@ class DateFormat(str, Enum):
 
 
 class SslMode(str, Enum):
-    """TLS d'une connexion SQL (§1 du lot L07). Absent : le défaut du pilote.
+    """TLS of a SQL connection (§1 of lot L07). Absent: the driver default.
 
-    Traduit par pilote en options FIXES (jamais une option libre) : voir
+    Translated per driver into FIXED options (never a free option): see
     `etl.dag.sql_dialects`.
     """
 
@@ -292,7 +292,7 @@ class SslMode(str, Enum):
 
 
 class IcebergWriteMode(str, Enum):
-    """Écriture Iceberg : ajout, remplacement, ou fusion (upsert sur `keys`)."""
+    """Iceberg write: append, overwrite, or merge (upsert on `keys`)."""
 
     APPEND = "append"
     OVERWRITE = "overwrite"
@@ -300,14 +300,14 @@ class IcebergWriteMode(str, Enum):
 
 
 class CheckSeverity(str, Enum):
-    """Un contrôle `error` en échec fait échouer le run ; `warning` le laisse passer."""
+    """A failing `error` check makes the run fail; `warning` lets it through."""
 
     ERROR = "error"
     WARNING = "warning"
 
 
 class SasEncoding(str, Enum):
-    """Encodages acceptés pour un fichier sas7bdat."""
+    """Accepted encodings for a sas7bdat file."""
 
     INFER = "infer"
     UTF8 = "utf-8"
@@ -315,11 +315,11 @@ class SasEncoding(str, Enum):
     CP1252 = "cp1252"
 
 
-# ── Magasins gérés non SQL (ADR 0120, 2026-11-14) ─────────────────────────────
+# ── Non-SQL managed data stores (ADR 0120, 2026-11-14) ────────────────────────
 
 
 class Neo4jMode(str, Enum):
-    """Ce qu'une tâche Neo4j lit ou écrit : des nœuds d'un label, ou des relations d'un type."""
+    """What a Neo4j task reads or writes: the nodes of a label, or the relationships of a type."""
 
     NODES = "nodes"
     RELATIONSHIPS = "relationships"
@@ -332,7 +332,7 @@ class QdrantDistance(str, Enum):
 
 
 class QdrantWriteMode(str, Enum):
-    """`upsert` (défaut) : collection créée si absente ; `overwrite` : supprimée puis recréée."""
+    """`upsert` (default): collection created if missing; `overwrite`: dropped then recreated."""
 
     UPSERT = "upsert"
     OVERWRITE = "overwrite"
@@ -356,8 +356,8 @@ class MilvusWriteMode(str, Enum):
 
 
 class OpenSearchWriteMode(str, Enum):
-    """Action `_bulk` : `index` (remplace le document), `create` (échoue s'il existe),
-    `upsert` (`update` + `doc_as_upsert`, `id_column` obligatoire)."""
+    """Action `_bulk`: `index` (replaces the document), `create` (fails if it exists),
+    `upsert` (`update` + `doc_as_upsert`, `id_column` required)."""
 
     INDEX = "index"
     CREATE = "create"

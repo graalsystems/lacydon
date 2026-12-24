@@ -27,9 +27,9 @@ import java.nio.charset.StandardCharsets;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * F8.12 (2026-10-10) sur le <strong>vrai</strong> contexte : le cout PAR PROJET est calcule (usage
- * releve × grille des prix) et servi par {@code GET /costs/projects} ; {@code GET /costs?for=project}
- * rend le meme total et le detail par type ; les dimensions d'usage sont LIEES, plus collees dans le SQL.
+ * F8.12 (2026-10-10) on the <strong>real</strong> context: the cost PER PROJECT is computed (metered
+ * usage × price list) and served by {@code GET /costs/projects}; {@code GET /costs?for=project}
+ * returns the same total and the breakdown by type; the usage dimensions are BOUND, no longer pasted into the SQL.
  */
 class ProjectCostsContextTest extends FullContextTest {
 
@@ -43,21 +43,21 @@ class ProjectCostsContextTest extends FullContextTest {
         FullContext.seedTwoTenants();
         clean();
         FullContext.sql(
-                // 43 200 € / mois l'instance = 1 € la minute ; 2 € le Go sorti.
+                // €43,200 / month per instance = €1 per minute; €2 per GB of egress.
                 "insert into s_billing.price(id, product_type, product_reference, amount, currency, created, metadata) values "
                         + "('pc-price-instance', 'INSTANCE', 'pc-instance', 43200.00, 'EUR', now(), null), "
                         + "('pc-price-egress', 'EGRESS', 'pc-egress', 2.00, 'EUR', now(), null)",
                 "insert into s_billing.usage(id, tenant_id, product_type, product_reference, quantity, created, dimensions) values "
-                        // projet p1 : 30 minutes d'un run + 10 minutes d'un espace + 5 Go sortis = 50 €
+                        // project p1: 30 minutes of a run + 10 minutes of a workspace + 5 GB of egress = €50
                         + "('pc-u1', '" + A + "', 'INSTANCE', 'pc-instance', 30, now(), '{\"project_id\":\"pc-p1\",\"job_id\":\"j1\",\"run_id\":\"r1\"}'), "
                         + "('pc-u2', '" + A + "', 'INSTANCE', 'pc-instance', 10, now(), '{\"project_id\":\"pc-p1\",\"workspace_id\":\"w1\"}'), "
                         + "('pc-u3', '" + A + "', 'EGRESS', 'pc-egress', 5, now(), '{\"project_id\":\"pc-p1\",\"job_id\":\"j1\"}'), "
-                        // projet p2 : 7 minutes = 7 €
+                        // project p2 : 7 minutes = 7 €
                         + "('pc-u4', '" + A + "', 'INSTANCE', 'pc-instance', 7, now(), '{\"project_id\":\"pc-p2\"}'), "
-                        // sans projet : 3 minutes = 3 €, et un produit sans prix
+                        // without project: 3 minutes = €3, and a product without a price
                         + "('pc-u5', '" + A + "', 'INSTANCE', 'pc-instance', 3, now(), '{\"workspace_id\":\"w2\"}'), "
-                        + "('pc-u6', '" + A + "', 'INSTANCE', 'pc-sans-prix', 99, now(), '{\"project_id\":\"pc-p2\"}'), "
-                        // le meme projet dans B : jamais compte pour A
+                        + "('pc-u6', '" + A + "', 'INSTANCE', 'pc-without-price', 99, now(), '{\"project_id\":\"pc-p2\"}'), "
+                        // the same project in B: never counted for A
                         + "('pc-u7', '" + B + "', 'INSTANCE', 'pc-instance', 1000, now(), '{\"project_id\":\"pc-p1\"}')");
     }
 
@@ -80,11 +80,11 @@ class ProjectCostsContextTest extends FullContextTest {
                 return cost;
             }
         }
-        throw new AssertionError("projet " + projectId + " absent de " + costs);
+        throw new AssertionError("project " + projectId + " missing from " + costs);
     }
 
     @Test
-    @DisplayName("GET /costs/projects : le cout de chaque projet, par type, sans fuite d'un autre locataire, du plus cher au moins cher")
+    @DisplayName("GET /costs/projects: the cost of each project, by type, without leaking another tenant, from the most to the least expensive")
     void costsArePerProject() {
         JsonNode costs = get("/api/v1/costs/projects", FullContext.userToken(FullContext.REALM_A, "sub-a"));
         JsonNode p1 = project(costs, "pc-p1");
@@ -94,10 +94,10 @@ class ProjectCostsContextTest extends FullContextTest {
         assertThat(new BigDecimal(p1.path("by_type").path("EGRESS").asString())).isEqualByComparingTo("10");
         JsonNode p2 = project(costs, "pc-p2");
         assertThat(new BigDecimal(p2.path("amount").asString())).isEqualByComparingTo("7");
-        assertThat(p2.path("unpriced").toString()).contains("INSTANCE/pc-sans-prix");
-        // Ce qui n'est rattache a aucun projet a sa ligne, sans project_id.
+        assertThat(p2.path("unpriced").toString()).contains("INSTANCE/pc-without-price");
+        // What is attached to no project has its own row, without project_id.
         assertThat(new BigDecimal(project(costs, null).path("amount").asString())).isGreaterThanOrEqualTo(new BigDecimal("3"));
-        // Du plus cher au moins cher.
+        // From the most expensive to the least expensive.
         BigDecimal previous = null;
         for (JsonNode cost : costs) {
             BigDecimal amount = new BigDecimal(cost.path("amount").asString());
@@ -109,7 +109,7 @@ class ProjectCostsContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("GET /costs?for=project : le meme total et le detail par type (by_type n'est plus vide)")
+    @DisplayName("GET /costs?for=project: the same total and the detail by type (by_type is no longer empty)")
     void projectCostsMatch() {
         JsonNode p1 = get("/api/v1/costs?for=project&project=pc-p1", FullContext.userToken(FullContext.REALM_A, "sub-a"));
         assertThat(p1.toString()).contains("\"by_type\"");
@@ -118,18 +118,18 @@ class ProjectCostsContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("injection SQL par la dimension : la valeur est liee — rien n'est lu au-dela du projet nomme")
+    @DisplayName("SQL injection through the dimension: the value is bound — nothing is read beyond the named project")
     void dimensionsAreBound() {
         String hostile = "pc-p1\"}' or '1'='1";
         JsonNode costs = get("/api/v1/costs?for=project&project=" + URLEncoder.encode(hostile, StandardCharsets.UTF_8),
                 FullContext.userToken(FullContext.REALM_A, "sub-a"));
-        // Avant : la chaine fermait le litteral JSON et rendait l'usage de TOUT le locataire.
-        assertThat(costs.path("by_type").size()).as("aucun usage ne porte ce projet : %s", costs).isZero();
+        // Before: the string closed the JSON literal and returned the usage of the WHOLE tenant.
+        assertThat(costs.path("by_type").size()).as("no usage carries this project: %s", costs).isZero();
         assertThat(costs.path("budget").size()).isZero();
     }
 
     @Test
-    @DisplayName("GET /costs/projects : reserve a /tenant/admin (403 pour un membre sans droit)")
+    @DisplayName("GET /costs/projects: reserved for /tenant/admin (403 for a member without the permission)")
     void costsByProjectAreGuarded() {
         this.client.get().uri("/api/v1/costs/projects")
                 .header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-c")).header("X-Tenant", A).accept(COSTS)

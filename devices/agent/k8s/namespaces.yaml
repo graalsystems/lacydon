@@ -1,7 +1,7 @@
-# Deux namespaces PSA `restricted` sur le k3s du device (ADR 0085) :
-#  - graal-edge : l'agent lui-même ;
-#  - graal-run  : les runs (Jobs, Deployments) que l'agent y pose. Même nom et mêmes labels que
-#    ../k3s/graal-device-rbac.yaml (mode kubeconfig, ADR 0027) : les deux peuvent coexister.
+# Two PSA `restricted` namespaces on the device's k3s (ADR 0085):
+#  - graal-edge: the agent itself;
+#  - graal-run : the runs (Jobs, Deployments) that the agent puts there. Same name and same labels as
+#    ../k3s/graal-device-rbac.yaml (kubeconfig mode, ADR 0027): both can coexist.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -24,8 +24,8 @@ metadata:
     pod-security.kubernetes.io/audit: restricted
     pod-security.kubernetes.io/warn: restricted
 ---
-# Le SA `default` de graal-run ne monte pas de jeton : un pod qui ne nomme pas son SA n'a aucun
-# accès à l'apiserver du device. Les runs utilisent graal-edge-runner, posé par l'agent (idem).
+# The `default` SA of graal-run does not mount a token: a pod that does not name its SA has no
+# access to the device's apiserver. Runs use graal-edge-runner, set by the agent (likewise).
 apiVersion: v1
 kind: ServiceAccount
 metadata:

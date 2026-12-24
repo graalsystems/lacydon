@@ -15,34 +15,34 @@ import { cn } from '@/lib/utils';
 import { TECH_LOGOS, type TechId, type TechLogoData } from './tech-icons.data';
 
 /**
- * Icône d'une charge de travail par sa TECHNOLOGIE — le seul endroit qui dit quel logo montre un type de job,
- * un moteur d'entrepôt, un moteur de flux, un espace de travail, un endpoint, une connexion, une infrastructure
- * ou un bucket.
+ * Icon of a workload by its TECHNOLOGY — the only place that says which logo a job type,
+ * a warehouse engine, a stream engine, a workspace, an endpoint, a connection, an infrastructure
+ * or a bucket shows.
  *
- * Écart shadcn assumé (`components/ui` = primitives) : composant maison, sans équivalent dans le registre
- * shadcn ; posé ici parce qu'il est partagé par toutes les aires.
+ * Accepted shadcn deviation (`components/ui` = primitives): in-house component, without equivalent in the shadcn
+ * registry; placed here because it is shared by all areas.
  *
- * - **Mêmes logos que la console legacy** (2026-11-01, demande de Vincent) : chaque entrée de WORKLOAD_TECHS
- *   reprend l'icône Iconify que le legacy affichait pour ce type (`runtime-icon`, `endpoint-icon`, `infra-icon`,
- *   `bucket-icon` et les formulaires `*-new` de `platform/application/ui`), tracés embarqués au build
- *   (`tech-icons.data.ts`, `scripts/gen-tech-icons.mjs`) — jamais de CDN. Starburst : l'image du legacy.
- * - **Couleurs** : les logos à palette (SVG Logos, vscode-icons) gardent leurs couleurs de marque, comme dans le
- *   legacy — la règle « couleurs uniquement via tokens » vaut pour l'interface, pas pour l'œuvre d'un tiers. Les
- *   monochromes sont en `currentColor` (token de l'appelant). En sombre, un logo à palette est posé sur une
- *   pastille claire (`bg-foreground`) : AWS, MySQL ont des tracés presque noirs. Le logo Starburst (blanc et
- *   sarcelle) a l'inverse : pastille sombre en clair.
- * - Sans logo (SQL, XGBoost en job, SQL Server, bucket géré…) : l'icône lucide de l'appelant (`fallback`), sinon
- *   celle de la famille.
- * - Décoratives (`aria-hidden`) : le nom du type est toujours écrit à côté.
+ * - **Same logos as the legacy console** (2026-11-01, Vincent's request): each entry of WORKLOAD_TECHS
+ *   takes up the Iconify icon the legacy displayed for this type (`runtime-icon`, `endpoint-icon`, `infra-icon`,
+ *   `bucket-icon` and the `*-new` forms of `platform/application/ui`), paths embedded at build time
+ *   (`tech-icons.data.ts`, `scripts/gen-tech-icons.mjs`) — never a CDN. Starburst: the legacy image.
+ * - **Colors**: palette logos (SVG Logos, vscode-icons) keep their brand colors, as in the
+ *   legacy — the rule "colors only through tokens" applies to the interface, not to a third party's work. The
+ *   monochrome ones are in `currentColor` (the caller's token). In dark mode, a palette logo is placed on a
+ *   light chip (`bg-foreground`): AWS and MySQL have almost black paths. The Starburst logo (white and
+ *   teal) has the opposite: dark chip in light mode.
+ * - Without a logo (SQL, XGBoost as a job, SQL Server, managed bucket…): the caller's lucide icon (`fallback`),
+ *   otherwise that of the family.
+ * - Decorative (`aria-hidden`): the type name is always written next to it.
  */
 export type WorkloadKind =
   'job' | 'warehouse' | 'stream' | 'workspace' | 'endpoint' | 'connection' | 'infrastructure' | 'bucket';
 
-/** Un logo : une icône embarquée, ou l'image Starburst du legacy (marque de Starburst Data, Inc.). */
+/** A logo: an embedded icon, or the legacy Starburst image (trademark of Starburst Data, Inc.). */
 export type WorkloadLogo = TechId | 'starburst';
 
 export const WORKLOAD_TECHS = {
-  // runtime-icon.component.html et job-new.component.html du legacy.
+  // legacy runtime-icon.component.html and job-new.component.html.
   job: {
     python: 'bx:bxl-python',
     bash: 'codicon:terminal-bash',
@@ -67,14 +67,14 @@ export const WORKLOAD_TECHS = {
     'spring-batch': 'cib:spring',
     'spring-cloud-data-flow': 'cib:spring',
     'akka-data-pipeline': 'file-icons:akka',
-    // Sans icône dans le legacy (ray, xgboost n'en avaient pas ; airflow, notebook, sql n'existaient pas).
+    // Without an icon in the legacy (ray, xgboost had none; airflow, notebook, sql did not exist).
     ray: 'simple-icons:ray',
     airflow: 'simple-icons:apacheairflow',
     notebook: 'cib:jupyter',
-    // ADR 0110 : pipeline dlt tiré d'un dépôt git — pictogramme carbon (le logo dltHub est un logotype illisible à 16 px).
+    // ADR 0110: dlt pipeline from a git repository — carbon pictogram (the dltHub logotype is unreadable at 16 px).
     dlt: 'carbon:data-refinery',
   },
-  // `options.type` d'un entrepôt : datawarehouse-new.component.html et runtime-icon du legacy.
+  // `options.type` of a warehouse: legacy datawarehouse-new.component.html and runtime-icon.
   warehouse: {
     trino: 'simple-icons:trino',
     postgresql: 'logos:postgresql',
@@ -83,7 +83,7 @@ export const WORKLOAD_TECHS = {
     oracle: 'logos:oracle',
     db2: 'carbon:ibm-db2-alt',
     snowflake: 'logos:snowflake-icon',
-    // Moteurs du legacy que la console ne crée pas : un entrepôt existant garde son logo.
+    // Legacy engines the console does not create: an existing warehouse keeps its logo.
     starburst: 'starburst',
     clickhouse: 'simple-icons:clickhouse',
     druid: 'simple-icons:apachedruid',
@@ -94,7 +94,7 @@ export const WORKLOAD_TECHS = {
     influxdb: 'simple-icons:influxdb',
     synapse: 'logos:microsoft-azure',
   },
-  // stream-new.component.html ; seuls kafka et pulsar se créent aujourd'hui.
+  // stream-new.component.html; only kafka and pulsar can be created today.
   stream: {
     kafka: 'simple-icons:apachekafka',
     pulsar: 'simple-icons:apachepulsar',
@@ -114,7 +114,7 @@ export const WORKLOAD_TECHS = {
     zeppelin: 'cib:apache',
     'sas-studio': 'file-icons:sas',
   },
-  // endpoint-icon.component.html (`tensorflow`/`pytorch` du legacy = `tfserving`/`torchserve` du contrat).
+  // endpoint-icon.component.html (legacy `tensorflow`/`pytorch` = contract `tfserving`/`torchserve`).
   endpoint: {
     mlflow: 'simple-icons:mlflow',
     sklearn: 'simple-icons:scikitlearn',
@@ -123,7 +123,7 @@ export const WORKLOAD_TECHS = {
     tfserving: 'cib:tensorflow',
     torchserve: 'cib:pytorch',
   },
-  // Bases : celles des entrepôts ; fichiers : choix « Storage type » de bucket-new / endpoint-new.
+  // Databases: those of the warehouses; files: "Storage type" choices of bucket-new / endpoint-new.
   connection: {
     postgresql: 'logos:postgresql',
     mysql: 'logos:mysql',
@@ -134,7 +134,7 @@ export const WORKLOAD_TECHS = {
     http: 'ic:baseline-http',
     hdfs: 'simple-icons:apachehadoop',
   },
-  // infra-icon.component.html (`Infrastructure.type`), plus le `target.subtype` des clusters gérés.
+  // infra-icon.component.html (`Infrastructure.type`), plus the `target.subtype` of managed clusters.
   infrastructure: {
     aws: 'logos:aws',
     azure: 'logos:microsoft-azure',
@@ -146,7 +146,7 @@ export const WORKLOAD_TECHS = {
     aks: 'logos:microsoft-azure',
     gke: 'logos:google-cloud',
   },
-  // bucket-icon.component.html. `managed` n'a PAS le logo AWS du legacy : le stockage géré de graal n'est pas AWS.
+  // bucket-icon.component.html. `managed` does NOT have the legacy AWS logo: graal's managed storage is not AWS.
   bucket: {
     s3: 'mdi:aws',
     azure: 'logos:microsoft-azure',
@@ -156,7 +156,7 @@ export const WORKLOAD_TECHS = {
 
 const FAMILY_FALLBACK: Record<WorkloadKind, LucideIcon | TechId> = {
   job: CpuIcon,
-  // L'icône « Data Warehouses » de la navigation legacy.
+  // The "Data Warehouses" icon of the legacy navigation.
   warehouse: 'maki:warehouse',
   stream: RadioTowerIcon,
   workspace: CodeXmlIcon,
@@ -166,18 +166,18 @@ const FAMILY_FALLBACK: Record<WorkloadKind, LucideIcon | TechId> = {
   bucket: HardDriveIcon,
 };
 
-/** Le logo d'une charge, ou `undefined` si la technologie n'en a pas. Pur, testé. */
+/** The logo of a workload, or `undefined` if the technology has none. Pure, tested. */
 export function workloadTech(kind: WorkloadKind, type: string | undefined): WorkloadLogo | undefined {
   if (!type) return undefined;
   const techs: Partial<Record<string, WorkloadLogo>> = WORKLOAD_TECHS[kind];
   return techs[type.toLowerCase()];
 }
 
-/** Pastille sous un logo à palette en sombre (tracés sombres), et sous Starburst en clair (tracés blancs). */
+/** Chip under a palette logo in dark mode (dark paths), and under Starburst in light mode (white paths). */
 const CHIP_IN_DARK = 'dark:rounded-xs dark:bg-foreground dark:p-px';
 const CHIP_IN_LIGHT = 'rounded-xs bg-foreground p-px dark:bg-transparent dark:p-0';
 
-/** Rend unique, par instance, chaque identifiant interne (dégradé, masque) d'un corps SVG. */
+/** Makes each internal identifier (gradient, mask) of an SVG body unique per instance. */
 function scopeIds(body: string, ids: readonly string[] | undefined, prefix: string): string {
   if (!ids) return body;
   return ids.reduce(
@@ -191,8 +191,8 @@ function scopeIds(body: string, ids: readonly string[] | undefined, prefix: stri
 }
 
 /**
- * Un logo de technologie, à la hauteur fixée par `className` (`size-*`) ; un logo non carré garde ses
- * proportions (largeur automatique), comme `iconify-inline` dans le legacy.
+ * A technology logo, at the height set by `className` (`size-*`); a non-square logo keeps its
+ * proportions (automatic width), like `iconify-inline` in the legacy.
  */
 export function TechLogo({ tech, className }: { tech: WorkloadLogo; className?: string }) {
   const prefix = `tl${useId().replace(/[^\w-]/gu, '')}-`;
@@ -222,7 +222,7 @@ export function TechLogo({ tech, className }: { tech: WorkloadLogo; className?: 
       data-palette={logo.palette || undefined}
       className={cn('size-4 shrink-0', className, logo.palette && CHIP_IN_DARK)}
       style={style}
-      // Corps SVG figé au build depuis les jeux Iconify (`tech-icons.data.ts`), jamais une donnée d'utilisateur.
+      // SVG body frozen at build time from the Iconify sets (`tech-icons.data.ts`), never user data.
       dangerouslySetInnerHTML={{ __html: scopeIds(logo.body, logo.ids, prefix) }}
     />
   );
@@ -235,9 +235,9 @@ export function WorkloadIcon({
   className,
 }: {
   kind: WorkloadKind;
-  /** Le type tel que le contrat le porte (`python`, `postgresql`, `kafka`…) ; inconnu → repli. */
+  /** The type as the contract carries it (`python`, `postgresql`, `kafka`…); unknown → fallback. */
   type: string | undefined;
-  /** Icône lucide quand la technologie n'a pas de logo (défaut : celle de la famille). */
+  /** Lucide icon when the technology has no logo (default: that of the family). */
   fallback?: LucideIcon | undefined;
   className?: string;
 }) {

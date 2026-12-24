@@ -27,8 +27,8 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code s_system.usage_period} sur un VRAI PostgreSQL (changelog joué tel qu'en production) : la réservation
- * atomique d'une période et les ressources à clore au changement de mois (2026-10-26).
+ * {@code s_system.usage_period} on a REAL PostgreSQL (changelog run as in production): the atomic
+ * reservation of a period and the resources to close at the month change (2026-10-26).
  */
 class UsagePeriodsOnPostgresTest {
 
@@ -46,7 +46,7 @@ class UsagePeriodsOnPostgresTest {
         b = new R2dbcUsagePeriodRepositoryAdapterImpl(db.newDatabaseClient());
     }
 
-    /** Une ligne de {@code table} : les colonnes NOT NULL sans défaut reçoivent une valeur neutre, {@code values} le reste. */
+    /** A row of {@code table}: NOT NULL columns without a default receive a neutral value, {@code values} the rest. */
     static void insert(String table, Map<String, String> values) throws Exception {
         List<Map.Entry<String, String>> required = db.newDatabaseClient().sql("""
                         select column_name, data_type from information_schema.columns
@@ -71,19 +71,19 @@ class UsagePeriodsOnPostgresTest {
     }
 
     @Test
-    @DisplayName("réservation : première → depuis le début ; même borne → rien ; plus loin → depuis la fin de la précédente ; en arrière → rien")
+    @DisplayName("reservation: first → from the beginning; same bound → nothing; further → from the end of the previous one; backwards → nothing")
     void claimSemantics() {
         String resource = UUID.randomUUID().toString();
         assertThat(a.claim("t", "endpoint", resource, NOV_1).block()).isEqualTo(Optional.empty());
-        assertThat(a.claim("t", "endpoint", resource, NOV_1).block()).as("déjà facturé jusque-là").isNull();
+        assertThat(a.claim("t", "endpoint", resource, NOV_1).block()).as("already billed up to there").isNull();
         Instant nov15 = NOV_1.plus(Duration.ofDays(14));
         assertThat(b.claim("t", "endpoint", resource, nov15).block()).isEqualTo(Optional.of(NOV_1));
-        assertThat(a.claim("t", "endpoint", resource, NOV_1).block()).as("une borne passée ne refacture rien").isNull();
-        assertThat(a.claim("t", "workspace", resource, NOV_1).block()).as("par sorte de ressource").isEqualTo(Optional.empty());
+        assertThat(a.claim("t", "endpoint", resource, NOV_1).block()).as("a past bound re-bills nothing").isNull();
+        assertThat(a.claim("t", "workspace", resource, NOV_1).block()).as("per resource kind").isEqualTo(Optional.empty());
     }
 
     @Test
-    @DisplayName("deux répliques, huit réservations concurrentes de la même borne → une seule gagne ; la clôture du mois et une suppression se partagent la période")
+    @DisplayName("two replicas, eight concurrent reservations of the same bound → only one wins; the month closing and a deletion share the period")
     void claimsAreAtomic() {
         String resource = UUID.randomUUID().toString();
         List<Optional<Instant>> wins = Flux.range(0, 8)
@@ -91,8 +91,8 @@ class UsagePeriodsOnPostgresTest {
                 .collectList().block(Duration.ofSeconds(30));
         assertThat(wins).containsExactly(Optional.empty());
 
-        // Clôture du mois (borne du 1er décembre) et suppression le 2 décembre, concurrentes : chacune reçoit le
-        // début de SA période, jamais le même.
+        // Month closing (bound of December 1) and deletion on December 2, concurrent: each receives the
+        // start of ITS period, never the same one.
         String raced = UUID.randomUUID().toString();
         a.claim("t", "stream", raced, NOV_1).block();
         Instant dec1 = Instant.parse("2026-12-01T00:00:00Z");
@@ -101,14 +101,14 @@ class UsagePeriodsOnPostgresTest {
                         a.claim("t", "stream", raced, dec1).subscribeOn(Schedulers.boundedElastic()),
                         b.claim("t", "stream", raced, dec2).subscribeOn(Schedulers.boundedElastic()))
                 .collectList().block(Duration.ofSeconds(30));
-        assertThat(starts).as("suppression d'abord : elle facture nov→2 déc et la clôture n'a plus rien ; sinon nov→1er puis 1er→2")
+        assertThat(starts).as("deletion first: it bills Nov→Dec 2 and the closing has nothing left; otherwise Nov→1st then 1st→2nd")
                 .satisfiesAnyOf(
                         s -> assertThat(List.copyOf(s)).isEqualTo(List.of(Optional.of(NOV_1))),
                         s -> assertThat(new java.util.HashSet<>(s)).isEqualTo(java.util.Set.of(Optional.of(NOV_1), Optional.of(dec1))));
     }
 
     @Test
-    @DisplayName("à clore au 1er novembre : ce qui tournait avant et n'est pas encore facturé jusque-là ; ni arrêté, ni externe, ni récent")
+    @DisplayName("to close on November 1: what was running before and is not yet billed up to there; neither stopped, nor external, nor recent")
     void openResources() throws Exception {
         String tenant = "'open-" + UUID.randomUUID() + "'";
         String endpoint = id();
@@ -138,7 +138,7 @@ class UsagePeriodsOnPostgresTest {
 
         a.claim(plain, "endpoint", unquote(endpoint), NOV_1).block();
         a.claim(plain, "stream", unquote(managed), Instant.parse("2026-10-20T00:00:00Z")).block();
-        assertThat(open(plain)).as("clos au 1er : sorti ; clos avant (suppression ratée) : encore à clore")
+        assertThat(open(plain)).as("closed on the 1st: out; closed before (failed deletion): still to close")
                 .containsOnlyKeys(unquote(running), unquote(managed), unquote(warehouse));
     }
 

@@ -6,9 +6,10 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Le Service d'un magasin GÉRÉ (ADR 0120, KubernetesDataStoreSchedulerAdapter) : ClusterIP sur ses ports CLIENTS
-     seulement (jamais les ports entre pairs), joint par graal-api et les runs du locataire sous `<service>.<namespace>.svc`,
-     jamais par un Ingress. Possédé par le StatefulSet (ownerReference posée en Java). -->
+<#-- The Service of a MANAGED data store (ADR 0120, KubernetesDataStoreSchedulerAdapter): ClusterIP on its
+ CLIENT ports
+     only (never the peer ports), reached by graal-api and the tenant's runs as `<service>.<namespace>.svc`,
+     never through an Ingress. Owned by the StatefulSet (ownerReference set in Java). -->
 ---
 apiVersion: v1
 kind: Service

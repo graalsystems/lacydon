@@ -39,22 +39,22 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Le registre de modèles (F7.2) : celui de MLflow, par le port {@link ModelRegistryAdapter} (ADR 0042).
- * Ce gestionnaire porte les DROITS, que l'adaptateur ignore : ceux des expériences du projet
- * propriétaire, comme le proxy {@code /mlflow/<locataire>/<projet>/**} — lire {@code /experiment/read},
- * créer et modifier {@code /experiment/edit}, supprimer {@code /experiment/delete}.
+ * The model registry (F7.2): MLflow's, through the {@link ModelRegistryAdapter} port (ADR 0042).
+ * This manager carries the PERMISSIONS, which the adapter ignores: those of the experiments of the owning
+ * project, like the {@code /mlflow/<tenant>/<project>/**} proxy — read {@code /experiment/read},
+ * create and modify {@code /experiment/edit}, delete {@code /experiment/delete}.
  *
- * <p>Un modèle se désigne par {@code <projet>.<nom>} (l'identifiant d'un projet ne porte pas de point).
- * Ce qu'on ne peut pas lire est absent (404 au handler) ; ce qu'on lit sans pouvoir l'écrire est refusé
- * (403). Remplace le registre MAISON coupé le 2026-10-02 (dette 56 de {@code backend/CLAUDE.md}) : il
- * n'avait jamais fonctionné et ne vérifiait aucun droit.</p>
+ * <p>A model is designated by {@code <project>.<name>} (a project id carries no dot).
+ * What one cannot read is absent (404 in the handler); what one reads without being able to write it is refused
+ * (403). Replaces the IN-HOUSE registry disabled on 2026-10-02 (debt 56 of {@code backend/CLAUDE.md}): it
+ * had never worked and checked no permission.</p>
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ModelManager implements ModelManagerInputPort {
 
-    /** Étapes d'une version (MLflow {@code current_stage}). */
+    /** Stages of a version (MLflow {@code current_stage}). */
     static final List<String> STAGES = List.of("None", "Staging", "Production", "Archived");
     static final int NAME_MAX = 256;
     static final Set<Character> FORBIDDEN_IN_NAME = Set.of('/', ':', '\\', '%');
@@ -63,13 +63,13 @@ public class ModelManager implements ModelManagerInputPort {
     private final RbacService rbac;
     private final ProjectManagerInputPort projects;
 
-    /** Rien à préparer : le registre vit dans MLflow (appelé à la création d'un locataire, qui ne doit pas échouer). */
+    /** Nothing to prepare: the registry lives in MLflow (called when a tenant is created, which must not fail). */
     @Override
     public Mono<Void> prepareModels(Tenant tenant) {
         return Mono.empty();
     }
 
-    // --- lectures --------------------------------------------------------------------------------
+    // --- reads --------------------------------------------------------------------------------
 
     @Override
     public Mono<Page<Model>> findModels(Tenant tenant, Pageable pageable, Optional<String> name) {
@@ -120,13 +120,13 @@ public class ModelManager implements ModelManagerInputPort {
                 .flatMap(version -> this.registry.artifactsMetadata(tenant, model, version)));
     }
 
-    // --- écritures -------------------------------------------------------------------------------
+    // --- writes -------------------------------------------------------------------------------
 
     @Override
     public Mono<Model> createModel(Tenant tenant, Model model) {
         if (model.getProjectId() == null || model.getProjectId().isBlank()) {
-            // Le droit AVANT la validation (RightBeforeValidationTest, WritesRequireAPermissionTest) : sans
-            // projet, c'est le droit porté par le locataire qui décide entre 403 et 400.
+            // The permission BEFORE validation (RightBeforeValidationTest, WritesRequireAPermissionTest): without
+            // a project, it is the permission carried by the tenant that decides between 403 and 400.
             return this.rbac.doIfPermission(tenant, Scope.of(CommonActions.TENANT, tenant.getId(), CommonActions.EXPERIMENT_EDIT),
                     Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("project_id")));
         }
@@ -214,8 +214,8 @@ public class ModelManager implements ModelManagerInputPort {
                     target.setDescription(wanted.getDescription());
                     target.setAliases(wanted.getAliases());
                     target.setMetadata(wanted.getMetadata());
-                    // L'étape vient du champ, ou de la convention de la console (`metadata.stage`) si
-                    // seule celle-ci a changé.
+                    // The stage comes from the field, or from the console's convention (`metadata.stage`) if
+                    // only the latter changed.
                     String stage = !Objects.equals(current.getStage(), wanted.getStage()) ? wanted.getStage()
                             : !Objects.equals(metadataText(current, "stage"), metadataText(wanted, "stage")) ? metadataText(wanted, "stage")
                             : current.getStage();
@@ -245,9 +245,9 @@ public class ModelManager implements ModelManagerInputPort {
                         this.registry.deleteVersion(tenant, model, versionId).thenReturn(version)));
     }
 
-    // --- règles ----------------------------------------------------------------------------------
+    // --- rules ----------------------------------------------------------------------------------
 
-    /** Le modèle {@code <projet>.<nom>} si l'appelant peut le LIRE ; vide sinon (pas d'oracle). */
+    /** The model {@code <project>.<name>} if the caller can READ it; empty otherwise (no oracle). */
     private Mono<Model> readable(Tenant tenant, String id) {
         if (id == null) {
             return Mono.empty();
@@ -297,7 +297,7 @@ public class ModelManager implements ModelManagerInputPort {
         return null;
     }
 
-    /** L'étape au nom de MLflow, casse ignorée ; {@code null} si inconnue. */
+    /** The stage under MLflow's name, case ignored; {@code null} if unknown. */
     static String stage(String value) {
         return STAGES.stream().filter(s -> s.equalsIgnoreCase(value.trim())).findFirst().orElse(null);
     }

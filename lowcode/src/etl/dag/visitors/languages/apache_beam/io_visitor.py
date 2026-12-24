@@ -12,9 +12,9 @@ from etl.dag.visitors.utils import StringBuffer
 logger = logging.getLogger(__name__)
 
 
-# Pas de `s3fs` dans le requirements.txt (2026-11-09) : Beam lit et écrit S3 par son propre système de
-# fichiers (`apache-beam[aws]`, posé par le connecteur), jamais par fsspec. L'image beam-python ne le
-# porte pas et graal-run n'a pas de sortie réseau : la ligne ne coûtait qu'un essai pip perdu par run.
+# No `s3fs` in requirements.txt (2026-11-09): Beam reads and writes S3 through its own file
+# system (`apache-beam[aws]`, added by the connector), never through fsspec. The beam-python image does not
+# ship it and graal-run has no network egress: the line only cost one lost pip attempt per run.
 class IOVisitor(AbstractVisitor):
     def __init__(self, task):
         self.buffer = Buffer()
@@ -65,8 +65,8 @@ class IOVisitor(AbstractVisitor):
         buffer.append(
             f"{var('df', self.task.id)} = (\n"
             f"  p\n"
-            # Le libellé porte l'id de la tâche : deux lectures du même fichier (ou
-            # deux Parquet) donnaient deux transformations de même nom, refusées.
+            # The label carries the task id: two reads of the same file (or
+            # two Parquet ones) gave two transforms with the same name, which were refused.
             f"  | {py_str(f'Read {self.task.id} {reader.path}.{reader.type.value}')}"
             f" >> read_{reader.type.value}"
             f"({py_str(self.task.params.get_file_path(protocol='azfs').replace('s3a', 's3'))}"

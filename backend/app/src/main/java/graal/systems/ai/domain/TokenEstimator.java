@@ -13,10 +13,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Une estimation des jetons d'un texte, quand l'amont ne rend pas son {@code usage} (ou AVANT
- * l'appel, pour réserver le budget) : un jeton pour quatre caractères, arrondi au-dessus, plus quatre
- * jetons de structure par message. C'est l'ordre de grandeur des tokenizers BPE sur du français et
- * de l'anglais ; la réconciliation, après l'appel, prend le compte de l'amont quand il existe.
+ * An estimate of the tokens of a text, when the upstream does not return its {@code usage} (or BEFORE
+ * the call, to reserve the budget): one token for four characters, rounded up, plus four
+ * structure tokens per message. That is the order of magnitude of BPE tokenizers on French and
+ * English; reconciliation, after the call, takes the upstream's count when it exists.
  */
 public final class TokenEstimator {
 
@@ -30,7 +30,7 @@ public final class TokenEstimator {
         return (text.length() + 3) / 4;
     }
 
-    /** Les messages d'une conversation OpenAI : contenu texte, ou parties {@code {type:text,text}}. */
+    /** The messages of an OpenAI conversation: text content, or {@code {type:text,text}} parts. */
     public static int ofMessages(List<Map<String, Object>> messages) {
         int total = 0;
         for (Map<String, Object> message : messages) {

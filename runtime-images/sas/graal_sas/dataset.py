@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Noms de tables, options de table (KEEP=, DROP=, RENAME=, WHERE=, FIRSTOBS=, OBS=, IN=, LABEL=) et
-filtres WHERE évalués sur les lignes d'une table."""
+"""Table names, table options (KEEP=, DROP=, RENAME=, WHERE=, FIRSTOBS=, OBS=, IN=, LABEL=) and
+WHERE filters evaluated on the rows of a table."""
 
 import pandas as pd
 
@@ -30,7 +30,7 @@ def parse_dsref(lx, allow_in=True):
     if lx.peek().is_op("("):
         lx.next()
         while not lx.accept_op(")"):
-            key = lx.expect_name("Option de table").upper()
+            key = lx.expect_name("Table option").upper()
             if key in IGNORED_OPTIONS:
                 lx.expect_op("=")
                 if lx.accept_op("("):
@@ -42,12 +42,12 @@ def parse_dsref(lx, allow_in=True):
                         elif t.is_op(")"):
                             depth -= 1
                         elif t.kind == "EOF":
-                            raise SasError("Option de table non fermée", line)
+                            raise SasError("Unclosed table option", line)
                 else:
                     lx.next()
                 continue
             if key not in DS_OPTIONS:
-                raise Unsupported(f"L'option de table {key}=", line)
+                raise Unsupported(f"The table option {key}=", line)
             lx.expect_op("=")
             if key in ("KEEP", "DROP"):
                 paren = bool(lx.accept_op("("))
@@ -76,10 +76,10 @@ def parse_dsref(lx, allow_in=True):
                 elif t.is_name("MAX"):
                     opts[key] = None
                 else:
-                    raise SasError(f"{key}= attend un entier", line)
+                    raise SasError(f"{key}= expects an integer", line)
             elif key == "IN":
                 if not allow_in:
-                    raise SasError("IN= n'est permis que sur une table lue par SET ou MERGE", line)
+                    raise SasError("IN= is only allowed on a table read by SET or MERGE", line)
                 opts[key] = lx.expect_name()
             elif key == "LABEL":
                 t = lx.next()
@@ -88,7 +88,7 @@ def parse_dsref(lx, allow_in=True):
 
 
 class RowEnv:
-    """Environnement de compilation d'une expression évaluée sur une ligne d'une table."""
+    """Compilation environment of an expression evaluated on a row of a table."""
 
     class _V:
         __slots__ = ("name", "slot", "type", "length")
@@ -106,12 +106,12 @@ class RowEnv:
     def var(self, name):
         i = self.table._index.get(name.upper())
         if i is None:
-            raise SasError(f"{self.what} : la variable {name} n'est pas dans la table.")
+            raise SasError(f"{self.what}: variable {name} is not in the table.")
         c = self.table.columns[i]
         return self._V(c.name, i, c.type, c.length)
 
     def first_last(self, kind, name):
-        raise SasError(f"{kind}.{name} n'est pas permis dans {self.what}")
+        raise SasError(f"{kind}.{name} is not allowed in {self.what}")
 
     def array(self, name):
         return None
@@ -130,7 +130,7 @@ class RowEnv:
         self.notes[msg] = self.notes.get(msg, 0) + 1
 
     def register_lag(self, *a):
-        raise SasError(f"LAG/DIF ne sont pas permis dans {self.what}")
+        raise SasError(f"LAG/DIF are not allowed in {self.what}")
 
 
 def where_mask(table, node, session, what="WHERE"):
@@ -157,7 +157,7 @@ def apply_input_options(table, opts, session, line=None, global_obs=True):
     if ren:
         for old in ren:
             if not t.has(old):
-                raise SasError(f"RENAME= : la variable {old} n'est pas dans la table.", line)
+                raise SasError(f"RENAME=: variable {old} is not in the table.", line)
         t = t.rename(ren)
         rmap = {k.upper(): v for k, v in ren.items()}
         if keep_names:

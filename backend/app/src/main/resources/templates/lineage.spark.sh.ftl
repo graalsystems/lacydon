@@ -6,24 +6,24 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Lignage OpenLineage d'un run Spark (spark local et distribué, hive, apachesqoop, compare, iceberg-migration ;
-     ADR 0105 lot H9, ADR 0072). L'écouteur `openlineage-spark` de l'image écrit ses événements dans un FICHIER
-     (/tmp, emptyDir : transport `file`), jamais vers le réseau ; à la fin, le script en réimprime les
-     événements COMPLETE/FAIL qui portent des jeux d'entrée ou de sortie, préfixés `GRAAL_OPENLINEAGE `, que la
-     plateforme relit dans le journal (RunArtifacts : 20 au plus, 1 Mio chacun). Ni route, ni jeton, ni egress.
-     Image sans le jar (pas encore reconstruite) : aucun écouteur posé, rien d'autre ne change — un
-     spark.extraListeners vers une classe absente ferait échouer le SparkContext.
-     Les écouteurs de l'utilisateur (spark.extraListeners de sa conf) sont FUSIONNÉS en un seul --conf : le sien
-     écraserait sinon celui du fichier de propriétés (règle de spark-submit). Ce gabarit n'emploie que des
-     builtins de bash (ShellInjectionTemplatesTest exécute les scripts sans PATH). Exige catalog.spark.sh.ftl
-     (GRAAL_SPARK_PROPERTIES). Deux macros : `lineageSetup` avant la soumission (pose le tableau LINEAGE),
-     `lineageReprint` après. -->
+<#-- OpenLineage lineage of a Spark run (local and distributed spark, hive, apachesqoop, compare, iceberg-migration;
+     ADR 0105 lot H9, ADR 0072). The image's `openlineage-spark` listener writes its events to a FILE
+     (/tmp, emptyDir: `file` transport), never to the network; at the end, the script reprints the
+     COMPLETE/FAIL events that carry input or output datasets, prefixed with `GRAAL_OPENLINEAGE `, which the
+     platform reads back from the log (RunArtifacts: 20 at most, 1 MiB each). No route, no token, no egress.
+     Image without the jar (not yet rebuilt): no listener set, nothing else changes — a
+     spark.extraListeners pointing to a missing class would make the SparkContext fail.
+     The user's listeners (spark.extraListeners of their conf) are MERGED into a single --conf: otherwise theirs
+     would override the one of the properties file (spark-submit rule). This template only uses bash
+     builtins (ShellInjectionTemplatesTest runs the scripts without PATH). Requires catalog.spark.sh.ftl
+     (GRAAL_SPARK_PROPERTIES). Two macros: `lineageSetup` before submission (sets the LINEAGE array),
+     `lineageReprint` after. -->
 <#macro lineageSetup listeners="">
 GRAAL_LINEAGE_EVENTS=/tmp/graal-lineage/events.jsonl
 LINEAGE=()
 <#if lowcodeImage??>
-<#-- Low-code (pyspark traduit en spark par preLowCode, qui pose lowcodeImage) : le moteur émet déjà SON événement ;
-     un second nommage des mêmes jeux créerait des nœuds en double. Seuls les écouteurs de l'utilisateur. -->
+<#-- Low-code (pyspark translated to spark by preLowCode, which sets lowcodeImage): the engine already emits ITS
+     event; a second naming of the same datasets would create duplicate nodes. Only the user's listeners. -->
 <#if listeners?has_content>
 LINEAGE=(--conf ${shq("spark.extraListeners=" + listeners)})
 </#if>
@@ -43,7 +43,7 @@ if compgen -G '/opt/spark/jars/openlineage-spark_*.jar' > /dev/null; then
 <#else>
   LINEAGE=(--conf spark.extraListeners=io.openlineage.spark.agent.OpenLineageSparkListener)
 </#if>
-  echo "Lignage OpenLineage : événements écrits dans $GRAAL_LINEAGE_EVENTS, réimprimés en fin de run"
+  echo "OpenLineage lineage: events written to $GRAAL_LINEAGE_EVENTS, reprinted at the end of the run"
 <#if listeners?has_content>
 else
   LINEAGE=(--conf ${shq("spark.extraListeners=" + listeners)})
@@ -68,7 +68,7 @@ if [ -s "$GRAAL_LINEAGE_EVENTS" ]; then
         *'"inputs":[{'*|*'"outputs":[{'*) printf 'GRAAL_OPENLINEAGE %s\n' "$event"; printed=$((printed + 1)) ;;
       esac
     done < "$GRAAL_LINEAGE_EVENTS"
-    echo "Lignage OpenLineage : $printed événement(s) réimprimé(s)"
+    echo "OpenLineage lineage: $printed event(s) reprinted"
   )
 fi
 </#if>

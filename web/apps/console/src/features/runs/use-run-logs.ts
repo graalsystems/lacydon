@@ -6,20 +6,20 @@ import { runtimeEnv } from '@/lib/env';
 import { isTerminalStreamError, openSse, reconnectDelay, type SseMessage } from '@/lib/sse';
 
 /**
- * `connecting` : premier essai du flux · `live` : flux ouvert, les lignes arrivent poussées ·
- * `polling` : flux refusé ou tombé, le journal est relu par curseur toutes les 5 s · `ended` : le run
- * est fini et son journal lu jusqu'au bout.
+ * `connecting`: first stream attempt · `live`: stream open, lines arrive pushed ·
+ * `polling`: stream refused or dropped, the log is re-read by cursor every 5 s · `ended`: the run
+ * is over and its log read to the end.
  */
 export type RunLogsMode = 'connecting' | 'live' | 'polling' | 'ended';
 
 export const RUN_LOGS_POLL_MS = 5_000;
-/** Au-delà, les plus anciennes lignes quittent l'écran (le téléchargement garde tout). */
+/** Beyond that, the oldest lines leave the screen (the download keeps everything). */
 export const RUN_LOGS_MAX_LINES = 100_000;
 
 export const runLogsStreamUrl = (jobId: string, runId: string) =>
   `${runtimeEnv().apiUrl.replace(/\/+$/u, '')}/jobs/${encodeURIComponent(jobId)}/runs/${encodeURIComponent(runId)}/logs/stream`;
 
-/** Le lot d'un événement `log` : un tableau de `LogEntry`, sinon rien (jamais une exception). */
+/** The batch of a `log` event: an array of `LogEntry`, otherwise nothing (never an exception). */
 export function toLogBatch(message: SseMessage): ContractLogEntry[] | undefined {
   if (message.event !== 'log') return undefined;
   try {
@@ -30,7 +30,7 @@ export function toLogBatch(message: SseMessage): ContractLogEntry[] | undefined 
   }
 }
 
-/** Ajout en fin, borné à `max` lignes ; `dropped` compte celles sorties de l'écran. */
+/** Append at the end, bounded to `max` lines; `dropped` counts those that left the screen. */
 export function appendBounded<T>(current: readonly T[], batch: readonly T[], max = RUN_LOGS_MAX_LINES) {
   const next = current.length === 0 ? [...batch] : [...current, ...batch];
   const overflow = Math.max(0, next.length - max);
@@ -38,11 +38,11 @@ export function appendBounded<T>(current: readonly T[], batch: readonly T[], max
 }
 
 /**
- * Journal d'un run, poussé par le serveur (`GET …/logs/stream`) au lieu d'être relu en entier toutes
- * les 5 s. Les lignes ne font que s'ajouter ; le curseur (l'`id` du dernier lot) sert à la reprise :
- * `Last-Event-ID` à la reconnexion, `?cursor` en interrogation. Le flux refusé pour de bon (400, 403,
- * 404, 501) ou saturé (429) : relecture par curseur toutes les 5 s tant que le run vit, puis une
- * dernière lecture au passage terminal.
+ * Log of a run, pushed by the server (`GET …/logs/stream`) instead of being re-read in full every
+ * 5 s. Lines are only ever added; the cursor (the `id` of the last batch) serves for resuming:
+ * `Last-Event-ID` on reconnection, `?cursor` when polling. Stream refused for good (400, 403,
+ * 404, 501) or saturated (429): re-read by cursor every 5 s while the run is alive, then one
+ * last read on the terminal transition.
  */
 type RunLogsState = { key: string; entries: ContractLogEntry[]; dropped: number; mode: RunLogsMode };
 
@@ -50,7 +50,7 @@ const fresh = (key: string): RunLogsState => ({ key, entries: [], dropped: 0, mo
 
 export function useRunLogs(jobId: string, runId: string, live: boolean) {
   const key = `${jobId}/${runId}`;
-  // L'état porte la clé du run : un autre run repart d'un état vide sans remise à zéro dans l'effet.
+  // The state carries the run key: another run starts from an empty state without a reset in the effect.
   const [stored, setStored] = useState<RunLogsState>(() => fresh(key));
   const state = stored.key === key ? stored : fresh(key);
   const liveRef = useRef(live);
@@ -86,7 +86,7 @@ export function useRunLogs(jobId: string, runId: string, live: boolean) {
       timer = window.setTimeout(task, ms);
     };
 
-    // Interrogation par curseur : seules les lignes nouvelles reviennent.
+    // Cursor polling: only the new lines come back.
     const poll = () => {
       if (controller.signal.aborted) return;
       const wasLive = liveRef.current;
@@ -95,7 +95,7 @@ export function useRunLogs(jobId: string, runId: string, live: boolean) {
           append(page.entries);
           cursor = page.cursor ?? cursor;
           if (!wasLive) {
-            // Lue après le passage terminal : c'était la dernière.
+            // Read after the terminal transition: it was the last one.
             ended = true;
             setMode('ended');
             return;
@@ -135,7 +135,7 @@ export function useRunLogs(jobId: string, runId: string, live: boolean) {
         },
       }).then(
         () => {
-          // Fermé sans `end` (durée maximale, relais) : on reprend où l'on en était.
+          // Closed without `end` (maximum duration, relay): we resume where we were.
           if (ended || controller.signal.aborted) return;
           later(connect, reconnectDelay(attempt++));
         },
@@ -146,7 +146,7 @@ export function useRunLogs(jobId: string, runId: string, live: boolean) {
             (error instanceof ApiError && error.status === 429) ||
             attempt >= 3
           ) {
-            // Refus définitif, flux saturé, ou flux qui ne tient pas (relais, réseau) : relecture par curseur.
+            // Definitive refusal, saturated stream, or a stream that does not hold (relay, network): re-read by cursor.
             fallBack();
             return;
           }

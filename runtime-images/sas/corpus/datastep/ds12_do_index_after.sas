@@ -5,7 +5,7 @@
 data idx;
   do i = 1 to 3;
   end;
-  /* l'indice vaut la première valeur au-delà de la borne */
+  /* the index equals the first value beyond the bound */
   after = i;
   do j = 1 to 10;
     if j = 4 then leave;

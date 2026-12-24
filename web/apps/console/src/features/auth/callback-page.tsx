@@ -8,13 +8,13 @@ import { Spinner } from '@/components/ui/spinner';
 export type CallbackState = 'pending' | 'failed';
 
 /**
- * Écran d'attente du retour du fournisseur d'identité. Il ne fait rien lui-même : la route
- * `/callback` échange le code contre les jetons puis navigue. Cet écran n'existe que pour ne pas
- * montrer une page blanche pendant l'échange, et pour offrir une sortie quand il échoue.
+ * Waiting screen for the return from the identity provider. It does nothing itself: the route
+ * `/callback` exchanges the code for the tokens then navigates. This screen only exists to avoid
+ * showing a blank page during the exchange, and to offer a way out when it fails.
  */
 export function CallbackPage({ state, onRetry }: { state: CallbackState; onRetry: () => void }) {
   const { t } = useTranslation();
-  // Sous la seconde, un spinner qui clignote est plus dérangeant qu'utile.
+  // Under a second, a flickering spinner is more annoying than useful.
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setVisible(true), 200);

@@ -13,10 +13,10 @@ import graal.systems.core.net.DestinationPolicy;
 import graal.systems.system.ConnectionTestResult;
 import graal.systems.system.StandardErrorCodes;
 
-/** Ce que partagent les sondes : la politique de destination, les résultats à message FIXE. */
+/** What the probes share: the destination policy, results with a FIXED message. */
 final class Probes {
 
-    /** Au-delà, un fichier distant n'est pas lu pour un aperçu. */
+    /** Beyond it, a remote file is not read for a preview. */
     static final long MAX_PREVIEW_BYTES = 32L * 1024 * 1024;
 
     private Probes() {
@@ -40,7 +40,7 @@ final class Probes {
         return r;
     }
 
-    /** Le chemin de base de la connexion, puis l'objet demandé, sans « .. » (déjà validés). */
+    /** The base path of the connection, then the requested object, without ".." (already validated). */
     static String join(String base, String object) {
         String b = base == null || base.isBlank() ? "/" : base.startsWith("/") ? base : "/" + base;
         if (object == null || object.isBlank()) {

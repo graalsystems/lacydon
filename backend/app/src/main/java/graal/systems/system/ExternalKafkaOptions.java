@@ -15,19 +15,21 @@ import lombok.Setter;
 import java.util.List;
 
 /**
- * Un Kafka EXTERNE raccordé (ADR 0105, lot H10) : le sous-type concret d'{@link ExternalStreamOptions} qui manquait.
- * Aucune valeur secrète ici : le mot de passe SASL est un secret du job qui lit ce flux ({@code kafka-mirror} :
- * {@code source_password_env} / {@code target_password_env}), exposé en variable d'environnement par le Secret du run.
+ * An attached EXTERNAL Kafka (ADR 0105, lot H10): the concrete subtype of {@link ExternalStreamOptions} that was
+ * missing. No secret value here: the SASL password is a secret of the job that reads this stream ({@code
+ * kafka-mirror}:
+ * {@code source_password_env} / {@code target_password_env}), exposed as an environment variable by the run's
+ * Secret.
  */
 @Getter
 @Setter
 public class ExternalKafkaOptions extends ExternalStreamOptions {
-    /** Les brokers, {@code hôte:port} ; tous ceux que les clients joindront (l'egress du run n'ouvre qu'eux). */
+    /** The brokers, {@code host:port}; all those that clients will reach (the run's egress opens only them). */
     private List<String> bootstrapServers;
     /** {@code PLAINTEXT}, {@code SSL}, {@code SASL_PLAINTEXT} ou {@code SASL_SSL}. */
     private String securityProtocol;
-    /** {@code PLAIN}, {@code SCRAM-SHA-256} ou {@code SCRAM-SHA-512} (SASL seulement). */
+    /** {@code PLAIN}, {@code SCRAM-SHA-256} or {@code SCRAM-SHA-512} (SASL only). */
     private String saslMechanism;
-    /** L'utilisateur SASL (pas un secret). */
+    /** The SASL user (not a secret). */
     private String saslUsername;
 }

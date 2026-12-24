@@ -16,25 +16,25 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Les sessions interactives ({@code /sessions}, tag {@code sessions} du contrat ; ADR 0042 §5). Les
- * droits sont ceux de l'espace de travail {@code kernel} qui porte la session : créer =
- * {@code /workspace/create} sur le locataire (et {@code /project/edit} pour un projet), lire =
- * {@code /workspace/read} (ou {@code /project/read}), exécuter = {@code /workspace/edit} (ou
- * {@code /project/edit}) — comme ouvrir l'espace —, supprimer = {@code /workspace/delete}.
+ * Interactive sessions ({@code /sessions}, {@code sessions} tag of the contract; ADR 0042 §5). The
+ * permissions are those of the {@code kernel} workspace that carries the session: create =
+ * {@code /workspace/create} on the tenant (and {@code /project/edit} for a project), read =
+ * {@code /workspace/read} (or {@code /project/read}), execute = {@code /workspace/edit} (or
+ * {@code /project/edit}) — like opening the workspace —, delete = {@code /workspace/delete}.
  */
 public interface SessionManagerInputPort {
 
-    /** Les sessions lisibles ; {@code inactive} : celles dont le dernier usage date de plus de {@code expirationMinutes}. */
+    /** The readable sessions; {@code inactive}: those last used more than {@code expirationMinutes} ago. */
     Flux<Session> findSessions(Tenant tenant, boolean inactive, int expirationMinutes);
 
     Mono<Session> createSession(Tenant tenant, String name, String infrastructureId, String instanceType, String projectId, String kernel);
 
-    /** La session et l'état de son noyau ({@code status}). */
+    /** The session and the state of its kernel ({@code status}). */
     Mono<Session> findSession(Tenant tenant, String id);
 
     Mono<SessionResult> runCell(Tenant tenant, String id, String code, Integer timeoutSeconds);
 
-    /** Le DAG low-code traduit en pandas par le moteur, puis exécuté dans le noyau. */
+    /** The low-code DAG translated into pandas by the engine, then executed in the kernel. */
     Mono<SessionResult> runDag(Tenant tenant, String id, String dag);
 
     Mono<Session> deleteSession(Tenant tenant, String id);

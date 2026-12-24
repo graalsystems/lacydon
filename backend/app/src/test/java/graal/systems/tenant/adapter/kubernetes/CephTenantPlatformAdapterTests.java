@@ -40,45 +40,45 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Le stockage objet d'un locataire sur Ceph.
+ * A tenant's object storage on Ceph.
  *
- * <p>Ce test-ci remplace un {@code @Test} dont le corps était <strong>entièrement commenté</strong>
- * — du JUnit 4 dans un module JUnit 5, qui ne s'exécutait donc même pas. L'adaptateur de dev et de
- * prod n'avait, autrement dit, aucune couverture ; et c'est le premier appel qui part après un
- * déploiement ({@code POST /tenants}).
+ * <p>This test replaces a {@code @Test} whose body was <strong>entirely commented out</strong>
+ * — JUnit 4 in a JUnit 5 module, which therefore did not even run. The dev and prod adapter
+ * had, in other words, no coverage; and it is the first call that goes out after a
+ * deployment ({@code POST /tenants}).
  *
- * <p>Il ne parle pas à un vrai RGW : il simule {@code RgwAdmin} par la couture
- * {@code rgwAdmin(endpoint)} et le client S3 par {@code s3Client(metadata, prefix)}. Ce qu'il
- * prouve est donc la <strong>logique</strong> de l'adaptateur, pas le dialecte du RGW. La première
- * création de locataire sur {@code dev} reste la mesure qui compte.
+ * <p>It does not talk to a real RGW: it mocks {@code RgwAdmin} through the
+ * {@code rgwAdmin(endpoint)} seam and the S3 client through {@code s3Client(metadata, prefix)}. What it
+ * proves is therefore the adapter's <strong>logic</strong>, not the RGW's dialect. The first
+ * tenant creation on {@code dev} remains the measurement that counts.
  */
 class CephTenantPlatformAdapterTests {
 
     private RgwAdmin rgw;
     private S3AsyncClient s3;
-    private TenantSecretStore coffre;
-    private Map<String, String> defauts;
-    private List<String> endpointsVus;
+    private TenantSecretStore vault;
+    private Map<String, String> defaultValues;
+    private List<String> seenEndpoints;
     private CephTenantPlatformAdapter adapter;
 
     @BeforeEach
     void before() {
         this.rgw = mock(RgwAdmin.class);
         this.s3 = mock(S3AsyncClient.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
-        this.coffre = mock(TenantSecretStore.class);
-        this.defauts = new HashMap<>();
-        this.defauts.put("libraries-blob-storage-endpoint-internal", "http://10.0.40.1");
-        this.defauts.put("projects-blob-storage-endpoint-internal", "http://10.0.40.1");
-        this.defauts.put("datalake-blob-storage-endpoint-internal", "http://10.0.40.1");
-        this.endpointsVus = new ArrayList<>();
+        this.vault = mock(TenantSecretStore.class);
+        this.defaultValues = new HashMap<>();
+        this.defaultValues.put("libraries-blob-storage-endpoint-internal", "http://10.0.40.1");
+        this.defaultValues.put("projects-blob-storage-endpoint-internal", "http://10.0.40.1");
+        this.defaultValues.put("datalake-blob-storage-endpoint-internal", "http://10.0.40.1");
+        this.seenEndpoints = new ArrayList<>();
 
         PlatformDefaultConfig config = new PlatformDefaultConfig();
-        config.setMetadatas(this.defauts);
+        config.setMetadatas(this.defaultValues);
 
-        this.adapter = new CephTenantPlatformAdapter(this.coffre, config) {
+        this.adapter = new CephTenantPlatformAdapter(this.vault, config) {
             @Override
             RgwAdmin rgwAdmin(String endpoint) {
-                CephTenantPlatformAdapterTests.this.endpointsVus.add(endpoint);
+                CephTenantPlatformAdapterTests.this.seenEndpoints.add(endpoint);
                 return CephTenantPlatformAdapterTests.this.rgw;
             }
 
@@ -88,12 +88,12 @@ class CephTenantPlatformAdapterTests {
             }
 
             @Override
-            void verifierAcces(Tenant tenant, String bucket, S3AsyncClient commeLocataire) {
-                // La preuve est éprouvée par son propre test, plus bas ; ici on ne veut pas d'un
-                // HeadBucket sur un mock profond.
+            void checkAccess(Tenant tenant, String bucket, S3AsyncClient asTenant) {
+                // The proof is tested by its own test, further down; here we do not want a
+                // HeadBucket on a deep mock.
             }
         };
-        ReflectionTestUtils.setField(this.adapter, "adminAccessKey", "cle-admin");
+        ReflectionTestUtils.setField(this.adapter, "adminAccessKey", "key-admin");
         ReflectionTestUtils.setField(this.adapter, "adminSecretKey", "secret-admin");
     }
 
@@ -104,7 +104,7 @@ class CephTenantPlatformAdapterTests {
         return t;
     }
 
-    private static User utilisateurAvecCle(String access, String secret) {
+    private static User userWithKey(String access, String secret) {
         S3Credential credential = new S3Credential();
         ReflectionTestUtils.setField(credential, "accessKey", access);
         ReflectionTestUtils.setField(credential, "secretKey", secret);
@@ -114,60 +114,60 @@ class CephTenantPlatformAdapterTests {
     }
 
     @Test
-    @DisplayName("client S3 d'un locataire sans identifiants de stockage : 400 TENANT_CONFIGURATION_ERROR, pas une NPE (2026-10-03)")
+    @DisplayName("S3 client of a tenant without storage credentials: 400 TENANT_CONFIGURATION_ERROR, not an NPE (2026-10-03)")
     void aTenantWithoutStorageCredentialsIsNamed() {
-        CephTenantPlatformAdapter real = new CephTenantPlatformAdapter(this.coffre, new PlatformDefaultConfig());
+        CephTenantPlatformAdapter real = new CephTenantPlatformAdapter(this.vault, new PlatformDefaultConfig());
         assertThatThrownBy(() -> real.s3Client(new Metadata(), "libraries"))
                 .isInstanceOf(InternalException.class)
                 .hasMessageContaining("TENANT_CONFIGURATION_ERROR");
     }
 
     @Test
-    @DisplayName("l'endpoint absent est NOMMÉ, au lieu d'appeler l'URL littérale « null/admin »")
+    @DisplayName("the missing endpoint is NAMED, instead of calling the literal URL 'null/admin'")
     void aMissingEndpointIsNamed() {
-        this.defauts.clear();
+        this.defaultValues.clear();
 
-        // `InternalException` NUE, pas emballee : c'est ce qui fait un 400 qui NOMME le defaut
-        // plutot qu'un 500 `UNKNOWN`.
+        // BARE `InternalException`, not wrapped: that is what makes a 400 that NAMES the defect
+        // rather than a 500 `UNKNOWN`.
         assertThatThrownBy(() -> this.adapter.createTenantResources(tenant()).block())
                 .isInstanceOf(InternalException.class)
                 .hasMessageContaining("TENANT_CONFIGURATION_ERROR");
-        // Le point qui compte : on n'a JAMAIS construit de client d'administration.
-        assertThat(this.endpointsVus).isEmpty();
+        // The point that counts: we NEVER built an administration client.
+        assertThat(this.seenEndpoints).isEmpty();
     }
 
     @Test
-    @DisplayName("les deux buckets sont créés, et les identifiants sont SCELLÉS, jamais en clair")
+    @DisplayName("both buckets are created, and the credentials are SEALED, never in clear")
     void bothBucketsAreCreatedAndCredentialsSealed() {
-        when(this.rgw.createUser(anyString(), any())).thenReturn(utilisateurAvecCle("AK", "SK"));
+        when(this.rgw.createUser(anyString(), any())).thenReturn(userWithKey("AK", "SK"));
 
-        Tenant cree = this.adapter.createTenantResources(tenant()).block();
+        Tenant created = this.adapter.createTenantResources(tenant()).block();
 
-        assertThat(cree).isNotNull();
-        assertThat(cree.getMetadata().any())
+        assertThat(created).isNotNull();
+        assertThat(created.getMetadata().any())
                 .containsEntry("libraries-blob-storage-bucket", "energie-demo-libraries")
                 .containsEntry("projects-blob-storage-bucket", "energie-demo-projects");
-        // Scellé par le port (ADR 0015), pour les deux préfixes et les deux valeurs.
-        verify(this.coffre).sealInto(cree, "libraries-blob-storage-access-id", "AK");
-        verify(this.coffre).sealInto(cree, "libraries-blob-storage-access-secret", "SK");
-        verify(this.coffre).sealInto(cree, "projects-blob-storage-access-id", "AK");
-        verify(this.coffre).sealInto(cree, "projects-blob-storage-access-secret", "SK");
+        // Sealed by the port (ADR 0015), for both prefixes and both values.
+        verify(this.vault).sealInto(created, "libraries-blob-storage-access-id", "AK");
+        verify(this.vault).sealInto(created, "libraries-blob-storage-access-secret", "SK");
+        verify(this.vault).sealInto(created, "projects-blob-storage-access-id", "AK");
+        verify(this.vault).sealInto(created, "projects-blob-storage-access-secret", "SK");
     }
 
     @Test
-    @DisplayName("un utilisateur qui existe déjà est RELU, pas recréé")
+    @DisplayName("a user that already exists is READ BACK, not recreated")
     void anExistingUserIsReRead() {
         when(this.rgw.createUser(anyString(), any())).thenThrow(new RgwAdminException(409, "UserAlreadyExists"));
-        when(this.rgw.getUserInfo("energie-demo")).thenReturn(Optional.of(utilisateurAvecCle("AK2", "SK2")));
+        when(this.rgw.getUserInfo("energie-demo")).thenReturn(Optional.of(userWithKey("AK2", "SK2")));
 
-        Tenant cree = this.adapter.createTenantResources(tenant()).block();
+        Tenant created = this.adapter.createTenantResources(tenant()).block();
 
-        assertThat(cree).isNotNull();
-        verify(this.coffre).sealInto(cree, "libraries-blob-storage-access-id", "AK2");
+        assertThat(created).isNotNull();
+        verify(this.vault).sealInto(created, "libraries-blob-storage-access-id", "AK2");
     }
 
     @Test
-    @DisplayName("« existe déjà » puis introuvable : erreur NOMMÉE, pas un NoSuchElementException")
+    @DisplayName("“already exists” then not found: EXPLICIT error, not a NoSuchElementException")
     void anExistingUserThatCannotBeReadIsNamed() {
         when(this.rgw.createUser(anyString(), any())).thenThrow(new RgwAdminException(409, "UserAlreadyExists"));
         when(this.rgw.getUserInfo("energie-demo")).thenReturn(Optional.empty());
@@ -177,31 +177,31 @@ class CephTenantPlatformAdapterTests {
     }
 
     @Test
-    @DisplayName("un utilisateur SANS clé S3 : erreur nommée, pas un IndexOutOfBoundsException")
+    @DisplayName("a user WITHOUT an S3 key: explicit error, not an IndexOutOfBoundsException")
     void aUserWithoutAnS3KeyIsNamed() {
-        User sansCle = new User();
-        ReflectionTestUtils.setField(sansCle, "s3Credentials", List.of());
-        when(this.rgw.createUser(anyString(), any())).thenReturn(sansCle);
+        User withoutKey = new User();
+        ReflectionTestUtils.setField(withoutKey, "s3Credentials", List.of());
+        when(this.rgw.createUser(anyString(), any())).thenReturn(withoutKey);
 
         assertThatThrownBy(() -> this.adapter.createTenantResources(tenant()).block())
                 .isInstanceOf(InternalException.class);
-        verify(this.coffre, never()).sealInto(any(), anyString(), anyString());
+        verify(this.vault, never()).sealInto(any(), anyString(), anyString());
     }
 
     @Test
-    @DisplayName("la suppression retire les TROIS buckets (lac compris) ET l'utilisateur RGW, qui survivait")
+    @DisplayName("deletion removes the THREE buckets (lake included) AND the RGW user, which survived")
     void deletionRemovesTheUserToo() {
         this.adapter.deleteTenantResources(tenant()).block();
 
         verify(this.rgw).removeBucket("energie-demo-libraries");
         verify(this.rgw).removeBucket("energie-demo-projects");
         verify(this.rgw).removeBucket("energie-demo-datalake");
-        // Le défaut : l'utilisateur restait, avec des clés S3 valides.
+        // The defect: the user remained, with valid S3 keys.
         verify(this.rgw).removeUser("energie-demo");
     }
 
     @Test
-    @DisplayName("un bucket déjà absent n'empêche pas de retirer l'utilisateur (idempotence)")
+    @DisplayName("a bucket already absent does not prevent removing the user (idempotence)")
     void anAlreadyAbsentBucketDoesNotStopTheUserRemoval() {
         org.mockito.Mockito.doThrow(new RgwAdminException(404, "NoSuchBucket"))
                 .when(this.rgw).removeBucket(anyString());
@@ -212,24 +212,24 @@ class CephTenantPlatformAdapterTests {
     }
 
     @Test
-    @DisplayName("la preuve : un HeadBucket refusé fait ÉCHOUER la création, au lieu de la laisser passer")
+    @DisplayName("the proof: a refused HeadBucket makes creation FAIL, instead of letting it through")
     void aRefusedHeadBucketFailsTheCreation() {
-        // On reprend l'adaptateur SANS neutraliser `verifierAcces` : c'est lui qu'on éprouve.
+        // We take the adapter WITHOUT neutralizing `verifierAcces`: it is what we are testing.
         PlatformDefaultConfig config = new PlatformDefaultConfig();
-        config.setMetadatas(this.defauts);
-        CephTenantPlatformAdapter reel = new CephTenantPlatformAdapter(this.coffre, config);
+        config.setMetadatas(this.defaultValues);
+        CephTenantPlatformAdapter reel = new CephTenantPlatformAdapter(this.vault, config);
         S3AsyncClient refuse = mock(S3AsyncClient.class);
         when(refuse.headBucket(any(software.amazon.awssdk.services.s3.model.HeadBucketRequest.class)))
                 .thenThrow(new RuntimeException("403 Forbidden"));
 
-        assertThatThrownBy(() -> reel.verifierAcces(tenant(), "energie-demo-libraries", refuse))
+        assertThatThrownBy(() -> reel.checkAccess(tenant(), "energie-demo-libraries", refuse))
                 .isInstanceOf(InternalException.class);
     }
 
     @Test
-    @DisplayName("reprovisionnement : un bucket déjà AU locataire est gardé ; celui d'un AUTRE propriétaire est refusé, nommé")
+    @DisplayName("reprovisioning: a bucket already OWNED by the tenant is kept; one of ANOTHER owner is refused, named")
     void anOwnBucketIsKeptAForeignOneIsRefused() {
-        CephTenantPlatformAdapter real = new CephTenantPlatformAdapter(this.coffre, new PlatformDefaultConfig());
+        CephTenantPlatformAdapter real = new CephTenantPlatformAdapter(this.vault, new PlatformDefaultConfig());
         S3AsyncClient client = mock(S3AsyncClient.class);
         software.amazon.awssdk.services.s3.model.CreateBucketRequest request =
                 software.amazon.awssdk.services.s3.model.CreateBucketRequest.builder().bucket("energie-demo-libraries").build();
@@ -246,39 +246,39 @@ class CephTenantPlatformAdapterTests {
     }
 
     @Test
-    @DisplayName("reprovisionnement : au second appel, NI création d'utilisateur NI génération de clé (clés en place acceptées)")
+    @DisplayName("reprovisioning: on the second call, NEITHER user creation NOR key generation (keys in place accepted)")
     void aSecondCallTouchesNoUserNorKey() {
-        when(this.rgw.createUser(anyString(), any())).thenReturn(utilisateurAvecCle("AK", "SK"));
+        when(this.rgw.createUser(anyString(), any())).thenReturn(userWithKey("AK", "SK"));
         Tenant t = tenant();
 
         this.adapter.createTenantResources(t).block();
         org.mockito.Mockito.verify(this.rgw, org.mockito.Mockito.times(3)).createUser(anyString(), any());
 
-        // les clés sont dans les métadonnées et le HeadBucket signé passe (client S3 simulé) : rien ne bouge
+        // the keys are in the metadata and the signed HeadBucket passes (mocked S3 client): nothing moves
         this.adapter.createTenantResources(t).block();
         org.mockito.Mockito.verify(this.rgw, org.mockito.Mockito.times(3)).createUser(anyString(), any());
         org.mockito.Mockito.verify(this.rgw, org.mockito.Mockito.never()).getUserInfo(anyString());
     }
 
     @Test
-    @DisplayName("reprovisionnement : une panne pendant la vérification des clés échoue SANS toucher l'utilisateur")
+    @DisplayName("reprovisioning: a failure while checking the keys fails WITHOUT touching the user")
     void anOutageNeverRotatesKeys() {
         Tenant t = tenant();
         t.setMetadata(new Metadata());
         t.getMetadata().set("libraries-blob-storage-access-id", "AK");
         t.getMetadata().set("libraries-blob-storage-access-secret", "SK");
         when(this.s3.headBucket(any(software.amazon.awssdk.services.s3.model.HeadBucketRequest.class)))
-                .thenReturn(java.util.concurrent.CompletableFuture.failedFuture(new java.io.IOException("connexion refusée")));
+                .thenReturn(java.util.concurrent.CompletableFuture.failedFuture(new java.io.IOException("connection refused")));
 
         assertThatThrownBy(() -> this.adapter.createTenantResources(t).block()).hasMessageContaining("credentials check failed");
         org.mockito.Mockito.verify(this.rgw, org.mockito.Mockito.never()).createUser(anyString(), any());
     }
 
-    // ── Le lac de données (2026-10-30) : RGW à état, client S3 RÉEL sur un port HTTP ─────────────────
+    // ── The data lake (2026-10-30): stateful RGW, REAL S3 client on an HTTP port ────────────────────
 
     private static final String SALT = "0123456789abcdef0123456789abcdef";
 
-    /** L'adaptateur de prod, sauf l'administration RGW, branchée sur le faux. */
+    /** The prod adapter, except the RGW administration, plugged into the fake. */
     private static CephTenantPlatformAdapter onFake(FakeTenantRgw rgw, TenantSecretStore store) {
         PlatformDefaultConfig config = new PlatformDefaultConfig();
         Map<String, String> platform = new HashMap<>();
@@ -297,7 +297,7 @@ class CephTenantPlatformAdapterTests {
         return adapter;
     }
 
-    /** Un locataire tel que le registre le rend : défauts de libraries/projects posés, secrets OUVERTS. */
+    /** A tenant as the registry returns it: libraries/projects defaults set, secrets OPENED. */
     private static Tenant asRead(Tenant source, FakeTenantRgw rgw, graal.systems.core.secrets.EncryptedMetadataTenantSecretStore store) {
         Tenant t = tenant();
         t.setMetadata(new Metadata());
@@ -317,7 +317,7 @@ class CephTenantPlatformAdapterTests {
         return t;
     }
 
-    /** Un locataire d'avant le lac : utilisateur RGW, deux buckets, clés en place (relues par le registre). */
+    /** A tenant from before the lake: RGW user, two buckets, keys in place (reread by the registry). */
     private static Tenant beforeTheLake(FakeTenantRgw rgw, graal.systems.core.secrets.EncryptedMetadataTenantSecretStore store) {
         rgw.user("energie-demo", "AK0", "SK0");
         rgw.buckets.put("energie-demo-libraries", "energie-demo");
@@ -337,7 +337,7 @@ class CephTenantPlatformAdapterTests {
     }
 
     @Test
-    @DisplayName("lac : un locataire NEUF reçoit <id>-datalake, sur le même utilisateur et la même clé, scellée, et ses réglages")
+    @DisplayName("lake: a NEW tenant receives <id>-datalake, on the same user and the same key, sealed, and its settings")
     void aNewTenantGetsItsDataLake() {
         var store = new graal.systems.core.secrets.EncryptedMetadataTenantSecretStore(SALT);
         try (FakeTenantRgw rgw = new FakeTenantRgw()) {
@@ -346,7 +346,7 @@ class CephTenantPlatformAdapterTests {
             assertThat(rgw.buckets).containsEntry("energie-demo-libraries", "energie-demo")
                     .containsEntry("energie-demo-projects", "energie-demo")
                     .containsEntry("energie-demo-datalake", "energie-demo");
-            assertThat(rgw.generatedKeys).as("une seule clé pour les trois buckets").hasValue(1);
+            assertThat(rgw.generatedKeys).as("a single key for the three buckets").hasValue(1);
             assertThat(t.getMetadata().any())
                     .containsEntry("datalake-blob-storage-bucket", "energie-demo-datalake")
                     .containsEntry("datalake-blob-storage-type", "s3")
@@ -360,7 +360,7 @@ class CephTenantPlatformAdapterTests {
     }
 
     @Test
-    @DisplayName("lac : le reprovisionnement l'AJOUTE à un locataire existant sans faire tourner aucune clé ; le second appel ne touche rien")
+    @DisplayName("lake: reprovisioning ADDS it to an existing tenant without rotating any key; the second call touches nothing")
     void reprovisionAddsTheDataLakeThenTouchesNothing() {
         var store = new graal.systems.core.secrets.EncryptedMetadataTenantSecretStore(SALT);
         try (FakeTenantRgw rgw = new FakeTenantRgw()) {
@@ -368,36 +368,36 @@ class CephTenantPlatformAdapterTests {
             Tenant t = adapter.createTenantResources(beforeTheLake(rgw, store)).block();
 
             assertThat(rgw.buckets).containsEntry("energie-demo-datalake", "energie-demo");
-            assertThat(rgw.generatedKeys).as("aucune clé générée").hasValue(0);
+            assertThat(rgw.generatedKeys).as("no key generated").hasValue(0);
             assertThat(rgw.users.get("energie-demo")).isEqualTo(new FakeTenantRgw.Key("AK0", "SK0"));
-            assertThat(opened(t, store, "libraries-blob-storage-access-secret")).as("clé en place, inchangée").isEqualTo("SK0");
+            assertThat(opened(t, store, "libraries-blob-storage-access-secret")).as("key in place, unchanged").isEqualTo("SK0");
             assertThat(opened(t, store, "datalake-blob-storage-access-id")).isEqualTo("AK0");
             assertThat(opened(t, store, "datalake-blob-storage-access-secret")).isEqualTo("SK0");
-            assertThat(rgw.adminCalls).as("seul le lac passe par l'administration (utilisateur relu)")
+            assertThat(rgw.adminCalls).as("only the lake goes through administration (user read back)")
                     .containsExactly("createUser energie-demo", "getUserInfo energie-demo");
 
-            // second appel : sur l'objet tel quel (clés scellées), puis relu par le registre (clés ouvertes)
+            // second call: on the object as is (sealed keys), then reread by the registry (open keys)
             Map<String, Object> before = new HashMap<>();
             Tenant reread = asRead(t, rgw, store);
             reread.getMetadata().any().forEach(before::put);
             adapter.createTenantResources(t).block();
             Tenant again = adapter.createTenantResources(reread).block();
-            assertThat(rgw.adminCalls).as("aucune administration au second appel").hasSize(2);
+            assertThat(rgw.adminCalls).as("no administration on the second call").hasSize(2);
             assertThat(rgw.generatedKeys).hasValue(0);
             assertThat(rgw.buckets).hasSize(3);
-            assertThat(again.getMetadata().any()).as("rien de réécrit").isEqualTo(before);
+            assertThat(again.getMetadata().any()).as("nothing rewritten").isEqualTo(before);
         }
     }
 
     @Test
-    @DisplayName("lac posé à la main (dev) dont les clés MARCHENT : gardé tel quel, bucket, région et clés ; aucun <id>-datalake")
+    @DisplayName("lake set up by hand (dev) whose keys WORK: kept as is, bucket, region and keys; no <id>-datalake")
     void aWorkingHandSetDataLakeIsKept() {
         var store = new graal.systems.core.secrets.EncryptedMetadataTenantSecretStore(SALT);
         try (FakeTenantRgw rgw = new FakeTenantRgw()) {
             Tenant t = beforeTheLake(rgw, store);
-            rgw.user("lac-partage", "AKL", "SKL");
-            rgw.buckets.put("lac-commun", "lac-partage");
-            Map<String, String> handSet = Map.of("datalake-blob-storage-type", "s3", "datalake-blob-storage-bucket", "lac-commun",
+            rgw.user("lac-share", "AKL", "SKL");
+            rgw.buckets.put("lac-common", "lac-share");
+            Map<String, String> handSet = Map.of("datalake-blob-storage-type", "s3", "datalake-blob-storage-bucket", "lac-common",
                     "datalake-blob-storage-access-id", "AKL", "datalake-blob-storage-access-secret", "SKL",
                     "datalake-blob-storage-region", "eu-west-1", "datalake-blob-storage-path-style-access", "true",
                     "datalake-blob-storage-endpoint-internal", rgw.endpoint());
@@ -412,13 +412,13 @@ class CephTenantPlatformAdapterTests {
     }
 
     @Test
-    @DisplayName("lac posé à la main dont les clés sont REFUSÉES : recréé sur la plateforme (<id>-datalake), réglages de la plateforme")
+    @DisplayName("lake set up by hand whose keys are REFUSED: recreated on the platform (<id>-datalake), platform settings")
     void aRefusedHandSetDataLakeIsRecreated() {
         var store = new graal.systems.core.secrets.EncryptedMetadataTenantSecretStore(SALT);
         try (FakeTenantRgw rgw = new FakeTenantRgw()) {
             Tenant t = beforeTheLake(rgw, store);
-            Map.of("datalake-blob-storage-type", "s3", "datalake-blob-storage-bucket", "lac-perdu",
-                    "datalake-blob-storage-access-id", "AK-INCONNUE", "datalake-blob-storage-access-secret", "x",
+            Map.of("datalake-blob-storage-type", "s3", "datalake-blob-storage-bucket", "lac-lost",
+                    "datalake-blob-storage-access-id", "AK-UNKNOWN", "datalake-blob-storage-access-secret", "x",
                     "datalake-blob-storage-region", "eu-west-1", "datalake-blob-storage-path-style-access", "true",
                     "datalake-blob-storage-endpoint-internal", rgw.endpoint()).forEach(t.getMetadata()::set);
 
@@ -433,7 +433,7 @@ class CephTenantPlatformAdapterTests {
     }
 
     @Test
-    @DisplayName("lac : une PANNE de son endpoint fait échouer l'appel sans rien réécrire ni administrer")
+    @DisplayName("lake: a FAILURE of its endpoint fails the call without rewriting or administering anything")
     void anOutageOfTheDataLakeRewritesNothing() {
         var store = new graal.systems.core.secrets.EncryptedMetadataTenantSecretStore(SALT);
         try (FakeTenantRgw rgw = new FakeTenantRgw()) {
@@ -441,20 +441,20 @@ class CephTenantPlatformAdapterTests {
             String downEndpoint = down.endpoint();
             down.close();
             Tenant t = beforeTheLake(rgw, store);
-            Map.of("datalake-blob-storage-type", "s3", "datalake-blob-storage-bucket", "lac-commun",
+            Map.of("datalake-blob-storage-type", "s3", "datalake-blob-storage-bucket", "lac-common",
                     "datalake-blob-storage-access-id", "AKL", "datalake-blob-storage-access-secret", "SKL",
                     "datalake-blob-storage-region", "eu-west-1", "datalake-blob-storage-path-style-access", "true",
                     "datalake-blob-storage-endpoint-internal", downEndpoint).forEach(t.getMetadata()::set);
 
             assertThatThrownBy(() -> onFake(rgw, store).createTenantResources(t).block()).hasMessageContaining("credentials check failed");
             assertThat(t.getMetadata().any()).containsEntry("datalake-blob-storage-access-id", "AKL")
-                    .containsEntry("datalake-blob-storage-bucket", "lac-commun");
+                    .containsEntry("datalake-blob-storage-bucket", "lac-common");
             assertThat(rgw.adminCalls).isEmpty();
         }
     }
 
     @Test
-    @DisplayName("lac d'un autre type que s3 : laissé tel quel, aucun bucket")
+    @DisplayName("lake of a type other than s3: left as is, no bucket")
     void aDataLakeOfAnotherTypeIsLeftAlone() {
         var store = new graal.systems.core.secrets.EncryptedMetadataTenantSecretStore(SALT);
         try (FakeTenantRgw rgw = new FakeTenantRgw()) {

@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Paramètres des sources et destinations non « fichier » du lot L07 (2026-10-10).
+"""Parameters of the non-"file" sources and destinations of lot L07 (2026-10-10).
 
-- `http` : source API REST (lecture seulement), paginée, authentifiée par référence de secret ;
-- `iceberg` : table Iceberg du locataire, lue et écrite par la façade REST de graal-api ;
-- `cdc` : flux de réplication logique d'une table PostgreSQL (pgoutput), lu par micro-lots.
+- `http`: REST API source (read only), paginated, authenticated by secret reference;
+- `iceberg`: the tenant's Iceberg table, read and written through graal-api's REST facade;
+- `cdc`: logical replication stream of a PostgreSQL table (pgoutput), read in micro-batches.
 
-Comme ailleurs, aucune chaîne n'est du code : les visiteurs émettent tout par `codegen.py`.
+As elsewhere, no string is code: the visitors emit everything through `codegen.py`.
 """
 
 from typing import Annotated, Dict, List, Literal, Optional, Union
@@ -45,7 +45,7 @@ def _query_param(value, what):
         or any(ord(char) < 0x20 or ord(char) == 0x7F for char in value)
     ):
         raise UnsafeValueError(
-            f"{what} refusé : 1 à {_QUERY_PARAM_MAX} caractères, sans contrôle"
+            f"{what} refused: 1 to {_QUERY_PARAM_MAX} characters, no control characters"
         )
     return value
 
@@ -59,7 +59,7 @@ class NoPagination(BaseModel):
 
 
 class PagePagination(BaseModel):
-    """`?<param>=<start>`, `<start+1>`… ; `size_param=size` si donné. Arrêt sur page vide."""
+    """`?<param>=<start>`, `<start+1>`…; `size_param=size` if given. Stops on an empty page."""
 
     model_config = ConfigDict(extra="forbid")
     type: Literal["page"] = "page"
@@ -75,7 +75,7 @@ class PagePagination(BaseModel):
 
 
 class OffsetPagination(BaseModel):
-    """`?<param>=0&<limit_param>=<limit>`, puis `<param>=limit`… Arrêt sur page vide."""
+    """`?<param>=0&<limit_param>=<limit>`, then `<param>=limit`… Stops on an empty page."""
 
     model_config = ConfigDict(extra="forbid")
     type: Literal["offset"] = "offset"
@@ -90,8 +90,8 @@ class OffsetPagination(BaseModel):
 
 
 class CursorPagination(BaseModel):
-    """Le curseur de la page suivante est lu à `cursor_path` dans la réponse, renvoyé en
-    `?<param>=…` ; arrêt quand il manque ou que la page est vide."""
+    """The cursor of the next page is read at `cursor_path` in the response, sent back as
+    `?<param>=…`; stops when it is missing or the page is empty."""
 
     model_config = ConfigDict(extra="forbid")
     type: Literal["cursor"] = "cursor"
@@ -110,7 +110,7 @@ class CursorPagination(BaseModel):
 
 
 class LinkPagination(BaseModel):
-    """En-tête `Link: <…>; rel="next"` (RFC 8288) ; même hôte obligatoire, sinon arrêt."""
+    """Header `Link: <…>; rel="next"` (RFC 8288); same host required, otherwise stops."""
 
     model_config = ConfigDict(extra="forbid")
     type: Literal["link"] = "link"
@@ -147,12 +147,12 @@ class HttpObject(BaseModel):
     @classmethod
     def _params(cls, value):
         if len(value) > 64:
-            raise UnsafeValueError("params HTTP refusés : 64 au plus")
+            raise UnsafeValueError("HTTP params refused: 64 at most")
         for key, item in value.items():
-            _query_param(key, "nom de paramètre HTTP")
+            _query_param(key, "HTTP parameter name")
             if not isinstance(item, str) or len(item) > 4096:
                 raise UnsafeValueError(
-                    "valeur de paramètre HTTP refusée : 4096 au plus"
+                    "HTTP parameter value refused: 4096 at most"
                 )
         return value
 
@@ -163,7 +163,7 @@ class HttpObject(BaseModel):
 
 
 class HttpParams(BaseModel, IntVisited):
-    """Source API REST (lecture seulement) : `{type: http, connector, object, structure?}`."""
+    """REST API source (read only): `{type: http, connector, object, structure?}`."""
 
     type: Literal[ObjectType.HTTP] = Field(default=ObjectType.HTTP)
     connector: HttpConnector
@@ -174,7 +174,7 @@ class HttpParams(BaseModel, IntVisited):
         visitor.visit(self, self.object)
 
     def http_read_py(self) -> str:
-        """L'appel `gr.http_read(...)` : littéraux par `codegen`, secrets lus dans l'environnement."""
+        """The `gr.http_read(...)` call: literals through `codegen`, secrets read from the environment."""
         obj = self.object
         return (
             "gr.http_read("
@@ -189,8 +189,8 @@ class HttpParams(BaseModel, IntVisited):
 
     def get_schema(self):
         raise UnsafeValueError(
-            "source http : le moteur low-code n'appelle pas l'API (secret de référence "
-            "seulement) ; donner la « structure » de la lecture"
+            "http source: the low-code engine does not call the API (reference secret "
+            "only); provide the 'structure' of the read"
         )
 
 
@@ -203,8 +203,8 @@ class IcebergReader(BaseModel):
 
 
 class IcebergWriter(BaseModel):
-    """`append` (défaut), `overwrite`, ou `merge` : upsert sur `keys` ; une colonne `_op`
-    valant `d` supprime les clés concernées (et `t`, une troncature, vide la table)."""
+    """`append` (default), `overwrite`, or `merge`: upsert on `keys`; an `_op` column
+    equal to `d` deletes the matching keys (and `t`, a truncation, empties the table)."""
 
     model_config = ConfigDict(extra="forbid")
     type: Literal[ObjectType.ICEBERG] = Field(default=ObjectType.ICEBERG)
@@ -219,9 +219,9 @@ class IcebergWriter(BaseModel):
         seen = set()
         for key in value:
             if not isinstance(key, str) or not key:
-                raise UnsafeValueError("clé Iceberg vide refusée")
+                raise UnsafeValueError("empty Iceberg key refused")
             if key in seen:
-                raise UnsafeValueError(f"clé Iceberg « {key} » en double")
+                raise UnsafeValueError(f"duplicate Iceberg key '{key}'")
             seen.add(key)
         return value
 
@@ -229,11 +229,11 @@ class IcebergWriter(BaseModel):
     def _keys_and_mode(self):
         if self.mode == IcebergWriteMode.MERGE and not self.keys:
             raise UnsafeValueError(
-                "écriture Iceberg « merge » : « keys » est obligatoire"
+                "Iceberg 'merge' write: 'keys' is required"
             )
         if self.mode != IcebergWriteMode.MERGE and self.keys:
             raise UnsafeValueError(
-                "écriture Iceberg : « keys » n'a de sens qu'en mode « merge »"
+                "Iceberg write: 'keys' only makes sense in 'merge' mode"
             )
         return self
 
@@ -254,8 +254,8 @@ class IcebergParams(BaseModel, IntVisited):
 
     def get_schema(self):
         raise UnsafeValueError(
-            "connecteur iceberg : le moteur low-code n'a pas le jeton du catalogue ; "
-            "donner la « structure » de la lecture"
+            "iceberg connector: the low-code engine does not have the catalog token; "
+            "provide the 'structure' of the read"
         )
 
 
@@ -278,12 +278,12 @@ CDC_COLUMNS = (
 
 
 class CdcParams(BaseModel, IntVisited):
-    """`{type: cdc, connector: {type: postgresql_cdc, options}, structure?}` (pas d'`object`)."""
+    """`{type: cdc, connector: {type: postgresql_cdc, options}, structure?}` (no `object`)."""
 
     type: Literal[ObjectType.CDC] = Field(default=ObjectType.CDC)
     connector: PostgresCdcConnector
     structure: Optional[List[Dict[str, str]]] = Field(default=None)
-    # Pas d'objet : la tâche se visite par son connecteur.
+    # No object: the task is visited through its connector.
     object: None = None
 
     def accept(self, visitor: IntVisitor):
@@ -291,6 +291,6 @@ class CdcParams(BaseModel, IntVisited):
 
     def get_schema(self):
         raise UnsafeValueError(
-            "source cdc : le moteur low-code n'a pas le mot de passe (référence de secret "
-            "seulement) ; donner la « structure » de la lecture"
+            "cdc source: the low-code engine does not have the password (secret reference "
+            "only); provide the 'structure' of the read"
         )

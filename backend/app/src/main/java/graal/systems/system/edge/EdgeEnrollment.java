@@ -37,26 +37,26 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * L'enrôlement EDGE (ADR 0085 §7, protocole v1 §7) : le code court et la CSR.
+ * EDGE enrollment (ADR 0085 §7, protocol v1 §7): the short code and the CSR.
  *
- * <h2>Le code</h2>
- * <p>{@code POST /enrollments} le pose ({@link #issueCode}) : 8 caractères d'un alphabet SANS ambiguïté
- * ({@code [A-Z2-9]} moins {@code I} et {@code O} : 32 symboles, 40 bits), écrit {@code XXXX-XXXX},
- * valable {@code graal.edge.enrollment.code-ttl} (24 h), usage unique, stocké en empreinte HMAC
- * seulement ({@link EdgeKeys#codeDigest}). Rendu UNE fois, avec la commande d'installation.</p>
+ * <h2>The code</h2>
+ * <p>{@code POST /enrollments} sets it ({@link #issueCode}): 8 characters of an UNAMBIGUOUS alphabet
+ * ({@code [A-Z2-9]} minus {@code I} and {@code O}: 32 symbols, 40 bits), written {@code XXXX-XXXX},
+ * valid {@code graal.edge.enrollment.code-ttl} (24 h), single use, stored as an HMAC digest
+ * only ({@link EdgeKeys#codeDigest}). Returned ONCE, with the installation command.</p>
  *
- * <h2>L'enrôlement</h2>
- * <p>{@code POST /api/v1/edge/enroll}, PUBLIC (corps et débit bornés comme {@code POST /devices}) :
- * {@code {code, csr, name?, agent_version}}. La CSR doit être une PKCS#10 PEM sur P-256 (courbe nommée),
- * signée ECDSA/SHA-256 par SA clé (preuve de possession). Puis le code est consommé (usage unique),
- * l'enrôlement aussi, et le device naît en mode {@code agent}, non fiable, sans propriétaire
- * ({@link DeviceManagerInputPort#enrollAgent}). Tout refus est le même 400 {@code ENROLLMENT_REFUSED},
- * opaque pour l'appelant, raison au journal.</p>
+ * <h2>Enrollment</h2>
+ * <p>{@code POST /api/v1/edge/enroll}, PUBLIC (body and rate bounded like {@code POST /devices}):
+ * {@code {code, csr, name?, agent_version}}. The CSR must be a PKCS#10 PEM on P-256 (named curve),
+ * signed ECDSA/SHA-256 by ITS key (proof of possession). Then the code is consumed (single use),
+ * the enrollment too, and the device is born in {@code agent} mode, untrusted, without an owner
+ * ({@link DeviceManagerInputPort#enrollAgent}). Every refusal is the same 400 {@code ENROLLMENT_REFUSED},
+ * opaque to the caller, reason in the log.</p>
  */
 @Slf4j
 public class EdgeEnrollment implements EdgeEnrollmentCodeAdapter {
 
-    /** 32 symboles : A-Z sans I ni O, puis 2-9. */
+    /** 32 symbols: A-Z without I or O, then 2-9. */
     static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     static final Pattern CODE = Pattern.compile("[A-HJ-NP-Z2-9]{8}");
     static final int MAX_CSR_CHARS = 16 * 1024;
@@ -79,12 +79,12 @@ public class EdgeEnrollment implements EdgeEnrollmentCodeAdapter {
         this.clock = clock;
     }
 
-    /** Le mode agent est-il utilisable ? */
+    /** Is agent mode usable? */
     public boolean active() {
         return this.settings.enabled() && this.keys.active();
     }
 
-    // ── le code ─────────────────────────────────────────────────────────────────────────────────
+    // ── the code ─────────────────────────────────────────────────────────────────────────────────
 
     String newCode() {
         StringBuilder code = new StringBuilder(9);
@@ -97,7 +97,7 @@ public class EdgeEnrollment implements EdgeEnrollmentCodeAdapter {
         return code.toString();
     }
 
-    /** {@code abcd-efgh} → {@code ABCDEFGH} ; vide si ce n'est pas un code. */
+    /** {@code abcd-efgh} → {@code ABCDEFGH}; empty if it is not a code. */
     static Optional<String> normalize(String code) {
         if (code == null || code.length() > 32) {
             return Optional.empty();
@@ -106,7 +106,7 @@ public class EdgeEnrollment implements EdgeEnrollmentCodeAdapter {
         return CODE.matcher(value).matches() ? Optional.of(value) : Optional.empty();
     }
 
-    /** La commande d'installation (ADR 0085 §7) ; vide si l'URL de l'API n'est pas configurée. */
+    /** The installation command (ADR 0085 §7); empty if the API URL is not configured. */
     Optional<String> installCommand(String code) {
         return this.settings.api().map(api -> "curl -fsSL " + api + "/api/v1/edge/install.sh | sudo sh -s -- --code " + code);
     }
@@ -124,16 +124,16 @@ public class EdgeEnrollment implements EdgeEnrollmentCodeAdapter {
                     enrollment.setCode(code);
                     Optional<String> command = installCommand(code);
                     if (command.isEmpty()) {
-                        log.warn("Edge : code d'enrôlement émis sans commande d'installation — graal.devices.api-endpoint (GRAAL_DEVICES_API_ENDPOINT) est vide");
+                        log.warn("Edge: enrollment code issued without an installation command — graal.devices.api-endpoint (GRAAL_DEVICES_API_ENDPOINT) is empty");
                     }
                     enrollment.setInstallCommand(command.orElse(null));
                     return enrollment;
                 }));
     }
 
-    // ── l'enrôlement ────────────────────────────────────────────────────────────────────────────
+    // ── enrollment ────────────────────────────────────────────────────────────────────────────
 
-    /** Une CSR vérifiée : sa clé publique (P-256, forme canonique). */
+    /** A verified CSR: its public key (P-256, canonical form). */
     static PublicKey verifiedCsr(String pem) {
         if (pem == null || pem.isBlank() || pem.length() > MAX_CSR_CHARS) {
             throw refused("csr is missing or too large");
@@ -174,7 +174,7 @@ public class EdgeEnrollment implements EdgeEnrollmentCodeAdapter {
         return StandardErrorCodes.ENROLLMENT_REFUSED.wrapAsException(why);
     }
 
-    /** La réponse 201 du §7 ; erreurs : 400 {@code ENROLLMENT_REFUSED} (opaque), 501 si le mode agent est coupé. */
+    /** The 201 response of §7; errors: 400 {@code ENROLLMENT_REFUSED} (opaque), 501 if agent mode is disabled. */
     public Mono<Map<String, Object>> enroll(byte[] body) {
         if (!active()) {
             return Mono.error(new FeatureDisabledException("edge"));
@@ -208,7 +208,7 @@ public class EdgeEnrollment implements EdgeEnrollmentCodeAdapter {
                             return this.tenants.findTenantById(stored.tenantId())
                                     .switchIfEmpty(Mono.error(() -> refused("unknown tenant")))
                                     .flatMap(tenant -> this.devices.enrollAgent(tenant, stored.enrollmentId(), key, name, agentVersion,
-                                                    // Consommé AVANT la création (ADR 0027) : de deux POST du même code, un seul gagne.
+                                                    // Consumed BEFORE creation (ADR 0027): of two POSTs of the same code, only one wins.
                                                     this.store.consumeCode(digest, now))
                                             .map(device -> response(tenant, device)));
                         }))
@@ -221,7 +221,7 @@ public class EdgeEnrollment implements EdgeEnrollmentCodeAdapter {
     }
 
     private static <T> Mono<T> opaque(Throwable e) {
-        log.warn("POST /api/v1/edge/enroll refusé : {}", e instanceof InternalException internal && internal.getError() != null
+        log.warn("POST /api/v1/edge/enroll refused: {}", e instanceof InternalException internal && internal.getError() != null
                 ? internal.getError().getMessage() : e.toString());
         return Mono.error(StandardErrorCodes.ENROLLMENT_REFUSED_OPAQUE.wrapAsException());
     }

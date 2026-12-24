@@ -16,25 +16,25 @@ import lombok.Data;
 import java.io.Serializable;
 
 /**
- * L'engagement de service d'un job ou d'un workflow (lot L5, 2026-10-21, ADR 0083 §5). Tout est
- * facultatif : sans {@code maxAgeSeconds}, aucune alerte de retard ; sans historique suffisant, aucune
- * alerte de lenteur fondée sur le p95 (le plafond de 80 % du timeout, lui, reste actif).
+ * The service level commitment of a job or a workflow (lot L5, 2026-10-21, ADR 0083 §5). Everything is
+ * optional: without {@code maxAgeSeconds}, no lateness alert; without enough history, no
+ * slowness alert based on p95 (the ceiling of 80% of the timeout stays active).
  */
 @Data
 public class Sla implements Serializable {
 
-    /** Retard : alerte quand le dernier succès a plus que cet âge (secondes). Absent : pas d'alerte de retard. */
+    /** Lateness: alert when the last success is older than this age (seconds). Absent: no lateness alert. */
     private Long maxAgeSeconds;
 
-    /** Lenteur : alerte quand un run en cours dépasse p95 × ce facteur (défaut 2, borné à [1, 100]). */
+    /** Slowness: alert when a running run exceeds p95 × this factor (default 2, bounded to [1, 100]). */
     private Double slowFactor;
 
-    /** Lenteur : fraction du timeout du job à partir de laquelle un run en cours est lent (défaut 0,8, borné à ]0, 1]). */
+    /** Slowness: fraction of the job timeout from which a running run is slow (default 0.8, bounded to ]0, 1]). */
     private Double timeoutFraction;
 
     public static final double DEFAULT_SLOW_FACTOR = 2.0;
     public static final double DEFAULT_TIMEOUT_FRACTION = 0.8;
-    /** Moins de runs terminés dans la fenêtre : le p95 n'est pas fiable, pas d'alerte de lenteur fondée dessus. */
+    /** With fewer finished runs in the window, p95 is not reliable, no slowness alert based on it. */
     public static final int MIN_SAMPLES_FOR_P95 = 5;
 
     public double effectiveSlowFactor() {

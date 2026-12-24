@@ -42,20 +42,20 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Les assistants de graal, tous sur la passerelle (droit {@code /llm/use} sur le projet, budget et
- * masquage du projet, ligne au journal d'usage) — ADR 0080 §5.
+ * The graal assistants, all on the gateway ({@code /llm/use} permission on the project, budget and
+ * masking of the project, a line in the usage log) — ADR 0080 §5.
  *
  * <ul>
- *   <li><strong>Assistant de code</strong> (F6.3) : compléter au curseur, expliquer, générer ;</li>
- *   <li><strong>Pipeline décrit en langage naturel</strong> (F2.6) : un DAG low-code proposé par le
- *       modèle, contraint par le guide du schéma ({@code ai/lowcode-guide.txt}, tiré de
- *       {@code lowcode-dag.schema.json}), nettoyé (jamais d'identifiant S3 en clair), contrôlé
- *       (identifiants uniques, dépendances connues, aucun cycle), puis VÉRIFIÉ par le moteur ; un rapport
- *       en échec est rendu au modèle une fois pour qu'il corrige ;</li>
- *   <li><strong>Documentation d'un jeu de données</strong> (F5.6) : schéma du catalogue + échantillon
- *       lu sous les droits de l'appelant + profil calculé ici → description proposée, marquée
- *       « générée » ; l'écrire au catalogue exige {@code apply: true} (et {@code /catalog/edit}), et
- *       un humain la valide ensuite.</li>
+ *   <li><strong>Code assistant</strong> (F6.3): complete at the cursor, explain, generate;</li>
+ *   <li><strong>Pipeline described in natural language</strong> (F2.6): a low-code DAG proposed by the
+ *       model, constrained by the schema guide ({@code ai/lowcode-guide.txt}, drawn from
+ *       {@code lowcode-dag.schema.json}), cleaned (never a cleartext S3 credential), checked
+ *       (unique identifiers, known dependencies, no cycle), then VERIFIED by the engine; a failed
+ *       report is handed back to the model once so that it can fix it;</li>
+ *   <li><strong>Dataset documentation</strong> (F5.6): catalog schema + sample
+ *       read under the caller's permissions + profile computed here → proposed description, marked
+ *       "generated"; writing it to the catalog requires {@code apply: true} (and {@code /catalog/edit}), and
+ *       a human then approves it.</li>
  * </ul>
  */
 @Slf4j
@@ -66,7 +66,7 @@ public class AssistantManager implements AssistantInputPort {
     static final Pattern FENCE = Pattern.compile("(?s)```[a-zA-Z0-9_+-]*\\n?(.*?)```");
     static final Pattern S3_KEYS = Pattern.compile("(?i)^(access_key|secret_key|endpoint|session_token)$");
 
-    /** La marque d'une description écrite par l'assistant, tant qu'un humain ne l'a pas validée. */
+    /** The mark of a description written by the assistant, as long as no human has approved it. */
     public static final String GENERATED_FLAG = "graal.ai.description";
 
     private final LlmGatewayInputPort gateway;
@@ -87,7 +87,7 @@ public class AssistantManager implements AssistantInputPort {
         try {
             this.guide = new ClassPathResource("ai/lowcode-guide.txt").getContentAsString(StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new UncheckedIOException("ai/lowcode-guide.txt absent du classpath", e);
+            throw new UncheckedIOException("ai/lowcode-guide.txt missing from the classpath", e);
         }
     }
 
@@ -111,7 +111,7 @@ public class AssistantManager implements AssistantInputPort {
         return request;
     }
 
-    // --- F6.3 : assistant de code ------------------------------------------------------------------
+    // --- F6.3: code assistant ----------------------------------------------------------------------
 
     @Override
     public Mono<CodeAssist> assistCode(Tenant tenant, Map<String, Object> body) {
@@ -131,24 +131,24 @@ public class AssistantManager implements AssistantInputPort {
                     }
                     Integer cursor = LlmAdminManager.optionalInt(body, "cursor", 0, code.length());
                     int at = cursor == null ? code.length() : cursor;
-                    yield request(model, 0.1, 256, "Tu complètes du code " + language + ". Rends UNIQUEMENT la suite à insérer au curseur, "
-                                    + "sans répéter ce qui précède, sans explication ni bloc Markdown.",
-                            "Avant le curseur :\n" + code.substring(0, at) + "\n<CURSEUR>\nAprès le curseur :\n" + code.substring(at));
+                    yield request(model, 0.1, 256, "You complete " + language + " code. Return ONLY the continuation to insert at the cursor, "
+                                    + "without repeating what comes before, with no explanation and no Markdown block.",
+                            "Before the cursor:\n" + code.substring(0, at) + "\n<CURSOR>\nAfter the cursor:\n" + code.substring(at));
                 }
                 case "explain" -> {
                     if (code == null) {
                         throw AiException.badRequest("MISSING_PARAMETER", "code is mandatory to explain");
                     }
-                    yield request(model, 0.2, 700, "Tu expliques du code " + language + " à un ingénieur des données, en français, "
-                            + "brièvement : ce qu'il fait, ses entrées et sorties, ses risques.", code);
+                    yield request(model, 0.2, 700, "You explain " + language + " code to a data engineer, briefly: "
+                            + "what it does, its inputs and outputs, its risks. Answer in the language of the comments of the code, in English if there are none.", code);
                 }
                 default -> {
                     if (instruction == null) {
                         throw AiException.badRequest("MISSING_PARAMETER", "instruction is mandatory to generate");
                     }
-                    yield request(model, 0.2, 900, "Tu écris du code " + language + " correct et sobre. Rends UNIQUEMENT le code, "
-                            + "dans un seul bloc, commenté en français si utile. Jamais d'identifiant ni de secret en clair : lis-les de l'environnement.",
-                            (code == null ? "" : "Code existant :\n" + code + "\n\n") + "Demande : " + instruction);
+                    yield request(model, 0.2, 900, "You write correct, lean " + language + " code. Return ONLY the code, "
+                            + "in a single block, commented where useful, in the language of the request. Never an identifier or a secret in clear text: read them from the environment.",
+                            (code == null ? "" : "Existing code:\n" + code + "\n\n") + "Request: " + instruction);
                 }
             };
             return this.gateway.complete(caller, request, "assist.code." + mode).map(outcome -> {
@@ -169,7 +169,7 @@ public class AssistantManager implements AssistantInputPort {
         return m.find() ? m.group(1).strip() : text.strip();
     }
 
-    // --- F2.6 : pipeline décrit en langage naturel ------------------------------------------------
+    // --- F2.6: pipeline described in natural language ---------------------------------------------
 
     @Override
     public Mono<GeneratedPipeline> generatePipeline(Tenant tenant, Map<String, Object> body) {
@@ -180,9 +180,9 @@ public class AssistantManager implements AssistantInputPort {
                 return Mono.error(AiException.badRequest("WRONG_TYPE_PARAMETER", "language must be one of " + LowCodeLanguages.SUPPORTED_MODES));
             }
             String model = LlmAdminManager.optionalText(body, "model", 128);
-            String system = "Tu conçois des pipelines de données pour graal. Rends UNIQUEMENT un objet JSON valide, sans texte autour, "
-                    + "qui respecte ce guide :\n\n" + this.guide;
-            Map<String, Object> first = request(model, 0.1, 1500, system, "Pipeline à construire (moteur " + language + ") : " + description);
+            String system = "You design data pipelines for graal. Return ONLY a valid JSON object, with no text around it, "
+                    + "that follows this guide:\n\n" + this.guide;
+            Map<String, Object> first = request(model, 0.1, 1500, system, "Pipeline to build (engine " + language + "): " + description);
             return attempt(tenant, caller, first, language, 0, new ArrayList<>());
         });
     }
@@ -210,7 +210,7 @@ public class AssistantManager implements AssistantInputPort {
                         @SuppressWarnings("unchecked")
                         Map<String, Object> report = (Map<String, Object>) pair[0];
                         if (report == null) {
-                            history.add("moteur indisponible : " + pair[1]);
+                            history.add("engine unavailable: " + pair[1]);
                             return Mono.just(new GeneratedPipeline(clean, "unverified", null, String.valueOf(pair[1]), outcome.model(), round + 1, history));
                         }
                         if (isValid(report)) {
@@ -224,8 +224,8 @@ public class AssistantManager implements AssistantInputPort {
     private Mono<GeneratedPipeline> retryOrGiveUp(Tenant tenant, LlmCaller caller, Map<String, Object> request, ChatOutcome outcome,
                                                   String language, int round, List<String> history, Map<String, Object> dag,
                                                   List<String> problems, Map<String, Object> report) {
-        String feedback = report != null ? "Le moteur refuse ce DAG : " + this.json.writeValueAsString(report)
-                : "Ce DAG est incorrect : " + String.join(" ; ", problems);
+        String feedback = report != null ? "The engine rejects this DAG: " + this.json.writeValueAsString(report)
+                : "This DAG is incorrect: " + String.join(" ; ", problems);
         history.add(feedback);
         if (round >= 1) {
             return Mono.just(new GeneratedPipeline(dag, "invalid", report, feedback, outcome.model(), round + 1, history));
@@ -233,7 +233,7 @@ public class AssistantManager implements AssistantInputPort {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> messages = new ArrayList<>((List<Map<String, Object>>) request.get("messages"));
         messages.add(Map.of("role", "assistant", "content", outcome.text() == null ? "" : outcome.text()));
-        messages.add(Map.of("role", "user", "content", feedback + "\nCorrige et rends UNIQUEMENT le JSON complet."));
+        messages.add(Map.of("role", "user", "content", feedback + "\nFix it and return ONLY the complete JSON."));
         Map<String, Object> retry = new LinkedHashMap<>(request);
         retry.put("messages", messages);
         return attempt(tenant, caller, retry, language, round + 1, history);
@@ -249,7 +249,7 @@ public class AssistantManager implements AssistantInputPort {
         return errors instanceof List<?> l ? l.isEmpty() : errors == null;
     }
 
-    /** Le premier objet JSON de la réponse (bloc Markdown ou texte autour tolérés), nettoyé de tout identifiant S3 en clair. */
+    /** The first JSON object of the response (Markdown block or text around it tolerated), with no cleartext S3 key. */
     @SuppressWarnings("unchecked")
     Map<String, Object> parseDag(String text) {
         String candidate = stripFences(text);
@@ -265,13 +265,13 @@ public class AssistantManager implements AssistantInputPort {
             throw AiException.badRequest("PIPELINE_INVALID", "the model returned unreadable JSON: " + e.getMessage());
         }
         if (!(dag.get("id") instanceof String id) || id.isBlank()) {
-            dag.put("id", "pipeline-genere");
+            dag.put("id", "generated-pipeline");
         }
         sanitize(dag);
         return dag;
     }
 
-    /** Remplace toute valeur d'identifiant S3 par sa référence : un DAG ne porte jamais de clé en clair (dette 33). */
+    /** Replaces every S3 credential value with its reference: a DAG never carries a cleartext key (debt 33). */
     @SuppressWarnings("unchecked")
     static void sanitize(Object node) {
         if (node instanceof Map<?, ?> map) {
@@ -293,7 +293,7 @@ public class AssistantManager implements AssistantInputPort {
         }
     }
 
-    /** Identifiants présents et uniques, types nommés, dépendances connues, aucun cycle. */
+    /** Identifiers present and unique, types named, dependencies known, no cycle. */
     @SuppressWarnings("unchecked")
     static List<String> structuralProblems(Map<String, Object> dag) {
         List<String> problems = new ArrayList<>();
@@ -354,7 +354,7 @@ public class AssistantManager implements AssistantInputPort {
         return false;
     }
 
-    // --- F5.6 : documentation d'un jeu de données -------------------------------------------------
+    // --- F5.6: dataset documentation --------------------------------------------------------------
 
     @Override
     public Mono<TableDescription> describeTable(Tenant tenant, Map<String, Object> body) {
@@ -379,9 +379,9 @@ public class AssistantManager implements AssistantInputPort {
                             List<Map<String, Object>> profile = sample == null ? List.of() : profile(sample);
                             String prompt = describePrompt(info, sample, profile);
                             Map<String, Object> request = request(model, 0.2, 700,
-                                    "Tu documentes des jeux de données pour un catalogue, en français, factuellement : un paragraphe "
-                                            + "sur ce que contient la table et son grain, puis une ligne par colonne. N'invente rien que "
-                                            + "le schéma ou l'échantillon ne montrent pas.", prompt);
+                                    "You document datasets for a catalog, factually, in the language of the existing descriptions (English if there are none): one paragraph "
+                                            + "on what the table contains and its grain, then one line per column. Invent nothing that "
+                                            + "the schema or the sample do not show.", prompt);
                             return this.gateway.complete(caller, request, "assist.describe").flatMap(outcome -> {
                                 String text = outcome.text() == null ? "" : outcome.text().strip();
                                 TableDescription out = new TableDescription(info.tableId(), info.name(), text, profile,
@@ -404,7 +404,7 @@ public class AssistantManager implements AssistantInputPort {
         return "\"" + String.valueOf(identifier).replace("\"", "\"\"") + "\"";
     }
 
-    /** Par colonne : type, valeurs nulles, valeurs distinctes, min et max (texte), sur l'échantillon. */
+    /** Per column: type, null values, distinct values, min and max (text), on the sample. */
     static List<Map<String, Object>> profile(DataQueryAdapter.Result sample) {
         List<Map<String, Object>> out = new ArrayList<>();
         for (int c = 0; c < sample.columns().size(); c++) {
@@ -448,25 +448,25 @@ public class AssistantManager implements AssistantInputPort {
     }
 
     static String describePrompt(CatalogAdapter.TableInfo info, DataQueryAdapter.Result sample, List<Map<String, Object>> profile) {
-        StringBuilder p = new StringBuilder("Table « ").append(info.name()).append(" » (base ").append(info.databaseName()).append(")\n");
+        StringBuilder p = new StringBuilder("Table '").append(info.name()).append("' (base ").append(info.databaseName()).append(")\n");
         if (StringUtils.isNotBlank(info.description())) {
-            p.append("Description actuelle : ").append(info.description()).append('\n');
+            p.append("Current description: ").append(info.description()).append('\n');
         }
-        p.append("Colonnes du catalogue :\n");
+        p.append("Catalog columns:\n");
         for (CatalogAdapter.FieldInfo f : info.fields()) {
             p.append("- ").append(f.name()).append(" (").append(f.type()).append(")");
             if (StringUtils.isNotBlank(f.description())) {
-                p.append(" : ").append(f.description());
+                p.append(": ").append(f.description());
             }
             p.append('\n');
         }
         if (sample != null) {
-            p.append("Profil de l'échantillon (").append(sample.rows().size()).append(" lignes) :\n");
+            p.append("Sample profile (").append(sample.rows().size()).append(" rows):\n");
             for (Map<String, Object> column : profile) {
-                p.append("- ").append(column.get("name")).append(" : ").append(column.get("nulls")).append(" nuls, ")
-                        .append(column.get("distinct")).append(" distincts, de ").append(column.get("min")).append(" à ").append(column.get("max")).append('\n');
+                p.append("- ").append(column.get("name")).append(": ").append(column.get("nulls")).append(" nulls, ")
+                        .append(column.get("distinct")).append(" distinct, from ").append(column.get("min")).append(" to ").append(column.get("max")).append('\n');
             }
-            p.append("Premières lignes :\n");
+            p.append("First rows:\n");
             for (List<Object> row : sample.rows().subList(0, Math.min(5, sample.rows().size()))) {
                 p.append(StringUtils.abbreviate(String.valueOf(row), 400)).append('\n');
             }

@@ -20,10 +20,10 @@ import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code POST /tenants/{id}/storage} (2026-10-03) : réservé à l'administrateur de la plateforme. Le
- * harnais n'a pas de stockage objet : la plateforme y reçoit le refus NOMMÉ de configuration, ce qui
- * prouve que la route, le droit et le domaine sont atteints ; l'idempotence est prouvée par les tests
- * des adaptateurs (CephTenantPlatformAdapterTests, MinioTenantPlatformAdapterTest).
+ * {@code POST /tenants/{id}/storage} (2026-10-03): reserved to the platform administrator. The
+ * harness has no object storage: there the platform gets the EXPLICIT configuration refusal, which
+ * proves that the route, the permission and the domain are reached; idempotence is proven by the
+ * adapter tests (CephTenantPlatformAdapterTests, MinioTenantPlatformAdapterTest).
  */
 class TenantStorageReprovisionContextTest extends FullContextTest {
 
@@ -41,7 +41,7 @@ class TenantStorageReprovisionContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un membre et un Tenant Administrator, même sur leur locataire : 403")
+    @DisplayName("a member and a Tenant Administrator, even on their own tenant: 403")
     void onlyThePlatform() {
         for (String subject : new String[]{"sub-c", "sub-a"}) {
             String token = FullContext.userToken(FullContext.REALM_A, subject);
@@ -51,10 +51,10 @@ class TenantStorageReprovisionContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("la plateforme : locataire inconnu 404 ; sans adaptateur de stockage, refus nommé (pas 500)")
+    @DisplayName("the platform: unknown tenant 404; without a storage adapter, explicit refusal (not 500)")
     void thePlatformReachesTheDomain() {
         String admin = FullContext.platformAdminToken();
-        assertThat(post("inconnu", admin, FullContext.ADMIN_TENANT).getStatus().value()).isEqualTo(404);
+        assertThat(post("unknown", admin, FullContext.ADMIN_TENANT).getStatus().value()).isEqualTo(404);
         EntityExchangeResult<String> a = post(FullContext.TENANT_A, admin, FullContext.ADMIN_TENANT);
         assertThat(a.getStatus().value()).as(a.getResponseBody()).isEqualTo(400);
         assertThat(a.getResponseBody()).contains("TENANT_CONFIGURATION_ERROR");

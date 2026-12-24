@@ -70,32 +70,33 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Les buckets {@code azure} (2026-10-27, feat/buckets-azure) : lister, déposer, télécharger, supprimer et
- * parcourir un conteneur Azure Blob par le SDK officiel ({@code azure-storage-blob}). Jusque-là, un bucket
- * Azure se déclarait mais répondait 501 {@code bucket.azure} à toute lecture (lot L07).
+ * The {@code azure} buckets (2026-10-27, feat/buckets-azure): list, upload, download, delete and
+ * browse an Azure Blob container through the official SDK ({@code azure-storage-blob}). Until then, an
+ * Azure bucket could be declared but answered 501 {@code bucket.azure} to any read (lot L07).
  *
- * <p><b>Où graal-api se connecte.</b> Au service {@code graal.buckets.azure.blob-endpoint} ({@code %s} = le
- * compte), Azure public par défaut, et à l'autorité Entra ID {@code graal.buckets.azure.authority-host} :
- * deux réglages d'EXPLOITANT (nuage souverain, Azure Stack Hub). L'hôte écrit dans {@code uri.path} n'est
- * jamais joint, seul le nom du compte en est lu ({@link AzureBlobLocation}).</p>
+ * <p><b>Where graal-api connects.</b> To the service {@code graal.buckets.azure.blob-endpoint} ({@code %s} =
+ * the account), public Azure by default, and to the Entra ID authority
+ * {@code graal.buckets.azure.authority-host}: two OPERATOR settings (sovereign cloud, Azure Stack Hub). The
+ * host written in {@code uri.path} is never contacted, only the account name is read from it
+ * ({@link AzureBlobLocation}).</p>
  *
- * <p><b>Authentification</b> : la clé du compte ({@code uri.account_key}) ou le principal de service
- * ({@code uri.tenant_id}, {@code uri.client_id}, {@code uri.client_secret}, rôle « Storage Blob Data
- * Contributor » sur le compte ou le conteneur). Les valeurs sont dans le coffre du locataire et lues AU NOM
- * DE LA PLATEFORME, comme les clés d'un bucket S3 : avoir {@code /bucket/read} n'exige pas de lire les
- * secrets bruts, et ils ne reviennent jamais à l'appelant.</p>
+ * <p><b>Authentication</b>: the account key ({@code uri.account_key}) or the service principal
+ * ({@code uri.tenant_id}, {@code uri.client_id}, {@code uri.client_secret}, role "Storage Blob Data
+ * Contributor" on the account or the container). The values are in the tenant's vault and read IN THE NAME
+ * OF THE PLATFORM, like the keys of an S3 bucket: having {@code /bucket/read} does not require reading the
+ * raw secrets, and they are never returned to the caller.</p>
  *
- * <p><b>Mêmes formes que S3</b> ({@code S3BucketStorageAdapter}) : une liste de dossier rend les fichiers
- * et sous-dossiers d'UN niveau (délimiteur {@code /}, toutes les pages, au plus {@value #MAX_LISTED}), un
- * dossier a pour nom son dernier segment AVEC la barre finale, {@code ensureFolder} dépose un blob vide
- * {@code <dossier>/keep}. Différence voulue : la liste lit taille, type et date dans la réponse de liste
- * du service, sans une requête {@code HEAD} par fichier.</p>
+ * <p><b>Same shapes as S3</b> ({@code S3BucketStorageAdapter}): a folder listing returns the files
+ * and subfolders of ONE level (delimiter {@code /}, all pages, at most {@value #MAX_LISTED}), a
+ * folder is named after its last segment WITH the trailing slash, {@code ensureFolder} uploads an empty
+ * blob {@code <folder>/keep}. A deliberate difference: the listing reads size, type and date from the
+ * service's list response, without one {@code HEAD} request per file.</p>
  */
 @Slf4j
 @Service
 public class AzureBucketStorageAdapter implements BucketStorageAdapter {
 
-    /** Au-delà, une liste de dossier s'arrête (comme S3 : une console ou un outil ne pagine pas au-delà). */
+    /** Beyond it, a folder listing stops (like S3: a console or a tool does not paginate further). */
     static final int MAX_LISTED = 10_000;
     private static final String FOLDER_PLACEHOLDER = "keep";
     private static final String OCTET_STREAM = "application/octet-stream";
@@ -104,13 +105,13 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
             .setBlockSizeLong(4L * 1024 * 1024)
             .setMaxSingleUploadSizeLong(4L * 1024 * 1024)
             .setMaxConcurrency(2);
-    // 3 essais, 1 s puis 8 s au plus entre deux ; 5 min par essai (un dépôt de plusieurs centaines de Mo).
+    // 3 attempts, 1 s then 8 s at most between two; 5 min per attempt (an upload of several hundred MB).
     private static final RequestRetryOptions RETRY = new RequestRetryOptions(RetryPolicyType.EXPONENTIAL, 3, Duration.ofMinutes(5), Duration.ofSeconds(1), Duration.ofSeconds(8), null);
 
     private final SecretManagerInputPort secretManagerInputPort;
     private final HttpClient httpClient;
     private final Clock clock;
-    /** Un jeton par principal de service, gardé d'une requête à l'autre (clé : empreinte des identifiants). */
+    /** One token per service principal, kept from one request to the next (key: digest of the credentials). */
     private final Map<String, AzureClientSecretCredential> credentials = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, AzureClientSecretCredential> eldest) {
@@ -118,7 +119,7 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
         }
     });
 
-    /** Origine de l'émetteur des jetons, pour l'authentification système (vide ⇒ défaut). */
+    /** Origin of the token issuer, for system authentication (empty ⇒ default). */
     @Value("${keycloak.issuers:}")
     private String issuers;
 
@@ -143,7 +144,7 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
         this.clock = clock;
     }
 
-    // Visibles pour les tests (Azurite, Entra ID simulé).
+    // Visible for tests (Azurite, simulated Entra ID).
     void setBlobEndpoint(String blobEndpoint) {
         this.blobEndpoint = blobEndpoint;
     }
@@ -161,15 +162,15 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
     public Mono<Void> uploadFile(Tenant tenant, Bucket bucket, String path, Flux<Blob> data) {
         return container(tenant, bucket)
                 .flatMap(c -> data
-                        // Les pièces d'un multipart arrivent l'une après l'autre : chacune est lue jusqu'au bout
-                        // avant la suivante (concatMap), sinon le flux des pièces se bloque.
+                        // The parts of a multipart arrive one after the other: each is read to the end
+                        // before the next (concatMap), otherwise the stream of parts stalls.
                         .concatMap(blob -> {
                             String filename = blob.getMetadata() == null ? null : blob.getMetadata().getFilename();
                             if (StringUtils.isBlank(filename)) {
                                 return Mono.error(StandardErrorCodes.BUCKET_INVALID.wrapAsException("a file part needs a filename"));
                             }
                             String key = c.key(join(path, filename));
-                            log.debug("Dépôt dans le bucket Azure {} : {}", bucket.getId(), key);
+                            log.debug("Upload into Azure bucket {}: {}", bucket.getId(), key);
                             BlobParallelUploadOptions options = new BlobParallelUploadOptions(blob.toDataBuffer().map(AzureBucketStorageAdapter::copy))
                                     .setHeaders(new BlobHttpHeaders().setContentType(contentTypeOf(blob.getMetadata())))
                                     .setParallelTransferOptions(TRANSFER);
@@ -193,12 +194,12 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
                                 metadata.setLastModified(headers.getLastModified() == null ? null : headers.getLastModified().toInstant());
                                 metadata.setContentType(mimeType(headers.getContentType()));
                                 ByteBufferBlob blob = new ByteBufferBlob();
-                                // azure-core-http-netty rend des COPIES des tampons Netty : les envelopper suffit.
+                                // azure-core-http-netty returns COPIES of the Netty buffers: wrapping them is enough.
                                 blob.setData(response.getValue().map(DefaultDataBufferFactory.sharedInstance::wrap));
                                 blob.setMetadata(metadata);
                                 return blob;
                             })
-                            // Un fichier absent est une ABSENCE (404 FILE_NOT_FOUND du handler), pas une panne.
+                            // An absent file is an ABSENCE (404 FILE_NOT_FOUND from the handler), not an outage.
                             .onErrorResume(AzureBucketStorageAdapter::isBlobNotFound, e -> Mono.empty())
                             .onErrorMap(AzureBucketStorageAdapter::translate);
                 });
@@ -219,8 +220,8 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
         if (paths == null || paths.isEmpty()) {
             return Mono.empty();
         }
-        // Comme DeleteObjects de S3 : les clés telles quelles, un absent n'est pas une erreur, aucun préfixe
-        // n'est parcouru. Les instantanés d'un blob partent avec lui (sinon le service refuse la suppression).
+        // Like S3's DeleteObjects: the keys as they are, an absent one is not an error, no prefix
+        // is traversed. The snapshots of a blob go with it (otherwise the service refuses the deletion).
         return container(tenant, bucket)
                 .flatMap(c -> Flux.fromIterable(paths.stream().map(c::key).distinct().toList())
                         .flatMap(key -> c.client().getBlobAsyncClient(key)
@@ -235,7 +236,7 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
         return container(tenant, bucket)
                 .flatMapMany(c -> {
                     String rooted = c.key(prefix == null ? "" : prefix);
-                    // Une seule page (le contrat du port), sans délimiteur : récursif.
+                    // A single page (the port contract), without delimiter: recursive.
                     return c.client().listBlobs(new ListBlobsOptions().setPrefix(rooted.isEmpty() ? null : rooted).setMaxResultsPerPage(max))
                             .byPage()
                             .take(1)
@@ -258,9 +259,9 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
         return container(tenant, bucket)
                 .flatMapMany(c -> {
                     String rootedPath = c.location().listingPrefix(path);
-                    log.debug("Liste du bucket Azure {} sous {}", bucket.getId(), rootedPath);
+                    log.debug("Listing of Azure bucket {} under {}", bucket.getId(), rootedPath);
                     ListBlobsOptions options = new ListBlobsOptions().setPrefix(rootedPath.isEmpty() ? null : rootedPath);
-                    // listBlobsByHierarchy suit les jetons de continuation : toutes les pages, bornées à MAX_LISTED.
+                    // listBlobsByHierarchy follows the continuation tokens: all pages, bounded to MAX_LISTED.
                     return c.client().listBlobsByHierarchy("/", options)
                             .take(MAX_LISTED)
                             .map(item -> toFile(c.location(), rootedPath, item))
@@ -290,9 +291,9 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
         return file;
     }
 
-    // --- le conteneur d'un bucket ----------------------------------------------------------------
+    // --- the container of a bucket ----------------------------------------------------------------
 
-    /** Le client du conteneur et l'emplacement du bucket, une fois les secrets lus. */
+    /** The container client and the bucket location, once the secrets are read. */
     record Container(BlobContainerAsyncClient client, AzureBlobLocation location) {
         String key(String path) {
             try {
@@ -303,7 +304,7 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
         }
     }
 
-    // Visible pour les tests.
+    // Visible for tests.
     Mono<Container> container(Tenant tenant, Bucket bucket) {
         return Mono.defer(() -> {
             AzureUri uri = (AzureUri) bucket.getUri();
@@ -317,8 +318,8 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
             if (StringUtils.isNotBlank(uri.getAccountKey())) {
                 return secretValue(tenant, uri.getAccountKey())
                         .map(key -> {
-                            // Le SDK ne lit la clé qu'en signant la requête, et lève alors une RuntimeException
-                            // brute (500) : vérifiée ici.
+                            // The SDK only reads the key when signing the request, and then throws a raw
+                            // RuntimeException (500): checked here.
                             if (!AzureUri.isAccountKey(key)) {
                                 throw StandardErrorCodes.BUCKET_INVALID.wrapAsException("uri.account_key is not a storage account key (base64)");
                             }
@@ -356,8 +357,9 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
     }
 
     /**
-     * La valeur d'un secret du bucket, lue <strong>au nom de la plateforme</strong> ({@link SystemAuthentications#runAsSystem}),
-     * comme {@code S3BucketStorageAdapter#credentials}. Un identifiant inconnu rend vide : refus nommé.
+     * The value of a bucket secret, read <strong>in the name of the platform</strong>
+     * ({@link SystemAuthentications#runAsSystem}), like {@code S3BucketStorageAdapter#credentials}. An unknown
+     * identifier returns empty: explicit refusal.
      */
     private Mono<String> secretValue(Tenant tenant, String secretId) {
         return SystemAuthentications.runAsSystem(this.secretManagerInputPort.findSecretById(tenant, secretId), tenant.getId(), this.issuers)
@@ -366,12 +368,12 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
                 .switchIfEmpty(Mono.error(() -> StandardErrorCodes.BUCKET_INVALID.wrapAsException("a credential secret of this bucket is missing")));
     }
 
-    // --- outils -----------------------------------------------------------------------------------
+    // --- tools -----------------------------------------------------------------------------------
 
     /**
-     * Une erreur du service devient un 400 {@code BUCKET_STORAGE_REFUSED} qui nomme le code Azure
-     * ({@code AuthenticationFailed}, {@code AuthorizationPermissionMismatch}, {@code ContainerNotFound}…) et le
-     * statut — jamais l'en-tête ni le corps de la requête. Le reste passe tel quel.
+     * A service error becomes a 400 {@code BUCKET_STORAGE_REFUSED} that names the Azure code
+     * ({@code AuthenticationFailed}, {@code AuthorizationPermissionMismatch}, {@code ContainerNotFound}…) and
+     * the status — never the header or body of the request. The rest passes through unchanged.
      */
     static Throwable translate(Throwable error) {
         if (error instanceof InternalException) {
@@ -382,7 +384,7 @@ public class AzureBucketStorageAdapter implements BucketStorageAdapter {
                 BlobErrorCode code = e.getErrorCode();
                 return StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException((code == null ? "error" : code.toString()) + " (HTTP " + e.getStatusCode() + ")");
             }
-            // Un compte qui n'existe pas n'a pas de nom DNS : une erreur de déclaration, pas une panne de graal-api.
+            // An account that does not exist has no DNS name: a declaration error, not a graal-api outage.
             if (t instanceof java.net.UnknownHostException) {
                 return StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException("the storage account can not be resolved");
             }

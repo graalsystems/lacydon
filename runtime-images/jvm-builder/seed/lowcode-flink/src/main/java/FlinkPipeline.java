@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Programme d'amorçage : de la même forme que ce que génère lowcode en mode flink (Table API, mode
-// batch). Il sert à télécharger, au build de l'image, tout ce que `mvn package` demande.
+// Bootstrap program: of the same shape as what lowcode generates in flink mode (Table API, batch
+// mode). It serves to download, when the image is built, everything that `mvn package` requires.
 import org.apache.flink.table.api.EnvironmentSettings;
 import org.apache.flink.table.api.TableEnvironment;
 import static org.apache.flink.table.api.Expressions.$;

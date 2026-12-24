@@ -23,7 +23,7 @@ import java.util.function.Function;
 
 import static graal.systems.ai.api.LlmOpenAiHandler.body;
 
-/** L'administration de la passerelle : fournisseurs, modèles, clés, budgets, journal d'usage. */
+/** Gateway administration: providers, models, keys, budgets, usage log. */
 @Component
 public class LlmAdminHandler {
 
@@ -39,7 +39,7 @@ public class LlmAdminHandler {
         return this.tenants.tenant(request).flatMap(work).onErrorResume(AiException.class, AiResponses::graalError);
     }
 
-    // --- fournisseurs ----------------------------------------------------------------------------
+    // --- suppliers ----------------------------------------------------------------------------
 
     public Mono<ServerResponse> findProviders(ServerRequest request) {
         return withTenant(request, t -> this.admin.findProviders(t).map(AiViews::provider).collectList().flatMap(AiResponses::ok));
@@ -69,7 +69,7 @@ public class LlmAdminHandler {
                         "error", check.error() == null ? "" : check.error()))));
     }
 
-    // --- modèles ---------------------------------------------------------------------------------
+    // --- models ----------------------------------------------------------------------------------
 
     public Mono<ServerResponse> findModels(ServerRequest request) {
         return withTenant(request, t -> this.admin.findModels(t).map(AiViews::model).collectList().flatMap(AiResponses::ok));
@@ -93,7 +93,7 @@ public class LlmAdminHandler {
         return withTenant(request, t -> this.admin.deleteModel(t, request.pathVariable("modelId")).then(AiResponses.noContent()));
     }
 
-    // --- clés ------------------------------------------------------------------------------------
+    // --- keys ------------------------------------------------------------------------------------
 
     public Mono<ServerResponse> findKeys(ServerRequest request) {
         return withTenant(request, t -> this.admin.findKeys(t, request.queryParam("project_id").orElse(null))

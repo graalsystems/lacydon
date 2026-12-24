@@ -29,24 +29,24 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** F1.8 (lot L07) : le schéma inféré et l'aperçu d'un fichier, par format. */
+/** F1.8 (lot L07): the inferred schema and preview of a file, per format. */
 class FilePreviewsTest {
 
     @Test
-    @DisplayName("CSV : séparateur deviné, types inférés, limite respectée et dite")
+    @DisplayName("CSV: separator guessed, types inferred, limit respected and stated")
     void csv() {
-        byte[] csv = "id;nom;prix;actif;jour\n1;stylo;1.5;true;2026-10-01\n2;cahier;3,2;false;2026-10-02\n3;gomme;0.8;true;2026-10-03\n"
+        byte[] csv = "id;nom;price;active;day\n1;stylo;1.5;true;2026-10-01\n2;cahier;3,2;false;2026-10-02\n3;gomme;0.8;true;2026-10-03\n"
                 .getBytes(StandardCharsets.UTF_8);
         ConnectionInspection i = FilePreviews.preview("ventes.csv", csv, 2);
         assertThat(i.getFormat()).isEqualTo("csv");
-        assertThat(i.getColumns()).extracting(ConnectionInspection.Column::getName).containsExactly("id", "nom", "prix", "actif", "jour");
+        assertThat(i.getColumns()).extracting(ConnectionInspection.Column::getName).containsExactly("id", "nom", "price", "active", "day");
         assertThat(i.getColumns()).extracting(ConnectionInspection.Column::getType).containsExactly("integer", "string", "double", "boolean", "date");
         assertThat(i.getRows()).hasSize(2);
         assertThat(i.isTruncated()).isTrue();
     }
 
     @Test
-    @DisplayName("JSON : tableau ou une ligne par objet ; types unis (entier + décimal = décimal)")
+    @DisplayName("JSON: array or one line per object; unified types (integer + decimal = decimal)")
     void json() {
         ConnectionInspection lines = FilePreviews.preview("x.jsonl", "{\"a\":1,\"b\":\"x\"}\n{\"a\":2.5,\"c\":true}\n".getBytes(StandardCharsets.UTF_8), 10);
         assertThat(lines.getColumns()).extracting(ConnectionInspection.Column::getName).containsExactly("a", "b", "c");
@@ -58,19 +58,19 @@ class FilePreviewsTest {
     }
 
     @Test
-    @DisplayName("Parquet : schéma du pied de fichier et premières lignes, sans système de fichiers Hadoop")
+    @DisplayName("Parquet: footer schema and first rows, without a Hadoop file system")
     void parquet(@TempDir Path dir) throws Exception {
         MessageType schema = MessageTypeParser.parseMessageType(
-                "message ventes { required int64 id; optional binary nom (STRING); optional double prix; }");
+                "message ventes { required int64 id; optional binary nom (STRING); optional double price; }");
         Path file = dir.resolve("ventes.parquet");
         SimpleGroupFactory groups = new SimpleGroupFactory(schema);
         try (ParquetWriter<Group> writer = ExampleParquetWriter.builder(new LocalOutputFile(file)).withType(schema).build()) {
             for (int n = 1; n <= 5; n++) {
-                writer.write(groups.newGroup().append("id", (long) n).append("nom", "article-" + n).append("prix", n * 1.5));
+                writer.write(groups.newGroup().append("id", (long) n).append("nom", "article-" + n).append("price", n * 1.5));
             }
         }
         ConnectionInspection i = FilePreviews.preview("ventes.parquet", Files.readAllBytes(file), 3);
-        assertThat(i.getColumns()).extracting(ConnectionInspection.Column::getName).containsExactly("id", "nom", "prix");
+        assertThat(i.getColumns()).extracting(ConnectionInspection.Column::getName).containsExactly("id", "nom", "price");
         assertThat(i.getColumns()).extracting(ConnectionInspection.Column::getType).containsExactly("integer", "string", "double");
         assertThat(i.getColumns().get(0).getNullable()).isFalse();
         assertThat(i.getRows()).hasSize(3);
@@ -79,7 +79,7 @@ class FilePreviewsTest {
     }
 
     @Test
-    @DisplayName("SAS : un vrai .sas7bdat (jeu « airline » de pandas, BSD-3) lu par parso")
+    @DisplayName("SAS: a real .sas7bdat (pandas “airline” dataset, BSD-3) read by parso")
     void sas() throws Exception {
         byte[] content = getClass().getResourceAsStream("/connections/airline.sas7bdat").readAllBytes();
         ConnectionInspection i = FilePreviews.preview("airline.sas7bdat", content, 5);
@@ -91,12 +91,12 @@ class FilePreviewsTest {
     }
 
     @Test
-    @DisplayName("format inconnu ou fichier illisible : 400 nommé, jamais une trace")
+    @DisplayName("unknown format or unreadable file: explicit 400, never a stack trace")
     void refusals() {
         assertThatThrownBy(() -> FilePreviews.preview("x.exe", new byte[]{1}, 5))
                 .isInstanceOf(InternalException.class)
                 .satisfies(e -> assertThat(((InternalException) e).getError().getCode()).isEqualTo("CONNECTION_INVALID"));
-        assertThatThrownBy(() -> FilePreviews.preview("x.parquet", "pas du parquet".getBytes(StandardCharsets.UTF_8), 5))
+        assertThatThrownBy(() -> FilePreviews.preview("x.parquet", "not parquet".getBytes(StandardCharsets.UTF_8), 5))
                 .isInstanceOf(InternalException.class);
         assertThatThrownBy(() -> FilePreviews.preview("x.sas7bdat", new byte[100], 5)).isInstanceOf(InternalException.class);
     }

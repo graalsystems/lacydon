@@ -2,22 +2,22 @@
 import { describe, expect, it } from 'vitest';
 import { sqoopConnectionOptionsIn, sqoopConnectionProblems } from './sqoop-connection';
 
-/** Mêmes règles que `JobManager#checkOptions` côté graal-api (Sqoop clé en main, ADR 0071). */
+/** Same rules as `JobManager#checkOptions` on the graal-api side (turnkey Sqoop, ADR 0071). */
 describe('sqoop-connection', () => {
-  it('repère --connect et --username, formes séparée et `=`, guillemets retirés', () => {
-    expect(sqoopConnectionOptionsIn('import --connect jdbc:postgresql://h/d --username lecteur')).toEqual([
+  it('spots --connect and --username, separate and `=` forms, quotes removed', () => {
+    expect(sqoopConnectionOptionsIn('import --connect jdbc:postgresql://h/d --username reader')).toEqual([
       '--connect',
       '--username',
     ]);
     expect(sqoopConnectionOptionsIn('import --connect=jdbc:mysql://h/d --table t')).toEqual(['--connect']);
-    expect(sqoopConnectionOptionsIn(`import "--username" lecteur`)).toEqual(['--username']);
-    // Un mot qui CONTIENT l'option n'est pas l'option.
+    expect(sqoopConnectionOptionsIn(`import "--username" reader`)).toEqual(['--username']);
+    // A word that CONTAINS the option is not the option.
     expect(sqoopConnectionOptionsIn('import --table conso --where "x=\'--connect\'"')).toEqual([]);
     expect(sqoopConnectionOptionsIn('import --connection-param-file p.properties --table t')).toEqual([]);
     expect(sqoopConnectionOptionsIn(undefined)).toEqual([]);
   });
 
-  it('avec connection_id : refuse --connect, --username et password_env', () => {
+  it('with connection_id: refuses --connect, --username and password_env', () => {
     const base = { command: 'import --table conso --target-dir s3a://b/sqoop/conso', connection_id: 'cnx_1' };
     expect(sqoopConnectionProblems(base)).toEqual([]);
     expect(sqoopConnectionProblems({ ...base, command: `${base.command} --connect jdbc:x` })).toEqual([
@@ -29,7 +29,7 @@ describe('sqoop-connection', () => {
     expect(sqoopConnectionProblems({ ...base, password_env: '  ' })).toEqual([]);
   });
 
-  it('sans connection_id : --connect requis ; une ligne vide n’est pas jugée ici', () => {
+  it('without connection_id: --connect required; an empty line is not judged here', () => {
     expect(sqoopConnectionProblems({ command: 'import --table conso' })).toEqual(['missingConnect']);
     expect(sqoopConnectionProblems({ command: 'import --connect jdbc:x --table conso' })).toEqual([]);
     expect(sqoopConnectionProblems({ command: '', connection_id: 'cnx_1', password_env: 'X' })).toEqual([]);

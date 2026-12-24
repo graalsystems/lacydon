@@ -25,10 +25,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Images des magasins gérés (ADR 0120 ; revue de sécurité du 2026-11-14, constat 9 ; DP-1 du 2026-11-12). Le code
- * principal n'a AUCUN défaut ({@code application.yml} : vide = 501) ; l'exploitant les pose dans les valeurs de son
- * chart ({@code api.datastoreImages}), ÉPINGLÉES par digest, l'étiquette restant lisible. La règle d'image accepte
- * cette forme, et refuse une image hors des registres admis ({@code graal.datawarehouse.managed.image-registries}).
+ * Images of managed data stores (ADR 0120; security review of 2026-11-14, finding 9; DP-1 of 2026-11-12). The
+ * main code has NO default ({@code application.yml}: empty = 501); the operator sets them in their chart's
+ * values ({@code api.datastoreImages}), PINNED by digest, the tag remaining readable. The image rule accepts
+ * this form, and refuses an image outside the admitted registries
+ * ({@code graal.datawarehouse.managed.image-registries}).
  */
 class DataStoreImagePinningTest {
 
@@ -46,22 +47,22 @@ class DataStoreImagePinningTest {
     }
 
     /**
-     * Le dépôt de déploiement de l'exploitant : propriété système {@code graal.exploitant.dir}, sinon variable
-     * {@code GRAAL_EXPLOITANT_DIR}, sinon {@code ../lacydon-deploy} à côté de la racine du dépôt.
+     * The operator's deployment repository: system property {@code graal.operator.dir}, otherwise variable
+     * {@code GRAAL_OPERATOR_DIR}, otherwise {@code ../lacydon-deploy} next to the repository root.
      */
-    static Path exploitantDir() {
-        String dir = System.getProperty("graal.exploitant.dir", System.getenv("GRAAL_EXPLOITANT_DIR"));
-        Path racine = Path.of(System.getProperty("basedir", ".")).resolve("../..").toAbsolutePath().normalize();
-        return dir == null || dir.isBlank() ? racine.resolve("../lacydon-deploy").normalize() : racine.resolve(dir).normalize();
+    static Path operatorDir() {
+        String dir = System.getProperty("graal.operator.dir", System.getenv("GRAAL_OPERATOR_DIR"));
+        Path root = Path.of(System.getProperty("basedir", ".")).resolve("../..").toAbsolutePath().normalize();
+        return dir == null || dir.isBlank() ? root.resolve("../lacydon-deploy").normalize() : root.resolve(dir).normalize();
     }
 
     @Test
-    @DisplayName("application.yml n'a aucune image par défaut (DP-1) : vide = 501 datastore.<engine>")
+    @DisplayName("application.yml has no default image (DP-1): empty = 501 datastore.<engine>")
     void applicationYmlHasNoDefaultImage() throws IOException {
         String yml = Files.readString(Path.of(System.getProperty("basedir", ".")).resolve("src/main/resources/application.yml"));
         for (String variable : List.of("QDRANT", "OPENSEARCH", "NEO4J", "NEO4J_ENTERPRISE", "MILVUS", "ECPHORIA")) {
             Matcher m = Pattern.compile("\\$\\{GRAAL_DATASTORE_" + variable + "_IMAGE:([^}]*)}").matcher(yml);
-            assertThat(m.find()).as(variable + " dans application.yml").isTrue();
+            assertThat(m.find()).as(variable + " in application.yml").isTrue();
             assertThat(m.group(1)).as(variable).isEmpty();
         }
         assertThat(new QdrantEngine("", true).unavailable()).contains("is empty");
@@ -71,15 +72,15 @@ class DataStoreImagePinningTest {
     }
 
     @Test
-    @DisplayName("le chart a la clé api.datastoreImages.ecphoria, VIDE, rendue comme les autres en GRAAL_DATASTORE_ECPHORIA_IMAGE ; le TLS d'Ecphoria est faux par défaut")
+    @DisplayName("the chart has the key api.datastoreImages.ecphoria, EMPTY, rendered like the others as GRAAL_DATASTORE_ECPHORIA_IMAGE; Ecphoria's TLS is false by default")
     void chartDeclaresEcphoriaEmptyAndTlsOff() throws IOException {
         Path chart = Path.of(System.getProperty("basedir", ".")).resolve("../../deploy/graal").toAbsolutePath().normalize();
         Path valuesFile = chart.resolve("values.yaml");
-        assumeTrue(Files.exists(valuesFile), "pas de chart à " + chart);
+        assumeTrue(Files.exists(valuesFile), "no chart at " + chart);
         String values = Files.readString(valuesFile);
         String images = values.substring(values.indexOf("\n  datastoreImages:"));
-        images = images.substring(0, images.indexOf("\n  # Ecphoria, REST en TLS"));
-        // Chaque moteur du chart est vide par défaut ; Ecphoria en fait partie, sans image.
+        images = images.substring(0, images.indexOf("\n  # Ecphoria, REST"));
+        // Each engine of the chart is empty by default; Ecphoria is one of them, without an image.
         assertThat(images).containsPattern("\\n    ecphoria: \"\"(\\n|$)");
         Matcher declared = Pattern.compile("\n    ([A-Za-z0-9]+): \"([^\"]*)\"").matcher(images);
         int count = 0;
@@ -91,13 +92,13 @@ class DataStoreImagePinningTest {
         assertThat(values).containsPattern("\n  datastoreEcphoria:\n    tls: false\n");
         String yml = Files.readString(Path.of(System.getProperty("basedir", ".")).resolve("src/main/resources/application.yml"));
         assertThat(yml).contains("tls: ${GRAAL_DATASTORE_ECPHORIA_TLS:false}");
-        // Le build de l'image sur main clone le dépôt EN PARTIE (backend, values.yaml, api-deployment.yaml : liste du
-        // pipeline de l'exploitant) : le gabarit du ConfigMap n'y est pas. Ce qui précède y est vérifié quand même ; le
-        // rendu de la clé se relit là où le chart entier est présent (vérification de PR, poste de travail).
+        // The image build on main clones the repository PARTIALLY (backend, values.yaml, api-deployment.yaml: list of the
+        // operator's pipeline): the ConfigMap template is not there. What precedes is checked there anyway; the
+        // rendering of the key is reread where the whole chart is present (PR check, workstation).
         Path configmapFile = chart.resolve("templates/api-configmap.yaml");
-        assumeTrue(Files.exists(configmapFile), "pas de " + configmapFile + " (clone partiel)");
+        assumeTrue(Files.exists(configmapFile), "no " + configmapFile + " (partial clone)");
         String configmap = Files.readString(configmapFile);
-        assertThat(configmap).contains("\"ecphoria\" \"ECPHORIA\"").contains("GRAAL_DATASTORE_{{ $nom }}_IMAGE")
+        assertThat(configmap).contains("\"ecphoria\" \"ECPHORIA\"").contains("GRAAL_DATASTORE_{{ $item_name }}_IMAGE")
                 .contains("GRAAL_DATASTORE_ECPHORIA_TLS: \"true\"").contains("if and .Values.api.datastoreEcphoria .Values.api.datastoreEcphoria.tls");
     }
 
@@ -106,28 +107,28 @@ class DataStoreImagePinningTest {
     }
 
     @Test
-    @DisplayName("les valeurs de dev et de prod portent les images épinglées des tests, identiques entre elles")
+    @DisplayName("the dev and prod values carry the pinned images of the tests, identical between them")
     void devAndProdValuesArePinned() throws IOException {
         for (String env : List.of("dev", "prod")) {
-            Path fichier = exploitantDir().resolve("deploy/graal/values-" + env + ".yaml");
-            // Profil de l'exploitant : il vit dans SON dépôt de déploiement (GRAAL_EXPLOITANT_DIR, par défaut
-            // ../lacydon-deploy à côté du clone). Absent (CI, arbre publié), le contrôle n'a rien à relire.
-            assumeTrue(Files.exists(fichier), "pas de " + fichier + " (GRAAL_EXPLOITANT_DIR)");
-            String values = Files.readString(fichier);
+            Path sourceFile = operatorDir().resolve("deploy/graal/values-" + env + ".yaml");
+            // Operator profile: it lives in THEIR deployment repository (GRAAL_OPERATOR_DIR, by default
+            // ../lacydon-deploy next to the clone). Absent (CI, published tree), the check has nothing to reread.
+            assumeTrue(Files.exists(sourceFile), "no " + sourceFile + " (GRAAL_OPERATOR_DIR)");
+            String values = Files.readString(sourceFile);
             chartKeys().forEach((key, image) -> {
                 assertThat(image).as(key).matches(PINNED);
                 Matcher m = Pattern.compile("\\n\\s+" + key + ": \"([^\"]*)\"").matcher(values.substring(values.indexOf("datastoreImages:")));
-                assertThat(m.find()).as(env + " : api.datastoreImages." + key).isTrue();
-                // Le registre des tests est neutre (registry.example.com) : l'exploitant a le sien. Tout le reste, dépôt,
-                // étiquette et digest, doit être le même.
-                assertThat(m.group(1)).as(env + " : " + key).matches(PINNED);
-                assertThat(withoutRegistry(m.group(1))).as(env + " : " + key).isEqualTo(withoutRegistry(image));
+                assertThat(m.find()).as(env + ": api.datastoreImages." + key).isTrue();
+                // The tests' registry is neutral (registry.example.com): the operator has their own. All the rest, repository,
+                // tag and digest, must be the same.
+                assertThat(m.group(1)).as(env + ": " + key).matches(PINNED);
+                assertThat(withoutRegistry(m.group(1))).as(env + ": " + key).isEqualTo(withoutRegistry(image));
             });
         }
     }
 
     @Test
-    @DisplayName("la règle d'image accepte la forme épinglée, la version se lit sur l'étiquette ; hors des registres admis : refusée")
+    @DisplayName("the image rule accepts the pinned form, the version is read from the tag; outside the allowed registries: refused")
     void pinnedImagesAreServedAndReadable() {
         assertThat(new QdrantEngine(DataStoreTestImages.QDRANT, true).unavailable()).isNull();
         assertThat(new QdrantEngine(DataStoreTestImages.QDRANT, true).version()).isEqualTo("v1.15.5");

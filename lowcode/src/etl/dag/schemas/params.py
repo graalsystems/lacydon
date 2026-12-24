@@ -88,14 +88,14 @@ class OrderParams(Params):
     @field_validator("columns")
     @classmethod
     def check_columns(cls, columns: List[Dict[str, str]]) -> List[Dict[str, str]]:
-        """`direction` devient un nom de méthode (`col("x").asc()`) : asc ou desc, rien d'autre."""
+        """`direction` becomes a method name (`col("x").asc()`): asc or desc, nothing else."""
         for column in columns:
             if "name" not in column:
-                raise UnsafeValueError("tri : chaque colonne doit porter un « name »")
+                raise UnsafeValueError("sort: each column must carry a 'name'")
             if column.get("direction") not in ("asc", "desc"):
                 raise UnsafeValueError(
-                    f"tri : direction {column.get('direction')!r} refusée pour la "
-                    f"colonne {column['name']!r}, attendu « asc » ou « desc »"
+                    f"sort: direction {column.get('direction')!r} refused for the "
+                    f"column {column['name']!r}, expected 'asc' or 'desc'"
                 )
         return columns
 
@@ -325,11 +325,11 @@ class ParquetWriter(BaseModel):
 
 
 class SQLDataObject(BaseModel):
-    """Source ou destination SQL (cinq SGBD depuis le lot L07, 2026-10-10).
+    """SQL source or destination (five DBMSs since lot L07, 2026-10-10).
 
-    `url` a une forme FERMÉE `<postgresql|mysql|mariadb|sqlserver|oracle>://<hôte>` (le secret est
-    lié à cet hôte par graal-api) ; `port` absent ⇒ défaut du SGBD ; `schema_db` absent ⇒ aucun
-    qualificatif (schéma par défaut de la session) ; pour `oracle`, `db` est le NOM DE SERVICE.
+    `url` has a CLOSED form `<postgresql|mysql|mariadb|sqlserver|oracle>://<host>` (the secret is
+    bound to this host by graal-api); `port` absent ⇒ DBMS default; `schema_db` absent ⇒ no
+    qualifier (default schema of the session); for `oracle`, `db` is the SERVICE NAME.
     """
 
     url: str = Field(
@@ -361,7 +361,7 @@ class SQLDataObject(BaseModel):
     password: str = Field(
         description=(
             "Reference '${secret:<id>}' to a platform secret holding the password: "
-            "never a literal (dette 34)."
+            "never a literal (debt 34)."
         ),
         title="Password",
     )
@@ -379,7 +379,7 @@ class SQLDataObject(BaseModel):
     @field_validator("url")
     @classmethod
     def url_is_scheme_and_host(cls, value: str) -> str:
-        # Revue du 2026-10-02 (point 2) : le secret est lié à cet hôte ; rien d'autre dans l'URL.
+        # 2026-10-02 review (item 2): the secret is bound to this host; nothing else in the URL.
         return check_sql_url(value)
 
     @field_validator("db")
@@ -390,14 +390,14 @@ class SQLDataObject(BaseModel):
     @field_validator("password")
     @classmethod
     def password_is_a_reference(cls, value: str) -> str:
-        # Le message ne cite JAMAIS la valeur reçue : c'est peut-être un vrai mot de passe.
+        # The message NEVER quotes the received value: it may be a real password.
         return check_secret_ref(value, "password")
 
     @field_validator("schema_db", "table")
     @classmethod
     def validate_identifier(cls, value: Optional[str], info) -> Optional[str]:
-        """Schéma et table entrent dans une requête et dans l'option `dbtable` de Spark,
-        qui l'insère elle-même dans du SQL."""
+        """Schema and table go into a query and into Spark's `dbtable` option,
+        which inserts it into SQL itself."""
         if value is None:
             return None
         return check_sql_identifier(value, f"{info.field_name} SQL")
@@ -409,21 +409,21 @@ class SQLDataObject(BaseModel):
             return None
         check_port(value)
         if not 1 <= int(value) <= 65535:
-            raise UnsafeValueError("port refusé : attendu de 1 à 65535")
+            raise UnsafeValueError("port refused: expected from 1 to 65535")
         return value
 
 
 class SQLDataReader(SQLDataObject):
     def discover_schema(self):
-        """Lire la base depuis le MOTEUR : impossible, et dit.
+        """Reading the database from the ENGINE: impossible, and said so.
 
-        Le moteur est sans secret (ADR 0009) : il n'a que la référence `${secret:<id>}`, la
-        valeur n'existe que dans le pod du run. L'inférence de schéma d'une source SQL est
-        donc refusée (comme pour S3).
+        The engine holds no secret (ADR 0009): it only has the `${secret:<id>}` reference, the
+        value only exists in the run pod. Schema inference for a SQL source is
+        therefore refused (as for S3).
         """
         raise UnsafeValueError(
-            "connecteur SQL : le moteur low-code n'a pas le mot de passe (référence de secret "
-            "seulement) ; il ne peut pas lire cette base"
+            "SQL connector: the low-code engine does not have the password (secret reference "
+            "only); it cannot read this database"
         )
 
 
@@ -436,7 +436,7 @@ class SQLDataWriter(SQLDataObject):
 
 
 class Sas7bdatReader(BaseModel):
-    """Fichier SAS `.sas7bdat` (lecture seulement, lot L07 §4)."""
+    """SAS `.sas7bdat` file (read only, lot L07 §4)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -449,13 +449,13 @@ class Sas7bdatReader(BaseModel):
 
     def discover_schema(self, path, connector):
         raise UnsafeValueError(
-            "inférence de schéma : non disponible pour un fichier sas7bdat (donner la "
-            "« structure » de la lecture)"
+            "schema inference: not available for a sas7bdat file (provide the "
+            "'structure' of the read)"
         )
 
 
 class JsonReader(BaseModel):
-    """JSON : une ligne par enregistrement (`lines`, défaut) ou un tableau d'objets."""
+    """JSON: one row per record (`lines`, default) or an array of objects."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -527,9 +527,9 @@ class FileParams(BaseModel, IntVisited):
 
     @model_validator(mode="after")
     def _remote_path_is_safe(self):
-        """SFTP, HDFS : le chemin entre dans une URL fsspec, WebHDFS ou RPC (lot L07 §3)."""
+        """SFTP, HDFS: the path goes into an fsspec, WebHDFS or RPC URL (lot L07 §3)."""
         if isinstance(self.connector, (SftpConnector, HdfsConnector)) and self.object:
-            check_remote_path(self.object.path, f"chemin {self.connector.type.value}")
+            check_remote_path(self.object.path, f"{self.connector.type.value} path")
         return self
 
     def get_file_path(self, protocol: str):

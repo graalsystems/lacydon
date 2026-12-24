@@ -12,50 +12,50 @@ import {
 import type { BucketInput, ContractBucket } from './bucket-api';
 
 /**
- * Formulaires d'un bucket (porting README #68 et #69, legacy `data/bucket/new` et
- * `data/bucket/details`) : déclaration, définition, nouveau dossier. Purs, testés par
+ * Forms of a bucket (porting README #68 and #69, legacy `data/bucket/new` and
+ * `data/bucket/details`): declaration, definition, new folder. Pure, tested by
  * `bucket-forms.test.ts`.
  *
- * Déclaration : un bucket **S3 existant** (Ceph RGW, MinIO, AWS…) ou, depuis le 2026-10-27, un
- * **conteneur Azure Blob** (`AzureBucketStorageAdapter` du backend), par la clé du compte de stockage ou
- * par un principal de service Entra ID. Le legacy proposait aussi GCP et « managé » : un bucket managé
- * exige une infrastructure baremetal (400 `MANAGED_BUCKET_ON_BAREMETAL` sinon) et GCP n'a toujours aucun
- * lecteur (501 `bucket.gcp`) ; ils ne sont pas proposés ici. Les clés se saisissent en champ `secret`
- * (masqué, jamais relu).
+ * Declaration: an **existing S3 bucket** (Ceph RGW, MinIO, AWS…) or, since 2026-10-27, an
+ * **Azure Blob container** (backend `AzureBucketStorageAdapter`), by the storage account key or
+ * by an Entra ID service principal. The legacy also offered GCP and "managed": a managed bucket
+ * requires a bare-metal infrastructure (400 `MANAGED_BUCKET_ON_BAREMETAL` otherwise) and GCP still has no
+ * reader (501 `bucket.gcp`); they are not offered here. The keys are entered in a `secret` field
+ * (masked, never read back).
  */
 export const bucketCreateGuard = (tenantId: string) => ({
-  // `BucketManager#createBucket` : `/bucket/create` sur le LOCATAIRE depuis l'ADR 0096 (avant : `/bucket/edit`,
-  // qui ouvrait l'écriture dans tous les buckets ; migré sans perte).
+  // `BucketManager#createBucket`: `/bucket/create` on the TENANT since ADR 0096 (before: `/bucket/edit`,
+  // which opened writing in all buckets; migrated without loss).
   permission: '/bucket/create',
   resource: { type: 'tenant', id: tenantId },
 });
 
-/** Types qu'on DÉCLARE depuis la console (le contrat en connaît d'autres, `BUCKET_TYPES`). */
+/** Types one can DECLARE from the console (the contract knows others, `BUCKET_TYPES`). */
 export const DECLARABLE_BUCKET_TYPES = ['s3', 'azure'] as const;
 export type DeclarableBucketType = (typeof DECLARABLE_BUCKET_TYPES)[number];
-/** Authentification d'un bucket Azure : la clé du compte, ou un principal de service. */
+/** Authentication of an Azure bucket: the account key, or a service principal. */
 export const AZURE_AUTHS = ['accountKey', 'servicePrincipal'] as const;
 export type AzureAuth = (typeof AZURE_AUTHS)[number];
 
 const NAME_MAX = 128;
 const DESCRIPTION_MAX = 2_000;
-/** Même motif que le legacy (`pathValidator`, cas `s3`) : `s3://` (ou `s3a://`, `s3n://`) puis un nom. */
+/** Same pattern as the legacy (`pathValidator`, `s3` case): `s3://` (or `s3a://`, `s3n://`) then a name. */
 const S3_PATH = /^s3[an]?:\/\/[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9._\-/]*)?$/u;
 /**
- * Les formes que lit `AzureBlobLocation` (backend) : `https://<compte>.blob.core.windows.net/<conteneur>[/<base>]`
- * ou `abfss://<conteneur>@<compte>.dfs.core.windows.net[/<base>]` (aussi `abfs`, `wasb`, `wasbs`). Compte : 3 à
- * 24 minuscules ou chiffres ; conteneur : 3 à 63 minuscules, chiffres et tirets isolés. Le serveur refait la
- * vérification (et refuse `.` et `..`) : ce motif sert à dire l'erreur sous le champ, avant l'envoi.
+ * The forms read by `AzureBlobLocation` (backend): `https://<account>.blob.core.windows.net/<container>[/<base>]`
+ * or `abfss://<container>@<account>.dfs.core.windows.net[/<base>]` (also `abfs`, `wasb`, `wasbs`). Account: 3 to
+ * 24 lowercase letters or digits; container: 3 to 63 lowercase letters, digits and isolated hyphens. The server
+ * checks again (and rejects `.` and `..`): this pattern serves to show the error under the field, before sending.
  */
 const AZURE_HOST = String.raw`[A-Za-z0-9]{3,24}\.(?:blob|dfs)\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+`;
 const AZURE_CONTAINER = String.raw`(?:\$root|[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){2,62})`;
 const AZURE_PATH = new RegExp(
   String.raw`^(?:https://${AZURE_HOST}/${AZURE_CONTAINER}|(?:abfss?|wasbs?)://${AZURE_CONTAINER}@${AZURE_HOST})(?:/[^?#\s]*)?$`,
-  // Sans `i` : le nom d'un conteneur est en minuscules (le serveur refuse `Graal-Preuve`).
+  // Without `i`: a container name is lowercase (the server rejects `Graal-Proof`).
   'u',
 );
 const AZURE_TRAVERSAL = /(?:^|\/)\.{1,2}(?:\/|$)/u;
-/** Un GUID ou un nom de domaine (`AzureUri#isTenantId`). */
+/** A GUID or a domain name (`AzureUri#isTenantId`). */
 const TENANT_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,62}(?:\.[A-Za-z0-9-]{1,63}){0,8}$/u;
 const ENDPOINT = /^https?:\/\/[^\s/]+(\/\S*)?$/u;
 
@@ -74,7 +74,7 @@ const endpointSchema = (t: TFunction) =>
     .optional()
     .refine((value) => text(value) === '' || ENDPOINT.test(text(value)), t('bucketManage.errors.endpoint'));
 
-/** Un emplacement Azure lisible par le backend, sans segment `.` ni `..` après l'hôte. */
+/** An Azure location readable by the backend, with no `.` or `..` segment after the host. */
 export const isAzurePath = (value: unknown): boolean => {
   const path = text(value);
   if (!AZURE_PATH.test(path)) return false;
@@ -87,8 +87,8 @@ const azureAuthOf = (values: Record<string, unknown>): AzureAuth =>
   values['azureAuth'] === 'servicePrincipal' ? 'servicePrincipal' : 'accountKey';
 
 /**
- * Schéma de déclaration. Les règles qui dépendent du type (et, pour Azure, de l'authentification) sont
- * posées par `superRefine`, chacune sur SON champ : un champ masqué n'est jamais exigé.
+ * Declaration schema. The rules that depend on the type (and, for Azure, on the authentication) are
+ * set by `superRefine`, each on ITS field: a hidden field is never required.
  */
 export function bucketSchema(t: TFunction) {
   return z
@@ -181,7 +181,7 @@ export function bucketFields(t: TFunction): FieldSpec[] {
       label: t('bucketManage.fields.name'),
       description: t('bucketManage.fields.nameHelp'),
       required: true,
-      placeholder: 'mesures-brutes',
+      placeholder: 'raw-measurements',
     },
     {
       name: 'type',
@@ -199,7 +199,7 @@ export function bucketFields(t: TFunction): FieldSpec[] {
       label: t('bucketManage.fields.path'),
       description: t('bucketManage.fields.pathHelp'),
       required: true,
-      placeholder: 's3://mesures-brutes',
+      placeholder: 's3://raw-measurements',
       visibleWhen: s3,
     },
     { ...endpointField(t), visibleWhen: s3 },
@@ -224,7 +224,7 @@ export function bucketFields(t: TFunction): FieldSpec[] {
       label: t('bucketManage.fields.azurePath'),
       description: t('bucketManage.fields.azurePathHelp'),
       required: true,
-      placeholder: 'https://moncompte.blob.core.windows.net/mesures',
+      placeholder: 'https://myaccount.blob.core.windows.net/measurements',
       visibleWhen: azure,
       wide: true,
     },
@@ -311,9 +311,9 @@ export function toBucketPayload(values: FormValues): BucketInput {
   };
 }
 
-// --- définition ---------------------------------------------------------------------------
+// --- definition ---------------------------------------------------------------------------
 
-/** Point d'accès et région : seuls champs d'accès modifiables (`checkImmutableUri`), et pour S3 seulement. */
+/** Endpoint and region: the only modifiable access fields (`checkImmutableUri`), and for S3 only. */
 const editsAccess = (bucket: ContractBucket) => bucket.uri?.type === 's3';
 
 export function bucketEditSchema(t: TFunction) {
@@ -348,7 +348,7 @@ const setOrDelete = <T extends object>(target: T, key: keyof T & string, value: 
   else delete (target as Record<string, unknown>)[key];
 };
 
-/** Objet COMPLET édité : champs vidés retirés ; `uri.path`, `type` et les clés ne sont jamais touchés. */
+/** COMPLETE edited object: cleared fields removed; `uri.path`, `type` and the keys are never touched. */
 export function toBucketEditPayload(bucket: ContractBucket, values: FormValues): ContractBucket {
   const next: ContractBucket = { ...bucket, name: text(values['name']) };
   setOrDelete(next, 'description', text(values['description']));
@@ -364,9 +364,9 @@ export function toBucketEditPayload(bucket: ContractBucket, values: FormValues):
   return next;
 }
 
-// --- nouveau dossier ----------------------------------------------------------------------
+// --- new folder ----------------------------------------------------------------------
 
-/** Un seul niveau : ni `/`, ni espace en tête ou en fin, ni `.`/`..` ; 255 caractères au plus. */
+/** A single level: no `/`, no leading or trailing space, no `.`/`..`; at most 255 characters. */
 export const isFolderName = (value: unknown): value is string =>
   typeof value === 'string' &&
   value.length > 0 &&

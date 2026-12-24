@@ -20,8 +20,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Revue sécurité du 2026-10-01, point 4 : limite de débit de la route publique POST /api/v1/devices,
- * par X-Real-IP (règle 10), jamais par X-Forwarded-For.
+ * Security review of 2026-10-01, item 4: rate limit of the public route POST /api/v1/devices,
+ * by X-Real-IP (rule 10), never by X-Forwarded-For.
  */
 class DeviceRegistrationRateLimitTest {
 
@@ -46,7 +46,7 @@ class DeviceRegistrationRateLimitTest {
     }
 
     @Test
-    @DisplayName("au-delà de N tentatives par minute pour une même X-Real-IP : 429, le handler n'est pas appelé ; une autre adresse passe")
+    @DisplayName("beyond N attempts per minute for the same X-Real-IP: 429, the handler is not called; another address passes")
     void limitPerRealIp() {
         assertThat(post("203.0.113.7", null)).isEqualTo(HttpStatus.OK);
         assertThat(post("203.0.113.7", null)).isEqualTo(HttpStatus.OK);
@@ -57,7 +57,7 @@ class DeviceRegistrationRateLimitTest {
     }
 
     @Test
-    @DisplayName("X-Forwarded-For ne choisit pas le compartiment : sans X-Real-IP, un seul compartiment commun")
+    @DisplayName("X-Forwarded-For does not choose the bucket: without X-Real-IP, a single shared bucket")
     void forwardedForDoesNotRotateTheBucket() {
         assertThat(post(null, "198.51.100.1")).isEqualTo(HttpStatus.OK);
         assertThat(post(null, "198.51.100.2")).isEqualTo(HttpStatus.OK);
@@ -66,7 +66,7 @@ class DeviceRegistrationRateLimitTest {
     }
 
     @Test
-    @DisplayName("les autres routes ne sont pas comptées")
+    @DisplayName("the other routes are not counted")
     void otherRoutes() {
         for (int i = 0; i < 10; i++) {
             MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/devices/x").header("X-Real-IP", "203.0.113.9").build());
@@ -76,7 +76,7 @@ class DeviceRegistrationRateLimitTest {
     }
 
     @Test
-    @DisplayName("dette 40 : une IPv6 se compte par /64 — changer d'adresse dans son /64 ne change pas de compartiment ; un autre /64 passe")
+    @DisplayName("debt 40: an IPv6 is counted per /64 — changing address within one's /64 does not change bucket; another /64 passes")
     void ipv6CountsPerSlash64() {
         assertThat(post("2001:db8:1:2::1", null)).isEqualTo(HttpStatus.OK);
         assertThat(post("2001:db8:1:2:aaaa::7", null)).isEqualTo(HttpStatus.OK);
@@ -86,16 +86,16 @@ class DeviceRegistrationRateLimitTest {
     }
 
     @Test
-    @DisplayName("compartiments : IPv4 telle quelle, IPv4 mappée = l'IPv4, valeur illisible = non identifiée (jamais de DNS)")
+    @DisplayName("buckets: IPv4 as is, mapped IPv4 = the IPv4, unreadable value = unidentified (never DNS)")
     void buckets() {
         assertThat(DeviceRegistrationRateLimit.bucket("203.0.113.7")).isEqualTo("203.0.113.7");
         assertThat(DeviceRegistrationRateLimit.bucket("::ffff:203.0.113.7")).isEqualTo("203.0.113.7");
         assertThat(DeviceRegistrationRateLimit.bucket("2001:db8:1:2:3:4:5:6")).isEqualTo("2001:db8:1:2:0:0:0:0/64");
-        assertThat(DeviceRegistrationRateLimit.bucket("attaquant.exemple.fr")).isEqualTo(DeviceRegistrationRateLimit.UNIDENTIFIED);
+        assertThat(DeviceRegistrationRateLimit.bucket("attacker.example.fr")).isEqualTo(DeviceRegistrationRateLimit.UNIDENTIFIED);
     }
 
     @Test
-    @DisplayName("dette 40 : plafond global contre un balayage réparti ; une adresse au-delà de sa part ne le consomme pas")
+    @DisplayName("debt 40: global ceiling against a distributed sweep; an address beyond its share does not consume it")
     void globalCeiling() {
         DeviceRegistrationRateLimit limited = new DeviceRegistrationRateLimit(2, 5);
         java.util.function.Function<String, HttpStatus> send = ip -> {
@@ -104,12 +104,12 @@ class DeviceRegistrationRateLimitTest {
             return exchange.getResponse().getStatusCode() == null ? HttpStatus.OK : HttpStatus.valueOf(exchange.getResponse().getStatusCode().value());
         };
         for (int i = 0; i < 10; i++) {
-            send.apply("198.51.100.1"); // 2 admises, 8 refusées par le compartiment : seules 2 comptent au global
+            send.apply("198.51.100.1"); // 2 admitted, 8 refused by the bucket: only 2 count toward the global one
         }
         assertThat(send.apply("198.51.100.2")).isEqualTo(HttpStatus.OK);
         assertThat(send.apply("198.51.100.3")).isEqualTo(HttpStatus.OK);
         assertThat(send.apply("198.51.100.4")).isEqualTo(HttpStatus.OK);
-        assertThat(send.apply("198.51.100.5")).as("6e admise au global > plafond de 5").isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(send.apply("198.51.100.5")).as("6th admitted globally > ceiling of 5").isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
         assertThat(this.reached).hasValue(5);
     }
 }

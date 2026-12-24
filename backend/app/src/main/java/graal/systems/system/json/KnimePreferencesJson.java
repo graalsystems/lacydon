@@ -23,10 +23,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Les préférences Eclipse d'un job KNIME (lot L05). Le contrat les déclare en LISTE de chaînes
- * {@code "clé=valeur"} (ce qu'envoie la console), la classe du backend en table : sans ce pont, toute
- * création d'un job KNIME qui en portait sortait en 400 (tableau JSON vers une {@code Map}). Lues sous
- * les deux formes, écrites dans la forme du contrat.
+ * The Eclipse preferences of a KNIME job (lot L05). The contract declares them as a LIST of
+ * {@code "key=value"} strings (what the console sends), the backend class as a map: without this bridge, every
+ * creation of a KNIME job that carried some came out as 400 (JSON array into a {@code Map}). Read in
+ * both forms, written in the contract's form.
  */
 public final class KnimePreferencesJson {
 

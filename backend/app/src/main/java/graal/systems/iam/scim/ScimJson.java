@@ -22,8 +22,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Les corps SCIM (RFC 7643, profil de Microsoft Entra) : lecture d'un utilisateur et d'un groupe, écriture des
- * ressources, des listes et des erreurs. Les noms d'attributs se lisent sans casse (RFC 7643 §2.1).
+ * The SCIM bodies (RFC 7643, Microsoft Entra profile): reading a user and a group, writing
+ * resources, lists and errors. Attribute names are read case-insensitively (RFC 7643 §2.1).
  */
 final class ScimJson {
 
@@ -36,9 +36,9 @@ final class ScimJson {
     private ScimJson() {
     }
 
-    // --- lecture -----------------------------------------------------------------------------------------------
+    // --- read -----------------------------------------------------------------------------------------------
 
-    /** Un attribut, sans casse ; {@code null} s'il manque. */
+    /** An attribute, case-insensitive; {@code null} if missing. */
     static JsonNode field(JsonNode node, String name) {
         if (node == null || !node.isObject()) {
             return null;
@@ -55,7 +55,7 @@ final class ScimJson {
         return null;
     }
 
-    /** Une chaîne ; {@code null} si absente ou JSON {@code null}. Un objet ou un tableau : 400. */
+    /** A string; {@code null} if absent or JSON {@code null}. An object or an array: 400. */
     static String text(JsonNode node, String attribute) {
         if (node == null || node.isNull() || node.isMissingNode()) {
             return null;
@@ -66,7 +66,7 @@ final class ScimJson {
         return node.asString();
     }
 
-    /** Un booléen, en JSON ou en CHAÎNE (Entra envoie {@code "False"}) ; {@code null} si absent. */
+    /** A boolean, as JSON or as a STRING (Entra sends {@code "False"}); {@code null} if absent. */
     static Boolean bool(JsonNode node, String attribute) {
         if (node == null || node.isNull() || node.isMissingNode()) {
             return null;
@@ -87,8 +87,9 @@ final class ScimJson {
     }
 
     /**
-     * L'adresse d'un tableau {@code emails} : la principale ({@code primary}), sinon celle de type {@code work}, sinon
-     * la première. {@code null} si le tableau est vide.
+     * The address from an {@code emails} array: the primary one ({@code primary}), otherwise that of type {@code
+     * work},
+     * otherwise the first. {@code null} if the array is empty.
      */
     static String email(JsonNode emails) {
         if (emails == null || emails.isNull()) {
@@ -118,7 +119,7 @@ final class ScimJson {
         return primary != null ? primary : work != null ? work : first;
     }
 
-    /** Le corps d'un {@code POST} ou d'un {@code PUT} sur {@code /Users}. */
+    /** The body of a {@code POST} or a {@code PUT} on {@code /Users}. */
     static ScimUser user(JsonNode body) {
         requireObject(body);
         JsonNode name = field(body, "name");
@@ -133,7 +134,7 @@ final class ScimJson {
                 null, null);
     }
 
-    /** Le corps d'un {@code POST} ou d'un {@code PUT} sur {@code /Groups}. */
+    /** The body of a {@code POST} or a {@code PUT} on {@code /Groups}. */
     static ScimGroup group(JsonNode body) {
         requireObject(body);
         return new ScimGroup(null,
@@ -143,7 +144,7 @@ final class ScimJson {
                 null, null);
     }
 
-    /** {@code [{"value": "<id>"}…]} ; {@code null} si absent. */
+    /** {@code [{"value": "<id>"}…]}; {@code null} if absent. */
     static List<ScimGroup.Member> members(JsonNode members) {
         if (members == null || members.isNull()) {
             return null;
@@ -168,7 +169,7 @@ final class ScimJson {
         }
     }
 
-    // --- écriture ----------------------------------------------------------------------------------------------
+    // --- writing ----------------------------------------------------------------------------------------------
 
     static Map<String, Object> user(ScimUser user, String location) {
         Map<String, Object> json = new LinkedHashMap<>();
@@ -250,7 +251,7 @@ final class ScimJson {
     static Map<String, Object> error(ScimException error) {
         Map<String, Object> json = new LinkedHashMap<>();
         json.put("schemas", List.of(ERROR_SCHEMA));
-        // RFC 7644 §3.12 : le statut est une CHAÎNE.
+        // RFC 7644 §3.12: the status is a STRING.
         json.put("status", String.valueOf(error.getStatus()));
         if (error.getScimType() != null) {
             json.put("scimType", error.getScimType());

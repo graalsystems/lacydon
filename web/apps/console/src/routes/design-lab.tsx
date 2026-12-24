@@ -7,10 +7,10 @@ import { DEFAULT_MODE, DEFAULT_THEME, isMode, isThemeId, type Mode, type ThemeId
 type LabSearch = { theme: ThemeId; mode: Mode; view: LabView; lang: Language; bare: boolean };
 
 /**
- * /design-lab — atelier de design, DEV UNIQUEMENT.
- * Exclu du bundle de production par `routeFileIgnorePattern: 'design-lab'` (vite.config.ts) ;
- * pour le construire volontairement : `GRAAL_DESIGN_LAB=1 pnpm -C apps/console build`.
- * Tout l'état est dans l'URL → les captures Playwright sont déterministes.
+ * /design-lab — design studio, DEV ONLY.
+ * Excluded from the production bundle by `routeFileIgnorePattern: 'design-lab'` (vite.config.ts);
+ * to build it on purpose: `GRAAL_DESIGN_LAB=1 pnpm -C apps/console build`.
+ * All the state is in the URL → the Playwright screenshots are deterministic.
  */
 export const Route = createFileRoute('/design-lab')({
   validateSearch: (search: Record<string, unknown>): LabSearch => ({
@@ -18,7 +18,7 @@ export const Route = createFileRoute('/design-lab')({
     mode: isMode(search['mode']) ? search['mode'] : DEFAULT_MODE,
     view: isLabView(search['view']) ? search['view'] : 'jobs',
     lang: LANGUAGES.includes(search['lang'] as Language) ? (search['lang'] as Language) : 'fr',
-    // TanStack Router déjsonifie les valeurs : `bare=1` arrive en number, `bare=true` en boolean.
+    // TanStack Router de-JSONifies the values: `bare=1` arrives as a number, `bare=true` as a boolean.
     bare: ['1', 1, true, 'true'].includes(search['bare'] as string | number | boolean),
   }),
   component: DesignLabRoute,

@@ -33,10 +33,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Le bucket géré sur un RGW Ceph (2026-10-30), contre {@link FakeRgw} : un RGW en mémoire, à état, dont le S3 n'accepte
- * que des requêtes signées par une clé connue. Prouve la LOGIQUE (utilisateur dédié aux clés du bucket, propriétaire du
- * bucket, preuve signée, retrait sur échec, erreurs nommées, pas de rotation, idempotence, boundedElastic), pas le
- * dialecte du RGW : non vérifié contre un vrai RGW.
+ * The managed bucket on a Ceph RGW (2026-10-30), against {@link FakeRgw}: a stateful in-memory RGW whose S3 only
+ * accepts requests signed by a known key. Proves the LOGIC (user dedicated to the bucket's keys, owner of the
+ * bucket, signed proof, removal on failure, explicit errors, no rotation, idempotence, boundedElastic), not the
+ * RGW dialect: not verified against a real RGW.
  */
 class CephManagedBucketInfrastructureAdapterTest {
 
@@ -100,7 +100,7 @@ class CephManagedBucketInfrastructureAdapterTest {
     }
 
     @Test
-    @DisplayName("un utilisateur RGW dédié porte LES clés du bucket, possède le bucket, et la preuve signée est faite")
+    @DisplayName("a dedicated RGW user carries THE bucket's keys, owns the bucket, and the signed proof is done")
     void createsADedicatedUserOwningTheBucket() {
         assertThat(create()).isNotNull();
 
@@ -109,12 +109,12 @@ class CephManagedBucketInfrastructureAdapterTest {
         assertThat(this.rgw.buckets).containsExactly(java.util.Map.entry("b1", UID));
         assertThat(this.rgw.calls).containsSubsequence("createUser " + UID, "s3:createBucket b1", "s3:headBucket b1");
         assertThat(this.rgw.adminEndpoints).containsOnly("http://rgw.test as rgw-admin");
-        // OkHttp et join() : jamais sur le fil de l'appelant, toujours sur boundedElastic.
+        // OkHttp and join(): never on the caller's thread, always on boundedElastic.
         assertThat(this.rgw.threads).isNotEmpty().allMatch(t -> t.startsWith("boundedElastic"));
     }
 
     @Test
-    @DisplayName("une administration qui répond 2xx sans rien faire : 400 nommé, rien ne reste (leçon SeaweedFS)")
+    @DisplayName("an administration that answers 2xx without doing anything: explicit 400, nothing is left (SeaweedFS lesson)")
     void anAdministrationThatDoesNothingIsCaught() {
         this.rgw.mode = FakeRgw.Mode.ADMIN_NOOP;
 
@@ -125,7 +125,7 @@ class CephManagedBucketInfrastructureAdapterTest {
     }
 
     @Test
-    @DisplayName("la preuve HeadBucket refusée : le bucket ET l'utilisateur sont retirés, 400 nommé")
+    @DisplayName("HeadBucket proof refused: the bucket AND the user are removed, explicit 400")
     void aRefusedProofRollsBack() {
         this.rgw.mode = FakeRgw.Mode.HEAD_DENIED;
 
@@ -137,7 +137,7 @@ class CephManagedBucketInfrastructureAdapterTest {
     }
 
     @Test
-    @DisplayName("pas d'API /admin à l'endpoint (MinIO, SeaweedFS) : 400 qui nomme custom-blob-storage-type, pas un succès")
+    @DisplayName("no /admin API at the endpoint (MinIO, SeaweedFS): 400 that names custom-blob-storage-type, not a success")
     void noAdministrationApiIsNamed() {
         this.rgw.mode = FakeRgw.Mode.ADMIN_ABSENT;
 
@@ -147,7 +147,7 @@ class CephManagedBucketInfrastructureAdapterTest {
     }
 
     @Test
-    @DisplayName("clés d'administration sans caps : 400 nommé avec l'indice des caps, aucune requête S3")
+    @DisplayName("administration keys without caps: explicit 400 with the caps hint, no S3 request")
     void forbiddenAdministrationIsNamed() {
         this.rgw.mode = FakeRgw.Mode.ADMIN_FORBIDDEN;
 
@@ -157,7 +157,7 @@ class CephManagedBucketInfrastructureAdapterTest {
     }
 
     @Test
-    @DisplayName("RGW injoignable : 503 SERVICE_UNAVAILABLE, pas un 500 ni le message du client")
+    @DisplayName("RGW unreachable: 503 SERVICE_UNAVAILABLE, not a 500 or the client's message")
     void anOutageIs503() {
         this.rgw.mode = FakeRgw.Mode.ADMIN_DOWN;
 
@@ -166,7 +166,7 @@ class CephManagedBucketInfrastructureAdapterTest {
     }
 
     @Test
-    @DisplayName("S3 injoignable après la création de l'utilisateur : 503, et l'utilisateur est retiré")
+    @DisplayName("S3 unreachable after the user is created: 503, and the user is removed")
     void anS3OutageRollsTheUserBack() {
         this.rgw.mode = FakeRgw.Mode.S3_DOWN;
 
@@ -175,7 +175,7 @@ class CephManagedBucketInfrastructureAdapterTest {
     }
 
     @Test
-    @DisplayName("relance : un utilisateur qui porte déjà CES clés et son bucket sont gardés, aucune clé réécrite")
+    @DisplayName("rerun: a user that already carries THESE keys and its bucket are kept, no key rewritten")
     void aRetryKeepsUserAndBucket() {
         create();
         this.rgw.calls.clear();
@@ -188,29 +188,29 @@ class CephManagedBucketInfrastructureAdapterTest {
     }
 
     @Test
-    @DisplayName("un utilisateur au même uid avec d'AUTRES clés : refus nommé, il n'est ni modifié ni supprimé")
+    @DisplayName("a user with the same uid and OTHER keys: explicit refusal, it is neither modified nor deleted")
     void aUserWithOtherKeysIsNeverTouched() {
-        this.rgw.users.put(UID, new FakeRgw.Key("autre", "autre-secret"));
+        this.rgw.users.put(UID, new FakeRgw.Key("other", "other-secret"));
 
         assertThatThrownBy(this::create).isInstanceOfSatisfying(InternalException.class,
                 code("BUCKET_STORAGE_REFUSED", "UserAlreadyExists", UID));
-        assertThat(this.rgw.users).containsEntry(UID, new FakeRgw.Key("autre", "autre-secret"));
+        assertThat(this.rgw.users).containsEntry(UID, new FakeRgw.Key("other", "other-secret"));
         assertThat(this.rgw.calls).noneMatch(c -> c.startsWith("remove"));
     }
 
     @Test
-    @DisplayName("un bucket du même nom à un AUTRE propriétaire : refusé, il reste intact, notre utilisateur part")
+    @DisplayName("a bucket of the same name with ANOTHER owner: refused, it stays intact, our user goes")
     void aForeignBucketIsRefused() {
-        this.rgw.buckets.put("b1", "quelqu-un-d-autre");
+        this.rgw.buckets.put("b1", "someone-else");
 
         assertThatThrownBy(this::create).isInstanceOfSatisfying(InternalException.class,
                 code("BUCKET_STORAGE_REFUSED", "BucketAlreadyExists"));
-        assertThat(this.rgw.buckets).containsExactly(java.util.Map.entry("b1", "quelqu-un-d-autre"));
+        assertThat(this.rgw.buckets).containsExactly(java.util.Map.entry("b1", "someone-else"));
         assertThat(this.rgw.users).isEmpty();
     }
 
     @Test
-    @DisplayName("suppression : bucket (avec ses objets) puis utilisateur, sur boundedElastic ; rejouée, elle aboutit")
+    @DisplayName("deletion: bucket (with its objects) then user, on boundedElastic; replayed, it succeeds")
     void deleteRemovesBucketThenUserIdempotently() {
         create();
         this.rgw.threads.clear();
@@ -225,7 +225,7 @@ class CephManagedBucketInfrastructureAdapterTest {
     }
 
     @Test
-    @DisplayName("suppression pendant une panne : 503, pour que la ligne reste et qu'on puisse rejouer")
+    @DisplayName("deletion during an outage: 503, so that the row remains and it can be replayed")
     void deleteDuringAnOutageIs503() {
         create();
         this.rgw.mode = FakeRgw.Mode.ADMIN_DOWN;
@@ -236,7 +236,7 @@ class CephManagedBucketInfrastructureAdapterTest {
     }
 
     @Test
-    @DisplayName("infrastructure sans métadonnées : 400 nommé à la création, la suppression aboutit sans rien appeler")
+    @DisplayName("infrastructure without metadata: explicit 400 at creation, deletion succeeds without calling anything")
     void anInfrastructureWithoutStorage() {
         this.infrastructure.setMetadata(null);
 

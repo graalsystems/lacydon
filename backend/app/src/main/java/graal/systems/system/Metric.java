@@ -19,19 +19,19 @@ import lombok.NoArgsConstructor;
 import java.time.Instant;
 
 /**
- * Un point d'une série d'usage (ADR 0053).
+ * A point of a usage series (ADR 0053).
  *
- * <p>{@code resolution} (ajout additif du 2026-10-19) : absente quand le point moyenne des relevés
- * fins (un par pas de l'échantillonneur), {@value #HOUR} quand il vient du cumul horaire gardé
- * au-delà de {@code graal.usage.retention.fine}. {@code NON_NULL} : une série entièrement fine
- * s'écrit octet pour octet comme avant (ADR 0014).</p>
+ * <p>{@code resolution} (additive addition of 2026-10-19): absent when the point averages fine
+ * samples (one per sampler step), {@value #HOUR} when it comes from the hourly rollup kept
+ * beyond {@code graal.usage.retention.fine}. {@code NON_NULL}: an entirely fine series
+ * is written byte for byte as before (ADR 0014).</p>
  */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 public class Metric {
 
-    /** Le point vient du cumul horaire ({@code s_system.resource_usage_hourly}). */
+    /** The point comes from the hourly rollup ({@code s_system.resource_usage_hourly}). */
     public static final String HOUR = "hour";
 
     private Instant at;

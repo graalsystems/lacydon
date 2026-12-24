@@ -1,15 +1,15 @@
 ---
-# Le realm `admin`, rendu par `tpl` pour que les URLs des clients suivent les
-# values. Monté sur /opt/keycloak/data/import (keycloakx.extraVolumes) et importé
-# par `kc.sh start --import-realm`.
+# The `admin` realm, rendered through `tpl` so that client URLs follow the
+# values. Mounted on /opt/keycloak/data/import (keycloakx.extraVolumes) and imported
+# by `kc.sh start --import-realm`.
 #
-# ⚠️ `--import-realm` n'importe QUE les realms ABSENTS. Après le premier
-# démarrage, toute modification de ce fichier est IGNORÉE EN SILENCE : le
-# ConfigMap change, le pod redémarre, et le realm vivant ne bouge pas. Les
-# changements ultérieurs passent par la console ou l'API d'administration, ou par
-# un réimport délibéré sur une base vide.
-# (Ophélie a réglé ce point avec un Job PostSync qui rejoue les exports par
-# l'API ; graal ne l'a pas — c'est une dette connue, voir deploy/CLAUDE.md.)
+# ⚠️ `--import-realm` imports ONLY the MISSING realms. After the first
+# start, any change to this file is SILENTLY IGNORED: the
+# ConfigMap changes, the pod restarts, and the live realm does not move. Later
+# changes go through the console or the administration API, or through
+# a deliberate reimport on an empty database.
+# (Ophélie settled this point with a PostSync Job that replays the exports through
+# the API; graal does not have it: this is a known debt, see deploy/CLAUDE.md.)
 apiVersion: v1
 kind: ConfigMap
 metadata:

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Extraction Confluence : pagination, détection de changement, suppression, permissions."""
+"""Confluence extraction: pagination, change detection, deletion, permissions."""
 
 from __future__ import annotations
 
@@ -50,14 +50,14 @@ def test_unchanged_pages_are_not_fetched_again_and_a_new_version_is(env: Env) ->
     bodies = env.confluence.calls["page"]
     second = extract(env)
     assert second["new"] == 0 and second["changed"] == 0
-    assert env.confluence.calls["page"] == bodies  # aucun corps relu
+    assert env.confluence.calls["page"] == bodies  # no body reread
     env.confluence.edit_page(ids["plain"], "<p>Nouveau texte du runbook</p>")
     third = extract(env)
     assert third["changed"] == 1
     assert env.confluence.calls["page"] == bodies + 1
     entry = manifest_of(env, "confluence", "ENG")[path(ids["plain"])]
     assert entry["version"] == "2"
-    assert entry["clean"] is None  # à nettoyer de nouveau
+    assert entry["clean"] is None  # to be cleaned again
 
 
 def test_a_page_removed_at_the_source_is_marked_deleted(env: Env) -> None:
@@ -89,7 +89,7 @@ def test_space_permissions_union_with_group_expansion_and_hidden_email(
     seed_confluence(env.confluence)
     extract(env)
     acl = manifest_of(env, "confluence", "ENG")[path("1001")]["acl"]
-    # Union pure : personnes aplaties, email masqué -> atlassian:, groupe conservé.
+    # Pure union: people flattened, hidden email -> atlassian:, group kept.
     assert acl == [
         "atlassian:u-bob",
         "group:g-eng",
@@ -111,7 +111,7 @@ def test_restrictions_inherited_from_ancestors_intersect_down_the_chain(
 ) -> None:
     seed_confluence(env.confluence)
     extract(env)
-    # 1004 est restreinte à {alice, bob} ET son parent 1003 à {alice} : l'intersection.
+    # 1004 is restricted to {alice, bob} AND its parent 1003 to {alice}: the intersection.
     assert manifest_of(env, "confluence", "ENG")[path("1004")]["acl"] == [
         "user:alice@x.fr"
     ]
@@ -135,13 +135,13 @@ def test_group_restriction_in_an_intersection_emits_users_only(env: Env) -> None
     env.confluence.restrict("1002", groups=["g-eng"])
     extract(env)
     acl = manifest_of(env, "confluence", "ENG")[path("1002")]["acl"]
-    # espace ∩ groupe g-eng = carol, dave ; pas de group:g-eng puisqu'il y a une intersection.
+    # space ∩ group g-eng = carol, dave; no group:g-eng since there is an intersection.
     assert acl == ["user:carol@x.fr", "user:dave@x.fr"]
 
 
 def test_unresolvable_group_fails_closed_and_is_counted(env: Env) -> None:
     seed_confluence(env.confluence)
-    env.confluence.add_group("g-ghost", "disparu", None)  # 404 au développement
+    env.confluence.add_group("g-ghost", "disparu", None)  # 404 on expansion
     env.confluence.restrict("1005", groups=["g-ghost"])
     summary = extract(env)
     entry = manifest_of(env, "confluence", "ENG")[path("1005")]
@@ -216,7 +216,7 @@ def test_retry_after_is_honoured_on_429(env: Env) -> None:
     assert env.sleeps[:2] == [
         7.0,
         2.0,
-    ]  # Retry-After d'abord, puis l'attente exponentielle
+    ]  # Retry-After first, then the exponential backoff
     assert summary["api_retries"] == 2
 
 
@@ -232,7 +232,7 @@ def test_a_failing_document_is_reported_and_retried_next_run(env: Env) -> None:
     seed_confluence(env.confluence)
     env.confluence.inject["page"] = [
         (404, {})
-    ]  # un corps introuvable : erreur du document
+    ]  # a body that cannot be found: document error
     first = extract(env)
     assert first["errors"] == 1 and first["complete"] is False
     assert first["documents"] == 4
@@ -244,7 +244,7 @@ def test_page_cap_stops_the_listing_incomplete(env: Env) -> None:
     seed_confluence(env.confluence)
     summary = extract(env, CORPUS_MAX_PAGES="1")
     assert summary["complete"] is False and summary["stopped"] == "page_cap"
-    assert summary["removed"] == 0  # un inventaire partiel ne supprime rien
+    assert summary["removed"] == 0  # a partial inventory deletes nothing
 
 
 def test_unknown_space_is_an_error(env: Env) -> None:
@@ -259,11 +259,11 @@ def test_missing_configuration_is_reported(env: Env) -> None:
     with pytest.raises(ConfigError):
         Settings.from_env(env={"CORPUS_SOURCE": "confluence"})
     with pytest.raises(ConfigError):
-        env.settings("confluence", "ENG", CORPUS_MAX_PAGES="beaucoup")
+        env.settings("confluence", "ENG", CORPUS_MAX_PAGES="many")
 
 
 def test_gateway_extraction_keeps_the_site_address_in_paths_and_links(env: Env) -> None:
-    """Jeton à portées : les appels passent par la passerelle, les chemins gardent l'hôte du site."""
+    """Scoped token: the calls go through the gateway, the paths keep the site host."""
     seed_confluence(env.confluence)
     seen: list[str] = []
     handle = env.confluence.handle

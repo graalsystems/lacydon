@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Écran « Importer d'Oozie » (ADR 0105, lot H5) : coller `workflow.xml`, le coordinateur et `job.properties`, déposer
- * les scripts (HiveQL, shell), nommer les jars déjà en bibliothèques ; « Essai à blanc » montre ce qui serait créé et ce
- * qui ne se traduit pas, « Appliquer » crée ou met à jour (par nom) les jobs puis le workflow.
+ * "Import from Oozie" screen (ADR 0105, lot H5): paste `workflow.xml`, the coordinator and `job.properties`,
+ * upload the scripts (HiveQL, shell), name the jars already in libraries; "Dry run" shows what would be created
+ * and what does not translate, "Apply" creates or updates (by name) the jobs then the workflow.
  */
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';

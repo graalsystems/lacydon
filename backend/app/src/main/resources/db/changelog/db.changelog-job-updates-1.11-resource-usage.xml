@@ -5,12 +5,12 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.11-resource-usage.xml">
 
-    <!-- 2026-10-10, F9.x (lot L03) : l'usage CPU et mémoire des pods de graal-run, relevé par
-         graal-api sur l'API metrics.k8s.io (ResourceUsageSampler, réplique leader seule) et lu par
-         les opérations metrics du contrat (run, job, projet, locataire, espace, endpoint). Une ligne
-         par pod et par relevé ; `at` est arrondi au pas du relevé, la clé primaire rend un second
-         relevé du même pas inoffensif. Purgée au-delà de graal.metrics.retention. timestamptz
-         d'emblée (ADR 0031). Additive. -->
+    <!-- 2026-10-10, F9.x (lot L03): CPU and memory usage of graal-run pods, read by
+         graal-api from the metrics.k8s.io API (ResourceUsageSampler, leader replica only) and read by
+         the metrics operations of the contract (run, job, project, tenant, workspace, endpoint). One row
+         per pod and per reading; `at` is rounded to the reading step, the primary key makes a second
+         reading of the same step harmless. Purged beyond graal.metrics.retention. timestamptz
+         from the start (ADR 0031). Additive. -->
     <changeSet author="graal" id="updates-1.11-resource-usage-1-table">
         <preConditions onFail="MARK_RAN">
             <not>

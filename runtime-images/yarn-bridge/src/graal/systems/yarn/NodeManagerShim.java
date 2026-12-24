@@ -69,21 +69,21 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Le NodeManager émulé d'UN pod de run (ADR 0054, phase 2) : il s'enregistre auprès du pont, sert
- * {@code ContainerManagementProtocol} (port 8040, SASL TOKEN par NMToken, clé de l'application) et le service
- * de shuffle MapReduce ({@code ShuffleHandler} de Hadoop, port 13562), localise les ressources du conteneur
- * depuis S3A et lance sa commande comme le ferait un NodeManager : {@code launch_container.sh}, variables
- * {@code CONTAINER_ID}, {@code NM_HOST}…, fichier {@code container_tokens}.
+ * The emulated NodeManager of ONE run pod (ADR 0054, phase 2): it registers with the bridge, serves
+ * {@code ContainerManagementProtocol} (port 8040, SASL TOKEN by NMToken, application key) and the MapReduce
+ * shuffle service (Hadoop’s {@code ShuffleHandler}, port 13562), localizes the container resources
+ * from S3A and launches its command as a NodeManager would: {@code launch_container.sh}, variables
+ * {@code CONTAINER_ID}, {@code NM_HOST}…, {@code container_tokens} file.
  *
- * <p>Le pod {@code am} (pod principal du run) lance l'ApplicationMaster que le pont lui confie ; son code de
- * sortie est l'issue de l'application (0 : SUCCEEDED) et sa dernière ligne {@code GRAAL_RUN_RESULTS} porte les
- * compteurs MapReduce relus dans l'historique du job. Les pods {@code c<N>} portent chacun UN conteneur et
- * restent en vie jusqu'à la fin de l'application (le shuffle lit leurs sorties).</p>
+ * <p>The {@code am} pod (main pod of the run) launches the ApplicationMaster that the bridge entrusts to it; its exit
+ * code is the outcome of the application (0: SUCCEEDED) and its last {@code GRAAL_RUN_RESULTS} line carries the
+ * MapReduce counters read back from the job history. The {@code c<N>} pods each carry ONE container and
+ * stay alive until the end of the application (the shuffle reads their outputs).</p>
  *
- * <p>Environnement (Secret du run et API descendante, jamais en argument) : {@code GRAAL_YARN_APPLICATION_ID},
+ * <p>Environment (run Secret and downward API, never as arguments): {@code GRAAL_YARN_APPLICATION_ID},
  * {@code GRAAL_YARN_SLOT}, {@code GRAAL_YARN_BRIDGE_URL}, {@code GRAAL_YARN_NM_TOKEN}, {@code GRAAL_YARN_NM_KEY},
  * {@code GRAAL_YARN_SCHEDULER_ADDRESS}, {@code POD_IP}, {@code GRAAL_YARN_MEMORY_MB}, {@code GRAAL_YARN_VCORES},
- * {@code AWS_*}. Aucune de ces variables n'est transmise aux conteneurs, sauf les identifiants S3.</p>
+ * {@code AWS_*}. None of these variables is passed on to the containers, except the S3 credentials.</p>
  */
 public final class NodeManagerShim implements InvocationHandler {
 
@@ -102,11 +102,11 @@ public final class NodeManagerShim implements InvocationHandler {
     private final Map<ContainerId, Running> containers = new ConcurrentHashMap<>();
     private final Bridge bridge;
     private ShuffleHandler shuffle;
-    /** La configuration du job MapReduce (job.xml), lue AVANT que l'ApplicationMaster ne nettoie le staging. */
+    /** The MapReduce job configuration (job.xml), read BEFORE the ApplicationMaster cleans up the staging. */
     private volatile Configuration jobConf;
     private volatile boolean shuffleInitialized;
 
-    /** Un conteneur lancé dans ce pod. */
+    /** A container launched in this pod. */
     static final class Running {
         final ContainerId id;
         final Process process;
@@ -121,7 +121,7 @@ public final class NodeManagerShim implements InvocationHandler {
         }
     }
 
-    /** Les appels au guichet des NodeManagers du pont. */
+    /** The calls to the bridge’s NodeManagers endpoint. */
     static final class Bridge {
         final String url;
         final String token;
@@ -148,12 +148,12 @@ public final class NodeManagerShim implements InvocationHandler {
                     return n;
                 }
                 if (r.statusCode() / 100 != 2) {
-                    throw new IOException("pont : HTTP " + r.statusCode() + " " + n.path("message").asText(""));
+                    throw new IOException("bridge: HTTP " + r.statusCode() + " " + n.path("message").asText(""));
                 }
                 return n;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new IOException("appel au pont interrompu", e);
+                throw new IOException("call to the bridge interrupted", e);
             }
         }
     }
@@ -181,7 +181,7 @@ public final class NodeManagerShim implements InvocationHandler {
         return v == null || v.isBlank() ? def : v.trim();
     }
 
-    /** Le HADOOP_CONF_DIR des conteneurs : S3A (identifiants par l'environnement) et l'ordonnanceur du pont. */
+    /** The HADOOP_CONF_DIR of the containers: S3A (credentials through the environment) and the bridge scheduler. */
     private void writeConf() throws IOException {
         StringBuilder core = new StringBuilder();
         for (Map.Entry<String, String> e : this.storage) {
@@ -190,8 +190,8 @@ public final class NodeManagerShim implements InvocationHandler {
                 core.append(prop(e.getKey(), this.storage.get(e.getKey()), false));
             }
         }
-        // identifiants S3 : l'environnement du conteneur (AWS_*, chaîne par défaut de S3A, SDK v1 ou v2 selon
-        // la version de hadoop-aws de l'application), jamais écrits dans un fichier
+        // S3 credentials: the container environment (AWS_*, S3A default chain, SDK v1 or v2 depending on
+        // the hadoop-aws version of the application), never written to a file
         core.append(prop("hadoop.security.token.service.use_ip", "false", false));
         Files.writeString(new File(this.confDir, "core-site.xml").toPath(), doc(core.toString()));
         String scheduler = env("GRAAL_YARN_SCHEDULER_ADDRESS", "graal-yarn-bridge:8030");
@@ -199,16 +199,16 @@ public final class NodeManagerShim implements InvocationHandler {
         yarn.append(prop("yarn.resourcemanager.scheduler.address", scheduler, true));
         yarn.append(prop("yarn.resourcemanager.address", env("GRAAL_YARN_RM_ADDRESS", scheduler.replaceAll(":\\d+$", ":8032")), true));
         yarn.append(prop("yarn.nodemanager.aux-services", ShuffleHandler.MAPREDUCE_SHUFFLE_SERVICEID, false));
-        // pas de proxy web du RM : le filtre de l'interface de l'ApplicationMaster reçoit une adresse valide
+        // no RM web proxy: the filter of the ApplicationMaster interface gets a valid address
         yarn.append(prop("yarn.resourcemanager.webapp.address", scheduler.replaceAll(":\\d+$", ":8088"), true));
         yarn.append(prop("yarn.web-proxy.address", scheduler.replaceAll(":\\d+$", ":8088"), true));
         Files.writeString(new File(this.confDir, "yarn-site.xml").toPath(), doc(yarn.toString()));
         Files.writeString(new File(this.confDir, "mapred-site.xml").toPath(), doc(""));
     }
 
-    private static String prop(String name, String value, boolean fin) {
+    private static String prop(String name, String value, boolean end) {
         return "  <property><name>" + YarnXml.esc(name) + "</name><value>" + YarnXml.esc(value) + "</value>"
-                + (fin ? "<final>true</final>" : "") + "</property>\n";
+                + (end ? "<final>true</final>" : "") + "</property>\n";
     }
 
     private static String doc(String body) {
@@ -217,7 +217,7 @@ public final class NodeManagerShim implements InvocationHandler {
 
     // ── ContainerManagementProtocol ─────────────────────────────────────────────────────────────────
 
-    /** NMTokens : mot de passe = HMAC(clé de l'application, identifiant) ; un jeton d'une autre application est refusé. */
+    /** NMTokens: password = HMAC(application key, identifier); a token of another application is refused. */
     final class NmSecretManager extends SecretManager<NMTokenIdentifier> {
         @Override
         protected byte[] createPassword(NMTokenIdentifier id) {
@@ -228,7 +228,7 @@ public final class NodeManagerShim implements InvocationHandler {
         public byte[] retrievePassword(NMTokenIdentifier id) throws InvalidToken {
             if (id.getApplicationAttemptId() == null
                     || !NodeManagerShim.this.applicationId.equals(id.getApplicationAttemptId().getApplicationId().toString())) {
-                throw new InvalidToken("NMToken d'une autre application");
+                throw new InvalidToken("NMToken of another application");
             }
             return YarnKeys.hmac(NodeManagerShim.this.nmKey, id.getBytes());
         }
@@ -253,7 +253,7 @@ public final class NodeManagerShim implements InvocationHandler {
             case "stopContainers": return stop((StopContainersRequest) args[0]);
             case "getContainerStatuses": return statuses((GetContainerStatusesRequest) args[0]);
             default:
-                throw new YarnException(method.getName() + " n'est pas pris en charge par le NodeManager émulé de graal");
+                throw new YarnException(method.getName() + " is not supported by the graal emulated NodeManager");
         }
     }
 
@@ -275,7 +275,7 @@ public final class NodeManagerShim implements InvocationHandler {
                 launch(ctid.getContainerID(), ctid.getApplicationSubmitter(), clc, null, false, 0);
                 ok.add(ctid.getContainerID());
             } catch (Exception e) {
-                System.err.println("graal-nm : conteneur refusé : " + e);
+                System.err.println("graal-nm: container refused: " + e);
                 if (ctid != null) {
                     failed.put(ctid.getContainerID(), SerializedException.newInstance(e));
                 }
@@ -288,22 +288,22 @@ public final class NodeManagerShim implements InvocationHandler {
 
     private ContainerTokenIdentifier verify(org.apache.hadoop.yarn.api.records.Token token) throws IOException, YarnException {
         if (token == null) {
-            throw new YarnException("jeton de conteneur absent");
+            throw new YarnException("missing container token");
         }
         byte[] identifier = new byte[token.getIdentifier().remaining()];
         token.getIdentifier().duplicate().get(identifier);
         byte[] password = new byte[token.getPassword().remaining()];
         token.getPassword().duplicate().get(password);
         if (!MessageDigest.isEqual(password, YarnKeys.hmac(this.nmKey, identifier))) {
-            throw new YarnException("jeton de conteneur invalide");
+            throw new YarnException("invalid container token");
         }
         ContainerTokenIdentifier id = new ContainerTokenIdentifier();
         id.readFields(new DataInputStream(new ByteArrayInputStream(identifier)));
         if (!this.applicationId.equals(id.getContainerID().getApplicationAttemptId().getApplicationId().toString())) {
-            throw new YarnException("jeton de conteneur d'une autre application");
+            throw new YarnException("container token of another application");
         }
         if (id.getNmHostAddress() == null || !id.getNmHostAddress().startsWith(this.podIp + ":")) {
-            throw new YarnException("jeton de conteneur d'un autre nœud (" + id.getNmHostAddress() + ")");
+            throw new YarnException("container token of another node (" + id.getNmHostAddress() + ")");
         }
         return id;
     }
@@ -327,7 +327,7 @@ public final class NodeManagerShim implements InvocationHandler {
         for (ContainerId id : request.getContainerIds()) {
             Running r = this.containers.get(id);
             if (r == null) {
-                failed.put(id, SerializedException.newInstance(new YarnException("conteneur inconnu sur ce nœud")));
+                failed.put(id, SerializedException.newInstance(new YarnException("unknown container on this node")));
             } else if (r.exitCode == null) {
                 out.add(ContainerStatus.newInstance(id, ContainerState.RUNNING, "", ContainerExitStatus.INVALID));
             } else {
@@ -350,7 +350,7 @@ public final class NodeManagerShim implements InvocationHandler {
         }
     }
 
-    // ── Lancement d'un conteneur ────────────────────────────────────────────────────────────────────
+    // ── Launching a container ───────────────────────────────────────────────────────────────────────
 
     Running launch(ContainerId cid, String user, ContainerLaunchContext clc, byte[] credentials, boolean am, long submitTime)
             throws IOException {
@@ -360,7 +360,7 @@ public final class NodeManagerShim implements InvocationHandler {
         File work = new File(appDir, cid.toString());
         File logs = new File(this.logDir, app + "/" + cid);
         Files.createDirectories(work.toPath());
-        // comme un NodeManager : le tmp du conteneur (-Djava.io.tmpdir=$PWD/tmp de MapReduce et Spark)
+        // like a NodeManager: the container tmp (-Djava.io.tmpdir=$PWD/tmp of MapReduce and Spark)
         Files.createDirectories(new File(work, "tmp").toPath());
         Files.createDirectories(logs.toPath());
         localize(clc, work);
@@ -399,7 +399,7 @@ public final class NodeManagerShim implements InvocationHandler {
                 envs.put(e.getKey(), expand(e.getValue()));
             }
         }
-        // ce que le NodeManager pose lui-même, quoi que demande le conteneur
+        // what the NodeManager sets itself, whatever the container asks
         envs.put("CONTAINER_ID", cid.toString());
         envs.put("NM_HOST", this.podIp);
         envs.put("NM_PORT", String.valueOf(SchedulerService.NM_PORT));
@@ -438,10 +438,10 @@ public final class NodeManagerShim implements InvocationHandler {
         Files.writeString(launcher.toPath(), script.toString());
         ProcessBuilder pb = new ProcessBuilder("/bin/bash", launcher.getAbsolutePath()).directory(work)
                 .redirectOutput(new File(logs, "launch.out")).redirectErrorStream(true);
-        // l'environnement du NodeManager (jeton d'enregistrement, clé de l'application) n'est JAMAIS hérité
+        // the environment of the NodeManager (registration token, application key) is NEVER inherited
         pb.environment().clear();
         pb.environment().put("PATH", envs.get("PATH"));
-        System.out.println("graal-nm : lancement de " + cid + (am ? " (ApplicationMaster)" : "") + " : " + cmd.toString().trim());
+        System.out.println("graal-nm: launching " + cid + (am ? " (ApplicationMaster)" : "") + ": " + cmd.toString().trim());
         Process p = pb.start();
         Running r = new Running(cid, p, logs);
         this.containers.put(cid, r);
@@ -457,16 +457,16 @@ public final class NodeManagerShim implements InvocationHandler {
                 code = ContainerExitStatus.KILLED_BY_APPMASTER;
             }
             r.exitCode = code;
-            System.out.println("graal-nm : conteneur " + cid + " terminé, code " + code);
+            System.out.println("graal-nm: container " + cid + " finished, code " + code);
             tail(logs);
             try {
                 ObjectNode body = GraalApi.JSON.createObjectNode();
                 body.put("container_id", cid.toString());
                 body.put("exit_code", code);
-                body.put("diagnostics", code == 0 || r.stopped ? "" : "code de sortie " + code);
+                body.put("diagnostics", code == 0 || r.stopped ? "" : "exit code " + code);
                 this.bridge.call("POST", "/v1/nodes/" + this.applicationId + "/" + this.slot + "/exit", body);
             } catch (IOException e) {
-                System.err.println("graal-nm : fin du conteneur non signalée au pont : " + e.getMessage());
+                System.err.println("graal-nm: container end not reported to the bridge: " + e.getMessage());
             }
         }, "container-" + cid);
         waiter.setDaemon(true);
@@ -475,8 +475,8 @@ public final class NodeManagerShim implements InvocationHandler {
     }
 
     /**
-     * {@code <ADD_OPENS>} (Hadoop 3.4, ApplicationConstants) : vide sous Java 11 ; sous Java 17 et plus, les
-     * {@code --add-opens} qu'un NodeManager pose pour MapReduce et Spark.
+     * {@code <ADD_OPENS>} (Hadoop 3.4, ApplicationConstants): empty on Java 11; on Java 17 and later, the
+     * {@code --add-opens} that a NodeManager sets for MapReduce and Spark.
      */
     static String addOpens() {
         if (Runtime.version().feature() < 17) {
@@ -506,7 +506,7 @@ public final class NodeManagerShim implements InvocationHandler {
         return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("`", "\\`");
     }
 
-    /** {@code {{VAR}}} → {@code $VAR}, {@code <CPS>} → {@code :} (ApplicationConstants, côté Linux). */
+    /** {@code {{VAR}}} → {@code $VAR}, {@code <CPS>} → {@code :} (ApplicationConstants, Linux side). */
     static String expand(String s) {
         if (s == null) {
             return "";
@@ -530,11 +530,11 @@ public final class NodeManagerShim implements InvocationHandler {
             try {
                 src = lr.getResource().toPath();
             } catch (java.net.URISyntaxException ex) {
-                throw new IOException("ressource illisible : " + e.getKey(), ex);
+                throw new IOException("unreadable resource: " + e.getKey(), ex);
             }
             String link = e.getKey();
             if (link.contains("..") || link.startsWith("/")) {
-                throw new IOException("nom de ressource refusé : " + link);
+                throw new IOException("resource name refused: " + link);
             }
             File target = new File(work, link);
             Files.createDirectories(target.getParentFile().toPath());
@@ -578,7 +578,7 @@ public final class NodeManagerShim implements InvocationHandler {
                 List<String> lines = Files.readAllLines(f.toPath(), StandardCharsets.UTF_8);
                 int from = Math.max(0, lines.size() - 40);
                 int shown = 0;
-                // les avertissements et erreurs d'abord (la cause est rarement dans les dernières lignes)
+                // warnings and errors first (the cause is rarely in the last lines)
                 for (int i = 0; i < from && shown < 60; i++) {
                     String l = lines.get(i);
                     if (l.contains(" ERROR ") || l.contains(" WARN ") || l.contains("Exception") || l.startsWith("Caused by")) {
@@ -590,12 +590,12 @@ public final class NodeManagerShim implements InvocationHandler {
                     System.out.println("  [" + f.getName() + "] " + l);
                 }
             } catch (IOException | RuntimeException e) {
-                // journal binaire ou illisible : ignoré
+                // binary or unreadable log: ignored
             }
         }
     }
 
-    // ── Démarrage ───────────────────────────────────────────────────────────────────────────────────
+    // ── Startup ─────────────────────────────────────────────────────────────────────────────────────
 
     private Server startServices() throws Exception {
         Configuration conf = new Configuration();
@@ -634,7 +634,7 @@ public final class NodeManagerShim implements InvocationHandler {
                         new Class<?>[]{ContainerManagementProtocol.class}, this),
                 new InetSocketAddress("0.0.0.0", SchedulerService.NM_PORT), conf, new NmSecretManager(), 4);
         server.start();
-        System.out.println("graal-nm : NodeManager émulé de " + this.applicationId + " (pod " + this.slot + ") sur "
+        System.out.println("graal-nm: emulated NodeManager of " + this.applicationId + " (pod " + this.slot + ") on "
                 + this.podIp + ":" + SchedulerService.NM_PORT + ", shuffle " + SHUFFLE_PORT);
         return server;
     }
@@ -655,10 +655,10 @@ public final class NodeManagerShim implements InvocationHandler {
                 Thread.sleep(2000);
             }
         }
-        throw new IOException("enregistrement auprès du pont impossible", last);
+        throw new IOException("registration with the bridge impossible", last);
     }
 
-    /** job.xml de l'application (MapReduce), relu tant que le staging existe : il dit où l'historique sera écrit. */
+    /** job.xml of the application (MapReduce), reread as long as the staging exists: it says where the history will be written. */
     private void preloadJobConf(JsonNode description) {
         if (description == null || !"MAPREDUCE".equalsIgnoreCase(description.path("type").asText(""))) {
             return;
@@ -676,12 +676,12 @@ public final class NodeManagerShim implements InvocationHandler {
                 }
                 this.jobConf = job;
             } catch (Exception e) {
-                System.out.println("graal : job.xml illisible (" + e + ")");
+                System.out.println("graal: unreadable job.xml (" + e + ")");
             }
         }
     }
 
-    /** La boucle du pod : travail confié, attente, fin. Rend le code de sortie du pod. */
+    /** The pod loop: work entrusted, wait, end. Returns the pod exit code. */
     int loop(JsonNode description) throws Exception {
         preloadJobConf(description);
         Server server = startServices();
@@ -697,7 +697,7 @@ public final class NodeManagerShim implements InvocationHandler {
                 lastContact = System.currentTimeMillis();
             } catch (IOException e) {
                 if (System.currentTimeMillis() - lastContact > 300_000) {
-                    System.err.println("graal-nm : pont injoignable depuis 5 min : arrêt (" + e.getMessage() + ")");
+                    System.err.println("graal-nm: bridge unreachable for 5 min: stopping (" + e.getMessage() + ")");
                     break;
                 }
                 Thread.sleep(3000);
@@ -717,7 +717,7 @@ public final class NodeManagerShim implements InvocationHandler {
             }
             Thread.sleep(2000);
         }
-        // l'ApplicationMaster finit seul après finishApplicationMaster ; les autres conteneurs sont arrêtés
+        // the ApplicationMaster ends on its own after finishApplicationMaster; the other containers are stopped
         for (Running r : this.containers.values()) {
             if (r.exitCode == null) {
                 if (r == am) {
@@ -747,14 +747,14 @@ public final class NodeManagerShim implements InvocationHandler {
             counters(description, results);
         }
         String line = GraalApi.JSON.writeValueAsString(results);
-        System.out.println("graal : application " + this.applicationId + " finie en " + finalStatus);
+        System.out.println("graal: application " + this.applicationId + " finished with status " + finalStatus);
         if (line.length() < 60000) {
             System.out.println("GRAAL_RUN_RESULTS " + line);
         }
         return ok ? 0 : 1;
     }
 
-    /** Les compteurs du job, relus dans son historique (fichier .jhist que l'ApplicationMaster écrit sur S3A). */
+    /** The job counters, read back from its history (.jhist file that the ApplicationMaster writes to S3A). */
     private void counters(JsonNode description, ObjectNode results) {
         try {
             if (this.jobConf == null) {
@@ -787,7 +787,7 @@ public final class NodeManagerShim implements InvocationHandler {
                 }
             }
             if (jhist == null) {
-                System.out.println("graal : historique du job introuvable sous " + dir);
+                System.out.println("graal: job history not found under " + dir);
                 return;
             }
             JobHistoryParser.JobInfo info = new JobHistoryParser(hfs, jhist).parse();
@@ -804,11 +804,11 @@ public final class NodeManagerShim implements InvocationHandler {
                 }
             }
         } catch (Exception e) {
-            System.out.println("graal : compteurs illisibles (" + e + ")");
+            System.out.println("graal: unreadable counters (" + e + ")");
         }
     }
 
-    /** Pod principal du run (slot {@code am}) : la description de l'application vient du paramètre du run. */
+    /** Main pod of the run (slot {@code am}): the application description comes from the run parameter. */
     static int runAsApplicationMasterHost(JsonNode description) throws Exception {
         return create(description.path("application_id").asText(env("GRAAL_YARN_APPLICATION_ID", "")), "am")
                 .loop(description);
@@ -820,8 +820,8 @@ public final class NodeManagerShim implements InvocationHandler {
         String key = env("GRAAL_YARN_NM_KEY", "");
         String ip = env("POD_IP", "");
         if (applicationId.isEmpty() || url.isEmpty() || token.isEmpty() || key.isEmpty() || ip.isEmpty()) {
-            throw new IOException("NodeManager émulé : GRAAL_YARN_APPLICATION_ID, GRAAL_YARN_BRIDGE_URL, "
-                    + "GRAAL_YARN_NM_TOKEN, GRAAL_YARN_NM_KEY et POD_IP sont exigés");
+            throw new IOException("Emulated NodeManager: GRAAL_YARN_APPLICATION_ID, GRAAL_YARN_BRIDGE_URL, "
+                    + "GRAAL_YARN_NM_TOKEN, GRAAL_YARN_NM_KEY and POD_IP are required");
         }
         return new NodeManagerShim(applicationId, slot, ip, key.getBytes(StandardCharsets.UTF_8), new Bridge(url, token));
     }
@@ -829,14 +829,14 @@ public final class NodeManagerShim implements InvocationHandler {
     public static void main(String[] args) throws Exception {
         String slot = env("GRAAL_YARN_SLOT", "");
         if (!slot.matches("c[0-9]{1,4}")) {
-            System.err.println("GRAAL_YARN_SLOT invalide : " + slot);
+            System.err.println("invalid GRAAL_YARN_SLOT: " + slot);
             System.exit(2);
         }
         int code;
         try {
             code = create(env("GRAAL_YARN_APPLICATION_ID", ""), slot).loop(null);
         } catch (Exception e) {
-            System.err.println("graal-nm : " + e);
+            System.err.println("graal-nm: " + e);
             code = 1;
         }
         System.exit(code);

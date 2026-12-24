@@ -22,19 +22,19 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La couche de gouvernance du catalogue dans le VRAI contexte (2026-10-19) : routes, droits, contrat.
+ * The catalog governance layer in the REAL context (2026-10-19): routes, permissions, contract.
  *
  * <ul>
- *   <li>gouvernance d'une table et d'une colonne par PATCH : propriétaire, stewards, tags normalisés,
- *       certification dont l'auteur et la date viennent du serveur, termes de glossaire, classification ;
- *       la référence moteur ne se patche pas ; valeurs hors liste refusées (400) ;</li>
- *   <li>glossaire : création, doublon 409, recherche, PATCH, actifs filtrés par couche, suppression ;</li>
- *   <li>recherche : un lecteur d'UNE couche reçoit sa limite pleine de tables lisibles ; facettes ;</li>
- *   <li>synchronisation sans catalogue Iceberg (le harnais n'en a pas) : 501 feature_disabled, état
- *       {@code disabled} ; couche non synchronisée 400 ; sous-ressources d'une table sans moteur 400 ;
- *       usages 501 ;</li>
- *   <li>une lecture n'écrit plus : {@code GET /layers/default} absente → 404, rien créé ;</li>
- *   <li>refus : carole (aucune affectation) 403 partout ; un autre locataire ne voit rien.</li>
+ *   <li>governance of a table and of a column by PATCH: owner, stewards, normalized tags,
+ *       certification whose author and date come from the server, glossary terms, classification;
+ *       the engine reference cannot be patched; off-list values rejected (400);</li>
+ *   <li>glossary: creation, duplicate 409, search, PATCH, assets filtered by layer, deletion;</li>
+ *   <li>search: a reader of ONE layer receives its full limit of readable tables; facets;</li>
+ *   <li>synchronization without an Iceberg catalog (the harness has none): 501 feature_disabled, state
+ *       {@code disabled}; unsynchronized layer 400; sub-resources of a table without engine 400;
+ *       usages 501;</li>
+ *   <li>a read no longer writes: missing {@code GET /layers/default} → 404, nothing created;</li>
+ *   <li>refusals: carole (no assignment) 403 everywhere; another tenant sees nothing.</li>
  * </ul>
  */
 class CatalogGovernanceContextTest extends FullContextTest {
@@ -57,7 +57,7 @@ class CatalogGovernanceContextTest extends FullContextTest {
         return FullContext.userToken(FullContext.REALM_A, "sub-c");
     }
 
-    /** Dora : Catalog Reader sur la couche l1 SEULEMENT. */
+    /** Dora: Catalog Reader on layer l1 ONLY. */
     private static String dora() {
         return FullContext.userToken(FullContext.REALM_A, "sub-gov-dora");
     }
@@ -94,8 +94,8 @@ class CatalogGovernanceContextTest extends FullContextTest {
         FullContext.seedTwoTenants();
         this.suffix = UUID.randomUUID().toString().substring(0, 8);
         FullContext.sql("insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) values "
-                // nom et courriel PROPRES à ce test : « dora » existe déjà (DirectoryReadContextTest, LowCodeGalleryContextTest),
-                // et un conflit sur l'un d'eux faisait sauter l'insertion en silence (mesuré au verify complet de 57408a61 : « Can not find remote user sub-gov-dora », GET /tables en 400)
+                // name and email SPECIFIC to this test: "dora" already exists (DirectoryReadContextTest, LowCodeGalleryContextTest),
+                // and a conflict on one of them silently skipped the insertion (measured on the full verify of 57408a61: "Can not find remote user sub-gov-dora", GET /tables in 400)
                 + "('gov-user-dora', '" + TENANT_A + "', 'sub-gov-dora', 'gov-dora', '***************', 'gov-dora@graal.test', false, now(), now()) "
                 + "on conflict (id) do update set remote_user_id = excluded.remote_user_id, tenant_id = excluded.tenant_id");
         this.l1 = create("/layers", "application/vnd.graal.systems.v1.layer+json",
@@ -124,22 +124,22 @@ class CatalogGovernanceContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("gouvernance d'une table et d'une colonne : propriétaire, tags, certification (auteur et date du serveur), termes, classification")
+    @DisplayName("governance of a table and a column: owner, tags, certification (author and date from the server), terms, classification")
     void governanceByPatch() {
         String db = database(this.l1, "gov-db-" + this.suffix);
         String table = table(this.l1, db, "gov-clients");
         String base = "/layers/" + this.l1 + "/databases/" + db + "/tables/" + table;
         String term = create("/glossary/terms", "application/vnd.graal.systems.v1.glossaryterm+json",
-                "{\"name\":\"gov-Client-" + this.suffix + "\",\"description\":\"une personne qui achète\",\"synonyms\":[\"acheteur\",\" acheteur \"]}");
+                "{\"name\":\"gov-Client-" + this.suffix + "\",\"description\":\"a person who buys\",\"synonyms\":[\"buyer\",\" buyer \"]}");
 
         EntityExchangeResult<String> patched = call(HttpMethod.PATCH, base, alice(), PATCH_JSON, """
                 [{"op":"add","path":"/owner","value":{"type":"group","id":"g-finance"}},
                  {"op":"add","path":"/stewards","value":[{"type":"user","id":"c7-user-a"}]},
                  {"op":"add","path":"/tags","value":["PII"," Gold ","pii"]},
-                 {"op":"add","path":"/certification","value":{"status":"certified","note":"revue","by":"usurpateur","at":"2000-01-01T00:00:00Z"}},
+                 {"op":"add","path":"/certification","value":{"status":"certified","note":"review","by":"usurpateur","at":"2000-01-01T00:00:00Z"}},
                  {"op":"add","path":"/glossary_terms","value":[{"id":"%s"}]},
-                 {"op":"add","path":"/engine","value":{"catalog":"iceberg","namespace":"t_autre","name":"secret"}},
-                 {"op":"add","path":"/qualified_name","value":"iceberg.t_autre.secret"}]""".formatted(term));
+                 {"op":"add","path":"/engine","value":{"catalog":"iceberg","namespace":"t_other","name":"secret"}},
+                 {"op":"add","path":"/qualified_name","value":"iceberg.t_other.secret"}]""".formatted(term));
         assertThat(status(patched)).as(patched.getResponseBody()).isEqualTo(200);
         JsonNode t = body(get(base, alice()));
         assertThat(t.get("owner").get("type").asString()).isEqualTo("group");
@@ -148,70 +148,70 @@ class CatalogGovernanceContextTest extends FullContextTest {
         assertThat(t.get("tags").get(1).asString()).isEqualTo("pii");
         assertThat(t.get("tags").size()).isEqualTo(2);
         assertThat(t.get("certification").get("status").asString()).isEqualTo("certified");
-        assertThat(t.get("certification").get("by").asString()).as("l'auteur vient du jeton").isEqualTo("c7-user-a");
+        assertThat(t.get("certification").get("by").asString()).as("the author comes from the token").isEqualTo("c7-user-a");
         assertThat(t.get("certification").get("at").asString()).doesNotStartWith("2000");
         assertThat(t.get("glossary_terms").get(0).get("name").asString()).isEqualTo("gov-Client-" + this.suffix);
-        assertThat(t.has("engine")).as("la référence moteur ne se patche pas").isFalse();
+        assertThat(t.has("engine")).as("the engine reference cannot be patched").isFalse();
         assertThat(t.has("qualified_name")).isFalse();
         assertThat(t.get("status").asString()).isEqualTo("active");
 
-        // champs refusés : 400 nommé
-        EntityExchangeResult<String> badTag = call(HttpMethod.PATCH, base, alice(), PATCH_JSON, "[{\"op\":\"add\",\"path\":\"/tags\",\"value\":[\"pas un tag !\"]}]");
+        // refused fields: explicit 400
+        EntityExchangeResult<String> badTag = call(HttpMethod.PATCH, base, alice(), PATCH_JSON, "[{\"op\":\"add\",\"path\":\"/tags\",\"value\":[\"not a tag !\"]}]");
         assertThat(status(badTag)).isEqualTo(400);
         assertThat(body(badTag).get("code").asString()).isEqualTo("INVALID_GOVERNANCE");
         assertThat(status(call(HttpMethod.PATCH, base, alice(), PATCH_JSON,
-                "[{\"op\":\"add\",\"path\":\"/glossary_terms\",\"value\":[{\"id\":\"inconnu\"}]}]"))).isEqualTo(400);
+                "[{\"op\":\"add\",\"path\":\"/glossary_terms\",\"value\":[{\"id\":\"unknown\"}]}]"))).isEqualTo(400);
         assertThat(status(call(HttpMethod.PATCH, base, alice(), PATCH_JSON,
                 "[{\"op\":\"add\",\"path\":\"/owner\",\"value\":{\"type\":\"robot\",\"id\":\"x\"}}]"))).isEqualTo(400);
 
-        // une colonne : classification (liste fermée), tags, terme, description
+        // a column: classification (closed list), tags, term, description
         String field = create(base + "/fields", FIELD_JSON, "{\"name\":\"email\",\"technical_name\":\"email\",\"type\":\"string\",\"nullable\":true}");
         EntityExchangeResult<String> classified = call(HttpMethod.PATCH, base + "/fields/" + field, alice(), PATCH_JSON, """
                 [{"op":"add","path":"/classification","value":"PII"},{"op":"add","path":"/tags","value":["contact"]},
-                 {"op":"add","path":"/glossary_terms","value":[{"id":"%s"}]},{"op":"replace","path":"/description","value":"courriel"}]""".formatted(term));
+                 {"op":"add","path":"/glossary_terms","value":[{"id":"%s"}]},{"op":"replace","path":"/description","value":"email"}]""".formatted(term));
         assertThat(status(classified)).as(classified.getResponseBody()).isEqualTo(200);
         JsonNode f = body(get(base + "/fields/" + field, alice()));
         assertThat(f.get("classification").asString()).isEqualTo("pii");
-        assertThat(f.get("description").asString()).isEqualTo("courriel");
+        assertThat(f.get("description").asString()).isEqualTo("email");
         assertThat(f.get("tags").get(0).asString()).isEqualTo("contact");
         EntityExchangeResult<String> badClass = call(HttpMethod.PATCH, base + "/fields/" + field, alice(), PATCH_JSON,
                 "[{\"op\":\"add\",\"path\":\"/classification\",\"value\":\"secret-defense\"}]");
         assertThat(status(badClass)).isEqualTo(400);
 
-        // les actifs du terme : la table et la colonne
+        // the assets of the term: the table and the column
         JsonNode assets = body(get("/glossary/terms/" + term + "/assets", alice()));
         assertThat(assets.findValuesAsString("kind")).containsExactlyInAnyOrder("table", "field");
-        // la recherche trouve la table par son terme et par son tag ; facettes
+        // search finds the table by its term and by its tag; facets
         assertThat(body(get("/tables?search=" + "gov-Client", alice())).findValuesAsString("table")).contains("gov-clients");
         JsonNode facets = body(get("/tables/facets?tag=pii&layer=gov-l1-" + this.suffix, alice()));
         assertThat(facets.get("total").asLong()).isEqualTo(1);
         assertThat(facets.get("facets").get("certification").get(0).get("value").asString()).isEqualTo("certified");
         assertThat(facets.get("facets").get("classification").get(0).get("value").asString()).isEqualTo("pii");
 
-        // carole : aucune lecture, aucune écriture
+        // carole: no read, no write
         assertThat(status(call(HttpMethod.PATCH, base, carole(), PATCH_JSON, "[{\"op\":\"add\",\"path\":\"/tags\",\"value\":[\"x\"]}]"))).isEqualTo(403);
         assertThat(body(get("/tables/facets", carole())).get("total").asLong()).isZero();
     }
 
     @Test
-    @DisplayName("glossaire : création, doublon 409, recherche, PATCH, suppression ; carole 403 ; un autre locataire ne voit rien")
+    @DisplayName("glossary: creation, 409 duplicate, search, PATCH, deletion; carole 403; another tenant sees nothing")
     void glossary() {
-        String name = "gov-Marge-" + this.suffix;
+        String name = "gov-Margin-" + this.suffix;
         String term = create("/glossary/terms", "application/vnd.graal.systems.v1.glossaryterm+json",
                 "{\"name\":\"" + name + "\",\"owner\":{\"type\":\"user\",\"id\":\"c7-user-a\"}}");
         EntityExchangeResult<String> duplicate = call(HttpMethod.POST, "/glossary/terms", alice(), "application/vnd.graal.systems.v1.glossaryterm+json",
                 "{\"name\":\"" + name.toUpperCase() + "\"}");
         assertThat(status(duplicate)).isEqualTo(409);
         assertThat(body(duplicate).get("code").asString()).isEqualTo("GLOSSARY_TERM_ALREADY_EXISTS");
-        JsonNode searched = body(get("/glossary/terms?search=marge-" + this.suffix, alice()));
+        JsonNode searched = body(get("/glossary/terms?search=margin-" + this.suffix, alice()));
         assertThat(searched.size()).isEqualTo(1);
         assertThat(searched.get(0).get("id").asString()).isEqualTo(term);
         assertThat(searched.get(0).get("owner").get("id").asString()).isEqualTo("c7-user-a");
         EntityExchangeResult<String> renamed = call(HttpMethod.PATCH, "/glossary/terms/" + term, alice(), PATCH_JSON,
-                "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"gov-Marge brute-" + this.suffix + "\"},{\"op\":\"replace\",\"path\":\"/id\",\"value\":\"autre\"}]");
+                "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"gov-Margin brute-" + this.suffix + "\"},{\"op\":\"replace\",\"path\":\"/id\",\"value\":\"other\"}]");
         assertThat(status(renamed)).as(renamed.getResponseBody()).isEqualTo(200);
-        assertThat(body(renamed).get("id").asString()).as("l'identifiant ne se patche pas").isEqualTo(term);
-        assertThat(body(get("/glossary/terms/" + term, alice())).get("name").asString()).isEqualTo("gov-Marge brute-" + this.suffix);
+        assertThat(body(renamed).get("id").asString()).as("the identifier cannot be patched").isEqualTo(term);
+        assertThat(body(get("/glossary/terms/" + term, alice())).get("name").asString()).isEqualTo("gov-Margin brute-" + this.suffix);
 
         assertThat(status(get("/glossary/terms", carole()))).isEqualTo(403);
         assertThat(status(get("/glossary/terms/" + term, carole()))).isEqualTo(403);
@@ -222,7 +222,7 @@ class CatalogGovernanceContextTest extends FullContextTest {
         EntityExchangeResult<String> other = this.client.get().uri("/api/v1/glossary/terms/" + term)
                 .header("Authorization", "Bearer " + bob).header("X-Tenant", FullContext.TENANT_B).accept(MediaType.ALL)
                 .exchange().expectBody(String.class).returnResult();
-        assertThat(status(other)).as("un autre locataire").isEqualTo(404);
+        assertThat(status(other)).as("another tenant").isEqualTo(404);
 
         assertThat(status(call(HttpMethod.DELETE, "/glossary/terms/" + term, alice(), null, null))).isEqualTo(202);
         assertThat(status(get("/glossary/terms/" + term, alice()))).isEqualTo(404);
@@ -230,30 +230,30 @@ class CatalogGovernanceContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("recherche : un lecteur d'UNE couche reçoit sa limite pleine de tables lisibles (le droit filtre AVANT la limite)")
+    @DisplayName("search: a reader of ONE layer receives their limit full of readable tables (the permission filters BEFORE the limit)")
     void searchRightsBeforeLimit() {
         String d1 = database(this.l1, "gov-d1-" + this.suffix);
         String d2 = database(this.l2, "gov-d2-" + this.suffix);
         for (int i = 0; i < 3; i++) {
-            table(this.l1, d1, "gov-lisible-" + i);
+            table(this.l1, d1, "gov-readable-" + i);
         }
         for (int i = 0; i < 4; i++) {
-            // créées APRÈS : plus récentes, elles prenaient les places de la limite avant le correctif
+            // created AFTERWARDS: more recent, they took the places of the limit before the fix
             table(this.l2, d2, "gov-cachee-" + i);
         }
         JsonNode found = body(get("/tables?search=gov-&limit=3", dora()));
-        assertThat(found.findValuesAsString("table")).containsExactlyInAnyOrder("gov-lisible-0", "gov-lisible-1", "gov-lisible-2");
+        assertThat(found.findValuesAsString("table")).containsExactlyInAnyOrder("gov-readable-0", "gov-readable-1", "gov-readable-2");
         JsonNode facets = body(get("/tables/facets?search=gov-", dora()));
         assertThat(facets.get("total").asLong()).isEqualTo(3);
         assertThat(facets.get("facets").get("layer").findValuesAsString("value")).containsExactly("gov-l1-" + this.suffix);
-        // alice (tout le locataire) voit les 7
+        // alice (the whole tenant) sees all 7
         assertThat(body(get("/tables/facets?search=gov-", alice())).get("total").asLong()).isGreaterThanOrEqualTo(7);
-        // dora ne lit pas l2
+        // dora does not read l2
         assertThat(status(get("/layers/" + this.l2, dora()))).isEqualTo(403);
     }
 
     @Test
-    @DisplayName("synchronisation et sous-ressources : 501 sans Iceberg, couche non synchronisée 400, table sans moteur 400, usages 501, carole 403")
+    @DisplayName("synchronization and sub-resources: 501 without Iceberg, unsynchronized layer 400, table without an engine 400, usage 501, carole 403")
     void synchronizationAndInsights() {
         EntityExchangeResult<String> sync = call(HttpMethod.POST, "/layers/iceberg/synchronization", alice(), null, null);
         assertThat(status(sync)).as(sync.getResponseBody()).isEqualTo(501);
@@ -266,10 +266,10 @@ class CatalogGovernanceContextTest extends FullContextTest {
         assertThat(body(notSynced).get("code").asString()).isEqualTo("LAYER_NOT_SYNCHRONIZED");
         assertThat(status(call(HttpMethod.POST, "/layers/" + this.l1 + "/synchronization", carole(), null, null))).isEqualTo(403);
         assertThat(status(call(HttpMethod.POST, "/layers/iceberg/synchronization", carole(), null, null))).isEqualTo(403);
-        assertThat(status(call(HttpMethod.POST, "/layers/inexistante-" + this.suffix + "/synchronization", alice(), null, null))).isEqualTo(404);
+        assertThat(status(call(HttpMethod.POST, "/layers/missing-" + this.suffix + "/synchronization", alice(), null, null))).isEqualTo(404);
 
         String db = database(this.l1, "gov-di-" + this.suffix);
-        String table = table(this.l1, db, "gov-manuelle");
+        String table = table(this.l1, db, "gov-manual");
         String base = "/layers/" + this.l1 + "/databases/" + db + "/tables/" + table;
         for (String sub : new String[]{"/snapshots", "/statistics", "/preview?limit=5"}) {
             EntityExchangeResult<String> r = get(base + sub, alice());
@@ -281,11 +281,11 @@ class CatalogGovernanceContextTest extends FullContextTest {
         EntityExchangeResult<String> usage = get(base + "/usage", alice());
         assertThat(status(usage)).isEqualTo(501);
         assertThat(status(get(base + "/usage", carole()))).isEqualTo(403);
-        assertThat(status(get("/layers/" + this.l1 + "/databases/" + db + "/tables/absente/snapshots", alice()))).isEqualTo(404);
+        assertThat(status(get("/layers/" + this.l1 + "/databases/" + db + "/tables/absent/snapshots", alice()))).isEqualTo(404);
     }
 
     @Test
-    @DisplayName("noms réservés : un utilisateur ne crée pas la couche iceberg ni lineage (400 LAYER_NAME_RESERVED, rien créé) ; carole 403 d'abord")
+    @DisplayName("reserved names: a user does not create the iceberg or lineage layer (400 LAYER_NAME_RESERVED, nothing created); carole 403 first")
     void reservedLayerNames() {
         for (String reserved : new String[]{"iceberg", "lineage", "Iceberg"}) {
             String before = FullContext.queryString("select count(*)::text from s_meta.layer where tenant_id = '" + TENANT_A
@@ -302,7 +302,7 @@ class CatalogGovernanceContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("une lecture n'écrit plus : GET /layers/default absente → 404, et aucune couche créée")
+    @DisplayName("a read no longer writes: GET /layers/default absent → 404, and no layer created")
     void readsDoNotWrite() {
         String before = FullContext.queryString("select count(*)::text from s_meta.layer where tenant_id = '" + TENANT_A + "' and technical_name = 'default'");
         if ("0".equals(before)) {

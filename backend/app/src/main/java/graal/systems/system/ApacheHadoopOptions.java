@@ -12,7 +12,7 @@ package graal.systems.system;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Un {@code hadoop jar} en local (registre §0) : image {@code hadoop}, {@code mapreduce.framework.name=local}. */
+/** A local {@code hadoop jar} (register §0): image {@code hadoop}, {@code mapreduce.framework.name=local}. */
 @Getter
 @Setter
 public class ApacheHadoopOptions extends JvmOptions {

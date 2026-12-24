@@ -27,21 +27,22 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code Range: bytes=…} sur le téléchargement d'un objet de bucket ({@code downloadFile}) et d'une bibliothèque
- * ({@code downloadLibrary}), dans le VRAI {@code graal-api}, contre un VRAI MinIO derrière un relais qui compte
- * les octets sortis du stockage (2026-10-30, aperçu des gros Parquet de la console). Prouve : 206 +
- * {@code Content-Range} + {@code Accept-Ranges} ; 416 + {@code bytes *}{@code /taille} ; sans {@code Range}, la
- * réponse d'avant ; mêmes droits (sans {@code /bucket/read}, ni objet ni plage) ; et que seule la plage sort de S3.
+ * {@code Range: bytes=…} on the download of a bucket object ({@code downloadFile}) and of a library
+ * ({@code downloadLibrary}), in the REAL {@code graal-api}, against a REAL MinIO behind a relay that counts
+ * the bytes leaving storage (2026-10-30, preview of large Parquet files in the console). Proves: 206 +
+ * {@code Content-Range} + {@code Accept-Ranges}; 416 + {@code bytes *}{@code /size}; without {@code Range},
+ * the previous response; same permissions (without {@code /bucket/read}, neither object nor range); and that
+ * only the range leaves S3.
  *
- * <p>Locataire jetable {@value #TENANT} (son stockage de bibliothèques est ce MinIO) : le locataire A du harnais
- * doit rester SANS stockage ({@link TenantStorageNotConfiguredContextTest}).</p>
+ * <p>Throwaway tenant {@value #TENANT} (its library storage is this MinIO): the harness tenant A
+ * must stay WITHOUT storage ({@link TenantStorageNotConfiguredContextTest}).</p>
  */
 @org.testcontainers.junit.jupiter.Testcontainers(disabledWithoutDocker = true)
 class RangeDownloadContextTest extends FullContextTest {
 
-    static final String TENANT = "rg-locataire";
+    static final String TENANT = "rg-tenant";
     static final String REALM = "rg-realm";
-    static final String BUCKET = "rg-donnees";
+    static final String BUCKET = "rg-data";
     static final String LIBRARIES = "rg-bibliotheques";
     static final String DATALAKE = "rg-lac";
     static final int SIZE = 6 * 1024 * 1024;
@@ -54,7 +55,7 @@ class RangeDownloadContextTest extends FullContextTest {
     static String libraryId;
     static String bucketId;
 
-    /** Après le démarrage du contexte (migrations jouées), une fois pour la classe. */
+    /** After the context starts (migrations run), once for the class. */
     @BeforeEach
     void seed() {
         if (s3 != null) {
@@ -66,10 +67,10 @@ class RangeDownloadContextTest extends FullContextTest {
         s3.createBucket(DATALAKE);
         content = new byte[SIZE];
         new Random(7).nextBytes(content);
-        s3.put(BUCKET, "raw/gros.parquet", content, "application/octet-stream", "gros.parquet");
+        s3.put(BUCKET, "raw/large.parquet", content, "application/octet-stream", "large.parquet");
         libraryId = UUID.randomUUID().toString();
-        s3.put(LIBRARIES, libraryId, content, "application/octet-stream", "outils.parquet");
-        s3.put(DATALAKE, "exports/gros.parquet", content, "application/octet-stream", "gros.parquet");
+        s3.put(LIBRARIES, libraryId, content, "application/octet-stream", "tools.parquet");
+        s3.put(DATALAKE, "exports/large.parquet", content, "application/octet-stream", "large.parquet");
 
         String metadata = "{"
                 + "\"libraries-blob-storage-type\":\"s3\","
@@ -79,7 +80,7 @@ class RangeDownloadContextTest extends FullContextTest {
                 + "\"libraries-blob-storage-region\":\"" + CountingMinio.REGION + "\","
                 + "\"libraries-blob-storage-endpoint\":\"" + s3.endpoint() + "\","
                 + "\"libraries-blob-storage-path-style-access\":\"true\","
-                // 2026-10-31 : le lac du locataire (/data?download), sur le même MinIO compteur.
+                // 2026-10-31: the tenant lake (/data?download), on the same counting MinIO.
                 + "\"datalake-blob-storage-type\":\"s3\","
                 + "\"datalake-blob-storage-bucket\":\"" + DATALAKE + "\","
                 + "\"datalake-blob-storage-access-id\":\"" + CountingMinio.ACCESS_KEY + "\","
@@ -89,11 +90,11 @@ class RangeDownloadContextTest extends FullContextTest {
                 + "\"datalake-blob-storage-path-style-access\":\"true\"}";
         FullContext.sql(
                 "insert into s_tenant.tenant(id, type, name, realm, sku, email, description, metadata, created, updated) values "
-                        + "('" + TENANT + "', 'standard', 'Locataire Range', '" + REALM + "', 'free', 'rg@graal.test', 'Range', '"
+                        + "('" + TENANT + "', 'standard', 'Tenant Range', '" + REALM + "', 'free', 'rg@graal.test', 'Range', '"
                         + metadata + "', now(), now()) on conflict do nothing",
                 "insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) values "
                         + "('rg-user-admin', '" + TENANT + "', 'sub-rg-admin', 'rg-admin', '***************', 'rg-admin@graal.test', false, now(), now()), "
-                        // Sans aucune affectation : ne lit pas le bucket.
+                        // Without any assignment: does not read the bucket.
                         + "('rg-user-nobody', '" + TENANT + "', 'sub-rg-nobody', 'rg-nobody', '***************', 'rg-nobody@graal.test', false, now(), now()) "
                         + "on conflict do nothing",
                 "insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
@@ -114,14 +115,14 @@ class RangeDownloadContextTest extends FullContextTest {
         return "Bearer " + FullContext.userToken(REALM, "sub-rg-admin");
     }
 
-    /** Le bucket S3 « externe » déclaré par l'API (ses clés deviennent deux secrets du locataire). */
+    /** The "external" S3 bucket declared through the API (its keys become two tenant secrets). */
     private String bucket() {
         if (bucketId != null) {
             return bucketId;
         }
         EntityExchangeResult<String> created = this.client.post().uri("/api/v1/buckets").accept(BUCKET_MEDIA).contentType(BUCKET_MEDIA)
                 .header("X-Tenant", TENANT).header("Authorization", admin())
-                .bodyValue("{\"name\":\"rg-donnees\",\"uri\":{\"type\":\"s3\",\"path\":\"s3://" + BUCKET + "\",\"endpoint\":\""
+                .bodyValue("{\"name\":\"rg-data\",\"uri\":{\"type\":\"s3\",\"path\":\"s3://" + BUCKET + "\",\"endpoint\":\""
                         + s3.endpoint() + "\",\"region\":\"" + CountingMinio.REGION + "\",\"access_key\":\"" + CountingMinio.ACCESS_KEY
                         + "\",\"secret_key\":\"" + CountingMinio.SECRET_KEY + "\"}}")
                 .exchange().expectBody(String.class).returnResult();
@@ -132,14 +133,14 @@ class RangeDownloadContextTest extends FullContextTest {
         return bucketId;
     }
 
-    /** L'objet ENTIER (6 Mio) dépasse les 256 Kio que le client de test met en mémoire par défaut. */
+    /** The WHOLE object (6 MiB) exceeds the 256 KiB that the test client buffers by default. */
     private org.springframework.test.web.reactive.server.WebTestClient large() {
         return this.client.mutate().codecs(c -> c.defaultCodecs().maxInMemorySize(16 * 1024 * 1024)).build();
     }
 
     private EntityExchangeResult<byte[]> object(String authorization, String range) {
         s3.reset();
-        return large().get().uri("/api/v1/buckets/" + bucket() + "/data?download&path=raw/gros.parquet")
+        return large().get().uri("/api/v1/buckets/" + bucket() + "/data?download&path=raw/large.parquet")
                 .accept(MediaType.APPLICATION_OCTET_STREAM)
                 .header("X-Tenant", TENANT).header("Authorization", authorization)
                 .headers(h -> {
@@ -164,7 +165,7 @@ class RangeDownloadContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("objet d'un bucket, bytes=-65536 : 206, Content-Range, et ~64 Kio seulement sortis de S3 (objet de 6 Mio)")
+    @DisplayName("object of a bucket, bytes=-65536: 206, Content-Range, and only ~64 KiB out of S3 (6 MiB object)")
     void aBucketObjectTail() {
         EntityExchangeResult<byte[]> r = object(admin(), "bytes=-65536");
 
@@ -172,13 +173,13 @@ class RangeDownloadContextTest extends FullContextTest {
         assertThat(r.getResponseHeaders().getFirst(HttpHeaders.CONTENT_RANGE)).isEqualTo("bytes " + (SIZE - 65536) + "-" + (SIZE - 1) + "/" + SIZE);
         assertThat(r.getResponseHeaders().getFirst(HttpHeaders.ACCEPT_RANGES)).isEqualTo("bytes");
         assertThat(r.getResponseHeaders().getContentLength()).isEqualTo(65536);
-        assertThat(r.getResponseHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION)).contains("raw/gros.parquet");
+        assertThat(r.getResponseHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION)).contains("raw/large.parquet");
         assertThat(r.getResponseBody()).isEqualTo(Arrays.copyOfRange(content, SIZE - 65536, SIZE));
-        assertThat(s3.bytesFromStorage()).as("octets sortis de S3").isGreaterThanOrEqualTo(65536).isLessThan(65536 + HEADERS);
+        assertThat(s3.bytesFromStorage()).as("bytes out of S3").isGreaterThanOrEqualTo(65536).isLessThan(65536 + HEADERS);
     }
 
     @Test
-    @DisplayName("objet d'un bucket, bytes=a-b puis hors de l'objet : 206 exact, puis 416 « bytes */taille »")
+    @DisplayName("object of a bucket, bytes=a-b then outside the object: exact 206, then 416 “bytes */size”")
     void aBucketObjectMiddleAndBeyond() {
         EntityExchangeResult<byte[]> middle = object(admin(), "bytes=4-1027");
         assertThat(middle.getStatus().value()).isEqualTo(206);
@@ -193,7 +194,7 @@ class RangeDownloadContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("sans Range, ou une plage à ignorer : 200, l'objet entier, comme avant (+ Accept-Ranges: bytes)")
+    @DisplayName("without Range, or a range to ignore: 200, the whole object, as before (+ Accept-Ranges: bytes)")
     void withoutRangeNothingChanges() {
         for (String range : new String[]{null, "bytes=0-1,4-5", "items=0-9"}) {
             EntityExchangeResult<byte[]> r = object(admin(), range);
@@ -206,7 +207,7 @@ class RangeDownloadContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("mêmes droits : sans /bucket/read, une plage n'ouvre rien, et rien ne sort de S3")
+    @DisplayName("same permissions: without /bucket/read, a range opens nothing, and nothing comes out of S3")
     void aRangeOpensNothing() {
         bucket();
         EntityExchangeResult<byte[]> r = object("Bearer " + FullContext.userToken(REALM, "sub-rg-nobody"), "bytes=-1024");
@@ -216,7 +217,7 @@ class RangeDownloadContextTest extends FullContextTest {
 
     private EntityExchangeResult<byte[]> datalake(String range) {
         s3.reset();
-        return large().get().uri("/api/v1/data?download&path=exports/gros.parquet")
+        return large().get().uri("/api/v1/data?download&path=exports/large.parquet")
                 .accept(MediaType.APPLICATION_OCTET_STREAM)
                 .header("X-Tenant", TENANT).header("Authorization", admin())
                 .headers(h -> {
@@ -228,16 +229,16 @@ class RangeDownloadContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("2026-10-31, lac du locataire (/data?download) : bytes=-65536 → 206 et ~64 Kio sortis de S3 ; a-b exact ; hors du fichier → 416 ; sans Range → 200 entier + Accept-Ranges")
+    @DisplayName("2026-10-31, the tenant's lake (/data?download): bytes=-65536 → 206 and ~64 KiB out of S3; exact a-b; outside the file → 416; without Range → whole 200 + Accept-Ranges")
     void aDatalakeFile() {
         EntityExchangeResult<byte[]> tail = datalake("bytes=-65536");
         assertThat(tail.getStatus().value()).as(new String(tail.getResponseBody() == null ? new byte[0] : tail.getResponseBody())).isEqualTo(206);
         assertThat(tail.getResponseHeaders().getFirst(HttpHeaders.CONTENT_RANGE)).isEqualTo("bytes " + (SIZE - 65536) + "-" + (SIZE - 1) + "/" + SIZE);
         assertThat(tail.getResponseHeaders().getFirst(HttpHeaders.ACCEPT_RANGES)).isEqualTo("bytes");
         assertThat(tail.getResponseHeaders().getContentLength()).isEqualTo(65536);
-        assertThat(tail.getResponseHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION)).contains("exports/gros.parquet");
+        assertThat(tail.getResponseHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION)).contains("exports/large.parquet");
         assertThat(tail.getResponseBody()).isEqualTo(Arrays.copyOfRange(content, SIZE - 65536, SIZE));
-        assertThat(s3.bytesFromStorage()).as("octets sortis de S3").isGreaterThanOrEqualTo(65536).isLessThan(65536 + HEADERS);
+        assertThat(s3.bytesFromStorage()).as("bytes out of S3").isGreaterThanOrEqualTo(65536).isLessThan(65536 + HEADERS);
 
         EntityExchangeResult<byte[]> middle = datalake("bytes=4-1027");
         assertThat(middle.getStatus().value()).isEqualTo(206);
@@ -257,12 +258,12 @@ class RangeDownloadContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("bibliothèque : bytes=-1024 → 206 (nom déposé dans Content-Disposition), ~1 Kio sorti de S3 ; sans Range → 200 entier")
+    @DisplayName("library: bytes=-1024 → 206 (uploaded name in Content-Disposition), ~1 KiB out of S3; without Range → whole 200")
     void aLibrary() {
         EntityExchangeResult<byte[]> tail = library("bytes=-1024");
         assertThat(tail.getStatus().value()).isEqualTo(206);
         assertThat(tail.getResponseHeaders().getFirst(HttpHeaders.CONTENT_RANGE)).isEqualTo("bytes " + (SIZE - 1024) + "-" + (SIZE - 1) + "/" + SIZE);
-        assertThat(tail.getResponseHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION)).contains("outils.parquet");
+        assertThat(tail.getResponseHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION)).contains("tools.parquet");
         assertThat(tail.getResponseBody()).isEqualTo(Arrays.copyOfRange(content, SIZE - 1024, SIZE));
         assertThat(s3.bytesFromStorage()).isLessThan(1024 + HEADERS);
 

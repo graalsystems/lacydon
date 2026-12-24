@@ -21,18 +21,20 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Le modèle d'un run {@code dlt} (ADR 0110) pour {@code dlt.run.sh.ftl} et l'init-container {@code git-clone} de
- * {@code job.yaml.ftl}. Calculé par la MÊME méthode en production ({@code KubernetesJobSchedulerAdapter.preDlt}) et dans
- * les tests ({@code TemplateModels}).
+ * The model of a {@code dlt} run (ADR 0110) for {@code dlt.run.sh.ftl} and the {@code git-clone} init
+ * container of {@code job.yaml.ftl}. Computed by the SAME method in production ({@code
+ * KubernetesJobSchedulerAdapter.preDlt}) and in tests ({@code TemplateModels}).
  *
  * <ul>
- *   <li>{@code gitUrl}, {@code gitRevision}, {@code gitUsername} : le dépôt (URL https sans identifiant, validée par
- *       {@code DltPrograms}) ; le mot de passe n'est JAMAIS dans le modèle — {@code gitPassword} dit seulement qu'il
- *       arrive par le Secret du run, dans le seul init-container ;</li>
- *   <li>{@code gitImage} : l'image de la PLATEFORME ({@code graal.runtime.images.dlt}), même si le job pose un
- *       {@code docker_image} : le conteneur qui tient le mot de passe est toujours celui de graal ;</li>
- *   <li>{@code projectDir}, {@code pythonPath}, {@code module} ou {@code file}, {@code arguments} (paramètres des
- *       options, puis du job, puis du run), {@code pipelineName}.</li>
+ *   <li>{@code gitUrl}, {@code gitRevision}, {@code gitUsername}: the repository (https URL without
+ *   credentials, validated by
+ *       {@code DltPrograms}); the password is NEVER in the model — {@code gitPassword} only says that it
+ *       arrives through the run's Secret, in the init container alone;</li>
+ *   <li>{@code gitImage}: the PLATFORM's image ({@code graal.runtime.images.dlt}), even if the job sets a
+ *       {@code docker_image}: the container that holds the password is always graal's;</li>
+ *   <li>{@code projectDir}, {@code pythonPath}, {@code module} or {@code file}, {@code arguments} (parameters
+ *   of the
+ *       options, then of the job, then of the run), {@code pipelineName}.</li>
  * </ul>
  */
 final class DltRunModel {

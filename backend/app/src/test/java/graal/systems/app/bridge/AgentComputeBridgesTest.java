@@ -53,8 +53,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Le pont des garde-fous de calcul : seuls les jetons machine sont jugés, avec ce que le run demande vraiment (type
- * choisi au lancement compris) ; le refus de {@code ai} devient un 403/429 nommé de l'API ; gouvernance coupée = comme avant.
+ * The bridge of the compute guardrails: only machine tokens are assessed, with what the run really requests
+ * (type chosen at launch included); the refusal from {@code ai} becomes an explicit 403/429 of the API;
+ * governance disabled = as before.
  */
 class AgentComputeBridgesTest {
 
@@ -92,7 +93,7 @@ class AgentComputeBridgesTest {
     }
 
     @Test
-    @DisplayName("un jeton machine est jugé avec le job réel : principal, projet, type de job, types d'instance, échéance")
+    @DisplayName("a machine token is judged with the real job: principal, project, job type, instance types, deadline")
     void aMachineTokenIsJudgedWithTheRealRun() {
         when(this.port.authorize(any())).thenReturn(Mono.just(new RunLaunchVerdict(600L)));
         StepVerifier.create(check(caller(AuthenticationType.CLIENT, "agent-1"), job(), new JobRun())).expectNext(600L).verifyComplete();
@@ -107,7 +108,7 @@ class AgentComputeBridgesTest {
     }
 
     @Test
-    @DisplayName("le type d'instance choisi au lancement et les pods d'un Spark distribué sont jugés, pas seulement celui du job stocké")
+    @DisplayName("the instance type chosen at launch and the pods of a distributed Spark are judged, not only that of the stored job")
     void everyPodIsJudged() {
         Job spark = job();
         SparkOptions options = new SparkOptions();
@@ -119,7 +120,7 @@ class AgentComputeBridgesTest {
     }
 
     @Test
-    @DisplayName("un Ray réparti est jugé sur TOUS ses pods (tête + workers, à la taille des workers) : prix x nombre de pods ; en local, un seul")
+    @DisplayName("a distributed Ray is judged on ALL its pods (head + workers, at the workers' size): price x number of pods; in local mode, a single one")
     void aDistributedRayIsJudgedOnEveryPod() {
         Job ray = job();
         RayOptions options = new RayOptions();
@@ -133,7 +134,7 @@ class AgentComputeBridgesTest {
     }
 
     @Test
-    @DisplayName("un utilisateur, ou une requête sans authentification, ne sont pas jugés : comme avant")
+    @DisplayName("a user, or a request without authentication, are not judged: as before")
     void othersAreNotJudged() {
         StepVerifier.create(check(caller(AuthenticationType.USER, "alice"), job(), new JobRun())).verifyComplete();
         StepVerifier.create(this.bridge.check(this.tenant, job(), new JobRun())).verifyComplete();
@@ -141,7 +142,7 @@ class AgentComputeBridgesTest {
     }
 
     @Test
-    @DisplayName("403 de ai → ForbiddenException (403), 429 → TooManyRequestsException avec son Retry-After, code et message conservés")
+    @DisplayName("403 from ai → ForbiddenException (403), 429 → TooManyRequestsException with its Retry-After, code and message kept")
     void refusalsKeepTheirCodeAndStatus() {
         when(this.port.authorize(any())).thenReturn(Mono.error(AiException.forbidden("AGENT_RUN_COST_EXCEEDED", "caps a run at 1 EUR")));
         StepVerifier.create(check(caller(AuthenticationType.CLIENT, "agent-1"), job(), new JobRun()))
@@ -157,7 +158,7 @@ class AgentComputeBridgesTest {
     }
 
     @Test
-    @DisplayName("gouvernance coupée par son drapeau : le lancement passe comme avant")
+    @DisplayName("governance disabled by its flag: the launch goes through as before")
     void disabledGovernanceChangesNothing() {
         when(this.port.authorize(any())).thenReturn(Mono.error(new FeatureDisabledException("agents")));
         StepVerifier.create(check(caller(AuthenticationType.CLIENT, "agent-1"), job(), new JobRun())).verifyComplete();
@@ -173,9 +174,10 @@ class AgentComputeBridgesTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    @DisplayName("GET /instance-types publie la grille du garde-fou lui-même : prix mensuel INSTANCE ÷ 43 200, hors autres produits, sans prix = absent")
+    @DisplayName("GET /instance-types publishes the price list of the guardrail itself: monthly INSTANCE price ÷ 43,200, excluding other products, no price = absent")
     void theCataloguePriceIsTheGuardOne() {
-        // Le vrai chemin : pont system -> port ai (AgentComputeManager) -> pont ai -> grille billing. Aucun second calcul.
+        // The real path: system bridge -> ai port (AgentComputeManager) -> ai bridge -> billing price list. No second
+        //     computation.
         PriceManagerInputPort grid = mock(PriceManagerInputPort.class);
         when(grid.findPrices(any())).thenReturn(Flux.just(price(ProductType.INSTANCE, "small", "432"),
                 price(ProductType.EGRESS, "small", "999"), price(ProductType.INSTANCE, "gpu", "4320")));
@@ -197,7 +199,7 @@ class AgentComputeBridgesTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    @DisplayName("sans le port de ai : aucun prix publié, le catalogue se rend comme avant")
+    @DisplayName("without the ai port: no price published, the catalog is returned as before")
     void noGuardNoPrice() {
         ObjectProvider<AgentComputeInputPort> none = mock(ObjectProvider.class);
         AgentComputeBridges bridges = new AgentComputeBridges(none, mock(ObjectProvider.class), mock(ObjectProvider.class));

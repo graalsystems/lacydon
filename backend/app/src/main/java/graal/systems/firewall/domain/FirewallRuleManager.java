@@ -36,9 +36,9 @@ public class FirewallRuleManager implements FirewallRuleManagerInputPort {
 
     @Override
     public Flux<FirewallRule> findFirewallRules(Tenant tenant) {
-        // Lecture réservée à /tenant/admin (2026-10-05, ReadsRequireAPermissionTest) : un membre SANS affectation
-        // lisait les règles de pare-feu du locataire.
-        // Les gestionnaires de jobs, flux et entrepôts les lisent par le pont (InternalCall, plateforme) : accordé.
+        // Reading reserved to /tenant/admin (2026-10-05, ReadsRequireAPermissionTest): a member with NO assignment
+        // could read the tenant's firewall rules.
+        // The job, stream and warehouse managers read them through the bridge (InternalCall, platform): granted.
         return asTenantAdministrator(tenant, Mono.defer(() -> this.firewallRuleRepositoryAdapter.findFirewallRules(tenant).collectList())).flatMapMany(Flux::fromIterable);
     }
 
@@ -50,9 +50,9 @@ public class FirewallRuleManager implements FirewallRuleManagerInputPort {
     @Override
     public Mono<FirewallRule> createFirewallRule(Tenant tenant, FirewallRule rule) {
         return asTenantAdministrator(tenant, Mono.defer(() -> {
-            // Validée APRÈS le droit (RightBeforeValidationTest) : un 400 ne dit rien à qui n'a pas /tenant/admin.
+            // Validated AFTER the permission check (RightBeforeValidationTest): a 400 tells nothing without /tenant/admin.
             FirewallRuleValidation.validate(rule);
-            // `description` est NOT NULL en base et facultative au contrat (et au formulaire de la console).
+            // `description` is NOT NULL in the database and optional in the contract (and in the console form).
             if (rule.getDescription() == null) {
                 rule.setDescription("");
             }
@@ -80,11 +80,11 @@ public class FirewallRuleManager implements FirewallRuleManagerInputPort {
     @Override
     public Mono<FirewallRule> updateFirewallRule(Tenant tenant, FirewallRule oldFirewallRule, FirewallRule newFirewallRule) {
         return asTenantAdministrator(tenant, Mono.defer(() -> {
-            // La règle PATCHÉE est validée comme une création (FirewallRuleValidation : sens, protocole,
-            // ports et plages, adresse ou bloc CIDR du côté externe, nom ou CIDR du côté plateforme).
+            // The PATCHED rule is validated like a creation (FirewallRuleValidation: direction, protocol,
+            // ports and ranges, address or CIDR block on the external side, name or CIDR on the platform side).
             FirewallRuleValidation.validate(newFirewallRule);
-            // Un PATCH ne change ni l'identité ni la date de création de la règle : `replace /id`
-            // aurait réécrit une AUTRE règle du locataire (l'écriture est par id).
+            // A PATCH changes neither the identity nor the creation date of the rule: `replace /id`
+            // would have rewritten ANOTHER rule of the tenant (the write is by id).
             newFirewallRule.setId(oldFirewallRule.getId());
             newFirewallRule.setCreated(oldFirewallRule.getCreated());
             if (newFirewallRule.getDescription() == null) {
@@ -96,8 +96,10 @@ public class FirewallRuleManager implements FirewallRuleManagerInputPort {
     }
 
     /**
-     * Balayage des écritures (2026-10-03) : AUCUN contrôle de droit — tout utilisateur du locataire, même
-     * sans affectation, créait, modifiait et supprimait les règles de pare-feu du locataire. Désormais {@code /tenant/admin} sur le locataire (le Tenant Administrator).
+     * Sweep of the writes (2026-10-03): NO permission check — any user of the tenant, even
+     * without an assignment, created, changed and deleted the tenant's firewall rules. Now {@code /tenant/admin} on
+     * the
+     * tenant (the Tenant Administrator).
      */
     private <T> Mono<T> asTenantAdministrator(Tenant tenant, Mono<T> work) {
         return this.rbacService.doIfPermission(tenant, graal.systems.security.rbac.CommonActions.TENANT, tenant.getId(),

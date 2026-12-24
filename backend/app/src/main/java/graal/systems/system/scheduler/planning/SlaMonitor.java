@@ -48,17 +48,17 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Le suivi de service (lot L5, 2026-10-21, ADR 0083 §5) : toutes les {@code interval}, la réplique LEADER
- * évalue l'engagement ({@code sla}) de chaque job et workflow qui en déclare un ({@link SlaRules}) et
- * notifie sur {@code notifications.on_alert} — mail, webhook, Event Hub ou Teams.
+ * Service level monitoring (lot L5, 2026-10-21, ADR 0083 §5): every {@code interval}, the LEADER replica
+ * evaluates the commitment ({@code sla}) of each job and workflow that declares one ({@link SlaRules}) and
+ * notifies on {@code notifications.on_alert} — mail, webhook, Event Hub or Teams.
  *
- * <p><b>Dé-duplication.</b> Une alerte ouverte vit dans {@code s_system.sla_alert}, une ligne par
- * (locataire, cible, type) : elle n'est notifiée qu'à son OUVERTURE (insertion gagnée, donc une seule fois
- * même avec deux répliques), puis se tait tant que la condition tient. Quand la condition cesse, la ligne est
- * fermée et un évènement {@code sla.recovered} part — la reprise.</p>
+ * <p><b>De-duplication.</b> An open alert lives in {@code s_system.sla_alert}, one row per
+ * (tenant, target, type): it is notified only when it is OPENED (insert won, so only once
+ * even with two replicas), then stays quiet as long as the condition holds. When the condition ceases, the row
+ * is closed and an {@code sla.recovered} event is sent — the recovery.</p>
  *
- * <p>{@code graal.system.sla.interval} (1 min par défaut, {@code 0} coupe) ;
- * {@code graal.system.sla.window-days} (30) borne l'historique lu pour le p95.</p>
+ * <p>{@code graal.system.sla.interval} (1 min by default, {@code 0} turns it off);
+ * {@code graal.system.sla.window-days} (30) bounds the history read for the p95.</p>
  */
 @Slf4j
 @Service
@@ -109,7 +109,7 @@ public class SlaMonitor implements SmartLifecycle {
         return this.interval != null && !this.interval.isZero() && !this.interval.isNegative();
     }
 
-    /** Un balayage à l'heure {@code now} : le nombre d'alertes notifiées (ouvertures et reprises). */
+    /** A sweep at time {@code now}: the number of alerts notified (openings and recoveries). */
     Mono<Long> sweep(Instant now) {
         if (!enabled() || !this.leadership.isLeader()) {
             return Mono.just(0L);
@@ -117,7 +117,7 @@ public class SlaMonitor implements SmartLifecycle {
         return this.slas.findTargetsWithSla()
                 .concatMap(target -> SystemAuthentications.runAsSystem(evaluate(target, now), target.tenantId(), this.issuers)
                         .onErrorResume(e -> {
-                            log.warn("suivi de service {} {} ({}) : évaluation impossible : {}", target.kind(), target.id(), target.tenantId(), e.toString());
+                            log.warn("service monitoring {} {} ({}): evaluation impossible: {}", target.kind(), target.id(), target.tenantId(), e.toString());
                             return Mono.just(0L);
                         }))
                 .reduce(0L, Long::sum);
@@ -142,7 +142,7 @@ public class SlaMonitor implements SmartLifecycle {
                                         .concatMap(type -> this.slas.closeAlert(target.tenantId(), target.kind(), target.id(), type)
                                                 .filter(Boolean::booleanValue)
                                                 .flatMap(closed -> notify(tenant, target, subject, SlaRules.RECOVERED,
-                                                        "fin de l'alerte « " + type + " »", now))))
+                                                        "end of alert '" + type + "'", now))))
                                 .count();
                     });
         }));
@@ -169,7 +169,7 @@ public class SlaMonitor implements SmartLifecycle {
         }
         Map<String, Object> payload = AlertPayload.sla(tenant, target.kind() == Kind.JOB ? "job" : "workflow", subject.projectId(),
                 target.id(), subject.name(), type, detail, now, this.console);
-        // Les canaux font du réseau bloquant : hors de la boucle d'événements.
+        // The channels do blocking network I/O: off the event loop.
         return Mono.fromRunnable(() -> this.notifier.onAlert(to, tenant, payload))
                 .subscribeOn(Schedulers.boundedElastic())
                 .thenReturn(1L);
@@ -178,15 +178,15 @@ public class SlaMonitor implements SmartLifecycle {
     @Override
     public void start() {
         if (!enabled()) {
-            log.info("suivi de service : coupé (graal.system.sla.interval=0)");
+            log.info("service monitoring: disabled (graal.system.sla.interval=0)");
             return;
         }
-        log.info("suivi de service : balayage toutes les {} (leader seulement), fenêtre {} j", this.interval, this.windowDays);
+        log.info("service monitoring: sweep every {} (leader only), window {} d", this.interval, this.windowDays);
         this.loop = Flux.interval(this.interval, this.interval, Schedulers.boundedElastic())
                 .onBackpressureDrop()
                 .concatMap(t -> sweep(this.instantFactory.now())
                         .onErrorResume(e -> {
-                            log.error("suivi de service : balayage en échec", e);
+                            log.error("service monitoring: sweep failed", e);
                             return Mono.empty();
                         }), 1)
                 .subscribe();

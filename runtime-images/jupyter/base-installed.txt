@@ -1,12 +1,12 @@
-# Distributions Python du SOCLE de l'image jupyter (quay.io/jupyter/scipy-notebook:2026-11-02
-# @sha256:a8dd44932e91…, amd64) : 232 noms, versions exactes. Relevé le 2026-11-07 par
-# importlib.metadata dans l'image au digest du FROM (Python 3.13.18, Ubuntu 26.04).
-# python-dateutil (4.0.0 dans ce socle) est RETIRÉ du relevé : botocore exige < 3, requirements.in
-# le ramène en 2.9.0.post0 (231 noms restants).
-# Ce socle livre déjà certifi 2026.10.23, pillow 13.0.0, Brotli 1.2.1 et py-rattler 0.28.1 :
-# ils ne sont plus retirés du relevé (celui du 2026-10-22 retirait certifi, pillow et pip).
-# Sert de CONTRAINTES (-c) à la compilation de requirements.lock : les ajouts de l'image ne
-# remplacent jamais un paquet du socle. À relever de nouveau à chaque changement de digest du FROM.
+# Python distributions of the BASE of the jupyter image (quay.io/jupyter/scipy-notebook:2026-11-02
+# @sha256:a8dd44932e91…, amd64): 232 names, exact versions. Collected on 2026-11-07 with
+# importlib.metadata in the image at the FROM digest (Python 3.13.18, Ubuntu 26.04).
+# python-dateutil (4.0.0 in this base) is REMOVED from the list: botocore requires < 3, requirements.in
+# brings it back at 2.9.0.post0 (231 names left).
+# This base already ships certifi 2026.10.23, pillow 13.0.0, Brotli 1.2.1 and py-rattler 0.28.1:
+# they are no longer removed from the list (the one of 2026-10-22 removed certifi, pillow and pip).
+# Serves as CONSTRAINTS (-c) when compiling requirements.lock: the image's additions never
+# replace a package of the base. To be collected again on every change of the FROM digest.
 aiodns==4.0.4
 aiohappyeyeballs==2.7.1
 aiohttp==3.14.5

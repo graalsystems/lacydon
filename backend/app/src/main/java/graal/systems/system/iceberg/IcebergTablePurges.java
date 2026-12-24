@@ -24,30 +24,33 @@ import java.time.Instant;
 import java.util.Optional;
 
 /**
- * Les purges de tables Iceberg vues de graal-api (ADR 0117, #446) : qui peut en demander une, où est la table à
- * purger, et la mise en file. Le travail lui-même : {@link IcebergPurgeWorker} et {@link IcebergTablePurger}.
+ * Iceberg table purges as seen by graal-api (ADR 0117, #446): who can request one, where the
+ * table to purge is, and the queuing. The work itself: {@link IcebergPurgeWorker} and {@link
+ * IcebergTablePurger}.
  *
- * <h2>La règle d'un locataire</h2>
- * <p>Métadonnée {@value #POLICY_KEY} du locataire (posée par l'administrateur de la PLATEFORME, comme toute
- * métadonnée de locataire), sinon {@code graal.iceberg.purge.default-policy} :</p>
+ * <h2>A tenant's rule</h2>
+ * <p>Tenant metadata {@value #POLICY_KEY} (set by the PLATFORM administrator, like all
+ * tenant metadata), otherwise {@code graal.iceberg.purge.default-policy}:</p>
  * <ul>
- *   <li>{@code allowed} : quiconque a le droit de supprimer la table ({@code /catalog/delete}, que Polaris vérifie)
- *       peut aussi en effacer les fichiers ;</li>
- *   <li>{@code admins} : un {@code DROP … PURGE} n'est accepté que d'un administrateur du locataire
- *       ({@code /tenant/admin}) ou de la plateforme ; les autres reçoivent 403. Un DROP sans purge reste permis.
- *       Une valeur inconnue vaut {@code admins} (on ferme, et on le dit au journal).</li>
+ *   <li>{@code allowed}: whoever has the permission to delete the table ({@code /catalog/delete}, which
+ *     Polaris checks)
+ *       can also erase its files;</li>
+ *   <li>{@code admins}: a {@code DROP … PURGE} is only accepted from a tenant administrator
+ *       ({@code /tenant/admin}) or a platform one; others get 403. A DROP without purge remains allowed.
+ *       An unknown value counts as {@code admins} (we close, and say so in the log).</li>
  * </ul>
- * <p>La purge demandée par le moteur d'un entrepôt dédié (sortie {@code replace} d'un job SQL, composée par
- * graal-api qui a vérifié {@code /catalog/delete} du lanceur) n'est pas soumise à la règle : c'est graal-api qui
- * l'ordonne. Elle passe, comme toute purge, par la file bornée.</p>
+ * <p>The purge requested by a dedicated warehouse's engine ({@code replace} output of a SQL job, composed by
+ * graal-api, which checked the launcher's {@code /catalog/delete}) is not subject to the rule: graal-api is
+ * the one
+ * ordering it. Like every purge, it goes through the bounded queue.</p>
  */
 @Slf4j
 public class IcebergTablePurges implements graal.systems.system.adapter.IcebergTableDropAdapter {
 
-    /** La métadonnée de locataire qui porte sa règle. */
+    /** The tenant metadata that carries its rule. */
     public static final String POLICY_KEY = "iceberg-table-purge";
 
-    /** Où une table supprimée a ses fichiers : relu dans Polaris AVANT la suppression. */
+    /** Where a dropped table has its files: re-read from Polaris BEFORE the deletion. */
     public record Target(String namespace, String table, String metadataLocation, String location) {
         String display() {
             return this.namespace.replace(PolarisClient.NS_SEP, ".") + "." + this.table;
@@ -70,7 +73,7 @@ public class IcebergTablePurges implements graal.systems.system.adapter.IcebergT
         return this.settings;
     }
 
-    /** La règle du locataire. */
+    /** The tenant's rule. */
     IcebergPurgeSettings.Policy policyOf(Tenant tenant) {
         Object value = tenant == null || tenant.getMetadata() == null ? null : tenant.getMetadata().any().get(POLICY_KEY);
         if (value == null || StringUtils.isBlank(value.toString())) {
@@ -79,15 +82,15 @@ public class IcebergTablePurges implements graal.systems.system.adapter.IcebergT
         try {
             return IcebergPurgeSettings.Policy.parse(value.toString());
         } catch (IllegalArgumentException e) {
-            log.warn("Purge Iceberg : métadonnée {}={} du locataire {} inconnue, traitée comme « admins »", POLICY_KEY, value,
+            log.warn("Iceberg purge: metadata {}={} of tenant {} unknown, treated as 'admins'", POLICY_KEY, value,
                     tenant.getId());
             return IcebergPurgeSettings.Policy.ADMINS;
         }
     }
 
     /**
-     * L'appelant COURANT (contexte Reactor : l'identité du run) peut-il demander une purge dans ce locataire ?
-     * Toujours vrai sous {@code allowed} ; sous {@code admins}, {@code /tenant/admin} sur le locataire.
+     * May the CURRENT caller (Reactor context: the run identity) request a purge in this tenant?
+     * Always true under {@code allowed}; under {@code admins}, {@code /tenant/admin} on the tenant.
      */
     public Mono<Boolean> mayPurge(Tenant tenant) {
         if (policyOf(tenant) == IcebergPurgeSettings.Policy.ALLOWED) {
@@ -101,8 +104,8 @@ public class IcebergTablePurges implements graal.systems.system.adapter.IcebergT
     }
 
     /**
-     * La table {@code namespace.table} telle que Polaris la pointe, lue sous le compte d'administration de graal-api
-     * (aucun identifiant vendu). Vide si elle n'existe pas, ou si le namespace n'est pas celui du locataire.
+     * The table {@code namespace.table} as Polaris points to it, read under graal-api's administration account
+     * (no vended credential). Empty if it does not exist, or if the namespace is not the tenant's.
      */
     public Mono<Optional<Target>> locate(String tenantId, String namespace, String table) {
         String root = StringUtils.substringBefore(namespace, PolarisClient.NS_SEP);
@@ -119,14 +122,14 @@ public class IcebergTablePurges implements graal.systems.system.adapter.IcebergT
         return metadataLocation == null || location == null ? null : new Target(namespace, table, metadataLocation, location);
     }
 
-    /** Met la purge de {@code target} en file (après le DROP réussi). */
+    /** Queues the purge of {@code target} (after the DROP succeeded). */
     public Mono<String> enqueue(String tenantId, Target target, String requestedBy) {
         return this.store.enqueue(tenantId, target.display(), target.metadataLocation(), target.location(), requestedBy, Instant.now())
-                .doOnNext(id -> log.info("Purge Iceberg : {} du locataire {} en file ({}, demandée par {})", target.display(), tenantId,
+                .doOnNext(id -> log.info("Iceberg purge: {} of tenant {} queued ({}, requested by {})", target.display(), tenantId,
                         id, requestedBy));
     }
 
-    // ── Port des adaptateurs (sortie `replace` d'un job SQL sur le Trino de la plateforme) ─────────
+    // ── Adapter port (`replace` output of a SQL job on the platform's Trino) ───────────────────────
 
     @Override
     public boolean handlesDrops() {

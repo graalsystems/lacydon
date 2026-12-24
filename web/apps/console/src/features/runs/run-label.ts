@@ -2,9 +2,9 @@
 import { shortId } from '@/features/references/reference-kinds';
 
 /**
- * Comment désigner un run dans une liste ou un titre (retour de Vincent du 2026-11-06 : « #— » sur tous les
- * runs d'un job dlt en prod, dont l'API ne pose pas `metadata.number`) : son NUMÉRO s'il existe, sinon son
- * NOM, sinon son identifiant court (8 caractères d'un UUID, en chasse fixe). Jamais un tiret seul.
+ * How to designate a run in a list or a title (feedback from Vincent of 2026-11-06: "#—" on all the
+ * runs of a dlt job in production, whose API does not set `metadata.number`): its NUMBER if there is one,
+ * otherwise its NAME, otherwise its short id (8 characters of a UUID, in monospace). Never a lone dash.
  */
 export type RunLabel = { kind: 'number' | 'name' | 'id'; text: string };
 
@@ -19,7 +19,7 @@ export function runLabel(run: LabelledRun): RunLabel {
   return { kind: 'id', text: run.id ? shortId(run.id) : '' };
 }
 
-/** Clé de tri d'une liste de runs : le numéro d'abord, puis la date de création (les runs sans numéro). */
+/** Sort key of a run list: the number first, then the creation date (runs without a number). */
 export const runSortValue = (run: LabelledRun & { created?: string }): string => {
   const number = run.metadata?.['number'];
   return typeof number === 'number' && number > 0

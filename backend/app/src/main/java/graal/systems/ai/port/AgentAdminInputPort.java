@@ -19,10 +19,10 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 import java.util.Map;
 
-/** Les écrans « Agents » et « Validations » : politiques, révocation, validations, fil des appels. */
+/** The "Agents" and "Approvals" screens: policies, revocation, approvals, call feed. */
 public interface AgentAdminInputPort {
 
-    /** Un agent tel que le panneau « Agents » le montre : sa politique, son activité récente. */
+    /** An agent as the "Agents" panel shows it: its policy, its recent activity. */
     record AgentSummary(String principalId, String name, AgentPolicy policy, Instant lastSeen, long callsLastHour,
                         long deniedLastHour, long pendingApprovals) {
     }
@@ -49,11 +49,11 @@ public interface AgentAdminInputPort {
 
     Mono<AgentApproval> decide(Tenant tenant, String id, boolean approve, Map<String, Object> body);
 
-    /** Le corps figé d'une validation, en clair, pour qui la lit déjà ({@link #findApproval}). */
+    /** The frozen body of an approval, in clear text, for whoever already reads it ({@link #findApproval}). */
     String bodyOf(AgentApproval approval);
 
     Flux<AgentEvent> findEvents(Tenant tenant, String principalId, String projectId, Instant since, int limit);
 
-    /** Le fil en direct : le droit vérifié d'abord (le {@code Mono} échoue), puis chaque nouvel appel d'agent visible. */
+    /** The live feed: the permission checked first (the {@code Mono} fails), then every new visible agent call. */
     Mono<Flux<AgentEvent>> stream(Tenant tenant, String projectId);
 }

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * État MSW du journal d'audit des ACTIONS (`GET /audit/actions`, R2.4). Formes du contrat
- * (`AuditAction`), validées par `handlers.contract.test.ts`. Horloge figée sur `NOW` des fixtures
- * du design lab : les captures se rejouent à l'identique.
+ * MSW state of the audit log of ACTIONS (`GET /audit/actions`, R2.4). Shapes of the contract
+ * (`AuditAction`), validated by `handlers.contract.test.ts`. Clock frozen on the design lab fixtures'
+ * `NOW`: screenshots replay identically.
  *
- * La graine mêle les deux sortes de principaux que l'écran doit distinguer : l'humaine
- * (`USER`, jeton de la console `graal-ui`) et l'agent MCP (`CLIENT`, `azp = agent-mcp`), avec des
- * refus du RBAC. 60 lignes : plus d'une page (50), pour que « Charger plus » ait quelque chose à
- * charger. Depuis F8.10 (2026-10-10), chaque ligne porte son `actor` (HUMAN, AGENT) et son `kind`
- * (READ pour GET/HEAD, WRITE sinon), et la graine contient des LECTURES, que le backend journalise.
+ * The seed mixes the two kinds of principals the screen must distinguish: the human
+ * (`USER`, token of the `graal-ui` console) and the MCP agent (`CLIENT`, `azp = agent-mcp`), with
+ * RBAC refusals. 60 rows: more than one page (50), so that "Load more" has something to
+ * load. Since F8.10 (2026-10-10), each row carries its `actor` (HUMAN, AGENT) and its `kind`
+ * (READ for GET/HEAD, WRITE otherwise), and the seed contains READS, which the backend logs.
  */
 import type { ContractAuditAction } from '@/features/security/audit-actions/audit-actions-api';
 import { NOW } from '@/features/design-lab/fixtures';
@@ -62,7 +62,7 @@ const AGENT_TEMPLATES: Template[] = [
     path: () => '/api/v1/libraries',
   },
   {
-    // F8.10 : une lecture authentifiée est journalisée aussi.
+    // F8.10: an authenticated read is logged too.
     action: '/job/read',
     operation_id: 'findJobsForProject',
     method: 'GET',
@@ -73,7 +73,7 @@ const AGENT_TEMPLATES: Template[] = [
     resource: () => MOCK_PROJECT_ID,
   },
   {
-    // Un agent qui tente de créer un projet sans en avoir le droit : refusé par le RBAC.
+    // An agent trying to create a project without the permission: refused by RBAC.
     action: '/project/create',
     operation_id: 'createProject',
     method: 'POST',
@@ -132,7 +132,7 @@ function seed(): ContractAuditAction[] {
   for (let n = 0; n < 60; n++) {
     const agent = n % 3 !== 2;
     const templates = agent ? AGENT_TEMPLATES : HUMAN_TEMPLATES;
-    // Un compteur par sorte de principal : chaque modèle revient, pour les humains comme pour l’agent.
+    // One counter per kind of principal: each template comes back, for humans as for the agent.
     const template = templates[Math.floor(n / 3) % templates.length]!;
     const resource = template.resource?.(n);
     const projectScoped =
@@ -172,7 +172,7 @@ export function resetAuditDb(): void {
 }
 
 export const auditDb = {
-  /** Du plus récent au plus ancien, comme le backend (`created` puis `id` décroissants). */
+  /** From the most recent to the oldest, like the backend (`created` then `id` descending). */
   actions: () =>
     [...state].sort(
       (a, b) => (b.created ?? '').localeCompare(a.created ?? '') || (b.id ?? '').localeCompare(a.id ?? ''),

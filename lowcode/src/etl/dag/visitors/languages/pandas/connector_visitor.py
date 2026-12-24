@@ -28,7 +28,7 @@ class ConnectorVisitor(AbstractVisitor):
 
     @dispatch(S3Connector)  # type: ignore[no-redef]
     def visit(self, connector):
-        # Les identifiants sont lus par `os.environ` (S3ConnectorOptions.storage_options_py).
+        # The credentials are read through `os.environ` (S3ConnectorOptions.storage_options_py).
         self.buffer.modules.append("import os")
         self.buffer.requirements.append("s3fs")
 
@@ -49,8 +49,8 @@ class ConnectorVisitor(AbstractVisitor):
 
     @dispatch(SftpConnector)  # type: ignore[no-redef]
     def visit(self, connector):
-        # Système de fichiers fsspec `graalsftp` du module d'exécution (clé d'hôte épinglée) ;
-        # le secret est lu par `os.environ`.
+        # `graalsftp` fsspec file system of the runtime module (pinned host key);
+        # the secret is read through `os.environ`.
         self.buffer.modules.append("import os")
         self.buffer.modules.append(RUNTIME_IMPORT)
         self.buffer.requirements.append("fsspec")
@@ -58,11 +58,11 @@ class ConnectorVisitor(AbstractVisitor):
 
     @dispatch(HdfsConnector)  # type: ignore[no-redef]
     def visit(self, connector):
-        # WebHDFS par fsspec (`fsspec.implementations.webhdfs`, qui s'appuie sur requests).
+        # WebHDFS through fsspec (`fsspec.implementations.webhdfs`, which relies on requests).
         self.buffer.requirements.append("fsspec")
         self.buffer.requirements.append("requests")
         if connector.options.kerberos:
-            # SPNEGO avec le ticket du run (KRB5CCNAME) : fsspec WebHDFS délègue à requests-kerberos.
+            # SPNEGO with the run ticket (KRB5CCNAME): fsspec WebHDFS delegates to requests-kerberos.
             self.buffer.requirements.append("requests-kerberos")
 
     @dispatch(HttpConnector)  # type: ignore[no-redef]
@@ -77,8 +77,8 @@ class ConnectorVisitor(AbstractVisitor):
     def visit(self, connector):
         pass
 
-    # Magasins gérés non SQL (ADR 0120) : l'id de connexion seulement ; le module d'exécution lit
-    # les variables `LOWCODE_CONN_<ID>_*` (`gr.connection`).
+    # Non-SQL managed data stores (ADR 0120): the connection id only; the runtime module reads
+    # the `LOWCODE_CONN_<ID>_*` variables (`gr.connection`).
     @dispatch(DatastoreConnector)  # type: ignore[no-redef]
     def visit(self, connector):
         pass

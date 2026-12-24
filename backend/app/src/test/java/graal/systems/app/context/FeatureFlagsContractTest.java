@@ -9,7 +9,7 @@ package graal.systems.app.context;
  * #L%
  */
 
-import graal.systems.app.Garde;
+import graal.systems.app.Guard;
 import graal.systems.app.GraalApplication;
 import graal.systems.app.disabled.DisabledModulePorts;
 import graal.systems.app.modules.CatalogModule;
@@ -59,52 +59,52 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * <strong>Chaque drapeau {@code graal.<service>.<module>.enabled=false}</strong>, un par un, dans
- * le vrai {@code graal-api} : ce qu'il coupe vraiment, et ce que repond l'operation qu'il coupe.
- * Chantier C7 de la revue du 2026-09-27 (« drapeau a false -> 501 », pour chaque drapeau).
+ * <strong>Each {@code graal.<service>.<module>.enabled=false} flag</strong>, one by one, in
+ * the real {@code graal-api}: what it really disables, and what the operation it disables answers.
+ * Workstream C7 of the 2026-09-27 review ("flag set to false -> 501", for each flag).
  *
- * <h2>La promesse</h2>
- * <p>Regle 2 de {@code CLAUDE.md} et javadoc des {@code *Module} : « mettre la propriete a
- * {@code false} retire la configuration du contexte ; une route dont l'adaptateur est absent
- * repond 501 {@code feature_disabled}, jamais 404 ». Pour un drapeau, cela fait trois choses a
- * verifier : le contexte DEMARRE, la configuration importee par le drapeau est ABSENTE, et
- * l'operation qu'elle servait repond 501.</p>
+ * <h2>The promise</h2>
+ * <p>Rule 2 of {@code CLAUDE.md} and javadoc of the {@code *Module} classes: "setting the property to
+ * {@code false} removes the configuration from the context; a route whose adapter is missing
+ * answers 501 {@code feature_disabled}, never 404". For a flag, that makes three things to
+ * check: the context STARTS, the configuration imported by the flag is ABSENT, and
+ * the operation it served answers 501.</p>
  *
- * <h2>Ce qui est mesure, drapeau par drapeau</h2>
- * <p>Un contexte complet par drapeau (par {@link GraalApplication#application()}, donc comme
- * {@code main}), sur la base de {@link FullContext} deja migree (Liquibase coupe pour aller vite :
- * environ 3 s par contexte), puis une observation normalisee :</p>
+ * <h2>What is measured, flag by flag</h2>
+ * <p>One full context per flag (through {@link GraalApplication#application()}, hence like
+ * {@code main}), on the already migrated database of {@link FullContext} (Liquibase disabled to go fast:
+ * about 3 s per context), then a normalized observation:</p>
  * <ul>
- *   <li>{@code FAILLE securite : <detail>} : quel que soit le drapeau, un contexte qui demarre doit
- *       refuser une requete anonyme (401), ne rien montrer a une utilisatrice sans affectation, et
- *       rien du locataire B a un jeton du realm A ({@link #security}). Jamais attendu ;</li>
- *   <li>{@code 501 <operation> (<fonction>)} : la promesse est tenue ; la fonction est celle que
- *       nomme la reponse (le drapeau coupe, ou l'{@code operationId} quand c'est le repli du
- *       contrat qui repond) ;</li>
- *   <li>{@code 501 port <Port> (<fonction>)} : le port du module coupe repond
- *       {@code feature_disabled}, pour les drapeaux dont aucune operation n'atteint le port dans ce
- *       harnais sans systeme externe ({@link #callPort}) ;</li>
- *   <li>{@code ne demarre pas} : un autre module exige un bean que seul ce drapeau fournit (le
- *       premier type manquant est journalise) ;</li>
- *   <li>{@code debordement : <configuration>} : la configuration est toujours la, apportee par le
- *       balayage d'un autre module — le drapeau ne coupe rien ;</li>
- *   <li>{@code coupe, anonyme 401} : le contexte demarre sans la configuration, et aucune operation
- *       ne lui est rattachee (drapeau du socle, voir le fichier des attendus) ;</li>
- *   <li>{@code coupe, <operation> -> <statut>} : coupe, et l'operation repond ce statut — un ecart,
- *       SAUF pour une fonction annexe dont la coupure ne doit rien casser (la ligne le dit).</li>
+ *   <li>{@code SECURITY BREACH: <detail>}: whatever the flag, a context that starts must
+ *       refuse an anonymous request (401), show nothing to a user without assignment, and
+ *       nothing of tenant B to a token of realm A ({@link #security}). Never expected;</li>
+ *   <li>{@code 501 <operation> (<function>)}: the promise is kept; the function is the one
+ *       named by the response (the disabled flag, or the {@code operationId} when the contract
+ *       fallback answers);</li>
+ *   <li>{@code 501 port <Port> (<function>)}: the port of the disabled module answers
+ *       {@code feature_disabled}, for flags of which no operation reaches the port in this
+ *       harness without external system ({@link #callPort});</li>
+ *   <li>{@code does not start}: another module requires a bean that only this flag provides (the
+ *       first missing type is logged);</li>
+ *   <li>{@code spillover: <configuration>}: the configuration is still there, brought by the
+ *       scan of another module — the flag disables nothing;</li>
+ *   <li>{@code off, anonymous 401}: the context starts without the configuration, and no operation
+ *       is attached to it (foundation flag, see the expected values file);</li>
+ *   <li>{@code off, <operation> -> <status>}: disabled, and the operation answers that status — a deviation,
+ *       EXCEPT for an ancillary function whose removal must break nothing (the line says so).</li>
  * </ul>
  *
- * <h2>Les ecarts sont figes</h2>
- * <p>L'observation attendue de chaque drapeau est dans {@value #ATTENDUS}. Toute difference fait
- * echouer le cas : une regression (un drapeau qui ne donne plus son 501) comme une amelioration
- * (un ecart corrige, dont la ligne doit alors etre mise a jour).</p>
+ * <h2>The deviations are frozen</h2>
+ * <p>The expected observation of each flag is in {@value #EXPECTED}. Any difference makes
+ * the case fail: a regression (a flag that no longer gives its 501) as well as an improvement
+ * (a fixed deviation, whose line must then be updated).</p>
  */
-@Garde
+@Guard
 class FeatureFlagsContractTest {
 
-    static final String ATTENDUS = "src/test/resources/flags/drapeaux.tsv";
+    static final String EXPECTED = "src/test/resources/flags/flags.tsv";
 
-    /** Prefixe de la colonne « operation » : appeler le port lui-meme ({@link #callPort}). */
+    /** Prefix of the "operation" column: call the port itself ({@link #callPort}). */
     static final String PORT = "port ";
 
     private static final List<Class<?>> MODULES = List.of(
@@ -113,7 +113,7 @@ class FeatureFlagsContractTest {
 
     private static Map<String, Expected> expectations;
 
-    /** Une ligne de {@value #ATTENDUS} : l'operation a appeler ({@code null} : aucune) et l'observation attendue. */
+    /** A line of {@value #EXPECTED}: the operation to call ({@code null}: none) and the expected observation. */
     record Expected(String flag, String operation, String observation) {
     }
 
@@ -124,7 +124,7 @@ class FeatureFlagsContractTest {
         expectations = readExpectations();
     }
 
-    /** Les drapeaux, lus dans les classes {@code *Module} elles-memes : aucun ne peut etre oublie. */
+    /** The flags, read from the {@code *Module} classes themselves: none can be forgotten. */
     static Map<String, List<Class<?>>> flags() {
         Map<String, List<Class<?>>> flags = new TreeMap<>();
         for (Class<?> module : MODULES) {
@@ -135,7 +135,7 @@ class FeatureFlagsContractTest {
                 if (condition != null && imports != null) {
                     flags.computeIfAbsent(condition.name()[0], k -> new ArrayList<>()).addAll(List.of(imports.value()));
                 }
-                // Chantier natif (ADR 0107) : un drapeau DÉCIDÉ À L'EXÉCUTION garde sa ligne et son observation.
+                // Native workstream (ADR 0107): a flag DECIDED AT RUNTIME keeps its line and its observation.
                 if (runtime != null && imports != null) {
                     flags.computeIfAbsent(runtime.value()[0], k -> new ArrayList<>()).addAll(List.of(imports.value()));
                 }
@@ -149,22 +149,22 @@ class FeatureFlagsContractTest {
     }
 
     @Test
-    @DisplayName("chaque drapeau des *Module a une ligne attendue, et chaque ligne un drapeau")
+    @DisplayName("every flag of the *Module classes has an expected line, and every line a flag")
     void everyFlagIsListed() {
         assertThat(new TreeSet<>(expectations.keySet())).isEqualTo(new TreeSet<>(flags().keySet()));
-        // 53 au C7 (64 avant que les onze configurations vides sortent des drapeaux) : la lecture
-        // des *Module fonctionne, et aucun drapeau n'a disparu sans le dire.
-        assertThat(flags()).as("drapeaux des cinq *Module").hasSizeGreaterThanOrEqualTo(53);
+        // 53 at C7 (64 before the eleven empty configurations were taken out of the flags): the reading
+        // of the *Module classes works, and no flag disappeared without saying so.
+        assertThat(flags()).as("flags of the five *Module classes").hasSizeGreaterThanOrEqualTo(53);
     }
 
     /**
-     * Un drapeau dont la configuration ne definit AUCUN bean ne coupe rien : aucune operation ne
-     * peut repondre 501, c'est un interrupteur qui ment. Il y en avait onze (les neuf
+     * A flag whose configuration defines NO bean disables nothing: no operation can
+     * answer 501, it is a switch that lies. There were eleven (the nine
      * {@code ApiConfiguration}, {@code RbacSecurityConfiguration}, {@code RestApiSecurityConfig}),
-     * importees sans drapeau depuis le C7. Lu par le meme analyseur que {@link DisabledModulePorts}.
+     * imported without flag since C7. Read by the same analyzer as {@link DisabledModulePorts}.
      */
     @Test
-    @DisplayName("chaque drapeau coupe au moins un bean (aucune configuration vide sous drapeau)")
+    @DisplayName("every flag disables at least one bean (no empty configuration under a flag)")
     void everyFlagCutsSomething() {
         DisabledModulePorts probe = new DisabledModulePorts();
         probe.setEnvironment(new StandardEnvironment());
@@ -179,18 +179,18 @@ class FeatureFlagsContractTest {
                 empty.put(flag.getKey(), flag.getValue().stream().map(Class::getSimpleName).toList());
             }
         }
-        assertThat(empty).as("drapeaux dont la configuration ne definit aucun bean").isEmpty();
+        assertThat(empty).as("flags whose configuration defines no bean").isEmpty();
     }
 
     @ParameterizedTest(name = "{0}=false")
     @MethodSource("flagNames")
-    @DisplayName("drapeau a false")
+    @DisplayName("flag set to false")
     void aDisabledFlag(String flag) {
         Expected expected = expectations.get(flag);
-        assertThat(expected).as("ligne de %s pour %s", ATTENDUS, flag).isNotNull();
+        assertThat(expected).as("line of %s for %s", EXPECTED, flag).isNotNull();
         String observed = observe(flag, flags().get(flag), expected.operation());
-        System.out.printf("FeatureFlagsContractTest : %s=false -> %s%n", flag, observed);
-        assertThat(observed).as("%s=false (attendu dans %s)", flag, ATTENDUS).isEqualTo(expected.observation());
+        System.out.printf("FeatureFlagsContractTest: %s=false -> %s%n", flag, observed);
+        assertThat(observed).as("%s=false (expected in %s)", flag, EXPECTED).isEqualTo(expected.observation());
     }
 
     // --- observation ---------------------------------------------------------------------------
@@ -199,26 +199,26 @@ class FeatureFlagsContractTest {
         List<String> args = new ArrayList<>();
         FullContext.properties().forEach((name, value) -> args.add("--" + name + "=" + value));
         args.add("--server.port=0");
-        // La base est deja migree (FullContext.migrate) : rejouer Liquibase ne ferait que verifier.
+        // The database is already migrated (FullContext.migrate): replaying Liquibase would only verify.
         args.add("--graal.liquibase.enabled=false");
         args.add("--spring.main.banner-mode=off");
-        // Arret IMMEDIAT, pas gracieux (2026-10-03). Ce test ferme plus de cinquante contextes, et
-        // GracefulShutdown.abort() de Spring Boot 4.1.1 peut boucler pour toujours : il lit
-        // shutdownThread non nul, puis attend que shuttingDown passe a vrai — or le fil d'arret,
-        // fini entre-temps, l'a remis a faux dans son finally et personne ne le remettra. Mesure :
-        // un verify fige 4 h dans context.close() (jstack : GracefulShutdown.sleep/abort, aucun fil
-        // d'arret vivant). Ce test ne mesure pas l'arret : immediate suffit et n'a pas la course.
-        // Analyse et brouillon de ticket amont : docs/handoff/spring-boot-graceful-shutdown-abort.md.
-        // server.shutdown=immediate vient desormais de FullContext.properties() (2026-11-03), pour tous les
-        // contextes du harnais. NE PAS le repeter ici : une option repetee sur la ligne de commande devient
-        // « immediate,immediate », et la conversion vers Shutdown fait echouer CHAQUE demarrage (mesure :
-        // 58 drapeaux « ne demarre pas (IllegalArgumentException) », essai graal-api-essai-2qn2r).
-        // Plus de cinquante demarrages : le journal du build garderait des milliers de lignes
-        // d'INFO. La cause racine d'un echec est dans l'observation.
+        // IMMEDIATE shutdown, not graceful (2026-10-03). This test closes more than fifty contexts, and
+        // Spring Boot 4.1.1's GracefulShutdown.abort() can loop forever: it reads
+        // a non-null shutdownThread, then waits for shuttingDown to become true — but the shutdown thread,
+        // finished in the meantime, has set it back to false in its finally and nobody will set it again. Measured:
+        // a verify frozen for 4 h in context.close() (jstack: GracefulShutdown.sleep/abort, no live
+        // shutdown thread). This test does not measure shutdown: immediate is enough and does not have the race.
+        // Analysis and draft of the upstream ticket: docs/handoff/spring-boot-graceful-shutdown-abort.md.
+        // server.shutdown=immediate now comes from FullContext.properties() (2026-11-03), for all
+        // contexts of the harness. DO NOT repeat it here: an option repeated on the command line becomes
+        // "immediate,immediate", and the conversion to Shutdown makes EVERY startup fail (measured:
+        // 58 flags "does not start (IllegalArgumentException)", trial graal-api-trial-2qn2r).
+        // More than fifty startups: the build log would keep thousands of INFO
+        // lines. The root cause of a failure is in the observation.
         args.add("--logging.level.root=WARN");
         args.add("--logging.level.org.springframework.boot.SpringApplication=OFF");
         args.add("--logging.level.org.springframework.boot.diagnostics=OFF");
-        // Les bouchons enregistres (DisabledModulePorts) : journalises, pour la lecture du rapport.
+        // The recorded stubs (DisabledModulePorts): logged, for reading the report.
         args.add("--logging.level.graal.systems.app.disabled.DisabledModulePorts=INFO");
         args.add("--" + flag + "=false");
 
@@ -226,31 +226,31 @@ class FeatureFlagsContractTest {
         try {
             context = GraalApplication.application().run(args.toArray(String[]::new));
         } catch (Throwable failure) {
-            // Le type manquant est journalise, pas compare : c'est le PREMIER bean que Spring ne
-            // trouve pas, et cet ordre change des qu'on ajoute un bean ailleurs (mesure : il est
-            // passe de TenantManagerInputPort a ActionManagerInputPort pour graal.system.domain).
-            System.out.printf("FeatureFlagsContractTest : %s=false -> ne demarre pas (%s)%n", flag, cause(failure));
-            return "ne demarre pas";
+            // The missing type is logged, not compared: it is the FIRST bean Spring does not
+            // find, and that order changes as soon as a bean is added elsewhere (measured: it went
+            // from TenantManagerInputPort to ActionManagerInputPort for graal.system.domain).
+            System.out.printf("FeatureFlagsContractTest: %s=false -> does not start (%s)%n", flag, cause(failure));
+            return "does not start";
         }
         try (context) {
             int port = ((WebServerApplicationContext) context).getWebServer().getPort();
             String breach = security(port);
             if (breach != null) {
-                return "FAILLE securite : " + breach;
+                return "SECURITY BREACH: " + breach;
             }
             List<String> present = new ArrayList<>();
-            // Décidé au démarrage (@RuntimeFlag, ADR 0107) : la porte RETIRE les définitions du drapeau coupé, sa
-            // configuration doit donc être absente du contexte, comme quand la condition était évaluée au build.
+            // Decided at startup (@RuntimeFlag, ADR 0107): the gate REMOVES the definitions of the disabled flag, its
+            // configuration must therefore be absent from the context, as when the condition was evaluated at build time.
             for (Class<?> configuration : configurations) {
                 if (context.getBeanNamesForType(configuration).length > 0) {
                     present.add(configuration.getSimpleName());
                 }
             }
             if (!present.isEmpty()) {
-                return "debordement : " + String.join(", ", present);
+                return "spillover: " + String.join(", ", present);
             }
             if (operation == null) {
-                return "coupe, anonyme 401";
+                return "off, anonymous 401";
             }
             if (operation.startsWith(PORT)) {
                 return callPort(context, operation.substring(PORT.length()).trim());
@@ -260,32 +260,32 @@ class FeatureFlagsContractTest {
     }
 
     /**
-     * Ce qu'aucun drapeau ne doit changer, dans CHAQUE contexte qui demarre. {@code null} si tout
-     * tient, sinon le premier ecart :
+     * What no flag must change, in EVERY context that starts. {@code null} if everything
+     * holds, otherwise the first deviation:
      * <ul>
-     *   <li>une requete anonyme sur une route protegee repond 401 ;</li>
-     *   <li>une utilisatrice de A SANS affectation ne lit pas le projet de A (pas de 2xx, pas son nom) ;</li>
-     *   <li>un jeton du realm A presente au locataire B ne lit rien de B (pas de 2xx, pas son nom).</li>
+     *   <li>an anonymous request on a protected route answers 401;</li>
+     *   <li>a user of A WITHOUT assignment does not read A's project (no 2xx, not its name);</li>
+     *   <li>a token of realm A presented to tenant B reads nothing of B (no 2xx, not its name).</li>
      * </ul>
-     * Un refus peut venir d'un 501 : un drapeau qui coupe le domaine des locataires coupe aussi leur
-     * resolution. Ce n'est pas une faille — rien ne sort. Le temoin positif (l'administrateur de A
-     * chez A lit son projet) est dans {@code GraalApplicationContextTest}, avec les drapeaux par
-     * defaut : avec un domaine coupe, il n'a pas a passer.
+     * A refusal may come from a 501: a flag that disables the tenant domain also disables their
+     * resolution. It is not a flaw — nothing gets out. The positive control (A's administrator
+     * at A reads its project) is in {@code GraalApplicationContextTest}, with the default
+     * flags: with a disabled domain, it does not have to pass.
      */
     static String security(int port) {
         int anonymous = exchange(port, "/api/v1/projects", null, null).getKey();
         if (anonymous != 401) {
-            return "anonyme GET /projects -> " + anonymous;
+            return "anonymous GET /projects -> " + anonymous;
         }
-        var unassigned = exchange(port, "/api/v1/projects/c7-projet-a",
+        var unassigned = exchange(port, "/api/v1/projects/c7-project-a",
                 FullContext.userToken(FullContext.REALM_A, "sub-c"), FullContext.TENANT_A);
-        if (is2xx(unassigned.getKey()) || unassigned.getValue().contains("Projet A")) {
-            return "jeton sans affectation -> " + unassigned.getKey();
+        if (is2xx(unassigned.getKey()) || unassigned.getValue().contains("Project A")) {
+            return "token without an assignment -> " + unassigned.getKey();
         }
-        var crossed = exchange(port, "/api/v1/projects/c7-projet-b",
+        var crossed = exchange(port, "/api/v1/projects/c7-project-b",
                 FullContext.userToken(FullContext.REALM_A, "sub-a"), FullContext.TENANT_B);
-        if (is2xx(crossed.getKey()) || crossed.getValue().contains("Projet B")) {
-            return "jeton du realm A chez le locataire B -> " + crossed.getKey();
+        if (is2xx(crossed.getKey()) || crossed.getValue().contains("Project B")) {
+            return "token of realm A at tenant B -> " + crossed.getKey();
         }
         return null;
     }
@@ -310,15 +310,15 @@ class FeatureFlagsContractTest {
     }
 
     /**
-     * Une operation de la colonne 2 : {@code [A ]METHODE CHEMIN[ | TYPE | CORPS]}.
+     * An operation of column 2: {@code [A ]METHOD PATH[ | TYPE | BODY]}.
      * <ul>
-     *   <li>{@code A } : sous l'identite d'Alice, administratrice du locataire A, chez A (un jeton
-     *       d'UTILISATEUR). Sans lui : le jeton machine {@code platform-admin}, chez {@code graal-admin} ;</li>
-     *   <li>{@code CHEMIN} : absolu ({@code /api/v1/...}, {@code /push}, {@code /docs/...}) ;</li>
-     *   <li>{@code TYPE} et {@code CORPS} : le type du corps et le corps. Pour
-     *       {@code multipart/form-data}, le corps est {@code partie=contenu JSON}.</li>
+     *   <li>{@code A }: under the identity of Alice, administrator of tenant A, at A (a USER
+     *       token). Without it: the {@code platform-admin} machine token, at {@code graal-admin};</li>
+     *   <li>{@code PATH}: absolute ({@code /api/v1/...}, {@code /push}, {@code /docs/...});</li>
+     *   <li>{@code TYPE} and {@code BODY}: the body type and the body. For
+     *       {@code multipart/form-data}, the body is {@code part=JSON content}.</li>
      * </ul>
-     * Le libelle (dans l'observation) est la partie avant le premier {@code |}.
+     * The label (in the observation) is the part before the first {@code |}.
      */
     record Operation(String label, boolean alice, HttpMethod method, String path, String contentType, String body) {
 
@@ -368,35 +368,35 @@ class FeatureFlagsContractTest {
         if (response != null && response.getKey() == 501 && response.getValue().contains("\"" + FeatureDisabledException.CODE + "\"")) {
             return "501 " + operation.label() + " (" + feature(response.getValue()) + ")";
         }
-        return "coupe, " + operation.label() + " -> " + (response == null ? "?" : response.getKey());
+        return "off, " + operation.label() + " -> " + (response == null ? "?" : response.getKey());
     }
 
-    /** La fonction nommee par la reponse 501 : « La fonction « X » n'est pas activee… ». */
+    /** The function named by the 501 response: "The feature 'X' is not enabled…". */
     static String feature(String body) {
         Matcher matcher = FEATURE.matcher(body);
         return matcher.find() ? matcher.group(1) : "?";
     }
 
-    private static final Pattern FEATURE = Pattern.compile("«\\s*([^»]+?)\\s*»");
+    private static final Pattern FEATURE = Pattern.compile("The feature '([^']+)' is not enabled");
 
     /**
-     * Le port lui-meme, pour un drapeau dont AUCUNE operation n'atteint le port dans ce harnais sans
-     * un systeme externe (l'API d'administration de Keycloak, le service low-code) : chaque bean du
-     * port est appele sur une methode reactive, et doit rendre {@link FeatureDisabledException}. Le
-     * passage de cette exception a 501 est prouve par les autres lignes.
+     * The port itself, for a flag of which NO operation reaches the port in this harness without
+     * an external system (the Keycloak administration API, the low-code service): each bean of the
+     * port is called on a reactive method, and must return {@link FeatureDisabledException}. The
+     * translation of that exception into 501 is proven by the other lines.
      */
     private static String callPort(ConfigurableApplicationContext context, String type) {
         Class<?> port;
         try {
             port = Class.forName(type);
         } catch (ClassNotFoundException e) {
-            return "port introuvable : " + type;
+            return "port not found: " + type;
         }
         Map<String, ?> beans = context.getBeansOfType(port);
         List<String> outcomes = new ArrayList<>();
         for (Object bean : beans.values()) {
-            // Par NOM : l'ordre de getMethods() n'est pas spécifié, et un port dont une méthode rend
-            // Mono.empty() exprès (une suppression sans rien à supprimer) donnait un verdict au hasard.
+            // By NAME: the order of getMethods() is not specified, and a port with a method that returns
+            // Mono.empty() on purpose (a deletion with nothing to delete) gave a random verdict.
             Method[] methods = port.getMethods();
             Arrays.sort(methods, java.util.Comparator.comparing(Method::getName).thenComparing(Method::toString));
             for (Method method : methods) {
@@ -407,7 +407,7 @@ class FeatureFlagsContractTest {
                 try {
                     Object result = method.invoke(bean, arguments);
                     reactor.core.publisher.Flux.from((org.reactivestreams.Publisher<?>) result).blockLast(Duration.ofSeconds(10));
-                    outcomes.add("rien");
+                    outcomes.add("nothing");
                 } catch (Throwable thrown) {
                     Throwable root = thrown instanceof java.lang.reflect.InvocationTargetException ite ? ite.getCause() : thrown;
                     if (root instanceof FeatureDisabledException disabled) {
@@ -418,7 +418,7 @@ class FeatureFlagsContractTest {
                 break;
             }
         }
-        return "coupe, port " + port.getSimpleName() + " -> " + (outcomes.isEmpty() ? "aucun bean" : String.join(", ", outcomes));
+        return "off, port " + port.getSimpleName() + " -> " + (outcomes.isEmpty() ? "no bean" : String.join(", ", outcomes));
     }
 
     private static Object neutral(Class<?> type) {
@@ -436,7 +436,7 @@ class FeatureFlagsContractTest {
                 : type == short.class ? (short) 0 : (byte) 0;
     }
 
-    /** La cause racine, en clair : le type manquant d'un {@link NoSuchBeanDefinitionException}. */
+    /** The root cause, in clear: the missing type of a {@link NoSuchBeanDefinitionException}. */
     private static String cause(Throwable failure) {
         Throwable root = failure;
         while (root.getCause() != null && root.getCause() != root) {
@@ -444,19 +444,19 @@ class FeatureFlagsContractTest {
         }
         if (root instanceof NoSuchBeanDefinitionException missing && missing.getResolvableType() != null) {
             // java.util.List<graal.systems.system.RemoteTargetEndpoint> -> List<RemoteTargetEndpoint>
-            return "bean manquant " + missing.getResolvableType().toString().replaceAll("\\b[a-z][a-z0-9_]*\\.", "");
+            return "missing bean " + missing.getResolvableType().toString().replaceAll("\\b[a-z][a-z0-9_]*\\.", "");
         }
         return root.getClass().getSimpleName();
     }
 
     private static Map<String, Expected> readExpectations() throws IOException {
         Map<String, Expected> lines = new LinkedHashMap<>();
-        for (String line : Files.readAllLines(Path.of(ATTENDUS), StandardCharsets.UTF_8)) {
+        for (String line : Files.readAllLines(Path.of(EXPECTED), StandardCharsets.UTF_8)) {
             if (line.isBlank() || line.startsWith("#")) {
                 continue;
             }
             String[] cells = line.split("\t");
-            assertThat(cells).as("ligne « %s » : drapeau, operation (ou -), observation[, note]", line).hasSizeGreaterThanOrEqualTo(3);
+            assertThat(cells).as("line '%s': flag, operation (or -), observation[, note]", line).hasSizeGreaterThanOrEqualTo(3);
             lines.put(cells[0], new Expected(cells[0], "-".equals(cells[1]) ? null : cells[1], cells[2]));
         }
         return lines;

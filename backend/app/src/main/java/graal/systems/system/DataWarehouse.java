@@ -83,8 +83,9 @@ public class DataWarehouse implements Serializable, Persistable<String> {
     private Map<String, String> labels = new HashMap<>();
 
     /**
-     * La connexion que graal a créée pour cet entrepôt GÉRÉ dans son projet (ADR 0108). Lecture seule, calculée à la
-     * lecture du détail et à la création, jamais écrite dans la ligne de l'entrepôt.
+     * The connection that graal created for this MANAGED warehouse in its project (ADR 0108). Read-only, computed
+     * when
+     * the detail is read and at creation, never written into the warehouse's row.
      */
     @Transient
     private String connectionId;

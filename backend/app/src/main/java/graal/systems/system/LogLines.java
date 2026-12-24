@@ -6,19 +6,19 @@ import java.time.format.DateTimeParseException;
 import java.util.regex.Pattern;
 
 /**
- * Lecture d'une ligne de journal Kubernetes ({@code timestamps=true} : {@code <RFC3339Nano> message})
- * et niveau deviné. Le niveau était toujours {@code info} : la console ne pouvait rien surligner.
+ * Reading of a Kubernetes log line ({@code timestamps=true}: {@code <RFC3339Nano> message})
+ * and guessed level. The level was always {@code info}: the console could highlight nothing.
  */
 public final class LogLines {
 
-    /** Mots de niveau en capitales (log4j, logging Python, slf4j) et les débuts de trace usuels. */
+    /** Level words in capitals (log4j, Python logging, slf4j) and the usual trace beginnings. */
     private static final Pattern ERROR = Pattern.compile("\\b(ERROR|FATAL|CRITICAL|SEVERE)\\b|^Traceback \\(most recent call last\\)|^Exception in thread ");
     private static final Pattern WARN = Pattern.compile("\\b(WARN|WARNING)\\b");
 
     private LogLines() {
     }
 
-    /** {@code null} si la ligne n'a pas d'horodatage lisible (le message entier est alors la ligne). */
+    /** {@code null} if the line has no readable timestamp (the whole message is then the line). */
     public static Instant timestamp(String line) {
         int space = line.indexOf(' ');
         String head = space < 0 ? line : line.substring(0, space);

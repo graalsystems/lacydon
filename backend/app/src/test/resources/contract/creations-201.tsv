@@ -1,8 +1,8 @@
-# Les méthodes de handler qui répondent 201 (ServerResponse.created), et l'opération du contrat qu'elles
-# servent. CreationsDeclare201Test exige que chacune soit ici et que son opération déclare 201.
-# « - » : route hors contrat (dette 52). Ajouter une ligne quand on écrit un nouveau created(),
-# et déclarer 201 dans merged.yaml (addition).
-# méthode	operationId
+# The handler methods that answer 201 (ServerResponse.created), and the contract operation they
+# serve. CreationsDeclare201Test requires each one to be here and its operation to declare 201.
+# "-": route outside the contract (debt 52). Add a line when you write a new created(),
+# and declare 201 in merged.yaml (addition).
+# method	operationId
 graal.systems.ai.api.AgentHandler#createPolicy	createAgentPolicy
 graal.systems.ai.api.LlmAdminHandler#createKey	createLlmKey
 graal.systems.ai.api.LlmAdminHandler#createModel	createLlmModel

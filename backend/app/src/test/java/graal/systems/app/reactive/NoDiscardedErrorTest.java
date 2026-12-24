@@ -23,16 +23,16 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Un {@code Mono.error(...)} (ou {@code Flux.error(...)}) écrit comme une INSTRUCTION, sans {@code return}
- * ni chaîne, ne fait rien : l'erreur est construite puis jetée, et le code continue comme si le contrôle
- * était passé. Mesuré le 2026-10-03 dans quatre managers (jobs, espaces de travail, entrepôts, flux) :
- * « type can not be changed » n'a jamais rien refusé, un PATCH changeait le type en silence. Lit la
- * source, comme {@link NoBlockingCallOnEventLoopTest} : un test unitaire ne voit pas un refus absent.
+ * A {@code Mono.error(...)} (or {@code Flux.error(...)}) written as a STATEMENT, with no {@code return}
+ * and no chain, does nothing: the error is built then thrown away, and the code carries on as if the check
+ * had passed. Measured on 2026-10-03 in four managers (jobs, workspaces, warehouses, streams):
+ * "type can not be changed" never refused anything, a PATCH changed the type silently. Reads the
+ * source, like {@link NoBlockingCallOnEventLoopTest}: a unit test does not see a missing refusal.
  */
 class NoDiscardedErrorTest {
 
     @Test
-    @DisplayName("aucun Mono.error / Flux.error en instruction (construit puis jeté)")
+    @DisplayName("no Mono.error / Flux.error as a statement (built then discarded)")
     void noErrorIsBuiltAndThrownAway() throws IOException {
         List<String> found = new ArrayList<>();
         int read = 0;
@@ -46,8 +46,8 @@ class NoDiscardedErrorTest {
                     if (line.isEmpty() || line.startsWith("//") || line.startsWith("*") || line.startsWith("/*")) {
                         continue;
                     }
-                    // une INSTRUCTION commence après « ; », « { » ou « } » ; après « -> », « return »,
-                    // « ( » ou « , », c'est une valeur (lambda, argument) et c'est correct
+                    // a STATEMENT starts after ";", "{" or "}"; after "->", "return",
+                    // "(" or ",", it is a value (lambda, argument) and that is correct
                     boolean statementStart = previous.endsWith(";") || previous.endsWith("{") || previous.endsWith("}");
                     if (statementStart && (line.startsWith("Mono.error(") || line.startsWith("Flux.error("))) {
                         found.add(file + ":" + (i + 1) + "  " + line);
@@ -56,7 +56,7 @@ class NoDiscardedErrorTest {
                 }
             }
         }
-        assertThat(read).as("sources lues (un garde qui ne lit rien serait vert)").isGreaterThan(500);
-        assertThat(found).as("erreurs construites puis jetées").isEmpty();
+        assertThat(read).as("sources read (a guard that reads nothing would be green)").isGreaterThan(500);
+        assertThat(found).as("errors built then discarded").isEmpty();
     }
 }

@@ -4,7 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { SecretStorePage } from '@/features/admin/secret-store/secret-store-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Coffre des secrets du locataire (ADR 0095) — `GET|PUT|DELETE /secret-store`, `…/check`, `…/migrate` (`/tenant/admin`). */
+/**
+ * The tenant's secret vault (ADR 0095) — `GET|PUT|DELETE /secret-store`, `…/check`, `…/migrate`
+ * (`/tenant/admin`).
+ */
 export const Route = createFileRoute('/$tenant/secret-store')({ component: SecretStoreRoute });
 
 function SecretStoreRoute() {

@@ -28,24 +28,24 @@ import { readOnlyNodeLinks } from './step-links';
 import { StepNode, type StepFlowNode } from './step-node';
 import { computeLevels, stepEdges, stepsFromWorkflow } from './workflow-graph';
 
-/** Hauteur maximale du cadre d'un résumé : au-delà, la page défilerait pour rien. */
+/** Maximum height of a summary frame: beyond it, the page would scroll for nothing. */
 const MAX_FRAME_HEIGHT = 760;
 const MIN_FRAME_HEIGHT = 220;
 
 /**
- * Le graphe d'une définition, en lecture seule : une révision de l'historique, ou le résumé d'un workflow
- * (étapes colorées par le dernier run quand `statuses` est donné).
+ * The graph of a definition, read-only: a revision of the history, or the summary of a workflow
+ * (steps colored by the last run when `statuses` is given).
  *
- * Avec `links` (résumé d'un workflow, 2026-11-05) : une étape `job` ou `workflow` montre le NOM de ce
- * qu'elle lance et mène à sa page — au run lancé par la dernière tentative quand `latest` le connaît. Un
- * clic sur le nœud navigue ; un glisser déplace le graphe (le clic qui suit un glisser est absorbé par
- * le zoom de React Flow), la molette zoome. Le lien ↗ du nœud reste le chemin du clavier.
+ * With `links` (workflow summary, 2026-11-05): a `job` or `workflow` step shows the NAME of what
+ * it launches and leads to its page — to the run launched by the last attempt when `latest` knows it. A
+ * click on the node navigates; a drag moves the graph (the click that follows a drag is absorbed by
+ * React Flow's zoom), the wheel zooms. The node's ↗ link remains the keyboard path.
  *
- * Avec `links` aussi (ADR 0109, refonte du 2026-11-08) : le graphe ne dessine que le flux de CONTRÔLE, mis en
- * page en couches (`graph-layout.ts`, croisements réduits, tailles MESURÉES dans le calcul) ; les connexions
- * liées aux jobs sont des PASTILLES sur les cartes (`step-io.ts`), déduites de la liste des jobs du projet (une
- * requête). Survoler une pastille, ou choisir une connexion dans le panneau « Données (n) », met en évidence les
- * étapes qui l'utilisent. Une révision de l'historique garde les positions de l'éditeur, sans pastilles.
+ * With `links` also (ADR 0109, redesign of 2026-11-08): the graph draws only the CONTROL flow, laid
+ * out in layers (`graph-layout.ts`, reduced crossings, MEASURED sizes in the computation); the connections
+ * bound to the jobs are CHIPS on the cards (`step-io.ts`), derived from the list of the project's jobs (one
+ * request). Hovering a chip, or choosing a connection in the "Data (n)" panel, highlights the
+ * steps that use it. A revision of the history keeps the editor's positions, without chips.
  */
 export function DefinitionGraph({
   workflow,
@@ -60,10 +60,10 @@ export function DefinitionGraph({
   links?: {
     tenantId: string;
     projectId: string;
-    /** La dernière tentative de chaque étape au run affiché (`StepRunView.latest`). */
+    /** The last attempt of each step in the displayed run (`StepRunView.latest`). */
     latest?: ReadonlyMap<string, ContractWorkflowRunStep | undefined>;
   };
-  /** Hauteur à la mesure du graphe et zoom lisible, plutôt qu'un cadre fixe. */
+  /** Height sized to the graph and readable zoom, rather than a fixed frame. */
   fit?: boolean;
   className?: string;
   testId?: string;
@@ -73,7 +73,7 @@ export function DefinitionGraph({
   const [measured, setMeasured] = useState<Record<string, Size>>({});
   const [flow, setFlow] = useState<ReactFlowInstance<StepFlowNode, BuiltInEdge> | null>(null);
   const highlight = useIoHighlight();
-  // Largeur du cadre : la mise en page qui tient au plus grand zoom en dépend.
+  // Width of the frame: the layout that fits at the largest zoom depends on it.
   const [frameWidth, setFrameWidth] = useState(0);
   const frameRef = useCallback((element: HTMLDivElement | null) => {
     if (!element || typeof ResizeObserver === 'undefined') return;
@@ -83,7 +83,7 @@ export function DefinitionGraph({
     return () => observer.disconnect();
   }, []);
   const steps = useMemo(() => stepsFromWorkflow(workflow), [workflow]);
-  // Sans `links` (révision de l'historique), aucune liste n'est demandée.
+  // Without `links` (revision of the history), no list is requested.
   const jobs = useQuery({
     ...jobsQuery(links?.tenantId ?? '', links?.projectId ?? ''),
     enabled: Boolean(links),
@@ -92,14 +92,14 @@ export function DefinitionGraph({
     ...connectionsQuery(links?.tenantId ?? '', links?.projectId ?? ''),
     enabled: Boolean(links),
   });
-  // `links` est un objet neuf à chaque rendu de la page : les mémos dépendent de ce qu'il dit, pas de lui.
+  // `links` is a new object on each render of the page: the memos depend on what it says, not on it.
   const linked = Boolean(links);
   const io = useMemo(
     () => (linked ? workflowIo(steps, jobs.data?.items, connections.data) : EMPTY_IO),
     [linked, steps, jobs.data, connections.data],
   );
 
-  // Mise en page et routes recalculées quand l'emprise change, pas à chaque survol d'une pastille.
+  // Layout and routes recomputed when the footprint changes, not at each hover of a chip.
   const { layout, routes } = useMemo(() => {
     const footer = new Map(
       steps.map((step) => [
@@ -109,7 +109,7 @@ export function DefinitionGraph({
     );
     const size = (id: string): Size =>
       measured[id] ?? estimatedStepSize(footer.get(id) ?? false, ioRowsOf(io.byStep.get(id)));
-    // Le résumé est mis en page ; une révision garde les positions de l'éditeur.
+    // The summary is laid out; a revision keeps the editor's positions.
     const placed = linked
       ? fittedLayout(steps, size, { width: frameWidth || 1200, height: MAX_FRAME_HEIGHT })
       : undefined;
@@ -153,7 +153,7 @@ export function DefinitionGraph({
     };
   });
   const graphEdges = stepEdges(steps);
-  // Trait plus marqué que celui de l'éditeur (`--color-border`, à peine visible en lecture).
+  // Stroke more marked than the editor's (`--color-border`, barely visible in reading).
   const edges: BuiltInEdge[] = graphEdges.map((edge) => {
     const stepPosition = routes?.get(edge.id);
     const opacity = edgeOpacity(io, highlight.active, edge.source, edge.target);
@@ -172,8 +172,8 @@ export function DefinitionGraph({
       : Math.min(460, Math.max(220, 100 + rows * 120))
     : undefined;
 
-  // Les pastilles arrivent après les étapes, les tailles mesurées après le premier rendu : le graphe se recadre
-  // chaque fois que la mise en page change d'emprise.
+  // The chips arrive after the steps, the measured sizes after the first render: the graph reframes
+  // each time the layout changes its footprint.
   const extent = layout ? `${Math.round(layout.width)}x${Math.round(layout.height)}` : '';
   useEffect(() => {
     if (!flow || !extent) return;
@@ -211,7 +211,7 @@ export function DefinitionGraph({
         nodesConnectable={false}
         elementsSelectable={false}
         onNodeClick={(event, node) => {
-          // Le lien ↗ et les pastilles naviguent eux-mêmes ; ailleurs sur le nœud, le clic suit le lien.
+          // The ↗ link and the chips navigate themselves; elsewhere on the node, the click follows the link.
           if (!node.data.link || (event.target as Element).closest('a, button')) return;
           void navigate({ to: node.data.link.href });
         }}
@@ -248,5 +248,5 @@ export function DefinitionGraph({
 
 const NODE_TYPES = { step: StepNode };
 
-/** Tout le graphe dans le cadre ; on zoome ensuite à la molette. */
+/** The whole graph in the frame; one then zooms with the wheel. */
 const fitOptions = (fit: boolean) => ({ padding: 0.06, minZoom: fit ? 0.45 : 0.3, maxZoom: 1 });

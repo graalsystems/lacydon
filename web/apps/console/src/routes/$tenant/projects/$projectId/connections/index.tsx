@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ConnectionsPage } from '@/features/data/connections/connection-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Connexions de données d'un projet (lot L07). */
+/** Data connections of a project (lot L07). */
 export const Route = createFileRoute('/$tenant/projects/$projectId/connections/')({
   component: ConnectionsRoute,
 });

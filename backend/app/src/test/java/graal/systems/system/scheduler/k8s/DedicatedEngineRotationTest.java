@@ -51,17 +51,18 @@ import java.util.function.Function;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La rotation des secrets d'un Trino dédié branché au lac (ADR 0113, suites 2 et 3), contre un apiserver simulé À ÉTAT :
- * à la reprise d'un moteur ARRÊTÉ comme sur un moteur EN MARCHE ({@code rotate}), la génération monte, le Secret est
- * réécrit — secret Polaris ET {@code password.db} entier ({@code graal_ro} gardé, {@code graal_writer} et
- * {@code graal_reader} de la NOUVELLE génération) —, et seuls les condensés de la nouvelle génération y restent : les
- * anciens mots de passe sont refusés. En marche, coordinateur et workers redémarrent (gabarit annoté).
+ * The rotation of the secrets of a dedicated Trino connected to the lake (ADR 0113, continuations 2 and 3),
+ * against a STATEFUL simulated apiserver: on resume of a STOPPED engine as on a RUNNING engine ({@code rotate}),
+ * the generation goes up, the Secret is rewritten — Polaris secret AND whole {@code password.db}
+ * ({@code graal_ro} kept, {@code graal_writer} and {@code graal_reader} of the NEW generation) —, and only the
+ * digests of the new generation remain in it: the old passwords are refused. When running, coordinator and
+ * workers restart (annotated template).
  */
 class DedicatedEngineRotationTest {
 
     private static final String NS = DedicatedSqlEngineTemplateComplianceTest.NAMESPACE;
-    /** Valeurs factices composées à l'exécution : aucun littéral qui ressemble à un secret dans git. */
-    private static final String RO_PASSWORD = String.join("-", "lecture", "seule", "rotation", "banc");
+    /** Dummy values composed at runtime: no literal that resembles a secret in git. */
+    private static final String RO_PASSWORD = String.join("-", "read", "alone", "rotation", "bench");
 
     private final KubernetesMockServer server = new KubernetesMockServer(new Context(), new MockWebServer(), new HashMap<>(),
             new KubernetesCrudDispatcher(), false);
@@ -72,21 +73,21 @@ class DedicatedEngineRotationTest {
     private NamespaceUtils namespaces;
     private FakeLake lake;
 
-    /** Le catalogue du lac, à génération en mémoire : chaque compte vaut « <compte>-<génération> ». */
+    /** The lake's catalog, with an in-memory generation: each account is "<account>-<generation>". */
     static final class FakeLake implements DedicatedEngineCatalogAdapter {
         final AtomicInteger generation = new AtomicInteger();
         boolean served = true;
 
         static String credential(int g) {
-            return "t~engine-x:" + String.join("-", "secret", "moteur", "g" + g);
+            return "t~engine-x:" + String.join("-", "secret", "engine", "g" + g);
         }
 
         static String writer(int g) {
-            return String.join("-", "ecriture", "factice", "g" + g);
+            return String.join("-", "write", "dummy", "g" + g);
         }
 
         static String reader(int g) {
-            return String.join("-", "lecture", "factice", "g" + g);
+            return String.join("-", "read", "dummy", "g" + g);
         }
 
         @Override
@@ -111,7 +112,7 @@ class DedicatedEngineRotationTest {
             return Mono.just(Optional.of(new Resolved(iceberg, credential(g), writer(g), reader(g), Set.of("192.0.2.20:443"))));
         }
 
-        /** Génération que lit la rotation : en retard de {@code staleBy} (une autre rotation passée entre-temps). */
+        /** Generation that the rotation reads: behind by {@code staleBy} (another rotation passed in the meantime). */
         int staleBy;
 
         @Override
@@ -204,12 +205,12 @@ class DedicatedEngineRotationTest {
         return new String(Base64.getDecoder().decode(base64), StandardCharsets.UTF_8);
     }
 
-    /** Le condensé bcrypt d'un compte dans {@code password.db}. */
+    /** The bcrypt digest of an account in {@code password.db}. */
     private static String hashOf(String passwordDb, String user) {
         return passwordDb.lines().filter(l -> l.startsWith(user + ":")).map(l -> l.substring(user.length() + 1)).findFirst().orElseThrow();
     }
 
-    /** Le fichier ne connaît QUE la génération {@code g} : ses mots de passe passent, ceux des autres sont refusés. */
+    /** The file knows ONLY generation {@code g}: its passwords pass, those of others are refused. */
     private static void onlyGeneration(Secret secret, int g) {
         String passwordDb = decode(secret.getData().get("password.db"));
         assertThat(passwordDb.lines()).hasSize(3).allMatch(l -> l.matches("(graal_ro|graal_writer|graal_reader):\\$2y\\$10\\$.+"));
@@ -221,19 +222,19 @@ class DedicatedEngineRotationTest {
             assertThat(BCrypt.checkpw(FakeLake.reader(old), hashOf(passwordDb, "graal_reader"))).as("graal_reader g" + old).isFalse();
         }
         assertThat(decode(secret.getData().get(DedicatedEngineCatalogAdapter.CREDENTIAL_KEY))).isEqualTo(FakeLake.credential(g));
-        // Jamais un mot de passe en clair dans le Secret.
+        // Never a plaintext password in the Secret.
         assertThat(secret.getData().values().stream().map(DedicatedEngineRotationTest::decode))
                 .noneMatch(v -> v.contains(RO_PASSWORD) || v.contains(FakeLake.writer(g)) || v.contains(FakeLake.reader(g)));
     }
 
     @Test
-    @DisplayName("suite 2 : reprise d'un moteur ARRÊTÉ — génération montée, password.db ENTIER réécrit (graal_ro gardé, graal_writer/graal_reader nouveaux), anciens refusés")
+    @DisplayName("follow-up 2: resume of a STOPPED engine — generation bumped, the WHOLE password.db rewritten (graal_ro kept, graal_writer/graal_reader new), old ones refused")
     void startingAStoppedEngineRotatesTheAccounts() {
         KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
         DataWarehouse dw = created(adapter);
         onlyGeneration(secret(dw), 0);
-        // En marche : start ne tourne rien (le mot de passe en lecture seule n'est même pas demandé).
-        StepVerifier.create(adapter.start(TemplateModels.tenant(), dw, Mono.error(new AssertionError("non demandé")))).verifyComplete();
+        // When running: start rotates nothing (the read-only password is not even asked for).
+        StepVerifier.create(adapter.start(TemplateModels.tenant(), dw, Mono.error(new AssertionError("not requested")))).verifyComplete();
         assertThat(this.lake.generation).hasValue(0);
 
         StepVerifier.create(adapter.stop(TemplateModels.tenant(), dw)).verifyComplete();
@@ -244,7 +245,7 @@ class DedicatedEngineRotationTest {
     }
 
     @Test
-    @DisplayName("suite 2 : coffre muet à la reprise — la génération NE monte PAS, le Secret reste celui d'avant")
+    @DisplayName("follow-up 2: vault silent at resume — the generation does NOT go up, the Secret stays as before")
     void noReadOnlyPasswordNoRotation() {
         KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
         DataWarehouse dw = created(adapter);
@@ -257,7 +258,7 @@ class DedicatedEngineRotationTest {
     }
 
     @Test
-    @DisplayName("suite 3 : moteur EN MARCHE — génération montée, Secret réécrit, coordinateur et workers redémarrés ; deux rotations de suite")
+    @DisplayName("follow-up 3: RUNNING engine — generation bumped, Secret rewritten, coordinator and workers restarted; two rotations in a row")
     void aRunningEngineIsRotatedAndRestarted() {
         KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
         DataWarehouse dw = created(adapter);
@@ -270,7 +271,7 @@ class DedicatedEngineRotationTest {
         for (String role : new String[]{"coordinator", "worker"}) {
             Deployment d = deployment(dw, role);
             assertThat(d.getSpec().getTemplate().getMetadata().getAnnotations()).as(role).containsKey(KubernetesManagedSqlEngineSchedulerAdapter.RESTARTED_AT);
-            // Le patch ne touche que l'annotation : le nombre de répliques reste.
+            // The patch only touches the annotation: the number of replicas stays.
             assertThat(d.getSpec().getReplicas()).as(role).isEqualTo("coordinator".equals(role) ? 1 : 2);
         }
         String first = deployment(dw, "coordinator").getSpec().getTemplate().getMetadata().getAnnotations()
@@ -284,7 +285,7 @@ class DedicatedEngineRotationTest {
     }
 
     @Test
-    @DisplayName("suite 3 : refus — moteur arrêté 400 (la reprise le tourne) ; lac non servi ou absent 501 ; rien n'a monté")
+    @DisplayName("follow-up 3: refusal — stopped engine 400 (the resume rotates it); lake not served or absent 501; nothing went up")
     void refusals() {
         KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
         DataWarehouse dw = created(adapter);
@@ -303,7 +304,7 @@ class DedicatedEngineRotationTest {
     }
 
     @Test
-    @DisplayName("revue du 2026-11-11 : la génération a bougé entre la lecture et la montée (rotation simultanée) — 409, rien n'est réécrit")
+    @DisplayName("2026-11-11 review: the generation moved between the read and the bump (simultaneous rotation) — 409, nothing is rewritten")
     void aConcurrentRotationIsRefused() {
         KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
         DataWarehouse dw = created(adapter);
@@ -318,7 +319,7 @@ class DedicatedEngineRotationTest {
     }
 
     @Test
-    @DisplayName("revue du 2026-11-11 : le Secret ne peut pas être réécrit — la génération revient à la précédente, l'erreur remonte")
+    @DisplayName("2026-11-11 review: the Secret cannot be rewritten — the generation goes back to the previous one, the error propagates")
     void aFailedSecretPatchPutsTheGenerationBack() {
         KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter(true);
         DataWarehouse dw = created(adapter);
@@ -331,7 +332,7 @@ class DedicatedEngineRotationTest {
     }
 
     @Test
-    @DisplayName("revue du 2026-11-11 : un déploiement pas encore déroulé (contrôleur en retard, anciens pods, nouveaux indisponibles) bloque la rotation")
+    @DisplayName("2026-11-11 review: a deployment not yet rolled out (controller lagging, old pods, new ones unavailable) blocks the rotation")
     void rolloutInProgressRule() {
         java.util.function.BiFunction<Long, io.fabric8.kubernetes.api.model.apps.DeploymentStatus, Deployment> d = (generation, status) ->
                 new io.fabric8.kubernetes.api.model.apps.DeploymentBuilder().withNewMetadata().withGeneration(generation).endMetadata()
@@ -342,14 +343,14 @@ class DedicatedEngineRotationTest {
         assertThat(KubernetesManagedSqlEngineSchedulerAdapter.rolloutInProgress(null)).isFalse();
         assertThat(KubernetesManagedSqlEngineSchedulerAdapter.rolloutInProgress(d.apply(3L, null))).isFalse();
         assertThat(KubernetesManagedSqlEngineSchedulerAdapter.rolloutInProgress(d.apply(3L, st.apply(new int[]{3, 1, 1, 1})))).isFalse();
-        assertThat(KubernetesManagedSqlEngineSchedulerAdapter.rolloutInProgress(d.apply(3L, st.apply(new int[]{2, 1, 1, 1})))).as("contrôleur en retard").isTrue();
-        assertThat(KubernetesManagedSqlEngineSchedulerAdapter.rolloutInProgress(d.apply(3L, st.apply(new int[]{3, 2, 1, 1})))).as("ancien pod").isTrue();
-        assertThat(KubernetesManagedSqlEngineSchedulerAdapter.rolloutInProgress(d.apply(3L, st.apply(new int[]{3, 1, 1, 0})))).as("nouveau indisponible").isTrue();
-        assertThat(KubernetesManagedSqlEngineSchedulerAdapter.rolloutInProgress(d.apply(3L, st.apply(new int[]{3, 0, 0, 0})))).as("aucun pod à jour").isTrue();
+        assertThat(KubernetesManagedSqlEngineSchedulerAdapter.rolloutInProgress(d.apply(3L, st.apply(new int[]{2, 1, 1, 1})))).as("controller lagging").isTrue();
+        assertThat(KubernetesManagedSqlEngineSchedulerAdapter.rolloutInProgress(d.apply(3L, st.apply(new int[]{3, 2, 1, 1})))).as("old pod").isTrue();
+        assertThat(KubernetesManagedSqlEngineSchedulerAdapter.rolloutInProgress(d.apply(3L, st.apply(new int[]{3, 1, 1, 0})))).as("new one unavailable").isTrue();
+        assertThat(KubernetesManagedSqlEngineSchedulerAdapter.rolloutInProgress(d.apply(3L, st.apply(new int[]{3, 0, 0, 0})))).as("no up-to-date pod").isTrue();
     }
 
     @Test
-    @DisplayName("le patch de rotation : deux clés seulement, base64, aucun mot de passe en clair")
+    @DisplayName("the rotation patch: two keys only, base64, no password in clear")
     void thePatchCarriesTwoKeysOnly() {
         DedicatedEngineCatalogAdapter.Resolved resolved = this.lake.resolve(TemplateModels.tenant(), "x").block().orElseThrow();
         String patch = KubernetesManagedSqlEngineSchedulerAdapter.rotatedSecretPatch(RO_PASSWORD, resolved);

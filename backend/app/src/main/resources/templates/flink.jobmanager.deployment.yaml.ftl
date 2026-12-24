@@ -9,12 +9,12 @@
 <#import "securitycontext.ftl" as securitycontext>
 <#import "_otel-env.ftl" as otelenv>
 <#import "_kerberos.ftl" as krb5>
-<#-- Le jobmanager du cluster Flink STANDALONE du run (ADR 0044 ; RunFlinkCluster) : créé APRÈS le Job
-     du run, qui le possède (ownerReference posée en Java) — le ramasse-miettes le supprime avec lui ;
-     RunEventWatcher le supprime dès la fin du run. Labels du run (`graal.systems/run-id` : la
-     NetworkPolicy du run l'englobe, seul le run le joint), sans ServiceAccount utile ni jeton monté,
-     PSA restricted, rootfs en lecture seule. Aucun label, ni environnement ni affinité de
-     l'utilisateur : ils ne regardent que le pod du run. -->
+<#-- The jobmanager of the run's STANDALONE Flink cluster (ADR 0044; RunFlinkCluster): created AFTER the run's
+     Job, which owns it (ownerReference set in Java) — the garbage collector deletes it with the Job;
+     RunEventWatcher deletes it as soon as the run ends. Run labels (`graal.systems/run-id`: the
+     run's NetworkPolicy covers it, only the run reaches it), without a useful ServiceAccount or mounted token,
+     PSA restricted, read-only rootfs. No label, environment or affinity of
+     the user: those only concern the run's pod. -->
 <#assign fc = flinkCluster>
 ---
 apiVersion: apps/v1
@@ -31,10 +31,10 @@ metadata:
     flink_role: jobmanager
 <#if kerberos?? && runCredentialsSecret??>
     graal.systems/kerberos-gate: driver
-  <#-- Revue sécurité du 2026-11-23, n° 1 : à 0 réplique jusqu'au démarrage du conteneur du client du run (après SON
-       kinit réussi), puis remis à ce nombre par RunEventWatcher : une keytab au mauvais kvno ne coûte qu'une demande
-       au KDC au démarrage, pas une par pod ; un pod recréé pendant le run dont le kinit échoue pour de bon arrête le
-       cluster au premier BackOff (RunEventWatcher#stopKerberosMemberLoop) : pas de boucle de relances. -->
+  <#-- Security review of 2026-11-23, no. 1: at 0 replicas until the run's client container starts (after ITS
+      successful kinit), then set back to this number by RunEventWatcher: a keytab with the wrong kvno only costs one
+      request to the KDC at start-up, not one per pod; a pod re-created during the run whose kinit fails for good
+      stops the cluster at the first BackOff (RunEventWatcher#stopKerberosMemberLoop): no restart loop. -->
   annotations:
     graal.systems/replicas: "1"
 </#if>
@@ -69,9 +69,9 @@ spec:
         - name: tmp-volume
           emptyDir: {}
 <#if kerberos?? && runCredentialsSecret??>
-<#-- ADR 0114, K1 (2026-11-23) : le ticket de CE pod (la keytab ne passe jamais d'un pod à l'autre). Un kinit en échec
-     définitif redémarre ici (Deployment) : le client du run attend le cluster 600 s, puis RunEventWatcher nomme la
-     raison (KerberosRunFailures lit tous les pods du run). -->
+<#-- ADR 0114, K1 (2026-11-23): the ticket of THIS pod (the keytab never goes from one pod to another). A kinit that
+     fails for good restarts here (Deployment): the run's client waits 600 s for the cluster, then RunEventWatcher
+     names the reason (KerberosRunFailures reads all pods of the run). -->
 <@krb5.volumes pad="        "/>
       initContainers:
 <@krb5.initContainers pad="        " secret=runCredentialsSecret/>

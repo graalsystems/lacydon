@@ -1,16 +1,16 @@
-# Collecteur OpenTelemetry du profil local `observability` (dev/compose.yaml, service `lgtm`).
+# OpenTelemetry collector of the local `observability` profile (dev/compose.yaml, `lgtm` service).
 #
-# REMPLACE /otel-lgtm/otelcol-config.yaml de l'image grafana/otel-lgtm 0.35.0 (collecteur
-# otelcol-contrib 0.161.0). Base : le fichier de l'image, recopié tel quel (récepteur OTLP,
-# exportateurs vers le Prometheus, le Tempo, le Loki et le Pyroscope internes) ; AJOUT : le
-# récepteur `prometheus/graal`, qui SCRAPE les trois composants de graal lancés sur l'hôte.
-# ⚠️ À rapprocher du fichier de l'image à chaque montée de tag :
+# REPLACES /otel-lgtm/otelcol-config.yaml of the grafana/otel-lgtm 0.35.0 image (collector
+# otelcol-contrib 0.161.0). Base: the image's file, copied as is (OTLP receiver,
+# exporters to the internal Prometheus, Tempo, Loki and Pyroscope); ADDITION: the
+# `prometheus/graal` receiver, which SCRAPES the three graal components started on the host.
+# ⚠️ To compare with the image's file at every tag upgrade:
 #   docker run --rm --entrypoint cat grafana/otel-lgtm:<tag> /otel-lgtm/otelcol-config.yaml
 #
-# Les cibles viennent de l'environnement du conteneur (GRAAL_OBS_*_TARGET, défauts dans
-# dev/compose.yaml) : `host.docker.internal` = l'hôte, via `extra_hosts: host-gateway`.
-# Les labels `namespace` et `container` reproduisent ceux du scrape en cluster (VMPodScrape) :
-# les tableaux de bord de deploy/graal/dashboards filtrent dessus, et ce sont les MÊMES fichiers.
+# The targets come from the container environment (GRAAL_OBS_*_TARGET, defaults in
+# dev/compose.yaml): `host.docker.internal` = the host, through `extra_hosts: host-gateway`.
+# The `namespace` and `container` labels reproduce those of the in-cluster scrape (VMPodScrape):
+# the dashboards of deploy/graal/dashboards filter on them, and they are the SAME files.
 receivers:
   otlp:
     protocols:
@@ -31,23 +31,23 @@ receivers:
   prometheus/graal:
     config:
       scrape_configs:
-        # graal-api : l'actuator. En boucle locale, un seul port (GRAAL_MANAGEMENT_PORT vide) ;
-        # si on le sépare sur le poste, pointer GRAAL_OBS_API_TARGET sur le port de gestion.
+        # graal-api: the actuator. In a local loop, a single port (GRAAL_MANAGEMENT_PORT empty);
+        # if it is separated on the workstation, point GRAAL_OBS_API_TARGET at the management port.
         - job_name: "graal-api"
           scrape_interval: 15s
           metrics_path: /actuator/prometheus
           static_configs:
             - targets: ["${env:GRAAL_OBS_API_TARGET}"]
               labels: { namespace: graal, container: api }
-        # Moteur low-code (`uv run python -m etl.run`, port 8000) : starlette_exporter.
+        # Engine low-code (`uv run python -m etl.run`, port 8000) : starlette_exporter.
         - job_name: "graal-lowcode"
           scrape_interval: 15s
           metrics_path: /metrics
           static_configs:
             - targets: ["${env:GRAAL_OBS_LOWCODE_TARGET}"]
               labels: { namespace: graal, container: lowcode }
-        # Serveur MCP : listener séparé (GRAAL_MCP_METRICS_PORT). Joignable depuis le conteneur
-        # seulement si le serveur écoute sur toutes les interfaces (GRAAL_MCP_HOST=0.0.0.0).
+        # MCP server: separate listener (GRAAL_MCP_METRICS_PORT). Reachable from the container
+        # only if the server listens on all interfaces (GRAAL_MCP_HOST=0.0.0.0).
         - job_name: "graal-mcp"
           scrape_interval: 15s
           metrics_path: /metrics

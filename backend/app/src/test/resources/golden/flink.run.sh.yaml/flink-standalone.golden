@@ -22,13 +22,13 @@ data:
     cd /workspace
     if [ -s /workspace/secrets/catalog/flink.sql ]; then
       export GRAAL_FLINK_CATALOG_SQL=/workspace/secrets/catalog/flink.sql
-      echo "Catalogue Iceberg graal du locataire : $GRAAL_FLINK_CATALOG_SQL (CREATE CATALOG graal)"
+      echo "graal Iceberg catalog of the tenant: $GRAAL_FLINK_CATALOG_SQL (CREATE CATALOG graal)"
     else
-      echo "Aucun jeton de catalogue pour ce run : catalogue Iceberg graal non configuré (identité sans droit /catalog/read, ou façade coupée)"
+      echo "No catalog token for this run: graal Iceberg catalog not configured (identity without the /catalog/read permission, or facade turned off)"
     fi
     mkdir -p /tmp/graal-tmp
     FLINK_REST='http://fjm-runkey:8081'
-    echo "Cluster Flink du run : $FLINK_REST, 2 TaskManager(s) attendu(s)"
+    echo "Flink cluster of the run: $FLINK_REST, 2 TaskManager(s) expected"
     flink_ready() {
       curl -sf "$FLINK_REST/overview" -o /tmp/graal-tmp/flink-overview.json || return 1
       local overview
@@ -38,17 +38,17 @@ data:
     DEADLINE=$((SECONDS + 600))
     until flink_ready; do
       if [ $SECONDS -ge $DEADLINE ]; then
-        echo "Cluster Flink injoignable ou incomplet après 600 s" >&2
+        echo "Flink cluster unreachable or incomplete after 600 s" >&2
         exit 4
       fi
       sleep 3
     done
-    echo "Cluster Flink prêt : $(< /tmp/graal-tmp/flink-overview.json)"
+    echo "Flink cluster ready: $(< /tmp/graal-tmp/flink-overview.json)"
     echo "Running (flink standalone, 2 TaskManager(s), parallelisme 8)..."
     /opt/flink/bin/flink run -m 'fjm-runkey:8081' \
       -p 8 \
       -Dio.tmp.dirs=/tmp/flink-tmp \
-      '-Dpipeline.name=comptage' \
+      '-Dpipeline.name=count' \
       '-Drest.port=9999' \
       '-Dstate.backend.type=hashmap' \
       -c 'fr.example.Pipeline' \

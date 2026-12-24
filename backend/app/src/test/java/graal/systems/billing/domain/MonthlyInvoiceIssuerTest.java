@@ -43,9 +43,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Les factures mensuelles automatiques (ADR 0089, chantier 3), en horloge injectée : pas avant le 1er à 2 h UTC, le mois
- * PRÉCÉDENT seulement, les locataires souscrits seulement, jamais deux factures pour un locataire et un mois (déjà émise,
- * émise ailleurs entre-temps, passage rejoué), pas de facture à 0 €, leader seulement, rien en {@code self-hosted}.
+ * Automatic monthly invoices (ADR 0089, workstream 3), with an injected clock: not before the 1st at 2 a.m. UTC,
+ * the PREVIOUS month only, subscribed tenants only, never two invoices for a tenant and a month (already issued,
+ * issued elsewhere in the meantime, pass replayed), no €0 invoice, leader only, nothing in {@code self-hosted}.
  */
 class MonthlyInvoiceIssuerTest {
 
@@ -59,7 +59,7 @@ class MonthlyInvoiceIssuerTest {
     private final AtomicBoolean leader = new AtomicBoolean(true);
     private final AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-10-01T02:00:00Z"));
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-    /** Les (locataire, mois) déjà facturés, comme la base les verrait. */
+    /** The (tenant, month) pairs already invoiced, as the database would see them. */
     private final Set<String> invoiced = new HashSet<>();
 
     private final Tenant subscribed = tenant("energie");
@@ -113,7 +113,7 @@ class MonthlyInvoiceIssuerTest {
             Tenant tenant = a.getArgument(0);
             YearMonth month = a.getArgument(1);
             if (tenant == null || month == null) {
-                return Mono.empty(); // appel d'un re-stub Mockito (when(...) sur les matchers), pas de l'émetteur
+                return Mono.empty(); // call from a Mockito re-stub (when(...) on the matchers), not from the issuer
             }
             this.invoiced.add(tenant.getId() + "@" + month.atDay(1).atStartOfDay().toInstant(java.time.ZoneOffset.UTC));
             return Mono.just(invoice("GS" + this.invoiced.size()));
@@ -126,11 +126,11 @@ class MonthlyInvoiceIssuerTest {
     }
 
     @Test
-    @DisplayName("le mois dû : le précédent, à partir du 1er à 0 h UTC + délai ; rien avant")
+    @DisplayName("the month due: the previous one, from the 1st at 00:00 UTC + delay; nothing before")
     void dueMonth() {
         Duration twoHours = Duration.ofHours(2);
         assertThat(MonthlyInvoiceIssuer.due(Instant.parse("2026-10-01T01:59:59Z"), twoHours)).isEmpty();
-        assertThat(MonthlyInvoiceIssuer.due(Instant.parse("2026-10-01T00:15:00Z"), twoHours)).as("après la clôture, avant le délai").isEmpty();
+        assertThat(MonthlyInvoiceIssuer.due(Instant.parse("2026-10-01T00:15:00Z"), twoHours)).as("after closing, before the delay").isEmpty();
         assertThat(MonthlyInvoiceIssuer.due(Instant.parse("2026-10-01T02:00:00Z"), twoHours)).contains(SEPTEMBER);
         assertThat(MonthlyInvoiceIssuer.due(Instant.parse("2026-10-31T23:59:59Z"), twoHours)).contains(SEPTEMBER);
         assertThat(MonthlyInvoiceIssuer.due(Instant.parse("2027-01-01T03:00:00Z"), twoHours)).contains(YearMonth.of(2026, 12));
@@ -138,7 +138,7 @@ class MonthlyInvoiceIssuerTest {
     }
 
     @Test
-    @DisplayName("pas avant le 1er à 2 h UTC : le passage de 1 h 59 n'émet rien et ne lit même pas les locataires")
+    @DisplayName("not before the 1st at 02:00 UTC: the 01:59 pass issues nothing and does not even read the tenants")
     void notBeforeTwoAmOnTheFirst() {
         this.now.set(Instant.parse("2026-10-01T01:59:00Z"));
         MonthlyInvoiceIssuer.Pass pass = issuer(BillingMode.SAAS, true).issue(this.now.get()).block();
@@ -148,7 +148,7 @@ class MonthlyInvoiceIssuerTest {
     }
 
     @Test
-    @DisplayName("à 2 h : la facture de septembre pour le seul locataire souscrit (ni résilié, ni sans souscription)")
+    @DisplayName("at 02:00: the September invoice for the only subscribed tenant (neither cancelled nor without a subscription)")
     void issuesForSubscribedTenantsOnly() {
         MonthlyInvoiceIssuer.Pass pass = issuer(BillingMode.SAAS, true).issue(this.now.get()).block();
         assertThat(pass).isEqualTo(new MonthlyInvoiceIssuer.Pass(SEPTEMBER, 1, 0, 0));
@@ -159,7 +159,7 @@ class MonthlyInvoiceIssuerTest {
     }
 
     @Test
-    @DisplayName("un seul passage par mois : rejoué à 2 h 15, puis le 15, rien ; le mois suivant, octobre")
+    @DisplayName("a single pass per month: replayed at 02:15, then on the 15th, nothing; the next month, October")
     void onePassPerMonth() {
         MonthlyInvoiceIssuer issuer = issuer(BillingMode.SAAS, true);
         issuer.issue(this.now.get()).block();
@@ -173,10 +173,10 @@ class MonthlyInvoiceIssuerTest {
     }
 
     @Test
-    @DisplayName("idempotent : un autre émetteur (redémarrage, autre réplique) ne réémet pas un mois déjà facturé, même annulé")
+    @DisplayName("idempotent: another issuer (restart, other replica) does not reissue an already invoiced month, even a cancelled one")
     void neverTwiceForTheSameTenantAndMonth() {
         issuer(BillingMode.SAAS, true).issue(this.now.get()).block();
-        // Une NOUVELLE instance : rien en mémoire, la base dit « déjà facturé ».
+        // A NEW instance: nothing in memory, the database says "already invoiced".
         MonthlyInvoiceIssuer.Pass again = issuer(BillingMode.SAAS, true).issue(this.now.get()).block();
         assertThat(again).isEqualTo(new MonthlyInvoiceIssuer.Pass(SEPTEMBER, 0, 1, 0));
         verify(this.invoices, times(1)).issueMonthlyInvoice(any(), any());
@@ -184,7 +184,7 @@ class MonthlyInvoiceIssuerTest {
     }
 
     @Test
-    @DisplayName("émise ailleurs entre la vérification et l'écriture (INVOICE_ALREADY_EXISTS, index unique) : sautée, pas en échec")
+    @DisplayName("issued elsewhere between the check and the write (INVOICE_ALREADY_EXISTS, unique index): skipped, not failed")
     void aConcurrentIssueIsSkipped() {
         when(this.invoices.issueMonthlyInvoice(any(), any()))
                 .thenReturn(Mono.error(StandardErrorCodes.INVOICE_ALREADY_EXISTS.wrapAsException("energie/2026-09-01")));
@@ -194,7 +194,7 @@ class MonthlyInvoiceIssuerTest {
     }
 
     @Test
-    @DisplayName("rien à facturer (aucun usage ou aucun prix) : pas de facture à 0 €, sautée")
+    @DisplayName("nothing to invoice (no usage or no price): no €0 invoice, skipped")
     void nothingToInvoiceIsSkipped() {
         when(this.invoices.issueMonthlyInvoice(any(), any())).thenReturn(Mono.empty());
         MonthlyInvoiceIssuer.Pass pass = issuer(BillingMode.SAAS, true).issue(this.now.get()).block();
@@ -202,27 +202,27 @@ class MonthlyInvoiceIssuerTest {
     }
 
     @Test
-    @DisplayName("un échec : compté failed, n'arrête pas les autres, et le passage est repris au tic suivant")
+    @DisplayName("a failure: counted as failed, does not stop the others, and the pass is retried on the next tick")
     void aFailureIsRetried() {
-        Tenant other = tenant("autre");
+        Tenant other = tenant("other");
         when(this.tenants.findTenants()).thenReturn(Flux.just(this.subscribed, other));
         when(this.subscriptions.findSubscriptions(other)).thenReturn(Flux.just(subscription("active")));
-        when(this.invoices.issueMonthlyInvoice(eq(this.subscribed), any())).thenReturn(Mono.error(new IllegalStateException("base indisponible")));
+        when(this.invoices.issueMonthlyInvoice(eq(this.subscribed), any())).thenReturn(Mono.error(new IllegalStateException("base unavailable")));
         when(this.invoices.issueMonthlyInvoice(eq(other), any())).thenReturn(Mono.just(invoice("GS7")));
 
         MonthlyInvoiceIssuer issuer = issuer(BillingMode.SAAS, true);
         assertThat(issuer.issue(this.now.get()).block()).isEqualTo(new MonthlyInvoiceIssuer.Pass(SEPTEMBER, 1, 0, 1));
         assertThat(count(MonthlyInvoiceIssuer.FAILED)).isEqualTo(1);
 
-        // Tic suivant : la base répond ; « autre » est déjà facturé (sauté), « energie » est émise.
-        this.invoiced.add("autre@" + SEPTEMBER_START);
+        // Next tick: the database answers; "other" is already invoiced (skipped), "energie" is issued.
+        this.invoiced.add("other@" + SEPTEMBER_START);
         when(this.invoices.issueMonthlyInvoice(eq(this.subscribed), any())).thenReturn(Mono.just(invoice("GS8")));
         assertThat(issuer.issue(Instant.parse("2026-10-01T02:15:00Z")).block()).isEqualTo(new MonthlyInvoiceIssuer.Pass(SEPTEMBER, 1, 1, 0));
-        assertThat(issuer.issue(Instant.parse("2026-10-01T02:30:00Z")).block()).as("passage complet : plus rien").isEqualTo(MonthlyInvoiceIssuer.Pass.NONE);
+        assertThat(issuer.issue(Instant.parse("2026-10-01T02:30:00Z")).block()).as("complete pass: nothing left").isEqualTo(MonthlyInvoiceIssuer.Pass.NONE);
     }
 
     @Test
-    @DisplayName("leader seulement : une réplique suiveuse n'émet rien")
+    @DisplayName("leader only: a follower replica issues nothing")
     void leaderOnly() {
         this.leader.set(false);
         assertThat(issuer(BillingMode.SAAS, true).issue(this.now.get()).block()).isEqualTo(MonthlyInvoiceIssuer.Pass.NONE);
@@ -230,7 +230,7 @@ class MonthlyInvoiceIssuerTest {
     }
 
     @Test
-    @DisplayName("self-hosted : rien, même avec le drapeau vrai ; saas coupé par le drapeau : rien ; et la boucle ne démarre pas")
+    @DisplayName("self-hosted: nothing, even with the flag true; saas turned off by the flag: nothing; and the loop does not start")
     void selfHostedOrDisabledDoesNothing() {
         MonthlyInvoiceIssuer selfHosted = issuer(BillingMode.SELF_HOSTED, true);
         assertThat(selfHosted.issue(this.now.get()).block()).isEqualTo(MonthlyInvoiceIssuer.Pass.NONE);
@@ -254,7 +254,7 @@ class MonthlyInvoiceIssuerTest {
     }
 
     @Test
-    @DisplayName("souscription active : statut vide ou « active » ; tout autre statut n'appelle pas de facture")
+    @DisplayName("active subscription: status empty or 'active'; any other status does not call for an invoice")
     void activeSubscription() {
         assertThat(MonthlyInvoiceIssuer.isActive(subscription(null))).isTrue();
         assertThat(MonthlyInvoiceIssuer.isActive(subscription(" "))).isTrue();

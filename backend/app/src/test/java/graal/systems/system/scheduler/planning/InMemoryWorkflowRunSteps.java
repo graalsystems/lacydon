@@ -13,14 +13,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Un magasin EN MÉMOIRE des tentatives d'étape, aux mêmes garanties que la table : une tentative ne se
- * réserve qu'une fois ({@code putIfAbsent}), un run ne se termine qu'une fois. Partagé par deux moteurs,
- * il joue la base commune de deux répliques ; gardé après l'abandon d'un moteur, celle d'un redémarrage.
+ * An IN-MEMORY store of step attempts, with the same guarantees as the table: an attempt is only
+ * reserved once ({@code putIfAbsent}), a run only ends once. Shared by two engines,
+ * it plays the common database of two replicas; kept after one engine is abandoned, that of a restart.
  */
 final class InMemoryWorkflowRunSteps implements WorkflowRunStepRepositoryAdapter {
 
     final Map<String, WorkflowRunStep> steps = new ConcurrentHashMap<>();
-    /** runId → statut du run de workflow. */
+    /** runId → workflow run status. */
     final Map<String, String> runs = new ConcurrentHashMap<>();
     final Map<String, RunningWorkflowRun> running = new ConcurrentHashMap<>();
 

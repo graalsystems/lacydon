@@ -23,18 +23,18 @@ import java.util.Optional;
 import static graal.systems.iam.IdentityProviderTypes.config;
 
 /**
- * F8.8 (2026-10-10) : la traduction d'un fournisseur d'identite graal en objets du realm Keycloak du
- * locataire — sans appel reseau, donc testable seule ({@code KeycloakFederationTest}).
+ * F8.8 (2026-10-10): the translation of a graal identity provider into objects of the tenant's Keycloak
+ * realm — without any network call, hence testable alone ({@code KeycloakFederationTest}).
  *
  * <ul>
- *   <li>OIDC et SAML : un {@code IdentityProviderRepresentation} (alias = id graal). Quand
- *       {@code metadata.discovery_url} / {@code metadata.metadata_url} est pose, la configuration
- *       importee par Keycloak ({@code identity-provider/import-config}) est la base, et les cles
- *       explicites l'emportent ;</li>
- *   <li>LDAP et Active Directory : un composant {@code org.keycloak.storage.UserStorageProvider}
- *       « ldap » NOMME par l'id graal, en LECTURE SEULE ({@code editMode READ_ONLY}) : graal n'ecrit
- *       jamais dans l'annuaire du client. Utilisateurs importes a la premiere connexion, synchronisation
- *       periodique si {@code metadata.sync_period_seconds}.</li>
+ *   <li>OIDC and SAML: an {@code IdentityProviderRepresentation} (alias = graal id). When
+ *       {@code metadata.discovery_url} / {@code metadata.metadata_url} is set, the configuration
+ *       imported by Keycloak ({@code identity-provider/import-config}) is the base, and explicit
+ *       keys take precedence;</li>
+ *   <li>LDAP and Active Directory: a {@code org.keycloak.storage.UserStorageProvider} component
+ *       "ldap" NAMED by the graal id, READ-ONLY ({@code editMode READ_ONLY}): graal never
+ *       writes to the customer's directory. Users imported on first login, periodic
+ *       synchronization if {@code metadata.sync_period_seconds}.</li>
  * </ul>
  */
 final class KeycloakFederation {
@@ -44,7 +44,7 @@ final class KeycloakFederation {
     private KeycloakFederation() {
     }
 
-    /** Ce que Keycloak doit importer d'un document de decouverte ou d'un descripteur, s'il y en a un. */
+    /** What Keycloak must import from a discovery document or a descriptor, if there is one. */
     static Optional<Map<String, Object>> importRequest(IdentityProvider provider) {
         if (IdentityProviderTypes.isOidc(provider.getType())) {
             return config(provider, "discovery_url").map(url -> Map.of("providerId", "oidc", "fromUrl", url));
@@ -55,15 +55,15 @@ final class KeycloakFederation {
         return Optional.empty();
     }
 
-    /** Le fournisseur OIDC, SAML ou social, sur la configuration {@code imported} (vide sans import). */
+    /** The OIDC, SAML or social provider, on the {@code imported} configuration (empty without an import). */
     static IdentityProviderRepresentation identityProvider(IdentityProvider provider, Map<String, String> imported) {
         IdentityProviderRepresentation representation = new IdentityProviderRepresentation();
         representation.setEnabled(true);
-        // keycloak-oidc est le meme courtier que oidc, avec les valeurs par defaut d'un autre Keycloak.
+        // keycloak-oidc is the same broker as oidc, with the default values of another Keycloak.
         representation.setProviderId(provider.getType());
         representation.setAlias(provider.getId());
         representation.setDisplayName(provider.getName());
-        // Le compte federe ne se reconfigure pas a la premiere connexion : les attributs viennent de l'IdP.
+        // The federated account is not reconfigured on first login: the attributes come from the IdP.
         representation.setUpdateProfileFirstLoginMode("off");
         representation.setFirstBrokerLoginFlowAlias("first broker login");
         representation.setAddReadTokenRoleOnCreate(false);
@@ -117,13 +117,14 @@ final class KeycloakFederation {
         configuration.put("postBindingAuthnRequest", "true");
         configuration.put("postBindingLogout", "true");
         boolean certificate = configuration.get("signingCertificate") != null && !configuration.get("signingCertificate").isBlank();
-        // Une signature se verifie des que l'IdP a publie (ou qu'on a donne) un certificat — sinon, refuser
-        // toute assertion non signee reviendrait a ne rien accepter ; l'operateur le demande explicitement.
+        // A signature is verified as soon as the IdP has published (or we have been given) a certificate — otherwise,
+        // refusing
+        // every unsigned assertion would amount to accepting nothing; the operator asks for it explicitly.
         configuration.put("validateSignature", config(provider, "validate_signature").orElse(String.valueOf(certificate)));
         configuration.put("wantAssertionsSigned", config(provider, "want_assertions_signed").orElse(String.valueOf(certificate)));
     }
 
-    /** Le composant LDAP / Active Directory, rattache au realm {@code realmId}. */
+    /** The LDAP / Active Directory component, attached to realm {@code realmId}. */
     static ComponentRepresentation ldap(IdentityProvider provider, String realmId) {
         boolean ad = IdentityProviderTypes.ACTIVE_DIRECTORY.equals(provider.getType());
         ComponentRepresentation component = new ComponentRepresentation();

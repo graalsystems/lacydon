@@ -27,11 +27,11 @@ import java.util.LinkedHashSet;
 import java.util.UUID;
 
 /**
- * Le glossaire métier du locataire (2026-10-19). Un terme appartient au LOCATAIRE, pas à une couche :
- * lire {@code /catalog/read}, écrire {@code /catalog/edit}, sur le locataire (une affectation au niveau
- * du locataire, rôles Catalog Reader / Contributor / Owner). Un nom est unique dans le locataire (sans
- * casse) : 409. Le rattachement à une table ou une colonne se fait par le PATCH de celle-ci
- * ({@code glossary_terms}), sous le droit de SA couche.
+ * The tenant's business glossary (2026-10-19). A term belongs to the TENANT, not to a layer:
+ * reading is {@code /catalog/read}, writing {@code /catalog/edit}, on the tenant (an assignment at
+ * tenant level, roles Catalog Reader / Contributor / Owner). A name is unique in the tenant (case-
+ * insensitive): 409. Attaching to a table or column is done through its PATCH
+ * ({@code glossary_terms}), under the permission of ITS layer.
  */
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -85,7 +85,7 @@ public class GlossaryManager implements GlossaryManagerInputPort {
         return term;
     }
 
-    /** Le nom est libre, ou pris par ce même terme. */
+    /** The name is free, or taken by this same term. */
     private Mono<GlossaryTerm> unique(Tenant tenant, GlossaryTerm term) {
         return this.repository.findTermByName(tenant, term.getName())
                 .filter(existing -> !existing.getId().equals(term.getId()))
@@ -152,7 +152,7 @@ public class GlossaryManager implements GlossaryManagerInputPort {
     @Override
     public Mono<GlossaryTerm> updateTerm(Tenant tenant, GlossaryTerm oldTerm, GlossaryTerm newTerm) {
         return onTenant(tenant, CommonActions.CATALOG_EDIT, Mono.defer(() -> {
-            // comme MetaManager : l'identité et la date de création ne viennent jamais du patch
+            // like MetaManager: identity and creation date never come from the patch
             newTerm.setId(oldTerm.getId());
             newTerm.setCreated(oldTerm.getCreated());
             newTerm.setUpdated(this.instantFactory.now());
@@ -172,7 +172,7 @@ public class GlossaryManager implements GlossaryManagerInputPort {
         return findTermById(tenant, id)
                 .switchIfEmpty(Mono.error(() -> new graal.systems.core.NothingWrittenException(StandardErrorCodes.GLOSSARY_TERM_NOT_FOUND.getError())))
                 .flatMapMany(term -> this.repository.findAssets(tenant, term.getId()))
-                // un actif ne se montre que si sa COUCHE se lit : le glossaire ne révèle rien de plus que la navigation
+                // an asset is only shown if its LAYER can be read: the glossary reveals nothing more than browsing
                 .filterWhen(a -> this.rbacService.hasPermission(tenant, CommonActions.CATALOG, a.layerId(), CommonActions.CATALOG_READ));
     }
 }

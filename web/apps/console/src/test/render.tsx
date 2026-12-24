@@ -9,7 +9,7 @@ import { currentUserQuery, permissionsQuery } from '@/api/queries';
 import i18n from '@/i18n';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
-/** Le cache de requêtes d'un test : pas de nouvel essai, rien ne survit à l'écran. */
+/** The query cache of a test: no retry, nothing survives the screen. */
 export function createTestQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
@@ -17,10 +17,10 @@ export function createTestQueryClient(): QueryClient {
 }
 
 /**
- * Remplit `/me` et les droits du principal sur UNE ressource : `Can` (et `usePermission`) rendent
- * leur verdict dès le premier rendu, au lieu d'attendre la chaîne `/me` → `/permissions` contre
- * l'échéance d'horloge d'un `waitFor`. Un test qui éprouve CE chargement (`can.test.tsx`) ne s'en
- * sert pas.
+ * Fills `/me` and the principal's permissions on ONE resource: `Can` (and `usePermission`) return
+ * their verdict on the first render, instead of waiting for the `/me` → `/permissions` chain against
+ * the clock deadline of a `waitFor`. A test that exercises THAT loading (`can.test.tsx`) does not
+ * use it.
  */
 export function seedPermissions(
   client: QueryClient,
@@ -40,11 +40,11 @@ export function seedPermissions(
 }
 
 /**
- * Fournisseurs minimaux d'un écran : i18n, cache de requêtes, infobulles. Pas de routeur.
+ * Minimal providers for a screen: i18n, query cache, tooltips. No router.
  *
- * `client` permet de passer un cache DÉJÀ rempli (`setQueryData`) : l'écran est alors dans son
- * état chargé dès le premier rendu, sans attendre une chaîne de requêtes contre une échéance
- * d'horloge (`waitFor`, 1 s) qu'une CI chargée dépasse.
+ * `client` lets you pass an ALREADY filled cache (`setQueryData`): the screen is then in its
+ * loaded state on the first render, without waiting for a chain of queries against a clock
+ * deadline (`waitFor`, 1 s) that a loaded CI exceeds.
  */
 export function renderWithProviders(ui: ReactElement, { client = createTestQueryClient() } = {}) {
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -60,8 +60,8 @@ export function renderWithProviders(ui: ReactElement, { client = createTestQuery
 export type FetchRoute = { match: RegExp; status?: number; body: unknown; contentType?: string };
 
 /**
- * Remplace `fetch` par une table de routes. Les patterns passent par `@graal/api`, qui lit le
- * `Content-Type` : les réponses d'erreur du contrat gardent donc un corps JSON.
+ * Replaces `fetch` with a route table. The patterns go through `@graal/api`, which reads the
+ * `Content-Type`: the contract's error responses therefore keep a JSON body.
  */
 export function stubFetch(routes: FetchRoute[]): void {
   vi.stubGlobal(

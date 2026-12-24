@@ -1,29 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Émission sûre des valeurs d'un DAG dans le code généré.
+"""Safe emission of a DAG's values into the generated code.
 
-Chantier C2 (b) de la revue du 2026-09-27 : les littéraux et les identifiants d'un DAG
-étaient interpolés tels quels dans le code Pandas, PySpark, Dask, Beam, Java et Flink.
-Une apostrophe (« Côte d'Azur ») cassait le code ; une valeur de filtre bien choisie
-exécutait `os.system` sous l'identité du job.
+Workstream C2 (b) of the review of 2026-09-27: the literals and identifiers of a DAG
+were interpolated as is into the Pandas, PySpark, Dask, Beam, Java and Flink code.
+An apostrophe ("Côte d'Azur") broke the code; a well-chosen filter value
+executed `os.system` under the job's identity.
 
-Règle unique, appliquée par les six visiteurs : **aucune chaîne venue du DAG n'est
-interpolée telle quelle dans du code**. Chaque chaîne passe par l'une de ces portes :
+A single rule, applied by the six visitors: **no string coming from the DAG is
+interpolated as is into code**. Each string goes through one of these gates:
 
-- littéral Python (valeur de filtre, chemin, clé, séparateur, nom de colonne passé à une
-  API) : `py_str`, `py_value`, `py_literal` — `repr` d'un `str` exact ;
-- littéral Java : `java_str`, `java_value` — échappement complet, y compris contre la
-  traduction des `\\uXXXX` que javac applique AVANT l'analyse lexicale ;
-- nom de variable dérivé d'un id de tâche (`df_<id>`, `table_<id>`…) : `var`, après
-  validation par `TASK_ID_PATTERN` (le « - » des ids de la console devient « _ ») ;
-- identifiant SQL (schéma, table) : `check_sql_identifier`, liste blanche stricte ;
-- nom de colonne à l'intérieur d'un texte SQL ou DDL : `sql_quote` (backticks, backtick
-  doublé), le texte entier passant ensuite par `py_str`/`java_str` ;
-- valeur écrite dans `flink-conf.yaml` : `conf_value` (ni fin de ligne, ni caractère de
-  contrôle, ni « # » : le lecteur de Flink couperait la ligne ou en créerait une autre).
+- Python literal (filter value, path, key, separator, column name passed to an
+  API): `py_str`, `py_value`, `py_literal` — `repr` of an exact `str`;
+- Java literal: `java_str`, `java_value` — full escaping, including against the
+  translation of `\\uXXXX` that javac applies BEFORE lexical analysis;
+- variable name derived from a task id (`df_<id>`, `table_<id>`…): `var`, after
+  validation by `TASK_ID_PATTERN` (the "-" of the console ids becomes "_");
+- SQL identifier (schema, table): `check_sql_identifier`, strict allow list;
+- column name inside SQL or DDL text: `sql_quote` (backticks, backtick
+  doubled), the whole text then going through `py_str`/`java_str`;
+- value written into `flink-conf.yaml`: `conf_value` (no line break, no control
+  character, no "#": Flink's reader would cut the line or create another one).
 
-Toute violation lève `UnsafeValueError`, sous-classe de `ValueError` : levée dans un
-validateur pydantic elle devient un 422 de FastAPI ; levée à l'émission, le routeur la
-traduit aussi en 422, avec le même message.
+Any violation raises `UnsafeValueError`, a subclass of `ValueError`: raised in a
+pydantic validator it becomes a FastAPI 422; raised at emission time, the router
+also translates it into a 422, with the same message.
 """
 
 import math
@@ -31,12 +31,12 @@ import re
 from enum import Enum
 from typing import Any, Iterable
 
-# Ids de tâche : ce que produit la console (`readS3`, `readS3-2`, voir
-# `web/apps/console/src/features/editor/graph-flow.ts`, `nextNodeId`) et ce que portent
-# les DAG de référence (`task1`, `filter_house_character`). Rien d'autre : l'id finit
-# dans un nom de variable.
+# Task ids: what the console produces (`readS3`, `readS3-2`, see
+# `web/apps/console/src/features/editor/graph-flow.ts`, `nextNodeId`) and what the reference
+# DAGs carry (`task1`, `filter_house_character`). Nothing else: the id ends up
+# in a variable name.
 TASK_ID_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}"
-# Schéma et table SQL : identifiant non quoté, 63 caractères au plus (limite PostgreSQL).
+# SQL schema and table: unquoted identifier, 63 characters at most (PostgreSQL limit).
 SQL_IDENTIFIER_PATTERN = r"[A-Za-z_][A-Za-z0-9_]{0,62}"
 PORT_PATTERN = r"[0-9]{1,5}"
 
@@ -62,21 +62,21 @@ _JAVA_ESCAPES = {
 
 
 class UnsafeValueError(ValueError):
-    """Une valeur du DAG ne peut pas être émise sans danger : le DAG est refusé (422)."""
+    """A DAG value cannot be emitted safely: the DAG is refused (422)."""
 
 
 def _text(value: Any) -> str:
-    """Rend le contenu d'une chaîne sous forme de `str` exact.
+    """Returns the content of a string as an exact `str`.
 
-    Un `Enum` à base `str` se formate en « SaveMode.OVERWRITE » et se représente en
-    « <SaveMode.OVERWRITE: 'overwrite'> » : on prend sa valeur. Une sous-classe de `str`
-    peut redéfinir `__repr__` : on repasse par `str.__str__`, qui rend un `str` exact.
+    A `str`-based `Enum` formats as "SaveMode.OVERWRITE" and is represented as
+    "<SaveMode.OVERWRITE: 'overwrite'>": we take its value. A subclass of `str`
+    may redefine `__repr__`: we go back through `str.__str__`, which returns an exact `str`.
     """
     if isinstance(value, Enum):
         value = value.value
     if not isinstance(value, str):
         raise UnsafeValueError(
-            f"valeur de type {type(value).__name__} là où une chaîne est attendue"
+            f"value of type {type(value).__name__} where a string is expected"
         )
     return str.__str__(value)
 
@@ -85,17 +85,17 @@ def _text(value: Any) -> str:
 
 
 def py_str(value: Any) -> str:
-    """Littéral chaîne Python : `repr` d'un `str` exact, donc une seule ligne,
-    guillemets, antislashs et fins de ligne échappés."""
+    """Python string literal: `repr` of an exact `str`, hence a single line,
+    quotes, backslashes and line breaks escaped."""
     return str.__repr__(_text(value))
 
 
 def py_value(value: Any) -> str:
-    """Valeur de filtre : entier si la chaîne n'a que des chiffres ASCII, chaîne sinon.
+    """Filter value: integer if the string only has ASCII digits, string otherwise.
 
-    Reprend la sémantique historique (`v if v.isdecimal() else f"'{v}'"`) sans ses deux
-    défauts : `isdecimal` accepte les chiffres non ASCII (« ١٢ », code invalide), et
-    « 007 » était émis tel quel (SyntaxError en Python 3).
+    Keeps the historical semantics (`v if v.isdecimal() else f"'{v}'"`) without its two
+    defects: `isdecimal` accepts non-ASCII digits ("١٢", invalid code), and
+    "007" was emitted as is (SyntaxError in Python 3).
     """
     text = _text(value)
     if _ASCII_INT.fullmatch(text):
@@ -104,11 +104,11 @@ def py_value(value: Any) -> str:
 
 
 def py_literal(value: Any) -> str:
-    """Littéral Python d'une valeur JSON (None, booléen, nombre, chaîne, liste, dict).
+    """Python literal of a JSON value (None, boolean, number, string, list, dict).
 
-    Construit le littéral récursivement plutôt que de faire confiance au `repr` d'un objet
-    arbitraire : seul le `repr` d'un `str`, d'un `int` ou d'un `float` fini est garanti
-    être un littéral Python.
+    Builds the literal recursively rather than trusting the `repr` of an arbitrary
+    object: only the `repr` of a `str`, an `int` or a finite `float` is guaranteed
+    to be a Python literal.
     """
     if value is None or isinstance(value, bool):
         return repr(value)
@@ -119,7 +119,7 @@ def py_literal(value: Any) -> str:
     if isinstance(value, float):
         if not math.isfinite(value):
             raise UnsafeValueError(
-                f"nombre non fini ({value!r}) : non émis dans le code"
+                f"non-finite number ({value!r}): not emitted into the code"
             )
         return float.__repr__(value)
     if isinstance(value, (list, tuple)):
@@ -131,12 +131,12 @@ def py_literal(value: Any) -> str:
             + "}"
         )
     raise UnsafeValueError(
-        f"valeur de type {type(value).__name__} : non émise dans le code"
+        f"value of type {type(value).__name__}: not emitted into the code"
     )
 
 
 def py_list(values: Iterable[Any]) -> str:
-    """Liste Python de littéraux."""
+    """Python list of literals."""
     return py_literal(list(values))
 
 
@@ -144,15 +144,15 @@ def py_list(values: Iterable[Any]) -> str:
 
 
 def java_str(value: Any) -> str:
-    """Littéral chaîne Java.
+    """Java string literal.
 
-    javac traduit les `\\uXXXX` du source AVANT l'analyse lexicale : un `\\u0022` dans une
-    chaîne fermerait la chaîne. D'où trois règles :
-    - l'antislash est doublé, ce qui neutralise toute séquence `\\u` venue de l'utilisateur
-      (un `\\u` précédé d'un nombre impair d'antislashs n'est pas un échappement Unicode) ;
-    - guillemet et caractères de contrôle ont un échappement nommé ou octal, jamais `\\u` ;
-    - tout caractère non ASCII est émis en `\\uXXXX` (paires de substitution au-delà du
-      plan de base) : le source reste ASCII, indépendant de l'encodage du compilateur.
+    javac translates the `\\uXXXX` of the source BEFORE lexical analysis: a `\\u0022` in a
+    string would close the string. Hence three rules:
+    - the backslash is doubled, which neutralizes any `\\u` sequence coming from the user
+      (a `\\u` preceded by an odd number of backslashes is not a Unicode escape);
+    - quote and control characters have a named or octal escape, never `\\u`;
+    - every non-ASCII character is emitted as `\\uXXXX` (surrogate pairs beyond the
+      basic plane): the source stays ASCII, independent of the compiler's encoding.
     """
     out = []
     for char in _text(value):
@@ -171,7 +171,7 @@ def java_str(value: Any) -> str:
 
 
 def java_value(value: Any) -> str:
-    """Valeur de filtre Java : `int` ou `long` si chiffres ASCII dans la plage, chaîne sinon."""
+    """Java filter value: `int` or `long` if ASCII digits within range, string otherwise."""
     text = _text(value)
     if _ASCII_INT.fullmatch(text):
         number = int(text)
@@ -187,93 +187,93 @@ def java_args(values: Iterable[Any]) -> str:
     return ", ".join(java_str(value) for value in values)
 
 
-# ── Identifiants ──────────────────────────────────────────────────────────────
+# ── Identifiers ──────────────────────────────────────────────────────────────
 
 
 def check_task_id(value: Any) -> str:
-    """Valide un id de tâche (ou une dépendance) : il deviendra un nom de variable."""
+    """Validates a task id (or a dependency): it will become a variable name."""
     if not isinstance(value, str) or not _TASK_ID.fullmatch(value):
         raise UnsafeValueError(
-            f"identifiant de tâche refusé : {value!r}. Attendu : 1 à 128 caractères "
-            "parmi lettres ASCII, chiffres, « _ » et « - », le premier étant une "
-            "lettre ou un chiffre"
+            f"task id refused: {value!r}. Expected: 1 to 128 characters "
+            "among ASCII letters, digits, '_' and '-', the first being a "
+            "letter or a digit"
         )
     return value
 
 
 def var(prefix: str, task_id: Any) -> str:
-    """Nom de variable du code généré pour une tâche : `var("df", "readS3-2")` → `df_readS3_2`."""
+    """Variable name of the generated code for a task: `var("df", "readS3-2")` → `df_readS3_2`."""
     return f"{prefix}_{check_task_id(task_id).replace('-', '_')}"
 
 
-def check_sql_identifier(value: Any, what: str = "identifiant SQL") -> str:
-    """Valide un schéma ou une table SQL : il entre dans une requête ou une option JDBC."""
+def check_sql_identifier(value: Any, what: str = "SQL identifier") -> str:
+    """Validates a SQL schema or table: it goes into a query or a JDBC option."""
     if not isinstance(value, str) or not _SQL_IDENTIFIER.fullmatch(value):
         raise UnsafeValueError(
-            f"{what} refusé : {value!r}. Attendu : une lettre ASCII ou « _ », puis au plus "
-            "62 lettres ASCII, chiffres ou « _ »"
+            f"{what} refused: {value!r}. Expected: an ASCII letter or '_', then at most "
+            "62 ASCII letters, digits or '_'"
         )
     return value
 
 
 def check_port(value: Any) -> str:
-    """Valide un port : 1 à 5 chiffres ASCII."""
+    """Validates a port: 1 to 5 ASCII digits."""
     if not isinstance(value, str) or not _PORT.fullmatch(value):
-        raise UnsafeValueError(f"port refusé : {value!r}. Attendu : 1 à 5 chiffres")
+        raise UnsafeValueError(f"port refused: {value!r}. Expected: 1 to 5 digits")
     return value
 
 
 def sql_quote(name: Any) -> str:
-    """Nom de colonne dans un texte SQL ou DDL (Spark, Flink/Calcite) : entre backticks,
-    backtick doublé. Le texte SQL entier passe ensuite par `py_str` ou `java_str`."""
+    """Column name in SQL or DDL text (Spark, Flink/Calcite): between backticks,
+    backtick doubled. The whole SQL text then goes through `py_str` or `java_str`."""
     return "`" + _text(name).replace("`", "``") + "`"
 
 
 def conf_value(value: Any, *, key: bool = False) -> str:
-    """Valeur (ou fragment de clé) écrite dans `flink-conf.yaml`.
+    """Value (or key fragment) written into `flink-conf.yaml`.
 
-    Le lecteur historique de Flink lit ce fichier ligne à ligne, coupe au premier « # »
-    et sépare clé et valeur au premier « : ». Une fin de ligne permettrait donc d'ajouter
-    une clé (`env.java.opts`, par exemple) : refusée, comme « # » et les caractères de
-    contrôle. Dans une clé, l'espace et « : » sont aussi refusés.
+    Flink's historical reader reads this file line by line, cuts at the first "#"
+    and separates key and value at the first ":". A line break would therefore allow adding
+    a key (`env.java.opts`, for example): refused, like "#" and control
+    characters. In a key, space and ":" are also refused.
     """
     text = _text(value)
     forbidden = _CONF_KEY_FORBIDDEN if key else _CONF_FORBIDDEN
     if forbidden.search(text):
         raise UnsafeValueError(
-            "valeur refusée pour flink-conf.yaml : ni fin de ligne, ni caractère de "
-            "contrôle, ni « # »" + (", ni espace, ni « : » dans une clé" if key else "")
+            "value refused for flink-conf.yaml: no line break, control "
+            "character or '#'" + (", no space or ':' in a key" if key else "")
         )
     return text
 
 
-# ── Portes ajoutées avec les tâches de préparation (2026-09-28) ───────────────
+# ── Gates added with the preparation tasks (2026-09-28) ───────────────────────
 
 
 def java_number(value: Any) -> str:
-    """Littéral numérique Java : `int`, `long` (suffixe `L`) ou `double` fini.
+    """Java numeric literal: `int`, `long` (`L` suffix) or finite `double`.
 
-    Un booléen n'est pas un nombre (en Python, `True` est un `int`) : refusé.
+    A boolean is not a number (in Python, `True` is an `int`): refused.
     """
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise UnsafeValueError(
-            f"valeur de type {type(value).__name__} là où un nombre est attendu"
+            f"value of type {type(value).__name__} where a number is expected"
         )
     if isinstance(value, float):
         if not math.isfinite(value):
             raise UnsafeValueError(
-                f"nombre non fini ({value!r}) : non émis dans le code"
+                f"non-finite number ({value!r}): not emitted into the code"
             )
         return float.__repr__(value)
     if -(2**31) <= value <= _INT32_MAX:
         return int.__repr__(value)
     if -(2**63) <= value <= _INT64_MAX:
         return f"{int.__repr__(value)}L"
-    raise UnsafeValueError(f"entier hors de la plage d'un long Java : {value!r}")
+    raise UnsafeValueError(f"integer outside the range of a Java long: {value!r}")
 
 
 def java_literal(value: Any) -> str:
-    """Littéral Java d'une valeur JSON scalaire : booléen, nombre ou chaîne."""
+    """Java literal of a scalar JSON value: boolean, number or string."""
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (int, float)):
@@ -282,62 +282,62 @@ def java_literal(value: Any) -> str:
 
 
 def sql_str(value: Any) -> str:
-    """Littéral chaîne SQL (Flink/Calcite, Spark) : entre apostrophes, apostrophe doublée.
+    """SQL string literal (Flink/Calcite, Spark): between apostrophes, apostrophe doubled.
 
-    Calcite ne connaît pas l'antislash comme échappement : seule l'apostrophe ferme la
-    chaîne. Le texte SQL entier passe ensuite par `java_str` ou `py_str`.
+    Calcite does not know the backslash as an escape: only the apostrophe closes the
+    string. The whole SQL text then goes through `java_str` or `py_str`.
     """
     return "'" + _text(value).replace("'", "''") + "'"
 
 
 def sql_number(value: Any) -> str:
-    """Littéral numérique SQL (DuckDB, Flink/Calcite, Spark) : entier ou décimal FINI."""
+    """SQL numeric literal (DuckDB, Flink/Calcite, Spark): integer or FINITE decimal."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise UnsafeValueError(
-            f"valeur de type {type(value).__name__} là où un nombre est attendu"
+            f"value of type {type(value).__name__} where a number is expected"
         )
     if isinstance(value, float):
         if not math.isfinite(value):
-            raise UnsafeValueError(f"nombre non fini ({value!r}) : non émis")
+            raise UnsafeValueError(f"non-finite number ({value!r}): not emitted")
         return float.__repr__(value)
     return int.__repr__(value)
 
 
 def sql_ident(name: Any) -> str:
-    """Identifiant SQL standard (DuckDB) : entre guillemets doubles, guillemet doublé.
+    """Standard SQL identifier (DuckDB): between double quotes, quote doubled.
 
-    Le caractère NUL est refusé : il tronquerait la requête dans le moteur."""
+    The NUL character is refused: it would truncate the query in the engine."""
     text = _text(name)
     if "\x00" in text:
-        raise UnsafeValueError("identifiant SQL : caractère NUL refusé")
+        raise UnsafeValueError("SQL identifier: NUL character refused")
     return '"' + text.replace('"', '""') + '"'
 
 
 def ansi_str(value: Any) -> str:
-    """Littéral chaîne SQL standard (DuckDB) : `sql_str`, sans caractère NUL."""
+    """Standard SQL string literal (DuckDB): `sql_str`, without NUL character."""
     text = _text(value)
     if "\x00" in text:
-        raise UnsafeValueError("littéral SQL : caractère NUL refusé")
+        raise UnsafeValueError("SQL literal: NUL character refused")
     return sql_str(text)
 
 
 def literal_regex(value: Any) -> str:
-    """Expression régulière (Java) qui reconnaît `value` LITTÉRALEMENT.
+    """Regular expression (Java) that recognizes `value` LITERALLY.
 
-    `split` de Spark prend une expression régulière : un séparateur « . » ou « | »
-    couperait partout. Chaque caractère qui n'est ni lettre ni chiffre est précédé d'un
-    antislash — pour `java.util.regex`, un antislash devant un caractère non alphabétique
-    le rend toujours littéral. Pas de `\\Q…\\E` : un « \\E » dans la valeur le fermerait.
+    Spark's `split` takes a regular expression: a "." or "|" separator
+    would cut everywhere. Every character that is neither a letter nor a digit is preceded by a
+    backslash — for `java.util.regex`, a backslash before a non-alphabetic character
+    always makes it literal. No `\\Q…\\E`: a "\\E" in the value would close it.
     """
     return "".join(char if char.isalnum() else "\\" + char for char in _text(value))
 
 
-# ── Identifiants S3 : des RÉFÉRENCES d'environnement, jamais des littéraux ─────────────
-# Correctif du 2026-09-29 (fix/lowcode-definition) : les clés S3 d'un connecteur étaient
-# recopiées en littéral dans le code généré, donc dans l'archive, le pod et la base. Un
-# connecteur S3 ne porte plus que ces références, aux noms FIXES ; le code généré les lit
-# dans l'environnement du conteneur, que graal-api alimente par `secretKeyRef` vers le
-# Secret du run (ADR 0025). Le moteur reste sans secret (ADR 0009).
+# ── S3 credentials: environment REFERENCES, never literals ─────────────────────────────
+# Fix of 2026-09-29 (fix/lowcode-definition): the S3 keys of a connector were
+# copied as literals into the generated code, hence into the archive, the pod and the database. An
+# S3 connector now carries only these references, with FIXED names; the generated code reads them
+# from the container environment, which graal-api feeds by `secretKeyRef` to the
+# Secret of the run (ADR 0025). The engine remains secretless (ADR 0009).
 S3_ACCESS_KEY_ENV = "AWS_ACCESS_KEY_ID"
 S3_SECRET_KEY_ENV = "AWS_SECRET_ACCESS_KEY"
 S3_SESSION_TOKEN_ENV = "AWS_SESSION_TOKEN"
@@ -345,33 +345,33 @@ S3_ENDPOINT_ENV = "AWS_ENDPOINT_URL"
 
 
 def env_ref(name: str) -> str:
-    """La forme écrite dans le DAG : `${NOM}` (celle qu'émet déjà la console)."""
+    """The form written in the DAG: `${NAME}` (the one the console already emits)."""
     return "${" + name + "}"
 
 
 def is_env_ref(value: Any, name: str) -> bool:
-    """Vrai si `value` est exactement la référence `${name}`."""
+    """True if `value` is exactly the reference `${name}`."""
     return isinstance(value, str) and value == env_ref(name)
 
 
 def py_env(name: str) -> str:
-    """Expression Python qui lit la variable (le module doit importer `os`)."""
+    """Python expression that reads the variable (the module must import `os`)."""
     return f"os.environ[{py_str(name)}]"
 
 
 def java_env(name: str) -> str:
-    """Expression Java qui lit la variable."""
+    """Java expression that reads the variable."""
     return f"System.getenv({java_str(name)})"
 
 
-# --- Secrets d'un connecteur SQL ou Azure (dette 34, 2026-10-02) ---------------------------
+# --- Secrets of a SQL or Azure connector (debt 34, 2026-10-02) -----------------------------
 #
-# Le `password` d'un connecteur SQL et le `sas_token` d'un connecteur Azure ne sont plus des
-# littéraux : ce sont des RÉFÉRENCES `${secret:<id>}` à un secret de la plateforme
-# (`POST /secrets`, coffre du locataire, ADR 0015). Le code généré lit la variable
-# `LOWCODE_SECRET_<ID>` de son environnement ; c'est graal-api qui l'y pose, depuis ce secret,
-# si l'IDENTITÉ du job a `/secret/read` dessus, par le Secret du run (ADR 0025). Le moteur, lui,
-# ne voit jamais la valeur (ADR 0009). Un littéral est refusé (422), sans jamais être recopié.
+# The `password` of a SQL connector and the `sas_token` of an Azure connector are no longer
+# literals: they are `${secret:<id>}` REFERENCES to a platform secret
+# (`POST /secrets`, tenant vault, ADR 0015). The generated code reads the
+# `LOWCODE_SECRET_<ID>` variable of its environment; graal-api is what sets it there, from this secret,
+# if the job's IDENTITY has `/secret/read` on it, through the Secret of the run (ADR 0025). The engine, for
+# its part, never sees the value (ADR 0009). A literal is refused (422), without ever being copied.
 
 SECRET_ID_PATTERN = r"[a-z0-9][a-z0-9-]{0,63}"
 SECRET_ENV_PREFIX = "LOWCODE_SECRET_"
@@ -379,48 +379,48 @@ _SECRET_REF = re.compile(r"\$\{secret:(" + SECRET_ID_PATTERN + r")\}")
 
 
 def is_secret_ref(value: Any) -> bool:
-    """Vrai si `value` est exactement une référence `${secret:<id>}`."""
+    """True if `value` is exactly a `${secret:<id>}` reference."""
     return isinstance(value, str) and _SECRET_REF.fullmatch(value) is not None
 
 
 def check_secret_ref(value: Any, field: str) -> str:
-    """La référence elle-même, ou UnsafeValueError — dont le message ne cite JAMAIS la valeur."""
+    """The reference itself, or UnsafeValueError — whose message NEVER quotes the value."""
     if not is_secret_ref(value):
         raise UnsafeValueError(
-            f"« {field} » doit être une référence '${{secret:<id>}}' à un secret de la "
-            "plateforme ; une valeur littérale est refusée (elle finirait dans le code généré, "
-            "l'archive du run et la base)"
+            f"'{field}' must be a reference '${{secret:<id>}}' to a platform "
+            "secret; a literal value is refused (it would end up in the generated code, "
+            "the run archive and the database)"
         )
     return value
 
 
 def secret_env(value: Any) -> str:
-    """Le nom de la variable d'environnement d'une référence : `LOWCODE_SECRET_<ID>`.
+    """The name of the environment variable of a reference: `LOWCODE_SECRET_<ID>`.
 
-    Même règle que graal-api (`LowCodeCredentials.secretEnv`) : l'id en majuscules, `-` → `_`.
+    Same rule as graal-api (`LowCodeCredentials.secretEnv`): the id in uppercase, `-` → `_`.
     """
     match = _SECRET_REF.fullmatch(value) if isinstance(value, str) else None
     if match is None:
-        raise UnsafeValueError("référence de secret invalide")
+        raise UnsafeValueError("invalid secret reference")
     return SECRET_ENV_PREFIX + match.group(1).upper().replace("-", "_")
 
 
 def py_secret(value: Any) -> str:
-    """Expression Python qui lit le secret référencé (le module doit importer `os`)."""
+    """Python expression that reads the referenced secret (the module must import `os`)."""
     return py_env(secret_env(value))
 
 
 def java_secret(value: Any) -> str:
-    """Expression Java qui lit le secret référencé."""
+    """Java expression that reads the referenced secret."""
     return java_env(secret_env(value))
 
 
-# --- Destination d'une source SQL ou Azure (revue de sécurité du 2026-10-02, point 2) ---------
+# --- Destination of a SQL or Azure source (security review of 2026-10-02, point 2) -----------
 #
-# Le secret d'un connecteur est LIÉ à son hôte (label `lowcode-host` du secret, immuable, comparé
-# par graal-api) : le DAG ne doit pas pouvoir détourner l'adresse — `storage_name =
-# "evil.example/x?"`, une URL avec chemin, requête ou identifiants. Mêmes règles que graal-api
-# (`LowCodeCredentials`) ; les messages ne citent jamais la valeur.
+# A connector's secret is TIED to its host (`lowcode-host` label of the secret, immutable, compared
+# by graal-api): the DAG must not be able to hijack the address — `storage_name =
+# "evil.example/x?"`, a URL with path, query or credentials. Same rules as graal-api
+# (`LowCodeCredentials`); the messages never quote the value.
 
 SQL_URL_PATTERN = r"(postgresql|mysql|mariadb|sqlserver|oracle)://([A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)"
 SQL_DB_PATTERN = r"[A-Za-z0-9_][A-Za-z0-9_-]{0,62}"
@@ -434,17 +434,17 @@ _AZURE_CONTAINER = re.compile(AZURE_CONTAINER_PATTERN)
 
 def _checked(value: Any, pattern, what: str) -> str:
     if not isinstance(value, str) or not pattern.fullmatch(value):
-        raise UnsafeValueError(f"{what} refusé : attendu {pattern.pattern}")
+        raise UnsafeValueError(f"{what} refused: expected {pattern.pattern}")
     return value
 
 
 def check_sql_url(value: Any) -> str:
-    """`<schéma>://<hôte>`, sans port, chemin, requête ni identifiants (le port a son champ)."""
+    """`<schema>://<host>`, without port, path, query or credentials (the port has its own field)."""
     return _checked(value, _SQL_URL, "url SQL")
 
 
 def sql_url_parts(value: str) -> tuple:
-    """(schéma, hôte) d'une URL déjà validée."""
+    """(scheme, host) of an already validated URL."""
     match = _SQL_URL.fullmatch(check_sql_url(value))
     return match.group(1), match.group(2)
 
@@ -454,17 +454,17 @@ def check_sql_db(value: Any) -> str:
 
 
 def check_azure_storage(value: Any) -> str:
-    return _checked(value, _AZURE_STORAGE, "compte de stockage Azure")
+    return _checked(value, _AZURE_STORAGE, "Azure storage account")
 
 
 def check_azure_container(value: Any) -> str:
-    return _checked(value, _AZURE_CONTAINER, "conteneur Azure")
+    return _checked(value, _AZURE_CONTAINER, "Azure container")
 
 
-# --- Connecteurs du lot L07 (2026-10-10) : SFTP, HDFS, API REST, Iceberg, CDC ---------------
+# --- Connectors of lot L07 (2026-10-10): SFTP, HDFS, REST API, Iceberg, CDC ------------------
 #
-# Mêmes règles que pour SQL : la destination a une forme FERMÉE (le secret est lié à son hôte
-# par graal-api), et les messages ne citent jamais la valeur reçue quand elle peut être un secret.
+# Same rules as for SQL: the destination has a CLOSED form (the secret is tied to its host
+# by graal-api), and the messages never quote the received value when it may be a secret.
 
 HOST_PATTERN = r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?"
 SSH_FINGERPRINT_PATTERN = r"SHA256:[A-Za-z0-9+/]{43}"
@@ -479,12 +479,12 @@ _HTTP_PATH = re.compile(HTTP_PATH_PATTERN)
 _HTTP_HEADER = re.compile(HTTP_HEADER_PATTERN)
 _DOTTED_PATH = re.compile(DOTTED_PATH_PATTERN)
 _PATH_FORBIDDEN = re.compile(r"[\x00-\x1f\x7f?#\\]")
-# En-têtes qu'une authentification « header » ne peut pas porter : ils changent le transport.
+# Headers that a "header" authentication cannot carry: they change the transport.
 FORBIDDEN_HEADERS = frozenset(
     {"host", "content-length", "transfer-encoding", "connection", "cookie", "te"}
 )
 
-# Ports par défaut des SGBD (§1) : un `port` absent les prend.
+# Default ports of the DBMSs (§1): an absent `port` takes them.
 SQL_DEFAULT_PORTS = {
     "postgresql": 5432,
     "mysql": 3306,
@@ -494,62 +494,62 @@ SQL_DEFAULT_PORTS = {
 }
 
 
-def check_host(value: Any, what: str = "hôte") -> str:
-    """Nom d'hôte ou adresse IPv4 : même liste blanche que l'hôte d'une URL SQL."""
+def check_host(value: Any, what: str = "host") -> str:
+    """Host name or IPv4 address: same allow list as the host of a SQL URL."""
     return _checked(value, _HOST, what)
 
 
 def check_port_number(value: Any, what: str = "port") -> int:
-    """Port entier 1..65535 (un booléen n'est pas un port)."""
+    """Integer port 1..65535 (a boolean is not a port)."""
     if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 65535:
-        raise UnsafeValueError(f"{what} refusé : attendu un entier de 1 à 65535")
+        raise UnsafeValueError(f"{what} refused: expected an integer from 1 to 65535")
     return value
 
 
 def check_ssh_fingerprint(value: Any) -> str:
-    """Empreinte d'une clé d'hôte SSH au format d'OpenSSH : `SHA256:<43 caractères base64>`."""
-    return _checked(value, _SSH_FINGERPRINT, "empreinte de clé d'hôte SSH")
+    """Fingerprint of an SSH host key in OpenSSH format: `SHA256:<43 base64 characters>`."""
+    return _checked(value, _SSH_FINGERPRINT, "SSH host key fingerprint")
 
 
 def check_http_base_url(value: Any) -> str:
-    """`http(s)://<hôte>(:<port>)?` : ni chemin, ni requête, ni identifiants."""
+    """`http(s)://<host>(:<port>)?`: no path, query or credentials."""
     value = _checked(value, _HTTP_BASE_URL, "base_url HTTP")
     port = _HTTP_BASE_URL.fullmatch(value).group(3)
     if port is not None and not 1 <= int(port) <= 65535:
-        raise UnsafeValueError("base_url HTTP refusée : port hors de 1..65535")
+        raise UnsafeValueError("HTTP base_url refused: port outside 1..65535")
     return value
 
 
 def http_base_url_parts(value: str) -> tuple:
-    """(schéma, hôte, port) d'une base_url déjà validée ; port par défaut 443 / 80."""
+    """(scheme, host, port) of an already validated base_url; default port 443 / 80."""
     match = _HTTP_BASE_URL.fullmatch(check_http_base_url(value))
     scheme, host, port = match.group(1), match.group(2), match.group(3)
     return scheme, host, int(port) if port else (443 if scheme == "https" else 80)
 
 
 def check_http_path(value: Any) -> str:
-    """Chemin d'API : commence par « / », caractères sûrs, ni « .. » ni « // »."""
-    value = _checked(value, _HTTP_PATH, "chemin HTTP")
+    """API path: starts with "/", safe characters, no ".." and no "//"."""
+    value = _checked(value, _HTTP_PATH, "HTTP path")
     if ".." in value.split("/") or "//" in value or "://" in value:
-        raise UnsafeValueError("chemin HTTP refusé : ni « .. », ni « // », ni schéma")
+        raise UnsafeValueError("HTTP path refused: no '..', no '//', no scheme")
     return value
 
 
 def check_http_header(value: Any) -> str:
-    value = _checked(value, _HTTP_HEADER, "nom d'en-tête HTTP")
+    value = _checked(value, _HTTP_HEADER, "HTTP header name")
     if value.lower() in FORBIDDEN_HEADERS:
-        raise UnsafeValueError("nom d'en-tête HTTP refusé : en-tête de transport")
+        raise UnsafeValueError("HTTP header name refused: transport header")
     return value
 
 
-def check_dotted_path(value: Any, what: str = "chemin pointé") -> str:
-    """Chemin pointé `a.b.c` dans une réponse JSON (identifiants sûrs)."""
+def check_dotted_path(value: Any, what: str = "dotted path") -> str:
+    """Dotted path `a.b.c` in a JSON response (safe identifiers)."""
     return _checked(value, _DOTTED_PATH, what)
 
 
-def check_remote_path(value: Any, what: str = "chemin") -> str:
-    """Chemin d'un fichier distant (SFTP, HDFS) : ni « .. », ni schéma, ni « ? », « # »,
-    antislash ou caractère de contrôle (ils changeraient l'URL fsspec ou WebHDFS)."""
+def check_remote_path(value: Any, what: str = "path") -> str:
+    """Path of a remote file (SFTP, HDFS): no "..", scheme, "?", "#",
+    backslash or control character (they would change the fsspec or WebHDFS URL)."""
     text = _text(value)
     if (
         not text
@@ -559,37 +559,37 @@ def check_remote_path(value: Any, what: str = "chemin") -> str:
         or ".." in text.split("/")
     ):
         raise UnsafeValueError(
-            f"{what} refusé : ni « .. », ni schéma, ni « ? », « # », antislash ou "
-            "caractère de contrôle (1 à 1024 caractères)"
+            f"{what} refused: no '..', scheme, '?', '#', backslash or "
+            "control character (1 to 1024 characters)"
         )
     return text
 
 
-# --- Magasins gérés non SQL (ADR 0120, 2026-11-14) : Neo4j, Qdrant, Milvus, OpenSearch -------
+# --- Non-SQL managed stores (ADR 0120, 2026-11-14): Neo4j, Qdrant, Milvus, OpenSearch --------
 #
-# Le DAG ne porte que l'id (UUID) d'une CONNEXION du projet : ni hôte, ni port, ni utilisateur, ni
-# secret. graal-api lie chaque connexion citée au job (liaison implicite, ADR 0109) et pose dans le
-# pod les variables `<PRÉFIXE>_BASE_URL`, `_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_SSLROOTCERT`, où
-# `<PRÉFIXE>` = `connection_env_prefix(id)`. Les noms (labels, collections, index, champs) ont une
-# forme FERMÉE : ils entrent dans une URL, un Cypher ou une expression Milvus construits par le
-# module d'exécution, qui les revalide.
+# The DAG only carries the id (UUID) of a CONNECTION of the project: no host, port, user, or
+# secret. graal-api binds each cited connection to the job (implicit binding, ADR 0109) and sets in the
+# pod the variables `<PREFIX>_BASE_URL`, `_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_SSLROOTCERT`, where
+# `<PREFIX>` = `connection_env_prefix(id)`. The names (labels, collections, indexes, fields) have a
+# CLOSED form: they go into a URL, a Cypher or a Milvus expression built by the
+# runtime module, which revalidates them.
 
 CONNECTION_ID_PATTERN = (
     r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 )
 CONNECTION_ENV_PREFIX = "LOWCODE_CONN_"
-# Même contrainte que graal-api sur un préfixe de liaison (ADR 0109).
+# Same constraint as graal-api on a binding prefix (ADR 0109).
 CONNECTION_ENV_PATTERN = r"[A-Z][A-Z0-9_]{0,47}"
-# Labels, types de relation et propriétés Neo4j ; champs Milvus ; colonnes d'id et de vecteur.
+# Neo4j labels, relationship types and properties; Milvus fields; id and vector columns.
 DATASTORE_NAME_PATTERN = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
-# Champ de charge utile Qdrant ou de document OpenSearch : chemin pointé de noms simples.
+# Qdrant payload field or OpenSearch document field: dotted path of simple names.
 DATASTORE_FIELD_PATH_PATTERN = (
     r"[A-Za-z_][A-Za-z0-9_]{0,127}(?:\.[A-Za-z_][A-Za-z0-9_]{0,127}){0,7}"
 )
 NEO4J_DATABASE_PATTERN = r"[a-z][a-z0-9.-]{2,62}"
 QDRANT_COLLECTION_PATTERN = r"[A-Za-z0-9_][A-Za-z0-9_-]{0,254}"
 MILVUS_COLLECTION_PATTERN = r"[A-Za-z_][A-Za-z0-9_]{0,254}"
-# Index OpenSearch : minuscules, ni « _ », « - » ni « + » en tête, ni joker ni virgule.
+# OpenSearch index: lowercase, no leading "_", "-" or "+", no wildcard or comma.
 OPENSEARCH_INDEX_PATTERN = r"[a-z0-9][a-z0-9_-]{0,254}"
 _CONNECTION_ID = re.compile(CONNECTION_ID_PATTERN)
 _CONNECTION_ENV = re.compile(CONNECTION_ENV_PATTERN)
@@ -602,32 +602,32 @@ _OPENSEARCH_INDEX = re.compile(OPENSEARCH_INDEX_PATTERN)
 
 
 def check_connection_id(value: Any) -> str:
-    """L'id d'une connexion du projet : un UUID canonique (8-4-4-4-12), rendu en minuscules."""
-    return _checked(value, _CONNECTION_ID, "id de connexion (UUID)").lower()
+    """The id of a connection of the project: a canonical UUID (8-4-4-4-12), returned in lowercase."""
+    return _checked(value, _CONNECTION_ID, "connection id (UUID)").lower()
 
 
 def connection_env_prefix(connection_id: Any) -> str:
-    """Préfixe des variables d'une connexion liée au job : `LOWCODE_CONN_<ID>`.
+    """Prefix of the variables of a connection bound to the job: `LOWCODE_CONN_<ID>`.
 
-    `<ID>` = l'UUID en MAJUSCULES, SANS tirets (32 caractères hexadécimaux), soit 45 caractères.
-    Contrat avec graal-api (`ConnectionBindings`, ADR 0109 et 0120) : la fonction Java qui pose les
-    variables doit rendre la même chaîne pour le même UUID — test de parité :
+    `<ID>` = the UUID in UPPERCASE, WITHOUT hyphens (32 hexadecimal characters), i.e. 45 characters.
+    Contract with graal-api (`ConnectionBindings`, ADR 0109 and 0120): the Java function that sets the
+    variables must return the same string for the same UUID — parity test:
     `00000000-0000-4000-8000-00000000abcd` → `LOWCODE_CONN_0000000000004000800000000000ABCD`.
     """
     prefix = (
         CONNECTION_ENV_PREFIX
         + check_connection_id(connection_id).replace("-", "").upper()
     )
-    return _checked(prefix, _CONNECTION_ENV, "préfixe de connexion")
+    return _checked(prefix, _CONNECTION_ENV, "connection prefix")
 
 
-def check_datastore_name(value: Any, what: str = "nom") -> str:
-    """Label, type de relation ou propriété Neo4j ; champ Milvus ; colonne d'id ou de vecteur."""
+def check_datastore_name(value: Any, what: str = "name") -> str:
+    """Neo4j label, relationship type or property; Milvus field; id or vector column."""
     return _checked(value, _DATASTORE_NAME, what)
 
 
-def check_datastore_field(value: Any, what: str = "champ") -> str:
-    """Champ Qdrant ou OpenSearch : nom simple ou chemin pointé de noms simples."""
+def check_datastore_field(value: Any, what: str = "field") -> str:
+    """Qdrant or OpenSearch field: simple name or dotted path of simple names."""
     return _checked(value, _DATASTORE_FIELD_PATH, what)
 
 

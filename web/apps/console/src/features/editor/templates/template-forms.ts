@@ -5,17 +5,17 @@ import type { FieldSpec, FormValues } from '@/components/patterns';
 import type { TemplateParameter } from './template-api';
 
 /**
- * Le formulaire « Partir d'un gabarit » : les paramètres d'une version (`findTemplateMetadata`)
- * deviennent des `FieldSpec` — aucun `<input>` écrit à la main. Pur, testé par
+ * The "Start from a template" form: the parameters of a version (`findTemplateMetadata`)
+ * become `FieldSpec`s — no hand-written `<input>`. Pure, tested by
  * `template-forms.test.ts`.
  *
- * Correspondance des types de `metadata.json` : `string` → texte, `integer`/`number` → nombre,
- * `boolean` → interrupteur, `array`/`object` (une `structure` de colonnes…) → JSON dans une zone de
- * texte, validé avant l'envoi. Chaque champ part prérempli de l'`example` du gabarit. Le backend
- * EXIGE toute valeur déclarée et refuse toute valeur inconnue ou mal typée (400
- * `TEMPLATE_INVALID_VALUES`) : on vérifie la même chose avant d'envoyer.
+ * Mapping of the `metadata.json` types: `string` → text, `integer`/`number` → number,
+ * `boolean` → switch, `array`/`object` (a column `structure`…) → JSON in a text
+ * area, validated before sending. Each field starts prefilled with the template's `example`. The backend
+ * REQUIRES every declared value and rejects any unknown or mistyped value (400
+ * `TEMPLATE_INVALID_VALUES`): we check the same thing before sending.
  *
- * Le nom du graphe créé (`graphName`) suit la règle de `graph-form.tsx`.
+ * The name of the created graph (`graphName`) follows the rule of `graph-form.tsx`.
  */
 export const GRAPH_NAME = /^[a-z0-9][a-z0-9-]{1,62}$/u;
 const PREFIX = 'p_';
@@ -30,14 +30,14 @@ const kindOf = (type: string | undefined): 'json' | 'number' | 'boolean' | 'text
         ? 'boolean'
         : 'text';
 
-/** `filtrer-parquet-s3` → `filtrer-parquet-s3-1` : un nom de graphe valide, proposé d'office. */
+/** `filter-parquet-s3` → `filter-parquet-s3-1`: a valid graph name, offered automatically. */
 export const suggestedGraphName = (template: string) =>
   `${
     template
       .toLowerCase()
       .replace(/[^a-z0-9-]+/gu, '-')
       .replace(/^-+/u, '')
-      .slice(0, 58) || 'gabarit'
+      .slice(0, 58) || 'template'
   }-1`;
 
 export function templateFields(t: TFunction, parameters: TemplateParameter[]): FieldSpec[] {
@@ -52,8 +52,8 @@ export function templateFields(t: TFunction, parameters: TemplateParameter[]): F
     },
     ...parameters.map((parameter): FieldSpec => {
       const kind = kindOf(parameter.type);
-      // La description de chaque paramètre est dans le tableau juste au-dessus du formulaire
-      // (`template-pages.tsx`) : le champ ne la répète pas.
+      // The description of each parameter is in the table just above the form
+      // (`template-pages.tsx`): the field does not repeat it.
       const base = {
         name: fieldName(parameter.name),
         label: parameter.name,
@@ -143,7 +143,7 @@ export function templateSchema(t: TFunction, parameters: TemplateParameter[]) {
   return z.object(shape);
 }
 
-/** Ce que reçoit `GenerateTemplate` : une valeur par paramètre DÉCLARÉ, typée, rien d'autre. */
+/** What `GenerateTemplate` receives: one value per DECLARED parameter, typed, nothing else. */
 export function toTemplateValues(
   parameters: TemplateParameter[],
   values: FormValues,

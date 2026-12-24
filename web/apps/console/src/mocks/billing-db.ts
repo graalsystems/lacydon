@@ -9,32 +9,32 @@ import type {
 import { CURRENT_USER } from './db';
 
 /**
- * État MSW de la facturation (lot L01) : fournisseur de paiement, moyens de paiement, factures et
- * transactions du locataire, sur les formes du contrat. Horloge figée (`NOW`), identifiants à
- * compteur : rejouable à l'identique dans un test.
+ * MSW billing state (lot L01): payment provider, payment methods, invoices and
+ * transactions of the tenant, on the contract shapes. Frozen clock (`NOW`), counter
+ * ids: replayable identically in a test.
  *
- * Ce que le mock reproduit du backend (lecture de `billing/`, 2026-10-10) :
- *   - le fournisseur `manual` par défaut (virement, prélèvement SEPA sous mandat) ; `stripe` sur
- *     demande des e2e (`sessionStorage['graal.mock.billing-provider'] = 'stripe'`, ou `stripe-sans-cle`
- *     pour une installation sans clé publiable) ;
- *   - un mandat SEPA ne s'enregistre qu'avec sa RUM (émise par `POST /stripe/create-setup-intent`) ;
- *     l'IBAN revient MASQUÉ ; le premier moyen devient favori ; le favori ne se supprime pas ;
- *   - payer une facture crée une transaction `pending` (fournisseur `manual`) dont la référence est
- *     le numéro de facture ; la solder `succeeded` marque la facture `PAID`.
+ * What the mock reproduces from the backend (reading of `billing/`, 2026-10-10):
+ *   - the `manual` provider by default (bank transfer, SEPA direct debit under mandate); `stripe` on
+ *     e2e request (`sessionStorage['graal.mock.billing-provider'] = 'stripe'`, or `stripe-without-key`
+ *     for an installation without a publishable key);
+ *   - a SEPA mandate is saved only with its UMR (issued by `POST /stripe/create-setup-intent`);
+ *     the IBAN comes back MASKED; the first method becomes favorite; the favorite cannot be deleted;
+ *   - paying an invoice creates a `pending` transaction (`manual` provider) whose reference is
+ *     the invoice number; settling it `succeeded` marks the invoice `PAID`.
  */
 const at = (offsetMs: number) => new Date(NOW.getTime() + offsetMs).toISOString();
 
 /**
- * Numéro d'un document émis par le mock, au format de graal-api depuis la décision D7 (ADR 0098) :
- * `GS-<année>-<rang>`, factures et avoirs dans la même séquence. Les factures de la graine (GS38…GS41)
- * sont « d'avant D7 » et gardent leur numéro ; le mock reprend leur compteur, comme la migration
- * `billing-updates-0.6` (dev : GS1…GS10 → GS-2026-0011).
+ * Number of a document issued by the mock, in graal-api's format since decision D7 (ADR 0098):
+ * `GS-<year>-<rank>`, invoices and credit notes in the same sequence. The seed invoices (GS38…GS41)
+ * are "from before D7" and keep their number; the mock resumes their counter, like the
+ * `billing-updates-0.6` migration (dev: GS1…GS10 → GS-2026-0011).
  */
 const documentNumber = (rank: number, created: string) =>
   `GS-${created.slice(0, 4)}-${String(rank).padStart(4, '0')}`;
 const DAY = 86_400_000;
 
-/** Bornes UTC d'un mois `YYYY-MM`, comme `InvoiceManager#adminCreateInvoice`. */
+/** UTC bounds of a `YYYY-MM` month, like `InvoiceManager#adminCreateInvoice`. */
 export function monthBounds(month: string): { start: string; end: string } {
   const [year, monthIndex] = month.split('-').map(Number) as [number, number];
   const start = Date.UTC(year, monthIndex - 1, 1);
@@ -42,7 +42,7 @@ export function monthBounds(month: string): { start: string; end: string } {
   return { start: new Date(start).toISOString(), end: new Date(end).toISOString() };
 }
 
-/** Transactions encore ouvertes : annulées avec leur facture (`cancelOpenTransactions`). */
+/** Transactions still open: canceled with their invoice (`cancelOpenTransactions`). */
 const OPEN = new Set(['scheduled', 'pending', 'commited']);
 
 const eur = (amount: string) => ({ amount, currency: 'EUR' });
@@ -64,19 +64,19 @@ function invoice(id: string, month: string, status: string, subTotal: number): C
 }
 
 export const OPERATOR = {
-  name: 'Opérateur graal (démo)',
+  name: 'graal operator (demo)',
   ics: 'FR12ZZZ123456',
-  /** IBAN d'exemple public (valide au contrôle mod 97), jamais un vrai compte. */
+  /** Public example IBAN (passes the mod 97 check), never a real account. */
   iban: 'FR7630006000011234567890189',
   bic: 'GRALFRPPXXX',
 };
 
 /**
- * Les moyens de paiement de départ (2026-11-06), par `sessionStorage['graal.mock.payment-methods']` :
- *   - absent : un mandat SEPA favori et le virement (la graine historique) ;
- *   - `empty` : aucun moyen (bandeau « toujours une méthode ») ;
- *   - `invalid` : un mandat SEPA en échec seulement (bandeau « aucun moyen valide ») ;
- *   - `trial` : un essai SANS FIN favori, et le virement (affichage, lecture seule, retrait).
+ * The initial payment methods (2026-11-06), through `sessionStorage['graal.mock.payment-methods']`:
+ *   - absent: a favorite SEPA mandate and bank transfer (the historical seed);
+ *   - `empty`: no method ("always one method" banner);
+ *   - `invalid`: only a failed SEPA mandate ("no valid method" banner);
+ *   - `trial`: a favorite ENDLESS trial, and bank transfer (display, read-only, removal).
  */
 const seedMode = () =>
   typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem('graal.mock.payment-methods');
@@ -107,7 +107,7 @@ function seededPaymentMethods(): ContractPaymentMethod[] | undefined {
   if (mode === 'trial')
     return [
       {
-        id: 'pm_essai',
+        id: 'pm_trial',
         provider: 'platform',
         status: 'succeeded',
         favorite: true,
@@ -116,7 +116,7 @@ function seededPaymentMethods(): ContractPaymentMethod[] | undefined {
         updated: at(-10 * DAY),
       },
       {
-        id: 'pm_virement',
+        id: 'pm_transfer',
         provider: 'platform',
         status: 'succeeded',
         favorite: false,
@@ -148,7 +148,7 @@ function fresh() {
       updated: at(-120 * DAY),
     },
     {
-      id: 'pm_virement',
+      id: 'pm_transfer',
       provider: 'platform',
       status: 'succeeded',
       favorite: false,
@@ -183,7 +183,7 @@ function fresh() {
       status: 'succeeded',
       provider: 'manual',
       invoice_id: 'GS40',
-      payment_method_id: 'pm_virement',
+      payment_method_id: 'pm_transfer',
       payment_reference: 'GS40',
       initiator: CURRENT_USER.id,
       total: invoices[2]!.total!,
@@ -215,17 +215,17 @@ const stamp = () => at(state.sequence * 60_000);
 const providerMode = () =>
   typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem('graal.mock.billing-provider');
 
-/** Stripe actif : `stripe` (clé publiable posée) ou `stripe-sans-cle` (secret posé, clé publiable absente). */
-export const stripeProvider = () => providerMode() === 'stripe' || providerMode() === 'stripe-sans-cle';
+/** Stripe active: `stripe` (publishable key set) or `stripe-without-key` (secret set, publishable key absent). */
+export const stripeProvider = () => providerMode() === 'stripe' || providerMode() === 'stripe-without-key';
 
-/** `GET /tenants` refusé (`graal.mock.tenants = forbidden`) : l'appelant n'est PAS administrateur de la plateforme. */
+/** `GET /tenants` refused (`graal.mock.tenants = forbidden`): the caller is NOT a platform administrator. */
 export const notPlatformAdmin = () =>
   typeof sessionStorage !== 'undefined' && sessionStorage.getItem('graal.mock.tenants') === 'forbidden';
 
 const sorted = <T extends { created?: string }>(items: T[]) =>
   [...items].sort((a, b) => String(b.created ?? '').localeCompare(String(a.created ?? '')));
 
-/** Ce que le fournisseur MANUEL apporte, quel que soit le fournisseur actif (`PaymentProviderManager#configuration`). */
+/** What the MANUAL provider brings, whatever the active provider (`PaymentProviderManager#configuration`). */
 const MANUAL_MEANS = {
   bank_transfer: { beneficiary: OPERATOR.name, iban: OPERATOR.iban, bic: OPERATOR.bic },
   sepa_creditor_identifier: OPERATOR.ics,
@@ -233,7 +233,8 @@ const MANUAL_MEANS = {
 };
 
 export const billingDb = {
-  // Sous Stripe aussi, la configuration porte le virement et le créancier SEPA du fournisseur manuel (2026-11-06).
+  // Under Stripe too, the configuration carries the manual provider's bank transfer and SEPA creditor
+  // (2026-11-06).
   provider: (): PaymentProviderConfiguration =>
     stripeProvider()
       ? providerMode() === 'stripe'
@@ -241,7 +242,7 @@ export const billingDb = {
         : { provider: 'stripe', ...MANUAL_MEANS }
       : { provider: 'manual', ...MANUAL_MEANS },
 
-  /** Une nouvelle RUM, propre à ce locataire et à ce mandat (compteur : rejouable). */
+  /** A new UMR, specific to this tenant and this mandate (counter: replayable). */
   issueMandate: () => `GRAAL-K7MW3QX9PZ4T${String(next() + 1).padStart(4, '0')}`,
 
   paymentMethods: () => state.paymentMethods,
@@ -268,8 +269,8 @@ export const billingDb = {
   removePaymentMethod: (id: string) => {
     const removed = billingDb.paymentMethod(id);
     state.paymentMethods = state.paymentMethods.filter((method) => method.id !== id);
-    // L'essai favori retiré par la plateforme : le premier moyen valide restant, par date de création,
-    // devient favori (`PaymentMethodManager#passFavorite`).
+    // The favorite trial removed by the platform: the first remaining valid method, by creation date,
+    // becomes favorite (`PaymentMethodManager#passFavorite`).
     if (removed?.favorite) {
       const heir = [...state.paymentMethods]
         .filter((method) => method.status === 'succeeded')
@@ -277,12 +278,12 @@ export const billingDb = {
       if (heir?.id) billingDb.setFavorite(heir.id);
     }
   },
-  /** Un essai SANS FIN favori (`pm_essai`), pour les tests qui le modifient ou le retirent. */
+  /** A favorite ENDLESS trial (`pm_trial`), for the tests that modify or remove it. */
   seedTrial: () => {
     state.paymentMethods = [
       ...state.paymentMethods.map((method) => ({ ...method, favorite: false })),
       {
-        id: 'pm_essai',
+        id: 'pm_trial',
         provider: 'platform',
         status: 'succeeded',
         favorite: true,
@@ -321,9 +322,9 @@ export const billingDb = {
     state.invoices = state.invoices.map((item) => (item.id === id ? { ...item, status } : item));
   },
   /**
-   * L'avoir qui annule une facture (`InvoiceManager#cancelInvoice`) : numéro suivant de la MÊME séquence,
-   * montants en négatif, `ISSUED` (ou `REFUND_DUE` si la facture était payée) ; la facture passe
-   * `CANCELLED` et pointe l'avoir ; ses transactions encore ouvertes sont annulées.
+   * The credit note that cancels an invoice (`InvoiceManager#cancelInvoice`): next number of the SAME sequence,
+   * negative amounts, `ISSUED` (or `REFUND_DUE` if the invoice was paid); the invoice becomes
+   * `CANCELLED` and points to the credit note; its still open transactions are canceled.
    */
   cancelInvoice: (id: string) => {
     const original = billingDb.invoice(id);
@@ -378,9 +379,9 @@ export const billingDb = {
     return stored;
   },
   /**
-   * Le fichier SEPA (`SepaDirectDebitManager#createBatch`) : les transactions `pending` du fournisseur
-   * manuel dont le moyen est un mandat SEPA, sur facture impayée, passent `commited` ; rend celles
-   * présentées.
+   * The SEPA file (`SepaDirectDebitManager#createBatch`): the `pending` transactions of the manual
+   * provider whose method is a SEPA mandate, on an unpaid invoice, become `commited`; returns those
+   * presented.
    */
   presentDirectDebits: () => {
     const due = state.transactions.filter((item) => {

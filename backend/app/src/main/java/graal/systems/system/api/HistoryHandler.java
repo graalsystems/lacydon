@@ -62,9 +62,9 @@ public class HistoryHandler {
 
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant ->
-                        // Mono<Void> : `then`, pas `flatMap` — un Mono<Void> n'émet rien, le flatMap (et son
-                        // corps « Result » qui n'aurait rien eu à porter) ne s'exécutait jamais : le handler
-                        // rendait un Mono vide, 200 sans corps par accident (2026-10-25). Contrat : 200, sans corps.
+                        // Mono<Void>: `then`, not `flatMap` — a Mono<Void> emits nothing, the flatMap (and its
+                        // "Result" body which would have had nothing to carry) never executed: the handler
+                        // returned an empty Mono, 200 without body by accident (2026-10-25). Contract: 200, no body.
                         this.historyManagerInputPort.addResourceHistoryForUser(tenant, history)
                                 .then(ServerResponse.ok().build()));
     }

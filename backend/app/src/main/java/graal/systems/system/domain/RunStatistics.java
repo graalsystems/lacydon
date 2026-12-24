@@ -19,16 +19,16 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Le calcul des statistiques de durée d'un job ou d'un workflow (lot L5, 2026-10-21) : fonction pure, sans
- * base ni horloge, pour qu'elle se teste. Les percentiles sont linéaires entre rangs voisins — la même
- * définition que {@code percentile_cont} de PostgreSQL.
+ * Computes the duration statistics of a job or a workflow (lot L5, 2026-10-21): pure function, without
+ * database or clock, so that it can be tested. Percentiles are linear between neighboring ranks — the same
+ * definition as PostgreSQL's {@code percentile_cont}.
  */
 public final class RunStatistics {
 
     private RunStatistics() {
     }
 
-    /** Le percentile {@code p} (0..1) de valeurs triées par ordre croissant ; {@code null} si aucune. */
+    /** The percentile {@code p} (0..1) of values sorted in ascending order; {@code null} if none. */
     public static Double percentile(double[] sortedAscending, double p) {
         if (sortedAscending.length == 0) {
             return null;
@@ -43,8 +43,8 @@ public final class RunStatistics {
     }
 
     /**
-     * Les comptes {@code counts} (toute l'histoire) complétés des statistiques de la fenêtre. Les durées
-     * négatives (horloges décalées entre répliques) sont ramenées à zéro.
+     * The {@code counts} (all history) completed with the window statistics. Negative durations
+     * (clocks skewed between replicas) are brought back to zero.
      */
     public static RunStats enrich(RunStats counts, int windowDays, List<FinishedRun> finished, Instant lastSuccessAt) {
         double[] durations = finished.stream().mapToDouble(f -> Math.max(0d, f.seconds())).sorted().toArray();
@@ -58,7 +58,7 @@ public final class RunStatistics {
         return counts;
     }
 
-    /** P95 des seuls runs RÉUSSIS pour la lenteur : un échec rapide ne doit pas tirer le seuil vers le bas. */
+    /** P95 of SUCCESSFUL runs only for slowness: a quick failure must not pull the threshold down. */
     public static Double p95OfSucceeded(List<FinishedRun> finished) {
         double[] ok = finished.stream().filter(f -> !f.failed()).mapToDouble(f -> Math.max(0d, f.seconds())).sorted().toArray();
         return percentile(ok, 0.95);

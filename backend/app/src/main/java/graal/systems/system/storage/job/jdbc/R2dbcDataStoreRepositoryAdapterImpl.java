@@ -37,9 +37,9 @@ import java.util.Map;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * Voir {@link DataStoreRepositoryAdapter} ; table du changelog {@code job-updates-2026-11-14-datastores}. Options,
- * adresses et labels en JSON (le mapper de l'application, ses mixins compris) ; les secrets ne sont que des
- * IDENTIFIANTS du coffre ({@code read_secret_id}, {@code write_secret_id}), jamais des valeurs.
+ * See {@link DataStoreRepositoryAdapter}; table of changelog {@code job-updates-2026-11-14-datastores}. Options,
+ * addresses and labels in JSON (the application's mapper, its mixins included); secrets are only vault
+ * IDS ({@code read_secret_id}, {@code write_secret_id}), never values.
  */
 @Service
 public class R2dbcDataStoreRepositoryAdapterImpl implements DataStoreRepositoryAdapter {

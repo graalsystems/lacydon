@@ -43,7 +43,7 @@ directory.
 ```bash
 cat > workspace.json <<JSON
 {
-  "name": "exploration-ventes",
+  "name": "sales-exploration",
   "type": "jupyter",
   "project_id": "$PROJECT_ID",
   "instance_type": "Standard_Development_D1_v1",
@@ -78,33 +78,33 @@ default.
 
 ## 4. From notebook to job: run the notebook on its own
 
-When the notebook is ready, download it from Jupyter (`rapport_ventes.ipynb`) and mark the
+When the notebook is ready, download it from Jupyter (`sales_report.ipynb`) and mark the
 parameters cell: in Jupyter, add the `parameters` tag to the cell that holds the default values.
 
 ```python
 # cell tagged "parameters"
 region = "all"
-quantite_min = 50
+min_quantity = 50
 ```
 
 Then create a job of type `notebook`:
 
 ```bash
-NB_KEY=$(graalctl libraries upload rapport_ventes.ipynb)
+NB_KEY=$(graalctl libraries upload sales_report.ipynb)
 
 cat > job.json <<JSON
 {
-  "name": "rapport-ventes",
+  "name": "sales-report",
   "identity_id": "$IDENTITY_ID",
   "timeout_seconds": 1800,
   "max_retries": 0,
   "libraries": [{ "type": "file", "key": "$NB_KEY" }],
   "options": {
     "type": "notebook",
-    "notebook": "rapport_ventes.ipynb",
-    "parameters": { "region": "Bretagne", "quantite_min": 50 },
+    "notebook": "sales_report.ipynb",
+    "parameters": { "region": "Bretagne", "min_quantity": 50 },
     "cell_timeout_seconds": 300,
-    "experiment": "rapports",
+    "experiment": "reports",
     "instance_type": "Standard_Development_D1_v1"
   }
 }
@@ -120,7 +120,7 @@ graalctl jobs run "$JOB_ID" --follow
 - when MLflow is enabled, the executed notebook and its HTML rendering are stored as artifacts of a
   run of the project's `experiment` experiment (`notebooks` by default): each execution keeps its
   trace;
-- in a notebook run, the `graal` module is provided: `graal.read_table("ventes")`.
+- in a notebook run, the `graal` module is provided: `graal.read_table("sales")`.
 
 The [`notebook_example`](https://github.com/graalsystems/examples/tree/main/notebook_example) example
 from the examples repository deploys in one command and ends on `TOTAL REVENUE 1911.0`.

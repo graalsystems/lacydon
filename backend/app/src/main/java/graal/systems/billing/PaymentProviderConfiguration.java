@@ -14,10 +14,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 /**
- * Le fournisseur de paiement que graal-api utilise, rendu par {@code GET /stripe/public-key}
- * (schéma {@code PaymentProviderConfiguration}, ADR 0036). {@code manual} : aucun service externe,
- * prélèvement SEPA sous un mandat déclaré ou virement aux coordonnées de l'opérateur ;
- * {@code stripe} : quand {@code GRAAL_STRIPE_SECRET_KEY} est posée.
+ * The payment provider that graal-api uses, returned by {@code GET /stripe/public-key}
+ * (schema {@code PaymentProviderConfiguration}, ADR 0036). {@code manual}: no external service,
+ * SEPA direct debit under a declared mandate or bank transfer to the operator's account details;
+ * {@code stripe}: when {@code GRAAL_STRIPE_SECRET_KEY} is set.
  */
 @Data
 @JsonInclude(JsonInclude.Include.NON_EMPTY)

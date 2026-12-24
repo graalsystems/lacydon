@@ -10,9 +10,9 @@ package graal.systems.system.scheduler.k8s;
  */
 
 /**
- * Les images des magasins gérés que les TESTS emploient (ADR 0120) : celles des valeurs du chart de dev et de prod
- * ({@code api.datastoreImages}), épinglées par digest. Le code principal n'en porte aucune (DP-1, 2026-11-12,
- * {@code OperatorNeutralityTest}) ; {@link DataStoreImagePinningTest} vérifie qu'elles sont celles du chart.
+ * The images of managed data stores that the TESTS use (ADR 0120): those of the values of the dev and prod chart
+ * ({@code api.datastoreImages}), pinned by digest. The main code carries none (DP-1, 2026-11-12,
+ * {@code OperatorNeutralityTest}); {@link DataStoreImagePinningTest} checks that they are those of the chart.
  */
 final class DataStoreTestImages {
 

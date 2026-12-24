@@ -55,9 +55,9 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
     }
 
     /**
-     * Balayage des lectures (2026-10-05) : tout membre lisait la configuration des fournisseurs
-     * d'identité du locataire. Désormais {@code /tenant/admin}, ou {@code /identity-provider/read}
-     * (aucun rôle seedé ne le porte hors du Tenant Administrator) ; sinon liste filtrée et 404.
+     * Sweep of the reads (2026-10-05): any member could read the configuration of the tenant's identity
+     * providers. Now {@code /tenant/admin}, or {@code /identity-provider/read}
+     * (no seeded role carries it apart from the Tenant Administrator); otherwise filtered list and 404.
      */
     private Mono<Boolean> canRead(Tenant tenant, String id) {
         return this.rbacService.hasAnyPermissions(tenant, List.of(
@@ -71,34 +71,34 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
         identityProvider.setUpdated(now);
         identityProvider.setCreated(now);
         identityProvider.setId(UUID.randomUUID().toString());
-        // Le droit D'ABORD : une erreur de forme ne se révèle qu'à qui peut créer (balayage des écritures).
+        // The permission FIRST: a shape error is only revealed to whoever may create (sweep of the writes).
         return this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.IDENTITY_PROVIDER_CREATE,
                 Mono.defer(() -> {
-                    // Keycloak exige type, identifiant et secret client : leur absence sortait en NPE (Map.of), donc
-                    // 500, au milieu de la création (2026-10-05). 400 nommé, AVANT tout appel à Keycloak.
+                    // Keycloak requires type, client id and client secret: their absence came out as an NPE (Map.of), hence
+                    // 500, in the middle of creation (2026-10-05). Explicit 400, BEFORE any call to Keycloak.
                     if (identityProvider.getType() == null || identityProvider.getType().isBlank()) {
                         return Mono.error(graal.systems.core.SharedErrorCodes.MISSING_PARAMETER.wrapAsException("type"));
                     }
-                    // F8.8 (2026-10-10) : ce que chaque type exige (OIDC, SAML, LDAP/AD, social), cles de metadata
-                    // comprises — 400 IDENTITY_PROVIDER_INVALID nommé, rien de créé à moitié.
+                    // F8.8 (2026-10-10): what each type requires (OIDC, SAML, LDAP/AD, social), metadata keys
+                    // included — explicit 400 IDENTITY_PROVIDER_INVALID, nothing half created.
                     java.util.Optional<String> problem = graal.systems.iam.IdentityProviderTypes.problem(identityProvider);
                     if (problem.isPresent()) {
                         return Mono.error(StandardErrorCodes.IDENTITY_PROVIDER_INVALID.wrapAsException(problem.get()));
                     }
-                    // ADR 0128 : renvoi d'office vers ce fournisseur — un seul par locataire, posé avant l'écriture en base
-                    // et défait avec le fournisseur si elle échoue.
+                    // ADR 0128: automatic redirect to this provider — only one per tenant, set before the database write
+                    // and undone with the provider if it fails.
                     boolean redirect = graal.systems.iam.IdentityProviderTypes.autoRedirect(identityProvider);
                     return (redirect ? noOtherRedirect(tenant, identityProvider.getId()) : Mono.<Void>empty())
                             .then(Mono.defer(() -> this.remoteIdentityProviderRegistryAdapter.createIdentityProvider(tenant, identityProvider)))
                             .flatMap(remote -> (redirect ? this.remoteIdentityProviderRegistryAdapter.redirectByDefault(tenant, remote.getId()) : Mono.<Void>empty())
                                     .then(Mono.defer(() -> this.localIdentityProviderRepositoryAdapter.createIdentityProvider(tenant, remote)))
-                                    // La compensation n'était pas SOUSCRITE (onErrorContinue + Mono jeté) : un échec de
-                                    // l'écriture en base laissait le fournisseur orphelin dans Keycloak (2026-10-05).
-                                    // onErrorResume la souscrit, puis rend l'erreur d'origine.
+                                    // The compensation was not SUBSCRIBED (onErrorContinue + discarded Mono): a failure of
+                                    // the database write left the provider orphaned in Keycloak (2026-10-05).
+                                    // onErrorResume subscribes it, then returns the original error.
                                     .onErrorResume(error -> (redirect ? clearRedirect(tenant, identityProvider.getId()) : Mono.<Void>empty())
                                             .then(this.remoteIdentityProviderRegistryAdapter.deleteIdentityProvider(tenant, identityProvider))
                                             .onErrorResume(cleanup -> {
-                                                log.error("Le fournisseur d'identité {} n'a pas pu être retiré de Keycloak : il y reste orphelin ({})",
+                                                log.error("Identity provider {} could not be removed from Keycloak: it remains orphaned there ({})",
                                                         identityProvider.getId(), cleanup.getClass().getSimpleName());
                                                 return Mono.empty();
                                             })
@@ -107,8 +107,9 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
     }
 
     /**
-     * ADR 0128 : un seul fournisseur du locataire renvoie d'office. 400 nommé quand un autre que {@code id} le fait
-     * déjà — l'administrateur le coupe d'abord (geste explicite : on ne détourne pas en silence la connexion de tous).
+     * ADR 0128: only one provider of the tenant redirects automatically. Explicit 400 when one other than {@code id}
+     * already does — the administrator turns it off first (explicit action: everyone's login is not silently
+     * rerouted).
      */
     private Mono<Void> noOtherRedirect(Tenant tenant, String id) {
         return this.localIdentityProviderRepositoryAdapter.findIdentityProviders(tenant)
@@ -119,40 +120,41 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
                         + graal.systems.iam.IdentityProviderTypes.AUTO_REDIRECT + " to false first")));
     }
 
-    /** Retire le renvoi d'office, au mieux : un renvoi vers un fournisseur disparu rend de toute façon le formulaire du realm. */
+    /** Removes the automatic redirect, best effort: a redirect to a vanished provider shows the realm's form anyway. */
     private Mono<Void> clearRedirect(Tenant tenant, String id) {
         return this.remoteIdentityProviderRegistryAdapter.redirectByDefault(tenant, null)
                 .onErrorResume(e -> {
-                    log.warn("Renvoi d'office vers le fournisseur d'identité {} non retiré du realm ({})", id, e.getClass().getSimpleName());
+                    log.warn("Automatic redirect to identity provider {} not removed from the realm ({})", id, e.getClass().getSimpleName());
                     return Mono.empty();
                 });
     }
 
     @Override
     public Mono<IdentityProvider> updateIdentityProvider(Tenant tenant, IdentityProvider oldIdentityProvider, IdentityProvider newIdentityProvider) {
-        // `client_secret` est en écriture seule : il ne survit pas à l'aller-retour JSON du PATCH et revenait
-        // nul — tout PATCH (un renommage) EFFAÇAIT le secret en base (2026-10-04, WritesAreRealTest). Absent du
-        // patch, il garde sa valeur.
+        // `client_secret` is write-only: it does not survive the JSON round trip of the PATCH and came back
+        // null — every PATCH (a renaming) ERASED the secret in the database (2026-10-04, WritesAreRealTest). Absent from
+        // the
+        // patch, it keeps its value.
         if (newIdentityProvider.getClientSecret() == null) {
             newIdentityProvider.setClientSecret(oldIdentityProvider.getClientSecret());
         }
-        // Pas de dérive silencieuse avec Keycloak (2026-10-05) : le type ne se change pas en place (le
-        // fournisseur Keycloak serait d'une autre sorte) ; ce que Keycloak porte (nom affiché, identifiant et
-        // secret client) lui est reporté D'ABORD, et seulement si cela change — un échec n'écrit rien en base.
+        // No silent drift from Keycloak (2026-10-05): the type is not changed in place (the
+        // Keycloak provider would be of another kind); what Keycloak holds (display name, client id and
+        // client secret) is carried over to it FIRST, and only if it changes — a failure writes nothing to the database.
         if (!java.util.Objects.equals(oldIdentityProvider.getType(), newIdentityProvider.getType())) {
             return Mono.error(StandardErrorCodes.IDENTITY_PROVIDER_TYPE_IMMUTABLE.wrapAsException(oldIdentityProvider.getId()));
         }
         boolean remoteChanged = !java.util.Objects.equals(oldIdentityProvider.getName(), newIdentityProvider.getName())
                 || !java.util.Objects.equals(oldIdentityProvider.getClientId(), newIdentityProvider.getClientId())
                 || !java.util.Objects.equals(oldIdentityProvider.getClientSecret(), newIdentityProvider.getClientSecret())
-                // F8.8 : la configuration propre (URL, DN, certificat…) vit aussi chez Keycloak — sauf le renvoi d'office,
-                // qui est un réglage du FLUX du realm (ADR 0128), reporté à part.
+                // F8.8: the provider's own configuration (URL, DN, certificate…) also lives in Keycloak — except the automatic
+                // redirect, which is a setting of the realm FLOW (ADR 0128), carried over separately.
                 || !java.util.Objects.equals(withoutRedirect(oldIdentityProvider), withoutRedirect(newIdentityProvider));
         boolean redirectBefore = graal.systems.iam.IdentityProviderTypes.autoRedirect(oldIdentityProvider);
         boolean redirectAfter = graal.systems.iam.IdentityProviderTypes.autoRedirect(newIdentityProvider);
         if (!java.util.Objects.equals(metadataOf(oldIdentityProvider), metadataOf(newIdentityProvider))) {
-            // Un PATCH de la configuration ne laisse pas un fournisseur incomplet ou une clé inconnue : même
-            // contrôle qu'à la création (un renommage d'un fournisseur d'avant F8.8 n'y est pas soumis).
+            // A PATCH of the configuration does not leave an incomplete provider or an unknown key: same
+            // check as at creation (a renaming of a pre-F8.8 provider is not subject to it).
             java.util.Optional<String> problem = graal.systems.iam.IdentityProviderTypes.ALL.contains(newIdentityProvider.getType())
                     ? graal.systems.iam.IdentityProviderTypes.problem(newIdentityProvider) : java.util.Optional.empty();
             if (problem.isPresent()) {
@@ -163,7 +165,7 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
         Mono<Void> remote = remoteChanged
                 ? this.remoteIdentityProviderRegistryAdapter.updateIdentityProvider(tenant, newIdentityProvider)
                 : Mono.empty();
-        // ADR 0128 : le renvoi d'office, posé ou retiré dans le realm AVANT l'écriture en base (un échec n'écrit rien).
+        // ADR 0128: automatic redirect, set or removed in the realm BEFORE the database write (failure writes nothing).
         Mono<Void> redirect = redirectBefore == redirectAfter ? Mono.empty()
                 : redirectAfter
                 ? noOtherRedirect(tenant, oldIdentityProvider.getId())

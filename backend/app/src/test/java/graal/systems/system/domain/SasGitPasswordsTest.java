@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Le mot de passe git d'un job sas est scellé à l'écriture : la base et toute lecture du job ne portent que enc:v1:…. */
+/** The git password of a sas job is sealed on write: the database and any read of the job only carry enc:v1:…. */
 class SasGitPasswordsTest {
 
     private static final String SALT = "0123456789abcdef0123456789abcdef";
@@ -41,7 +41,7 @@ class SasGitPasswordsTest {
         SASOptions o = new SASOptions();
         o.setProgram("main.sas");
         GitLibrary repository = new GitLibrary();
-        repository.setUrl("https://git.example/equipe/sas.git");
+        repository.setUrl("https://git.example/team/sas.git");
         repository.setPassword(password);
         o.setRepository(repository);
         Job job = new Job();
@@ -55,31 +55,31 @@ class SasGitPasswordsTest {
     }
 
     @Test
-    @DisplayName("un mot de passe en clair est scellé pour CE job ; relu et renvoyé tel quel (PATCH), il reste le même")
+    @DisplayName("a plaintext password is sealed for THIS job; reread and sent back as is (PATCH), it stays the same")
     void sealsOnceAndKeepsASealedValue() {
-        Job job = job("jeton-factice");
+        Job job = job("token-dummy");
         SasGitPasswords.seal(this.store, tenant(), "job-1", job);
         String sealed = password(job);
-        assertThat(sealed).startsWith("enc:").doesNotContain("jeton-factice");
-        assertThat(this.store.open(tenant(), SasPrograms.gitPasswordKey("job-1"), sealed)).isEqualTo("jeton-factice");
+        assertThat(sealed).startsWith("enc:").doesNotContain("token-dummy");
+        assertThat(this.store.open(tenant(), SasPrograms.gitPasswordKey("job-1"), sealed)).isEqualTo("token-dummy");
 
         SasGitPasswords.seal(this.store, tenant(), "job-1", job);
         assertThat(password(job)).isEqualTo(sealed);
     }
 
     @Test
-    @DisplayName("une valeur scellée pour un AUTRE job est refusée (400 nommé) ; sans mot de passe, sans magasin ou hors sas : rien")
+    @DisplayName("a value sealed for ANOTHER job is refused (explicit 400); without a password, without a store or outside sas: nothing")
     void refusesAValueSealedForAnotherJob() {
-        String other = this.store.seal(tenant(), SasPrograms.gitPasswordKey("job-2"), "jeton-factice");
+        String other = this.store.seal(tenant(), SasPrograms.gitPasswordKey("job-2"), "token-dummy");
         assertThatThrownBy(() -> SasGitPasswords.seal(this.store, tenant(), "job-1", job(other)))
                 .isInstanceOf(InternalException.class).hasMessageContaining("options.repository.password");
 
         Job none = job(null);
         SasGitPasswords.seal(this.store, tenant(), "job-1", none);
         assertThat(password(none)).isNull();
-        Job noStore = job("jeton-factice");
+        Job noStore = job("token-dummy");
         SasGitPasswords.seal(null, tenant(), "job-1", noStore);
-        assertThat(password(noStore)).isEqualTo("jeton-factice");
+        assertThat(password(noStore)).isEqualTo("token-dummy");
         Job python = new Job();
         python.setOptions(new PythonOptions());
         SasGitPasswords.seal(this.store, tenant(), "job-1", python);

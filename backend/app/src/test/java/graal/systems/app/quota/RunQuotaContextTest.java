@@ -24,16 +24,16 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * SEC-12 (2026-10-06) sur le <strong>vrai</strong> contexte : {@code POST /jobs/{id}/runs} passe par
- * {@code QuotaEnforcerJobEnricher} avant d'écrire le run et avant tout objet Kubernetes. Défauts de
- * plateforme lus en base (Liquibase, contexte {@code graal}) ; une ligne de portée {@code tenant} les
- * resserre pour le locataire A.
+ * SEC-12 (2026-10-06) on the <strong>real</strong> context: {@code POST /jobs/{id}/runs} goes through
+ * {@code QuotaEnforcerJobEnricher} before writing the run and before any Kubernetes object. Platform
+ * defaults read from the database (Liquibase, context {@code graal}); a row of scope {@code tenant} tightens
+ * them for tenant A.
  */
 class RunQuotaContextTest extends FullContextTest {
 
     static final String TENANT_A = FullContext.TENANT_A;
-    static final String PROJECT_A = "c7-projet-a";
-    /** Cible « admin » : aucun watcher ne la surveille, aucun cluster n'est joint (voir FullContext). */
+    static final String PROJECT_A = "c7-project-a";
+    /** "admin" target: no watcher watches it, no cluster is reached (see FullContext). */
     static final String INFRA_A = "rq-infra-a";
     static final MediaType RUN = MediaType.parseMediaType("application/vnd.graal.systems.v1.jobrun+json");
 
@@ -55,32 +55,32 @@ class RunQuotaContextTest extends FullContextTest {
                 "delete from s_system.quota where id like 'rq-%'",
                 "delete from s_system.run where job_id like 'rq-job-%'",
                 "delete from s_system.job where id like 'rq-job-%'",
-                // La base est partagée par les tests de contexte : une infrastructure de A laissée là
-                // ferait passer le ménage des jobs de A (suppression) par une cible « admin » → 500.
+                // The database is shared by the context tests: an infrastructure of A left there
+                // would make the cleanup of A's jobs (deletion) go through an "admin" target → 500.
                 "delete from s_system.infrastructure where id = '" + INFRA_A + "'");
     }
 
     @Test
-    @DisplayName("les défauts de plateforme sont seedés : job.cpu.max, job.memory.max, run.max.parallel, runs.cpu.max, runs.memory.max")
+    @DisplayName("the platform defaults are seeded: job.cpu.max, job.memory.max, run.max.parallel, runs.cpu.max, runs.memory.max")
     void platformDefaultsAreSeeded() {
         assertThat(FullContext.queryString("select count(distinct key) from s_system.quota where scope = 'default' and key in "
                 + "('job.cpu.max', 'job.memory.max', 'run.max.parallel', 'runs.cpu.max', 'runs.memory.max')")).isEqualTo("5");
     }
 
     @Test
-    @DisplayName("un run plus gros que job.cpu.max (défaut 4 vCPU) → 400 QUOTA_EXCEEDED, aucun run écrit")
+    @DisplayName("a run larger than job.cpu.max (default 4 vCPU) → 400 QUOTA_EXCEEDED, no run written")
     void aRunLargerThanTheDefaultIsRefused() {
         String job = createJob("Standard_General_G3_v1"); // 8 vCPU
 
         EntityExchangeResult<String> result = launch(job);
 
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(400);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(400);
         assertThat(result.getResponseBody()).contains("QUOTA_EXCEEDED").contains("job.cpu.max");
         assertThat(runsOf(job)).isEqualTo("0");
     }
 
     @Test
-    @DisplayName("run.max.parallel = 1 pour le locataire et un run en cours → 400 QUOTA_EXCEEDED, aucun run écrit")
+    @DisplayName("run.max.parallel = 1 for the tenant and one run in progress → 400 QUOTA_EXCEEDED, no run written")
     void theTenantParallelQuotaIsApplied() {
         FullContext.sql("insert into s_system.quota(id, tenant_id, key, level, scope, name, description, sku, \"limit\") values "
                 + "('rq-parallel-a', '" + TENANT_A + "', 'run.max.parallel', 'job', 'tenant', 'Parallel runs', 'SEC-12', null, 1)");
@@ -88,27 +88,27 @@ class RunQuotaContextTest extends FullContextTest {
         FullContext.sql("insert into s_system.run(id, tenant_id, project_id, job_id, infrastructure_id, device_id, created, description, "
                 + "is_continuous, metadata, name, owner, status, parameters, updated) values "
                 + "('rq-run-" + UUID.randomUUID() + "', '" + TENANT_A + "', '" + PROJECT_A + "', '" + running + "', '" + INFRA_A + "', null, "
-                + "now(), 'en cours', false, '{}', 'en cours', 'c7-user-a', 'running', '[]', now())");
+                + "now(), 'in progress', false, '{}', 'in progress', 'c7-user-a', 'running', '[]', now())");
         String job = createJob("Standard_Development_D1_v1");
 
         EntityExchangeResult<String> result = launch(job);
 
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(400);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(400);
         assertThat(result.getResponseBody()).contains("QUOTA_EXCEEDED").contains("run.max.parallel");
         assertThat(runsOf(job)).isEqualTo("0");
     }
 
     @Test
-    @DisplayName("GET /quotas : run.max.parallel et runs.cpu.max rendent l'usage courant (un run en cours), pas le compteur")
+    @DisplayName("GET /quotas: run.max.parallel and runs.cpu.max return the current usage (one run in progress), not the counter")
     void theQuotaScreenShowsTheCurrentUsage() {
-        // La base est partagée par les tests de contexte : le locataire A porte déjà des runs et des
-        // espaces d'autres tests. On mesure l'ÉCART dû à un run en cours, pas une valeur absolue.
+        // The database is shared by the context tests: tenant A already carries runs and
+        // workspaces from other tests. We measure the DIFFERENCE due to a running run, not an absolute value.
         String before = quotas();
-        String running = createJob("Standard_General_G1_v1"); // 2 vCPU, 8 Gio
+        String running = createJob("Standard_General_G1_v1"); // 2 vCPU, 8 GiB
         FullContext.sql("insert into s_system.run(id, tenant_id, project_id, job_id, infrastructure_id, device_id, created, description, "
                 + "is_continuous, metadata, name, owner, status, parameters, updated) values "
                 + "('rq-run-" + UUID.randomUUID() + "', '" + TENANT_A + "', '" + PROJECT_A + "', '" + running + "', '" + INFRA_A + "', null, "
-                + "now(), 'en cours', false, '{}', 'en cours', 'c7-user-a', 'running', '[]', now())");
+                + "now(), 'in progress', false, '{}', 'in progress', 'c7-user-a', 'running', '[]', now())");
         String after = quotas();
 
         assertThat(current(after, "run.max.parallel") - current(before, "run.max.parallel")).isEqualTo(1);
@@ -124,11 +124,11 @@ class RunQuotaContextTest extends FullContextTest {
                 .exchange()
                 .expectBody(String.class)
                 .returnResult();
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(200);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(200);
         return result.getResponseBody();
     }
 
-    /** {@code current} de l'objet du tableau dont {@code key} vaut {@code key}. */
+    /** {@code current} of the array object whose {@code key} equals {@code key}. */
     private static int current(String body, String key) {
         tools.jackson.databind.JsonNode quotas = new tools.jackson.databind.ObjectMapper().readTree(body);
         for (tools.jackson.databind.JsonNode quota : quotas) {
@@ -136,13 +136,13 @@ class RunQuotaContextTest extends FullContextTest {
                 return quota.path("current").asInt();
             }
         }
-        throw new AssertionError("quota " + key + " absent de " + body);
+        throw new AssertionError("quota " + key + " absent from " + body);
     }
 
     @Test
-    @DisplayName("sous les quotas : le lancement n'est pas refusé par les quotas")
+    @DisplayName("under the quotas: the launch is not refused by the quotas")
     void underTheQuotasTheRunIsNotRefusedByQuotas() {
-        // Les espaces laissés par d'autres tests sur A comptent dans la somme : on la relève pour A.
+        // The workspaces left by other tests on A count in the sum: we read it for A.
         FullContext.sql("insert into s_system.quota(id, tenant_id, key, level, scope, name, description, sku, \"limit\") values "
                 + "('rq-cpu-a', '" + TENANT_A + "', 'runs.cpu.max', 'tenant', 'tenant', 'CPU', 'SEC-12', null, 100000), "
                 + "('rq-memory-a', '" + TENANT_A + "', 'runs.memory.max', 'tenant', 'tenant', 'Memory', 'SEC-12', null, 100000)");
@@ -150,13 +150,13 @@ class RunQuotaContextTest extends FullContextTest {
 
         EntityExchangeResult<String> result = launch(job);
 
-        // La cible « admin » ne sait pas ordonnancer : le lancement échoue PLUS LOIN, pas sur un quota.
-        assertThat(result.getResponseBody()).as("reponse : %s", result.getResponseBody()).doesNotContain("QUOTA_EXCEEDED");
+        // The "admin" target cannot schedule: the launch fails FURTHER ON, not on a quota.
+        assertThat(result.getResponseBody()).as("reponse: %s", result.getResponseBody()).doesNotContain("QUOTA_EXCEEDED");
     }
 
-    // --- outillage -----------------------------------------------------------------------------
+    // --- tooling -----------------------------------------------------------------------------
 
-    /** En SQL : la création par l'API n'est pas le sujet. */
+    /** In SQL: creation through the API is not the subject. */
     private static String createJob(String instanceType) {
         String id = "rq-job-" + UUID.randomUUID();
         FullContext.sql("insert into s_system.job(id, identity_id, scope, tenant_id, project_id, created, description, max_retries, metadata, labels, "

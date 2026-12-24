@@ -24,14 +24,14 @@ public interface TicketManagerInputPort {
 
     Mono<Ticket> findTicketByTicketId(Tenant tenant, String id);
 
-    /** Sans preuve de consentement : un mandat SEPA déclaré par ce chemin n'en portera aucune. */
+    /** Without proof of consent: a SEPA mandate declared through this path will carry none. */
     default Mono<Ticket> createTicket(Optional<Tenant> tenant, Ticket ticket, Boolean validChallenge) {
         return createTicket(tenant, ticket, validChallenge, graal.systems.support.SignatureEvidence.none());
     }
 
     /**
-     * {@code POST /tickets}. {@code evidence} : l'adresse et le navigateur de qui envoie le formulaire,
-     * gardés avec un mandat SEPA déclaré à l'inscription.
+     * {@code POST /tickets}. {@code evidence}: the address and browser of whoever sends the form,
+     * kept with a SEPA mandate declared at signup.
      */
     Mono<Ticket> createTicket(Optional<Tenant> tenant, Ticket ticket, Boolean validChallenge, graal.systems.support.SignatureEvidence evidence);
 

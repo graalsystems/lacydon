@@ -35,15 +35,15 @@ import java.util.Map;
 import java.util.function.Function;
 
 /**
- * {@code POST /api/v1/client-errors} ({@code reportClientError}, 2026-10-19) : la console rapporte ce que sa
- * frontière d'erreur et ses {@code onError} globaux ont vu. Authentifié comme le reste de {@code /api/v1}
- * (jeton + {@code X-Tenant}, chaîne de sécurité unique) ; aucune permission exigée : l'appelant ne parle que
- * de sa propre session.
+ * {@code POST /api/v1/client-errors} ({@code reportClientError}, 2026-10-19): the console reports what its
+ * error boundary and global {@code onError} handlers saw. Authenticated like the rest of {@code /api/v1}
+ * (token + {@code X-Tenant}, single security chain); no permission required: the caller only speaks
+ * about their own session.
  *
- * <p>Ordre des refus : 501 si la fonction est coupée, 429 au-delà du plafond par appelant (compté AVANT de
- * lire le corps), 413 au-delà de {@value #MAX_BODY_BYTES} octets ({@code Content-Length} annoncé ou corps
- * {@code chunked}), 400 si le corps n'est pas un objet JSON d'au plus sept champs connus, tous chaînes.
- * Sinon <strong>202</strong>, sans corps : le rapport est journalisé, rien n'est créé.</p>
+ * <p>Order of refusals: 501 if the feature is off, 429 beyond the per-caller cap (counted BEFORE
+ * reading the body), 413 beyond {@value #MAX_BODY_BYTES} bytes (announced {@code Content-Length} or
+ * {@code chunked} body), 400 if the body is not a JSON object of at most seven known fields, all strings.
+ * Otherwise <strong>202</strong>, without a body: the report is logged, nothing is created.</p>
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -71,11 +71,11 @@ public class ClientErrorHandler {
     record Caller(String tenantId, String principalId) {
     }
 
-    /** Le corps lu : un rapport, ou la réponse de refus déjà décidée (413, 400). */
+    /** The body read: a report, or the refusal response already decided (413, 400). */
     private record Read(ClientError report, Mono<ServerResponse> error) {
     }
 
-    /** L'appelant, lu dans le jeton vérifié par la chaîne de sécurité — jamais dans un en-tête qu'il poserait. */
+    /** The caller, read from the token verified by the security chain — never from a header they would set. */
     private static Mono<Caller> caller() {
         return ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)
@@ -115,7 +115,7 @@ public class ClientErrorHandler {
                 .bodyValue(StandardErrorCodes.CLIENT_ERROR_INVALID.getError(why)));
     }
 
-    /** Un objet JSON plat d'au plus sept champs CONNUS, chacun chaîne ou {@code null}. */
+    /** A flat JSON object of at most seven KNOWN fields, each a string or {@code null}. */
     private Read parse(byte[] bytes) {
         JsonNode node;
         try {

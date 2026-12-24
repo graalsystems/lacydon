@@ -19,7 +19,7 @@ function renderDelete(remove: () => Promise<unknown>) {
     <DeleteAction
       label="Supprimer"
       confirm="Supprimer ce jeton ?"
-      deleted="Supprimé."
+      deleted="Deleted."
       remove={remove}
       invalidate={[]}
       backTo="/t1/tokens"
@@ -34,8 +34,8 @@ function renderDelete(remove: () => Promise<unknown>) {
 
 beforeEach(() => toastError.mockReset());
 
-describe('DeleteAction — un refus de droit', () => {
-  it('un 403 donne le toast traduit, pas le message brut du contrat', async () => {
+describe('DeleteAction — a permission refusal', () => {
+  it('a 403 gives the translated toast, not the raw contract message', async () => {
     renderDelete(async () => {
       throw new ApiError(403, {
         code: 'UNAUTHORIZED',
@@ -47,7 +47,7 @@ describe('DeleteAction — un refus de droit', () => {
     expect(toastError.mock.calls[0]?.[0]).not.toContain('/user/delete');
   });
 
-  it('un 503 donne « réessayez », pas un échec définitif', async () => {
+  it('a 503 gives “try again”, not a definitive failure', async () => {
     renderDelete(async () => {
       throw new ApiError(503, { code: 'DATABASE_BUSY' }, undefined, 3);
     });
@@ -55,7 +55,7 @@ describe('DeleteAction — un refus de droit', () => {
     expect(toastError.mock.calls[0]?.[0]).toContain('3 seconds');
   });
 
-  it('un 409 `GROUP_MANAGED_BY_SCIM` (ADR 0121) est dit en clair, pas en anglais du backend', async () => {
+  it('a 409 `GROUP_MANAGED_BY_SCIM` (ADR 0121) is said in plain words, not in the backend’s English', async () => {
     renderDelete(async () => {
       throw new ApiError(409, {
         code: 'GROUP_MANAGED_BY_SCIM',
@@ -66,11 +66,11 @@ describe('DeleteAction — un refus de droit', () => {
     expect(toastError.mock.calls[0]?.[0]).toBe(i18n.t('access.scim.group.managed'));
   });
 
-  it('une autre erreur garde la raison du contrat', async () => {
+  it('another error keeps the contract reason', async () => {
     renderDelete(async () => {
-      throw new ApiError(409, { code: 'conflict', reason: 'Jeton encore utilisé.' });
+      throw new ApiError(409, { code: 'conflict', reason: 'Token still in use.' });
     });
     await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
-    expect(toastError.mock.calls[0]?.[0]).toContain('Jeton encore utilisé.');
+    expect(toastError.mock.calls[0]?.[0]).toContain('Token still in use.');
   });
 });

@@ -1,29 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Faux `graal-api` + faux Keycloak, pour éprouver le serveur MCP.
+ * Fake `graal-api` + fake Keycloak, to exercise the MCP server.
  *
- * Pourquoi il existe : `graal-api` n'a **jamais démarré** et ne démarrera pas avant le S2/S3
- * (contrainte de la relance). Les outils ne peuvent donc pas être validés contre un vrai serveur.
- * Ce faux tient lieu de banc d'essai, et il est écrit sur deux appuis :
- * - les **formes du contrat** (`backend/protocol/src/main/resources/merged.yaml`), pas des formes
- *   inventées — y compris les media types propriétaires ;
- * - les **mocks MSW de la console** (`web/apps/console/src/mocks/db.ts`), dont il reprend les
- *   identifiants (`energie-demo`, `prj_conso`, `job_8f2c`…) et la mécanique « à états » : un run
- *   créé progresse `queued → running → succeeded` selon le temps écoulé, sans minuterie.
+ * Why it exists: `graal-api` has **never started** and will not start before S2/S3
+ * (constraint of the relaunch). So the tools cannot be validated against a real server.
+ * This fake serves as a test bench, and it is written on two supports:
+ * - the **shapes of the contract** (`backend/protocol/src/main/resources/merged.yaml`), not made-up
+ *   shapes — vendor media types included;
+ * - the console's **MSW mocks** (`web/apps/console/src/mocks/db.ts`), from which it takes the
+ *   identifiers (`energie-demo`, `prj_conso`, `job_8f2c`…) and the "stateful" mechanics: a created
+ *   run progresses `queued → running → succeeded` according to elapsed time, without a timer.
  *
- * Il est **volontairement programmable** sur les points que les mocks de la console ne
- * modélisent pas, dont l'acte 7 et la suite live dépendent :
- * - `disable(operationId)` → l'opération répond `501 feature_disabled` (périmètre v1) ;
- * - `respond(operationId, réponse)` → l'opération rend exactement cette réponse (un `400`
- *   UNAUTHORIZED, des coûts à 0 €…) : c'est ainsi que `test/live-strict.test.ts` rejoue les faux
- *   verts relevés par la revue du 2026-09-27 ;
- * - `revoke()` → l'API répond `403` (acte 7b : « et si je retire son rôle… ») ;
- * - `breakKeycloak()` → le point de jeton refuse (jeton absent / identifiants faux) ;
- * - `setRunTimings()` et `simulateScheduler()` → un run qui aboutit vite, une planification cron
- *   qui se déclenche : de quoi éprouver la suite live sans attendre une minute d'horloge.
+ * It is **deliberately programmable** on the points that the console mocks do not model,
+ * on which act 7 and the live suite depend:
+ * - `disable(operationId)` → the operation answers `501 feature_disabled` (v1 scope);
+ * - `respond(operationId, response)` → the operation returns exactly that response (a `400`
+ *   UNAUTHORIZED, costs at €0…): this is how `test/live-strict.test.ts` replays the false
+ *   greens found by the review of 2026-09-27;
+ * - `revoke()` → the API answers `403` (act 7b: "and if I remove their role…");
+ * - `breakKeycloak()` → the token endpoint refuses (missing token / wrong credentials);
+ * - `setRunTimings()` and `simulateScheduler()` → a run that completes quickly, a cron schedule
+ *   that fires: enough to exercise the live suite without waiting a minute of wall clock.
  *
- * ⚠️ Un faux n'est pas une preuve : il dit que le serveur MCP parle correctement au contrat,
- * il ne dit rien de ce que fera le vrai backend.
+ * ⚠️ A fake is not a proof: it says that the MCP server speaks correctly to the contract,
+ * it says nothing about what the real backend will do.
  */
 
 import { fakeAi, governAi, handleAi } from './fake-ai.ts';
@@ -40,7 +40,7 @@ export type FakeRequest = {
   body: unknown;
 };
 
-/** `body` en `Uint8Array` : une réponse binaire (téléchargement de fichier, archive de code). */
+/** `body` as `Uint8Array`: a binary response (file download, code archive). */
 export type FakeResponse = { status: number; headers: Record<string, string>; body: unknown };
 
 const MEDIA = (resource: string) => ({ 'Content-Type': `application/vnd.graal.systems.v1.${resource}+json` });
@@ -50,7 +50,7 @@ export const FAKE_TENANT = 'energie-demo';
 export const FAKE_REALM = 'energie-demo';
 export const FAKE_PROJECT = 'prj_conso';
 export const FAKE_CLIENT_ID = 'agent-mcp';
-export const FAKE_CLIENT_SECRET = 'secret-de-test-non-reel';
+export const FAKE_CLIENT_SECRET = 'not-a-real-test-secret';
 
 type Job = {
   id: string;
@@ -65,7 +65,7 @@ type Job = {
   libraries?: unknown[];
   secrets?: string[];
   labels?: Record<string, string>;
-  /** Les alertes (`Notifications`) : le faux pose `id` et secret des webhooks nouveaux, comme le backend. */
+  /** The alerts (`Notifications`): the fake sets `id` and secret of new webhooks, like the backend. */
   notifications?: Record<string, Array<Record<string, unknown>>>;
 };
 
@@ -74,7 +74,7 @@ type Run = {
   job_id: string;
   project_id: string;
   infrastructure_id?: string;
-  /** Device edge du run (ADR 0085), à la place de l'infrastructure. */
+  /** Edge device of the run (ADR 0085), instead of the infrastructure. */
   device_id?: string;
   name?: string;
   status: string;
@@ -82,11 +82,11 @@ type Run = {
   created: string;
   updated: string;
   parameters?: string[];
-  /** Type d'instance choisi au lancement (F4.2) : rendu tel quel, comme le vrai `JobRun.instance_type`. */
+  /** Instance type chosen at launch (F4.2): returned as is, like the real `JobRun.instance_type`. */
   instance_type?: string;
-  /** Référence externe libre posée au lancement (bornée à 256, rendue telle quelle). */
+  /** Free external reference set at launch (bounded to 256, returned as is). */
   external_ref?: string;
-  /** Propriétés libres ; `failure` (#1048) : la raison nommée d'un échec, posée par graal-api seul. */
+  /** Free properties; `failure` (#1048): the named reason of a failure, set by graal-api alone. */
   metadata?: Record<string, unknown>;
 };
 
@@ -96,7 +96,7 @@ type State = {
   runs: Run[];
   libraries: Array<Record<string, unknown>>;
   notifications: Array<Record<string, unknown>>;
-  /** Référentiel des types d'instance (seed Liquibase sur le vrai backend) et identités du tenant. */
+  /** Reference data of instance types (Liquibase seed on the real backend) and tenant identities. */
   instanceTypes: Array<{
     id: string;
     cpus: number;
@@ -105,37 +105,37 @@ type State = {
     price_currency?: string;
   }>;
   identities: Array<Record<string, unknown>>;
-  /** Infrastructures exposées au tenant (le chantier 12 en a livré une globale). */
+  /** Infrastructures exposed to the tenant (workstream 12 delivered a global one). */
   infrastructures: Array<Record<string, unknown>>;
-  /** Arborescence et contenus des buckets (`upload_bucket_file`, `delete_bucket_file`, `read_bucket_file`). */
+  /** Tree and contents of the buckets (`upload_bucket_file`, `delete_bucket_file`, `read_bucket_file`). */
   files: Record<string, Array<Record<string, unknown>>>;
   contents: Map<string, Uint8Array>;
   nextRun: number;
-  /** Réponse imposée par opération (`disable`, `respond`) : elle court-circuite le comportement normal. */
+  /** Response forced per operation (`disable`, `respond`): it short-circuits the normal behavior. */
   faults: Map<string, FakeResponse>;
-  /** Durées de la progression d'un run neuf : en file, puis en exécution, puis réussi. */
+  /** Durations of a new run's progression: queued, then running, then succeeded. */
   queuedMs: number;
   runningMs: number;
-  /** Simule l'ordonnanceur : une planification cron posée se déclenche à la lecture suivante des runs. */
+  /** Simulates the scheduler: a cron schedule that has been set fires at the next read of the runs. */
   schedulerSimulated: boolean;
-  /** Jobs dont la planification cron n'a pas encore été déclenchée par le faux ordonnanceur. */
+  /** Jobs whose cron schedule has not yet been fired by the fake scheduler. */
   pendingSchedules: Set<string>;
-  /** `Idempotency-Key` déjà servies : clé + job → run (le vrai backend garde 24 h). */
+  /** `Idempotency-Key`s already served: key + job → run (the real backend keeps them 24 h). */
   idempotentRuns: Map<string, string>;
-  /** Les `traceparent` reçus (un par requête qui en porte un), pour prouver la propagation. */
+  /** The `traceparent`s received (one per request that carries one), to prove propagation. */
   traceparents: string[];
   revoked: boolean;
-  /** Les jetons déjà émis ne valent plus : l'API répond 401 (jeton expiré, client révoqué). */
+  /** Tokens already issued are no longer valid: the API answers 401 (expired token, revoked client). */
   tokensExpired: boolean;
   keycloakBroken: boolean;
-  /** Revendication `user` posée sur les jetons émis : l'Application agit pour ce propriétaire. */
+  /** `user` claim set on issued tokens: the Application acts for that owner. */
   applicationUser: string | undefined;
 };
 
-/** `#1284` littéral déclencherait la règle « couleur en dur » du dépôt (4 chiffres hexadécimaux). */
+/** A literal `#1284` would trigger the repository's "hard-coded color" rule (4 hexadecimal digits). */
 const runName = (number: number) => `#${number}`;
 
-/** Mêmes seuils que les mocks de la console : 3 s en file, 12 s d'exécution, puis réussi. */
+/** Same thresholds as the console mocks: 3 s queued, 12 s running, then succeeded. */
 const QUEUED_MS = 3_000;
 const RUNNING_MS = 12_000;
 
@@ -146,13 +146,13 @@ function seed(): State {
       {
         id: FAKE_PROJECT,
         name: 'conso-energie',
-        description: 'Consommation électrique régionale — éco2mix, températures, prévisions.',
-        // `owner` est l'identifiant INTERNE d'un utilisateur : c'est lui que les notifications visent.
+        description: 'Regional electricity consumption — éco2mix, temperatures, forecasts.',
+        // `owner` is the INTERNAL identifier of a user: it is what notifications target.
         owner: 'usr_camille',
         created: iso(200),
         updated: iso(1),
       },
-      { id: 'prj_meteo', name: 'meteo-ref', description: 'Référentiel météo.', owner: 'usr_camille' },
+      { id: 'prj_meteo', name: 'meteo-ref', description: 'Weather reference data.', owner: 'usr_camille' },
     ],
     jobs: [
       {
@@ -163,8 +163,8 @@ function seed(): State {
         created: iso(90),
         updated: iso(1),
         options: { type: 'spark', instance_type: 'standard-4' },
-        // Planification complète, infrastructure comprise : c'est la forme que `schedule_job` pose
-        // désormais, et celle qui permet de vérifier le cas « rien à changer ».
+        // Full schedule, infrastructure included: it is the shape that `schedule_job` now sets,
+        // and the one that lets us check the "nothing to change" case.
         schedule: { type: 'cron', cron_expression: '0 6 * * *', infrastructure_id: 'inf_k3d' },
         labels: { 'graal.systems/type': 'spark' },
       },
@@ -203,11 +203,11 @@ function seed(): State {
     ],
     libraries: [],
     notifications: [],
-    // Volontairement dans le désordre : `create_job` doit choisir le plus petit, pas le premier.
+    // Deliberately out of order: `create_job` must choose the smallest one, not the first.
     instanceTypes: [
-      // Sans prix dans la grille : graal-api omet price_per_minute (NON_EMPTY).
+      // Without a price in the grid: graal-api omits price_per_minute (NON_EMPTY).
       { id: 'standard-4', cpus: 4, memory: '16G' },
-      // 100 EUR/mois ÷ 43 200 min, le prix à la minute du garde-fou de dépense (tranibor-agents#104).
+      // 100 EUR/month ÷ 43,200 min, the per-minute price of the spending guardrail (tranibor-agents#104).
       { id: 'standard-2', cpus: 2, memory: '8G', price_per_minute: 0.0023148148, price_currency: 'EUR' },
     ],
     identities: [{ id: 'idn_conso', name: 'conso-energie', type: 'internal' }],
@@ -219,13 +219,13 @@ function seed(): State {
         mode: 'kubeconfig',
         location: 'Paris',
         allowed_instance_types: ['standard-2', 'standard-4'],
-        // Le contrat range le kubeconfig dans `target` : aucun outil ne doit le rendre.
-        target: { type: 'kubernetes', kubeconfig: 'apiVersion: v1\nkind: Config # faux, de test' },
+        // The contract stores the kubeconfig in `target`: no tool must return it.
+        target: { type: 'kubernetes', kubeconfig: 'apiVersion: v1\nkind: Config # fake, for tests' },
       },
     ],
     files: seedFiles(),
     contents: new Map<string, Uint8Array>([
-      ['/README.md', new TextEncoder().encode('# conso-energie\n\nDonnées éco2mix brutes, par région.\n')],
+      ['/README.md', new TextEncoder().encode('# conso-energie\n\nRaw éco2mix data, by region.\n')],
       [
         '/raw/eco2mix-2026-09.csv',
         new TextEncoder().encode(
@@ -257,45 +257,45 @@ export const fake = {
     resetOrchestration();
     fakeAi.reset();
   },
-  /** Coupe une opération : elle répondra 501 `feature_disabled`, comme le fait le périmètre v1. */
+  /** Disables an operation: it will answer 501 `feature_disabled`, as the v1 scope does. */
   disable: (operationId: string) => state.faults.set(operationId, featureDisabled(operationId)),
-  /** Rend à l'opération son comportement normal (annule `disable` comme `respond`). */
+  /** Gives the operation back its normal behavior (cancels `disable` as well as `respond`). */
   enable: (operationId: string) => state.faults.delete(operationId),
-  /** Impose la réponse d'une opération — un refus, ou un succès vide de sens métier. */
+  /** Forces the response of an operation — a refusal, or a success with no business meaning. */
   respond: (operationId: string, response: FakeResponse) => state.faults.set(operationId, response),
-  /** Accélère la vie d'un run neuf (défaut : 3 s en file, 12 s d'exécution). */
+  /** Speeds up the life of a new run (default: 3 s queued, 12 s running). */
   setRunTimings: (queuedMs: number, runningMs: number) => {
     state.queuedMs = queuedMs;
     state.runningMs = runningMs;
   },
-  /** Fait déclencher les planifications cron par un faux ordonnanceur (désactivé par défaut). */
+  /** Has cron schedules fired by a fake scheduler (disabled by default). */
   simulateScheduler: (enabled = true) => {
     state.schedulerSimulated = enabled;
   },
-  /** Acte 7b : le rôle de l'agent est retiré, l'API répond 403. */
+  /** Act 7b: the agent's role is removed, the API answers 403. */
   revoke: () => {
     state.revoked = true;
   },
   restore: () => {
     state.revoked = false;
   },
-  /** Les jetons en cache expirent : l'API répond 401, le serveur MCP doit en redemander un. */
+  /** Cached tokens expire: the API answers 401, the MCP server must request a new one. */
   expireTokens: (expired = true) => {
     state.tokensExpired = expired;
   },
   breakKeycloak: (broken = true) => {
     state.keycloakBroken = broken;
   },
-  /** Fait émettre des jetons d'Application « pour le compte de » cet utilisateur (revendication `user`). */
+  /** Has Application tokens issued "on behalf of" this user (`user` claim). */
   actAsUser: (userId: string | undefined) => {
     state.applicationUser = userId;
   },
   notifications: () => state.notifications,
-  /** Un tenant sans identité : `create_job` doit le dire, pas inventer un identifiant. */
+  /** A tenant without an identity: `create_job` must say so, not make up an identifier. */
   clearIdentities: () => {
     state.identities = [];
   },
-  /** Une plateforme sans infrastructure : `run_job` doit le dire, pas lancer dans le vide. */
+  /** A platform without infrastructure: `run_job` must say so, not launch into the void. */
   clearInfrastructures: () => {
     state.infrastructures = [];
   },
@@ -305,16 +305,16 @@ export const fake = {
   traceparents: () => state.traceparents,
 };
 
-// --- jetons ----------------------------------------------------------------
+// --- tokens ----------------------------------------------------------------
 
 function base64url(value: object): string {
   return Buffer.from(JSON.stringify(value)).toString('base64url');
 }
 
 /**
- * Jeton non signé : le serveur MCP ne lit que `iss` (realm), `azp` et `user` (propriétaire).
- * `user` reproduit la revendication qu'une Application graal créée par `POST /applications` porte
- * (mesuré le 2026-09-25 : `user` = identifiant interne de son propriétaire).
+ * Unsigned token: the MCP server only reads `iss` (realm), `azp` and `user` (owner).
+ * `user` reproduces the claim carried by a graal Application created by `POST /applications`
+ * (measured on 2026-09-25: `user` = internal identifier of its owner).
  */
 export function fakeToken(issuer: string, realm: string, clientId: string, user?: string): string {
   const header = base64url({ alg: 'none', typ: 'JWT' });
@@ -325,14 +325,14 @@ export function fakeToken(issuer: string, realm: string, clientId: string, user?
     realm_access: { roles: ['agent'] },
     ...(user ? { user } : {}),
   });
-  return `${header}.${payload}.signature-de-test`;
+  return `${header}.${payload}.test-signature`;
 }
 
 /**
- * Règle du résolveur de `graal-api` (`TenantBasedReactiveAuthenticationManagerResolver`) :
- * `azp == graal-ui` ⇒ jeton d'UTILISATEUR (le backend connaît le propriétaire) ; sinon jeton
- * MACHINE, qui doit nommer `owner` sur ce qu'il crée — y compris une Application qui porte
- * encore la revendication `user` (R2.1, revue du 2026-09-28 : elle n'hérite plus de son créateur).
+ * Rule of the `graal-api` resolver (`TenantBasedReactiveAuthenticationManagerResolver`):
+ * `azp == graal-ui` ⇒ USER token (the backend knows the owner); otherwise MACHINE
+ * token, which must name `owner` on what it creates — including an Application that still
+ * carries the `user` claim (R2.1, review of 2026-09-28: it no longer inherits from its creator).
  */
 export function bearerUser(headers: Record<string, string>): string | undefined {
   const token = /^Bearer (.+)$/.exec(headers['authorization'] ?? '')?.[1];
@@ -344,7 +344,7 @@ export function bearerUser(headers: Record<string, string>): string | undefined 
     };
     if (claims.azp === 'graal-ui') return 'usr_ui';
   } catch {
-    /* jeton illisible : traité comme machine */
+    /* unreadable token: treated as machine */
   }
   return undefined;
 }
@@ -401,14 +401,14 @@ export const featureDisabled = (operationId: string) =>
   error(
     501,
     'feature_disabled',
-    `L'opération ${operationId} est désactivée sur cette installation (périmètre v1).`,
-    'Le contrat reste stable : 501, jamais 404.',
+    `Operation ${operationId} is disabled on this installation (v1 scope).`,
+    'The contract remains stable: 501, never 404.',
   );
 
 /**
- * La portée d'un `GET /costs` ou `GET /usages`, lue comme le backend (`CostHandler`,
- * `UsageHandler`) : `for` absent = `tenant` ; une dimension inconnue (un identifiant de projet passé
- * tel quel, par exemple) → 400 `WRONG_TYPE_PARAMETER` ; une dimension sans son identifiant → 400
+ * The scope of a `GET /costs` or `GET /usages`, read like the backend does (`CostHandler`,
+ * `UsageHandler`): absent `for` = `tenant`; an unknown dimension (a project identifier passed
+ * as is, for example) → 400 `WRONG_TYPE_PARAMETER`; a dimension without its identifier → 400
  * `MISSING_PARAMETER`.
  */
 export function costScope(
@@ -424,7 +424,7 @@ export function costScope(
     );
   }
   if (dimension === 'tenant') return { dimension, id: undefined };
-  // `jobrun` exige `job` ET `jobrun`, `workflowrun` exige `workflow` ET `workflowrun`.
+  // `jobrun` requires `job` AND `jobrun`, `workflowrun` requires `workflow` AND `workflowrun`.
   const required = { jobrun: ['job', 'jobrun'], workflowrun: ['workflow', 'workflowrun'] }[dimension] ?? [
     dimension,
   ];
@@ -433,7 +433,7 @@ export function costScope(
   return { dimension, id: query.get(dimension) ?? undefined };
 }
 
-/** Réponse imposée à une opération par `disable` ou `respond`. */
+/** Response forced on an operation by `disable` or `respond`. */
 const fault = (operationId: string): FakeResponse =>
   state.faults.get(operationId) ?? featureDisabled(operationId);
 
@@ -469,13 +469,13 @@ const LOG_LINES = Array.from({ length: 40 }, (_, index) => ({
   at: new Date(NOW.getTime() - (40 - index) * 1_000).toISOString(),
   message:
     index === 17
-      ? 'WARN  colonne `eolien` : 3 valeurs `ND` converties en null'
-      : `INFO  étape ${index + 1}/40 — agrégation quotidienne`,
+      ? 'WARN  column `eolien`: 3 `ND` values converted to null'
+      : `INFO  step ${index + 1}/40 — daily aggregation`,
   source: 'driver',
   level: index === 17 ? 'WARN' : 'INFO',
 }));
 
-/** Opération du contrat servie par une route `/jobs/{jobId}…` (pour les réponses imposées). */
+/** Contract operation served by a `/jobs/{jobId}…` route (for forced responses). */
 function jobOperation(method: string, segments: string[]): string | undefined {
   if (segments.length === 2) {
     return { GET: 'findJobByJobId', DELETE: 'deleteJobById', PATCH: 'updateJob' }[method];
@@ -488,7 +488,7 @@ function jobOperation(method: string, segments: string[]): string | undefined {
   return undefined;
 }
 
-/** Sortie simulée d'un job bash : chaque `echo "…"` écrit son texte, le reste est tracé tel quel. */
+/** Simulated output of a bash job: each `echo "…"` writes its text, the rest is traced as is. */
 function scriptOutput(job: Job, run: Run): typeof LOG_LINES {
   const script = job.options?.['lines'];
   if (!Array.isArray(script)) return [];
@@ -513,15 +513,15 @@ export const CATALOG = {
 } as const;
 
 /**
- * Une entrée du catalogue telle que le vrai backend la rend : un `id` opaque, un `technical_name`
- * (la clé du faux) et un `name` affiché qui en DIFFÈRE — sans quoi un outil qui passe le nom
- * affiché passerait contre le faux et échouerait contre le vrai.
+ * A catalog entry as the real backend returns it: an opaque `id`, a `technical_name`
+ * (the fake's key) and a displayed `name` that DIFFERS from it — otherwise a tool that passes the
+ * displayed name would pass against the fake and fail against the real one.
  */
 function catalogEntry(key: string): { id: string; technical_name: string; name: string } {
   return { id: `id-${key}`, technical_name: key, name: key.charAt(0).toUpperCase() + key.slice(1) };
 }
 
-/** Résout un segment d'URL du catalogue par `id` ou `technical_name`, comme `find*ByIdOrName`. */
+/** Resolves a catalog URL segment by `id` or `technical_name`, like `find*ByIdOrName`. */
 function resolveCatalogKey(keys: string[], segment: string | undefined): string | undefined {
   if (!segment) return undefined;
   const wanted = decodeURIComponent(segment);
@@ -533,7 +533,7 @@ export const BUCKETS = [
   { id: 'bkt_libs', name: 'libraries', created: NOW.toISOString() },
 ];
 
-/** Arborescence des buckets (commune à tous les buckets du faux) : mutable, remise à neuf par `reset`. */
+/** Bucket tree (common to all the fake's buckets): mutable, reset to new by `reset`. */
 function seedFiles(): Record<string, Array<Record<string, unknown>>> {
   return {
     '/': [
@@ -556,7 +556,7 @@ function seedFiles(): Record<string, Array<Record<string, unknown>>> {
   };
 }
 
-/** Ce que les routes de `fake-extra.ts` lisent et écrivent de l'état principal. */
+/** What the `fake-extra.ts` routes read and write of the main state. */
 function extraContext(): ExtraContext {
   return {
     fault: (operationId) => (state.faults.has(operationId) ? fault(operationId) : undefined),
@@ -575,46 +575,41 @@ function extraContext(): ExtraContext {
 }
 
 /**
- * Point d'entrée unique du faux `graal-api`. Fonction pure vis-à-vis du réseau : elle sert
- * à la fois les handlers MSW des tests et le vrai serveur HTTP de `serve-fake-api.ts`.
+ * Single entry point of the fake `graal-api`. A pure function with regard to the network: it serves
+ * both the MSW handlers of the tests and the real HTTP server of `serve-fake-api.ts`.
  */
 export function handleApi(request: FakeRequest): FakeResponse {
   const { method, path, query } = request;
   const inboundTrace = request.headers['traceparent'];
   if (inboundTrace) state.traceparents.push(inboundTrace);
 
-  if (!request.headers['x-tenant']) return error(400, 'missing_tenant', 'En-tête X-Tenant absent.');
+  if (!request.headers['x-tenant']) return error(400, 'missing_tenant', 'X-Tenant header missing.');
   if (request.headers['x-tenant'] !== FAKE_TENANT) {
     return error(
       403,
       'forbidden_tenant',
-      `Le jeton ne vaut pas pour le tenant ${request.headers['x-tenant']}.`,
+      `The token is not valid for tenant ${request.headers['x-tenant']}.`,
     );
   }
   if (!/^Bearer .+/.test(request.headers['authorization'] ?? '')) {
-    return error(401, 'unauthorized', 'Jeton absent.');
+    return error(401, 'unauthorized', 'Token missing.');
   }
-  if (state.tokensExpired) return error(401, 'unauthorized', 'Jeton expiré.');
+  if (state.tokensExpired) return error(401, 'unauthorized', 'Token expired.');
   if (state.revoked) {
-    return error(
-      403,
-      'forbidden',
-      "Le rôle de l'agent a été retiré sur ce projet.",
-      'Gouvernance : acte 7b.',
-    );
+    return error(403, 'forbidden', 'The agent’s role was removed on this project.', 'Governance: act 7b.');
   }
 
-  // Gouvernance des agents (ADR 0080 §6), comme `AgentPolicyWebFilter` : avant toute route.
+  // Agent governance (ADR 0080 §6), like `AgentPolicyWebFilter`: before any route.
   const governance = governAi(request);
   if (governance) return governance;
-  // Passerelle LLM, RAG, assistants, dérive, agents (ADR 0080, `fake-ai.ts`).
+  // LLM gateway, RAG, assistants, drift, agents (ADR 0080, `fake-ai.ts`).
   const aiRoute = handleAi(request);
   if (aiRoute) return aiRoute;
 
   const segments = path.split('/').filter(Boolean);
 
-  // Les routes de l'orchestration (`fake-orchestration.ts`, 2026-10-10), puis celles de l'ADR 0022
-  // (`fake-extra.ts`), passent en premier.
+  // The orchestration routes (`fake-orchestration.ts`, 2026-10-10), then those of ADR 0022
+  // (`fake-extra.ts`), go first.
   const orchestration = handleOrchestration(request, extraContext());
   if (orchestration) return orchestration;
   const extra = handleExtra(request, extraContext());
@@ -626,15 +621,15 @@ export function handleApi(request: FakeRequest): FakeResponse {
     return { status: 200, headers: MEDIA('project'), body: state.projects };
   }
 
-  // GET /projects/{id} — le propriétaire est le destinataire des notifications « Agent ».
+  // GET /projects/{id} — the owner is the recipient of the "Agent" notifications.
   if (method === 'GET' && segments[0] === 'projects' && segments.length === 2) {
     if (state.faults.has('findProjectById')) return fault('findProjectById');
     const project = state.projects.find((item) => item['id'] === decodeURIComponent(segments[1] ?? ''));
-    if (!project) return error(404, 'PROJECT_NOT_FOUND', `Projet ${segments[1]} inconnu.`);
+    if (!project) return error(404, 'PROJECT_NOT_FOUND', `Project ${segments[1]} unknown.`);
     return { status: 200, headers: MEDIA('project'), body: project };
   }
 
-  // POST /projects/{id}/imports/oozie (ADR 0105, H5) : le traducteur est côté graal-api, le faux rend un rapport.
+  // POST /projects/{id}/imports/oozie (ADR 0105, H5): the translator is on the graal-api side, the fake returns a report.
   if (
     method === 'POST' &&
     segments[0] === 'projects' &&
@@ -649,14 +644,14 @@ export function handleApi(request: FakeRequest): FakeResponse {
       name_prefix?: string;
     };
     if (!String(body.workflow_xml ?? '').includes('<workflow-app')) {
-      return error(400, 'INVALID_DEFINITION', 'workflow_xml : élément racine <workflow-app> attendu');
+      return error(400, 'INVALID_DEFINITION', 'workflow_xml: <workflow-app> root element expected');
     }
     const dryRun = body.dry_run !== false;
-    // Comme graal-api (2026-11-05) : un coordinateur appliqué devient un cron, qui nomme son infrastructure.
+    // Like graal-api (2026-11-05): an applied coordinator becomes a cron, which names its infrastructure.
     if (!dryRun && body.coordinator_xml && !body.infrastructure_id) {
       return error(400, 'MISSING_PARAMETER', 'infrastructure_id');
     }
-    const name = body.name_prefix ?? 'ventes-quotidien';
+    const name = body.name_prefix ?? 'sales-daily';
     return {
       status: dryRun ? 200 : 201,
       headers: MEDIA('oozieimport'),
@@ -671,7 +666,7 @@ export function handleApi(request: FakeRequest): FakeResponse {
             ...(dryRun ? {} : { id: 'job_oz1', created: true }),
           },
         ],
-        untranslated: [{ node: 'nettoyage', type: 'pig', reason: 'Pig : pas de Pig dans graal' }],
+        untranslated: [{ node: 'cleanup', type: 'pig', reason: 'Pig: no Pig in graal' }],
         unresolved: [],
         missing: [],
         actions: 2,
@@ -680,7 +675,7 @@ export function handleApi(request: FakeRequest): FakeResponse {
     };
   }
 
-  // Référentiels que `create_job` lit quand l'appelant ne précise rien.
+  // Reference data that `create_job` reads when the caller specifies nothing.
   if (method === 'GET' && path === '/instance-types') {
     if (state.faults.has('findInstanceTypes')) return fault('findInstanceTypes');
     return { status: 200, headers: MEDIA('instance-type'), body: state.instanceTypes };
@@ -694,14 +689,14 @@ export function handleApi(request: FakeRequest): FakeResponse {
     return { status: 200, headers: MEDIA('infrastructure'), body: state.infrastructures };
   }
 
-  // Séries d'usage d'un espace et d'un endpoint (ADR 0053) ; run, job et projet : `fake-extra.ts`.
+  // Usage series of a workspace and of an endpoint (ADR 0053); run, job and project: `fake-extra.ts`.
   if (method === 'GET' && /^\/(projects\/[^/]+\/endpoints\/[^/]+|workspaces\/[^/]+)\/metrics$/u.test(path)) {
     if (state.faults.has('metrics')) return fault('metrics');
     return usageSeries({ method, path, query, headers: {}, body: undefined });
   }
 
-  // GET /search?q= — ADR 0043 : le vrai graal-api filtre par droit ; le faux cherche dans ses projets et
-  // ses jobs (nom ou description, casse ignorée) et rend des `Result` du contrat. Un `q` vide : 400.
+  // GET /search?q= — ADR 0043: the real graal-api filters by permission; the fake searches its projects and
+  // jobs (name or description, case ignored) and returns contract `Result`s. An empty `q`: 400.
   if (method === 'GET' && path === '/search') {
     if (state.faults.has('search')) return fault('search');
     const q = (query.get('q') ?? '').trim().toLowerCase();
@@ -744,7 +739,7 @@ export function handleApi(request: FakeRequest): FakeResponse {
   if (segments[0] === 'projects' && segments[1] && segments[2] === 'jobs' && segments.length === 3) {
     const projectId = decodeURIComponent(segments[1]);
     const project = state.projects.find((item) => item['id'] === projectId);
-    if (!project) return error(404, 'project_not_found', `Projet ${projectId} inconnu.`);
+    if (!project) return error(404, 'project_not_found', `Project ${projectId} unknown.`);
 
     if (method === 'GET') {
       if (state.faults.has('findJobsByProjectId')) return fault('findJobsByProjectId');
@@ -757,27 +752,27 @@ export function handleApi(request: FakeRequest): FakeResponse {
     if (method === 'POST') {
       if (state.faults.has('createJobForProject')) return fault('createJobForProject');
       const input = (request.body ?? {}) as Partial<Job>;
-      if (!input.name) return error(400, 'bad_request', '`name` est obligatoire.');
-      // Les trois refus ci-dessous sont ceux du vrai graal-api, mesurés le 2026-09-25, dans son ordre.
+      if (!input.name) return error(400, 'bad_request', '`name` is required.');
+      // The three refusals below are those of the real graal-api, measured on 2026-09-25, in its order.
       if (!input.options?.['instance_type']) {
         return error(400, 'MISSING_PARAMETER', 'Parameter instanceType is mandatory');
       }
       const user = bearerUser(request.headers);
       if (!user && !input.owner) return error(400, 'MISSING_OWNER', 'No owner defined for resource');
-      // Colonne NOT NULL liée sans bindNull : le backend répond 500, pas 400. Reproduit tel quel.
+      // NOT NULL column bound without bindNull: the backend answers 500, not 400. Reproduced as is.
       if (!input.identity_id) return error(500, 'UNKNOWN', 'Unknown error');
       const now = new Date().toISOString();
       const job: Job = {
         id: `job_${Math.random().toString(36).slice(2, 6)}`,
         name: input.name,
         project_id: projectId,
-        // Le vrai backend ignore `owner` pour un utilisateur (et le laisse même null : JobManager:463).
-        // Le faux retient l'utilisateur, ce qui rend la différence de mode observable.
+        // The real backend ignores `owner` for a user (and even leaves it null: JobManager:463).
+        // The fake keeps the user, which makes the difference between modes observable.
         owner: user ?? input.owner,
         identity_id: input.identity_id,
         created: now,
         updated: now,
-        // Tout job neuf porte `{type: "once"}` sur le vrai backend : schedule_job fera un `replace`.
+        // Every new job carries `{type: "once"}` on the real backend: schedule_job will do a `replace`.
         schedule: { type: 'once' },
         ...(input.options ? { options: input.options } : {}),
         ...(input.libraries ? { libraries: input.libraries } : {}),
@@ -792,19 +787,19 @@ export function handleApi(request: FakeRequest): FakeResponse {
   // /jobs/{jobId}...
   if (segments[0] === 'jobs' && segments[1]) {
     const jobId = decodeURIComponent(segments[1]);
-    // Une réponse imposée vaut AVANT le contrôle d'existence, comme sur le vrai backend : le
-    // périmètre y répond 501 quel que soit l'identifiant, et `GET /jobs/{inconnu}/runs` y rendait
-    // 400 JOB_NOT_FOUND (mesuré le 2026-09-25).
+    // A forced response applies BEFORE the existence check, as on the real backend: the scope answers
+    // 501 there whatever the identifier, and `GET /jobs/{unknown}/runs` returned
+    // 400 JOB_NOT_FOUND there (measured on 2026-09-25).
     const operation = jobOperation(method, segments);
     if (operation && state.faults.has(operation)) return fault(operation);
     const job = state.jobs.find((item) => item.id === jobId);
-    if (!job) return error(404, 'job_not_found', `Job ${jobId} inconnu.`);
+    if (!job) return error(404, 'job_not_found', `Job ${jobId} unknown.`);
 
     if (segments.length === 2 && method === 'GET') {
       return { status: 200, headers: MEDIA('job'), body: job };
     }
 
-    // Aucun outil MCP ne supprime : cette route sert le nettoyage de la suite live (appel brut).
+    // No MCP tool deletes: this route serves the cleanup of the live suite (raw call).
     if (segments.length === 2 && method === 'DELETE') {
       state.jobs = state.jobs.filter((item) => item.id !== jobId);
       state.runs = state.runs.filter((run) => run.job_id !== jobId);
@@ -814,18 +809,17 @@ export function handleApi(request: FakeRequest): FakeResponse {
 
     if (segments.length === 2 && method === 'PATCH') {
       const patch = request.body;
-      if (!Array.isArray(patch))
-        return error(400, 'bad_request', 'Le corps doit être un tableau JSON Patch.');
-      // Les webhooks sans id AVANT l'écriture : renvoyés tels quels, ils restent sans secret (comme le backend).
+      if (!Array.isArray(patch)) return error(400, 'bad_request', 'The body must be a JSON Patch array.');
+      // The webhooks without id BEFORE writing: returned as they are, they stay without a secret (like the backend).
       const legacy = Object.values(job.notifications ?? {})
         .flat()
         .filter((item) => item['type'] === 'webhook' && !item['id'])
         .map(webhookFingerprint);
       for (const operation of patch as Array<{ op: string; path: string; value?: unknown }>) {
         if (!/^\/(schedule|description|labels|notifications$)/.test(operation.path)) {
-          return error(400, 'bad_request', `Chemin de patch refusé : ${operation.path}`);
+          return error(400, 'bad_request', `Patch path refused: ${operation.path}`);
         }
-        // Une notification `ai` n'a jamais été implémentée : 501, comme `NotificationSecrets` (2026-10-19).
+        // An `ai` notification has never been implemented: 501, like `NotificationSecrets` (2026-10-19).
         if (
           operation.path === '/notifications' &&
           JSON.stringify(operation.value ?? null).includes('"type":"ai"')
@@ -833,7 +827,7 @@ export function handleApi(request: FakeRequest): FakeResponse {
           return error(
             501,
             'feature_disabled',
-            'La fonction « notifications.ai » n’est pas activée sur cette installation.',
+            'The "notifications.ai" feature is not enabled on this installation.',
           );
         }
         if (operation.op === 'remove') delete (job as Record<string, unknown>)[operation.path.slice(1)];
@@ -849,9 +843,9 @@ export function handleApi(request: FakeRequest): FakeResponse {
 
     if (segments[2] === 'runs' && segments.length === 3) {
       if (method === 'GET') {
-        // Le faux ordonnanceur n'a pas d'horloge : une planification cron posée se déclenche à la
-        // lecture suivante des runs du job. Il prouve que la suite live SAIT constater un
-        // déclenchement, pas que le vrai ordonnanceur en produira un.
+        // The fake scheduler has no clock: a cron schedule that has been set fires at the next read of
+        // the job's runs. It proves that the live suite KNOWS how to observe a
+        // trigger, not that the real scheduler will produce one.
         if (state.pendingSchedules.delete(jobId)) {
           const now = new Date().toISOString();
           state.runs.unshift({
@@ -888,15 +882,15 @@ export function handleApi(request: FakeRequest): FakeResponse {
           instance_type?: string;
           external_ref?: string;
         };
-        // `name` lié sans `bindNull` côté backend : absent ⇒ 500, pas 400 (mesuré le 2026-09-26).
+        // `name` bound without `bindNull` on the backend side: absent ⇒ 500, not 400 (measured on 2026-09-26).
         if (!input.name) return error(500, 'UNKNOWN', 'Unknown error');
-        // Même règle que pour un job : un jeton machine doit dire sous quel propriétaire il lance.
+        // Same rule as for a job: a machine token must say under which owner it launches.
         if (!bearerUser(request.headers) && !input.owner) {
           return error(400, 'MISSING_OWNER', 'No owner defined for resource');
         }
-        // Mesuré le 2026-09-25 : sans infrastructure, le backend lève une RuntimeException nue et
-        // répond 500 « Unknown error » (« Need at least an infrastructure or a device » au journal).
-        // Un device (ADR 0085) remplace l'infrastructure ; inconnu, le backend répond 400
+        // Measured on 2026-09-25: without infrastructure, the backend throws a bare RuntimeException and
+        // answers 500 "Unknown error" ("Need at least an infrastructure or a device" in the log).
+        // A device (ADR 0085) replaces the infrastructure; if unknown, the backend answers 400
         // `DEVICE_NOT_FOUND` (`JobManager.deviceReadyForRun`).
         if (input.device_id && !input.infrastructure_id) {
           if (!DEVICES.some((device) => device.id === input.device_id)) {
@@ -906,7 +900,7 @@ export function handleApi(request: FakeRequest): FakeResponse {
         if (input.external_ref !== undefined && input.external_ref.length > 256) {
           return error(400, 'EXTERNAL_REF_INVALID', 'external_ref: 256 characters at most');
         }
-        // Idempotence : même clé + même job = le run déjà lancé, rendu avec `Idempotent-Replayed`.
+        // Idempotency: same key + same job = the run already launched, returned with `Idempotent-Replayed`.
         const idemKey = request.headers['idempotency-key'];
         const idemSlot = idemKey ? `${jobId}\u0000${idemKey}` : undefined;
         const served = idemSlot ? state.idempotentRuns.get(idemSlot) : undefined;
@@ -944,15 +938,15 @@ export function handleApi(request: FakeRequest): FakeResponse {
     if (segments[2] === 'runs' && segments[3]) {
       const runId = decodeURIComponent(segments[3]);
       const found = state.runs.find((run) => run.id === runId);
-      if (!found) return error(404, 'run_not_found', `Run ${runId} inconnu.`);
+      if (!found) return error(404, 'run_not_found', `Run ${runId} unknown.`);
       const run = advance(found);
 
       if (segments.length === 4 && method === 'GET') {
         return { status: 200, headers: MEDIA('jobrun'), body: run };
       }
 
-      // Journal en direct (SSE) : `status`, un lot `log` (id = curseur), `end` si le run est fini. Le
-      // faux backend ferme après les lignes disponibles : l'appelant rouvre avec Last-Event-ID.
+      // Live log (SSE): `status`, a `log` batch (id = cursor), `end` if the run is finished. The
+      // fake backend closes after the available lines: the caller reopens with Last-Event-ID.
       if (segments[4] === 'logs' && segments[5] === 'stream' && method === 'GET') {
         const cursor = Number(request.headers['last-event-id'] ?? query.get('cursor') ?? 0);
         const lines = run.status === 'succeeded' ? [...LOG_LINES, ...scriptOutput(job, run)] : LOG_LINES;
@@ -976,8 +970,8 @@ export function handleApi(request: FakeRequest): FakeResponse {
 
       if (segments[4] === 'logs' && method === 'GET') {
         const cursor = Number(query.get('cursor') ?? 0);
-        // Un run bash réussi rend aussi la sortie de son script (`echo "x"` → `x`) : c'est ce que la
-        // suite live vérifie sur le vrai backend, le marqueur qu'elle a fait écrire à son job.
+        // A successful bash run also returns the output of its script (`echo "x"` → `x`): that is what the
+        // live suite checks on the real backend, the marker it had its job write.
         const lines = run.status === 'succeeded' ? [...LOG_LINES, ...scriptOutput(job, run)] : LOG_LINES;
         const available = run.status === 'queued' ? 0 : run.status === 'running' ? 13 : lines.length;
         const entries = lines.slice(Number.isFinite(cursor) ? cursor : 0, available);
@@ -990,10 +984,10 @@ export function handleApi(request: FakeRequest): FakeResponse {
     }
   }
 
-  // Catalogue : couches > bases > tables > champs. Comme le vrai backend
-  // (`R2Dbc*RepositoryAdapterImpl.find*ByIdOrName`), un niveau se désigne par son `id` ou son
-  // `technical_name`, JAMAIS par son `name` affiché : `GET /layers/Raw/databases` rend 404 quand la
-  // couche s'appelle « Raw » et a pour `technical_name` « raw » (mesuré le 2026-09-28).
+  // Catalog: layers > databases > tables > fields. Like the real backend
+  // (`R2Dbc*RepositoryAdapterImpl.find*ByIdOrName`), a level is designated by its `id` or its
+  // `technical_name`, NEVER by its displayed `name`: `GET /layers/Raw/databases` returns 404 when the
+  // layer is called "Raw" and has "raw" as `technical_name` (measured on 2026-09-28).
   if (segments[0] === 'layers') {
     if (state.faults.has('findLayers')) return fault('findLayers');
     const layerName = resolveCatalogKey(Object.keys(CATALOG), segments[1]);
@@ -1004,7 +998,7 @@ export function handleApi(request: FakeRequest): FakeResponse {
       return {
         status: 200,
         headers: MEDIA('layer'),
-        body: Object.keys(CATALOG).map((name) => ({ ...catalogEntry(name), description: `Couche ${name}` })),
+        body: Object.keys(CATALOG).map((name) => ({ ...catalogEntry(name), description: `Layer ${name}` })),
       };
     }
     const databases = layer as Record<string, Record<string, readonly string[]>>;
@@ -1024,7 +1018,7 @@ export function handleApi(request: FakeRequest): FakeResponse {
         headers: MEDIA('table'),
         body: Object.keys(tables ?? {}).map((name) => ({
           ...catalogEntry(name),
-          // Un emplacement à identifiants (`fake-catalog.ts`) : `list_catalog` doit le masquer.
+          // A location with credentials (`fake-catalog.ts`): `list_catalog` must mask it.
           ...(layerName === 'gold'
             ? { uri: `s3://agent-gold:${CATALOG_PLANTED.uriSecret}@minio.internal:9000/gold/${name}` }
             : {}),
@@ -1033,10 +1027,10 @@ export function handleApi(request: FakeRequest): FakeResponse {
         })),
       };
     }
-    // Une table, ses colonnes et sa gouvernance : `fake-catalog.ts` (servi avant ce bloc).
+    // A table, its columns and its governance: `fake-catalog.ts` (served before this block).
   }
 
-  // Buckets et fichiers
+  // Buckets and files
   if (segments[0] === 'buckets' && segments.length === 1 && method === 'GET') {
     if (state.faults.has('findBuckets')) return fault('findBuckets');
     return { status: 200, headers: MEDIA('bucket'), body: BUCKETS };
@@ -1045,20 +1039,20 @@ export function handleApi(request: FakeRequest): FakeResponse {
     if (state.faults.has('getDataFiles')) return fault('getDataFiles');
     const bucketId = decodeURIComponent(segments[1] ?? '');
     if (!BUCKETS.some((bucket) => bucket.id === bucketId)) {
-      return error(404, 'bucket_not_found', `Bucket ${bucketId} inconnu.`);
+      return error(404, 'bucket_not_found', `Bucket ${bucketId} unknown.`);
     }
     const wanted = query.get('path');
-    if (wanted === null) return error(400, 'bad_request', 'Le paramètre `path` est obligatoire.');
+    if (wanted === null) return error(400, 'bad_request', 'The `path` parameter is required.');
     const files = state.files[wanted];
-    if (!files) return error(404, 'file_not_found', `Chemin ${wanted} inconnu.`);
+    if (!files) return error(404, 'file_not_found', `Path ${wanted} unknown.`);
     return { status: 200, headers: MEDIA('file'), body: files };
   }
 
-  // Coûts
+  // Costs
   if (method === 'GET' && path === '/costs') {
     if (state.faults.has('getCosts')) return fault('getCosts');
-    // `for` nomme la DIMENSION et l'identifiant suit dans son propre paramètre, comme
-    // `CostHandler.findCosts` : `for=<id-de-projet>` y est un 400 (le bogue corrigé le 2026-10-10).
+    // `for` names the DIMENSION and the identifier follows in its own parameter, like
+    // `CostHandler.findCosts`: `for=<project-id>` is a 400 there (the bug fixed on 2026-10-10).
     const scope = costScope(query, ['tenant', 'project', 'job', 'jobrun', 'workflow', 'workflowrun']);
     if ('status' in scope) return scope;
     if (scope.dimension === 'project') {
@@ -1079,8 +1073,8 @@ export function handleApi(request: FakeRequest): FakeResponse {
       status: 200,
       headers: MEDIA('costs'),
       body: {
-        // La forme du VRAI graal-api (mesurée le 2026-09-28) : `amount` + `currency`, pas le
-        // `total: number` de merged.yaml.
+        // The shape of the REAL graal-api (measured on 2026-09-28): `amount` + `currency`, not the
+        // `total: number` of merged.yaml.
         amount: 1284.5,
         currency: 'EUR',
         type: null,
@@ -1091,11 +1085,11 @@ export function handleApi(request: FakeRequest): FakeResponse {
     };
   }
 
-  // Librairies (upload de code)
+  // Libraries (code upload)
   if (path === '/libraries' && method === 'POST') {
     if (state.faults.has('uploadLibrary')) return fault('uploadLibrary');
     const uploads = (request.body ?? []) as Array<{ filename: string; size: number }>;
-    if (uploads.length === 0) return error(400, 'bad_request', 'Aucun fichier reçu.');
+    if (uploads.length === 0) return error(400, 'bad_request', 'No file received.');
     const blobs = uploads.map((upload) => ({
       key: `lib_${Math.random().toString(36).slice(2, 10)}`,
       filename: upload.filename,
@@ -1107,28 +1101,28 @@ export function handleApi(request: FakeRequest): FakeResponse {
     return { status: 201, headers: MEDIA('blobmetadata'), body: blobs };
   }
 
-  // Notifications (le fil « Agents » de la console)
+  // Notifications (the console's "Agents" feed)
   if (path === '/notifications' && method === 'POST') {
     if (state.faults.has('sendNotification')) return fault('sendNotification');
     const input = (request.body ?? {}) as { to?: unknown; vars?: unknown };
-    // `vars` est un objet (arbitrage 4 du S3) : le vrai backend répond 400 à une chaîne. `to` est
-    // l'identifiant d'un utilisateur ; sans lui, la notification n'irait à personne.
-    if (typeof input.to !== 'string' || !input.to) return error(400, 'bad_request', '`to` est obligatoire.');
+    // `vars` is an object (decision 4 of S3): the real backend answers 400 to a string. `to` is
+    // a user's identifier; without it, the notification would go to nobody.
+    if (typeof input.to !== 'string' || !input.to) return error(400, 'bad_request', '`to` is required.');
     if (input.vars !== undefined && (typeof input.vars !== 'object' || input.vars === null)) {
-      return error(400, 'bad_request', '`vars` doit être un objet.');
+      return error(400, 'bad_request', '`vars` must be an object.');
     }
     state.notifications.push({ received_at: new Date().toISOString(), ...(request.body as object) });
-    // Le contrat dit 201 ; le vrai graal-api répond 200 (mesuré). L'un et l'autre sont un succès.
+    // The contract says 201; the real graal-api answers 200 (measured). Both are a success.
     return { status: 200, headers: {}, body: undefined };
   }
 
-  return error(404, 'not_found', `${method} ${path} n'est pas servi par le faux graal-api.`);
+  return error(404, 'not_found', `${method} ${path} is not served by the fake graal-api.`);
 }
 
 /**
- * Comme le backend (`NotificationSecrets`, 2026-10-19) : un webhook sans `id` en reçoit un et un
- * secret, rendu dans CETTE réponse seulement ; le job gardé n'a jamais de secret (celui envoyé par le
- * client est effacé). Secret FACTICE, déterministe pour les tests.
+ * Like the backend (`NotificationSecrets`, 2026-10-19): a webhook without `id` receives one and a
+ * secret, returned in THIS response only; the stored job never has a secret (the one sent by the
+ * client is erased). FAKE secret, deterministic for the tests.
  */
 function webhookFingerprint(item: Record<string, unknown>): string {
   return `${String(item['url'] ?? '')} ${String(item['method'] ?? 'POST').toUpperCase()}`;

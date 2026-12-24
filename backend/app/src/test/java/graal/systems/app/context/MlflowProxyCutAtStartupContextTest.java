@@ -24,15 +24,15 @@ import java.nio.charset.StandardCharsets;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code graal.system.mlflow-proxy.enabled=false} décidé AU DÉMARRAGE (chantier natif, ADR 0107, lot 2), avec un
- * serveur MLflow configuré : le cas où la porte doit faire plus que couper des routes. La configuration
- * ({@code MlflowProxyConfig} + {@code MlflowStoreConfig}) est dans le graphe gravé, et le résultat observable doit être
- * celui de son absence — depuis le lot 3, la porte RETIRE ses définitions au démarrage :
+ * {@code graal.system.mlflow-proxy.enabled=false} decided AT STARTUP (native workstream, ADR 0107, lot 2), with an
+ * MLflow server configured: the case where the gate must do more than disable routes. The configuration
+ * ({@code MlflowProxyConfig} + {@code MlflowStoreConfig}) is in the baked graph, and the observable result must be
+ * that of its absence — since lot 3, the gate REMOVES its definitions at startup:
  * <ul>
- *   <li>le proxy {@code /mlflow/**} répond 501 ({@code DisabledRoutes}) ;</li>
- *   <li>le registre de modèles répond 501 (son port, seul adaptateur, reçoit le bouchon) ;</li>
- *   <li>les expériences sont servies par le magasin PostgreSQL : le port d'expériences de MLflow ({@code @Primary}) est
- *       retiré, l'autre adaptateur reste seul, et AUCUNE requête n'atteint le serveur MLflow.</li>
+ *   <li>the proxy {@code /mlflow/**} answers 501 ({@code DisabledRoutes});</li>
+ *   <li>the model registry answers 501 (its port, the only adapter, receives the stub);</li>
+ *   <li>experiments are served by the PostgreSQL store: MLflow's experiment port ({@code @Primary}) is
+ *       removed, the other adapter remains alone, and NO request reaches the MLflow server.</li>
  * </ul>
  */
 class MlflowProxyCutAtStartupContextTest extends FullContextTest {
@@ -41,7 +41,7 @@ class MlflowProxyCutAtStartupContextTest extends FullContextTest {
     static final JsonMapper JSON = JsonMapper.builder().build();
 
     static final String TENANT_A = FullContext.TENANT_A;
-    static final String PROJECT_A = "c7-projet-a";
+    static final String PROJECT_A = "c7-project-a";
     static final String API = "/api/v1/projects/" + PROJECT_A + "/experiments";
     static final MediaType EXPERIMENT = MediaType.parseMediaType("application/vnd.graal.systems.v1.experiment+json");
 
@@ -71,22 +71,22 @@ class MlflowProxyCutAtStartupContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("coupé au démarrage : les expériences restent sur PostgreSQL, sans un appel à MLflow")
+    @DisplayName("off at startup: experiments stay on PostgreSQL, without a single call to MLflow")
     void experimentsFallBackToPostgres() {
         byte[] created = this.client.post().uri(API).header("Authorization", "Bearer " + alice()).header("X-Tenant", TENANT_A)
-                .accept(EXPERIMENT).contentType(EXPERIMENT).bodyValue("{\"name\":\"coupe-au-demarrage\"}")
+                .accept(EXPERIMENT).contentType(EXPERIMENT).bodyValue("{\"name\":\"cut-at-startup\"}")
                 .exchange().expectStatus().isCreated().expectBody().returnResult().getResponseBody();
         String id = json(created).get("id").asString();
 
         byte[] read = this.client.get().uri(API + "/" + id).header("Authorization", "Bearer " + alice()).header("X-Tenant", TENANT_A)
                 .accept(EXPERIMENT).exchange().expectStatus().isOk().expectBody().returnResult().getResponseBody();
 
-        assertThat(json(read).get("name").asString()).isEqualTo("coupe-au-demarrage");
-        assertThat(MLFLOW.received).as("requêtes reçues par le serveur MLflow, drapeau coupé").isEmpty();
+        assertThat(json(read).get("name").asString()).isEqualTo("cut-at-startup");
+        assertThat(MLFLOW.received).as("requests received by the MLflow server, flag off").isEmpty();
     }
 
     @Test
-    @DisplayName("coupé au démarrage : le registre de modèles répond 501 feature_disabled")
+    @DisplayName("off at startup: the model registry answers 501 feature_disabled")
     void modelsAnswer501() {
         String body = this.client.get().uri("/api/v1/models").header("Authorization", "Bearer " + alice()).header("X-Tenant", TENANT_A)
                 .accept(MediaType.ALL).exchange().expectStatus().isEqualTo(501)
@@ -97,7 +97,7 @@ class MlflowProxyCutAtStartupContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("coupé au démarrage : le proxy /mlflow répond 501, pas 404")
+    @DisplayName("off at startup: the /mlflow proxy answers 501, not 404")
     void theProxyAnswers501() {
         this.client.get().uri("/mlflow/" + TENANT_A + "/" + PROJECT_A + "/api/2.0/mlflow/experiments/search")
                 .header("Authorization", "Bearer " + alice()).header("X-Tenant", TENANT_A).exchange().expectStatus().isEqualTo(501);

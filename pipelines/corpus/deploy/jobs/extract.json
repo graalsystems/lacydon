@@ -1,6 +1,6 @@
 {
   "name": "corpus-extract",
-  "description": "Extrait un conteneur (espace Confluence, bibliothèque SharePoint) : octets, métadonnées, permissions.",
+  "description": "Extracts a container (Confluence space, SharePoint library): bytes, metadata, permissions.",
   "timeout_seconds": 3900,
   "max_retries": 0,
   "labels": {
@@ -18,29 +18,29 @@
     "project_dir": "pipelines/corpus",
     "python_path": "pipelines/corpus/src",
     "module": "graal_corpus.extract",
-    "docker_image": "registry.example.com/graal-runtime/corpus:<SHA_DU_COMMIT_DE_L_IMAGE>",
+    "docker_image": "registry.example.com/graal-runtime/corpus:<IMAGE_COMMIT_SHA>",
     "env": {
       "CORPUS_ECPHORIA_PROJECT": "kb",
       "CORPUS_MAX_RUNTIME_MINUTES": "45",
       "CORPUS_PUBLIC_AS_UNRESTRICTED": "0"
     },
     "connections": [
-      "<ID_CONNEXION_HTTP_DU_DEPOT_GIT>",
-      "<ID_CONNEXION_HTTP_DU_SITE_SHAREPOINT>"
+      "<GIT_REPOSITORY_HTTP_CONNECTION_ID>",
+      "<SHAREPOINT_SITE_HTTP_CONNECTION_ID>"
     ],
     "connection_bindings": [
       {
-        "connection_id": "<ID_CONNEXION_HTTP_CONFLUENCE>",
+        "connection_id": "<CONFLUENCE_HTTP_CONNECTION_ID>",
         "role": "source",
         "prefix": "CONFLUENCE"
       },
       {
-        "connection_id": "<ID_CONNEXION_HTTP_MICROSOFT_GRAPH>",
+        "connection_id": "<MICROSOFT_GRAPH_HTTP_CONNECTION_ID>",
         "role": "source",
         "prefix": "GRAPH"
       },
       {
-        "connection_id": "<ID_CONNEXION_S3_DU_CORPUS>",
+        "connection_id": "<CORPUS_S3_CONNECTION_ID>",
         "role": "destination",
         "prefix": "STORE"
       }

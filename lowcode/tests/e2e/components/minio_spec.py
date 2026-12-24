@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 class MinioSpec(ContainerSpec):
     def __init__(self):
         super().__init__(
-            # quay.io/minio/minio et minio/minio ne se tirent plus anonymement (401, 2026-11-04).
+            # quay.io/minio/minio and minio/minio can no longer be pulled anonymously (401, 2026-11-04).
             image="cgr.dev/chainguard/minio@sha256:3c60a2a8c4d33409a9bc7a623a7fcbfb4605adc3d89422d2f53b3f673a6e5597",
             name=MINIO_CONTAINER_NAME,
             ports={"9000/tcp": 9000, "9001/tcp": 9001},

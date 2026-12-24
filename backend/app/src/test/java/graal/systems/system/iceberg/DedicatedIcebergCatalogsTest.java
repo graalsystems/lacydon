@@ -25,7 +25,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Le catalogue d'un Trino dédié : génération du secret (ligne absente à la création), comptes internes distincts. */
+/** The catalog of a dedicated Trino: secret generation (row absent at creation), distinct internal accounts. */
 class DedicatedIcebergCatalogsTest {
 
     private IcebergOidcIssuer issuer;
@@ -62,7 +62,7 @@ class DedicatedIcebergCatalogsTest {
     }
 
     @Test
-    @DisplayName("moteur créé AVANT la ligne de l'entrepôt : génération 0, un catalogue est bien résolu")
+    @DisplayName("engine created BEFORE the warehouse row: generation 0, a catalog is indeed resolved")
     void resolveWithoutRowDefaultsToGenerationZero() {
         when(this.repository.engineSecretGeneration(any(), eq("dwh-1"))).thenReturn(Mono.empty());
         DedicatedEngineCatalogAdapter.Resolved resolved = this.catalogs.resolve(this.tenant, "dwh-1").block().orElseThrow();
@@ -72,7 +72,7 @@ class DedicatedIcebergCatalogsTest {
     }
 
     @Test
-    @DisplayName("rotation sur une ligne absente : résolu aussi (génération 0), pas de Mono vide")
+    @DisplayName("rotation on an absent row: resolved too (generation 0), no empty Mono")
     void rotateWithoutRowStillResolves() {
         when(this.repository.rotateEngineSecretGeneration(any(), eq("dwh-1"))).thenReturn(Mono.empty());
         when(this.repository.engineSecretGeneration(any(), eq("dwh-1"))).thenReturn(Mono.empty());
@@ -81,7 +81,7 @@ class DedicatedIcebergCatalogsTest {
     }
 
     @Test
-    @DisplayName("revue du 2026-11-11 : rotation conditionnelle — montée si la génération est encore l'attendue, sinon 409")
+    @DisplayName("2026-11-11 review: conditional rotation — bumped if the generation is still the expected one, otherwise 409")
     void conditionalRotation() {
         when(this.repository.engineSecretGeneration(any(), eq("dwh-1"))).thenReturn(Mono.just(4));
         when(this.repository.rotateEngineSecretGenerationFrom(any(), eq("dwh-1"), eq(3))).thenReturn(Mono.just(4));
@@ -94,7 +94,7 @@ class DedicatedIcebergCatalogsTest {
     }
 
     @Test
-    @DisplayName("la génération de la ligne entre dans le secret du moteur")
+    @DisplayName("the row's generation goes into the engine's secret")
     void generationChangesTheEngineSecret() {
         when(this.repository.engineSecretGeneration(any(), eq("dwh-1"))).thenReturn(Mono.just(3));
         DedicatedEngineCatalogAdapter.Resolved resolved = this.catalogs.resolve(this.tenant, "dwh-1").block().orElseThrow();
@@ -103,7 +103,7 @@ class DedicatedIcebergCatalogsTest {
     }
 
     @Test
-    @DisplayName("lecteur, écrivain et secret du moteur : trois valeurs distinctes, déterministes, propres à l'entrepôt")
+    @DisplayName("reader, writer and engine secret: three distinct, deterministic values, specific to the warehouse")
     void internalPasswordsAreDistinct() {
         when(this.repository.engineSecretGeneration(any(), eq("dwh-1"))).thenReturn(Mono.just(0));
         String reader = this.issuer.engineReaderPassword("acme", "dwh-1", 0);
@@ -112,24 +112,25 @@ class DedicatedIcebergCatalogsTest {
         assertThat(writer).isNotEqualTo(this.issuer.engineSecret("acme", "dwh-1", 0));
         assertThat(reader).isEqualTo(this.issuer.engineReaderPassword("acme", "dwh-1", 0));
         assertThat(reader).isNotEqualTo(this.issuer.engineReaderPassword("acme", "dwh-2", 0))
-                .isNotEqualTo(this.issuer.engineReaderPassword("autre", "dwh-1", 0));
+                .isNotEqualTo(this.issuer.engineReaderPassword("other", "dwh-1", 0));
         assertThat(this.catalogs.readerPasswords(this.tenant, "dwh-1").block()).containsExactly(reader);
         assertThat(this.catalogs.readerUser()).isEqualTo("graal_reader");
     }
 
     @Test
-    @DisplayName("ADR 0113, suite 2 : graal_writer et graal_reader suivent la génération ; la génération 0 garde le mot de passe d'avant (moteurs jamais tournés)")
+    @DisplayName("ADR 0113, follow-up 2: graal_writer and graal_reader follow the generation; generation 0 keeps the previous password (engines never rotated)")
     void accountPasswordsFollowTheGeneration() {
         assertThat(this.issuer.engineWriterPassword("acme", "dwh-1", 1)).isNotEqualTo(this.issuer.engineWriterPassword("acme", "dwh-1", 0))
                 .isNotEqualTo(this.issuer.engineWriterPassword("acme", "dwh-1", 2));
         assertThat(this.issuer.engineReaderPassword("acme", "dwh-1", 1)).isNotEqualTo(this.issuer.engineReaderPassword("acme", "dwh-1", 0));
-        // Génération 0 = message d'avant la suite 2 (dwhId seul) : un moteur jamais tourné garde son password.db.
+        // Generation 0 = the message from before continuation 2 (dwhId alone): an engine never rotated keeps its
+        // password.db.
         assertThat(IcebergOidcIssuer.generational("dwh-1", 0)).isEqualTo("dwh-1");
         assertThat(IcebergOidcIssuer.generational("dwh-1", 4)).isEqualTo("dwh-1\u00004");
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> IcebergOidcIssuer.generational("dwh-1", -1))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        // Le moteur résolu reçoit les comptes de SA génération.
+        // The resolved engine receives the accounts of ITS generation.
         when(this.repository.engineSecretGeneration(any(), eq("dwh-1"))).thenReturn(Mono.just(3));
         DedicatedEngineCatalogAdapter.Resolved resolved = this.catalogs.resolve(this.tenant, "dwh-1").block().orElseThrow();
         assertThat(resolved.writerPassword()).isEqualTo(this.issuer.engineWriterPassword("acme", "dwh-1", 3));
@@ -137,18 +138,18 @@ class DedicatedIcebergCatalogsTest {
     }
 
     @Test
-    @DisplayName("ADR 0113, suite 2 : graal-api relit la génération à CHAQUE connexion — courante d'abord, puis précédente et 0 ; après une rotation, la nouvelle d'abord")
+    @DisplayName("ADR 0113, follow-up 2: graal-api rereads the generation at EVERY connection — current first, then previous and 0; after a rotation, the new one first")
     void candidatesAreReadFreshCurrentFirst() {
         when(this.repository.engineSecretGeneration(any(), eq("dwh-1"))).thenReturn(Mono.just(3));
         assertThat(this.catalogs.writerPasswords(this.tenant, "dwh-1").block()).containsExactly(
                 this.issuer.engineWriterPassword("acme", "dwh-1", 3), this.issuer.engineWriterPassword("acme", "dwh-1", 2),
                 this.issuer.engineWriterPassword("acme", "dwh-1", 0));
-        // Une rotation fait monter la ligne : l'appel suivant relit la base, rien n'est gardé en mémoire.
+        // A rotation raises the row: the next call reads the database again, nothing is kept in memory.
         when(this.repository.engineSecretGeneration(any(), eq("dwh-1"))).thenReturn(Mono.just(4));
         assertThat(this.catalogs.readerPasswords(this.tenant, "dwh-1").block()).first()
                 .isEqualTo(this.issuer.engineReaderPassword("acme", "dwh-1", 4));
         verify(this.repository, org.mockito.Mockito.times(2)).engineSecretGeneration(any(), eq("dwh-1"));
-        // Génération 1 : courante puis 0, sans doublon ; ligne absente : 0 seule.
+        // Generation 1: current then 0, without duplicate; row absent: 0 alone.
         when(this.repository.engineSecretGeneration(any(), eq("dwh-1"))).thenReturn(Mono.just(1));
         assertThat(this.catalogs.writerPasswords(this.tenant, "dwh-1").block()).hasSize(2);
         when(this.repository.engineSecretGeneration(any(), eq("dwh-1"))).thenReturn(Mono.empty());

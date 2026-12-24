@@ -9,15 +9,15 @@ import { formatRelative } from '@/lib/format';
 import { accessHref, applicationsQuery, type TokenKind } from '../access-api';
 
 /**
- * Jetons et agents — liste (porting README #16-19 ; revue C15 « écran jetons », CW-05). Deux sortes
- * d'identités machine, toutes deux des clients Keycloak `client_credentials` dont l'`id` est le
- * `client_id` :
- *   - **jeton d'agent** (`/identities`) : AUCUN droit tant qu'un rôle ne lui est pas accordé
- *     (mesuré au chantier 11) — l'identité à donner à un agent IA (acte 7b) ;
- *   - **jeton API personnel** (`/applications`) : il porte la revendication `user` de son créateur
- *     et agit avec SES droits (revue FI-04, `RbacIT:181`). L'écran le dit, sans l'enjoliver.
+ * Tokens and agents — list (porting README #16-19; C15 "tokens screen" review, CW-05). Two kinds
+ * of machine identities, both `client_credentials` Keycloak clients whose `id` is the
+ * `client_id`:
+ *   - **agent token** (`/identities`): NO permission until a role is granted to it
+ *     (measured in workstream 11) — the identity to give an AI agent (act 7b);
+ *   - **personal API token** (`/applications`): it carries the `user` claim of its creator
+ *     and acts with THEIR permissions (FI-04 review, `RbacIT:181`). The screen says so, without embellishing.
  *
- * Aucun secret ici : `redact` les retire avant le cache (`access-api.ts`).
+ * No secret here: `redact` removes them before the cache (`access-api.ts`).
  */
 type TokenRow = {
   kind: TokenKind;
@@ -154,8 +154,8 @@ export function TokensPage({ tenantId }: { tenantId: string }) {
       ]}
       defaultSort={{ columnId: 'created', direction: 'desc' }}
       pagination={{ mode: 'client', size: 20 }}
-      // Pas de garde : tout utilisateur peut créer un jeton API personnel. L'assistant réserve la
-      // seule sorte « agent » à `/identity/create` (`token-wizard.tsx`).
+      // No guard: any user can create a personal API token. The wizard reserves the
+      // "agent" kind only to `/identity/create` (`token-wizard.tsx`).
       primaryAction={{ label: t('access.tokens.new'), icon: PlusIcon, to: accessHref.newToken(tenantId) }}
       empty={{ title: t('access.tokens.empty.title'), description: t('access.tokens.empty.description') }}
       testId="tokens-list"

@@ -91,9 +91,9 @@ public class StreamManager implements StreamManagerInputPort {
                 this.streamRepositoryAdapter.findStreamById(tenant, id)
                         .flatMap(stream -> {
                             if (MANAGED.equals(stream.getType())) {
-                                // L'état est lu sur le cluster de l'infrastructure. Lecture en échec (apiserver qui ne
-                                // répond pas dans le délai du client : 500 UNKNOWN mesuré sur dev le 2026-11-05) ou vide
-                                // (le flux disparaissait : 404) : `unknown`, le flux reste lisible — comme les entrepôts (#560).
+                                // The state is read on the infrastructure's cluster. Failed read (apiserver not
+                                // answering within the client timeout: 500 UNKNOWN measured on dev on 2026-11-05) or empty
+                                // (the stream disappeared: 404): `unknown`, the stream stays readable — like the warehouses (#560).
                                 return this.streamSchedulerAdapter.findStatus(tenant, stream)
                                         .defaultIfEmpty(UNKNOWN)
                                         .onErrorResume(e -> {
@@ -103,8 +103,8 @@ public class StreamManager implements StreamManagerInputPort {
                                         })
                                         .flatMap(s -> {
                                             stream.setStatus(s);
-                                            // L'adresse d'amorçage telle qu'un run du locataire la joint (Service
-                                            // ClusterIP, dans le namespace de l'infrastructure) : un flux géré n'a plus d'Ingress.
+                                            // The bootstrap address as a tenant run reaches it (ClusterIP
+                                            // Service, in the infrastructure's namespace): a managed stream no longer has an Ingress.
                                             return this.streamSchedulerAdapter.relayAddress(tenant, stream)
                                                     .onErrorResume(e -> Mono.empty())
                                                     .defaultIfEmpty("")
@@ -120,9 +120,9 @@ public class StreamManager implements StreamManagerInputPort {
         );
     }
 
-    // ── Explorer un flux : sujets, partitions, derniers messages (lecture seule) ──────────────────
+    // ── Exploring a stream: topics, partitions, latest messages (read only) ──────────────────
 
-    /** Les lecteurs Kafka et Pulsar ; absents des tests qui construisent ce gestionnaire à la main. */
+    /** The Kafka and Pulsar readers; absent from the tests that build this manager by hand. */
     private List<StreamInspectorAdapter> inspectors = List.of();
 
     @Autowired(required = false)
@@ -136,7 +136,7 @@ public class StreamManager implements StreamManagerInputPort {
 
     @Override
     public Mono<StreamInspection> inspectStream(Tenant tenant, String id, Mono<StreamInspectRequest> body) {
-        // Le droit d'abord ; le corps n'est lu qu'après (RightBeforeValidationTest), 404 sans oracle.
+        // The permission first; the body is only read after (RightBeforeValidationTest), 404 without oracle.
         return this.rbacService.doIfPermission(tenant, CommonActions.STREAM, id, CommonActions.STREAM_READ,
                 Mono.defer(() -> this.streamRepositoryAdapter.findStreamById(tenant, id)
                         .flatMap(stream -> body.defaultIfEmpty(new StreamInspectRequest()).flatMap(request -> {
@@ -156,7 +156,7 @@ public class StreamManager implements StreamManagerInputPort {
                         }))));
     }
 
-    /** Où lire : le Service d'un flux géré en marche, ou les brokers d'un Kafka externe (garde de destination). */
+    /** Where to read: the Service of a running managed stream, or the brokers of an external Kafka (destination guard). */
     private Mono<StreamInspectorAdapter.Endpoint> endpoint(Tenant tenant, Stream stream) {
         if (MANAGED.equals(stream.getType())) {
             boolean kafka = stream.getOptions() instanceof KafkaOptions;
@@ -181,7 +181,7 @@ public class StreamManager implements StreamManagerInputPort {
                 && kafka.getBootstrapServers() != null && !kafka.getBootstrapServers().isEmpty()) {
             String protocol = kafka.getSecurityProtocol() == null ? "PLAINTEXT" : kafka.getSecurityProtocol();
             if (protocol.startsWith("SASL")) {
-                // Le mot de passe SASL est un secret du job qui lit ce flux, graal-api n'en détient pas : dit franchement.
+                // The SASL password is a secret of the job that reads this stream, graal-api does not hold it: say it plainly.
                 return Mono.error(new FeatureDisabledException("stream.inspect.external-kafka-sasl"));
             }
             DestinationPolicy policy = DestinationPolicy.of(this.allowedCidrs);
@@ -202,30 +202,30 @@ public class StreamManager implements StreamManagerInputPort {
         return Mono.error(new FeatureDisabledException("stream.inspect." + (stream.getType() == null ? UNKNOWN : stream.getType())));
     }
 
-    /** Hors constructeur (champ non final) : sert à créer comme système le secret d'un flux (ADR 0096). */
+    /** Outside the constructor (non-final field): used to create a stream's secret as system (ADR 0096). */
     @Setter
     @Value("${keycloak.issuers:}")
     private String issuerOrigin;
 
     /**
-     * Le secret du mot de passe d'un flux, créé comme SYSTÈME (ADR 0096) : le droit de créer le flux
-     * suffit, il n'exige pas en plus {@code /secret/create} sur le locataire. Label {@code stream}.
+     * The secret of a stream's password, created as SYSTEM (ADR 0096): the permission to create the stream
+     * is enough, it does not additionally require {@code /secret/create} on the tenant. Label {@code stream}.
      */
     private Mono<Secret> companionSecret(Tenant tenant, Secret secret) {
         return SystemAuthentications.runAsSystem(this.secretManagerInputPort.createSecret(tenant, secret), tenant.getId(), this.issuerOrigin);
     }
 
-    /** La fonction que nomme le 501 d'un flux géré à plusieurs nœuds : un seul nœud est servi. */
+    /** The feature named by the 501 of a multi-node managed stream: only one node is served. */
     public static final String MULTI_NODE_FEATURE = "stream.multi-node";
 
     @Override
     public Mono<Stream> createStream(Tenant tenant, Stream stream) {
-        // `identity_id` est NOT NULL en base, flux externes compris : sans lui, l'insertion échouait en 500.
-        // Refus nommé avant tout (revue de l'ADR 0096, 2026-10-28).
+        // `identity_id` is NOT NULL in the database, external streams included: without it, the insert failed with 500.
+        // Explicit refusal before anything (review of ADR 0096, 2026-10-28).
         if (StringUtils.isBlank(stream.getIdentityId())) {
             return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("identity_id"));
         }
-        // L'identité d'un flux se contrôle comme celle d'un job : /identity/use, ou être cette identité.
+        // A stream's identity is checked like a job's: /identity/use, or being that identity.
         return IdentityUse.check(this.rbacService, tenant, stream.getIdentityId())
                 .then(Mono.defer(() -> createCheckedStream(tenant, stream)));
     }
@@ -233,22 +233,22 @@ public class StreamManager implements StreamManagerInputPort {
     private Mono<Stream> createCheckedStream(Tenant tenant, Stream stream) {
 
         if (MANAGED.equals(stream.getType())) {
-            // Flux gérés (dettes 53 et 57, soldées le 2026-10-19) : un nœud Kafka KRaft ou un Pulsar
-            // standalone sur les images du dépôt (Harbor), déployés par l'ordonnanceur. Le legacy tirait
-            // docker.io/kafka/kafka au « tag » 422 codé en dur, et Pulsar recopiait Starburst.
+            // Managed streams (debts 53 and 57, settled on 2026-10-19): one Kafka KRaft node or a standalone
+            // Pulsar on the repository's images (Harbor), deployed by the scheduler. The legacy pulled
+            // docker.io/kafka/kafka at the hardcoded "tag" 422, and Pulsar copied Starburst.
             if (!(stream.getOptions() instanceof KafkaOptions) && !(stream.getOptions() instanceof PulsarOptions)) {
                 return Mono.error(StandardErrorCodes.STREAM_INVALID.wrapAsException("unsupported type "
                         + (stream.getOptions() == null ? null : stream.getOptions().getClass().getSimpleName())));
             }
-            // Un seul nœud par flux (pas de PVC ni de StatefulSet dans graal-run) : plusieurs brokers
-            // ne sont pas servis, 501 avant toute écriture plutôt qu'un flux à un nœud facturé pour N.
+            // A single node per stream (no PVC or StatefulSet in graal-run): multiple brokers
+            // are not served, 501 before any write rather than a one-node stream billed for N.
             Integer brokers = stream.getOptions() instanceof KafkaOptions k ? k.getNumberBrokers()
                     : ((PulsarOptions) stream.getOptions()).getNumberBrokers();
             if (brokers != null && brokers > 1) {
                 return Mono.error(new FeatureDisabledException(MULTI_NODE_FEATURE));
             }
         } else if (EXTERNAL.equals(stream.getType())) {
-            // ADR 0105, lot H10 : un flux externe porte au plus des options external-kafka (brokers, protocole, SASL).
+            // ADR 0105, lot H10: an external stream carries at most external-kafka options (brokers, protocol, SASL).
             Mono<Void> refused = externalOptions(stream);
             if (refused != null) {
                 return refused.then(Mono.empty());
@@ -262,9 +262,9 @@ public class StreamManager implements StreamManagerInputPort {
                 ReactiveSecurityContextHolder.getContext()
                         .map(SecurityContext::getAuthentication)
                         .flatMap(a ->
-                                // ADR 0096 : /stream/create sur le locataire pour un flux géré (il consomme le
-                                // calcul de la plateforme) ; sur le locataire ou sur le projet rattaché pour un
-                                // flux externe déclaré ; /project/edit pour le rattacher.
+                                // ADR 0096: /stream/create on the tenant for a managed stream (it consumes the
+                                // platform's compute); on the tenant or on the attached project for a
+                                // declared external stream; /project/edit to attach it.
                                 DataResourceRights.doIfCanCreate(this.rbacService, tenant, CommonActions.STREAM_CREATE,
                                                 MANAGED.equals(stream.getType()), stream.getLabels(),
                                                 Mono.zip(
@@ -310,8 +310,8 @@ public class StreamManager implements StreamManagerInputPort {
                                                                                             .collect(Collectors.toList());
                                                                                     //firewallRules.addAll(publicIpRanges); // TODO
 
-                                                                                    // Tout ce qui peut refuser le flux (image, type d'instance,
-                                                                                    // configuration) AVANT le coffre, la base et le cluster.
+                                                                                    // Everything that may refuse the stream (image, instance type,
+                                                                                    // configuration) BEFORE the vault, the database and the cluster.
                                                                                     return this.streamSchedulerAdapter.prepare(tenant, stream)
                                                                                             .then(Mono.defer(() -> companionSecret(tenant, adminPassword)))
                                                                                             .flatMap(s -> {
@@ -319,10 +319,10 @@ public class StreamManager implements StreamManagerInputPort {
                                                                                                 return this.streamRepositoryAdapter.createStream(tenant, stream)
                                                                                                         .onErrorStop()
                                                                                                         .flatMap(stream1 -> this.streamSchedulerAdapter.create(tenant, stream, s, firewallRules)
-                                                                                                                // Le cluster a refusé : la ligne ne reste pas, sans objet derrière elle.
+                                                                                                                // The cluster refused: the row does not stay, with no object behind it.
                                                                                                                 .onErrorResume(e -> this.streamRepositoryAdapter.deleteStream(tenant, stream)
                                                                                                                         .onErrorResume(cleanup -> {
-                                                                                                                            log.error("Flux {} : ligne non retirée après l'échec du déploiement", stream.getId(), cleanup);
+                                                                                                                            log.error("Stream {}: row not removed after the deployment failure", stream.getId(), cleanup);
                                                                                                                             return Mono.empty();
                                                                                                                         })
                                                                                                                         .then(Mono.error(e)))
@@ -331,8 +331,8 @@ public class StreamManager implements StreamManagerInputPort {
                                                                                                         );
                                                                                             });
                                                                                 } else if (EXTERNAL.equals(stream.getType())) {
-                                                                                    // Un flux externe sans mot de passe (Kafka sans authentification) :
-                                                                                    // rien à sceller. Avant, `getPassword().getBytes()` sortait en NPE (500).
+                                                                                    // An external stream without a password (Kafka without authentication):
+                                                                                    // nothing to seal. Before, `getPassword().getBytes()` came out as an NPE (500).
                                                                                     if (StringUtils.isEmpty(stream.getPassword())) {
                                                                                         stream.setPassword(null);
                                                                                         return this.streamRepositoryAdapter.createStream(tenant, stream)
@@ -383,19 +383,19 @@ public class StreamManager implements StreamManagerInputPort {
     }
 
     /**
-     * Garde du moyen de paiement — S3, correctif obligatoire du plan ({@code docs/plan-relance.md}
-     * §2 : « gate moyen de paiement desactive par config dans JobManager, vers la l.308 »).
+     * Payment method guard — S3, mandatory fix of the plan ({@code docs/relaunch-plan.md}
+     * §2: "payment method gate disabled by config in JobManager, around l.308").
      *
-     * <p>Le legacy exigeait un moyen de paiement valide avant CHAQUE lancement de run, sans
-     * aucun interrupteur : {@code findFavoriteOrRandomValidPaymentMethod} vide ⇒
-     * {@code NO_VALID_PAYMENT_METHOD}. Le perimetre v1 supprime Stripe et la facturation ; le
-     * seul adaptateur restant est un client Feign en boucle sur soi-meme. En l'etat, tout run
-     * echouait — la garde n'etait pas « desactivee par config », elle etait <strong>armee sans
-     * moyen de la desarmer</strong>, sur une fonction qui n'existe plus.</p>
+     * <p>The legacy required a valid payment method before EVERY run launch, with
+     * no switch whatsoever: {@code findFavoriteOrRandomValidPaymentMethod} empty ⇒
+     * {@code NO_VALID_PAYMENT_METHOD}. The v1 scope removes Stripe and billing; the
+     * only remaining adapter is a Feign client looping back to itself. As it stood, every run
+     * failed — the guard was not "disabled by config", it was <strong>armed with no
+     * way of disarming it</strong>, on a feature that no longer exists.</p>
      *
-     * <p>Elle devient donc un drapeau explicite, <strong>a {@code false} par defaut</strong>,
-     * comme le reste du tableau de {@code backend/FLAGS.md}. Le jour ou la facturation revient,
-     * une ligne de configuration la rearme, et le code du controle n'a pas bouge.</p>
+     * <p>It therefore becomes an explicit flag, <strong>{@code false} by default</strong>,
+     * like the rest of the table of {@code backend/FLAGS.md}. The day billing comes back,
+     * one line of configuration rearms it, and the check code has not moved.</p>
      */
     protected Mono<Boolean> checkPaymentMethodAndCosts(Tenant tenant, Stream stream) {
         if (!this.paymentMethodGateEnabled) {
@@ -430,13 +430,13 @@ public class StreamManager implements StreamManagerInputPort {
                                 .then(createUsage(tenant, stream))
                                 .thenReturn(stream)
                         ))
-                // Dette 17 : les affectations portées par la ressource partent avec elle.
+                // Debt 17: the assignments carried by the resource go with it.
                 .flatMap(deleted -> this.rbacService.forgetResource(tenant, CommonActions.STREAM, deleted.getId()).thenReturn(deleted))
-                // ADR 0108 : sa connexion de la plateforme aussi.
+                // ADR 0108: its platform connection too.
                 .flatMap(deleted -> ManagedConnectionHooks.forget(this.managedConnections, tenant, graal.systems.system.ManagedResource.STREAM, deleted.getId()).thenReturn(deleted));
     }
 
-    /** La connexion de la plateforme de chaque flux géré (ADR 0108) ; absente des tests qui construisent ce gestionnaire à la main. */
+    /** The platform connection of each managed stream (ADR 0108); absent from the tests that build this manager by hand. */
     private org.springframework.beans.factory.ObjectProvider<graal.systems.system.port.ManagedConnectionsInputPort> managedConnections;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -455,12 +455,12 @@ public class StreamManager implements StreamManagerInputPort {
     @Override
     public Mono<Stream> updateStream(Tenant tenant, Stream oldStream, Stream newStream) {
 
-        // Le refus était CONSTRUIT puis jeté (`Mono.error(...)` en instruction, sans `return`) : un PATCH
-        // changeait le type en silence, et des options absentes sortaient en NPE, donc 500 (2026-10-03,
+        // The refusal was BUILT then thrown away (`Mono.error(...)` as a statement, without `return`): a PATCH
+        // changed the type silently, and absent options came out as an NPE, hence 500 (2026-10-03,
         // NoDiscardedErrorTest).
-        // Un flux EXTERNE n'a pas d'options (aucun sous-type concret d'ExternalStreamOptions) : seules les
-        // options d'un flux qui en avait sont exigées. Avant (2026-10-19), tout PATCH d'un flux externe
-        // rendait 400 MISSING_PARAMETER.
+        // An EXTERNAL stream has no options (no concrete subtype of ExternalStreamOptions): only the
+        // options of a stream that had some are required. Before (2026-10-19), any PATCH of an external stream
+        // returned 400 MISSING_PARAMETER.
         if (newStream.getOptions() == null && oldStream.getOptions() != null) {
             return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("options"));
         }
@@ -476,7 +476,7 @@ public class StreamManager implements StreamManagerInputPort {
                 return refused.then(Mono.empty());
             }
         }
-        // Changer l'identité d'un flux exige /identity/use sur la nouvelle (comme pour un job).
+        // Changing a stream's identity requires /identity/use on the new one (as for a job).
         Mono<Void> identity = Objects.equals(oldStream.getIdentityId(), newStream.getIdentityId())
                 ? Mono.empty() : IdentityUse.check(this.rbacService, tenant, newStream.getIdentityId());
         return identity.then(this.rbacService.doIfPermission(tenant, CommonActions.STREAM, oldStream.getId(), CommonActions.STREAM_EDIT,
@@ -490,7 +490,10 @@ public class StreamManager implements StreamManagerInputPort {
         ));
     }
 
-    /** Les options d'un flux externe (ADR 0105, H10) : aucune, ou external-kafka valides ; un refus nommé sinon, {@code null} si tout va bien. */
+    /**
+     * The options of an external stream (ADR 0105, H10): none, or valid external-kafka; an explicit refusal otherwise,
+     * {@code null} if all is well.
+     */
     static Mono<Void> externalOptions(Stream stream) {
         if (stream.getOptions() == null) {
             return null;
@@ -515,7 +518,7 @@ public class StreamManager implements StreamManagerInputPort {
         }
     }
 
-    /** La DERNIÈRE période du flux géré, à sa suppression (2026-10-26) : voir {@link UsagePeriods}. */
+    /** The LAST period of the managed stream, on its deletion (2026-10-26): see {@link UsagePeriods}. */
     private Mono<Void> createUsage(Tenant tenant, Stream stream) {
         if (!MANAGED.equals(stream.getType())) {
             return Mono.empty();
@@ -524,7 +527,7 @@ public class StreamManager implements StreamManagerInputPort {
                 UsagePeriods.stream(stream), this.instantFactory.now());
     }
 
-    /** Jusqu'où chaque ressource a été facturée (2026-10-26) ; absent des tests qui construisent ce gestionnaire à la main. */
+    /** How far each resource has been billed (2026-10-26); absent from the tests that build this manager by hand. */
     private graal.systems.system.adapter.UsagePeriodRepositoryAdapter usagePeriodRepositoryAdapter;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -535,9 +538,9 @@ public class StreamManager implements StreamManagerInputPort {
     public static Map<String, Integer> getInstanceTypesForManagedStream(Stream stream) {
         Map<String, Integer> list = new HashMap<>();
         ManagedStreamOptions options = (ManagedStreamOptions) stream.getOptions();
-        // S0 : switch à patrons (avant-première JDK 17) réécrit en instanceof, comportement identique.
-        // Un seul nœud est déployé (createStream refuse plus) ; le type d'instance est celui du broker, à
-        // défaut `instance_type` — le même choix que l'ordonnanceur.
+        // S0: pattern switch (JDK 17 preview) rewritten as instanceof, identical behavior.
+        // A single node is deployed (createStream refuses more); the instance type is the broker's, failing
+        // that `instance_type` — the same choice as the scheduler.
         String broker = null;
         if (options instanceof KafkaOptions o) {
             broker = o.getBrokerInstanceType();

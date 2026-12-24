@@ -13,7 +13,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** La table {@code s_iam.identity_provider}, en mémoire, par locataire ; chaque lecture rend une COPIE (comme la base). */
+/** The {@code s_iam.identity_provider} table, in memory, per tenant; each read returns a COPY (like the database). */
 public final class InMemoryIdentityProviderStore implements LocalIdentityProviderRepositoryAdapter {
     public final Map<String, Map<String, IdentityProvider>> rows = new HashMap<>();
     public int creates;

@@ -21,9 +21,9 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0114, lot K4 (2026-11-25) : le test d'une connexion KERBÉRISÉE par un run — ce que le domaine et l'ordonnanceur
- * partagent ({@link ConnectionTestRuns#kerberos}, {@link ConnectionTestRuns#kerberosModel}, la ligne nettoyée, le
- * résultat à message FIXE, la raison {@code KERBEROS_*} d'un ticket refusé).
+ * ADR 0114, lot K4 (2026-11-25): the test of a KERBERIZED connection through a run — what the domain and the
+ * scheduler share ({@link ConnectionTestRuns#kerberos}, {@link ConnectionTestRuns#kerberosModel}, the cleaned-up
+ * line, the result with a FIXED message, the {@code KERBEROS_*} reason of a refused ticket).
  */
 class ConnectionTestRunsKerberosTest {
 
@@ -32,7 +32,7 @@ class ConnectionTestRunsKerberosTest {
         c.setId("conn-k");
         c.setProjectId("p-1");
         c.setType(type);
-        c.setHost(" nn.equipe-data.svc.cluster.local ");
+        c.setHost(" nn.team-data.svc.cluster.local ");
         c.setKerberosPrincipal("svc-graal@AD.K0.TEST");
         c.setKerberosKdcs(List.of("dc.client-ad.svc.cluster.local:88"));
         c.setSecretId("s-keytab");
@@ -40,7 +40,7 @@ class ConnectionTestRunsKerberosTest {
     }
 
     @Test
-    @DisplayName("kerberos() : hdfs, hive-metastore, kafka avec un principal OU kerberos_managed ; rien d'autre")
+    @DisplayName("kerberos(): hdfs, hive-metastore, kafka with a principal OR kerberos_managed; nothing else")
     void whichConnectionsAreKerberized() {
         assertThat(ConnectionTestRuns.kerberos(kerberized(DataConnection.HDFS))).isTrue();
         assertThat(ConnectionTestRuns.kerberos(kerberized(DataConnection.HIVE_METASTORE))).isTrue();
@@ -58,15 +58,15 @@ class ConnectionTestRunsKerberosTest {
     }
 
     @Test
-    @DisplayName("modèle : le geste du type, ni secret ni keytab ; chemin, port RPC, service Kafka, conf Spark en paires")
+    @DisplayName("model: the action of the type, neither secret nor keytab; path, RPC port, Kafka service, Spark conf as pairs")
     void model() {
         DataConnection hdfs = kerberized(DataConnection.HDFS);
-        hdfs.setPath("k0/donnees");
+        hdfs.setPath("k0/data");
         hdfs.setRpcPort(8021);
         Map<String, Object> m = ConnectionTestRuns.kerberosModel(hdfs, Map.of());
         assertThat(m).containsEntry("kind", "kerberos").containsEntry("type", "hdfs")
-                .containsEntry("host", "nn.equipe-data.svc.cluster.local").containsEntry("port", 9870)
-                .containsEntry("rpcPort", 8021).containsEntry("path", "/k0/donnees")
+                .containsEntry("host", "nn.team-data.svc.cluster.local").containsEntry("port", 9870)
+                .containsEntry("rpcPort", 8021).containsEntry("path", "/k0/data")
                 .containsEntry("seconds", ConnectionTestRuns.KERBEROS_GESTURE_SECONDS);
         assertThat(m.toString()).doesNotContain("s-keytab").doesNotContain("svc-graal");
         assertThat(ConnectionTestRuns.kerberosModel(kerberized(DataConnection.HDFS), Map.of()))
@@ -87,10 +87,10 @@ class ConnectionTestRunsKerberosTest {
     }
 
     @Test
-    @DisplayName("ligne nettoyée : liste FERMÉE d'échecs, type connu, compte borné ; ok faux dès qu'un échec est nommé")
+    @DisplayName("cleaned line: CLOSED list of failures, known type, bounded count; ok false as soon as a failure is named")
     void sanitize() {
         Map<String, Object> ok = ConnectionTestRuns.sanitize(Map.of("probe", "kerberos", "type", "hive-metastore", "ok", true,
-                "count", 3, "latency_ms", 4200, "server", "intrus", "message", "texte libre"));
+                "count", 3, "latency_ms", 4200, "server", "intruder", "message", "free text"));
         assertThat(ok).containsOnlyKeys("probe", "type", "ok", "count", "latency_ms")
                 .containsEntry("ok", true).containsEntry("count", 3L).containsEntry("latency_ms", 4200L);
 
@@ -108,7 +108,7 @@ class ConnectionTestRunsKerberosTest {
     }
 
     @Test
-    @DisplayName("messages FIXES : vert par type, échec du service nommé, ticket refusé = la raison KERBEROS_* de K1")
+    @DisplayName("FIXED messages: green per type, failure of the named service, refused ticket = K1's KERBEROS_* reason")
     void messages() {
         ConnectionTestResult hdfs = ConnectionTestRuns.resultOf(run(Map.of("probe", "kerberos", "type", "hdfs", "ok", true,
                 "latency_ms", 1800))).orElseThrow();
@@ -139,12 +139,12 @@ class ConnectionTestRunsKerberosTest {
         assertThat(ticket.isOk()).isFalse();
         assertThat(ticket.getMessage()).isEqualTo("Kerberos ticket not obtained (KERBEROS_KDC_UNREACHABLE): "
                 + KerberosFailures.CODES.get("KERBEROS_KDC_UNREACHABLE") + " (tested from a run)");
-        // Le run peut partir sur l'infrastructure d'une identité cluster-secret (K3) : le texte ne nomme pas graal-run.
+        // The run can go to the infrastructure of a cluster-secret identity (K3): the text does not name graal-run.
         assertThat(ticket.getMessage()).doesNotContain("graal-run");
     }
 
     @Test
-    @DisplayName("un run de test SANS ligne de sonde dont l'événement failed nomme une raison KERBEROS_* : c'est le résultat")
+    @DisplayName("a test run WITHOUT a probe line whose failed event names a KERBEROS_* reason: that is the result")
     void aRefusedTicketBecomesTheResult() {
         JobRun run = testRun();
         ConnectionTestRuns.copyResult(Map.of(), run, "KERBEROS_KEY_MISMATCH");
@@ -152,10 +152,10 @@ class ConnectionTestRunsKerberosTest {
                 .startsWith("Kerberos ticket not obtained (KERBEROS_KEY_MISMATCH)");
 
         JobRun unknown = testRun();
-        ConnectionTestRuns.copyResult(null, unknown, "QUELQUE_CHOSE");
+        ConnectionTestRuns.copyResult(null, unknown, "SOMETHING_ELSE");
         assertThat(ConnectionTestRuns.resultOf(unknown)).isEmpty();
 
-        // Une ligne de sonde l'emporte toujours sur la raison ; un run ordinaire ne reçoit rien.
+        // A probe line always wins over the reason; an ordinary run receives nothing.
         JobRun probed = testRun();
         ConnectionTestRuns.copyResult(Map.of(ConnectionTestRuns.ARTIFACT, Map.of("probe", "kerberos", "type", "hdfs", "ok", true)),
                 probed, "KERBEROS_KDC_UNREACHABLE");

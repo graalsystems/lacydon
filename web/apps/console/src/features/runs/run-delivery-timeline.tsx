@@ -27,10 +27,10 @@ function StepIcon({ state }: { state: StepState }) {
 }
 
 /**
- * Frise de livraison d'un run sur un device en mode agent (ADR 0085, « Le parcours », geste 4) :
- * en file → envoyé → accepté → en cours → terminé, ou l'échec (refusé, expiré, retiré) avec sa
- * raison traduite. Rien n'est rendu pour un run sans `delivery` (cluster, device `kubeconfig`).
- * La couleur n'est jamais seule : icône et libellé disent l'état (WCAG 1.4.1).
+ * Delivery timeline of a run on a device in agent mode (ADR 0085, "The journey", action 4):
+ * queued → sent → accepted → running → finished, or the failure (refused, expired, withdrawn) with its
+ * translated reason. Nothing is rendered for a run without `delivery` (cluster, `kubeconfig` device).
+ * Color is never alone: icon and label tell the state (WCAG 1.4.1).
  */
 export function RunDeliveryTimeline({
   delivery,

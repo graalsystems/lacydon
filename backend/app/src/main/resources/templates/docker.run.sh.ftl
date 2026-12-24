@@ -11,6 +11,6 @@
 #!/bin/bash
 <#include "debug.sh.ftl">
 <#include "secrets.env.sh.ftl">
-<#-- SEC-5 (2026-10-06) : `command` EST le code de l'utilisateur (le programme du job continu), exécuté
-     par conception — pas une donnée. -->
+<#-- SEC-5 (2026-10-06): `command` IS the user's code (the program of the continuous job), executed
+     by design — not data. -->
 ${job.options.command}

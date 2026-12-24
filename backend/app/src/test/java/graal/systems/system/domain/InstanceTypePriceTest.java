@@ -36,9 +36,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Issue tranibor-agents#104 : {@code GET /instance-types} porte le prix à la minute que le garde-fou de dépense d'un
- * agent utilise, pour qu'un agent calcule son pire cas AVANT de lancer. Sans prix pour un type : le champ est absent
- * (NON_EMPTY, ADR 0014), jamais zéro ; les ordonnanceurs lisent le catalogue sans prix.
+ * Issue tranibor-agents#104: {@code GET /instance-types} carries the per-minute price that an agent's spending
+ * guardrail uses, so that an agent computes its worst case BEFORE launching. Without a price for a type: the
+ * field is absent (NON_EMPTY, ADR 0014), never zero; the schedulers read the catalog without prices.
  */
 class InstanceTypePriceTest {
 
@@ -77,7 +77,7 @@ class InstanceTypePriceTest {
     }
 
     @Test
-    @DisplayName("le catalogue de l'API porte le prix de la grille du garde-fou ; un type sans prix n'en porte aucun (ni devise)")
+    @DisplayName("the API catalog carries the price from the guardrail's price list; a type without a price carries none (no currency either)")
     void theListCarriesTheGuardPrice() {
         List<InstanceType> types = this.manager.findPricedInstanceTypes(this.tenant).collectList().block();
         assertThat(types).hasSize(2);
@@ -91,7 +91,7 @@ class InstanceTypePriceTest {
     }
 
     @Test
-    @DisplayName("les ordonnanceurs lisent le catalogue SANS prix : la grille n'est pas lue")
+    @DisplayName("the schedulers read the catalog WITHOUT prices: the price list is not read")
     void schedulersDoNotReadThePriceGrid() {
         assertThat(this.manager.findInstanceTypes(this.tenant).collectList().block())
                 .allSatisfy(t -> assertThat(t.getPricePerMinute()).isNull());
@@ -99,7 +99,7 @@ class InstanceTypePriceTest {
     }
 
     @Test
-    @DisplayName("grille illisible ou pont absent : le catalogue se rend sans prix (jamais à zéro), pas en erreur")
+    @DisplayName("unreadable price list or missing bridge: the catalog is returned without prices (never zero), not as an error")
     void anUnreadableGridLeavesThePriceOut() {
         when(this.prices.prices(any())).thenReturn(Mono.error(new IllegalStateException("billing down")));
         assertThat(this.manager.findPricedInstanceTypes(this.tenant).collectList().block())
@@ -110,7 +110,7 @@ class InstanceTypePriceTest {
     }
 
     @Test
-    @DisplayName("au fil : price_per_minute et price_currency quand un prix existe, absents sinon ; un POST qui les porte ne les écrit pas")
+    @DisplayName("on the wire: price_per_minute and price_currency when a price exists, absent otherwise; a POST that carries them does not write them")
     void wireFormat() throws Exception {
         InstanceType small = InstanceTypeManager.priced(type("small"),
                 new InstanceTypePriceAdapter.Prices(Map.of("small", new BigDecimal("0.0100000000")), "EUR"));

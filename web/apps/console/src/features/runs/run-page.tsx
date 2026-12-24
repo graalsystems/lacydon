@@ -39,10 +39,10 @@ import { runLabel } from './run-label';
 import { isRunTab, type RunTab } from './run-tabs';
 import { EntityRef } from '@/features/references/entity-ref';
 
-/** Lignes déjà converties, par langue : une entrée garde sa ligne, le LogViewer n'analyse que les nouvelles. */
+/** Lines already converted, per language: an entry keeps its line, the LogViewer parses only the new ones. */
 const LOG_LINES = new Map<string, WeakMap<ContractLogEntry, LogLine>>();
 
-/** `LogEntry` du contrat → ligne du LogViewer (horodatage court, texte ANSI conservé, source et niveau). */
+/** Contract `LogEntry` → LogViewer line (short timestamp, ANSI text kept, source and level). */
 function toLogLines(entries: readonly ContractLogEntry[], locale: string): LogLine[] {
   const time = new Intl.DateTimeFormat(locale, {
     hour: '2-digit',
@@ -71,17 +71,17 @@ function toLogLines(entries: readonly ContractLogEntry[], locale: string): LogLi
 }
 
 /**
- * Détail d'un run de job — acte 4 de la démo. `ResourceDetailPage`, cinq onglets, **tous
- * branchés sur le contrat** (la revue du 27/09 les avait trouvés décoratifs, CW-10) :
- *   - Logs : poussés par `GET …/logs/stream` (SSE), relus par curseur (`X-Cursor`) en repli ;
- *   - Rapport : `GET …/report`, les étapes déclarées par le run (lot L4) ;
- *   - Événements : `GET …/events` ;
- *   - Métriques : `GET …/metrics?metric=…` par série (501 aujourd'hui, dit comme tel) ;
- *   - Fichiers : `GET …/files`, téléchargement par `GET …/files/{filename}` ;
- *   - Paramètres : `JobRun.parameters` et l'infrastructure d'exécution.
- * Annuler (`PATCH` `replace /status killed`) et Relancer (`POST …/runs`, même infrastructure, mêmes
- * paramètres) ne sont plus inertes. « Copier en tant que… » : curl et MCP justes, plus de CLI.
- * Run sur un device en mode agent : frise de livraison en tête de l'onglet Logs (`delivery`).
+ * Detail of a job run — act 4 of the demo. `ResourceDetailPage`, five tabs, **all
+ * wired to the contract** (the 27/09 review had found them decorative, CW-10):
+ *   - Logs: pushed by `GET …/logs/stream` (SSE), re-read by cursor (`X-Cursor`) as fallback;
+ *   - Report: `GET …/report`, the steps declared by the run (lot L4);
+ *   - Events: `GET …/events`;
+ *   - Metrics: `GET …/metrics?metric=…` per series (501 today, said as such);
+ *   - Files: `GET …/files`, download through `GET …/files/{filename}`;
+ *   - Parameters: `JobRun.parameters` and the execution infrastructure.
+ * Cancel (`PATCH` `replace /status killed`) and Rerun (`POST …/runs`, same infrastructure, same
+ * parameters) are no longer inert. "Copy as…": correct curl and MCP, no more CLI.
+ * Run on a device in agent mode: delivery timeline at the top of the Logs tab (`delivery`).
  */
 export function RunPage({
   tenantId,
@@ -107,10 +107,10 @@ export function RunPage({
     refetchInterval: (query) => (isTerminal(query.state.data?.status) ? false : LIVE_POLL_MS),
   });
   const live = !isTerminal(run.data?.status);
-  // Poussé par le serveur (SSE), relu par curseur si le flux n'est pas disponible.
+  // Pushed by the server (SSE), re-read by cursor if the stream is not available.
   const logs = useRunLogs(jobId, runId, live);
   const logLines = useMemo(() => toLogLines(logs.entries, i18n.language), [logs.entries, i18n.language]);
-  // Le journal complet vient du serveur (archive du run, sinon pods) : l'écran est borné.
+  // The full log comes from the server (run archive, otherwise pods): the screen is bounded.
   const downloadLogs = async () => {
     try {
       const blob = await downloadRunLogs(jobId, runId);
@@ -165,8 +165,8 @@ export function RunPage({
     {
       id: 'logs',
       label: t('run.tabs.logs'),
-      // Run sur un device en mode agent (ADR 0085) : la frise de livraison d'abord — un run expiré
-      // ou refusé n'a aucun log, c'est elle qui dit pourquoi.
+      // Run on a device in agent mode (ADR 0085): the delivery timeline first — an expired
+      // or refused run has no logs at all, the timeline says why.
       content: () => (
         <div className="space-y-4">
           <RunDeliveryTimeline delivery={run.data?.delivery} runStatus={ui?.status} />
@@ -186,7 +186,7 @@ export function RunPage({
         </div>
       ),
     },
-    // Lot L4 : le rapport d'exécution DÉCLARÉ par le run (`GET …/report`), quel que soit son outil.
+    // Lot L4: the execution report DECLARED by the run (`GET …/report`), whatever its tool.
     {
       id: 'report',
       label: t('run.tabs.report'),
@@ -205,7 +205,7 @@ export function RunPage({
       label: t('run.tabs.events'),
       content: () => <RunEventsTab tenantId={tenantId} jobId={jobId} runId={runId} live={live} />,
     },
-    // ADR 0111 : les mesures déclarées par le run (ligne GRAAL_RUN_METRICS) et celles de la plateforme (run.*).
+    // ADR 0111: the measures declared by the run (GRAAL_RUN_METRICS line) and those of the platform (run.*).
     {
       id: 'measures',
       label: t('run.tabs.measures'),
@@ -222,7 +222,7 @@ export function RunPage({
     {
       id: 'files',
       label: t('run.tabs.files'),
-      // « Fichiers produits » (sorties publiées déclarées par le run, job sas) avant les fichiers du run.
+      // "Produced files" (published outputs declared by the run, sas job) before the run files.
       content: () => (
         <div className="space-y-6">
           <RunOutputsSection tenantId={tenantId} run={run.data} />
@@ -236,7 +236,7 @@ export function RunPage({
       content: () =>
         run.data ? <RunParametersTab tenantId={tenantId} run={run.data} jobName={jobName} /> : null,
     },
-    // Lot L07 : `GET …/quality` (404 = pas de rapport, dit comme tel) et `GET …/lineage`.
+    // Lot L07: `GET …/quality` (404 = no report, said as such) and `GET …/lineage`.
     {
       id: 'quality',
       label: t('run.tabs.quality'),
@@ -251,7 +251,7 @@ export function RunPage({
 
   return (
     <ResourceDetailPage
-      // Numéro, sinon nom, sinon identifiant court : jamais « Run #0 » pour un run que l'API ne numérote pas.
+      // Number, otherwise name, otherwise short id: never "Run #0" for a run the API does not number.
       title={t('run.titleOf', { label: run.data ? runLabel(run.data).text : '' })}
       description={
         ui?.startedAt
@@ -282,7 +282,7 @@ export function RunPage({
       actions={
         <>
           <CopyAsMenu tenantId={tenantId} jobId={jobId} runId={runId} />
-          {/* `/run/cancel` sur le job : la chaîne du legacy (`run-details.component.html`). */}
+          {/* `/run/cancel` on the job: the legacy chain (`run-details.component.html`). */}
           <Can permission="/run/cancel" resource={resource} mode="disable">
             <Button
               variant="outline"

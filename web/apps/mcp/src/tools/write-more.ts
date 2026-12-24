@@ -17,20 +17,20 @@ import {
 } from './shared.ts';
 
 /**
- * Écritures ajoutées par l'ADR 0022. Même chaîne que les 4 d'origine (`write.ts`) : garde de
- * projet (`assertProjectAllowed`) avant le réseau, `owner` pour un jeton machine, notification
- * « Agent » après chaque succès — et le résultat dit si elle est partie.
+ * Writes added by ADR 0022. Same chain as the 4 original ones (`write.ts`): project guard
+ * (`assertProjectAllowed`) before the network, `owner` for a machine token, "Agent"
+ * notification after each success — and the result says whether it went out.
  *
- * Les quatre outils **destructifs** (arrêt ou suppression) portent `destructive: true` : ils sont
- * annoncés `destructiveHint: true` au protocole, et `src/server.ts` ne les enregistre que si
- * `GRAAL_MCP_ALLOW_DESTRUCTIVE=1`. Aucun d'eux ne supprime un projet, un job, un secret ni une
- * table : ceux-là restent des gestes humains.
+ * The four **destructive** tools (stopping or deleting) carry `destructive: true`: they are
+ * announced `destructiveHint: true` in the protocol, and `src/server.ts` only registers them if
+ * `GRAAL_MCP_ALLOW_DESTRUCTIVE=1`. None of them deletes a project, a job, a secret or a
+ * table: those remain human actions.
  */
 
-/** Statuts après lesquels un run ne s'arrête plus (même liste que la console, `api/queries.ts`). */
+/** Statuses after which a run no longer stops (same list as the console, `api/queries.ts`). */
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled', 'killed', 'skipped']);
 
-/** Arrêter = `replace /status` → `killed` : c'est le `kill()` du legacy (`JobManager.updateRun`). */
+/** Stopping = `replace /status` → `killed`: it is the legacy `kill()` (`JobManager.updateRun`). */
 const KILL = [{ op: 'replace', path: '/status', value: 'killed' }] as const;
 
 const LABELS = { 'graal.systems/created-by': 'agent', 'graal.systems/agent': 'agent-mcp' };
@@ -38,7 +38,7 @@ const LABELS = { 'graal.systems/created-by': 'agent', 'graal.systems/agent': 'ag
 const runName = (prefix: string) =>
   `${prefix} ${new Date().toISOString().replace('T', ' ').slice(0, 19)} UTC`;
 
-// --- écritures -------------------------------------------------------------------------------
+// --- writes -------------------------------------------------------------------------------
 
 export const rerunRun = defineTool({
   name: 'rerun_run',
@@ -55,7 +55,7 @@ export const rerunRun = defineTool({
       method: 'GET',
       path: '/infrastructures',
       operationId: 'findInfrastructures',
-      when: 'run source sans infrastructure',
+      when: 'source run without infrastructure',
     },
     ...NOTIFY_OPERATIONS,
   ],
@@ -78,7 +78,7 @@ export const rerunRun = defineTool({
       body: {
         job_id: args.job_id,
         name: runName('agent-mcp rerun'),
-        description: `Relance de ${source?.name ?? args.run_id}`,
+        description: `Rerun of ${source?.name ?? args.run_id}`,
         initiator: 'agent-mcp',
         infrastructure_id: infrastructureId,
         ...(owner ? { owner } : {}),
@@ -87,8 +87,8 @@ export const rerunRun = defineTool({
     });
     const notified = await context.notify({
       icon: 'rotate-ccw',
-      subject: `Exécution relancée : ${args.job_id}`,
-      body: `Un agent MCP a relancé le run ${args.run_id} du job ${args.job_id} (nouveau run ${data?.id ?? '?'}).`,
+      subject: `Run restarted: ${args.job_id}`,
+      body: `An MCP agent reran run ${args.run_id} of job ${args.job_id} (new run ${data?.id ?? '?'}).`,
       vars: { action: 'rerun_run', job_id: args.job_id, source_run_id: args.run_id, run_id: data?.id ?? '' },
       to: await recipientsFor(context.api, data?.project_id ?? source?.project_id),
     });
@@ -126,7 +126,7 @@ export const runWorkflow = defineTool({
       method: 'GET',
       path: '/infrastructures',
       operationId: 'findInfrastructures',
-      when: 'infrastructure_id omis',
+      when: 'infrastructure_id omitted',
     },
     ...NOTIFY_OPERATIONS,
   ],
@@ -155,7 +155,7 @@ export const runWorkflow = defineTool({
       accept: MEDIA.workflowrun,
       body: {
         workflow_id: args.workflow_id,
-        // Le backend lit le projet DANS le run (`createRun` → `findProjectById(run.project_id)`).
+        // The backend reads the project IN the run (`createRun` → `findProjectById(run.project_id)`).
         ...(workflow?.project_id ? { project_id: workflow.project_id } : {}),
         name: args.name ?? runName('agent-mcp'),
         infrastructure_id: infrastructureId,
@@ -165,8 +165,8 @@ export const runWorkflow = defineTool({
     });
     const notified = await context.notify({
       icon: 'play',
-      subject: `Workflow lancé : ${workflow?.name ?? args.workflow_id}`,
-      body: `Un agent MCP a lancé le workflow ${args.workflow_id} (run ${data?.id ?? '?'}).`,
+      subject: `Workflow launched: ${workflow?.name ?? args.workflow_id}`,
+      body: `An MCP agent launched workflow ${args.workflow_id} (run ${data?.id ?? '?'}).`,
       vars: { action: 'run_workflow', workflow_id: args.workflow_id, run_id: data?.id ?? '' },
       to: await recipientsFor(context.api, workflow?.project_id),
     });
@@ -214,14 +214,14 @@ export const uploadBucketFile = defineTool({
       path: `/buckets/${encodeURIComponent(args.bucket_id)}/data`,
       query: { path: args.directory },
       form,
-      // Le prédicat backend porte sur l'Accept : `*/*` le satisfait, le JSON par défaut non (404).
+      // The backend predicate is on the Accept: `*/*` satisfies it, the default JSON does not (404).
       accept: '*/*',
     });
     const path = `${args.directory.replace(/\/$/, '')}/${args.filename}`;
     const notified = await context.notify({
       icon: 'upload',
-      subject: `Fichier déposé : ${args.filename}`,
-      body: `Un agent MCP a déposé ${path} (${bytes.length} octets) dans le bucket ${args.bucket_id}.`,
+      subject: `File uploaded: ${args.filename}`,
+      body: `An MCP agent uploaded ${path} (${bytes.length} bytes) to bucket ${args.bucket_id}.`,
       vars: { action: 'upload_bucket_file', bucket_id: args.bucket_id, path, size: String(bytes.length) },
       to: await recipientsFor(context.api, undefined),
     });
@@ -247,7 +247,7 @@ export const setTableDescription = defineTool({
       method: 'GET',
       path: '/layers/{layer_name}/databases/{database_name}/tables/{table_name}',
       operationId: 'findTableById',
-      when: 'lecture avant patch',
+      when: 'read before patch',
     },
     {
       method: 'PATCH',
@@ -258,7 +258,7 @@ export const setTableDescription = defineTool({
     ...NOTIFY_OPERATIONS,
   ],
   async run(context, args) {
-    // Nom affiché accepté : sur 404, les niveaux sont relus (`withCatalogKeys`, `catalog.ts`).
+    // Displayed name accepted: on 404, the levels are reread (`withCatalogKeys`, `catalog.ts`).
     const found = await withCatalogKeys(context, args, (keys) =>
       context.api.call<{ description?: string | null }>({
         method: 'GET',
@@ -271,11 +271,11 @@ export const setTableDescription = defineTool({
     const qualified = `${keys.layer}.${keys.database}.${keys.table}`;
     if (before?.description === args.description) {
       throw new OutOfScopeError(
-        `La table ${qualified} porte déjà exactement cette description.`,
-        'Aucune écriture émise : rien à changer.',
+        `Table ${qualified} already carries exactly this description.`,
+        'No write issued: nothing to change.',
       );
     }
-    // RFC 6902 : `replace` exige que le membre existe, `add` sinon.
+    // RFC 6902: `replace` requires the member to exist, `add` otherwise.
     const patch = [
       {
         op: typeof before?.description === 'string' ? 'replace' : 'add',
@@ -292,8 +292,8 @@ export const setTableDescription = defineTool({
     });
     const notified = await context.notify({
       icon: 'pencil',
-      subject: `Table documentée : ${qualified}`,
-      body: `Un agent MCP a mis à jour la description de la table ${qualified}.`,
+      subject: `Table documented: ${qualified}`,
+      body: `An MCP agent updated the description of table ${qualified}.`,
       vars: {
         action: 'set_table_description',
         layer: keys.layer,
@@ -312,11 +312,11 @@ export const setTableDescription = defineTool({
 });
 
 /**
- * Les seuls types dont la plateforme épingle l'image (`RuntimeImageResolver.MANAGED_WORKSPACES`,
- * D1 du 2026-09-29) : `jupyter` et `vscode`, lus dans `GRAAL_RUNTIME_IMAGE_<TYPE>` (Harbor
- * `graal-runtime`), 501 `feature_disabled` si l'image n'est pas posée. Les six autres types que
- * `WorkspaceManager` accepte (superset, metabase…) tirent encore une image `docker.io` (dette C13 du
- * backend) que l'admission du paved road refuse : un agent ne doit pas pouvoir les demander.
+ * The only types whose image the platform pins (`RuntimeImageResolver.MANAGED_WORKSPACES`,
+ * D1 of 2026-09-29): `jupyter` and `vscode`, read from `GRAAL_RUNTIME_IMAGE_<TYPE>` (Harbor
+ * `graal-runtime`), 501 `feature_disabled` if the image is not set. The six other types that
+ * `WorkspaceManager` accepts (superset, metabase…) still pull a `docker.io` image (backend debt C13)
+ * that the paved road admission refuses: an agent must not be able to request them.
  */
 const WORKSPACE_TYPES = ['jupyter', 'vscode'] as const;
 
@@ -337,17 +337,22 @@ export const createWorkspace = defineTool({
   },
   operations: [
     { method: 'POST', path: '/workspaces', operationId: 'createWorkspace' },
-    { method: 'GET', path: '/instance-types', operationId: 'findInstanceTypes', when: 'instance_type omis' },
+    {
+      method: 'GET',
+      path: '/instance-types',
+      operationId: 'findInstanceTypes',
+      when: 'instance_type omitted',
+    },
     {
       method: 'GET',
       path: '/infrastructures',
       operationId: 'findInfrastructures',
-      when: 'infrastructure_id omis',
+      when: 'infrastructure_id omitted',
     },
     ...NOTIFY_OPERATIONS,
   ],
   async run(context, args) {
-    const instanceType = await resolveInstanceType(context, args.instance_type, 'un espace de travail');
+    const instanceType = await resolveInstanceType(context, args.instance_type, 'a workspace');
     const infrastructureId = await resolveInfrastructure(context, args.infrastructure_id);
     const owner = await context.api.principal();
     const { data } = await context.api.call<{ id?: string; status?: string; name?: string }>({
@@ -361,15 +366,15 @@ export const createWorkspace = defineTool({
         instance_type: instanceType,
         infrastructure_id: infrastructureId,
         ...(args.description ? { description: args.description } : {}),
-        // Jeton machine : le backend exige un propriétaire explicite (400 MISSING_OWNER sinon).
+        // Machine token: the backend requires an explicit owner (400 MISSING_OWNER otherwise).
         ...(owner ? { owner } : {}),
         labels: LABELS,
       },
     });
     const notified = await context.notify({
       icon: 'monitor',
-      subject: `Espace de travail démarré : ${args.name}`,
-      body: `Un agent MCP a créé l'espace de travail « ${args.name} » (${args.type}).`,
+      subject: `Workspace started: ${args.name}`,
+      body: `An MCP agent created workspace "${args.name}" (${args.type}).`,
       vars: { action: 'create_workspace', workspace_id: data?.id ?? '', type: args.type },
       to: await recipientsFor(context.api, undefined),
     });
@@ -386,7 +391,7 @@ export const createWorkspace = defineTool({
 
 export const moreWriteTools = [rerunRun, runWorkflow, uploadBucketFile, setTableDescription, createWorkspace];
 
-// --- destructifs (enregistrés sur option : GRAAL_MCP_ALLOW_DESTRUCTIVE=1) ---------------------
+// --- destructive (registered opt-in: GRAAL_MCP_ALLOW_DESTRUCTIVE=1) --------------------------
 
 type RunLike = { id?: string; status?: string; project_id?: string; name?: string };
 
@@ -405,7 +410,7 @@ export const cancelRun = defineTool({
       method: 'GET',
       path: '/jobs/{jobId}/runs/{runId}',
       operationId: 'findRunByJobIdAndRunId',
-      when: 'lecture avant arrêt',
+      when: 'read before stop',
     },
     { method: 'PATCH', path: '/jobs/{jobId}/runs/{runId}', operationId: 'updateRun' },
     ...NOTIFY_OPERATIONS,
@@ -426,8 +431,8 @@ export const cancelRun = defineTool({
     });
     const notified = await context.notify({
       icon: 'square',
-      subject: `Exécution arrêtée : ${before?.name ?? args.run_id}`,
-      body: `Un agent MCP a arrêté le run ${args.run_id} du job ${args.job_id}.`,
+      subject: `Run stopped: ${before?.name ?? args.run_id}`,
+      body: `An MCP agent stopped run ${args.run_id} of job ${args.job_id}.`,
       vars: { action: 'cancel_run', job_id: args.job_id, run_id: args.run_id },
       to: await recipientsFor(context.api, before?.project_id),
     });
@@ -456,7 +461,7 @@ export const cancelWorkflowRun = defineTool({
       method: 'GET',
       path: '/workflows/{workflowId}/runs/{runId}',
       operationId: 'findRunByWorkflowIdAndRunId',
-      when: 'lecture avant arrêt',
+      when: 'read before stop',
     },
     {
       method: 'PATCH',
@@ -480,14 +485,14 @@ export const cancelWorkflowRun = defineTool({
       method: 'PATCH',
       path,
       contentType: JSON_PATCH,
-      // Le contrat annonce un `jobrun` en réponse de cette opération (sic) : c'est ce qu'on demande.
+      // The contract announces a `jobrun` as the response of this operation (sic): that is what we ask for.
       accept: MEDIA.jobrun,
       body: KILL,
     });
     const notified = await context.notify({
       icon: 'square',
-      subject: `Workflow arrêté : ${before?.name ?? args.run_id}`,
-      body: `Un agent MCP a arrêté le run ${args.run_id} du workflow ${args.workflow_id}.`,
+      subject: `Workflow stopped: ${before?.name ?? args.run_id}`,
+      body: `An MCP agent stopped run ${args.run_id} of workflow ${args.workflow_id}.`,
       vars: { action: 'cancel_workflow_run', workflow_id: args.workflow_id, run_id: args.run_id },
       to: await recipientsFor(context.api, before?.project_id),
     });
@@ -516,7 +521,7 @@ export const deleteWorkspace = defineTool({
       method: 'GET',
       path: '/workspaces/{workspaceId}',
       operationId: 'findWorkspaceById',
-      when: 'lecture avant suppression',
+      when: 'read before deletion',
     },
     { method: 'DELETE', path: '/workspaces/{workspaceId}', operationId: 'deleteWorkspaceById' },
     ...NOTIFY_OPERATIONS,
@@ -531,8 +536,8 @@ export const deleteWorkspace = defineTool({
     await context.api.call<unknown>({ method: 'DELETE', path, accept: MEDIA.workspace });
     const notified = await context.notify({
       icon: 'trash',
-      subject: `Espace de travail supprimé : ${before?.name ?? args.workspace_id}`,
-      body: `Un agent MCP a arrêté et supprimé l'espace de travail ${before?.name ?? args.workspace_id}.`,
+      subject: `Workspace deleted: ${before?.name ?? args.workspace_id}`,
+      body: `An MCP agent stopped and deleted workspace ${before?.name ?? args.workspace_id}.`,
       vars: { action: 'delete_workspace', workspace_id: args.workspace_id, type: before?.type ?? '' },
       to: await recipientsFor(context.api, undefined),
     });
@@ -578,8 +583,8 @@ export const deleteBucketFile = defineTool({
     });
     const notified = await context.notify({
       icon: 'trash',
-      subject: `Fichiers supprimés : ${args.paths.length} dans ${args.bucket_id}`,
-      body: `Un agent MCP a supprimé ${args.paths.join(', ')} du bucket ${args.bucket_id}.`,
+      subject: `Files deleted: ${args.paths.length} in ${args.bucket_id}`,
+      body: `An MCP agent deleted ${args.paths.join(', ')} from bucket ${args.bucket_id}.`,
       vars: { action: 'delete_bucket_file', bucket_id: args.bucket_id, paths: args.paths.join(',') },
       to: await recipientsFor(context.api, undefined),
     });

@@ -5,7 +5,7 @@ import { asLlmTab, type LlmTab } from '@/features/ai/ai-href';
 import { LlmGatewayPage } from '@/features/ai/llm/llm-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Administration → « Passerelle LLM » : modèles, budgets, journal (ADR 0080 §2). */
+/** Administration → "LLM gateway": models, budgets, log (ADR 0080 §2). */
 export const Route = createFileRoute('/$tenant/llm/')({
   validateSearch: (search: Record<string, unknown>): { tab: LlmTab } => ({ tab: asLlmTab(search['tab']) }),
   component: LlmGatewayRoute,

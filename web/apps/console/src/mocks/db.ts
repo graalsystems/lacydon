@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * État des mocks MSW. « À états » au sens propre : lancer un job crée un run, et ce run
- * progresse (queued → running → succeeded) en fonction du temps écoulé depuis sa création —
- * pas de minuterie, donc rejouable à l'identique dans un test.
+ * State of the MSW mocks. "Stateful" in the proper sense: launching a job creates a run, and this run
+ * progresses (queued → running → succeeded) according to the time elapsed since its creation —
+ * no timer, hence replayable identically in a test.
  *
- * Les données viennent des MÊMES fixtures que le design lab (`features/design-lab/fixtures.ts`),
- * pour que les captures et l'application montrent le même tenant `energie-demo`.
- * Toutes les formes émises ici sont celles de `packages/api/contract/merged.yaml` :
- * si le contrat bouge, ces mocks deviennent faux et c'est voulu — ils ne doivent pas inventer.
+ * The data comes from the SAME fixtures as the design lab (`features/design-lab/fixtures.ts`),
+ * so that the screenshots and the application show the same `energie-demo` tenant.
+ * All the shapes emitted here are those of `packages/api/contract/merged.yaml`:
+ * if the contract moves, these mocks become wrong, and that is intended — they must not make things up.
  */
 import {
   AGENT_EVENTS,
@@ -23,11 +23,11 @@ import {
   RUN,
   TENANTS,
 } from '@/features/design-lab/fixtures';
-import acte3Dag from '@/features/editor/fixtures/acte3.dag.json';
+import act3Dag from '@/features/editor/fixtures/acte3.dag.json';
 import type { Job as UiJob } from '@/features/jobs/types';
 import { parseDataSize } from '@/lib/instance-type-format';
 
-// --- formes du contrat ------------------------------------------------------
+// --- contract shapes ------------------------------------------------------
 
 export type ContractTenant = { id: string; name: string; realm: string; type?: string };
 export type ContractProject = {
@@ -37,7 +37,7 @@ export type ContractProject = {
   owner?: string;
   created?: string;
   updated?: string;
-  /** Repère visuel du projet dans la navigation (champ `badge` du schéma `Project`). */
+  /** Visual marker of the project in the navigation (`badge` field of the `Project` schema). */
   badge?: string;
   labels?: Record<string, string>;
 };
@@ -52,7 +52,7 @@ export type ContractJob = {
   owner?: string;
   created?: string;
   updated?: string;
-  /** `Options` et ses `*Options` : les champs propres au type suivent le discriminant `type`. */
+  /** `Options` and its `*Options`: the type-specific fields follow the `type` discriminator. */
   options?: { type: string; instance_type?: string; docker_image?: string; [key: string]: unknown };
   schedule?:
     | { type: 'cron'; cron_expression: string; timezone?: string; infrastructure_id?: string }
@@ -80,7 +80,7 @@ export type ContractRun = {
 export type ContractLogEntry = { at: string; message: string; source: string; level: string };
 export type ContractUser = {
   id: string;
-  /** Le `sub` Keycloak : un principal Kerberos d'utilisateur y est figé (`kerberos-handlers.ts`). */
+  /** The Keycloak `sub`: a user's Kerberos principal is frozen on it (`kerberos-handlers.ts`). */
   remote_user_id?: string;
   username: string;
   firstname: string;
@@ -90,7 +90,7 @@ export type ContractUser = {
   origin?: string;
   created?: string;
   updated?: string;
-  /** ADR 0121 : `external_id`, `scim_user_name`, `scim_active`… d'un compte provisionné par SCIM. */
+  /** ADR 0121: `external_id`, `scim_user_name`, `scim_active`… of an account provisioned by SCIM. */
   metadata?: Record<string, unknown>;
   locked?: boolean;
 };
@@ -105,13 +105,13 @@ export type ContractWorkflow = {
     | { type: 'once' }
     | { type: 'cron'; cron_expression: string; timezone?: string; infrastructure_id?: string };
   /**
-   * `Task` (union du contrat, discriminant `type`) : gardée OUVERTE, le mock rend les étapes telles que
-   * reçues — y compris les types de l'ADR 0102 (`http`, `agent`, `inference`, `catalog`, `wait`,
-   * `approval`) et `position` (éditeur de graphe).
+   * `Task` (contract union, discriminator `type`): kept OPEN, the mock returns the steps as
+   * received — including the ADR 0102 types (`http`, `agent`, `inference`, `catalog`, `wait`,
+   * `approval`) and `position` (graph editor).
    */
   tasks?: ({ name: string; type: string; depends?: string[] } & Record<string, unknown>)[];
   labels?: Record<string, string>;
-  /** Paramètres déclarés (ADR 0102) : vérifiés au lancement par `createWorkflowRun`. */
+  /** Declared parameters (ADR 0102): checked at launch by `createWorkflowRun`. */
   inputs?: {
     name: string;
     type?: string;
@@ -138,7 +138,7 @@ export type ContractWorkflowRun = {
   metadata?: Record<string, unknown>;
   parameters?: string[];
 };
-/** `Event` du contrat : `metadata.step` distingue l'événement d'une étape de celui du run. */
+/** Contract `Event`: `metadata.step` distinguishes a step event from a run event. */
 export type ContractEvent = {
   id: string;
   object_type: string;
@@ -168,7 +168,7 @@ export type ContractGraph = {
   created?: string;
   updated?: string;
   labels?: Record<string, string>;
-  /** Le contrat n'a AUCUN champ pour les nœuds : le legacy range le flux ici (`metadata.flow`). */
+  /** The contract has NO field for nodes: the legacy stores the flow here (`metadata.flow`). */
   metadata?: Record<string, unknown>;
 };
 export type ContractPage<T> = {
@@ -202,10 +202,11 @@ export const MOCK_PROJECT_ID = 'prj_conso';
 const ownerName = (job: UiJob) => (job.owner.kind === 'agent' ? job.owner.name : job.owner.name);
 
 /**
- * Connexions LIÉES (ADR 0109) de deux jobs du workflow « conso-hebdomadaire » (`wf_conso_hebdo`) : la
- * consolidation LIT la base de consommation et l'API ODRÉ, l'export ÉCRIT dans le bucket et dans la base
- * gérée du référentiel (préfixe à la dlt, `DESTINATION__POSTGRES`). Aucun job des workflows des smokes du
- * graphe (`wf_conso_complet`, `wf_conso_daily`) n'en porte : leurs cartes restent sans pastille. Écran : `e2e/connexions-liees.spec.ts`.
+ * BOUND connections (ADR 0109) of two jobs of the "conso-hebdomadaire" workflow (`wf_conso_hebdo`): the
+ * consolidation READS the consumption database and the ODRÉ API, the export WRITES into the bucket and into the
+ * managed database of the reference data (dlt-style prefix, `DESTINATION__POSTGRES`). No job of the graph
+ * smoke-test workflows (`wf_conso_complete`, `wf_conso_daily`) carries any: their cards stay without chips.
+ * Screen: `e2e/bound-connections.spec.ts`.
  */
 export const MOCK_BOUND_JOB_IDS = { source: 'job_4b91', destination: 'job_9c13' } as const;
 const SEED_BINDINGS: Record<string, { connection_bindings: Record<string, string>[] }> = {
@@ -224,8 +225,8 @@ const SEED_BINDINGS: Record<string, { connection_bindings: Record<string, string
 };
 
 /**
- * Secrets REMIS par la consolidation (`Job.secrets`, des identifiants de `access-db.ts`) : le mot de passe
- * de lecture de la base de consommation. Sert à « Utilisé par » des secrets (`e2e/secrets-rattachement.spec.ts`).
+ * Secrets HANDED to the consolidation (`Job.secrets`, ids from `access-db.ts`): the read password
+ * of the consumption database. Used for "Used by" of secrets (`e2e/secrets-attachment.spec.ts`).
  */
 export const MOCK_JOB_SECRETS: Record<string, readonly string[]> = {
   [MOCK_BOUND_JOB_IDS.source]: ['sec_pg_conso'],
@@ -234,23 +235,23 @@ export const MOCK_JOB_SECRETS: Record<string, readonly string[]> = {
 const seedJobs: ContractJob[] = JOBS.map((job) => ({
   id: job.id,
   name: job.name,
-  // Renseignés dans la graine : l'écran de définition édite alors de vraies valeurs, et le
-  // JSON Patch émis est un `replace` (un `add` signalerait un champ absent du job).
-  description: `Traitement ${job.type} du projet.`,
+  // Filled in in the seed: the definition screen then edits real values, and the
+  // emitted JSON Patch is a `replace` (an `add` would signal a field absent from the job).
+  description: `${job.type} job of the project.`,
   timeout_seconds: 3600,
   max_retries: 1,
   project_id: MOCK_PROJECT_ID,
-  // Un job créé par l'agent s'exécute sous son compte machine (`AGENT_IDENTITY_ID`, déclaré plus bas :
-  // la valeur est recopiée pour ne pas lire la constante avant son initialisation).
+  // A job created by the agent runs under its machine account (`AGENT_IDENTITY_ID`, declared below:
+  // the value is copied so as not to read the constant before its initialization).
   ...(job.owner.kind === 'agent' ? { identity_id: 'idn_agent_mcp' } : {}),
   owner: ownerName(job),
   created: new Date(NOW.getTime() - 90 * 86_400_000).toISOString(),
   updated: job.lastRunAt,
-  // Lot L07 : un job low-code porte son DAG (`LowCodeOptions.definition`) — l'aperçu par étape en
-  // liste les tâches, et `POST /jobs/{id}/previews` refuse un job sans définition (`PREVIEW_INVALID`).
+  // Lot L07: a low-code job carries its DAG (`LowCodeOptions.definition`) — the per-step preview
+  // lists its tasks, and `POST /jobs/{id}/previews` refuses a job without a definition (`PREVIEW_INVALID`).
   options:
     job.type === 'lowcode'
-      ? { type: job.type, instance_type: 'standard-4', mode: 'pandas', definition: acte3Dag }
+      ? { type: job.type, instance_type: 'standard-4', mode: 'pandas', definition: act3Dag }
       : { type: job.type, instance_type: 'standard-4', ...SEED_BINDINGS[job.id] },
   ...(job.schedule ? { schedule: { type: 'cron' as const, cron_expression: job.schedule } } : {}),
   ...(MOCK_JOB_SECRETS[job.id] ? { secrets: [...MOCK_JOB_SECRETS[job.id]!] } : {}),
@@ -274,7 +275,7 @@ const seedRuns: ContractRun[] = JOBS.map((job) => ({
     number: job.lastRunNumber,
     duration_seconds: job.durationSec,
     image: job.type === 'spark' ? 'graal-runtime/spark-py:3.5' : 'graal-runtime/python:3.12',
-    resources: '4 vCPU · 8 Gio',
+    resources: '4 vCPU · 8 GiB',
     instance_type: 'standard-4',
     attempt: '1 / 3',
     triggered_by: ownerName(job),
@@ -283,17 +284,17 @@ const seedRuns: ContractRun[] = JOBS.map((job) => ({
 }));
 
 /**
- * Un job `sas` qui exécute un PROJET (archive .zip de Bibliothèques, programme principal) et publie
- * ses rapports sur le bucket du projet (`output`) ; son dernier run déclare ses sorties dans
- * `metadata.results.outputs` (forme de `GRAAL_RUN_RESULTS`), que la fiche du run liste dans
- * « Fichiers produits ». Les objets existent dans le bucket du mock (`data-db.ts`, `rapports/`).
+ * A `sas` job that runs a PROJECT (.zip archive from Libraries, main program) and publishes
+ * its reports to the project bucket (`output`); its last run declares its outputs in
+ * `metadata.results.outputs` (shape of `GRAAL_RUN_RESULTS`), which the run sheet lists under
+ * "Produced files". The objects exist in the mock bucket (`data-db.ts`, `reports/`).
  */
 export const MOCK_SAS_JOB_ID = 'job_sas1';
 export const MOCK_SAS_RUN_ID = 'run_sas1_3';
 const sasJob: ContractJob = {
   id: MOCK_SAS_JOB_ID,
-  name: 'rapport-energie-sas',
-  description: 'Projet SAS : rapport régional de consommation, publié sur energie-demo.',
+  name: 'energy-report-sas',
+  description: 'SAS project: regional consumption report, published on energie-demo.',
   timeout_seconds: 3600,
   max_retries: 0,
   project_id: MOCK_PROJECT_ID,
@@ -304,18 +305,18 @@ const sasJob: ContractJob = {
     type: 'sas',
     instance_type: 'standard-4',
     lines: ['%let annee = 2025;'],
-    program: 'programmes/rapport.sas',
-    archive: { type: 'file', key: 'lib_projet_sas' },
-    output: 's3://energie-demo/rapports',
+    program: 'programs/report.sas',
+    archive: { type: 'file', key: 'lib_project_sas' },
+    output: 's3://energie-demo/reports',
   } as ContractJob['options'],
   labels: { 'graal.systems/type': 'sas' },
 };
 /**
- * Un job `docker` et un job `dbt` dont les options PROPRES au type sont renseignées (retour de Vincent
- * du 2026-11-04 sur la prod : ni l'image d'un job Docker, ni la configuration d'un job dbt ne se
- * voyaient). Formes de `DockerOptions` (image, commande, `init_steps`, `credentials` scellé) et de
- * `DbtOptions` (projet livré dans l'image : `docker_image` + `project_dir`), plus `env` et `parameters`.
- * Aucun run : la fiche se lit sans lancer.
+ * A `docker` job and a `dbt` job whose type-SPECIFIC options are filled in (feedback from Vincent
+ * of 2026-11-04 on production: neither the image of a Docker job nor the configuration of a dbt job
+ * could be seen). Shapes of `DockerOptions` (image, command, `init_steps`, sealed `credentials`) and of
+ * `DbtOptions` (project shipped in the image: `docker_image` + `project_dir`), plus `env` and `parameters`.
+ * No run: the sheet reads without launching.
  */
 export const MOCK_DOCKER_JOB_ID = 'job_dock1';
 export const MOCK_DBT_JOB_ID = 'job_dbt1';
@@ -341,36 +342,36 @@ const optionJob = (
 });
 const dockerJob = optionJob(
   MOCK_DOCKER_JOB_ID,
-  'controle-politiques',
-  'Contrôle des politiques de conservation, image du projet.',
+  'controle-policies',
+  'Retention policy check, project image.',
   {
     type: 'docker',
-    image: 'harbor.exemple.fr/energie/politiques:2.3.1',
-    command: 'python -m politiques.controle',
+    image: 'harbor.example.com/energie/policies:2.3.1',
+    command: 'python -m policies.control',
     instance_type: 'standard-4',
     env: { LOG_LEVEL: 'info', REGION: 'fr-ouest' },
     init_steps: [
       {
         name: 'migrations',
-        image: 'harbor.exemple.fr/energie/migrations:1.0.0',
+        image: 'harbor.example.com/energie/migrations:1.0.0',
         command: 'alembic upgrade head',
       },
     ],
-    credentials: 'enc:v1:mock-registre',
+    credentials: 'enc:v1:mock-registry',
   },
   ['--date', '2026-11-03', '--dry-run'],
 );
 const dbtJob = optionJob(
   MOCK_DBT_JOB_ID,
   'transformation-dbt',
-  'Modèles dbt du projet, livrés dans l’image.',
+  'dbt models of the project, shipped in the image.',
   {
     type: 'dbt',
     command: 'dbt build --select marts',
     adapter: 'trino',
     target: 'prod',
     profile: '/opt/dbt/profiles',
-    docker_image: 'harbor.exemple.fr/energie/dbt-energie:1.8.4',
+    docker_image: 'harbor.example.com/energie/dbt-energie:1.8.4',
     project_dir: '/opt/dbt/energie',
     instance_type: 'standard-4',
     env: { DBT_THREADS: '4' },
@@ -379,12 +380,13 @@ const dbtJob = optionJob(
 );
 
 /**
- * Un job `dlt` (ADR 0110) comme ceux du projet client360 en prod (retours de Vincent du 2026-11-06) : dépôt
- * git, module, pipeline, « Connexions réseau » (`options.connections` : l'API ODRÉ et le bucket du projet) et une
- * liaison vers la base gérée du référentiel (`DESTINATION__POSTGRES`, qui ouvre aussi sa sortie réseau), sans
- * `docker_image` (l'image dlt de graal). Ses deux runs n'ont PAS de `metadata.number`, comme en prod : l'un
- * réussi, NOMMÉ, qui déclare `dlt.rows_loaded` par table et `dlt.phase_seconds` par phase ; l'autre en échec,
- * sans nom ni rapport ni mesure dlt. Écran : `e2e/job-run-retours.spec.ts`.
+ * A `dlt` job (ADR 0110) like those of the client360 project in production (feedback from Vincent of
+ * 2026-11-06): git repository, module, pipeline, "Network connections" (`options.connections`: the ODRÉ API
+ * and the project bucket) and a binding to the managed database of the reference data
+ * (`DESTINATION__POSTGRES`, which also opens its network egress), without
+ * `docker_image` (graal's dlt image). Its two runs have NO `metadata.number`, as in production: one
+ * succeeded, NAMED, which declares `dlt.rows_loaded` per table and `dlt.phase_seconds` per phase; the other
+ * failed, without a name, report or dlt measure. Screen: `e2e/job-run-feedback.spec.ts`.
  */
 export const MOCK_DLT_JOB_ID = 'job_dlt1';
 export const MOCK_DLT_RUN_IDS = {
@@ -393,15 +395,15 @@ export const MOCK_DLT_RUN_IDS = {
 } as const;
 const dltJob = optionJob(
   MOCK_DLT_JOB_ID,
-  'c360-extract-contrats',
-  'Pipeline dlt : contrats et avenants vers le référentiel.',
+  'c360-extract-contracts',
+  'dlt pipeline: contracts and amendments to the reference data.',
   {
     type: 'dlt',
-    repository: { type: 'git', url: 'https://git.exemple.fr/client360/extract.git', revision: 'main' },
+    repository: { type: 'git', url: 'https://git.example.com/client360/extract.git', revision: 'main' },
     project_dir: 'extract',
     python_path: 'extract/src',
-    module: 'pipelines.contrats',
-    pipeline_name: 'contrats',
+    module: 'pipelines.contracts',
+    pipeline_name: 'contracts',
     connections: ['cnx_api_odre', 'cnx_s3_energie'],
     connection_bindings: [
       { connection_id: 'cnx_pg_referentiel', role: 'destination', prefix: 'DESTINATION__POSTGRES' },
@@ -424,7 +426,7 @@ const dltRun = (id: string, status: string, hoursAgo: number, name?: string): Co
   metadata: {
     duration_seconds: status === 'failed' ? 12 : 95,
     image: 'graal-runtime/dlt:1.0.0',
-    resources: '4 vCPU · 8 Gio',
+    resources: '4 vCPU · 8 GiB',
     instance_type: 'standard-4',
     attempt: '1 / 2',
     triggered_by: 'Camille Martin',
@@ -432,17 +434,17 @@ const dltRun = (id: string, status: string, hoursAgo: number, name?: string): Co
   },
 });
 const dltRuns: ContractRun[] = [
-  dltRun(MOCK_DLT_RUN_IDS.succeeded, 'succeeded', 3, 'c360-extract-contrats-x7k2p'),
+  dltRun(MOCK_DLT_RUN_IDS.succeeded, 'succeeded', 3, 'c360-extract-contracts-x7k2p'),
   dltRun(MOCK_DLT_RUN_IDS.failed, 'failed', 26),
 ];
 
 /**
- * Le workflow `c360-rafraichissement` (projet `prj_reseau`), comme en prod (capture de Vincent du 2026-11-08,
- * `dev/smoke/client360/dev.py`) : huit extractions dlt EN PARALLÈLE, chacune branchée sur SA source — Boond
- * (partagée par `boondmanager` et `contrats`, verrou `api-boond`), Pennylane, Google Analytics (OAuth JWT), Entra
- * (OAuth client_credentials, `login.microsoftonline.com`), Webflow, LinkedIn, IRIS (base) — et écrivant TOUTES
- * dans `c360-base-dlt` ; puis une condition, la transformation dbt qui lit `c360-base`, et le contrôle des
- * politiques. Écran : `e2e/workflow-graphe-connexions.spec.ts`.
+ * The `c360-refresh` workflow (project `prj_reseau`), as in production (screenshot by Vincent of
+ * 2026-11-08, `dev/smoke/client360/dev.py`): eight dlt extractions IN PARALLEL, each wired to ITS source — Boond
+ * (shared by `boondmanager` and `contracts`, `api-boond` lock), Pennylane, Google Analytics (OAuth JWT), Entra
+ * (OAuth client_credentials, `login.microsoftonline.com`), Webflow, LinkedIn, IRIS (database) — and ALL writing
+ * into `c360-base-dlt`; then a condition, the dbt transformation that reads `c360-base`, and the policy
+ * check. Screen: `e2e/workflow-graph-connections.spec.ts`.
  */
 export const MOCK_C360_WORKFLOW_ID = 'wf_c360_rafraichissement';
 const C360_PROJECT_ID = 'prj_reseau';
@@ -465,7 +467,7 @@ const C360_EXTRACTS: [string, C360Binding[], string?][] = [
   ['webflow', [c360Source('webflow', 'WEBFLOW'), C360_BASE_DLT]],
   ['linkedin', [c360Source('linkedin', 'LINKEDIN'), C360_BASE_DLT]],
   ['iris', [c360Source('iris', 'IRIS'), C360_BASE_DLT]],
-  ['contrats', [c360Source('boond', 'BOOND'), C360_BASE_DLT], 'api-boond'],
+  ['contracts', [c360Source('boond', 'BOOND'), C360_BASE_DLT], 'api-boond'],
 ];
 const c360Job = (name: string, options: Record<string, unknown>): ContractJob => ({
   ...optionJob(`job_c360_${name}`, `c360-${name}`, `Client360 : ${name}.`, options, []),
@@ -475,7 +477,7 @@ const c360Jobs: ContractJob[] = [
   ...C360_EXTRACTS.map(([name, bindings]) =>
     c360Job(`extract-${name}`, {
       type: 'dlt',
-      repository: { type: 'git', url: 'https://git.exemple.fr/client360/extract.git', revision: 'main' },
+      repository: { type: 'git', url: 'https://git.example.com/client360/extract.git', revision: 'main' },
       module: `pipelines.${name}`,
       pipeline_name: name,
       connection_bindings: bindings,
@@ -485,17 +487,17 @@ const c360Jobs: ContractJob[] = [
   c360Job('transform', {
     type: 'dbt',
     command: 'dbt build',
-    docker_image: 'harbor.exemple.fr/client360/dbt:1.8.4',
+    docker_image: 'harbor.example.com/client360/dbt:1.8.4',
     project_dir: '/opt/dbt/c360',
     connection_bindings: [{ connection_id: 'cnx_c360_base', role: 'source', prefix: 'DBT' }],
   }),
-  c360Job('policies', { type: 'docker', image: 'harbor.exemple.fr/client360/policies:1.0.0' }),
+  c360Job('policies', { type: 'docker', image: 'harbor.example.com/client360/policies:1.0.0' }),
 ];
-/** Positions rangées comme celles de la prod (une colonne par niveau, 120 px par ligne). */
+/** Positions arranged like those of production (one column per level, 120 px per row). */
 const c360Workflow: ContractWorkflow = {
   id: MOCK_C360_WORKFLOW_ID,
-  name: 'c360-rafraichissement',
-  description: 'Rafraîchissement quotidien d’Client360 : extractions, transformation, politiques.',
+  name: 'c360-refresh',
+  description: 'Daily refresh of Client360: extractions, transformation, policies.',
   project_id: C360_PROJECT_ID,
   created: new Date(NOW.getTime() - 10 * 86_400_000).toISOString(),
   updated: new Date(NOW.getTime() - 86_400_000).toISOString(),
@@ -509,7 +511,7 @@ const c360Workflow: ContractWorkflow = {
       position: { x: 40, y: 40 + index * 120 },
     })),
     {
-      name: 'sources-critiques',
+      name: 'critical-sources',
       type: 'condition',
       expression: 'steps["extract-boondmanager"].status == "succeeded"',
       depends: C360_EXTRACTS.map(([name]) => `extract-${name}`),
@@ -520,7 +522,7 @@ const c360Workflow: ContractWorkflow = {
       name: 'transform',
       type: 'job',
       ref: 'job_c360_transform',
-      depends: ['sources-critiques'],
+      depends: ['critical-sources'],
       position: { x: 640, y: 40 },
     },
     {
@@ -532,19 +534,19 @@ const c360Workflow: ContractWorkflow = {
     },
   ],
 };
-/** Ce que déclare le run dlt réussi (ligne `GRAAL_RUN_METRICS` du runtime dlt) : par table et par phase. */
+/** What the succeeded dlt run declares (`GRAAL_RUN_METRICS` line of the dlt runtime): per table and per phase. */
 const DLT_MEASURES: [string, number, string, Record<string, string>][] = [
-  ['dlt.rows_loaded', 18_432, 'rows', { pipeline: 'contrats', table: 'contrats' }],
-  ['dlt.rows_loaded', 6_120, 'rows', { pipeline: 'contrats', table: 'avenants' }],
-  ['dlt.rows_loaded', 2_304, 'rows', { pipeline: 'contrats', table: 'clients' }],
-  ['dlt.rows_loaded', 1, 'rows', { pipeline: 'contrats', table: '_dlt_loads' }],
+  ['dlt.rows_loaded', 18_432, 'rows', { pipeline: 'contracts', table: 'contracts' }],
+  ['dlt.rows_loaded', 6_120, 'rows', { pipeline: 'contracts', table: 'avenants' }],
+  ['dlt.rows_loaded', 2_304, 'rows', { pipeline: 'contracts', table: 'clients' }],
+  ['dlt.rows_loaded', 1, 'rows', { pipeline: 'contracts', table: '_dlt_loads' }],
   ['dlt.phase_seconds', 41.2, 'seconds', { phase: 'extract' }],
   ['dlt.phase_seconds', 8.7, 'seconds', { phase: 'normalize' }],
   ['dlt.phase_seconds', 15.3, 'seconds', { phase: 'load' }],
   ['dlt.load_packages', 1, 'count', {}],
 ];
 
-const SAS_PUBLISHED = `s3://energie-demo/rapports/rapport-energie-sas/${MOCK_SAS_RUN_ID}`;
+const SAS_PUBLISHED = `s3://energie-demo/reports/energy-report-sas/${MOCK_SAS_RUN_ID}`;
 const sasRun: ContractRun = {
   id: MOCK_SAS_RUN_ID,
   job_id: MOCK_SAS_JOB_ID,
@@ -559,7 +561,7 @@ const sasRun: ContractRun = {
     number: 3,
     duration_seconds: 48,
     image: 'graal-runtime/sas:1.0.0',
-    resources: '4 vCPU · 8 Gio',
+    resources: '4 vCPU · 8 GiB',
     instance_type: 'standard-4',
     attempt: '1 / 1',
     triggered_by: 'Camille Martin',
@@ -571,8 +573,8 @@ const sasRun: ContractRun = {
       warnings: 0,
       steps: 7,
       outputs: [
-        { kind: 'HTML', name: 'rapport.html', bytes: 48_211, uri: `${SAS_PUBLISHED}/rapport.html` },
-        { kind: 'EXCEL', name: 'synthese.xlsx', bytes: 9_734, uri: `${SAS_PUBLISHED}/synthese.xlsx` },
+        { kind: 'HTML', name: 'report.html', bytes: 48_211, uri: `${SAS_PUBLISHED}/report.html` },
+        { kind: 'EXCEL', name: 'summary.xlsx', bytes: 9_734, uri: `${SAS_PUBLISHED}/summary.xlsx` },
         { kind: 'CSV', name: 'regions.csv', bytes: 1_206, uri: `${SAS_PUBLISHED}/regions.csv` },
         { kind: 'LISTING', name: 'listing.txt', uri: `${SAS_PUBLISHED}/listing.txt` },
       ],
@@ -581,13 +583,13 @@ const sasRun: ContractRun = {
 };
 
 /**
- * Runs du job `detection-anomalies` exécutés sur le site edge de Nantes (ADR 0085, mode agent) : l'un
- * livré et terminé, l'autre expiré faute de lien (`RUN_EXPIRED`). Leur livraison (`JobRun.delivery`,
- * `RunDelivery`) est rendue par `GET /jobs/{id}/runs/{id}` (`db.runDelivery`). Plus anciens que le
- * dernier run de la graine (#205) : la liste des jobs et leurs statuts ne bougent pas.
+ * Runs of the `detection-anomalies` job executed on the Nantes edge site (ADR 0085, agent mode): one
+ * delivered and finished, the other expired for lack of a link (`RUN_EXPIRED`). Their delivery
+ * (`JobRun.delivery`, `RunDelivery`) is returned by `GET /jobs/{id}/runs/{id}` (`db.runDelivery`). Older than
+ * the seed's last run (#205): the job list and their statuses do not move.
  */
 const EDGE_JOB = JOBS.find((job) => job.id === 'job_c3b5') ?? JOBS[0]!;
-const EDGE_DEVICE_ID = 'dev_poste_source_nantes';
+const EDGE_DEVICE_ID = 'dev_substation_nantes';
 const edgeAt = (secondsAgo: number) => new Date(NOW.getTime() - secondsAgo * 1000).toISOString();
 const edgeRun = (number: number, status: string, secondsAgo: number, durationSec: number): ContractRun => ({
   id: `run_${EDGE_JOB.id.slice(4)}_${number}`,
@@ -604,7 +606,7 @@ const edgeRun = (number: number, status: string, secondsAgo: number, durationSec
     number,
     duration_seconds: durationSec,
     image: 'graal-runtime/python:3.12',
-    resources: '0,5 vCPU · 512 Mio',
+    resources: '0,5 vCPU · 512 MiB',
     attempt: '1 / 1',
     triggered_by: ownerName(EDGE_JOB),
     triggered_by_kind: EDGE_JOB.owner.kind,
@@ -617,7 +619,7 @@ const EDGE_DELIVERIES: Record<string, { state: string; at: string; reason?: stri
   [EDGE_RUN_EXPIRED.id]: { state: 'expired', at: edgeAt(2 * 3_600), reason: 'RUN_EXPIRED' },
 };
 
-// Le run du design lab (#1284) est celui que montrent les captures : on le garde à l'identique.
+// The design lab run (#1284) is the one the screenshots show: it is kept identical.
 const featured: ContractRun = {
   id: RUN.id,
   job_id: JOBS[0]!.id,
@@ -641,34 +643,34 @@ const featured: ContractRun = {
 };
 
 /**
- * Trois projets de plus que le seul `prj_conso` historique : sans eux, la liste des projets n'a
- * qu'une ligne et ne prouve ni le tri, ni la recherche, ni la pagination.
+ * Three more projects than the single historical `prj_conso`: without them, the project list has
+ * only one row and proves neither sorting, nor search, nor pagination.
  */
 const OTHER_PROJECTS: ContractProject[] = [
   {
     id: 'prj_meteo',
     name: 'meteo-references',
-    description: 'Températures et normales saisonnières, référentiel partagé.',
+    description: 'Temperatures and seasonal normals, shared reference data.',
     owner: 'Awa Diop',
     created: new Date(NOW.getTime() - 150 * 86_400_000).toISOString(),
     updated: new Date(NOW.getTime() - 12 * 86_400_000).toISOString(),
     badge: 'info',
-    labels: { domaine: 'meteo' },
+    labels: { domain: 'meteo' },
   },
   {
     id: 'prj_reseau',
     name: 'reseau-incidents',
-    description: 'Incidents réseau et indisponibilités par région.',
+    description: 'Grid incidents and outages by region.',
     owner: 'Camille Martin',
     created: new Date(NOW.getTime() - 95 * 86_400_000).toISOString(),
     updated: new Date(NOW.getTime() - 3 * 86_400_000).toISOString(),
     badge: 'warning',
-    labels: { domaine: 'reseau', criticite: 'moyenne' },
+    labels: { domain: 'reseau', criticite: 'average' },
   },
   {
     id: 'prj_bac_a_sable',
     name: 'bac-a-sable',
-    description: 'Essais et démonstrations, sans données de production.',
+    description: 'Trials and demos, no production data.',
     owner: 'Léo Nguyen',
     created: new Date(NOW.getTime() - 20 * 86_400_000).toISOString(),
     updated: new Date(NOW.getTime() - 1 * 86_400_000).toISOString(),
@@ -676,12 +678,12 @@ const OTHER_PROJECTS: ContractProject[] = [
   },
 ];
 
-/** Workflows du projet principal ; les autres projets restent vides (état vide démontré). */
+/** Workflows of the main project; the other projects stay empty (empty state demonstrated). */
 const seedWorkflows: ContractWorkflow[] = [
   {
     id: 'wf_conso_daily',
-    name: 'conso-quotidien',
-    description: 'Ingestion éco2mix puis agrégation régionale.',
+    name: 'conso-daily',
+    description: 'éco2mix ingestion, then regional aggregation.',
     project_id: MOCK_PROJECT_ID,
     created: new Date(NOW.getTime() - 60 * 86_400_000).toISOString(),
     updated: new Date(NOW.getTime() - 2 * 86_400_000).toISOString(),
@@ -693,16 +695,16 @@ const seedWorkflows: ContractWorkflow[] = [
     },
     tasks: [
       { name: 'start', type: 'start' },
-      // `ref` : l'étape mène à son job (règle 21, 2026-11-05).
+      // `ref`: the step leads to its job (rule 21, 2026-11-05).
       { name: 'ingest', type: 'job', ref: 'job_1a7e', depends: ['start'] },
       { name: 'agregation', type: 'job', ref: 'job_8f2c', depends: ['ingest'] },
       { name: 'end', type: 'end', depends: ['agregation'] },
     ],
   },
   {
-    id: 'wf_conso_rattrapage',
-    name: 'conso-rattrapage',
-    description: 'Rejoue une journée manquante à la demande.',
+    id: 'wf_conso_catchup',
+    name: 'conso-catchup',
+    description: 'Replays a missing day on demand.',
     project_id: MOCK_PROJECT_ID,
     created: new Date(NOW.getTime() - 40 * 86_400_000).toISOString(),
     updated: new Date(NOW.getTime() - 9 * 86_400_000).toISOString(),
@@ -715,7 +717,7 @@ const seedWorkflows: ContractWorkflow[] = [
   {
     id: 'wf_conso_hebdo',
     name: 'conso-hebdomadaire',
-    description: 'Consolidation hebdomadaire et export catalogue.',
+    description: 'Weekly consolidation and catalog export.',
     project_id: MOCK_PROJECT_ID,
     created: new Date(NOW.getTime() - 30 * 86_400_000).toISOString(),
     updated: new Date(NOW.getTime() - 5 * 86_400_000).toISOString(),
@@ -727,7 +729,7 @@ const seedWorkflows: ContractWorkflow[] = [
     },
     tasks: [
       { name: 'start', type: 'start' },
-      // ADR 0109 : deux jobs qui LIENT des connexions (`SEED_BINDINGS`), en pastilles sur leurs cartes.
+      // ADR 0109: two jobs that BIND connections (`SEED_BINDINGS`), as chips on their cards.
       { name: 'consolidation', type: 'job', ref: 'job_4b91', depends: ['start'] },
       { name: 'export', type: 'job', ref: 'job_9c13', depends: ['consolidation'] },
     ],
@@ -735,32 +737,32 @@ const seedWorkflows: ContractWorkflow[] = [
 ];
 
 /**
- * Un workflow « complet » (ADR 0102) : paramètres déclarés, appel HTTP, éventail sur la liste rendue, agent
- * IA et contrôle qualité en parallèle (fan-out), approbation qui les attend (fan-in), capteur, verrou.
- * C'est le workflow des smokes de l'éditeur de graphe et de la page de run (`e2e/workflows-graphe.spec.ts`).
+ * A "complete" workflow (ADR 0102): declared parameters, HTTP call, fan-out over the returned list, AI
+ * agent and quality check in parallel (fan-out), approval awaiting them (fan-in), sensor, lock.
+ * It is the workflow of the smoke tests of the graph editor and run page (`e2e/workflows-graph.spec.ts`).
  */
-export const MOCK_COMPLETE_WORKFLOW_ID = 'wf_conso_complet';
-export const MOCK_COMPLETE_RUN_ID = 'wfr_complet_3';
+export const MOCK_COMPLETE_WORKFLOW_ID = 'wf_conso_complete';
+export const MOCK_COMPLETE_RUN_ID = 'wfr_complete_3';
 const completeWorkflow: ContractWorkflow = {
   id: MOCK_COMPLETE_WORKFLOW_ID,
-  name: 'conso-complet',
-  description: 'Liste les régions, extrait chacune, résume et contrôle, puis publie après approbation.',
+  name: 'conso-complete',
+  description: 'Lists the regions, extracts each one, summarizes and checks, then publishes after approval.',
   project_id: MOCK_PROJECT_ID,
   created: new Date(NOW.getTime() - 3 * 86_400_000).toISOString(),
   updated: new Date(NOW.getTime() - 86_400_000).toISOString(),
   schedule: { type: 'once' },
   max_parallel_tasks: 6,
   inputs: [
-    { name: 'mois', type: 'date', required: true, description: 'Mois traité.' },
-    { name: 'mode', type: 'string', enum: ['complet', 'incremental'], default: 'incremental' },
-    { name: 'seuil_lignes', type: 'number', default: '1000' },
-    { name: 'publier', type: 'boolean', default: 'true' },
+    { name: 'mois', type: 'date', required: true, description: 'Month processed.' },
+    { name: 'mode', type: 'string', enum: ['complete', 'incremental'], default: 'incremental' },
+    { name: 'threshold_lines', type: 'number', default: '1000' },
+    { name: 'publish', type: 'boolean', default: 'true' },
   ],
   tasks: [
     {
-      name: 'lister-regions',
+      name: 'list-regions',
       type: 'http',
-      description: 'Les régions publiées par l’API ODRÉ.',
+      description: 'The regions published by the ODRÉ API.',
       connection_id: 'cnx_api_odre',
       method: 'GET',
       path: '/api/explore/v2.1/catalog/datasets/eco2mix-regional-cons-def/facets',
@@ -770,7 +772,7 @@ const completeWorkflow: ContractWorkflow = {
       position: { x: 40, y: 140 },
     },
     {
-      name: 'attendre-meteo',
+      name: 'wait-meteo',
       type: 'wait',
       sensor: 'object',
       bucket_id: 'bkt_energie_demo',
@@ -781,55 +783,55 @@ const completeWorkflow: ContractWorkflow = {
       position: { x: 40, y: 320 },
     },
     {
-      name: 'extraire',
+      name: 'extract',
       type: 'job',
       ref: 'job_8f2c',
-      depends: ['lister-regions'],
-      for_each: '{{ steps["lister-regions"].outputs.body.regions }}',
+      depends: ['list-regions'],
+      for_each: '{{ steps["list-regions"].outputs.body.regions }}',
       max_parallel: 2,
       parameters: ['region={{ item }}', 'mois={{ params.mois }}'],
       lock: 'eco2mix-state',
       retries: 1,
-      // Options visibles au résumé (2026-11-05) : durée maximale, condition de succès sur les résultats.
+      // Options visible in the summary (2026-11-05): maximum duration, success condition on the results.
       timeout_seconds: 300,
       success_condition: 'outputs.rows > 0',
       position: { x: 340, y: 140 },
     },
     {
-      name: 'resume-ia',
+      name: 'ai-summary',
       type: 'agent',
       provider: 'llm',
-      prompt: 'Résume en cinq lignes la consommation extraite : {{ steps.extraire.outputs.items | json }}',
+      prompt: 'Summarize the extracted consumption in five lines: {{ steps.extract.outputs.items | json }}',
       output_format: 'text',
-      depends: ['extraire'],
+      depends: ['extract'],
       trigger_rule: 'all_done',
       position: { x: 640, y: 60 },
     },
     {
-      name: 'controle-qualite',
+      name: 'controle-quality',
       type: 'catalog',
       provider: 'openmetadata',
       connection_id: 'cnx_api_odre',
       action: 'check_quality',
       entity: 'warehouse.conso.public.eco2mix_regional',
       max_failures: 0,
-      depends: ['extraire'],
+      depends: ['extract'],
       position: { x: 640, y: 220 },
     },
     {
       name: 'validation',
       type: 'approval',
-      message: 'Publier la consommation de {{ params.mois }} ?',
+      message: 'Publish the consumption of {{ params.mois }}?',
       on_timeout: 'fail',
       timeout_seconds: 86_400,
-      depends: ['resume-ia', 'controle-qualite'],
+      depends: ['ai-summary', 'controle-quality'],
       position: { x: 940, y: 140 },
     },
     {
-      name: 'publier',
+      name: 'publish',
       type: 'job',
       ref: 'job_1a7e',
-      depends: ['validation', 'attendre-meteo'],
+      depends: ['validation', 'wait-meteo'],
       trigger_rule: 'all_success',
       timeout_seconds: 5_400,
       retries: 2,
@@ -840,9 +842,9 @@ const completeWorkflow: ContractWorkflow = {
 };
 
 /**
- * Historique des définitions (ADR 0102 §6) : chaque création et chaque modification qui change la
- * définition écrit une révision. `conso-complet` en a trois — une chaîne de trois étapes, puis le résumé et
- * l'approbation, puis la définition actuelle — pour que l'onglet Historique montre une restauration utile.
+ * History of definitions (ADR 0102 §6): each creation and each modification that changes the
+ * definition writes a revision. `conso-complete` has three — a chain of three steps, then the summary and
+ * approval, then the current definition — so that the History tab shows a useful restore.
  */
 export type MockWorkflowRevision = {
   workflow_id: string;
@@ -867,7 +869,7 @@ function seedRevisions(workflows: ContractWorkflow[]): MockWorkflowRevision[] {
     tasks,
     updated: at,
   });
-  const first = complete(pick(['lister-regions', 'extraire', 'publier']), daysAgo(3));
+  const first = complete(pick(['list-regions', 'extract', 'publish']), daysAgo(3));
   first.inputs = [{ name: 'mois', type: 'date', required: true }];
   delete first.max_parallel_tasks;
   return [
@@ -893,8 +895,8 @@ function seedRevisions(workflows: ContractWorkflow[]): MockWorkflowRevision[] {
       created: daysAgo(2, 4),
       author: CURRENT_USER.id ?? 'usr_camille',
       definition: complete(
-        pick(['lister-regions', 'extraire', 'resume-ia', 'validation', 'publier']).map((task) =>
-          task.name === 'validation' ? { ...task, depends: ['resume-ia'] } : task,
+        pick(['list-regions', 'extract', 'ai-summary', 'validation', 'publish']).map((task) =>
+          task.name === 'validation' ? { ...task, depends: ['ai-summary'] } : task,
         ),
         daysAgo(2, 4),
       ),
@@ -909,7 +911,7 @@ function seedRevisions(workflows: ContractWorkflow[]): MockWorkflowRevision[] {
   ];
 }
 
-/** `Infrastructure` du contrat, dans la forme que le mock rend. */
+/** Contract `Infrastructure`, in the shape the mock returns. */
 export type ContractInfrastructure = {
   id: string;
   name: string;
@@ -920,13 +922,13 @@ export type ContractInfrastructure = {
   locked: boolean;
   allowed_instance_types?: string[];
   /**
-   * `KubernetesTarget` tel que le serveur le REND : jamais de `kubeconfig` (il s'écrit, il ne se
-   * relit pas — 89a4417c).
+   * `KubernetesTarget` as the server RETURNS it: never a `kubeconfig` (it is written, it is not
+   * read back — 89a4417c).
    */
   target?: { type: string; subtype?: string; mode?: string; namespace?: string; context?: string };
   /**
-   * Posé par le serveur, lecture seule (contrat 078272fc) : `true` quand la plateforme écrit la cible,
-   * `false` dès qu'un admin de locataire écrit kubeconfig, namespace, contexte ou mode.
+   * Set by the server, read-only (contract 078272fc): `true` when the platform writes the target,
+   * `false` as soon as a tenant admin writes kubeconfig, namespace, context or mode.
    */
   trusted?: boolean;
   created: string;
@@ -934,20 +936,20 @@ export type ContractInfrastructure = {
 };
 
 /**
- * Infrastructures par tenant. Le chantier 12 en a livré UNE globale (`tenant_id` vide), visible de
- * tous : c'est le cas nominal, où la console la prend sans rien demander. `graal-admin` en porte
- * une seconde, pour que le dialogue de choix existe aussi en mock (smoke Playwright).
+ * Infrastructures per tenant. Workstream 12 delivered ONE global one (empty `tenant_id`), visible to
+ * all: that is the nominal case, where the console takes it without asking anything. `graal-admin` carries
+ * a second one, so that the choice dialog exists in mock too (Playwright smoke test).
  */
 const GLOBAL_INFRASTRUCTURE: ContractInfrastructure = {
   id: 'inf_graal_run',
   name: 'graal-run',
   type: 'kubernetes',
-  description: 'Namespace graal-run du cluster d’exécution.',
+  description: 'Namespace graal-run of the execution cluster.',
   location: 'fr-par',
   country: 'FR',
   locked: false,
   trusted: true,
-  // La cible telle que le serveur la rend : Kubernetes, dans le cluster, namespace des runs (aucun propre).
+  // The target as the server returns it: Kubernetes, in-cluster, namespace of the runs (none of its own).
   target: { type: 'kubernetes', mode: 'in-cluster' },
   allowed_instance_types: ['Standard_Development_D2_v1', 'Standard_General_D4_v1', 'Standard_Memory_E8_v1'],
   created: new Date(NOW.getTime() - 3 * 86_400_000).toISOString(),
@@ -960,30 +962,30 @@ const INFRASTRUCTURES_BY_TENANT: Record<string, ContractInfrastructure[]> = {
       ...GLOBAL_INFRASTRUCTURE,
       id: 'inf_graal_run_gpu',
       name: 'graal-run-gpu',
-      description: 'Nœuds GPU réservés à l’entraînement.',
+      description: 'GPU nodes reserved for training.',
       allowed_instance_types: ['Standard_General_D4_v1', 'Standard_GPU_N8_v1'],
     },
     /*
-     * ADR 0100 (entrepôts gérés) : trois infrastructures PRIVÉES au locataire (`type: private`, écrites par
-     * `POST /infrastructures?private_tenant_id=`). La première accueille une base gérée ; la deuxième vise le
-     * namespace des runs, que seul le serveur sait refuser (400 INFRASTRUCTURE_WORKLOAD_UNSUPPORTED) ; la
-     * troisième est un cluster écrit par l'admin du locataire (`trusted: false`), que la console écarte.
+     * ADR 0100 (managed warehouses): three infrastructures PRIVATE to the tenant (`type: private`, written by
+     * `POST /infrastructures?private_tenant_id=`). The first hosts a managed database; the second targets the
+     * runs' namespace, which only the server can refuse (400 INFRASTRUCTURE_WORKLOAD_UNSUPPORTED); the
+     * third is a cluster written by the tenant admin (`trusted: false`), which the console rules out.
      */
     {
       ...GLOBAL_INFRASTRUCTURE,
-      id: 'inf_entrepots_prives',
-      name: 'entrepots-prives',
+      id: 'inf_private_warehouses',
+      name: 'private-warehouses',
       type: 'private',
-      description: 'Namespace graal-entrepots, réservé aux bases gérées de l’organisation.',
-      target: { type: 'kubernetes', mode: 'kubeconfig', namespace: 'graal-entrepots' },
+      description: 'Namespace graal-warehouses, reserved for the organization’s managed databases.',
+      target: { type: 'kubernetes', mode: 'kubeconfig', namespace: 'graal-warehouses' },
       allowed_instance_types: ['Standard_Development_D2_v1', 'Standard_General_D4_v1'],
     },
     {
       ...GLOBAL_INFRASTRUCTURE,
-      id: 'inf_prive_execution',
+      id: 'inf_private_execution',
       name: 'prive-execution',
       type: 'private',
-      description: 'Infrastructure privée posée par erreur sur le namespace des runs.',
+      description: 'Private infrastructure mistakenly placed on the runs namespace.',
       target: { type: 'kubernetes', mode: 'in-cluster', namespace: 'graal-run' },
       allowed_instance_types: ['Standard_General_D4_v1'],
     },
@@ -992,30 +994,34 @@ const INFRASTRUCTURES_BY_TENANT: Record<string, ContractInfrastructure[]> = {
       id: 'inf_cluster_client',
       name: 'cluster-client',
       type: 'private',
-      description: 'Cluster de l’organisation, écrit par son administrateur.',
-      // Un cluster EKS (`KubernetesTarget.subtype`) : la liste montre le logo du fournisseur (`infra-icon` du legacy).
-      target: { type: 'kubernetes', subtype: 'eks', mode: 'kubeconfig', namespace: 'donnees' },
+      description: 'Organization cluster, written by its administrator.',
+      // An EKS cluster (`KubernetesTarget.subtype`): the list shows the provider's logo (legacy `infra-icon`).
+      target: { type: 'kubernetes', subtype: 'eks', mode: 'kubeconfig', namespace: 'data' },
       trusted: false,
     },
   ],
 };
 
-/** ADR 0114 : l'infrastructure privée d'`energie-demo` qui porte son KDC géré (scénarios `graal.mock.kerberos`). */
+/**
+ * ADR 0114: the private infrastructure of `energie-demo` that carries its managed KDC (`graal.mock.kerberos`
+ * scenarios).
+ */
 export const KERBEROS_INFRASTRUCTURE: ContractInfrastructure = {
   ...GLOBAL_INFRASTRUCTURE,
   id: 'inf_kerberos_energie',
   name: 'kerberos-energie',
   type: 'private',
-  description: 'Namespace graal-kerberos, réservé au KDC géré de l’organisation.',
+  description: 'Namespace graal-kerberos, reserved for the organization’s managed KDC.',
   target: { type: 'kubernetes', mode: 'kubeconfig', namespace: 'graal-kerberos' },
   allowed_instance_types: ['Standard_Development_D2_v1'],
 };
 
 /**
- * ADR 0114, lot K3 : les clusters du CLIENT d'`energie-demo` (scénario `graal.mock.kerberos-k2 = demo`), écrits par
- * l'administrateur du locataire, donc NON fiables. `cluster-client` porte le Secret d'une identité `cluster-secret` ;
- * `cluster-lecture` (namespace en `-lecture`) : l'utilisateur n'a pas `/infrastructure/edit` (403, convention du mock) ;
- * `prive-runs` vise le namespace des runs de la plateforme, que seul le serveur sait refuser (400 nommé).
+ * ADR 0114, lot K3: the clusters of the CUSTOMER of `energie-demo` (scenario `graal.mock.kerberos-k2 = demo`),
+ * written by the tenant administrator, hence NOT trusted. `cluster-client` carries the Secret of a
+ * `cluster-secret` identity; `cluster-read` (namespace ending in `-read`): the user does not have
+ * `/infrastructure/edit` (403, mock convention); `prive-runs` targets the namespace of the platform runs,
+ * which only the server can refuse (explicit 400).
  */
 export const CLIENT_CLUSTER_INFRASTRUCTURES: ContractInfrastructure[] = [
   {
@@ -1023,31 +1029,31 @@ export const CLIENT_CLUSTER_INFRASTRUCTURES: ContractInfrastructure[] = [
     id: 'inf_cluster_client_energie',
     name: 'cluster-client',
     type: 'private',
-    description: 'Cluster de l’équipe données, écrit par l’administrateur de l’organisation.',
-    target: { type: 'kubernetes', mode: 'kubeconfig', namespace: 'equipe-client' },
+    description: 'Data team cluster, written by the organization administrator.',
+    target: { type: 'kubernetes', mode: 'kubeconfig', namespace: 'team-client' },
     trusted: false,
   },
   {
     ...GLOBAL_INFRASTRUCTURE,
-    id: 'inf_cluster_lecture_energie',
-    name: 'cluster-lecture',
+    id: 'inf_cluster_read_energie',
+    name: 'cluster-read',
     type: 'private',
-    description: 'Cluster d’une autre équipe : lecture seule pour Camille.',
-    target: { type: 'kubernetes', mode: 'kubeconfig', namespace: 'equipe-lecture' },
+    description: 'Cluster of another team: read-only for Camille.',
+    target: { type: 'kubernetes', mode: 'kubeconfig', namespace: 'team-read' },
     trusted: false,
   },
   {
     ...GLOBAL_INFRASTRUCTURE,
-    id: 'inf_prive_runs_energie',
+    id: 'inf_private_runs_energie',
     name: 'prive-runs',
     type: 'private',
-    description: 'Infrastructure privée posée par erreur sur le namespace des runs.',
+    description: 'Private infrastructure mistakenly placed on the runs namespace.',
     target: { type: 'kubernetes', mode: 'in-cluster', namespace: 'graal-run' },
   },
 ];
 
-/** Tenants sans aucun projet (état vide de la console). */
-export const EMPTY_TENANTS = ['collectivite-nord'];
+/** Tenants without any project (console empty state). */
+export const EMPTY_TENANTS = ['northern-council'];
 
 export const CURRENT_USER: ContractUser = {
   id: 'usr_camille',
@@ -1059,9 +1065,9 @@ export const CURRENT_USER: ContractUser = {
 };
 
 /**
- * Catalogue des types d'instance (`InstanceType` du contrat, tous champs renseignés depuis le lot L5,
- * qui les affiche). Le type GPU n'est autorisé que par l'infrastructure `graal-run-gpu` du tenant
- * `graal-admin` : l'écran « Types d'instance » montre quelles infrastructures acceptent chacun.
+ * Catalog of instance types (contract `InstanceType`, all fields filled in since lot L5,
+ * which shows them). The GPU type is allowed only by the `graal-run-gpu` infrastructure of the
+ * `graal-admin` tenant: the "Instance types" screen shows which infrastructures accept each one.
  */
 export const INSTANCE_TYPES: ContractInstanceType[] = [
   {
@@ -1104,10 +1110,11 @@ export const INSTANCE_TYPES: ContractInstanceType[] = [
 ];
 
 /**
- * Un type d'instance tel que graal-api le SÉRIALISE : `memory`, `storage` et `gpu_memory` sont des `DataSize`
- * que `DataSizeSerializer` écrit par `DataSize#toString()`, en octets (« 4294967296B »), quelle que soit la forme
- * de la graine (« 4GB », « 4Gi »). Le mock rendait la graine : la console affichait « 4Gi » en maquette et
- * « 4294967296B » en prod (2026-10-30). Les fixtures gardent leur forme lisible, la réponse prend celle du serveur.
+ * An instance type as graal-api SERIALIZES it: `memory`, `storage` and `gpu_memory` are `DataSize`s
+ * that `DataSizeSerializer` writes through `DataSize#toString()`, in bytes ("4294967296B"), whatever the form
+ * of the seed ("4GB", "4Gi"). The mock returned the seed: the console showed "4Gi" in the mockup and
+ * "4294967296B" in production (2026-10-30). The fixtures keep their readable form, the response takes the
+ * server's.
  */
 export function servedInstanceType<T extends { memory?: string; storage?: string; gpu_memory?: string }>(
   type: T,
@@ -1121,18 +1128,18 @@ export function servedInstanceType<T extends { memory?: string; storage?: string
 }
 
 /**
- * Graphes de l'éditeur bas-code. Le flux (nœuds + arêtes) vit dans `metadata.flow` : le schéma
- * `Graph` du contrat n'a pas de champ pour ça, et c'est déjà la convention du legacy
- * (`draw/draw.service.ts`, patch sur `/metadata/flow`). Les mocks ne l'inventent pas.
+ * Graphs of the low-code editor. The flow (nodes + edges) lives in `metadata.flow`: the contract's
+ * `Graph` schema has no field for that, and this is already the legacy convention
+ * (`draw/draw.service.ts`, patch on `/metadata/flow`). The mocks do not invent it.
  */
 /**
- * `structure` de la lecture : sans elle, le moteur low-code refuse l'agrégation (400,
- * `SchemaVisitor`) et `toDag` s'arrête sur `missingStructure`. Les maquettes du design lab ne la
- * montrent pas ; le graphe servi par les mocks, qu'on exporte et dont on crée un job, la porte.
+ * `structure` of the read: without it, the low-code engine refuses the aggregation (400,
+ * `SchemaVisitor`) and `toDag` stops at `missingStructure`. The design lab mockups do not
+ * show it; the graph served by the mocks, which is exported and from which a job is created, carries it.
  */
-const CONSO_STRUCTURE = 'region:str, date:str, annee:int32, consommation_mw:double, temperature:double';
+const CONSUMPTION_STRUCTURE = 'region:str, date:str, annee:int32, consommation_mw:double, temperature:double';
 
-const conso = {
+const consumption = {
   nodes: FLOW_NODES.map((node) => ({
     id: node.id,
     type: node.data.nodeType,
@@ -1140,16 +1147,16 @@ const conso = {
     position: node.position,
     params: {
       ...Object.fromEntries(node.data.params.map((param) => [param.key, param.value])),
-      ...(node.data.nodeType === 'readS3' ? { structure: CONSO_STRUCTURE } : {}),
+      ...(node.data.nodeType === 'readS3' ? { structure: CONSUMPTION_STRUCTURE } : {}),
     },
   })),
   edges: FLOW_EDGES.map((edge) => ({ id: edge.id, source: edge.source, target: edge.target })),
 };
 
-const meteo = {
+const weather = {
   nodes: [
     {
-      id: 'lire',
+      id: 'read',
       type: 'readSql',
       kind: 'source',
       position: { x: 0, y: 40 },
@@ -1163,38 +1170,38 @@ const meteo = {
       params: { path: 'curated.meteo_jointe', mode: 'overwrite' },
     },
   ],
-  edges: [{ id: 'm1', source: 'lire', target: 'ecrire' }],
+  edges: [{ id: 'm1', source: 'read', target: 'ecrire' }],
 };
 
 const SEED_GRAPHS: ContractGraph[] = [
   {
     id: 'gph_conso',
     name: 'conso-regionale',
-    description: 'Jointure éco2mix × températures, agrégation régionale.',
+    description: 'éco2mix × temperatures join, regional aggregation.',
     version: '0.1',
     type: 'lowcode',
     owner: 'Camille Martin',
     created: new Date(NOW.getTime() - 20 * 86_400_000).toISOString(),
     updated: new Date(NOW.getTime() - 2 * 86_400_000).toISOString(),
-    metadata: { flow: conso, preview: '', compatible_framework: { pyspark: true, pandas: true } },
+    metadata: { flow: consumption, preview: '', compatible_framework: { pyspark: true, pandas: true } },
   },
   {
     id: 'gph_meteo',
-    name: 'jointure-meteo',
-    description: 'Référentiel météo recopié vers le catalogue.',
+    name: 'join-meteo',
+    description: 'Weather reference data copied to the catalog.',
     version: '0.1',
     type: 'lowcode',
     owner: 'Awa Diop',
     created: new Date(NOW.getTime() - 14 * 86_400_000).toISOString(),
     updated: new Date(NOW.getTime() - 6 * 86_400_000).toISOString(),
-    metadata: { flow: meteo, preview: '', compatible_framework: { pyspark: true, pandas: true } },
+    metadata: { flow: weather, preview: '', compatible_framework: { pyspark: true, pandas: true } },
   },
 ];
 
 /**
- * Runs de workflow de la graine : un réussi, un en échec (arrêté à l'agrégation), un en cours.
- * Trois états, parce que le brief `workflow-run-detail.md` demande une capture avec plusieurs
- * événements d'étapes différentes.
+ * Seed workflow runs: one succeeded, one failed (stopped at the aggregation), one running.
+ * Three states, because the `workflow-run-detail.md` brief asks for a screenshot with several
+ * events of different steps.
  */
 const WORKFLOW_RUN_SEED: {
   id: string;
@@ -1223,7 +1230,7 @@ const WORKFLOW_RUN_SEED: {
     duration: 118,
     failedAt: 'agregation',
   },
-  // 30 min avant NOW : antérieur à la capture, donc `advanceWorkflowRun` le laisse « en cours ».
+  // 30 min before NOW: earlier than the screenshot, so `advanceWorkflowRun` leaves it "running".
   {
     id: 'wfr_conso_43',
     workflow: 'wf_conso_daily',
@@ -1233,14 +1240,14 @@ const WORKFLOW_RUN_SEED: {
     duration: 1_680,
   },
   {
-    id: 'wfr_complet_3',
-    workflow: 'wf_conso_complet',
+    id: 'wfr_complete_3',
+    workflow: 'wf_conso_complete',
     number: 3,
     status: 'running',
     ageDays: 0.03,
     duration: 2_400,
   },
-  // Le dernier run d'`c360-rafraichissement` : chaque étape a sa pastille (nœuds à pied, les plus hauts).
+  // The last run of `c360-refresh`: each step has its badge (nodes with footers, the tallest).
   {
     id: 'wfr_c360_6',
     workflow: MOCK_C360_WORKFLOW_ID,
@@ -1262,14 +1269,14 @@ const WORKFLOW_RUN_SEED: {
 ];
 
 /**
- * Permissions rendues par `GET /permissions`. Volontairement **incomplètes sur les jobs** :
- * `/job/grant` manque, donc le bouton « Gérer les rôles » du détail d'un job reste désactivé.
- * C'est la preuve visible, en capture, que le pattern `Can` fait son travail.
+ * Permissions returned by `GET /permissions`. Deliberately **incomplete on jobs**:
+ * `/job/grant` is missing, so the "Manage roles" button of a job detail stays disabled.
+ * That is the visible proof, on a screenshot, that the `Can` pattern does its job.
  */
 const PERMISSIONS: Record<string, string[]> = {
-  // Camille porte Tenant Administrator dans la graine : elle peut créer des rôles ET octroyer
-  // ou révoquer des affectations (`/tenant/grant`, `/project/grant`). `/job/grant` reste
-  // délibérément ABSENT plus bas : c'est la preuve, en capture, que `Can` grise une action.
+  // Camille holds Tenant Administrator in the seed: they can create roles AND grant
+  // or revoke assignments (`/tenant/grant`, `/project/grant`). `/job/grant` stays
+  // deliberately ABSENT further down: it is the proof, on a screenshot, that `Can` greys an action.
   tenant: [
     '/project/create',
     '/project/read',
@@ -1279,37 +1286,37 @@ const PERMISSIONS: Record<string, string[]> = {
     '/role/read',
     '/role/delete',
     '/tenant/grant',
-    // Lot L2 (Données) : écrire le glossaire (`/catalog/edit` sur le locataire). ADR 0096 : créer une
-    // ressource de données = `/<r>/create` sur le locataire — couche (`/catalog/create`), bucket
-    // (`/bucket/create`, plus `/bucket/edit`), entrepôt, flux (plus bas).
+    // Lot L2 (Data): writing the glossary (`/catalog/edit` on the tenant). ADR 0096: creating a
+    // data resource = `/<r>/create` on the tenant — layer (`/catalog/create`), bucket
+    // (`/bucket/create`, plus `/bucket/edit`), warehouse, stream (further down).
     '/catalog/edit',
     '/catalog/create',
     '/bucket/create',
     '/datawarehouse/create',
-    // ADR 0120 : un magasin géré (graphe, vecteurs, recherche) se crée comme un entrepôt.
+    // ADR 0120: a managed store (graph, vectors, search) is created like a warehouse.
     '/datastore/create',
-    // Lot L3 (ML) : le registre de modèles est au niveau du tenant.
+    // Lot L3 (ML): the model registry is at tenant level.
     '/model/create',
-    // Lot L4 (Accès) : chaînes de `CommonActions` (`IDENTITY_CREATE`, `SECRET_CREATE`…). Le backend
-    // n'en vérifie qu'une partie (secrets, fournisseurs d'identité) ; la console les garde toutes.
+    // Lot L4 (Access): chains of `CommonActions` (`IDENTITY_CREATE`, `SECRET_CREATE`…). The backend
+    // checks only part of them (secrets, identity providers); the console guards all of them.
     '/identity/create',
     '/secret/create',
     '/user/create',
     '/group/create',
     '/identity-provider/create',
-    // Lot L5 (administration et exécution). `/tenant/admin` = `CommonActions.TENANT_ADMIN`, que
-    // `InfrastructureManager#createInfrastructure` exige ; la console garde avec lui les gestes
-    // d'administration que le backend ne garde pas (pare-feu, enrôlement) ou réserve à l'admin
-    // plateforme (runtimes).
+    // Lot L5 (administration and execution). `/tenant/admin` = `CommonActions.TENANT_ADMIN`, which
+    // `InfrastructureManager#createInfrastructure` requires; the console guards with it the administration
+    // actions that the backend does not guard (firewall, enrollment) or reserves to the platform
+    // admin (runtimes).
     '/tenant/admin',
     '/workspace/create',
     '/stream/create',
     '/bridge/create',
-    // Galerie de gabarits et actions low-code (#54) : `CommonActions.LOWCODE_READ` / `LOWCODE_EXECUTE`,
-    // sur le locataire.
+    // Gallery of low-code templates and actions (#54): `CommonActions.LOWCODE_READ` / `LOWCODE_EXECUTE`,
+    // on the tenant.
     '/lowcode/read',
     '/lowcode/execute',
-    // Lot L08 (ADR 0080) : passerelle LLM, RAG, agents gouvernés et validations, sur le locataire.
+    // Lot L08 (ADR 0080): LLM gateway, RAG, governed agents and approvals, on the tenant.
     '/llm/admin',
     '/rag/admin',
     '/agent/read',
@@ -1317,31 +1324,31 @@ const PERMISSIONS: Record<string, string[]> = {
     '/approval/read',
     '/approval/decide',
   ],
-  // `/role/*` : motif tel que le backend en rend (`/*`, `/job/*`) — le pattern `Can` les comprend.
+  // `/role/*`: pattern as the backend returns it (`/*`, `/job/*`) — the `Can` pattern understands them.
   role: ['/role/*'],
   assignment: ['/assignment/delete'],
   project: [
     '/project/read',
     '/project/update',
-    // 2026-10-23 : réglages du projet (`ProjectManager` : `/project/edit` pour le PATCH, plus bas ;
-    // `/project/delete` pour la suppression).
+    // 2026-10-23: project settings (`ProjectManager`: `/project/edit` for the PATCH, further down;
+    // `/project/delete` for deletion).
     '/project/delete',
     '/job/create',
     '/workflow/create',
     '/workflow/read',
     '/project/grant',
-    // Lot L3 (ML) : chaînes de `CommonActions` (`EXPERIMENT_CREATE`, `EXPERIMENT_READ`).
+    // Lot L3 (ML): chains of `CommonActions` (`EXPERIMENT_CREATE`, `EXPERIMENT_READ`).
     '/experiment/create',
     '/experiment/read',
-    // Lot L02 (ADR 0042 §1) : le registre de modèles est gardé par les droits des expériences DU PROJET.
+    // Lot L02 (ADR 0042 §1): the model registry is guarded by the experiment permissions OF THE PROJECT.
     '/experiment/edit',
     '/experiment/delete',
-    // Lot L5 : `EndpointManager#createEndpoint` vérifie `ENDPOINT_CREATE` sur le projet.
+    // Lot L5: `EndpointManager#createEndpoint` checks `ENDPOINT_CREATE` on the project.
     '/endpoint/create',
-    // Lot L06 (orchestration) : `CommonActions.RUN_CREATE` garde backfills et déclencheurs
-    // (`BackfillManager`, `TriggerManager`), sur le projet ou sur la cible.
+    // Lot L06 (orchestration): `CommonActions.RUN_CREATE` guards backfills and triggers
+    // (`BackfillManager`, `TriggerManager`), on the project or on the target.
     '/run/create',
-    // Lot L08 : la passerelle (lire, utiliser, administrer les clés), le RAG, les validations du projet.
+    // Lot L08: the gateway (read, use, administer the keys), the RAG, the project approvals.
     '/llm/read',
     '/llm/use',
     '/llm/admin',
@@ -1351,35 +1358,35 @@ const PERMISSIONS: Record<string, string[]> = {
     '/agent/read',
     '/approval/read',
     '/approval/decide',
-    // Lot L07 : écrire, tester et inspecter une connexion de données (`DataConnectionManager#edit`).
+    // Lot L07: writing, testing and inspecting a data connection (`DataConnectionManager#edit`).
     '/project/edit',
   ],
-  // `/run/cancel` (chaîne du legacy, sur le job) : « Annuler » du détail de run est cliquable.
+  // `/run/cancel` (legacy chain, on the job): "Cancel" of the run detail is clickable.
   job: ['/job/read', '/job/run', '/job/update', '/run/cancel', '/run/create'],
   workflow: ['/workflow/read', '/workflow/run', '/workflow/update', '/run/create'],
-  // Chaînes du legacy (`init-data-permission.csv`, `CommonActions`) : `/catalog/delete` garde la
-  // suppression d'une entrée du catalogue, comme `catalog-details.component.html`.
+  // Legacy chains (`init-data-permission.csv`, `CommonActions`): `/catalog/delete` guards the
+  // deletion of a catalog entry, like `catalog-details.component.html`.
   catalog: ['/catalog/read', '/catalog/edit', '/catalog/delete'],
   bucket: ['/bucket/read', '/bucket/edit', '/bucket/delete'],
-  // `/datawarehouse/delete` présent depuis le 2026-10-23 : la suppression passe par une confirmation
-  // explicite (`DeleteAction`), comme celle d'un bucket ou d'un projet.
+  // `/datawarehouse/delete` present since 2026-10-23: deletion goes through an explicit
+  // confirmation (`DeleteAction`), like that of a bucket or a project.
   datawarehouse: ['/datawarehouse/read', '/datawarehouse/edit', '/datawarehouse/delete'],
-  // ADR 0120 : un magasin géré — lire, modifier (échelle, start/stop), supprimer.
+  // ADR 0120: a managed store — read, modify (scale, start/stop), delete.
   datastore: ['/datastore/read', '/datastore/edit', '/datastore/delete'],
-  // `/experiment/grant` délibérément absent, comme `/job/grant` : la capture montre `Can` qui grise.
+  // `/experiment/grant` deliberately absent, like `/job/grant`: the screenshot shows `Can` greying.
   experiment: ['/experiment/read', '/experiment/edit', '/experiment/delete'],
-  // Le backend n'applique AUCUN RBAC aux modèles (revue DM-08) : chaînes à seeder par C14, sur le
-  // modèle de `/experiment/*`. Tant qu'elles n'existent pas, `Can` grise ces gestes en live.
+  // The backend applies NO RBAC to models (review DM-08): chains to be seeded by C14, on the
+  // model of `/experiment/*`. As long as they do not exist, `Can` greys these actions live.
   model: ['/model/read', '/model/edit', '/model/delete'],
-  // Lot L4 (Accès). `/secret/grant` présent : l'onglet Accès d'un secret accorde et révoque.
+  // Lot L4 (Access). `/secret/grant` present: the Access tab of a secret grants and revokes.
   identity: ['/identity/read', '/identity/edit', '/identity/delete'],
   application: ['/application/read', '/application/delete'],
   secret: ['/secret/read', '/secret/edit', '/secret/delete', '/secret/grant'],
   user: ['/user/read', '/user/edit', '/user/delete'],
   group: ['/group/read', '/group/edit', '/group/delete'],
-  // `IdentityProviderManager` garde la suppression par `/identity-provider/edit` (pas `/delete`).
+  // `IdentityProviderManager` guards deletion by `/identity-provider/edit` (not `/delete`).
   'identity-provider': ['/identity-provider/read', '/identity-provider/edit'],
-  // Lot L5 : chaînes de `CommonActions` (`WORKSPACE_*`, `ENDPOINT_*`, `STREAM_*`, `BRIDGE_*`,
+  // Lot L5: chains of `CommonActions` (`WORKSPACE_*`, `ENDPOINT_*`, `STREAM_*`, `BRIDGE_*`,
   // `DEVICE_*`, `INFRASTRUCTURE_*`).
   workspace: ['/workspace/read', '/workspace/edit', '/workspace/delete', '/workspace/grant'],
   endpoint: ['/endpoint/read', '/endpoint/edit', '/endpoint/delete'],
@@ -1391,11 +1398,11 @@ const PERMISSIONS: Record<string, string[]> = {
 
 export const permissionsFor = (resourceType: string): string[] => PERMISSIONS[resourceType] ?? [];
 
-// --- gouvernance (acte 7b) : rôles, identités, affectations, audit, notifications -----------
-// Formes MESURÉES sur graal-api le 2026-09-25 (pas celles du contrat quand elles diffèrent) :
-// `GET /assignments` rend des lignes composites `{assignment, role, principal}`, `GET /auditlogs`
-// des connexions `{type:'login', ip, location, user, created}`, `GET /notifications` la forme
-// interne `{icon, to, subject, body, vars}`.
+// --- governance (act 7b): roles, identities, assignments, audit, notifications ----------------
+// Shapes MEASURED on graal-api on 2026-09-25 (not those of the contract when they differ):
+// `GET /assignments` returns composite rows `{assignment, role, principal}`, `GET /auditlogs`
+// sign-ins `{type:'login', ip, location, user, created}`, `GET /notifications` the internal
+// shape `{icon, to, subject, body, vars}`.
 
 export type ContractRole = {
   id: string;
@@ -1415,27 +1422,27 @@ export type ContractIdentity = {
   created: string;
   updated: string;
   /**
-   * Secret client, OUVERT : `IdentityManager#findIdentities` ouvre la valeur scellée et
-   * `Views.Internal` la laisse passer pour un administrateur (Camille l'est). La console la caviarde
-   * (`src/api/redact.ts`) ; le mock la rend pour que ce caviardage soit éprouvé.
+   * Client secret, OPENED: `IdentityManager#findIdentities` opens the sealed value and
+   * `Views.Internal` lets it through for an administrator (Camille is one). The console redacts it
+   * (`src/api/redact.ts`); the mock returns it so that this redaction is exercised.
    */
   secret?: string;
 };
-/** `Group` du contrat. */
+/** Contract `Group`. */
 export type ContractGroup = {
   id: string;
   name: string;
   description?: string;
   created: string;
   updated: string;
-  /** ADR 0121 : `origin: 'scim'` et `external_id` d'un groupe géré par l'annuaire (lecture seule hors SCIM). */
+  /** ADR 0121: `origin: 'scim'` and `external_id` of a group managed by the directory (read-only outside SCIM). */
   metadata?: Record<string, unknown>;
   locked?: boolean;
 };
 /**
- * `Application` : jeton API personnel. Le backend ne rend plus `remote_application_secret` qu'à la
- * création (SEC-10, 2026-10-06 ; avant, en clair à chaque lecture). Le mock le rend ENCORE en lecture,
- * exprès : c'est ce qui prouve que la console le caviarde (`access-api.test.ts`).
+ * `Application`: personal API token. The backend now returns `remote_application_secret` only at
+ * creation (SEC-10, 2026-10-06; before, in clear text at each read). The mock STILL returns it on read,
+ * on purpose: that is what proves the console redacts it (`access-api.test.ts`).
  */
 export type ContractApplication = {
   id: string;
@@ -1486,7 +1493,7 @@ const SEED_ROLES: ContractRole[] = [
     id: 'rol_tenant_admin',
     name: 'Tenant Administrator',
     type: 'internal',
-    description: 'Tous les droits sur l’organisation.',
+    description: 'All permissions on the organization.',
     created: daysAgo(400),
     updated: daysAgo(400),
   },
@@ -1494,7 +1501,7 @@ const SEED_ROLES: ContractRole[] = [
     id: 'rol_project_owner',
     name: 'Project Owner',
     type: 'internal',
-    description: 'Tous les droits sur un projet, ses jobs et ses workflows.',
+    description: 'All permissions on a project, its jobs and its workflows.',
     created: daysAgo(400),
     updated: daysAgo(400),
   },
@@ -1502,7 +1509,7 @@ const SEED_ROLES: ContractRole[] = [
     id: 'rol_project_contributor',
     name: 'Project Contributor',
     type: 'internal',
-    description: 'Créer, modifier et lancer des jobs et des workflows — sans les supprimer.',
+    description: 'Create, edit and launch jobs and workflows — without deleting them.',
     created: daysAgo(400),
     updated: daysAgo(400),
   },
@@ -1510,7 +1517,7 @@ const SEED_ROLES: ContractRole[] = [
     id: 'rol_project_reader',
     name: 'Project Reader',
     type: 'internal',
-    description: 'Lecture seule sur un projet.',
+    description: 'Read-only on a project.',
     created: daysAgo(400),
     updated: daysAgo(400),
   },
@@ -1518,13 +1525,13 @@ const SEED_ROLES: ContractRole[] = [
     id: 'rol_job_reader',
     name: 'Job Reader',
     type: 'internal',
-    description: 'Lecture seule sur un job.',
+    description: 'Read-only on a job.',
     created: daysAgo(400),
     updated: daysAgo(400),
   },
 ];
 
-/** Motifs tels que les rend `GET /roles/{id}/permissions` : `/*` accorde tout, `/job/*` toutes les actions sur les jobs. */
+/** Patterns as `GET /roles/{id}/permissions` returns them: `/*` grants everything, `/job/*` all actions on jobs. */
 const ROLE_PERMISSIONS: Record<string, string[]> = {
   rol_tenant_admin: ['/*'],
   rol_project_owner: ['/project/*', '/job/*', '/workflow/*'],
@@ -1554,9 +1561,9 @@ export const OTHER_USERS: ContractUser[] = [
 ];
 
 /**
- * Utilisateurs du tenant (lot L4 : `/users` a maintenant un écran). Camille est verrouillée — le
- * premier administrateur ne se supprime pas (`UserManager#deleteUserById` → `USER_LOCKED`). Claire
- * arrive par le fournisseur d'identité de l'organisation (`origin`).
+ * Users of the tenant (lot L4: `/users` now has a screen). Camille is locked — the
+ * first administrator cannot be deleted (`UserManager#deleteUserById` → `USER_LOCKED`). Claire
+ * arrives through the organization's identity provider (`origin`).
  */
 const SEED_USERS: ContractUser[] = [
   { ...CURRENT_USER, origin: 'keycloak', created: daysAgo(400), updated: daysAgo(3), locked: true },
@@ -1568,14 +1575,14 @@ const SEED_USERS: ContractUser[] = [
     firstname: 'Claire',
     lastname: 'Dupont',
     email: 'claire.dupont@energie-demo.fr',
-    description: 'Data scientist, prévisions de consommation.',
+    description: 'Data scientist, consumption forecasting.',
     origin: 'microsoft',
     created: daysAgo(12),
     updated: daysAgo(12),
     locked: false,
   },
   {
-    // ADR 0121 : posée par Entra (SCIM) AVANT sa première connexion — `externalId` = son objectId Entra.
+    // ADR 0121: set by Entra (SCIM) BEFORE their first sign-in — `externalId` = their Entra objectId.
     id: 'usr_ines_moreau',
     username: 'ines.moreau',
     firstname: 'Inès',
@@ -1594,12 +1601,12 @@ const SEED_USERS: ContractUser[] = [
   },
 ];
 
-/** Groupe de la graine de démo (`dev/seed/graal_seed/etapes.py`, `NOM_GROUPE = "data-team"`). */
+/** Group of the demo seed (`dev/seed/graal_seed/steps.py`, `GROUP_NAME = "data-team"`). */
 const SEED_GROUPS: ContractGroup[] = [
   {
     id: 'grp_data_team',
     name: 'data-team',
-    description: 'Ingénieurs et data scientists des projets énergie.',
+    description: 'Engineers and data scientists of the energy projects.',
     created: daysAgo(30),
     updated: daysAgo(30),
     locked: false,
@@ -1607,15 +1614,15 @@ const SEED_GROUPS: ContractGroup[] = [
   {
     id: 'grp_dsi',
     name: 'dsi-exploitation',
-    description: 'Exploitation de la plateforme côté DSI.',
+    description: 'Platform operations on the IT department side.',
     created: daysAgo(60),
     updated: daysAgo(60),
     locked: false,
   },
   {
-    // ADR 0121 : groupe d'Entra, posé par SCIM — en lecture seule hors de l'annuaire (409 `GROUP_MANAGED_BY_SCIM`).
+    // ADR 0121: Entra group, set by SCIM — read-only outside the directory (409 `GROUP_MANAGED_BY_SCIM`).
     id: 'grp_entra_analystes',
-    name: 'Analystes Énergie',
+    name: 'Energy Analysts',
     created: daysAgo(2),
     updated: daysAgo(2),
     metadata: { origin: 'scim', external_id: '4d7a1c2e-8f3b-4e6d-9a0c-5b1e7f2d3c48' },
@@ -1623,23 +1630,23 @@ const SEED_GROUPS: ContractGroup[] = [
   },
 ];
 
-/** Valeurs factices, sans entropie : elles ne servent qu'à prouver que la console les caviarde. */
-const DEMO_SECRET = (name: string) => `valeur-factice-${name}`;
+/** Fake values, without entropy: they only serve to prove that the console redacts them. */
+const DEMO_SECRET = (name: string) => `dummy-value-${name}`;
 
 const SEED_APPLICATIONS: ContractApplication[] = [
   {
-    id: 'app_poste_camille',
-    name: 'poste-camille',
-    description: 'Scripts locaux et notebooks de Camille.',
+    id: 'app_desk_camille',
+    name: 'camille-workstation',
+    description: 'Camille’s local scripts and notebooks.',
     user_id: CURRENT_USER.id,
-    remote_application_id: 'kc-client-poste-camille',
-    remote_application_secret: DEMO_SECRET('poste-camille'),
+    remote_application_id: 'kc-client-camille-workstation',
+    remote_application_secret: DEMO_SECRET('camille-workstation'),
     created: daysAgo(20),
     updated: daysAgo(20),
   },
 ];
 
-/** Le compte de service du serveur MCP : c'est LUI que l'acte 7b révoque en direct. */
+/** The service account of the MCP server: it is the one that act 7b revokes live. */
 export const AGENT_IDENTITY_ID = 'idn_agent_mcp';
 const SEED_IDENTITIES: ContractIdentity[] = [
   {
@@ -1647,7 +1654,7 @@ const SEED_IDENTITIES: ContractIdentity[] = [
     type: 'internal',
     name: 'agent-mcp',
     description:
-      'Compte de service du serveur MCP (Claude) — limité au projet conso-energie, sans outil de suppression.',
+      'Service account of the MCP server (Claude) — limited to project conso-energie, without delete tools.',
     locked: false,
     created: daysAgo(3),
     updated: daysAgo(3),
@@ -1699,7 +1706,7 @@ const SEED_ASSIGNMENTS: ContractRoleAssignment[] = [
   },
 ];
 
-/** Le backend journalise la connexion d'une identité machine comme un `User` (username = nom de l'identité). */
+/** The backend logs the sign-in of a machine identity like a `User` (username = identity name). */
 const AGENT_AS_USER: ContractUser = {
   id: AGENT_IDENTITY_ID,
   username: 'agent-mcp',
@@ -1708,7 +1715,7 @@ const AGENT_AS_USER: ContractUser = {
   email: '',
 };
 const SEED_AUDIT: ContractAuditLog[] = [
-  // Pas de `location` pour une identité machine : le schéma `Location` n'est pas nullable.
+  // No `location` for a machine identity: the `Location` schema is not nullable.
   { type: 'login', ip: '10.12.0.41', user: AGENT_AS_USER, created: minutesAgo(3) },
   {
     type: 'login',
@@ -1755,7 +1762,7 @@ const SEED_AUDIT: ContractAuditLog[] = [
   },
 ];
 
-/** Mêmes notifications que le design lab, dans la forme que le backend émet réellement. */
+/** Same notifications as the design lab, in the shape the backend actually emits. */
 const SEED_NOTIFICATIONS: ContractNotification[] = NOTIFICATIONS.map((notification) => ({
   icon: notification.kind,
   to: CURRENT_USER.id,
@@ -1777,7 +1784,7 @@ type State = {
   workflowRuns: ContractWorkflowRun[];
   workflowRevisions: MockWorkflowRevision[];
   graphs: ContractGraph[];
-  /** Numéro du prochain run créé par `POST /jobs/{id}/runs`. */
+  /** Number of the next run created by `POST /jobs/{id}/runs`. */
   nextRunNumber: number;
   nextWorkflowRunNumber: number;
   roles: ContractRole[];
@@ -1798,12 +1805,12 @@ function freshState(): State {
       {
         id: MOCK_PROJECT_ID,
         name: PROJECT,
-        description: 'Consommation électrique régionale — éco2mix, températures, prévisions.',
+        description: 'Regional electricity consumption — éco2mix, temperatures, forecasts.',
         owner: 'Camille Martin',
         created: new Date(NOW.getTime() - 200 * 86_400_000).toISOString(),
         updated: RUN.startedAt,
         badge: 'primary',
-        labels: { domaine: 'energie', criticite: 'haute' },
+        labels: { domain: 'energie', criticite: 'high' },
       },
       ...OTHER_PROJECTS.map((project) => ({ ...project })),
     ],
@@ -1852,7 +1859,7 @@ function freshState(): State {
 
 type PatchOperation = { op: string; path: string; value?: unknown };
 
-/** Identifiant lisible dérivé d'un nom (`data-team` → `data_team`). */
+/** Readable id derived from a name (`data-team` → `data_team`). */
 const slug = (value: string) =>
   value
     .trim()
@@ -1860,7 +1867,7 @@ const slug = (value: string) =>
     .replace(/[^a-z0-9]+/gu, '_')
     .replace(/^_+|_+$/gu, '');
 
-/** JSON Patch sur un élément d'une liste d'état ; `updated` avance. */
+/** JSON Patch on an element of a state list; `updated` advances. */
 function patchIn<T extends { id: string; updated?: string }>(
   items: T[],
   id: string,
@@ -1877,18 +1884,18 @@ function removeFrom<T extends { id: string }>(items: T[], id: string, replace: (
   const next = items.filter((item) => item.id !== id);
   if (next.length === items.length) return false;
   replace(next);
-  // Une affectation orpheline n'a aucun sens : le principal supprimé perd ses rôles.
+  // An orphan assignment makes no sense: the deleted principal loses its roles.
   state.assignments = state.assignments.filter((assignment) => assignment.principal_id !== id);
   return true;
 }
 
 let state = freshState();
-/** Runs annulés par `PATCH …/runs/{runId}` (`replace /status killed`) : ils finissent `cancelled`. */
+/** Runs canceled by `PATCH …/runs/{runId}` (`replace /status killed`): they end `cancelled`. */
 let killed = new Set<string>();
 /**
- * Suffixe des identifiants créés par la console (jetons, affectations) : un compteur, pas l'horloge.
- * Deux exécutions des smokes rendent les mêmes identifiants, donc les mêmes captures (un `idn_…`
- * s'affiche sur l'écran de création d'un jeton). Remis à zéro avec l'état.
+ * Suffix of the ids created by the console (tokens, assignments): a counter, not the clock.
+ * Two runs of the smoke tests give the same ids, hence the same screenshots (an `idn_…`
+ * shows on the token creation screen). Reset with the state.
  */
 let sequence = 0;
 const nextSuffix = () => (++sequence).toString(36);
@@ -1900,7 +1907,7 @@ export function resetDb(): void {
 }
 
 export const db = {
-  // --- gouvernance ---------------------------------------------------------
+  // --- governance ---------------------------------------------------------
   roles: () => state.roles,
   role: (roleId: string) => state.roles.find((role) => role.id === roleId),
   rolePermissions: (roleId: string) => state.rolePermissions[roleId] ?? [],
@@ -1924,13 +1931,13 @@ export const db = {
   deleteRole: (roleId: string): boolean => {
     const before = state.roles.length;
     state.roles = state.roles.filter((role) => role.id !== roleId);
-    // Le backend supprime aussi les affectations du rôle : une affectation orpheline n'a aucun sens.
+    // The backend also deletes the role's assignments: an orphan assignment makes no sense.
     state.assignments = state.assignments.filter((assignment) => assignment.role_id !== roleId);
     return state.roles.length < before;
   },
   identities: () => state.identities,
   identity: (id: string) => state.identities.find((identity) => identity.id === id),
-  /** `POST /identities` : le backend force `type: internal` et rend le secret en clair, une fois. */
+  /** `POST /identities`: the backend forces `type: internal` and returns the secret in clear text, once. */
   createIdentity: (input: { name: string; description?: string }): ContractIdentity => {
     const now = new Date().toISOString();
     const identity: ContractIdentity = {
@@ -1966,7 +1973,7 @@ export const db = {
   },
   patchUser: (id: string, operations: PatchOperation[]) => patchIn(state.users, id, operations),
   deleteUser: (id: string) => removeFrom(state.users, id, (next) => (state.users = next)),
-  /** `GET /users/{id}/auditlogs` : les connexions de cet utilisateur. */
+  /** `GET /users/{id}/auditlogs`: that user's sign-ins. */
   auditLogsOf: (userId: string) => state.auditLogs.filter((entry) => entry.user.id === userId),
 
   groups: () => state.groups,
@@ -1986,7 +1993,7 @@ export const db = {
   },
   deleteGroup: (id: string) => removeFrom(state.groups, id, (next) => (state.groups = next)),
 
-  /** `GET /applications` : celles de l'utilisateur courant (`findApplicationsByUser`). */
+  /** `GET /applications`: those of the current user (`findApplicationsByUser`). */
   applications: () => state.applications.filter((application) => application.user_id === CURRENT_USER.id),
   application: (id: string) => state.applications.find((application) => application.id === id),
   createApplication: (input: { name: string; description?: string }): ContractApplication => {
@@ -2008,8 +2015,8 @@ export const db = {
     removeFrom(state.applications, id, (next) => (state.applications = next)),
 
   /**
-   * Principal d'une ligne d'affectation, comme `RoleManager#principalOf` : `client` = une identité,
-   * sinon une Application (le RBAC évalue un jeton `client_credentials` sous ce type).
+   * Principal of an assignment row, like `RoleManager#principalOf`: `client` = an identity,
+   * otherwise an Application (RBAC evaluates a `client_credentials` token under that type).
    */
   principal: (
     type: string,
@@ -2026,7 +2033,7 @@ export const db = {
   },
   assignment: (assignmentId: string) =>
     state.assignments.find((assignment) => assignment.id === assignmentId),
-  /** Lignes composites, exactement ce que sert `GET /assignments` (média type roleprincipalassignment). */
+  /** Composite rows, exactly what `GET /assignments` serves (roleprincipalassignment media type). */
   assignments: (filter?: { resourceType: string; resourceId: string }): ContractAssignmentRow[] =>
     state.assignments
       .filter(
@@ -2058,27 +2065,28 @@ export const db = {
   },
   auditLogs: () => state.auditLogs,
   notifications: () => state.notifications,
-  /** `POST /notifications` : le backend garde les 10 dernières par destinataire, en mémoire. */
+  /** `POST /notifications`: the backend keeps the last 10 per recipient, in memory. */
   addNotification: (notification: ContractNotification) => {
     state.notifications.unshift(notification);
     state.notifications = state.notifications.slice(0, 10);
   },
 
-  /** `GET /infrastructures` — vue du tenant de l'en-tête `X-Tenant`. */
+  /** `GET /infrastructures` — view of the tenant of the `X-Tenant` header. */
   infrastructures: (tenant: string | null): ContractInfrastructure[] => {
     const own = INFRASTRUCTURES_BY_TENANT[tenant ?? ''] ?? [GLOBAL_INFRASTRUCTURE];
-    // `graal.mock.infrastructures = 'several'` : une seconde cible, pour qu'aucune ne soit choisie d'office.
+    // `graal.mock.infrastructures = 'several'`: a second target, so that none is chosen automatically.
     const several =
       typeof sessionStorage !== 'undefined' &&
       sessionStorage.getItem('graal.mock.infrastructures') === 'several';
     if (several && own.length === 1)
       return [...own, { ...GLOBAL_INFRASTRUCTURE, id: 'inf_graal_run_2', name: 'graal-run-2' }];
-    // ADR 0114 (KG2e) : un scénario Kerberos (`graal.mock.kerberos` posé) donne à `energie-demo` l'infrastructure
-    // PRIVÉE et fiable où vit son KDC géré (`kerberos-handlers.ts`). Sans lui, rien ne change pour les autres écrans.
+    // ADR 0114 (KG2e): a Kerberos scenario (`graal.mock.kerberos` set) gives `energie-demo` the PRIVATE, trusted
+    // infrastructure where its managed KDC lives (`kerberos-handlers.ts`). Without it, nothing changes for the
+    // other screens.
     const kerberos =
       typeof sessionStorage !== 'undefined' && sessionStorage.getItem('graal.mock.kerberos') !== null;
-    // ADR 0114 (K3) : la graine `demo` des identités ajoute les clusters du CLIENT où vit le Secret d'une identité
-    // `cluster-secret` (`kerberos-k2-handlers.ts`, `CLIENT_CLUSTER_INFRASTRUCTURES`).
+    // ADR 0114 (K3): the `demo` seed of identities adds the CUSTOMER clusters where the Secret of a
+    // `cluster-secret` identity lives (`kerberos-k2-handlers.ts`, `CLIENT_CLUSTER_INFRASTRUCTURES`).
     const k2 =
       typeof sessionStorage !== 'undefined' &&
       ['demo', 'identities-forbidden'].includes(sessionStorage.getItem('graal.mock.kerberos-k2') ?? '');
@@ -2092,13 +2100,13 @@ export const db = {
   tenants: () => state.tenants,
   tenant: (id: string) => state.tenants.find((tenant) => tenant.id === id),
   /**
-   * Projets vus par un tenant. `collectivite-nord` est un **tenant neuf** : aucun projet — c'est
-   * l'état vide que la revue du 27/09 a trouvé en squelette sans fin (CW-13).
+   * Projects seen by a tenant. `northern-council` is a **new tenant**: no project — this is
+   * the empty state that the 27/09 review found as an endless skeleton (CW-13).
    */
   projects: (tenant?: string | null) => (tenant && EMPTY_TENANTS.includes(tenant) ? [] : state.projects),
   project: (id: string) => state.projects.find((project) => project.id === id),
   jobs: (projectId: string) => state.jobs.filter((job) => job.project_id === projectId),
-  /** `GET /jobs` : tous les jobs du locataire (2026-11-06, « Utilisé par » des secrets). */
+  /** `GET /jobs`: all the jobs of the tenant (2026-11-06, "Used by" of secrets). */
   tenantJobs: (tenant?: string | null) => (tenant && EMPTY_TENANTS.includes(tenant) ? [] : state.jobs),
   job: (id: string) => state.jobs.find((job) => job.id === id),
   runs: (jobId: string) =>
@@ -2111,8 +2119,8 @@ export const db = {
     return run ? advance(run) : undefined;
   },
   /**
-   * ADR 0111 : mesures d'un run (`GET …/runs/{id}/measures`), déterministes : les mesures de la plateforme
-   * (`run.*`) et celles qu'un job dbt déclare. Un run en file n'en a pas (200, liste vide).
+   * ADR 0111: measures of a run (`GET …/runs/{id}/measures`), deterministic: the platform measures
+   * (`run.*`) and those a dbt job declares. A queued run has none (200, empty list).
    */
   runMeasures: (runId: string): { run_id: string; measures: Record<string, unknown>[] } => {
     const run = db.run(runId);
@@ -2130,7 +2138,7 @@ export const db = {
         },
         { name: 'run.queue_seconds', value: 3, unit: 'seconds', dimensions: {}, at },
       ];
-      // Le run en échec n'a rien déclaré : seules les mesures de la plateforme.
+      // The failed run declared nothing: only the platform measures.
       if (run.status !== 'succeeded') return { run_id: runId, measures: platform };
       return {
         run_id: runId,
@@ -2171,13 +2179,13 @@ export const db = {
       ],
     };
   },
-  /** ADR 0111 : `GET /jobs/{id}/measures` — les noms connus du job (ceux des runs qui ont des mesures). */
+  /** ADR 0111: `GET /jobs/{id}/measures` — the known names of the job (those of the runs that have measures). */
   jobMeasureNames: (jobId: string) => {
     const runs = db.runs(jobId).filter((run) => run.status !== 'queued');
     if (runs.length === 0) return { names: [] };
     const lastAt = runs[0]!.updated;
     if (jobId === MOCK_DLT_JOB_ID) {
-      // Ordre du serveur (alphabétique) : `run.*` n'arrive PAS en dernier, c'est l'écran qui trie.
+      // Server order (alphabetical): `run.*` does NOT arrive last, the screen does the sorting.
       const names = new Map(
         runs.flatMap((run) =>
           (db.runMeasures(run.id).measures as { name: string; unit: string }[]).map(
@@ -2210,15 +2218,15 @@ export const db = {
     ];
     return { names: known.map(([name, unit]) => ({ name, unit, last_at: lastAt, runs: runs.length })) };
   },
-  /** ADR 0111 : `GET /jobs/{id}/measures/{name}` — un point par run, du plus ancien au plus récent. */
-  // `from` est accepté et ignoré : les dates du seed sont figées, un filtre de 30 jours viderait la courbe.
+  /** ADR 0111: `GET /jobs/{id}/measures/{name}` — one point per run, from the oldest to the most recent. */
+  // `from` is accepted and ignored: the seed dates are frozen, a 30-day filter would empty the curve.
   jobMeasureSeries: (jobId: string, name: string, _from: string | null) => {
     const names = db.jobMeasureNames(jobId).names;
     const unit = names.find((item) => item.name === name)?.unit ?? '';
     const points = db
       .runs(jobId)
       .filter((run) => run.status !== 'queued')
-      // Un run qui n'a pas déclaré cette mesure n'a pas de point (graal-api : `group by run_id` des lignes).
+      // A run that did not declare this measure has no point (graal-api: `group by run_id` of the rows).
       .flatMap((run) => {
         const rows = (db.runMeasures(run.id).measures as { name: string; value: number }[]).filter(
           (measure) => measure.name === name,
@@ -2230,7 +2238,7 @@ export const db = {
       .sort((a, b) => a.at.localeCompare(b.at));
     return { name, unit, points };
   },
-  /** Livraison d'un run sur un device en mode agent (ADR 0085, `JobRun.delivery`). */
+  /** Delivery of a run on a device in agent mode (ADR 0085, `JobRun.delivery`). */
   runDelivery: (runId: string) => EDGE_DELIVERIES[runId],
   latestRuns: (projectId: string) =>
     state.runs
@@ -2238,9 +2246,9 @@ export const db = {
       .map(advance)
       .sort((a, b) => b.created.localeCompare(a.created)),
   /**
-   * `PATCH /jobs/{jobId}/runs/{runId}`. Comme `JobManager#internalUpdateRun` : un `killed` ne
-   * change PAS le statut rendu tout de suite (le backend nettoie le run et laisse l'observateur
-   * d'événements conclure) ; la lecture suivante le montre `cancelled`.
+   * `PATCH /jobs/{jobId}/runs/{runId}`. Like `JobManager#internalUpdateRun`: a `killed` does
+   * NOT change the returned status right away (the backend cleans up the run and lets the event
+   * observer conclude); the next read shows it `cancelled`.
    */
   patchRun: (runId: string, operations: { op: string; path: string; value?: unknown }[]) => {
     const run = state.runs.find((item) => item.id === runId);
@@ -2253,7 +2261,7 @@ export const db = {
     run.updated = new Date().toISOString();
     return { ...current, updated: run.updated };
   },
-  /** `GET /jobs/{jobId}/runs/{runId}/events` — les types du legacy, datés sur la vie du run. */
+  /** `GET /jobs/{jobId}/runs/{runId}/events` — the legacy types, dated over the life of the run. */
   runEvents: (runId: string): ContractEvent[] => {
     const run = db.run(runId);
     if (!run) return [];
@@ -2270,22 +2278,22 @@ export const db = {
         at: new Date(at).toISOString(),
       });
     if (run.status === 'queued') return events;
-    push('prestart', start + 1_000, 'Pod planifié sur graal-run.');
-    push('started', start + 4_000, 'Conteneur démarré.');
+    push('prestart', start + 1_000, 'Pod scheduled on graal-run.');
+    push('started', start + 4_000, 'Container started.');
     if (run.status === 'succeeded') {
-      push('prestop', start + duration - 2_000, 'Arrêt du conteneur.');
-      push('complete', start + duration, 'Run terminé (code 0).');
+      push('prestop', start + duration - 2_000, 'Stopping the container.');
+      push('complete', start + duration, 'Run finished (code 0).');
     } else if (run.status === 'failed') {
-      push('failed', start + duration, 'Run en échec (code 1).');
+      push('failed', start + duration, 'Run failed (code 1).');
     } else if (run.status === 'cancelled') {
-      push('prestop', start + duration, 'Annulation demandée.');
-      push('failed', start + duration + 1_000, 'Run arrêté.');
+      push('prestop', start + duration, 'Cancellation requested.');
+      push('failed', start + duration + 1_000, 'Run stopped.');
     }
     return events;
   },
   /**
-   * `GET /jobs/{jobId}/runs/{runId}/metrics?metric=…` — une série déterministe par métrique, sur
-   * la durée du run (un point toutes les 15 s, 40 au plus). Aucune minuterie, rejouable.
+   * `GET /jobs/{jobId}/runs/{runId}/metrics?metric=…` — a deterministic series per metric, over
+   * the duration of the run (one point every 15 s, 40 at most). No timer, replayable.
    */
   runMetrics: (runId: string, metric: string): { at: string; value: number }[] => {
     const run = db.run(runId);
@@ -2313,8 +2321,8 @@ export const db = {
     }));
   },
   /**
-   * `GET /jobs/{jobId}/runs/{runId}/files` — le run de démonstration (#1284) a écrit son Parquet
-   * partitionné par année, comme le run réel de l'acte 4 (6 fichiers sous `curated/…/year=*`).
+   * `GET /jobs/{jobId}/runs/{runId}/files` — the demonstration run (#1284) wrote its Parquet
+   * partitioned by year, like the real run of act 4 (6 files under `curated/…/year=*`).
    */
   runFiles: (runId: string): string[] =>
     runId === RUN.id
@@ -2323,9 +2331,9 @@ export const db = {
         )
       : [],
   /**
-   * `GET /jobs/{jobId}/runs/{runId}/report` (lot L4) — le run de démonstration (#1284) déclare un
-   * rapport au format de la plateforme (ici produit par un script d'extraction, pas par dbt : le
-   * format ne dépend d'aucun outil) ; les autres runs n'en ont pas (200, listes vides).
+   * `GET /jobs/{jobId}/runs/{runId}/report` (lot L4) — the demonstration run (#1284) declares a
+   * report in the platform format (here produced by an extraction script, not by dbt: the
+   * format depends on no tool); the other runs have none (200, empty lists).
    */
   runReport: (runId: string) =>
     runId === RUN.id
@@ -2336,8 +2344,8 @@ export const db = {
           invocations: [{ command: 'extract', exit_code: 1, elapsed: 312.4, truncated: false }],
           steps: [
             {
-              id: 'source:compteurs',
-              name: 'compteurs',
+              id: 'source:counters',
+              name: 'counters',
               kind: 'table',
               invocation: 'extract',
               status: 'loaded',
@@ -2354,25 +2362,25 @@ export const db = {
               status: 'http_503',
               outcome: 'failure',
               duration_seconds: 12.7,
-              message: 'HTTP 503 après 3 tentatives',
+              message: 'HTTP 503 after 3 attempts',
               depends_on: [],
             },
             {
-              id: 'check:compteurs_doublons',
-              name: 'compteurs_doublons',
+              id: 'check:counters_duplicates',
+              name: 'counters_duplicates',
               kind: 'test',
               invocation: 'extract',
               status: 'warn',
               outcome: 'warning',
               duration_seconds: 1.1,
               failures: 4,
-              message: '4 doublons sur (compteur, heure)',
-              depends_on: ['source:compteurs'],
+              message: '4 duplicates on (counter, heure)',
+              depends_on: ['source:counters'],
             },
           ],
         }
       : { run_id: runId, available: false, invocations: [], steps: [] },
-  /** POST /jobs/{jobId}/runs — la seule mutation des mocks. */
+  /** POST /jobs/{jobId}/runs — the only mutation of the mocks. */
   createRun: (
     jobId: string,
     initiator: string,
@@ -2397,7 +2405,7 @@ export const db = {
         number: state.nextRunNumber,
         duration_seconds: null,
         image: job.options?.type === 'spark' ? 'graal-runtime/spark-py:3.5' : 'graal-runtime/python:3.12',
-        resources: '4 vCPU · 8 Gio',
+        resources: '4 vCPU · 8 GiB',
         instance_type: job.options?.instance_type ?? 'standard-4',
         attempt: '1 / 3',
         triggered_by: initiator,
@@ -2421,7 +2429,7 @@ export const db = {
       project_id: projectId,
       created: now,
       updated: now,
-      // Les tâches de l'assistant (étape « Tâches ») : le mock les garde telles que reçues.
+      // The wizard's tasks ("Tasks" step): the mock keeps them as received.
       tasks: input.tasks ?? [],
       ...(input.description ? { description: input.description } : {}),
       ...(input.schedule ? { schedule: input.schedule } : {}),
@@ -2439,8 +2447,8 @@ export const db = {
   createProject: (input: Partial<ContractProject>): ContractProject => {
     const now = new Date().toISOString();
     const project: ContractProject = {
-      id: `prj_${(input.name ?? 'projet').replace(/[^a-z0-9]+/gu, '_')}`,
-      name: input.name ?? 'projet',
+      id: `prj_${(input.name ?? 'project').replace(/[^a-z0-9]+/gu, '_')}`,
+      name: input.name ?? 'project',
       owner: `${CURRENT_USER.firstname} ${CURRENT_USER.lastname}`,
       created: now,
       updated: now,
@@ -2452,8 +2460,8 @@ export const db = {
     return project;
   },
   /**
-   * `PATCH /projects/{id}` : JSON Patch réduit ; `id`, `owner` et `created` ne bougent pas (le backend
-   * les remet, `JsonUtils.DESIGNATION`). Un nom vidé est refusé comme par la base (colonne NOT NULL).
+   * `PATCH /projects/{id}`: reduced JSON Patch; `id`, `owner` and `created` do not move (the backend
+   * puts them back, `JsonUtils.DESIGNATION`). A cleared name is refused as by the database (NOT NULL column).
    */
   patchProject: (projectId: string, operations: { op: string; path: string; value?: unknown }[]) => {
     const index = state.projects.findIndex((item) => item.id === projectId);
@@ -2468,7 +2476,7 @@ export const db = {
     state.projects[index] = saved;
     return saved;
   },
-  /** `DELETE /projects/{id}` : le projet, ses jobs, leurs runs et ses workflows partent avec lui. */
+  /** `DELETE /projects/{id}`: the project, its jobs, their runs and its workflows go with it. */
   deleteProject: (projectId: string): boolean => {
     const before = state.projects.length;
     state.projects = state.projects.filter((item) => item.id !== projectId);
@@ -2479,8 +2487,8 @@ export const db = {
     return state.projects.length < before;
   },
   /**
-   * `POST /projects/{id}/jobs` : le job tel que reçu, plus ce que le backend pose (identifiant,
-   * propriétaire, dates). Le corps a déjà été validé contre `Job` par `handlers.contract.test.ts`.
+   * `POST /projects/{id}/jobs`: the job as received, plus what the backend sets (id,
+   * owner, dates). The body has already been validated against `Job` by `handlers.contract.test.ts`.
    */
   createJob: (projectId: string, input: Omit<ContractJob, 'id' | 'project_id'>): ContractJob => {
     const now = new Date().toISOString();
@@ -2495,7 +2503,7 @@ export const db = {
     state.jobs.push(job);
     return job;
   },
-  /** `PATCH /jobs/{id}` : applique un JSON Patch RFC 6902 réduit (`replace`, `add`, `remove`). */
+  /** `PATCH /jobs/{id}`: applies a reduced RFC 6902 JSON Patch (`replace`, `add`, `remove`). */
   patchJob: (jobId: string, operations: { op: string; path: string; value?: unknown }[]) => {
     const job = state.jobs.find((item) => item.id === jobId);
     if (!job) return undefined;
@@ -2503,7 +2511,7 @@ export const db = {
     job.updated = new Date().toISOString();
     return job;
   },
-  /** `PATCH /workflows/{id}` : même JSON Patch réduit que `patchJob`. */
+  /** `PATCH /workflows/{id}`: same reduced JSON Patch as `patchJob`. */
   patchWorkflow: (workflowId: string, operations: { op: string; path: string; value?: unknown }[]) => {
     const workflow = state.workflows.find((item) => item.id === workflowId);
     if (!workflow) return undefined;
@@ -2511,7 +2519,7 @@ export const db = {
     for (const operation of operations) applyPatch(workflow as Record<string, unknown>, operation);
     const { updated: _after, ...after } = workflow;
     workflow.updated = new Date().toISOString();
-    // Une modification qui change la définition écrit une révision (ADR 0102 §6).
+    // A modification that changes the definition writes a revision (ADR 0102 §6).
     if (JSON.stringify(before) !== JSON.stringify(after)) db.addWorkflowRevision(workflow);
     return workflow;
   },
@@ -2525,7 +2533,7 @@ export const db = {
       definition: structuredClone(workflow),
     });
   },
-  /** `GET /workflows/{id}/revisions` : les plus récentes d'abord, sans la définition. */
+  /** `GET /workflows/{id}/revisions`: the most recent first, without the definition. */
   workflowRevisions: (workflowId: string) =>
     state.workflowRevisions
       .filter((item) => item.workflow_id === workflowId)
@@ -2608,17 +2616,17 @@ export const db = {
     return state.workflowRuns.length < before;
   },
   /**
-   * `GET /workflows/{id}/runs/{runId}/events` — reconstitué depuis les tâches du workflow et
-   * l'état du run, avec les cinq types du legacy (`prestart`, `started`, `prestop`, `complete`,
-   * `failed`) et `metadata.step` pour ceux qui portent sur une étape.
+   * `GET /workflows/{id}/runs/{runId}/events` — reconstructed from the workflow tasks and
+   * the run state, with the five legacy types (`prestart`, `started`, `prestop`, `complete`,
+   * `failed`) and `metadata.step` for those that concern a step.
    */
   workflowRunEvents: (workflowId: string, runId: string): ContractEvent[] => {
     const workflow = state.workflows.find((item) => item.id === workflowId);
     const run = db.workflowRun(runId);
     if (!workflow || !run) return [];
     const start = Date.parse(run.created);
-    // Le run « complet » (ADR 0102) décrit ses étapes par ses TENTATIVES (`orchestration-handlers.ts`) :
-    // seuls ses événements de run sont émis, pour que les deux sources ne se contredisent pas.
+    // The "complete" run (ADR 0102) describes its steps through its ATTEMPTS (`orchestration-handlers.ts`):
+    // only its run events are emitted, so that the two sources do not contradict each other.
     const steps =
       runId === MOCK_COMPLETE_RUN_ID
         ? []
@@ -2665,7 +2673,7 @@ export const db = {
     const now = new Date().toISOString();
     const graph: ContractGraph = {
       id: `gph_${Math.random().toString(36).slice(2, 10)}`,
-      name: input.name ?? 'graphe',
+      name: input.name ?? 'graph',
       type: input.type ?? 'lowcode',
       owner: `${CURRENT_USER.firstname} ${CURRENT_USER.lastname}`,
       version: input.version ?? '0.1',
@@ -2694,7 +2702,7 @@ export const db = {
   jobTotal: () => JOB_TOTAL,
 };
 
-/** Même cycle que `advance`, sur un run de workflow créé pendant la session. */
+/** Same cycle as `advance`, on a workflow run created during the session. */
 function advanceWorkflowRun(run: ContractWorkflowRun): ContractWorkflowRun {
   if (run.status !== 'queued' && run.status !== 'running') return run;
   if (Date.parse(run.created) < NOW.getTime()) return run;
@@ -2710,9 +2718,9 @@ function advanceWorkflowRun(run: ContractWorkflowRun): ContractWorkflowRun {
 }
 
 /**
- * Application d'une opération JSON Patch sur l'objet mocké. Volontairement minimal : ce qu'émet
- * `toJsonPatch` (`add`, `replace`, `remove` sur des chemins d'objet), rien de plus — un mock qui
- * en accepterait davantage laisserait passer un patch que le backend refuserait.
+ * Application of a JSON Patch operation to the mocked object. Deliberately minimal: what
+ * `toJsonPatch` emits (`add`, `replace`, `remove` on object paths), nothing more — a mock that
+ * accepted more would let through a patch that the backend would refuse.
  */
 export function applyPatch(
   target: Record<string, unknown>,
@@ -2734,7 +2742,7 @@ export function applyPatch(
   else cursor[last] = operation.value;
 }
 
-/** Cycle de vie d'un run créé pendant la session : 3 s en file, 12 s d'exécution, puis réussi. */
+/** Life cycle of a run created during the session: 3 s queued, 12 s running, then succeeded. */
 const QUEUED_MS = 3_000;
 const RUNNING_MS = 12_000;
 
@@ -2742,7 +2750,7 @@ function advance(run: ContractRun): ContractRun {
   if (killed.has(run.id)) return { ...run, status: 'cancelled' };
   if (run.status !== 'queued' && run.status !== 'running') return run;
   const startedFromSeed = Date.parse(run.created) < NOW.getTime();
-  if (startedFromSeed) return run; // les runs de la graine gardent leur statut de capture
+  if (startedFromSeed) return run; // the seed runs keep their screenshot status
   const elapsed = Date.now() - Date.parse(run.created);
   const status = elapsed < QUEUED_MS ? 'queued' : elapsed < QUEUED_MS + RUNNING_MS ? 'running' : 'succeeded';
   const duration = Math.max(0, Math.round((Math.min(elapsed, QUEUED_MS + RUNNING_MS) - QUEUED_MS) / 1000));
@@ -2766,9 +2774,9 @@ export function logsFor(runId: string, cursor: number): { entries: ContractLogEn
     level: /ERROR/.test(line.text) ? 'ERROR' : /WARN/.test(line.text) ? 'WARN' : 'INFO',
   }));
   const run = db.run(runId);
-  // Un run expiré avant sa livraison au site edge n'a jamais tourné : aucun journal.
+  // A run expired before its delivery to the edge site never ran: no log at all.
   if (db.runDelivery(runId)?.state === 'expired') return { entries: [], cursor };
-  // Un run en file n'a encore rien écrit ; un run en cours n'a qu'un début de journal.
+  // A queued run has written nothing yet; a running run has only the start of a log.
   const available =
     run?.status === 'queued'
       ? 0

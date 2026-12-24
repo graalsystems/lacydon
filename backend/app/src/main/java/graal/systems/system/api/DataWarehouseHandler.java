@@ -80,7 +80,7 @@ public class DataWarehouseHandler {
                 .flatMap(tenant ->
                         request.bodyToMono(DataWarehouse.class)
                                 .flatMap(dataWarehouse -> this.dataWarehouseManagerInputPort.createDataWarehouse(tenant, dataWarehouse))
-                                // ADR 0108 : après le commit de l'entrepôt, sa connexion dans son projet.
+                                // ADR 0108: after the warehouse is committed, its connection in its project.
                                 .flatMap(m -> this.managedConnections.ensure(tenant, m))
                                 .flatMap(m -> ServerResponse.created(request.uriBuilder().pathSegment(m.getId()).build())
                                         .contentType(Constants.DATA_DATAWAREHOUSE)
@@ -139,7 +139,7 @@ public class DataWarehouseHandler {
 
     public Mono<ServerResponse> deleteDataWarehouseById(ServerRequest request) {
         String dataWarehouseId = request.pathVariable("datawarehouse_id");
-        // `purge` (ADR 0100, additif) : retire aussi les volumes d'une base gérée ; absent ou false, ils sont gardés.
+        // `purge` (ADR 0100, additive): also removes the volumes of a managed database; absent or false, they are kept.
         String purgeParameter = request.queryParam("purge").orElse("false");
         if (!"true".equals(purgeParameter) && !"false".equals(purgeParameter)) {
             return Mono.error(graal.systems.core.SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException("purge", "a boolean", purgeParameter));
@@ -155,14 +155,14 @@ public class DataWarehouseHandler {
                                 ));
     }
 
-    /** {@code POST /datawarehouses/{id}/start} (ADR 0100) : 202 ; 404 si l'entrepôt n'existe pas. */
+    /** {@code POST /datawarehouses/{id}/start} (ADR 0100): 202; 404 if the warehouse does not exist. */
     public Mono<ServerResponse> startDataWarehouse(ServerRequest request) {
         String dataWarehouseId = request.pathVariable("datawarehouse_id");
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(tenant -> accepted(this.dataWarehouseManagerInputPort.startDataWarehouse(tenant, dataWarehouseId), dataWarehouseId));
     }
 
-    /** {@code POST /datawarehouses/{id}/stop} (ADR 0100) : 202 ; le volume reste. */
+    /** {@code POST /datawarehouses/{id}/stop} (ADR 0100): 202; the volume remains. */
     public Mono<ServerResponse> stopDataWarehouse(ServerRequest request) {
         String dataWarehouseId = request.pathVariable("datawarehouse_id");
         return this.tenantWebArgumentResolver.getTenant(request)
@@ -170,8 +170,9 @@ public class DataWarehouseHandler {
     }
 
     /**
-     * {@code POST /datawarehouses/{id}/rotate} (ADR 0113, suite 3) : 202, les secrets d'un Trino dédié en marche tournent ;
-     * 400 s'il n'est pas dédié ou pas {@code running}, 403 sans {@code /datawarehouse/edit}, 404, 501 coupée. Sans corps.
+     * {@code POST /datawarehouses/{id}/rotate} (ADR 0113, follow-up 3): 202, the secrets of a running dedicated
+     * Trino rotate; 400 if it is not dedicated or not {@code running}, 403 without {@code /datawarehouse/edit},
+     * 404, 501 when cut off. No body.
      */
     public Mono<ServerResponse> rotateDataWarehouse(ServerRequest request) {
         String dataWarehouseId = request.pathVariable("datawarehouse_id");
@@ -180,8 +181,9 @@ public class DataWarehouseHandler {
     }
 
     /**
-     * {@code POST /datawarehouses/{id}/promote} (ADR 0119) : 202, le cluster adopté (standby) devient inscriptible ; 400 s'il
-     * n'est pas un cluster adopté, 403 sans {@code /datawarehouse/edit}, 404, 409 s'il n'est plus standby, 501 coupée. Sans corps.
+     * {@code POST /datawarehouses/{id}/promote} (ADR 0119): 202, the adopted cluster (standby) becomes writable;
+     * 400 if it is not an adopted cluster, 403 without {@code /datawarehouse/edit}, 404, 409 if it is no longer
+     * standby, 501 when cut off. No body.
      */
     public Mono<ServerResponse> promoteDataWarehouse(ServerRequest request) {
         String dataWarehouseId = request.pathVariable("datawarehouse_id");
@@ -190,9 +192,9 @@ public class DataWarehouseHandler {
     }
 
     /**
-     * {@code POST /datawarehouses/{id}/upgrade} (ADR 0100, addendum) : 202, la montée de majeure PostgreSQL est lancée ; 400 si ce
-     * n'est pas une PostgreSQL gérée, 403 sans {@code /datawarehouse/edit}, 404, 409 {@code DATAWAREHOUSE_UPGRADE_REFUSED}, 501
-     * coupée. Sans corps ; la cible est celle que la plateforme déploie.
+     * {@code POST /datawarehouses/{id}/upgrade} (ADR 0100, addendum): 202, the PostgreSQL major upgrade is
+     * started; 400 if it is not a managed PostgreSQL, 403 without {@code /datawarehouse/edit}, 404, 409
+     * {@code DATAWAREHOUSE_UPGRADE_REFUSED}, 501 when cut off. No body; the target is the one the platform deploys.
      */
     public Mono<ServerResponse> upgradeDataWarehouse(ServerRequest request) {
         String dataWarehouseId = request.pathVariable("datawarehouse_id");
@@ -221,7 +223,7 @@ public class DataWarehouseHandler {
                                                 .map(JsonUtils::toJsonPatch)
                                                 .flatMap(p ->
                                                         this.dataWarehouseManagerInputPort.updateDataWarehouse(tenant, dataWarehouse, applyPatchToDataWarehouse(p, dataWarehouse))
-                                                                // Rattaché, détaché, changé de projet : la connexion suit.
+                                                                // Attached, detached, moved to another project: the connection follows.
                                                                 .flatMap(e -> this.managedConnections.ensure(tenant, e))
                                                                 .flatMap(e -> ServerResponse.ok()
                                                                         .contentType(DATA_DATAWAREHOUSE)
@@ -254,9 +256,9 @@ public class DataWarehouseHandler {
     }
 
     /**
-     * {@code POST /datawarehouses/{datawarehouseId}/queries} (ADR 0020 §5) : une instruction de
-     * LECTURE, une page de résultat. L'entrepôt est d'abord relu sous {@code /datawarehouse/read}
-     * (404 s'il n'existe pas) ; un corps sans {@code sql} rend 400 {@code MISSING_PARAMETER}.
+     * {@code POST /datawarehouses/{datawarehouseId}/queries} (ADR 0020 §5): a READ
+     * statement, a result page. The warehouse is first read back under {@code /datawarehouse/read}
+     * (404 if it does not exist); a body without {@code sql} returns 400 {@code MISSING_PARAMETER}.
      */
     public Mono<ServerResponse> queryDataWarehouse(ServerRequest request) {
         String dataWarehouseId = request.pathVariable("datawarehouse_id");

@@ -1,0 +1,84 @@
+# Each flag graal.<service>.<module>.enabled=false, and what graal-api REALLY does with it.
+# Measured by FeatureFlagsContractTest (app module): one full context per flag.
+# Columns (tab-separated): flag · operation called · expected observation · note (not compared).
+#
+# Operation: - (none) | port <interface> | [A ]METHOD PATH[ | TYPE | BODY]
+#   A          under Alice's identity (administrator of tenant A, USER token), in A;
+#              without A: the platform-admin machine token, in graal-admin
+#   PATH       absolute; TYPE and BODY: the type and body of the request (multipart: part=JSON)
+#   port       the port itself, when no operation reaches it in this harness without an external
+#              system (Keycloak administration API, low-code service): the note says which one
+#
+# Observations:
+#   SECURITY BREACH: <detail>           never expected: a context starts that lets anonymous through, shows
+#                                       a project to a token without an assignment, or tenant B a realm A token
+#   501 <op> (<feature>)                the promise (rule 2) is kept; <feature> is the one the response names:
+#                                       the disabled flag, or the operationId when the contract fallback answers
+#   501 port <Port> (<feature>)         the port of the disabled module answers feature_disabled
+#   off, <op> -> <status>               off, and the operation answers this status: GAP, unless ancillary (note)
+#   off, anonymous 401                  configuration off, no operation attached: FOUNDATION flag (note)
+#   does not start                      GAP: another module requires a bean that only this flag provides
+#   spillover: <configuration>          GAP: the configuration stays, brought in by another module's scanning
+# The security checks run for EVERY context that starts, whatever the line.
+# Any difference fails the case. Fixing a gap also means updating its line here.
+#
+# Eleven EMPTY configurations (the nine ApiConfiguration, RbacSecurityConfiguration, RestApiSecurityConfig)
+# are no longer behind a flag since C7 (2026-09-28): they defined no bean, their flag
+# turned nothing off. FeatureFlagsContractTest#everyFlagCutsSomething now forbids it.
+graal.ai.domain.enabled	A GET /api/v1/llm/providers	501 A GET /api/v1/llm/providers (ai.domain)
+graal.ai.jdbc-storage.enabled	A GET /api/v1/llm/providers	501 A GET /api/v1/llm/providers (ai.jdbc-storage)
+graal.ai.rest-api.enabled	A GET /api/v1/llm/providers	501 A GET /api/v1/llm/providers (findLlmProviders)
+graal.ai.upstream.enabled	port graal.systems.ai.adapter.LlmUpstreamAdapter	501 port LlmUpstreamAdapter (ai.upstream)	note: the gateway calls upstream after the permission, the project and the budget; the harness does not set X-Graal-Project
+graal.billing.domain.enabled	GET /api/v1/invoices	501 GET /api/v1/invoices (billing.domain)
+graal.billing.jdbc-billing-storage.enabled	GET /api/v1/invoices	501 GET /api/v1/invoices (billing.jdbc-billing-storage)
+graal.billing.rest-api.enabled	GET /api/v1/invoices	501 GET /api/v1/invoices (findInvoices)
+graal.code.domain.enabled	POST /api/v1/code?download&source=c7&destination=c7	501 POST /api/v1/code?download&source=c7&destination=c7 (code.domain)
+graal.code.etl-interpreter.enabled	POST /api/v1/code?download&source=etl&destination=python | multipart/form-data | filename={"nodes":[]}	501 POST /api/v1/code?download&source=etl&destination=python (code.etl-interpreter)
+graal.code.rest-api.enabled	POST /api/v1/code?download&source=c7&destination=c7	501 POST /api/v1/code?download&source=c7&destination=c7 (downloadCode)
+graal.firewall.common-rest-api.enabled	GET /api/v1/firewall/rules	501 GET /api/v1/firewall/rules (findFirewallRules)
+graal.firewall.domain.enabled	GET /api/v1/firewall/rules	501 GET /api/v1/firewall/rules (firewall.domain)
+graal.firewall.jdbc-firewall-storage.enabled	GET /api/v1/firewall/rules	501 GET /api/v1/firewall/rules (firewall.jdbc-firewall-storage)
+graal.firewall.rest-api.enabled	GET /api/v1/firewall/rules	501 GET /api/v1/firewall/rules (findFirewallRules)
+graal.iam.domain.enabled	GET /api/v1/groups	501 GET /api/v1/groups (iam.domain)
+graal.iam.jdbc-iam-storage.enabled	GET /api/v1/groups	501 GET /api/v1/groups (iam.jdbc-iam-storage)
+graal.iam.keycloak-adapter.enabled	GET /api/v1/auditlogs	501 GET /api/v1/auditlogs (iam.keycloak-adapter)
+graal.iam.rest-api.enabled	GET /api/v1/groups	501 GET /api/v1/groups (findGroups)
+graal.iam.scim.enabled	A GET /api/v1/scim/configuration	501 A GET /api/v1/scim/configuration (getScimConfiguration)	note: ADR 0121 (2026-11-16); off, the contract fallback answers 501 to the administration as well as to the public SCIM server /scim/v2/{tenantId}/…
+graal.meta.domain.enabled	GET /api/v1/layers	501 GET /api/v1/layers (meta.domain)
+graal.meta.jdbc-meta-storage.enabled	GET /api/v1/layers	501 GET /api/v1/layers (meta.jdbc-meta-storage)
+graal.meta.rest-api.enabled	GET /api/v1/layers	501 GET /api/v1/layers (findLayers)
+graal.notification.domain.enabled	A GET /api/v1/notifications	501 A GET /api/v1/notifications (notification.domain)	note: GET /notifications only accepts a USER token (400 G_UNAUTHORIZED with the machine token)
+graal.notification.jdbc-notification-registry.enabled	GET /api/v1/verifications?value=a@graal.test&type=mail&code=000000	501 GET /api/v1/verifications?value=a@graal.test&type=mail&code=000000 (notification.jdbc-notification-registry)
+graal.notification.rest-api.enabled	GET /api/v1/notifications	501 GET /api/v1/notifications (findNotifications)
+graal.notification.simple-mail-provider.enabled	POST /api/v1/messages | multipart/form-data | message={"from":"c7@graal.test","to":"mail:a@graal.test","subject":"c7","body":"c7","vars":{}}	501 POST /api/v1/messages (notification.simple-mail-provider)
+graal.notification.teams-webhook-provider.enabled	POST /api/v1/messages | multipart/form-data | message={"from":"c7@graal.test","to":"teams:internal","subject":"c7","body":"c7","vars":{}}	501 POST /api/v1/messages (notification.teams-webhook-provider)	note: “teams:internal” (the configured webhook); a URL as destination breaks the protocol:address split of MessageManager (split(":")), 400 UNKNOWN — found at C7, not fixed
+graal.notification.websocket.enabled	GET /push	501 GET /push (notification.websocket)
+graal.shared.kubernetes-core.enabled	GET /api/v1/infrastructures/c7-infra/capacity	501 GET /api/v1/infrastructures/c7-infra/capacity (shared.kubernetes-core)	note: in cascade, baremetal-k8s and kubernetes-scheduler are cut off with it
+graal.shared.public-ips.enabled	GET /api/v1/infrastructures/c7-infra/public-ips	501 GET /api/v1/infrastructures/c7-infra/public-ips (shared.public-ips)
+graal.shared.vault-adapter.enabled	GET /api/v1/secrets	501 GET /api/v1/secrets (shared.vault-adapter)
+graal.support.domain.enabled	GET /api/v1/tickets	501 GET /api/v1/tickets (support.domain)
+graal.support.jdbc-support-registry.enabled	GET /api/v1/tickets	501 GET /api/v1/tickets (support.jdbc-support-registry)
+graal.support.rest-api.enabled	GET /api/v1/tickets	501 GET /api/v1/tickets (findTickets)
+graal.system.admin-rest-api.enabled	POST /api/v1/actions	501 POST /api/v1/actions (executeAction)
+graal.system.api-docs.enabled	GET /api/v1/docs/openapi.json	501 GET /api/v1/docs/openapi.json (getApiDocumentationContract)	note: ENABLED by default since decision D3 (2026-10-27); three operations in the contract (tag documentation), when cut off the contract fallback answers
+graal.system.baremetal-k8s.enabled	GET /api/v1/infrastructures/c7-infra/capacity	501 GET /api/v1/infrastructures/c7-infra/capacity (system.baremetal-k8s)
+graal.system.common-rest-api.enabled	GET /api/v1/jobs	501 GET /api/v1/jobs (findJobs)
+graal.system.data-rest-api.enabled	GET /api/v1/data	501 GET /api/v1/data (getTenantDataFiles)	note: /data and /data?download added to the contract at C7; before that, when cut off, these routes answered 404
+graal.system.domain.enabled	GET /api/v1/jobs	501 GET /api/v1/jobs (system.domain)
+graal.system.jdbc-job-storage.enabled	GET /api/v1/jobs	501 GET /api/v1/jobs (system.jdbc-job-storage)
+graal.system.jdbc-secret-storage.enabled	GET /api/v1/secrets	501 GET /api/v1/secrets (system.jdbc-secret-storage)
+graal.system.jdbc-timeline.enabled	A GET /api/v1/activities?resource_id=c7-project-a&resource_type=project	501 A GET /api/v1/activities?resource_id=c7-project-a&resource_type=project (system.jdbc-timeline)	note: since feat/social (2026-10-06) the timeline has a router; when cut off, its storage answers 501 through the port. Writing an activity remains a side effect whose error the domain ignores: A PATCH /projects/{id} still returns 200
+graal.system.kubernetes-scheduler.enabled	POST /api/v1/actions | application/vnd.graal.systems.v1.action+json | {"type":"force-update-status","metadata":{"tenant":"c7-tenant-a"}}	501 POST /api/v1/actions (system.kubernetes-scheduler)
+graal.system.mlflow-proxy.enabled	GET /mlflow/graal-admin/c7-project-admin/api/2.0/mlflow/experiments/search	501 GET /mlflow/graal-admin/c7-project-admin/api/2.0/mlflow/experiments/search (system.mlflow-proxy)	note: route OUTSIDE the contract (DisabledRoutes), like /push and /docs; when mounted, the proxy also answers 501 (mlflow) as long as graal.mlflow.url is empty
+graal.system.workspace-proxy.enabled	GET /api/w/c13-ws/	501 GET /api/w/c13-ws/ (system.workspace-proxy)	note: route OUTSIDE the contract (DisabledRoutes), like /mlflow; when mounted, it answers 401 without a session cookie (ADR 0028)
+graal.system.remote-code.enabled	port graal.systems.system.adapter.CodeVerifierAdapter	501 port CodeVerifierAdapter (system.remote-code)	note: the only caller is the creation of a low-code run (JobManager), which requires the Kubernetes enrichers and the low-code service
+graal.system.rest-api.enabled	GET /api/v1/jobs	501 GET /api/v1/jobs (findJobs)
+graal.system.s3-data-blob-storage.enabled	GET /api/v1/data	501 GET /api/v1/data (system.s3-data-blob-storage)
+graal.system.s3-library-blob-storage.enabled	GET /api/v1/libraries	501 GET /api/v1/libraries (system.s3-library-blob-storage)
+graal.system.s3-model-blob-storage.enabled	port graal.systems.system.adapter.ModelBlobStorageAdapter	501 port ModelBlobStorageAdapter (system.s3-model-blob-storage)	note: S3 storage of the old in-house registry, which no route reaches anymore since ADR 0042 (the model registry is MLflow's, /models included); to be removed with its flag
+graal.system.s3-project-blob-storage.enabled	GET /api/v1/projects/c7-project-admin/banner	501 GET /api/v1/projects/c7-project-admin/banner (system.s3-project-blob-storage)
+graal.tenant.domain.enabled	GET /api/v1/tenants	501 GET /api/v1/tenants (tenant.domain)
+graal.tenant.jdbc-tenant-registry.enabled	GET /api/v1/tenants	501 GET /api/v1/tenants (tenant.jdbc-tenant-registry)
+graal.tenant.keycloak-identity-adapter.enabled	POST /api/v1/tenants | application/vnd.graal.systems.v1.tenant+json | {"id":"c7-new","name":"New C7","realm":"c7-new","type":"standard","sku":"free","email":"n@graal.test","description":"c7"}	501 POST /api/v1/tenants (tenant.keycloak-identity-adapter)
+graal.tenant.kubernetes-platform-adapter.enabled	port graal.systems.tenant.adapter.TenantPlatformAdapter	501 port TenantPlatformAdapter (tenant.kubernetes-platform-adapter)	note: the only caller is the creation of a tenant, AFTER the Keycloak realm (admin API absent from the harness)
+graal.tenant.rest-api.enabled	GET /api/v1/tenants	501 GET /api/v1/tenants (findTenants)

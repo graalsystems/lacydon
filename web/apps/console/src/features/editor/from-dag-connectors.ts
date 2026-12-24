@@ -5,13 +5,13 @@ import type { NodeParams, NodeTypeId } from './node-types';
 import { formatChecks } from './quality';
 
 /**
- * L'inverse de `connectors.ts` (lot L07) : une tâche de connecteur ou de contrôles qualité du
- * moteur → la boîte du canevas et ses paramètres TEXTE, dans la syntaxe que relit `toDag`.
- * `toDag(fromDag(dag))` rend le même DAG (`from-dag.test.ts`, fixture `connecteurs.dag.json`).
+ * The inverse of `connectors.ts` (lot L07): a connector or quality check task of the
+ * engine → the canvas box and its TEXT parameters, in the syntax `toDag` reads back.
+ * `toDag(fromDag(dag))` renders the same DAG (`from-dag.test.ts`, fixture `connectors.dag.json`).
  *
- * `undefined` = cette tâche n'est pas un connecteur L07 : `from-dag.ts` garde la main (S3, local,
- * filtre, jointure…). Un champ secret qui n'est pas une référence `${secret:<id>}` arrête l'import
- * en nommant le CHAMP (`literalCredentials`), jamais la valeur.
+ * `undefined` = this task is not an L07 connector: `from-dag.ts` keeps control (S3, local,
+ * filter, join…). A secret field that is not a `${secret:<id>}` reference stops the import
+ * naming the FIELD (`literalCredentials`), never the value.
  */
 type Json = Record<string, unknown>;
 type Imported = { node: NodeTypeId; params: NodeParams };
@@ -81,13 +81,13 @@ function hdfsParams(connector: Json): NodeParams {
   };
 }
 
-/** Objet d'un fichier distant → `path`, `format`, `encoding`, `lines`. */
+/** Object of a remote file → `path`, `format`, `encoding`, `lines`. */
 function remoteFile(taskId: string, object: Json, read: boolean): NodeParams {
   const format = text(object['type']);
   const formats = read ? ['csv', 'parquet', 'json', 'sas7bdat'] : ['csv', 'parquet', 'json'];
   if (!formats.includes(format))
     throw new DagImportError(taskId, 'unsupportedTask', `${read ? 'read' : 'write'} ${format}`);
-  // Un CSV relu doit être celui que `toDag` écrit (en-tête) ; sinon il serait réécrit autrement.
+  // A CSV read back must be the one `toDag` writes (header); otherwise it would be rewritten differently.
   if (format === 'csv' && object['header'] !== true) throw new DagImportError(taskId, 'badParams', 'header');
   return {
     path: text(object['path']),
@@ -134,7 +134,7 @@ function icebergParams(params: Json): NodeParams {
 }
 
 export function connectorNodeOf(taskId: string, type: string, params: Json): Imported | undefined {
-  // ADR 0120 : un magasin géré (neo4j, qdrant, milvus, opensearch) — connexion du projet, forme fermée.
+  // ADR 0120: a managed store (neo4j, qdrant, milvus, opensearch) — project connection, closed form.
   const datastore = datastoreNodeOf(taskId, type, params);
   if (datastore) return datastore;
   const connector = asRecord(params['connector']);
@@ -169,7 +169,7 @@ export function connectorNodeOf(taskId: string, type: string, params: Json): Imp
             slot: text(options['slot']),
             publication: text(options['publication']),
             create: flag(options['create'], true),
-            // Les colonnes du changement sont ajoutées par le moteur, pas déclarées.
+            // The change columns are added by the engine, not declared.
             structure: structureOf(
               params,
               CDC_COLUMNS.map((item) => item.name),
@@ -236,7 +236,7 @@ export function connectorNodeOf(taskId: string, type: string, params: Json): Imp
   return undefined;
 }
 
-/** Fichier S3 ou local en JSON ou SAS : la boîte et ses paramètres propres (le chemin vient de `from-dag.ts`). */
+/** S3 or local file in JSON or SAS: the box and its own parameters (the path comes from `from-dag.ts`). */
 export function fileFormatNodeOf(
   type: string,
   object: Json,
@@ -251,7 +251,7 @@ export function fileFormatNodeOf(
   return undefined;
 }
 
-// ── Magasins gérés non SQL (ADR 0120) ─────────────────────────────────────────
+// ── Managed non-SQL stores (ADR 0120) ─────────────────────────────────────────
 
 const DATASTORE_BOXES: Record<string, { read: NodeTypeId; write: NodeTypeId }> = {
   neo4j: { read: 'readNeo4j', write: 'writeNeo4j' },
@@ -264,8 +264,8 @@ const joined = (value: unknown) =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').join(', ') : '';
 
 /**
- * Une tâche de magasin géré → sa boîte, dans la syntaxe que relit `toDag` (`connectors.ts#datastoreTask`). Les
- * défauts du moteur que `toDag` n'émet pas (`database: 'neo4j'`, `id_column: 'id'`…) reviennent en clair.
+ * A managed store task → its box, in the syntax `toDag` reads back (`connectors.ts#datastoreTask`). The
+ * engine defaults that `toDag` does not emit (`database: 'neo4j'`, `id_column: 'id'`…) come back spelled out.
  */
 function datastoreNodeOf(taskId: string, type: string, params: Json): Imported | undefined {
   const engine = text(params['type']);

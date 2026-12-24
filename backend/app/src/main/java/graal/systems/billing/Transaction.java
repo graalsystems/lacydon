@@ -46,11 +46,11 @@ public class Transaction implements Serializable, Persistable<String> {
     private String paymentMethodId;
     private String infos;
     /**
-     * La référence à porter en libellé du virement (le numéro de facture), ou la référence du mandat
-     * pour un prélèvement SEPA, avec le fournisseur manuel (L01, 2026-10-10).
+     * The reference to put in the bank transfer label (the invoice number), or the mandate reference
+     * for a SEPA direct debit, with the manual provider (L01, 2026-10-10).
      */
     private String paymentReference;
-    /** Le locataire de la transaction (lectures qui traversent les locataires : fichier SEPA). */
+    /** The tenant of the transaction (reads that cross tenants: SEPA file). */
     private String tenantId;
     private String initiator;
 

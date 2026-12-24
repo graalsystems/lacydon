@@ -18,16 +18,17 @@ import java.net.URI;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le nom d'une base de la couche {@code lineage} est celui d'OpenLineage ({@code postgres://hôte:5432}) : la console
- * l'encode dans un segment. Mesuré en prod le 2026-11-08 : {@code GET /api/v1/layers/lineage/databases/postgres%3A%2F%2F…}
- * → 400 sans corps (pare-feu de Spring Security 7), avant l'authentification. Dans le VRAI {@code graal-api} :
- * le catalogue admet le {@code /} encodé, le reste de l'API non, et le point encodé reste refusé partout.
+ * The name of a database of the {@code lineage} layer is that of OpenLineage ({@code postgres://host:5432}):
+ * the console encodes it into one segment. Measured in prod on 2026-11-08: {@code GET
+ * /api/v1/layers/lineage/databases/postgres%3A%2F%2F…} → 400 without a body (Spring Security 7 firewall),
+ * before authentication. In the REAL {@code graal-api}: the catalog admits the encoded {@code /}, the rest of
+ * the API does not, and the encoded dot remains refused everywhere.
  */
 class CatalogEncodedNamesContextTest extends FullContextTest {
 
     static final String LINEAGE_DB = "/api/v1/layers/lineage/databases/postgres%3A%2F%2Fdw-4c69.graal-c360.svc%3A5432";
 
-    /** Le chemin part TEL QUEL (encodé), comme d'un vrai client : un gabarit d'URI le ré-encoderait (%2F → %252F). */
+    /** The path is sent AS IS (encoded), as from a real client: a URI template would re-encode it (%2F → %252F). */
     private URI url(String path) {
         return URI.create("http://localhost:" + this.context.getEnvironment().getProperty("local.server.port") + path);
     }
@@ -38,7 +39,7 @@ class CatalogEncodedNamesContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("catalogue, anonyme : 401 (la chaîne est atteinte), pas le 400 du pare-feu")
+    @DisplayName("catalog, anonymous: 401 (the chain is reached), not the firewall's 400")
     void anonymousReachesTheChain() {
         this.client.get().uri(url(LINEAGE_DB)).header("X-Tenant", FullContext.TENANT_A).exchange()
                 .expectStatus().isUnauthorized();
@@ -47,21 +48,21 @@ class CatalogEncodedNamesContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("catalogue, membre : le handler répond (ni 400 du pare-feu, ni 5xx)")
+    @DisplayName("catalog, member: the handler answers (neither a firewall 400, nor 5xx)")
     void aMemberReachesTheHandler() {
         String carole = FullContext.userToken(FullContext.REALM_A, "sub-c");
         int status = this.client.get().uri(url(LINEAGE_DB)).header("X-Tenant", FullContext.TENANT_A)
                 .header("Authorization", "Bearer " + carole)
                 .header("Accept", "application/vnd.graal.systems.v1.database+json")
                 .exchange().returnResult(Void.class).getStatus().value();
-        assertThat(status).as("statut du handler").isNotEqualTo(400).isLessThan(500);
+        assertThat(status).as("handler status").isNotEqualTo(400).isLessThan(500);
     }
 
     @Test
-    @DisplayName("hors catalogue, ou point encodé : toujours refusé par le pare-feu (400)")
+    @DisplayName("outside the catalog, or encoded dot: still refused by the firewall (400)")
     void elsewhereTheFirewallStaysStrict() {
-        for (String path : new String[]{"/api/v1/projects/a%2Fb", "/mlflow/c7-locataire-a/p/api/2.0/mlflow/..%2F..%2Fx",
-                "/iceberg/c7-locataire-a/v1/namespaces%2F..", "/api/v1/layers/lineage/databases/%2e%2e"}) {
+        for (String path : new String[]{"/api/v1/projects/a%2Fb", "/mlflow/c7-tenant-a/p/api/2.0/mlflow/..%2F..%2Fx",
+                "/iceberg/c7-tenant-a/v1/namespaces%2F..", "/api/v1/layers/lineage/databases/%2e%2e"}) {
             int status = this.client.get().uri(url(path)).header("X-Tenant", FullContext.TENANT_A).exchange()
                     .returnResult(Void.class).getStatus().value();
             assertThat(status).as(path).isEqualTo(400);

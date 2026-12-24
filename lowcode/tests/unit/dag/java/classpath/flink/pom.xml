@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!--
-  Classpath d'EXÉCUTION du code flink généré, pour tests/unit/dag/test_prep_execution.py
-  (Flink 1.17.0, la version du pom.xml généré pour Flink). Ce n'est pas une dépendance du moteur :
+  RUNTIME classpath of the generated flink code, for tests/unit/dag/test_prep_execution.py
+  (Flink 1.17.0, the version of the pom.xml generated for Flink). It is not a dependency of the engine:
 
     mvn -q -f tests/unit/dag/java/classpath/flink/pom.xml dependency:build-classpath \
         -Dmdep.outputFile=$PWD/.flink-classpath.txt

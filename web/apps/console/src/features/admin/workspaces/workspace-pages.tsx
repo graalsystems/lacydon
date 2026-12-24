@@ -97,8 +97,8 @@ const ICONS: Record<WorkspaceType, LucideIcon> = {
 };
 
 /**
- * Types sans dossier de travail : le dépôt de fichiers y répond 400 (`WORKSPACE_INVALID`), l'onglet
- * « Fichiers » n'est pas proposé.
+ * Types without a working folder: uploading files answers 400 there (`WORKSPACE_INVALID`), the
+ * "Files" tab is not offered.
  */
 const WITHOUT_FILES: readonly string[] = ['grafana', 'superset', 'metabase'];
 
@@ -127,10 +127,10 @@ function TypeLabel({ type }: { type: string | undefined }) {
 }
 
 /**
- * « Ouvrir » : un onglet SORTANT vers l'hôte de l'espace (ADR 0028), jamais un iframe.
- * L'onglet est ouvert au clic (sinon le bloqueur de fenêtres le refuse après l'attente), puis dirigé
- * vers l'espace une fois la session posée ; un refus (droit, 501) ferme l'onglet et le dit. Tant que
- * l'espace ne tourne pas, un bouton inerte dit pourquoi (démarrage à froid : « 40 s »).
+ * "Open": an OUTBOUND tab to the workspace's host (ADR 0028), never an iframe.
+ * The tab is opened on click (otherwise the pop-up blocker rejects it after the wait), then directed
+ * to the workspace once the session is set; a refusal (permission, 501) closes the tab and says so. As long as
+ * the workspace is not running, an inert button says why (cold start: "40 s").
  */
 export function OpenWorkspace({
   workspace,
@@ -185,12 +185,12 @@ export function OpenWorkspace({
 }
 
 /**
- * « Démarrer » / « Arrêter » (#55, dette 58) : `POST /workspaces/{id}/start|stop`, 202 sans corps.
- * Le retour d'état vient de la RELECTURE : l'espace est relu (et, tant qu'il démarre, toutes les
- * 2 s — `workspaceQuery`), le badge de statut suit. Droit : `/workspace/edit` sur l'espace (le
- * backend accepte aussi `/project/edit` sur son projet) ; sans lui, le bouton est grisé et dit
- * pourquoi. Un refus (403), un espace disparu (404), une infrastructure introuvable (400) ou une
- * fonction coupée (501) sont dits en toast, traduits.
+ * "Start" / "Stop" (#55, debt 58): `POST /workspaces/{id}/start|stop`, 202 without a body.
+ * The status feedback comes from RE-READING: the workspace is read again (and, while it is starting, every
+ * 2 s — `workspaceQuery`), the status badge follows. Permission: `/workspace/edit` on the workspace (the
+ * backend also accepts `/project/edit` on its project); without it, the button is greyed out and says
+ * why. A refusal (403), a vanished workspace (404), an infrastructure not found (400) or a switched-off
+ * feature (501) are reported in a toast, translated.
  */
 export function WorkspacePower({
   tenantId,
@@ -220,8 +220,8 @@ export function WorkspacePower({
     },
     onError: (error) => {
       const kind = classifyError(error);
-      // F8.12 : démarrer au-delà de runs.cpu.max / runs.memory.max (ou job.*) → 400 QUOTA_EXCEEDED,
-      // dit avec la clé du quota, le plafond, l'usage et la demande — pas un « erreur » générique.
+      // F8.12: starting beyond runs.cpu.max / runs.memory.max (or job.*) → 400 QUOTA_EXCEEDED,
+      // reported with the quota key, the cap, the usage and the request — not a generic "error".
       const quota = parseQuotaExceeded(error);
       toast.error(up ? t('admin.workspaces.power.stopFailed') : t('admin.workspaces.power.startFailed'), {
         description: quota
@@ -250,7 +250,7 @@ export function WorkspacePower({
   );
 }
 
-/** Le projet de rattachement : un lien vers sa vue d'ensemble, son nom s'il est connu. */
+/** The owning project: a link to its overview, its name if known. */
 function ProjectLink({ tenantId, projectId }: { tenantId: string; projectId: string | undefined }) {
   const { t } = useTranslation();
   return (
@@ -264,17 +264,17 @@ function ProjectLink({ tenantId, projectId }: { tenantId: string; projectId: str
 }
 
 /**
- * Espaces de travail (porting README #84 ; revue C13). Sans `kind` : tous, avec un filtre par type ;
- * avec `kind` (entrées Jupyter, VS Code, RStudio de la navigation) : ceux de ce type. Un espace qui
- * démarre est relu toutes les 2 s (`workspacesQuery`).
+ * Workspaces (porting README #84; review C13). Without `kind`: all of them, with a filter by type;
+ * with `kind` (Jupyter, VS Code, RStudio navigation entries): those of that type. A workspace that
+ * is starting is read again every 2 s (`workspacesQuery`).
  */
 export function WorkspacesPage({ tenantId, kind }: { tenantId: string; kind?: WorkspaceKind }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const workspaces = useQuery(workspacesQuery(tenantId));
   const now = new Date();
-  // Filtre par type EN MÉMOIRE (le contrat n'en a pas) : le total suit, sinon une liste vide de ce
-  // type s'afficherait « aucun résultat » au lieu de l'état vide.
+  // Filter by type IN MEMORY (the contract has none): the total follows, otherwise an empty list of that
+  // type would show "no results" instead of the empty state.
   const ofKind = kind ? workspaces.data?.items.filter((workspace) => workspace.type === kind) : undefined;
   const data =
     workspaces.data && ofKind
@@ -381,7 +381,7 @@ export function WorkspacesPage({ tenantId, kind }: { tenantId: string; kind?: Wo
   );
 }
 
-/** Projets proposés au rattachement (#55) : ceux du tenant, par nom. */
+/** Projects offered as owner (#55): those of the tenant, by name. */
 function useProjectOptions(tenantId: string) {
   const projects = useQuery(projectsQuery(tenantId));
   const options = (projects.data?.items ?? [])
@@ -391,8 +391,8 @@ function useProjectOptions(tenantId: string) {
 }
 
 /**
- * Sélecteurs du formulaire : types d'instance (« 4 vCPU · 8Gi »), infrastructures et projets du
- * tenant. Une liste de projets illisible (403) ne bloque pas la création : l'espace part sans projet.
+ * Form selectors: instance types ("4 vCPU · 8Gi"), infrastructures and projects of the
+ * tenant. An unreadable project list (403) does not block creation: the workspace is created without a project.
  */
 function useWorkspaceCatalogs(tenantId: string) {
   const instanceTypes = useQuery(instanceTypesQuery(tenantId));
@@ -418,15 +418,15 @@ function useWorkspaceCatalogs(tenantId: string) {
   };
 }
 
-/** Nouvel espace de travail (porting README #85) : le formulaire le plus court du legacy, gardé court. */
+/** New workspace (porting README #85): the shortest form of the legacy, kept short. */
 export function WorkspaceCreatePage({ tenantId, type }: { tenantId: string; type: WorkspaceType }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { catalogs, isPending, error } = useWorkspaceCatalogs(tenantId);
   const create = useMutation({
-    // F8.12 : un refus de quota (400 QUOTA_EXCEEDED) arrive au bandeau du formulaire avec sa raison
-    // traduite (clé, plafond, usage, demande), au lieu du `message` anglais du backend.
+    // F8.12: a quota refusal (400 QUOTA_EXCEEDED) reaches the form banner with its translated
+    // reason (key, cap, usage, request), instead of the backend's English `message`.
     mutationFn: (payload: WorkspaceInput) =>
       createWorkspace(payload).catch((error: unknown) => {
         throw withQuotaReason(t, error);
@@ -463,7 +463,7 @@ export function WorkspaceCreatePage({ tenantId, type }: { tenantId: string; type
   );
 }
 
-/** Déposer des fichiers dans l'espace (`POST /workspaces/{id}/files?path=`), sous un dossier choisi. */
+/** Upload files into the workspace (`POST /workspaces/{id}/files?path=`), under a chosen folder. */
 function FilesTab({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);

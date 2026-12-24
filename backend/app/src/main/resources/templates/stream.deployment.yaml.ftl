@@ -9,17 +9,17 @@
  #L%
 -->
 <#import "securitycontext.ftl" as securitycontext>
-<#-- Un flux GÉRÉ (dettes 53 et 57, KubernetesStreamSchedulerAdapter) : UN conteneur, le moteur, sur
-     l'image du dépôt (runtime-images/kafka ou runtime-images/pulsar, Harbor, tirée par digest).
-     - kafka : un nœud KRaft combiné (broker + contrôleur), sans ZooKeeper ; PLAINTEXT sur 9092, annoncé
-       sous le nom du Service ; contrôleur sur localhost:9093 (jamais hors du pod) ; données dans un
-       emptyDir. Les scripts de l'image amont traduisent les KAFKA_* en server.properties sous /tmp.
-     - pulsar : `pulsar standalone` (broker, BookKeeper, métadonnées), 6650 et 8080, annoncé sous le nom
-       du Service ; données dans un emptyDir sous /pulsar/data.
-     Ni Secret, ni ServiceAccount dédié, ni Ingress, ni ConfigMap, ni PVC ; racine en lecture seule.
-     Les labels, l'affinité et l'environnement libres du flux (metadata) ne sont PAS rendus : le label
-     `graal.systems/run-id` choisit la NetworkPolicy, et un `env` libre injectait du YAML. Une réplique,
-     `Recreate` : deux nœuds d'un même flux sur deux emptyDir seraient deux clusters. -->
+<#-- A MANAGED stream (debts 53 and 57, KubernetesStreamSchedulerAdapter): ONE container, the engine, on
+     the repository's image (runtime-images/kafka or runtime-images/pulsar, Harbor, pulled by digest).
+     - kafka: a combined KRaft node (broker + controller), without ZooKeeper; PLAINTEXT on 9092, advertised
+       under the Service name; controller on localhost:9093 (never outside the pod); data in an
+       emptyDir. The scripts of the upstream image translate the KAFKA_* into server.properties under /tmp.
+     - pulsar: `pulsar standalone` (broker, BookKeeper, metadata), 6650 and 8080, advertised under the name
+       of the Service; data in an emptyDir under /pulsar/data.
+     No Secret, no dedicated ServiceAccount, no Ingress, no ConfigMap, no PVC; read-only root.
+     The free labels, affinity and environment of the stream (metadata) are NOT rendered: the
+     `graal.systems/run-id` label picks the NetworkPolicy, and a free `env` injected YAML. One replica,
+     `Recreate`: two nodes of one stream on two emptyDirs would be two clusters. -->
 <#import "_otel-env.ftl" as otelenv>
 ---
 apiVersion: apps/v1
@@ -53,11 +53,11 @@ spec:
       serviceAccountName: ${runnerServiceAccount!"graal-runner"}
       automountServiceAccountToken: false
       enableServiceLinks: false
-      <#-- Le moteur s'appelle LUI-MÊME par son adresse annoncée (Pulsar standalone crée `public/default`
-           par son admin HTTP sur <service>:8080). Dans graal-run, la connexion d'un pod à son propre Service
-           est refusée (« Operation not permitted », dev, 2026-10-20) : le namespace n'était jamais créé et
-           le flux restait `starting`. Dans le pod, le nom annoncé se résout donc en local ; les clients,
-           eux, résolvent le Service par le DNS. -->
+      <#-- The engine calls ITSELF through its advertised address (Pulsar standalone creates `public/default`
+           through its HTTP admin on <service>:8080). In graal-run, a pod's connection to its own Service
+           is refused ("Operation not permitted", dev, 2026-10-20): the namespace was never created and
+           the stream stayed `starting`. Inside the pod, the advertised name therefore resolves locally; the
+           clients resolve the Service through DNS. -->
       hostAliases:
         - ip: "127.0.0.1"
           hostnames:
@@ -79,8 +79,8 @@ spec:
           imagePullPolicy: IfNotPresent
           <@indent count=10><@securitycontext.containerSecurityContext readOnlyRootFilesystem=true/></@indent>
 <#if engine == 'pulsar'>
-          <#-- L'ENTRYPOINT de l'image (tini) reste ; `args` remplace son CMD, graal-pulsar-start, qui
-               transmet les arguments à `pulsar standalone`. -->
+          <#-- The image ENTRYPOINT (tini) stays; `args` replaces its CMD, graal-pulsar-start, which
+               passes the arguments to `pulsar standalone`. -->
           args:
             - /usr/local/bin/graal-pulsar-start
             - --advertised-address
@@ -136,7 +136,7 @@ spec:
             - name: kafka
               containerPort: ${ports[0]?c}
               protocol: TCP
-          <#-- Le broker n'ouvre 9092 qu'une fois le quorum KRaft formé et le stockage chargé. -->
+          <#-- The broker only opens 9092 once the KRaft quorum is formed and the storage loaded. -->
           readinessProbe:
             tcpSocket:
               port: ${ports[0]?c}
@@ -156,8 +156,8 @@ spec:
             - name: http
               containerPort: ${ports[1]?c}
               protocol: TCP
-          <#-- Prêt = le namespace public/default existe (l'API admin répond avant sa création),
-               même critère que runtime-images/pulsar/smoke.sh. -->
+          <#-- Ready = the public/default namespace exists (the admin API answers before it is created),
+               same criterion as runtime-images/pulsar/smoke.sh. -->
           readinessProbe:
             exec:
               command: ["curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:${ports[1]?c}/admin/v2/namespaces/public/default"]

@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Lot L1 (ADR 0083 §1, 2026-10-21) : l'allowlist d'images PAR LOCATAIRE et l'identifiant de registre. */
+/** Lot L1 (ADR 0083 §1, 2026-10-21): the PER-TENANT image allowlist and the registry credential. */
 class TenantImagesTest {
 
     private static final String PUBLIC = "registry.example.com/graal-runtime/";
@@ -47,7 +47,7 @@ class TenantImagesTest {
     }
 
     @Test
-    @DisplayName("DP-1 : sans projet public configuré (défaut), aucune image n'est « publique » ; la liste du locataire s'applique à toutes")
+    @DisplayName("DP-1: without a configured public project (default), no image is “public”; the tenant's list applies to all")
     void withoutPublicPrefixNothingIsPublic() {
         assertThat(TenantImages.PUBLIC_DEFAULT).isEmpty();
         assertThat(TenantImages.isPublic(PUBLIC + "python:3.11", TenantImages.PUBLIC_DEFAULT)).isFalse();
@@ -59,30 +59,30 @@ class TenantImagesTest {
     }
 
     @Test
-    @DisplayName("liste du tenant déclarée : une image hors liste, 400 IMAGE_NOT_ALLOWED_FOR_TENANT ; le projet public passe toujours")
+    @DisplayName("declared tenant list: an image outside the list, 400 IMAGE_NOT_ALLOWED_FOR_TENANT; the public project always passes")
     void tenantListBindsTheImage() {
-        Tenant t = tenant("registry.example.com/client360/", "registre");
+        Tenant t = tenant("registry.example.com/client360/", "registry");
         TenantImages.check(job(CLIENT), t, PUBLIC);
         TenantImages.check(job(PUBLIC + "python:3.11"), t, PUBLIC);
-        assertThatThrownBy(() -> TenantImages.check(job("registry.example.com/autre-client/x:1"), t, PUBLIC))
+        assertThatThrownBy(() -> TenantImages.check(job("registry.example.com/other-client/x:1"), t, PUBLIC))
                 .isInstanceOfSatisfying(InternalException.class, e -> assertThat(e.getError().getCode()).isEqualTo("IMAGE_NOT_ALLOWED_FOR_TENANT"));
     }
 
     @Test
-    @DisplayName("sans liste : comportement d'avant (l'allowlist globale seule), mais AUCUN identifiant remis")
+    @DisplayName("without a list: previous behavior (the global allowlist alone), but NO credential handed out")
     void noListMeansNoCredential() {
-        Tenant t = tenant(null, "registre");
+        Tenant t = tenant(null, "registry");
         TenantImages.check(job(CLIENT), t, PUBLIC);
         assertThat(TenantImages.needingCredentials(job(CLIENT), null, t, PUBLIC)).isEmpty();
     }
 
     @Test
-    @DisplayName("l'identifiant n'est remis qu'à une image privée que la liste autorise ; jamais pour le projet public")
+    @DisplayName("the credential is only handed to a private image that the list authorizes; never for the public project")
     void credentialOnlyForAllowedPrivateImages() {
-        Tenant t = tenant("registry.example.com/client360/", "registre");
+        Tenant t = tenant("registry.example.com/client360/", "registry");
         assertThat(TenantImages.needingCredentials(job(CLIENT), null, t, PUBLIC)).containsExactly(CLIENT);
         assertThat(TenantImages.needingCredentials(job(PUBLIC + "python:3.11"), null, t, PUBLIC)).isEmpty();
-        assertThat(TenantImages.registrySecretId(t)).isEqualTo("registre");
+        assertThat(TenantImages.registrySecretId(t)).isEqualTo("registry");
         assertThat(TenantImages.registrySecretId(tenant(null, null))).isNull();
         assertThat(TenantImages.registryOf(CLIENT)).isEqualTo("registry.example.com");
     }

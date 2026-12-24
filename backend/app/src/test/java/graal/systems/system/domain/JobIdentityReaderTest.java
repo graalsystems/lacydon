@@ -28,9 +28,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * L'identité d'un job reçoit Job Reader sur CE job à sa création : ses runs rappellent l'API sous
- * cette identité (unseal.properties), et getFile exige /job/read. Sans ce droit, un job créé par
- * agent-mcp lançait des runs qui recevaient 400 (mesuré le 2026-09-30).
+ * A job's identity receives Job Reader on THIS job at its creation: its runs call the API back under
+ * this identity (unseal.properties), and getFile requires /job/read. Without this permission, a job created by
+ * agent-mcp launched runs that received 400 (measured on 2026-09-30).
  */
 class JobIdentityReaderTest {
 
@@ -57,33 +57,33 @@ class JobIdentityReaderTest {
     }
 
     @Test
-    @DisplayName("job créé par un jeton CLIENT (agent) : job-owner au propriétaire ET Job Reader à l'identité")
+    @DisplayName("job created by a CLIENT token (agent): job-owner to the owner AND Job Reader to the identity")
     void clientCreatedJobGrantsJobReaderToItsIdentity() {
         InternalAuthentication agent = new InternalAuthentication("energie-demo", AuthenticationType.CLIENT, null, "agent-1", List.of(), false, null);
-        Job job = job("identite-1");
+        Job job = job("identity-1");
 
         StepVerifier.create(this.manager.assignAfterCreation(this.tenant, agent, job, job)).expectNext(job).verifyComplete();
 
         verify(this.rbac).assign(this.tenant, CommonRoles.JOB_OWNER, "client", "agent-1", CommonActions.JOB, "job-1");
-        verify(this.rbac).assign(this.tenant, CommonRoles.JOB_READER, "client", "identite-1", CommonActions.JOB, "job-1");
+        verify(this.rbac).assign(this.tenant, CommonRoles.JOB_READER, "client", "identity-1", CommonActions.JOB, "job-1");
     }
 
     @Test
-    @DisplayName("job créé par un utilisateur : l'identité reçoit aussi Job Reader")
+    @DisplayName("job created by a user: the identity also receives Job Reader")
     void userCreatedJobGrantsJobReaderToItsIdentity() {
         User claire = new User();
         claire.setId("claire");
         InternalAuthentication user = new InternalAuthentication("energie-demo", AuthenticationType.USER, claire, "claire", List.of(), false, null);
-        Job job = job("identite-1");
+        Job job = job("identity-1");
 
         StepVerifier.create(this.manager.assignAfterCreation(this.tenant, user, job, job)).expectNext(job).verifyComplete();
 
         verify(this.rbac).assignForCurrentUser(this.tenant, CommonRoles.JOB_OWNER, CommonActions.JOB, "job-1");
-        verify(this.rbac).assign(this.tenant, CommonRoles.JOB_READER, "client", "identite-1", CommonActions.JOB, "job-1");
+        verify(this.rbac).assign(this.tenant, CommonRoles.JOB_READER, "client", "identity-1", CommonActions.JOB, "job-1");
     }
 
     @Test
-    @DisplayName("job sans identité : aucun Job Reader posé")
+    @DisplayName("job without an identity: no Job Reader assigned")
     void jobWithoutIdentityGrantsNothingMore() {
         InternalAuthentication agent = new InternalAuthentication("energie-demo", AuthenticationType.CLIENT, null, "agent-1", List.of(), false, null);
         Job job = job(null);

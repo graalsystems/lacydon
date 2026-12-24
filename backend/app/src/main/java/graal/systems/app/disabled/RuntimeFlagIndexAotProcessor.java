@@ -26,21 +26,21 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * Au build AOT (chantier natif, ADR 0107) : calcule l'index de {@link RuntimeFlagGate} — qui fournit quoi, sous quelle
- * garde — tant que les définitions portent encore leurs métadonnées et que les classes se relisent, et l'écrit dans
- * {@value RuntimeFlagIndex#RESOURCE}. Au démarrage d'une application traitée par l'AOT (JVM ou image native), la porte
- * le lit au lieu de refaire l'analyse.
+ * At the AOT build (native workstream, ADR 0107): computes the index of {@link RuntimeFlagGate} — who provides
+ * what, under which guard — while the definitions still carry their metadata and the classes can be re-read, and
+ * writes it to {@value RuntimeFlagIndex#RESOURCE}. At the startup of an application processed by AOT (JVM or
+ * native image), the gate reads it instead of redoing the analysis.
  *
- * <p>Déclare aussi pour l'image native ce que la porte crée à l'exécution : la ressource de l'index, et un mandataire
- * JDK par port qu'un drapeau coupé peut laisser sans adaptateur (les bouchons 501 de {@link DisabledModulePorts}), et le
- * mandataire de Spring AOP qui l'enveloppe ({@link #registerStubHints}).</p>
+ * <p>Also declares for the native image what the gate creates at run time: the index resource, one JDK proxy
+ * per port that a switched-off flag can leave without an adapter (the 501 stubs of {@link DisabledModulePorts}),
+ * and the Spring AOP proxy that wraps it ({@link #registerStubHints}).</p>
  */
 public class RuntimeFlagIndexAotProcessor implements BeanFactoryInitializationAotProcessor {
 
     @Override
     public BeanFactoryInitializationAotContribution processAheadOfTime(ConfigurableListableBeanFactory beanFactory) {
-        // Seulement le contexte de l'application : le contexte enfant de gestion (port d'administration) passe aussi par
-        // l'AOT, sans porte ni drapeaux — et il réécrirait la même ressource (mesuré : « already exists »).
+        // Only the application context: the management child context (administration port) also goes through
+        // AOT, without gate or flags — and it would rewrite the same resource (measured: "already exists").
         if (beanFactory.getBeanNamesForType(RuntimeFlagGate.class, false, false).length == 0) {
             return null;
         }
@@ -70,20 +70,20 @@ public class RuntimeFlagIndexAotProcessor implements BeanFactoryInitializationAo
     }
 
     /**
-     * Les deux mandataires d'un bouchon 501 : le sien ({@link DisabledModulePorts#stub}), et celui de Spring AOP qui
-     * l'enveloppe quand un conseiller s'applique au port — un {@code @Transactional} sur une méthode du port suffit
-     * (cible = mandataire JDK, donc mandataire JDK [port, SpringProxy, Advised, DecoratingProxy]). L'AOT ne déclare
-     * ce second mandataire que pour les définitions qu'il voit ; le bouchon naît au démarrage, il ne le voit pas.
-     * Mesuré le 2026-11-07 (flags-native.sh) : {@code graal.iam.domain.enabled=false} et
-     * {@code graal.iam.jdbc-iam-storage.enabled=false}, le binaire refusait de démarrer sur
+     * The two proxies of a 501 stub: its own ({@link DisabledModulePorts#stub}), and that of Spring AOP which
+     * wraps it when an advisor applies to the port — a {@code @Transactional} on one method of the port is enough
+     * (target = JDK proxy, hence JDK proxy [port, SpringProxy, Advised, DecoratingProxy]). AOT only declares
+     * this second proxy for the definitions it sees; the stub is born at startup, it does not see it.
+     * Measured on 2026-11-07 (flags-native.sh): {@code graal.iam.domain.enabled=false} and
+     * {@code graal.iam.jdbc-iam-storage.enabled=false}, the binary refused to start on
      * {@code RoleManagerInputPort} (MissingReflectionRegistrationError).
      */
     static void registerStubHints(RuntimeHints hints, Class<?> port) {
         hints.proxies().registerJdkProxy(port);
         hints.proxies().registerJdkProxy(port, SpringProxy.class, Advised.class, DecoratingProxy.class);
         hints.reflection().registerType(port, MemberCategory.INVOKE_PUBLIC_METHODS);
-        // Les méthodes `default` du bouchon passent par un MethodHandle sur leur interface de DÉCLARATION
-        // (DisabledModulePorts#stub), qui peut être une interface mère du port.
+        // The stub's `default` methods go through a MethodHandle on their DECLARING interface
+        // (DisabledModulePorts#stub), which may be a parent interface of the port.
         for (Method method : port.getMethods()) {
             if (method.isDefault() && method.getDeclaringClass() != port) {
                 hints.reflection().registerType(method.getDeclaringClass(), MemberCategory.INVOKE_PUBLIC_METHODS);

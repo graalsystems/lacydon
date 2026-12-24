@@ -10,9 +10,9 @@ package graal.systems.system;
  */
 
 /**
- * Une page de la timeline de {@code resourceType}/{@code resourceId} ({@code GET /activities}) :
- * filtrée sur un verbe ({@code activity_type}, facultatif), {@code limit} activités au plus, après
- * {@code after} (facultatif), regroupées ou non ({@code aggregated}).
+ * A page of the timeline of {@code resourceType}/{@code resourceId} ({@code GET /activities}):
+ * filtered on a verb ({@code activity_type}, optional), {@code limit} activities at most, after
+ * {@code after} (optional), grouped or not ({@code aggregated}).
  */
 public record TimelineQuery(String resourceType, String resourceId, String verb, int limit, boolean aggregated, TimelineCursor after) {
 

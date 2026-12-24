@@ -43,20 +43,20 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Une connexion ne retourne jamais au pool dans une transaction (2026-10-15,
+ * A connection never returns to the pool inside a transaction (2026-10-15,
  * `fix/connexion-transaction-avortee`).
  *
- * <p>Symptôme mesuré sur l'exécution {@code gardes} de {@code main} (8e9a0703) :
- * {@code SecretValueRotationContextTest} et {@code BillingCreditNoteSepaContextTest} en 500, cause
- * {@code [25P02] current transaction is aborted} sur la PREMIÈRE instruction de la requête — verts seuls.
- * Le journal du pilote ({@code io.r2dbc.postgresql.QUERY} et {@code PostgresqlConnection} en DEBUG) montrait
- * 8 fois {@code Skipping begin transaction because status is OPEN} : un {@code BEGIN READ ONLY} des lectures de
- * droits ({@code AbstractRbacService#hasAnyPermissions} : {@code flatMap(hasPermission).any(r -> r)}, qui
- * annule les lectures encore en cours dès qu'un droit est trouvé), annulé pendant son ouverture, laissé
- * ouvert, et la connexion reprise par la requête suivante.</p>
+ * <p>Symptom measured on the {@code guards} run of {@code main} (8e9a0703):
+ * {@code SecretValueRotationContextTest} and {@code BillingCreditNoteSepaContextTest} in 500, cause
+ * {@code [25P02] current transaction is aborted} on the FIRST statement of the request — green on their own.
+ * The driver's log ({@code io.r2dbc.postgresql.QUERY} and {@code PostgresqlConnection} at DEBUG) showed
+ * {@code Skipping begin transaction because status is OPEN} 8 times: a {@code BEGIN READ ONLY} of the permission
+ * reads ({@code AbstractRbacService#hasAnyPermissions}: {@code flatMap(hasPermission).any(r -> r)}, which
+ * cancels the reads still in progress as soon as a permission is found), cancelled during its opening, left
+ * open, and the connection taken by the next request.</p>
  *
- * <p>Base : un conteneur {@code postgres:16-alpine}, ou la base JETABLE de {@code GRAAL_TEST_POSTGRES_URL} —
- * la convention de {@code FullContext}.</p>
+ * <p>Database: a {@code postgres:16-alpine} container, or the DISPOSABLE database of
+ * {@code GRAAL_TEST_POSTGRES_URL} — the convention of {@code FullContext}.</p>
  */
 class LeakedTransactionTest {
 
@@ -84,7 +84,7 @@ class LeakedTransactionTest {
             password = "graal";
         }
         dataSource = new DriverManagerDataSource(jdbcUrl, user, password);
-        // Sous -T1C, le port mappé peut refuser un instant après le démarrage déclaré (constaté le 2026-10-01).
+        // Under -T1C, the mapped port may refuse a moment after the declared startup (observed on 2026-10-01).
         java.sql.Connection first = null;
         for (int attempt = 1; first == null; attempt++) {
             try {
@@ -97,28 +97,28 @@ class LeakedTransactionTest {
             }
         }
         try (java.sql.Connection connection = first; Statement statement = connection.createStatement()) {
-            statement.execute("create table if not exists fuite_transaction(marque text)");
+            statement.execute("create table if not exists leak_transaction(brand text)");
         }
     }
 
     @AfterAll
-    static void fin() {
+    static void end() {
         if (postgres != null) {
             postgres.stop();
         }
     }
 
     @BeforeEach
-    void vider() throws Exception {
+    void clear() throws Exception {
         try (java.sql.Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
-            statement.execute("delete from fuite_transaction");
+            statement.execute("delete from leak_transaction");
         }
     }
 
-    private static long lignes(String marque) throws Exception {
+    private static long lines(String marker) throws Exception {
         try (java.sql.Connection connection = dataSource.getConnection();
-             java.sql.PreparedStatement statement = connection.prepareStatement("select count(*) from fuite_transaction where marque = ?")) {
-            statement.setString(1, marque);
+             java.sql.PreparedStatement statement = connection.prepareStatement("select count(*) from leak_transaction where brand = ?")) {
+            statement.setString(1, marker);
             try (java.sql.ResultSet rs = statement.executeQuery()) {
                 rs.next();
                 return rs.getLong(1);
@@ -126,14 +126,14 @@ class LeakedTransactionTest {
         }
     }
 
-    /** UNE connexion : l'emprunteur suivant reçoit forcément celle que le précédent a rendue. */
+    /** ONE connection: the next borrower necessarily receives the one the previous one returned. */
     private static ConnectionPool poolOfOne() {
         ConnectionFactory raw = ConnectionFactories.get(r2dbcUrl.replaceFirst("//", "//" + user + ":" + password + "@"));
         return new ConnectionPool(ConnectionPoolConfiguration.builder(raw)
                 .initialSize(1).maxSize(1).maxAcquireTime(Duration.ofSeconds(5)).build());
     }
 
-    /** Le pool de PRODUCTION ({@link R2dbcConfiguration#connectionFactory()}), réduit à une connexion. */
+    /** The PRODUCTION pool ({@link R2dbcConfiguration#connectionFactory()}), reduced to one connection. */
     private static ConnectionPool productionPoolOfOne() {
         R2dbcProperties properties = new R2dbcProperties();
         properties.setUrl(r2dbcUrl);
@@ -146,11 +146,11 @@ class LeakedTransactionTest {
     }
 
     /**
-     * Une fabrique dont la connexion, une fois son {@code BEGIN} exécuté et AVANT que l'ouverture ne rende la
-     * main au gestionnaire de transactions, déclenche {@code trigger} (une fois) : la fenêtre exacte où une
-     * annulation laissait la transaction ouverte.
+     * A factory whose connection, once its {@code BEGIN} is executed and BEFORE the opening hands control back
+     * to the transaction manager, fires {@code trigger} (once): the exact window where a
+     * cancellation left the transaction open.
      */
-    private static ConnectionFactory annulantPendantLeBegin(ConnectionFactory pool, Runnable trigger) {
+    private static ConnectionFactory cancellingDuringBegin(ConnectionFactory pool, Runnable trigger) {
         AtomicBoolean armed = new AtomicBoolean(true);
         return new ConnectionFactory() {
             @Override
@@ -179,67 +179,67 @@ class LeakedTransactionTest {
     }
 
     @Test
-    @DisplayName("une transaction annulée pendant son BEGIN ne passe pas à l'emprunteur suivant (racine)")
+    @DisplayName("a transaction cancelled during its BEGIN does not pass to the next borrower (root cause)")
     void aBeginCancelledInFlightLeavesNoTransaction() throws Exception {
         ConnectionPool pool = poolOfOne();
         try {
             Sinks.One<Boolean> cancel = Sinks.one();
-            ConnectionFactory factory = annulantPendantLeBegin(pool, () -> cancel.tryEmitValue(true));
-            // Le gestionnaire de PRODUCTION (R2dbcConfiguration#transactionManager).
+            ConnectionFactory factory = cancellingDuringBegin(pool, () -> cancel.tryEmitValue(true));
+            // The PRODUCTION manager (R2dbcConfiguration#transactionManager).
             ReactiveTransactionManager transactions = new R2dbcConfiguration(new R2dbcProperties()).transactionManager(factory);
             DatabaseClient client = DatabaseClient.create(factory);
 
             DefaultTransactionDefinition readOnly = new DefaultTransactionDefinition();
             readOnly.setReadOnly(true);
-            // Une lecture en transaction de lecture seule, annulée pendant l'ouverture de sa transaction
-            // (comme le fait `any` sur les lectures de droits encore en cours).
+            // A read in a read-only transaction, cancelled while its transaction is opening
+            // (as `any` does on the permission reads still in progress).
             Object lu = TransactionalOperator.create(transactions, readOnly)
                     .transactional(client.sql("select 1").map(row -> 1).one())
                     .takeUntilOther(cancel.asMono())
                     .block(Duration.ofSeconds(10));
-            assertThat(lu).as("la lecture est bien annulée avant tout résultat").isNull();
+            assertThat(lu).as("the read is indeed cancelled before any result").isNull();
 
-            // L'emprunteur suivant, sur la MÊME connexion : une écriture en transaction.
-            // Avant le correctif : « cannot execute INSERT in a read-only transaction » (25006).
+            // The next borrower, on the SAME connection: a write in a transaction.
+            // Before the fix: "cannot execute INSERT in a read-only transaction" (25006).
             TransactionalOperator.create(transactions)
-                    .transactional(client.sql("insert into fuite_transaction(marque) values ('apres-annulation')").fetch().rowsUpdated())
+                    .transactional(client.sql("insert into leak_transaction(brand) values ('after-cancellation')").fetch().rowsUpdated())
                     .block(Duration.ofSeconds(10));
-            assertThat(lignes("apres-annulation")).as("l'écriture suivante est validée").isEqualTo(1);
+            assertThat(lines("after-cancellation")).as("the following write is committed").isEqualTo(1);
 
-            // Et hors transaction (auto-commit) : avant, l'instruction restait dans la transaction fuyante.
-            client.sql("insert into fuite_transaction(marque) values ('auto-commit')").fetch().rowsUpdated().block(Duration.ofSeconds(10));
-            assertThat(lignes("auto-commit")).isEqualTo(1);
+            // And outside a transaction (auto-commit): before, the statement stayed in the leaking transaction.
+            client.sql("insert into leak_transaction(brand) values ('auto-commit')").fetch().rowsUpdated().block(Duration.ofSeconds(10));
+            assertThat(lines("auto-commit")).isEqualTo(1);
         } finally {
             pool.disposeLater().block(Duration.ofSeconds(10));
         }
     }
 
     @Test
-    @DisplayName("défense : une connexion rendue (close) dans une transaction ouverte à la main en ressort propre")
+    @DisplayName("defense: a connection returned (close) inside a transaction opened by hand comes out clean")
     void aConnectionClosedInsideATransactionIsRolledBack() throws Exception {
         ConnectionPool pool = productionPoolOfOne();
         try {
-            // BEGIN joué comme une instruction : PooledConnection ne le voit pas, son close() ne l'annulait pas.
+            // BEGIN executed as a statement: PooledConnection does not see it, its close() did not roll it back.
             Mono.usingWhen(Mono.from(pool.create()),
                             c -> Mono.from(c.createStatement("BEGIN READ ONLY").execute()).flatMap(r -> Mono.from(r.getRowsUpdated())).then(),
                             Connection::close)
                     .block(Duration.ofSeconds(10));
 
-            DatabaseClient.create(pool).sql("insert into fuite_transaction(marque) values ('apres-close')").fetch().rowsUpdated()
+            DatabaseClient.create(pool).sql("insert into leak_transaction(brand) values ('after-close')").fetch().rowsUpdated()
                     .block(Duration.ofSeconds(10));
-            assertThat(lignes("apres-close")).isEqualTo(1);
+            assertThat(lines("after-close")).isEqualTo(1);
         } finally {
             pool.disposeLater().block(Duration.ofSeconds(10));
         }
     }
 
     @Test
-    @DisplayName("défense : une connexion rendue au pool par l'annulation de son acquisition en ressort propre")
+    @DisplayName("defense: a connection returned to the pool by cancelling its acquisition comes out clean")
     void aConnectionReleasedByACancelledAcquisitionIsRolledBack() throws Exception {
         ConnectionPool pool = productionPoolOfOne();
         try {
-            // r2dbc-pool rend la connexion BRUTE au pool quand l'acquisition est annulée, même après l'avoir
-            // émise : ni PooledConnection#close ni preRelease. Seul postAllocate le voit, à la sortie suivante.
+            // r2dbc-pool returns the RAW connection to the pool when the acquisition is cancelled, even after having
+            // emitted it: neither PooledConnection#close nor preRelease. Only postAllocate sees it, on the next borrow.
             CountDownLatch begun = new CountDownLatch(1);
             reactor.core.Disposable pending = Mono.from(pool.create())
                     .flatMap(c -> Mono.from(c.createStatement("BEGIN READ ONLY").execute())
@@ -250,9 +250,9 @@ class LeakedTransactionTest {
             assertThat(begun.await(10, TimeUnit.SECONDS)).isTrue();
             pending.dispose();
 
-            DatabaseClient.create(pool).sql("insert into fuite_transaction(marque) values ('apres-annulation-acquisition')").fetch().rowsUpdated()
+            DatabaseClient.create(pool).sql("insert into leak_transaction(brand) values ('after-cancellation-acquisition')").fetch().rowsUpdated()
                     .block(Duration.ofSeconds(10));
-            assertThat(lignes("apres-annulation-acquisition")).isEqualTo(1);
+            assertThat(lines("after-cancellation-acquisition")).isEqualTo(1);
         } finally {
             pool.disposeLater().block(Duration.ofSeconds(10));
         }

@@ -39,10 +39,10 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le websocket de notifications {@code /push} (dette 16, 2026-10-03) : joignable par un
- * NAVIGATEUR, qui ne sait poser ni {@code Authorization} ni {@code X-Tenant}. Le jeton passe par
- * {@code Sec-WebSocket-Protocol}, le locataire par {@code ?tenant=}, et la chaîne de sécurité
- * ordinaire décide. Avant : toute poignée de main de navigateur rendait 401.
+ * The notification websocket {@code /push} (debt 16, 2026-10-03): reachable by a
+ * BROWSER, which can set neither {@code Authorization} nor {@code X-Tenant}. The token goes through
+ * {@code Sec-WebSocket-Protocol}, the tenant through {@code ?tenant=}, and the ordinary security
+ * chain decides. Before: every browser handshake returned 401.
  */
 class PushWebSocketContextTest extends FullContextTest {
 
@@ -64,7 +64,7 @@ class PushWebSocketContextTest extends FullContextTest {
         return FullContext.userToken(FullContext.REALM_A, "sub-a");
     }
 
-    /** Une poignée de main par WebTestClient : seul le statut de refus nous intéresse. */
+    /** A handshake by WebTestClient: only the refusal status matters to us. */
     private int handshake(String query, String... protocols) {
         var request = this.client.get().uri("/push" + query)
                 .header("Upgrade", "websocket").header("Connection", "Upgrade").header("Sec-WebSocket-Version", "13")
@@ -77,20 +77,20 @@ class PushWebSocketContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("refus de la poignée de main : sans jeton 401, jeton dans l'URL 400, deux jetons 400, jeton d'un autre realm 401")
+    @DisplayName("handshake refusal: without a token 401, token in the URL 400, two tokens 400, token from another realm 401")
     void handshakeRefusals() {
         String tenantA = "?tenant=" + FullContext.TENANT_A;
-        assertThat(handshake(tenantA, "graal.push.v1")).as("sans jeton").isEqualTo(401);
-        assertThat(handshake(tenantA + "&token=" + alice(), "graal.push.v1")).as("jeton dans l'URL").isEqualTo(400);
+        assertThat(handshake(tenantA, "graal.push.v1")).as("without a token").isEqualTo(401);
+        assertThat(handshake(tenantA + "&token=" + alice(), "graal.push.v1")).as("token in the URL").isEqualTo(400);
         assertThat(handshake(tenantA, "graal.push.v1", "graal.bearer." + alice(), "graal.bearer." + alice()))
-                .as("deux jetons").isEqualTo(400);
+                .as("two tokens").isEqualTo(400);
         assertThat(handshake("?tenant=" + FullContext.TENANT_B, "graal.push.v1", "graal.bearer." + alice()))
-                .as("jeton du realm A présenté au locataire B").isEqualTo(401);
-        assertThat(handshake(tenantA, "graal.push.v1", "graal.bearer.pas-un-jwt")).as("jeton illisible").isEqualTo(401);
+                .as("realm A token presented to tenant B").isEqualTo(401);
+        assertThat(handshake(tenantA, "graal.push.v1", "graal.bearer.not-a-jwt")).as("unreadable token").isEqualTo(401);
     }
 
     @Test
-    @DisplayName("jeton dans Sec-WebSocket-Protocol : la session reçoit les notifications de SON utilisateur, et le serveur ne renvoie que graal.push.v1")
+    @DisplayName("token in Sec-WebSocket-Protocol: the session receives the notifications of ITS user, and the server only sends back graal.push.v1")
     void aBrowserReceivesItsOwnNotifications() {
         AtomicReference<String> selected = new AtomicReference<>();
         AtomicReference<String> received = new AtomicReference<>();
@@ -100,8 +100,8 @@ class PushWebSocketContextTest extends FullContextTest {
         WebSocketHandler browser = new Offering(List.of("graal.push.v1", "graal.bearer." + alice()), session -> {
             selected.set(session.getHandshakeInfo().getSubProtocol());
             Mono<Void> send = Mono.delay(Duration.ofMillis(500))
-                    // D'abord une notification pour QUELQU'UN D'AUTRE : elle ne doit pas arriver ici.
-                    .then(this.notifications.sendNotification(tenant, notification("c7-user-c", "pour carole")))
+                    // First a notification for SOMEONE ELSE: it must not arrive here.
+                    .then(this.notifications.sendNotification(tenant, notification("c7-user-c", "for carole")))
                     .then(this.notifications.sendNotification(tenant, notification("c7-user-a", subject)));
             Mono<Void> first = session.receive().map(WebSocketMessage::getPayloadAsText).next()
                     .doOnNext(received::set).then();
@@ -112,19 +112,19 @@ class PushWebSocketContextTest extends FullContextTest {
                 .execute(URI.create("ws://localhost:" + this.port + "/push?tenant=" + FullContext.TENANT_A), browser)
                 .block(Duration.ofSeconds(20));
 
-        assertThat(selected.get()).as("sous-protocole choisi : jamais l'entrée du jeton").isEqualTo("graal.push.v1");
-        assertThat(received.get()).as("premier message reçu").contains(subject).doesNotContain("pour carole");
+        assertThat(selected.get()).as("chosen subprotocol: never the token entry").isEqualTo("graal.push.v1");
+        assertThat(received.get()).as("first message received").contains(subject).doesNotContain("for carole");
     }
 
     @Test
-    @DisplayName("un jeton machine n'a pas de boîte : session fermée en 1008")
+    @DisplayName("a machine token has no inbox: session closed with 1008")
     void aMachineTokenIsClosed() {
         CloseStatus status = closeStatusOf(FullContext.clientToken(FullContext.REALM_A, "agent"));
         assertThat(status.getCode()).isEqualTo(CloseStatus.POLICY_VIOLATION.getCode());
     }
 
     @Test
-    @DisplayName("la session ne survit pas à son jeton : fermée en 4001 à son exp")
+    @DisplayName("the session does not outlive its token: closed with 4001 at its exp")
     void theSessionEndsWithItsToken() {
         String shortLived = FullContext.token(FullContext.REALM_A, "sub-a", FullContext.UI_CLIENT,
                 Map.of("exp", Date.from(Instant.now().plusSeconds(3))));
@@ -141,7 +141,7 @@ class PushWebSocketContextTest extends FullContextTest {
         new ReactorNettyWebSocketClient()
                 .execute(URI.create("ws://localhost:" + this.port + "/push?tenant=" + FullContext.TENANT_A), HttpHeaders.EMPTY, browser)
                 .block(Duration.ofSeconds(20));
-        assertThat(status.get()).as("statut de fermeture").isNotNull();
+        assertThat(status.get()).as("close status").isNotNull();
         return status.get();
     }
 
@@ -153,7 +153,7 @@ class PushWebSocketContextTest extends FullContextTest {
         return notification;
     }
 
-    /** Un client qui OFFRE ces sous-protocoles, comme {@code new WebSocket(url, protocols)}. */
+    /** A client that OFFERS these subprotocols, like {@code new WebSocket(url, protocols)}. */
     private record Offering(List<String> protocols, java.util.function.Function<WebSocketSession, Mono<Void>> body)
             implements WebSocketHandler {
         @Override

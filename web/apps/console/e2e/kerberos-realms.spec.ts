@@ -4,14 +4,14 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Smokes de l'onglet « Realms » de `/$tenant/kerberos` (ADR 0114, lot K2 ; PR 4 du plan K2/K3) : les realms déclarés
- * du locataire et la projection du realm du KDC géré (lecture seule, lien vers l'onglet « KDC géré »), déclarer (refus
- * avant l'envoi), modifier en JSON Patch, supprimer (confirmé ; 409 `KERBEROS_REALM_IN_USE` traduit), et le 501 NOMMÉ
- * `kerberos.realms` que sert le backend tant que la PR 2 n'est pas fusionnée. Tout passe par MSW
- * (`kerberos-k2-handlers.ts`, scénarios `graal.mock.kerberos-k2` et `graal.mock.kerberos`).
+ * Smokes of the "Realms" tab of `/$tenant/kerberos` (ADR 0114, lot K2; PR 4 of plan K2/K3): the tenant’s declared
+ * realms and the projection of the managed KDC’s realm (read-only, link to the "Managed KDC" tab), declare (refusal
+ * before sending), edit with JSON Patch, delete (confirmed; 409 `KERBEROS_REALM_IN_USE` translated), and the EXPLICIT 501
+ * `kerberos.realms` that the backend serves until PR 2 is merged. Everything goes through MSW
+ * (`kerberos-k2-handlers.ts`, scenarios `graal.mock.kerberos-k2` and `graal.mock.kerberos`).
  *
- * Definition of done : aucune erreur de console (les 4xx/5xx VOULUS du mock sont comptés à part, `expected`), et des
- * captures `k2-realms-*.png` dans `docs/design/routes/`.
+ * Definition of done: no console error (the mock’s INTENDED 4xx/5xx are counted separately, `expected`), and
+ * screenshots `k2-realms-*.png` in `docs/design/routes/`.
  */
 const SHOTS = resolve(import.meta.dirname, '../../../../docs/design/routes');
 const TENANT = 'energie-demo';
@@ -66,8 +66,8 @@ async function scenario(page: Page, values: Record<string, string>) {
 
 test.beforeAll(() => mkdirSync(SHOTS, { recursive: true }));
 
-test.describe('Kerberos : realms du locataire (ADR 0114, lot K2)', () => {
-  test('liste, projection du KDC géré, déclarer, modifier, supprimer (409 traduit)', async ({ page }) => {
+test.describe('Kerberos: tenant realms (ADR 0114, lot K2)', () => {
+  test('list, projection of the managed KDC, declare, edit, delete (409 translated)', async ({ page }) => {
     await scenario(page, { 'graal.mock.kerberos': 'demo', 'graal.mock.kerberos-k2': 'demo' });
     const watch = watchConsole(page);
     await signIn(page, PAGE, '?tab=realms');
@@ -80,17 +80,17 @@ test.describe('Kerberos : realms du locataire (ADR 0114, lot K2)', () => {
     await expect(list).toContainText('→ ENERGIE-DEMO.GRAAL (.)');
     await expect(list).toContainText('ticket 10 h');
     await expect(list).toContainText('renouvelable 168 h');
-    // Le realm du KDC géré : projeté, en lecture seule (ni modifier ni supprimer), un lien vers son onglet.
+    // The managed KDC’s realm: projected, read-only (neither edit nor delete), a link to its tab.
     await expect(list).toContainText('ENERGIE-DEMO.GRAAL');
     await expect(list.locator('[data-managed="true"]')).toHaveCount(1);
     await expect(page.getByTestId('realm-edit-kdc_energie')).toHaveCount(0);
     await expect(page.getByTestId('realm-remove-kdc_energie')).toHaveCount(0);
-    await shoot(page, 'k2-realms-liste');
+    await shoot(page, 'k2-realms-list');
 
-    // Déclarer : un nom réservé est refusé AVANT l'envoi.
+    // Declare: a reserved name is refused BEFORE sending.
     await page.getByTestId('resource-list-primary-action').click();
     const dialog = page.getByTestId('realm-dialog');
-    await dialog.locator('#field-name').fill('ESSAI.GRAAL');
+    await dialog.locator('#field-name').fill('TRIAL.GRAAL');
     await dialog.getByRole('textbox', { name: 'KDC', exact: true }).fill('kdc.mit.energie.fr');
     await dialog.getByTestId('realm-form-submit').click();
     await expect(
@@ -98,13 +98,13 @@ test.describe('Kerberos : realms du locataire (ADR 0114, lot K2)', () => {
     ).toBeVisible();
     await dialog.locator('#field-name').fill('MIT.ENERGIE.FR');
     await dialog.locator('#field-ticketLifetime').fill('3600');
-    await shoot(page, 'k2-realms-declarer', true);
+    await shoot(page, 'k2-realms-declare', true);
     await dialog.getByTestId('realm-form-submit').click();
     await expect(page.getByText('Realm MIT.ENERGIE.FR déclaré')).toBeVisible();
     await expect(dialog).toHaveCount(0);
     await expect(list).toContainText('MIT.ENERGIE.FR');
 
-    // Modifier (JSON Patch) : le nom ne se modifie pas, les durées oui.
+    // Edit (JSON Patch): the name cannot be changed, the lifetimes can.
     await page.getByTestId('realm-edit-rlm_lac').click();
     await expect(dialog.locator('#field-name')).toHaveCount(0);
     await dialog.locator('#field-renewLifetime').fill('86400');
@@ -112,7 +112,7 @@ test.describe('Kerberos : realms du locataire (ADR 0114, lot K2)', () => {
     await expect(page.getByText('Realm LAC.INTERNAL enregistré')).toBeVisible();
     await expect(list).toContainText('renouvelable 24 h');
 
-    // Supprimer un realm qu'une identité désigne : 409 traduit, le realm reste.
+    // Delete a realm that an identity designates: 409 translated, the realm remains.
     await page.getByTestId('realm-remove-rlm_ad').click();
     await expect(page.getByTestId('realm-remove-dialog')).toContainText('Supprimer le realm AD.ENERGIE.FR ?');
     await page.getByTestId('realm-remove-dialog-confirm').click();
@@ -123,21 +123,21 @@ test.describe('Kerberos : realms du locataire (ADR 0114, lot K2)', () => {
     ).toBeVisible();
     await expect(list).toContainText('AD.ENERGIE.FR');
 
-    // Le realm déclaré ici, qu'aucune identité ne désigne, part.
+    // The realm declared here, which no identity designates, goes.
     const created = list.getByRole('row').filter({ hasText: 'MIT.ENERGIE.FR' });
     await created.getByRole('button', { name: 'Supprimer le realm MIT.ENERGIE.FR' }).click();
     await page.getByTestId('realm-remove-dialog-confirm').click();
     await expect(page.getByText('Realm MIT.ENERGIE.FR supprimé')).toBeVisible();
     await expect(list).not.toContainText('MIT.ENERGIE.FR');
 
-    // Le lien du realm géré mène à l'onglet « KDC géré ».
+    // The managed realm’s link leads to the "Managed KDC" tab.
     await page.getByTestId('realm-kdc-link-kdc_energie').click();
     await expect(page.getByTestId('tab-kdc')).toHaveAttribute('data-state', 'active');
     await expect(page.getByTestId('kerberos-realm')).toContainText('ENERGIE-DEMO.GRAAL');
     clean(watch, 1);
   });
 
-  test('backend d’avant la PR 2 : 501 kerberos.realms affiché comme un état nommé', async ({ page }) => {
+  test('backend from before PR 2: 501 kerberos.realms shown as an explicit state', async ({ page }) => {
     await scenario(page, { 'graal.mock.kerberos': 'demo', 'graal.mock.kerberos-k2': 'off' });
     const watch = watchConsole(page);
     await signIn(page, PAGE, '?tab=realms');
@@ -145,7 +145,7 @@ test.describe('Kerberos : realms du locataire (ADR 0114, lot K2)', () => {
     await expect(state).toHaveAttribute('data-reason', 'realms');
     await expect(state).toContainText('Realms Kerberos non servis');
     await expect(state).toContainText('kerberos.realms');
-    // Une fonction coupée n'est pas une panne : ni bouton Réessayer, ni rouge.
+    // A disabled feature is not a failure: no Retry button and no red.
     await expect(state.getByRole('button', { name: 'Réessayer' })).toHaveCount(0);
     await shoot(page, 'k2-realms-501');
     clean(watch, 1);

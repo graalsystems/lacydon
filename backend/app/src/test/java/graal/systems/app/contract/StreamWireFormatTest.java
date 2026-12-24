@@ -26,10 +26,10 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le schéma {@code Stream} du contrat (additions du 2026-10-19) et le mapper RÉEL parlent la même langue :
- * un corps écrit selon le contrat se lit en flux géré Kafka ou Pulsar, et ce que le serveur rend porte
- * les noms que le contrat déclare. Avant, {@code {"type":"pulsar"}} ne se lisait pas (sous-type non
- * enregistré) et {@code instance_type} sortait en {@code instanceType}.
+ * The contract's {@code Stream} schema (additions of 2026-10-19) and the REAL mapper speak the same language:
+ * a body written according to the contract is read as a managed Kafka or Pulsar stream, and what the server
+ * returns carries the names the contract declares. Before, {@code {"type":"pulsar"}} could not be read
+ * (unregistered subtype) and {@code instance_type} came out as {@code instanceType}.
  */
 class StreamWireFormatTest {
 
@@ -57,7 +57,7 @@ class StreamWireFormatTest {
     }
 
     @Test
-    @DisplayName("un flux Kafka géré écrit selon le contrat se lit, et ressort sous les noms du contrat")
+    @DisplayName("a managed Kafka stream written according to the contract is read, and comes back out under the contract names")
     void kafka() {
         Stream stream = MAPPER.readValue("""
                 {"name":"mesures","type":"managed","infrastructure_id":"infra-1",
@@ -76,17 +76,17 @@ class StreamWireFormatTest {
         assertThat(json.path("options").path("type").asString()).isEqualTo("kafka");
         assertThat(json.path("public_url").asString()).isEqualTo("st-x.graal-run.svc:9092");
         assertThat(json.has("infrastructure_id")).isTrue();
-        // Chaque nom émis dans les options est déclaré par le contrat.
+        // Each name emitted in the options is declared by the contract.
         json.path("options").propertyNames().forEach(name ->
-                assertThat(properties("KafkaStreamOptions")).as("champ %s des options Kafka", name).contains(name));
+                assertThat(properties("KafkaStreamOptions")).as("field %s of the Kafka options", name).contains(name));
         assertThat(properties("Stream")).contains("type", "options", "infrastructure_id", "status", "public_url", "version");
     }
 
     @Test
-    @DisplayName("un flux Pulsar géré : {\"type\":\"pulsar\"} se lit en PulsarOptions (inatteignable avant)")
+    @DisplayName("a managed Pulsar stream: {\"type\":\"pulsar\"} is read as PulsarOptions (unreachable before)")
     void pulsar() {
         Stream stream = MAPPER.readValue("""
-                {"name":"evenements","type":"managed","infrastructure_id":"infra-1",
+                {"name":"events","type":"managed","infrastructure_id":"infra-1",
                  "options":{"type":"pulsar","instance_type":"G4"}}""", Stream.class);
         assertThat(stream.getOptions()).isInstanceOfSatisfying(PulsarOptions.class,
                 o -> assertThat(o.getInstanceType()).isEqualTo("G4"));
@@ -94,11 +94,11 @@ class StreamWireFormatTest {
         assertThat(json.path("options").path("type").asString()).isEqualTo("pulsar");
         assertThat(json.path("options").path("instance_type").asString()).isEqualTo("G4");
         json.path("options").propertyNames().forEach(name ->
-                assertThat(properties("PulsarStreamOptions")).as("champ %s des options Pulsar", name).contains(name));
+                assertThat(properties("PulsarStreamOptions")).as("field %s of the Pulsar options", name).contains(name));
     }
 
     @Test
-    @DisplayName("un flux externe se lit sans options")
+    @DisplayName("an external stream is read without options")
     void external() {
         Stream stream = MAPPER.readValue("{\"name\":\"amont\",\"type\":\"external\",\"username\":\"lecteur\"}", Stream.class);
         assertThat(stream.getType()).isEqualTo("external");

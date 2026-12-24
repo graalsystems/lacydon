@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { ProjectResolver } from '@/features/shell/project-resolver';
 
-/** `/$tenant/jobs` — entrée hors projet : redirige vers `/$tenant/projects/$projectId/jobs`. */
+/** `/$tenant/jobs` — entry outside a project: redirects to `/$tenant/projects/$projectId/jobs`. */
 export const Route = createFileRoute('/$tenant/jobs/')({ component: JobsRoute });
 
 function JobsRoute() {

@@ -18,15 +18,15 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * La {@code TestApplication} d'un ancien module, dans le contexte qu'elle avait avant la fusion (C8).
+ * The {@code TestApplication} of a former module, in the context it had before the merge (C8).
  *
- * <p>Fusionnes dans {@code app}, les tests de handler des anciens modules voient tout le classpath de
- * l'application, dont {@code spring-boot-security} et le serveur de ressources OAuth2 qu'aucun
- * module {@code rest-api} n'avait (mesure le 2026-09-28 sur les poms d'avant la fusion). Leur
- * auto-configuration fermait chaque route : 401, et 403 sur les ecritures (CSRF). Ces tests portent
- * sur les handlers ; la securite de l'API est celle de {@code GraalSecurityConfig}, couverte par les
- * gardes du contexte complet. Cette annotation exclut donc les auto-configurations de securite, et
- * rien d'autre.</p>
+ * <p>Merged into {@code app}, the handler tests of the former modules see the whole classpath of the
+ * application, including {@code spring-boot-security} and the OAuth2 resource server that no
+ * {@code rest-api} module had (measured on 2026-09-28 on the poms from before the merge). Their
+ * auto-configuration closed every route: 401, and 403 on writes (CSRF). These tests are about
+ * the handlers; the API's security is that of {@code GraalSecurityConfig}, covered by the
+ * guards of the full context. This annotation therefore excludes the security auto-configurations, and
+ * nothing else.</p>
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)

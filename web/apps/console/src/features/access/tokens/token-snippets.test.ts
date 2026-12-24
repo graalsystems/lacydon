@@ -8,14 +8,14 @@ import {
   tokenEndpoint,
 } from './token-snippets';
 
-describe('extraits pour brancher un agent', () => {
-  it('le point de jeton est celui du realm du tenant', () => {
+describe('snippets to plug in an agent', () => {
+  it('the token endpoint is that of the tenant realm', () => {
     expect(tokenEndpoint('https://auth.dev.graal.systems/', 'energie-demo')).toBe(
       'https://auth.dev.graal.systems/realms/energie-demo/protocol/openid-connect/token',
     );
   });
 
-  it('le secret est lu sans écho puis passé par l’entrée standard : jamais écrit dans la commande', () => {
+  it('the secret is read without echo then passed through standard input: never written in the command', () => {
     const command = accessTokenCommand(
       'https://auth.dev.graal.systems/realms/energie-demo/protocol/openid-connect/token',
       'idn_42',
@@ -28,21 +28,21 @@ describe('extraits pour brancher un agent', () => {
       '  --data-urlencode "client_secret@-" \\',
       '  https://auth.dev.graal.systems/realms/energie-demo/protocol/openid-connect/token | jq -r .access_token)',
     ]);
-    // Ni `-u id:secret` (liste des processus), ni valeur en argument.
+    // Neither `-u id:secret` (process list), nor a value as an argument.
     expect(command).not.toMatch(/ -u /u);
   });
 
-  it('`claude mcp add` présente le JETON d’accès (mode « jeton présenté » du serveur MCP)', () => {
+  it('`claude mcp add` presents the access TOKEN (the MCP server’s “presented token” mode)', () => {
     const command = claudeMcpAddCommand('https://mcp.dev.graal.systems/mcp');
     expect(command).toContain('claude mcp add --transport http graal https://mcp.dev.graal.systems/mcp');
     expect(command).toContain(`Authorization: Bearer $${'{'}${TOKEN_VAR}}`);
     expect(command).not.toContain(SECRET_VAR);
   });
 
-  it('l’en-tête est entre guillemets SIMPLES : la configuration garde la variable, pas le jeton qui expire', () => {
+  it('the header is between SINGLE quotes: the configuration keeps the variable, not the expiring token', () => {
     const command = claudeMcpAddCommand('https://mcp.dev.graal.systems/mcp');
-    // Entre guillemets doubles, le shell écrirait le jeton du jour dans la configuration de Claude
-    // Code ; le renouveler (étape 1) ne changerait plus l'en-tête envoyé.
+    // Between double quotes, the shell would write today's token in the Claude
+    // Code configuration; renewing it (step 1) would no longer change the header sent.
     expect(command).toContain(`--header 'Authorization: Bearer $${'{'}${TOKEN_VAR}}'`);
     expect(command).not.toContain('"Authorization');
   });

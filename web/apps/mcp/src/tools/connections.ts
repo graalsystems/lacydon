@@ -7,34 +7,35 @@ import { id, items, notification, NOTIFY_OPERATIONS, pick, withNotFoundHint } fr
 import { withHints } from './kerberos.ts';
 
 /**
- * Connexions de données d'un projet (lot L07, 2026-10-10) : une base relationnelle, un bucket S3,
- * un serveur SFTP, une API HTTP ou un HDFS que les jobs low-code lisent et écrivent.
+ * Data connections of a project (lot L07, 2026-10-10): a relational database, an S3 bucket,
+ * an SFTP server, an HTTP API or an HDFS that low-code jobs read and write.
  *
- * Deux lectures et deux écritures :
- * - `list_connections` (`findConnections`, `findConnectionById`) ;
- * - `inspect_connection` appelle un `POST`, mais c'est une LECTURE : graal-api ouvre la connexion,
- *   liste ou lit un échantillon, et n'écrit rien — ni dans la source, ni chez lui
- *   (`DataConnectionManager.inspectConnection` ; une connexion kerbérisée n'y a pas de chemin : refusée, nommée) ;
- * - `test_connection` est une ÉCRITURE (2026-11-26) : le test d'une connexion kerbérisée (ADR 0114 K4, identité
- *   K2) ou d'une connexion `http` quand l'exploitant l'envoie en run (ADR 0071, `test-in-run`) LANCE UN RUN
- *   éphémère du projet — quota consommé, pod sur une infrastructure, 10 à 60 s. Le reste (bases, S3, SFTP) se
- *   teste depuis graal-api sans rien écrire, mais la classe d'un outil est celle de son pire appel : notifié,
- *   gouverné (`approval_id`), hors du profil `read`, jamais destructif (le run de test s'arrête de lui-même) ;
- * - `create_connection` (`createConnection`), qui notifie comme toute écriture.
+ * Two reads and two writes:
+ * - `list_connections` (`findConnections`, `findConnectionById`);
+ * - `inspect_connection` calls a `POST`, but it is a READ: graal-api opens the connection,
+ *   lists or reads a sample, and writes nothing — neither in the source nor on its side
+ *   (`DataConnectionManager.inspectConnection`; a kerberized connection has no path there: explicit refusal);
+ * - `test_connection` is a WRITE (2026-11-26): testing a kerberized connection (ADR 0114 K4, identity
+ *   K2) or an `http` connection when the operator sends it as a run (ADR 0071, `test-in-run`) LAUNCHES AN
+ *   EPHEMERAL RUN of the project — quota consumed, pod on an infrastructure, 10 to 60 s. The rest (databases,
+ *   S3, SFTP) is tested from graal-api without writing anything, but a tool's class is that of its worst call:
+ *   notified,
+ *   governed (`approval_id`), outside the `read` profile, never destructive (the test run stops on its own);
+ * - `create_connection` (`createConnection`), which notifies like any write.
  *
- * **Aucune valeur de secret n'entre ni ne sort.** Une connexion référence un secret de la
- * plateforme par son identifiant (`secret_id`, lié au projet et à `host:port` côté backend) :
- * l'outil n'a AUCUN champ qui porte un mot de passe, un jeton ou une clé, et les noms qu'un agent
- * serait tenté d'employer (`password`, `token`…) sont déclarés pour être REFUSÉS par le schéma —
- * sans quoi zod les retirerait en silence et l'agent croirait les avoir transmis. En sortie, chaque
- * connexion est réduite aux champs du schéma `DataConnection` du contrat (projection), puis passe
- * par le filet `redactSecrets` comme toute sortie.
+ * **No secret value goes in or out.** A connection references a platform secret by its
+ * identifier (`secret_id`, bound to the project and to `host:port` on the backend side):
+ * the tool has NO field that carries a password, a token or a key, and the names an agent
+ * would be tempted to use (`password`, `token`…) are declared so as to be REFUSED by the schema —
+ * otherwise zod would silently remove them and the agent would believe it had passed them on. On output, each
+ * connection is reduced to the fields of the contract's `DataConnection` schema (projection), then goes
+ * through the `redactSecrets` net like any output.
  *
- * Le routeur backend n'a de prédicat ni d'`Accept` ni de `Content-Type` sur ces routes
- * (`DataConnectionRestApiConfig`) : les corps partent en `application/json`, comme la console.
+ * The backend router has neither an `Accept` nor a `Content-Type` predicate on these routes
+ * (`DataConnectionRestApiConfig`): the bodies go out as `application/json`, like the console.
  */
 
-/** Les champs du schéma `DataConnection` du contrat, et rien d'autre. */
+/** The fields of the contract's `DataConnection` schema, and nothing else. */
 export const CONNECTION_FIELDS = [
   'id',
   'name',
@@ -85,9 +86,9 @@ type ConnectionType = (typeof CONNECTION_TYPES)[number];
 const RELATIONAL = new Set<ConnectionType>(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle']);
 
 /**
- * Champs exigés par type, contrôlés avant le réseau (règle 6 du dossier). Mêmes exigences que
- * `DataConnections.validate` côté backend, réduites à la présence : la forme fine (hôte résolu,
- * plages interdites) reste au backend.
+ * Fields required per type, checked before the network (rule 6 of the folder). Same requirements as
+ * `DataConnections.validate` on the backend side, reduced to presence: the fine shape (resolved host,
+ * forbidden ranges) stays with the backend.
  */
 function requiredFields(type: ConnectionType, authType: string | undefined): string[] {
   if (RELATIONAL.has(type)) return ['host', 'database', 'username', 'secret_id'];
@@ -113,7 +114,7 @@ function requiredFields(type: ConnectionType, authType: string | undefined): str
   }
 }
 
-/** Projet visé : celui demandé, sinon celui de la configuration ; garde de projet avant le réseau. */
+/** Target project: the one requested, otherwise that of the configuration; project guard before the network. */
 function projectOf(context: ToolContext, requested: string | undefined): string {
   const projectId = requested ?? context.tenant.projectId;
   if (!projectId) {
@@ -133,12 +134,12 @@ const projectShape = {
 
 const NOT_FOUND_HINT = 'list_connections gives the connections of the project, with their ids.';
 
-/** Pas de caractère de contrôle, pas de segment `..` : le nom part tel quel au backend. */
+/** No control character, no `..` segment: the name goes as is to the backend. */
 const objectName = z
   .string()
   .min(1)
   .max(1024)
-  // eslint-disable-next-line no-control-regex -- c'est précisément ce qu'on refuse
+  // eslint-disable-next-line no-control-regex -- this is precisely what we reject
   .refine((value) => !/[\u0000-\u001f]/.test(value), 'object must not contain control characters')
   .refine((value) => !value.split('/').includes('..'), "object must not contain '..'");
 
@@ -159,13 +160,13 @@ export const listConnections = defineTool({
       method: 'GET',
       path: '/projects/{projectId}/connections',
       operationId: 'findConnections',
-      when: 'connection_id omis',
+      when: 'connection_id omitted',
     },
     {
       method: 'GET',
       path: '/projects/{projectId}/connections/{connectionId}',
       operationId: 'findConnectionById',
-      when: 'connection_id fourni',
+      when: 'connection_id given',
     },
   ],
   async run(context, args) {
@@ -237,10 +238,10 @@ export const testConnection = defineTool({
     const result = pick(data, ['ok', 'latency_ms', 'message', 'server', 'host_key']);
     const notified = await context.notify({
       icon: 'plug',
-      subject: `Connexion de données testée : ${args.connection_id}`,
+      subject: `Data connection tested: ${args.connection_id}`,
       body:
-        `Un agent MCP a testé la connexion ${args.connection_id} du projet ${projectId}` +
-        ` (${result['ok'] === true ? 'réussi' : 'échec'}). Une connexion kerbérisée ou http en run se teste par un run.`,
+        `An MCP agent tested connection ${args.connection_id} of project ${projectId}` +
+        ` (${result['ok'] === true ? 'succeeded' : 'failed'}). A kerberized or in-run http connection is tested by a run.`,
       vars: {
         action: 'test_connection',
         project_id: projectId,
@@ -316,8 +317,8 @@ export const inspectConnection = defineTool({
 });
 
 /**
- * Un nom qu'un agent emploierait pour passer un identifiant en clair : déclaré pour être REFUSÉ
- * (sans lui, zod retire la clé en silence, et l'agent croit l'avoir transmise).
+ * A name an agent would use to pass a credential in plain text: declared so as to be REFUSED
+ * (without it, zod silently removes the key, and the agent believes it has passed it on).
  */
 const refused = (what: string) =>
   z
@@ -327,7 +328,7 @@ const refused = (what: string) =>
     .optional()
     .describe('Never accepted. Store the credential as a platform secret (console) and pass `secret_id`.');
 
-/** Les noms refusés : aucun champ de l'outil ne porte la VALEUR d'un secret. */
+/** The refused names: no field of the tool carries the VALUE of a secret. */
 export const REFUSED_CONNECTION_FIELDS = [
   'password',
   'secret',
@@ -341,16 +342,16 @@ export const REFUSED_CONNECTION_FIELDS = [
 
 const NAME = /^[A-Za-z0-9_.-]{1,128}$/;
 const HOST = /^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|[0-9A-Fa-f:.]{2,45})$/;
-/** `http(s)://hôte[:port]`, sans chemin, sans requête et SANS identifiants (`user:pass@` refusé). */
+/** `http(s)://host[:port]`, without path, without query and WITHOUT credentials (`user:pass@` refused). */
 const BASE_URL = /^https?:\/\/[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[1-9][0-9]{0,4})?\/?$/;
 const PATH = /^[A-Za-z0-9_./ =@,+-]{0,1024}$/;
-/** Principal Kerberos : nom[/instance]@REALM (DataConnections.PRINCIPAL côté backend). */
+/** Kerberos principal: name[/instance]@REALM (DataConnections.PRINCIPAL on the backend side). */
 const PRINCIPAL = /^[A-Za-z0-9._-]{1,64}(\/[A-Za-z0-9._-]{1,253})?@[A-Za-z0-9.-]{1,253}$/;
-/** KDC : hôte[:port]. */
+/** KDC: host[:port]. */
 const HOST_PORT = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[1-9][0-9]{0,4})?$/;
 const port = (what: string) => z.number().int().min(1).max(65535).optional().describe(what);
 
-/** Les champs du corps : ceux du contrat qu'un appelant écrit (`id`, `owner`, dates : lecture seule). */
+/** The body fields: those of the contract that a caller writes (`id`, `owner`, dates: read-only). */
 const BODY_FIELDS = [
   'name',
   'description',
@@ -378,10 +379,10 @@ const BODY_FIELDS = [
   'hive_version',
 ] as const;
 
-/** Les champs qu'une identité Kerberos remplace (ADR 0114, lot K2 : 400 CONNECTION_INVALID côté backend). */
+/** The fields that a Kerberos identity replaces (ADR 0114, lot K2: 400 CONNECTION_INVALID on the backend side). */
 const EXCLUDED_BY_IDENTITY = ['kerberos_principal', 'kerberos_kdcs', 'secret_id'] as const;
 
-/** Un 501 de `kerberos_identity_id` (lot K2 pas encore servi) : nommé, sans réessai. */
+/** A 501 for `kerberos_identity_id` (lot K2 not yet served): explicit, without retry. */
 const IDENTITY_HINTS: Record<number, string> = {
   501:
     'kerberos_identity_id is not served by this graal-api yet (feature_disabled, reason kerberos.identities: lot K2 ' +
@@ -419,7 +420,7 @@ export const createConnection = defineTool({
       .string()
       .min(1)
       .max(255)
-      // eslint-disable-next-line no-control-regex -- c'est précisément ce qu'on refuse
+      // eslint-disable-next-line no-control-regex -- this is precisely what we reject
       .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), 'username must not contain control characters')
       .optional()
       .describe('User name (not secret). Its password lives in the secret named by secret_id.'),
@@ -571,8 +572,8 @@ export const createConnection = defineTool({
     const connectionId = typeof data?.['id'] === 'string' ? data['id'] : '';
     const notified = await context.notify({
       icon: 'plug',
-      subject: `Connexion de données créée : ${name}`,
-      body: `Un agent MCP a déclaré la connexion « ${name} » (${args.type}) dans le projet ${projectId}.`,
+      subject: `Data connection created: ${name}`,
+      body: `An MCP agent declared connection "${name}" (${args.type}) in project ${projectId}.`,
       vars: {
         action: 'create_connection',
         project_id: projectId,

@@ -3,9 +3,9 @@
    tables: WORK.UPD, WORK.UPD2
    construct: UPDATE
 */
-/* UPDATE maître transaction; BY : une observation par groupe, écrite à la fin du groupe ; une valeur
-   manquante de la transaction ne remplace rien (MISSINGCHECK), sauf UPDATEMODE=NOMISSINGCHECK ; une clé
-   absente du maître est ajoutée ; l'étape s'exécute une fois par transaction (n_iter). */
+/* UPDATE master transaction; BY: one observation per group, written at the end of the group; a missing
+   value of the transaction replaces nothing (MISSINGCHECK), except with UPDATEMODE=NOMISSINGCHECK; a key
+   absent from the master is added; the step runs once per transaction (n_iter). */
 data master;
   input id name $ score;
   datalines;

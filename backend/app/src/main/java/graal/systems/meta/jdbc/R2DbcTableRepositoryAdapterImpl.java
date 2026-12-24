@@ -56,16 +56,16 @@ import java.util.regex.Pattern;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * Les tables du catalogue ({@code s_meta."table"}), avec leur gouvernance (2026-10-19) : propriétaire,
- * certification et référence moteur en colonnes ; stewards, tags et termes de glossaire en tables de
- * liaison (clés étrangères en cascade), relus par agrégats JSON dans la même requête.
+ * The catalog tables ({@code s_meta."table"}), with their governance (2026-10-19): owner,
+ * certification and engine reference in columns; stewards, tags and glossary terms in link
+ * tables (cascading foreign keys), re-read through JSON aggregates in the same query.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
 
-    /** Une table et ses liaisons de gouvernance, en une requête. */
+    /** A table and its governance links, in one query. */
     static final String SELECT = """
             select t.*,
                    (select json_agg(g.tag order by g.tag) from s_meta.table_tag g where g.table_id = t.id)::text as tags_json,
@@ -76,7 +76,7 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
             from s_meta."table" t
             """;
 
-    /** L'expression EXACTE de l'index GIN {@code ix_table_search_fts} (changelog meta-updates-0.1). */
+    /** The EXACT expression of the GIN index {@code ix_table_search_fts} (changelog meta-updates-0.1). */
     static final String SEARCH_DOCUMENT =
             "to_tsvector('simple', coalesce(t.name, '') || ' ' || coalesce(t.technical_name, '') || ' ' || coalesce(t.description, ''))";
 
@@ -142,7 +142,7 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
         return JsonUtils.parseJson(this.objectMapper, json, type);
     }
 
-    /** Le statut qualité, recopié de {@code metadata.quality_status} (le badge du lignage) pour la facette. */
+    /** The quality status, copied from {@code metadata.quality_status} (the lineage badge) for the facet. */
     static String quality(Table table) {
         Metadata metadata = table.getMetadata();
         Object value = metadata == null ? null : metadata.any().get("quality_status");
@@ -220,7 +220,7 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
                 .thenReturn(table);
     }
 
-    /** Stewards, tags et termes : remplacés en entier (la liste écrite EST l'état), termes bornés au locataire. */
+    /** Stewards, tags and terms: replaced in full (the written list IS the state), terms bounded to the tenant. */
     private Mono<Void> writeLinks(Tenant tenant, Table table) {
         Instant now = table.getUpdated() == null ? Instant.now() : table.getUpdated();
         Mono<Void> clear = Flux.just("table_tag", "table_steward", "table_glossary_term")
@@ -260,7 +260,7 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
                 .bind("name", idOrName)
                 .bind("id", idOrName)
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202. Champs et liaisons : cascade.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202. Fields and links: cascade.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.TABLE_NOT_FOUND.getError(idOrName)));
     }
 
@@ -303,7 +303,7 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
                 .bind("database_id", database.getId())
                 .bind("id", table.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(table, () -> StandardErrorCodes.TABLE_NOT_FOUND.getError(table.getId())))
                 .flatMap(t -> writeLinks(tenant, t).thenReturn(t));
     }
@@ -370,9 +370,9 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
                 .one();
     }
 
-    // --- recherche (F5.3, refaite le 2026-10-19) ----------------------------------------------------
+    // --- search (F5.3, redone on 2026-10-19) ----------------------------------------------------
 
-    /** {@code "Prévisions ventes"} → {@code "prévisions:* & ventes:*"} ; rien de cherchable → chaîne vide (ADR 0043). */
+    /** {@code "Prévisions ventes"} → {@code "prévisions:* & ventes:*"}; nothing searchable → empty string (ADR 0043). */
     static String tsquery(String query) {
         List<String> terms = new ArrayList<>();
         Matcher matcher = WORD.matcher(query == null ? "" : query);
@@ -382,13 +382,13 @@ public class R2DbcTableRepositoryAdapterImpl implements TableRepositoryAdapter {
         return String.join(" & ", terms);
     }
 
-    /** Le motif {@code ILIKE} d'une sous-chaîne, métacaractères échappés (l'échappement par défaut est {@code \}). */
+    /** The {@code ILIKE} pattern of a substring, metacharacters escaped (the default escape is {@code \}). */
     static String pattern(String query) {
         String trimmed = query == null ? "" : query.strip();
         return "%" + trimmed.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     }
 
-    /** Le SQL d'une recherche : des fragments FIXES, chaque valeur liée en paramètre ; jamais la saisie dans le texte. */
+    /** The SQL of a search: FIXED fragments, each value bound as a parameter; never the input in the text. */
     record SearchSql(String candidates, Map<String, Object> parameters, boolean text) {
     }
 

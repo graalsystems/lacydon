@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Client HTTP des sources et d'Ecphoria : `Retry-After`, reprise sur 429/5xx, erreurs typées."""
+"""HTTP client of the sources and of Ecphoria: `Retry-After`, retry on 429/5xx, typed errors."""
 
 from __future__ import annotations
 
@@ -17,18 +17,18 @@ MAX_SLEEP = 120.0
 
 class ApiError(Exception):
     def __init__(self, status: int, url: str, body: str = "") -> None:
-        super().__init__(f"HTTP {status} sur {url} : {body[:300]}")
+        super().__init__(f"HTTP {status} on {url}: {body[:300]}")
         self.status = status
         self.url = url
         self.body = body
 
 
 class AuthError(ApiError):
-    """401/403 : jeton expiré ou droit manquant. Jamais rejoué."""
+    """401/403: expired token or missing permission. Never retried."""
 
 
 def retry_after_seconds(value: str | None, now: datetime | None = None) -> float | None:
-    """`Retry-After` : un nombre de secondes ou une date HTTP."""
+    """`Retry-After`: a number of seconds or an HTTP date."""
     if not value:
         return None
     value = value.strip()
@@ -44,7 +44,7 @@ def retry_after_seconds(value: str | None, now: datetime | None = None) -> float
 
 
 class Api:
-    """Un `httpx.Client` avec reprises. `sleep` est injectable pour que les tests n'attendent pas."""
+    """An `httpx.Client` with retries. `sleep` is injectable so that tests do not wait."""
 
     def __init__(
         self,
@@ -75,7 +75,7 @@ class Api:
                 response = self.client.request(method, url, params=params, json=json)
             except httpx.TransportError as err:
                 if attempt >= self.max_retries:
-                    raise ApiError(0, url, f"réseau : {err}") from err
+                    raise ApiError(0, url, f"network: {err}") from err
                 self._wait(attempt, None)
                 attempt += 1
                 continue

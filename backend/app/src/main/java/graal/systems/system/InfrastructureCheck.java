@@ -14,30 +14,30 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 /**
- * Ce que le kubeconfig d'une infrastructure permet à graal dans son namespace d'exécution
+ * What the kubeconfig of an infrastructure allows graal in its execution namespace
  * ({@code POST /infrastructures/{infrastructureId}/check}, 2026-10-23).
  *
- * <p>Chaque droit est demandé à l'apiserver par une {@code SelfSubjectAccessReview} dans le namespace
- * effectif ; le ServiceAccount des pods des runs ({@code graal.run.service-account}) est cherché par un
- * vrai {@code GET}. {@code ready} = tous les droits {@code required} sont accordés.</p>
+ * <p>Each permission is asked of the apiserver by a {@code SelfSubjectAccessReview} in the effective
+ * namespace; the ServiceAccount of the run pods ({@code graal.run.service-account}) is looked up by a
+ * real {@code GET}. {@code ready} = all the {@code required} permissions are granted.</p>
  *
- * @param namespace le namespace effectif (celui de la cible, sinon {@code graal.run.namespace})
- * @param server    l'adresse de l'apiserver joint
- * @param checks    un résultat par (verbe, ressource)
- * @param ready     vrai si tous les droits requis sont accordés
+ * @param namespace the effective namespace (that of the target, otherwise {@code graal.run.namespace})
+ * @param server    the address of the apiserver reached
+ * @param checks    one result per (verb, resource)
+ * @param ready     true if all the required permissions are granted
  */
 public record InfrastructureCheck(String namespace, String server, List<Check> checks, boolean ready) {
 
     /**
-     * Un droit vérifié.
+     * A checked permission.
      *
-     * @param verb     le verbe Kubernetes ({@code create}, {@code get}…)
-     * @param resource la ressource, sous-ressource comprise ({@code pods/log})
-     * @param group    le groupe d'API ({@code ""} pour le groupe de base)
-     * @param allowed  accordé par l'apiserver (ou, pour le ServiceAccount, trouvé)
-     * @param required exigé pour {@code ready} ; sinon indicatif (espaces de travail, capacité)
-     * @param name     le nom de l'objet visé, pour le seul ServiceAccount (absent sinon)
-     * @param reason   la raison d'un refus quand l'apiserver en donne une, ou « absent » (absente sinon)
+     * @param verb     the Kubernetes verb ({@code create}, {@code get}…)
+     * @param resource the resource, subresource included ({@code pods/log})
+     * @param group    the API group ({@code ""} for the core group)
+     * @param allowed  granted by the apiserver (or, for the ServiceAccount, found)
+     * @param required required for {@code ready}; otherwise informative (workspaces, capacity)
+     * @param name     the name of the targeted object, for the ServiceAccount only (absent otherwise)
+     * @param reason   the reason of a refusal when the apiserver gives one, or "absent" (absent otherwise)
      */
     public record Check(String verb, String resource, String group, boolean allowed, boolean required,
                         @JsonInclude(JsonInclude.Include.NON_EMPTY) String name,
@@ -48,7 +48,7 @@ public record InfrastructureCheck(String namespace, String server, List<Check> c
         checks = checks == null ? List.of() : List.copyOf(checks);
     }
 
-    /** Les droits requis refusés, sous la forme {@code verbe ressource[.groupe]} : le texte du 400. */
+    /** The refused required permissions, in the form {@code verb resource[.group]}: the text of the 400. */
     public List<String> missing() {
         return this.checks.stream()
                 .filter(c -> c.required() && !c.allowed())
@@ -57,7 +57,7 @@ public record InfrastructureCheck(String namespace, String server, List<Check> c
                 .toList();
     }
 
-    /** Vrai si tous les droits requis sont accordés. */
+    /** True if all the required permissions are granted. */
     public static boolean allRequiredAllowed(List<Check> checks) {
         return checks.stream().filter(Check::required).allMatch(Check::allowed);
     }

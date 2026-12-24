@@ -10,9 +10,10 @@ package graal.systems.system;
  */
 
 /**
- * Les métadonnées d'un pont {@code yarn} (ADR 0054) : ce qui le rend utilisable par un client Hadoop. Dans le
- * modèle, pour que le domaine ({@code BridgeManager}) et l'adaptateur du pont ({@code graal.systems.system.yarn})
- * les lisent sans dépendre l'un de l'autre.
+ * The metadata of a {@code yarn} bridge (ADR 0054): what makes it usable by a Hadoop client. In the
+ * model, so that the domain ({@code BridgeManager}) and the bridge adapter ({@code
+ * graal.systems.system.yarn})
+ * read them without depending on each other.
  */
 public final class YarnBridgeMetadata {
 
@@ -25,7 +26,7 @@ public final class YarnBridgeMetadata {
     private YarnBridgeMetadata() {
     }
 
-    /** La valeur d'une métadonnée du pont, rognée ; {@code ""} si absente. */
+    /** The value of a bridge metadata, trimmed; {@code ""} if absent. */
     public static String get(Bridge bridge, String key) {
         if (bridge == null || bridge.getMetadata() == null || bridge.getMetadata().any() == null) {
             return "";

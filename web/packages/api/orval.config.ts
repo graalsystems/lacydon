@@ -2,16 +2,16 @@
 import { defineConfig } from 'orval';
 
 /**
- * Les 8 opérations du contrat dont la réponse 200 est `type: string, format: binary`
- * (7 jusqu'au C7 du 2026-09-28, qui a ajouté `/data?download` au contrat).
- * Le générateur de mocks MSW ne sait pas fabriquer de `Blob` : il émet
- * `export const getXxxResponseMock = (): Blob => ({})`, soit une erreur TS2740 par opération
- * (cf. docs/design/spikes.md, spike a). Avec `mock.data`, orval inline l'expression
- * telle quelle **et supprime l'annotation de retour** — les erreurs disparaissent
- * sans `@ts-expect-error` et sans perdre les mocks.
+ * The 8 operations of the contract whose 200 response is `type: string, format: binary`
+ * (7 until C7 of 2026-09-28, which added `/data?download` to the contract).
+ * The MSW mock generator cannot make a `Blob`: it emits
+ * `export const getXxxResponseMock = (): Blob => ({})`, that is one TS2740 error per operation
+ * (see docs/design/spikes.md, spike a). With `mock.data`, orval inlines the expression
+ * as is **and removes the return annotation** — the errors disappear
+ * without `@ts-expect-error` and without losing the mocks.
  *
- * `MockData` est typé `Record<string, unknown>` côté orval (seuls les objets sont
- * prévus) : le cast est le prix à payer pour une réponse binaire.
+ * `MockData` is typed `Record<string, unknown>` on the orval side (only objects are
+ * expected): the cast is the price to pay for a binary response.
  */
 const BINARY_RESPONSE_OPERATIONS = [
   'downloadFile', // GET /buckets/{bucketId}/data?download
@@ -23,7 +23,7 @@ const BINARY_RESPONSE_OPERATIONS = [
   'findBannerByProjectId', // GET /projects/{projectId}/banner
   'getFile', // GET /projects/{p}/jobs/{j}/runs/{r}/files/{path}
   'findSecretDataById', // GET /secrets/{secretId}?data
-  'downloadManagedKdcKeytab', // GET /kerberos/kdc/principals/{principalId}/keytab (lot KG1 ; absent d'ici jusqu'à KG2c)
+  'downloadManagedKdcKeytab', // GET /kerberos/kdc/principals/{principalId}/keytab (lot KG1; missing here until KG2c)
   'relayKdcProxyMessage', // POST /kerberos/kdcproxy/{proxyId} (MS-KKDCP, application/kerberos, lot KG2c)
 ] as const;
 
@@ -34,10 +34,10 @@ const binaryMockOverrides = Object.fromEntries(
 );
 
 /**
- * `POST /sessions` (`CreateSession`, ADR 0042 §5) répond un `Session` en `vnd…session+json` ET un corps
- * libre (`schema: {}`, hérité du moteur) en `application/json` : orval type alors le mock
- * `Session | unknown`, et le spread de `overrideResponse` ne compile plus (TS2322, TS2698). Même remède
- * que pour les binaires : un mock fixe, inliné tel quel.
+ * `POST /sessions` (`CreateSession`, ADR 0042 §5) answers a `Session` in `vnd…session+json` AND a free-form
+ * body (`schema: {}`, inherited from the engine) in `application/json`: orval then types the mock
+ * `Session | unknown`, and the spread of `overrideResponse` no longer compiles (TS2322, TS2698). Same remedy
+ * as for the binaries: a fixed mock, inlined as is.
  */
 const sessionMockData = (() => ({
   id: 'ses_mock',
@@ -51,25 +51,25 @@ const operationOverrides = {
 };
 
 /**
- * Spike J1 — génération du client REST depuis le contrat figé (`contract/merged.yaml`).
- * Conclusions et limites : `docs/design/spikes.md`.
+ * Spike J1 — generation of the REST client from the frozen contract (`contract/merged.yaml`).
+ * Conclusions and limits: `docs/design/spikes.md`.
  *
- * `pnpm -C web/packages/api generate` — la sortie (`src/generated/`) est gitignorée :
- * elle se régénère à chaque évolution du contrat.
+ * `pnpm -C web/packages/api generate` — the output (`src/generated/`) is gitignored:
+ * it is regenerated at each change of the contract.
  */
 export default defineConfig({
   graal: {
     input: {
       target: './contract/merged.yaml',
-      // merged.yaml pointe sur common-v100.yaml : orval refuse les $ref externes par défaut.
+      // merged.yaml points to common-v100.yaml: orval refuses external $refs by default.
       parserOptions: { externalRefs: { allow: ['common-v100.yaml'] } },
       override: { transformer: './orval/strip-x-tenant.js' },
     },
     output: {
       mode: 'tags-split',
       target: './src/generated/endpoints.ts',
-      // `schemas` ne doit pas s'appeler « model » : le contrat a un tag `model`, et
-      // src/generated/model/model.ts masquerait alors le baril de schémas (collision réelle).
+      // `schemas` must not be called "model": the contract has a `model` tag, and
+      // src/generated/model/model.ts would then hide the schema barrel (real collision).
       schemas: './src/generated/schemas',
       client: 'react-query',
       httpClient: 'fetch',
@@ -82,7 +82,7 @@ export default defineConfig({
       },
     },
   },
-  // Schémas zod (validation des réponses / des formulaires), générés depuis le même contrat.
+  // Zod schemas (validation of responses / forms), generated from the same contract.
   graalZod: {
     input: {
       target: './contract/merged.yaml',

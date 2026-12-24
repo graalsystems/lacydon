@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { WorkspacesPage } from '@/features/admin/workspaces/workspace-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Tous les espaces de travail du tenant (porting README #84). */
+/** All the workspaces of the tenant (porting README #84). */
 export const Route = createFileRoute('/$tenant/workspaces/')({ component: WorkspacesRoute });
 
 function WorkspacesRoute() {

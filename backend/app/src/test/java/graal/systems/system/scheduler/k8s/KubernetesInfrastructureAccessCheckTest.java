@@ -39,14 +39,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * {@code POST /infrastructures/{id}/check} côté Kubernetes (2026-10-23) : une
- * {@code SelfSubjectAccessReview} par droit, DANS le namespace de la cible, et un vrai {@code GET} du
- * ServiceAccount des runs. L'apiserver simulé répond « accordé » selon un prédicat sur les attributs
- * demandés, et enregistre ce qu'on lui a demandé.
+ * {@code POST /infrastructures/{id}/check} on the Kubernetes side (2026-10-23): one
+ * {@code SelfSubjectAccessReview} per permission, IN the target's namespace, and a real {@code GET} of the
+ * runs' ServiceAccount. The mock apiserver answers "granted" according to a predicate on the requested
+ * attributes, and records what it was asked.
  */
 class KubernetesInfrastructureAccessCheckTest {
 
-    private static final String NAMESPACE = "equipe-data";
+    private static final String NAMESPACE = "team-data";
 
     private final KubernetesMockServer server = new KubernetesMockServer(false);
     private KubernetesClient client;
@@ -113,12 +113,12 @@ class KubernetesInfrastructureAccessCheckTest {
     }
 
     /**
-     * ADR 0114, lot K3 : le Role documenté pour le client d'une infrastructure NON fiable ne porte ni get, ni list, ni watch
-     * sur les Secrets (le kubelet monte la keytab d'une identité cluster-secret, graal ne la lit pas) : l'infrastructure est
-     * prête, {@code get secrets} n'y est qu'indicatif. Fiable : il reste requis.
+     * ADR 0114, lot K3: the Role documented for the customer of an UNTRUSTED infrastructure has neither get, nor list,
+     * nor watch on Secrets (the kubelet mounts a cluster-secret identity's keytab, graal does not read it): the
+     * infrastructure is ready, {@code get secrets} is only informative there. Trusted: it remains required.
      */
     @Test
-    @DisplayName("non fiable : get secrets refusé n'empêche pas ready (indicatif) ; fiable : il manque")
+    @DisplayName("untrusted: get secrets refused does not prevent ready (indicative); trusted: it is missing")
     void getSecretsIsOptionalOnAnUntrustedTarget() {
         serviceAccountExists();
         this.granted = a -> !("secrets".equals(a.getResource()) && List.of("get", "list", "watch").contains(a.getVerb()));
@@ -141,7 +141,7 @@ class KubernetesInfrastructureAccessCheckTest {
     }
 
     @Test
-    @DisplayName("tout accordé et ServiceAccount présent : ready, chaque question posée DANS le namespace de la cible")
+    @DisplayName("everything granted and ServiceAccount present: ready, each question asked IN the target's namespace")
     void everythingGrantedIsReady() {
         serviceAccountExists();
 
@@ -173,7 +173,7 @@ class KubernetesInfrastructureAccessCheckTest {
     }
 
     @Test
-    @DisplayName("un droit requis refusé : ready = false, et le droit est listé")
+    @DisplayName("a required permission refused: ready = false, and the permission is listed")
     void oneRefusalIsNotReady() {
         serviceAccountExists();
         this.granted = a -> !("create".equals(a.getVerb()) && "networkpolicies".equals(a.getResource()));
@@ -188,7 +188,7 @@ class KubernetesInfrastructureAccessCheckTest {
     }
 
     @Test
-    @DisplayName("ADR 0100 : statefulsets, persistentvolumeclaims et secrets (create/get/delete) sont demandés")
+    @DisplayName("ADR 0100: statefulsets, persistentvolumeclaims and secrets (create/get/delete) are requested")
     void managedDatabaseRightsAreAsked() {
         serviceAccountExists();
 
@@ -203,7 +203,7 @@ class KubernetesInfrastructureAccessCheckTest {
     }
 
     @Test
-    @DisplayName("un droit INDICATIF refusé (deployments) ne retire pas ready")
+    @DisplayName("an INDICATIVE permission refused (deployments) does not remove ready")
     void anInformativeRefusalKeepsReady() {
         serviceAccountExists();
         this.granted = a -> !"deployments".equals(a.getResource());
@@ -219,9 +219,9 @@ class KubernetesInfrastructureAccessCheckTest {
     }
 
     @Test
-    @DisplayName("ServiceAccount des runs absent (404) : check rouge, ready = false")
+    @DisplayName("run ServiceAccount absent (404): red check, ready = false")
     void aMissingServiceAccountIsRed() {
-        // Aucune attente sur le GET : le serveur simulé répond 404.
+        // No expectation on the GET: the mock server answers 404.
         InfrastructureCheck result = run();
 
         assertThat(result.ready()).isFalse();
@@ -229,7 +229,7 @@ class KubernetesInfrastructureAccessCheckTest {
     }
 
     @Test
-    @DisplayName("sans namespace propre : graal.run.namespace")
+    @DisplayName("without its own namespace: graal.run.namespace")
     void withoutNamespaceThePlatformNamespaceIsChecked() {
         this.target.setNamespace(null);
 
@@ -240,11 +240,11 @@ class KubernetesInfrastructureAccessCheckTest {
     }
 
     @Test
-    @DisplayName("apiserver injoignable : 400 KUBECONFIG_UNREACHABLE, avec l'adresse, jamais le kubeconfig")
+    @DisplayName("apiserver unreachable: 400 KUBECONFIG_UNREACHABLE, with the address, never the kubeconfig")
     void anUnreachableServerIsANamed400() {
         KubernetesClient unreachable = new KubernetesClientBuilder().withConfig(new ConfigBuilder()
                 .withMasterUrl("https://127.0.0.1:1").withConnectionTimeout(500).withRequestTimeout(500)
-                .withRequestRetryBackoffLimit(0).withOauthToken("jeton-secret").build()).build();
+                .withRequestRetryBackoffLimit(0).withOauthToken("token-secret").build()).build();
         try {
             NamespaceUtils namespaces = new NamespaceUtils();
             namespaces.setRunNamespace("graal-run");
@@ -253,7 +253,7 @@ class KubernetesInfrastructureAccessCheckTest {
             assertThatThrownBy(() -> offline.check(new Tenant(), this.target).block(Duration.ofSeconds(30)))
                     .isInstanceOfSatisfying(InternalException.class, e -> {
                         assertThat(e.getError().getCode()).isEqualTo("KUBECONFIG_UNREACHABLE");
-                        assertThat(e.getError().getMessage()).contains("127.0.0.1:1").endsWith(": unreachable").doesNotContain("jeton-secret");
+                        assertThat(e.getError().getMessage()).contains("127.0.0.1:1").endsWith(": unreachable").doesNotContain("token-secret");
                     });
         } finally {
             unreachable.close();
@@ -261,14 +261,14 @@ class KubernetesInfrastructureAccessCheckTest {
     }
 
     @Test
-    @DisplayName("raison rendue : un code FIXE (unreachable, tls, http_<code>, server_not_allowed), jamais le message ; le détail du journal ne recopie pas une erreur d'analyse")
+    @DisplayName("reason returned: a FIXED code (unreachable, tls, http_<code>, server_not_allowed), never the message; the log detail does not copy a parsing error")
     void theReasonIsFixedAndTheDetailNeverQuotesItsSource() {
-        RuntimeException parse = new RuntimeException(new IllegalStateException("Unexpected token at [Source: token: jeton-secret]"));
+        RuntimeException parse = new RuntimeException(new IllegalStateException("Unexpected token at [Source: token: token-secret]"));
         assertThat(KubernetesInfrastructureAccessCheck.reason(parse)).isEqualTo("unreachable");
-        assertThat(KubernetesInfrastructureAccessCheck.detail(parse)).isEqualTo("IllegalStateException").doesNotContain("jeton-secret");
-        assertThat(KubernetesInfrastructureAccessCheck.reason(new RuntimeException(new javax.net.ssl.SSLHandshakeException("PKIX path building failed: CN=interne"))))
+        assertThat(KubernetesInfrastructureAccessCheck.detail(parse)).isEqualTo("IllegalStateException").doesNotContain("token-secret");
+        assertThat(KubernetesInfrastructureAccessCheck.reason(new RuntimeException(new javax.net.ssl.SSLHandshakeException("PKIX path building failed: CN=internal"))))
                 .isEqualTo("tls");
-        assertThat(KubernetesInfrastructureAccessCheck.reason(new io.fabric8.kubernetes.client.KubernetesClientException("Unauthorized: token jeton-secret", 401, null)))
+        assertThat(KubernetesInfrastructureAccessCheck.reason(new io.fabric8.kubernetes.client.KubernetesClientException("Unauthorized: token token-secret", 401, null)))
                 .isEqualTo("http_401");
         assertThat(KubernetesInfrastructureAccessCheck.reason(new RuntimeException(new graal.systems.k8s.KubeconfigServerPolicy.RefusedServerException("host is not allowed"))))
                 .isEqualTo("server_not_allowed");

@@ -6,45 +6,45 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 
- Macros de securityContext — PSA `restricted`.
+ securityContext macros — PSA `restricted`.
 
- Le risque n° 1 du plan (`docs/plan-relance.md`) : « pods runtime rejetes par PSA restricted ou
- Kyverno (aucun securityContext dans les templates) ». Confirme sur piece en montant la
- plateforme sur k3d.
+ Risk no. 1 of the plan (`docs/relaunch-plan.md`): "runtime pods rejected by PSA restricted or
+ Kyverno (no securityContext in the templates)". Confirmed first-hand while bringing up the
+ platform on k3d.
 
- Deux macros, parce que Kubernetes impose deux niveaux et qu'un seul ne suffit pas :
+ Two macros, because Kubernetes imposes two levels and one alone is not enough:
 
- - `podSecurityContext` : `runAsNonRoot` et `seccompProfile` sont HERITES par tous les conteneurs
-   du pod. `fsGroup` ne concerne que les volumes — sans lui, un conteneur non-root ne peut pas
-   ecrire dans un `emptyDir`, qui arrive en `root:root`.
- - `containerSecurityContext` : `allowPrivilegeEscalation` et `capabilities.drop` ne sont PAS
-   heritables. Ils doivent etre poses sur CHAQUE conteneur et CHAQUE init-container, sinon
-   l'admission refuse le pod entier en nommant les conteneurs fautifs.
+ - `podSecurityContext`: `runAsNonRoot` and `seccompProfile` are INHERITED by all containers
+   of the pod. `fsGroup` only concerns volumes — without it, a non-root container cannot
+   write into an `emptyDir`, which arrives as `root:root`.
+ - `containerSecurityContext`: `allowPrivilegeEscalation` and `capabilities.drop` are NOT
+   inheritable. They must be set on EACH container and EACH init container, otherwise
+   admission rejects the whole pod, naming the offending containers.
 
- `runAsUser` n'est volontairement pas force : les images de `runtime-images/` declarent deja leur
- utilisateur non-root, et lui en imposer un autre casserait leurs chemins. Si une image tourne en
- root, le kubelet refuse de la demarrer — une panne visible, pas un privilege silencieux.
+ `runAsUser` is deliberately not forced: the images of `runtime-images/` already declare their
+ non-root user, and imposing another one would break their paths. If an image runs as
+ root, the kubelet refuses to start it — a visible failure, not a silent privilege.
 -->
 <#macro podSecurityContext runAsUser=false>
 securityContext:
   runAsNonRoot: true
-<#-- `runAsUser` : seulement pour une image qui n'est PAS de runtime-images/ (job docker, l'image du
-     projet) — son utilisateur est inconnu ; 10001 est celui de toutes nos images. -->
+<#-- `runAsUser`: only for an image that is NOT from runtime-images/ (docker job, the project's
+     image) — its user is unknown; 10001 is that of all our images. -->
 <#if runAsUser>
   runAsUser: 10001
   runAsGroup: 10001
 </#if>
-<#-- `?c` : sans lui, FreeMarker formate le nombre selon la locale (« 10,001 ») et l'apiserver
-     refuse le Job — « cannot unmarshal string into Go struct field PodSecurityContext…fsGroup ».
-     Trouvé par JobServerDryRunTest (vrai apiserver) ; le test de gabarit (SnakeYAML) l'acceptait. -->
+<#-- `?c`: without it, FreeMarker formats the number according to the locale ("10,001") and the apiserver
+     rejects the Job — "cannot unmarshal string into Go struct field PodSecurityContext…fsGroup".
+     Found by JobServerDryRunTest (real apiserver); the template test (SnakeYAML) accepted it. -->
   fsGroup: ${(podFsGroup!10001)?c}
   fsGroupChangePolicy: OnRootMismatch
   seccompProfile:
     type: RuntimeDefault
 </#macro>
-<#-- `readOnlyRootFilesystem` : pose pour le conteneur principal Spark (mode local, D1), qui n'écrit que
-     sous /tmp (emptyDir). dbt, dask et ray (mode local, D1 v1.1) aussi, prouvés sur k3d. Pas encore pour les autres types : chacun doit d'abord prouver sur k3d
-     qu'il n'écrit pas ailleurs. -->
+<#-- `readOnlyRootFilesystem`: set for the main Spark container (local mode, D1), which only writes
+     under /tmp (emptyDir). dbt, dask and ray (local mode, D1 v1.1) too, proven on k3d. Not yet for the other
+     types: each must first prove on k3d that it does not write elsewhere. -->
 <#macro containerSecurityContext readOnlyRootFilesystem=false runAsUser=0>
 securityContext:
   allowPrivilegeEscalation: false

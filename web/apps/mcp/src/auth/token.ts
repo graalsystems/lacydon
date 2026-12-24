@@ -2,17 +2,17 @@
 import type { ServerConfig, TenantConfig } from '../config.ts';
 
 /**
- * Jetons d'agent : `client_credentials` sur l'Application graal du tenant.
+ * Agent tokens: `client_credentials` on the tenant's graal Application.
  *
- * L'Application graal est le schéma `Application` du contrat (`remote_application_id` /
- * `remote_application_secret`) ; côté Keycloak c'est un client confidentiel du **realm du tenant**
- * (un realm par tenant, cf. `dev/keycloak/README.md` §1 et §5).
+ * The graal Application is the `Application` schema of the contract (`remote_application_id` /
+ * `remote_application_secret`); on the Keycloak side it is a confidential client of the **tenant's
+ * realm** (one realm per tenant, see `dev/keycloak/README.md` §1 and §5).
  *
- * Deux gardes tiennent la frontière de tenant :
- * 1. un cache de jeton **par tenant** — aucune structure partagée entre tenants ;
- * 2. une vérification de l'`iss` du jeton reçu : il doit désigner le realm du tenant, sinon le
- *    jeton est rejeté et rien n'est envoyé à l'API. C'est une ceinture en plus de la bretelle
- *    (le contrôle qui fait foi reste celui du backend).
+ * Two guards hold the tenant boundary:
+ * 1. a token cache **per tenant** — no structure shared between tenants;
+ * 2. a check of the `iss` of the received token: it must designate the tenant's realm, otherwise the
+ *    token is rejected and nothing is sent to the API. It is belt and braces
+ *    (the authoritative check remains the backend's).
  */
 
 export class AuthError extends Error {
@@ -30,43 +30,43 @@ export class AuthError extends Error {
 
 type CacheEntry = { token: string; expiresAt: number };
 
-/** Marge de sécurité : un jeton est renouvelé 30 s avant son expiration annoncée. */
+/** Safety margin: a token is renewed 30 s before its announced expiry. */
 const SKEW_MS = 30_000;
 
 export type Fetcher = typeof fetch;
 
 /**
- * Source de jeton. Deux implémentations, et c'est tout le sujet de l'authentification :
- * - `TokenProvider` — le serveur détient les identifiants de l'Application graal (mode du plan) ;
- * - `PresentedToken` — l'appelant présente son propre jeton d'agent (`Authorization: Bearer …`),
- *   ce que propose déjà l'écran « Connecter un agent » de la console. Le serveur ne fait alors
- *   que relayer : il ne détient aucun secret et ne peut rien émettre.
+ * Token source. Two implementations, and that is the whole subject of authentication:
+ * - `TokenProvider` — the server holds the graal Application credentials (the plan's mode);
+ * - `PresentedToken` — the caller presents its own agent token (`Authorization: Bearer …`),
+ *   which the console's "Connect an agent" screen already offers. The server then only
+ *   relays: it holds no secret and can issue nothing.
  */
 export interface TokenSource {
   accessToken(tenant: TenantConfig): Promise<string>;
   invalidate(tenant: string): void;
   /**
-   * Identité sous laquelle la session **écrit** quand le jeton est un jeton machine.
+   * Identity under which the session **writes** when the token is a machine token.
    *
-   * C'est le champ `owner` que `graal-api` exige d'un jeton CLIENT à la création d'un job ou
-   * d'un run : `JobManager.createJob` / `createRun` répondent 400 `MISSING_OWNER` s'il est vide
-   * (mesuré le 2026-09-25 avec `graal-seed`), et l'affectation `job-owner` est posée sur le
-   * couple `('client', owner)` — donc `owner` doit être l'`azp` du jeton, l'identifiant sous
-   * lequel le RBAC connaît ce client (`backend/SECURITY.md` §1).
+   * It is the `owner` field that `graal-api` requires from a CLIENT token when creating a job or
+   * a run: `JobManager.createJob` / `createRun` answer 400 `MISSING_OWNER` if it is empty
+   * (measured on 2026-09-25 with `graal-seed`), and the `job-owner` assignment is set on the
+   * pair `('client', owner)` — so `owner` must be the token's `azp`, the identifier under
+   * which RBAC knows this client (`backend/SECURITY.md` §1).
    *
-   * `undefined` pour un jeton d'utilisateur : le backend prend l'utilisateur lui-même.
+   * `undefined` for a user token: the backend takes the user themselves.
    */
   principal(tenant: TenantConfig): Promise<string | undefined>;
 }
 
-/** Client OIDC de la console : un jeton dont l'`azp` est celui-ci est un jeton d'UTILISATEUR. */
+/** OIDC client of the console: a token whose `azp` is this one is a USER token. */
 export const UI_CLIENT_ID = 'graal-ui';
 
 /**
- * Identité d'écriture portée par un jeton présenté, selon la règle exacte du résolveur de
- * `graal-api` (`TenantBasedReactiveAuthenticationManagerResolver`) : `azp == graal-ui` ⇒ USER,
- * sinon CLIENT identifié par son `azp` (à défaut `sub`). Depuis R2.1 (revue du 2026-09-28), la
- * revendication `user` d'une Application ne compte plus : elle n'hérite plus de son créateur.
+ * Write identity carried by a presented token, following the exact rule of the `graal-api`
+ * resolver (`TenantBasedReactiveAuthenticationManagerResolver`): `azp == graal-ui` ⇒ USER,
+ * otherwise CLIENT identified by its `azp` (failing that `sub`). Since R2.1 (review of 2026-09-28),
+ * an Application's `user` claim no longer counts: it no longer inherits from its creator.
  */
 export function principalOf(token: string, uiClientId: string = UI_CLIENT_ID): string | undefined {
   const payload = token.split('.')[1];
@@ -78,7 +78,7 @@ export function principalOf(token: string, uiClientId: string = UI_CLIENT_ID): s
     return undefined;
   }
   const azp = typeof claims.azp === 'string' ? claims.azp : undefined;
-  // Comparaison exacte, comme graal-api (revue du 2026-09-29) : un clientId Keycloak est sensible à la casse.
+  // Exact comparison, like graal-api (review of 2026-09-29): a Keycloak clientId is case-sensitive.
   if (azp !== undefined && azp === uiClientId) return undefined;
   return azp ?? (typeof claims.sub === 'string' ? claims.sub : undefined);
 }
@@ -98,16 +98,16 @@ export class TokenProvider implements TokenSource {
     return `${this.#config.keycloakUrl}/realms/${encodeURIComponent(tenant.realm)}/protocol/openid-connect/token`;
   }
 
-  /** Vide le cache : utilisé par les tests et par un jeton refusé en 401 (pas en 403 : voir `api/client.ts`). */
+  /** Empties the cache: used by the tests and by a token refused with 401 (not 403: see `api/client.ts`). */
   invalidate(tenant: string): void {
     this.#cache.delete(tenant);
   }
 
   /**
-   * Même règle que pour un jeton présenté, appliquée au jeton que le serveur vient d'obtenir.
-   * Depuis R2.1 (revue du 2026-09-28), une Application graal est un jeton CLIENT même si son
-   * client Keycloak porte encore la revendication `user` : elle écrit sous son `azp`, comme
-   * `graal-seed` ou un client créé à la main.
+   * Same rule as for a presented token, applied to the token the server has just obtained.
+   * Since R2.1 (review of 2026-09-28), a graal Application is a CLIENT token even if its
+   * Keycloak client still carries the `user` claim: it writes under its `azp`, like
+   * `graal-seed` or a client created by hand.
    */
   async principal(tenant: TenantConfig): Promise<string | undefined> {
     return principalOf(await this.accessToken(tenant));
@@ -129,8 +129,8 @@ export class TokenProvider implements TokenSource {
     if (!tenant.clientSecret) {
       throw new AuthError(
         tenant.tenant,
-        `Aucun secret d'Application graal configuré pour « ${tenant.tenant} » : ce serveur ne peut pas émettre de jeton. ` +
-          "L'appelant doit présenter le sien (en-tête Authorization: Bearer …).",
+        `No graal Application secret configured for "${tenant.tenant}": this server cannot issue a token. ` +
+          'The caller must present its own (Authorization: Bearer … header).',
       );
     }
     const body = new URLSearchParams({
@@ -149,7 +149,7 @@ export class TokenProvider implements TokenSource {
     } catch (cause) {
       throw new AuthError(
         tenant.tenant,
-        `Keycloak injoignable sur ${this.#config.keycloakUrl} (realm ${tenant.realm}).`,
+        `Keycloak unreachable at ${this.#config.keycloakUrl} (realm ${tenant.realm}).`,
         undefined,
         cause instanceof Error ? cause.message : String(cause),
       );
@@ -157,10 +157,10 @@ export class TokenProvider implements TokenSource {
 
     const text = await response.text();
     if (!response.ok) {
-      // Le corps d'erreur Keycloak ne contient pas le secret : on peut le remonter tel quel.
+      // The Keycloak error body does not contain the secret: it can be passed up as is.
       throw new AuthError(
         tenant.tenant,
-        `L'Application graal du tenant « ${tenant.tenant} » n'a pas obtenu de jeton (HTTP ${response.status}).`,
+        `The graal Application of tenant "${tenant.tenant}" did not obtain a token (HTTP ${response.status}).`,
         response.status,
         text.slice(0, 500),
       );
@@ -170,12 +170,12 @@ export class TokenProvider implements TokenSource {
     try {
       payload = JSON.parse(text) as typeof payload;
     } catch {
-      throw new AuthError(tenant.tenant, 'Réponse du point de jeton illisible (JSON attendu).');
+      throw new AuthError(tenant.tenant, 'Unreadable token endpoint response (JSON expected).');
     }
 
     const token = payload.access_token;
     if (typeof token !== 'string' || token.length === 0) {
-      throw new AuthError(tenant.tenant, 'Réponse du point de jeton sans `access_token`.');
+      throw new AuthError(tenant.tenant, 'Token endpoint response without `access_token`.');
     }
 
     assertIssuedForRealm(token, tenant, this.#config.keycloakUrl);
@@ -190,37 +190,37 @@ export class TokenProvider implements TokenSource {
 }
 
 /**
- * Le jeton doit avoir été émis par le realm du tenant : `iss = <origine>/realms/<realm>`
- * (`dev/keycloak/README.md` §6). Un jeton d'un autre realm est refusé ici, avant tout appel API.
+ * The token must have been issued by the tenant's realm: `iss = <origin>/realms/<realm>`
+ * (`dev/keycloak/README.md` §6). A token from another realm is refused here, before any API call.
  *
- * La signature n'est **pas** vérifiée : ce n'est pas le rôle du client, c'est celui de `graal-api`.
- * On ne lit que la revendication `iss`, pour empêcher une erreur de configuration de faire sortir
- * un agent de son tenant.
+ * The signature is **not** verified: that is not the client's role, it is `graal-api`'s.
+ * We only read the `iss` claim, to prevent a configuration error from letting an agent out of
+ * its tenant.
  */
 export function assertIssuedForRealm(token: string, tenant: TenantConfig, keycloakUrl: string): void {
   const parts = token.split('.');
   if (parts.length !== 3 || !parts[1]) {
-    throw new AuthError(tenant.tenant, "Le jeton reçu n'est pas un JWT (3 segments attendus).");
+    throw new AuthError(tenant.tenant, 'The token received is not a JWT (3 segments expected).');
   }
   let claims: { iss?: unknown };
   try {
     claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as { iss?: unknown };
   } catch {
-    throw new AuthError(tenant.tenant, 'Charge utile du jeton illisible.');
+    throw new AuthError(tenant.tenant, 'Unreadable token payload.');
   }
   const expected = `${keycloakUrl.replace(/\/+$/, '')}/realms/${tenant.realm}`;
   if (claims.iss !== expected) {
     throw new AuthError(
       tenant.tenant,
-      `Jeton refusé : il a été émis par « ${String(claims.iss)} » et non par le realm du tenant (« ${expected} »). ` +
-        "Un jeton d'agent ne doit jamais sortir de son tenant.",
+      `Token refused: it was issued by "${String(claims.iss)}" and not by the tenant’s realm ("${expected}"). ` +
+        'An agent token must never leave its tenant.',
     );
   }
 }
 
 /**
- * Jeton fourni par l'appelant. Le realm du jeton est vérifié contre celui du tenant de la session :
- * un jeton d'un autre realm ne peut donc pas servir à lire le tenant d'à côté.
+ * Token provided by the caller. The token's realm is checked against that of the session's tenant:
+ * a token from another realm therefore cannot be used to read the neighboring tenant.
  */
 export class PresentedToken implements TokenSource {
   readonly #token: string;
@@ -232,7 +232,7 @@ export class PresentedToken implements TokenSource {
   }
 
   invalidate(): void {
-    // Rien à invalider : le jeton appartient à l'appelant, le serveur n'en garde pas de copie.
+    // Nothing to invalidate: the token belongs to the caller, the server keeps no copy of it.
   }
 
   accessToken(tenant: TenantConfig): Promise<string> {
@@ -240,13 +240,13 @@ export class PresentedToken implements TokenSource {
     return Promise.resolve(this.#token);
   }
 
-  /** Jeton d'utilisateur (console) ⇒ `undefined` ; jeton machine ⇒ son `azp`. */
+  /** User token (console) ⇒ `undefined`; machine token ⇒ its `azp`. */
   principal(): Promise<string | undefined> {
     return Promise.resolve(principalOf(this.#token));
   }
 }
 
-/** Realm porté par un jeton, sans vérifier sa signature (le backend s'en charge). */
+/** Realm carried by a token, without verifying its signature (the backend takes care of it). */
 export function realmOf(token: string, keycloakUrl: string): string | undefined {
   const payload = token.split('.')[1];
   if (!payload) return undefined;

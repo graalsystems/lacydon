@@ -12,10 +12,10 @@ package graal.systems.ai;
 import java.time.Instant;
 
 /**
- * Une ligne du journal d'usage de la passerelle : des MÉTADONNÉES seulement, jamais le contenu des
- * messages ni de la réponse.
+ * A row of the gateway usage log: METADATA only, never the content of the
+ * messages or of the response.
  *
- * @param operation {@code chat}, {@code embedding}, ou le nom d'un assistant ({@code assist.code}…)
+ * @param operation {@code chat}, {@code embedding}, or the name of an assistant ({@code assist.code}…)
  */
 public record LlmUsage(String id, String tenantId, String projectId, String keyId, String principalType,
                        String principalId, String model, String operation, int promptTokens, int completionTokens,

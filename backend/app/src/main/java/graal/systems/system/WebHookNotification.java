@@ -16,15 +16,15 @@ import lombok.Data;
 import java.util.Map;
 
 /**
- * Une alerte par webhook. Depuis le 2026-10-19 (chantier P2 « alertes produit ») :
+ * A webhook alert. Since 2026-10-19 (workstream P2 "product alerts"):
  * <ul>
- *   <li>{@code id} est posé par le SERVEUR à la première écriture de la notification ; il désigne le
- *   secret de signature et les envois de l'historique ;</li>
- *   <li>{@code secret} (HMAC-SHA256 de {@code X-Graal-Signature}) n'est rendu qu'UNE fois, dans la
- *   réponse de l'écriture qui l'a créé ; il est scellé par le coffre du locataire
- *   ({@code s_system.notification_secret}) et n'est jamais écrit dans le JSON du job ;</li>
- *   <li>{@code includeLogTail} : la fin du journal du run part dans l'alerte d'échec (faux par défaut :
- *   un journal peut contenir des données).</li>
+ *   <li>{@code id} is set by the SERVER on the first write of the notification; it designates the
+ *   signing secret and the deliveries in the history;</li>
+ *   <li>{@code secret} (HMAC-SHA256 of {@code X-Graal-Signature}) is returned only ONCE, in the
+ *   response of the write that created it; it is sealed by the tenant's vault
+ *   ({@code s_system.notification_secret}) and is never written into the job JSON;</li>
+ *   <li>{@code includeLogTail}: the end of the run log goes into the failure alert (false by default:
+ *   a log can contain data).</li>
  * </ul>
  */
 @Data
@@ -32,10 +32,10 @@ public class WebHookNotification implements Notification {
     private String id;
     private String url;
     private String method;
-    /** Souvent un jeton du destinataire : jamais dans un journal (toString). */
+    /** Often a token of the recipient: never in a log (toString). */
     @lombok.ToString.Exclude
     private Map<String, String> headers;
-    /** Rendu une seule fois ; jamais persisté en clair, jamais dans un journal. */
+    /** Returned only once; never persisted in clear text, never in a log. */
     @lombok.ToString.Exclude
     @lombok.EqualsAndHashCode.Exclude
     private String secret;

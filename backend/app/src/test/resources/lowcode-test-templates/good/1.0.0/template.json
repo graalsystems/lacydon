@@ -1,0 +1,1 @@
+{"id": "good", "tasks": [{"id": "r", "type": "read", "params": {"object": {"type": "parquet", "path": "{{ path }}"}}}]}

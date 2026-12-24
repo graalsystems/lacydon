@@ -4,27 +4,27 @@ import type { RunStatus } from '@/components/patterns';
 import { attemptStatus } from '@/features/orchestration/orchestration-forms';
 
 /**
- * L'état d'un run de workflow par étape, depuis ses tentatives (`GET …/steps`, ADR 0102) : une étape
- * reprise a plusieurs tentatives, un `for_each` a une ligne par élément (`<étape>[i]`), regroupées ici
- * sous leur étape. La page du run en tire la couleur des nœuds, les sorties et les approbations en attente.
+ * The state of a workflow run per step, from its attempts (`GET …/steps`, ADR 0102): a retried
+ * step has several attempts, a `for_each` has one row per element (`<step>[i]`), grouped here
+ * under their step. The run page derives from it the node colors, outputs and pending approvals.
  */
 export type ItemView = { index: number; status: RunStatus; attempts: ContractWorkflowRunStep[] };
 
 export type StepRunView = {
   name: string;
   status: RunStatus;
-  /** Toutes les tentatives de l'étape elle-même, de la plus ancienne à la plus récente. */
+  /** All the attempts of the step itself, from the oldest to the most recent. */
   attempts: ContractWorkflowRunStep[];
   latest: ContractWorkflowRunStep | undefined;
-  /** Les éléments d'un éventail, par indice croissant. */
+  /** The elements of a fan-out, by increasing index. */
   items: ItemView[];
-  /** Une étape `approval` dont la tentative attend une décision. */
+  /** An `approval` step whose attempt awaits a decision. */
   waitingApproval: boolean;
 };
 
 const ITEM_ROW = /^(.*)\[(\d+)\]$/u;
 
-/** `extraire[3]` → `{ step: 'extraire', index: 3 }` ; une étape ordinaire → `index` absent. */
+/** `extract[3]` → `{ step: 'extract', index: 3 }`; an ordinary step → `index` absent. */
 export function parseTaskName(taskName: string): { step: string; index?: number } {
   const match = ITEM_ROW.exec(taskName);
   return match ? { step: match[1]!, index: Number(match[2]) } : { step: taskName };
@@ -33,7 +33,7 @@ export function parseTaskName(taskName: string): { step: string; index?: number 
 const byAttempt = (a: ContractWorkflowRunStep, b: ContractWorkflowRunStep) =>
   (a.attempt ?? 0) - (b.attempt ?? 0) || (a.created ?? '').localeCompare(b.created ?? '');
 
-/** Le statut d'un ensemble d'éléments : en échec si l'un l'est (après ses reprises), en cours si l'un tourne. */
+/** The status of a set of elements: failed if one is (after its retries), running if one is running. */
 function itemsStatus(items: ItemView[]): RunStatus {
   if (items.some((item) => item.status === 'failed')) return 'failed';
   if (items.some((item) => item.status === 'running' || item.status === 'pending')) return 'running';
@@ -68,7 +68,7 @@ export function groupRunSteps(
           const sorted = [...rows].sort(byAttempt);
           return { index, attempts: sorted, status: attemptStatus(sorted.at(-1)?.status) };
         });
-      // La ligne de l'étape fait foi ; à défaut (éventail en cours, ligne pas encore écrite), ses éléments.
+      // The step's row is authoritative; failing that (fan-out in progress, row not yet written), its elements.
       const status: RunStatus = latest
         ? attemptStatus(latest.status)
         : itemViews.length > 0
@@ -81,6 +81,6 @@ export function groupRunSteps(
   );
 }
 
-/** Les étapes `approval` qui attendent une décision, dans l'ordre de la définition. */
+/** The `approval` steps awaiting a decision, in the order of the definition. */
 export const waitingApprovals = (views: Map<string, StepRunView>): StepRunView[] =>
   [...views.values()].filter((view) => view.waitingApproval);

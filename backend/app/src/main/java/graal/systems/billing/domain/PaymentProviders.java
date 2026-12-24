@@ -22,15 +22,15 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * Le choix du fournisseur de paiement (ADR 0036). Le fournisseur ACTIF est Stripe quand il est
- * configuré, le fournisseur manuel sinon : c'est lui qui enregistre les NOUVEAUX moyens de paiement.
- * Un moyen de paiement déjà enregistré reste chez celui qui l'a enregistré
- * ({@code payment_method.provider}) : un mandat déclaré au fournisseur manuel se révoque et se
- * prélève toujours à la main après que Stripe a été configuré.
+ * The choice of payment provider (ADR 0036). The ACTIVE provider is Stripe when it is
+ * configured, the manual provider otherwise: it is the one that registers NEW payment methods.
+ * An already registered payment method stays with the one that registered it
+ * ({@code payment_method.provider}): a mandate declared with the manual provider is still revoked and
+ * debited by hand after Stripe has been configured.
  *
- * <p>Les adaptateurs sont lus PARESSEUSEMENT : quand le module de stockage de la facturation est
- * coupé par son drapeau, {@code DisabledModulePorts} enregistre à leur place un bouchon 501 dont
- * chaque méthode lève — l'interroger à la construction empêcherait l'application de démarrer.</p>
+ * <p>The adapters are read LAZILY: when the billing storage module is
+ * turned off by its flag, {@code DisabledModulePorts} registers in their place a 501 stub whose
+ * every method throws — querying it at construction would prevent the application from starting.</p>
  */
 @Service
 public class PaymentProviders {
@@ -46,19 +46,19 @@ public class PaymentProviders {
         this.adapters = () -> adapters;
     }
 
-    /** Pour les tests : les adaptateurs donnés, sans contexte Spring. */
+    /** For tests: the given adapters, without a Spring context. */
     public static PaymentProviders of(PaymentProviderAdapter... adapters) {
         return new PaymentProviders(List.of(adapters));
     }
 
-    /** Stripe s'il est configuré, sinon le fournisseur manuel. */
+    /** Stripe if it is configured, otherwise the manual provider. */
     public PaymentProviderAdapter active() {
         return find(PaymentProviderAdapter.STRIPE)
                 .or(() -> find(PaymentProviderAdapter.MANUAL))
                 .orElseThrow(() -> new FeatureDisabledException("billing.payment-provider"));
     }
 
-    /** Le fournisseur qui porte ce moyen de paiement ; à défaut (ancienne ligne), l'actif. */
+    /** The provider that carries this payment method; failing that (old row), the active one. */
     public PaymentProviderAdapter of(PaymentMethod paymentMethod) {
         String provider = paymentMethod == null ? null : paymentMethod.getProvider();
         if (provider == null || provider.isBlank() || "platform".equals(provider)) {
@@ -69,14 +69,14 @@ public class PaymentProviders {
     }
 
     /**
-     * Le fournisseur manuel, quel que soit l'actif : celui des mandats SEPA déclarés à l'inscription
-     * (2026-10-19), qui se signent sans service externe même quand Stripe est configuré.
+     * The manual provider, whatever the active one: that of the SEPA mandates declared at sign-up
+     * (2026-10-19), which are signed without an external service even when Stripe is configured.
      */
     public PaymentProviderAdapter manual() {
         return find(PaymentProviderAdapter.MANUAL).orElseThrow(() -> new FeatureDisabledException("billing.payment-provider"));
     }
 
-    /** Stripe, s'il est configuré ; sinon 501 {@code billing.stripe}. */
+    /** Stripe, if it is configured; otherwise 501 {@code billing.stripe}. */
     public PaymentProviderAdapter stripe() {
         return find(PaymentProviderAdapter.STRIPE).orElseThrow(() -> new FeatureDisabledException("billing.stripe"));
     }

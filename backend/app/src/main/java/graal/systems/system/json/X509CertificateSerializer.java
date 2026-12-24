@@ -36,12 +36,12 @@ public class X509CertificateSerializer extends StdSerializer<X509Certificate> {
             sslKeyStore.load(null, null);
             sslKeyStore.setCertificateEntry(CryptoUtils.CERTIFICATE_NAME, certificate);
             ByteArrayOutputStream keyStoreOs = new ByteArrayOutputStream();
-            sslKeyStore.store(keyStoreOs, null); // sans mot de passe : ni chiffrement (illusoire avec un mot de passe vide) ni itérations (ADR 0027)
+            sslKeyStore.store(keyStoreOs, null); // no password: neither encryption (illusory with an empty password) nor iterations (ADR 0027)
             jsonGenerator.writeString(Base64.toBase64String(keyStoreOs.toByteArray()));
         } catch (GeneralSecurityException | IOException e) {
-            // S1 : serialize()/deserialize() ne declarent plus d'exception verifiee en Jackson 3.
-            // KeyStore.load()/store() levent une IOException : elle est desormais capturee ici.
-            throw new IllegalArgumentException("Certificat X509 non serialisable", e);
+            // S1: serialize()/deserialize() no longer declare a checked exception in Jackson 3.
+            // KeyStore.load()/store() throw an IOException: it is now caught here.
+            throw new IllegalArgumentException("X509 certificate not serializable", e);
         }
     }
 }

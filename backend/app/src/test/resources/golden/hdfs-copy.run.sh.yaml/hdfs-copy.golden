@@ -18,15 +18,15 @@ data:
     if [ -f /workspace/secrets/unseal.properties ]; then
       COUNT=0
       while IFS= read -r LINE || [ -n "$LINE" ]; do
-        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
-        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+        # A line without an equals sign (continuation of a value with a line break) is not an entry: without this
+        # guardrail, it became the variable NAME=NAME (the whole line served as name AND value).
         case "$LINE" in *=*) ;; *) continue ;; esac
         NAME=${LINE%%=*}
         case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
         export "$NAME=${LINE#*=}"
         COUNT=$((COUNT + 1))
       done < /workspace/secrets/unseal.properties
-      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+      echo "$COUNT job secret(s) exposed as environment variables"
     fi
     if [ -d /var/run/graal-connection-tokens ]; then
       for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
@@ -46,7 +46,7 @@ data:
     mkdir -p /tmp/graal-hadoop-conf
     cp -R /opt/hadoop/etc/hadoop/. /tmp/graal-hadoop-conf/
     {
-      printf '%s\n' '<?xml version="1.0"?>' '<!-- Rendu par graal : S3A du run, sans identifiant (Secret du run, environnement). -->' '<configuration>'
+      printf '%s\n' '<?xml version="1.0"?>' '<!-- Rendered by graal: S3A settings of the run, without credentials (Secret of the run, environment). -->' '<configuration>'
       printf '  <property><name>%s</name><value>%s</value></property>\n' 'fs.s3a.endpoint' 'http://10.0.40.10:7480'
       printf '  <property><name>%s</name><value>%s</value></property>\n' 'fs.s3a.connection.ssl.enabled' 'false'
       printf '  <property><name>%s</name><value>%s</value></property>\n' 'fs.s3a.endpoint.region' 'us-east-1'
@@ -61,9 +61,9 @@ data:
     } > /tmp/graal-hadoop-conf/core-site.xml
     export HADOOP_CONF_DIR=/tmp/graal-hadoop-conf
     if [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY:-}" ]; then
-      echo "S3A : identifiants du bucket du run présents (Secret du run), endpoint "'http://10.0.40.10:7480'
+      echo "S3A: credentials of the run's bucket present (run's Secret), endpoint "'http://10.0.40.10:7480'
     else
-      echo "S3A : identifiants du bucket ABSENTS de l'environnement — les chemins s3a:// seront refusés" >&2
+      echo "S3A: bucket credentials ABSENT from the environment — s3a:// paths will be refused" >&2
     fi
     GRAAL_STEPS=""
     GRAAL_COPIED=0
@@ -86,24 +86,24 @@ data:
       if [ "$rc" -ne 0 ]; then
         outcome=failure; status=distcp_failed; message="distcp, code $rc"
       else
-        outcome=success; status=copied; message="copié"
+        outcome=success; status=copied; message="copied"
         if read -r sd sf sb <<<"$(graal_count "$src")" && [ -n "$sf" ] && read -r dd df db <<<"$(graal_count "$dst")" && [ -n "$df" ]; then
           if [ "$sf" = "$df" ] && [ "$sb" = "$db" ]; then
-            status=verified; message="vérifié : $sf fichiers, $sb octets"
+            status=verified; message="verified: $sf files, $sb bytes"
             GRAAL_FILES=$((GRAAL_FILES + sf)); GRAAL_BYTES=$((GRAAL_BYTES + sb))
           else
-            outcome=failure; status=mismatch; message="écart : HDFS $sf fichiers $sb octets, S3 $df fichiers $db octets"
+            outcome=failure; status=mismatch; message="mismatch: HDFS $sf files $sb bytes, S3 $df files $db bytes"
           fi
         else
-          outcome=failure; status=unverified; message="vérification impossible (hadoop fs -count)"
+          outcome=failure; status=unverified; message="verification impossible (hadoop fs -count)"
         fi
       fi
       if [ "$outcome" = success ]; then GRAAL_COPIED=$((GRAAL_COPIED + 1)); else GRAAL_FAILED=$((GRAAL_FAILED + 1)); fi
       echo "distcp $index : $status — $message"
       GRAAL_STEPS="${GRAAL_STEPS:+$GRAAL_STEPS,}{\"id\":\"copy.$index\",\"name\":\"$src\",\"kind\":\"hdfs-copy\",\"status\":\"$status\",\"outcome\":\"$outcome\",\"duration_seconds\":$((SECONDS - t0)),\"rows_affected\":${sf:-0},\"message\":\"$dst : $message\"}"
     }
-    graal_copy '0' 'hdfs://nn.corp.example:8020/data/raw' 's3a://lac-projet/hdfs/raw'
-    graal_copy '1' 'hdfs://nn.corp.example:8020/user/hive/warehouse/ventes.db' 's3a://lac-projet/hdfs/ventes.db'
+    graal_copy '0' 'hdfs://nn.corp.example:8020/data/raw' 's3a://lac-project/hdfs/raw'
+    graal_copy '1' 'hdfs://nn.corp.example:8020/user/hive/warehouse/ventes.db' 's3a://lac-project/hdfs/ventes.db'
     EXIT_CODE=0
     [ "$GRAAL_FAILED" -eq 0 ] || EXIT_CODE=1
     echo "Exit with status $EXIT_CODE"

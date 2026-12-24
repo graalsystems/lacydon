@@ -11,7 +11,7 @@ data m;
 6
 ;
 run;
-/* FLOWOVER (défaut) : la ligne suivante complète l'observation */
+/* FLOWOVER (default): the next line completes the observation */
 data fl;
   input a b c;
   datalines;

@@ -12,14 +12,14 @@ package graal.systems.system.adapter;
 import graal.systems.system.SecretStoreSettings;
 import reactor.core.publisher.Mono;
 
-/** Le coffre externe d'un locataire, une ligne par locataire ({@code s_system.secret_store}, ADR 0095). */
+/** A tenant's external vault, one row per tenant ({@code s_system.secret_store}, ADR 0095). */
 public interface SecretStoreRepositoryAdapter {
 
     Mono<SecretStoreSettings> findByTenant(String tenantId);
 
-    /** Crée ou remplace la ligne du locataire. */
+    /** Creates or replaces the tenant's row. */
     Mono<SecretStoreSettings> save(SecretStoreSettings settings);
 
-    /** Vrai si une ligne a été supprimée. */
+    /** True if a row was deleted. */
     Mono<Boolean> deleteByTenant(String tenantId);
 }

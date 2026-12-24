@@ -22,11 +22,11 @@ data:
 <@indent count=4>
   <#include "sas.run.sh.ftl">
 </@indent>
-  <#-- Le programme est une DONNÉE : une chaîne YAML entre guillemets, échappée à la Java (`j_string` :
-       guillemets, barres obliques inverses, caractères de contrôle), plus les trois sauts de ligne Unicode
-       que YAML replierait (U+0085, U+2028, U+2029) ; jamais un bloc collé dans du shell ou du YAML brut.
-       `json_string` ne convient pas : il écrit `<\/`, échappement inconnu de YAML. Sans lignes (projet SAS dont
-       le programme principal vient de l'archive ou du dépôt), ni clé ni montage (job.yaml.ftl). -->
+  <#-- The program is DATA: a quoted YAML string, escaped the Java way (`j_string`:
+       quotes, backslashes, control characters), plus the three Unicode line breaks
+       that YAML would fold (U+0085, U+2028, U+2029); never a block pasted into shell or raw YAML.
+       `json_string` does not fit: it writes `<\/`, an escape unknown to YAML. Without lines (SAS project whose
+       main program comes from the archive or the repository), neither key nor mount (job.yaml.ftl). -->
 <#if (sasRun.inline)!true>
   program.sas: "<#list (job.options.lines![]) as line>${line?j_string?replace("\x2028", "\\u2028")?replace("\x2029", "\\u2029")?replace("\x0085", "\\u0085")}<#sep>\n</#sep></#list>\n"
 </#if>

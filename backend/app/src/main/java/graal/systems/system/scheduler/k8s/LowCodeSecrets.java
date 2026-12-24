@@ -34,46 +34,46 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Les secrets qu'un DAG low-code référence ({@code password} SQL, {@code sas_token} Azure, sous la
- * forme {@code ${secret:<id>}}) — dette 34, 2026-10-02. Avant, ces valeurs étaient des LITTÉRAUX du
- * DAG : en base, dans le code généré, l'archive et le pod.
+ * The secrets that a low-code DAG references (SQL {@code password}, Azure {@code sas_token}, in the
+ * form {@code ${secret:<id>}}) — debt 34, 2026-10-02. Before, these values were LITERALS of the
+ * DAG: in the database, in the generated code, the archive and the pod.
  *
- * <h2>Qui est vérifié : l'IDENTITÉ DU JOB, pas le lanceur du run</h2>
- * <p>Même règle que {@link LowCodeS3Credentials} (revue de sécurité du 2026-09-30, point 1) : un
- * secret n'est remis que si l'identité du job porte, par SES SEULES affectations, {@code /secret/read}
- * sur lui. Le lanceur, quels que soient ses droits, n'entre pas dans la décision : sinon un auteur
- * écrirait l'id d'un secret qu'il ne peut pas lire, et un administrateur qui lance le job le lui
- * livrerait dans le pod. Une fois la décision prise, le secret est ouvert sous l'authentification
- * système. Tout refus rend le même 400 {@code LOWCODE_SECRET}, qui ne dit pas lequel des critères
- * manque (il ne révèle pas qu'un secret existe).</p>
+ * <h2>Who is checked: the JOB'S IDENTITY, not the launcher of the run</h2>
+ * <p>Same rule as {@link LowCodeS3Credentials} (security review of 2026-09-30, point 1): a
+ * secret is handed over only if the job's identity carries, through ITS OWN assignments alone, {@code
+ * /secret/read} on it. The launcher, whatever their permissions, does not enter into the decision: otherwise an
+ * author would write the id of a secret they cannot read, and an administrator launching the job would deliver
+ * it to them in the pod. Once the decision is made, the secret is opened under system
+ * authentication. Every refusal returns the same 400 {@code LOWCODE_SECRET}, which does not say which of the
+ * criteria is missing (it does not reveal that a secret exists).</p>
  *
- * <p>Ne sont jamais remis : les secrets d'un bucket (label {@code bucket}, ils ont leur chemin à eux,
- * borné au projet), et aucun secret vers le cluster d'un device (ADR 0025 « cluster externe »).</p>
+ * <p>Never handed over: the secrets of a bucket (label {@code bucket}, they have their own path,
+ * limited to the project), and no secret to the cluster of a device (ADR 0025 "external cluster").</p>
  *
- * <h2>Lié à un projet et à une destination (revue de sécurité du 2026-10-02, points 2 et 3)</h2>
- * <p>Le droit de l'identité ne suffit pas : l'héritage d'un rôle de locataire (ou un joker) lui
- * ouvrirait tous les secrets. Un secret n'est remis que s'il porte aussi le label
- * {@code graal.systems/project} = le projet du job (même règle que les clés S3), et le label
- * {@value LowCodeCredentials#SECRET_HOST_LABEL} = la destination que la définition figée lui fait
- * ouvrir ({@code hôte:port} d'une base, {@code compte.blob.core.windows.net} pour Azure). Sans cela,
- * le DAG choisirait l'hôte — et y enverrait le mot de passe. Les deux labels sont immuables
+ * <h2>Bound to a project and a destination (security review of 2026-10-02, points 2 and 3)</h2>
+ * <p>The identity's permission is not enough: inheriting a tenant role (or a wildcard) would
+ * open all secrets to it. A secret is handed over only if it also carries the label
+ * {@code graal.systems/project} = the job's project (same rule as for S3 keys), and the label
+ * {@value LowCodeCredentials#SECRET_HOST_LABEL} = the destination that the frozen definition makes it
+ * open ({@code host:port} of a database, {@code account.blob.core.windows.net} for Azure). Without that,
+ * the DAG would choose the host — and send the password there. Both labels are immutable
  * ({@code SecretManager}).</p>
  *
- * <p>La définition lue est celle FIGÉE dans le run (c'est elle que l'init-container traduit),
- * à défaut celle du job. Le code généré lit {@code LOWCODE_SECRET_<ID>} ; la valeur entre dans le
- * Secret du run sous la même clé, lue par {@code secretKeyRef} ({@code job.yaml.ftl}).</p>
+ * <p>The definition read is the one FROZEN in the run (it is what the init container translates),
+ * failing that the job's. The generated code reads {@code LOWCODE_SECRET_<ID>}; the value goes into the
+ * run's Secret under the same key, read through {@code secretKeyRef} ({@code job.yaml.ftl}).</p>
  */
 @Slf4j
 @Component
 public class LowCodeSecrets {
 
-    /** Au-delà, refus : un DAG n'a pas besoin de plus, et chacun coûte une décision RBAC. */
+    /** Beyond that, refusal: a DAG needs no more, and each one costs an RBAC decision. */
     static final int MAX_SECRETS = 16;
 
     private final SecretManagerInputPort secretManagerInputPort;
     private final RbacService rbacService;
     private final String issuers;
-    /** Lot L07 : les connexions du projet, seules à ouvrir une destination SANS secret (HDFS, API publique). */
+    /** Lot L07: the project's connections, the only thing that opens a secretless destination (HDFS, public API). */
     private final org.springframework.beans.factory.ObjectProvider<graal.systems.system.port.DataConnectionManagerInputPort> connections;
 
     public LowCodeSecrets(SecretManagerInputPort secretManagerInputPort, RbacService rbacService,
@@ -86,9 +86,9 @@ public class LowCodeSecrets {
     }
 
     /**
-     * Les destinations sans secret du DAG ({@link LowCodeCredentials#connectorHosts}) que le projet
-     * DÉCLARE par une connexion (même type, même hôte, même port) ; une destination non déclarée fait
-     * refuser le run, en la nommant.
+     * The secretless destinations of the DAG ({@link LowCodeCredentials#connectorHosts}) that the project
+     * DECLARES with a connection (same type, same host, same port); an undeclared destination gets the
+     * run refused, naming it.
      */
     Mono<Set<String>> declaredConnectorHosts(Tenant tenant, Job job, JsonNode definition) {
         Set<String> wanted = LowCodeCredentials.connectorHosts(definition);
@@ -117,7 +117,7 @@ public class LowCodeSecrets {
                         + " of this low-code DAG are not data connections of project " + job.getProjectId()
                         + ": declare them (POST /projects/{projectId}/connections) before running"));
             }
-            // Le datanode d'un HDFS mono-nœud, sur l'hôte du namenode déclaré (vérifié ci-dessus).
+            // The datanode of a single-node HDFS, on the host of the declared namenode (checked above).
             Set<String> opened = new java.util.LinkedHashSet<>(wanted);
             opened.addAll(LowCodeCredentials.hdfsDatanodeHosts(definition));
             return Mono.just(opened);
@@ -125,8 +125,8 @@ public class LowCodeSecrets {
     }
 
     /**
-     * @param env   variable d'environnement → valeur en clair (Secret du run seulement)
-     * @param hosts les destinations ({@code hôte:port}) de ces secrets, pour l'egress du run (et lui seul)
+     * @param env   environment variable → plaintext value (run Secret only)
+     * @param hosts the destinations ({@code host:port}) of these secrets, for the run's egress (and only it)
      */
     public record Resolved(Map<String, String> env, Set<String> hosts) {
         public static final Resolved NONE = new Resolved(Map.of(), Set.of());
@@ -137,7 +137,7 @@ public class LowCodeSecrets {
         }
     }
 
-    /** Les secrets du DAG et leurs destinations ; {@link Resolved#NONE} sans référence. */
+    /** The DAG's secrets and their destinations; {@link Resolved#NONE} without a reference. */
     public Mono<Resolved> resolve(Tenant tenant, Job job, JobRun jobRun) {
         if (!(job.getOptions() instanceof LowCodeOptions options)) {
             return Mono.just(Resolved.NONE);
@@ -146,7 +146,7 @@ public class LowCodeSecrets {
         Set<String> ids = LowCodeCredentials.secretIds(definition);
         Map<String, Set<String>> hosts = LowCodeCredentials.secretHosts(definition);
         if (ids.isEmpty()) {
-            // Lot L07 : un DAG sans secret peut encore ouvrir des destinations déclarées par le projet.
+            // Lot L07: a DAG without a secret can still open destinations declared by the project.
             if (StringUtils.isNotBlank(jobRun.getDeviceId())) {
                 return Mono.just(Resolved.NONE);
             }
@@ -178,37 +178,37 @@ public class LowCodeSecrets {
     }
 
     /**
-     * Un secret de la plateforme pour l'identité du job, lié au projet du job et à la destination {@code host}
-     * ({@code hôte:port}) — les MÊMES règles que pour un DAG : sert aussi au mot de passe de la connexion d'un job
-     * Sqoop ({@link SqoopConnections}).
+     * A platform secret for the job's identity, bound to the job's project and to the destination {@code host}
+     * ({@code host:port}) — the SAME rules as for a DAG: also serves the password of the connection of a Sqoop
+     * job ({@link SqoopConnections}).
      */
     Mono<String> boundSecret(Tenant tenant, Job job, String id, String host) {
         return secret(tenant, job, job.getIdentityId(), id, host == null ? Set.of() : Set.of(host), true);
     }
 
     /**
-     * Comme {@link #boundSecret}, la valeur restant en base64 : pour une valeur BINAIRE, la keytab d'une connexion
-     * {@code hdfs} kerbérisée ({@link KerberosConnections}), que le décodage en texte corromprait.
+     * Like {@link #boundSecret}, the value staying in base64: for a BINARY value, the keytab of a kerberized
+     * {@code hdfs} connection ({@link KerberosConnections}), which decoding to text would corrupt.
      */
     Mono<String> boundSecretData(Tenant tenant, Job job, String id, String host) {
         return secret(tenant, job, job.getIdentityId(), id, host == null ? Set.of() : Set.of(host), false);
     }
 
     /**
-     * ADR 0114, lot K2 (PR 3) : la clé d'une IDENTITÉ Kerberos du projet ({@code kerberos_identity_id}) pour le Secret du
-     * run — keytab (base64) ou mot de passe (base64 de sa valeur), jamais décodée ici. Les règles d'une keytab du coffre
-     * (ADR 0109), relues AU LANCEMENT et décidées par l'IDENTITÉ DU JOB, jamais par le lanceur ni par la créatrice de
-     * l'identité (revue sécurité de #941, n° 1 : un éditeur sans {@code /secret/read} qui désigne l'identité d'une
-     * autre ne lit pas sa keytab) :
+     * ADR 0114, lot K2 (PR 3): the key of a Kerberos IDENTITY of the project ({@code kerberos_identity_id}) for the
+     * run's Secret — keytab (base64) or password (base64 of its value), never decoded here. The rules of a vault
+     * keytab (ADR 0109), re-read AT LAUNCH and decided by the JOB'S IDENTITY, never by the launcher or by the
+     * creator of the identity (security review of #941, no. 1: an editor without {@code /secret/read} who
+     * designates someone else's identity does not read its keytab):
      * <ul>
-     *   <li>l'identité du job porte {@code /secret/read} sur le secret ;</li>
-     *   <li>le secret porte {@code graal.systems/project} = le projet du job, le label de SA source
-     *       ({@value LowCodeCredentials#SECRET_KEYTAB_LABEL} ou {@value LowCodeCredentials#SECRET_PASSWORD_LABEL}, jamais
-     *       les deux) et {@value LowCodeCredentials#SECRET_REALM_LABEL} = le realm de l'identité (il remplace
-     *       {@code lowcode-host}) ;</li>
-     *   <li>ni secret de bucket, ni secret TENU ({@code HeldSecrets}).</li>
+     *   <li>the job's identity carries {@code /secret/read} on the secret;</li>
+     *   <li>the secret carries {@code graal.systems/project} = the job's project, the label of ITS source
+     *       ({@value LowCodeCredentials#SECRET_KEYTAB_LABEL} or {@value LowCodeCredentials#SECRET_PASSWORD_LABEL},
+     *       never both) and {@value LowCodeCredentials#SECRET_REALM_LABEL} = the identity's realm (it replaces
+     *       {@code lowcode-host});</li>
+     *   <li>neither a bucket secret nor a HELD secret ({@code HeldSecrets}).</li>
      * </ul>
-     * Tout refus : le même 400 {@code LOWCODE_SECRET}, qui ne dit pas lequel des critères manque.
+     * Every refusal: the same 400 {@code LOWCODE_SECRET}, which does not say which of the criteria is missing.
      */
     Mono<String> kerberosSecret(Tenant tenant, Job job, String secretId, String source, String realm) {
         boolean password = graal.systems.system.KerberosIdentity.PASSWORD.equals(source);
@@ -234,7 +234,7 @@ public class LowCodeSecrets {
                 .switchIfEmpty(refused);
     }
 
-    /** Les labels d'une clé d'identité Kerberos : ce projet, CETTE source seule, CE realm. */
+    /** The labels of a Kerberos identity key: this project, THIS source only, THIS realm. */
     static boolean kerberosKeyOf(Secret secret, String projectId, boolean password, String realm) {
         Map<String, String> labels = secret.getLabels();
         if (labels == null || StringUtils.isBlank(projectId) || !projectId.equals(labels.get(LowCodeCredentials.PROJECT_LABEL))) {
@@ -250,10 +250,11 @@ public class LowCodeSecrets {
     }
 
     /**
-     * Les connexions LIÉES à un job (ADR 0109, {@link ConnectionBindings}) : les mêmes règles, sans exception — l'IDENTITÉ
-     * du job porte {@code /secret/read} sur le secret (y compris celui, créé par graal, de la connexion de la plateforme
-     * d'un entrepôt géré : lire l'entrepôt ne suffit pas, revue du 2026-11-05), le secret porte les labels du projet et
-     * de la destination, ce n'est ni un secret de bucket ni une keytab — et le refus que l'appelant nomme.
+     * The connections BOUND to a job (ADR 0109, {@link ConnectionBindings}): the same rules, without exception —
+     * the job's IDENTITY carries {@code /secret/read} on the secret (including the one, created by graal, of the
+     * platform connection of a managed warehouse: reading the warehouse is not enough, review of 2026-11-05), the
+     * secret carries the labels of the project and the destination, it is neither a bucket secret nor a keytab —
+     * and the refusal that the caller names.
      */
     Mono<String> boundSecret(Tenant tenant, Job job, String id, String host, java.util.function.Supplier<RuntimeException> refusal) {
         return secret(tenant, job, job.getIdentityId(), id, host == null ? Set.of() : Set.of(host), true,
@@ -261,8 +262,9 @@ public class LowCodeSecrets {
     }
 
     /**
-     * {@link #boundSecret} d'une connexion {@code http} en mode OAuth (ADR 0112, revue du 2026-11-05) : le secret porte
-     * EN PLUS le label {@value LowCodeCredentials#SECRET_API_HOST_LABEL} = {@code apiHost}, la destination du jeton.
+     * {@link #boundSecret} of an {@code http} connection in OAuth mode (ADR 0112, review of 2026-11-05): the secret
+     * ALSO carries the label {@value LowCodeCredentials#SECRET_API_HOST_LABEL} = {@code apiHost}, the token's
+     * destination.
      */
     Mono<String> boundSecret(Tenant tenant, Job job, String id, String host, String apiHost, java.util.function.Supplier<RuntimeException> refusal) {
         if (StringUtils.isBlank(apiHost) || StringUtils.isBlank(host) || StringUtils.isBlank(job.getIdentityId())) {
@@ -303,8 +305,8 @@ public class LowCodeSecrets {
                         ? SystemAuthentications.runAsSystem(this.secretManagerInputPort.findSecretById(tenant, id), tenant.getId(), this.issuers)
                         : Mono.<Secret>empty())
                 .filter(LowCodeSecrets::deliverable)
-                // Une clé Kerberos (keytab, mot de passe d'identité : ADR 0114) ne part jamais en LOWCODE_SECRET_*, en
-                // binding.* ni en mot de passe Sqoop ; le chemin binaire ne remet QUE des keytabs.
+                // A Kerberos key (keytab, identity password: ADR 0114) never leaves as LOWCODE_SECRET_*, as
+                // binding.* or as a Sqoop password; the binary path hands over ONLY keytabs.
                 .filter(secret -> decode ? !isKerberosKey(secret) : isKeytab(secret) && !isKerberosPassword(secret))
                 .filter(secret -> boundTo(secret, job.getProjectId(), host))
                 .flatMap(secret -> {
@@ -314,8 +316,8 @@ public class LowCodeSecrets {
                     try {
                         return Mono.just(LowCodeS3Credentials.decode(secret.getData()));
                     } catch (IllegalArgumentException e) {
-                        // La valeur d'un secret est le BASE64 de son contenu (POST /secrets, champ data) : une valeur posée
-                        // en clair sortait en 500 « Illegal base64 character » au lancement du run (banc K0, 2026-11-24).
+                        // The value of a secret is the BASE64 of its content (POST /secrets, field data): a value set
+                        // in plaintext came out as a 500 "Illegal base64 character" at run launch (K0 test bench, 2026-11-24).
                         return Mono.error(StandardErrorCodes.LOWCODE_SECRET.wrapAsException("The value of secret " + id
                                 + " is not base64 (the data of a secret is the base64 of its content): it cannot be handed to the run"));
                     }
@@ -323,35 +325,36 @@ public class LowCodeSecrets {
                 .switchIfEmpty(refused);
     }
 
-    /** Un secret de bucket a son propre chemin, borné au projet ({@link LowCodeS3Credentials}) : jamais par ici. */
+    /** A bucket secret has its own path, limited to the project ({@link LowCodeS3Credentials}): never through here. */
     static boolean deliverable(Secret secret) {
         return secret.getData() != null
                 && (secret.getLabels() == null || !secret.getLabels().containsKey(LowCodeCredentials.SECRET_BUCKET_LABEL));
     }
 
     /**
-     * Une keytab ({@value LowCodeCredentials#SECRET_KEYTAB_LABEL}) ne part que par {@link #boundSecretData}, vers
-     * l'init-container {@code kinit} ; et ce chemin ne remet QUE des keytabs.
+     * A keytab ({@value LowCodeCredentials#SECRET_KEYTAB_LABEL}) only leaves through {@link #boundSecretData}, to
+     * the {@code kinit} init container; and that path hands over ONLY keytabs.
      */
     static boolean isKeytab(Secret secret) {
         return secret.getLabels() != null && "true".equals(secret.getLabels().get(LowCodeCredentials.SECRET_KEYTAB_LABEL));
     }
 
-    /** Le mot de passe d'une identité Kerberos ({@value LowCodeCredentials#SECRET_PASSWORD_LABEL}, ADR 0114 lot K2). */
+    /** The password of a Kerberos identity ({@value LowCodeCredentials#SECRET_PASSWORD_LABEL}, ADR 0114 lot K2). */
     static boolean isKerberosPassword(Secret secret) {
         return secret.getLabels() != null && "true".equals(secret.getLabels().get(LowCodeCredentials.SECRET_PASSWORD_LABEL));
     }
 
     /**
-     * Une clé Kerberos, keytab ou mot de passe : jamais remise comme un secret de DAG ({@code LOWCODE_SECRET_*}), d'une
-     * liaison ({@code binding.*}) ni d'un mot de passe Sqoop, même si elle porte aussi {@code lowcode-host} (écart n° 3
-     * de la PR des ressources K2) ; elle ne va qu'à l'init-container {@code kinit}.
+     * A Kerberos key, keytab or password: never handed over as a DAG secret ({@code LOWCODE_SECRET_*}), a
+     * binding secret ({@code binding.*}) or a Sqoop password, even if it also carries {@code lowcode-host} (gap no.
+     * 3
+     * of the K2 resources PR); it goes only to the {@code kinit} init container.
      */
     static boolean isKerberosKey(Secret secret) {
         return isKeytab(secret) || isKerberosPassword(secret);
     }
 
-    /** Le secret désigne CE projet et CETTE destination, par ses labels immuables. */
+    /** The secret designates THIS project and THIS destination, through its immutable labels. */
     static boolean boundTo(Secret secret, String projectId, String host) {
         Map<String, String> labels = secret.getLabels();
         return labels != null

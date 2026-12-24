@@ -49,17 +49,17 @@ import java.util.Enumeration;
 import java.util.List;
 
 /**
- * La clé qui signe les factures PDF (PAdES, ADR 0038).
+ * The key that signs PDF invoices (PAdES, ADR 0038).
  *
  * <ol>
- *   <li>L'opérateur en fournit une : un PKCS#12 en base64 ({@code GRAAL_BILLING_SIGNING_KEYSTORE}) et son
- *       mot de passe ({@code GRAAL_BILLING_SIGNING_KEYSTORE_PASSWORD}), tous deux dans le coffre — le
- *       certificat d'une autorité qualifiée, pour une signature qui vaut preuve.</li>
- *   <li>Sinon graal en GÉNÈRE une au premier usage (RSA 3072, certificat auto-signé de 10 ans au nom de
- *       l'émetteur), la garde dans {@code s_billing.signing_key}, clé privée SCELLÉE par le coffre (ADR 0015 ;
- *       contexte de dérivation {@value #SEALING_CONTEXT}, propre à cet usage), et la relit ensuite : toutes
- *       les factures portent la même signature, deux répliques n'en créent qu'une ({@code on conflict do nothing}
- *       puis relecture). Elle prouve l'intégrité et l'origine graal, pas une identité qualifiée.</li>
+ *   <li>The operator provides one: a base64 PKCS#12 ({@code GRAAL_BILLING_SIGNING_KEYSTORE}) and its
+ *       password ({@code GRAAL_BILLING_SIGNING_KEYSTORE_PASSWORD}), both in the vault — the
+ *       certificate of a qualified authority, for a signature that counts as proof.</li>
+ *   <li>Otherwise graal GENERATES one on first use (RSA 3072, 10-year self-signed certificate in the name of
+ *       the issuer), keeps it in {@code s_billing.signing_key}, private key SEALED by the vault (ADR 0015;
+ *       derivation context {@value #SEALING_CONTEXT}, specific to this use), and re-reads it afterwards: all
+ *       invoices carry the same signature, two replicas create only one ({@code on conflict do nothing}
+ *       then re-read). It proves integrity and graal origin, not a qualified identity.</li>
  * </ol>
  */
 @Slf4j
@@ -69,7 +69,7 @@ public class InvoiceSigningKeys {
     static final String KEY_ID = "default";
     static final String SEALING_CONTEXT = "graal-billing-signing";
 
-    /** La clé et sa chaîne de certificats. */
+    /** The key and its certificate chain. */
     public record SigningKey(PrivateKey privateKey, List<X509Certificate> chain) {
         public X509Certificate certificate() {
             return this.chain.get(0);
@@ -93,7 +93,7 @@ public class InvoiceSigningKeys {
         this.current = Mono.defer(this::load).cache(key -> java.time.Duration.ofDays(3650), e -> java.time.Duration.ZERO, () -> java.time.Duration.ZERO);
     }
 
-    /** La clé courante, chargée une fois. */
+    /** The current key, loaded once. */
     public Mono<SigningKey> current() {
         return this.current;
     }
@@ -139,7 +139,7 @@ public class InvoiceSigningKeys {
         generator.initialize(3072, new SecureRandom());
         KeyPair pair = generator.generateKeyPair();
         String issuer = StringUtils.defaultIfBlank(this.properties.creditorName(), "graal");
-        X500Name subject = new X500Name("CN=" + issuer.replaceAll("[,=+<>#;\"\\\\]", " ") + " - signature des factures, O=graal");
+        X500Name subject = new X500Name("CN=" + issuer.replaceAll("[,=+<>#;\"\\\\]", " ") + " - invoice signing, O=graal");
         Instant now = Instant.now();
         JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(subject, new BigInteger(127, new SecureRandom()),
                 Date.from(now.minus(1, ChronoUnit.DAYS)), Date.from(now.plus(3650, ChronoUnit.DAYS)), subject, pair.getPublic());

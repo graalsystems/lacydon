@@ -16,11 +16,11 @@ import org.springframework.mock.web.server.MockServerWebExchange;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** L'en-tête X-Request-Id, sans traceur (le vrai traceur : RequestCorrelationContextTest). */
+/** The X-Request-Id header, without a tracer (the real tracer: RequestCorrelationContextTest). */
 class RequestIdWebFilterTest {
 
     @Test
-    @DisplayName("sans trace : l'identifiant de requête du serveur, en attribut et en en-tête de réponse ; jamais celui de l'appelant")
+    @DisplayName("without a trace: the server's request identifier, as an attribute and a response header; never the caller's")
     void withoutATraceTheServerRequestId() {
         MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/projects")
                 .header("X-Request-ID", "forge"));
@@ -33,7 +33,7 @@ class RequestIdWebFilterTest {
     }
 
     @Test
-    @DisplayName("un traceId nul ou vide n'est pas une trace")
+    @DisplayName("a zero or empty traceId is not a trace")
     void emptyTraceIds() {
         assertThat(RequestIdWebFilter.isTraceId("4bf92f3577b34da6a3ce929d0e0e4736")).isTrue();
         assertThat(RequestIdWebFilter.isTraceId("00000000000000000000000000000000")).isFalse();

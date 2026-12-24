@@ -14,14 +14,14 @@ package graal.systems.system;
 import lombok.Data;
 
 /**
- * Notification Microsoft Teams (lot L5, 2026-10-21) : un webhook entrant (connecteur ou Workflows). L'URL
- * est un SECRET du locataire — {@code secret} n'en porte que l'identifiant ; elle est lue au moment de
- * l'envoi et n'apparaît ni dans le contrat, ni en base côté job, ni dans un journal.
+ * Microsoft Teams notification (lot L5, 2026-10-21): an incoming webhook (connector or Workflows). The URL
+ * is a tenant SECRET — {@code secret} only carries its id; it is read at the time of
+ * sending and appears neither in the contract, nor in the database on the job side, nor in a log.
  */
 @Data
 public class TeamsNotification implements Notification {
-    /** L'identifiant du secret du locataire dont la valeur est l'URL du webhook entrant. */
+    /** The id of the tenant secret whose value is the URL of the incoming webhook. */
     private String secret;
-    /** Titre de la carte (facultatif ; défaut : le sujet de l'alerte). */
+    /** Card title (optional; default: the subject of the alert). */
     private String title;
 }

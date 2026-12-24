@@ -12,7 +12,7 @@ package graal.systems.system;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Un job MapReduce, {@code hadoop jar} en local (registre §0) : image {@code hadoop}. */
+/** A MapReduce job, local {@code hadoop jar} (register §0): image {@code hadoop}. */
 @Getter
 @Setter
 public class MapReduceOptions extends JvmOptions {

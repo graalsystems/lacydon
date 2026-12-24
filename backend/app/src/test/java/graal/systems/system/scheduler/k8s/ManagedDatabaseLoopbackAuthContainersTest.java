@@ -131,9 +131,9 @@ class ManagedDatabaseLoopbackAuthContainersTest {
 
     private static void assertRefusedWithoutPassword(GenericContainer<?> db, String host, String user) throws Exception {
         Container.ExecResult r = psql(db, host, user, null);
-        assertThat(r.getExitCode()).as("%s@%s sans mot de passe : %s", user, host, r.getStdout()).isNotZero();
+        assertThat(r.getExitCode()).as("%s@%s without password: %s", user, host, r.getStdout()).isNotZero();
         assertThat(r.getStdout()).doesNotContain(user);
-        assertThat(r.getStderr()).as("refus d'authentification, pas de connexion").contains("no password supplied");
+        assertThat(r.getStderr()).as("authentication refusal, not a connection").contains("no password supplied");
     }
 
     private static String scalar(Connection c, String sql) throws SQLException {
@@ -148,7 +148,7 @@ class ManagedDatabaseLoopbackAuthContainersTest {
     }
 
     @Test
-    @DisplayName("PostgreSQL 17, base NEUVE au gabarit rendu : 127.0.0.1 et socket sans mot de passe REFUSÉS, avec acceptés ; graal_ro, graal_migrate, pg_isready verts ; aucune règle hors scram")
+    @DisplayName("PostgreSQL 17, NEW database from the rendered template: 127.0.0.1 and socket without password REFUSED, with one accepted; graal_ro, graal_migrate, pg_isready green; no rule other than scram")
     void postgresqlNewVolume() throws Exception {
         PodSpec pod = renderedPostgresql();
         String superuser = password();
@@ -161,7 +161,7 @@ class ManagedDatabaseLoopbackAuthContainersTest {
             for (String host : List.of("127.0.0.1", "/var/run/postgresql")) {
                 assertRefusedWithoutPassword(db, host, "postgres");
                 assertRefusedWithoutPassword(db, host, "graal_ro");
-                assertThat(psql(db, host, "postgres", superuser).getStdout().strip()).as("%s avec mot de passe", host).isEqualTo("postgres");
+                assertThat(psql(db, host, "postgres", superuser).getStdout().strip()).as("%s with password", host).isEqualTo("postgres");
             }
             Container.ExecResult wrong = psql(db, "127.0.0.1", "postgres", "faux");
             assertThat(wrong.getExitCode()).isNotZero();
@@ -177,31 +177,31 @@ class ManagedDatabaseLoopbackAuthContainersTest {
             }
             // The volume's own file (initdb with POSTGRES_INITDB_ARGS): no trust either.
             Container.ExecResult own = db.execInContainer("grep", "-cE", "^[^#].*trust", env.get("PGDATA") + "/pg_hba.conf");
-            assertThat(own.getStdout().strip()).as("règles trust du pg_hba.conf du volume").isEqualTo("0");
+            assertThat(own.getStdout().strip()).as("trust rules of the volume's pg_hba.conf").isEqualTo("0");
 
             // graal_ro: created by init.sh through the socket (scram, PGPASSWORD of the entrypoint), still read-only.
             try (Connection ro = DriverManager.getConnection(url(db), "graal_ro", readOnly)) {
                 assertThat(scalar(ro, "SELECT current_user")).isEqualTo("graal_ro");
                 assertThat(scalar(ro, "SHOW default_transaction_read_only")).isEqualTo("on");
             }
-            // The accounts container's script, as in the pod: graal_migrate posed through TCP 127.0.0.1 with the password.
+            // The accounts container's script, as in the pod: graal_migrate set up through TCP 127.0.0.1 with the password.
             String migrate = password();
             db.copyFileToContainer(Transferable.of(KubernetesManagedDatabaseSchedulerAdapter.accountsReconcileScript("postgresql")), "/tmp/accounts.sh");
             Container.ExecResult accounts = db.execInContainer("env", "GRAAL_MIGRATE_PASSWORD=" + migrate, "POSTGRES_USER=postgres",
                     "POSTGRES_PASSWORD=" + superuser, "POSTGRES_DB=graal", "bash", "/tmp/accounts.sh");
-            assertThat(accounts.getExitCode()).as("accounts : %s %s", accounts.getStdout(), accounts.getStderr()).isZero();
-            assertThat(accounts.getStdout()).contains("compte graal_migrate pose");
+            assertThat(accounts.getExitCode()).as("accounts: %s %s", accounts.getStdout(), accounts.getStderr()).isZero();
+            assertThat(accounts.getStdout()).contains("account graal_migrate set up");
             try (Connection m = DriverManager.getConnection(url(db), "graal_migrate", migrate); Statement s = m.createStatement()) {
-                s.execute("CREATE TABLE preuve(id int)");
-                s.execute("INSERT INTO preuve VALUES (1)");
-                assertThat(scalar(m, "SELECT count(*) FROM preuve")).isEqualTo("1");
+                s.execute("CREATE TABLE proof(id int)");
+                s.execute("INSERT INTO proof VALUES (1)");
+                assertThat(scalar(m, "SELECT count(*) FROM proof")).isEqualTo("1");
             }
             assertRefusedWithoutPassword(db, "127.0.0.1", "graal_migrate");
         }
     }
 
     @Test
-    @DisplayName("PostgreSQL 17, base d'AVANT (volume initialisé en trust) : sans mot de passe ACCEPTÉ avant (constat), REFUSÉ après le nouveau gabarit ; mêmes données, comptes avec mot de passe verts")
+    @DisplayName("PostgreSQL 17, database from BEFORE (volume initialized with trust): without password ACCEPTED before (observation), REFUSED after the new template; same data, password accounts green")
     void postgresqlVolumeOfBefore() throws Exception {
         PodSpec pod = renderedPostgresql();
         String superuser = password();
@@ -212,18 +212,18 @@ class ManagedDatabaseLoopbackAuthContainersTest {
         // As the pod was rendered until now: no hba_file, no POSTGRES_INITDB_ARGS.
         Map<String, String> before = new LinkedHashMap<>(env);
         before.remove("POSTGRES_INITDB_ARGS");
-        String volume = "graal-hba-preuve-" + UUID.randomUUID();
+        String volume = "graal-hba-proof-" + UUID.randomUUID();
         DockerClient docker = DockerClientFactory.instance().client();
         docker.createVolumeCmd().withName(volume).exec();
         try {
             try (GenericContainer<?> old = postgres(List.of("postgres"), before, null, volume, 2)) {
                 old.start();
                 Container.ExecResult open = psql(old, "127.0.0.1", "postgres", null);
-                assertThat(open.getStdout().strip()).as("constat : la boucle locale de l'image officielle fait confiance (%s)", open.getStderr())
+                assertThat(open.getStdout().strip()).as("observation: the official image trusts the loopback (%s)", open.getStderr())
                         .isEqualTo("postgres");
                 try (Connection admin = DriverManager.getConnection(url(old), "postgres", superuser); Statement s = admin.createStatement()) {
-                    s.execute("CREATE TABLE donnees_d_avant(id int)");
-                    s.execute("INSERT INTO donnees_d_avant VALUES (42)");
+                    s.execute("CREATE TABLE data_d_before(id int)");
+                    s.execute("INSERT INTO data_d_before VALUES (42)");
                 }
                 // A clean stop (Testcontainers kills): the next server starts without recovery.
                 docker.stopContainerCmd(old.getContainerId()).withTimeout(30).exec();
@@ -238,13 +238,13 @@ class ManagedDatabaseLoopbackAuthContainersTest {
                 // The volume's file still trusts (it is not rewritten): the server no longer reads it.
                 Container.ExecResult own = fixed.execInContainer("grep", "-cE", "^host[[:space:]]+all[[:space:]].*127\\.0\\.0\\.1/32[[:space:]]+trust",
                         env.get("PGDATA") + "/pg_hba.conf");
-                assertThat(own.getStdout().strip()).as("le fichier du volume n'est pas réécrit (%s)", own.getStderr()).isEqualTo("1");
+                assertThat(own.getStdout().strip()).as("the volume's file is not rewritten (%s)", own.getStderr()).isEqualTo("1");
                 try (Connection admin = DriverManager.getConnection(url(fixed), "postgres", superuser)) {
                     assertThat(scalar(admin, "SHOW hba_file")).isEqualTo(KubernetesManagedDatabaseSchedulerAdapter.PG_HBA_PATH + "/pg_hba.conf");
-                    assertThat(scalar(admin, "SELECT id FROM donnees_d_avant")).isEqualTo("42");
+                    assertThat(scalar(admin, "SELECT id FROM data_d_before")).isEqualTo("42");
                 }
                 try (Connection ro = DriverManager.getConnection(url(fixed), "graal_ro", readOnly)) {
-                    assertThat(scalar(ro, "SELECT count(*) FROM donnees_d_avant")).isEqualTo("1");
+                    assertThat(scalar(ro, "SELECT count(*) FROM data_d_before")).isEqualTo("1");
                 }
             }
         } finally {
@@ -267,13 +267,13 @@ class ManagedDatabaseLoopbackAuthContainersTest {
             command.addAll(List.of(tls));
             command.addAll(List.of("-uroot", "-N", "-e", "SELECT CURRENT_USER()"));
             Container.ExecResult r = db.execInContainer(command.toArray(String[]::new));
-            assertThat(r.getExitCode()).as("%s root sans mot de passe %s : %s", client, where, r.getStdout()).isNotZero();
+            assertThat(r.getExitCode()).as("%s root without password %s: %s", client, where, r.getStdout()).isNotZero();
             assertThat(r.getStderr()).as("%s %s", client, where).contains("Access denied");
         }
     }
 
     @Test
-    @DisplayName("MySQL 8.4 : aucun compte ouvert sans mot de passe ni par socket ; root refusé sans mot de passe sur 127.0.0.1, ::1 et la socket")
+    @DisplayName("MySQL 8.4: no account open without a password or via socket; root refused without password on 127.0.0.1, ::1 and the socket")
     void mysqlHasNoPasswordlessAccount() throws Exception {
         String root = password();
         try (GenericContainer<?> db = mysqlFamily("mysql:8.4", "MYSQL", root)) {
@@ -290,7 +290,7 @@ class ManagedDatabaseLoopbackAuthContainersTest {
     }
 
     @Test
-    @DisplayName("MariaDB 11.4 : aucun compte ouvert sans mot de passe ni par unix_socket ; root refusé sans mot de passe sur 127.0.0.1, ::1 et la socket")
+    @DisplayName("MariaDB 11.4: no account open without a password or via unix_socket; root refused without password on 127.0.0.1, ::1 and the socket")
     void mariadbHasNoPasswordlessAccount() throws Exception {
         String root = password();
         try (GenericContainer<?> db = mysqlFamily("mariadb:11.4", "MARIADB", root)) {
@@ -310,7 +310,7 @@ class ManagedDatabaseLoopbackAuthContainersTest {
                         open.add(r.getString("user") + "@" + r.getString("host") + " " + priv);
                     }
                 }
-                assertThat(open).as("comptes ouverts sans mot de passe ou par socket").isEmpty();
+                assertThat(open).as("accounts open without password or via socket").isEmpty();
             }
         }
     }

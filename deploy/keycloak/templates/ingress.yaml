@@ -1,13 +1,13 @@
 {{- if eq (include "graalKeycloak.ingressKind" .) "ingress" }}
 ---
-# Ingress STANDARD de l'hôte d'identité — le profil « Kubernetes vanilla »
-# (INSTALL.md). Même hôte, même Service et même Secret TLS que le VirtualServer.
+# STANDARD Ingress of the identity host: the "vanilla Kubernetes" profile
+# (INSTALL.md). Same host, same Service and same TLS Secret as the VirtualServer.
 #
-# Ce qui remplace le `server-snippets` du VirtualServer : seuls les préfixes de
-# `ingress.paths` sont routés. `/` exact n'a pas de règle et rend donc le 404 du
-# contrôleur, sans snippet — ingress-nginx refuse les snippets par défaut
-# (`allow-snippet-annotations: false` depuis 1.9), et les autres contrôleurs
-# n'en ont pas. Vérification : `curl -o /dev/null -w '%{http_code}' https://<hôte>/`
+# What replaces the VirtualServer's `server-snippets`: only the prefixes of
+# `ingress.paths` are routed. Exact `/` has no rule and therefore returns the controller's
+# 404, without a snippet: ingress-nginx refuses snippets by default
+# (`allow-snippet-annotations: false` since 1.9), and the other controllers
+# have none. Check: `curl -o /dev/null -w '%{http_code}' https://<host>/`
 # → 404.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -46,11 +46,11 @@ spec:
     - host: {{ .Values.hostname | quote }}
       http:
         paths:
-          {{- range required "keycloak: ingress.paths ne peut pas être vide — l'hôte d'identité ne servirait rien." .Values.ingress.paths }}
+          {{- range required "keycloak: ingress.paths cannot be empty — the identity host would serve nothing." .Values.ingress.paths }}
           - path: {{ . | quote }}
             pathType: Prefix
             backend:
-              # Service du sous-chart keycloakx (fullnameOverride graal-keycloak → <nom>-http).
+              # Service of the keycloakx subchart (fullnameOverride graal-keycloak → <name>-http).
               service: { name: graal-keycloak-http, port: { number: 80 } }
           {{- end }}
 {{- end }}

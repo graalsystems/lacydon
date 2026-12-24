@@ -14,18 +14,20 @@ import lombok.Data;
 import java.util.List;
 
 /**
- * Le type {@code kafka-mirror} (ADR 0105, lot H10) : MirrorMaker 2 en mode dédié dans l'image {@code kafka}, d'un flux
- * Kafka (externe ou géré) vers un autre, pendant {@code duration_seconds}. Les mots de passe SASL sont des secrets DU JOB
- * ({@code secrets}), nommés ici et lus dans l'environnement du run — comme {@code password_env} de Sqoop.
+ * The {@code kafka-mirror} type (ADR 0105, lot H10): MirrorMaker 2 in dedicated mode in the {@code kafka}
+ * image, from
+ * one Kafka stream (external or managed) to another, for {@code duration_seconds}. SASL passwords are secrets
+ * OF THE JOB
+ * ({@code secrets}), named here and read from the run environment — like Sqoop's {@code password_env}.
  */
 @Data
 public class KafkaMirrorOptions extends Options {
     private String sourceStreamId;
     private String targetStreamId;
-    /** Les sujets répliqués : des expressions régulières de noms de sujets (liste blanche de MirrorMaker 2). */
+    /** The replicated topics: regular expressions of topic names (MirrorMaker 2 allow list). */
     private List<String> topics;
     private String sourcePasswordEnv;
     private String targetPasswordEnv;
-    /** La fenêtre de réplication (défaut 3600 s, 7 jours au plus) : à son terme, le run se termine en succès. */
+    /** The replication window (default 3600 s, 7 days at most): at its end, the run ends successfully. */
     private Integer durationSeconds;
 }

@@ -24,15 +24,15 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0105, lot H9 : ce que {@link LineageManager} retient de VRAIS événements d'openlineage-spark 1.54.0 (fixture
- * capturée le 2026-11-04 sur l'image spark-py reconstruite). Le nommage est celui de l'intégration Spark : pour un
- * catalogue Iceberg de type hadoop, espace {@code file} et nom = chemin de la table dans l'entrepôt ; le schéma des
- * sorties est porté (champs et types).
+ * ADR 0105, lot H9: what {@link LineageManager} retains from REAL openlineage-spark 1.54.0 events (fixture
+ * captured on 2026-11-04 on the rebuilt spark-py image). The naming is that of the Spark integration: for a
+ * hadoop-type Iceberg catalog, namespace {@code file} and name = path of the table in the warehouse; the schema
+ * of the outputs is carried (fields and types).
  */
 class LineageManagerSparkEventsTest {
 
     @Test
-    @DisplayName("jeux de sortie des vrais événements Spark : la table Iceberg et son schéma (id long, grp string)")
+    @DisplayName("output datasets of the real Spark events: the Iceberg table and its schema (id long, grp string)")
     @SuppressWarnings("unchecked")
     void realSparkOutputsAreCollected() throws Exception {
         String fixture;

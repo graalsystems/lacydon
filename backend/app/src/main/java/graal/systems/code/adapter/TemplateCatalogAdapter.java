@@ -11,9 +11,9 @@ import graal.systems.code.LowCodeTemplate;
 import reactor.core.publisher.Flux;
 
 /**
- * La source des gabarits low-code : toutes les versions de tous les gabarits. Le catalogue est GLOBAL
- * (le même pour tous les locataires, livré avec graal-api) ; le droit de le lire se vérifie dans le
- * domaine, sur le locataire de l'appelant.
+ * The source of the low-code templates: all the versions of all the templates. The catalog is GLOBAL
+ * (the same for all tenants, shipped with graal-api); the permission to read it is checked in the
+ * domain, on the caller's tenant.
  */
 public interface TemplateCatalogAdapter {
 

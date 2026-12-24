@@ -27,9 +27,10 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Chaque champ des options d'un job sort en snake_case, comme au contrat. Les mixins nomment leurs champs un par un
- * ({@code @JsonProperty}) : un champ ajouté à la classe sans sa ligne de mixin sortait en camelCase et, à l'entrée,
- * la clé du contrat était IGNORÉE en silence (mesuré le 2026-11-05 : {@code hdfs_connection_id} de {@code compare}).
+ * Every field of a job's options comes out in snake_case, as in the contract. The mixins name their fields one by
+ * one ({@code @JsonProperty}): a field added to the class without its mixin line came out in camelCase and, on
+ * input, the contract's key was silently IGNORED (measured on 2026-11-05: {@code hdfs_connection_id} of
+ * {@code compare}).
  */
 class OptionsSnakeCaseTest {
 
@@ -40,7 +41,7 @@ class OptionsSnakeCaseTest {
     }
 
     @Test
-    @DisplayName("toute sous-classe concrète d'Options ne sérialise que des clés snake_case")
+    @DisplayName("every concrete subclass of Options serializes only snake_case keys")
     void everyOptionsKeyIsSnakeCase() throws Exception {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AssignableTypeFilter(Options.class));
@@ -67,6 +68,6 @@ class OptionsSnakeCaseTest {
             }
         }
         assertThat(checked).isGreaterThan(20);
-        assertThat(offenders).as("clés hors snake_case (ligne de mixin manquante ?)").isEmpty();
+        assertThat(offenders).as("keys not in snake_case (missing mixin line?)").isEmpty();
     }
 }

@@ -12,7 +12,7 @@ package graal.systems.ai;
 import java.time.Instant;
 import java.util.Map;
 
-/** Un document indexé : sa source (nom de fichier, URL, requête), son type, ses morceaux. */
+/** An indexed document: its source (file name, URL, query), its type, its chunks. */
 public record RagDocument(String id, String tenantId, String indexId, String title, String source, String mimeType,
                           long sizeBytes, int chunkCount, Map<String, Object> metadata, Instant created) {
 }

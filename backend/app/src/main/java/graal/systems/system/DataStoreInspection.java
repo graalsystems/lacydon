@@ -20,8 +20,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Ce que contient un magasin géré ({@code GET /datastores/{id}/inspect}, ADR 0120) : ses collections (Qdrant, Milvus),
- * index (OpenSearch) ou labels (Neo4j), lus par graal-api avec le compte en LECTURE SEULE, en TLS épinglé.
+ * What a managed store contains ({@code GET /datastores/{id}/inspect}, ADR 0120): its collections (Qdrant,
+ * Milvus),
+ * indices (OpenSearch) or labels (Neo4j), read by graal-api with the READ-ONLY account, with pinned TLS.
  */
 @Data
 public class DataStoreInspection implements Serializable {

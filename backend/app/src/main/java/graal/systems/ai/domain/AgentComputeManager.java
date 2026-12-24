@@ -32,43 +32,43 @@ import java.util.Map;
 import java.util.TreeSet;
 
 /**
- * Les garde-fous de CALCUL d'une politique d'agent, jugés au lancement d'un run (2026-12-05, calcul délégué par un
- * agent externe). {@link AgentGovernanceManager} dit ce que l'agent peut APPELER ; celui-ci dit ce qu'il peut faire
- * LANCER : une politique qui borne les opérations mais pas les types d'instance laissait {@code run_job} demander
- * n'importe quelle taille.
+ * The COMPUTE guardrails of an agent policy, judged when a run is launched (2026-12-05, compute delegated by an
+ * external agent). {@link AgentGovernanceManager} says what the agent may CALL; this one says what it may have
+ * LAUNCHED: a policy that bounded operations but not instance types let {@code run_job} request
+ * any size.
  *
- * <h2>Dans cet ordre, au premier refus</h2>
+ * <h2>In this order, at the first refusal</h2>
  * <ol>
- *   <li><strong>type de job</strong> hors de la liste : 403 {@code AGENT_JOB_TYPE_NOT_ALLOWED} ;</li>
- *   <li><strong>type d'instance</strong> hors de la liste, pour l'un quelconque des pods du run : 403
- *       {@code AGENT_INSTANCE_TYPE_NOT_ALLOWED} ;</li>
- *   <li><strong>durée maximale</strong> : jamais un refus pour un job trop long, mais son échéance est RAMENÉE à la
- *       borne et l'ordonnanceur coupe le run au-delà ({@code activeDeadlineSeconds}). Un job continu n'a pas
- *       d'échéance : 403 {@code AGENT_RUN_DURATION_UNENFORCEABLE} ;</li>
- *   <li><strong>dépense maximale estimée d'un run</strong> (prix de la grille × échéance) : 403
- *       {@code AGENT_RUN_COST_EXCEEDED} ; sans échéance ou sans prix pour un type d'instance, la dépense n'est pas
- *       bornable et le lancement est refusé ({@code AGENT_RUN_COST_UNBOUNDED}, {@code AGENT_RUN_COST_UNKNOWN}) —
- *       jamais accepté « à zéro » ;</li>
- *   <li><strong>runs simultanés</strong> : 429 {@code AGENT_CONCURRENT_RUNS_EXCEEDED} ; <strong>dépense du jour</strong> :
- *       429 {@code AGENT_DAILY_COST_EXCEEDED}, avec {@code Retry-After}. Les lancements du locataire sont sérialisés
- *       avant de compter : deux lancements simultanés ne prennent pas ensemble le dernier créneau.</li>
+ *   <li><strong>job type</strong> outside the list: 403 {@code AGENT_JOB_TYPE_NOT_ALLOWED};</li>
+ *   <li><strong>instance type</strong> outside the list, for any one of the pods of the run: 403
+ *       {@code AGENT_INSTANCE_TYPE_NOT_ALLOWED};</li>
+ *   <li><strong>maximum duration</strong>: never a refusal for a job that is too long, but its deadline is
+ *       BROUGHT DOWN to the limit and the scheduler cuts the run off beyond it ({@code activeDeadlineSeconds}).
+ *       A continuous job has no deadline: 403 {@code AGENT_RUN_DURATION_UNENFORCEABLE};</li>
+ *   <li><strong>estimated maximum spend of a run</strong> (grid price × deadline): 403
+ *       {@code AGENT_RUN_COST_EXCEEDED}; without a deadline or without a price for an instance type, the spend
+ *       cannot be bounded and the launch is refused ({@code AGENT_RUN_COST_UNBOUNDED},
+ *       {@code AGENT_RUN_COST_UNKNOWN}) — never accepted "at zero";</li>
+ *   <li><strong>concurrent runs</strong>: 429 {@code AGENT_CONCURRENT_RUNS_EXCEEDED}; <strong>spend of the
+ *       day</strong>: 429 {@code AGENT_DAILY_COST_EXCEEDED}, with {@code Retry-After}. The tenant's launches are
+ *       serialized before counting: two simultaneous launches do not both take the last slot.</li>
  * </ol>
  *
- * <h2>La dépense est une ESTIMATION</h2>
- * <p>Le modèle de coût de la plateforme (F8.12, {@code CostManager}) facture l'usage MESURÉ : minutes d'instance ×
- * prix mensuel de la grille ÷ 43 200. On ne mesure rien avant un lancement : le plafond d'un run borne le PIRE cas
- * (le run va jusqu'à son échéance), celui du jour additionne le coût réel des runs finis (démarrage → fin) et le pire
- * cas des runs en cours. Une dépense effective plus basse n'est jamais refusée à tort ; une grille de prix absente
- * refuse, elle n'ouvre rien.</p>
+ * <h2>The spend is an ESTIMATE</h2>
+ * <p>The platform's cost model (F8.12, {@code CostManager}) bills MEASURED usage: instance minutes ×
+ * monthly grid price ÷ 43,200. Nothing is measured before a launch: the cap of a run bounds the WORST case
+ * (the run goes to its deadline), the daily one adds up the real cost of finished runs (start → end) and the
+ * worst case of runs in progress. A lower actual spend is never wrongly refused; a missing price grid
+ * refuses, it opens nothing.</p>
  *
- * <p>Le refus est une {@link AiException} nommée (le pont d'{@code app} la rend en 403/429 de l'API), noté dans le
- * fil des appels de l'agent ({@link AgentDenialTrail}) et dans le journal d'audit ({@link AuditTrail}).</p>
+ * <p>The refusal is an explicit {@link AiException} (the {@code app} bridge returns it as a 403/429 of the API),
+ * noted in the agent's call feed ({@link AgentDenialTrail}) and in the audit log ({@link AuditTrail}).</p>
  */
 @Slf4j
 @Service
 public class AgentComputeManager implements AgentComputeInputPort {
 
-    /** Les 24 h glissantes du plafond du jour. */
+    /** The rolling 24 h of the daily cap. */
     static final Duration DAY = Duration.ofHours(24);
 
     private final AgentRepositoryAdapter repository;
@@ -95,7 +95,7 @@ public class AgentComputeManager implements AgentComputeInputPort {
                 .defaultIfEmpty(RunLaunchVerdict.UNRESTRICTED);
     }
 
-    /** La grille de l'estimation, celle-là même que {@link #authorize(RunLaunch)} lit (et que {@code GET /instance-types} publie). */
+    /** The estimation grid, the one {@link #authorize(RunLaunch)} reads (and {@code GET /instance-types} publishes). */
     @Override
     public Mono<AgentComputeAdapter.Prices> prices(String tenantId) {
         return this.compute.prices(tenantId);
@@ -120,7 +120,7 @@ public class AgentComputeManager implements AgentComputeInputPort {
                 }
             }
         }
-        // L'échéance imposée : la plus courte du job et de la borne.
+        // The imposed deadline: the shorter of the job's and the limit.
         Long deadline = launch.timeoutSeconds();
         Long imposed = null;
         if (limits.maxRunDurationSeconds() != null) {
@@ -186,12 +186,12 @@ public class AgentComputeManager implements AgentComputeInputPort {
         });
     }
 
-    /** Les minutes facturées : arrondies au-dessus, comme {@code EventManager#computeUsageForDuration}. */
+    /** The billed minutes: rounded up, like {@code EventManager#computeUsageForDuration}. */
     static long minutes(long seconds) {
         return (long) Math.ceil(Math.abs((double) seconds) / 60);
     }
 
-    /** Un run fini compte sa durée facturée (démarrage → fin) ; un run en cours, ou sans fin connue, son échéance. */
+    /** A finished run counts its billed duration (start → end); one in progress, or with no known end, its deadline. */
     static long runMinutes(AgentComputeAdapter.RecentRun run) {
         if (run.finished()) {
             return run.started() == null || run.updated() == null || !run.updated().isAfter(run.started()) ? 0
@@ -200,7 +200,7 @@ public class AgentComputeManager implements AgentComputeInputPort {
         return run.timeoutSeconds() == null ? 0 : minutes(run.timeoutSeconds());
     }
 
-    /** Le prix d'UNE minute de tous les pods du run ; {@code null} si un type d'instance n'a pas de prix. */
+    /** The price of ONE minute of all the pods of the run; {@code null} if an instance type has no price. */
     static BigDecimal unitCost(Map<String, Integer> instanceTypes, Map<String, BigDecimal> prices) {
         BigDecimal total = BigDecimal.ZERO;
         for (Map.Entry<String, Integer> pod : instanceTypes.entrySet()) {

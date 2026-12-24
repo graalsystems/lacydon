@@ -65,8 +65,8 @@ public final class DataWarehouseEngines {
             options.setPort(null);
             options.setTlsCertificate(null);
         }
-        // Le certificat d'une base gérée (postgresql, mysql, mariadb) n'est jamais celui d'un appelant : effacé sur
-        // TOUT moteur JDBC, externe compris (graal-api n'épingle que celui d'une base qu'il a déployée).
+        // The certificate of a managed database (postgresql, mysql, mariadb) is never that of a caller: erased on
+        // EVERY JDBC engine, external ones included (graal-api only pins that of a database it deployed).
         if (dataWarehouse != null && dataWarehouse.getOptions() instanceof ExternalDataWarehouseOptions external) {
             external.setTlsCertificate(null);
         }

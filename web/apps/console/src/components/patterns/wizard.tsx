@@ -16,22 +16,22 @@ import { usePermission, type ResourceRef } from './permissions';
 import { ResourceState } from './resource-state';
 
 /**
- * Pattern `Wizard` — plusieurs étapes, validation par étape, retour arrière **sans perte**.
+ * `Wizard` pattern — several steps, validation per step, going back **without loss**.
  *
- * Un seul objet de valeurs pour toutes les étapes : revenir en arrière ne peut pas effacer ce qui
- * a été saisi, parce qu'il n'y a rien à remonter. « Suivant » valide le schéma de l'étape courante
- * et seulement lui ; « Terminer » revalide toutes les étapes et ramène l'utilisateur à la première
- * qui ne passe pas (avec ses erreurs), au lieu d'échouer en bloc sur la dernière.
+ * A single values object for all steps: going back cannot erase what was
+ * typed, because there is nothing to remount. "Next" validates the schema of the current step
+ * and only it; "Finish" revalidates all steps and brings the user back to the first
+ * one that does not pass (with its errors), instead of failing wholesale on the last.
  */
 export type WizardStep = {
   id: string;
-  /** Déjà traduit. */
+  /** Already translated. */
   label: string;
   description?: string;
-  /** Schéma de CETTE étape (les champs des autres étapes ne sont pas validés ici). */
+  /** Schema of THIS step (the fields of other steps are not validated here). */
   schema: ZodType;
   fields?: FieldSpec[];
-  /** Contenu libre (choix d'un type, récapitulatif…), en plus ou à la place des champs. */
+  /** Free content (choice of a type, summary…), in addition to or instead of the fields. */
   render?: (form: FormApi) => ReactNode;
 };
 
@@ -81,7 +81,7 @@ export function Wizard({
 
   const finish = () => {
     if (!form.submit().ok) return;
-    // Revalidation complète : une étape précédente a pu être vidée après coup.
+    // Full revalidation: a previous step may have been emptied afterwards.
     for (const [position, candidate] of steps.entries()) {
       const result = candidate.schema.safeParse(form.values);
       if (result.success) continue;
@@ -141,7 +141,7 @@ export function Wizard({
         >
           <p className="font-medium">{t(`patterns.states.${failureKind}.title`)}</p>
           <p className="text-2xs opacity-90">
-            {/* Refus de droit, base occupée : le texte traduit, jamais le `message` anglais du contrat. */}
+            {/* Permission refusal, busy database: the translated text, never the contract's English `message`. */}
             {problemDescription(t, failureKind, mutation.error)}
           </p>
         </div>

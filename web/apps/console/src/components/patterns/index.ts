@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Patterns de la console — **gelés le J3**. Contrat d'usage : `CLAUDE.md` de ce dossier.
- * Un écran de portage importe depuis ici, et seulement depuis ici.
+ * Console patterns — **frozen on J3**. Usage contract: `CLAUDE.md` of this folder.
+ * A porting screen imports from here, and only from here.
  */
 export { AgentBadge } from './agent-badge';
 export { Can } from './can';

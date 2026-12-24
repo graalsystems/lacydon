@@ -19,8 +19,9 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Lot KG2b : sans {@code sso_users}, la liste posée sur le KDC n'a aucun principal d'utilisateur — l'image refuse une entrée
- * {@code :sso} sans PKINIT (exit 2), le pod ne serait jamais prêt et le rollout qui coupe PKINIT ne finirait jamais.
+ * Lot KG2b: without {@code sso_users}, the list set on the KDC has no user principal — the image refuses a
+ * {@code :sso} entry without PKINIT (exit 2), the pod would never be ready and the rollout that turns PKINIT off
+ * would never end.
  */
 class ManagedKdcUserPrincipalsTest {
 
@@ -32,7 +33,7 @@ class ManagedKdcUserPrincipalsTest {
     }
 
     @Test
-    @DisplayName("sso_users vrai : les utilisateurs en nom:kvno:sso ; faux : retirés, générations distinctes, celle d'un KDC sans utilisateur inchangée")
+    @DisplayName("sso_users true: users as name:kvno:sso; false: removed, distinct generations, that of a KDC without users unchanged")
     void usersFollowSsoUsers() {
         List<ManagedKdcPrincipal> list = List.of(p("run/p1", ManagedKdcPrincipal.RUN), p("hive/hms", ManagedKdcPrincipal.SERVICE),
                 p("alice", ManagedKdcPrincipal.USER));

@@ -3,16 +3,18 @@ import { apiFetch, type JsonPatchOperation } from '@graal/api';
 import { queryOptions } from '@tanstack/react-query';
 
 /**
- * Les realms Kerberos du locataire (ADR 0114, lot K2) — `findKerberosRealms`, `createKerberosRealm`,
+ * The tenant's Kerberos realms (ADR 0114, lot K2) — `findKerberosRealms`, `createKerberosRealm`,
  * `findKerberosRealmById`, `updateKerberosRealm` (JSON Patch), `deleteKerberosRealm` (`/kerberos/realms`).
  *
- * Appels typés locaux sur le contrat, comme le reste de la console (le client orval régénéré est gitignoré et n'est
- * pas exporté par `@graal/api`). Médias `application/vnd.graal.systems.v1.kerberos-realm+json` (`resource`), PATCH en
- * `application/json-patch+json` (posé par le mutator). Lire : `/tenant/admin` ou `/project/edit` sur au moins un
- * projet ; écrire : `/tenant/admin`. Le realm du KDC géré est une PROJECTION en lecture seule (`managed: true`).
+ * Local typed calls on the contract, like the rest of the console (the regenerated orval client is
+ * gitignored and is not
+ * exported by `@graal/api`). Media types `application/vnd.graal.systems.v1.kerberos-realm+json`
+ * (`resource`), PATCH in
+ * `application/json-patch+json` (set by the mutator). Read: `/tenant/admin` or `/project/edit` on at least one
+ * project; write: `/tenant/admin`. The realm of the managed KDC is a read-only PROJECTION (`managed: true`).
  *
- * Tant que le backend ne sert pas les realms, toutes ces routes répondent 501 `feature_disabled`, raison
- * `kerberos.realms` : un état nommé de l'écran, jamais une panne.
+ * As long as the backend does not serve realms, all these routes answer 501 `feature_disabled`, reason
+ * `kerberos.realms`: a named state of the screen, never an outage.
  */
 export const REALM_ENCTYPES = [
   'aes256-cts-hmac-sha1-96',
@@ -22,7 +24,7 @@ export const REALM_ENCTYPES = [
 ] as const;
 export type RealmEnctype = (typeof REALM_ENCTYPES)[number];
 
-/** Schéma `KerberosRealm` du contrat. */
+/** `KerberosRealm` schema of the contract. */
 export type KerberosRealm = {
   id?: string;
   name?: string;
@@ -30,18 +32,18 @@ export type KerberosRealm = {
   enctypes?: RealmEnctype[];
   domain_realm?: string[];
   capaths?: Record<string, string>;
-  /** Secondes, 300 au moins ; absent : celle du KDC. */
+  /** Seconds, at least 300; absent: that of the KDC. */
   ticket_lifetime?: number;
   renew_lifetime?: number;
   description?: string;
-  /** Le realm du KDC géré (projection en lecture seule) ; absent sinon. */
+  /** The realm of the managed KDC (read-only projection); absent otherwise. */
   managed?: boolean;
   owner?: string;
   created?: string;
   updated?: string;
 };
 
-/** Corps d'une déclaration : jamais les champs du serveur. */
+/** Body of a declaration: never the server fields. */
 export type KerberosRealmInput = Omit<KerberosRealm, 'id' | 'managed' | 'owner' | 'created' | 'updated'> & {
   name: string;
   kdcs: string[];

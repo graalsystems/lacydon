@@ -13,10 +13,10 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-iam-updates-1.14-workflows-projet.xml">
 
-    <!-- 2026-12-11 : les rôles de projet n'avaient AUCUN droit sur les workflows. Un Project Owner voyait les jobs
-         de son projet, pas ses workflows. Owner : /workflow/* ; Contributor : lecture, modification, suppression
-         (pas /workflow/create : la création se vérifie sur le LOCATAIRE, un droit posé sur le projet n'y ouvrirait rien) ;
-         Reader : lecture. Additif. -->
+    <!-- 2026-12-11: project roles had NO permission on workflows. A Project Owner saw the jobs
+         of their project, not its workflows. Owner: /workflow/*; Contributor: read, edit, delete
+         (not /workflow/create: creation is checked on the TENANT, a permission set on the project would
+         open nothing); Reader: read. Additive. -->
     <changeSet author="graal" id="update-1.14-workflows-projet-data-permission" context="graal">
         <validCheckSum>ANY</validCheckSum>
         <loadUpdateData

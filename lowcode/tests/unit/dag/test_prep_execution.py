@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Le code généré pour les tâches de préparation S'EXÉCUTE et rend le bon résultat.
+"""The code generated for the preparation tasks RUNS and returns the right result.
 
-Pour chaque cas de `prep_cases.CASES` : le DAG passe par la vraie route
-(`POST /tasks/actions`, action `code`), le code de l'archive est lancé dans un processus
-à part sur un petit CSV (apostrophes, nulls, séparateur « | »), et la sortie écrite est
-comparée ligne à ligne au résultat attendu.
+For each case of `prep_cases.CASES`: the DAG goes through the real route
+(`POST /tasks/actions`, action `code`), the code of the archive is run in a separate
+process on a small CSV (apostrophes, nulls, separator "|"), and the written output is
+compared line by line with the expected result.
 
-| Moteur | Quand |
+| Engine | When |
 |---|---|
-| Pandas | toujours (dépendance d'exécution du moteur) |
-| Dask | toujours (groupe `dev`) |
-| PySpark | `uv run --group spark pytest …` et un `java` dans le PATH ; sauté sinon |
-| Beam | `uv run --with 'apache-beam[dataframe]' pytest …` ; sauté sinon |
-| Java Spark, Flink | `GRAAL_LOWCODE_SPARK_CLASSPATH` / `GRAAL_LOWCODE_FLINK_CLASSPATH` (poms de `java/classpath/`) et un JDK 17 (`GRAAL_LOWCODE_JDK`) ; sautés sinon |
-| Polars, DuckDB (2026-10-27) | toujours (groupe `dev`) : l'archive entière est extraite et `src/code.py` lancé (DuckDB : le lanceur exécute `src/pipeline.sql`) |
+| Pandas | always (runtime dependency of the engine) |
+| Dask | always (`dev` group) |
+| PySpark | `uv run --group spark pytest …` and a `java` in the PATH; skipped otherwise |
+| Beam | `uv run --with 'apache-beam[dataframe]' pytest …`; skipped otherwise |
+| Java Spark, Flink | `GRAAL_LOWCODE_SPARK_CLASSPATH` / `GRAAL_LOWCODE_FLINK_CLASSPATH` (poms of `java/classpath/`) and a JDK 17 (`GRAAL_LOWCODE_JDK`); skipped otherwise |
+| Polars, DuckDB (2026-10-27) | always (`dev` group): the whole archive is extracted and `src/code.py` run (DuckDB: the launcher executes `src/pipeline.sql`) |
 
-La session PySpark générée ne force plus `spark.jars.packages` (dette 12 levée le 2026-10-10) ;
-le test garde le filtre, inerte, et règle seulement `local[1]`, une partition et l'UI coupée.
+The generated PySpark session no longer forces `spark.jars.packages` (debt 12 lifted on 2026-10-10);
+the test keeps the filter, inert, and only sets `local[1]`, one partition and the UI off.
 """
 
 import importlib.util
@@ -48,15 +48,15 @@ def installed(module: str) -> bool:
 
 ENGINES = {
     "pandas": None,
-    "dask": None if installed("dask") else "dask absent (groupe dev)",
+    "dask": None if installed("dask") else "dask missing (dev group)",
     "pyspark": None
     if installed("pyspark") and shutil.which("java")
-    else "pyspark ou java absent : uv run --group spark pytest",
+    else "pyspark or java missing: uv run --group spark pytest",
     "beam": None
     if installed("apache_beam")
-    else "apache-beam absent : uv run --with 'apache-beam[dataframe]' pytest",
-    "polars": None if installed("polars") else "polars absent (groupe dev)",
-    "duckdb": None if installed("duckdb") else "duckdb absent (groupe dev)",
+    else "apache-beam missing: uv run --with 'apache-beam[dataframe]' pytest",
+    "polars": None if installed("polars") else "polars missing (dev group)",
+    "duckdb": None if installed("duckdb") else "duckdb missing (dev group)",
 }
 
 SPARK_PACKAGES = re.compile(r"\.config\('spark\.jars\.packages',\s*'[^']*'\)")
@@ -102,7 +102,7 @@ PARAMS = [
 def test_generated_code_runs(client, tmp_path: Path, name: str, language: str):
     case = prep_cases.CASES[name]
     source = prep_cases.write_input(tmp_path)
-    dag = case.dag(str(source), str(tmp_path / "sortie"))
+    dag = case.dag(str(source), str(tmp_path / "output"))
 
     response = client.post(
         "/tasks/actions", json={"type": "code", "language": language, "dag": dag}
@@ -111,7 +111,7 @@ def test_generated_code_runs(client, tmp_path: Path, name: str, language: str):
     if language in prep_cases.EXPORTS:
         completed = run_archive(response.content, tmp_path)
         assert completed.returncode == 0, completed.stderr[-3000:]
-        header, rows = prep_cases.read_output(tmp_path / "sortie")
+        header, rows = prep_cases.read_output(tmp_path / "output")
         prep_cases.assert_result(case, header, rows)
         return
     files = unzip(response.content)
@@ -121,7 +121,7 @@ def test_generated_code_runs(client, tmp_path: Path, name: str, language: str):
     script.write_text(prepare(code, language), encoding="utf-8")
     if (
         RUNTIME_FILE in files
-    ):  # Pandas, PySpark : le module d'exécution embarqué (lot L07)
+    ):  # Pandas, PySpark: the embedded runtime module (lot L07)
         (tmp_path / "graal_runtime.py").write_text(
             files[RUNTIME_FILE], encoding="utf-8"
         )
@@ -136,13 +136,13 @@ def test_generated_code_runs(client, tmp_path: Path, name: str, language: str):
     )
     assert completed.returncode == 0, completed.stderr[-3000:]
 
-    header, rows = prep_cases.read_output(tmp_path / "sortie")
+    header, rows = prep_cases.read_output(tmp_path / "output")
     prep_cases.assert_result(case, header, rows)
 
 
-# ── Java Spark et Flink : compilés puis exécutés sur la JVM ───────────────────
-# Opt-in : il faut le classpath d'exécution (poms de `java/classpath/`, voir leur
-# en-tête) et un JDK que Spark 3.3 / Flink 1.17 acceptent (17 ; `GRAAL_LOWCODE_JDK`).
+# ── Java Spark and Flink: compiled then run on the JVM ────────────────────────
+# Opt-in: it needs the runtime classpath (poms of `java/classpath/`, see their
+# header) and a JDK that Spark 3.3 / Flink 1.17 accept (17; `GRAAL_LOWCODE_JDK`).
 
 JVM = {
     "java": ("GRAAL_LOWCODE_SPARK_CLASSPATH", "SparkPipeline"),
@@ -182,7 +182,7 @@ JVM_PARAMS = [
         marks=[
             pytest.mark.skipif(
                 not os.environ.get(JVM[language][0]),
-                reason=f"{JVM[language][0]} absent (voir tests/unit/dag/java/classpath/)",
+                reason=f"{JVM[language][0]} missing (see tests/unit/dag/java/classpath/)",
             )
         ],
     )
@@ -197,10 +197,10 @@ def test_generated_jvm_code_runs(client, tmp_path: Path, name: str, language: st
     variable, main = JVM[language]
     classpath = os.environ[variable]
     case = prep_cases.CASES[name]
-    # Flink n'écrit pas d'en-tête CSV (refus de FrameworkVisitor) : ni en entrée ni en sortie.
+    # Flink does not write a CSV header (FrameworkVisitor refusal): neither in input nor in output.
     header = language != "flink"
     source = prep_cases.write_input(tmp_path, header=header)
-    dag = case.dag(str(source), str(tmp_path / "sortie"), header)
+    dag = case.dag(str(source), str(tmp_path / "output"), header)
 
     response = client.post(
         "/tasks/actions", json={"type": "code", "language": language, "dag": dag}
@@ -221,5 +221,5 @@ def test_generated_jvm_code_runs(client, tmp_path: Path, name: str, language: st
     assert completed.returncode == 0, completed.stderr[-3000:]
 
     names = None if header else [column for column, _ in case.schema]
-    header_row, rows = prep_cases.read_output(tmp_path / "sortie", names)
+    header_row, rows = prep_cases.read_output(tmp_path / "output", names)
     prep_cases.assert_result(case, header_row, rows)

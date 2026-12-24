@@ -21,25 +21,26 @@ import java.util.Map;
 import java.util.function.BinaryOperator;
 
 /**
- * Les secrets des MÉTADONNÉES d'une infrastructure, scellés en base (ADR 0015, 2026-10-30).
+ * The secrets of an infrastructure's METADATA, sealed in the database (ADR 0015, 2026-10-30).
  *
- * <p>Avant : {@code custom-blob-storage-access-secret} — le secret d'ADMINISTRATION du stockage objet sur
- * lequel graal crée les buckets gérés (MinIO, Ceph) — vivait en clair dans {@code s_system.infrastructure.metadata},
- * alors que les métadonnées d'un locataire scellent depuis le 2026-10-03 toute clé nommée comme un secret
- * ({@link SecretMetadataKeys}). Même règle ici :</p>
+ * <p>Before: {@code custom-blob-storage-access-secret} — the ADMINISTRATION secret of the object storage on
+ * which graal creates managed buckets (MinIO, Ceph) — lived in plaintext in {@code
+ * s_system.infrastructure.metadata}, while a tenant's metadata has sealed since 2026-10-03 every key named like
+ * a secret ({@link SecretMetadataKeys}). Same rule here:</p>
  * <ul>
- *   <li>{@link #forStorage} — à l'ÉCRITURE (création et PATCH) : une copie où chaque clé nommée comme un secret,
- *       ou marquée secrète, est scellée si elle ne l'est pas déjà. L'objet du domaine reste en clair, marqué.</li>
- *   <li>{@link #open} — à la LECTURE : chaque valeur scellée est ouverte et sa clé marquée ; une valeur en clair
- *       d'une clé nommée comme un secret (ligne d'avant) est marquée aussi. Le domaine — et donc
- *       {@code MinioManagedBucketInfrastructureAdapter} par {@code ManagedBucketStorage.require} — reçoit du
- *       clair ; l'API caviarde ce qui est marqué ({@code InfrastructureResponses}).</li>
+ *   <li>{@link #forStorage} — on WRITE (creation and PATCH): a copy where each key named like a secret,
+ *       or marked secret, is sealed if it is not already. The domain object stays in plaintext, marked.</li>
+ *   <li>{@link #open} — on READ: each sealed value is opened and its key marked; a plaintext value
+ *       of a key named like a secret (an earlier row) is marked too. The domain — and so
+ *       {@code MinioManagedBucketInfrastructureAdapter} through {@code ManagedBucketStorage.require} — receives
+ *       plaintext; the API redacts what is marked ({@code InfrastructureResponses}).</li>
  * </ul>
  *
- * <p>Clé du scellement (donnée associée d'AES-GCM) : {@code infrastructure:<id>:metadata:<clé>} — une valeur
- * recopiée sur une autre ligne ou une autre clé ne s'ouvre pas. Locataire du scellement : celui de la ligne, et
- * pour une infrastructure GLOBALE (sans locataire, celle de la plateforme qui porte les buckets gérés)
- * {@value SharedConstants#ADMIN_TENANT}. Sans coffre (module coupé), la valeur reste en clair, et on le dit.</p>
+ * <p>Sealing key (AES-GCM associated data): {@code infrastructure:<id>:metadata:<key>} — a value
+ * copied onto another row or another key does not open. Sealing tenant: that of the row, and
+ * for a GLOBAL infrastructure (without a tenant, the platform's one that carries managed buckets)
+ * {@value SharedConstants#ADMIN_TENANT}. Without a vault (module turned off), the value stays in plaintext, and
+ * we say so.</p>
  */
 @Slf4j
 public final class InfrastructureMetadataSecrets {
@@ -52,15 +53,15 @@ public final class InfrastructureMetadataSecrets {
     }
 
     /**
-     * La clé de scellement d'une métadonnée de {@code s_system.infrastructure_tenant_configuration} (2026-10-31) : la
-     * configuration d'UN locataire sur une infrastructure. Préfixe distinct de {@link #key} : une valeur recopiée d'une
-     * table à l'autre ne s'ouvre pas. Scellée sous le locataire de la ligne (colonne non nulle).
+     * The sealing key of a metadata entry of {@code s_system.infrastructure_tenant_configuration} (2026-10-31): the
+     * configuration of ONE tenant on an infrastructure. Prefix distinct from {@link #key}: a value copied from one
+     * table to the other does not open. Sealed under the row's tenant (non-null column).
      */
     public static String tenantConfigurationKey(String configurationId, String metadataKey) {
         return "infrastructure-tenant-configuration:" + configurationId + ":metadata:" + metadataKey;
     }
 
-    /** Le locataire sous lequel on scelle : celui de la ligne, la plateforme pour une infrastructure globale. */
+    /** The tenant under which we seal: that of the row, the platform for a global infrastructure. */
     public static Tenant sealingTenant(String rowTenantId) {
         Tenant tenant = new Tenant();
         tenant.setId(StringUtils.isBlank(rowTenantId) ? SharedConstants.ADMIN_TENANT : rowTenantId);
@@ -71,7 +72,7 @@ public final class InfrastructureMetadataSecrets {
         return open(store, rowTenantId, infrastructureId, stored, InfrastructureMetadataSecrets::key);
     }
 
-    /** {@link #open} pour une table dont la clé de scellement est {@code keyOf(id de la ligne, clé)}. */
+    /** {@link #open} for a table whose sealing key is {@code keyOf(row id, key)}. */
     static Metadata open(TenantSecretStore store, String rowTenantId, String infrastructureId, Metadata stored,
                          BinaryOperator<String> keyOf) {
         if (stored == null) {
@@ -87,8 +88,8 @@ public final class InfrastructureMetadataSecrets {
             } else {
                 opened.set(key, value);
                 if (value != null && SecretMetadataKeys.isSecretByName(key)) {
-                    // ligne d'avant le scellement : caviardée dès maintenant, scellée à la prochaine écriture
-                    // (ou au démarrage, InfrastructureMetadataSealing)
+                    // row from before sealing: redacted from now on, sealed at the next write
+                    // (or at startup, InfrastructureMetadataSealing)
                     opened.markSecret(key);
                 }
             }
@@ -97,14 +98,14 @@ public final class InfrastructureMetadataSecrets {
     }
 
     /**
-     * La copie à écrire en base. {@code current} n'est modifié que par son marquage : ce qui est rendu après
-     * l'écriture est caviardé comme ce qui est lu.
+     * The copy to write to the database. {@code current} is only modified by its marking: what is returned after
+     * the write is redacted like what is read.
      */
     static Metadata forStorage(TenantSecretStore store, String ownerTenantId, String infrastructureId, Metadata current) {
         return forStorage(store, ownerTenantId, infrastructureId, current, InfrastructureMetadataSecrets::key);
     }
 
-    /** {@link #forStorage} pour une table dont la clé de scellement est {@code keyOf(id de la ligne, clé)}. */
+    /** {@link #forStorage} for a table whose sealing key is {@code keyOf(row id, key)}. */
     static Metadata forStorage(TenantSecretStore store, String ownerTenantId, String infrastructureId, Metadata current,
                                BinaryOperator<String> keyOf) {
         if (current == null) {
@@ -123,8 +124,8 @@ public final class InfrastructureMetadataSecrets {
             current.markSecret(key);
             copy.markSecret(key);
             if (store == null || StringUtils.isBlank(infrastructureId)) {
-                log.warn("métadonnée {} de l'infrastructure {} écrite EN CLAIR : {}", key, infrastructureId,
-                        store == null ? "aucun coffre de locataire" : "pas d'identifiant");
+                log.warn("metadata {} of infrastructure {} written IN CLEAR TEXT: {}", key, infrastructureId,
+                        store == null ? "no tenant vault" : "no identifier");
                 copy.set(key, text);
             } else {
                 copy.set(key, store.isSealed(text) ? text : store.seal(sealingTenant(ownerTenantId), keyOf.apply(infrastructureId, key), text));

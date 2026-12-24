@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-# Agent edge de graal (ADR 0085) — non-root, racine en lecture seule, sans shell.
+# graal edge agent (ADR 0085) — non-root, read-only root, without a shell.
 #
 #   docker build -f Dockerfile.edge-agent -t graal-edge-agent:dev .
-#   (sans le proxy de registre de l'exploitant : --build-arg BASE=python:3.12-slim-bookworm)
+#   (without the operator's registry proxy: --build-arg BASE=python:3.12-slim-bookworm)
 #
-# Contexte de build : devices/agent/. CI : Trigger graal-edge-agent-trigger
+# Build context: devices/agent/. CI: graal-edge-agent-trigger Trigger
 # → registry.example.com/graal-runtime/edge-agent.
-# La task kaniko du catalogue ne passe AUCUN --build-arg : le défaut de BASE est donc l'image
-# épinglée par digest, par le proxy Docker Hub de harbor (règle 4 de CLAUDE.md). Digest relevé le
-# 2026-10-19 (crane digest, identique à index.docker.io ; Python 3.12.15, index multi-arch).
-# uv : même image et même digest que lowcode/Dockerfile (2026-09-24).
+# The kaniko task of the catalog passes NO --build-arg: the default of BASE is therefore the image
+# pinned by digest, through the Harbor Docker Hub proxy (rule 4 of CLAUDE.md). Digest taken on
+# 2026-10-19 (crane digest, identical to index.docker.io; Python 3.12.15, multi-arch index).
+# uv: same image and same digest as lowcode/Dockerfile (2026-09-24).
 
 ARG BASE=python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.27@sha256:4d01caf3b22dfd11003455e2e68153da08c4ee1fa54fdbd166c6282d22693419
 
 FROM ${UV_IMAGE} AS uv
 
-# ── construction : dépendances du uv.lock, rien d'autre ─────────────────────
+# ── build: dependencies of uv.lock, nothing else ─────────────────────
 FROM ${BASE} AS builder
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
@@ -25,12 +25,12 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv
 WORKDIR /src
 COPY pyproject.toml uv.lock README.md ./
-# Index PyPI : la CI passe le cache de la plateforme (build-arg de kaniko-build), ailleurs l'upstream.
-# `uv sync` l'ignorerait (il telecharge les URLs de uv.lock) : le lock est exporte (`--locked` garde le
-# controle de derive) puis installe avec --require-hashes, l'index sert les fichiers mêmes du lock.
+# PyPI index: CI passes the platform cache (kaniko-build build-arg), elsewhere the upstream.
+# `uv sync` would ignore it (it downloads the URLs of uv.lock): the lock is exported (`--locked` keeps the
+# drift check) then installed with --require-hashes, the index serves the very files of the lock.
 ARG PIP_INDEX_URL=https://pypi.org/simple/
-# Délai des clients : la CI passe 300 s — un amont
-# muet fait servir l'index périmé du cache en ~30 s. Défauts = ceux de pip et uv.
+# Client timeout: CI passes 300 s — a silent
+# upstream gets the stale index of the cache served in ~30 s. Defaults = those of pip and uv.
 ARG PIP_DEFAULT_TIMEOUT=15
 ARG UV_HTTP_TIMEOUT=30
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -43,14 +43,14 @@ COPY graal_edge_agent ./graal_edge_agent
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --python "$UV_PROJECT_ENVIRONMENT/bin/python" --no-deps --index-url "$PIP_INDEX_URL" .
 
-# ── image finale ────────────────────────────────────────────────────────────
+# ── image final ────────────────────────────────────────────────────────────
 FROM ${BASE}
 
 LABEL org.opencontainers.image.title="graal-edge-agent" \
-      org.opencontainers.image.description="Agent edge de graal : ordres signés par MQTT 5, exécution sur le k3s local." \
+      org.opencontainers.image.description="graal edge agent: signed orders over MQTT 5, execution on the local k3s." \
       org.opencontainers.image.licenses="Apache-2.0"
 
-# uid numérique : PSA restricted constate runAsNonRoot sans résoudre de nom.
+# numeric uid: PSA restricted verifies runAsNonRoot without resolving a name.
 RUN useradd --uid 10001 --gid 0 --no-create-home --home-dir /nonexistent \
       --shell /usr/sbin/nologin graal-edge
 
@@ -62,8 +62,8 @@ ENV PATH="/opt/venv/bin:${PATH}" \
     HOME=/tmp \
     TMPDIR=/tmp
 
-# Pas de shell dans l'image : l'agent n'en lance aucun (ni subprocess, ni exec Kubernetes). Forme
-# exec, dernière instruction RUN : plus rien n'en a besoin ensuite.
+# No shell in the image: the agent starts none (neither subprocess nor Kubernetes exec). Exec
+# form, last RUN instruction: nothing needs it afterwards.
 RUN ["/usr/bin/rm", "-f", "/usr/bin/bash", "/usr/bin/rbash", "/usr/bin/dash", "/usr/bin/sh", "/bin/sh", "/bin/bash", "/bin/dash"]
 
 USER 10001

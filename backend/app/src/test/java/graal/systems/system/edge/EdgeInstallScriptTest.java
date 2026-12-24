@@ -20,8 +20,8 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code GET /api/v1/edge/install.sh} (lot E4) : l'agent part en POD sur le k3s du site, image ÉPINGLÉE par
- * digest ({@code graal.edge.agent-image}) ; plus d'installation pip. L'URL MQTT est rendue au script.
+ * {@code GET /api/v1/edge/install.sh} (lot E4): the agent runs as a POD on the site's k3s, image PINNED by
+ * digest ({@code graal.edge.agent-image}); no more pip installation. The MQTT URL is rendered into the script.
  */
 class EdgeInstallScriptTest {
 
@@ -39,7 +39,7 @@ class EdgeInstallScriptTest {
     }
 
     @Test
-    @DisplayName("DP-1 : la politique locale par défaut nomme le projet public de la PLATEFORME, jamais un registre écrit dans le gabarit")
+    @DisplayName("DP-1: the default local policy names the PLATFORM's public project, never a registry written in the template")
     void thePolicyRegistriesComeFromTheConfiguration() {
         EdgeHandler handler = new EdgeHandler(null, EdgeKeys.of(EdgeTestKeys.p256().getPrivate()), EdgeSettings.defaults(), null, null,
                 java.time.Instant::now);
@@ -57,7 +57,7 @@ class EdgeInstallScriptTest {
     }
 
     @Test
-    @DisplayName("image épinglée : rendue au script, avec l'URL MQTT ; ni pip ni pipx")
+    @DisplayName("pinned image: rendered into the script, with the MQTT URL; neither pip nor pipx")
     void thePinnedImageIsRendered() {
         String script = render(IMAGE);
         assertThat(script).startsWith("#!/bin/sh")
@@ -68,12 +68,12 @@ class EdgeInstallScriptTest {
     }
 
     @Test
-    @DisplayName("derrière un proxy, NO_PROXY contient les adresses du nœud : l'apiserver joint le kubelet en direct (logs, exec)")
+    @DisplayName("behind a proxy, NO_PROXY contains the node addresses: the apiserver reaches the kubelet directly (logs, exec)")
     void theNodeBypassesTheProxy() throws Exception {
         String script = render(IMAGE);
         assertThat(script).contains("node_ips=$(node_addresses)")
                 .contains(".cluster.local${node_ips:+,$node_ips}${NO_PROXY:+,$NO_PROXY}");
-        // La fonction, exécutée seule par sh : adresses IPv4 globales et nom d'hôte, sans doublon ni ligne vide.
+        // The function, run on its own by sh: global IPv4 addresses and host name, without duplicate or empty line.
         int start = script.indexOf("node_addresses() {");
         int end = script.indexOf("\n}\n", start) + 3;
         Process sh = new ProcessBuilder("sh", "-c", script.substring(start, end) + "node_addresses").redirectErrorStream(true).start();
@@ -83,12 +83,12 @@ class EdgeInstallScriptTest {
     }
 
     /**
-     * La boucle d'attente du pod de l'agent, exécutée par sh avec un faux {@code pod_field} : les états
-     * successifs du pod sont lus dans un fichier, un par relevé de 3 s.
+     * The wait loop for the agent's pod, run by sh with a fake {@code pod_field}: the pod's successive states
+     * are read from a file, one per 3 s reading.
      */
     private static String waitLoop(String script, String states) throws Exception {
         int start = script.indexOf("  start_s=$(date +%s)");
-        int end = script.indexOf("  ok \"pod de l'agent démarré\"", start);
+        int end = script.indexOf("  ok \"agent pod started\"", start);
         java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("edge-wait");
         java.nio.file.Files.writeString(dir.resolve("states"), states.replace(' ', '\n') + "\n");
         String harness = String.join("\n",
@@ -99,10 +99,10 @@ class EdgeInstallScriptTest {
                 "n=1",
                 "state() { s=$(sed -n \"${n}p\" " + dir.resolve("states") + "); echo \"${s:-Running}\"; }",
                 "pod_field() { st=$(state); case \"$1\" in status.phase) [ \"$st\" = Running ] && echo Running || echo Pending ;;"
-                        + " *reason) [ \"$st\" = Running ] || echo \"$st\" ;; *message) echo 'secret introuvable' ;; esac; }",
+                        + " *reason) [ \"$st\" = Running ] || echo \"$st\" ;; *message) echo 'secret not found' ;; esac; }",
                 "sleep() { n=$((n + 1)); }",
                 script.substring(start, end),
-                "ok \"pod de l'agent démarré\"");
+                "ok \"agent pod started\"");
         Process sh = new ProcessBuilder("sh", "-c", harness).redirectErrorStream(true).start();
         String out = new String(sh.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
         sh.waitFor();
@@ -110,17 +110,20 @@ class EdgeInstallScriptTest {
     }
 
     @Test
-    @DisplayName("CreateContainerConfigError passager (Secret pas encore visible) : l'installation continue ; durable 60 s : arrêt nommé")
+    @DisplayName("transient CreateContainerConfigError (Secret not visible yet): the installation goes on; lasting 60 s: explicit stop")
     void aTransientConfigErrorDoesNotStopTheInstall() throws Exception {
         String script = render(IMAGE);
-        // Preuve contre la prod (2026-10-26) : le premier relevé arrêtait tout, message vide.
+        // Proof against prod (2026-10-26): the first reading stopped everything, empty message.
         assertThat(waitLoop(script, "CreateContainerConfigError CreateContainerConfigError ContainerCreating Running"))
-                .isEqualTo("OK: pod de l'agent démarré");
+                .isEqualTo("OK: agent pod started");
         assertThat(waitLoop(script, "CreateContainerConfigError ".repeat(30).trim()))
-                .startsWith("DIE: pod refusé : secret introuvable");
+                .startsWith("DIE: pod refused: secret not found");
     }
 
-    /** {@code wait_k3s} du script rendu, exécutée par sh : le nœud apparaît après {@code nodeAfter} relevés (-1 : jamais). */
+    /**
+     * The rendered script's {@code wait_k3s}, run by sh: the node appears after {@code nodeAfter} readings
+     * (-1: never).
+     */
     private static String waitK3s(String script, int nodeAfter) throws Exception {
         int start = script.indexOf("wait_k3s() {");
         int end = script.indexOf("\n}\n", start) + 3;
@@ -132,7 +135,7 @@ class EdgeInstallScriptTest {
                         + " 'wait --for=condition=Ready') [ " + nodeAfter + " -ge 0 ] ;; esac; }",
                 "sleep() { n=$((n + 1)); }",
                 script.substring(start, end),
-                "wait_k3s && echo 'OK: nœud prêt'");
+                "wait_k3s && echo 'OK: node ready'");
         Process sh = new ProcessBuilder("sh", "-c", harness).redirectErrorStream(true).start();
         String out = new String(sh.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
         sh.waitFor();
@@ -140,18 +143,18 @@ class EdgeInstallScriptTest {
     }
 
     @Test
-    @DisplayName("k3s neuf : l'apiserver répond avant que le nœud ne soit enregistré — on attend le nœud au lieu d'échouer")
+    @DisplayName("fresh k3s: the apiserver answers before the node is registered — we wait for the node instead of failing")
     void theNodeIsAwaitedBeforeItsReadiness() throws Exception {
         String script = render(IMAGE);
-        // Mesuré sur un hôte rapide (2026-10-27) : `wait --all` sur zéro nœud abandonnait une seconde trop tôt.
-        assertThat(waitK3s(script, 2)).isEqualTo("OK: nœud prêt");
-        assertThat(waitK3s(script, -1)).startsWith("DIE: aucun nœud k3s enregistré");
+        // Measured on a fast host (2026-10-27): `wait --all` on zero nodes gave up one second too early.
+        assertThat(waitK3s(script, 2)).isEqualTo("OK: node ready");
+        assertThat(waitK3s(script, -1)).startsWith("DIE: no k3s node registered");
     }
 
     /**
-     * {@code detect_registry_mirror} puis {@code write_registries} du script rendu, exécutées par sh : un faux
-     * {@code fetch} répond {@code code} sur {@code /v2/} avec l'en-tête {@code challenge} ; {@code existing} est le
-     * contenu d'un registries.yaml déjà là (null : absent). Sortie : la décision, puis le fichier.
+     * The rendered script's {@code detect_registry_mirror} then {@code write_registries}, run by sh: a fake
+     * {@code fetch} answers {@code code} on {@code /v2/} with the {@code challenge} header; {@code existing} is the
+     * content of a registries.yaml already there (null: absent). Output: the decision, then the file.
      */
     private static String mirror(String script, String option, String code, String challenge, String existing) throws Exception {
         java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("edge-mirror");
@@ -171,11 +174,11 @@ class EdgeInstallScriptTest {
                 "warn() { echo \"WARN: $*\"; }",
                 "fetch() { while [ $# -gt 0 ]; do [ \"$1\" = -D ] && { cp " + dir.resolve("headers") + " \"$2\"; shift; }; shift; done; echo " + code + "; }",
                 "T=" + dir + " K3S_REGISTRIES=" + registries + " NO_REGISTRY_MIRROR=" + "off".equals(option),
-                "GRAAL_API=https://api.graal.example/sous-chemin GRAAL_EDGE_IMAGE_DEFAULT='" + IMAGE + "'",
+                "GRAAL_API=https://api.graal.example/sub-path GRAAL_EDGE_IMAGE_DEFAULT='" + IMAGE + "'",
                 functions.toString(),
                 "detect_registry_mirror",
-                "write_registries && echo ÉCRIT || echo INCHANGÉ",
-                "[ \"$NO_REGISTRY_MIRROR\" = false ] || { remove_registries && echo RETIRÉ || true; }",
+                "write_registries && echo WRITTEN || echo UNCHANGED",
+                "[ \"$NO_REGISTRY_MIRROR\" = false ] || { remove_registries && echo REMOVED || true; }",
                 "[ ! -f \"$K3S_REGISTRIES\" ] || cat \"$K3S_REGISTRIES\"");
         Process sh = new ProcessBuilder("sh", "-c", harness).redirectErrorStream(true).start();
         String out = new String(sh.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
@@ -186,39 +189,39 @@ class EdgeInstallScriptTest {
     static final String RELAY = "www-authenticate: Bearer realm=\"https://api.graal.example/v2/_token\",service=\"harbor-registry\"";
 
     @Test
-    @DisplayName("relais d'images de la plateforme détecté sur /v2/ : registries.yaml écrit (avant k3s), jamais celui du site")
+    @DisplayName("platform image relay detected on /v2/: registries.yaml written (before k3s), never the site's")
     void theRegistryRelayIsDetectedAndWritten() throws Exception {
         String script = render(IMAGE);
         assertThat(script).contains("--no-registry-mirror").contains("write_registries || true\n    install_k3s");
-        // Preuve publique du 2026-10-27 : sans relais, un site hors de notre réseau ne tire rien.
+        // Public proof of 2026-10-27: without a relay, a site outside our network pulls nothing.
         assertThat(mirror(script, "auto", "401", RELAY, null))
-                .contains("OK: images tirées par la plateforme : registry.example.com → https://api.graal.example")
-                .contains("ÉCRIT")
+                .contains("OK: images pulled through the platform: registry.example.com → https://api.graal.example")
+                .contains("WRITTEN")
                 .endsWith("mirrors:\n  \"registry.example.com\":\n    endpoint:\n      - \"https://api.graal.example\"");
-        // Rejoué à l'identique : rien à relire pour k3s.
-        String same = mirror(script, "auto", "401", RELAY, "# graal-edge : écrit par install.sh (ADR 0099). Supprimer ce fichier pour tirer en direct.\n"
+        // Replayed identically: nothing for k3s to reread.
+        String same = mirror(script, "auto", "401", RELAY, "# graal-edge: written by install.sh (ADR 0099). Delete this file to pull directly.\n"
                 + "mirrors:\n  \"registry.example.com\":\n    endpoint:\n      - \"https://api.graal.example\"\n");
-        assertThat(same).contains("INCHANGÉ");
-        // Le fichier du site n'est jamais réécrit.
-        assertThat(mirror(script, "auto", "401", RELAY, "mirrors: {}\n")).contains("WARN:").contains("INCHANGÉ").endsWith("mirrors: {}");
+        assertThat(same).contains("UNCHANGED");
+        // The site's file is never rewritten.
+        assertThat(mirror(script, "auto", "401", RELAY, "mirrors: {}\n")).contains("WARN:").contains("UNCHANGED").endsWith("mirrors: {}");
     }
 
     @Test
-    @DisplayName("sans relais (404, realm d'un autre hôte) ou --no-registry-mirror : aucun registries.yaml")
+    @DisplayName("without a relay (404, realm of another host) or --no-registry-mirror: no registries.yaml")
     void noRelayNoRegistries() throws Exception {
         String script = render(IMAGE);
-        assertThat(mirror(script, "auto", "404", "", null)).isEqualTo("INCHANGÉ");
+        assertThat(mirror(script, "auto", "404", "", null)).isEqualTo("UNCHANGED");
         assertThat(mirror(script, "auto", "401",
-                "www-authenticate: Bearer realm=\"https://registry.example.com/service/token\"", null)).isEqualTo("INCHANGÉ");
-        assertThat(mirror(script, "off", "401", RELAY, null)).isEqualTo("INCHANGÉ");
-        // --no-registry-mirror retire le miroir que graal avait écrit, jamais celui du site (revue sécurité).
-        assertThat(mirror(script, "off", "401", RELAY, "# graal-edge : écrit par install.sh\nmirrors: {}\n"))
-                .startsWith("INCHANGÉ").contains("RETIRÉ").doesNotContain("mirrors:");
-        assertThat(mirror(script, "off", "401", RELAY, "mirrors: {}\n")).isEqualTo("INCHANGÉ\nmirrors: {}");
+                "www-authenticate: Bearer realm=\"https://registry.example.com/service/token\"", null)).isEqualTo("UNCHANGED");
+        assertThat(mirror(script, "off", "401", RELAY, null)).isEqualTo("UNCHANGED");
+        // --no-registry-mirror removes the mirror that graal had written, never the site's (security review).
+        assertThat(mirror(script, "off", "401", RELAY, "# graal-edge: written by install.sh\nmirrors: {}\n"))
+                .startsWith("UNCHANGED").contains("REMOVED").doesNotContain("mirrors:");
+        assertThat(mirror(script, "off", "401", RELAY, "mirrors: {}\n")).isEqualTo("UNCHANGED\nmirrors: {}");
     }
 
     @Test
-    @DisplayName("image sans digest, ou caractères shell : jamais rendue (le script exigera --image)")
+    @DisplayName("image without a digest, or shell characters: never rendered (the script will require --image)")
     void anUnpinnedImageIsNotRendered() {
         for (String bad : new String[]{"registry.example.com/graal/edge-agent:latest", "x@sha256:" + "a".repeat(63),
                 "x'$(id)'@sha256:" + "a".repeat(64), "HARBOR/x@sha256:" + "a".repeat(64)}) {

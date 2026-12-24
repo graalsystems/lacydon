@@ -7,26 +7,26 @@ const TABLE = {
   engine: { catalog: 'iceberg', namespace: 't_energie_demo', name: 'conso_temperature' },
 };
 
-describe('extraits d’une table du catalogue', () => {
+describe('snippets of a catalog table', () => {
   const names = engineNames(TABLE)!;
 
-  it('une table sans référence moteur n’a pas d’extrait (aucun nom inventé)', () => {
+  it('a table without an engine reference has no snippet (no invented name)', () => {
     expect(engineNames({ technical_name: 'eco2mix', uri: 's3://energie-demo/raw/eco2mix/' })).toBeUndefined();
     expect(engineNames(undefined)).toBeUndefined();
   });
 
-  it('le nom Trino vient du serveur, sinon il est reconstruit et cité', () => {
+  it('the Trino name comes from the server, otherwise it is rebuilt and quoted', () => {
     expect(names.qualified).toBe('iceberg.t_energie_demo.conso_temperature');
     expect(engineNames({ engine: { namespace: 't_graal-admin', name: 'Ventes' } })!.qualified).toBe(
       'iceberg."t_graal-admin"."Ventes"',
     );
   });
 
-  it('la requête préremplie de l’éditeur SQL', () => {
+  it('the prefilled query of the SQL editor', () => {
     expect(selectStatement(names)).toBe('SELECT * FROM iceberg.t_energie_demo.conso_temperature LIMIT 100');
   });
 
-  it('chaque moteur a son extrait, figé ici (les noms du module graal sont centralisés)', () => {
+  it('each engine has its snippet, frozen here (the graal module names are centralized)', () => {
     expect(Object.fromEntries(SNIPPET_KINDS.map((kind) => [kind, snippet(kind, names)]))).toEqual({
       trino: 'SELECT * FROM iceberg.t_energie_demo.conso_temperature LIMIT 100;',
       spark: 'df = spark.table("graal.t_energie_demo.conso_temperature")\ndf.show(20)',
@@ -41,7 +41,7 @@ describe('extraits d’une table du catalogue', () => {
     });
   });
 
-  it('le notebook reçoit l’extrait Python', () => {
+  it('the notebook receives the Python snippet', () => {
     expect(notebookSnippet(names)).toBe(snippet('python', names));
   });
 });

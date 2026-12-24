@@ -14,7 +14,7 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Configuration;
 
-/** Le domaine du contexte {@code ai} : la passerelle, le RAG, les assistants, la gouvernance des agents. */
+/** The domain of the {@code ai} context: the gateway, RAG, the assistants, agent governance. */
 @Configuration
 @ComponentScan(basePackageClasses = AiDomainConfiguration.class,
         excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))

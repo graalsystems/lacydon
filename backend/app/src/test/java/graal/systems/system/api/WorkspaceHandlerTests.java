@@ -26,7 +26,10 @@ import reactor.core.publisher.Mono;
 
 import static org.mockito.Mockito.when;
 
-/** Dette 58 (2026-10-06) : démarrer et arrêter un espace par l'API — 202, 404 nommé, 403 sans droit. */
+/**
+ * Debt 58 (2026-10-06): starting and stopping a workspace through the API — 202, explicit 404, 403 without
+ * permission.
+ */
 @AutoConfigureWebTestClient
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -51,7 +54,7 @@ public class WorkspaceHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("POST /workspaces/{id}/start et /stop : 202 sans corps quand le gestionnaire a agi")
+    @DisplayName("POST /workspaces/{id}/start and /stop: 202 without a body when the handler has acted")
     void startAndStopAreAccepted() {
         Workspace workspace = new Workspace();
         workspace.setId("ws1");
@@ -65,17 +68,17 @@ public class WorkspaceHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("espace inconnu : 404 WORKSPACE_NOT_FOUND ; refus de droit : 403 UNAUTHORIZED")
+    @DisplayName("unknown workspace: 404 WORKSPACE_NOT_FOUND; permission refused: 403 UNAUTHORIZED")
     void unknownIsNotFoundAndRefusalIsForbidden() {
-        when(this.workspaceManagerInputPort.stopWorkspace(this.tenant, "inconnu")).thenReturn(Mono.empty());
+        when(this.workspaceManagerInputPort.stopWorkspace(this.tenant, "unknown")).thenReturn(Mono.empty());
         when(this.workspaceManagerInputPort.startWorkspace(this.tenant, "ws1"))
                 .thenReturn(Mono.error(SharedErrorCodes.UNAUTHORIZED.wrapAsException("/workspace/edit")));
 
-        this.webTestClient.post().uri(Constants.V1 + "/workspaces/inconnu/stop").exchange()
+        this.webTestClient.post().uri(Constants.V1 + "/workspaces/unknown/stop").exchange()
                 .expectStatus().isNotFound().expectBody().jsonPath("$.code").isEqualTo("WORKSPACE_NOT_FOUND");
         this.webTestClient.post().uri(Constants.V1 + "/workspaces/ws1/start").header("Authorization", "Bearer x").exchange()
                 .expectStatus().isForbidden().expectBody().jsonPath("$.code").isEqualTo("UNAUTHORIZED");
-        Mockito.verify(this.workspaceManagerInputPort).stopWorkspace(this.tenant, "inconnu");
+        Mockito.verify(this.workspaceManagerInputPort).stopWorkspace(this.tenant, "unknown");
         Mockito.verify(this.workspaceManagerInputPort).startWorkspace(this.tenant, "ws1");
     }
 }

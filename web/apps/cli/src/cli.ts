@@ -66,7 +66,7 @@ type Command = keyof typeof COMMANDS;
 
 const isCommand = (value: string | undefined): value is Command => value !== undefined && value in COMMANDS;
 
-/** Lance une commande et rend son code de sortie ; ne lève jamais. */
+/** Runs a command and returns its exit code; never throws. */
 export async function main(argv: readonly string[], ctx: Context): Promise<ExitCode> {
   const [name, ...rest] = argv;
   if (name === undefined || name === '-h' || name === '--help' || name === 'help') {

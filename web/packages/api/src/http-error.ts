@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Erreur HTTP normalisée : le corps `problem+json` du backend est exposé tel quel. */
+/** Normalized HTTP error: the backend's `problem+json` body is exposed as is. */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string | undefined;
   readonly body: unknown;
   /**
-   * `Retry-After` de la réponse, en secondes (forme « secondes » ou « date HTTP »), quand le
-   * serveur en pose un : 503 `DATABASE_BUSY` / 504 `DATABASE_TIMEOUT` depuis 2eb44025.
+   * `Retry-After` of the response, in seconds ("seconds" form or "HTTP date" form), when the
+   * server sets one: 503 `DATABASE_BUSY` / 504 `DATABASE_TIMEOUT` since 2eb44025.
    */
   readonly retryAfterSeconds: number | undefined;
   /**
-   * Identifiant de corrélation de la requête côté serveur, pour la référence montrée à
-   * l'utilisateur : champ facultatif `traceId` du corps `Error` (`common-v100.yaml`), sinon en-tête
-   * `X-Request-Id` de la réponse. `undefined` tant que l'API ne pose ni l'un ni l'autre.
+   * Correlation identifier of the request on the server side, for the reference shown to
+   * the user: optional `traceId` field of the `Error` body (`common-v100.yaml`), otherwise the
+   * `X-Request-Id` header of the response. `undefined` as long as the API sets neither.
    */
   readonly traceId: string | undefined;
 
   /**
-   * `requestId` : valeur de l'en-tête `X-Request-Id`, quand l'appelant a la réponse sous la main.
-   * Le `traceId` du corps l'emporte : c'est celui que le serveur a journalisé avec l'erreur.
+   * `requestId`: value of the `X-Request-Id` header, when the caller has the response at hand.
+   * The body's `traceId` takes precedence: it is the one the server logged with the error.
    */
   constructor(
     status: number,
@@ -42,12 +42,12 @@ export class ApiError extends Error {
         : undefined;
   }
 
-  /** Base momentanément occupée ou lente : 503 / 504, à réessayer (l'inverse d'un 501). */
+  /** Database momentarily busy or slow: 503 / 504, to be retried (the opposite of a 501). */
   get isBusy(): boolean {
     return this.status === 503 || this.status === 504;
   }
 
-  /** Une fonction coupée répond 501 `feature_disabled` (règle 2 du CLAUDE.md), jamais 404. */
+  /** A disabled feature answers 501 `feature_disabled` (rule 2 of CLAUDE.md), never 404. */
   get isFeatureDisabled(): boolean {
     return this.status === 501 && this.code === 'feature_disabled';
   }
@@ -59,7 +59,7 @@ function bodyTraceId(body: unknown): string | undefined {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
 }
 
-/** `Retry-After` → secondes (≥ 0, entières) ; `undefined` si absent ou illisible. */
+/** `Retry-After` → seconds (≥ 0, integers); `undefined` if absent or unreadable. */
 export function parseRetryAfter(
   value: string | null | undefined,
   now: number = Date.now(),

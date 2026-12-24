@@ -2,7 +2,7 @@
 import { deploymentBrand } from '@/features/branding/deployment-theme';
 import { useThemeMode } from '@/theme/theme-provider';
 
-/** La marque du thème de déploiement pour le mode courant (le logo suit le mode), `undefined` sans thème. */
+/** The deployment theme's brand for the current mode (the logo follows the mode), `undefined` without a theme. */
 export function useDeploymentBrand(): { brandName?: string; logoUrl?: string } | undefined {
   return deploymentBrand(useThemeMode());
 }

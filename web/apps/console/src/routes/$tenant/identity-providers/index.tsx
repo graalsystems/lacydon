@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { IdentityProvidersPage } from '@/features/access/identity-providers/identity-provider-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Les fournisseurs d'identité se rejoignent depuis les membres de l'organisation. */
+/** Identity providers are reached from the organization members. */
 export const Route = createFileRoute('/$tenant/identity-providers/')({ component: IdentityProvidersRoute });
 
 function IdentityProvidersRoute() {

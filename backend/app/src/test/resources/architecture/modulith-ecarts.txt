@@ -1,4 +1,4 @@
-# Ecarts releves par Spring Modulith (ApplicationModules.detectViolations) sur graal.systems, hors app.
-# Fige par ModularityTest (module app) le 2026-09-28. Cette liste NE PEUT QUE BAISSER : un ecart
-# nouveau fait echouer le test ; un ecart corrige aussi, tant que sa ligne reste (ECARTS_UPDATE=true
-# retire les lignes corrigees, et n'en ajoute jamais). Les numeros de ligne sont retires.
+# Gaps reported by Spring Modulith (ApplicationModules.detectViolations) on graal.systems, outside app.
+# Pinned by ModularityTest (app module) on 2026-09-28. This list CAN ONLY SHRINK: a new gap
+# makes the test fail; a fixed gap too, as long as its line remains (GAPS_UPDATE=true
+# removes the fixed lines, and never adds any). Line numbers are removed.

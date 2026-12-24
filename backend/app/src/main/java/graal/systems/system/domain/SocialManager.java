@@ -54,29 +54,29 @@ import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 /**
- * Le volet social (feat/social, 2026-10-06) : timeline, commentaires, réactions, abonnements. Les
- * règles sont celles de {@link SocialManagerInputPort}.
+ * The social panel (feat/social, 2026-10-06): timeline, comments, reactions, subscriptions. The
+ * rules are those of {@link SocialManagerInputPort}.
  *
- * <h2>Le droit de lecture d'une ressource suivie</h2>
- * <p>C'est celui des routes qui la lisent, recopié ici scope pour scope (et non obtenu en appelant
- * leurs gestionnaires : {@code EndpointManager#findEndpointById} interroge l'ordonnanceur, un
- * catalogue vit dans le contexte {@code meta}) : projet {@code /project/read} ; job
- * {@code /project/read} sur son projet ou {@code /job/read} ; workflow {@code /workflow/read} ;
- * expérience et endpoint {@code /experiment/read} (resp. {@code /endpoint/read}) sur le projet ou
- * sur eux-mêmes ; catalogue {@code /catalog/read}, une base ou une table par son catalogue ;
- * utilisateur : soi-même, ou {@code /user/read} sur le locataire (l'annuaire).</p>
+ * <h2>The read permission of a followed resource</h2>
+ * <p>It is that of the routes that read it, copied here scope for scope (and not obtained by calling
+ * their managers: {@code EndpointManager#findEndpointById} queries the scheduler, a
+ * catalog lives in the {@code meta} context): project {@code /project/read}; job
+ * {@code /project/read} on its project or {@code /job/read}; workflow {@code /workflow/read};
+ * experiment and endpoint {@code /experiment/read} (resp. {@code /endpoint/read}) on the project or
+ * on themselves; catalog {@code /catalog/read}, a database or a table through its catalog;
+ * user: oneself, or {@code /user/read} on the tenant (the directory).</p>
  *
- * <h2>Une activité se lit si sa cible se lit</h2>
- * <p>Cible supprimée (une activité {@code jobdeletion}), on remonte à son parent, puis à son
- * ancêtre ; si plus rien n'existe, seul son auteur la voit. Une activité invisible répond 404, comme
- * une activité qui n'existe pas (les identifiants sont tirés au hasard : pas d'oracle).</p>
+ * <h2>An activity is readable if its target is</h2>
+ * <p>Target deleted (a {@code jobdeletion} activity), we go up to its parent, then to its
+ * ancestor; if nothing exists anymore, only its author sees it. An invisible activity answers 404, like
+ * an activity that does not exist (ids are random: no oracle).</p>
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class SocialManager implements SocialManagerInputPort {
 
-    /** Un nom de réaction : un mot ou un code d'emoji ({@code like}, {@code :tada:}, {@code +1}). */
+    /** A reaction name: a word or an emoji code ({@code like}, {@code :tada:}, {@code +1}). */
     static final Pattern REACTION = Pattern.compile("^[A-Za-z0-9_+:\\-]{1,64}$");
     static final Pattern VERB = Pattern.compile("^[a-z]{1,64}$");
     static final int MAX_COMMENT = 10_000;
@@ -161,7 +161,7 @@ public class SocialManager implements SocialManagerInputPort {
         });
     }
 
-    // --- réactions -----------------------------------------------------------------------------
+    // --- reactions -----------------------------------------------------------------------------
 
     @Override
     public Mono<List<ActivityReaction>> findReactions(Tenant tenant, String activityId) {
@@ -197,7 +197,7 @@ public class SocialManager implements SocialManagerInputPort {
                         : Mono.error(new SocialNotFoundException(StandardErrorCodes.REACTION_NOT_FOUND.getError(reaction, activityId))));
     }
 
-    // --- commentaires --------------------------------------------------------------------------
+    // --- comments --------------------------------------------------------------------------
 
     @Override
     public Mono<List<ActivityComment>> findComments(Tenant tenant, String activityId) {
@@ -235,7 +235,7 @@ public class SocialManager implements SocialManagerInputPort {
                 .then();
     }
 
-    /** Le commentaire de l'activité, s'il est de l'appelant : 404 s'il n'existe pas, 403 s'il est d'un autre. */
+    /** The activity's comment, if it is the caller's: 404 if it does not exist, 403 if it is someone else's. */
     private Mono<ActivityComment> ownComment(Tenant tenant, TimelineActivity activity, String commentId) {
         return user().flatMap(user -> this.socialRepositoryAdapter.findComment(tenant, activity.id(), commentId)
                 .switchIfEmpty(Mono.error(() -> new SocialNotFoundException(StandardErrorCodes.COMMENT_NOT_FOUND.getError(commentId, activity.id()))))
@@ -254,7 +254,7 @@ public class SocialManager implements SocialManagerInputPort {
                         : Mono.error(SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException("comment", "a text of at most " + MAX_COMMENT + " characters", text.length() + " characters")));
     }
 
-    // --- abonnements ---------------------------------------------------------------------------
+    // --- subscriptions ---------------------------------------------------------------------------
 
     @Override
     public Mono<List<String>> findFollowers(Tenant tenant, String type, String id) {
@@ -286,9 +286,9 @@ public class SocialManager implements SocialManagerInputPort {
     }
 
     /**
-     * Se désabonner ne touche que la ligne de l'appelant : aucun droit sur la ressource n'est exigé
-     * (qui a perdu l'accès à un projet doit pouvoir cesser de le suivre), et la réponse ne dépend que
-     * de ses propres abonnements — 404 s'il ne suit pas la ressource, qu'elle existe ou non.
+     * Unsubscribing only touches the caller's row: no permission on the resource is required
+     * (whoever lost access to a project must be able to stop following it), and the response depends only on
+     * their own subscriptions — 404 if they do not follow the resource, whether it exists or not.
      */
     @Override
     public Mono<Void> unfollow(Tenant tenant, String type, String id) {
@@ -314,7 +314,7 @@ public class SocialManager implements SocialManagerInputPort {
                         .collectList()));
     }
 
-    // --- droits --------------------------------------------------------------------------------
+    // --- rights --------------------------------------------------------------------------------
 
     private Mono<SocialResource> resource(Tenant tenant, String type, String id) {
         if (!SocialResource.isType(type)) {
@@ -327,7 +327,7 @@ public class SocialManager implements SocialManagerInputPort {
                 .switchIfEmpty(Mono.error(() -> new SocialNotFoundException(StandardErrorCodes.RESOURCE_NOT_FOUND.getError(type, id))));
     }
 
-    /** La ressource, si l'appelant a le droit de la lire : 404 si elle n'existe pas dans le locataire, 403 sinon. */
+    /** The resource, if the caller may read it: 404 if it does not exist in the tenant, 403 otherwise. */
     private Mono<SocialResource> readable(Tenant tenant, String type, String id) {
         return resource(tenant, type, id).flatMap(resource -> {
             if (SocialResource.USER.equals(resource.type())) {
@@ -372,20 +372,20 @@ public class SocialManager implements SocialManagerInputPort {
             }
             case SocialResource.CATALOG -> scopes.add(Scope.of(CommonActions.CATALOG, resource.id(), CommonActions.CATALOG_READ));
             case SocialResource.DATABASE, SocialResource.TABLE -> {
-                // une base ou une table n'a pas d'affectation propre : elle se lit par son catalogue
+                // a database or a table has no assignment of its own: it is read through its catalog
                 String catalog = SocialResource.DATABASE.equals(resource.type()) ? resource.parentId() : resource.ancestorId();
                 if (catalog != null) {
                     scopes.add(Scope.of(CommonActions.CATALOG, catalog, CommonActions.CATALOG_READ));
                 }
             }
             default -> {
-                // aucun scope : personne ne lit (hasAnyPermissions d'une liste vide est faux)
+                // no scope: nobody reads (hasAnyPermissions of an empty list is false)
             }
         }
         return scopes;
     }
 
-    /** L'activité, si l'appelant peut la voir ; 404 sinon, qu'elle existe ou non. */
+    /** The activity, if the caller may see it; 404 otherwise, whether it exists or not. */
     private Mono<TimelineActivity> visibleActivity(Tenant tenant, String activityId) {
         return this.socialRepositoryAdapter.findActivity(tenant, activityId)
                 .flatMap(activity -> caller().flatMap(caller -> canSee(tenant, activity, new ConcurrentHashMap<>(), userId(caller)))
@@ -394,7 +394,7 @@ public class SocialManager implements SocialManagerInputPort {
                 .switchIfEmpty(Mono.error(() -> new SocialNotFoundException(StandardErrorCodes.ACTIVITY_NOT_FOUND.getError(activityId))));
     }
 
-    /** Cible lisible ; cible disparue : parent, puis ancêtre ; plus rien : l'auteur seul. */
+    /** Target readable; target gone: parent, then ancestor; nothing left: the author alone. */
     private Mono<Boolean> canSee(Tenant tenant, TimelineActivity activity, Map<String, Mono<Optional<Boolean>>> cache, String me) {
         return readState(tenant, activity.targetType(), activity.targetId(), cache)
                 .flatMap(state -> state.isPresent() ? Mono.just(state)
@@ -404,7 +404,7 @@ public class SocialManager implements SocialManagerInputPort {
                 .map(state -> state.orElse(me != null && me.equals(activity.actorId())));
     }
 
-    /** Lisible ({@code true}), illisible ({@code false}), ou disparue (vide) ; mémorisé le temps d'une requête. */
+    /** Readable ({@code true}), unreadable ({@code false}), or gone (empty); memoized for the duration of a request. */
     private Mono<Optional<Boolean>> readState(Tenant tenant, String type, String id, Map<String, Mono<Optional<Boolean>>> cache) {
         if (type == null || id == null || !SocialResource.isType(type)) {
             return Mono.just(Optional.empty());
@@ -428,7 +428,7 @@ public class SocialManager implements SocialManagerInputPort {
                 .switchIfEmpty(Mono.error(() -> SharedErrorCodes.G_UNAUTHORIZED.wrapAsException()));
     }
 
-    /** L'utilisateur appelant : commenter, réagir, s'abonner sont des gestes d'UTILISATEUR, pas d'un jeton machine. */
+    /** The calling user: commenting, reacting, subscribing are USER gestures, not those of a machine token. */
     private Mono<User> user() {
         return caller().flatMap(caller -> AuthenticationType.USER.equals(caller.getType()) && caller.getUser() != null && caller.getUser().getId() != null
                 ? Mono.just(caller.getUser())
@@ -443,16 +443,16 @@ public class SocialManager implements SocialManagerInputPort {
         return userId != null && userId.equals(userId(caller));
     }
 
-    // --- écriture d'activités -------------------------------------------------------------------
+    // --- writing activities -------------------------------------------------------------------
 
-    /** Écrit l'activité d'un geste social (abonnement), en effet de bord : son échec ne défait pas le geste. */
+    /** Writes the activity of a social gesture (subscription), as a side effect: its failure does not undo the gesture. */
     private Mono<Void> record(Tenant tenant, String verb, User actor, SocialResource target) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("actor", actorData(actor));
         return this.socialRepositoryAdapter.createActivity(activity(tenant, verb, actor.getId(), target, data))
                 .then()
                 .onErrorResume(e -> {
-                    log.warn("activité {} non écrite pour {} {} : {}", verb, target.type(), target.id(), e.toString());
+                    log.warn("activity {} not written for {} {}: {}", verb, target.type(), target.id(), e.toString());
                     return Mono.empty();
                 });
     }
@@ -494,9 +494,9 @@ public class SocialManager implements SocialManagerInputPort {
     }
 
     /**
-     * {@code aggregated=true} : les activités d'une page qui ont le même auteur, la même cible et le
-     * même verbe n'en font qu'une — la plus récente —, dont {@code data.times} dit combien elle en
-     * regroupe et {@code data.activities} lesquelles.
+     * {@code aggregated=true}: the activities of a page that have the same author, the same target and the
+     * same verb make only one — the most recent —, whose {@code data.times} says how many it
+     * groups and {@code data.activities} which ones.
      */
     static List<TimelineActivity> aggregate(List<TimelineActivity> activities) {
         Map<String, List<TimelineActivity>> groups = new LinkedHashMap<>();

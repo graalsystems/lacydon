@@ -25,10 +25,10 @@ logger = logging.getLogger(__name__)
 
 
 class FilterVisitor(IntVisitor):
-    """Filtre Beam (API DataFrame) : un masque booléen `df["colonne"] <op> <littéral>`.
+    """Beam filter (DataFrame API): a boolean mask `df["column"] <op> <literal>`.
 
-    La colonne est un littéral (`df["x"]`, jamais `df.x`) et chaque valeur passe
-    par `py_value` : aucune chaîne du DAG n'est interpolée telle quelle.
+    The column is a literal (`df["x"]`, never `df.x`) and each value goes
+    through `py_value`: no string of the DAG is interpolated as is.
     """
 
     def __init__(self, dataframe_name: str):

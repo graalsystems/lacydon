@@ -1,6 +1,6 @@
 {
   "name": "corpus-acl-refresh",
-  "description": "Chaque heure : relit les permissions de chaque conteneur et révoque vite les droits retirés.",
+  "description": "Every hour: rereads the permissions of each container and quickly revokes the removed rights.",
   "schedule": {
     "type": "cron",
     "cron_expression": "41 * * * *",
@@ -16,7 +16,7 @@
       "type": "json",
       "required": true,
       "default": "[\"confluence/ENG\", \"sharepoint/<siteId>/<driveId>\"]",
-      "description": "Conteneurs à traiter, `<source>/<conteneur>` (sortie de `python -m graal_corpus.containers`)."
+      "description": "Containers to process, `<source>/<container>` (output of `python -m graal_corpus.containers`)."
     }
   ],
   "labels": {

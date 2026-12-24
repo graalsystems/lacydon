@@ -16,9 +16,9 @@ import tools.jackson.databind.JsonNode;
 
 import java.util.Map;
 
-/** L'import Ranger (ADR 0105, lot H9) : des propositions d'affectations, jamais appliquées. */
+/** The Ranger import (ADR 0105, lot H9): assignment proposals, never applied. */
 public interface RangerImportInputPort {
 
-    /** Droit d'écrire le projet vérifié AVANT la lecture du corps ; rien n'est écrit. */
+    /** Permission to write the project checked BEFORE reading the body; nothing is written. */
     Mono<Map<String, Object>> importRanger(Tenant tenant, Project project, Mono<JsonNode> body);
 }

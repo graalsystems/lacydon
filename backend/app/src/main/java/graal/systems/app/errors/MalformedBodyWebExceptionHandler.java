@@ -27,20 +27,20 @@ import java.util.IdentityHashMap;
 import java.util.Set;
 
 /**
- * Un corps de requête qui n'est pas du JSON valide → <strong>400 {@code MALFORMED_BODY}</strong>,
- * pour toute l'API, au lieu du 500 anonyme des gestionnaires de modules (mesuré le 2026-10-02 :
- * {@code PATCH /devices/{id}} au JSON cassé → 500 {@code UNKNOWN}).
+ * A request body that is not valid JSON → <strong>400 {@code MALFORMED_BODY}</strong>,
+ * for the whole API, instead of the anonymous 500 of the module handlers (measured on 2026-10-02:
+ * {@code PATCH /devices/{id}} with broken JSON → 500 {@code UNKNOWN}).
  *
- * <p>Ordre <strong>-4</strong>, devant {@code FeatureDisabledWebExceptionHandler} (-3) et les
- * gestionnaires des modules (-2). Ne rend JAMAIS le corps reçu ni le message de Jackson (qui en
- * recopie un extrait) : un code, un message fixe.</p>
+ * <p>Order <strong>-4</strong>, ahead of {@code FeatureDisabledWebExceptionHandler} (-3) and the
+ * module handlers (-2). NEVER returns the received body nor Jackson's message (which
+ * copies an excerpt of it): a code, a fixed message.</p>
  *
- * <p><strong>Seules les erreurs de LECTURE DU CORPS</strong> sont des fautes du client. Une erreur
- * de lecture Jackson survenue ailleurs — une ligne illisible en base, relue par
- * {@code JsonUtils.parseJson} — reste un 500 : c'est le serveur qui est en faute. Le critère : une
- * {@link DecodingException} de Spring, ou une erreur de lecture Jackson levée depuis les codecs HTTP
- * ({@code org.springframework.http.codec}) ou depuis {@code JsonUtils.toJsonPatch} (document JSON
- * Patch de la requête).</p>
+ * <p><strong>Only BODY READING errors</strong> are the client's fault. A Jackson read
+ * error occurring elsewhere — an unreadable row in the database, re-read by
+ * {@code JsonUtils.parseJson} — stays a 500: it is the server that is at fault. The criterion: a
+ * Spring {@link DecodingException}, or a Jackson read error thrown from the HTTP codecs
+ * ({@code org.springframework.http.codec}) or from {@code JsonUtils.toJsonPatch} (JSON
+ * Patch document of the request).</p>
  */
 @Slf4j
 @Component
@@ -68,13 +68,13 @@ public class MalformedBodyWebExceptionHandler extends AbstractErrorWebExceptionH
     private Mono<ServerResponse> render(ServerRequest request) {
         Throwable error = getError(request);
         if (isMalformedBody(error)) {
-            log.info("400 {} sur {} {} ({})", CODE, request.method(), request.path(), error.getClass().getSimpleName());
+            log.info("400 {} on {} {} ({})", CODE, request.method(), request.path(), error.getClass().getSimpleName());
             Error body = new Error();
             body.setCode(CODE);
             body.setMessage("Request body is not valid JSON");
             return ServerResponse.status(HttpStatus.BAD_REQUEST).contentType(DATA_ERROR).bodyValue(body);
         }
-        // Pas pour nous : au gestionnaire suivant.
+        // Not for us: to the next handler.
         return Mono.error(error);
     }
 
@@ -95,7 +95,7 @@ public class MalformedBodyWebExceptionHandler extends AbstractErrorWebExceptionH
         if (t instanceof StreamReadException || t instanceof MismatchedInputException) {
             return true;
         }
-        // Jackson 2 (json-patch) : nommé par chaîne, JsonUtils reste le seul fichier à importer Jackson 2.
+        // Jackson 2 (json-patch): named by string, JsonUtils remains the only file to import Jackson 2.
         String name = t.getClass().getName();
         return name.equals("com.fasterxml.jackson.core.JsonParseException")
                 || name.startsWith("com.fasterxml.jackson.databind.exc.") && name.endsWith("Exception")

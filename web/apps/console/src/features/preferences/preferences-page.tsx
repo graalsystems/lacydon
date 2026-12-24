@@ -21,14 +21,14 @@ const MODES: {
 const isLanguage = (value: string): value is Language => (LANGUAGES as readonly string[]).includes(value);
 
 /**
- * Préférences (porting README #93, legacy `preferences`) : le mode d'affichage et la langue de la
- * console, appliqués aussitôt et gardés dans ce navigateur — `graal.theme` par `ThemeProvider`,
- * `graal.lang` par le détecteur de langue d'i18next. Aucune requête : ce sont des réglages du poste,
- * pas du compte (le contrat n'a pas de préférences utilisateur).
+ * Preferences (README porting #93, legacy `preferences`): the display mode and the language of the
+ * console, applied at once and kept in this browser — `graal.theme` by `ThemeProvider`,
+ * `graal.lang` by the i18next language detector. No request: these are workstation settings,
+ * not account settings (the contract has no user preferences).
  *
- * Le legacy avait une seconde bascule, « Afficher la page d'accueil » : la console n'a pas de page
- * d'accueil à masquer (l'entrée mène à la vue d'ensemble du dernier projet), elle n'est pas portée.
- * Les mêmes réglages restent accessibles d'un geste dans le menu utilisateur et la palette ⌘K.
+ * The legacy had a second toggle, "Show the home page": the console has no home page to
+ * hide (the entry leads to the overview of the last project), so it is not ported.
+ * The same settings stay reachable in one action from the user menu and the ⌘K palette.
  */
 export function PreferencesPage() {
   const { t, i18n } = useTranslation();

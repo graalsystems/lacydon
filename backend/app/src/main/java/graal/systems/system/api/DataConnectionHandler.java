@@ -37,9 +37,9 @@ import static graal.systems.system.api.Constants.DATA_CONNECTION_TEST;
 import static graal.systems.system.api.Constants.DATA_ERROR;
 
 /**
- * {@code /projects/{project_id}/connections} (lot L07) : les connexions de données d'un projet, leur
- * test et leur inspection. Le projet se lit d'abord ({@code /project/read}, sinon 403 ; absent : 404) ;
- * le droit d'écrire est vérifié par le domaine AVANT la lecture du corps.
+ * {@code /projects/{project_id}/connections} (lot L07): the data connections of a project, their
+ * test and their inspection. The project is read first ({@code /project/read}, otherwise 403; absent: 404);
+ * the write permission is checked by the domain BEFORE the body is read.
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -103,7 +103,7 @@ public class DataConnectionHandler {
 
     public Mono<ServerResponse> testConnection(ServerRequest request) {
         String id = request.pathVariable("connection_id");
-        // ADR 0114, K4 : l'infrastructure du run du test, facultative (contrat additif).
+        // ADR 0114, K4: the infrastructure of the test run, optional (additive contract).
         String infrastructureId = request.queryParam("infrastructure_id").filter(v -> !v.isBlank()).orElse(null);
         return withProject(request, (tenant, project) -> this.connections.testConnection(tenant, project, id, infrastructureId)
                 .flatMap(r -> ServerResponse.ok().contentType(DATA_CONNECTION_TEST).bodyValue(r))

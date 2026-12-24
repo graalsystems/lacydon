@@ -2,21 +2,23 @@
 import { http, HttpResponse } from 'msw';
 import { runtimeEnv } from '@/lib/env';
 import { accessDb } from './access-db';
-import { forbiddenFor, sansAdmin } from './sans-admin';
+import { forbiddenFor, withoutAdmin } from './no-admin';
 
 /**
- * L'ADMINISTRATION du provisionnement SCIM d'un locataire (ADR 0121, §2 et §6) : `GET|PUT|DELETE
- * /scim/configuration`, `POST /scim/configuration/token`, avec les règles de `ScimAdminHandler` et du domaine :
- *   - `/tenant/admin` AVANT le corps (`graal.mock.sans-admin` → 403) ;
- *   - sans configuration, `armed: false` ; le jeton n'est rendu QUE par `POST …/token` (jamais par `GET`), seuls ses
- *     quatre derniers caractères restent ; une rotation remplace l'ancien aussitôt ;
- *   - IdP de liaison : un fournisseur du locataire, PAS une fédération LDAP / Active Directory (400
- *     `SCIM_IDENTITY_PROVIDER_INVALID`) ; `null` = aucun ;
- *   - `DELETE` désarme et oublie l'IdP de liaison (204, même sans configuration).
- * Le serveur SCIM public (`/scim/v2/{tenantId}/…`, celui d'Entra) n'est pas simulé : la console ne l'appelle pas.
+ * The ADMINISTRATION of a tenant's SCIM provisioning (ADR 0121, §2 and §6): `GET|PUT|DELETE
+ * /scim/configuration`, `POST /scim/configuration/token`, with the rules of `ScimAdminHandler` and of the
+ * domain:
+ *   - `/tenant/admin` BEFORE the body (`graal.mock.no-admin` → 403);
+ *   - without a configuration, `armed: false`; the token is returned ONLY by `POST …/token` (never by
+ *     `GET`), only its
+ *     last four characters remain; a rotation replaces the old one at once;
+ *   - linking IdP: a provider of the tenant, NOT an LDAP / Active Directory federation (400
+ *     `SCIM_IDENTITY_PROVIDER_INVALID`); `null` = none;
+ *   - `DELETE` disarms and forgets the linking IdP (204, even without a configuration).
+ * The public SCIM server (`/scim/v2/{tenantId}/…`, Entra's) is not simulated: the console does not call it.
  *
- * `sessionStorage['graal.mock.scim']` (absent : `energie-demo` est ARMÉ, lié à `idp_entra` — c'est ce qui a posé
- * Inès Moreau et le groupe « Analystes Énergie » de `db.ts`) : `disarmed` — aucune configuration ; `off` — 501
+ * `sessionStorage['graal.mock.scim']` (absent: `energie-demo` is ARMED, linked to `idp_entra` — that is what set
+ * Inès Moreau and the group "Energy Analysts" of `db.ts`): `disarmed` — no configuration; `off` — 501
  * `feature_disabled` (`graal.iam.scim.enabled=false`).
  */
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -40,7 +42,7 @@ const NOW = '2026-11-16T08:00:00Z';
 const ago = (minutes: number) => new Date(Date.parse(NOW) - minutes * 60_000).toISOString();
 
 let state = new Map<string, Configuration>();
-/** Le scénario imposé par un test de contrat (sans `sessionStorage`) ; remis à zéro avec l'état. */
+/** The scenario imposed by a contract test (without `sessionStorage`); reset with the state. */
 let forced: 'disarmed' | 'off' | null = null;
 
 export function resetScimDb(): void {
@@ -55,7 +57,7 @@ export function forceScimMode(next: 'disarmed' | 'off'): void {
 const mode = () =>
   forced ?? (typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem('graal.mock.scim'));
 
-/** La graine d'`energie-demo` : armé depuis 3 jours, dernier appel d'Entra il y a 40 minutes. */
+/** The seed of `energie-demo`: armed for 3 days, last Entra call 40 minutes ago. */
 function seedFor(tenant: string): Configuration | undefined {
   if (tenant !== 'energie-demo' || mode() === 'disarmed') return undefined;
   return {
@@ -77,7 +79,7 @@ function configurationOf(tenant: string): Configuration | undefined {
   return state.get(tenant);
 }
 
-/** La vue de `ScimAdminHandler#view` : `url` absente (aucune origine publique en mock), jamais le jeton. */
+/** The view of `ScimAdminHandler#view`: `url` absent (no public origin in mock), never the token. */
 function view(tenant: string, configuration: Configuration | undefined) {
   const base = { tenant_id: tenant, path: `/api/v1/scim/v2/${tenant}` };
   if (!configuration) return { ...base, armed: false };
@@ -97,7 +99,7 @@ function view(tenant: string, configuration: Configuration | undefined) {
   };
 }
 
-/** 256 bits aléatoires, préfixe `graal_scim_` (base64url), comme `ScimTokens`. */
+/** 256 random bits, prefix `graal_scim_` (base64url), like `ScimTokens`. */
 function newToken(): string {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
@@ -105,11 +107,11 @@ function newToken(): string {
   return `graal_scim_${base64.replace(/\+/gu, '-').replace(/\//gu, '_').replace(/=+$/u, '')}`;
 }
 
-/** Le refus commun aux quatre routes : coupé (501), puis le droit (403), avant tout corps. */
+/** The refusal common to the four routes: disabled (501), then the permission (403), before any body. */
 function refusal(): Response | undefined {
   if (mode() === 'off')
     return problem(501, 'feature_disabled', 'SCIM provisioning is turned off on this platform');
-  if (sansAdmin()) return forbiddenFor('/tenant/admin');
+  if (withoutAdmin()) return forbiddenFor('/tenant/admin');
   return undefined;
 }
 

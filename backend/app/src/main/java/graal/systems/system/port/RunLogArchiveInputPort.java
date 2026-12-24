@@ -4,9 +4,9 @@ package graal.systems.system.port;
 import graal.systems.core.Tenant;
 import reactor.core.publisher.Mono;
 
-/** Archive du journal d'un run à sa fin, avant que Kubernetes ne l'emporte (RunEventWatcher). */
+/** Archives a run's log at its end, before Kubernetes takes it away (RunEventWatcher). */
 public interface RunLogArchiveInputPort {
 
-    /** Au mieux : un échec est journalisé, jamais propagé (le ménage du run ne doit pas en dépendre). */
+    /** Best effort: a failure is logged, never propagated (the run cleanup must not depend on it). */
     Mono<Void> archive(Tenant tenant, String jobId, String runId);
 }

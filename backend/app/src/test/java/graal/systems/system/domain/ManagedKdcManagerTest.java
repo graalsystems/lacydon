@@ -63,7 +63,7 @@ class ManagedKdcManagerTest {
     @SuppressWarnings("unchecked")
     void setUp() {
         this.repository = Mockito.mock(ManagedKdcRepositoryAdapter.class);
-        // Lot KG3 : le verrou du patch par KDC (en base) laisse passer le travail tel quel.
+        // Lot KG3: the per-KDC patch lock (in the database) lets the work through as is.
         Mockito.lenient().when(this.repository.underKdcLock(Mockito.any(), Mockito.any())).thenAnswer(inv -> inv.getArgument(1));
         this.scheduler = Mockito.mock(ManagedKdcSchedulerAdapter.class);
         this.secrets = Mockito.mock(SecretManagerInputPort.class);
@@ -83,7 +83,7 @@ class ManagedKdcManagerTest {
         Mockito.when(this.secrets.internalOpenHeldSecret(any(), eq("secret-1"))).thenReturn(Mono.just(root));
         Mockito.when(this.scheduler.describe(any(), any())).thenAnswer(inv -> Mono.just(inv.getArgument(1)));
         Mockito.when(this.repository.touchKdc(any(), any(), any())).thenReturn(Mono.empty());
-        // Revue de DK1 : a service never takes the name of a user principal (none here).
+        // Review of DK1: a service never takes the name of a user principal (none here).
         Mockito.when(this.repository.findPrincipalByName(any(), any(), any())).thenReturn(Mono.empty());
         Mockito.when(this.repository.markPrincipalsPending(any(), any())).thenReturn(Mono.empty());
         Mockito.when(this.repository.databaseNow()).thenReturn(Mono.just(java.time.Instant.EPOCH));
@@ -99,7 +99,7 @@ class ManagedKdcManagerTest {
     }
 
     @Test
-    @DisplayName("realm par défaut : id du locataire en majuscules, [A-Z0-9.-], suffixe .GRAAL, 63 au plus")
+    @DisplayName("default realm: tenant id in uppercase, [A-Z0-9.-], suffix .GRAAL, 63 at most")
     void defaultRealm() {
         assertThat(ManagedKdcManager.defaultRealm("acme-corp_1")).isEqualTo("ACME-CORP-1.GRAAL");
         assertThat(ManagedKdcManager.defaultRealm("graal-admin")).isEqualTo("GRAAL-ADMIN.GRAAL");
@@ -109,20 +109,20 @@ class ManagedKdcManagerTest {
     }
 
     @Test
-    @DisplayName("nom d'un principal de service : service/hôte en minuscules, HTTP en majuscules (SPNEGO), préfixes réservés refusés")
+    @DisplayName("name of a service principal: service/host in lowercase, HTTP in uppercase (SPNEGO), reserved prefixes refused")
     void serviceNames() {
         assertThat(ManagedKdcManager.serviceNameProblem("hive/hms.acme.svc.cluster.local")).isNull();
         assertThat(ManagedKdcManager.serviceNameProblem("http/web-1.acme")).isNull();
-        // Banc K0 (2026-11-08) : le namenode et le datanode kerbérisés exigent HTTP/<hôte> (SPNEGO, sensible à la casse).
-        assertThat(ManagedKdcManager.serviceNameProblem("HTTP/nn.equipe-data.svc.cluster.local")).isNull();
-        for (String refused : List.of("krbtgt/ACME.GRAAL", "kadmin/admin", "kiprop/x", "K/M", "run/projet", "Http/x", "HIVE/x",
+        // K0 bench (2026-11-08): the kerberized namenode and datanode require HTTP/<host> (SPNEGO, case-sensitive).
+        assertThat(ManagedKdcManager.serviceNameProblem("HTTP/nn.team-data.svc.cluster.local")).isNull();
+        for (String refused : List.of("krbtgt/ACME.GRAAL", "kadmin/admin", "kiprop/x", "K/M", "run/project", "Http/x", "HIVE/x",
                 "HTTPS/x", "HTTP/Host", "hive", "a/b/c", "hive/", " ")) {
             assertThat(ManagedKdcManager.serviceNameProblem(refused)).as(refused).isNotNull();
         }
     }
 
     @Test
-    @DisplayName("le droit avant le corps : refusé, le corps n'est jamais lu")
+    @DisplayName("the permission before the body: refused, the body is never read")
     @SuppressWarnings("unchecked")
     void rightBeforeBody() {
         Mockito.when(this.rbac.doIfPermission(any(Tenant.class), any(Scope.class), any(Mono.class)))
@@ -139,7 +139,7 @@ class ManagedKdcManagerTest {
     }
 
     @Test
-    @DisplayName("un second KDC : 409 ; sans image : 501 avant tout")
+    @DisplayName("a second KDC: 409; without an image: 501 before anything")
     void conflictAndDisabled() {
         Mockito.when(this.repository.findKdc("acme")).thenReturn(Mono.just(this.kdc));
         assertThatThrownBy(() -> this.manager.createKdc(this.tenant, Mono.just(Map.of("infrastructure_id", "infra"))).block())
@@ -151,7 +151,7 @@ class ManagedKdcManagerTest {
     }
 
     @Test
-    @DisplayName("création : clé racine scellée comme système, objets, ligne ; échec du cluster → secret retiré")
+    @DisplayName("creation: root key sealed as system, objects, row; cluster failure → secret removed")
     void creation() {
         Mockito.when(this.repository.findKdc("acme")).thenReturn(Mono.empty());
         Mockito.when(this.scheduler.prepare(any(), any())).thenReturn(Mono.empty());
@@ -176,7 +176,7 @@ class ManagedKdcManagerTest {
     }
 
     @Test
-    @DisplayName("keytab : un principal de service, oui (KdcKeys) ; un principal run, jamais ; absent : 404")
+    @DisplayName("keytab: a service principal, yes (KdcKeys); a run principal, never; absent: 404")
     void keytabs() {
         Mockito.when(this.repository.findKdc("acme")).thenReturn(Mono.just(this.kdc));
         Mockito.when(this.repository.findPrincipal("acme", "kdc-1", "s")).thenReturn(Mono.just(principal("s", "hive/hms.acme", "service", 3)));
@@ -191,7 +191,7 @@ class ManagedKdcManagerTest {
     }
 
     @Test
-    @DisplayName("principal de service : écrit, puis le Deployment reçoit la liste complète (sans attendre)")
+    @DisplayName("service principal: written, then the Deployment receives the complete list (without waiting)")
     void principalCreation() {
         Mockito.when(this.repository.findKdc("acme")).thenReturn(Mono.just(this.kdc));
         Mockito.when(this.repository.createPrincipal(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
@@ -211,7 +211,7 @@ class ManagedKdcManagerTest {
     }
 
     @Test
-    @DisplayName("runs : principal run/<projet> créé à la volée, KDC patché et attendu, keytab de KdcKeys ; sans KDC 400 ; pas prêt 503")
+    @DisplayName("runs: principal run/<project> created on the fly, KDC patched and awaited, keytab from KdcKeys; without a KDC 400; not ready 503")
     void runIdentity() {
         Mockito.when(this.repository.findKdc("acme")).thenReturn(Mono.just(this.kdc));
         Mockito.when(this.repository.findPrincipalByName("acme", "kdc-1", "run/p1")).thenReturn(Mono.empty());

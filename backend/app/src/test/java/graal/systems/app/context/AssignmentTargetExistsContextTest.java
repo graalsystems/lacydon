@@ -25,11 +25,11 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code POST /assignments} n'affecte un rôle que sur une ressource qui existe dans le locataire (2026-10-06,
- * les deux {@code TODO} de {@code RoleAssignmentHandler}). Avant : un Tenant Administrator posait une
- * affectation sur un projet inventé, sur un autre locataire ou sur un type que le RBAC ne lit jamais — 201,
- * une ligne morte (ou un droit posé à l'avance sur un identifiant à venir). Le rôle, lui, était déjà vérifié
- * (visible du locataire). Tout cela APRÈS le droit de partager : sans lui, 403, quelle que soit la ressource.
+ * {@code POST /assignments} only assigns a role on a resource that exists in the tenant (2026-10-06,
+ * the two {@code TODO} of {@code RoleAssignmentHandler}). Before: a Tenant Administrator set an
+ * assignment on an invented project, on another tenant or on a type RBAC never reads — 201,
+ * a dead row (or a permission set in advance on a future identifier). The role, for its part, was already checked
+ * (visible from the tenant). All this AFTER the permission to share: without it, 403, whatever the resource.
  */
 class AssignmentTargetExistsContextTest extends FullContextTest {
 
@@ -74,37 +74,37 @@ class AssignmentTargetExistsContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("une ressource existante du locataire : 201 (projet, identité, le locataire lui-même)")
+    @DisplayName("an existing resource of the tenant: 201 (project, identity, the tenant itself)")
     void anExistingResourceIsAssigned() {
-        for (String[] target : new String[][]{{"project", "c7-projet-a"}, {"identity", FullContext.IDENTITY_A}, {"tenant", FullContext.TENANT_A}}) {
+        for (String[] target : new String[][]{{"project", "c7-project-a"}, {"identity", FullContext.IDENTITY_A}, {"tenant", FullContext.TENANT_A}}) {
             EntityExchangeResult<String> r = post("sub-a", PROJECT_READER, target[0], target[1]);
-            assertThat(r.getStatus().value()).as(target[0] + " : " + r.getResponseBody()).isEqualTo(201);
+            assertThat(r.getStatus().value()).as(target[0] + ": " + r.getResponseBody()).isEqualTo(201);
         }
     }
 
     @Test
-    @DisplayName("une ressource absente, ou d'un autre locataire : 400 RESOURCE_NOT_FOUND, rien d'écrit")
+    @DisplayName("a missing resource, or one of another tenant: 400 RESOURCE_NOT_FOUND, nothing written")
     void aMissingResourceIsRefused() {
-        String ghost = "projet-fantome-" + UUID.randomUUID();
+        String ghost = "project-fantome-" + UUID.randomUUID();
         assertRefused(post("sub-a", PROJECT_READER, "project", ghost), 400, "RESOURCE_NOT_FOUND");
-        assertRefused(post("sub-a", PROJECT_READER, "project", "c7-projet-b"), 400, "RESOURCE_NOT_FOUND");
+        assertRefused(post("sub-a", PROJECT_READER, "project", "c7-project-b"), 400, "RESOURCE_NOT_FOUND");
         assertRefused(post("sub-a", PROJECT_READER, "tenant", FullContext.TENANT_B), 400, "RESOURCE_NOT_FOUND");
         assertThat(FullContext.queryString("select count(*)::text from s_iam.role_assignment where resource_id = '" + ghost + "'")).isEqualTo("0");
     }
 
     @Test
-    @DisplayName("un type que le RBAC n'évalue jamais : 400 WRONG_TYPE_PARAMETER ; un champ absent : 400 MISSING_PARAMETER ; un rôle inconnu : 400 ROLE_NOT_FOUND")
+    @DisplayName("a type that RBAC never evaluates: 400 WRONG_TYPE_PARAMETER; a missing field: 400 MISSING_PARAMETER; an unknown role: 400 ROLE_NOT_FOUND")
     void typeFieldsAndRole() {
-        assertRefused(post("sub-a", PROJECT_READER, "nimporte", "c7-projet-a"), 400, "WRONG_TYPE_PARAMETER");
+        assertRefused(post("sub-a", PROJECT_READER, "nimporte", "c7-project-a"), 400, "WRONG_TYPE_PARAMETER");
         assertRefused(post("sub-a", PROJECT_READER, "project", null), 400, "MISSING_PARAMETER");
-        assertRefused(post("sub-a", PROJECT_READER, null, "c7-projet-a"), 400, "MISSING_PARAMETER");
-        assertRefused(post("sub-a", "0000-0000-0000-zzzz", "project", "c7-projet-a"), 400, "ROLE_NOT_FOUND");
+        assertRefused(post("sub-a", PROJECT_READER, null, "c7-project-a"), 400, "MISSING_PARAMETER");
+        assertRefused(post("sub-a", "0000-0000-0000-zzzz", "project", "c7-project-a"), 400, "ROLE_NOT_FOUND");
     }
 
     @Test
-    @DisplayName("sans droit de partager : 403, que la ressource existe ou non (aucun oracle d'existence)")
+    @DisplayName("without the permission to share: 403, whether the resource exists or not (no existence oracle)")
     void rightBeforeExistence() {
-        assertThat(post("sub-c", PROJECT_READER, "project", "c7-projet-a").getStatus().value()).isEqualTo(403);
-        assertThat(post("sub-c", PROJECT_READER, "project", "projet-fantome-" + UUID.randomUUID()).getStatus().value()).isEqualTo(403);
+        assertThat(post("sub-c", PROJECT_READER, "project", "c7-project-a").getStatus().value()).isEqualTo(403);
+        assertThat(post("sub-c", PROJECT_READER, "project", "project-fantome-" + UUID.randomUUID()).getStatus().value()).isEqualTo(403);
     }
 }

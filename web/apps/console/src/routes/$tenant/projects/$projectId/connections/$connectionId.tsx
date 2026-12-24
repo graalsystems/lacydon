@@ -7,8 +7,8 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
 /**
- * Détail d'une connexion (lot L07). L'onglet actif vit dans l'URL (`?tab=`), l'objet exploré aussi
- * (`?object=`, l'onglet Explorer seulement).
+ * Detail of a connection (lot L07). The active tab lives in the URL (`?tab=`), the explored object too
+ * (`?object=`, the Explore tab only).
  */
 export const Route = createFileRoute('/$tenant/projects/$projectId/connections/$connectionId')({
   validateSearch: (search: Record<string, unknown>): { tab: ConnectionTab; object?: string } => {

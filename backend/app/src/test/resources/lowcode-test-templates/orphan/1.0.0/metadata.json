@@ -1,0 +1,2 @@
+{"name": "orphan", "version": "1.0.0", "description": "a placeholder without a parameter",
+ "parameters": [{"name": "path", "type": "string", "description": "p", "example": "x"}]}

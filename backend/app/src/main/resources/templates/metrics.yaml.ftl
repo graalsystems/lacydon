@@ -8,19 +8,19 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- 2026-10-06 : sans stockage de métriques déclaré par l'infrastructure, pas de sidecar (rendu vide).
-     Avant, le gabarit levait sur la clé absente et faisait échouer tout le pod qui l'incluait. -->
+<#-- 2026-10-06: without a metrics storage declared by the infrastructure, no sidecar (renders empty).
+     Before, the template threw on the missing key and made the whole pod that included it fail. -->
 <#import "securitycontext.ftl" as securitycontext>
 <#if (infrastructureOrDevice.metadata.any()['metric-storage-write-endpoint'])??>
 - name: metrics
-  <#-- PSA restricted (2026-10-06) : ce conteneur n'avait AUCUN securityContext ; allowPrivilegeEscalation et
-       capabilities ne s'héritent pas du pod, l'admission refusait le pod entier en le nommant. -->
+  <#-- PSA restricted (2026-10-06): this container had NO securityContext; allowPrivilegeEscalation and
+       capabilities are not inherited from the pod, admission rejected the whole pod, naming it. -->
   <@indent count=2><@securitycontext.containerSecurityContext/></@indent>
   image: graalsystems/metrics:1.0.0
   imagePullPolicy: IfNotPresent
 <#if runCredentialsSecret?? && metricsCredentials??>
-  <#-- SEC-4 (2026-10-06) : les identifiants du stockage de métriques viennent du Secret du run, jamais de la
-       ligne de commande (spec du pod, `ps`). Sans eux, le collecteur refuse le dépôt : rien ne fuit. -->
+  <#-- SEC-4 (2026-10-06): the metrics storage credentials come from the run's Secret, never from the
+       command line (pod spec, `ps`). Without them, the collector rejects the upload: nothing leaks. -->
   env:
     - name: GRAAL_METRICS_USERNAME
       valueFrom: { secretKeyRef: { name: "${runCredentialsSecret}", key: GRAAL_METRICS_USERNAME } }

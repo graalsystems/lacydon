@@ -71,21 +71,21 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Les appareils (ADR 0027) : une appliance qui fait tourner son propre k3s, tunnelée en WireGuard,
- * et que graal pilote comme une infrastructure.
+ * Devices (ADR 0027): an appliance that runs its own k3s, tunneled over WireGuard,
+ * and that graal drives like an infrastructure.
  *
- * <h2>Le cycle</h2>
+ * <h2>The cycle</h2>
  * <ol>
- *   <li>un utilisateur crée un ENRÔLEMENT ({@code POST /enrollments}) : la plateforme émet un
- *       certificat, signé par une clé racine aussitôt jetée, qui porte le locataire (2.5.4.97),
- *       l'enrôlement (2.5.4.45) et l'URL de l'API (2.5.4.87) ;</li>
- *   <li>l'appareil poste ce certificat dans un PKCS#12 sur {@code POST /devices} — route
- *       PUBLIQUE, corps borné ({@code DeviceRegistrationBodyLimit}). Le certificat est un droit à
- *       usage unique : l'enrôlement est supprimé à la création de l'appareil ;</li>
- *   <li>la réponse porte la clé privée de l'appareil (rendue UNE fois, jamais stockée) ; l'appareil
- *       signe ensuite ses requêtes ({@link DeviceRequestVerifier}) et pose son
- *       {@code target.kubeconfig} par {@code PATCH /devices/{id}} ;</li>
- *   <li>un run avec {@code device_id} vise le cluster de l'appareil.</li>
+ *   <li>a user creates an ENROLLMENT ({@code POST /enrollments}): the platform issues a
+ *       certificate, signed by a root key that is thrown away at once, which carries the tenant (2.5.4.97),
+ *       the enrollment (2.5.4.45) and the API URL (2.5.4.87);</li>
+ *   <li>the device posts this certificate in a PKCS#12 to {@code POST /devices} — a PUBLIC
+ *       route, bounded body ({@code DeviceRegistrationBodyLimit}). The certificate is a single-use
+ *       permission: the enrollment is deleted when the device is created;</li>
+ *   <li>the response carries the device's private key (returned ONCE, never stored); the device
+ *       then signs its requests ({@link DeviceRequestVerifier}) and sets its
+ *       {@code target.kubeconfig} with {@code PATCH /devices/{id}};</li>
+ *   <li>a run with {@code device_id} targets the device's cluster.</li>
  * </ol>
  */
 @Slf4j
@@ -93,7 +93,7 @@ import java.util.UUID;
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class DeviceManager implements DeviceManagerInputPort {
 
-    /** Raison du 403 quand un humain non administrateur de plateforme touche au kubeconfig d'un appareil. */
+    /** Reason for the 403 when a human who is not a platform administrator touches a device's kubeconfig. */
     public static final String KUBECONFIG_PLATFORM_ADMIN_ONLY = InfrastructureManager.KUBECONFIG_PLATFORM_ADMIN_ONLY;
 
     private final DeviceRepositoryAdapter deviceRepositoryAdapter;
@@ -107,11 +107,11 @@ public class DeviceManager implements DeviceManagerInputPort {
     private final DeviceApiserverPolicy deviceApiserverPolicy;
 
     /**
-     * Plafond des itérations de dérivation de clé d'un PKCS#12 lu par BouncyCastle (point 4 de la
-     * revue du 2026-10-01). Sans lui, un magasin hostile posté sur la route PUBLIQUE peut annoncer
-     * des milliards d'itérations : un cœur occupé par requête. BouncyCastle écrit ses propres
-     * magasins à 51 200 itérations (ceux que rend {@code POST /enrollments}), OpenSSL à 2 048 :
-     * 100 000 laisse passer les deux. Posé seulement si l'exploitant n'a rien fixé.
+     * Ceiling on the key derivation iterations of a PKCS#12 read by BouncyCastle (point 4 of the
+     * review of 2026-10-01). Without it, a hostile store posted on the PUBLIC route can announce
+     * billions of iterations: one core busy per request. BouncyCastle writes its own
+     * stores with 51,200 iterations (those returned by {@code POST /enrollments}), OpenSSL with 2,048:
+     * 100,000 lets both through. Set only if the operator has set nothing.
      */
     static final String PKCS12_MAX_ITERATIONS_PROPERTY = "org.bouncycastle.pkcs12.max_it_count";
     static final String PKCS12_MAX_ITERATIONS = "100000";
@@ -122,7 +122,7 @@ public class DeviceManager implements DeviceManagerInputPort {
         }
     }
 
-    /** Même durée que {@code EnrollmentManager} : un enrôlement plus ancien est refusé. */
+    /** Same duration as {@code EnrollmentManager}: an older enrollment is refused. */
     @Value("${graal.devices.enrollment.ttl:P7D}")
     private Duration enrollmentTtl = Duration.ofDays(7);
 
@@ -131,9 +131,9 @@ public class DeviceManager implements DeviceManagerInputPort {
     }
 
     /**
-     * La requête signée par un appareil, s'il y en a une. {@code defaultIfEmpty} : SANS contexte
-     * de sécurité (ordonnanceur, suivi des runs), l'ancien code rendait un {@code Mono} vide — et
-     * {@code findDeviceById} « ne trouvait » alors aucun appareil, sans erreur.
+     * The request signed by a device, if there is one. {@code defaultIfEmpty}: WITHOUT a security
+     * context (scheduler, run follow-up), the old code returned an empty {@code Mono} — and
+     * {@code findDeviceById} then "found" no device, without any error.
      */
     private Mono<Optional<SignatureAuthenticationToken>> mayFromDevice() {
         return ReactiveSecurityContextHolder.getContext()
@@ -147,7 +147,7 @@ public class DeviceManager implements DeviceManagerInputPort {
         return this.deviceRequestVerifier.verify(device, token)
                 .flatMap(refusal -> {
                     if (refusal.isPresent()) {
-                        log.warn("Requête signée refusée pour l'appareil {} : {}", device.getId(), refusal.get());
+                        log.warn("Signed request refused for device {}: {}", device.getId(), refusal.get());
                         return Mono.error(StandardErrorCodes.SIGNATURE_REJECTED.wrapAsException(refusal.get()));
                     }
                     return Mono.just(device);
@@ -156,15 +156,15 @@ public class DeviceManager implements DeviceManagerInputPort {
 
     @Override
     public Mono<Device> updateDevice(Tenant tenant, Device oldDevice, Device newDevice) {
-        // Ce qu'un PATCH ne peut pas changer : l'identité de la ligne et sa clé publique. Le legacy
-        // mettait à jour `where id = <id du document patché>` : un appareil qui patchait `/id`
-        // réécrivait un AUTRE appareil du locataire, avec sa propre signature.
+        // What a PATCH cannot change: the identity of the row and its public key. The legacy
+        // updated `where id = <id of the patched document>`: a device patching `/id`
+        // rewrote ANOTHER device of the tenant, with its own signature.
         newDevice.setId(oldDevice.getId());
         newDevice.setPublicKey(oldDevice.getPublicKey());
         newDevice.setPrivateKey(null);
         newDevice.setCreated(oldDevice.getCreated());
         newDevice.setUpdated(this.instantFactory.now());
-        // ADR 0085 : la présence vient des événements signés du device, jamais d'un PATCH.
+        // ADR 0085: presence comes from the device's signed events, never from a PATCH.
         newDevice.setOnline(oldDevice.getOnline());
         newDevice.setLastSeen(oldDevice.getLastSeen());
         newDevice.setAgentVersion(oldDevice.getAgentVersion());
@@ -175,20 +175,20 @@ public class DeviceManager implements DeviceManagerInputPort {
         return mayFromDevice()
                 .flatMap(signature -> {
                     if (signature.isPresent()) {
-                        // L'appareil lui-même : c'est SON cluster, il a le droit d'en poser l'accès —
-                        // mais pas de se déclarer fiable (point 3 de la revue du 2026-10-01). Et s'il
-                        // désigne un AUTRE cluster (adresse ou CA), la confiance accordée à l'ancien
-                        // tombe (revue de contrôle, N3) ; un simple renouvellement de jeton la garde.
+                        // The device itself: it is ITS cluster, it has the right to set access to it —
+                        // but not to declare itself trusted (point 3 of the review of 2026-10-01). And if it
+                        // designates ANOTHER cluster (address or CA), the trust granted to the old one
+                        // drops (control review, N3); a simple token renewal keeps it.
                         boolean sameCluster = this.deviceApiserverPolicy.sameClusters(
                                 kubeconfigOf(oldDevice.getTarget()), kubeconfigOf(newDevice.getTarget()));
                         newDevice.setTrusted(oldDevice.isTrusted() && sameCluster);
-                        // La signature d'abord ; la politique (parse YAML) ensuite, hors boucle (N5).
+                        // The signature first; the policy (YAML parsing) next, off the loop (N5).
                         return verified(oldDevice, signature.get())
                                 .flatMap(d -> checkedTarget(oldDevice, newDevice))
                                 .flatMap(d -> this.deviceRepositoryAdapter.updateDevice(tenant, newDevice));
                     }
-                    // Un HUMAIN : le droit DEVICE_EDIT d'abord (N5), puis — s'il change le kubeconfig
-                    // ou la confiance — être administrateur de la plateforme (R0.4), puis la cible.
+                    // A HUMAN: the DEVICE_EDIT permission first (N5), then — if they change the kubeconfig
+                    // or the trust — being a platform administrator (R0.4), then the target.
                     Mono<Device> adminIfNeeded = !kubeconfigChanged && !trustChanged ? Mono.just(newDevice)
                             : this.rbacService.isPlatformAdministrator()
                             .flatMap(admin -> Boolean.TRUE.equals(admin) ? Mono.just(newDevice)
@@ -201,7 +201,7 @@ public class DeviceManager implements DeviceManagerInputPort {
                 });
     }
 
-    /** La cible demandée, contrôlée hors boucle d'événements (parse YAML), ou un 400 nommé. */
+    /** The requested target, checked off the event loop (YAML parsing), or an explicit 400. */
     private Mono<Device> checkedTarget(Device oldDevice, Device newDevice) {
         return Blocking.call(() -> targetViolation(oldDevice.getTarget(), newDevice.getTarget()))
                 .flatMap(violation -> violation.isPresent()
@@ -214,11 +214,11 @@ public class DeviceManager implements DeviceManagerInputPort {
     }
 
     /**
-     * Ce qu'un appareil peut déclarer comme cible : un cluster Kubernetes joint PAR KUBECONFIG, et
-     * rien d'autre. Le mode {@code in-cluster} ferait tourner les runs de l'appareil sur le cluster
-     * de graal-api lui-même, avec le ServiceAccount de la plateforme ; {@code frompod} de même. Le
-     * kubeconfig suit {@link KubeconfigPolicy} (pas d'exec-plugin, de fichier local, de proxy…),
-     * vérifié ici à l'ÉCRITURE — l'ordonnanceur le revérifie à l'usage.
+     * What a device may declare as a target: a Kubernetes cluster reached THROUGH A KUBECONFIG, and
+     * nothing else. The {@code in-cluster} mode would run the device's runs on graal-api's own
+     * cluster, with the platform's ServiceAccount; {@code frompod} likewise. The
+     * kubeconfig follows {@link KubeconfigPolicy} (no exec-plugin, local file, proxy…),
+     * checked here on WRITE — the scheduler checks it again on use.
      */
     Optional<String> targetViolation(Target oldTarget, Target newTarget) {
         if (newTarget == null || Objects.equals(oldTarget, newTarget)) {
@@ -230,8 +230,8 @@ public class DeviceManager implements DeviceManagerInputPort {
         if (!"kubeconfig".equalsIgnoreCase(kubernetes.getMode())) {
             return Optional.of("a device target must use mode 'kubeconfig' (got '" + kubernetes.getMode() + "')");
         }
-        // Point 2 de la revue du 2026-10-01 : l'ADRESSE de l'apiserver aussi (https, CA, liste
-        // blanche, ni bouclage, ni link-local, ni CIDR pods/services) — DeviceApiserverPolicy.
+        // Point 2 of the review of 2026-10-01: the apiserver ADDRESS too (https, CA, allowlist,
+        // no loopback, no link-local, no pod/service CIDR) — DeviceApiserverPolicy.
         return this.deviceApiserverPolicy.violation(kubernetes.getKubeconfig());
     }
 
@@ -263,7 +263,7 @@ public class DeviceManager implements DeviceManagerInputPort {
                         this.deviceRepositoryAdapter.findDeviceById(tenant, id)));
     }
 
-    /** Le certificat d'enrôlement du PKCS#12 posté, ou un 400 {@code ENROLLMENT_REFUSED} qui dit pourquoi. */
+    /** The enrollment certificate of the posted PKCS#12, or a 400 {@code ENROLLMENT_REFUSED} that says why. */
     static X509Certificate readEnrollmentCertificate(byte[] content) {
         try (InputStream in = new ByteArrayInputStream(content)) {
             KeyStore store = KeyStore.getInstance(CryptoUtils.PKCS_12, CryptoUtils.BOUNCY_CASTLE);
@@ -282,7 +282,7 @@ public class DeviceManager implements DeviceManagerInputPort {
         }
     }
 
-    /** La valeur UTF-8 d'une extension du certificat, ou {@code null} si elle est absente ou illisible. */
+    /** The UTF-8 value of a certificate extension, or {@code null} if it is absent or unreadable. */
     static String extension(X509Certificate certificate, String oid) {
         byte[] value = certificate.getExtensionValue(oid);
         if (value == null) {
@@ -297,14 +297,14 @@ public class DeviceManager implements DeviceManagerInputPort {
     }
 
     /**
-     * Le certificat posté est-il bien celui de CET enrôlement, encore valable ? Il doit être signé
-     * par la clé racine de l'enrôlement (dont la partie privée a été jetée à l'émission : seule la
-     * plateforme a pu le produire), dans sa période de validité, et l'enrôlement doit avoir moins
-     * de {@code graal.devices.enrollment.ttl}.
+     * Is the posted certificate really that of THIS enrollment, still valid? It must be signed
+     * by the enrollment's root key (whose private part was thrown away at issuance: only the
+     * platform could have produced it), be within its validity period, and the enrollment must be younger
+     * than {@code graal.devices.enrollment.ttl}.
      */
     Optional<String> enrollmentViolation(Enrollment enrollment, X509Certificate certificate, Instant now) {
         if (enrollment.getPlatformPublicKey() == null) {
-            // clé illisible en base (R2dbcEnrollmentRepositoryAdapterImpl.readPlatformKey) : refus explicite
+            // key unreadable in the database (R2dbcEnrollmentRepositoryAdapterImpl.readPlatformKey): explicit refusal
             return Optional.of("the certificate was not issued for this enrollment");
         }
         try {
@@ -336,9 +336,9 @@ public class DeviceManager implements DeviceManagerInputPort {
                         "no PKCS#12 file part in the multipart body")));
 
         return input
-                // Route PUBLIQUE (point 4 de la revue du 2026-10-01) : le déchiffrement PKCS#12 coûte du
-                // CPU (dérivation de clé, itérations bornées par org.bouncycastle.pkcs12.max_it_count),
-                // jamais sur une boucle d'événements.
+                // PUBLIC route (point 4 of the review of 2026-10-01): PKCS#12 decryption costs
+                // CPU (key derivation, iterations bounded by org.bouncycastle.pkcs12.max_it_count),
+                // never on an event loop.
                 .publishOn(Schedulers.boundedElastic())
                 .map(DeviceManager::readEnrollmentCertificate)
                 .flatMap(cert -> {
@@ -358,15 +358,15 @@ public class DeviceManager implements DeviceManagerInputPort {
                         return Mono.error(StandardErrorCodes.ENROLLMENT_REFUSED.wrapAsException("the certificate carries no enrollment (2.5.4.45)"));
                     }
                     Instant now = this.instantFactory.now();
-                    // La SIGNATURE d'abord, le quota ensuite (point 4) : un tiers sans certificat valable
-                    // ne doit rien apprendre du locataire, ni le faire travailler au-delà d'une lecture.
+                    // The SIGNATURE first, the quota next (point 4): a third party without a valid certificate
+                    // must learn nothing about the tenant, nor make it work beyond one read.
                     return this.enrollmentRepositoryAdapter.findEnrollmentById(tenant, enrollmentId)
-                            // Un enrôlement consommé (ou supprimé) : le certificat ne vaut plus rien.
+                            // A consumed (or deleted) enrollment: the certificate is worth nothing anymore.
                             .switchIfEmpty(Mono.error(() -> StandardErrorCodes.ENROLLMENT_REFUSED.wrapAsException("unknown or already used enrollment")))
                             .flatMap(enrollment -> {
                                 Optional<String> refusal = enrollmentViolation(enrollment, certificate, now);
                                 if (refusal.isPresent()) {
-                                    log.warn("Enrôlement {} refusé pour le locataire {} : {}", enrollmentId, tenant.getId(), refusal.get());
+                                    log.warn("Enrollment {} refused for tenant {}: {}", enrollmentId, tenant.getId(), refusal.get());
                                     return Mono.error(StandardErrorCodes.ENROLLMENT_REFUSED.wrapAsException(refusal.get()));
                                 }
                                 return this.quotaManagerInputPort.canUpdateQuota(tenant, Quotas.DEVICES_MAX, 1)
@@ -386,17 +386,17 @@ public class DeviceManager implements DeviceManagerInputPort {
                                     KeyPairGenerator keyPairGenerator = CryptoUtils.getKeyPairGenerator(new SecureRandom());
                                     KeyPair deviceKey = keyPairGenerator.generateKeyPair();
                                     device.setPublicKey(deviceKey.getPublic());
-                                    // Rendue dans CETTE réponse seulement : la table ne porte que la clé publique.
+                                    // Returned in THIS response only: the table holds only the public key.
                                     device.setPrivateKey(deviceKey.getPrivate());
                                 } catch (GeneralSecurityException e) {
                                     log.error("Error while generating the device key pair", e);
                                     return Mono.error(StandardErrorCodes.UNKNOWN.wrapAsException());
                                 }
-                                log.info("Appareil {} enrôlé pour le locataire {} (enrôlement {})", device.getId(), tenant.getId(), enrollmentId);
+                                log.info("Device {} enrolled for tenant {} (enrollment {})", device.getId(), tenant.getId(), enrollmentId);
                                 return Mono.just(Tuples.of(device, enrollment));
                             })
-                            // L'enrôlement est CONSOMMÉ avant la création (DELETE … RETURNING, point 6) : de
-                            // deux POST simultanés du même certificat, un seul crée un appareil.
+                            // The enrollment is CONSUMED before creation (DELETE … RETURNING, point 6): of
+                            // two simultaneous POSTs of the same certificate, only one creates a device.
                             .flatMap(deviceAndEnrollment -> this.enrollmentRepositoryAdapter.consumeEnrollment(tenant, deviceAndEnrollment.getT2().getId())
                                     .flatMap(consumed -> consumed ? Mono.just(deviceAndEnrollment)
                                             : Mono.error(StandardErrorCodes.ENROLLMENT_REFUSED.wrapAsException("enrollment consumed by a concurrent request")))
@@ -404,13 +404,13 @@ public class DeviceManager implements DeviceManagerInputPort {
                                     .flatMap(p -> this.searchOperationAdapter.save(tenant, p).thenReturn(p))
                                     .flatMap(p -> this.quotaManagerInputPort.incrementOrDecrementValueForQuota(tenant, Quotas.ENROLLMENTS_MAX, -1).thenReturn(p))
                                     .flatMap(p -> this.quotaManagerInputPort.incrementOrDecrementValueForQuota(tenant, Quotas.DEVICES_MAX, 1).thenReturn(p)))
-                            // Sans jeton (le cas nominal : l'appareil n'en a pas), aucun propriétaire n'est
-                            // posé : l'appareil est visible des administrateurs du locataire (ADR 0027).
+                            // Without a token (the nominal case: the device has none), no owner is
+                            // set: the device is visible to the tenant's administrators (ADR 0027).
                             .flatMap(p -> this.rbacService.assignForCurrentUser(tenant, CommonRoles.DEVICE_OWNER, CommonActions.DEVICE, p.getId()).thenReturn(p));
                 })
-                // Un refus opaque pour l'appelant (point 5) ; la raison reste dans le journal.
+                // An opaque refusal for the caller (point 5); the reason stays in the log.
                 .onErrorMap(DeviceManager::isEnrollmentRefusal, e -> {
-                    log.warn("POST /devices refusé : {}", ((InternalException) e).getError().getMessage());
+                    log.warn("POST /devices refused: {}", ((InternalException) e).getError().getMessage());
                     return StandardErrorCodes.ENROLLMENT_REFUSED_OPAQUE.wrapAsException();
                 });
     }
@@ -429,8 +429,8 @@ public class DeviceManager implements DeviceManagerInputPort {
                             .flatMap(b -> b.getT1() ? Mono.just(enrollment)
                                     : Mono.<Enrollment>error(StandardErrorCodes.QUOTA_EXCEEDED.wrapAsException("devices", b.getT2(), b.getT3(), b.getT4())));
                 })
-                // Le CODE d'abord (usage unique, DELETE … RETURNING), puis l'ENRÔLEMENT (le même
-                // enrôlement ne fait pas aussi un device par son PKCS#12), puis la création (ADR 0027).
+                // The CODE first (single use, DELETE … RETURNING), then the ENROLLMENT (the same
+                // enrollment does not also make a device through its PKCS#12), then the creation (ADR 0027).
                 .flatMap(enrollment -> consumeCode
                         .flatMap(consumed -> Boolean.TRUE.equals(consumed) ? Mono.just(enrollment)
                                 : Mono.<Enrollment>error(StandardErrorCodes.ENROLLMENT_REFUSED.wrapAsException("code consumed by a concurrent request"))))
@@ -443,9 +443,9 @@ public class DeviceManager implements DeviceManagerInputPort {
                     device.setCreated(now);
                     device.setUpdated(now);
                     device.setType("edge-agent");
-                    // Lot E4 : ce que l'ADMINISTRATEUR a saisi dans POST /enrollments l'emporte (nom : metadata.name,
-                    // sinon description ; lieu : metadata.location, pays : metadata.country). Le nom envoyé par
-                    // l'agent (son nom d'hôte) n'est qu'un repli, et reste lisible dans properties.hostname.
+                    // Lot E4: what the ADMINISTRATOR entered in POST /enrollments wins (name: metadata.name,
+                    // otherwise description; place: metadata.location, country: metadata.country). The name sent by
+                    // the agent (its hostname) is only a fallback, and stays readable in properties.hostname.
                     String hostname = StringUtils.abbreviate(StringUtils.trimToNull(name), 255);
                     java.util.Map<String, Object> declared = enrollment.getMetadata() == null || enrollment.getMetadata().any() == null
                             ? java.util.Map.of() : enrollment.getMetadata().any();
@@ -461,14 +461,14 @@ public class DeviceManager implements DeviceManagerInputPort {
                     device.setPublicKey(publicKey);
                     device.setOnline(false);
                     device.setAgentVersion(StringUtils.abbreviate(StringUtils.trimToNull(agentVersion), 64));
-                    log.info("Appareil edge {} enrôlé pour le locataire {} (enrôlement {})", device.getId(), tenant.getId(), enrollment.getId());
+                    log.info("Edge device {} enrolled for tenant {} (enrollment {})", device.getId(), tenant.getId(), enrollment.getId());
                     return this.deviceRepositoryAdapter.createDevice(tenant, device);
                 })
                 .flatMap(p -> this.searchOperationAdapter.save(tenant, p).thenReturn(p))
                 .flatMap(p -> this.quotaManagerInputPort.incrementOrDecrementValueForQuota(tenant, Quotas.ENROLLMENTS_MAX, -1).thenReturn(p))
                 .flatMap(p -> this.quotaManagerInputPort.incrementOrDecrementValueForQuota(tenant, Quotas.DEVICES_MAX, 1).thenReturn(p))
-                // Sans jeton (l'appareil n'en a pas) : aucun propriétaire, visible des administrateurs du
-                // locataire — la règle de l'ADR 0027, inchangée.
+                // Without a token (the device has none): no owner, visible to the tenant's
+                // administrators — the rule of ADR 0027, unchanged.
                 .flatMap(p -> this.rbacService.assignForCurrentUser(tenant, CommonRoles.DEVICE_OWNER, CommonActions.DEVICE, p.getId()).thenReturn(p));
     }
 
@@ -482,23 +482,23 @@ public class DeviceManager implements DeviceManagerInputPort {
     }
 
     /**
-     * La révocation edge (ADR 0085, dette 61). Par CHAMP et facultative, comme {@code JobManager#edgeRunDispatcher} :
-     * les tests de ce gestionnaire le construisent avec ses arguments positionnels.
+     * Edge revocation (ADR 0085, debt 61). Per FIELD and optional, like {@code JobManager#edgeRunDispatcher}:
+     * this manager's tests build it with its positional arguments.
      */
     @lombok.Setter
     @Autowired(required = false)
     @org.springframework.context.annotation.Lazy
     private graal.systems.system.adapter.EdgeDeviceRevocationAdapter edgeDeviceRevocation;
 
-    /** Après la suppression : un échec côté edge est dit, il ne fait jamais échouer la suppression. */
+    /** After the deletion: a failure on the edge side is reported, it never makes the deletion fail. */
     private Mono<Void> revokeAgent(Tenant tenant, Device device) {
         if (this.edgeDeviceRevocation == null || !graal.systems.system.DeviceModes.isAgent(device)) {
             return Mono.empty();
         }
-        // Différé : un bean edge absent derrière le proxy @Lazy lèverait à l'ASSEMBLAGE, hors de onErrorResume.
+        // Deferred: an edge bean missing behind the @Lazy proxy would throw at ASSEMBLY, outside onErrorResume.
         return Mono.defer(() -> this.edgeDeviceRevocation.revoke(tenant, device))
                 .onErrorResume(e -> {
-                    log.warn("Device {} supprimé, révocation edge incomplète : {}", device.getId(), e.toString());
+                    log.warn("Device {} deleted, edge revocation incomplete: {}", device.getId(), e.toString());
                     return Mono.empty();
                 });
     }
@@ -514,7 +514,7 @@ public class DeviceManager implements DeviceManagerInputPort {
                                 .thenReturn(r)
                         )
         )
-                // Dette 17 : les affectations portées par la ressource partent avec elle.
+                // Debt 17: the assignments carried by the resource go with it.
                 .flatMap(deleted -> this.rbacService.forgetResource(tenant, CommonActions.DEVICE, deleted.getId()).thenReturn(deleted));
     }
 }

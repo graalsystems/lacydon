@@ -32,11 +32,11 @@ import java.util.Calendar;
 import java.util.Map;
 
 /**
- * Ce qui fait d'un document PDFBox un <b>PDF/A-3b</b> porteur d'une facture Factur-X (ADR 0038) : un profil
- * de sortie sRGB (celui du JDK), les métadonnées XMP (identification PDF/A, Dublin Core, et le schéma
- * d'extension {@code fx} que Factur-X impose), et le XML en fichier associé du catalogue ({@code /AF}).
- * Les valeurs XMP et le dictionnaire {@code /Info} disent la même chose (titre, outil, producteur, dates) :
- * veraPDF le vérifie.
+ * What makes a PDFBox document a <b>PDF/A-3b</b> carrying a Factur-X invoice (ADR 0038): an sRGB output
+ * profile (the JDK's), the XMP metadata (PDF/A identification, Dublin Core, and the {@code fx}
+ * extension schema that Factur-X imposes), and the XML as an associated file of the catalog ({@code /AF}).
+ * The XMP values and the {@code /Info} dictionary say the same thing (title, tool, producer, dates):
+ * veraPDF checks it.
  */
 final class PdfA3 {
 
@@ -61,7 +61,7 @@ final class PdfA3 {
         catalog.setMetadata(metadata);
     }
 
-    /** Le XML en fichier associé : arbre des fichiers embarqués ET tableau {@code /AF} du catalogue. */
+    /** The XML as an associated file: embedded files tree AND {@code /AF} array of the catalog. */
     static void attach(PDDocument document, String name, byte[] content, Calendar when, String description) throws IOException {
         PDEmbeddedFile file = new PDEmbeddedFile(document, new ByteArrayInputStream(content));
         file.setSubtype("text/xml");

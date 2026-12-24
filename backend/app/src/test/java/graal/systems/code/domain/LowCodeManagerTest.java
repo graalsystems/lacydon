@@ -31,9 +31,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * La galerie de gabarits et les actions sur un DAG, sans Spring (2026-10-06) : le rendu dans l'ARBRE
- * (pas de réécriture du JSON par une valeur), la validation des valeurs, l'ordre des versions, et le
- * droit vérifié AVANT tout appel au moteur.
+ * The template gallery and the actions on a DAG, without Spring (2026-10-06): rendering in the TREE
+ * (no rewriting of the JSON by a value), value validation, version ordering, and the
+ * permission checked BEFORE any call to the engine.
  */
 class LowCodeManagerTest {
 
@@ -55,7 +55,7 @@ class LowCodeManagerTest {
                 JSON.readTree("""
                         {"id":"x","tasks":[{"id":"r","type":"read","params":{
                           "bucket":"{{ bucket }}","path":"s3://{{bucket}}/in/{{ limit }}","structure":"{{ structure }}",
-                          "n":"{{limit}}","fixed":"${AWS_ACCESS_KEY_ID}","{{ bucket }}":"clé jamais réécrite"}}]}"""));
+                          "n":"{{limit}}","fixed":"${AWS_ACCESS_KEY_ID}","{{ bucket }}":"key never rewritten"}}]}"""));
     }
 
     @BeforeEach
@@ -92,27 +92,27 @@ class LowCodeManagerTest {
     }
 
     @Test
-    @DisplayName("la galerie rend la DERNIÈRE version de chaque gabarit, et les versions en ordre numérique")
+    @DisplayName("the gallery returns the LATEST version of each template, and the versions in numeric order")
     void latestAndNumericOrder() {
         grant(READ);
         assertThat(this.manager.findTemplates(this.tenant).map(t -> t.name() + "@" + t.version()).collectList().block())
                 .containsExactly("a@1.0.0", "b@1.10.0");
         assertThat(this.manager.findTemplateVersions(this.tenant, "b").collectList().block())
                 .containsExactly("1.2.0", "1.9.0", "1.10.0");
-        assertThat(this.manager.findTemplateVersions(this.tenant, "inconnu").collectList().block()).isEmpty();
+        assertThat(this.manager.findTemplateVersions(this.tenant, "unknown").collectList().block()).isEmpty();
         assertThat(this.manager.findTemplate(this.tenant, "b", "1.9.0").block()).isNotNull();
         assertThat(this.manager.findTemplate(this.tenant, "b", "9.9.9").block()).isNull();
     }
 
     @Test
-    @DisplayName("rendu : valeur typée à la place d'un emplacement entier, texte au milieu d'un texte, clés intactes")
+    @DisplayName("rendering: typed value in place of a whole placeholder, text in the middle of a text, keys intact")
     void renderInTheTree() {
         grant(EXECUTE);
         JsonNode values = JSON.readTree("""
                 {"bucket":"b\\",\\"evil\\":\\"x","structure":[{"name":"c","type":"str"}],"limit":3}""");
         JsonNode dag = this.manager.renderTemplate(this.tenant, "a", "1.0.0", values).block();
         JsonNode params = dag.path("tasks").get(0).path("params");
-        // La valeur garde ses guillemets DANS la chaîne : aucune clé « evil » n'apparaît.
+        // The value keeps its quotes INSIDE the string: no "evil" key appears.
         assertThat(params.path("bucket").stringValue()).isEqualTo("b\",\"evil\":\"x");
         assertThat(params.has("evil")).isFalse();
         assertThat(params.path("structure").isArray()).isTrue();
@@ -126,14 +126,14 @@ class LowCodeManagerTest {
     }
 
     @Test
-    @DisplayName("rendu : valeur manquante, inconnue ou mal typée, corps qui n'est pas un objet → 400 TEMPLATE_INVALID_VALUES")
+    @DisplayName("rendering: missing, unknown or mistyped value, body that is not an object → 400 TEMPLATE_INVALID_VALUES")
     void renderRefusesBadValues() {
         grant(EXECUTE);
         for (String body : List.of(
                 "{\"bucket\":\"b\",\"structure\":[]}",
-                "{\"bucket\":\"b\",\"structure\":[],\"limit\":1,\"autre\":1}",
+                "{\"bucket\":\"b\",\"structure\":[],\"limit\":1,\"other\":1}",
                 "{\"bucket\":1,\"structure\":[],\"limit\":1}",
-                "{\"bucket\":\"b\",\"structure\":\"pas un tableau\",\"limit\":1}",
+                "{\"bucket\":\"b\",\"structure\":\"not an array\",\"limit\":1}",
                 "{\"bucket\":\"b\",\"structure\":[],\"limit\":1.5}",
                 "[1,2]")) {
             assertThatThrownBy(() -> this.manager.renderTemplate(this.tenant, "a", "1.0.0", JSON.readTree(body)).block())
@@ -144,7 +144,7 @@ class LowCodeManagerTest {
     }
 
     @Test
-    @DisplayName("sans /lowcode/read ni /lowcode/execute : refus, et le moteur n'est jamais appelé")
+    @DisplayName("without /lowcode/read or /lowcode/execute: refusal, and the engine is never called")
     void refusedBeforeAnything() {
         deny(READ);
         deny(EXECUTE);
@@ -160,7 +160,7 @@ class LowCodeManagerTest {
     }
 
     @Test
-    @DisplayName("actions : verify rend le rapport du moteur, code son archive ; une entrée invalide n'atteint pas le moteur")
+    @DisplayName("actions: verify returns the engine report, code its archive; an invalid input does not reach the engine")
     void applyTask() {
         grant(READ, EXECUTE);
         assertThat(this.manager.findTaskActions(this.tenant).map(a -> a.type()).collectList().block()).containsExactly("code", "verify");
@@ -189,21 +189,21 @@ class LowCodeManagerTest {
     }
 
     @Test
-    @DisplayName("chaque gabarit LIVRÉ se rend avec ses exemples : plus aucun emplacement, S3 par références seulement")
+    @DisplayName("each SHIPPED template renders with its examples: no placeholder left, S3 by references only")
     void shippedTemplatesRender() {
         for (LowCodeTemplate template : new graal.systems.code.etl.EtlTemplateCatalog().findTemplates().collectList().block()) {
             tools.jackson.databind.node.ObjectNode values = JSON.createObjectNode();
             template.parameters().forEach(p -> values.set(p.name(), p.example()));
             String dag = LowCodeManager.render(template, values).toString();
             assertThat(dag).as(template.name()).doesNotContain("{{");
-            // Les clés et l'endpoint d'un bucket ne viennent jamais du DAG (LowCodeCredentials).
+            // A bucket's keys and endpoint never come from the DAG (LowCodeCredentials).
             assertThat(dag).contains("\"access_key\":\"${AWS_ACCESS_KEY_ID}\"", "\"secret_key\":\"${AWS_SECRET_ACCESS_KEY}\"",
                     "\"endpoint\":\"${AWS_ENDPOINT_URL}\"");
         }
     }
 
     @Test
-    @DisplayName("ordre des versions : numérique segment par segment")
+    @DisplayName("version order: numeric segment by segment")
     void versions() {
         assertThat(List.of("1.10.0", "1.2", "1.9.0", "0.1", "1.2.1").stream().sorted(LowCodeManager.VERSIONS).toList())
                 .containsExactly("0.1", "1.2", "1.2.1", "1.9.0", "1.10.0");

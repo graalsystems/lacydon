@@ -60,7 +60,7 @@ public abstract class DeviceMixin {
     @JsonSerialize(using = PrivateKeySerializer.class)
     private PrivateKey privateKey;
 
-    // ADR 0085 : écrits par la plateforme seule ; NON_EMPTY, absents d'un device kubeconfig (ADR 0014).
+    // ADR 0085: written by the platform only; NON_EMPTY, absent from a kubeconfig device (ADR 0014).
     @JsonView(Views.Public.class)
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonProperty(value = "online", access = JsonProperty.Access.READ_ONLY)
@@ -81,7 +81,7 @@ public abstract class DeviceMixin {
     @JsonView(Views.Internal.class)
     private Metadata metadata;
 
-    // ADR 0085 (lot E4) : agent | kubeconfig, calculé depuis target.mode (qui reste interne), en lecture seule.
+    // ADR 0085 (lot E4): agent | kubeconfig, computed from target.mode (which remains internal), read-only.
     @JsonView(Views.Public.class)
     @JsonProperty(value = "mode", access = JsonProperty.Access.READ_ONLY)
     public abstract String getMode();

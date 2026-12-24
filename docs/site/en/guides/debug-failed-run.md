@@ -62,11 +62,11 @@ Publishing your own results costs only one line in your code:
 
 ```python
 import json
-print("GRAAL_RUN_RESULTS " + json.dumps({"lignes": 35040, "controles_echoues": []}))
+print("GRAAL_RUN_RESULTS " + json.dumps({"rows": 35040, "failed_checks": []}))
 ```
 
 In a workflow, a step can turn it into a success condition:
-`"success_condition": "results.lignes > 0"`.
+`"success_condition": "results.rows > 0"`.
 
 ## 5. Recognise the cause
 

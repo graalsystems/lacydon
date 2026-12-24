@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Génération des nœuds du lot L07 (2026-10-10) : SQL cinq SGBD, SFTP, HDFS, sas7bdat, JSON,
-API REST, Iceberg, CDC PostgreSQL, contrôles qualité, aperçu ; dette 12 (plus de
-`spark.jars.packages`) et dette 7 (jeton de session S3 sous PySpark).
+"""Generation of the lot L07 nodes (2026-10-10): SQL with five DBMSs, SFTP, HDFS, sas7bdat, JSON,
+REST API, Iceberg, PostgreSQL CDC, quality checks, preview; debt 12 (no more
+`spark.jars.packages`) and debt 7 (S3 session token under PySpark).
 
-Chaque nœud : code Pandas et PySpark qui s'analyse (`ast.parse`), sans appel interdit, module
-d'exécution embarqué et identique ; refus NOMMÉ dans les quatre autres langages ; `verify`
-rend le schéma propagé et les frameworks compatibles.
+Each node: Pandas and PySpark code that parses (`ast.parse`), with no forbidden call, runtime
+module bundled and identical; EXPLICIT refusal in the four other languages; `verify`
+returns the propagated schema and the compatible frameworks.
 """
 
 import ast
@@ -69,10 +69,10 @@ def generated(client, body, language):
 
 NODES = {
     "sftp-csv": dag(read(connector=sftp_connector()), write("src")),
-    "sftp-ecriture-parquet": dag(
+    "sftp-write-parquet": dag(
         read(), write("src", obj={"type": "parquet", "path": "/out/x"}, connector=sftp_connector())
     ),
-    "sftp-cle-privee": dag(
+    "sftp-key-privee": dag(
         read(
             connector={
                 "type": "sftp",
@@ -175,20 +175,20 @@ def test_verify_propagates_cdc_columns_and_checks_columns(client):
         "_commit_ts",
         "_table",
     ]
-    bad = one("expect", {"checks": [{"check": "not_null", "column": "absente"}]})
+    bad = one("expect", {"checks": [{"check": "not_null", "column": "absent"}]})
     response = client.post("/tasks/actions", json={"type": "verify", "dag": bad})
     assert response.status_code == 400
-    assert "absente" in response.text
+    assert "absent" in response.text
 
 
 def test_iceberg_merge_needs_keys_known_to_the_schema(client):
-    body = dag(read(), iceberg_write("src", keys=["absente"]))
+    body = dag(read(), iceberg_write("src", keys=["absent"]))
     assert post(client, body, "pandas").status_code == 400
     body["tasks"][1]["params"]["object"].pop("keys")
     assert post(client, body, "pandas").status_code == 422
 
 
-# ── SQL : cinq SGBD ───────────────────────────────────────────────────────────
+# ── SQL: five databases ───────────────────────────────────────────────────────────
 
 SQL = {
     "postgresql": ("postgresql+psycopg2", 5432, "jdbc:postgresql://db:5432/base", "org.postgresql.Driver"),
@@ -218,7 +218,7 @@ def sql_dag(scheme, *, port=None, schema=None, ssl_mode=None, mode=None):
         "params": {
             "type": "sql",
             "connector": {"type": "sql"},
-            "object": {**obj, "table": "cible", **({"mode": mode} if mode else {})},
+            "object": {**obj, "table": "target", **({"mode": mode} if mode else {})},
         },
     }
     return dag(source, target)
@@ -306,8 +306,8 @@ def test_ssl_mode_and_write_mode_are_closed_enumerations(client, payload):
 
 
 def test_ssl_modes_and_write_modes_share_one_code_shape(client):
-    # Pandas : `ssl_mode` n'est qu'un littéral passé au module d'exécution. PySpark émet un
-    # nombre d'options FIXES qui dépend du mode (table fermée de `sql_dialects`).
+    # Pandas: `ssl_mode` is only a literal passed to the runtime module. PySpark emits a
+    # number of FIXED options that depends on the mode (closed table of `sql_dialects`).
     shapes = {
         py_shape(generated(client, sql_dag("mysql", ssl_mode=m), "pandas")[1])
         for m in ("disable", "require", "verify")
@@ -337,7 +337,7 @@ def test_jvm_postgresql_keeps_its_emission(client, language):
     assert "jdbc:postgresql://db:5432/base?sslmode=require" in code
 
 
-# ── Dettes 12 et 7 : session PySpark ──────────────────────────────────────────
+# ── Debts 12 and 7: PySpark session ──────────────────────────────────────────
 
 
 def s3(**options):
@@ -373,7 +373,7 @@ def test_pyspark_s3_session_token(client):
     assert "Implementer" not in code
 
 
-# ── Formes émises ─────────────────────────────────────────────────────────────
+# ── Emitted forms ─────────────────────────────────────────────────────────────
 
 
 def test_sftp_storage_options_pin_the_host_key(client):
@@ -388,7 +388,7 @@ def test_pyspark_sftp_goes_through_pandas_on_the_driver(client):
     _, code = generated(client, NODES["sftp-csv"], "pyspark")
     assert "pdf_src = pd.read_csv('graalsftp://" in code
     assert "df_src = gr.spark_from_pandas(spark, pdf_src," in code
-    _, code = generated(client, NODES["sftp-ecriture-parquet"], "pyspark")
+    _, code = generated(client, NODES["sftp-write-parquet"], "pyspark")
     assert "pdf_src = gr.spark_to_pandas(df_src)" in code
     assert "pdf_src.to_parquet('graalsftp://sftp.example:22/out/x.parquet'" in code
 
@@ -402,7 +402,7 @@ def test_hdfs_paths(client):
 
 
 def test_hdfs_kerberos(client):
-    """ADR 0105, H1 : le ticket du run, ni keytab ni principal client dans le code généré."""
+    """ADR 0105, H1: the run ticket, neither keytab nor client principal in the generated code."""
     body = dag(
         read(
             connector=hdfs_connector(
@@ -467,8 +467,8 @@ def test_lineage_plan_is_a_literal(client):
 
 
 def test_sql_read_with_every_column_type_generates_pyspark(client):
-    """Une lecture SQL PySpark qui déclare `int64` (type du DAG) générait un `ValueError` : le
-    `customSchema` JDBC ne connaissait pas BIGINT."""
+    """A PySpark SQL read that declares `int64` (DAG type) generated a `ValueError`: the
+    JDBC `customSchema` did not know BIGINT."""
     task = sql_read()
     task["params"]["structure"] = [
         {"name": n, "type": t}

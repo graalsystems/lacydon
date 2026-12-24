@@ -12,9 +12,9 @@ package graal.systems.system.scheduler.k8s;
  */
 
 /**
- * Les deux URL qu'{@link ImageCheckingRunEnricher} interroge pour vérifier une image : le jeton du
- * registre, puis le manifeste. Extraites pour qu'un test les dirige vers un registre simulé local —
- * sans quoi la vérification ne se testait qu'en appelant Docker Hub et Azure pour de vrai.
+ * The two URLs that {@link ImageCheckingRunEnricher} queries to verify an image: the registry
+ * token, then the manifest. Extracted so that a test can point them at a local mock registry —
+ * without that, the verification could only be tested by calling Docker Hub and Azure for real.
  */
 interface RegistryEndpoints {
 
@@ -22,7 +22,7 @@ interface RegistryEndpoints {
 
     String manifest(String registry, String repo, String image, String tag);
 
-    /** Les registres réels, en HTTPS. Docker Hub délivre ses jetons depuis {@code auth.docker.io}. */
+    /** The real registries, over HTTPS. Docker Hub issues its tokens from {@code auth.docker.io}. */
     RegistryEndpoints HTTPS = new RegistryEndpoints() {
         @Override
         public String token(String registry, String repo, String image) {
@@ -34,8 +34,8 @@ interface RegistryEndpoints {
 
         @Override
         public String manifest(String registry, String repo, String image, String tag) {
-            // Sans namespace (« example.azurecr.io/app »), repo est vide : pas de segment vide, l'URL
-            // sortait en /v2//app/… avant l'extraction.
+            // Without a namespace ("example.azurecr.io/app"), repo is empty: no empty segment, the URL
+            // came out as /v2//app/… before extraction.
             String name = repo == null || repo.isEmpty() ? image : repo + "/" + image;
             return "https://" + registry + "/v2/" + name + "/manifests/" + tag;
         }

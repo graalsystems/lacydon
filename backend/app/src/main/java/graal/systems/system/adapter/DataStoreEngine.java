@@ -21,170 +21,173 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Le SPI d'un moteur de magasin géré (ADR 0120 §2) : UN bean par moteur implémenté, réunis par
- * {@link DataStoreEngineRegistry}. Ce que le moteur sait de lui-même — identité, image, ports, gabarit du StatefulSet,
- * secrets, adresses, connexion, inspection ; ce que la PLATEFORME en permet est dans la politique
- * ({@code DataStoreEnginePolicy}) et ce que le moteur PEUT dans {@code DataStoreEngines#capability}.
+ * The SPI of a managed data store engine (ADR 0120 §2): ONE bean per implemented engine, gathered by
+ * {@link DataStoreEngineRegistry}. What the engine knows about itself — identity, image, ports, StatefulSet
+ * template, secrets, addresses, connection, inspection; what the PLATFORM allows of it is in the policy
+ * ({@code DataStoreEnginePolicy}) and what the engine CAN do in {@code DataStoreEngines#capability}.
  *
- * <p>Un moteur sans bean (lot 2 : tous sauf Qdrant) répond 501 {@code datastore.<engine>}.</p>
+ * <p>An engine without a bean (lot 2: all except Qdrant) answers 501 {@code datastore.<engine>}.</p>
  */
 public interface DataStoreEngine {
 
     /** {@code qdrant}, {@code opensearch}, {@code neo4j}, {@code milvus}. */
     String id();
 
-    /** Le motif du 501 {@code datastore.<engine>} (image absente, hors Harbor…), ou {@code null} si le moteur sert. */
+    /**
+     * The reason for the 501 {@code datastore.<engine>} (image absent, outside Harbor…), or {@code null} if the
+     * engine serves.
+     */
     String unavailable();
 
-    /** L'image du moteur ; à n'appeler que si {@link #unavailable()} est {@code null}. */
+    /** The engine image; only call it if {@link #unavailable()} is {@code null}. */
     String image();
 
-    /** La version annoncée (étiquette de l'image). */
+    /** The announced version (image tag). */
     String version();
 
-    /** Les ports clients puis les ports entre pairs. */
+    /** The client ports then the peer ports. */
     List<DataStorePort> ports();
 
-    /** Le gabarit du StatefulSet, {@code datastore.<engine>.statefulset.yaml.ftl}. */
+    /** The StatefulSet template, {@code datastore.<engine>.statefulset.yaml.ftl}. */
     String statefulSetTemplate();
 
-    /** L'uid (et le fsGroup) de l'image : non-root. */
+    /** The uid (and fsGroup) of the image: non-root. */
     int runAsUser();
 
-    /** Ce que le gabarit du moteur lit en plus du modèle commun. */
+    /** What the engine template reads in addition to the common model. */
     Map<String, Object> model(DataStore dataStore);
 
-    /** Les secrets que graal-api tire à la création. */
+    /** The secrets graal-api generates at creation. */
     DataStoreCredentials newCredentials();
 
-    /** Les clés du Secret du namespace du client (valeurs en clair, encodées par l'adaptateur). */
+    /** The keys of the Secret of the customer's namespace (values in clear text, encoded by the adapter). */
     Map<String, String> secretData(DataStoreCredentials credentials);
 
     /**
-     * Les clés du Secret quand elles dépendent AUSSI du magasin (Ecphoria : les clés clientes déclarées dans ses options) ;
-     * par défaut, {@link #secretData(DataStoreCredentials)}.
+     * The keys of the Secret when they ALSO depend on the data store (Ecphoria: the client keys declared in its
+     * options); by default, {@link #secretData(DataStoreCredentials)}.
      */
     default Map<String, String> secretData(DataStore dataStore, DataStoreCredentials credentials) {
         return secretData(credentials);
     }
 
     /**
-     * Le moteur sait-il recevoir des membres de plus sur un magasin DÉJÀ créé ? Vrai par défaut ; faux (Ecphoria : la
-     * composition de son groupe Raft est posée au premier démarrage) : la montée répond 501
-     * {@code datastore.<engine>.scale-up}.
+     * Can the engine receive more members on an ALREADY created data store? True by default; false (Ecphoria:
+     * the composition of its Raft group is set at first startup): scaling up answers 501 {@code
+     * datastore.<engine>.scale-up}.
      */
     default boolean scalesUp(DataStore dataStore) {
         return true;
     }
 
-    /** Le certificat porte-t-il {@code clientAuth} (TLS mutuel entre pairs) ? */
+    /** Does the certificate carry {@code clientAuth} (mutual TLS between peers)? */
     default boolean mutualTls() {
         return false;
     }
 
-    /** Les adresses du magasin, {@code host} = {@code <service>.<namespace>.svc}. */
+    /** The addresses of the data store, {@code host} = {@code <service>.<namespace>.svc}. */
     List<DataStoreEndpoint> endpoints(DataStore dataStore, String host);
 
-    /** Ce que le serveur pose sur les options à chaque lecture (Qdrant : {@code replication_factor}). */
+    /** What the server sets on the options at each read (Qdrant: {@code replication_factor}). */
     default void decorate(DataStore dataStore) {
     }
 
-    /** Le type de la connexion gérée du magasin (ADR 0108) : le nom du moteur. */
+    /** The type of the managed connection of the data store (ADR 0108): the engine name. */
     default String connectionType() {
         return id();
     }
 
-    /** Le compte de la connexion gérée ; {@code null} pour un moteur à clé d'API (Qdrant). */
+    /** The account of the managed connection; {@code null} for an API key engine (Qdrant). */
     default String readUsername() {
         return null;
     }
 
-    /** Le port client principal (celui de la connexion gérée). */
+    /** The main client port (that of the managed connection). */
     default int mainPort() {
         return ports().stream().filter(p -> !p.peer()).findFirst().map(DataStorePort::port).orElse(0);
     }
 
     /**
-     * Ce que contient le magasin, lu avec le secret de LECTURE en TLS épinglé sur {@code certificate}. Par défaut : 501
-     * {@code datastore.<engine>.inspect}.
+     * What the data store contains, read with the READ secret over TLS pinned on {@code certificate}. By
+     * default: 501 {@code datastore.<engine>.inspect}.
      */
     default Mono<DataStoreInspection> inspect(DataStore dataStore, String host, String readSecret, String certificate) {
         return Mono.error(new FeatureDisabledException("datastore." + id() + ".inspect"));
     }
 
-    // ── Lots 6 à 9 (2026-11-14) : ce qui dépend du MAGASIN (édition de Neo4j), comptes, liaisons, descente ──────
+    // ── Lots 6 to 9 (2026-11-14): what depends on the DATA STORE (Neo4j edition), accounts, bindings, scale-down ──
 
     /**
-     * La fonction du 501 si CE magasin ne peut pas être servi alors que le moteur sert (Neo4j Enterprise sans image
-     * Enterprise : {@code datastore.neo4j-enterprise}) ; {@code null} sinon.
+     * The feature of the 501 if THIS data store cannot be served while the engine serves (Neo4j Enterprise
+     * without an Enterprise image: {@code datastore.neo4j-enterprise}); {@code null} otherwise.
      */
     default String unavailableFeature(DataStore dataStore) {
         return null;
     }
 
-    /** L'image de CE magasin (Neo4j : celle de son édition). */
+    /** The image of THIS data store (Neo4j: that of its edition). */
     default String image(DataStore dataStore) {
         return image();
     }
 
-    /** La version de CE magasin. */
+    /** The version of THIS data store. */
     default String version(DataStore dataStore) {
         return version();
     }
 
-    /** Les ports de CE magasin (Neo4j Enterprise ajoute ses ports de cluster). */
+    /** The ports of THIS data store (Neo4j Enterprise adds its cluster ports). */
     default List<DataStorePort> ports(DataStore dataStore) {
         return ports();
     }
 
-    /** Les secrets de CE magasin (Neo4j Community : un seul compte, écriture = lecture). */
+    /** The secrets of THIS data store (Neo4j Community: a single account, write = read). */
     default DataStoreCredentials newCredentials(DataStore dataStore) {
         return newCredentials();
     }
 
-    /** Les groupes SUPPLÉMENTAIRES du pod (Milvus : 0, l'image ne se lit que par le groupe root) ; vide par défaut. */
+    /** The SUPPLEMENTAL groups of the pod (Milvus: 0, the image can only be read by the root group); empty by default. */
     default List<Integer> supplementalGroups() {
         return List.of();
     }
 
-    /** Le compte de lecture de CE magasin ({@code null} : clé d'API seule, Qdrant). */
+    /** The read account of THIS data store ({@code null}: API key only, Qdrant). */
     default String readUsername(DataStore dataStore) {
         return readUsername();
     }
 
-    /** Le compte d'écriture de CE magasin ({@code null} : clé d'API seule, Qdrant). */
+    /** The write account of THIS data store ({@code null}: API key only, Qdrant). */
     default String writeUsername(DataStore dataStore) {
         return null;
     }
 
     /**
-     * Neo4j Community n'a qu'un compte : le lire, c'est pouvoir écrire. Vrai : une liaison de LECTURE exige aussi
-     * {@code /datastore/edit} de l'identité (ADR 0120 §5).
+     * Neo4j Community has only one account: reading it means being able to write. True: a READ binding also
+     * requires {@code /datastore/edit} of the identity (ADR 0120 §5).
      */
     default boolean singleAccount(DataStore dataStore) {
         return false;
     }
 
-    /** Le nom de l'adresse REST que le low-code joint ({@code <P>_BASE_URL}, ADR 0120 §4). */
+    /** The name of the REST address the low-code joins ({@code <P>_BASE_URL}, ADR 0120 §4). */
     default String restEndpoint(DataStore dataStore) {
         return "rest";
     }
 
-    /** Le moteur sait-il RETIRER un membre (drainage, lot 9) ? Faux par défaut : la descente répond 501. */
+    /** Can the engine REMOVE a member (draining, lot 9)? False by default: scaling down answers 501. */
     default boolean scalesDown(DataStore dataStore) {
         return false;
     }
 
     /**
-     * Vide le membre d'ordinal {@code ordinal} (le pod {@code <statefulset>-<ordinal>}) AVANT son retrait : ses données
-     * vont aux autres membres, il ne porte plus rien. {@code adminSecret} : le compte d'administration (Qdrant : la clé
-     * d'écriture). BLOQUANT dans un {@code Blocking.call}, borné par {@code timeout}.
+     * Empties the member of ordinal {@code ordinal} (pod {@code <statefulset>-<ordinal>}) BEFORE it is removed:
+     * its data goes to the other members, it no longer carries anything. {@code adminSecret}: the administration
+     * account (Qdrant: the write key). BLOCKING in a {@code Blocking.call}, bounded by {@code timeout}.
      */
     default Mono<Void> drain(DataStore dataStore, String host, String adminSecret, String certificate, int ordinal, java.time.Duration timeout) {
         return Mono.error(new FeatureDisabledException("datastore." + id() + ".scale-down"));
     }
 
-    /** Oublie le membre retiré, une fois son pod parti (exclusions levées, pair ou serveur retiré du cluster). */
+    /** Forgets the removed member, once its pod is gone (exclusions lifted, peer or server removed from the cluster). */
     default Mono<Void> forget(DataStore dataStore, String host, String adminSecret, String certificate, int ordinal) {
         return Mono.empty();
     }

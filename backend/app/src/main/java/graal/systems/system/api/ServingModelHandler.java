@@ -28,16 +28,17 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import reactor.core.publisher.Mono;
 
 /**
- * Le modèle d'un endpoint, pour SON init {@code fetch-model} (F7.4, ADR 0063) :
- * {@code GET /serving/<locataire>/<endpoint>/model.zip}, HORS contrat {@code /api/v1} (comme {@code /mlflow}).
+ * The model of an endpoint, for ITS {@code fetch-model} init (F7.4, ADR 0063):
+ * {@code GET /serving/<tenant>/<endpoint>/model.zip}, OUTSIDE the {@code /api/v1} contract (like
+ * {@code /mlflow}).
  *
  * <ul>
- *   <li>Pas de jeton graal : le pod n'en a pas. L'appelant présente {@code X-Graal-Endpoint-Token}, l'identifiant
- *       DÉRIVÉ ({@link EndpointKeys.Purpose#MODEL}) de CET endpoint, comparé en temps constant. Faux, absent, ou
- *       endpoint inconnu : 404, sans dire lequel.</li>
- *   <li>L'archive est celle de la version du registre que sert l'endpoint ({@code ModelManager.downloadModel},
- *       zip produit en flux), lue sous l'identité SYSTÈME du locataire : le droit de l'utilisateur sur le modèle
- *       a été vérifié à la création de l'endpoint.</li>
+ *   <li>No graal token: the pod has none. The caller presents {@code X-Graal-Endpoint-Token}, the DERIVED
+ *       credential ({@link EndpointKeys.Purpose#MODEL}) of THIS endpoint, compared in constant time. Wrong,
+ *       absent, or unknown endpoint: 404, without saying which.</li>
+ *   <li>The archive is that of the registry version the endpoint serves ({@code ModelManager.downloadModel},
+ *       zip produced as a stream), read under the SYSTEM identity of the tenant: the user's permission on
+ *       the model was checked when the endpoint was created.</li>
  * </ul>
  */
 @Slf4j
@@ -69,7 +70,7 @@ public class ServingModelHandler {
         String token = request.headers().firstHeader(TOKEN_HEADER);
         Mono<ServerResponse> notFound = ServerResponse.status(HttpStatus.NOT_FOUND).build();
         if (!this.endpointKeys.matches(EndpointKeys.Purpose.MODEL, tenantId, endpointId, token)) {
-            log.warn("Modèle d'endpoint refusé : identifiant absent ou faux (locataire {}, endpoint {})", tenantId, endpointId);
+            log.warn("Endpoint model refused: identifier missing or wrong (tenant {}, endpoint {})", tenantId, endpointId);
             return notFound;
         }
         return this.tenantRegistryAdapter.findTenantById(tenantId)

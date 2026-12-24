@@ -37,26 +37,26 @@ import java.time.Instant;
 import java.util.*;
 
 /**
- * Les moteurs SQL d'un entrepôt, en JDBC (ADR 0020, ADR 0021 D-O12).
+ * The SQL engines of a warehouse, over JDBC (ADR 0020, ADR 0021 D-O12).
  *
- * <h2>Trino de la plateforme</h2>
- * <p>Un entrepôt {@code trino} est le schéma {@code <catalogue>.t_<locataire>} du Trino déployé par le
- * chart. graal-api s'y authentifie par un jeton HS256 ({@link TrinoTokens}, HTTPS seulement : Trino
- * croit l'en-tête d'utilisateur en HTTP) et exécute les requêtes des locataires sous l'utilisateur
- * de SESSION {@code graal-query}, en lecture seule dans les règles du moteur.</p>
+ * <h2>Platform Trino</h2>
+ * <p>A {@code trino} warehouse is the schema {@code <catalog>.t_<tenant>} of the Trino deployed by the
+ * chart. graal-api authenticates to it with an HS256 token ({@link TrinoTokens}, HTTPS only: Trino
+ * believes the user header over HTTP) and executes the tenants' queries under the SESSION user
+ * {@code graal-query}, read-only in the engine's rules.</p>
  *
- * <p><strong>L'isolation entre locataires est tenue ICI</strong> : les règles de fichier de Trino ne
- * savent pas lier un utilisateur à un schéma. Avant d'exécuter une lecture, l'adaptateur la fait
- * ANALYSER par Trino ({@code EXPLAIN (TYPE IO, FORMAT JSON)}) : ce sont les tables que le moteur
- * a réellement résolues — alias, vues, {@code WITH}, noms qualifiés ou non — et toute table hors du
- * schéma de l'entrepôt (y compris {@code information_schema}) fait refuser la requête. {@code SHOW
- * TABLES} et {@code SHOW COLUMNS} sont réécrits sur ce schéma, jamais un autre.</p>
+ * <p><strong>Isolation between tenants is held HERE</strong>: Trino's file rules cannot
+ * bind a user to a schema. Before executing a read, the adapter has it
+ * ANALYZED by Trino ({@code EXPLAIN (TYPE IO, FORMAT JSON)}): these are the tables that the engine
+ * really resolved — aliases, views, {@code WITH}, qualified names or not — and any table outside the
+ * warehouse's schema (including {@code information_schema}) gets the query refused. {@code SHOW
+ * TABLES} and {@code SHOW COLUMNS} are rewritten on that schema, never another one.</p>
  *
- * <h2>Moteurs externes</h2>
- * <p>JDBC direct avec les identifiants de l'entrepôt, connexion en {@code readOnly} dans une
- * transaction annulée à la fin. Un type dont le pilote n'est ni dans l'image ni fourni par l'exploitant
- * ({@link ExternalDrivers}, DB2) répond 501
- * {@code datawarehouse.driver.<type>} — jamais une {@code ClassNotFoundException} en 500.</p>
+ * <h2>External engines</h2>
+ * <p>Direct JDBC with the warehouse's credentials, connection in {@code readOnly} inside a
+ * transaction rolled back at the end. A type whose driver is neither in the image nor provided by the operator
+ * ({@link ExternalDrivers}, DB2) answers 501
+ * {@code datawarehouse.driver.<type>} — never a {@code ClassNotFoundException} as a 500.</p>
  */
 @Slf4j
 @Service
@@ -97,16 +97,17 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
     }
 
     /**
-     * Les plages privées que l'exploitant ouvre aux connexions sortantes de graal-api
-     * ({@code graal.connections.allowed-cidrs}, vide par défaut : fermé). Voir
-     * {@link DestinationPolicy}. Par mutateur pour garder le constructeur des tests.
+     * The private ranges that the operator opens to graal-api's outbound connections
+     * ({@code graal.connections.allowed-cidrs}, empty by default: closed). See
+     * {@link DestinationPolicy}. Through a setter to keep the tests' constructor.
      */
     private DestinationPolicy destinations = DestinationPolicy.STRICT;
 
     /**
-     * Un entrepôt GÉRÉ (ADR 0100, type {@code managed} sur un moteur JDBC externe) vit dans le namespace d'une
-     * infrastructure fiable : son hôte est posé par le serveur, {@code <service>.<namespace>.svc}, et seul celui-là
-     * passe ({@link DestinationPolicy#MANAGED}). Un entrepôt EXTERNE garde la règle stricte ou les plages de l'exploitant.
+     * A MANAGED warehouse (ADR 0100, {@code managed} type on an external JDBC engine) lives in the namespace of a
+     * trusted infrastructure: its host is set by the server, {@code <service>.<namespace>.svc}, and only that one
+     * gets through ({@link DestinationPolicy#MANAGED}). An EXTERNAL warehouse keeps the strict rule or the
+     * operator's ranges.
      */
     DestinationPolicy policyFor(DataWarehouse dataWarehouse) {
         if (DataWarehouseEngines.isDedicatedSqlEngine(dataWarehouse)
@@ -162,11 +163,11 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
     }
 
     /**
-     * ADR 0087 : Polaris. En mode {@code rest} ({@code graal.iceberg.catalog=rest}), Trino lit par Polaris
-     * sous SON principal ({@code trino-catalog}) : l'utilisateur de session n'atteint pas le catalogue.
-     * Rien ne change donc ici, sinon que le namespace d'un locataire est créé dans Polaris par graal-api
-     * (propriété {@code graal.tenant}, rôles), par le port
-     * {@link graal.systems.system.adapter.IcebergCatalogAccessAdapter} (Polaris l'implémente).
+     * ADR 0087: Polaris. In {@code rest} mode ({@code graal.iceberg.catalog=rest}), Trino reads through Polaris
+     * under ITS principal ({@code trino-catalog}): the session user does not reach the catalog.
+     * So nothing changes here, except that a tenant's namespace is created in Polaris by graal-api
+     * ({@code graal.tenant} property, roles), through the port
+     * {@link graal.systems.system.adapter.IcebergCatalogAccessAdapter} (Polaris implements it).
      */
     private org.springframework.beans.factory.ObjectProvider<graal.systems.system.adapter.IcebergCatalogAccessAdapter> restCatalog;
 
@@ -175,7 +176,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         this.restCatalog = restCatalog;
     }
 
-    /** ADR 0117 (#446) : le DROP d'une sortie {@code replace} sur le Trino de la plateforme, en mode rest. */
+    /** ADR 0117 (#446): the DROP of a {@code replace} output on the platform Trino, in rest mode. */
     private org.springframework.beans.factory.ObjectProvider<graal.systems.system.adapter.IcebergTableDropAdapter> tableDrops;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -183,7 +184,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         this.tableDrops = tableDrops;
     }
 
-    /** Le compte d'écriture des Trino dédiés (ADR 0104, lot 2, D3) ; absent : pas de sortie {@code table} dédiée. */
+    /** The write account of dedicated Trinos (ADR 0104, lot 2, D3); absent: no dedicated {@code table} output. */
     private org.springframework.beans.factory.ObjectProvider<graal.systems.system.adapter.EngineWriterCredentialsAdapter> writerCredentials;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -192,16 +193,16 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
     }
 
     /**
-     * Le contrôle {@code EXPLAIN (TYPE IO)} (ADR 0029 §7) : TOUJOURS actif. {@code graal-query} lit tout le
-     * catalogue, en mode {@code jdbc} comme en mode {@code rest} (Trino parle à Polaris sous un principal de
-     * plateforme) : ce contrôle est la seule isolation entre locataires des requêtes SQL, jusqu'à ce que
-     * graal-api serve lui-même le protocole OPA de Trino (ADR 0087 §5, étape 5).
+     * The {@code EXPLAIN (TYPE IO)} check (ADR 0029 §7): ALWAYS active. {@code graal-query} reads the whole
+     * catalog, in {@code jdbc} mode as in {@code rest} mode (Trino talks to Polaris under a platform
+     * principal): this check is the only isolation between tenants of SQL queries, until
+     * graal-api itself serves Trino's OPA protocol (ADR 0087 §5, step 5).
      */
     boolean planCheckActive() {
         return true;
     }
 
-    // ── Contrat du port ────────────────────────────────────────────────────────────────────────
+    // ── Port contract ──────────────────────────────────────────────────────────────────────────
 
     @Override
     public boolean isTrinoConfigured() {
@@ -224,28 +225,28 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
             return isTrinoConfigured() ? null : "datawarehouse.trino";
         }
         String driver = ExternalJdbc.driver(options);
-        // Dans l'image, ou fourni par l'exploitant dans graal.datawarehouse.drivers-dir (DB2, ADR 0094).
+        // In the image, or provided by the operator in graal.datawarehouse.drivers-dir (DB2, ADR 0094).
         if (driver == null || !ExternalDrivers.available(driver)) {
             return "datawarehouse.driver." + ExternalJdbc.type(options);
         }
         return null;
     }
 
-    /** Le répertoire des pilotes fournis par l'exploitant (ADR 0094) : DB2, que l'image n'embarque pas. */
+    /** The directory of the drivers provided by the operator (ADR 0094): DB2, which the image does not bundle. */
     @Value("${graal.datawarehouse.drivers-dir:" + ExternalDrivers.DEFAULT_DIR + "}")
     void setDriversDir(String directory) {
         ExternalDrivers.configure(directory);
     }
 
-    /** Le schéma d'un locataire : {@link TenantSchemas#of}, partagé avec la façade REST Iceberg. */
+    /** A tenant's schema: {@link TenantSchemas#of}, shared with the Iceberg REST facade. */
     public static String tenantSchema(Tenant tenant) {
         return TenantSchemas.of(tenant);
     }
 
-    // ADR 0104, lot 1 : plus de `provision` (CREATE SCHEMA dans le Trino de la plateforme, namespace Polaris du
-    // locataire) — un Trino géré sans infrastructure est refusé en 501 `datawarehouse.trino-platform` par
-    // DataWarehouseManager avant d'atteindre ce port. Les schémas existants se lisent toujours par leurs
-    // métadonnées `catalog` / `schema` (METADATA_CATALOG, METADATA_SCHEMA), posées à leur création.
+    // ADR 0104, lot 1: no more `provision` (CREATE SCHEMA in the platform Trino, tenant's Polaris
+    // namespace) — a managed Trino without infrastructure is refused with 501 `datawarehouse.trino-platform` by
+    // DataWarehouseManager before reaching this port. Existing schemas are still read through their
+    // `catalog` / `schema` metadata (METADATA_CATALOG, METADATA_SCHEMA), set when they were created.
 
     @Override
     public Flux<Table> findTables(Tenant tenant, DataWarehouse dataWarehouse, Secret password) {
@@ -254,7 +255,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
                 .flatMapMany(r -> Flux.fromIterable(r.getRows()))
                 .map(row -> {
                     Table table = new Table();
-                    // Avec une 2e colonne (schéma non déclaré), le nom est « schéma.table ».
+                    // With a 2nd column (undeclared schema), the name is "schema.table".
                     String schema = row.size() > 1 && row.get(1) != null ? String.valueOf(row.get(1)) : null;
                     table.setName(schema == null ? String.valueOf(row.get(0)) : schema + "." + row.get(0));
                     return table;
@@ -265,7 +266,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
     public Mono<DataWarehouseQueryResult> query(Tenant tenant, DataWarehouse dataWarehouse, Secret password,
                                                 SqlStatement statement, int page, int size) {
         if (DataWarehouseEngines.isDedicatedSqlEngine(dataWarehouse)) {
-            // La génération du compte de lecture se relit AVANT de se connecter (ADR 0113, suite 2).
+            // The generation of the read account is re-read BEFORE connecting (ADR 0113, follow-up 2).
             return lakeReaders(tenant, dataWarehouse)
                     .flatMap(readers -> Blocking.call(() -> queryDedicated(tenant, dataWarehouse, password, statement, page, size, readers)));
         }
@@ -330,10 +331,10 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         });
     }
 
-    /** Le plafond de caractères du résultat d'un job SQL exporté en fichier (tenu en mémoire). */
+    /** The cap on characters of the result of an SQL job exported to a file (held in memory). */
     static final long JOB_MAX_CHARS = 64L * 1024 * 1024;
 
-    /** Une table cible : un identifiant SQL en minuscules, jamais un nom qualifié ni quoté par l'appelant. */
+    /** A target table: a lowercase SQL identifier, never a name qualified or quoted by the caller. */
     public static final java.util.regex.Pattern TABLE_NAME = java.util.regex.Pattern.compile("[a-z_][a-z0-9_]{0,62}");
 
     @Override
@@ -356,19 +357,19 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
             if (writer == null) {
                 return Mono.error(new FeatureDisabledException("datawarehouse.trino-iceberg"));
             }
-            // La génération du compte d'écriture se relit AVANT de se connecter (ADR 0113, suite 2).
+            // The generation of the write account is re-read BEFORE connecting (ADR 0113, follow-up 2).
             return writer.writerPasswords(tenant, dataWarehouse.getId())
                     .flatMap(passwords -> passwords.isEmpty() ? Mono.<Long>error(new FeatureDisabledException("datawarehouse.trino-iceberg"))
                             : Blocking.call(() -> createTableAsOnDedicated(tenant, dataWarehouse, statement, table, replace, timeout, writer, passwords)));
         }
         String schema = tenantSchema(tenant);
-        // ADR 0117 (#446) : en mode rest, Polaris refuse toute purge, et le DROP TABLE de Trino purge toujours sur un
-        // catalogue REST. Le `replace` passe alors par graal-api : DROP sans purge chez Polaris, purge en file, bornée.
+        // ADR 0117 (#446): in rest mode, Polaris refuses any purge, and Trino's DROP TABLE always purges on a
+        // REST catalog. The `replace` then goes through graal-api: DROP without purge at Polaris, purge queued, bounded.
         graal.systems.system.adapter.IcebergTableDropAdapter drops = this.tableDrops == null ? null : this.tableDrops.getIfAvailable();
         boolean dropByGraal = replace && drops != null && drops.handlesDrops();
-        // 1. La LECTURE est vérifiée sous l'utilisateur de session : tables lues toutes du schéma
-        //    (plan IO et origine des colonnes), aucune sortie. TOUJOURS : l'écriture qui suit tourne
-        //    sous graal-api, qui lit tout le catalogue. AVANT tout DROP : un refus ne supprime rien.
+        // 1. The READ is verified under the session user: tables read all from the schema
+        //    (IO plan and origin of columns), no output. ALWAYS: the write that follows runs
+        //    under graal-api, which reads the whole catalog. BEFORE any DROP: a refusal deletes nothing.
         Mono<Boolean> check = Blocking.call(() -> {
             try (Connection c = trinoConnection(schema, QUERY_USER, timeout)) {
                 checkTablesRead(c, statement.sql(), schema);
@@ -377,12 +378,12 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
                 throw failure(dataWarehouse, e, schema);
             }
         });
-        Mono<Void> drop = dropByGraal ? Mono.defer(() -> drops.dropTable(tenant, table, "job SQL, sortie replace")) : Mono.empty();
+        Mono<Void> drop = dropByGraal ? Mono.defer(() -> drops.dropTable(tenant, table, "SQL job, replace output")) : Mono.empty();
         return check.then(drop).then(Blocking.call(() -> {
-            // 2. L'écriture, dans UNE table de CE schéma dont le nom est validé (graal-api compose
-            //    l'instruction, jamais l'utilisateur), sous graal-api, propriétaire des schémas des
-            //    locataires (graal-query est en lecture seule). Mode rest : Polaris borne en plus
-            //    l'emplacement de la table à celui du namespace, pour tout principal (ADR 0087).
+            // 2. The write, into ONE table of THIS schema whose name is validated (graal-api composes
+            //    the statement, never the user), under graal-api, owner of the tenants'
+            //    schemas (graal-query is read-only). Rest mode: Polaris additionally bounds
+            //    the table's location to that of the namespace, for every principal (ADR 0087).
             String target = quote(this.trinoCatalog) + "." + quote(schema) + "." + quote(table);
             try (Connection w = trinoConnection(schema, null, timeout); Statement s = w.createStatement()) {
                 s.setQueryTimeout(timeout);
@@ -398,17 +399,18 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
     }
 
     /**
-     * La sortie {@code table} sur le Trino du locataire (ADR 0104, lot 2, D3), sous le compte {@code graal_writer} du
-     * moteur : ses règles d'accès (rules.json) bornent lecture et écriture au schéma {@code t_<locataire>} du catalogue
-     * {@code iceberg}, que Polaris borne à son tour (principal propre au moteur). Graal-api compose l'instruction ;
-     * le nom de la table est validé ; {@code USE} fixe catalogue et schéma.
+     * The {@code table} output on the tenant's Trino (ADR 0104, lot 2, D3), under the engine's {@code graal_writer}
+     * account: its access rules (rules.json) limit reads and writes to the {@code t_<tenant>} schema of the
+     * {@code iceberg} catalog, which Polaris limits in turn (the engine's own principal). Graal-api composes the
+     * statement;
+     * the table name is validated; {@code USE} sets catalog and schema.
      */
     private long createTableAsOnDedicated(Tenant tenant, DataWarehouse dataWarehouse, SqlStatement statement, String table,
                                           boolean replace, int timeout, graal.systems.system.adapter.EngineWriterCredentialsAdapter writer,
                                           List<String> passwords) {
         String schema = tenantSchema(tenant);
         try {
-            // Le premier ordre (USE) porte l'authentification : un refus d'authentification n'a rien écrit, le candidat suivant est sûr.
+            // The first statement (USE) carries authentication: a refusal wrote nothing, the next candidate is safe.
             return withCandidates(passwords, password -> {
                 try (Connection w = dedicatedConnection(dataWarehouse, writer.writerUser(), secretOf(password), timeout);
                      Statement s = w.createStatement()) {
@@ -425,26 +427,26 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         }
     }
 
-    /** Un travail JDBC qui reçoit un mot de passe candidat. */
+    /** A JDBC job that receives a candidate password. */
     @FunctionalInterface
     interface WithPassword<T> {
         T run(String password) throws SQLException;
     }
 
-    /** Un travail JDBC sur une connexion ouverte. */
+    /** A JDBC job on an open connection. */
     @FunctionalInterface
     interface OnConnection<T> {
         T run(Connection connection) throws SQLException;
     }
 
     /**
-     * Le travail sous le premier candidat ; un refus d'AUTHENTIFICATION (et lui seul) fait essayer le suivant (ADR 0113,
-     * suite 2 : moteur en cours de redémarrage après une rotation, ou déployé avant). Toute autre erreur, ou le dernier
-     * refus, remonte telle quelle.
+     * The job under the first candidate; an AUTHENTICATION refusal (and only that) makes it try the next one
+     * (ADR 0113, follow-up 2: engine restarting after a rotation, or deployed before). Any other error, or the last
+     * refusal, is returned as is.
      */
     static <T> T withCandidates(List<String> candidates, WithPassword<T> work) throws SQLException {
         if (candidates.isEmpty()) {
-            throw new IllegalArgumentException("aucun mot de passe candidat");
+            throw new IllegalArgumentException("no candidate password");
         }
         for (int i = 0; ; i++) {
             try {
@@ -453,12 +455,12 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
                 if (i + 1 >= candidates.size() || !isAuthenticationFailure(e)) {
                     throw e;
                 }
-                log.warn("Moteur dédié : authentification refusée sous le candidat {} sur {}, essai du suivant (génération ancienne : moteur à faire tourner)", i + 1, candidates.size());
+                log.warn("Dedicated engine: authentication refused with candidate {} on {}, trying the next one (old generation: engine to be rotated)", i + 1, candidates.size());
             }
         }
     }
 
-    /** Le moteur a refusé l'AUTHENTIFICATION (HTTP 401 du client JDBC de Trino), cause comprise. */
+    /** The engine refused the AUTHENTICATION (HTTP 401 from Trino's JDBC client), cause included. */
     static boolean isAuthenticationFailure(SQLException e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
             String message = StringUtils.defaultString(t.getMessage());
@@ -475,7 +477,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return secret;
     }
 
-    // ── Trino de la plateforme ─────────────────────────────────────────────────────────────────
+    // ── Platform Trino ─────────────────────────────────────────────────────────────────────────
 
     private DataWarehouseQueryResult queryTrino(Tenant tenant, DataWarehouse dataWarehouse, SqlStatement statement, int page, int size,
                                                 String sessionUser) {
@@ -508,20 +510,20 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
     }
 
     /**
-     * Refuse toute lecture d'une table hors du schéma de l'entrepôt, d'après l'analyse de Trino
-     * lui-même. Une requête sans table ({@code SELECT 1}) passe ; une écriture (sortie) est refusée.
+     * Refuses any read of a table outside the warehouse's schema, according to Trino's own
+     * analysis. A query without a table ({@code SELECT 1}) passes; a write (output) is refused.
      *
-     * <p>Deux analyses, parce qu'aucune ne suffit seule (mesuré sur Trino 483, fixtures de
-     * {@code TrinoPlanCheckTest}) :</p>
+     * <p>Two analyses, because neither is enough on its own (measured on Trino 483, fixtures of
+     * {@code TrinoPlanCheckTest}):</p>
      * <ol>
-     *   <li>le plan {@code EXPLAIN (TYPE IO)} ({@link #checkPlan}) : les tables RÉELLEMENT lues,
-     *       vues dépliées en leurs tables sous-jacentes ;</li>
-     *   <li>la description de la sortie ({@code DESCRIBE OUTPUT}, par
-     *       {@link PreparedStatement#getMetaData()}, {@link #checkOutputOrigins}) : le planificateur
-     *       ÉLIMINE du plan une table qu'il sait ne pas avoir à lire ({@code WHERE false},
-     *       {@code LIMIT 0}, branche de jointure vide). Le plan IO est alors vide et la requête
-     *       rendait quand même les noms et types des colonnes d'un autre locataire. L'origine des
-     *       colonnes, elle, est calculée AVANT l'optimisation.</li>
+     *   <li>the {@code EXPLAIN (TYPE IO)} plan ({@link #checkPlan}): the tables REALLY read,
+     *       views unfolded into their underlying tables;</li>
+     *   <li>the description of the output ({@code DESCRIBE OUTPUT}, through
+     *       {@link PreparedStatement#getMetaData()}, {@link #checkOutputOrigins}): the planner
+     *       ELIMINATES from the plan a table it knows it does not need to read ({@code WHERE false},
+     *       {@code LIMIT 0}, empty join branch). The IO plan is then empty and the query
+     *       still returned the names and types of the columns of another tenant. The origin of
+     *       the columns, for its part, is computed BEFORE optimization.</li>
      * </ol>
      */
     void checkTablesRead(Connection c, String sql, String schema) throws SQLException {
@@ -551,18 +553,18 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         }
     }
 
-    /** Les champs du plan {@code EXPLAIN (TYPE IO, FORMAT JSON)} de Trino 483 ({@code IoPlan}). */
+    /** The fields of the {@code EXPLAIN (TYPE IO, FORMAT JSON)} plan of Trino 483 ({@code IoPlan}). */
     private static final Set<String> PLAN_FIELDS = Set.of("inputTableColumnInfos", "outputTable", "estimate");
 
     /**
-     * Lit le plan {@code EXPLAIN (TYPE IO, FORMAT JSON)} : chaque table lue doit être du schéma.
+     * Reads the {@code EXPLAIN (TYPE IO, FORMAT JSON)} plan: every table read must belong to the schema.
      *
-     * <p><strong>Échoue FERMÉ</strong> : un plan illisible, sans la liste des tables lues, d'un
-     * champ inconnu (format d'une autre version de Trino) ou dont une entrée ne nomme pas son
-     * catalogue, son schéma et sa table est REFUSÉ — on ne conclut jamais « aucune table lue » de
-     * ce qu'on n'a pas su lire. Une table de métadonnées Iceberg ({@code "t$snapshots"},
-     * {@code "t$files"}…) apparaît dans le schéma de sa table : acceptée pour une table du
-     * locataire, refusée pour une autre.</p>
+     * <p><strong>Fails CLOSED</strong>: a plan that is unreadable, without the list of tables read, with an
+     * unknown field (format of another Trino version) or with an entry that does not name its
+     * catalog, schema and table is REFUSED — we never conclude "no table read" from
+     * what we could not read. An Iceberg metadata table ({@code "t$snapshots"},
+     * {@code "t$files"}…) appears in the schema of its table: accepted for a table of the
+     * tenant, refused for another one.</p>
      */
     static void checkPlan(String planJson, String catalog, String schema) {
         JsonNode plan = readPlan(planJson);
@@ -594,19 +596,19 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         }
     }
 
-    /** L'origine d'une colonne de sortie, telle que la rend {@code DESCRIBE OUTPUT} ; vide si calculée. */
+    /** The origin of an output column, as {@code DESCRIBE OUTPUT} returns it; empty if computed. */
     record ColumnOrigin(String catalog, String schema, String table) {
     }
 
     /**
-     * Chaque colonne de sortie qui vient d'une table doit venir d'une table du schéma. Une colonne
-     * calculée ({@code SELECT 1}, {@code CAST(x AS …)}) n'a pas d'origine : acceptée. Une origine
-     * partielle est refusée.
+     * Every output column that comes from a table must come from a table of the schema. A computed
+     * column ({@code SELECT 1}, {@code CAST(x AS …)}) has no origin: accepted. A partial
+     * origin is refused.
      *
-     * <p>Limite connue : une requête dont la table voisine est éliminée par le planificateur et
-     * qui ne la projette pas telle quelle (expression, erreur de type) dit encore si une table ou
-     * une colonne d'un autre schéma EXISTE — jamais ses lignes. La fermer exige des règles d'accès
-     * Trino par locataire (utilisateur de session par schéma), hors de cet adaptateur.</p>
+     * <p>Known limit: a query whose neighbor table is eliminated by the planner and
+     * that does not project it as is (expression, type error) still tells whether a table or
+     * a column of another schema EXISTS — never its rows. Closing it requires per-tenant Trino
+     * access rules (session user per schema), outside this adapter.</p>
      */
     static void checkOutputOrigins(List<ColumnOrigin> origins, String catalog, String schema) {
         for (ColumnOrigin o : origins) {
@@ -638,7 +640,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return plan;
     }
 
-    /** Le texte non vide du champ {@code field} d'un objet JSON, sinon {@code null}. */
+    /** The non-empty text of the {@code field} field of a JSON object, otherwise {@code null}. */
     private static String text(JsonNode parent, String field) {
         JsonNode node = parent != null && parent.isObject() ? parent.get(field) : null;
         return node != null && node.isString() && !node.stringValue().isBlank() ? node.stringValue() : null;
@@ -648,7 +650,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return StandardErrorCodes.DATAWAREHOUSE_QUERY_FORBIDDEN.wrapAsException(reason);
     }
 
-    /** {@code t}, {@code <schéma>.t} ou {@code <catalogue>.<schéma>.t} — toujours CE schéma. */
+    /** {@code t}, {@code <schema>.t} or {@code <catalog>.<schema>.t} — always THIS schema. */
     String resolveTable(List<String> parts, String schema) {
         if (parts.isEmpty() || parts.size() > 3
                 || (parts.size() >= 2 && !parts.get(parts.size() - 2).equals(schema))
@@ -688,7 +690,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return DriverManager.getConnection(url, p);
     }
 
-    // ── Moteurs SQL dédiés (ADR 0100, lot 2) ───────────────────────────────────────────────────
+    // ── Dedicated SQL engines (ADR 0100, lot 2) ────────────────────────────────────────────────
 
     /**
      * A dedicated Trino or Starburst: the WHOLE engine is the tenant's, so no schema check here — the engine itself
@@ -710,8 +712,8 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
     }
 
     /**
-     * Les mots de passe candidats du compte de LECTURE interne d'un Trino dédié ({@code graal_reader}), relus à chaque
-     * requête (ADR 0113, suite 2) ; vide pour un autre moteur ou sans catalogue REST.
+     * The candidate passwords of the internal READ account of a dedicated Trino ({@code graal_reader}), re-read at
+     * every query (ADR 0113, follow-up 2); empty for another engine or without a REST catalog.
      */
     Mono<List<String>> lakeReaders(Tenant tenant, DataWarehouse dataWarehouse) {
         graal.systems.system.adapter.EngineWriterCredentialsAdapter creds = this.writerCredentials == null ? null
@@ -723,12 +725,12 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
     }
 
     /**
-     * Une LECTURE sur un moteur dédié. Sur un Trino dédié dont le catalogue {@code iceberg} est servi par graal, le compte de
-     * l'utilisateur ({@code graal_ro}) n'a pas ce catalogue (revue du 2026-11-07) : graal-api lit le lac sous son compte
-     * interne {@code graal_reader} (SELECT seul sur {@code t_<locataire>}, mot de passe dérivé de la génération courante,
-     * jamais remis à personne ; {@link #withCandidates} sur un refus d'authentification). Les appelants ont vérifié
-     * {@code /catalog/read} de l'utilisateur AVANT d'arriver ici (éditeur : {@code queryDataWarehouse} ; jobs :
-     * {@code prepare}). Sans compte de lecture (pas de catalogue REST) ou autre moteur : le compte habituel.
+     * A READ on a dedicated engine. On a dedicated Trino whose {@code iceberg} catalog is served by graal, the
+     * user's account ({@code graal_ro}) does not have that catalog (review of 2026-11-07): graal-api reads the lake
+     * under its internal account {@code graal_reader} (SELECT only on {@code t_<tenant>}, password derived from the
+     * current generation, never handed to anyone; {@link #withCandidates} on an authentication refusal). Callers
+     * checked the user's {@code /catalog/read} BEFORE getting here (editor: {@code queryDataWarehouse}; jobs:
+     * {@code prepare}). Without a read account (no REST catalog) or another engine: the usual account.
      */
     private <T> T onLake(DataWarehouse dataWarehouse, Secret password, int timeout, List<String> readers, OnConnection<T> work)
             throws SQLException {
@@ -747,11 +749,11 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
     }
 
     /**
-     * L'échec d'une requête sur un moteur dédié (2026-10-30, ADR 0100) : si le moteur DÉMARRE — son erreur le dit
-     * ({@code SERVER_STARTING_UP}, {@code NO_NODES_AVAILABLE}) ou {@code /v1/info} répond {@code "starting":true} —,
-     * 503 {@code DATAWAREHOUSE_STARTING} avec {@code Retry-After}, au lieu d'un 400 {@code DATAWAREHOUSE_QUERY_FAILED}
-     * qui fait croire à une requête fausse. Sinon, l'échec ordinaire. La sonde ne part qu'APRÈS un échec, et
-     * n'emporte aucun identifiant ({@code /v1/info} est public dans Trino).
+     * The failure of a query on a dedicated engine (2026-10-30, ADR 0100): if the engine is STARTING — its error
+     * says so ({@code SERVER_STARTING_UP}, {@code NO_NODES_AVAILABLE}) or {@code /v1/info} answers {@code
+     * "starting":true} —, 503 {@code DATAWAREHOUSE_STARTING} with {@code Retry-After}, instead of a 400 {@code
+     * DATAWAREHOUSE_QUERY_FAILED} that suggests a wrong query. Otherwise, the ordinary failure. The probe is only
+     * sent AFTER a failure, and carries no credentials ({@code /v1/info} is public in Trino).
      */
     RuntimeException dedicatedFailure(DataWarehouse dataWarehouse, SQLException e) {
         if (TrinoStartup.isStartupError(e) || engineStartingNow(dataWarehouse)) {
@@ -772,10 +774,10 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
     }
 
     /**
-     * {@code /v1/info} du coordinateur dit-il {@code "starting":true} ? Même hôte que le JDBC (politique de destination
-     * des entrepôts gérés : {@code dw-<sig40 de CET id>.<namespace>.svc}), même certificat épinglé. Faux quand on ne
-     * sait pas (pas de certificat, hôte refusé, coordinateur muet) : on ne masque pas l'état lu sur le cluster.
-     * BLOQUANT.
+     * Does the coordinator's {@code /v1/info} say {@code "starting":true}? Same host as the JDBC (destination policy
+     * of managed warehouses: {@code dw-<sig40 of THIS id>.<namespace>.svc}), same pinned certificate. False when we
+     * do not know (no certificate, host refused, silent coordinator): the state read on the cluster is not masked.
+     * BLOCKING.
      */
     boolean engineStartingNow(DataWarehouse dataWarehouse) {
         if (!(dataWarehouse.getOptions() instanceof ManagedDataWarehouseOptions options) || StringUtils.isBlank(options.getTlsCertificate())) {
@@ -795,7 +797,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return dedicatedConnection(dataWarehouse, null, password, timeoutSeconds);
     }
 
-    /** {@code user} : un autre compte que celui de l'entrepôt (le compte d'écriture du moteur), sinon {@code null}. */
+    /** {@code user}: another account than the warehouse's (the engine's write account), otherwise {@code null}. */
     Connection dedicatedConnection(DataWarehouse dataWarehouse, String user, Secret password, int timeoutSeconds) throws SQLException {
         ManagedDataWarehouseOptions options = (ManagedDataWarehouseOptions) dataWarehouse.getOptions();
         String host;
@@ -845,7 +847,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return DriverManager.getConnection(url, p);
     }
 
-    // ── Moteurs externes ───────────────────────────────────────────────────────────────────────
+    // ── External engines ───────────────────────────────────────────────────────────────────────
 
     private DataWarehouseQueryResult queryExternal(DataWarehouse dataWarehouse, Secret password, SqlStatement statement, int page, int size) {
         String feature = missingFeature(dataWarehouse);
@@ -858,8 +860,8 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
                 : new String(Base64.getDecoder().decode(password.getData()), StandardCharsets.UTF_8);
         try (Connection c = ExternalJdbc.connect(dataWarehouse.getId(), options, dataWarehouse.getUsername(), secret, policyFor(dataWarehouse),
                 pinnedCertificate(dataWarehouse))) {
-            // Lecture seule, dans une transaction annulée : pgjdbc n'applique `readOnly` qu'hors
-            // auto-commit (`readOnlyMode=transaction`, son défaut).
+            // Read-only, in a rolled-back transaction: pgjdbc only applies `readOnly` outside
+            // auto-commit (`readOnlyMode=transaction`, its default).
             c.setAutoCommit(false);
             c.setReadOnly(true);
             try {
@@ -882,13 +884,14 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         java.sql.DatabaseMetaData md = c.getMetaData();
         String pattern = like == null ? "%" : like;
         if (md.storesUpperCaseIdentifiers()) {
-            // 2026-10-27 : DB2, Snowflake et Oracle rangent les identifiants non quotés en MAJUSCULES — le
-            // schéma « public » déclaré en minuscules est PUBLIC dans le catalogue, comme pour SHOW COLUMNS.
+            // 2026-10-27: DB2, Snowflake and Oracle store unquoted identifiers in UPPERCASE — the
+            // "public" schema declared in lowercase is PUBLIC in the catalog, as for SHOW COLUMNS.
             schema = schema == null ? null : schema.toUpperCase(java.util.Locale.ROOT);
             pattern = pattern.toUpperCase(java.util.Locale.ROOT);
         }
-        // Sans schéma déclaré (une base PostgreSQL gérée : raw, staging, marts), le nom seul est ambigu : la
-        // 2e colonne « Schema » dit d'où vient la table (colonne 0 inchangée, SHOW TABLES reste compatible).
+        // Without a declared schema (a managed PostgreSQL database: raw, staging, marts), the name alone is ambiguous:
+        // the
+        // 2nd column "Schema" says where the table comes from (column 0 unchanged, SHOW TABLES stays compatible).
         boolean withSchema = schema == null;
         try (ResultSet rs = md.getTables(c.getCatalog(), schema, pattern, new String[]{"TABLE", "VIEW"})) {
             while (rs.next()) {
@@ -909,8 +912,8 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         String schema = table.size() >= 2 ? table.get(table.size() - 2)
                 : options instanceof ExternalDataWarehouseOptions e ? StringUtils.trimToNull(e.getSchema()) : null;
         List<List<Object>> rows = new ArrayList<>();
-        // Lot L07 : Oracle range les identifiants non quotés en MAJUSCULES (DatabaseMetaData le dit) ;
-        // `SHOW COLUMNS FROM items` doit y trouver ITEMS, comme le SQL de l'utilisateur le ferait.
+        // Lot L07: Oracle stores unquoted identifiers in UPPERCASE (DatabaseMetaData says so);
+        // `SHOW COLUMNS FROM items` must find ITEMS there, as the user's SQL would.
         java.sql.DatabaseMetaData md = c.getMetaData();
         String name = table.get(table.size() - 1);
         if (md.storesUpperCaseIdentifiers()) {
@@ -929,23 +932,23 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
                 new DataWarehouseQueryResult.Column("Comment", "varchar")), rows, page, size, start);
     }
 
-    // ── Pagination et valeurs ──────────────────────────────────────────────────────────────────
+    // ── Pagination and values ──────────────────────────────────────────────────────────────────
 
     /**
-     * Exécute et rend la page {@code page} de {@code size} lignes. Le moteur n'est jamais laissé
-     * produire plus que nécessaire : {@code setMaxRows} borne à la page demandée plus une ligne (qui
-     * dit s'il en reste), et fermer l'instruction annule la requête côté moteur.
+     * Executes and returns page {@code page} of {@code size} rows. The engine is never left to
+     * produce more than necessary: {@code setMaxRows} bounds it to the requested page plus one row (which
+     * says whether any remain), and closing the statement cancels the query on the engine side.
      */
     DataWarehouseQueryResult page(Connection c, String sql, int page, int size, long start) throws SQLException {
         return page(c, sql, page, size, start, MAX_CELL_CHARS, MAX_PAGE_CHARS);
     }
 
     /**
-     * Plafonds de taille d'une page de résultat (dette 44, 2026-10-02) : {@code max-rows} bornait les
-     * lignes, rien ne bornait une cellule ({@code varchar} de plusieurs Mo, {@code varbinary} en
-     * base64) ni la page entière, tenue en mémoire par graal-api puis par la console. Une cellule
-     * au-delà est coupée (suivie de « … »), une page au-delà s'arrête à la ligne précédente ; dans les
-     * deux cas {@code truncated} est vrai.
+     * Size caps of a result page (debt 44, 2026-10-02): {@code max-rows} bounded the
+     * rows, nothing bounded a cell ({@code varchar} of several MB, {@code varbinary} in
+     * base64) or the whole page, held in memory by graal-api then by the console. A cell
+     * beyond the cap is cut (followed by "…"), a page beyond it stops at the previous row; in
+     * both cases {@code truncated} is true.
      */
     static final int MAX_CELL_CHARS = 64 * 1024;
     static final long MAX_PAGE_CHARS = 8L * 1024 * 1024;
@@ -988,7 +991,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
                         row.add(v);
                     }
                     if (chars > maxPage && !result.getRows().isEmpty()) {
-                        // La page déborde : on s'arrête à la ligne précédente et on le dit.
+                        // The page overflows: we stop at the previous row and say so.
                         result.setTruncated(true);
                         break;
                     }
@@ -1015,7 +1018,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return result;
     }
 
-    /** Une valeur JSON sûre : nombres et booléens tels quels, dates en ISO, octets en base64. */
+    /** A JSON-safe value: numbers and booleans as is, dates in ISO, bytes in base64. */
     static Object value(Object v) {
         if (v == null || v instanceof String || v instanceof Boolean || v instanceof Integer || v instanceof Long
                 || v instanceof Short || v instanceof Byte || v instanceof java.math.BigInteger) {
@@ -1069,7 +1072,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return String.valueOf(v);
     }
 
-    // ── Erreurs ────────────────────────────────────────────────────────────────────────────────
+    // ── Errors ────────────────────────────────────────────────────────────────────────────────
 
     private RuntimeException failure(DataWarehouse dataWarehouse, SQLException e) {
         return failure(dataWarehouse, e, null);
@@ -1079,10 +1082,10 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
             "(?i)\\b(schema|catalog|table|view)\\s+'([^']+)'");
 
     /**
-     * L'erreur du moteur nomme-t-elle un catalogue ou un schéma HORS de l'entrepôt ? Trino échoue sur
-     * l'{@code EXPLAIN} AVANT le contrôle du plan quand l'objet n'existe pas, et son message
-     * (« Schema 't_autre' does not exist ») disait alors si un locataire existe (dette 43, mesuré par
-     * l'e2e live le 2026-10-02). Un tel message devient le refus UNIFORME, qu'il existe ou non.
+     * Does the engine's error name a catalog or a schema OUTSIDE the warehouse? Trino fails on
+     * the {@code EXPLAIN} BEFORE the plan check when the object does not exist, and its message
+     * ("Schema 't_other' does not exist") then said whether a tenant exists (debt 43, measured by
+     * the live e2e on 2026-10-02). Such a message becomes the UNIFORM refusal, whether it exists or not.
      */
     static boolean namesOutside(String message, String catalog, String schema) {
         if (message == null || schema == null) {
@@ -1148,7 +1151,7 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return StandardErrorCodes.DATAWAREHOUSE_UNAVAILABLE.wrapAsException(dataWarehouse.getId(), cleanMessage(e));
     }
 
-    /** Le message du moteur, sans pile, borné : c'est ce que l'utilisateur doit lire pour corriger. */
+    /** The engine's message, without a stack trace, bounded: it is what the user must read to fix the query. */
     static String cleanMessage(SQLException e) {
         String m = StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName());
         m = m.replaceFirst("^Query failed \\([^)]*\\):\\s*", "");

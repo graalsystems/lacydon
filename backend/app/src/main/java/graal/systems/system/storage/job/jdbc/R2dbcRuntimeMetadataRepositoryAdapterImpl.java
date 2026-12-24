@@ -64,7 +64,7 @@ public class R2dbcRuntimeMetadataRepositoryAdapterImpl implements RuntimeMetadat
         runtime.setLabels(
                 JsonUtils.parseJson(getObjectMapper(), row.get("labels", String.class), new TypeReference<>() {
                 }));
-        // ADR 0097 (2026-10-27) : runtime construit par un locataire.
+        // ADR 0097 (2026-10-27): runtime built by a tenant.
         runtime.setTenantId(row.get("tenant_id", String.class));
         runtime.setProjectId(row.get("project_id", String.class));
         runtime.setBase(row.get("base", String.class));
@@ -132,10 +132,10 @@ public class R2dbcRuntimeMetadataRepositoryAdapterImpl implements RuntimeMetadat
                         }), String.class))
                 .bind("updated", runtime.getUpdated())
                 .bind("id", runtime.getId())
-                // ADR 0097 : un runtime ne s'écrit que dans SON périmètre (catalogue ou locataire propriétaire).
+                // ADR 0097: a runtime is only written within ITS scope (catalog or owner tenant).
                 .bind("owner", runtime.getTenantId() == null ? "" : runtime.getTenantId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(runtime, () -> StandardErrorCodes.RUNTIME_NOT_FOUND.getError(runtime.getId())));
     }
 
@@ -158,7 +158,7 @@ public class R2dbcRuntimeMetadataRepositoryAdapterImpl implements RuntimeMetadat
                 .bind("updated", runtimeVersion.getUpdated())
                 .bind("id", runtimeVersion.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(runtimeVersion, () -> StandardErrorCodes.RUNTIMEVERSION_NOT_FOUND.getError(runtimeVersion.getId())));
     }
 
@@ -166,8 +166,8 @@ public class R2dbcRuntimeMetadataRepositoryAdapterImpl implements RuntimeMetadat
     public Mono<RuntimeVersion> createVersionForRuntime(Tenant tenant, String runtimeId,
             RuntimeVersion runtimeVersion) {
         return this.databaseClient
-                // Avant (audit du 2026-10-02) : « insert into runtime », sans schéma, la table du RUNTIME —
-                // ni runtime_id ni enabled (NOT NULL de runtime_version) : toute création de version échouait.
+                // Before (audit of 2026-10-02): "insert into runtime", without schema, the RUNTIME table —
+                // neither runtime_id nor enabled (NOT NULL of runtime_version): every version creation failed.
                 .sql("""
                         insert into s_system.runtime_version (
                             id,
@@ -247,10 +247,10 @@ public class R2dbcRuntimeMetadataRepositoryAdapterImpl implements RuntimeMetadat
                         )
                         """)
                 .bind("id", runtime.getId())
-                // Ces trois colonnes étaient lues sans jamais être écrites : un runtime créé par l'API
-                // perdait son script, son Dockerfile et son job (trouvé le 2026-10-02 en faisant enfin
-                // tourner R2dbcRuntimeMetadataRepositoryAdapterImplIntegrationTests). Pas de tenant_id :
-                // la colonne est retirée (job-updates-0.2), un runtime est global.
+                // These three columns were read without ever being written: a runtime created through the API
+                // lost its script, its Dockerfile and its job (found on 2026-10-02 by finally
+                // running R2dbcRuntimeMetadataRepositoryAdapterImplIntegrationTests). No tenant_id:
+                // the column is removed (job-updates-0.2), a runtime is global.
                 .bind("job_id", fromOrEmpty(runtime.getJobId(), String.class))
                 .bind("script", fromOrEmpty(runtime.getScript(), String.class))
                 .bind("dockerfile", fromOrEmpty(runtime.getDockerfile(), String.class))
@@ -277,12 +277,12 @@ public class R2dbcRuntimeMetadataRepositoryAdapterImpl implements RuntimeMetadat
     @Override
     public Mono<Void> deleteRuntimeById(Tenant tenant, String id) {
         return this.databaseClient
-                // ADR 0097 : le catalogue, ou un runtime de CE locataire — jamais celui d'un autre.
+                // ADR 0097: the catalog, or a runtime of THIS tenant — never that of another.
                 .sql("delete from s_system.runtime where id = :id and (tenant_id is null or tenant_id = :tenant_id)")
                 .bind("id", id)
                 .bind("tenant_id", tenant.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.RUNTIME_NOT_FOUND.getError(id)));
     }
 
@@ -293,15 +293,15 @@ public class R2dbcRuntimeMetadataRepositoryAdapterImpl implements RuntimeMetadat
                 .bind("id", versionId)
                 .bind("runtime_id", runtimeId)
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.RUNTIMEVERSION_NOT_FOUND.getError(versionId)));
     }
 
     @Override
     public Mono<Void> deleteVersionByRuntimeId(Tenant tenant, String runtimeId) {
         return this.databaseClient
-                // Avant : « where id = :id » avec seul runtime_id lié — erreur de liaison, 500 APRÈS la
-                // suppression du runtime (RuntimeManager), versions orphelines.
+                // Before: "where id = :id" with only runtime_id bound — binding error, 500 AFTER the
+                // runtime was deleted (RuntimeManager), orphaned versions.
                 .sql("delete from s_system.runtime_version where runtime_id = :runtime_id")
                 .bind("runtime_id", runtimeId)
                 .then();
@@ -394,7 +394,7 @@ public class R2dbcRuntimeMetadataRepositoryAdapterImpl implements RuntimeMetadat
     @Transactional(readOnly = true)
     @Override
     public Flux<Runtime> findRuntimes(Tenant tenant) {
-        // ADR 0097 : le catalogue de la plateforme (tenant_id nul) et les runtimes de CE locataire.
+        // ADR 0097: the platform catalog (null tenant_id) and the runtimes of THIS tenant.
         String sql = "select * from s_system.runtime where tenant_id is null or tenant_id = :tenant_id";
         return this.databaseClient
                 .sql(sql)

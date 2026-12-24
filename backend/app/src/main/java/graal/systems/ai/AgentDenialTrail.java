@@ -12,12 +12,13 @@ package graal.systems.ai;
 import reactor.core.publisher.Mono;
 
 /**
- * Le refus qu'une politique d'agent oppose PENDANT le traitement d'une requête (garde-fous de calcul, au lancement
- * d'un run), que le filtre des agents ({@code AgentPolicyWebFilter}) lit à la fin pour écrire la ligne du fil des
- * appels avec le BON code ({@code denied}, {@code AGENT_*}) plutôt qu'un {@code allowed} suivi d'un 403.
+ * The refusal that an agent policy raises WHILE a request is being processed (compute guardrails, when a run
+ * is launched), which the agent filter ({@code AgentPolicyWebFilter}) reads at the end to write the line of the
+ * call feed with the RIGHT code ({@code denied}, {@code AGENT_*}) rather than an {@code allowed} followed by a
+ * 403.
  *
- * <p>Une instance par requête, posée dans le contexte Reactor par le filtre ({@link #KEY}). Hors d'une requête
- * HTTP, {@link #note} ne fait rien.</p>
+ * <p>One instance per request, placed in the Reactor context by the filter ({@link #KEY}). Outside an HTTP
+ * request, {@link #note} does nothing.</p>
  */
 public final class AgentDenialTrail {
 
@@ -28,7 +29,7 @@ public final class AgentDenialTrail {
 
     private volatile Denial denial;
 
-    /** Le premier refus de la requête, ou {@code null}. */
+    /** The first refusal of the request, or {@code null}. */
     public Denial denial() {
         return this.denial;
     }

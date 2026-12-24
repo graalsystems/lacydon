@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Les scopes de lecture d'un résultat de recherche (ADR 0043) : ceux des routes de son type. */
+/** The read scopes of a search result (ADR 0043): those of the routes of its type. */
 class SearchManagerTest {
 
     private static SearchHit hit(String type, String projectId, String layerId) {
@@ -25,7 +25,7 @@ class SearchManagerTest {
     }
 
     @Test
-    @DisplayName("chaque type se lit par les scopes de sa route ; un type inconnu n'a aucun scope")
+    @DisplayName("each type is read through the scopes of its route; an unknown type has no scope")
     void readScopesFollowTheRoutes() {
         assertThat(SearchManager.readScopes(hit(SearchHit.PROJECT, null, null)))
                 .containsExactly(Scope.of(CommonActions.PROJECT, "id-1", CommonActions.PROJECT_READ));
@@ -41,13 +41,13 @@ class SearchManagerTest {
                 Scope.of(CommonActions.ENDPOINT, "id-1", CommonActions.ENDPOINT_READ));
         assertThat(SearchManager.readScopes(hit(SearchHit.TABLE, null, "cat")))
                 .containsExactly(Scope.of(CommonActions.CATALOG, "cat", CommonActions.CATALOG_READ));
-        assertThat(SearchManager.readScopes(hit(SearchHit.TABLE, null, null))).as("table sans catalogue : personne").isEmpty();
+        assertThat(SearchManager.readScopes(hit(SearchHit.TABLE, null, null))).as("table without a catalog: nobody").isEmpty();
         assertThat(SearchManager.readScopes(hit("secret", null, null))).isEmpty();
         assertThat(SearchManager.readScopes(hit("user", null, null))).isEmpty();
     }
 
     @Test
-    @DisplayName("aucun type sensible dans la liste des types cherchés")
+    @DisplayName("no sensitive type in the list of searched types")
     void noSensitiveType() {
         assertThat(SearchHit.TYPES).doesNotContain("secret", "identity", "user", "application", "identity-provider");
     }

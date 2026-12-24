@@ -21,9 +21,9 @@ import java.util.function.Function;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * {@code s_system.job_schedule} (R2.3, ADR 0018). La réservation des échéances dues est la seule
- * opération qui compte : {@code FOR UPDATE SKIP LOCKED} dans une transaction, pour qu'aucune
- * échéance ne soit déclenchée deux fois, même avec plusieurs répliques de graal-api.
+ * {@code s_system.job_schedule} (R2.3, ADR 0018). Reserving the due occurrences is the only
+ * operation that counts: {@code FOR UPDATE SKIP LOCKED} in a transaction, so that no
+ * occurrence is triggered twice, even with several graal-api replicas.
  */
 @Service
 public class R2dbcJobScheduleRepositoryAdapterImpl implements JobScheduleRepositoryAdapter {
@@ -46,9 +46,9 @@ public class R2dbcJobScheduleRepositoryAdapterImpl implements JobScheduleReposit
     }
 
     /**
-     * Un {@code Instant} lié TEL QUEL part sans fuseau, et PostgreSQL l'interprète dans celui de la
-     * SESSION : une échéance revenait décalée de 2 h (mesuré le 2026-09-30, fuseau Europe/Paris).
-     * Un {@code OffsetDateTime} en UTC porte son décalage : l'aller-retour est exact.
+     * An {@code Instant} bound AS IS goes out without a time zone, and PostgreSQL interprets it in that of the
+     * SESSION: an occurrence came back shifted by 2 h (measured on 2026-09-30, Europe/Paris time zone).
+     * A UTC {@code OffsetDateTime} carries its offset: the round trip is exact.
      */
     private static OffsetDateTime utc(Instant instant) {
         return instant.atOffset(ZoneOffset.UTC);
@@ -101,8 +101,8 @@ public class R2dbcJobScheduleRepositoryAdapterImpl implements JobScheduleReposit
                 .bind("limit", limit)
                 .map((row, meta) -> map(row))
                 .all()
-                // collectList AVANT d'écrire : on ne mélange pas la lecture du curseur et les UPDATE
-                // sur la même connexion de la transaction.
+                // collectList BEFORE writing: we do not mix reading the cursor and the UPDATEs
+                // on the same connection of the transaction.
                 .collectList()
                 .flatMapMany(Flux::fromIterable)
                 .concatMap(due -> next.apply(due)

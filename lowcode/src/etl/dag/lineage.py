@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Plan de lignage OpenLineage d'un DAG, calculé STATIQUEMENT par le moteur (lot L07, §8).
+"""OpenLineage lineage plan of a DAG, computed STATICALLY by the engine (lot L07, §8).
 
-Pour chaque tâche : ses entrées (ids des tâches amont), son jeu de données s'il s'agit d'une
-lecture ou d'une écriture (nommage OpenLineage), et ses RÈGLES de dépendance de colonnes :
+For each task: its inputs (ids of the upstream tasks), its dataset if it is a
+read or a write (OpenLineage naming), and its column dependency RULES:
 
-- `map` : `{colonne produite: [[indice de l'entrée, colonne lue], …]}` (renommage, colonne
-  calculée, agrégation, pivot, dépivot, fenêtre, texte, date) ;
-- `mode` : `same` (défaut : une colonne vient de la colonne de même nom dans chaque entrée qui
-  l'a), `join` (idem, et `x_x`/`x_y` viennent de `x` à gauche/à droite, suffixes de pandas),
-  `none` (aucune colonne amont : prédiction d'un modèle).
+- `map`: `{produced column: [[input index, column read], …]}` (rename, computed
+  column, aggregation, pivot, unpivot, window, text, date);
+- `mode`: `same` (default: a column comes from the column of the same name in each input that
+  has it), `join` (likewise, and `x_x`/`x_y` come from `x` on the left/on the right, pandas suffixes),
+  `none` (no upstream column: prediction of a model).
 
-Le plan est émis comme LITTÉRAL (`py_literal`) dans `gr.start(...)` ; le code généré observe à
-l'exécution les colonnes réelles après chaque tâche (`gr.observe`) et le module d'exécution résout
-la chaîne colonne par colonne jusqu'aux jeux d'entrée. Le lignage colonne est donc juste même sans
-`structure` déclarée.
+The plan is emitted as a LITERAL (`py_literal`) in `gr.start(...)`; the generated code observes at
+run time the actual columns after each task (`gr.observe`) and the runtime module resolves
+the chain column by column up to the input datasets. Column lineage is therefore correct even without
+a declared `structure`.
 """
 
 from typing import Dict, List, Optional
@@ -52,7 +52,7 @@ def _unique(pairs: List[list]) -> List[list]:
 
 
 def dataset(params) -> Optional[dict]:
-    """Le jeu de données OpenLineage d'une lecture ou d'une écriture (spec « naming »)."""
+    """The OpenLineage dataset of a read or a write ("naming" spec)."""
     kind = params.type
     if kind == ObjectType.MODEL:
         return None
@@ -69,12 +69,12 @@ def dataset(params) -> Optional[dict]:
         }
     if kind == ObjectType.ICEBERG:
         options = params.connector.options
-        # L'hôte du catalogue n'est connu qu'au run (fichier de graal-api) : résolu par le module.
+        # The catalog host is only known at run time (graal-api file): resolved by the module.
         return {"iceberg": {"namespace": options.namespace, "table": options.table}}
     if kind in DATASTORE_TYPES:
-        # ADR 0120 : le moteur ne connaît que l'id de la connexion. L'espace de noms
-        # `<moteur>://<hôte>:<port>` est résolu au run par le module d'exécution, depuis les
-        # variables de la liaison (`<PRÉFIXE>_HOST`/`_PORT`) ; à défaut `<moteur>://connection-<id>`.
+        # ADR 0120: the engine only knows the id of the connection. The namespace
+        # `<engine>://<host>:<port>` is resolved at run time by the runtime module, from the
+        # binding variables (`<PREFIX>_HOST`/`_PORT`); failing that, `<engine>://connection-<id>`.
         return params.lineage_dataset()
     if kind == ObjectType.CDC:
         options = params.connector.options
@@ -119,7 +119,7 @@ def _rules(task) -> Dict:
         return {"map": {params.output or params.column: [[0, params.column]]}}
     if isinstance(task, DatePartTask):
         return {"map": {params.output: [[0, params.column]]}}
-    # Lot « fonctions » (2026-10-27) : le dédoublonnage garde les colonnes (`same`).
+    # "Functions" lot (2026-10-27): deduplication keeps the columns (`same`).
     if isinstance(task, (RegexTask, DateParseTask)):
         return {"map": {params.output or params.column: [[0, params.column]]}}
     if isinstance(task, BinTask):
@@ -132,13 +132,13 @@ def _rules(task) -> Dict:
 
 
 def plan(dag) -> List[dict]:
-    """Une entrée par tâche, dans l'ordre du DAG : `{id, type, inputs, dataset?, map?, mode?}`."""
+    """One entry per task, in DAG order: `{id, type, inputs, dataset?, map?, mode?}`."""
     entries = []
     for task in dag.tasks:
         entry = {"id": task.id, "type": task.type.value}
         inputs = list(getattr(task, "dependency", None) or [])
         if isinstance(task, PredictModelTask):
-            inputs = inputs[1:]  # la première entrée est le modèle
+            inputs = inputs[1:]  # the first input is the model
         entry["inputs"] = inputs
         if isinstance(task, (ReadTask, WriteTask)):
             found = dataset(task.params)

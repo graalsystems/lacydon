@@ -27,7 +27,7 @@ class PlatformAdminHintTest {
     }
 
     @Test
-    @DisplayName("isCandidate : role pose par le mappeur, ancien suffixe (admin) ; sinon non")
+    @DisplayName("isCandidate: role set by the mapper, old suffix (admin); otherwise no")
     void candidateRecognition() {
         assertThat(PlatformAdminHint.isCandidate(
                 jwt(Map.of("realm_access", Map.of("roles", List.of("x", SharedConstants.ADMIN_IDP_ROLE)))))).isTrue();
@@ -39,10 +39,10 @@ class PlatformAdminHintTest {
     }
 
     @Test
-    @DisplayName("Un indice (role ou nom) ne donne aucun droit : il ne fait que declencher l'echange du broker")
+    @DisplayName("A hint (role or name) gives no permission: it only triggers the broker exchange")
     void hintGrantsNothingByItself() {
-        // Un utilisateur du locataire qui met « (admin) » dans son nom devient candidat, rien de plus :
-        // l'admin n'est accorde que si l'echange broker rend un jeton emis par /realms/admin.
+        // A tenant user who puts "(admin)" in their name becomes a candidate, nothing more:
+        // admin is only granted if the broker exchange returns a token issued by /realms/admin.
         assertThat(PlatformAdminHint.isCandidate(jwt(Map.of("name", "x (admin)")))).isTrue();
     }
 

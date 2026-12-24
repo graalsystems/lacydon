@@ -41,20 +41,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * ADR 0114, lot K1 : le script des deux conteneurs Kerberos du run ({@code kerberos-ticket.sh}), EXTRAIT du Job rendu
- * par {@code job.yaml.ftl}, joué par {@code /bin/sh} avec l'environnement que le pod recevrait (le {@code secretKeyRef}
- * remplacé par la keytab) et de FAUX {@code kinit}/{@code klist} en tête du {@code PATH} : le faux {@code kinit} écrit
- * un « cache » qui porte ses heures de début et de fin (durée {@code FAKE_LIFE}), ou échoue avec le message de MIT
- * 1.21.3 relevé le 2026-11-22 ({@code FAKE_ERROR}) ; le faux {@code klist} imprime la ligne du TGT comme MIT. Le vrai
- * MIT (busybox, {@code date -D}) est joué sur k3d par {@code ManagedKdcK3dLiveTest}.
+ * ADR 0114, lot K1: the script of the run's two Kerberos containers ({@code kerberos-ticket.sh}), EXTRACTED from the
+ * Job rendered by {@code job.yaml.ftl}, run by {@code /bin/sh} with the environment the pod would receive (the
+ * {@code secretKeyRef} replaced by the keytab) and FAKE {@code kinit}/{@code klist} first in the {@code PATH}: the fake
+ * {@code kinit} writes a "cache" carrying its start and end times (lifetime {@code FAKE_LIFE}), or fails with the
+ * MIT 1.21.3 message recorded on 2026-11-22 ({@code FAKE_ERROR}); the fake {@code klist} prints the TGT line like MIT.
+ * The real MIT (busybox, {@code date -D}) is exercised on k3d by {@code ManagedKdcK3dLiveTest}.
  *
- * <p>Environnement VIDÉ, entrée sur /dev/null, sortie dans un fichier : en CI (eclipse-temurin), un script qui hérite de
- * l'environnement de la JVM attendait jusqu'au délai (mémoire du banc KDC, #732).</p>
+ * <p>EMPTIED environment, input on /dev/null, output to a file: in CI (eclipse-temurin), a script inheriting the
+ * JVM's environment waited until the timeout (memory of the KDC test bench, #732).</p>
  */
 class KerberosTicketScriptTest {
 
     private static final Path SH = Path.of("/bin/sh");
-    private static final String KEYTAB = Base64.getEncoder().encodeToString("keytab-de-test".getBytes(StandardCharsets.US_ASCII));
+    private static final String KEYTAB = Base64.getEncoder().encodeToString("test-keytab".getBytes(StandardCharsets.US_ASCII));
 
     @TempDir
     Path dir;
@@ -66,11 +66,11 @@ class KerberosTicketScriptTest {
     private List<String> command;
     private Map<String, String> initEnv;
     private Map<String, String> renewEnv;
-    /** ADR 0114, lot K2 (PR 3) : le même Job rendu pour une identité `password`. */
+    /** ADR 0114, lot K2 (PR 3): the same Job rendered for a `password` identity. */
     private List<String> passwordCommand;
     private Map<String, String> passwordInitEnv;
     private Map<String, String> passwordRenewEnv;
-    /** Le mot de passe (espaces, dollar, guillemet : le script n'y touche pas) et son base64, valeur de GRAAL_KRB5_PASSWORD. */
+    /** The password (spaces, dollar, quote: the script leaves them alone) and its base64, the value of GRAAL_KRB5_PASSWORD. */
     static final String PASSWORD = "S3cr3t pa$$ \"word\"";
     static final String PASSWORD_B64 = Base64.getEncoder().encodeToString(PASSWORD.getBytes(StandardCharsets.UTF_8));
 
@@ -83,7 +83,7 @@ class KerberosTicketScriptTest {
         this.keytab = Files.createDirectories(this.dir.resolve("krb5-keytab"));
         this.termination = this.dir.resolve("termination-log");
         this.calls = this.dir.resolve("kinit.calls");
-        // Le faux kinit : `-c FILE:<cache>` reçu, un appel noté, puis le cache « début fin » ou le message d'échec.
+        // The fake kinit: `-c FILE:<cache>` received, a call noted, then the "start end" cache or the failure message.
         fake("kinit", """
                 #!/bin/sh
                 echo call >> "$FAKE_CALLS"
@@ -91,7 +91,7 @@ class KerberosTicketScriptTest {
                 cache=""
                 usekt=0
                 while [ "$#" -gt 0 ]; do case "$1" in -c) cache="${2#FILE:}"; shift 2 ;; -k) usekt=1; shift ;; --) shift; break ;; *) shift ;; esac; done
-                # Identité `password` (lot K2) : le mot de passe arrive sur l'ENTRÉE, une ligne, jamais en argument.
+                # `password` identity (lot K2): the password arrives on STDIN, one line, never as an argument.
                 if [ "$usekt" = 0 ]; then
                   IFS= read -r pw || [ -n "$pw" ] || { echo "kinit: Pre-authentication failed: Cannot read password while getting initial credentials" >&2; exit 1; }
                   [ -z "${FAKE_SEEN:-}" ] || printf '%s' "$pw" > "$FAKE_SEEN"
@@ -99,18 +99,18 @@ class KerberosTicketScriptTest {
                 fi
                 if [ -n "${FAKE_FAIL_AFTER:-}" ] && [ "$(wc -l < "$FAKE_CALLS")" -gt "$FAKE_FAIL_AFTER" ]; then FAKE_ERROR="${FAKE_ERROR:-kinit: Cannot contact any KDC for realm 'ACME.GRAAL' while getting initial credentials}"; fi
                 if [ -n "${FAKE_ERROR:-}" ]; then echo "$FAKE_ERROR" >&2; exit 1; fi
-                [ "$1" = "run/projet@ACME.GRAAL" ] || { echo "kinit: mauvais principal $1" >&2; exit 1; }
+                [ "$1" = "run/project@ACME.GRAAL" ] || { echo "kinit: wrong principal $1" >&2; exit 1; }
                 now=$(($(date +%s) - ${FAKE_PAST:-0})); echo "$now $((now + ${FAKE_LIFE:-36000}))" > "$cache"
                 """);
         fake("klist", """
                 #!/bin/sh
-                [ -z "${FAKE_KLIST_FAIL:-}" ] || { echo "klist: format inconnu" >&2; exit 1; }
+                [ -z "${FAKE_KLIST_FAIL:-}" ] || { echo "klist: format unknown" >&2; exit 1; }
                 cache=""
                 while [ "$#" -gt 0 ]; do case "$1" in -c) cache="${2#FILE:}"; shift 2 ;; *) shift ;; esac; done
                 [ -s "$cache" ] || { echo "klist: No credentials cache found" >&2; exit 1; }
                 read s e < "$cache"
                 echo "Ticket cache: FILE:$cache"
-                echo "Default principal: run/projet@ACME.GRAAL"
+                echo "Default principal: run/project@ACME.GRAAL"
                 echo ""
                 echo "Valid starting     Expires            Service principal"
                 echo "$(date -d "@$s" '+%m/%d/%y %H:%M:%S')  $(date -d "@$e" '+%m/%d/%y %H:%M:%S')  krbtgt/ACME.GRAAL@ACME.GRAAL"
@@ -127,7 +127,7 @@ class KerberosTicketScriptTest {
         this.passwordCommand = (List<String>) passwordInits.stream().filter(c -> "kinit".equals(c.get("name"))).findFirst().orElseThrow().get("command");
     }
 
-    /** Les init-containers du Job rendu par job.yaml.ftl, pour une keytab ou (lot K2) un mot de passe. */
+    /** The init containers of the Job rendered by job.yaml.ftl, for a keytab or (lot K2) a password. */
     @SuppressWarnings("unchecked")
     static List<Map<String, Object>> inits(boolean password) {
         BashOptions bash = new BashOptions();
@@ -137,7 +137,7 @@ class KerberosTicketScriptTest {
         Map<String, Object> root = TemplateComplianceTest.model(bash);
         root.put("runCredentialsSecret", "key-run-credentials");
         Map<String, Object> kerberos = new LinkedHashMap<>();
-        kerberos.put("principal", "run/projet@ACME.GRAAL");
+        kerberos.put("principal", "run/project@ACME.GRAAL");
         kerberos.put("krb5Conf", KerberosConnections.krb5Conf("ACME.GRAAL", List.of("kdc.acme.svc.cluster.local:88")));
         if (password) {
             kerberos.put("password", true);
@@ -167,7 +167,7 @@ class KerberosTicketScriptTest {
 
     private ProcessBuilder builder(Map<String, String> podEnv, Map<String, String> extra) throws Exception {
         Path script = this.dir.resolve("kerberos-ticket.sh");
-        // Le script est le MÊME pour une keytab et un mot de passe (inclus tel quel) : seul l'environnement change.
+        // The script is the SAME for a keytab and a password (included as is): only the environment changes.
         Files.writeString(script, (podEnv == this.passwordInitEnv || podEnv == this.passwordRenewEnv ? this.passwordCommand : this.command).get(2),
                 StandardCharsets.UTF_8);
         ProcessBuilder pb = new ProcessBuilder(SH.toString(), script.toString()).directory(this.dir.toFile())
@@ -183,12 +183,12 @@ class KerberosTicketScriptTest {
         env.put("GRAAL_KRB5_KEYTAB_DIR", this.keytab.toString());
         env.put("GRAAL_KRB5_TERMINATION", this.termination.toString());
         env.put("GRAAL_KRB5_RETRY_SECONDS", "0");
-        // La marge de 240 s avant l'échéance l'emporterait sur le tiers restant des tickets de quelques secondes de ces
-        // tests : coupée ici, mesurée par renewKeepsAMarginBeforeExpiry.
+        // The 240 s margin before expiry would win over the remaining third of these tests' few-second tickets:
+        // cut here, measured by renewKeepsAMarginBeforeExpiry.
         env.put("GRAAL_KRB5_RENEW_MARGIN", "0");
         env.put("FAKE_CALLS", this.calls.toString());
         env.putAll(extra);
-        // « <unset> » : la variable n'est pas posée (le défaut du script s'applique).
+        // "<unset>": the variable is not set (the script's default applies).
         env.values().removeIf("<unset>"::equals);
         return pb;
     }
@@ -211,35 +211,35 @@ class KerberosTicketScriptTest {
     }
 
     @Test
-    @DisplayName("init : krb5.conf 0444, keytab 0400 dans SON volume, cache 0640 renommé ; aucune raison écrite")
+    @DisplayName("init: krb5.conf 0444, keytab 0400 in ITS volume, cache 0640 renamed; no reason written")
     void initOpensTheTicket() throws Exception {
         Run r = init(Map.of());
         assertThat(r.exit()).as(r.out()).isZero();
-        assertThat(r.out()).contains("ticket du run ouvert pour run/projet@ACME.GRAAL (valable jusqu'au 20");
+        assertThat(r.out()).contains("run ticket opened for run/project@ACME.GRAAL (valid until 20");
         assertThat(Files.readString(this.krb5.resolve("krb5.conf"))).contains("default_realm = ACME.GRAAL", "permitted_enctypes = " + Krb5Conf.AES);
         assertThat(Files.getPosixFilePermissions(this.krb5.resolve("krb5.conf"))).isEqualTo(perms("r--r--r--"));
         assertThat(Files.getPosixFilePermissions(this.krb5.resolve("ccache"))).isEqualTo(perms("rw-r-----"));
         assertThat(Files.getPosixFilePermissions(this.keytab.resolve("run.keytab"))).isEqualTo(perms("r--------"));
-        assertThat(Files.readString(this.keytab.resolve("run.keytab"))).isEqualTo("keytab-de-test");
+        assertThat(Files.readString(this.keytab.resolve("run.keytab"))).isEqualTo("test-keytab");
         assertThat(this.krb5.resolve(".ccache.new")).doesNotExist();
         assertThat(termination()).isEmpty();
-        assertThat(r.out()).doesNotContain(KEYTAB, "keytab-de-test");
+        assertThat(r.out()).doesNotContain(KEYTAB, "test-keytab");
     }
 
     @Test
-    @DisplayName("init : chaque panne de MIT a sa raison nommée, sortie 3 (le Job échoue aussitôt), keytab effacée")
+    @DisplayName("init: each MIT failure has its named reason, exit 3 (the Job fails at once), keytab erased")
     void initNamesTheFailure() throws Exception {
         Map<String, String> cases = new LinkedHashMap<>();
-        cases.put("kinit: Client 'run/projet@ACME.GRAAL' not found in Kerberos database while getting initial credentials", "KERBEROS_PRINCIPAL_UNKNOWN");
+        cases.put("kinit: Client 'run/project@ACME.GRAAL' not found in Kerberos database while getting initial credentials", "KERBEROS_PRINCIPAL_UNKNOWN");
         cases.put("kinit: Preauthentication failed while getting initial credentials", "KERBEROS_KEY_MISMATCH");
         cases.put("kinit: Clock skew too great while getting initial credentials", "KERBEROS_CLOCK_SKEW");
         cases.put("kinit: KDC has no support for encryption type while getting initial credentials", "KERBEROS_ENCTYPE_REFUSED");
-        cases.put("kinit: Keytab contains no suitable keys for run/projet@ACME.GRAAL while getting initial credentials", "KERBEROS_KEYTAB_NO_KEY");
-        cases.put("kinit: Pre-authentication failed: No key table entry found for run/projet@ACME.GRAAL while getting initial credentials", "KERBEROS_KEYTAB_NO_KEY");
+        cases.put("kinit: Keytab contains no suitable keys for run/project@ACME.GRAAL while getting initial credentials", "KERBEROS_KEYTAB_NO_KEY");
+        cases.put("kinit: Pre-authentication failed: No key table entry found for run/project@ACME.GRAAL while getting initial credentials", "KERBEROS_KEYTAB_NO_KEY");
         cases.put("kinit: Pre-authentication failed: Unsupported key table format version number while getting initial credentials", "KERBEROS_KEYTAB_INVALID");
         cases.put("kinit: Cannot find KDC for realm \"ACME.GRAAL\" while getting initial credentials", "KERBEROS_REALM_UNKNOWN");
         cases.put("kinit: Client's credentials have been revoked while getting initial credentials", "KERBEROS_PRINCIPAL_DISABLED");
-        cases.put("kinit: quelque chose d'autre", "KERBEROS_KINIT_FAILED");
+        cases.put("kinit: something else", "KERBEROS_KINIT_FAILED");
         for (Map.Entry<String, String> c : cases.entrySet()) {
             Files.deleteIfExists(this.calls);
             Files.deleteIfExists(this.termination);
@@ -248,25 +248,25 @@ class KerberosTicketScriptTest {
             assertThat(termination()).as(c.getKey()).isEqualTo(c.getValue() + ": " + c.getKey());
             assertThat(KerberosRunFailures.parse(termination(), KerberosRunFailures.KINIT)).as(c.getKey())
                     .hasValueSatisfying(f -> assertThat(f.code()).isEqualTo(c.getValue()));
-            assertThat(this.keytab.resolve("run.keytab")).as("keytab effacée : " + c.getKey()).doesNotExist();
-            // Principal inconnu : réessayé (KDC géré en cours de rollout) ; le reste : un seul essai.
+            assertThat(this.keytab.resolve("run.keytab")).as("keytab erased: " + c.getKey()).doesNotExist();
+            // Unknown principal: retried (managed KDC mid-rollout); the rest: a single attempt.
             assertThat(calls()).as(c.getKey()).isEqualTo("KERBEROS_PRINCIPAL_UNKNOWN".equals(c.getValue()) ? 2 : 1);
         }
     }
 
     @Test
-    @DisplayName("init : un KDC injoignable est réessayé puis sort en 4 (les essais du job s'appliquent) ; keytab illisible : 3")
+    @DisplayName("init: an unreachable KDC is retried then exits with 4 (the job's attempts apply); unreadable keytab: 3")
     void initRetriesAnUnreachableKdc() throws Exception {
         Run r = init(Map.of("FAKE_ERROR", "kinit: Cannot contact any KDC for realm 'ACME.GRAAL' while getting initial credentials",
                 "GRAAL_KRB5_TRIES", "3"));
         assertThat(r.exit()).as(r.out()).isEqualTo(4);
         assertThat(calls()).isEqualTo(3);
-        assertThat(r.out()).contains("KERBEROS_KDC_UNREACHABLE, nouvel essai (1/3)", "nouvel essai (2/3)");
+        assertThat(r.out()).contains("KERBEROS_KDC_UNREACHABLE, retrying (1/3)", "retrying (2/3)");
         assertThat(termination()).startsWith("KERBEROS_KDC_UNREACHABLE: kinit: Cannot contact any KDC");
 
         Files.deleteIfExists(this.termination);
         Map<String, String> bad = new LinkedHashMap<>(this.initEnv);
-        bad.put("GRAAL_KRB5_KEYTAB", "pas du base64 !");
+        bad.put("GRAAL_KRB5_KEYTAB", "not base64!");
         Process p = builder(bad, Map.of()).start();
         assertThat(p.waitFor(30, TimeUnit.SECONDS)).isTrue();
         assertThat(p.exitValue()).isEqualTo(3);
@@ -274,33 +274,33 @@ class KerberosTicketScriptTest {
     }
 
     @Test
-    @DisplayName("renew : refait un ticket au tiers restant de sa vie, plusieurs fois ; SIGTERM → sortie 0 rapide, keytab effacée")
+    @DisplayName("renew: gets a new ticket when a third of its life remains, several times; SIGTERM → fast exit 0, keytab erased")
     void renewRenewsBeforeExpiryAndStopsOnSigterm() throws Exception {
         assertThat(init(Map.of("FAKE_LIFE", "6")).exit()).isZero();
         Files.deleteIfExists(this.calls);
         Process p = builder(this.renewEnv, Map.of("FAKE_LIFE", "6", "GRAAL_KRB5_RENEW_RETRY_MIN", "1")).start();
         TimeUnit.MILLISECONDS.sleep(9_500);
         long before = System.nanoTime();
-        p.destroy(); // SIGTERM : ce que le kubelet envoie aux sidecars quand le conteneur principal a fini
-        assertThat(p.waitFor(10, TimeUnit.SECONDS)).as("le sidecar s'arrête au SIGTERM").isTrue();
+        p.destroy(); // SIGTERM: what the kubelet sends to the sidecars when the main container has finished
+        assertThat(p.waitFor(10, TimeUnit.SECONDS)).as("the sidecar stops on SIGTERM").isTrue();
         long stopMs = (System.nanoTime() - before) / 1_000_000;
         String out = Files.readString(this.dir.resolve("out.log"));
         assertThat(p.exitValue()).as(out).isZero();
-        assertThat(stopMs).as("arrêt sans attendre la fin du sommeil").isLessThan(3_000);
-        // 6 s de vie, renouvelé à 4 s : au moins deux renouvellements en 9,5 s, et pas un de plus que la vie ne l'exige.
+        assertThat(stopMs).as("stop without waiting for the end of the sleep").isLessThan(3_000);
+        // 6 s of lifetime, renewed at 4 s: at least two renewals in 9.5 s, and not one more than the lifetime requires.
         assertThat(calls()).as(out).isBetween(2, 3);
-        assertThat(out).contains("ticket renouvelé pour run/projet@ACME.GRAAL, valable jusqu'au", "fin du run, keytab effacée");
+        assertThat(out).contains("ticket renewed for run/project@ACME.GRAAL, valid until", "end of run, keytab erased");
         assertThat(this.keytab.resolve("run.keytab")).doesNotExist();
         assertThat(termination()).isEmpty();
     }
 
     /**
-     * Lot K1, seconde partie (banc du 2026-11-23) : Hadoop ne relit le cache qu'une fois par minute ; le sidecar renouvelle
-     * donc au plus tard GRAAL_KRB5_RENEW_MARGIN avant l'échéance, même si le tiers restant tombe plus tard. Ticket de 6 s,
-     * marge de 5 s : renouvelé dès 1 s de vie (borné par le minimum d'une seconde entre deux kinit), au lieu de 4 s.
+     * Lot K1, second part (test bench of 2026-11-23): Hadoop only rereads the cache once a minute; so the sidecar renews
+     * at the latest GRAAL_KRB5_RENEW_MARGIN before expiry, even if the remaining third falls later. 6 s ticket,
+     * 5 s margin: renewed after 1 s of life (bounded by the minimum of one second between two kinit), instead of 4 s.
      */
     @Test
-    @DisplayName("renew : au plus tard GRAAL_KRB5_RENEW_MARGIN avant l'échéance, même avant le tiers restant")
+    @DisplayName("renew: at the latest GRAAL_KRB5_RENEW_MARGIN before expiry, even before the remaining third")
     void renewKeepsAMarginBeforeExpiry() throws Exception {
         assertThat(init(Map.of("FAKE_LIFE", "6")).exit()).isZero();
         Files.deleteIfExists(this.calls);
@@ -310,18 +310,18 @@ class KerberosTicketScriptTest {
         p.destroy();
         assertThat(p.waitFor(10, TimeUnit.SECONDS)).isTrue();
         String out = Files.readString(this.dir.resolve("out.log"));
-        // Au tiers restant : 1 ou 2 renouvellements en 6,5 s ; avec la marge de 5 s : un par seconde environ.
+        // At the remaining third: 1 or 2 renewals in 6.5 s; with the 5 s margin: about one per second.
         assertThat(calls()).as(out).isGreaterThanOrEqualTo(4);
     }
 
     /**
-     * 2026-11-24 : un Active Directory (Samba 4.20.6, mesuré) refuse tout ticket de service demandé avec un TGT à 120 s ou
-     * moins de sa fin, et Hadoop ne relit le cache qu'une fois par minute : la marge PAR DÉFAUT est de 240 s. Ticket de
-     * 245 s, sans GRAAL_KRB5_RENEW_MARGIN : renouvelé vers 5 s de vie (marge de 240 s) — au tiers restant (163 s), ou avec
-     * l'ancienne marge de 90 s (155 s), aucun renouvellement dans les 9 s du test.
+     * 2026-11-24: an Active Directory (Samba 4.20.6, measured) refuses any service ticket requested with a TGT 120 s or
+     * less from its end, and Hadoop only rereads the cache once a minute: the DEFAULT margin is 240 s. 245 s ticket,
+     * without GRAAL_KRB5_RENEW_MARGIN: renewed around 5 s of life (240 s margin) — at the remaining third (163 s), or
+     * with the old 90 s margin (155 s), no renewal within the test's 9 s.
      */
     @Test
-    @DisplayName("renew : par défaut, au plus tard 240 s avant l'échéance (un AD refuse un TGT à 2 min de sa fin)")
+    @DisplayName("renew: by default, at the latest 240 s before expiry (an AD refuses a TGT 2 min from its end)")
     void renewDefaultMarginCoversTheTwoMinuteFloorOfAnActiveDirectory() throws Exception {
         assertThat(init(Map.of("FAKE_LIFE", "245")).exit()).isZero();
         Files.deleteIfExists(this.calls);
@@ -332,16 +332,16 @@ class KerberosTicketScriptTest {
         assertThat(p.waitFor(10, TimeUnit.SECONDS)).isTrue();
         String out = Files.readString(this.dir.resolve("out.log"));
         assertThat(calls()).as(out).isBetween(1, 2);
-        assertThat(out).contains("ticket renouvelé pour run/projet@ACME.GRAAL");
+        assertThat(out).contains("ticket renewed for run/project@ACME.GRAAL");
     }
 
     /**
-     * Contre-revue sécurité du 2026-11-23, n° 1 : une clé fausse (mot de passe du compte changé dans l'AD pendant le run)
-     * ne se corrige pas en relançant ; chaque nouvel essai serait un « Preauthentication failed » de plus, dans chaque pod,
-     * et un AD verrouille le compte du client. Le sidecar n'essaie qu'UNE fois, garde la raison et efface la keytab.
+     * Security counter-review of 2026-11-23, no. 1: a wrong key (account password changed in the AD during the run)
+     * is not fixed by retrying; each new attempt would be one more "Preauthentication failed", in every pod,
+     * and an AD locks the customer's account. The sidecar tries only ONCE, keeps the reason and erases the keytab.
      */
     @Test
-    @DisplayName("renew : une panne définitive (clé fausse) n'est jamais réessayée ; raison tenue, keytab effacée, SIGTERM → 0")
+    @DisplayName("renew: a permanent failure (wrong key) is never retried; reason held, keytab erased, SIGTERM → 0")
     void renewNeverRetriesADefinitiveFailure() throws Exception {
         assertThat(init(Map.of("FAKE_LIFE", "3")).exit()).isZero();
         Files.deleteIfExists(this.calls);
@@ -354,14 +354,14 @@ class KerberosTicketScriptTest {
         assertThat(p.waitFor(10, TimeUnit.SECONDS)).isTrue();
         String out = Files.readString(this.dir.resolve("out.log"));
         assertThat(p.exitValue()).as(out).isZero();
-        assertThat(calls()).as("un seul essai en 7,5 s (sans la règle : un par seconde ou deux) — " + out).isEqualTo(1);
+        assertThat(calls()).as("a single attempt in 7.5 s (without the rule: one every second or two) — " + out).isEqualTo(1);
         assertThat(message).startsWith("KERBEROS_KEY_MISMATCH: 1 failed attempt(s)");
-        assertThat(out).contains("KERBEROS_KEY_MISMATCH est définitif, plus aucun renouvellement");
+        assertThat(out).contains("KERBEROS_KEY_MISMATCH is final, no more renewals");
         assertThat(this.keytab.resolve("run.keytab")).doesNotExist();
     }
 
     @Test
-    @DisplayName("renew : un renouvellement en échec est réessayé et sa raison nommée tenue dans le message de fin ; revenu, effacée")
+    @DisplayName("renew: a failed renewal is retried and its named reason held in the final message; once recovered, erased")
     void renewNamesARenewalFailure() throws Exception {
         assertThat(init(Map.of("FAKE_LIFE", "3")).exit()).isZero();
         Files.deleteIfExists(this.calls);
@@ -374,14 +374,14 @@ class KerberosTicketScriptTest {
         String out = Files.readString(this.dir.resolve("out.log"));
         assertThat(message).as(out).startsWith("KERBEROS_KDC_UNREACHABLE: ").contains("failed attempt(s), the ticket is valid until 20",
                 "Cannot contact any KDC");
-        assertThat(calls()).as("réessayé (1 s, puis 2 s)").isGreaterThanOrEqualTo(3);
+        assertThat(calls()).as("retried (1 s, then 2 s)").isGreaterThanOrEqualTo(3);
         assertThat(KerberosRunFailures.parse(message, KerberosRunFailures.RENEW)).hasValueSatisfying(f -> assertThat(f.eventMessage())
                 .startsWith("Kerberos ticket renewal failed (KERBEROS_KDC_UNREACHABLE): no KDC of the realm answered over TCP"));
-        assertThat(out).contains("KERBEROS_KDC_UNREACHABLE, renouvellement en échec (1)");
+        assertThat(out).contains("KERBEROS_KDC_UNREACHABLE, renewal failing (1)");
     }
 
     @Test
-    @DisplayName("renew : durée du ticket illisible → un ticket, puis un par intervalle fixe, jamais une rafale vers le KDC")
+    @DisplayName("renew: unreadable ticket lifetime → one ticket, then one per fixed interval, never a burst at the KDC")
     void renewIsBoundedWhenTheLifetimeIsUnreadable() throws Exception {
         assertThat(init(Map.of()).exit()).isZero();
         Files.deleteIfExists(this.calls);
@@ -391,15 +391,15 @@ class KerberosTicketScriptTest {
         assertThat(p.waitFor(10, TimeUnit.SECONDS)).isTrue();
         String out = Files.readString(this.dir.resolve("out.log"));
         assertThat(calls()).as(out).isBetween(2, 4);
-        assertThat(out).contains("durée illisible : prochain dans 2 s");
+        assertThat(out).contains("lifetime unreadable: next one in 2 s");
     }
 
     @Test
-    @DisplayName("renew : ticket déjà dans son dernier tiers à chaque kinit → au plus un kinit par 15 s (ici 2 s), jamais une rafale")
+    @DisplayName("renew: ticket already in its last third at each kinit → at most one kinit every 15 s (here 2 s), never a burst")
     void renewNeverLoopsOnAnAlmostExpiredTicket() throws Exception {
         assertThat(init(Map.of("FAKE_PAST", "100", "FAKE_LIFE", "101")).exit()).isZero();
         Files.deleteIfExists(this.calls);
-        // Chaque ticket a commencé il y a 100 s et finit dans 1 s : son dernier tiers est TOUJOURS atteint.
+        // Each ticket started 100 s ago and ends in 1 s: its last third is ALWAYS reached.
         Process p = builder(this.renewEnv, Map.of("FAKE_PAST", "100", "FAKE_LIFE", "101", "GRAAL_KRB5_RENEW_RETRY_MIN", "2")).start();
         TimeUnit.MILLISECONDS.sleep(5_000);
         p.destroy();
@@ -408,7 +408,7 @@ class KerberosTicketScriptTest {
     }
 
     @Test
-    @DisplayName("init : SIGTERM pendant les essais (échéance du Job) → keytab effacée, sortie 143")
+    @DisplayName("init: SIGTERM during the attempts (Job deadline) → keytab erased, exit 143")
     void initErasesTheKeytabOnSigterm() throws Exception {
         Process p = builder(this.initEnv, Map.of("FAKE_ERROR", "kinit: Cannot contact any KDC for realm 'ACME.GRAAL' while getting initial credentials",
                 "GRAAL_KRB5_RETRY_SECONDS", "30")).start();
@@ -421,23 +421,23 @@ class KerberosTicketScriptTest {
     }
 
     @Test
-    @DisplayName("renew : SIGTERM pendant un kinit qui ne répond pas → arrêt immédiat, kinit tué, keytab effacée")
+    @DisplayName("renew: SIGTERM during a kinit that does not answer → immediate stop, kinit killed, keytab erased")
     void sigtermStopsTheSidecarDuringAKinit() throws Exception {
         assertThat(init(Map.of("FAKE_LIFE", "3")).exit()).isZero();
         Files.deleteIfExists(this.calls);
         Process p = builder(this.renewEnv, Map.of("FAKE_LIFE", "3", "FAKE_KINIT_SLEEP", "60")).start();
-        TimeUnit.MILLISECONDS.sleep(4_000); // renouvellement à 2 s : le faux kinit dort 60 s
+        TimeUnit.MILLISECONDS.sleep(4_000); // renewal at 2 s: the fake kinit sleeps 60 s
         assertThat(calls()).isEqualTo(1);
         long before = System.nanoTime();
         p.destroy();
         assertThat(p.waitFor(10, TimeUnit.SECONDS)).isTrue();
-        assertThat((System.nanoTime() - before) / 1_000_000).as("sans attendre la fin du kinit").isLessThan(3_000);
+        assertThat((System.nanoTime() - before) / 1_000_000).as("without waiting for kinit to end").isLessThan(3_000);
         assertThat(p.exitValue()).isZero();
         assertThat(this.keytab.resolve("run.keytab")).doesNotExist();
     }
 
     @Test
-    @DisplayName("RunEventWatcher : la raison d'un pod de run — kinit sorti en échec, sinon le dernier message du sidecar")
+    @DisplayName("RunEventWatcher: the reason of a run pod — kinit exited with a failure, otherwise the last message of the sidecar")
     void theWatcherReadsTheNamedReason() {
         Pod kinitFailed = pod("2026-11-22T10:00:00Z", status("kinit", 3, "KERBEROS_KEY_MISMATCH: kinit: Preauthentication failed while getting initial credentials"),
                 status("krb5-renew", null, null));
@@ -448,9 +448,9 @@ class KerberosTicketScriptTest {
         });
         Pod renewFailed = pod("2026-11-22T11:00:00Z", status("kinit", 0, ""),
                 status("krb5-renew", 0, "KERBEROS_KDC_UNREACHABLE: 4 failed attempt(s), the ticket is valid until 2026-11-22T11:03:00Z: kinit: Cannot contact any KDC"));
-        assertThat(KerberosRunFailures.of(List.of(kinitFailed, renewFailed))).as("le pod le plus récent d'abord")
+        assertThat(KerberosRunFailures.of(List.of(kinitFailed, renewFailed))).as("the most recent pod first")
                 .hasValueSatisfying(f -> assertThat(f.container()).isEqualTo("krb5-renew"));
-        // Le run a fini AVANT l'échéance du ticket : il a échoué pour autre chose, le renouvellement n'est pas la cause.
+        // The run finished BEFORE the ticket expired: it failed for something else, renewal is not the cause.
         Pod endedEarlier = new PodBuilder(renewFailed).editStatus().withContainerStatuses(new ContainerStatusBuilder().withName("key-driver")
                 .withState(new ContainerStateBuilder().withNewTerminated().withExitCode(1).withFinishedAt("2026-11-22T11:01:00Z").endTerminated().build())
                 .build()).endStatus().build();
@@ -484,10 +484,10 @@ class KerberosTicketScriptTest {
         return PosixFilePermissions.fromString(s);
     }
 
-    // --- ADR 0114, lot K2 (PR 3) : une identité `password` ---------------------------------------------------------------
+    // --- ADR 0114, lot K2 (PR 3): a `password` identity -----------------------------------------------------------------
 
     @Test
-    @DisplayName("password : le mot de passe 0400 dans le volume de la keytab, donné à kinit sur son ENTRÉE, jamais au journal ni en argument")
+    @DisplayName("password: the password 0400 in the keytab volume, given to kinit on its STDIN, never in the log or as an argument")
     void passwordOpensTheTicket() throws Exception {
         Path seen = this.dir.resolve("seen");
         Run r = run(this.passwordInitEnv, Map.of("FAKE_PASSWORD", PASSWORD, "FAKE_SEEN", seen.toString()));
@@ -498,29 +498,29 @@ class KerberosTicketScriptTest {
         assertThat(Files.readString(file)).isEqualTo(PASSWORD);
         assertThat(this.keytab.resolve("run.keytab")).doesNotExist();
         assertThat(Files.getPosixFilePermissions(this.krb5.resolve("ccache"))).isEqualTo(perms("rw-r-----"));
-        assertThat(r.out()).contains("ticket du run ouvert pour run/projet@ACME.GRAAL").doesNotContain(PASSWORD, PASSWORD_B64, "S3cr3t");
+        assertThat(r.out()).contains("run ticket opened for run/project@ACME.GRAAL").doesNotContain(PASSWORD, PASSWORD_B64, "S3cr3t");
         assertThat(termination()).isEmpty();
-        // Le modèle rendu : GRAAL_KRB5_PASSWORD dans kinit, jamais GRAAL_KRB5_KEYTAB ; rien pour le sidecar.
+        // The rendered model: GRAAL_KRB5_PASSWORD in kinit, never GRAAL_KRB5_KEYTAB; nothing for the sidecar.
         assertThat(this.passwordInitEnv).containsKey("GRAAL_KRB5_PASSWORD").doesNotContainKey("GRAAL_KRB5_KEYTAB");
         assertThat(this.passwordRenewEnv).doesNotContainKeys("GRAAL_KRB5_PASSWORD", "GRAAL_KRB5_KEYTAB");
     }
 
     @Test
-    @DisplayName("password faux : KERBEROS_KEY_MISMATCH DÉFINITIF au premier essai (sortie 3, UN seul kinit), mot de passe effacé — un AD verrouille le compte")
+    @DisplayName("wrong password: PERMANENT KERBEROS_KEY_MISMATCH on the first attempt (exit 3, ONE kinit only), password erased — an AD locks the account")
     void wrongPasswordIsNeverRetried() throws Exception {
-        Run r = run(this.passwordInitEnv, Map.of("FAKE_PASSWORD", "un autre", "GRAAL_KRB5_TRIES", "10"));
+        Run r = run(this.passwordInitEnv, Map.of("FAKE_PASSWORD", "another one", "GRAAL_KRB5_TRIES", "10"));
         assertThat(r.exit()).as(r.out()).isEqualTo(3);
-        assertThat(calls()).as("une seule demande au KDC").isEqualTo(1);
+        assertThat(calls()).as("a single request to the KDC").isEqualTo(1);
         assertThat(termination()).isEqualTo("KERBEROS_KEY_MISMATCH: kinit: Password incorrect while getting initial credentials");
         assertThat(this.keytab.resolve("run.password")).doesNotExist();
         assertThat(r.out()).doesNotContain(PASSWORD, PASSWORD_B64);
     }
 
     @Test
-    @DisplayName("password illisible (pas du base64) : KERBEROS_PASSWORD_INVALID, sortie 3, aucun kinit")
+    @DisplayName("unreadable password (not base64): KERBEROS_PASSWORD_INVALID, exit 3, no kinit")
     void unreadablePasswordIsNamed() throws Exception {
         Map<String, String> bad = new LinkedHashMap<>(this.passwordInitEnv);
-        bad.put("GRAAL_KRB5_PASSWORD", "pas du base64 !");
+        bad.put("GRAAL_KRB5_PASSWORD", "not base64!");
         Run r = run(bad, Map.of());
         assertThat(r.exit()).isEqualTo(3);
         assertThat(calls()).isZero();
@@ -529,9 +529,9 @@ class KerberosTicketScriptTest {
                 assertThat(f.eventMessage()).startsWith("Kerberos ticket not obtained (KERBEROS_PASSWORD_INVALID): the password of the Kerberos identity"));
     }
 
-    // --- ADR 0114, lot K3 : la keytab (ou les jetons) d'un Secret du cluster du client, montée par le kubelet -------------
+    // --- ADR 0114, lot K3: the keytab (or tokens) from a Secret of the customer's cluster, mounted by the kubelet -------
 
-    /** L'environnement de kinit pour une identité cluster-secret : GRAAL_KRB5_KEYTAB_SOURCE, jamais GRAAL_KRB5_KEYTAB. */
+    /** The kinit environment for a cluster-secret identity: GRAAL_KRB5_KEYTAB_SOURCE, never GRAAL_KRB5_KEYTAB. */
     private Map<String, String> clusterSecretEnv(Path source) {
         Map<String, String> env = new LinkedHashMap<>(this.initEnv);
         env.remove("GRAAL_KRB5_KEYTAB");
@@ -540,35 +540,35 @@ class KerberosTicketScriptTest {
     }
 
     @Test
-    @DisplayName("cluster-secret : la keytab du volume (lecture seule) recopiée 0400 dans SON volume, kinit -k -t ; jamais au journal")
+    @DisplayName("cluster-secret: the keytab of the volume (read-only) copied 0400 into ITS volume, kinit -k -t; never in the log")
     void clusterKeytabIsCopiedThenUsed() throws Exception {
         Path source = Files.createDirectories(this.dir.resolve("krb5-keytab-source")).resolve("keytab");
-        Files.writeString(source, "keytab-du-client", StandardCharsets.US_ASCII);
+        Files.writeString(source, "customer-keytab", StandardCharsets.US_ASCII);
         Files.setPosixFilePermissions(source, perms("r--r-----"));
         Run r = run(clusterSecretEnv(source), Map.of());
         assertThat(r.exit()).as(r.out()).isZero();
         assertThat(calls()).isEqualTo(1);
-        assertThat(Files.readString(this.keytab.resolve("run.keytab"))).isEqualTo("keytab-du-client");
+        assertThat(Files.readString(this.keytab.resolve("run.keytab"))).isEqualTo("customer-keytab");
         assertThat(Files.getPosixFilePermissions(this.keytab.resolve("run.keytab"))).isEqualTo(perms("r--------"));
-        assertThat(Files.readString(source)).as("la source n'est pas touchée").isEqualTo("keytab-du-client");
-        assertThat(r.out()).contains("ticket du run ouvert pour run/projet@ACME.GRAAL").doesNotContain("keytab-du-client");
+        assertThat(Files.readString(source)).as("the source is not touched").isEqualTo("customer-keytab");
+        assertThat(r.out()).contains("run ticket opened for run/project@ACME.GRAAL").doesNotContain("customer-keytab");
         assertThat(termination()).isEmpty();
     }
 
     @Test
-    @DisplayName("cluster-secret : Secret ou clé absents (volume optional vide) → KERBEROS_KEYTAB_SECRET_NOT_FOUND, sortie 3, AUCUN kinit")
+    @DisplayName("cluster-secret: Secret or key absent (empty optional volume) → KERBEROS_KEYTAB_SECRET_NOT_FOUND, exit 3, NO kinit")
     void anAbsentClusterSecretIsNamed() throws Exception {
         Path absent = this.dir.resolve("krb5-keytab-source").resolve("keytab");
         Run r = run(clusterSecretEnv(absent), Map.of("GRAAL_KRB5_TRIES", "10"));
         assertThat(r.exit()).as(r.out()).isEqualTo(3);
-        assertThat(calls()).as("aucune demande au KDC").isZero();
+        assertThat(calls()).as("no request to the KDC").isZero();
         assertThat(termination()).isEqualTo("KERBEROS_KEYTAB_SECRET_NOT_FOUND: no keytab in the Secret of the namespace of the infrastructure (Secret or key absent)");
         assertThat(KerberosRunFailures.parse(termination(), KerberosRunFailures.KINIT)).hasValueSatisfying(f ->
                 assertThat(f.eventMessage()).startsWith("Kerberos ticket not obtained (KERBEROS_KEYTAB_SECRET_NOT_FOUND): the Secret of the Kerberos identity"));
         assertThat(this.keytab.resolve("run.keytab")).doesNotExist();
     }
 
-    /** Le script de l'init-container hadoop-tokens, extrait du Job rendu pour des jetons de délégation (lot K3b). */
+    /** The script of the hadoop-tokens init container, extracted from the Job rendered for delegation tokens (lot K3b). */
     @SuppressWarnings("unchecked")
     private Run tokens(Path source, Path out) throws Exception {
         Map<String, Object> root = GoldenTemplatesTest.clusterSecret(TemplateComplianceTest.model(bash()), true);
@@ -605,7 +605,7 @@ class KerberosTicketScriptTest {
     }
 
     @Test
-    @DisplayName("jetons (K3b) : un fichier de jetons Hadoop (HDTS) recopié 0440 pour le run ; absent → NOT_FOUND ; autre chose (jeton de compte de service) → INVALID, rien recopié")
+    @DisplayName("tokens (K3b): a Hadoop token file (HDTS) copied 0440 for the run; absent → NOT_FOUND; anything else (service account token) → INVALID, nothing copied")
     void delegationTokensAreCheckedThenCopied() throws Exception {
         Path sourceDir = Files.createDirectories(this.dir.resolve("hadoop-tokens-source"));
         Path out = Files.createDirectories(this.dir.resolve("hadoop-tokens"));
@@ -618,16 +618,16 @@ class KerberosTicketScriptTest {
         assertThat(Files.getPosixFilePermissions(out.resolve("tokens"))).isEqualTo(perms("r--r-----"));
         assertThat(Files.readString(out.resolve("krb5.conf"))).contains("default_realm = AD.ACME.FR").doesNotContain("[realms]").doesNotContainPattern("(?m)^\\s*kdc\\s*=");
         assertThat(Files.getPosixFilePermissions(out.resolve("krb5.conf"))).isEqualTo(perms("r--r--r--"));
-        assertThat(ok.out()).contains("9 octets").contains("svc-graal@AD.ACME.FR");
-        // Revue sécurité de #954, mineur 4 : le principal d'une identité à jetons est DÉCLARÉ, jamais vérifié — le journal le dit.
-        assertThat(ok.out()).contains("principal DÉCLARÉ svc-graal@AD.ACME.FR, non vérifié");
+        assertThat(ok.out()).contains("9 bytes").contains("svc-graal@AD.ACME.FR");
+        // Security review of #954, minor 4: the principal of a token identity is DECLARED, never verified — the log says so.
+        assertThat(ok.out()).contains("DECLARED principal svc-graal@AD.ACME.FR, not verified");
         assertThat(termination()).isEmpty();
 
         Files.delete(out.resolve("tokens"));
-        Files.writeString(source, "eyJhbGciOiJSUzI1NiJ9.jeton-de-compte-de-service", StandardCharsets.US_ASCII);
+        Files.writeString(source, "eyJhbGciOiJSUzI1NiJ9.service-account-token", StandardCharsets.US_ASCII);
         Run invalid = tokens(source, out);
         assertThat(invalid.exit()).isEqualTo(3);
-        assertThat(out.resolve("tokens")).as("rien n'atteint le code de l'utilisateur").doesNotExist();
+        assertThat(out.resolve("tokens")).as("nothing reaches the user's code").doesNotExist();
         assertThat(termination()).startsWith("KERBEROS_DELEGATION_TOKEN_INVALID: ");
         assertThat(invalid.out()).doesNotContain("eyJhbGci");
 
@@ -645,7 +645,7 @@ class KerberosTicketScriptTest {
     }
 
     @Test
-    @DisplayName("password : le sidecar renouvelle depuis le fichier (entrée de kinit) ; SIGTERM → sortie 0, mot de passe effacé")
+    @DisplayName("password: the sidecar renews from the file (kinit's stdin); SIGTERM → exit 0, password erased")
     void passwordRenewsAndIsErasedOnSigterm() throws Exception {
         assertThat(run(this.passwordInitEnv, Map.of("FAKE_PASSWORD", PASSWORD, "FAKE_LIFE", "6")).exit()).isZero();
         Files.deleteIfExists(this.calls);
@@ -657,16 +657,16 @@ class KerberosTicketScriptTest {
         String out = Files.readString(this.dir.resolve("out.log"));
         assertThat(p.exitValue()).as(out).isZero();
         assertThat(calls()).as(out).isBetween(2, 3);
-        assertThat(out).contains("ticket renouvelé pour run/projet@ACME.GRAAL").doesNotContain(PASSWORD, PASSWORD_B64);
+        assertThat(out).contains("ticket renewed for run/project@ACME.GRAAL").doesNotContain(PASSWORD, PASSWORD_B64);
         assertThat(this.keytab.resolve("run.password")).doesNotExist();
     }
 
     @Test
-    @DisplayName("password changé dans l'AD pendant le run : le sidecar n'essaie qu'UNE fois (KEY_MISMATCH définitif), efface le mot de passe")
+    @DisplayName("password changed in the AD during the run: the sidecar tries only ONCE (permanent KEY_MISMATCH), erases the password")
     void passwordRenewNeverRetriesAMismatch() throws Exception {
         assertThat(run(this.passwordInitEnv, Map.of("FAKE_PASSWORD", PASSWORD, "FAKE_LIFE", "3")).exit()).isZero();
         Files.deleteIfExists(this.calls);
-        Process p = builder(this.passwordRenewEnv, Map.of("FAKE_PASSWORD", "changé dans l'AD", "FAKE_LIFE", "3",
+        Process p = builder(this.passwordRenewEnv, Map.of("FAKE_PASSWORD", "changed in the AD", "FAKE_LIFE", "3",
                 "GRAAL_KRB5_RENEW_RETRY_MIN", "1", "GRAAL_KRB5_RENEW_RETRY_MAX", "2")).start();
         TimeUnit.MILLISECONDS.sleep(7_500);
         String message = termination();
@@ -678,7 +678,7 @@ class KerberosTicketScriptTest {
     }
 
     @Test
-    @DisplayName("password : SIGTERM pendant les essais de kinit (KDC injoignable) → mot de passe effacé, sortie 143")
+    @DisplayName("password: SIGTERM during the kinit attempts (KDC unreachable) → password erased, exit 143")
     void passwordErasedOnSigtermDuringInit() throws Exception {
         Process p = builder(this.passwordInitEnv, Map.of("FAKE_PASSWORD", PASSWORD, "FAKE_FAIL_AFTER", "0",
                 "GRAAL_KRB5_RETRY_SECONDS", "30")).start();
@@ -696,25 +696,25 @@ class KerberosTicketScriptTest {
         return new Run(p.exitValue(), Files.readString(this.dir.resolve("out.log")));
     }
 
-    // --- le VRAI binaire MIT (toolbox 89ed1ab7) contre le VRAI KDC (image du KDC géré) -------------------------------------
+    // --- the REAL MIT binary (toolbox 89ed1ab7) against the REAL KDC (managed KDC image) -------------------------------
 
     static final String TOOLBOX = System.getProperty("graal.test.toolbox.image",
             "registry.example.com/graal-runtime/toolbox:89ed1ab7d4eba34cbf7b100630f31bb0145d72c1");
 
     /**
-     * Risque §8 du plan K2/K3, mesuré : {@code kinit} de MIT 1.21.3 (Alpine, toolbox de la plateforme) lit le mot de passe
-     * sur son ENTRÉE quand elle n'est pas un terminal (une ligne, fin de ligne facultative) et écrit l'invite sur sa sortie.
-     * Le script RENDU, joué dans la toolbox (UID 10002, rootfs en lecture seule, sans capacité) contre l'image du KDC géré
-     * (principal au mot de passe dérivé de la clé racine, préauthentification exigée, comme un AD) : bon mot de passe → TGT,
-     * fichier 0400 ; faux → KERBEROS_KEY_MISMATCH, sortie 3, et UNE SEULE préauthentification refusée au journal du KDC ;
-     * le sidecar renouvelle depuis le fichier ; SIGTERM l'efface. Docker ou une image absents : SAUTÉ, et dit.
+     * Risk §8 of the K2/K3 plan, measured: MIT 1.21.3's {@code kinit} (Alpine, the platform's toolbox) reads the password
+     * from its INPUT when it is not a terminal (one line, end of line optional) and writes the prompt on its output.
+     * The RENDERED script, run in the toolbox (UID 10002, read-only rootfs, no capability) against the managed KDC image
+     * (principal with a password derived from the root key, pre-authentication required, like an AD): right password → TGT,
+     * file 0400; wrong → KERBEROS_KEY_MISMATCH, exit 3, and ONLY ONE refused pre-authentication in the KDC log;
+     * the sidecar renews from the file; SIGTERM erases it. Docker or an image absent: SKIPPED, and said.
      */
     @Test
-    @DisplayName("vrai MIT 1.21.3 : kinit lit le mot de passe sur stdin ; faux → KEY_MISMATCH, UNE préauth refusée au KDC ; renouvelé ; effacé au SIGTERM")
+    @DisplayName("real MIT 1.21.3: kinit reads the password from stdin; wrong → KEY_MISMATCH, ONE preauth refused by the KDC; renewed; erased on SIGTERM")
     void realMitKinitReadsThePasswordOnStdin() throws Exception {
         assumeTrue(graal.systems.system.KdcKeysTest.dockerHasImage(graal.systems.system.KdcKeysTest.IMAGE),
-                "Docker ou l'image du KDC absente (" + graal.systems.system.KdcKeysTest.IMAGE + ")");
-        assumeTrue(graal.systems.system.KdcKeysTest.dockerHasImage(TOOLBOX), "image toolbox absente (" + TOOLBOX + ")");
+                "Docker or the KDC image absent (" + graal.systems.system.KdcKeysTest.IMAGE + ")");
+        assumeTrue(graal.systems.system.KdcKeysTest.dockerHasImage(TOOLBOX), "toolbox image absent (" + TOOLBOX + ")");
         String realm = "K2X.GRAAL.TEST";
         String root = graal.systems.system.KdcKeysTest.randomRoot();
         String password = graal.systems.system.KdcKeys.password(root, realm, "svc", 1);
@@ -755,24 +755,24 @@ class KerberosTicketScriptTest {
                     "-e", "GRAAL_KRB5_DIR=/w/krb5", "-e", "GRAAL_KRB5_KEYTAB_DIR=/w/kt", "-e", "GRAAL_KRB5_TERMINATION=/w/term/log",
                     "-e", "GRAAL_KRB5_TRIES=3", TOOLBOX, "/w/kerberos-ticket.sh");
 
-            // Faux d'abord : une seule préauthentification refusée, raison nommée, rien d'écrit.
-            graal.systems.system.KdcKeysTest.Result wrong = graal.systems.system.KdcKeysTest.docker(client.apply("pas-le-bon"));
+            // Wrong one first: a single refused pre-authentication, named reason, nothing written.
+            graal.systems.system.KdcKeysTest.Result wrong = graal.systems.system.KdcKeysTest.docker(client.apply("not-the-right-one"));
             assertThat(wrong.exit()).as(wrong.output()).isEqualTo(3);
-            // Le message de fin est 0600 à l'UID 10002 (umask 077 du script) : relu par ce même UID.
+            // The end message is 0600 for UID 10002 (the script's umask 077): read back by that same UID.
             assertThat(asPlatformUid(work, "/w/term/log")).isEqualTo("KERBEROS_KEY_MISMATCH: kinit: Password incorrect while getting initial credentials");
             assertThat(work.resolve("kt/run.password")).doesNotExist();
             String log = graal.systems.system.KdcKeysTest.docker(List.of("logs", kdc)).output();
             assertThat(log.lines().filter(l -> l.contains("PREAUTH_FAILED") && l.contains("svc@" + realm)).count())
-                    .as("UNE demande au mauvais mot de passe au KDC\n" + log).isEqualTo(1);
+                    .as("ONE request with the wrong password to the KDC\n" + log).isEqualTo(1);
 
-            // Bon : un TGT, le fichier 0400 du seul UID 10002, rien au journal.
+            // Right one: a TGT, the file 0400 for UID 10002 only, nothing in the log.
             graal.systems.system.KdcKeysTest.Result good = graal.systems.system.KdcKeysTest.docker(client.apply(password));
             assertThat(good.exit()).as(good.output()).isZero();
-            assertThat(good.output()).contains("ticket du run ouvert pour svc@" + realm).doesNotContain(password);
+            assertThat(good.output()).contains("run ticket opened for svc@" + realm).doesNotContain(password);
             assertThat(Files.getPosixFilePermissions(work.resolve("kt/run.password"))).isEqualTo(perms("r--------"));
             assertThat(log(kdc)).contains("ISSUE").contains("svc@" + realm + " for krbtgt/" + realm + "@" + realm);
 
-            // Le sidecar : renouvelle depuis le fichier (marge de 58 s sur un ticket de 60 s : toutes les ~2 s), SIGTERM → 0, effacé.
+            // The sidecar: renews from the file (58 s margin on a 60 s ticket: every ~2 s), SIGTERM → 0, erased.
             graal.systems.system.KdcKeysTest.Result sidecar = graal.systems.system.KdcKeysTest.docker(List.of("run", "-d", "--name", renew,
                     "--network", "container:" + kdc, "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--user", "10002:10001",
                     "-v", work + ":/w", "--entrypoint", "/bin/sh", "-e", "GRAAL_KRB5_MODE=renew", "-e", "GRAAL_KRB5_PRINCIPAL=svc@" + realm,
@@ -781,7 +781,7 @@ class KerberosTicketScriptTest {
             assertThat(sidecar.exit()).as(sidecar.output()).isZero();
             long before = issued(kdc, realm);
             Thread.sleep(8_000);
-            assertThat(issued(kdc, realm) - before).as("TGT renouvelés depuis le mot de passe en 8 s").isGreaterThanOrEqualTo(2);
+            assertThat(issued(kdc, realm) - before).as("TGTs renewed from the password within 8 s").isGreaterThanOrEqualTo(2);
             graal.systems.system.KdcKeysTest.Result stopped = graal.systems.system.KdcKeysTest.docker(List.of("stop", "-t", "10", renew));
             assertThat(stopped.exit()).as(stopped.output()).isZero();
             graal.systems.system.KdcKeysTest.Result exit = graal.systems.system.KdcKeysTest.docker(List.of("inspect", "--format", "{{.State.ExitCode}}", renew));

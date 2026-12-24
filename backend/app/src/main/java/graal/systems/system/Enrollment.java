@@ -45,13 +45,13 @@ public class Enrollment implements Serializable, Persistable<String> {
     private X509Certificate deviceCertificate;
 
     /**
-     * Le code d'enrôlement edge ({@code XXXX-XXXX}, ADR 0085 §7) : rendu UNE fois, dans la réponse de
-     * {@code POST /enrollments}, jamais stocké (la base n'en garde qu'une empreinte). Absent quand le
-     * mode agent est coupé.
+     * The edge enrollment code ({@code XXXX-XXXX}, ADR 0085 §7): returned ONCE, in the response of
+     * {@code POST /enrollments}, never stored (the database only keeps a fingerprint of it). Absent when
+     * agent mode is off.
      */
     @Transient
     private String code;
-    /** La commande d'installation à coller sur le boîtier, qui porte {@link #code}. Même règle. */
+    /** The installation command to paste on the box, which carries {@link #code}. Same rule. */
     @Transient
     private String installCommand;
 

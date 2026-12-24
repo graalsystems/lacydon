@@ -49,9 +49,9 @@ public class MessageManager implements MessageManagerInputPort {
     }
 
     /**
-     * L'administrateur de la PLATEFORME (2026-10-03). Avant : tout jeton dont {@code iss} finit par
-     * {@code realms/admin} — une Application ou une identité de job du locataire {@code graal-admin}
-     * comprises, sans le rôle {@code platform-admin}. Garde : {@code PlatformAdministratorOnlyTest}.
+     * The PLATFORM administrator (2026-10-03). Before: any token whose {@code iss} ends with
+     * {@code realms/admin} — including an Application or a job identity of the {@code graal-admin}
+     * tenant, without the {@code platform-admin} role. Guard: {@code PlatformAdministratorOnlyTest}.
      */
     private Mono<Boolean> isAdmin() {
         return this.rbacService.isPlatformAdministrator();

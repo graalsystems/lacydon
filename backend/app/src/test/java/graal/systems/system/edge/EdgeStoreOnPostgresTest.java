@@ -36,10 +36,10 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La boîte d'envoi, l'idempotence, les journaux, les codes et l'état désiré sur un VRAI PostgreSQL (le
- * changelog {@code s_system} joué tel qu'en production), deux {@link EdgeStore} sur deux pools comme
- * deux répliques. PostgreSQL : Testcontainers sur le poste, le sidecar de la CI ({@code GRAAL_TEST_POSTGRES_URL}).
- * Aucun broker : la publication passe par un faux transport qui compte.
+ * The outbox, idempotence, logs, codes and desired state on a REAL PostgreSQL (the
+ * {@code s_system} changelog played as in production), two {@link EdgeStore}s on two pools like
+ * two replicas. PostgreSQL: Testcontainers on the workstation, the CI sidecar ({@code GRAAL_TEST_POSTGRES_URL}).
+ * No broker: publication goes through a fake transport that counts.
  */
 class EdgeStoreOnPostgresTest {
 
@@ -63,7 +63,7 @@ class EdgeStoreOnPostgresTest {
     static String device() throws Exception {
         String id = UUID.randomUUID().toString();
         db.execute("insert into s_system.device (id, tenant_id, name, description, created, updated, labels, public_key, target) values "
-                + "('" + id + "', '" + TENANT + "', 'site', 'site de test', now(), now(), '{}', 'cle', '{\"type\":\"kubernetes\",\"mode\":\"agent\"}')");
+                + "('" + id + "', '" + TENANT + "', 'site', 'site de test', now(), now(), '{}', 'key', '{\"type\":\"kubernetes\",\"mode\":\"agent\"}')");
         return id;
     }
 
@@ -72,11 +72,11 @@ class EdgeStoreOnPostgresTest {
         String run = "edge-run-" + UUID.randomUUID();
         db.execute("insert into s_system.job(id, identity_id, scope, tenant_id, project_id, created, description, max_retries, metadata, labels, "
                 + "name, notifications, libraries, secrets, options, parameters, schedule, timeout_seconds, updated, owner, is_continuous) values "
-                + "('" + job + "', null, 'user', '" + TENANT + "', 'edge-projet', now(), 'edge', 0, '{}', '{}', "
+                + "('" + job + "', null, 'user', '" + TENANT + "', 'edge-project', now(), 'edge', 0, '{}', '{}', "
                 + "'" + job + "', '{}', '[]', '[]', '{\"type\":\"bash\"}', '[]', null, 0, now(), 'u', false)");
         db.execute("insert into s_system.run(id, tenant_id, project_id, job_id, infrastructure_id, device_id, created, description, "
                 + "is_continuous, metadata, name, owner, status, parameters, updated) values "
-                + "('" + run + "', '" + TENANT + "', 'edge-projet', '" + job + "', null, '" + deviceId + "', now(), 'edge', false, '{}', 'edge', 'u', '"
+                + "('" + run + "', '" + TENANT + "', 'edge-project', '" + job + "', null, '" + deviceId + "', now(), 'edge', false, '{}', 'edge', 'u', '"
                 + status + "', '[]', now())");
         return run;
     }
@@ -84,11 +84,11 @@ class EdgeStoreOnPostgresTest {
     static EdgeStore.Outgoing message(String deviceId, String runId, Instant notAfter) {
         String id = UUID.randomUUID().toString();
         byte[] payload = EdgeMessages.run(id, TENANT, deviceId, clock.get(), notAfter == null ? clock.get().plusSeconds(3600) : notAfter,
-                runId, "job", "projet", Map.of("type", "bash"));
+                runId, "job", "project", Map.of("type", "bash"));
         return new EdgeStore.Outgoing(id, TENANT, deviceId, "run", runId, "job", new String(payload, StandardCharsets.UTF_8), notAfter, 0, clock.get());
     }
 
-    /** Un transport qui compte les publications par message ; panne simulée à la demande. */
+    /** A transport that counts publications per message; failure simulated on demand. */
     static final class CountingTransport implements EdgeTransport {
         final Map<String, Integer> published = new ConcurrentHashMap<>();
         final ConcurrentLinkedQueue<String> keys = new ConcurrentLinkedQueue<>();
@@ -110,7 +110,7 @@ class EdgeStoreOnPostgresTest {
     }
 
     @Test
-    @DisplayName("boîte d'envoi : 40 commandes, deux répliques qui publient en même temps → chacune publiée UNE fois")
+    @DisplayName("outbox: 40 commands, two replicas publishing at the same time → each one published ONCE")
     void eachCommandIsPublishedOnceByTwoReplicas() throws Exception {
         String d1 = device();
         String d2 = device();
@@ -129,9 +129,9 @@ class EdgeStoreOnPostgresTest {
                     .collectList().block(Duration.ofSeconds(60));
         }
 
-        // La base est partagée par les tests de la classe : on ne compte que CES commandes.
+        // The database is shared by the class's tests: we only count THESE commands.
         assertThat(transport.published.keySet()).containsAll(ids);
-        assertThat(ids).as("aucune commande publiée deux fois").allMatch(id -> transport.published.get(id) == 1);
+        assertThat(ids).as("no command published twice").allMatch(id -> transport.published.get(id) == 1);
         assertThat(transport.keys).contains("graal.v1." + TENANT + "." + d1 + ".cmd", "graal.v1." + TENANT + "." + d2 + ".cmd");
         for (String id : ids) {
             assertThat(a.state(id).block()).isEqualTo("sent");
@@ -139,7 +139,7 @@ class EdgeStoreOnPostgresTest {
     }
 
     @Test
-    @DisplayName("retenue : une commande dont le run n'est pas encore écrit ne part pas ; release la libère")
+    @DisplayName("hold: a command whose run is not yet written does not leave; release frees it")
     void heldUntilReleased() throws Exception {
         String d = device();
         EdgeStore.Outgoing m = message(d, "run-held-" + UUID.randomUUID(), null);
@@ -156,7 +156,7 @@ class EdgeStoreOnPostgresTest {
     }
 
     @Test
-    @DisplayName("broker absent : la commande reste en file, et part au retour du broker")
+    @DisplayName("broker absent: the command stays queued, and leaves when the broker is back")
     void brokerDownThenBack() throws Exception {
         String d = device();
         EdgeStore.Outgoing m = message(d, "run-down-" + UUID.randomUUID(), null);
@@ -180,7 +180,7 @@ class EdgeStoreOnPostgresTest {
     }
 
     @Test
-    @DisplayName("not_after dépassé sans acquittement : run failed RUN_EXPIRED, UNE fois, même à deux répliques ; jamais publié")
+    @DisplayName("not_after passed without acknowledgement: run failed RUN_EXPIRED, ONCE, even with two replicas; never published")
     void expiredRunsFailOnce() throws Exception {
         String d = device();
         String runId = run(d, "pending");
@@ -202,7 +202,7 @@ class EdgeStoreOnPostgresTest {
     }
 
     @Test
-    @DisplayName("révocation (dette 61) : commandes en attente retirées, publiées gardées, services vidés, runs ouverts rendus")
+    @DisplayName("revocation (debt 61): pending commands removed, published ones kept, services emptied, open runs returned")
     void revokeDevice() throws Exception {
         String d = device();
         String open = run(d, "pending");
@@ -217,17 +217,17 @@ class EdgeStoreOnPostgresTest {
 
         EdgeStore.Revoked revoked = a.revokeDevice(TENANT, d, T0.plusSeconds(1)).block();
 
-        assertThat(revoked.messages()).as("le run en attente et le desired de addService").isEqualTo(2);
+        assertThat(revoked.messages()).as("the pending run and the desired of addService").isEqualTo(2);
         assertThat(revoked.services()).isEqualTo(1);
         assertThat(revoked.openRuns()).extracting(EdgeStore.RunRef::runId).containsExactlyInAnyOrder(open, running);
         assertThat(a.state(queued.id()).block()).isEqualTo("withdrawn");
-        assertThat(a.state(sent.id()).block()).as("déjà parti : on ne réécrit pas l'histoire").isEqualTo("sent");
+        assertThat(a.state(sent.id()).block()).as("already gone: history is not rewritten").isEqualTo("sent");
         assertThat(a.desired(TENANT, d).block().services()).isEmpty();
-        assertThat(a.revokeDevice(TENANT, "inconnu", T0).block().openRuns()).as("device inconnu : rien").isEmpty();
+        assertThat(a.revokeDevice(TENANT, "unknown", T0).block().openRuns()).as("unknown device: nothing").isEmpty();
     }
 
     @Test
-    @DisplayName("révocation : une commande remise en file pour un device supprimé n'est plus jamais reprise par l'éditeur")
+    @DisplayName("revocation: a command requeued for a deleted device is never picked up again by the publisher")
     void nothingIsClaimedForADeletedDevice() throws Exception {
         String d = device();
         EdgeStore.Outgoing m = message(d, run(d, "pending"), null);
@@ -238,7 +238,7 @@ class EdgeStoreOnPostgresTest {
     }
 
     @Test
-    @DisplayName("idempotence : huit présentations concurrentes du même événement → une seule acceptée")
+    @DisplayName("idempotence: eight concurrent presentations of the same event → only one accepted")
     void eventClaimIsUnique() {
         String id = UUID.randomUUID().toString();
         List<Boolean> claims = Flux.range(0, 8)
@@ -246,18 +246,18 @@ class EdgeStoreOnPostgresTest {
                 .collectList().block(Duration.ofSeconds(30));
         assertThat(claims.stream().filter(Boolean::booleanValue).count()).isEqualTo(1);
         a.forgetEvent("device-x", id).block();
-        assertThat(b.claimEvent(TENANT, "device-x", id, "run", clock.get()).block()).as("oublié après un échec : rejouable").isTrue();
+        assertThat(b.claimEvent(TENANT, "device-x", id, "run", clock.get()).block()).as("forgotten after a failure: replayable").isTrue();
     }
 
     @Test
-    @DisplayName("journaux envoyés : doublons ignorés, relus par pages avec le curseur, curseur inchangé quand rien n'arrive")
+    @DisplayName("logs sent: duplicates ignored, reread by pages with the cursor, cursor unchanged when nothing arrives")
     void shippedLogsPaginate() throws Exception {
         String d = device();
         String runId = run(d, "running");
-        List<EdgeStore.LogLine> batch = List.of(new EdgeStore.LogLine(T0, "stdout", "un"), new EdgeStore.LogLine(T0, "stderr", "deux"));
+        List<EdgeStore.LogLine> batch = List.of(new EdgeStore.LogLine(T0, "stdout", "un"), new EdgeStore.LogLine(T0, "stderr", "two"));
         assertThat(a.appendLogs(TENANT, d, runId, 1, batch).block()).isEqualTo(2L);
-        assertThat(b.appendLogs(TENANT, d, runId, 1, batch).block()).as("le même lot rejoué").isZero();
-        a.appendLogs(TENANT, d, runId, 2, List.of(new EdgeStore.LogLine(T0.plusSeconds(1), "stdout", "trois"))).block();
+        assertThat(b.appendLogs(TENANT, d, runId, 1, batch).block()).as("the same batch replayed").isZero();
+        a.appendLogs(TENANT, d, runId, 2, List.of(new EdgeStore.LogLine(T0.plusSeconds(1), "stdout", "three"))).block();
         assertThat(a.logCount(TENANT, runId).block()).isEqualTo(3L);
 
         DeviceShippedLogsAdapter logs = new DeviceShippedLogsAdapter(a);
@@ -266,20 +266,20 @@ class EdgeStoreOnPostgresTest {
         JobRun jobRun = new JobRun();
         jobRun.setId(runId);
         PagedLogs first = logs.getLogs(tenant, new Job(), jobRun, EdgeTestKeys.agentDevice(d, EdgeTestKeys.p256()), null).block();
-        assertThat(first.getLogs()).extracting(e -> e.getMessage()).containsExactly("un", "deux", "trois");
+        assertThat(first.getLogs()).extracting(e -> e.getMessage()).containsExactly("un", "two", "three");
         assertThat(first.getLogs()).extracting(e -> e.getLevel()).containsExactly("info", "error", "info");
         PagedLogs next = logs.getLogs(tenant, new Job(), jobRun, null, first.getCursor()).block();
         assertThat(next.getLogs()).isEmpty();
         assertThat(next.getCursor()).isEqualTo(first.getCursor());
 
-        a.appendLogs(TENANT, d, runId, 3, List.of(new EdgeStore.LogLine(T0.plusSeconds(2), "stdout", "quatre"))).block();
+        a.appendLogs(TENANT, d, runId, 3, List.of(new EdgeStore.LogLine(T0.plusSeconds(2), "stdout", "four"))).block();
         PagedLogs after = logs.getLogs(tenant, new Job(), jobRun, null, first.getCursor()).block();
-        assertThat(after.getLogs()).extracting(e -> e.getMessage()).containsExactly("quatre");
+        assertThat(after.getLogs()).extracting(e -> e.getMessage()).containsExactly("four");
         assertThat(after.getCursor()).isNotEqualTo(first.getCursor());
     }
 
     @Test
-    @DisplayName("code d'enrôlement : usage unique (huit consommations concurrentes → une), refusé une fois échu")
+    @DisplayName("enrollment code: single use (eight concurrent consumptions → one), refused once expired")
     void codesAreSingleUse() {
         String digest = keys.codeDigest("ABCD2345" + UUID.randomUUID().toString().substring(0, 4));
         a.saveCode(digest, TENANT, "enr-1", T0.plusSeconds(3600), T0).block();
@@ -296,7 +296,7 @@ class EdgeStoreOnPostgresTest {
     }
 
     @Test
-    @DisplayName("état désiré : chaque changement avance la génération et range un desired ; l'instantané est complet")
+    @DisplayName("desired state: each change advances the generation and stores a desired; the snapshot is complete")
     void desiredGenerations() throws Exception {
         String d = device();
         Instant now = clock.get();
@@ -307,56 +307,56 @@ class EdgeStoreOnPostgresTest {
         assertThat(desired.services()).extracting(EdgeStore.Service::runId).containsExactlyInAnyOrder("svc-1-" + d, "svc-2-" + d);
 
         assertThat(a.removeService(TENANT, d, "svc-1-" + d, UUID.randomUUID().toString(), now).block()).isEqualTo(3L);
-        assertThat(a.removeService(TENANT, d, "pas-un-service", UUID.randomUUID().toString(), now).block()).as("pas un service : rien").isNull();
+        assertThat(a.removeService(TENANT, d, "not-a-service", UUID.randomUUID().toString(), now).block()).as("not a service: nothing").isNull();
         assertThat(a.desired(TENANT, d).block().services()).extracting(EdgeStore.Service::runId).containsExactly("svc-2-" + d);
         assertThat(a.isService(TENANT, "svc-2-" + d).block()).isTrue();
 
-        // L'éditeur construit la commande desired au moment de publier : l'état COURANT, génération 3.
+        // The publisher builds the desired command at the moment of publishing: the CURRENT state, generation 3.
         CountingTransport transport = new CountingTransport();
         EdgePublisher p = publisher(a, transport, Mockito.mock(EdgeRunEvents.class));
         p.publishOnce().block();
         assertThat(transport.keys.stream().filter(k -> k.equals("graal.v1." + TENANT + "." + d + ".cmd")).count())
-                .as("trois commandes desired pour ce device").isEqualTo(3);
+                .as("three desired commands for this device").isEqualTo(3);
         assertThat(a.presence(TENANT, d, true, "0.1.0", now).block()).isEqualTo(3L);
         assertThat(a.enqueueDesiredIfNone(TENANT, d, UUID.randomUUID().toString(), now).block()).isEqualTo(1L);
-        assertThat(a.enqueueDesiredIfNone(TENANT, d, UUID.randomUUID().toString(), now).block()).as("déjà un desired en file").isZero();
+        assertThat(a.enqueueDesiredIfNone(TENANT, d, UUID.randomUUID().toString(), now).block()).as("already a desired queued").isZero();
     }
 
-    // ── revue sécurité (2026-10-19) ──────────────────────────────────────────────────────────────
+    // ── security review (2026-10-19) ───────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("empoisonné, sur le VRAI pilote : un kind de 17 caractères fait échouer l'insertion (SQLSTATE 22001), classée « données » → IGNORED")
+    @DisplayName("poisoned, on the REAL driver: a 17-character kind makes the insert fail (SQLSTATE 22001), classified as 'data' → IGNORED")
     void aTooLongKindIsADataError() {
         Throwable error = org.assertj.core.api.Assertions.catchThrowable(
                 () -> a.claimEvent(TENANT, "device-x", UUID.randomUUID().toString(), "k".repeat(17), clock.get()).block());
         assertThat(error).isNotNull();
-        assertThat(EdgeEventConsumer.isPoison(error)).as("classée erreur de données : %s", error).isTrue();
+        assertThat(EdgeEventConsumer.isPoison(error)).as("classified as a data error: %s", error).isTrue();
     }
 
     @Test
-    @DisplayName("journaux : 1 200 lignes écrites en 3 instructions (lots de 500), rejouées → 0 ; octets comptés ; purgés à leur heure de RÉCEPTION")
+    @DisplayName("logs: 1,200 lines written in 3 statements (batches of 500), replayed → 0; bytes counted; purged at their RECEPTION time")
     void logsAreBatchedCountedAndPurged() throws Exception {
         String d = device();
         String runId = run(d, "running");
         List<EdgeStore.LogLine> batch = new java.util.ArrayList<>();
         for (int i = 0; i < 1_200; i++) {
-            batch.add(new EdgeStore.LogLine(T0, i % 2 == 0 ? "stdout" : null, "ligne-" + i));
+            batch.add(new EdgeStore.LogLine(T0, i % 2 == 0 ? "stdout" : null, "line-" + i));
         }
         assertThat(a.appendLogs(TENANT, d, runId, 1, batch, T0).block()).isEqualTo(1_200L);
-        assertThat(b.appendLogs(TENANT, d, runId, 1, batch, T0).block()).as("rejoué").isZero();
+        assertThat(b.appendLogs(TENANT, d, runId, 1, batch, T0).block()).as("replayed").isZero();
         EdgeStore.LogUsage usage = a.logUsage(TENANT, runId).block();
         assertThat(usage.lines()).isEqualTo(1_200L);
         assertThat(usage.bytes()).isEqualTo(batch.stream().mapToLong(l -> l.line().length()).sum());
 
         String recent = run(d, "running");
-        a.appendLogs(TENANT, d, recent, 1, List.of(new EdgeStore.LogLine(T0, "stdout", "garde")), T0.plus(Duration.ofDays(40))).block();
+        a.appendLogs(TENANT, d, recent, 1, List.of(new EdgeStore.LogLine(T0, "stdout", "guard")), T0.plus(Duration.ofDays(40))).block();
         a.purge(T0.minus(Duration.ofDays(3650)), T0.minus(Duration.ofDays(3650)), T0.plus(Duration.ofDays(1)), T0.plus(Duration.ofDays(1))).block();
-        assertThat(a.logCount(TENANT, runId).block()).as("reçues avant la limite : purgées").isZero();
-        assertThat(a.logCount(TENANT, recent).block()).as("reçues après : gardées").isEqualTo(1L);
+        assertThat(a.logCount(TENANT, runId).block()).as("received before the limit: purged").isZero();
+        assertThat(a.logCount(TENANT, recent).block()).as("received after: kept").isEqualTo(1L);
     }
 
     @Test
-    @DisplayName("fin de run ATOMIQUE (transitionRun) : huit fins concurrentes à deux répliques → une seule gagne ; prestop puis complete passent ; un autre statut terminal non")
+    @DisplayName("ATOMIC end of run (transitionRun): eight concurrent ends with two replicas → only one wins; prestop then complete pass; another terminal status does not")
     void runEndIsAtomic() throws Exception {
         tools.jackson.databind.json.JsonMapper json = tools.jackson.databind.json.JsonMapper.builder().build();
         graal.systems.system.storage.job.jdbc.R2dbcJobRepositoryAdapterImpl ra =
@@ -375,27 +375,27 @@ class EdgeStoreOnPostgresTest {
                 .flatMap(i -> (i % 2 == 0 ? ra : rb).transitionRun(tenant, job, jobRun(runId, "complete", i), true).subscribeOn(Schedulers.boundedElastic()))
                 .collectList().block(Duration.ofSeconds(30));
         assertThat(wins.stream().filter(Boolean::booleanValue).count()).isEqualTo(1);
-        assertThat(ra.transitionRun(tenant, job, jobRun(runId, "complete", 9), true).block()).as("fini : plus rien").isFalse();
+        assertThat(ra.transitionRun(tenant, job, jobRun(runId, "complete", 9), true).block()).as("finished: nothing more").isFalse();
         assertThat(ra.transitionRun(tenant, job, jobRun(runId, "failed", 9), true).block()).isFalse();
 
         String watched = run(d, "running");
         Job watchedJob = new Job();
         watchedJob.setId(query("select job_id from s_system.run where id = '" + watched + "'"));
-        assertThat(ra.transitionRun(tenant, watchedJob, jobRun(watched, "complete", 1), false).block()).as("prestop (statut complete)").isTrue();
-        assertThat(rb.transitionRun(tenant, watchedJob, jobRun(watched, "complete", 2), true).block()).as("complete au même statut").isTrue();
-        assertThat(rb.transitionRun(tenant, watchedJob, jobRun(watched, "complete", 3), true).block()).as("complete rejoué").isFalse();
+        assertThat(ra.transitionRun(tenant, watchedJob, jobRun(watched, "complete", 1), false).block()).as("prestop (status complete)").isTrue();
+        assertThat(rb.transitionRun(tenant, watchedJob, jobRun(watched, "complete", 2), true).block()).as("complete with the same status").isTrue();
+        assertThat(rb.transitionRun(tenant, watchedJob, jobRun(watched, "complete", 3), true).block()).as("complete replayed").isFalse();
         assertThat(query("select status || ' ' || (finished_at is not null) from s_system.run where id = '" + watched + "'")).isEqualTo("complete true");
 
         String killed = run(d, "killed");
         Job killedJob = new Job();
         killedJob.setId(query("select job_id from s_system.run where id = '" + killed + "'"));
-        assertThat(ra.transitionRun(tenant, killedJob, jobRun(killed, "running", 1), false).block()).as("tué puis running").isFalse();
-        assertThat(ra.transitionRun(tenant, killedJob, jobRun(killed, "killed", 2), true).block()).as("tué (PATCH, non fini) puis killed du device : fini une fois").isTrue();
+        assertThat(ra.transitionRun(tenant, killedJob, jobRun(killed, "running", 1), false).block()).as("killed then running").isFalse();
+        assertThat(ra.transitionRun(tenant, killedJob, jobRun(killed, "killed", 2), true).block()).as("killed (PATCH, not finished) then killed from the device: finished once").isTrue();
         assertThat(ra.transitionRun(tenant, killedJob, jobRun(killed, "killed", 3), true).block()).isFalse();
     }
 
     @Test
-    @DisplayName("nonces broker : huit présentations concurrentes à deux répliques → deux admises (les deux appels d'un CONNECT) ; hors fenêtre → refus ; purgés")
+    @DisplayName("broker nonces: eight concurrent presentations with two replicas → two admitted (the two calls of a CONNECT); outside the window → refusal; purged")
     void brokerNonces() {
         String nonce = "nonce-" + UUID.randomUUID().toString().replace("-", "");
         Instant exp = T0.plusSeconds(360);
@@ -405,15 +405,15 @@ class EdgeStoreOnPostgresTest {
         assertThat(claims.stream().filter(Boolean::booleanValue).count()).isEqualTo(2);
         String late = "nonce-" + UUID.randomUUID().toString().replace("-", "");
         assertThat(a.claimBrokerNonce("device-n", late, T0, T0.minusSeconds(30), 2, exp).block()).isTrue();
-        assertThat(b.claimBrokerNonce("device-n", late, T0.plusSeconds(31), T0.plusSeconds(1), 2, exp).block()).as("31 s plus tard").isFalse();
-        assertThat(a.claimBrokerNonce("autre-device", nonce, T0, T0.minusSeconds(30), 2, exp).block()).as("par device").isTrue();
+        assertThat(b.claimBrokerNonce("device-n", late, T0.plusSeconds(31), T0.plusSeconds(1), 2, exp).block()).as("31 s later").isFalse();
+        assertThat(a.claimBrokerNonce("other-device", nonce, T0, T0.minusSeconds(30), 2, exp).block()).as("par device").isTrue();
         a.purge(T0.minus(Duration.ofDays(3650)), T0.minus(Duration.ofDays(3650)), T0.minus(Duration.ofDays(3650)), exp.plusSeconds(301)).block();
         assertThat(a.claimBrokerNonce("device-n", nonce, exp.plusSeconds(302), exp.plusSeconds(272), 2, exp.plusSeconds(600)).block())
-                .as("purgé après échéance : le jeton, lui, est expiré de toute façon").isTrue();
+                .as("purged after expiry: the token is expired anyway").isTrue();
     }
 
     @Test
-    @DisplayName("lot E4 : JobRun.delivery lu avec les runs, dans la MÊME requête ; sent → published ; absent pour un run sans commande")
+    @DisplayName("lot E4: JobRun.delivery read with the runs, in the SAME query; sent → published; absent for a run without a command")
     void runDeliveryIsJoined() throws Exception {
         graal.systems.system.storage.job.jdbc.R2dbcJobRepositoryAdapterImpl jobs =
                 new graal.systems.system.storage.job.jdbc.R2dbcJobRepositoryAdapterImpl(db.newDatabaseClient(), tools.jackson.databind.json.JsonMapper.builder().build());
@@ -431,7 +431,7 @@ class EdgeStoreOnPostgresTest {
         graal.systems.system.RunDelivery published = jobs.findRunByJobIdAndRunId(tenant, jobId, runId).block().getDelivery();
         assertThat(published.getState()).isEqualTo("published");
         assertThat(published.getAt()).isEqualTo(T0.plusSeconds(5));
-        a.ack(TENANT, d, m.id(), "rejected", "POLICY_REGISTRY_DENIED: evil.example n'est pas autorisé", T0.plusSeconds(9)).block();
+        a.ack(TENANT, d, m.id(), "rejected", "POLICY_REGISTRY_DENIED: evil.example is not allowed", T0.plusSeconds(9)).block();
         List<JobRun> listed = jobs.findRunsByJobId(tenant, job).collectList().block();
         assertThat(listed).singleElement().satisfies(r -> {
             assertThat(r.getDelivery().getState()).isEqualTo("rejected");
@@ -441,7 +441,7 @@ class EdgeStoreOnPostgresTest {
 
         String bare = run(d, "running");
         String bareJob = query("select job_id from s_system.run where id = '" + bare + "'");
-        assertThat(jobs.findRunByJobIdAndRunId(tenant, bareJob, bare).block().getDelivery()).as("sans commande (kubeconfig, infrastructure)").isNull();
+        assertThat(jobs.findRunByJobIdAndRunId(tenant, bareJob, bare).block().getDelivery()).as("without a command (kubeconfig, infrastructure)").isNull();
     }
 
     private static String query(String sql) {

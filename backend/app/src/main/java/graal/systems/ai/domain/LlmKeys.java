@@ -19,32 +19,32 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * Le format d'une clé de projet : {@code gk1.<locataire>.<id>.<secret>}. Le locataire est dans la clé
- * parce qu'un client OpenAI ne sait poser qu'un en-tête ({@code Authorization}) : c'est par lui que la
- * chaîne de sécurité choisit le realm, comme pour un jeton de run (ADR 0029). Le secret (32 octets
- * aléatoires) n'est gardé qu'en empreinte SHA-256.
+ * The format of a project key: {@code gk1.<tenant>.<id>.<secret>}. The tenant is in the key
+ * because an OpenAI client can only set one header ({@code Authorization}): it is through it that the
+ * security chain chooses the realm, as for a run token (ADR 0029). The secret (32 random
+ * bytes) is only kept as a SHA-256 digest.
  */
 public final class LlmKeys {
 
     public static final String PREFIX = "gk1.";
 
-    /** L'émetteur du jeton synthétique d'une clé : jamais celui d'un realm, donc jamais un jeton de plateforme. */
+    /** The issuer of a key's synthetic token: never that of a realm, hence never a platform token. */
     public static final String ISSUER = "http://graal-api.internal/llm-key";
 
-    /** Revendication qui porte l'identifiant de la clé. */
+    /** Claim that carries the key identifier. */
     public static final String KEY_CLAIM = "graal_llm_key";
 
-    /** Revendication qui porte le projet de la clé. */
+    /** Claim that carries the key's project. */
     public static final String PROJECT_CLAIM = "graal_project";
 
     private static final Pattern PART = Pattern.compile("[A-Za-z0-9_-]+");
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    /** Une clé lue : le locataire, l'identifiant, le secret. */
+    /** A key that has been read: the tenant, the identifier, the secret. */
     public record Parsed(String tenantId, String keyId, String secret) {
     }
 
-    /** Une clé neuve : son texte complet (rendu UNE fois), son empreinte, ses quatre derniers caractères. */
+    /** A new key: its full text (returned ONCE), its digest, its last four characters. */
     public record Generated(String keyId, String token, String secretHash, String lastFour) {
     }
 
@@ -74,7 +74,7 @@ public final class LlmKeys {
         return Optional.of(new Parsed(parts[0], parts[1], parts[2]));
     }
 
-    /** Le locataire d'une clé, sans rien vérifier : le filtre qui pose {@code X-Tenant} avant la chaîne. */
+    /** The tenant of a key, without verifying anything: the filter that sets {@code X-Tenant} before the chain. */
     public static Optional<String> tenantOf(String token) {
         return parse(token).map(Parsed::tenantId);
     }
@@ -87,7 +87,7 @@ public final class LlmKeys {
         }
     }
 
-    /** Comparaison en temps constant de deux empreintes. */
+    /** Constant-time comparison of two digests. */
     public static boolean matches(String secret, String expectedHash) {
         if (secret == null || expectedHash == null) {
             return false;

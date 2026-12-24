@@ -9,13 +9,13 @@ import { Input } from '@/components/ui/input';
 import { formatRelative } from '@/lib/format';
 import { SEARCH_TYPES, hrefOf, searchQuery, toRows, type SearchRow } from './search-api';
 
-/** Délai entre la dernière frappe et la requête : une requête par pause, pas par touche. */
+/** Delay between the last keystroke and the request: one request per pause, not per key. */
 export const SEARCH_DEBOUNCE_MS = 250;
 
 /**
- * Recherche globale (ADR 0043) — `GET /search`. Le terme vit dans l'URL (`?q=`) : un lien, un
- * rechargement ou la palette ⌘K ouvrent la même recherche. Le tri reste celui du serveur (le plus
- * pertinent d'abord) ; le filtre de type, lui, filtre en mémoire les 50 résultats rendus.
+ * Global search (ADR 0043) — `GET /search`. The term lives in the URL (`?q=`): a link, a
+ * reload or the ⌘K palette open the same search. The order stays the server's (most
+ * relevant first); the type filter, for its part, filters the 50 returned results in memory.
  */
 export function SearchPage({
   tenantId,
@@ -30,8 +30,8 @@ export function SearchPage({
   const [draft, setDraft] = useState(query);
   const [seen, setSeen] = useState(query);
 
-  // Une navigation (palette, retour arrière) change `query` : le champ suit — sauf quand c'est sa
-  // propre frappe qui revient de l'URL (un espace final en cours de saisie ne disparaît pas).
+  // A navigation (palette, back button) changes `query`: the field follows — except when it is its
+  // own typing coming back from the URL (a trailing space being typed does not disappear).
   if (query !== seen) {
     setSeen(query);
     if (query !== draft.trim()) setDraft(query);
@@ -83,7 +83,7 @@ export function SearchPage({
       description={t('search.subtitle')}
       meta={<p className="max-w-2xl text-2xs text-muted-foreground">{t('search.hint')}</p>}
       state={{
-        // Sans terme, rien n'est demandé : la page n'est pas « en chargement ».
+        // Without a term, nothing is requested: the page is not "loading".
         isPending: q.length > 0 && results.isPending,
         error: results.error,
         data: { items: rows, total: rows.length, page: 0, size: rows.length, pages: 1 },
@@ -116,7 +116,7 @@ export function SearchPage({
               if (event.key === 'Enter') onQueryChange(draft.trim());
             }}
             className="pl-8"
-            // eslint-disable-next-line jsx-a11y/no-autofocus -- écran de recherche : le champ EST l'écran
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- search screen: the field IS the screen
             autoFocus
             data-testid="search-input"
           />

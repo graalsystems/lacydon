@@ -7,19 +7,19 @@ import type { RunMeasure } from './run-measures-api';
 import { foldBars, groupMeasures, type MeasureChartModel } from './run-measures-model';
 
 /**
- * Graphes de l'onglet Métriques d'un run (retour de Vincent du 2026-11-06), au-dessus du tableau qui reste la
- * vue complète. Méthode de la skill `dataviz` : une mesure à dimension = magnitude par catégorie → barres
- * HORIZONTALES (libellés lisibles, même longs : noms de table), triées, UNE série donc une teinte
- * (`chart-1`) et pas de légende (le titre nomme la série) ; barres de 12 px à bout arrondi ancrées à gauche,
- * séparées par un vide. Chaque barre porte sa valeur EN TEXTE (encre de texte, jamais la teinte de la série) :
- * rien ne se lit au seul survol, qui ne fait que détacher la barre. Les mesures scalaires : des tuiles.
+ * Charts of the Metrics tab of a run (feedback from Vincent of 2026-11-06), above the table which remains the
+ * complete view. Method of the `dataviz` skill: a measure with a dimension = magnitude per category →
+ * HORIZONTAL bars (readable labels, even long ones: table names), sorted, ONE series hence one hue
+ * (`chart-1`) and no legend (the title names the series); 12 px bars with a rounded end anchored on the left,
+ * separated by a gap. Each bar carries its value AS TEXT (text ink, never the series hue):
+ * nothing is read on hover alone, which only makes the bar stand out. Scalar measures: tiles.
  */
 export function RunMeasuresCharts({
   measures,
   unitLabel,
 }: {
   measures: readonly RunMeasure[];
-  /** `useUnitLabel` de l'onglet (passé, pour ne pas importer l'onglet qui importe ce module). */
+  /** `useUnitLabel` of the tab (passed in, so as not to import the tab that imports this module). */
   unitLabel: (unit: string | undefined) => string;
 }) {
   const { i18n } = useTranslation();
@@ -85,7 +85,7 @@ function MeasureBars({ chart, format }: { chart: MeasureChartModel; format: (val
           <span className="block font-mono text-2xs text-muted-foreground">{chart.common}</span>
         )}
       </figcaption>
-      {/* Une liste : chaque barre est un libellé et une valeur EN TEXTE ; le trait coloré n'est qu'un repère. */}
+      {/* A list: each bar is a label and a value AS TEXT; the colored stroke is only a marker. */}
       <ul className="space-y-1.5" onPointerLeave={() => setActive(undefined)}>
         {shown.map((bar) => (
           <li

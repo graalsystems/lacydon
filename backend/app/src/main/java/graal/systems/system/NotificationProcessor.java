@@ -33,8 +33,8 @@ public interface NotificationProcessor {
     void onFailure(Notification notification, Tenant tenant, Workflow workflow, WorkflowRun workflowRun);
 
     /**
-     * Une alerte de SLA (lot L5, 2026-10-21) : retard, lenteur, échec, reprise. {@code payload} est celui de
-     * {@code AlertPayload.sla}. Par défaut, rien : un canal qui ne sait pas l'envoyer l'ignore.
+     * An SLA alert (lot L5, 2026-10-21): delay, slowness, failure, recovery. {@code payload} is that of
+     * {@code AlertPayload.sla}. By default, nothing: a channel that cannot send it ignores it.
      */
     default void onAlert(Notification notification, Tenant tenant, java.util.Map<String, Object> payload) {
     }

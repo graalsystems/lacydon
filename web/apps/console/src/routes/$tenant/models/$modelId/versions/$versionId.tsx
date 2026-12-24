@@ -7,7 +7,7 @@ import { ModelVersionDetailPage } from '@/features/ml/models/model-version-detai
 import { isVersionTab, type VersionTab } from '@/features/ml/models/model-tabs';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Détail d'une version de modèle : étape, run d'origine, artefact. Onglet dans l'URL (`?tab=artifact`). */
+/** Detail of a model version: stage, source run, artifact. Tab in the URL (`?tab=artifact`). */
 export const Route = createFileRoute('/$tenant/models/$modelId/versions/$versionId')({
   validateSearch: (search: Record<string, unknown>): { tab: VersionTab } => ({
     tab: isVersionTab(search['tab']) ? search['tab'] : 'summary',

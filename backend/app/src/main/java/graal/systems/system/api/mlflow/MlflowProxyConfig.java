@@ -26,21 +26,21 @@ import reactor.netty.http.client.HttpClient;
 import java.time.Duration;
 
 /**
- * Le proxy MLflow ({@link MlflowProxyHandler}), monte par {@code WorkloadsModule} sous le drapeau
- * {@code graal.system.mlflow-proxy.enabled}. Coupe, {@code /mlflow/**} repond 501
- * ({@code DisabledRoutes}). Monte mais sans serveur ({@code graal.mlflow.url} vide, le defaut) :
+ * The MLflow proxy ({@link MlflowProxyHandler}), mounted by {@code WorkloadsModule} under the flag
+ * {@code graal.system.mlflow-proxy.enabled}. Switched off, {@code /mlflow/**} answers 501
+ * ({@code DisabledRoutes}). Mounted but without a server ({@code graal.mlflow.url} empty, the default):
  * 501 {@code feature_disabled: mlflow}.
  *
- * <p>La route est HORS du contrat {@code /api/v1} (comme {@code /push} et {@code /docs/**}) : son
- * « contrat » est l'API REST de MLflow elle-meme, que le client {@code mlflow} parle. Le
- * VirtualServer de {@code deploy/graal} route deja {@code /mlflow} vers graal-api.</p>
+ * <p>The route is OUTSIDE the {@code /api/v1} contract (like {@code /push} and {@code /docs/**}): its
+ * "contract" is MLflow's own REST API, which the {@code mlflow} client speaks. The
+ * VirtualServer of {@code deploy/graal} already routes {@code /mlflow} to graal-api.</p>
  *
- * <p>PAS {@code @Configuration}, a dessein : la classe n'est chargee que par l'{@code @Import} de
- * {@code WorkloadsModule} (les {@code @Bean} s'y lisent en mode « lite »). Annotee, elle etait
- * ramassee par le balayage de {@code graal.systems.system.api.RestApiConfig} malgre son filtre
- * d'exclusion — les tests de handlers de {@code system} montaient alors le proxy sans RBAC et
- * leur contexte ne demarrait plus (mesure le 2026-10-01, 44 rouges). Le drapeau, lui, ne
- * couperait plus rien.</p>
+ * <p>NOT {@code @Configuration}, on purpose: the class is only loaded by the {@code @Import} of
+ * {@code WorkloadsModule} (the {@code @Bean} methods are read there in "lite" mode). Annotated, it was
+ * picked up by the scan of {@code graal.systems.system.api.RestApiConfig} despite its exclusion
+ * filter — the handler tests of {@code system} then mounted the proxy without RBAC and
+ * their context no longer started (measured on 2026-10-01, 44 red). The flag, for its part, would
+ * no longer cut anything off.</p>
  */
 public class MlflowProxyConfig {
 
@@ -53,9 +53,9 @@ public class MlflowProxyConfig {
                                                  org.springframework.beans.factory.ObjectProvider<io.micrometer.observation.ObservationRegistry> observationRegistry) {
         HttpClient http = HttpClient.create()
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 10_000)
-                // Un artefact se televerse en flux : la borne est large, mais elle existe.
+                // An artifact is uploaded as a stream: the bound is generous, but it exists.
                 .responseTimeout(Duration.ofMinutes(10));
-        // Serveur MLflow INTERNE : client instrumenté (span client, traceparent).
+        // INTERNAL MLflow server: instrumented client (client span, traceparent).
         WebClient client = graal.systems.core.metrics.InternalClients.instrument(WebClient.builder(), observationRegistry.getIfAvailable(), "mlflow")
                 .clientConnector(new ReactorClientHttpConnector(http))
                 .codecs(c -> c.defaultCodecs().maxInMemorySize(MlflowProxyHandler.MAX_JSON_BYTES))

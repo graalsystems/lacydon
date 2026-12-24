@@ -4,18 +4,18 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Smokes des trois écrans de référence des patterns (J3). Definition of done du dépôt :
- * la route se rend **sans une seule erreur de console**, et laisse une capture.
+ * Smoke tests of the three pattern reference screens (J3). Repository definition of done:
+ * the route renders **without a single console error**, and leaves a capture.
  *
- * Tout passe par MSW (`GRAAL_MOCKS=1` dans public/env.js) : `graal-api` n'a jamais démarré.
+ * Everything goes through MSW (`GRAAL_MOCKS=1` in public/env.js): `graal-api` never started.
  */
 const SHOTS = resolve(import.meta.dirname, '../../../../docs/design/routes');
 const TENANT = 'energie-demo';
 
 /**
- * `allowResourceErrors` : Chromium journalise « Failed to load resource … » pour TOUTE réponse
- * 4xx/5xx, y compris le 501 `feature_disabled` que ce test provoque exprès. Ce n'est pas une
- * erreur de l'application — même convention que `e2e/routes.spec.ts`.
+ * `allowResourceErrors`: Chromium logs "Failed to load resource …" for EVERY
+ * 4xx/5xx response, including the 501 `feature_disabled` this test provokes on purpose. It is not an
+ * application error — same convention as `e2e/routes.spec.ts`.
  */
 function watchConsole(page: Page, allowResourceErrors = false): string[] {
   const errors: string[] = [];
@@ -47,7 +47,7 @@ async function signIn(page: Page, target: string) {
 
 test.beforeAll(() => mkdirSync(SHOTS, { recursive: true }));
 
-test('ResourceListPage — /$tenant/projects : tri, recherche, pagination mémoire', async ({ page }) => {
+test('ResourceListPage — /$tenant/projects: sort, search, in-memory pagination', async ({ page }) => {
   const errors = watchConsole(page);
   await signIn(page, `/${TENANT}/projects`);
 
@@ -55,73 +55,73 @@ test('ResourceListPage — /$tenant/projects : tri, recherche, pagination mémoi
   await expect(page.getByTestId('projects-list')).toBeVisible();
   await expect(page.getByRole('row')).not.toHaveCount(0);
   await expect(page.getByTestId('projects-list-range')).toContainText('4');
-  await shoot(page, 'patterns-projets-liste');
+  await shoot(page, 'patterns-projects-list');
 
-  // Recherche : filtre en mémoire (GET /projects ne prend ni `q` ni `sort`).
+  // Search: in-memory filter (GET /projects takes neither `q` nor `sort`).
   await page.getByTestId('projects-list-search').fill('meteo');
   await expect(page.getByRole('row')).toHaveCount(2);
-  await page.getByTestId('projects-list-search').fill('inexistant');
+  await page.getByTestId('projects-list-search').fill('missing');
   await expect(page.getByTestId('resource-state-no-results')).toBeVisible();
-  await shoot(page, 'patterns-projets-aucun-resultat');
+  await shoot(page, 'patterns-projects-none-result');
   await page.getByTestId('projects-list-clear-filters').click();
   await expect(page.getByRole('row')).not.toHaveCount(1);
 
   expect(errors).toEqual([]);
 });
 
-test('ResourceForm — /$tenant/projects/new : zod, puis création et redirection', async ({ page }) => {
+test('ResourceForm — /$tenant/projects/new: zod, then creation and redirect', async ({ page }) => {
   const errors = watchConsole(page);
   await signIn(page, `/${TENANT}/projects`);
   await page.getByTestId('resource-list-primary-action').click();
   await page.waitForURL(`**/${TENANT}/projects/new`);
   await expect(page.getByRole('heading', { name: 'Nouveau projet' })).toBeVisible();
 
-  // Les champs des patterns portent un id stable `#field-<nom>` : locator indépendant de la langue.
-  await page.locator('#field-name').fill('Projet Invalide');
+  // Pattern fields carry a stable id `#field-<nom>`: a language-independent locator.
+  await page.locator('#field-name').fill('Invalid Project');
   await page.getByTestId('project-form-submit').click();
   await expect(page.getByText('Lettres minuscules, chiffres et tirets uniquement.')).toBeVisible();
-  await shoot(page, 'patterns-projet-formulaire');
+  await shoot(page, 'patterns-project-form');
 
-  await page.locator('#field-name').fill('nouveau-projet');
+  await page.locator('#field-name').fill('new-project');
   await page.getByTestId('project-form-submit').click();
-  // Après création, on atterrit sur l'URL canonique du projet — depuis le portage de
-  // `vague-1/projet-vue-ensemble.md`, c'est sa vue d'ensemble, et non plus une redirection.
+  // After creation, we land on the canonical URL of the project — since the port of
+  // `vague-1/project-overview.md`, it is its overview, and no longer a redirect.
   await page.waitForURL(new RegExp(`/${TENANT}/projects/prj_[a-z_]+$`));
   await expect(page.getByTestId('project-overview')).toBeVisible();
-  // Un projet neuf : chaque section de son contenu dit son état vide (#652) ; on lit celle des jobs.
+  // A new project: each section of its content states its empty state (#652); we read the jobs one.
   await expect(page.getByTestId('project-contents-jobs').getByTestId('resource-state-empty')).toBeVisible();
-  await shoot(page, 'patterns-projet-vue-ensemble-vide');
+  await shoot(page, 'patterns-project-overview-empty');
 
   expect(errors).toEqual([]);
 });
 
-test('ResourceDetailPage — détail d’un job : 6 onglets, coûts, JSON Patch, Can', async ({ page }) => {
+test('ResourceDetailPage — job detail: 6 tabs, costs, JSON Patch, Can', async ({ page }) => {
   const errors = watchConsole(page, true);
   await signIn(page, `/${TENANT}/projects/prj_conso/jobs`);
 
-  // Job de la graine MSW (`features/design-lab/fixtures.ts`), projet `prj_conso`.
+  // Job from the MSW seed (`features/design-lab/fixtures.ts`), project `prj_conso`.
   await page.goto(`/${TENANT}/projects/prj_conso/jobs/job_8f2c`);
   await expect(page.getByTestId('job-detail')).toBeVisible();
   await expect(page.getByTestId('tab-summary')).toBeVisible();
   await expect(page.getByTestId('tab-permissions')).toBeVisible();
-  await shoot(page, 'patterns-job-detail-resume');
+  await shoot(page, 'patterns-job-detail-summary');
 
-  // Onglet Coûts : `GET /costs?for=job&job=<id>` (2026-10-05 ; avant `for=job:<id>`, refusé par le
-  // backend) — le coût du job sur 365 jours.
+  // Costs tab: `GET /costs?for=job&job=<id>` (2026-10-05; before `for=job:<id>`, refused by the
+  // backend) — the job's cost over 365 days.
   await page.getByTestId('tab-costs').click();
   await expect(page.getByTestId('job-costs')).toContainText('€');
-  await shoot(page, 'patterns-job-detail-couts');
+  await shoot(page, 'patterns-job-detail-costs');
 
-  // Onglet Runs : liste imbriquée, paginée en mémoire.
+  // Runs tab: nested list, paginated in memory.
   await page.getByTestId('tab-runs').click();
   await expect(page.getByTestId('job-runs')).toBeVisible();
 
-  // Onglet Permissions : /job/grant n'est pas accordé → bouton visible, désactivé.
+  // Permissions tab: /job/grant is not granted → button visible, disabled.
   await page.getByTestId('tab-permissions').click();
   await expect(page.getByTestId('job-grant-roles')).toBeDisabled();
   await shoot(page, 'patterns-job-detail-can');
 
-  // Onglet Définition : édition en JSON Patch.
+  // Definition tab: editing with JSON Patch.
   await page.getByTestId('tab-definition').click();
   await expect(page.getByTestId('job-definition-form')).toBeVisible();
   const patches: string[] = [];
@@ -138,31 +138,31 @@ test('ResourceDetailPage — détail d’un job : 6 onglets, coûts, JSON Patch,
   expect(errors).toEqual([]);
 });
 
-test('Wizard — /$tenant/projects/$projectId/workflows/new : cron validé, retour sans perte', async ({
+test('Wizard — /$tenant/projects/$projectId/workflows/new: cron validated, going back without loss', async ({
   page,
 }) => {
   const errors = watchConsole(page);
   await signIn(page, `/${TENANT}/projects/prj_conso/workflows`);
 
   await expect(page.getByRole('heading', { name: 'Workflows' })).toBeVisible();
-  // 4 depuis l'ADR 0102 (workflow « conso-complet » de la graine).
+  // 4 since ADR 0102 (seed workflow "conso-complete").
   await expect(page.getByTestId('workflows-list-range')).toContainText('4');
-  await shoot(page, 'patterns-workflows-liste');
+  await shoot(page, 'patterns-workflows-list');
 
-  // « Nouveau workflow » ouvre l'éditeur de graphe (ADR 0102) ; l'assistant reste un bouton secondaire.
+  // "New workflow" opens the graph editor (ADR 0102); the wizard remains a secondary button.
   await page.getByTestId('workflows-open-wizard').click();
   await page.waitForURL(`**/workflows/new`);
   await expect(page.getByTestId('workflow-wizard')).toHaveAttribute('data-step', 'basics');
 
-  // Étape 1 vide : on ne passe pas.
+  // Step 1 empty: we cannot pass.
   await page.getByTestId('workflow-wizard-next').click();
   await expect(page.getByTestId('workflow-wizard')).toHaveAttribute('data-step', 'basics');
 
-  await page.locator('#field-name').fill('conso-nouveau');
+  await page.locator('#field-name').fill('conso-new');
   await page.getByTestId('workflow-wizard-next').click();
   await expect(page.getByTestId('workflow-wizard')).toHaveAttribute('data-step', 'tasks');
 
-  // Étape « Tâches » (lot L1) : une étape sans nom ni job ne passe pas ; un job du projet, oui.
+  // "Tasks" step (lot L1): a step with no name or job does not pass; a job of the project does.
   await page.getByTestId('workflow-wizard-next').click();
   await expect(page.getByTestId('workflow-wizard')).toHaveAttribute('data-step', 'tasks');
   await page.locator('#field-task1Name').fill('ingestion');
@@ -171,36 +171,36 @@ test('Wizard — /$tenant/projects/$projectId/workflows/new : cron validé, reto
   await page.getByTestId('workflow-wizard-next').click();
   await expect(page.getByTestId('workflow-wizard')).toHaveAttribute('data-step', 'schedule');
 
-  // Cron invalide : l'étape 2 ne se franchit pas (le legacy laissait passer n'importe quoi).
+  // Invalid cron: step 2 cannot be passed (the legacy let anything through).
   await page.locator('#field-cronExpression').fill('99 * * * *');
   await page.getByTestId('workflow-wizard-next').click();
   await expect(page.getByTestId('workflow-wizard')).toHaveAttribute('data-step', 'schedule');
-  await shoot(page, 'patterns-workflow-assistant-cron-invalide');
+  await shoot(page, 'patterns-workflow-assistant-cron-invalid');
 
   await page.getByRole('button', { name: 'Tous les jours à 6 h' }).click();
   await page.getByTestId('workflow-wizard-next').click();
   await expect(page.getByTestId('workflow-wizard')).toHaveAttribute('data-step', 'review');
   await expect(page.getByTestId('workflow-review')).toContainText('0 6 * * *');
-  await shoot(page, 'patterns-workflow-assistant-recapitulatif');
+  await shoot(page, 'patterns-workflow-assistant-recap');
 
-  // Retour arrière : rien n'est perdu.
+  // Going back: nothing is lost.
   await page.getByTestId('workflow-wizard-previous').click();
   await page.getByTestId('workflow-wizard-previous').click();
   await expect(page.locator('#field-task1Name')).toHaveValue('ingestion');
   await page.getByTestId('workflow-wizard-previous').click();
-  await expect(page.locator('#field-name')).toHaveValue('conso-nouveau');
+  await expect(page.locator('#field-name')).toHaveValue('conso-new');
 
   await page.getByTestId('workflow-wizard-next').click();
   await page.getByTestId('workflow-wizard-next').click();
   await page.getByTestId('workflow-wizard-next').click();
   await page.getByTestId('workflow-wizard-finish').click();
   await page.waitForURL(`**/${TENANT}/projects/prj_conso/workflows`);
-  await expect(page.getByRole('cell', { name: 'conso-nouveau' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'conso-new' })).toBeVisible();
 
   expect(errors).toEqual([]);
 });
 
-test('les patterns tiennent dans les deux modes du thème graal-night', async ({ page }) => {
+test('the patterns hold in both modes of the graal-night theme', async ({ page }) => {
   const errors = watchConsole(page, true);
   await signIn(page, `/${TENANT}/projects`);
 
@@ -208,13 +208,13 @@ test('les patterns tiennent dans les deux modes du thème graal-night', async ({
     await page.evaluate((next) => {
       localStorage.setItem('graal.theme', JSON.stringify({ theme: 'graal-night', mode: next }));
     }, mode);
-    // « Fonction indisponible » (l'onglet Coûts d'un entrepôt, sans dimension de coût au backend)
-    // doit rester neutre et lisible dans les deux modes.
+    // "Feature unavailable" (the Costs tab of a warehouse, without a cost dimension in the backend)
+    // must remain neutral and readable in both modes.
     await page.goto(`/${TENANT}/sql/dwh_trino_conso?tab=costs`);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'graal-night');
     await expect(page.locator('html')).toHaveAttribute('data-mode', mode);
     await expect(page.getByTestId('resource-state-unavailable')).toBeVisible();
-    await shoot(page, `patterns-indisponible-${mode}`);
+    await shoot(page, `patterns-unavailable-${mode}`);
   }
 
   expect(errors).toEqual([]);

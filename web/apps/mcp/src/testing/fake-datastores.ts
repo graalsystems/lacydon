@@ -3,19 +3,19 @@ import { error, FAKE_PROJECT, page, type FakeRequest, type FakeResponse } from '
 import type { ExtraContext } from './fake-extra.ts';
 
 /**
- * Routes du faux `graal-api` pour les outils des magasins gérés (ADR 0120, lot 5) : `/datastores` (liste, détail,
- * création, PATCH de mise à l'échelle, start/stop, contenu) et `GET /datastore-engines`. Formes : les schémas
- * `DataStore`, `DataStoreEngine`, `DataStoreInspection` de `merged.yaml` ; règles : celles de `DataStoreManager`
- * (réplication bornée, 400 `DATASTORE_INVALID` nommant le champ, 501 `datastore.scale-down` pour une descente).
+ * Routes of the fake `graal-api` for the managed data store tools (ADR 0120, lot 5): `/datastores` (list,
+ * detail, creation, scaling PATCH, start/stop, content) and `GET /datastore-engines`. Shapes: the schemas
+ * `DataStore`, `DataStoreEngine`, `DataStoreInspection` of `merged.yaml`; rules: those of `DataStoreManager`
+ * (bounded replication, 400 `DATASTORE_INVALID` naming the field, 501 `datastore.scale-down` for a scale-down).
  *
- * Ce contexte ne sert que `application/json` : un `Accept` qui ne l'admet pas rend 406 (le vrai routeur n'a pas de
- * prédicat, le faux est plus strict exprès, comme `fake-orchestration.ts`). Le magasin porte une valeur PLANTÉE
- * (`DATASTORE_PLANTED`, un mot de passe rangé dans `labels`) : aucune ne doit sortir d'un outil.
+ * This context only serves `application/json`: an `Accept` that does not admit it gets 406 (the real router has
+ * no predicate, the fake is stricter on purpose, like `fake-orchestration.ts`). The data store carries a
+ * PLANTED value (`DATASTORE_PLANTED`, a password stored in `labels`): none must come out of a tool.
  *
- * Chargé par `fake-extra.ts` (cycle d'import voulu, comme `fake-devices.ts`).
+ * Loaded by `fake-extra.ts` (intentional import cycle, like `fake-devices.ts`).
  */
-export const DATASTORE_PLANTED = { password: 'mot-de-passe-magasin-ne-doit-pas-sortir' } as const;
-/** L'empreinte (factice) d'une clé cliente d'Ecphoria : `get_datastore` ne rend que le nom et le rôle de la clé. */
+export const DATASTORE_PLANTED = { password: 'store-password-must-not-leak' } as const;
+/** The (fake) fingerprint of an Ecphoria client key: `get_datastore` returns only the name and role of the key. */
 export const ECPHORIA_PLANTED_FINGERPRINT = 'ee'.repeat(32);
 
 type Route = {
@@ -136,8 +136,8 @@ const ENGINES: Policy[] = [
     },
   },
   {
-    // ADR 0126 : aucune image par défaut (jamais de condensat inventé) — indisponible tant que l'opérateur n'a pas
-    // épinglé `graal.datastore.ecphoria.image` ; `pinEcphoriaImage()` la rend servie pour un test.
+    // ADR 0126: no default image (never an invented digest) — unavailable as long as the operator has not
+    // pinned `graal.datastore.ecphoria.image`; `pinEcphoriaImage()` makes it served for a test.
     engine: 'ecphoria',
     family: 'search',
     enabled: true,
@@ -162,7 +162,7 @@ const ENGINES: Policy[] = [
 
 const ENGINE_NAMES = '[neo4j, milvus, qdrant, opensearch, ecphoria]';
 
-/** Test : l'opérateur a épinglé l'image d'Ecphoria ; `resetDatastores()` la retire. */
+/** Test: the operator has pinned the Ecphoria image; `resetDatastores()` removes it. */
 export function pinEcphoriaImage(): void {
   const policy = ENGINES.find((item) => item.engine === 'ecphoria');
   if (policy) {
@@ -190,7 +190,7 @@ function seed(): Store[] {
       version: '1.15.5',
       status: 'running',
       project_id: FAKE_PROJECT,
-      infrastructure_id: 'inf_entrepots',
+      infrastructure_id: 'inf_warehouses',
       instance_type: 'Standard_General_G4_v1',
       storage_size: '20Gi',
       storage_class: 'csi-rbd-sc',
@@ -202,25 +202,25 @@ function seed(): Store[] {
         {
           name: 'rest',
           protocol: 'https',
-          host: 'ds-6c1e.graal-entrepots.svc',
+          host: 'ds-6c1e.graal-warehouses.svc',
           port: 6333,
-          url: 'https://ds-6c1e.graal-entrepots.svc:6333',
+          url: 'https://ds-6c1e.graal-warehouses.svc:6333',
         },
       ],
-      tls_certificate: 'certificat-public-du-magasin',
+      tls_certificate: 'store-public-certificate',
       connection_id: '0e1d3c4b-5a69-4788-9a0b-1c2d3e4f5061',
       created: '2026-11-10T08:00:00Z',
       updated: '2026-11-13T08:00:00Z',
     },
     {
       id: 'ds_ecphoria_corpus',
-      name: 'memoire-corpus',
+      name: 'corpus-memory',
       engine: 'ecphoria',
       family: 'search',
       version: '0.1.0',
       status: 'running',
       project_id: FAKE_PROJECT,
-      infrastructure_id: 'inf_entrepots',
+      infrastructure_id: 'inf_warehouses',
       instance_type: 'Standard_General_G4_v1',
       storage_size: '10Gi',
       storage_class: 'csi-rbd-sc',
@@ -229,7 +229,7 @@ function seed(): Store[] {
         engine: 'ecphoria',
         embedding: { provider: 'none' },
         lexical_profile: 'multilingual',
-        // Une empreinte factice : le test vérifie qu'aucun outil ne la rend.
+        // A fake fingerprint: the test checks that no tool returns it.
         client_keys: [{ name: 'assistant-docs', role: 'reader', sha256: ECPHORIA_PLANTED_FINGERPRINT }],
         external_clients: [{ namespace: 'assistant', pod_labels: { app: 'assistant-docs' } }],
       },
@@ -239,9 +239,9 @@ function seed(): Store[] {
         {
           name: 'rest',
           protocol: 'http',
-          host: 'ds-3d9a.graal-entrepots.svc',
+          host: 'ds-3d9a.graal-warehouses.svc',
           port: 8432,
-          url: 'http://ds-3d9a.graal-entrepots.svc:8432',
+          url: 'http://ds-3d9a.graal-warehouses.svc:8432',
         },
       ],
       connection_id: '5b8c1d2e-3f4a-4b6c-9d0e-1f2a3b4c5d6e',
@@ -251,8 +251,9 @@ function seed(): Store[] {
   ];
 }
 
-// Semé à la PREMIÈRE lecture, pas au chargement : FAKE_PROJECT vient de fake-api.ts, dans un cycle d'import
-// (fake-extra.ts) où ce module peut s'évaluer AVANT lui (ReferenceError au `exercise` de la CI, 2026-11-14).
+// Seeded on the FIRST read, not at load: FAKE_PROJECT comes from fake-api.ts, in an import cycle
+// (fake-extra.ts) where this module can be evaluated BEFORE it (ReferenceError in the CI `exercise`,
+// 2026-11-14).
 let stores: Store[] | undefined;
 const current = (): Store[] => (stores ??= seed());
 let sequence = 0;

@@ -10,19 +10,19 @@ package graal.systems.billing;
  */
 
 /**
- * Un événement d'un fournisseur de paiement (webhook Stripe), traduit dans les termes du domaine.
+ * An event from a payment provider (Stripe webhook), translated into the terms of the domain.
  *
- * @param type                ce qui est arrivé
- * @param tenantId            le locataire, lu dans les métadonnées que graal-api a posées sur l'objet
- * @param remoteTransactionId l'identifiant de l'objet chez le fournisseur (PaymentIntent)
- * @param detail              un message d'échec du fournisseur, s'il y en a un
+ * @param type                what happened
+ * @param tenantId            the tenant, read from the metadata that graal-api put on the object
+ * @param remoteTransactionId the id of the object at the provider (PaymentIntent)
+ * @param detail              a failure message from the provider, if any
  */
 public record PaymentEvent(Type type, String tenantId, String remoteTransactionId, String detail) {
 
     public enum Type {
         PAYMENT_SUCCEEDED,
         PAYMENT_FAILED,
-        /** Un événement que graal-api ne traite pas : accusé 200, rien d'écrit. */
+        /** An event that graal-api does not process: acknowledged with 200, nothing written. */
         IGNORED
     }
 

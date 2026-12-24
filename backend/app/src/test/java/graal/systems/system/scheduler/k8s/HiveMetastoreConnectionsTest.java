@@ -32,13 +32,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-/** Le métastore Hive cité par un job Spark (ADR 0106, lot H2d) : spark_catalog sur le métastore du client. */
+/** The Hive metastore referenced by a Spark job (ADR 0106, lot H2d): spark_catalog on the customer's metastore. */
 class HiveMetastoreConnectionsTest {
 
     @SuppressWarnings("unchecked")
     private static HiveMetastoreConnections connections(DataConnection... all) {
         DataConnectionManagerInputPort port = Mockito.mock(DataConnectionManagerInputPort.class);
-        when(port.internalFindConnections(any(), eq("projet"))).thenReturn(Flux.just(all));
+        when(port.internalFindConnections(any(), eq("project"))).thenReturn(Flux.just(all));
         ObjectProvider<DataConnectionManagerInputPort> provider = Mockito.mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(port);
         return new HiveMetastoreConnections(provider);
@@ -59,18 +59,18 @@ class HiveMetastoreConnectionsTest {
 
     private static Job spark(String... connections) {
         Job job = new Job();
-        job.setProjectId("projet");
+        job.setProjectId("project");
         SparkOptions options = new SparkOptions();
         options.setConnections(List.of(connections));
-        options.setConf(new HashMap<>(Map.of("spark.hadoop.hive.metastore.uris", "thrift://ailleurs:9083", "spark.sql.shuffle.partitions", "8")));
+        options.setConf(new HashMap<>(Map.of("spark.hadoop.hive.metastore.uris", "thrift://elsewhere:9083", "spark.sql.shuffle.partitions", "8")));
         job.setOptions(options);
         return job;
     }
 
     @Test
-    @DisplayName("métastore kerbérisé cité : catalogue hive, URI de la connexion (l'emporte sur le job), SASL et principal du service")
+    @DisplayName("kerberized metastore cited: hive catalog, connection URI (takes precedence over the job), SASL and service principal")
     void kerberizedMetastore() {
-        Job job = spark("hms", "autre");
+        Job job = spark("hms", "other");
         Map<String, String> conf = connections(metastore("hms", "graal-svc@LAC.INTERNAL"))
                 .sparkConf(new Tenant(), job).block(Duration.ofSeconds(5));
         assertThat(conf).containsEntry("spark.sql.catalogImplementation", "hive")
@@ -85,20 +85,20 @@ class HiveMetastoreConnectionsTest {
     }
 
     @Test
-    @DisplayName("sans métastore cité, ou hors Spark : rien ; deux métastores : 400")
+    @DisplayName("without a cited metastore, or outside Spark: nothing; two metastores: 400")
     void nothingOrRefused() {
-        assertThat(connections(metastore("hms", null)).sparkConf(new Tenant(), spark("autre")).block()).isEmpty();
+        assertThat(connections(metastore("hms", null)).sparkConf(new Tenant(), spark("other")).block()).isEmpty();
         Job python = new Job();
         python.setOptions(TemplateModels.options("python"));
         assertThat(connections(metastore("hms", null)).sparkConf(new Tenant(), python).block()).isEmpty();
         assertThat(connections(metastore("hms", null)).sparkConf(new Tenant(), spark("hms")).block())
                 .doesNotContainKey("spark.hadoop.hive.metastore.sasl.enabled");
         assertThatThrownBy(() -> connections(metastore("a", null), metastore("b", null)).sparkConf(new Tenant(), spark("a", "b")).block())
-                .isInstanceOf(InternalException.class).hasMessageContaining("un seul métastore");
+                .isInstanceOf(InternalException.class).hasMessageContaining("a single Hive metastore");
     }
 
     @Test
-    @DisplayName("hive_version 4 : le client Hive 3.1.3 isolé de l'image ; absent ou 3 : le client intégré de Spark")
+    @DisplayName("hive_version 4: the isolated Hive 3.1.3 client of the image; absent or 3: Spark's built-in client")
     void hive4LoadsTheIsolatedClient() {
         DataConnection four = metastore("hms", null);
         four.setHiveVersion("4");
@@ -120,7 +120,7 @@ class HiveMetastoreConnectionsTest {
         c.setType(DataConnection.HDFS);
         c.setHost("nn-" + id + ".lac.internal");
         if (principal != null) {
-            // Une connexion kerberos_managed lue pour un run porte EN MÉMOIRE run/<projet>@REALM (lot KG1) : même forme.
+            // A kerberos_managed connection read for a run carries run/<project>@REALM IN MEMORY (lot KG1): same shape.
             c.setKerberosPrincipal(principal);
             c.setKerberosKdcs(List.of("kdc.lac.internal"));
             c.setKerberosServicePrincipal(servicePrincipal);
@@ -135,10 +135,10 @@ class HiveMetastoreConnectionsTest {
     }
 
     @Test
-    @DisplayName("K1 : hdfs kerbérisé cité → principal du namenode de la connexion (posé, ou le défaut nn/_HOST@REALM)")
+    @DisplayName("K1: kerberized hdfs cited → namenode principal of the connection (set, or the default nn/_HOST@REALM)")
     void kerberizedHdfsDerivesTheNamenodePrincipal() {
         Job job = sparkWith(Map.of("spark.sql.shuffle.partitions", "8"), "h");
-        Map<String, String> conf = connections(hdfs("h", "run/projet@LAC.INTERNAL", "nn/nn-h.lac.internal@LAC.INTERNAL"))
+        Map<String, String> conf = connections(hdfs("h", "run/project@LAC.INTERNAL", "nn/nn-h.lac.internal@LAC.INTERNAL"))
                 .sparkConf(new Tenant(), job).block(Duration.ofSeconds(5));
         assertThat(conf).containsExactly(Map.entry(HiveMetastoreConnections.NAMENODE_PRINCIPAL, "nn/nn-h.lac.internal@LAC.INTERNAL"));
         HiveMetastoreConnections.apply(job, conf);
@@ -151,59 +151,59 @@ class HiveMetastoreConnectionsTest {
     }
 
     @Test
-    @DisplayName("K1 : une valeur posée par le job est gardée ; une valeur vide est remplacée ; le métastore garde la priorité")
+    @DisplayName("K1: a value set by the job is kept; an empty value is replaced; the metastore keeps priority")
     void theJobKeepsItsOwnNamenodePrincipal() {
-        Job own = sparkWith(Map.of("spark.hadoop.dfs.namenode.kerberos.principal", "nn/autre@LAC.INTERNAL"), "h", "hms");
-        Map<String, String> conf = connections(hdfs("h", "run/projet@LAC.INTERNAL", null), metastore("hms", "run/projet@LAC.INTERNAL"))
+        Job own = sparkWith(Map.of("spark.hadoop.dfs.namenode.kerberos.principal", "nn/other@LAC.INTERNAL"), "h", "hms");
+        Map<String, String> conf = connections(hdfs("h", "run/project@LAC.INTERNAL", null), metastore("hms", "run/project@LAC.INTERNAL"))
                 .sparkConf(new Tenant(), own).block(Duration.ofSeconds(5));
         assertThat(conf).containsEntry("spark.hadoop.dfs.namenode.kerberos.principal", "nn/_HOST@LAC.INTERNAL")
                 .containsEntry("spark.hadoop.hive.metastore.kerberos.principal", "hive/_HOST@LAC.INTERNAL");
         HiveMetastoreConnections.apply(own, conf);
         assertThat(((SparkOptions) own.getOptions()).getConf())
-                .containsEntry("spark.hadoop.dfs.namenode.kerberos.principal", "nn/autre@LAC.INTERNAL")
+                .containsEntry("spark.hadoop.dfs.namenode.kerberos.principal", "nn/other@LAC.INTERNAL")
                 .containsEntry("spark.hadoop.hive.metastore.kerberos.principal", "hive/_HOST@LAC.INTERNAL");
 
         Job blank = sparkWith(Map.of("spark.hadoop.dfs.namenode.kerberos.principal", " "), "h");
-        HiveMetastoreConnections.apply(blank, connections(hdfs("h", "run/projet@LAC.INTERNAL", null)).sparkConf(new Tenant(), blank).block());
+        HiveMetastoreConnections.apply(blank, connections(hdfs("h", "run/project@LAC.INTERNAL", null)).sparkConf(new Tenant(), blank).block());
         assertThat(((SparkOptions) blank.getOptions()).getConf())
                 .containsEntry("spark.hadoop.dfs.namenode.kerberos.principal", "nn/_HOST@LAC.INTERNAL");
 
-        // Une clé du métastore posée par le job reste remplacée par la connexion (comportement H2d inchangé).
-        Job metastoreKey = sparkWith(Map.of("spark.hadoop.hive.metastore.kerberos.principal", "hive/ailleurs@X"), "hms");
+        // A metastore key set by the job is still replaced by the connection (H2d behavior unchanged).
+        Job metastoreKey = sparkWith(Map.of("spark.hadoop.hive.metastore.kerberos.principal", "hive/elsewhere@X"), "hms");
         HiveMetastoreConnections.apply(metastoreKey,
-                connections(metastore("hms", "run/projet@LAC.INTERNAL")).sparkConf(new Tenant(), metastoreKey).block());
+                connections(metastore("hms", "run/project@LAC.INTERNAL")).sparkConf(new Tenant(), metastoreKey).block());
         assertThat(((SparkOptions) metastoreKey.getOptions()).getConf())
                 .containsEntry("spark.hadoop.hive.metastore.kerberos.principal", "hive/_HOST@LAC.INTERNAL");
     }
 
     @Test
-    @DisplayName("K1 : plusieurs hdfs kerbérisés — même principal : posé ; principaux différents : rien (ambigu)")
+    @DisplayName("K1: several kerberized hdfs — same principal: set; different principals: nothing (ambiguous)")
     void severalHdfsConnections() {
-        assertThat(connections(hdfs("a", "run/projet@LAC.INTERNAL", null), hdfs("b", "run/projet@LAC.INTERNAL", null))
+        assertThat(connections(hdfs("a", "run/project@LAC.INTERNAL", null), hdfs("b", "run/project@LAC.INTERNAL", null))
                 .sparkConf(new Tenant(), spark("a", "b")).block())
                 .containsEntry("spark.hadoop.dfs.namenode.kerberos.principal", "nn/_HOST@LAC.INTERNAL");
         Job ambiguous = spark("a", "b");
-        Map<String, String> conf = connections(hdfs("a", "run/projet@LAC.INTERNAL", "nn/nn-a.lac.internal@LAC.INTERNAL"),
-                hdfs("b", "run/projet@LAC.INTERNAL", "nn/nn-b.lac.internal@LAC.INTERNAL"))
+        Map<String, String> conf = connections(hdfs("a", "run/project@LAC.INTERNAL", "nn/nn-a.lac.internal@LAC.INTERNAL"),
+                hdfs("b", "run/project@LAC.INTERNAL", "nn/nn-b.lac.internal@LAC.INTERNAL"))
                 .sparkConf(new Tenant(), ambiguous).block();
         assertThat(conf).doesNotContainKey("spark.hadoop.dfs.namenode.kerberos.principal");
         HiveMetastoreConnections.apply(ambiguous, conf);
         assertThat(((SparkOptions) ambiguous.getOptions()).getConf()).doesNotContainKey("spark.hadoop.dfs.namenode.kerberos.principal");
-        // Un hdfs SANS Kerberos cité à côté d'un kerbérisé ne rend pas le principal ambigu.
-        assertThat(connections(hdfs("a", "run/projet@LAC.INTERNAL", null), hdfs("b", null, null))
+        // An hdfs WITHOUT Kerberos referenced next to a kerberized one does not make the principal ambiguous.
+        assertThat(connections(hdfs("a", "run/project@LAC.INTERNAL", null), hdfs("b", null, null))
                 .sparkConf(new Tenant(), spark("a", "b")).block())
                 .containsEntry("spark.hadoop.dfs.namenode.kerberos.principal", "nn/_HOST@LAC.INTERNAL");
     }
 
     @Test
-    @DisplayName("K1 : hdfs sans Kerberos, hdfs non cité, ou job hors Spark : aucun principal de namenode")
+    @DisplayName("K1: hdfs without Kerberos, hdfs not cited, or a non-Spark job: no namenode principal")
     void noNamenodePrincipal() {
         assertThat(connections(hdfs("h", null, null)).sparkConf(new Tenant(), spark("h")).block()).isEmpty();
-        assertThat(connections(hdfs("h", "run/projet@LAC.INTERNAL", null)).sparkConf(new Tenant(), spark("autre")).block()).isEmpty();
+        assertThat(connections(hdfs("h", "run/project@LAC.INTERNAL", null)).sparkConf(new Tenant(), spark("other")).block()).isEmpty();
         Job python = new Job();
-        python.setProjectId("projet");
+        python.setProjectId("project");
         python.setOptions(TemplateModels.options("python"));
         python.getOptions().setConnections(List.of("h"));
-        assertThat(connections(hdfs("h", "run/projet@LAC.INTERNAL", null)).sparkConf(new Tenant(), python).block()).isEmpty();
+        assertThat(connections(hdfs("h", "run/project@LAC.INTERNAL", null)).sparkConf(new Tenant(), python).block()).isEmpty();
     }
 }

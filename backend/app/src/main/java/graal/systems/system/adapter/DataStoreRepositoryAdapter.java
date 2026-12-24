@@ -14,7 +14,7 @@ import graal.systems.system.DataStore;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-/** Les magasins gérés d'un locataire ({@code s_system.datastore}, ADR 0120). */
+/** The managed data stores of a tenant ({@code s_system.datastore}, ADR 0120). */
 public interface DataStoreRepositoryAdapter {
 
     Flux<DataStore> findDataStores(Tenant tenant);
@@ -23,14 +23,14 @@ public interface DataStoreRepositoryAdapter {
 
     Mono<DataStore> createDataStore(Tenant tenant, DataStore dataStore);
 
-    /** Les champs que le serveur et un PATCH changent ; 404 nommé si la ligne n'est plus là. */
+    /** The fields the server and a PATCH change; explicit 404 if the row is no longer there. */
     Mono<DataStore> updateDataStore(Tenant tenant, DataStore dataStore);
 
     Mono<Void> deleteDataStore(Tenant tenant, String id);
 
-    /** Note l'état VOULU : arrêté après un arrêt réussi, en marche avant une reprise. */
+    /** Records the DESIRED state: stopped after a successful stop, running before a resume. */
     Mono<Void> markDataStoreStopped(Tenant tenant, String id, boolean stopped);
 
-    /** Les magasins du locataire non arrêtés : leurs pods comptent dans {@code runs.cpu.max} / {@code runs.memory.max}. */
+    /** The tenant's data stores that are not stopped: their pods count in {@code runs.cpu.max} / {@code runs.memory.max}. */
     Flux<DataStore> findRunningDataStores(Tenant tenant);
 }

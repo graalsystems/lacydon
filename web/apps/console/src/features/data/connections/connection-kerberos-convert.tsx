@@ -35,8 +35,8 @@ import {
 const linkClass = 'text-signal-text underline underline-offset-2';
 
 /**
- * Sous le formulaire d'une connexion : où se gèrent les identités Kerberos du projet, et le lien de création
- * (ADR 0114, K2). Les types kerbérisés (HDFS, métastore Hive, Kafka) désignent une identité par le sélecteur.
+ * Under a connection's form: where the project's Kerberos identities are managed, and the creation link
+ * (ADR 0114, K2). The kerberized types (HDFS, Hive metastore, Kafka) point to an identity through the selector.
  */
 export function KerberosIdentityHint({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   const { t } = useTranslation();
@@ -61,7 +61,7 @@ export function KerberosIdentityHint({ tenantId, projectId }: { tenantId: string
   );
 }
 
-/** Le mode Kerberos d'une connexion, au Résumé : l'identité désignée, ou l'ancien mode et sa conversion. */
+/** The Kerberos mode of a connection, in the Summary: the identity pointed to, or the old mode and its conversion. */
 export function ConnectionKerberosRows({
   tenantId,
   projectId,

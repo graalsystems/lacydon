@@ -10,11 +10,11 @@ const PAD = 4;
 const MAX_MARKED_POINTS = 40;
 
 /**
- * Une série de métriques d'un run : une seule série, donc pas de légende — le titre la nomme.
- * Ligne de 2 px à la couleur de marque (token), ligne de base discrète, valeurs en encre de texte.
- * Survol : chaque point porte une cible plus large que la marque, avec son heure et sa valeur
- * (`<title>`, l'infobulle native — aucune bibliothèque de graphiques n'entre dans le bundle).
- * Lecture sans graphique : dernière valeur, minimum et maximum en clair, et un `aria-label`.
+ * One metric series of a run: a single series, hence no legend — the title names it.
+ * 2 px line in the brand color (token), discreet baseline, values in text ink.
+ * Hover: each point carries a target larger than the mark, with its time and value
+ * (`<title>`, the native tooltip — no charting library enters the bundle).
+ * Reading without the chart: last value, minimum and maximum in plain text, and an `aria-label`.
  */
 export function MetricChart({
   label,
@@ -26,9 +26,9 @@ export function MetricChart({
   points: MetricPoint[];
   locale: string;
   /**
-   * Un repère de 8 px par point (anneau de 2 px à la couleur de la surface) : un seul point ne trace sinon
-   * RIEN de visible, et quelques runs se lisent mieux point par point (retour de Vincent du 2026-11-06).
-   * Par défaut jusqu'à `MAX_MARKED_POINTS` points ; au-delà la ligne suffit (relevés cpu/mémoire).
+   * An 8 px marker per point (2 px ring in the surface color): otherwise a single point draws
+   * NOTHING visible, and a few runs read better point by point (feedback from Vincent of 2026-11-06).
+   * By default up to `MAX_MARKED_POINTS` points; beyond that the line is enough (cpu/memory readings).
    */
   markers?: boolean;
 }) {
@@ -80,8 +80,8 @@ export function MetricChart({
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
           />
-          {/* Le SVG s'étire (`preserveAspectRatio="none"`) : un cercle deviendrait une ellipse. Un tracé de
-              longueur nulle à bout rond, en trait non mis à l'échelle, reste un disque de 8 px. */}
+          {/* The SVG stretches (`preserveAspectRatio="none"`): a circle would become an ellipse. A zero-length
+              path with a round cap, with a non-scaled stroke, remains an 8 px disc. */}
           {markers &&
             points.map((point, index) => (
               <g key={`marker-${point.at}`} aria-hidden data-testid="run-metric-marker">

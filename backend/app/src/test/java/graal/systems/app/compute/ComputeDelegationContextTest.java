@@ -32,12 +32,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le calcul delegue par un agent, sur le VRAI {@code graal-api} et une VRAIE PostgreSQL : migrations
- * (colonnes {@code external_ref}, table {@code idempotency_key}), {@code Idempotency-Key} sur la creation
- * d'un job de bout en bout, concurrence sur la meme cle, et {@code external_ref} dans le journal d'audit.
+ * The compute delegated by an agent, on the REAL {@code graal-api} and a REAL PostgreSQL: migrations
+ * (columns {@code external_ref}, table {@code idempotency_key}), {@code Idempotency-Key} on the creation
+ * of a job end to end, concurrency on the same key, and {@code external_ref} in the audit log.
  *
- * <p>Limite assumee : ce harnais n'a pas d'ordonnanceur, un lancement de run reel n'y aboutit pas ; la
- * relecture d'un run par {@code external_ref} est couverte par les tests unitaires de gestionnaire.</p>
+ * <p>Accepted limit: this harness has no scheduler, a real run launch does not succeed there; rereading
+ * a run by {@code external_ref} is covered by the manager unit tests.</p>
  */
 class ComputeDelegationContextTest extends FullContextTest {
 
@@ -53,7 +53,7 @@ class ComputeDelegationContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("les migrations posent external_ref (run, audit) et la table idempotency_key")
+    @DisplayName("the migrations add external_ref (run, audit) and the idempotency_key table")
     void migrationsApplied() {
         assertThat(FullContext.queryString("select count(*)::text from information_schema.columns where table_schema = 's_system' "
                 + "and table_name = 'run' and column_name = 'external_ref'")).isEqualTo("1");
@@ -64,7 +64,7 @@ class ComputeDelegationContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("createJobForProject : meme cle = meme job (200 + Idempotent-Replayed), autre contenu = 409, cle invalide = 400")
+    @DisplayName("createJobForProject: same key = same job (200 + Idempotent-Replayed), other content = 409, invalid key = 400")
     void jobCreationIsIdempotent() {
         String name = "idem-" + UUID.randomUUID();
         String key = "k-" + UUID.randomUUID();
@@ -72,36 +72,36 @@ class ComputeDelegationContextTest extends FullContextTest {
                 "options", Map.of("type", "bash", "lines", List.of("echo bonjour"), "instance_type", "Standard_Development_D1_v1"));
 
         EntityExchangeResult<String> first = post(key, body);
-        assertThat(first.getStatus().value()).as("reponse : %s", first.getResponseBody()).isIn(200, 201);
+        assertThat(first.getStatus().value()).as("reponse: %s", first.getResponseBody()).isIn(200, 201);
         assertThat(first.getResponseHeaders().getFirst("Idempotent-Replayed")).isNull();
         assertThat(FullContext.queryString("select count(*)::text from s_system.job where name = '" + name + "'")).isEqualTo("1");
 
         EntityExchangeResult<String> replay = post(key, body);
-        assertThat(replay.getStatus().value()).as("reponse : %s", replay.getResponseBody()).isEqualTo(200);
+        assertThat(replay.getStatus().value()).as("reponse: %s", replay.getResponseBody()).isEqualTo(200);
         assertThat(replay.getResponseHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
         assertThat(FullContext.queryString("select count(*)::text from s_system.job where name = '" + name + "'")).isEqualTo("1");
         String id = FullContext.queryString("select id from s_system.job where name = '" + name + "'");
         assertThat(replay.getResponseBody()).contains(id);
 
-        EntityExchangeResult<String> reused = post(key, Map.of("name", name + "-autre", "identity_id", FullContext.IDENTITY_A,
+        EntityExchangeResult<String> reused = post(key, Map.of("name", name + "-other", "identity_id", FullContext.IDENTITY_A,
                 "options", Map.of("type", "bash", "lines", List.of("echo bonjour"), "instance_type", "Standard_Development_D1_v1")));
-        assertThat(reused.getStatus().value()).as("reponse : %s", reused.getResponseBody()).isEqualTo(409);
+        assertThat(reused.getStatus().value()).as("reponse: %s", reused.getResponseBody()).isEqualTo(409);
         assertThat(reused.getResponseBody()).contains("IDEMPOTENCY_KEY_REUSED");
-        assertThat(FullContext.queryString("select count(*)::text from s_system.job where name = '" + name + "-autre'")).isEqualTo("0");
+        assertThat(FullContext.queryString("select count(*)::text from s_system.job where name = '" + name + "-other'")).isEqualTo("0");
 
-        EntityExchangeResult<String> invalid = post("cle avec espace", body);
+        EntityExchangeResult<String> invalid = post("key with space", body);
         assertThat(invalid.getStatus().value()).isEqualTo(400);
         assertThat(invalid.getResponseBody()).contains("INVALID_IDEMPOTENCY_KEY");
     }
 
     @Test
-    @DisplayName("seize requetes concurrentes sur la meme cle : une seule creation, les autres rendent la meme ressource")
+    @DisplayName("sixteen concurrent requests on the same key: a single creation, the others return the same resource")
     void concurrentClaimsCreateOnce() {
         Tenant tenant = tenantA();
         String key = "conc-" + UUID.randomUUID();
         AtomicInteger created = new AtomicInteger();
         List<Outcome<String>> outcomes = Flux.range(0, 16)
-                .flatMap(i -> this.idempotentCreation.<String>execute(tenant, "principal-conc", "createRunForJob", key, "empreinte",
+                .flatMap(i -> this.idempotentCreation.<String>execute(tenant, "principal-conc", "createRunForJob", key, "fingerprint",
                         id -> Mono.fromSupplier(() -> {
                             created.incrementAndGet();
                             return id;
@@ -118,17 +118,17 @@ class ComputeDelegationContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("external_ref : inscrit dans le journal d'audit meme si le lancement echoue, filtrable et exporte, 400 s'il est trop long")
+    @DisplayName("external_ref: recorded in the audit log even if the launch fails, filterable and exported, 400 if it is too long")
     void externalRefIsAudited() {
         String ref = "ref-" + UUID.randomUUID();
-        EntityExchangeResult<String> launch = this.client.post().uri("/api/v1/jobs/job-inexistant/runs")
+        EntityExchangeResult<String> launch = this.client.post().uri("/api/v1/jobs/job-missing/runs")
                 .header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"))
                 .header("X-Tenant", FullContext.TENANT_A)
                 .contentType(JOBRUN).accept(MediaType.ALL)
                 .bodyValue(Map.of("name", "audit", "external_ref", ref))
                 .exchange().expectBody(String.class).returnResult();
-        // Le job n'existe pas : le lancement echoue, la trace de la reference demeure.
-        assertThat(launch.getStatus().is2xxSuccessful()).as("reponse : %s", launch.getResponseBody()).isFalse();
+        // The job does not exist: the launch fails, the trace of the reference remains.
+        assertThat(launch.getStatus().is2xxSuccessful()).as("reponse: %s", launch.getResponseBody()).isFalse();
         assertThat(FullContext.queryString("select count(*)::text from s_iam.audit_action where external_ref = '" + ref + "'"))
                 .isEqualTo("1");
 
@@ -137,10 +137,10 @@ class ComputeDelegationContextTest extends FullContextTest {
                 .header("X-Tenant", FullContext.TENANT_A)
                 .accept(MediaType.ALL)
                 .exchange().expectBody(String.class).returnResult();
-        assertThat(filtered.getStatus().value()).as("reponse : %s", filtered.getResponseBody()).isEqualTo(200);
+        assertThat(filtered.getStatus().value()).as("reponse: %s", filtered.getResponseBody()).isEqualTo(200);
         assertThat(filtered.getResponseBody()).contains(ref).contains("\"external_ref\"");
 
-        EntityExchangeResult<String> tooLong = this.client.post().uri("/api/v1/jobs/job-inexistant/runs")
+        EntityExchangeResult<String> tooLong = this.client.post().uri("/api/v1/jobs/job-missing/runs")
                 .header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"))
                 .header("X-Tenant", FullContext.TENANT_A)
                 .contentType(JOBRUN).accept(MediaType.ALL)
@@ -158,7 +158,7 @@ class ComputeDelegationContextTest extends FullContextTest {
     }
 
     private EntityExchangeResult<String> post(String key, Map<String, Object> body) {
-        return this.client.post().uri("/api/v1/projects/c7-projet-a/jobs")
+        return this.client.post().uri("/api/v1/projects/c7-project-a/jobs")
                 .header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"))
                 .header("X-Tenant", FullContext.TENANT_A)
                 .header("Idempotency-Key", key)

@@ -81,20 +81,20 @@ import { modelHref, modelQuery, modelsQuery } from '@/features/ml/models/model-a
 import { sessionHref, sessionQuery, sessionsQuery } from '@/features/sessions/session-api';
 
 /**
- * Références entre ressources (retour de Vincent du 2026-11-04) : partout où la console montre
- * l'identifiant d'un autre objet — l'identité d'exécution d'un job, le projet d'une session, le
- * secret d'une connexion —, elle montre son NOM et un lien vers sa page. Ce fichier dit, pour
- * chaque sorte de référence, OÙ lire ce nom et OÙ mène le lien ; `use-reference.ts` fait la
- * lecture, `entity-ref.tsx` le rendu.
+ * References between resources (feedback from Vincent of 2026-11-04): wherever the console shows
+ * the id of another object — the run-as identity of a job, the project of a session, the
+ * secret of a connection —, it shows its NAME and a link to its page. This file says, for
+ * each kind of reference, WHERE to read that name and WHERE the link leads; `use-reference.ts` does the
+ * reading, `entity-ref.tsx` the rendering.
  *
- * Deux façons de résoudre, dans cet ordre :
- *   1. une LISTE déjà servie par l'écran de la ressource (`GET /identities`, `GET /buckets`…) : une
- *      seule requête, en cache, quel que soit le nombre de lignes d'un tableau — jamais de N+1 ;
- *   2. le DÉTAIL (`GET /…/{id}`) quand il n'y a pas de liste, quand la liste est paginée et que
- *      l'objet n'est pas sur la première page, ou pour un fil d'Ariane (`prefer: 'one'`), dont la
- *      page charge déjà ce même détail sous la même clé de cache.
- * Une liste COMPLÈTE qui ne contient pas l'identifiant le dit absent (supprimé, autre locataire) :
- * pas de requête de détail, qui finirait en 404, et pas de lien vers une page vide.
+ * Two ways of resolving, in this order:
+ *   1. a LIST already served by the resource screen (`GET /identities`, `GET /buckets`…): a
+ *      single request, cached, whatever the number of rows of a table — never an N+1;
+ *   2. the DETAIL (`GET /…/{id}`) when there is no list, when the list is paginated and the
+ *      object is not on the first page, or for a breadcrumb (`prefer: 'one'`), whose
+ *      page already loads this same detail under the same cache key.
+ * A COMPLETE list that does not contain the id says it is absent (deleted, another tenant):
+ * no detail request, which would end in 404, and no link to an empty page.
  */
 export type ReferenceKind =
   | 'project'
@@ -140,7 +140,7 @@ export type ReferenceKind =
   | 'experiment'
   | 'experimentRun';
 
-/** Le contexte d'une référence dont l'adresse ou la lecture passe par un parent. */
+/** The context of a reference whose address or read goes through a parent. */
 export type ReferenceScope = {
   projectId?: string | undefined;
   jobId?: string | undefined;
@@ -149,29 +149,29 @@ export type ReferenceScope = {
   experimentId?: string | undefined;
 };
 
-/** Ce qu'une source sait d'une référence. */
+/** What a source knows about a reference. */
 export type Resolution =
   | { state: 'found'; name: string | undefined; href: string | undefined }
-  /** Absent d'une liste complète : supprimé, ou hors de portée. Rien d'autre à demander. */
+  /** Absent from a complete list: deleted, or out of reach. Nothing else to ask. */
   | { state: 'missing' }
-  /** Absent d'une page partielle : la source suivante (le détail) peut le trouver. */
+  /** Absent from a partial page: the next source (the detail) may find it. */
   | { state: 'unknown' };
 
 export type ReferenceSource = {
-  /** `list` : une requête pour toutes les lignes ; `one` : la requête de détail de l'objet. */
+  /** `list`: one request for all rows; `one`: the object's detail request. */
   via: 'list' | 'one';
   options: UseQueryOptions<unknown, Error, Resolution, QueryKey>;
 };
 
 type Spec = {
-  /** Listes, dans l'ordre d'interrogation (un « principal » cherche parmi les utilisateurs, puis les identités). */
+  /** Lists, in query order (a "principal" searches among users, then identities). */
   lists?: (tenant: string, id: string, scope: ReferenceScope) => ReferenceSource[];
   one?: (tenant: string, id: string, scope: ReferenceScope) => ReferenceSource | undefined;
 };
 
 const enc = encodeURIComponent;
 
-/** Ce qu'une source lit d'un objet : son identifiant, de quoi le nommer, de quoi construire son adresse. */
+/** What a source reads from an object: its id, what to name it with, what to build its address with. */
 type Item = {
   id?: string | null;
   name?: string | null;
@@ -184,7 +184,7 @@ type Item = {
 
 type AnyOptions = { queryKey: QueryKey };
 
-/** Les éléments d'une réponse de liste, quelle que soit sa forme (tableau nu, page du contrat, page Spring). */
+/** The items of a list response, whatever its shape (bare array, contract page, Spring page). */
 export function itemsOf(data: unknown): { items: unknown[]; complete: boolean } {
   if (Array.isArray(data)) return { items: data, complete: true };
   if (data && typeof data === 'object') {
@@ -211,7 +211,7 @@ export function itemsOf(data: unknown): { items: unknown[]; complete: boolean } 
 const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() ? value.trim() : undefined;
 
-/** Une source « liste » : l'objet est cherché par `id` dans la réponse. */
+/** A "list" source: the object is looked up by `id` in the response. */
 function fromList(
   options: AnyOptions,
   id: string,
@@ -232,7 +232,7 @@ function fromList(
   };
 }
 
-/** Une source « détail » : la réponse EST l'objet. */
+/** A "detail" source: the response IS the object. */
 function fromOne(
   options: AnyOptions,
   name: (item: Item) => string | undefined,
@@ -252,7 +252,7 @@ function fromOne(
 
 const byName = (item: Item) => text(item.name);
 
-/** Lecture et adresse d'une ressource nommée qui a une liste et un détail au niveau du tenant. */
+/** Read and address of a named resource that has a list and a detail at tenant level. */
 function tenantResource(
   list: (tenant: string) => AnyOptions,
   one: (tenant: string, id: string) => AnyOptions,
@@ -291,8 +291,8 @@ export const REFERENCE_SPECS: Record<ReferenceKind, Spec> = {
   },
 
   workflow: {
-    // Même clé que la page 0 de la liste des workflows : si un écran l'a lue à 20 lignes, la page
-    // est partielle et le détail prend le relais (`itemsOf`).
+    // Same key as page 0 of the workflow list: if a screen read it with 20 rows, the page
+    // is partial and the detail takes over (`itemsOf`).
     lists: (tenant, id, { projectId }) =>
       projectId
         ? [
@@ -311,7 +311,7 @@ export const REFERENCE_SPECS: Record<ReferenceKind, Spec> = {
       }),
   },
 
-  // Un run de job : la liste des runs du job (une requête pour toutes les tentatives d'un même job).
+  // A job run: the list of the job's runs (one request for all attempts of a same job).
   jobRun: {
     lists: (tenant, id, { jobId, projectId }) =>
       jobId
@@ -356,7 +356,7 @@ export const REFERENCE_SPECS: Record<ReferenceKind, Spec> = {
   user: tenantResource(membersQuery, memberQuery, accessHref.member, (item) =>
     memberName(item as ContractMember),
   ),
-  // `owner`, `principal_id`, `decided_by` : un utilisateur OU un jeton d'agent, le contrat ne dit pas lequel.
+  // `owner`, `principal_id`, `decided_by`: a user OR an agent token, the contract does not say which.
   principal: {
     lists: (tenant, id) => [
       fromList(
@@ -383,7 +383,7 @@ export const REFERENCE_SPECS: Record<ReferenceKind, Spec> = {
   infrastructure: tenantResource(infrastructuresQuery, infrastructureQuery, adminHref.infrastructure),
   instanceType: tenantResource(instanceTypesQuery, instanceTypeQuery, adminHref.instanceType),
   bucket: tenantResource(bucketsQuery, bucketQuery, (tenant, id) => `/${tenant}/buckets/${enc(id)}`),
-  // ADR 0120 : un magasin géré (graphe, vecteurs, recherche).
+  // ADR 0120: a managed store (graph, vectors, search).
   datastore: tenantResource(
     (tenant) => datastoresQuery(tenant, 0),
     datastoreQuery,
@@ -410,7 +410,7 @@ export const REFERENCE_SPECS: Record<ReferenceKind, Spec> = {
           )
         : undefined,
   },
-  // ADR 0114, lot K2 : l'identité Kerberos d'un projet (désignée par `kerberos_identity_id` d'une connexion).
+  // ADR 0114, lot K2: the Kerberos identity of a project (pointed to by a connection's `kerberos_identity_id`).
   kerberosIdentity: {
     lists: (tenant, id, { projectId }) =>
       projectId
@@ -427,7 +427,7 @@ export const REFERENCE_SPECS: Record<ReferenceKind, Spec> = {
           )
         : undefined,
   },
-  // ADR 0114, lot K2 : un realm du locataire (`realm_id` d'une identité) ; la liste est complète, sans détail.
+  // ADR 0114, lot K2: a realm of the tenant (`realm_id` of an identity); the list is complete, with no detail.
   kerberosRealm: {
     lists: (tenant, id) => [fromList(realmsQuery(tenant), id, byName, () => `/${tenant}/kerberos`)],
   },
@@ -473,7 +473,7 @@ export const REFERENCE_SPECS: Record<ReferenceKind, Spec> = {
           )
         : undefined,
   },
-  // Une règle de pare-feu n'a pas de nom : sa description en tient lieu.
+  // A firewall rule has no name: its description stands in for it.
   firewallRule: {
     one: (tenant, id) =>
       fromOne(
@@ -514,7 +514,7 @@ export const REFERENCE_SPECS: Record<ReferenceKind, Spec> = {
       }),
   },
   agentPolicy: tenantResource(agentPoliciesQuery, agentPolicyQuery, aiHref.policy),
-  // Une approbation n'a pas de nom : son résumé, sinon l'opération demandée.
+  // An approval has no name: its summary, otherwise the requested operation.
   approval: {
     one: (tenant, id, { projectId }) =>
       fromOne(
@@ -565,13 +565,13 @@ export const REFERENCE_SPECS: Record<ReferenceKind, Spec> = {
 };
 
 function runPath(tenant: string, runId: string, jobId: string, projectId: string | undefined): string {
-  // `/$tenant/jobs/$jobId/runs/$runId` existe pour un run dont on ne connaît que le job.
+  // `/$tenant/jobs/$jobId/runs/$runId` exists for a run of which only the job is known.
   return projectId
     ? `${projectPath(tenant, projectId)}/jobs/${enc(jobId)}/runs/${enc(runId)}`
     : `/${tenant}/jobs/${enc(jobId)}/runs/${enc(runId)}`;
 }
 
-/** Les sources d'une référence, dans l'ordre où les interroger. */
+/** The sources of a reference, in the order in which to query them. */
 export function referenceSources(
   kind: ReferenceKind,
   tenant: string,
@@ -586,7 +586,7 @@ export function referenceSources(
   return one ? [...lists, one] : lists;
 }
 
-/** Types de ressource du RBAC (`resource_type` des affectations, de l'audit, des tickets) qui ont une page. */
+/** RBAC resource types (`resource_type` of assignments, audit, tickets) that have a page. */
 const RESOURCE_TYPES: Record<string, ReferenceKind> = {
   project: 'project',
   job: 'job',
@@ -622,11 +622,11 @@ const OPAQUE_ID =
   /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,}|[A-Za-z0-9]{20,})$/iu;
 
 /**
- * Un identifiant opaque (UUID, empreinte hexadécimale, jeton de 20 caractères et plus) ne se lit
- * pas : on n'en montre que le début. Un identifiant lisible (`energie-demo`, `idn_agent_mcp`, un nom
- * hérité du legacy) reste entier.
+ * An opaque id (UUID, hexadecimal digest, token of 20 characters or more) cannot be
+ * read: only its beginning is shown. A readable id (`energie-demo`, `idn_agent_mcp`, a name
+ * inherited from the legacy) stays whole.
  */
 export const isOpaqueId = (id: string): boolean => OPAQUE_ID.test(id);
 
-/** Repli d'une référence non résolue : 8 caractères d'un identifiant opaque, l'identifiant entier sinon. */
+/** Fallback for an unresolved reference: 8 characters of an opaque id, the full id otherwise. */
 export const shortId = (id: string): string => (isOpaqueId(id) ? id.slice(0, 8) : id);

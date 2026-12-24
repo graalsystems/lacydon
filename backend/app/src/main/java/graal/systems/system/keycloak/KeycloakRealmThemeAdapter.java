@@ -22,9 +22,9 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 /**
- * F9.11 (2026-10-10) : reporte le theme choisi par le locataire sur SON realm (loginTheme et
- * emailTheme), par le client d'administration de Keycloak. Seul le theme change : le reste du realm
- * n'est pas reecrit (representation partielle). Sans client d'administration : 400 nomme, rien ecrit.
+ * F9.11 (2026-10-10): applies the theme chosen by the tenant to ITS realm (loginTheme and
+ * emailTheme), through the Keycloak admin client. Only the theme changes: the rest of the realm
+ * is not rewritten (partial representation). Without an admin client: explicit 400, nothing written.
  */
 @Slf4j
 @Component
@@ -54,7 +54,7 @@ public class KeycloakRealmThemeAdapter implements RealmThemeAdapter {
                     try {
                         RealmResource realm = admin.realms().realm(tenant.getRealm());
                         var client = realm.clients().findByClientId(this.uiClientId).stream().findFirst()
-                                .orElseThrow(() -> new IllegalStateException("client " + this.uiClientId + " absent du realm"));
+                                .orElseThrow(() -> new IllegalStateException("client " + this.uiClientId + " missing from the realm"));
                         java.util.List<String> redirects = new java.util.ArrayList<>(client.getRedirectUris() == null ? java.util.List.of() : client.getRedirectUris());
                         java.util.List<String> origins = new java.util.ArrayList<>(client.getWebOrigins() == null ? java.util.List.of() : client.getWebOrigins());
                         if (oldDomain != null) {
@@ -73,7 +73,7 @@ public class KeycloakRealmThemeAdapter implements RealmThemeAdapter {
                         client.setWebOrigins(origins);
                         realm.clients().get(client.getId()).update(client);
                     } catch (RuntimeException e) {
-                        log.error("Domaine {} non admis par le realm du locataire {} ({})", newDomain, tenant.getId(), e.getClass().getSimpleName());
+                        log.error("Domain {} not allowed by the realm of tenant {} ({})", newDomain, tenant.getId(), e.getClass().getSimpleName());
                         throw StandardErrorCodes.TENANT_CONFIGURATION_ERROR.wrapAsException();
                     }
                 })
@@ -95,7 +95,7 @@ public class KeycloakRealmThemeAdapter implements RealmThemeAdapter {
                         partial.setEmailTheme(theme);
                         realm.update(partial);
                     } catch (RuntimeException e) {
-                        log.error("Theme {} non pose sur le realm du locataire {} ({})", theme, tenant.getId(), e.getClass().getSimpleName());
+                        log.error("Theme {} not set on the realm of tenant {} ({})", theme, tenant.getId(), e.getClass().getSimpleName());
                         throw StandardErrorCodes.TENANT_CONFIGURATION_ERROR.wrapAsException();
                     }
                 })

@@ -5,9 +5,9 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 import { ProjectResolver } from '@/features/shell/project-resolver';
 
 /**
- * `/$tenant/overview` — point d'entrée après connexion. La vue d'ensemble est celle d'un PROJET :
- * cette route redirige vers `/$tenant/projects/$projectId` (dernier projet ouvert, sinon le
- * premier), ou montre l'état vide d'un tenant qui n'a encore aucun projet.
+ * `/$tenant/overview` — entry point after sign-in. The overview is that of a PROJECT:
+ * this route redirects to `/$tenant/projects/$projectId` (last opened project, otherwise the
+ * first), or shows the empty state of a tenant that has no project yet.
  */
 export const Route = createFileRoute('/$tenant/overview')({ component: OverviewRoute });
 

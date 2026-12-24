@@ -25,7 +25,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** ADR 0105, lot H7 : les conteneurs YARN d'un run comptent dans l'usage courant et sont facturés à sa fin. */
+/** ADR 0105, lot H7: a run's YARN containers count in current usage and are billed at its end. */
 class RunUsageYarnContainersTest {
 
     static final Instant STARTED = Instant.parse("2026-11-01T10:00:00Z");
@@ -35,7 +35,7 @@ class RunUsageYarnContainersTest {
     }
 
     @Test
-    @DisplayName("une ligne INSTANCE par conteneur, de max(réservation, démarrage) à la fin ; sans type, rien")
+    @DisplayName("one INSTANCE row per container, from max(reservation, start) to the end; without a type, nothing")
     void billed() {
         Job job = new Job();
         job.setProjectId("p1");
@@ -52,7 +52,7 @@ class RunUsageYarnContainersTest {
     }
 
     @Test
-    @DisplayName("l'usage courant compte la request des pods de conteneurs (vcores, mémoire + NodeManager)")
+    @DisplayName("current usage counts the request of the container pods (vcores, memory + NodeManager)")
     void counted() {
         ResourceUsage usage = ResourceUsageManager.usage(Map.<String, InstanceType>of(), List.of(), List.of(), List.of(),
                 List.of(container("c0", STARTED, "m"), container("c1", STARTED, "m")));

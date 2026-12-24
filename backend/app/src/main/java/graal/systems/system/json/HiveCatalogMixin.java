@@ -12,7 +12,7 @@ package graal.systems.system.json;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/** {@code hive_catalog} d'un Trino dédié (ADR 0106, lot H2c). */
+/** {@code hive_catalog} of a dedicated Trino (ADR 0106, lot H2c). */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class HiveCatalogMixin {
     @JsonProperty("project_id")

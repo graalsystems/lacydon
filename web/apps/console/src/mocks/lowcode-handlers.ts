@@ -2,20 +2,20 @@
 import { http, HttpResponse, type JsonBodyType } from 'msw';
 import { runtimeEnv } from '@/lib/env';
 import { compareVersions, renderTemplate, TEMPLATES, verifyDag } from './lowcode-db';
-import { forbiddenFor, sansAdmin } from './sans-admin';
+import { forbiddenFor, withoutAdmin } from './no-admin';
 
 /**
- * Handlers MSW de la galerie de gabarits et des actions sur un DAG (#54) : `GET /templates`,
+ * MSW handlers of the template gallery and actions on a DAG (#54): `GET /templates`,
  * `/templates/{name}/versions[/{version}]`, `POST /renders/{name}/versions/{version}`,
- * `GET`/`POST /tasks/actions` — comme `LowCodeHandler` et `LowCodeManager` :
- *   - corps en `application/json` (le contrat ne déclare AUCUN corps pour les métadonnées et le
- *     rendu, et `*\/*` binaire pour `applyTask` : écarts du contrat, déclarés dans le test) ;
- *   - gabarit ou version inconnus → 404 `TEMPLATE_NOT_FOUND` ; valeurs manquantes, inconnues ou mal
- *     typées → 400 `TEMPLATE_INVALID_VALUES` ;
- *   - droits : lire = `/lowcode/read`, rendre et vérifier = `/lowcode/execute`. Un membre ordinaire
- *     (`graal.mock.sans-admin`, = Tenant Member, qui ne porte que `/lowcode/read`) reçoit 403 ;
- *   - `sessionStorage['graal.mock.lowcode-off'] = '1'` : l'interpréteur est coupé
- *     (`graal.code.etl-interpreter.enabled`), tout répond 501 `feature_disabled`.
+ * `GET`/`POST /tasks/actions` — like `LowCodeHandler` and `LowCodeManager`:
+ *   - bodies as `application/json` (the contract declares NO body for the metadata and the
+ *     rendering, and binary `*\/*` for `applyTask`: deviations of the contract, declared in the test);
+ *   - unknown template or version → 404 `TEMPLATE_NOT_FOUND`; missing, unknown or badly typed
+ *     values → 400 `TEMPLATE_INVALID_VALUES`;
+ *   - permissions: read = `/lowcode/read`, render and verify = `/lowcode/execute`. An ordinary member
+ *     (`graal.mock.no-admin`, = Tenant Member, who holds only `/lowcode/read`) receives 403;
+ *   - `sessionStorage['graal.mock.lowcode-off'] = '1'`: the interpreter is disabled
+ *     (`graal.code.etl-interpreter.enabled`), everything answers 501 `feature_disabled`.
  */
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const ERROR_HEADERS = { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' };
@@ -82,7 +82,7 @@ export function lowcodeHandlers() {
 
     http.post(route('/renders/:name/versions/:version'), async ({ params, request }) => {
       if (lowcodeOff()) return disabled();
-      if (sansAdmin()) return forbiddenFor('/lowcode/execute');
+      if (withoutAdmin()) return forbiddenFor('/lowcode/execute');
       const name = String(params['name']);
       const version = String(params['version']);
       const template = TEMPLATES.find((item) => item.name === name && item.version === version);
@@ -110,7 +110,7 @@ export function lowcodeHandlers() {
 
     http.post(route('/tasks/actions'), async ({ request }) => {
       if (lowcodeOff()) return disabled();
-      if (sansAdmin()) return forbiddenFor('/lowcode/execute');
+      if (withoutAdmin()) return forbiddenFor('/lowcode/execute');
       const action = (await request.json().catch(() => undefined)) as Record<string, unknown> | undefined;
       if (!action || typeof action !== 'object')
         return badRequest('TASK_ACTION_INVALID', 'the body must be an object {type, language, dag}');
@@ -126,8 +126,8 @@ export function lowcodeHandlers() {
         return HttpResponse.json(outcome.report as JsonBodyType, {
           headers: { ...JSON_HEADERS, 'Content-Disposition': 'attachment; filename="verify.json"' },
         });
-      // `code` : l'archive du moteur. Le mock rend un zip vide (signature seule) — l'export de
-      // l'éditeur passe par `POST /code?download`, pas par ici.
+      // `code`: the engine archive. The mock returns an empty zip (signature only) — the editor
+      // export goes through `POST /code?download`, not through here.
       return new HttpResponse(new Uint8Array([0x50, 0x4b, 0x05, 0x06, ...new Array(18).fill(0)]), {
         headers: {
           'Content-Type': 'application/zip',

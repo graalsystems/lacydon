@@ -18,35 +18,35 @@ import graal.systems.system.Stream;
 import reactor.core.publisher.Mono;
 
 /**
- * La connexion que graal crée pour chacune de ses ressources de données GÉRÉES (ADR 0108) : entrepôt géré, flux géré,
- * bucket géré, rattachés à un projet. Toutes les opérations sont IDEMPOTENTES : appelées après une création, une
- * modification (changement de projet) ou au rattrapage du démarrage, elles amènent l'état à « une connexion de la
- * plateforme, dans le projet de la ressource » — ou aucune si la ressource n'a pas de projet.
+ * The connection that graal creates for each of its MANAGED data resources (ADR 0108): managed warehouse,
+ * managed stream, managed bucket, attached to a project. All operations are IDEMPOTENT: called after a
+ * creation, a modification (project change) or during the startup backfill, they bring the state to "a platform
+ * connection, in the resource's project" — or none if the resource has no project.
  */
 public interface ManagedConnectionsInputPort {
 
-    /** La connexion de la ressource, créée si elle manque ; vide si la ressource n'est pas gérée ou sans projet. */
+    /** The connection of the resource, created if missing; empty if the resource is not managed or has no project. */
     Mono<DataConnection> ensure(Tenant tenant, DataWarehouse dataWarehouse);
 
     Mono<DataConnection> ensure(Tenant tenant, Stream stream);
 
     Mono<DataConnection> ensure(Tenant tenant, Bucket bucket);
 
-    /** ADR 0120 : la connexion d'un magasin géré rattaché à un projet ; vide par défaut (aucune connexion). */
+    /** ADR 0120: the connection of a managed data store attached to a project; empty by default (no connection). */
     default Mono<DataConnection> ensure(Tenant tenant, graal.systems.system.DataStore dataStore) {
         return Mono.empty();
     }
 
-    /** La ressource part : sa connexion de la plateforme et le secret de celle-ci partent avec elle. */
+    /** The resource is going: its platform connection and that connection's secret go with it. */
     Mono<Void> forget(Tenant tenant, ManagedResource kind, String resourceId);
 
-    /** L'identifiant de la connexion de la plateforme de cette ressource, ou vide. */
+    /** The identifier of the platform connection of this resource, or empty. */
     Mono<String> connectionIdOf(Tenant tenant, ManagedResource kind, String resourceId);
 
-    /** Le compte rendu d'un rattrapage : des COMPTES, jamais un identifiant ni une valeur. */
+    /** The report of a backfill: COUNTS, never an identifier or a value. */
     record Report(long created, long present, long unattached, long removed, long failed) {
     }
 
-    /** Toutes les ressources gérées de tous les locataires (rattrapage du démarrage, sur le leader). */
+    /** All the managed resources of all tenants (startup backfill, on the leader). */
     Mono<Report> reconcile();
 }

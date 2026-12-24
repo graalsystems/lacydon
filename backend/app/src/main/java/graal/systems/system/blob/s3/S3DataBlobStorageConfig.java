@@ -15,24 +15,23 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
 /**
- * Les beans de ce module, <strong>nommes</strong> : {@link S3DataBlobStorageAdapter}, {@link S3BucketStorageAdapter},
- * {@link graal.systems.system.blob.azure.AzureBucketStorageAdapter} (depuis le 2026-10-27), et le
- * {@link S3BlobStorageClient} partage de {@code s3-blob-storage}.
+ * The beans of this module, <strong>named</strong>: {@link S3DataBlobStorageAdapter},
+ * {@link S3BucketStorageAdapter}, {@link graal.systems.system.blob.azure.AzureBucketStorageAdapter} (since
+ * 2026-10-27), and the shared {@link S3BlobStorageClient} of {@code s3-blob-storage}.
  *
- * <h2>Pourquoi un {@code @Import} et plus un {@code @ComponentScan} (C7, 2026-09-28)</h2>
- * <p>{@code s3-data-blob-storage}, {@code s3-library-blob-storage}, {@code s3-model-blob-storage}
- * et {@code s3-blob-storage} rangent leurs classes dans le MEME paquet,
- * {@code graal.systems.system.blob.s3}. Chacune des trois configurations balayait ce paquet, donc
- * ramassait aussi les adaptateurs des deux autres : dans {@code graal-api}, {@code graal.system.s3-data-blob-storage.enabled=false}
- * ne coupait rien (« debordement », mesure par {@code FeatureFlagsContractTest}). Importer deux fois
- * {@link S3BlobStorageClient} depuis deux configurations est sans effet : Spring ne l'enregistre
- * qu'une fois. Quand ce module est coupe, {@code DisabledAdapters} (module app) fournit les ports
- * qui repondent 501 {@code feature_disabled}.</p>
+ * <h2>Why an {@code @Import} and no longer a {@code @ComponentScan} (C7, 2026-09-28)</h2>
+ * <p>{@code s3-data-blob-storage}, {@code s3-library-blob-storage}, {@code s3-model-blob-storage} and
+ * {@code s3-blob-storage} put their classes in the SAME package, {@code graal.systems.system.blob.s3}. Each
+ * of the three configurations scanned this package, and therefore also picked up the adapters of the two
+ * others: in {@code graal-api}, {@code graal.system.s3-data-blob-storage.enabled=false} cut nothing off
+ * ("overflow", measured by {@code FeatureFlagsContractTest}). Importing {@link S3BlobStorageClient} twice
+ * from two configurations has no effect: Spring only registers it once. When this module is switched off,
+ * {@code DisabledAdapters} (app module) provides the ports that answer 501 {@code feature_disabled}.</p>
  */
 @Configuration
 @Import({S3DataBlobStorageAdapter.class, S3BucketStorageAdapter.class, S3BlobStorageClient.class,
-        // 2026-10-27 : les buckets Azure Blob, sous le même drapeau que les buckets S3 — coupé, le
-        // bouchon de DisabledModuleAdapters répond 501 pour TOUT bucket, Azure compris.
+        // 2026-10-27: Azure Blob buckets, under the same flag as S3 buckets — switched off, the
+        // DisabledModuleAdapters stub answers 501 for EVERY bucket, Azure included.
         graal.systems.system.blob.azure.AzureBucketStorageAdapter.class})
 public class S3DataBlobStorageConfig {
 

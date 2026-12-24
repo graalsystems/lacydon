@@ -11,6 +11,6 @@ public class ApprovalTask extends Task {
     private String message;
     private List<String> approvers;
     private String onTimeout;
-    /** Quatre yeux : le lanceur du run ne décide pas. */
+    /** Four eyes: the person who launched the run does not decide. */
     private Boolean forbidSelfApproval;
 }

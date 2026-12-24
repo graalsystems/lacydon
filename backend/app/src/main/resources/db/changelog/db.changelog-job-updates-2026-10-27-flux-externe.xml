@@ -6,12 +6,12 @@
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-27-flux-externe.xml">
 
     <!--
-    ADR 0096 (2026-10-27) : un flux EXTERNE se déclare (StreamManager, type `external`) — il n'est déployé
-    nulle part, il n'a donc ni infrastructure ni options de moteur, et un Kafka sans authentification n'a ni
-    identifiant ni mot de passe. Ces quatre colonnes étaient NOT NULL (job-updates-1.0) : la déclaration
-    sortait en 500 dès le dépôt (« Value must not be null » puis la contrainte), mesuré par
-    DataResourceRightsContextTest. Même correctif que l'entrepôt de type trino (job-updates-1.2-datawarehouse).
-    Additif : on relâche une contrainte, aucune donnée n'est modifiée. `identity_id` reste obligatoire.
+    ADR 0096 (2026-10-27): an EXTERNAL stream is declared (StreamManager, type `external`) — it is deployed
+    nowhere, so it has neither infrastructure nor engine options, and a Kafka without authentication has
+    neither identifier nor password. These four columns were NOT NULL (job-updates-1.0): the declaration
+    ended in 500 right from upload ("Value must not be null" then the constraint), measured by
+    DataResourceRightsContextTest. Same fix as the trino-type warehouse (job-updates-1.2-datawarehouse).
+    Additive: a constraint is relaxed, no data is modified. `identity_id` stays mandatory.
     -->
     <changeSet author="graal" id="updates-2026-10-27-stream-external-nullable-columns">
         <dropNotNullConstraint tableName="stream" columnName="infrastructure_id" columnDataType="VARCHAR(255)"/>

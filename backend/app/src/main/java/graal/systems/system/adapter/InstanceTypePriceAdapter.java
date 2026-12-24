@@ -16,19 +16,19 @@ import java.math.BigDecimal;
 import java.util.Map;
 
 /**
- * Le prix à la minute des types d'instance, tel que le garde-fou de dépense d'un agent l'estime (issue #104 de
- * tranibor-agents, 2026-12-08). Un pont d'{@code app} vers {@code ai} : {@code system} ne calcule pas un prix à part,
- * il lit CELUI du garde-fou ({@code AgentComputeInputPort#prices}), pour que l'agent et le garde-fou ne puissent
- * jamais diverger.
+ * The per-minute price of instance types, as an agent's spending guardrail estimates it (issue #104 of
+ * tranibor-agents, 2026-12-08). A bridge from {@code app} to {@code ai}: {@code system} does not compute a
+ * price of its own, it reads THAT of the guardrail ({@code AgentComputeInputPort#prices}), so that the agent
+ * and the guardrail can never diverge.
  */
 public interface InstanceTypePriceAdapter {
 
-    /** Le prix d'UNE minute d'UNE instance de chaque type tarifé, hors taxes, et la devise de la grille. */
+    /** The price of ONE minute of ONE instance of each priced type, excluding tax, and the currency of the grid. */
     Mono<Prices> prices(Tenant tenant);
 
     /**
-     * @param perInstanceMinute par identifiant de type d'instance ; un type absent n'a pas de prix
-     * @param currency          la devise (ISO 4217) de la grille
+     * @param perInstanceMinute by instance type id; an absent type has no price
+     * @param currency          the currency (ISO 4217) of the grid
      */
     record Prices(Map<String, BigDecimal> perInstanceMinute, String currency) {
     }

@@ -5,8 +5,8 @@ import { GraphsPage } from '@/features/editor/graphs-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
 /**
- * La page courante vit dans l'URL : une capture ou un lien pointe sur la bonne page.
- * La première page ne l'écrit pas (`?page=0` ne dit rien de plus que l'URL nue).
+ * The current page lives in the URL: a screenshot or a link points to the right page.
+ * The first page does not write it (`?page=0` says nothing more than the bare URL).
  */
 export const Route = createFileRoute('/$tenant/editor/')({
   validateSearch: (search: Record<string, unknown>): { page?: number } => {

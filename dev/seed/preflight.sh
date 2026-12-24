@@ -1,170 +1,170 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Preflight de la démo (scénario §6, T-60 min) — LES SIX CONTRÔLES du runbook, en une commande.
+# Demo preflight (scenario §6, T-60 min) — THE SIX CHECKS of the runbook, in one command.
 #
-#   1. seed rejoué (idempotent) puis `--check`      — dev/seed/seed.py
-#   2. plateforme + API + run réel                  — dev/smoke/smoke.sh --k3d --with-run
-#   3. le conteneur graal-api voit-il k3d ?         — docker inspect (224 s de DELETE sinon)
-#   4. MCP                                          — pnpm -C web/apps/mcp smoke (12 outils)
-#   5. console live                                 — playwright e2e/live (9 contrôles)
-#   6. images pré-tirées                            — aucun ImagePullBackOff dans graal-run
+#   1. seed replayed (idempotent) then `--check`    — dev/seed/seed.py
+#   2. platform + API + real run                    — dev/smoke/smoke.sh --k3d --with-run
+#   3. does the graal-api container see k3d?        — docker inspect (224 s of DELETE otherwise)
+#   4. MCP                                          — pnpm -C web/apps/mcp smoke (12 tools)
+#   5. live console                                 — playwright e2e/live (9 checks)
+#   6. pre-pulled images                            — no ImagePullBackOff in graal-run
 #
-# ⚠️ Chaque contrôle DIT POURQUOI il est sauté quand il l'est. Un preflight qui saute en silence est
-# pire qu'un preflight absent : il donne le feu vert sur ce qu'il n'a pas regardé. C'est la raison
-# d'être des lignes « SAUTÉ » ci-dessous, et elles comptent dans le verdict final.
+# ⚠️ Every check SAYS WHY it is skipped when it is. A preflight that skips silently is
+# worse than no preflight: it gives the green light on what it has not looked at. That is the reason
+# for the "SKIPPED" lines below, and they count in the final verdict.
 #
-# Usage : dev/seed/preflight.sh [API_URL] [--tenant <id>] [--sans-seed] [--rapide]
-#   API_URL      défaut http://localhost:8080
-#   --tenant     locataire (défaut energie-demo ; graal-admin = mode essai)
-#   --sans-seed  ne rejoue pas le seed, ne fait que --check + le reste
-#   --rapide     saute les contrôles 4-6 (MCP, console, images) : le T-15, pas le T-60
-# Code de sortie ≠ 0 au premier contrôle rouge. Un seul rouge = on bascule sur la vidéo (scénario §6).
+# Usage: dev/seed/preflight.sh [API_URL] [--tenant <id>] [--without-seed] [--fast]
+#   API_URL      default http://localhost:8080
+#   --tenant     tenant (default energie-demo; graal-admin = trial mode)
+#   --without-seed  does not replay the seed, only runs --check + the rest
+#   --fast     skips checks 4-6 (MCP, console, images): the T-15, not the T-60
+# Exit code ≠ 0 at the first red check. A single red = we switch to the video (scenario §6).
 set -uo pipefail
 # shellcheck source=../lib/common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
 
-API_URL="http://localhost:8080"; TENANT="energie-demo"; SANS_SEED=0; RAPIDE=0; SANS_PLATEFORME=0
+API_URL="http://localhost:8080"; TENANT="energie-demo"; WITHOUT_SEED=0; FAST=0; WITHOUT_PLATFORM=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --tenant) TENANT="${2:?--tenant attend une valeur}"; shift 2 ;;
-    --sans-seed) SANS_SEED=1; shift ;;
-    --rapide) RAPIDE=1; shift ;;
-    # CI (R1.4) : la plateforme n'est PAS déployée par les charts sur k3d (P1–P7 du smoke) ; graal-api
-    # tourne en conteneur (dev/api-image.sh) et k3d n'exécute que les charges de graal-run. Les charts
-    # sont prouvés ailleurs (deploy/check-charts.sh, et dev réel par ArgoCD).
-    --sans-plateforme) SANS_PLATEFORME=1; shift ;;
+    --tenant) TENANT="${2:?--tenant expects a value}"; shift 2 ;;
+    --without-seed) WITHOUT_SEED=1; shift ;;
+    --fast) FAST=1; shift ;;
+    # CI (R1.4): the platform is NOT deployed by the charts on k3d (P1–P7 of the smoke test); graal-api
+    # runs as a container (dev/api-image.sh) and k3d only executes the graal-run workloads. The charts
+    # are proven elsewhere (deploy/check-charts.sh, and real dev through ArgoCD).
+    --without-platform) WITHOUT_PLATFORM=1; shift ;;
     -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     http://*|https://*) API_URL="${1%/}"; shift ;;
-    *) die "argument inconnu : $1 (voir --help)" ;;
+    *) die "unknown argument: $1 (see --help)" ;;
   esac
 done
 need uv curl jq docker
 
 t0="$(now_ms)"
-printf '%s\n' "${C_BOLD}preflight démo — API $API_URL, locataire $TENANT${C_OFF}"
+printf '%s\n' "${C_BOLD}demo preflight — API $API_URL, tenant $TENANT${C_OFF}"
 
-if [ "$SANS_SEED" -eq 0 ]; then
-  log "1/6 seed rejoué (idempotent)"
+if [ "$WITHOUT_SEED" -eq 0 ]; then
+  log "1/6 seed replayed (idempotent)"
   "$REPO_ROOT/dev/seed/seed.py" --api "$API_URL" --tenant "$TENANT"; rc=$?
   case "$rc" in
     0) ;;
-    2) warn "le seed est bloqué par un chantier (voir les lignes ○ ci-dessus) : la démo se joue sur ce qui est vert" ;;
-    *) die "seed rc=$rc — un objet manque ou a échoué : on ne répare pas, on bascule sur la vidéo" ;;
+    2) warn "the seed is blocked by a workstream (see the ○ lines above): the demo is played on what is green" ;;
+    *) die "seed rc=$rc — an object is missing or failed: we do not repair, we switch to the video" ;;
   esac
 else
-  log "1/6 seed non rejoué (--sans-seed)"
+  log "1/6 seed not replayed (--without-seed)"
 fi
 
-log "2/6 seed --check (rien n'est créé)"
+log "2/6 seed --check (nothing is created)"
 "$REPO_ROOT/dev/seed/seed.py" --api "$API_URL" --tenant "$TENANT" --check; rc=$?
 [ "$rc" -eq 0 ] || die "seed --check rc=$rc"
 
-# ── 3. Le conteneur voit-il k3d ? AVANT le smoke, parce que c'est lui qui explique les rouges ──
-# `DELETE /projects/{id}` balaie une dizaine de types Kubernetes en série ; hors du réseau k3d chacun
-# attend ~22 s que fabric8 épuise ses tentatives sur `UnknownHostException: k3d-graal-serverlb`.
-# Mesuré le 2026-09-27 : 223,8 s pour un 202, contre 0,44 s réseau rattaché. Le symptôme ne parle pas
-# de réseau — « la console reste sur son squelette » — d'où ce contrôle en amont.
-log "3/6 le conteneur graal-api voit-il le cluster k3d ?"
-conteneur="graal-api-local-${API_URL##*:}"
-if ! docker inspect "$conteneur" >/dev/null 2>&1; then
-  warn "SAUTÉ : pas de conteneur $conteneur (graal-api tourne peut-être sur l'hôte ou en cluster)"
-elif docker inspect "$conteneur" --format '{{json .NetworkSettings.Networks}}' | grep -q '"k3d-graal"'; then
-  log "  ✔ $conteneur est sur graal-dev_default ET k3d-graal"
+# ── 3. Does the container see k3d? BEFORE the smoke test, because it is what explains the reds ──
+# `DELETE /projects/{id}` sweeps about ten Kubernetes types in series; outside the k3d network each one
+# waits ~22 s for fabric8 to exhaust its retries on `UnknownHostException: k3d-graal-serverlb`.
+# Measured on 2026-09-27: 223.8 s for a 202, against 0.44 s with the network attached. The symptom does not
+# mention the network — "the console stays on its skeleton" — hence this upfront check.
+log "3/6 does the graal-api container see the k3d cluster?"
+container_spec="graal-api-local-${API_URL##*:}"
+if ! docker inspect "$container_spec" >/dev/null 2>&1; then
+  warn "SKIPPED: no $container_spec container (graal-api may be running on the host or in cluster)"
+elif docker inspect "$container_spec" --format '{{json .NetworkSettings.Networks}}' | grep -q '"k3d-graal"'; then
+  log "  ✔ $container_spec is on graal-dev_default AND k3d-graal"
 else
-  die "$conteneur n'est PAS sur le réseau k3d-graal : un DELETE de projet prendra ~224 s pour un 202. Corriger par dev/api-image.sh (il l'attache depuis le 2026-09-27)"
+  die "$container_spec is NOT on the k3d-graal network: a project DELETE will take ~224 s for a 202. Fix with dev/api-image.sh (it attaches it since 2026-09-27)"
 fi
 
-# ⚠️ COMBIEN de graal-api surveillent ce cluster ? Chaque graal-api attaché à `k3d-graal` ouvre un
-# WATCH sur `graal-run` et traite les événements de run — et les conteneurs `graal-api-local-*` des
-# autres sessions partagent la MÊME base (le Postgres du compose). Plusieurs surveillants écrivent
-# donc les mêmes usages, et ceux qui portent un binaire plus ancien y remettent les défauts qu'on
-# vient de corriger. Relevé le 2026-09-27 : TROIS conteneurs attachés, dont deux de la veille.
-# On ne les arrête pas — ils appartiennent peut-être à une session voisine, et `dev/CLAUDE.md` dit de
-# ne jamais arrêter un conteneur qu'on n'a pas lancé — mais on refuse de se taire.
-surveillants="$(docker ps --format '{{.Names}}' | grep '^graal-api-local-' | while read -r c; do
+# ⚠️ HOW MANY graal-api watch this cluster? Every graal-api attached to `k3d-graal` opens a
+# WATCH on `graal-run` and processes the run events — and the `graal-api-local-*` containers of the
+# other sessions share the SAME database (the compose Postgres). Several watchers therefore write
+# the same usages, and those carrying an older binary put back into them the defects that have just
+# been fixed. Noted on 2026-09-27: THREE containers attached, two of them from the day before.
+# We do not stop them — they may belong to a neighboring session, and `dev/CLAUDE.md` says never
+# to stop a container one did not start — but we refuse to stay silent.
+watchers="$(docker ps --format '{{.Names}}' | grep '^graal-api-local-' | while read -r c; do
   docker inspect "$c" --format '{{json .NetworkSettings.Networks}}' 2>/dev/null | grep -q '"k3d-graal"' && printf '%s ' "$c"
 done)"
-nb="$(printf '%s\n' $surveillants | grep -c . || true)"
+nb="$(printf '%s\n' $watchers | grep -c . || true)"
 if [ "${nb:-0}" -gt 1 ]; then
-  warn "$nb graal-api surveillent graal-run et partagent la même base : $surveillants— chacun traite les événements de run, et les plus anciens portent un binaire d'avant les correctifs. Avant la démonstration : GRAAL_API_LOCAL_PORT=<port> dev/api-image.sh --stop sur ceux qui ne servent pas"
+  warn "$nb graal-api watch graal-run and share the same database: $watchers— each one processes the run events, and the older ones carry a binary from before the fixes. Before the demo: GRAAL_API_LOCAL_PORT=<port> dev/api-image.sh --stop on those not in use"
 fi
 
-# ── 4. Le smoke, AVEC la plateforme et AVEC un run réel ──────────────────────────────────────────
-# L'ancien preflight appelait `smoke.sh "$API_URL"` tout court : 18 contrôles sur 29, sans la
-# plateforme k3d (P1–P7) et SANS RUN RÉEL (R1–R3). Or l'acte 4 de la démonstration EST un run réel.
-# Un preflight qui ne lance pas de run ne dit rien de l'acte 4.
-log "4/6 smoke complet : infra + plateforme k3d + API + RUN RÉEL"
-if [ "$SANS_PLATEFORME" -eq 1 ]; then
-  warn "P1–P7 SAUTÉS (--sans-plateforme) : les charts ne sont pas déployés sur k3d"
-  GRAAL_SEED_TENANT="$TENANT" "$REPO_ROOT/dev/smoke/smoke.sh" "$API_URL" --with-run || die "smoke rouge"
+# ── 4. The smoke test, WITH the platform and WITH a real run ─────────────────────────────────────
+# The old preflight just called `smoke.sh "$API_URL"`: 18 checks out of 29, without the
+# k3d platform (P1–P7) and WITHOUT A REAL RUN (R1–R3). Yet act 4 of the demo IS a real run.
+# A preflight that starts no run says nothing about act 4.
+log "4/6 full smoke: infra + k3d platform + API + REAL RUN"
+if [ "$WITHOUT_PLATFORM" -eq 1 ]; then
+  warn "P1–P7 SKIPPED (--without-platform): the charts are not deployed on k3d"
+  GRAAL_SEED_TENANT="$TENANT" "$REPO_ROOT/dev/smoke/smoke.sh" "$API_URL" --with-run || die "smoke red"
 else
-  GRAAL_SEED_TENANT="$TENANT" "$REPO_ROOT/dev/smoke/smoke.sh" "$API_URL" --k3d --with-run || die "smoke rouge"
+  GRAAL_SEED_TENANT="$TENANT" "$REPO_ROOT/dev/smoke/smoke.sh" "$API_URL" --k3d --with-run || die "smoke red"
 fi
 
-# ── 4bis. L'acte 4 LUI-MÊME : le job de la démo, lancé par claire ───────────────────────────────
-# R1 ci-dessus fait tourner un job de SMOKE. Le 2026-09-28, le job de démo sortait en ACCESS_DENIED
-# (chemin du coffre, quatre défauts) pendant que ce preflight restait VERT. Gardé en --rapide : ~15 s.
-log "4bis/6 acte 4 : claire lance job_conso_temp, jusqu'à « complete »"
-uv run --quiet --project "$REPO_ROOT/dev/seed" python "$REPO_ROOT/dev/seed/acte4.py" --api "$API_URL" --tenant "$TENANT" \
-  || die "acte 4 rouge — le job de la démo ne finit pas : on ne répare pas, on bascule sur la vidéo"
+# ── 4bis. Act 4 ITSELF: the demo job, started by claire ─────────────────────────────────────────
+# R1 above runs a SMOKE job. On 2026-09-28, the demo job ended with ACCESS_DENIED
+# (vault path, four defects) while this preflight stayed GREEN. Kept in --fast: ~15 s.
+log "4bis/6 act 4: claire starts job_conso_temp, until 'complete'"
+uv run --quiet --project "$REPO_ROOT/dev/seed" python "$REPO_ROOT/dev/seed/act4.py" --api "$API_URL" --tenant "$TENANT" \
+  || die "act 4 red — the demo job does not finish: we do not repair, we switch to the video"
 
-if [ "$RAPIDE" -eq 1 ]; then
-  printf '%s\n' "${C_GREEN}${C_BOLD}PREFLIGHT VERT (--rapide)${C_OFF} ($(( ($(now_ms) - t0) / 1000 )) s) — MCP, console live et images NON contrôlés (--rapide). Pour le T-60, relancer sans --rapide."
+if [ "$FAST" -eq 1 ]; then
+  printf '%s\n' "${C_GREEN}${C_BOLD}PREFLIGHT GREEN (--fast)${C_OFF} ($(( ($(now_ms) - t0) / 1000 )) s) — MCP, live console and images NOT checked (--fast). For the T-60, rerun without --fast."
   exit 0
 fi
 
-# ── 5. MCP : l'acte 7 ────────────────────────────────────────────────────────────────────────────
-# Le serveur MCP doit DÉJÀ tourner en HTTP, comme Claude le joindra :
+# ── 5. MCP: act 7 ───────────────────────────────────────────────────────────────────────────────
+# The MCP server must ALREADY be running over HTTP, the way Claude will reach it:
 #   pnpm -C web/apps/mcp build && pnpm -C web/apps/mcp start:http
-log "5/6 MCP : list_projects par le vrai serveur (12 outils)"
+log "5/6 MCP: list_projects through the real server (12 tools)"
 if ! curl -sf --max-time 5 "${GRAAL_MCP_URL:-http://127.0.0.1:7332}/healthz" >/dev/null 2>&1; then
-  warn "SAUTÉ : aucun serveur MCP sur ${GRAAL_MCP_URL:-http://127.0.0.1:7332} — le lancer par « pnpm -C web/apps/mcp start:http » (acte 7 NON contrôlé)"
+  warn "SKIPPED: no MCP server on ${GRAAL_MCP_URL:-http://127.0.0.1:7332} — start it with 'pnpm -C web/apps/mcp start:http' (act 7 NOT checked)"
 else
   GRAAL_MCP_SMOKE_PROJECT="${GRAAL_MCP_SMOKE_PROJECT:-previsions}" \
-    pnpm -C "$REPO_ROOT/web/apps/mcp" smoke || die "smoke MCP rouge — l'acte 7 ne passera pas"
+    pnpm -C "$REPO_ROOT/web/apps/mcp" smoke || die "MCP smoke red — act 7 will not pass"
 fi
 
-# ── 6. Console live, et le piège de la bibliothèque manquante ────────────────────────────────────
-# ⚠️ Sans LD_LIBRARY_PATH, les 9 contrôles tombent POUR LA MÊME RAISON UNIQUE
-# (`chrome-headless-shell: … libnspr4.so`) et le rapport ressemble à 9 défauts produit. On pose donc
-# la variable ici, et si le répertoire n'existe pas on SAUTE en le disant, plutôt que de rendre 9
-# rouges illisibles.
-log "6/6 console live : les 9 contrôles Playwright sur la VRAIE API"
+# ── 6. Live console, and the trap of the missing library ─────────────────────────────────────────
+# ⚠️ Without LD_LIBRARY_PATH, the 9 checks fail FOR THE SAME SINGLE REASON
+# (`chrome-headless-shell: … libnspr4.so`) and the report looks like 9 product defects. So we set
+# the variable here, and if the directory does not exist we SKIP while saying so, rather than returning 9
+# unreadable reds.
+log "6/6 live console: the 9 Playwright checks on the REAL API"
 libs="$HOME/.cache/graal-playwright-libs/usr/lib/x86_64-linux-gnu"
 mdp="$(env_get PLATFORM_ADMIN_PASSWORD 2>/dev/null || true)"
-# En CI, `playwright install --with-deps` pose les bibliothèques système : le contournement du poste
-# (sans sudo) n'y existe pas et n'y sert à rien.
+# In CI, `playwright install --with-deps` installs the system libraries: the workstation workaround
+# (without sudo) does not exist there and is of no use.
 if [ ! -d "$libs" ] && [ -z "${CI:-}" ]; then
-  warn "SAUTÉ : $libs absent — Chromium n'a pas ses dépendances (web/apps/console/CLAUDE.md). Console live NON contrôlée"
+  warn "SKIPPED: $libs missing — Chromium does not have its dependencies (web/apps/console/CLAUDE.md). Live console NOT checked"
 elif [ -z "$mdp" ]; then
-  warn "SAUTÉ : PLATFORM_ADMIN_PASSWORD absent de dev/.env — chaque spec live se saute d'elle-même. Console live NON contrôlée"
+  warn "SKIPPED: PLATFORM_ADMIN_PASSWORD missing from dev/.env — each live spec skips itself. Live console NOT checked"
 else
-  # L'écran SQL (acte 5) ne se joue que si le Trino de la plateforme tourne sur k3d : sinon son spec
-  # se saute (pas de mot de passe), et on le DIT. En CI, la pile n'a pas de Trino.
+  # The SQL screen (act 5) is only played if the platform's Trino runs on k3d: otherwise its spec
+  # is skipped (no password), and we SAY so. In CI, the stack has no Trino.
   sql_mdp=""
   if kubectl --context k3d-graal -n graal get deploy graal-trino-coordinator >/dev/null 2>&1; then
     sql_mdp="$(env_get GRAAL_DEMO_PASSWORD 2>/dev/null || true)"
   else
-    warn "SAUTÉ : pas de Trino sur k3d — e2e live de l'écran SQL NON contrôlé"
+    warn "SKIPPED: no Trino on k3d — live e2e of the SQL screen NOT checked"
   fi
   ( cd "$REPO_ROOT/web/apps/console" \
     && LD_LIBRARY_PATH="$libs:${LD_LIBRARY_PATH:-}" CI="${CI:-}" GRAAL_KC_PASSWORD="$mdp" GRAAL_SQL_PASSWORD="$sql_mdp" \
-       npx playwright test e2e/live ) || die "console live rouge"
-  # ⚠️ Ces specs RÉÉCRIVENT docs/porting/captures/live-*.png. C'est voulu (ce sont les captures de la
-  # console sur la vraie API), mais ça laisse l'arbre git sale : ne pas les committer sans le vouloir.
-  log "  note : docs/porting/captures/live-*.png ont été réécrites — git status avant tout commit"
+       npx playwright test e2e/live ) || die "live console red"
+  # ⚠️ These specs REWRITE docs/porting/captures/live-*.png. That is intended (they are the screenshots of the
+  # console on the real API), but it leaves the git tree dirty: do not commit them without meaning to.
+  log "  note: docs/porting/captures/live-*.png were rewritten — git status before any commit"
 fi
 
-# ── Images pré-tirées : le contrôle 6 du runbook, mesuré sur ce que le smoke vient de lancer ──────
-log "images : aucun ImagePullBackOff dans graal-run ?"
+# ── Pre-pulled images: check 6 of the runbook, measured on what the smoke test has just started ──
+log "images: no ImagePullBackOff in graal-run?"
 if ! kubectl --context k3d-graal get ns graal-run >/dev/null 2>&1; then
-  warn "SAUTÉ : pas de namespace graal-run sur k3d-graal"
+  warn "SKIPPED: no graal-run namespace on k3d-graal"
 else
-  mauvais="$(kubectl --context k3d-graal -n graal-run get pods \
+  bad="$(kubectl --context k3d-graal -n graal-run get pods \
     -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.containerStatuses[*].state.waiting.reason}{"\n"}{end}' 2>/dev/null \
     | grep -E "ImagePullBackOff|ErrImagePull" || true)"
-  [ -z "$mauvais" ] || die "pods en échec de pull dans graal-run : $mauvais"
-  log "  ✔ aucun pod en ImagePullBackOff"
+  [ -z "$bad" ] || die "pods failing to pull in graal-run: $bad"
+  log "  ✔ no pod in ImagePullBackOff"
 fi
 
-printf '%s\n' "${C_GREEN}${C_BOLD}PREFLIGHT VERT${C_OFF} ($(( ($(now_ms) - t0) / 1000 )) s) — les 6 contrôles du runbook. Restent hors de portée d'un script : reaper, Jupyter, Trino, certificats, marge électrique (scénario §6), et l'acte 7 joué par un vrai agent (3/3 mesuré, docs/handoff/lundi-runbook.md §4bis)"
+printf '%s\n' "${C_GREEN}${C_BOLD}PREFLIGHT GREEN${C_OFF} ($(( ($(now_ms) - t0) / 1000 )) s) — the 6 runbook checks. Still out of reach of a script: reaper, Jupyter, Trino, certificates, power margin (scenario §6), and act 7 played by a real agent (3/3 measured, docs/handoff/lundi-runbook.md §4bis)"

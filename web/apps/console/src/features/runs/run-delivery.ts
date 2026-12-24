@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * État de livraison d'un run envoyé à un device en mode agent (ADR 0085, protocole v1 §4).
+ * Delivery state of a run sent to a device in agent mode (ADR 0085, protocol v1 §4).
  *
- * Contrat : `JobRun.delivery` = `RunDelivery {state, at, reason?}` (`merged.yaml`, lot E1), en
- * lecture seule ; absent pour un run sur cluster ou sur un device `kubeconfig`, qui n'affiche alors
- * rien de plus. Tolérés en plus de l'enum du contrat : `sent` (nom de la colonne
- * `device_message.state`, = publié) et `duplicate` (ack d'un `run_id` déjà connu, = accepté).
+ * Contract: `JobRun.delivery` = `RunDelivery {state, at, reason?}` (`merged.yaml`, lot E1),
+ * read-only; absent for a run on a cluster or on a `kubeconfig` device, which then shows nothing
+ * more. Tolerated besides the contract enum: `sent` (name of the
+ * `device_message.state` column, = published) and `duplicate` (ack of an already known `run_id`, = accepted).
  */
 export const DELIVERY_STATES = [
   'queued',
@@ -28,7 +28,7 @@ export function deliveryState(delivery: ContractRunDelivery | undefined): Delive
   return ALIASES[raw];
 }
 
-/** Les cinq étapes de la frise, dans l'ordre. */
+/** The five steps of the timeline, in order. */
 export const DELIVERY_STEPS = ['queued', 'published', 'accepted', 'running', 'finished'] as const;
 export type DeliveryStep = (typeof DELIVERY_STEPS)[number];
 
@@ -36,21 +36,21 @@ export type StepState = 'done' | 'current' | 'todo' | 'failed';
 
 export type DeliveryView = {
   steps: { id: DeliveryStep; state: StepState }[];
-  /** Échec de livraison (refusé, expiré, retiré) : la frise s'arrête, la raison est dite. */
+  /** Delivery failure (refused, expired, withdrawn): the timeline stops, the reason is given. */
   failure: Exclude<DeliveryState, 'queued' | 'published' | 'accepted'> | undefined;
 };
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled', 'skipped']);
 
 /**
- * La frise d'un run : la livraison (`delivery.state`) mène jusqu'à « accepté », le statut du run
- * (`queued`/`running`/terminal, déjà normalisé par `toUiRun`) prend la suite. Un run terminé ou en
- * cours a forcément été accepté, même si l'ack s'est perdu (le device renvoie ses statuts). Un run
- * livré puis en échec (code de sortie) barre « terminé ».
+ * The timeline of a run: delivery (`delivery.state`) leads up to "accepted", the run status
+ * (`queued`/`running`/terminal, already normalized by `toUiRun`) takes over. A finished or running
+ * run has necessarily been accepted, even if the ack was lost (the device resends its statuses). A run
+ * delivered then failed (exit code) strikes out "finished".
  *
- * Échecs : `rejected` = reçu puis refusé par le device (sa politique locale) → croix sur
- * « accepté » ; `expired` (échéance `not_after` passée, presque toujours faute de lien) et
- * `withdrawn` (annulé avant l'envoi) → croix sur « envoyé ».
+ * Failures: `rejected` = received then refused by the device (its local policy) → cross on
+ * "accepted"; `expired` (`not_after` deadline passed, almost always for lack of a link) and
+ * `withdrawn` (canceled before sending) → cross on "sent".
  */
 export function deliveryView(state: DeliveryState, runStatus: string | undefined): DeliveryView {
   const failure = state === 'rejected' || state === 'expired' || state === 'withdrawn' ? state : undefined;
@@ -92,13 +92,13 @@ export function deliveryView(state: DeliveryState, runStatus: string | undefined
   };
 }
 
-/** Raisons connues (protocole v1, agent `graal_edge_agent`) : traduites ; une autre est affichée telle quelle. */
+/** Known reasons (protocol v1, `graal_edge_agent` agent): translated; any other is shown as is. */
 export const DELIVERY_REASONS = [
   'RUN_EXPIRED',
   'RUN_REJECTED',
   'RUN_KILLED',
   'POLICY_REGISTRY_DENIED',
-  // Exemple de la description de `RunDelivery.reason` au contrat ; l'agent émet POLICY_REGISTRY_DENIED.
+  // Example from the description of `RunDelivery.reason` in the contract; the agent emits POLICY_REGISTRY_DENIED.
   'REGISTRY_NOT_ALLOWED',
   'POLICY_DIGEST_REQUIRED',
   'POLICY_TYPE_DENIED',

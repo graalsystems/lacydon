@@ -12,7 +12,7 @@ package graal.systems.ai.adapter;
 import graal.systems.core.Tenant;
 import reactor.core.publisher.Mono;
 
-/** Le registre des locataires, servi en mémoire par {@code TenantRegistryBridges}. */
+/** The tenant registry, served in memory by {@code TenantRegistryBridges}. */
 public interface TenantRegistryAdapter {
 
     Mono<Tenant> findTenantById(String id);

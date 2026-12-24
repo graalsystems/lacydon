@@ -4,14 +4,14 @@ import { listAssignments } from '@/api/contract';
 import { stubFetch } from '@/test/render';
 
 /**
- * Dette 13 du backend (2026-10-02) : un refus de droit sort en 403 (il sortait en 400
- * UNAUTHORIZED). Sans le droit sur la liste GLOBALE des affectations, l'écran se replie sur la
- * lecture par ressource, comme quand le refus était un 400 ; une session échue (401) est relancée.
+ * Backend debt 13 (2026-10-02): a permission refusal comes out as 403 (it came out as 400
+ * UNAUTHORIZED). Without the permission on the GLOBAL assignment list, the screen falls back to
+ * per-resource reading, as when the refusal was a 400; an expired session (401) is restarted.
  */
-describe('listAssignments : repli par ressource', () => {
+describe('listAssignments: per-resource fallback', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('403 sur la liste globale : repli par projet', async () => {
+  it('403 on the global list: fallback per project', async () => {
     stubFetch([
       {
         match: /\/assignments\?resource_type=project&resource_id=p1/,
@@ -24,7 +24,7 @@ describe('listAssignments : repli par ressource', () => {
     expect(rows.map((row) => row.assignment?.id)).toEqual(['a1']);
   });
 
-  it('401 : relancé, pas de repli', async () => {
+  it('401: rethrown, no fallback', async () => {
     stubFetch([{ match: /\/assignments$/, status: 401, body: {} }]);
     await expect(listAssignments()).rejects.toMatchObject({ status: 401 });
   });

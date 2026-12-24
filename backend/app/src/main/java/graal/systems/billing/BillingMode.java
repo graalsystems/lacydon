@@ -10,29 +10,30 @@ package graal.systems.billing;
 import java.util.Locale;
 
 /**
- * Le modèle de facturation d'un déploiement ({@code graal.billing.mode} ← {@code GRAAL_BILLING_MODE}, valeur du chart
- * {@code billing.mode}) — ADR 0089 ({@code docs/adr/0089-facturation-a-l-usage-en-saas-abonnement-au-vcpu-chez-le-client.md}).
+ * The billing model of a deployment ({@code graal.billing.mode} ← {@code GRAAL_BILLING_MODE}, chart value
+ * {@code billing.mode}) — ADR 0089 ({@code
+ * docs/adr/0089-usage-billing-in-saas-vcpu-subscription-on-premises.md}).
  *
  * <ul>
- *   <li>{@link #SAAS} ({@code saas}) : graal.systems, opéré par l'éditeur. Chaque locataire est facturé à l'usage, à la
- *       grille de l'éditeur ; factures mensuelles émises automatiquement ({@code MonthlyInvoiceIssuer}) en plus de
- *       {@code POST /invoices} ;</li>
- *   <li>{@link #SELF_HOSTED} ({@code self-hosted}, le DÉFAUT) : installation chez le client, qui paie à l'éditeur un
- *       abonnement au vCPU facturé hors du produit. Le moteur d'usage sert à la refacturation interne (coûts, usages,
- *       prix, estimations) ; les écritures de factures de l'éditeur répondent 501 {@code feature_disabled}
- *       ({@code EditorBillingOperations}).</li>
+ *   <li>{@link #SAAS} ({@code saas}): graal.systems, operated by the vendor. Each tenant is billed by usage, on
+ *       the vendor's price grid; monthly invoices issued automatically ({@code MonthlyInvoiceIssuer}) in
+ *       addition to {@code POST /invoices};</li>
+ *   <li>{@link #SELF_HOSTED} ({@code self-hosted}, the DEFAULT): installation at the customer's, who pays the
+ *       vendor a per-vCPU subscription billed outside the product. The usage engine is used for internal
+ *       chargeback (costs, usage, prices, estimates); the vendor's invoice writes answer 501 {@code
+ *       feature_disabled} ({@code EditorBillingOperations}).</li>
  * </ul>
  *
- * <p>Une valeur inconnue arrête le démarrage en la nommant ({@link #parse}) : un mode mal orthographié ne doit pas
- * retomber en silence sur l'un ou l'autre. Une valeur VIDE (variable présente sans valeur, règle 7 de
- * {@code backend/CLAUDE.md}) vaut le défaut, {@code self-hosted}.</p>
+ * <p>An unknown value stops startup, naming it ({@link #parse}): a misspelled mode must not
+ * silently fall back to one or the other. An EMPTY value (variable present without a value, rule 7 of
+ * {@code backend/CLAUDE.md}) means the default, {@code self-hosted}.</p>
  */
 public enum BillingMode {
 
     SAAS("saas"),
     SELF_HOSTED("self-hosted");
 
-    /** La propriété Spring. */
+    /** The Spring property. */
     public static final String PROPERTY = "graal.billing.mode";
 
     private final String value;
@@ -41,7 +42,7 @@ public enum BillingMode {
         this.value = value;
     }
 
-    /** La valeur écrite dans la configuration : {@code saas} ou {@code self-hosted}. */
+    /** The value written in the configuration: {@code saas} or {@code self-hosted}. */
     public String value() {
         return this.value;
     }
@@ -51,8 +52,8 @@ public enum BillingMode {
     }
 
     /**
-     * {@code saas} ou {@code self-hosted} (casse et espaces ignorés) ; vide ou absent : {@code self-hosted}. Toute autre
-     * valeur lève {@link IllegalArgumentException} en nommant la variable et les valeurs admises.
+     * {@code saas} or {@code self-hosted} (case and spaces ignored); empty or absent: {@code self-hosted}. Any other
+     * value throws {@link IllegalArgumentException}, naming the variable and the accepted values.
      */
     public static BillingMode parse(String raw) {
         String v = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
@@ -64,8 +65,8 @@ public enum BillingMode {
                 return mode;
             }
         }
-        throw new IllegalArgumentException(PROPERTY + " (GRAAL_BILLING_MODE) = « " + raw.trim()
-                + " » : mode de facturation inconnu (attendu : saas ou self-hosted, ADR 0089)");
+        throw new IllegalArgumentException(PROPERTY + " (GRAAL_BILLING_MODE) = “" + raw.trim()
+                + "”: unknown billing mode (expected: saas or self-hosted, ADR 0089)");
     }
 
     @Override

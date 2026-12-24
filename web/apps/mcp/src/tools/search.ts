@@ -5,15 +5,15 @@ import { defineTool } from './types.ts';
 import { items, pick } from './shared.ts';
 
 /**
- * `search` (ADR 0043, qui amende l'ADR 0026) : la recherche globale du locataire, par `GET /search`.
+ * `search` (ADR 0043, which amends ADR 0026): the tenant's global search, through `GET /search`.
  *
- * L'outil revient parce que les conditions de l'ADR 0026 sont remplies **côté graal-api** : chaque
- * résultat est relu sous le droit de lecture de son type et retiré s'il est refusé ; les types sont
- * huit (projet, job, workflow, infrastructure, endpoint, catalogue, base, table) et jamais un
- * secret, une identité ni un utilisateur ; la recherche lit les tables sources, sans index séparé.
+ * The tool comes back because the conditions of ADR 0026 are met **on the graal-api side**: each
+ * result is reread under the read permission of its type and removed if refused; the types are
+ * eight (project, job, workflow, infrastructure, endpoint, catalog, database, table) and never a
+ * secret, an identity or a user; the search reads the source tables, without a separate index.
  *
- * Un agent limité à un projet (`GRAAL_MCP_PROJECT_ID`) ne reçoit pas ce qui appartient à un AUTRE
- * projet : c'est un confort de lecture, la frontière restant le RBAC du backend.
+ * An agent limited to a project (`GRAAL_MCP_PROJECT_ID`) does not receive what belongs to ANOTHER
+ * project: it is a reading comfort, the boundary remaining the backend's RBAC.
  */
 
 export const SEARCH_TYPES = [

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Le paquet `etl` est installé par `uv sync` (mode éditable) : plus besoin de
-# bricoler `sys.path` pour atteindre `src/`. Les tests importent `etl.*`, pas
-# `src.etl.*` — sinon les modèles pydantic existent en double exemplaire et un
-# `patch("src.etl…")` ne touche pas l'application réellement servie.
+# The `etl` package is installed by `uv sync` (editable mode): no more need to
+# tinker with `sys.path` to reach `src/`. The tests import `etl.*`, not
+# `src.etl.*`, otherwise the pydantic models exist twice and a
+# `patch("src.etl…")` does not touch the application actually served.

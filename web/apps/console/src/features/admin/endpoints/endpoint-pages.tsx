@@ -63,7 +63,7 @@ import {
 } from './endpoint-forms';
 import { EntityRef } from '@/features/references/entity-ref';
 
-/** `EndpointManager#createEndpoint` vérifie `ENDPOINT_CREATE` sur le PROJET. */
+/** `EndpointManager#createEndpoint` checks `ENDPOINT_CREATE` on the PROJECT. */
 const createGuard = (projectId: string) => ({
   permission: '/endpoint/create',
   resource: { type: 'project', id: projectId },
@@ -81,9 +81,9 @@ function TypeLabel({ type }: { type: string | undefined }) {
 }
 
 /**
- * Endpoints de serving d'un projet (F7.4, ADR 0063). Un endpoint sert une version du registre de
- * modèles, appelée par graal-api (`proxy/infer`) ; l'onglet « Tester » envoie une requête
- * d'inférence sans quitter la console, la définition règle les répliques (0 = arrêté).
+ * Serving endpoints of a project (F7.4, ADR 0063). An endpoint serves a version of the model
+ * registry, called by graal-api (`proxy/infer`); the "Test" tab sends an inference
+ * request without leaving the console, the definition sets the replicas (0 = stopped).
  */
 export function EndpointsPage({
   tenantId,
@@ -184,7 +184,7 @@ export function EndpointsPage({
   );
 }
 
-/** Les modèles du registre lus d'un bloc : la création n'en propose que ceux du projet. */
+/** The registry models read in one block: creation only offers those of the project. */
 const registryModelsQuery = (tenantId: string) =>
   queryOptions({
     queryKey: [tenantId, 'models', 'serving-catalog'] as const,
@@ -193,7 +193,7 @@ const registryModelsQuery = (tenantId: string) =>
 
 function useEndpointCatalogs(tenantId: string, projectId: string) {
   const models = useQuery(registryModelsQuery(tenantId));
-  // Les modèles de CE projet : `project_id` (ADR 0042), sinon l'identifiant `<projet>.<nom>` du registre.
+  // The models of THIS project: `project_id` (ADR 0042), otherwise the `<project>.<name>` id of the registry.
   const projectModels = (models.data?.items ?? []).filter(
     (model): model is typeof model & { id: string } =>
       Boolean(model.id) &&
@@ -276,7 +276,7 @@ export function EndpointCreatePage({ tenantId, projectId }: { tenantId: string; 
   );
 }
 
-/** « Tester » : une requête d'inférence, sa réponse brute. Le corps n'est pas gardé après l'envoi. */
+/** "Test": an inference request, its raw response. The body is not kept after sending. */
 function TestTab({ projectId, endpointId }: { projectId: string; endpointId: string }) {
   const { t } = useTranslation();
   const [response, setResponse] = useState<string | undefined>();
@@ -474,7 +474,7 @@ export function EndpointDetailPage({
   );
 }
 
-/** Le modèle servi : son nom (lien vers le registre) et sa version. */
+/** The served model: its name (link to the registry) and its version. */
 function ModelVersionRef({
   tenantId,
   modelId,

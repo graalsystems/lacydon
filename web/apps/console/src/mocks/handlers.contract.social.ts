@@ -12,10 +12,10 @@ import { renderTemplate, TEMPLATES } from './lowcode-db';
 import { MOCK_JOB_ID, MOCK_WORKFLOW_ID } from './social-db';
 
 /**
- * Cas du test de contrat pour les trois volets du 2026-10-06 (`handlers.contract.test.ts` les
- * ajoute à `CASES`) : social (#52), espaces de travail rattachés et démarrables (#55), galerie de
- * gabarits et actions low-code (#54). Les corps de requête sortent des MÊMES encodeurs que les écrans
- * (formulaires de l'espace, du gabarit) : ce que la console envoie est validé contre le contrat.
+ * Contract test cases for the three panels of 2026-10-06 (`handlers.contract.test.ts` adds them
+ * to `CASES`): social (#52), attachable and startable workspaces (#55), gallery of
+ * low-code templates and actions (#54). The request bodies come from the SAME encoders as the screens
+ * (workspace and template forms): what the console sends is validated against the contract.
  */
 export type SocialCase = {
   name: string;
@@ -35,22 +35,22 @@ const CATALOGS = {
   infrastructures: [{ value: 'inf_graal_run', label: 'graal-run' }],
   projects: [{ value: MOCK_PROJECT_ID, label: 'conso-regionale' }],
 };
-const MEAN = TEMPLATES.find((item) => item.name === 'moyenne-par-groupe-s3' && item.version === '1.0.0')!;
+const MEAN = TEMPLATES.find((item) => item.name === 'average-per-group-s3' && item.version === '1.0.0')!;
 
 export function socialCases(): SocialCase[] {
   const project = `resource_type=project&resource_id=${MOCK_PROJECT_ID}`;
   const meanValues = toTemplateValues(MEAN.parameters, templateDefaults(MEAN.name, MEAN.parameters));
   return [
-    // --- volet social (#52) ------------------------------------------------------------------
+    // --- panel social (#52) ------------------------------------------------------------------
     {
-      name: 'S timeline du projet',
+      name: 'S project timeline',
       method: 'GET',
       path: '/activities',
       query: `${project}&batch_size=20`,
       status: 200,
     },
     {
-      name: 'S timeline, page suivante (X-Cursor)',
+      name: 'S timeline, page next (X-Cursor)',
       method: 'GET',
       path: '/activities',
       query: `${project}&batch_size=5`,
@@ -65,20 +65,20 @@ export function socialCases(): SocialCase[] {
       status: 200,
     },
     {
-      name: 'S résumé des contributions',
+      name: 'S summary of contributions',
       method: 'GET',
       path: `/activities/${MOCK_PROJECT_ID}/summary`,
       query: 'resource_type=project',
       status: 200,
     },
     {
-      name: 'S réactions d’une activité',
+      name: 'S reactions to an activity',
       method: 'GET',
       path: '/activities/act-0001/reactions',
       status: 200,
     },
     {
-      name: 'S réagir',
+      name: 'S react',
       method: 'POST',
       path: '/activities/act-0002/reactions',
       body: { id: 'like' },
@@ -86,12 +86,12 @@ export function socialCases(): SocialCase[] {
       status: 201,
     },
     {
-      name: 'S retirer sa réaction',
+      name: 'S remove one’s reaction',
       method: 'DELETE',
       path: '/activities/act-0003/reactions/like',
       status: 204,
     },
-    { name: 'S commentaires', method: 'GET', path: '/activities/act-0001/comments', status: 200 },
+    { name: 'S comments', method: 'GET', path: '/activities/act-0001/comments', status: 200 },
     {
       name: 'S commenter',
       method: 'POST',
@@ -101,23 +101,23 @@ export function socialCases(): SocialCase[] {
       status: 200,
     },
     {
-      name: 'S modifier son commentaire',
+      name: 'S edit one’s comment',
       method: 'PUT',
       path: '/activities/act-0001/comments/cmt-0002',
-      body: { comment: 'Merci : le partitionnement a fait le travail.' },
+      body: { comment: 'Thanks: partitioning did the job.' },
       contentType: JSON_TYPE,
       status: 201,
     },
     {
-      name: 'S modifier le commentaire d’un autre',
+      name: 'S edit someone else’s comment',
       method: 'PUT',
       path: '/activities/act-0001/comments/cmt-0001',
-      body: { comment: 'Pas le mien.' },
+      body: { comment: 'Not mine.' },
       contentType: JSON_TYPE,
       status: 403,
     },
     {
-      name: 'S supprimer son commentaire',
+      name: 'S delete one’s comment',
       method: 'DELETE',
       path: '/activities/act-0001/comments/cmt-0002',
       status: 204,
@@ -130,70 +130,70 @@ export function socialCases(): SocialCase[] {
       status: 200,
     },
     {
-      name: 'S abonnements d’un utilisateur',
+      name: 'S subscriptions of a user',
       method: 'GET',
       path: '/users/usr_camille/following',
       status: 200,
     },
     {
-      name: 'S abonnés du projet',
+      name: 'S project followers',
       method: 'GET',
       path: `/projects/${MOCK_PROJECT_ID}/followers`,
       status: 200,
     },
-    { name: 'S abonnés d’un job', method: 'GET', path: `/jobs/${MOCK_JOB_ID}/followers`, status: 200 },
+    { name: 'S followers of a job', method: 'GET', path: `/jobs/${MOCK_JOB_ID}/followers`, status: 200 },
     {
-      name: 'S abonnés d’un workflow',
+      name: 'S followers of a workflow',
       method: 'GET',
       path: `/workflows/${MOCK_WORKFLOW_ID}/followers`,
       status: 200,
     },
-    // Camille suit déjà son projet : rejouer rend 200 et l'abonnement existant.
+    // Camille already follows their project: replaying returns 200 and the existing subscription.
     {
-      name: 'S suivre le projet (déjà suivi)',
+      name: 'S follow the project (already followed)',
       method: 'POST',
       path: `/projects/${MOCK_PROJECT_ID}/followers`,
       status: 200,
     },
-    { name: 'S suivre un job', method: 'POST', path: `/jobs/${MOCK_JOB_ID}/followers`, status: 201 },
+    { name: 'S follow a job', method: 'POST', path: `/jobs/${MOCK_JOB_ID}/followers`, status: 201 },
     {
-      name: 'S suivre un workflow',
+      name: 'S follow a workflow',
       method: 'POST',
       path: `/workflows/${MOCK_WORKFLOW_ID}/followers`,
       status: 201,
     },
     {
-      name: 'S ne plus suivre le projet',
+      name: 'S unfollow the project',
       method: 'DELETE',
       path: `/following/projects/${MOCK_PROJECT_ID}`,
       status: 204,
     },
     {
-      name: 'S ne plus suivre un job',
+      name: 'S unfollow a job',
       method: 'DELETE',
       path: `/following/jobs/${MOCK_JOB_ID}`,
       status: 404,
     },
     {
-      name: 'S ne plus suivre un workflow',
+      name: 'S unfollow a workflow',
       method: 'DELETE',
       path: `/following/workflows/${MOCK_WORKFLOW_ID}`,
       status: 404,
     },
-    // --- espaces de travail (#55) ------------------------------------------------------------
+    // --- workspaces (#55) --------------------------------------------------------------------
     {
-      name: 'W créer un espace rattaché à un projet',
+      name: 'W create a workspace attached to a project',
       method: 'POST',
       path: '/workspaces',
       body: toWorkspacePayload({
         ...workspaceDefaults('vscode', CATALOGS, MOCK_PROJECT_ID),
-        name: 'vscode-projet',
+        name: 'vscode-project',
       }),
       contentType: vnd('workspace'),
       status: 201,
     },
     {
-      name: 'W rattacher un espace libre',
+      name: 'W attach a free workspace',
       method: 'PATCH',
       path: '/workspaces/wks-vscode-pipelines',
       body: toJsonPatch(
@@ -207,44 +207,49 @@ export function socialCases(): SocialCase[] {
       status: 200,
     },
     {
-      name: 'W démarrer un espace',
+      name: 'W start a workspace',
       method: 'POST',
       path: '/workspaces/wks-vscode-pipelines/start',
       status: 202,
     },
-    { name: 'W arrêter un espace', method: 'POST', path: '/workspaces/wks-jupyter-conso/stop', status: 202 },
+    { name: 'W stop a workspace', method: 'POST', path: '/workspaces/wks-jupyter-conso/stop', status: 202 },
     {
-      name: 'W démarrer un espace inconnu',
+      name: 'W start an unknown workspace',
       method: 'POST',
-      path: '/workspaces/wks-inconnu/start',
+      path: '/workspaces/wks-unknown/start',
       status: 404,
     },
     {
-      name: 'W arrêter un espace inconnu',
+      name: 'W stop an unknown workspace',
       method: 'POST',
-      path: '/workspaces/wks-inconnu/stop',
+      path: '/workspaces/wks-unknown/stop',
       status: 404,
     },
-    // --- galerie de gabarits et actions low-code (#54) ----------------------------------------
-    { name: 'G gabarits', method: 'GET', path: '/templates', status: 200 },
-    { name: 'G versions d’un gabarit', method: 'GET', path: `/templates/${MEAN.name}/versions`, status: 200 },
+    // --- gallery of low-code templates and actions (#54) --------------------------------------
+    { name: 'G templates', method: 'GET', path: '/templates', status: 200 },
     {
-      name: 'G métadonnées d’une version',
+      name: 'G versions of a template',
+      method: 'GET',
+      path: `/templates/${MEAN.name}/versions`,
+      status: 200,
+    },
+    {
+      name: 'G metadata of a version',
       method: 'GET',
       path: `/templates/${MEAN.name}/versions/1.0.0`,
       status: 200,
     },
     {
-      name: 'G rendre un gabarit',
+      name: 'G render a template',
       method: 'POST',
       path: `/renders/${MEAN.name}/versions/1.0.0`,
       body: meanValues,
       contentType: JSON_TYPE,
       status: 201,
     },
-    { name: 'G actions sur un DAG', method: 'GET', path: '/tasks/actions', status: 200 },
+    { name: 'G actions on a DAG', method: 'GET', path: '/tasks/actions', status: 200 },
     {
-      name: 'G vérifier le DAG d’un gabarit',
+      name: 'G check the DAG of a template',
       method: 'POST',
       path: '/tasks/actions',
       body: {
@@ -256,7 +261,7 @@ export function socialCases(): SocialCase[] {
       status: 200,
     },
     {
-      name: 'G vérifier un DAG',
+      name: 'G check a DAG',
       method: 'POST',
       path: '/tasks/actions',
       body: { type: 'verify', language: 'pyspark', dag: { id: 'x', tasks: [] } },
@@ -267,10 +272,10 @@ export function socialCases(): SocialCase[] {
 }
 
 /**
- * Écarts DU CONTRAT sur ces volets (le mock suit le backend). Les huit relevés par la console sont
- * comblés au contrat le 2026-10-06 (`fix/contrat-social-lowcode`, ajouts seuls) : `Follow.resource`
- * couvre les neuf types suivis (`FollowedResource`), le 404 du volet social est déclaré, les gabarits
- * déclarent leur corps (`LowCodeTemplateMetadata`, `DagUnverified`), et `applyTask` déclare
- * `application/json` (rapport) et `application/zip` (archive) en 200, l'`Error` en 400.
+ * Deviations OF THE CONTRACT on these panels (the mock follows the backend). The eight reported by the console
+ * were closed in the contract on 2026-10-06 (`fix/contrat-social-lowcode`, additions only): `Follow.resource`
+ * covers the nine followed types (`FollowedResource`), the 404 of the social panel is declared, the templates
+ * declare their body (`LowCodeTemplateMetadata`, `DagUnverified`), and `applyTask` declares
+ * `application/json` (report) and `application/zip` (archive) as 200, the `Error` as 400.
  */
 export const SOCIAL_CONTRACT_DEFECTS: Record<string, { proof: string; symptom: string }> = {};

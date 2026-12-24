@@ -30,9 +30,9 @@ import {
 import { canStart, canStop } from './datastore-model';
 
 /**
- * Gestes d'un magasin géré sur son détail (ADR 0120) : démarrer / arrêter (`POST …/start|stop`, 202, droit
- * `/datastore/edit` ; arrêté, il sort de la somme des quotas) et supprimer (`DELETE …[?purge=true]`, droit
- * `/datastore/delete`). Un 501 `feature_disabled` est « fonction indisponible » en toast neutre, jamais rouge.
+ * Actions of a managed store on its detail (ADR 0120): start / stop (`POST …/start|stop`, 202, permission
+ * `/datastore/edit`; stopped, it leaves the quota sum) and delete (`DELETE …[?purge=true]`, permission
+ * `/datastore/delete`). A 501 `feature_disabled` is "feature unavailable" in a neutral toast, never red.
  */
 export function DataStorePowerActions({ tenantId, store }: { tenantId: string; store: ContractDataStore }) {
   const { t } = useTranslation();
@@ -87,8 +87,8 @@ export function DataStorePowerActions({ tenantId, store }: { tenantId: string; s
 }
 
 /**
- * Supprimer un magasin. Sans case cochée, ses volumes sont conservés ; cochée, `purge=true` les efface sans
- * retour : la confirmation exige alors de saisir le nom du magasin.
+ * Delete a store. With the box unchecked, its volumes are kept; checked, `purge=true` erases them for
+ * good: the confirmation then requires typing the store's name.
  */
 export function DataStoreDeleteAction({ tenantId, store }: { tenantId: string; store: ContractDataStore }) {
   const { t } = useTranslation();
@@ -106,7 +106,7 @@ export function DataStoreDeleteAction({ tenantId, store }: { tenantId: string; s
     mutationFn: (withVolumes: boolean) => deleteDataStore(datastoreId, { purge: withVolumes }),
     onSuccess: async (_result, withVolumes) => {
       toast.success(t(withVolumes ? 'datastores.delete.purged' : 'datastores.delete.deleted', { name }));
-      // Quitter l'écran AVANT d'invalider : sinon le magasin supprimé, encore monté, repart en GET (404).
+      // Leave the screen BEFORE invalidating: otherwise the deleted store, still mounted, sends a GET again (404).
       await navigate({ to: `/${tenantId}/datastores`, replace: true });
       await queryClient.invalidateQueries({ queryKey: datastoreKeys.all(tenantId) });
     },

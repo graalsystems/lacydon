@@ -21,49 +21,50 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * Spark en mode <strong>local</strong> : un seul pod, un seul processus JVM, {@code spark-submit
- * --master local[N]} (décision D1 de Vincent du 2026-09-29, fiche {@code docs/design/orchestrateur-runs.md}
- * §3.3, « mode local »).
+ * Spark in <strong>local</strong> mode: a single pod, a single JVM process, {@code spark-submit
+ * --master local[N]} (decision D1 by Vincent of 2026-09-29, record {@code docs/design/run-orchestrator.md}
+ * §3.3, "local mode").
  *
- * <h2>Pourquoi plus de mode cluster</h2>
- * <p>L'ancienne soumission {@code --master k8s:// --deploy-mode cluster} demandait au pod de créer
- * lui-même un pod driver puis des pods executors, avec un ServiceAccount {@code <jobId>-sa}, son jeton
- * monté et deux pod templates. Or le Role {@code graal-scheduler} interdit de créer des SA et des
- * RoleBindings (règle 8 de {@code backend/CLAUDE.md}), le jeton n'est plus monté
- * ({@code automountServiceAccountToken: false}), et les pod templates ne se rendaient même pas
- * ({@code metrics.yaml.ftl} exige {@code infrastructureOrDevice}, absent de leur modèle — famille F de
- * la revue du 2026-09-27). Aucun run Spark ne pouvait aboutir.</p>
+ * <h2>Why no more cluster mode</h2>
+ * <p>The old submission {@code --master k8s:// --deploy-mode cluster} asked the pod to create
+ * a driver pod and then executor pods itself, with a ServiceAccount {@code <jobId>-sa}, its mounted
+ * token and two pod templates. But the {@code graal-scheduler} Role forbids creating SAs and
+ * RoleBindings (rule 8 of {@code backend/CLAUDE.md}), the token is no longer mounted
+ * ({@code automountServiceAccountToken: false}), and the pod templates did not even render
+ * ({@code metrics.yaml.ftl} requires {@code infrastructureOrDevice}, absent from their model — family F of
+ * the review of 2026-09-27). No Spark run could succeed.</p>
  *
- * <h2>Ce que le modèle pose</h2>
+ * <h2>What the model sets</h2>
  * <ul>
- *   <li>{@code cores} : les cœurs de l'instance du pod ({@code instanceType}, à défaut
- *       {@code driverInstanceType}), arrondis au supérieur, au moins 1. Jamais {@code local[*]} : la JVM
- *       y lirait les cœurs du NŒUD, pas la limite du conteneur (règle 2 de {@code deploy/CLAUDE.md}) ;</li>
- *   <li>{@code driverMemoryMb} : {@value #HEAP_RATIO} de la mémoire de l'instance — le reste va aux
- *       workers Python de PySpark, au métaspace et à la mémoire hors tas, sans quoi le pod finit
- *       {@code OOMKilled} à sa limite ;</li>
- *   <li>{@code conf} : {@code options.conf} privé des clés qu'un seul pod rend sans objet ou
- *       contradictoires ({@link #ignored(String)}), trié pour un rendu stable ;</li>
- *   <li>{@code ignoredConf} : les clés écartées, écrites dans le journal du run ;</li>
- *   <li>{@code reservedConf} : les clés réservées à la plateforme ({@link #reserved(String)}), écartées
- *       elles aussi et nommées dans le journal.</li>
+ *   <li>{@code cores}: the cores of the pod's instance ({@code instanceType}, failing that
+ *       {@code driverInstanceType}), rounded up, at least 1. Never {@code local[*]}: the JVM
+ *       would read the cores of the NODE there, not the container limit (rule 2 of {@code
+ *       deploy/CLAUDE.md});</li>
+ *   <li>{@code driverMemoryMb}: {@value #HEAP_RATIO} of the instance's memory — the rest goes to
+ *       PySpark's Python workers, the metaspace and off-heap memory, without which the pod ends up
+ *       {@code OOMKilled} at its limit;</li>
+ *   <li>{@code conf}: {@code options.conf} stripped of the keys that a single pod makes pointless or
+ *       contradictory ({@link #ignored(String)}), sorted for a stable rendering;</li>
+ *   <li>{@code ignoredConf}: the dropped keys, written to the run's log;</li>
+ *   <li>{@code reservedConf}: the keys reserved for the platform ({@link #reserved(String)}), dropped
+ *       too and named in the log.</li>
  * </ul>
  *
- * <h2>Options de {@link SparkOptions} devenues sans objet</h2>
- * <p>Le contrat REST ne change pas : elles sont <strong>acceptées et ignorées</strong>, jamais
- * refusées. {@code numberExecutors} et {@code executorInstanceType} (pas d'executor Kubernetes : les
- * tâches tournent dans la JVM du driver), {@code dockerImage} (l'image vient de
- * {@code graal.runtime.images.spark}, {@link RuntimeImageResolver}), et les clés de {@code conf}
- * listées par {@link #ignored(String)}. Le mode distribué (master, workers, driver en mode client,
- * fiche §3.3) viendra avec l'orchestrateur de runs.</p>
+ * <h2>Options of {@link SparkOptions} that became pointless</h2>
+ * <p>The REST contract does not change: they are <strong>accepted and ignored</strong>, never
+ * refused. {@code numberExecutors} and {@code executorInstanceType} (no Kubernetes executor: the
+ * tasks run in the driver's JVM), {@code dockerImage} (the image comes from
+ * {@code graal.runtime.images.spark}, {@link RuntimeImageResolver}), and the {@code conf} keys
+ * listed by {@link #ignored(String)}. Distributed mode (master, workers, driver in client mode,
+ * record §3.3) will come with the run orchestrator.</p>
  */
 @Slf4j
 final class SparkLocalMode {
 
-    /** La part de la mémoire du pod donnée au tas du driver. */
+    /** The share of the pod's memory given to the driver heap. */
     static final double HEAP_RATIO = 0.6;
 
-    /** Où Spark écrit : le seul chemin inscriptible d'un rootfs en lecture seule (emptyDir). */
+    /** Where Spark writes: the only writable path of a read-only rootfs (emptyDir). */
     static final String SCRATCH = "/tmp";
 
     private static final List<String> IGNORED_PREFIXES = List.of("spark.kubernetes.");
@@ -79,45 +80,45 @@ final class SparkLocalMode {
             "spark.jars.ivy");
 
     /**
-     * Clés que la conf de l'utilisateur ne redéfinit JAMAIS, en local comme en distribué (et pour hive) :
-     * {@code spark.redaction.regex} masque dans les journaux du run (conf affichée par {@code --verbose} et
-     * {@code spark.logConf}, interface) le jeton du catalogue et {@code spark.authenticate.secret}. La
-     * conf de l'utilisateur est appliquée après celle de la plateforme : sans ce filtre, une regex qui ne
-     * reconnaît plus « token » publierait le jeton du run en clair. Écartées et nommées dans le journal.
+     * Keys that the user's conf NEVER redefines, in local mode as in distributed (and for hive):
+     * {@code spark.redaction.regex} masks, in the run's logs (conf displayed by {@code --verbose} and
+     * {@code spark.logConf}, UI), the catalog token and {@code spark.authenticate.secret}. The
+     * user's conf is applied after the platform's: without this filter, a regex that no longer
+     * recognizes "token" would publish the run token in plaintext. Dropped and named in the log.
      */
     private static final Set<String> RESERVED_KEYS = Set.of("spark.redaction.regex");
 
     /**
-     * ADR 0105, lot H9 : la configuration de l'écouteur OpenLineage (transport {@code file}, emplacement, namespace)
-     * appartient à la plateforme ({@code lineage.spark.sh.ftl}) : une conf de l'utilisateur l'enverrait vers le réseau
-     * ou hors du fichier relu. Écartée et nommée dans le journal.
+     * ADR 0105, lot H9: the configuration of the OpenLineage listener (transport {@code file}, location, namespace)
+     * belongs to the platform ({@code lineage.spark.sh.ftl}): a user conf would send it to the network
+     * or outside the file that is re-read. Dropped and named in the log.
      */
     private static final List<String> RESERVED_PREFIXES = List.of("spark.openlineage.");
 
     /**
-     * Les écouteurs de l'utilisateur : FUSIONNÉS avec celui d'OpenLineage en un seul {@code --conf}
-     * ({@code lineage.spark.sh.ftl}) — un {@code --conf spark.extraListeners} de l'utilisateur écraserait sinon celui
-     * du fichier de propriétés.
+     * The user's listeners: MERGED with the OpenLineage one into a single {@code --conf}
+     * ({@code lineage.spark.sh.ftl}) — a user's {@code --conf spark.extraListeners} would otherwise overwrite that
+     * of the properties file.
      */
     static final String EXTRA_LISTENERS = "spark.extraListeners";
 
     private SparkLocalMode() {
     }
 
-    /** Une clé de {@code conf} réservée à la plateforme (protection des secrets du run), jamais rendue. */
+    /** A {@code conf} key reserved for the platform (protection of the run's secrets), never rendered. */
     static boolean reserved(String key) {
         String k = key.strip();
         return RESERVED_KEYS.contains(k) || RESERVED_PREFIXES.stream().anyMatch(k::startsWith);
     }
 
-    /** Une clé de {@code conf} qu'un run local écarte : elle contredirait le mode local ou le pod. */
+    /** A {@code conf} key that a local run drops: it would contradict local mode or the pod. */
     static boolean ignored(String key) {
         return IGNORED_KEYS.contains(key) || IGNORED_PREFIXES.stream().anyMatch(key::startsWith);
     }
 
     /**
-     * Le modèle {@code sparkLocal} de {@code spark.run.sh.ftl}. Pose aussi {@code instanceType} à
-     * {@code driverInstanceType} quand il manque : le pod unique prend la taille du driver.
+     * The {@code sparkLocal} model of {@code spark.run.sh.ftl}. Also sets {@code instanceType} to
+     * {@code driverInstanceType} when it is missing: the single pod takes the driver's size.
      */
     static Map<String, Object> model(SparkOptions options, Map<String, InstanceType> instanceTypes) {
         if (options.getInstanceType() == null && options.getDriverInstanceType() != null) {
@@ -153,13 +154,13 @@ final class SparkLocalMode {
         ignoredConf.sort(String::compareTo);
         reservedConf.sort(String::compareTo);
         if (!ignoredConf.isEmpty()) {
-            log.info("Spark local : clés de conf ignorées {}", ignoredConf);
+            log.info("Local Spark: conf keys ignored {}", ignoredConf);
         }
         if (!reservedConf.isEmpty()) {
-            log.info("Spark : clés de conf réservées à la plateforme, ignorées {}", reservedConf);
+            log.info("Spark: conf keys reserved for the platform, ignored {}", reservedConf);
         }
         if (options.getNumberExecutors() != null && options.getNumberExecutors() > 1) {
-            log.info("Spark local : numberExecutors={} ignoré, un seul pod (local[{}])", options.getNumberExecutors(), cores);
+            log.info("Local Spark: numberExecutors={} ignored, a single pod (local[{}])", options.getNumberExecutors(), cores);
         }
 
         Map<String, Object> model = new LinkedHashMap<>();
@@ -173,7 +174,7 @@ final class SparkLocalMode {
         return model;
     }
 
-    /** Les écouteurs d'un {@code spark.extraListeners} : noms séparés par des virgules, blancs et vides retirés. */
+    /** The listeners of a {@code spark.extraListeners}: comma-separated names, blanks and empties removed. */
     static String listeners(Object value) {
         if (value == null) {
             return "";

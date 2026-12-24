@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-# sas — runtime du type de job `sas` : graal-sas, exécution d'un sous-ensemble publié du langage SAS SANS
-# licence SAS (docs/adr/0052-programmes-sas-sans-licence.md). Python 3.11 + pandas (étape DATA, PROC),
-# DuckDB (PROC SQL), pyiceberg (LIBNAME ICEBERG par la façade REST de graal-api, ADR 0029), s3fs (LIBNAME
-# S3), psycopg2 (LIBNAME POSTGRES/JDBC). SAS est une marque de SAS Institute Inc. ; aucune partie de SAS
-# n'est dans cette image.
+# sas — runtime of the `sas` job type: graal-sas, execution of a published subset of the SAS language WITHOUT
+# a SAS license (docs/adr/0052-sas-programs-without-a-license.md). Python 3.11 + pandas (DATA step, PROC),
+# DuckDB (PROC SQL), pyiceberg (LIBNAME ICEBERG through graal-api’s REST façade, ADR 0029), s3fs (LIBNAME
+# S3), psycopg2 (LIBNAME POSTGRES/JDBC). SAS is a trademark of SAS Institute Inc.; no part of SAS
+# is in this image.
 #
-# Contrat pod (§6.4) : tini en PID 1, curl, uid/gid 10001, écritures dans /tmp, HOME et /workspace.
-# Le programme arrive par la ConfigMap du run (/workspace/program.sas) ; sas.run.sh fait
-# `exec graal-sas run …` : le code de sortie du moteur (0/1/2/3) est celui du conteneur.
+# Pod contract (§6.4): tini as PID 1, curl, uid/gid 10001, writes to /tmp, HOME and /workspace.
+# The program arrives through the run ConfigMap (/workspace/program.sas); sas.run.sh does
+# `exec graal-sas run …`: the engine exit code (0/1/2/3) is that of the container.
 FROM python:3.11-slim-bookworm@sha256:a36c24f9cbdf4fd0f52d67f0823eeac19c2028c637cecc392d97f980d4fec56b
 
-# perl-base : la base épinglée porte 5.36.0-7+deb12u3 (CVE-2026-13221, CVE-2026-42496, CVE-2026-8376,
-# CRITICAL, Trivy du 2026-10-19) ; deb12u4 les corrige. Sans elle, le scan bloquant refuse l'image.
+# perl-base: the pinned base carries 5.36.0-7+deb12u3 (CVE-2026-13221, CVE-2026-42496, CVE-2026-8376,
+# CRITICAL, Trivy of 2026-10-19); deb12u4 fixes them. Without it, the blocking scan rejects the image.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1+b3 \
@@ -19,15 +19,15 @@ RUN apt-get update \
         perl-base=5.36.0-7+deb12u4 \
     && rm -rf /var/lib/apt/lists/*
 
-# Verrou complet à empreintes (requirements.in -> requirements.lock), roues uniquement, rien hors verrou.
+# Complete lock with hashes (requirements.in -> requirements.lock), wheels only, nothing outside the lock.
 COPY requirements.lock /tmp/requirements.lock
-# Même correctif de signature distante que l'image python (pyiceberg 0.12.0, course entre threads).
+# Same fix for remote signing as the python image (pyiceberg 0.12.0, race between threads).
 COPY patch_pyiceberg_signer.py test_signer_race.py /tmp/
-# Index PyPI : la CI (`kaniko-build` du catalogue) passe le cache de la plateforme (Artifact
-# Keeper sur build) ; ailleurs, PyPI. Les fichiers servis sont ceux de PyPI : --require-hashes tient.
+# PyPI index: CI (the catalog's `kaniko-build`) passes the platform cache (Artifact
+# Keeper on build); elsewhere, PyPI. The files served are those of PyPI: --require-hashes holds.
 ARG PIP_INDEX_URL=https://pypi.org/simple/
-# Délai des clients : la CI passe 300 s — un amont
-# muet fait servir l'index périmé du cache en ~30 s. Défauts = ceux de pip et uv.
+# Client timeout: CI passes 300 s — a silent
+# upstream gets the stale index of the cache served in ~30 s. Defaults = those of pip and uv.
 ARG PIP_DEFAULT_TIMEOUT=15
 ARG UV_HTTP_TIMEOUT=30
 RUN pip3 install --no-cache-dir --root-user-action=ignore --no-deps --require-hashes \
@@ -42,12 +42,12 @@ RUN pip3 install --no-cache-dir --root-user-action=ignore --no-deps --require-ha
     && mkdir -p /workspace \
     && chown 10001:10001 /workspace
 
-# Le moteur, en lecture seule pour 10001 ; le banc de conformité rejoué AU BUILD : une image dont le
-# corpus n'est pas vert ne se construit pas.
+# The engine, read-only for 10001; the conformance bench replayed AT BUILD: an image whose
+# corpus is not green does not build.
 COPY graal_sas /usr/local/lib/python3.11/site-packages/graal_sas
 COPY corpus /opt/graal-sas/corpus
-# Les dates SAS arrivent au lac en vraies dates (date32, timestamp), et LIBNAME ICEBERG ouvre `properties`
-# (Polaris en mode rest) : rejoués au build eux aussi.
+# SAS dates arrive in the lake as real dates (date32, timestamp), and LIBNAME ICEBERG opens `properties`
+# (Polaris in rest mode): also replayed at build.
 COPY test_arrow_dates.py test_iceberg_config.py /tmp/
 RUN printf '#!/bin/sh\nexec python3 -I -m graal_sas "$@"\n' > /usr/local/bin/graal-sas \
     && chmod 0755 /usr/local/bin/graal-sas \

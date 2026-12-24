@@ -2,19 +2,19 @@
 import { ENROLLMENT_CODE_TTL_MS, type ContractDevice, type ContractEnrollment } from './device-api';
 
 /**
- * Logique pure de « Ajouter un site edge » (ADR 0085, « Le parcours ») : rien ici ne touche au
- * réseau ni au DOM, tout est testé par `edge-site.test.ts`.
+ * Pure logic of "Add an edge site" (ADR 0085, "The journey"): nothing here touches the
+ * network or the DOM, everything is tested by `edge-site.test.ts`.
  */
 
-/** Ce que l'écran garde, EN MÉMOIRE seulement, entre la création du code et l'arrivée du site. */
+/** What the screen keeps, IN MEMORY only, between the creation of the code and the arrival of the site. */
 export type IssuedEdgeSite = {
   enrollmentId: string | undefined;
   name: string;
-  /** Horodatage SERVEUR de l'enrôlement : un device créé après lui est candidat. */
+  /** SERVER timestamp of the enrollment: a device created after it is a candidate. */
   since: string | undefined;
   code: string | undefined;
   installCommand: string | undefined;
-  /** Échéance du code, comptée depuis la réception de la réponse (24 h, protocole v1 §7). */
+  /** Expiry of the code, counted from the reception of the response (24 h, protocol v1 §7). */
   expiresAt: Date;
 };
 
@@ -30,9 +30,9 @@ export function issuedSite(enrollment: ContractEnrollment, name: string, receive
 }
 
 /**
- * Le site qui vient d'arriver : un device EN LIGNE, créé après l'enrôlement (deux horodatages du
- * même serveur, sans dérive d'horloge), et absent de la première liste vue (`known`) — garde pour un
- * enrôlement sans `created`. Le plus ancien gagne : c'est le premier boîtier qui a consommé un code.
+ * The site that has just arrived: an ONLINE device, created after the enrollment (two timestamps of the
+ * same server, without clock drift), and absent from the first list seen (`known`) — a guard for an
+ * enrollment without `created`. The oldest wins: it is the first box that consumed a code.
  */
 export function arrivedDevice(
   devices: readonly ContractDevice[],
@@ -52,8 +52,8 @@ export function arrivedDevice(
 }
 
 /**
- * L'hôte à ouvrir en sortie : celui de l'URL que la commande télécharge (`curl -fsSL https://<api>/…`),
- * sinon celui de la console (même origine que l'API, ADR 0006).
+ * The host to open for egress: that of the URL the command downloads (`curl -fsSL https://<api>/…`),
+ * otherwise that of the console (same origin as the API, ADR 0006).
  */
 export function installHost(command: string | undefined, fallbackOrigin: string): string {
   const url = command?.match(/https?:\/\/[^\s/'"]+/u)?.[0];

@@ -1,7 +1,7 @@
 /* graal-corpus
    exit: 0
    tables: WORK.SQUARES, WORK.CUBES
-   construct: %MACRO, paramètres positionnels et par mot-clé, %DO, %EVAL
+   construct: %MACRO, positional and keyword parameters, %DO, %EVAL
 */
 %macro powers(out, p, n=3);
   data &out;

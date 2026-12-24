@@ -34,15 +34,16 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0114, lot K1, seconde partie — revue sécurité du 2026-11-23, n° 1 : les membres d'un run kerbérisé (workers de Spark
- * réparti, JobManager et TaskManagers de Flink) naissent RETENUS (Job suspendu, Deployment à 0 réplique) et ne partent
- * qu'au démarrage du conteneur du driver, après son kinit : une keytab au mauvais kvno ne fait qu'une demande au KDC.
- * Le master Spark, qui ne parle pas Kerberos, n'est ni retenu ni porteur d'un ticket. Sans ticket : rien ne change.
+ * ADR 0114, lot K1, second part — security review of 2026-11-23, no. 1: the members of a kerberized run (distributed
+ * Spark workers, Flink JobManager and TaskManagers) are born HELD (suspended Job, Deployment at 0 replicas) and only
+ * start when the driver's container starts, after its kinit: a keytab with the wrong kvno makes only one request to
+ * the KDC. The Spark master, which does not speak Kerberos, is neither held nor given a ticket. Without a ticket:
+ * nothing changes.
  */
 class KerberosMemberGateTest {
 
     private static final String NS = "graal-run";
-    /** Le locataire des modèles de {@link TemplateModels} (label {@code tenant_id} des membres). */
+    /** The tenant of the {@link TemplateModels} models (the members' {@code tenant_id} label). */
     private static final String TENANT = "energie-demo";
 
     private final KubernetesMockServer server = new KubernetesMockServer(new Context(), new MockWebServer(), new HashMap<>(),
@@ -92,7 +93,7 @@ class KerberosMemberGateTest {
     }
 
     @Test
-    @DisplayName("Spark réparti kerbérisé : workers suspendus jusqu'au driver, master sans ticket ni retenue ; repris une fois")
+    @DisplayName("kerberized distributed Spark: workers suspended until the driver, master without ticket or hold; resumed once")
     void sparkWorkersWaitForTheDriversTicket() {
         Map<String, Object> root = sparkRoot(true);
         create("spark.distributed.yaml.ftl", root);
@@ -100,7 +101,7 @@ class KerberosMemberGateTest {
         Job master = job("-master");
         assertThat(worker.getSpec().getSuspend()).isTrue();
         assertThat(worker.getMetadata().getLabels()).containsEntry(RunEventWatcher.KERBEROS_GATE, "driver");
-        assertThat(master.getSpec().getSuspend()).as("le master ne parle pas Kerberos : il part tout de suite").isNotEqualTo(Boolean.TRUE);
+        assertThat(master.getSpec().getSuspend()).as("the master does not speak Kerberos: it starts right away").isNotEqualTo(Boolean.TRUE);
         assertThat(master.getSpec().getTemplate().getSpec().getInitContainers()).isEmpty();
         assertThat(String.valueOf(master.getSpec().getTemplate().getSpec().getContainers().getFirst().getEnv())).doesNotContain("KRB5");
         assertThat(worker.getSpec().getTemplate().getSpec().getTerminationGracePeriodSeconds()).isEqualTo(60L);
@@ -109,15 +110,15 @@ class KerberosMemberGateTest {
         String runId = worker.getMetadata().getLabels().get("run_id");
         RunEventWatcher.releaseKerberosGate(this.client, NS, TENANT, jobId, runId);
         assertThat(job("-worker").getSpec().getSuspend()).isFalse();
-        // Idempotent : un second démarrage du driver (événement rejoué) ne touche plus rien.
+        // Idempotent: a second start of the driver (replayed event) touches nothing anymore.
         RunEventWatcher.releaseKerberosGate(this.client, NS, TENANT, jobId, runId);
         assertThat(job("-worker").getSpec().getSuspend()).isFalse();
-        // Un AUTRE run (même job) n'est jamais repris par erreur.
+        // ANOTHER run (same job) is never resumed by mistake.
         assertThat(job("-master").getMetadata().getLabels()).doesNotContainKey(RunEventWatcher.KERBEROS_GATE);
     }
 
     @Test
-    @DisplayName("Flink standalone kerbérisé : JobManager et TaskManagers à 0 réplique jusqu'au driver, puis à leur taille")
+    @DisplayName("kerberized Flink standalone: JobManager and TaskManagers at 0 replicas until the driver, then at their size")
     void flinkMembersWaitForTheDriversTicket() {
         Map<String, Object> root = flinkRoot(true);
         create("flink.jobmanager.deployment.yaml.ftl", root);
@@ -143,18 +144,18 @@ class KerberosMemberGateTest {
     }
 
     @Test
-    @DisplayName("revue n° 5 : l'échec précédent d'un kinit de Deployment n'est la cause que s'il ATTEND sa relance")
+    @DisplayName("review no. 5: the previous failure of a Deployment's kinit is the cause only if it is WAITING for its restart")
     void aPreviousKinitFailureCountsOnlyWhileWaitingForARestart() {
         var waiting = new io.fabric8.kubernetes.api.model.ContainerStateBuilder().withNewWaiting().withReason("CrashLoopBackOff").endWaiting().build();
         var running = new io.fabric8.kubernetes.api.model.ContainerStateBuilder().withNewRunning().endRunning().build();
         var done = new io.fabric8.kubernetes.api.model.ContainerStateBuilder().withNewTerminated().withExitCode(0).endTerminated().build();
         assertThat(KerberosRunFailures.of(List.of(podWithKinit(waiting)))).hasValueSatisfying(f -> assertThat(f.code()).isEqualTo("KERBEROS_KEY_MISMATCH"));
-        assertThat(KerberosRunFailures.of(List.of(podWithKinit(running)))).as("kinit qui réessaie : pas (encore) de cause").isEmpty();
-        assertThat(KerberosRunFailures.of(List.of(podWithKinit(done)))).as("kinit qui a fini par réussir").isEmpty();
+        assertThat(KerberosRunFailures.of(List.of(podWithKinit(running)))).as("kinit that retries: no cause (yet)").isEmpty();
+        assertThat(KerberosRunFailures.of(List.of(podWithKinit(done)))).as("kinit that ended up succeeding").isEmpty();
     }
 
     @Test
-    @DisplayName("contre-revue n° 2 : un kinit de Deployment en échec définitif arrête le cluster Flink (0 réplique) ; un KDC injoignable non")
+    @DisplayName("counter-review no. 2: a permanently failed Deployment kinit stops the Flink cluster (0 replicas); an unreachable KDC does not")
     void aDefinitiveKinitFailureOfAFlinkMemberStopsTheCluster() {
         Map<String, Object> root = flinkRoot(true);
         create("flink.jobmanager.deployment.yaml.ftl", root);
@@ -171,14 +172,14 @@ class KerberosMemberGateTest {
         io.fabric8.kubernetes.api.model.Pod unreachable = podWithKinit(waiting);
         unreachable.getStatus().getInitContainerStatuses().getFirst().getLastState().getTerminated()
                 .setMessage("KERBEROS_KDC_UNREACHABLE: kinit: Cannot contact any KDC for realm 'ACME.GRAAL' while getting initial credentials");
-        assertThat(RunEventWatcher.definitiveKinitFailure(unreachable)).as("un KDC injoignable peut revenir").isEmpty();
+        assertThat(RunEventWatcher.definitiveKinitFailure(unreachable)).as("an unreachable KDC can come back").isEmpty();
 
         RunEventWatcher.stopFlinkCluster(this.client, NS, TENANT, jobId, runId);
         assertThat(deployments()).hasSize(2).allSatisfy(d -> assertThat(d.getSpec().getReplicas()).isZero());
     }
 
     @Test
-    @DisplayName("sans ticket : membres créés prêts à partir, aucune retenue")
+    @DisplayName("without a ticket: members created ready to start, no hold")
     void withoutKerberosNothingIsHeld() {
         create("spark.distributed.yaml.ftl", sparkRoot(false));
         create("flink.jobmanager.deployment.yaml.ftl", flinkRoot(false));
@@ -191,12 +192,12 @@ class KerberosMemberGateTest {
     }
 
     /**
-     * 2026-11-25 (après #931) : la reprise des membres retenus et l'arrêt d'un cluster Flink ne visent que les objets du
-     * LOCATAIRE du run. Le namespace des runs d'une infrastructure globale est partagé : mêmes job_id et run_id chez un
-     * autre locataire (ou un locataire inconnu) ne touchent rien.
+     * 2026-11-25 (after #931): resuming the held members and stopping a Flink cluster only target the objects of the
+     * run's TENANT. The run namespace of a global infrastructure is shared: the same job_id and run_id at another
+     * tenant (or an unknown tenant) touch nothing.
      */
     @Test
-    @DisplayName("tenant_id dans le sélecteur : un autre locataire, ou aucun, ne reprend ni n'arrête les membres du run")
+    @DisplayName("tenant_id in the selector: another tenant, or none, neither resumes nor stops the run's members")
     void gateAndFlinkStopAreScopedToTheTenant() {
         Map<String, Object> root = flinkRoot(true);
         create("flink.jobmanager.deployment.yaml.ftl", root);
@@ -206,17 +207,17 @@ class KerberosMemberGateTest {
         String jobId = tm.getMetadata().getLabels().get("job_id");
         String runId = tm.getMetadata().getLabels().get("run_id");
 
-        RunEventWatcher.releaseKerberosGate(this.client, NS, "autre-locataire", jobId, runId);
+        RunEventWatcher.releaseKerberosGate(this.client, NS, "other-tenant", jobId, runId);
         RunEventWatcher.releaseKerberosGate(this.client, NS, null, jobId, runId);
-        assertThat(deployments()).as("retenus : le sélecteur d'un autre locataire ne les voit pas")
+        assertThat(deployments()).as("held: another tenant's selector does not see them")
                 .allSatisfy(d -> assertThat(d.getSpec().getReplicas()).isZero());
 
         RunEventWatcher.releaseKerberosGate(this.client, NS, TENANT, jobId, runId);
         assertThat(deployments()).allSatisfy(d -> assertThat(d.getSpec().getReplicas()).isPositive());
 
-        RunEventWatcher.stopFlinkCluster(this.client, NS, "autre-locataire", jobId, runId);
+        RunEventWatcher.stopFlinkCluster(this.client, NS, "other-tenant", jobId, runId);
         RunEventWatcher.stopFlinkCluster(this.client, NS, " ", jobId, runId);
-        assertThat(deployments()).as("un autre locataire n'arrête pas ce cluster")
+        assertThat(deployments()).as("another tenant does not stop this cluster")
                 .allSatisfy(d -> assertThat(d.getSpec().getReplicas()).isPositive());
         RunEventWatcher.stopFlinkCluster(this.client, NS, TENANT, jobId, runId);
         assertThat(deployments()).allSatisfy(d -> assertThat(d.getSpec().getReplicas()).isZero());

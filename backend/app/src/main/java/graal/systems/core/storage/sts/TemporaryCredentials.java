@@ -11,7 +11,7 @@ package graal.systems.core.storage.sts;
 
 import java.time.Instant;
 
-/** Des identifiants temporaires d'AssumeRole ([ADR 0101]). {@link #toString()} ne rend jamais un secret. */
+/** Temporary AssumeRole credentials ([ADR 0101]). {@link #toString()} never returns a secret. */
 public record TemporaryCredentials(String accessKeyId, String secretAccessKey, String sessionToken, Instant expiration) {
 
     @Override

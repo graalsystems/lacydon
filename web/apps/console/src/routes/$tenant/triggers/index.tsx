@@ -5,8 +5,8 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 import { ProjectResolver } from '@/features/shell/project-resolver';
 
 /**
- * `/$tenant/triggers` — entrée « Déclencheurs » hors projet : redirige vers
- * `/$tenant/projects/$projectId/triggers` (un déclencheur est porté par un projet au contrat).
+ * `/$tenant/triggers` — "Triggers" entry outside a project: redirects to
+ * `/$tenant/projects/$projectId/triggers` (a trigger is held by a project in the contract).
  */
 export const Route = createFileRoute('/$tenant/triggers/')({ component: TriggersRoute });
 

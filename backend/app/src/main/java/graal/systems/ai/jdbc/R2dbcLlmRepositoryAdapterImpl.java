@@ -31,8 +31,8 @@ import java.time.ZoneOffset;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * Le stockage de la passerelle, schéma {@code s_ai} ({@code db.changelog-ai-init.xml}). Chaque requête
- * est bornée au locataire ; chaque écriture qui désigne une ligne compte ses lignes (dette 29 de
+ * The gateway storage, schema {@code s_ai} ({@code db.changelog-ai-init.xml}). Every query
+ * is bounded to the tenant; every write that targets a row counts its rows (debt 29 of
  * {@code backend/CLAUDE.md}).
  */
 @Service
@@ -53,7 +53,7 @@ public class R2dbcLlmRepositoryAdapterImpl implements LlmRepositoryAdapter {
         return value == null ? null : value.toInstant();
     }
 
-    /** Un nom déjà pris chez le locataire : 409 nommé, pas un 500 de contrainte. */
+    /** A name already taken at the tenant: explicit 409, not a constraint 500. */
     private static <T> Mono<T> duplicate(Throwable e, String what) {
         if (e instanceof DataIntegrityViolationException) {
             return Mono.error(AiException.conflict("ALREADY_EXISTS", what + " already exists with this name"));
@@ -61,7 +61,7 @@ public class R2dbcLlmRepositoryAdapterImpl implements LlmRepositoryAdapter {
         return Mono.error(e);
     }
 
-    // --- fournisseurs ----------------------------------------------------------------------------
+    // --- suppliers ----------------------------------------------------------------------------
 
     private static LlmProvider provider(Row row) {
         return new LlmProvider(row.get("id", String.class), row.get("tenant_id", String.class), row.get("name", String.class),
@@ -126,7 +126,7 @@ public class R2dbcLlmRepositoryAdapterImpl implements LlmRepositoryAdapter {
                 .map(n -> n > 0);
     }
 
-    // --- modèles ---------------------------------------------------------------------------------
+    // --- models ----------------------------------------------------------------------------------
 
     private static LlmModel model(Row row) {
         return new LlmModel(row.get("id", String.class), row.get("tenant_id", String.class), row.get("provider_id", String.class),
@@ -194,7 +194,7 @@ public class R2dbcLlmRepositoryAdapterImpl implements LlmRepositoryAdapter {
                 .fetch().rowsUpdated().map(n -> n > 0);
     }
 
-    // --- clés ------------------------------------------------------------------------------------
+    // --- keys ------------------------------------------------------------------------------------
 
     private static LlmKey key(Row row) {
         return new LlmKey(row.get("id", String.class), row.get("tenant_id", String.class), row.get("project_id", String.class),
@@ -249,7 +249,7 @@ public class R2dbcLlmRepositoryAdapterImpl implements LlmRepositoryAdapter {
                 .then();
     }
 
-    // --- budgets et consommation -----------------------------------------------------------------
+    // --- budgets and consumption -----------------------------------------------------------------
 
     private static LlmBudget budget(Row row) {
         return new LlmBudget(row.get("tenant_id", String.class), row.get("project_id", String.class), row.get("period", String.class),
@@ -374,9 +374,9 @@ public class R2dbcLlmRepositoryAdapterImpl implements LlmRepositoryAdapter {
         return spec.map((row, meta) -> usage(row)).all();
     }
 
-    // --- rattachement ----------------------------------------------------------------------------
+    // --- attachment ----------------------------------------------------------------------------
 
-    /** Lecture d'existence seule dans {@code s_system.project}, comme {@code R2dbcSocialRepositoryAdapterImpl}. */
+    /** Existence read only in {@code s_system.project}, like {@code R2dbcSocialRepositoryAdapterImpl}. */
     @Override
     public Mono<Boolean> projectExists(String tenantId, String projectId) {
         return this.db.sql("select count(*) as n from s_system.project where tenant_id = :tenant_id and id = :id")

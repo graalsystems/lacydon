@@ -1,30 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 /*
- * Documentation interactive du contrat (décision D3 du 2026-10-27), page servie par graal-api.
+ * Interactive documentation of the contract (decision D3 of 2026-10-27), page served by graal-api.
  *
- * Deux façons d'être ouverte :
- *  - EMBARQUÉE par la console (route /$tenant/api-docs, iframe de même origine) : la console envoie la
- *    session de l'utilisateur par postMessage ({ type: 'graal.api-docs.session', token, tenant, lang }),
- *    et la renvoie à chaque renouvellement du jeton. Le jeton ne vit qu'en mémoire de cette page : ni
- *    URL, ni stockage, ni cookie ;
- *  - SEULE (lien direct) : le document n'est lu sans jeton que si l'exploitant l'a publié
- *    (graal.system.api-docs.public) ; sinon la page dit de passer par la console.
+ * Two ways of being opened:
+ *  - EMBEDDED by the console (route /$tenant/api-docs, same-origin iframe): the console sends the
+ *    user's session by postMessage ({ type: 'graal.api-docs.session', token, tenant, lang }),
+ *    and sends it again at each token renewal. The token lives only in this page's memory: no
+ *    URL, no storage, no cookie;
+ *  - ON ITS OWN (direct link): the document is only read without a token if the operator has published it
+ *    (graal.system.api-docs.public); otherwise the page says to go through the console.
  *
- * Swagger UI est configuré pour ne rien charger d'autre que cette origine : validatorUrl null (sinon le
- * badge interroge validator.swagger.io), queryConfigEnabled false (?url= / ?configUrl= ignorés), et le
- * jeton n'est JAMAIS joint à une requête vers une autre origine.
+ * Swagger UI is configured to load nothing other than this origin: validatorUrl null (otherwise the
+ * badge queries validator.swagger.io), queryConfigEnabled false (?url= / ?configUrl= ignored), and the
+ * token is NEVER attached to a request to another origin.
  */
 (function () {
   'use strict';
 
   var MESSAGES = {
     fr: {
-      waiting: 'Ouverture de la session…',
-      loading: 'Chargement du contrat…',
-      signIn: "La documentation de cette installation est réservée aux utilisateurs connectés : ouvrez-la depuis la console (menu de l'utilisateur, « Documentation de l'API »).",
-      expired: 'Session expirée : rechargez la page depuis la console.',
-      disabled: "La documentation de l'API est désactivée sur cette installation.",
-      failed: "Le contrat n'a pas pu être chargé. Réessayez plus tard."
+      waiting: 'Opening the session…',
+      loading: 'Loading the contract…',
+      signIn: "The documentation of this installation is reserved for signed-in users: open it from the console (user menu, 'API documentation').",
+      expired: 'Session expired: reload the page from the console.',
+      disabled: "The API documentation is disabled on this installation.",
+      failed: "The contract could not be loaded. Try again later."
     },
     en: {
       waiting: 'Opening the session…',

@@ -20,12 +20,14 @@ import java.util.function.Supplier;
 public interface IdentifierGeneratorRepositoryAdapter {
 
     /**
-     * Tire le numéro suivant de la séquence des factures et avoirs ({@link InvoiceNumber}, décision D7).
+     * Draws the next number of the invoice and credit note sequence ({@link InvoiceNumber}, decision D7).
      *
-     * <p>À appeler DANS la transaction qui écrit le document : la séquence reste verrouillée jusqu'à son commit, et un
-     * rollback rend le rang (aucun trou, aucun doublon). {@code clock} est lu APRÈS le verrou : il date le document, et
-     * son année choisit la séquence — deux émissions concurrentes ont donc des numéros dans l'ordre de leurs dates.
-     * Vide si la séquence n'existe pas (base non migrée).</p>
+     * <p>To be called INSIDE the transaction that writes the document: the sequence stays locked until its commit,
+     * and a
+     * rollback gives the rank back (no gap, no duplicate). {@code clock} is read AFTER the lock: it dates the
+     * document, and
+     * its year selects the sequence — two concurrent issues therefore have numbers in the order of their dates.
+     * Empty if the sequence does not exist (database not migrated).</p>
      */
     Mono<InvoiceNumber> nextInvoiceNumber(Supplier<Instant> clock);
 }

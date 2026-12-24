@@ -54,7 +54,7 @@ public class Bucket implements Serializable, Persistable<String> {
      */
     private Metadata metadata;
 
-    /** La connexion que graal a créée pour ce bucket GÉRÉ dans son projet (ADR 0108). Lecture seule, jamais écrite. */
+    /** The connection that graal created for this MANAGED bucket in its project (ADR 0108). Read-only, never written. */
     @Transient
     private String connectionId;
 

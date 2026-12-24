@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { StreamCreatePage } from '@/features/admin/streams/stream-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouveau stream. */
+/** New stream. */
 export const Route = createFileRoute('/$tenant/streams/new')({ component: NewStreamRoute });
 
 function NewStreamRoute() {

@@ -11,7 +11,7 @@ import org.springframework.test.web.reactive.server.EntityExchangeResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Un corps JSON cassé → 400 MALFORMED_BODY dans la VRAIE application, sur un second endpoint. */
+/** A broken JSON body → 400 MALFORMED_BODY in the REAL application, on a second endpoint. */
 class MalformedBodyContextTest extends FullContextTest {
 
     static final MediaType PROJECT = MediaType.parseMediaType("application/vnd.graal.systems.v1.project+json");
@@ -26,26 +26,26 @@ class MalformedBodyContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("POST /projects au JSON cassé → 400 MALFORMED_BODY, corps non recopié")
+    @DisplayName("POST /projects with broken JSON → 400 MALFORMED_BODY, body not echoed")
     void createProjectWithMalformedJson() {
         EntityExchangeResult<String> result = this.client.post().uri("/api/v1/projects")
                 .header("Authorization", "Bearer " + this.token).header("X-Tenant", FullContext.TENANT_A)
                 .contentType(PROJECT).accept(MediaType.ALL)
-                .bodyValue("{\"name\": \"secret-a-ne-pas-recopier")
+                .bodyValue("{\"name\": \"secret-not-to-copy-back")
                 .exchange().expectBody(String.class).returnResult();
-        assertThat(result.getStatus().value()).as("réponse : %s", result.getResponseBody()).isEqualTo(400);
-        assertThat(result.getResponseBody()).contains(MalformedBodyWebExceptionHandler.CODE).doesNotContain("secret-a-ne-pas-recopier");
+        assertThat(result.getStatus().value()).as("response: %s", result.getResponseBody()).isEqualTo(400);
+        assertThat(result.getResponseBody()).contains(MalformedBodyWebExceptionHandler.CODE).doesNotContain("secret-not-to-copy-back");
     }
 
     @Test
-    @DisplayName("PATCH /projects/{id} : un document JSON Patch cassé → 400 MALFORMED_BODY")
+    @DisplayName("PATCH /projects/{id}: a broken JSON Patch document → 400 MALFORMED_BODY")
     void patchProjectWithMalformedJson() {
-        EntityExchangeResult<String> result = this.client.patch().uri("/api/v1/projects/c7-projet-a")
+        EntityExchangeResult<String> result = this.client.patch().uri("/api/v1/projects/c7-project-a")
                 .header("Authorization", "Bearer " + this.token).header("X-Tenant", FullContext.TENANT_A)
                 .contentType(JSON_PATCH).accept(MediaType.ALL)
-                .bodyValue("[{\"op\":\"replace\",\"path\":\"/description\",\"value\":\"secret-a-ne-pas-recopier}]")
+                .bodyValue("[{\"op\":\"replace\",\"path\":\"/description\",\"value\":\"secret-not-to-copy-back}]")
                 .exchange().expectBody(String.class).returnResult();
-        assertThat(result.getStatus().value()).as("réponse : %s", result.getResponseBody()).isEqualTo(400);
-        assertThat(result.getResponseBody()).contains(MalformedBodyWebExceptionHandler.CODE).doesNotContain("secret-a-ne-pas-recopier");
+        assertThat(result.getStatus().value()).as("response: %s", result.getResponseBody()).isEqualTo(400);
+        assertThat(result.getResponseBody()).contains(MalformedBodyWebExceptionHandler.CODE).doesNotContain("secret-not-to-copy-back");
     }
 }

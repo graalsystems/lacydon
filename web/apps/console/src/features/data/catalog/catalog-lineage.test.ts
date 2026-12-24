@@ -9,8 +9,8 @@ const DATASETS = [
   { namespace: 's3://graal-lake', name: 't_energie_demo/meteo' },
 ];
 
-describe('le jeu OpenLineage d’une table du catalogue', () => {
-  it('la couche lineage déclare son namespace', () => {
+describe('the OpenLineage dataset of a catalog table', () => {
+  it('the lineage layer declares its namespace', () => {
     expect(
       lineageTarget(
         { technical_name: 'curated/conso_temperature', metadata: { lineage_namespace: 's3://energie-demo' } },
@@ -19,13 +19,13 @@ describe('le jeu OpenLineage d’une table du catalogue', () => {
     ).toEqual({ namespace: 's3://energie-demo', name: 'curated/conso_temperature' });
   });
 
-  it('une table sur fichiers se retrouve par son emplacement', () => {
+  it('a file-based table is found by its location', () => {
     expect(
       lineageTarget({ technical_name: 'eco2mix', uri: 's3://energie-demo/raw/eco2mix/' }, DATASETS),
     ).toEqual({ namespace: 's3://energie-demo', name: 'raw/eco2mix' });
   });
 
-  it('une table Iceberg se retrouve par son nom moteur', () => {
+  it('an Iceberg table is found by its engine name', () => {
     const table = { technical_name: 'ventes', engine: { namespace: 't_energie_demo', name: 'ventes' } };
     expect(lineageTarget(table, DATASETS)).toEqual({
       namespace: 'trino://trino:8080',
@@ -40,9 +40,9 @@ describe('le jeu OpenLineage d’une table du catalogue', () => {
     ).toEqual({ namespace: 's3://graal-lake', name: 't_energie_demo/meteo' });
   });
 
-  it('aucune correspondance : rien, pas de graphe en 404 — jamais par le nom nu', () => {
-    expect(lineageTarget({ technical_name: 'inconnue' }, DATASETS)).toBeUndefined();
-    // `curated/conso_temperature` (S3) n'est pas la table Iceberg `t_energie_demo.conso_temperature`.
+  it('no match: nothing, no graph with a 404 — never by the bare name', () => {
+    expect(lineageTarget({ technical_name: 'unknown' }, DATASETS)).toBeUndefined();
+    // `curated/conso_temperature` (S3) is not the Iceberg table `t_energie_demo.conso_temperature`.
     expect(
       lineageTarget(
         {

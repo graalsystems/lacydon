@@ -15,9 +15,9 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-iam-updates-0.8-data.xml">
 
-    <!-- R2.4 (2026-09-30) : le role « Audit Reader », qui porte /audit/read — lire le journal
-         d'audit des actions (GET /audit/actions) sans etre Tenant Administrator. Contexte graal
-         seulement : les contextes du legacy n'ont pas ce CSV (voir le master). -->
+    <!-- R2.4 (2026-09-30): the "Audit Reader" role, which carries /audit/read — reading the action
+         audit log (GET /audit/actions) without being Tenant Administrator. graal context
+         only: the legacy contexts do not have this CSV (see the master). -->
     <!-- Role -->
     <changeSet author="graal" id="update-0.8-data-role" context="graal">
         <validCheckSum>ANY</validCheckSum>

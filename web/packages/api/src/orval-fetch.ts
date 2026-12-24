@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Mutator du client généré (orval `httpClient: 'fetch'`) : base d'exécution + `X-Tenant` + `Authorization`.
- * Même politique que `apiFetch`, avec la signature attendue par le code généré.
+ * Mutator of the generated client (orval `httpClient: 'fetch'`): runtime base + `X-Tenant` + `Authorization`.
+ * Same policy as `apiFetch`, with the signature expected by the generated code.
  */
 import { ApiError, parseRetryAfter } from './http-error';
 import { getAccessToken, getCurrentTenant } from './tenant';
@@ -13,11 +13,11 @@ export function setGeneratedBaseUrl(url: string): void {
 }
 
 /**
- * Neuf chemins du contrat portent déjà une query string dans la CLÉ (`/code?download`,
- * `/permissions?metadata`, `/paymentmethods?favorite|random`…). orval concatène alors ses propres
- * paramètres avec un second `?` et produit une URL invalide (`/code?download?limit=2`).
- * On recolle ici : seul le premier `?` reste, les suivants deviennent `&`.
- * Ce seul correctif remplace les 7 wrappers manuels prévus au plan.
+ * Nine paths of the contract already carry a query string in the KEY (`/code?download`,
+ * `/permissions?metadata`, `/paymentmethods?favorite|random`…). orval then concatenates its own
+ * parameters with a second `?` and produces an invalid URL (`/code?download?limit=2`).
+ * We patch it up here: only the first `?` remains, the following ones become `&`.
+ * This single fix replaces the 7 manual wrappers planned.
  */
 export function normalizeUrl(url: string): string {
   const first = url.indexOf('?');

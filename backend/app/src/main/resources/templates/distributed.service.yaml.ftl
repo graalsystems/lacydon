@@ -6,13 +6,13 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Le Service headless d'un entraînement distribué (ADR 0018 « un Service headless : la découverte
-     entre membres du run », ADR 0048). Il ne fait QUE publier un nom DNS par pod du Job indexé :
-     <clé>-job-<index>.r-<clé>.<ns>.svc. Créé APRÈS le Job, avec une ownerReference vers lui
-     (KubernetesJobSchedulerAdapter.deployDistributedService) : le ramasse-miettes le détruit avec le
-     Job. publishNotReadyAddresses : les pods n'ont pas de sonde de disponibilité, ils se cherchent
-     avant d'être « prêts ». Le sélecteur ne vise que les pods de CE run (graal.systems/run-id), que
-     l'utilisateur ne peut pas poser (ses labels graal.systems/* sont écartés du gabarit du Job). -->
+<#-- The headless Service of a distributed training (ADR 0018 "a headless Service: discovery
+     between members of the run", ADR 0048). It does ONLY publish one DNS name per pod of the indexed Job:
+     <key>-job-<index>.r-<key>.<ns>.svc. Created AFTER the Job, with an ownerReference to it
+     (KubernetesJobSchedulerAdapter.deployDistributedService): the garbage collector destroys it with the
+     Job. publishNotReadyAddresses: the pods have no readiness probe, they look for each other
+     before being "ready". The selector only targets the pods of THIS run (graal.systems/run-id), which
+     the user cannot set (their graal.systems/* labels are excluded from the Job template). -->
 ---
 apiVersion: v1
 kind: Service

@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Critère 4 de la preuve 2 (ADR 0087), exécuté DANS un run de `graal-run` : PyIceberg sur Polaris, le
-jeton de run comme `credential` OAuth2. Copie adaptée de dev/k3d/lakekeeper/jobs/job_lakekeeper.py.
+"""Criterion 4 of proof 2 (ADR 0087), executed INSIDE a `graal-run` run: PyIceberg on Polaris, the
+run token as OAuth2 `credential`. Adapted copy of dev/k3d/lakekeeper/jobs/job_lakekeeper.py.
 
-Le run lit `/workspace/secrets/iceberg.json` (pull-secrets-and-files) et prend `properties` TELLES
-QUELLES : c'est le bloc `catalog` que graal-api rend en mode rest (`POST /iceberg/<t>/run-token`) —
-uri de Polaris, warehouse, le jeton de run comme `credential`, `oauth2-server-uri` (graal-api) et
-`vended-credentials`. Aucune adresse ne vient de l'environnement du job. PyIceberg obtient d'abord un
-JWT Polaris de 10 min contre le jeton de run (client_credentials), puis des identifiants S3 VENDUS par
-table (STS du RGW).
+The run reads `/workspace/secrets/iceberg.json` (pull-secrets-and-files) and takes `properties` AS
+IS: it is the `catalog` block that graal-api returns in rest mode (`POST /iceberg/<t>/run-token`) —
+Polaris uri, warehouse, the run token as `credential`, `oauth2-server-uri` (graal-api) and
+`vended-credentials`. No address comes from the job environment. PyIceberg first obtains a
+10-minute Polaris JWT against the run token (client_credentials), then S3 credentials VENDED per
+table (RGW STS).
 
-Environnement du job (posé par poc-k3d.py, aucun secret) :
-  PL_ATTENTE_S      (> 600) : attente avant une 2e écriture — le jeton de 10 min expire entre-temps ;
-  PL_TABLE          la table de preuve (défaut preuve_polaris_run) ;
-  PL_AUTRE_NS       un namespace d'un AUTRE locataire, qui existe dans Polaris (t_ml_demo, témoin posé sous root) ;
-  PL_AUTRE_METADATA un metadata.json d'une table de cet autre locataire (lu dans le JDBC de k3d) ;
-  PL_VOL_NS         le préfixe visé par la création à location étrangère (t_graal_admin, le locataire plateforme) ;
-  PL_GESTION_URL    le port de gestion de Polaris (/q/health), qui doit rester injoignable du run.
-  PL_MULTIPART_MO   (G4) taille d'un objet écrit SOUS la table avec les identifiants vendus — au-delà de 8 Mio,
-                    PyArrow l'envoie en plusieurs parties (CreateMultipartUpload, évalué sur le bucket par le RGW :
-                    le risque n° 1) ; effacé ensuite ;
-  PL_AUTRE_OBJET    (G4) une clé HORS de la table (s3://…) : sa lecture doit être refusée (AccessDenied).
-Sortie : une ligne `PREUVE …` par contrôle ; code de sortie 0 seulement si tout passe.
+Job environment (set by poc-k3d.py, no secret):
+  PL_WAIT_S      (> 600): wait before a 2nd write — the 10-minute token expires in between;
+  PL_TABLE          the proof table (default preuve_polaris_run);
+  PL_OTHER_NS       a namespace of ANOTHER tenant, which exists in Polaris (t_ml_demo, control set up under root);
+  PL_OTHER_METADATA a metadata.json of a table of that other tenant (read in the k3d JDBC);
+  PL_VOL_NS         the prefix targeted by the creation with a foreign location (t_graal_admin, the platform tenant);
+  PL_MANAGEMENT_URL    the Polaris management port (/q/health), which must stay unreachable from the run.
+  PL_MULTIPART_MO   (G4) size of an object written UNDER the table with the vended credentials — beyond 8 MiB,
+                    PyArrow sends it in several parts (CreateMultipartUpload, evaluated on the bucket by the
+                    RGW: risk no. 1); deleted afterwards;
+  PL_OTHER_OBJECT    (G4) a key OUTSIDE the table (s3://…): reading it must be refused (AccessDenied).
+Output: one `PROOF …` line per check; exit code 0 only if everything passes.
 """
 
 from __future__ import annotations
@@ -39,145 +39,145 @@ from pyiceberg.catalog.rest import RestCatalog
 cfg = json.load(open("/workspace/secrets/iceberg.json"))
 ns = cfg["namespace"]
 props = dict(cfg.get("properties") or {})
-run_id = os.environ.get("GRAAL_RUN_ID", "inconnu")
-attente = int(os.environ.get("PL_ATTENTE_S", "0"))
-autre_ns = os.environ.get("PL_AUTRE_NS", "t_ml_demo")
+run_id = os.environ.get("GRAAL_RUN_ID", "unknown")
+wait_s = int(os.environ.get("PL_WAIT_S", "0"))
+other_ns = os.environ.get("PL_OTHER_NS", "t_ml_demo")
 vol_ns = os.environ.get("PL_VOL_NS", "t_graal_admin")
-autre_meta = os.environ.get("PL_AUTRE_METADATA", "")
-echecs = 0
+other_meta = os.environ.get("PL_OTHER_METADATA", "")
+failures = 0
 
 
-def preuve(ok: bool, quoi: str) -> None:
-    global echecs
-    print(("PREUVE ok    " if ok else "PREUVE ÉCHEC ") + quoi, flush=True)
+def proof(ok: bool, what: str) -> None:
+    global failures
+    print(("PROOF ok    " if ok else "PROOF FAILED ") + what, flush=True)
     if not ok:
-        echecs += 1
+        failures += 1
 
 
-def refus(e: Exception) -> str:
+def refusal(e: Exception) -> str:
     return f"{type(e).__name__}: {str(e).splitlines()[0][:220] if str(e) else ''}"
 
 
-# Le bloc rendu par graal-api : on le montre sans le secret.
-vus = {k: ("<jeton de run>" if k == "credential" else v) for k, v in props.items()}
-# Polaris en direct (`/api/catalog`) ou par le relais de graal-api (`/iceberg/<locataire>/polaris`, défaut depuis graal#327).
-preuve(props.get("credential") == cfg.get("token") and any(m in str(props.get("uri", "")) for m in ("/api/catalog", "/polaris"))
+# The block returned by graal-api: shown without the secret.
+seen_keys = {k: ("<run token>" if k == "credential" else v) for k, v in props.items()}
+# Polaris directly (`/api/catalog`) or through the graal-api relay (`/iceberg/<tenant>/polaris`, default since graal#327).
+proof(props.get("credential") == cfg.get("token") and any(m in str(props.get("uri", "")) for m in ("/api/catalog", "/polaris"))
        and props.get("header.X-Iceberg-Access-Delegation") == "vended-credentials",
-       f"bloc catalog du run (mode rest) : {json.dumps(vus, sort_keys=True)}")
-cles = [k for k in os.environ if k.startswith(("AWS_SECRET", "AWS_ACCESS", "S3_SECRET", "S3_ACCESS"))]
-preuve(not cles, f"aucune clé S3 dans l'environnement ({cles or 'aucune'})")
+       f"catalog block of the run (rest mode): {json.dumps(seen_keys, sort_keys=True)}")
+keys = [k for k in os.environ if k.startswith(("AWS_SECRET", "AWS_ACCESS", "S3_SECRET", "S3_ACCESS"))]
+proof(not keys, f"no S3 key in the environment ({keys or 'none'})")
 
 props.pop("type", None)
 catalog = RestCatalog("graal", **props)
-preuve(True, f"jeton Polaris obtenu contre le jeton de run ({props.get('oauth2-server-uri')})")
+proof(True, f"Polaris token obtained against the run token ({props.get('oauth2-server-uri')})")
 
-for autre in ("t_un_autre_locataire", autre_ns):
+for other in ("t_another_tenant", other_ns):
     try:
-        catalog.list_tables(autre)
-        preuve(False, f"namespace d'un autre locataire listé : {autre}")
+        catalog.list_tables(other)
+        proof(False, f"namespace of another tenant listed: {other}")
     except Exception as e:
-        preuve(True, f"namespace d'un autre locataire refusé : {autre} ({refus(e)})")
+        proof(True, f"namespace of another tenant refused: {other} ({refusal(e)})")
 
-# Le port de gestion de Polaris (santé, métriques) n'est ouvert qu'au kubelet, jamais aux runs.
-url = os.environ.get("PL_GESTION_URL")
+# The Polaris management port (health, metrics) is open only to the kubelet, never to runs.
+url = os.environ.get("PL_MANAGEMENT_URL")
 if url:
     try:
         r = urllib.request.urlopen(url, timeout=5)
-        preuve(False, f"port de gestion de Polaris JOIGNABLE depuis le run ({url} → {r.status})")
+        proof(False, f"Polaris management port REACHABLE from the run ({url} → {r.status})")
     except urllib.error.HTTPError as e:
-        preuve(False, f"port de gestion de Polaris répond depuis le run ({url} → HTTP {e.code})")
+        proof(False, f"Polaris management port answers from the run ({url} → HTTP {e.code})")
     except Exception as e:
-        preuve(True, f"port de gestion de Polaris injoignable depuis le run ({url} : {type(e).__name__})")
+        proof(True, f"Polaris management port unreachable from the run ({url}: {type(e).__name__})")
 
 schema = pa.schema([("run_id", pa.string()), ("ecrit_a", pa.timestamp("us", tz="UTC")), ("n", pa.int64())])
 ident = f"{ns}." + os.environ.get("PL_TABLE", "preuve_polaris_run")
 table = catalog.create_table_if_not_exists(ident, schema=schema)
-preuve(table.location().startswith(f"s3://graal-iceberg/{ns}/"), f"{ident} sous le préfixe du locataire ({table.location()})")
+proof(table.location().startswith(f"s3://graal-iceberg/{ns}/"), f"{ident} under the tenant prefix ({table.location()})")
 
 
 def lot() -> pa.Table:
     return pa.table({"run_id": [run_id] * 3, "ecrit_a": [datetime.now(timezone.utc)] * 3, "n": [1, 2, 3]}, schema=schema)
 
 
-avant = len(table.scan().to_arrow())
+before = len(table.scan().to_arrow())
 table.append(lot())
-apres = len(catalog.load_table(ident).scan().to_arrow())
-preuve(apres == avant + 3, f"{ident} : {avant} → {apres} lignes (identifiants vendus)")
+after = len(catalog.load_table(ident).scan().to_arrow())
+proof(after == before + 3, f"{ident}: {before} → {after} rows (vended credentials)")
 
-# ── Le critère ROUGE de l'ADR 0084, posé à Polaris par un VRAI run (jeton de run, rôles projetés) ──────
+# ── The RED criterion of ADR 0084, put to Polaris by a REAL run (run token, projected roles) ──────
 vol = f"{ns}.vol_polaris_run"
 try:
     t = catalog.create_table(vol, schema=schema, location=f"s3://graal-iceberg/{vol_ns}/vol_polaris_run")
-    preuve(False, f"ROUGE : table de {ns} créée sous {vol_ns}/ ({t.location()})")
+    proof(False, f"RED: table of {ns} created under {vol_ns}/ ({t.location()})")
     try:
         catalog.purge_table(vol)
     except Exception as e:
-        print(f"  (purge de {vol} impossible : {refus(e)})", flush=True)
+        print(f"  (purge of {vol} impossible: {refusal(e)})", flush=True)
 except Exception as e:
-    preuve(True, f"ROUGE : table de {ns} à location sous {vol_ns}/ refusée par Polaris ({refus(e)})")
+    proof(True, f"RED: table of {ns} at a location under {vol_ns}/ refused by Polaris ({refusal(e)})")
 
-if autre_meta:
+if other_meta:
     try:
-        catalog.register_table(f"{ns}.vol_polaris_register", autre_meta)
-        preuve(False, f"ROUGE : register d'un metadata.json de {autre_ns} accepté ({autre_meta})")
+        catalog.register_table(f"{ns}.vol_polaris_register", other_meta)
+        proof(False, f"RED: register of a metadata.json of {other_ns} accepted ({other_meta})")
         try:
             catalog.drop_table(f"{ns}.vol_polaris_register")
         except Exception as e:
-            print(f"  (désenregistrement impossible : {refus(e)})", flush=True)
+            print(f"  (deregistration impossible: {refusal(e)})", flush=True)
     except Exception as e:
-        preuve(True, f"ROUGE : register d'un metadata.json de {autre_ns} refusé ({refus(e)})")
-    # Les identifiants VENDUS pour la table de preuve n'ouvrent pas un objet de l'autre locataire.
+        proof(True, f"RED: register of a metadata.json of {other_ns} refused ({refusal(e)})")
+    # The credentials VENDED for the proof table do not open an object of the other tenant.
     try:
-        with catalog.load_table(ident).io.new_input(autre_meta).open() as f:
+        with catalog.load_table(ident).io.new_input(other_meta).open() as f:
             f.read(16)
-        preuve(False, f"objet de {autre_ns} LU avec les identifiants vendus pour {ident}")
+        proof(False, f"object of {other_ns} READ with the credentials vended for {ident}")
     except Exception as e:
-        preuve(True, f"objet de {autre_ns} illisible avec les identifiants vendus pour {ident} ({refus(e)})")
+        proof(True, f"object of {other_ns} unreadable with the credentials vended for {ident} ({refusal(e)})")
 
-# ── G4 : le risque n° 1 sur le RGW où tourne le run (dev = le RGW de `data`) ─────────────────────────────
+# ── G4: risk no. 1 on the RGW where the run executes (dev = the RGW of `data`) ───────────────────────────
 mo = int(os.environ.get("PL_MULTIPART_MO", "0") or 0)
 if mo > 0:
-    gros = f"{table.location()}/data/g4-multipart-{run_id}.bin"
+    big = f"{table.location()}/data/g4-multipart-{run_id}.bin"
     io = catalog.load_table(ident).io
     try:
-        bloc = os.urandom(1024 * 1024)
-        with io.new_output(gros).create(overwrite=True) as f:
+        block = os.urandom(1024 * 1024)
+        with io.new_output(big).create(overwrite=True) as f:
             for _ in range(mo):
-                f.write(bloc)
-        taille = len(io.new_input(gros))
-        preuve(taille == mo * 1024 * 1024, f"G4 : {mo} Mio écrits en plusieurs parties sous la table, identifiants vendus ({taille} octets relus)")
+                f.write(block)
+        size = len(io.new_input(big))
+        proof(size == mo * 1024 * 1024, f"G4: {mo} MiB written in several parts under the table, vended credentials ({size} bytes read back)")
     except Exception as e:
-        preuve(False, f"G4 : écriture de {mo} Mio sous la table refusée ({refus(e)})")
+        proof(False, f"G4: write of {mo} MiB under the table refused ({refusal(e)})")
     finally:
         try:
-            io.delete(gros)
+            io.delete(big)
         except Exception as e:
-            print(f"  (effacement de {gros} : {refus(e)})", flush=True)
-autre_objet = os.environ.get("PL_AUTRE_OBJET", "")
-if autre_objet:
+            print(f"  (deletion of {big}: {refusal(e)})", flush=True)
+other_object = os.environ.get("PL_OTHER_OBJECT", "")
+if other_object:
     try:
-        with catalog.load_table(ident).io.new_input(autre_objet).open() as f:
+        with catalog.load_table(ident).io.new_input(other_object).open() as f:
             f.read(16)
-        preuve(False, f"G4 : objet hors de la table LU avec les identifiants vendus ({autre_objet})")
+        proof(False, f"G4: object outside the table READ with the vended credentials ({other_object})")
     except Exception as e:
-        texte = refus(e)
-        # PyArrow écrit « AWS Error ACCESS_DENIED », botocore « AccessDenied ».
-        refuse = any(m in texte for m in ("AccessDenied", "ACCESS_DENIED", "403", "Forbidden"))
+        text_value = refusal(e)
+        # PyArrow writes "AWS Error ACCESS_DENIED", botocore "AccessDenied".
+        refuse = any(m in text_value for m in ("AccessDenied", "ACCESS_DENIED", "403", "Forbidden"))
         if refuse:
-            preuve(True, f"G4 : objet hors de la table refusé avec les identifiants vendus ({texte})")
+            proof(True, f"G4: object outside the table refused with the vended credentials ({text_value})")
         else:
-            print(f"PREUVE saut  G4 : lecture hors de la table non concluante ({texte})", flush=True)
+            print(f"PROOF skip  G4: read outside the table inconclusive ({text_value})", flush=True)
 
-if attente > 0:
-    print(f"attente de {attente} s (le jeton Polaris de 10 min expire)…", flush=True)
-    time.sleep(attente)
+if wait_s > 0:
+    print(f"waiting {wait_s} s (the 10 min Polaris token expires)…", flush=True)
+    time.sleep(wait_s)
     try:
         t = catalog.load_table(ident)
         t.append(lot())
-        fin = len(catalog.load_table(ident).scan().to_arrow())
-        preuve(fin == apres + 3, f"après {attente} s : {apres} → {fin} lignes (jeton renouvelé)")
+        end_at = len(catalog.load_table(ident).scan().to_arrow())
+        proof(end_at == after + 3, f"after {wait_s} s: {after} → {end_at} rows (token renewed)")
     except Exception as e:
-        preuve(False, f"après {attente} s : {refus(e)}")
+        proof(False, f"after {wait_s} s: {refusal(e)}")
 
-print(f"PREUVE fin : {echecs} échec(s)", flush=True)
-sys.exit(1 if echecs else 0)
+print(f"PROOF end: {failures} failure(s)", flush=True)
+sys.exit(1 if failures else 0)

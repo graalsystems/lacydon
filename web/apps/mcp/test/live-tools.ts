@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Les outils que la suite live (`live.test.ts`) éprouve contre le VRAI `graal-api` : les 12
- * d'origine (ADR 0012, moins `search` retiré par l'ADR 0026), qui portent l'acte 7 de la démo. Les outils ajoutés par l'ADR 0022 ne sont
- * éprouvés que contre le faux (`tools-more.test.ts`) — ils ne sont donc PAS comptés ici, et la
- * suite live ne peut pas les prétendre verts.
+ * The tools that the live suite (`live.test.ts`) exercises against the REAL `graal-api`: the 12
+ * original ones (ADR 0012, minus `search` removed by ADR 0026), which carry act 7 of the demo. The tools added
+ * by ADR 0022 are only exercised against the fake (`tools-more.test.ts`) — so they are NOT counted here, and the
+ * live suite cannot claim them green.
  */
 export const LIVE_TOOLS = [
   'list_projects',

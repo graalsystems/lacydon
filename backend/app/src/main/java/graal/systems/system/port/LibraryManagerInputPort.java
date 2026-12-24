@@ -27,7 +27,7 @@ public interface LibraryManagerInputPort {
 
     Mono<Blob> downloadLibrary(Tenant tenant, String id);
 
-    /** {@link #downloadLibrary(Tenant, String)} pour une plage d'octets ({@code null} : l'objet entier). */
+    /** {@link #downloadLibrary(Tenant, String)} for a byte range ({@code null}: the whole object). */
     default Mono<graal.systems.core.BlobDownload> downloadLibrary(Tenant tenant, String id, graal.systems.core.ByteRange range) {
         return downloadLibrary(tenant, id).map(blob -> new graal.systems.core.BlobDownload.Whole(blob, false));
     }

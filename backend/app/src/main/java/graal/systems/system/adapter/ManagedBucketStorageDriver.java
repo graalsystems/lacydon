@@ -15,17 +15,17 @@ import graal.systems.system.Bucket;
 import reactor.core.publisher.Mono;
 
 /**
- * Un stockage objet capable de porter des buckets GÉRÉS, pour UN type de stockage
- * ({@code custom-blob-storage-type} des métadonnées de l'infrastructure, voir
+ * An object storage able to carry MANAGED buckets, for ONE storage type
+ * ({@code custom-blob-storage-type} of the infrastructure metadata, see
  * {@link graal.systems.system.ManagedBucketStorage#typeOf}).
  *
- * <p>Interface distincte de {@link ManagedBucketInfrastructureAdapter} exprès : ce dernier n'a qu'une
- * implémentation, l'aiguilleur, que {@code BucketManager} reçoit ; les pilotes ne sont pas candidats à
- * son injection.</p>
+ * <p>Interface distinct from {@link ManagedBucketInfrastructureAdapter} on purpose: the latter has only one
+ * implementation, the router, which {@code BucketManager} receives; the drivers are not candidates for
+ * its injection.</p>
  */
 public interface ManagedBucketStorageDriver {
 
-    /** La valeur de {@code custom-blob-storage-type} que ce pilote sert (en minuscules). */
+    /** The value of {@code custom-blob-storage-type} that this driver serves (lowercase). */
     String storageType();
 
     Mono<Bucket> createManagedBucket(Tenant tenant, Bucket bucket, Secret accessKey, Secret secretKey);

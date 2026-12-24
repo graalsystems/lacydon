@@ -18,8 +18,8 @@ import reactor.core.publisher.Flux;
 import java.time.Instant;
 
 /**
- * La lecture des séries d'usage (ADR 0053). {@code metric} est l'un de
- * {@code graal.systems.system.ResourceMetrics#NAMES} ; le domaine l'a déjà vérifié.
+ * The reading of usage series (ADR 0053). {@code metric} is one of
+ * {@code graal.systems.system.ResourceMetrics#NAMES}; the domain has already checked it.
  */
 public interface MetricRepositoryAdapter {
 
@@ -33,16 +33,16 @@ public interface MetricRepositoryAdapter {
 
     Flux<Metric> getMetricsForProject(Tenant tenant, Project project, String metric, Instant from, Instant to);
 
-    /** Un espace de travail (opération {@code getMetricsForWorkspace}, ajoutée le 2026-10-10). */
+    /** A workspace (operation {@code getMetricsForWorkspace}, added on 2026-10-10). */
     Flux<Metric> getMetricsForWorkspace(Tenant tenant, Workspace workspace, String metric, Instant from, Instant to);
 
-    /** Un endpoint de serving (opération {@code getMetricsForEndpoint}, ajoutée le 2026-10-10). */
+    /** A serving endpoint (operation {@code getMetricsForEndpoint}, added on 2026-10-10). */
     Flux<Metric> getMetricsForEndpoint(Tenant tenant, Project project, Endpoint endpoint, String metric, Instant from, Instant to);
 
     /**
-     * La consommation MESURÉE de chaque périmètre (ADR 0089, taux d'utilisation), dans l'ordre de {@code scopes} :
-     * relevés fins et cumul horaire fondus comme pour les séries (coupure {@code least(heure(maintenant - fine), fin du
-     * cumul)}), une heure jamais comptée deux fois. {@link MeasuredConsumption#NONE} pour un périmètre jamais relevé.
+     * The MEASURED consumption of each scope (ADR 0089, utilization rate), in the order of {@code scopes}: fine
+     * readings and hourly rollup merged as for the series (cut-off {@code least(hour(now - fine), end of
+     * rollup)}), an hour never counted twice. {@link MeasuredConsumption#NONE} for a scope never measured.
      */
     reactor.core.publisher.Mono<java.util.List<MeasuredConsumption>> getConsumption(Tenant tenant, java.util.List<MeasuredScope> scopes);
 }

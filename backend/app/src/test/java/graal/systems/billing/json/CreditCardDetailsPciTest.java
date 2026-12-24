@@ -10,7 +10,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** PCI : graal ne garde ni ne rend JAMAIS le CVC d'une carte, ni son numéro complet. */
+/** PCI: graal NEVER keeps or returns a card's CVC, nor its full number. */
 class CreditCardDetailsPciTest {
 
     private static final JsonMapper MAPPER;
@@ -21,18 +21,18 @@ class CreditCardDetailsPciTest {
         MAPPER = builder.build();
     }
 
-    private static final String RECU = """
+    private static final String RECEIVED_JSON = """
             {"id":"pm1","details":{"type":"credit_card","number":"4242 4242 4242 4242","cvc":"123","expiration_month":"12"}}
             """;
 
     @Test
-    @DisplayName("un cvc reçu est ignoré et le numéro masqué dès la lecture : ni en mémoire, ni en base, ni en réponse")
+    @DisplayName("a received cvc is ignored and the number masked on read: neither in memory, nor in the database, nor in the response")
     void cvcIsDroppedAndNumberMaskedOnRead() {
-        PaymentMethod paymentMethod = MAPPER.readValue(RECU, PaymentMethod.class);
+        PaymentMethod paymentMethod = MAPPER.readValue(RECEIVED_JSON, PaymentMethod.class);
         CreditCardDetails card = (CreditCardDetails) paymentMethod.getDetails();
         assertThat(card.getNumber()).isEqualTo("**** **** **** 4242");
 
-        // Ce que l'adaptateur R2DBC écrit (sans vue) et ce que les handlers rendent (Public, Internal).
+        // What the R2DBC adapter writes (no view) and what the handlers return (Public, Internal).
         for (String written : new String[]{
                 MAPPER.writeValueAsString(paymentMethod),
                 MAPPER.writerWithView(Views.Public.class).writeValueAsString(paymentMethod),
@@ -43,7 +43,7 @@ class CreditCardDetailsPciTest {
     }
 
     @Test
-    @DisplayName("le masque est idempotent et ne garde que les quatre derniers chiffres")
+    @DisplayName("the mask is idempotent and keeps only the last four digits")
     void maskIsIdempotent() {
         assertThat(CreditCardDetails.mask("4242-4242-4242-4242")).isEqualTo("**** **** **** 4242");
         assertThat(CreditCardDetails.mask(CreditCardDetails.mask("5555555555554444"))).isEqualTo("**** **** **** 4444");

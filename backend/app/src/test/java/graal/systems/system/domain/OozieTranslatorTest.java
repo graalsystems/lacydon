@@ -45,80 +45,80 @@ class OozieTranslatorTest {
         OozieImportRequest r = new OozieImportRequest();
         r.setWorkflowXml(resource("workflow.xml"));
         r.setCoordinatorXml(resource("coordinator.xml"));
-        r.setProperties(Map.of("nameNode", "hdfs://nn.corp:8020", "jobTracker", "rm.corp:8032", "jour", "2026-10-29"));
-        r.setFiles(Map.of("chargement.hql", "INSERT INTO ventes.jour SELECT * FROM brut WHERE jour = '${hivevar:JOUR}';\nSELECT 1;"));
-        r.setLibraries(Map.of("ventes-spark.jar", "lib-spark-1", "ventes-outils.jar", "lib-outils-1"));
+        r.setProperties(Map.of("nameNode", "hdfs://nn.corp:8020", "jobTracker", "rm.corp:8032", "day", "2026-10-29"));
+        r.setFiles(Map.of("loading.hql", "INSERT INTO ventes.day SELECT * FROM raw WHERE day = '${hivevar:DAY}';\nSELECT 1;"));
+        r.setLibraries(Map.of("ventes-spark.jar", "lib-spark-1", "ventes-tools.jar", "lib-tools-1"));
         r.setPathRewrites(Map.of("hdfs://nn.corp:8020/data", "s3a://lac/hdfs/data"));
         r.setInstanceType("Standard_General_G4_v1");
         return r;
     }
 
     @Test
-    @DisplayName("corpus : fork/join → depends, spark (jar, classe, conf, args), hive (script et paramètres), sqoop, java ; chemins réécrits")
+    @DisplayName("corpus: fork/join → depends, spark (jar, class, conf, args), hive (script and parameters), sqoop, java; paths rewritten")
     void translatesTheCorpus() throws IOException {
         OozieTranslator.Translation t = OozieTranslator.translate(request());
         Map<String, Job> jobs = t.jobs().stream().collect(Collectors.toMap(Job::getName, j -> j));
-        assertThat(jobs).containsOnlyKeys("ventes-quotidien-agregat", "ventes-quotidien-chargement", "ventes-quotidien-export");
+        assertThat(jobs).containsOnlyKeys("ventes-daily-agregat", "ventes-daily-loading", "ventes-daily-export");
 
-        SparkOptions spark = (SparkOptions) jobs.get("ventes-quotidien-agregat").getOptions();
-        assertThat(spark.getMainClassName()).isEqualTo("fr.exemple.Agregat");
+        SparkOptions spark = (SparkOptions) jobs.get("ventes-daily-agregat").getOptions();
+        assertThat(spark.getMainClassName()).isEqualTo("fr.example.Agregat");
         assertThat(((FileLibrary) spark.getMainLibrary()).getKey()).isEqualTo("lib-spark-1");
         assertThat(spark.getConf()).isEqualTo(Map.of("spark.sql.shuffle.partitions", "64"));
         assertThat(spark.getInstanceType()).isEqualTo("Standard_General_G4_v1");
-        assertThat(jobs.get("ventes-quotidien-agregat").getParameters()).containsExactly("2026-10-29", "s3a://lac/hdfs/data/ventes/brut");
+        assertThat(jobs.get("ventes-daily-agregat").getParameters()).containsExactly("2026-10-29", "s3a://lac/hdfs/data/ventes/raw");
 
-        HiveOptions hive = (HiveOptions) jobs.get("ventes-quotidien-chargement").getOptions();
-        assertThat(hive.getLines()).containsExactly("INSERT INTO ventes.jour SELECT * FROM brut WHERE jour = '2026-10-29';", "SELECT 1;");
+        HiveOptions hive = (HiveOptions) jobs.get("ventes-daily-loading").getOptions();
+        assertThat(hive.getLines()).containsExactly("INSERT INTO ventes.day SELECT * FROM raw WHERE day = '2026-10-29';", "SELECT 1;");
 
-        SqoopOptions sqoop = (SqoopOptions) jobs.get("ventes-quotidien-export").getOptions();
-        assertThat(sqoop.getCommand()).isEqualTo("export --connect jdbc:postgresql://entrepot:5432/ventes --table ventes_jour "
-                + "--export-dir s3a://lac/hdfs/data/ventes/jour/2026-10-29");
+        SqoopOptions sqoop = (SqoopOptions) jobs.get("ventes-daily-export").getOptions();
+        assertThat(sqoop.getCommand()).isEqualTo("export --connect jdbc:postgresql://warehouse:5432/ventes --table ventes_day "
+                + "--export-dir s3a://lac/hdfs/data/ventes/day/2026-10-29");
 
         Map<String, JobTask> tasks = t.workflow().getTasks().stream().map(JobTask.class::cast)
                 .collect(Collectors.toMap(JobTask::getName, x -> x));
         assertThat(tasks.get("agregat").getDepends()).isNull();
-        assertThat(tasks.get("agregat").getRef()).isEqualTo("ventes-quotidien-agregat");
-        // pig n'est pas traduit : chargement dépend de ce qui reste avant le join.
-        assertThat(tasks.get("chargement").getDepends()).containsExactly("agregat");
-        assertThat(tasks.get("export").getDepends()).containsExactly("chargement");
-        assertThat(t.workflow().getName()).isEqualTo("ventes-quotidien");
+        assertThat(tasks.get("agregat").getRef()).isEqualTo("ventes-daily-agregat");
+        // pig is not translated: loading depends on what remains before the join.
+        assertThat(tasks.get("loading").getDepends()).containsExactly("agregat");
+        assertThat(tasks.get("export").getDepends()).containsExactly("loading");
+        assertThat(t.workflow().getName()).isEqualTo("ventes-daily");
     }
 
     @Test
-    @DisplayName("rapport : non-traduits nommés (pig, branche de décision, java sans jar désigné), coordinateur → cron dans son fuseau")
+    @DisplayName("report: untranslated items named (pig, decision branch, java without a designated jar), coordinator → cron in its time zone")
     void reportsWhatIsNotTranslated() throws IOException {
         OozieImportReport report = OozieTranslator.translate(request()).report();
         assertThat(report.isDryRun()).isTrue();
         assertThat(report.getActions()).isEqualTo(6);
         assertThat(report.getTranslatedActions()).isEqualTo(3);
         assertThat(report.getUntranslated()).extracting(OozieImportReport.Untranslated::getNode, OozieImportReport.Untranslated::getType)
-                .contains(org.assertj.core.groups.Tuple.tuple("nettoyage", "pig"),
+                .contains(org.assertj.core.groups.Tuple.tuple("cleanup", "pig"),
                         org.assertj.core.groups.Tuple.tuple("choix", "decision"),
-                        org.assertj.core.groups.Tuple.tuple("rapport", "java"),
+                        org.assertj.core.groups.Tuple.tuple("report", "java"),
                         org.assertj.core.groups.Tuple.tuple("agregat", "spark-opts"),
-                        org.assertj.core.groups.Tuple.tuple("ventes-chaque-jour", "end"));
-        assertThat(report.getUntranslated().stream().filter(u -> u.getNode().equals("rapport")).findFirst().orElseThrow().getReason())
-                .contains("plusieurs jars");
-        // 02:30 UTC le 1er janvier = 03:30 à Paris.
+                        org.assertj.core.groups.Tuple.tuple("sales-every-day", "end"));
+        assertThat(report.getUntranslated().stream().filter(u -> u.getNode().equals("report")).findFirst().orElseThrow().getReason())
+                .contains("several jars");
+        // 02:30 UTC on January 1 = 03:30 in Paris.
         assertThat(report.getSchedule()).isEqualTo("30 3 * * *");
         assertThat(report.getTimezone()).isEqualTo("Europe/Paris");
         assertThat(report.getJobs()).extracting(OozieImportReport.Imported::getType).containsExactlyInAnyOrder("spark", "hive", "apachesqoop");
     }
 
     @Test
-    @DisplayName("java avec un seul jar → apachehadoop ; shell (script de files ou commande simple) → bash ; ${…} sans valeur rapportés")
+    @DisplayName("java with a single jar → apachehadoop; shell (file script or simple command) → bash; ${…} without a value reported")
     void javaShellAndUnresolved() {
         OozieImportRequest r = new OozieImportRequest();
         r.setWorkflowXml("""
-                <workflow-app xmlns="uri:oozie:workflow:0.5" name="petit">
+                <workflow-app xmlns="uri:oozie:workflow:0.5" name="small">
                   <start to="a"/>
-                  <action name="a"><java><main-class>fr.X</main-class><arg>${inconnu}</arg></java><ok to="b"/><error to="k"/></action>
+                  <action name="a"><java><main-class>fr.X</main-class><arg>${unknown}</arg></java><ok to="b"/><error to="k"/></action>
                   <action name="b"><shell xmlns="uri:oozie:shell-action:0.3"><exec>purge.sh</exec><argument>7</argument></shell><ok to="c"/><error to="k"/></action>
                   <action name="c"><shell xmlns="uri:oozie:shell-action:0.3"><exec>date</exec></shell><ok to="fin"/><error to="k"/></action>
                   <kill name="k"><message>x</message></kill>
                   <end name="fin"/>
                 </workflow-app>""");
-        r.setLibraries(Map.of("seul.jar", "lib-1"));
+        r.setLibraries(Map.of("alone.jar", "lib-1"));
         r.setFiles(Map.of("purge.sh", "#!/bin/bash\necho purge \"$1\""));
         OozieTranslator.Translation t = OozieTranslator.translate(r);
         assertThat(t.jobs()).extracting(j -> (Object) j.getOptions().getClass()).containsExactly(ApacheHadoopOptions.class, BashOptions.class, BashOptions.class);
@@ -126,12 +126,12 @@ class OozieTranslatorTest {
         assertThat(((BashOptions) t.jobs().get(1).getOptions()).getLines()).containsExactly("#!/bin/bash", "echo purge \"$1\"");
         assertThat(t.jobs().get(1).getParameters()).containsExactly("7");
         assertThat(((BashOptions) t.jobs().get(2).getOptions()).getLines()).containsExactly("date \"$@\"");
-        assertThat(t.report().getUnresolved()).containsExactly("${inconnu}");
+        assertThat(t.report().getUnresolved()).containsExactly("${unknown}");
         assertThat(t.workflow().getSchedule()).isNotInstanceOf(CronSchedule.class);
     }
 
     @Test
-    @DisplayName("un coordinateur appliqué prend l'infrastructure de la requête ; sans elle, l'import est refusé")
+    @DisplayName("an applied coordinator takes the request's infrastructure; without it, the import is refused")
     void coordinatorNeedsAnInfrastructure() throws IOException {
         OozieTranslator.Translation t = OozieTranslator.translate(request());
         assertThat(t.workflow().getSchedule()).isInstanceOf(CronSchedule.class);
@@ -142,10 +142,10 @@ class OozieTranslatorTest {
     }
 
     @Test
-    @DisplayName("refus nommés : XML hors forme, DOCTYPE (XXE, billion laughs), racine inattendue, start absent, sqoop avec mot de passe")
+    @DisplayName("explicit refusals: ill-formed XML, DOCTYPE (XXE, billion laughs), unexpected root, missing start, sqoop with a password")
     void refusals() {
         OozieImportRequest r = new OozieImportRequest();
-        for (String xml : new String[]{"pas du xml", "<?xml version=\"1.0\"?><!DOCTYPE w [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><workflow-app name=\"a\">&x;</workflow-app>",
+        for (String xml : new String[]{"not xml", "<?xml version=\"1.0\"?><!DOCTYPE w [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><workflow-app name=\"a\">&x;</workflow-app>",
                 "<!DOCTYPE l [<!ENTITY a \"aaaa\"><!ENTITY b \"&a;&a;&a;&a;\">]><workflow-app>&b;</workflow-app>",
                 "<coordinator-app/>", "<workflow-app name=\"a\"><end name=\"fin\"/></workflow-app>"}) {
             r.setWorkflowXml(xml);
@@ -158,11 +158,11 @@ class OozieTranslatorTest {
                   <end name="f"/></workflow-app>""");
         OozieTranslator.Translation t = OozieTranslator.translate(r);
         assertThat(t.jobs()).isEmpty();
-        assertThat(t.report().getUntranslated().getFirst().getReason()).contains("mot de passe");
+        assertThat(t.report().getUntranslated().getFirst().getReason()).contains("password");
     }
 
     @Test
-    @DisplayName("fréquences : minutes, heures, jours, mois, cron Oozie ; sans équivalent → null")
+    @DisplayName("frequencies: minutes, hours, days, months, Oozie cron; without an equivalent → null")
     void cron() {
         ZonedDateTime start = ZonedDateTime.parse("2026-01-15T06:45Z");
         assertThat(OozieTranslator.cron("${coord:minutes(15)}", start)).isEqualTo("*/15 * * * *");
@@ -175,6 +175,6 @@ class OozieTranslatorTest {
         assertThat(OozieTranslator.cron("${coord:minutes(7)}", start)).isNull();
         assertThat(OozieTranslator.cron("${coord:endOfDays(1)}", start)).isNull();
         assertThat(OozieTranslator.quote("a b")).isEqualTo("'a b'");
-        assertThat(OozieTranslator.name("Ventes Quotidien!")).isEqualTo("ventes-quotidien");
+        assertThat(OozieTranslator.name("Ventes Daily!")).isEqualTo("ventes-daily");
     }
 }

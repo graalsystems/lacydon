@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Étape `clean` : octets bruts -> Markdown propre, avec rejets comptés et doublons retirés.
+"""Step `clean`: raw bytes -> clean Markdown, with counted rejections and duplicates removed.
 
-Pour chaque document vivant d'un conteneur :
+For each live document of a container:
 
-1. **Conversion** (processus fils, délai, plafond de taille — `graal_corpus.convert`) ; le résultat brut
-   est mis en cache par empreinte des octets (`converted/<sha256>.md`) : relancer ne reconvertit rien.
-2. **Texte répété** : les lignes présentes dans au moins `CORPUS_BOILERPLATE_THRESHOLD` des documents du
-   conteneur (navigation, pieds de page ; au moins `CORPUS_BOILERPLATE_MIN_DOCS` documents) sont retirées.
-3. **Portes de qualité** : taille maximale, minimum de caractères utiles.
-4. **Doublons exacts et quasi-doublons** (`graal_corpus.dedupe`), sous la règle des ACL égales.
+1. **Conversion** (child process, timeout, size cap: `graal_corpus.convert`); the raw result
+   is cached by byte digest (`converted/<sha256>.md`): rerunning reconverts nothing.
+2. **Repeated text**: the lines present in at least `CORPUS_BOILERPLATE_THRESHOLD` of the documents of the
+   container (navigation, footers; at least `CORPUS_BOILERPLATE_MIN_DOCS` documents) are removed.
+3. **Quality gates**: maximum size, minimum of useful characters.
+4. **Exact duplicates and near-duplicates** (`graal_corpus.dedupe`), under the equal-ACL rule.
 
-Chaque rejet a une raison comptée : `too_large`, `unsupported_type`, `convert_error`, `convert_timeout`,
-`needs_ocr`, `too_short`, `boilerplate_only`, `duplicate`, `near_duplicate`. Le Markdown des doublons reste
-sous `clean/` : un changement d'ACL qui les rend distincts les rétablit sans reconversion.
+Each rejection has a counted reason: `too_large`, `unsupported_type`, `convert_error`, `convert_timeout`,
+`needs_ocr`, `too_short`, `boilerplate_only`, `duplicate`, `near_duplicate`. The Markdown of duplicates stays
+under `clean/`: an ACL change that makes them distinct restores them without reconversion.
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ ALNUM = re.compile(r"[^\W_]", re.UNICODE)
 
 
 def line_key(line: str) -> str | None:
-    """Clé de comparaison d'une ligne répétable (None : trop courte, trop longue ou sans lettre)."""
+    """Comparison key of a repeatable line (None: too short, too long or without a letter)."""
     text = " ".join(line.split()).lower()
     if not 3 <= len(text) <= 200 or not ALNUM.search(text):
         return None
@@ -60,7 +60,7 @@ def line_key(line: str) -> str | None:
 
 
 def iter_lines(text: str) -> Iterator[tuple[str, bool]]:
-    """(ligne, hors_bloc_de_code) : un bloc de code n'est jamais touché."""
+    """(line, outside_code_block): a code block is never touched."""
     in_fence = False
     for line in text.split("\n"):
         if FENCE.match(line):
@@ -94,7 +94,7 @@ def _reject(entry: Entry, raw: str | None, reason: str, now: str) -> None:
     ):
         now = (
             old.get("at") or now
-        )  # un rejet déjà constaté ne fait pas bouger le manifeste
+        )  # an already recorded rejection does not change the manifest
     entry["clean"] = {
         "status": "rejected",
         "reason": reason,
@@ -130,7 +130,7 @@ def fingerprints(manifest: Manifest) -> list[Fingerprint]:
 
 
 def apply_dedupe(manifest: Manifest, settings: Settings, now: str) -> list[Entry]:
-    """Recalcule les doublons du conteneur ; renvoie les entrées dont le statut a changé."""
+    """Recomputes the duplicates of the container; returns the entries whose status changed."""
     dups = find_duplicates(
         fingerprints(manifest),
         max_distance=settings.simhash_distance,
@@ -179,9 +179,9 @@ def _clean(rt: Runtime, converter: Converter) -> dict[str, Any]:
     counts: Counter[str] = Counter()
     previous_status = {p: dict(e.get("clean") or {}) for p, e in live.items()}
 
-    # 1. Qui reste à convertir ----------------------------------------------------------------
-    # Les octets ne sont lus qu'au moment de lancer la conversion (`within_time_box`) : les lire tous
-    # d'avance tenait en mémoire jusqu'à `max_raw_bytes` par document, et faisait tomber le pod.
+    # 1. What remains to convert ------------------------------------------------------------
+    # The bytes are only read when the conversion is launched (`within_time_box`): reading them all
+    # up front held up to `max_raw_bytes` per document in memory, and brought the pod down.
     tasks: list[tuple[str, str, str]] = []
     failed: set[str] = set()
     for path in sorted(live):
@@ -214,7 +214,7 @@ def _clean(rt: Runtime, converter: Converter) -> dict[str, Any]:
     stopped: str | None = None
 
     def within_time_box() -> Iterator[tuple[str, Callable[[], str]]]:
-        """Plus de nouvelle conversion une fois la boîte de temps écoulée (le cache garde l'acquis)."""
+        """No new conversion once the time box has elapsed (the cache keeps what was done)."""
         nonlocal stopped
         for path, key, kind in tasks:
             if deadline.expired():
@@ -225,7 +225,7 @@ def _clean(rt: Runtime, converter: Converter) -> dict[str, Any]:
     if tasks:
         preload()
 
-    # 2. Conversion isolée ---------------------------------------------------------------------
+    # 2. Isolated conversion -------------------------------------------------------------------
     for outcome in run_isolated(
         within_time_box(),
         workers=s.clean_workers,
@@ -246,7 +246,7 @@ def _clean(rt: Runtime, converter: Converter) -> dict[str, Any]:
                 "convert_failed", path=entry["path"], reason=reason, detail=detail[:200]
             )
 
-    # 3. Lignes répétées du conteneur ----------------------------------------------------------
+    # 3. Repeated lines of the container -------------------------------------------------------
     usable = [
         p
         for p in sorted(live)
@@ -267,7 +267,7 @@ def _clean(rt: Runtime, converter: Converter) -> dict[str, Any]:
         limit = s.boilerplate_threshold * len(usable)
         repeated = {h for h, c in frequency.items() if c >= limit}
 
-    # 4. Nettoyage, portes de qualité ----------------------------------------------------------
+    # 4. Cleaning, quality gates ---------------------------------------------------------------
     for path in usable:
         entry = live[path]
         raw = entry["raw_sha256"]
@@ -309,10 +309,10 @@ def _clean(rt: Runtime, converter: Converter) -> dict[str, Any]:
         ):
             rt.store.delete(Store.clean_key(path))
 
-    # 5. Doublons, sous la règle des ACL égales -----------------------------------------------
+    # 5. Duplicates, under the equal-ACL rule -------------------------------------------------
     apply_dedupe(manifest, s, now)
 
-    # 6. Bilan --------------------------------------------------------------------------------
+    # 6. Summary --------------------------------------------------------------------------------
     for path, entry in live.items():
         clean = entry.get("clean") or {}
         counts[clean.get("status", "pending")] += 1

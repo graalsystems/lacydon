@@ -51,18 +51,18 @@ import static org.mockito.Mockito.when;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * DELETE /jobs (et /projects) : le ménage des infrastructures et celui des devices tournaient sous
- * {@code Mono.zip} de deux {@code Mono<Void>} — zip annule les autres sources dès que l'une se
- * termine vide. La liste des devices, vide, finissait d'abord : le Job d'un run en cours n'était
- * jamais supprimé (mesuré sur dev le 2026-10-02 : Job allé au bout après un DELETE 202).
+ * DELETE /jobs (and /projects): the cleanup of infrastructures and that of devices ran under a
+ * {@code Mono.zip} of two {@code Mono<Void>} — zip cancels the other sources as soon as one
+ * completes empty. The list of devices, empty, finished first: the Job of a running run was
+ * never deleted (measured on dev on 2026-10-02: Job ran to the end after a DELETE 202).
  *
- * <p>2026-11-24 : le ménage ne vise plus que les infrastructures et devices où les runs du job ont tourné, en
- * parallèle, chacune bornée — une infrastructure injoignable tenait {@code DELETE /jobs/{id}} ~15 min sur la pile
- * locale (fabric8 épuise ses essais pour chacun des six types, en série).</p>
+ * <p>2026-11-24: cleanup now targets only the infrastructures and devices where the job's runs ran, in
+ * parallel, each bounded — an unreachable infrastructure held {@code DELETE /jobs/{id}} for ~15 min on the local
+ * stack (fabric8 exhausts its retries for each of the six types, in series).</p>
  */
 class CleanForJobTest {
 
-    /** Le banc : des cibles (id → namespace {@code ns-<id>}), un ménage par namespace, compté, ou qui ne répond jamais. */
+    /** The bench: targets (id → namespace {@code ns-<id>}), one cleanup per namespace, counted, or that never answers. */
     private final Map<String, AtomicInteger> cleaned = new ConcurrentHashMap<>();
     private final Set<String> hanging = ConcurrentHashMap.newKeySet();
     private final Set<String> failing = ConcurrentHashMap.newKeySet();
@@ -70,8 +70,9 @@ class CleanForJobTest {
     private final List<Device> deviceList = new ArrayList<>();
     private final JobManagerInputPort jobs = Mockito.mock(JobManagerInputPort.class);
     /**
-     * Vrai : les ports ne rendent les cibles qu'à l'identité SYSTÈME du locataire, comme une liste filtrée par les droits
-     * d'un appelant qui ne les lit pas ; l'identité vue par chaque lecture est notée dans {@link #readers}.
+     * True: the ports return the targets only to the tenant's SYSTEM identity, like a list filtered by the
+     * permissions of a caller who does not read them; the identity seen by each read is recorded in
+     * {@link #readers}.
      */
     private boolean readableBySystemOnly;
     private final List<String> readers = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -122,16 +123,17 @@ class CleanForJobTest {
         when(devices.findAllDevices(any())).thenAnswer(i -> readable("devices", i.getArgument(0), this.deviceList));
         KubernetesUtils utils = Mockito.mock(KubernetesUtils.class);
         this.utils = utils;
-        org.mockito.stubbing.Answer<Mono<Void>> menage = i -> {
+        org.mockito.stubbing.Answer<Mono<Void>> cleanupAnswer = i -> {
             String namespace = i.getArgument(1);
             if (this.failing.contains(namespace)) {
-                return Mono.error(new IllegalStateException("ménage incomplet dans " + namespace + " (jobs, pods)"));
+                return Mono.error(new IllegalStateException("incomplete cleanup in " + namespace + " (jobs, pods)"));
             }
             return this.hanging.contains(namespace) ? Mono.never() : Mono.fromRunnable(() -> this.cleaned.get(namespace).incrementAndGet());
         };
-        // Le ménage d'un JOB passe par la variante qui échoue quand un type reste ; celui d'un projet, par l'autre.
-        when(utils.deleteResourcesWithLabelsOrFail(any(), anyString(), any())).thenAnswer(menage);
-        when(utils.deleteAllResourcesWithLabels(any(), anyString(), any())).thenAnswer(menage);
+        // The cleanup of a JOB goes through the variant that fails when a type remains; that of a project, through the
+        // other.
+        when(utils.deleteResourcesWithLabelsOrFail(any(), anyString(), any())).thenAnswer(cleanupAnswer);
+        when(utils.deleteAllResourcesWithLabels(any(), anyString(), any())).thenAnswer(cleanupAnswer);
         NamespaceUtils namespaces = Mockito.mock(NamespaceUtils.class);
         when(namespaces.getRunNamespace(any(), any())).thenAnswer(i -> ((KubernetesTarget) i.getArgument(1)).getNamespace());
         KubernetesClientFactory factory = new KubernetesClientFactory() {
@@ -157,23 +159,26 @@ class CleanForJobTest {
                 infrastructures, devices, Mockito.mock(IdentityRepositoryAdapter.class), Mockito.mock(InstanceTypeManagerInputPort.class),
                 namespaces, Mockito.mock(SharedPublicUrlsUtils.class), Mockito.mock(NetworkUtils.class), new ObjectMapper());
         scheduler.setRuntimeImageResolver(TestRuntimeImages.resolver());
-        // La politique d'adresse des devices (ADR 0027) : tout permis ici (violation vide), sauf test dédié.
+        // The device address policy (ADR 0027): everything allowed here (empty violation), except dedicated test.
         scheduler.setDeviceApiserverPolicy(Mockito.mock(graal.systems.system.domain.DeviceApiserverPolicy.class));
-        // Revue K2/K4 (mineur 2) : l'apiserver à l'heure du ménage (les tests du décalage règlent la leur).
+        // K2/K4 review (minor 2): the apiserver at cleanup time (the skew tests set their own).
         scheduler.apiserverClock = c -> Optional.of(scheduler.orphanClock.instant());
         return scheduler;
     }
 
-    /** Les cibles telles que les rend le port à l'identité du contexte Reactor (voir {@link #readableBySystemOnly}). */
+    /**
+     * The targets as the port returns them to the identity of the Reactor context (see
+     * {@link #readableBySystemOnly}).
+     */
     private <T> Flux<T> readable(String kind, graal.systems.core.Tenant tenant, List<T> targets) {
         return org.springframework.security.core.context.ReactiveSecurityContextHolder.getContext()
                 .map(c -> c.getAuthentication())
                 .map(a -> graal.systems.core.SystemAuthentications.isSystem(a)
                         && a instanceof graal.systems.core.InternalAuthentication internal && tenant.getId().equals(internal.getTenantId())
-                        ? "système de " + internal.getTenantId() : String.valueOf(a.getPrincipal()))
-                .defaultIfEmpty("anonyme")
-                .doOnNext(who -> this.readers.add(kind + " : " + who))
-                .flatMapMany(who -> !this.readableBySystemOnly || who.startsWith("système de ") ? Flux.fromIterable(targets) : Flux.empty());
+                        ? "system of " + internal.getTenantId() : String.valueOf(a.getPrincipal()))
+                .defaultIfEmpty("anonymous")
+                .doOnNext(who -> this.readers.add(kind + ": " + who))
+                .flatMapMany(who -> !this.readableBySystemOnly || who.startsWith("system of ") ? Flux.fromIterable(targets) : Flux.empty());
     }
 
     private static Job job() {
@@ -181,24 +186,24 @@ class CleanForJobTest {
     }
 
     @Test
-    @DisplayName("DELETE d'un job : le ménage de l'infrastructure a lieu même quand la liste des devices finit d'abord, vide")
+    @DisplayName("DELETE of a job: the infrastructure cleanup happens even when the device list finishes first, empty")
     void infrastructureCleanupIsNotCancelledByAnEmptyDeviceList() {
         infrastructure("infra");
         KubernetesJobSchedulerAdapter scheduler = scheduler(Duration.ofMillis(100));
 
         scheduler.cleanForJob(TemplateModels.tenant(), job(), List.of(run("infra", null))).block(Duration.ofSeconds(10));
-        assertThat(cleanedOn("infra")).as("ménage du job sur l'infrastructure").isEqualTo(1);
+        assertThat(cleanedOn("infra")).as("job cleanup on the infrastructure").isEqualTo(1);
 
         scheduler.cleanForProject(TemplateModels.tenant(), new graal.systems.system.Project(), List.of(run("infra", null))).block(Duration.ofSeconds(10));
-        assertThat(cleanedOn("infra")).as("ménage du projet sur l'infrastructure").isEqualTo(2);
+        assertThat(cleanedOn("infra")).as("project cleanup on the infrastructure").isEqualTo(2);
     }
 
     @Test
-    @DisplayName("DELETE d'un job : seules les infrastructures et devices où ses runs ont tourné sont visités")
+    @DisplayName("DELETE of a job: only the infrastructures and devices where its runs have run are visited")
     void onlyTheTargetsOfItsRunsAreVisited() {
         infrastructure("a");
         infrastructure("b");
-        infrastructure("globale-morte");
+        infrastructure("global-dead");
         device("d1");
         device("d2");
         KubernetesJobSchedulerAdapter scheduler = scheduler(Duration.ZERO);
@@ -206,15 +211,15 @@ class CleanForJobTest {
         scheduler.cleanForJob(TemplateModels.tenant(), job(), List.of(run("a", null), run("a", null), run(null, "d2")))
                 .block(Duration.ofSeconds(10));
 
-        assertThat(cleanedOn("a")).as("deux runs sur a : un seul ménage").isEqualTo(1);
-        assertThat(cleanedOn("b")).as("aucun run du job sur b").isZero();
-        assertThat(cleanedOn("globale-morte")).as("aucun run du job sur l'infrastructure globale").isZero();
+        assertThat(cleanedOn("a")).as("two runs on a: a single cleanup").isEqualTo(1);
+        assertThat(cleanedOn("b")).as("no run of the job on b").isZero();
+        assertThat(cleanedOn("global-dead")).as("no run of the job on the global infrastructure").isZero();
         assertThat(cleanedOn("d2")).isEqualTo(1);
         assertThat(cleanedOn("d1")).isZero();
     }
 
     @Test
-    @DisplayName("DELETE d'un job : infrastructures et devices lus sous l'identité système du locataire — une cible que l'appelant ne lit pas est nettoyée")
+    @DisplayName("DELETE of a job: infrastructures and devices read under the tenant system identity — a target the caller cannot read is cleaned")
     void targetsTheCallerCannotReadAreStillCleaned() {
         infrastructure("a");
         device("d1");
@@ -228,12 +233,12 @@ class CleanForJobTest {
                 .contextWrite(org.springframework.security.core.context.ReactiveSecurityContextHolder.withAuthentication(caller))
                 .block(Duration.ofSeconds(10));
 
-        assertThat(this.readers).as("identité de chaque lecture des cibles")
-                .containsExactlyInAnyOrder("infrastructures : système de energie-demo", "devices : système de energie-demo");
-        assertThat(cleanedOn("a")).as("infrastructure du run, illisible par l'appelant").isEqualTo(1);
-        assertThat(cleanedOn("d2")).as("device du run, illisible par l'appelant").isEqualTo(1);
-        assertThat(cleanedOn("d1")).as("aucun run du job sur d1").isZero();
-        // La suppression reste bornée au locataire, au projet et au job.
+        assertThat(this.readers).as("identity of each read of the targets")
+                .containsExactlyInAnyOrder("infrastructures: system of energie-demo", "devices: system of energie-demo");
+        assertThat(cleanedOn("a")).as("infrastructure of the run, unreadable by the caller").isEqualTo(1);
+        assertThat(cleanedOn("d2")).as("device of the run, unreadable by the caller").isEqualTo(1);
+        assertThat(cleanedOn("d1")).as("no run of the job on d1").isZero();
+        // The deletion remains bounded to the tenant, project and job.
         Mockito.verify(this.utils, Mockito.times(2)).deleteResourcesWithLabelsOrFail(any(), anyString(), Mockito.eq(Map.of(
                 KubernetesUtils.TENANT_ID, TemplateModels.tenant().getId(),
                 KubernetesUtils.PROJECT_ID, job().getProjectId(),
@@ -241,7 +246,7 @@ class CleanForJobTest {
     }
 
     @Test
-    @DisplayName("DELETE d'un job sans run : rien à supprimer dans Kubernetes, aucune cible visitée")
+    @DisplayName("DELETE of a job without a run: nothing to delete in Kubernetes, no target visited")
     void aJobWithoutRunsTouchesNoTarget() {
         infrastructure("a");
         device("d1");
@@ -254,7 +259,7 @@ class CleanForJobTest {
     }
 
     @Test
-    @DisplayName("un run sans infrastructure ni device (ancien, jamais placé) : toutes les cibles sont balayées, comme avant")
+    @DisplayName("a run without infrastructure or device (old, never placed): all targets are swept, as before")
     void aRunWithoutTargetKeepsTheSweepOfEveryTarget() {
         infrastructure("a");
         infrastructure("b");
@@ -267,30 +272,30 @@ class CleanForJobTest {
     }
 
     @Test
-    @DisplayName("une infrastructure injoignable n'empêche pas la suppression : une borne par cible, en parallèle, les autres nettoyées")
+    @DisplayName("an unreachable infrastructure does not prevent the deletion: one bound per target, in parallel, the others cleaned")
     void anUnreachableInfrastructureIsBoundedAndDoesNotBlockTheOthers() {
         infrastructure("a");
-        infrastructure("injoignable");
-        infrastructure("injoignable-2");
-        this.hanging.add("ns-injoignable");
-        this.hanging.add("ns-injoignable-2");
+        infrastructure("unreachable");
+        infrastructure("unreachable-2");
+        this.hanging.add("ns-unreachable");
+        this.hanging.add("ns-unreachable-2");
         KubernetesJobSchedulerAdapter scheduler = scheduler(Duration.ZERO);
         scheduler.jobCleanupTimeout = Duration.ofSeconds(1);
 
         long t0 = System.nanoTime();
         scheduler.cleanForJob(TemplateModels.tenant(), job(),
-                        List.of(run("a", null), run("injoignable", null), run("injoignable-2", null)))
+                        List.of(run("a", null), run("unreachable", null), run("unreachable-2", null)))
                 .block(Duration.ofSeconds(10));
         long ms = (System.nanoTime() - t0) / 1_000_000;
 
         assertThat(cleanedOn("a")).isEqualTo(1);
-        // En PARALLÈLE : deux cibles muettes coûtent une borne, pas deux ; et l'erreur ne remonte pas (le job part).
-        assertThat(ms).as("durée du ménage (ms)").isBetween(950L, 1_900L);
+        // In PARALLEL: two silent targets cost one bound, not two; and the error does not propagate (the job goes).
+        assertThat(ms).as("cleanup duration (ms)").isBetween(950L, 1_900L);
         assertThat(KubernetesJobSchedulerAdapter.JOB_CLEANUP_TIMEOUT).isEqualTo(Duration.ofSeconds(30));
     }
 
     @Test
-    @DisplayName("ménage abandonné à son délai : le fil bloqué dans fabric8 est interrompu, les types suivants ne sont pas tentés")
+    @DisplayName("cleanup abandoned at its timeout: the thread blocked in fabric8 is interrupted, the following types are not attempted")
     @SuppressWarnings({"rawtypes", "unchecked"})
     void anAbandonedCleanupStopsBeforeTheNextKinds() throws Exception {
         KubernetesClient client = Mockito.mock(KubernetesClient.class, Mockito.RETURNS_DEEP_STUBS);
@@ -307,7 +312,7 @@ class CleanForJobTest {
             try {
                 Thread.sleep(10_000);
             } catch (InterruptedException e) {
-                // ce que fait fabric8 : l'interruption remise, une KubernetesClientException levée
+                // what fabric8 does: the interrupt restored, a KubernetesClientException thrown
                 Thread.currentThread().interrupt();
                 interrupted.incrementAndGet();
                 throw new KubernetesClientException("interrupted", e);
@@ -321,21 +326,21 @@ class CleanForJobTest {
         assertThat(inFabric8.await(1, TimeUnit.SECONDS)).isTrue();
         Thread.sleep(500);
 
-        assertThat(interrupted).as("le fil bloqué a été interrompu").hasValue(1);
+        assertThat(interrupted).as("the blocked thread was interrupted").hasValue(1);
         Mockito.verify(client, Mockito.never()).apps();
         Mockito.verify(client, Mockito.never()).services();
         Mockito.verify(client, Mockito.never()).pods();
     }
 
     @Test
-    @DisplayName("clean-tenant : supprime les objets d'un job disparu ; une cible muette est bornée et sautée")
+    @DisplayName("clean-tenant: deletes the objects of a vanished job; a silent target is bounded and skipped")
     void cleanTenantRemovesTheObjectsOfADeletedJobAndSkipsAMuteTarget() {
         infrastructure("a");
-        infrastructure("muette");
+        infrastructure("mute");
         KubernetesJobSchedulerAdapter scheduler = scheduler(Duration.ZERO);
         scheduler.targetCleanupTimeout = Duration.ofMillis(500);
-        when(this.utils.findResourcesWithLabels(any(), anyString(), Mockito.eq("energie-demo"))).thenAnswer(i -> "ns-muette".equals(i.getArgument(1))
-                ? Flux.never() : Flux.just(new KubernetesUtils.RunObject("ns-a", "job-supprime", "run-1", java.time.Instant.now().minus(Duration.ofHours(2)))));
+        when(this.utils.findResourcesWithLabels(any(), anyString(), Mockito.eq("energie-demo"))).thenAnswer(i -> "ns-mute".equals(i.getArgument(1))
+                ? Flux.never() : Flux.just(new KubernetesUtils.RunObject("ns-a", "job-deleted", "run-1", java.time.Instant.now().minus(Duration.ofHours(2)))));
         when(this.jobs.findJobByJobId(any(), anyString())).thenReturn(Mono.empty());
         when(this.utils.deleteResourcesWithLabels(any(), anyString(), any())).thenAnswer(i -> Mono.fromRunnable(
                 () -> this.cleaned.get((String) i.getArgument(1)).incrementAndGet()));
@@ -344,40 +349,40 @@ class CleanForJobTest {
         scheduler.cleanTarget(TemplateModels.tenant()).block(Duration.ofSeconds(10));
         long ms = (System.nanoTime() - t0) / 1_000_000;
 
-        assertThat(cleanedOn("a")).as("objets du job disparu supprimés").isEqualTo(1);
-        assertThat(cleanedOn("muette")).isZero();
-        assertThat(ms).as("durée (ms)").isLessThan(2_000L);
+        assertThat(cleanedOn("a")).as("objects of the vanished job deleted").isEqualTo(1);
+        assertThat(cleanedOn("mute")).isZero();
+        assertThat(ms).as("duration (ms)").isLessThan(2_000L);
         Mockito.verify(this.utils).deleteResourcesWithLabels(any(), Mockito.eq("ns-a"),
-                Mockito.eq(Map.of(KubernetesUtils.TENANT_ID, "energie-demo", KubernetesUtils.JOB_ID, "job-supprime")));
+                Mockito.eq(Map.of(KubernetesUtils.TENANT_ID, "energie-demo", KubernetesUtils.JOB_ID, "job-deleted")));
     }
 
     @Test
-    @DisplayName("DELETE d'un job : une infrastructure ou un device de ses runs introuvable pour le locataire est nommé au journal (objets possiblement laissés)")
+    @DisplayName("DELETE of a job: an infrastructure or device of its runs not found for the tenant is named in the log (objects possibly left behind)")
     void anUnmatchedTargetOfItsRunsIsNamed() {
         infrastructure("a");
         device("d1");
         KubernetesJobSchedulerAdapter scheduler = scheduler(Duration.ZERO);
         ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(KubernetesJobSchedulerAdapter.class);
-        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> lignes = new ch.qos.logback.core.read.ListAppender<>();
-        lignes.start();
-        logger.addAppender(lignes);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> lines = new ch.qos.logback.core.read.ListAppender<>();
+        lines.start();
+        logger.addAppender(lines);
         try {
             Job job = job();
             scheduler.cleanForJob(TemplateModels.tenant(), job, List.of(run("a", null), run("infra-retiree", null), run(null, "device-retire")))
                     .block(Duration.ofSeconds(10));
             assertThat(cleanedOn("a")).isEqualTo(1);
             assertThat(cleanedOn("d1")).isZero();
-            assertThat(lignes.list).filteredOn(e -> e.getLevel() == ch.qos.logback.classic.Level.WARN)
+            assertThat(lines.list).filteredOn(e -> e.getLevel() == ch.qos.logback.classic.Level.WARN)
                     .map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
-                    .anySatisfy(m -> assertThat(m).contains("Ménage du job " + job.getId(), "infrastructure", "[infra-retiree]", "possiblement laissés"))
-                    .anySatisfy(m -> assertThat(m).contains("Ménage du job " + job.getId(), "device", "[device-retire]", "possiblement laissés"))
+                    .anySatisfy(m -> assertThat(m).contains("Cleanup of job " + job.getId(), "infrastructure", "[infra-retiree]", "possibly left"))
+                    .anySatisfy(m -> assertThat(m).contains("Cleanup of job " + job.getId(), "device", "[device-retire]", "possibly left"))
                     .noneSatisfy(m -> assertThat(m).contains("[a]"));
         } finally {
-            logger.detachAppender(lignes);
+            logger.detachAppender(lines);
         }
     }
 
-    /** Un objet du namespace partagé du banc (un apiserver simulé en CRUD), avec ses labels. */
+    /** An object of the bench's shared namespace (a CRUD simulated apiserver), with its labels. */
     private static void object(KubernetesClient client, String kind, String name, Map<String, String> labels) {
         io.fabric8.kubernetes.api.model.ObjectMeta meta = new io.fabric8.kubernetes.api.model.ObjectMetaBuilder()
                 .withName(name).withNamespace(SHARED).withLabels(labels).build();
@@ -403,14 +408,14 @@ class CleanForJobTest {
     private static final String SHARED = "graal-run";
 
     /**
-     * Revue sécurité du 2026-11-25 (BLOQUANT) : sur une infrastructure globale, le namespace des runs est PARTAGÉ.
-     * {@code clean-tenant} listait tout objet portant {@code job_id}/{@code run_id}, sans filtre de locataire, et
-     * supprimait par le SEUL {@code job_id} chaque job inconnu du locataire X : les runs en cours de Y étaient tués.
-     * Ici contre un apiserver simulé (CRUD), avec le VRAI {@link KubernetesUtils} : les objets de Y — même celui qui
-     * porte le {@code job_id} d'un job disparu de X —, et un objet sans {@code tenant_id}, restent intacts.
+     * Security review of 2026-11-25 (BLOCKING): on a global infrastructure, the runs' namespace is SHARED.
+     * {@code clean-tenant} listed every object carrying {@code job_id}/{@code run_id}, with no tenant filter, and
+     * deleted by {@code job_id} ALONE every job unknown to tenant X: Y's running runs were killed.
+     * Here against a simulated apiserver (CRUD), with the REAL {@link KubernetesUtils}: Y's objects — even the one
+     * carrying the {@code job_id} of a vanished job of X —, and an object without {@code tenant_id}, remain intact.
      */
     @Test
-    @DisplayName("clean-tenant sur un namespace partagé : les objets d'un AUTRE locataire restent ; ceux du locataire sans job en base partent")
+    @DisplayName("clean-tenant on a shared namespace: the objects of ANOTHER tenant stay; those of the tenant without a job in the database go")
     void cleanTenantNeverTouchesAnotherTenantsObjectsInASharedNamespace() {
         io.fabric8.kubernetes.client.server.mock.KubernetesMockServer server = new io.fabric8.kubernetes.client.server.mock.KubernetesMockServer(
                 new io.fabric8.mockwebserver.Context(), new io.fabric8.mockwebserver.MockWebServer(), new java.util.HashMap<>(),
@@ -423,21 +428,21 @@ class CleanForJobTest {
             String j = KubernetesUtils.JOB_ID;
             String r = KubernetesUtils.RUN_ID;
             for (String kind : List.of("configmap", "job", "pod")) {
-                // X : un job supprimé de la base (ses objets partent), un job connu avec un run connu et un run disparu.
+                // X: a job deleted from the database (its objects go), a known job with a known run and a vanished run.
                 object(client, kind, "x-job-disparu", Map.of(t, x, p, "p-x", j, "job-disparu", r, "r-x1"));
-                object(client, kind, "x-run-vivant", Map.of(t, x, p, "p-x", j, "job-x", r, "run-x-vivant"));
+                object(client, kind, "x-run-alive", Map.of(t, x, p, "p-x", j, "job-x", r, "run-x-alive"));
                 object(client, kind, "x-run-disparu", Map.of(t, x, p, "p-x", j, "job-x", r, "run-x-disparu"));
-                // Y : un run EN COURS, inconnu de X, et un objet qui porte le job_id du job disparu de X (collision).
-                object(client, kind, "y-en-cours", Map.of(t, "locataire-y", p, "p-y", j, "job-y", r, "r-y1"));
-                object(client, kind, "y-collision", Map.of(t, "locataire-y", p, "p-y", j, "job-disparu", r, "r-y2"));
-                // Sans tenant_id (d'avant les labels de locataire) : jamais listé, jamais supprimé.
-                object(client, kind, "sans-locataire", Map.of(j, "job-anonyme", r, "r-z"));
+                // Y: a RUNNING run, unknown to X, and an object carrying the job_id of X's vanished job (collision).
+                object(client, kind, "y-running", Map.of(t, "tenant-y", p, "p-y", j, "job-y", r, "r-y1"));
+                object(client, kind, "y-collision", Map.of(t, "tenant-y", p, "p-y", j, "job-disparu", r, "r-y2"));
+                // Without tenant_id (from before the tenant labels): never listed, never deleted.
+                object(client, kind, "without-tenant", Map.of(j, "job-anonymous", r, "r-z"));
             }
 
             Infrastructure global = new Infrastructure();
-            global.setId("globale");
-            global.setName("infrastructure globale");
-            KubernetesTarget target = target("globale");
+            global.setId("global");
+            global.setName("infrastructure global");
+            KubernetesTarget target = target("global");
             target.setNamespace(SHARED);
             global.setTarget(target);
             InfrastructureManagerInputPort infrastructures = Mockito.mock(InfrastructureManagerInputPort.class);
@@ -450,8 +455,8 @@ class CleanForJobTest {
             known.setId("job-x");
             known.setProjectId("p-x");
             JobRun alive = new JobRun();
-            alive.setId("run-x-vivant");
-            // Le dépôt est borné au locataire X : il ne connaît que job-x.
+            alive.setId("run-x-alive");
+            // The repository is bounded to tenant X: it only knows job-x.
             when(this.jobs.findJobByJobId(any(), anyString())).thenReturn(Mono.empty());
             when(this.jobs.findJobByJobId(any(), Mockito.eq("job-x"))).thenReturn(Mono.just(known));
             when(this.jobs.findRunsByJobId(any(), Mockito.eq("job-x"))).thenReturn(Flux.just(alive));
@@ -478,102 +483,102 @@ class CleanForJobTest {
                     infrastructures, devices, Mockito.mock(IdentityRepositoryAdapter.class), Mockito.mock(InstanceTypeManagerInputPort.class),
                     namespaces, Mockito.mock(SharedPublicUrlsUtils.class), Mockito.mock(NetworkUtils.class), new ObjectMapper());
             scheduler.setRuntimeImageResolver(TestRuntimeImages.resolver());
-            // L'apiserver date les objets de leur création : deux heures plus tard, ils ont passé l'âge minimal du ménage.
+            // The apiserver dates objects from their creation: two hours later, they are past the cleanup's minimum age.
             scheduler.orphanClock = java.time.Clock.offset(java.time.Clock.systemUTC(), Duration.ofHours(2));
             scheduler.apiserverClock = c -> Optional.of(scheduler.orphanClock.instant());
 
             scheduler.cleanTarget(TemplateModels.tenant()).block(Duration.ofSeconds(30));
 
-            assertThat(names(client)).as("objets restants du namespace partagé").containsExactlyInAnyOrder(
-                    "configmap/x-run-vivant", "job/x-run-vivant", "pod/x-run-vivant",
-                    "configmap/y-en-cours", "job/y-en-cours", "pod/y-en-cours",
+            assertThat(names(client)).as("remaining objects of the shared namespace").containsExactlyInAnyOrder(
+                    "configmap/x-run-alive", "job/x-run-alive", "pod/x-run-alive",
+                    "configmap/y-running", "job/y-running", "pod/y-running",
                     "configmap/y-collision", "job/y-collision", "pod/y-collision",
-                    "configmap/sans-locataire", "job/sans-locataire", "pod/sans-locataire");
-            // Le dépôt n'est interrogé que pour les jobs de X, jamais pour ceux d'un autre locataire.
+                    "configmap/without-tenant", "job/without-tenant", "pod/without-tenant");
+            // The repository is only queried for X's jobs, never for another tenant's.
             Mockito.verify(this.jobs, Mockito.never()).findJobByJobId(any(), Mockito.eq("job-y"));
-            Mockito.verify(this.jobs, Mockito.never()).findJobByJobId(any(), Mockito.eq("job-anonyme"));
+            Mockito.verify(this.jobs, Mockito.never()).findJobByJobId(any(), Mockito.eq("job-anonymous"));
         } finally {
             server.destroy();
         }
     }
 
     @Test
-    @DisplayName("un type non supprimé (apiserver qui répond en erreur) : le job part, les objets laissés sont nommés au journal")
+    @DisplayName("a type not deleted (apiserver answering with an error): the job goes, the objects left behind are named in the log")
     void aFailedKindIsNamedAndDoesNotBlockTheDeletion() {
         infrastructure("a");
-        infrastructure("en-erreur");
-        this.failing.add("ns-en-erreur");
+        infrastructure("in-error");
+        this.failing.add("ns-in-error");
         KubernetesJobSchedulerAdapter scheduler = scheduler(Duration.ZERO);
         ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(KubernetesJobSchedulerAdapter.class);
-        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> lignes = new ch.qos.logback.core.read.ListAppender<>();
-        lignes.start();
-        logger.addAppender(lignes);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> lines = new ch.qos.logback.core.read.ListAppender<>();
+        lines.start();
+        logger.addAppender(lines);
         try {
             Job job = job();
-            scheduler.cleanForJob(TemplateModels.tenant(), job, List.of(run("a", null), run("en-erreur", null)))
+            scheduler.cleanForJob(TemplateModels.tenant(), job, List.of(run("a", null), run("in-error", null)))
                     .block(Duration.ofSeconds(10));
             assertThat(cleanedOn("a")).isEqualTo(1);
-            assertThat(lignes.list).map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
-                    .anySatisfy(m -> assertThat(m).contains("Job " + job.getId(), "objets Kubernetes LAISSÉS", "en-erreur",
-                            "namespace ns-en-erreur", "job_id=" + job.getId(), "ménage incomplet", "clean-tenant"));
+            assertThat(lines.list).map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                    .anySatisfy(m -> assertThat(m).contains("Job " + job.getId(), "Kubernetes objects LEFT", "in-error",
+                            "namespace ns-in-error", "job_id=" + job.getId(), "incomplete cleanup", "clean-tenant"));
         } finally {
-            logger.detachAppender(lignes);
+            logger.detachAppender(lines);
         }
     }
 
     private static graal.systems.system.Project project() {
         graal.systems.system.Project project = new graal.systems.system.Project();
-        project.setId("p-supprime");
-        project.setName("projet supprimé");
+        project.setId("p-deleted");
+        project.setName("project deleted");
         return project;
     }
 
     /**
-     * 2026-11-25 : {@code DELETE /projects/{id}} visitait TOUTES les cibles du locataire, sans borne — plus de 900 s sur la
-     * pile locale (infrastructures au jeton expiré). Comme un job depuis #926 : les cibles des runs du projet, en
-     * parallèle, chacune bornée ; une cible muette est nommée au journal et le projet part quand même.
+     * 2026-11-25: {@code DELETE /projects/{id}} visited ALL the tenant's targets, with no bound — more than 900 s on
+     * the local stack (infrastructures with an expired token). Like a job since #926: the targets of the project's
+     * runs, in parallel, each bounded; a silent target is named in the log and the project goes anyway.
      */
     @Test
-    @DisplayName("DELETE d'un projet : cibles de ses runs seulement, en parallèle, une cible muette bornée et nommée au journal ; labels tenant_id + project_id")
+    @DisplayName("DELETE of a project: targets of its runs only, in parallel, a silent target bounded and named in the log; labels tenant_id + project_id")
     void aProjectCleanupIsBoundedAndOnlyVisitsTheTargetsOfItsRuns() {
         infrastructure("a");
-        infrastructure("muette");
-        infrastructure("muette-2");
-        infrastructure("sans-run");
+        infrastructure("mute");
+        infrastructure("mute-2");
+        infrastructure("without-run");
         device("d1");
-        this.hanging.add("ns-muette");
-        this.hanging.add("ns-muette-2");
+        this.hanging.add("ns-mute");
+        this.hanging.add("ns-mute-2");
         KubernetesJobSchedulerAdapter scheduler = scheduler(Duration.ZERO);
         scheduler.jobCleanupTimeout = Duration.ofSeconds(1);
         ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(KubernetesJobSchedulerAdapter.class);
-        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> lignes = new ch.qos.logback.core.read.ListAppender<>();
-        lignes.start();
-        logger.addAppender(lignes);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> lines = new ch.qos.logback.core.read.ListAppender<>();
+        lines.start();
+        logger.addAppender(lines);
         try {
             long t0 = System.nanoTime();
             scheduler.cleanForProject(TemplateModels.tenant(), project(),
-                    List.of(run("a", null), run("muette", null), run("muette-2", null), run("a", null))).block(Duration.ofSeconds(10));
+                    List.of(run("a", null), run("mute", null), run("mute-2", null), run("a", null))).block(Duration.ofSeconds(10));
             long ms = (System.nanoTime() - t0) / 1_000_000;
 
             assertThat(cleanedOn("a")).isEqualTo(1);
-            assertThat(cleanedOn("sans-run")).as("aucun run du projet sur cette infrastructure").isZero();
-            assertThat(cleanedOn("d1")).as("aucun run du projet sur ce device").isZero();
-            assertThat(ms).as("deux cibles muettes coûtent UNE borne (ms)").isBetween(950L, 1_900L);
+            assertThat(cleanedOn("without-run")).as("no run of the project on this infrastructure").isZero();
+            assertThat(cleanedOn("d1")).as("no run of the project on this device").isZero();
+            assertThat(ms).as("two silent targets cost ONE bound (ms)").isBetween(950L, 1_900L);
             Mockito.verify(this.utils, Mockito.times(3)).deleteResourcesWithLabelsOrFail(any(), anyString(), Mockito.eq(Map.of(
-                    KubernetesUtils.TENANT_ID, TemplateModels.tenant().getId(), KubernetesUtils.PROJECT_ID, "p-supprime")));
+                    KubernetesUtils.TENANT_ID, TemplateModels.tenant().getId(), KubernetesUtils.PROJECT_ID, "p-deleted")));
             Mockito.verify(this.utils, Mockito.never()).deleteAllResourcesWithLabels(any(), anyString(), any());
-            assertThat(lignes.list).filteredOn(e -> e.getLevel() == ch.qos.logback.classic.Level.WARN)
+            assertThat(lines.list).filteredOn(e -> e.getLevel() == ch.qos.logback.classic.Level.WARN)
                     .map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
-                    .anySatisfy(m -> assertThat(m).contains("Projet p-supprime", "objets Kubernetes LAISSÉS", "muette", "namespace ns-muette",
-                            "tenant_id=energie-demo, project_id=p-supprime", "pas de réponse en 1 s", "clean-tenant"))
-                    .anySatisfy(m -> assertThat(m).contains("Projet p-supprime", "muette-2"));
+                    .anySatisfy(m -> assertThat(m).contains("Project p-deleted", "Kubernetes objects LEFT", "mute", "namespace ns-mute",
+                            "tenant_id=energie-demo, project_id=p-deleted", "no response within 1 s", "clean-tenant"))
+                    .anySatisfy(m -> assertThat(m).contains("Project p-deleted", "mute-2"));
         } finally {
-            logger.detachAppender(lignes);
+            logger.detachAppender(lines);
         }
     }
 
     @Test
-    @DisplayName("DELETE d'un projet sans run : aucune cible visitée ; un run jamais placé : toutes les cibles, bornées")
+    @DisplayName("DELETE of a project without a run: no target visited; a run never placed: all targets, bounded")
     void aProjectWithoutRunsTouchesNoTargetAndAnUnplacedRunSweepsThemAll() {
         infrastructure("a");
         device("d1");
@@ -587,12 +592,12 @@ class CleanForJobTest {
     }
 
     /**
-     * Le ménage d'un projet sur un namespace PARTAGÉ (infrastructure globale), contre un apiserver simulé (CRUD) et le VRAI
-     * {@link KubernetesUtils} : seuls les objets du locataire ET du projet partent ; ceux d'un autre locataire au même
-     * {@code project_id}, d'un autre projet du locataire et sans {@code tenant_id} restent.
+     * The cleanup of a project on a SHARED namespace (global infrastructure), against a simulated apiserver (CRUD)
+     * and the REAL {@link KubernetesUtils}: only the objects of the tenant AND of the project go; those of another
+     * tenant with the same {@code project_id}, of another project of the tenant and without {@code tenant_id} stay.
      */
     @Test
-    @DisplayName("DELETE d'un projet sur un namespace partagé : les objets d'un AUTRE locataire (même project_id) et d'un autre projet restent")
+    @DisplayName("DELETE of a project on a shared namespace: the objects of ANOTHER tenant (same project_id) and of another project stay")
     void aProjectCleanupNeverTouchesAnotherTenantsObjects() {
         io.fabric8.kubernetes.client.server.mock.KubernetesMockServer server = new io.fabric8.kubernetes.client.server.mock.KubernetesMockServer(
                 new io.fabric8.mockwebserver.Context(), new io.fabric8.mockwebserver.MockWebServer(), new java.util.HashMap<>(),
@@ -605,15 +610,15 @@ class CleanForJobTest {
             String j = KubernetesUtils.JOB_ID;
             String r = KubernetesUtils.RUN_ID;
             for (String kind : List.of("configmap", "job", "pod")) {
-                object(client, kind, "x-projet-supprime", Map.of(t, x, p, "p-supprime", j, "job-1", r, "r-1"));
-                object(client, kind, "x-autre-projet", Map.of(t, x, p, "p-autre", j, "job-2", r, "r-2"));
-                object(client, kind, "y-meme-project-id", Map.of(t, "locataire-y", p, "p-supprime", j, "job-y", r, "r-y"));
-                object(client, kind, "sans-locataire", Map.of(p, "p-supprime", j, "job-z", r, "r-z"));
+                object(client, kind, "x-project-deleted", Map.of(t, x, p, "p-deleted", j, "job-1", r, "r-1"));
+                object(client, kind, "x-other-project", Map.of(t, x, p, "p-other", j, "job-2", r, "r-2"));
+                object(client, kind, "y-meme-project-id", Map.of(t, "tenant-y", p, "p-deleted", j, "job-y", r, "r-y"));
+                object(client, kind, "without-tenant", Map.of(p, "p-deleted", j, "job-z", r, "r-z"));
             }
             Infrastructure global = new Infrastructure();
-            global.setId("globale");
-            global.setName("infrastructure globale");
-            KubernetesTarget target = target("globale");
+            global.setId("global");
+            global.setName("infrastructure global");
+            KubernetesTarget target = target("global");
             target.setNamespace(SHARED);
             global.setTarget(target);
             InfrastructureManagerInputPort infrastructures = Mockito.mock(InfrastructureManagerInputPort.class);
@@ -646,23 +651,26 @@ class CleanForJobTest {
                     namespaces, Mockito.mock(SharedPublicUrlsUtils.class), Mockito.mock(NetworkUtils.class), new ObjectMapper());
             scheduler.setRuntimeImageResolver(TestRuntimeImages.resolver());
 
-            scheduler.cleanForProject(TemplateModels.tenant(), project(), List.of(run("globale", null))).block(Duration.ofSeconds(30));
+            scheduler.cleanForProject(TemplateModels.tenant(), project(), List.of(run("global", null))).block(Duration.ofSeconds(30));
 
-            assertThat(names(client)).as("objets restants du namespace partagé").containsExactlyInAnyOrder(
-                    "configmap/x-autre-projet", "job/x-autre-projet", "pod/x-autre-projet",
+            assertThat(names(client)).as("remaining objects of the shared namespace").containsExactlyInAnyOrder(
+                    "configmap/x-other-project", "job/x-other-project", "pod/x-other-project",
                     "configmap/y-meme-project-id", "job/y-meme-project-id", "pod/y-meme-project-id",
-                    "configmap/sans-locataire", "job/sans-locataire", "pod/sans-locataire");
+                    "configmap/without-tenant", "job/without-tenant", "pod/without-tenant");
         } finally {
             server.destroy();
         }
     }
 
-    /** L'adaptateur contre l'apiserver simulé {@code client} : une infrastructure globale (namespace partagé), sans device. */
+    /**
+     * The adapter against the simulated apiserver {@code client}: a global infrastructure (shared namespace),
+     * without a device.
+     */
     private KubernetesJobSchedulerAdapter crudScheduler(KubernetesClient client) {
         Infrastructure global = new Infrastructure();
-        global.setId("globale");
-        global.setName("infrastructure globale");
-        KubernetesTarget target = target("globale");
+        global.setId("global");
+        global.setName("infrastructure global");
+        KubernetesTarget target = target("global");
         target.setNamespace(SHARED);
         global.setTarget(target);
         InfrastructureManagerInputPort infrastructures = Mockito.mock(InfrastructureManagerInputPort.class);
@@ -694,7 +702,7 @@ class CleanForJobTest {
                 infrastructures, deviceManager, Mockito.mock(IdentityRepositoryAdapter.class), Mockito.mock(InstanceTypeManagerInputPort.class),
                 namespaces, Mockito.mock(SharedPublicUrlsUtils.class), Mockito.mock(NetworkUtils.class), new ObjectMapper());
         scheduler.setRuntimeImageResolver(TestRuntimeImages.resolver());
-        // Revue K2/K4 (mineur 2) : l'heure de l'apiserver simulé suit l'horloge du ménage, sauf test du décalage.
+        // K2/K4 review (minor 2): the simulated apiserver's time follows the cleanup clock, except in the skew test.
         scheduler.apiserverClock = c -> Optional.of(scheduler.orphanClock.instant());
         return scheduler;
     }
@@ -708,15 +716,15 @@ class CleanForJobTest {
     }
 
     /**
-     * Revue sécurité de K4 (2026-11-25, MAJEUR) : la ligne d'un run est écrite dans la MÊME transaction que la création de
-     * ses objets, et n'est visible qu'au commit. Un passage du ménage dans cette fenêtre voyait le run « inconnu » et
-     * supprimait le Job, les ConfigMaps et les pods d'un run qui démarre. Les objets plus jeunes que
-     * {@code graal.system.orphan-sweep.min-age} (PT1H, plancher 15 min) sont désormais ignorés — par {@code clean-tenant}
-     * comme par le balayage périodique. L'apiserver simulé date chaque objet de sa création, comme un vrai : l'âge se
-     * règle par l'horloge du ménage.
+     * Security review of K4 (2026-11-25, MAJOR): a run's row is written in the SAME transaction as the creation of
+     * its objects, and is only visible at commit. A cleanup pass within that window saw the run as "unknown" and
+     * deleted the Job, the ConfigMaps and the pods of a run that was starting. Objects younger than
+     * {@code graal.system.orphan-sweep.min-age} (PT1H, floor 15 min) are now ignored — by {@code clean-tenant}
+     * as by the periodic sweep. The simulated apiserver dates each object from its creation, like a real one: the age
+     * is set by the cleanup clock.
      */
     @Test
-    @DisplayName("ménage : un objet RÉCENT dont le run (ou le job) n'est pas encore validé reste ; ancien et toujours inconnu, il part ; plancher de 15 min")
+    @DisplayName("cleanup: a RECENT object whose run (or job) is not yet committed stays; old and still unknown, it goes; floor of 15 min")
     void recentObjectsOfARunNotYetCommittedAreNeverDeleted() {
         io.fabric8.kubernetes.client.server.mock.KubernetesMockServer server = crudServer();
         try (KubernetesClient client = server.createClient()) {
@@ -726,10 +734,10 @@ class CleanForJobTest {
             String j = KubernetesUtils.JOB_ID;
             String r = KubernetesUtils.RUN_ID;
             for (String kind : List.of("configmap", "job", "pod")) {
-                // Le run qui démarre : objets créés à l'instant, ligne pas encore validée (job connu, run inconnu).
-                object(client, kind, "run-qui-demarre", Map.of(t, x, p, "p-x", j, "job-x", r, "run-neuf"));
-                // Un job créé dans la même transaction que son premier run : inconnu en base lui aussi.
-                object(client, kind, "job-qui-demarre", Map.of(t, x, p, "p-x", j, "job-neuf", r, "run-du-job-neuf"));
+                // The run that is starting: objects created just now, row not yet committed (known job, unknown run).
+                object(client, kind, "run-starting", Map.of(t, x, p, "p-x", j, "job-x", r, "run-new"));
+                // A job created in the same transaction as its first run: unknown in the database too.
+                object(client, kind, "job-starting", Map.of(t, x, p, "p-x", j, "job-new", r, "run-of-the-new-job"));
             }
             Job known = new Job();
             known.setId("job-x");
@@ -738,43 +746,43 @@ class CleanForJobTest {
             when(this.jobs.findJobByJobId(any(), Mockito.eq("job-x"))).thenReturn(Mono.just(known));
             when(this.jobs.findRunsByJobId(any(), Mockito.eq("job-x"))).thenReturn(Flux.empty());
             KubernetesJobSchedulerAdapter scheduler = crudScheduler(client);
-            List<String> all = List.of("configmap/run-qui-demarre", "job/run-qui-demarre", "pod/run-qui-demarre",
-                    "configmap/job-qui-demarre", "job/job-qui-demarre", "pod/job-qui-demarre");
+            List<String> all = List.of("configmap/run-starting", "job/run-starting", "pod/run-starting",
+                    "configmap/job-starting", "job/job-starting", "pod/job-starting");
 
-            // À l'instant (défaut PT1H) : rien ne part, le dépôt n'est même pas interrogé.
+            // Just now (default PT1H): nothing goes, the repository is not even queried.
             scheduler.cleanTarget(TemplateModels.tenant()).block(Duration.ofSeconds(30));
-            assertThat(names(client)).as("objets de moins d'une heure").containsExactlyInAnyOrderElementsOf(all);
+            assertThat(names(client)).as("objects less than one hour old").containsExactlyInAnyOrderElementsOf(all);
             Mockito.verify(this.jobs, Mockito.never()).findJobByJobId(any(), anyString());
 
-            // Réglage trop bas (PT1S) : relevé au plancher de 15 min ; des objets de 5 min restent.
+            // Setting too low (PT1S): raised to the 15 min floor; 5 min old objects stay.
             scheduler.orphanMinAge = Duration.ofSeconds(1);
             assertThat(scheduler.effectiveOrphanMinAge()).isEqualTo(Duration.ofMinutes(15));
             scheduler.orphanClock = java.time.Clock.offset(java.time.Clock.systemUTC(), Duration.ofMinutes(5));
             scheduler.cleanTarget(TemplateModels.tenant()).block(Duration.ofSeconds(30));
-            assertThat(names(client)).as("objets de 5 min, plancher de 15 min").containsExactlyInAnyOrderElementsOf(all);
+            assertThat(names(client)).as("5-minute objects, 15-minute floor").containsExactlyInAnyOrderElementsOf(all);
 
-            // Deux heures plus tard, run et job toujours inconnus : de vrais orphelins, ils partent.
+            // Two hours later, run and job still unknown: real orphans, they go.
             scheduler.orphanClock = java.time.Clock.offset(java.time.Clock.systemUTC(), Duration.ofHours(2));
             scheduler.cleanTarget(TemplateModels.tenant()).block(Duration.ofSeconds(30));
-            assertThat(names(client)).as("orphelins de deux heures").isEmpty();
+            assertThat(names(client)).as("two-hour orphans").isEmpty();
         } finally {
             server.destroy();
         }
     }
 
     /**
-     * Le second garde du balayage PÉRIODIQUE (revue sécurité de K4) : un candidat n'est supprimé que si la mémoire du
-     * leader l'a déjà vu inconnu au passage précédent. {@code confirmed} faux : rien ne part, la clé est soumise.
+     * The second guard of the PERIODIC sweep (security review of K4): a candidate is only deleted if the leader's
+     * memory already saw it unknown at the previous pass. {@code confirmed} false: nothing goes, the key is submitted.
      */
     @Test
-    @DisplayName("ménage : un orphelin ancien que la mémoire du leader ne confirme pas reste ; confirmé au passage suivant, il part")
+    @DisplayName("cleanup: an old orphan that the leader's memory does not confirm stays; confirmed on the next pass, it goes")
     void anUnconfirmedCandidateStays() {
         io.fabric8.kubernetes.client.server.mock.KubernetesMockServer server = crudServer();
         try (KubernetesClient client = server.createClient()) {
             String x = TemplateModels.tenant().getId();
             for (String kind : List.of("configmap", "job", "pod")) {
-                object(client, kind, "run-orphelin", Map.of(KubernetesUtils.TENANT_ID, x, KubernetesUtils.PROJECT_ID, "p-x",
-                        KubernetesUtils.JOB_ID, "job-x", KubernetesUtils.RUN_ID, "run-orphelin"));
+                object(client, kind, "run-orphan", Map.of(KubernetesUtils.TENANT_ID, x, KubernetesUtils.PROJECT_ID, "p-x",
+                        KubernetesUtils.JOB_ID, "job-x", KubernetesUtils.RUN_ID, "run-orphan"));
             }
             Job known = new Job();
             known.setId("job-x");
@@ -787,7 +795,7 @@ class CleanForJobTest {
 
             scheduler.cleanTarget(TemplateModels.tenant(), key -> submitted.add(key) && false).block(Duration.ofSeconds(30));
             assertThat(names(client)).hasSize(3);
-            assertThat(submitted).containsExactly(x + "/" + SHARED + "/job-x/run-orphelin");
+            assertThat(submitted).containsExactly(x + "/" + SHARED + "/job-x/run-orphan");
 
             scheduler.cleanTarget(TemplateModels.tenant(), submitted::contains).block(Duration.ofSeconds(30));
             assertThat(names(client)).isEmpty();
@@ -797,19 +805,19 @@ class CleanForJobTest {
     }
 
     /**
-     * Revue sécurité de K2/K4 (2026-11-25, mineur 2) : l'âge d'un objet se mesure aussi à l'horloge de l'APISERVER qui a
-     * posé sa {@code creationTimestamp}. Un apiserver de device en retard de deux heures sur graal-api faisait passer
-     * les objets d'un run qui démarre pour des orphelins de deux heures.
+     * Security review of K2/K4 (2026-11-25, minor 2): an object's age is also measured by the clock of the APISERVER
+     * that set its {@code creationTimestamp}. A device apiserver two hours behind graal-api made
+     * the objects of a starting run pass for two-hour-old orphans.
      */
     @Test
-    @DisplayName("ménage : apiserver en retard de 2 h sur graal-api → les objets d'un run qui démarre restent ; heure de l'apiserver illisible → cible sautée")
+    @DisplayName("cleanup: apiserver 2 h behind graal-api → the objects of a starting run stay; unreadable apiserver time → target skipped")
     void anApiserverBehindGraalApiNeverMakesARunningRunAnOrphan() {
         io.fabric8.kubernetes.client.server.mock.KubernetesMockServer server = crudServer();
         try (KubernetesClient client = server.createClient()) {
             String x = TemplateModels.tenant().getId();
             for (String kind : List.of("configmap", "job", "pod")) {
-                object(client, kind, "run-qui-demarre", Map.of(KubernetesUtils.TENANT_ID, x, KubernetesUtils.PROJECT_ID, "p-x",
-                        KubernetesUtils.JOB_ID, "job-x", KubernetesUtils.RUN_ID, "run-neuf"));
+                object(client, kind, "run-starting", Map.of(KubernetesUtils.TENANT_ID, x, KubernetesUtils.PROJECT_ID, "p-x",
+                        KubernetesUtils.JOB_ID, "job-x", KubernetesUtils.RUN_ID, "run-new"));
             }
             Job known = new Job();
             known.setId("job-x");
@@ -817,27 +825,27 @@ class CleanForJobTest {
             when(this.jobs.findJobByJobId(any(), Mockito.eq("job-x"))).thenReturn(Mono.just(known));
             when(this.jobs.findRunsByJobId(any(), Mockito.eq("job-x"))).thenReturn(Flux.empty());
             KubernetesJobSchedulerAdapter scheduler = crudScheduler(client);
-            // graal-api a deux heures d'avance sur l'apiserver (l'apiserver simulé date les objets à l'heure réelle).
+            // graal-api is two hours ahead of the apiserver (the simulated apiserver dates objects with the real time).
             scheduler.orphanClock = java.time.Clock.offset(java.time.Clock.systemUTC(), Duration.ofHours(2));
             scheduler.apiserverClock = c -> Optional.of(java.time.Instant.now());
 
             scheduler.cleanTarget(TemplateModels.tenant()).block(Duration.ofSeconds(30));
-            assertThat(names(client)).as("objets d'un run en création, apiserver en retard").hasSize(3);
+            assertThat(names(client)).as("objects of a run being created, apiserver behind").hasSize(3);
             Mockito.verify(this.jobs, Mockito.never()).findJobByJobId(any(), anyString());
 
-            // Heure de l'apiserver illisible : la cible est sautée, rien ne part, même vieux pour graal-api.
+            // Apiserver time unreadable: the target is skipped, nothing goes, even old for graal-api.
             scheduler.apiserverClock = c -> Optional.empty();
             scheduler.cleanTarget(TemplateModels.tenant()).block(Duration.ofSeconds(30));
             assertThat(names(client)).hasSize(3);
 
-            // Les deux horloges d'accord, deux heures plus tard : vrais orphelins, ils partent.
+            // Both clocks agree, two hours later: real orphans, they go.
             scheduler.apiserverClock = c -> Optional.of(scheduler.orphanClock.instant());
             scheduler.cleanTarget(TemplateModels.tenant()).block(Duration.ofSeconds(30));
             assertThat(names(client)).isEmpty();
         } finally {
             server.destroy();
         }
-        // L'instant retenu : le plus ancien des deux ; sans heure de l'apiserver, refus.
+        // The instant retained: the earlier of the two; without the apiserver's time, refusal.
         java.time.Instant t = java.time.Instant.parse("2026-11-25T12:00:00Z");
         assertThat(KubernetesJobSchedulerAdapter.orphanNow(t, Optional.of(t.minus(Duration.ofHours(2))), Duration.ofHours(1), "t"))
                 .isEqualTo(t.minus(Duration.ofHours(2)));
@@ -847,11 +855,11 @@ class CleanForJobTest {
     }
 
     @Test
-    @DisplayName("heure de l'apiserver : l'en-tête Date de GET /version (même sur un refus) ; apiserver injoignable → vide")
+    @DisplayName("apiserver time: the Date header of GET /version (even on a refusal); apiserver unreachable → empty")
     void apiserverTimeIsTheDateHeaderOfItsVersionResponse() throws Exception {
         com.sun.net.httpserver.HttpServer http = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
         java.util.concurrent.atomic.AtomicReference<String> path = new java.util.concurrent.atomic.AtomicReference<>();
-        // Le serveur HTTP du JDK pose lui-même l'en-tête Date (son heure) sur toute réponse, un refus compris.
+        // The JDK HTTP server sets the Date header itself (its time) on every response, refusals included.
         http.createContext("/", exchange -> {
             path.set(exchange.getRequestURI().getPath());
             exchange.sendResponseHeaders(403, -1);
@@ -878,11 +886,11 @@ class CleanForJobTest {
     }
 
     @Test
-    @DisplayName("ménage : un objet d'âge inconnu (creationTimestamp absent ou illisible) est tenu pour récent")
+    @DisplayName("cleanup: an object of unknown age (creationTimestamp absent or unreadable) is held to be recent")
     void anObjectOfUnknownAgeIsTreatedAsRecent() {
-        io.fabric8.kubernetes.api.model.ConfigMap sans = new io.fabric8.kubernetes.api.model.ConfigMapBuilder()
+        io.fabric8.kubernetes.api.model.ConfigMap without = new io.fabric8.kubernetes.api.model.ConfigMapBuilder()
                 .withNewMetadata().withName("a").endMetadata().build();
-        io.fabric8.kubernetes.api.model.ConfigMap illisible = new io.fabric8.kubernetes.api.model.ConfigMapBuilder()
+        io.fabric8.kubernetes.api.model.ConfigMap unreadable = new io.fabric8.kubernetes.api.model.ConfigMapBuilder()
                 .withNewMetadata().withName("b").withCreationTimestamp("hier").endMetadata().build();
         io.fabric8.kubernetes.api.model.ConfigMap date = new io.fabric8.kubernetes.api.model.ConfigMapBuilder()
                 .withNewMetadata().withName("c").withCreationTimestamp("2026-11-25T08:00:00Z").endMetadata().build();
@@ -890,13 +898,13 @@ class CleanForJobTest {
         assertThat(new KubernetesUtils.RunObject("ns", "j", "r", null).youngerThan(Duration.ofHours(1), now)).isTrue();
         assertThat(new KubernetesUtils.RunObject("ns", "j", "r", java.time.Instant.parse("2026-11-25T11:30:00Z")).youngerThan(Duration.ofHours(1), now)).isTrue();
         assertThat(new KubernetesUtils.RunObject("ns", "j", "r", java.time.Instant.parse("2026-11-25T10:30:00Z")).youngerThan(Duration.ofHours(1), now)).isFalse();
-        assertThat(KubernetesUtils.creationTimestamp(sans)).isNull();
-        assertThat(KubernetesUtils.creationTimestamp(illisible)).isNull();
+        assertThat(KubernetesUtils.creationTimestamp(without)).isNull();
+        assertThat(KubernetesUtils.creationTimestamp(unreadable)).isNull();
         assertThat(KubernetesUtils.creationTimestamp(date)).isEqualTo(java.time.Instant.parse("2026-11-25T08:00:00Z"));
     }
 
     @Test
-    @DisplayName("ménage : un device dont l'apiserver n'est plus permis (politique ADR 0027 rejouée) n'est pas joint — clean-tenant et DELETE d'un job")
+    @DisplayName("cleanup: a device whose apiserver is no longer allowed (ADR 0027 policy replayed) is not contacted — clean-tenant and DELETE of a job")
     void aDeviceWhoseApiserverIsNoLongerAllowedIsNotContacted() {
         device("permis");
         device("refuse");
@@ -914,9 +922,9 @@ class CleanForJobTest {
 
         scheduler.cleanForJob(TemplateModels.tenant(), job(), List.of(run(null, "permis"), run(null, "refuse"))).block(Duration.ofSeconds(10));
         assertThat(cleanedOn("permis")).isEqualTo(1);
-        assertThat(cleanedOn("refuse")).as("device refusé : jamais joint").isZero();
+        assertThat(cleanedOn("refuse")).as("refused device: never contacted").isZero();
 
-        // Sans politique (contexte mal monté) : aucun device n'est joint.
+        // Without a policy (context badly assembled): no device is reached.
         scheduler.setDeviceApiserverPolicy(null);
         scheduler.cleanForJob(TemplateModels.tenant(), job(), List.of(run(null, "permis"))).block(Duration.ofSeconds(10));
         assertThat(cleanedOn("permis")).isEqualTo(1);

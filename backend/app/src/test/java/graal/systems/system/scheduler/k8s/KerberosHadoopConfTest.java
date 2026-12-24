@@ -27,10 +27,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Banc K0 (ADR 0114, 2026-11-08) : un job {@code spark} kerbérisé restait en authentification simple — l'UGI de Hadoop lit
- * {@code hadoop.security.authentication} dans le {@code core-site.xml} de {@code HADOOP_CONF_DIR} avant la conf
- * {@code spark.hadoop.*}. Le run qui porte un ticket reçoit donc un {@code core-site.xml} qui la fixe à {@code kerberos},
- * en complétant celui de l'image sans le remplacer. Le script rendu est exécuté par bash.
+ * K0 test bench (ADR 0114, 2026-11-08): a kerberized {@code spark} job stayed in simple authentication — Hadoop's UGI reads
+ * {@code hadoop.security.authentication} from the {@code core-site.xml} of {@code HADOOP_CONF_DIR} before the
+ * {@code spark.hadoop.*} conf. A run carrying a ticket therefore gets a {@code core-site.xml} that sets it to
+ * {@code kerberos}, completing the image's one without replacing it. The rendered script is executed by bash.
  */
 class KerberosHadoopConfTest {
 
@@ -46,8 +46,8 @@ class KerberosHadoopConfTest {
     private static final Path BASH = Path.of("/bin/bash");
 
     /**
-     * Le script rendu, joué par bash dans un environnement VIDÉ (comme ShellInjectionTemplatesTest) : en CI, un
-     * environnement hérité faisait attendre le script jusqu'au délai. Entrée sur /dev/null, sortie dans un fichier.
+     * The rendered script, run by bash in an EMPTIED environment (as in ShellInjectionTemplatesTest): in CI, an
+     * inherited environment made the script wait until the timeout. Input on /dev/null, output to a file.
      */
     private String run(String script, Path tmp, Path hadoopConf) throws Exception {
         assumeTrue(Files.isExecutable(BASH), "bash absent");
@@ -70,13 +70,13 @@ class KerberosHadoopConfTest {
             p.destroyForcibly();
         }
         String text = Files.exists(out) ? Files.readString(out, StandardCharsets.UTF_8) : "";
-        assertThat(done).as("le script se termine ; sortie : " + text).isTrue();
+        assertThat(done).as("the script terminates; output: " + text).isTrue();
         assertThat(p.exitValue()).as(text).isZero();
         return text;
     }
 
     @Test
-    @DisplayName("spark.run.sh : avec un ticket, le core-site.xml du run fixe kerberos ; sans, rien ne change")
+    @DisplayName("spark.run.sh: with a ticket, the run's core-site.xml sets kerberos; without, nothing changes")
     void sparkRunCarriesTheCoreSiteOnlyWithAKerberosTicket() {
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("spark")));
         String with = this.renderer.renderFromTemplateAsString("spark.run.sh.ftl", kerberos(root));
@@ -87,7 +87,7 @@ class KerberosHadoopConfTest {
     }
 
     @Test
-    @DisplayName("sans core-site.xml dans l'image : il est écrit, en kerberos")
+    @DisplayName("without a core-site.xml in the image: it is written, in kerberos")
     void aCoreSiteIsWritten(@TempDir Path tmp) throws Exception {
         String script = this.renderer.renderFromTemplateAsString("kerberos.hadoop.sh.ftl", kerberos(Map.of()));
         String out = run(script, tmp, tmp.resolve("absent"));
@@ -96,7 +96,7 @@ class KerberosHadoopConfTest {
     }
 
     @Test
-    @DisplayName("le core-site.xml de l'image est complété, ses propriétés gardées, l'original intact")
+    @DisplayName("the image's core-site.xml is completed, its properties kept, the original intact")
     void theImageCoreSiteIsCompleted(@TempDir Path tmp) throws Exception {
         Path image = Files.createDirectories(tmp.resolve("image-conf"));
         String original = "<?xml version=\"1.0\"?>\n<configuration>\n  <property><name>fs.defaultFS</name><value>hdfs://nn:8020</value></property>\n</configuration>\n";
@@ -121,20 +121,20 @@ class KerberosHadoopConfTest {
     }
 
     @Test
-    @DisplayName("K1 : le principal du namenode est ajouté au core-site.xml, une seule fois, sauf si l'image le fixe")
+    @DisplayName("K1: the namenode principal is added to core-site.xml, only once, unless the image sets it")
     void theNamenodePrincipalIsAdded(@TempDir Path tmp) throws Exception {
         String script = this.renderer.renderFromTemplateAsString("kerberos.hadoop.sh.ftl", kerberosWithNamenode(Map.of()));
         String out = run(script, tmp, tmp.resolve("absent"));
         assertThat(out).contains("<name>hadoop.security.authentication</name><value>kerberos</value>")
                 .contains("<name>dfs.namenode.kerberos.principal</name><value>nn/_HOST@ENERGIE-DEMO.GRAAL</value>");
         assertThat(out.split("dfs.namenode.kerberos.principal<", -1)).hasSize(2);
-        // Le SASL du transfert de blocs et du RPC : le client accepte les trois niveaux, le serveur choisit le sien.
+        // SASL for block transfer and RPC: the client accepts all three levels, the server picks its own.
         assertThat(out).contains("<name>dfs.data.transfer.protection</name><value>privacy,integrity,authentication</value>",
                 "<name>hadoop.rpc.protection</name><value>privacy,integrity,authentication</value>");
-        // Sans connexion hdfs kerbérisée (ticket pour Kafka seulement) : ni principal ni protection.
-        Path sansHdfs = Files.createDirectories(tmp.resolve("sans-hdfs"));
+        // Without a kerberized hdfs connection (ticket for Kafka only): neither principal nor protection.
+        Path withoutHdfs = Files.createDirectories(tmp.resolve("without-hdfs"));
         String kafka = run(this.renderer.renderFromTemplateAsString("kerberos.hadoop.sh.ftl", kerberos(Map.of()))
-                .replace("${TMPDIR:-/tmp}", sansHdfs.toString()), tmp, tmp.resolve("absent"));
+                .replace("${TMPDIR:-/tmp}", withoutHdfs.toString()), tmp, tmp.resolve("absent"));
         assertThat(kafka).doesNotContain("protection").doesNotContain("dfs.namenode.kerberos.principal");
 
         Path image = Files.createDirectories(tmp.resolve("image-conf"));
@@ -144,16 +144,16 @@ class KerberosHadoopConfTest {
                         + "<property><name>dfs.data.transfer.protection</name><value>privacy</value></property></configuration>\n");
         Path second = Files.createDirectories(tmp.resolve("second"));
         String kept = run(script.replace("${TMPDIR:-/tmp}", second.toString()), tmp, image);
-        // <configuration/> vide rouvert : la méthode y est ajoutée ; le principal de l'image (hdfs-site.xml) est gardé.
+        // Empty <configuration/> reopened: the method is added to it; the image's principal (hdfs-site.xml) is kept.
         assertThat(kept).contains("<name>hadoop.security.authentication</name><value>kerberos</value>")
-                .doesNotContain("nn/_HOST@ENERGIE-DEMO.GRAAL").contains("fixe déjà dfs.namenode.kerberos.principal")
-                // la protection du transfert de blocs fixée par l'image est gardée ; celle du RPC, absente, est ajoutée.
+                .doesNotContain("nn/_HOST@ENERGIE-DEMO.GRAAL").contains("already sets dfs.namenode.kerberos.principal")
+                // the block transfer protection set by the image is kept; the RPC one, absent, is added.
                 .doesNotContain("<name>dfs.data.transfer.protection</name><value>privacy,integrity,authentication</value>")
                 .contains("<name>hadoop.rpc.protection</name><value>privacy,integrity,authentication</value>");
     }
 
     @Test
-    @DisplayName("Beam : fs.defaultFS = le premier namenode cité (sinon « No filesystem found for scheme hdfs »), gardé si l'image le fixe ; pas pour les autres moteurs")
+    @DisplayName("Beam: fs.defaultFS = the first cited namenode (otherwise 'No filesystem found for scheme hdfs'), kept if the image sets it; not for the other engines")
     void beamGetsTheDefaultFileSystemOfTheCitedNamenode(@TempDir Path tmp) throws Exception {
         String beam = this.renderer.renderFromTemplateAsString("kerberos.hadoop.sh.ftl", kerberosWithNamenode(Map.of("jobType", "beam")));
         String out = run(beam, tmp, tmp.resolve("absent"));
@@ -161,30 +161,30 @@ class KerberosHadoopConfTest {
                 .contains("<name>hadoop.security.authentication</name><value>kerberos</value>");
         assertThat(out.split("fs.defaultFS<", -1)).hasSize(2);
 
-        // L'image (ou le run) le fixe : gardé, et dit.
+        // The image (or the run) sets it: kept, and said.
         Path image = Files.createDirectories(tmp.resolve("image-conf"));
         Files.writeString(image.resolve("core-site.xml"),
                 "<?xml version=\"1.0\"?>\n<configuration>\n  <property><name>fs.defaultFS</name><value>hdfs://corp-nn:8020</value></property>\n</configuration>\n");
         Path second = Files.createDirectories(tmp.resolve("second"));
         String kept = run(beam.replace("${TMPDIR:-/tmp}", second.toString()), tmp, image);
         assertThat(kept).contains("hdfs://corp-nn:8020").doesNotContain("hdfs://nn.ns.svc.cluster.local:8020")
-                .contains("fixe déjà fs.defaultFS");
+                .contains("already sets fs.defaultFS");
 
-        // Un autre moteur (spark, jvm) : jamais de fs.defaultFS posé par graal.
+        // Another engine (spark, jvm): graal never sets fs.defaultFS.
         for (String type : List.of("spark", "spring-batch")) {
-            String autre = this.renderer.renderFromTemplateAsString("kerberos.hadoop.sh.ftl", kerberosWithNamenode(Map.of("jobType", type)));
-            assertThat(autre).as(type).doesNotContain("fs.defaultFS");
+            String another = this.renderer.renderFromTemplateAsString("kerberos.hadoop.sh.ftl", kerberosWithNamenode(Map.of("jobType", type)));
+            assertThat(another).as(type).doesNotContain("fs.defaultFS");
         }
-        // Beam sans connexion hdfs kerbérisée (ticket pour Kafka seulement) : rien.
+        // Beam without a kerberized hdfs connection (ticket for Kafka only): nothing.
         assertThat(this.renderer.renderFromTemplateAsString("kerberos.hadoop.sh.ftl", kerberos(Map.of("jobType", "beam"))))
                 .doesNotContain("fs.defaultFS");
     }
 
-    /** Chaque moteur de la seconde partie de K1 exécute le script AVANT son lancement, et seulement avec un ticket. */
-    @org.junit.jupiter.params.ParameterizedTest(name = "{0} : core-site.xml kerbérisé avant « {2} »")
+    /** Each engine of K1's second part runs the script BEFORE launching, and only with a ticket. */
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}: kerberized core-site.xml before '{2}'")
     @org.junit.jupiter.params.provider.CsvSource({
             "hive, hive.run.sh.ftl, /opt/spark/bin/spark-sql",
-            "hive-distribue, hive.run.sh.ftl, /opt/spark/bin/spark-sql",
+            "hive-distributed, hive.run.sh.ftl, /opt/spark/bin/spark-sql",
             "apachesqoop, sqoop.run.sh.ftl, spark-submit",
             "compare, compare.run.sh.ftl, /opt/spark/bin/spark-submit",
             "iceberg-migration, iceberg-migration.run.sh.ftl, /opt/spark/bin/spark-submit",
@@ -201,7 +201,7 @@ class KerberosHadoopConfTest {
                 "<name>hadoop.kerberos.kinit.command</name><value>/bin/true</value>");
         int conf = with.lastIndexOf("export HADOOP_CONF_DIR=\"$graal_hadoop_conf\"");
         assertThat(conf).isPositive().isLessThan(with.indexOf(launch));
-        // hadoop jar : APRÈS hadoop.env.sh, qui repose HADOOP_CONF_DIR sur la configuration de l'image ou du run.
+        // hadoop jar: AFTER hadoop.env.sh, which resets HADOOP_CONF_DIR to the image's or the run's configuration.
         if (template.startsWith("hadoop.jar")) {
             assertThat(with.indexOf("export HADOOP_CONF_DIR=/opt/hadoop/etc/hadoop")).isLessThan(conf);
         }
@@ -216,7 +216,7 @@ class KerberosHadoopConfTest {
     }
 
     @Test
-    @DisplayName("K1 : JobManager et TaskManagers du cluster Flink écrivent le core-site.xml et se connectent par le cache")
+    @DisplayName("K1: JobManager and TaskManagers of the Flink cluster write core-site.xml and log in through the cache")
     void flinkClusterMembersUseTheirTicket() {
         Map<String, Object> root = TemplateTypes.withJobType(TemplateModels.prepared(TemplateModels.job(TemplateModels.options("flink-standalone"))));
         root.put("runCredentialsSecret", "key-run-credentials");
@@ -231,38 +231,38 @@ class KerberosHadoopConfTest {
     }
 
     /**
-     * Banc de nuit du 2026-11-28 (ADR 0114, précision du 2026-12-04) : le « TGT Renewer » de l'UGI (Hadoop 3.4.2/3.4.3,
-     * UserGroupInformation.TicketCacheRenewalRunnable) joue {@code <hadoop.kerberos.kinit.command> -R} sur le cache monté
-     * en LECTURE SEULE et journalise un WARN « Exception encountered while running the renewal command » par essai. Avec
-     * le cache du sidecar krb5-renew, la commande est {@code /bin/true} : le fil réussit sans écrire et relit le cache
-     * (reloginFromTicketCache). La commande posée est jouée ici telle que Hadoop la lance (avec {@code -R}).
+     * Night test bench of 2026-11-28 (ADR 0114, clarification of 2026-12-04): the UGI's "TGT Renewer" (Hadoop 3.4.2/3.4.3,
+     * UserGroupInformation.TicketCacheRenewalRunnable) runs {@code <hadoop.kerberos.kinit.command> -R} on the cache mounted
+     * READ-ONLY and logs a WARN "Exception encountered while running the renewal command" on every attempt. With
+     * the krb5-renew sidecar's cache, the command is {@code /bin/true}: the thread succeeds without writing and rereads the
+     * cache (reloginFromTicketCache). The command that is set is run here the way Hadoop launches it (with {@code -R}).
      */
     @Test
-    @DisplayName("cache du sidecar : hadoop.kerberos.kinit.command = /bin/true (une fois), sauf si l'image la fixe ; rien sous jetons de délégation")
+    @DisplayName("sidecar cache: hadoop.kerberos.kinit.command = /bin/true (once), unless the image sets it; nothing under delegation tokens")
     void theUgiRenewerDoesNotRunKinitOnTheReadOnlyCache(@TempDir Path tmp) throws Exception {
         String script = this.renderer.renderFromTemplateAsString("kerberos.hadoop.sh.ftl", kerberosWithNamenode(Map.of()));
         String out = run(script, tmp, tmp.resolve("absent"));
         assertThat(out).contains("<name>hadoop.kerberos.kinit.command</name><value>/bin/true</value>")
                 .contains("<name>hadoop.security.authentication</name><value>kerberos</value>");
         assertThat(out.split("hadoop.kerberos.kinit.command<", -1)).hasSize(2);
-        // La commande telle que l'UGI la lance (Shell.execCommand(kinitCmd, "-R")) : code 0, rien écrit.
+        // The command as the UGI launches it (Shell.execCommand(kinitCmd, "-R")): code 0, nothing written.
         String command = out.replaceAll("(?s).*<name>hadoop.kerberos.kinit.command</name><value>([^<]+)</value>.*", "$1");
-        assumeTrue(Files.isExecutable(Path.of(command)), command + " absent du poste");
+        assumeTrue(Files.isExecutable(Path.of(command)), command + " absent from this machine");
         Process renew = new ProcessBuilder(command, "-R").redirectErrorStream(true).start();
         assertThat(renew.waitFor(10, TimeUnit.SECONDS)).isTrue();
         assertThat(renew.exitValue()).isZero();
         assertThat(renew.getInputStream().readAllBytes()).isEmpty();
 
-        // L'image (ou le run) la fixe : gardée, et dit.
+        // The image (or the run) sets it: kept, and said.
         Path image = Files.createDirectories(tmp.resolve("image-conf"));
         Files.writeString(image.resolve("core-site.xml"),
                 "<configuration><property><name>hadoop.kerberos.kinit.command</name><value>/usr/bin/kinit</value></property></configuration>\n");
         Path second = Files.createDirectories(tmp.resolve("second"));
         String kept = run(script.replace("${TMPDIR:-/tmp}", second.toString()), tmp, image);
         assertThat(kept).contains("<value>/usr/bin/kinit</value>").doesNotContain("/bin/true")
-                .contains("fixe déjà hadoop.kerberos.kinit.command");
+                .contains("already sets hadoop.kerberos.kinit.command");
 
-        // Jetons de délégation (lot K3b) : ni ticket ni cache, aucun fil de renouvellement à faire taire.
+        // Delegation tokens (lot K3b): no ticket or cache, no renewal thread to silence.
         Map<String, Object> tokens = new HashMap<>();
         tokens.put(KerberosConnections.MODEL, Map.of("principal", "run/p1@ENERGIE-DEMO.GRAAL", "delegationTokens", true,
                 "krb5Conf", KerberosConnections.krb5Conf("ENERGIE-DEMO.GRAAL", List.of("kdc.ns.svc.cluster.local:88"))));
@@ -271,7 +271,7 @@ class KerberosHadoopConfTest {
     }
 
     @Test
-    @DisplayName("un core-site.xml qui fixe déjà la méthode est gardé tel quel")
+    @DisplayName("a core-site.xml that already sets the method is kept as is")
     void anExplicitChoiceIsKept(@TempDir Path tmp) throws Exception {
         Path image = Files.createDirectories(tmp.resolve("image-conf"));
         Files.writeString(image.resolve("core-site.xml"),

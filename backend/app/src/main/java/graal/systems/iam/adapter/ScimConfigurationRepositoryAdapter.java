@@ -14,21 +14,21 @@ import reactor.core.publisher.Mono;
 
 import java.time.Instant;
 
-/** La configuration SCIM des locataires ({@code s_iam.scim_configuration}, ADR 0121). */
+/** The SCIM configuration of tenants ({@code s_iam.scim_configuration}, ADR 0121). */
 public interface ScimConfigurationRepositoryAdapter {
 
-    /** La configuration du locataire, vide s'il n'en a aucune. */
+    /** The tenant's configuration, empty if it has none. */
     Mono<ScimConfiguration> findConfiguration(String tenantId);
 
-    /** Écrit (crée ou remplace) la configuration du locataire. */
+    /** Writes (creates or replaces) the tenant's configuration. */
     Mono<ScimConfiguration> saveConfiguration(ScimConfiguration configuration);
 
-    /** Retire la configuration : plus aucun jeton accepté. Rend vrai si une ligne existait. */
+    /** Removes the configuration: no token accepted any more. Returns true if a row existed. */
     Mono<Boolean> deleteConfiguration(String tenantId);
 
     /**
-     * Note le dernier usage, au plus une écriture par minute et par locataire (un serveur SCIM reçoit des rafales :
-     * une écriture par requête serait un coût sans information).
+     * Records the last use, at most one write per minute and per tenant (a SCIM server receives bursts:
+     * one write per request would be a cost without information).
      */
     Mono<Void> touch(String tenantId, Instant now);
 }

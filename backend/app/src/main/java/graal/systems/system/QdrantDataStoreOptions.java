@@ -13,9 +13,9 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * Qdrant (ADR 0120, lot 3). Qdrant n'a PAS de facteur de réplication global : {@code replication_factor} est posé par
- * le serveur à {@code replication.copies} (lecture seule) et c'est la valeur que le low-code et la console passent à
- * la création d'une collection ({@code PUT /collections/{name}}).
+ * Qdrant (ADR 0120, lot 3). Qdrant has NO global replication factor: {@code replication_factor} is set by
+ * the server to {@code replication.copies} (read-only) and it is the value that the low-code and the console pass at
+ * the creation of a collection ({@code PUT /collections/{name}}).
  */
 @Getter
 @Setter

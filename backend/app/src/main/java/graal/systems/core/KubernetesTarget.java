@@ -36,19 +36,19 @@ public class KubernetesTarget extends Target {
     private String kubeconfig;
 
     /**
-     * Le namespace où graal lance les charges sur cette cible (2026-10-23). Vide = le namespace
-     * d'exécution configuré ({@code graal.run.namespace}). Un nom DNS-1123 (label, 63 caractères au
-     * plus), jamais créé par graal : il doit exister, et le kubeconfig y porter les droits que
-     * {@code POST /infrastructures/{id}/check} vérifie.
+     * The namespace where graal launches workloads on this target (2026-10-23). Empty = the configured
+     * execution namespace ({@code graal.run.namespace}). A DNS-1123 name (label, 63 characters at
+     * most), never created by graal: it must exist, and the kubeconfig must carry there the permissions that
+     * {@code POST /infrastructures/{id}/check} verifies.
      */
     private String namespace;
 
     /**
-     * Cible d'un cluster contrôlé par le locataire (2026-10-24) : jamais sérialisée ni lue d'un corps
-     * (mixin {@code @JsonIgnore}), posée par le dépôt des infrastructures d'après {@code trusted}, et par
-     * {@code InfrastructureManager} avant de vérifier une cible écrite par un administrateur de locataire.
-     * Son client rejoue la politique d'adresse de l'apiserver à la construction et épingle l'IP validée
-     * ({@code DefaultKubernetesClientFactory}). Elle entre dans {@code equals} : un client distinct.
+     * Target of a cluster controlled by the tenant (2026-10-24): never serialized or read from a body
+     * (mixin {@code @JsonIgnore}), set by the infrastructure repository according to {@code trusted}, and by
+     * {@code InfrastructureManager} before checking a target written by a tenant administrator.
+     * Its client replays the apiserver address policy at construction and pins the validated IP
+     * ({@code DefaultKubernetesClientFactory}). It is part of {@code equals}: a distinct client.
      */
     private boolean untrusted;
 

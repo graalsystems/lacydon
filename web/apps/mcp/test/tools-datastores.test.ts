@@ -21,8 +21,9 @@ import {
 } from './harness.ts';
 
 /**
- * Les sept outils des magasins gérés (ADR 0120, lot 5), par un vrai client MCP contre le faux `graal-api`
- * (`fake-datastores.ts`). ⚠️ Non éprouvés contre le vrai backend (aucune pile live dans ce chantier).
+ * The seven tools of the managed data stores (ADR 0120, lot 5), through a real MCP client against the fake
+ * `graal-api` (`fake-datastores.ts`). ⚠️ Not exercised against the real backend (no live stack in this
+ * workstream).
  */
 let harness: Harness;
 const exercised = new Set<string>();
@@ -71,8 +72,8 @@ afterEach(async () => {
   await harness.close();
 });
 
-describe('magasins gérés : lectures', () => {
-  it('list_datastores et get_datastore : projection stricte, jamais un secret, en application/json', async () => {
+describe('managed data stores: reads', () => {
+  it('list_datastores and get_datastore: strict projection, never a secret, as application/json', async () => {
     const list = await call(harness, 'list_datastores');
     expect(list.isError, JSON.stringify(list.payload)).toBe(false);
     expect(list.payload.datastores[0]).toMatchObject({
@@ -82,14 +83,14 @@ describe('magasins gérés : lectures', () => {
       replication: { replicas: 3, copies: 2 },
       connection_id: '0e1d3c4b-5a69-4788-9a0b-1c2d3e4f5061',
     });
-    // Le certificat (public) n'est rendu que par le détail ; aucun mot de passe ne sort.
+    // The (public) certificate is returned only by the detail; no password comes out.
     expect(list.payload.datastores[0].tls_certificate).toBeUndefined();
     const detail = await call(harness, 'get_datastore', {
       datastore_id: 'ds_qdrant_docs',
       include_contents: true,
     });
     expect(detail.payload.datastore).toMatchObject({
-      tls_certificate: 'certificat-public-du-magasin',
+      tls_certificate: 'store-public-certificate',
       options: { engine: 'qdrant', replication_factor: 2 },
     });
     expect(detail.payload.datastore.endpoints[0]).toMatchObject({ name: 'rest', port: 6333 });
@@ -98,7 +99,7 @@ describe('magasins gérés : lectures', () => {
     expect(seen.every((request) => request.accept === 'application/json')).toBe(true);
   });
 
-  it('list_datastore_engines rend la politique effective et la capacité, avec le motif d’un moteur indisponible', async () => {
+  it('list_datastore_engines returns the effective policy and capacity, with the reason an engine is unavailable', async () => {
     const { payload } = await call(harness, 'list_datastore_engines');
     const milvus = payload.engines.find((engine: { engine: string }) => engine.engine === 'milvus');
     expect(milvus).toMatchObject({ available: false, unavailable_reason: 'engine not implemented yet' });
@@ -106,19 +107,19 @@ describe('magasins gérés : lectures', () => {
     expect(opensearch.capability.forbidden_replicas).toEqual([2]);
   });
 
-  it('un magasin inconnu rend le 404 du contrat, avec une indication', async () => {
+  it('an unknown data store returns the contract’s 404, with a hint', async () => {
     const { payload } = await call(harness, 'get_datastore', { datastore_id: 'ds_absent' });
     expect(payload).toMatchObject({ kind: 'not_found', code: 'DATASTORE_NOT_FOUND' });
   });
 });
 
-describe('magasins gérés : écritures', () => {
-  it('create_datastore : bornes vérifiées AVANT le réseau, corps du contrat, owner du jeton machine', async () => {
+describe('managed data stores: writes', () => {
+  it('create_datastore: bounds checked BEFORE the network, contract body, machine token owner', async () => {
     const tooMany = await call(harness, 'create_datastore', {
       project_id: FAKE_PROJECT,
-      name: 'vecteurs',
+      name: 'vectors',
       engine: 'qdrant',
-      infrastructure_id: 'inf_entrepots',
+      infrastructure_id: 'inf_warehouses',
       instance_type: 'Standard_General_G4_v1',
       storage_class: 'csi-rbd-sc',
       replicas: 9,
@@ -127,9 +128,9 @@ describe('magasins gérés : écritures', () => {
     expect(JSON.stringify(tooMany.payload)).toMatch(/between 1 and 5/u);
     const quorum = await call(harness, 'create_datastore', {
       project_id: FAKE_PROJECT,
-      name: 'recherche',
+      name: 'search',
       engine: 'opensearch',
-      infrastructure_id: 'inf_entrepots',
+      infrastructure_id: 'inf_warehouses',
       instance_type: 'Standard_General_G4_v1',
       storage_class: 'csi-rbd-sc',
       replicas: 2,
@@ -139,7 +140,7 @@ describe('magasins gérés : écritures', () => {
       project_id: FAKE_PROJECT,
       name: 'm',
       engine: 'milvus',
-      infrastructure_id: 'inf_entrepots',
+      infrastructure_id: 'inf_warehouses',
       instance_type: 'Standard_General_G4_v1',
       storage_class: 'csi-rbd-sc',
     });
@@ -148,9 +149,9 @@ describe('magasins gérés : écritures', () => {
 
     const created = await call(harness, 'create_datastore', {
       project_id: FAKE_PROJECT,
-      name: 'vecteurs-faq',
+      name: 'faq-vectors',
       engine: 'qdrant',
-      infrastructure_id: 'inf_entrepots',
+      infrastructure_id: 'inf_warehouses',
       instance_type: 'Standard_General_G4_v1',
       storage_class: 'csi-rbd-sc',
       replicas: 3,
@@ -164,7 +165,7 @@ describe('magasins gérés : écritures', () => {
     const post = seen.find((request) => request.method === 'POST' && request.path === '/datastores');
     expect(post?.contentType).toMatch(/^application\/json/u);
     expect(post?.body).toMatchObject({
-      name: 'vecteurs-faq',
+      name: 'faq-vectors',
       project_id: FAKE_PROJECT,
       engine: 'qdrant',
       storage_size: '10Gi',
@@ -174,7 +175,7 @@ describe('magasins gérés : écritures', () => {
     expect((post?.body as { owner?: string }).owner).toBeTruthy();
   });
 
-  it('Ecphoria (ADR 0126) : indisponible tant que l’image n’est pas épinglée ; refus avant le réseau', async () => {
+  it('Ecphoria (ADR 0126): unavailable while the image is not pinned; refusal before the network', async () => {
     const { payload } = await call(harness, 'list_datastore_engines');
     const ecphoria = payload.engines.find((engine: { engine: string }) => engine.engine === 'ecphoria');
     expect(ecphoria).toMatchObject({
@@ -186,7 +187,7 @@ describe('magasins gérés : écritures', () => {
       project_id: FAKE_PROJECT,
       name: 'memoire',
       engine: 'ecphoria',
-      infrastructure_id: 'inf_entrepots',
+      infrastructure_id: 'inf_warehouses',
       instance_type: 'Standard_General_G4_v1',
       storage_class: 'csi-rbd-sc',
     });
@@ -195,25 +196,25 @@ describe('magasins gérés : écritures', () => {
     expect(seen.filter((request) => request.method === 'POST')).toEqual([]);
   });
 
-  it('create_datastore Ecphoria (image épinglée) : options du contrat, clés par empreinte seulement', async () => {
+  it('create_datastore Ecphoria (pinned image): contract options, keys by digest only', async () => {
     pinEcphoriaImage();
     const base = {
       project_id: FAKE_PROJECT,
-      name: 'memoire-faq',
+      name: 'faq-memory',
       engine: 'ecphoria',
-      infrastructure_id: 'inf_entrepots',
+      infrastructure_id: 'inf_warehouses',
       instance_type: 'Standard_General_G4_v1',
       storage_class: 'csi-rbd-sc',
     };
-    // Un secret collé à la place de l'empreinte : refusé par le schéma, rien n'est envoyé.
-    // (la validation du schéma répond en texte brut « MCP error … », que le harnais ne sait pas lire en JSON)
+    // A secret pasted instead of the fingerprint: refused by the schema, nothing is sent.
+    // (schema validation answers in plain text "MCP error …", which the harness cannot read as JSON)
     await expect(
       call(harness, 'create_datastore', {
         ...base,
-        client_keys: [{ name: 'assistant', role: 'reader', sha256: 'le-secret-en-clair' }],
+        client_keys: [{ name: 'assistant', role: 'reader', sha256: 'the-cleartext-secret' }],
       }),
     ).rejects.toThrow();
-    // Les options d'Ecphoria ne vont pas à un autre moteur.
+    // The Ecphoria options do not go to another engine.
     const wrongEngine = await call(harness, 'create_datastore', {
       ...base,
       engine: 'qdrant',
@@ -247,7 +248,7 @@ describe('magasins gérés : écritures', () => {
     });
   });
 
-  it('get_datastore Ecphoria : fournisseur, profil, clients ; les clés par nom et rôle, jamais l’empreinte', async () => {
+  it('get_datastore Ecphoria: provider, profile, clients; keys by name and role, never the digest', async () => {
     const { payload, isError } = await call(harness, 'get_datastore', { datastore_id: 'ds_ecphoria_corpus' });
     expect(isError, JSON.stringify(payload)).toBe(false);
     expect(payload.datastore.options).toEqual({
@@ -261,7 +262,7 @@ describe('magasins gérés : écritures', () => {
     expect(JSON.stringify(payload)).not.toContain(ECPHORIA_PLANTED_FINGERPRINT);
   });
 
-  it('scale_datastore : un JSON Patch de la réplication pour MONTER', async () => {
+  it('scale_datastore: a JSON Patch of the replication to scale UP', async () => {
     const up = await call(harness, 'scale_datastore', { datastore_id: 'ds_qdrant_docs', replicas: 4 });
     expect(up.isError, JSON.stringify(up.payload)).toBe(false);
     expect(up.payload).toMatchObject({ previous_replicas: 3, datastore: { replication: { replicas: 4 } } });
@@ -270,20 +271,20 @@ describe('magasins gérés : écritures', () => {
     expect(patch?.body).toEqual([{ op: 'replace', path: '/replication/replicas', value: 4 }]);
   });
 
-  it('scale_datastore refuse une DESCENTE avant tout appel d’écriture (elle supprime des PVC : console et API seulement)', async () => {
+  it('scale_datastore refuses a scale DOWN before any write call (it deletes PVCs: console and API only)', async () => {
     const down = await call(harness, 'scale_datastore', { datastore_id: 'ds_qdrant_docs', replicas: 2 });
     expect(down.isError).toBe(true);
     expect(JSON.stringify(down.payload)).toMatch(/does not scale down \(3 → 2 replicas\)/u);
     expect(JSON.stringify(down.payload)).toMatch(/reserved to the console and the API/u);
-    // Ni PATCH, ni lecture de la politique : seule la lecture du magasin (garde de projet, réplicas courantes) a eu lieu.
+    // Neither PATCH nor policy read: only the read of the data store (project guard, current replicas) took place.
     expect(seen.filter((request) => request.method !== 'GET')).toEqual([]);
     expect(seen.some((request) => request.path.includes('/datastore-engines'))).toBe(false);
-    // Les mêmes réplicas : pas une descente (le serveur juge le reste).
+    // The same replicas: not a scale-down (the server judges the rest).
     const same = await call(harness, 'scale_datastore', { datastore_id: 'ds_qdrant_docs', replicas: 3 });
     expect(JSON.stringify(same.payload)).not.toMatch(/does not scale down/u);
   });
 
-  it('stop_datastore puis start_datastore : 202, notification de l’agent, magasin gardé', async () => {
+  it('stop_datastore then start_datastore: 202, notification from the agent, data store kept', async () => {
     const stop = await call(harness, 'stop_datastore', { datastore_id: 'ds_qdrant_docs' });
     expect(stop.payload).toMatchObject({ accepted: true, previous_status: 'running', notified: true });
     const start = await call(harness, 'start_datastore', { datastore_id: 'ds_qdrant_docs' });
@@ -292,7 +293,7 @@ describe('magasins gérés : écritures', () => {
     expect(last.vars).toMatchObject({ action: 'start_datastore', actor_kind: 'agent' });
   });
 
-  it('un magasin d’un autre projet est refusé avant la bascule', async () => {
+  it('a data store of another project is refused before the switchover', async () => {
     const restricted = await connect(
       testConfig({
         GRAAL_MCP_TENANTS: JSON.stringify([
@@ -313,8 +314,8 @@ describe('magasins gérés : écritures', () => {
   });
 });
 
-describe('couverture', () => {
-  it('chaque outil des magasins gérés est appelé par ce fichier', () => {
+describe('coverage', () => {
+  it('every managed data store tool is called by this file', () => {
     expect(DATASTORE_TOOL_NAMES.filter((name) => !exercised.has(name))).toEqual([]);
   });
 });

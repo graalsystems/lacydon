@@ -7,13 +7,15 @@
  #L%
 -->
 #!/bin/bash
-<#-- ADR 0071, addendum du 2026-11-04 : le run d'un TEST DE CONNEXION http. Rien ne vient du job : ni debug, ni
-     secrets du job, ni catalogue, ni code de l'utilisateur. La sonde (graal_probe_http.py, bibliothèque standard
-     seule) est écrite ici puis exécutée ; elle imprime UNE ligne GRAAL_PROBE, jamais un corps ni une valeur
-     d'en-tête. URL, type d'authentification, utilisateur et nom d'en-tête : un mot shell inerte chacun (`shq`) ;
-     le secret arrive par l'environnement (secretKeyRef du Secret du run, job.yaml.ftl), jamais dans ce script. -->
+<#-- ADR 0071, addendum of 2026-11-04: the run of an http CONNECTION TEST. Nothing comes from the job: no
+ debug, no
+     job secrets, no catalog, no user code. The probe (graal_probe_http.py, standard library
+     only) is written here then executed; it prints ONE GRAAL_PROBE line, never a body or a header
+     value. URL, authentication type, user and header name: one inert shell word each (`shq`);
+     the secret arrives through the environment (secretKeyRef of the run's Secret, job.yaml.ftl), never in
+     this script. -->
 <#if (connectionProbe.kind!'') == "kerberos">
-<#-- ADR 0114, lot K4 (2026-11-25) : le test d'une connexion KERBÉRISÉE, geste du type sur le ticket du run. -->
+<#-- ADR 0114, lot K4 (2026-11-25): the test of a KERBERIZED connection, the type's operation on the run's ticket. -->
 <#include "connection-probe-kerberos.sh.ftl">
 <#else>
 set -o errexit

@@ -88,41 +88,42 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     private final FirewallRegistryAdapter firewallRegistryAdapter;
     private final DataWarehouseSqlAdapter dataWarehouseSqlAdapter;
 
-    /** Plafond de lignes d'une page de résultat ({@code limit} au contrat). */
+    /** Cap on the rows of a result page ({@code limit} in the contract). */
     @Setter
     @Value("${graal.datawarehouse.query.max-rows:1000}")
     private int maxRows = 1000;
 
-    /** Origine de l'émetteur de l'identité système (lecture du secret d'un moteur externe). */
+    /** Origin of the system identity issuer (reading the secret of an external engine). */
     @Setter
     @Value("${keycloak.issuers:}")
     private String issuerOrigin;
 
     public static final int DEFAULT_QUERY_LIMIT = 100;
 
-    /** La fonction que nomme le 501 d'un entrepôt Starburst (création, requête). */
+    /** The feature named by the 501 of a Starburst warehouse (creation, query). */
     public static final String STARBURST_FEATURE = "datawarehouse.starburst";
 
     /**
-     * Un entrepôt {@code trino} SANS moteur dédié : un schéma du Trino de la PLATEFORME (D-O12). Depuis l'ADR 0100
-     * (lot 2), un {@code trino} créé avec une infrastructure est un Trino DÉDIÉ ({@link DataWarehouseEngines}).
+     * A {@code trino} warehouse WITHOUT a dedicated engine: a schema of the PLATFORM's Trino (D-O12). Since
+     * ADR 0100 (lot 2), a {@code trino} created with an infrastructure is a DEDICATED Trino
+     * ({@link DataWarehouseEngines}).
      */
     static boolean isPlatformTrino(DataWarehouse dataWarehouse) {
         return DataWarehouseEngines.isPlatformTrino(dataWarehouse);
     }
 
-    /** Un Trino dédié ou un Starburst, déployé par graal dans le namespace du locataire (ADR 0100, lot 2). */
+    /** A dedicated Trino or a Starburst, deployed by graal in the tenant's namespace (ADR 0100, lot 2). */
     static boolean isDedicatedSqlEngine(DataWarehouse dataWarehouse) {
         return DataWarehouseEngines.isDedicatedSqlEngine(dataWarehouse);
     }
 
-    /** La fonction que nomme le 501 d'un Trino dédié quand son déploiement n'est pas câblé. */
+    /** The feature named by the 501 of a dedicated Trino when its deployment is not wired. */
     public static final String DEDICATED_TRINO_FEATURE = "datawarehouse.trino-dedicated";
 
     /**
-     * La fonction que nomme le 501 d'un {@code trino} géré créé SANS infrastructure (ADR 0104, lot 1) : il n'y a plus
-     * de Trino de la plateforme, un Trino est dédié et instancié par le client. Les schémas existants restent lisibles,
-     * interrogeables et supprimables jusqu'à leur migration (lot 3).
+     * The feature named by the 501 of a managed {@code trino} created WITHOUT infrastructure (ADR 0104, lot 1):
+     * there is no platform Trino anymore, a Trino is dedicated and instantiated by the customer. Existing
+     * schemas remain readable, queryable and deletable until their migration (lot 3).
      */
     public static final String PLATFORM_TRINO_FEATURE = "datawarehouse.trino-platform";
 
@@ -133,7 +134,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     @Override
     public Flux<Table> findTablesForDataWarehouse(Tenant tenant, DataWarehouse dataWarehouse) {
         if (isStarburst(dataWarehouse) && !isDedicatedSqlEngine(dataWarehouse)) {
-            // Un Starburst du legacy (URL publique, Ingress) : il n'en existe plus aucun chemin (dette 53).
+            // A legacy Starburst (public URL, Ingress): no path of it exists anymore (debt 53).
             return Flux.error(new FeatureDisabledException(STARBURST_FEATURE));
         }
         String missing = this.dataWarehouseSqlAdapter.missingFeature(dataWarehouse);
@@ -147,21 +148,22 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 .onErrorResume(e -> startingInsteadOf(tenant, dataWarehouse, e).flatMapMany(Flux::error));
     }
 
-    /** Ce que le client conseille d'attendre avant de rejouer une requête refusée parce que le moteur démarre. */
+    /** What the client advises to wait before replaying a query refused because the engine is starting. */
     static final int STARTING_RETRY_AFTER_SECONDS = 10;
 
-    /** Les échecs d'un moteur dédié qui, pendant son démarrage, ne disent rien de la requête. */
+    /** The failures of a dedicated engine that, during its startup, say nothing about the query. */
     private static final java.util.Set<String> ENGINE_FAILURES_WHILE_STARTING = java.util.Set.of(
             StandardErrorCodes.DATAWAREHOUSE_QUERY_FAILED.getCode(), StandardErrorCodes.DATAWAREHOUSE_UNAVAILABLE.getCode());
 
     /**
-     * Mesuré sur dev le 2026-10-31 : dans les PREMIÈRES secondes après {@code POST …/start}, avant que le pod du
-     * coordinateur existe (connexion refusée, Service sans endpoint), la requête échouait en 400
-     * {@code DATAWAREHOUSE_QUERY_FAILED} alors que l'entrepôt était déjà « starting ». L'adaptateur SQL ne peut pas le
-     * savoir ({@code /v1/info} ne répond pas non plus) ; le cluster, si. Après un échec ordinaire ({@code QUERY_FAILED},
-     * {@code UNAVAILABLE}) d'un moteur DÉDIÉ, on relit son état : « starting » → 503 {@code DATAWAREHOUSE_STARTING} +
-     * {@code Retry-After}, comme le démarrage vu par {@code /v1/info} (#484). Sinon, l'échec tel quel (une requête fausse
-     * sur un moteur démarré reste un 400). L'état n'est lu qu'APRÈS un échec : aucun coût sur le chemin heureux.
+     * Measured on dev on 2026-10-31: in the FIRST seconds after {@code POST …/start}, before the coordinator pod
+     * exists (connection refused, Service without endpoint), the query failed with 400
+     * {@code DATAWAREHOUSE_QUERY_FAILED} although the warehouse was already "starting". The SQL adapter cannot
+     * know it ({@code /v1/info} does not answer either); the cluster can. After an ordinary failure
+     * ({@code QUERY_FAILED}, {@code UNAVAILABLE}) of a DEDICATED engine, its state is read back: "starting" →
+     * 503 {@code DATAWAREHOUSE_STARTING} + {@code Retry-After}, like the startup seen by {@code /v1/info}
+     * (#484). Otherwise, the failure as is (a wrong query on a started engine remains a 400). The state is only
+     * read AFTER a failure: no cost on the happy path.
      */
     Mono<Throwable> startingInsteadOf(Tenant tenant, DataWarehouse dataWarehouse, Throwable e) {
         if (!isDedicatedSqlEngine(dataWarehouse) || this.managedSqlEngineSchedulerAdapter == null
@@ -185,10 +187,10 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * {@code POST /datawarehouses/{id}/queries} (ADR 0020 §5) : une instruction de LECTURE, une page de
-     * résultat. Sous {@code /datawarehouse/read} sur l'entrepôt — le droit de le lire est le droit de
-     * l'interroger. Le secret d'un moteur externe est ouvert sous l'identité SYSTÈME : lire un
-     * entrepôt n'exige pas de pouvoir lire son mot de passe, et il ne quitte jamais le serveur.
+     * {@code POST /datawarehouses/{id}/queries} (ADR 0020 §5): a READ statement, a result
+     * page. Under {@code /datawarehouse/read} on the warehouse — the permission to read it is the permission to
+     * query it. The secret of an external engine is opened under the SYSTEM identity: reading a
+     * warehouse does not require being able to read its password, and it never leaves the server.
      */
     @Override
     public Mono<DataWarehouseQueryResult> queryDataWarehouse(Tenant tenant, DataWarehouse dataWarehouse, DataWarehouseQuery query) {
@@ -222,15 +224,16 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * Un Trino dédié lit le lac (catalogue {@code iceberg}) sous le principal DU MOTEUR, pas sous celui de l'appelant :
-     * {@code /datawarehouse/read} ne dit rien du droit de lire les tables. Le droit de l'appelant sur le catalogue du
-     * locataire ({@code /catalog/read}) est donc exigé AVANT toute requête (ADR 0113) ; sans lui, 403.
+     * A dedicated Trino reads the lake ({@code iceberg} catalog) under the ENGINE's principal, not the caller's:
+     * {@code /datawarehouse/read} says nothing about the permission to read the tables. The caller's permission
+     * on the tenant's catalog ({@code /catalog/read}) is therefore required BEFORE any query (ADR 0113); without
+     * it, 403.
      */
     Mono<DataWarehouseQueryResult> ifLakeReader(Tenant tenant, Mono<DataWarehouseQueryResult> run) {
         return this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.CATALOG_READ, run);
     }
 
-    /** Le mot de passe d'un moteur EXTERNE, ouvert sous l'identité système ; vide pour Trino. */
+    /** The password of an EXTERNAL engine, opened under the system identity; empty for Trino. */
     private Mono<Secret> engineSecret(Tenant tenant, DataWarehouse dataWarehouse) {
         if (isPlatformTrino(dataWarehouse) || StringUtils.isBlank(dataWarehouse.getPassword())) {
             return Mono.empty();
@@ -250,9 +253,10 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * Le Trino du locataire (ADR 0104, lot 2, D3) : le PLUS ANCIEN Trino dédié dont l'état est {@code running} (un moteur
-     * qui démarre, arrêté ou injoignable est écarté), parmi ceux que l'appelant peut lire. Vide s'il n'y en a pas.
-     * Il sert l'éditeur SQL du lac, la sortie {@code table} des jobs SQL, l'aperçu du catalogue, l'assistant et MCP.
+     * The tenant's Trino (ADR 0104, lot 2, D3): the OLDEST dedicated Trino whose state is {@code running} (an
+     * engine that is starting, stopped or unreachable is discarded), among those the caller can read. Empty if
+     * there is none. It serves the SQL editor of the lake, the {@code table} output of SQL jobs, the catalog
+     * preview, the assistant and MCP.
      */
     @Override
     public Mono<DataWarehouse> findTenantTrino(Tenant tenant) {
@@ -263,29 +267,31 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 .next();
     }
 
-    /** Délai d'attente de l'état d'UN entrepôt dans la liste ; au-delà, {@code unknown}. */
+    /** Wait timeout for the state of ONE warehouse in the list; beyond it, {@code unknown}. */
     @Setter
     @Value("${graal.datawarehouse.list.status-timeout-ms:2000}")
     private long listStatusTimeoutMs = 2000;
 
-    /** Budget de la page entière : passé ce délai, les états pas encore lus valent {@code unknown}. */
+    /** Budget of the whole page: once this delay has passed, the states not yet read are {@code unknown}. */
     @Setter
     @Value("${graal.datawarehouse.list.status-budget-ms:4000}")
     private long listStatusBudgetMs = 4000;
 
-    /** États lus en même temps pour une page (un appel au cluster du locataire chacun). */
+    /** States read at the same time for one page (one call to the tenant's cluster each). */
     @Setter
     @Value("${graal.datawarehouse.list.status-concurrency:8}")
     private int listStatusConcurrency = 8;
 
     /**
-     * {@code GET /datawarehouses} : la page, avec l'état de chaque entrepôt calculé comme au détail ({@link #withStatus}).
-     * Mesuré sur dev le 2026-11-04 : la liste rendait {@code status: null} pour une base gérée « running » au détail (la
-     * console affichait « Inconnu »). Les lectures du cluster partent en parallèle (au plus {@code listStatusConcurrency},
-     * ordre de la page gardé), chacune bornée par {@code listStatusTimeoutMs} et toutes par {@code listStatusBudgetMs} :
-     * une infrastructure injoignable rend {@code unknown}, jamais une liste bloquée ni un 500. Pas de cache : aucun
-     * cache d'état n'existe, et un cache ferait diverger la liste du détail après un start/stop. Les ponts internes
-     * ({@code CatalogBridges}, {@code AiBridges}) gardent {@link #findDataWarehouses}, sans appel au cluster.
+     * {@code GET /datawarehouses}: the page, with the state of each warehouse computed as in the detail
+     * ({@link #withStatus}). Measured on dev on 2026-11-04: the list returned {@code status: null} for a managed
+     * database "running" in the detail (the console showed "Unknown"). Cluster reads go in parallel (at most
+     * {@code listStatusConcurrency}, page order kept), each bounded by {@code listStatusTimeoutMs} and all by
+     * {@code listStatusBudgetMs}: an unreachable infrastructure returns {@code unknown}, never a blocked list or
+     * a
+     * 500. No cache: no state cache exists, and a cache would make the list diverge from the detail after a
+     * start/stop. The internal bridges ({@code CatalogBridges}, {@code AiBridges}) keep
+     * {@link #findDataWarehouses}, without a cluster call.
      */
     @Override
     public Mono<Page<DataWarehouse>> findDataWarehousesWithStatus(Tenant tenant, Pageable pageable) {
@@ -300,10 +306,13 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 });
     }
 
-    /** L'état d'un entrepôt de la liste : celui du détail, ou {@code unknown} si l'infrastructure ne répond pas à temps. */
+    /**
+     * The state of a warehouse of the list: that of the detail, or {@code unknown} if the infrastructure does not
+     * answer in time.
+     */
     private Mono<DataWarehouse> listedWithStatus(Tenant tenant, DataWarehouse dataWarehouse, long deadline) {
         if (!statusFromInfrastructure(dataWarehouse)) {
-            // Schéma du Trino de la plateforme, adaptateur absent, entrepôt externe : rien à attendre.
+            // Schema of the platform's Trino, absent adapter, external warehouse: nothing to wait for.
             return withStatus(tenant, dataWarehouse);
         }
         return Mono.defer(() -> {
@@ -325,7 +334,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 }));
     }
 
-    /** L'état se lit dans le cluster du locataire : base gérée, moteur dédié, entrepôt géré du legacy. */
+    /** The state is read in the tenant's cluster: managed database, dedicated engine, legacy managed warehouse. */
     private boolean statusFromInfrastructure(DataWarehouse dataWarehouse) {
         if (MANAGED.equals(dataWarehouse.getType()) && isPlatformTrino(dataWarehouse)) {
             return false;
@@ -346,21 +355,21 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                         .flatMap(dataWarehouse -> withStatus(tenant, dataWarehouse)));
     }
 
-    /** L'état (et l'URL publique d'un entrepôt géré du legacy) : la MÊME règle pour le détail et la liste. */
+    /** The state (and public URL of a legacy managed warehouse): the SAME rule for the detail and the list. */
     private Mono<DataWarehouse> withStatus(Tenant tenant, DataWarehouse dataWarehouse) {
         if (MANAGED.equals(dataWarehouse.getType()) && isPlatformTrino(dataWarehouse)) {
-            // Un schéma du Trino de la plateforme : ni pod, ni URL publique.
+            // A schema of the platform's Trino: no pod, no public URL.
             dataWarehouse.setStatus(this.dataWarehouseSqlAdapter.isTrinoConfigured() ? "running" : "unavailable");
             return Mono.just(dataWarehouse);
         }
         if (isDedicatedSqlEngine(dataWarehouse)) {
-            // L'état du coordinateur ; ni URL publique (aucun Ingress), ni mot de passe.
+            // The coordinator state; no public URL (no Ingress), no password.
             if (this.managedSqlEngineSchedulerAdapter == null) {
                 dataWarehouse.setStatus("unavailable");
                 return Mono.just(dataWarehouse);
             }
-            // 2026-10-30 : « running » pour Kubernetes (sonde httpGet /v1/info) n'est pas « démarré »
-            // pour le moteur : tant que /v1/info dit "starting":true, l'entrepôt reste « starting ».
+            // 2026-10-30: "running" for Kubernetes (httpGet /v1/info probe) is not "started"
+            // for the engine: as long as /v1/info says "starting":true, the warehouse stays "starting".
             return this.managedSqlEngineSchedulerAdapter.findStatus(tenant, dataWarehouse)
                     .flatMap(s -> !"running".equals(s) ? Mono.just(s)
                             : Mono.defer(() -> this.dataWarehouseSqlAdapter.engineStarting(dataWarehouse))
@@ -373,7 +382,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                     });
         }
         if (isManagedDatabase(dataWarehouse)) {
-            // L'état du StatefulSet ; ni URL publique (rien n'est exposé hors du cluster), ni mot de passe.
+            // The StatefulSet state; no public URL (nothing is exposed outside the cluster), no password.
             if (this.managedDatabaseSchedulerAdapter == null) {
                 dataWarehouse.setStatus("unavailable");
                 return Mono.just(dataWarehouse);
@@ -402,8 +411,8 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
 
     @Override
     public Mono<DataWarehouse> createChangesForDataWarehouse(Tenant tenant, DataWarehouse dataWarehouse, Flux<Blob> files) {
-        // Audit du 2026-10-02 (lot A) : le handler n'avait vérifié que la LECTURE de l'entrepôt
-        // (findDataWarehouseById) ; écrire ses changements exige l'édition.
+        // Audit of 2026-10-02 (lot A): the handler had only checked the READ of the warehouse
+        // (findDataWarehouseById); writing its changes requires edit.
         return this.rbacService.doIfPermission(tenant, CommonActions.DATAWAREHOUSE, dataWarehouse.getId(),
                 CommonActions.DATAWAREHOUSE_EDIT, Mono.defer(() -> internalCreateChanges(tenant, dataWarehouse, files)));
     }
@@ -489,19 +498,19 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * Garde du moyen de paiement — S3, correctif obligatoire du plan ({@code docs/plan-relance.md}
-     * §2 : « gate moyen de paiement desactive par config dans JobManager, vers la l.308 »).
+     * Payment method guard — S3, mandatory fix of the plan ({@code docs/relaunch-plan.md}
+     * §2: "payment method gate disabled by config in JobManager, around l.308").
      *
-     * <p>Le legacy exigeait un moyen de paiement valide avant CHAQUE lancement de run, sans
-     * aucun interrupteur : {@code findFavoriteOrRandomValidPaymentMethod} vide ⇒
-     * {@code NO_VALID_PAYMENT_METHOD}. Le perimetre v1 supprime Stripe et la facturation ; le
-     * seul adaptateur restant est un client Feign en boucle sur soi-meme. En l'etat, tout run
-     * echouait — la garde n'etait pas « desactivee par config », elle etait <strong>armee sans
-     * moyen de la desarmer</strong>, sur une fonction qui n'existe plus.</p>
+     * <p>The legacy required a valid payment method before EVERY run launch, with
+     * no switch whatsoever: {@code findFavoriteOrRandomValidPaymentMethod} empty ⇒
+     * {@code NO_VALID_PAYMENT_METHOD}. The v1 scope removes Stripe and billing; the
+     * only remaining adapter is a Feign client looping back to itself. As it stood, every run
+     * failed — the guard was not "disabled by config", it was <strong>armed with no
+     * way of disarming it</strong>, on a feature that no longer exists.</p>
      *
-     * <p>Elle devient donc un drapeau explicite, <strong>a {@code false} par defaut</strong>,
-     * comme le reste du tableau de {@code backend/FLAGS.md}. Le jour ou la facturation revient,
-     * une ligne de configuration la rearme, et le code du controle n'a pas bouge.</p>
+     * <p>It therefore becomes an explicit flag, <strong>{@code false} by default</strong>,
+     * like the rest of the table of {@code backend/FLAGS.md}. The day billing comes back,
+     * one line of configuration rearms it, and the check code has not moved.</p>
      */
     protected Mono<Boolean> checkPaymentMethodAndCosts(Tenant tenant, DataWarehouse dataWarehouse) {
         if (!this.paymentMethodGateEnabled) {
@@ -519,8 +528,8 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * {@code @Transactional} (ADR 0100 §4) : un entrepôt géré passe les quotas de ressources sous le verrou du locataire
-     * ({@link DataWarehouseQuotaGuard}), tenu jusqu'au commit de la ligne qui le fait compter.
+     * {@code @Transactional} (ADR 0100 §4): a managed warehouse goes through the resource quotas under the
+     * tenant lock ({@link DataWarehouseQuotaGuard}), held until the commit of the row that makes it count.
      */
     @Override
     @org.springframework.transaction.annotation.Transactional
@@ -528,20 +537,21 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         if (dataWarehouse.getOptions() == null) {
             return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("options"));
         }
-        // Ce que seul le serveur pose sur un moteur dédié (hôte, port, certificat) : effacé sur TOUT trino ou starburst
-        // écrit par un appelant, quel que soit son type (revue de sécurité de #439) ; le déploiement le repose.
+        // What only the server sets on a dedicated engine (host, port, certificate): erased on ANY trino or
+        // starburst written by a caller, whatever its type (security review of #439); the deployment puts it back.
         DataWarehouseEngines.clearServerFields(dataWarehouse);
-        // ADR 0100, lot 2 : un Trino AVEC infrastructure, ou un Starburst, est un moteur DÉDIÉ dans le namespace d'une
-        // infrastructure fiable du locataire. ADR 0104, lot 1 : un Trino géré SANS infrastructure n'est plus un schéma du
-        // Trino de la plateforme, c'est un 501 nommé (plus bas), avant tout appel au moteur et toute écriture.
+        // ADR 0100, lot 2: a Trino WITH infrastructure, or a Starburst, is a DEDICATED engine in the namespace of a
+        // trusted infrastructure of the tenant. ADR 0104, lot 1: a managed Trino WITHOUT infrastructure is no longer
+        // a schema of the platform's Trino, it is an explicit 501 (below), before any call to the engine and any
+        // write.
         boolean dedicated = MANAGED.equals(dataWarehouse.getType())
                 && (dataWarehouse.getOptions() instanceof StarburstOptions
                 || dataWarehouse.getOptions() instanceof TrinoOptions && StringUtils.isNotBlank(dataWarehouse.getInfrastructureId()));
         if (MANAGED.equals(dataWarehouse.getType())) {
             String version;
             if (dataWarehouse.getOptions() instanceof TrinoOptions && !dedicated) {
-                // ADR 0104 (amende D-O12 et ADR 0020 §3) : plus de schéma créé dans le Trino de la plateforme, qu'il soit
-                // déployé ou non. Rien n'est lu, écrit ni provisionné : ni Trino, ni Polaris, ni la base.
+                // ADR 0104 (amends D-O12 and ADR 0020 §3): no more schema created in the platform's Trino, whether it is
+                // deployed or not. Nothing is read, written or provisioned: neither Trino, nor Polaris, nor the database.
                 return Mono.error(new FeatureDisabledException(PLATFORM_TRINO_FEATURE));
             } else if (dataWarehouse.getOptions() instanceof TrinoOptions) {
                 if (this.managedSqlEngineSchedulerAdapter == null) {
@@ -549,7 +559,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 }
                 version = UNKNOWN;
             } else if (isAdoptedCluster(dataWarehouse)) {
-                // ADR 0119 : un cluster Zalando existant repris en géré (standby). 501 tant que le drapeau est coupé.
+                // ADR 0119: an existing Zalando cluster taken over as managed (standby). 501 while the flag is off.
                 if (!this.adoptedClusterEnabled || this.managedDatabaseSchedulerAdapter == null) {
                     return Mono.error(new FeatureDisabledException(ADOPTED_CLUSTER_FEATURE));
                 }
@@ -558,7 +568,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 }
                 version = UNKNOWN;
             } else if (isManagedDatabase(dataWarehouse)) {
-                // ADR 0100 : postgresql, mysql, mariadb déployés dans le namespace d'une infrastructure FIABLE.
+                // ADR 0100: postgresql, mysql, mariadb deployed in the namespace of a TRUSTED infrastructure.
                 if (this.managedDatabaseSchedulerAdapter == null) {
                     return Mono.error(new FeatureDisabledException(MANAGED_DATABASE_FEATURE));
                 }
@@ -567,9 +577,9 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 }
                 version = UNKNOWN;
             } else if (dataWarehouse.getOptions() instanceof StarburstOptions) {
-                // Starburst (ADR 0100, lot 2) : 501 tant que les trois conditions vérifiées au démarrage ne tiennent pas
-                // (image par le proxy Harbor du registre Starburst, licence fournie par l'exploitant, aucun proxy de
-                // metastore tiré de docker.io) — dette 53. Le déploiement legacy (graal-run, proxy docker.io) est mort.
+                // Starburst (ADR 0100, lot 2): 501 as long as the three conditions checked at startup do not hold
+                // (image through the Harbor proxy of the Starburst registry, license supplied by the operator, no metastore
+                // proxy pulled from docker.io) — debt 53. The legacy deployment (graal-run, docker.io proxy) is dead.
                 if (this.managedSqlEngineSchedulerAdapter == null || this.managedSqlEngineSchedulerAdapter.starburstUnavailable() != null) {
                     return Mono.error(new FeatureDisabledException(STARBURST_FEATURE));
                 }
@@ -582,7 +592,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
             }
             dataWarehouse.setVersion(version);
         } else if (EXTERNAL.equals(dataWarehouse.getType())) {
-            // Pilote JDBC introuvable (DB2 sans le jar fourni par l'exploitant, ADR 0094) : 501 nommé, pas un 500.
+            // JDBC driver not found (DB2 without the jar supplied by the operator, ADR 0094): explicit 501, not a 500.
             String missing = this.dataWarehouseSqlAdapter.missingFeature(dataWarehouse);
             if (missing != null) {
                 return Mono.error(new FeatureDisabledException(missing));
@@ -596,13 +606,13 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 ReactiveSecurityContextHolder.getContext()
                         .map(SecurityContext::getAuthentication)
                         .flatMap(a ->
-                                // ADR 0096 : /datawarehouse/create sur le locataire pour un entrepôt géré ; sur le
-                                // locataire ou sur le projet rattaché pour une base externe déclarée ; /project/edit
-                                // pour le rattacher.
+                                // ADR 0096: /datawarehouse/create on the tenant for a managed warehouse; on the
+                                // tenant or on the attached project for a declared external database; /project/edit
+                                // to attach it.
                                 DataResourceRights.doIfCanCreate(this.rbacService, tenant, CommonActions.DATAWAREHOUSE_CREATE,
                                                 MANAGED.equals(dataWarehouse.getType()), dataWarehouse.getLabels(),
                                                 Mono.zip(
-                                                                // ADR 0083, L0 : labels de l'utilisateur contrôlés après le droit.
+                                                                // ADR 0083, L0: user labels checked after the permission.
                                                                 UserLabels.verify(dataWarehouse.getMetadata(), StandardErrorCodes.DATAWAREHOUSE_INVALID)
                                                                         .then(checkPaymentMethodAndCosts(tenant, dataWarehouse)),
                                                                 fetchFirewallRules(tenant, dataWarehouse)
@@ -705,14 +715,14 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                         );
     }
 
-    /** La fonction que nomme le 501 d'un entrepôt géré quand le déploiement n'est pas câblé. */
+    /** The feature named by the 501 of a managed warehouse when the deployment is not wired. */
     public static final String MANAGED_DATABASE_FEATURE = "datawarehouse.managed-database";
 
     private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
     private static final char[] PASSWORD_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".toCharArray();
     static final int MANAGED_PASSWORD_LENGTH = 40;
 
-    /** Le déploiement des bases gérées (ADR 0100) ; absent des tests qui construisent ce gestionnaire à la main. */
+    /** The deployment of managed databases (ADR 0100); absent from the tests that build this manager by hand. */
     private ManagedDatabaseSchedulerAdapter managedDatabaseSchedulerAdapter;
 
     @Autowired(required = false)
@@ -720,7 +730,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         this.managedDatabaseSchedulerAdapter = managedDatabaseSchedulerAdapter;
     }
 
-    /** Un entrepôt {@code postgresql}, {@code mysql} ou {@code mariadb} GÉRÉ (ADR 0100). */
+    /** A MANAGED {@code postgresql}, {@code mysql} or {@code mariadb} warehouse (ADR 0100). */
     static boolean isManagedDatabase(DataWarehouse dataWarehouse) {
         return MANAGED.equals(dataWarehouse.getType())
                 && (dataWarehouse.getOptions() instanceof PostgreSQLOptions
@@ -728,26 +738,33 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 || dataWarehouse.getOptions() instanceof MariaDBOptions);
     }
 
-    /** La fonction que nomme le 501 de l'adoption d'un cluster Zalando (ADR 0119) quand elle est coupée par configuration. */
+    /**
+     * The feature named by the 501 of adopting a Zalando cluster (ADR 0119) when it is switched off by
+     * configuration.
+     */
     public static final String ADOPTED_CLUSTER_FEATURE = "datawarehouse.adopted-cluster";
 
-    /** ADR 0119 : adopter un cluster Zalando existant et le promouvoir (faux par défaut ; faux = 501 {@value #ADOPTED_CLUSTER_FEATURE}). */
+    /**
+     * ADR 0119: adopting an existing Zalando cluster and promoting it (false by default; false = 501
+     * {@value #ADOPTED_CLUSTER_FEATURE}).
+     */
     @Setter
     @Value("${graal.datawarehouse.managed.adopted-cluster.enabled:false}")
     private boolean adoptedClusterEnabled;
 
     private static final tools.jackson.databind.json.JsonMapper CREDENTIALS_JSON = tools.jackson.databind.json.JsonMapper.builder().build();
 
-    /** Un entrepôt GÉRÉ dont le moteur est un cluster Zalando adopté en standby (ADR 0119). */
+    /** A MANAGED warehouse whose engine is an adopted Zalando cluster in standby (ADR 0119). */
     static boolean isAdoptedCluster(DataWarehouse dataWarehouse) {
         return MANAGED.equals(dataWarehouse.getType())
                 && dataWarehouse.getOptions() instanceof PostgreSQLOptions postgres && postgres.isAdopted();
     }
 
     /**
-     * Le JSON du secret du locataire (clés {@code s3_access_key}, {@code s3_secret_key}, {@code postgres_password},
-     * {@code standby_password}, {@code read_only_user}, {@code read_only_password}), ouvert SOUS L'IDENTITÉ DE L'APPELANT : qui
-     * n'a pas le droit de lire ce secret ne l'engage pas dans un cluster. Absent : 400.
+     * The JSON of the tenant secret (keys {@code s3_access_key}, {@code s3_secret_key},
+     * {@code postgres_password}, {@code standby_password}, {@code read_only_user}, {@code read_only_password}),
+     * opened UNDER THE CALLER'S IDENTITY: whoever does not have the permission to read this secret does not
+     * engage it in a cluster. Absent: 400.
      */
     private Mono<Map<String, String>> adoptCredentials(Tenant tenant, DataWarehouse dataWarehouse) {
         AdoptOptions adopt = ((PostgreSQLOptions) dataWarehouse.getOptions()).getAdopt();
@@ -762,7 +779,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                         String json = new String(Base64.getDecoder().decode(secret.getData()), StandardCharsets.UTF_8);
                         credentials = CREDENTIALS_JSON.readValue(json, new tools.jackson.core.type.TypeReference<Map<String, String>>() { });
                     } catch (RuntimeException e) {
-                        // Jamais le contenu dans le message.
+                        // Never the content in the message.
                         return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException("adopt.credentials_secret_id: the secret is not a JSON object of strings"));
                     }
                     for (String key : List.of("read_only_user", "read_only_password")) {
@@ -770,7 +787,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                             return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException("adopt.credentials_secret_id: missing key " + key));
                         }
                     }
-                    // Le compte lu par graal est LECTURE SEULE : jamais un superutilisateur ni le compte de réplication (revue sécurité).
+                    // The account graal reads is READ-ONLY: never a superuser nor the replication account (security review).
                     String readOnly = credentials.get("read_only_user").trim().toLowerCase(java.util.Locale.ROOT);
                     if (READ_ONLY_USER_FORBIDDEN.contains(readOnly)) {
                         return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(
@@ -783,9 +800,10 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     private static final java.util.Set<String> READ_ONLY_USER_FORBIDDEN = java.util.Set.of("postgres", "standby", "admin", "root", "pgbouncer");
 
     /**
-     * ADR 0119 : un cluster Zalando adopté. Mêmes garanties que {@link #createManagedDatabase} (tout refus AVANT le coffre et la
-     * ligne ; le cluster refuse = ni ligne ni secret), sans compte de migration ni TLS généré (Spilo a le sien, {@code require}).
-     * La ligne est notée standby ; le secret scellé est le mot de passe du compte en LECTURE SEULE de la source, seul utilisé en JDBC.
+     * ADR 0119: an adopted Zalando cluster. Same guarantees as {@link #createManagedDatabase} (every refusal
+     * BEFORE the vault and the row; the cluster refuses = neither row nor secret), without a migration account
+     * or generated TLS (Spilo has its own, {@code require}). The row is marked standby; the sealed secret is the
+     * password of the READ-ONLY account of the source, the only one used over JDBC.
      */
     private Mono<DataWarehouse> createAdoptedDatabase(Tenant tenant, DataWarehouse dataWarehouse) {
         PostgreSQLOptions options = (PostgreSQLOptions) dataWarehouse.getOptions();
@@ -808,7 +826,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                                 .flatMap(created -> this.managedDatabaseSchedulerAdapter.adopt(tenant, dataWarehouse, credentials)
                                         .onErrorResume(e -> this.dataWarehouseRepositoryAdapter.deleteDataWarehouse(tenant, dataWarehouse)
                                                 .onErrorResume(cleanup -> {
-                                                    log.error("Entrepôt {} : ligne non retirée après l'échec de l'adoption", dataWarehouse.getId(), cleanup);
+                                                    log.error("Warehouse {}: row not removed after the adoption failure", dataWarehouse.getId(), cleanup);
                                                     return Mono.empty();
                                                 })
                                                 .then(Mono.defer(() -> dropSealed(tenant, dataWarehouse, sealed.getId(), null)))
@@ -822,10 +840,11 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * ADR 0119, {@code POST /datawarehouses/{id}/promote} : le standby devient inscriptible (IRRÉVERSIBLE : plus de retour au
-     * rejeu). Ordre : fonction coupée (501), droit {@code /datawarehouse/edit} (403), entrepôt (404), 400 si ce n'est pas un
-     * cluster adopté, 409 {@code DATAWAREHOUSE_NOT_STANDBY} s'il ne l'est plus. Le cluster d'abord, la ligne ensuite : si la
-     * ligne échoue, un second appel (409 ou rejeu) est sans danger, le CR étant déjà sans {@code standby}.
+     * ADR 0119, {@code POST /datawarehouses/{id}/promote}: the standby becomes writable (IRREVERSIBLE: no going
+     * back to replay). Order: feature switched off (501), permission {@code /datawarehouse/edit} (403),
+     * warehouse (404), 400 if it is not an adopted cluster, 409 {@code DATAWAREHOUSE_NOT_STANDBY} if it no
+     * longer is. The cluster first, the row next: if the row fails, a second call (409 or replay) is harmless,
+     * the CR already being without {@code standby}.
      */
     @Override
     public Mono<DataWarehouse> promoteDataWarehouse(Tenant tenant, String id) {
@@ -852,31 +871,41 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                         }));
     }
 
-    /** La fonction que nomme le 501 de la montée de majeure quand l'adaptateur des bases gérées manque. */
+    /** The feature named by the 501 of the major upgrade when the managed database adapter is missing. */
     public static final String MANAGED_UPGRADE_FEATURE = "datawarehouse.managed-upgrade";
 
-    /** Intervalle de suivi d'une montée de majeure d'une base gérée (graal.datawarehouse.managed.upgrade.poll-seconds). */
+    /**
+     * Follow-up interval of a major upgrade of a managed database
+     * (graal.datawarehouse.managed.upgrade.poll-seconds).
+     */
     @Setter
     @Value("${graal.datawarehouse.managed.upgrade.poll-seconds:10}")
     private long upgradePollSeconds = 10;
 
-    /** Durée maximale d'un suivi (heures) ; passée, la montée continue sur le cluster et un nouvel appel reprend le suivi. */
+    /**
+     * Maximum duration of a follow-up (hours); once passed, the upgrade continues on the cluster and a new call
+     * resumes the follow-up.
+     */
     @Setter
     @Value("${graal.datawarehouse.managed.upgrade.follow-hours:14}")
     private long upgradeFollowHours = 14;
 
-    /** Les montées que CETTE instance suit (un seul suivi par entrepôt ; un redémarrage se rattrape par un nouvel appel). */
+    /**
+     * The upgrades that THIS instance follows (only one follow-up per warehouse; a restart is caught up by a new
+     * call).
+     */
     private final java.util.Set<String> upgradesFollowed = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /**
-     * ADR 0100 (addendum « montée de majeure ») et ADR 0119, {@code POST /datawarehouses/{id}/upgrade} : monte la majeure
-     * PostgreSQL de l'entrepôt vers celle que la plateforme déploie (image {@code managed.images.postgresql}, ou
-     * {@code zalando.default-version} d'un cluster adopté). Ordre : droit {@code /datawarehouse/edit} (403), entrepôt (404), 400
-     * si ce n'est pas une PostgreSQL gérée, 409 {@code DATAWAREHOUSE_UPGRADE_REFUSED} nommé (encore en standby, sans archive de
-     * sauvegarde, arrêté, déjà à la cible, montée déjà en cours). Une base gérée est ARRÊTÉE puis copiée dans un nouveau
-     * répertoire de son volume ; une base adoptée est montée par l'opérateur. Rend dès que la montée est lancée : l'état se lit
-     * par {@code GET} ({@code starting} pendant la copie, {@code failed} si elle a échoué), et cette instance suit la copie
-     * jusqu'à la bascule.
+     * ADR 0100 (addendum "major upgrade") and ADR 0119, {@code POST /datawarehouses/{id}/upgrade}: upgrades the
+     * PostgreSQL major of the warehouse to the one the platform deploys (image
+     * {@code managed.images.postgresql}, or {@code zalando.default-version} of an adopted cluster). Order:
+     * permission {@code /datawarehouse/edit} (403), warehouse (404), 400 if it is not a managed PostgreSQL,
+     * explicit 409 {@code DATAWAREHOUSE_UPGRADE_REFUSED} (still in standby, without a backup archive, stopped,
+     * already at the target, upgrade already in progress). A managed database is STOPPED then copied into a new
+     * directory of its volume; an adopted database is upgraded by the operator. Returns as soon as the upgrade
+     * is started: the state is read through {@code GET} ({@code starting} during the copy, {@code failed} if it
+     * failed), and this instance follows the copy until the switchover.
      */
     @Override
     public Mono<DataWarehouse> upgradeDataWarehouse(Tenant tenant, String id) {
@@ -910,12 +939,13 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     private Mono<Void> afterUpgradeStep(Tenant tenant, DataWarehouse dataWarehouse, String phase) {
-        log.info("Entrepôt {} : montée de majeure, phase {}", dataWarehouse.getId(), phase);
+        log.info("Warehouse {}: major upgrade, phase {}", dataWarehouse.getId(), phase);
         return switch (phase) {
             case "switched", "upgrading" -> inTransaction(this.dataWarehouseRepositoryAdapter.updateDataWarehouse(tenant, dataWarehouse)).then();
             case "failed" -> Mono.empty();
-            // Le suivi tourne hors de la requête : il reprend le contexte Reactor de l'appelant (identité, droits), faute de quoi
-            // chacune de ses lectures (l'infrastructure de l'entrepôt) rendait « introuvable » et la copie n'était jamais basculée.
+            // The follow-up runs outside the request: it takes over the caller's Reactor context (identity,
+            // permissions), failing which each of its reads (the warehouse infrastructure) returned "not found" and the
+            // copy was never switched over.
             default -> Mono.deferContextual(ctx -> {
                 followUpgrade(tenant, dataWarehouse, ctx);
                 return Mono.<Void>empty();
@@ -923,7 +953,10 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         };
     }
 
-    /** Suit une copie jusqu'à la bascule (ou l'échec) : un pas toutes les {@code poll-seconds}, la ligne mise à jour à la fin. */
+    /**
+     * Follows a copy until the switchover (or failure): one step every {@code poll-seconds}, the row updated at the
+     * end.
+     */
     private void followUpgrade(Tenant tenant, DataWarehouse dataWarehouse, reactor.util.context.ContextView context) {
         if (!this.upgradesFollowed.add(dataWarehouse.getId())) {
             return;
@@ -937,19 +970,19 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 .flatMap(phase -> afterUpgradeStep(tenant, dataWarehouse, phase).thenReturn(phase))
                 .doFinally(signal -> this.upgradesFollowed.remove(dataWarehouse.getId()))
                 .contextWrite(context)
-                .subscribe(phase -> log.info("Entrepôt {} : suivi de la montée terminé ({})", dataWarehouse.getId(), phase),
-                        e -> log.warn("Entrepôt {} : suivi de la montée interrompu ({}); un nouvel appel de upgrade le reprend",
+                .subscribe(phase -> log.info("Warehouse {}: upgrade tracking finished ({})", dataWarehouse.getId(), phase),
+                        e -> log.warn("Warehouse {}: upgrade tracking interrupted ({}); a new upgrade call resumes it",
                                 dataWarehouse.getId(), e.toString()));
     }
 
-    /** Signal interne du suivi : la montée n'est pas finie. */
+    /** Internal signal of the follow-up: the upgrade is not finished. */
     private static final class UpgradePending extends RuntimeException {
         UpgradePending() {
             super("upgrade pending", null, false, false);
         }
     }
 
-    /** Un mot de passe alphanumérique tiré de {@link java.security.SecureRandom} (pas de caractère à échapper dans un URL JDBC). */
+    /** An alphanumeric password drawn from {@link java.security.SecureRandom} (no character to escape in a JDBC URL). */
     static String generatePassword() {
         char[] password = new char[MANAGED_PASSWORD_LENGTH];
         for (int i = 0; i < password.length; i++) {
@@ -959,9 +992,9 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * Une base gérée : tout ce qui peut la refuser (infrastructure, type d'instance, stockage) AVANT le coffre, la ligne
-     * et le cluster ; puis le mot de passe, scellé dans le coffre du locataire ; la ligne ; le déploiement. Si le cluster
-     * refuse, la ligne et le secret scellé ne restent pas.
+     * A managed database: everything that can refuse it (infrastructure, instance type, storage) BEFORE the
+     * vault, the row and the cluster; then the password, sealed in the tenant's vault; the row; the deployment.
+     * If the cluster refuses, neither the row nor the sealed secret remain.
      */
     private Mono<DataWarehouse> createManagedDatabase(Tenant tenant, DataWarehouse dataWarehouse) {
         // Two accounts. The SUPERUSER password goes to the Secret of the tenant's namespace only (deployment and admin);
@@ -977,7 +1010,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         secret.setLabels(companionLabels(dataWarehouse));
         secret.setData(Base64.getEncoder().encodeToString(rawPassword.getBytes(StandardCharsets.UTF_8)));
         return this.managedDatabaseSchedulerAdapter.prepare(tenant, dataWarehouse)
-                // ADR 0100 §4 : ses pods comptent dans runs.cpu.max / runs.memory.max, refusé AVANT le coffre et le cluster.
+                // ADR 0100 §4: its pods count in runs.cpu.max / runs.memory.max, refused BEFORE the vault and the cluster.
                 .then(Mono.defer(() -> admit(tenant, dataWarehouse)))
                 .then(Mono.defer(() -> companionSecret(tenant, secret)))
                 .flatMap(sealed -> Mono.defer(() -> migrationSecret(tenant, dataWarehouse, migrationPassword))
@@ -988,31 +1021,32 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                     return this.dataWarehouseRepositoryAdapter.createDataWarehouse(tenant, dataWarehouse)
                             .onErrorStop()
                             .flatMap(created -> this.managedDatabaseSchedulerAdapter.create(tenant, dataWarehouse, adminPassword, rawPassword, migrationPassword)
-                                    // Le cluster a refusé : ni la ligne ni les secrets scellés ne restent, sans objet derrière eux.
+                                    // The cluster refused: neither the row nor the sealed secrets remain, with no object behind them.
                                     .onErrorResume(e -> this.dataWarehouseRepositoryAdapter.deleteDataWarehouse(tenant, dataWarehouse)
                                             .onErrorResume(cleanup -> {
-                                                log.error("Entrepôt {} : ligne non retirée après l'échec du déploiement", dataWarehouse.getId(), cleanup);
+                                                log.error("Warehouse {}: row not removed after the deployment failure", dataWarehouse.getId(), cleanup);
                                                 return Mono.empty();
                                             })
                                             .then(Mono.defer(() -> dropSealed(tenant, dataWarehouse, sealed.getId(), migrationId)))
                                             .then(Mono.<DataWarehouse>error(e))))
-                            // Le certificat (public) que le déploiement vient de générer : gardé dans la ligne, épinglé
-                            // par graal-api et rendu par GET (ADR 0100, suite du lot 1). Même transaction que la ligne.
+                            // The certificate (public) the deployment has just generated: kept in the row, pinned
+                            // by graal-api and returned by GET (ADR 0100, follow-up of lot 1). Same transaction as the row.
                             .flatMap(deployed -> this.dataWarehouseRepositoryAdapter.updateDataWarehouse(tenant, dataWarehouse)
                                     .flatMap(p -> this.dataWarehouseRepositoryAdapter.setMigrationSecretIdIfAbsent(tenant, dataWarehouse.getId(), migrationId).thenReturn(p))
                                     .flatMap(p -> this.quotaManagerInputPort.incrementOrDecrementValueForQuota(tenant, Quotas.DATAWAREHOUSES_MAX, 1).thenReturn(p))
                                     .flatMap(p -> this.searchOperationAdapter.save(tenant, p).thenReturn(p))
-                                    // Revue de #466 : une étape APRÈS le déploiement échoue — la transaction annule la
-                                    // ligne, mais StatefulSet, volume et Secrets du namespace client resteraient sans
-                                    // ligne pour les retrouver. Ils partent (purge : rien n'a encore de données), puis
-                                    // les secrets scellés, comme quand le cluster refuse.
+                                    // Review of #466: a step AFTER the deployment fails — the transaction cancels the
+                                    // row, but StatefulSet, volume and Secrets of the customer namespace would remain with no
+                                    // row to find them again. They go (purge: nothing has data yet), then
+                                    // the sealed secrets, as when the cluster refuses.
                                     .onErrorResume(e -> undoDeployedDatabase(tenant, dataWarehouse, sealed.getId(), migrationId).then(Mono.<DataWarehouse>error(e))));
                 }));
     }
 
     /**
-     * Le mot de passe du compte de migration, scellé comme SECRET TENU ({@link HeldSecrets#DATAWAREHOUSE_MIGRATION_LABEL}) :
-     * ni {@code /secret/read} ni {@code /secret/delete} ne l'ouvrent ni ne le retirent, seul ce gestionnaire le fait.
+     * The password of the migration account, sealed as a HELD SECRET
+     * ({@link HeldSecrets#DATAWAREHOUSE_MIGRATION_LABEL}): neither {@code /secret/read} nor
+     * {@code /secret/delete} opens or removes it, only this manager does.
      */
     private Mono<Secret> migrationSecret(Tenant tenant, DataWarehouse dataWarehouse, String migrationPassword) {
         Secret secret = new Secret();
@@ -1025,12 +1059,12 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         return companionSecret(tenant, secret);
     }
 
-    /** Retire les secrets scellés d'une création qui échoue (celui du compte en lecture seule, celui de la migration) ; journalise. */
+    /** Removes the sealed secrets of a failing creation (that of the read-only account, that of the migration); logs. */
     private Mono<Void> dropSealed(Tenant tenant, DataWarehouse dataWarehouse, String sealedId, String migrationId) {
         Mono<Void> readOnly = sealedId == null ? Mono.empty() : SystemAuthentications.runAsSystem(
                         this.secretManagerInputPort.deleteSecretById(tenant, sealedId), tenant.getId(), this.issuerOrigin)
                 .onErrorResume(cleanup -> {
-                    log.error("Entrepôt {} : secret scellé non retiré après l'échec de la création", dataWarehouse.getId(), cleanup);
+                    log.error("Warehouse {}: sealed secret not removed after the creation failure", dataWarehouse.getId(), cleanup);
                     return Mono.empty();
                 })
                 .then();
@@ -1038,8 +1072,8 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * L'identifiant du secret tenu du compte de migration d'une base GÉRÉE, lu AVANT la suppression de la ligne ; vide pour
-     * tout autre entrepôt ou si la colonne est illisible (journalisé : la suppression continue).
+     * The id of the held secret of the migration account of a MANAGED database, read BEFORE the row is deleted;
+     * empty for any other warehouse or if the column is unreadable (logged: the deletion continues).
      */
     private Mono<Optional<String>> migrationSecretIdOf(Tenant tenant, DataWarehouse dataWarehouse) {
         if (!isManagedDatabase(dataWarehouse)) {
@@ -1049,34 +1083,37 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 .map(Optional::of)
                 .defaultIfEmpty(Optional.empty())
                 .onErrorResume(e -> {
-                    log.error("Entrepôt {} : identifiant du secret de migration illisible", dataWarehouse.getId(), e);
+                    log.error("Warehouse {}: unreadable identifier of the migration secret", dataWarehouse.getId(), e);
                     return Mono.just(Optional.empty());
                 });
     }
 
-    /** Le secret tenu du compte de migration ; un coffre qui refuse ne fait pas échouer l'appelant (journalisé). */
+    /** The held secret of the migration account; a refusing vault does not fail the caller (logged). */
     private Mono<Void> dropMigrationSecret(Tenant tenant, DataWarehouse dataWarehouse, String migrationId) {
         if (StringUtils.isBlank(migrationId)) {
             return Mono.empty();
         }
         return Mono.defer(() -> this.secretManagerInputPort.internalDeleteHeldSecret(tenant, migrationId))
                 .onErrorResume(cleanup -> {
-                    log.error("Entrepôt {} : secret tenu {} du compte de migration non retiré", dataWarehouse.getId(), migrationId, cleanup);
+                    log.error("Warehouse {}: held secret {} of the migration account not removed", dataWarehouse.getId(), migrationId, cleanup);
                     return Mono.empty();
                 })
                 .then();
     }
 
-    /** Ce qu'une création de base gérée a posé après le déploiement : les objets du cluster, la ligne, les secrets scellés. */
+    /**
+     * What a managed database creation has set after the deployment: the cluster objects, the row, the sealed
+     * secrets.
+     */
     private Mono<Void> undoDeployedDatabase(Tenant tenant, DataWarehouse dataWarehouse, String sealedId, String migrationId) {
         return this.managedDatabaseSchedulerAdapter.delete(tenant, dataWarehouse, true)
                 .onErrorResume(cleanup -> {
-                    log.error("Entrepôt {} : objets du cluster non retirés après l'échec de la création", dataWarehouse.getId(), cleanup);
+                    log.error("Warehouse {}: cluster objects not removed after the creation failure", dataWarehouse.getId(), cleanup);
                     return Mono.empty();
                 })
                 .then(Mono.defer(() -> this.dataWarehouseRepositoryAdapter.deleteDataWarehouse(tenant, dataWarehouse)))
                 .onErrorResume(cleanup -> {
-                    log.error("Entrepôt {} : ligne non retirée après l'échec de la création", dataWarehouse.getId(), cleanup);
+                    log.error("Warehouse {}: row not removed after the creation failure", dataWarehouse.getId(), cleanup);
                     return Mono.empty();
                 })
                 .then(Mono.defer(() -> dropSealed(tenant, dataWarehouse, sealedId, migrationId)))
@@ -1084,15 +1121,16 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * Le compte de MIGRATION d'une base gérée créée avant lui (ADR 0100, addendum du 2026-11-12), posé à la reprise
-     * suivante comme le TLS : Secret {@code <svc>-migrate} et conteneur {@code accounts} (le pod redémarre une fois), puis
-     * le mot de passe — celui du Secret, qui gagne contre deux reprises concurrentes — scellé comme secret tenu, et son
-     * identifiant écrit dans la ligne SEULEMENT s'il n'y en a pas (une transaction courte) ; le perdant retire le sien.
-     * Une base qui l'a déjà : rien (le conteneur réaligne le compte à chaque démarrage du pod).
+     * The MIGRATION account of a managed database created before it (ADR 0100, addendum of 2026-11-12), set at
+     * the next resume like TLS: {@code <svc>-migrate} Secret and {@code accounts} container (the pod restarts
+     * once), then the password — the one of the Secret, which wins against two concurrent resumes — sealed as a
+     * held secret, and its id written into the row ONLY if there is none (a short transaction); the loser
+     * removes its own. A database that already has it: nothing (the container realigns the account at each pod
+     * startup).
      */
     private Mono<Void> ensureMigrationAccount(Tenant tenant, DataWarehouse dataWarehouse) {
         if (isAdoptedCluster(dataWarehouse)) {
-            // ADR 0119 : un cluster adopté n'a pas de compte de migration posé par graal.
+            // ADR 0119: an adopted cluster has no migration account set by graal.
             return Mono.empty();
         }
         return this.dataWarehouseRepositoryAdapter.findMigrationSecretId(tenant, dataWarehouse.getId())
@@ -1101,7 +1139,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 .flatMap(existing -> this.secretManagerInputPort.internalOpenHeldSecret(tenant, existing)
                         .map(secret -> true)
                         .switchIfEmpty(Mono.defer(() -> {
-                            log.warn("Entrepôt {} : la colonne cite le secret de migration {}, absent du coffre — compte reposé",
+                            log.warn("Warehouse {}: the column cites the migration secret {}, missing from the vault — account set again",
                                     dataWarehouse.getId(), existing);
                             return inTransaction(this.dataWarehouseRepositoryAdapter.clearMigrationSecretId(tenant, dataWarehouse.getId(), existing))
                                     .thenReturn(false);
@@ -1120,9 +1158,10 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     /**
      * {@inheritDoc}
      *
-     * <p>Ordre : base gérée (sinon 400), identité du job présente (400 {@code MISSING_PARAMETER}), {@code /datawarehouse/edit}
-     * de cette IDENTITÉ sur l'entrepôt (400 {@code DATAWAREHOUSE_INVALID} nommé : jamais le droit du lanceur), compte posé
-     * (400 nommé : {@code POST …/start} le pose), puis le secret tenu ouvert. Rien n'est rendu par l'API.</p>
+     * <p>Order: managed database (otherwise 400), job identity present (400 {@code MISSING_PARAMETER}),
+     * {@code /datawarehouse/edit} of this IDENTITY on the warehouse (explicit 400 {@code DATAWAREHOUSE_INVALID}:
+     * never the permission of the launcher), account set (explicit 400: {@code POST …/start} sets it), then the
+     * held secret opened. Nothing is returned by the API.</p>
      */
     @Override
     public Mono<String> internalMigrationPassword(Tenant tenant, DataWarehouse dataWarehouse, String identityId) {
@@ -1152,10 +1191,11 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * Un moteur SQL dédié (ADR 0100, lot 2) : tout ce qui peut le refuser AVANT le coffre et le cluster ; puis le mot
-     * de passe du compte en LECTURE SEULE (le seul compte du moteur), scellé dans le coffre du locataire — seul son
-     * condensé bcrypt part au namespace ; le déploiement, qui pose le certificat (public) dans les options ; enfin la
-     * ligne. Le cluster refuse : le secret scellé part. La ligne échoue : les objets du cluster et le secret partent.
+     * A dedicated SQL engine (ADR 0100, lot 2): everything that can refuse it BEFORE the vault and the cluster;
+     * then the password of the READ-ONLY account (the engine's only account), sealed in the tenant's vault —
+     * only its bcrypt hash goes to the namespace; the deployment, which puts the certificate (public) into the
+     * options; finally the row. The cluster refuses: the sealed secret goes. The row fails: the cluster objects
+     * and the secret go.
      */
     private Mono<DataWarehouse> createDedicatedSqlEngine(Tenant tenant, DataWarehouse dataWarehouse) {
         String rawPassword = generatePassword();
@@ -1165,7 +1205,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         secret.setLabels(Map.of("datawarehouse", dataWarehouse.getId()));
         secret.setData(Base64.getEncoder().encodeToString(rawPassword.getBytes(StandardCharsets.UTF_8)));
         return this.managedSqlEngineSchedulerAdapter.prepare(tenant, dataWarehouse)
-                // ADR 0100 §4 : coordinateur et workers comptent dans runs.cpu.max / runs.memory.max.
+                // ADR 0100 §4: coordinator and workers count in runs.cpu.max / runs.memory.max.
                 .then(Mono.defer(() -> admit(tenant, dataWarehouse)))
                 .then(Mono.defer(() -> companionSecret(tenant, secret)))
                 .flatMap(sealed -> {
@@ -1174,14 +1214,14 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                             .flatMap(deployed -> this.dataWarehouseRepositoryAdapter.createDataWarehouse(tenant, dataWarehouse)
                                     .onErrorResume(e -> this.managedSqlEngineSchedulerAdapter.delete(tenant, dataWarehouse)
                                             .onErrorResume(cleanup -> {
-                                                log.error("Entrepôt {} : objets du cluster non retirés après l'échec de la ligne", dataWarehouse.getId(), cleanup);
+                                                log.error("Warehouse {}: cluster objects not removed after the row failure", dataWarehouse.getId(), cleanup);
                                                 return Mono.empty();
                                             })
                                             .then(Mono.<DataWarehouse>error(e))))
                             .onErrorResume(e -> Mono.defer(() -> SystemAuthentications.runAsSystem(
                                             this.secretManagerInputPort.deleteSecretById(tenant, sealed.getId()), tenant.getId(), this.issuerOrigin))
                                     .onErrorResume(cleanup -> {
-                                        log.error("Entrepôt {} : secret scellé non retiré après l'échec du déploiement", dataWarehouse.getId(), cleanup);
+                                        log.error("Warehouse {}: sealed secret not removed after the deployment failure", dataWarehouse.getId(), cleanup);
                                         return Mono.empty();
                                     })
                                     .then(Mono.<DataWarehouse>error(e)));
@@ -1190,7 +1230,10 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 .flatMap(p -> this.searchOperationAdapter.save(tenant, p).thenReturn(p));
     }
 
-    /** Les quotas de ressources d'un entrepôt géré (ADR 0100 §4) ; absent des tests qui construisent ce gestionnaire à la main. */
+    /**
+     * The resource quotas of a managed warehouse (ADR 0100 §4); absent from the tests that build this manager by
+     * hand.
+     */
     private DataWarehouseQuotaGuard dataWarehouseQuotaGuard;
 
     @Autowired(required = false)
@@ -1203,13 +1246,13 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * Reprise (ADR 0100 §4) : un entrepôt noté ARRÊTÉ repasse les quotas, puis est noté en marche AVANT le démarrage
-     * (un échec le laisse compté plutôt qu'oublié, comme un espace) ; un entrepôt déjà en marche n'est ni recompté ni
-     * refusé — démarrer est idempotent.
+     * Resume (ADR 0100 §4): a warehouse recorded as STOPPED goes through the quotas again, then is recorded as
+     * running BEFORE startup (a failure leaves it counted rather than forgotten, like a workspace); a warehouse
+     * already running is neither recounted nor refused — starting is idempotent.
      */
     private Mono<Void> admitIfStopped(Tenant tenant, DataWarehouse dataWarehouse) {
-        // Sa PROPRE transaction, courte (revue de #466) : le verrou des quotas du locataire est tenu jusqu'au commit de
-        // `stopped = false`, pas pendant les appels au cluster qui suivent.
+        // Its OWN, short transaction (review of #466): the tenant quota lock is held until the commit of
+        // `stopped = false`, not during the cluster calls that follow.
         return inTransaction(this.dataWarehouseRepositoryAdapter.isDataWarehouseStopped(tenant, dataWarehouse.getId())
                 .defaultIfEmpty(false)
                 .flatMap(stopped -> stopped
@@ -1219,15 +1262,16 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * TLS d'une base gérée créée avant lui (lot 1) : posé à la reprise suivante ({@code POST …/start}), qui relance son
-     * pod ; le certificat est gardé dans la ligne (graal-api l'épingle aussitôt). Une base qui l'a déjà : rien.
-     * Revue de #466 : les appels au cluster (Secret, StatefulSet) se font HORS de toute transaction R2DBC, puis la ligne
-     * s'écrit dans une transaction courte ; deux reprises concurrentes reçoivent le MÊME certificat (celui du Secret,
-     * jamais remplacé tant qu'il est le nôtre : {@code enableTls}), la ligne et le Secret ne divergent pas.
+     * TLS of a managed database created before it (lot 1): set at the next resume ({@code POST …/start}), which
+     * restarts its pod; the certificate is kept in the row (graal-api pins it right away). A database that
+     * already has it: nothing. Review of #466: the cluster calls (Secret, StatefulSet) are made OUTSIDE any
+     * R2DBC transaction, then the row is written in a short transaction; two concurrent resumes receive the SAME
+     * certificate (that of the Secret, never replaced as long as it is ours: {@code enableTls}), the row and the
+     * Secret do not diverge.
      */
     private Mono<Void> ensureTls(Tenant tenant, DataWarehouse dataWarehouse) {
         if (isAdoptedCluster(dataWarehouse)) {
-            // ADR 0119 : Spilo porte son propre TLS (auto-signé), joint en sslmode=require.
+            // ADR 0119: Spilo carries its own TLS (self-signed), reached with sslmode=require.
             return Mono.empty();
         }
         ExternalDataWarehouseOptions options = (ExternalDataWarehouseOptions) dataWarehouse.getOptions();
@@ -1243,7 +1287,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 .then();
     }
 
-    /** Les transactions courtes de la reprise (revue de #466) ; absent des tests qui construisent ce gestionnaire à la main. */
+    /** The short transactions of the resume (review of #466); absent from the tests that build this manager by hand. */
     private org.springframework.transaction.ReactiveTransactionManager transactionManager;
 
     @Autowired(required = false)
@@ -1256,7 +1300,10 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 : org.springframework.transaction.reactive.TransactionalOperator.create(this.transactionManager).transactional(work);
     }
 
-    /** Le déploiement des moteurs SQL dédiés (ADR 0100, lot 2) ; absent des tests qui construisent ce gestionnaire à la main. */
+    /**
+     * The deployment of dedicated SQL engines (ADR 0100, lot 2); absent from the tests that build this manager by
+     * hand.
+     */
     private ManagedSqlEngineSchedulerAdapter managedSqlEngineSchedulerAdapter;
 
     @Autowired(required = false)
@@ -1265,13 +1312,14 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * Le secret du mot de passe d'un entrepôt, créé comme SYSTÈME (ADR 0096) : le droit de créer
-     * l'entrepôt suffit, il n'exige pas en plus {@code /secret/create} sur le locataire. Label
-     * {@code datawarehouse} ; il s'ouvre ensuite comme système ({@link #engineSecret}).
+     * The secret of a warehouse password, created as SYSTEM (ADR 0096): the permission to create
+     * the warehouse is enough, it does not additionally require {@code /secret/create} on the tenant. Label
+     * {@code datawarehouse}; it is then opened as system ({@link #engineSecret}).
      */
     /**
-     * Labels du secret scellé d'une base gérée : l'entrepôt, et son projet s'il en a un (2026-11-06 :
-     * sans le projet, ce secret était le seul d'un locataire à rester invisible depuis le projet).
+     * Labels of the sealed secret of a managed database: the warehouse, and its project if it has one
+     * (2026-11-06: without the project, this secret was the only one of a tenant to remain invisible from the
+     * project).
      */
     static Map<String, String> companionLabels(DataWarehouse dataWarehouse) {
         Map<String, String> labels = new HashMap<>();
@@ -1297,8 +1345,8 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     @Override
     public Mono<DataWarehouse> updateDataWarehouse(Tenant tenant, DataWarehouse oldDataWarehouse, DataWarehouse newDataWarehouse) {
 
-        // Le refus était CONSTRUIT puis jeté (`Mono.error(...)` en instruction, sans `return`) : un PATCH
-        // changeait le type en silence, et des options absentes sortaient en NPE, donc 500 (2026-10-03,
+        // The refusal was BUILT then thrown away (`Mono.error(...)` as a statement, without `return`): a PATCH
+        // changed the type silently, and absent options came out as an NPE, hence a 500 (2026-10-03,
         // NoDiscardedErrorTest).
         if (newDataWarehouse.getOptions() == null) {
             return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("options"));
@@ -1306,8 +1354,8 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         if (oldDataWarehouse.getOptions() != null && !oldDataWarehouse.getOptions().getClass().equals(newDataWarehouse.getOptions().getClass())) {
             return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException("type can not be changed"));
         }
-        // `managed` ↔ `external` non plus (revue de sécurité de #439) : un moteur dédié passé `external` garderait l'hôte
-        // posé par le serveur, un schéma de la plateforme passé `managed` serait lu comme un moteur déployé.
+        // Nor `managed` ↔ `external` (security review of #439): a dedicated engine turned `external` would keep the
+        // host set by the server, a platform schema turned `managed` would be read as a deployed engine.
         if (!Objects.equals(oldDataWarehouse.getType(), newDataWarehouse.getType())) {
             return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException("type can not be changed"));
         }
@@ -1317,13 +1365,13 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         }
         if (!isManagedDatabase(oldDataWarehouse) && oldDataWarehouse.getOptions() instanceof ExternalDataWarehouseOptions before
                 && newDataWarehouse.getOptions() instanceof ExternalDataWarehouseOptions after) {
-            // Un entrepôt EXTERNE n'a pas de certificat posé par le serveur : un PATCH n'en écrit pas (lecture seule).
+            // An EXTERNAL warehouse has no certificate set by the server: a PATCH does not write one (read-only).
             after.setTlsCertificate(before.getTlsCertificate());
         }
         if (oldDataWarehouse.getOptions() instanceof PostgreSQLOptions beforePg
                 && newDataWarehouse.getOptions() instanceof PostgreSQLOptions afterPg) {
-            // ADR 0119 : `standby` n'est jamais lu d'un corps (seule la promotion le change), et ni le moteur ni l'adoption
-            // ne se changent par PATCH (un PATCH ne fait ni adopter ni « dé-adopter » un entrepôt).
+            // ADR 0119: `standby` is never read from a body (only promotion changes it), and neither the engine nor the
+            // adoption changes through PATCH (a PATCH neither adopts nor "un-adopts" a warehouse).
             if (!Objects.equals(beforePg.getEngine(), afterPg.getEngine())
                     || !(beforePg.getAdopt() == null ? afterPg.getAdopt() == null : beforePg.getAdopt().sameSourceAs(afterPg.getAdopt()))) {
                 return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(
@@ -1331,10 +1379,10 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
             }
             afterPg.setStandby(beforePg.getStandby());
         }
-        // La version est celle que le serveur constate (création, bascule d'une montée) : jamais lue d'un corps de PATCH.
+        // The version is the one the server observes (creation, switchover of an upgrade): never read from a PATCH body.
         newDataWarehouse.setVersion(oldDataWarehouse.getVersion());
         if (isManagedDatabase(oldDataWarehouse)) {
-            // L'hôte d'une base gérée est celui que la politique JDBC admet : il ne change jamais après la création.
+            // The host of a managed database is the one the JDBC policy admits: it never changes after creation.
             String changed = managedDatabaseChange(oldDataWarehouse, newDataWarehouse);
             if (changed != null) {
                 return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(changed + " of a managed data warehouse can not be changed"));
@@ -1355,8 +1403,9 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * ADR 0119 (2026-12-10) : un PATCH de {@code options.adopt.client_namespaces} réécrit la NetworkPolicy du cluster adopté,
-     * AVANT la ligne (un cluster qui refuse laisse la ligne telle quelle, le PATCH rejoué voit encore la différence).
+     * ADR 0119 (2026-12-10): a PATCH of {@code options.adopt.client_namespaces} rewrites the NetworkPolicy of
+     * the adopted cluster, BEFORE the row (a refusing cluster leaves the row as is, the replayed PATCH still
+     * sees the difference).
      */
     private Mono<Void> updateAdoptedClients(Tenant tenant, DataWarehouse old, DataWarehouse updated) {
         if (!isAdoptedCluster(old) || !(old.getOptions() instanceof PostgreSQLOptions before)
@@ -1372,8 +1421,8 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * ADR 0119 (2026-12-11) : un PATCH de {@code options.adopt.backup_secret} pose l'identité S3 de sauvegarde dans le CR du
-     * cluster adopté, AVANT la ligne (même règle que {@code client_namespaces}).
+     * ADR 0119 (2026-12-11): a PATCH of {@code options.adopt.backup_secret} sets the S3 backup identity in the
+     * CR of the adopted cluster, BEFORE the row (same rule as {@code client_namespaces}).
      */
     private Mono<Void> updateAdoptedBackup(Tenant tenant, DataWarehouse old, DataWarehouse updated) {
         if (!isAdoptedCluster(old) || !(old.getOptions() instanceof PostgreSQLOptions before)
@@ -1388,7 +1437,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         return this.managedDatabaseSchedulerAdapter.updateAdoptedBackup(tenant, updated);
     }
 
-    /** Le premier champ de déploiement qu'un PATCH change sur une base gérée, ou {@code null}. */
+    /** The first deployment field that a PATCH changes on a managed database, or {@code null}. */
     static String managedDatabaseChange(DataWarehouse old, DataWarehouse updated) {
         ExternalDataWarehouseOptions before = (ExternalDataWarehouseOptions) old.getOptions();
         ExternalDataWarehouseOptions after = (ExternalDataWarehouseOptions) updated.getOptions();
@@ -1420,9 +1469,9 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * ADR 0100, lot 2 : sur un {@code trino} ou un {@code starburst}, l'hôte, le port et le certificat sont ceux que le
-     * serveur a posés (ce qui fait d'un {@code trino} un moteur dédié) ; sur un moteur dédié, son déploiement non plus.
-     * Le premier champ qu'un PATCH change, ou {@code null}.
+     * ADR 0100, lot 2: on a {@code trino} or a {@code starburst}, the host, port and certificate are those the
+     * server set (which is what makes a {@code trino} a dedicated engine); on a dedicated engine, neither is its
+     * deployment. The first field a PATCH changes, or {@code null}.
      */
     static String sqlEngineChange(DataWarehouse old, DataWarehouse updated) {
         if (!(old.getOptions() instanceof TrinoOptions || old.getOptions() instanceof StarburstOptions)
@@ -1439,9 +1488,9 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         if (!Objects.equals(before.getTlsCertificate(), after.getTlsCertificate())) {
             return "tls_certificate";
         }
-        // ADR 0104 : l'infrastructure d'un trino ou d'un starburst ne change jamais par PATCH, dans aucun sens — un Trino
-        // dédié qui la perdrait retomberait sur le Trino de la plateforme, un schéma de la plateforme qui en gagnerait
-        // une se dirait dédié sans qu'aucun moteur n'ait été déployé.
+        // ADR 0104: the infrastructure of a trino or starburst never changes through PATCH, in either direction — a
+        // dedicated Trino that lost it would fall back to the platform's Trino, a platform schema that gained one
+        // would call itself dedicated without any engine having been deployed.
         if (!Objects.equals(StringUtils.trimToNull(old.getInfrastructureId()), StringUtils.trimToNull(updated.getInfrastructureId()))) {
             return "infrastructure_id";
         }
@@ -1489,8 +1538,8 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * {@code purge} : retire aussi les volumes d'une base gérée (sinon ils sont gardés, ADR 0100). Les objets du cluster
-     * partent AVANT la ligne : un cluster qui refuse laisse l'entrepôt, qu'on peut supprimer à nouveau.
+     * {@code purge}: also removes the volumes of a managed database (otherwise they are kept, ADR 0100). The
+     * cluster objects go BEFORE the row: a refusing cluster leaves the warehouse, which can be deleted again.
      */
     @Override
     public Mono<DataWarehouse> deleteDataWarehouseById(Tenant tenant, String id, boolean purge) {
@@ -1499,9 +1548,9 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                         .flatMap(dataWarehouse -> migrationSecretIdOf(tenant, dataWarehouse).flatMap(migrationId -> deleteManagedDatabase(tenant, dataWarehouse, purge)
                                 .then(Mono.defer(() -> deleteDedicatedSqlEngine(tenant, dataWarehouse)))
                                 .then(Mono.defer(() -> this.dataWarehouseRepositoryAdapter.deleteDataWarehouse(tenant, dataWarehouse)))
-                                // Le secret tenu du compte de migration, purge ou non, APRÈS la ligne (revue du 2026-11-12) : une
-                                // ligne qui reste ne pointe jamais vers un secret disparu ; sans ligne, personne ne l'ouvrirait plus
-                                // (un volume réadopté reçoit un compte neuf : le conteneur accounts le réaligne sur SON Secret).
+                                // The held secret of the migration account, purge or not, AFTER the row (review of 2026-11-12): a
+                                // remaining row never points to a vanished secret; without a row, nobody would open it anymore
+                                // (a re-adopted volume receives a new account: the accounts container realigns it on ITS Secret).
                                 .then(Mono.defer(() -> dropMigrationSecret(tenant, dataWarehouse, migrationId.orElse(null))))
                                 .then(delete(tenant, dataWarehouse))
                                 .then(this.searchOperationAdapter.delete(tenant, dataWarehouse))
@@ -1509,13 +1558,16 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                                 .then(createUsage(tenant, dataWarehouse))
                                 .thenReturn(dataWarehouse)
                         )))
-                // Dette 17 : les affectations portées par la ressource partent avec elle.
+                // Debt 17: the assignments carried by the resource go with it.
                 .flatMap(deleted -> this.rbacService.forgetResource(tenant, CommonActions.DATAWAREHOUSE, deleted.getId()).thenReturn(deleted))
-                // ADR 0108 : sa connexion de la plateforme et le secret de celle-ci aussi.
+                // ADR 0108: its platform connection and the secret of the latter too.
                 .flatMap(deleted -> ManagedConnectionHooks.forget(this.managedConnections, tenant, ManagedResource.DATAWAREHOUSE, deleted.getId()).thenReturn(deleted));
     }
 
-    /** La connexion de la plateforme de chaque entrepôt géré (ADR 0108) ; absente des tests qui construisent ce gestionnaire à la main. */
+    /**
+     * The platform connection of each managed warehouse (ADR 0108); absent from the tests that build this manager
+     * by hand.
+     */
     private org.springframework.beans.factory.ObjectProvider<graal.systems.system.port.ManagedConnectionsInputPort> managedConnections;
 
     @Autowired(required = false)
@@ -1524,10 +1576,10 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * Pas de transaction englobante (revue de #466) : la reprise passe les quotas sous le verrou du locataire dans une
-     * transaction COURTE ({@link #admitIfStopped}), le TLS d'une base du lot 1 écrit sa ligne dans la sienne
-     * ({@link #ensureTls}), et les appels au cluster (Secret, rollout, mise à l'échelle) se font hors de toute
-     * transaction — une connexion R2DBC n'attend jamais l'apiserver.
+     * No enclosing transaction (review of #466): the resume checks the quotas under the tenant lock in a
+     * SHORT transaction ({@link #admitIfStopped}), TLS of a lot 1 database writes its row in its own
+     * ({@link #ensureTls}), and the cluster calls (Secret, rollout, scaling) are made outside any
+     * transaction — an R2DBC connection never waits for the apiserver.
      */
     @Override
     public Mono<DataWarehouse> startDataWarehouse(Tenant tenant, String id) {
@@ -1539,21 +1591,25 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         return onManagedDatabase(tenant, id, false);
     }
 
-    /** La fonction que nomme le 501 de la rotation d'un moteur en marche quand elle est coupée par configuration. */
+    /** The feature named by the 501 of the rotation of a running engine when it is switched off by configuration. */
     public static final String ENGINE_ROTATION_FEATURE = "datawarehouse.engine-rotation";
 
-    /** ADR 0113, suite 3 : {@code POST /datawarehouses/{id}/rotate} (vrai par défaut ; faux = 501 {@value #ENGINE_ROTATION_FEATURE}). */
+    /**
+     * ADR 0113, follow-up 3: {@code POST /datawarehouses/{id}/rotate} (true by default; false = 501
+     * {@value #ENGINE_ROTATION_FEATURE}).
+     */
     @Setter
     @Value("${graal.datawarehouse.managed.engine-rotation.enabled:true}")
     private boolean engineRotationEnabled = true;
 
     /**
-     * ADR 0113, suite 3 : les secrets d'un Trino dédié EN MARCHE (secret Polaris du moteur, comptes {@code graal_writer} et
-     * {@code graal_reader}) tournent — génération montée, Secret réécrit, coordinateur et workers redémarrés. Ordre : fonction
-     * coupée (501), droit {@code /datawarehouse/edit} (403), entrepôt (404), puis 400 {@code DATAWAREHOUSE_INVALID} si ce
-     * n'est pas un Trino dédié ou s'il n'est pas {@code running} (un moteur arrêté tourne à son {@code start}) ; 409
-     * {@code DATAWAREHOUSE_ROTATION_IN_PROGRESS} s'il est {@code starting} (rotation ou redémarrage en cours) ou si une
-     * rotation concurrente l'emporte.
+     * ADR 0113, follow-up 3: the secrets of a RUNNING dedicated Trino (engine Polaris secret,
+     * {@code graal_writer} and {@code graal_reader} accounts) rotate — generation raised, Secret rewritten,
+     * coordinator and workers restarted. Order: feature switched off (501), permission
+     * {@code /datawarehouse/edit} (403), warehouse (404), then 400 {@code DATAWAREHOUSE_INVALID} if it is not a
+     * dedicated Trino or if it is not {@code running} (a stopped engine rotates at its {@code start}); 409
+     * {@code DATAWAREHOUSE_ROTATION_IN_PROGRESS} if it is {@code starting} (rotation or restart in progress) or
+     * if a concurrent rotation wins.
      */
     @Override
     public Mono<DataWarehouse> rotateDataWarehouse(Tenant tenant, String id) {
@@ -1573,7 +1629,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                             return this.managedSqlEngineSchedulerAdapter.findStatus(tenant, dataWarehouse)
                                     .defaultIfEmpty(UNKNOWN)
                                     .flatMap(status -> "starting".equals(status)
-                                            // Un redémarrage en cours (une rotation qui vient d'être acceptée, une reprise) : 409, à rejouer.
+                                            // A restart in progress (a rotation just accepted, a resume): 409, to be replayed.
                                             ? Mono.<DataWarehouse>error(StandardErrorCodes.DATAWAREHOUSE_ROTATION_IN_PROGRESS.conflict(id))
                                             : !"running".equals(status)
                                             ? Mono.<DataWarehouse>error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(
@@ -1584,8 +1640,8 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * Le mot de passe du compte en lecture seule d'un moteur dédié, ouvert sous l'identité système SEULEMENT si l'adaptateur
-     * s'y abonne (réécriture de {@code password.db} à une rotation) ; vide sans secret scellé.
+     * The password of the read-only account of a dedicated engine, opened under the system identity ONLY if the
+     * adapter subscribes to it (rewriting {@code password.db} at a rotation); empty without a sealed secret.
      */
     private Mono<String> readOnlyPassword(Tenant tenant, DataWarehouse dataWarehouse) {
         return Mono.defer(() -> engineSecret(tenant, dataWarehouse))
@@ -1605,7 +1661,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                                         ? admitIfStopped(tenant, dataWarehouse).then(Mono.defer(() -> this.managedSqlEngineSchedulerAdapter.start(tenant, dataWarehouse,
                                         readOnlyPassword(tenant, dataWarehouse))))
                                         : this.managedSqlEngineSchedulerAdapter.stop(tenant, dataWarehouse)
-                                        // Noté APRÈS l'arrêt réussi : l'entrepôt ne sort des quotas qu'arrêté.
+                                        // Recorded AFTER the successful stop: the warehouse only leaves the quotas once stopped.
                                         .then(Mono.defer(() -> this.dataWarehouseRepositoryAdapter.markDataWarehouseStopped(tenant, dataWarehouse.getId(), true))))
                                         .thenReturn(dataWarehouse);
                             }
@@ -1617,10 +1673,10 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                                 return Mono.error(new FeatureDisabledException(MANAGED_DATABASE_FEATURE));
                             }
                             return (start
-                                    // TLS d'abord (cluster hors transaction, puis la ligne), quotas ensuite (transaction
-                                    // courte), mise à l'échelle enfin : un quota refusé laisse une base arrêtée mais en TLS.
+                                    // TLS first (cluster outside the transaction, then the row), quotas next (short
+                                    // transaction), scaling last: a refused quota leaves a database stopped but on TLS.
                                     ? ensureTls(tenant, dataWarehouse)
-                                    // Le compte de migration d'une base créée avant lui (addendum du 2026-11-12), même règle.
+                                    // The migration account of a database created before it (addendum of 2026-11-12), same rule.
                                     .then(Mono.defer(() -> ensureMigrationAccount(tenant, dataWarehouse)))
                                     .then(Mono.defer(() -> admitIfStopped(tenant, dataWarehouse)))
                                     .then(Mono.defer(() -> this.managedDatabaseSchedulerAdapter.start(tenant, dataWarehouse)))
@@ -1631,8 +1687,8 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     }
 
     /**
-     * Un moteur SQL dédié : ses objets partent, puis le secret scellé (aucun volume ne garde de données à rouvrir avec
-     * ce mot de passe). Un coffre injoignable ne laisse pas l'entrepôt à moitié supprimé : l'échec est journalisé.
+     * A dedicated SQL engine: its objects go, then the sealed secret (no volume keeps data to reopen with
+     * this password). An unreachable vault does not leave the warehouse half-deleted: the failure is logged.
      */
     private Mono<Void> deleteDedicatedSqlEngine(Tenant tenant, DataWarehouse dataWarehouse) {
         if (!isDedicatedSqlEngine(dataWarehouse)) {
@@ -1649,7 +1705,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         return cluster.then(Mono.defer(() -> SystemAuthentications.runAsSystem(
                         this.secretManagerInputPort.deleteSecretById(tenant, sealedId), tenant.getId(), this.issuerOrigin)
                 .onErrorResume(e -> {
-                    log.error("Entrepôt {} : secret scellé {} non retiré après la suppression", dataWarehouse.getId(), sealedId, e);
+                    log.error("Warehouse {}: sealed secret {} not removed after the deletion", dataWarehouse.getId(), sealedId, e);
                     return Mono.empty();
                 }))).then();
     }
@@ -1661,17 +1717,17 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         if (this.managedDatabaseSchedulerAdapter == null) {
             return Mono.error(new FeatureDisabledException(MANAGED_DATABASE_FEATURE));
         }
-        // Le secret tenu du compte de migration part APRÈS la ligne (deleteDataWarehouseById), purge ou non.
+        // The held secret of the migration account goes AFTER the row (deleteDataWarehouseById), purge or not.
         Mono<Void> cluster = this.managedDatabaseSchedulerAdapter.delete(tenant, dataWarehouse, purge);
         if (!purge) {
-            // Sans purge, le volume reste (Retain) et le Secret Kubernetes part avec le StatefulSet : le mot de passe
-            // scellé dans le coffre (celui du compte en LECTURE SEULE) est alors la SEULE copie de celui qui ouvre ce volume
-            // (les moteurs gardent les comptes des données déjà initialisées). On le garde donc, étiqueté `datawarehouse=<id>`.
-            // Dette : le mot de passe du superutilisateur n'existe que dans le Secret Kubernetes, qui part avec le StatefulSet.
+            // Without purge, the volume stays (Retain) and the Kubernetes Secret goes with the StatefulSet: the password
+            // sealed in the vault (that of the READ-ONLY account) is then the ONLY copy of the one that opens this volume
+            // (engines keep the accounts of already initialized data). So it is kept, tagged `datawarehouse=<id>`.
+            // Debt: the superuser password exists only in the Kubernetes Secret, which goes with the StatefulSet.
             return cluster;
         }
-        // Purge : le volume part aussi, plus rien ne s'ouvre avec ce mot de passe. Un coffre injoignable ne doit pas
-        // laisser l'entrepôt à moitié supprimé : la ligne part, l'échec est journalisé avec l'identifiant du secret.
+        // Purge: the volume goes too, nothing opens with this password anymore. An unreachable vault must not
+        // leave the warehouse half-deleted: the row goes, the failure is logged with the secret's id.
         String sealedId = dataWarehouse.getPassword();
         if (StringUtils.isBlank(sealedId)) {
             return cluster;
@@ -1679,15 +1735,15 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         return cluster.then(Mono.defer(() -> SystemAuthentications.runAsSystem(
                         this.secretManagerInputPort.deleteSecretById(tenant, sealedId), tenant.getId(), this.issuerOrigin)
                 .onErrorResume(e -> {
-                    log.error("Entrepôt {} : secret scellé {} non retiré après la purge", dataWarehouse.getId(), sealedId, e);
+                    log.error("Warehouse {}: sealed secret {} not removed after the purge", dataWarehouse.getId(), sealedId, e);
                     return Mono.empty();
                 }))).then();
     }
 
     /**
-     * Seul Starburst (legacy, sous licence) a un déploiement à supprimer. Le schéma d'un entrepôt
-     * {@code trino} est CONSERVÉ : ses tables sont des données du locataire, pas une ressource de
-     * l'entrepôt — les supprimer demande un geste explicite (DROP), pas un effet de bord.
+     * Only Starburst (legacy, under license) has a deployment to delete. The schema of a {@code trino}
+     * warehouse is KEPT: its tables are the tenant's data, not a resource of the
+     * warehouse — deleting them takes an explicit gesture (DROP), not a side effect.
      */
     private Mono<Void> delete(Tenant tenant, DataWarehouse dataWarehouse) {
         if (MANAGED.equals(dataWarehouse.getType()) && isStarburst(dataWarehouse) && !isDedicatedSqlEngine(dataWarehouse)) {
@@ -1697,9 +1753,9 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         }
     }
 
-    /** La DERNIÈRE période de l'entrepôt géré, à sa suppression (2026-10-26) : voir {@link UsagePeriods}. */
+    /** The LAST period of the managed warehouse, on its deletion (2026-10-26): see {@link UsagePeriods}. */
     private Mono<Void> createUsage(Tenant tenant, DataWarehouse dataWarehouse) {
-        // Le Trino de la plateforme n'a aucune instance dédiée : rien à facturer à la suppression.
+        // The platform's Trino has no dedicated instance: nothing to bill on deletion.
         if (!(MANAGED.equals(dataWarehouse.getType()) && (isStarburst(dataWarehouse) || isDedicatedSqlEngine(dataWarehouse)))) {
             return Mono.empty();
         }
@@ -1707,7 +1763,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 UsagePeriods.dataWarehouse(dataWarehouse), this.instantFactory.now());
     }
 
-    /** Jusqu'où chaque ressource a été facturée (2026-10-26) ; absent des tests qui construisent ce gestionnaire à la main. */
+    /** How far each resource has been billed (2026-10-26); absent from the tests that build this manager by hand. */
     private graal.systems.system.adapter.UsagePeriodRepositoryAdapter usagePeriodRepositoryAdapter;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -1718,7 +1774,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
     public static Map<String, Integer> getInstanceTypesForManagedDataWarehouse(DataWarehouse dataWarehouse) {
         Map<String, Integer> list = new HashMap<>();
         ManagedDataWarehouseOptions options = (ManagedDataWarehouseOptions) dataWarehouse.getOptions();
-        // S0 : switch à patrons (avant-première JDK 17) réécrit en instanceof, comportement identique.
+        // S0: pattern switch (JDK 17 preview) rewritten as instanceof, identical behavior.
         if (options instanceof TrinoOptions o) {
             list.compute(o.getWorkerInstanceType(), (k, n) -> zeroIfNull(n) + zeroIfNull(o.getNumberWorkers()));
             list.compute(o.getCoordinatorInstanceType(), (k, n) -> zeroIfNull(n) + 1);
@@ -1727,7 +1783,8 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
             list.compute(o.getCoordinatorInstanceType(), (k, n) -> zeroIfNull(n) + 1);
             list.compute(o.getDatabaseInstanceType(), (k, n) -> zeroIfNull(n) + 1);
         }
-        // ADR 0100, lot 2 : un moteur dédié n'a plus de base de métadonnées (type absent), et zéro worker est permis.
+        // ADR 0100, lot 2: a dedicated engine no longer has a metadata database (missing type),
+        // and zero workers is allowed.
         list.remove(null);
         list.values().removeIf(n -> n == null || n <= 0);
         return list;

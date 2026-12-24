@@ -20,7 +20,7 @@ export function TenantAvatar({ name }: { name: string }) {
   );
 }
 
-/** Sélecteur de tenant (un realm Keycloak par tenant). Le tenant courant vit dans l'URL (/$tenant/…). */
+/** Tenant selector (one Keycloak realm per tenant). The current tenant lives in the URL (/$tenant/…). */
 export function TenantSwitcher({
   tenants,
   current,

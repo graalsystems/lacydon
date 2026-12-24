@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Les dépendances qu'un DAG Pandas « S3 / local, Parquet / CSV » réclame sont TOUTES dans l'image
-graal-runtime/python (runtime-images/python/requirements.lock).
+"""The dependencies that an "S3 / local, Parquet / CSV" Pandas DAG requires are ALL in the
+graal-runtime/python image (runtime-images/python/requirements.lock).
 
-Pourquoi (2026-10-01) : le gabarit du run fait `pip install -r requirements.txt` ; graal-run n'a pas de
-sortie réseau, et un paquet absent de l'image (fastparquet, jamais importé par le code généré) faisait
-attendre pip ~400 s à chaque run low-code sur dev. Ce test refuse qu'une boîte du cœur v1 réclame un
-paquet que l'image ne porte pas."""
+Why (2026-10-01): the run template does `pip install -r requirements.txt`; graal-run has no
+network egress, and a package absent from the image (fastparquet, never imported by the generated code)
+made pip wait ~400 s on every low-code run on dev. This test refuses that a v1 core block requires a
+package the image does not ship."""
 
 import io
 import re
@@ -33,7 +33,7 @@ REFS = {
 
 def image_packages() -> set[str]:
     if not LOCK.exists():
-        pytest.skip(f"{LOCK} absent (moteur hors du monorepo)")
+        pytest.skip(f"{LOCK} missing (engine outside the monorepo)")
     names = re.findall(r"^([A-Za-z0-9_.-]+)==", LOCK.read_text(), re.M)
     return {n.lower().replace("_", "-") for n in names}
 
@@ -49,7 +49,7 @@ def dag(kind: str, file_type: str) -> dict:
         "id": f"{kind}-{file_type}",
         "tasks": [
             {
-                "id": "lire",
+                "id": "read",
                 "type": "read",
                 "params": {
                     "type": "file",
@@ -65,7 +65,7 @@ def dag(kind: str, file_type: str) -> dict:
             {
                 "id": "ecrire",
                 "type": "write",
-                "dependency": ["lire"],
+                "dependency": ["read"],
                 "params": {
                     "type": "file",
                     "connector": connector(kind),
@@ -99,17 +99,17 @@ def test_pandas_core_requirements_are_in_the_python_runtime_image(
     }
     assert "fastparquet" not in wanted
     assert wanted <= shipped, (
-        f"absents de graal-runtime/python : {sorted(wanted - shipped)}"
+        f"missing from graal-runtime/python: {sorted(wanted - shipped)}"
     )
 
 
-# ── Magasins gérés non SQL (ADR 0120, 2026-11-14) : REST seulement, AUCUN paquet nouveau ──
+# ── Non-SQL managed data stores (ADR 0120, 2026-11-14): REST only, NO new package ──
 
 
 def lock_packages(image: str) -> set[str]:
     path = LOCK.parents[1] / image / "requirements.lock"
     if not path.exists():
-        pytest.skip(f"{path} absent (moteur hors du monorepo)")
+        pytest.skip(f"{path} missing (engine outside the monorepo)")
     names = re.findall(r"^([A-Za-z0-9_.-]+)==", path.read_text(), re.M)
     return {n.lower().replace("_", "-") for n in names}
 
@@ -120,17 +120,17 @@ def datastore_dag(kind: str, obj_read: dict, obj_write: dict) -> dict:
         "options": {"connection": "0e1d3c4b-5a69-4788-9a0b-1c2d3e4f5061"},
     }
     return {
-        "id": f"magasin-{kind}",
+        "id": f"store-{kind}",
         "tasks": [
             {
-                "id": "lire",
+                "id": "read",
                 "type": "read",
                 "params": {"type": kind, "connector": connector, "object": obj_read},
             },
             {
                 "id": "ecrire",
                 "type": "write",
-                "dependency": ["lire"],
+                "dependency": ["read"],
                 "params": {"type": kind, "connector": connector, "object": obj_write},
             },
         ],
@@ -179,5 +179,5 @@ def test_datastore_requirements_are_in_the_runtime_images(kind, image, language)
     }
     assert "requests" in wanted
     assert wanted <= shipped, (
-        f"absents de graal-runtime/{image} : {sorted(wanted - shipped)}"
+        f"missing from graal-runtime/{image}: {sorted(wanted - shipped)}"
     )

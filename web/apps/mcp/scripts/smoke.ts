@@ -3,21 +3,21 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 /**
- * Smoke du preflight (scénario de démo §6, contrôle 6 : « `list_projects` répond avec le compte
- * de l'agent »). Parle au serveur MCP **déjà lancé** en HTTP, comme Claude le fera : rien n'est
- * simulé, ni le jeton, ni l'API.
+ * Preflight smoke test (demo scenario §6, check 6: "`list_projects` answers with the agent's
+ * account"). Talks to the MCP server **already running** over HTTP, as Claude will: nothing is
+ * simulated, neither the token nor the API.
  *
- *   node web/apps/mcp/scripts/smoke.ts            (ou : pnpm -C web/apps/mcp smoke)
+ *   node web/apps/mcp/scripts/smoke.ts            (or: pnpm -C web/apps/mcp smoke)
  *
- * Variables :
- * - `GRAAL_MCP_URL`     point d'entrée MCP (défaut `http://127.0.0.1:7332/mcp`) ;
- * - `GRAAL_MCP_TENANT`  tenant demandé (en-tête `X-Graal-Tenant`), sinon le tenant par défaut du serveur ;
- * - `GRAAL_MCP_BEARER`  jeton à présenter (mode « jeton présenté »), sinon mode Application graal ;
- * - `GRAAL_MCP_SMOKE_PROJECT`  nom ou identifiant d'un projet qui DOIT être visible (démo : `previsions`).
+ * Variables:
+ * - `GRAAL_MCP_URL`     MCP entry point (default `http://127.0.0.1:7332/mcp`);
+ * - `GRAAL_MCP_TENANT`  requested tenant (`X-Graal-Tenant` header), otherwise the server's default tenant;
+ * - `GRAAL_MCP_BEARER`  token to present ("presented token" mode), otherwise graal Application mode;
+ * - `GRAAL_MCP_SMOKE_PROJECT`  name or identifier of a project that MUST be visible (demo: `previsions`).
  *
- * Codes de sortie, pour `dev/seed/preflight.sh` :
- *   0 vert · 1 `list_projects` a rendu une erreur d'outil · 2 serveur MCP injoignable ·
- *   3 session refusée (tenant inconnu, jeton exigé) · 4 projet attendu absent.
+ * Exit codes, for `dev/seed/preflight.sh`:
+ *   0 green · 1 `list_projects` returned a tool error · 2 MCP server unreachable ·
+ *   3 session refused (unknown tenant, token required) · 4 expected project missing.
  */
 const url = process.env['GRAAL_MCP_URL'] ?? 'http://127.0.0.1:7332/mcp';
 const tenant = process.env['GRAAL_MCP_TENANT'];
@@ -40,7 +40,7 @@ async function main(): Promise<void> {
   } catch (error) {
     return fail(
       2,
-      `serveur MCP injoignable sur ${healthz} (${error instanceof Error ? error.message : String(error)})`,
+      `MCP server unreachable at ${healthz} (${error instanceof Error ? error.message : String(error)})`,
     );
   }
 
@@ -53,10 +53,10 @@ async function main(): Promise<void> {
     await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } }));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    // Le transport remonte le corps JSON-RPC de la session refusée (`kind` unknown_tenant pour un
-    // tenant inconnu, le message de BearerRequired quand le jeton de l'appelant est exigé).
-    const refused = /unknown_tenant|jeton de l.appelant|HTTP 40[13]/.test(message);
-    return fail(refused ? 3 : 2, `session MCP refusée : ${message}`);
+    // The transport returns the JSON-RPC body of the refused session (`kind` unknown_tenant for an
+    // unknown tenant, the BearerRequired message when the caller's token is required).
+    const refused = /unknown_tenant|caller.s token|HTTP 40[13]/.test(message);
+    return fail(refused ? 3 : 2, `MCP session refused: ${message}`);
   }
 
   const result = await client.callTool({ name: 'list_projects', arguments: {} });
@@ -76,18 +76,18 @@ async function main(): Promise<void> {
   await client.close();
 
   if (result.isError) {
-    return fail(1, `list_projects → ${payload.kind ?? 'erreur'} : ${payload.message ?? text}`);
+    return fail(1, `list_projects → ${payload.kind ?? 'error'}: ${payload.message ?? text}`);
   }
   const projects = payload.projects ?? [];
   if (expectedProject && !projects.some((p) => p.id === expectedProject || p.name === expectedProject)) {
     return fail(
       4,
-      `projet « ${expectedProject} » absent (${projects.map((p) => p.name ?? p.id).join(', ') || 'aucun projet'})`,
+      `project "${expectedProject}" missing (${projects.map((p) => p.name ?? p.id).join(', ') || 'no project'})`,
     );
   }
   out(
-    `smoke MCP : ok — tenant ${payload.tenant}, ${payload.total} projet(s)` +
-      `${expectedProject ? `, « ${expectedProject} » visible` : ''}, ${health.tools} outils, ${bearer ? 'jeton présenté' : 'Application graal'} (${url})`,
+    `smoke MCP: ok — tenant ${payload.tenant}, ${payload.total} project(s)` +
+      `${expectedProject ? `, "${expectedProject}" visible` : ''}, ${health.tools} tools, ${bearer ? 'presented token' : 'graal Application'} (${url})`,
   );
 }
 

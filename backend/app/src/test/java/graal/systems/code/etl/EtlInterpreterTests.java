@@ -24,7 +24,7 @@ import java.util.zip.ZipInputStream;
 
 public class EtlInterpreterTests {
 
-    /** Le DAG des deux anciens tests ; les clés S3 en RÉFÉRENCES, comme graal l'exige désormais. */
+    /** The DAG of the two old tests; the S3 keys as REFERENCES, as graal now requires. */
     private static final String DAG = """
             { "id": "dag1", "tasks": [ { "id": "task10", "type": "read", "params": { "type": "file", "object": { "file_type": "csv", "file_path": "myFile" }, "connector": { "type": "s3", "options": { "bucket": "test-engine", "access_key": "${AWS_ACCESS_KEY_ID}", "secret_key": "${AWS_SECRET_ACCESS_KEY}" } } } }, { "id": "task11", "type": "filter", "dependency": ["task10"], "params": { "column": "column1", "operator": "=", "value": "2" } }, { "id": "task12", "type": "order", "dependency": ["task11"], "params": { "column": "column1", "direction": "desc" } } ] }
             """;
@@ -33,8 +33,8 @@ public class EtlInterpreterTests {
     private static final java.util.List<JsonNode> RECEIVED = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     /**
-     * Le moteur low-code simulé : POST /tasks/actions. Les anciens tests appelaient un VRAI moteur sur
-     * localhost:8000 (rouges sans lui) et n'affirmaient rien.
+     * The simulated low-code engine: POST /tasks/actions. The old tests called a REAL engine on
+     * localhost:8000 (red without it) and asserted nothing.
      */
     @org.junit.jupiter.api.BeforeAll
     static void startEngine() throws IOException {
@@ -100,7 +100,7 @@ public class EtlInterpreterTests {
         org.assertj.core.api.Assertions.assertThat(sent.path("dag").path("id").asText()).isEqualTo("dag1");
     }
 
-    /** Le moteur injoignable : 503 SERVICE_UNAVAILABLE, pas 500 UNKNOWN (2026-10-29). */
+    /** Unreachable engine: 503 SERVICE_UNAVAILABLE, not 500 UNKNOWN (2026-10-29). */
     @Test
     public void anUnreachableEngineIsAServiceUnavailable() throws IOException {
         int closedPort;
@@ -123,8 +123,8 @@ public class EtlInterpreterTests {
         org.assertj.core.api.Assertions.assertThat(interpreter().isValid(DAG, "etl", "pyspark").block()).isTrue();
         org.assertj.core.api.Assertions.assertThat(RECEIVED.get(RECEIVED.size() - 1).path("type").asText()).isEqualTo("verify");
 
-        // Un DAG refusé par le moteur (422) : une erreur nommée qui porte son message.
-        reactor.test.StepVerifier.create(interpreter().isValid("{ \"id\": \"vide\", \"tasks\": [] }", "etl", "pyspark"))
+        // A DAG refused by the engine (422): an explicit error that carries its message.
+        reactor.test.StepVerifier.create(interpreter().isValid("{ \"id\": \"empty\", \"tasks\": [] }", "etl", "pyspark"))
                 .expectErrorSatisfies(e -> org.assertj.core.api.Assertions.assertThat(e)
                         .hasMessageContaining("INVALID_DEFINITION").hasMessageContaining("a DAG needs at least one task"))
                 .verify();

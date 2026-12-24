@@ -21,13 +21,13 @@ import org.springframework.web.reactive.function.server.RouterFunctions;
 import org.springframework.web.reactive.function.server.ServerResponse;
 
 /**
- * La documentation interactive du contrat, ACTIVE par défaut depuis la décision D3 du 2026-10-27
- * (dette 24) : {@code GET /api/v1/docs}, {@code /api/v1/docs/assets/{asset}} et
- * {@code /api/v1/docs/openapi.json}, trois opérations du contrat (tag {@code documentation}). Coupée
- * ({@code graal.system.api-docs.enabled=false}), le repli du contrat leur répond 501
- * {@code feature_disabled}. L'ancienne route hors contrat {@code /docs/v100.yaml} (le seul
- * {@code system-v100.yaml}, jamais servie : le module était coupé) est retirée avec la route 501 de
- * {@code DisabledRoutes}.
+ * The interactive documentation of the contract, ACTIVE by default since decision D3 of 2026-10-27 (debt
+ * 24): {@code GET /api/v1/docs}, {@code /api/v1/docs/assets/{asset}} and {@code /api/v1/docs/openapi.json},
+ * three operations of the contract (tag {@code documentation}). Switched off
+ * ({@code graal.system.api-docs.enabled=false}), the contract fallback answers them with 501
+ * {@code feature_disabled}. The old off-contract route {@code /docs/v100.yaml} (only
+ * {@code system-v100.yaml}, never served: the module was switched off) is removed along with the 501 route
+ * of {@code DisabledRoutes}.
  */
 @Configuration(proxyBeanMethods = false)
 @ComponentScan(basePackageClasses = ApiDocConfiguration.class,

@@ -12,10 +12,10 @@ package graal.systems.iam;
 import java.time.Instant;
 
 /**
- * Un utilisateur tel que SCIM le voit (RFC 7643 §4.1, profil de Microsoft Entra) : le domaine le tire d'une fiche graal
- * ({@code s_iam.user}) et l'y écrit. {@code id} est l'identifiant graal de l'utilisateur.
+ * A user as SCIM sees them (RFC 7643 §4.1, Microsoft Entra profile): the domain derives it from a graal record
+ * ({@code s_iam.user}) and writes it there. {@code id} is the user's graal id.
  *
- * @param active {@code null} en entrée : inchangé (création : actif)
+ * @param active {@code null} on input: unchanged (creation: active)
  */
 public record ScimUser(String id, String userName, String externalId, Boolean active, String displayName,
                        String givenName, String familyName, String email, Instant created, Instant updated) {

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Ce que les exports Polars et DuckDB lisent et écrivent (2026-10-27).
+"""What the Polars and DuckDB exports read and write (2026-10-27).
 
-`FrameworkVisitor` refuse le reste EN LE NOMMANT à la vérification ; ce garde-fou refuse
-aussi au visiteur, pour un appel qui contournerait la vérification (génération directe).
+`FrameworkVisitor` refuses the rest at verification, NAMING IT; this guard also refuses
+it in the visitor, for a call that would bypass verification (direct generation).
 """
 
 from etl.dag.schemas.enums import ConnectorType, FileType, ObjectType
@@ -19,14 +19,14 @@ def require_files(params, language: str):
         or params.object.type not in FORMATS
     ):
         raise NotImplementedError(
-            f"{language} : seuls les fichiers CSV et Parquet, en local ou sur S3, sont "
-            "générés (refusé par FrameworkVisitor)"
+            f"{language}: only CSV and Parquet files, local or on S3, are "
+            "generated (refused by FrameworkVisitor)"
         )
 
 
 def column_type(type_name: str) -> str:
-    """Le type de colonne du DAG (`int32`…) ; un nom inconnu lève `ValueError` en le
-    nommant, comme les autres langages qui émettent la structure."""
+    """The DAG column type (`int32`…); an unknown name raises `ValueError` naming
+    it, like the other languages that emit the structure."""
     return dag_type(
-        SparkTypes, type_name, "la structure d'un export Polars ou DuckDB"
+        SparkTypes, type_name, "the structure of a Polars or DuckDB export"
     ).value

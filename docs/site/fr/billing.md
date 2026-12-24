@@ -110,16 +110,16 @@ espace, et les exporte pour vos directions et vos équipes. Elle est incluse dan
 
 ## Pour les opérateurs
 
-La grille SaaS de graal.systems est versionnée dans `dev/billing/grille-saas.csv`. La colonne
+La grille SaaS de graal.systems est versionnée dans `dev/billing/saas-price-grid.csv`. La colonne
 `price_per_minute` fait foi ; `amount` est le prix mensuel stocké, égal à `price_per_minute × 43 200`.
-Le script `dev/billing/poser-grille.sh` la pose sur une plateforme par l'API :
+Le script `dev/billing/set-price-grid.sh` la pose sur une plateforme par l'API :
 
 ```bash
 # plan : n'écrit rien, liste les prix à créer, à changer, identiques
-dev/billing/poser-grille.sh dev
+dev/billing/set-price-grid.sh dev
 
 # écriture : crée les prix manquants et change les montants différents
-dev/billing/poser-grille.sh dev --appliquer
+dev/billing/set-price-grid.sh dev --appliquer
 ```
 
 Un prix présent sur la plateforme mais absent du fichier n'est jamais supprimé (il peut porter de

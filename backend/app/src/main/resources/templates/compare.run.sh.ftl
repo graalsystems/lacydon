@@ -6,19 +6,19 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Comparateur de double run (ADR 0105, lot H8) : le script FIXE de la plateforme (compare.py.ftl) lancé par
-     spark-submit en mode LOCAL dans l'image `spark`. Un côté `graal:` lit le catalogue Iceberg du locataire
-     (catalog.spark.sh.ftl, jeton du run ; pas de catalogue éphémère : une table absente est une erreur) ; un côté `hive:`
-     le métastore du CLIENT (connexion `hive-metastore`, HiveMetastoreConnections ; Kerberos : ticket de l'init-container
-     kinit) ; un côté `parquet:`/`orc:` le bucket du run en s3a:// (HadoopS3Access : endpoint et fournisseur
-     d'identifiants de l'environnement, clés par le Secret du run). Le plan est un argument JSON (un mot inerte, `shq`),
-     revalidé par le script. -->
+<#-- Double-run comparator (ADR 0105, lot H8): the platform's FIXED script (compare.py.ftl) launched by
+     spark-submit in LOCAL mode in the `spark` image. A `graal:` side reads the tenant's Iceberg catalog
+     (catalog.spark.sh.ftl, run token; no ephemeral catalog: an absent table is an error); a `hive:` side
+     the CUSTOMER's metastore (`hive-metastore` connection, HiveMetastoreConnections; Kerberos: ticket of the
+     kinit init container); a `parquet:`/`orc:` side the run's bucket via s3a:// (HadoopS3Access: endpoint and
+     credentials provider from the environment, keys via the run's Secret). The plan is a JSON argument (an
+     inert word, `shq`), revalidated by the script. -->
 <#assign jr = jvmRuntime>
 <#assign cmp = compare>
 #!/bin/bash
 <#include "debug.sh.ftl">
 <#include "jvm.prelude.sh.ftl">
-<#-- ADR 0114, K1 (2026-11-23) : le client Hadoop kerbérisé du run (core-site.xml, principal du namenode). -->
+<#-- ADR 0114, K1 (2026-11-23): the run's kerberized Hadoop client (core-site.xml, namenode principal). -->
 <#include "kerberos.hadoop.sh.ftl">
 mkdir -p /tmp/spark-local /tmp/spark-ivy /tmp/spark-warehouse /tmp/graal-compare
 cat > /tmp/graal-compare/compare.py <<'GRAAL_COMPARE'
@@ -27,7 +27,7 @@ GRAAL_COMPARE
 <#include "catalog.spark.sh.ftl">
 <#include "lineage.spark.sh.ftl">
 <@lineageSetup/>
-echo "Running (comparaison de double run, local[${jr.cores?c}], driver ${jr.driverMemoryMb?c}m)..."
+echo "Running (double-run comparison, local[${jr.cores?c}], driver ${jr.driverMemoryMb?c}m)..."
 /opt/spark/bin/spark-submit \
   --master local[${jr.cores?c}] \
   --deploy-mode client \

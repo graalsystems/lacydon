@@ -5,7 +5,7 @@ import { InvoiceDetailPage } from '@/features/billing/invoices-pages';
 import { INVOICE_TABS, type InvoiceTab } from '@/features/billing/billing-shared';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Détail d'une facture (lot L01). L'onglet actif vit dans l'URL (`?tab=`). */
+/** Detail of an invoice (lot L01). The active tab lives in the URL (`?tab=`). */
 export const Route = createFileRoute('/$tenant/billing/invoices/$invoiceId')({
   validateSearch: (search: Record<string, unknown>): { tab: InvoiceTab } => ({
     tab: INVOICE_TABS.parse(search['tab']),

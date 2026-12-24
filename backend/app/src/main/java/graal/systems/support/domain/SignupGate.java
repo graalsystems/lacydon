@@ -35,10 +35,10 @@ import java.util.Base64;
 import java.util.Locale;
 
 /**
- * Le portail de l'inscription (D9, 2026-11-15). Jeton sans état : {@code base64url(v1|email|échéance|aléa)} suivi de
- * {@code .base64url(HMAC-SHA256)}. Lié à une adresse (celle du contact de la demande) et à une échéance ; il
- * n'est pas à usage unique, mais ne crée rien seul : le locataire n'apparaît qu'à l'exécution du ticket, réservée à
- * l'administrateur de la plateforme ({@link #requireOperator()}).
+ * The signup gate (D9, 2026-11-15). Stateless token: {@code base64url(v1|email|expiry|random)} followed by
+ * {@code .base64url(HMAC-SHA256)}. Bound to an address (that of the request's contact) and to an expiry; it
+ * is not single-use, but creates nothing on its own: the tenant only appears when the ticket is executed,
+ * reserved to the platform administrator ({@link #requireOperator()}).
  */
 @Slf4j
 @Service
@@ -59,12 +59,12 @@ public class SignupGate implements SignupGateInputPort {
         this.rbacService = rbacService;
         String key = settings.getInvitationSecret();
         if (StringUtils.isNotBlank(key) && key.length() < MIN_KEY_LENGTH) {
-            throw new IllegalStateException("GRAAL_SIGNUP_INVITATION_SECRET est trop courte (" + key.length()
-                    + " caractères, " + MIN_KEY_LENGTH + " au moins) : graal-api refuse de démarrer."
-                    + " La générer : openssl rand -hex 32");
+            throw new IllegalStateException("GRAAL_SIGNUP_INVITATION_SECRET is too short (" + key.length()
+                    + " characters, at least " + MIN_KEY_LENGTH + "): graal-api refuses to start."
+                    + " Generate it: openssl rand -hex 32");
         }
         if (StringUtils.isBlank(key)) {
-            log.warn("GRAAL_SIGNUP_INVITATION_SECRET absente : l'inscription est FERMÉE (aucune invitation ne peut être émise ni acceptée).");
+            log.warn("GRAAL_SIGNUP_INVITATION_SECRET missing: sign-up is CLOSED (no invitation can be issued or accepted).");
         }
     }
 
@@ -87,7 +87,7 @@ public class SignupGate implements SignupGateInputPort {
             }
             String email = d.getContact() == null ? null : d.getContact().getEmail();
             if (!enabled() || StringUtils.isBlank(email) || !valid(invitation, email)) {
-                log.warn("Demande d'abonnement refusée : invitation absente, invalide ou expirée.");
+                log.warn("Subscription request refused: invitation missing, invalid or expired.");
                 return refuse();
             }
             return Mono.<Void>empty();
@@ -123,7 +123,7 @@ public class SignupGate implements SignupGateInputPort {
         }));
     }
 
-    /** Signature, adresse et échéance ; temps constant sur la signature. Jamais d'exception : faux. */
+    /** Signature, address and expiry; constant time on the signature. Never an exception: false. */
     boolean valid(String token, String email) {
         if (StringUtils.isBlank(token) || token.length() > MAX_TOKEN_LENGTH || StringUtils.isBlank(email)) {
             return false;

@@ -12,8 +12,8 @@ package graal.systems.ai;
 import java.time.Instant;
 
 /**
- * Une clé de projet de la passerelle ({@code gk1.<locataire>.<id>.<secret>}). Seule l'empreinte
- * SHA-256 du secret est gardée ; la clé en clair n'est rendue qu'une fois, à la création.
+ * A project key of the gateway ({@code gk1.<tenant>.<id>.<secret>}). Only the SHA-256
+ * digest of the secret is kept; the cleartext key is returned only once, at creation.
  */
 public record LlmKey(String id, String tenantId, String projectId, String name, String secretHash, String lastFour,
                      String createdBy, Instant created, Instant expires, Instant revoked, Instant lastUsed) {

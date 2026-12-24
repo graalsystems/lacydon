@@ -14,7 +14,7 @@ import com.fasterxml.jackson.annotation.JsonTypeName;
 
 import java.util.List;
 
-/** Un Kafka externe raccordé (ADR 0105, lot H10). */
+/** A connected external Kafka (ADR 0105, lot H10). */
 @JsonTypeName("external-kafka")
 public abstract class ExternalKafkaOptionsMixin {
 

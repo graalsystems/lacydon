@@ -12,10 +12,10 @@ package graal.systems.system;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Une tâche Spring Cloud Data Flow (Spring Cloud Task) lancée par graal, sans serveur SCDF : pod JVM générique, image {@code jvm}. {@code taskName} devient {@code spring.cloud.task.name}. */
+/** A Spring Cloud Data Flow task (Spring Cloud Task) launched by graal, without an SCDF server: generic JVM pod, {@code jvm} image. {@code taskName} becomes {@code spring.cloud.task.name}. */
 @Getter
 @Setter
 public class SpringCloudDataFlowOptions extends JvmOptions {
-    /** {@code spring.cloud.task.name} ; vide = le nom du job. */
+    /** {@code spring.cloud.task.name}; empty = the job name. */
     private String taskName;
 }

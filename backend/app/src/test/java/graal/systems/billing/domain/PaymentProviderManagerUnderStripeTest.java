@@ -31,9 +31,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Sous Stripe (2026-11-06) : le virement et le mandat SEPA déclaré ne dépendent d'aucun fournisseur externe. La
- * configuration rendue garde la clé publiable de Stripe ET porte les coordonnées de virement et le créancier SEPA du
- * fournisseur manuel ; {@code ?provider=manual} tire une RUM chez lui.
+ * Under Stripe (2026-11-06): the bank transfer and the declared SEPA mandate depend on no external provider. The
+ * returned configuration keeps Stripe's publishable key AND carries the bank transfer details and the SEPA
+ * creditor of the manual provider; {@code ?provider=manual} draws a UMR from it.
  */
 class PaymentProviderManagerUnderStripeTest {
 
@@ -44,7 +44,7 @@ class PaymentProviderManagerUnderStripeTest {
 
     @BeforeEach
     void before() {
-        this.tenant.setId("operateur");
+        this.tenant.setId("operator");
         this.manual = Mockito.mock(PaymentProviderAdapter.class);
         this.stripe = Mockito.mock(PaymentProviderAdapter.class);
         Mockito.when(this.manual.name()).thenReturn(PaymentProviderAdapter.MANUAL);
@@ -52,11 +52,11 @@ class PaymentProviderManagerUnderStripeTest {
         PaymentProviderConfiguration manualConfiguration = new PaymentProviderConfiguration();
         manualConfiguration.setProvider(PaymentProviderAdapter.MANUAL);
         BankTransferCoordinates bank = new BankTransferCoordinates();
-        bank.setBeneficiary("Opérateur");
+        bank.setBeneficiary("Operator");
         bank.setIban("FR7630006000011234567890189");
         manualConfiguration.setBankTransfer(bank);
         manualConfiguration.setSepaCreditorIdentifier("FR12ZZZ123456");
-        manualConfiguration.setSepaCreditorName("Opérateur");
+        manualConfiguration.setSepaCreditorName("Operator");
         Mockito.when(this.manual.configuration(ArgumentMatchers.any())).thenReturn(Mono.just(manualConfiguration));
         PaymentProviderConfiguration stripeConfiguration = new PaymentProviderConfiguration();
         stripeConfiguration.setProvider(PaymentProviderAdapter.STRIPE);
@@ -72,18 +72,18 @@ class PaymentProviderManagerUnderStripeTest {
     }
 
     @Test
-    @DisplayName("configuration : Stripe et sa clé publiable, PLUS le virement et le créancier SEPA du fournisseur manuel")
+    @DisplayName("configuration: Stripe and its publishable key, PLUS the bank transfer and the SEPA creditor of the manual provider")
     void configurationCarriesTheManualMeansToo() {
         PaymentProviderConfiguration configuration = this.manager.configuration(this.tenant).block();
         assertThat(configuration.getProvider()).isEqualTo(PaymentProviderAdapter.STRIPE);
         assertThat(configuration.getPublicKey()).isEqualTo("pk_test_x");
         assertThat(configuration.getBankTransfer().getIban()).isEqualTo("FR7630006000011234567890189");
         assertThat(configuration.getSepaCreditorIdentifier()).isEqualTo("FR12ZZZ123456");
-        assertThat(configuration.getSepaCreditorName()).isEqualTo("Opérateur");
+        assertThat(configuration.getSepaCreditorName()).isEqualTo("Operator");
     }
 
     @Test
-    @DisplayName("?provider=manual : la RUM vient du fournisseur manuel ; sans paramètre, Stripe ; autre valeur, 400")
+    @DisplayName("?provider=manual: the UMR comes from the manual provider; without a parameter, Stripe; other value, 400")
     void setupByProvider() {
         PaymentSetup rum = new PaymentSetup();
         rum.setMandateReference("GRAAL-K7MW3QX9PZ4TB2HD");

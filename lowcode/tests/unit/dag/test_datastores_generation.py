@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Génération des nœuds des magasins gérés non SQL (ADR 0120 §4, 2026-11-14) : Neo4j, Qdrant,
-Milvus, OpenSearch, et le type de colonne `vector`.
+"""Generation of the nodes of the non-SQL managed data stores (ADR 0120 §4, 2026-11-14): Neo4j, Qdrant,
+Milvus, OpenSearch, and the `vector` column type.
 
-Chaque nœud : code Pandas et PySpark qui s'analyse (`ast.parse`), sans appel interdit, module
-d'exécution embarqué et identique, AUCUN hôte ni secret (l'id de la connexion seulement) ; refus
-NOMMÉ dans les six autres langages ; `verify` rend Pandas et PySpark ; formes fermées refusées en
-422 ; `POST /tasks/{id}/metadata` refusé en le nommant (le moteur n'a pas la connexion).
+Each node: Pandas and PySpark code that parses (`ast.parse`), with no forbidden call, runtime
+module bundled and identical, NO host or secret (the connection id only); EXPLICIT refusal
+in the six other languages; `verify` returns Pandas and PySpark; closed forms refused with
+422; `POST /tasks/{id}/metadata` refused, naming it (the engine does not have the connection).
 """
 
 import ast
@@ -63,36 +63,36 @@ TREE = {
 }  # fmt: skip
 
 NODES = {
-    "neo4j-lecture-noeuds": dag(
-        datastore_read("neo4j", {"label": "Personne", "properties": ["id", "nom"], "limit": 50}),
+    "neo4j-read-noeuds": dag(
+        datastore_read("neo4j", {"label": "Person", "properties": ["id", "nom"], "limit": 50}),
         write("src"),
     ),
-    "neo4j-lecture-relations": dag(
+    "neo4j-read-relations": dag(
         datastore_read(
             "neo4j",
-            {"mode": "relationships", "relationship": "CONNAIT", "from_label": "Personne",
-             "from_key": "id", "to_label": "Personne", "to_key": "id", "properties": ["depuis"]},
-            structure=(("source", "int64"), ("target", "int64"), ("depuis", "int64")),
+            {"mode": "relationships", "relationship": "CONNAIT", "from_label": "Person",
+             "from_key": "id", "to_label": "Person", "to_key": "id", "properties": ["since"]},
+            structure=(("source", "int64"), ("target", "int64"), ("since", "int64")),
         ),
         write("src"),
     ),
-    "neo4j-ecriture-noeuds": dag(
+    "neo4j-write-noeuds": dag(
         read(columns=("id", "nom")),
         datastore_write(
             "neo4j",
-            {"label": "Personne", "key": "id", "batch_size": 200, "create_constraint": True,
-             "database": "graphe"},
+            {"label": "Person", "key": "id", "batch_size": 200, "create_constraint": True,
+             "database": "graph"},
         ),
     ),
-    "neo4j-ecriture-relations": dag(
-        read(columns=("source", "target", "depuis")),
+    "neo4j-write-relations": dag(
+        read(columns=("source", "target", "since")),
         datastore_write(
             "neo4j",
-            {"mode": "relationships", "relationship": "CONNAIT", "from_label": "Personne",
-             "from_key": "id", "to_label": "Personne", "to_key": "id"},
+            {"mode": "relationships", "relationship": "CONNAIT", "from_label": "Person",
+             "from_key": "id", "to_label": "Person", "to_key": "id"},
         ),
     ),
-    "qdrant-lecture": dag(
+    "qdrant-read": dag(
         datastore_read(
             "qdrant",
             {"collection": "docs", "with_vectors": True, "fields": ["titre", "lang"],
@@ -101,7 +101,7 @@ NODES = {
         ),
         write("src"),
     ),
-    "qdrant-ecriture": dag(
+    "qdrant-write": dag(
         read(columns=("id", "titre", "emb")),
         cast_to_vector(),
         datastore_write(
@@ -111,7 +111,7 @@ NODES = {
             dependency="vec",
         ),
     ),
-    "milvus-lecture": dag(
+    "milvus-read": dag(
         datastore_read(
             "milvus",
             {"collection": "docs", "output_fields": ["id", "titre"], "filter": TREE,
@@ -119,7 +119,7 @@ NODES = {
         ),
         write("src"),
     ),
-    "milvus-ecriture": dag(
+    "milvus-write": dag(
         vector_read(columns=("id", "titre")),
         datastore_write(
             "milvus",
@@ -127,7 +127,7 @@ NODES = {
              "metric": "L2", "index": "HNSW", "mode": "insert"},
         ),
     ),
-    "opensearch-lecture": dag(
+    "opensearch-read": dag(
         datastore_read(
             "opensearch",
             {"index": "docs", "fields": ["titre", "meta.lang"], "filter": TREE,
@@ -135,7 +135,7 @@ NODES = {
         ),
         write("src"),
     ),
-    "opensearch-ecriture": dag(
+    "opensearch-write": dag(
         vector_read(columns=("id", "titre")),
         datastore_write(
             "opensearch",
@@ -151,7 +151,7 @@ NODES = {
 def test_datastore_node_generates_valid_code(client, name, language):
     files, code = generated(client, NODES[name], language)
     assert f"gr.connection('{PREFIX}', '{CONNECTION}')" in code
-    # Ni hôte, ni port, ni secret : l'id de la connexion seulement.
+    # Neither host, nor port, nor secret: the connection id only.
     for absent in (
         "://",
         "password=",
@@ -183,7 +183,7 @@ def test_verify_lists_pandas_and_pyspark_only(client, name):
     assert sorted(frameworks) == ["pandas", "pyspark"]
 
 
-# ── Formes émises ─────────────────────────────────────────────────────────────
+# ── Emitted forms ─────────────────────────────────────────────────────────────
 
 
 def calls(code, name):
@@ -201,7 +201,7 @@ def keywords(call):
 
 
 def test_pandas_read_passes_the_filter_tree_as_a_literal(client):
-    _, code = generated(client, NODES["qdrant-lecture"], "pandas")
+    _, code = generated(client, NODES["qdrant-read"], "pandas")
     (call,) = calls(code, "qdrant_read")
     arguments = keywords(call)
     assert arguments["filter"]["type"] == "and"
@@ -211,23 +211,23 @@ def test_pandas_read_passes_the_filter_tree_as_a_literal(client):
 
 
 def test_pyspark_reads_and_writes_through_pandas_on_the_driver(client):
-    _, code = generated(client, NODES["milvus-lecture"], "pyspark")
+    _, code = generated(client, NODES["milvus-read"], "pyspark")
     assert "pdf_src = gr.milvus_read(gr.connection(" in code
     assert "df_src = gr.spark_from_pandas(spark, pdf_src, [{'name': 'k'" in code
-    _, code = generated(client, NODES["milvus-ecriture"], "pyspark")
+    _, code = generated(client, NODES["milvus-write"], "pyspark")
     assert "pdf_src = gr.spark_to_pandas(df_src)" in code
     assert "gr.milvus_write(gr.connection(" in code and ", pdf_src, " in code
 
 
 def test_writer_arguments(client):
-    _, code = generated(client, NODES["qdrant-ecriture"], "pandas")
+    _, code = generated(client, NODES["qdrant-write"], "pandas")
     (call,) = calls(code, "qdrant_write")
     assert keywords(call) == {
         "collection": "docs", "id_column": "id", "vector_column": "emb", "dimension": 384,
         "distance": "Dot", "replication_factor": 2, "mode": "overwrite", "payload": None,
         "batch_size": 256,
     }  # fmt: skip
-    _, code = generated(client, NODES["neo4j-ecriture-relations"], "pandas")
+    _, code = generated(client, NODES["neo4j-write-relations"], "pandas")
     (call,) = calls(code, "neo4j_write")
     arguments = keywords(call)
     assert (
@@ -238,8 +238,8 @@ def test_writer_arguments(client):
 
 
 def test_every_datastore_call_has_one_shape(client):
-    """Les arguments optionnels sont TOUJOURS émis (None compris) : la forme d'AST d'un appel ne
-    dépend pas des valeurs (`test_injection.py` compare les formes)."""
+    """Optional arguments are ALWAYS emitted (None included): the AST shape of a call does not
+    depend on the values (`test_injection.py` compares the shapes)."""
     from tests.unit.dag.codegen_checks import py_shape
 
     first = dag(
@@ -256,25 +256,25 @@ def test_every_datastore_call_has_one_shape(client):
 
 
 def test_lineage_plan_names_the_connection_not_a_host(client):
-    _, code = generated(client, NODES["qdrant-lecture"], "pandas")
+    _, code = generated(client, NODES["qdrant-read"], "pandas")
     (start,) = calls(code, "start")
     plan = ast.literal_eval(start.args[1])
     assert plan[0]["dataset"] == {
         "datastore": {"engine": "qdrant", "connection": CONNECTION, "prefix": PREFIX,
                       "name": "docs"}
     }  # fmt: skip
-    _, code = generated(client, NODES["neo4j-ecriture-relations"], "pandas")
+    _, code = generated(client, NODES["neo4j-write-relations"], "pandas")
     (start,) = calls(code, "start")
     plan = ast.literal_eval(start.args[1])
-    assert plan[1]["dataset"]["datastore"]["name"] == "neo4j.Personne-CONNAIT->Personne"
+    assert plan[1]["dataset"]["datastore"]["name"] == "neo4j.Person-CONNAIT->Person"
     assert json.dumps(plan)
 
 
-# ── Connexion ─────────────────────────────────────────────────────────────────
+# ── Connection ─────────────────────────────────────────────────────────────────
 
 
 def test_connection_env_prefix_parity_example():
-    """Exemple figé pour le test de parité Java (graal-api, `ConnectionBindings`)."""
+    """Frozen example for the Java parity test (graal-api, `ConnectionBindings`)."""
     assert (
         codegen.connection_env_prefix("00000000-0000-4000-8000-00000000abcd")
         == "LOWCODE_CONN_0000000000004000800000000000ABCD"
@@ -286,7 +286,7 @@ def test_connection_env_prefix_parity_example():
 
 @pytest.mark.parametrize(
     "value",
-    ["", "valeur", "0e1d3c4b5a6947889a0b1c2d3e4f5061", CONNECTION + "0",
+    ["", "value", "0e1d3c4b5a6947889a0b1c2d3e4f5061", CONNECTION + "0",
      "0e1d3c4b-5a69-4788-9a0b-1c2d3e4f506g", "{" + CONNECTION + "}",
      "0e1d3c4b-5a69-4788-9a0b-1c2d3e4f5061\n", 42],
 )  # fmt: skip
@@ -320,17 +320,17 @@ def test_uppercase_connection_is_normalised(client):
 
 
 def test_metadata_is_refused_by_name(client):
-    body = NODES["qdrant-lecture"]
+    body = NODES["qdrant-read"]
     response = client.post("/tasks/src/metadata", json=body)
     assert response.status_code == 400
     assert "structure" in response.text and "qdrant" in response.text
 
 
-# ── Formes fermées ────────────────────────────────────────────────────────────
+# ── Closed forms ──────────────────────────────────────────────────────────────
 
 REFUSED = {
-    "neo4j-noeuds-sans-label": dag(datastore_read("neo4j", {}), write("src")),
-    "neo4j-label-en-relations": dag(
+    "neo4j-nodes-without-label": dag(datastore_read("neo4j", {}), write("src")),
+    "neo4j-label-in-relationships": dag(
         datastore_read("neo4j", {"mode": "relationships", "label": "A", "relationship": "R",
                                  "from_label": "A", "from_key": "id", "to_label": "B",
                                  "to_key": "id"}),
@@ -347,54 +347,54 @@ REFUSED = {
                                  "to_key": "id", "properties": ["source"]}),
         write("src"),
     ),
-    "neo4j-ecriture-sans-cle": dag(read(), datastore_write("neo4j", {"label": "A"})),
+    "neo4j-write-without-key": dag(read(), datastore_write("neo4j", {"label": "A"})),
     "neo4j-cypher": dag(datastore_read("neo4j", {"label": "A", "cypher": "MATCH (n) RETURN n"}),
                         write("src")),
-    "neo4j-lot-trop-grand": dag(
+    "neo4j-batch-too-large": dag(
         read(), datastore_write("neo4j", {"label": "A", "key": "k", "batch_size": 10_001})
     ),
-    "qdrant-champ-inconnu": dag(datastore_read("qdrant", {"collection": "c", "dsl": {}}),
+    "qdrant-field-unknown": dag(datastore_read("qdrant", {"collection": "c", "dsl": {}}),
                                 write("src")),
-    "qdrant-id-egal-vecteur": dag(
+    "qdrant-id-egal-vector": dag(
         vector_read(), datastore_write("qdrant", {"collection": "c", "id_column": "emb",
                                                   "vector_column": "emb", "dimension": 3}),
     ),
-    "qdrant-distance-inconnue": dag(
+    "qdrant-distance-unknown": dag(
         vector_read(), datastore_write("qdrant", {"collection": "c", "id_column": "k",
                                                   "vector_column": "emb", "dimension": 3,
                                                   "distance": "Manhattan"}),
     ),
-    "qdrant-dimension-nulle": dag(
+    "qdrant-dimension-null": dag(
         vector_read(), datastore_write("qdrant", {"collection": "c", "id_column": "k",
                                                   "vector_column": "emb", "dimension": 0}),
     ),
-    "qdrant-charge-utile-vecteur": dag(
+    "qdrant-charge-utile-vector": dag(
         vector_read(), datastore_write("qdrant", {"collection": "c", "id_column": "k",
                                                   "vector_column": "emb", "dimension": 3,
                                                   "payload": ["emb"]}),
     ),
-    # 16 385 est admis depuis le 2026-11-19 (pagination sur la clé) ; la borne est celle des autres lectures.
-    "milvus-limite": dag(datastore_read("milvus", {"collection": "c", "limit": 100_000_001}),
+    # 16,385 is accepted since 2026-11-19 (pagination on the key); the bound is that of the other reads.
+    "milvus-limit": dag(datastore_read("milvus", {"collection": "c", "limit": 100_000_001}),
                          write("src")),
     "milvus-like-joker": dag(
         datastore_read("milvus", {"collection": "c",
                                   "filter": {"type": "like", "left": "k", "right": "a%"}}),
         write("src"),
     ),
-    "milvus-index-inconnu": dag(
+    "milvus-index-unknown": dag(
         vector_read(), datastore_write("milvus", {"collection": "c", "id_column": "k",
                                                   "vector_column": "emb", "dimension": 3,
                                                   "index": "IVF_FLAT"}),
     ),
     "opensearch-majuscules": dag(datastore_read("opensearch", {"index": "Docs"}), write("src")),
     "opensearch-joker": dag(datastore_read("opensearch", {"index": "docs*"}), write("src")),
-    "opensearch-upsert-sans-id": dag(
+    "opensearch-upsert-without-id": dag(
         read(), datastore_write("opensearch", {"index": "i", "mode": "upsert"})
     ),
-    "opensearch-vecteur-sans-dimension": dag(
+    "opensearch-vector-without-dimension": dag(
         vector_read(), datastore_write("opensearch", {"index": "i", "vector_column": "emb"})
     ),
-    "opensearch-champ-filtre": dag(
+    "opensearch-field-filter": dag(
         datastore_read("opensearch", {"index": "i", "filter": {"type": "equal",
                                                                "left": "a..b", "right": "x"}}),
         write("src"),
@@ -412,7 +412,7 @@ def test_closed_forms_are_refused(client, name):
 
 
 def test_vector_writer_needs_a_vector_column(client):
-    """Structure connue et colonne de vecteur en texte : 422 NOMMÉ (tâche, colonne, type)."""
+    """Known structure and vector column as text: EXPLICIT 422 (task, column, type)."""
     body = dag(
         read(columns=("id", "emb")),
         datastore_write(
@@ -440,18 +440,18 @@ def test_vector_writer_needs_its_columns(client):
             "milvus",
             {
                 "collection": "c",
-                "id_column": "absente",
+                "id_column": "absent",
                 "vector_column": "emb",
                 "dimension": 3,
             },
         ),
     )
     response = post(client, body, "pandas")
-    assert response.status_code == 400 and "absente" in response.text
+    assert response.status_code == 400 and "absent" in response.text
 
 
 def test_vector_writer_with_unknown_schema_is_generated(client):
-    """Sans `structure` amont, le contrôle de type est laissé au run (`gr._vector`)."""
+    """Without an upstream `structure`, the type check is left to the run (`gr._vector`)."""
     source = datastore_read(
         "qdrant", {"collection": "s", "with_vectors": True}, structure=None
     )
@@ -471,7 +471,7 @@ def test_vector_writer_with_unknown_schema_is_generated(client):
 
 
 def test_cast_to_vector(client):
-    body = NODES["qdrant-ecriture"]
+    body = NODES["qdrant-write"]
     _, code = generated(client, body, "pandas")
     assert "'emb': df_src['emb'].map(gr.to_vector)" in code
     _, code = generated(client, body, "pyspark")
@@ -500,11 +500,11 @@ def test_vector_in_a_file_structure_is_refused_by_name(client, language):
     source["params"]["structure"].append({"name": "emb", "type": "vector"})
     response = post(client, dag(source, write("src")), language)
     assert response.status_code == 422, response.text[:300]
-    assert "vector" in response.text and "refus" in response.text
+    assert "vector" in response.text and "refused" in response.text
 
 
 def test_vector_survives_a_parquet_write_in_pandas(client):
-    """Un vecteur lu d'un magasin s'écrit dans un fichier Parquet (liste de float)."""
+    """A vector read from a data store is written to a Parquet file (list of float)."""
     body = dag(vector_read(), write("src", obj={"type": "parquet", "path": "/o"}))
     files = unzip(post(client, body, "pandas").content)
     assert "gr.conform(df_src, " in code_file(files)

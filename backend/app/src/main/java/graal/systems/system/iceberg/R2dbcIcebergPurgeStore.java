@@ -25,7 +25,7 @@ import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 /** {@link IcebergPurgeStore} sur PostgreSQL (changelog {@code job-updates-2026-11-12-iceberg-table-purge}). */
 public class R2dbcIcebergPurgeStore implements IcebergPurgeStore {
 
-    /** Un message d'erreur gardé en base : la fin d'une exception, jamais une clé (le SDK ne les met pas dans ses messages). */
+    /** An error message kept in the database: the end of an exception, never a key (the SDK puts none in its messages). */
     static final int MAX_ERROR = 1000;
 
     private final DatabaseClient db;

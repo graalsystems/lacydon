@@ -42,15 +42,15 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Le contrôle des étapes qui LANCENT quelque chose (2026-10-19), sous l'autorisation de l'appelant, à
- * l'écriture ET au lancement ({@code WorkflowManager#checkTasks}) : la faille corrigée le 2026-10-01
- * pour les jobs ne doit pas revenir par un script ou un sous-workflow, que le moteur lance en système.
+ * The check of steps that LAUNCH something (2026-10-19), under the caller's authorization, on
+ * write AND at launch ({@code WorkflowManager#checkTasks}): the flaw fixed on 2026-10-01
+ * for jobs must not come back through a script or a sub-workflow, which the engine launches as system.
  */
 class WorkflowTaskRightsTest {
 
     private final Tenant tenant = new Tenant();
     private final Map<String, Workflow> workflows = new HashMap<>();
-    /** Les droits de l'appelant : "type/id/permission". */
+    /** The caller's permissions: "type/id/permission". */
     private final Set<String> rights = new HashSet<>();
     private WorkflowRepositoryAdapter workflowStore;
     private WorkflowSchedulerAdapter scheduler;
@@ -71,19 +71,19 @@ class WorkflowTaskRightsTest {
         Mockito.when(jobs.findJobByJobId(any(), anyString())).thenAnswer(i -> {
             Job job = new Job();
             job.setId(i.getArgument(1));
-            job.setProjectId("projet-1");
+            job.setProjectId("project-1");
             return Mono.just(job);
         });
         Mockito.when(rbac.hasAnyPermissions(any(Tenant.class), anyList())).thenAnswer(i -> Mono.just(
                 ((List<Scope>) i.getArgument(1)).stream().anyMatch(s -> this.rights.contains(s.getType() + "/" + s.getId() + "/" + s.getPermission()))));
-        // Le lancement d'un workflow (droit sur le workflow lui-même) passe : on teste les étapes.
+        // Launching a workflow (permission on the workflow itself) passes: we test the steps.
         Mockito.when(rbac.doIfAnyPermissions(any(Tenant.class), anyList(), any(Mono.class))).thenAnswer(i -> i.getArgument(2));
         Mockito.when(rbac.doIfPermission(any(Tenant.class), any(Scope.class), any(Mono.class))).thenAnswer(i -> i.getArgument(2));
         Mockito.when(rbac.doIfPermission(any(Tenant.class), anyString(), anyString(), anyString(), any(Mono.class))).thenAnswer(i -> i.getArgument(4));
         Mockito.when(infrastructures.findInfrastructureById(any(), eq("infra-1"))).thenReturn(Mono.just(new Infrastructure()));
         Project project = new Project();
-        project.setId("projet-1");
-        Mockito.when(projects.findProjectById(any(), eq("projet-1"))).thenReturn(Mono.just(project));
+        project.setId("project-1");
+        Mockito.when(projects.findProjectById(any(), eq("project-1"))).thenReturn(Mono.just(project));
         Mockito.when(this.workflowStore.createRunForWorkflow(any(), any(), any())).thenAnswer(i -> Mono.just(i.getArgument(2)));
         Mockito.when(this.scheduler.run(any(), any(), any())).thenAnswer(i -> Mono.just(i.getArgument(2)));
         this.manager = new WorkflowManager(this.workflowStore, this.scheduler, new DefaultInstantFactory(), null, null, rbac,
@@ -92,7 +92,7 @@ class WorkflowTaskRightsTest {
 
     private Workflow declare(String id, Workflow wf) {
         wf.setId(id);
-        wf.setProjectId("projet-1");
+        wf.setProjectId("project-1");
         this.workflows.put(id, wf);
         return wf;
     }
@@ -102,47 +102,47 @@ class WorkflowTaskRightsTest {
     }
 
     private Mono<Void> check(Workflow wf) {
-        return this.manager.checkTasks(this.tenant, "projet-1", wf.getId(), wf.getTasks());
+        return this.manager.checkTasks(this.tenant, "project-1", wf.getId(), wf.getTasks());
     }
 
     @Test
-    @DisplayName("sous-workflow : l'appelant doit pouvoir lancer la cible (projet ou workflow), sinon 400 WORKFLOW_INVALID")
-    void sousWorkflowExigeLeDroitDeLancer() {
-        declare("wf-enfant", workflow(job("e1")));
-        Workflow parent = declare("wf-1", workflow(sub("enfant", "wf-enfant")));
+    @DisplayName("sub-workflow: the caller must be able to launch the target (project or workflow), otherwise 400 WORKFLOW_INVALID")
+    void subWorkflowRequiresTheLaunchPermission() {
+        declare("wf-child", workflow(job("e1")));
+        Workflow parent = declare("wf-1", workflow(sub("child", "wf-child")));
         StepVerifier.create(check(parent)).expectErrorSatisfies(e -> org.assertj.core.api.Assertions.assertThat(e)
-                .isInstanceOf(InternalException.class).hasMessageContaining("wf-enfant")).verify();
+                .isInstanceOf(InternalException.class).hasMessageContaining("wf-child")).verify();
 
-        allow(CommonActions.WORKFLOW, "wf-enfant", CommonActions.RUN_CREATE);
-        StepVerifier.create(check(parent)).as("droit sur l'enfant, mais pas sur SON job").expectError(InternalException.class).verify();
+        allow(CommonActions.WORKFLOW, "wf-child", CommonActions.RUN_CREATE);
+        StepVerifier.create(check(parent)).as("permission on the child, but not on ITS job").expectError(InternalException.class).verify();
 
         allow(CommonActions.JOB, "job-e1", CommonActions.RUN_CREATE);
         StepVerifier.create(check(parent)).verifyComplete();
     }
 
     @Test
-    @DisplayName("sous-workflow d'un autre projet, ou inconnu : refusé (même réponse)")
-    void sousWorkflowHorsProjet() {
-        allow(CommonActions.PROJECT, "projet-1", CommonActions.RUN_CREATE);
-        Workflow ailleurs = declare("wf-ailleurs", workflow(job("e1")));
-        ailleurs.setProjectId("projet-q");
-        StepVerifier.create(check(declare("wf-1", workflow(sub("x", "wf-ailleurs"))))).expectError(InternalException.class).verify();
+    @DisplayName("sub-workflow from another project, or unknown: refused (same answer)")
+    void subWorkflowOutsideProject() {
+        allow(CommonActions.PROJECT, "project-1", CommonActions.RUN_CREATE);
+        Workflow elsewhere = declare("wf-elsewhere", workflow(job("e1")));
+        elsewhere.setProjectId("project-q");
+        StepVerifier.create(check(declare("wf-1", workflow(sub("x", "wf-elsewhere"))))).expectError(InternalException.class).verify();
         StepVerifier.create(check(declare("wf-2", workflow(sub("x", "wf-fantome"))))).expectError(InternalException.class).verify();
     }
 
     @Test
-    @DisplayName("cycles refusés : a → b → a, et un workflow qui se viserait par un détour")
+    @DisplayName("cycles refused: a → b → a, and a workflow that would target itself through a detour")
     void cycles() {
-        allow(CommonActions.PROJECT, "projet-1", CommonActions.RUN_CREATE);
+        allow(CommonActions.PROJECT, "project-1", CommonActions.RUN_CREATE);
         declare("wf-b", workflow(sub("vers-a", "wf-a")));
         Workflow a = declare("wf-a", workflow(sub("vers-b", "wf-b")));
         StepVerifier.create(check(a)).expectErrorSatisfies(e -> org.assertj.core.api.Assertions.assertThat(e)
                 .hasMessageContaining("cycle")).verify();
-        // b → c → b : un cycle sous la racine aussi.
+        // b → c → b: a cycle below the root too.
         declare("wf-c", workflow(sub("vers-b", "wf-b2")));
         declare("wf-b2", workflow(sub("vers-c", "wf-c")));
         StepVerifier.create(check(declare("wf-r", workflow(sub("x", "wf-b2"))))).expectError(InternalException.class).verify();
-        // Un losange (r → x, r → y, x → z, y → z) n'est pas un cycle.
+        // A diamond (r → x, r → y, x → z, y → z) is not a cycle.
         declare("wf-z", workflow(job("z")));
         declare("wf-x", workflow(sub("z", "wf-z")));
         declare("wf-y", workflow(sub("z", "wf-z")));
@@ -150,9 +150,9 @@ class WorkflowTaskRightsTest {
     }
 
     @Test
-    @DisplayName("au plus MAX_NESTING niveaux de sous-workflows")
-    void profondeur() {
-        allow(CommonActions.PROJECT, "projet-1", CommonActions.RUN_CREATE);
+    @DisplayName("at most MAX_NESTING levels of sub-workflows")
+    void depth() {
+        allow(CommonActions.PROJECT, "project-1", CommonActions.RUN_CREATE);
         declare("wf-n0", workflow(job("feuille")));
         for (int i = 1; i <= WorkflowDag.MAX_NESTING + 1; i++) {
             declare("wf-n" + i, workflow(sub("s", "wf-n" + (i - 1))));
@@ -163,31 +163,31 @@ class WorkflowTaskRightsTest {
     }
 
     @Test
-    @DisplayName("script : /run/create sur le PROJET exigé (un droit sur le seul workflow ne suffit pas)")
-    void scriptExigeLeProjet() {
+    @DisplayName("script: /run/create on the PROJECT required (a permission on the workflow alone is not enough)")
+    void scriptRequiresTheProject() {
         Workflow wf = declare("wf-1", workflow(script("s", "echo")));
         allow(CommonActions.WORKFLOW, "wf-1", CommonActions.RUN_CREATE);
         StepVerifier.create(check(wf)).expectErrorSatisfies(e -> org.assertj.core.api.Assertions.assertThat(e)
                 .hasMessageContaining("/run/create on the project")).verify();
-        allow(CommonActions.PROJECT, "projet-1", CommonActions.RUN_CREATE);
+        allow(CommonActions.PROJECT, "project-1", CommonActions.RUN_CREATE);
         StepVerifier.create(check(wf)).verifyComplete();
     }
 
     @Test
-    @DisplayName("AU LANCEMENT : droits retirés sur le sous-workflow depuis l'écriture → refusé, et rien n'est confié au moteur")
-    void droitsRefusesAuLancement() {
-        declare("wf-enfant", workflow(job("e1")));
-        declare("wf-1", workflow(sub("enfant", "wf-enfant")));
+    @DisplayName("AT LAUNCH: permissions removed on the sub-workflow since it was written → refused, and nothing is handed to the engine")
+    void permissionsDeniedAtLaunch() {
+        declare("wf-child", workflow(job("e1")));
+        declare("wf-1", workflow(sub("child", "wf-child")));
         WorkflowRun run = new WorkflowRun();
         run.setInfrastructureId("infra-1");
         StepVerifier.create(this.manager.createRunForWorkflow(this.tenant, "wf-1", run)
                         .contextWrite(ReactiveSecurityContextHolder.withAuthentication(SystemAuthentications.system("energie-demo", null))))
                 .expectErrorSatisfies(e -> org.assertj.core.api.Assertions.assertThat(e).isInstanceOf(InternalException.class)
-                        .hasMessageContaining("wf-enfant"))
+                        .hasMessageContaining("wf-child"))
                 .verify();
         Mockito.verify(this.scheduler, Mockito.never()).run(any(), any(), any());
 
-        allow(CommonActions.PROJECT, "projet-1", CommonActions.RUN_CREATE);
+        allow(CommonActions.PROJECT, "project-1", CommonActions.RUN_CREATE);
         WorkflowRun second = new WorkflowRun();
         second.setInfrastructureId("infra-1");
         StepVerifier.create(this.manager.createRunForWorkflow(this.tenant, "wf-1", second)

@@ -20,59 +20,59 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Le rapport d'exécution d'un run, par étape (lot L4, ADR 0083 §4) : un format de la PLATEFORME, pas celui
- * d'un outil. N'importe quel run (dbt, un script Python, une image personnalisée) peut le déclarer en
- * imprimant une ligne {@code GRAAL_RUN_REPORT {…}} dans son journal ; graal le range en base à la fin du run.
- * Le runtime dbt de graal traduit {@code run_results.json} dans ce format ({@code dbt.run.sh.ftl}) : aucune
- * notion propre à dbt n'entre dans l'API, le producteur est un simple libellé ({@code producer}).
+ * The execution report of a run, step by step (lot L4, ADR 0083 §4): a PLATFORM format, not that of any one
+ * tool. Any run (dbt, a Python script, a custom image) can declare it by printing a {@code GRAAL_RUN_REPORT
+ * {…}} line in its log; graal stores it in the database when the run ends. graal's dbt runtime translates
+ * {@code run_results.json} into this format ({@code dbt.run.sh.ftl}): no dbt-specific notion enters the API,
+ * the producer is just a label ({@code producer}).
  *
- * <p>{@code outcome} est l'issue NORMALISÉE de l'étape ({@link #OUTCOMES}) ; {@code status} garde le mot
- * brut du producteur. Un run sans rapport rend un objet à listes VIDES (200, jamais 404 : la ressource
- * {@code run} existe, c'est son sous-objet qui est vide).
+ * <p>{@code outcome} is the NORMALIZED outcome of the step ({@link #OUTCOMES}); {@code status} keeps the
+ * producer's raw word. A run without a report returns an object with EMPTY lists (200, never 404: the
+ * {@code run} resource exists, it is its sub-object that is empty).
  */
 @Data
 public class RunReport {
 
-    /** Les issues normalisées d'une étape ; toute autre valeur déclarée devient {@code unknown}. */
+    /** The normalized outcomes of a step; any other declared value becomes {@code unknown}. */
     public static final Set<String> OUTCOMES = Set.of("success", "failure", "warning", "skipped", "unknown");
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private String runId;
-    /** {@code true} si le run a déclaré un rapport et qu'il a été conservé. */
+    /** {@code true} if the run declared a report and it was kept. */
     private boolean available;
-    /** Qui a produit le rapport ({@code dbt}, {@code dlt}, le nom d'un script…) : un libellé, sans effet. */
+    /** Who produced the report ({@code dbt}, {@code dlt}, the name of a script…): a label, with no effect. */
     private String producer;
     private List<Invocation> invocations = new ArrayList<>();
     private List<Step> steps = new ArrayList<>();
 
-    /** Une commande lancée par le run (une commande dbt de la suite, un appel d'outil…). */
+    /** A command launched by the run (a dbt command of the sequence, a tool call…). */
     @Data
     public static class Invocation {
         private String command;
         private Integer exitCode;
-        /** Secondes. */
+        /** Seconds. */
         private Double elapsed;
-        /** {@code true} si des étapes de cette commande ont été retirées pour tenir dans la borne. */
+        /** {@code true} if steps of this command were removed to fit within the limit. */
         private boolean truncated;
     }
 
-    /** Une unité de travail (un modèle, un test, une source, une table chargée…). */
+    /** A unit of work (a model, a test, a source, a loaded table…). */
     @Data
     public static class Step {
         private String id;
         private String name;
-        /** La nature de l'étape dans le vocabulaire du producteur ({@code model}, {@code test}, {@code table}…). */
+        /** The nature of the step in the producer's vocabulary ({@code model}, {@code test}, {@code table}…). */
         private String kind;
-        /** La commande ({@link Invocation#getCommand()}) qui a exécuté l'étape, s'il y en a une. */
+        /** The command ({@link Invocation#getCommand()}) that executed the step, if there is one. */
         private String invocation;
-        /** Le statut brut du producteur. */
+        /** The producer's raw status. */
         private String status;
-        /** L'issue normalisée ({@link #OUTCOMES}). */
+        /** The normalized outcome ({@link #OUTCOMES}). */
         private String outcome;
         private Double durationSeconds;
         private Long rowsAffected;
-        /** Lignes en échec (un test qui rend des lignes, des enregistrements rejetés). */
+        /** Failing rows (a test that returns rows, rejected records). */
         private Long failures;
         private String message;
         private List<String> dependsOn = new ArrayList<>();
@@ -84,7 +84,7 @@ public class RunReport {
         return report;
     }
 
-    /** Un document illisible rend un rapport vide (il a été validé à l'écriture ; on ne casse pas la lecture). */
+    /** An unreadable document yields an empty report (it was validated on write; we do not break reads). */
     public static RunReport parse(String runId, String document) {
         RunReport report = empty(runId);
         if (document == null || document.isBlank()) {
@@ -127,7 +127,7 @@ public class RunReport {
         return report;
     }
 
-    /** Un document est-il un rapport ? Vrai pour une carte portant une liste {@code steps}. */
+    /** Is a document a report? True for a map carrying a {@code steps} list. */
     public static boolean isDocument(Map<String, Object> document) {
         return document != null && document.get("steps") instanceof List<?>;
     }

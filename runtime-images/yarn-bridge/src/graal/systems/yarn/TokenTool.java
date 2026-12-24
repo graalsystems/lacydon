@@ -12,10 +12,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
- * Écrit un fichier de jetons Hadoop pour un jeton de pont (bancs et smoke ; en production c'est graal-api
- * qui le rend, dans {@code GET /bridges/{id}}). Usage :
- * {@code TokenTool <fichier> <service hôte:port> <locataire> <pont> <projet> <identité> <durée s>}, clé dans
- * {@code GRAAL_YARN_TOKEN_KEY} ; ou {@code TokenTool --token <jeton> <fichier> <service>}.
+ * Writes a Hadoop token file for a bridge token (benches and smoke; in production it is graal-api
+ * that returns it, in {@code GET /bridges/{id}}). Usage:
+ * {@code TokenTool <file> <host:port service> <tenant> <bridge> <project> <identity> <duration s>}, key in
+ * {@code GRAAL_YARN_TOKEN_KEY}; or {@code TokenTool --token <token> <file> <service>}.
  */
 public final class TokenTool {
 
@@ -30,8 +30,8 @@ public final class TokenTool {
         return b;
     }
 
-    /** Le même jeton deux fois : pour le RM ({@code RM_DELEGATION_TOKEN}) et pour l'historique
-     *  ({@code MR_DELEGATION_TOKEN}, service {@code hôte:10020}). */
+    /** The same token twice: for the RM ({@code RM_DELEGATION_TOKEN}) and for the history
+     *  ({@code MR_DELEGATION_TOKEN}, service {@code host:10020}). */
     public static void write(String token, byte[] password, String file, String service) throws Exception {
         String host = service.substring(0, service.lastIndexOf(':'));
         Token<GraalYarnTokenIdentifier> t = new Token<>(identifierBytes(token), password, GraalYarnTokenIdentifier.KIND,
@@ -51,12 +51,12 @@ public final class TokenTool {
             System.exit(1);
         }
         if (args.length != 7) {
-            System.err.println("usage : TokenTool <fichier> <hôte:port> <locataire> <pont> <projet> <identité> <durée s>");
+            System.err.println("usage: TokenTool <file> <host:port> <tenant> <bridge> <project> <identity> <duration s>");
             System.exit(2);
         }
         long exp = System.currentTimeMillis() / 1000 + Long.parseLong(args[6]);
         String token = tokens.mint(args[2], args[3], args[4], args[5], exp, UUID.randomUUID().toString());
         write(token, tokens.password(token), args[0], args[1]);
-        System.out.println("fichier de jetons écrit : " + args[0]);
+        System.out.println("token file written: " + args[0]);
     }
 }

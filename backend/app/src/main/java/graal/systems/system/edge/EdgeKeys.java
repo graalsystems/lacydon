@@ -35,12 +35,12 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * La clé de la PLATEFORME qui signe les commandes edge ({@code GRAAL_EDGE_SIGNING_KEY}, PEM EC P-256,
- * propriété {@code graal.edge.signing-key}) et les clés publiques qu'on liste encore pour la rotation
+ * The PLATFORM's key that signs edge commands ({@code GRAAL_EDGE_SIGNING_KEY}, PEM EC P-256,
+ * property {@code graal.edge.signing-key}) and the public keys still listed for rotation
  * ({@code graal.edge.previous-public-keys}).
  *
- * <p>Absente ou illisible : le mode agent est COUPÉ et le dit ({@link #refusal()}), jamais un 500 ni un
- * démarrage refusé — un graal sans site edge n'a pas à en porter une.</p>
+ * <p>Absent or unreadable: agent mode is DISABLED and says so ({@link #refusal()}), never a 500 or a
+ * refused startup — a graal without an edge site does not have to carry one.</p>
  */
 @Slf4j
 public final class EdgeKeys {
@@ -52,9 +52,9 @@ public final class EdgeKeys {
     private final String refusal;
     private final byte[] codeKey;
     /**
-     * La clé qui ENDOSSE la liste des clés ({@code GRAAL_EDGE_ENDORSING_KEY}, protocole v1 §3.1) : pendant
-     * une rotation, l'ancienne clé privée, que les devices approuvent déjà. Elle ne signe JAMAIS une
-     * commande. Absente : la clé courante signe la liste.
+     * The key that ENDORSES the key list ({@code GRAAL_EDGE_ENDORSING_KEY}, protocol v1 §3.1): during
+     * a rotation, the old private key, which devices already approve. It NEVER signs a
+     * command. Absent: the current key signs the list.
      */
     private final PrivateKey endorsingKey;
     private final PublicKey endorsingPublicKey;
@@ -72,18 +72,18 @@ public final class EdgeKeys {
         this.refusal = refusal;
         this.endorsingKey = endorsingKey;
         this.endorsingPublicKey = endorsingPublicKey;
-        // L'empreinte des codes d'enrôlement (HMAC) : une clé DÉRIVÉE de la clé privée, jamais en base.
-        // Un lecteur de la base ne peut pas rejouer les 32^8 codes hors ligne sans elle.
+        // The digest of enrollment codes (HMAC): a key DERIVED from the private key, never in the database.
+        // A reader of the database cannot replay the 32^8 codes offline without it.
         this.codeKey = privateKey == null ? null
                 : EdgeCrypto.sha256(concat("graal-edge-enrollment-code-v1\n".getBytes(StandardCharsets.UTF_8), privateKey.getEncoded()));
     }
 
-    /** Aucune clé : le mode agent est coupé, avec cette raison. */
+    /** No key: agent mode is disabled, with this reason. */
     public static EdgeKeys disabled(String reason) {
         return new EdgeKeys(null, null, List.of(), reason);
     }
 
-    /** Une clé déjà en mémoire (tests, outillage). */
+    /** A key already in memory (tests, tooling). */
     public static EdgeKeys of(PrivateKey privateKey) {
         try {
             return new EdgeKeys(privateKey, derivePublicKey(privateKey), List.of(), null);
@@ -93,26 +93,27 @@ public final class EdgeKeys {
     }
 
     /**
-     * @param pem         la clé privée PEM (PKCS#8 ou SEC1) ; les {@code \n} littéraux d'une variable
-     *                    d'environnement sont acceptés
-     * @param previousPem des clés publiques PEM encore listées par {@code GET /edge/keys}
+     * @param pem         the private key PEM (PKCS#8 or SEC1); the literal {@code \n}s of an environment
+     *                    variable are accepted
+     * @param previousPem public key PEMs still listed by {@code GET /edge/keys}
      */
     public static EdgeKeys load(String pem, List<String> previousPem) {
         return load(pem, previousPem, null);
     }
 
     /**
-     * @param endorsingPem la clé privée PEM qui signe la liste de {@code GET /edge/keys} (§3.1), facultative ;
-     *                     illisible ou hors P-256 : ignorée (ERROR), la clé courante signe la liste
+     * @param endorsingPem the private key PEM that signs the list of {@code GET /edge/keys} (§3.1), optional;
+     *                     unreadable or not P-256: ignored (ERROR), the current key signs the list
      */
     public static EdgeKeys load(String pem, List<String> previousPem, String endorsingPem) {
         return load(pem, previousPem, endorsingPem, false);
     }
 
     /**
-     * @param endorsingRevoked vrai après une FUITE de l'ancienne clé (protocole edge v1 §3.1, « Fuite de A ») : elle signe
-     *                         encore la liste — les devices ne l'apprennent que d'elle — mais n'y figure plus, ni ne vérifie
-     *                         plus rien : la liste {nouvelle} la retire du trousseau des devices à leur relecture suivante
+     * @param endorsingRevoked true after a LEAK of the old key (edge protocol v1 §3.1, "Leak of A"): it still
+     *                         signs the list — devices only learn of it from that — but no longer appears in it, nor
+     *                         verifies anything: the list {new} removes it from the devices' keyring on their next
+     *                         read
      */
     public static EdgeKeys load(String pem, List<String> previousPem, String endorsingPem, boolean endorsingRevoked) {
         EdgeKeys keys = loadSigning(pem, previousPem);
@@ -121,11 +122,11 @@ public final class EdgeKeys {
         }
         if (StringUtils.isBlank(endorsingPem) || "<no value>".equals(endorsingPem.trim())) {
             if (endorsingRevoked) {
-                // Aucune clé ne retire la clé fuitée du trousseau des devices : la liste signée par la courante
-                // n'est pas approuvée par les devices enrôlés avant la rotation. Rien n'est listé de plus.
-                log.error("Edge : graal.edge.endorsing-key-revoked=true SANS graal.edge.endorsing-key (GRAAL_EDGE_ENDORSING_KEY) — "
-                        + "les devices enrôlés avant la rotation n'apprendront pas la nouvelle clé ; poser l'ancienne clé privée "
-                        + "ou retirer le drapeau une fois les devices réenrôlés");
+                // No key removes the leaked key from the devices' keyring: the list signed by the current one
+                // is not approved by devices enrolled before the rotation. Nothing more is listed.
+                log.error("Edge: graal.edge.endorsing-key-revoked=true WITHOUT graal.edge.endorsing-key (GRAAL_EDGE_ENDORSING_KEY) — "
+                        + "devices enrolled before the rotation will not learn the new key; set the old private key "
+                        + "or remove the flag once the devices are re-enrolled");
             }
             return keys;
         }
@@ -134,16 +135,16 @@ public final class EdgeKeys {
             PublicKey endorsingPublic = derivePublicKey(endorsing);
             if (EdgeCrypto.kid(endorsingPublic).equals(keys.kid)) {
                 if (endorsingRevoked) {
-                    // La clé déclarée fuitée est celle qui signe les commandes : rien de sûr ne peut partir.
-                    log.error("Edge : graal.edge.endorsing-key-revoked=true et la clé qui endosse EST la clé courante ({}) — "
-                            + "mode agent coupé : poser une nouvelle GRAAL_EDGE_SIGNING_KEY", keys.kid);
+                    // The key declared leaked is the one that signs commands: nothing safe can go out.
+                    log.error("Edge: graal.edge.endorsing-key-revoked=true and the endorsing key IS the current key ({}) — "
+                            + "agent mode disabled: set a new GRAAL_EDGE_SIGNING_KEY", keys.kid);
                     return disabled("endorsing key revoked but equals the signing key (" + keys.kid + ")");
                 }
                 return keys;
             }
-            // La clé qui endosse reste LISTÉE : les devices l'approuvent déjà, et les commandes qu'elle a
-            // signées avant la rotation se vérifient encore.
-            // Sauf après une fuite (endorsingRevoked) : elle ne doit plus rien faire vérifier, pas même un ancien listage.
+            // The endorsing key stays LISTED: devices already approve it, and the commands it signed
+            // before the rotation still verify.
+            // Except after a leak (endorsingRevoked): it must no longer make anything verify, not even an old listing.
             List<PublicKey> previous = new ArrayList<>(keys.previous);
             if (endorsingRevoked) {
                 previous.removeIf(k -> EdgeCrypto.kid(k).equals(EdgeCrypto.kid(endorsingPublic)));
@@ -152,10 +153,10 @@ public final class EdgeKeys {
             }
             return new EdgeKeys(keys.privateKey, keys.publicKey, Collections.unmodifiableList(previous), null, endorsing, endorsingPublic);
         } catch (GeneralSecurityException | RuntimeException e) {
-            // Jamais la valeur : c'est un secret. La liste reste signée par la clé courante.
-            log.error("Edge : graal.edge.endorsing-key (GRAAL_EDGE_ENDORSING_KEY) illisible, ignorée{} — la liste des clés est signée "
-                    + "par la clé courante, que les devices enrôlés avant la rotation n'approuvent pas ({}: {})",
-                    endorsingRevoked ? " (révoquée : retirer aussi sa clé publique de graal.edge.previous-public-keys)" : "",
+            // Never the value: it is a secret. The list stays signed by the current key.
+            log.error("Edge: graal.edge.endorsing-key (GRAAL_EDGE_ENDORSING_KEY) unreadable, ignored{} — the key list is signed "
+                    + "by the current key, which devices enrolled before the rotation do not trust ({}: {})",
+                    endorsingRevoked ? " (revoked: also remove its public key from graal.edge.previous-public-keys)" : "",
                     e.getClass().getSimpleName(), e.getMessage());
             return keys;
         }
@@ -177,13 +178,13 @@ public final class EdgeKeys {
                             previous.add(key);
                         }
                     } catch (GeneralSecurityException | RuntimeException e) {
-                        log.warn("Edge : une clé publique de graal.edge.previous-public-keys est illisible, ignorée ({})", e.getMessage());
+                        log.warn("Edge: a public key of graal.edge.previous-public-keys is unreadable, ignored ({})", e.getMessage());
                     }
                 }
             }
             return new EdgeKeys(privateKey, publicKey, Collections.unmodifiableList(previous), null);
         } catch (GeneralSecurityException | RuntimeException e) {
-            // Jamais la valeur dans le journal : c'est un secret.
+            // Never the value in the log: it is a secret.
             return disabled("unreadable platform signing key (" + e.getClass().getSimpleName() + ": " + e.getMessage()
                     + ") — a PEM EC P-256 private key is expected in GRAAL_EDGE_SIGNING_KEY");
         }
@@ -230,7 +231,7 @@ public final class EdgeKeys {
         }
     }
 
-    /** Q = d·G sur P-256, encodée sur la courbe NOMMÉE (le {@code kid} et le PEM rendu en dépendent). */
+    /** Q = d·G on P-256, encoded on the NAMED curve (the {@code kid} and the returned PEM depend on it). */
     static PublicKey derivePublicKey(PrivateKey privateKey) throws GeneralSecurityException {
         java.math.BigInteger d;
         if (privateKey instanceof org.bouncycastle.jce.interfaces.ECPrivateKey bc) {
@@ -262,12 +263,12 @@ public final class EdgeKeys {
         return out;
     }
 
-    /** Le mode agent est-il utilisable ? */
+    /** Is agent mode usable? */
     public boolean active() {
         return this.privateKey != null;
     }
 
-    /** Pourquoi le mode agent est coupé, vide s'il ne l'est pas. */
+    /** Why agent mode is disabled, empty if it is not. */
     public Optional<String> refusal() {
         return Optional.ofNullable(this.refusal);
     }
@@ -284,7 +285,7 @@ public final class EdgeKeys {
         return this.publicKey == null ? null : EdgeCrypto.toPem(this.publicKey);
     }
 
-    /** Signe des octets par la clé de la plateforme ; à n'appeler que si {@link #active()}. */
+    /** Signs bytes with the platform's key; only call if {@link #active()}. */
     public byte[] sign(byte[] data) {
         if (this.privateKey == null) {
             throw new IllegalStateException("edge disabled: " + this.refusal);
@@ -292,7 +293,7 @@ public final class EdgeKeys {
         return EdgeCrypto.sign(this.privateKey, data);
     }
 
-    /** {@code GET /edge/keys} : la clé courante d'abord, puis les précédentes. */
+    /** {@code GET /edge/keys}: the current key first, then the previous ones. */
     public List<Map<String, String>> listing() {
         List<Map<String, String>> keys = new ArrayList<>();
         if (this.publicKey != null) {
@@ -304,21 +305,21 @@ public final class EdgeKeys {
         return keys;
     }
 
-    /** La clé qui endosse la liste est-elle déclarée fuitée (signe la liste sans y figurer) ? */
+    /** Is the key that endorses the list declared leaked (signs the list without appearing in it)? */
     public boolean endorsingRevoked() {
         return this.endorsingPublicKey != null && this.previous.stream()
                 .noneMatch(k -> EdgeCrypto.kid(k).equals(EdgeCrypto.kid(this.endorsingPublicKey)));
     }
 
-    /** Le {@code kid} de la clé qui signe la liste (§3.1) : celle qui endosse, sinon la courante. */
+    /** The {@code kid} of the key that signs the list (§3.1): the endorsing one, otherwise the current one. */
     public String listSignerKid() {
         return this.endorsingPublicKey != null ? EdgeCrypto.kid(this.endorsingPublicKey) : this.kid;
     }
 
     /**
-     * {@code GET /edge/keys} (protocole v1 §3.1) : une enveloppe §3 dont le message est de {@code kind: keys}
-     * et porte la liste COMPLÈTE ; signée par la clé qui endosse, sinon par la courante (jamais une
-     * commande n'est signée par la clé qui endosse). Les octets JSON signés sont ceux de {@code payload}.
+     * {@code GET /edge/keys} (protocol v1 §3.1): a §3 envelope whose message has {@code kind: keys}
+     * and carries the COMPLETE list; signed by the endorsing key, otherwise by the current one (a
+     * command is never signed by the endorsing key). The signed JSON bytes are those of {@code payload}.
      */
     public EdgeEnvelope signedListing(String id, java.time.Instant at) {
         if (this.privateKey == null) {
@@ -335,7 +336,7 @@ public final class EdgeKeys {
         return new EdgeEnvelope(payload, EdgeCrypto.sign(signer, payload), listSignerKid());
     }
 
-    /** Le {@code kind} du message de la liste des clés (§3.1). */
+    /** The {@code kind} of the key list message (§3.1). */
     public static final String KIND_KEYS = "keys";
 
     private static Map<String, String> entry(PublicKey key) {
@@ -345,7 +346,7 @@ public final class EdgeKeys {
         return entry;
     }
 
-    /** L'empreinte (HMAC-SHA256, hex) d'un code d'enrôlement normalisé ; la seule forme stockée. */
+    /** The digest (HMAC-SHA256, hex) of a normalized enrollment code; the only form stored. */
     public String codeDigest(String normalizedCode) {
         if (this.codeKey == null) {
             throw new IllegalStateException("edge disabled: " + this.refusal);

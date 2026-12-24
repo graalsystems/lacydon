@@ -4,10 +4,10 @@ import { runtimeEnv } from '@/lib/env';
 import { db } from './db';
 
 /**
- * `GET /search?q=` (`search`, ADR 0043) : le mock cherche dans ses projets et ses jobs (nom ou
- * description, casse ignorée, tous les mots exigés) et rend des `Result` du contrat — `result` est le
- * résumé que rend graal-api (`id`, `name`, `description`, `project_id`). Sans terme : 400
- * `MISSING_PARAMETER`, comme le backend. Le filtre par droit est celui du backend : le mock rend tout.
+ * `GET /search?q=` (`search`, ADR 0043): the mock searches its projects and jobs (name or
+ * description, case ignored, all words required) and returns contract `Result`s — `result` is the
+ * summary that graal-api returns (`id`, `name`, `description`, `project_id`). Without a term: 400
+ * `MISSING_PARAMETER`, like the backend. The filter by permission is the backend's: the mock returns everything.
  */
 const MEDIA = (resource: string) => ({ 'Content-Type': `application/vnd.graal.systems.v1.${resource}+json` });
 const route = (path: string) => `${runtimeEnv().apiUrl.replace(/\/+$/u, '')}${path}`;

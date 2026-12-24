@@ -22,29 +22,29 @@ public abstract class ExternalDataWarehouseOptions extends DataWarehouseOptions 
     private String database;
     private String schema;
     /**
-     * Chiffrement de la connexion : {@code disable}, {@code require} (chiffré, certificat non vérifié)
-     * ou {@code verify} (chiffré et vérifié par le magasin de la JVM). Absent : le défaut du pilote
-     * ({@code prefer} pour PostgreSQL, TLS vérifié pour SQL Server). Lot L07, 2026-10-10.
+     * Encryption of the connection: {@code disable}, {@code require} (encrypted, certificate not verified)
+     * or {@code verify} (encrypted and verified by the JVM store). Absent: the driver's default
+     * ({@code prefer} for PostgreSQL, verified TLS for SQL Server). Lot L07, 2026-10-10.
      */
     private String sslMode;
     /**
-     * Moteur GÉRÉ seulement (ADR 0100) : le type d'instance du pod que graal déploie. Sans effet sur un
-     * entrepôt externe.
+     * MANAGED engine only (ADR 0100): the instance type of the pod that graal deploys. No effect on an
+     * external warehouse.
      */
     private String instanceType;
-    /** Moteur GÉRÉ seulement : la taille du volume (quantité Kubernetes, {@code 10Gi} par défaut). */
+    /** MANAGED engine only: the volume size (Kubernetes quantity, {@code 10Gi} by default). */
     private String storageSize;
-    /** Moteur GÉRÉ seulement : la classe de stockage du volume ; absente, celle du cluster. */
+    /** MANAGED engine only: the volume's storage class; absent, the cluster's. */
     private String storageClass;
     /**
-     * Moteur GÉRÉ seulement (ADR 0100, suite du lot 1, 2026-10-30), posé par le SERVEUR : le certificat auto-signé
-     * (PEM, public) que graal a généré pour la base. graal-api l'épingle (chaîne et nom, verify-full) ; un client du
-     * locataire peut l'épingler aussi. Jamais lu d'un corps de requête : effacé à la création, un PATCH qui le
-     * change est refusé.
+     * MANAGED engine only (ADR 0100, follow-up to lot 1, 2026-10-30), set by the SERVER: the self-signed certificate
+     * (PEM, public) that graal generated for the database. graal-api pins it (chain and name, verify-full); a tenant
+     * client can pin it too. Never read from a request body: erased at creation, a PATCH that
+     * changes it is refused.
      */
     private String tlsCertificate;
-    // Pas de champ `type` (2026-10-03) : c'est le discriminant polymorphe de DataWarehouseOptions
-    // (@JsonTypeInfo property = "type"). Le champ homonyme, jamais lu (le pilote se choisit par
-    // instanceof, ExternalJdbc), s'écrivait APRÈS le discriminant, à null : un aller-retour JSON
-    // perdait le type, et tout PATCH d'un entrepôt externe sortait en 500 (InvalidTypeIdException).
+    // No `type` field (2026-10-03): it is the polymorphic discriminator of DataWarehouseOptions
+    // (@JsonTypeInfo property = "type"). The field of the same name, never read (the driver is chosen by
+    // instanceof, ExternalJdbc), was written AFTER the discriminator, as null: a JSON round trip
+    // lost the type, and every PATCH of an external warehouse came out as 500 (InvalidTypeIdException).
 }

@@ -34,17 +34,17 @@ import {
 import { templateDefaults, templateFields, templateSchema, toTemplateValues } from './template-forms';
 
 /**
- * « Partir d'un gabarit » (#54, 2026-10-06) : la galerie de gabarits low-code livrée avec graal-api
- * (`GET /templates`), le détail d'un gabarit (versions, description, paramètres), et son rendu
- * (`POST /renders/{name}/versions/{version}`) ouvert comme NOUVEAU graphe dans l'éditeur.
+ * "Start from a template" (#54, 2026-10-06): the low-code template gallery shipped with graal-api
+ * (`GET /templates`), the detail of a template (versions, description, parameters), and its rendering
+ * (`POST /renders/{name}/versions/{version}`) opened as a NEW graph in the editor.
  *
- * Le rendu est un DAG du moteur ; le canevas range un `metadata.flow`. `fromDag` fait le pont (et
- * `toDag(fromDag(dag))` rend le même DAG, `from-dag.test.ts`) : le graphe créé s'exporte, se
- * vérifie et se lance comme un graphe dessiné à la main.
+ * The rendering is an engine DAG; the canvas stores a `metadata.flow`. `fromDag` bridges them (and
+ * `toDag(fromDag(dag))` renders the same DAG, `from-dag.test.ts`): the created graph is exported,
+ * checked and run like a graph drawn by hand.
  *
- * Droits : lire la galerie = `/lowcode/read` (le pattern de liste affiche le 403) ; rendre =
- * `/lowcode/execute` (le formulaire est gardé : un Tenant Member voit les paramètres, pas le bouton).
- * Interpréteur coupé : 501 → « fonction indisponible », sans rouge.
+ * Permissions: reading the gallery = `/lowcode/read` (the list pattern displays the 403); rendering =
+ * `/lowcode/execute` (the form is guarded: a Tenant Member sees the parameters, not the button).
+ * Interpreter switched off: 501 → "feature unavailable", without red.
  */
 const tenantResource = (tenantId: string) => ({ type: 'tenant', id: tenantId });
 
@@ -114,7 +114,7 @@ export function TemplateGalleryPage({ tenantId }: { tenantId: string }) {
   );
 }
 
-/** Le type d'un paramètre, en pastille (`string`, `array`…) : il dit ce que le champ attend. */
+/** The type of a parameter, as a badge (`string`, `array`…): it says what the field expects. */
 function TypeBadge({ type }: { type: string | undefined }) {
   return (
     <Badge variant="secondary" className="font-mono">
@@ -146,8 +146,8 @@ function Parameters({ parameters }: { parameters: TemplateParameter[] }) {
 }
 
 /**
- * Un DAG rendu qu'on ne sait pas ouvrir n'est pas une erreur d'API : il se dit ici, en nommant la
- * tâche. Les refus de l'API (403, 400, 501) passent par le bandeau du formulaire (pattern).
+ * A rendered DAG we cannot open is not an API error: it is said here, naming the
+ * task. API refusals (403, 400, 501) go through the form banner (pattern).
  */
 function importFailure(t: TFunction, error: DagImportError): string {
   return t('gallery.detail.importFailed', {
@@ -169,7 +169,7 @@ export function TemplateDetailPage({
 }) {
   const { t } = useTranslation();
   const versions = useQuery(templateVersionsQuery(tenantId, name));
-  // Sans version dans l'URL : la plus récente (le backend les rend dans l'ordre de leurs segments).
+  // Without a version in the URL: the most recent one (the backend returns them in the order of their segments).
   const selected = version ?? versions.data?.[versions.data.length - 1];
   const metadata = useQuery({
     ...templateMetadataQuery(tenantId, name, selected ?? ''),
@@ -226,7 +226,7 @@ export function TemplateDetailPage({
         }
       />
       <Parameters parameters={parameters} />
-      {/* `key` : changer de version repart des exemples de CETTE version. */}
+      {/* `key`: changing version starts again from the examples of THAT version. */}
       <RenderForm key={selected} tenantId={tenantId} name={name} version={selected} parameters={parameters} />
     </div>
   );
@@ -258,7 +258,7 @@ function RenderForm({
         metadata: {
           flow: toFlow(nodes, edges),
           compatible_framework: { pyspark: true, pandas: true },
-          // D'où vient le graphe : relu par personne, gardé pour qui ouvrira `metadata`.
+          // Where the graph comes from: reread by nobody, kept for whoever opens `metadata`.
           template: { name, version },
         },
       } satisfies ContractGraphDetail);
@@ -269,8 +269,8 @@ function RenderForm({
       const editorHref: string = `/${tenantId}/editor/${graph.id ?? ''}`;
       if (graph.id) await navigate({ to: editorHref });
     },
-    // Un refus de l'API (403, 400 `TEMPLATE_INVALID_VALUES`, 501) s'affiche dans le bandeau du
-    // formulaire (pattern) ; un DAG qu'on ne sait pas ouvrir n'est pas une erreur d'API : il se dit ici.
+    // An API refusal (403, 400 `TEMPLATE_INVALID_VALUES`, 501) is displayed in the form banner
+    // (pattern); a DAG we cannot open is not an API error: it is said here.
     onError: (error) => {
       if (error instanceof DagImportError) toast.error(importFailure(t, error));
     },

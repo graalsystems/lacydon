@@ -12,7 +12,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.util.List;
 
-/** Un échantillon des lignes d'une table, lu par le Trino de la plateforme sous l'identité de l'appelant. */
+/** A sample of a table's rows, read by the platform's Trino under the caller's identity. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record TablePreview(@JsonProperty("qualified_name") String qualifiedName, int limit, List<Column> columns,
                            List<List<Object>> rows, boolean truncated) {

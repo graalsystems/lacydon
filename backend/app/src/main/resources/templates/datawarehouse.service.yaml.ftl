@@ -6,8 +6,8 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Le Service d'un entrepôt GÉRÉ (ADR 0100) : ClusterIP, joint par graal-api et les pods du namespace sous
-     `<service>.<namespace>.svc`, jamais par un Ingress. -->
+<#-- The Service of a MANAGED warehouse (ADR 0100): ClusterIP, reached by graal-api and the namespace's pods as
+     `<service>.<namespace>.svc`, never through an Ingress. -->
 ---
 apiVersion: v1
 kind: Service

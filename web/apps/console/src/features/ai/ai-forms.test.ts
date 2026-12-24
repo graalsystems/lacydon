@@ -21,21 +21,21 @@ import type { LlmProvider } from './llm/llm-api';
 
 const t = i18n.t.bind(i18n);
 
-describe('PUT partiel à partir d’un JSON Patch', () => {
-  it('seules les clés de premier niveau touchées partent, avec leur valeur entière', () => {
+describe('partial PUT from a JSON Patch', () => {
+  it('only the touched top-level keys are sent, with their whole value', () => {
     const original = { name: 'a', allowed_operations: ['find*', 'get*'], description: 'x' };
     const next = { name: 'a', allowed_operations: ['find*', 'list*'] };
     const partial = partialFromPatch(toJsonPatch(original, next), next);
     expect(partial).toEqual({ allowed_operations: ['find*', 'list*'], description: null });
   });
 
-  it('sans modification, rien ne part', () => {
+  it('without changes, nothing is sent', () => {
     const original = { name: 'a' };
     expect(partialFromPatch(toJsonPatch(original, { ...original }), original)).toEqual({});
   });
 });
 
-describe('fournisseur : la clé d’API ne part que sur un geste explicite', () => {
+describe('provider: the API key is sent only on an explicit action', () => {
   const provider: LlmProvider = {
     id: 'p',
     name: 'Ollama',
@@ -54,24 +54,24 @@ describe('fournisseur : la clé d’API ne part que sur un geste explicite', () 
     description: '',
   };
 
-  it('création : clé saisie envoyée telle quelle (jamais rognée), absente sinon', () => {
+  it('creation: typed key sent as is (never trimmed), absent otherwise', () => {
     expect(toProviderPayload({ ...values, apiKey: ' a b ' }).api_key).toBe(' a b ');
     expect('api_key' in toProviderPayload(values)).toBe(false);
   });
 
-  it('édition : champ vide = la clé scellée reste ; « retirer » = null ; nouvelle clé = remplacée', () => {
+  it('editing: empty field = the sealed key stays; “remove” = null; new key = replaced', () => {
     const partial = (v: typeof values) => {
       const next = toProviderEdit(provider, v);
       return partialFromPatch(toJsonPatch({ ...provider, description: '' }, next), next);
     };
     expect(partial(values)).toEqual({});
     expect(partial({ ...values, removeApiKey: true })).toEqual({ api_key: null });
-    expect(partial({ ...values, apiKey: 'neuve' })).toEqual({ api_key: 'neuve' });
+    expect(partial({ ...values, apiKey: 'new' })).toEqual({ api_key: 'new' });
   });
 });
 
-describe('politique d’agent', () => {
-  it('listes vides = aucune restriction (null), plages horaires et jours ISO', () => {
+describe('agent policy', () => {
+  it('empty lists = no restriction (null), time ranges and ISO days', () => {
     const payload = toPolicyPayload({
       ...policyDefaults(),
       principalId: ' agent-mcp ',
@@ -90,7 +90,7 @@ describe('politique d’agent', () => {
     });
   });
 
-  it('jours hors de 1 à 7, ou une seule borne horaire : refusé', () => {
+  it('days outside 1 to 7, or a single time bound: refused', () => {
     const schema = policySchema(t, 'create');
     expect(schema.safeParse({ ...policyDefaults(), principalId: 'x', days: ['8'] }).success).toBe(false);
     expect(schema.safeParse({ ...policyDefaults(), principalId: 'x', hoursFrom: 8 }).success).toBe(false);
@@ -99,7 +99,7 @@ describe('politique d’agent', () => {
     ).toBe(true);
   });
 
-  it('édition : le clientId ne part jamais, une politique rouverte sans changement n’émet rien', () => {
+  it('editing: the clientId is never sent, a policy reopened without change sends nothing', () => {
     const policy: AgentPolicy = {
       id: 'pol',
       principal_id: 'agent-mcp',
@@ -118,8 +118,8 @@ describe('politique d’agent', () => {
   });
 });
 
-describe('garde-fous de calcul d’une politique', () => {
-  it('saisie → contrat : seuls les champs posés partent, rien posé = null (efface)', () => {
+describe('compute guardrails of a policy', () => {
+  it('input → contract: only the set fields are sent, nothing set = null (clears)', () => {
     const empty = toPolicyPayload({ ...policyDefaults(), principalId: 'agent-mcp' });
     expect(empty.compute_limits).toBeNull();
     const payload = toPolicyPayload({
@@ -139,7 +139,7 @@ describe('garde-fous de calcul d’une politique', () => {
     });
   });
 
-  it('un montant invalide et une durée hors bornes sont refusés ; une politique rouverte n’émet rien', () => {
+  it('an invalid amount and an out-of-bounds duration are refused; a reopened policy sends nothing', () => {
     const schema = policySchema(((key: string) => key) as never, 'create');
     const base = { ...policyDefaults(), principalId: 'x' };
     expect(schema.safeParse({ ...base, maxRunCost: 'cher' }).success).toBe(false);
@@ -162,7 +162,7 @@ describe('garde-fous de calcul d’une politique', () => {
 });
 
 describe('assistants', () => {
-  it('complétion sans curseur : à la fin du code ; génération : pas de code envoyé', () => {
+  it('completion without a cursor: at the end of the code; generation: no code sent', () => {
     expect(
       toCodeAssistPayload('prj', { mode: 'complete', language: 'python', code: 'abc', instruction: '' }),
     ).toEqual({
@@ -182,7 +182,7 @@ describe('assistants', () => {
     ).toEqual({ project_id: 'prj', mode: 'generate', language: 'sql', instruction: 'Une requête' });
   });
 
-  it('le script d’un job est relu tel quel, son langage déduit du type', () => {
+  it('a job’s script is read back as is, its language deduced from the type', () => {
     expect(jobCode({ type: 'bash', lines: ['echo 1', 'echo 2'] })).toEqual({
       code: 'echo 1\necho 2',
       language: 'bash',
@@ -191,13 +191,13 @@ describe('assistants', () => {
     expect(jobCode(undefined)).toEqual({ code: '', language: 'python' });
   });
 
-  it('le DAG proposé s’ouvre dans le canevas ; un DAG que fromDag refuse est NOMMÉ, pas chargé', () => {
+  it('the proposed DAG opens in the canvas; a DAG that fromDag refuses is NAMED, not loaded', () => {
     const imported = importGenerated(GENERATED_DAG);
     expect(imported.ok).toBe(true);
     if (imported.ok) expect(imported.nodes.length).toBeGreaterThan(1);
     const refused = importGenerated({
       id: 'x',
-      tasks: [{ id: 'mystere', type: 'inconnue', dependency: [], params: {} }],
+      tasks: [{ id: 'mystere', type: 'unknown', dependency: [], params: {} }],
     });
     expect(refused.ok).toBe(false);
   });

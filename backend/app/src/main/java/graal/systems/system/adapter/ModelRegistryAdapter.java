@@ -18,50 +18,53 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Le magasin du registre de modèles (ADR 0042) : le registre de MLflow, partagé avec le proxy
- * {@code /mlflow/<locataire>/<projet>/**}. Un modèle graal EST le modèle enregistré MLflow
- * {@code <locataire>.<projet>.<nom>} ; une version EST la version MLflow (numéro attribué par MLflow).
+ * The store of the model registry (ADR 0042): MLflow's registry, shared with the
+ * {@code /mlflow/<tenant>/<project>/**} proxy. A graal model IS the MLflow registered model
+ * {@code <tenant>.<project>.<name>}; a version IS the MLflow version (number assigned by MLflow).
  *
- * <p>Ce port ne contrôle AUCUN droit : c'est le rôle de {@code ModelManager}. Il garantit seulement
- * l'appartenance (un modèle d'un autre locataire ou d'un autre projet est absent) et qu'une version ne
- * se crée que depuis une source DU projet (run, artefact servi, modèle journalisé) — la même règle que
- * le proxy.</p>
+ * <p>This port checks NO permission: that is the role of {@code ModelManager}. It only guarantees
+ * ownership (a model of another tenant or another project is absent) and that a version is only
+ * created from a source OF the project (run, served artifact, logged model) — the same rule as
+ * the proxy.</p>
  *
- * <p>Lectures : {@code Mono.empty()} quand la ressource n'existe pas (ou n'appartient pas au projet).
- * Serveur absent ou injoignable : erreur ({@code FeatureDisabledException} « mlflow » quand aucun
- * serveur n'est configuré, {@code ServiceUnavailableException} quand il ne répond pas).</p>
+ * <p>Reads: {@code Mono.empty()} when the resource does not exist (or does not belong to the project).
+ * Server absent or unreachable: error ({@code FeatureDisabledException} "mlflow" when no
+ * server is configured, {@code ServiceUnavailableException} when it does not answer).</p>
  */
 public interface ModelRegistryAdapter {
 
-    /** Les modèles du locataire, tous projets confondus, triés par nom (le filtrage par droit est au domaine). */
+    /** The tenant's models, all projects together, sorted by name (permission filtering is done in the domain). */
     Flux<Model> findModels(Tenant tenant);
 
     Mono<Model> findModel(Tenant tenant, String projectId, String name);
 
-    /** {@code model.projectId} et {@code model.name} posés ; rend le modèle tel que MLflow l'a enregistré. */
+    /** {@code model.projectId} and {@code model.name} set; returns the model as MLflow recorded it. */
     Mono<Model> createModel(Tenant tenant, Model model);
 
-    /** Renommage, description, étiquettes : ce qui diffère entre {@code current} et {@code wanted}. */
+    /** Renaming, description, tags: what differs between {@code current} and {@code wanted}. */
     Mono<Model> updateModel(Tenant tenant, Model current, Model wanted);
 
     Mono<Void> deleteModel(Tenant tenant, Model model);
 
-    /** Les versions d'un modèle, de la plus récente à la plus ancienne. */
+    /** The versions of a model, from newest to oldest. */
     Flux<ModelVersion> findVersions(Tenant tenant, Model model);
 
     Mono<ModelVersion> findVersion(Tenant tenant, Model model, String version);
 
-    /** {@code version.source} obligatoire, du projet du modèle ; {@code runId}, {@code description}, {@code stage} facultatifs. */
+    /**
+     * {@code version.source} mandatory, from the model's project; {@code runId}, {@code description}, {@code stage}
+     * optional.
+     */
     Mono<ModelVersion> createVersion(Tenant tenant, Model model, ModelVersion version);
 
-    /** Description, étape, alias, étiquettes ({@code metadata.tags}) : ce qui diffère. */
+    /** Description, stage, alias, tags ({@code metadata.tags}): what differs. */
     Mono<ModelVersion> updateVersion(Tenant tenant, Model model, ModelVersion current, ModelVersion wanted);
 
     Mono<Void> deleteVersion(Tenant tenant, Model model, String version);
 
-    /** Les artefacts de la version : nom de l'archive, taille cumulée des fichiers, type {@code application/zip}. */
+    /** The version's artifacts: archive name, cumulative file size, type {@code application/zip}. */
     Mono<BlobMetadata> artifactsMetadata(Tenant tenant, Model model, ModelVersion version);
 
-    /** Les artefacts de la version, en une archive zip produite en flux. */
+    /** The version's artifacts, as a zip archive produced as a stream. */
     Mono<Blob> downloadArtifacts(Tenant tenant, Model model, ModelVersion version);
 }

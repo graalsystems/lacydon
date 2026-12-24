@@ -2,8 +2,8 @@
 import { toJsonPatch } from '@graal/api';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
-import { warehouseManageEn } from '@/i18n/locales/gestes.en';
-import { warehouseManageFr } from '@/i18n/locales/gestes.fr';
+import { warehouseManageEn } from '@/i18n/locales/gestures.en';
+import { warehouseManageFr } from '@/i18n/locales/gestures.fr';
 import type { ContractDataWarehouse } from './warehouse-api';
 import {
   toWarehouseEditPayload,
@@ -16,13 +16,13 @@ import {
 const t = ((key: string) => key) as unknown as TFunction;
 const schema = warehouseSchema(t);
 
-describe('création d’un entrepôt', () => {
-  it('ADR 0104 : plus de Trino de la plateforme — sans infrastructure, un Trino est refusé avant l’envoi', () => {
+describe('creating a warehouse', () => {
+  it('ADR 0104: no more platform Trino — without infrastructure, a Trino is refused before sending', () => {
     const values = {
       ...warehouseDefaults(),
       name: 'conso-sql',
       description: 'Requêtes',
-      labels: { domaine: 'energie' },
+      labels: { domain: 'energie' },
     };
     expect(warehouseDefaults()['engine']).toBe('trino');
     const result = schema.safeParse(values);
@@ -31,39 +31,39 @@ describe('création d’un entrepôt', () => {
     expect(paths).toEqual(['infrastructure']);
   });
 
-  it('l’option Trino ne propose plus « Trino (plateforme) », en français comme en anglais', () => {
-    expect(warehouseManageFr.engineOptions.trino).not.toMatch(/plateforme/iu);
+  it('the Trino option no longer offers “Trino (platform)”, in French as in English', () => {
+    expect(warehouseManageFr.engineOptions.trino).not.toMatch(/platform/iu);
     expect(warehouseManageEn.engineOptions.trino).not.toMatch(/platform/iu);
     expect(warehouseManageFr.newSubtitle).not.toMatch(/Trino de la plateforme/iu);
   });
 
-  it('base externe : hôte, base, utilisateur et mot de passe exigés', () => {
+  it('external database: host, database, user and password required', () => {
     const result = schema.safeParse({ ...warehouseDefaults(), name: 'pg', engine: 'postgresql' });
     expect(result.success).toBe(false);
     const paths = result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
     expect(paths).toEqual(expect.arrayContaining(['host', 'database', 'username', 'password']));
   });
 
-  it('base externe : port par défaut du moteur, chiffrement seulement s’il est choisi', () => {
+  it('external database: default port of the engine, encryption only if chosen', () => {
     const values = {
       ...warehouseDefaults(),
       name: 'referentiel',
       engine: 'mysql',
-      host: 'mysql.interne.example',
+      host: 'mysql.internal.example',
       database: 'ref',
-      username: 'lecteur',
-      password: 'mot-de-passe-factice',
+      username: 'reader',
+      password: 'dummy-password',
       sslMode: 'require',
     };
     expect(schema.safeParse(values).success).toBe(true);
     expect(toWarehousePayload(values)).toEqual({
       name: 'referentiel',
       type: 'external',
-      username: 'lecteur',
-      password: 'mot-de-passe-factice',
+      username: 'reader',
+      password: 'dummy-password',
       options: {
         type: 'mysql',
-        host: 'mysql.interne.example',
+        host: 'mysql.internal.example',
         port: 3306,
         database: 'ref',
         ssl_mode: 'require',
@@ -71,36 +71,36 @@ describe('création d’un entrepôt', () => {
     });
   });
 
-  it('DB2 : base externe par hôte, port 50000 par défaut', () => {
+  it('DB2: external database by host, port 50000 by default', () => {
     const values = {
       ...warehouseDefaults(),
-      name: 'compta-db2',
+      name: 'accounting-db2',
       engine: 'db2',
-      host: 'db2.interne.example',
+      host: 'db2.internal.example',
       database: 'BLUDB',
-      schema: 'COMPTA',
-      username: 'lecteur',
-      password: 'mot-de-passe-factice',
+      schema: 'ACCOUNTING',
+      username: 'reader',
+      password: 'dummy-password',
       sslMode: 'verify',
     };
     expect(schema.safeParse(values).success).toBe(true);
     expect(toWarehousePayload(values)).toEqual({
-      name: 'compta-db2',
+      name: 'accounting-db2',
       type: 'external',
-      username: 'lecteur',
-      password: 'mot-de-passe-factice',
+      username: 'reader',
+      password: 'dummy-password',
       options: {
         type: 'db2',
-        host: 'db2.interne.example',
+        host: 'db2.internal.example',
         port: 50000,
         database: 'BLUDB',
-        schema: 'COMPTA',
+        schema: 'ACCOUNTING',
         ssl_mode: 'verify',
       },
     });
   });
 
-  it('Snowflake : un compte, ni hôte ni chiffrement ; entrepôt de calcul et rôle facultatifs', () => {
+  it('Snowflake: an account, no host or encryption; compute warehouse and role optional', () => {
     const values = {
       ...warehouseDefaults(),
       name: 'ventes-sf',
@@ -113,14 +113,14 @@ describe('création d’un entrepôt', () => {
       database: 'ANALYTICS',
       schema: 'PUBLIC',
       username: 'GRAAL_READER',
-      password: 'mot-de-passe-factice',
+      password: 'dummy-password',
     };
     expect(schema.safeParse(values).success).toBe(true);
     expect(toWarehousePayload(values)).toEqual({
       name: 'ventes-sf',
       type: 'external',
       username: 'GRAAL_READER',
-      password: 'mot-de-passe-factice',
+      password: 'dummy-password',
       options: {
         type: 'snowflake',
         account: 'acme-prod',
@@ -134,7 +134,7 @@ describe('création d’un entrepôt', () => {
     });
   });
 
-  it('Snowflake par paire de clés : la clé privée part comme secret, le mot de passe n’est pas exigé', () => {
+  it('Snowflake with key pair: the private key is sent as a secret, the password is not required', () => {
     const base = {
       ...warehouseDefaults(),
       name: 'ventes-sf',
@@ -148,15 +148,15 @@ describe('création d’un entrepôt', () => {
     expect(missing.success).toBe(false);
     const paths = missing.success ? [] : missing.error.issues.map((issue) => issue.path.join('.'));
     expect(paths).toEqual(['privateKey']);
-    const values = { ...base, privateKey: 'clé-factice-pkcs8', password: 'non-envoyé' };
+    const values = { ...base, privateKey: 'dummy-key-pkcs8', password: 'not-sent' };
     expect(schema.safeParse(values).success).toBe(true);
     expect(toWarehousePayload(values)).toMatchObject({
-      password: 'clé-factice-pkcs8',
+      password: 'dummy-key-pkcs8',
       options: { type: 'snowflake', account: 'xy12345.eu-west-1', authentication: 'key_pair' },
     });
   });
 
-  it('Snowflake : compte exigé et contrôlé, entrepôt de calcul et rôle en identifiants non quotés', () => {
+  it('Snowflake: account required and checked, compute warehouse and role as unquoted identifiers', () => {
     const base = {
       ...warehouseDefaults(),
       name: 'sf',
@@ -178,7 +178,7 @@ describe('création d’un entrepôt', () => {
     expect(issues({ ...base, account: 'acme' })).toEqual([]);
   });
 
-  it('refuse un hôte avec schéma ou un port hors bornes', () => {
+  it('refuses a host with a scheme or a port out of bounds', () => {
     const base = {
       ...warehouseDefaults(),
       name: 'pg',
@@ -193,16 +193,16 @@ describe('création d’un entrepôt', () => {
   });
 });
 
-describe('définition d’un entrepôt', () => {
+describe('definition of a warehouse', () => {
   const warehouse: ContractDataWarehouse = {
     id: 'dwh_trino_conso',
     name: 'conso-trino',
     type: 'managed',
     options: { type: 'trino' },
-    labels: { domaine: 'energie' },
+    labels: { domain: 'energie' },
   };
 
-  it('rouverte sans modification : aucun patch ; options jamais touchées', () => {
+  it('reopened without changes: no patch; options never touched', () => {
     const values = warehouseEditValues(warehouse);
     expect(toJsonPatch(warehouse, toWarehouseEditPayload(warehouse, values))).toEqual([]);
     const operations = toJsonPatch(

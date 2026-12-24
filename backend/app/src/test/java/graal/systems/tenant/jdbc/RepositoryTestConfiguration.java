@@ -48,13 +48,13 @@ public class RepositoryTestConfiguration {
         return new DataSourceDestination(dataSource);
     }
 
-    /** Le coffre réel des locataires (ADR 0015), avec un sel de test : le dépôt scelle les métadonnées secrètes. */
+    /** The real tenant vault (ADR 0015), with a test salt: the repository seals the secret metadata. */
     @Bean
     public graal.systems.core.adapter.TenantSecretStore tenantSecretStore() {
-        return new graal.systems.core.secrets.EncryptedMetadataTenantSecretStore("sel-de-test-des-depots-tenant");
+        return new graal.systems.core.secrets.EncryptedMetadataTenantSecretStore("tenant-repositories-test-salt");
     }
 
-    /** Les métadonnées par défaut des locataires : vides ici, comme sans `platform.default.*`. */
+    /** The tenants' default metadata: empty here, as without `platform.default.*`. */
     @Bean
     public graal.systems.common.config.PlatformDefaultConfig platformDefaultConfig() {
         return new graal.systems.common.config.PlatformDefaultConfig();

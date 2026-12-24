@@ -14,7 +14,7 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Configuration;
 
-/** Le stockage du contexte {@code ai}, schéma {@code s_ai}. */
+/** The storage of the {@code ai} context, schema {@code s_ai}. */
 @Configuration
 @ComponentScan(basePackageClasses = AiStorageConfiguration.class,
         excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))

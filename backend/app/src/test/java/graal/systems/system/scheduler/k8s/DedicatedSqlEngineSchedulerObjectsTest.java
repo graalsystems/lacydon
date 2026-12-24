@@ -62,7 +62,7 @@ class DedicatedSqlEngineSchedulerObjectsTest {
 
     private static final String NS = DedicatedSqlEngineTemplateComplianceTest.NAMESPACE;
     /** Made-up value, composed at runtime: no literal looking like a secret in git. */
-    private static final String RO_PASSWORD = String.join("-", "lecture", "seule", "trino", "pour", "le", "test");
+    private static final String RO_PASSWORD = String.join("-", "read", "only", "trino", "for", "the", "test");
     /** PEM markers, composed: the pre-commit hook rightly refuses the literal header of a key. */
     private static final String KEY_HEADER = "BEGIN " + "PRIVATE" + " KEY";
 
@@ -123,13 +123,13 @@ class DedicatedSqlEngineSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("prepare : le serveur décide l'hôte (<svc>.<ns>.svc), le port HTTPS, le compte, la version ; conf et env de l'appelant écartés")
+    @DisplayName("prepare: the server decides the host (<svc>.<ns>.svc), the HTTPS port, the account, the version; the caller's conf and env discarded")
     void prepareSetsWhatTheServerDecides() {
         DataWarehouse dw = DedicatedSqlEngineTemplateComplianceTest.dataWarehouse("trino");
         TrinoOptions options = (TrinoOptions) dw.getOptions();
         options.setHost("evil.example.com");
         options.setPort(1);
-        options.setTlsCertificate("pas un certificat");
+        options.setTlsCertificate("not a certificate");
         options.setConf(Map.of("connector.name", "jmx"));
         options.setEnv(new HashMap<>(Map.of("JAVA_TOOL_OPTIONS", "-javaagent:/tmp/x.jar")));
         StepVerifier.create(adapter().prepare(TemplateModels.tenant(), dw)).verifyComplete();
@@ -147,7 +147,7 @@ class DedicatedSqlEngineSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("prepare : workers hors bornes, type d'instance absent ou inconnu, infrastructure absente : 400 nommé ; image hors Harbor : 501")
+    @DisplayName("prepare: workers out of bounds, instance type absent or unknown, infrastructure absent: explicit 400; image outside Harbor: 501")
     void prepareRefusesBadInput() {
         DataWarehouse many = DedicatedSqlEngineTemplateComplianceTest.dataWarehouse("trino");
         ((TrinoOptions) many.getOptions()).setNumberWorkers(5);
@@ -166,8 +166,8 @@ class DedicatedSqlEngineSchedulerObjectsTest {
         StepVerifier.create(adapter().prepare(TemplateModels.tenant(), unknown))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("WRONG_TYPE_PARAMETER"));
         DataWarehouse noInfra = DedicatedSqlEngineTemplateComplianceTest.dataWarehouse("trino");
-        noInfra.setInfrastructureId("absente");
-        Mockito.when(this.infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("absente"))).thenReturn(Mono.empty());
+        noInfra.setInfrastructureId("absent");
+        Mockito.when(this.infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("absent"))).thenReturn(Mono.empty());
         StepVerifier.create(adapter().prepare(TemplateModels.tenant(), noInfra))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("INFRASTRUCTURE_NOT_FOUND"));
         StepVerifier.create(adapter("docker.io/trinodb/trino:483", "", "").prepare(TemplateModels.tenant(),
@@ -176,7 +176,7 @@ class DedicatedSqlEngineSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("prepare : une infrastructure partagée, ou dont le namespace est graal-run, est refusée avant tout (INFRASTRUCTURE_WORKLOAD_UNSUPPORTED)")
+    @DisplayName("prepare: a shared infrastructure, or one whose namespace is graal-run, is refused before anything (INFRASTRUCTURE_WORKLOAD_UNSUPPORTED)")
     void prepareRefusesAnInfrastructureThatIsNotPrivateToTheTenant() {
         Infrastructure shared = TemplateModels.infrastructure(NS);
         shared.setId("partagee");
@@ -198,7 +198,7 @@ class DedicatedSqlEngineSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("create : coordinateur + workers mis à l'échelle APRÈS la NetworkPolicy, tout possédé par le coordinateur ; le Secret ne porte que le condensé bcrypt")
+    @DisplayName("create: coordinator + workers scaled AFTER the NetworkPolicy, all owned by the coordinator; the Secret only carries the bcrypt hash")
     void createLaysDownTheEngine() throws Exception {
         KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter();
         DataWarehouse dw = prepared(adapter, "trino");
@@ -232,8 +232,8 @@ class DedicatedSqlEngineSchedulerObjectsTest {
         assertThat(pem).startsWith("-----BEGIN CERTIFICATE-----").doesNotContain("PRIVATE");
         X509Certificate certificate = (X509Certificate) CertificateFactory.getInstance("X.509")
                 .generateCertificate(new ByteArrayInputStream(pem.getBytes(StandardCharsets.US_ASCII)));
-        Collection<List<?>> sans = certificate.getSubjectAlternativeNames();
-        assertThat(sans.stream().map(l -> String.valueOf(l.get(1))).toList()).contains(((ManagedDataWarehouseOptions) dw.getOptions()).getHost(), name);
+        Collection<List<?>> without = certificate.getSubjectAlternativeNames();
+        assertThat(without.stream().map(l -> String.valueOf(l.get(1))).toList()).contains(((ManagedDataWarehouseOptions) dw.getOptions()).getHost(), name);
         assertThat(certificate.getBasicConstraints()).isEqualTo(-1);
 
         // Nothing in the run namespace, no Ingress anywhere.
@@ -242,7 +242,7 @@ class DedicatedSqlEngineSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("arrêt, état, reprise, suppression : replicas patchés (0 ↔ 1 et N), puis plus aucun objet")
+    @DisplayName("stop, state, resume, deletion: replicas patched (0 ↔ 1 and N), then no object left")
     void lifecycle() {
         KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter();
         DataWarehouse dw = prepared(adapter, "trino");
@@ -267,7 +267,7 @@ class DedicatedSqlEngineSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("revue #439 : infrastructure devenue non fiable ou partagée après la création — start/stop refusés par leur nom, suppression et état sans toucher au cluster")
+    @DisplayName("review #439: infrastructure become untrusted or shared after creation — start/stop refused by name, deletion and state without touching the cluster")
     void aRefusedInfrastructureIsNeverReachedAgain() {
         KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter();
         DataWarehouse dw = prepared(adapter, "trino");
@@ -293,7 +293,7 @@ class DedicatedSqlEngineSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("zéro worker : le coordinateur exécute (include-coordinator), aucun Deployment de workers")
+    @DisplayName("zero workers: the coordinator executes (include-coordinator), no workers Deployment")
     void zeroWorker() {
         KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter();
         DataWarehouse dw = DedicatedSqlEngineTemplateComplianceTest.dataWarehouse("trino");
@@ -307,7 +307,7 @@ class DedicatedSqlEngineSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("Starburst : 501 datawarehouse.starburst par défaut ; configuré (image Harbor + licence), le Secret porte la licence de l'exploitant")
+    @DisplayName("Starburst: 501 datawarehouse.starburst by default; once configured (Harbor image + license), the Secret carries the operator's license")
     void starburstBothBranches() {
         DataWarehouse closed = DedicatedSqlEngineTemplateComplianceTest.dataWarehouse("starburst");
         StepVerifier.create(adapter().prepare(TemplateModels.tenant(), closed))
@@ -329,7 +329,7 @@ class DedicatedSqlEngineSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("Starburst par le projet Harbor PRIVÉ starburst-proxy : dw-<sig40>-pull (dockerconfigjson du robot de la plateforme, possédé par le coordinateur) cité par les deux rôles, retiré au démontage ; sondes httpGet, licence montée sous le dossier de données et d'installation")
+    @DisplayName("Starburst through the PRIVATE Harbor project starburst-proxy: dw-<sig40>-pull (dockerconfigjson of the platform robot, owned by the coordinator) cited by both roles, removed at teardown; httpGet probes, license mounted under the data and installation folder")
     void starburstPullSecret() {
         KubernetesManagedSqlEngineSchedulerAdapter open = adapter(DedicatedSqlEngineTemplateComplianceTest.TRINO_IMAGE,
                 DedicatedSqlEngineTemplateComplianceTest.STARBURST_IMAGE, DedicatedSqlEngineTemplateComplianceTest.licenceFile());
@@ -363,7 +363,7 @@ class DedicatedSqlEngineSchedulerObjectsTest {
             assertThat(container.getVolumeMounts()).extracting(io.fabric8.kubernetes.api.model.VolumeMount::getMountPath)
                     .noneMatch(path -> path.startsWith("/data/engine/"));
         }
-        // Règle 9 : rien dans graal-run.
+        // Rule 9: nothing in graal-run.
         assertThat(this.client.secrets().inNamespace("graal-run").list().getItems()).isEmpty();
 
         StepVerifier.create(open.delete(TemplateModels.tenant(), dw)).verifyComplete();
@@ -371,7 +371,7 @@ class DedicatedSqlEngineSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("Starburst hors du projet privé, et Trino dédié : aucun secret de pull, aucun imagePullSecrets")
+    @DisplayName("Starburst outside the private project, and dedicated Trino: no pull secret, no imagePullSecrets")
     void noPullSecretOutsideThePrivateProject() {
         KubernetesManagedSqlEngineSchedulerAdapter open = adapter(DedicatedSqlEngineTemplateComplianceTest.TRINO_IMAGE,
                 "registry.example.com/graal-runtime/starburst:482-e.6", DedicatedSqlEngineTemplateComplianceTest.licenceFile());

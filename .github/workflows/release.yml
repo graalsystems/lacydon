@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-# Release : un tag SemVer `vX.Y.Z` produit les images signées sur ghcr.io/graalsystems et les charts OCI.
+# Release: a SemVer tag `vX.Y.Z` produces the signed images on ghcr.io/graalsystems and the OCI charts.
 #
 #   images      ghcr.io/graalsystems/graal/{graal-api,graal-console,graal-mcp,graal-lowcode}:X.Y.Z
 #               ghcr.io/graalsystems/graal-runtime/<runtime-images/*, edge-agent>:X.Y.Z
-#               ghcr.io/graalsystems/graal/rabbitmq:<tag amont> (copie par digest de l'amont)
-#               linux/amd64, SBOM + provenance (BuildKit), signature cosign sans clé (OIDC GitHub)
+#               ghcr.io/graalsystems/graal/rabbitmq:<upstream tag> (digest copy of upstream)
+#               linux/amd64, SBOM + provenance (BuildKit), keyless cosign signature (GitHub OIDC)
 #   charts      oci://ghcr.io/graalsystems/charts/{graal,graal-keycloak,graal-postgres,graal-runtime}:X.Y.Z
-#               estampillés par dev/release/estampiller.py : `global.imageRegistry: ghcr.io/graalsystems` et
-#               chaque image à son digest de CETTE release. Le dépôt, lui, reste neutre (registre vide).
-#   release     GitHub Release avec `digests.json` (dépôt → digest de chaque image publiée).
+#               stamped by dev/release/stamp.py: `global.imageRegistry: ghcr.io/graalsystems` and
+#               each image at its digest from THIS release. The repository itself stays neutral (empty
+#               registry).
+#   release     GitHub Release with `digests.json` (repository → digest of each published image).
 #
-# Une PR qui touche ce fichier ou dev/release/ joue la même chose À BLANC : les images applicatives et un
-# échantillon de runtimes sont construits sans être poussés, et les charts sont estampillés avec des digests
-# factices puis rendus. Rien n'est publié hors d'un tag. Avant un premier tag (ou une montée de bases),
-# la répétition COMPLÈTE à blanc : Actions → release → Run workflow, `tous: true` (tous les runtimes) —
-# un épinglage apk/apt retiré par la distribution casse un build, et une release est tout ou rien.
+# A PR touching this file or dev/release/ runs the same thing as a DRY RUN: the application images and a
+# sample of runtimes are built without being pushed, and the charts are stamped with dummy digests and
+# then rendered. Nothing is published outside a tag. Before a first tag (or a base image upgrade),
+# the FULL dry-run rehearsal: Actions → release → Run workflow, `all: true` (all the runtimes) —
+# an apk/apt pin withdrawn by the distribution breaks a build, and a release is all or nothing.
 #
-# Vérifier une image publiée :
+# Verify a published image:
 #   cosign verify ghcr.io/graalsystems/graal/graal-api:X.Y.Z \
 #     --certificate-identity "https://github.com/graalsystems/lacydon/.github/workflows/release.yml@refs/tags/vX.Y.Z" \
 #     --certificate-oidc-issuer https://token.actions.githubusercontent.com
@@ -32,8 +33,8 @@ on:
       - dev/release/**
   workflow_dispatch:
     inputs:
-      tous:
-        description: "À blanc, avec TOUS les runtimes (sinon un échantillon)"
+      all:
+        description: "Dry run, with ALL the runtimes (otherwise a sample)"
         type: boolean
         default: true
 
@@ -44,14 +45,14 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Runners : la variable de dépôt GRAAL_RUNNER (une étiquette, ex. `graal-release`) envoie un tag ou un
-# workflow_dispatch sur des runners auto-hébergés — la file de l'organisation sur GitHub peut tenir un
-# run des heures. Vide = runners GitHub. Un pull_request (peut-être d'un fork : le dépôt est public)
-# reste TOUJOURS sur un runner GitHub. GRAAL_BUILDX_DRIVER_OPTS borne le builder BuildKit sur une
-# machine partagée (ex. `cpuset-cpus=0-11` et `memory=24g`, une option par ligne).
+# Runners: the repository variable GRAAL_RUNNER (a label, e.g. `graal-release`) sends a tag or a
+# workflow_dispatch to self-hosted runners — the organization's queue on GitHub can hold a
+# run for hours. Empty = GitHub runners. A pull_request (possibly from a fork: the repository is public)
+# ALWAYS stays on a GitHub runner. GRAAL_BUILDX_DRIVER_OPTS limits the BuildKit builder on a
+# shared machine (e.g. `cpuset-cpus=0-11` and `memory=24g`, one option per line).
 env:
-  REGISTRE: ghcr.io/graalsystems
-  PUBLIER: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+  REGISTRY: ghcr.io/graalsystems
+  PUBLISH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
   plan:
@@ -61,10 +62,10 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       runtimes: ${{ steps.plan.outputs.runtimes }}
     steps:
-      # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
-      # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
-      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait. Rien dans $HOME.
-      - name: état propre au job
+      # State PRIVATE to the job (self-hosted: several runners, a single user, a single $HOME).
+      # When shared, the current buildx builder and the ghcr login leaked from one job to another, and
+      # cosign-installer rewrote ~/.cosign/cosign while the other job was executing it. Nothing in $HOME.
+      - name: job-private state
         run: |
           {
             echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
@@ -74,50 +75,50 @@ jobs:
           } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: plan
-        name: version et runtimes
+        name: version and runtimes
         env:
-          TOUS: ${{ inputs.tous }}
+          ALL: ${{ inputs.all }}
         run: |
-          if [ "$PUBLIER" = true ]; then
+          if [ "$PUBLISH" = true ]; then
             version="${GITHUB_REF_NAME#v}"
             echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' \
-              || { echo "tag $GITHUB_REF_NAME : SemVer attendu (vX.Y.Z)" >&2; exit 1; }
+              || { echo "tag $GITHUB_REF_NAME: SemVer expected (vX.Y.Z)" >&2; exit 1; }
           else
-            version="0.0.0-blanc.${{ github.run_number }}"
+            version="0.0.0-dryrun.${{ github.run_number }}"
           fi
-          # Tout dossier de runtime-images/ qui a un Dockerfile, sauf image-builder (bâti APRÈS toolbox, sa base).
-          tous=$(for d in runtime-images/*/; do n=$(basename "$d"); [ -f "$d/Dockerfile" ] && [ "$n" != image-builder ] && echo "$n"; done)
-          if [ "$PUBLIER" = true ] || [ "$TOUS" = true ]; then liste="$tous"; else liste=$(printf '%s\n' toolbox kdc keycloak python); fi
+          # Every folder of runtime-images/ that has a Dockerfile, except image-builder (built AFTER toolbox, its base).
+          all_runtimes=$(for d in runtime-images/*/; do n=$(basename "$d"); [ -f "$d/Dockerfile" ] && [ "$n" != image-builder ] && echo "$n"; done)
+          if [ "$PUBLISH" = true ] || [ "$ALL" = true ]; then entries="$all_runtimes"; else entries=$(printf '%s\n' toolbox kdc keycloak python); fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          # shellcheck disable=SC2086 # découpage voulu : un runtime par mot
-          echo "runtimes=$(printf '%s\n' $liste | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+          # shellcheck disable=SC2086 # intentional splitting: one runtime per word
+          echo "runtimes=$(printf '%s\n' $entries | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
           # shellcheck disable=SC2086
-          echo "version $version ; runtimes : $(echo $liste | wc -w)"
+          echo "version $version; runtimes: $(echo $entries | wc -w)"
 
-  applis:
-    name: ${{ matrix.nom }}
+  apps:
+    name: ${{ matrix.name }}
     needs: plan
     runs-on: ${{ github.event_name != 'pull_request' && vars.GRAAL_RUNNER || 'ubuntu-24.04' }}
     permissions:
       contents: read
       packages: write
-      id-token: write # cosign sans clé
+      id-token: write # keyless cosign
     strategy:
       fail-fast: false
       matrix:
         include:
-          # `stage` : ce que le Dockerfile consomme, copié dans un contexte propre (le dossier construit contient
-          # node_modules ou les target/ de 134 modules). Vide : le dossier est le contexte.
-          - { nom: graal-api, depot: graal/graal-api, dossier: backend, dockerfile: Dockerfile, prepa: maven, stage: "Dockerfile app/target/graal-api.jar" }
-          - { nom: graal-console, depot: graal/graal-console, dossier: web/apps/console, dockerfile: docker/Dockerfile, prepa: pnpm, stage: "docker dist" }
-          - { nom: graal-mcp, depot: graal/graal-mcp, dossier: web/apps/mcp, dockerfile: Dockerfile, prepa: pnpm, script: "build:standalone", stage: "Dockerfile .dockerignore dist" }
-          - { nom: graal-lowcode, depot: graal/graal-lowcode, dossier: lowcode, dockerfile: Dockerfile }
-          - { nom: edge-agent, depot: graal-runtime/edge-agent, dossier: devices/agent, dockerfile: Dockerfile.edge-agent }
+          # `stage`: what the Dockerfile consumes, copied into a clean context (the built folder contains
+          # node_modules or the target/ directories of 134 modules). Empty: the folder is the context.
+          - { name: graal-api, repository: graal/graal-api, folder: backend, dockerfile: Dockerfile, prepare: maven, stage: "Dockerfile app/target/graal-api.jar" }
+          - { name: graal-console, repository: graal/graal-console, folder: web/apps/console, dockerfile: docker/Dockerfile, prepare: pnpm, stage: "docker dist" }
+          - { name: graal-mcp, repository: graal/graal-mcp, folder: web/apps/mcp, dockerfile: Dockerfile, prepare: pnpm, script: "build:standalone", stage: "Dockerfile .dockerignore dist" }
+          - { name: graal-lowcode, repository: graal/graal-lowcode, folder: lowcode, dockerfile: Dockerfile }
+          - { name: edge-agent, repository: graal-runtime/edge-agent, folder: devices/agent, dockerfile: Dockerfile.edge-agent }
     steps:
-      # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
-      # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
-      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait. Rien dans $HOME.
-      - name: état propre au job
+      # State PRIVATE to the job (self-hosted: several runners, a single user, a single $HOME).
+      # When shared, the current buildx builder and the ghcr login leaked from one job to another, and
+      # cosign-installer rewrote ~/.cosign/cosign while the other job was executing it. Nothing in $HOME.
+      - name: job-private state
         run: |
           {
             echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
@@ -126,62 +127,62 @@ jobs:
             echo "npm_config_store_dir=$RUNNER_TEMP/pnpm-store"
           } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - if: matrix.prepa == 'maven'
+      - if: matrix.prepare == 'maven'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "25"
           cache: maven
           cache-dependency-path: backend/**/pom.xml
-      - if: matrix.prepa == 'maven'
-        name: jar de graal-api
+      - if: matrix.prepare == 'maven'
+        name: graal-api jar
         working-directory: backend
         run: ./mvnw -B -ntp -DskipTests -pl app -am package && test -f app/target/graal-api.jar
-      - if: matrix.prepa == 'pnpm'
+      - if: matrix.prepare == 'pnpm'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
           dest: ${{ runner.temp }}/setup-pnpm
-      - if: matrix.prepa == 'pnpm'
+      - if: matrix.prepare == 'pnpm'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
-      - if: matrix.prepa == 'pnpm'
-        name: front construit
+      - if: matrix.prepare == 'pnpm'
+        name: built front end
         working-directory: web
         env:
           SCRIPT: ${{ matrix.script }}
-          DOSSIER: ${{ matrix.dossier }}
+          FOLDER: ${{ matrix.folder }}
         run: |
           pnpm install --frozen-lockfile
           pnpm run build
-          if [ -n "$SCRIPT" ]; then pnpm -C "${DOSSIER#web/}" run "$SCRIPT"; fi
-      - name: contexte de build
+          if [ -n "$SCRIPT" ]; then pnpm -C "${FOLDER#web/}" run "$SCRIPT"; fi
+      - name: build context
         id: ctx
         env:
-          DOSSIER: ${{ matrix.dossier }}
+          FOLDER: ${{ matrix.folder }}
           STAGE: ${{ matrix.stage }}
           DOCKERFILE: ${{ matrix.dockerfile }}
         run: |
           if [ -z "$STAGE" ]; then
-            echo "contexte=$DOSSIER" >> "$GITHUB_OUTPUT"
-            echo "fichier=$DOSSIER/$DOCKERFILE" >> "$GITHUB_OUTPUT"
+            echo "context=$FOLDER" >> "$GITHUB_OUTPUT"
+            echo "file=$FOLDER/$DOCKERFILE" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          ctx="$RUNNER_TEMP/contexte"
+          ctx="$RUNNER_TEMP/context"
           mkdir -p "$ctx"
-          for chemin in $STAGE; do
-            mkdir -p "$ctx/$(dirname "$chemin")"
-            cp -a "$DOSSIER/$chemin" "$ctx/$chemin"
+          for item in $STAGE; do
+            mkdir -p "$ctx/$(dirname "$item")"
+            cp -a "$FOLDER/$item" "$ctx/$item"
           done
-          echo "contexte=$ctx" >> "$GITHUB_OUTPUT"
-          echo "fichier=$ctx/$DOCKERFILE" >> "$GITHUB_OUTPUT"
+          echo "context=$ctx" >> "$GITHUB_OUTPUT"
+          echo "file=$ctx/$DOCKERFILE" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: ${{ runner.environment == 'self-hosted' && vars.GRAAL_BUILDX_DRIVER_OPTS || '' }}
-      - if: env.PUBLIER == 'true'
+      - if: env.PUBLISH == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -190,39 +191,39 @@ jobs:
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: ${{ steps.ctx.outputs.contexte }}
-          file: ${{ steps.ctx.outputs.fichier }}
+          context: ${{ steps.ctx.outputs.context }}
+          file: ${{ steps.ctx.outputs.file }}
           platforms: linux/amd64
-          push: ${{ env.PUBLIER == 'true' }}
-          tags: ${{ env.REGISTRE }}/${{ matrix.depot }}:${{ needs.plan.outputs.version }}
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: ${{ env.REGISTRY }}/${{ matrix.repository }}:${{ needs.plan.outputs.version }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.plan.outputs.version }}
             org.opencontainers.image.licenses=Apache-2.0
-          sbom: ${{ env.PUBLIER == 'true' }}
-          provenance: ${{ env.PUBLIER == 'true' && 'mode=max' || 'false' }}
-          cache-from: type=gha,scope=${{ matrix.nom }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.nom }}
+          sbom: ${{ env.PUBLISH == 'true' }}
+          provenance: ${{ env.PUBLISH == 'true' && 'mode=max' || 'false' }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        if: env.PUBLIER == 'true'
+        if: env.PUBLISH == 'true'
         with:
           install-dir: ${{ runner.temp }}/cosign
-      - name: signature et digest
-        if: env.PUBLIER == 'true'
+      - name: signature and digest
+        if: env.PUBLISH == 'true'
         env:
-          IMAGE: ${{ env.REGISTRE }}/${{ matrix.depot }}
+          IMAGE: ${{ env.REGISTRY }}/${{ matrix.repository }}
           DIGEST: ${{ steps.build.outputs.digest }}
-          DEPOT: ${{ matrix.depot }}
-          NOM: ${{ matrix.nom }}
+          REPOSITORY: ${{ matrix.repository }}
+          NAME: ${{ matrix.name }}
         run: |
-          # ghcr refuse parfois un jeton par intermittence (DENIED) : trois essais.
-          for essai in 1 2 3; do cosign sign --yes "${IMAGE}@${DIGEST}" && break; [ "$essai" -lt 3 ] || exit 1; sleep 30; done
-          mkdir -p digests && jq -n --arg k "$DEPOT" --arg v "$DIGEST" '{($k): $v}' > "digests/$NOM.json"
-      - if: env.PUBLIER == 'true'
+          # ghcr sometimes refuses a token intermittently (DENIED): three attempts.
+          for trial in 1 2 3; do cosign sign --yes "${IMAGE}@${DIGEST}" && break; [ "$trial" -lt 3 ] || exit 1; sleep 30; done
+          mkdir -p digests && jq -n --arg k "$REPOSITORY" --arg v "$DIGEST" '{($k): $v}' > "digests/$NAME.json"
+      - if: env.PUBLISH == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: digest-appli-${{ matrix.nom }}
+          name: digest-app-${{ matrix.name }}
           path: digests/
           retention-days: 7
 
@@ -240,10 +241,10 @@ jobs:
       matrix:
         runtime: ${{ fromJSON(needs.plan.outputs.runtimes) }}
     steps:
-      # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
-      # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
-      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait. Rien dans $HOME.
-      - name: état propre au job
+      # State PRIVATE to the job (self-hosted: several runners, a single user, a single $HOME).
+      # When shared, the current buildx builder and the ghcr login leaked from one job to another, and
+      # cosign-installer rewrote ~/.cosign/cosign while the other job was executing it. Nothing in $HOME.
+      - name: job-private state
         run: |
           {
             echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
@@ -252,13 +253,13 @@ jobs:
             echo "npm_config_store_dir=$RUNNER_TEMP/pnpm-store"
           } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: place disque (jupyter, knime, superset dépassent les 14 Go libres d'un runner)
+      - name: disk space (jupyter, knime, superset exceed the 14 GB free on a runner)
         if: runner.environment == 'github-hosted'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: ${{ runner.environment == 'self-hosted' && vars.GRAAL_BUILDX_DRIVER_OPTS || '' }}
-      - if: env.PUBLIER == 'true'
+      - if: env.PUBLISH == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -269,29 +270,29 @@ jobs:
         with:
           context: runtime-images/${{ matrix.runtime }}
           platforms: linux/amd64
-          push: ${{ env.PUBLIER == 'true' }}
-          tags: ${{ env.REGISTRE }}/graal-runtime/${{ matrix.runtime }}:${{ needs.plan.outputs.version }}
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: ${{ env.REGISTRY }}/graal-runtime/${{ matrix.runtime }}:${{ needs.plan.outputs.version }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.plan.outputs.version }}
-          sbom: ${{ env.PUBLIER == 'true' }}
-          provenance: ${{ env.PUBLIER == 'true' && 'mode=max' || 'false' }}
+          sbom: ${{ env.PUBLISH == 'true' }}
+          provenance: ${{ env.PUBLISH == 'true' && 'mode=max' || 'false' }}
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        if: env.PUBLIER == 'true'
+        if: env.PUBLISH == 'true'
         with:
           install-dir: ${{ runner.temp }}/cosign
-      - name: signature et digest
-        if: env.PUBLIER == 'true'
+      - name: signature and digest
+        if: env.PUBLISH == 'true'
         env:
-          IMAGE: ${{ env.REGISTRE }}/graal-runtime/${{ matrix.runtime }}
+          IMAGE: ${{ env.REGISTRY }}/graal-runtime/${{ matrix.runtime }}
           DIGEST: ${{ steps.build.outputs.digest }}
-          NOM: ${{ matrix.runtime }}
+          NAME: ${{ matrix.runtime }}
         run: |
-          # ghcr refuse parfois un jeton par intermittence (DENIED) : trois essais.
-          for essai in 1 2 3; do cosign sign --yes "${IMAGE}@${DIGEST}" && break; [ "$essai" -lt 3 ] || exit 1; sleep 30; done
-          mkdir -p digests && jq -n --arg k "graal-runtime/$NOM" --arg v "$DIGEST" '{($k): $v}' > "digests/$NOM.json"
-      - if: env.PUBLIER == 'true'
+          # ghcr sometimes refuses a token intermittently (DENIED): three attempts.
+          for trial in 1 2 3; do cosign sign --yes "${IMAGE}@${DIGEST}" && break; [ "$trial" -lt 3 ] || exit 1; sleep 30; done
+          mkdir -p digests && jq -n --arg k "graal-runtime/$NAME" --arg v "$DIGEST" '{($k): $v}' > "digests/$NAME.json"
+      - if: env.PUBLISH == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: digest-runtime-${{ matrix.runtime }}
@@ -299,7 +300,7 @@ jobs:
           retention-days: 7
 
   image-builder:
-    # Sa base est NOTRE toolbox : celle que cette release vient de publier, par digest.
+    # Its base is OUR toolbox: the one this release has just published, by digest.
     name: runtime image-builder
     needs: [plan, runtimes]
     if: github.event_name == 'push'
@@ -309,10 +310,10 @@ jobs:
       packages: write
       id-token: write
     steps:
-      # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
-      # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
-      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait. Rien dans $HOME.
-      - name: état propre au job
+      # State PRIVATE to the job (self-hosted: several runners, a single user, a single $HOME).
+      # When shared, the current buildx builder and the ghcr login leaked from one job to another, and
+      # cosign-installer rewrote ~/.cosign/cosign while the other job was executing it. Nothing in $HOME.
+      - name: job-private state
         run: |
           {
             echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
@@ -342,9 +343,9 @@ jobs:
           platforms: linux/amd64
           push: true
           build-args: |
-            RUNTIME_REGISTRY=${{ env.REGISTRE }}/graal-runtime
-            BASE_IMAGE=${{ env.REGISTRE }}/graal-runtime/toolbox:${{ needs.plan.outputs.version }}@${{ steps.base.outputs.toolbox }}
-          tags: ${{ env.REGISTRE }}/graal-runtime/image-builder:${{ needs.plan.outputs.version }}
+            RUNTIME_REGISTRY=${{ env.REGISTRY }}/graal-runtime
+            BASE_IMAGE=${{ env.REGISTRY }}/graal-runtime/toolbox:${{ needs.plan.outputs.version }}@${{ steps.base.outputs.toolbox }}
+          tags: ${{ env.REGISTRY }}/graal-runtime/image-builder:${{ needs.plan.outputs.version }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
@@ -354,13 +355,13 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           install-dir: ${{ runner.temp }}/cosign
-      - name: signature et digest
+      - name: signature and digest
         env:
-          IMAGE: ${{ env.REGISTRE }}/graal-runtime/image-builder
+          IMAGE: ${{ env.REGISTRY }}/graal-runtime/image-builder
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          # ghcr refuse parfois un jeton par intermittence (DENIED) : trois essais.
-          for essai in 1 2 3; do cosign sign --yes "${IMAGE}@${DIGEST}" && break; [ "$essai" -lt 3 ] || exit 1; sleep 30; done
+          # ghcr sometimes refuses a token intermittently (DENIED): three attempts.
+          for trial in 1 2 3; do cosign sign --yes "${IMAGE}@${DIGEST}" && break; [ "$trial" -lt 3 ] || exit 1; sleep 30; done
           jq -n --arg v "$DIGEST" '{"graal-runtime/image-builder": $v}' > digests/image-builder.json
           rm digests/toolbox.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -370,8 +371,8 @@ jobs:
           retention-days: 7
 
   copies:
-    # Images amont que le chart tire telles quelles : copiées par digest (le digest ne change pas), signées.
-    name: copies amont
+    # Upstream images that the chart pulls as they are: copied by digest (the digest does not change), signed.
+    name: upstream copies
     needs: plan
     if: github.event_name == 'push'
     runs-on: ${{ github.event_name != 'pull_request' && vars.GRAAL_RUNNER || 'ubuntu-24.04' }}
@@ -380,10 +381,10 @@ jobs:
       packages: write
       id-token: write
     steps:
-      # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
-      # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
-      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait. Rien dans $HOME.
-      - name: état propre au job
+      # State PRIVATE to the job (self-hosted: several runners, a single user, a single $HOME).
+      # When shared, the current buildx builder and the ghcr login leaked from one job to another, and
+      # cosign-installer rewrote ~/.cosign/cosign while the other job was executing it. Nothing in $HOME.
+      - name: job-private state
         run: |
           {
             echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
@@ -403,35 +404,35 @@ jobs:
       - name: rabbitmq (edge, linux/amd64)
         run: |
           src=docker.io/library/rabbitmq@sha256:49bf725e596e1b0f74e5461a09163372292611258ce85073fbbdd61cc9d56644
-          crane copy "$src" "$REGISTRE/graal/rabbitmq:4.3.6"
-          digest=$(crane digest "$REGISTRE/graal/rabbitmq:4.3.6")
+          crane copy "$src" "$REGISTRY/graal/rabbitmq:4.3.6"
+          digest=$(crane digest "$REGISTRY/graal/rabbitmq:4.3.6")
           test "$digest" = "${src#*@}"
-          for essai in 1 2 3; do cosign sign --yes "$REGISTRE/graal/rabbitmq@$digest" && break; [ "$essai" -lt 3 ] || exit 1; sleep 30; done
+          for trial in 1 2 3; do cosign sign --yes "$REGISTRY/graal/rabbitmq@$digest" && break; [ "$trial" -lt 3 ] || exit 1; sleep 30; done
           mkdir -p digests && jq -n --arg v "4.3.6@$digest" '{"graal/rabbitmq": $v}' > digests/rabbitmq.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: digest-copie-rabbitmq
+          name: digest-copy-rabbitmq
           path: digests/
           retention-days: 7
 
   charts:
-    # Après TOUTES les images : un chart publié ne pointe jamais sur une image absente.
+    # After ALL the images: a published chart never points to a missing image.
     name: charts
-    needs: [plan, applis, runtimes, image-builder, copies]
+    needs: [plan, apps, runtimes, image-builder, copies]
     if: >-
-      !cancelled() && needs.applis.result == 'success' && needs.runtimes.result == 'success' &&
+      !cancelled() && needs.apps.result == 'success' && needs.runtimes.result == 'success' &&
       (github.event_name != 'push' || (needs.image-builder.result == 'success' && needs.copies.result == 'success'))
     runs-on: ${{ github.event_name != 'pull_request' && vars.GRAAL_RUNNER || 'ubuntu-24.04' }}
     permissions:
-      contents: write # la GitHub Release
+      contents: write # the GitHub Release
       packages: write
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
-      # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
-      # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
-      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait. Rien dans $HOME.
-      - name: état propre au job
+      # State PRIVATE to the job (self-hosted: several runners, a single user, a single $HOME).
+      # When shared, the current buildx builder and the ghcr login leaked from one job to another, and
+      # cosign-installer rewrote ~/.cosign/cosign while the other job was executing it. Nothing in $HOME.
+      - name: job-private state
         run: |
           {
             echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
@@ -441,48 +442,48 @@ jobs:
           } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
-      - if: env.PUBLIER == 'true'
+      - if: env.PUBLISH == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: digest-*
           path: digests/
           merge-multiple: true
-      - name: digests de la release
+      - name: release digests
         run: |
-          if [ "$PUBLIER" = true ]; then
+          if [ "$PUBLISH" = true ]; then
             jq -s add digests/*.json > digests.json
           else
-            # À blanc : un digest factice par image que la release publierait.
+            # Dry run: one dummy digest per image that the release would publish.
             python3 - > digests.json <<'EOF'
           import hashlib, json, os
-          noms = ["graal/graal-api", "graal/graal-console", "graal/graal-mcp", "graal/graal-lowcode",
+          names = ["graal/graal-api", "graal/graal-console", "graal/graal-mcp", "graal/graal-lowcode",
                   "graal-runtime/edge-agent"]
-          noms += ["graal-runtime/" + d for d in sorted(os.listdir("runtime-images"))
+          names += ["graal-runtime/" + d for d in sorted(os.listdir("runtime-images"))
                    if os.path.isfile(f"runtime-images/{d}/Dockerfile")]
-          faux = {n: "sha256:" + hashlib.sha256(n.encode()).hexdigest() for n in noms}
-          faux["graal/rabbitmq"] = "4.3.6@sha256:49bf725e596e1b0f74e5461a09163372292611258ce85073fbbdd61cc9d56644"
-          print(json.dumps(faux, indent=1))
+          fake = {n: "sha256:" + hashlib.sha256(n.encode()).hexdigest() for n in names}
+          fake["graal/rabbitmq"] = "4.3.6@sha256:49bf725e596e1b0f74e5461a09163372292611258ce85073fbbdd61cc9d56644"
+          print(json.dumps(fake, indent=1))
           EOF
           fi
           jq 'length' digests.json
-      - name: estampillage
-        run: python3 dev/release/estampiller.py --version "$VERSION" --registre "$REGISTRE" --digests digests.json
-      - name: paquets
+      - name: stamp the charts
+        run: python3 dev/release/stamp.py --version "$VERSION" --registry "$REGISTRY" --digests digests.json
+      - name: packages
         run: |
           mkdir -p dist
           for c in graal keycloak postgres graal-runtime; do helm package "deploy/$c" -d dist; done
-          # Le chart publié se rend sans rien d'autre que le profil vanilla documenté.
+          # The published chart renders with nothing but the documented vanilla profile.
           helm template t dist/graal-"$VERSION".tgz -f deploy/graal/values-vanilla.example.yaml \
-            --set global.imageRegistry="$REGISTRE" > /dev/null
+            --set global.imageRegistry="$REGISTRY" > /dev/null
           ls -l dist
-      - name: publication OCI
-        if: env.PUBLIER == 'true'
+      - name: publish to the OCI registry
+        if: env.PUBLISH == 'true'
         env:
           HELM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$HELM_TOKEN" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
           for p in dist/*.tgz; do helm push "$p" oci://ghcr.io/graalsystems/charts; done
-      - if: env.PUBLIER == 'true'
+      - if: env.PUBLISH == 'true'
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           generate_release_notes: true

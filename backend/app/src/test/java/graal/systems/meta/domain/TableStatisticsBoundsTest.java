@@ -41,11 +41,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Revue de sécurité du 2026-10-20, défaut 1 : {@code GET …/tables/{t}/statistics} rendait le min et le max
- * RÉELS des colonnes (des valeurs de la table) au seul droit {@code /catalog/read}, alors que l'aperçu des
- * lignes exige en plus {@code /datawarehouse/read}. Désormais les bornes suivent le droit de l'aperçu
- * (sous l'identité de l'appelant, {@link TablePreviewAdapter#allowsPreview}) ; les compteurs restent
- * visibles. Défaut 5 : la référence moteur est aussi vérifiée sur son CATALOGUE.
+ * Security review of 2026-10-20, defect 1: {@code GET …/tables/{t}/statistics} returned the REAL min and max
+ * of the columns (values of the table) with the {@code /catalog/read} permission alone, whereas the row
+ * preview additionally requires {@code /datawarehouse/read}. From now on the bounds follow the preview
+ * permission (under the caller's identity, {@link TablePreviewAdapter#allowsPreview}); the counters remain
+ * visible. Defect 5: the engine reference is also checked against its CATALOG.
  */
 class TableStatisticsBoundsTest {
 
@@ -58,12 +58,12 @@ class TableStatisticsBoundsTest {
 
     static TableStatistics stats() {
         TableStatistics.ColumnStatistics region = new TableStatistics.ColumnStatistics("region", 2, 15L, 1L, null, 7L, "Amiens", "Toulon", 50L);
-        TableStatistics.ColumnStatistics montant = new TableStatistics.ColumnStatistics("montant", 3, 15L, 0L, null, null, "1.50", "99.90", 80L);
-        return new TableStatistics("42", 15L, 2L, 0L, 2000L, List.of(), List.of(), List.of(region, montant), 2, true,
+        TableStatistics.ColumnStatistics amount = new TableStatistics.ColumnStatistics("amount", 3, 15L, 0L, null, null, "1.50", "99.90", 80L);
+        return new TableStatistics("42", 15L, 2L, 0L, 2000L, List.of(), List.of(), List.of(region, amount), 2, true,
                 Instant.parse("2026-10-20T10:00:00Z"));
     }
 
-    /** Le catalogue technique du locataire : namespace t_t_a, catalogue iceberg. */
+    /** The tenant's technical catalog: namespace t_t_a, catalog iceberg. */
     final class Engine implements TechnicalCatalogAdapter {
         @Override
         public boolean enabled() {
@@ -104,17 +104,17 @@ class TableStatisticsBoundsTest {
         }
     }
 
-    /** Un adaptateur d'aperçu qui répond {@code allowed} au droit de l'appelant (null : erreur). */
+    /** A preview adapter that answers {@code allowed} to the caller's permission (null: error). */
     static TablePreviewAdapter previews(Boolean allowed) {
         return new TablePreviewAdapter() {
             @Override
             public Mono<TablePreview> preview(Tenant tenant, TableEngine engine, int limit) {
-                return Mono.error(new AssertionError("les statistiques ne lancent jamais d'aperçu"));
+                return Mono.error(new AssertionError("statistics never launch a preview"));
             }
 
             @Override
             public Mono<Boolean> allowsPreview(Tenant tenant) {
-                return allowed == null ? Mono.error(new IllegalStateException("entrepôt illisible")) : Mono.just(allowed);
+                return allowed == null ? Mono.error(new IllegalStateException("unreadable warehouse")) : Mono.just(allowed);
             }
         };
     }
@@ -138,7 +138,7 @@ class TableStatisticsBoundsTest {
         this.table.setTechnicalName("ventes");
         this.table.setEngine(new TableEngine("iceberg", "t_t_a", "ventes"));
         this.rbac = mock(RbacService.class);
-        // /catalog/read sur la couche : accordé (le lecteur du catalogue)
+        // /catalog/read on the layer: granted (the catalog reader)
         when(this.rbac.doIfPermission(any(Tenant.class), anyString(), anyString(), anyString(), any(Mono.class)))
                 .thenAnswer(inv -> inv.getArgument(4));
     }
@@ -148,7 +148,7 @@ class TableStatisticsBoundsTest {
     }
 
     @Test
-    @DisplayName("REFUS : lecteur du catalogue SANS droit sur l'entrepôt → min et max absents (aussi du JSON), compteurs gardés")
+    @DisplayName("REFUSAL: catalog reader WITHOUT permission on the warehouse → min and max absent (from the JSON too), counts kept")
     void catalogReaderWithoutWarehouseRightGetsNoBounds() {
         TableStatistics s = manager(previews(false)).statistics(this.tenant, this.layer, this.database, this.table).block(Duration.ofSeconds(5));
         assertThat(s).isNotNull();
@@ -168,7 +168,7 @@ class TableStatisticsBoundsTest {
     }
 
     @Test
-    @DisplayName("AUTORISÉ : lecteur du catalogue AVEC le droit de l'aperçu → min et max réels")
+    @DisplayName("ALLOWED: catalog reader WITH the preview permission → real min and max")
     void warehouseReaderGetsBounds() {
         TableStatistics s = manager(previews(true)).statistics(this.tenant, this.layer, this.database, this.table).block(Duration.ofSeconds(5));
         assertThat(s).isNotNull();
@@ -178,7 +178,7 @@ class TableStatisticsBoundsTest {
     }
 
     @Test
-    @DisplayName("fermé par défaut : pas d'adaptateur d'aperçu, ou une erreur en vérifiant le droit → pas de bornes")
+    @DisplayName("closed by default: no preview adapter, or an error while checking the permission → no bounds")
     void closedByDefault() {
         TableStatistics none = manager(null).statistics(this.tenant, this.layer, this.database, this.table).block(Duration.ofSeconds(5));
         assertThat(none).isNotNull();
@@ -190,15 +190,15 @@ class TableStatisticsBoundsTest {
     }
 
     @Test
-    @DisplayName("défaut 5 : une référence moteur d'un AUTRE catalogue que celui de la plateforme ne se lit pas (400 TABLE_WITHOUT_ENGINE)")
+    @DisplayName("default 5: an engine reference of a catalog OTHER than the platform's is not read (400 TABLE_WITHOUT_ENGINE)")
     void foreignEngineCatalogIsRefused() {
-        this.table.setEngine(new TableEngine("autre_catalogue", "t_t_a", "ventes"));
+        this.table.setEngine(new TableEngine("other_catalogue", "t_t_a", "ventes"));
         assertThatThrownBy(() -> manager(previews(true)).statistics(this.tenant, this.layer, this.database, this.table).block(Duration.ofSeconds(5)))
                 .isInstanceOf(InternalException.class)
                 .hasMessageContaining("TABLE_WITHOUT_ENGINE");
         assertThat(this.engineReads).hasValue(0);
-        // le namespace d'un autre locataire, comme avant
-        this.table.setEngine(new TableEngine("iceberg", "t_autre", "ventes"));
+        // another tenant's namespace, as before
+        this.table.setEngine(new TableEngine("iceberg", "t_other", "ventes"));
         assertThatThrownBy(() -> manager(previews(true)).statistics(this.tenant, this.layer, this.database, this.table).block(Duration.ofSeconds(5)))
                 .isInstanceOf(InternalException.class);
         assertThat(this.engineReads).hasValue(0);

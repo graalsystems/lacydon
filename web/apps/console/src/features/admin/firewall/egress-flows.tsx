@@ -15,11 +15,11 @@ import {
 import { destinationText, egressSearchText } from './egress-model';
 
 /**
- * « Flux sortants autorisés par les connexions » (2026-11-06) : une ligne par connexion du locataire, tous
- * projets que l'appelant lit. LECTURE SEULE — ce ne sont pas des règles du pare-feu : la NetworkPolicy d'un
- * run ouvre ces destinations quand son job cite (`options.connections`) ou lie (`options.connection_bindings`)
- * la connexion. Noms et liens par `EntityRef` (règle 21) : la connexion et le job arrivent NOMMÉS dans la
- * réponse (aucune requête de plus), le projet se résout par la liste des projets (une requête).
+ * "Outbound flows allowed by connections" (2026-11-06): one row per tenant connection, all
+ * projects the caller reads. READ-ONLY — these are not firewall rules: the NetworkPolicy of a
+ * run opens these destinations when its job cites (`options.connections`) or binds (`options.connection_bindings`)
+ * the connection. Names and links through `EntityRef` (rule 21): the connection and the job arrive NAMED in the
+ * response (no extra request), the project is resolved through the project list (one request).
  */
 const enc = encodeURIComponent;
 

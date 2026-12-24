@@ -27,11 +27,11 @@ spec:
     spec:
       serviceAccountName: {{ .Values.wiring.workloadServiceAccount }}
       terminationGracePeriodSeconds: 15
-      # Même raison que sur graal-api : les liens de service injectent des
-      # variables `GRAAL_*` par Service du namespace, et l'entrypoint de cette
-      # image substitue justement le filtre `GRAAL_` dans /env.js.
+      # Same reason as on graal-api: service links inject
+      # `GRAAL_*` variables for each Service of the namespace, and the entrypoint of this
+      # image substitutes precisely the `GRAAL_` filter into /env.js.
       enableServiceLinks: false
-      # nginx-unprivileged tourne en uid 101 (déclaré par `USER 101` dans
+      # nginx-unprivileged runs as uid 101 (declared by `USER 101` in
       # web/apps/console/docker/Dockerfile).
       securityContext:
         {{- include "graal.podSecurityContext" (dict "ctx" . "uid" 101) | nindent 8 }}
@@ -46,10 +46,10 @@ spec:
               containerPort: {{ .Values.console.port }}
               protocol: TCP
           {{- if .Values.probes.enabled }}
-          # `/healthz` est servi par la conf nginx de l'image (un `return 200`),
-          # donc il ne dépend d'aucun asset ni d'aucune dépendance.
-          # Le démarrage est porté par la startupProbe (60 s au plus) : readiness et liveness
-          # n'interviennent qu'après elle (check-rendered.py exige les trois sondes, 2026-10-06).
+          # `/healthz` is served by the image's nginx configuration (a `return 200`),
+          # so it depends on no asset and no dependency.
+          # Startup is carried by the startupProbe (60 s at most): readiness and liveness
+          # only step in after it (check-rendered.py requires the three probes, 2026-10-06).
           startupProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 2
@@ -70,22 +70,22 @@ spec:
             - configMapRef:
                 name: {{ include "graal.fullname" . }}-console-config
           volumeMounts:
-            # L'image attend un /tmp inscriptible : c'est là qu'envsubst écrit
-            # `default.conf` et `env.js`, et que nginx pose ses caches.
+            # The image expects a writable /tmp: that is where envsubst writes
+            # `default.conf` and `env.js`, and where nginx puts its caches.
             - name: tmp
               mountPath: /tmp
             {{- with (.Values.console.theme).configMap }}
-            # Thème de déploiement (`console.theme.configMap`) : le dossier de `graal-theme folder`
-            # (`theme.resolved.json`, `theme.css` et leurs fichiers), monté tel quel et servi par nginx sur `/theme/…`. Lecture seule, absent par défaut.
+            # Deployment theme (`console.theme.configMap`): the `graal-theme folder` directory
+            # (`theme.resolved.json`, `theme.css` and their files), mounted as is and served by nginx on `/theme/…`. Read only, absent by default.
             - name: theme
               mountPath: /usr/share/nginx/html/theme
               readOnly: true
             {{- end }}
-            # Le répertoire de sortie d'envsubst est créé par l'image elle-même
-            # (`docker/entrypoint.d/05-graal-prepare.sh`), qui échoue franchement s'il
-            # n'est pas inscriptible. Le montage `subPath: nginx` qui vivait ici était
-            # une rustine : l'entrypoint amont journalisait son erreur puis sortait en
-            # SUCCÈS, donc aucun bloc `server` n'était rendu et rien n'écoutait.
+            # The envsubst output directory is created by the image itself
+            # (`docker/entrypoint.d/05-graal-prepare.sh`), which fails outright if it
+            # is not writable. The `subPath: nginx` mount that lived here was
+            # a patch-up: the upstream entrypoint logged its error then exited with
+            # SUCCESS, so no `server` block was rendered and nothing was listening.
           resources:
             {{- toYaml .Values.console.resources | nindent 12 }}
       volumes:

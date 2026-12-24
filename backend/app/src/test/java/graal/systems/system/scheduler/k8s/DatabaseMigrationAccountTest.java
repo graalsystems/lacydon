@@ -46,16 +46,16 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Le compte qu'un run {@code database-migration} reçoit (ADR 0100, addendum du 2026-11-12). Base GÉRÉE : le compte de
- * migration {@code graal_migrate}, dont le mot de passe vient du gestionnaire des entrepôts (qui contrôle l'IDENTITÉ du
- * job) — jamais {@code graal_ro} ni le secret compagnon de l'entrepôt, que le lanceur pourrait lire. Base EXTERNE : son
- * compte et son secret, comme avant.
+ * The account a {@code database-migration} run receives (ADR 0100, addendum of 2026-11-12). MANAGED database: the
+ * migration account {@code graal_migrate}, whose password comes from the warehouse manager (which checks the
+ * job's IDENTITY) — never {@code graal_ro} or the warehouse's companion secret, which the launcher could read.
+ * EXTERNAL database: its account and secret, as before.
  */
 class DatabaseMigrationAccountTest {
 
-    /** Valeurs factices composées à l'exécution : aucun littéral ressemblant à un secret dans git. */
+    /** Dummy values composed at runtime: no literal resembling a secret in git. */
     private static final String MIGRATION = String.join("", "mot", "De", "Migration", "Du", "Test");
-    private static final String EXTERNAL = String.join("-", "mot", "externe", "du", "test");
+    private static final String EXTERNAL = String.join("-", "external", "test", "password");
 
     private SecretManagerInputPort secrets;
     private DataWarehouseManagerInputPort warehouses;
@@ -84,7 +84,7 @@ class DatabaseMigrationAccountTest {
         PostgreSQLOptions options = new PostgreSQLOptions();
         options.setHost("dw-x.ns.svc");
         options.setPort(5432);
-        options.setDatabase("preuve");
+        options.setDatabase("proof");
         options.setSchema("public");
         dw.setOptions(options);
         return dw;
@@ -98,18 +98,18 @@ class DatabaseMigrationAccountTest {
     }
 
     @Test
-    @DisplayName("base gérée : graal_migrate et le mot de passe du gestionnaire (identité contrôlée) ; le secret de graal_ro n'est jamais ouvert ; l'entrepôt d'origine n'est pas modifié")
+    @DisplayName("managed database: graal_migrate and the manager's password (identity checked); graal_ro's secret is never opened; the original warehouse is not modified")
     void aManagedDatabaseGetsTheMigrationAccount() {
         DataWarehouse dw = managed();
-        Mockito.when(this.warehouses.internalMigrationPassword(any(), eq(dw), eq("identite-1"))).thenReturn(Mono.just(MIGRATION));
+        Mockito.when(this.warehouses.internalMigrationPassword(any(), eq(dw), eq("identity-1"))).thenReturn(Mono.just(MIGRATION));
 
-        StepVerifier.create(this.scheduler.targetDatabaseAccount(TemplateModels.tenant(), dw, job("identite-1")))
+        StepVerifier.create(this.scheduler.targetDatabaseAccount(TemplateModels.tenant(), dw, job("identity-1")))
                 .assertNext(account -> {
                     assertThat(account.password()).isEqualTo(MIGRATION);
                     assertThat(account.dataWarehouse().getUsername()).isEqualTo("graal_migrate");
                     assertThat(account.dataWarehouse().getPassword()).isNull();
                     assertThat(JdbcUtils.getUrl(account.dataWarehouse(), TemplateModels.tenant(), null))
-                            .isEqualTo("jdbc:postgresql://dw-x.ns.svc:5432/preuve?currentSchema=public");
+                            .isEqualTo("jdbc:postgresql://dw-x.ns.svc:5432/proof?currentSchema=public");
                     assertThat(account.toString()).doesNotContain(MIGRATION);
                 })
                 .verifyComplete();
@@ -119,7 +119,7 @@ class DatabaseMigrationAccountTest {
     }
 
     @Test
-    @DisplayName("base gérée, identité qui ne peut pas écrire : le refus du gestionnaire remonte, aucun secret ouvert")
+    @DisplayName("managed database, identity that cannot write: the manager's refusal propagates, no secret opened")
     void anIdentityThatMayNotWriteIsRefused() {
         DataWarehouse dw = managed();
         dw.setOptions(new MariaDBOptions());
@@ -131,7 +131,7 @@ class DatabaseMigrationAccountTest {
     }
 
     @Test
-    @DisplayName("base externe : son compte et son secret, comme avant ; le compte de migration n'est pas demandé")
+    @DisplayName("external database: its account and its secret, as before; the migration account is not requested")
     void anExternalDatabaseKeepsItsAccount() {
         DataWarehouse dw = managed();
         dw.setType("external");
@@ -139,7 +139,7 @@ class DatabaseMigrationAccountTest {
         Secret secret = new Secret();
         secret.setData(Base64.getEncoder().encodeToString(EXTERNAL.getBytes(StandardCharsets.UTF_8)));
         Mockito.when(this.secrets.findSecretById(any(), eq("secret-graal-ro"))).thenReturn(Mono.just(secret));
-        StepVerifier.create(this.scheduler.targetDatabaseAccount(TemplateModels.tenant(), dw, job("identite-1")))
+        StepVerifier.create(this.scheduler.targetDatabaseAccount(TemplateModels.tenant(), dw, job("identity-1")))
                 .assertNext(account -> {
                     assertThat(account.password()).isEqualTo(EXTERNAL);
                     assertThat(account.dataWarehouse()).isSameAs(dw);

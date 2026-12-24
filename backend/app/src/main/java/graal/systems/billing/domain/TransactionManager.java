@@ -38,29 +38,29 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Les paiements de factures (lot L01, 2026-10-10, ADR 0036).
+ * Invoice payments (lot L01, 2026-10-10, ADR 0036).
  *
- * <p>Une transaction naît {@code scheduled} au {@code POST /transactions?invoiceId&paymentMethodId}
- * ({@code /tenant/admin} — avant ce lot, AUCUN contrôle : tout jeton du locataire, l'identité d'un job
- * comprise, présentait le paiement d'une facture), puis passe chez le fournisseur qui porte le moyen de
- * paiement ({@link PaymentProviders#of}) :</p>
+ * <p>A transaction is born {@code scheduled} at {@code POST /transactions?invoiceId&paymentMethodId}
+ * ({@code /tenant/admin} — before this lot, NO check: any token of the tenant, a job identity
+ * included, could present the payment of an invoice), then goes to the provider that carries the payment
+ * method ({@link PaymentProviders#of}):</p>
  * <ul>
- *   <li>essai : la facture est couverte par le crédit d'essai s'il n'a pas expiré → {@code succeeded} ;</li>
- *   <li>virement ({@code in_person}) et prélèvement SEPA déclaré (fournisseur manuel) → {@code pending},
- *       avec la référence de paiement (le numéro de facture), jusqu'au règlement à la main par
- *       l'administrateur de la plateforme ({@link #settleTransaction}) ;</li>
- *   <li>Stripe → {@code succeeded} (carte), {@code commited} (prélèvement en cours, soldé par le
- *       webhook) ou {@code failed}.</li>
+ *   <li>trial: the invoice is covered by the trial credit if it has not expired → {@code succeeded};</li>
+ *   <li>bank transfer ({@code in_person}) and declared SEPA direct debit (manual provider) → {@code pending},
+ *       with the payment reference (the invoice number), until manual settlement by
+ *       the platform administrator ({@link #settleTransaction});</li>
+ *   <li>Stripe → {@code succeeded} (card), {@code commited} (direct debit in progress, settled by the
+ *       webhook) or {@code failed}.</li>
  * </ul>
- * <p>Un paiement {@code succeeded} marque la facture {@code PAID} et envoie le courriel de facture,
- * PDF joint (dette 27).</p>
+ * <p>A {@code succeeded} payment marks the invoice {@code PAID} and sends the invoice email,
+ * PDF attached (debt 27).</p>
  */
 @Slf4j
 @Service("billingTransactionManager")
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class TransactionManager implements TransactionManagerInputPort {
 
-    /** Les statuts qu'un administrateur de la plateforme peut encore solder à la main. */
+    /** The statuses that a platform administrator can still settle by hand. */
     static final Set<String> SETTLEABLE = Set.of("scheduled", Constants.PENDING, "commited");
 
     private final graal.systems.security.rbac.RbacService rbacService;
@@ -73,9 +73,9 @@ public class TransactionManager implements TransactionManagerInputPort {
     private final InstantFactory instantFactory;
 
     /**
-     * L'administrateur de la PLATEFORME (2026-10-03). Avant : tout jeton dont {@code iss} finit par
-     * {@code realms/admin} — une Application ou une identité de job du locataire {@code graal-admin}
-     * comprises, sans le rôle {@code platform-admin}. Garde : {@code PlatformAdministratorOnlyTest}.
+     * The PLATFORM administrator (2026-10-03). Before: any token whose {@code iss} ends with
+     * {@code realms/admin} — including an Application or a job identity of the {@code graal-admin}
+     * tenant, without the {@code platform-admin} role. Guard: {@code PlatformAdministratorOnlyTest}.
      */
     private Mono<Boolean> isAdmin() {
         return this.rbacService.isPlatformAdministrator();
@@ -83,8 +83,8 @@ public class TransactionManager implements TransactionManagerInputPort {
 
     @Override
     public Mono<Page<Transaction>> findTransactions(Tenant tenant, Pageable pageable, Optional<String> status) {
-        // Lecture réservée à /tenant/admin (2026-10-05, ReadsRequireAPermissionTest) : un membre SANS affectation
-        // lisait les transactions du locataire.
+        // Reading reserved to /tenant/admin (2026-10-05, ReadsRequireAPermissionTest): a member with NO assignment
+        // could read the tenant's transactions.
         return isAdmin()
                 .flatMap(isAdmin -> isAdmin ?
                         this.localTransactionRepositoryAdapter.findAllTransactions(pageable, status) :
@@ -131,7 +131,7 @@ public class TransactionManager implements TransactionManagerInputPort {
                             return Mono.<Transaction>error(StandardErrorCodes.TRANSACTION_NOT_SETTLEABLE.wrapAsException(transactionId,
                                     "already " + transaction.getStatus()));
                         }
-                        // L'écriture rejoue les deux gardes : deux règlements concurrents n'en font qu'un.
+                        // The write replays both guards: two concurrent settlements make only one.
                         return this.localTransactionRepositoryAdapter.settleTransaction(tenant, transactionId, status, this.instantFactory.now())
                                 .switchIfEmpty(Mono.error(StandardErrorCodes.TRANSACTION_NOT_SETTLEABLE.wrapAsException(transactionId, "settled concurrently")))
                                 .flatMap(settled -> {
@@ -162,7 +162,7 @@ public class TransactionManager implements TransactionManagerInputPort {
                             invoice.setStatus("PAID");
                             Mono<Invoice> paid = this.invoiceRepositoryAdapter.updateInvoice(tenant, invoice);
                             if (zip.getT1().isEmpty()) {
-                                // Sans abonnement, pas de destinataire : la facture est payée, le courriel ne part pas.
+                                // Without a subscription, no recipient: the invoice is paid, the email does not go out.
                                 log.warn("Invoice {} paid for tenant {} without subscription: no invoice mail", invoice.getId(), tenant.getId());
                                 return paid.then();
                             }
@@ -174,11 +174,11 @@ public class TransactionManager implements TransactionManagerInputPort {
     }
 
     /**
-     * Le paiement est enregistré et la facture marquée payée AVANT le courriel : un courriel qui
-     * échoue (gabarit, SMTP) ne doit pas faire échouer la mise à jour du statut de la transaction —
-     * le prestataire de paiement rejouerait sa notification. L'erreur reste donc rattrapée, mais
-     * en ERROR et en nommant la facture (dette 27, 2026-10-06) : en WARN, sans identifiant, le
-     * gabarit manquant est passé inaperçu depuis la reprise. Garde :
+     * The payment is recorded and the invoice marked paid BEFORE the email: an email that
+     * fails (template, SMTP) must not make the update of the transaction status fail —
+     * the payment provider would replay its notification. The error therefore stays caught, but
+     * at ERROR and naming the invoice (debt 27, 2026-10-06): at WARN, without an id, the
+     * missing template went unnoticed since the revival. Guard:
      * {@code TransactionManagerInvoiceMailTest}.
      */
     static Mono<Void> invoiceMailNotSent(Tenant tenant, Invoice invoice, Throwable error) {
@@ -187,10 +187,10 @@ public class TransactionManager implements TransactionManagerInputPort {
     }
 
     /**
-     * Le document de la facture, s'il existe. Une facture créée avant le retour de la génération PDF
-     * (L01, 2026-10-10) n'en a pas : l'adaptateur rend alors un blob sans métadonnées ni octets — le
-     * même critère qu'{@code InvoiceManager}, qui répond 501 au téléchargement. Le courriel part quand
-     * même, sans pièce jointe (dette 27, 2026-10-06).
+     * The invoice document, if it exists. An invoice created before PDF generation came back
+     * (L01, 2026-10-10) has none: the adapter then returns a blob without metadata or bytes — the
+     * same criterion as {@code InvoiceManager}, which answers 501 on download. The email goes out
+     * anyway, without an attachment (debt 27, 2026-10-06).
      */
     static Optional<Blob> document(Blob blob) {
         if (blob == null || blob.getMetadata() == null) {
@@ -204,8 +204,8 @@ public class TransactionManager implements TransactionManagerInputPort {
 
     @Override
     public Mono<Transaction> createTransactionForInvoicePayment(Tenant tenant, String invoiceId, MonetaryAmount amount, String paymentMethodId) {
-        // L01 (2026-10-10) : /tenant/admin, comme les moyens de paiement et les factures. Avant, AUCUN
-        // contrôle : tout jeton du locataire présentait le paiement d'une facture avec ses moyens de paiement.
+        // L01 (2026-10-10): /tenant/admin, like payment methods and invoices. Before, NO
+        // check: any token of the tenant could present the payment of an invoice with its payment methods.
         return isAdmin().flatMap(isAdmin -> {
             Mono<Transaction> work = ReactiveSecurityContextHolder.getContext()
                     .map(SecurityContext::getAuthentication)
@@ -266,7 +266,7 @@ public class TransactionManager implements TransactionManagerInputPort {
                 });
     }
 
-    /** Présente le paiement là où il se fait ; une panne du fournisseur laisse la transaction {@code failed}. */
+    /** Presents the payment where it takes place; a provider outage leaves the transaction {@code failed}. */
     private Mono<Transaction> proceed(Tenant tenant, Transaction transaction, Invoice invoice, PaymentMethod paymentMethod) {
         if (paymentMethod.getDetails() instanceof TrialDetails trial) {
             transaction.setProvider("platform");

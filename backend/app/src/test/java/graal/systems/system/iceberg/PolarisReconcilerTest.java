@@ -19,38 +19,38 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La passe de {@link PolarisReconciler} repose la politique du bucket AVANT de réconcilier : en mode
- * {@code rest}, la façade ne signe presque plus rien et ne la reposait donc plus (constaté sur dev le
- * 2026-10-26 : image 16d79c16 déployée, aucune ligne « politique du bucket … posée »).
+ * The {@link PolarisReconciler} pass sets the bucket policy again BEFORE reconciling: in
+ * {@code rest} mode, the facade hardly signs anything anymore and so no longer set it (observed on dev on
+ * 2026-10-26: image 16d79c16 deployed, no "bucket policy … set" line).
  */
 class PolarisReconcilerTest {
 
     private static PolarisCatalog catalog() {
         PolarisSettings settings = new PolarisSettings(PolarisSettings.Mode.REST, "", "graal", "POLARIS", false, Duration.ofMinutes(5),
                 new PolarisSettings.Storage("graal-iceberg", "", "", "", "us-east-1", "", "", "", ""), false, false);
-        // Sans client ni émetteur : reconcile() rend un rapport vide, sans réseau.
+        // Without a client or issuer: reconcile() returns an empty report, without network.
         return new PolarisCatalog(settings, null, null, null, null, null);
     }
 
     @Test
-    @DisplayName("la politique du bucket est reposée avant chaque passe")
+    @DisplayName("the bucket policy is reapplied before each pass")
     void bucketPolicyBeforeEachPass() {
         List<String> calls = new ArrayList<>();
-        PolarisReconciler reconciler = new PolarisReconciler(catalog(), null, () -> calls.add("politique"));
+        PolarisReconciler reconciler = new PolarisReconciler(catalog(), null, () -> calls.add("policy"));
 
         PolarisCatalog.Report first = reconciler.once().block();
         PolarisCatalog.Report second = reconciler.once().block();
 
         assertThat(first).isNotNull();
         assertThat(second).isNotNull();
-        assertThat(calls).containsExactly("politique", "politique");
+        assertThat(calls).containsExactly("policy", "policy");
     }
 
     @Test
-    @DisplayName("un échec de la pose (RGW injoignable) ne coupe pas la passe")
+    @DisplayName("a failure to apply it (RGW unreachable) does not cut the pass")
     void bucketPolicyFailureDoesNotStopThePass() {
         PolarisReconciler reconciler = new PolarisReconciler(catalog(), null, () -> {
-            throw new IllegalStateException("RGW injoignable");
+            throw new IllegalStateException("RGW unreachable");
         });
 
         assertThat(reconciler.once().block()).isNotNull();

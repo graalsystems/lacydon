@@ -5,10 +5,12 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-14-datastores.xml">
 
-    <!-- 2026-11-14, ADR 0120 (lot 2) : les magasins GÉRÉS non SQL (Neo4j, Milvus, Qdrant, OpenSearch), à côté des entrepôts.
-         Un magasin ne garde aucune valeur secrète ; la colonne `read_secret_id` désigne le secret SCELLÉ (lecture seule, connexion gérée),
-         `write_secret_id` le secret TENU (écriture, /datastore/edit). Tables ADDITIVES, timestamptz d'emblée (ADR 0031).
-         Rollback : supprimer les tables. -->
+    <!-- 2026-11-14, ADR 0120 (lot 2): MANAGED non-SQL data stores (Neo4j, Milvus, Qdrant, OpenSearch), next to
+ warehouses.
+         A data store keeps no secret value; the `read_secret_id` column designates the SEALED secret
+         (read-only, managed connection), `write_secret_id` the HELD secret (write, /datastore/edit).
+         ADDITIVE tables, timestamptz from the start (ADR 0031).
+         Rollback: drop the tables. -->
     <changeSet author="graal" id="updates-2026-11-14-datastores-1-datastore">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -67,9 +69,10 @@
         </rollback>
     </changeSet>
 
-    <!-- ADR 0120 §3, décision D4 : la politique de chaque moteur, fixée par l'administrateur de la PLATEFORME. Une ligne
-         de défaut par moteur (tenant_id nul, clé `*:<moteur>`), une ligne par locataire qui la surcharge (`<locataire>:<moteur>`).
-         Neo4j Enterprise (BYOL) : licence_reference + licence_attested_by/at d'une ligne de locataire — une ATTESTATION. -->
+    <!-- ADR 0120 §3, decision D4: the policy of each engine, set by the PLATFORM administrator. One default
+         row per engine (null tenant_id, key `*:<engine>`), one row per tenant that overrides it
+         (`<tenant>:<engine>`). Neo4j Enterprise (BYOL): licence_reference + licence_attested_by/at of a
+         tenant row — an ATTESTATION. -->
     <changeSet author="graal" id="updates-2026-11-14-datastores-2-policy">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -112,9 +115,9 @@
         </rollback>
     </changeSet>
 
-    <!-- Les défauts de la décision D4 (DataStoreEngines#defaultPolicy) : Qdrant 1..5 (défaut 1), copies ≤ 3 ; OpenSearch
-         1..5 (2 refusé par la capacité du moteur), copies ≤ 3 ; Neo4j 1..1, Community seule ; Milvus 1..1 (standalone).
-         Une ligne déjà posée (par l'administrateur) n'est pas écrasée. -->
+    <!-- The defaults of decision D4 (DataStoreEngines#defaultPolicy): Qdrant 1..5 (default 1), copies ≤ 3; OpenSearch
+         1..5 (2 refused by the engine's capability), copies ≤ 3; Neo4j 1..1, Community only; Milvus 1..1
+         (standalone). A row already set (by the administrator) is not overwritten. -->
     <changeSet author="graal" id="updates-2026-11-14-datastores-3-policy-defaults">
         <sql>
             insert into ${database.defaultSchemaName}.datastore_engine_policy
@@ -131,8 +134,10 @@
         </rollback>
     </changeSet>
 
-    <!-- ADR 0108 appliquée aux magasins : la connexion gérée DÉSIGNE son magasin. Colonne ADDITIVE, nulle pour toutes les
-         connexions existantes ; UNE connexion de la plateforme par magasin (index partiel unique, comme les entrepôts). -->
+    <!-- ADR 0108 applied to data stores: the managed connection DESIGNATES its data store. ADDITIVE column, null
+ for all
+         existing connections; ONE platform connection per data store (unique partial index, as for
+         warehouses). -->
     <changeSet author="graal" id="updates-2026-11-14-datastores-4-connection">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -156,8 +161,10 @@
         </rollback>
     </changeSet>
 
-    <!-- Le quota `datastores.max` (Quotas.DATASTORES_MAX), comme `datawarehouses.max` : défaut de PLATEFORME 10. Sans ligne,
-         canUpdateQuota refuse (quota inconnu). Relever pour un locataire : PUT /tenants/{tenantId}/quotas/datastores.max. -->
+    <!-- The `datastores.max` quota (Quotas.DATASTORES_MAX), like `datawarehouses.max`: PLATFORM default 10.
+ Without a row,
+         canUpdateQuota refuses (unknown quota). To raise it for a tenant: PUT
+         /tenants/{tenantId}/quotas/datastores.max. -->
     <changeSet author="graal" id="updates-2026-11-14-datastores-6-quota">
         <preConditions onFail="MARK_RAN">
             <sqlCheck expectedResult="0">SELECT COUNT(*) FROM ${database.defaultSchemaName}.quota WHERE key = 'datastores.max' AND scope = 'default'</sqlCheck>

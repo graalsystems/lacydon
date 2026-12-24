@@ -12,7 +12,7 @@ package graal.systems.ai;
 import java.time.Instant;
 import java.util.Map;
 
-/** Une entrée journalisée d'un modèle servi (F7.5) : ses variables, sa prédiction, son instant. */
+/** One logged input of a served model (F7.5): its variables, its prediction, its instant. */
 public record InferenceSample(String id, String tenantId, String endpointId, String projectId, Instant timestamp,
                               Map<String, Object> features, Object prediction) {
 }

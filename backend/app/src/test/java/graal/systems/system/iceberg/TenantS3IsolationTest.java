@@ -26,8 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * L'isolation S3 par locataire (ADR 0029 §5) : politiques, échec FERMÉ, jeton de session signé. Le
- * comportement face à un vrai RGW est prouvé par {@code TenantS3IsolationRgwTest}.
+ * Per-tenant S3 isolation (ADR 0029 §5): policies, fail CLOSED, signed session token. The
+ * behavior against a real RGW is proven by {@code TenantS3IsolationRgwTest}.
  */
 class TenantS3IsolationTest {
 
@@ -43,7 +43,7 @@ class TenantS3IsolationTest {
     }
 
     @Test
-    @DisplayName("politique de session : tout sous le préfixe, liste bornée, PutObject sur l'ARN du bucket (multipart RGW)")
+    @DisplayName("session policy: everything under the prefix, bounded list, PutObject on the bucket ARN (RGW multipart)")
     void sessionPolicy() {
         JsonNode p = JSON.readTree(TenantS3Isolation.sessionPolicy("graal-iceberg", "t_energie_demo/"));
         assertThat(p.get("Statement")).hasSize(3);
@@ -55,13 +55,13 @@ class TenantS3IsolationTest {
     }
 
     @Test
-    @DisplayName("politique du bucket : Deny copie, ACL non privées, chaque grant À PART, ACL d'objet ; jamais Null ni StringNotEquals")
+    @DisplayName("bucket policy: Deny copy, non-private ACLs, each grant SEPARATELY, object ACL; never Null or StringNotEquals")
     void bucketPolicy() {
         String raw = TenantS3Isolation.bucketPolicy("graal-iceberg");
         JsonNode p = JSON.readTree(raw);
         assertThat(p.get("Statement")).hasSize(9);
         p.get("Statement").forEach(s -> assertThat(s.get("Effect").asString()).isEqualTo("Deny"));
-        // Mesuré sur RGW 19.2 : ces deux formes refusent AUSSI les PUT normales.
+        // Measured on RGW 19.2: these two forms ALSO refuse normal PUTs.
         assertThat(raw).doesNotContain("\"Null\"").doesNotContain("StringNotEquals");
         assertThat(raw).contains("s3:x-amz-copy-source").contains("public-*").contains("s3:PutObjectAcl");
         for (String g : List.of("read", "write", "read-acp", "write-acp", "full-control")) {
@@ -69,14 +69,14 @@ class TenantS3IsolationTest {
             for (JsonNode s : p.get("Statement")) {
                 JsonNode like = s.path("Condition").path("StringLike");
                 if (like.has("s3:x-amz-grant-" + g)) {
-                    assertThat(like.size()).as("une clé par déclaration (sinon ET)").isEqualTo(1);
+                    assertThat(like.size()).as("one key per declaration (otherwise AND)").isEqualTo(1);
                     n++;
                 }
             }
             assertThat(n).as(g).isEqualTo(1);
         }
-        // ADR 0087, mesure 7 : aucune clé à segment « .. » ou « . » ne s'écrit, ne se lit ni ne s'efface (Polaris les
-        // accepte en emplacement ; la purge au DROP suit les manifestes).
+        // ADR 0087, measure 7: no key with a ".." or "." segment is written, read or erased (Polaris accepts them
+        // as locations; the purge at DROP follows the manifests).
         JsonNode dots = p.get("Statement").get(8);
         assertThat(dots.get("Sid").asString()).isEqualTo("GraalDenyDotSegments");
         List<String> actions = new java.util.ArrayList<>();
@@ -90,14 +90,14 @@ class TenantS3IsolationTest {
     }
 
     @Test
-    @DisplayName("nom de session AssumeRole : caractères admis, 64 au plus")
+    @DisplayName("AssumeRole session name: allowed characters, 64 at most")
     void sessionName() {
         assertThat(TenantS3Isolation.sessionName("t_energie_demo/")).isEqualTo("graal-t_energie_demo-");
         assertThat(TenantS3Isolation.sessionName("prefixe/" + "t_".repeat(40) + "/")).hasSize(64).matches("[\\w+=,.@-]+");
     }
 
     @Test
-    @DisplayName("échec FERMÉ : isolation exigée et non configurée → 501 ; STS en panne → 503 ; jamais la clé de l'entrepôt")
+    @DisplayName("fail CLOSED: isolation required and not configured → 501; STS down → 503; never the warehouse key")
     void failClosed() {
         Tenant a = tenant("energie-demo");
         IcebergRestHandler required = new IcebergRestHandler(this.catalogs, null, null)
@@ -108,7 +108,7 @@ class TenantS3IsolationTest {
         TenantS3Isolation broken = new TenantS3Isolation(this.catalogs.settings, "arn:aws:iam:::role/r", "graal-iceberg") {
             @Override
             public TenantCredentials credentials(String keyPrefix) {
-                throw new IllegalStateException("STS injoignable");
+                throw new IllegalStateException("STS unreachable");
             }
         };
         assertThatThrownBy(() -> new IcebergRestHandler(this.catalogs, null, null).withIsolation(broken, true).signerFor(a))
@@ -117,7 +117,7 @@ class TenantS3IsolationTest {
     }
 
     @Test
-    @DisplayName("isolation exigée : signature avec les identifiants du LOCATAIRE et x-amz-security-token signé")
+    @DisplayName("isolation required: signature with the TENANT's credentials and x-amz-security-token signed")
     void signsWithTenantCredentials() {
         Tenant a = tenant("energie-demo");
         String[] asked = new String[1];
@@ -125,14 +125,14 @@ class TenantS3IsolationTest {
             @Override
             public TenantCredentials credentials(String keyPrefix) {
                 asked[0] = keyPrefix;
-                return new TenantCredentials("TMPAK", "TMPSK", "JETON-DE-SESSION", Instant.now().plusSeconds(3600));
+                return new TenantCredentials("TMPAK", "TMPSK", "SESSION-TOKEN", Instant.now().plusSeconds(3600));
             }
         };
         Map<String, String> h = this.handlerWith(fake).signerFor(a)
                 .sign("PUT", URI.create(ENDPOINT + "/graal-iceberg/t_energie_demo/x"), Map.of(), "us-east-1", Instant.now());
         assertThat(asked[0]).isEqualTo("t_energie_demo/");
         assertThat(h.get("Authorization")).contains("Credential=TMPAK/").contains("x-amz-security-token");
-        assertThat(h.get("x-amz-security-token")).isEqualTo("JETON-DE-SESSION");
+        assertThat(h.get("x-amz-security-token")).isEqualTo("SESSION-TOKEN");
         assertThat(h.get("Authorization")).doesNotContain("Credential=AK/");
     }
 

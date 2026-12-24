@@ -76,7 +76,7 @@ public class R2dbcChangeRepositoryAdapterImplIntegrationTests {
         assertThat(result.getTotalElements()).isEqualTo(3);
         assertThat(result.getTotalPages()).isEqualTo(2);
         assertThat(result.getSize()).isEqualTo(2);
-        // `executed` est l'instant d'écriture : le montage le recalcule, on ne le compare pas.
+        // `executed` is the write instant: the test setup recomputes it, we do not compare it.
         assertThat(result.getContent()).usingRecursiveFieldByFieldElementComparatorIgnoringFields("executed")
                 .containsExactly(change1, change2);
     }
@@ -100,7 +100,7 @@ public class R2dbcChangeRepositoryAdapterImplIntegrationTests {
         assertThat(result.getTotalElements()).isEqualTo(3);
         assertThat(result.getTotalPages()).isEqualTo(2);
         assertThat(result.getSize()).isEqualTo(2);
-        // `executed` est l'instant d'écriture : le montage le recalcule, on ne le compare pas.
+        // `executed` is the write instant: the test setup recomputes it, we do not compare it.
         assertThat(result.getContent()).usingRecursiveFieldByFieldElementComparatorIgnoringFields("executed")
                 .containsExactly(change1, change2);
     }

@@ -42,20 +42,20 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Le RAG d'un projet (F7.7, ADR 0080 §4).
+ * The RAG of a project (F7.7, ADR 0080 §4).
  *
- * <h2>Droits</h2>
- * <p>Sur le PROJET de l'index : {@value #READ} pour lire, chercher et interroger ; {@value #WRITE} pour
- * ajouter ou retirer un document ; {@value #ADMIN} pour créer ou supprimer un index. {@value #ADMIN} sur
- * le locataire vaut pour tous ses projets. Un index que l'appelant ne lit pas est ABSENT (404), jamais
- * « interdit ». Interroger un index coûte des jetons au budget de SON projet : le droit de le lire
- * suffit, l'index est déjà ouvert à ce lecteur par son propriétaire.</p>
+ * <h2>Permissions</h2>
+ * <p>On the index's PROJECT: {@value #READ} to read, search and query; {@value #WRITE} to
+ * add or remove a document; {@value #ADMIN} to create or delete an index. {@value #ADMIN} on
+ * the tenant applies to all its projects. An index that the caller cannot read is ABSENT (404), never
+ * "forbidden". Querying an index costs tokens from the budget of ITS project: the permission to read it
+ * is enough, the index is already opened to this reader by its owner.</p>
  *
- * <h2>Réponse sourcée</h2>
- * <p>Les morceaux retrouvés sont donnés au modèle numérotés ({@code [1]}, {@code [2]}…) avec la consigne
- * de ne répondre qu'à partir d'eux et de citer ses sources ; la réponse rend les extraits et les
- * numéros effectivement cités. Ce qui va au modèle passe par la passerelle : masquage et budget
- * compris.</p>
+ * <h2>Sourced answer</h2>
+ * <p>The chunks found are given to the model numbered ({@code [1]}, {@code [2]}…) with the instruction
+ * to answer only from them and to cite its sources; the response returns the excerpts and the
+ * numbers actually cited. What goes to the model goes through the gateway: masking and budget
+ * included.</p>
  */
 @Service
 public class RagManager implements RagInputPort {
@@ -67,10 +67,10 @@ public class RagManager implements RagInputPort {
     static final int EMBEDDING_BATCH = 32;
     static final Pattern CITATION = Pattern.compile("\\[(\\d{1,2})]");
     static final String SYSTEM_PROMPT = """
-            Tu es l'assistant documentaire de graal. Réponds UNIQUEMENT à partir des extraits numérotés
-            fournis. Cite chaque affirmation avec le numéro de son extrait entre crochets, par exemple [1].
-            Si les extraits ne contiennent pas la réponse, dis-le simplement, sans rien inventer.
-            Réponds dans la langue de la question.""";
+            You are graal's documentation assistant. Answer ONLY from the numbered excerpts
+            provided. Cite every statement with the number of its excerpt in square brackets, for example [1].
+            If the excerpts do not contain the answer, simply say so, without inventing anything.
+            Answer in the language of the question.""";
 
     private final RagRepositoryAdapter repository;
     private final LlmGatewayInputPort gateway;
@@ -92,7 +92,7 @@ public class RagManager implements RagInputPort {
         this.clock = clock;
     }
 
-    // --- droits ----------------------------------------------------------------------------------
+    // --- rights ----------------------------------------------------------------------------------
 
     private Mono<Boolean> can(Tenant tenant, String projectId, String permission) {
         return this.rbac.hasAnyPermissions(tenant, List.of(
@@ -101,12 +101,12 @@ public class RagManager implements RagInputPort {
                 Scope.of("project", projectId, ADMIN)));
     }
 
-    /** L'index, si l'appelant a {@code permission} sur son projet ; 404 s'il ne le lit pas (qu'il existe ou non), 403 s'il le lit sans ce droit. */
+    /** The index, if the caller has {@code permission} on its project; 404 if unreadable (existing or not), else 403. */
     private Mono<RagIndex> index(Tenant tenant, String indexId, String permission) {
         return this.repository.findIndex(tenant.getId(), indexId)
                 .filterWhen(index -> can(tenant, index.projectId(), READ))
                 .switchIfEmpty(Mono.error(() -> AiException.notFound("RAG_INDEX_NOT_FOUND", "Index " + indexId + " does not exist")))
-                // Qui LIT l'index sait qu'il existe : le refus d'écrire est alors un 403 nommé.
+                // Whoever READS the index knows it exists: the refusal to write is then an explicit 403.
                 .filterWhen(index -> READ.equals(permission) ? Mono.just(true) : can(tenant, index.projectId(), permission))
                 .switchIfEmpty(Mono.error(() -> AiException.forbidden("UNAUTHORIZED", "You need " + permission + " on the project of index " + indexId)));
     }
@@ -226,7 +226,7 @@ public class RagManager implements RagInputPort {
                 for (List<Object> row : result.rows()) {
                     List<String> cells = new ArrayList<>();
                     for (int i = 0; i < row.size() && i < result.columns().size(); i++) {
-                        cells.add(result.columns().get(i) + " : " + (row.get(i) == null ? "∅" : row.get(i)));
+                        cells.add(result.columns().get(i) + ": " + (row.get(i) == null ? "∅" : row.get(i)));
                     }
                     text.append(String.join(" ; ", cells)).append("\n\n");
                 }
@@ -237,7 +237,7 @@ public class RagManager implements RagInputPort {
                 if (warehouse != null) {
                     metadata.put("datawarehouse_id", warehouse);
                 }
-                String name = title == null ? "Requête : " + StringUtils.abbreviate(sql.replaceAll("\\s+", " "), 120) : title;
+                String name = title == null ? "Query: " + StringUtils.abbreviate(sql.replaceAll("\\s+", " "), 120) : title;
                 return ingest(index, name, "sql:" + StringUtils.abbreviate(sql.replaceAll("\\s+", " "), 1000), "text/x-sql-result",
                         text.toString(), text.length(), metadata);
             });
@@ -252,7 +252,7 @@ public class RagManager implements RagInputPort {
                         : Mono.error(AiException.notFound("RAG_DOCUMENT_NOT_FOUND", "Document " + documentId + " does not exist")));
     }
 
-    /** Découpe, calcule les vecteurs par la passerelle (par lots), fixe la dimension au premier document, écrit. */
+    /** Splits, computes vectors through the gateway (in batches), fixes the dimension at the first document, writes. */
     Mono<RagDocument> ingest(RagIndex index, String title, String source, String mimeType, String text, long size,
                              Map<String, Object> metadata) {
         List<String> pieces = Chunker.split(text, index.chunkSize(), index.chunkOverlap());
@@ -295,7 +295,7 @@ public class RagManager implements RagInputPort {
                 }));
     }
 
-    // --- recherche et réponse --------------------------------------------------------------------
+    // --- search and answer -----------------------------------------------------------------------
 
     static int topK(Map<String, Object> body, int fallback) {
         Integer k = LlmAdminManager.optionalInt(body, "top_k", 1, 20);
@@ -327,7 +327,7 @@ public class RagManager implements RagInputPort {
             int k = topK(body, 5);
             return retrieve(index, question, k, "rag.search").collectList().flatMap(hits -> {
                 if (hits.isEmpty()) {
-                    return Mono.just(new RagAnswer("Aucun extrait de l'index « " + index.name() + " » ne correspond à cette question.",
+                    return Mono.just(new RagAnswer("No excerpt from the index '" + index.name() + "' matches this question.",
                             model, List.of(), List.of(), 0, 0));
                 }
                 StringBuilder context = new StringBuilder();
@@ -342,7 +342,7 @@ public class RagManager implements RagInputPort {
                 request.put("temperature", 0);
                 request.put("messages", List.of(
                         Map.of("role", "system", "content", SYSTEM_PROMPT),
-                        Map.of("role", "user", "content", "Extraits :\n\n" + context + "Question : " + question)));
+                        Map.of("role", "user", "content", "Excerpts:\n\n" + context + "Question: " + question)));
                 return caller(index).flatMap(caller -> this.gateway.complete(caller, request, "rag.chat"))
                         .map(outcome -> new RagAnswer(outcome.text(), outcome.model(), hits, citations(outcome.text(), hits.size()),
                                 outcome.promptTokens(), outcome.completionTokens()));
@@ -350,7 +350,7 @@ public class RagManager implements RagInputPort {
         });
     }
 
-    /** Les numéros d'extraits cités par la réponse, dans l'ordre, sans doublon ni numéro hors bornes. */
+    /** The excerpt numbers cited by the answer, in order, without duplicates or out-of-range numbers. */
     static List<Integer> citations(String answer, int count) {
         LinkedHashSet<Integer> cited = new LinkedHashSet<>();
         Matcher m = CITATION.matcher(answer == null ? "" : answer);

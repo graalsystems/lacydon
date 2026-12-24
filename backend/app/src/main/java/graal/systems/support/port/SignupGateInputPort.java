@@ -16,24 +16,24 @@ import reactor.core.publisher.Mono;
 import java.time.Duration;
 
 /**
- * L'inscription est SUR INVITATION (décision D9 de Vincent, 2026-11-15) : un visiteur ne crée plus de
- * locataire seul. Trois gestes, tous gardés ici.
+ * Signup is BY INVITATION (Vincent's decision D9, 2026-11-15): a visitor no longer creates a
+ * tenant on their own. Three actions, all guarded here.
  */
 public interface SignupGateInputPort {
 
-    /** Code stable de la fonction coupée : 501 {@code feature_disabled} quand aucune clé d'invitation n'est posée. */
+    /** Stable code of the feature being off: 501 {@code feature_disabled} when no invitation key is set. */
     String FEATURE = "signup-invitation";
 
     /**
-     * {@code POST /tickets} : une demande d'abonnement ({@code SubscriptionDetails}) n'est admise que si l'appelant
-     * est administrateur de la plateforme OU présente une invitation valide pour l'adresse du contact. Un ticket
-     * d'un autre type passe. Sans clé configurée : l'inscription est fermée (401/403 {@code UNAUTHORIZED}).
+     * {@code POST /tickets}: a subscription request ({@code SubscriptionDetails}) is only admitted if the caller
+     * is a platform administrator OR presents a valid invitation for the contact's address. A ticket
+     * of another type passes. Without a configured key: signup is closed (401/403 {@code UNAUTHORIZED}).
      */
     Mono<Void> admit(Ticket ticket, String invitation);
 
-    /** Exécuter une action d'un ticket (créer le locataire de l'abonnement) : administrateur de la plateforme seul. */
+    /** Executing a ticket action (creating the subscription's tenant): platform administrator only. */
     Mono<Void> requireOperator();
 
-    /** Émettre une invitation pour une adresse : administrateur de la plateforme seul ; 501 sans clé configurée. */
+    /** Issuing an invitation for an address: platform administrator only; 501 without a configured key. */
     Mono<SignupInvitation> invite(String email, Duration validity);
 }

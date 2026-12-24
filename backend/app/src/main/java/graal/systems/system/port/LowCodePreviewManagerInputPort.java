@@ -17,14 +17,14 @@ import reactor.core.publisher.Mono;
 
 import java.util.Map;
 
-/** L'aperçu par étape d'un DAG low-code (F2.4, lot L07). */
+/** The per-step preview of a low-code DAG (F2.4, lot L07). */
 public interface LowCodePreviewManagerInputPort {
 
-    /** Lance le run d'aperçu ; lire le job, puis {@code /run/create} sur le job ou le projet. */
+    /** Starts the preview run; read the job, then {@code /run/create} on the job or the project. */
     Mono<LowCodePreview> createPreview(Tenant tenant, String jobId, Mono<LowCodePreviewRequest> body);
 
     Mono<LowCodePreview> findPreview(Tenant tenant, String jobId, String previewId);
 
-    /** La fin du run d'aperçu (plateforme) : {@code artifact} est la ligne {@code GRAAL_PREVIEW}, ou {@code null}. */
+    /** The end of the preview run (platform): {@code artifact} is the {@code GRAAL_PREVIEW} line, or {@code null}. */
     Mono<Void> completePreview(Tenant tenant, JobRun run, String eventType, Map<String, Object> artifact);
 }

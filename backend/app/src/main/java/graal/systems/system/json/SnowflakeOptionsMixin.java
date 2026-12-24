@@ -14,7 +14,7 @@ package graal.systems.system.json;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
-/** ADR 0094 (2026-10-27) : ajouts NON_EMPTY — un entrepôt Snowflake qui ne les pose pas s'écrit comme avant. */
+/** ADR 0094 (2026-10-27): NON_EMPTY additions — a Snowflake warehouse that does not set them is written as before. */
 @JsonTypeName("snowflake")
 public abstract class SnowflakeOptionsMixin {
 

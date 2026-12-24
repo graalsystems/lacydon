@@ -20,7 +20,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Les règles d'alerte à heure fixe (lot L5, 2026-10-21) : retard, lenteur, échec. */
+/** The fixed-time alert rules (lot L5, 2026-10-21): lateness, slowness, failure. */
 class SlaRulesTest {
 
     private static final Instant NOW = Instant.parse("2026-10-21T12:00:00Z");
@@ -38,7 +38,7 @@ class SlaRulesTest {
     }
 
     @Test
-    @DisplayName("retard : dernier succès plus vieux que max_age ; pile à la limite, pas d'alerte")
+    @DisplayName("lateness: last success older than max_age; exactly at the limit, no alert")
     void late() {
         Sla s = sla(3600L, null, null);
         Window old = new Window(List.of(), NOW.minusSeconds(3601), false, null);
@@ -48,14 +48,14 @@ class SlaRulesTest {
     }
 
     @Test
-    @DisplayName("retard : sans aucun succès connu, pas d'alerte de retard (l'échec le dit)")
+    @DisplayName("lateness: without any known success, no lateness alert (the failure says it)")
     void neverSucceeded() {
         Map<String, String> active = SlaRules.evaluate(sla(60L, null, null), null, new Window(List.of(), null, true, null), NOW);
         assertThat(active).containsOnlyKeys(SlaRules.FAILED);
     }
 
     @Test
-    @DisplayName("lenteur : run actif plus long que p95 x facteur (au moins 5 succès)")
+    @DisplayName("slowness: active run longer than p95 x factor (at least 5 successes)")
     void slowFromP95() {
         Sla s = sla(null, 2.0, null);
         Window slow = new Window(ok(5, 100), NOW, false, NOW.minusSeconds(201));
@@ -65,7 +65,7 @@ class SlaRulesTest {
     }
 
     @Test
-    @DisplayName("lenteur : sous 5 succès le p95 n'est pas fiable ; le timeout (80 % par défaut) reste le seuil")
+    @DisplayName("slowness: under 5 successes the p95 is not reliable; the timeout (80% by default) remains the threshold")
     void slowFromTimeout() {
         Sla s = sla(null, null, null);
         Window few = new Window(ok(4, 10), NOW, false, NOW.minusSeconds(400));
@@ -76,7 +76,7 @@ class SlaRulesTest {
     }
 
     @Test
-    @DisplayName("échec : le dernier run terminé a échoué ; sans engagement, aucune règle")
+    @DisplayName("failure: the last finished run failed; without a commitment, no rule")
     void failedAndNoSla() {
         Window failed = new Window(List.of(), NOW, true, null);
         assertThat(SlaRules.evaluate(sla(null, null, null), null, failed, NOW)).containsOnlyKeys(SlaRules.FAILED);

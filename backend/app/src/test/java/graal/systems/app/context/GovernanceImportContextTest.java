@@ -23,14 +23,14 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les imports de gouvernance (ADR 0105, lot H9) dans le VRAI contexte : Ranger rend des propositions et n'écrit rien
- * (aucune affectation créée) ; Atlas crée les termes manquants en application et laisse ceux qui existent ; une
- * utilisatrice sans affectation est refusée (403) avant que le corps ne soit lu.
+ * Governance imports (ADR 0105, lot H9) in the REAL context: Ranger returns proposals and writes nothing
+ * (no assignment created); Atlas creates the missing terms when applying and leaves those that exist; a
+ * user without assignment is refused (403) before the body is read.
  */
 class GovernanceImportContextTest extends FullContextTest {
 
     static final String TENANT_A = FullContext.TENANT_A;
-    static final String PROJECT = "c7-projet-a";
+    static final String PROJECT = "c7-project-a";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final String prefix = "gi" + UUID.randomUUID().toString().substring(0, 8);
@@ -61,17 +61,17 @@ class GovernanceImportContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("Ranger : propositions (bucket, catalogue), masque non traduit, aucune affectation écrite ; sans droit : 403")
+    @DisplayName("Ranger: proposals (bucket, catalog), mask not translated, no assignment written; without the permission: 403")
     void ranger() {
         String export = """
                 {"policies":[
-                 {"name":"lecture-ventes","service":"cm_hive","serviceType":"hive","isEnabled":true,
+                 {"name":"read-ventes","service":"cm_hive","serviceType":"hive","isEnabled":true,
                   "resources":{"database":{"values":["ventes"]},"table":{"values":["*"]},"column":{"values":["*"]}},
                   "policyItems":[{"accesses":[{"type":"select","isAllowed":true}],"users":["%s"],"groups":["analystes"]}]},
-                 {"name":"brut","service":"cm_hdfs","serviceType":"hdfs",
+                 {"name":"raw","service":"cm_hdfs","serviceType":"hdfs",
                   "resources":{"path":{"values":["/data/raw"]}},
                   "policyItems":[{"accesses":[{"type":"read","isAllowed":true},{"type":"write","isAllowed":true}],"groups":["ingestion"]}]},
-                 {"name":"masque-iban","service":"cm_hive","serviceType":"hive","policyType":1,
+                 {"name":"mask-iban","service":"cm_hive","serviceType":"hive","policyType":1,
                   "dataMaskPolicyItems":[{"users":["x"]}]}]}""".formatted(this.prefix);
         String before = FullContext.queryString("select count(*)::text from s_iam.role_assignment where tenant_id = '" + TENANT_A + "'");
         EntityExchangeResult<String> r = post("/projects/" + PROJECT + "/imports/ranger", admin(), export);
@@ -81,21 +81,21 @@ class GovernanceImportContextTest extends FullContextTest {
         assertThat(report.get("proposals").size()).isEqualTo(3);
         assertThat(report.get("proposals").toString()).contains("0000-0000-0000-0049").contains("0000-0000-0000-0021")
                 .contains("\"resource\":\"/data/raw\"");
-        assertThat(report.get("untranslated").toString()).contains("masque");
+        assertThat(report.get("untranslated").toString()).contains("mask");
         assertThat(FullContext.queryString("select count(*)::text from s_iam.role_assignment where tenant_id = '" + TENANT_A + "'"))
                 .isEqualTo(before);
-        EntityExchangeResult<String> denied = post("/projects/" + PROJECT + "/imports/ranger", stranger(), "{pas du json");
+        EntityExchangeResult<String> denied = post("/projects/" + PROJECT + "/imports/ranger", stranger(), "{not json");
         assertThat(denied.getStatus().value()).as(denied.getResponseBody()).isIn(403, 404);
         assertThat(post("/projects/" + PROJECT + "/imports/ranger", admin(), "{\"policies\":3}").getStatus().value()).isEqualTo(400);
     }
 
     @Test
-    @DisplayName("Atlas : essai à blanc sans écriture, application 201 (termes créés), réimport 200 (termes gardés) ; sans droit : 403")
+    @DisplayName("Atlas: dry run without writing, application 201 (terms created), reimport 200 (terms kept); without the permission: 403")
     void atlas() {
         String terms = """
-                {"terms":[{"name":"%1$s-client","shortDescription":"Personne qui achète","synonyms":[{"displayText":"acheteur"}]},
-                          {"name":"%1$s-commande","longDescription":"Une commande passée"}],
-                 "classification_defs":[{"name":"PII","description":"Données personnelles"},{"name":"Finance"}],
+                {"terms":[{"name":"%1$s-client","shortDescription":"Person who buys","synonyms":[{"displayText":"buyer"}]},
+                          {"name":"%1$s-order","longDescription":"An order that was placed"}],
+                 "classification_defs":[{"name":"PII","description":"Personal data"},{"name":"Finance"}],
                  "dry_run":%2$s}""";
         EntityExchangeResult<String> dry = post("/imports/atlas", admin(), terms.formatted(this.prefix, "true"));
         assertThat(dry.getStatus().value()).as(dry.getResponseBody()).isEqualTo(200);
@@ -110,6 +110,6 @@ class GovernanceImportContextTest extends FullContextTest {
         EntityExchangeResult<String> again = post("/imports/atlas", admin(), terms.formatted(this.prefix, "false"));
         assertThat(again.getStatus().value()).as(again.getResponseBody()).isEqualTo(200);
         assertThat(again.getResponseBody()).contains("\"action\":\"exists\"");
-        assertThat(post("/imports/atlas", stranger(), "{pas du json").getStatus().value()).isEqualTo(403);
+        assertThat(post("/imports/atlas", stranger(), "{not json").getStatus().value()).isEqualTo(403);
     }
 }

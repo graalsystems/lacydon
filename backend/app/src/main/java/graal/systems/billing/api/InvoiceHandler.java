@@ -51,9 +51,9 @@ public class InvoiceHandler {
     private final ObjectMapper objectMapper;
 
     /**
-     * L'administrateur de la PLATEFORME (2026-10-03). Avant : tout jeton dont {@code iss} finit par
-     * {@code realms/admin} — une Application ou une identité de job du locataire {@code graal-admin}
-     * comprises, sans le rôle {@code platform-admin}. Garde : {@code PlatformAdministratorOnlyTest}.
+     * The PLATFORM administrator (2026-10-03). Before: any token whose {@code iss} ends with
+     * {@code realms/admin} — including an Application or a job identity of the {@code graal-admin}
+     * tenant, without the {@code platform-admin} role. Guard: {@code PlatformAdministratorOnlyTest}.
      */
     private Mono<Boolean> isAdmin() {
         return this.rbacService.isPlatformAdministrator();
@@ -93,11 +93,11 @@ public class InvoiceHandler {
     }
 
     /**
-     * {@code POST /invoices?month=YYYY-MM} : émet la facture d'un mois (L01, 2026-10-10 ; 501 avant).
-     * Sans {@code month}, le mois en cours. Un mois illisible : 400 {@code WRONG_TYPE_PARAMETER}.
+     * {@code POST /invoices?month=YYYY-MM}: issues the invoice of a month (L01, 2026-10-10; 501 before).
+     * Without {@code month}, the current month. An unreadable month: 400 {@code WRONG_TYPE_PARAMETER}.
      */
     public Mono<ServerResponse> create(ServerRequest request) {
-        // Le droit AVANT la lecture du paramètre (RightBeforeValidationTest) : un refus ne dit rien du mois.
+        // Permission BEFORE reading the parameter (RightBeforeValidationTest): a refusal says nothing of the month.
         return isAdmin()
                 .flatMap(isAdmin -> isAdmin ? this.tenantWebArgumentResolver.getTenant(request)
                         : Mono.error(StandardErrorCodes.UNAUTHORIZED.wrapAsException()))
@@ -144,7 +144,7 @@ public class InvoiceHandler {
 //                );
 //    }
 
-    /** {@code DELETE /invoices/{id}} : le droit d'abord (plateforme seule), puis l'existence, puis la règle « payée ». */
+    /** {@code DELETE /invoices/{id}}: permission first (platform only), then existence, then the "paid" rule. */
     public Mono<ServerResponse> deleteInvoiceById(ServerRequest request) {
         String invoiceId = request.pathVariable("invoice_id");
         return this.rbacService.isPlatformAdministrator()
@@ -185,8 +185,9 @@ public class InvoiceHandler {
     }
 
     /**
-     * {@code POST /invoices/{id}/credit-notes} ({@code cancelInvoice}, ADR 0038) : 201 avec l'AVOIR. Le droit
-     * avant tout (administrateur de la plateforme), puis 404 si la facture n'existe pas.
+     * {@code POST /invoices/{id}/credit-notes} ({@code cancelInvoice}, ADR 0038): 201 with the CREDIT NOTE.
+     * Permission
+     * before anything else (platform administrator), then 404 if the invoice does not exist.
      */
     public Mono<ServerResponse> cancelInvoice(ServerRequest request) {
         String invoiceId = request.pathVariable("invoice_id");

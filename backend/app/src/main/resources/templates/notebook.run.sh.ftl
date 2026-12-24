@@ -8,12 +8,12 @@
 -->
 #!/bin/bash
 <#include "debug.sh.ftl">
-<#-- Job NOTEBOOK (F3.4, ADR 0042 §4) : un .ipynb exécuté de bout en bout par nbclient, dans l'image
-     jupyter. Les valeurs de l'utilisateur (chemin, noyau, expérience, paramètres, notebook inline)
-     arrivent ENCODÉES (base64, calculé par l'ordonnanceur) ou entre apostrophes (`shq`) : aucune
-     n'est interprétée par bash ni par FreeMarker. Le notebook exécuté et sa version HTML sont la
-     sortie du run : artefacts d'un run MLflow du projet quand le suivi est branché (mlflow.env),
-     résumé dans `run.metadata.results` (ligne GRAAL_RUN_RESULTS) dans tous les cas. -->
+<#-- NOTEBOOK job (F3.4, ADR 0042 §4): an .ipynb executed end to end by nbclient, in the jupyter
+     image. The user values (path, kernel, experiment, parameters, inline notebook)
+     arrive ENCODED (base64, computed by the scheduler) or between single quotes (`shq`): none
+     is interpreted by bash or by FreeMarker. The executed notebook and its HTML version are the
+     output of the run: artifacts of an MLflow run of the project when tracking is wired (mlflow.env),
+     summary in `run.metadata.results` (GRAAL_RUN_RESULTS line) in all cases. -->
 set -o pipefail
 export HOME="${r"${HOME:-/tmp/graal-home}"}"
 [ -w "$HOME" ] || export HOME=/tmp/graal-home
@@ -37,7 +37,7 @@ export GRAAL_NB_CELL_TIMEOUT=${notebookCellTimeout?c}
 export GRAAL_NB_EXPERIMENT=${shq(notebookExperiment)}
 export GRAAL_NB_RUN_ID=${shq(run.id)}
 export GRAAL_NB_JOB_ID=${shq(job.id)}
-echo "Notebook : $GRAAL_NB_NAME (noyau $GRAAL_NB_KERNEL, $GRAAL_NB_CELL_TIMEOUT s par cellule)"
+echo "Notebook: $GRAAL_NB_NAME (kernel $GRAAL_NB_KERNEL, $GRAAL_NB_CELL_TIMEOUT s per cell)"
 python3 - <<'PY'
 import base64, json, os, pathlib, sys, traceback
 
@@ -53,9 +53,9 @@ results = {"type": "notebook", "notebook": name}
 
 nb = nbformat.read(source, as_version=4)
 if params:
-    # Comme papermill : une cellule « injected-parameters » juste après celle taguée « parameters »
-    # (en tête s'il n'y en a pas). repr() : des littéraux Python, jamais du code concaténé.
-    lines = ["# Paramètres injectés par graal (job notebook)"] + ["%s = %r" % (k, v) for k, v in params.items()]
+    # Like papermill: an "injected-parameters" cell right after the one tagged "parameters"
+    # (at the top if there is none). repr(): Python literals, never concatenated code.
+    lines = ["# Parameters injected by graal (notebook job)"] + ["%s = %r" % (k, v) for k, v in params.items()]
     cell = nbformat.v4.new_code_cell("\n".join(lines))
     cell.metadata["tags"] = ["injected-parameters"]
     index = next((i + 1 for i, c in enumerate(nb.cells) if "parameters" in c.get("metadata", {}).get("tags", [])), 0)
@@ -70,7 +70,7 @@ try:
     client.execute()
 except CellExecutionError as e:
     error = str(e)[-4000:]
-except Exception:  # noyau introuvable, délai dépassé…
+except Exception:  # kernel not found, timeout exceeded…
     error = traceback.format_exc()[-4000:]
 
 code_cells = [c for c in nb.cells if c.cell_type == "code"]
@@ -95,7 +95,7 @@ try:
     body, _ = HTMLExporter().from_notebook_node(nb)
     html.write_text(body, encoding="utf-8")
 except Exception as e:
-    print("HTML non produit :", e, flush=True)
+    print("HTML non product :", e, flush=True)
     html = None
 results["outputs"] = [executed.name] + ([html.name] if html else [])
 
@@ -119,7 +119,7 @@ if os.environ.get("MLFLOW_TRACKING_URI"):
     except Exception as e:
         results["mlflow_error"] = str(e)[-500:]
 else:
-    results["mlflow"] = "absent : sorties non conservées hors du résumé"
+    results["mlflow"] = "absent: outputs not kept beyond the summary"
 
 print("GRAAL_RUN_RESULTS " + json.dumps(results, ensure_ascii=False), flush=True)
 if error:

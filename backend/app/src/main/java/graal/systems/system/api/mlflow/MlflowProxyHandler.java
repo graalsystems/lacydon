@@ -58,41 +58,41 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Le proxy MLflow de graal-api : {@code /mlflow/<locataire>/<projet>/**} vers le serveur MLflow
- * OSS interne (decision D3, revue du 2026-09-28 R2.7).
+ * graal-api's MLflow proxy: {@code /mlflow/<tenant>/<project>/**} to the internal OSS MLflow
+ * server (decision D3, review of 2026-09-28 R2.7).
  *
- * <h2>Le contrat</h2>
+ * <h2>The contract</h2>
  * <ul>
- *   <li><strong>Authentification</strong> : le jeton graal (USER ou CLIENT), valide par l'unique
- *       chaine de securite ({@code GraalSecurityConfig}) sous le realm du locataire du chemin
- *       ({@link MlflowTenantHeaderFilter}). Le client s'y branche par
- *       {@code MLFLOW_TRACKING_URI=https://app.<domaine>/mlflow/<locataire>/<projet>} et
- *       {@code MLFLOW_TRACKING_TOKEN=<jeton>}. Le jeton n'est JAMAIS relaye a MLflow.</li>
- *   <li><strong>Droit sur le projet</strong> : {@code /project/read} (lecture du projet) puis le
- *       droit {@code /experiment/...} de l'operation ({@link MlflowOperation}) sur le projet.
- *       Sinon : 403 {@code PERMISSION_DENIED}.</li>
- *   <li><strong>Appartenance</strong> : une experience MLflow appartient a UN projet graal, par
- *       deux tags imposes a la creation et proteges ensuite ({@value #TAG_TENANT},
- *       {@value #TAG_PROJECT}). Chaque operation qui designe une experience, un run, un modele
- *       journalise ou un chemin d'artefact remonte a son experience et verifie ses tags ; la
- *       recherche est restreinte par filtre ET par tri de la reponse. Une ressource d'un autre
- *       projet repond 404 {@code RESOURCE_DOES_NOT_EXIST}, comme si elle n'existait pas.</li>
- *   <li><strong>Noms</strong> : MLflow impose l'unicite des noms d'experience sur TOUT le
- *       serveur, partage par tous les locataires. Le proxy prefixe donc le nom par
- *       {@code <locataire>/<projet>/} a l'aller et le retire au retour : deux projets peuvent
- *       avoir chacun leur experience « demo », et un nom ne revele rien d'un autre projet.</li>
- *   <li><strong>Registre de modeles</strong> (depuis le 2026-10-03) : le nom d'un modele enregistre
- *       est prefixe par {@code <locataire>.<projet>.} (MLflow refuse « / » et « : » dans ce nom),
- *       retire au retour ; la recherche est filtree ; une version ne se cree que depuis une source DU
- *       projet ({@code runs:/}, {@code mlflow-artifacts:/<experience>/}, {@code models:/<modele
- *       journalise>}). Droits : ceux des experiences ({@code /experiment/*}).</li>
- *   <li><strong>Liste blanche</strong> : ce que {@link MlflowOperation} ne connait pas (traces,
- *       passerelle…) repond 501 {@code feature_disabled}. Serveur non configure
- *       ({@code graal.mlflow.url} vide) : 501 {@code feature_disabled: mlflow}.</li>
+ *   <li><strong>Authentication</strong>: the graal token (USER or CLIENT), validated by the single
+ *       security chain ({@code GraalSecurityConfig}) under the realm of the tenant of the path
+ *       ({@link MlflowTenantHeaderFilter}). The client plugs into it with
+ *       {@code MLFLOW_TRACKING_URI=https://app.<domain>/mlflow/<tenant>/<project>} and
+ *       {@code MLFLOW_TRACKING_TOKEN=<token>}. The token is NEVER relayed to MLflow.</li>
+ *   <li><strong>Permission on the project</strong>: {@code /project/read} (reading the project) then the
+ *       {@code /experiment/...} permission of the operation ({@link MlflowOperation}) on the project.
+ *       Otherwise: 403 {@code PERMISSION_DENIED}.</li>
+ *   <li><strong>Membership</strong>: an MLflow experiment belongs to ONE graal project, through
+ *       two tags imposed at creation and protected afterwards ({@value #TAG_TENANT},
+ *       {@value #TAG_PROJECT}). Each operation that designates an experiment, a run, a logged
+ *       model or an artifact path walks up to its experiment and checks its tags; search
+ *       is restricted by filter AND by sorting of the response. A resource of another
+ *       project answers 404 {@code RESOURCE_DOES_NOT_EXIST}, as if it did not exist.</li>
+ *   <li><strong>Names</strong>: MLflow imposes uniqueness of experiment names across the WHOLE
+ *       server, shared by all tenants. The proxy therefore prefixes the name with
+ *       {@code <tenant>/<project>/} on the way in and removes it on the way back: two projects can
+ *       each have their own "demo" experiment, and a name reveals nothing about another project.</li>
+ *   <li><strong>Model registry</strong> (since 2026-10-03): the name of a registered model
+ *       is prefixed with {@code <tenant>.<project>.} (MLflow refuses "/" and ":" in this name),
+ *       removed on the way back; search is filtered; a version is only created from a source OF the
+ *       project ({@code runs:/}, {@code mlflow-artifacts:/<experiment>/}, {@code models:/<logged
+ *       model>}). Permissions: those of experiments ({@code /experiment/*}).</li>
+ *   <li><strong>Allowlist</strong>: what {@link MlflowOperation} does not know (traces,
+ *       gateway…) answers 501 {@code feature_disabled}. Server not configured
+ *       ({@code graal.mlflow.url} empty): 501 {@code feature_disabled: mlflow}.</li>
  * </ul>
  *
- * <p>Les tags d'appartenance ne changent jamais une fois poses (le proxy refuse de les ecrire) :
- * l'appartenance d'une experience, d'un run et d'un modele est donc mise en cache.</p>
+ * <p>Membership tags never change once set (the proxy refuses to write them):
+ * the membership of an experiment, a run and a model is therefore cached.</p>
  */
 @Slf4j
 public class MlflowProxyHandler {
@@ -101,7 +101,7 @@ public class MlflowProxyHandler {
     static final String TAG_TENANT = "graal.tenant";
     static final String RESERVED_TAG_PREFIX = "graal.";
 
-    /** Plafond d'un corps JSON inspecte (requete ou reponse). Les artefacts, eux, sont relayes en flux. */
+    /** Cap on an inspected JSON body (request or response). Artifacts are relayed as a stream. */
     static final int MAX_JSON_BYTES = 16 * 1024 * 1024;
 
     private static final Set<String> REQUEST_HEADERS = Set.of(
@@ -110,7 +110,7 @@ public class MlflowProxyHandler {
             HttpHeaders.CONTENT_TYPE, HttpHeaders.CONTENT_DISPOSITION, HttpHeaders.CACHE_CONTROL,
             HttpHeaders.ETAG, HttpHeaders.LAST_MODIFIED);
 
-    /** {@code name = '…'}, {@code attributes.name LIKE "…"} — pas {@code tags.name}. */
+    /** {@code name = '…'}, {@code attributes.name LIKE "…"} — not {@code tags.name}. */
     private static final Pattern NAME_COMPARISON = Pattern.compile(
             "(?i)(?<![\\w.`])((?:attributes?\\.)?name\\s*(?:=|!=|LIKE|ILIKE)\\s*)(['\"])(.*?)\\2");
 
@@ -119,28 +119,31 @@ public class MlflowProxyHandler {
     private final TenantManagerInputPort tenants;
     private final ProjectManagerInputPort projects;
     private final RbacService rbac;
-    /** Les jetons de run (ADR 0042 §2) ; {@code null} : {@code POST .../run-token} répond 501. */
+    /** Run tokens (ADR 0042 §2); {@code null}: {@code POST .../run-token} answers 501. */
     private RunTokenIssuer runTokens;
     private final JsonMapper json = JsonMapper.builder().build();
 
-    /** Tags d'un run MLflow créé par un run graal (jeton de run) : le lien run d'expérience ↔ run de job. */
+    /** Tags of an MLflow run created by a graal run (run token): the link experiment run ↔ job run. */
     static final String TAG_JOB = "graal.job_id";
     static final String TAG_JOB_RUN = "graal.job_run_id";
-    /** {@code POST /mlflow/<locataire>/<projet>/run-token} : HORS de l'API de MLflow, appelé par l'init-container d'un run. */
+    /**
+     * {@code POST /mlflow/<tenant>/<project>/run-token}: OUTSIDE MLflow's API, called by the init container of a
+     * run.
+     */
     static final String RUN_TOKEN = "/run-token";
 
     private final Cache<String, Owner> experimentOwners = cache();
     private final Cache<String, String> runExperiments = cache();
     private final Cache<String, String> modelExperiments = cache();
 
-    /** Le proprietaire d'une experience, lu dans ses tags ; {@code null} partout = experience hors graal. */
+    /** The owner of an experiment, read from its tags; {@code null} everywhere = experiment outside graal. */
     record Owner(String tenant, String project) {
         boolean owns(Target target) {
             return target.tenant().getId().equals(this.tenant) && target.project().getId().equals(this.project);
         }
     }
 
-    /** Le projet vise par l'URL, une fois le droit verifie. */
+    /** The project targeted by the URL, once the permission is checked. */
     record Target(Tenant tenant, Project project) {
         String prefix() {
             return this.tenant.getId() + "/" + this.project.getId() + "/";
@@ -177,7 +180,7 @@ public class MlflowProxyHandler {
                 .onErrorResume(MlflowRefusal.class, MlflowRefusal::toResponse);
     }
 
-    // --- le projet et le droit ---------------------------------------------------------------
+    // --- the project and the permission ---------------------------------------------------------------
 
     Mono<Target> target(String tenantId, String projectId, String permission) {
         MlflowRefusal unknown = MlflowRefusal.notFound("Project '%s' does not exist.".formatted(projectId));
@@ -194,7 +197,7 @@ public class MlflowProxyHandler {
                                         : Mono.error(MlflowRefusal.denied("%s on project %s is required.".formatted(permission, projectId))))));
     }
 
-    // --- les operations ------------------------------------------------------------------------
+    // --- the operations ------------------------------------------------------------------------
 
     private Mono<ServerResponse> dispatch(ServerRequest request, Target target, MlflowOperation op) {
         return switch (op.kind()) {
@@ -222,7 +225,7 @@ public class MlflowProxyHandler {
             });
             case RUN_CREATE -> jsonBody(request).flatMap(body -> ensureExperiment(target, text(body, "experiment_id"))
                     .then(runTags(body))
-                    // defer : relayJson sérialise le corps à l'assemblage, AVANT que runTags ne l'ait réécrit.
+                    // defer: relayJson serializes the body at assembly, BEFORE runTags has rewritten it.
                     .then(Mono.defer(() -> relayJson(request, rawQuery(request), body, response -> {
                         JsonNode info = response.path("run").path("info");
                         remember(this.runExperiments, text(info, "run_id"), text(info, "experiment_id"));
@@ -256,12 +259,12 @@ public class MlflowProxyHandler {
         };
     }
 
-    // --- les runs d'un job (ADR 0042 §2) ---------------------------------------------------------
+    // --- the runs of a job (ADR 0042 §2) ---------------------------------------------------------
 
     /**
-     * {@code runs/create} : les tags {@code graal.*} de l'appelant sont écartés ; un run graal (jeton de
-     * run) y reçoit ceux de son job et de son run — le lien que l'API rend dans {@code job_id} et
-     * {@code job_run_id} d'un run d'expérience, et que nul ne peut forger.
+     * {@code runs/create}: the caller's {@code graal.*} tags are discarded; a graal run (run
+     * token) receives there those of its job and its run — the link that the API returns in {@code job_id} and
+     * {@code job_run_id} of an experiment run, and that nobody can forge.
      */
     private Mono<Void> runTags(ObjectNode body) {
         ArrayNode kept = this.json.createArrayNode();
@@ -286,7 +289,7 @@ public class MlflowProxyHandler {
                 .then(Mono.fromRunnable(() -> body.set("tags", kept)));
     }
 
-    /** {@code set-tag}, {@code delete-tag}, {@code log-batch} : un tag {@code graal.*} d'un run ne s'écrit pas. */
+    /** {@code set-tag}, {@code delete-tag}, {@code log-batch}: a {@code graal.*} tag of a run cannot be written. */
     private Mono<Void> reservedRunTags(ObjectNode body) {
         String key = text(body, "key");
         boolean reserved = key != null && key.startsWith(RESERVED_TAG_PREFIX);
@@ -303,10 +306,10 @@ public class MlflowProxyHandler {
     }
 
     /**
-     * {@code POST /mlflow/<locataire>/<projet>/run-token} {@code {"job_id","run_id"}} : le jeton de run du
-     * run (ADR 0042 §2), que l'init-container {@code pull-secrets-and-files} dépose dans
-     * {@code /workspace/secrets/mlflow.env}. L'appelant est l'identité du job (jeton Keycloak), avec le
-     * droit de LECTURE des expériences du projet ; le job est de ce projet ; le run tourne.
+     * {@code POST /mlflow/<tenant>/<project>/run-token} {@code {"job_id","run_id"}}: the run token of the
+     * run (ADR 0042 §2), which the {@code pull-secrets-and-files} init container puts into
+     * {@code /workspace/secrets/mlflow.env}. The caller is the job identity (Keycloak token), with the
+     * READ permission on the project's experiments; the job belongs to this project; the run is running.
      */
     private Mono<ServerResponse> runToken(ServerRequest request) {
         if (this.runTokens == null) {
@@ -327,14 +330,14 @@ public class MlflowProxyHandler {
                 .onErrorResume(MlflowRefusal.class, MlflowRefusal::toResponse);
     }
 
-    // --- le registre de modeles (2026-10-03) -----------------------------------------------------
+    // --- the model registry (2026-10-03) -----------------------------------------------------
     //
-    // MLflow refuse « / » et « : » dans le nom d'un modele enregistre : le prefixe d'un projet est
-    // donc <locataire>.<projet>. (ni l'un ni l'autre ne porte de point). Le nom est TOUJOURS prefixe a
-    // l'aller par le projet du chemin, et retire au retour : une operation par nom ne peut viser que
-    // les modeles de CE projet. La recherche est restreinte par filtre et par tri de la reponse. Une
-    // version ne se cree que depuis une source du projet (run, artefact, modele journalise) : sinon le
-    // registre servirait a publier, sous un nom du projet, les poids d'un autre projet.
+    // MLflow refuses "/" and ":" in the name of a registered model: the prefix of a project is
+    // therefore <tenant>.<project>. (neither contains a dot). The name is ALWAYS prefixed on the
+    // way in with the project of the path, and removed on the way back: an operation by name can only target
+    // the models of THIS project. Search is restricted by filter and by sorting of the response. A
+    // version is only created from a source of the project (run, artifact, logged model): otherwise the
+    // registry would be used to publish, under a name of the project, the weights of another project.
 
     static String registryPrefix(Target target) {
         return target.tenant().getId() + "." + target.project().getId() + ".";
@@ -423,7 +426,7 @@ public class MlflowProxyHandler {
         return checks.then(relayJson(request, rawQuery(request), body, response -> stripRegistryNames(target, response)));
     }
 
-    /** La source d'une version : un run, un artefact servi ou un modele journalise DU projet ; rien d'autre. */
+    /** The source of a version: a run, a served artifact or a logged model OF the project; nothing else. */
     Mono<Void> ensureSource(Target target, String source) {
         if (source.startsWith("runs:/")) {
             String rest = source.substring("runs:/".length());
@@ -450,8 +453,8 @@ public class MlflowProxyHandler {
         String prefixed = filter == null || filter.isBlank() ? null : NAME_COMPARISON.matcher(filter).replaceAll(m -> Matcher.quoteReplacement(
                 m.group(1) + m.group(2) + registryPrefix(target) + m.group(3) + m.group(2)));
         if ("registered_models".equals(field)) {
-            // `name LIKE` est compris par la recherche des modeles enregistres : le filtre economise
-            // le transfert ; la reponse est de toute facon triee (c'est elle qui fait la securite).
+            // `name LIKE` is understood by the registered model search: the filter saves
+            // the transfer; the response is sorted anyway (it is what provides the security).
             String scope = "name LIKE '" + quote(registryPrefix(target)) + "%'";
             prefixed = prefixed == null ? scope : prefixed + " AND " + scope;
         }
@@ -474,7 +477,7 @@ public class MlflowProxyHandler {
         });
     }
 
-    /** Retire le prefixe du projet de tout champ {@code name} de la reponse (modele, versions, dernieres versions). */
+    /** Removes the project prefix from every {@code name} field of the response (model, versions, latest versions). */
     JsonNode stripRegistryNames(Target target, JsonNode node) {
         String prefix = registryPrefix(target);
         if (node instanceof ObjectNode object) {
@@ -496,8 +499,8 @@ public class MlflowProxyHandler {
         }
         String location = text(body, "artifact_location");
         if (location != null && !location.isBlank()) {
-            // L'emplacement des artefacts DECIDE de l'appartenance d'un chemin d'artefact (son
-            // premier segment est l'experience) : il est fixe par le serveur, jamais par l'appelant.
+            // The artifact location DECIDES what an artifact path belongs to (its
+            // first segment is the experiment): it is set by the server, never by the caller.
             return Mono.error(MlflowRefusal.invalid("artifact_location is set by graal: artifacts are served by the tracking server."));
         }
         body.remove("artifact_location");
@@ -569,7 +572,7 @@ public class MlflowProxyHandler {
         });
     }
 
-    // --- l'appartenance ------------------------------------------------------------------------
+    // --- l'membership ------------------------------------------------------------------------
 
     Mono<Void> ensureExperiment(Target target, String experimentId) {
         if (experimentId == null || experimentId.isBlank()) {
@@ -633,10 +636,10 @@ public class MlflowProxyHandler {
     }
 
     /**
-     * Un chemin d'artefact servi : {@code <experience>/<run>/artifacts/...} ou
-     * {@code <experience>/models/<modele>/artifacts/...}. Son PREMIER segment est l'experience,
-     * parce que les experiences creees par le proxy n'ont que l'emplacement par defaut du
-     * serveur ({@code mlflow-artifacts:/<experience>}).
+     * A served artifact path: {@code <experiment>/<run>/artifacts/...} or
+     * {@code <experiment>/models/<model>/artifacts/...}. Its FIRST segment is the experiment,
+     * because the experiments created by the proxy only have the server's default
+     * location ({@code mlflow-artifacts:/<experiment>}).
      */
     Mono<Void> ensureArtifactPath(Target target, String path) {
         if (path == null || path.isBlank() || path.startsWith("/") || path.contains("\\")) {
@@ -695,10 +698,10 @@ public class MlflowProxyHandler {
     }
 
     /**
-     * Le filtre de recherche d'experiences, restreint au projet. Le filtre de MLflow ne connait que
-     * la conjonction ({@code AND}) : la restriction s'ajoute en fin, et les comparaisons sur le
-     * nom recoivent le prefixe du projet. La reponse est de toute facon triee
-     * ({@code searchExperiments}) : le filtre economise le transfert, il ne fait pas la securite.
+     * The experiment search filter, restricted to the project. MLflow's filter only knows
+     * conjunction ({@code AND}): the restriction is appended at the end, and comparisons on the
+     * name receive the project prefix. The response is sorted anyway
+     * ({@code searchExperiments}): the filter saves the transfer, it is not what provides security.
      */
     static String scopedFilter(String filter, Target target) {
         String scope = "tags.`%s` = '%s' AND tags.`%s` = '%s'".formatted(
@@ -716,9 +719,9 @@ public class MlflowProxyHandler {
         return value.replace("'", "''");
     }
 
-    // --- le relais -------------------------------------------------------------------------------
+    // --- the relay -------------------------------------------------------------------------------
 
-    /** Relaie en FLUX, requete et reponse : artefacts, historiques de metriques, lectures. */
+    /** Relays as a STREAM, request and response: artifacts, metric histories, reads. */
     private Mono<ServerResponse> relayStream(ServerRequest request) {
         WebClient.RequestBodySpec spec = this.client.method(request.method())
                 .uri(upstream(request, rawQuery(request)))
@@ -736,8 +739,8 @@ public class MlflowProxyHandler {
     }
 
     /**
-     * Relaie un corps JSON (eventuellement reecrit) et, si {@code rewrite} n'est pas nul, relit la
-     * reponse pour la reecrire — seulement quand elle est un succes.
+     * Relays a JSON body (possibly rewritten) and, if {@code rewrite} is not null, reads the
+     * response back to rewrite it — only when it is a success.
      */
     private Mono<ServerResponse> relayJson(ServerRequest request, String rawQuery, ObjectNode body, UnaryOperator<JsonNode> rewrite) {
         WebClient.RequestBodySpec spec = this.client.method(request.method())
@@ -769,7 +772,7 @@ public class MlflowProxyHandler {
                 .bodyValue(out);
     }
 
-    /** Lecture interne (appartenance) : 4xx de MLflow = la ressource n'existe pas. */
+    /** Internal read (membership): a 4xx from MLflow = the resource does not exist. */
     private Mono<JsonNode> fetch(String pathAndQuery, MlflowRefusal missing) {
         return this.client.get()
                 .uri(URI.create(this.baseUrl + pathAndQuery))
@@ -788,7 +791,7 @@ public class MlflowProxyHandler {
     }
 
     private MlflowRefusal unreachable(Throwable e) {
-        log.warn("Serveur MLflow injoignable ({}) : {}", this.baseUrl, e.toString());
+        log.warn("MLflow server unreachable ({}): {}", this.baseUrl, e.toString());
         return MlflowRefusal.unavailable("The tracking server is unreachable.");
     }
 
@@ -827,7 +830,7 @@ public class MlflowProxyHandler {
                 .onErrorMap(DataBufferLimitException.class, e -> MlflowRefusal.invalid("Request body larger than %d bytes.".formatted(MAX_JSON_BYTES)));
     }
 
-    /** L'URI amont : la base + le chemin BRUT apres {@code /mlflow/<locataire>/<projet>} (encodage preserve). */
+    /** The upstream URI: the base + the RAW path after {@code /mlflow/<tenant>/<project>} (encoding preserved). */
     private URI upstream(ServerRequest request, String rawQuery) {
         String rawPath = request.uri().getRawPath();
         int slash = 0;
@@ -867,7 +870,7 @@ public class MlflowProxyHandler {
         return headers.getContentLength() > 0 || headers.containsHeader(HttpHeaders.TRANSFER_ENCODING);
     }
 
-    /** Ni {@code Authorization}, ni cookie, ni {@code X-Tenant} : MLflow ne voit jamais le jeton graal. */
+    /** No {@code Authorization}, no cookie, no {@code X-Tenant}: MLflow never sees the graal token. */
     private static void copyRequestHeaders(ServerRequest request, HttpHeaders target, boolean streaming) {
         HttpHeaders source = request.headers().asHttpHeaders();
         for (String name : REQUEST_HEADERS) {

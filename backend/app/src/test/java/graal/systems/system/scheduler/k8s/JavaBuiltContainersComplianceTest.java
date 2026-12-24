@@ -25,36 +25,36 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les conteneurs que l'ordonnanceur construit <strong>en Java</strong>, pas en FreeMarker.
+ * The containers the scheduler builds <strong>in Java</strong>, not in FreeMarker.
  *
- * <h2>Le trou que ce test ferme</h2>
- * <p>{@code TemplateComplianceTest} rend les gabarits et verifie le {@code securityContext} de
- * chaque conteneur. Il ne voit donc <strong>que les gabarits</strong>. Cinq conteneurs sont
- * construits directement avec un {@code ContainerBuilder} de fabric8 —
- * {@code prepare-s3} (init-container), {@code flink-main-container} (deux fois),
- * {@code spark-driver}, {@code spark-executor} — et <strong>aucun ne portait de
- * {@code securityContext}</strong>. Ils echappaient a la fois a l'admission (jusqu'a l'execution)
- * et au test.</p>
+ * <h2>The hole this test closes</h2>
+ * <p>{@code TemplateComplianceTest} renders the templates and checks each container's
+ * {@code securityContext}. So it sees <strong>only the templates</strong>. Five containers are
+ * built directly with a fabric8 {@code ContainerBuilder} —
+ * {@code prepare-s3} (init container), {@code flink-main-container} (twice),
+ * {@code spark-driver}, {@code spark-executor} — and <strong>none carried a
+ * {@code securityContext}</strong>. They escaped both admission (until run time)
+ * and the test.</p>
  *
- * <p>Mesure du 2026-09-26 sur k3d, en lancant le job de demonstration (son code vient de S3, donc
- * l'init-container {@code prepare-s3} existe) :</p>
+ * <p>Measurement of 2026-09-26 on k3d, launching the demo job (its code comes from S3, so
+ * the {@code prepare-s3} init container exists):</p>
  * <pre>
  *   Warning FailedCreate  pods "…-job-bc629" is forbidden: violates PodSecurity
  *   "restricted:latest": allowPrivilegeEscalation != false (container "prepare-s3" must set
  *   securityContext.allowPrivilegeEscalation=false), unrestricted capabilities
  * </pre>
- * <p>Le Job restait {@code Running} <strong>sans aucun pod</strong>, pour toujours, et l'API
- * n'avait rien a dire. C'etait l'acte 4 de la demonstration.</p>
+ * <p>The Job stayed {@code Running} <strong>without any pod</strong>, forever, and the API
+ * had nothing to say. It was act 4 of the demo.</p>
  *
- * <p>Depuis le 2026-09-29 (D1), {@code spark-driver} et {@code spark-executor} ne sont plus construits :
- * Spark tourne en mode local, dans le conteneur principal de {@code job.yaml.ftl}, que
- * {@code TemplateComplianceTest} verifie. Depuis le 2026-10-06 (ADR 0044), les deux
- * {@code flink-main-container} non plus : Flink tourne en mode local, de la même façon.</p>
+ * <p>Since 2026-09-29 (D1), {@code spark-driver} and {@code spark-executor} are no longer built:
+ * Spark runs in local mode, in the main container of {@code job.yaml.ftl}, which
+ * {@code TemplateComplianceTest} checks. Since 2026-10-06 (ADR 0044), neither are the two
+ * {@code flink-main-container}: Flink runs in local mode, the same way.</p>
  */
 class JavaBuiltContainersComplianceTest {
 
-    /** Les conteneurs construits en Java dans l'ordonnanceur — la liste est verifiee, pas supposee. */
-    private static final List<String> ATTENDUS = List.of(
+    /** The containers built in Java in the scheduler — the list is verified, not assumed. */
+    private static final List<String> EXPECTED = List.of(
             "prepare-s3");
 
     private static final Path SOURCE = Path.of(System.getProperty("rootroot.basedir", ".."),
@@ -62,7 +62,7 @@ class JavaBuiltContainersComplianceTest {
                     + "KubernetesJobSchedulerAdapter.java");
 
     @Test
-    @DisplayName("le securityContext Java est celui que PSA restricted exige")
+    @DisplayName("the Java securityContext is the one PSA restricted requires")
     void theSecurityContextIsRestricted() {
         SecurityContext security = KubernetesJobSchedulerAdapter.restrictedContainerSecurityContext();
 
@@ -73,31 +73,31 @@ class JavaBuiltContainersComplianceTest {
     }
 
     @Test
-    @DisplayName("CHAQUE ContainerBuilder du Java pose le securityContext, init-containers compris")
+    @DisplayName("EVERY ContainerBuilder in the Java code sets the securityContext, init-containers included")
     void everyJavaBuiltContainerCarriesIt() throws IOException {
         String source = Files.readString(SOURCE, StandardCharsets.UTF_8);
 
-        // On lit la SOURCE et non un objet rendu : construire un vrai Job Spark ou Flink demande un
-        // client Kubernetes, un catalogue de types d'instance et un locataire complet. Ce que ce
-        // test doit garantir tient en une phrase — aucun `ContainerBuilder` sans securityContext —
-        // et c'est exactement ce que la source dit.
-        Pattern conteneur = Pattern.compile(
+        // We read the SOURCE and not a rendered object: building a real Spark or Flink Job requires a
+        // Kubernetes client, an instance type catalog and a complete tenant. What this
+        // test must guarantee fits in one sentence — no `ContainerBuilder` without securityContext —
+        // and that is exactly what the source says.
+        Pattern container = Pattern.compile(
                 "new ContainerBuilder\\(\\)\\s*\\.withName\\(\"([^\"]+)\"\\)\\s*(\\.\\w+)");
-        Matcher matcher = conteneur.matcher(source);
+        Matcher matcher = container.matcher(source);
 
-        List<String> trouves = new ArrayList<>();
-        List<String> sans = new ArrayList<>();
+        List<String> found = new ArrayList<>();
+        List<String> without = new ArrayList<>();
         while (matcher.find()) {
-            trouves.add(matcher.group(1));
+            found.add(matcher.group(1));
             if (!".withSecurityContext".equals(matcher.group(2))) {
-                sans.add(matcher.group(1) + " (suivi de " + matcher.group(2) + ")");
+                without.add(matcher.group(1) + " (followed by " + matcher.group(2) + ")");
             }
         }
 
-        assertThat(trouves).as("conteneurs construits en Java").containsExactlyInAnyOrderElementsOf(
+        assertThat(found).as("containers built in Java").containsExactlyInAnyOrderElementsOf(
                 List.of("prepare-s3"));
-        assertThat(sans).as("conteneurs Java sans securityContext — PSA restricted refusera le pod")
+        assertThat(without).as("Java containers without a securityContext — PSA restricted will refuse the pod")
                 .isEmpty();
-        assertThat(ATTENDUS).allSatisfy(nom -> assertThat(trouves).contains(nom));
+        assertThat(EXPECTED).allSatisfy(displayName -> assertThat(found).contains(displayName));
     }
 }

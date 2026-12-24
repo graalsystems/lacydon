@@ -23,13 +23,13 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Aucune vérification TLS coupée dans le code de production. Jusqu'au 2026-10-05, six clients
- * faisaient confiance à n'importe quel certificat, hérités du legacy et signalés par des TODO :
- * l'admin Keycloak ({@code disableTrustManager()} ×3), les deux clients S3
- * ({@code TRUST_ALL_CERTIFICATES = TRUE}) et le {@code RestTemplate} du Vault (stratégie « tout
- * accepter » + {@code NoopHostnameVerifier}). Un certificat privé se déclare par le truststore de
- * la JVM ; couper la vérification ouvre l'interception des identifiants d'administration. Lit la
- * source, comme {@code NoDiscardedErrorTest} : rien à l'exécution ne signale une vérification absente.
+ * No TLS verification turned off in production code. Until 2026-10-05, six clients
+ * trusted any certificate, inherited from the legacy code and flagged by TODOs:
+ * the Keycloak admin ({@code disableTrustManager()} ×3), both S3 clients
+ * ({@code TRUST_ALL_CERTIFICATES = TRUE}) and the Vault {@code RestTemplate} ("accept
+ * everything" strategy + {@code NoopHostnameVerifier}). A private certificate is declared through the
+ * JVM truststore; turning verification off opens the way to interception of administration credentials.
+ * Reads the source, like {@code NoDiscardedErrorTest}: nothing at runtime signals a missing verification.
  */
 class NoInsecureTlsTest {
 
@@ -42,7 +42,7 @@ class NoInsecureTlsTest {
             "-> true;");
 
     @Test
-    @DisplayName("aucune vérification TLS coupée (trust-all, hostname verifier neutre) dans src/main")
+    @DisplayName("no TLS verification turned off (trust-all, neutral hostname verifier) in src/main")
     void noTlsVerificationIsDisabled() throws IOException {
         List<String> found = new ArrayList<>();
         int read = 0;
@@ -55,20 +55,20 @@ class NoInsecureTlsTest {
                     if (line.startsWith("//") || line.startsWith("*") || line.startsWith("/*")) {
                         continue;
                     }
-                    for (String motif : FORBIDDEN) {
-                        // `-> true;` n'est interdit que dans une stratégie de confiance (TrustStrategy) ;
-                        // ailleurs, un prédicat constant est légitime.
-                        if (motif.equals("-> true;") && !line.contains("Trust")) {
+                    for (String pattern : FORBIDDEN) {
+                        // `-> true;` is only forbidden in a trust strategy (TrustStrategy);
+                        // elsewhere, a constant predicate is legitimate.
+                        if (pattern.equals("-> true;") && !line.contains("Trust")) {
                             continue;
                         }
-                        if (line.contains(motif)) {
+                        if (line.contains(pattern)) {
                             found.add(file + ":" + (i + 1) + "  " + line);
                         }
                     }
                 }
             }
         }
-        assertThat(read).as("sources lues (un garde qui ne lit rien serait vert)").isGreaterThan(500);
-        assertThat(found).as("vérifications TLS coupées").isEmpty();
+        assertThat(read).as("sources read (a guard that reads nothing would be green)").isGreaterThan(500);
+        assertThat(found).as("TLS verifications turned off").isEmpty();
     }
 }

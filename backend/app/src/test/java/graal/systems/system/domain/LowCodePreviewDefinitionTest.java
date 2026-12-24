@@ -21,7 +21,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** F2.4 (lot L07) : le DAG d'un aperçu = l'étape, ses ancêtres, et la tâche preview. */
+/** F2.4 (lot L07): the DAG of a preview = the step, its ancestors, and the preview task. */
 class LowCodePreviewDefinitionTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -45,7 +45,7 @@ class LowCodePreviewDefinitionTest {
     }
 
     @Test
-    @DisplayName("l'étape et ses ancêtres, dans l'ordre d'origine ; aucune écriture ; la tâche preview en dernier")
+    @DisplayName("the step and its ancestors, in the original order; no write; the preview task last")
     void ancestorsOnly() {
         JsonNode d = LowCodePreviewManager.previewDefinition(dag(), "f", 50);
         assertThat(ids(d)).containsExactly("a", "b", "j", "f", "graal_preview");
@@ -53,15 +53,15 @@ class LowCodePreviewDefinitionTest {
         assertThat(preview.path("type").asString()).isEqualTo("preview");
         assertThat(preview.path("dependency").get(0).asString()).isEqualTo("f");
         assertThat(preview.path("params").path("limit").asInt()).isEqualTo(50);
-        assertThat(ids(dag())).as("le DAG du job n'est pas modifié").contains("w", "w2");
+        assertThat(ids(dag())).as("the job's DAG is not modified").contains("w", "w2");
     }
 
     @Test
-    @DisplayName("une écriture s'aperçoit par ce qu'elle écrirait ; une étape inconnue est refusée")
+    @DisplayName("a write is previewed through what it would write; an unknown step is refused")
     void writeAndUnknown() {
         assertThat(ids(LowCodePreviewManager.previewDefinition(dag(), "w", 10))).containsExactly("a", "b", "j", "f", "graal_preview");
         assertThat(ids(LowCodePreviewManager.previewDefinition(dag(), "other", 10))).containsExactly("other", "graal_preview");
-        assertThatThrownBy(() -> LowCodePreviewManager.previewDefinition(dag(), "absente", 10))
+        assertThatThrownBy(() -> LowCodePreviewManager.previewDefinition(dag(), "absent", 10))
                 .isInstanceOf(InternalException.class)
                 .satisfies(e -> assertThat(((InternalException) e).getError().getCode()).isEqualTo("PREVIEW_INVALID"));
     }

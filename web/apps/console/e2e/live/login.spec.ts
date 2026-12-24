@@ -16,17 +16,15 @@ import {
 } from './live';
 
 /**
- * Acte 2 en vrai : `/login` → `graal-admin` → lookup public (`GET /api/v1/tenants/graal-admin?attribute=realm`,
- * sans jeton) → Keycloak → `/callback` → session → `/graal-admin/overview` alimenté par la VRAIE API.
- * Ce que `e2e/oidc.spec.ts` vérifiait sur les mocks d'API, ce spec le vérifie sans aucun mock.
+ * Act 2 for real: `/login` → `graal-admin` → public lookup (`GET /api/v1/tenants/graal-admin?attribute=realm`,
+ * without token) → Keycloak → `/callback` → session → `/graal-admin/overview` fed by the REAL API.
+ * What `e2e/oidc.spec.ts` checked on the API mocks, this spec checks without any mock.
  */
-test.skip(!LIVE, 'GRAAL_KC_PASSWORD absent : smoke live sauté');
+test.skip(!LIVE, 'GRAAL_KC_PASSWORD not set: live smoke test skipped');
 
 test.beforeAll(ensureShots);
 
-test('login réel : lookup public, PKCE S256, session, vue d’ensemble servie par graal-api', async ({
-  page,
-}) => {
+test('real login: public lookup, PKCE S256, session, overview served by graal-api', async ({ page }) => {
   const { errors, resources } = watchConsole(page);
   await serveLiveEnv(page);
 
@@ -48,27 +46,27 @@ test('login réel : lookup public, PKCE S256, session, vue d’ensemble servie p
   expect(params.get('client_id')).toBe('graal-ui');
   expect(params.get('code_challenge_method')).toBe('S256');
   expect(params.get('redirect_uri')).toBe(`${ORIGIN}/callback`);
-  // Le lookup public a précédé la redirection, sans jeton.
+  // The public lookup preceded the redirect, without a token.
   expect(calls).toContain(`200 GET /api/v1/tenants/${TENANT}`);
 
-  // Le formulaire Keycloak (thème par défaut ; le thème `graal` viendra avec le chantier thème).
+  // The Keycloak form (default theme; the `graal` theme will come with the theme workstream).
   await expect(page.locator('#username')).toBeVisible({ timeout: 15_000 });
   await shoot(page, 'live-login-keycloak');
   await page.locator('#username').fill(process.env['GRAAL_KC_USER'] ?? 'platform-admin');
   await page.locator('#password').fill(process.env['GRAAL_KC_PASSWORD'] ?? '');
   await page.locator('#kc-login').click();
 
-  // `/$tenant/overview` redirige vers le projet ; sans projet, il reste et montre l'état vide.
+  // `/$tenant/overview` redirects to the project; without a project, it stays and shows the empty state.
   await page.waitForURL(new RegExp(`^${ORIGIN}/${TENANT}/(overview|projects/[^/?]+)$`), { timeout: 30_000 });
   await expect(page.getByRole('heading', { name: 'Vue d’ensemble' })).toBeVisible({ timeout: LIVE_TIMEOUT });
-  // La vue d'ensemble est servie par l'API : projets, stats et runs du premier projet.
+  // The overview is served by the API: projects, stats and runs of the first project.
   await expect(page.getByTestId('project-overview')).toBeVisible({ timeout: LIVE_TIMEOUT });
   await expect
     .poll(() => calls.filter((call) => call.startsWith('200 GET /api/v1/projects')).length)
     .toBeGreaterThan(0);
   await shoot(page, 'live-login-session');
 
-  // Les jetons vivent en sessionStorage, et nulle part ailleurs.
+  // Tokens live in sessionStorage, and nowhere else.
   const storage = await page.evaluate(() => ({
     session: Object.keys(window.sessionStorage),
     local: Object.keys(window.localStorage),
@@ -88,20 +86,20 @@ test('login réel : lookup public, PKCE S256, session, vue d’ensemble servie p
   expect(errors).toEqual([]);
 });
 
-test('renouvellement silencieux : l’iframe /silent-callback rend un nouveau jeton', async ({ page }) => {
+test('silent renewal: the /silent-callback iframe returns a new token', async ({ page }) => {
   const { errors } = watchConsole(page);
   await signInLive(page, `/${TENANT}/overview`);
-  // Ce test importe le module SOURCE (`/src/auth/auth-service.ts`) : il n'existe que sous le serveur
-  // Vite. Sur une console construite (dev, prod), le chemin rend l'index HTML et l'import échoue.
+  // This test imports the SOURCE module (`/src/auth/auth-service.ts`): it only exists under the Vite
+  // server. On a built console (dev, prod), the path returns the HTML index and the import fails.
   const sourceServed = await page.evaluate(async () => {
     const response = await fetch('/src/auth/auth-service.ts');
     return (response.headers.get('content-type') ?? '').includes('javascript');
   });
-  test.skip(!sourceServed, 'console construite : /src/auth/auth-service.ts non servi (serveur Vite requis)');
+  test.skip(!sourceServed, 'built console: /src/auth/auth-service.ts not served (Vite server required)');
   const key = `oidc.user:${KC}/realms/${REALM}:graal-ui`;
   const before = await page.evaluate((k) => window.sessionStorage.getItem(k), key);
 
-  // Ce que fait `automaticSilentRenew` à l'approche de l'expiration, via l'iframe cachée.
+  // What `automaticSilentRenew` does as expiry approaches, through the hidden iframe.
   const modulePath = '/src/auth/auth-service.ts';
   const renewed = await page.evaluate(
     async ({ path, tenant, realm }) => {

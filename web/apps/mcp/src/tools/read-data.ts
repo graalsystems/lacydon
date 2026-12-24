@@ -7,13 +7,13 @@ import { defineTool, type ToolContext } from './types.ts';
 import { bucketPath, fileContent, id, items, pageQuery, pageShape, paged, pick } from './shared.ts';
 
 /**
- * Lecture — fichiers de bucket, entrepôts de données et moteur low-code (ADR 0022). `get_table`
- * vit dans `catalog.ts` depuis le 2026-10-19.
+ * Read — bucket files, data warehouses and low-code engine (ADR 0022). `get_table`
+ * has lived in `catalog.ts` since 2026-10-19.
  *
- * `verify_lowcode` et `generate_lowcode_code` appellent un `POST` (`/code?verify`,
- * `/code?download`) mais sont des LECTURES : le backend relaie le DAG au moteur low-code, qui
- * valide ou traduit sans rien enregistrer (`CodeManager`, `EtlInterpreter` → `POST /tasks/actions`
- * du service sans état, ADR 0009). Rien n'est créé, rien n'est notifié.
+ * `verify_lowcode` and `generate_lowcode_code` call a `POST` (`/code?verify`,
+ * `/code?download`) but are READS: the backend relays the DAG to the low-code engine, which
+ * validates or translates without saving anything (`CodeManager`, `EtlInterpreter` → `POST /tasks/actions`
+ * of the stateless service, ADR 0009). Nothing is created, nothing is notified.
  */
 
 const DATAWAREHOUSE_FIELDS = [
@@ -49,7 +49,7 @@ export const readBucketFile = defineTool({
       method: 'GET',
       path: `/buckets/${encodeURIComponent(args.bucket_id)}/data?download`,
       query: { path: args.path },
-      // Un `Accept` JSON ferait LISTER au lieu de télécharger (routeur backend, cf. console bucket-api.ts).
+      // A JSON `Accept` would LIST instead of downloading (backend router, see console bucket-api.ts).
       accept: 'application/octet-stream',
     });
     return { bucket_id: args.bucket_id, path: args.path, ...fileContent(bytes, args.max_bytes ?? 65_536) };
@@ -106,8 +106,8 @@ export const getDatawarehouse = defineTool({
       path,
       accept: MEDIA.datawarehouse,
     });
-    // `username` / `password` et les options de connexion (qui portent des identifiants selon le
-    // type) ne sortent pas : seul le type d'options est gardé.
+    // `username` / `password` and the connection options (which carry credentials depending on the
+    // type) do not come out: only the type of options is kept.
     const datawarehouse = {
       ...pick(data, DATAWAREHOUSE_FIELDS),
       ...(data?.options ? { options: pick(data.options, ['type']) } : {}),
@@ -124,9 +124,9 @@ export const getDatawarehouse = defineTool({
 });
 
 /**
- * Les `LanguageType` que le moteur low-code sait produire (`LowCodeLanguages.SUPPORTED_MODES`). Polars et
- * DuckDB (2026-10-27) : exports générés et vérifiés, lancés dans l'image `polars-duckdb` (501
- * `runtime-image/polars-duckdb` au lancement tant que graal-api n'a pas cette image).
+ * The `LanguageType`s that the low-code engine can produce (`LowCodeLanguages.SUPPORTED_MODES`). Polars and
+ * DuckDB (2026-10-27): exports generated and verified, launched in the `polars-duckdb` image (501
+ * `runtime-image/polars-duckdb` at launch as long as graal-api does not have that image).
  */
 export const LOWCODE_LANGUAGES = [
   'pandas',
@@ -149,7 +149,7 @@ const lowcodeShape = {
   language: z.enum(LOWCODE_LANGUAGES).describe('Target language of the generated code.'),
 };
 
-/** Le DAG part en pièce multipart (schéma du contrat : `filename`), comme le fait la console. */
+/** The DAG goes as a multipart part (contract schema: `filename`), as the console does. */
 function dagForm(dag: Record<string, unknown>): FormData {
   const form = new FormData();
   form.append('filename', new Blob([JSON.stringify(dag)], { type: 'application/json' }), 'dag.json');
@@ -188,8 +188,8 @@ export const verifyLowcode = defineTool({
       await codeCall(context, 'verify', args);
       return { valid: true, language: args.language };
     } catch (error) {
-      // Un DAG refusé n'est pas une panne de l'outil : c'est sa réponse (400 INVALID_DEFINITION,
-      // ou WRONG_TYPE_PARAMETER sur un langage que le moteur ne sait pas produire).
+      // A refused DAG is not a tool failure: it is its answer (400 INVALID_DEFINITION,
+      // or WRONG_TYPE_PARAMETER on a language the engine cannot produce).
       if (
         error instanceof ApiError &&
         error.status >= 400 &&

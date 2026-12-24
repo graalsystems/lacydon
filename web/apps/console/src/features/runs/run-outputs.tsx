@@ -13,10 +13,10 @@ import { saveBlob } from '@/lib/download';
 import { locateOutput, runOutputs, type OutputLocation, type RunOutput } from './run-outputs-model';
 
 /**
- * Section « Fichiers produits » de la fiche du run : une ligne par sortie déclarée (nom, type,
- * taille), avec le téléchargement direct (`GET /buckets/{id}/data?download`, `downloadFile`) et le
- * dossier dans l'explorateur du bucket quand la sortie a été publiée sur un bucket du locataire.
- * Rien à afficher (run sans résumé, type qui ne publie rien) : la section n'existe pas.
+ * "Produced files" section of the run sheet: one row per declared output (name, type,
+ * size), with direct download (`GET /buckets/{id}/data?download`, `downloadFile`) and the
+ * folder in the bucket explorer when the output was published to a tenant bucket.
+ * Nothing to show (run without a summary, type that publishes nothing): the section does not exist.
  */
 export function RunOutputsSection({ tenantId, run }: { tenantId: string; run: ContractRun | undefined }) {
   const { t, i18n } = useTranslation();

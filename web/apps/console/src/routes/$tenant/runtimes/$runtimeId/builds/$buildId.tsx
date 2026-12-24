@@ -5,7 +5,7 @@ import { RuntimeBuildPage } from '@/features/admin/runtimes/runtime-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Construction d'un runtime et son journal (porting README #42). */
+/** Build of a runtime and its log (porting README #42). */
 export const Route = createFileRoute('/$tenant/runtimes/$runtimeId/builds/$buildId')({
   component: RuntimeBuildRoute,
 });

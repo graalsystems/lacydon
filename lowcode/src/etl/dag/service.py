@@ -49,8 +49,8 @@ def verify_framework(dag: Dag, language: LanguageType = None):  # type: ignore[a
     """
     visitor = FrameworkVisitor(language=language)
     dag.check(visitor)
-    # 2026-10-27 : ce que seul le schéma révèle (noms de colonnes égaux à la casse près,
-    # que DuckDB confond).
+    # 2026-10-27: what only the schema reveals (column names equal up to case,
+    # which DuckDB confuses).
     visitor.check_schemas(dag, known_schemas(dag))
 
     return visitor.frameworks_list

@@ -31,14 +31,14 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les objets d'un entrepôt GÉRÉ (ADR 0100) : StatefulSet PSA restricted, images Harbor, politique de rétention
- * {@code Retain}, Service ClusterIP, NetworkPolicy d'entrée (graal-api et le namespace), aucun Secret ni
- * ServiceAccount dans un gabarit. Le YAML est PARSÉ, pas cherché par chaînes.
+ * The objects of a MANAGED warehouse (ADR 0100): PSA restricted StatefulSet, Harbor images, {@code Retain}
+ * retention policy, ClusterIP Service, ingress NetworkPolicy (graal-api and the namespace), no Secret or
+ * ServiceAccount in a template. The YAML is PARSED, not searched with strings.
  */
 class ManagedDatabaseTemplateComplianceTest {
 
     static final String DW_ID = "7a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9";
-    static final String NAMESPACE = "equipe-data";
+    static final String NAMESPACE = "team-data";
 
     private final FreemarkerRenderer renderer = new FreemarkerRenderer(Optional.empty());
 
@@ -55,7 +55,7 @@ class ManagedDatabaseTemplateComplianceTest {
     static DataWarehouse dataWarehouse(String engine) {
         DataWarehouse dw = new DataWarehouse();
         dw.setId(DW_ID);
-        dw.setName("entrepot");
+        dw.setName("warehouse");
         dw.setType("managed");
         dw.setInfrastructureId("infra-1");
         ExternalDataWarehouseOptions options = switch (engine) {
@@ -90,7 +90,7 @@ class ManagedDatabaseTemplateComplianceTest {
         return current;
     }
 
-    @ParameterizedTest(name = "{0} : StatefulSet PSA restricted, image Harbor, Retain, volume, aucun jeton de ServiceAccount")
+    @ParameterizedTest(name = "{0}: PSA restricted StatefulSet, Harbor image, Retain, volume, no ServiceAccount token")
     @ValueSource(strings = {"postgresql", "mysql", "mariadb"})
     @SuppressWarnings("unchecked")
     void theStatefulSetIsRestricted(String engine) {
@@ -136,7 +136,7 @@ class ManagedDatabaseTemplateComplianceTest {
         });
         Map<String, Object> container = containers.get(0);
 
-        // Le mot de passe vient d'un secretKeyRef, jamais d'une valeur littérale.
+        // The password comes from a secretKeyRef, never from a literal value.
         List<Map<String, Object>> env = (List<Map<String, Object>>) container.get("env");
         // Two: the superuser's and the read-only account's.
         assertThat(env).filteredOn(e -> String.valueOf(e.get("name")).contains("PASSWORD")).hasSize(2)
@@ -150,7 +150,7 @@ class ManagedDatabaseTemplateComplianceTest {
         });
     }
 
-    @ParameterizedTest(name = "{0} : TLS — le serveur lit son certificat et sa clé du volume tls, en lecture seule")
+    @ParameterizedTest(name = "{0}: TLS — the server reads its certificate and key from the tls volume, read-only")
     @ValueSource(strings = {"postgresql", "mysql", "mariadb"})
     @SuppressWarnings("unchecked")
     void theEngineServesTls(String engine) {
@@ -171,7 +171,7 @@ class ManagedDatabaseTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("modèle sans TLS (l'entrepôt du lot 1, que la reprise migre) : ni options TLS, ni volume tls ; le pg_hba.conf de la plateforme reste")
+    @DisplayName("model without TLS (the lot 1 warehouse, which the resume migrates): no TLS options, no tls volume; the platform's pg_hba.conf remains")
     @SuppressWarnings("unchecked")
     void theLegacyModelHasNoTls() {
         Map<String, Object> model = adapter().model(TemplateModels.tenant(), dataWarehouse("postgresql"),
@@ -192,7 +192,7 @@ class ManagedDatabaseTemplateComplianceTest {
         assertThat((List<Map<String, Object>>) pod.get("containers")).singleElement().satisfies(c -> assertThat(c).containsEntry("name", "database"));
     }
 
-    @ParameterizedTest(name = "PostgreSQL, TLS {0} : boucle locale fermée — hba_file de la plateforme (downwardAPI, lecture seule), aucune règle trust, initdb en scram")
+    @ParameterizedTest(name = "PostgreSQL, TLS {0}: loopback closed — platform hba_file (downwardAPI, read-only), no trust rule, initdb with scram")
     @ValueSource(booleans = {true, false})
     @SuppressWarnings("unchecked")
     void postgresqlNeverTrustsTheLoopback(boolean tls) {
@@ -239,7 +239,7 @@ class ManagedDatabaseTemplateComplianceTest {
         assertThat(env).noneSatisfy(e -> assertThat(e.get("name")).isEqualTo("POSTGRES_HOST_AUTH_METHOD"));
     }
 
-    @ParameterizedTest(name = "{0} : ni pg_hba.conf, ni annotation, ni volume hba (aucun compte sans mot de passe dans ces images, mesuré)")
+    @ParameterizedTest(name = "{0}: no pg_hba.conf, no annotation, no hba volume (no passwordless account in these images, measured)")
     @ValueSource(strings = {"mysql", "mariadb"})
     @SuppressWarnings("unchecked")
     void mysqlFamilyHasNoHbaFile(String engine) {
@@ -249,7 +249,7 @@ class ManagedDatabaseTemplateComplianceTest {
         assertThat((List<Map<String, Object>>) at(template, "spec").get("volumes")).noneSatisfy(v -> assertThat(v.get("name")).isEqualTo("hba"));
     }
 
-    @ParameterizedTest(name = "{0} : compte de migration — conteneur accounts, mots de passe par secretKeyRef, aucune sonde, script sans secret")
+    @ParameterizedTest(name = "{0}: migration account — accounts container, passwords by secretKeyRef, no probe, script without secrets")
     @ValueSource(strings = {"postgresql", "mysql", "mariadb"})
     @SuppressWarnings("unchecked")
     void theAccountsContainerReconcilesTheMigrationAccount(String engine) {
@@ -295,7 +295,7 @@ class ManagedDatabaseTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("sans classe de stockage : aucune clé storageClassName (le gabarit reste neutre ; l'adaptateur exige storage_class en amont)")
+    @DisplayName("without a storage class: no storageClassName key (the template stays neutral; the adapter requires storage_class upstream)")
     @SuppressWarnings("unchecked")
     void withoutStorageClassTheDefaultOneIsUsed() {
         DataWarehouse dw = dataWarehouse("postgresql");
@@ -307,7 +307,7 @@ class ManagedDatabaseTemplateComplianceTest {
         assertThat(at(claims.get(0), "spec")).doesNotContainKey("storageClassName");
     }
 
-    @ParameterizedTest(name = "{0} : fsGroupChangePolicy OnRootMismatch (un chown récursif casse PGDATA sur Ceph RBD)")
+    @ParameterizedTest(name = "{0}: fsGroupChangePolicy OnRootMismatch (a recursive chown breaks PGDATA on Ceph RBD)")
     @ValueSource(strings = {"postgresql", "mysql", "mariadb"})
     void thePodNeverChownsTheVolumeRecursively(String engine) {
         Map<String, Object> sts = load(this.renderer.renderFromTemplateAsString("datawarehouse.statefulset.yaml.ftl", model(engine)));
@@ -315,7 +315,7 @@ class ManagedDatabaseTemplateComplianceTest {
         assertThat(podSecurity).containsEntry("fsGroupChangePolicy", "OnRootMismatch").containsEntry("runAsNonRoot", true);
     }
 
-    @ParameterizedTest(name = "{0} : Service ClusterIP sur le port du moteur")
+    @ParameterizedTest(name = "{0}: ClusterIP Service on the engine port")
     @ValueSource(strings = {"postgresql", "mysql", "mariadb"})
     @SuppressWarnings("unchecked")
     void theServiceIsClusterIp(String engine) {
@@ -328,7 +328,7 @@ class ManagedDatabaseTemplateComplianceTest {
     }
 
     @Test
-    @DisplayName("NetworkPolicy : entrée depuis graal-api (namespace de la plateforme) et depuis le namespace, sur le seul port du moteur")
+    @DisplayName("NetworkPolicy: ingress from graal-api (platform namespace) and from the namespace, on the engine port only")
     @SuppressWarnings("unchecked")
     void theNetworkPolicyAdmitsThePlatformAndTheNamespaceOnly() {
         Map<String, Object> policy = load(this.renderer.renderFromTemplateAsString("datawarehouse.network-policy.yaml.ftl", model("postgresql")));
@@ -337,19 +337,19 @@ class ManagedDatabaseTemplateComplianceTest {
         List<Map<String, Object>> ingress = (List<Map<String, Object>>) at(policy, "spec").get("ingress");
         assertThat(ingress).singleElement().satisfies(rule -> {
             List<Map<String, Object>> from = (List<Map<String, Object>>) rule.get("from");
-            // graal-api, les pods de RUN du locataire (graal-run + tenant_id), les pods du locataire marqués de CET entrepôt
+            // graal-api, the tenant's RUN pods (graal-run + tenant_id), the tenant's pods marked for THIS warehouse
             assertThat(from).hasSize(3);
             assertThat(from.toString()).contains("kubernetes.io/metadata.name=graal").contains("app=graal-api");
             Map<String, Object> runPods = from.stream().filter(f -> f.toString().contains("kubernetes.io/metadata.name=graal-run")).findFirst().orElseThrow();
             assertThat(runPods.toString()).contains("tenant_id=" + TemplateModels.tenant().getId()).doesNotContain("app=graal-api");
-            // La règle des runs vise le namespace d'exécution ET le label du locataire : jamais l'un sans l'autre.
+            // The runs' rule targets the run namespace AND the tenant label: never one without the other.
             assertThat(runPods).containsKeys("namespaceSelector", "podSelector");
             assertThat(((List<Map<String, Object>>) rule.get("ports"))).singleElement().satisfies(p -> assertThat(p).containsEntry("port", 5432));
         });
     }
 
     @Test
-    @DisplayName("aucun gabarit ne produit de Secret ni de ServiceAccount, aucun ne vise graal-run")
+    @DisplayName("no template produces a Secret or a ServiceAccount, none targets graal-run")
     void noTemplateRendersASecret() {
         for (String template : List.of("datawarehouse.statefulset.yaml.ftl", "datawarehouse.service.yaml.ftl", "datawarehouse.network-policy.yaml.ftl")) {
             Map<String, Object> object = load(this.renderer.renderFromTemplateAsString(template, model("mysql")));

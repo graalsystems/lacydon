@@ -10,18 +10,18 @@ package graal.systems.system.port;
 import reactor.core.publisher.Mono;
 
 /**
- * L'activité d'un espace de travail (dette 58) : le relais la signale à chaque requête ou trame
- * relayée ; l'arrêt sur inactivité la lit.
+ * The activity of a workspace (debt 58): the relay reports it on every relayed request or
+ * frame; idle shutdown reads it.
  */
 public interface WorkspaceActivityInputPort {
 
     /**
-     * Signale une activité sur l'espace. Écrit au plus une fois par fenêtre et par espace (par
-     * réplique) ; vide sans rien écrire sinon. L'appelant n'attend pas : une trace perdue retarde
-     * au pire l'arrêt, elle n'arrête jamais un espace actif à tort plus d'une fenêtre trop tôt.
+     * Reports an activity on the workspace. Writes at most once per window and per workspace (per
+     * replica); empty without writing anything otherwise. The caller does not wait: a lost trace delays
+     * the shutdown at worst, it never stops an active workspace wrongly more than one window too early.
      */
     Mono<Void> touch(String tenantId, String workspaceId);
 
-    /** Aucune trace (relais construit sans suivi, tests). */
+    /** No trace (relay built without tracking, tests). */
     WorkspaceActivityInputPort NONE = (tenantId, workspaceId) -> Mono.empty();
 }

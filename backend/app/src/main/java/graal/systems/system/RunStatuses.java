@@ -11,19 +11,19 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Les statuts d'un run, partagés par le domaine ({@code JobManager}, {@code EventManager}) et les
- * adaptateurs qui lisent un run sans passer par lui (l'edge, ADR 0085).
+ * The statuses of a run, shared by the domain ({@code JobManager}, {@code EventManager}) and the
+ * adapters that read a run without going through it (the edge, ADR 0085).
  */
 public final class RunStatuses {
 
-    /** Statuts d'un run FINI : ni le tuer ni un événement ne les réécrivent. */
+    /** Statuses of a FINISHED run: neither killing it nor an event rewrites them. */
     public static final Set<String> TERMINAL = Set.of("complete", "completed", "succeeded", "failed", "error", "killed", "cancelled");
 
     /**
-     * Les TYPES d'événement qui FINISSENT un run : leurs effets (résultats, usage, notifications,
-     * déclencheurs) n'ont lieu qu'une fois par run, et eux SEULS posent un statut terminal, dans la même écriture
-     * que les résultats (2026-11-26, {@code EventManager#statusOf}). {@code prestop}, que le {@code RunEventWatcher}
-     * émet avant {@code complete}/{@code failed}, est au statut {@code running} : il ne finit rien.
+     * The event TYPES that END a run: their effects (results, usage, notifications,
+     * triggers) happen only once per run, and they ALONE set a terminal status, in the same write
+     * as the results (2026-11-26, {@code EventManager#statusOf}). {@code prestop}, which {@code RunEventWatcher}
+     * emits before {@code complete}/{@code failed}, has status {@code running}: it ends nothing.
      */
     public static final Set<String> FINISHING_EVENTS = Set.of("complete", "failed", "killed");
 

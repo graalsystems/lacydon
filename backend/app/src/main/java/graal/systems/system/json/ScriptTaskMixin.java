@@ -13,7 +13,7 @@ public abstract class ScriptTaskMixin {
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private java.util.List<String> parameters;
 
-    // 2026-11-05 : absent du JSON tant qu'on ne le pose pas (ADR 0014).
+    // 2026-11-05: absent from the JSON as long as it is not set (ADR 0014).
     @JsonProperty("success_condition")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String successCondition;

@@ -40,31 +40,31 @@ import java.util.Map;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * Le stockage du volet social (feat/social, 2026-10-06), dans {@code s_system} : {@code activity},
+ * The storage of the social part (feat/social, 2026-10-06), in {@code s_system}: {@code activity},
  * {@code activity_comment}, {@code activity_reaction}, {@code follow}
- * ({@code db.changelog-job-updates-1.6-social.xml}). Horodatages en {@code timestamptz}, liés en UTC
- * par {@code OffsetDateTime} (ADR 0031).
+ * ({@code db.changelog-job-updates-1.6-social.xml}). Timestamps as {@code timestamptz}, bound in UTC
+ * through {@code OffsetDateTime} (ADR 0031).
  *
- * <h2>La timeline se calcule, elle ne se recopie pas</h2>
- * <p>L'ancien service (Cassandra) recopiait chaque activité dans la timeline de la cible, de son
- * conteneur, de leurs abonnés et de l'auteur (fan-out à l'écriture). Ici une activité est écrite une
- * fois, avec sa cible, son parent et son ancêtre ; la timeline d'une ressource est une requête sur
- * ces trois colonnes, et celle d'un utilisateur y ajoute ses propres gestes et les ressources qu'il
- * suit — y compris celles suivies APRÈS l'activité, ce que le fan-out ne savait pas faire.</p>
+ * <h2>The timeline is computed, not copied</h2>
+ * <p>The old service (Cassandra) copied each activity into the timeline of the target, of its
+ * container, of their followers and of the author (fan-out on write). Here an activity is written
+ * once, with its target, its parent and its ancestor; a resource's timeline is a query on
+ * those three columns, and a user's adds their own actions and the resources they
+ * follow — including those followed AFTER the activity, which fan-out could not do.</p>
  *
- * <h2>Résolution d'une ressource suivie</h2>
- * <p>{@link #findResource} lit, par identifiant et dans le locataire, les tables qui portent les
- * ressources du {@code ResourceType} du contrat, y compris celles de {@code s_meta} (catalogue, base,
- * table) et de {@code s_iam} (utilisateur) : une lecture d'existence et de rattachement, en lecture
- * seule, plutôt que trois ponts de plus. Le droit, lui, est décidé par le domaine
- * ({@code SocialManager}), sur les mêmes scopes que les routes de ces ressources.</p>
+ * <h2>Resolving a followed resource</h2>
+ * <p>{@link #findResource} reads, by ID and within the tenant, the tables that carry the
+ * resources of the contract's {@code ResourceType}, including those of {@code s_meta} (catalog, database,
+ * table) and of {@code s_iam} (user): a read of existence and attachment, read-only,
+ * rather than three more bridges. Permission, for its part, is decided by the domain
+ * ({@code SocialManager}), on the same scopes as the routes of these resources.</p>
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class R2dbcSocialRepositoryAdapterImpl implements SocialRepositoryAdapter {
 
-    /** Par type : la requête qui rend {@code id, name, created, parent_id, ancestor_id} d'une ressource du locataire. */
+    /** Per type: the query that returns {@code id, name, created, parent_id, ancestor_id} of a tenant's resource. */
     static final Map<String, String> RESOURCES = Map.of(
             SocialResource.PROJECT, "select id, name, created, null as parent_id, null as ancestor_id from s_system.project where tenant_id = :tenant_id and id = :id",
             SocialResource.JOB, "select id, name, created, project_id as parent_id, project_id as ancestor_id from s_system.job where tenant_id = :tenant_id and id = :id",
@@ -77,7 +77,7 @@ public class R2dbcSocialRepositoryAdapterImpl implements SocialRepositoryAdapter
                     + "left join s_meta.database d on d.tenant_id = t.tenant_id and d.id = t.database_id where t.tenant_id = :tenant_id and t.id = :id",
             SocialResource.USER, "select id, username as name, created, null as parent_id, null as ancestor_id from s_iam.\"user\" where tenant_id = :tenant_id and id = :id");
 
-    /** Le type du parent et de l'ancêtre, par type de ressource. */
+    /** The type of the parent and of the ancestor, per resource type. */
     static final Map<String, String[]> PARENTS = Map.of(
             SocialResource.JOB, new String[]{SocialResource.PROJECT, SocialResource.PROJECT},
             SocialResource.WORKFLOW, new String[]{SocialResource.PROJECT, SocialResource.PROJECT},
@@ -89,7 +89,7 @@ public class R2dbcSocialRepositoryAdapterImpl implements SocialRepositoryAdapter
     private final DatabaseClient databaseClient;
     private final ObjectMapper objectMapper;
 
-    // --- ressources ----------------------------------------------------------------------------
+    // --- resources ----------------------------------------------------------------------------
 
     @Override
     public Mono<SocialResource> findResource(Tenant tenant, String type, String id) {
@@ -111,7 +111,7 @@ public class R2dbcSocialRepositoryAdapterImpl implements SocialRepositoryAdapter
                 .one();
     }
 
-    // --- activités -----------------------------------------------------------------------------
+    // --- activities -----------------------------------------------------------------------------
 
     @Override
     public Mono<TimelineActivity> createActivity(TimelineActivity activity) {
@@ -146,7 +146,7 @@ public class R2dbcSocialRepositoryAdapterImpl implements SocialRepositoryAdapter
                 .one();
     }
 
-    /** La sélection d'une timeline : la ressource est la cible, le parent ou l'ancêtre — et, pour un utilisateur, l'auteur. */
+    /** A timeline's selection: the resource is the target, parent or ancestor — and, for a user, the author. */
     private static String selection(String type, boolean following) {
         StringBuilder where = new StringBuilder("""
                 ((a.target_type = :type and a.target_id = :id)
@@ -155,7 +155,7 @@ public class R2dbcSocialRepositoryAdapterImpl implements SocialRepositoryAdapter
         if (SocialResource.USER.equals(type)) {
             where.append(" or a.actor_id = :id");
             if (following) {
-                // l'espace d'abord : un bloc de texte retire l'indentation de sa première ligne
+                // the space first: a text block removes the indentation of its first line
                 where.append(' ').append("""
                          or exists (select 1 from s_system.follow f where f.tenant_id = a.tenant_id and f.follower_id = :id and (
                             (f.resource_type = a.target_type and f.resource_id = a.target_id)
@@ -211,8 +211,8 @@ public class R2dbcSocialRepositoryAdapterImpl implements SocialRepositoryAdapter
         try {
             data = this.objectMapper.readValue(row.get("data", String.class), LinkedHashMap.class);
         } catch (RuntimeException e) {
-            // une ligne illisible ne doit pas faire tomber toute la timeline du locataire
-            log.warn("activité {} : data illisible ({})", row.get("id", String.class), e.getClass().getSimpleName());
+            // an unreadable row must not bring down the tenant's whole timeline
+            log.warn("activity {}: unreadable data ({})", row.get("id", String.class), e.getClass().getSimpleName());
             data = new LinkedHashMap<>();
         }
         return new TimelineActivity(row.get("id", String.class), row.get("tenant_id", String.class), instant(row, "time"),
@@ -223,7 +223,7 @@ public class R2dbcSocialRepositoryAdapterImpl implements SocialRepositoryAdapter
                 data, List.of());
     }
 
-    // --- réactions -----------------------------------------------------------------------------
+    // --- reactions -----------------------------------------------------------------------------
 
     @Override
     public Flux<ActivityReaction> findReactions(Tenant tenant, String activityId) {
@@ -275,7 +275,7 @@ public class R2dbcSocialRepositoryAdapterImpl implements SocialRepositoryAdapter
                 .map(rows -> rows > 0);
     }
 
-    // --- commentaires --------------------------------------------------------------------------
+    // --- comments --------------------------------------------------------------------------
 
     @Override
     public Flux<ActivityComment> findComments(Tenant tenant, String activityId) {
@@ -344,7 +344,7 @@ public class R2dbcSocialRepositoryAdapterImpl implements SocialRepositoryAdapter
                 row.get("user_id", String.class), row.get("comment", String.class), instant(row, "created"), instant(row, "updated"));
     }
 
-    // --- abonnements ---------------------------------------------------------------------------
+    // --- subscriptions ---------------------------------------------------------------------------
 
     @Override
     public Flux<Follow> findFollowers(Tenant tenant, String type, String id) {

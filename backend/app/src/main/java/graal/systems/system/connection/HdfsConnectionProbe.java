@@ -32,11 +32,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 /**
- * HDFS (pont F1.5, lot L07) par WebHDFS : {@code LISTSTATUS}, {@code GETFILESTATUS}, {@code OPEN}.
- * Authentification simple ({@code user.name}) seulement : le SPNEGO du lot H1 (ADR 0105) est retiré de graal-api au lot
- * K4 de l'ADR 0114 (2026-11-25) — une connexion kerbérisée se teste par un run, et ne s'inspecte plus d'ici (501).
- * La lecture d'un fichier passe par la redirection du namenode vers un datanode : la redirection est
- * suivie À LA MAIN, une fois, et l'hôte du datanode passe lui aussi la politique de destination.
+ * HDFS (F1.5 bridge, lot L07) through WebHDFS: {@code LISTSTATUS}, {@code GETFILESTATUS}, {@code OPEN}.
+ * Simple authentication ({@code user.name}) only: the SPNEGO of lot H1 (ADR 0105) is removed from graal-api
+ * in lot K4 of ADR 0114 (2026-11-25) — a kerberized connection is tested by a run, and can no longer be
+ * inspected from here (501). Reading a file goes through the redirect from the namenode to a datanode: the
+ * redirect is followed BY HAND, once, and the datanode host also goes through the destination policy.
  */
 @Slf4j
 @Component
@@ -60,7 +60,7 @@ public class HdfsConnectionProbe implements ConnectionProbeAdapter {
         return DataConnection.HDFS.equals(type);
     }
 
-    /** L'authentification d'une requête au namenode : simple seulement (ADR 0114, K4). */
+    /** The authentication of a request to the namenode: simple only (ADR 0114, K4). */
     @FunctionalInterface
     private interface Auth {
         HttpRequest.Builder apply(HttpRequest.Builder request, String host) throws Exception;
@@ -116,9 +116,10 @@ public class HdfsConnectionProbe implements ConnectionProbeAdapter {
     }
 
     /**
-     * Exécute {@code work} en authentification simple. Une connexion KERBÉRISÉE n'est jamais servie ici : depuis le lot
-     * K4 de l'ADR 0114 (2026-11-25), graal-api ne parle plus Kerberos au KDC d'un client ; son test passe par un run
-     * ({@code ConnectionTestRuns}), son inspection est coupée ({@code DataConnectionManager}, 501). Seconde barrière.
+     * Executes {@code work} with simple authentication. A KERBERIZED connection is never served here: since lot
+     * K4 of ADR 0114 (2026-11-25), graal-api no longer speaks Kerberos to a customer's KDC; its test goes
+     * through a run ({@code ConnectionTestRuns}), its inspection is switched off ({@code DataConnectionManager},
+     * 501). Second barrier.
      */
     private <T> T authenticated(DataConnection c, String secret, Probe<T> work) throws Exception {
         if (c.kerberos() || c.managedKerberos() || c.designatesKerberosIdentity()) {

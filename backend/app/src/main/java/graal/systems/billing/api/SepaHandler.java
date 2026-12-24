@@ -27,9 +27,9 @@ import java.time.format.DateTimeParseException;
 import java.util.Optional;
 
 /**
- * {@code POST /sepa/direct-debits?collection_date=YYYY-MM-DD} ({@code createSepaDirectDebits}, ADR 0038) :
- * le fichier {@code pain.008.001.08} des prélèvements dus, en pièce jointe ; 204 s'il n'y a rien à
- * présenter. Administrateur de la plateforme seul, vérifié AVANT de lire le paramètre.
+ * {@code POST /sepa/direct-debits?collection_date=YYYY-MM-DD} ({@code createSepaDirectDebits}, ADR 0038):
+ * the {@code pain.008.001.08} file of the direct debits due, as an attachment; 204 if there is nothing to
+ * present. Platform administrator only, checked BEFORE reading the parameter.
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))

@@ -30,7 +30,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Sqoop incrémental (ADR 0105, lot H7) : la dernière valeur vient du dernier run RÉUSSI du job, jamais d'un autre. */
+/** Incremental Sqoop (ADR 0105, lot H7): the last value comes from the job's last SUCCESSFUL run, never from another. */
 class SqoopIncrementalTest {
 
     private static Job job(String command) {
@@ -58,7 +58,7 @@ class SqoopIncrementalTest {
     private static final String INCREMENTAL = "import --table conso --hive-import --hive-table demo.conso --incremental append --check-column id";
 
     @Test
-    @DisplayName("le dernier run réussi l'emporte ; un run en échec, plus récent, est ignoré")
+    @DisplayName("the last successful run wins; a more recent failed run is ignored")
     void lastSucceededRun() {
         JobRepositoryAdapter runs = mock(JobRepositoryAdapter.class);
         Instant t0 = Instant.parse("2026-10-28T00:00:00Z");
@@ -72,7 +72,7 @@ class SqoopIncrementalTest {
     }
 
     @Test
-    @DisplayName("aucun run réussi, valeur hors forme : rien ; --last-value explicite ou import complet : la base n'est pas lue")
+    @DisplayName("no successful run, malformed value: nothing; explicit --last-value or full import: the database is not read")
     void nothing() {
         JobRepositoryAdapter runs = mock(JobRepositoryAdapter.class);
         when(runs.findRunsByJobId(any(), any())).thenReturn(Flux.just(run("r1", "failed", Instant.now(), 5)));

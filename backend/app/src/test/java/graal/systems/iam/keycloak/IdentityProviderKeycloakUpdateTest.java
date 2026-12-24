@@ -19,7 +19,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Ce que Keycloak reçoit d'un PATCH de fournisseur d'identité (2026-10-05). */
+/** What Keycloak receives from a PATCH of an identity provider (2026-10-05). */
 class IdentityProviderKeycloakUpdateTest {
 
     private final Keycloak keycloak = mock(Keycloak.class, RETURNS_DEEP_STUBS);
@@ -37,7 +37,7 @@ class IdentityProviderKeycloakUpdateTest {
     private static IdentityProvider idp() {
         IdentityProvider idp = new IdentityProvider();
         idp.setId("idp-1");
-        idp.setName("Nouveau nom");
+        idp.setName("New name");
         idp.setClientId("client-2");
         idp.setClientSecret("secret-2");
         return idp;
@@ -55,7 +55,7 @@ class IdentityProviderKeycloakUpdateTest {
 
         ArgumentCaptor<IdentityProviderRepresentation> sent = ArgumentCaptor.forClass(IdentityProviderRepresentation.class);
         verify(this.resource).update(sent.capture());
-        assertThat(sent.getValue().getDisplayName()).isEqualTo("Nouveau nom");
+        assertThat(sent.getValue().getDisplayName()).isEqualTo("New name");
         assertThat(sent.getValue().getConfig()).containsEntry("clientId", "client-2").containsEntry("clientSecret", "secret-2")
                 .containsEntry("useJwksUrl", "true");
     }
@@ -65,11 +65,11 @@ class IdentityProviderKeycloakUpdateTest {
         Tenant tenant = tenant();
         IdentityProviderRepresentation existing = new IdentityProviderRepresentation();
         existing.setAlias("idp-1");
-        existing.setConfig(Map.of("clientId", "client-1", "authorizationUrl", "https://ancien.example/auth", "useJwksUrl", "true"));
+        existing.setConfig(Map.of("clientId", "client-1", "authorizationUrl", "https://old.example/auth", "useJwksUrl", "true"));
         when(this.resource.toRepresentation()).thenReturn(existing);
-        String discovery = "https://nouveau.example/realms/x/.well-known/openid-configuration";
+        String discovery = "https://new.example/realms/x/.well-known/openid-configuration";
         when(this.keycloak.realms().realm("r").identityProviders().importFrom(Map.of("providerId", "oidc", "fromUrl", discovery)))
-                .thenReturn(Map.of("authorizationUrl", "https://nouveau.example/auth", "tokenUrl", "https://nouveau.example/token"));
+                .thenReturn(Map.of("authorizationUrl", "https://new.example/auth", "tokenUrl", "https://new.example/token"));
         IdentityProvider idp = idp();
         idp.setType("keycloak-oidc");
         graal.systems.core.Metadata metadata = new graal.systems.core.Metadata();
@@ -80,15 +80,15 @@ class IdentityProviderKeycloakUpdateTest {
 
         ArgumentCaptor<IdentityProviderRepresentation> sent = ArgumentCaptor.forClass(IdentityProviderRepresentation.class);
         verify(this.resource).update(sent.capture());
-        assertThat(sent.getValue().getConfig()).containsEntry("authorizationUrl", "https://nouveau.example/auth")
-                .containsEntry("tokenUrl", "https://nouveau.example/token").containsEntry("useJwksUrl", "true");
+        assertThat(sent.getValue().getConfig()).containsEntry("authorizationUrl", "https://new.example/auth")
+                .containsEntry("tokenUrl", "https://new.example/token").containsEntry("useJwksUrl", "true");
     }
 
     @Test
     void aKeycloakFailureIsNamedAndNeverCarriesTheSecret() {
         Tenant tenant = tenant();
         when(this.resource.toRepresentation()).thenReturn(new IdentityProviderRepresentation());
-        doThrow(new jakarta.ws.rs.ProcessingException("refusé")).when(this.resource).update(org.mockito.ArgumentMatchers.any());
+        doThrow(new jakarta.ws.rs.ProcessingException("refused")).when(this.resource).update(org.mockito.ArgumentMatchers.any());
 
         StepVerifier.create(this.adapter.updateIdentityProvider(tenant, idp()))
                 .expectErrorMatches(e -> e.getMessage().contains("IDENTITY_PROVIDER_UPDATE_FAILED") && !e.getMessage().contains("secret-2"))

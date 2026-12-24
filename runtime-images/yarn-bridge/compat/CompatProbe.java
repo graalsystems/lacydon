@@ -29,12 +29,12 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * La sonde de compatibilité du pont YARN (ADR 0105, lot H12), compilée et lancée avec les jars d'UN client Hadoop
- * (3.1.1, 3.3.6, 3.4.3…). Elle joue le protocole d'un `yarn jar` contre le RM émulé : négociation RPC et SASL TOKEN,
- * getNewApplication, submitApplication, getApplicationReport, getApplications, une application inconnue, l'arrêt, et
- * le refus d'une connexion sans jeton. Une ligne `OK`/`KO` par contrôle ; code 1 au premier KO.
+ * The compatibility probe of the YARN bridge (ADR 0105, lot H12), compiled and launched with the jars of ONE Hadoop
+ * client (3.1.1, 3.3.6, 3.4.3…). It plays the protocol of a `yarn jar` against the emulated RM: RPC and SASL TOKEN
+ * negotiation, getNewApplication, submitApplication, getApplicationReport, getApplications, an unknown application, kill, and
+ * the refusal of a connection without a token. One `OK`/`KO` line per check; code 1 at the first KO.
  *
- *     java -cp <client>:. CompatProbe <hôte:port du pont> <fichier de jetons>
+ *     java -cp <client>:. CompatProbe <bridge host:port> <token file>
  */
 public class CompatProbe {
 
@@ -84,9 +84,9 @@ public class CompatProbe {
                 check("getApplications", listed, null);
                 try {
                     yarn.getApplicationReport(ApplicationId.newInstance(1L, 999999));
-                    check("application inconnue", false, "aucune erreur");
+                    check("unknown application", false, "no error");
                 } catch (ApplicationNotFoundException e) {
-                    check("application inconnue", true, "ApplicationNotFoundException");
+                    check("unknown application", true, "ApplicationNotFoundException");
                 }
                 ApplicationClientProtocol rmProxy = ClientRMProxy.createRMProxy(conf, ApplicationClientProtocol.class);
                 rmProxy.forceKillApplication(KillApplicationRequest.newInstance(id));
@@ -97,17 +97,17 @@ public class CompatProbe {
             return null;
         });
 
-        UserGroupInformation without = UserGroupInformation.createRemoteUser("sans-jeton");
+        UserGroupInformation without = UserGroupInformation.createRemoteUser("no-token");
         without.doAs((PrivilegedExceptionAction<Void>) () -> {
             YarnClient yarn = YarnClient.createYarnClient();
             yarn.init(conf);
             yarn.start();
             try {
                 yarn.getApplications();
-                check("refus sans jeton", false, "servi sans jeton");
+                check("refusal without a token", false, "served without a token");
             } catch (Exception e) {
                 String message = String.valueOf(e.getMessage());
-                check("refus sans jeton", message.contains("exige un jeton de pont") || message.contains("AccessControlException"),
+                check("refusal without a token", message.contains("requires a bridge token") || message.contains("AccessControlException"),
                         e.getClass().getSimpleName());
             } finally {
                 yarn.stop();

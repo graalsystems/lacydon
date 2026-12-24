@@ -87,23 +87,23 @@ public class Runtime implements Serializable, Persistable<String> {
     private Map<String, String> labels = new HashMap<>();
 
     /**
-     * Le locataire PROPRIÉTAIRE d'un runtime construit par lui (ADR 0097, 2026-10-27) ; {@code null} pour un
-     * runtime du CATALOGUE de la plateforme, vu par tous. Jamais lu dans un corps de requête : posé par
-     * {@code RuntimeManager} d'après le locataire de l'appel.
+     * The OWNER tenant of a runtime it built (ADR 0097, 2026-10-27); {@code null} for a
+     * runtime of the platform CATALOG, seen by everyone. Never read from a request body: set by
+     * {@code RuntimeManager} from the tenant of the call.
      */
     private String tenantId;
     /**
-     * Le projet où tournent (et sont comptés) les constructions d'un runtime du locataire : le Job de
-     * construction y vit, ses runs sont les {@code builds}.
+     * The project where the builds of a tenant runtime run (and are counted): the build Job
+     * lives there, its runs are the {@code builds}.
      */
     private String projectId;
     /**
-     * L'image de BASE de la plateforme d'un runtime du locataire : un nom logique de la table des runtimes
-     * ({@code graal.runtime.images.<nom>}, p. ex. {@code python}), jamais une référence d'image libre.
+     * The platform BASE image of a tenant runtime: a logical name from the runtimes table
+     * ({@code graal.runtime.images.<name>}, e.g. {@code python}), never a free-form image reference.
      */
     private String base;
 
-    /** {@code platform} (catalogue, administrateur de la plateforme) ou {@code tenant} (construit par le locataire). */
+    /** {@code platform} (catalog, platform administrator) or {@code tenant} (built by the tenant). */
     public String getScope() {
         return this.tenantId == null ? SCOPE_PLATFORM : SCOPE_TENANT;
     }

@@ -23,8 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Lot L05 : l'ordonnancement GPU (F4.3) lu dans la configuration de la cible, et le type d'instance
- * choisi au lancement (F4.2), appliqué partout de la même façon.
+ * Lot L05: GPU scheduling (F4.3) read from the target's configuration, and the instance type
+ * chosen at launch (F4.2), applied everywhere the same way.
  */
 class GpuAndRunInstanceTypeTest {
 
@@ -32,7 +32,7 @@ class GpuAndRunInstanceTypeTest {
             "cpu", type("cpu", 2, 4, 0), "gpu", type("gpu", 4, 16, 1), "gpu2", type("gpu2", 8, 32, 2));
 
     @Test
-    @DisplayName("GPU : sans metadata.gpu.enabled, aucune carte connue ; avec, ressource et tolérance NVIDIA par défaut")
+    @DisplayName("GPU: without metadata.gpu.enabled, no known card; with it, NVIDIA resource and toleration by default")
     void gpuSchedulingIsReadFromTheTarget() {
         assertThat(GpuScheduling.of(infrastructure(null))).isEmpty();
         assertThat(GpuScheduling.of(infrastructure(Map.of("enabled", false)))).isEmpty();
@@ -51,7 +51,7 @@ class GpuAndRunInstanceTypeTest {
     }
 
     @Test
-    @DisplayName("GPU : une configuration qui injecterait autre chose qu'un nom de ressource ou un label est refusée")
+    @DisplayName("GPU: a configuration that would inject anything other than a resource name or a label is refused")
     void gpuSchedulingRefusesHostileValues() {
         assertThatThrownBy(() -> GpuScheduling.of(infrastructure(Map.of("enabled", true, "resource", "nvidia.com/gpu\n  privileged: true"))))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -63,7 +63,7 @@ class GpuAndRunInstanceTypeTest {
     }
 
     @Test
-    @DisplayName("lancement GPU : cible sans GPU → 400 GPU_UNAVAILABLE (pas un 501, pas un pod Pending) ; type sans carte → 400")
+    @DisplayName("GPU launch: target without GPU → 400 GPU_UNAVAILABLE (not a 501, not a Pending pod); type without a card → 400")
     void gpuLaunchIsRefusedCleanly() {
         Job job = job(gpuTorch("gpu"));
         RuntimeException noNode = RunLaunchChecks.refusal(new JobRun(), infrastructure(null), job, CATALOGUE);
@@ -77,12 +77,12 @@ class GpuAndRunInstanceTypeTest {
     }
 
     @Test
-    @DisplayName("type choisi au lancement : inconnu → 404 nommé, hors liste de la cible → 400, sans carte pour un job GPU → 400")
+    @DisplayName("type chosen at launch: unknown → explicit 404, outside the target's list → 400, without a card for a GPU job → 400")
     void chosenInstanceTypeIsChecked() {
         Infrastructure infra = infrastructure(Map.of("enabled", true));
         infra.setAllowedInstanceTypes(List.of("cpu", "gpu"));
         JobRun run = new JobRun();
-        run.setInstanceType("inconnu");
+        run.setInstanceType("unknown");
         assertThat(RunInstanceType.refusal(run.getInstanceType(), CATALOGUE, infra, job(new PythonOptions()))).hasMessageContaining("INSTANCE_TYPE_NOT_FOUND");
         assertThat(RunInstanceType.refusal("gpu2", CATALOGUE, infra, job(new PythonOptions()))).hasMessageContaining("INSTANCE_TYPE_NOT_ALLOWED");
         assertThat(RunInstanceType.refusal("cpu", CATALOGUE, infra, job(gpuTorch("gpu")))).hasMessageContaining("has no GPU");
@@ -91,7 +91,7 @@ class GpuAndRunInstanceTypeTest {
     }
 
     @Test
-    @DisplayName("type choisi au lancement : il remplace ceux du job et des membres, pour le quota comme pour la facture")
+    @DisplayName("type chosen at launch: it replaces those of the job and the members, for the quota as for the invoice")
     void chosenInstanceTypeAppliesEverywhere() {
         PytorchOptions torch = new PytorchOptions();
         torch.setInstanceType("cpu");
@@ -117,11 +117,11 @@ class GpuAndRunInstanceTypeTest {
         PythonOptions untouched = new PythonOptions();
         untouched.setInstanceType("cpu");
         RunInstanceType.applyTo(job(untouched), new JobRun());
-        assertThat(untouched.getInstanceType()).as("sans choix : rien ne change").isEqualTo("cpu");
+        assertThat(untouched.getInstanceType()).as("without a choice: nothing changes").isEqualTo("cpu");
     }
 
     @Test
-    @DisplayName("seuls TensorFlow, PyTorch et XGBoost savent se servir d'une carte ; le type du pod est celui des membres")
+    @DisplayName("only TensorFlow, PyTorch and XGBoost can use a card; the pod type is that of the members")
     void gpuCapableTypes() {
         assertThat(GpuScheduling.supportsGpu(new TensorflowOptions())).isTrue();
         assertThat(GpuScheduling.supportsGpu(new XgboostOptions())).isTrue();

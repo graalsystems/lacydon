@@ -6,8 +6,8 @@ import { asPeriod, DEFAULT_PERIOD, type UsagePeriod } from '@/features/admin/usa
 import { ConsoleShell } from '@/features/shell/console-shell';
 
 /**
- * Entrée « Usage et coûts » (porting README #88). La période vit dans l'URL (`?period=30`) ; celle
- * par défaut, 365 jours comme le backend, ne s'écrit pas.
+ * "Usage and costs" entry (porting README #88). The period lives in the URL (`?period=30`); the
+ * default one, 365 days like the backend, is not written.
  */
 export const Route = createFileRoute('/$tenant/usage')({
   validateSearch: (search: Record<string, unknown>): { period?: UsagePeriod } => {

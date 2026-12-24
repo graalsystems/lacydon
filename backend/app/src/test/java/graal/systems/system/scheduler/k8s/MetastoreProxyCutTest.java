@@ -23,14 +23,14 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Dette 53 (soldée le 2026-10-03) : le proxy du metastore Hive ({@code docker.io/graalsystems/meta-proxy},
- * {@code metastore.proxy.container.yaml.ftl}) ne part plus dans {@code graal-run}. Les deux seuls
- * chemins qui le déployaient — un entrepôt Starburst géré et un flux Pulsar géré (copie du
- * déploiement Starburst) — répondaient 501 {@code feature_disabled} au domaine ET à l'adaptateur. Le flux
- * Pulsar géré est servi depuis le 2026-10-19 SANS ce proxy ({@code runtime-images/pulsar} en standalone,
- * {@code StreamTemplateComplianceTest}) ; l'entrepôt Starburst reste en 501.
- * Les adaptateurs sont des mocks à méthodes réelles, sans aucun champ : si la garde laissait passer,
- * l'appel tomberait en NPE au lieu du 501.
+ * Debt 53 (settled on 2026-10-03): the Hive metastore proxy ({@code docker.io/graalsystems/meta-proxy},
+ * {@code metastore.proxy.container.yaml.ftl}) no longer goes into {@code graal-run}. The only two
+ * paths that deployed it — a managed Starburst warehouse and a managed Pulsar stream (copy of the
+ * Starburst deployment) — answered 501 {@code feature_disabled} at the domain AND at the adapter. The managed
+ * Pulsar stream has been served since 2026-10-19 WITHOUT this proxy ({@code runtime-images/pulsar} standalone,
+ * {@code StreamTemplateComplianceTest}); the Starburst warehouse stays at 501.
+ * The adapters are mocks with real methods, without any field: if the guard let through,
+ * the call would fail with an NPE instead of the 501.
  */
 class MetastoreProxyCutTest {
 
@@ -40,7 +40,7 @@ class MetastoreProxyCutTest {
     }
 
     @Test
-    @DisplayName("Adaptateur : déployer un entrepôt Starburst répond 501 datawarehouse.starburst")
+    @DisplayName("Adapter: deploying a Starburst warehouse returns 501 datawarehouse.starburst")
     void starburstDeploymentIs501() {
         KubernetesDataWarehouseSchedulerAdapter adapter = Mockito.mock(KubernetesDataWarehouseSchedulerAdapter.class,
                 Mockito.CALLS_REAL_METHODS);

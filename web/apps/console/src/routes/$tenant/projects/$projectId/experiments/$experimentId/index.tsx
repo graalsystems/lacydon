@@ -7,7 +7,7 @@ import { experimentQuery } from '@/features/ml/experiments/experiment-api';
 import { isExperimentTab, type ExperimentTab } from '@/features/ml/experiments/experiment-tabs';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Détail d'une expérience (porting README #81). L'onglet actif vit dans l'URL (`?tab=summary`). */
+/** Detail of an experiment (porting README #81). The active tab lives in the URL (`?tab=summary`). */
 export const Route = createFileRoute('/$tenant/projects/$projectId/experiments/$experimentId/')({
   validateSearch: (search: Record<string, unknown>): { tab: ExperimentTab } => ({
     tab: isExperimentTab(search['tab']) ? search['tab'] : 'runs',

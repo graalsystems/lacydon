@@ -4,17 +4,17 @@ import type { GraalNode } from './graph-flow';
 import { NODE_TYPES, type NodeParams, type NodeTypeId } from './node-types';
 
 /**
- * Le pipeline de référence des boîtes du lot L07 : il passe par CHAQUE connecteur et par les
- * contrôles qualité (les sept contrôles du moteur). `toDag` le rend en
- * `fixtures/connecteurs.dag.json`, figée par `connectors.test.ts`, rejouée contre le VRAI moteur
- * par `scripts/lowcode-dag-check.py` (pydantic, `SchemaVisitor`, PySpark et Pandas, `ast.parse`).
+ * The reference pipeline of the lot L07 boxes: it goes through EVERY connector and through the
+ * quality checks (the engine's seven checks). `toDag` renders it into
+ * `fixtures/connectors.dag.json`, frozen by `connectors.test.ts`, replayed against the REAL engine
+ * by `scripts/lowcode-dag-check.py` (pydantic, `SchemaVisitor`, PySpark and Pandas, `ast.parse`).
  *
- * Partagé par les tests : ce n'est pas un module de l'application (rien ne l'importe hors des tests).
- * Les secrets sont des références `${secret:<id>}` d'exemple ; les empreintes SSH, des valeurs de
- * la bonne forme sans clé derrière. Identifiants de secret COURTS (6 caractères au plus) : la règle
- * gitleaks `graal-config-secret-assignment` lit `secret:<id>}` d'un `.json` comme une valeur en clair
- * dès 8 caractères, et refuse le commit de `fixtures/connecteurs.dag.json`. Le vrai correctif est une
- * exception `^[a-z0-9][a-z0-9-]{0,63}\}$` dans `.gitleaks.toml` (hors de `web/`, à l'orchestrateur).
+ * Shared by the tests: it is not an application module (nothing imports it outside the tests).
+ * The secrets are example `${secret:<id>}` references; the SSH fingerprints, values of the
+ * right shape with no key behind them. SHORT secret ids (at most 6 characters): the
+ * gitleaks rule `graal-config-secret-assignment` reads `secret:<id>}` of a `.json` as a plaintext value
+ * from 8 characters up, and rejects the commit of `fixtures/connectors.dag.json`. The real fix is an
+ * exception `^[a-z0-9][a-z0-9-]{0,63}\}$` in `.gitleaks.toml` (outside `web/`, for the orchestrator).
  */
 const node = (id: string, nodeType: NodeTypeId, params: NodeParams, index: number): GraalNode => ({
   id,
@@ -31,31 +31,31 @@ const node = (id: string, nodeType: NodeTypeId, params: NodeParams, index: numbe
 export const SFTP_FINGERPRINT = 'SHA256:hjwlXfjRgowPjljvW5onw3VwxXtxtafgb5WymBznFd4';
 
 const NODES: [string, NodeTypeId, NodeParams][] = [
-  // SQL : Oracle (nom de service, TLS vérifié) → contrôles → PostgreSQL en ajout, port par défaut.
+  // SQL: Oracle (service name, verified TLS) → checks → PostgreSQL in append, default port.
   [
     'clients',
     'readSql',
     {
       dbms: 'oracle',
-      host: 'oracle.exemple.internal',
+      host: 'oracle.example.internal',
       port: '1521',
       database: 'FREEPDB1',
       schema: 'VENTES',
       table: 'CLIENTS',
-      user: 'lecteur',
+      user: 'reader',
       password: '${secret:ora-v}',
       sslMode: 'verify',
-      structure: 'id:int32, nom:str, region:str, montant:double, maj:str',
+      structure: 'id:int32, nom:str, region:str, amount:double, maj:str',
     },
   ],
   [
-    'qualite',
+    'quality',
     'expect',
     {
       checks: [
         'not_null(id)',
         'unique(id)',
-        'between(montant, min=0, max=1000000)',
+        'between(amount, min=0, max=1000000)',
         "regex(region, '^[A-Z]{2}$', severity=warning)",
         'row_count(min=1)',
         'freshness(maj, 86400, severity=warning)',
@@ -64,11 +64,11 @@ const NODES: [string, NodeTypeId, NodeParams][] = [
     },
   ],
   [
-    'entrepot',
+    'warehouse',
     'writeTable',
     {
       dbms: 'postgresql',
-      host: 'pg.exemple.internal',
+      host: 'pg.example.internal',
       port: '',
       database: 'dwh',
       schema: '',
@@ -79,7 +79,7 @@ const NODES: [string, NodeTypeId, NodeParams][] = [
       mode: 'append',
     },
   ],
-  // SFTP (mot de passe) → HDFS en Parquet.
+  // SFTP (password) → HDFS as Parquet.
   [
     'depot',
     'readSftp',
@@ -106,7 +106,7 @@ const NODES: [string, NodeTypeId, NodeParams][] = [
       format: 'parquet',
     },
   ],
-  // SFTP (clé privée, port 2222), fichier SAS → SFTP en tableau JSON.
+  // SFTP (private key, port 2222), SAS file → SFTP as a JSON array.
   [
     'enquete',
     'readSftp',
@@ -137,7 +137,7 @@ const NODES: [string, NodeTypeId, NodeParams][] = [
       lines: 'false',
     },
   ],
-  // HDFS (JSON Lines, sans utilisateur) → SFTP en CSV.
+  // HDFS (JSON Lines, without user) → SFTP as CSV.
   [
     'archives',
     'readHdfs',
@@ -165,7 +165,7 @@ const NODES: [string, NodeTypeId, NodeParams][] = [
       format: 'csv',
     },
   ],
-  // API REST : pagination par décalage, jeton Bearer → JSON Lines sur S3.
+  // REST API: offset pagination, Bearer token → JSON Lines on S3.
   [
     'api',
     'readHttp',
@@ -184,25 +184,21 @@ const NODES: [string, NodeTypeId, NodeParams][] = [
       structure: 'code_insee_region:str, date:str, consommation:double',
     },
   ],
-  ['mesures', 'writeJson', { path: 's3://energie-demo/curated/mesures', lines: 'true' }],
-  // SAS sur S3 → Parquet ; JSON local → tableau JSON local.
+  ['measurements', 'writeJson', { path: 's3://energie-demo/curated/measurements', lines: 'true' }],
+  // SAS on S3 → Parquet; local JSON → local JSON array.
   [
     'sas_s3',
     'readSas',
     {
-      path: 's3://energie-demo/brut/enquete.sas7bdat',
+      path: 's3://energie-demo/raw/survey.sas7bdat',
       encoding: 'cp1252',
       structure: 'id:int64, poids:double',
     },
   ],
   ['sas_parquet', 'writeParquet', { path: 's3://energie-demo/curated/enquete', mode: 'overwrite' }],
-  [
-    'evenements',
-    'readJson',
-    { path: '/data/evenements.jsonl', lines: 'true', structure: 'id:int64, type:str' },
-  ],
-  ['evenements_out', 'writeJson', { path: '/data/sortie/evenements', lines: 'false' }],
-  // CDC PostgreSQL → contrôles (colonne `_op` ajoutée par le moteur) → Iceberg en fusion.
+  ['events', 'readJson', { path: '/data/events.jsonl', lines: 'true', structure: 'id:int64, type:str' }],
+  ['events_out', 'writeJson', { path: '/data/output/events', lines: 'false' }],
+  // PostgreSQL CDC → checks (`_op` column added by the engine) → Iceberg in merge mode.
   [
     'cdc_clients',
     'readCdc',
@@ -219,29 +215,29 @@ const NODES: [string, NodeTypeId, NodeParams][] = [
       structure: 'id:int64, nom:str',
     },
   ],
-  ['controle_cdc', 'expect', { checks: "not_null(id)\nin_set(_op, 'c', 'u', 'd')" }],
-  ['miroir', 'writeIceberg', { table: 'clients', namespace: '', mode: 'merge', keys: 'id' }],
-  // Iceberg → Iceberg (remplacement), espace de noms explicite en lecture.
+  ['cdc_check', 'expect', { checks: "not_null(id)\nin_set(_op, 'c', 'u', 'd')" }],
+  ['mirror', 'writeIceberg', { table: 'clients', namespace: '', mode: 'merge', keys: 'id' }],
+  // Iceberg → Iceberg (replace), explicit namespace on read.
   [
-    'lecture_iceberg',
+    'read_iceberg',
     'readIceberg',
     { table: 'clients', namespace: 't_energie_demo', structure: 'id:int64, nom:str' },
   ],
-  ['copie', 'writeIceberg', { table: 'clients_copie', namespace: '', mode: 'overwrite', keys: '' }],
+  ['copy', 'writeIceberg', { table: 'clients_copy', namespace: '', mode: 'overwrite', keys: '' }],
 ];
 
 const LINKS: [string, string][] = [
-  ['clients', 'qualite'],
-  ['qualite', 'entrepot'],
+  ['clients', 'quality'],
+  ['quality', 'warehouse'],
   ['depot', 'lac'],
   ['enquete', 'export_sftp'],
   ['archives', 'archives_sftp'],
-  ['api', 'mesures'],
+  ['api', 'measurements'],
   ['sas_s3', 'sas_parquet'],
-  ['evenements', 'evenements_out'],
-  ['cdc_clients', 'controle_cdc'],
-  ['controle_cdc', 'miroir'],
-  ['lecture_iceberg', 'copie'],
+  ['events', 'events_out'],
+  ['cdc_clients', 'cdc_check'],
+  ['cdc_check', 'mirror'],
+  ['read_iceberg', 'copy'],
 ];
 
 export const CONNECTORS_PIPELINE: { nodes: GraalNode[]; edges: Edge[] } = {

@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Rendu d'une ``EdgeRunSpec`` en objets Kubernetes, et accès au k3s local.
+"""Rendering of an ``EdgeRunSpec`` into Kubernetes objects, and access to the local k3s.
 
-Ce que l'agent pose lui-même (protocole §4.1) — la plateforme n'envoie jamais de manifeste :
+What the agent sets itself (protocol §4.1) — the platform never sends a manifest:
 
-- une ConfigMap des ``files``, montée en LECTURE SEULE dans ``/graal`` ;
-- un Job (``batch``) ou un Deployment + Service (``service``) dans ``graal-run`` ;
-- le gabarit PSA ``restricted`` complet : ``runAsNonRoot``, ``runAsUser`` non nul,
+- a ConfigMap of the ``files``, mounted READ-ONLY in ``/graal``;
+- a Job (``batch``) or a Deployment + Service (``service``) in ``graal-run``;
+- the complete PSA ``restricted`` template: ``runAsNonRoot``, non-zero ``runAsUser``,
   ``allowPrivilegeEscalation: false``, ``capabilities.drop: [ALL]``, ``seccomp RuntimeDefault``,
-  racine en lecture seule et ``/tmp`` en ``emptyDir`` ;
-- ``automountServiceAccountToken: false`` et un ServiceAccount dédié sans jeton ;
-- une NetworkPolicy qui refuse toute entrée (sauf ``service_ingress_cidrs`` de la politique, vide
-  par défaut).
+  read-only root and ``/tmp`` as ``emptyDir``;
+- ``automountServiceAccountToken: false`` and a dedicated ServiceAccount without a token;
+- a NetworkPolicy that refuses all ingress (except the policy's ``service_ingress_cidrs``, empty
+  by default).
 
-Tous les objets portent ``graal.systems/run-id`` : c'est par ce label que l'agent les retrouve,
-les suit et les supprime.
+All objects carry ``graal.systems/run-id``: it is through this label that the agent finds them,
+tracks them and deletes them.
 """
 
 from __future__ import annotations
@@ -69,7 +69,7 @@ def pod_security_context(policy: Policy) -> dict[str, Any]:
 
 
 def container_security_context(policy: Policy) -> dict[str, Any]:
-    # Posé AUSSI au niveau du conteneur : allowPrivilegeEscalation et capabilities ne s'héritent pas.
+    # ALSO set at container level: allowPrivilegeEscalation and capabilities are not inherited.
     return {
         "runAsNonRoot": True,
         "runAsUser": policy.run_as_user,
@@ -90,7 +90,7 @@ def render(
     namespace: str,
     service_account: str,
 ) -> list[dict[str, Any]]:
-    """Les objets du run, dans l'ordre de création (ConfigMap et NetworkPolicy d'abord)."""
+    """The run's objects, in creation order (ConfigMap and NetworkPolicy first)."""
     name = object_name(run_id)
     labels = _labels(run_id, spec)
     meta = {
@@ -207,7 +207,7 @@ def render(
                     "template": {
                         "metadata": {
                             "labels": dict(labels),
-                            # Un changement de spec redémarre le pod (fichiers de la ConfigMap compris).
+                            # A spec change restarts the pod (ConfigMap files included).
                             "annotations": {ANNOTATION_DIGEST: spec.digest},
                         },
                         "spec": {**pod_spec, "restartPolicy": "Always"},
@@ -252,12 +252,12 @@ def runner_service_account(namespace: str, name: str) -> dict[str, Any]:
     }
 
 
-# ── accès au cluster ──────────────────────────────────────────────────────────
+# ── cluster access ────────────────────────────────────────────────────────────
 
 
 class Backend(Protocol):
-    """Ce dont l'agent a besoin du k3s local. Les objets rendus sont des dict au format de l'API
-    (camelCase), comme ``kubectl get -o json``."""
+    """What the agent needs from the local k3s. The returned objects are dicts in the API format
+    (camelCase), like ``kubectl get -o json``."""
 
     def ensure(self, obj: dict[str, Any]) -> None: ...
     def apply(self, objects: list[dict[str, Any]]) -> None: ...
@@ -271,7 +271,7 @@ class Backend(Protocol):
 
 
 class KubeBackend:
-    """Le client officiel ``kubernetes``. Délais courts : le k3s est local, un appel lent est une panne."""
+    """The official ``kubernetes`` client. Short timeouts: k3s is local, a slow call is a failure."""
 
     TIMEOUT = (5, 30)
 
@@ -344,7 +344,7 @@ class KubeBackend:
         return ns, table[kind]
 
     def ensure(self, obj: dict[str, Any]) -> None:
-        """Crée l'objet s'il n'existe pas ; ne le modifie jamais."""
+        """Creates the object if it does not exist; never modifies it."""
         ns, (create, read, *_rest) = self._ops(obj["kind"])
         try:
             read(obj["metadata"]["name"], ns, _request_timeout=self.TIMEOUT)
@@ -363,7 +363,7 @@ class KubeBackend:
             except self.ApiException as e:
                 if e.status != 409:
                     raise
-            if replace is None:  # Job : immuable, l'existant est le bon (même run_id)
+            if replace is None:  # Job: immutable, the existing one is the right one (same run_id)
                 continue
             current = self.api.sanitize_for_serialization(
                 read(name, ns, _request_timeout=self.TIMEOUT)
@@ -414,8 +414,8 @@ class KubeBackend:
         if tail_lines is not None:
             kwargs["tail_lines"] = tail_lines
         try:
-            # Sans _preload_content=False, kubernetes 36 rend la représentation d'octets (« b'…' ») :
-            # aucun log ni résultat ne remontait (preuve e2e du 2026-10-19). On décode nous-mêmes.
+            # Without _preload_content=False, kubernetes 36 returns the bytes representation ("b'…'"):
+            # no log or result came back (e2e proof of 2026-10-19). We decode ourselves.
             resp = self.core.read_namespaced_pod_log(
                 pod, self.namespace, _preload_content=False, **kwargs
             )
@@ -424,7 +424,7 @@ class KubeBackend:
             finally:
                 resp.release_conn()
         except self.ApiException as e:
-            if e.status in (400, 404):  # conteneur pas encore démarré, pod disparu
+            if e.status in (400, 404):  # container not started yet, pod gone
                 return ""
             raise
 
@@ -435,8 +435,8 @@ class KubeBackend:
             return None
 
     def watch(self, stop: threading.Event, wake: Callable[[], None]) -> None:
-        """Réveille la boucle à chaque événement de pod géré ; la boucle relit l'état (niveau, pas
-        front) : un événement perdu ne coûte qu'un délai de resynchronisation."""
+        """Wakes the loop on each managed pod event; the loop rereads the state (level, not
+        edge): a lost event only costs one resynchronization delay."""
         from kubernetes import watch
 
         while not stop.is_set():
@@ -453,7 +453,7 @@ class KubeBackend:
                     if stop.is_set():
                         break
             except Exception as e:
-                log.debug("watch des pods interrompu", extra={"error": str(e)})
+                log.debug("pod watch interrupted", extra={"error": str(e)})
                 stop.wait(5)
             finally:
                 w.stop()

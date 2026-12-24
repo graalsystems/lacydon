@@ -59,10 +59,10 @@ import { adminDb } from './admin-db';
 import { EDGE_RUN_DELIVERED, EDGE_RUN_EXPIRED, INSTANCE_TYPES } from './db';
 
 /**
- * Cas du test de contrat pour le lot **L5** (`handlers.contract.test.ts` les ajoute à `CASES`) :
- * chaque handler de `admin-handlers.ts` et `workloads-handlers.ts`, avec des corps de requête
- * produits par les MÊMES encodeurs que les écrans (formulaires du lot) — ce que la console envoie
- * est validé contre le contrat, pas une forme écrite à la main pour le test.
+ * Contract test cases for lot **L5** (`handlers.contract.test.ts` adds them to `CASES`):
+ * each handler of `admin-handlers.ts` and `workloads-handlers.ts`, with request bodies
+ * produced by the SAME encoders as the screens (forms of the lot) — what the console sends
+ * is validated against the contract, not a shape written by hand for the test.
  */
 export type L5Case = {
   name: string;
@@ -81,7 +81,7 @@ const vnd = (resource: string) => `application/vnd.graal.systems.v1.${resource}+
 const PATCH = 'application/json-patch+json';
 const PROJECT = '/projects/prj_conso';
 
-/** Catalogues des formulaires, tels que les écrans les construisent depuis le mock. */
+/** Form catalogs, as the screens build them from the mock. */
 const CATALOGS = {
   instanceTypes: INSTANCE_TYPES.map((type) => ({ value: type.id, label: type.id })),
   infrastructures: [{ value: 'inf_graal_run', label: 'graal-run' }],
@@ -91,13 +91,13 @@ const CATALOGS = {
 export function l5Cases(): L5Case[] {
   const quota = adminDb.quota('runs.cpu.max')!;
   const rule = adminDb.firewallRule('fw_vpn_astreinte')!;
-  const device = adminDb.device('dev_poste_source_nantes')!;
+  const device = adminDb.device('dev_substation_nantes')!;
   const ticket = adminDb.ticket('tkt_quota_cpu')!;
   const infrastructure = adminDb.infrastructure('energie-demo', 'inf_graal_run')!;
   const bridge = adminDb.bridge('brg_yarn_cdh_nantes')!;
   const stream = {
-    id: 'str_mesures_postes',
-    name: 'mesures-postes-sources',
+    id: 'str_measures_desks',
+    name: 'substation-measurements',
     description: 'x',
   };
   const streamCatalogs = {
@@ -106,68 +106,68 @@ export function l5Cases(): L5Case[] {
     identities: [{ value: 'idn_agent_mcp', label: 'agent-mcp' }],
   };
   return [
-    // --- quotas et capacité ------------------------------------------------------------
+    // --- quotas and capacity -----------------------------------------------------------
     { name: 'L5 quotas', method: 'GET', path: '/quotas', status: 200 },
     { name: 'L5 quota', method: 'GET', path: '/quotas/runs.cpu.max', status: 200 },
-    { name: 'L5 quota inconnu', method: 'GET', path: '/quotas/INCONNU', status: 404 },
-    { name: 'L5 capacité du tenant', method: 'GET', path: '/capacity', status: 200 },
-    // --- usage et coûts ------------------------------------------------------------------
-    { name: 'L5 usages du tenant', method: 'GET', path: '/usages', query: 'for=tenant', status: 200 },
+    { name: 'L5 quota unknown', method: 'GET', path: '/quotas/UNKNOWN', status: 404 },
+    { name: 'L5 tenant capacity', method: 'GET', path: '/capacity', status: 200 },
+    // --- usage and costs -----------------------------------------------------------------
+    { name: 'L5 tenant usage', method: 'GET', path: '/usages', query: 'for=tenant', status: 200 },
     {
-      name: 'L5 usages d’un projet',
+      name: 'L5 project usage',
       method: 'GET',
       path: '/usages',
       query: 'for=project&project=prj_conso&from=2026-08-01T00:00:00.000Z&to=2026-09-30T23:59:59.000Z',
       status: 200,
     },
-    { name: 'L5 coûts du tenant', method: 'GET', path: '/costs', query: 'for=tenant', status: 200 },
+    { name: 'L5 tenant costs', method: 'GET', path: '/costs', query: 'for=tenant', status: 200 },
     {
-      name: 'L5 coûts d’un projet',
+      name: 'L5 costs of a project',
       method: 'GET',
       path: '/costs',
       query: 'for=project&project=prj_conso',
       status: 200,
     },
-    // F8.12 : les coûts de tous les projets en un appel, avec la ligne « sans projet ».
+    // F8.12: the costs of all projects in one call, with the "no project" row.
     {
-      name: 'L5 coûts par projet',
+      name: 'L5 costs per project',
       method: 'GET',
       path: '/costs/projects',
       query: 'from=2026-08-01T00:00:00.000Z&to=2026-09-30T23:59:59.000Z',
       status: 200,
     },
     {
-      name: 'L5 coûts par projet, date illisible',
+      name: 'L5 costs per project, unreadable date',
       method: 'GET',
       path: '/costs/projects',
       query: 'from=hier',
       status: 400,
     },
-    // ADR 0089 (chantier 5) : la page « Abonnement » d'une installation self-hosted.
+    // ADR 0089 (workstream 5): the "Subscription" page of a self-hosted installation.
     {
-      name: 'ADR 0089 abonnement au vCPU',
+      name: 'ADR 0089 per-vCPU subscription',
       method: 'GET',
       path: '/subscription-usage',
       query: 'from=2026-08-01T00:00:00.000Z&to=2026-09-30T23:59:59.000Z',
       status: 200,
     },
     {
-      name: 'ADR 0089 abonnement au vCPU, date illisible',
+      name: 'ADR 0089 per-vCPU subscription, unreadable date',
       method: 'GET',
       path: '/subscription-usage',
-      query: 'to=demain',
+      query: 'to=tomorrow',
       status: 400,
     },
     // --- tickets ------------------------------------------------------------------------
     { name: 'L5 tickets', method: 'GET', path: '/tickets', status: 200 },
     {
-      name: 'L5 ouvrir un incident',
+      name: 'L5 open an incident',
       method: 'POST',
       path: '/tickets',
       body: toTicketPayload({
         ...ticketDefaults(),
-        title: 'Run bloqué en file',
-        description: 'Depuis 9 h.',
+        title: 'Run stuck in the queue',
+        description: 'Since 9 am.',
         severity: 'p3_critical',
         resourceType: 'job',
         resourceId: 'job_8f2c',
@@ -176,20 +176,16 @@ export function l5Cases(): L5Case[] {
       status: 201,
     },
     {
-      name: 'L5 demander un quota',
+      name: 'L5 request a quota',
       method: 'POST',
       path: '/tickets',
-      body: toQuotaTicketPayload(
-        quota,
-        { newValue: 96, reason: 'Consolidation du lundi.' },
-        'Relever le quota',
-      ),
+      body: toQuotaTicketPayload(quota, { newValue: 96, reason: 'Monday consolidation.' }, 'Raise the quota'),
       contentType: vnd('ticket'),
       status: 201,
     },
     { name: 'L5 ticket', method: 'GET', path: '/tickets/tkt_quota_cpu', status: 200 },
     {
-      name: 'L5 clore un ticket',
+      name: 'L5 close a ticket',
       method: 'PATCH',
       path: '/tickets/tkt_quota_cpu',
       body: [{ op: 'replace', path: '/status', value: 'CLOSED' }],
@@ -197,24 +193,24 @@ export function l5Cases(): L5Case[] {
       status: 200,
     },
     {
-      name: 'L5 renommer un ticket',
+      name: 'L5 rename a ticket',
       method: 'PATCH',
       path: '/tickets/tkt_quota_cpu',
       body: toJsonPatch(
         ticket,
         toTicketEditPayload(ticket as unknown as Record<string, unknown>, {
-          title: 'Relever le quota de vCPU à 128',
+          title: 'Raise the vCPU quota to 128',
           description: ticket.description,
         }),
       ),
       contentType: PATCH,
       status: 200,
     },
-    { name: 'L5 supprimer un ticket', method: 'DELETE', path: '/tickets/tkt_run_bloque', status: 202 },
+    { name: 'L5 delete a ticket', method: 'DELETE', path: '/tickets/tkt_run_bloque', status: 202 },
     // --- pare-feu -----------------------------------------------------------------------
-    { name: 'L5 règles de pare-feu', method: 'GET', path: '/firewall/rules', status: 200 },
+    { name: 'L5 firewall rules', method: 'GET', path: '/firewall/rules', status: 200 },
     {
-      name: 'L5 créer une règle',
+      name: 'L5 create a rule',
       method: 'POST',
       path: '/firewall/rules',
       body: toFirewallRulePayload({
@@ -226,14 +222,14 @@ export function l5Cases(): L5Case[] {
       status: 201,
     },
     {
-      name: 'L5 vérifier une adresse autorisée',
+      name: 'L5 check an allowed address',
       method: 'GET',
       path: '/firewall/rules/check/10.12.4.2',
       status: 200,
     },
-    { name: 'L5 règle', method: 'GET', path: '/firewall/rules/fw_vpn_astreinte', status: 200 },
+    { name: 'L5 rule', method: 'GET', path: '/firewall/rules/fw_vpn_astreinte', status: 200 },
     {
-      name: 'L5 modifier une règle',
+      name: 'L5 edit a rule',
       method: 'PATCH',
       path: '/firewall/rules/fw_vpn_astreinte',
       body: toJsonPatch(
@@ -247,7 +243,7 @@ export function l5Cases(): L5Case[] {
       status: 200,
     },
     {
-      name: 'L5 supprimer une règle',
+      name: 'L5 delete a rule',
       method: 'DELETE',
       path: '/firewall/rules/fw_bureaux_nantes',
       status: 202,
@@ -255,7 +251,7 @@ export function l5Cases(): L5Case[] {
     // --- runtimes -------------------------------------------------------------------------
     { name: 'L5 runtimes', method: 'GET', path: '/runtimes', status: 200 },
     {
-      name: 'L5 créer un runtime',
+      name: 'L5 create a runtime',
       method: 'POST',
       path: '/runtimes',
       body: toRuntimePayload({
@@ -273,7 +269,7 @@ export function l5Cases(): L5Case[] {
       status: 200,
     },
     {
-      name: 'L5 créer une version épinglée (ADR 0097)',
+      name: 'L5 create a pinned version (ADR 0097)',
       method: 'POST',
       path: '/runtimes/rtm_pandas/versions',
       body: toVersionPayload({
@@ -286,26 +282,26 @@ export function l5Cases(): L5Case[] {
       status: 201,
     },
     {
-      name: 'L5 version construite : image épinglée (ADR 0097)',
+      name: 'L5 built version: pinned image (ADR 0097)',
       method: 'GET',
       path: '/runtimes/rtm_pandas/versions/rtv_pandas_1',
       status: 200,
     },
     {
-      name: 'L5 construire une version sur une infrastructure (ADR 0097)',
+      name: 'L5 build a version on an infrastructure (ADR 0097)',
       method: 'PATCH',
       path: '/runtimes/rtm_pandas/builds',
       query: 'version_id=rtv_pandas_1&infrastructure_id=inf_graal_run',
       status: 200,
     },
     {
-      name: 'L5 construction réussie : résultats (ADR 0097)',
+      name: 'L5 successful build: results (ADR 0097)',
       method: 'GET',
       path: '/runtimes/rtm_pandas/builds/bld_pandas_1',
       status: 200,
     },
     { name: 'L5 runtime', method: 'GET', path: '/runtimes/rtm_python', status: 200 },
-    { name: 'L5 supprimer un runtime', method: 'DELETE', path: '/runtimes/rtm_bash', status: 202 },
+    { name: 'L5 delete a runtime', method: 'DELETE', path: '/runtimes/rtm_bash', status: 202 },
     { name: 'L5 versions d’un runtime', method: 'GET', path: '/runtimes/rtm_python/versions', status: 200 },
     {
       name: 'L5 version d’un runtime',
@@ -314,7 +310,7 @@ export function l5Cases(): L5Case[] {
       status: 200,
     },
     {
-      name: 'L5 dépendances d’une version',
+      name: 'L5 dependencies of a version',
       method: 'GET',
       path: '/runtimes/rtm_python/versions/rtv_python_311/dependencies',
       status: 200,
@@ -322,14 +318,14 @@ export function l5Cases(): L5Case[] {
     { name: 'L5 constructions', method: 'GET', path: '/runtimes/rtm_python/builds', status: 200 },
     { name: 'L5 construction', method: 'GET', path: '/runtimes/rtm_python/builds/bld_python_1', status: 200 },
     {
-      name: 'L5 journal d’une construction',
+      name: 'L5 log of a build',
       method: 'GET',
       path: '/runtimes/rtm_python/builds/bld_python_1/logs',
       status: 200,
     },
-    // --- infrastructures et types d'instance ------------------------------------------------
+    // --- infrastructures and instance types -------------------------------------------------
     {
-      name: 'L5 créer une infrastructure',
+      name: 'L5 create an infrastructure',
       method: 'POST',
       path: '/infrastructures',
       body: toInfrastructurePayload(
@@ -341,7 +337,7 @@ export function l5Cases(): L5Case[] {
     },
     { name: 'L5 infrastructure', method: 'GET', path: '/infrastructures/inf_graal_run', status: 200 },
     {
-      name: 'L5 modifier une infrastructure',
+      name: 'L5 edit an infrastructure',
       method: 'PATCH',
       path: '/infrastructures/inf_graal_run',
       body: toJsonPatch(
@@ -356,32 +352,32 @@ export function l5Cases(): L5Case[] {
       status: 200,
     },
     {
-      name: 'L5 supprimer une infrastructure',
+      name: 'L5 delete an infrastructure',
       method: 'DELETE',
       path: '/infrastructures/inf_graal_run',
       status: 202,
     },
     {
-      name: 'L5 capacité d’une infrastructure',
+      name: 'L5 capacity of an infrastructure',
       method: 'GET',
       path: '/infrastructures/inf_graal_run/capacity',
       status: 200,
     },
     {
-      name: 'L5 services d’une infrastructure',
+      name: 'L5 services of an infrastructure',
       method: 'GET',
       path: '/infrastructures/inf_graal_run/services',
       status: 200,
     },
     {
-      name: 'L5 adresses publiques',
+      name: 'L5 public addresses',
       method: 'GET',
       path: '/infrastructures/inf_graal_run/public-ips',
       accept: 'application/json',
       status: 200,
     },
     {
-      name: 'L5 créer une infrastructure par kubeconfig, dans un namespace',
+      name: 'L5 create an infrastructure by kubeconfig, in a namespace',
       method: 'POST',
       path: '/infrastructures',
       body: toInfrastructurePayload(
@@ -399,7 +395,7 @@ export function l5Cases(): L5Case[] {
       status: 201,
     },
     {
-      name: 'L5 namespace d’une infrastructure',
+      name: 'L5 namespace of an infrastructure',
       method: 'PATCH',
       path: '/infrastructures/inf_graal_run',
       body: toJsonPatch(
@@ -414,14 +410,14 @@ export function l5Cases(): L5Case[] {
       status: 200,
     },
     {
-      name: 'L5 vérifier les droits d’une infrastructure (prête)',
+      name: 'L5 check the permissions of an infrastructure (ready)',
       method: 'POST',
       path: '/infrastructures/inf_graal_run/check',
       accept: 'application/json',
       status: 200,
     },
     {
-      name: 'L5 vérifier les droits d’une infrastructure (incomplète)',
+      name: 'L5 check the permissions of an infrastructure (incomplete)',
       method: 'POST',
       path: '/infrastructures/inf_graal_run_gpu/check',
       accept: 'application/json',
@@ -429,13 +425,13 @@ export function l5Cases(): L5Case[] {
       status: 200,
     },
     { name: 'L5 type d’instance', method: 'GET', path: '/instance-types/Standard_GPU_N8_v1', status: 200 },
-    // --- appareils et enrôlements ----------------------------------------------------------
-    { name: 'L5 appareils', method: 'GET', path: '/devices', query: 'page=0&size=20', status: 200 },
-    { name: 'L5 appareil', method: 'GET', path: '/devices/dev_poste_source_nantes', status: 200 },
+    // --- devices and enrollments ------------------------------------------------------------
+    { name: 'L5 devices', method: 'GET', path: '/devices', query: 'page=0&size=20', status: 200 },
+    { name: 'L5 device', method: 'GET', path: '/devices/dev_substation_nantes', status: 200 },
     {
-      name: 'L5 modifier un appareil',
+      name: 'L5 edit a device',
       method: 'PATCH',
-      path: '/devices/dev_poste_source_nantes',
+      path: '/devices/dev_substation_nantes',
       body: toJsonPatch(
         device,
         toDeviceEditPayload(device as unknown as Record<string, unknown>, {
@@ -447,31 +443,31 @@ export function l5Cases(): L5Case[] {
       status: 200,
     },
     {
-      name: 'L5 supprimer un appareil',
+      name: 'L5 delete a device',
       method: 'DELETE',
-      path: '/devices/dev_poste_source_angers',
+      path: '/devices/dev_desk_source_angers',
       status: 202,
     },
-    { name: 'L5 enrôlements', method: 'GET', path: '/enrollments', query: 'page=0&size=100', status: 200 },
+    { name: 'L5 enrollments', method: 'GET', path: '/enrollments', query: 'page=0&size=100', status: 200 },
     {
-      name: 'L5 enrôler un appareil',
+      name: 'L5 enroll a device',
       method: 'POST',
       path: '/enrollments',
-      body: toEnrollmentPayload({ description: 'Poste source de Cholet' }),
+      body: toEnrollmentPayload({ description: 'Cholet substation' }),
       contentType: vnd('enrollment'),
       status: 201,
     },
-    // --- edge, mode agent (ADR 0085, lot E4) ------------------------------------------------
-    // `online` (paramètre de `findDevices`) et `JobRun.delivery` : au contrat depuis le lot E1 (2026-10-19).
+    // --- edge, agent mode (ADR 0085, lot E4) ------------------------------------------------
+    // `online` (parameter of `findDevices`) and `JobRun.delivery`: in the contract since lot E1 (2026-10-19).
     {
-      name: 'L5 appareils en ligne',
+      name: 'L5 online devices',
       method: 'GET',
       path: '/devices',
       query: 'page=0&size=200&online=true',
       status: 200,
     },
     {
-      name: 'L5 ajouter un site edge (code et commande rendus une fois)',
+      name: 'L5 add an edge site (code and command returned once)',
       method: 'POST',
       path: '/enrollments',
       body: toEdgeSitePayload({ name: 'Poste source de Saumur', location: 'Saumur, armoire A' }),
@@ -479,36 +475,36 @@ export function l5Cases(): L5Case[] {
       status: 201,
     },
     {
-      name: 'L5 marquer un appareil fiable',
+      name: 'L5 mark a device as trusted',
       method: 'PATCH',
-      path: '/devices/dev_poste_source_nantes',
+      path: '/devices/dev_substation_nantes',
       body: toJsonPatch(device, { ...device, trusted: true }),
       contentType: PATCH,
       status: 200,
     },
     {
-      name: 'L5 run livré sur un site edge',
+      name: 'L5 run delivered to an edge site',
       method: 'GET',
       path: `/jobs/${EDGE_RUN_DELIVERED.job_id}/runs/${EDGE_RUN_DELIVERED.id}`,
       status: 200,
     },
     {
-      name: 'L5 run expiré sur un site edge',
+      name: 'L5 run expired on an edge site',
       method: 'GET',
       path: `/jobs/${EDGE_RUN_EXPIRED.job_id}/runs/${EDGE_RUN_EXPIRED.id}`,
       status: 200,
     },
-    { name: 'L5 enrôlement', method: 'GET', path: '/enrollments/enr_poste_source_cholet', status: 200 },
+    { name: 'L5 enrollment', method: 'GET', path: '/enrollments/enr_desk_source_cholet', status: 200 },
     {
-      name: 'L5 révoquer un enrôlement',
+      name: 'L5 revoke an enrollment',
       method: 'DELETE',
-      path: '/enrollments/enr_poste_source_cholet',
+      path: '/enrollments/enr_desk_source_cholet',
       status: 202,
     },
     // --- bridges ----------------------------------------------------------------------------
     { name: 'L5 bridges', method: 'GET', path: '/bridges', query: 'page=0&size=20', status: 200 },
     {
-      name: 'L5 créer un bridge',
+      name: 'L5 create a bridge',
       method: 'POST',
       path: '/bridges',
       body: toBridgePayload({
@@ -524,7 +520,7 @@ export function l5Cases(): L5Case[] {
       status: 201,
     },
     {
-      name: 'L5 créer un bridge yarn sans métadonnées',
+      name: 'L5 create a yarn bridge without metadata',
       method: 'POST',
       path: '/bridges',
       body: { type: 'yarn', metadata: { project_id: 'prj_conso' } },
@@ -532,7 +528,7 @@ export function l5Cases(): L5Case[] {
       status: 400,
     },
     {
-      name: 'L5 modifier un bridge',
+      name: 'L5 edit a bridge',
       method: 'PATCH',
       path: '/bridges/brg_yarn_cdh_nantes',
       body: bridgePatch(
@@ -550,58 +546,58 @@ export function l5Cases(): L5Case[] {
       status: 200,
     },
     { name: 'L5 bridge', method: 'GET', path: '/bridges/brg_yarn_cdh_nantes', status: 200 },
-    { name: 'L5 supprimer un bridge', method: 'DELETE', path: '/bridges/brg_yarn_cdh_nantes', status: 202 },
+    { name: 'L5 delete a bridge', method: 'DELETE', path: '/bridges/brg_yarn_cdh_nantes', status: 202 },
     // --- streams ----------------------------------------------------------------------------
     { name: 'L5 streams', method: 'GET', path: '/streams', status: 200 },
     {
-      name: 'L5 créer un stream Kafka géré',
+      name: 'L5 create a managed Kafka stream',
       method: 'POST',
       path: '/streams',
       body: toStreamPayload({
         ...streamDefaults(streamCatalogs),
-        name: 'releves-compteurs',
+        name: 'meter-readings',
         conf: 'log.retention.hours=24',
       }),
       contentType: vnd('stream'),
       status: 201,
     },
     {
-      name: 'L5 créer un stream Pulsar géré',
+      name: 'L5 create a managed Pulsar stream',
       method: 'POST',
       path: '/streams',
-      body: toStreamPayload({ ...streamDefaults(streamCatalogs), name: 'evenements', engine: 'pulsar' }),
+      body: toStreamPayload({ ...streamDefaults(streamCatalogs), name: 'events', engine: 'pulsar' }),
       contentType: vnd('stream'),
       status: 201,
     },
     {
-      name: 'L5 créer un stream externe',
+      name: 'L5 create an external stream',
       method: 'POST',
       path: '/streams',
       body: toStreamPayload({
         ...streamDefaults(streamCatalogs),
-        name: 'amont',
+        name: 'upstream',
         engine: 'external',
-        username: 'lecteur',
+        username: 'reader',
       }),
       contentType: vnd('stream'),
       status: 201,
     },
     {
-      // Mesuré sur dev le 2026-10-19 : sans identité, 400 MISSING_PARAMETER sur `identity_id`.
-      name: 'L5 stream sans identité',
+      // Measured on dev on 2026-10-19: without an identity, 400 MISSING_PARAMETER on `identity_id`.
+      name: 'L5 stream without identity',
       method: 'POST',
       path: '/streams',
-      body: toStreamPayload({ ...streamDefaults(streamCatalogs), name: 'sans-identite', identity: '' }),
+      body: toStreamPayload({ ...streamDefaults(streamCatalogs), name: 'without-identity', identity: '' }),
       contentType: vnd('stream'),
       status: 400,
     },
     {
-      name: 'L5 stream externe sans identité',
+      name: 'L5 external stream without identity',
       method: 'POST',
       path: '/streams',
       body: toStreamPayload({
         ...streamDefaults(streamCatalogs),
-        name: 'amont-sans',
+        name: 'upstream-without',
         engine: 'external',
         identity: '',
       }),
@@ -609,7 +605,7 @@ export function l5Cases(): L5Case[] {
       status: 400,
     },
     {
-      name: 'L5 stream : clé de configuration réservée',
+      name: 'L5 stream: reserved configuration key',
       method: 'POST',
       path: '/streams',
       body: toStreamPayload({
@@ -620,87 +616,87 @@ export function l5Cases(): L5Case[] {
       contentType: vnd('stream'),
       status: 400,
     },
-    { name: 'L5 stream', method: 'GET', path: '/streams/str_mesures_postes', status: 200 },
-    // --- explorateur de flux (lecture seule) ------------------------------------------------
+    { name: 'L5 stream', method: 'GET', path: '/streams/str_measures_desks', status: 200 },
+    // --- stream explorer (read-only) --------------------------------------------------------
     {
-      name: 'L5 explorer un flux : les sujets',
+      name: 'L5 explore a stream: the topics',
       method: 'POST',
-      path: '/streams/str_mesures_postes/inspect',
+      path: '/streams/str_measures_desks/inspect',
       body: {},
       contentType: 'application/json',
       status: 200,
     },
     {
-      name: 'L5 explorer un sujet : partitions et messages',
+      name: 'L5 explore a topic: partitions and messages',
       method: 'POST',
-      path: '/streams/str_mesures_postes/inspect',
-      body: { topic: 'mesures.postes', limit: 20 },
+      path: '/streams/str_measures_desks/inspect',
+      body: { topic: 'measurements.substations', limit: 20 },
       contentType: 'application/json',
       status: 200,
     },
     {
-      name: 'L5 explorer un flux, limite hors bornes',
+      name: 'L5 explore a stream, limit out of bounds',
       method: 'POST',
-      path: '/streams/str_mesures_postes/inspect',
+      path: '/streams/str_measures_desks/inspect',
       body: { limit: 500 },
       contentType: 'application/json',
       status: 400,
     },
     {
-      name: 'L5 explorer un flux externe',
+      name: 'L5 explore an external stream',
       method: 'POST',
-      path: '/streams/str_alertes_reseau/inspect',
+      path: '/streams/str_alerts_reseau/inspect',
       body: {},
       contentType: 'application/json',
       status: 501,
     },
     {
-      name: 'L5 explorer un flux inconnu',
+      name: 'L5 explore an unknown stream',
       method: 'POST',
-      path: '/streams/str_inconnu/inspect',
+      path: '/streams/str_unknown/inspect',
       body: {},
       contentType: 'application/json',
       status: 404,
     },
     {
-      name: 'L5 modifier un stream',
+      name: 'L5 edit a stream',
       method: 'PATCH',
-      path: '/streams/str_mesures_postes',
+      path: '/streams/str_measures_desks',
       body: toJsonPatch(
         stream,
-        toStreamEditPayload(stream, { ...streamValuesOf(stream), description: 'Mesures à la minute.' }),
+        toStreamEditPayload(stream, { ...streamValuesOf(stream), description: 'Per-minute measurements.' }),
       ),
       contentType: PATCH,
       status: 200,
     },
-    { name: 'L5 supprimer un stream', method: 'DELETE', path: '/streams/str_alertes_reseau', status: 202 },
-    // --- espaces de travail ------------------------------------------------------------------
+    { name: 'L5 delete a stream', method: 'DELETE', path: '/streams/str_alerts_reseau', status: 202 },
+    // --- workspaces --------------------------------------------------------------------------
     {
-      name: 'L5 espaces de travail',
+      name: 'L5 workspaces',
       method: 'GET',
       path: '/workspaces',
       query: 'page=0&size=100',
       status: 200,
     },
     {
-      name: 'L5 créer un Jupyter',
+      name: 'L5 create a Jupyter',
       method: 'POST',
       path: '/workspaces',
-      body: toWorkspacePayload({ ...workspaceDefaults('jupyter', CATALOGS), name: 'jupyter-essai' }),
+      body: toWorkspacePayload({ ...workspaceDefaults('jupyter', CATALOGS), name: 'jupyter-trial' }),
       contentType: vnd('workspace'),
       status: 201,
     },
     {
-      name: 'L5 SAS Studio pas encore livré',
+      name: 'L5 SAS Studio not delivered yet',
       method: 'POST',
       path: '/workspaces',
-      body: toWorkspacePayload({ ...workspaceDefaults('sas-studio', CATALOGS), name: 'sas-essai' }),
+      body: toWorkspacePayload({ ...workspaceDefaults('sas-studio', CATALOGS), name: 'sas-trial' }),
       contentType: vnd('workspace'),
       status: 501,
     },
-    { name: 'L5 espace de travail', method: 'GET', path: '/workspaces/wks-jupyter-conso', status: 200 },
+    { name: 'L5 workspace', method: 'GET', path: '/workspaces/wks-jupyter-conso', status: 200 },
     {
-      name: 'L5 renommer un espace',
+      name: 'L5 rename a workspace',
       method: 'PATCH',
       path: '/workspaces/wks-jupyter-conso',
       body: [{ op: 'replace', path: '/description', value: 'Exploration.' }],
@@ -708,7 +704,7 @@ export function l5Cases(): L5Case[] {
       status: 200,
     },
     {
-      name: 'L5 définition d’un espace',
+      name: 'L5 definition of a workspace',
       method: 'PATCH',
       path: '/workspaces/wks-vscode-pipelines',
       body: toJsonPatch(
@@ -721,22 +717,22 @@ export function l5Cases(): L5Case[] {
       contentType: PATCH,
       status: 200,
     },
-    { name: 'L5 supprimer un espace', method: 'DELETE', path: '/workspaces/wks-jupyter-meteo', status: 202 },
+    { name: 'L5 delete a workspace', method: 'DELETE', path: '/workspaces/wks-jupyter-meteo', status: 202 },
     {
-      name: 'L5 déposer dans un espace',
+      name: 'L5 upload into a workspace',
       method: 'POST',
       path: '/workspaces/wks-jupyter-conso/files',
       query: 'path=/carnets',
-      parts: [{ name: 'filename', filename: 'analyse.ipynb', type: 'application/json', content: '{}' }],
+      parts: [{ name: 'filename', filename: 'analysis.ipynb', type: 'application/json', content: '{}' }],
       status: 201,
     },
     {
-      name: 'L5 journal d’un espace',
+      name: 'L5 log of a workspace',
       method: 'GET',
       path: '/workspaces/wks-jupyter-conso/logs',
       status: 200,
     },
-    // --- endpoints de serving ---------------------------------------------------------------
+    // --- serving endpoints ------------------------------------------------------------------
     {
       name: 'L5 endpoints',
       method: 'GET',
@@ -745,12 +741,12 @@ export function l5Cases(): L5Case[] {
       status: 200,
     },
     {
-      name: 'L5 créer un endpoint',
+      name: 'L5 create an endpoint',
       method: 'POST',
       path: `${PROJECT}/endpoints`,
       body: toEndpointPayload({
         ...endpointDefaults(CATALOGS),
-        name: 'prevision-pointe',
+        name: 'peak-forecast',
         model: 'mdl_conso_temperature@mv_conso_2',
         infrastructure: 'inf_graal_run',
       }),
@@ -759,7 +755,7 @@ export function l5Cases(): L5Case[] {
     },
     { name: 'L5 endpoint', method: 'GET', path: `${PROJECT}/endpoints/ept_prevision_conso`, status: 200 },
     {
-      name: 'L5 définition d’un endpoint',
+      name: 'L5 definition of an endpoint',
       method: 'PATCH',
       path: `${PROJECT}/endpoints/ept_prevision_conso`,
       body: toJsonPatch(
@@ -770,7 +766,7 @@ export function l5Cases(): L5Case[] {
       status: 200,
     },
     {
-      name: 'L5 supprimer un endpoint',
+      name: 'L5 delete an endpoint',
       method: 'DELETE',
       path: `${PROJECT}/endpoints/ept_prevision_conso`,
       status: 202,
@@ -793,24 +789,24 @@ export function l5Cases(): L5Case[] {
   ];
 }
 
-/** Écarts DU CONTRAT rencontrés par le lot L5 (mêmes règles que `CONTRACT_DEFECTS`). */
+/** Deviations OF THE CONTRACT encountered by lot L5 (same rules as `CONTRACT_DEFECTS`). */
 export const L5_CONTRACT_DEFECTS: Record<string, { proof: string; symptom: string }> = {
-  'L5 créer un bridge yarn sans métadonnées': {
+  'L5 create a yarn bridge without metadata': {
     proof:
-      'BridgeManager#checkYarnBridge lève INVALID_DEFINITION (corps Error, média type error) — merged.yaml ' +
-      'déclare le 400 de createBridge sans contenu',
-    symptom: 'non déclaré (aucun corps)',
+      'BridgeManager#checkYarnBridge throws INVALID_DEFINITION (Error body, error media type) — merged.yaml ' +
+      'declares the 400 of createBridge without content',
+    symptom: 'not declared (no body)',
   },
-  'L5 usages du tenant': {
+  'L5 tenant usage': {
     proof:
-      'Usage.java : `private Map<String, String> dimensions` — merged.yaml déclare `dimensions: {type: string, ' +
-      'additionalProperties: {type: string}}` (un objet, typé chaîne par le générateur)',
-    symptom: '$[0].dimensions : chaîne attendue, object reçu',
+      'Usage.java: `private Map<String, String> dimensions` — merged.yaml declares `dimensions: {type: string, ' +
+      'additionalProperties: {type: string}}` (an object, typed as string by the generator)',
+    symptom: '$[0].dimensions: string expected, got object',
   },
-  'L5 usages d’un projet': {
+  'L5 project usage': {
     proof:
-      'Usage.java : `private Map<String, String> dimensions` — merged.yaml déclare `dimensions: {type: string, ' +
-      'additionalProperties: {type: string}}` (un objet, typé chaîne par le générateur)',
-    symptom: '$[0].dimensions : chaîne attendue, object reçu',
+      'Usage.java: `private Map<String, String> dimensions` — merged.yaml declares `dimensions: {type: string, ' +
+      'additionalProperties: {type: string}}` (an object, typed as string by the generator)',
+    symptom: '$[0].dimensions: string expected, got object',
   },
 };

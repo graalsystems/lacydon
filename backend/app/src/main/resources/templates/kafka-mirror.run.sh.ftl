@@ -6,12 +6,12 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- kafka-mirror (ADR 0105, lot H10) : MirrorMaker 2 en mode DÉDIÉ dans l'image `kafka` de la plateforme, d'un flux
-     Kafka vers un autre, pendant duration_seconds (`timeout` : à son terme, le run se termine en succès). La
-     configuration vient de graal-api en lignes déjà validées, chacune un mot inerte (`shq`). Les mots de passe SASL
-     sont des secrets DU JOB, exposés par le prélude (unseal.properties) : la configuration JAAS est écrite ICI depuis
-     l'environnement, dans /tmp (rootfs en lecture seule), jamais dans une ConfigMap ; un mot de passe portant un
-     guillemet, une barre oblique inverse ou un saut de ligne est refusé (il casserait la configuration JAAS). -->
+<#-- kafka-mirror (ADR 0105, lot H10): MirrorMaker 2 in DEDICATED mode in the platform's `kafka` image, from one Kafka
+     flow to another, for duration_seconds (`timeout`: when it elapses, the run ends in success). The
+     configuration comes from graal-api as already validated lines, each an inert word (`shq`). The SASL passwords
+     are JOB secrets, exposed by the prelude (unseal.properties): the JAAS configuration is written HERE from
+     the environment, in /tmp (read-only rootfs), never in a ConfigMap; a password containing a
+     quote, a backslash or a line break is rejected (it would break the JAAS configuration). -->
 <#assign jr = jvmRuntime>
 <#assign km = kafkaMirror>
 #!/bin/bash
@@ -31,11 +31,11 @@ graal_jaas() {
   local alias="$1" mechanism="$2" user="$3" env="$4" module password
   password="${r"${!env-}"}"
   if [ -z "$password" ]; then
-    echo "kafka-mirror : le secret du job $env (mot de passe SASL du cluster $alias) est absent" >&2
+    echo "kafka-mirror: the job secret $env (SASL password of cluster $alias) is missing" >&2
     exit 2
   fi
   case "$password" in *\"*|*\\*|*$'\n'*)
-    echo "kafka-mirror : le mot de passe SASL du cluster $alias contient un guillemet, une barre oblique inverse ou un saut de ligne" >&2
+    echo "kafka-mirror: the SASL password of cluster $alias contains a quote, a backslash or a line break" >&2
     exit 2 ;;
   esac
   module=org.apache.kafka.common.security.scram.ScramLoginModule
@@ -49,9 +49,9 @@ graal_jaas ${shq(s.alias)} ${shq(s.mechanism)} ${shq(s.username)} ${shq(s.passwo
 echo "Running (MirrorMaker 2, ${km.durationSeconds?c} s, heap ${jr.heapMb?c}m)..."
 timeout ${km.durationSeconds?c} /opt/kafka/bin/connect-mirror-maker.sh /tmp/graal-mirror/mm2.properties
 EXIT_CODE=$?
-# 124 : `timeout` de coreutils ; 143 : celui de busybox (image Alpine), qui rend le statut du programme tué.
+# 124: coreutils `timeout`; 143: the busybox one (Alpine image), which returns the status of the killed program.
 if [ "$EXIT_CODE" -eq 124 ] || [ "$EXIT_CODE" -eq 143 ]; then
-  echo "kafka-mirror : fenêtre de réplication écoulée (${km.durationSeconds?c} s)"
+  echo "kafka-mirror: replication window elapsed (${km.durationSeconds?c} s)"
   EXIT_CODE=0
 fi
 echo "Exit with status $EXIT_CODE"

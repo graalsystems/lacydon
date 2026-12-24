@@ -6,22 +6,22 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 
- Fonctions des labels, selecteurs et variables fournis par l'UTILISATEUR (metadata.labels,
- affinity, toleration, env d'un job ou d'un entrepot).
+ Functions for the labels, selectors and variables supplied by the USER (metadata.labels,
+ affinity, toleration, env of a job or a warehouse).
 
- Deux risques, mesures le 2026-10-20 (ADR 0083, lot L0) :
+ Two risks, measured on 2026-10-20 (ADR 0083, lot L0):
 
- - une CLE homonyme d'un label de la plateforme (`tenant_id`, `run_id`, `pod_type`...) suit le label
-   de la plateforme dans le meme bloc : SnakeYAML et l'apiserver gardent la DERNIERE, et
-   `RunEventWatcher` comme `ResourceUsageSampler` attribuaient alors le pod a un autre locataire ;
- - une VALEUR (ou une cle) qui contient un saut de ligne injecte du YAML : un `serviceAccountName`,
-   un `automountServiceAccountToken`, un label `graal.systems/run-id` qui choisit sa NetworkPolicy.
+ - a KEY with the same name as a platform label (`tenant_id`, `run_id`, `pod_type`...) follows the platform's
+   label in the same block: SnakeYAML and the apiserver keep the LAST one, and
+   both `RunEventWatcher` and `ResourceUsageSampler` then attributed the pod to another tenant;
+ - a VALUE (or a key) containing a line break injects YAML: a `serviceAccountName`,
+   an `automountServiceAccountToken`, a `graal.systems/run-id` label that picks its NetworkPolicy.
 
- `isUserLabel` ecarte les cles reservees des seuls `labels` (un nodeSelector ou une tolerance sur
- `graal.systems/pool` est un placement voulu) ; `text` rend une valeur scalaire sans le formatage de la
- locale (`?c`), a passer ensuite par `?json_string` entre guillemets. L'API refuse deja ces cles et
- ces valeurs (400) : ces fonctions protegent les lignes ecrites avant, et tout chemin qui
- contournerait la validation.
+ `isUserLabel` discards reserved keys from `labels` only (a nodeSelector or a toleration on
+ `graal.systems/pool` is an intended placement); `text` renders a scalar value without locale
+ formatting (`?c`), to be then passed through `?json_string` between quotes. The API already rejects these
+ keys and values (400): these functions protect rows written earlier, and any path that
+ would bypass validation.
 -->
 <#function isUserLabel key>
   <#local k = key?lower_case>

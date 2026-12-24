@@ -102,7 +102,7 @@ public class R2DbcInvoiceRepositoryAdapterImpl implements InvoiceRepositoryAdapt
                 .create();
         item.setPrice(price);
 
-        // `total` n'existe que depuis billing-updates-0.3 : une ligne d'avant se recalcule (prix × quantité).
+        // `total` only exists since billing-updates-0.3: an earlier row is recomputed (price × quantity).
         BigDecimal lineTotal = row.get("total", BigDecimal.class);
         if (lineTotal == null) {
             BigDecimal quantity = row.get("quantity", BigDecimal.class);
@@ -184,15 +184,15 @@ public class R2DbcInvoiceRepositoryAdapterImpl implements InvoiceRepositoryAdapt
                 }), String.class))
                 .then()
                 .thenReturn(invoice)
-                // ADR 0089 : l'index unique `invoice_tenant_period_unique` (billing-updates-0.5) refuse une seconde facture
-                // non annulée du même mois, même quand deux écritures concurrentes ont passé la vérification de
-                // InvoiceManager (deux répliques leader pendant la fenêtre de l'élection, émission automatique et
-                // POST /invoices au même instant). La transaction de l'émission est annulée, numéro compris.
+                // ADR 0089: the unique index `invoice_tenant_period_unique` (billing-updates-0.5) refuses a second
+                // non-canceled invoice for the same month, even when two concurrent writes have passed the check of
+                // InvoiceManager (two leader replicas during the election window, automatic issuing and
+                // POST /invoices at the same instant). The issuing transaction is rolled back, number included.
                 .onErrorMap(e -> isPeriodConflict(e), e -> StandardErrorCodes.INVOICE_ALREADY_EXISTS.wrapAsException(
                         tenant.getId() + "/" + invoice.getStartPeriod()));
     }
 
-    /** Index de la facture unique par locataire et par mois (changelog billing-updates-0.5-facture-unique-par-mois). */
+    /** Index of the single invoice per tenant and per month (changelog billing-updates-0.5-facture-unique-par-mois). */
     static final String PERIOD_UNIQUE_INDEX = "invoice_tenant_period_unique";
 
     static boolean isPeriodConflict(Throwable error) {
@@ -211,9 +211,9 @@ public class R2DbcInvoiceRepositoryAdapterImpl implements InvoiceRepositoryAdapt
 
     @Override
     public Mono<Void> deleteInvoice(Tenant tenant, Invoice invoice) {
-        // Une seule instruction (atomique) : les lignes de la facture et la facture, dans SON
-        // locataire, et jamais une facture PAYÉE — la garde du gestionnaire est rejouée ici, un
-        // paiement écrit entre-temps ne laisse rien partir (2026-10-06).
+        // A single (atomic) statement: the invoice lines and the invoice, in ITS
+        // tenant, and never a PAID invoice — the manager's guard is replayed here, a
+        // payment written in the meantime lets nothing go (2026-10-06).
         return this.databaseClient
                 .sql("""
                         with target as (
@@ -251,16 +251,16 @@ public class R2DbcInvoiceRepositoryAdapterImpl implements InvoiceRepositoryAdapt
                 .bind("tenant_id", tenant.getId())
                 .bind("id", invoice.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(invoice, () -> StandardErrorCodes.INVOICE_NOT_FOUND.getError(invoice.getId())))
                 ;
     }
 
     /**
-     * Une instruction par ligne, sur le {@code DatabaseClient} : dans la transaction de l'émission
-     * (L01, 2026-10-10). L'ancienne version liait un énumérateur et une quantité décimale en entier, et
-     * nommait une colonne {@code total} qui n'existait pas (ajoutée par {@code billing-updates-0.3}) :
-     * elle n'avait jamais tourné.
+     * One statement per line, on the {@code DatabaseClient}: inside the issuing transaction
+     * (L01, 2026-10-10). The old version bound an enum and a decimal quantity as an integer, and
+     * named a column {@code total} that did not exist (added by {@code billing-updates-0.3}):
+     * it had never run.
      */
     @Override
     public Mono<Void> createInvoiceItems(Tenant tenant, Invoice invoice, List<InvoiceItem> items) {
@@ -280,7 +280,7 @@ public class R2DbcInvoiceRepositoryAdapterImpl implements InvoiceRepositoryAdapt
                         .bind("product_type", item.getProductType().name())
                         .bind("product_reference", item.getProductReference())
                         .bind("quantity", item.getQuantity())
-                        .bind("total", item.getTotal().getNumber().numberValueExact(BigDecimal.class)) // même devise que le prix
+                        .bind("total", item.getTotal().getNumber().numberValueExact(BigDecimal.class)) // same currency as the price
                         .fetch().rowsUpdated())
                 .then();
     }
@@ -321,13 +321,13 @@ public class R2DbcInvoiceRepositoryAdapterImpl implements InvoiceRepositoryAdapt
     @Transactional(readOnly = true)
     @Override
     public Mono<Page<Invoice>> findInvoices(Tenant tenant, Pageable pageable, Optional<String> status) {
-        // Filtres LIÉS, jamais concaténés dans le SQL (injection SQL relevée le 2026-10-06).
-        java.util.Map<String, Object> filtres = new java.util.HashMap<>();
+        // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
+        java.util.Map<String, Object> filters = new java.util.HashMap<>();
         String resultsSql = "select * from s_billing.invoice where tenant_id = :tenant_id";
         String countSql = "select count(*) as total from s_billing.invoice where tenant_id = :tenant_id";
         if (status.isPresent()) {
             resultsSql += " and status = :f_status";
-            filtres.put("f_status", status.get());
+            filters.put("f_status", status.get());
             countSql += " and status = :f_status";
         }
         resultsSql += " order by created desc, id limit :limit offset :offset";
@@ -335,7 +335,7 @@ public class R2DbcInvoiceRepositoryAdapterImpl implements InvoiceRepositoryAdapt
         return Mono.zip(
                         this.databaseClient
                                 .sql(resultsSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .bind("limit", pageable.getPageSize())
                                 .bind("offset", pageable.getOffset())
@@ -344,7 +344,7 @@ public class R2DbcInvoiceRepositoryAdapterImpl implements InvoiceRepositoryAdapt
                                 .collectList(),
                         this.databaseClient
                                 .sql(countSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .map(this.totalMapper)
                                 .one()
@@ -354,13 +354,13 @@ public class R2DbcInvoiceRepositoryAdapterImpl implements InvoiceRepositoryAdapt
 
     @Override
     public Mono<Page<Invoice>> findAllInvoices(Pageable pageable, Optional<String> status) {
-        // Filtres LIÉS, jamais concaténés dans le SQL (injection SQL relevée le 2026-10-06).
-        java.util.Map<String, Object> filtres = new java.util.HashMap<>();
+        // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
+        java.util.Map<String, Object> filters = new java.util.HashMap<>();
         String resultsSql = "select * from s_billing.invoice where 1=1";
         String countSql = "select count(*) as total from s_billing.invoice where 1=1";
         if (status.isPresent()) {
             resultsSql += " and status = :f_status";
-            filtres.put("f_status", status.get());
+            filters.put("f_status", status.get());
             countSql += " and status = :f_status";
         }
         resultsSql += " order by created desc, id limit :limit offset :offset";
@@ -368,7 +368,7 @@ public class R2DbcInvoiceRepositoryAdapterImpl implements InvoiceRepositoryAdapt
         return Mono.zip(
                         this.databaseClient
                                 .sql(resultsSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("limit", pageable.getPageSize())
                                 .bind("offset", pageable.getOffset())
                                 .map(this.invoiceMapper)
@@ -376,7 +376,7 @@ public class R2DbcInvoiceRepositoryAdapterImpl implements InvoiceRepositoryAdapt
                                 .collectList(),
                         this.databaseClient
                                 .sql(countSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .map(this.totalMapper)
                                 .one()
                 )

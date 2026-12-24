@@ -32,30 +32,30 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La cardinalité des métriques sur le VRAI contexte : après quelques requêtes (anonyme, authentifiée,
- * refusée), AUCUN compteur du registre — métier, HTTP, JVM, R2DBC — ne porte une clé de tag qui nomme
- * un locataire, un run, un job, un utilisateur ou un projet ; les métriques {@code graal.*} portent
- * exactement les clés de leur ligne du catalogue {@link GraalMeter}, et le tag {@code uri} des requêtes
- * HTTP est un GABARIT, jamais un chemin avec ses identifiants.
+ * Metric cardinality on the REAL context: after a few requests (anonymous, authenticated,
+ * refused), NO meter of the registry — business, HTTP, JVM, R2DBC — carries a tag key that names
+ * a tenant, a run, a job, a user or a project; the {@code graal.*} metrics carry
+ * exactly the keys of their line in the {@link GraalMeter} catalog, and the {@code uri} tag of HTTP
+ * requests is a TEMPLATE, never a path with its ids.
  */
 class MeterTagsContextTest extends FullContextTest {
 
-    /** Les deux locataires de {@link FullContext} : sans eux, le jeton de la requête authentifiée n'a pas de realm. */
+    /** The two tenants of {@link FullContext}: without them, the authenticated request's token has no realm. */
     @BeforeEach
     void twoTenants() {
         FullContext.seedTwoTenants();
     }
 
     @Test
-    @DisplayName("aucune clé tenant*, run*, job_id, user*, project* ; graal.* = clés du catalogue ; uri = gabarit")
+    @DisplayName("no tenant*, run*, job_id, user*, project* key; graal.* = catalog keys; uri = template")
     void noHighCardinalityTagKeys() {
-        this.client.get().uri("/api/v1/projects/c7-projet-a")
+        this.client.get().uri("/api/v1/projects/c7-project-a")
                 .header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"))
                 .header("X-Tenant", FullContext.TENANT_A)
                 .accept(MediaType.ALL)
                 .exchange()
                 .expectStatus().isOk();
-        this.client.get().uri("/api/v1/projects/c7-projet-a")
+        this.client.get().uri("/api/v1/projects/c7-project-a")
                 .header("X-Tenant", FullContext.TENANT_A)
                 .exchange()
                 .expectStatus().isUnauthorized();
@@ -63,7 +63,7 @@ class MeterTagsContextTest extends FullContextTest {
 
         MeterRegistry registry = this.context.getBean(MeterRegistry.class);
         List<Meter> meters = registry.getMeters();
-        assertThat(meters).as("registre peuplé").isNotEmpty();
+        assertThat(meters).as("populated registry").isNotEmpty();
 
         Map<String, GraalMeter> catalogue = Arrays.stream(GraalMeter.values())
                 .collect(Collectors.toMap(GraalMeter::meterName, Function.identity()));
@@ -71,7 +71,7 @@ class MeterTagsContextTest extends FullContextTest {
         for (Meter meter : meters) {
             GraalMeter entry = catalogue.get(meter.getId().getName());
             if (entry != null && entry.boundedPerJob()) {
-                continue; // séries par job BORNÉES (max-series), l'exception déclarée du catalogue
+                continue; // per-job series BOUNDED (max-series), the catalog's declared exception
             }
             for (Tag tag : meter.getId().getTags()) {
                 if (MeterTagRules.forbidden(tag.getKey())) {
@@ -79,9 +79,9 @@ class MeterTagsContextTest extends FullContextTest {
                 }
             }
         }
-        assertThat(offending).as("clés de tag à forte cardinalité").isEmpty();
+        assertThat(offending).as("high-cardinality tag keys").isEmpty();
         assertThat(Arrays.stream(GraalMeter.values()).filter(GraalMeter::boundedPerJob).map(GraalMeter::meterName))
-                .as("l'exception reste limitée au suivi de service")
+                .as("the exception stays limited to service monitoring")
                 .containsExactlyInAnyOrder("graal.run.duration", "graal.run.last.success.timestamp.seconds");
 
         for (Meter meter : meters) {
@@ -89,7 +89,7 @@ class MeterTagsContextTest extends FullContextTest {
             if (!name.startsWith("graal.")) {
                 continue;
             }
-            assertThat(catalogue).as("%s : hors du catalogue GraalMeter", name).containsKey(name);
+            assertThat(catalogue).as("%s: not in the GraalMeter catalog", name).containsKey(name);
             assertThat(meter.getId().getTags()).extracting(Tag::getKey).as(name)
                     .containsExactlyInAnyOrderElementsOf(catalogue.get(name).tagKeys());
         }
@@ -98,6 +98,6 @@ class MeterTagsContextTest extends FullContextTest {
                 .filter(m -> m.getId().getName().equals("http.server.requests"))
                 .map(m -> m.getId().getTag("uri"))
                 .collect(Collectors.toCollection(TreeSet::new));
-        assertThat(uris).as("tag uri des requêtes servies").isNotEmpty().noneMatch(uri -> uri != null && uri.contains("c7-projet-a"));
+        assertThat(uris).as("uri tag of the served requests").isNotEmpty().noneMatch(uri -> uri != null && uri.contains("c7-project-a"));
     }
 }

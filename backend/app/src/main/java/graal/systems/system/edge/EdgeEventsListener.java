@@ -16,18 +16,19 @@ import java.io.IOException;
 import java.time.Duration;
 
 /**
- * L'écouteur de {@code graal.edge.events}, en acquittement MANUEL (revue sécurité, 2026-10-19).
+ * The listener of {@code graal.edge.events}, with MANUAL acknowledgement (security review, 2026-10-19).
  *
  * <ul>
- *   <li>traité, doublon, ou IGNORÉ (signature, forme, message empoisonné) : {@code basic.ack} — jamais rejoué ;</li>
- *   <li>erreur transitoire (base indisponible, délai) : {@code basic.reject(requeue=true)}.</li>
+ *   <li>processed, duplicate, or IGNORED (signature, shape, poisoned message): {@code basic.ack} — never
+ *     replayed;</li>
+ *   <li>transient error (database unavailable, timeout): {@code basic.reject(requeue=true)}.</li>
  * </ul>
  *
- * <p>Pourquoi pas le mode automatique de Spring AMQP : il rend un message en échec par
- * {@code basic.nack(requeue=true)}, et RabbitMQ 4 ne compte PAS ce nack dans {@code x-delivery-limit}
- * (mesuré par le lot chart E3 sur rabbitmq:4.3.6 : 40 livraisons sur 40, aucun {@code x-delivery-count}).
- * Seuls {@code basic.reject(requeue=true)} et une fermeture sans ack le sont : la limite et la dead-letter
- * ({@code graal.edge.events.dlq}) ne prennent effet qu'ainsi.</p>
+ * <p>Why not Spring AMQP's automatic mode: it returns a failed message with
+ * {@code basic.nack(requeue=true)}, and RabbitMQ 4 does NOT count this nack in {@code x-delivery-limit}
+ * (measured by the E3 chart lot on rabbitmq:4.3.6: 40 deliveries out of 40, no {@code x-delivery-count}).
+ * Only {@code basic.reject(requeue=true)} and a close without ack are: the limit and the dead-letter
+ * ({@code graal.edge.events.dlq}) only take effect that way.</p>
  */
 @Slf4j
 public class EdgeEventsListener implements ChannelAwareMessageListener {
@@ -48,17 +49,17 @@ public class EdgeEventsListener implements ChannelAwareMessageListener {
         String routingKey = message.getMessageProperties().getReceivedRoutingKey();
         EdgeEventConsumer.Outcome outcome;
         try {
-            // Fil du consommateur AMQP, jamais une boucle d'événements : attendre ici est permis.
+            // AMQP consumer thread, never an event loop: waiting here is allowed.
             outcome = this.consumer.handle(routingKey, message.getBody()).block(this.timeout);
         } catch (RuntimeException e) {
-            // Transitoire : rendu au broker par REJECT (compté dans x-delivery-limit) ; une pause évite la boucle chaude.
-            log.warn("Edge : événement {} non traité ({}) — rendu au broker (reject, requeue)", routingKey, e.toString());
+            // Transient: returned to the broker by REJECT (counted in x-delivery-limit); a pause avoids the hot loop.
+            log.warn("Edge: event {} not processed ({}) — returned to the broker (reject, requeue)", routingKey, e.toString());
             sleep();
             channel.basicReject(tag, true);
             return;
         }
         if (outcome == EdgeEventConsumer.Outcome.IGNORED) {
-            log.debug("Edge : événement {} ignoré, acquitté", routingKey);
+            log.debug("Edge: event {} ignored, acknowledged", routingKey);
         }
         channel.basicAck(tag, false);
     }

@@ -20,18 +20,19 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Le {@code kubeconfig} d'une cible Kubernetes (infrastructure, device) SCELLÉ en base par le coffre
- * du locataire (ADR 0015), ouvert à la lecture : le domaine ne voit que du clair, la colonne
- * {@code target} ne porte plus le jeton du cluster (dette 39, 2026-10-02). Avant : quiconque lisait
- * {@code s_system.infrastructure} ou {@code s_system.device} obtenait l'accès au cluster.
+ * The {@code kubeconfig} of a Kubernetes target (infrastructure, device) SEALED in the database by the
+ * tenant's vault (ADR 0015), opened on read: the domain only sees plaintext, the {@code target}
+ * column no longer carries the cluster token (debt 39, 2026-10-02). Before: whoever read
+ * {@code s_system.infrastructure} or {@code s_system.device} got access to the cluster.
  *
- * <p>Travaille sur le JSON de {@code target}, jamais sur l'objet du domaine (qui reste en clair
- * pour l'appelant). La clé du scellement ({@code kubeconfig:<type>:<id>}) entre dans la donnée
- * associée d'AES-GCM : une valeur scellée recopiée sur une autre ligne ne s'ouvre pas.</p>
+ * <p>Works on the JSON of {@code target}, never on the domain object (which stays in plaintext
+ * for the caller). The sealing key ({@code kubeconfig:<type>:<id>}) goes into the AES-GCM
+ * associated data: a sealed value copied onto another row does not open.</p>
  *
- * <p>Compatibilité : une valeur non scellée (lignes écrites avant) est lue telle quelle
- * ({@link TenantSecretStore#open}) et scellée à la prochaine écriture. Sans locataire (infrastructure
- * globale de la plateforme) ou sans coffre (module coupé), la valeur reste en clair, et on le dit.</p>
+ * <p>Compatibility: an unsealed value (rows written before) is read as is
+ * ({@link TenantSecretStore#open}) and sealed at the next write. Without a tenant (global
+ * platform infrastructure) or without a vault (module turned off), the value stays in plaintext, and we say
+ * so.</p>
  */
 @Slf4j
 final class KubeconfigSealing {
@@ -48,7 +49,7 @@ final class KubeconfigSealing {
     static String seal(TenantSecretStore store, ObjectMapper mapper, String tenantId, String type, String id, String targetJson) {
         return transform(mapper, targetJson, value -> {
             if (store == null || StringUtils.isBlank(tenantId) || StringUtils.isBlank(id)) {
-                log.warn("kubeconfig de {} {} écrit EN CLAIR : {}", type, id, store == null ? "aucun coffre de locataire" : "pas de locataire");
+                log.warn("kubeconfig of {} {} written IN CLEAR TEXT: {}", type, id, store == null ? "no tenant vault" : "no tenant");
                 return value;
             }
             return store.isSealed(value) ? value : store.seal(tenant(tenantId), key(type, id), value);

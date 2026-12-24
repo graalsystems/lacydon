@@ -40,7 +40,7 @@ public class BareMetalKubernetesRemoteTargetEndpoint implements RemoteTargetEndp
     private final KubernetesClientFactory kubernetesClientFactory;
     private final graal.systems.k8s.NamespaceUtils namespaceUtils;
 
-    // 60 s : le « courant » d'un quota bouge à chaque run ; un cache sans expiration le figeait.
+    // 60 s: the "current" value of a quota moves at every run; a cache without expiry froze it.
     private Cache<Infrastructure, TargetInfo> cache = CacheBuilder.newBuilder().expireAfterWrite(java.time.Duration.ofSeconds(60)).build();
 
     @Override
@@ -64,9 +64,9 @@ public class BareMetalKubernetesRemoteTargetEndpoint implements RemoteTargetEndp
                 if (e.getCode() != 403) {
                     throw e;
                 }
-                // Règle 4 (CLAUDE.md) : graal-api n'a aucun droit à l'échelle du cluster. Sans `list nodes`,
-                // la capacité qui compte pour le locataire est celle de SON namespace d'exécution : le
-                // ResourceQuota (plafond et consommé). Avant (dev, 2026-10-19) : 500 sur GET /capacity.
+                // Rule 4 (CLAUDE.md): graal-api has no cluster-wide permission. Without `list nodes`,
+                // the capacity that counts for the tenant is that of THEIR execution namespace: the
+                // ResourceQuota (cap and used). Before (dev, 2026-10-19): 500 on GET /capacity.
                 return fromQuota(kubernetesClient, this.namespaceUtils.getRunNamespace(tenant, target));
             }
             int cpu = nodes.stream().mapToInt(n -> Integer.valueOf(n.getStatus().getAllocatable().get("cpu").getAmount())).sum();
@@ -81,7 +81,10 @@ public class BareMetalKubernetesRemoteTargetEndpoint implements RemoteTargetEndp
         });
     }
 
-    /** La capacité lue sur le ResourceQuota du namespace : min 0, max = plafond, courant = consommé. Sans quota lisible : vide. */
+    /**
+     * The capacity read from the namespace ResourceQuota: min 0, max = cap, current = used. Without a readable
+     * quota: empty.
+     */
     static TargetInfo fromQuota(io.fabric8.kubernetes.client.KubernetesClient kubernetesClient, String namespace) {
         TargetInfo data = new TargetInfo();
         data.setAvailabilityZones(List.of("main"));
@@ -92,7 +95,7 @@ public class BareMetalKubernetesRemoteTargetEndpoint implements RemoteTargetEndp
             if (e.getCode() != 403) {
                 throw e;
             }
-            log.warn("Capacité : ni les nœuds ni le quota de {} ne sont lisibles par graal-api (RBAC)", namespace);
+            log.warn("Capacity: neither the nodes nor the quota of {} are readable by graal-api (RBAC)", namespace);
             return data;
         }
         double cpuMax = 0, cpuUsed = 0;

@@ -50,26 +50,26 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 
 /**
- * Le contrat de run edge ({@code EdgeRunSpec} v1, devices/protocole-v1.md §4.1) construit depuis un
- * job : PAS de manifeste Kubernetes, une spec versionnée que l'agent traduit lui-même dans son gabarit
- * PSA {@code restricted}. Quatre types (ADR 0085 §5) :
+ * The edge run contract ({@code EdgeRunSpec} v1, devices/protocol-v1.md §4.1) built from a
+ * job: NO Kubernetes manifest, a versioned spec that the agent translates itself into its PSA
+ * {@code restricted} template. Four types (ADR 0085 §5):
  * <ul>
- *   <li>{@code python}, {@code bash}, {@code notebook} : le {@code run.sh} des gabarits EXISTANTS
- *       ({@code python.run.sh.ftl}…), rendu avec {@code workspaceDir = /graal/workspace} (les fichiers
- *       de la spec sont montés en lecture seule sous {@code /graal}) ;</li>
- *   <li>{@code docker} : son image, l'entrée de l'image ou {@code command} par {@code /bin/sh -c}, comme
- *       {@code job.yaml.ftl} ; {@code mode = service} pour un job continu.</li>
+ *   <li>{@code python}, {@code bash}, {@code notebook}: the {@code run.sh} of the EXISTING templates
+ *       ({@code python.run.sh.ftl}…), rendered with {@code workspaceDir = /graal/workspace} (the spec's
+ *       files are mounted read only under {@code /graal});</li>
+ *   <li>{@code docker}: its image, the image's entrypoint or {@code command} through {@code /bin/sh -c}, like
+ *       {@code job.yaml.ftl}; {@code mode = service} for a continuous job.</li>
  * </ul>
- * <p>Une bibliothèque FICHIER du job part DANS la spec ({@code workspace/<nom>}) : c'est la plateforme
- * qui la lit dans le stockage du locataire, ses clés S3 ne quittent jamais le cluster (ADR 0025, 0027
- * M9). Aucune identité, aucun secret : ce qui en exige un est refusé en le nommant.</p>
+ * <p>A FILE library of the job goes INSIDE the spec ({@code workspace/<name>}): it is the platform
+ * that reads it from the tenant's storage, its S3 keys never leave the cluster (ADR 0025, 0027
+ * M9). No identity, no secret: whatever requires one is refused and named.</p>
  */
 @Slf4j
 public class EdgeRunSpecBuilder {
 
-    /** Le répertoire où l'agent monte {@code files} (§4.1). */
+    /** The directory where the agent mounts {@code files} (§4.1). */
     public static final String FILES_ROOT = "/graal";
-    /** Le {@code /workspace} des gabarits, sur un device : sous les fichiers de la spec. */
+    /** The {@code /workspace} of the templates, on a device: under the spec's files. */
     public static final String WORKSPACE = FILES_ROOT + "/workspace";
 
     static final Pattern FILE_NAME = Pattern.compile("[A-Za-z0-9._-]{1,128}");
@@ -87,7 +87,7 @@ public class EdgeRunSpecBuilder {
         this.settings = settings;
     }
 
-    /** Le type edge d'un job, ou {@code null} s'il n'a pas de chemin sur un device. */
+    /** The edge type of a job, or {@code null} if it has no path on a device. */
     public static String typeOf(Options options) {
         if (options instanceof PythonOptions) {
             return "python";
@@ -101,14 +101,14 @@ public class EdgeRunSpecBuilder {
         return null;
     }
 
-    /** {@code service} pour un job docker continu, {@code batch} sinon. */
+    /** {@code service} for a continuous docker job, {@code batch} otherwise. */
     public static String modeOf(Job job) {
         return job.isContinuous() && job.getOptions() instanceof DockerOptions ? "service" : "batch";
     }
 
     /**
-     * Ce qui ne part pas vers un device agent, sans rien lire : le type, la continuité, le GPU,
-     * l'identité, les secrets et les identifiants de registre (ADR 0085 §6 : aucune identité en v1).
+     * What does not go to an agent device, without reading anything: the type, continuity, GPU,
+     * identity, secrets and registry credentials (ADR 0085 §6: no identity in v1).
      */
     public static Optional<RuntimeException> refusal(Device device, Job job) {
         String id = device.getId();
@@ -133,14 +133,14 @@ public class EdgeRunSpecBuilder {
             return Optional.of(StandardErrorCodes.DEVICE_IDENTITY_UNSUPPORTED.wrapAsException(id, "the job references platform secrets"));
         }
         if (options.getConnectionBindings() != null && !options.getConnectionBindings().isEmpty()) {
-            // ADR 0109 : les identifiants d'une connexion liée ne partent jamais vers un device (ADR 0027).
+            // ADR 0109: the credentials of a bound connection never go to a device (ADR 0027).
             return Optional.of(StandardErrorCodes.DEVICE_IDENTITY_UNSUPPORTED.wrapAsException(id, "the job binds data connections (connection_bindings)"));
         }
         if (options instanceof DockerOptions docker && StringUtils.isNotBlank(docker.getCredentials())) {
             return Optional.of(StandardErrorCodes.DEVICE_IDENTITY_UNSUPPORTED.wrapAsException(id, "the docker job carries registry credentials"));
         }
         if (options instanceof DockerOptions docker && docker.getInitSteps() != null && !docker.getInitSteps().isEmpty()) {
-            // init_steps (2026-10-26) : des init-containers d'un pod ; l'agent edge v1 lance un seul conteneur.
+            // init_steps (2026-10-26): init-containers of a pod; edge agent v1 starts a single container.
             return Optional.of(StandardErrorCodes.DEVICE_JOB_TYPE_UNSUPPORTED.wrapAsException(id, "a docker job with init_steps cannot run on a device"));
         }
         if (options instanceof DockerOptions docker && StringUtils.isBlank(docker.getCommand())
@@ -160,8 +160,8 @@ public class EdgeRunSpecBuilder {
     }
 
     /**
-     * La spec du run (ordre des champs stable). Lit les bibliothèques fichier du job, hors boucle
-     * d'événements, en s'arrêtant dès que le plafond {@link EdgeSettings#maxMessageBytes()} est dépassé.
+     * The run spec (stable field order). Reads the job's file libraries, off the event
+     * loop, stopping as soon as the ceiling {@link EdgeSettings#maxMessageBytes()} is exceeded.
      */
     public Mono<Map<String, Object>> build(Tenant tenant, Device device, Job job, JobRun run, Map<String, InstanceType> instanceTypes) {
         Optional<RuntimeException> refused = refusal(device, job);
@@ -246,8 +246,8 @@ public class EdgeRunSpecBuilder {
         if ("docker".equals(type)) {
             DockerOptions docker = (DockerOptions) job.getOptions();
             if (StringUtils.isNotBlank(docker.getCommand())) {
-                // Comme job.yaml.ftl : le programme de l'utilisateur, dans SON image, exécuté par conception ;
-                // les paramètres du job et du run en arguments positionnels.
+                // Like job.yaml.ftl: the user's program, in THEIR image, executed by design;
+                // the job and run parameters as positional arguments.
                 List<String> command = new ArrayList<>(List.of("/bin/sh", "-c", docker.getCommand(), "graal-docker"));
                 command.addAll(parameters(job, run));
                 spec.put("command", command);
@@ -283,7 +283,7 @@ public class EdgeRunSpecBuilder {
         return out;
     }
 
-    /** Le {@code run.sh} des gabarits existants, {@code /workspace} remplacé par celui du device. */
+    /** The {@code run.sh} of the existing templates, {@code /workspace} replaced by the device's. */
     String render(Tenant tenant, Job job, JobRun run, String type) {
         if (job.getMetadata() == null) {
             job.setMetadata(new Metadata());
@@ -315,14 +315,14 @@ public class EdgeRunSpecBuilder {
             job.getOptions().getEnv().forEach((k, v) -> env.put(k, v == null ? "" : v));
         }
         if ("python".equals(type) || "notebook".equals(type)) {
-            // Racine en lecture seule sur le device (gabarit PSA de l'agent), /tmp seul inscriptible : pip y
-            // installe les dépendances du run (requirements.txt, roues de la bibliothèque).
+            // Read-only root on the device (the agent's PSA template), only /tmp writable: pip installs
+            // the run's dependencies there (requirements.txt, library wheels).
             env.putIfAbsent("HOME", "/tmp");
             env.putIfAbsent("PIP_TARGET", "/tmp/graal-pip");
             env.putIfAbsent("PYTHONPATH", "/tmp/graal-pip");
             env.putIfAbsent("PIP_DISABLE_PIP_VERSION_CHECK", "1");
         }
-        // Les variables de la plateforme gagnent, comme dans job.yaml.ftl.
+        // The platform's variables win, as in job.yaml.ftl.
         env.put("GRAAL_TENANT", tenant.getId());
         env.put("GRAAL_PROJECT", job.getProjectId());
         env.put("GRAAL_JOB", job.getId());
@@ -367,7 +367,7 @@ public class EdgeRunSpecBuilder {
             entry.put("port", port);
             return List.of(entry);
         } catch (NumberFormatException e) {
-            log.warn("Job docker {} : port '{}' illisible, non déclaré au device", job.getId(), docker.getPort());
+            log.warn("Docker job {}: port '{}' unreadable, not declared to the device", job.getId(), docker.getPort());
             return List.of();
         }
     }

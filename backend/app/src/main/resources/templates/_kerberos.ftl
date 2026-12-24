@@ -6,62 +6,69 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 
- ADR 0114, lot K1 (2026-11-22) : le ticket Kerberos d'un pod de run, en fragments réutilisables. Un pod qui porte un
- ticket reçoit, et rien d'autre :
+ ADR 0114, lot K1 (2026-11-22): the Kerberos ticket of a run pod, as reusable fragments. A pod that carries a
+ ticket receives, and nothing else:
 
-   - deux volumes EN MÉMOIRE, bornés : `krb5-volume` (krb5.conf rendu par graal-api + cache des tickets) et
-     `krb5-keytab-volume` (la keytab) ;
-   - l'init-container ORDINAIRE `kinit` : seul lecteur de la keytab du Secret du run (secretKeyRef GRAAL_KRB5_KEYTAB) —
-     ou, pour une identité `password` (lot K2), du mot de passe (secretKeyRef GRAAL_KRB5_PASSWORD) —, il la pose dans
-     `krb5-keytab-volume` et obtient le premier ticket ; un échec fait échouer le pod avec une raison
-     NOMMÉE (message de fin du conteneur, relu par RunEventWatcher : KERBEROS_KDC_UNREACHABLE, …) ;
-   - le sidecar NATIF `krb5-renew` (init-container `restartPolicy: Always`, Kubernetes ≥ 1.29, admis par PSA restricted
-     et par les règles Kyverno du paved road) : il renouvelle le ticket depuis la keytab au tiers restant de sa vie ; le
-     conteneur principal ne démarre qu'une fois sa `startupProbe` verte (un TGT valide dans le cache) ; à la fin du
-     conteneur principal le kubelet l'arrête (SIGTERM, keytab effacée, sortie 0) : il n'empêche pas la fin du Job ;
-   - dans CHAQUE conteneur qui parle Kerberos : `krb5-volume` monté en LECTURE SEULE sur /etc/graal-krb5, et
-     KRB5_CONFIG, KRB5CCNAME, GRAAL_KRB5_PRINCIPAL (+ JDK_JAVA_OPTIONS pour la JVM, sauf si l'utilisateur la pose).
-     Jamais `krb5-keytab-volume`. MIT 1.20 et 1.21 lisent un cache monté en lecture seule (kvno, gss_init_sec_context :
-     mesuré le 2026-11-22) : ils ne rangent simplement pas les tickets de service, qu'ils redemandent.
+   - two IN-MEMORY, bounded volumes: `krb5-volume` (krb5.conf rendered by graal-api + ticket cache) and
+     `krb5-keytab-volume` (the keytab);
+   - the ORDINARY init container `kinit`: sole reader of the keytab of the run's Secret (secretKeyRef
+     GRAAL_KRB5_KEYTAB) — or, for a `password` identity (lot K2), of the password (secretKeyRef
+     GRAAL_KRB5_PASSWORD) —, it puts it in `krb5-keytab-volume` and obtains the first ticket; a failure
+     makes the pod fail with an EXPLICIT reason (container termination message, read back by RunEventWatcher:
+     KERBEROS_KDC_UNREACHABLE, …);
+   - the NATIVE sidecar `krb5-renew` (init container `restartPolicy: Always`, Kubernetes ≥ 1.29, admitted
+     by PSA restricted and by the paved road's Kyverno rules): it renews the ticket from the keytab at the
+     last third of its life; the main container only starts once its `startupProbe` is green (a valid TGT
+     in the cache); when the main container ends the kubelet stops it (SIGTERM, keytab erased, exit 0): it
+     does not prevent the Job from ending;
+   - in EVERY container that speaks Kerberos: `krb5-volume` mounted READ-ONLY on /etc/graal-krb5, and
+     KRB5_CONFIG, KRB5CCNAME, GRAAL_KRB5_PRINCIPAL (+ JDK_JAVA_OPTIONS for the JVM, unless the user sets it).
+     Never `krb5-keytab-volume`. MIT 1.20 and 1.21 read a cache mounted read-only (kvno, gss_init_sec_context:
+     measured on 2026-11-22): they simply do not store service tickets, which they request again.
 
- Le script des deux conteneurs est FIXE (kerberos-ticket.sh, inclus sans interpolation) : principal, krb5.conf et
- keytab arrivent par l'environnement. Modèle : `kerberos` = {principal, krb5Conf} (KerberosConnections.Resolved),
- `runCredentialsSecret`, `toolboxImage` (la toolbox AVEC krb5, épinglée par le chart).
+ The script of both containers is FIXED (kerberos-ticket.sh, included without interpolation): principal,
+ krb5.conf and keytab arrive through the environment. Model: `kerberos` = {principal, krb5Conf}
+ (KerberosConnections.Resolved), `runCredentialsSecret`, `toolboxImage` (the toolbox WITH krb5, pinned by
+ the chart).
 
- Réutilisation (seconde partie du lot K1, 2026-11-23 : spark.distributed.yaml.ftl, flink.*.deployment.yaml.ftl) :
- <#import "_kerberos.ftl" as krb5>, puis, dans le pod — CHAQUE pod qui parle Kerberos (driver, workers de Spark réparti,
- JobManager et TaskManagers de Flink ; pas le master Spark, qui ne parle ni à HDFS ni au métastore) a sa propre paire
- kinit + krb5-renew, la keytab ne passe jamais d'un pod à l'autre ; ces membres naissent retenus jusqu'au démarrage du
- driver (RunEventWatcher#releaseKerberosGate : une keytab au mauvais kvno ne fait qu'UNE demande au KDC) :
+ Reuse (second part of lot K1, 2026-11-23: spark.distributed.yaml.ftl, flink.*.deployment.yaml.ftl):
+ <#import "_kerberos.ftl" as krb5>, then, in the pod — EVERY pod that speaks Kerberos (driver, distributed
+ Spark workers, Flink JobManager and TaskManagers; not the Spark master, which talks to neither HDFS nor
+ the metastore) has its own kinit + krb5-renew pair, the keytab never goes from one pod to another; these
+ members are created held until the driver starts (RunEventWatcher#releaseKerberosGate: a keytab with the
+ wrong kvno makes only ONE request to the KDC):
      volumes:        <@krb5.volumes pad="        "/>
      initContainers: <@krb5.initContainers pad="        " secret=runCredentialsSecret/>
-     un conteneur :  volumeMounts → <@krb5.mount pad="            "/> ; env → <@krb5.env pad="            " javaOptions=true/>
-     un Job :        podFailurePolicy.rules → <@krb5.failurePolicyRule pad="      "/>
- (`pad` = l'indentation des éléments de la liste). La NetworkPolicy du pod doit ouvrir le KDC (Resolved#egress).
+     a container:    volumeMounts → <@krb5.mount pad="            "/> ; env → <@krb5.env pad="            "
+     javaOptions=true/> a Job:          podFailurePolicy.rules → <@krb5.failurePolicyRule pad="      "/>
+ (`pad` = the indentation of the list items). The pod's NetworkPolicy must open the KDC (Resolved#egress).
 
- ADR 0114, lot K3 (2026-11-25, amende l'ADR 0088 §4) : `kerberos.clusterSecret` = {name, key} d'un Secret du namespace de
- l'infrastructure du run, que graal ne LIT JAMAIS (ni coffre, ni API Kubernetes) — le kubelet le monte :
-   - contenu keytab : volume `krb5-keytab-source` (secret, items [{key, path: keytab}], optional: true, defaultMode 0440 :
-     racine:fsGroup, lisible par l'UID 10002 de `kinit` par le groupe que pose fsGroup) monté en LECTURE SEULE dans
-     l'init-container `kinit` SEUL ; kerberos-ticket.sh le recopie (0400) dans `krb5-keytab-volume`, d'où le sidecar
-     renouvelle ; absent : KERBEROS_KEYTAB_SECRET_NOT_FOUND, sortie 3 (le Job échoue au premier essai) ; aucune
-     secretKeyRef du Secret du run ;
-   - contenu delegation-token (`kerberos.delegationTokens`, K3b) : ni kinit, ni sidecar, ni KDC (krb5.conf de [libdefaults] seul : realm par défaut, exigé par l'UGI de Hadoop). L'init-container
-     `hadoop-tokens` de la plateforme (seul à monter le Secret) vérifie que c'est un fichier de jetons de Hadoop (« HDTS »,
-     `hdfs fetchdt`) et le recopie (0440) dans un volume EN MÉMOIRE, monté en LECTURE SEULE dans chaque conteneur qui parle
-     à HDFS (HADOOP_TOKEN_FILE_LOCATION). Un autre Secret du namespace (jeton de compte de service, mot de passe) n'atteint
-     donc jamais le code de l'utilisateur. Absent : KERBEROS_DELEGATION_TOKEN_NOT_FOUND ; pas des jetons :
-     KERBEROS_DELEGATION_TOKEN_INVALID (sortie 3). graal ne renouvelle pas les jetons. Le principal (GRAAL_KRB5_PRINCIPAL)
-     n'est que DÉCLARÉ par l'identité, jamais vérifié : les jetons valent pour celui qui les a obtenus, et le journal de
-     `hadoop-tokens` le dit (« principal DÉCLARÉ …, non vérifié », revue sécurité de #954, mineur 4).
+ ADR 0114, lot K3 (2026-11-25, amends ADR 0088 §4): `kerberos.clusterSecret` = {name, key} of a Secret of the
+ namespace of the run's infrastructure, which graal NEVER READS (neither vault nor Kubernetes API) — the
+ kubelet mounts it:
+   - keytab content: volume `krb5-keytab-source` (secret, items [{key, path: keytab}], optional: true,
+     defaultMode 0440: root:fsGroup, readable by UID 10002 of `kinit` through the group that fsGroup sets)
+     mounted READ-ONLY in the `kinit` init container ALONE; kerberos-ticket.sh copies it (0400) into
+     `krb5-keytab-volume`, from which the sidecar renews; absent: KERBEROS_KEYTAB_SECRET_NOT_FOUND, exit 3
+     (the Job fails at the first attempt); no secretKeyRef of the run's Secret;
+   - delegation-token content (`kerberos.delegationTokens`, K3b): no kinit, no sidecar, no KDC (krb5.conf with
+     [libdefaults] only: default realm, required by Hadoop's UGI). The platform's `hadoop-tokens` init
+     container (the only one to mount the Secret) checks that it is a Hadoop token file ("HDTS", `hdfs
+     fetchdt`) and copies it (0440) into an IN-MEMORY volume, mounted READ-ONLY in every container that
+     talks to HDFS (HADOOP_TOKEN_FILE_LOCATION). Another Secret of the namespace (service account token,
+     password) therefore never reaches the user's code. Absent: KERBEROS_DELEGATION_TOKEN_NOT_FOUND; not
+     tokens: KERBEROS_DELEGATION_TOKEN_INVALID (exit 3). graal does not renew the tokens. The principal
+     (GRAAL_KRB5_PRINCIPAL) is only DECLARED by the identity, never verified: the tokens count for whoever
+     obtained them, and the `hadoop-tokens` log says so ("DECLARED principal …, not verified", security
+     review of #954, minor 4).
 -->
 <#import "securitycontext.ftl" as securitycontext>
-<#-- Le code de sortie de `kinit` pour une panne qui ne se corrige pas en relançant (kerberos-ticket.sh). -->
+<#-- The exit code of `kinit` for a failure that rerunning does not fix (kerberos-ticket.sh). -->
 <#assign definitiveExitCode = 3>
-<#-- L'UID des deux conteneurs Kerberos de la plateforme : PAS celui des runs (10001, toutes les images de runtime, imposé
-     aux jobs docker). La keytab (0400) est à lui seul, même si une isolation des systèmes de fichiers venait à manquer
-     (shareProcessNamespace) ; le cache (0640) reste lisible par le run par le groupe 10001 que pose fsGroup. Revue
-     sécurité du 2026-11-22, n° 1. -->
+<#-- The UID of the platform's two Kerberos containers: NOT that of runs (10001, all runtime images, imposed
+     on docker jobs). The keytab (0400) is its alone, even if filesystem isolation were to fail
+     (shareProcessNamespace); the cache (0640) stays readable by the run through group 10001 that fsGroup
+     sets. Security review of 2026-11-22, no. 1. -->
 <#assign platformUid = 10002>
 
 <#macro volumes pad>
@@ -86,8 +93,10 @@ ${pad}    sizeLimit: 1Mi
 </#if>
 </#macro>
 
-<#-- Lot K3 : le Secret du cluster du client, UNE clé, monté par le kubelet. optional : un Secret absent ne bloque pas le
-     pod en ContainerCreating jusqu'à l'échéance, le conteneur de la plateforme NOMME l'absence (sortie 3). 288 = 0440. -->
+<#-- Lot K3: the Secret of the customer's cluster, ONE key, mounted by the kubelet. optional: an absent Secret
+ does not
+     block the pod in ContainerCreating until the deadline, the platform container NAMES the absence (exit 3).
+     288 = 0440. -->
 <#macro clusterSecretVolume pad name path>
 ${pad}- name: ${name}
 ${pad}  secret:
@@ -99,7 +108,7 @@ ${pad}      - key: "${kerberos.clusterSecret.key?json_string}"
 ${pad}        path: ${path}
 </#macro>
 
-<#-- Les deux conteneurs de la plateforme : leurs ressources (petites, explicites : un sidecar compte dans le pod). -->
+<#-- The platform's two containers: their resources (small, explicit: a sidecar counts in the pod). -->
 <#macro resources pad>
 ${pad}resources:
 ${pad}  limits:
@@ -126,7 +135,7 @@ ${pad}    - |
 ${pad}  env:
 ${pad}    - name: "GRAAL_KRB5_PRINCIPAL"
 ${pad}      value: "${kerberos.principal?json_string}"
-<#-- [libdefaults] seul (realm par défaut, AUCUN KDC) : l'UGI de Hadoop en mode kerberos exige un realm par défaut. -->
+<#-- [libdefaults] only (default realm, NO KDC): Hadoop's UGI in kerberos mode requires a default realm. -->
 ${pad}    - name: "GRAAL_KRB5_CONF"
 ${pad}      value: "${kerberos.krb5Conf?json_string}"
 <@resources pad=pad + "  "/>
@@ -155,15 +164,16 @@ ${pad}    - name: "GRAAL_KRB5_PRINCIPAL"
 ${pad}      value: "${kerberos.principal?json_string}"
 ${pad}    - name: "GRAAL_KRB5_CONF"
 ${pad}      value: "${kerberos.krb5Conf?json_string}"
-<#-- ADR 0114, K4 : le run d'un TEST de connexion fait moins d'essais (l'appelant attend sa réponse). -->
+<#-- ADR 0114, K4: the run of a connection TEST makes fewer attempts (the caller is waiting for its answer). -->
 <#if (kerberos.tries)??>
 ${pad}    - name: "GRAAL_KRB5_TRIES"
 ${pad}      value: "${kerberos.tries?c}"
 </#if>
-<#-- ADR 0114, K2 (PR 3) : une identité `password` donne son MOT DE PASSE à ce seul conteneur (jamais au sidecar, qui le
-     relit du volume en mémoire, ni à un autre conteneur) ; sinon la keytab. -->
+<#-- ADR 0114, K2 (PR 3): a `password` identity gives its PASSWORD to this container alone (never to the
+ sidecar, which
+     reads it back from the in-memory volume, nor to another container); otherwise the keytab. -->
 <#if (kerberos.clusterSecret)??>
-<#-- Lot K3 : la keytab du Secret du cluster du client, montée en lecture seule dans CE conteneur seul. -->
+<#-- Lot K3: the keytab of the Secret of the customer's cluster, mounted read-only in THIS container alone. -->
 ${pad}    - name: "GRAAL_KRB5_KEYTAB_SOURCE"
 ${pad}      value: "/krb5-keytab-source/keytab"
 <#elseif (kerberos.password)!false>
@@ -209,7 +219,7 @@ ${pad}    - name: "GRAAL_KRB5_PRINCIPAL"
 ${pad}      value: "${kerberos.principal?json_string}"
 ${pad}    - name: "KRB5_CONFIG"
 ${pad}      value: "/krb5/krb5.conf"
-<#-- Le conteneur principal (et les init-containers qui suivent) ne démarrent qu'une fois un TGT valide dans le cache. -->
+<#-- The main container (and the init containers that follow) only start once there is a valid TGT in the cache. -->
 ${pad}  startupProbe:
 ${pad}    exec:
 ${pad}      command: ["klist", "-s", "-c", "FILE:/krb5/ccache"]
@@ -237,11 +247,11 @@ ${pad}  readOnly: true
 </#if>
 </#macro>
 
-<#-- Les outils MIT lisent KRB5_CONFIG, la JVM java.security.krb5.conf (JDK_JAVA_OPTIONS : lanceur `java` seul) ; le
-     cache par KRB5CCNAME (MIT, Python ; Hadoop le lit par la même variable). -->
+<#-- MIT tools read KRB5_CONFIG, the JVM java.security.krb5.conf (JDK_JAVA_OPTIONS: `java` launcher only); the
+     cache through KRB5CCNAME (MIT, Python; Hadoop reads it through the same variable). -->
 <#macro env pad javaOptions>
 <#if (kerberos.delegationTokens)!false>
-<#-- Lot K3b : l'UGI de Hadoop charge les jetons de ce fichier à sa connexion (YARN fait de même) ; aucun ticket. -->
+<#-- Lot K3b: Hadoop's UGI loads the tokens of this file at login (YARN does the same); no ticket. -->
 ${pad}- name: HADOOP_TOKEN_FILE_LOCATION
 ${pad}  value: /etc/graal-hadoop-tokens/tokens
 ${pad}- name: KRB5_CONFIG
@@ -266,7 +276,8 @@ ${pad}  value: "-Djava.security.krb5.conf=/etc/graal-krb5/krb5.conf"
 </#if>
 </#macro>
 
-<#-- Principal inconnu, clé ou kvno faux, horloge, type de chiffrement, keytab illisible : le Job échoue au premier essai. -->
+<#-- Unknown principal, wrong key or kvno, clock, encryption type, unreadable keytab: the Job fails at the first
+     attempt. -->
 <#macro failurePolicyRule pad>
 ${pad}- action: FailJob
 ${pad}  onExitCodes:

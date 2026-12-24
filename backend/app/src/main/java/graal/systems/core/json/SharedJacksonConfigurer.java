@@ -25,48 +25,48 @@ public class SharedJacksonConfigurer {
 
         builder.enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY);
 
-        // S2 — deux réglages qui RESTITUENT le comportement de Jackson 2 sur le fil.
+        // S2 — two settings that RESTORE the behavior of Jackson 2 on the wire.
         //
-        // Le contrat REST est stable (CLAUDE.md, règle 2) et le client front vient d'être généré
-        // dessus : un champ qui change de forme n'est pas une évolution additive. On ne prend PAS
-        // MapperBuilder.configureForJackson2() en bloc : il désactive aussi
-        // SORT_PROPERTIES_ALPHABETICALLY (réglage voulu, ligne ci-dessus) et rallume
-        // FAIL_ON_UNKNOWN_PROPERTIES. On restitue donc au cas par cas, chacun mesuré.
+        // The REST contract is stable (CLAUDE.md, rule 2) and the front-end client has just been generated
+        // from it: a field that changes shape is not an additive evolution. We do NOT take
+        // MapperBuilder.configureForJackson2() wholesale: it also disables
+        // SORT_PROPERTIES_ALPHABETICALLY (a wanted setting, line above) and turns
+        // FAIL_ON_UNKNOWN_PROPERTIES back on. So we restore case by case, each one measured.
         //
-        // 1) Vues JSON. Jackson 2 avait MapperFeature.DEFAULT_VIEW_INCLUSION à true : une propriété
-        //    SANS @JsonView reste visible quelle que soit la vue demandée. Jackson 3 l'a mis à
-        //    false (mesuré), donc toute propriété non annotée disparaîtrait des réponses rendues
-        //    avec .hint(JSON_VIEW_HINT, ...). Les mixins n'annotent pas tout : sans ce réglage, la
-        //    réparation du hint (les 32 appels des 8 handlers REST, passés de
-        //    Jackson2CodecSupport.JSON_VIEW_HINT à JacksonCodecSupport.JSON_VIEW_HINT) retirerait
-        //    des champs du contrat au lieu d'en retirer seulement les champs @JsonView(Internal).
+        // 1) JSON views. Jackson 2 had MapperFeature.DEFAULT_VIEW_INCLUSION set to true: a property
+        //    WITHOUT @JsonView stays visible whatever the requested view. Jackson 3 set it to
+        //    false (measured), so every unannotated property would disappear from responses rendered
+        //    with .hint(JSON_VIEW_HINT, ...). The mixins do not annotate everything: without this setting, the
+        //    repair of the hint (the 32 calls of the 8 REST handlers, moved from
+        //    Jackson2CodecSupport.JSON_VIEW_HINT to JacksonCodecSupport.JSON_VIEW_HINT) would remove
+        //    fields from the contract instead of removing only the @JsonView(Internal) fields.
         builder.enable(MapperFeature.DEFAULT_VIEW_INCLUSION);
 
-        // 2) Décimaux à la lecture. Jackson 3 lit les flottants en double : 19.90 devient 19.9
-        //    AVANT d'atteindre le pont JSON Patch de JsonUtils, et l'échelle est détruite. C'est la
-        //    première des deux moitiés indissociables décrites dans le javadoc de JsonUtilsTests ;
-        //    la seconde est dans JsonUtils.toJsonPatch. L'une sans l'autre ne produit aucun effet.
+        // 2) Decimals on read. Jackson 3 reads floats as double: 19.90 becomes 19.9
+        //    BEFORE reaching the JSON Patch bridge of JsonUtils, and the scale is destroyed. This is the
+        //    first of the two inseparable halves described in the javadoc of JsonUtilsTests;
+        //    the second is in JsonUtils.toJsonPatch. One without the other has no effect.
         builder.enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
 
-        // Ce qui n'est PAS touché ici, et pourquoi : les horodatages.
-        // Jackson 3 a mis DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS à false, mais Spring Boot le
-        // mettait déjà à false avant la montée. Sur le fil, les Instant sortaient donc en ISO-8601
-        // au S0 comme au S1 : rien n'a changé, il n'y a rien à restituer. Mesuré : au S0 comme au
-        // S1, JobHandlerTests#findById_json attend "2018-08-02T13:25:54Z" et passe. Seuls les
-        // tests qui construisent un JsonMapper nu (billing JsonTests) voient la différence —
-        // c'est le mapper du test qui n'est pas représentatif, pas le service. Forcer le réglage
-        // ici casserait au contraire le contrat : essayé, cela rend rouges
-        // JobHandlerTests#findById_json et #findRunsByJobId_json, verts avant et après la montée.
+        // What is NOT touched here, and why: timestamps.
+        // Jackson 3 set DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS to false, but Spring Boot already
+        // set it to false before the upgrade. On the wire, Instants therefore came out in ISO-8601
+        // in S0 as in S1: nothing changed, there is nothing to restore. Measured: in S0 as in
+        // S1, JobHandlerTests#findById_json expects "2018-08-02T13:25:54Z" and passes. Only the
+        // tests that build a bare JsonMapper (billing JsonTests) see the difference —
+        // it is the test's mapper that is not representative, not the service. Forcing the setting
+        // here would on the contrary break the contract: tried, it turns red
+        // JobHandlerTests#findById_json and #findRunsByJobId_json, green before and after the upgrade.
 
-        // Sérialisation des montants javax.money (JSR 354).
+        // Serialization of javax.money amounts (JSR 354).
         //
-        // Avant la montée, les mixins CostStatsMixin et TrialDetailsMixin portaient un
-        // @JsonSerialize(using = MonetaryAmount2Serializer.class) qui pointait vers un fork local
-        // (split-package org.zalando.jackson.datatype.money). Ce fork n'existait que pour ajouter
-        // le support de @JsonUnwrapped, absent de org.zalando:jackson-datatype-money:1.3.0.
-        // Le module officiel Jackson 3 tools.jackson.datatype:jackson-datatype-javax-money porte
-        // désormais ce support en amont : le fork a été supprimé et c'est l'enregistrement du
-        // module qui fournit le sérialiseur de MonetaryAmount.
+        // Before the upgrade, the mixins CostStatsMixin and TrialDetailsMixin carried a
+        // @JsonSerialize(using = MonetaryAmount2Serializer.class) that pointed to a local fork
+        // (split-package org.zalando.jackson.datatype.money). That fork only existed to add
+        // support for @JsonUnwrapped, absent from org.zalando:jackson-datatype-money:1.3.0.
+        // The official Jackson 3 module tools.jackson.datatype:jackson-datatype-javax-money now carries
+        // this support upstream: the fork was deleted and it is the registration of the
+        // module that provides the MonetaryAmount serializer.
         builder.addModule(new JavaxMoneyModule());
 
         builder.addMixIn(BlobMetadata.class, BlobMetadataMixin.class);

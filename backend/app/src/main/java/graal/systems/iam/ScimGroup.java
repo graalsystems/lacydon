@@ -13,13 +13,14 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Un groupe tel que SCIM le voit (RFC 7643 §4.2) : un groupe graal géré par l'annuaire ({@code metadata.origin = scim},
- * ADR 0121 §4). {@code members} est {@code null} quand l'appelant ne les a pas demandés.
+ * A group as SCIM sees it (RFC 7643 §4.2): a graal group managed by the directory ({@code metadata.origin =
+ * scim},
+ * ADR 0121 §4). {@code members} is {@code null} when the caller did not ask for them.
  */
 public record ScimGroup(String id, String displayName, String externalId, List<Member> members, Instant created,
                         Instant updated) {
 
-    /** Un membre : l'identifiant graal de l'utilisateur, et son nom pour l'affichage. */
+    /** A member: the user's graal id, and their name for display. */
     public record Member(String value, String display) {
     }
 }

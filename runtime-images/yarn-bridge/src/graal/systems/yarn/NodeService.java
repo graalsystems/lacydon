@@ -23,11 +23,11 @@ import java.util.concurrent.Executors;
 import java.util.logging.Logger;
 
 /**
- * Le guichet des NodeManagers émulés (ADR 0054, phase 2), en HTTP sur le port 8031 (réseau du cluster
- * seulement) : chaque pod d'une application s'y enregistre, y lit son travail (le pod {@code am} : le contexte
- * de lancement de l'ApplicationMaster et ses identifiants, AMRMToken compris) et y signale la fin de ses
- * conteneurs. Authentification : le jeton d'enregistrement de L'APPLICATION ({@code X-Graal-NM-Token},
- * HMAC de la clé du pont, remis au pod par le Secret de son run) — un pod d'une application n'agit que sur elle.
+ * The endpoint of the emulated NodeManagers (ADR 0054, phase 2), over HTTP on port 8031 (cluster network
+ * only): each pod of an application registers there, reads its work there (the {@code am} pod: the launch
+ * context of the ApplicationMaster and its credentials, AMRMToken included) and reports there the end of its
+ * containers. Authentication: the registration token of THE APPLICATION ({@code X-Graal-NM-Token},
+ * HMAC of the bridge key, delivered to the pod by the Secret of its run) — a pod of one application acts only on it.
  *
  * <pre>
  *   POST /v1/nodes/{app}/{slot}/register  {"host", "port", "memory_mb", "vcores"}
@@ -62,7 +62,7 @@ public final class NodeService {
             return t;
         }));
         server.start();
-        LOG.info("guichet des NodeManagers émulés à l'écoute sur " + bindHost + ":" + port);
+        LOG.info("emulated NodeManagers endpoint listening on " + bindHost + ":" + port);
         return server;
     }
 
@@ -71,7 +71,7 @@ public final class NodeService {
             String[] parts = ex.getRequestURI().getPath().split("/");
             // ["", "v1", "nodes", app, slot, action]
             if (parts.length != 6 || bridgeKey == null) {
-                reply(ex, 404, "{\"message\":\"inconnu\"}");
+                reply(ex, 404, "{\"message\":\"unknown\"}");
                 return;
             }
             String appId = parts[3];
@@ -79,13 +79,13 @@ public final class NodeService {
             String action = parts[5];
             String token = ex.getRequestHeaders().getFirst("X-Graal-NM-Token");
             if (!YarnKeys.same(token, YarnKeys.nmRegistrationToken(bridgeKey, appId)) || !slot.matches("am|c[0-9]{1,4}")) {
-                reply(ex, 401, "{\"message\":\"jeton de NodeManager invalide pour cette application\"}");
+                reply(ex, 401, "{\"message\":\"invalid NodeManager token for this application\"}");
                 return;
             }
             YarnApp app = YarnAppStore.get(appId);
             if (app == null) {
-                // pont redémarré, ou application inconnue : le pod s'arrête en échec
-                reply(ex, 410, "{\"message\":\"application inconnue du pont (pont redémarré ?)\",\"action\":\"exit\"}");
+                // bridge restarted, or unknown application: the pod stops with a failure
+                reply(ex, 410, "{\"message\":\"application unknown to the bridge (bridge restarted?)\",\"action\":\"exit\"}");
                 return;
             }
             JsonNode body = "POST".equals(ex.getRequestMethod()) ? readJson(ex.getRequestBody()) : null;
@@ -93,11 +93,11 @@ public final class NodeService {
                 case "register": register(ex, app, slot, body); return;
                 case "work": work(ex, app, slot); return;
                 case "exit": exit(ex, app, slot, body); return;
-                default: reply(ex, 404, "{\"message\":\"action inconnue\"}");
+                default: reply(ex, 404, "{\"message\":\"unknown action\"}");
             }
         } catch (RuntimeException e) {
-            LOG.warning("guichet des NodeManagers : " + e);
-            reply(ex, 500, "{\"message\":\"erreur du pont\"}");
+            LOG.warning("NodeManagers endpoint: " + e);
+            reply(ex, 500, "{\"message\":\"bridge error\"}");
         } finally {
             ex.close();
         }
@@ -106,7 +106,7 @@ public final class NodeService {
     private void register(HttpExchange ex, YarnApp app, String slot, JsonNode body) throws IOException {
         String host = body == null ? "" : body.path("host").asText("");
         if (!host.matches("[0-9a-fA-F:.]{3,64}")) {
-            reply(ex, 400, "{\"message\":\"adresse du pod invalide\"}");
+            reply(ex, 400, "{\"message\":\"invalid pod address\"}");
             return;
         }
         int port = body.path("port").asInt(SchedulerService.NM_PORT);
@@ -123,12 +123,12 @@ public final class NodeService {
                 YarnApp.Ask ask = app.slotAsk.get(slot);
                 Integer want = ask == null ? null : app.asks.get(ask);
                 if (app.finished || want == null || want <= 0) {
-                    // la demande a disparu entre-temps : ce pod n'a rien à faire
+                    // the request disappeared in the meantime: this pod has nothing to do
                     n.exitRequested = true;
                 }
             }
         }
-        LOG.info("Application " + app.id + " : NodeManager " + slot + " enregistré (" + host + ":" + port + ")");
+        LOG.info("Application " + app.id + ": NodeManager " + slot + " registered (" + host + ":" + port + ")");
         YarnAppStore.touch(app);
         reply(ex, 200, "{\"registered\":true}");
     }
@@ -136,7 +136,7 @@ public final class NodeService {
     private void work(HttpExchange ex, YarnApp app, String slot) throws IOException {
         YarnApp.Node n = app.nodes.get(slot);
         if (n == null) {
-            reply(ex, 409, "{\"message\":\"pod non enregistré\"}");
+            reply(ex, 409, "{\"message\":\"pod not registered\"}");
             return;
         }
         n.lastSeen = System.currentTimeMillis();
@@ -162,7 +162,7 @@ public final class NodeService {
                     ((ContainerLaunchContextPBImpl) clc).getProto().toByteArray()));
             out.put("credentials", Base64.getEncoder().encodeToString(
                     SchedulerService.amCredentials(app, this.amrm, this.schedulerService)));
-            LOG.info("Application " + app.id + " : ApplicationMaster " + cid + " confié au pod am (" + n.host + ")");
+            LOG.info("Application " + app.id + ": ApplicationMaster " + cid + " handed to the am pod (" + n.host + ")");
             YarnAppStore.touch(app);
         } else if (n.exitRequested || app.finished && (n.container == null || n.containerDone || "am".equals(slot))) {
             out.put("action", "exit");
@@ -179,7 +179,7 @@ public final class NodeService {
     private void exit(HttpExchange ex, YarnApp app, String slot, JsonNode body) throws IOException {
         YarnApp.Node n = app.nodes.get(slot);
         if (n == null || body == null) {
-            reply(ex, 409, "{\"message\":\"pod non enregistré\"}");
+            reply(ex, 409, "{\"message\":\"pod not registered\"}");
             return;
         }
         String cidText = body.path("container_id").asText("");
@@ -189,28 +189,28 @@ public final class NodeService {
         try {
             cid = ContainerId.fromString(cidText);
         } catch (IllegalArgumentException e) {
-            reply(ex, 400, "{\"message\":\"identifiant de conteneur illisible\"}");
+            reply(ex, 400, "{\"message\":\"unreadable container identifier\"}");
             return;
         }
         if (n.container == null || !n.container.equals(cid)) {
-            reply(ex, 409, "{\"message\":\"ce conteneur n'est pas celui de ce pod\"}");
+            reply(ex, 409, "{\"message\":\"this container is not this pod's\"}");
             return;
         }
         synchronized (app) {
             n.containerDone = true;
             if ("am".equals(slot)) {
                 if (!app.finished) {
-                    // l'ApplicationMaster est mort sans finishApplicationMaster
+                    // the ApplicationMaster died without finishApplicationMaster
                     app.finalStatus = FinalApplicationStatus.FAILED;
-                    app.diagnostics = "l'ApplicationMaster s'est arrêté (code " + code + ") sans finir l'application"
-                            + (diag.isEmpty() ? "" : " : " + diag);
+                    app.diagnostics = "the ApplicationMaster stopped (code " + code + ") without finishing the application"
+                            + (diag.isEmpty() ? "" : ": " + diag);
                     app.finished = true;
                 }
             } else {
                 app.completed.add(ContainerStatus.newInstance(cid, ContainerState.COMPLETE, diag, code));
             }
         }
-        LOG.info("Application " + app.id + " : conteneur " + cid + " (pod " + slot + ") terminé, code " + code);
+        LOG.info("Application " + app.id + ": container " + cid + " (pod " + slot + ") finished, code " + code);
         YarnAppStore.touch(app);
         ObjectNode out = GraalApi.JSON.createObjectNode();
         out.put("final_status", String.valueOf(app.finalStatus));

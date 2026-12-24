@@ -15,12 +15,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Un résultat de la recherche globale ({@code GET /search}), lu dans la table SOURCE de son type
- * (ADR 0043) : jamais un index séparé, donc jamais un objet supprimé.
+ * A result of the global search ({@code GET /search}), read from the SOURCE table of its type
+ * (ADR 0043): never a separate index, hence never a deleted object.
  *
- * <p>{@code projectId}, {@code layerId} et {@code databaseId} ne servent qu'à décider du droit de
- * lecture (un job se lit par son projet, une table par son catalogue) et à construire le lien de la
- * console ; ils ne révèlent rien que la lecture de l'objet ne révèle déjà.</p>
+ * <p>{@code projectId}, {@code layerId} and {@code databaseId} are only used to decide the read
+ * permission (a job is read through its project, a table through its catalog) and to build the console
+ * link; they reveal nothing that reading the object does not already reveal.</p>
  */
 public record SearchHit(String type, String id, String name, String description,
                         String projectId, String layerId, String databaseId, Instant updated) {
@@ -30,18 +30,18 @@ public record SearchHit(String type, String id, String name, String description,
     public static final String WORKFLOW = "workflow";
     public static final String INFRASTRUCTURE = "infrastructure";
     public static final String ENDPOINT = "endpoint";
-    /** Un catalogue : une couche ({@code s_meta.layer}). */
+    /** A catalog: a layer ({@code s_meta.layer}). */
     public static final String CATALOG = "catalog";
     public static final String DATABASE = "database";
     public static final String TABLE = "table";
 
     /**
-     * Les SEULS types cherchés (ADR 0026, condition 2, élargie aux endpoints par l'ADR 0043). Jamais
-     * {@code secret}, {@code identity} ni {@code user} : ni dans la requête, ni en option.
+     * The ONLY types searched (ADR 0026, condition 2, extended to endpoints by ADR 0043). Never
+     * {@code secret}, {@code identity} or {@code user}: neither in the query, nor as an option.
      */
     public static final List<String> TYPES = List.of(PROJECT, JOB, WORKFLOW, INFRASTRUCTURE, ENDPOINT, CATALOG, DATABASE, TABLE);
 
-    /** Le corps {@code result} d'un {@code Result} du contrat : un résumé, clés du contrat (snake_case). */
+    /** The {@code result} body of a {@code Result} of the contract: a summary, contract keys (snake_case). */
     public Map<String, Object> summary() {
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("id", this.id);

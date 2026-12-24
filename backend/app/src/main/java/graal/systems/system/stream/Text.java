@@ -14,7 +14,7 @@ import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 
-/** Octets d'un message vers du TEXTE : UTF-8, caracteres invalides remplaces, coupe a {@code max} octets. */
+/** Bytes of a message to TEXT: UTF-8, invalid characters replaced, cut at {@code max} bytes. */
 final class Text {
 
     private Text() {
@@ -28,7 +28,7 @@ final class Text {
         CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPLACE)
                 .onUnmappableCharacter(CodingErrorAction.REPLACE);
-        // Une coupe au milieu d'un caractere ne doit pas laisser un U+FFFD de plus : on recule a une frontiere.
+        // A cut in the middle of a character must not leave one more U+FFFD: we step back to a boundary.
         if (bytes.length > max) {
             while (length > 0 && (bytes[length] & 0xC0) == 0x80) {
                 length--;

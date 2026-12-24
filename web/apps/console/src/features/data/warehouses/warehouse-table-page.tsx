@@ -12,14 +12,14 @@ import { runQuery, type QueryResult } from './sql-query';
 import { parseTableName, qualifiedName, quoteIdentifier, selectAllSql } from './table-identifier';
 import { warehouseQuery } from './warehouse-api';
 
-/** Lignes par page de l'aperçu d'une table. */
+/** Rows per page of a table preview. */
 export const TABLE_PREVIEW_SIZE = 50;
 
 /**
- * Une table d'un entrepôt : ses colonnes (`SHOW COLUMNS FROM`) et un aperçu paginé (`SELECT *`, page de
- * 50 lignes lue côté serveur par `page`/`limit`). Les deux passent par `POST /datawarehouses/{id}/queries`,
- * lecture seule, au droit de lecture de l'entrepôt : aucune opération de plus au contrat.
- * « Requêter » ouvre l'éditeur SQL prérempli (`?sql=`), identifiants cités selon le moteur.
+ * A table of a warehouse: its columns (`SHOW COLUMNS FROM`) and a paginated preview (`SELECT *`, page of
+ * 50 rows read on the server side with `page`/`limit`). Both go through `POST /datawarehouses/{id}/queries`,
+ * read-only, under the warehouse read permission: no extra operation in the contract.
+ * "Query" opens the prefilled SQL editor (`?sql=`), identifiers quoted according to the engine.
  */
 export function WarehouseTablePage({
   tenantId,
@@ -36,7 +36,7 @@ export function WarehouseTablePage({
   const engine = warehouse.data?.options?.type;
   const ref = parseTableName(tableName);
 
-  // Les noms du « SHOW COLUMNS » sont lus par le serveur, qui les cite lui-même : toujours des guillemets.
+  // The names of "SHOW COLUMNS" are read by the server, which quotes them itself: always double quotes.
   const describe = `SHOW COLUMNS FROM ${[ref.schema, ref.table]
     .filter((part): part is string => Boolean(part))
     .map((part) => quoteIdentifier(part, undefined))

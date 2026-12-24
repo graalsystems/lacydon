@@ -12,9 +12,10 @@ package graal.systems.ai;
 import java.time.Instant;
 
 /**
- * Une action d'agent en attente de validation humaine (F8.5) : la requête figée (méthode, chemin,
- * requête, corps SCELLÉ par le coffre du locataire, empreinte SHA-256), qui l'a demandée, qui l'a
- * décidée. Elle passe UNE fois, quand l'agent la rejoue avec {@code X-Graal-Approval} et la même empreinte.
+ * An agent action awaiting human approval (F8.5): the frozen request (method, path,
+ * query, body SEALED by the tenant's vault, SHA-256 digest), who requested it, who
+ * decided on it. It goes through ONCE, when the agent replays it with {@code X-Graal-Approval} and the same
+ * digest.
  *
  * @param status {@code pending}, {@code approved}, {@code rejected}, {@code consumed}, {@code expired}
  */

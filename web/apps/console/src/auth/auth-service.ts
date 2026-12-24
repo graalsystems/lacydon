@@ -17,22 +17,22 @@ import {
 export type CompletedSignIn = { session: Session; returnTo: string };
 
 /**
- * Deux implémentations derrière la même interface :
+ * Two implementations behind the same interface:
  *
- * - `oidcProvider` — le vrai flow : un `UserManager` par realm, code flow + PKCE S256,
- *   renouvellement silencieux, jetons en sessionStorage ;
- * - `mockProvider` — aucun réseau, utilisé quand `GRAAL_MOCKS=1`. Il n'existe **aucun**
- *   `graal-api` ni Keycloak démarrable dans ce dépôt pour l'instant : sans lui, aucune route
- *   applicative ne serait atteignable, ni en développement ni au smoke Playwright.
+ * - `oidcProvider` — the real flow: one `UserManager` per realm, code flow + PKCE S256,
+ *   silent renewal, tokens in sessionStorage;
+ * - `mockProvider` — no network, used when `GRAAL_MOCKS=1`. There is **no** startable
+ *   `graal-api` or Keycloak in this repository for now: without it, no application route
+ *   would be reachable, neither in development nor in the Playwright smoke tests.
  *
- * Le choix est fait par la configuration d'exécution, jamais au build.
+ * The choice is made by the runtime configuration, never at build time.
  */
 type AuthProvider = {
   beginSignIn: (pending: PendingSignIn) => Promise<void>;
   /**
-   * Nouvelle connexion INTERACTIVE, même si une session est ouverte (`prompt=login`, `max_age=0`) :
-   * le jeton rendu porte un `auth_time` frais. Exigé par les gestes qui veulent une personne
-   * ré-authentifiée depuis peu (décision d'une validation d'agent, ADR 0080 : moins de 5 minutes).
+   * New INTERACTIVE sign-in, even if a session is open (`prompt=login`, `max_age=0`):
+   * the returned token carries a fresh `auth_time`. Required by gestures that need a person
+   * re-authenticated recently (decision on an agent approval, ADR 0080: less than 5 minutes).
    */
   reauthenticate: (pending: PendingSignIn) => Promise<void>;
   completeSignIn: () => Promise<CompletedSignIn>;
@@ -41,29 +41,29 @@ type AuthProvider = {
   renew: (tenantId: string, realm: string) => Promise<Session | null>;
   signOut: (tenantId: string, realm: string) => Promise<void>;
   /**
-   * Chaque jeton renouvelé EN ARRIÈRE-PLAN (`automaticSilentRenew`) est remis à `listener`.
-   * Sans cela, la session garde la copie du jeton de la connexion, qui expire au bout de
-   * `accessTokenLifespan` (5 min par défaut) : tous les appels suivants prennent un 401, alors
-   * que oidc-client-ts détient déjà un jeton frais. Mesuré sur dev le 2026-09-28.
+   * Each token renewed IN THE BACKGROUND (`automaticSilentRenew`) is handed to `listener`.
+   * Without this, the session keeps the copy of the sign-in token, which expires after
+   * `accessTokenLifespan` (5 min by default): all following calls get a 401, while
+   * oidc-client-ts already holds a fresh token. Measured on dev on 2026-09-28.
    */
   watchRenewals: (tenantId: string, realm: string, listener: (session: Session) => void) => () => void;
-  /** Administrateur de la PLATEFORME ? Voir `isPlatformAdmin` plus bas. */
+  /** PLATFORM administrator? See `isPlatformAdmin` below. */
   isPlatformAdmin: (session: Session) => boolean;
 };
 
 /**
- * Realm de l'administration de la plateforme (locataire `graal-admin`) : `SharedConstants.ADMIN_REALM`
- * côté backend. Tout jeton UTILISATEUR émis par ce realm y est administrateur de la plateforme
- * (`TenantBasedReactiveAuthenticationManagerResolver#getInternalAuthenticationForAdmin` pose
- * `isAdmin = true`, que lit `RbacService#isPlatformAdministrator`) ; aucun jeton d'un autre realm ne
- * l'est. La console n'ouvre que des sessions utilisateur : le realm suffit, sans requête.
+ * Realm of platform administration (tenant `graal-admin`): `SharedConstants.ADMIN_REALM`
+ * on the backend side. Every USER token issued by this realm is a platform administrator there
+ * (`TenantBasedReactiveAuthenticationManagerResolver#getInternalAuthenticationForAdmin` sets
+ * `isAdmin = true`, which `RbacService#isPlatformAdministrator` reads); no token from another realm
+ * is. The console only opens user sessions: the realm is enough, without a request.
  */
 export const PLATFORM_ADMIN_REALM = 'admin';
 
 /**
- * Mocks seulement : `sessionStorage['graal.mock.tenants'] = 'forbidden'` simule un utilisateur qui
- * n'est PAS administrateur de la plateforme — le handler MSW de `GET /tenants` rend alors 403, et le
- * fournisseur local le déclare non administrateur. Sans ce drapeau, l'utilisateur fictif l'est.
+ * Mocks only: `sessionStorage['graal.mock.tenants'] = 'forbidden'` simulates a user who
+ * is NOT platform administrator — the MSW handler of `GET /tenants` then returns 403, and the
+ * local provider declares them non-administrator. Without this flag, the fake user is one.
  */
 export const MOCK_NOT_PLATFORM_ADMIN_KEY = 'graal.mock.tenants';
 
@@ -88,25 +88,25 @@ const oidcProvider: AuthProvider = {
   beginSignIn: async (pending) => {
     setPendingSignIn(pending);
     await userManagerFor(pending.realm).signinRedirect({
-      // `state` survit à l'aller-retour Keycloak : c'est la source qui fait foi au retour,
-      // sessionStorage n'étant qu'un filet quand le fournisseur ne rend pas le state.
+      // `state` survives the Keycloak round trip: it is the authoritative source on return,
+      // sessionStorage being only a safety net when the provider does not return the state.
       state: pending,
-      // Administrateur de la plateforme : Keycloak saute son écran et part sur l'IdP `admin` du
-      // realm du tenant (masqué de la page de connexion, mais joignable avec l'indice).
+      // Platform administrator: Keycloak skips its screen and goes to the `admin` IdP of the
+      // tenant realm (hidden from the login page, but reachable with the hint).
       ...(pending.idpHint ? { extraQueryParams: { kc_idp_hint: pending.idpHint } } : {}),
     });
   },
 
   reauthenticate: async (pending) => {
     setPendingSignIn(pending);
-    // `prompt=login` force l'écran de connexion de Keycloak (la session SSO ne suffit pas) ;
-    // `max_age=0` exige une authentification postérieure à la demande : `auth_time` est donc frais.
+    // `prompt=login` forces the Keycloak login screen (the SSO session is not enough);
+    // `max_age=0` requires an authentication later than the request: `auth_time` is therefore fresh.
     await userManagerFor(pending.realm).signinRedirect({ state: pending, prompt: 'login', max_age: 0 });
   },
 
   completeSignIn: async () => {
     const pending = takePendingSignIn();
-    if (!pending) throw new Error('Aucune connexion en cours : /callback appelé hors du flow.');
+    if (!pending) throw new Error('No sign-in in progress: /callback called outside the flow.');
     const user = await userManagerFor(pending.realm).signinRedirectCallback();
     const state = (user.state ?? pending) as PendingSignIn;
     const session = sessionFromUser(state.tenantId, state.realm, user);
@@ -114,11 +114,11 @@ const oidcProvider: AuthProvider = {
   },
 
   completeSilentRenew: async () => {
-    // Exécuté dans l'iframe cachée : oidc-client-ts poste le résultat à la fenêtre parente,
-    // il n'y a rien à rendre. L'iframe partage l'origine — donc le stockage — de la
-    // fenêtre parente : le realm courant y est déjà, inutile de le remettre dans l'URL.
+    // Run in the hidden iframe: oidc-client-ts posts the result to the parent window,
+    // there is nothing to render. The iframe shares the origin — hence the storage — of the
+    // parent window: the current realm is already there, no need to put it back in the URL.
     const last = lastTenant();
-    if (!last) throw new Error('Renouvellement silencieux hors session : aucun realm connu.');
+    if (!last) throw new Error('Silent renewal without a session: no known realm.');
     await userManagerFor(last.realm).signinSilentCallback();
   },
 
@@ -130,10 +130,10 @@ const oidcProvider: AuthProvider = {
 
   renew: async (tenantId, realm) => {
     const manager = userManagerFor(realm);
-    // Sans jeton de rafraîchissement, `signinSilent` ouvrirait une iframe `prompt=none` vers Keycloak : la CSP
-    // (`frame-src`) la bloque et `/silent-callback` refuse d'être encadré (`frame-ancestors 'none'`), d'où deux
-    // erreurs en console et ~10 s d'attente avant /login (dev, 2026-11-08), sans jamais aboutir.
-    // Pas de session renouvelable → pas de session : /login.
+    // Without a refresh token, `signinSilent` would open a `prompt=none` iframe to Keycloak: the CSP
+    // (`frame-src`) blocks it and `/silent-callback` refuses to be framed (`frame-ancestors 'none'`), hence two
+    // console errors and ~10 s of waiting before /login (dev, 2026-11-08), without ever succeeding.
+    // No renewable session → no session: /login.
     if (!(await manager.getUser())?.refresh_token) return null;
     const user = await manager.signinSilent();
     return user ? sessionFromUser(tenantId, realm, user) : null;
@@ -141,8 +141,8 @@ const oidcProvider: AuthProvider = {
 
   signOut: async (_tenantId, realm) => {
     const manager = userManagerFor(realm);
-    // Plus aucun renouvellement en arrière-plan : si `signoutRedirect` échoue (Keycloak
-    // injoignable), la page reste affichée et ne doit pas se remettre à publier des jetons.
+    // No more background renewal: if `signoutRedirect` fails (Keycloak
+    // unreachable), the page stays displayed and must not start publishing tokens again.
     manager.stopSilentRenew();
     await manager.signoutRedirect();
   },
@@ -158,7 +158,7 @@ const oidcProvider: AuthProvider = {
 };
 
 // ---------------------------------------------------------------------------
-// Fournisseur local (GRAAL_MOCKS=1) — aucun réseau, même parcours de routes.
+// Local provider (GRAAL_MOCKS=1) — no network, same route journey.
 // ---------------------------------------------------------------------------
 
 const MOCK_KEY = 'graal.auth.mock';
@@ -190,7 +190,7 @@ function writeMock(session: Session): void {
   try {
     window.sessionStorage.setItem(`${MOCK_KEY}.${session.tenantId}`, JSON.stringify(session));
   } catch {
-    // stockage indisponible : la session ne survivra pas au rechargement
+    // storage unavailable: the session will not survive a reload
   }
 }
 
@@ -198,13 +198,13 @@ const mockProvider: AuthProvider = {
   beginSignIn: async (pending) => {
     setPendingSignIn(pending);
     writeMock(mockSession(pending.tenantId, pending.realm));
-    // Même parcours que le vrai flow : on repasse par /callback, qui reste donc testé.
+    // Same journey as the real flow: we go back through /callback, which therefore remains tested.
     window.location.assign(CALLBACK_PATH);
     return Promise.resolve();
   },
 
-  // Même parcours qu'une connexion : un jeton fictif NEUF (son horodatage tient lieu d'`auth_time`
-  // pour les handlers MSW des validations), puis /callback, qui rouvre `returnTo`.
+  // Same journey as a sign-in: a NEW fake token (its timestamp stands in for `auth_time`
+  // for the MSW approval handlers), then /callback, which reopens `returnTo`.
   reauthenticate: (pending) => {
     setPendingSignIn(pending);
     writeMock(mockSession(pending.tenantId, pending.realm));
@@ -214,7 +214,7 @@ const mockProvider: AuthProvider = {
 
   completeSignIn: async () => {
     const pending = takePendingSignIn();
-    if (!pending) throw new Error('Aucune connexion en cours : /callback appelé hors du flow.');
+    if (!pending) throw new Error('No sign-in in progress: /callback called outside the flow.');
     const session = readMock(pending.tenantId) ?? mockSession(pending.tenantId, pending.realm);
     writeMock(session);
     return Promise.resolve({ session, returnTo: pending.returnTo });
@@ -225,8 +225,8 @@ const mockProvider: AuthProvider = {
   restore: (tenantId) => Promise.resolve(readMock(tenantId)),
 
   renew: (tenantId, realm) => {
-    // Renouveler n'est pas se connecter : sans trace d'une connexion précédente, on rend null
-    // et la garde de route renvoie sur /login — exactement ce que fait `signinSilent` en OIDC.
+    // Renewing is not signing in: without a trace of a previous sign-in, we return null
+    // and the route guard redirects to /login — exactly what `signinSilent` does in OIDC.
     if (!readMock(tenantId, true)) return Promise.resolve(null);
     const session = mockSession(tenantId, realm);
     writeMock(session);
@@ -237,13 +237,13 @@ const mockProvider: AuthProvider = {
     try {
       window.sessionStorage.removeItem(`${MOCK_KEY}.${tenantId}`);
     } catch {
-      // rien à nettoyer
+      // nothing to clean up
     }
     window.location.assign('/login');
     return Promise.resolve();
   },
 
-  // Les jetons fictifs vivent MOCK_TTL_SECONDS : rien ne se renouvelle en arrière-plan.
+  // Fake tokens live MOCK_TTL_SECONDS: nothing is renewed in the background.
   watchRenewals: () => () => undefined,
 
   isPlatformAdmin: () => {
@@ -260,16 +260,16 @@ export function authProvider(): AuthProvider {
 }
 
 // ---------------------------------------------------------------------------
-// API publique
+// API public
 // ---------------------------------------------------------------------------
 
 /**
- * L'utilisateur de la session est-il administrateur de la PLATEFORME ? `GET /permissions` ne le
- * porte pas (c'est `RbacService#isPlatformAdministrator`, hors RBAC du locataire), et le demander
- * à `GET /tenants` coûtait un 403 — donc une erreur « Failed to load resource » dans la console du
- * navigateur — à chaque écran d'un utilisateur ordinaire (constaté sur dev le 2026-10-15). On le
- * déduit donc de la session, sans requête. Ce n'est pas une frontière de sécurité : le backend
- * refuse de toute façon (403) ; on échoue fermé (pas de session → non).
+ * Is the session user a PLATFORM administrator? `GET /permissions` does not
+ * carry it (it is `RbacService#isPlatformAdministrator`, outside the tenant RBAC), and asking
+ * `GET /tenants` cost a 403 — hence a "Failed to load resource" error in the browser
+ * console — on every screen of an ordinary user (observed on dev on 2026-10-15). So we
+ * deduce it from the session, without a request. It is not a security boundary: the backend
+ * refuses anyway (403); we fail closed (no session → no).
  */
 export function isPlatformAdmin(session: Session | null): boolean {
   return session !== null && authProvider().isPlatformAdmin(session);
@@ -280,18 +280,18 @@ export async function beginSignIn(pending: PendingSignIn): Promise<void> {
   await authProvider().beginSignIn(pending);
 }
 
-/** Se reconnecter EXPLICITEMENT (voir `AuthProvider.reauthenticate`), puis revenir sur `returnTo`. */
+/** Sign in again EXPLICITLY (see `AuthProvider.reauthenticate`), then return to `returnTo`. */
 export async function reauthenticate(pending: PendingSignIn): Promise<void> {
   rememberTenant(pending.tenantId, pending.realm);
   await authProvider().reauthenticate(pending);
 }
 
 /**
- * Mémorisé pour toute la durée du document : le code d'autorisation ne peut être échangé
- * qu'UNE fois (Keycloak refuse le second avec « Code already used »). Or React en mode strict
- * monte, démonte puis remonte l'effet du composant /callback — sans cette mémorisation, la
- * seconde exécution échouerait et l'écran afficherait « connexion interrompue » alors que la
- * connexion a réussi. Même protection pour un double rendu ou un retour arrière.
+ * Memoized for the whole lifetime of the document: the authorization code can only be exchanged
+ * ONCE (Keycloak refuses the second with "Code already used"). Yet React in strict mode
+ * mounts, unmounts then remounts the effect of the /callback component — without this memoization, the
+ * second execution would fail and the screen would show "connection interrompue" while the
+ * sign-in succeeded. Same protection for a double render or a back navigation.
  */
 let signInCompletion: Promise<CompletedSignIn> | null = null;
 
@@ -304,7 +304,7 @@ export function completeSignIn(): Promise<CompletedSignIn> {
       return completed;
     })
     .catch((error: unknown) => {
-      signInCompletion = null; // un échec doit pouvoir être rejoué depuis /login
+      signInCompletion = null; // a failure must be replayable from /login
       throw error;
     });
   return signInCompletion;
@@ -321,8 +321,8 @@ export async function restoreSession(tenantId: string, realm: string): Promise<S
 }
 
 /**
- * Renouvellement partagé : plusieurs requêtes qui prennent un 401 en même temps ne déclenchent
- * qu'un seul `signinSilent` (mutex repris d'une autre application OIDC).
+ * Shared renewal: several requests that get a 401 at the same time trigger only
+ * one `signinSilent` (mutex taken from another OIDC application).
  */
 let renewal: Promise<Session | null> | null = null;
 

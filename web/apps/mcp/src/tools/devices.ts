@@ -4,20 +4,20 @@ import { defineTool } from './types.ts';
 import { id, items, paged, pageQuery, pageShape, pick, withNotFoundHint } from './shared.ts';
 
 /**
- * Les devices edge (ADR 0085, lot E5, 2026-10-19) : deux LECTURES, rien d'autre.
+ * Edge devices (ADR 0085, lot E5, 2026-10-19): two READS, nothing else.
  *
- * Enrôler un device (code à usage unique, commande d'installation), le supprimer, le déclarer
- * `trusted` restent des gestes humains (ADR 0027 M12, ADR 0085 « Le parcours ») : aucun outil ne
- * les expose, et `test/contract.test.ts` refuse qu'un outil appelle `createDevice`,
- * `createEnrollment`, `enrollEdgeDevice`, `updateDevice` ou `deleteDeviceById`.
+ * Enrolling a device (single-use code, install command), deleting it, declaring it
+ * `trusted` remain human actions (ADR 0027 M12, ADR 0085 "The journey"): no tool exposes
+ * them, and `test/contract.test.ts` refuses that a tool call `createDevice`,
+ * `createEnrollment`, `enrollEdgeDevice`, `updateDevice` or `deleteDeviceById`.
  *
- * Projection stricte, première barrière : ne sortent que les champs nommés ci-dessous. La clé privée
- * (`private_key`, rendue une fois par `POST /devices`), le `kubeconfig` et le `context` de la cible,
- * `properties` et `metadata` (où un device ancien a pu ranger un certificat ou un mot de passe) ne
- * sont JAMAIS recopiés. Le filet `redactSecrets` (`src/api/redact.ts`) est la seconde barrière.
+ * Strict projection, first barrier: only the fields named below come out. The private key
+ * (`private_key`, returned once by `POST /devices`), the `kubeconfig` and `context` of the target,
+ * `properties` and `metadata` (where an old device may have stored a certificate or a password) are
+ * NEVER copied. The `redactSecrets` net (`src/api/redact.ts`) is the second barrier.
  */
 
-/** Le mode d'un device (ADR 0085 §8) : `agent` (MQTT, la plateforme n'entre pas sur le site) ou `kubeconfig`. */
+/** The mode of a device (ADR 0085 §8): `agent` (MQTT, the platform does not get into the site) or `kubeconfig`. */
 type DeviceMode = 'agent' | 'kubeconfig';
 
 type DeviceBody = {
@@ -29,10 +29,10 @@ type DeviceBody = {
 };
 
 /**
- * Le champ `mode` que l'API calcule (ADR 0085, lot E4) : elle ne publie plus la cible d'un site agent
- * (preuve E6 sur dev, 2026-10-23 : lire `target.mode` rendait `null` pour tout site agent). À défaut,
- * `target.mode` d'une réponse plus ancienne, lu comme le backend (`DeviceModes.isAgent`) : `agent`,
- * casse ignorée ; toute autre cible est poussée par kubeconfig (ADR 0027). Sans l'un ni l'autre : inconnu.
+ * The `mode` field computed by the API (ADR 0085, lot E4): it no longer publishes the target of an agent site
+ * (E6 proof on dev, 2026-10-23: reading `target.mode` returned `null` for every agent site). Failing that,
+ * `target.mode` of an older response, read like the backend does (`DeviceModes.isAgent`): `agent`,
+ * case ignored; any other target is pushed by kubeconfig (ADR 0027). Without either: unknown.
  */
 function modeOf(device: DeviceBody): DeviceMode | null {
   const target =
@@ -43,8 +43,8 @@ function modeOf(device: DeviceBody): DeviceMode | null {
 }
 
 /**
- * Les champs de présence (lecture seule, ADR 0085) : absents d'un device `kubeconfig`, ils sortent
- * en `null` plutôt que d'être omis, pour qu'un agent ne confonde pas « hors ligne » et « inconnu ».
+ * The presence fields (read-only, ADR 0085): absent from a `kubeconfig` device, they come out
+ * as `null` rather than being omitted, so that an agent does not confuse "offline" with "unknown".
  */
 function presence(device: DeviceBody) {
   return {
@@ -54,7 +54,7 @@ function presence(device: DeviceBody) {
   };
 }
 
-/** La ligne d'une liste : ce qu'il faut pour choisir où lancer un run. */
+/** A list row: what it takes to choose where to launch a run. */
 function summary(device: DeviceBody) {
   return {
     ...pick(device, ['id', 'name', 'location', 'country']),
@@ -65,7 +65,7 @@ function summary(device: DeviceBody) {
   };
 }
 
-/** La fiche : la ligne, plus la description, les types d'instance admis et la cible SANS ses identifiants. */
+/** The record: the row, plus the description, the allowed instance types and the target WITHOUT its credentials. */
 function sheet(device: DeviceBody) {
   return {
     ...pick(device, ['id', 'name', 'type', 'description', 'location', 'country']),
@@ -73,7 +73,7 @@ function sheet(device: DeviceBody) {
     ...presence(device),
     trusted: (device as { trusted?: unknown }).trusted === true,
     ...pick(device, ['labels', 'allowed_instance_types', 'created', 'updated']),
-    // La cible porte le kubeconfig (mode `kubeconfig`) : seuls son type et son sous-type sortent.
+    // The target carries the kubeconfig (`kubeconfig` mode): only its type and subtype come out.
     ...(device.target ? { target: pick(device.target, ['type', 'subtype']) } : {}),
   };
 }

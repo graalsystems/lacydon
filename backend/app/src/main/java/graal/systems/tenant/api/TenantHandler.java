@@ -43,15 +43,15 @@ public class TenantHandler {
     private final ObjectMapper objectMapper;
     private final graal.systems.security.rbac.RbacService rbacService;
 
-    // ┌─ /api/v1/tenants EST L'API DE LA PLATEFORME (2026-10-03, signalé par graal-20) ───────────────┐
-    // │ Avant : AUCUN contrôle au-delà de « authentifié », et le locataire visé venait du CHEMIN : un   │
-    // │ utilisateur ordinaire de A listait tous les locataires, supprimait B (realm compris), ou        │
-    // │ PATCHait ses métadonnées — l'endpoint S3 vers un stockage à lui. Désormais, ici et non dans     │
-    // │ TenantManager (la chaîne de sécurité et les ponts y lisent) :                                   │
-    // │  - lister, créer, modifier, supprimer : RbacService.isPlatformAdministrator() seul ;            │
-    // │  - lire un locataire : le sien (X-Tenant du jeton), secrets caviardés ; un autre → 404 ;        │
-    // │  - le lookup public ?attribute=realm reste ouvert (route à part, findRealmByTenantId).         │
-    // └──────────────────────────────────────────────────────────────────────────────────────────────────┘
+    // ┌─ /api/v1/tenants IS THE PLATFORM API (2026-10-03, reported by graal-20) ──────────────────────┐
+    // │ Before: NO check beyond "authenticated", and the targeted tenant came from the PATH: an       │
+    // │ ordinary user of A listed all tenants, deleted B (realm included), or                         │
+    // │ PATCHed its metadata — the S3 endpoint to a storage of their own. Now, here and not in        │
+    // │ TenantManager (the security chain and the bridges read there):                                │
+    // │  - list, create, modify, delete: RbacService.isPlatformAdministrator() only;                  │
+    // │  - read a tenant: one's own (the token's X-Tenant), secrets redacted; another one → 404;      │
+    // │  - the public lookup ?attribute=realm stays open (separate route, findRealmByTenantId).       │
+    // └───────────────────────────────────────────────────────────────────────────────────────────────┘
 
     private Mono<Void> platformOnly(String what) {
         return this.rbacService.isPlatformAdministrator()
@@ -59,7 +59,7 @@ public class TenantHandler {
                         : Mono.error(graal.systems.core.SharedErrorCodes.UNAUTHORIZED.wrapAsException(what)));
     }
 
-    /** {@code true} : l'appelant est administrateur de la plateforme, ou c'est SON locataire. */
+    /** {@code true}: the caller is a platform administrator, or it is THEIR tenant. */
     private Mono<Boolean> canRead(String tenantId) {
         return this.rbacService.isPlatformAdministrator()
                 .flatMap(admin -> admin ? Mono.just(true)
@@ -123,8 +123,8 @@ public class TenantHandler {
 
 
     /**
-     * {@code POST /tenants/{id}/storage} (2026-10-03) : reprovisionne le stockage objet d'un locataire
-     * existant. Plateforme seule ; synchrone, donc 200 avec le locataire caviarde.
+     * {@code POST /tenants/{id}/storage} (2026-10-03): reprovisions the object storage of an existing
+     * tenant. Platform only; synchronous, so 200 with the redacted tenant.
      */
     public Mono<ServerResponse> reprovisionStorage(ServerRequest request) {
         String tenantId = request.pathVariable("tenant_id");
@@ -157,12 +157,12 @@ public class TenantHandler {
     }
 
     /**
-     * La réponse du lookup PUBLIC {@code ?attribute=realm} (page de connexion, avant toute session).
+     * The response of the PUBLIC lookup {@code ?attribute=realm} (login page, before any session).
      *
-     * <p>Un {@code Map.of(...)} jusqu'au 2026-11-04 : il lève sur une valeur nulle — un locataire sans
-     * description ({@code s_tenant.tenant.description} est nullable) rendait 500 sur sa page de connexion —
-     * et son ordre d'itération change d'une JVM à l'autre. Désormais l'ordre du schéma {@code Tenant} du
-     * contrat, et une absence n'est pas écrite (NON_EMPTY, ADR 0014). Preuve :
+     * <p>A {@code Map.of(...)} until 2026-11-04: it throws on a null value — a tenant without a
+     * description ({@code s_tenant.tenant.description} is nullable) returned 500 on its login page —
+     * and its iteration order changes from one JVM to another. Now the order of the contract's {@code Tenant}
+     * schema, and an absence is not written (NON_EMPTY, ADR 0014). Proof:
      * {@code PublicTenantLookupContextTest}.</p>
      */
     static Map<String, String> realmLookup(Tenant tenant) {

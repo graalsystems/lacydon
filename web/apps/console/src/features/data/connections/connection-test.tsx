@@ -17,13 +17,13 @@ import {
 } from './connection-api';
 
 /**
- * « Tester » une connexion : `POST …/test`, qui se connecte depuis graal-api avec le secret lié et ne
- * lit rien. Un échec est un RÉSULTAT (`ok: false`, message fixe), pas une erreur.
+ * "Test" a connection: `POST …/test`, which connects from graal-api with the bound secret and reads
+ * nothing. A failure is a RESULT (`ok: false`, fixed message), not an error.
  *
- * SFTP sans empreinte épinglée : le serveur s'arrête après l'échange de clés, SANS s'authentifier, et
- * rend l'empreinte observée (`host_key`). L'écran la montre et propose de l'épingler
- * (`PATCH add /host_key`) ; une empreinte qui diffère de celle épinglée n'est jamais épinglée d'ici —
- * ce peut être une interception, c'est à l'administrateur du serveur de trancher.
+ * SFTP without a pinned fingerprint: the server stops after the key exchange, WITHOUT authenticating, and
+ * returns the observed fingerprint (`host_key`). The screen shows it and offers to pin it
+ * (`PATCH add /host_key`); a fingerprint that differs from the pinned one is never pinned from here —
+ * it may be an interception, it is up to the server's administrator to decide.
  */
 export function ConnectionTestTab({
   tenantId,

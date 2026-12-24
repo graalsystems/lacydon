@@ -22,19 +22,19 @@ import java.time.ZoneOffset;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * {@code s_system.single_use} : {@code insert … on conflict do nothing}, une ligne écrite = premier usage.
- * Colonne {@code timestamptz}, liée par {@code OffsetDateTime} en UTC (comme {@code job_schedule}) :
- * l'aller-retour est exact, sans dépendre du codec des {@code timestamp} (ADR 0031). Purge des expirés au
- * plus une fois par minute et par réplique, à l'insertion — sur le modèle de {@code device_nonce}.
+ * {@code s_system.single_use}: {@code insert … on conflict do nothing}, one row written = first use.
+ * {@code timestamptz} column, bound through a UTC {@code OffsetDateTime} (like {@code job_schedule}):
+ * the round trip is exact, without depending on the {@code timestamp} codec (ADR 0031). Purge of expired ones at
+ * most once per minute and per replica, on insert — on the model of {@code device_nonce}.
  */
 @Service
 public class R2dbcSingleUseRepositoryAdapterImpl implements SingleUseRepositoryAdapter {
 
     static final Duration PURGE_EVERY = Duration.ofMinutes(1);
     /**
-     * Un jeton n'est purgé que bien après son expiration : la réplique qui purge et celle qui vérifie
-     * n'ont pas exactement la même horloge. Purger dès l'expiration ouvrirait, sur une réplique en
-     * retard, une fenêtre où le jeton, encore valide pour elle, ne serait plus marqué consommé.
+     * A token is only purged well after it expires: the replica that purges and the one that checks
+     * do not have exactly the same clock. Purging right at expiry would open, on a lagging
+     * replica, a window where the token, still valid for it, would no longer be marked consumed.
      */
     static final Duration PURGE_MARGIN = Duration.ofMinutes(5);
 

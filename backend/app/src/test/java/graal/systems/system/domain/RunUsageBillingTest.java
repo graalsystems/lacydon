@@ -42,9 +42,9 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * La durée FACTURÉE d'un run (2026-10-26, facturation à l'usage) : de son démarrage effectif (événement
- * {@code started}) à sa fin. Avant : de sa création ({@code launchRun}) à maintenant — la file d'attente,
- * le tirage de l'image et le Pending étaient facturés, et un run mort en ImagePullBackOff aussi.
+ * The BILLED duration of a run (2026-10-26, usage-based billing): from its actual start ({@code started}
+ * event) to its end. Before: from its creation ({@code launchRun}) to now — the queue,
+ * the image pull and Pending were billed, and a run that died in ImagePullBackOff too.
  */
 class RunUsageBillingTest {
 
@@ -58,7 +58,7 @@ class RunUsageBillingTest {
     Tenant tenant;
     Job job;
     JobRun run;
-    /** Le démarrage tel que la base le tient : transitionRun l'écrit par coalesce. */
+    /** The start as the database holds it: transitionRun writes it with coalesce. */
     final List<Instant> storedStarts = new ArrayList<>();
 
     @BeforeEach
@@ -85,7 +85,7 @@ class RunUsageBillingTest {
         this.tenant.setId("tenant-a");
         this.job = new Job();
         this.job.setId("job-1");
-        this.job.setProjectId("projet-1");
+        this.job.setProjectId("project-1");
         BashOptions options = new BashOptions();
         options.setInstanceType("small");
         this.job.setOptions(options);
@@ -130,26 +130,26 @@ class RunUsageBillingTest {
     }
 
     @Test
-    @DisplayName("créé à 9 h, Job créé à 9 h 01 (prestart), conteneur lancé à 9 h 40, fini à 10 h : 20 minutes facturées, pas 60")
+    @DisplayName("created at 9:00, Job created at 9:01 (prestart), container launched at 9:40, finished at 10:00: 20 minutes billed, not 60")
     void theQueueAndThePullAreNotBilled() {
         send(event("prestart", "running", NOW.minusSeconds(59 * 60)));
-        assertThat(this.run.getStartedAt()).as("prestart : le pod attend encore").isNull();
+        assertThat(this.run.getStartedAt()).as("prestart: the pod is still waiting").isNull();
         send(event("started", "running", NOW.minusSeconds(20 * 60)));
         assertThat(this.run.getStartedAt()).isEqualTo(NOW.minusSeconds(20 * 60));
         send(event("prestop", "complete", NOW));
         send(event("complete", "complete", NOW));
 
-        assertThat(this.storedStarts).as("le démarrage part en base avec la transition qui le pose")
+        assertThat(this.storedStarts).as("the start goes to the database with the transition that sets it")
                 .containsExactly(null, NOW.minusSeconds(20 * 60), NOW.minusSeconds(20 * 60), NOW.minusSeconds(20 * 60));
         List<Usage> usages = billed();
         assertThat(usages).hasSize(1);
         assertThat(usages.get(0).getQuantity()).isEqualTo(20L);
-        assertThat(usages.get(0).getCreated()).as("daté de la fin du run").isEqualTo(NOW);
-        assertThat(usages.get(0).getDimensions()).containsEntry("run_id", "run-1").containsEntry("project_id", "projet-1");
+        assertThat(usages.get(0).getCreated()).as("dated at the end of the run").isEqualTo(NOW);
+        assertThat(usages.get(0).getDimensions()).containsEntry("run_id", "run-1").containsEntry("project_id", "project-1");
     }
 
     @Test
-    @DisplayName("un second started (pod relancé) ne déplace pas le démarrage")
+    @DisplayName("a second started (pod relaunched) does not move the start")
     void theFirstStartWins() {
         Event first = event("started", "running", NOW.minusSeconds(600));
         Event again = event("started", "running", NOW.minusSeconds(60));
@@ -160,11 +160,11 @@ class RunUsageBillingTest {
         assertThat(target.getStartedAt()).isEqualTo(NOW.minusSeconds(600));
         JobRun noAt = new JobRun();
         EventManager.markStarted(event("started", "running", null), noAt, NOW);
-        assertThat(noAt.getStartedAt()).as("événement sans heure : l'heure de la plateforme").isEqualTo(NOW);
+        assertThat(noAt.getStartedAt()).as("event without a time: the platform's time").isEqualTo(NOW);
     }
 
     @Test
-    @DisplayName("ImagePullBackOff : le run échoue sans avoir démarré → 0 minute, aucune ligne d'usage")
+    @DisplayName("ImagePullBackOff: the run fails without having started → 0 minutes, no usage row")
     void aRunThatNeverStartedIsNotBilled() {
         Mockito.when(this.events.findEventsForObjectTypeAndId(this.tenant, "run", "run-1"))
                 .thenReturn(Flux.just(event("prestart", "running", NOW.minusSeconds(3500))));
@@ -176,7 +176,7 @@ class RunUsageBillingTest {
     }
 
     @Test
-    @DisplayName("déploiement : run démarré par une réplique d'avant (started_at nul) → démarrage repris de son événement started")
+    @DisplayName("deployment: run started by an older replica (null started_at) → start taken from its started event")
     void theStartedEventIsTheFallbackDuringTheRollout() {
         Mockito.when(this.events.findEventsForObjectTypeAndId(this.tenant, "run", "run-1"))
                 .thenReturn(Flux.just(event("prestart", "running", NOW.minusSeconds(3500)), event("started", "running", NOW.minusSeconds(300))));
@@ -187,7 +187,7 @@ class RunUsageBillingTest {
     }
 
     @Test
-    @DisplayName("le run d'une étape de workflow est facturé avec workflow_id et workflow_run_id ; un run hors workflow sans")
+    @DisplayName("the run of a workflow step is billed with workflow_id and workflow_run_id; a run outside a workflow without them")
     void aStepRunCarriesItsWorkflow() {
         JobRun step = new JobRun();
         step.setInfrastructureId("infra-1");
@@ -200,22 +200,22 @@ class RunUsageBillingTest {
 
         assertThat(usages).hasSize(1);
         assertThat(usages.get(0).getDimensions()).containsExactlyInAnyOrderEntriesOf(java.util.Map.of(
-                "project_id", "projet-1", "job_id", "job-1", "run_id", "run-9",
+                "project_id", "project-1", "job_id", "job-1", "run_id", "run-9",
                 "workflow_id", "wf-1", "workflow_run_id", "wr-1", "instances", "1"));
         assertThat(RunUsage.usages(this.job, this.run, "job-1", "run-1", NOW.minusSeconds(120), NOW).get(0).getDimensions())
                 .doesNotContainKeys("workflow_id", "workflow_run_id");
     }
 
     @Test
-    @DisplayName("minutes facturées : arrondies à la minute supérieure, jamais négatives, 0 sans démarrage")
+    @DisplayName("billed minutes: rounded up to the next minute, never negative, 0 without a start")
     void billedMinutes() {
         assertThat(RunUsage.billedMinutes(NOW, NOW.plusSeconds(61))).isEqualTo(2L);
         assertThat(RunUsage.billedMinutes(NOW, NOW.plusSeconds(1))).isEqualTo(1L);
         assertThat(RunUsage.billedMinutes(NOW, NOW)).isZero();
-        assertThat(RunUsage.billedMinutes(NOW, NOW.minusSeconds(90))).as("fin avant le démarrage (horloges) : avant, |−90 s| = 2 min").isZero();
+        assertThat(RunUsage.billedMinutes(NOW, NOW.minusSeconds(90))).as("end before start (clocks): before, |−90 s| = 2 min").isZero();
         assertThat(RunUsage.billedMinutes(null, NOW)).isZero();
         JobRun device = new JobRun();
         device.setDeviceId("device-1");
-        assertThat(RunUsage.usages(this.job, device, "job-1", "run-1", NOW.minusSeconds(600), NOW)).as("device sans infrastructure").isEmpty();
+        assertThat(RunUsage.usages(this.job, device, "job-1", "run-1", NOW.minusSeconds(600), NOW)).as("device without infrastructure").isEmpty();
     }
 }

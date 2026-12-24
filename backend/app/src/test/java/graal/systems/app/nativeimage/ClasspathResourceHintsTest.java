@@ -25,8 +25,8 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les ressources que le binaire natif doit embarquer (ADR 0107 « Natif ») : chaque motif désigne une ressource réelle,
- * les ressources dont l'absence arrête le démarrage sont couvertes, et le registre est bien celui que l'AOT charge.
+ * The resources the native binary must embed (ADR 0107 "Native"): each pattern designates a real resource,
+ * the resources whose absence stops startup are covered, and the registry is indeed the one AOT loads.
  */
 class ClasspathResourceHintsTest {
 
@@ -52,28 +52,28 @@ class ClasspathResourceHintsTest {
         var resolver = new PathMatchingResourcePatternResolver(getClass().getClassLoader());
         for (String pattern : ClasspathResourceHints.PATTERNS) {
             if (pattern.startsWith("META-INF/graal/")) {
-                continue; // écrit au build AOT seulement : absent du classpath de test
+                continue; // written at AOT build time only: absent from the test classpath
             }
             assertThat(resolver.getResources("classpath*:" + pattern)).as(pattern).isNotEmpty();
         }
     }
 
     /**
-     * Le garde contre l'OUBLI (revue du 2026-11-07) : tout fichier des ressources sources de {@code app} et de
-     * {@code protocol} est couvert par un motif, ou figure ci-dessous avec qui l'embarque. Un nouveau fichier ou dossier
-     * de ressources fait échouer ce test tant qu'il n'est pas déclaré — sinon le binaire natif le dirait « absent » à
-     * l'exécution, et lui seul.
+     * The guard against OMISSION (review of 2026-11-07): every file of the source resources of {@code app} and of
+     * {@code protocol} is covered by a pattern, or appears below with who embeds it. A new resource file or directory
+     * makes this test fail until it is declared — otherwise the native binary would report it "missing" at
+     * runtime, and only the binary would.
      */
     @Test
     void everySourceResourceIsDeclaredOrNamedHere() throws IOException {
-        // Embarqués par d'autres que ClasspathResourceHints : Boot (application*.yml, quand l'AOT tourne sur des classes
-        // en répertoire), Spring et native-image (spring.factories, META-INF/spring/**, META-INF/services/**). Lus par
-        // personne à l'exécution : README.md, openapi-merge.json (configuration de la fusion du contrat, dans protocol).
+        // Embedded by others than ClasspathResourceHints: Boot (application*.yml, when AOT runs on exploded
+        // classes), Spring and native-image (spring.factories, META-INF/spring/**, META-INF/services/**). Read by
+        // nobody at runtime: README.md, openapi-merge.json (configuration of the contract merge, in protocol).
         List<String> elsewhere = List.of("application.yml", "README.md", "openapi-merge.json", "META-INF/spring.factories",
                 "META-INF/spring/", "META-INF/services/");
         List<String> missing = new java.util.ArrayList<>();
         for (Path root : List.of(Path.of("src/main/resources"), Path.of("../protocol/src/main/resources"))) {
-            assertThat(root).as("lancé depuis backend/app").isDirectory();
+            assertThat(root).as("run from backend/app").isDirectory();
             try (Stream<Path> files = Files.walk(root)) {
                 files.filter(Files::isRegularFile)
                         .map(f -> root.relativize(f).toString().replace('\\', '/'))
@@ -82,7 +82,7 @@ class ClasspathResourceHintsTest {
                         .forEach(missing::add);
             }
         }
-        assertThat(missing).as("ajouter un motif à ClasspathResourceHints.PATTERNS").isEmpty();
+        assertThat(missing).as("add a pattern to ClasspathResourceHints.PATTERNS").isEmpty();
     }
 
     @Test

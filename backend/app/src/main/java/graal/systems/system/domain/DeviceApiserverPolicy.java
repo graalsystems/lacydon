@@ -28,27 +28,27 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Où un device a le droit d'envoyer graal-api (revue sécurité du 2026-10-01, point 2, ADR 0027).
+ * Where a device is allowed to send graal-api (security review of 2026-10-01, point 2, ADR 0027).
  *
- * <p>{@link KubeconfigPolicy} refuse ce qui fait EXÉCUTER ou LIRE quelque chose dans graal-api
- * (exec-plugin, fichier local, proxy). Elle ne dit rien de l'ADRESSE : un kubeconfig de device dont
- * le {@code server} vise {@code http://127.0.0.1:8080}, {@code http://169.254.169.254}, le service
- * low-code, Keycloak ou un balayage du réseau interne faisait de graal-api une sonde SSRF aveugle —
- * il s'y connecte à chaque run, à chaque nettoyage, au suivi des événements.</p>
+ * <p>{@link KubeconfigPolicy} refuses whatever makes graal-api EXECUTE or READ something
+ * (exec-plugin, local file, proxy). It says nothing about the ADDRESS: a device kubeconfig whose
+ * {@code server} targets {@code http://127.0.0.1:8080}, {@code http://169.254.169.254}, the low-code
+ * service, Keycloak or a sweep of the internal network turned graal-api into a blind SSRF probe —
+ * it connects there on every run, every cleanup, every event follow-up.</p>
  *
- * <p>Pour chaque {@code clusters[].cluster} du kubeconfig d'un device :</p>
+ * <p>For each {@code clusters[].cluster} of a device's kubeconfig:</p>
  * <ul>
- *   <li>{@code server} en {@code https://} ;</li>
- *   <li>{@code certificate-authority-data} présent (pas de TLS « faites-moi confiance ») ;</li>
- *   <li>CHAQUE adresse de l'hôte (résolu s'il est nommé) dans
- *       {@code graal.devices.allowed-apiserver-cidrs} — <strong>vide par défaut, donc refus</strong> :
- *       la plage des tunnels WireGuard se déclare ;</li>
- *   <li>jamais une adresse de bouclage, link-local (dont 169.254.169.254), « any » ou multicast, ni
- *       une adresse des CIDR pods / services du cluster de la plateforme
- *       ({@code graal.devices.forbidden-cidrs}), même si la liste blanche les couvre.</li>
+ *   <li>{@code server} in {@code https://};</li>
+ *   <li>{@code certificate-authority-data} present (no "trust me" TLS);</li>
+ *   <li>EVERY address of the host (resolved if it is a name) within
+ *       {@code graal.devices.allowed-apiserver-cidrs} — <strong>empty by default, hence refusal</strong>:
+ *       the range of the WireGuard tunnels has to be declared;</li>
+ *   <li>never a loopback, link-local (including 169.254.169.254), "any" or multicast address, nor
+ *       an address of the pod / service CIDRs of the platform's cluster
+ *       ({@code graal.devices.forbidden-cidrs}), even if the allowlist covers them.</li>
  * </ul>
- * <p>Le {@code server} est une <strong>IP littérale</strong> (depuis la revue de contrôle du
- * 2026-10-01, N2) : un nom serait résolu au contrôle puis de nouveau par fabric8 (rebinding DNS).</p>
+ * <p>The {@code server} is a <strong>literal IP</strong> (since the control review of
+ * 2026-10-01, N2): a name would be resolved at check time and then again by fabric8 (DNS rebinding).</p>
  */
 @Slf4j
 @Component
@@ -77,11 +77,11 @@ public class DeviceApiserverPolicy {
     private static final java.util.regex.Pattern IPV6_HEX = java.util.regex.Pattern.compile("[0-9A-Fa-f:]{2,39}");
 
     /**
-     * L'adresse si {@code host} est une IP littérale CANONIQUE, sans aucune résolution DNS : IPv4
-     * pointée (quatre octets décimaux, sans zéro de tête) ou IPv6 hexadécimale. Refusées : tout nom,
-     * la notation décimale ou hexadécimale d'un IPv4 ({@code 3232235777}, {@code 0x7f000001}), l'IPv4
-     * encapsulée dans l'IPv6 ({@code ::ffff:10.0.0.1}, {@code ::10.0.0.1}) — autant de façons
-     * d'écrire une adresse que la liste blanche ne reconnaîtrait pas sous sa forme usuelle.
+     * The address if {@code host} is a CANONICAL literal IP, without any DNS resolution: dotted
+     * IPv4 (four decimal bytes, no leading zero) or hexadecimal IPv6. Refused: any name,
+     * the decimal or hexadecimal notation of an IPv4 ({@code 3232235777}, {@code 0x7f000001}), IPv4
+     * embedded in IPv6 ({@code ::ffff:10.0.0.1}, {@code ::10.0.0.1}) — as many ways
+     * of writing an address that the allowlist would not recognize in its usual form.
      */
     static Optional<InetAddress> ipLiteral(String host) {
         if (host == null) {
@@ -93,9 +93,9 @@ public class DeviceApiserverPolicy {
             return Optional.empty();
         }
         try {
-            InetAddress address = InetAddress.getByName(host); // littéral validé : aucun DNS
+            InetAddress address = InetAddress.getByName(host); // validated literal: no DNS
             if (v6 && !(address instanceof java.net.Inet6Address)) {
-                return Optional.empty(); // ::ffff:a.b.c.d sous une autre écriture
+                return Optional.empty(); // ::ffff:a.b.c.d written another way
             }
             return Optional.of(address);
         } catch (UnknownHostException e) {
@@ -103,7 +103,7 @@ public class DeviceApiserverPolicy {
         }
     }
 
-    /** Un bloc CIDR IPv4 ou IPv6 ; une adresse d'une autre famille n'y est jamais. */
+    /** An IPv4 or IPv6 CIDR block; an address of another family is never in it. */
     record Cidr(byte[] network, int prefix) {
         static Cidr parse(String cidr) {
             String[] parts = cidr.split("/", 2);
@@ -140,15 +140,15 @@ public class DeviceApiserverPolicy {
     }
 
     /**
-     * Les deux kubeconfigs désignent-ils les MÊMES clusters (adresse et CA de l'apiserver) ? Un
-     * renouvellement de jeton ne change rien ; un autre serveur ou une autre CA, si (revue de
-     * contrôle du 2026-10-01, N3). Illisible d'un côté ou de l'autre : non.
+     * Do the two kubeconfigs designate the SAME clusters (apiserver address and CA)? A token
+     * renewal changes nothing; another server or another CA does (control
+     * review of 2026-10-01, N3). Unreadable on either side: no.
      */
     public boolean sameClusters(String before, String after) {
         return KubeconfigPolicy.sameClusters(before, after);
     }
 
-    /** La raison du refus, ou vide si chaque apiserver du kubeconfig est une cible permise. */
+    /** The reason for the refusal, or empty if every apiserver of the kubeconfig is an allowed target. */
     public Optional<String> violation(String kubeconfig) {
         String content;
         try {
@@ -206,9 +206,9 @@ public class DeviceApiserverPolicy {
         if (host.startsWith("[") && host.endsWith("]")) {
             host = host.substring(1, host.length() - 1);
         }
-        // Revue de contrôle du 2026-10-01, N2 : une ADRESSE littérale, jamais un nom. Un nom se
-        // résout au contrôle puis de nouveau à la connexion de fabric8 : un DNS qui change de
-        // réponse entre les deux (rebinding) envoyait graal-api où il voulait.
+        // Control review of 2026-10-01, N2: a literal ADDRESS, never a name. A name is
+        // resolved at check time and then again when fabric8 connects: a DNS that changes its
+        // answer in between (rebinding) sent graal-api wherever it wanted.
         Optional<InetAddress> literal = ipLiteral(host);
         if (literal.isEmpty()) {
             return Optional.of("server must be an IP literal (dotted IPv4 or bracketed IPv6), not '" + host

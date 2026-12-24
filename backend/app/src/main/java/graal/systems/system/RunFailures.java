@@ -15,40 +15,42 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * La raison NOMMÉE de l'échec d'un run, lisible sur le run lui-même (#1048, 2026-12-09) : {@code metadata.failure} de
- * {@code GET /jobs/{id}/runs/{id}}, recopié par {@code EventManager} depuis l'événement {@code failed} qui finit le run
- * (métadonnée {@code reason} de l'événement, et son message). Avant, la raison ne vivait que dans la frise (Kerberos,
- * device) ou nulle part (délai du Job dépassé : « Oups... ») — un agent ne distinguait pas « coupé à la durée max »
- * d'un échec de son code.
+ * The NAMED reason for a run's failure, readable on the run itself (#1048, 2026-12-09): {@code metadata.failure} of
+ * {@code GET /jobs/{id}/runs/{id}}, copied by {@code EventManager} from the {@code failed} event that ends the run
+ * (the event's {@code reason} metadata, and its message). Before, the reason only lived in the timeline (Kerberos,
+ * device) or nowhere (Job deadline exceeded: "Oops...") — an agent could not tell "cut at the maximum duration"
+ * from a failure of its code.
  *
- * <p>Forme : {@code {"reason": "DEADLINE_EXCEEDED", "message": "…", "max_duration_seconds": 120}} ; {@code
- * max_duration_seconds} seulement pour {@link #DEADLINE_EXCEEDED}. Les raisons : {@link #DEADLINE_EXCEEDED}, les codes
- * Kerberos ({@link KerberosFailures#CODES}), ceux d'un device ({@code RUN_REJECTED}, {@code RUN_EXPIRED},
- * {@code DEVICE_REVOKED}). Absente : aucune raison nommée (le code du run a échoué, sortie non nulle…).</p>
+ * <p>Shape: {@code {"reason": "DEADLINE_EXCEEDED", "message": "…", "max_duration_seconds": 120}}; {@code
+ * max_duration_seconds} only for {@link #DEADLINE_EXCEEDED}. The reasons: {@link #DEADLINE_EXCEEDED}, the Kerberos
+ * codes ({@link KerberosFailures#CODES}), those of a device ({@code RUN_REJECTED}, {@code RUN_EXPIRED},
+ * {@code DEVICE_REVOKED}). Absent: no named reason (the run's code failed, non-zero exit…).</p>
  *
- * <p>Écrite par le seul serveur : ni posée à la création ni changée par un {@code PATCH} du run ({@code JobManager}).</p>
+ * <p>Written by the server only: neither set at creation nor changed by a {@code PATCH} of the run
+ * ({@code JobManager}).</p>
  */
 public final class RunFailures {
 
-    /** La clé, dans les métadonnées du run. */
+    /** The key, in the run metadata. */
     public static final String RUN_METADATA = "failure";
-    /** La clé de la raison, dans les métadonnées de l'événement {@code failed} et dans {@link #RUN_METADATA}. */
+    /** The key of the reason, in the metadata of the {@code failed} event and in {@link #RUN_METADATA}. */
     public static final String REASON = "reason";
-    /** La durée maximale qui s'appliquait (secondes), dans l'événement et dans {@link #RUN_METADATA}. */
+    /** The maximum duration that applied (seconds), in the event and in {@link #RUN_METADATA}. */
     public static final String MAX_DURATION_SECONDS = "max_duration_seconds";
     /**
-     * Le run a été coupé à sa durée maximale : le {@code activeDeadlineSeconds} de son Job, soit le {@code timeout_seconds}
-     * du job, soit, plus court, le {@code max_run_duration_seconds} de la politique de l'agent qui l'a lancé.
+     * The run was cut at its maximum duration: the {@code activeDeadlineSeconds} of its Job, that is the job's
+     * {@code timeout_seconds}, or, if shorter, the {@code max_run_duration_seconds} of the policy of the agent that
+     * launched it.
      */
     public static final String DEADLINE_EXCEEDED = "DEADLINE_EXCEEDED";
 
-    /** Borne du message recopié sur le run. */
+    /** Bound of the message copied onto the run. */
     static final int MAX_MESSAGE = 1000;
 
     private RunFailures() {
     }
 
-    /** Le message de l'événement {@code failed} d'un run coupé à sa durée maximale ({@code null} : durée non lue). */
+    /** The message of the {@code failed} event of a run cut at its maximum duration ({@code null}: duration not read). */
     public static String deadlineMessage(Long maxDurationSeconds) {
         return "Run stopped: it reached its maximum duration"
                 + (maxDurationSeconds == null ? "" : " of " + maxDurationSeconds + " s")
@@ -57,8 +59,8 @@ public final class RunFailures {
     }
 
     /**
-     * Recopie la raison nommée d'un événement {@code failed} dans les métadonnées du run ({@link #RUN_METADATA}) ; rien
-     * si l'événement n'en porte pas. Visible pour {@code EventManager} et ses tests.
+     * Copies the named reason of a {@code failed} event into the run metadata ({@link #RUN_METADATA}); nothing
+     * if the event carries none. Visible for {@code EventManager} and its tests.
      */
     public static void copy(Event event, JobRun run) {
         if (event == null || run == null || !"failed".equalsIgnoreCase(event.getType()) || event.getMetadata() == null) {

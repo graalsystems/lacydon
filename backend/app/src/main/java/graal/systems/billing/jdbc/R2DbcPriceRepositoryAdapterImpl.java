@@ -73,10 +73,10 @@ public class R2DbcPriceRepositoryAdapterImpl implements PriceRepositoryAdapter {
 
     @Override
     public Mono<Price> createPrice(Tenant tenant, Price price) {
-        // Les prix sont GLOBAUX : `s_billing.price` n'a pas de colonne `tenant_id`
-        // (db.changelog-billing-init.xml), et `CostManager` les apparie par (type, référence) seuls.
-        // L'insertion la nommait sans jamais la lier : tout `POST /prices` finissait en 500, masqué
-        // tant que la route était commentée (404). Mesuré le 2026-09-28.
+        // Prices are GLOBAL: `s_billing.price` has no `tenant_id` column
+        // (db.changelog-billing-init.xml), and `CostManager` matches them by (type, reference) only.
+        // The insert named it without ever binding it: every `POST /prices` ended in a 500, hidden
+        // as long as the route was commented out (404). Measured on 2026-09-28.
         return this.databaseClient
                 .sql("""
                         insert into s_billing.price (
@@ -102,7 +102,7 @@ public class R2DbcPriceRepositoryAdapterImpl implements PriceRepositoryAdapter {
                 .bind("currency", price.getAmount().getCurrency().getCurrencyCode())
                 .bind("created", price.getCreated())
                 .bind("product_reference", price.getProductReference())
-                // Le pilote R2DBC n'encode pas une enum Java ; le mapper relit en majuscules.
+                // The R2DBC driver does not encode a Java enum; the mapper reads it back in upper case.
                 .bind("product_type", price.getProductType().name())
                 .bind("metadata", fromOrEmpty(JsonUtils.toJson(this.objectMapper, price.getMetadata(), new TypeReference<>() {
                 }), String.class))
@@ -112,9 +112,9 @@ public class R2DbcPriceRepositoryAdapterImpl implements PriceRepositoryAdapter {
     }
 
     /**
-     * L'index unique {@code price_product_unique} (changelog {@code billing-updates-0.2-prix-unique}) a
-     * refusé l'écriture : deux créations concurrentes du même produit, que le contrôle du gestionnaire
-     * n'a pas pu voir. Même 400 que ce contrôle, jamais un 500 (2026-10-06, dette 60).
+     * The unique index {@code price_product_unique} (changelog {@code billing-updates-0.2-prix-unique})
+     * refused the write: two concurrent creations of the same product, which the manager's check
+     * could not see. Same 400 as that check, never a 500 (2026-10-06, debt 60).
      */
     static boolean isDuplicateProduct(Throwable error) {
         for (Throwable t = error; t != null; t = t.getCause() == t ? null : t.getCause()) {
@@ -133,9 +133,9 @@ public class R2DbcPriceRepositoryAdapterImpl implements PriceRepositoryAdapter {
     }
 
     /**
-     * Les prix sont GLOBAUX (aucune colonne {@code tenant_id}) : le locataire n'entre pas dans la
-     * clause. La garde « prix en usage » est rejouée DANS l'instruction : un usage écrit entre le
-     * contrôle du gestionnaire et la suppression ne la laisse pas passer (2026-10-06).
+     * Prices are GLOBAL (no {@code tenant_id} column): the tenant is not part of the
+     * clause. The "price in use" guard is replayed IN the statement: a usage written between the
+     * manager's check and the deletion does not let it through (2026-10-06).
      */
     @Override
     public Mono<Void> deletePriceById(Tenant tenant, String priceId) {
@@ -143,8 +143,8 @@ public class R2DbcPriceRepositoryAdapterImpl implements PriceRepositoryAdapter {
                 .sql("delete from s_billing.price p where p.id = :id and not (" + IN_USE + ")")
                 .bind("id", priceId)
                 .fetch().rowsUpdated()
-                // zéro ligne : absent, ou devenu « en usage » entre-temps — le gestionnaire a déjà
-                // distingué les deux ; ici, ne rien prétendre avoir supprimé.
+                // zero rows: absent, or became "in use" in the meantime — the manager has already
+                // told the two apart; here, do not claim to have deleted anything.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.PRICE_NOT_FOUND.getError(priceId)));
     }
 
@@ -173,10 +173,10 @@ public class R2DbcPriceRepositoryAdapterImpl implements PriceRepositoryAdapter {
     }
 
     /**
-     * Un usage du produit du prix {@code p}, chez un locataire qui a un abonnement non résilié. Le
-     * type de produit est comparé sans casse : l'usage l'écrit par {@code toString()}, le prix par
-     * {@code name()} — les deux valent le nom de l'énumération aujourd'hui, la comparaison ne parie
-     * pas dessus.
+     * A usage of the product of price {@code p}, for a tenant that has a non-canceled subscription. The
+     * product type is compared case-insensitively: usage writes it with {@code toString()}, the price with
+     * {@code name()} — both are the name of the enum today, the comparison does not bet
+     * on it.
      */
     static final String IN_USE = """
             exists (select 1 from s_billing.usage u
@@ -233,7 +233,7 @@ public class R2DbcPriceRepositoryAdapterImpl implements PriceRepositoryAdapter {
     @Override
     public Mono<Price> findPriceById(Tenant tenant, String id) {
         return this.databaseClient
-                // Même colonne absente qu'à l'insertion : GET /prices/{id} rendait 500 à chaque appel.
+                // Same missing column as on insert: GET /prices/{id} returned 500 on every call.
                 .sql("select * from s_billing.price where id = :id")
                 .bind("id", id)
                 .map(this.priceMapper)

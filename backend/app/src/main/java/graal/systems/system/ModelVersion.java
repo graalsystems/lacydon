@@ -50,21 +50,21 @@ public class ModelVersion implements Serializable, Persistable<String> {
      * A raw bucket containing all the specific properties of the version.
      */
     private Metadata metadata;
-    /** Le modèle de la version ({@code <projet>.<nom>}). */
+    /** The model of the version ({@code <project>.<name>}). */
     private String modelId;
-    /** Le projet propriétaire du modèle. */
+    /** The owner project of the model. */
     private String projectId;
-    /** La source, DU projet seulement : {@code runs:/}, {@code mlflow-artifacts:/<expérience>/}, {@code models:/}. */
+    /** The source, of the project only: {@code runs:/}, {@code mlflow-artifacts:/<experiment>/}, {@code models:/}. */
     private String source;
-    /** Le run d'expérience (run MLflow) d'origine, s'il y en a un. */
+    /** The source experiment run (MLflow run), if there is one. */
     private String runId;
-    /** L'expérience de ce run. */
+    /** The experiment of this run. */
     private String experimentId;
-    /** L'étape ({@code current_stage} de MLflow) : None, Staging, Production, Archived. */
+    /** The stage ({@code current_stage} of MLflow): None, Staging, Production, Archived. */
     private String stage;
-    /** L'état d'enregistrement ({@code READY}…). */
+    /** The registration state ({@code READY}…). */
     private String status;
-    /** Les alias du modèle qui désignent cette version. */
+    /** The aliases of the model that designate this version. */
     private java.util.List<String> aliases = new java.util.ArrayList<>();
 
     @Transient

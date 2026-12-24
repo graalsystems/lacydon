@@ -62,7 +62,7 @@ public class S3DataBlobStorageAdapter implements DataStorageAdapter {
         return this.s3BlobStorageClient.downloadBlob(tenant.getMetadata(), DATALAKE, bucket, path);
     }
 
-    /** Une plage par un {@code GetObject} borné (2026-10-31, comme les buckets et les bibliothèques, #483). */
+    /** A range through a bounded {@code GetObject} (2026-10-31, like buckets and libraries, #483). */
     @Override
     public Mono<graal.systems.core.BlobDownload> downloadFile(Tenant tenant, String path, graal.systems.core.ByteRange range) {
         String bucket = graal.systems.core.TenantStorage.require(tenant.getMetadata(), "datalake-blob-storage-bucket");

@@ -3,9 +3,9 @@ import { queryOptions } from '@tanstack/react-query';
 import { apiFetch } from '@graal/api';
 
 /**
- * Mesures d'un run (ADR 0111) : `GET …/runs/{id}/measures`, `GET …/jobs/{id}/measures` (noms connus) et
- * `GET …/jobs/{id}/measures/{name}` (un point par run). Le mot « metrics » est pris par les métriques de
- * ressources (cpu, mémoire) ; ici c'est « measures ».
+ * Measures of a run (ADR 0111): `GET …/runs/{id}/measures`, `GET …/jobs/{id}/measures` (known names) and
+ * `GET …/jobs/{id}/measures/{name}` (one point per run). The word "metrics" is taken by resource
+ * metrics (cpu, memory); here it is "measures".
  */
 export type RunMeasure = {
   name?: string;
@@ -71,13 +71,13 @@ export const jobMeasureSeriesQuery = (
     enabled: Boolean(name),
   });
 
-/** Les dimensions d'un point, lisibles : `command=run, status=success` (triées par clé). */
+/** The dimensions of a point, readable: `command=run, status=success` (sorted by key). */
 export function dimensionsLabel(dimensions: Record<string, string> | undefined): string {
   const entries = Object.entries(dimensions ?? {}).sort(([a], [b]) => a.localeCompare(b));
   return entries.map(([key, value]) => `${key}=${value}`).join(', ');
 }
 
-/** Début de la fenêtre de 30 jours, arrondi au jour : la clé de requête ne change pas à chaque rendu. */
+/** Start of the 30-day window, rounded to the day: the query key does not change on each render. */
 export function thirtyDaysAgo(now: Date): string {
   const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   day.setUTCDate(day.getUTCDate() - 30);

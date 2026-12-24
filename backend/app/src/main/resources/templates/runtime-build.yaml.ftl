@@ -6,16 +6,16 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 
- ADR 0097 (2026-10-27) — le Job d'une CONSTRUCTION d'image de runtime par le locataire. Remplace le chemin
- kaniko retiré par la dette 53 (root, ubuntu:xenial, identifiants en ligne de commande) : PSA `restricted`
- de bout en bout, sans privilège, sans démon, sans user namespace.
+ ADR 0097 (2026-10-27) — the Job of a runtime image BUILD by the tenant. Replaces the kaniko
+ path removed by debt 53 (root, ubuntu:xenial, credentials on the command line): PSA `restricted`
+ end to end, without privilege, without daemon, without user namespace.
 
- Deux conteneurs, et leur séparation EST la sécurité :
-   - `install` (init) : l'image de BASE de la plateforme, le code du locataire (pip) ; ni Secret, ni jeton,
-     rootfs en lecture seule ; écrit dans /layer et /tmp seulement ;
-   - `<clé>-driver` : l'outil de la plateforme (crane) ; SEUL à monter l'identifiant de poussée, la clé
-     GRAAL_REGISTRY_AUTH du Secret du run (ADR 0025, possédé par le Job), en lecture pour le groupe du pod.
- Labels : ceux d'un run (le watcher, la NetworkPolicy et la CiliumNetworkPolicy du run les lisent).
+ Two containers, and their separation IS the security:
+   - `install` (init): the platform's BASE image, the tenant's code (pip); no Secret, no token,
+     read-only rootfs; writes into /layer and /tmp only;
+   - `<key>-driver`: the platform tool (crane); the ONLY one that mounts the push credential, the
+     GRAAL_REGISTRY_AUTH key of the run's Secret (ADR 0025, owned by the Job), readable by the pod group.
+ Labels: those of a run (the watcher, the run's NetworkPolicy and CiliumNetworkPolicy read them).
 -->
 <#import "securitycontext.ftl" as securitycontext>
 <#assign podInstanceType = job.options.instanceType>

@@ -1,28 +1,28 @@
 {{- if .Values.mcp.enabled }}
-{{- /* mcp.tenants : surcharge facultative pour /t/<tenant>/… (realm cherche dans graal-api sinon), liste statique pour /mcp. */ -}}
+{{- /* mcp.tenants: optional override for /t/<tenant>/… (realm looked up in graal-api otherwise), static list for /mcp. */ -}}
 {{- if not .Values.mcp.tenants }}
-{{-   fail "graal: mcp.tenants est vide. Le serveur MCP refuse de demarrer sans au moins un tenant (ConfigError « Aucun tenant configure ») : le pod partirait en CrashLoopBackOff, l'Application restant Synced. En mode « jeton presente », chaque entree dit quel REALM est admis ({tenant, realm, clientId}) ; un jeton d'un realm absent de la liste recoit 403." }}
+{{-   fail "graal: mcp.tenants is empty. The MCP server refuses to start without at least one tenant (ConfigError 'None tenant configure'): the pod would go into CrashLoopBackOff while the Application stays Synced. In 'presented token' mode, each entry says which REALM is admitted ({tenant, realm, clientId}); a token from a realm absent from the list gets 403." }}
 {{- end }}
 {{- with .Values.mcp.metrics.port }}
 {{-   if eq (toString .) (toString $.Values.mcp.port) }}
-{{-     fail "graal: mcp.metrics.port egale mcp.port. Le serveur refuse de demarrer (ConfigError) : l'ingress route le port principal en entier, les metriques y seraient publiques." }}
+{{-     fail "graal: mcp.metrics.port equals mcp.port. The server refuses to start (ConfigError): the ingress routes the main port entirely, the metrics would be public there." }}
 {{-   end }}
 {{- end }}
 {{- range .Values.mcp.tenants }}
 {{-   if hasKey . "clientSecret" }}
-{{-     fail (printf "graal: mcp.tenants[%s].clientSecret est interdit. Ce ConfigMap est en clair, et le serveur tourne en GRAAL_MCP_REQUIRE_BEARER=1 : il relaie le jeton de l'appelant et ne detient AUCUN secret. Retirer la cle." (.tenant | default "?")) }}
+{{-     fail (printf "graal: mcp.tenants[%s].clientSecret is forbidden. This ConfigMap is in clear text, and the server runs with GRAAL_MCP_REQUIRE_BEARER=1: it relays the caller's token and holds NO secret. Remove the key." (.tenant | default "?")) }}
 {{-   end }}
 {{- end }}
 ---
-# Configuration du serveur MCP (`web/apps/mcp/src/config.ts` fait foi pour les NOMS).
+# Configuration of the MCP server (`web/apps/mcp/src/config.ts` is authoritative for the NAMES).
 #
-# AUCUN SECRET ICI, et il n'y en a pas besoin : le serveur tourne en mode « jeton présenté »
-# (`GRAAL_MCP_REQUIRE_BEARER=1`). L'appelant envoie `Authorization: Bearer <jeton d'agent>`, le
-# serveur vérifie que l'`iss` est exactement `<GRAAL_KEYCLOAK_URL>/realms/<realm>` d'un tenant
-# déclaré, puis relaie le jeton à graal-api, qui en vérifie la signature. Le mode « Application
-# graal » (client credentials détenus par le serveur) est COUPÉ : hors boucle locale, « quiconque
-# atteint le port obtient les droits de l'agent » (web/apps/mcp/CLAUDE.md, invariants 3 et 4).
-# Conséquence : aucune clé Infisical n'est à créer pour ce composant.
+# NO SECRET HERE, and none is needed: the server runs in "presented token" mode
+# (`GRAAL_MCP_REQUIRE_BEARER=1`). The caller sends `Authorization: Bearer <token d'agent>`, the
+# server verifies that the `iss` is exactly `<GRAAL_KEYCLOAK_URL>/realms/<realm>` of a declared
+# tenant, then relays the token to graal-api, which verifies its signature. The "graal
+# Application" mode (client credentials held by the server) is OFF: outside the local loop, "whoever
+# reaches the port gets the agent's permissions" (web/apps/mcp/CLAUDE.md, invariants 3 and 4).
+# Consequence: no Infisical key has to be created for this component.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -31,42 +31,42 @@ metadata:
   labels:
     {{- include "graal.labels" (dict "ctx" . "component" "mcp") | nindent 4 }}
 data:
-  # ⚠️ `"1"`, PAS `"true"`, et ce n'est PAS une valeur : `config.ts` compare
-  # `GRAAL_MCP_REQUIRE_BEARER === '1'`. `"true"` serait lu comme FAUX, et `startHttp` refuserait
-  # alors d'écouter sur 0.0.0.0 avec les identifiants du serveur — CrashLoopBackOff. Figé dans
-  # le template pour qu'aucun overlay ne puisse rouvrir le mode Application sur un port exposé.
+  # ⚠️ `"1"`, NOT `"true"`, and it is NOT a value: `config.ts` compares
+  # `GRAAL_MCP_REQUIRE_BEARER === '1'`. `"true"` would be read as FALSE, and `startHttp` would then refuse
+  # to listen on 0.0.0.0 with the server credentials — CrashLoopBackOff. Frozen in
+  # the template so that no overlay can reopen Application mode on an exposed port.
   GRAAL_MCP_REQUIRE_BEARER: "1"
-  # Toutes interfaces : les sondes visent l'IP du pod, et le Service aussi.
+  # All interfaces: the probes target the pod IP, and so does the Service.
   GRAAL_MCP_HOST: "0.0.0.0"
   GRAAL_MCP_PORT: {{ .Values.mcp.port | quote }}
-  # ── Garde contre le DNS rebinding (src/transport/guard.ts) ────────────────────────────────
-  # Le NOM de l'en-tête `Host` (port ignoré) doit être dans cette liste, sinon 403 — AVANT toute
-  # session. Le contrôleur NGINX transmet `Host: $host` : c'est donc l'hôte public du
-  # VirtualServer qui arrive ici. Sans cette variable, l'écoute sur 0.0.0.0 fait échouer le
-  # démarrage (garde voulue : on ne se désactive pas par oubli). `/healthz` échappe à la garde.
+  # ── Guard against DNS rebinding (src/transport/guard.ts) ────────────────────────────────
+  # The NAME of the `Host` header (port ignored) must be in this list, otherwise 403 — BEFORE any
+  # session. The NGINX controller passes on `Host: $host`: it is therefore the public host of the
+  # VirtualServer that arrives here. Without this variable, listening on 0.0.0.0 makes
+  # startup fail (intended guard: it does not get disabled by omission). `/healthz` escapes the guard.
   GRAAL_MCP_ALLOWED_HOSTS: {{ .Values.mcp.env.allowedHosts | default (include "graal.host" (dict "ctx" . "prefix" "mcp" "override" .Values.mcp.ingress.host)) | quote }}
-  # Origines de NAVIGATEUR admises dans `Origin`. Vide = aucune : les clients MCP (Claude Code,
-  # Claude Desktop, le SDK) n'envoient pas d'`Origin`, et la console n'appelle pas ce serveur —
-  # elle AFFICHE son adresse. Une requête qui porte un `Origin` vient d'une page web : 403.
+  # BROWSER origins admitted in `Origin`. Empty = none: MCP clients (Claude Code,
+  # Claude Desktop, the SDK) do not send an `Origin`, and the console does not call this server —
+  # it DISPLAYS its address. A request carrying an `Origin` comes from a web page: 403.
   GRAAL_MCP_ALLOWED_ORIGINS: {{ .Values.mcp.env.allowedOrigins | quote }}
   {{- if .Values.mcp.oauth.enabled }}
-  # ── Connecteur claude.ai (OAuth, RFC 9728 / 8414 / 7591), à côté du jeton d'agent ─────────────
-  # L'origine PUBLIQUE sous laquelle les clients joignent ce serveur (jamais déduite de `Host`) : elle
-  # écrit les URL des métadonnées (`/.well-known/…`, `/t/<tenant>/mcp`). Son hôte est celui de
-  # `GRAAL_MCP_ALLOWED_HOSTS` ci-dessus. Absente = OAuth coupé, `/mcp` et le jeton d'agent inchangés.
-  # Aucun secret ici — Keycloak reste le seul serveur d'autorisation, le client est le `graal-ui` public.
+  # ── claude.ai connector (OAuth, RFC 9728 / 8414 / 7591), alongside the agent token ─────────────
+  # The PUBLIC origin under which clients reach this server (never deduced from `Host`): it
+  # writes the metadata URLs (`/.well-known/…`, `/t/<tenant>/mcp`). Its host is that of
+  # `GRAAL_MCP_ALLOWED_HOSTS` above. Absent = OAuth off, `/mcp` and the agent token unchanged.
+  # No secret here — Keycloak remains the only authorization server, the client is the public `graal-ui`.
   GRAAL_MCP_PUBLIC_URL: {{ printf "%s://%s" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "mcp" "override" .Values.mcp.ingress.host)) | quote }}
   {{- with .Values.mcp.oauth.clientId }}
   GRAAL_MCP_OAUTH_CLIENT_ID: {{ . | quote }}
   {{- end }}
   {{- with .Values.mcp.oauth.redirectUris }}
-  # Rappels supplémentaires à ceux de claude.ai / claude.com (URI exactes, https ou boucle locale).
+  # Callbacks additional to those of claude.ai / claude.com (exact URIs, https or local loop).
   GRAAL_MCP_OAUTH_REDIRECT_URIS: {{ join "," . | quote }}
   {{- end }}
   {{- end }}
   {{- with .Values.mcp.metrics.port }}
-  # Listener Prometheus SÉPARÉ (`GET /metrics`) : jamais le port principal, que l'ingress route en
-  # entier. Même valeur que le port de conteneur `metrics` du Deployment.
+  # SEPARATE Prometheus listener (`GET /metrics`): never the main port, which the ingress routes
+  # entirely. Same value as the `metrics` container port of the Deployment.
   GRAAL_MCP_METRICS_PORT: {{ . | quote }}
   {{- end }}
   {{- with .Values.mcp.env.traceSampleRatio }}
@@ -75,25 +75,25 @@ data:
   {{- with .Values.mcp.env.maxBodyBytes }}
   GRAAL_MCP_MAX_BODY_BYTES: {{ . | quote }}
   {{- end }}
-  # graal-api par le Service INTERNE, préfixe `/api/v1` COMPRIS : sans lui, tout est 404 et le
-  # message ne dit pas que le préfixe manque (web/apps/mcp/CLAUDE.md, « Pièges »). Même Service
-  # que `GRAAL_API_INTERNAL_URL` de graal-api — trafic intra-namespace, admis par la default-deny.
+  # graal-api through the INTERNAL Service, `/api/v1` prefix INCLUDED: without it, everything is 404 and the
+  # message does not say the prefix is missing (web/apps/mcp/CLAUDE.md, "Pitfalls"). Same Service
+  # as graal-api's `GRAAL_API_INTERNAL_URL` — intra-namespace traffic, admitted by the default-deny.
   GRAAL_API_URL: {{ .Values.mcp.env.apiUrl | default (printf "http://%s-api-svc/api/v1" (include "graal.fullname" .)) | quote }}
-  # ⚠️ L'URL PUBLIQUE de Keycloak, pas le Service interne. Elle ne sert pas à appeler Keycloak
-  # (en mode jeton présenté, le serveur n'en demande aucun) mais à COMPARER l'`iss` du jeton :
-  # Keycloak émet `iss = https://identity.<domaine>/realms/<realm>` (KC_HOSTNAME de
-  # deploy/keycloak), quel que soit le chemin par lequel on l'a joint. Même valeur que
-  # `GRAAL_KEYCLOAK_ISSUERS` de graal-api. L'URL interne ferait refuser TOUS les jetons.
+  # ⚠️ The PUBLIC URL of Keycloak, not the internal Service. It is not used to call Keycloak
+  # (in presented token mode, the server asks it for none) but to COMPARE the `iss` of the token:
+  # Keycloak issues `iss = https://identity.<domain>/realms/<realm>` (KC_HOSTNAME of
+  # deploy/keycloak), whatever the path used to reach it. Same value as
+  # graal-api's `GRAAL_KEYCLOAK_ISSUERS`. The internal URL would get ALL tokens refused.
   GRAAL_KEYCLOAK_URL: {{ .Values.mcp.env.keycloakUrl | default (printf "%s://%s" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "identity" "override" ""))) | quote }}
-  # Le Service INTERNE de Keycloak, pour lire ses métadonnées RFC 8414 (connecteur claude.ai : le MCP
-  # les republie à `identity.<domaine>/.well-known/oauth-authorization-server/realms/<r>`, sauf
-  # l'inscription). Le pod n'a pas d'accès sortant vers l'IP publique d'identity (NetworkPolicy),
-  # mais Keycloak est dans le même namespace. L'`issuer` lu ainsi reste public (KC_HOSTNAME).
+  # The INTERNAL Service of Keycloak, to read its RFC 8414 metadata (claude.ai connector: the MCP
+  # republishes them at `identity.<domain>/.well-known/oauth-authorization-server/realms/<r>`, except
+  # registration). The pod has no outbound access to the public IP of identity (NetworkPolicy),
+  # but Keycloak is in the same namespace. The `issuer` read this way stays public (KC_HOSTNAME).
   GRAAL_KEYCLOAK_INTERNAL_URL: {{ .Values.mcp.env.keycloakInternalUrl | default "http://graal-keycloak-http" | quote }}
-  # Les tenants servis, un par realm admis. `clientId` est exigé par le schéma de config même en
-  # mode jeton présenté, où il ne sert à rien (Piège connu) ; `clientSecret` est refusé plus haut.
+  # The tenants served, one per admitted realm. `clientId` is required by the config schema even in
+  # presented token mode, where it is useless (known pitfall); `clientSecret` is refused further up.
   GRAAL_MCP_TENANTS: {{ .Values.mcp.tenants | toJson | quote }}
-  # Notification « Agent » dans la console après chaque écriture réussie (P9).
+  # "Agent" notification in the console after each successful write (P9).
   GRAAL_MCP_NOTIFY: {{ .Values.mcp.env.notify | quote }}
   NODE_ENV: "production"
 {{- end }}

@@ -13,16 +13,17 @@ import java.security.SecureRandom;
 import java.util.List;
 
 /**
- * Ce que les moteurs de magasins gérés partagent (ADR 0120, lots 6 à 8) : la règle d'image, la version lue sur
- * l'étiquette, et les mots de passe tirés par graal-api — ALPHANUMÉRIQUES, sûrs entre les guillemets d'un JSON, d'un
- * Cypher ou d'un en-tête Basic. Image (DP-1, 2026-11-12) : AUCUN défaut dans le code — vide, le moteur répond 501
- * {@code datastore.<engine>} ; l'exploitant la pose dans ses valeurs de déploiement ({@code api.datastoreImages} du
- * chart). Si l'exploitant nomme ses registres ({@value #IMAGE_REGISTRIES}, miroir de sa règle d'admission, la même
- * propriété que les bases gérées), une image hors de ces registres répond aussi 501.
+ * What managed data store engines share (ADR 0120, lots 6 to 8): the image rule, the version read from
+ * the tag, and the passwords drawn by graal-api — ALPHANUMERIC, safe between the quotes of a JSON, a
+ * Cypher statement or a Basic header. Image (DP-1, 2026-11-12): NO default in the code — empty, the engine
+ * answers 501 {@code datastore.<engine>}; the operator sets it in their deployment values ({@code
+ * api.datastoreImages} of the chart). If the operator names their registries ({@value #IMAGE_REGISTRIES},
+ * mirror of their admission rule, the same property as for managed databases), an image outside these
+ * registries also answers 501.
  */
 final class EngineImages {
 
-    /** Les registres admis pour les images des bases gérées ET des magasins gérés (vide : aucune contrainte). */
+    /** The registries allowed for the images of managed databases AND managed data stores (empty: no constraint). */
     static final String IMAGE_REGISTRIES = "graal.datawarehouse.managed.image-registries";
     static final int PASSWORD_LENGTH = 32;
 
@@ -32,7 +33,7 @@ final class EngineImages {
     private EngineImages() {
     }
 
-    /** Le motif du 501 d'une image : vide, mal formée ou hors des registres admis ; {@code null} si elle sert. */
+    /** The reason for an image's 501: empty, malformed or outside the allowed registries; {@code null} if it is usable. */
     static String unavailable(String property, String image, List<String> registries) {
         if (image == null || image.isEmpty()) {
             return property + " is empty";
@@ -46,12 +47,12 @@ final class EngineImages {
         return null;
     }
 
-    /** Les registres admis, lus de {@value #IMAGE_REGISTRIES} (virgules). */
+    /** The allowed registries, read from {@value #IMAGE_REGISTRIES} (commas). */
     static List<String> registries(String value) {
         return graal.systems.system.ImageRegistryAllowlist.parse(value);
     }
 
-    /** L'étiquette de {@code …/image:tag@sha256:…}, sans le suffixe {@code suffix} ; {@code unknown} sans étiquette. */
+    /** The tag of {@code …/image:tag@sha256:…}, without the suffix {@code suffix}; {@code unknown} without a tag. */
     static String tag(String image, String suffix) {
         String noDigest = image.contains("@") ? image.substring(0, image.indexOf('@')) : image;
         int slash = noDigest.lastIndexOf('/');
@@ -60,7 +61,7 @@ final class EngineImages {
         return suffix != null && tag.endsWith(suffix) ? tag.substring(0, tag.length() - suffix.length()) : tag;
     }
 
-    /** Un mot de passe de {@value #PASSWORD_LENGTH} caractères alphanumériques. */
+    /** A password of {@value #PASSWORD_LENGTH} alphanumeric characters. */
     static String password() {
         char[] key = new char[PASSWORD_LENGTH];
         for (int i = 0; i < key.length; i++) {
@@ -69,7 +70,7 @@ final class EngineImages {
         return new String(key);
     }
 
-    /** Vrai si {@code value} est un mot de passe tel que graal les tire (alphanumérique) : sûr dans un script ou un JSON. */
+    /** True if {@code value} is a password as graal draws them (alphanumeric): safe in a script or a JSON. */
     static boolean safe(String value) {
         return value != null && !value.isEmpty() && value.chars().allMatch(c -> c < 128 && Character.isLetterOrDigit(c));
     }

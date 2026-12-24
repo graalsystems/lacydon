@@ -28,10 +28,10 @@ public class DomainConfiguration {
     @Bean
     @ConditionalOnMissingBean
     /**
-     * S2 : bean mutualise. La definition canonique est {{@code graal.systems.app.CoreBeans}},
-     * importee avant les modules ; celle-ci ne sert plus que lorsque le module est monte seul
-     * (ses propres tests). {{@code @ConditionalOnMissingBean}} est deterministe ici parce que
-     * {{@code CoreBeans}} est le PREMIER {{@code @Import}} de {{@code GraalApplication}}.
+     * S2: shared bean. The canonical definition is {{@code graal.systems.app.CoreBeans}},
+     * imported before the modules; this one is only used when the module is mounted alone
+     * (its own tests). {{@code @ConditionalOnMissingBean}} is deterministic here because
+     * {{@code CoreBeans}} is the FIRST {{@code @Import}} of {{@code GraalApplication}}.
      */
     public InstantFactory instantFactory() {
         return new DefaultInstantFactory();

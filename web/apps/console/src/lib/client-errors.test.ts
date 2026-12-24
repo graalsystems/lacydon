@@ -49,7 +49,7 @@ describe('createClientErrorReporter', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('regroupe : un seul envoi, DEBOUNCE_MS après le dernier signalement, sans query string', async () => {
+  it('batches: a single send, DEBOUNCE_MS after the last report, without query string', async () => {
     const { reporter, sent } = setup();
     reporter.report('render', boom());
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS - 1);
@@ -67,13 +67,13 @@ describe('createClientErrorReporter', () => {
     ]);
   });
 
-  it('d’une erreur d’API, seuls le statut, le code et la référence partent — jamais le message du serveur', async () => {
+  it('from an API error, only the status, code and reference are sent — never the server message', async () => {
     const { reporter, sent } = setup();
     reporter.report(
       'mutation',
       new ApiError(500, {
         code: 'INTERNAL_ERROR',
-        message: 'projet « Paie 2026 » refusé',
+        message: 'project "Payroll 2026" refused',
         traceId: 'abc123',
       }),
     );
@@ -84,10 +84,10 @@ describe('createClientErrorReporter', () => {
       message: 'HTTP 500 INTERNAL_ERROR',
       traceId: 'abc123',
     });
-    expect(JSON.stringify(sent[0])).not.toContain('Paie');
+    expect(JSON.stringify(sent[0])).not.toContain('Payroll');
   });
 
-  it('dédoublonne : la même erreur ne part qu’une fois par session', async () => {
+  it('deduplicates: the same error is sent only once per session', async () => {
     const { reporter, sent } = setup();
     for (let i = 0; i < 5; i += 1) reporter.report('query', new ApiError(500, { code: 'INTERNAL_ERROR' }));
     reporter.report('render', boom());
@@ -98,7 +98,7 @@ describe('createClientErrorReporter', () => {
     expect(sent.map((report) => report.kind)).toEqual(['query', 'render']);
   });
 
-  it('ne rapporte pas un refus, une absence, une fonction coupée ni une base occupée', () => {
+  it('does not report a refusal, a missing resource, a disabled feature or a busy database', () => {
     for (const status of [400, 401, 403, 404, 409, 501, 503, 504]) {
       expect(isReportable('query', new ApiError(status, {}))).toBe(false);
     }
@@ -108,14 +108,14 @@ describe('createClientErrorReporter', () => {
     expect(isReportable('render', 'chaîne levée')).toBe(true);
   });
 
-  it('rien sans session publiée', async () => {
+  it('nothing without a published session', async () => {
     const { reporter, send } = setup({ canSend: () => false });
     reporter.report('render', boom());
     await vi.runAllTimersAsync();
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('plafond par session, compté dans le stockage de session (un rechargement ne le remet pas à zéro)', async () => {
+  it('cap per session, counted in session storage (a reload does not reset it)', async () => {
     const storage = memoryStorage();
     const first = setup({ storage: () => storage });
     for (let i = 0; i < MAX_PER_SESSION + 5; i += 1) {
@@ -125,12 +125,12 @@ describe('createClientErrorReporter', () => {
     expect(first.sent).toHaveLength(MAX_PER_SESSION);
 
     const reloaded = setup({ storage: () => storage });
-    reloaded.reporter.report('render', boom('après rechargement'));
+    reloaded.reporter.report('render', boom('after reload'));
     await vi.runAllTimersAsync();
     expect(reloaded.sent).toHaveLength(0);
   });
 
-  it('jamais en boucle : un échec d’envoi ne rapporte rien, et l’envoi s’arrête après MAX_FAILURES échecs', async () => {
+  it('never loops: a failed send reports nothing, and sending stops after MAX_FAILURES failures', async () => {
     const send = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
     const { reporter } = setup({ send });
     for (let round = 0; round < MAX_FAILURES + 3; round += 1) {
@@ -140,7 +140,7 @@ describe('createClientErrorReporter', () => {
     expect(send).toHaveBeenCalledTimes(MAX_FAILURES);
   });
 
-  it('un 429 ou un 501 de l’API arrête l’envoi pour la session', async () => {
+  it('a 429 or a 501 from the API stops sending for the session', async () => {
     for (const status of [429, 501]) {
       const send = vi.fn(() => Promise.reject(new ApiError(status, {})));
       const { reporter } = setup({ send });
@@ -153,15 +153,15 @@ describe('createClientErrorReporter', () => {
   });
 });
 
-describe('nettoyage', () => {
-  it('retire query strings et fragments, garde la ligne:colonne et la prose', () => {
+describe('cleanup', () => {
+  it('strips query strings and fragments, keeps line:column and the prose', () => {
     expect(stripQueries('GET /api/v1/search?q=salaires&x=1 failed')).toBe('GET /api/v1/search failed');
     expect(stripQueries('at g (https://c/a.js?v=42:12:34)')).toBe('at g (https://c/a.js:12:34)');
-    expect(stripQueries('/energie-demo/jobs#onglet')).toBe('/energie-demo/jobs');
+    expect(stripQueries('/energie-demo/jobs#tab')).toBe('/energie-demo/jobs');
     expect(stripQueries('undefined? (reading id)')).toBe('undefined? (reading id)');
   });
 
-  it('la version suit le format de l’API', () => {
+  it('the version follows the API format', () => {
     expect(toRelease('0.1.0+abc')).toBe('0.1.0+abc');
     expect(toRelease('0.1.0 (dev)')).toBe('0.1.0--dev-');
     expect(toRelease('')).toBeUndefined();

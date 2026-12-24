@@ -25,15 +25,15 @@ import reactor.core.scheduler.Schedulers;
 import java.time.Duration;
 
 /**
- * La réconciliation PÉRIODIQUE du catalogue avec le catalogue technique (2026-10-19), sur la réplique
- * LEADER seulement (même élection que le suivi des runs et la réconciliation du realm : verrou
- * consultatif de session PostgreSQL). Un locataire après l'autre, chacun borné
- * ({@code graal.meta.catalog-sync.tenant-timeout}) ; un échec n'arrête pas le tour. Le bail de
- * {@link CatalogSyncManager} protège de toute façon un locataire contre deux répliques à la fois (une
- * demande manuelle sur l'autre réplique, deux leaders pendant la fenêtre de bascule).
+ * The PERIODIC reconciliation of the catalog with the technical catalog (2026-10-19), on the LEADER
+ * replica only (same election as run tracking and realm reconciliation: PostgreSQL session
+ * advisory lock). One tenant after another, each bounded
+ * ({@code graal.meta.catalog-sync.tenant-timeout}); a failure does not stop the pass. The lease of
+ * {@link CatalogSyncManager} protects a tenant against two replicas at once anyway (a
+ * manual request on the other replica, two leaders during the switchover window).
  *
- * <p>{@code graal.meta.catalog-sync.enabled=false} coupe la période ; la demande et la fin de run restent.
- * Sans catalogue technique (pas de {@code graal.iceberg.jdbc-url}), rien ne tourne.</p>
+ * <p>{@code graal.meta.catalog-sync.enabled=false} turns off the period; the request and the end of run remain.
+ * With no technical catalog (no {@code graal.iceberg.jdbc-url}), nothing runs.</p>
  */
 @Slf4j
 @Component
@@ -63,19 +63,19 @@ public class CatalogSyncScheduler implements SmartLifecycle {
         this.technicalEnabled = () -> technical.getIfAvailable(() -> graal.systems.meta.adapter.TechnicalCatalogAdapter.NONE).enabled();
     }
 
-    /** Un tour : rien hors du leader ; sinon chaque locataire. Rend le nombre de locataires réconciliés. */
+    /** One pass: nothing outside the leader; otherwise each tenant. Returns the number of tenants reconciled. */
     Mono<Long> tick() {
         if (!this.leadership.isLeader()) {
             return Mono.just(0L);
         }
         boolean iceberg = this.technicalEnabled.getAsBoolean();
         return this.tenants.findTenants()
-                // la couche iceberg si le catalogue technique est là ; la couche hive (métastores publiés) toujours
+                // the iceberg layer if the technical catalog is there; the hive layer (published metastores) always
                 .concatMap(tenant -> (iceberg ? this.sync.reconcile(tenant, CatalogSynchronization.SCHEDULE).then() : Mono.<Void>empty())
                         .then(this.sync.reconcileExternal(tenant, CatalogSynchronization.SCHEDULE))
                         .timeout(this.tenantTimeout)
                         .onErrorResume(e -> {
-                            log.warn("catalogue {} : réconciliation périodique impossible ce tour-ci : {}", tenant.getId(), e.toString());
+                            log.warn("catalog {}: periodic reconciliation impossible this round: {}", tenant.getId(), e.toString());
                             return Mono.empty();
                         }))
                 .count();
@@ -84,15 +84,15 @@ public class CatalogSyncScheduler implements SmartLifecycle {
     @Override
     public void start() {
         if (!this.enabled) {
-            log.info("catalogue : réconciliation périodique coupée (graal.meta.catalog-sync.enabled=false)");
+            log.info("catalog: periodic reconciliation disabled (graal.meta.catalog-sync.enabled=false)");
             return;
         }
-        log.info("catalogue : réconciliation avec le catalogue technique toutes les {} (leader seulement)", this.interval);
+        log.info("catalog: reconciliation with the technical catalog every {} (leader only)", this.interval);
         this.loop = Flux.interval(Duration.ofMinutes(1), this.interval, Schedulers.boundedElastic())
                 .onBackpressureDrop()
                 .concatMap(t -> tick()
                         .onErrorResume(e -> {
-                            log.warn("catalogue : tour de réconciliation en échec : {}", e.toString());
+                            log.warn("catalog: reconciliation round failed: {}", e.toString());
                             return Mono.empty();
                         }), 1)
                 .subscribe();

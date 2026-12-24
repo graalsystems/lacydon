@@ -1,0 +1,11 @@
+{{- /*
+Guard of the Keycloak image (DP-1, 2026-11-12). Renders NO object.
+
+The keycloakx subchart (vendored) renders `image.repository` as is: it cannot prefix a
+registry. The chart therefore carries NO default repository (a default would be some operator's
+registry) and each installation sets it (values-<env>.yaml, values-vanilla.example.yaml). Empty,
+the subchart would render `@sha256:…`, refused only when the pod is created; here, the render fails.
+*/ -}}
+{{- if not .Values.keycloakx.image.repository -}}
+{{- fail "keycloak: keycloakx.image.repository is required — the `graal-runtime/keycloak` repository of YOUR registry, full reference (e.g. registry.example.com/graal-runtime/keycloak). No default: see values.yaml." -}}
+{{- end -}}

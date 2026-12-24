@@ -23,12 +23,13 @@ import org.springframework.security.core.context.SecurityContext;
 import reactor.core.publisher.Mono;
 
 /**
- * Poser une identité sur une charge (job, flux) exige {@code /identity/use} sur elle (rôle « Identity User »,
- * ou {@code /identity/*} du locataire) — ou d'être cette identité. Refus : 400 {@code IDENTITY_NOT_USABLE},
- * le même que l'identité existe ou non (pas d'oracle).
+ * Putting an identity on a workload (job, stream) requires {@code /identity/use} on it (the "Identity User"
+ * role, or {@code /identity/*} of the tenant) — or being that identity. Refusal: 400 {@code
+ * IDENTITY_NOT_USABLE},
+ * the same whether the identity exists or not (no oracle).
  *
- * <p>Revue de sécurité du 2026-10-02 pour les jobs ({@link JobManager}) ; étendu aux flux le 2026-10-19 :
- * l'{@code identity_id} d'un flux était libre, rattachable à l'identité de n'importe quelle application.</p>
+ * <p>Security review of 2026-10-02 for jobs ({@link JobManager}); extended to streams on 2026-10-19:
+ * the {@code identity_id} of a stream was free, attachable to the identity of any application.</p>
  */
 final class IdentityUse {
 

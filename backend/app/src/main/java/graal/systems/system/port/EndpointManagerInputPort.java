@@ -25,7 +25,7 @@ public interface EndpointManagerInputPort {
 
     Mono<Endpoint> findEndpointById(Tenant tenant, Project project, String id);
 
-    /** L'endpoint, sous le droit de LECTURE, sans interroger l'ordonnanceur (métriques d'usage, ADR 0053). */
+    /** The endpoint, under the READ permission, without querying the scheduler (usage metrics, ADR 0053). */
     Mono<Endpoint> readEndpoint(Tenant tenant, Project project, String id);
 
     Mono<Endpoint> createEndpoint(Tenant tenant, Project project, Endpoint endpoint);
@@ -37,6 +37,6 @@ public interface EndpointManagerInputPort {
     Mono<JsonNode> callProxyMetadata(Tenant tenant, Project project, String endpointId);
     Mono<JsonNode> callProxyInfer(Tenant tenant, Project project, String endpointId, JsonNode inputs);
 
-    /** Journaux de l'endpoint (journalisation distante, sinon les pods), sous le droit de lecture. */
+    /** Logs of the endpoint (remote logging, otherwise the pods), under the read permission. */
     Mono<graal.systems.system.PagedLogs> getLogs(Tenant tenant, Project project, String endpointId, String cursor);
 }

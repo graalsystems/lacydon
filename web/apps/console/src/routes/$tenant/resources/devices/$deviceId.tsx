@@ -6,7 +6,7 @@ import { DeviceDetailPage } from '@/features/admin/devices/device-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Détail d'un appareil. L'onglet actif vit dans l'URL (`?tab=`). */
+/** Detail of a device. The active tab lives in the URL (`?tab=`). */
 export const Route = createFileRoute('/$tenant/resources/devices/$deviceId')({
   validateSearch: (search: Record<string, unknown>): { tab: DeviceTab } => ({
     tab: DEVICE_TABS.parse(search['tab']),

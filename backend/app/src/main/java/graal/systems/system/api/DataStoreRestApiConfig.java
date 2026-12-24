@@ -16,9 +16,10 @@ import org.springframework.web.reactive.function.server.RouterFunctions;
 import org.springframework.web.reactive.function.server.ServerResponse;
 
 /**
- * Le routeur des magasins gérés non SQL (ADR 0120, lot 2). Balayé avec le paquet {@code graal.systems.system.api} par
- * {@link RestApiConfig}, donc sous le même drapeau ({@code graal.system.rest-api.enabled}). Sans prédicat d'{@code Accept}
- * ni de {@code Content-Type}, comme les connexions : la console envoie {@code application/json}.
+ * The router of non-SQL managed data stores (ADR 0120, lot 2). Scanned with the
+ * {@code graal.systems.system.api} package by {@link RestApiConfig}, hence under the same flag (
+ * {@code graal.system.rest-api.enabled}). No {@code Accept} or {@code Content-Type} predicate, like connections:
+ * the console sends {@code application/json}.
  */
 @Configuration
 public class DataStoreRestApiConfig {

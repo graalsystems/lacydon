@@ -24,7 +24,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** ADR 0097 : ce que le domaine et l'ordonnanceur partagent pour une construction d'image du locataire. */
+/** ADR 0097: what the domain and the scheduler share for building a tenant image. */
 class RuntimeBuildsTest {
 
     private static Dependency d(String name, String version) {
@@ -40,27 +40,27 @@ class RuntimeBuildsTest {
     }
 
     @Test
-    @DisplayName("Exigences : nom==version, dans l'ordre déclaré, extras admis")
+    @DisplayName("Requirements: name==version, in the declared order, extras admitted")
     void requirements() {
         assertThat(RuntimeBuilds.requirements(List.of(d("pandas", "2.2.3"), d("apache-beam[gcp]", "2.60.0"), d(" tabulate ", " 0.9.0 "))))
                 .containsExactly("pandas==2.2.3", "apache-beam[gcp]==2.60.0", "tabulate==0.9.0");
     }
 
-    @ParameterizedTest(name = "nom refusé : {0}")
+    @ParameterizedTest(name = "name refused: {0}")
     @ValueSource(strings = {"", "-r", "--index-url", "pandas>=2", "pandas==2", "git+https://x/y", "pandas;os_name=='nt'",
             "../etc", "pandas --extra-index-url http://evil", "a b"})
     void namesThatAreNotPackageNamesAreRefused(String name) {
         assertInvalid(() -> RuntimeBuilds.validate(List.of(d(name, "1.0.0"))));
     }
 
-    @ParameterizedTest(name = "version refusée : {0}")
+    @ParameterizedTest(name = "version refused: {0}")
     @ValueSource(strings = {"", ">=2", "~=2.0", "*", "2.0; python_version<'3'", "2.0 --pre", "latest", "2.0\n--index-url x"})
     void versionsThatAreNotExactAreRefused(String version) {
         assertInvalid(() -> RuntimeBuilds.validate(List.of(d("pandas", version))));
     }
 
     @Test
-    @DisplayName("Aucune dépendance, trop de dépendances, un doublon (casse et séparateurs normalisés) : refusés")
+    @DisplayName("No dependency, too many dependencies, a duplicate (case and separators normalized): refused")
     void boundsAndDuplicates() {
         assertInvalid(() -> RuntimeBuilds.validate(List.of()));
         assertInvalid(() -> RuntimeBuilds.validate(null));
@@ -73,7 +73,7 @@ class RuntimeBuildsTest {
     }
 
     @Test
-    @DisplayName("Le dépôt du locataire : métadonnée de l'administrateur, sans barre finale ; grammaire OCI vérifiée")
+    @DisplayName("The tenant's repository: administrator metadata, without a trailing slash; OCI grammar verified")
     void repositoryOfTheTenant() {
         Tenant tenant = new Tenant();
         tenant.setMetadata(new Metadata());
@@ -90,7 +90,7 @@ class RuntimeBuildsTest {
     }
 
     @Test
-    @DisplayName("L'image construite : le dépôt cible épinglé par un digest sha256 bien formé, sinon rien")
+    @DisplayName("The built image: the target repository pinned by a well-formed sha256 digest, otherwise nothing")
     void builtImage() {
         Map<String, Object> spec = RuntimeBuilds.spec("rt", "v", "python", "b", "registry.example.com/graal-builds/acme/runtime-rt", List.of("a==1"));
         String digest = "sha256:" + "0123456789abcdef".repeat(4);

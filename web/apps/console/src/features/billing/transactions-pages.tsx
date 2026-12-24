@@ -47,11 +47,11 @@ import { BillingFrame } from './payment-method-banner';
 import { usePlatformAdmin } from '@/auth/use-platform-admin';
 
 /**
- * Transactions du locataire (lot L01) : chaque paiement d'une facture. Lecture : `/tenant/admin`.
- * Avec le fournisseur `manual`, une transaction reste `pending` jusqu'à ce que l'administrateur de
- * la PLATEFORME constate l'encaissement (virement reçu, prélèvement présenté) et la solde à la main
- * (`PATCH /transactions/{id}`, `replace /status`). Une transaction Stripe se solde par son webhook :
- * la console ne propose pas de la solder.
+ * The tenant's transactions (lot L01): each payment of an invoice. Read: `/tenant/admin`.
+ * With the `manual` provider, a transaction stays `pending` until the PLATFORM
+ * administrator observes the collection (transfer received, direct debit presented) and settles it by hand
+ * (`PATCH /transactions/{id}`, `replace /status`). A Stripe transaction is settled by its webhook:
+ * the console does not offer to settle it.
  */
 function Amount({ value }: { value: ContractTransaction['total'] }) {
   const { i18n } = useTranslation();
@@ -76,9 +76,9 @@ function InvoiceLink({ tenantId, invoiceId }: { tenantId: string; invoiceId: str
 }
 
 /**
- * « Fichier de prélèvement SEPA » : administrateur de la PLATEFORME (ADR 0038). Les prélèvements dus de TOUS
- * les locataires, en un `pain.008.001.08` à déposer à la banque de l'opérateur ; chaque transaction passe
- * « engagée » (présentée) et se solde ensuite à la main, relevé lu. 204 : rien à prélever.
+ * "SEPA direct debit file": PLATFORM administrator (ADR 0038). The direct debits due from ALL
+ * tenants, in one `pain.008.001.08` to upload to the operator's bank; each transaction becomes
+ * "committed" (presented) and is then settled by hand, once the statement is read. 204: nothing to collect.
  */
 function SepaFileButton({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
@@ -261,9 +261,9 @@ const providerKey = (value: string) => PROVIDERS.find((provider) => provider ===
 type Outcome = 'succeeded' | 'failed';
 
 /**
- * « Marquer reçu » / « Marquer échoué » : administrateur de la PLATEFORME seulement, sur une
- * transaction encore ouverte et non gérée par Stripe. Le geste se confirme : `succeeded` marque la
- * facture PAYÉE et envoie la facture par courriel, il ne se défait pas.
+ * "Mark received" / "Mark failed": PLATFORM administrator only, on a
+ * transaction still open and not managed by Stripe. The action is confirmed: `succeeded` marks the
+ * invoice PAID and sends the invoice by email, it cannot be undone.
  */
 function SettleActions({ tenantId, transaction }: { tenantId: string; transaction: ContractTransaction }) {
   const { t } = useTranslation();

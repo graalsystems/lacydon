@@ -1,0 +1,6 @@
+# Operations of merged.yaml that NO graal-api router serves with the default flags:
+# they answer 501 feature_disabled through the contract fallback (ContractFallbackRouting), never 404.
+# Pinned by OpenApiContractCoverageTest (app module). This list CAN ONLY SHRINK:
+#   - an operation that loses its router makes the test fail;
+#   - an operation that gains a router must be removed from here (CONTRACT_COVERAGE_UPDATE=true).
+# One line = one operation, as the contract writes it: METHOD path operationId.

@@ -14,43 +14,43 @@ import org.apache.commons.lang3.StringUtils;
 import java.time.Duration;
 
 /**
- * Le catalogue Iceberg REST de la plateforme, Apache Polaris (ADR 0087, qui amende l'ADR 0084), vu de
+ * The platform's Iceberg REST catalog, Apache Polaris (ADR 0087, which amends ADR 0084), as seen by
  * graal-api ({@code graal.iceberg.polaris.*}, {@code graal.iceberg.catalog}).
  *
- * @param mode            le drapeau de bascule (ADR 0084 §5) : {@link Mode#JDBC} (défaut) ou {@link Mode#REST}
- * @param url             Polaris, nom de Service qualifié, port de l'API (vide = absent : rien n'est projeté)
- * @param catalog         le catalogue UNIQUE de l'installation (le « warehouse » des clients Iceberg)
- * @param realm           le realm Polaris amorcé par l'outil d'administration ({@code POLARIS})
- * @param shadowRegister  étape 2 : chaque table du catalogue JDBC est enregistrée dans Polaris
- * @param reconcileEvery  période de la réconciliation (réplique leader)
- * @param storage         le profil de stockage déclaré à la création du catalogue
- * @param facadeFrozen    étape 4.1 : la façade JDBC refuse les écritures (503 nommé)
+ * @param mode            the switchover flag (ADR 0084 §5): {@link Mode#JDBC} (default) or {@link Mode#REST}
+ * @param url             Polaris, qualified Service name, API port (empty = absent: nothing is projected)
+ * @param catalog         the SINGLE catalog of the installation (the "warehouse" of Iceberg clients)
+ * @param realm           the Polaris realm bootstrapped by the administration tool ({@code POLARIS})
+ * @param shadowRegister  step 2: every table of the JDBC catalog is registered in Polaris
+ * @param reconcileEvery  reconciliation period (leader replica)
+ * @param storage         the storage profile declared at catalog creation
+ * @param facadeFrozen    step 4.1: the JDBC facade refuses writes (explicit 503)
  */
 public record PolarisSettings(Mode mode, String url, String catalog, String realm, boolean shadowRegister, Duration reconcileEvery,
                               Storage storage, boolean facadeFrozen, boolean reverse) {
 
-    /** Le drapeau {@code graal.iceberg.catalog}. */
+    /** The {@code graal.iceberg.catalog} flag. */
     public enum Mode {
         JDBC, REST;
 
-        /** {@code jdbc} ou {@code rest} ; toute autre valeur fait refuser le démarrage (pas de repli muet). */
+        /** {@code jdbc} or {@code rest}; any other value makes startup be refused (no silent fallback). */
         public static Mode parse(String value) {
             String v = StringUtils.trimToEmpty(value).toLowerCase(java.util.Locale.ROOT);
             return switch (v) {
                 case "", "jdbc" -> JDBC;
                 case "rest" -> REST;
-                default -> throw new IllegalStateException("graal.iceberg.catalog vaut « " + value
-                        + " » : attendu jdbc ou rest (ADR 0084 §5)");
+                default -> throw new IllegalStateException("graal.iceberg.catalog is '" + value
+                        + "': expected jdbc or rest (ADR 0084 §5)");
             };
         }
     }
 
     /**
-     * Le profil S3 du catalogue (ADR 0087) : identifiants VENDUS par AssumeRole (STS du RGW), bornés à la
-     * table par Polaris. {@code endpoint} est celui que Polaris VEND aux clients (runs, Trino),
-     * {@code endpointInternal} celui que Polaris joint lui-même (vide = le même). Les clés sont celles du
-     * compte RGW avec lequel Polaris fait AssumeRole ; graal-api s'en sert pour LIRE des métadonnées
-     * (catalogue de graal, réconciliation inverse), jamais pour écrire.
+     * The catalog's S3 profile (ADR 0087): credentials VENDED by AssumeRole (RGW's STS), bounded to the
+     * table by Polaris. {@code endpoint} is the one Polaris VENDS to clients (runs, Trino),
+     * {@code endpointInternal} the one Polaris itself reaches (empty = the same). The keys are those of the
+     * RGW account with which Polaris does AssumeRole; graal-api uses them to READ metadata
+     * (graal's catalog, reverse reconciliation), never to write.
      */
     public record Storage(String bucket, String keyPrefix, String endpoint, String endpointInternal, String region,
                           String stsRoleArn, String stsEndpoint, String accessKey, String secretKey) {
@@ -59,17 +59,17 @@ public record PolarisSettings(Mode mode, String url, String catalog, String real
             return StringUtils.isNoneBlank(this.accessKey, this.secretKey);
         }
 
-        /** L'adresse du RGW vue de Polaris. */
+        /** The RGW address as seen from Polaris. */
         public String internalEndpoint() {
             return StringUtils.defaultIfBlank(this.endpointInternal, this.endpoint);
         }
 
-        /** Jamais les clés dans un journal ni une exception. */
+        /** Never the keys in a log or an exception. */
         @Override
         public String toString() {
             return "Storage[bucket=" + this.bucket + ", keyPrefix=" + this.keyPrefix + ", endpoint=" + this.endpoint
                     + ", endpointInternal=" + internalEndpoint() + ", role=" + this.stsRoleArn
-                    + ", keys=" + (credentialsPresent() ? "***" : "absentes") + "]";
+                    + ", keys=" + (credentialsPresent() ? "***" : "absent") + "]";
         }
     }
 
@@ -81,12 +81,12 @@ public record PolarisSettings(Mode mode, String url, String catalog, String real
         return this.mode == Mode.REST;
     }
 
-    /** {@code http://…:8181} sans barre finale. */
+    /** {@code http://…:8181} without a trailing slash. */
     public String base() {
         return StringUtils.removeEnd(StringUtils.trimToEmpty(this.url), "/");
     }
 
-    /** L'URI du catalogue REST d'Iceberg servi par Polaris ({@code <base>/api/catalog}). */
+    /** The URI of the Iceberg REST catalog served by Polaris ({@code <base>/api/catalog}). */
     public String catalogUri() {
         return base() + "/api/catalog";
     }

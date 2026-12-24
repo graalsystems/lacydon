@@ -23,8 +23,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * ADR 0105, lot H12 : la table de montage hdfs:// d'un pont yarn, éprouvée par le banc de compatibilité (un wordcount
- * qui lit hdfs://nn/data sans namenode, client Hadoop 3.4.3) : forme validée, rendue vers le seau du pont seulement.
+ * ADR 0105, lot H12: the hdfs:// mount table of a yarn bridge, tested by the compatibility test bench (a wordcount
+ * that reads hdfs://nn/data without a namenode, Hadoop client 3.4.3): validated shape, rendered towards the bridge's
+ * bucket only.
  */
 class YarnHdfsMountsTest {
 
@@ -32,8 +33,8 @@ class YarnHdfsMountsTest {
         Bridge bridge = new Bridge();
         bridge.setType("yarn");
         Metadata m = new Metadata();
-        m.any().put("bucket", "donnees-hadoop");
-        m.any().put("s3_endpoint", "http://s3.interne:8333");
+        m.any().put("bucket", "data-hadoop");
+        m.any().put("s3_endpoint", "http://s3.internal:8333");
         if (mounts != null) {
             m.any().put(YarnHdfsMounts.KEY, mounts);
         }
@@ -42,32 +43,32 @@ class YarnHdfsMountsTest {
     }
 
     @Test
-    @DisplayName("montages rendus en ViewFileSystemOverloadScheme vers le seau du pont ; absents : rien de rendu")
+    @DisplayName("mounts rendered as ViewFileSystemOverloadScheme to the bridge bucket; absent: nothing rendered")
     void rendered() {
         YarnBridgeSettings settings = new YarnBridgeSettings("yarn.graal.local:8032", 10020, 3600, "img", 600);
         Map<String, String> files = YarnClientConfig.render(bridge(" nn/data=hdfs/data , NN-2.corp/warehouse/x= "), settings, null,
                 "tenant-a", Instant.now());
         assertThat(files.get("core-site.xml"))
                 .contains("<name>fs.hdfs.impl</name><value>org.apache.hadoop.fs.viewfs.ViewFileSystemOverloadScheme</value>")
-                .contains("<name>fs.viewfs.mounttable.nn.link./data</name><value>s3a://donnees-hadoop/hdfs/data</value>")
-                .contains("<name>fs.viewfs.mounttable.nn-2.corp.link./warehouse/x</name><value>s3a://donnees-hadoop</value>");
+                .contains("<name>fs.viewfs.mounttable.nn.link./data</name><value>s3a://data-hadoop/hdfs/data</value>")
+                .contains("<name>fs.viewfs.mounttable.nn-2.corp.link./warehouse/x</name><value>s3a://data-hadoop</value>");
         assertThat(YarnClientConfig.render(bridge(null), settings, null, "tenant-a", Instant.now()).get("core-site.xml"))
                 .doesNotContain("fs.hdfs.impl").doesNotContain("mounttable");
-        assertThat(YarnClientConfig.render(bridge("nn/data=../autre"), settings, null, "tenant-a", Instant.now()).get("core-site.xml"))
+        assertThat(YarnClientConfig.render(bridge("nn/data=../other"), settings, null, "tenant-a", Instant.now()).get("core-site.xml"))
                 .doesNotContain("mounttable");
     }
 
     @Test
-    @DisplayName("hors forme : refusé et nommé (port, chemin relatif, « .. », autre seau, doublon, plus de 16)")
+    @DisplayName("malformed: refused and named (port, relative path, '..', other bucket, duplicate, more than 16)")
     void refused() {
         assertThat(YarnHdfsMounts.parse("")).isEmpty();
         assertThat(YarnHdfsMounts.parse("nn/a=b")).containsExactly(new YarnHdfsMounts.Mount("nn", "/a", "b"));
         for (String bad : List.of("nn:8020/data=x", "nn=data", "/data=x", "nn/data", "nn/../etc=x", "nn/data=../x",
-                "nn/data=/x", "nn/data=s3a://autre/x", "nn/da ta=x", "nn/a=x,nn/a=y")) {
+                "nn/data=/x", "nn/data=s3a://other/x", "nn/da ta=x", "nn/a=x,nn/a=y")) {
             assertThatThrownBy(() -> YarnHdfsMounts.parse(bad)).as(bad).isInstanceOf(IllegalArgumentException.class)
                     .hasMessageStartingWith("hdfs_mounts");
         }
         String many = String.join(",", java.util.stream.IntStream.range(0, 17).mapToObj(i -> "nn/p" + i + "=x").toList());
-        assertThatThrownBy(() -> YarnHdfsMounts.parse(many)).hasMessageContaining("16 au plus");
+        assertThatThrownBy(() -> YarnHdfsMounts.parse(many)).hasMessageContaining("16 at most");
     }
 }

@@ -27,7 +27,7 @@ import static graal.systems.ai.jdbc.R2dbcLlmRepositoryAdapterImpl.instant;
 import static graal.systems.ai.jdbc.R2dbcLlmRepositoryAdapterImpl.utc;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
-/** Les entrées journalisées des modèles servis ({@code db.changelog-ai-updates-0.3-drift.xml}). */
+/** The logged inputs of served models ({@code db.changelog-ai-updates-0.3-drift.xml}). */
 @Service
 public class R2dbcDriftRepositoryAdapterImpl implements DriftRepositoryAdapter {
 
@@ -39,7 +39,7 @@ public class R2dbcDriftRepositoryAdapterImpl implements DriftRepositoryAdapter {
         this.json = json;
     }
 
-    /** Lecture de rattachement seule dans {@code s_system.endpoint}. */
+    /** Membership read only in {@code s_system.endpoint}. */
     @Override
     public Mono<String> endpointProject(String tenantId, String endpointId) {
         return this.db.sql("select project_id from s_system.endpoint where tenant_id = :tenant_id and id = :id")

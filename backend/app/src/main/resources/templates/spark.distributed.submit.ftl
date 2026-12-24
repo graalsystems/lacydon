@@ -6,10 +6,11 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Spark DISTRIBUÉ (ADR 0047) : ce que spark.run.sh, hive.run.sh et sqoop.run.sh partagent quand le run a son
-     cluster standalone (`sparkDistributed`) — l'attente bornée du master, le secret de spark.authenticate AJOUTÉ au
-     fichier de propriétés 0600 du catalogue (jamais en ligne de commande), et les options du driver en mode client.
-     Des builtins bash seulement pour l'attente (ShellInjectionTemplatesTest exécute les scripts sans PATH). -->
+<#-- DISTRIBUTED Spark (ADR 0047): what spark.run.sh, hive.run.sh and sqoop.run.sh share when the run has its
+     standalone cluster (`sparkDistributed`) — the bounded wait for the master, the spark.authenticate
+     secret ADDED to the 0600 properties file of the catalog (never on the command line), and the
+     client-mode driver options. Only bash builtins for the wait (ShellInjectionTemplatesTest runs the
+     scripts without PATH). -->
 <#macro sparkWaitMaster sd>
 echo "Waiting for the Spark master on port ${sd.masterPort?c}..."
 for i in $(seq 1 120); do

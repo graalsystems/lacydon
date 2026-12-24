@@ -37,23 +37,23 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Le défi de l'ouverture d'un ticket sans compte : ALTCHA, preuve de travail auto-hébergée (SEC-8,
- * 2026-10-06). Remplace Google reCAPTCHA, qui faisait partir l'adresse et la réponse de chaque visiteur
- * vers un service tiers à chaque ticket — contraire à la souveraineté (P10) que le site promet.
+ * The challenge for opening a ticket without an account: ALTCHA, self-hosted proof of work (SEC-8,
+ * 2026-10-06). Replaces Google reCAPTCHA, which sent the address and response of each visitor
+ * to a third-party service at every ticket — contrary to the sovereignty (P10) that the site promises.
  *
- * <h2>Le protocole (ALTCHA v1, que le widget {@code altcha} 3.x lit tel quel)</h2>
+ * <h2>The protocol (ALTCHA v1, which the {@code altcha} 3.x widget reads as is)</h2>
  * <ol>
- *   <li>émission : {@code salt} = 12 octets aléatoires en hexadécimal + {@code ?expires=<epoch s>},
- *       {@code number} tiré dans {@code [0, maxNumber]}, {@code challenge} = hex(SHA-256(salt + number)),
- *       {@code signature} = hex(HMAC-SHA-256(clé, challenge)). Rien n'est gardé côté serveur ;</li>
- *   <li>le navigateur cherche {@code number} et renvoie base64(JSON {@code algorithm, challenge,
- *       number, salt, signature}) ;</li>
- *   <li>vérification : algorithme, signature (comparaison à temps constant), échéance lue dans
- *       {@code salt} — elle est couverte par la signature, puisque {@code challenge} dépend du sel —,
- *       solution, puis consommation UNIQUE du défi en base (toutes répliques).</li>
+ *   <li>issue: {@code salt} = 12 random bytes in hexadecimal + {@code ?expires=<epoch s>},
+ *       {@code number} drawn in {@code [0, maxNumber]}, {@code challenge} = hex(SHA-256(salt + number)),
+ *       {@code signature} = hex(HMAC-SHA-256(key, challenge)). Nothing is kept on the server side;</li>
+ *   <li>the browser searches for {@code number} and sends back base64(JSON {@code algorithm, challenge,
+ *       number, salt, signature});</li>
+ *   <li>verification: algorithm, signature (constant-time comparison), expiry read from
+ *       {@code salt} — it is covered by the signature, since {@code challenge} depends on the salt —,
+ *       solution, then SINGLE consumption of the challenge in the database (all replicas).</li>
  * </ol>
- * <p>Toute charge refusée rend 400 {@code INVALID_CHALLENGE}, sans dire laquelle des conditions a
- * échoué (journalisée en WARN, jamais la charge elle-même).</p>
+ * <p>Any refused payload returns 400 {@code INVALID_CHALLENGE}, without saying which of the conditions
+ * failed (logged at WARN, never the payload itself).</p>
  */
 @Slf4j
 @Service
@@ -62,7 +62,7 @@ public class ChallengeManager implements ChallengeManagerInputPort {
     public static final String FEATURE = "altcha";
     static final String ALGORITHM = "SHA-256";
     static final int MIN_KEY_LENGTH = 32;
-    /** Une charge plus longue n'est pas une charge ALTCHA : refusée avant tout décodage. */
+    /** A longer payload is not an ALTCHA payload: refused before any decoding. */
     static final int MAX_PAYLOAD_LENGTH = 2048;
     private static final Pattern EXPIRES = Pattern.compile("[?&]expires=(\\d{1,12})(?:&|$)");
     private static final Pattern HEX64 = Pattern.compile("[0-9a-f]{64}");
@@ -79,12 +79,12 @@ public class ChallengeManager implements ChallengeManagerInputPort {
         this.instantFactory = instantFactory;
         String key = settings.getHmacKey();
         if (StringUtils.isNotBlank(key) && key.length() < MIN_KEY_LENGTH) {
-            throw new IllegalStateException("GRAAL_ALTCHA_HMAC_KEY est trop courte (" + key.length()
-                    + " caractères, " + MIN_KEY_LENGTH + " au moins) : graal-api refuse de démarrer."
-                    + " La générer : openssl rand -hex 32");
+            throw new IllegalStateException("GRAAL_ALTCHA_HMAC_KEY is too short (" + key.length()
+                    + " characters, at least " + MIN_KEY_LENGTH + "): graal-api refuses to start."
+                    + " Generate it: openssl rand -hex 32");
         }
         if (StringUtils.isBlank(key)) {
-            log.warn("GRAAL_ALTCHA_HMAC_KEY absente : le défi des tickets sans compte est coupé (501 {}).", FEATURE);
+            log.warn("GRAAL_ALTCHA_HMAC_KEY missing: the challenge for tickets without an account is disabled (501 {}).", FEATURE);
         }
     }
 
@@ -118,13 +118,13 @@ public class ChallengeManager implements ChallengeManagerInputPort {
         try {
             payload = check(response, now);
         } catch (Refused refused) {
-            log.warn("Défi ALTCHA refusé ({}) pour {}", refused.getMessage(), clientIP);
+            log.warn("ALTCHA challenge refused ({}) for {}", refused.getMessage(), clientIP);
             return Mono.error(invalid());
         }
         return this.replay.claim(payload.challenge(), payload.expires(), now)
                 .flatMap(first -> {
                     if (!first) {
-                        log.warn("Défi ALTCHA déjà utilisé, rejoué par {}", clientIP);
+                        log.warn("ALTCHA challenge already used, replayed by {}", clientIP);
                         return Mono.<Boolean>error(invalid());
                     }
                     return Mono.just(true);
@@ -140,19 +140,19 @@ public class ChallengeManager implements ChallengeManagerInputPort {
         }
     }
 
-    /** Tout ce qui se vérifie sans état : forme, algorithme, signature, échéance, solution. */
+    /** Everything that is checked statelessly: shape, algorithm, signature, expiry, solution. */
     Payload check(String response, Instant now) throws Refused {
         if (StringUtils.isBlank(response) || response.length() > MAX_PAYLOAD_LENGTH) {
-            throw new Refused("charge absente ou trop longue");
+            throw new Refused("payload missing or too long");
         }
         JsonNode json;
         try {
             json = this.objectMapper.readTree(Base64.getDecoder().decode(response.trim()));
         } catch (RuntimeException e) {
-            throw new Refused("charge illisible");
+            throw new Refused("unreadable payload");
         }
         if (json == null || !json.isObject()) {
-            throw new Refused("charge illisible");
+            throw new Refused("unreadable payload");
         }
         String algorithm = text(json, "algorithm");
         String challenge = text(json, "challenge");
@@ -160,22 +160,22 @@ public class ChallengeManager implements ChallengeManagerInputPort {
         String signature = text(json, "signature");
         JsonNode number = json.get("number");
         if (!ALGORITHM.equals(algorithm)) {
-            throw new Refused("algorithme " + StringUtils.abbreviate(String.valueOf(algorithm), 16));
+            throw new Refused("algorithm " + StringUtils.abbreviate(String.valueOf(algorithm), 16));
         }
         if (challenge == null || !HEX64.matcher(challenge).matches() || salt == null || salt.length() > 128
                 || signature == null || number == null || !number.isIntegralNumber() || number.asLong() < 0) {
-            throw new Refused("champ manquant ou mal formé");
+            throw new Refused("missing or malformed field");
         }
         if (!MessageDigest.isEqual(hmac(challenge).getBytes(StandardCharsets.US_ASCII), signature.getBytes(StandardCharsets.US_ASCII))) {
             throw new Refused("signature");
         }
         Matcher expires = EXPIRES.matcher(salt);
         if (!expires.find()) {
-            throw new Refused("défi sans échéance");
+            throw new Refused("challenge without an expiry");
         }
         Instant expiresAt = Instant.ofEpochSecond(Long.parseLong(expires.group(1)));
         if (!now.isBefore(expiresAt)) {
-            throw new Refused("défi expiré");
+            throw new Refused("challenge expired");
         }
         if (!MessageDigest.isEqual(sha256(salt + number.asLong()).getBytes(StandardCharsets.US_ASCII), challenge.getBytes(StandardCharsets.US_ASCII))) {
             throw new Refused("solution");

@@ -23,7 +23,7 @@ import { DeleteAction } from '../delete-action';
 import { isScimGroup } from '../scim/scim-api';
 import { ScimBadge } from '../scim/scim-badge';
 
-/** Nouveau groupe (porting README #6) : `POST /groups`, nom et description. */
+/** New group (porting README #6): `POST /groups`, name and description. */
 export function GroupCreatePage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -55,12 +55,12 @@ export function GroupCreatePage({ tenantId }: { tenantId: string }) {
 }
 
 /**
- * Groupe — détail (porting README #7). Résumé et droits du groupe (affectations, révocables).
+ * Group — detail (porting README #7). Summary and permissions of the group (assignments, revocable).
  *
- * Pas d'onglet Membres : le contrat n'a AUCUNE opération d'appartenance (ni lecture, ni ajout, ni
- * retrait), et le RBAC du backend n'évalue pas les groupes (revue FI-16, chantier C15). L'écran le
- * dit en une ligne. Pas d'onglet Définition non plus : `PATCH /groups/{id}` existe au backend mais
- * pas au contrat (addition à inscrire, C7).
+ * No Members tab: the contract has NO membership operation (neither read, nor add, nor
+ * remove), and the backend RBAC does not evaluate groups (FI-16 review, workstream C15). The screen
+ * says so in one line. No Definition tab either: `PATCH /groups/{id}` exists in the backend but
+ * not in the contract (addition to register, C7).
  */
 export function GroupDetailPage({
   tenantId,
@@ -76,8 +76,8 @@ export function GroupDetailPage({
   const { t } = useTranslation();
   const group = useQuery(groupQuery(tenantId, groupId));
   const name = group.data?.name ?? groupId;
-  // ADR 0121 : un groupe SCIM est en lecture seule hors de l'annuaire (409 `GROUP_MANAGED_BY_SCIM`) ; il
-  // reçoit des rôles comme tout groupe, l'onglet Droits reste donc ouvert.
+  // ADR 0121: a SCIM group is read-only outside the directory (409 `GROUP_MANAGED_BY_SCIM`); it
+  // receives roles like any group, so the Permissions tab stays open.
   const scim = isScimGroup(group.data);
 
   const tabs: DetailTab[] = [

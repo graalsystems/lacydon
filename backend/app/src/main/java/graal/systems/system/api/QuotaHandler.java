@@ -50,15 +50,15 @@ public class QuotaHandler {
                                 ));
     }
 
-    /** D6 : {@code GET /tenants/{tenantId}/quotas} — les quotas effectifs d'un locataire (plateforme seule). */
+    /** D6: {@code GET /tenants/{tenantId}/quotas} — the effective quotas of a tenant (platform only). */
     public Mono<ServerResponse> findTenantQuotas(ServerRequest request) {
         return this.quotaManagerInputPort.findQuotasOfTenant(request.pathVariable("tenant_id"))
                 .flatMap(quotas -> ServerResponse.ok().contentType(DATA_QUOTA).bodyValue(quotas));
     }
 
     /**
-     * D6 : {@code PUT /tenants/{tenantId}/quotas/{key}}, corps {@code {"limit": n}} — la limite de portée {@code tenant}.
-     * Le corps est passé NON LU : le gestionnaire ne le lit qu'après le contrôle de droit.
+     * D6: {@code PUT /tenants/{tenantId}/quotas/{key}}, body {@code {"limit": n}} — the {@code tenant} scope
+     * limit. The body is passed UNREAD: the manager only reads it after the permission check.
      */
     @SuppressWarnings("unchecked")
     public Mono<ServerResponse> setTenantQuota(ServerRequest request) {
@@ -70,7 +70,7 @@ public class QuotaHandler {
                 .flatMap(quota -> ServerResponse.ok().contentType(DATA_QUOTA).bodyValue(quota));
     }
 
-    /** D6 : {@code DELETE /tenants/{tenantId}/quotas/{key}} — retour au défaut ; 204, ou 404 si rien n'était posé. */
+    /** D6: {@code DELETE /tenants/{tenantId}/quotas/{key}} — back to the default; 204, or 404 if nothing was set. */
     public Mono<ServerResponse> deleteTenantQuota(ServerRequest request) {
         return this.quotaManagerInputPort.deleteTenantQuota(request.pathVariable("tenant_id"), request.pathVariable("key"))
                 .then(ServerResponse.noContent().build());

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Smoke tfserving — PSA restricted simulé (--cap-drop=ALL, no-new-privileges, SANS --user),
-# racine en lecture seule (--read-only + tmpfs sur /tmp, /workspace et HOME, comme les
-# emptyDir du pod), puis :
-#   1. modèle de test amont `saved_model_half_plus_two_cpu` (y = x/2 + 2), récupéré sur
-#      le dépôt tensorflow/serving au commit du tag 2.20.0 et vérifié en sha256, monté en
-#      lecture seule sous /models/half_plus_two (rôle de l'init fetch-model) ;
-#   2. commande par défaut avec MODEL_NAME=half_plus_two : modèle AVAILABLE, prédiction
-#      REST [1, 2, 5] -> [2.5, 3.0, 4.5] ;
-#   3. écoute : REST sur 8080 (0.0.0.0, faute d'option d'adresse), aucun gRPC TCP.
-# Usage : runtime-images/tfserving/smoke.sh [image]   (défaut graal-rt-test/tfserving:2.20.0)
+# tfserving smoke — simulated PSA restricted (--cap-drop=ALL, no-new-privileges, WITHOUT --user),
+# read-only root (--read-only + tmpfs on /tmp, /workspace and HOME, like the
+# pod’s emptyDir volumes), then:
+#   1. upstream test model `saved_model_half_plus_two_cpu` (y = x/2 + 2), fetched from
+#      the tensorflow/serving repository at the commit of tag 2.20.0 and verified by sha256, mounted
+#      read-only under /models/half_plus_two (role of the fetch-model init);
+#   2. default command with MODEL_NAME=half_plus_two: model AVAILABLE, REST
+#      prediction [1, 2, 5] -> [2.5, 3.0, 4.5];
+#   3. listening: REST on 8080 (0.0.0.0, for lack of an address option), no TCP gRPC.
+# Usage: runtime-images/tfserving/smoke.sh [image]   (default graal-rt-test/tfserving:2.20.0)
 set -euo pipefail
 
 IMG="${1:-graal-rt-test/tfserving:2.20.0}"
@@ -28,7 +28,7 @@ MODEL_FILES=(
   "1cded4ed5eab13961b20ac906f3a72583d5d9fd3996023310c3463583b3b1a62 variables/variables.index"
 )
 
-fail() { echo "ÉCHEC: $*" >&2; docker logs --tail 40 "$NAME" >&2 2>/dev/null || true; exit 1; }
+fail() { echo "FAILED: $*" >&2; docker logs --tail 40 "$NAME" >&2 2>/dev/null || true; exit 1; }
 cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$W"; }
 trap cleanup EXIT
 x() { docker exec "$NAME" "$@"; }
@@ -50,27 +50,27 @@ listeners() {
     done
 }
 
-echo "== modèle de test (sha256 vérifiés)"
+echo "== test model (sha256 verified)"
 M="$W/half_plus_two/00000123"
 for entry in "${MODEL_FILES[@]}"; do
   sum=${entry%% *}; f=${entry#* }
   mkdir -p "$M/$(dirname "$f")"
   curl -fsSL -o "$M/$f" "$SRC/$f"
-  echo "$sum  $M/$f" | sha256sum -c --quiet - || fail "sha256 de $f"
+  echo "$sum  $M/$f" | sha256sum -c --quiet - || fail "sha256 of $f"
 done
 chmod -R a+rX "$W"
-echo "3 fichiers vérifiés"
+echo "3 files verified"
 
-echo "== identité par défaut (sans --user)"
+echo "== default identity (without --user)"
 uid=$(docker run --rm "${PSA[@]}" "$IMG" id -u)
-[ "$uid" = 10001 ] || fail "id -u = $uid, attendu 10001"
+[ "$uid" = 10001 ] || fail "id -u = $uid, expected 10001"
 docker run --rm "${PSA[@]}" "$IMG" sh -c 'id; curl --version | head -1; test -x /usr/bin/tini && echo "tini: /usr/bin/tini"'
 
-echo "== démarrage, commande par défaut (racine en lecture seule)"
+echo "== startup, default command (read-only root)"
 docker run -d --name "$NAME" "${PSA[@]}" "${RO[@]}" \
   -e MODEL_NAME=half_plus_two -v "$W/half_plus_two:/models/half_plus_two:ro" "$IMG" >/dev/null
 pid1=$(x cat /proc/1/comm)
-[ "$pid1" = tini ] || fail "PID 1 = $pid1, attendu tini"
+[ "$pid1" = tini ] || fail "PID 1 = $pid1, expected tini"
 echo "PID 1 = $pid1"
 
 for _ in $(seq 1 60); do
@@ -79,17 +79,17 @@ for _ in $(seq 1 60); do
   fi
   sleep 2
 done
-[ "${ready:-0}" = 1 ] || fail "modèle non disponible après 120 s"
+[ "${ready:-0}" = 1 ] || fail "model not available after 120 s"
 
-echo "== prédiction REST"
+echo "== REST prediction"
 resp=$(x curl -fsS -d '{"instances":[1.0,2.0,5.0]}' http://127.0.0.1:8080/v1/models/half_plus_two:predict)
 echo "$resp"
-tr -d ' \n' <<<"$resp" | grep -q '"predictions":\[2.5,3.0,4.5\]' || fail "prédictions inattendues"
+tr -d ' \n' <<<"$resp" | grep -q '"predictions":\[2.5,3.0,4.5\]' || fail "unexpected predictions"
 
-echo "== écoute"
+echo "== listening"
 L=$(listeners); echo "$L"
-grep -Eqx '(0\.0\.0\.0|\[::\]):8080' <<<"$L" || fail "REST 8080 absent"
-if grep -q ':8500$' <<<"$L"; then fail "gRPC TCP 8500 ouvert"; fi
-x test -S /tmp/tfserving-grpc.sock || fail "socket gRPC absente"
+grep -Eqx '(0\.0\.0\.0|\[::\]):8080' <<<"$L" || fail "REST 8080 missing"
+if grep -q ':8500$' <<<"$L"; then fail "gRPC TCP 8500 open"; fi
+x test -S /tmp/tfserving-grpc.sock || fail "gRPC socket missing"
 
-echo "OK tfserving : uid 10001, tini PID 1, racine RO, prédiction [2.5, 3.0, 4.5], REST 8080 (0.0.0.0, sans option d'adresse), gRPC en socket UNIX"
+echo "OK tfserving: uid 10001, tini PID 1, RO root, prediction [2.5, 3.0, 4.5], REST 8080 (0.0.0.0, no address option), gRPC on a UNIX socket"

@@ -29,9 +29,9 @@ public interface BucketStorageAdapter {
     Mono<Blob> downloadFile(Tenant tenant, Bucket bucket, String id);
 
     /**
-     * Le téléchargement d'une plage d'octets ({@code range} nul : l'objet entier). Par défaut la plage est
-     * IGNORÉE et l'objet part entier, sans {@code Accept-Ranges} (RFC 9110 le permet) : seul un adaptateur
-     * qui sait borner la lecture au stockage la sert (S3, 2026-10-30).
+     * Downloading a byte range ({@code range} null: the whole object). By default the range is
+     * IGNORED and the object is sent whole, without {@code Accept-Ranges} (RFC 9110 allows it): only an adapter
+     * that knows how to bound the read at the storage serves it (S3, 2026-10-30).
      */
     default Mono<graal.systems.core.BlobDownload> downloadFile(Tenant tenant, Bucket bucket, String id, graal.systems.core.ByteRange range) {
         return downloadFile(tenant, bucket, id).map(blob -> new graal.systems.core.BlobDownload.Whole(blob, false));
@@ -44,9 +44,9 @@ public interface BucketStorageAdapter {
     Mono<Void> deleteFiles(Tenant tenant, Bucket bucket, List<String> paths);
 
     /**
-     * Les objets sous {@code prefix} (récursivement, sans délimiteur), au plus {@code limit}, clés
-     * RELATIVES au bucket (2026-10-10 : le capteur des déclencheurs sur arrivée de fichier). Une seule
-     * page, aucune lecture d'en-tête par objet.
+     * The objects under {@code prefix} (recursively, without delimiter), at most {@code limit}, keys
+     * RELATIVE to the bucket (2026-10-10: the sensor of file arrival triggers). A single
+     * page, no per-object header read.
      */
     default Flux<graal.systems.system.StoredObject> listObjects(Tenant tenant, Bucket bucket, String prefix, int limit) {
         return Flux.error(new graal.systems.core.FeatureDisabledException("bucket-listing/" + (bucket.getUri() == null ? "?" : bucket.getUri().getClass().getSimpleName())));

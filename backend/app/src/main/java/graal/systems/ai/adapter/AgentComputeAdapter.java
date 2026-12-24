@@ -17,19 +17,19 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * Ce que les garde-fous de calcul d'une politique d'agent lisent chez {@code system} (runs) et {@code billing} (grille
- * des prix) : un pont d'{@code app}, le contexte {@code ai} ne dépend d'aucun autre.
+ * What the compute guardrails of an agent policy read from {@code system} (runs) and {@code billing} (price
+ * grid): an {@code app} bridge, the {@code ai} context depends on no other.
  */
 public interface AgentComputeAdapter {
 
     /**
-     * Les runs lancés par {@code principalId} (propriétaire du run) depuis {@code since}, plus récents en premier.
+     * The runs launched by {@code principalId} (owner of the run) since {@code since}, most recent first.
      *
-     * @param occupying  le run occupe-t-il encore des ressources (statut actif, dans son échéance) ?
-     * @param finished   le run est-il terminé ? (sinon il compte à son échéance)
-     * @param started    le démarrage effectif ; {@code null} s'il n'a jamais démarré
-     * @param updated    la dernière écriture du run : sa fin pour un run terminé
-     * @param instanceTypes les types d'instance de ses pods et leur nombre
+     * @param occupying  does the run still occupy resources (active status, within its deadline)?
+     * @param finished   is the run finished? (otherwise it counts at its deadline)
+     * @param started    the actual start; {@code null} if it never started
+     * @param updated    the last write of the run: its end for a finished run
+     * @param instanceTypes the instance types of its pods and their number
      */
     record RecentRun(String runId, Instant created, Instant started, Instant updated, boolean occupying, boolean finished,
                      Map<String, Integer> instanceTypes, Long timeoutSeconds) {
@@ -38,12 +38,12 @@ public interface AgentComputeAdapter {
     Flux<RecentRun> recentRuns(String tenantId, String principalId, Instant since);
 
     /**
-     * Sérialise les lancements du locataire jusqu'à la fin de la transaction courante : deux lancements simultanés ne
-     * prennent pas ensemble le dernier créneau ({@code lockRunLaunches}).
+     * Serializes the tenant's launches until the end of the current transaction: two simultaneous launches do
+     * not both take the last slot ({@code lockRunLaunches}).
      */
     Mono<Void> serializeLaunches(String tenantId);
 
-    /** Le prix d'UNE minute d'UNE instance de chaque type d'instance tarifé (grille {@code INSTANCE}), et la devise. */
+    /** The price of ONE minute of ONE instance of each priced instance type ({@code INSTANCE} grid), and the currency. */
     Mono<Prices> prices(String tenantId);
 
     record Prices(Map<String, BigDecimal> perInstanceMinute, String currency) {

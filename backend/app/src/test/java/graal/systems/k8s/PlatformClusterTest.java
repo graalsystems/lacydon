@@ -22,8 +22,9 @@ import java.util.Date;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 2026-10-26 : une cible est sur le cluster de graal-api si son kubeconfig porte l'autorité de certification du
- * ServiceAccount du pod. Sinon (autre cluster, ou aucune autorité) : les charges que graal-api joint y sont refusées.
+ * 2026-10-26: a target is on graal-api's cluster if its kubeconfig carries the certificate authority of the
+ * pod's ServiceAccount. Otherwise (another cluster, or no authority): the workloads graal-api reaches there
+ * are refused.
  */
 class PlatformClusterTest {
 
@@ -54,23 +55,23 @@ class PlatformClusterTest {
     }
 
     @Test
-    @DisplayName("même autorité : même cluster ; autre autorité, aucune, ou illisible : un autre cluster")
+    @DisplayName("same authority: same cluster; other authority, none, or unreadable: another cluster")
     void sameAuthorityMeansSameCluster() throws Exception {
         X509Certificate platform = authority("kubernetes-ca");
-        X509Certificate other = authority("autre-cluster-ca");
+        X509Certificate other = authority("other-cluster-ca");
         String platformPem = pem(platform);
 
         assertThat(PlatformCluster.sameAuthority(platformPem, kubeconfigData(pem(platform)))).isTrue();
-        assertThat(PlatformCluster.sameAuthority(platformPem, kubeconfigData(pem(other, platform)))).as("faisceau qui la contient").isTrue();
+        assertThat(PlatformCluster.sameAuthority(platformPem, kubeconfigData(pem(other, platform)))).as("bundle that contains it").isTrue();
         assertThat(PlatformCluster.sameAuthority(platformPem, kubeconfigData(pem(other)))).isFalse();
-        assertThat(PlatformCluster.sameAuthority(platformPem, null)).as("insecure-skip-tls-verify : rien à comparer").isFalse();
-        assertThat(PlatformCluster.sameAuthority(platformPem, "pas du base64 !")).isFalse();
+        assertThat(PlatformCluster.sameAuthority(platformPem, null)).as("insecure-skip-tls-verify: nothing to compare").isFalse();
+        assertThat(PlatformCluster.sameAuthority(platformPem, "not base64!")).isFalse();
         assertThat(PlatformCluster.sameAuthority("", kubeconfigData(pem(platform)))).isFalse();
     }
 
-    private static graal.systems.core.KubernetesTarget cible(String caPem) {
+    private static graal.systems.core.KubernetesTarget targetRef(String caPem) {
         String yaml = "apiVersion: v1\nkind: Config\nclusters:\n- name: c\n  cluster:\n    server: https://k8s.example.test:6443\n"
-                + "    certificate-authority-data: " + kubeconfigData(caPem) + "\nusers:\n- name: u\n  user:\n    token: jeton-de-test\n"
+                + "    certificate-authority-data: " + kubeconfigData(caPem) + "\nusers:\n- name: u\n  user:\n    token: test-token\n"
                 + "contexts:\n- name: c\n  context:\n    cluster: c\n    user: u\ncurrent-context: c\n";
         graal.systems.core.KubernetesTarget target = new graal.systems.core.KubernetesTarget();
         target.setMode("kubeconfig");
@@ -79,26 +80,26 @@ class PlatformClusterTest {
     }
 
     @Test
-    @DisplayName("la fabrique : ca.crt du ServiceAccount comparé au kubeconfig ; in-cluster et graal-api hors d'un pod : oui")
+    @DisplayName("the factory: the ServiceAccount's ca.crt compared with the kubeconfig; in-cluster and graal-api outside a pod: yes")
     void factoryComparesWithTheServiceAccountAuthority(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
         X509Certificate platform = authority("kubernetes-ca");
-        X509Certificate other = authority("autre-cluster-ca");
-        String avant = System.getProperty(DefaultKubernetesClientFactory.SERVICE_ACCOUNT_DIR_PROPERTY);
+        X509Certificate other = authority("other-cluster-ca");
+        String beforeValue = System.getProperty(DefaultKubernetesClientFactory.SERVICE_ACCOUNT_DIR_PROPERTY);
         try {
             System.setProperty(DefaultKubernetesClientFactory.SERVICE_ACCOUNT_DIR_PROPERTY, dir.toString());
-            assertThat(new DefaultKubernetesClientFactory().isPlatformCluster(cible(pem(other)))).as("hors d'un pod : comme avant").isTrue();
+            assertThat(new DefaultKubernetesClientFactory().isPlatformCluster(targetRef(pem(other)))).as("outside a pod: as before").isTrue();
             java.nio.file.Files.writeString(dir.resolve("ca.crt"), pem(platform));
             DefaultKubernetesClientFactory factory = new DefaultKubernetesClientFactory();
-            assertThat(factory.isPlatformCluster(cible(pem(platform)))).isTrue();
-            assertThat(factory.isPlatformCluster(cible(pem(other)))).isFalse();
+            assertThat(factory.isPlatformCluster(targetRef(pem(platform)))).isTrue();
+            assertThat(factory.isPlatformCluster(targetRef(pem(other)))).isFalse();
             graal.systems.core.KubernetesTarget inCluster = new graal.systems.core.KubernetesTarget();
             inCluster.setMode(DefaultKubernetesClientFactory.IN_CLUSTER);
             assertThat(factory.isPlatformCluster(inCluster)).isTrue();
         } finally {
-            if (avant == null) {
+            if (beforeValue == null) {
                 System.clearProperty(DefaultKubernetesClientFactory.SERVICE_ACCOUNT_DIR_PROPERTY);
             } else {
-                System.setProperty(DefaultKubernetesClientFactory.SERVICE_ACCOUNT_DIR_PROPERTY, avant);
+                System.setProperty(DefaultKubernetesClientFactory.SERVICE_ACCOUNT_DIR_PROPERTY, beforeValue);
             }
         }
     }

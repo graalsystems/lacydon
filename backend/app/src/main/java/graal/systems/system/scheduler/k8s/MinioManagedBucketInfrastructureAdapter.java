@@ -46,7 +46,7 @@ public class MinioManagedBucketInfrastructureAdapter implements ManagedBucketSto
 
     private final InfrastructureRepositoryAdapter infrastructureRepositoryAdapter;
 
-    /** Le défaut : une infrastructure sans {@code custom-blob-storage-type} (aiguillage : {@code ManagedBucketInfrastructureRouter}). */
+    /** Default: infrastructure without {@code custom-blob-storage-type} (see {@code ManagedBucketInfrastructureRouter}). */
     @Override
     public String storageType() {
         return ManagedBucketStorage.TYPE_MINIO;
@@ -65,7 +65,7 @@ public class MinioManagedBucketInfrastructureAdapter implements ManagedBucketSto
                     String bucketName = getBucketName(tenant, bucket);
                     String policy = bucketName + "-policy";
 
-                    // 400 INFRASTRUCTURE_CONFIGURATION_ERROR nommé, plus un NPE (prod, 2026-10-30).
+                    // Explicit 400 INFRASTRUCTURE_CONFIGURATION_ERROR, no longer an NPE (prod, 2026-10-30).
                     ManagedBucketStorage storage = ManagedBucketStorage.require(i);
                     String endpoint = storage.endpoint();
                     String adminAccessKey = storage.accessId();
@@ -122,15 +122,15 @@ public class MinioManagedBucketInfrastructureAdapter implements ManagedBucketSto
 //                        minioAdminClient.setBucketQuota(bucketName, uri.getMaxSize(), QuotaUnit.MB);
 
                     } catch (ErrorResponseException e) {
-                        // Un refus du stockage : 400 nommé par son code S3, jamais un 500 anonyme.
+                        // A refusal from storage: 400 explicit with its S3 code, never an anonymous 500.
                         log.error("Error when creating bucket " + bucketName, e);
                         throw StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException(e.errorResponse().code() + " on bucket " + bucketName);
                     } catch (IOException e) {
                         log.error("Error when creating bucket " + bucketName, e);
                         throw new ServiceUnavailableException("object storage of infrastructure " + i.getId());
                     } catch (Exception e) {
-                        // L'API d'administration MinIO absente (un RGW Ceph ne la sert pas), une réponse illisible :
-                        // nommé, sans le message du client (il peut citer l'URL d'administration).
+                        // The MinIO administration API absent (a Ceph RGW does not serve it), an unreadable response:
+                        // explicit, without the client's message (it may quote the administration URL).
                         log.error("Error when creating bucket " + bucketName, e);
                         throw StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException(e.getClass().getSimpleName() + " on bucket " + bucketName
                                 + " (managed buckets need the MinIO administration API on infrastructure " + i.getId()
@@ -160,9 +160,9 @@ public class MinioManagedBucketInfrastructureAdapter implements ManagedBucketSto
                     try {
                         storage = ManagedBucketStorage.require(i);
                     } catch (InternalException e) {
-                        // Une infrastructure qui n'a jamais pu porter ce bucket : rien à vider dans le stockage, et
-                        // refuser bloquerait la suppression de la ligne (prod, 2026-10-30 : buckets laissés par le 500).
-                        log.warn("Managed bucket {} : stockage non vidé, {}", bucketName, e.getMessage());
+                        // An infrastructure that could never have held this bucket: nothing to empty in storage, and
+                        // refusing would block deletion of the row (prod, 2026-10-30: buckets left behind by the 500).
+                        log.warn("Managed bucket {}: storage not emptied, {}", bucketName, e.getMessage());
                         return bucket;
                     }
                     String endpoint = storage.endpoint();

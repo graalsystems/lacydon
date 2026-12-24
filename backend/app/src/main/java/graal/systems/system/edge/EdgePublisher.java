@@ -27,16 +27,16 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * L'éditeur de la boîte d'envoi (ADR 0085) : prend les commandes en attente ({@link EdgeStore#claim},
- * {@code FOR UPDATE SKIP LOCKED} + bail : UNE publication même à deux répliques), les SIGNE par la clé de
- * la plateforme du moment, les publie sur {@code amq.topic} et les marque {@code sent}. Broker absent :
- * la commande reste en file et repart plus tard (reprise exponentielle, plafonnée à une minute).
+ * The publisher of the outbox (ADR 0085): takes the pending commands ({@link EdgeStore#claim},
+ * {@code FOR UPDATE SKIP LOCKED} + lease: ONE publication even with two replicas), SIGNS them with the
+ * platform's key of the moment, publishes them on {@code amq.topic} and marks them {@code sent}. Broker absent:
+ * the command stays queued and goes later (exponential retry, capped at one minute).
  *
- * <p>Le même tour clôt les commandes {@code run} restées sans acquittement au-delà de {@code not_after}
- * (+ marge) : le run passe {@code failed}, raison {@code RUN_EXPIRED}.</p>
+ * <p>The same round closes the {@code run} commands left without acknowledgement beyond {@code not_after}
+ * (+ margin): the run goes {@code failed}, reason {@code RUN_EXPIRED}.</p>
  *
- * <p>Réveil : immédiat dans la réplique qui vient de ranger une commande ({@link #wake()}), sinon toutes
- * les {@code graal.edge.publisher.interval} (2 s) dans chaque réplique.</p>
+ * <p>Wake-up: immediate in the replica that has just stored a command ({@link #wake()}), otherwise every
+ * {@code graal.edge.publisher.interval} (2 s) in each replica.</p>
  */
 @Slf4j
 public class EdgePublisher implements org.springframework.context.SmartLifecycle {
@@ -67,7 +67,7 @@ public class EdgePublisher implements org.springframework.context.SmartLifecycle
 
     private volatile boolean autoStartup = true;
 
-    /** {@code graal.edge.broker.auto-startup} : faux, l'éditeur ne tourne pas tout seul (tests, maintenance). */
+    /** {@code graal.edge.broker.auto-startup}: false, the publisher does not run by itself (tests, maintenance). */
     public void setAutoStartup(boolean autoStartup) {
         this.autoStartup = autoStartup;
     }
@@ -88,18 +88,18 @@ public class EdgePublisher implements org.springframework.context.SmartLifecycle
             return;
         }
         if (!this.keys.active()) {
-            log.error("Edge : éditeur des commandes NON démarré — {}", this.keys.refusal().orElse("?"));
+            log.error("Edge: command publisher NOT started — {}", this.keys.refusal().orElse("?"));
             return;
         }
         this.loop = Flux.merge(Flux.interval(this.settings.publishInterval()).map(t -> Boolean.TRUE), this.wakes.asFlux())
                 .onBackpressureDrop()
                 .concatMap(t -> tick().onErrorResume(e -> {
-                    log.warn("Edge : tour de l'éditeur en échec ({})", e.toString());
+                    log.warn("Edge: publisher round failed ({})", e.toString());
                     return Mono.empty();
                 }), 1)
                 .subscribeOn(Schedulers.boundedElastic())
                 .subscribe();
-        log.info("Edge : éditeur des commandes démarré (relève toutes les {})", this.settings.publishInterval());
+        log.info("Edge: command publisher started (polls every {})", this.settings.publishInterval());
     }
 
     @Override
@@ -110,7 +110,7 @@ public class EdgePublisher implements org.springframework.context.SmartLifecycle
         }
     }
 
-    /** Une commande vient d'être rangée par cette réplique : on n'attend pas la relève. */
+    /** A command has just been stored by this replica: we do not wait for the next round. */
     public void wake() {
         this.wakes.tryEmitNext(Boolean.TRUE);
     }
@@ -124,7 +124,7 @@ public class EdgePublisher implements org.springframework.context.SmartLifecycle
             purge = this.store.purge(before, before, before, now)
                     .doOnNext(n -> {
                         if (n > 0) {
-                            log.debug("Edge : ménage, {} lignes", n);
+                            log.debug("Edge: cleanup, {} rows", n);
                         }
                     })
                     .then();
@@ -132,7 +132,7 @@ public class EdgePublisher implements org.springframework.context.SmartLifecycle
         return expireOnce().then(publishOnce()).then(purge);
     }
 
-    /** Publie un lot ; rend le nombre de commandes publiées. */
+    /** Publishes a batch; returns the number of commands published. */
     public Mono<Integer> publishOnce() {
         if (!this.keys.active()) {
             return Mono.just(0);
@@ -157,13 +157,13 @@ public class EdgePublisher implements org.springframework.context.SmartLifecycle
                             .subscribeOn(Schedulers.boundedElastic())
                             .flatMap(ok -> {
                                 if (this.brokerDownLogged.compareAndSet(true, false)) {
-                                    log.info("Edge : broker de nouveau joignable, publication reprise");
+                                    log.info("Edge: broker reachable again, publishing resumed");
                                 }
                                 return this.store.markSent(message.id(), this.clock.now()).thenReturn(1);
                             })
                             .onErrorResume(e -> {
                                 if (this.brokerDownLogged.compareAndSet(false, true)) {
-                                    log.warn("Edge : publication impossible ({}) — les commandes restent en file et repartiront", e.toString());
+                                    log.warn("Edge: publication impossible ({}) — the commands stay queued and will be sent again", e.toString());
                                 }
                                 Instant later = this.clock.now();
                                 long seconds = Math.min(MAX_BACKOFF.toSeconds(), 1L << Math.min(6, Math.max(0, message.attempts())));
@@ -173,7 +173,7 @@ public class EdgePublisher implements org.springframework.context.SmartLifecycle
                 .switchIfEmpty(Mono.defer(() -> this.store.abandon(message.id(), "DEVICE_NOT_FOUND", this.clock.now()).thenReturn(0)));
     }
 
-    /** Les octets du message ; un {@code desired} est (re)construit à la publication : toujours l'état COURANT. */
+    /** The bytes of the message; a {@code desired} is (re)built at publication: always the CURRENT state. */
     Mono<byte[]> payload(EdgeStore.Outgoing message) {
         if (!EdgeMessages.DESIRED.equals(message.kind())) {
             return message.payload() == null ? Mono.empty() : Mono.just(message.payload().getBytes(StandardCharsets.UTF_8));
@@ -194,16 +194,16 @@ public class EdgePublisher implements org.springframework.context.SmartLifecycle
                 });
     }
 
-    /** Clôt les commandes run échues sans acquittement ; rend leur nombre. */
+    /** Closes the expired run commands without acknowledgement; returns their number. */
     public Mono<Integer> expireOnce() {
         Instant now = this.clock.now();
         return this.store.expireUnacknowledged(now.minus(this.settings.expiryGrace()), now, 100)
                 .concatMap(expired -> this.store.run(expired.tenantId(), expired.runId())
                         .flatMap(run -> this.runs.fail(expired.tenantId(), expired.deviceId(), run, EdgeRunEvents.RUN_EXPIRED, null, now))
-                        .doOnSubscribe(s -> log.warn("Edge : run {} non pris en charge par le device {} avant son échéance : RUN_EXPIRED",
+                        .doOnSubscribe(s -> log.warn("Edge: run {} not taken on by device {} before its deadline: RUN_EXPIRED",
                                 expired.runId(), expired.deviceId()))
                         .onErrorResume(e -> {
-                            log.error("Edge : échec RUN_EXPIRED du run {} non écrit", expired.runId(), e);
+                            log.error("Edge: RUN_EXPIRED failure of run {} not written", expired.runId(), e);
                             return Mono.empty();
                         })
                         .thenReturn(1))

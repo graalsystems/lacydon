@@ -20,8 +20,8 @@ public class ResolvedLibrary implements Serializable {
     private Library library;
     private String name;
     /**
-     * Bibliothèque fichier : la clé de l'objet telle que le STOCKAGE de la plateforme l'a confirmée (métadonnées lues
-     * dans le bucket des bibliothèques du locataire), jamais la chaîne du job. Seule source de la portée STS (ADR 0101).
+     * File library: the object key as confirmed by the platform's STORAGE (metadata read
+     * in the tenant's library bucket), never the job's string. The only source of the STS scope (ADR 0101).
      */
     private String storageKey;
 }

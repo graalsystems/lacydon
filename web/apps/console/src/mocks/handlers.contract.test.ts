@@ -2,7 +2,7 @@
 import { getResponse, type RequestHandler } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { JOBS, RUN } from '@/features/design-lab/fixtures';
-import acte3 from '@/features/editor/fixtures/acte3.dag.json';
+import act3 from '@/features/editor/fixtures/acte3.dag.json';
 import { toCreatePayload, toEditPayload } from '@/features/data/catalog/catalog-forms';
 import * as mlForms from '@/features/ml/ml-forms';
 import { stageTransition } from '@/features/ml/models/model-stage';
@@ -28,19 +28,19 @@ import { scimCases } from './handlers.contract.scim';
 import { resetMfaDb } from './mfa-handlers';
 import { l5Cases, L5_CONTRACT_DEFECTS } from './handlers.contract.l5';
 import { l07Cases, L07_CONTRACT_DEFECTS } from './handlers.contract.l07';
-import { catalogueCases } from './handlers.contract.catalogue';
-import { resetCatalogueDb } from './catalogue-db';
+import { catalogueCases } from './handlers.contract.catalog';
+import { resetCatalogueDb } from './catalog-db';
 import { socialCases, SOCIAL_CONTRACT_DEFECTS } from './handlers.contract.social';
 import { orchestrationCases } from './handlers.contract.orchestration';
 import { workflowsCases, WORKFLOWS_CONTRACT_DEFECTS } from './handlers.contract.workflows';
-import { liaisonsCases, LIAISONS_CONTRACT_DEFECTS } from './handlers.contract.liaisons';
+import { bindingsCases, BINDINGS_CONTRACT_DEFECTS } from './handlers.contract.bindings';
 import { alertsCases } from './handlers.contract.alerts';
-import { ecartsCases, ECARTS_CONTRACT_DEFECTS } from './handlers.contract.ecarts';
+import { discrepanciesCases, DISCREPANCIES_CONTRACT_DEFECTS } from './handlers.contract.gaps';
 import {
   managedWarehouseCases,
   MANAGED_WAREHOUSE_CONTRACT_DEFECTS,
-} from './handlers.contract.entrepots-geres';
-import { datastoreCases, DATASTORE_CONTRACT_DEFECTS } from './handlers.contract.magasins';
+} from './handlers.contract.managed-warehouses';
+import { datastoreCases, DATASTORE_CONTRACT_DEFECTS } from './handlers.contract.data-stores';
 import { resetDatastoreDb } from './datastore-handlers';
 import { resetAlertsMock } from './alerts-handlers';
 import { resetOrchestrationMock } from './orchestration-handlers';
@@ -55,15 +55,15 @@ import { resetWorkloadsDb } from './workloads-db';
 import { AGENT_ASSIGNMENT_ID, handlers, MOCK_PROJECT_ID } from './handlers';
 
 /**
- * Les mocks MSW ne doivent rien inventer : chaque réponse qu'ils rendent est validée contre le
- * contrat du **backend** (`backend/protocol/src/main/resources/merged.yaml`), média type compris.
+ * The MSW mocks must not make anything up: each response they return is validated against the
+ * contract of the **backend** (`backend/protocol/src/main/resources/merged.yaml`), media type included.
  *
- * Trois gardes :
- *   1. chaque handler correspond à une opération qui existe au contrat ;
- *   2. chaque handler est exercé par au moins un cas ci-dessous (un handler ajouté sans cas fait
- *      échouer le test — on ne peut pas grossir les mocks sans les valider) ;
- *   3. chaque cas : statut attendu, média type déclaré pour ce statut, corps conforme au schéma,
- *      et corps de REQUÊTE conforme lui aussi (ce que la console envoie).
+ * Three guards:
+ *   1. each handler corresponds to an operation that exists in the contract;
+ *   2. each handler is exercised by at least one case below (a handler added without a case makes
+ *      the test fail — the mocks cannot grow without being validated);
+ *   3. each case: expected status, media type declared for that status, body conforming to the schema,
+ *      and REQUEST body conforming too (what the console sends).
  */
 const API = '/api/v1';
 const ORIGIN = 'http://localhost:3000';
@@ -77,7 +77,7 @@ const EXPERIMENTS = `/projects/prj_conso/experiments`;
 const EXPERIMENT = `${EXPERIMENTS}/${MOCK_EXPERIMENT_ID}`;
 const MODEL = `/models/${MOCK_MODEL_ID}`;
 const vnd = (resource: string) => `application/vnd.graal.systems.v1.${resource}+json`;
-/** Une couleur de LOCATAIRE (donnée de `Style.metadata`), pas une couleur d'interface : `#` + 6 chiffres. */
+/** A TENANT color (data of `Style.metadata`), not an interface color: `#` + 6 digits. */
 const tenantColor = (digits: string) => `#${digits}`;
 
 type Case = {
@@ -86,29 +86,29 @@ type Case = {
   path: string;
   query?: string;
   body?: unknown;
-  /** Corps brut (un PNG, un SVG) : envoyé tel quel, sans `JSON.stringify`. */
+  /** Raw body (a PNG, an SVG): sent as is, without `JSON.stringify`. */
   raw?: string;
   contentType?: string;
-  /** `Accept` de la requête ; par défaut celui du client (`application/*+json`). */
+  /** `Accept` of the request; by default that of the client (`application/*+json`). */
   accept?: string;
-  /** En-têtes en plus (`X-Cursor` d'une timeline). */
+  /** Extra headers (`X-Cursor` of a timeline). */
   headers?: Record<string, string>;
   /**
-   * Corps multipart (`uploadFile`), une pièce par entrée. Encodé à la main : sous jsdom, le
-   * `FormData` global (jsdom) et le `Request` de Node (undici) ne se comprennent pas.
+   * Multipart body (`uploadFile`), one part per entry. Hand-encoded: under jsdom, the global
+   * `FormData` (jsdom) and Node's `Request` (undici) do not understand each other.
    */
   parts?: { name: string; filename: string; type: string; content: string }[];
   tenant?: string;
-  /** État du mock à poser avant la requête (après la remise à zéro). */
+  /** Mock state to set before the request (after the reset). */
   setup?: () => void;
   status: number;
 };
 
 const CASES: Case[] = [
   { name: 'lookup tenant', method: 'GET', path: '/tenants/energie-demo', status: 200 },
-  { name: 'lookup tenant inconnu', method: 'GET', path: '/tenants/inconnu', status: 404 },
+  { name: 'lookup unknown tenant', method: 'GET', path: '/tenants/unknown', status: 404 },
   { name: 'tenants', method: 'GET', path: '/tenants', status: 200 },
-  { name: 'moi', method: 'GET', path: '/me', status: 200 },
+  { name: 'me', method: 'GET', path: '/me', status: 200 },
   {
     name: 'permissions',
     method: 'GET',
@@ -117,49 +117,49 @@ const CASES: Case[] = [
     status: 200,
   },
   { name: "types d'instance", method: 'GET', path: '/instance-types', status: 200 },
-  { name: 'infrastructures (une, globale)', method: 'GET', path: '/infrastructures', status: 200 },
+  { name: 'infrastructures (one, global)', method: 'GET', path: '/infrastructures', status: 200 },
   {
-    name: 'infrastructures (plusieurs)',
+    name: 'infrastructures (several)',
     method: 'GET',
     path: '/infrastructures',
     tenant: 'graal-admin',
     status: 200,
   },
-  { name: 'graphes', method: 'GET', path: '/graphs', status: 200 },
+  { name: 'graphs', method: 'GET', path: '/graphs', status: 200 },
   {
-    name: 'créer un graphe',
+    name: 'create a graph',
     method: 'POST',
     path: '/graphs',
-    body: { name: 'essai', type: 'lowcode', metadata: { flow: { nodes: [], edges: [] } } },
+    body: { name: 'trial', type: 'lowcode', metadata: { flow: { nodes: [], edges: [] } } },
     contentType: vnd('graph'),
     status: 201,
   },
-  { name: 'graphe', method: 'GET', path: '/graphs/gph_conso', status: 200 },
+  { name: 'graph', method: 'GET', path: '/graphs/gph_conso', status: 200 },
   {
-    name: 'modifier un graphe',
+    name: 'edit a graph',
     method: 'PATCH',
     path: '/graphs/gph_conso',
     body: [{ op: 'replace', path: '/name', value: 'conso-regionale-v2' }],
     contentType: 'application/json-patch+json',
     status: 200,
   },
-  { name: 'supprimer un graphe', method: 'DELETE', path: '/graphs/gph_meteo', status: 204 },
-  { name: 'rôles', method: 'GET', path: '/roles', status: 200 },
-  { name: 'rôle', method: 'GET', path: '/roles/rol_project_owner', status: 200 },
-  { name: 'permissions du rôle', method: 'GET', path: '/roles/rol_project_owner/permissions', status: 200 },
+  { name: 'delete a graph', method: 'DELETE', path: '/graphs/gph_meteo', status: 204 },
+  { name: 'roles', method: 'GET', path: '/roles', status: 200 },
+  { name: 'role', method: 'GET', path: '/roles/rol_project_owner', status: 200 },
+  { name: 'role permissions', method: 'GET', path: '/roles/rol_project_owner/permissions', status: 200 },
   {
-    name: 'créer un rôle',
+    name: 'create a role',
     method: 'POST',
     path: '/roles',
     body: { name: 'Data Steward', description: 'Catalogue.' },
     contentType: vnd('role'),
     status: 201,
   },
-  { name: 'supprimer un rôle', method: 'DELETE', path: '/roles/rol_job_reader', status: 202 },
-  { name: 'affectations', method: 'GET', path: '/assignments', status: 200 },
-  { name: 'affectation', method: 'GET', path: `/assignments/${AGENT_ASSIGNMENT_ID}`, status: 200 },
+  { name: 'delete a role', method: 'DELETE', path: '/roles/rol_job_reader', status: 202 },
+  { name: 'assignments', method: 'GET', path: '/assignments', status: 200 },
+  { name: 'assignment', method: 'GET', path: `/assignments/${AGENT_ASSIGNMENT_ID}`, status: 200 },
   {
-    name: 'créer une affectation',
+    name: 'create an assignment',
     method: 'POST',
     path: '/assignments',
     body: {
@@ -172,22 +172,22 @@ const CASES: Case[] = [
     contentType: vnd('assignment'),
     status: 201,
   },
-  { name: 'révoquer', method: 'DELETE', path: `/assignments/${AGENT_ASSIGNMENT_ID}`, status: 202 },
+  { name: 'revoke', method: 'DELETE', path: `/assignments/${AGENT_ASSIGNMENT_ID}`, status: 202 },
   { name: 'audit', method: 'GET', path: '/auditlogs', status: 200 },
-  { name: 'identités', method: 'GET', path: '/identities', status: 200 },
-  { name: 'utilisateurs', method: 'GET', path: '/users', status: 200 },
+  { name: 'identities', method: 'GET', path: '/identities', status: 200 },
+  { name: 'users', method: 'GET', path: '/users', status: 200 },
   { name: 'notifications', method: 'GET', path: '/notifications', status: 200 },
   {
-    name: 'envoyer une notification',
+    name: 'send a notification',
     method: 'POST',
     path: '/notifications',
     body: { icon: 'agent', to: 'usr_camille', subject: 'run', body: 'lancé', vars: { actor: 'agent-mcp' } },
     contentType: vnd('notification'),
     status: 201,
   },
-  { name: 'stats workflow', method: 'GET', path: `/workflows/${WORKFLOW}/stats`, status: 200 },
+  { name: 'workflow stats', method: 'GET', path: `/workflows/${WORKFLOW}/stats`, status: 200 },
   {
-    name: 'import Oozie, essai à blanc (ADR 0105, H5)',
+    name: 'Oozie import, dry run (ADR 0105, H5)',
     method: 'POST',
     path: '/projects/prj_conso/imports/oozie',
     body: { workflow_xml: '<workflow-app name="w"><start to="a"/></workflow-app>', dry_run: true },
@@ -196,7 +196,7 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'import Oozie, appliqué',
+    name: 'Oozie import, applied',
     method: 'POST',
     path: '/projects/prj_conso/imports/oozie',
     body: {
@@ -210,27 +210,27 @@ const CASES: Case[] = [
     status: 201,
   },
   {
-    name: 'import Oozie, XML refusé',
+    name: 'Oozie import, XML refused',
     method: 'POST',
     path: '/projects/prj_conso/imports/oozie',
-    body: { workflow_xml: 'pas du xml', dry_run: true },
+    body: { workflow_xml: 'not xml', dry_run: true },
     contentType: 'application/json',
     status: 400,
   },
   {
-    name: 'événements run de workflow',
+    name: 'workflow run events',
     method: 'GET',
     path: `/workflows/${WORKFLOW}/runs/${WORKFLOW_RUN}/events`,
     status: 200,
   },
   {
-    name: 'run de workflow',
+    name: 'workflow run',
     method: 'GET',
     path: `/workflows/${WORKFLOW}/runs/${WORKFLOW_RUN}`,
     status: 200,
   },
   {
-    name: 'arrêter un run de workflow',
+    name: 'stop a workflow run',
     method: 'PATCH',
     path: `/workflows/${WORKFLOW}/runs/wfr_conso_43`,
     body: [{ op: 'replace', path: '/status', value: 'killed' }],
@@ -238,14 +238,14 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'supprimer un run de workflow',
+    name: 'delete a workflow run',
     method: 'DELETE',
     path: `/workflows/${WORKFLOW}/runs/${WORKFLOW_RUN}`,
     status: 204,
   },
-  { name: 'runs de workflow', method: 'GET', path: `/workflows/${WORKFLOW}/runs`, status: 200 },
+  { name: 'workflow runs', method: 'GET', path: `/workflows/${WORKFLOW}/runs`, status: 200 },
   {
-    name: 'lancer un workflow',
+    name: 'run a workflow',
     method: 'POST',
     path: `/workflows/${WORKFLOW}/runs`,
     body: { infrastructure_id: 'inf_graal_run' },
@@ -254,41 +254,41 @@ const CASES: Case[] = [
   },
   { name: 'workflow', method: 'GET', path: `/workflows/${WORKFLOW}`, status: 200 },
   {
-    name: 'modifier un workflow',
+    name: 'edit a workflow',
     method: 'PATCH',
     path: `/workflows/${WORKFLOW}`,
-    body: [{ op: 'replace', path: '/description', value: 'Quotidien.' }],
+    body: [{ op: 'replace', path: '/description', value: 'Daily.' }],
     contentType: 'application/json-patch+json',
     status: 200,
   },
-  { name: 'supprimer un workflow', method: 'DELETE', path: '/workflows/wf_conso_hebdo', status: 204 },
-  { name: 'coûts d’un job', method: 'GET', path: '/costs', query: `for=job&job=${JOB}`, status: 200 },
+  { name: 'delete a workflow', method: 'DELETE', path: '/workflows/wf_conso_hebdo', status: 204 },
+  { name: 'costs of a job', method: 'GET', path: '/costs', query: `for=job&job=${JOB}`, status: 200 },
   {
-    name: 'créer un projet',
+    name: 'create a project',
     method: 'POST',
     path: '/projects',
-    body: { name: 'nouveau-projet', badge: 'primary' },
+    body: { name: 'new-project', badge: 'primary' },
     contentType: vnd('project'),
     status: 201,
   },
-  { name: 'workflows du projet', method: 'GET', path: `/projects/${MOCK_PROJECT_ID}/workflows`, status: 200 },
+  { name: 'project workflows', method: 'GET', path: `/projects/${MOCK_PROJECT_ID}/workflows`, status: 200 },
   {
-    name: 'créer un workflow',
+    name: 'create a workflow',
     method: 'POST',
     path: `/projects/${MOCK_PROJECT_ID}/workflows`,
-    body: { name: 'essai', schedule: { type: 'once' } },
+    body: { name: 'trial', schedule: { type: 'once' } },
     contentType: vnd('workflow'),
     status: 201,
   },
   {
-    // Corps du VRAI `toWorkflowPayload` : un job, puis un script qui en dépend (acte 4).
-    name: 'créer un workflow à deux étapes',
+    // Body of the REAL `toWorkflowPayload`: a job, then a script that depends on it (act 4).
+    name: 'create a two-step workflow',
     method: 'POST',
     path: `/projects/${MOCK_PROJECT_ID}/workflows`,
     body: toWorkflowPayload(
       (() => {
         const values = {
-          name: 'conso-verifie',
+          name: 'conso-checked',
           scheduleType: 'cron',
           cronExpression: '0 6 * * *',
           ...addTask({}),
@@ -307,9 +307,9 @@ const CASES: Case[] = [
     contentType: vnd('workflow'),
     status: 201,
   },
-  { name: 'stats du job', method: 'GET', path: `/jobs/${JOB}/stats`, status: 200 },
+  { name: 'job stats', method: 'GET', path: `/jobs/${JOB}/stats`, status: 200 },
   {
-    name: 'modifier un job',
+    name: 'edit a job',
     method: 'PATCH',
     path: `/jobs/${JOB}`,
     body: [{ op: 'replace', path: '/timeout_seconds', value: 1800 }],
@@ -317,83 +317,83 @@ const CASES: Case[] = [
     status: 200,
   },
   { name: 'job', method: 'GET', path: `/jobs/${JOB}`, status: 200 },
-  { name: 'projets', method: 'GET', path: '/projects', status: 200 },
+  { name: 'projects', method: 'GET', path: '/projects', status: 200 },
   {
-    name: 'projets d’un tenant neuf',
+    name: 'projects of a new tenant',
     method: 'GET',
     path: '/projects',
-    tenant: 'collectivite-nord',
+    tenant: 'northern-council',
     status: 200,
   },
-  { name: 'projet', method: 'GET', path: `/projects/${MOCK_PROJECT_ID}`, status: 200 },
-  { name: 'projet inconnu', method: 'GET', path: '/projects/prj_inconnu', status: 404 },
-  { name: 'jobs du projet', method: 'GET', path: `/projects/${MOCK_PROJECT_ID}/jobs`, status: 200 },
-  // 2026-11-06 — « Utilisé par » des secrets : tous les jobs du locataire, `secrets` compris.
-  { name: 'jobs du locataire', method: 'GET', path: '/jobs', query: 'page=0&size=200', status: 200 },
+  { name: 'project', method: 'GET', path: `/projects/${MOCK_PROJECT_ID}`, status: 200 },
+  { name: 'unknown project', method: 'GET', path: '/projects/prj_unknown', status: 404 },
+  { name: 'project jobs', method: 'GET', path: `/projects/${MOCK_PROJECT_ID}/jobs`, status: 200 },
+  // 2026-11-06 — "Used by" of secrets: all the tenant's jobs, `secrets` included.
+  { name: 'tenant jobs', method: 'GET', path: '/jobs', query: 'page=0&size=200', status: 200 },
   {
-    name: 'jobs du locataire (vide)',
+    name: 'tenant jobs (empty)',
     method: 'GET',
     path: '/jobs',
-    tenant: 'collectivite-nord',
+    tenant: 'northern-council',
     status: 200,
   },
-  // Corps produits par le VRAI `toJobPayload` de l'assistant : ce que la console enverra.
+  // Body produced by the wizard's REAL `toJobPayload`: what the console will send.
   {
-    name: 'créer un job python (type prouvé)',
+    name: 'create a python job (proven type)',
     method: 'POST',
     path: `/projects/${MOCK_PROJECT_ID}/jobs`,
     body: toJobPayload(MOCK_PROJECT_ID, {
       ...jobDefaults('python'),
-      name: 'essai-python',
+      name: 'trial-python',
       module: 'main',
       scheduleType: 'cron',
       cronExpression: '0 6 * * *',
       infrastructureId: 'inf_graal_run',
-      libraries: ['libs/outils.whl'],
+      libraries: ['libs/tools.whl'],
     }),
     contentType: vnd('job'),
     status: 201,
   },
-  // Prouvé sur le banc le 2026-11-05 (ADR 0105, dev/smoke/types-plateforme-banc.sh) : le mock le crée.
+  // Proven on the bench on 2026-11-05 (ADR 0105, dev/smoke/types-plateforme-banc.sh): the mock creates it.
   {
-    name: 'créer un job kafka-mirror (prouvé : 201)',
+    name: 'create a kafka-mirror job (proven: 201)',
     method: 'POST',
     path: `/projects/${MOCK_PROJECT_ID}/jobs`,
-    body: toJobPayload(MOCK_PROJECT_ID, { ...jobDefaults('kafka-mirror'), name: 'essai-kafka-mirror' }),
+    body: toJobPayload(MOCK_PROJECT_ID, { ...jobDefaults('kafka-mirror'), name: 'trial-kafka-mirror' }),
     contentType: vnd('job'),
     status: 201,
   },
-  // ADR 0110 : un pipeline dlt tiré de git, prouvé sur dev le 2026-11-09 (run ef417a78).
+  // ADR 0110: a dlt pipeline pulled from git, proven on dev on 2026-11-09 (run ef417a78).
   {
-    name: 'créer un job dlt (201)',
+    name: 'create a dlt job (201)',
     method: 'POST',
     path: `/projects/${MOCK_PROJECT_ID}/jobs`,
     body: toJobPayload(MOCK_PROJECT_ID, {
       ...jobDefaults('dlt'),
-      name: 'essai-dlt',
-      repositoryUrl: 'https://git.exemple.fr/data/pipelines.git',
+      name: 'trial-dlt',
+      repositoryUrl: 'https://git.example.com/data/pipelines.git',
       dltModule: 'pipelines.entra',
     }),
     contentType: vnd('job'),
     status: 201,
   },
-  // Prouvé depuis le 2026-11-04 (registre §0) : le DAG du graphe part dans `options.definition`.
+  // Proven since 2026-11-04 (register §0): the graph DAG goes out in `options.definition`.
   {
-    name: 'créer un job low-code (201)',
+    name: 'create a low-code job (201)',
     method: 'POST',
     path: `/projects/${MOCK_PROJECT_ID}/jobs`,
     body: toJobPayload(MOCK_PROJECT_ID, {
       ...jobDefaults('lowcode'),
-      name: 'essai-lowcode',
+      name: 'trial-lowcode',
       definition: 'gph_conso',
-      [LOWCODE_DAG_KEY]: acte3,
+      [LOWCODE_DAG_KEY]: act3,
     }),
     contentType: vnd('job'),
     status: 201,
   },
-  // Sqoop clé en main (ADR 0071) : `connection_id` au contrat ; la définition passe, puis le 501 du type.
+  // Turnkey Sqoop (ADR 0071): `connection_id` in the contract; the definition passes, then the 501 of the type.
   {
-    name: 'créer un job sqoop sur une connexion du projet (201)',
+    name: 'create a sqoop job on a project connection (201)',
     method: 'POST',
     path: `/projects/${MOCK_PROJECT_ID}/jobs`,
     body: toJobPayload(MOCK_PROJECT_ID, {
@@ -406,7 +406,7 @@ const CASES: Case[] = [
     status: 201,
   },
   {
-    name: 'créer un job sqoop sur une connexion avec --connect (400)',
+    name: 'create a sqoop job on a connection with --connect (400)',
     method: 'POST',
     path: `/projects/${MOCK_PROJECT_ID}/jobs`,
     body: toJobPayload(MOCK_PROJECT_ID, {
@@ -419,78 +419,78 @@ const CASES: Case[] = [
     contentType: vnd('job'),
     status: 400,
   },
-  { name: 'stats du projet', method: 'GET', path: `/projects/${MOCK_PROJECT_ID}/stats`, status: 200 },
+  { name: 'project stats', method: 'GET', path: `/projects/${MOCK_PROJECT_ID}/stats`, status: 200 },
   {
-    name: 'derniers runs du projet',
+    name: 'latest project runs',
     method: 'GET',
     path: `/projects/${MOCK_PROJECT_ID}/runs`,
     query: 'number=50',
     status: 200,
   },
-  { name: 'runs du job', method: 'GET', path: `/jobs/${JOB}/runs`, status: 200 },
+  { name: 'job runs', method: 'GET', path: `/jobs/${JOB}/runs`, status: 200 },
   {
-    name: 'lancer un job',
+    name: 'run a job',
     method: 'POST',
     path: `/jobs/${OTHER_JOB}/runs`,
     body: { infrastructure_id: 'inf_graal_run' },
     contentType: vnd('jobrun'),
     status: 201,
   },
-  { name: 'journal du run', method: 'GET', path: `/jobs/${JOB}/runs/${RUN.id}/logs`, status: 200 },
+  { name: 'run log', method: 'GET', path: `/jobs/${JOB}/runs/${RUN.id}/logs`, status: 200 },
   {
-    name: 'journal du run en direct (SSE)',
+    name: 'live run log (SSE)',
     method: 'GET',
     path: `/jobs/${JOB}/runs/${RUN.id}/logs/stream`,
     accept: 'text/event-stream',
     status: 200,
   },
   {
-    name: 'journal complet du run (texte)',
+    name: 'full run log (text)',
     method: 'GET',
     path: `/jobs/${JOB}/runs/${RUN.id}/logs/download`,
     accept: 'text/plain',
     status: 200,
   },
   { name: 'run', method: 'GET', path: `/jobs/${JOB}/runs/${RUN.id}`, status: 200 },
-  { name: 'événements du run', method: 'GET', path: `/jobs/${JOB}/runs/${RUN.id}/events`, status: 200 },
-  { name: 'mesures du run', method: 'GET', path: `/jobs/${JOB}/runs/${RUN.id}/measures`, status: 200 },
+  { name: 'run events', method: 'GET', path: `/jobs/${JOB}/runs/${RUN.id}/events`, status: 200 },
+  { name: 'run measures', method: 'GET', path: `/jobs/${JOB}/runs/${RUN.id}/measures`, status: 200 },
   {
-    name: 'mesures d’un run inconnu',
+    name: 'measures of an unknown run',
     method: 'GET',
-    path: `/jobs/${JOB}/runs/run_inconnu/measures`,
+    path: `/jobs/${JOB}/runs/run_unknown/measures`,
     status: 404,
   },
-  { name: 'noms de mesure du job', method: 'GET', path: `/jobs/${JOB}/measures`, status: 200 },
+  { name: 'measure names of the job', method: 'GET', path: `/jobs/${JOB}/measures`, status: 200 },
   {
-    name: 'série d’une mesure du job',
+    name: 'series of one job measure',
     method: 'GET',
     path: `/jobs/${JOB}/measures/dbt.rows_affected`,
     query: 'from=2026-09-01T00:00:00Z',
     status: 200,
   },
-  { name: 'rapport du run', method: 'GET', path: `/jobs/${JOB}/runs/${RUN.id}/report`, status: 200 },
+  { name: 'run report', method: 'GET', path: `/jobs/${JOB}/runs/${RUN.id}/report`, status: 200 },
   {
-    name: 'rapport d’un run inconnu',
+    name: 'report of an unknown run',
     method: 'GET',
-    path: `/jobs/${OTHER_JOB}/runs/run_inconnu/report`,
+    path: `/jobs/${OTHER_JOB}/runs/run_unknown/report`,
     status: 404,
   },
   {
-    name: 'métrique du run',
+    name: 'run metric',
     method: 'GET',
     path: `/jobs/${JOB}/runs/${RUN.id}/metrics`,
     query: 'metric=cpu&from=2026-09-24T09:00:00Z&to=2026-09-24T10:00:00Z',
     status: 200,
   },
-  { name: 'fichiers du run', method: 'GET', path: `/jobs/${JOB}/runs/${RUN.id}/files`, status: 200 },
+  { name: 'run files', method: 'GET', path: `/jobs/${JOB}/runs/${RUN.id}/files`, status: 200 },
   {
-    name: 'fichier du run',
+    name: 'run file',
     method: 'GET',
     path: `/jobs/${JOB}/runs/${RUN.id}/files/${encodeURIComponent('curated/conso_temperature/year=2024/part-00000-8f2c.snappy.parquet')}`,
     status: 200,
   },
   {
-    name: 'annuler un run',
+    name: 'cancel a run',
     method: 'PATCH',
     path: `/jobs/${JOB}/runs/${RUN.id}`,
     body: [{ op: 'replace', path: '/status', value: 'killed' }],
@@ -498,36 +498,36 @@ const CASES: Case[] = [
     status: 200,
   },
 
-  // --- lot L2 : Données ----------------------------------------------------
-  // Buckets et explorateur (`findBuckets`, `getDataFiles`, `downloadFile`, `uploadFile`, `deleteFiles`).
+  // --- lot L2: Data --------------------------------------------------------
+  // Buckets and explorer (`findBuckets`, `getDataFiles`, `downloadFile`, `uploadFile`, `deleteFiles`).
   { name: 'buckets', method: 'GET', path: '/buckets', status: 200 },
   {
-    name: 'buckets d’un tenant neuf',
+    name: 'buckets of a new tenant',
     method: 'GET',
     path: '/buckets',
-    tenant: 'collectivite-nord',
+    tenant: 'northern-council',
     status: 200,
   },
   { name: 'bucket', method: 'GET', path: `/buckets/${BUCKET}`, status: 200 },
-  { name: 'bucket managé', method: 'GET', path: '/buckets/bkt_modeles', status: 200 },
-  { name: 'bucket inconnu', method: 'GET', path: '/buckets/bkt_inconnu', status: 404 },
+  { name: 'managed bucket', method: 'GET', path: '/buckets/bkt_models', status: 200 },
+  { name: 'unknown bucket', method: 'GET', path: '/buckets/bkt_unknown', status: 404 },
   {
-    name: 'dossiers du bucket',
+    name: 'bucket folders',
     method: 'GET',
     path: `/buckets/${BUCKET}/data`,
     query: 'path=raw%2F',
     status: 200,
   },
   {
-    name: 'fichiers du bucket',
+    name: 'bucket files',
     method: 'GET',
     path: `/buckets/${BUCKET}/data`,
     query: `path=${encodeURIComponent('curated/conso_temperature/year=2024/')}`,
     status: 200,
   },
   {
-    // `Accept: application/octet-stream` : sinon le routeur backend LISTE au lieu de télécharger.
-    name: 'télécharger un fichier',
+    // `Accept: application/octet-stream`: otherwise the backend router LISTS instead of downloading.
+    name: 'download a file',
     method: 'GET',
     path: `/buckets/${BUCKET}/data`,
     query: `download&path=${encodeURIComponent('raw/eco2mix-brut/eco2mix-regional-cons-def-2025.csv')}`,
@@ -535,8 +535,8 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    // `Range` (2026-10-30) : 206 + `Content-Range`, les 512 premiers Kio d'un aperçu texte.
-    name: 'une plage d’un fichier',
+    // `Range` (2026-10-30): 206 + `Content-Range`, the first 512 KiB of a text preview.
+    name: 'a range of a file',
     method: 'GET',
     path: `/buckets/${BUCKET}/data`,
     query: `download&path=${encodeURIComponent('raw/eco2mix-brut/eco2mix-regional-cons-def-2025.csv')}`,
@@ -545,8 +545,8 @@ const CASES: Case[] = [
     status: 206,
   },
   {
-    // Une plage hors de l'objet : 416, `Content-Range: bytes */taille`, sans corps.
-    name: 'une plage hors du fichier',
+    // A range outside the object: 416, `Content-Range: bytes */size`, without body.
+    name: 'a range outside the file',
     method: 'GET',
     path: `/buckets/${BUCKET}/data`,
     query: `download&path=${encodeURIComponent('raw/eco2mix-brut/eco2mix-regional-cons-def-2025.csv')}`,
@@ -555,61 +555,61 @@ const CASES: Case[] = [
     status: 416,
   },
   {
-    name: 'déposer un fichier',
+    name: 'upload a file',
     method: 'POST',
     path: `/buckets/${BUCKET}/data`,
     query: 'path=raw%2F',
     accept: '*/*',
-    parts: [{ name: 'filename', filename: 'essai.csv', type: 'text/csv', content: 'a;b\n1;2\n' }],
+    parts: [{ name: 'filename', filename: 'trial.csv', type: 'text/csv', content: 'a;b\n1;2\n' }],
     status: 201,
   },
   {
-    name: 'supprimer un fichier',
+    name: 'delete a file',
     method: 'DELETE',
     path: `/buckets/${BUCKET}/data`,
-    query: 'path=LISEZMOI.md',
+    query: 'path=README.md',
     status: 202,
   },
-  // Catalogue : couches > bases > tables > champs, corps produits par les VRAIS `toCreatePayload`.
-  { name: 'couches', method: 'GET', path: '/layers', status: 200 },
+  // Catalog: layers > databases > tables > fields, bodies produced by the REAL `toCreatePayload`.
+  { name: 'layers', method: 'GET', path: '/layers', status: 200 },
   {
-    name: 'couches d’un tenant neuf',
+    name: 'layers of a new tenant',
     method: 'GET',
     path: '/layers',
-    tenant: 'collectivite-nord',
+    tenant: 'northern-council',
     status: 200,
   },
   {
-    name: 'créer une couche',
+    name: 'create a layer',
     method: 'POST',
     path: '/layers',
     body: toCreatePayload('layer', { technicalName: 'gold', name: 'Gold', description: 'Agrégats publiés.' }),
     contentType: vnd('layer'),
     status: 201,
   },
-  { name: 'couche', method: 'GET', path: '/layers/raw', status: 200 },
-  { name: 'couche inconnue', method: 'GET', path: '/layers/inconnue', status: 404 },
+  { name: 'layer', method: 'GET', path: '/layers/raw', status: 200 },
+  { name: 'unknown layer', method: 'GET', path: '/layers/unknown', status: 404 },
   {
-    name: 'modifier une couche',
+    name: 'edit a layer',
     method: 'PATCH',
     path: '/layers/curated',
     body: [{ op: 'replace', path: '/description', value: 'Données préparées.' }],
     contentType: 'application/json-patch+json',
     status: 200,
   },
-  { name: 'supprimer une couche', method: 'DELETE', path: '/layers/curated', status: 202 },
-  { name: 'bases', method: 'GET', path: '/layers/raw/databases', status: 200 },
+  { name: 'delete a layer', method: 'DELETE', path: '/layers/curated', status: 202 },
+  { name: 'databases', method: 'GET', path: '/layers/raw/databases', status: 200 },
   {
-    name: 'créer une base',
+    name: 'create a database',
     method: 'POST',
     path: '/layers/raw/databases',
     body: toCreatePayload('database', { technicalName: 'meteo', name: '', description: '' }),
     contentType: vnd('database'),
     status: 201,
   },
-  { name: 'base', method: 'GET', path: '/layers/raw/databases/energie_demo', status: 200 },
+  { name: 'database', method: 'GET', path: '/layers/raw/databases/energie_demo', status: 200 },
   {
-    name: 'modifier une base',
+    name: 'edit a database',
     method: 'PATCH',
     path: '/layers/raw/databases/energie_demo',
     body: [{ op: 'replace', path: '/name', value: 'Énergie (démo)' }],
@@ -617,21 +617,21 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'supprimer une base',
+    name: 'delete a database',
     method: 'DELETE',
     path: '/layers/curated/databases/energie_demo',
     status: 202,
   },
   { name: 'tables', method: 'GET', path: '/layers/raw/databases/energie_demo/tables', status: 200 },
   {
-    name: 'créer une table',
+    name: 'create a table',
     method: 'POST',
     path: '/layers/curated/databases/energie_demo/tables',
     body: toCreatePayload('table', {
-      technicalName: 'conso_mensuelle',
+      technicalName: 'conso_monthly',
       name: '',
-      description: 'Vue mensuelle.',
-      uri: 's3://energie-demo/curated/conso_mensuelle/',
+      description: 'Vue monthly.',
+      uri: 's3://energie-demo/curated/conso_monthly/',
       tableType: 'file',
       format: 'iceberg',
     }),
@@ -640,8 +640,8 @@ const CASES: Case[] = [
   },
   { name: 'table', method: 'GET', path: '/layers/raw/databases/energie_demo/tables/eco2mix', status: 200 },
   {
-    // JSON Patch produit par le VRAI formulaire de définition (objet complet → `toJsonPatch`).
-    name: 'modifier une table',
+    // JSON Patch produced by the REAL definition form (complete object → `toJsonPatch`).
+    name: 'edit a table',
     method: 'PATCH',
     path: '/layers/raw/databases/energie_demo/tables/eco2mix',
     body: toJsonPatch(
@@ -662,19 +662,19 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'supprimer une table',
+    name: 'delete a table',
     method: 'DELETE',
     path: '/layers/raw/databases/energie_demo/tables/temperature',
     status: 202,
   },
   {
-    name: 'champs',
+    name: 'fields',
     method: 'GET',
     path: '/layers/raw/databases/energie_demo/tables/eco2mix/fields',
     status: 200,
   },
   {
-    name: 'créer un champ',
+    name: 'create a field',
     method: 'POST',
     path: '/layers/raw/databases/energie_demo/tables/eco2mix/fields',
     body: toCreatePayload('field', {
@@ -688,13 +688,13 @@ const CASES: Case[] = [
     status: 201,
   },
   {
-    name: 'champ',
+    name: 'field',
     method: 'GET',
     path: '/layers/raw/databases/energie_demo/tables/eco2mix/fields/consommation',
     status: 200,
   },
   {
-    name: 'modifier un champ',
+    name: 'edit a field',
     method: 'PATCH',
     path: '/layers/raw/databases/energie_demo/tables/eco2mix/fields/consommation',
     body: [{ op: 'replace', path: '/nullable', value: false }],
@@ -702,46 +702,46 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'supprimer un champ',
+    name: 'delete a field',
     method: 'DELETE',
     path: '/layers/raw/databases/energie_demo/tables/eco2mix/fields/pompage',
     status: 202,
   },
-  // Entrepôts SQL (`findDataWarehouses` paginé, détail, tables, migrations, journal).
-  { name: 'entrepôts', method: 'GET', path: '/datawarehouses', query: 'page=0&size=20', status: 200 },
+  // SQL warehouses (paginated `findDataWarehouses`, detail, tables, migrations, log).
+  { name: 'warehouses', method: 'GET', path: '/datawarehouses', query: 'page=0&size=20', status: 200 },
   {
-    name: 'entrepôts d’un tenant neuf',
+    name: 'warehouses of a new tenant',
     method: 'GET',
     path: '/datawarehouses',
     query: 'page=0&size=20',
-    tenant: 'collectivite-nord',
+    tenant: 'northern-council',
     status: 200,
   },
-  { name: 'entrepôt', method: 'GET', path: `/datawarehouses/${WAREHOUSE}`, status: 200 },
-  { name: 'entrepôt inconnu', method: 'GET', path: '/datawarehouses/dwh_inconnu', status: 404 },
-  { name: 'tables de l’entrepôt', method: 'GET', path: `/datawarehouses/${WAREHOUSE}/tables`, status: 200 },
+  { name: 'warehouse', method: 'GET', path: `/datawarehouses/${WAREHOUSE}`, status: 200 },
+  { name: 'unknown warehouse', method: 'GET', path: '/datawarehouses/dwh_unknown', status: 404 },
+  { name: 'warehouse tables', method: 'GET', path: `/datawarehouses/${WAREHOUSE}/tables`, status: 200 },
   {
-    name: 'migrations de l’entrepôt',
+    name: 'warehouse migrations',
     method: 'GET',
     path: `/datawarehouses/${WAREHOUSE}/changes`,
     query: 'page=0&size=20',
     status: 200,
   },
-  { name: 'journal de l’entrepôt', method: 'GET', path: `/datawarehouses/${WAREHOUSE}/logs`, status: 200 },
-  // Aire ML (lot L3) — expériences sous un projet ; corps produits par les VRAIS formulaires.
-  { name: 'expériences', method: 'GET', path: EXPERIMENTS, query: 'page=0&size=20', status: 200 },
+  { name: 'warehouse log', method: 'GET', path: `/datawarehouses/${WAREHOUSE}/logs`, status: 200 },
+  // ML area (lot L3) — experiments under a project; bodies produced by the REAL forms.
+  { name: 'experiments', method: 'GET', path: EXPERIMENTS, query: 'page=0&size=20', status: 200 },
   {
-    name: 'créer une expérience',
+    name: 'create an experiment',
     method: 'POST',
     path: EXPERIMENTS,
-    body: mlForms.toCreatePayload({ name: ' previsions-conso-horaire ', description: 'Pas horaire.' }),
+    body: mlForms.toCreatePayload({ name: ' previsions-conso-hourly ', description: 'Pas horaire.' }),
     contentType: vnd('experiment'),
     status: 201,
   },
-  { name: 'expérience', method: 'GET', path: EXPERIMENT, status: 200 },
-  { name: 'expérience inconnue', method: 'GET', path: `${EXPERIMENTS}/exp_inconnue`, status: 404 },
+  { name: 'experiment', method: 'GET', path: EXPERIMENT, status: 200 },
+  { name: 'unknown experiment', method: 'GET', path: `${EXPERIMENTS}/exp_unknown`, status: 404 },
   {
-    name: 'modifier une expérience',
+    name: 'edit an experiment',
     method: 'PATCH',
     path: EXPERIMENT,
     body: toJsonPatch(
@@ -755,67 +755,67 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'supprimer une expérience',
+    name: 'delete an experiment',
     method: 'DELETE',
     path: `${EXPERIMENTS}/exp_detection_anomalies`,
     status: 202,
   },
-  { name: 'métriques de l’expérience', method: 'GET', path: `${EXPERIMENT}/metrics`, status: 200 },
+  { name: 'experiment metrics', method: 'GET', path: `${EXPERIMENT}/metrics`, status: 200 },
   {
-    name: 'runs de l’expérience',
+    name: 'experiment runs',
     method: 'GET',
     path: `${EXPERIMENT}/runs`,
     query: 'page=0&size=100',
     status: 200,
   },
-  { name: 'run d’expérience', method: 'GET', path: `${EXPERIMENT}/runs/run_gbr`, status: 200 },
-  { name: 'run d’expérience inconnu', method: 'GET', path: `${EXPERIMENT}/runs/run_inconnu`, status: 404 },
+  { name: 'experiment run', method: 'GET', path: `${EXPERIMENT}/runs/run_gbr`, status: 200 },
+  { name: 'unknown experiment run', method: 'GET', path: `${EXPERIMENT}/runs/run_unknown`, status: 404 },
   {
-    name: 'supprimer un run d’expérience',
+    name: 'delete an experiment run',
     method: 'DELETE',
     path: `${EXPERIMENT}/runs/run_reglin`,
     status: 202,
   },
-  { name: 'métriques du run', method: 'GET', path: `${EXPERIMENT}/runs/run_gbr/metrics`, status: 200 },
-  { name: 'paramètres du run', method: 'GET', path: `${EXPERIMENT}/runs/run_gbr/params`, status: 200 },
-  // Registre de modèles, au niveau du tenant.
-  { name: 'modèles', method: 'GET', path: '/models', query: 'page=0&size=20', status: 200 },
+  { name: 'run metrics', method: 'GET', path: `${EXPERIMENT}/runs/run_gbr/metrics`, status: 200 },
+  { name: 'run parameters', method: 'GET', path: `${EXPERIMENT}/runs/run_gbr/params`, status: 200 },
+  // Model registry, at tenant level.
+  { name: 'models', method: 'GET', path: '/models', query: 'page=0&size=20', status: 200 },
   {
-    name: 'modèles d’un tenant neuf',
+    name: 'models of a new tenant',
     method: 'GET',
     path: '/models',
     query: 'page=0&size=20',
-    tenant: 'collectivite-nord',
+    tenant: 'northern-council',
     status: 200,
   },
   {
-    name: 'créer un modèle',
+    name: 'create a model',
     method: 'POST',
     path: '/models',
-    body: mlForms.toCreatePayload({ name: 'pointe-hiver', description: '' }),
+    body: mlForms.toCreatePayload({ name: 'winter-peak', description: '' }),
     contentType: vnd('model'),
     status: 201,
   },
-  { name: 'modèle', method: 'GET', path: MODEL, status: 200 },
-  { name: 'modèle inconnu', method: 'GET', path: '/models/mdl_inconnu', status: 404 },
+  { name: 'model', method: 'GET', path: MODEL, status: 200 },
+  { name: 'unknown model', method: 'GET', path: '/models/mdl_unknown', status: 404 },
   {
-    name: 'modifier un modèle',
+    name: 'edit a model',
     method: 'PATCH',
     path: MODEL,
     body: [{ op: 'replace', path: '/description', value: 'Prévisions J+1 et J+2.' }],
     contentType: 'application/json-patch+json',
     status: 200,
   },
-  { name: 'supprimer un modèle', method: 'DELETE', path: '/models/mdl_anomalies', status: 202 },
+  { name: 'delete a model', method: 'DELETE', path: '/models/mdl_anomalies', status: 202 },
   {
-    name: 'versions du modèle',
+    name: 'model versions',
     method: 'GET',
     path: `${MODEL}/versions`,
     query: 'page=0&size=100',
     status: 200,
   },
   {
-    name: 'créer une version',
+    name: 'create a version',
     method: 'POST',
     path: `${MODEL}/versions`,
     body: mlForms.toVersionPayload(
@@ -826,21 +826,21 @@ const CASES: Case[] = [
     status: 201,
   },
   {
-    name: 'métadonnées de la version',
+    name: 'version metadata',
     method: 'GET',
     path: `${MODEL}/versions/mv_conso_2/metadata`,
     status: 200,
   },
   {
-    name: 'télécharger une version',
+    name: 'download a version',
     method: 'GET',
     path: `${MODEL}/versions/mv_conso_2`,
     accept: 'application/octet-stream',
     status: 200,
   },
   {
-    // JSON Patch produit par le VRAI changement d'étape (`stageTransition`) sur la graine du mock.
-    name: 'changer l’étape d’une version',
+    // JSON Patch produced by the REAL stage change (`stageTransition`) on the mock seed.
+    name: 'change the stage of a version',
     method: 'PATCH',
     path: `${MODEL}/versions/mv_conso_1`,
     body: stageTransition(
@@ -852,14 +852,14 @@ const CASES: Case[] = [
     contentType: 'application/json-patch+json',
     status: 200,
   },
-  { name: 'supprimer une version', method: 'DELETE', path: `${MODEL}/versions/mv_conso_1`, status: 202 },
+  { name: 'delete a version', method: 'DELETE', path: `${MODEL}/versions/mv_conso_1`, status: 202 },
 
-  // --- lot L4 : Accès — corps produits par les VRAIS formulaires (`access-forms.ts`) ----------
-  // Utilisateurs.
-  { name: 'utilisateur', method: 'GET', path: '/users/usr_yanis', status: 200 },
-  { name: 'utilisateur inconnu', method: 'GET', path: '/users/usr_inconnu', status: 404 },
+  // --- lot L4: Access — bodies produced by the REAL forms (`access-forms.ts`) -----------------
+  // Users.
+  { name: 'user', method: 'GET', path: '/users/usr_yanis', status: 200 },
+  { name: 'unknown user', method: 'GET', path: '/users/usr_unknown', status: 404 },
   {
-    name: 'créer un utilisateur',
+    name: 'create a user',
     method: 'POST',
     path: '/users',
     body: accessForms.toMemberCreatePayload({
@@ -867,15 +867,15 @@ const CASES: Case[] = [
       firstname: 'Léa',
       lastname: 'Martin',
       email: 'lea.martin@energie-demo.fr',
-      password: 'mot-de-passe-initial',
-      confirm: 'mot-de-passe-initial',
+      password: 'password-initial',
+      confirm: 'password-initial',
       description: '',
     }),
     contentType: vnd('user'),
     status: 201,
   },
   {
-    name: 'modifier un utilisateur',
+    name: 'edit a user',
     method: 'PATCH',
     path: '/users/usr_yanis',
     body: toJsonPatch(
@@ -893,34 +893,34 @@ const CASES: Case[] = [
     contentType: 'application/json-patch+json',
     status: 200,
   },
-  { name: 'supprimer un utilisateur', method: 'DELETE', path: '/users/usr_claire', status: 202 },
-  { name: 'connexions d’un utilisateur', method: 'GET', path: '/users/usr_camille/auditlogs', status: 200 },
-  // Groupes.
-  { name: 'groupes', method: 'GET', path: '/groups', status: 200 },
-  { name: 'groupe', method: 'GET', path: '/groups/grp_data_team', status: 200 },
-  { name: 'groupe inconnu', method: 'GET', path: '/groups/grp_inconnu', status: 404 },
+  { name: 'delete a user', method: 'DELETE', path: '/users/usr_claire', status: 202 },
+  { name: 'logins of a user', method: 'GET', path: '/users/usr_camille/auditlogs', status: 200 },
+  // Groups.
+  { name: 'groups', method: 'GET', path: '/groups', status: 200 },
+  { name: 'group', method: 'GET', path: '/groups/grp_data_team', status: 200 },
+  { name: 'unknown group', method: 'GET', path: '/groups/grp_unknown', status: 404 },
   {
-    name: 'créer un groupe',
+    name: 'create a group',
     method: 'POST',
     path: '/groups',
     body: accessForms.toGroupPayload({ name: 'analystes', description: 'Lecture seule.' }),
     contentType: vnd('group'),
     status: 201,
   },
-  { name: 'supprimer un groupe', method: 'DELETE', path: '/groups/grp_dsi', status: 202 },
+  { name: 'delete a group', method: 'DELETE', path: '/groups/grp_dsi', status: 202 },
   {
-    name: 'supprimer un groupe SCIM (409)',
+    name: 'delete a SCIM group (409)',
     method: 'DELETE',
     path: '/groups/grp_entra_analystes',
     status: 409,
   },
-  { name: 'groupe SCIM', method: 'GET', path: '/groups/grp_entra_analystes', status: 200 },
-  { name: 'utilisateur SCIM', method: 'GET', path: '/users/usr_ines_moreau', status: 200 },
-  // Jetons d'agent (identités) : `type: internal` ajouté par `createIdentity`, comme le legacy.
-  { name: 'identité', method: 'GET', path: '/identities/idn_agent_mcp', status: 200 },
-  { name: 'identité inconnue', method: 'GET', path: '/identities/idn_inconnue', status: 404 },
+  { name: 'SCIM group', method: 'GET', path: '/groups/grp_entra_analystes', status: 200 },
+  { name: 'SCIM user', method: 'GET', path: '/users/usr_ines_moreau', status: 200 },
+  // Agent tokens (identities): `type: internal` added by `createIdentity`, like the legacy.
+  { name: 'identity', method: 'GET', path: '/identities/idn_agent_mcp', status: 200 },
+  { name: 'unknown identity', method: 'GET', path: '/identities/idn_unknown', status: 404 },
   {
-    name: 'créer un jeton d’agent',
+    name: 'create an agent token',
     method: 'POST',
     path: '/identities',
     body: {
@@ -931,17 +931,17 @@ const CASES: Case[] = [
     status: 201,
   },
   {
-    name: 'modifier un jeton d’agent',
+    name: 'edit an agent token',
     method: 'PATCH',
     path: '/identities/idn_agent_mcp',
-    body: [{ op: 'replace', path: '/description', value: 'Serveur MCP.' }],
+    body: [{ op: 'replace', path: '/description', value: 'Server MCP.' }],
     contentType: 'application/json-patch+json',
     status: 200,
   },
-  { name: 'supprimer un jeton d’agent', method: 'DELETE', path: '/identities/idn_agent_mcp', status: 202 },
+  { name: 'delete an agent token', method: 'DELETE', path: '/identities/idn_agent_mcp', status: 202 },
   {
-    // L'affectation qui borne un jeton d'agent (`toTokenGrant`) : `principal_type = client`.
-    name: 'borner un jeton d’agent à un projet',
+    // The assignment that bounds an agent token (`toTokenGrant`): `principal_type = client`.
+    name: 'limit an agent token to a project',
     method: 'POST',
     path: '/assignments',
     body: accessForms.toTokenGrant(
@@ -952,8 +952,8 @@ const CASES: Case[] = [
     status: 201,
   },
   {
-    // L'octroi depuis l'accès d'un secret (`toGrantPayload`).
-    name: 'accorder un rôle sur un secret',
+    // The grant from the access of a secret (`toGrantPayload`).
+    name: 'grant a role on a secret',
     method: 'POST',
     path: '/assignments',
     body: accessForms.toGrantPayload(
@@ -968,43 +968,43 @@ const CASES: Case[] = [
     status: 201,
   },
   {
-    name: 'affectations d’un secret',
+    name: 'assignments of a secret',
     method: 'GET',
     path: '/assignments',
     query: 'resource_type=secret&resource_id=sec_pg_conso',
     status: 200,
   },
-  // Jetons API (Applications).
+  // Tokens API (Applications).
   { name: 'applications', method: 'GET', path: '/applications', status: 200 },
-  { name: 'application', method: 'GET', path: '/applications/app_poste_camille', status: 200 },
-  { name: 'application inconnue', method: 'GET', path: '/applications/app_inconnue', status: 404 },
+  { name: 'application', method: 'GET', path: '/applications/app_desk_camille', status: 200 },
+  { name: 'unknown application', method: 'GET', path: '/applications/app_unknown', status: 404 },
   {
-    name: 'créer un jeton API',
+    name: 'create an API token',
     method: 'POST',
     path: '/applications',
-    body: accessForms.toTokenPayload({ name: 'poste-yanis', description: '' }),
+    body: accessForms.toTokenPayload({ name: 'yanis-workstation', description: '' }),
     contentType: vnd('application'),
     status: 201,
   },
-  { name: 'supprimer un jeton API', method: 'DELETE', path: '/applications/app_poste_camille', status: 202 },
+  { name: 'delete an API token', method: 'DELETE', path: '/applications/app_desk_camille', status: 202 },
   // Secrets.
   { name: 'secrets', method: 'GET', path: '/secrets', status: 200 },
   { name: 'secret', method: 'GET', path: '/secrets/sec_pg_conso', status: 200 },
-  { name: 'secret inconnu', method: 'GET', path: '/secrets/sec_inconnu', status: 404 },
+  { name: 'unknown secret', method: 'GET', path: '/secrets/sec_unknown', status: 404 },
   {
-    name: 'créer un secret',
+    name: 'create a secret',
     method: 'POST',
     path: '/secrets',
     body: accessForms.toSecretCreatePayload({
       name: 'API_METEO_KEY',
-      value: 'valeur-factice',
+      value: 'dummy-value',
       description: '',
     }),
     contentType: vnd('secret'),
     status: 201,
   },
   {
-    name: 'renommer un secret',
+    name: 'rename a secret',
     method: 'PATCH',
     path: '/secrets/sec_pg_conso',
     body: toJsonPatch(
@@ -1018,69 +1018,69 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'remplacer la valeur d’un secret',
+    name: 'replace the value of a secret',
     method: 'PATCH',
     path: '/secrets/sec_export_s3',
-    body: accessForms.toSecretRotatePatch({ value: 'nouvelle-valeur-factice' }),
+    body: accessForms.toSecretRotatePatch({ value: 'new-dummy-value' }),
     contentType: 'application/json-patch+json',
     status: 200,
   },
-  { name: 'supprimer un secret', method: 'DELETE', path: '/secrets/sec_export_s3', status: 202 },
-  // Librairies.
-  { name: 'librairies', method: 'GET', path: '/libraries', status: 200 },
+  { name: 'delete a secret', method: 'DELETE', path: '/secrets/sec_export_s3', status: 202 },
+  // Libraries.
+  { name: 'libraries', method: 'GET', path: '/libraries', status: 200 },
   {
-    name: 'déposer une librairie',
+    name: 'upload a library',
     method: 'POST',
     path: '/libraries',
     parts: [
-      { name: 'filename', filename: 'outils-0.4.0-py3-none-any.whl', type: 'application/zip', content: 'PK' },
+      { name: 'filename', filename: 'tools-0.4.0-py3-none-any.whl', type: 'application/zip', content: 'PK' },
     ],
     status: 201,
   },
   {
-    name: 'télécharger une librairie',
+    name: 'download a library',
     method: 'GET',
-    path: '/libraries/5b0c7d2e-conso-outils',
+    path: '/libraries/5b0c7d2e-conso-tools',
     accept: '*/*',
     status: 200,
   },
-  { name: 'librairie inconnue', method: 'GET', path: '/libraries/inconnue', accept: '*/*', status: 404 },
+  { name: 'unknown library', method: 'GET', path: '/libraries/unknown', accept: '*/*', status: 404 },
   {
-    // `Range: bytes=-N` (2026-10-30) : 206, les N derniers octets — la première lecture de l'aperçu Parquet.
-    name: 'une plage d’une librairie',
+    // `Range: bytes=-N` (2026-10-30): 206, the last N bytes — the first read of the Parquet preview.
+    name: 'a range of a library',
     method: 'GET',
-    path: '/libraries/5b0c7d2e-conso-outils',
+    path: '/libraries/5b0c7d2e-conso-tools',
     accept: '*/*',
     headers: { Range: 'bytes=-4' },
     status: 206,
   },
   {
-    name: 'supprimer une librairie',
+    name: 'delete a library',
     method: 'DELETE',
     path: '/libraries/9e41a3f8-requirements',
     status: 202,
   },
-  // Fournisseurs d'identité.
-  { name: 'fournisseurs d’identité', method: 'GET', path: '/identity-providers', status: 200 },
-  { name: 'fournisseur d’identité', method: 'GET', path: '/identity-providers/idp_entra', status: 200 },
-  { name: 'fournisseur inconnu', method: 'GET', path: '/identity-providers/idp_inconnu', status: 404 },
+  // Identity providers.
+  { name: 'identity providers', method: 'GET', path: '/identity-providers', status: 200 },
+  { name: 'identity provider', method: 'GET', path: '/identity-providers/idp_entra', status: 200 },
+  { name: 'unknown provider', method: 'GET', path: '/identity-providers/idp_unknown', status: 404 },
   {
-    name: 'créer un fournisseur d’identité',
+    name: 'create an identity provider',
     method: 'POST',
     path: '/identity-providers',
     body: accessForms.toIdentityProviderCreatePayload({
       name: 'Google — energie-demo',
       type: 'google',
       clientId: 'client-google',
-      clientSecret: 'valeur-factice-google',
+      clientSecret: 'dummy-value-google',
       description: '',
     }),
     contentType: vnd('identity-provider'),
     status: 201,
   },
-  // F8.8 : OIDC générique, SAML, annuaire LDAP ; configuration dans `metadata`, refus nommés.
+  // F8.8: generic OIDC, SAML, LDAP directory; configuration in `metadata`, explicit refusals.
   {
-    name: 'créer un fournisseur OIDC générique',
+    name: 'create a generic OIDC provider',
     method: 'POST',
     path: '/identity-providers',
     body: accessForms.toIdentityProviderCreatePayload({
@@ -1088,14 +1088,14 @@ const CASES: Case[] = [
       name: 'ProConnect',
       type: 'oidc',
       clientId: 'client-proconnect',
-      clientSecret: 'valeur-factice-proconnect',
+      clientSecret: 'dummy-value-proconnect',
       discoveryUrl: 'https://auth.agentconnect.test/api/v2/.well-known/openid-configuration',
     }),
     contentType: vnd('identity-provider'),
     status: 201,
   },
   {
-    name: 'créer un fournisseur SAML',
+    name: 'create a SAML provider',
     method: 'POST',
     path: '/identity-providers',
     body: accessForms.toIdentityProviderCreatePayload({
@@ -1104,7 +1104,7 @@ const CASES: Case[] = [
       type: 'saml',
       ssoUrl: 'https://idp.example.test/saml/sso',
       entityId: 'https://idp.example.test/saml',
-      signingCertificate: 'MIIC-certificat-factice',
+      signingCertificate: 'MIIC-certificate-dummy',
       principalType: 'ATTRIBUTE',
       principalAttribute: 'uid',
     }),
@@ -1112,7 +1112,7 @@ const CASES: Case[] = [
     status: 201,
   },
   {
-    name: 'créer une fédération LDAP',
+    name: 'create an LDAP federation',
     method: 'POST',
     path: '/identity-providers',
     body: accessForms.toIdentityProviderCreatePayload({
@@ -1122,14 +1122,14 @@ const CASES: Case[] = [
       connectionUrl: 'ldaps://ldap.example.test:636',
       usersDn: 'ou=people,dc=example,dc=test',
       bindDn: 'cn=graal,dc=example,dc=test',
-      bindCredential: 'valeur-factice-liaison',
+      bindCredential: 'dummy-value-binding',
       searchScope: 'one',
     }),
     contentType: vnd('identity-provider'),
     status: 201,
   },
   {
-    name: 'fournisseur SAML, clé de metadata inconnue',
+    name: 'SAML provider, unknown metadata key',
     method: 'POST',
     path: '/identity-providers',
     body: { name: 'SAML', type: 'saml', metadata: { metadata_url: 'https://idp.test/m', sso: 'x' } },
@@ -1137,40 +1137,40 @@ const CASES: Case[] = [
     status: 400,
   },
   {
-    name: 'fédération LDAP, liaison refusée par l’annuaire',
+    name: 'LDAP federation, bind refused by the directory',
     method: 'POST',
     path: '/identity-providers',
     body: {
       name: 'LDAP',
       type: 'ldap',
       client_id: 'cn=graal',
-      client_secret: 'valeur-factice-mauvaise',
-      metadata: { connection_url: 'ldap://ldap.injoignable.invalid', users_dn: 'dc=x' },
+      client_secret: 'dummy-value-bad',
+      metadata: { connection_url: 'ldap://ldap.unreachable.invalid', users_dn: 'dc=x' },
     },
     contentType: vnd('identity-provider'),
     status: 400,
   },
   {
-    name: 'modifier la configuration d’une fédération',
+    name: 'edit the configuration of a federation',
     method: 'PATCH',
-    path: '/identity-providers/idp_annuaire_ad',
+    path: '/identity-providers/idp_directory_ad',
     body: [
       { op: 'replace', path: '/metadata/search_scope', value: 'one' },
-      { op: 'add', path: '/client_secret', value: 'valeur-factice-nouvelle-liaison' },
+      { op: 'add', path: '/client_secret', value: 'dummy-value-new-binding' },
     ],
     contentType: 'application/json-patch+json',
     status: 200,
   },
   {
-    name: 'configuration d’une fédération invalide (portée inconnue)',
+    name: 'invalid federation configuration (unknown scope)',
     method: 'PATCH',
-    path: '/identity-providers/idp_annuaire_ad',
+    path: '/identity-providers/idp_directory_ad',
     body: [{ op: 'replace', path: '/metadata/search_scope', value: 'base' }],
     contentType: 'application/json-patch+json',
     status: 400,
   },
   {
-    name: 'modifier un fournisseur d’identité',
+    name: 'edit an identity provider',
     method: 'PATCH',
     path: '/identity-providers/idp_entra',
     body: [{ op: 'replace', path: '/name', value: 'Entra ID' }],
@@ -1178,36 +1178,36 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'supprimer un fournisseur d’identité',
+    name: 'delete an identity provider',
     method: 'DELETE',
     path: '/identity-providers/idp_entra',
     status: 202,
   },
-  // Lot L5 — administration et exécution (`handlers.contract.l5.ts`).
+  // Lot L5 — administration and execution (`handlers.contract.l5.ts`).
   ...l5Cases(),
-  // 2026-10-06 : volet social (#52), espaces rattachés et démarrables (#55), gabarits (#54).
+  // 2026-10-06: social panel (#52), attachable and startable workspaces (#55), templates (#54).
   ...socialCases(),
-  // 2026-10-10 : recherche globale (ADR 0043).
-  { name: 'recherche globale', method: 'GET', path: '/search', query: 'q=conso', status: 200 },
-  // 2026-10-10 : usage CPU et mémoire (ADR 0053).
+  // 2026-10-10: global search (ADR 0043).
+  { name: 'global search', method: 'GET', path: '/search', query: 'q=conso', status: 200 },
+  // 2026-10-10: CPU and memory usage (ADR 0053).
   {
-    name: 'usage d’un espace',
+    name: 'usage of a workspace',
     method: 'GET',
     path: '/workspaces/wks-jupyter-conso/metrics',
     query: 'metric=cpu&from=2026-10-10T09:00:00Z&to=2026-10-10T10:00:00Z',
     status: 200,
   },
   {
-    name: 'usage d’un endpoint',
+    name: 'usage of an endpoint',
     method: 'GET',
     path: `/projects/${MOCK_PROJECT_ID}/endpoints/ept_prevision_conso/metrics`,
     query: 'metric=memory',
     status: 200,
   },
   // --- sessions interactives (ADR 0042 §5) ---------------------------------------------------
-  { name: 'SES liste', method: 'GET', path: '/sessions', accept: 'application/json', status: 200 },
+  { name: 'SES list', method: 'GET', path: '/sessions', accept: 'application/json', status: 200 },
   {
-    name: 'SES création',
+    name: 'SES create',
     method: 'POST',
     path: '/sessions',
     query:
@@ -1216,22 +1216,22 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'SES lecture entière',
+    name: 'SES full read',
     method: 'GET',
     path: '/sessions/ses_exploration',
     accept: vnd('session'),
     status: 200,
   },
   {
-    name: 'SES état',
+    name: 'SES state',
     method: 'GET',
     path: '/sessions/ses_exploration',
     accept: 'application/json',
     status: 200,
   },
-  { name: 'SES inconnue', method: 'GET', path: '/sessions/ses_absente', accept: vnd('session'), status: 404 },
+  { name: 'unknown SES', method: 'GET', path: '/sessions/ses_absent', accept: vnd('session'), status: 404 },
   {
-    name: 'SES cellule',
+    name: 'SES cell',
     method: 'POST',
     path: '/sessions/ses_exploration',
     body: { code: 'x = 6 * 7\nprint(x)', timeout_seconds: 30 },
@@ -1240,55 +1240,55 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'SES suppression',
+    name: 'SES delete',
     method: 'DELETE',
     path: '/sessions/ses_exploration',
     accept: 'application/json',
     status: 200,
   },
-  // Lot L01 — facturation : moyens de paiement, factures, transactions (`handlers.contract.billing.ts`).
+  // Lot L01 — billing: payment methods, invoices, transactions (`handlers.contract.billing.ts`).
   ...billingCases(),
   ...orchestrationCases(),
-  // Alertes d'un job (2026-10-19) : webhooks signés, type ai en 501, derniers envois.
+  // Job alerts (2026-10-19): signed webhooks, ai type as 501, last deliveries.
   ...alertsCases(),
-  // Lot L08 — passerelle LLM, RAG, assistants, agents gouvernés (`handlers.contract.ai.ts`).
+  // Lot L08 — LLM gateway, RAG, assistants, governed agents (`handlers.contract.ai.ts`).
   ...aiCases(),
-  // ADR 0095 — le coffre des secrets du locataire (`handlers.contract.secret-store.ts`).
+  // ADR 0095 — the tenant's secret vault (`handlers.contract.secret-store.ts`).
   ...secretStoreCases(),
-  // ADR 0114 (KG2e) — le KDC Kerberos géré du locataire (`handlers.contract.kerberos.ts`).
+  // ADR 0114 (KG2e) — the tenant's managed Kerberos KDC (`handlers.contract.kerberos.ts`).
   ...kerberosCases(),
-  // ADR 0114 (lot K2) — realms du locataire, identités d'un projet, `kerberos_identity_id` d'une connexion.
+  // ADR 0114 (lot K2) — tenant realms, project identities, `kerberos_identity_id` of a connection.
   ...kerberosK2Cases(),
   ...scimCases(),
-  // Lot L07 : connexions, lignage, qualité, recherche du catalogue, aperçu par étape.
+  // Lot L07: connections, lineage, quality, catalog search, per-step preview.
   ...l07Cases(),
-  // Pare-feu (2026-11-06) : les flux sortants qu'ouvrent les connexions de tous les projets lus.
+  // Firewall (2026-11-06): the outbound flows opened by the connections of all the projects read.
   {
-    name: 'pare-feu : flux sortants des connexions',
+    name: 'firewall: egress flows of the connections',
     method: 'GET',
     path: '/connections/egress-flows',
     status: 200,
   },
   ...catalogueCases(),
-  // R2.4 — le journal d'audit des actions : filtres serveur et pagination par curseur (`X-Cursor`).
-  { name: 'journal d’audit', method: 'GET', path: '/audit/actions', status: 200 },
+  // R2.4 — the action audit log: server-side filters and cursor pagination (`X-Cursor`).
+  { name: 'audit log', method: 'GET', path: '/audit/actions', status: 200 },
   {
-    name: 'journal d’audit filtré (agents refusés, page suivante)',
+    name: 'filtered audit log (refused agents, next page)',
     method: 'GET',
     path: '/audit/actions',
     query: 'principal_type=CLIENT&result=DENIED&limit=2&cursor=aud_000',
     status: 200,
   },
   {
-    name: 'journal d’audit, curseur illisible',
+    name: 'audit log, unreadable cursor',
     method: 'GET',
     path: '/audit/actions',
-    query: 'cursor=pas-un-curseur',
+    query: 'cursor=not-a-cursor',
     status: 400,
   },
-  // P2 « erreurs client » — le rapport d'une erreur vue par la console (first-party, 202 sans corps).
+  // P2 "client errors" — the report of an error seen by the console (first-party, 202 without body).
   {
-    name: 'rapporter une erreur de la console',
+    name: 'report a console error',
     method: 'POST',
     path: '/client-errors',
     body: {
@@ -1303,18 +1303,18 @@ const CASES: Case[] = [
     status: 202,
   },
   {
-    // Conforme au schéma (une chaîne), refusé par l'API comme par le mock : un message vide.
-    name: 'rapport d’erreur au message vide',
+    // Conforms to the schema (a string), refused by the API as by the mock: an empty message.
+    name: 'error report with an empty message',
     method: 'POST',
     path: '/client-errors',
     body: { kind: 'render', message: ' ' },
     contentType: vnd('clienterror'),
     status: 400,
   },
-  // F9.11 — la marque blanche : lue par tout membre, éditée en JSON Patch, refus nommé.
-  { name: 'style du locataire', method: 'GET', path: '/style', status: 200 },
+  // F9.11 — the white label: read by every member, edited as JSON Patch, explicit refusal.
+  { name: 'tenant style', method: 'GET', path: '/style', status: 200 },
   {
-    name: 'poser la marque blanche',
+    name: 'set the white label',
     method: 'PATCH',
     path: '/style',
     body: [
@@ -1327,10 +1327,10 @@ const CASES: Case[] = [
     contentType: 'application/json-patch+json;charset=UTF-8',
     status: 200,
   },
-  // F8.8 — double facteur imposable, relu dans le realm.
-  { name: 'politique de double facteur', method: 'GET', path: '/mfa-policy', status: 200 },
+  // F8.8 — enforceable two-factor authentication, re-read in the realm.
+  { name: 'two-factor policy', method: 'GET', path: '/mfa-policy', status: 200 },
   {
-    name: 'imposer le double facteur aux administrateurs',
+    name: 'require two-factor for administrators',
     method: 'PUT',
     path: '/mfa-policy',
     body: { policy: 'ADMINS', method: 'OTP' },
@@ -1338,7 +1338,7 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'politique de double facteur absente',
+    name: 'no two-factor policy',
     method: 'PUT',
     path: '/mfa-policy',
     body: {},
@@ -1346,7 +1346,7 @@ const CASES: Case[] = [
     status: 400,
   },
   {
-    name: 'domaine personnalisé déclaré',
+    name: 'declared custom domain',
     method: 'PATCH',
     path: '/style',
     body: [{ op: 'add', path: '/metadata', value: { custom_domain: 'console.energie.example' } }],
@@ -1354,7 +1354,7 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'domaine personnalisé → locataire (public)',
+    name: 'custom domain → tenant (public)',
     method: 'GET',
     path: '/domains/console.energie.example',
     accept: 'application/json',
@@ -1362,7 +1362,7 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'domaine personnalisé → locataire, avec la marque publique',
+    name: 'custom domain → tenant, with the public brand',
     method: 'GET',
     path: '/domains/console.energie.example',
     accept: 'application/json',
@@ -1380,7 +1380,7 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'logo téléversé',
+    name: 'uploaded logo',
     method: 'PUT',
     path: '/style/logo',
     contentType: 'image/svg+xml',
@@ -1388,7 +1388,7 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'logo téléversé, type refusé',
+    name: 'uploaded logo, type refused',
     method: 'PUT',
     path: '/style/logo',
     contentType: 'image/gif',
@@ -1396,7 +1396,7 @@ const CASES: Case[] = [
     status: 415,
   },
   {
-    name: 'logo téléversé, trop lourd',
+    name: 'uploaded logo, too large',
     method: 'PUT',
     path: '/style/logo',
     contentType: 'image/png',
@@ -1404,7 +1404,7 @@ const CASES: Case[] = [
     status: 400,
   },
   {
-    name: 'logo servi publiquement',
+    name: 'logo served publicly',
     method: 'GET',
     path: '/brand/energie-demo/logo',
     accept: 'image/*',
@@ -1412,50 +1412,50 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'logo absent',
+    name: 'missing logo',
     method: 'GET',
     path: '/brand/energie-demo/logo',
     accept: 'image/*',
     status: 404,
   },
   {
-    name: 'logo retiré',
+    name: 'removed logo',
     method: 'DELETE',
     path: '/style/logo',
     status: 200,
   },
   {
-    name: 'domaine personnalisé inconnu',
+    name: 'unknown custom domain',
     method: 'GET',
-    path: '/domains/inconnu.example',
+    path: '/domains/unknown.example',
     accept: 'application/json',
     status: 404,
   },
   {
-    name: 'marque blanche, couleur mal formée',
+    name: 'white label, malformed color',
     method: 'PATCH',
     path: '/style',
     body: [{ op: 'add', path: '/metadata', value: { primary_color: 'teal' } }],
     contentType: 'application/json-patch+json;charset=UTF-8',
     status: 400,
   },
-  // F8.10 — acteur et sorte d'accès, et l'export (CSV, JSON) avec les mêmes filtres.
+  // F8.10 — actor and kind of access, and the export (CSV, JSON) with the same filters.
   {
-    name: 'journal d’audit, lectures des agents',
+    name: 'audit log, agent reads',
     method: 'GET',
     path: '/audit/actions',
     query: 'actor=AGENT&kind=READ',
     status: 200,
   },
   {
-    name: 'journal d’audit, acteur inconnu',
+    name: 'audit log, unknown actor',
     method: 'GET',
     path: '/audit/actions',
     query: 'actor=ROBOT',
     status: 400,
   },
   {
-    name: 'export du journal d’audit en JSON',
+    name: 'audit log export as JSON',
     method: 'GET',
     path: '/audit/actions/export',
     query: 'format=json&actor=AGENT&kind=WRITE',
@@ -1463,7 +1463,7 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'export du journal d’audit en CSV',
+    name: 'audit log export as CSV',
     method: 'GET',
     path: '/audit/actions/export',
     query: 'format=csv&result=DENIED',
@@ -1471,7 +1471,7 @@ const CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'export du journal d’audit, format inconnu',
+    name: 'audit log export, unknown format',
     method: 'GET',
     path: '/audit/actions/export',
     query: 'format=xml',
@@ -1480,105 +1480,105 @@ const CASES: Case[] = [
 ];
 
 /**
- * Écarts DU CONTRAT, pas des mocks : sur ces opérations le mock suit le backend réel (c'est ce que
- * la console reçoit), et `merged.yaml` décrit autre chose. Chacun cite la ligne du backend qui le
- * prouve. Le test exige que l'écart soit TOUJOURS là : le jour où le contrat est corrigé (C7), il
- * casse, et l'exception doit disparaître avec lui.
+ * Deviations OF THE CONTRACT, not of the mocks: on these operations the mock follows the real backend (that is
+ * what the console receives), and `merged.yaml` describes something else. Each cites the backend line that
+ * proves it. The test requires the deviation to STILL be there: the day the contract is fixed (C7), it
+ * breaks, and the exception must disappear with it.
  */
 const CONTRACT_DEFECTS: Record<string, { proof: string; symptom: string }> = {
-  'créer un job sqoop sur une connexion avec --connect (400)': {
+  'create a sqoop job on a connection with --connect (400)': {
     proof:
-      'JobManager#checkOptions lève INVALID_DEFINITION (corps Error, média type error) — merged.yaml ' +
-      'déclare le 400 de createJobForProject sans contenu',
-    symptom: 'non déclaré (aucun corps)',
+      'JobManager#checkOptions throws INVALID_DEFINITION (Error body, error media type) — merged.yaml ' +
+      'declares the 400 of createJobForProject without content',
+    symptom: 'not declared (no body)',
   },
-  // Aire ML (lot L3) : le mock suit le backend, le contrat décrit autre chose (C7 / C14).
-  'métriques de l’expérience': {
+  // ML area (lot L3): the mock follows the backend, the contract describes something else (C7 / C14).
+  'experiment metrics': {
     proof:
-      'RunMetric.java : `private Long timestamp` — Jackson émet des millisecondes ; merged.yaml déclare ' +
+      'RunMetric.java: `private Long timestamp` — Jackson emits milliseconds; merged.yaml declares ' +
       '`timestamp: {type: string, format: date-time}`',
-    symptom: '$[0].timestamp : chaîne attendue, number reçu',
+    symptom: '$[0].timestamp: string expected, got number',
   },
-  'métriques du run': {
+  'run metrics': {
     proof:
-      'RunMetric.java : `private Long timestamp` — Jackson émet des millisecondes ; merged.yaml déclare ' +
+      'RunMetric.java: `private Long timestamp` — Jackson emits milliseconds; merged.yaml declares ' +
       '`timestamp: {type: string, format: date-time}`',
-    symptom: '$[0].timestamp : chaîne attendue, number reçu',
+    symptom: '$[0].timestamp: string expected, got number',
   },
-  'paramètres du run': {
+  'run parameters': {
     proof:
-      'RunParam.java : `private String value` (un hyperparamètre MLflow est une chaîne) ; merged.yaml ' +
-      'déclare `value: {type: number, format: double}`',
-    symptom: '$[0].value : nombre attendu, string reçu',
+      'RunParam.java: `private String value` (an MLflow hyperparameter is a string); merged.yaml ' +
+      'declares `value: {type: number, format: double}`',
+    symptom: '$[0].value: number expected, got string',
   },
-  'métadonnées de la version': {
+  'version metadata': {
     proof:
-      'BlobMetadata.java : `private Long size` — Jackson émet un nombre ; common-v100.yaml déclare ' +
+      'BlobMetadata.java: `private Long size` — Jackson emits a number; common-v100.yaml declares ' +
       '`size: {type: string}`',
-    symptom: '$.size : chaîne attendue, number reçu',
+    symptom: '$.size: string expected, got number',
   },
-  'lancer un workflow': {
+  'run a workflow': {
     proof:
-      'WorkflowHandler#createRunForWorkflow : 201, média jobrun, corps WorkflowRun — le contrat déclare ' +
-      '200, média workflowrun, schéma Workflow',
-    symptom: 'média type « application/vnd.graal.systems.v1.jobrun+json » non déclaré',
+      'WorkflowHandler#createRunForWorkflow: 201, jobrun media type, WorkflowRun body — the contract declares ' +
+      '200, workflowrun media type, Workflow schema',
+    symptom: 'media type "application/vnd.graal.systems.v1.jobrun+json" not declared',
   },
-  'fichiers du bucket': {
+  'bucket files': {
     proof:
-      'BlobMetadata.java : `private Long size` — Jackson émet un nombre ; common-v100.yaml déclare ' +
+      'BlobMetadata.java: `private Long size` — Jackson emits a number; common-v100.yaml declares ' +
       '`size: {type: string}`',
-    symptom: 'metadata.size : chaîne attendue, number reçu',
+    symptom: 'metadata.size: string expected, got number',
   },
-  // Aire Accès (lot L4).
-  librairies: {
+  // Access area (lot L4).
+  libraries: {
     proof:
-      'BlobMetadata.java : `private Long size` — Jackson émet un nombre ; common-v100.yaml déclare ' +
+      'BlobMetadata.java: `private Long size` — Jackson emits a number; common-v100.yaml declares ' +
       '`size: {type: string}`',
-    symptom: '$[0].size : chaîne attendue, number reçu',
+    symptom: '$[0].size: string expected, got number',
   },
-  'déposer une librairie': {
+  'upload a library': {
     proof:
-      'BlobMetadata.java : `private Long size` — Jackson émet un nombre ; common-v100.yaml déclare ' +
+      'BlobMetadata.java: `private Long size` — Jackson emits a number; common-v100.yaml declares ' +
       '`size: {type: string}`',
-    symptom: '$[0].size : chaîne attendue, number reçu',
+    symptom: '$[0].size: string expected, got number',
   },
-  'renommer un secret': {
+  'rename a secret': {
     proof:
-      'SecretHandler#updateSecret : `.contentType(Constants.DATA_PROJECT)` — défaut du BACKEND (le contrat ' +
-      'déclare secret+json, à juste titre) ; la console lit tout média JSON',
-    symptom: 'média type « application/vnd.graal.systems.v1.project+json » non déclaré',
+      'SecretHandler#updateSecret: `.contentType(Constants.DATA_PROJECT)` — BACKEND defect (the contract ' +
+      'declares secret+json, rightly); the console reads any JSON media type',
+    symptom: 'media type "application/vnd.graal.systems.v1.project+json" not declared',
   },
-  'remplacer la valeur d’un secret': {
+  'replace the value of a secret': {
     proof:
-      'SecretHandler#updateSecret : `.contentType(Constants.DATA_PROJECT)` — défaut du BACKEND (le contrat ' +
-      'déclare secret+json, à juste titre) ; la console lit tout média JSON',
-    symptom: 'média type « application/vnd.graal.systems.v1.project+json » non déclaré',
+      'SecretHandler#updateSecret: `.contentType(Constants.DATA_PROJECT)` — BACKEND defect (the contract ' +
+      'declares secret+json, rightly); the console reads any JSON media type',
+    symptom: 'media type "application/vnd.graal.systems.v1.project+json" not declared',
   },
-  'arrêter un run de workflow': {
+  'stop a workflow run': {
     proof:
-      'WorkflowHandler#updateRun : média jobrun, corps WorkflowRun — le contrat déclare le schéma JobRun, ' +
-      'qui n’a pas workflow_id',
-    symptom: '$.workflow_id : propriété absente du schéma',
+      'WorkflowHandler#updateRun: jobrun media type, WorkflowRun body — the contract declares the JobRun schema, ' +
+      'which has no workflow_id',
+    symptom: '$.workflow_id: property absent from the schema',
   },
   ...L5_CONTRACT_DEFECTS,
   ...SOCIAL_CONTRACT_DEFECTS,
   ...BILLING_CONTRACT_DEFECTS,
   ...L07_CONTRACT_DEFECTS,
-  ...ECARTS_CONTRACT_DEFECTS,
+  ...DISCREPANCIES_CONTRACT_DEFECTS,
   ...MANAGED_WAREHOUSE_CONTRACT_DEFECTS,
   ...DATASTORE_CONTRACT_DEFECTS,
   ...WORKFLOWS_CONTRACT_DEFECTS,
-  ...LIAISONS_CONTRACT_DEFECTS,
+  ...BINDINGS_CONTRACT_DEFECTS,
 };
 
 /**
- * `POST /datawarehouses/{id}/queries` (ADR 0020 §5) : au contrat depuis le 2026-10-01
- * (`queryDataWarehouse`). Ses cas sont validés contre le VRAI schéma, comme les autres ; le
- * brouillon de la console et la liste des additions en attente ont disparu avec elle.
+ * `POST /datawarehouses/{id}/queries` (ADR 0020 §5): in the contract since 2026-10-01
+ * (`queryDataWarehouse`). Its cases are validated against the REAL schema, like the others; the
+ * console draft and the list of pending additions disappeared with it.
  */
 const QUERY_CASES: Case[] = [
   {
-    name: 'requêter un entrepôt',
+    name: 'query a warehouse',
     method: 'POST',
     path: `/datawarehouses/${WAREHOUSE}/queries`,
     body: { sql: 'SELECT region, avg(tmoy) FROM temperature_quotidienne GROUP BY region', limit: 3 },
@@ -1586,7 +1586,7 @@ const QUERY_CASES: Case[] = [
     status: 200,
   },
   {
-    name: 'une écriture est refusée (lecture seule)',
+    name: 'a write is refused (read only)',
     method: 'POST',
     path: `/datawarehouses/${WAREHOUSE}/queries`,
     body: { sql: 'DELETE FROM temperature_quotidienne', limit: 10 },
@@ -1594,25 +1594,25 @@ const QUERY_CASES: Case[] = [
     status: 400,
   },
   {
-    name: 'requêter un entrepôt inconnu',
+    name: 'query an unknown warehouse',
     method: 'POST',
-    path: '/datawarehouses/dwh_inconnu/queries',
+    path: '/datawarehouses/dwh_unknown/queries',
     body: { sql: 'SELECT 1', limit: 1 },
     contentType: vnd('query'),
     status: 404,
   },
 ];
 CASES.push(...QUERY_CASES);
-// 2026-10-23 : écarts avec la console Angular (`handlers.contract.ecarts.ts`).
-CASES.push(...ecartsCases());
-// 2026-10-28 : entrepôts gérés, ADR 0100 (`handlers.contract.entrepots-geres.ts`).
+// 2026-10-23: gaps with the Angular console (`handlers.contract.gaps.ts`).
+CASES.push(...discrepanciesCases());
+// 2026-10-28: managed warehouses, ADR 0100 (`handlers.contract.managed-warehouses.ts`).
 CASES.push(...managedWarehouseCases());
-// 2026-11-14 : magasins gérés non SQL, ADR 0120 (`handlers.contract.magasins.ts`).
+// 2026-11-14: managed non-SQL stores, ADR 0120 (`handlers.contract.data-stores.ts`).
 CASES.push(...datastoreCases());
-// 2026-11-03 : workflows complets, ADR 0102 (`handlers.contract.workflows.ts`).
+// 2026-11-03 : workflows complete, ADR 0102 (`handlers.contract.workflows.ts`).
 CASES.push(...workflowsCases());
-// 2026-11-05 : connexions liées à un job, ADR 0109 (`handlers.contract.liaisons.ts`).
-CASES.push(...liaisonsCases());
+// 2026-11-05: connections bound to a job, ADR 0109 (`handlers.contract.bindings.ts`).
+CASES.push(...bindingsCases());
 
 function toRequest(item: Case): Request {
   const headers = new Headers({
@@ -1646,7 +1646,7 @@ function toRequest(item: Case): Request {
   });
 }
 
-/** `/jobs/job_8f2c/runs` correspond-il au gabarit de handler `/jobs/:jobId/runs` ? */
+/** Does `/jobs/job_8f2c/runs` match the handler pattern `/jobs/:jobId/runs`? */
 const matchesTemplate = (concrete: string, template: string) => {
   const a = concrete.split('/').filter(Boolean);
   const b = template.split('/').filter(Boolean);
@@ -1660,7 +1660,7 @@ const handlerPaths = (list: RequestHandler[]) =>
     return { method: String(info.method ?? ''), path: path.startsWith(API) ? path.slice(API.length) : path };
   });
 
-describe('mocks MSW ↔ contrat du backend', () => {
+describe('MSW mocks ↔ backend contract', () => {
   beforeEach(() => {
     resetDb();
     resetDataDb();
@@ -1686,21 +1686,21 @@ describe('mocks MSW ↔ contrat du backend', () => {
     resetDatastoreDb();
   });
 
-  // 60 s : balayage SYNCHRONE de tous les handlers contre le contrat. En CI chargée, 5 s ne tenaient plus
-  // (pipeline graal-mcp du 2026-10-19). Un orphelin réel le rend toujours rouge.
-  it('chaque handler correspond à une opération du contrat', () => {
+  // 60 s: SYNCHRONOUS sweep of all the handlers against the contract. In a loaded CI, 5 s no longer held
+  // (graal-mcp pipeline of 2026-10-19). A real orphan still makes it red.
+  it('every handler corresponds to a contract operation', () => {
     const orphans = handlerPaths(handlers())
       .filter(({ method, path }) => !findOperation(method, path, path === '/code' ? 'download' : ''))
       .map(({ method, path }) => `${method} ${path}`);
     expect(orphans).toEqual([]);
   }, 60_000);
 
-  it('chaque handler est exercé par au moins un cas', () => {
+  it('every handler is exercised by at least one case', () => {
     const missing = handlerPaths(handlers())
       .filter(
         ({ method, path }) =>
           !CASES.some((item) => item.method === method && matchesTemplate(item.path, path)) &&
-          // `POST /code` rend une archive zip : son corps n'est pas un JSON du contrat.
+          // `POST /code` returns a zip archive: its body is not a JSON of the contract.
           !(method === 'POST' && path === '/code'),
       )
       .map(({ method, path }) => `${method} ${path}`);
@@ -1709,13 +1709,13 @@ describe('mocks MSW ↔ contrat du backend', () => {
 
   it.each(CASES.map((item) => [item.name, item] as const))('%s', async (_name, item) => {
     const operation = findOperation(item.method, item.path, item.query);
-    expect(operation, `${item.method} ${item.path} absent du contrat`).toBeDefined();
-    // La requête elle-même respecte le contrat : paramètres de query requis présents…
+    expect(operation, `${item.method} ${item.path} absent from the contract`).toBeDefined();
+    // The request itself complies with the contract: required query parameters present…
     expect(missingRequiredQuery(operation!.operation, item.query ?? '')).toEqual([]);
 
     if (item.parts) {
-      // Les pièces envoyées sont celles que le contrat déclare (`uploadFile` : `filename` ; lot L08,
-      // `uploadRagFile` : `file`) — rien d'autre.
+      // The parts sent are those the contract declares (`uploadFile`: `filename`; lot L08,
+      // `uploadRagFile`: `file`) — nothing else.
       const schema = requestSchema(operation!.operation, 'multipart/form-data');
       const declared = Object.keys(schema?.properties ?? {});
       expect(declared.length).toBeGreaterThan(0);
@@ -1725,22 +1725,22 @@ describe('mocks MSW ↔ contrat du backend', () => {
     }
     if (item.body !== undefined && item.contentType) {
       const schema = requestSchema(operation!.operation, item.contentType);
-      expect(schema, `corps de requête ${item.contentType} non déclaré`).toBeDefined();
-      expect(validate(item.body, schema!, '$requête').join('\n')).toBe('');
+      expect(schema, `request body ${item.contentType} not declared`).toBeDefined();
+      expect(validate(item.body, schema!, '$request').join('\n')).toBe('');
     }
 
     item.setup?.();
     const response = await getResponse(handlers(), toRequest(item));
-    expect(response, 'aucun handler ne répond').toBeDefined();
+    expect(response, 'no handler answers').toBeDefined();
     expect(response!.status).toBe(item.status);
     if (response!.status === 202 || response!.status === 204) return;
 
     const text = await response!.text();
-    // Une création sans corps (`POST /notifications` → 201 vide) : rien à valider de plus.
+    // A creation without body (`POST /notifications` → empty 201): nothing more to validate.
     if (text === '') return;
     const mediaType = response!.headers.get('Content-Type') ?? '';
     const expected = responseSchema(operation!.operation, response!.status, mediaType);
-    // Un corps binaire (`getFile`, `application/octet-stream`) : seul le média type se vérifie.
+    // A binary body (`getFile`, `application/octet-stream`): only the media type is checked.
     const json = /\bjson\b/u.test(mediaType);
     const problems = expected.problem
       ? [expected.problem]
@@ -1752,7 +1752,7 @@ describe('mocks MSW ↔ contrat du backend', () => {
     if (defect) {
       expect(
         problems.join('\n'),
-        `écart du contrat corrigé ? retirer l'exception (${defect.proof})`,
+        `contract deviation fixed? remove the exception (${defect.proof})`,
       ).toContain(defect.symptom);
       return;
     }

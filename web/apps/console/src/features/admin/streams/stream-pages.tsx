@@ -78,7 +78,7 @@ function Engine({ stream }: { stream: ContractStream }) {
   );
 }
 
-/** Le statut n'a de sens que pour un flux géré : un flux externe n'a pas de pod. */
+/** The status only makes sense for a managed stream: an external stream has no pod. */
 function StreamStatus({ stream }: { stream: ContractStream }) {
   return stream.type === 'managed' ? (
     <ResourceStatusBadge status={stream.status} />
@@ -88,9 +88,9 @@ function StreamStatus({ stream }: { stream: ContractStream }) {
 }
 
 /**
- * Streams : flux d'évènements que des jobs produisent et consomment — les mesures poussées par les
- * appareils en périphérie, par exemple. Un flux GÉRÉ est un nœud Kafka (KRaft) ou un Pulsar
- * standalone que graal déploie dans `graal-run` ; un flux EXTERNE est déclaré (voir `stream-api.ts`).
+ * Streams: event streams that jobs produce and consume — the measurements pushed by edge
+ * devices, for example. A MANAGED stream is a Kafka (KRaft) node or a standalone
+ * Pulsar that graal deploys in `graal-run`; an EXTERNAL stream is declared (see `stream-api.ts`).
  */
 export function StreamsPage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
@@ -161,9 +161,9 @@ export function StreamsPage({ tenantId }: { tenantId: string }) {
 }
 
 /**
- * Sélecteurs du formulaire : types d'instance (« G4 — 2 vCPU · 8Gi »), infrastructures et identités du
- * tenant. Les identités sont listées comme dans l'assistant de création d'un job (`job-wizard.tsx`) :
- * `identitiesQuery`, les verrouillées écartées.
+ * Selectors of the form: instance types ("G4 — 2 vCPU · 8Gi"), infrastructures and identities of the
+ * tenant. Identities are listed as in the job creation wizard (`job-wizard.tsx`):
+ * `identitiesQuery`, locked ones discarded.
  */
 function useStreamCatalogs(tenantId: string) {
   const instanceTypes = useQuery(instanceTypesQuery(tenantId));
@@ -196,13 +196,13 @@ export function StreamCreatePage({ tenantId }: { tenantId: string }) {
   const queryClient = useQueryClient();
   const { catalogs, isPending, error } = useStreamCatalogs(tenantId);
   const create = useMutation({
-    // Un refus du serveur (clé de configuration réservée, type d'instance inconnu) arrive au bandeau
-    // du formulaire avec sa raison TRADUITE, au lieu du `message` anglais du contrat.
+    // A server refusal (reserved configuration key, unknown instance type) reaches the form
+    // banner with its TRANSLATED reason, instead of the contract's English `message`.
     mutationFn: (payload: StreamInput) =>
       createStream(payload).catch((failure: unknown) => {
         throw withStreamReason(t, failure);
       }),
-    // Le mot de passe d'un flux externe ne reste pas 5 min dans le cache des mutations.
+    // The password of an external stream does not stay 5 min in the mutation cache.
     gcTime: 0,
     onSuccess: async (stream) => {
       toast.success(t('admin.streams.created', { name: stream.name ?? '' }));
@@ -268,7 +268,7 @@ function StreamSummary({ tenantId, stream }: { tenantId: string; stream: Contrac
             <DefinitionRow label={t('admin.streams.fields.infrastructure')}>
               <EntityRef tenantId={tenantId} kind="infrastructure" id={stream.infrastructure_id} />
             </DefinitionRow>
-            {/* ADR 0108 : la connexion que graal a créée pour ce flux géré, dans son projet. */}
+            {/* ADR 0108: the connection graal created for this managed stream, in its project. */}
             <DefinitionRow label={t('managedWarehouse.dataConnection')}>
               <span data-testid="stream-connection">
                 <EntityRef
@@ -354,7 +354,7 @@ export function StreamDetailPage({
           <StreamExploreTab
             tenantId={tenantId}
             streamId={streamId}
-            // Un flux externe n'a pas d'état lu : il se sonde directement.
+            // An external stream has no read state: it is probed directly.
             running={stream.data.type === 'external' || stream.data.status === 'running'}
           />
         ) : null,

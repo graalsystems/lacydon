@@ -11,8 +11,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Le coffre des locataires injecté : le chiffrement en base, seul (ADR 0015). Le Vault hérité désigné par les
- * métadonnées est retiré (ADR 0095, 2026-10-27).
+ * The injected tenant vault: database encryption alone (ADR 0015). The legacy Vault designated by the
+ * metadata is removed (ADR 0095, 2026-10-27).
  */
 class RoutingTenantSecretStoreTest {
 
@@ -26,7 +26,7 @@ class RoutingTenantSecretStoreTest {
     }
 
     @Test
-    void la_valeur_est_chiffree_en_base() {
+    void the_value_is_encrypted_in_the_database() {
         var store = new RoutingTenantSecretStore(new EncryptedMetadataTenantSecretStore(SALT));
         Tenant t = tenant("energie-demo");
 
@@ -39,7 +39,7 @@ class RoutingTenantSecretStoreTest {
     }
 
     @Test
-    void des_metadonnees_vault_endpoint_ne_designent_plus_rien() {
+    void vault_endpoint_metadata_no_longer_points_to_anything() {
         var store = new RoutingTenantSecretStore(new EncryptedMetadataTenantSecretStore(SALT));
         Tenant t = tenant("legacy");
         t.getMetadata().set("vault-endpoint", "https://vault.example");
@@ -51,9 +51,9 @@ class RoutingTenantSecretStoreTest {
     }
 
     @Test
-    void une_sentinelle_du_legacy_n_est_jamais_prise_pour_une_valeur_claire() {
+    void a_legacy_sentinel_is_never_taken_for_a_plaintext_value() {
         var store = new RoutingTenantSecretStore(new EncryptedMetadataTenantSecretStore(SALT));
-        Tenant t = tenant("legacy-sans-vault");
+        Tenant t = tenant("legacy-without-vault");
 
         assertThat(store.isSealed(RoutingTenantSecretStore.SENTINEL_TENANT)).isTrue();
         assertThatThrownBy(() -> store.open(t, "k", RoutingTenantSecretStore.SENTINEL_TENANT))
@@ -64,7 +64,7 @@ class RoutingTenantSecretStoreTest {
     }
 
     @Test
-    void une_metadonnee_ordinaire_traverse_telle_quelle() {
+    void an_ordinary_metadata_entry_passes_through_as_is() {
         var store = new RoutingTenantSecretStore(new EncryptedMetadataTenantSecretStore(SALT));
         Tenant t = tenant("energie-demo");
 

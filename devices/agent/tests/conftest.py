@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Outillage des tests : une « plateforme » (sa clé de signature), un device enrôlé, un faux k3s et un
-faux lien MQTT. Aucun cluster, aucun broker."""
+"""Test tooling: a "platform" (its signing key), an enrolled device, a fake k3s and a
+fake MQTT link. No cluster, no broker."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ class Clock:
 
 
 class Platform:
-    """Ce que fait graal-api : signer des commandes, vérifier des événements."""
+    """What graal-api does: sign commands, verify events."""
 
     def __init__(self):
         self.key = keys.generate_key()
@@ -77,7 +77,7 @@ class Platform:
 
 
 def open_event(data: bytes, device_key) -> dict[str, Any]:
-    """La vérification d'un événement par la plateforme (clé publique du device)."""
+    """The verification of an event by the platform (device public key)."""
     public = device_key.public_key()
     opened = keys.open_envelope(data, {keys.kid(public): public})
     return opened.message
@@ -99,7 +99,7 @@ class Keyring:
 
 
 class FakeBackend:
-    """Un faux k3s : objets en mémoire, sélecteurs ``k=v`` (conjonction par virgule)."""
+    """A fake k3s: in-memory objects, ``k=v`` selectors (comma conjunction)."""
 
     def __init__(self):
         self.objects: dict[tuple[str, str], dict[str, Any]] = {}
@@ -148,7 +148,7 @@ class FakeBackend:
     def watch(self, stop: threading.Event, wake):
         stop.wait()
 
-    # aides de test
+    # test helpers
     def add_pod(
         self,
         run_id: str,
@@ -251,7 +251,7 @@ def spec(**over: Any) -> dict[str, Any]:
         "mode": "batch",
         "image": IMAGE,
         "command": ["/bin/sh", "/graal/run.sh"],
-        "env": {"CLE": "valeur"},
+        "env": {"KEY": "value"},
         "files": [
             {"path": "run.sh", "mode": "0755", "content_b64": base64.b64encode(b"echo ok").decode()}
         ],

@@ -15,7 +15,7 @@ import org.springframework.web.reactive.function.server.RouterFunction;
 import org.springframework.web.reactive.function.server.RouterFunctions;
 import org.springframework.web.reactive.function.server.ServerResponse;
 
-/** Le routeur du lignage, de la qualité et de l'aperçu par étape (lot L07), sous le drapeau de {@link RestApiConfig}. */
+/** The router of lineage, quality and per-step preview (lot L07), under the flag of {@link RestApiConfig}. */
 @Configuration
 public class LineageRestApiConfig {
 
@@ -26,7 +26,7 @@ public class LineageRestApiConfig {
                 .GET(Constants.V1 + "/lineage/graph", handler::findGraph)
                 .GET(Constants.V1 + "/jobs/{job_id}/runs/{run_id}/lineage", handler::findRunLineage)
                 .GET(Constants.V1 + "/jobs/{job_id}/runs/{run_id}/quality", handler::findRunQuality)
-                // F2.4 : l'aperçu par étape d'un DAG low-code, sur un run éphémère.
+                // F2.4: the per-step preview of a low-code DAG, on an ephemeral run.
                 .POST(Constants.V1 + "/jobs/{job_id}/previews", previews::createPreview)
                 .GET(Constants.V1 + "/jobs/{job_id}/previews/{preview_id}", previews::findPreview)
                 .build();

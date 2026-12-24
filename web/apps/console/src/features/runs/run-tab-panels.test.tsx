@@ -13,10 +13,10 @@ const RUN = {
 };
 const ERROR = 'application/vnd.graal.systems.v1.error+json';
 
-describe('onglets du détail de run', () => {
+describe('run detail tabs', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('Métriques : un 501 feature_disabled devient « fonction indisponible », un seul état, pas une erreur', async () => {
+  it('Metrics: a 501 feature_disabled becomes “fonction indisponible”, a single state, not an error', async () => {
     stubFetch([
       {
         match: /\/metrics\?/u,
@@ -30,7 +30,7 @@ describe('onglets du détail de run', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('Métriques : chaque série servie (cpu, memory — ADR 0053) devient un graphique nommé, avec sa dernière valeur', async () => {
+  it('Metrics: each served series (cpu, memory — ADR 0053) becomes a named chart, with its latest value', async () => {
     stubFetch([
       {
         match: /\/metrics\?/u,
@@ -45,14 +45,14 @@ describe('onglets du détail de run', () => {
     const calls = (fetch as unknown as { mock: { calls: [RequestInfo | URL][] } }).mock.calls.map(([url]) =>
       String(url),
     );
-    // `metric` (requis) et la fenêtre du run partent sur chaque requête.
+    // `metric` (required) and the run window go out on every request.
     expect(calls.every((url) => /metric=/u.test(url) && url.includes('from=2026-09-24T09%3A00%3A00Z'))).toBe(
       true,
     );
     expect(screen.getByRole('img', { name: /CPU/u }).getAttribute('aria-label')).toMatch(/2[.,]25/u);
   });
 
-  it('Fichiers : les noms rendus par GET …/files, un par ligne', async () => {
+  it('Files: the names returned by GET …/files, one per line', async () => {
     stubFetch([{ match: /\/files$/u, body: ['curated/a/part-0.parquet', 'curated/a/part-1.parquet'] }]);
     renderWithProviders(<RunFilesTab tenantId="t" jobId="job_1" runId="run_1" />);
     expect(await screen.findByText('curated/a/part-0.parquet')).toBeTruthy();

@@ -38,7 +38,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 
-/** Lots L3 et L4 : la suppression d'un job ou d'un run emporte son journal et son rapport conservés. */
+/** Lots L3 and L4: deleting a job or a run takes its kept log and report with it. */
 class JobRetentionDeletionTest {
 
     private final Tenant tenant = new Tenant();
@@ -90,19 +90,19 @@ class JobRetentionDeletionTest {
     private RbacService rbac;
 
     @Test
-    @DisplayName("supprimer le job : ses journaux et rapports conservés partent, après ses runs et avant le job")
+    @DisplayName("deleting the job: its kept logs and reports go, after its runs and before the job")
     void deletingAJobForgetsItsRetainedRuns() {
         StepVerifier.create(this.manager.deleteJobByJobId(this.tenant, "j1")
                         .contextWrite(ReactiveSecurityContextHolder.withAuthentication(new TestingAuthenticationToken("x", "y"))))
                 .expectNext(this.job)
                 .verifyComplete();
 
-        // l'ordre d'EXÉCUTION (à l'abonnement), pas celui de l'assemblage
+        // the order of EXECUTION (at subscription), not that of assembly
         org.assertj.core.api.Assertions.assertThat(this.events).containsExactly("runs", "retained", "job");
     }
 
     @Test
-    @DisplayName("supprimer un run : son journal et son rapport conservés partent aussi")
+    @DisplayName("deleting a run: its kept log and report go too")
     void deletingARunForgetsItsRetainedLogAndReport() {
         JobRun run = new JobRun();
         run.setId("r1");
@@ -117,16 +117,16 @@ class JobRetentionDeletionTest {
     }
 
     @Test
-    @DisplayName("supprimer un run exige /job/edit ou /run/delete : un simple lecteur est refusé, rien n'est tué (2026-12-11)")
+    @DisplayName("deleting a run requires /job/edit or /run/delete: a plain reader is refused, nothing is killed (2026-12-11)")
     void aReaderCannotDeleteARun() {
         JobRun run = new JobRun();
         run.setId("r1");
         Mockito.when(this.jobs.findRunByJobIdAndRunId(this.tenant, "j1", "r1")).thenReturn(Mono.just(run));
-        // Le lecteur passe la LECTURE du job, pas une portée de suppression.
+        // The reader passes the job READ, not a deletion scope.
         Mockito.when(this.rbac.doIfAnyPermissions(any(Tenant.class), anyList(), any(Mono.class))).thenAnswer(i -> {
             java.util.List<graal.systems.security.rbac.Scope> scopes = i.getArgument(1);
             boolean suppression = scopes.stream().anyMatch(sc -> sc.getPermission().equals("/run/delete") || sc.getPermission().equals("/job/edit"));
-            return suppression ? Mono.error(new IllegalStateException("refusé")) : i.getArgument(2);
+            return suppression ? Mono.error(new IllegalStateException("refused")) : i.getArgument(2);
         });
         StepVerifier.create(this.manager.deleteRunByJobIdAndRunId(this.tenant, "j1", "r1")).expectError().verify();
         Mockito.verify(this.scheduler, Mockito.never()).cleanForRun(any(), any(), any());

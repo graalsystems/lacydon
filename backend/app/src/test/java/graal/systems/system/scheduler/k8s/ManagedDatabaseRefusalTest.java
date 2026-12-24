@@ -21,7 +21,10 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Où un entrepôt géré n'est JAMAIS déployé (ADR 0100) : refus nommés {@code INFRASTRUCTURE_WORKLOAD_UNSUPPORTED}. */
+/**
+ * Where a managed warehouse is NEVER deployed (ADR 0100): explicit {@code INFRASTRUCTURE_WORKLOAD_UNSUPPORTED}
+ * refusals.
+ */
 class ManagedDatabaseRefusalTest {
 
     private static Infrastructure infrastructure(boolean trusted, String namespace) {
@@ -49,19 +52,19 @@ class ManagedDatabaseRefusalTest {
     }
 
     @Test
-    @DisplayName("infrastructure fiable avec namespace propre : acceptée")
+    @DisplayName("trusted infrastructure with its own namespace: accepted")
     void aTrustedOwnNamespaceIsAccepted() {
-        assertThat(refusal(infrastructure(true, "equipe-data"))).isEmpty();
+        assertThat(refusal(infrastructure(true, "team-data"))).isEmpty();
     }
 
     @Test
-    @DisplayName("infrastructure non fiable : refusée")
+    @DisplayName("untrusted infrastructure: refused")
     void anUntrustedInfrastructureIsRefused() {
-        assertRefused(refusal(infrastructure(false, "equipe-data")), "non fiable");
+        assertRefused(refusal(infrastructure(false, "team-data")), "non trusted");
     }
 
     @Test
-    @DisplayName("namespace de la plateforme ou kube-* : refusé")
+    @DisplayName("platform namespace or kube-*: refused")
     void thePlatformAndSystemNamespacesAreRefused() {
         for (String namespace : new String[]{"graal", "kube-system", "kube-public"}) {
             assertRefused(refusal(infrastructure(true, namespace)), namespace);
@@ -69,17 +72,17 @@ class ManagedDatabaseRefusalTest {
     }
 
     @Test
-    @DisplayName("graal-run, ou aucun namespace propre (repli sur graal-run) : refusé, aucun Secret n'y va")
+    @DisplayName("graal-run, or no dedicated namespace (fallback to graal-run): refused, no Secret goes there")
     void theRunNamespaceIsRefused() {
         assertRefused(refusal(infrastructure(true, "graal-run")), "graal-run");
-        assertRefused(refusal(infrastructure(true, null)), "sans namespace");
+        assertRefused(refusal(infrastructure(true, null)), "without namespace");
     }
 
     @Test
-    @DisplayName("infrastructure globale (partagée entre locataires, type autre que private) : refusée")
+    @DisplayName("global infrastructure (shared between tenants, type other than private): refused")
     void aSharedInfrastructureIsRefused() {
-        Infrastructure shared = infrastructure(true, "equipe-data");
+        Infrastructure shared = infrastructure(true, "team-data");
         shared.setType("global");
-        assertRefused(refusal(shared), "globale");
+        assertRefused(refusal(shared), "global");
     }
 }

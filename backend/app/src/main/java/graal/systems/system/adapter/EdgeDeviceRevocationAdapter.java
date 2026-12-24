@@ -14,9 +14,9 @@ import graal.systems.system.Device;
 import reactor.core.publisher.Mono;
 
 /**
- * La révocation d'un device en mode {@code agent} (ADR 0085, dette 61), appelée APRÈS sa suppression :
- * plus aucune commande ne part vers lui, son état désiré est vidé, ses runs ouverts échouent
- * ({@code DEVICE_REVOKED}), sa connexion ouverte au broker est fermée (API de gestion de RabbitMQ).
+ * The revocation of a device in {@code agent} mode (ADR 0085, debt 61), called AFTER its deletion:
+ * no command goes to it anymore, its desired state is emptied, its open runs fail
+ * ({@code DEVICE_REVOKED}), its open connection to the broker is closed (RabbitMQ management API).
  */
 public interface EdgeDeviceRevocationAdapter {
 

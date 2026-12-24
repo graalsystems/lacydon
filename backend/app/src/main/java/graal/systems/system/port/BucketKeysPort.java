@@ -15,16 +15,20 @@ import reactor.core.publisher.Mono;
 import java.util.Optional;
 
 /**
- * Les clés S3 d'un bucket pour une identité, aux règles des runs ({@code LowCodeS3Credentials}) : le bucket porte
- * le label {@code graal.systems/project} = le projet nommé, et l'identité a {@code /bucket/read} ET
- * {@code /bucket/edit} sur lui, par ses seules affectations. Sert au pont YARN (ADR 0054) : le client Hadoop écrit
- * son staging et lit ses données dans le bucket du pont. Vide sur tout refus, sans dire lequel des critères manque.
+ * The S3 keys of a bucket for an identity, under the rules of runs ({@code LowCodeS3Credentials}): the bucket
+ * carries
+ * the label {@code graal.systems/project} = the named project, and the identity has {@code /bucket/read} AND
+ * {@code /bucket/edit} on it, through its own assignments only. Used by the YARN bridge (ADR 0054): the Hadoop
+ * client
+ * writes its staging and reads its data in the bridge's bucket. Empty on any refusal, without saying which
+ * criterion fails.
  */
 public interface BucketKeysPort {
 
     /**
-     * Les clés en clair : jamais journalisées ({@link #toString()} les masque). {@code sessionToken} : présent pour des
-     * clés TEMPORAIRES (STS) ; {@code endpoint} et {@code region} : ceux du bucket (pas des secrets), pour joindre son STS.
+     * The keys in clear text: never logged ({@link #toString()} masks them). {@code sessionToken}: present for
+     * TEMPORARY keys (STS); {@code endpoint} and {@code region}: those of the bucket (not secrets), to reach its
+     * STS.
      */
     record Keys(String accessKey, String secretKey, String sessionToken, String endpoint, String region) {
 

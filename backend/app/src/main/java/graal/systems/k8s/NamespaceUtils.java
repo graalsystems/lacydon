@@ -24,74 +24,74 @@ import org.springframework.stereotype.Service;
 import java.util.regex.Pattern;
 
 /**
- * Ou tournent les charges de travail des utilisateurs.
+ * Where the users' workloads run.
  *
- * <h2>Ce qui a change au S3, et pourquoi c'etait un 403 garanti</h2>
- * <p>La methode s'appelait {@code getOrCreateNamespace} : elle calculait
- * {@code "tenant-" + tenant.getId()} et <strong>creait le Namespace</strong> s'il n'existait pas.
- * Trois choses la rendaient impossible sur le paved road :</p>
+ * <h2>What changed in S3, and why it was a guaranteed 403</h2>
+ * <p>The method was called {@code getOrCreateNamespace}: it computed
+ * {@code "tenant-" + tenant.getId()} and <strong>created the Namespace</strong> if it did not exist.
+ * Three things made it impossible on the paved road:</p>
  * <ol>
- *   <li>{@code Namespace} est un objet <strong>cluster-scoped</strong>, et le plan est explicite :
- *       « aucun droit cluster-admin », « plus aucune creation de namespace » ;</li>
- *   <li>les droits du {@code graal-scheduler} sont bornes au seul namespace {@code graal-run} ;</li>
- *   <li>un namespace par locataire multiplie les objets a gouverner, alors que l'installation
- *       namespacee ({@code graal} pour la plateforme, {@code graal-run} pour les jobs) est un
- *       argument produit.</li>
+ *   <li>{@code Namespace} is a <strong>cluster-scoped</strong> object, and the plan is explicit:
+ *       "no cluster-admin permission", "no more namespace creation";</li>
+ *   <li>the permissions of {@code graal-scheduler} are limited to the single namespace {@code graal-run};</li>
+ *   <li>one namespace per tenant multiplies the objects to govern, whereas the namespaced
+ *       installation ({@code graal} for the platform, {@code graal-run} for jobs) is a
+ *       product argument.</li>
  * </ol>
  *
- * <p>Le namespace est donc <strong>recu par configuration</strong> ({@code graal.run.namespace},
- * pose par le chart via {@code GRAAL_RUN_NAMESPACE}) et n'est jamais cree. Rien ici n'ecrit plus
- * au niveau du cluster.</p>
+ * <p>The namespace is therefore <strong>received through configuration</strong> ({@code graal.run.namespace},
+ * set by the chart via {@code GRAAL_RUN_NAMESPACE}) and is never created. Nothing here writes at
+ * cluster level anymore.</p>
  *
- * <p>Repli : si la propriete est vide, on retombe sur le nom du legacy
- * {@code tenant-<id>} — <strong>sans le creer</strong>, et en le disant en WARN. Un repli qui
- * fonctionne en silence est pire qu'une panne : celui-ci se voit dans les journaux, et le pod
- * echouera a l'admission plutot que d'obtenir des droits qu'il ne devrait pas avoir.</p>
+ * <p>Fallback: if the property is empty, we fall back to the legacy name
+ * {@code tenant-<id>} — <strong>without creating it</strong>, and saying so in a WARN. A fallback that
+ * works silently is worse than an outage: this one shows in the logs, and the pod
+ * will fail at admission rather than obtain permissions it should not have.</p>
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class NamespaceUtils {
 
-    /** Prefixe du nom de namespace par locataire du legacy. Conserve pour le repli et l'historique. */
+    /** Prefix of the legacy per-tenant namespace name. Kept for the fallback and for history. */
     public static final String PREFIX = "tenant-";
 
     /**
-     * Namespace d'execution, fourni par la plateforme. Vide = repli sur le nom du legacy.
+     * Execution namespace, provided by the platform. Empty = fallback to the legacy name.
      */
     @Setter
     @Value("${graal.run.namespace:}")
     private String runNamespace;
 
     /**
-     * @deprecated le nom mentait : plus rien n'est cree ici. Utiliser {@link #getRunNamespace(Tenant)}.
+     * @deprecated the name lied: nothing is created here anymore. Use {@link #getRunNamespace(Tenant)}.
      */
     @Deprecated(forRemoval = true)
     public String getOrCreateNamespace(KubernetesClient kubernetesClient, Tenant tenant) {
         return getRunNamespace(tenant);
     }
 
-    /** Le namespace ou lancer les charges de travail de ce locataire. Jamais cree. */
+    /** The namespace where this tenant's workloads are launched. Never created. */
     public String getRunNamespace(Tenant tenant) {
         if (this.runNamespace != null && !this.runNamespace.isBlank()) {
             return this.runNamespace.trim();
         }
         String legacy = PREFIX + tenant.getId();
-        log.warn("graal.run.namespace n'est pas configure : repli sur le nom du legacy {}, qui ne sera PAS cree", legacy);
+        log.warn("graal.run.namespace is not configured: falling back to the legacy name {}, which will NOT be created", legacy);
         return legacy;
     }
 
     /**
-     * Le namespace où lancer les charges de ce locataire SUR CETTE CIBLE (2026-10-23) : celui que
-     * l'infrastructure nomme ({@link KubernetesTarget#getNamespace()}), sinon
-     * {@link #getRunNamespace(Tenant)}. Jamais créé : le kubeconfig de la cible y porte ses droits.
+     * The namespace where this tenant's workloads are launched ON THIS TARGET (2026-10-23): the one the
+     * infrastructure names ({@link KubernetesTarget#getNamespace()}), otherwise
+     * {@link #getRunNamespace(Tenant)}. Never created: the target's kubeconfig carries its permissions there.
      */
     public String getRunNamespace(Tenant tenant, KubernetesTarget target) {
         String own = targetNamespace(target);
         return own != null ? own : getRunNamespace(tenant);
     }
 
-    /** Le namespace que la cible nomme, ou {@code null} si elle n'en nomme pas (vide = rien). */
+    /** The namespace the target names, or {@code null} if it names none (empty = nothing). */
     public static String targetNamespace(KubernetesTarget target) {
         if (target == null || target.getNamespace() == null || target.getNamespace().isBlank()) {
             return null;
@@ -100,14 +100,14 @@ public class NamespaceUtils {
     }
 
     /**
-     * Le namespace de la PLATEFORME (graal-api, sa base, Keycloak) : jamais celui d'une charge servie, même sur une
-     * infrastructure fiable (revue du 2026-10-26 : la séparation `graal` / `graal-run` est un périmètre réseau).
+     * The PLATFORM namespace (graal-api, its database, Keycloak): never that of a served workload, even on a
+     * trusted infrastructure (review of 2026-10-26: the `graal` / `graal-run` separation is a network perimeter).
      */
     @Setter
     @Value("${graal.run.network-policy.platform-namespace:graal}")
     private String platformNamespace;
 
-    /** Vrai pour le namespace de la plateforme et les namespaces système {@code kube-*}. */
+    /** True for the platform namespace and the {@code kube-*} system namespaces. */
     public boolean isPlatformOrSystemNamespace(String namespace) {
         if (namespace == null) {
             return false;
@@ -116,7 +116,7 @@ public class NamespaceUtils {
         return namespace.equals(platform) || namespace.startsWith("kube-");
     }
 
-    /** Un nom de namespace Kubernetes : label DNS-1123, 63 caractères au plus. */
+    /** A Kubernetes namespace name: DNS-1123 label, 63 characters at most. */
     public static final Pattern DNS_1123_LABEL = Pattern.compile("[a-z0-9]([-a-z0-9]*[a-z0-9])?");
 
     public static boolean isValidNamespace(String namespace) {
@@ -124,8 +124,8 @@ public class NamespaceUtils {
     }
 
     /**
-     * Vrai si ce namespace est celui des charges de travail de cette cible : le sien si elle en nomme
-     * un (et lui seul), sinon la règle de {@link #isRunNamespace(String)}.
+     * True if this namespace is that of the workloads of this target: its own if it names one
+     * (and only that one), otherwise the rule of {@link #isRunNamespace(String)}.
      */
     public boolean isRunNamespace(String namespace, KubernetesTarget target) {
         String own = targetNamespace(target);
@@ -135,7 +135,7 @@ public class NamespaceUtils {
         return isRunNamespace(namespace);
     }
 
-    /** Vrai si ce namespace est celui des charges de travail — le configure, ou un nom du legacy. */
+    /** True if this namespace is that of the workloads — the configured one, or a legacy name. */
     public boolean isRunNamespace(String namespace) {
         if (namespace == null) {
             return false;
@@ -146,7 +146,7 @@ public class NamespaceUtils {
         return isTenantNamespace(namespace);
     }
 
-    /** Convention de nommage du legacy. Ne dit plus a elle seule si un namespace nous concerne. */
+    /** Legacy naming convention. No longer says on its own whether a namespace concerns us. */
     public static boolean isTenantNamespace(String namespace) {
         return namespace != null && namespace.startsWith(PREFIX);
     }

@@ -9,13 +9,13 @@ import { Button } from '@/components/ui/button';
 import { reportClientError } from '@/lib/client-errors';
 
 /**
- * Ce que voit l'utilisateur quand un écran plante (rendu ou chargement de route) : un message
- * traduit, et — si l'échec vient de l'API et qu'elle a posé une référence (`traceId` du corps
- * `Error`, sinon `X-Request-Id`) — « Référence : xxxxxxxx » à transmettre au support. Pas de
- * télémétrie externe : rien ne part ailleurs que vers graal-api.
+ * What the user sees when a screen crashes (render or route loading): a translated
+ * message, and — if the failure comes from the API and it set a reference (`traceId` of the
+ * `Error` body, otherwise `X-Request-Id`) — "Référence : xxxxxxxx" to pass to support. No
+ * external telemetry: nothing goes anywhere but to graal-api.
  *
- * Aucun hook du routeur ici : la même vue sert la frontière racine (`AppErrorBoundary`), qui
- * entoure `RouterProvider` et peut donc s'afficher hors de tout contexte de routeur.
+ * No router hook here: the same view serves the root boundary (`AppErrorBoundary`), which
+ * surrounds `RouterProvider` and can therefore be displayed outside any router context.
  */
 export function ErrorFallback({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const { t } = useTranslation();
@@ -52,13 +52,13 @@ export function ErrorFallback({ error, onRetry }: { error: unknown; onRetry?: ()
 }
 
 /**
- * `defaultErrorComponent` du routeur : toute route dont le rendu, le `beforeLoad` ou le `loader`
- * lève une erreur l'affiche à la place de l'écran, la coquille autour restant en place.
- * « Réessayer » relance le chargement de la route puis réinitialise la frontière.
+ * The router's `defaultErrorComponent`: any route whose render, `beforeLoad` or `loader`
+ * throws an error displays it in place of the screen, the surrounding shell staying in place.
+ * "Try again" reruns the route loading then resets the boundary.
  */
 export function RouteErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
-  // Une fois par erreur affichée ; le rapporteur dédoublonne (StrictMode rejoue les effets).
+  // Once per displayed error; the reporter deduplicates (StrictMode replays effects).
   useEffect(() => reportClientError('render', error), [error]);
   return (
     <ErrorFallback
@@ -72,8 +72,8 @@ export function RouteErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 /**
- * Frontière racine, AUTOUR de `RouterProvider` : attrape ce qui échappe aux frontières de route
- * (le routeur lui-même, les fournisseurs). Seule issue : recharger la page.
+ * Root boundary, AROUND `RouterProvider`: catches what escapes the route boundaries
+ * (the router itself, the providers). Only way out: reload the page.
  */
 export class AppErrorBoundary extends Component<
   { children: ReactNode; onError?: (error: unknown, info: ErrorInfo) => void },

@@ -27,15 +27,15 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Le chemin d'un run vers un device en mode {@code agent} (ADR 0085) : {@link EdgeRunSpecBuilder}, puis la
- * boîte d'envoi {@code s_system.device_message} ; l'éditeur ({@link EdgePublisher}) signe et publie.
+ * The path of a run toward a device in {@code agent} mode (ADR 0085): {@link EdgeRunSpecBuilder}, then the
+ * outbox {@code s_system.device_message}; the publisher ({@link EdgePublisher}) signs and publishes.
  * <ul>
- *   <li>run ponctuel : une commande {@code run} à échéance ({@code not_after}, {@code graal.edge.run.not-after},
- *       24 h par défaut), RETENUE jusqu'à ce que le run soit écrit ({@link #release}) ;</li>
- *   <li>service continu (job docker continu) : l'état désiré du device change ({@code generation} + 1) et
- *       une commande {@code desired} COMPLÈTE part ;</li>
- *   <li>{@code kill} : la commande {@code run} est retirée si elle n'est jamais partie, sinon un
- *       {@code cancel} ; pour un service, l'état désiré sans lui.</li>
+ *   <li>one-off run: a {@code run} command with a deadline ({@code not_after}, {@code graal.edge.run.not-after},
+ *       24 h by default), HELD until the run is written ({@link #release});</li>
+ *   <li>continuous service (continuous docker job): the desired state of the device changes
+ *       ({@code generation} + 1) and a COMPLETE {@code desired} command goes out;</li>
+ *   <li>{@code kill}: the {@code run} command is withdrawn if it never went out, otherwise a
+ *       {@code cancel}; for a service, the desired state without it.</li>
  * </ul>
  */
 @Slf4j
@@ -63,7 +63,7 @@ public class DeviceRunDispatcher implements EdgeRunDispatcherAdapter {
         } : wake;
     }
 
-    /** Le mode agent est-il utilisable, et sinon pourquoi ? */
+    /** Is agent mode usable, and if not why? */
     Optional<String> disabled() {
         if (!this.settings.enabled()) {
             return Optional.of("graal.edge.enabled is false (GRAAL_EDGE_ENABLED)");
@@ -110,7 +110,7 @@ public class DeviceRunDispatcher implements EdgeRunDispatcherAdapter {
         }
         EdgeStore.Outgoing message = new EdgeStore.Outgoing(id, tenant.getId(), device.getId(), EdgeMessages.RUN, run.getId(), job.getId(),
                 new String(payload, StandardCharsets.UTF_8), notAfter, 0, now);
-        log.info("Run {}/{} vers le device agent {} : commande {} en file (échéance {})", job.getId(), run.getId(), device.getId(), id, notAfter);
+        log.info("Run {}/{} to device agent {}: command {} queued (deadline {})", job.getId(), run.getId(), device.getId(), id, notAfter);
         return this.store.enqueue(message, now.plus(this.settings.releaseHold()), now);
     }
 
@@ -127,7 +127,7 @@ public class DeviceRunDispatcher implements EdgeRunDispatcherAdapter {
         return this.store.addService(tenant.getId(), device.getId(), run.getId(), job.getId(), new String(serviceJson, StandardCharsets.UTF_8), id,
                         now.plus(this.settings.releaseHold()), now)
                 .switchIfEmpty(Mono.error(() -> StandardErrorCodes.DEVICE_NOT_FOUND.wrapAsException(device.getId())))
-                .doOnNext(generation -> log.info("Service {}/{} sur le device agent {} : état désiré génération {}", job.getId(), run.getId(), device.getId(), generation))
+                .doOnNext(generation -> log.info("Service {}/{} on device agent {}: desired state generation {}", job.getId(), run.getId(), device.getId(), generation))
                 .then();
     }
 
@@ -149,13 +149,13 @@ public class DeviceRunDispatcher implements EdgeRunDispatcherAdapter {
                 .flatMap(service -> {
                     if (service) {
                         return this.store.removeService(tenant.getId(), device.getId(), run.getId(), UUID.randomUUID().toString(), now)
-                                .doOnNext(g -> log.info("Service {} retiré de l'état désiré du device {} (génération {})", run.getId(), device.getId(), g))
+                                .doOnNext(g -> log.info("Service {} removed from the desired state of device {} (generation {})", run.getId(), device.getId(), g))
                                 .then();
                     }
                     return this.store.withdrawRun(tenant.getId(), run.getId(), now)
                             .flatMap(withdrawn -> {
                                 if (withdrawn) {
-                                    log.info("Run {} tué avant sa publication : commande retirée, rien n'est envoyé au device {}", run.getId(), device.getId());
+                                    log.info("Run {} killed before its publication: command removed, nothing is sent to device {}", run.getId(), device.getId());
                                     return Mono.<Void>empty();
                                 }
                                 String id = UUID.randomUUID().toString();

@@ -27,7 +27,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Lot L3 : le pod a disparu, le journal conservé en base prend le relais (première page seulement). */
+/** Lot L3: the pod is gone, the log kept in the database takes over (first page only). */
 class RemoteLoggingManagerTest {
 
     private final Tenant tenant = new Tenant();
@@ -45,8 +45,8 @@ class RemoteLoggingManagerTest {
         this.scheduler = Mockito.mock(JobSchedulerAdapter.class);
         this.retention = Mockito.mock(RunRetentionManagerInputPort.class);
         RemoteLoggingProperties properties = new RemoteLoggingProperties();
-        properties.getFallback().setEnabled(true); // lecture par le pod, comme en mono-namespace
-        // L'archive S3 (#164) ne sert qu'un run FINI ; vide ici, pour mesurer le repli sur la base (lot L3).
+        properties.getFallback().setEnabled(true); // read through the pod, as in single-namespace mode
+        // The S3 archive (#164) only serves a FINISHED run; empty here, to measure the fallback to the database (lot L3).
         RunLogArchiver archiver = Mockito.mock(RunLogArchiver.class);
         Mockito.when(archiver.page(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(reactor.core.publisher.Mono.empty());
         this.manager = new RemoteLoggingManager(List.of(), this.scheduler, null, null, null, properties, this.retention, archiver);
@@ -67,27 +67,27 @@ class RemoteLoggingManagerTest {
     }
 
     @Test
-    @DisplayName("pod disparu (rien du pod) : le journal conservé")
+    @DisplayName("pod gone (nothing from the pod): the kept log")
     void podGoneFallsBackToTheRetainedLog() {
         Mockito.when(this.scheduler.getLogs(this.tenant, this.job, this.run, null)).thenReturn(Mono.empty());
-        PagedLogs stored = page("fin conservée");
+        PagedLogs stored = page("end kept");
         retained(stored);
 
         StepVerifier.create(this.manager.getLogs(this.tenant, this.job, this.run, null)).expectNext(stored).verifyComplete();
     }
 
     @Test
-    @DisplayName("pod présent mais journal vide : le journal conservé")
+    @DisplayName("pod present but empty log: the kept log")
     void emptyPodLogFallsBackToTheRetainedLog() {
         Mockito.when(this.scheduler.getLogs(this.tenant, this.job, this.run, null)).thenReturn(Mono.just(page()));
-        PagedLogs stored = page("fin conservée");
+        PagedLogs stored = page("end kept");
         retained(stored);
 
         StepVerifier.create(this.manager.getLogs(this.tenant, this.job, this.run, null)).expectNext(stored).verifyComplete();
     }
 
     @Test
-    @DisplayName("pod présent mais journal vide et rien de conservé : la page vide du pod")
+    @DisplayName("pod present but empty log and nothing kept: the pod's empty page")
     void emptyEverywhereKeepsThePodPage() {
         PagedLogs empty = page();
         Mockito.when(this.scheduler.getLogs(this.tenant, this.job, this.run, null)).thenReturn(Mono.just(empty));
@@ -97,32 +97,32 @@ class RemoteLoggingManagerTest {
     }
 
     @Test
-    @DisplayName("erreur de lecture du pod : le journal conservé")
+    @DisplayName("pod read error: the kept log")
     void podErrorFallsBackToTheRetainedLog() {
         Mockito.when(this.scheduler.getLogs(this.tenant, this.job, this.run, null))
-                .thenReturn(Mono.error(new IllegalStateException("pod collecté")));
-        PagedLogs stored = page("fin conservée");
+                .thenReturn(Mono.error(new IllegalStateException("pod collected")));
+        PagedLogs stored = page("end kept");
         retained(stored);
 
         StepVerifier.create(this.manager.getLogs(this.tenant, this.job, this.run, null)).expectNext(stored).verifyComplete();
     }
 
     @Test
-    @DisplayName("erreur du pod et rien de conservé : l'erreur d'origine est rendue")
+    @DisplayName("pod error and nothing kept: the original error is returned")
     void podErrorWithNothingStoredKeepsTheOriginalError() {
         Mockito.when(this.scheduler.getLogs(this.tenant, this.job, this.run, null))
-                .thenReturn(Mono.error(new IllegalStateException("pod collecté")));
+                .thenReturn(Mono.error(new IllegalStateException("pod collected")));
         retained(null);
 
         StepVerifier.create(this.manager.getLogs(this.tenant, this.job, this.run, null))
-                .expectErrorSatisfies(e -> assertThat(e).hasMessage("pod collecté"))
+                .expectErrorSatisfies(e -> assertThat(e).hasMessage("pod collected"))
                 .verify();
     }
 
     @Test
-    @DisplayName("pod présent avec des lignes : la base n'est pas lue")
+    @DisplayName("pod present with lines: the database is not read")
     void livePodWins() {
-        PagedLogs live = page("ligne vivante");
+        PagedLogs live = page("live line");
         Mockito.when(this.scheduler.getLogs(this.tenant, this.job, this.run, null)).thenReturn(Mono.just(live));
 
         StepVerifier.create(this.manager.getLogs(this.tenant, this.job, this.run, null)).expectNext(live).verifyComplete();
@@ -131,7 +131,7 @@ class RemoteLoggingManagerTest {
     }
 
     @Test
-    @DisplayName("avec un curseur (page suivante) : jamais de repli, le journal n'est pas rejoué")
+    @DisplayName("with a cursor (next page): never a fallback, the log is not replayed")
     void cursorNeverFallsBack() {
         Mockito.when(this.scheduler.getLogs(this.tenant, this.job, this.run, "c")).thenReturn(Mono.empty());
 

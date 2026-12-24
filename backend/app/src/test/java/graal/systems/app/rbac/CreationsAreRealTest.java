@@ -36,15 +36,15 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * « Un 2xx sur une création est une ligne en base » (2026-10-05) — le pendant de {@link WritesAreRealTest} pour
- * les {@code POST}. Chaque opération du contrat qui déclare 201 est appelée par un Tenant Administrator avec le
- * corps plausible du balayage ; si elle répond 2xx avec un {@code id}, cet id doit exister dans une table de la
- * base (recherché dans toutes celles qui ont une colonne {@code id}). Un refus ou une validation n'est pas un
- * constat. Les écarts voulus sont dans {@code rbac/creations-sans-ligne.tsv}, liste qui ne peut que baisser.
+ * "A 2xx on a creation is a row in the database" (2026-10-05) — the counterpart of {@link WritesAreRealTest} for
+ * {@code POST}s. Each operation of the contract that declares 201 is called by a Tenant Administrator with the
+ * plausible body of the sweep; if it answers 2xx with an {@code id}, that id must exist in a table of the
+ * database (searched in all those that have an {@code id} column). A refusal or a validation is not a
+ * finding. The intended deviations are in {@code rbac/creations-without-row.tsv}, a list that can only go down.
  */
 class CreationsAreRealTest extends FullContextTest {
 
-    static final String INVENTORY = "rbac/creations-sans-ligne.tsv";
+    static final String INVENTORY = "rbac/creations-without-row.tsv";
     static final Pattern ID = Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\"");
 
     @BeforeEach
@@ -80,7 +80,7 @@ class CreationsAreRealTest extends FullContextTest {
                 contentType = String.valueOf(content.keySet().iterator().next());
             }
             if (contentType != null && contentType.startsWith("multipart/")) {
-                return; // un dépôt de fichier : le harnais n'a pas de stockage objet
+                return; // a file upload: the harness has no object storage
             }
             Object created = responses.containsKey("201") ? responses.get("201") : responses.get(201);
             String accept = "application/json";
@@ -98,7 +98,7 @@ class CreationsAreRealTest extends FullContextTest {
         return rows == null ? List.of() : List.of(rows.split(","));
     }
 
-    /** La table qui porte la ligne {@code id}, ou {@code null}. */
+    /** The table that carries the row {@code id}, or {@code null}. */
     private static String tableOf(List<String> tables, String id) {
         for (String table : tables) {
             if ("1".equals(FullContext.queryString("select count(*)::text from " + table + " where id = '" + id.replace("'", "''") + "'"))) {
@@ -109,9 +109,9 @@ class CreationsAreRealTest extends FullContextTest {
     }
 
     /**
-     * Ce que la mesure a créé ne survit pas : la base est partagée par toute la JVM de test. Mesuré le
-     * 2026-10-05 : sans ce ménage, l'affectation créée par {@code POST /assignments} donnait un rôle à carole
-     * (l'utilisatrice SANS affectation des autres gardes), et quinze tests tombaient.
+     * What the measurement created does not survive: the database is shared by the whole test JVM. Measured on
+     * 2026-10-05: without this cleanup, the assignment created by {@code POST /assignments} gave a role to carole
+     * (the user WITHOUT assignment of the other guards), and fifteen tests failed.
      */
     private static void forget(String table, String id) {
         String quoted = id.replace("'", "''");
@@ -120,7 +120,7 @@ class CreationsAreRealTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("une création qui répond 2xx avec un id a écrit une ligne portant cet id")
+    @DisplayName("a creation that answers 2xx with an id has written a row carrying that id")
     void aCreationIsARow() throws Exception {
         String alice = FullContext.userToken(FullContext.REALM_A, "sub-a");
         List<String> tables = tablesWithId();
@@ -142,15 +142,15 @@ class CreationsAreRealTest extends FullContextTest {
                 if (id.find()) {
                     measured++;
                     String table = tableOf(tables, id.group(1));
-                    verdict = table != null ? "ligne " + id.group(1) + " (" + table + ")" : "AUCUNE LIGNE pour " + id.group(1);
+                    verdict = table != null ? "row " + id.group(1) + " (" + table + ")" : "NO ROW for " + id.group(1);
                     if (table != null) {
                         forget(table, id.group(1));
                     }
-                    if (verdict.startsWith("AUCUNE")) {
-                        observed.put("POST " + c.path(), status + " sans ligne");
+                    if (verdict.startsWith("NONE")) {
+                        observed.put("POST " + c.path(), status + " without a row");
                     }
                 } else {
-                    verdict = "2xx sans id";
+                    verdict = "2xx without an id";
                 }
             }
             report.add("POST " + c.path() + "\t" + status + "\t" + verdict);
@@ -175,12 +175,12 @@ class CreationsAreRealTest extends FullContextTest {
         List<String> gone = new ArrayList<>();
         expected.forEach((k, v) -> {
             if (!v.equals(observed.get(k))) {
-                gone.add(k + " (attendu « " + v + " »)");
+                gone.add(k + " (expected '" + v + "')");
             }
         });
-        System.out.println("CreationsAreRealTest : " + measured + " créations mesurées sur " + report.size());
-        assertThat(measured).as("créations mesurées (un garde qui ne mesure rien serait vert)").isGreaterThan(5);
-        assertThat(news).as("créations 2xx sans ligne, absentes de " + INVENTORY).isEmpty();
-        assertThat(gone).as("lignes de " + INVENTORY + " qui ne se constatent plus : les retirer").isEmpty();
+        System.out.println("CreationsAreRealTest: " + measured + " creations measured out of " + report.size());
+        assertThat(measured).as("creations measured (a guard that measures nothing would be green)").isGreaterThan(5);
+        assertThat(news).as("2xx creations without a row, absent from " + INVENTORY).isEmpty();
+        assertThat(gone).as("lines of " + INVENTORY + " that are no longer observed: remove them").isEmpty();
     }
 }

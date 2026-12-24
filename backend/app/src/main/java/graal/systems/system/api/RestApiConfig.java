@@ -41,25 +41,25 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 
 @EnableWebFlux
 /**
- * Le perimetre de cette configuration : le paquet {@code graal.systems.system.api}, MOINS les
- * sous-paquets que d'autres modules portent sous leur propre drapeau.
+ * The perimeter of this configuration: the {@code graal.systems.system.api} package, MINUS the
+ * sub-packages that other modules carry under their own flag.
  *
- * <h2>Pourquoi l'exclusion (C7, 2026-09-28)</h2>
- * <p>{@code admin-rest-api}, {@code common-rest-api} et {@code data-rest-api} rangent leurs classes
- * dans {@code graal.systems.system.api.admin}, {@code .common} et {@code .data} : des SOUS-paquets
- * de celui-ci. Dans {@code graal-api}, ou tous les jars sont sur le classpath, ce balayage les
- * ramassait donc aussi, et {@code graal.system.admin-rest-api.enabled=false} (idem common, data) ne
- * coupait rien — mesure par {@code FeatureFlagsContractTest} (« debordement »). Chacun de ces
- * modules a sa configuration, importee par {@code WorkloadsModule} sous son drapeau, qui balaie son
- * propre paquet.</p>
+ * <h2>Why the exclusion (C7, 2026-09-28)</h2>
+ * <p>{@code admin-rest-api}, {@code common-rest-api} and {@code data-rest-api} put their classes
+ * in {@code graal.systems.system.api.admin}, {@code .common} and {@code .data}: SUB-packages
+ * of this one. In {@code graal-api}, where all the jars are on the classpath, this scan therefore
+ * picked them up too, and {@code graal.system.admin-rest-api.enabled=false} (likewise common, data)
+ * cut nothing off — measured by {@code FeatureFlagsContractTest} ("overflow"). Each of these
+ * modules has its configuration, imported by {@code WorkloadsModule} under its flag, which scans its
+ * own package.</p>
  *
- * <h2>Pourquoi plus d'{@code @Import} de {@code PublicIpServiceManagerConfiguration}</h2>
- * <p>Il avait ete pose au S2 pour les tests de ce module ({@code InfrastructureHandler} injecte un
- * {@code PublicIpServiceManager}). Dans {@code graal-api}, il rendait
- * {@code graal.shared.public-ips.enabled=false} inoperant : la configuration revenait par ici.
- * C'est desormais la {@code TestApplication} de ce module qui l'importe ; dans l'application,
- * {@code PlatformCoreModule} l'importe sous son drapeau, et {@code DisabledAdapters} (module app)
- * repond 501 quand il est coupe.</p>
+ * <h2>Why no more {@code @Import} of {@code PublicIpServiceManagerConfiguration}</h2>
+ * <p>It had been added in S2 for the tests of this module ({@code InfrastructureHandler} injects a
+ * {@code PublicIpServiceManager}). In {@code graal-api}, it made
+ * {@code graal.shared.public-ips.enabled=false} ineffective: the configuration came back through here.
+ * It is now this module's {@code TestApplication} that imports it; in the application,
+ * {@code PlatformCoreModule} imports it under its flag, and {@code DisabledAdapters} (app module)
+ * answers 501 when it is switched off.</p>
  */
 @Configuration
 @ComponentScan(basePackageClasses = RestApiConfig.class,
@@ -70,9 +70,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 public class RestApiConfig implements WebFluxConfigurer {
 
     /**
-     * S1 : {@code JacksonJsonEncoder}/{@code Decoder} de Spring 7 prennent un {@code JsonMapper}
-     * (Jackson 3) et non plus un {@code ObjectMapper} (Jackson 2). Le bean auto-configuré par
-     * Boot 4 est bien un {@code JsonMapper}.
+     * S1: Spring 7's {@code JacksonJsonEncoder}/{@code Decoder} take a {@code JsonMapper}
+     * (Jackson 3) and no longer an {@code ObjectMapper} (Jackson 2). The bean auto-configured by
+     * Boot 4 is indeed a {@code JsonMapper}.
      */
     private final JsonMapper jsonMapper;
 
@@ -85,10 +85,10 @@ public class RestApiConfig implements WebFluxConfigurer {
     @Bean
     @ConditionalOnMissingBean
     /**
-     * S2 : bean mutualise. La definition canonique est {{@code graal.systems.app.CoreBeans}},
-     * importee avant les modules ; celle-ci ne sert plus que lorsque le module est monte seul
-     * (ses propres tests). {{@code @ConditionalOnMissingBean}} est deterministe ici parce que
-     * {{@code CoreBeans}} est le PREMIER {{@code @Import}} de {{@code GraalApplication}}.
+     * S2: shared bean. The canonical definition is {{@code graal.systems.app.CoreBeans}},
+     * imported before the modules; this one is only used when the module is mounted alone
+     * (its own tests). {{@code @ConditionalOnMissingBean}} is deterministic here because
+     * {{@code CoreBeans}} is the FIRST {{@code @Import}} of {{@code GraalApplication}}.
      */
     public CodecCustomizer codecCustomizer() {
         return (codecs) -> codecs.defaultCodecs().configureDefaultCodec((codec) -> {
@@ -109,18 +109,18 @@ public class RestApiConfig implements WebFluxConfigurer {
     @Bean
     @ConditionalOnMissingBean
     /**
-     * S2 : bean mutualise. La definition canonique est {{@code graal.systems.app.CoreBeans}},
-     * importee avant les modules ; celle-ci ne sert plus que lorsque le module est monte seul
-     * (ses propres tests). {{@code @ConditionalOnMissingBean}} est deterministe ici parce que
-     * {{@code CoreBeans}} est le PREMIER {{@code @Import}} de {{@code GraalApplication}}.
+     * S2: shared bean. The canonical definition is {{@code graal.systems.app.CoreBeans}},
+     * imported before the modules; this one is only used when the module is mounted alone
+     * (its own tests). {{@code @ConditionalOnMissingBean}} is deterministic here because
+     * {{@code CoreBeans}} is the FIRST {{@code @Import}} of {{@code GraalApplication}}.
      */
     public ForwardedHeaderTransformer forwardedHeaderTransformer() {
         return new ForwardedHeaderTransformer();
     }
 
     /**
-     * Les séries d'usage d'un espace de travail et d'un endpoint (ADR 0053, 2026-10-10) : deux
-     * opérations ajoutées au contrat, dans un routeur à part pour ne pas allonger celui du dessous.
+     * The usage series of a workspace and an endpoint (ADR 0053, 2026-10-10): two
+     * operations added to the contract, in a separate router so as not to lengthen the one below.
      */
     @Bean
     public RouterFunction<?> usageMetricsRouterFunction(UsageMetricsHandler usageMetricsHandler) {
@@ -134,9 +134,9 @@ public class RestApiConfig implements WebFluxConfigurer {
     }
 
     /**
-     * F7.4 (ADR 0063) : le modèle d'un endpoint pour son init {@code fetch-model}, HORS contrat {@code /api/v1}
-     * (comme {@code /mlflow}) ; l'identifiant dérivé de l'endpoint, pas un jeton graal (route publique de la
-     * chaîne de sécurité, contrôlée par le handler).
+     * F7.4 (ADR 0063): the model of an endpoint for its {@code fetch-model} init, OUTSIDE the {@code /api/v1}
+     * contract (like {@code /mlflow}); the credential derived from the endpoint, not a graal token (public route
+     * of the security chain, checked by the handler).
      */
     @Bean
     public RouterFunction<?> servingModelRouterFunction(ServingModelHandler servingModelHandler) {
@@ -147,12 +147,12 @@ public class RestApiConfig implements WebFluxConfigurer {
 
     @Bean
     /**
-     * S2 (CoreBeans, etape 3 de l'ordre anti-casse) : le bean est nomme <strong>systemApiRouterFunction</strong>
-     * et non plus {@code apiRouterFunction}. Les huit modules REST declaraient le meme nom ; une
-     * fois reunis dans le contexte unique de {@code app}, sept routeurs sur huit auraient disparu
-     * — c'est exactement la panne silencieuse que redoute {@code docs/plan-relance.md}. WebFlux
-     * compose TOUS les beans {@code RouterFunction} du contexte, il suffit donc qu'ils aient des
-     * noms distincts.
+     * S2 (CoreBeans, step 3 of the anti-breakage order): the bean is named
+     * <strong>systemApiRouterFunction</strong> and no longer {@code apiRouterFunction}. The eight REST modules
+     * declared the same name; once gathered in the single context of {@code app}, seven routers out of eight
+     * would have disappeared — this is exactly the silent failure that {@code docs/relaunch-plan.md} fears.
+     * WebFlux composes ALL the {@code RouterFunction} beans of the context, so it is enough that they have
+     * distinct names.
      */
     public RouterFunction<?> systemApiRouterFunction(
             JobHandler jobHandler,
@@ -244,7 +244,7 @@ public class RestApiConfig implements WebFluxConfigurer {
                                         .POST("/{workflow_id}/runs", RequestPredicates.accept(Constants.DATA_WORKFLOW_RUN).and(RequestPredicates.contentType(Constants.DATA_WORKFLOW_RUN)), workflowHandler::createRunForWorkflow)
                                         .GET("/{workflow_id}/runs/{run_id}", RequestPredicates.accept(Constants.DATA_WORKFLOW_RUN), workflowHandler::findRunByWorkflowIdAndRunId)
                                         .DELETE("/{workflow_id}/runs/{run_id}", workflowHandler::deleteRunByWorkflowIdAndRunId)
-                                        // Le contrat déclarait `jobrun+json` seul : `cancel_workflow_run` (MCP) l'envoyait et recevait 501 du repli.
+                                        // The contract declared `jobrun+json` alone: `cancel_workflow_run` (MCP) sent it and got 501 from the fallback.
                                         .PATCH("/{workflow_id}/runs/{run_id}", RequestPredicates.accept(Constants.DATA_WORKFLOW_RUN, Constants.DATA_JOB_RUN).and(RequestPredicates.contentType(Constants.DATA_PATCH)), workflowHandler::updateRun)
                                         .POST("/{workflow_id}/runs/{run_id}/rerun", RequestPredicates.accept(Constants.DATA_WORKFLOW_RUN), workflowHandler::rerunWorkflowRun)
                                         .GET("/{workflow_id}/runs/{run_id}/events", RequestPredicates.accept(Constants.DATA_EVENT), eventHandler::findWorkflowRunEventsByRunId)
@@ -259,7 +259,7 @@ public class RestApiConfig implements WebFluxConfigurer {
                                         .POST("", RequestPredicates.accept(Constants.DATA_SECRET).and(RequestPredicates.contentType(Constants.DATA_SECRET)), secretHandler::createSecret)
                                         .DELETE("/{secret_id}", secretHandler::deleteSecretById)
                                 )
-                                // ADR 0095 (2026-10-27) : le coffre externe des secrets du locataire.
+                                // ADR 0095 (2026-10-27): the tenant's external secrets vault.
                                 .path("/secret-store", api -> api
                                         .GET("", secretStoreHandler::find)
                                         .PUT("", secretStoreHandler::update)
@@ -267,12 +267,12 @@ public class RestApiConfig implements WebFluxConfigurer {
                                         .POST("/check", secretStoreHandler::check)
                                         .POST("/migrate", secretStoreHandler::migrate)
                                 )
-                                // Lot KG1 (2026-11-08) : le KDC Kerberos géré du locataire.
+                                // Lot KG1 (2026-11-08): the tenant's managed Kerberos KDC.
                                 .path("/kerberos/kdc", api -> api
                                         .GET("", managedKdcHandler::find)
                                         .POST("", managedKdcHandler::create)
                                         .DELETE("", managedKdcHandler::delete)
-                                        // Lot KG2b (2026-11-09) : l'interrupteur sso_users et les routes de l'utilisateur.
+                                        // Lot KG2b (2026-11-09): the sso_users switch and the user routes.
                                         .PATCH("", managedKdcHandler::update)
                                         .GET("/me/client-config", managedKdcHandler::clientConfig)
                                         .POST("/me/certificate", managedKdcHandler::certificate)
@@ -281,17 +281,17 @@ public class RestApiConfig implements WebFluxConfigurer {
                                         .DELETE("/principals/{principalId}", managedKdcHandler::deletePrincipal)
                                         .POST("/principals/{principalId}/rotate", managedKdcHandler::rotatePrincipal)
                                         .GET("/principals/{principalId}/keytab", managedKdcHandler::keytab)
-                                        // Lot KG2c (2026-11-09) : rétablir un utilisateur révoqué.
+                                        // Lot KG2c (2026-11-09): restoring a revoked user.
                                         .POST("/principals/{principalId}/restore", managedKdcHandler::restorePrincipal)
-                                        // Lot KG3 (2026-11-09) : les confiances inter-realms (l'AD du client vers le KDC géré).
+                                        // Lot KG3 (2026-11-09): inter-realm trusts (the customer's AD to the managed KDC).
                                         .GET("/trusts", managedKdcHandler::findTrusts)
                                         .POST("/trusts", managedKdcHandler::createTrust)
                                         .DELETE("/trusts/{trustId}", managedKdcHandler::deleteTrust)
                                         .POST("/trusts/{trustId}/rotate", managedKdcHandler::rotateTrust)
                                 )
-                                // ADR 0114, lot K2 (2026-11-25) : les realms Kerberos du locataire et les identités Kerberos
-                                // d'un projet (KerberosIdentityManager, PR des ressources). Sans prédicat d'Accept ni de
-                                // Content-Type, comme les connexions : la console envoie application/json.
+                                // ADR 0114, lot K2 (2026-11-25): the tenant's Kerberos realms and the Kerberos identities
+                                // of a project (KerberosIdentityManager, resources PR). No Accept or
+                                // Content-Type predicate, like connections: the console sends application/json.
                                 .path("/kerberos/realms", api -> api
                                         .GET("", kerberosIdentityHandler::findRealms)
                                         .POST("", kerberosIdentityHandler::createRealm)
@@ -306,8 +306,8 @@ public class RestApiConfig implements WebFluxConfigurer {
                                         .PATCH("/{identity_id}", kerberosIdentityHandler::updateIdentity)
                                         .DELETE("/{identity_id}", kerberosIdentityHandler::deleteIdentity)
                                 )
-                                // Lot KG2c (2026-11-09) : le relais HTTPS KKDCP, ANONYME (GraalSecurityConfig.KDC_PROXY).
-                                // Sans prédicat de type : un Content-Type faux reçoit 415 du handler, pas le 501 du repli.
+                                // Lot KG2c (2026-11-09): the HTTPS KKDCP relay, ANONYMOUS (GraalSecurityConfig.KDC_PROXY).
+                                // No type predicate: a wrong Content-Type gets 415 from the handler, not the 501 of the fallback.
                                 .POST("/kerberos/kdcproxy/{proxyId}", managedKdcHandler::kdcProxy)
                                 .path("/runs", api -> api
                                         .GET("", RequestPredicates.accept(Constants.DATA_RUN_WITH_JOB), runHandler::findLatestRuns)
@@ -362,12 +362,12 @@ public class RestApiConfig implements WebFluxConfigurer {
                                 .path("/quotas", api -> api
                                         .GET("", RequestPredicates.accept(Constants.DATA_QUOTA), quotaHandler::findQuotas)
                                         .GET("/{quota_id}", RequestPredicates.accept(Constants.DATA_QUOTA), quotaHandler::findQuotaById)
-                                        // `/bykey/{id}` retiré le 2026-10-03 (dette 52) : doublon hors contrat de `/{quota_id}`, même handler.
-                                        // Ni POST ni DELETE : hors contrat, et ils ne vérifiaient AUCUN droit — tout
-                                        // utilisateur du locataire relevait son propre quota (retirés le 2026-10-02).
+                                        // `/bykey/{id}` removed on 2026-10-03 (debt 52): off-contract duplicate of `/{quota_id}`, same handler.
+                                        // No POST or DELETE: off contract, and they checked NO permission — any
+                                        // user of the tenant could raise their own quota (removed on 2026-10-02).
                                 )
-                                // D6 (2026-10-27) : le plafond d'UN locataire, réglé par l'administrateur de la PLATEFORME
-                                // seul (QuotaManager#platformOnly : 403 pour tout autre, l'admin du locataire compris).
+                                // D6 (2026-10-27): the cap of ONE tenant, set by the PLATFORM administrator
+                                // alone (QuotaManager#platformOnly: 403 for anyone else, the tenant admin included).
                                 .path("/tenants/{tenant_id}/quotas", api -> api
                                         .GET("", RequestPredicates.accept(Constants.DATA_QUOTA), quotaHandler::findTenantQuotas)
                                         .PUT("/{key}", RequestPredicates.accept(Constants.DATA_QUOTA).and(RequestPredicates.contentType(Constants.DATA_QUOTA)), quotaHandler::setTenantQuota)
@@ -399,7 +399,7 @@ public class RestApiConfig implements WebFluxConfigurer {
                                         .GET("/{workspace_id}/logs", RequestPredicates.accept(Constants.DATA_LOG), workspaceHandler::getLogs)
                                         .PATCH("/{workspace_id}", RequestPredicates.accept(Constants.DATA_WORKSPACE).and(RequestPredicates.contentType(Constants.DATA_PATCH)), workspaceHandler::updateWorkspace)
                                         .POST("/{workspace_id}/files", RequestPredicates.accept(MediaType.MULTIPART_FORM_DATA), workspaceHandler::uploadFile)
-                                        // Dette 58 : démarrer et arrêter un espace (KubernetesWorkspaceSchedulerAdapter.start/stop).
+                                        // Debt 58: starting and stopping a workspace (KubernetesWorkspaceSchedulerAdapter.start/stop).
                                         .POST("/{workspace_id}/start", workspaceHandler::startWorkspace)
                                         .POST("/{workspace_id}/stop", workspaceHandler::stopWorkspace)
                                         .POST("", RequestPredicates.accept(Constants.DATA_WORKSPACE).and(RequestPredicates.contentType(Constants.DATA_WORKSPACE)), workspaceHandler::createWorkspace)
@@ -501,8 +501,8 @@ public class RestApiConfig implements WebFluxConfigurer {
                                         .POST("", RequestPredicates.accept(Constants.DATA_STREAM).and(RequestPredicates.contentType(Constants.DATA_STREAM)), streamHandler::createStream)
                                         .DELETE("/{stream_id}", streamHandler::deleteStreamById)
                                 )
-                                // Sessions interactives (ADR 0042 §5) : un noyau Jupyter par session, porté par un
-                                // espace de travail `kernel` ; contrat legacy FastAPI (application/json).
+                                // Interactive sessions (ADR 0042 §5): one Jupyter kernel per session, carried by a
+                                // `kernel` workspace; legacy FastAPI contract (application/json).
                                 .path("/sessions", api -> api
                                         .GET("", sessionHandler::findSessions)
                                         .POST("", sessionHandler::createSession)
@@ -520,9 +520,9 @@ public class RestApiConfig implements WebFluxConfigurer {
                                         .POST("/{model_id}/versions", RequestPredicates.accept(Constants.DATA_MODELVERSION).and(RequestPredicates.contentType(Constants.DATA_MODELVERSION)), modelHandler::createModelVersion)
                                         .PATCH("/{model_id}/versions/{version_id}", RequestPredicates.accept(Constants.DATA_MODELVERSION).and(RequestPredicates.contentType(Constants.DATA_PATCH)), modelHandler::updateModelVersion)
                                         .GET("/{model_id}/versions/{version_id}", modelHandler::downloadVersionByModelId)
-                                        // Registre de modèles sur MLflow (ADR 0042). Le dépôt d'artefacts hors contrat
-                                        // (POST /{model_id}/versions/{version_id}) n'existe plus : une version naît d'une
-                                        // source du projet (run, artefact servi, modèle journalisé).
+                                        // Model registry on MLflow (ADR 0042). The off-contract artifact upload
+                                        // (POST /{model_id}/versions/{version_id}) no longer exists: a version is born from a
+                                        // source of the project (run, served artifact, logged model).
                                         .GET("/{model_id}/versions/{version_id}/metadata", accept(Constants.DATA_BLOBMETADATA), modelHandler::findMetadata)
                                         .DELETE("/{model_id}/versions/{version_id}", modelHandler::deleteVersionByModelId)
                                 )

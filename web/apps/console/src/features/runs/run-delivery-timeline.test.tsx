@@ -4,13 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { renderWithProviders } from '@/test/render';
 import { RunDeliveryTimeline } from './run-delivery-timeline';
 
-describe('frise de livraison d’un run (ADR 0085)', () => {
-  it('rien pour un run sans livraison (cluster, device kubeconfig)', () => {
+describe('delivery timeline of a run (ADR 0085)', () => {
+  it('nothing for a run without delivery (cluster, kubeconfig device)', () => {
     renderWithProviders(<RunDeliveryTimeline delivery={undefined} runStatus="running" />);
     expect(screen.queryByTestId('run-delivery')).toBeNull();
   });
 
-  it('livré et terminé : cinq étapes faites, aucune erreur', () => {
+  it('delivered and finished: five steps done, no error', () => {
     renderWithProviders(
       <RunDeliveryTimeline
         delivery={{ state: 'accepted', at: new Date().toISOString() }}
@@ -30,13 +30,13 @@ describe('frise de livraison d’un run (ADR 0085)', () => {
     expect(screen.queryByTestId('run-delivery-failure')).toBeNull();
   });
 
-  it('en cours : l’étape courante porte aria-current', () => {
+  it('in progress: the current step carries aria-current', () => {
     renderWithProviders(<RunDeliveryTimeline delivery={{ state: 'accepted' }} runStatus="running" />);
     const current = screen.getByTestId('run-delivery-steps').querySelector('[aria-current="step"]');
     expect(current?.getAttribute('data-step')).toBe('running');
   });
 
-  it('expiré : la raison est traduite et le code reste lisible', () => {
+  it('expired: the reason is translated and the code stays readable', () => {
     renderWithProviders(
       <RunDeliveryTimeline
         delivery={{ state: 'expired', at: new Date().toISOString(), reason: 'RUN_EXPIRED' }}
@@ -49,7 +49,7 @@ describe('frise de livraison d’un run (ADR 0085)', () => {
     expect(screen.getByTestId('run-delivery-reason').textContent).toContain('Deadline passed');
   });
 
-  it('une raison inconnue est affichée telle quelle', () => {
+  it('an unknown reason is displayed as is', () => {
     renderWithProviders(
       <RunDeliveryTimeline
         delivery={{ state: 'rejected', reason: 'POLICY_GPU_DENIED' }}

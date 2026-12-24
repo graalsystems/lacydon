@@ -1,11 +1,11 @@
 #!/bin/sh
-# Lanceur de la CLI Liquibase de l'image graal-runtime/liquibase : équivalent du script
-# `liquibase` de l'archive officielle, sans la découverte de internal/lib. Tous les jars sont dans
-# /opt/liquibase/lib (vérifiés au build contre lib.sha256) ; un pilote de plus s'ajoute par
-# --classpath=<jar> ou la clé `classpath:` du --defaults-file, comme avec la CLI officielle.
-# Point d'entrée : LiquibaseLauncher, comme le script officiel. C'est LUI qui lit `classpath` (argument
-# ou defaults-file) et charge les jars de $LIQUIBASE_HOME/lib dans un chargeur enfant ; appeler
-# LiquibaseCommandLine directement ignore --classpath (« Cannot find database driver », mesuré le
-# 2026-09-28). JAVA_OPTS est découpé en mots, volontairement.
+# Launcher of the Liquibase CLI in the graal-runtime/liquibase image: equivalent of the `liquibase`
+# script of the official archive, without the internal/lib discovery. All jars are in
+# /opt/liquibase/lib (verified at build against lib.sha256); an extra driver is added through
+# --classpath=<jar> or the `classpath:` key of the --defaults-file, as with the official CLI.
+# Entry point: LiquibaseLauncher, like the official script. IT is what reads `classpath` (argument
+# or defaults-file) and loads the jars of $LIQUIBASE_HOME/lib into a child class loader; calling
+# LiquibaseCommandLine directly ignores --classpath ("Cannot find database driver", measured on
+# 2026-09-28). JAVA_OPTS is split into words, on purpose.
 exec java ${JAVA_OPTS:-} -cp /opt/liquibase/lib/liquibase-core-4.33.0.jar \
     liquibase.integration.commandline.LiquibaseLauncher "$@"

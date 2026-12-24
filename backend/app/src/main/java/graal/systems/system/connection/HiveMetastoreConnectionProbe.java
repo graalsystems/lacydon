@@ -24,11 +24,11 @@ import java.net.SocketTimeoutException;
 import java.util.List;
 
 /**
- * Le métastore Hive d'un client (ADR 0106, lot H2a), par {@link HiveMetastoreClient} : le test liste les bases ;
- * l'inspection liste les bases (objet vide), les tables d'une base ({@code base}) ou les colonnes d'une table
- * ({@code base/table}). Sans authentification : un métastore kerbérisé (SASL GSSAPI) se teste par un run depuis le lot
- * K4 de l'ADR 0114 ({@code ConnectionTestRuns}), et ne s'inspecte ni ne se récolte plus d'ici (501). Lecture seule par
- * construction : le client ne connaît aucune écriture.
+ * A customer's Hive metastore (ADR 0106, lot H2a), through {@link HiveMetastoreClient}: the test lists the
+ * databases; the inspection lists the databases (empty object), the tables of a database ({@code base}) or
+ * the columns of a table ({@code base/table}). Without authentication: a kerberized metastore (SASL GSSAPI)
+ * is tested by a run since lot K4 of ADR 0114 ({@code ConnectionTestRuns}), and can no longer be inspected
+ * or harvested from here (501). Read-only by construction: the client knows no write.
  */
 @Slf4j
 @Component
@@ -36,16 +36,19 @@ public class HiveMetastoreConnectionProbe implements ConnectionProbeAdapter, gra
 
     static final int CONNECT_TIMEOUT_MS = 10_000;
     static final int READ_TIMEOUT_MS = 30_000;
-    /** Au-delà, la liste est tronquée (comme les autres sondes) : la récolte (H2b) lit tout, l'aperçu non. */
+    /**
+     * Beyond it, the list is truncated (like the other probes): the harvest (H2b) reads everything, the preview does
+     * not.
+     */
     static final int MAX_LISTED = 1000;
     /**
-     * Un métastore Hive 4.x reste utilisable par la sonde, l'inspection et la récolte, mais pas par le client intégré de
-     * Spark : le test réussit et le DIT (déclarer {@code hive_version} 4), plutôt que de laisser le run échouer sur
-     * « Invalid method name: 'get_table' ».
+     * A Hive 4.x metastore remains usable by the probe, the inspection and the harvest, but not by Spark's
+     * built-in client: the test succeeds and SAYS so (declare {@code hive_version} 4), rather than letting the
+     * run fail on "Invalid method name: 'get_table'".
      */
     static final String SPARK_CLIENT_INCOMPATIBLE = "; warning: this metastore no longer serves get_table (Hive 4.x),"
             + " Spark jobs cannot read it with Spark's built-in Hive 2.3 client: set hive_version to 4 on this connection";
-    /** Le même métastore, déclaré 4.x : les runs chargent le client 3.1.3 ; seul {@code migrate} reste fermé. */
+    /** The same metastore, declared 4.x: runs load the 3.1.3 client; only {@code migrate} stays closed. */
     static final String HIVE_4_DECLARED = "; Hive 4.x (hive_version 4): Spark jobs use the Hive 3.1 client,"
             + " iceberg-migration cannot migrate in place (use snapshot, add_files or copy)";
 
@@ -67,9 +70,10 @@ public class HiveMetastoreConnectionProbe implements ConnectionProbeAdapter, gra
     }
 
     /**
-     * Ouvre le client SANS authentification, exécute {@code work}, referme ; l'hôte passe la politique d'abord. Un
-     * métastore KERBÉRISÉ n'est jamais servi ici : depuis le lot K4 de l'ADR 0114 (2026-11-25), graal-api ne parle plus
-     * Kerberos (test par un run, inspection et récolte coupées en 501 par {@code DataConnectionManager}). Seconde barrière.
+     * Opens the client WITHOUT authentication, executes {@code work}, closes; the host goes through the policy
+     * first. A KERBERIZED metastore is never served here: since lot K4 of ADR 0114 (2026-11-25), graal-api no
+     * longer speaks Kerberos (test by a run, inspection and harvest switched off with 501 by
+     * {@code DataConnectionManager}). Second barrier.
      */
     private <T> T withClient(DataConnection c, String secret, Work<T> work) throws Exception {
         if (c.kerberos() || c.managedKerberos() || c.designatesKerberosIdentity()) {
@@ -102,7 +106,7 @@ public class HiveMetastoreConnectionProbe implements ConnectionProbeAdapter, gra
     @Override
     public ConnectionInspection inspect(DataConnection c, String secret, String object, int limit) {
         long start = System.nanoTime();
-        // « base/ » (la console descend dans une base comme dans un dossier) vaut « base ».
+        // "base/" (the console goes down into a database like into a folder) means "base".
         String path = object == null ? "" : object.strip().replaceAll("/$", "");
         String[] parts = path.isEmpty() ? new String[0] : path.split("/", -1);
         if (parts.length > 2 || java.util.Arrays.stream(parts).anyMatch(p -> !p.matches("[A-Za-z0-9_$.-]{1,256}"))) {
@@ -143,10 +147,10 @@ public class HiveMetastoreConnectionProbe implements ConnectionProbeAdapter, gra
     }
 
     /**
-     * La récolte pour le catalogue (ADR 0106, lot H2b) : toutes les bases, leurs tables (au plus {@code max}, une de
-     * plus signale une liste tronquée), et pour chacune ses colonnes puis ses clés de partition, son format, son
-     * emplacement (sans identifiants) et son type Hive. L'heure de la dernière DDL tient lieu de « fichier de
-     * métadonnées » : une table dont la DDL n'a pas bougé n'est pas réécrite au catalogue.
+     * The harvest for the catalog (ADR 0106, lot H2b): all databases, their tables (at most {@code max}, one
+     * more signals a truncated list), and for each one its columns then its partition keys, its format, its
+     * location (without credentials) and its Hive type. The time of the last DDL stands in for the "metadata
+     * file": a table whose DDL has not moved is not rewritten in the catalog.
      */
     @Override
     public List<graal.systems.core.catalog.EngineTable> harvest(DataConnection c, String secret, int max) {
@@ -197,7 +201,7 @@ public class HiveMetastoreConnectionProbe implements ConnectionProbeAdapter, gra
                 columns, null, null, ddl == null ? null : "hive-ddl:" + ddl, properties);
     }
 
-    /** Un emplacement {@code hdfs://user:secret@nn/…} perd ses identifiants avant d'entrer au catalogue. */
+    /** A {@code hdfs://user:secret@nn/…} location loses its credentials before entering the catalog. */
     static String withoutCredentials(String location) {
         if (location == null) {
             return null;
@@ -213,7 +217,7 @@ public class HiveMetastoreConnectionProbe implements ConnectionProbeAdapter, gra
         }
     }
 
-    /** Le type Trino d'un type Hive (connecteur {@code hive} de Trino) ; {@code null} pour un type composé. */
+    /** The Trino type of a Hive type (Trino's {@code hive} connector); {@code null} for a composite type. */
     static String trinoType(String hive) {
         if (hive == null) {
             return null;
@@ -243,7 +247,7 @@ public class HiveMetastoreConnectionProbe implements ConnectionProbeAdapter, gra
         return e instanceof SocketTimeoutException ? "Hive metastore did not answer in time" : "Hive metastore unreachable";
     }
 
-    /** Le format de stockage, d'après la classe d'entrée de Hive ({@code …ParquetInputFormat} → {@code parquet}). */
+    /** The storage format, from Hive's input class ({@code …ParquetInputFormat} → {@code parquet}). */
     static String format(HiveMetastoreClient.Table table) {
         if (table.parameters() != null && "ICEBERG".equalsIgnoreCase(table.parameters().get("table_type"))) {
             return "iceberg";

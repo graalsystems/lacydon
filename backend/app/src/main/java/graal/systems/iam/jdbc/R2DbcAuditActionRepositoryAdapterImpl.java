@@ -33,8 +33,8 @@ import java.util.function.BiFunction;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * {@code s_iam.audit_action} : insertion et lecture, rien d'autre (la table refuse UPDATE, DELETE
- * et TRUNCATE par declencheur, changelog {@code iam-updates-0.8}).
+ * {@code s_iam.audit_action}: insert and read, nothing else (the table refuses UPDATE, DELETE
+ * and TRUNCATE by trigger, changelog {@code iam-updates-0.8}).
  */
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -59,7 +59,7 @@ public class R2DbcAuditActionRepositoryAdapterImpl implements AuditActionReposit
             .httpStatus(row.get("http_status", Integer.class))
             .requestId(row.get("request_id", String.class))
             .ip(row.get("ip", String.class))
-            // Lignes d'avant iam-updates-1.6 (audit-acteur) : acteur et nature deduits (la table ne se reecrit pas).
+            // Rows from before iam-updates-1.6 (audit-acteur): actor and nature deduced (the table is not rewritten).
             .actor(firstNonNull(row.get("actor", String.class), AuditAction.actorOf(row.get("principal_type", String.class))))
             .kind(firstNonNull(row.get("kind", String.class), AuditAction.kindOf(row.get("method", String.class))))
             .externalRef(meta.contains("external_ref") ? row.get("external_ref", String.class) : null)
@@ -111,7 +111,7 @@ public class R2DbcAuditActionRepositoryAdapterImpl implements AuditActionReposit
 
     @Override
     public Flux<AuditActionRecord> find(String tenantId, AuditActionQuery query, int limit) {
-        // created_position : la colonne telle que la base l'ecrit, pour le curseur (voir AuditActionCursor).
+        // created_position: the column as the database writes it, for the cursor (see AuditActionCursor).
         StringBuilder sql = new StringBuilder("select *, to_char(created, 'YYYY-MM-DD\"T\"HH24:MI:SS.US') as created_position"
                 + " from s_iam.audit_action where tenant_id = :tenant_id");
         Map<String, Object> binds = new LinkedHashMap<>();
@@ -132,7 +132,7 @@ public class R2DbcAuditActionRepositoryAdapterImpl implements AuditActionReposit
         filter(clauses, binds, "result", query.result());
         filter(clauses, binds, "external_ref", query.externalRef());
         if (query.actor() != null) {
-            // Les lignes d'avant la colonne : leur acteur se deduit du type de principal.
+            // The rows from before the column: their actor is deduced from the principal type.
             clauses.add("coalesce(actor, case principal_type when 'USER' then 'HUMAN' when 'DEVICE' then 'DEVICE' else 'AGENT' end) = :actor");
             binds.put("actor", query.actor());
         }
@@ -141,7 +141,7 @@ public class R2DbcAuditActionRepositoryAdapterImpl implements AuditActionReposit
             binds.put("kind", query.kind());
         }
         if (query.after() != null) {
-            // Strictement APRES la derniere ligne de la page precedente, dans l'ordre de lecture.
+            // Strictly AFTER the last row of the previous page, in reading order.
             clauses.add("(created < cast(:after_created as timestamp)"
                     + " or (created = cast(:after_created as timestamp) and id < :after_id))");
             binds.put("after_created", query.after().created());
@@ -162,8 +162,8 @@ public class R2DbcAuditActionRepositoryAdapterImpl implements AuditActionReposit
     }
 
     /**
-     * Un instant en {@code timestamp} UTC ecrit en texte : les colonnes sont en UTC sans fuseau, et
-     * lier un {@code Instant} passerait par le codec, qui ne relit pas dans le meme fuseau.
+     * An instant as a UTC {@code timestamp} written as text: the columns are in UTC without time zone, and
+     * binding an {@code Instant} would go through the codec, which does not read back in the same time zone.
      */
     private static String utc(Instant instant) {
         return java.time.LocalDateTime.ofInstant(instant, java.time.ZoneOffset.UTC).toString();

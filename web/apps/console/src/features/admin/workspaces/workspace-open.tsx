@@ -5,16 +5,17 @@ import { useTranslation } from 'react-i18next';
 import { classifyError, errorDetail, ResourceState } from '@/components/patterns';
 import { canOpen, isTransitioning, openWorkspaceSession, workspaceQuery } from './workspace-api';
 
-/** La page d'un espace dans la console (le lien de repli de chaque état). */
+/** The page of a workspace in the console (the fallback link of each state). */
 const workspaceHref = (tenantId: string, workspaceId: string) =>
   `/${tenantId}/workspaces/${encodeURIComponent(workspaceId)}`;
 
 /**
- * Ouvre un espace dans CET onglet (2026-11-08). C'est la page où l'hôte de l'espace renvoie une navigation sans
- * session (URL collée, signet, session expirée) : `https://<id>.ws.…/` → `/workspaces/<id>/open` → ici. Elle lit
- * l'espace dans le locataire de l'URL, attend qu'il tourne s'il démarre, demande la session
- * (`openWorkspaceSession`) et remplace la page par l'adresse d'ouverture. Espace absent, arrêté, refusé : un état
- * qui le dit, et le lien vers la page de l'espace (où il se démarre).
+ * Opens a workspace in THIS tab (2026-11-08). This is the page where the workspace's host sends a navigation
+ * without a session (pasted URL, bookmark, expired session): `https://<id>.ws.…/` → `/workspaces/<id>/open` →
+ * here.
+ * It reads the workspace in the tenant of the URL, waits for it to run if it is starting, requests the session
+ * (`openWorkspaceSession`) and replaces the page with the opening address. Workspace missing, stopped, denied: a
+ * state that says so, and the link to the workspace page (where it is started).
  */
 export function OpenWorkspaceRedirect({
   tenantId,
@@ -23,13 +24,13 @@ export function OpenWorkspaceRedirect({
 }: {
   tenantId: string;
   workspaceId: string;
-  /** La navigation finale (remplaçable en test). */
+  /** The final navigation (replaceable in tests). */
   assign?: (url: string) => void;
 }) {
   const { t } = useTranslation();
   const workspace = useQuery(workspaceQuery(tenantId, workspaceId));
   const [failure, setFailure] = useState<unknown>(undefined);
-  // Une seule demande de session : le ticket est à usage unique (et React rejoue les effets en développement).
+  // A single session request: the ticket is single-use (and React replays effects in development).
   const requested = useRef(false);
   const data = workspace.data;
 

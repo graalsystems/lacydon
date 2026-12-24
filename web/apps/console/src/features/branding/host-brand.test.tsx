@@ -31,11 +31,11 @@ function reset() {
   resetRuntimeEnv();
 }
 
-describe('marque avant la connexion (domaine personnalisé)', () => {
+describe('branding before sign-in (custom domain)', () => {
   beforeEach(reset);
   afterEach(() => vi.restoreAllMocks());
 
-  it('applique couleur, titre et favicon dès le préchargement, avant tout rendu', async () => {
+  it('applies color, title and favicon from preloading, before any rendering', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(BRAND));
     await prefetchHostBrand('data.client.com');
     expect(document.documentElement.style.getPropertyValue(BRANDED_TOKEN)).toBe(TEAL);
@@ -45,7 +45,7 @@ describe('marque avant la connexion (domaine personnalisé)', () => {
     expect(icon?.hasAttribute(BRAND_ICON_ATTRIBUTE)).toBe(true);
   });
 
-  it('ne fait aucun appel sur un hôte ordinaire (localhost, IP) et garde la marque graal', async () => {
+  it('makes no call on an ordinary host (localhost, IP) and keeps the graal branding', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch');
     await prefetchHostBrand('localhost');
     await prefetchHostBrand('192.168.1.10');
@@ -53,7 +53,7 @@ describe('marque avant la connexion (domaine personnalisé)', () => {
     expect(document.title).toBe(DEFAULT_TITLE);
   });
 
-  it('une API qui ne répond pas retient la page au plus timeoutMs, puis rend la marque graal', async () => {
+  it('an API that does not answer holds up the page at most timeoutMs, then renders the graal branding', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(
       (_url, init) =>
         new Promise((_resolve, reject) => {
@@ -64,16 +64,16 @@ describe('marque avant la connexion (domaine personnalisé)', () => {
     expect(document.title).toBe(DEFAULT_TITLE);
   });
 
-  it('applyPublicBrand(undefined) remet la marque graal', () => {
+  it('applyPublicBrand(undefined) restores the graal branding', () => {
     applyPublicBrand({ brandName: 'X', primaryColor: TEAL });
     applyPublicBrand(undefined);
     expect(document.title).toBe(DEFAULT_TITLE);
     expect(document.documentElement.style.getPropertyValue(BRANDED_TOKEN)).toBe('');
   });
 
-  it('la page de connexion montre le logo et le nom du locataire, pas le sigle graal', async () => {
+  it('the login page shows the tenant’s logo and name, not the graal mark', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(BRAND));
-    // jsdom : l'hôte de la fenêtre est « localhost » ; on charge le cache sous cet hôte.
+    // jsdom: the window's host is "localhost"; we load the cache under that host.
     const spy = vi.spyOn(window, 'location', 'get').mockReturnValue({
       ...window.location,
       hostname: 'data.client.com',
@@ -86,7 +86,7 @@ describe('marque avant la connexion (domaine personnalisé)', () => {
     spy.mockRestore();
   });
 
-  it('sans marque, la page de connexion garde le sigle graal', () => {
+  it('without branding, the login page keeps the graal mark', () => {
     render(<LoginPage />);
     expect(screen.queryByTestId('login-brand-logo')).toBeNull();
     expect(screen.queryByTestId('login-brand-name')).toBeNull();

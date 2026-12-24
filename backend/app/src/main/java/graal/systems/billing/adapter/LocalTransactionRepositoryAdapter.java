@@ -37,17 +37,17 @@ public interface LocalTransactionRepositoryAdapter {
     Mono<Page<Transaction>> findAllTransactions(Pageable pageable, Optional<String> status);
 
     /**
-     * Solde à la main une transaction encore {@code scheduled} ou {@code pending}, hors Stripe ; rend la
-     * ligne écrite, ou vide si elle ne l'était plus (règlement concurrent).
+     * Manually settles a transaction still {@code scheduled} or {@code pending}, outside Stripe; returns the
+     * written row, or empty if it was no longer so (concurrent settlement).
      */
     Mono<Transaction> settleTransaction(Tenant tenant, String id, String status, Instant now);
 
-    /** Annule les transactions encore ouvertes ({@code scheduled}, {@code pending}, {@code commited}) d'une facture annulée. */
+    /** Cancels the open transactions ({@code scheduled}, {@code pending}, {@code commited}) of a voided invoice. */
     Mono<Long> cancelOpenTransactions(Tenant tenant, String invoiceId, Instant now);
 
-    /** Tous locataires : les prélèvements SEPA du fournisseur manuel encore à présenter, facture impayée. */
+    /** All tenants: the manual provider's SEPA direct debits still to be presented, invoice unpaid. */
     reactor.core.publisher.Flux<graal.systems.billing.DueDirectDebit> findDueDirectDebits();
 
-    /** Marque une transaction présentée dans un fichier SEPA ({@code pending} → {@code commited}) ; vide si elle ne l'était plus. */
+    /** Marks a transaction presented in a SEPA file ({@code pending} → {@code commited}); empty if no longer so. */
     Mono<Transaction> markPresented(Tenant tenant, String id, String batchId, Instant now);
 }

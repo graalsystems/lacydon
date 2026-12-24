@@ -14,21 +14,21 @@ import reactor.core.publisher.Mono;
 import java.time.Duration;
 
 /**
- * L'état de la synchronisation par locataire et par couche ({@code s_meta.catalog_sync}), qui est aussi le
- * BAIL entre répliques : une seule réplique synchronise un locataire à la fois.
+ * The synchronization state per tenant and per layer ({@code s_meta.catalog_sync}), which is also the
+ * LEASE between replicas: a single replica synchronizes a tenant at a time.
  */
 public interface CatalogSyncRepositoryAdapter {
 
     /**
-     * Prend le bail si personne ne le tient (ou s'il a expiré) : une seule écriture atomique
-     * ({@code insert … on conflict do update … where lease_until < now()}). Vrai si pris.
+     * Takes the lease if nobody holds it (or if it has expired): a single atomic write
+     * ({@code insert … on conflict do update … where lease_until < now()}). True if taken.
      */
     Mono<Boolean> tryLease(Tenant tenant, String layer, String owner, String trigger, Duration ttl);
 
-    /** Le bail est tenu par un autre : la demande est notée, le détenteur rejouera une fois de plus. */
+    /** The lease is held by another: the request is noted, the holder will replay one more time. */
     Mono<Void> request(Tenant tenant, String layer);
 
-    /** Rend le bail, écrit le compte rendu ; vrai si une demande est arrivée pendant le tour (à rejouer). */
+    /** Releases the lease, writes the report; true if a request arrived during the pass (to be replayed). */
     Mono<Boolean> release(Tenant tenant, String layer, String owner, CatalogSynchronization report);
 
     Mono<CatalogSynchronization> last(Tenant tenant, String layer);

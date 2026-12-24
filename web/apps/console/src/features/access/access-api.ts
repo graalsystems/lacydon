@@ -7,34 +7,34 @@ import { redact, redactAll } from '@/api/redact';
 import type { DownloadSource } from '@/features/data/file-preview/capped-read';
 
 /**
- * Aire **Accès et gouvernance** (lot L4) — opérations des tags `application`, `identity`, `secret`,
- * `library`, `user`, `group` et `identity-provider` de `merged.yaml`.
+ * **Access and governance** area (lot L4) — operations of the `application`, `identity`, `secret`,
+ * `library`, `user`, `group` and `identity-provider` tags of `merged.yaml`.
  *
- * TODO client généré : aucune de ces opérations n'est dans le client de la console
- * (`src/api/contract.ts`), et `web/packages/api` est régénéré depuis `backend/protocol` par C7.
- * Ces appels typés locaux disparaissent au profit du client orval quand il sera là.
+ * TODO generated client: none of these operations is in the console client
+ * (`src/api/contract.ts`), and `web/packages/api` is regenerated from `backend/protocol` by C7.
+ * These local typed calls go away in favor of the orval client once it is there.
  *
- * **Une valeur secrète ne sort jamais de ce module.** Le backend en renvoie plusieurs en lecture,
- * et ce n'est pas un détail (lecture du code, revue du 27/09) :
- *   - `GET /applications[/{id}]` rendait `remote_application_secret` EN CLAIR à chaque lecture
- *     (`KeycloakRemoteApplicationRegistryAdapter#enrichApplicationFromRemoteData`, supprimé le
- *     2026-10-06 par SEC-10 : le secret n'est plus rendu qu'à la création) ;
- *   - `GET /secrets/{id}` rend `data` OUVERT (`SecretManager#findSecretById` → `open`), la liste
- *     rend la valeur scellée, `PATCH` rend le clair ;
- *   - `GET /identities[/{id}]` rend `secret` ouvert à un administrateur (`Views.Internal`) ;
- *   - `GET /identity-providers[/{id}]` rend `client_secret` tel qu'il est en base, non scellé
- *     (revue RT-17) ;
- *   - `User.password` vaut `***************` en lecture (`UserManager#anon`), mais pas dans les
- *     lignes de `GET /assignments` (`RoleManager#principalOf` lit la table sans `anon`).
- * Chaque lecture passe donc par `redact` AVANT d'entrer dans le cache de TanStack Query : la valeur
- * n'atteint ni un composant, ni les outils de développement, ni une capture. Les deux seules
- * exceptions sont les réponses de CRÉATION d'un jeton, dont le secret est rendu une fois
- * (`CreatedToken`), et jamais mis en cache.
+ * **A secret value never leaves this module.** The backend returns several of them on reads,
+ * and it is no detail (code reading, 27/09 review):
+ *   - `GET /applications[/{id}]` returned `remote_application_secret` IN CLEAR TEXT on every read
+ *     (`KeycloakRemoteApplicationRegistryAdapter#enrichApplicationFromRemoteData`, removed on
+ *     2026-10-06 by SEC-10: the secret is now only returned at creation);
+ *   - `GET /secrets/{id}` returns `data` UNSEALED (`SecretManager#findSecretById` → `open`), the list
+ *     returns the sealed value, `PATCH` returns the clear text;
+ *   - `GET /identities[/{id}]` returns `secret` unsealed to an administrator (`Views.Internal`);
+ *   - `GET /identity-providers[/{id}]` returns `client_secret` as it is in the database, unsealed
+ *     (RT-17 review);
+ *   - `User.password` is `***************` on read (`UserManager#anon`), but not in the
+ *     rows of `GET /assignments` (`RoleManager#principalOf` reads the table without `anon`).
+ * So every read goes through `redact` BEFORE entering the TanStack Query cache: the value
+ * reaches neither a component, nor the developer tools, nor a capture. The only two
+ * exceptions are the CREATION responses of a token, whose secret is returned once
+ * (`CreatedToken`), and never cached.
  */
 
-// --- formes du contrat (sans leurs valeurs secrètes) -----------------------------
+// --- contract shapes (without their secret values) -----------------------------
 
-/** `Application` : jeton API personnel, client Keycloak `client_credentials` dont l'id est `id`. */
+/** `Application`: personal API token, `client_credentials` Keycloak client whose id is `id`. */
 export type ContractApplication = {
   id?: string;
   user_id?: string;
@@ -48,7 +48,7 @@ export type ContractApplication = {
   locked?: boolean;
 };
 
-/** `Secret` sans `data` : la valeur se saisit, se remplace, ne se relit pas. */
+/** `Secret` without `data`: the value is entered, replaced, not read back. */
 export type ContractSecret = {
   id?: string;
   name?: string;
@@ -59,20 +59,20 @@ export type ContractSecret = {
   metadata?: Record<string, unknown>;
 };
 
-/** `BlobMetadata` d'une librairie : `key` est l'identifiant (un UUID au backend). */
+/** `BlobMetadata` of a library: `key` is the identifier (a UUID in the backend). */
 export type ContractLibrary = {
   key?: string;
-  /** Chaîne au contrat, nombre au backend (`BlobMetadata.java` : `Long size`). */
+  /** String in the contract, number in the backend (`BlobMetadata.java`: `Long size`). */
   size?: string | number;
   filename?: string | null;
   last_modified?: string;
   content_type?: string;
 };
 
-/** `User` sans `password`. */
+/** `User` without `password`. */
 export type ContractMember = {
   id?: string;
-  /** Le `sub` Keycloak (`User.remote_user_id`) : un principal Kerberos d'utilisateur y est figé (ADR 0114). */
+  /** The Keycloak `sub` (`User.remote_user_id`): a user's Kerberos principal is frozen on it (ADR 0114). */
   remote_user_id?: string;
   username?: string;
   firstname?: string;
@@ -97,7 +97,7 @@ export type ContractGroup = {
   locked?: boolean;
 };
 
-/** `IdentityProvider` sans `client_secret`. `type` = le fournisseur Keycloak (`microsoft`, `google`…). */
+/** `IdentityProvider` without `client_secret`. `type` = the Keycloak provider (`microsoft`, `google`…). */
 export type ContractIdentityProvider = {
   id?: string;
   type?: string;
@@ -110,7 +110,7 @@ export type ContractIdentityProvider = {
   metadata?: Record<string, unknown>;
 };
 
-/** Ce que rend la création d'un jeton : l'identité, et son secret — une seule fois. */
+/** What the creation of a token returns: the identity, and its secret — only once. */
 export type CreatedToken<T> = { resource: T; clientId: string; secret: string | undefined };
 
 // --- caviardage : `src/api/redact.ts` ---------------------------------------------
@@ -118,7 +118,7 @@ export type CreatedToken<T> = { resource: T; clientId: string; secret: string | 
 const enc = encodeURIComponent;
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
 
-// --- jetons : Applications (jetons API personnels) -------------------------------
+// --- tokens: Applications (personal API tokens) -------------------------------
 
 export const listApplications = (signal?: AbortSignal) =>
   apiFetch<ContractApplication[]>({ url: '/applications', method: 'GET', signal }).then(redactAll);
@@ -129,9 +129,9 @@ export const getApplication = (applicationId: string, signal?: AbortSignal) =>
   );
 
 /**
- * `POST /applications`. Le client Keycloak a pour `clientId` l'`id` de l'Application
- * (`KeycloakRemoteApplicationRegistryAdapter#mapToClientRepresentation`) ; son secret est
- * `remote_application_secret`. Il est rendu à l'appelant, jamais au cache.
+ * `POST /applications`. The Keycloak client has as `clientId` the `id` of the Application
+ * (`KeycloakRemoteApplicationRegistryAdapter#mapToClientRepresentation`); its secret is
+ * `remote_application_secret`. It is returned to the caller, never to the cache.
  */
 export async function createApplication(input: {
   name: string;
@@ -153,14 +153,14 @@ export async function createApplication(input: {
 export const deleteApplication = (applicationId: string) =>
   apiFetch<void>({ url: `/applications/${enc(applicationId)}`, method: 'DELETE' });
 
-// --- jetons : Identités (jetons d'agent, droits par affectation seulement) --------
+// --- tokens: Identities (agent tokens, permissions by assignment only) --------
 
 export const getIdentity = (identityId: string, signal?: AbortSignal) =>
   apiFetch<ContractIdentity>({ url: `/identities/${enc(identityId)}`, method: 'GET', signal }).then(redact);
 
 /**
- * `POST /identities`. Le backend force `type: 'internal'` (`IdentityManager#createIdentity`) ; le
- * `clientId` Keycloak est l'`id` de l'identité, son secret est rendu en clair UNE fois (`secret`).
+ * `POST /identities`. The backend forces `type: 'internal'` (`IdentityManager#createIdentity`); the
+ * Keycloak `clientId` is the identity's `id`, its secret is returned in clear text ONCE (`secret`).
  */
 export async function createIdentity(input: {
   name: string;
@@ -187,11 +187,11 @@ export const deleteIdentity = (identityId: string) =>
 
 // --- secrets ---------------------------------------------------------------------
 
-/** `GET /secrets` — tableau nu, filtré par `/secret/read` côté backend. */
+/** `GET /secrets` — bare array, filtered by `/secret/read` on the backend side. */
 export const listSecrets = (signal?: AbortSignal) =>
   apiFetch<ContractSecret[]>({ url: '/secrets', method: 'GET', signal }).then(redactAll);
 
-/** `GET /secrets/{id}` — JAMAIS avec `?data` (`findSecretDataById`) : la console ne relit pas une valeur. */
+/** `GET /secrets/{id}` — NEVER with `?data` (`findSecretDataById`): the console does not read back a value. */
 export const getSecret = (secretId: string, signal?: AbortSignal) =>
   apiFetch<ContractSecret>({ url: `/secrets/${enc(secretId)}`, method: 'GET', signal }).then(redact);
 
@@ -203,7 +203,7 @@ export const createSecret = (input: {
 }) =>
   apiFetch<ContractSecret>({ url: '/secrets', method: 'POST', data: input, resource: 'secret' }).then(redact);
 
-/** Édition ET remplacement de la valeur (`replace /data`) : la réponse porte le clair, caviardé ici. */
+/** Editing AND value replacement (`replace /data`): the response carries the clear text, redacted here. */
 export const patchSecret = (secretId: string, operations: JsonPatchOperation[]) =>
   apiFetch<ContractSecret>({ url: `/secrets/${enc(secretId)}`, method: 'PATCH', data: operations }).then(
     redact,
@@ -212,17 +212,17 @@ export const patchSecret = (secretId: string, operations: JsonPatchOperation[]) 
 export const deleteSecret = (secretId: string) =>
   apiFetch<void>({ url: `/secrets/${enc(secretId)}`, method: 'DELETE' });
 
-// --- librairies ------------------------------------------------------------------
+// --- libraries ------------------------------------------------------------------
 
-/** `GET /libraries` — `BlobMetadata[]`, sans pagination au contrat. */
+/** `GET /libraries` — `BlobMetadata[]`, without pagination in the contract. */
 export const listLibraries = (signal?: AbortSignal) =>
   apiFetch<ContractLibrary[]>({ url: '/libraries', method: 'GET', signal });
 
 /**
- * `POST /libraries`, multipart : une pièce `filename` par fichier (`uploadLibrary`). Le routeur
- * exige `Content-Type: multipart/form-data` (posé par le navigateur avec sa frontière) et un
- * `Accept` compatible `blobmetadata+json` — l'`application/*+json` par défaut du client l'est.
- * Réponse : 201 et les `BlobMetadata` des fichiers déposés.
+ * `POST /libraries`, multipart: one `filename` part per file (`uploadLibrary`). The router
+ * requires `Content-Type: multipart/form-data` (set by the browser with its boundary) and an
+ * `Accept` compatible with `blobmetadata+json` — the client's default `application/*+json` is.
+ * Response: 201 and the `BlobMetadata` of the uploaded files.
  */
 export const uploadLibraries = (files: readonly File[]) => {
   const form = new FormData();
@@ -231,19 +231,19 @@ export const uploadLibraries = (files: readonly File[]) => {
 };
 
 /**
- * `GET /libraries/{id}` (`downloadLibrary`) — le binaire. Sans `?metadata`, le routeur ne prend pas
- * la route des métadonnées (`accept(blobmetadata+json)` ET `metadata` dans la query).
+ * `GET /libraries/{id}` (`downloadLibrary`) — the binary. Without `?metadata`, the router does not take
+ * the metadata route (`accept(blobmetadata+json)` AND `metadata` in the query).
  */
 export const downloadLibrary = (libraryId: string) =>
   apiFetch<Blob>({ url: `/libraries/${enc(libraryId)}`, method: 'GET', responseType: 'blob' });
 
-/** La même requête que {@link downloadLibrary}, décrite pour l'aperçu (lecture plafonnée, `capped-read.ts`). */
+/** The same request as {@link downloadLibrary}, described for the preview (capped read, `capped-read.ts`). */
 export const librarySource = (libraryId: string): DownloadSource => ({ url: `/libraries/${enc(libraryId)}` });
 
 export const deleteLibrary = (libraryId: string) =>
   apiFetch<void>({ url: `/libraries/${enc(libraryId)}`, method: 'DELETE' });
 
-// --- utilisateurs ----------------------------------------------------------------
+// --- users ----------------------------------------------------------------
 
 export const listMembers = (signal?: AbortSignal) =>
   apiFetch<ContractMember[]>({ url: '/users', method: 'GET', signal }).then(redactAll);
@@ -252,8 +252,8 @@ export const getMember = (userId: string, signal?: AbortSignal) =>
   apiFetch<ContractMember>({ url: `/users/${enc(userId)}`, method: 'GET', signal }).then(redact);
 
 /**
- * `POST /users` — le routeur exige `Content-Type: …user+json` exact. Le mot de passe initial part
- * ici et nulle part ailleurs ; Keycloak le détient ensuite (`KeycloakRemoteUserRegistryAdapter`).
+ * `POST /users` — the router requires the exact `Content-Type: …user+json`. The initial password goes
+ * here and nowhere else; Keycloak holds it afterwards (`KeycloakRemoteUserRegistryAdapter`).
  */
 export const createMember = (input: {
   username: string;
@@ -270,13 +270,13 @@ export const patchMember = (userId: string, operations: JsonPatchOperation[]) =>
 export const deleteMember = (userId: string) =>
   apiFetch<void>({ url: `/users/${enc(userId)}`, method: 'DELETE' });
 
-/** `GET /users/{id}/auditlogs` — les connexions de cet utilisateur (même forme que `/auditlogs`). */
+/** `GET /users/{id}/auditlogs` — this user's sign-ins (same shape as `/auditlogs`). */
 export const listMemberAuditLogs = (userId: string, signal?: AbortSignal) =>
   apiFetch<ContractAuditLog[]>({ url: `/users/${enc(userId)}/auditlogs`, method: 'GET', signal }).then(
     (logs) => (logs ?? []).map((log) => ({ ...log, ...(log.user ? { user: redact(log.user) } : {}) })),
   );
 
-// --- groupes ---------------------------------------------------------------------
+// --- groups ---------------------------------------------------------------------
 
 export const listGroups = (signal?: AbortSignal) =>
   apiFetch<ContractGroup[]>({ url: '/groups', method: 'GET', signal });
@@ -290,7 +290,7 @@ export const createGroup = (input: { name: string; description?: string }) =>
 export const deleteGroup = (groupId: string) =>
   apiFetch<void>({ url: `/groups/${enc(groupId)}`, method: 'DELETE' });
 
-// --- fournisseurs d'identité -----------------------------------------------------
+// --- identity providers -----------------------------------------------------
 
 export const listIdentityProviders = (signal?: AbortSignal) =>
   apiFetch<ContractIdentityProvider[]>({ url: '/identity-providers', method: 'GET', signal }).then(redactAll);
@@ -305,12 +305,12 @@ export const getIdentityProvider = (identityProviderId: string, signal?: AbortSi
 export const createIdentityProvider = (input: {
   name: string;
   type: string;
-  /** L'identifiant client OIDC, ou le DN de liaison d'un annuaire ; absent pour SAML. */
+  /** The OIDC client id, or the bind DN of a directory; absent for SAML. */
   client_id?: string;
-  /** Écriture seule : le secret client, ou le mot de passe de liaison. */
+  /** Write only: the client secret, or the bind password. */
   client_secret?: string;
   description?: string;
-  /** F8.8 : la configuration du type, sous les clés exactes du backend. */
+  /** F8.8: the type configuration, under the exact keys of the backend. */
   metadata?: Record<string, string>;
 }) =>
   apiFetch<ContractIdentityProvider>({
@@ -330,7 +330,7 @@ export const patchIdentityProvider = (identityProviderId: string, operations: Js
 export const deleteIdentityProvider = (identityProviderId: string) =>
   apiFetch<void>({ url: `/identity-providers/${enc(identityProviderId)}`, method: 'DELETE' });
 
-// --- requêtes --------------------------------------------------------------------
+// --- queries --------------------------------------------------------------------
 
 export const accessKeys = {
   applications: (tenant: string) => [tenant, 'applications'] as const,
@@ -405,18 +405,18 @@ export const identityProviderQuery = (tenant: string, id: string) =>
     queryFn: ({ signal }) => getIdentityProvider(id, signal),
   });
 
-/** Affectations d'une ressource : `GET /assignments?resource_type=&resource_id=` (filtre du contrat). */
+/** Assignments of a resource: `GET /assignments?resource_type=&resource_id=` (contract filter). */
 export const resourceAssignmentsQuery = (tenant: string, resource: { type: string; id: string }) =>
   queryOptions({
-    // Sous la clé des affectations du tenant : une révocation (qui l'invalide) rafraîchit aussi ceci.
+    // Under the key of the tenant assignments: a revocation (which invalidates it) also refreshes this.
     queryKey: [...queryKeys.assignments(tenant), resource.type, resource.id] as const,
     queryFn: ({ signal }) =>
       listAssignments({ resourceType: resource.type, resourceId: resource.id }, signal),
   });
 
-// --- libellés et adresses ---------------------------------------------------------
+// --- labels and addresses ---------------------------------------------------------
 
-/** Nom lisible d'un utilisateur : « Prénom Nom », sinon l'identifiant, l'adresse, l'id. */
+/** Readable name of a user: "First Last", otherwise the login, the address, the id. */
 export const memberName = (member: ContractMember): string =>
   [member.firstname, member.lastname].filter((part) => part && part.trim()).join(' ') ||
   member.username ||
@@ -425,8 +425,8 @@ export const memberName = (member: ContractMember): string =>
   '';
 
 /**
- * URI de redirection à déclarer chez un fournisseur d'identité : l'adaptateur Keycloak prend l'`id`
- * du fournisseur comme alias (`KeycloakRemoteIdentityProviderRegistryAdapter`).
+ * Redirect URI to declare at an identity provider: the Keycloak adapter takes the provider's
+ * `id` as alias (`KeycloakRemoteIdentityProviderRegistryAdapter`).
  */
 export const brokerRedirectUri = (oidcBaseUrl: string, realm: string, identityProviderId: string) =>
   `${oidcBaseUrl.replace(/\/+$/u, '')}/realms/${encodeURIComponent(realm)}/broker/${encodeURIComponent(identityProviderId)}/endpoint`;

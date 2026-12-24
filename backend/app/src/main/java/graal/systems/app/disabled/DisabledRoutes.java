@@ -20,40 +20,40 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import reactor.core.publisher.Mono;
 
 /**
- * Les routes HORS contrat d'un module coupe : 501 {@code feature_disabled}, pas 404.
+ * The routes OUTSIDE the contract of a switched-off module: 501 {@code feature_disabled}, not 404.
  *
- * <p>Le repli du contrat ({@link ContractFallbackRouting}) ne connait que les operations de
- * {@code merged.yaml}, sous {@code /api/v1}. Deux modules servent aussi une route hors de ce
- * prefixe, que la console et les outils appellent : le websocket des notifications ({@code /push},
- * {@code web/apps/console/vite.config.ts}), le proxy MLflow, le relais des espaces de travail.
- * Leur drapeau a {@code false} retirait la route : 404, « cette ressource n'existe pas », alors que
- * la fonction existe et qu'elle est coupee (regle 2 de {@code CLAUDE.md}). Mesure par
- * {@code FeatureFlagsContractTest}, ligne {@code graal.notification.websocket} de
- * {@code flags/drapeaux.tsv}. La documentation du contrat ({@code /docs/v100.yaml} jusqu'au 2026-10-27)
- * n'est plus ici : ses trois routes sont au contrat ({@code /api/v1/docs…}, decision D3), et c'est le repli
- * du contrat qui leur repond 501 quand {@code graal.system.api-docs} est coupe.</p>
+ * <p>The contract fallback ({@link ContractFallbackRouting}) only knows the operations of
+ * {@code merged.yaml}, under {@code /api/v1}. Two modules also serve a route outside that
+ * prefix, which the console and the tools call: the notifications websocket ({@code /push},
+ * {@code web/apps/console/vite.config.ts}), the MLflow proxy, the workspace relay.
+ * Their flag set to {@code false} removed the route: 404, "this resource does not exist", while
+ * the feature exists and is switched off (rule 2 of {@code CLAUDE.md}). Measured by
+ * {@code FeatureFlagsContractTest}, line {@code graal.notification.websocket} of
+ * {@code flags/flags.tsv}. The contract documentation ({@code /docs/v100.yaml} until 2026-10-27)
+ * is no longer here: its three routes are in the contract ({@code /api/v1/docs…}, decision D3), and it is the
+ * contract fallback that answers them with 501 when {@code graal.system.api-docs} is switched off.</p>
  *
- * <p>Chaque route ne répond que si son drapeau est coupé (même propriété que le {@code *Module}, cascade comprise) :
- * module actif, la vraie route répond, et celle-ci ne reconnaît rien. La chaîne de sécurité passe avant : sans
- * jeton, c'est toujours 401.</p>
+ * <p>Each route only answers if its flag is off (same property as the {@code *Module}, cascade included):
+ * module active, the real route answers, and this one recognizes nothing. The security chain comes first:
+ * without a token, it is still 401.</p>
  *
- * <p><strong>Décidé à l'exécution</strong> (chantier natif, ADR 0107, lot 2, 2026-11-05). Les trois routes étaient
- * des beans {@code @ConditionalOnProperty(havingValue = "false")}, que l'AOT de Spring aurait figés au build comme
- * les configurations qu'elles remplacent. Elles sont désormais toujours définies, et c'est leur RÉPONSE qui se décide
- * au démarrage, sur les drapeaux {@code @RuntimeFlag} des {@code *Module} ({@link RuntimeFlags}).</p>
+ * <p><strong>Decided at run time</strong> (native workstream, ADR 0107, lot 2, 2026-11-05). The three routes
+ * were {@code @ConditionalOnProperty(havingValue = "false")} beans, which Spring AOT would have frozen at build
+ * like the configurations they replace. They are now always defined, and it is their RESPONSE that is decided
+ * at startup, on the {@code @RuntimeFlag} flags of the {@code *Module} ({@link RuntimeFlags}).</p>
  */
 @Configuration(proxyBeanMethods = false)
 public class DisabledRoutes {
 
-    /** Le websocket des notifications ({@code notification/extensions/websocket}, {@code WebSocketConfig}). */
+    /** The notifications websocket ({@code notification/extensions/websocket}, {@code WebSocketConfig}). */
     @Bean
     public RouterFunction<ServerResponse> disabledPushRoute(Environment environment) {
         return whenOff(environment, "graal.notification.websocket.enabled", "/push");
     }
 
     /**
-     * Le proxy MLflow ({@code system/api/mlflow}, {@code MlflowProxyConfig}). Le client {@code mlflow}
-     * lit alors un 501, pas un 404 qui lui ferait croire l'experience absente et la recreer.
+     * The MLflow proxy ({@code system/api/mlflow}, {@code MlflowProxyConfig}). The {@code mlflow} client
+     * then reads a 501, not a 404 that would make it believe the experiment is absent and create it again.
      */
     @Bean
     public RouterFunction<ServerResponse> disabledMlflowRoute(Environment environment) {
@@ -61,15 +61,15 @@ public class DisabledRoutes {
     }
 
     /**
-     * Les espaces de travail ({@code system/api/workspace}, ADR 0028), coupés par leur drapeau ou en
-     * cascade par {@code graal.shared.kubernetes-core.enabled}. La console lit un 501, pas un 404.
+     * The workspaces ({@code system/api/workspace}, ADR 0028), switched off by their flag or in
+     * cascade by {@code graal.shared.kubernetes-core.enabled}. The console reads a 501, not a 404.
      */
     @Bean
     public RouterFunction<ServerResponse> disabledWorkspaceRoute(Environment environment) {
         return whenOff(environment, "graal.system.workspace-proxy.enabled", "/api/w/**");
     }
 
-    /** Une route qui ne reconnaît aucune requête : celle d'un drapeau actif, dont la vraie route répond. */
+    /** A route that recognizes no request: that of an active flag, whose real route answers. */
     static final RouterFunction<ServerResponse> NO_ROUTE = new RouterFunction<>() {
         @Override
         public Mono<org.springframework.web.reactive.function.server.HandlerFunction<ServerResponse>> route(
@@ -79,15 +79,15 @@ public class DisabledRoutes {
 
         @Override
         public String toString() {
-            return "route 501 inactive : le drapeau est actif";
+            return "501 route inactive: the flag is enabled";
         }
     };
 
-    /** La route 501 de ce drapeau à l'exécution s'il est coupé, sinon une route qui ne reconnaît rien. */
+    /** The run-time 501 route of this flag if it is off, otherwise a route that recognizes nothing. */
     static RouterFunction<ServerResponse> whenOff(Environment environment, String flagName, String pattern) {
         RuntimeFlags.Flag flag = RuntimeFlags.named(flagName);
         if (flag == null) {
-            throw new IllegalStateException(flagName + " n'est pas un drapeau @RuntimeFlag des *Module");
+            throw new IllegalStateException(flagName + " is not a @RuntimeFlag flag of the *Module classes");
         }
         return RuntimeFlags.disablingProperty(flag, environment) == null
                 ? NO_ROUTE

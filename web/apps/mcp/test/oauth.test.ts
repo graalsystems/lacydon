@@ -7,8 +7,8 @@ import { fakeDirectory, startFakeApi } from '../src/testing/serve-fake-api.ts';
 import { startHttp, type HttpServerHandle } from '../src/transport/http.ts';
 
 /**
- * La façade OAuth du connecteur claude.ai (RFC 9728, 8414, 7591) sur un vrai port, ET la non-régression
- * du mode Bearer de Claude Code sur `/mcp`. Le `Host` est forcé à `mcp.test` (le nom public de la config).
+ * The OAuth facade of the claude.ai connector (RFC 9728, 8414, 7591) on a real port, AND the non-regression
+ * of Claude Code's Bearer mode on `/mcp`. The `Host` is forced to `mcp.test` (the public name of the config).
  */
 
 const PUBLIC = 'https://mcp.test';
@@ -26,7 +26,7 @@ const baseEnv = (extra: Record<string, string> = {}) =>
     GRAAL_MCP_ALLOWED_HOSTS: 'mcp.test',
     GRAAL_MCP_PUBLIC_URL: PUBLIC,
     GRAAL_MCP_TENANTS: JSON.stringify([
-      { tenant: TENANT, realm: TENANT, clientId: 'agent-mcp', clientSecret: 'secret-de-test-non-reel' },
+      { tenant: TENANT, realm: TENANT, clientId: 'agent-mcp', clientSecret: 'not-a-real-test-secret' },
     ]),
     ...extra,
   }) as NodeJS.ProcessEnv;
@@ -48,7 +48,7 @@ type Reply = {
   status: number;
   headers: Record<string, string | string[] | undefined>;
   text: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- corps JSON libre, asserté sur place
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- free-form JSON body, asserted in place
   json: () => any;
 };
 
@@ -100,8 +100,8 @@ const mcpHeaders = (token?: string) => ({
   ...(token ? { authorization: `Bearer ${token}` } : {}),
 });
 
-describe('découverte (RFC 9728 puis RFC 8414)', () => {
-  it('sans jeton, /t/<tenant>/mcp répond 401 avec WWW-Authenticate vers les métadonnées de ressource', async () => {
+describe('discovery (RFC 9728 then RFC 8414)', () => {
+  it('without a token, /t/<tenant>/mcp answers 401 with WWW-Authenticate pointing to the resource metadata', async () => {
     const r = await call('POST', `/t/${TENANT}/mcp`, { headers: mcpHeaders(), body: initialize });
     expect(r.status).toBe(401);
     expect(r.headers['www-authenticate']).toBe(
@@ -109,7 +109,7 @@ describe('découverte (RFC 9728 puis RFC 8414)', () => {
     );
   });
 
-  it('les métadonnées de ressource désignent le serveur d’autorisation du tenant', async () => {
+  it('the resource metadata designates the authorization server of the tenant', async () => {
     const r = await call('GET', `/.well-known/oauth-protected-resource/t/${TENANT}/mcp`);
     expect(r.status).toBe(200);
     expect(r.headers['access-control-allow-origin']).toBe('*');
@@ -120,7 +120,7 @@ describe('découverte (RFC 9728 puis RFC 8414)', () => {
     });
   });
 
-  it('les métadonnées RFC 8414 sont servies à l’URL de Keycloak : issuer de Keycloak, seule l’inscription change', async () => {
+  it('the RFC 8414 metadata is served at the Keycloak URL: Keycloak’s issuer, only registration changes', async () => {
     const path = `/.well-known/oauth-authorization-server/realms/${TENANT}`;
     const r = await call('GET', path);
     expect(r.status).toBe(200);
@@ -133,7 +133,7 @@ describe('découverte (RFC 9728 puis RFC 8414)', () => {
     expect(r.headers['access-control-allow-origin']).toBe('*');
   });
 
-  it('un realm que ce serveur ne connaît pas est rendu tel quel (transparent), inscription de Keycloak comprise', async () => {
+  it('a realm this server does not know is returned as is (transparent), Keycloak registration included', async () => {
     const r = await call('GET', '/.well-known/oauth-authorization-server/realms/master');
     expect(r.status).toBe(200);
     expect(r.json().registration_endpoint).toBe(
@@ -141,13 +141,13 @@ describe('découverte (RFC 9728 puis RFC 8414)', () => {
     );
   });
 
-  it('un realm que Keycloak ne connaît pas est un 404 ; Keycloak en panne un 503', async () => {
-    expect((await call('GET', '/.well-known/oauth-authorization-server/realms/inconnu-kc')).status).toBe(404);
+  it('a realm Keycloak does not know is a 404; Keycloak down a 503', async () => {
+    expect((await call('GET', '/.well-known/oauth-authorization-server/realms/unknown-kc')).status).toBe(404);
     fakeDirectory.kcDown = true;
-    expect((await call('GET', '/.well-known/oauth-authorization-server/realms/panne-kc')).status).toBe(503);
+    expect((await call('GET', '/.well-known/oauth-authorization-server/realms/kc-outage')).status).toBe(503);
   });
 
-  it('la façade à issuer propre (/t/<tenant>) n’existe plus', async () => {
+  it('the facade with its own issuer (/t/<tenant>) no longer exists', async () => {
     for (const path of [
       `/.well-known/oauth-authorization-server/t/${TENANT}`,
       `/.well-known/openid-configuration/t/${TENANT}`,
@@ -157,17 +157,17 @@ describe('découverte (RFC 9728 puis RFC 8414)', () => {
     }
   });
 
-  it('un tenant inconnu est un 404, sans rien révéler', async () => {
-    const r = await call('GET', '/.well-known/oauth-protected-resource/t/inconnu/mcp');
+  it('an unknown tenant is a 404, revealing nothing', async () => {
+    const r = await call('GET', '/.well-known/oauth-protected-resource/t/unknown/mcp');
     expect(r.status).toBe(404);
   });
 });
 
-describe('inscription (RFC 7591) en liste blanche', () => {
+describe('allowlisted registration (RFC 7591)', () => {
   const register = (body: unknown, headers: Record<string, string> = {}) =>
     call('POST', `/t/${TENANT}/register`, { body, headers });
 
-  it('accepte claude.ai et rend le client public existant, sans secret', async () => {
+  it('accepts claude.ai and returns the existing public client, without a secret', async () => {
     const r = await register(
       { redirect_uris: [CLAUDE_CALLBACK], token_endpoint_auth_method: 'none' },
       { origin: 'https://claude.ai' },
@@ -179,7 +179,7 @@ describe('inscription (RFC 7591) en liste blanche', () => {
     expect(body).not.toHaveProperty('client_secret');
   });
 
-  it('accepte le rappel loopback de Claude Code et claude.com', async () => {
+  it('accepts the loopback callback of Claude Code and claude.com', async () => {
     expect((await register({ redirect_uris: ['http://localhost:54321/callback'] })).status).toBe(201);
     expect((await register({ redirect_uris: ['http://127.0.0.1:8080/callback'] })).status).toBe(201);
     expect((await register({ redirect_uris: ['https://claude.com/api/mcp/auth_callback'] })).status).toBe(
@@ -188,12 +188,12 @@ describe('inscription (RFC 7591) en liste blanche', () => {
   });
 
   it.each([
-    ['URI étrangère', { redirect_uris: ['https://evil.example/cb'] }],
-    ['une URI étrangère parmi des valides', { redirect_uris: [CLAUDE_CALLBACK, 'https://evil.example/cb'] }],
+    ['foreign URI', { redirect_uris: ['https://evil.example/cb'] }],
+    ['a foreign URI among valid ones', { redirect_uris: [CLAUDE_CALLBACK, 'https://evil.example/cb'] }],
     ['joker', { redirect_uris: ['https://claude.ai/*'] }],
-    ['préfixe de la bonne URI', { redirect_uris: [`${CLAUDE_CALLBACK}/../x`] }],
-    ['loopback sur un autre chemin', { redirect_uris: ['http://localhost:1/steal'] }],
-    ['aucune URI', { redirect_uris: [] }],
+    ['prefix of the right URI', { redirect_uris: [`${CLAUDE_CALLBACK}/../x`] }],
+    ['loopback on another path', { redirect_uris: ['http://localhost:1/steal'] }],
+    ['no URI', { redirect_uris: [] }],
   ])('refuse : %s', async (_name, body) => {
     const r = await register(body);
     expect(r.status).toBe(400);
@@ -202,7 +202,7 @@ describe('inscription (RFC 7591) en liste blanche', () => {
   });
 
   it.each(['client_secret_post', 'client_secret_basic'])(
-    'ramène %s à none, sans secret (demande de claude.ai, RFC 7591 §3.2.1)',
+    'reduces %s to none, without a secret (claude.ai request, RFC 7591 §3.2.1)',
     async (method) => {
       const r = await register({ redirect_uris: [CLAUDE_CALLBACK], token_endpoint_auth_method: method });
       expect(r.status).toBe(201);
@@ -211,7 +211,7 @@ describe('inscription (RFC 7591) en liste blanche', () => {
     },
   );
 
-  it('refuse une authentification de client par clé (private_key_jwt)', async () => {
+  it('refuses client authentication by key (private_key_jwt)', async () => {
     const r = await register({
       redirect_uris: [CLAUDE_CALLBACK],
       token_endpoint_auth_method: 'private_key_jwt',
@@ -220,12 +220,12 @@ describe('inscription (RFC 7591) en liste blanche', () => {
     expect(r.json().error).toBe('invalid_client_metadata');
   });
 
-  it('refuse un Origin de navigateur qui n’est pas claude.ai / claude.com', async () => {
+  it('refuses a browser Origin that is not claude.ai / claude.com', async () => {
     const r = await register({ redirect_uris: [CLAUDE_CALLBACK] }, { origin: 'https://evil.example' });
     expect(r.status).toBe(403);
   });
 
-  it('répond au préflight CORS de claude.ai seulement', async () => {
+  it('answers the CORS preflight of claude.ai only', async () => {
     const ok = await call('OPTIONS', `/t/${TENANT}/register`, { headers: { origin: 'https://claude.ai' } });
     expect(ok.status).toBe(204);
     const bad = await call('OPTIONS', `/t/${TENANT}/register`, {
@@ -234,7 +234,7 @@ describe('inscription (RFC 7591) en liste blanche', () => {
     expect(bad.status).toBe(403);
   });
 
-  it('refuse un JSON invalide', async () => {
+  it('rejects invalid JSON', async () => {
     const url = new URL(mcp.url);
     const status = await new Promise<number>((resolve, reject) => {
       const req = request(
@@ -251,14 +251,14 @@ describe('inscription (RFC 7591) en liste blanche', () => {
         },
       );
       req.on('error', reject);
-      req.end('{pas du json');
+      req.end('{not json');
     });
     expect(status).toBe(400);
   });
 });
 
-describe('jeton présenté sur /t/<tenant>/mcp', () => {
-  it('un jeton expiré refait partir le flux (401 invalid_token)', async () => {
+describe('presented token on /t/<tenant>/mcp', () => {
+  it('an expired token restarts the flow (401 invalid_token)', async () => {
     const [h, , s] = fakeToken(api.url, TENANT, 'graal-ui').split('.');
     const expired = `${h}.${Buffer.from(JSON.stringify({ iss: `${api.url}/realms/${TENANT}`, azp: 'graal-ui', exp: 1 })).toString('base64url')}.${s}`;
     const r = await call('POST', `/t/${TENANT}/mcp`, { headers: mcpHeaders(expired), body: initialize });
@@ -268,22 +268,22 @@ describe('jeton présenté sur /t/<tenant>/mcp', () => {
     expect(r.text).not.toContain(expired);
   });
 
-  it('un jeton d’un autre realm est refusé en 403, sans relancer le flux', async () => {
+  it('a token from another realm is refused with 403, without restarting the flow', async () => {
     const r = await call('POST', `/t/${TENANT}/mcp`, {
-      headers: mcpHeaders(fakeToken(api.url, 'autre', 'graal-ui')),
+      headers: mcpHeaders(fakeToken(api.url, 'other', 'graal-ui')),
       body: initialize,
     });
     expect(r.status).toBe(403);
     expect(r.headers['www-authenticate']).toBeUndefined();
   });
 
-  it('un jeton illisible reste un 401 avec WWW-Authenticate', async () => {
-    const r = await call('POST', `/t/${TENANT}/mcp`, { headers: mcpHeaders('pas-un-jwt'), body: initialize });
+  it('an unreadable token remains a 401 with WWW-Authenticate', async () => {
+    const r = await call('POST', `/t/${TENANT}/mcp`, { headers: mcpHeaders('not-a-jwt'), body: initialize });
     expect(r.status).toBe(401);
     expect(String(r.headers['www-authenticate'])).toContain('resource_metadata=');
   });
 
-  it('un jeton valide ouvre la session MCP', async () => {
+  it('a valid token opens the MCP session', async () => {
     const r = await call('POST', `/t/${TENANT}/mcp`, {
       headers: mcpHeaders(fakeToken(api.url, TENANT, 'graal-ui', 'u1')),
       body: initialize,
@@ -293,8 +293,8 @@ describe('jeton présenté sur /t/<tenant>/mcp', () => {
   });
 });
 
-describe('Claude Code : le Bearer sur /mcp est inchangé', () => {
-  it('un jeton valide ouvre la session, sans OAuth ni WWW-Authenticate', async () => {
+describe('Claude Code: the Bearer on /mcp is unchanged', () => {
+  it('a valid token opens the session, without OAuth or WWW-Authenticate', async () => {
     const r = await call('POST', '/mcp', {
       headers: mcpHeaders(fakeToken(api.url, TENANT, 'graal-ui', 'u1')),
       body: initialize,
@@ -303,7 +303,7 @@ describe('Claude Code : le Bearer sur /mcp est inchangé', () => {
     expect(r.text).toContain('serverInfo');
   });
 
-  it('/mcp ne porte pas resource_metadata (le tenant n’y est pas dit)', async () => {
+  it('/mcp does not carry resource_metadata (the tenant is not stated there)', async () => {
     const strict = await startHttp(loadConfig(baseEnv({ GRAAL_MCP_REQUIRE_BEARER: '1' })));
     try {
       const url = new URL(strict.url);
@@ -337,7 +337,7 @@ describe('Claude Code : le Bearer sur /mcp est inchangé', () => {
     }
   });
 
-  it('une Origin de navigateur reste refusée sur /mcp et sur /t/<tenant>/mcp', async () => {
+  it('a browser Origin is still refused on /mcp and on /t/<tenant>/mcp', async () => {
     for (const path of ['/mcp', `/t/${TENANT}/mcp`]) {
       const r = await call('POST', path, {
         headers: { ...mcpHeaders(fakeToken(api.url, TENANT, 'graal-ui')), origin: 'https://claude.ai' },
@@ -348,15 +348,15 @@ describe('Claude Code : le Bearer sur /mcp est inchangé', () => {
   });
 });
 
-describe('gardes et configuration', () => {
-  it('le Host est contrôlé sur les routes de découverte aussi', async () => {
+describe('guards and configuration', () => {
+  it('the Host is checked on the discovery routes too', async () => {
     const r = await call('GET', `/.well-known/oauth-protected-resource/t/${TENANT}/mcp`, {
       headers: { Host: 'evil.example' },
     });
     expect(r.status).toBe(403);
   });
 
-  it('sans GRAAL_MCP_PUBLIC_URL, OAuth est désactivé : 404 sur les métadonnées', async () => {
+  it('without GRAAL_MCP_PUBLIC_URL, OAuth is disabled: 404 on the metadata', async () => {
     const env = baseEnv();
     delete env['GRAAL_MCP_PUBLIC_URL'];
     const off = await startHttp(loadConfig(env));
@@ -385,78 +385,78 @@ describe('gardes et configuration', () => {
   });
 
   it.each([
-    ['hôte public hors ALLOWED_HOSTS', { GRAAL_MCP_PUBLIC_URL: 'https://autre.test' }],
-    ['http hors boucle locale', { GRAAL_MCP_PUBLIC_URL: 'http://mcp.test' }],
-    ['chemin dans l’origine', { GRAAL_MCP_PUBLIC_URL: 'https://mcp.test/x' }],
-    ['URI supplémentaire à joker', { GRAAL_MCP_OAUTH_REDIRECT_URIS: 'https://claude.ai/*' }],
-    ['URI supplémentaire en http distant', { GRAAL_MCP_OAUTH_REDIRECT_URIS: 'http://exemple.test/cb' }],
-  ])('refuse la configuration : %s', (_name, extra) => {
+    ['public host outside ALLOWED_HOSTS', { GRAAL_MCP_PUBLIC_URL: 'https://other.test' }],
+    ['http outside the loopback', { GRAAL_MCP_PUBLIC_URL: 'http://mcp.test' }],
+    ['path in the origin', { GRAAL_MCP_PUBLIC_URL: 'https://mcp.test/x' }],
+    ['additional URI with a wildcard', { GRAAL_MCP_OAUTH_REDIRECT_URIS: 'https://claude.ai/*' }],
+    ['additional URI in remote http', { GRAAL_MCP_OAUTH_REDIRECT_URIS: 'http://example.test/cb' }],
+  ])('refuses the configuration: %s', (_name, extra) => {
     expect(() => loadConfig(baseEnv(extra))).toThrow(ConfigError);
   });
 });
 
-describe('tenant absent de GRAAL_MCP_TENANTS : realm cherché dans graal-api', () => {
-  // Le cache vit autant que le serveur : un nom neuf par test, sinon un test voit le cache du précédent.
+describe('tenant absent from GRAAL_MCP_TENANTS: realm looked up in graal-api', () => {
+  // The cache lives as long as the server: a new name per test, otherwise a test sees the previous one's cache.
   let DYN = '';
   let discovery = '';
   let seq = 0;
   beforeEach(() => {
-    DYN = `nouveau-tenant-${(seq += 1)}`;
+    DYN = `new-tenant-${(seq += 1)}`;
     discovery = `/.well-known/oauth-protected-resource/t/${DYN}/mcp`;
   });
 
-  it('sert la découverte avec le realm trouvé, et met le résultat en cache', async () => {
-    fakeDirectory.realms.set(DYN, 'realm-du-nouveau');
+  it('serves discovery with the realm found, and caches the result', async () => {
+    fakeDirectory.realms.set(DYN, 'realm-of-the-new-one');
     const r = await call('GET', discovery);
     expect(r.status).toBe(200);
-    expect(r.json().authorization_servers).toEqual([`${api.url}/realms/realm-du-nouveau`]);
+    expect(r.json().authorization_servers).toEqual([`${api.url}/realms/realm-of-the-new-one`]);
     await call('GET', discovery);
     expect(fakeDirectory.lookups).toBe(1);
   });
 
-  it('un tenant que graal-api ne connaît pas est un 404, mis en cache un court instant', async () => {
+  it('a tenant graal-api does not know is a 404, cached for a short moment', async () => {
     expect((await call('GET', discovery)).status).toBe(404);
     expect((await call('GET', discovery)).status).toBe(404);
     expect(fakeDirectory.lookups).toBe(1);
   });
 
-  it('un nom qui n’est pas un nom de tenant est un 404 sans aucun appel à graal-api', async () => {
-    for (const name of ['Majuscule', '-tiret', 'a.b', 'a_b', 'x'.repeat(64)]) {
+  it('a name that is not a tenant name is a 404 without any call to graal-api', async () => {
+    for (const name of ['Majuscule', '-dash', 'a.b', 'a_b', 'x'.repeat(64)]) {
       const r = await call('GET', `/.well-known/oauth-protected-resource/t/${name}/mcp`);
       expect(r.status).toBe(404);
     }
     expect(fakeDirectory.lookups).toBe(0);
   });
 
-  it('graal-api en panne est un 503, jamais un faux 404, et rien n’est mis en cache', async () => {
+  it('graal-api down is a 503, never a false 404, and nothing is cached', async () => {
     fakeDirectory.down = true;
     expect((await call('GET', discovery)).status).toBe(503);
     expect((await call('POST', `/t/${DYN}/mcp`, { body: initialize })).status).toBe(503);
     fakeDirectory.down = false;
-    fakeDirectory.realms.set(DYN, 'realm-du-nouveau');
+    fakeDirectory.realms.set(DYN, 'realm-of-the-new-one');
     expect((await call('GET', discovery)).status).toBe(200);
   });
 
-  it('le tenant de la configuration passe avant l’annuaire', async () => {
-    fakeDirectory.realms.set(TENANT, 'realm-ailleurs');
+  it('the tenant of the configuration takes precedence over the directory', async () => {
+    fakeDirectory.realms.set(TENANT, 'realm-elsewhere');
     const r = await call('GET', `/.well-known/oauth-protected-resource/t/${TENANT}/mcp`);
     expect(r.json().authorization_servers).toEqual([`${api.url}/realms/${TENANT}`]);
     expect(fakeDirectory.lookups).toBe(0);
   });
 
-  it('sans jeton, /t/<tenant>/mcp répond 401 ; avec un jeton du bon realm, la session s’ouvre', async () => {
-    fakeDirectory.realms.set(DYN, 'realm-du-nouveau');
+  it('without a token, /t/<tenant>/mcp answers 401; with a token of the right realm, the session opens', async () => {
+    fakeDirectory.realms.set(DYN, 'realm-of-the-new-one');
     expect((await call('POST', `/t/${DYN}/mcp`, { body: initialize })).status).toBe(401);
     const ok = await call('POST', `/t/${DYN}/mcp`, {
-      headers: mcpHeaders(fakeToken(api.url, 'realm-du-nouveau', 'graal-ui', 'u1')),
+      headers: mcpHeaders(fakeToken(api.url, 'realm-of-the-new-one', 'graal-ui', 'u1')),
       body: initialize,
     });
     expect(ok.status).toBe(200);
     expect(ok.text).toContain('serverInfo');
   });
 
-  it('un jeton dont l’iss n’est pas le realm trouvé est un 403', async () => {
-    fakeDirectory.realms.set(DYN, 'realm-du-nouveau');
+  it('a token whose iss is not the realm found is a 403', async () => {
+    fakeDirectory.realms.set(DYN, 'realm-of-the-new-one');
     const r = await call('POST', `/t/${DYN}/mcp`, {
       headers: mcpHeaders(fakeToken(api.url, TENANT, 'graal-ui', 'u1')),
       body: initialize,
@@ -464,10 +464,10 @@ describe('tenant absent de GRAAL_MCP_TENANTS : realm cherché dans graal-api', (
     expect(r.status).toBe(403);
   });
 
-  it('/mcp ne consulte pas l’annuaire : liste statique seulement', async () => {
-    fakeDirectory.realms.set(DYN, 'realm-du-nouveau');
+  it('/mcp does not consult the directory: static list only', async () => {
+    fakeDirectory.realms.set(DYN, 'realm-of-the-new-one');
     const r = await call('POST', '/mcp', {
-      headers: mcpHeaders(fakeToken(api.url, 'realm-du-nouveau', 'graal-ui', 'u1')),
+      headers: mcpHeaders(fakeToken(api.url, 'realm-of-the-new-one', 'graal-ui', 'u1')),
       body: initialize,
     });
     expect(r.status).toBe(403);
@@ -475,20 +475,20 @@ describe('tenant absent de GRAAL_MCP_TENANTS : realm cherché dans graal-api', (
   });
 });
 
-describe('métadonnées de Keycloak pour un realm de tenant trouvé dans graal-api', () => {
-  it('<tenant>-<uuid> : le tenant est déduit, vérifié par son realm, et l’inscription est celle de ce serveur', async () => {
-    const realm = 'autre-11111111-2222-3333-4444-555555555555';
-    fakeDirectory.realms.set('autre', realm);
+describe('Keycloak metadata for a tenant realm found in graal-api', () => {
+  it('<tenant>-<uuid>: the tenant is deduced, verified by its realm, and registration is that of this server', async () => {
+    const realm = 'other-11111111-2222-3333-4444-555555555555';
+    fakeDirectory.realms.set('other', realm);
     const r = await call('GET', `/.well-known/oauth-authorization-server/realms/${realm}`);
-    expect(r.json().registration_endpoint).toBe(`${PUBLIC}/t/autre/register`);
+    expect(r.json().registration_endpoint).toBe(`${PUBLIC}/t/other/register`);
     expect(r.json().issuer).toBe(`${api.url}/realms/${realm}`);
   });
 
-  it('un tenant dont le realm est un autre n’usurpe pas ce realm', async () => {
-    fakeDirectory.realms.set('usurpe', 'realm-reel');
+  it('a tenant whose realm is another one does not usurp this realm', async () => {
+    fakeDirectory.realms.set('forged', 'realm-reel');
     const r = await call(
       'GET',
-      '/.well-known/oauth-authorization-server/realms/usurpe-11111111-2222-3333-4444-555555555555',
+      '/.well-known/oauth-authorization-server/realms/forged-11111111-2222-3333-4444-555555555555',
     );
     expect(r.json().registration_endpoint).toContain('/clients-registrations/');
   });

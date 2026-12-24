@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""La session : enchaîne préprocesseur macro → découpage en instructions → étapes, et tient l'état
-global (bibliothèques, références de fichiers, options, titres, listing, code de sortie).
+"""The session: chains macro preprocessor → splitting into statements → steps, and holds the global
+state (libraries, file references, options, titles, listing, exit code).
 
-Après une ERROR, les étapes suivantes ne sont plus exécutées (le préprocesseur continue, comme le mode
-« vérification de syntaxe » de SAS en lot) et le code de sortie vaut 2."""
+After an ERROR, the following steps are no longer executed (the preprocessor goes on, like the
+"syntax check" mode of batch SAS) and the exit code is 2."""
 
 import datetime as _dt
 import json
@@ -25,12 +25,12 @@ from .log import Log
 from .macro import Datalines, MacroParser, MacroProcessor, unmask
 from .procs import KNOWN_UNSUPPORTED, get_proc
 
-BANNER = (f"graal-sas {__version__} — exécution d'un sous-ensemble publié du langage SAS ; "
-          "SAS est une marque de SAS Institute Inc.")
+BANNER = (f"graal-sas {__version__} — runs a published subset of the SAS language; "
+          "SAS is a trademark of SAS Institute Inc.")
 
 GLOBAL_STATEMENTS = {"TITLE", "FOOTNOTE", "OPTIONS", "OPTION", "LIBNAME", "FILENAME", "ODS", "X", "ENDSAS",
                      "RUN", "QUIT", "DM", "SYSTASK", "WAITFOR", "PAGE", "SKIP", "ENDRSUBMIT", "RSUBMIT", "SIGNON",
-                     "SIGNOFF", "CAS", "CASLIB", "GOPTIONS", "AXIS", "SYMBOL", "LEGEND", "PATTERN", "MISSING",
+                     "SIGNOFF", "CASES", "CASLIB", "GOPTIONS", "AXIS", "SYMBOL", "LEGEND", "PATTERN", "MISSING",
                      "LOCK", "SASFILE", "%INCLUDE"}
 for _i in range(1, 11):
     GLOBAL_STATEMENTS.add(f"TITLE{_i}")
@@ -86,7 +86,7 @@ class Session:
         F.OPTIONS["missing"] = "."
         F.OPTIONS["yearcutoff"] = 1940
 
-    # --- secrets, chemins -------------------------------------------------------------------------
+    # --- secrets, paths ---------------------------------------------------------------------------
     def job_secrets(self):
         if self._secrets is None:
             self._secrets = {}
@@ -103,9 +103,9 @@ class Session:
     def _candidates(self, path):
         if os.path.isabs(path):
             return [path]
-        # le répertoire courant d'abord, comme SAS (chemin relatif = relatif au processus) : dans graal, c'est
-        # /workspace, où arrivent les fichiers du job (bibliothèques) ; le programme, lui, est monté ailleurs
-        # (/etc/graal-sas) et `libname x '.'` doit désigner les fichiers du projet, pas ce montage
+        # the current directory first, like SAS (relative path = relative to the process): in graal, this is
+        # /workspace, where the job files (libraries) arrive; the program is mounted elsewhere
+        # (/etc/graal-sas) and `libname x '.'` must designate the project files, not that mount
         return [os.path.abspath(path), os.path.join(self.program_dir, path), os.path.join(self.files_dir, path),
                 os.path.join(self.out_dir, path)]
 
@@ -124,18 +124,18 @@ class Session:
         if fileref is not None:
             p = self.filerefs.get(str(fileref).upper())
             if p is None:
-                raise SasError(f"La référence de fichier {fileref} n'est pas définie (FILENAME).", line)
+                raise SasError(f"The file reference {fileref} is not defined (FILENAME).", line)
             path = p
         for c in self._candidates(str(path)):
             if os.path.exists(c):
                 return c
-        raise SasError(f"Fichier introuvable : {path}", line)
+        raise SasError(f"File not found: {path}", line)
 
     def resolve_output(self, path, fileref, line):
         if fileref is not None:
             p = self.filerefs.get(str(fileref).upper())
             if p is None:
-                raise SasError(f"La référence de fichier {fileref} n'est pas définie (FILENAME).", line)
+                raise SasError(f"The file reference {fileref} is not defined (FILENAME).", line)
             path = p
         path = str(path)
         if not os.path.isabs(path):
@@ -157,16 +157,16 @@ class Session:
     def library(self, lib):
         lib = lib.upper()
         if lib not in self.libs:
-            raise SasError(f"La bibliothèque {lib} n'est pas affectée (LIBNAME).")
+            raise SasError(f"Library {lib} is not assigned (LIBNAME).")
         return self.libs[lib]
 
     def get_table(self, name, line=None):
         if name.upper() == "_LAST_":
             if self.last_table is None:
-                raise SasError("_LAST_ : aucune table n'a encore été créée", line)
+                raise SasError("_LAST_: no table has been created yet", line)
             name = self.last_table
         if name[:1] in "'\"" or "/" in name:
-            raise Unsupported("Une table désignée par un chemin entre guillemets", line)
+            raise Unsupported("A table designated by a quoted path", line)
         lib, member = self.split_name(name)
         try:
             return self.library(lib).get(member)
@@ -187,14 +187,14 @@ class Session:
         self.macro.globals.vars["SYSLAST"] = self.last_table
         self.macro.globals.vars["SYSNOBS"] = str(t.nobs)
         if note:
-            self.log.note(f"La table {lib}.{member.upper()} contient {t.nobs} observations et "
+            self.log.note(f"Table {lib}.{member.upper()} has {t.nobs} observations and "
                           f"{len(t.columns)} variables.")
         return t
 
     def call_execute(self, text):
         self.execute_queue.append(text)
 
-    # --- listing et fichiers ----------------------------------------------------------------------
+    # --- listing and files ------------------------------------------------------------------------
     def listing_write(self, lines, proc=None):
         lines = self.ods.emit(getattr(proc, "name", "DATA") if proc is not None else "DATA", lines)
         if not self.ods.listing:
@@ -216,7 +216,7 @@ class Session:
             self.log.raw(f"---- listing : {name} ----")
             for ln in block:
                 self.log.raw(ln)
-            self.log.raw("---- fin du listing ----")
+            self.log.raw("---- end of the listing ----")
 
     def put_line(self, dest, text, step):
         kind, val, opts = dest
@@ -250,7 +250,7 @@ class Session:
         fmt = unmask(parts[1]).strip() if len(parts) > 1 else None
         m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*\((.*)\)\s*$", call, re.S)
         if not m:
-            raise SasError(f"%SYSFUNC : appel de fonction attendu, trouvé « {call} »", line)
+            raise SasError(f"%SYSFUNC: function call expected, found '{call}'", line)
         fname = m.group(1).upper()
         raw_args = [a.strip() for a in _split_top(m.group(2))] if m.group(2).strip() else []
         args = []
@@ -287,7 +287,7 @@ class Session:
             k = str(args[0]).strip()
             v = os.environ.get(k)
             if v is None:
-                self.log.warning(f"SYSGET : la variable d'environnement {k} n'existe pas.")
+                self.log.warning(f"SYSGET: the environment variable {k} does not exist.")
                 return "", "C"
             return v, "C"
         if fname == "EXIST":
@@ -317,7 +317,7 @@ class Session:
         if fname in ("ATTRN", "ATTRC", "VARNUM", "VARNAME", "VARTYPE", "VARLEN", "VARFMT", "VARLABEL"):
             t = getattr(self, "_dsids", {}).get(float(args[0]))
             if t is None:
-                raise SasError(f"%SYSFUNC({fname}) : identifiant de table invalide", line)
+                raise SasError(f"%SYSFUNC({fname}): invalid table identifier", line)
             if fname == "ATTRN":
                 a = str(args[1]).strip().upper()
                 if a in ("NOBS", "NLOBS", "NLOBSF", "ANOBS"):
@@ -335,7 +335,7 @@ class Session:
                 return float(c + 1 if c is not None else 0), "N"
             idx = int(float(args[1])) - 1
             if idx < 0 or idx >= len(t.columns):
-                raise SasError(f"%SYSFUNC({fname}) : numéro de variable invalide", line)
+                raise SasError(f"%SYSFUNC({fname}): invalid variable number", line)
             c = t.columns[idx]
             return {"VARNAME": (c.name, "C"), "VARTYPE": ("C" if c.is_char else "N", "C"),
                     "VARLEN": (float(c.length), "N"), "VARFMT": (c.format or "", "C"),
@@ -358,7 +358,7 @@ class Session:
             return ("" if v is None else str(v)), "C"
         return None
 
-    # --- exécution --------------------------------------------------------------------------------
+    # --- execution --------------------------------------------------------------------------------
     def run_text(self, text):
         start = time.time()
         self.log.raw(BANNER)
@@ -371,12 +371,12 @@ class Session:
         try:
             self._loop(self.macro.run(nodes))
         except AbortProgram as a:
-            self.log.error("Le programme a été arrêté (ABORT ou %ABORT).")
+            self.log.error("The program was stopped (ABORT or %ABORT).")
             self.exit_code = max(self.exit_code, a.code)
         except SasError as e:
             self._fail(e)
-        except Exception as e:  # noqa: BLE001 — panne du moteur : code 1, jamais un faux vert
-            self.log.error(f"Erreur interne de graal-sas : {type(e).__name__}: {e}")
+        except Exception as e:  # noqa: BLE001 — engine failure: code 1, never a false green
+            self.log.error(f"graal-sas internal error: {type(e).__name__}: {e}")
             for ln in traceback.format_exc().splitlines()[-12:]:
                 self.log.raw("    " + ln)
             self.exit_code = EXIT_CRASH
@@ -395,10 +395,10 @@ class Session:
                 self.exit_code = EXIT_ERROR
         if not self.syntax_check:
             self.syntax_check = True
-            self.log.note("La suite du programme est lue sans être exécutée (une ERROR est survenue).")
+            self.log.note("The rest of the program is read without being executed (an ERROR occurred).")
 
     def _statements(self, chunks):
-        """Découpe le flux de texte macro-résolu en instructions : (texte, ligne, datalines)."""
+        """Splits the macro-resolved text stream into statements: (text, line, datalines)."""
         buf = ""
         q = None
         scanned = 0
@@ -453,7 +453,7 @@ class Session:
             yield (unmask(buf), self.macro.line, None)
 
     def _loop(self, chunks):
-        step = None   # ("DATA", (texte, ligne), [instructions]) | ("PROC", proc)
+        step = None   # ("DATA", (text, line), [statements]) | ("PROC", proc)
         for text, line, dl in self._statements(chunks):
             s = text.strip()
             if not s:
@@ -477,7 +477,7 @@ class Session:
                     self._proc_add(step, s, line, dl)
                     continue
                 if cancel:
-                    self.log.note("RUN CANCEL : l'étape n'est pas exécutée.")
+                    self.log.note("RUN CANCEL: the step is not executed.")
                     step = None
                     continue
                 self._end_step(step)
@@ -486,10 +486,10 @@ class Session:
             if word == "ENDSAS":
                 self._end_step(step)
                 step = None
-                self.log.note("ENDSAS : fin du programme.")
+                self.log.note("ENDSAS: end of the program.")
                 return
-            # une affectation à une variable qui porte le nom d'une instruction globale (x = 1 ; title = …) : dans
-            # l'étape DATA, et dans un bloc COMPUTE de PROC REPORT, ce n'est pas l'instruction globale
+            # an assignment to a variable that has the name of a global statement (x = 1; title = …): in
+            # the DATA step, and in a PROC REPORT COMPUTE block, it is not the global statement
             assign_like = step is not None and (
                 (step[0] == "DATA" and (lx.peek(1).is_op("=", "+", "{", "[") or
                                         (lx.peek(1).is_op("(") and word == "X")))
@@ -503,12 +503,12 @@ class Session:
                 if self.syntax_check:
                     continue
                 if word.startswith("%"):
-                    raise SasError(f"Instruction macro inconnue « {s[:40]} »", line)
-                raise SasError(f"Instruction hors d'une étape : « {s[:60]} »", line)
+                    raise SasError(f"Unknown macro statement “{s[:40]}”", line)
+                raise SasError(f"Statement outside a step: '{s[:60]}'", line)
             if step[0] == "DATA":
                 step[2].append((text, line, dl))
                 if dl is not None:
-                    # DATALINES termine l'étape
+                    # DATALINES ends the step
                     self._end_step(step)
                     step = None
             else:
@@ -518,7 +518,7 @@ class Session:
     def _start_proc(self, s, line):
         lx = Lexer(s, line)
         lx.next()
-        name = lx.expect_name("Nom de procédure").upper()
+        name = lx.expect_name("Procedure name").upper()
         if self.syntax_check:
             return ("PROC", None, name)
         try:
@@ -552,7 +552,7 @@ class Session:
             return
         if self.syntax_check:
             what = "DATA" if step[0] == "DATA" else f"PROC {step[2]}"
-            self.log.note(f"L'étape {what} n'a pas été exécutée en raison d'erreurs.")
+            self.log.note(f"Step {what} was not executed because of errors.")
             return
         t0 = time.time()
         if step[0] == "DATA":
@@ -565,7 +565,7 @@ class Session:
                 for name, table in created:
                     self.store(name, table, {}, data_line)
                 if not created:
-                    self.log.note(f"L'étape DATA _NULL_ a exécuté {ds.iterations - 1 if ds.readers else 1} itération(s).")
+                    self.log.note(f"The DATA _NULL_ step executed {ds.iterations - 1 if ds.readers else 1} iteration(s).")
                 self.steps.append({"type": "DATA", "line": data_line, "outputs": [n for n, _ in created],
                                    "seconds": round(time.time() - t0, 3)})
                 self.macro.globals.vars["SYSERR"] = "0"
@@ -639,23 +639,23 @@ class Session:
         if w in ("PAGE", "SKIP", "GOPTIONS", "AXIS", "SYMBOL", "LEGEND", "PATTERN"):
             return
         if w == "MISSING":
-            raise Unsupported("L'instruction MISSING (valeurs manquantes spéciales en lecture)", line)
-        raise Unsupported(f"L'instruction {w}", line)
+            raise Unsupported("The MISSING statement (special missing values on input)", line)
+        raise Unsupported(f"The {w} statement", line)
 
     def _options(self, lx, line):
         while not lx.at_end():
             t = lx.next()
             if t.kind != "NAME":
-                raise SasError("OPTIONS : nom d'option attendu", line)
+                raise SasError("OPTIONS: option name expected", line)
             o = t.upper
             if o not in SAFE_OPTIONS and o not in SEMANTIC_OPTIONS:
-                raise Unsupported(f"L'option système {o}", line)
+                raise Unsupported(f"The system option {o}", line)
             if lx.accept_op("="):
                 if o == "SASAUTOS":
                     self.sasautos = self._autocall_dirs(lx, line)
                     continue
                 if o in ("APPEND", "INSERT"):
-                    # APPEND=(SASAUTOS=…) / INSERT=(SASAUTOS=…) : ajout en fin / en tête de la liste
+                    # APPEND=(SASAUTOS=…) / INSERT=(SASAUTOS=…): added at the end / at the head of the list
                     lx.expect_op("(")
                     sub = lx.expect_name("Option").upper()
                     lx.expect_op("=")
@@ -692,8 +692,8 @@ class Session:
                     self.options["MINOPERATOR"] = True
 
     def _autocall_dirs(self, lx, line):
-        """Les bibliothèques d'autocall : chemins entre guillemets, références de fichier, ou la bibliothèque
-        SASAUTOS de SAS (sans objet ici). Un chemin relatif se résout comme un %INCLUDE."""
+        """The autocall libraries: quoted paths, file references, or SAS’s SASAUTOS
+        library (not applicable here). A relative path resolves like an %INCLUDE."""
         items = []
         if lx.accept_op("("):
             while not lx.accept_op(")"):
@@ -711,15 +711,15 @@ class Session:
             elif t.kind == "NAME" and t.upper in self.filerefs:
                 p = self.filerefs[t.upper]
             else:
-                raise SasError(f"SASAUTOS : « {t.value} » n'est ni un chemin ni une référence de fichier", line)
+                raise SasError(f"SASAUTOS: '{t.value}' is neither a path nor a file reference", line)
             found = [c for c in self._candidates(p) if os.path.isdir(c)]
             if not found:
-                raise SasError(f"SASAUTOS : le répertoire « {p} » n'existe pas", line)
+                raise SasError(f"SASAUTOS: the directory '{p}' does not exist", line)
             dirs.append(found[0])
         return dirs
 
     def find_autocall(self, name):
-        """Le fichier <nom>.sas d'une macro d'autocall (nom en minuscules, comme SAS sous Unix)."""
+        """The <name>.sas file of an autocall macro (lowercase name, like SAS on Unix)."""
         if not self.options.get("MAUTOSOURCE", True):
             return None
         for d in self.sasautos:
@@ -730,23 +730,23 @@ class Session:
         return None
 
     def _libname(self, lx, line):
-        ref = lx.expect_name("Nom de bibliothèque").upper()
+        ref = lx.expect_name("Library name").upper()
         if ref == "_ALL_":
             for name, lib in self.libs.items():
-                self.log.note(f"Bibliothèque {name} : moteur {lib.engine}")
+                self.log.note(f"Library {name}: engine {lib.engine}")
             return
         if len(ref) > 8:
-            raise SasError(f"Nom de bibliothèque trop long (8 caractères au plus) : {ref}", line)
+            raise SasError(f"Library name too long (8 characters at most): {ref}", line)
         t = lx.peek()
         if t.is_name("CLEAR"):
             if ref == "WORK":
-                raise SasError("La bibliothèque WORK ne se libère pas", line)
+                raise SasError("The WORK library cannot be cleared", line)
             self.libs.pop(ref, None)
-            self.log.note(f"La bibliothèque {ref} est libérée.")
+            self.log.note(f"Library {ref} has been deassigned.")
             return
         if t.is_name("LIST"):
             lib = self.library(ref)
-            self.log.note(f"Bibliothèque {ref} : moteur {lib.engine}, tables : {', '.join(lib.members())}")
+            self.log.note(f"Library {ref}: engine {lib.engine}, tables: {', '.join(lib.members())}")
             return
         engine = None
         if t.kind == "NAME":
@@ -755,8 +755,8 @@ class Session:
         if lx.peek().kind == "STR":
             path = lx.next().value
         elif lx.peek().is_op("(") and engine is None:
-            # concaténation de bibliothèques déjà affectées : LIBNAME x (a b …) ; des chemins entre
-            # guillemets dans la liste restent hors liste
+            # concatenation of already assigned libraries: LIBNAME x (a b …); quoted paths
+            # in the list remain outside the list
             lx.next()
             members = []
             while not lx.accept_op(")"):
@@ -764,35 +764,35 @@ class Session:
                     continue
                 t2 = lx.next()
                 if t2.kind != "NAME":
-                    raise Unsupported("LIBNAME avec une concaténation de chemins", line)
+                    raise Unsupported("LIBNAME with a concatenation of paths", line)
                 members.append(self.library(t2.value))
             if not members:
-                raise SasError(f"LIBNAME {ref} ( ) : au moins une bibliothèque attendue", line)
+                raise SasError(f"LIBNAME {ref} ( ): at least one library expected", line)
             if not lx.at_end():
-                raise Unsupported("LIBNAME concaténée avec des options", line)
+                raise Unsupported("Concatenated LIBNAME with options", line)
             if ref == "WORK":
-                raise Unsupported("LIBNAME WORK (réaffecter la bibliothèque de travail)", line)
+                raise Unsupported("LIBNAME WORK (reassigning the work library)", line)
             self.libs[ref] = ConcatLibrary(ref, members)
-            self.log.note(f"La bibliothèque {ref} est affectée (concaténation de "
+            self.log.note(f"Library {ref} is assigned (concatenation of "
                           f"{', '.join(m.name for m in members)}).")
             return
         elif lx.peek().is_op("("):
-            raise Unsupported("LIBNAME avec une concaténation de chemins", line)
+            raise Unsupported("LIBNAME with a concatenation of paths", line)
         opts = {}
         while not lx.at_end():
-            k = lx.expect_name("Option de LIBNAME").upper()
+            k = lx.expect_name("LIBNAME option").upper()
             if lx.accept_op("="):
                 v = lx.next()
                 opts[k] = v.value if v.kind != "NUM" else (str(int(v.value)) if float(v.value).is_integer() else str(v.value))
             else:
                 opts[k] = True
         if ref == "WORK":
-            raise Unsupported("LIBNAME WORK (réaffecter la bibliothèque de travail)", line)
+            raise Unsupported("LIBNAME WORK (reassigning the work library)", line)
         eng = engine or "BASE"
         readonly = str(opts.get("ACCESS", "")).upper() == "READONLY"
         if eng in ("BASE", "V9", "V8", "V7", "V6", "PARQUET"):
             if path is None:
-                raise SasError(f"LIBNAME {ref} : chemin attendu", line)
+                raise SasError(f"LIBNAME {ref}: path expected", line)
             if path.startswith("s3://"):
                 lib = FsLibrary(ref, path[5:], s3_filesystem(opts, self), readonly, self.log)
                 lib.engine = "S3"
@@ -805,28 +805,28 @@ class Session:
                     try:
                         os.makedirs(p, exist_ok=True)
                     except OSError as e:
-                        raise SasError(f"LIBNAME {ref} : le répertoire {p} ne peut pas être créé ({e.strerror}) ; "
-                                       "dans un run graal, seuls /workspace et /tmp sont inscriptibles", line)
-                    self.log.note(f"Le répertoire {p} de la bibliothèque {ref} a été créé.")
+                        raise SasError(f"LIBNAME {ref}: the directory {p} cannot be created ({e.strerror}); "
+                                       "in a graal run, only /workspace and /tmp are writable", line)
+                    self.log.note(f"The directory {p} of library {ref} has been created.")
                 lib = FsLibrary(ref, p, None, readonly, self.log)
         elif eng == "S3":
             if not path or not path.startswith("s3://"):
-                raise SasError(f"LIBNAME {ref} S3 : chemin s3://bucket/préfixe attendu", line)
+                raise SasError(f"LIBNAME {ref} S3: path s3://bucket/prefix expected", line)
             lib = FsLibrary(ref, path[5:], s3_filesystem(opts, self), readonly, self.log)
             lib.engine = "S3"
         elif eng == "ICEBERG":
             lib = IcebergLibrary(ref, opts.get("NAMESPACE") or path)
         elif eng in ("POSTGRES", "POSTGRESQL", "PGSQL", "JDBC"):
             if eng == "JDBC" and not opts.get("URL"):
-                raise SasError(f"LIBNAME {ref} JDBC : URL= attendue", line)
+                raise SasError(f"LIBNAME {ref} JDBC: URL= expected", line)
             lib = PostgresLibrary(ref, opts, self)
         else:
-            raise Unsupported(f"Le moteur LIBNAME {eng}", line)
+            raise Unsupported(f"The LIBNAME {eng} engine", line)
         self.libs[ref] = lib
-        self.log.note(f"La bibliothèque {ref} est affectée (moteur {lib.engine}).")
+        self.log.note(f"Library {ref} is assigned (engine {lib.engine}).")
 
     def _filename(self, lx, line):
-        ref = lx.expect_name("Référence de fichier").upper()
+        ref = lx.expect_name("File reference").upper()
         t = lx.peek()
         if t.is_name("CLEAR"):
             self.filerefs.pop(ref, None)
@@ -841,7 +841,7 @@ class Session:
             dev = t.upper
             raise Unsupported(f"FILENAME … {dev}", line)
         if t.kind != "STR":
-            raise SasError("FILENAME : chemin attendu", line)
+            raise SasError("FILENAME: path expected", line)
         path = lx.next().value
         while not lx.at_end():
             k = lx.next()
@@ -858,7 +858,7 @@ class Session:
     # --- fin ----------------------------------------------------------------------------------------
     def finish(self, start):
         try:
-            self.ods.close_all()  # un document ODS resté ouvert est écrit, comme à la fin d'une session SAS
+            self.ods.close_all()  # an ODS document left open is written, as at the end of a SAS session
         except SasError as e:
             self._fail(e)
         if self.out_dir:
@@ -881,8 +881,8 @@ class Session:
             "work_tables": {m: self.work.tables[m].nobs for m in self.work.members()},
         }
         if self.ods.outputs:
-            # Un fichier écrit plusieurs fois (une feuille de plus par PROC EXPORT, destination ODS rouverte)
-            # n'est listé qu'une fois, à sa première place, avec son dernier état.
+            # A file written several times (one more sheet per PROC EXPORT, reopened ODS destination)
+            # is listed only once, at its first position, with its last state.
             final = {}
             for o in self.ods.outputs:
                 final[o["path"]] = o
@@ -895,15 +895,15 @@ class Session:
                     json.dump(dict(status, step_detail=self.steps), f, ensure_ascii=False, indent=1)
             except OSError:
                 pass
-        verdict = {EXIT_OK: "terminé", EXIT_ERROR: "ERROR", EXIT_UNSUPPORTED: "construction non prise en charge",
-                   EXIT_CRASH: "panne du moteur"}[self.exit_code]
-        self.log.raw(f"NOTE: graal-sas : {verdict} — {self.log.errors} ERROR, {self.log.warnings} WARNING, "
-                     f"{len(self.steps)} étape(s), {status['seconds']} s.")
+        verdict = {EXIT_OK: "completed", EXIT_ERROR: "ERROR", EXIT_UNSUPPORTED: "unsupported construct",
+                   EXIT_CRASH: "engine failure"}[self.exit_code]
+        self.log.raw(f"NOTE: graal-sas: {verdict} — {self.log.errors} ERROR, {self.log.warnings} WARNING, "
+                     f"{len(self.steps)} step(s), {status['seconds']} s.")
         self.status = status
         return self.exit_code
 
     def dump_work_tables(self, directory):
-        """Écrit chaque table WORK en CSV (banc de conformité) : noms de colonnes, puis valeurs brutes."""
+        """Writes each WORK table as CSV (conformance bench): column names, then raw values."""
         import csv
         os.makedirs(directory, exist_ok=True)
         for m in self.work.members():

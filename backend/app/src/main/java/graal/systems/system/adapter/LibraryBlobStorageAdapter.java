@@ -25,7 +25,7 @@ public interface LibraryBlobStorageAdapter {
 
     Mono<Blob> downloadBlob(Tenant tenant, String id);
 
-    /** Une plage d'octets de la bibliothèque ; par défaut ignorée (l'objet entier, sans {@code Accept-Ranges}). */
+    /** A byte range of the library; ignored by default (the whole object, without {@code Accept-Ranges}). */
     default Mono<graal.systems.core.BlobDownload> downloadBlob(Tenant tenant, String id, graal.systems.core.ByteRange range) {
         return downloadBlob(tenant, id).map(blob -> new graal.systems.core.BlobDownload.Whole(blob, false));
     }

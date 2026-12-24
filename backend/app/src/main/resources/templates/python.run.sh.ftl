@@ -10,8 +10,8 @@
 -->
 #!/bin/bash
 <#include "debug.sh.ftl">
-<#-- SEC-5 (2026-10-06) : module, fichier et paramètres sont des valeurs de l'utilisateur, posés
-     chacun en UN mot shell inerte par `shq` (FreemarkerRenderer) — jamais interprétés par bash. -->
+<#-- SEC-5 (2026-10-06): module, file and parameters are user values, each set
+     as ONE inert shell word by `shq` (FreemarkerRenderer) — never interpreted by bash. -->
 
 <#include "secrets.env.sh.ftl">
 <#include "mlflow.env.sh.ftl">
@@ -27,14 +27,14 @@ echo "Module execution"
 python3 -m ${shq(job.options.module)}<#list (job.parameters![]) + (run.parameters![]) as parameter> ${shq(parameter)}</#list>
 </#if>
 <#if job.options.file?has_content>
-<#-- requirements.txt d'abord HORS LIGNE : l'image de runtime porte deja l'essentiel, et graal-run n'a
-     pas de sortie reseau (les connexions y sont abandonnees, pas refusees). Un pip qui part sur le
-     reseau y attendait son delai a chaque essai : ~400 s perdus par run low-code, mesure sur dev le
-     2026-10-01. Le reseau ne sert plus qu'a une dependance vraiment absente, borne (1 essai, 10 s).
-     Non bloquant, comme avant : le code tourne ensuite et dit lui-meme ce qui lui manque. -->
+<#-- requirements.txt OFFLINE first: the runtime image already ships the essentials, and graal-run has
+     no network egress (connections there are dropped, not refused). A pip going to the
+     network waited for its timeout on every attempt: ~400 s lost per low-code run, measured on dev on
+     2026-10-01. The network now only serves a truly missing dependency, bounded (1 attempt, 10 s).
+     Non-blocking, as before: the code then runs and says itself what it lacks. -->
 if [ -f ${workspaceDir!"/workspace"}/requirements.txt ]; then
   if ! pip3 install --no-index -r ${workspaceDir!"/workspace"}/requirements.txt >/dev/null 2>&1; then
-    echo "requirements.txt : dependances absentes de l'image, essai par le reseau (borne)"
+    echo "requirements.txt: dependencies missing from the image, trying over the network (bounded)"
     pip3 install --retries 1 --timeout 10 -r ${workspaceDir!"/workspace"}/requirements.txt
   fi
 fi

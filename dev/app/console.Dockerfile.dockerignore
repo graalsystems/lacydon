@@ -1,5 +1,5 @@
-# Contexte web/ : `pnpm install --frozen-lockfile` reconstruit node_modules dans l'image ; ceux du
-# poste (liens pnpm, binaires d'une autre plate-forme) ne doivent pas y entrer.
+# web/ context: `pnpm install --frozen-lockfile` rebuilds node_modules in the image; those of the
+# workstation (pnpm links, binaries of another platform) must not enter it.
 **/node_modules/
 **/dist/
 **/dist-e2e/

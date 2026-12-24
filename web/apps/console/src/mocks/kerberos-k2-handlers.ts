@@ -6,22 +6,22 @@ import { applyPatch, CURRENT_USER, db, MOCK_PROJECT_ID } from './db';
 import { managedKdcOf } from './kerberos-handlers';
 import { fromNow, k2Mode } from './kerberos-k2-mode';
 import { connectionDb } from './l07-db';
-import { forbiddenFor, sansAdmin } from './sans-admin';
+import { forbiddenFor, withoutAdmin } from './no-admin';
 
 /**
- * Les realms Kerberos du locataire et les identités Kerberos d'un projet (ADR 0114, lot K2 ; PR 4 du plan K2/K3,
- * console) : les dix opérations du contrat (`/kerberos/realms`, `/projects/{projectId}/kerberos-identities`), avec les
- * règles du plan (le backend réel arrive par la PR 2) :
- *   - realms : `/tenant/admin` pour écrire (`graal.mock.sans-admin` → 403 avant le corps) ; nom en majuscules,
- *     jamais GRAAL, *.GRAAL ni le realm du KDC géré (409) ; 1 à 5 KDC ; AES seul ; durées ≥ 300 s ; nom immuable ;
- *     le realm du KDC géré est une PROJECTION en lecture seule (400 à l'écriture) ; une identité qui le désigne :
- *     409 `KERBEROS_REALM_IN_USE` ;
- *   - identités : nom unique dans le projet (409) ; keytab / password : un realm déclaré, un principal de ce realm,
- *     un secret du projet portant SON label ; `cluster-secret` (lot K3, servi depuis #954) : 201, ou les 400 nommés
- *     de `KerberosClusterSecrets` et le 403 `/infrastructure/edit` (`clusterSecretProblem`) ; `managed` : un KDC
- *     géré (400 sinon) ; une connexion qui la
- *     désigne : 409 `KERBEROS_IDENTITY_IN_USE`.
- * Scénarios : `kerberos-k2-mode.ts` (`graal.mock.kerberos-k2`).
+ * The tenant's Kerberos realms and the Kerberos identities of a project (ADR 0114, lot K2; PR 4 of the K2/K3 plan,
+ * console): the ten operations of the contract (`/kerberos/realms`, `/projects/{projectId}/kerberos-identities`),
+ * with the rules of the plan (the real backend arrives with PR 2):
+ *   - realms: `/tenant/admin` to write (`graal.mock.no-admin` → 403 before the body); name in uppercase,
+ *     never GRAAL, *.GRAAL nor the realm of the managed KDC (409); 1 to 5 KDCs; AES only; durations ≥ 300 s; name
+ *     immutable; the realm of the managed KDC is a read-only PROJECTION (400 on write); an identity that points to
+ *     it: 409 `KERBEROS_REALM_IN_USE`;
+ *   - identities: name unique within the project (409); keytab / password: a declared realm, a principal of that
+ *     realm, a project secret carrying ITS label; `cluster-secret` (lot K3, served since #954): 201, or the explicit
+ *     400s of `KerberosClusterSecrets` and the 403 `/infrastructure/edit` (`clusterSecretProblem`); `managed`: a
+ *     managed KDC (400 otherwise); a connection that
+ *     points to it: 409 `KERBEROS_IDENTITY_IN_USE`.
+ * Scenarios: `kerberos-k2-mode.ts` (`graal.mock.kerberos-k2`).
  */
 const VND_REALM = { 'Content-Type': 'application/vnd.graal.systems.v1.kerberos-realm+json' };
 const VND_IDENTITY = { 'Content-Type': 'application/vnd.graal.systems.v1.kerberos-identity+json' };
@@ -115,7 +115,7 @@ export function resetKerberosK2Db(): void {
   sequence = 0;
 }
 
-/** La graine `demo` d'`energie-demo` : un AD et un KDC MIT, trois identités de `prj_conso`. */
+/** The `demo` seed of `energie-demo`: an AD and an MIT KDC, three identities of `prj_conso`. */
 export function demoK2(): TenantK2 {
   return {
     realms: [
@@ -128,7 +128,7 @@ export function demoK2(): TenantK2 {
         capaths: { 'ENERGIE-DEMO.GRAAL': '.' },
         ticket_lifetime: 36_000,
         renew_lifetime: 604_800,
-        description: 'Annuaire Active Directory de la direction.',
+        description: 'Active Directory directory of the management.',
         owner: OWNER,
         created: fromNow(-30),
         updated: fromNow(-12),
@@ -138,7 +138,7 @@ export function demoK2(): TenantK2 {
         name: 'LAC.INTERNAL',
         kdcs: ['kdc1.lac.internal'],
         domain_realm: ['.lac.internal'],
-        description: 'KDC MIT du lac historique Hadoop.',
+        description: 'MIT KDC of the historical Hadoop lake.',
         owner: OWNER,
         created: fromNow(-60),
         updated: fromNow(-60),
@@ -207,7 +207,7 @@ function of(tenant: string): TenantK2 {
   return found;
 }
 
-/** Tests : poser les realms et identités d'un locataire. */
+/** Tests: set the realms and identities of a tenant. */
 export function seedKerberosK2(tenant: string, value: TenantK2): void {
   state.set(tenant, structuredClone(value));
 }
@@ -215,7 +215,7 @@ export function seedKerberosK2(tenant: string, value: TenantK2): void {
 const off = () => k2Mode() === 'off';
 const identitiesForbidden = () => k2Mode() === 'identities-forbidden';
 
-/** Le realm du KDC géré, PROJETÉ (lecture seule) : l'identifiant du KDC, son adresse. */
+/** The realm of the managed KDC, PROJECTED (read-only): the KDC id, its address. */
 function managedProjection(tenant: string) {
   const kdc = managedKdcOf(tenant);
   return kdc
@@ -233,7 +233,7 @@ async function bodyOf(request: Request): Promise<unknown> {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** `KerberosRealmManager#validate` (plan K2 §1.1), réduit au mock : la raison du refus, ou rien. */
+/** `KerberosRealmManager#validate` (plan K2 §1.1), reduced to the mock: the reason for refusal, or nothing. */
 function realmProblem(realm: Record<string, unknown>): string | undefined {
   const unknown = Object.keys(realm).filter((key) => !REALM_FIELDS.includes(key));
   if (unknown.length > 0) return `unknown field ${unknown.join(', ')}`;
@@ -282,7 +282,7 @@ const identityNotFound = (id: string) =>
 const realmView = (realm: Realm) => structuredClone(realm);
 const identityView = (identity: Identity) => structuredClone(identity);
 
-/** Le namespace des runs de la plateforme (`graal.run.namespace`) : jamais celui du Secret d'une identité. */
+/** The namespace of the platform runs (`graal.run.namespace`): never that of an identity's Secret. */
 const RUN_NAMESPACE = 'graal-run';
 const SECRET_NAME = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/u;
 const SECRET_KEY = /^[-._a-zA-Z0-9]{1,253}$/u;
@@ -290,9 +290,10 @@ const RESERVED_SECRET =
   /[0-9a-f]{40}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(-run-credentials|-pull|-s3|\.credentials\.postgresql\.acid\.zalan\.do)$/u;
 
 /**
- * Lot K3 (servi depuis #954) : `KerberosIdentityManager#clusterSecret` et `KerberosClusterSecrets` réduits au mock, MÊMES
- * textes que le serveur (la console les lit, `identity-refusals.ts`) : forme, puis le droit `/infrastructure/edit` (un
- * namespace en `-lecture` le refuse), puis le realm et le lieu. Rien n'est lu : le kvno reste DÉCLARÉ.
+ * Lot K3 (served since #954): `KerberosIdentityManager#clusterSecret` and `KerberosClusterSecrets` reduced to the
+ * mock, SAME texts as the server (the console reads them, `identity-refusals.ts`): shape, then the
+ * `/infrastructure/edit` permission (a namespace ending in `-read` refuses it), then the realm and location.
+ * Nothing is read: the kvno stays DECLARED.
  */
 function clusterSecretProblem(tenant: string, identity: Record<string, unknown>): Response | undefined {
   if (identity['secret_id'] !== undefined)
@@ -339,7 +340,7 @@ function clusterSecretProblem(tenant: string, identity: Record<string, unknown>)
     return identityInvalid('kvno must be a positive integer (declared: graal never reads the keytab)');
   const infrastructure = db.infrastructures(tenant).find((candidate) => candidate.id === infrastructureId);
   const namespace = infrastructure?.target?.namespace?.trim() ?? '';
-  if (namespace.endsWith('-lecture'))
+  if (namespace.endsWith('-read'))
     return forbiddenFor(`/infrastructure/edit on infrastructure ${infrastructureId}`);
   const realm = of(tenant).realms.find((candidate) => candidate.id === identity['realm_id']);
   if (!realm)
@@ -366,7 +367,7 @@ function clusterSecretProblem(tenant: string, identity: Record<string, unknown>)
   return undefined;
 }
 
-/** `KerberosIdentityManager#validate` réduit au mock : 400 nommé (403 `/infrastructure/edit`), ou rien. */
+/** `KerberosIdentityManager#validate` reduced to the mock: explicit 400 (403 `/infrastructure/edit`), or nothing. */
 function identityProblem(
   tenant: string,
   projectId: string,
@@ -411,7 +412,7 @@ export function kerberosK2Handlers() {
     }),
 
     http.post(route('/kerberos/realms'), async ({ request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       if (off()) return disabled('kerberos.realms');
       const tenant = tenantOf(request);
       const body = await bodyOf(request);
@@ -449,7 +450,7 @@ export function kerberosK2Handlers() {
     }),
 
     http.patch(route('/kerberos/realms/:realmId'), async ({ params, request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       if (off()) return disabled('kerberos.realms');
       const tenant = tenantOf(request);
       const id = String(params['realmId']);
@@ -472,7 +473,7 @@ export function kerberosK2Handlers() {
     }),
 
     http.delete(route('/kerberos/realms/:realmId'), ({ params, request }) => {
-      if (sansAdmin()) return forbiddenFor('/tenant/admin');
+      if (withoutAdmin()) return forbiddenFor('/tenant/admin');
       if (off()) return disabled('kerberos.realms');
       const tenant = tenantOf(request);
       const id = String(params['realmId']);
@@ -487,7 +488,7 @@ export function kerberosK2Handlers() {
       return new HttpResponse(null, { status: 204 });
     }),
 
-    // --- identités d'un projet --------------------------------------------------------------------------------------
+    // --- identities of a project -----------------------------------------------------------------------------
     http.get(route(identities), ({ params, request }) => {
       if (identitiesForbidden()) return forbiddenFor('/project/read');
       if (off()) return disabled('kerberos.identities');
@@ -503,7 +504,7 @@ export function kerberosK2Handlers() {
     }),
 
     http.post(route(identities), async ({ params, request }) => {
-      if (identitiesForbidden() || sansAdmin()) return forbiddenFor('/project/edit');
+      if (identitiesForbidden() || withoutAdmin()) return forbiddenFor('/project/edit');
       if (off()) return disabled('kerberos.identities');
       const projectId = String(params['projectId']);
       if (!db.project(projectId))
@@ -532,7 +533,7 @@ export function kerberosK2Handlers() {
         id: `kid_${sequence}`,
         project_id: projectId,
         ...(managed ? { principal: `run/${projectId}@${managed.realm}`, kvno: 1 } : {}),
-        // Une keytab est LUE à l'écriture : son kvno et ses chiffrements sont observés.
+        // A keytab is READ on write: its kvno and encryption types are observed.
         ...(body['source'] === 'keytab'
           ? {
               kvno: 1,
@@ -565,7 +566,7 @@ export function kerberosK2Handlers() {
     }),
 
     http.patch(route(`${identities}/:identityId`), async ({ params, request }) => {
-      if (identitiesForbidden() || sansAdmin()) return forbiddenFor('/project/edit');
+      if (identitiesForbidden() || withoutAdmin()) return forbiddenFor('/project/edit');
       if (off()) return disabled('kerberos.identities');
       const tenant = tenantOf(request);
       const projectId = String(params['projectId']);
@@ -614,7 +615,7 @@ export function kerberosK2Handlers() {
     }),
 
     http.delete(route(`${identities}/:identityId`), ({ params, request }) => {
-      if (identitiesForbidden() || sansAdmin()) return forbiddenFor('/project/edit');
+      if (identitiesForbidden() || withoutAdmin()) return forbiddenFor('/project/edit');
       if (off()) return disabled('kerberos.identities');
       const projectId = String(params['projectId']);
       const id = String(params['identityId']);
@@ -635,7 +636,7 @@ export function kerberosK2Handlers() {
   ];
 }
 
-/** Pour le mock des connexions (`l07-handlers.ts`) : l'identité d'un projet, et si les identités sont servies. */
+/** For the connection mock (`l07-handlers.ts`): the identity of a project, and whether identities are served. */
 export const k2Identity = (tenant: string, projectId: string, id: string) =>
   of(tenant).identities.find((identity) => identity.project_id === projectId && identity.id === id);
 export const k2IdentitiesOff = () => off();

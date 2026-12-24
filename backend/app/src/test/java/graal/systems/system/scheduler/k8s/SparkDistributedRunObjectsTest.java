@@ -34,11 +34,11 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Spark DISTRIBUÉ (registre F4.1, ADR 0018 et 0036) : un run à {@code numberExecutors} ≥ 2 crée, après
- * le Job du driver, UN Service sans IP et DEUX Jobs (le master, les workers indexés), tous possédés par
- * le Job du driver. Rien d'autre : ni Secret, ni ServiceAccount, ni RoleBinding, ni CRD — l'apiserver
- * simulé n'accepte que des Services et des Jobs. Les pods suivent PSA restricted, ne montent aucun jeton,
- * et ne lisent du Secret du run que la clé de {@code spark.authenticate}.
+ * DISTRIBUTED Spark (registry F4.1, ADR 0018 and 0036): a run with {@code numberExecutors} ≥ 2 creates, after
+ * the driver's Job, ONE Service without IP and TWO Jobs (the master, the indexed workers), all owned by
+ * the driver's Job. Nothing else: no Secret, no ServiceAccount, no RoleBinding, no CRD — the mock
+ * apiserver only accepts Services and Jobs. The pods follow PSA restricted, mount no token,
+ * and read from the run's Secret only the {@code spark.authenticate} key.
  */
 class SparkDistributedRunObjectsTest {
 
@@ -71,10 +71,10 @@ class SparkDistributedRunObjectsTest {
     }
 
     @Test
-    @DisplayName("3 exécuteurs : un Service sans IP, le Job du master, le Job indexé de 3 workers ; tous possédés par le driver ; rien d'autre")
+    @DisplayName("3 executors: a headless Service, the master Job, the indexed Job of 3 workers; all owned by the driver; nothing else")
     void onlyAServiceAndTwoJobs() throws Exception {
         Map<String, Object> root = model(3);
-        var driver = new JobBuilder().withMetadata(new ObjectMetaBuilder().withName("runkey-job").withUid("uid-du-driver").build()).build();
+        var driver = new JobBuilder().withMetadata(new ObjectMetaBuilder().withName("runkey-job").withUid("driver-uid").build()).build();
 
         KubernetesJobSchedulerAdapter.createSparkDistributedResources(this.client, this.renderer, root, NAMESPACE, driver);
 
@@ -112,10 +112,10 @@ class SparkDistributedRunObjectsTest {
                 .contains("spark://master.r-runkey.graal-run.svc.cluster.local:7077");
 
         for (var member : List.of(master, worker)) {
-            assertThat(member.getSpec().getBackoffLimit()).as("un membre qui tombe fait échouer le run").isZero();
+            assertThat(member.getSpec().getBackoffLimit()).as("a member going down fails the run").isZero();
             assertThat(member.getSpec().getTemplate().getMetadata().getLabels())
                     .containsEntry("graal.systems/run-id", "run-id").containsEntry("run_id", "run-id")
-                    .as("couvert par la NetworkPolicy du run").containsKey("graal.systems/member");
+                    .as("covered by the run's NetworkPolicy").containsKey("graal.systems/member");
             PodSpec pod = member.getSpec().getTemplate().getSpec();
             assertThat(pod.getServiceAccountName()).isEqualTo("graal-runner");
             assertThat(pod.getAutomountServiceAccountToken()).isFalse();
@@ -126,7 +126,7 @@ class SparkDistributedRunObjectsTest {
                 assertThat(container.getSecurityContext().getAllowPrivilegeEscalation()).isFalse();
                 assertThat(container.getSecurityContext().getCapabilities().getDrop()).containsExactly("ALL");
                 List<EnvVar> fromSecret = container.getEnv().stream().filter(e -> e.getValueFrom() != null && e.getValueFrom().getSecretKeyRef() != null).toList();
-                assertThat(fromSecret).as("seule la clé de spark.authenticate du Secret du run").singleElement().satisfies(e -> {
+                assertThat(fromSecret).as("only the spark.authenticate key of the run Secret").singleElement().satisfies(e -> {
                     assertThat(e.getName()).isEqualTo("_SPARK_AUTH_SECRET");
                     assertThat(e.getValueFrom().getSecretKeyRef().getName()).isEqualTo("key-run-credentials");
                     assertThat(e.getValueFrom().getSecretKeyRef().getKey()).isEqualTo("SPARK_AUTH_SECRET");
@@ -138,11 +138,11 @@ class SparkDistributedRunObjectsTest {
     }
 
     @Test
-    @DisplayName("journal des exécuteurs : leurs stdout et stderr (sous le work-dir) passent sur la sortie du worker ; code de sortie gardé")
+    @DisplayName("executor logs: their stdout and stderr (under the work-dir) go to the worker output; exit code kept")
     void executorLogsReachTheWorkerOutput(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.Files.isExecutable(java.nio.file.Path.of("/bin/bash")), "bash requis");
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.Files.isExecutable(java.nio.file.Path.of("/bin/bash")), "bash required");
         Map<String, Object> root = model(2);
-        var driver = new JobBuilder().withMetadata(new ObjectMetaBuilder().withName("runkey-job").withUid("uid-du-driver").build()).build();
+        var driver = new JobBuilder().withMetadata(new ObjectMetaBuilder().withName("runkey-job").withUid("driver-uid").build()).build();
         KubernetesJobSchedulerAdapter.createSparkDistributedResources(this.client, this.renderer, root, NAMESPACE, driver);
         RecordedRequest request = null;
         for (int i = 0; i < 3; i++) {
@@ -151,38 +151,38 @@ class SparkDistributedRunObjectsTest {
         var worker = Serialization.unmarshal(request.getUtf8Body(), io.fabric8.kubernetes.api.model.batch.v1.Job.class);
         String script = worker.getSpec().getTemplate().getSpec().getContainers().getFirst().getArgs().getFirst();
 
-        // Un faux worker Spark : il crée deux exécuteurs sous le work-dir, y écrit, puis sort en 3.
+        // A fake Spark worker: it creates two executors under the work-dir, writes there, then exits with 3.
         java.nio.file.Path work = java.nio.file.Files.createDirectories(dir.resolve("work"));
         java.nio.file.Path fake = dir.resolve("spark-class");
         java.nio.file.Files.writeString(fake, """
                 #!/bin/bash
-                echo "worker: démarré"
+                echo "worker: started"
                 sleep 1
                 mkdir -p WORK/app-1/0 WORK/app-1/1
-                for i in 1 2; do echo "exec0 ligne $i" >> WORK/app-1/0/stdout; echo "exec1 erreur $i" >> WORK/app-1/1/stderr; sleep 0.3; done
+                for i in 1 2; do echo "exec0 line $i" >> WORK/app-1/0/stdout; echo "exec1 error $i" >> WORK/app-1/1/stderr; sleep 0.3; done
                 printf 'INFO CoarseGrainedExecutorBackend: Dri' >> WORK/app-1/1/stderr
                 sleep 1.2
                 printf 'ver commanded a shutdown\\n' >> WORK/app-1/1/stderr
-                printf 'exec0 sans saut de ligne' >> WORK/app-1/0/stdout
+                printf 'exec0 without newline' >> WORK/app-1/0/stdout
                 exit 3
                 """.replace("WORK", work.toString()));
         assertThat(fake.toFile().setExecutable(true)).isTrue();
         String local = script.replace("/opt/spark/bin/spark-class", fake.toString()).replace("/workspace/work", work.toString());
 
-        // Sortie dans un fichier, pas dans un tube lu après coup : sous root (pod de CI), le `cat` de uutils
-        // (Ubuntu 26.04) écrit par splice() et attend un tube que personne ne vide — le test expirait à 30 s
-        // (graal-api-vvxjd, 2026-10-23). En pod, containerd lit la sortie en continu.
+        // Output to a file, not to a pipe read afterwards: as root (CI pod), the uutils `cat`
+        // (Ubuntu 26.04) writes with splice() and waits for a pipe that nobody drains — the test timed out at 30 s
+        // (graal-api-vvxjd, 2026-10-23). In a pod, containerd reads the output continuously.
         java.nio.file.Path log = dir.resolve("worker.log");
         Process process = new ProcessBuilder("/bin/bash", "-c", local).redirectErrorStream(true).redirectOutput(log.toFile()).start();
         assertThat(process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
         String output = java.nio.file.Files.readString(log);
-        assertThat(process.exitValue()).as("le code du worker, pas celui de la recopie").isEqualTo(3);
-        assertThat(output).contains("worker: démarré", "exec0 ligne 1", "exec0 ligne 2", "exec1 erreur 1", "exec1 erreur 2");
-        // #228 : une ligne écrite en deux fois sort entière, une seule fois, sans fragment ; la dernière ligne
-        // sans saut de ligne n'est pas perdue.
+        assertThat(process.exitValue()).as("the worker's code, not that of the copy").isEqualTo(3);
+        assertThat(output).contains("worker: started", "exec0 line 1", "exec0 line 2", "exec1 error 1", "exec1 error 2");
+        // #228: a line written in two goes comes out whole, only once, without fragments; the last line
+        // without a newline is not lost.
         assertThat(output.lines().toList())
-                .containsOnlyOnce("INFO CoarseGrainedExecutorBackend: Driver commanded a shutdown", "exec0 ligne 1",
-                        "exec0 ligne 2", "exec1 erreur 1", "exec1 erreur 2", "exec0 sans saut de ligne")
+                .containsOnlyOnce("INFO CoarseGrainedExecutorBackend: Driver commanded a shutdown", "exec0 line 1",
+                        "exec0 line 2", "exec1 error 1", "exec1 error 2", "exec0 without newline")
                 .doesNotContain("ver commanded a shutdown", "INFO CoarseGrainedExecutorBackend: Dri");
     }
 
@@ -190,12 +190,12 @@ class SparkDistributedRunObjectsTest {
         assertThat(owners).singleElement().satisfies(o -> {
             assertThat(o.getKind()).isEqualTo("Job");
             assertThat(o.getName()).isEqualTo("runkey-job");
-            assertThat(o.getUid()).isEqualTo("uid-du-driver");
+            assertThat(o.getUid()).isEqualTo("driver-uid");
         });
     }
 
     @Test
-    @DisplayName("le modèle : au-delà de 16 exécuteurs, ramené à 16 ; un seul exécuteur, pas de mode distribué")
+    @DisplayName("the model: beyond 16 executors, capped to 16; a single executor, no distributed mode")
     void bounds() {
         SparkOptions options = (SparkOptions) TemplateModels.options("spark");
         options.setNumberExecutors(40);
@@ -206,7 +206,7 @@ class SparkDistributedRunObjectsTest {
     }
 
     @Test
-    @DisplayName("run.sh du driver : attend le master, soumet en mode client avec spark.authenticate, sans secret en ligne de commande")
+    @DisplayName("driver run.sh: waits for the master, submits in client mode with spark.authenticate, with no secret on the command line")
     void driverSubmitsToTheMaster() throws Exception {
         String runSh = this.renderer.renderFromTemplateAsString("spark.run.sh.ftl", model(2));
         assertThat(runSh)
@@ -217,8 +217,8 @@ class SparkDistributedRunObjectsTest {
                 .contains("--conf \"spark.driver.host=$POD_IP\"")
                 .contains("--conf spark.cores.max=8")
                 .doesNotContain("local[")
-                // Un seul fichier de propriétés (spark-submit n'en lit qu'un) : celui du catalogue, 0600,
-                // auquel le secret est AJOUTÉ (revue du 2026-10-20, défaut 7).
+                // A single properties file (spark-submit reads only one): the catalog's one, 0600,
+                // to which the secret is APPENDED (review of 2026-10-20, defect 7).
                 .contains("CATALOG=(--properties-file \"$GRAAL_SPARK_PROPERTIES\")")
                 .contains("(umask 077; printf 'spark.authenticate.secret %s\\n' \"$_SPARK_AUTH_SECRET\" >> \"$GRAAL_SPARK_PROPERTIES\")")
                 .contains("  \"${CATALOG[@]}\" \\\n")

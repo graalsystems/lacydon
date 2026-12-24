@@ -23,15 +23,15 @@ import java.lang.reflect.Proxy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les mandataires qu'un bouchon 501 fait naître AU DÉMARRAGE doivent être déclarés au build pour l'image native
- * (ADR 0107 « Natif »). Mesuré le 2026-11-07 par {@code tools/native/flags-native.sh} : avec
- * {@code graal.iam.domain.enabled=false}, le binaire ne démarrait pas — le bouchon de {@link RoleManagerInputPort}
- * (méthodes {@code @Transactional}) est enveloppé par Spring AOP, et ce mandataire-là n'était pas déclaré.
+ * The proxies that a 501 stub creates AT STARTUP must be declared at build time for the native image
+ * (ADR 0107 "Native"). Measured on 2026-11-07 by {@code tools/native/flags-native.sh}: with
+ * {@code graal.iam.domain.enabled=false}, the binary did not start — the stub of {@link RoleManagerInputPort}
+ * ({@code @Transactional} methods) is wrapped by Spring AOP, and that proxy was not declared.
  */
 class RuntimeFlagIndexAotProcessorTest {
 
     @Configuration(proxyBeanMethods = false)
-    @EnableTransactionManagement(proxyTargetClass = true) // comme Boot
+    @EnableTransactionManagement(proxyTargetClass = true) // like Boot
     static class Transactions {
     }
 
@@ -45,7 +45,7 @@ class RuntimeFlagIndexAotProcessorTest {
             context.refresh();
             wrapped = context.getBean("stub");
         }
-        // Le bouchon est bien ENVELOPPÉ (sinon ce test ne prouverait rien) : un mandataire JDK autour d'un mandataire JDK.
+        // The stub is indeed WRAPPED (otherwise this test would prove nothing): a JDK proxy around a JDK proxy.
         assertThat(Proxy.isProxyClass(wrapped.getClass())).isTrue();
         assertThat(wrapped.getClass().getInterfaces()).hasSizeGreaterThan(1);
 
@@ -53,7 +53,7 @@ class RuntimeFlagIndexAotProcessorTest {
         RuntimeFlagIndexAotProcessor.registerStubHints(hints, RoleManagerInputPort.class);
         assertThat(RuntimeHintsPredicates.proxies().forInterfaces(RoleManagerInputPort.class)).accepts(hints);
         assertThat(RuntimeHintsPredicates.proxies().forInterfaces(wrapped.getClass().getInterfaces()))
-                .as("mandataire de Spring AOP %s", java.util.Arrays.toString(wrapped.getClass().getInterfaces())).accepts(hints);
+                .as("Spring AOP proxy %s", java.util.Arrays.toString(wrapped.getClass().getInterfaces())).accepts(hints);
     }
 
     @Test

@@ -3,11 +3,11 @@ import { createFileRoute, Outlet, redirect } from '@tanstack/react-router';
 import { ensureSession } from '@/auth/auth-store';
 
 /**
- * Toutes les routes applicatives vivent sous /$tenant/… : le tenant est dans l'URL, et c'est lui
- * qui choisit le realm Keycloak (un realm par tenant) puis l'en-tête X-Tenant du mutator.
+ * All application routes live under /$tenant/…: the tenant is in the URL, and it is what
+ * chooses the Keycloak realm (one realm per tenant) then the mutator's X-Tenant header.
  *
- * `beforeLoad` s'exécute avant tout rendu : il résout tenant → realm (lookup public, mis en
- * cache) et restaure la session. Pas de session → /login, en gardant la cible pour y revenir.
+ * `beforeLoad` runs before any rendering: it resolves tenant → realm (public lookup,
+ * cached) and restores the session. No session → /login, keeping the target to come back to it.
  */
 export const Route = createFileRoute('/$tenant')({
   beforeLoad: async ({ params, location }) => {

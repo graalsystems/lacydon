@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Le banc de conformité : exécute chaque programme du corpus et compare ses tables aux sorties
-attendues (docs/adr/0052 §4).
+"""The conformance bench: runs each program of the corpus and compares its tables with the expected
+outputs (docs/adr/0052 §4).
 
-En-tête d'un programme du corpus :
+Header of a corpus program:
 
     /* graal-corpus
-       exit: 0                 code de sortie attendu (0, 2 ou 3)
-       tables: WORK.A, WORK.B  tables comparées à <nom>.expected/<table>.csv
-       unordered: WORK.B       comparées en multiensemble (ordre non défini par SAS)
-       log: texte              une ligne du journal doit contenir ce texte (répétable)
-       error: texte            l'ERROR attendue doit contenir ce texte (codes 2 et 3)
-       construct: nom          la construction couverte (liste publiée)
-       outputs: a.html, b.xlsx les fichiers produits listés par le statut, chacun une fois, dans cet ordre
+       exit: 0                 expected exit code (0, 2 or 3)
+       tables: WORK.A, WORK.B  tables compared with <name>.expected/<table>.csv
+       unordered: WORK.B       compared as a multiset (order not defined by SAS)
+       log: text               a log line must contain this text (repeatable)
+       error: text             the expected ERROR must contain this text (codes 2 and 3)
+       construct: name         the covered construct (published list)
+       outputs: a.html, b.xlsx the produced files listed by the status, each once, in this order
     */
 
-Fichier attendu : CSV, en-tête des noms de colonnes (suffixe ``$`` = colonne caractère), valeur
-manquante numérique = champ vide. Comparaison : noms et types des colonnes, nombre de lignes, valeurs
-(numériques à 1e-9 en relatif, caractères sans blancs de fin)."""
+Expected file: CSV, header of column names (``$`` suffix = character column), missing numeric
+value = empty field. Comparison: column names and types, number of rows, values
+(numerics to 1e-9 relative, characters without trailing blanks)."""
 
 import csv
 import io
@@ -51,7 +51,7 @@ def read_spec(path):
     m = HEADER_RE.search(text)
     spec = Spec(path)
     if not m:
-        raise ValueError(f"{path} : en-tête graal-corpus absent")
+        raise ValueError(f"{path}: graal-corpus header missing")
     for line in m.group(1).splitlines():
         line = line.strip()
         if not line or ":" not in line:
@@ -82,7 +82,7 @@ def _norm_num(s):
 
 
 def compare_table(actual, expected_path, ordered=True):
-    """Liste des écarts (vide = conforme)."""
+    """List of differences (empty = conformant)."""
     with open(expected_path, encoding="utf-8", newline="") as f:
         rows = list(csv.reader(f))
     header = rows[0]
@@ -99,15 +99,15 @@ def compare_table(actual, expected_path, ordered=True):
     diffs = []
     act_names = [c.name for c in actual.columns]
     if [n.upper() for n in act_names] != [n.upper() for n in names]:
-        return [f"colonnes : attendu {names}, obtenu {act_names}"]
+        return [f"columns: expected {names}, got {act_names}"]
     for c, t in zip(actual.columns, types):
         if c.type != t:
-            diffs.append(f"type de {c.name} : attendu {t}, obtenu {c.type}")
+            diffs.append(f"type of {c.name}: expected {t}, got {c.type}")
     if diffs:
         return diffs
     act = list(actual.df.itertuples(index=False, name=None))
     if len(act) != len(exp_rows):
-        diffs.append(f"lignes : attendu {len(exp_rows)}, obtenu {len(act)}")
+        diffs.append(f"rows: expected {len(exp_rows)}, got {len(act)}")
 
     def key_act(r):
         return tuple(("" if (isinstance(v, float) and v != v) else (round(v, 9) if isinstance(v, float) else str(v).rstrip()))
@@ -134,16 +134,16 @@ def compare_table(actual, expected_path, ordered=True):
                 try:
                     en = _norm_num(ev)
                 except ValueError:
-                    diffs.append(f"ligne {i + 1}, {names[j]} : valeur attendue non numérique {ev!r}")
+                    diffs.append(f"row {i + 1}, {names[j]}: non-numeric expected value {ev!r}")
                     continue
                 an = None if (isinstance(av, float) and av != av) else av
                 if en is None and an is None:
                     continue
                 if en is None or an is None or not math.isclose(an, en, rel_tol=1e-9, abs_tol=1e-12):
-                    diffs.append(f"ligne {i + 1}, {names[j]} : attendu {ev!r}, obtenu {av!r}")
+                    diffs.append(f"row {i + 1}, {names[j]}: expected {ev!r}, got {av!r}")
             else:
                 if (av or "").rstrip() != ev.rstrip():
-                    diffs.append(f"ligne {i + 1}, {names[j]} : attendu {ev!r}, obtenu {av!r}")
+                    diffs.append(f"row {i + 1}, {names[j]}: expected {ev!r}, got {av!r}")
         if len(diffs) > 20:
             break
     return diffs
@@ -160,7 +160,7 @@ def run_program(path, out_dir=None):
         code = s.run_text(text)
     problems = []
     if code != spec.exit:
-        problems.append(f"code de sortie : attendu {spec.exit}, obtenu {code}")
+        problems.append(f"exit code: expected {spec.exit}, got {code}")
     exp_dir = os.path.splitext(path)[0] + ".expected"
     for t in spec.tables:
         lib, _, member = t.partition(".")
@@ -169,30 +169,30 @@ def run_program(path, out_dir=None):
         try:
             actual = s.libs[lib].get(member)
         except Exception as e:  # noqa: BLE001
-            problems.append(f"{t} : table absente ({e})")
+            problems.append(f"{t}: table missing ({e})")
             continue
         ep = os.path.join(exp_dir, f"{member.lower()}.csv")
         if not os.path.exists(ep):
-            problems.append(f"{t} : fichier attendu {ep} absent")
+            problems.append(f"{t}: expected file {ep} missing")
             continue
         for d in compare_table(actual, ep, ordered=t not in spec.unordered):
-            problems.append(f"{t} : {d}")
+            problems.append(f"{t}: {d}")
     if spec.outputs is not None:
         names = [o.get("name") for o in s.status.get("outputs") or []]
         if names != spec.outputs:
-            problems.append(f"fichiers produits : attendu {spec.outputs}, obtenu {names}")
+            problems.append(f"output files: expected {spec.outputs}, got {names}")
     log_text = buf.getvalue()
     for want in spec.logs:
         if want not in log_text:
-            problems.append(f"journal : « {want} » absent")
+            problems.append(f"log: '{want}' missing")
     err_lines = [ln for ln in log_text.splitlines() if ln.startswith("ERROR")]
     for want in spec.errors:
         if not any(want in ln for ln in err_lines):
-            problems.append(f"ERROR attendue contenant « {want} » ; obtenu : {err_lines[:3]}")
+            problems.append(f"expected an ERROR containing “{want}”; got: {err_lines[:3]}")
     if spec.exit == 0 and err_lines:
-        problems.append(f"ERROR inattendue : {err_lines[:3]}")
-    if "Erreur interne" in log_text:
-        problems.append("panne du moteur (exception non traduite en ERROR)")
+        problems.append(f"unexpected ERROR:  {err_lines[:3]}")
+    if "Internal error" in log_text:
+        problems.append("engine failure (exception not translated into ERROR)")
     return spec, problems, log_text
 
 
@@ -200,7 +200,7 @@ def corpus_files(root):
     out = []
     for d, _, files in os.walk(root):
         parts = os.path.relpath(d, root).split(os.sep)
-        if "files" in parts or any(x.endswith(".expected") for x in parts):  # fichiers d'appoint, sous-dossiers compris
+        if "files" in parts or any(x.endswith(".expected") for x in parts):  # helper files, subfolders included
             continue
         for f in files:
             if f.endswith(".sas"):
@@ -219,7 +219,7 @@ def main(argv=None):
         if problems:
             ko += 1
             c[1] += 1
-            print(f"ÉCHEC {os.path.relpath(p, root)}")
+            print(f"FAILED {os.path.relpath(p, root)}")
             for pr in problems[:8]:
                 print(f"    {pr}")
         else:
@@ -227,8 +227,8 @@ def main(argv=None):
             c[0] += 1
     print()
     for cat, (a, b) in sorted(by_cat.items()):
-        print(f"{cat:12s} {a:4d} conformes / {a + b:4d}")
-    print(f"TOTAL        {ok:4d} conformes / {ok + ko:4d}")
+        print(f"{cat:12s} {a:4d} passing / {a + b:4d}")
+    print(f"TOTAL        {ok:4d} passing / {ok + ko:4d}")
     return 0 if ko == 0 else 1
 
 

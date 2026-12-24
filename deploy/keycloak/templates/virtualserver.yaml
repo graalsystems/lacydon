@@ -9,8 +9,8 @@ metadata:
     {{- include "graalKeycloak.labels" . | nindent 4 }}
 spec:
   server-snippets: |
-    # La racine de Keycloak redirige vers la console d'administration : rien
-    # qu'un navigateur doive atteindre sur l'hôte public d'identité.
+    # Keycloak's root redirects to the administration console: nothing
+    # a browser should reach on the public identity host.
     location = "/" {
         deny all;
         return 404;
@@ -18,27 +18,27 @@ spec:
   host: {{ .Values.hostname }}
   {{- if .Values.ingress.tls.enabled }}
   tls:
-    # Nom du Secret que cert-manager REMPLIRA (il n'existe pas dans ce chart :
-    # c'est l'Issuer namespacé qui l'écrit). Piloté par les values.
+    # Name of the Secret that cert-manager WILL FILL (it does not exist in this chart:
+    # the namespaced Issuer writes it). Driven by the values.
     secret: {{ .Values.tlsSecretName }}
     redirect:
       enable: true
       code: 301
     {{- if .Values.ingress.tls.certManager.enabled }}
     cert-manager:
-      # Issuer NAMESPACÉ, rendu par la plateforme hôte. Un ClusterIssuer plateforme
-      # serait refusé par les garde-fous Kyverno des locataires.
+      # NAMESPACED Issuer, rendered by the host platform. A platform ClusterIssuer
+      # would be refused by the tenants' Kyverno guardrails.
       issuer: {{ .Values.tlsIssuer }}
     {{- end }}
   {{- end }}
   upstreams:
     - name: keycloak
-      # Service du sous-chart keycloakx (fullnameOverride graal-keycloak → <nom>-http).
+      # Service of the keycloakx subchart (fullnameOverride graal-keycloak → <name>-http).
       service: graal-keycloak-http
       port: 80
       keepalive: 32
     {{- if .Values.mcpUpstream.enabled }}
-    # Serveur MCP de graal (connecteur claude.ai) : un SEUL chemin lui est confié, voir `routes`.
+    # graal MCP server (claude.ai connector): a SINGLE path is entrusted to it, see `routes`.
     - name: mcp
       service: {{ .Values.mcpUpstream.service }}
       port: {{ .Values.mcpUpstream.port }}
@@ -48,13 +48,13 @@ spec:
     {{- end }}
   routes:
     {{- if .Values.mcpUpstream.enabled }}
-    # RFC 8414 §3 : un client MCP qui lit `authorization_servers = [<identity>/realms/<r>]` va chercher
-    # les métadonnées à `<identity>/.well-known/oauth-authorization-server/realms/<r>` (le chemin de
-    # l'issuer s'insère APRÈS `.well-known/…`). Keycloak sait servir ce chemin, mais y met son
-    # `registration_endpoint` (DCR, refusé à l'anonyme) : le MCP renvoie le même document, issuer
-    # compris, avec SEULE cette clé remplacée. Rien d'autre d'identity n'est touché : la regex est
-    # ancrée, `/realms/<r>/.well-known/openid-configuration` (console) passe par la route `/`.
-    # `Host` forcé : la garde anti-DNS-rebinding du MCP n'admet que son propre hôte.
+    # RFC 8414 §3: an MCP client that reads `authorization_servers = [<identity>/realms/<r>]` fetches
+    # the metadata at `<identity>/.well-known/oauth-authorization-server/realms/<r>` (the issuer
+    # path is inserted AFTER `.well-known/…`). Keycloak can serve this path, but puts its
+    # `registration_endpoint` there (DCR, refused to anonymous): the MCP returns the same document, issuer
+    # included, with ONLY that key replaced. Nothing else of identity is touched: the regex is
+    # anchored, `/realms/<r>/.well-known/openid-configuration` (console) goes through the `/` route.
+    # `Host` forced: the MCP's anti-DNS-rebinding guard only admits its own host.
     - path: '~ ^/\.well-known/oauth-authorization-server/realms/[^/]+$'
       action:
         proxy:
@@ -62,7 +62,7 @@ spec:
           requestHeaders:
             set:
               - name: Host
-                value: {{ required "keycloak: mcpUpstream.host est requis quand mcpUpstream.enabled" .Values.mcpUpstream.host | quote }}
+                value: {{ required "keycloak: mcpUpstream.host is required when mcpUpstream.enabled" .Values.mcpUpstream.host | quote }}
     {{- end }}
     - path: /
       action:

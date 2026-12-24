@@ -15,13 +15,16 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 
 /**
- * Les flux SORTANTS qu'une connexion de données ouvre aux runs des jobs qui la citent ({@code options.connections})
- * ou la lient ({@code options.connection_bindings}) — {@code GET /connections/egress-flows} (2026-11-06). C'est ce que
- * la NetworkPolicy (et la CiliumNetworkPolicy) d'un run de ces jobs ouvre, calculé par {@link RunConnections} comme
- * au lancement : rien d'autre, et rien de ce que portent les règles du pare-feu du locataire ({@code /firewall/rules}).
+ * The OUTBOUND flows that a data connection opens to the runs of the jobs that cite it ({@code
+ * options.connections})
+ * or bind it ({@code options.connection_bindings}) — {@code GET /connections/egress-flows} (2026-11-06). This
+ * is what
+ * the NetworkPolicy (and the CiliumNetworkPolicy) of a run of these jobs opens, computed by {@link
+ * RunConnections} as
+ * at launch: nothing else, and nothing of what the tenant's firewall rules carry ({@code /firewall/rules}).
  *
- * @param refused la raison pour laquelle aucune règle ne peut être ouverte (un run qui la cite échoue en 400
- *                {@code RUN_CONNECTION_INVALID}) ; absente sinon
+ * @param refused the reason why no rule can be opened (a run that cites it fails with 400
+ *                {@code RUN_CONNECTION_INVALID}); absent otherwise
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ConnectionEgressFlow(
@@ -34,16 +37,16 @@ public record ConnectionEgressFlow(
         @JsonProperty("jobs") List<JobUse> jobs,
         @JsonProperty("refused") String refused) {
 
-    /** Sorte d'une destination : hôte hors cluster, service du cluster, nom exact en 443 (Cilium), hôte épinglé. */
+    /** Kind of destination: host outside the cluster, cluster service, exact name on 443 (Cilium), pinned host. */
     public static final String HOST = "host";
     public static final String CLUSTER = "cluster";
     public static final String FQDN = "fqdn";
     public static final String PINNED = "pinned";
 
     /**
-     * Une destination ouverte. {@code host} : l'hôte (sortes {@code host}, {@code fqdn}, {@code pinned}) ;
-     * {@code namespace} : le namespace joint (sorte {@code cluster}, la règle porte sur lui et le port) ;
-     * {@code address} : l'adresse épinglée (sorte {@code pinned}, egress /32).
+     * An opened destination. {@code host}: the host (kinds {@code host}, {@code fqdn}, {@code pinned});
+     * {@code namespace}: the reached namespace (kind {@code cluster}, the rule applies to it and the port);
+     * {@code address}: the pinned address (kind {@code pinned}, /32 egress).
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record Destination(
@@ -55,8 +58,8 @@ public record ConnectionEgressFlow(
     }
 
     /**
-     * Un job qui ouvre ce flux : {@code cited} s'il la cite dans {@code options.connections}, {@code bindings} les
-     * rôles de ses liaisons ({@code source}, {@code destination}).
+     * A job that opens this flow: {@code cited} if it cites it in {@code options.connections}, {@code bindings} the
+     * roles of its bindings ({@code source}, {@code destination}).
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record JobUse(

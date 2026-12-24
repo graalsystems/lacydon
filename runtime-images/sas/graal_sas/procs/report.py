@@ -1,28 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-"""PROC REPORT : le sous-ensemble des rapports métier.
+"""PROC REPORT: the subset used by business reports.
 
-Pris en charge : ``DATA=``, ``OUT=``, ``MISSING`` ; ``COLUMN`` (variables, alias ``var=alias``, colonnes
-calculées, ``N``/``PCTN`` seuls, groupes d'en-têtes ``('Titre' a b)``, ``ACROSS`` simple ``a,x`` /
-``a,(x y)`` / ``x,a`` / ``a`` seul) ; ``DEFINE`` (``GROUP ORDER ACROSS ANALYSIS DISPLAY COMPUTED``,
-statistiques, ``FORMAT=``, libellé, ``ORDER=``, ``DESCENDING``, ``NOPRINT``, ``MISSING``) ; ``BREAK
-BEFORE|AFTER var / SUMMARIZE`` ; ``RBREAK BEFORE|AFTER / SUMMARIZE`` ; ``COMPUTE … ENDCOMP`` (affectations,
-``IF THEN ELSE``, ``DO … END``, les expressions et fonctions de l'étape DATA, références ``var.stat``,
-alias, ``_Cn_``, ``_BREAK_``, variables temporaires retenues) ; ``BY`` ; ``WHERE`` ; ``FORMAT`` ; ``LABEL``.
+Supported: ``DATA=``, ``OUT=``, ``MISSING``; ``COLUMN`` (variables, ``var=alias`` aliases, computed
+columns, ``N``/``PCTN`` alone, header groups ``('Title' a b)``, simple ``ACROSS`` ``a,x`` /
+``a,(x y)`` / ``x,a`` / ``a`` alone); ``DEFINE`` (``GROUP ORDER ACROSS ANALYSIS DISPLAY COMPUTED``,
+statistics, ``FORMAT=``, label, ``ORDER=``, ``DESCENDING``, ``NOPRINT``, ``MISSING``); ``BREAK
+BEFORE|AFTER var / SUMMARIZE``; ``RBREAK BEFORE|AFTER / SUMMARIZE``; ``COMPUTE … ENDCOMP`` (assignments,
+``IF THEN ELSE``, ``DO … END``, the expressions and functions of the DATA step, ``var.stat`` references,
+aliases, ``_Cn_``, ``_BREAK_``, retained temporary variables); ``BY``; ``WHERE``; ``FORMAT``; ``LABEL``.
 
-Sémantique SAS : ORDER=FORMATTED par défaut (tri sur la valeur formatée, cadrée comme SAS la cadre),
-regroupement sur la valeur formatée, observations à valeur manquante d'une variable GROUP/ORDER/ACROSS
-exclues sauf MISSING, rapport consolidé seulement sans variable DISPLAY ni ORDER (sinon les GROUP
-deviennent des ORDER, avec la NOTE de SAS), PCTN et PCTSUM en PROPORTION (0,25) du total du rapport,
-lignes de rupture (``_BREAK_`` = nom de la variable, ``_RBREAK_``) avec les valeurs des variables de
-regroupement jusqu'à la variable de rupture.
+SAS semantics: ORDER=FORMATTED by default (sort on the formatted value, aligned as SAS aligns it),
+grouping on the formatted value, observations with a missing value of a GROUP/ORDER/ACROSS variable
+excluded unless MISSING, consolidated report only without a DISPLAY or ORDER variable (otherwise GROUPs
+become ORDERs, with the SAS NOTE), PCTN and PCTSUM as a PROPORTION (0.25) of the report total,
+break lines (``_BREAK_`` = name of the variable, ``_RBREAK_``) with the values of the grouping
+variables up to the break variable.
 
-Purement cosmétiques, acceptées sans effet : ``NOWD NOWINDOWS NOFS HEADLINE HEADSKIP CENTER NOCENTER BOX``,
-``SPLIT= SPACING= LS= PS= COLWIDTH= CONTENTS= PSPACE= FORMCHAR(…)= STYLE(…)=[…]`` ; dans DEFINE ``WIDTH= SPACING= STYLE
-CENTER LEFT RIGHT FLOW ID PAGE COLOR=`` ; dans BREAK/RBREAK ``SKIP OL UL DOL DUL PAGE SUPPRESS STYLE
-COLOR=`` ; ``CALL DEFINE`` d'un attribut ``STYLE``. Tout le reste est refusé par son nom (code 3).
+Purely cosmetic, accepted without effect: ``NOWD NOWINDOWS NOFS HEADLINE HEADSKIP CENTER NOCENTER BOX``,
+``SPLIT= SPACING= LS= PS= COLWIDTH= CONTENTS= PSPACE= FORMCHAR(…)= STYLE(…)=[…]``; in DEFINE ``WIDTH= SPACING= STYLE
+CENTER LEFT RIGHT FLOW ID PAGE COLOR=``; in BREAK/RBREAK ``SKIP OL UL DOL DUL PAGE SUPPRESS STYLE
+COLOR=``; ``CALL DEFINE`` of a ``STYLE`` attribute. Everything else is rejected by name (code 3).
 
-Rendu : un tableau (``render_table``), en-têtes empilés joints par « / » ; le caractère SPLIT d'un
-libellé devient un blanc."""
+Rendering: one table (``render_table``), stacked headers joined by "/"; the SPLIT character of a
+label becomes a blank."""
 
 import re
 
@@ -47,11 +47,11 @@ FILL = set("-=._*+")
 
 
 def skip_style(lx, line, what):
-    """``STYLE[(lieux)]=[…]`` ou ``{…}`` ou ``=nom`` : cosmétique, sauté jeton par jeton."""
+    """``STYLE[(locations)]=[…]`` or ``{…}`` or ``=name``: cosmetic, skipped token by token."""
     if lx.accept_op("("):
         while not lx.accept_op(")"):
             if lx.at_end():
-                raise SasError(f"{what} : STYLE( non fermé", line)
+                raise SasError(f"{what}: unclosed STYLE(", line)
             lx.next()
     if not lx.accept_op("="):
         return
@@ -61,7 +61,7 @@ def skip_style(lx, line, what):
         while depth:
             t = lx.next()
             if t.kind == "EOF" or t.is_op(";"):
-                raise SasError(f"{what} : STYLE=[ non fermé", line)
+                raise SasError(f"{what}: unclosed STYLE=[", line)
             if t.is_op("[", "{"):
                 depth += 1
             elif t.is_op("]", "}"):
@@ -71,7 +71,7 @@ def skip_style(lx, line, what):
 
 
 def clean_header(s, split="/"):
-    """Un libellé de colonne : les caractères de remplissage (``'--Titre--'``) retirés, SPLIT → blanc."""
+    """A column label: the fill characters (``'--Title--'``) removed, SPLIT → blank."""
     s = s or ""
     if len(s) >= 2 and s[0] == s[-1] and s[0] in FILL:
         s = s.strip(s[0]).strip()
@@ -80,15 +80,15 @@ def clean_header(s, split="/"):
     return s
 
 
-# --- les instructions d'un bloc COMPUTE ---------------------------------------------------------------
+# --- the statements of a COMPUTE block ----------------------------------------------------------------
 
 _STR_RE = re.compile(r"('(?:[^']|'')*'|\"(?:[^\"]|\"\")*\")")
 _COMPOUND_RE = re.compile(r"(?<![\w.])([A-Za-z_]\w*)\s*\.\s*([A-Za-z_]\w*)\b")
 
 
 class ComputeEnv:
-    """L'environnement de compilation des blocs COMPUTE : un PDV (liste) où chaque colonne du rapport a
-    une case, plus ``_BREAK_`` et les variables temporaires (retenues d'une ligne à l'autre)."""
+    """The compilation environment of COMPUTE blocks: a PDV (list) where each report column has
+    a slot, plus ``_BREAK_`` and the temporary variables (retained from one row to the next)."""
 
     class _V:
         __slots__ = ("name", "slot", "type", "length", "kind")
@@ -118,15 +118,15 @@ class ComputeEnv:
             return self.compound[u]
         v = self.vars.get(u)
         if v is None:
-            # une variable temporaire de l'étape DATA (numérique si elle est lue avant d'être affectée)
+            # a temporary variable of the DATA step (numeric if read before being assigned)
             return self.add(name, "N", 8, "temp")
         if v.kind == "analysis-bare":
-            raise SasError(f"COMPUTE : {name} est une variable d'analyse ; la nommer avec sa statistique "
-                           f"({name}.SUM, {name}.MEAN…) ou par un alias", self.line)
+            raise SasError(f"COMPUTE: {name} is an analysis variable; name it with its statistic "
+                           f"({name}.SUM, {name}.MEAN…) or through an alias", self.line)
         return v
 
     def first_last(self, kind, name):
-        raise SasError(f"{kind}.{name} n'est pas permis dans un bloc COMPUTE", self.line)
+        raise SasError(f"{kind}.{name} is not allowed in a COMPUTE block", self.line)
 
     def array(self, name):
         return None
@@ -138,7 +138,7 @@ class ComputeEnv:
         out = []
         for kind, x in items:
             if kind != "VARS":
-                raise Unsupported("PROC REPORT COMPUTE : liste OF d'un tableau", self.line)
+                raise Unsupported("PROC REPORT COMPUTE: OF list of an array", self.line)
             out.append(self.var(x))
         return out
 
@@ -149,11 +149,11 @@ class ComputeEnv:
         self.notes[msg] = self.notes.get(msg, 0) + 1
 
     def register_lag(self, *a):
-        raise Unsupported("LAG/DIF dans un bloc COMPUTE de PROC REPORT", self.line)
+        raise Unsupported("LAG/DIF in a PROC REPORT COMPUTE block", self.line)
 
 
 def rewrite_compound(text, env):
-    """``ventes.sum`` → un nom interne résolu par l'environnement (hors des chaînes)."""
+    """``ventes.sum`` → an internal name resolved by the environment (outside strings)."""
     parts = _STR_RE.split(text)
     out = []
     for i, p in enumerate(parts):
@@ -174,11 +174,11 @@ def rewrite_compound(text, env):
 
 
 class BlockCompiler:
-    """Compile les instructions d'un bloc COMPUTE en fermetures sur le PDV."""
+    """Compiles the statements of a COMPUTE block into closures over the PDV."""
 
     def __init__(self, env, assignable):
         self.env = env
-        self.assignable = assignable   # nom (majuscules) → vrai si la cible peut être affectée
+        self.assignable = assignable   # name (uppercase) → true if the target can be assigned
 
     def compile(self, stmts):
         nodes, i = self._block(stmts, 0, False)
@@ -204,17 +204,17 @@ class BlockCompiler:
             if fn is not None:
                 out.append(fn)
         if until_end:
-            raise SasError("COMPUTE : DO sans END", stmts[-1][1] if stmts else None)
+            raise SasError("COMPUTE: DO without END", stmts[-1][1] if stmts else None)
         return out, i
 
     def _stmt(self, lx, line, stmts, i):
-        """Une instruction commençant au jeton courant ; rend (fermeture, indice suivant)."""
+        """A statement starting at the current token; returns (closure, next index)."""
         t = lx.peek()
         if t.is_name("IF"):
             lx.next()
             cond = ExprCompiler(self.env).compile(ExprParser(lx).parse()).fn
             if not lx.accept_name("THEN"):
-                raise SasError("COMPUTE : IF sans THEN (le IF filtrant n'existe pas dans PROC REPORT)", line)
+                raise SasError("COMPUTE: IF without THEN (the subsetting IF does not exist in PROC REPORT)", line)
             then, i = self._tail(lx, line, stmts, i)
             else_ = None
             if i < len(stmts):
@@ -231,15 +231,15 @@ class BlockCompiler:
                     else_(pdv)
             return run_if, i
         if t.is_name("ELSE"):
-            raise SasError("COMPUTE : ELSE sans IF … THEN", line)
+            raise SasError("COMPUTE: ELSE without IF … THEN", line)
         if t.is_name("DO"):
             lx.next()
             if not lx.at_end():
-                raise Unsupported("PROC REPORT COMPUTE : DO itératif, WHILE ou UNTIL", line)
+                raise Unsupported("PROC REPORT COMPUTE: iterative DO, WHILE or UNTIL", line)
             body, j = self._block(stmts, i + 1, True)
             return self._seq(body), j
         if t.is_name("END"):
-            raise SasError("COMPUTE : END sans DO", line)
+            raise SasError("COMPUTE: END without DO", line)
         if t.is_name("CALL") and lx.peek(1).is_name("DEFINE"):
             lx.next()
             lx.next()
@@ -250,7 +250,7 @@ class BlockCompiler:
             while True:
                 x = lx.next()
                 if x.kind == "EOF":
-                    raise SasError("CALL DEFINE : parenthèse non fermée", line)
+                    raise SasError("CALL DEFINE: unclosed parenthesis", line)
                 if x.is_op("(") :
                     depth += 1
                 elif x.is_op(")"):
@@ -265,22 +265,22 @@ class BlockCompiler:
                 cur.append(x)
             attr = args[1][0].value if len(args) >= 2 and args[1] and args[1][0].kind == "STR" else None
             if attr is None or attr.strip().upper() not in ("STYLE", "STYLE/MERGE", "STYLE/REPLACE"):
-                raise Unsupported(f"PROC REPORT CALL DEFINE (attribut {attr!r} ; seul STYLE est accepté)", line)
+                raise Unsupported(f"PROC REPORT CALL DEFINE (attribute {attr!r}; only STYLE is accepted)", line)
             return None, i + 1
         if t.kind == "NAME" and t.upper in ("LINE", "LENGTH", "SELECT", "OUTPUT", "DELETE", "RETAIN", "ARRAY",
                                             "PUT", "LEAVE", "RETURN", "CALL", "LINK", "GOTO", "FORMAT"):
-            raise Unsupported(f"L'instruction {t.upper} dans un bloc COMPUTE de PROC REPORT", line)
+            raise Unsupported(f"The {t.upper} statement in a PROC REPORT COMPUTE block", line)
         if t.kind == "NAME" and lx.peek(1).is_op("="):
             name = lx.next().value
             lx.next()
             rhs = ExprCompiler(self.env).compile(ExprParser(lx).parse())
             if not lx.at_end():
-                raise SasError(f"COMPUTE : fin d'instruction attendue, trouvé « {lx._show(lx.peek())} »", line)
+                raise SasError(f"COMPUTE: end of statement expected, found '{lx._show(lx.peek())}'", line)
             return self._assign(name, rhs, line), i + 1
-        raise SasError(f"COMPUTE : instruction non reconnue « {lx.rest()[:40]} »", line)
+        raise SasError(f"COMPUTE: unrecognized statement “{lx.rest()[:40]}”", line)
 
     def _tail(self, lx, line, stmts, i):
-        """La partie THEN/ELSE : une instruction du même texte, ou ``DO ;`` suivi d'un bloc."""
+        """The THEN/ELSE part: a statement of the same text, or ``DO ;`` followed by a block."""
         if lx.at_end():
             return None, i + 1
         if lx.peek().is_name("DO") and lx.peek(1).kind == "EOF":
@@ -296,12 +296,12 @@ class BlockCompiler:
         env = self.env
         u = name.upper()
         if u.startswith("__RC"):
-            raise Unsupported("PROC REPORT COMPUTE : affectation à une statistique d'analyse (var.stat)", line)
+            raise Unsupported("PROC REPORT COMPUTE: assignment to an analysis statistic (var.stat)", line)
         v = env.vars.get(u)
         if v is None:
             v = env.add(name, rhs.type, rhs.length if rhs.is_char else 8, "temp")
         elif v.kind != "temp" and not self.assignable(u):
-            raise Unsupported(f"PROC REPORT COMPUTE : affectation à la colonne {name} (variable {v.kind})", line)
+            raise Unsupported(f"PROC REPORT COMPUTE: assignment to column {name} (variable {v.kind})", line)
         slot, f, length = v.slot, rhs.fn, v.length
         if v.type == "C":
             def run(pdv):
@@ -316,10 +316,10 @@ class BlockCompiler:
         return run
 
 
-# --- la procédure -------------------------------------------------------------------------------------
+# --- the procedure ------------------------------------------------------------------------------------
 
 class Item:
-    """Un élément du rapport tel que COLUMN le nomme (variable, alias, N, colonne calculée)."""
+    """A report item as COLUMN names it (variable, alias, N, computed column)."""
 
     def __init__(self, name, var, titles):
         self.name, self.var, self.titles = name, var, list(titles)
@@ -337,7 +337,7 @@ class Item:
 
 
 class Col:
-    """Une colonne physique (numérotée comme ``_Cn_``)."""
+    """A physical column (numbered like ``_Cn_``)."""
 
     def __init__(self, item, number, header, across=None, level=None):
         self.item, self.number, self.header, self.across, self.level = item, number, header, across, level
@@ -361,7 +361,7 @@ class ProcReport(Proc):
         while not lx.at_end():
             t = lx.next()
             if t.kind != "NAME":
-                raise SasError(f"PROC REPORT : option inattendue « {lx._show(t)} »", self.line)
+                raise SasError(f"PROC REPORT: unexpected option “{lx._show(t)}”", self.line)
             k = t.upper
             if k == "STYLE":
                 skip_style(lx, self.line, "PROC REPORT")
@@ -370,7 +370,7 @@ class ProcReport(Proc):
                 if lx.accept_op("("):
                     while not lx.accept_op(")"):
                         if lx.at_end():
-                            raise SasError("FORMCHAR( non fermé", self.line)
+                            raise SasError("Unclosed FORMCHAR(", self.line)
                         lx.next()
                 lx.expect_op("=")
                 lx.next()
@@ -381,15 +381,15 @@ class ProcReport(Proc):
                     self.dsrefs[k] = parse_dsref(lx, allow_in=False)
                     continue
                 if k not in COSMETIC_VALUES:
-                    raise Unsupported(f"L'option {k}= de PROC REPORT", self.line)
+                    raise Unsupported(f"The {k}= option of PROC REPORT", self.line)
                 self.values[k] = self.read_value(lx)
                 continue
             if k == "MISSING" or k in COSMETIC_FLAGS:
                 self.flags.add(k)
                 continue
-            raise Unsupported(f"L'option {k} de PROC REPORT", self.line)
+            raise Unsupported(f"The {k} option of PROC REPORT", self.line)
 
-    # COMPUTE … ENDCOMP : les instructions du bloc arrivent une à une
+    # COMPUTE … ENDCOMP: the statements of the block arrive one by one
     def add(self, text, line, datalines):
         lx = Lexer(text, line)
         if lx.at_end():
@@ -401,7 +401,7 @@ class ProcReport(Proc):
                 self._in_compute = None
                 return
             if first.is_name("COMPUTE"):
-                raise SasError("COMPUTE imbriqué (ENDCOMP manquant)", line)
+                raise SasError("Nested COMPUTE (missing ENDCOMP)", line)
             self._in_compute["body"].append((text, line))
             return
         if first.is_name("COMPUTE"):
@@ -409,16 +409,16 @@ class ProcReport(Proc):
             self._in_compute = self._parse_compute(lx, line)
             return
         if first.is_name("ENDCOMP"):
-            raise SasError("ENDCOMP sans COMPUTE", line)
+            raise SasError("ENDCOMP without COMPUTE", line)
         if first.is_name("ENDCOMPUTE"):
-            raise SasError("ENDCOMPUTE n'existe pas : ENDCOMP", line)
+            raise SasError("ENDCOMPUTE does not exist: ENDCOMP", line)
         super().add(text, line, datalines)
 
     def _parse_compute(self, lx, line):
         c = {"where": None, "target": None, "char": False, "length": 8, "body": [], "line": line}
         t = lx.next()
         if t.kind != "NAME":
-            raise SasError("COMPUTE : un élément du rapport, BEFORE ou AFTER attendu", line)
+            raise SasError("COMPUTE: a report item, BEFORE or AFTER expected", line)
         if t.upper in ("BEFORE", "AFTER") and (lx.at_end() or lx.peek().kind == "NAME" or lx.peek().is_op("/")):
             c["where"] = t.upper
             if lx.peek().kind == "NAME":
@@ -431,7 +431,7 @@ class ProcReport(Proc):
             if lx.peek().is_op(".") and lx.peek().pos == t.end:
                 lx.next()
                 name = name + "." + lx.expect_name()
-                raise Unsupported(f"COMPUTE {name} (bloc d'une statistique d'analyse)", line)
+                raise Unsupported(f"COMPUTE {name} (block of an analysis statistic)", line)
             c["target"] = name
         if lx.accept_op("/"):
             while not lx.at_end():
@@ -442,19 +442,19 @@ class ProcReport(Proc):
                     lx.expect_op("=")
                     n = lx.next()
                     if n.kind != "NUM" or not (1 <= n.value <= 32767):
-                        raise SasError("COMPUTE / LENGTH= : longueur invalide", line)
+                        raise SasError("COMPUTE / LENGTH=: invalid length", line)
                     c["length"] = int(n.value)
                 elif o.is_name("STYLE"):
                     skip_style(lx, line, "COMPUTE")
                 else:
                     raise Unsupported(f"COMPUTE / {o.value}", line)
         if not lx.at_end():
-            raise SasError(f"COMPUTE : « {lx._show(lx.peek())} » inattendu", line)
+            raise SasError(f"COMPUTE: unexpected “{lx._show(lx.peek())}”", line)
         return c
 
     def finish(self):
         if self._in_compute is not None:
-            raise SasError("COMPUTE sans ENDCOMP", self._in_compute["line"])
+            raise SasError("COMPUTE without ENDCOMP", self._in_compute["line"])
         self.execute()
 
     # --- COLUMN ---------------------------------------------------------------------------------------
@@ -484,14 +484,14 @@ class ProcReport(Proc):
             inner = []
             while not lx.accept_op(")"):
                 if lx.at_end():
-                    raise SasError("COLUMN : parenthèse non fermée", line)
+                    raise SasError("COLUMN: unclosed parenthesis", line)
                 if lx.peek().kind == "STR":
-                    raise SasError("COLUMN : un titre de groupe se place juste après la parenthèse", line)
+                    raise SasError("COLUMN: a group heading goes right after the parenthesis", line)
                 inner.extend(self._col_elem(lx, line, titles + heads))
             return inner
         t = lx.next()
         if t.kind != "NAME":
-            raise SasError(f"COLUMN : nom attendu, trouvé « {lx._show(t)} »", line)
+            raise SasError(f"COLUMN: name expected, found '{lx._show(t)}'", line)
         if lx.accept_op("="):
             alias = lx.expect_name("Alias")
             return [("item", Item(alias, t.value, titles))]
@@ -501,7 +501,7 @@ class ProcReport(Proc):
     def _parse_defines(self):
         defs = {}
         for _, lx, line, _ in self.stmt("DEFINE"):
-            name = lx.expect_name("Élément du rapport")
+            name = lx.expect_name("Report item")
             d = {"usage": None, "stat": None, "fmt": None, "label": None, "order": None, "descending": False,
                  "noprint": False, "missing": False, "line": line}
             if lx.peek().is_op(".") and lx.peek().pos == lx.prev.end:
@@ -513,7 +513,7 @@ class ProcReport(Proc):
                         d["label"] = o.value if d["label"] is None else d["label"] + " " + o.value
                         continue
                     if o.kind != "NAME":
-                        raise SasError(f"DEFINE {name} : option inattendue « {lx._show(o)} »", line)
+                        raise SasError(f"DEFINE {name}: unexpected option “{lx._show(o)}”", line)
                     k = o.upper
                     if k in USAGES and not (k == "ORDER" and lx.peek().is_op("=")):
                         d["usage"] = k
@@ -523,15 +523,15 @@ class ProcReport(Proc):
                         lx.expect_op("=")
                         f = lx.try_format()
                         if not f:
-                            raise SasError(f"DEFINE {name} : format attendu après FORMAT=", line)
+                            raise SasError(f"DEFINE {name}: format expected after FORMAT=", line)
                         d["fmt"] = F.check_format(f, line).text()
                     elif k == "ORDER" and lx.peek().is_op("="):
                         lx.next()
-                        v = lx.expect_name("Valeur de ORDER=").upper()
+                        v = lx.expect_name("ORDER= value").upper()
                         if v == "UNFORMATTED":
                             v = "INTERNAL"
                         if v not in ("INTERNAL", "FORMATTED", "DATA", "FREQ"):
-                            raise SasError(f"DEFINE {name} : ORDER={v} invalide", line)
+                            raise SasError(f"DEFINE {name}: invalid ORDER={v}", line)
                         d["order"] = v
                     elif k == "DESCENDING":
                         d["descending"] = True
@@ -549,7 +549,7 @@ class ProcReport(Proc):
                     else:
                         raise Unsupported(f"DEFINE {name} / {k}", line)
             elif not lx.at_end():
-                raise SasError(f"DEFINE {name} : « / » attendu", line)
+                raise SasError(f"DEFINE {name}: “/” expected", line)
             defs[name.upper()] = d
         return defs
 
@@ -557,12 +557,12 @@ class ProcReport(Proc):
         breaks = []
         for kind in ("BREAK", "RBREAK"):
             for _, lx, line, _ in self.stmt(kind):
-                loc = lx.expect_name("BEFORE ou AFTER").upper()
+                loc = lx.expect_name("BEFORE or AFTER").upper()
                 if loc not in ("BEFORE", "AFTER"):
-                    raise SasError(f"{kind} : BEFORE ou AFTER attendu", line)
+                    raise SasError(f"{kind}: BEFORE or AFTER expected", line)
                 var = None
                 if kind == "BREAK":
-                    var = lx.expect_name("Variable de rupture")
+                    var = lx.expect_name("Break variable")
                     if var.upper() == "_PAGE_":
                         raise Unsupported("BREAK … _PAGE_", line)
                 summarize = suppress = False
@@ -584,12 +584,12 @@ class ProcReport(Proc):
                         else:
                             raise Unsupported(f"{kind} / {k}", line)
                 elif not lx.at_end():
-                    raise SasError(f"{kind} : « / » attendu", line)
+                    raise SasError(f"{kind}: “/” expected", line)
                 breaks.append({"kind": kind, "loc": loc, "var": var, "summarize": summarize,
                                "suppress": suppress, "line": line})
         return breaks
 
-    # --- résolution des éléments ------------------------------------------------------------------------
+    # --- item resolution --------------------------------------------------------------------------------
     def _resolve(self, item, defs, t):
         d = defs.get(item.name.upper())
         src = t.col(item.var) if t.has(item.var) else None
@@ -602,22 +602,22 @@ class ProcReport(Proc):
             elif item.var.upper() in ("N", "PCTN") and item.name == item.var:
                 usage, stat = "STAT", item.var.upper()
             elif item.var.upper() in STATS:
-                raise Unsupported(f"COLUMN : la statistique {item.var.upper()} comme élément (seuls N et PCTN ; "
-                                  "l'empilement var,stat n'est pas pris en charge)", self.line)
+                raise Unsupported(f"COLUMN: statistic {item.var.upper()} as an item (only N and PCTN; "
+                                  "var,stat stacking is not supported)", self.line)
             else:
-                raise SasError(f"La variable {item.var} n'est pas dans la table {self.session.qualify(self.input_name)}"
-                               f" (une colonne calculée se déclare DEFINE {item.var} / COMPUTED).", self.line)
+                raise SasError(f"Variable {item.var} is not in table {self.session.qualify(self.input_name)}"
+                               f" (a computed column is declared with DEFINE {item.var} / COMPUTED).", self.line)
         if usage is None:
             usage = "ANALYSIS" if (stat or not src.is_char) else "DISPLAY"
         if usage == "ANALYSIS":
             if src is None:
-                raise SasError(f"{item.var} : une variable d'analyse doit être dans la table", self.line)
+                raise SasError(f"{item.var}: an analysis variable must be in the table", self.line)
             if src.is_char:
-                raise SasError(f"La variable {item.var} est caractère : la statistique {stat} est impossible.",
+                raise SasError(f"Variable {item.var} is character: statistic {stat} is impossible.",
                                self.line)
             stat = stat or "SUM"
         elif stat and usage not in ("STAT",):
-            raise SasError(f"DEFINE {item.name} : une statistique ne s'applique qu'à une variable ANALYSIS", self.line)
+            raise SasError(f"DEFINE {item.name}: a statistic only applies to an ANALYSIS variable", self.line)
         item.usage, item.stat = usage, stat
         if d:
             item.fmt = d["fmt"]
@@ -652,11 +652,11 @@ class ProcReport(Proc):
             return clean_header(item.src.label, self.split)
         return item.var
 
-    # --- exécution -------------------------------------------------------------------------------------
+    # --- execution -------------------------------------------------------------------------------------
     def execute(self):
         for k in ("FREQ", "WEIGHT"):
             if self.stmt(k):
-                raise Unsupported(f"L'instruction {k} de PROC REPORT", self.line)
+                raise Unsupported(f"The {k} statement of PROC REPORT", self.line)
         split = self.values.get("SPLIT", "/")
         self.split = split if isinstance(split, str) and split else "/"
         t = self.apply_format_label(self.input_table())
@@ -673,22 +673,22 @@ class ProcReport(Proc):
                 for side in (e[1], e[2]):
                     for x in side:
                         if x[0] != "item":
-                            raise Unsupported("COLUMN : empilement à plusieurs niveaux (a,b,c)", e[3])
+                            raise Unsupported("COLUMN: multi-level stacking (a,b,c)", e[3])
                         items.append(x[1])
         names = {i.name.upper() for i in items}
         for n, d in defs.items():
             if n not in names:
-                self.log.warning(f"DEFINE {n} : {n} n'est pas dans l'instruction COLUMN ; ignorée.")
+                self.log.warning(f"DEFINE {n}: {n} is not in the COLUMN statement; ignored.")
         for it in items:
             self._resolve(it, defs, t)
         for c in self.computes:
             if c["where"] is None and c["target"].upper() not in names:
-                raise SasError(f"COMPUTE {c['target']} : {c['target']} n'est pas un élément du rapport", c["line"])
+                raise SasError(f"COMPUTE {c['target']}: {c['target']} is not a report item", c["line"])
             if c["where"] is None:
                 it = next(i for i in items if i.name.upper() == c["target"].upper())
                 if it.usage in ("ANALYSIS", "STAT", "ACROSS"):
-                    raise Unsupported(f"COMPUTE {c['target']} (bloc d'une colonne {it.usage})", c["line"])
-        # les empilements : une variable ACROSS d'un côté
+                    raise Unsupported(f"COMPUTE {c['target']} (block of a {it.usage} column)", c["line"])
+        # the stackings: an ACROSS variable on one side
         layout = []
         for e in entries:
             if e[0] == "item":
@@ -704,12 +704,12 @@ class ProcReport(Proc):
             elif len(right) == 1 and right[0].usage == "ACROSS":
                 acr, subs, first = right[0], left, False
             else:
-                raise Unsupported("COLUMN a,b sans variable ACROSS (empilement de statistiques)", line)
+                raise Unsupported("COLUMN a,b without an ACROSS variable (stacking of statistics)", line)
             for s in subs:
                 if s.usage not in ("ANALYSIS", "STAT"):
-                    raise Unsupported(f"COLUMN : {s.name} ({s.usage}) sous une variable ACROSS", line)
+                    raise Unsupported(f"COLUMN: {s.name} ({s.usage}) under an ACROSS variable", line)
                 if s.stat in ("PCTN", "PCTSUM"):
-                    raise Unsupported(f"PROC REPORT : {s.stat} sous une variable ACROSS", line)
+                    raise Unsupported(f"PROC REPORT: {s.stat} under an ACROSS variable", line)
             layout.append(("across", acr, subs, first))
         usages = {i.usage for i in items}
         dims = [i for i in items if i.usage in ("GROUP", "ORDER")]
@@ -718,18 +718,18 @@ class ProcReport(Proc):
             g = next(i for i in items if i.usage == "GROUP")
             blocker = next(i for i in items if i.usage in ("DISPLAY", "ORDER"))
             if blocker.usage == "DISPLAY":
-                self.log.note(f"Les groupes ne sont pas créés parce que l'usage de {blocker.name} est DISPLAY. "
-                              f"Les variables GROUP sont traitées comme des variables ORDER.")
+                self.log.note(f"Groups are not created because the usage of {blocker.name} is DISPLAY. "
+                              f"GROUP variables are treated as ORDER variables.")
         if detail and any(x[0] == "across" for x in layout):
-            raise Unsupported("PROC REPORT : ACROSS dans un rapport détaillé (variables DISPLAY ou ORDER)", self.line)
+            raise Unsupported("PROC REPORT: ACROSS in a detail report (DISPLAY or ORDER variables)", self.line)
         dimnames = {d.name.upper(): k for k, d in enumerate(dims)}
         for b in breaks:
             if b["var"] is not None and b["var"].upper() not in dimnames:
-                raise SasError(f"BREAK {b['loc']} {b['var']} : la variable de rupture doit être GROUP ou ORDER",
+                raise SasError(f"BREAK {b['loc']} {b['var']}: the break variable must be GROUP or ORDER",
                                b["line"])
         for c in self.computes:
             if c["where"] and c["target"] and c["target"].upper() not in dimnames:
-                raise SasError(f"COMPUTE {c['where']} {c['target']} : la variable doit être GROUP ou ORDER",
+                raise SasError(f"COMPUTE {c['where']} {c['target']}: the variable must be GROUP or ORDER",
                                c["line"])
         missing_all = "MISSING" in self.flags
         out_ref = self.dsrefs.get("OUT")
@@ -743,13 +743,13 @@ class ProcReport(Proc):
                 if out_cols is None:
                     out_cols = self._out_columns(cols, t, by)
                 elif [c.name.upper() for c in self._out_columns(cols, t, by)] != [c.name.upper() for c in out_cols]:
-                    raise Unsupported("PROC REPORT OUT= avec BY : colonnes ACROSS différentes d'un groupe BY à l'autre",
+                    raise Unsupported("PROC REPORT OUT= with BY: ACROSS columns differ from one BY group to another",
                                       self.line)
                 for r in rows:
                     out_rows.append(tuple(list(key) + [r["vals"][c.slot] for c in cols] + [r["break"]]))
             if not rows:
-                self.log.note("PROC REPORT : aucune observation à présenter" + (f" ({by_line(by, key)})" if by else "")
-                              + " ; pas de rapport.")
+                self.log.note("PROC REPORT: no observations to present" + (f" ({by_line(by, key)})" if by else "")
+                              + "; no report.")
                 continue
             nrows += len(rows)
             if by:
@@ -762,7 +762,7 @@ class ProcReport(Proc):
             if out_cols is None:
                 out_cols = [t.col(b).copy() for b, _ in by] + [Column("_BREAK_", "C", 32)]
             self.session.store(out_ref.name, Table.from_rows(out_cols, out_rows), out_ref.options, self.line)
-        self.log.note(f"{t.nobs} observations ont été lues dans la table {self.session.qualify(self.input_name)}.")
+        self.log.note(f"{t.nobs} observations were read from table {self.session.qualify(self.input_name)}.")
 
     def _out_columns(self, cols, t, by):
         out = [t.col(b).copy() for b, _ in by]
@@ -780,7 +780,7 @@ class ProcReport(Proc):
         out.append(Column("_BREAK_", "C", 32))
         return out
 
-    # --- un rapport (un groupe BY) -------------------------------------------------------------------
+    # --- one report (one BY group) -------------------------------------------------------------------
     def _one_report(self, g, items, layout, dims, detail, breaks, missing_all):
         df = g.df
         nobs = len(df)
@@ -791,7 +791,7 @@ class ProcReport(Proc):
         for it in items:
             if it.src is not None and it.var.upper() not in raw:
                 raw[it.var.upper()] = column_values(it)
-        # exclusion des observations à valeur manquante (GROUP, ORDER, ACROSS) sauf MISSING
+        # exclusion of observations with a missing value (GROUP, ORDER, ACROSS) unless MISSING
         keep = list(range(nobs))
         class_items = [i for i in items if i.usage in ("GROUP", "ORDER", "ACROSS")]
         for it in class_items:
@@ -799,12 +799,12 @@ class ProcReport(Proc):
                 continue
             vals = raw[it.var.upper()]
             keep = [i for i in keep if not V.is_missing(vals[i])]
-        # niveaux : clé = valeur formatée (sans blancs) ; rang selon ORDER=
+        # levels: key = formatted value (without blanks); rank according to ORDER=
         keys, ranks, reps = {}, {}, {}
         for it in class_items:
             k, r, rep = self._levels(it, raw[it.var.upper()], keep)
             keys[id(it)], ranks[id(it)], reps[id(it)] = k, r, rep
-        # colonnes physiques
+        # physical columns
         cols = []
         for entry in layout:
             if entry[0] == "item":
@@ -862,7 +862,7 @@ class ProcReport(Proc):
             return stat_compute(it.stat, xs, nm, len(idxs))
 
         def build(idxs, level, brk, obs=None):
-            """Les valeurs d'une ligne : ``level`` = dernier niveau de regroupement renseigné."""
+            """The values of a row: ``level`` = last grouping level filled in."""
             for c in cols:
                 it = c.item
                 if it.usage == "COMPUTED":
@@ -941,8 +941,8 @@ class ProcReport(Proc):
         return cols, rows
 
     def _levels(self, it, vals, keep):
-        """Clé de regroupement (valeur formatée sans blancs) de chaque observation, rang de chaque niveau,
-        observation représentative du niveau."""
+        """Grouping key (formatted value without blanks) of each observation, rank of each level,
+        representative observation of the level."""
         fmt = it.fmt
         key, aligned, first, count, rep = {}, {}, {}, {}, {}
         for i in keep:
@@ -992,7 +992,7 @@ class ProcReport(Proc):
             it = c.item
             if c.across is None and it.usage == "ANALYSIS" and it.var.upper() == var.upper() and it.stat == stat:
                 return self._env.slots[c.slot]
-        raise SasError(f"COMPUTE : {var}.{stat} n'est pas une colonne du rapport", self.line)
+        raise SasError(f"COMPUTE: {var}.{stat} is not a column of the report", self.line)
 
     def _compile(self, cols, items, dims):
         env = ComputeEnv(self, self.line)
@@ -1012,7 +1012,7 @@ class ProcReport(Proc):
                 continue
             u = it.name.upper()
             if u in env.vars and env.vars[u].kind != "temp" and env.vars[u].slot != c.slot:
-                continue   # la même variable deux fois : la première colonne
+                continue   # the same variable twice: the first column
             v = env.slots[c.slot]
             if it.usage == "ANALYSIS" and it.name.upper() == it.var.upper():
                 env.vars[u] = ComputeEnv._V(it.name, c.slot, "N", 8, "analysis-bare")

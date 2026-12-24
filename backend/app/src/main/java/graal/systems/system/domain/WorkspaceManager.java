@@ -67,8 +67,8 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
     private final WorkspaceSchedulerAdapter workspaceSchedulerAdapter;
     private final RbacService rbacService;
     /**
-     * Le domaine des espaces : chacun est servi par graal-api sur SON hôte,
-     * {@code https://<id>.<domaine>/} (ADR 0028). Vide : pas d'adresse, la console n'ouvre rien.
+     * The domain of workspaces: each one is served by graal-api on ITS host,
+     * {@code https://<id>.<domain>/} (ADR 0028). Empty: no address, the console opens nothing.
      */
     @Setter
     @Value("${platform.workspace.domain:}")
@@ -76,9 +76,9 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
     private final UsageRepositoryAdapter usageRepositoryAdapter;
     private final ProjectRepositoryAdapter projectRepositoryAdapter;
     /**
-     * F8.12 / SEC-12 (2026-10-10) : la creation et la reprise d'un espace sont refusees par la somme
-     * des ressources du locataire. Injecte par setter (facultatif) : les bancs unitaires qui construisent
-     * le gestionnaire a la main n'ont pas de quotas, l'application en a toujours un.
+     * F8.12 / SEC-12 (2026-10-10): creating and resuming a workspace are refused by the sum
+     * of the tenant's resources. Injected by setter (optional): the unit benches that build
+     * the manager by hand have no quotas, the application always has one.
      */
     @Setter(onMethod_ = @Autowired(required = false))
     private WorkspaceQuotaGuard workspaceQuotaGuard;
@@ -109,17 +109,17 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
                         }));
     }
 
-    /** ADR 0053 : la lecture sans statut du pod — même droit que {@link #findWorkspaceById}. */
+    /** ADR 0053: reading without the pod status — same permission as {@link #findWorkspaceById}. */
     @Override
     public Mono<Workspace> readWorkspace(Tenant tenant, String id) {
         return onWorkspace(tenant, id, CommonActions.WORKSPACE_READ, CommonActions.PROJECT_READ, Mono::just);
     }
 
     /**
-     * L'espace qu'on OUVRE (ADR 0028) : {@code /workspace/edit} sur cet espace — y entrer, c'est y
-     * exécuter du code, la lecture ne suffit pas — ou, s'il est rattaché à un projet, {@code /project/edit}
-     * sur ce projet (dette 41). Ne lit ni l'infrastructure ni le statut du pod : c'est le relais qui
-     * découvrira si l'espace répond.
+     * The workspace being OPENED (ADR 0028): {@code /workspace/edit} on this workspace — entering it means
+     * executing code in it, reading is not enough — or, if it is attached to a project, {@code /project/edit}
+     * on that project (debt 41). Reads neither the infrastructure nor the pod status: it is the relay that
+     * will find out whether the workspace answers.
      */
     @Override
     public Mono<Workspace> openWorkspace(Tenant tenant, String id) {
@@ -127,10 +127,10 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
     }
 
     /**
-     * Démarre l'espace (dette 58) : remet son Deployment à une réplique. Même droit que l'ouverture.
-     * F8.12 (2026-10-10) : un espace ARRÊTÉ qu'on reprend passe d'abord les quotas de ressources
-     * ({@link WorkspaceQuotaGuard}, verrou du locataire tenu jusqu'au commit) ; un espace déjà en marche
-     * n'est ni recompté ni refusé (le démarrage est idempotent).
+     * Starts the workspace (debt 58): sets its Deployment back to one replica. Same permission as opening.
+     * F8.12 (2026-10-10): a STOPPED workspace being resumed first passes the resource quotas
+     * ({@link WorkspaceQuotaGuard}, tenant lock held until commit); a workspace already running
+     * is neither recounted nor refused (starting is idempotent).
      */
     @Override
     @org.springframework.transaction.annotation.Transactional
@@ -141,20 +141,21 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
                         .defaultIfEmpty(Optional.empty())
                         .flatMap(running -> running.isPresent()
                                 ? Mono.<Void>empty()
-                                // SEC-12 : l'espace repris compte de nouveau dans la somme des ressources du
-                                // locataire — noté AVANT le démarrage, pour qu'un échec le laisse compté plutôt
-                                // qu'oublié ; et le début de sa période de marche est posé (F8.12).
+                                // SEC-12: the resumed workspace counts again in the sum of the tenant's
+                                // resources — recorded BEFORE the start, so that a failure leaves it counted rather
+                                // than forgotten; and the start of its running period is set (F8.12).
                                 : admit(tenant, workspace).then(Mono.defer(() ->
                                 this.workspaceRepositoryAdapter.markWorkspaceStarted(tenant, workspace.getId(), this.instantFactory.now()))))
                         .then(this.workspaceSchedulerAdapter.start(tenant, workspace))
-                        // Démarré = actif maintenant (dette 58) : sinon l'arrêt sur inactivité le couperait au balayage suivant.
+                        // Started = active now (debt 58): otherwise the stop on inactivity would cut it at the next sweep.
                         .then(Mono.defer(() -> this.workspaceRepositoryAdapter.touchWorkspace(tenant.getId(), workspace.getId(), this.instantFactory.now())))
                         .thenReturn(workspace));
     }
 
     /**
-     * Arrête l'espace (dette 58) : son Deployment passe à zéro réplique ; les fichiers de l'espace restent.
-     * L'état voulu est noté APRÈS l'arrêt réussi (SEC-12) : l'espace ne sort des quotas qu'arrêté.
+     * Stops the workspace (debt 58): its Deployment goes to zero replicas; the workspace files remain.
+     * The desired state is recorded AFTER the successful stop (SEC-12): the workspace only leaves the quotas once
+     * stopped.
      */
     @Override
     public Mono<Workspace> stopWorkspace(Tenant tenant, String id) {
@@ -164,17 +165,17 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
                         .defaultIfEmpty(Optional.empty())
                         .flatMap(since -> this.workspaceSchedulerAdapter.stop(tenant, workspace)
                                 .then(this.workspaceRepositoryAdapter.markWorkspaceStopped(tenant, workspace.getId(), true))
-                                // F8.12 : la période de marche qui s'achève est facturée maintenant, pas à la
-                                // suppression ; un espace déjà arrêté n'est pas refacturé.
+                                // F8.12: the running period that ends is billed now, not on
+                                // deletion; a workspace already stopped is not billed again.
                                 .then(since.map(start -> billRunningPeriod(tenant, workspace, start)).orElseGet(Mono::empty)))
                         .thenReturn(workspace));
     }
 
     /**
-     * Le droit sur un espace (dette 41) : {@code workspaceAction} sur l'espace, OU {@code projectAction}
-     * sur son projet s'il est rattaché à un projet. La ligne est lue d'abord (bornée au locataire) pour
-     * connaître le projet ; une ligne absente se contrôle sur l'espace seul — un utilisateur sans droit
-     * reçoit le même refus qu'avant, que l'espace existe ou non.
+     * The permission on a workspace (debt 41): {@code workspaceAction} on the workspace, OR {@code projectAction}
+     * on its project if it is attached to a project. The row is read first (bounded to the tenant) to
+     * know the project; an absent row is checked on the workspace alone — a user without the permission
+     * receives the same refusal as before, whether the workspace exists or not.
      */
     private <T> Mono<T> onWorkspace(Tenant tenant, String id, String workspaceAction, String projectAction, Function<Workspace, Mono<T>> then) {
         return this.workspaceRepositoryAdapter.findWorkspaceById(tenant, id)
@@ -195,9 +196,9 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
     }
 
     /**
-     * Rattacher un espace à un projet (dette 41) : le projet existe DANS ce locataire (sinon 400
-     * {@code PROJECT_NOT_FOUND}, aussi pour le projet d'un autre locataire) et l'appelant peut le
-     * modifier — rattacher, c'est ouvrir l'espace à tous ceux qui modifient le projet.
+     * Attaching a workspace to a project (debt 41): the project exists IN this tenant (otherwise 400
+     * {@code PROJECT_NOT_FOUND}, also for another tenant's project) and the caller can
+     * modify it — attaching means opening the workspace to everyone who modifies the project.
      */
     private Mono<Void> canAttach(Tenant tenant, String projectId) {
         if (StringUtils.isBlank(projectId)) {
@@ -218,15 +219,15 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
     @Override
     @org.springframework.transaction.annotation.Transactional
     public Mono<Workspace> createWorkspace(Tenant tenant, Workspace workspace) {
-        // Un `switch` sur une chaîne nulle lève une NullPointerException : un POST sans `type` rendait 500
-        // (mesuré sur dev le 2026-10-16). Le type est obligatoire : 400 MISSING_PARAMETER.
+        // A `switch` on a null string throws a NullPointerException: a POST without `type` returned 500
+        // (measured on dev on 2026-10-16). The type is mandatory: 400 MISSING_PARAMETER.
         if (StringUtils.isBlank(workspace.getType())) {
             return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("type"));
         }
         switch (workspace.getType()) {
             case "vscode":
             case "jupyter":
-            // ADR 0028 : le 3e type servi par l'ordonnanceur et le relais (bfbf51c6) ; refusé ici jusqu'au 2026-10-16.
+            // ADR 0028: the 3rd type served by the scheduler and the relay (bfbf51c6); refused here until 2026-10-16.
             case "rstudio":
             case "superset":
             case "metabase":
@@ -234,7 +235,7 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
             case "grafana":
             case "sas-studio":
             case "livecoding":
-            // Le noyau d'une SESSION interactive (ADR 0042 §5) : graal_kernel_server.py dans l'image jupyter.
+            // The kernel of an interactive SESSION (ADR 0042 §5): graal_kernel_server.py in the jupyter image.
             case "kernel":
                 break;
             default:
@@ -246,7 +247,7 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
             case "vscode" -> "4.9.1-release-1";
             case "jupyter" -> "3.1.1-release-1";
             case "rstudio" -> "4.6.1-release-1";
-            // Les versions des images de runtime-images/ servies depuis le 2026-10-19 (ADR 0028).
+            // The versions of the runtime-images/ images served since 2026-10-19 (ADR 0028).
             case "superset" -> "6.1.0";
             case "metabase" -> "0.63.18.2";
             case "zeppelin" -> "0.12.1";
@@ -280,13 +281,13 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
                                                                             return Mono.error(StandardErrorCodes.MISSING_OWNER.wrapAsException());
                                                                         }
 
-                                                                        // F8.12 / SEC-12 : refusé par la somme des ressources AVANT
-                                                                        // toute écriture (verrou du locataire jusqu'au commit).
+                                                                        // F8.12 / SEC-12: refused by the sum of resources BEFORE
+                                                                        // any write (tenant lock until commit).
                                                                         return admit(tenant, workspace)
                                                                                 .then(Mono.defer(() -> this.workspaceRepositoryAdapter.createWorkspace(tenant, workspace)))
                                                                                 .onErrorStop()
-                                                                                // L'origine publique de l'espace (ADR 0028) : certains outils
-                                                                                // la veulent au démarrage (Zeppelin : origines WebSocket admises).
+                                                                                // The public origin of the workspace (ADR 0028): some tools
+                                                                                // want it at startup (Zeppelin: admitted WebSocket origins).
                                                                                 .doOnNext(created -> workspace.setPublicUrl(publicUrl(this.workspaceDomain, workspace.getId())))
                                                                                 .flatMap(workspace1 -> this.workspaceSchedulerAdapter.create(tenant, workspace)
                                                                                         .flatMap(p -> this.searchOperationAdapter.save(tenant, p).thenReturn(p))
@@ -317,16 +318,16 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
     @Override
     public Mono<Workspace> updateWorkspace(Tenant tenant, Workspace oldWorkspace, Workspace newWorkspace) {
 
-        // Le refus était CONSTRUIT puis jeté (`Mono.error(...)` en instruction, sans `return`) : un PATCH
-        // changeait le type en silence, et des options absentes sortaient en NPE, donc 500 (2026-10-03,
+        // The refusal was BUILT then thrown away (`Mono.error(...)` as a statement, without `return`): a PATCH
+        // changed the type silently, and absent options came out as an NPE, hence a 500 (2026-10-03,
         // NoDiscardedErrorTest).
         if (!java.util.Objects.equals(oldWorkspace.getType(), newWorkspace.getType())) {
             return Mono.error(StandardErrorCodes.WORKSPACE_INVALID.wrapAsException("type can not be changed"));
         }
 
         newWorkspace.setUpdated(this.instantFactory.now());
-        // Dette 41 : l'espace se modifie aussi par qui modifie son projet ; un CHANGEMENT de projet exige
-        // de pouvoir modifier le nouveau (et qu'il soit de ce locataire).
+        // Debt 41: the workspace is also modified by whoever modifies its project; a CHANGE of project requires
+        // being able to modify the new one (and that it belongs to this tenant).
         Mono<Void> attach = java.util.Objects.equals(oldWorkspace.getProjectId(), newWorkspace.getProjectId())
                 ? Mono.empty()
                 : canAttach(tenant, newWorkspace.getProjectId());
@@ -348,12 +349,12 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
                                         .then(this.workspaceSchedulerAdapter.delete(tenant, workspace))
                                         .then(this.searchOperationAdapter.delete(tenant, workspace))
                                         .then(this.quotaManagerInputPort.incrementOrDecrementValueForQuota(tenant, Quotas.WORKSPACES_MAX, -1))
-                                        // F8.12 : seule la période de marche EN COURS reste à facturer (les
-                                        // précédentes l'ont été à chaque arrêt) ; arrêté, rien.
+                                        // F8.12: only the CURRENT running period remains to be billed (the
+                                        // previous ones were billed at each stop); stopped, nothing.
                                         .then(since.map(start -> billRunningPeriod(tenant, workspace, start)).orElseGet(Mono::empty))
                                         .thenReturn(workspace))
                         ))
-                // Dette 17 : les affectations portées par la ressource partent avec elle.
+                // Debt 17: the assignments carried by the resource go with it.
                 .flatMap(deleted -> this.rbacService.forgetResource(tenant, CommonActions.WORKSPACE, deleted.getId()).thenReturn(deleted));
     }
 
@@ -363,19 +364,19 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
     }
 
     /**
-     * F8.12 (2026-10-10) : l'usage d'une période de marche (minutes d'instance de {@code instanceType}),
-     * rattaché à l'espace ET à son projet — c'est ce qui le fait entrer dans les coûts du projet
-     * ({@code GET /costs?for=project}, {@code GET /costs/projects}). Un échec est journalisé, jamais
-     * propagé : il ne doit pas faire échouer l'arrêt ou la suppression qui le déclenche.
+     * F8.12 (2026-10-10): the usage of a running period (instance minutes of {@code instanceType}),
+     * attached to the workspace AND to its project — this is what brings it into the project's costs
+     * ({@code GET /costs?for=project}, {@code GET /costs/projects}). A failure is logged, never
+     * propagated: it must not make the stop or deletion that triggers it fail.
      */
     private Mono<Void> billRunningPeriod(Tenant tenant, Workspace workspace, Instant since) {
-        // 2026-10-26 : la période part de la fin de celle déjà facturée (clôture mensuelle, UsagePeriodCloser)
-        // si elle est postérieure à la mise en marche ; réservée avant d'être écrite (jamais deux fois).
+        // 2026-10-26: the period starts from the end of the one already billed (monthly closing, UsagePeriodCloser)
+        // if it is later than the start; reserved before being written (never twice).
         return UsagePeriods.close(this.usagePeriodRepositoryAdapter, this.usageRepositoryAdapter, tenant,
                 UsagePeriods.workspace(workspace, since), this.instantFactory.now());
     }
 
-    /** Jusqu'où chaque ressource a été facturée (2026-10-26) ; absent des tests qui construisent ce gestionnaire à la main. */
+    /** How far each resource has been billed (2026-10-26); absent from the tests that build this manager by hand. */
     private graal.systems.system.adapter.UsagePeriodRepositoryAdapter usagePeriodRepositoryAdapter;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -383,7 +384,7 @@ public class WorkspaceManager implements WorkspaceManagerInputPort {
         this.usagePeriodRepositoryAdapter = usagePeriodRepositoryAdapter;
     }
 
-    /** L'adresse publique de l'espace {@code workspaceId}, servi par graal-api sur son hôte (ADR 0028). */
+    /** The public address of workspace {@code workspaceId}, served by graal-api on its host (ADR 0028). */
     static String publicUrl(String workspaceDomain, String workspaceId) {
         return WorkspaceHosts.normalize(workspaceDomain).isEmpty() ? null : WorkspaceHosts.origin(workspaceId, workspaceDomain) + "/";
     }

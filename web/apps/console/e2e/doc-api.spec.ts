@@ -4,13 +4,13 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Documentation interactive de l'API (décision D3 du 2026-10-27) : les deux chemins d'accès de la
- * console — menu utilisateur et palette ⌘K, groupe « Aide » — mènent à `/$tenant/api-docs`. En mode
- * maquette (MSW), graal-api n'est pas là : l'écran dit « fonction indisponible » au lieu d'embarquer la
- * console dans son propre cadre. La page de graal-api elle-même (Swagger UI embarqué, aucune URL
- * externe) est éprouvée contre le vrai graal-api par `e2e/live/doc-api.spec.ts`.
+ * Interactive API documentation (decision D3 of 2026-10-27): the two access paths of the
+ * console — user menu and ⌘K palette, "Help" group — lead to `/$tenant/api-docs`. In mock
+ * mode (MSW), graal-api is not there: the screen says "feature unavailable" instead of embedding the
+ * console in its own frame. The graal-api page itself (embedded Swagger UI, no external
+ * URL) is tested against the real graal-api by `e2e/live/doc-api.spec.ts`.
  *
- * Definition of done : aucune erreur de console, capture `doc-api-*.png` dans `docs/porting/captures/`.
+ * Definition of done: no console error, screenshot `doc-api-*.png` in `docs/porting/captures/`.
  */
 const SHOTS = resolve(import.meta.dirname, '../../../../docs/porting/captures');
 const TENANT = 'energie-demo';
@@ -45,9 +45,7 @@ async function signIn(page: Page, path: string) {
 
 test.beforeAll(() => mkdirSync(SHOTS, { recursive: true }));
 
-test('menu utilisateur → Documentation de l’API : l’écran existe, indisponible en maquette', async ({
-  page,
-}) => {
+test('user menu → API documentation: the screen exists, unavailable in mock mode', async ({ page }) => {
   const errors = watchConsole(page);
   await signIn(page, `/${TENANT}/preferences`);
   await page.getByRole('button', { name: 'Menu utilisateur' }).click();
@@ -56,13 +54,13 @@ test('menu utilisateur → Documentation de l’API : l’écran existe, indispo
   const screen = page.getByTestId('api-docs');
   await expect(screen.getByRole('heading', { name: 'Documentation de l’API', level: 1 })).toBeVisible();
   await expect(screen.getByTestId('resource-state-unavailable')).toBeVisible();
-  // Jamais un cadre vers /api/v1/docs en maquette : Vite y servirait la console elle-même.
+  // Never a frame to /api/v1/docs in mock mode: Vite would serve the console itself there.
   await expect(page.getByTestId('api-docs-frame')).toHaveCount(0);
-  await shoot(page, 'maquette');
+  await shoot(page, 'mockup');
   expect(errors).toEqual([]);
 });
 
-test('palette ⌘K → groupe Aide → Documentation de l’API', async ({ page }) => {
+test('⌘K palette → “Aide” group → “Documentation de l’API”', async ({ page }) => {
   const errors = watchConsole(page);
   await signIn(page, `/${TENANT}/preferences`);
   await page.keyboard.press('ControlOrMeta+k');
@@ -76,7 +74,7 @@ test('palette ⌘K → groupe Aide → Documentation de l’API', async ({ page 
   expect(errors).toEqual([]);
 });
 
-test('en anglais : « API documentation »', async ({ page }) => {
+test('in English: "API documentation"', async ({ page }) => {
   const errors = watchConsole(page);
   await signIn(page, `/${TENANT}/preferences`);
   await page.getByTestId('preferences-language-en').click();
@@ -84,7 +82,7 @@ test('en anglais : « API documentation »', async ({ page }) => {
   await expect(page.getByTestId('user-menu-api-docs')).toHaveText('API documentation');
   await page.getByTestId('user-menu-api-docs').click();
   await expect(page.getByRole('heading', { name: 'API documentation', level: 1 })).toBeVisible();
-  // Retour au français pour les specs suivantes (la langue est gardée dans ce navigateur).
+  // Back to French for the following specs (the language is kept in this browser).
   await page.evaluate(() => window.localStorage.removeItem('graal.lang'));
   expect(errors).toEqual([]);
 });

@@ -25,24 +25,26 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * ADR 0114, lot K2 (PR 3) : la sortie d'un run vers les KDC d'un realm DÉCLARÉ par le locataire
- * ({@code RunConnections.Destinations#realmKdcs}) — une destination que le locataire choisit, donc les gardes de
- * destination de la plateforme, plus strictes que celles d'un hôte de connexion d'avant (revue sécurité de #941, n° 2) :
+ * ADR 0114, lot K2 (PR 3): the egress of a run to the KDCs of a realm DECLARED by the tenant
+ * ({@code RunConnections.Destinations#realmKdcs}) — a destination the tenant chooses, hence the platform's
+ * destination guards, stricter than those of a connection host from before (security review of #941, no. 2):
  *
  * <ol>
- *   <li>la FORME, relue au lancement ({@link KerberosKdcs#problem}) : nom DNS ou IPv4 stricte, jamais un nom du cluster
- *       ni de l'hôte, jamais une adresse déguisée ({@code 0x7f.1}) ;</li>
- *   <li>le nom RÉSOLU ici, et CHAQUE adresse passée à la politique de destination de graal-api
- *       ({@link DestinationPolicy#allows}, {@code graal.connections.allowed-cidrs}) : boucle locale, lien local (dont
- *       {@code 169.254.169.254}), adresse non spécifiée, multidiffusion refusées toujours ; privées (RFC 1918), CGNAT
- *       ({@code 100.64/10}, l'espace des pods de nombreux clusters), ULA, IPv4 embarquée refusées SAUF plage ouverte par
- *       l'exploitant — un geste d'exploitation, jamais une option de locataire ;</li>
- *   <li>le run reçoit un egress {@code /32} (ou {@code /128}) par adresse résolue, TCP sur le seul port du KDC (le
- *       {@code krb5.conf} du run est TCP seul) — la règle de tous les hôtes des connexions ({@code LowCodeEgress}), donc
- *       aussi sa limite : une adresse changée pendant le run n'est pas ouverte.</li>
+ *   <li>the FORM, re-read at launch ({@link KerberosKdcs#problem}): strict DNS name or IPv4, never a name of
+ *   the cluster
+ *       or of the host, never a disguised address ({@code 0x7f.1});</li>
+ *   <li>the name RESOLVED here, and EVERY address put through graal-api's destination policy
+ *       ({@link DestinationPolicy#allows}, {@code graal.connections.allowed-cidrs}): loopback, link-local
+ *       (including {@code 169.254.169.254}), unspecified address, multicast always refused; private (RFC
+ *       1918), CGNAT ({@code 100.64/10}, the pod space of many clusters), ULA, embedded IPv4 refused UNLESS a
+ *       range opened by the operator — an operator action, never a tenant option;</li>
+ *   <li>the run receives a {@code /32} (or {@code /128}) egress per resolved address, TCP on the KDC's port
+ *   only (the
+ *       run's {@code krb5.conf} is TCP only) — the rule of all connection hosts ({@code LowCodeEgress}), hence
+ *       also its limit: an address changed during the run is not opened.</li>
  * </ol>
  *
- * <p>graal-api ne parle jamais à ces KDC (lot K4) : il ne fait que résoudre leur nom.</p>
+ * <p>graal-api never talks to these KDCs (lot K4): it only resolves their name.</p>
  */
 @Slf4j
 final class KerberosRealmEgress {
@@ -63,16 +65,16 @@ final class KerberosRealmEgress {
         return resolve(realmKdcs, policy, KerberosKdcs.clusterAddresses(null), refusal, resolver);
     }
 
-    /** Avec les CIDR du cluster réglés ({@code graal.kerberos.cluster-cidrs}, {@link KerberosKdcs#clusterAddresses}). */
+    /** With the cluster CIDRs configured ({@code graal.kerberos.cluster-cidrs}, {@link KerberosKdcs#clusterAddresses}). */
     static List<Map<String, Object>> resolve(Set<String> realmKdcs, DestinationPolicy policy, Predicate<InetAddress> clusterAddress,
                                              Function<String, RuntimeException> refusal) {
         return resolve(realmKdcs, policy, clusterAddress, refusal, InetAddress::getAllByName);
     }
 
     /**
-     * Revue sécurité de K2/K4 (2026-11-25, mineur 4) : le nom est résolu ABSOLU ({@code hôte.}, aucun domaine de recherche
-     * de graal-api), et une adresse des pods ou des services du cluster ({@code clusterAddress}) est refusée MÊME ouverte
-     * par {@code graal.connections.allowed-cidrs}.
+     * Security review of K2/K4 (2026-11-25, minor 4): the name is resolved as ABSOLUTE ({@code host.}, no
+     * graal-api search domain), and an address of the cluster's pods or services ({@code clusterAddress}) is
+     * refused EVEN if opened by {@code graal.connections.allowed-cidrs}.
      */
     static List<Map<String, Object>> resolve(Set<String> realmKdcs, DestinationPolicy policy, Predicate<InetAddress> clusterAddress,
                                              Function<String, RuntimeException> refusal, Resolver resolver) {
@@ -110,7 +112,7 @@ final class KerberosRealmEgress {
                 entry.put("ports", List.of(port));
                 egress.add(entry);
             }
-            log.info("Egress (KDC d'un realm déclaré) ouvert vers {} ({} adresse(s), port {})", host, addresses.length, port);
+            log.info("Egress (KDC of a declared realm) opened to {} ({} address(es), port {})", host, addresses.length, port);
         }
         return egress;
     }

@@ -23,13 +23,13 @@ import reactor.core.scheduler.Schedulers;
 import java.time.Duration;
 
 /**
- * La purge de ce qui survit au pod d'un run (lots L3 et L4, ADR 0083 §4) : fin du journal et rapport d'exécution
- * de plus de {@code graal.system.run-retention.days} jours (30 par défaut, {@code 0} coupe la purge).
+ * The purge of what survives a run's pod (lots L3 and L4, ADR 0083 §4): log tail and execution report
+ * older than {@code graal.system.run-retention.days} days (30 by default, {@code 0} turns the purge off).
  *
- * <p>Même mécanisme que {@link WorkspaceIdleSweeper} (tâche planifiée du backend) : un {@code SmartLifecycle}
- * qui tourne toutes les {@code graal.system.run-retention.purge-interval} (1 h) sur la réplique LEADER
- * seulement (verrou consultatif PostgreSQL), tous locataires confondus. Un échec est journalisé et le
- * balayage suivant reprend.</p>
+ * <p>Same mechanism as {@link WorkspaceIdleSweeper} (backend scheduled task): a {@code SmartLifecycle}
+ * that runs every {@code graal.system.run-retention.purge-interval} (1 h) on the LEADER replica
+ * only (PostgreSQL advisory lock), all tenants together. A failure is logged and the
+ * next sweep resumes.</p>
  */
 @Slf4j
 @Service
@@ -52,7 +52,7 @@ public class RunRetentionSweeper implements SmartLifecycle {
         this.interval = interval;
     }
 
-    /** Un balayage : le nombre de lignes supprimées. Rien hors du leader. */
+    /** One sweep: the number of rows deleted. Nothing outside the leader. */
     Mono<Long> sweep() {
         if (!this.leadership.isLeader()) {
             return Mono.just(0L);
@@ -60,7 +60,7 @@ public class RunRetentionSweeper implements SmartLifecycle {
         return this.retention.purgeExpired()
                 .doOnNext(removed -> {
                     if (removed > 0) {
-                        log.info("journaux et rapports de run purgés : {} ligne(s) au-delà de la durée de conservation", removed);
+                        log.info("run logs and reports purged: {} row(s) past the retention period", removed);
                     }
                 });
     }
@@ -70,7 +70,7 @@ public class RunRetentionSweeper implements SmartLifecycle {
         this.loop = Flux.interval(this.interval, this.interval, Schedulers.boundedElastic())
                 .onBackpressureDrop()
                 .concatMap(t -> sweep().onErrorResume(e -> {
-                    log.error("purge des journaux de run en échec", e);
+                    log.error("purge of run logs failed", e);
                     return Mono.empty();
                 }), 1)
                 .subscribe();

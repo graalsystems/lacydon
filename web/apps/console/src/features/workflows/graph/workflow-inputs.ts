@@ -6,9 +6,9 @@ import type { FieldSpec, FormValues } from '@/components/patterns';
 import { matchesInputType } from './workflow-graph';
 
 /**
- * « Lancer avec paramètres » (ADR 0102 §4) : le formulaire est généré depuis les `inputs` déclarés du
- * workflow. Les valeurs partent en `parameters` (`nom=valeur`) du run ; une valeur laissée vide n'est
- * pas envoyée — le serveur pose alors le défaut, et refuse (400 `WORKFLOW_INVALID`) un obligatoire absent.
+ * "Launch with parameters" (ADR 0102 §4): the form is generated from the workflow's declared `inputs`.
+ * The values go out as the run's `parameters` (`name=value`); a value left empty is not
+ * sent — the server then sets the default, and refuses (400 `WORKFLOW_INVALID`) a missing required one.
  */
 export const inputKey = (name: string) => `param:${name}`;
 
@@ -56,7 +56,7 @@ const typeOf = (input: ContractWorkflowInput): 'string' | 'number' | 'boolean' |
   return type === 'number' || type === 'boolean' || type === 'json' || type === 'date' ? type : 'string';
 };
 
-/** Valeurs initiales : le défaut déclaré (un booléen sans défaut part à `false`). */
+/** Initial values: the declared default (a boolean without a default starts at `false`). */
 export function inputInitialValues(inputs: readonly ContractWorkflowInput[]): FormValues {
   return Object.fromEntries(
     inputs.map((input) => [
@@ -71,7 +71,7 @@ export function inputInitialValues(inputs: readonly ContractWorkflowInput[]): Fo
 const asText = (value: unknown): string =>
   typeof value === 'boolean' ? String(value) : typeof value === 'string' ? value.trim() : '';
 
-/** Contrôle avant l'envoi : obligatoires, valeurs permises, type. Messages déjà traduits. */
+/** Check before sending: required ones, allowed values, type. Messages already translated. */
 export const inputsSchema = (t: TFunction, inputs: readonly ContractWorkflowInput[]) =>
   z.custom<FormValues>().superRefine((values, context) => {
     for (const input of inputs) {
@@ -93,7 +93,7 @@ export const inputsSchema = (t: TFunction, inputs: readonly ContractWorkflowInpu
     }
   });
 
-/** Valeurs du formulaire → `WorkflowRun.parameters` (`nom=valeur`, vides omis). */
+/** Form values → `WorkflowRun.parameters` (`name=value`, empty ones omitted). */
 export function toRunParameters(inputs: readonly ContractWorkflowInput[], values: FormValues): string[] {
   return inputs.flatMap((input) => {
     const value = asText(values[inputKey(input.name)]);

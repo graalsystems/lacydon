@@ -11,7 +11,7 @@ package graal.systems.system;
 
 import java.time.Instant;
 
-/** Un commentaire sur une activité ({@code CommentActivity} au contrat). Seul son auteur le modifie ou le supprime. */
+/** A comment on an activity ({@code CommentActivity} in the contract). Only its author modifies or deletes it. */
 public record ActivityComment(String id, String tenantId, String activityId, String userId, String comment,
                               Instant created, Instant updated) {
 }

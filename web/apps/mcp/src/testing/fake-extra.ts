@@ -16,23 +16,23 @@ import { DATASTORE_PLANTED, DATASTORE_ROUTES, resetDatastores } from './fake-dat
 import { fakeWorkflows, WORKFLOW_ROUTES } from './fake-workflows.ts';
 
 /**
- * Routes du faux `graal-api` ajoutées avec les outils de l'ADR 0022 : workflows, statistiques,
- * métriques, événements et fichiers de run, arrêt d'un run, fichiers de bucket (lecture, dépôt,
- * suppression), métadonnées de table, entrepôts de données, moteur low-code, espaces de travail,
- * expériences et modèles ML, secrets, runtimes, quotas, usages, audit. Celles du lot L07
- * (connexions de données, lignage, qualité, aperçu) vivent dans `fake-data.ts`.
+ * Routes of the fake `graal-api` added with the tools of ADR 0022: workflows, statistics,
+ * metrics, events and files of a run, stopping a run, bucket files (read, upload,
+ * deletion), table metadata, data warehouses, low-code engine, workspaces,
+ * ML experiments and models, secrets, runtimes, quotas, usages, audit. Those of lot L07
+ * (data connections, lineage, quality, preview) live in `fake-data.ts`.
  *
- * Mêmes appuis que `fake-api.ts` : les formes et media types du contrat (`merged.yaml`), et les
- * refus que le vrai backend oppose (400 `MISSING_OWNER` d'un jeton machine, 400
- * `MISSING_PARAMETER` d'un run de workflow sans infrastructure, `number` obligatoire sur
- * `GET /runs`…). Chaque route se coupe par `fake.disable(<operationId>)`.
+ * Same supports as `fake-api.ts`: the shapes and media types of the contract (`merged.yaml`), and the
+ * refusals the real backend returns (400 `MISSING_OWNER` for a machine token, 400
+ * `MISSING_PARAMETER` for a workflow run without infrastructure, `number` mandatory on
+ * `GET /runs`…). Each route is disabled with `fake.disable(<operationId>)`.
  *
- * Plusieurs réponses portent **volontairement** des valeurs sensibles (valeur d'un secret, mot de
- * passe d'un entrepôt, kubeconfig, mot de passe d'un utilisateur d'audit) : c'est ce qui prouve,
- * dans `test/tools-more.test.ts`, qu'aucune ne sort d'un outil.
+ * Several responses **deliberately** carry sensitive values (value of a secret, password
+ * of a warehouse, kubeconfig, password of an audit user): this is what proves,
+ * in `test/tools-more.test.ts`, that none comes out of a tool.
  */
 
-/** Lignes du journal des actions (R2.4), le plus récent d'abord, comme `GET /audit/actions`. */
+/** Rows of the action log (R2.4), most recent first, like `GET /audit/actions`. */
 const AUDIT_ACTIONS = [
   {
     id: 'aud_0003',
@@ -100,7 +100,7 @@ const AUDIT_ACTIONS = [
     kind: 'WRITE',
   },
   {
-    // Une lecture authentifiée, journalisée depuis F8.10 (2026-10-10).
+    // An authenticated read, logged since F8.10 (2026-10-10).
     id: 'aud_0000',
     tenant_id: 'energie-demo',
     created: '2026-09-30T07:55:00Z',
@@ -124,7 +124,7 @@ const AUDIT_ACTIONS = [
   },
 ];
 
-/** Les valeurs admises par filtre du journal des actions (`AuditActionHandler.oneOf`). */
+/** The values allowed per filter of the action log (`AuditActionHandler.oneOf`). */
 const AUDIT_ENUMS: Record<string, readonly string[]> = {
   principal_type: ['USER', 'CLIENT', 'DEVICE'],
   result: ['ALLOWED', 'DENIED'],
@@ -133,8 +133,8 @@ const AUDIT_ENUMS: Record<string, readonly string[]> = {
 };
 
 /**
- * Les filtres communs à `GET /audit/actions` et à son export, appliqués comme le backend : une
- * valeur hors énumération est un 400 `WRONG_TYPE_PARAMETER`, pas un filtre vide.
+ * The filters common to `GET /audit/actions` and its export, applied like the backend: a
+ * value outside the enumeration is a 400 `WRONG_TYPE_PARAMETER`, not an empty filter.
  */
 function auditLines(query: URLSearchParams): typeof AUDIT_ACTIONS | FakeResponse {
   for (const [name, allowed] of Object.entries(AUDIT_ENUMS)) {
@@ -164,7 +164,7 @@ function auditLines(query: URLSearchParams): typeof AUDIT_ACTIONS | FakeResponse
   );
 }
 
-/** Coût de chaque projet (F8.12), le plus cher d'abord ; la ligne sans projet n'a pas de `project_id`. */
+/** Cost of each project (F8.12), most expensive first; the row without a project has no `project_id`. */
 const PROJECT_COSTS = [
   {
     project_id: 'prj_conso',
@@ -223,7 +223,7 @@ const json = (body: unknown): FakeResponse => ({
 });
 const empty = (status: number): FakeResponse => ({ status, headers: {}, body: undefined });
 
-/** Séries d'usage (ADR 0053) : quatre relevés de 30 s ; `metric` hors cpu/memory → 400, comme graal-api. */
+/** Usage series (ADR 0053): four 30 s readings; `metric` other than cpu/memory → 400, like graal-api. */
 export function usageSeries(request: FakeRequest): FakeResponse {
   const metric = request.query.get('metric') ?? '';
   if (metric !== 'cpu' && metric !== 'memory') {
@@ -241,45 +241,45 @@ export function usageSeries(request: FakeRequest): FakeResponse {
   return json(values.map((value, index) => ({ at: new Date(base + index * 30_000).toISOString(), value })));
 }
 
-/** Valeurs sensibles plantées dans les réponses : aucune ne doit sortir d'un outil. */
+/** Sensitive values planted in the responses: none must come out of a tool. */
 export const PLANTED_SECRETS = {
-  secretValue: 'valeur-secrete-de-test-ne-doit-pas-sortir',
-  warehousePassword: 'mot-de-passe-entrepot-ne-doit-pas-sortir',
-  optionsPassword: 'mot-de-passe-options-ne-doit-pas-sortir',
-  auditPassword: 'hash-de-mot-de-passe-ne-doit-pas-sortir',
-  identityProviderSecret: 'secret-client-oidc-ne-doit-pas-sortir',
-  bindCredential: 'mot-de-passe-de-liaison-ldap-ne-doit-pas-sortir',
-  // ADR 0095 : identifiant de connexion au coffre externe du locataire.
-  secretStoreCredential: 'secret-client-du-coffre-externe-ne-doit-pas-sortir',
-  // ADR 0114 (KG2e) : ce que graal-api ne rend pas aujourd'hui, mais qu'aucun outil Kerberos ne doit laisser sortir.
-  kerberosRootSecret: 'identifiant-de-la-cle-racine-du-kdc-ne-doit-pas-sortir',
-  // Une forme PEM de clé privée, montée à l'exécution : le hook anti-secrets du dépôt refuserait l'en-tête écrit d'un bloc.
+  secretValue: 'test-secret-value-must-not-leak',
+  warehousePassword: 'warehouse-password-must-not-leak',
+  optionsPassword: 'options-password-must-not-leak',
+  auditPassword: 'password-hash-must-not-leak',
+  identityProviderSecret: 'oidc-client-secret-must-not-leak',
+  bindCredential: 'ldap-bind-password-must-not-leak',
+  // ADR 0095: connection identifier for the tenant's external vault.
+  secretStoreCredential: 'external-vault-client-secret-must-not-leak',
+  // ADR 0114 (KG2e): what graal-api does not return today, but that no Kerberos tool must let out.
+  kerberosRootSecret: 'kdc-root-key-id-must-not-leak',
+  // A PEM private key shape, assembled at run time: the repository's anti-secrets hook would refuse the header written in one piece.
   kerberosPrivateKey: [
     '-----BEGIN',
     'EC PRIVATE KEY-----',
-    'cle-privee-pkinit-ne-doit-pas-sortir',
+    'pkinit-private-key-must-not-leak',
     '-----END',
     'EC PRIVATE KEY-----',
   ].join(' '),
-  kerberosCertificate: 'certificat-utilisateur-ne-doit-pas-sortir',
-  // ADR 0114 (lot K2) : où vit la clé d'une identité — jamais rendu par list_kerberos_identities.
-  kerberosIdentitySecretId: 'sec-keytab-identite-ne-doit-pas-sortir',
-  kerberosClusterSecretName: 'secret-du-cluster-client-ne-doit-pas-sortir',
-  kerberosClusterSecretKey: 'cle-du-secret-du-cluster-ne-doit-pas-sortir',
-  // Lot L07 : connexions de données et lignage (`fake-data.ts`).
+  kerberosCertificate: 'user-certificate-must-not-leak',
+  // ADR 0114 (lot K2): where an identity's key lives — never returned by list_kerberos_identities.
+  kerberosIdentitySecretId: 'sec-keytab-identity-must-not-leak',
+  kerberosClusterSecretName: 'client-cluster-secret-must-not-leak',
+  kerberosClusterSecretKey: 'cluster-secret-key-must-not-leak',
+  // Lot L07: data connections and lineage (`fake-data.ts`).
   ...DATA_PLANTED,
   // ADR 0085 (lot E5) : devices edge (`fake-devices.ts`).
   ...DEVICE_PLANTED,
-  // ADR 0120 : un magasin géré (mot de passe rangé dans ses étiquettes).
+  // ADR 0120: a managed data store (password stored in its labels).
   datastorePassword: DATASTORE_PLANTED.password,
-  // Couche de gouvernance du catalogue (`fake-catalog.ts`).
+  // Catalog governance layer (`fake-catalog.ts`).
   ...CATALOG_PLANTED,
 } as const;
 
 /**
- * Fournisseurs d'identité (F8.8) : le backend descelle `client_secret` à la lecture (ADR 0015) — le
- * faux le rend donc, comme le pire cas. La clé `bind_credential` de `metadata` n'est pas du contrat
- * (une clé inconnue y est refusée en 400) : elle est plantée pour éprouver le filet.
+ * Identity providers (F8.8): the backend unseals `client_secret` on read (ADR 0015) — so the
+ * fake returns it, as the worst case. The `bind_credential` key of `metadata` is not part of the
+ * contract (an unknown key is refused there with 400): it is planted to exercise the safety net.
  */
 const IDENTITY_PROVIDERS = [
   {
@@ -287,7 +287,7 @@ const IDENTITY_PROVIDERS = [
     tenant_id: 'energie-demo',
     type: 'oidc',
     name: 'entra-id',
-    description: 'Annuaire du groupe',
+    description: 'Group directory',
     client_id: 'graal-energie-demo',
     client_secret: PLANTED_SECRETS.identityProviderSecret,
     created: '2026-10-10T08:00:00Z',
@@ -314,7 +314,7 @@ const IDENTITY_PROVIDERS = [
   },
 ];
 
-/** Les champs lus par les routes ; le reste du corps écrit (ADR 0102 : inputs, plafonds…) est gardé tel quel. */
+/** The fields read by the routes; the rest of the written body (ADR 0102: inputs, caps…) is kept as is. */
 type Workflow = Record<string, unknown> & {
   id: string;
   name: string;
@@ -334,7 +334,7 @@ type WorkflowRun = {
   updated: string;
 };
 type Workspace = Record<string, unknown> & { id: string; name: string; type: string };
-/** Un endpoint de serving (F7.4, ADR 0063) : une version du registre, servie à `replicas`. */
+/** A serving endpoint (F7.4, ADR 0063): one version of the registry, served with `replicas`. */
 type Endpoint = Record<string, unknown> & { id: string; name: string; project_id: string; replicas: number };
 
 type ExtraState = {
@@ -342,32 +342,32 @@ type ExtraState = {
   workflowRuns: WorkflowRun[];
   workspaces: Workspace[];
   endpoints: Endpoint[];
-  /** Corps reçus par `POST …/proxy/infer`, dans l'ordre. */
+  /** Bodies received by `POST …/proxy/infer`, in order. */
   inferences: unknown[];
   lastCodeRequest: { action: string; destination: string | null; dag: unknown } | undefined;
-  /** `POST /workspaces/{id}/start|stop` reçus, dans l'ordre (2026-10-06). */
+  /** `POST /workspaces/{id}/start|stop` received, in order (2026-10-06). */
   workspaceActions: Array<{ workspace_id: string; action: 'start' | 'stop' }>;
-  /** Corps reçus par `POST /tasks/actions` (`applyTask`). */
+  /** Bodies received by `POST /tasks/actions` (`applyTask`). */
   taskActions: unknown[];
-  /** Corps reçus par `POST /datawarehouses/{id}/queries` (`queryDataWarehouse`). */
+  /** Bodies received by `POST /datawarehouses/{id}/queries` (`queryDataWarehouse`). */
   queries: Array<{ sql?: string; limit?: number; page?: number }>;
   activities: Activity[];
   comments: Map<string, Array<Record<string, unknown>>>;
-  /** Abonnements, clé `<type>:<id>` (un par ressource : l'appelant du faux est unique). */
+  /** Subscriptions, key `<type>:<id>` (one per resource: the fake's caller is unique). */
   follows: Set<string>;
-  /** Sessions interactives (ADR 0042 §5) et cellules reçues. */
+  /** Interactive sessions (ADR 0042 §5) and cells received. */
   sessions: Array<Record<string, unknown> & { id: string }>;
   cells: Array<{ session_id: string; code: string }>;
-  /** Registre de modèles (ADR 0042 §1) : modèles créés et versions, clé `<projet>.<nom>`. */
+  /** Model registry (ADR 0042 §1): models created and versions, key `<project>.<name>`. */
   models: Map<string, Array<Record<string, unknown>>>;
 };
 
-/** Une activité de timeline, forme `Activity` du contrat (`data` porte cible, verbe, acteur). */
+/** A timeline activity, `Activity` shape of the contract (`data` carries target, verb, actor). */
 type Activity = { id: string; time: string; project_id: string; data: Record<string, unknown> };
 
 /**
- * La galerie de gabarits du faux : la forme rendue par `LowCodeHandler` (graal-api, #54). Deux versions
- * pour éprouver « la dernière par défaut ».
+ * The fake's template gallery: the shape returned by `LowCodeHandler` (graal-api, #54). Two versions
+ * to exercise "the latest by default".
  */
 const TEMPLATE_PARAMETERS = [
   { name: 'bucket', type: 'string', description: 'Bucket', example: 'energie-demo' },
@@ -375,7 +375,7 @@ const TEMPLATE_PARAMETERS = [
   { name: 'column', type: 'string', description: 'Column', example: 'code_insee_region' },
   { name: 'value', type: 'string', description: 'Value', example: '11' },
 ];
-const TEMPLATE_VERSIONS: Record<string, string[]> = { 'filtrer-parquet-s3': ['1.0.0', '1.1.0'] };
+const TEMPLATE_VERSIONS: Record<string, string[]> = { 'filter-parquet-s3': ['1.0.0', '1.1.0'] };
 
 function seedExtra(now: Date = new Date('2026-09-24T14:32:00+02:00')): ExtraState {
   const iso = (offsetMs: number) => new Date(now.getTime() - offsetMs).toISOString();
@@ -522,7 +522,7 @@ export function resetExtra(): void {
   resetDatastores();
 }
 
-/** Accès des tests à l'état des routes ajoutées. */
+/** Test access to the state of the added routes. */
 export const fakeExtra = {
   workflows: () => extra.workflows,
   workflowRuns: () => extra.workflowRuns,
@@ -540,7 +540,7 @@ export const fakeExtra = {
   models: () => extra.models,
 };
 
-// --- archive ZIP (méthode deflate, comme `zipfile` de Python) ---------------------------------
+// --- ZIP archive (deflate method, like Python's `zipfile`) ------------------------------------
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
   let c = n;
@@ -612,25 +612,25 @@ function events(objectId: string, context: ExtraContext) {
       id: `evt_${objectId}_1`,
       object_id: objectId,
       type: 'SCHEDULED',
-      message: 'Run planifié',
+      message: 'Scheduled run',
       at: context.now.toISOString(),
     },
     {
       id: `evt_${objectId}_2`,
       object_id: objectId,
       type: 'STARTED',
-      message: 'Pod démarré',
+      message: 'Pod started',
       at: context.now.toISOString(),
     },
   ];
 }
 
-/** Arrêt d'un run : le backend nettoie et laisse le statut (`JobManager.updateRun`) ; le faux le pose à `killed` pour la lecture suivante. */
+/** Stopping a run: the backend cleans up and leaves the status (`JobManager.updateRun`); the fake sets it to `killed` for the next read. */
 function killPatch(body: unknown): boolean | FakeResponse {
-  if (!Array.isArray(body)) return error(400, 'bad_request', 'Le corps doit être un tableau JSON Patch.');
+  if (!Array.isArray(body)) return error(400, 'bad_request', 'The body must be a JSON Patch array.');
   const operation = body[0] as { op?: string; path?: string; value?: unknown } | undefined;
   if (body.length !== 1 || operation?.op !== 'replace' || operation.path !== '/status') {
-    return error(400, 'bad_request', 'Seul `replace /status` est servi par le faux.');
+    return error(400, 'bad_request', 'Only `replace /status` is served by the fake.');
   }
   return operation.value === 'killed';
 }
@@ -648,7 +648,7 @@ function parentOf(path: string): string {
   return parent === '' ? '/' : parent;
 }
 
-/** `POST /workspaces/{id}/start|stop` : 202 sans corps, 404 inconnu, comme `WorkspaceHandler.accepted`. */
+/** `POST /workspaces/{id}/start|stop`: 202 without body, 404 unknown, like `WorkspaceHandler.accepted`. */
 function workspaceToggle(action: 'start' | 'stop', operationId: string): Route[] {
   return [
     {
@@ -667,7 +667,7 @@ function workspaceToggle(action: 'start' | 'stop', operationId: string): Route[]
 }
 
 const ROUTES: Route[] = [
-  // --- projets, jobs et runs -------------------------------------------------------------------
+  // --- projects, jobs and runs -----------------------------------------------------------------
   {
     method: 'GET',
     pattern: /^\/projects\/([^/]+)\/stats$/,
@@ -675,7 +675,7 @@ const ROUTES: Route[] = [
     handle: (_request, [projectId], context) =>
       context.projects.some((project) => project['id'] === projectId)
         ? ok('stats', STATS)
-        : error(404, 'PROJECT_NOT_FOUND', `Projet ${projectId} inconnu.`),
+        : error(404, 'PROJECT_NOT_FOUND', `Project ${projectId} unknown.`),
   },
   {
     method: 'GET',
@@ -690,7 +690,7 @@ const ROUTES: Route[] = [
     handle: (_request, [jobId], context) =>
       context.jobs.some((job) => job.id === jobId)
         ? ok('stats', STATS)
-        : error(404, 'JOB_NOT_FOUND', `Job ${jobId} inconnu.`),
+        : error(404, 'JOB_NOT_FOUND', `Job ${jobId} unknown.`),
   },
   {
     method: 'GET',
@@ -711,7 +711,7 @@ const ROUTES: Route[] = [
     handle: (_request, [, runId], context) =>
       context.runs.some((run) => run.id === runId)
         ? ok('event', events(runId!, context))
-        : error(404, 'RUN_NOT_FOUND', `Run ${runId} inconnu.`),
+        : error(404, 'RUN_NOT_FOUND', `Run ${runId} unknown.`),
   },
   {
     method: 'GET',
@@ -720,7 +720,7 @@ const ROUTES: Route[] = [
     handle: (_request, [, runId], context) =>
       context.runs.some((run) => run.id === runId)
         ? json(['report.csv', 'model.bin'])
-        : error(404, 'RUN_NOT_FOUND', `Run ${runId} inconnu.`),
+        : error(404, 'RUN_NOT_FOUND', `Run ${runId} unknown.`),
   },
   {
     method: 'GET',
@@ -741,7 +741,7 @@ const ROUTES: Route[] = [
           body: new Uint8Array([0, 1, 2, 255]),
         };
       }
-      return error(404, 'FILE_NOT_FOUND', `Fichier ${filename} inconnu.`);
+      return error(404, 'FILE_NOT_FOUND', `File ${filename} unknown.`);
     },
   },
   {
@@ -750,12 +750,12 @@ const ROUTES: Route[] = [
     operationId: 'updateRun',
     handle: (request, [jobId, runId], context) => {
       const found = context.runs.find((run) => run.id === runId && run.job_id === jobId);
-      if (!found) return error(404, 'RUN_NOT_FOUND', `Run ${runId} inconnu.`);
+      if (!found) return error(404, 'RUN_NOT_FOUND', `Run ${runId} unknown.`);
       const kill = killPatch(request.body);
       if (typeof kill !== 'boolean') return kill;
       const current = context.advance(found);
       if (kill) Object.assign(found, current, { status: 'killed', updated: new Date().toISOString() });
-      // Le vrai backend rend le run avec son statut d'AVANT (« Don't touch the status »).
+      // The real backend returns the run with its status from BEFORE ("Don't touch the status").
       return ok('jobrun', current);
     },
   },
@@ -800,31 +800,31 @@ const ROUTES: Route[] = [
       const workflow = extra.workflows.find((item) => item.id === workflowId);
       return workflow
         ? ok('workflow', workflow)
-        : error(404, 'WORKFLOW_NOT_FOUND', `Workflow ${workflowId} inconnu.`);
+        : error(404, 'WORKFLOW_NOT_FOUND', `Workflow ${workflowId} unknown.`);
     },
   },
   {
-    // `schedule_workflow` (2026-10-10) : JSON Patch sur le workflow ENTIER, comme `updateJob`.
+    // `schedule_workflow` (2026-10-10): JSON Patch on the WHOLE workflow, like `updateJob`.
     method: 'PATCH',
     pattern: /^\/workflows\/([^/]+)$/,
     operationId: 'updateWorkflow',
     handle: (request, [workflowId]) => {
       const workflow = extra.workflows.find((item) => item.id === workflowId);
-      if (!workflow) return error(404, 'WORKFLOW_NOT_FOUND', `Workflow ${workflowId} inconnu.`);
+      if (!workflow) return error(404, 'WORKFLOW_NOT_FOUND', `Workflow ${workflowId} unknown.`);
       if (!Array.isArray(request.body)) {
-        return error(400, 'bad_request', 'Le corps doit être un tableau JSON Patch.');
+        return error(400, 'bad_request', 'The body must be a JSON Patch array.');
       }
       for (const operation of request.body as Array<{ op: string; path: string; value?: unknown }>) {
         if (operation.path !== '/schedule' || (operation.op !== 'add' && operation.op !== 'replace')) {
           return error(
             400,
             'bad_request',
-            `Opération de patch non servie par le faux : ${operation.op} ${operation.path}`,
+            `Patch operation not served by the fake: ${operation.op} ${operation.path}`,
           );
         }
-        // RFC 6902 : `replace` d'un membre absent est une erreur.
+        // RFC 6902: `replace` of an absent member is an error.
         if (operation.op === 'replace' && workflow.schedule === undefined) {
-          return error(400, 'bad_request', '`replace /schedule` sur un workflow sans planification.');
+          return error(400, 'bad_request', '`replace /schedule` on a workflow without a schedule.');
         }
         workflow.schedule = operation.value;
       }
@@ -853,9 +853,9 @@ const ROUTES: Route[] = [
     operationId: 'createRunForWorkflow',
     handle: (request, [workflowId]) => {
       const workflow = extra.workflows.find((item) => item.id === workflowId);
-      if (!workflow) return error(404, 'WORKFLOW_NOT_FOUND', `Workflow ${workflowId} inconnu.`);
+      if (!workflow) return error(404, 'WORKFLOW_NOT_FOUND', `Workflow ${workflowId} unknown.`);
       const input = (request.body ?? {}) as Partial<WorkflowRun>;
-      // `WorkflowManager.createRun` : 400 qui NOMME le champ, puis le projet lu DANS le run.
+      // `WorkflowManager.createRun`: 400 that NAMES the field, then the project read IN the run.
       if (!input.infrastructure_id)
         return error(400, 'MISSING_PARAMETER', 'Parameter infrastructure_id is mandatory');
       if (!input.project_id) return error(500, 'UNKNOWN', 'Unknown error');
@@ -881,7 +881,7 @@ const ROUTES: Route[] = [
     operationId: 'findRunByWorkflowIdAndRunId',
     handle: (_request, [workflowId, runId]) => {
       const run = extra.workflowRuns.find((item) => item.id === runId && item.workflow_id === workflowId);
-      return run ? ok('workflowrun', run) : error(404, 'RUN_NOT_FOUND', `Run ${runId} inconnu.`);
+      return run ? ok('workflowrun', run) : error(404, 'RUN_NOT_FOUND', `Run ${runId} unknown.`);
     },
   },
   {
@@ -890,7 +890,7 @@ const ROUTES: Route[] = [
     operationId: 'updateRunByWorkflowIdAndRunId',
     handle: (request, [workflowId, runId]) => {
       const run = extra.workflowRuns.find((item) => item.id === runId && item.workflow_id === workflowId);
-      if (!run) return error(404, 'RUN_NOT_FOUND', `Run ${runId} inconnu.`);
+      if (!run) return error(404, 'RUN_NOT_FOUND', `Run ${runId} unknown.`);
       const kill = killPatch(request.body);
       if (typeof kill !== 'boolean') return kill;
       const before = { ...run };
@@ -911,11 +911,11 @@ const ROUTES: Route[] = [
     pattern: /^\/buckets\/([^/]+)\/data$/,
     operationId: 'downloadFile',
     handle: (request, [bucketId], context) => {
-      if (!bucketKnown(bucketId!)) return error(404, 'BUCKET_NOT_FOUND', `Bucket ${bucketId} inconnu.`);
+      if (!bucketKnown(bucketId!)) return error(404, 'BUCKET_NOT_FOUND', `Bucket ${bucketId} unknown.`);
       const path = request.query.get('path');
       if (!path) return error(400, 'MISSING_PARAMETER', 'Parameter path is mandatory');
       const bytes = context.contents.get(path);
-      if (!bytes) return error(404, 'FILE_NOT_FOUND', `Fichier ${path} inconnu.`);
+      if (!bytes) return error(404, 'FILE_NOT_FOUND', `File ${path} unknown.`);
       return { status: 200, headers: { 'Content-Type': 'application/octet-stream' }, body: bytes };
     },
   },
@@ -924,15 +924,15 @@ const ROUTES: Route[] = [
     pattern: /^\/buckets\/([^/]+)\/data$/,
     operationId: 'uploadFile',
     handle: (request, [bucketId], context) => {
-      if (!bucketKnown(bucketId!)) return error(404, 'BUCKET_NOT_FOUND', `Bucket ${bucketId} inconnu.`);
-      // Prédicat du backend : `accept(multipart/form-data)` sur l'Accept — `*/*` passe, le JSON non.
+      if (!bucketKnown(bucketId!)) return error(404, 'BUCKET_NOT_FOUND', `Bucket ${bucketId} unknown.`);
+      // Backend predicate: `accept(multipart/form-data)` on the Accept — `*/*` gets through, JSON does not.
       const accept = request.headers['accept'] ?? '';
       if (!accept.includes('*/*') && !accept.includes('multipart/form-data')) {
-        return error(404, 'not_found', 'Aucune route (Accept non multipart).');
+        return error(404, 'not_found', 'No route (Accept is not multipart).');
       }
       const directory = request.query.get('path') ?? '/';
       const parts = multipartParts(request.body);
-      if (parts.length === 0) return error(400, 'bad_request', 'Aucun fichier reçu.');
+      if (parts.length === 0) return error(400, 'bad_request', 'No file received.');
       for (const part of parts) {
         const path = `${directory.replace(/\/$/, '')}/${part.filename}`;
         context.contents.set(path, part.bytes ?? new Uint8Array(part.size));
@@ -950,7 +950,7 @@ const ROUTES: Route[] = [
     pattern: /^\/buckets\/([^/]+)\/data$/,
     operationId: 'deleteFiles',
     handle: (request, [bucketId], context) => {
-      if (!bucketKnown(bucketId!)) return error(404, 'BUCKET_NOT_FOUND', `Bucket ${bucketId} inconnu.`);
+      if (!bucketKnown(bucketId!)) return error(404, 'BUCKET_NOT_FOUND', `Bucket ${bucketId} unknown.`);
       const paths = request.query.getAll('path');
       if (paths.length === 0) return error(400, 'MISSING_PARAMETER', 'Parameter path is mandatory');
       for (const path of paths) {
@@ -962,7 +962,7 @@ const ROUTES: Route[] = [
     },
   },
 
-  // --- entrepôts de données ------------------------------------------------------------------
+  // --- data warehouses -----------------------------------------------------------------------
   {
     method: 'GET',
     pattern: /^\/datawarehouses$/,
@@ -976,7 +976,7 @@ const ROUTES: Route[] = [
     handle: (_request, [warehouseId]) =>
       warehouseId === WAREHOUSE.id
         ? ok('datawarehouse', WAREHOUSE)
-        : error(404, 'DATAWAREHOUSE_NOT_FOUND', `Entrepôt ${warehouseId} inconnu.`),
+        : error(404, 'DATAWAREHOUSE_NOT_FOUND', `Unknown warehouse ${warehouseId}.`),
   },
   {
     method: 'GET',
@@ -985,42 +985,42 @@ const ROUTES: Route[] = [
     handle: () => ok('table', [{ name: 'conso_regionale' }, { name: 'temperature' }]),
   },
   {
-    // `queryDataWarehouse` (ADR 0020 §5) : mêmes refus que graal-api — lecture seule, rien hors du
-    // schéma du locataire (`t_autre` figure un autre locataire), erreur du moteur nommée.
+    // `queryDataWarehouse` (ADR 0020 §5): same refusals as graal-api — read-only, nothing outside the
+    // tenant's schema (`t_other` stands for another tenant), explicit engine error.
     method: 'POST',
     pattern: /^\/datawarehouses\/([^/]+)\/queries$/,
     operationId: 'queryDataWarehouse',
     handle: (request, [warehouseId]) => {
       if (warehouseId !== WAREHOUSE.id) {
-        return error(404, 'DATAWAREHOUSE_NOT_FOUND', `Entrepôt ${warehouseId} inconnu.`);
+        return error(404, 'DATAWAREHOUSE_NOT_FOUND', `Unknown warehouse ${warehouseId}.`);
       }
       const query = (request.body ?? {}) as { sql?: string; limit?: number; page?: number };
       extra.queries.push(query);
       const sql = query.sql ?? '';
-      // Comme `ReadOnlySqlClassifier` : les commentaires ne comptent pas.
+      // Like `ReadOnlySqlClassifier`: comments do not count.
       const body = sql.replace(/--[^\n]*\n?/gu, ' ').replace(/\/\*[\s\S]*?\*\//gu, ' ');
       if (!/^\s*(SELECT|WITH|SHOW|DESCRIBE|EXPLAIN|VALUES)\b/iu.test(body)) {
         return error(400, 'DATAWAREHOUSE_QUERY_INVALID', 'Query refused: only one read statement is allowed');
       }
-      if (/\bt_autre\b/u.test(sql)) {
+      if (/\bt_other\b/u.test(sql)) {
         return error(
           400,
           'DATAWAREHOUSE_QUERY_FORBIDDEN',
           'Query refused: it reads outside the datawarehouse',
         );
       }
-      if (/colonne_inconnue/u.test(sql)) {
+      if (/unknown_column/u.test(sql)) {
         return error(
           400,
           'DATAWAREHOUSE_QUERY_FAILED',
-          "Query failed: Column 'colonne_inconnue' cannot be resolved",
+          "Query failed: Column 'unknown_column' cannot be resolved",
         );
       }
       const limit = Math.min(query.limit ?? 100, 1000);
       const page = query.page ?? 0;
       const all = Array.from({ length: 120 }, (_, index) => [
         String(index + 1).padStart(2, '0'),
-        index === 0 ? 'x'.repeat(5_000) : `région ${index + 1}`,
+        index === 0 ? 'x'.repeat(5_000) : `region ${index + 1}`,
         1000 + index,
       ]);
       const rows = all.slice(page * limit, page * limit + limit);
@@ -1039,7 +1039,7 @@ const ROUTES: Route[] = [
     },
   },
 
-  // --- moteur low-code (proxifié par graal-api) ------------------------------------------------
+  // --- low-code engine (proxied by graal-api) --------------------------------------------------
   {
     method: 'POST',
     pattern: /^\/code$/,
@@ -1047,7 +1047,7 @@ const ROUTES: Route[] = [
     handle: (request) => codeRoute(request),
   },
 
-  // --- endpoints de serving (F7.4, ADR 0063) -------------------------------------------------
+  // --- serving endpoints (F7.4, ADR 0063) ----------------------------------------------------
   {
     method: 'GET',
     pattern: /^\/projects\/([^/]+)\/endpoints$/,
@@ -1165,12 +1165,12 @@ const ROUTES: Route[] = [
         ?.dataframe_split;
       if (!split?.data?.length)
         return error(400, 'ENDPOINT_INFERENCE_INVALID', 'The model refused the request: no rows');
-      // Le modèle de la graine : y = 3x + 2.
+      // The seed model: y = 3x + 2.
       return json({ predictions: split.data.map((row) => 3 * Number(row[0]) + 2) });
     },
   },
 
-  // --- espaces de travail --------------------------------------------------------------------
+  // --- workspaces ----------------------------------------------------------------------------
   {
     method: 'GET',
     pattern: /^\/workspaces$/,
@@ -1223,7 +1223,7 @@ const ROUTES: Route[] = [
       const workspace = extra.workspaces.find((item) => item.id === workspaceId);
       return workspace
         ? ok('workspace', workspace)
-        : error(404, 'WORKSPACE_NOT_FOUND', `Espace ${workspaceId} inconnu.`);
+        : error(404, 'WORKSPACE_NOT_FOUND', `Workspace ${workspaceId} unknown.`);
     },
   },
   {
@@ -1232,7 +1232,7 @@ const ROUTES: Route[] = [
     operationId: 'deleteWorkspaceById',
     handle: (_request, [workspaceId]) => {
       if (!extra.workspaces.some((item) => item.id === workspaceId)) {
-        return error(404, 'WORKSPACE_NOT_FOUND', `Espace ${workspaceId} inconnu.`);
+        return error(404, 'WORKSPACE_NOT_FOUND', `Workspace ${workspaceId} unknown.`);
       }
       extra.workspaces = extra.workspaces.filter((item) => item.id !== workspaceId);
       return empty(204);
@@ -1247,7 +1247,7 @@ const ROUTES: Route[] = [
         'log',
         Array.from({ length: 150 }, (_, index) => ({
           at: new Date(context.now.getTime() - (150 - index) * 1_000).toISOString(),
-          message: `jupyter ligne ${index + 1}`,
+          message: `jupyter line ${index + 1}`,
           source: 'workspace',
           level: 'INFO',
         })),
@@ -1257,7 +1257,7 @@ const ROUTES: Route[] = [
   ...workspaceToggle('start', 'startWorkspace'),
   ...workspaceToggle('stop', 'stopWorkspace'),
 
-  // --- galerie de gabarits et actions low-code (graal-api #54) ------------------------------
+  // --- template gallery and low-code actions (graal-api #54) --------------------------------
   {
     method: 'GET',
     pattern: /^\/templates$/,
@@ -1314,7 +1314,7 @@ const ROUTES: Route[] = [
           id: name,
           tasks: [
             {
-              id: 'lecture',
+              id: 'read',
               type: 'read',
               dependency: [],
               params: {
@@ -1323,9 +1323,9 @@ const ROUTES: Route[] = [
               },
             },
             {
-              id: 'filtre',
+              id: 'filter',
               type: 'filter',
-              dependency: ['lecture'],
+              dependency: ['read'],
               params: { type: 'equal', left: values['column'], right: values['value'] },
             },
           ],
@@ -1351,11 +1351,11 @@ const ROUTES: Route[] = [
         );
       }
       const tasks = action.dag?.tasks ?? [];
-      if (tasks.length === 0 || tasks.some((task) => task.type === 'inconnu')) {
+      if (tasks.length === 0 || tasks.some((task) => task.type === 'unknown')) {
         return error(
           400,
           'INVALID_DEFINITION',
-          "Input tag 'inconnu' found using 'type' does not match any of the expected tags",
+          "Input tag 'unknown' found using 'type' does not match any of the expected tags",
         );
       }
       return json([
@@ -1365,7 +1365,7 @@ const ROUTES: Route[] = [
     },
   },
 
-  // --- volet social (graal-api #52) -----------------------------------------------------------
+  // --- panel social (graal-api #52) -----------------------------------------------------------
   {
     method: 'GET',
     pattern: /^\/activities$/,
@@ -1435,9 +1435,9 @@ const ROUTES: Route[] = [
     },
   },
 
-  // --- Métriques de run/job/projet ---------------------------------------------------------
-  // ADR 0053 : servies (relevés metrics.k8s.io) ; voir `usageSeries`, et les routes espace et
-  // endpoint de `fake-api.ts`.
+  // --- Run/job/project metrics -------------------------------------------------------------
+  // ADR 0053: served (metrics.k8s.io readings); see `usageSeries`, and the workspace and
+  // endpoint routes of `fake-api.ts`.
 
   // --- ML ------------------------------------------------------------------------------------
   {
@@ -1462,7 +1462,7 @@ const ROUTES: Route[] = [
       );
       return experiment
         ? ok('experiment', experiment)
-        : error(404, 'EXPERIMENT_NOT_FOUND', `Expérience ${experimentId} inconnue.`);
+        : error(404, 'EXPERIMENT_NOT_FOUND', `Unknown experiment ${experimentId}.`);
     },
   },
   {
@@ -1475,7 +1475,7 @@ const ROUTES: Route[] = [
             { key: 'rmse', value: 412.3, step: 0, timestamp: '2026-09-20T10:00:00Z', run_id: 'exr_xgb' },
             { key: 'rmse', value: 455.1, step: 0, timestamp: '2026-09-21T10:00:00Z', run_id: 'exr_lin' },
           ])
-        : error(404, 'EXPERIMENT_NOT_FOUND', `Expérience ${experimentId} inconnue.`),
+        : error(404, 'EXPERIMENT_NOT_FOUND', `Unknown experiment ${experimentId}.`),
   },
   {
     method: 'GET',
@@ -1496,7 +1496,7 @@ const ROUTES: Route[] = [
     operationId: 'findExperimentRunById',
     handle: (_request, [, , runId]) => {
       const run = EXPERIMENT_RUNS.find((item) => item.id === runId);
-      return run ? ok('experimentrun', run) : error(404, 'RUN_NOT_FOUND', `Run ${runId} inconnu.`);
+      return run ? ok('experimentrun', run) : error(404, 'RUN_NOT_FOUND', `Run ${runId} unknown.`);
     },
   },
   {
@@ -1539,10 +1539,10 @@ const ROUTES: Route[] = [
               { id: 'v2', name: '2' },
             ]),
           )
-        : error(404, 'MODEL_NOT_FOUND', `Modèle ${modelId} inconnu.`),
+        : error(404, 'MODEL_NOT_FOUND', `Unknown model ${modelId}.`),
   },
 
-  // --- registre de modèles : écritures (ADR 0042 §1) ----------------------------------------------
+  // --- model registry: writes (ADR 0042 §1) -------------------------------------------------------
   {
     method: 'GET',
     pattern: /^\/models\/([^/]+)$/,
@@ -1554,7 +1554,7 @@ const ROUTES: Route[] = [
             name: (modelId ?? '').split('.').slice(1).join('.'),
             project_id: (modelId ?? '').split('.')[0],
           })
-        : error(404, 'MODEL_NOT_FOUND', `Modèle ${modelId} inconnu.`),
+        : error(404, 'MODEL_NOT_FOUND', `Unknown model ${modelId}.`),
   },
   {
     method: 'POST',
@@ -1574,7 +1574,7 @@ const ROUTES: Route[] = [
     operationId: 'createModelVersion',
     handle: (request, [modelId]) => {
       const versions = extra.models.get(modelId ?? '');
-      if (!versions) return error(404, 'MODEL_NOT_FOUND', `Modèle ${modelId} inconnu.`);
+      if (!versions) return error(404, 'MODEL_NOT_FOUND', `Unknown model ${modelId}.`);
       const input = (request.body ?? {}) as { source?: string; run_id?: string };
       if (!input.source?.startsWith('runs:/')) return error(400, 'MODEL_INVALID', 'source');
       const version = {
@@ -1596,7 +1596,7 @@ const ROUTES: Route[] = [
     operationId: 'updateModelVersion',
     handle: (request, [modelId, versionId]) => {
       const version = extra.models.get(modelId ?? '')?.find((item) => item['id'] === versionId);
-      if (!version) return error(404, 'MODEL_VERSION_NOT_FOUND', `Version ${versionId} inconnue.`);
+      if (!version) return error(404, 'MODEL_VERSION_NOT_FOUND', `Version ${versionId} unknown.`);
       for (const op of (request.body ?? []) as Array<{ path: string; value: unknown }>) {
         version[op.path.slice(1)] = op.value;
       }
@@ -1637,7 +1637,7 @@ const ROUTES: Route[] = [
     operationId: 'CreateNotebook',
     handle: (request, [sessionId]) => {
       const session = extra.sessions.find((item) => item.id === sessionId);
-      if (!session) return error(404, 'SESSION_NOT_FOUND', `Session ${sessionId} inconnue.`);
+      if (!session) return error(404, 'SESSION_NOT_FOUND', `Session ${sessionId} unknown.`);
       return (request.headers['accept'] ?? '').includes('session+json')
         ? ok('session', session)
         : json(session['status']);
@@ -1649,14 +1649,14 @@ const ROUTES: Route[] = [
     operationId: 'RunSession',
     handle: (request, [sessionId]) => {
       if (!extra.sessions.some((item) => item.id === sessionId))
-        return error(404, 'SESSION_NOT_FOUND', `Session ${sessionId} inconnue.`);
+        return error(404, 'SESSION_NOT_FOUND', `Session ${sessionId} unknown.`);
       const code = String((request.body as { code?: string } | undefined)?.code ?? '');
       extra.cells.push({ session_id: sessionId ?? '', code });
       return ok('sessionresult', {
         status: 'ok',
         execution_count: extra.cells.length,
         duration_ms: 4,
-        outputs: [{ output_type: 'stream', name: 'stdout', text: `reçu ${code.length} caractères\n` }],
+        outputs: [{ output_type: 'stream', name: 'stdout', text: `received ${code.length} characters\n` }],
       });
     },
   },
@@ -1666,13 +1666,13 @@ const ROUTES: Route[] = [
     operationId: 'DeleteSession',
     handle: (_request, [sessionId]) => {
       if (!extra.sessions.some((item) => item.id === sessionId))
-        return error(404, 'SESSION_NOT_FOUND', `Session ${sessionId} inconnue.`);
+        return error(404, 'SESSION_NOT_FOUND', `Session ${sessionId} unknown.`);
       extra.sessions = extra.sessions.filter((item) => item.id !== sessionId);
       return json(`Session ${sessionId} has been deleted.`);
     },
   },
 
-  // --- bibliothèques, secrets, référentiels ----------------------------------------------------
+  // --- libraries, secrets, reference data ------------------------------------------------------
   {
     method: 'GET',
     pattern: /^\/libraries$/,
@@ -1695,7 +1695,7 @@ const ROUTES: Route[] = [
         {
           id: 'sec_s3',
           name: 's3-conso',
-          description: 'Accès au bucket brut',
+          description: 'Access to the raw bucket',
           data: PLANTED_SECRETS.secretValue,
         },
       ]),
@@ -1728,7 +1728,7 @@ const ROUTES: Route[] = [
     operationId: 'findQuotas',
     handle: () =>
       ok('quota', [
-        { key: 'workspaces.max', name: 'Espaces de travail', limit: 3, current: 1, level: 'tenant' },
+        { key: 'workspaces.max', name: 'Workspaces', limit: 3, current: 1, level: 'tenant' },
         { key: 'cpus.max', name: 'CPU', limit: 64, current: 12, level: 'tenant' },
       ]),
   },
@@ -1737,7 +1737,7 @@ const ROUTES: Route[] = [
     pattern: /^\/usages$/,
     operationId: 'findUsages',
     handle: (request) => {
-      // Mêmes règles que `UsageHandler.findUsages` : `for=project&project=<id>`, jamais `for=<id>`.
+      // Same rules as `UsageHandler.findUsages`: `for=project&project=<id>`, never `for=<id>`.
       const scope = costScope(request.query, ['tenant', 'project', 'job', 'jobrun']);
       if ('status' in scope) return scope;
       if (scope.dimension === 'project') {
@@ -1784,8 +1784,8 @@ const ROUTES: Route[] = [
     operationId: 'getMfaPolicy',
     handle: () => ok('mfa-policy', { policy: 'ADMINS', method: 'OTP', administrators: 2 }),
   },
-  // ADR 0095 : le coffre des secrets du locataire. Le faux rend AUSSI un champ `credentials` (que graal-api ne rend
-  // jamais) : l'outil doit le laisser tomber — la projection est la garde, pas la bonne foi de l'API.
+  // ADR 0095: the tenant's secrets vault. The fake ALSO returns a `credentials` field (which graal-api never
+  // returns): the tool must drop it — the projection is the guard, not the API's good faith.
   {
     method: 'GET',
     pattern: /^\/secret-store$/,
@@ -1807,8 +1807,8 @@ const ROUTES: Route[] = [
         updated: '2026-10-27T08:00:00Z',
       }),
   },
-  // ADR 0114 (KG2e) : le KDC Kerberos géré, en `application/json`. Le faux rend AUSSI ce que graal-api ne rend pas
-  // (l'identifiant de la clé racine, une clé privée, un certificat d'utilisateur) : la projection est la garde.
+  // ADR 0114 (KG2e): the managed Kerberos KDC, as `application/json`. The fake ALSO returns what graal-api does
+  // not (the root key identifier, a private key, a user certificate): the projection is the guard.
   {
     method: 'GET',
     pattern: /^\/kerberos\/kdc$/,
@@ -1834,19 +1834,19 @@ const ROUTES: Route[] = [
       json({
         realm: 'ENERGIE-DEMO.GRAAL',
         kdc: 'graal-kdc.graal-kerberos.svc.cluster.local:88',
-        ca_pem: 'ancre-publique-pkinit-du-realm',
+        ca_pem: 'realm-pkinit-public-anchor',
         krb5_conf:
           '[libdefaults]\n    default_realm = ENERGIE-DEMO.GRAAL\n[realms]\n    ENERGIE-DEMO.GRAAL = {\n        kdc = graal-kdc.graal-kerberos.svc.cluster.local:88\n        pkinit_anchors = FILE:@GRAAL_PKINIT_ANCHORS@\n    }\n',
         principal: 'camille.martin@ENERGIE-DEMO.GRAAL',
         private_key_pem: PLANTED_SECRETS.kerberosPrivateKey,
-        // Sous un nom qui n'est PAS une clé de secret : seul le filet par valeur l'attrape si la projection l'oubliait.
+        // Under a name that is NOT a secret key: only the by-value net catches it if the projection forgot it.
         workstation_key: PLANTED_SECRETS.kerberosPrivateKey,
         certificate_pem: PLANTED_SECRETS.kerberosCertificate,
       }),
   },
-  // ADR 0114 (lot K2) : realms du locataire et identités d'un projet. Le vrai graal-api répond 501 tant que la PR
-  // backend 2 n'est pas fusionnée (`fake.respond` le rejoue) ; le faux sert la forme du contrat, ET où vit la clé d'une
-  // identité (secret, Secret du cluster), que la projection doit retirer.
+  // ADR 0114 (lot K2): the tenant's realms and a project's identities. The real graal-api answers 501 as long as
+  // backend PR 2 is not merged (`fake.respond` replays it); the fake serves the contract shape, AND where an
+  // identity's key lives (secret, cluster Secret), which the projection must remove.
   {
     method: 'GET',
     pattern: /^\/kerberos\/realms$/,
@@ -1866,7 +1866,7 @@ const ROUTES: Route[] = [
           created: '2026-11-25T08:00:00Z',
           updated: '2026-11-25T08:00:00Z',
         },
-        // `enctypes` absent : le défaut du contrat (AES seul) ; `managed` absent : déclaré.
+        // `enctypes` absent: the contract default (AES only); `managed` absent: declared.
         { id: 'krb_mit', name: 'MIT.ACME.FR', kdcs: ['kdc.mit.acme.fr'] },
         {
           id: 'kdc_energie',
@@ -1951,7 +1951,7 @@ const ROUTES: Route[] = [
     pattern: /^\/audit\/actions$/,
     operationId: 'findAuditActions',
     handle: (request) => {
-      // Le plus récent d'abord ; pagination par curseur (en-tête X-Cursor, absent en dernière page).
+      // Most recent first; cursor pagination (X-Cursor header, absent on the last page).
       const all = auditLines(request.query);
       if (!Array.isArray(all)) return all;
       const start = Number(request.query.get('cursor') ?? '0');
@@ -1970,7 +1970,7 @@ const ROUTES: Route[] = [
     pattern: /^\/audit\/actions\/export$/,
     operationId: 'exportAuditActions',
     handle: (request) => {
-      // F8.10 : tout ce qui passe les filtres, sans curseur ni limite, en pièce jointe.
+      // F8.10: everything that passes the filters, without cursor or limit, as an attachment.
       const all = auditLines(request.query);
       if (!Array.isArray(all)) return all;
       const format = request.query.get('format');
@@ -1990,7 +1990,7 @@ const ROUTES: Route[] = [
           'Content-Disposition': `attachment; filename="${file}"`,
           'Cache-Control': 'no-store',
         },
-        // Le CSV part en octets : le faux sérialiserait une chaîne en JSON.
+        // The CSV goes out as bytes: the fake would serialize a string as JSON.
         body: csv
           ? new TextEncoder().encode(
               [
@@ -2032,8 +2032,8 @@ const ROUTES: Route[] = [
     pattern: /^\/notifications$/,
     operationId: 'findNotifications',
     handle: (request, _params, context) => {
-      // Un jeton machine y est refusé : 400 UNAUTHORIZED mesuré le 2026-09-25, 403 depuis la
-      // dette 13 du backend (2026-10-02 : authentifié, sans le droit).
+      // A machine token is refused there: 400 UNAUTHORIZED measured on 2026-09-25, 403 since
+      // backend debt 13 (2026-10-02: authenticated, without the permission).
       const user = bearerUser(request.headers);
       if (!user) return error(403, 'UNAUTHORIZED', 'Not authorized, user required');
       return ok(
@@ -2042,7 +2042,7 @@ const ROUTES: Route[] = [
       );
     },
   },
-  // --- facturation (lot L01) ------------------------------------------------------------------
+  // --- billing (lot L01) ------------------------------------------------------------------
   {
     method: 'GET',
     pattern: /^\/invoices$/,
@@ -2059,7 +2059,7 @@ const ROUTES: Route[] = [
     },
   },
   {
-    // `GET /invoices/{id}` et `GET /invoices/{id}?download` : le routeur choisit sur `download`.
+    // `GET /invoices/{id}` and `GET /invoices/{id}?download`: the router chooses on `download`.
     method: 'GET',
     pattern: /^\/invoices\/([^/]+)$/,
     operationId: 'findInvoiceById',
@@ -2115,17 +2115,17 @@ const ROUTES: Route[] = [
       json({
         provider: 'manual',
         bank_transfer: {
-          beneficiary: 'Opérateur graal (démo)',
+          beneficiary: 'graal operator (demo)',
           iban: 'FR7630006000011234567890189',
           bic: 'GRALFRPPXXX',
         },
         sepa_creditor_identifier: 'FR12ZZZ123456',
-        sepa_creditor_name: 'Opérateur graal (démo)',
+        sepa_creditor_name: 'graal operator (demo)',
       }),
   },
 ];
 
-/** Facturation du faux (lot L01) : formes du contrat, IBAN d'un moyen SEPA PLANTÉ en clair. */
+/** Billing of the fake (lot L01): contract shapes, IBAN of a SEPA method PLANTED in plain text. */
 const INVOICES = [
   {
     id: 'GS41',
@@ -2150,7 +2150,7 @@ const INVOICES = [
     total: { amount: '645.90', currency: 'EUR' },
     created: '2026-08-01T02:00:00.000Z',
   },
-  // Une facture émise ne se supprime pas : elle s'annule par un AVOIR de la même séquence (ADR 0038).
+  // An issued invoice is not deleted: it is cancelled by a CREDIT NOTE of the same sequence (ADR 0038).
   {
     id: 'GS39',
     tenant_id: 'energie-demo',
@@ -2187,9 +2187,9 @@ const TRANSACTIONS = [
     status: 'pending',
     provider: 'manual',
     invoice_id: 'GS41',
-    payment_method_id: 'pm_virement',
+    payment_method_id: 'pm_transfer',
     payment_reference: 'GS41',
-    remote_transaction_id: 'remote-ne-doit-pas-sortir',
+    remote_transaction_id: 'remote-must-not-leak',
     initiator: 'usr_camille',
     total: { amount: '1445.40', currency: 'EUR' },
     created: '2026-09-02T09:00:00.000Z',
@@ -2211,7 +2211,7 @@ const TRANSACTIONS = [
   },
 ];
 
-/** IBAN EN CLAIR planté (le vrai serveur le masque) : `list_payment_methods` doit le masquer quand même. */
+/** Planted PLAIN-TEXT IBAN (the real server masks it): `list_payment_methods` must mask it anyway. */
 export const PLANTED_IBAN = 'FR7630006000011234567890189';
 
 const PAYMENT_METHODS = [
@@ -2231,7 +2231,7 @@ const PAYMENT_METHODS = [
     created: '2026-05-27T12:32:00.000Z',
   },
   {
-    id: 'pm_virement',
+    id: 'pm_transfer',
     provider: 'platform',
     status: 'succeeded',
     favorite: false,
@@ -2304,14 +2304,14 @@ function latestRuns(
   return ok('jobrun-with-job', runs);
 }
 
-/** `POST /code?verify|download&source=etl&destination=<langage>` — le DAG arrive en pièce multipart. */
+/** `POST /code?verify|download&source=etl&destination=<language>` — the DAG arrives as a multipart part. */
 function codeRoute(request: FakeRequest): FakeResponse {
   const action = request.query.has('verify')
     ? 'verify'
     : request.query.has('download')
       ? 'download'
       : undefined;
-  if (!action) return error(404, 'not_found', 'POST /code sans verify ni download.');
+  if (!action) return error(404, 'not_found', 'POST /code without verify or download.');
   const source = request.query.get('source');
   const destination = request.query.get('destination');
   if (!source || !destination) return error(400, 'MISSING_PARAMETER', 'Parameter source is mandatory');
@@ -2329,11 +2329,11 @@ function codeRoute(request: FakeRequest): FakeResponse {
     dag = undefined;
   }
   extra.lastCodeRequest = { action, destination, dag };
-  // Le moteur low-code refuse (422 pydantic → 400 INVALID_DEFINITION côté graal-api).
+  // The low-code engine refuses (pydantic 422 → 400 INVALID_DEFINITION on the graal-api side).
   const invalid = !dag?.tasks?.length
-    ? 'DAG sans tâche'
-    : dag.tasks.find((task) => task.type === 'inconnu')
-      ? "Input tag 'inconnu' found using 'type' does not match any of the expected tags"
+    ? 'DAG without a task'
+    : dag.tasks.find((task) => task.type === 'unknown')
+      ? "Input tag 'unknown' found using 'type' does not match any of the expected tags"
       : undefined;
   if (invalid) return error(400, 'INVALID_DEFINITION', invalid);
   if (action === 'verify') return empty(200);
@@ -2347,40 +2347,40 @@ function codeRoute(request: FakeRequest): FakeResponse {
     body: writeZip([
       {
         name: `main.${ext}`,
-        content: `# ${destination} généré par le moteur low-code\nimport pandas as pd\n`,
+        content: `# ${destination} generated by the low-code engine\nimport pandas as pd\n`,
       },
       { name: ext === 'java' ? 'pom.xml' : 'requirements.txt', content: 'pandas==2.2.3\n' },
     ]),
   };
 }
 
-/** Rend la réponse d'une route ajoutée, ou `undefined` pour laisser `fake-api.ts` répondre. */
+/** Returns the response of an added route, or `undefined` to let `fake-api.ts` answer. */
 export function handleExtra(request: FakeRequest, context: ExtraContext): FakeResponse | undefined {
-  // La gouvernance du catalogue (`fake-catalog.ts`) d'abord ; les routes du lot L07 (`fake-data.ts`)
-  // suivent celles de l'ADR 0022, puis celles des devices (`fake-devices.ts`).
+  // Catalog governance (`fake-catalog.ts`) first; the lot L07 routes (`fake-data.ts`)
+  // follow those of ADR 0022, then those of devices (`fake-devices.ts`).
   for (const route of [
     ...CATALOG_ROUTES,
     ...WORKFLOW_ROUTES,
     ...ROUTES,
     ...DATA_ROUTES,
     ...DEVICE_ROUTES,
-    // ADR 0120 : magasins gérés (`fake-datastores.ts`).
+    // ADR 0120: managed data stores (`fake-datastores.ts`).
     ...DATASTORE_ROUTES,
   ]) {
     if (route.method !== request.method) continue;
     const match = route.pattern.exec(request.path);
     if (!match) continue;
-    // `POST /code` sert deux opérations du contrat : la coupure vaut pour chacune.
+    // `POST /code` serves two operations of the contract: disabling applies to each.
     const operationId =
       route.operationId === 'verifyCode' && request.query.has('download')
         ? 'downloadCode'
         : route.operationId;
-    // `GET /invoices/{id}?download` : une autre opération du contrat, sur le même chemin.
+    // `GET /invoices/{id}?download`: another operation of the contract, on the same path.
     if (operationId === 'findInvoiceById' && request.query.has('download')) {
       const imposed = context.fault('downloadInvoiceById');
       if (imposed) return imposed;
     }
-    // `GET /buckets/{id}/data` sans `download` est le listing, servi par `fake-api.ts`.
+    // `GET /buckets/{id}/data` without `download` is the listing, served by `fake-api.ts`.
     if (operationId === 'downloadFile' && !request.query.has('download')) return undefined;
     const imposed = context.fault(operationId);
     if (imposed) return imposed;

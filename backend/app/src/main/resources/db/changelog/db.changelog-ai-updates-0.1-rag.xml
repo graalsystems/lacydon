@@ -5,10 +5,10 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-ai-updates-0.1-rag.xml">
 
-    <!-- Le RAG (F7.7, ADR 0080 §4) : index d'un projet, documents, morceaux. Les vecteurs sont en
-         real[] : la fonction marche sur tout PostgreSQL. Si l'extension vector (pgvector) est là,
-         graal-api pose À L'EXÉCUTION un index HNSW partiel par index RAG, sur l'expression
-         (embedding::vector(<dimension>)) — la dimension n'est connue qu'au premier document. -->
+    <!-- RAG (F7.7, ADR 0080 §4): a project's indexes, documents, chunks. Vectors are in
+         real[]: the feature works on any PostgreSQL. If the vector extension (pgvector) is there,
+         graal-api creates AT RUNTIME a partial HNSW index per RAG index, on the expression
+         (embedding::vector(<dimension>)) — the dimension is only known at the first document. -->
     <changeSet author="graal" id="ai-rag-1-index">
         <preConditions onFail="MARK_RAN">
             <not>

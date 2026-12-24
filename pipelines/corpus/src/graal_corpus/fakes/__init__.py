@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Faux services pour les tests : Confluence, Microsoft Graph, Ecphoria (`httpx.MockTransport`).
+"""Fake services for the tests: Confluence, Microsoft Graph, Ecphoria (`httpx.MockTransport`).
 
-Chaque faux implémente la partie de l'API que le pipeline emploie, avec la sémantique réelle
-dont dépendent les tests (pagination par curseur, `Retry-After`, delta, visibilité par ACL…).
+Each fake implements the part of the API that the pipeline uses, with the real semantics
+on which the tests depend (cursor pagination, `Retry-After`, delta, ACL-based visibility…).
 """

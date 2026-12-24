@@ -4,7 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { ProjectResolver } from '@/features/shell/project-resolver';
 
-/** `/$tenant/assistant` — entrée « Assistant documentaire » hors projet : redirige vers le dernier projet ouvert (lot L08). */
+/**
+ * `/$tenant/assistant` — "Documentation assistant" entry outside a project: redirects to the last opened
+ * project (lot L08).
+ */
 export const Route = createFileRoute('/$tenant/assistant')({ component: AssistantRedirect });
 
 function AssistantRedirect() {

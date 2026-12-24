@@ -37,30 +37,32 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Neo4j 5.26 (LTS), magasin géré de graphe (ADR 0120, lot 7).
+ * Neo4j 5.26 (LTS), managed graph store (ADR 0120, lot 7).
  *
  * <ul>
- *   <li><b>Community</b> (GPLv3, défaut) : UNE réplique, aucune réplication, pas de RBAC — un seul compte
- *       ({@code neo4j}), qui sert l'écriture ET la lecture. La connexion gérée le porte, et une liaison de LECTURE exige
- *       aussi {@code /datastore/edit} de l'identité ({@link #singleAccount}, écart à l'ADR 0108 acté dans l'ADR 0120
- *       §5).</li>
- *   <li><b>Enterprise</b> (BYOL) : servie seulement si une licence est ATTESTÉE pour le locataire (le gestionnaire
- *       répond sinon 501 {@code datastore.neo4j-enterprise}, comme sans image Enterprise) ;
- *       {@code NEO4J_ACCEPT_LICENSE_AGREEMENT=yes} n'est rendu que pour elle. 1, ou 3 à 7 serveurs ; {@code copies} =
- *       primaires de la base par défaut (1 ou 3), le reste en secondaires ; découverte {@code LIST} (v2) sur les noms du
- *       Service headless ; comptes {@code graal_ro} ({@code reader}) et {@code graal_rw} ({@code publisher}) posés et
- *       réalignés par le conteneur {@code accounts} (cypher-shell, même image), {@code neo4j} = administration, secret
- *       TENU ; trafic de cluster en TLS mutuel.</li>
+ *   <li><b>Community</b> (GPLv3, default): ONE replica, no replication, no RBAC — a single account
+ *       ({@code neo4j}), which serves both writes AND reads. The managed connection carries it, and a READ
+ *       binding also requires {@code /datastore/edit} from the identity ({@link #singleAccount}, deviation from
+ *       ADR 0108 recorded in ADR 0120 §5).</li>
+ *   <li><b>Enterprise</b> (BYOL): served only if a license is ATTESTED for the tenant (otherwise the manager
+ *       answers 501 {@code datastore.neo4j-enterprise}, as without an Enterprise image);
+ *       {@code NEO4J_ACCEPT_LICENSE_AGREEMENT=yes} is rendered only for it. 1, or 3 to 7 servers; {@code
+ *       copies} = primaries of the default database (1 or 3), the rest as secondaries; {@code LIST} discovery
+ *       (v2) on the names of the headless Service; accounts {@code graal_ro} ({@code reader}) and {@code
+ *       graal_rw} ({@code publisher}) set and realigned by the {@code accounts} container (cypher-shell, same
+ *       image), {@code neo4j} = administration, HELD secret; cluster traffic over mutual TLS.</li>
  * </ul>
  *
- * <p>TLS : bolt {@code REQUIRED} et HTTPS seul (HTTP coupé) sur le certificat auto-signé du magasin. Non-root (7474,
- * uid de l'image), racine en lecture seule : {@code conf} recopiée par l'init-container (l'entrypoint de l'image y écrit
- * les réglages {@code NEO4J_*}), {@code run}, {@code /logs} et {@code /tmp} en emptyDir.</p>
+ * <p>TLS: bolt {@code REQUIRED} and HTTPS only (HTTP turned off) on the store's self-signed certificate.
+ * Non-root (7474,
+ * the image's uid), read-only root: {@code conf} copied by the init container (the image's entrypoint writes the
+ * {@code NEO4J_*} settings there), {@code run}, {@code /logs} and {@code /tmp} as emptyDir.</p>
  *
- * <p>Mesuré le 2026-11-14 sous Docker, {@code neo4j:5.26-community} (5.26.33), uid 7474, racine en lecture seule,
- * toutes capacités retirées : démarrage, bolt en TLS seulement (bolt en clair refusé), HTTPS 7473 (GET / 200 sans
- * identifiant, Query API 401 sans identifiant, écriture et lecture {@code accessMode: Read} avec le compte). Enterprise :
- * NON mesuré (ni cluster, ni comptes, ni drainage).</p>
+ * <p>Measured on 2026-11-14 under Docker, {@code neo4j:5.26-community} (5.26.33), uid 7474, read-only root,
+ * all capabilities dropped: startup, bolt over TLS only (plaintext bolt refused), HTTPS 7473 (GET / 200 without
+ * credentials, Query API 401 without credentials, writes and {@code accessMode: Read} reads with the account).
+ * Enterprise:
+ * NOT measured (neither cluster, nor accounts, nor draining).</p>
  */
 @Slf4j
 @Component
@@ -79,37 +81,38 @@ public class Neo4jEngine implements DataStoreEngine {
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
     private static final Duration POLL = Duration.ofSeconds(3);
     private static final ObjectMapper JSON = JsonMapper.builder().build();
-    /** L'identifiant d'un serveur Neo4j (UUID) : la seule valeur qui entre dans un Cypher d'administration. */
+    /** The ID of a Neo4j server (UUID): the only value that goes into an administration Cypher statement. */
     private static final Pattern SERVER_ID = Pattern.compile("[0-9a-fA-F-]{36}");
 
-    /** L'init-container {@code conf} : la configuration de l'image recopiée dans un volume inscriptible. */
-    static final String CONF_SCRIPT = "set -eu\ncp -R /var/lib/neo4j/conf/. /graal-conf/\necho \"graal: configuration de Neo4j copiee\"";
+    /** The {@code conf} init container: the image's configuration copied into a writable volume. */
+    static final String CONF_SCRIPT = "set -eu\ncp -R /var/lib/neo4j/conf/. /graal-conf/\necho \"graal: Neo4j configuration copied\"";
 
-    /** Le certificat PUBLIC du magasin dans le conteneur {@code accounts} (sans la clé privée). */
+    /** The store's PUBLIC certificate in the {@code accounts} container (without the private key). */
     static final String ACCOUNTS_CERTIFICATE = "/graal-tls-public/tls.crt";
 
     /**
-     * Le conteneur {@code accounts} (Enterprise) : attend le serveur, puis crée — s'ils manquent — {@code graal_rw}
-     * (rôle {@code publisher} : écrire, créer labels et propriétés, rien administrer) et {@code graal_ro} ({@code reader})
-     * dans la base {@code system} (cypher-shell, routage {@code neo4j+s} vers le leader). Revue du 2026-11-14 : plus de
-     * {@code neo4j+ssc} (aucun certificat vérifié) ; le conteneur bâtit un magasin de confiance PKCS12 dans {@code /tmp}
-     * (emptyDir : la racine reste en lecture seule) depuis le SEUL certificat du magasin, et joint son serveur par son
-     * nom du Service headless ({@code GRAAL_BOLT_HOST}, couvert par {@code *.<headless>.<ns>.svc}) : chaîne ET nom
-     * vérifiés. Le mot de passe du magasin de confiance est tiré au démarrage (il ne protège qu'un certificat public).
-     * Idempotent ; ne sort jamais en erreur (un compte manquant ne rend pas le pod non prêt) ; essaie toutes les 5 s
-     * pendant 2 min puis chaque minute. Mots de passe alphanumériques (tirés par graal-api), lus des variables, jamais
-     * dans ce texte.
+     * The {@code accounts} container (Enterprise): waits for the server, then creates — if missing — {@code
+     * graal_rw} (role {@code publisher}: write, create labels and properties, administer nothing) and {@code
+     * graal_ro} ({@code reader}) in the {@code system} database (cypher-shell, {@code neo4j+s} routing to the
+     * leader). Review of 2026-11-14: no more {@code neo4j+ssc} (no certificate verified); the container builds a
+     * PKCS12 trust store in {@code /tmp} (emptyDir: the root stays read-only) from the store's certificate ONLY,
+     * and reaches its server by its headless Service name ({@code GRAAL_BOLT_HOST}, covered by {@code
+     * *.<headless>.<ns>.svc}): both chain AND name verified. The trust store password is drawn at startup (it only
+     * protects a public certificate).
+     * Idempotent; never exits with an error (a missing account does not make the pod unready); tries every 5 s
+     * for 2 min then every minute. Alphanumeric passwords (drawn by graal-api), read from the variables, never
+     * in this text.
      */
     static final String ACCOUNTS_SCRIPT = String.join("\n",
             "set -u",
             "trap 'exit 0' TERM INT",
             "GRAAL_TRUSTSTORE=/tmp/graal-truststore.p12",
-            // Pas de « </ » : json_string l'échapperait en « <\/ », que le YAML 1.1 (SnakeYAML) refuse.
+            // No "</": json_string would escape it as "<\/", which YAML 1.1 (SnakeYAML) rejects.
             "GRAAL_TRUSTSTORE_PASS=\"$(head -c 512 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 24)\"",
             "rm -f \"$GRAAL_TRUSTSTORE\"",
             "until keytool -importcert -noprompt -alias graal -file " + ACCOUNTS_CERTIFICATE + " -keystore \"$GRAAL_TRUSTSTORE\" \\",
             "    -storetype PKCS12 -storepass \"$GRAAL_TRUSTSTORE_PASS\" >/dev/null 2>&1; do",
-            "  echo \"graal: magasin de confiance non construit, nouvel essai\" >&2",
+            "  echo \"graal: truststore not built, retrying\" >&2",
             "  sleep 5 & wait $!",
             "done",
             "export JAVA_TOOL_OPTIONS=\"${JAVA_TOOL_OPTIONS:-} -Djavax.net.ssl.trustStore=$GRAAL_TRUSTSTORE"
@@ -126,10 +129,10 @@ public class Neo4jEngine implements DataStoreEngine {
             "attempt=0",
             "until reconcile >/dev/null 2>&1; do",
             "  attempt=$((attempt + 1))",
-            "  if [ \"$attempt\" -eq 24 ]; then echo \"graal: comptes graal_ro et graal_rw toujours pas poses, nouvel essai chaque minute\" >&2; fi",
+            "  if [ \"$attempt\" -eq 24 ]; then echo \"graal: accounts graal_ro and graal_rw still not set up, retrying every minute\" >&2; fi",
             "  if [ \"$attempt\" -lt 24 ]; then sleep 5 & wait $!; else sleep 60 & wait $!; fi",
             "done",
-            "echo \"graal: comptes graal_ro et graal_rw poses\"",
+            "echo \"graal: accounts graal_ro and graal_rw set up\"",
             "while :; do sleep 3600 & wait $!; done",
             "");
 
@@ -137,7 +140,7 @@ public class Neo4jEngine implements DataStoreEngine {
 
     private java.util.List<String> imageRegistries = java.util.List.of();
 
-    /** Registres admis ({@value EngineImages#IMAGE_REGISTRIES}) ; vide : aucune contrainte (DP-1). */
+    /** Allowed registries ({@value EngineImages#IMAGE_REGISTRIES}); empty: no constraint (DP-1). */
     @Value("${" + EngineImages.IMAGE_REGISTRIES + ":}")
     public void setImageRegistries(String imageRegistries) {
         this.imageRegistries = EngineImages.registries(imageRegistries);
@@ -159,13 +162,13 @@ public class Neo4jEngine implements DataStoreEngine {
         return DataStoreEngines.NEO4J;
     }
 
-    /** L'image Community : sans elle, Neo4j entier répond 501 {@code datastore.neo4j}. */
+    /** The Community image: without it, Neo4j as a whole answers 501 {@code datastore.neo4j}. */
     @Override
     public String unavailable() {
         return EngineImages.unavailable("graal.datastore.neo4j.image", this.image, this.imageRegistries);
     }
 
-    /** Enterprise sans image Enterprise servable : 501 {@code datastore.neo4j-enterprise}. */
+    /** Enterprise without a servable Enterprise image: 501 {@code datastore.neo4j-enterprise}. */
     @Override
     public String unavailableFeature(DataStore dataStore) {
         return enterprise(dataStore) && EngineImages.unavailable("graal.datastore.neo4j.enterprise-image", this.enterpriseImage, this.imageRegistries) != null
@@ -192,7 +195,7 @@ public class Neo4jEngine implements DataStoreEngine {
         return version(image(dataStore));
     }
 
-    /** {@code 5.26} de {@code …/neo4j:5.26-community}. */
+    /** {@code 5.26} from {@code …/neo4j:5.26-community}. */
     static String version(String image) {
         String tag = EngineImages.tag(image, null);
         for (String suffix : List.of("-community", "-enterprise")) {
@@ -208,7 +211,7 @@ public class Neo4jEngine implements DataStoreEngine {
         return List.of(new DataStorePort("bolt", BOLT_PORT, false), new DataStorePort("https", HTTPS_PORT, false));
     }
 
-    /** Enterprise : les ports du cluster (découverte v2 et cluster, Raft, routage côté serveur), entre membres seulement. */
+    /** Enterprise: the cluster ports (v2 discovery and cluster, Raft, server-side routing), between members only. */
     @Override
     public List<DataStorePort> ports(DataStore dataStore) {
         if (!enterprise(dataStore)) {
@@ -231,7 +234,7 @@ public class Neo4jEngine implements DataStoreEngine {
         return 7474;
     }
 
-    /** Enterprise : les serveurs se présentent le certificat en TLS mutuel (politique {@code cluster}). */
+    /** Enterprise: the servers present the certificate to each other over mutual TLS ({@code cluster} policy). */
     @Override
     public boolean mutualTls() {
         return true;
@@ -262,7 +265,7 @@ public class Neo4jEngine implements DataStoreEngine {
         return new DataStoreCredentials(single, single, null);
     }
 
-    /** Community : un compte (écriture = lecture) ; Enterprise : {@code graal_rw}, {@code graal_ro} et l'administration. */
+    /** Community: one account (write = read); Enterprise: {@code graal_rw}, {@code graal_ro} and administration. */
     @Override
     public DataStoreCredentials newCredentials(DataStore dataStore) {
         if (!enterprise(dataStore)) {
@@ -272,8 +275,8 @@ public class Neo4jEngine implements DataStoreEngine {
     }
 
     /**
-     * {@code auth} = {@code neo4j/<mot de passe>} ({@code NEO4J_AUTH}, posé au PREMIER démarrage seulement) ; Enterprise
-     * ajoute ceux de {@code graal_rw} et {@code graal_ro}, que lit le conteneur {@code accounts}.
+     * {@code auth} = {@code neo4j/<password>} ({@code NEO4J_AUTH}, set at the FIRST start only); Enterprise
+     * adds those of {@code graal_rw} and {@code graal_ro}, which the {@code accounts} container reads.
      */
     @Override
     public Map<String, String> secretData(DataStoreCredentials credentials) {
@@ -288,7 +291,7 @@ public class Neo4jEngine implements DataStoreEngine {
         return data;
     }
 
-    /** Bolt d'abord (la connexion gérée), puis HTTPS (Query API, que joint le low-code). */
+    /** Bolt first (the managed connection), then HTTPS (Query API, which low-code connects to). */
     @Override
     public List<DataStoreEndpoint> endpoints(DataStore dataStore, String host) {
         return List.of(
@@ -321,7 +324,7 @@ public class Neo4jEngine implements DataStoreEngine {
         return !enterprise(dataStore);
     }
 
-    // ── Inspection : labels et types de relation (session READ) ─────────────────────────────────────
+    // ── Inspection: labels and relationship types (READ session) ────────────────────────────────────
 
     @Override
     public Mono<DataStoreInspection> inspect(DataStore dataStore, String host, String readSecret, String certificate) {
@@ -354,7 +357,7 @@ public class Neo4jEngine implements DataStoreEngine {
         return inspection;
     }
 
-    // ── Lot 9 : retirer un serveur (Enterprise) ─────────────────────────────────────────────────────
+    // ── Lot 9: removing a server (Enterprise) ───────────────────────────────────────────────────────
 
     @Override
     public boolean scalesDown(DataStore dataStore) {
@@ -385,7 +388,7 @@ public class Neo4jEngine implements DataStoreEngine {
         }).then();
     }
 
-    /** Une instruction de la base {@code system} par la Query API, sous le compte d'administration. */
+    /** A statement on the {@code system} database through the Query API, under the administration account. */
     static JsonNode system(String base, String admin, String certificate, String statement) throws IOException {
         DataStoreHttp.Response response = DataStoreHttp.send("POST", base + "/db/system/query/v2", DataStoreHttp.basic(ADMIN_USER, admin),
                 "{\"statement\":\"" + statement + "\"}", certificate, TIMEOUT);
@@ -395,7 +398,7 @@ public class Neo4jEngine implements DataStoreEngine {
         return JSON.readTree(response.body()).path("data");
     }
 
-    /** {@code serverId} et {@code state} du serveur dont l'adresse annoncée commence par le nom du membre. */
+    /** {@code serverId} and {@code state} of the server whose advertised address starts with the member's name. */
     static String[] server(String base, String admin, String certificate, String member) throws IOException {
         JsonNode data = system(base, admin, certificate, "SHOW SERVERS YIELD serverId, address, state RETURN serverId, address, state");
         for (JsonNode row : data.path("values")) {
@@ -411,7 +414,7 @@ public class Neo4jEngine implements DataStoreEngine {
         return null;
     }
 
-    /** {@code DEALLOCATE DATABASES FROM SERVER} puis attente de l'état {@code Deallocated}. */
+    /** {@code DEALLOCATE DATABASES FROM SERVER} then waiting for the {@code Deallocated} state. */
     static void drainBlocking(String base, String admin, String certificate, String member, Duration timeout) throws IOException {
         String[] server = server(base, admin, certificate, member);
         if (server == null) {
@@ -438,7 +441,7 @@ public class Neo4jEngine implements DataStoreEngine {
         }
     }
 
-    /** Le serveur parti : {@code DROP SERVER}. */
+    /** The departed server: {@code DROP SERVER}. */
     static void forgetBlocking(String base, String admin, String certificate, String member) throws IOException {
         String[] server = server(base, admin, certificate, member);
         if (server != null) {

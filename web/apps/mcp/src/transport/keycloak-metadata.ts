@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Métadonnées RFC 8414 d'un realm, telles que Keycloak les publie, lues par le chemin INTERNE
- * (`GRAAL_KEYCLOAK_INTERNAL_URL`, le Service du Keycloak : le pod n'a pas d'accès sortant vers l'IP
- * publique). L'`issuer` y est celui de Keycloak (`KC_HOSTNAME`), c'est ce que le client compare à l'`iss` de
- * la réponse d'autorisation (RFC 9207) : on ne le réécrit JAMAIS.
+ * RFC 8414 metadata of a realm, as Keycloak publishes them, read through the INTERNAL path
+ * (`GRAAL_KEYCLOAK_INTERNAL_URL`, the Keycloak Service: the pod has no outbound access to the public
+ * IP). The `issuer` in them is Keycloak's (`KC_HOSTNAME`), it is what the client compares with the `iss` of
+ * the authorization response (RFC 9207): we NEVER rewrite it.
  *
- * Cache de 60 s ; une panne ou une réponse inattendue est `KeycloakUnavailable` (503), jamais mise en cache.
+ * 60 s cache; an outage or an unexpected response is `KeycloakUnavailable` (503), never cached.
  */
 export const KC_META_TTL_MS = 60_000;
 const TIMEOUT_MS = 3_000;
@@ -39,7 +39,7 @@ export class KeycloakMetadata {
     this.log = deps.log ?? (() => {});
   }
 
-  /** Le document du realm, ou `undefined` si Keycloak ne connaît pas ce realm (404). */
+  /** The realm's document, or `undefined` if Keycloak does not know this realm (404). */
   async get(realm: string): Promise<Record<string, unknown> | undefined> {
     const cached = this.cache.get(realm);
     if (cached && cached.until > this.now()) return cached.doc;
@@ -53,19 +53,19 @@ export class KeycloakMetadata {
         redirect: 'error',
       });
     } catch {
-      this.log(`métadonnées Keycloak : injoignable (${realm})`);
-      throw new KeycloakUnavailable('Keycloak injoignable');
+      this.log(`Keycloak metadata: unreachable (${realm})`);
+      throw new KeycloakUnavailable('Keycloak unreachable');
     }
     if (response.status === 404) return undefined;
     if (response.status !== 200) {
-      this.log(`métadonnées Keycloak : réponse ${response.status} (${realm})`);
-      throw new KeycloakUnavailable(`Keycloak a répondu ${response.status}`);
+      this.log(`Keycloak metadata: response ${response.status} (${realm})`);
+      throw new KeycloakUnavailable(`Keycloak answered ${response.status}`);
     }
     let doc: unknown;
     try {
       doc = await response.json();
     } catch {
-      throw new KeycloakUnavailable('réponse de Keycloak illisible');
+      throw new KeycloakUnavailable('unreadable Keycloak response');
     }
     if (
       typeof doc !== 'object' ||
@@ -73,7 +73,7 @@ export class KeycloakMetadata {
       Array.isArray(doc) ||
       typeof (doc as { issuer?: unknown }).issuer !== 'string'
     ) {
-      throw new KeycloakUnavailable('réponse de Keycloak inattendue');
+      throw new KeycloakUnavailable('unexpected Keycloak response');
     }
     if (this.cache.size >= MAX_ENTRIES) this.cache.delete(this.cache.keys().next().value as string);
     this.cache.set(realm, { doc: doc as Record<string, unknown>, until: this.now() + KC_META_TTL_MS });

@@ -6,16 +6,16 @@ import { instanceTypeResources } from '@/lib/instance-type-format';
 import type { ContractTargetInfo } from '../quotas/quotas-api';
 
 /**
- * Infrastructures et types d'instance (lot L5) — tags `infrastructure` et `instance-type`.
- * TODO client généré : appels typés locaux tant que C7 n'a pas régénéré `@graal/api`.
+ * Infrastructures and instance types (lot L5) — `infrastructure` and `instance-type` tags.
+ * TODO generated client: local typed calls as long as C7 has not regenerated `@graal/api`.
  *
- * **Kubeconfig (2026-10-24, contrat 89a4417c).** La revue RT-02 avait fermé le champ : graal-api
- * chargeait `target.kubeconfig` tel quel (exec-plugins, `file:`, `http:`). Le serveur le filtre
- * désormais (`KubeconfigPolicy`, 400 `INVALID_KUBECONFIG`), ne laisse un admin de locataire viser
- * qu'un apiserver public ou autorisé (`KUBECONFIG_SERVER_NOT_ALLOWED`), et rejoue la vérification
- * des droits dans le namespace à chaque écriture de la cible (`KUBECONFIG_INSUFFICIENT_RIGHTS`). La
- * console envoie donc un kubeconfig, mais ne le relit jamais : le serveur ne le rend pas en lecture,
- * et il n'est ni journalisé ni gardé dans le cache des mutations (`EphemeralMutations`).
+ * **Kubeconfig (2026-10-24, contract 89a4417c).** The RT-02 review had closed the field: graal-api
+ * loaded `target.kubeconfig` as is (exec-plugins, `file:`, `http:`). The server now filters it
+ * (`KubeconfigPolicy`, 400 `INVALID_KUBECONFIG`), only lets a tenant admin target
+ * a public or allowed apiserver (`KUBECONFIG_SERVER_NOT_ALLOWED`), and replays the check
+ * of permissions in the namespace on every write of the target (`KUBECONFIG_INSUFFICIENT_RIGHTS`). So the
+ * console sends a kubeconfig, but never reads it back: the server does not return it on read,
+ * and it is neither logged nor kept in the mutation cache (`EphemeralMutations`).
  */
 export type ContractInstanceTypeFull = {
   id?: string;
@@ -34,16 +34,16 @@ export type ContractInfrastructureTarget = {
   /** `kubeconfig` | `in-cluster` | `frompod`. */
   mode?: string;
   context?: string;
-  /** Label DNS-1123 ; absent = namespace d'exécution de la plateforme. */
+  /** DNS-1123 label; absent = execution namespace of the platform. */
   namespace?: string;
   metadata?: Record<string, unknown>;
 };
 
-/** Modes de connexion que la console sait créer. `frompod` reste lisible, jamais proposé. */
+/** Connection modes the console can create. `frompod` stays readable, never offered. */
 export const CONNECTION_MODES = ['in-cluster', 'kubeconfig'] as const;
 export type ConnectionMode = (typeof CONNECTION_MODES)[number];
 
-/** Cible écrite par la console. `kubeconfig` : YAML en ligne ou `base64:…`, jamais relu. */
+/** Target written by the console. `kubeconfig`: inline YAML or `base64:…`, never read back. */
 export type InfrastructureTargetInput = {
   type: 'kubernetes';
   mode: string;
@@ -52,7 +52,7 @@ export type InfrastructureTargetInput = {
   namespace?: string;
 };
 
-/** `InfrastructureRightCheck` : un droit demandé à l'apiserver (`SelfSubjectAccessReview`). */
+/** `InfrastructureRightCheck`: a permission asked of the apiserver (`SelfSubjectAccessReview`). */
 export type ContractRightCheck = {
   verb?: string;
   resource?: string;
@@ -87,15 +87,15 @@ export type ContractInfrastructureFull = {
   metadata?: Record<string, unknown>;
   locked?: boolean;
   /**
-   * Posé par le serveur, lecture seule (revue sécurité, après 89a4417c) : `false` dès qu'un admin de
-   * locataire pose un kubeconfig, un namespace ou un contexte. graal ne remet alors aucun secret à
-   * la cible et y refuse espaces de travail, endpoints, streams et entrepôts (400 nommés). Absent =
-   * serveur antérieur, rien à signaler.
+   * Set by the server, read-only (security review, after 89a4417c): `false` as soon as a tenant admin
+   * sets a kubeconfig, a namespace or a context. graal then hands no secret to
+   * the target and refuses workspaces, endpoints, streams and warehouses on it (explicit 400s). Absent =
+   * earlier server, nothing to report.
    */
   trusted?: boolean;
 };
 
-/** `Services` : ce que le cluster d'une infrastructure sait exécuter. */
+/** `Services`: what the cluster of an infrastructure can run. */
 export type ContractServices = {
   logging?: boolean;
   workflow?: boolean;
@@ -138,8 +138,8 @@ export const patchInfrastructure = (id: string, operations: JsonPatchOperation[]
   });
 
 /**
- * Vérifie les droits du kubeconfig dans le namespace effectif. Réponse en `application/json` au
- * contrat (pas de média `vnd`) ; les erreurs, elles, sortent en `vnd…error+json`.
+ * Checks the permissions of the kubeconfig in the effective namespace. Response in `application/json` per the
+ * contract (no `vnd` media type); errors, however, come out as `vnd…error+json`.
  */
 export const checkInfrastructure = (id: string) =>
   apiFetch<ContractInfrastructureCheck>({
@@ -157,7 +157,7 @@ export const getInfrastructureCapacity = (id: string, signal?: AbortSignal) =>
 export const getInfrastructureServices = (id: string, signal?: AbortSignal) =>
   apiFetch<ContractServices>({ url: `/infrastructures/${enc(id)}/services`, method: 'GET', signal });
 
-/** Rendu en `application/json` au contrat (et non en média `vnd`) : l'`Accept` du client le couvre. */
+/** Returned as `application/json` per the contract (not as a `vnd` media type): the client's `Accept` covers it. */
 export const getInfrastructurePublicIps = (id: string, signal?: AbortSignal) =>
   apiFetch<string[]>({
     url: `/infrastructures/${enc(id)}/public-ips`,
@@ -173,7 +173,7 @@ export const getInstanceType = (id: string, signal?: AbortSignal) =>
   apiFetch<ContractInstanceTypeFull>({ url: `/instance-types/${enc(id)}`, method: 'GET', signal });
 
 export const infrastructureKeys = {
-  /** Même clé que la liste lue au lancement d'un run (`queryKeys.infrastructures`) : une création l'invalide. */
+  /** Same key as the list read at the launch of a run (`queryKeys.infrastructures`): a creation invalidates it. */
   list: (tenant: string) => queryKeys.infrastructures(tenant),
   detail: (tenant: string, id: string) => [tenant, 'infrastructure', id] as const,
   capacity: (tenant: string, id: string) => [tenant, 'infrastructure', id, 'capacity'] as const,
@@ -227,8 +227,8 @@ export const instanceTypeQuery = (tenant: string, id: string) =>
   });
 
 /**
- * Libellé court d'un type d'instance : « 4 vCPU · 8 Go », GPU compris. La mémoire arrive en OCTETS du serveur
- * (« 8589934592B ») : le formateur partagé la rend lisible.
+ * Short label of an instance type: "4 vCPU · 8 Go", GPU included. Memory arrives in BYTES from the server
+ * ("8589934592B"): the shared formatter makes it readable.
  */
 export function instanceTypeSummary(type: ContractInstanceTypeFull | undefined, locale?: string): string {
   return instanceTypeResources(type, locale);

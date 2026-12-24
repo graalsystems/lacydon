@@ -34,17 +34,17 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0039 (2026-10-10) sur une VRAIE base migree : la rotation de la racine du coffre des locataires.
- * Des valeurs scellees sous l'ANCIENNE racine (formats {@code v1} et {@code v2}) sont posees dans les SIX
- * emplacements scelles de graal ; la rotation, avec la nouvelle racine courante et l'ancienne en
- * precedente, les reprend toutes ; un magasin qui ne connait PLUS que la nouvelle racine les ouvre, au
- * clair d'origine ; un second passage ne reecrit rien ; une valeur illisible est comptee, pas bloquante.
+ * ADR 0039 (2026-10-10) on a REAL migrated database: the rotation of the tenant vault's root.
+ * Values sealed under the OLD root (formats {@code v1} and {@code v2}) are placed in the SIX
+ * sealed locations of graal; the rotation, with the new root current and the old one as
+ * previous, takes them all over; a store that knows ONLY the new root opens them, to the
+ * original plaintext; a second pass rewrites nothing; an unreadable value is counted, not blocking.
  */
 class TenantSecretsRotationContextTest extends FullContextTest {
 
-    static final String OLD_ROOT = "ancienne-racine-" + UUID.randomUUID();
-    static final String NEW_ROOT = "nouvelle-racine-" + UUID.randomUUID();
-    static final String TENANT = "rot-locataire";
+    static final String OLD_ROOT = "old-root-" + UUID.randomUUID();
+    static final String NEW_ROOT = "new-root-" + UUID.randomUUID();
+    static final String TENANT = "rot-tenant";
 
     final List<String[]> created = new ArrayList<>();
 
@@ -73,7 +73,7 @@ class TenantSecretsRotationContextTest extends FullContextTest {
         return tenant;
     }
 
-    /** Insere une ligne en remplissant chaque colonne NOT NULL sans defaut d'une valeur de son type. */
+    /** Inserts a row, filling each NOT NULL column without a default with a value of its type. */
     void insert(String table, String id, Map<String, String> values) throws Exception {
         String[] parts = table.split("\\.");
         List<String> columns = new ArrayList<>(values.keySet());
@@ -102,7 +102,7 @@ class TenantSecretsRotationContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("les six emplacements scelles sont repris sous la nouvelle racine, et s'ouvrent SANS l'ancienne")
+    @DisplayName("the six sealed locations are taken over under the new root, and open WITHOUT the old one")
     void everySealedValueIsRotated() throws Exception {
         EncryptedMetadataTenantSecretStore old = new EncryptedMetadataTenantSecretStore(OLD_ROOT);
         String suffix = UUID.randomUUID().toString().substring(0, 8);
@@ -116,18 +116,18 @@ class TenantSecretsRotationContextTest extends FullContextTest {
                         + "\"realm\":\"rot\"}"));
         insert("s_iam.identity_provider", idp, Map.of("tenant_id", TENANT, "type", "oidc", "name", "idp",
                 "client_secret", old.seal(tenant, "identity-provider:" + idp + ":client_secret", "clair-idp")));
-        insert("s_iam.identity", identity, Map.of("tenant_id", TENANT, "secret", sealV1(old, tenant, "identity:" + identity, "clair-identite")));
+        insert("s_iam.identity", identity, Map.of("tenant_id", TENANT, "secret", sealV1(old, tenant, "identity:" + identity, "clair-identity")));
         insert("s_system.secret", secret, Map.of("tenant_id", TENANT, "data", old.seal(tenant, "secret/" + secret, "clair-secret")));
         insert("s_system.infrastructure", infra, Map.of("tenant_id", TENANT, "type", "private", "target",
                 "{\"type\":\"kubeconfig\",\"kubeconfig\":\"" + old.seal(tenant, "kubeconfig:infrastructure:" + infra, "clair-kube-infra") + "\"}"));
-        // 2026-10-30 : les metadonnees secretes d'une infrastructure GLOBALE, scellees sous le locataire plateforme.
+        // 2026-10-30: the secret metadata of a GLOBAL infrastructure, sealed under the platform tenant.
         String infraMeta = "rot-infra-meta-" + suffix;
         Tenant platform = new Tenant();
         platform.setId(graal.systems.core.SharedConstants.ADMIN_TENANT);
         insert("s_system.infrastructure", infraMeta, Map.of("type", "kubernetes", "metadata",
                 "{\"custom-blob-storage-access-secret\":\"" + old.seal(platform, "infrastructure:" + infraMeta + ":metadata:custom-blob-storage-access-secret", "clair-s3")
                         + "\",\"custom-blob-storage-region\":\"us-east-1\"}"));
-        // 2026-10-31 : les metadonnees secretes de la configuration d'un locataire sur une infrastructure.
+        // 2026-10-31: the secret metadata of a tenant's configuration on an infrastructure.
         String config = "rot-itc-" + suffix;
         insert("s_system.infrastructure_tenant_configuration", config, Map.of("tenant_id", TENANT, "infrastructure_id", infra, "metadata",
                 "{\"peering-password\":\"" + old.seal(tenant, "infrastructure-tenant-configuration:" + config + ":metadata:peering-password", "clair-peering")
@@ -141,9 +141,9 @@ class TenantSecretsRotationContextTest extends FullContextTest {
         assertThat(before.valuesByKeyId()).containsKey(oldKid).containsKey("v1");
 
         TenantSecretsRotation.Report after = rotation(rotating).rotate().block();
-        assertThat(after.resealed()).as("valeurs reprises").isGreaterThanOrEqualTo(8);
+        assertThat(after.resealed()).as("resealed values").isGreaterThanOrEqualTo(8);
         String newKid = ((RoutingTenantSecretStore) rotating).currentKeyId();
-        // Le bilan couvre toute la base partagee : AUCUNE valeur de NOTRE locataire ne porte l'ancienne racine.
+        // The report covers the whole shared database: NO value of OUR tenant carries the old root.
         assertThat(FullContext.queryString("select count(*) from s_tenant.tenant where id = '" + TENANT + "' and metadata like '%enc:v1:%'")).isEqualTo("0");
         for (String[] where : new String[][]{{"s_iam.identity_provider", "client_secret", idp}, {"s_iam.identity", "secret", identity},
                 {"s_system.secret", "data", secret}, {"s_system.infrastructure", "target", infra}, {"s_system.device", "target", device},
@@ -152,7 +152,7 @@ class TenantSecretsRotationContextTest extends FullContextTest {
                     .as(where[0]).contains("enc:v2:" + newKid + ":").doesNotContain("enc:v2:" + oldKid).doesNotContain("enc:v1:");
         }
 
-        // La nouvelle racine SEULE ouvre tout, au clair d'origine.
+        // The new root ALONE opens everything, to the original plaintext.
         TenantSecretStore fresh = store(NEW_ROOT);
         String metadata = FullContext.queryString("select metadata from s_tenant.tenant where id = '" + TENANT + "'");
         tools.jackson.databind.JsonNode node = new tools.jackson.databind.ObjectMapper().readTree(metadata);
@@ -162,7 +162,7 @@ class TenantSecretsRotationContextTest extends FullContextTest {
         assertThat(fresh.open(tenant, "identity-provider:" + idp + ":client_secret",
                 FullContext.queryString("select client_secret from s_iam.identity_provider where id = '" + idp + "'"))).isEqualTo("clair-idp");
         assertThat(fresh.open(tenant, "identity:" + identity,
-                FullContext.queryString("select secret from s_iam.identity where id = '" + identity + "'"))).isEqualTo("clair-identite");
+                FullContext.queryString("select secret from s_iam.identity where id = '" + identity + "'"))).isEqualTo("clair-identity");
         assertThat(fresh.open(tenant, "secret/" + secret,
                 FullContext.queryString("select data from s_system.secret where id = '" + secret + "'"))).isEqualTo("clair-secret");
         String target = FullContext.queryString("select target from s_system.infrastructure where id = '" + infra + "'");
@@ -177,18 +177,18 @@ class TenantSecretsRotationContextTest extends FullContextTest {
         assertThat(fresh.open(tenant, "infrastructure-tenant-configuration:" + config + ":metadata:peering-password",
                 new tools.jackson.databind.ObjectMapper().readTree(configMetadata).get("peering-password").asString())).isEqualTo("clair-peering");
 
-        // Rejouer ne reecrit rien de ce locataire.
+        // Replaying rewrites nothing of this tenant.
         String idpValue = FullContext.queryString("select client_secret from s_iam.identity_provider where id = '" + idp + "'");
         rotation(rotating).rotate().block();
         assertThat(FullContext.queryString("select client_secret from s_iam.identity_provider where id = '" + idp + "'")).isEqualTo(idpValue);
     }
 
     @Test
-    @DisplayName("une valeur illisible (racine inconnue) est comptee en failed, la rotation continue")
+    @DisplayName("an unreadable value (unknown root) is counted as failed, the rotation continues")
     void anUnreadableValueIsCountedNotBlocking() throws Exception {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
-        String broken = "rot-secret-casse-" + suffix, fine = "rot-secret-sain-" + suffix;
-        EncryptedMetadataTenantSecretStore unknown = new EncryptedMetadataTenantSecretStore("racine-inconnue-" + UUID.randomUUID());
+        String broken = "rot-secret-broken-" + suffix, fine = "rot-secret-sain-" + suffix;
+        EncryptedMetadataTenantSecretStore unknown = new EncryptedMetadataTenantSecretStore("root-unknown-" + UUID.randomUUID());
         EncryptedMetadataTenantSecretStore old = new EncryptedMetadataTenantSecretStore(OLD_ROOT);
         insert("s_system.secret", broken, Map.of("tenant_id", TENANT, "data", unknown.seal(tenant(), "secret/" + broken, "x")));
         insert("s_system.secret", fine, Map.of("tenant_id", TENANT, "data", old.seal(tenant(), "secret/" + fine, "sain")));
@@ -200,7 +200,7 @@ class TenantSecretsRotationContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("GET et POST /secrets-rotation : administrateur de la plateforme seul (403 pour un Tenant Administrator)")
+    @DisplayName("GET and POST /secrets-rotation: platform administrator only (403 for a Tenant Administrator)")
     void theRoutesArePlatformOnly() {
         FullContext.seedTwoTenants();
         this.client.get().uri("/api/v1/secrets-rotation")
@@ -219,7 +219,7 @@ class TenantSecretsRotationContextTest extends FullContextTest {
                 .jsonPath("$.values_by_key_id").exists();
     }
 
-    /** Une valeur au FORMAT v1 (d'avant l'enveloppe), scellee sous la racine de {@code store}. */
+    /** A value in the v1 FORMAT (from before the envelope), sealed under the root of {@code store}. */
     static String sealV1(EncryptedMetadataTenantSecretStore store, Tenant tenant, String key, String clear) {
         try {
             java.lang.reflect.Method method = EncryptedMetadataTenantSecretStore.class.getDeclaredMethod("sealV1", Tenant.class, String.class, String.class);

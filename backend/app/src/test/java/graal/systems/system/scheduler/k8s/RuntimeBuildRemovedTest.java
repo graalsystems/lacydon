@@ -29,24 +29,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Dette 53 (soldée le 2026-10-03) : la construction d'image de runtime par kaniko est RETIRÉE de
- * l'ordonnanceur. Aucun gabarit de job ordinaire ne sait plus rendre le type {@code runtime} (init
- * {@code ubuntu:xenial}, exécuteur kaniko, identifiants du registre en ligne de commande). Depuis l'ADR 0097
- * (2026-10-27), la construction a SON gabarit ({@code runtime-build.yaml.ftl}, sans root) : voir
+ * Debt 53 (settled on 2026-10-03): runtime image building by kaniko is REMOVED from the
+ * scheduler. No ordinary job template can render the {@code runtime} type anymore ({@code ubuntu:xenial}
+ * init, kaniko executor, registry credentials on the command line). Since ADR 0097
+ * (2026-10-27), the build has ITS own template ({@code runtime-build.yaml.ftl}, without root): see
  * {@code RuntimeBuildTemplateTest}.
  */
 class RuntimeBuildRemovedTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"job.yaml.ftl", "pod.yaml.ftl"})
-    @DisplayName("Les gabarits de job n'ont plus de branche runtime ni d'image hors Harbor de ce chemin")
+    @DisplayName("Job templates no longer have a runtime branch or a non-Harbor image from that path")
     void templatesHaveNoRuntimeBranch(String template) throws IOException {
         String source;
         try (InputStream in = getClass().getResourceAsStream("/templates/" + template)) {
             assertThat(in).as(template).isNotNull();
             source = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
-        // Le commentaire de retrait nomme kaniko et ubuntu:xenial : on ne regarde que le code.
+        // The removal comment names kaniko and ubuntu:xenial: we only look at the code.
         String code = source.replaceAll("(?s)<#--.*?-->", "");
         assertThat(code)
                 .doesNotContain("kaniko")
@@ -56,7 +56,7 @@ class RuntimeBuildRemovedTest {
     }
 
     @Test
-    @DisplayName("ADR 0097 : un job runtime tourne TOUJOURS l'outil de la plateforme (image-builder), jamais un docker_image ; sans clé : 501")
+    @DisplayName("ADR 0097: a runtime job ALWAYS runs the platform's tool (image-builder), never a docker_image; without a key: 501")
     void resolverRunsOnlyTheImageBuilder() {
         Job job = new Job();
         job.setId("job-id");
@@ -73,7 +73,7 @@ class RuntimeBuildRemovedTest {
     }
 
     @Test
-    @DisplayName("L'adaptateur Kubernetes ne construit plus de runtime : 501, sans client Kubernetes")
+    @DisplayName("The Kubernetes adapter no longer builds runtimes: 501, without a Kubernetes client")
     void adapterBuildRuntimeIs501() {
         KubernetesJobSchedulerAdapter adapter = Mockito.mock(KubernetesJobSchedulerAdapter.class,
                 Mockito.CALLS_REAL_METHODS);

@@ -21,9 +21,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Supprimer une application dont le client Keycloak a déjà disparu (2026-10-03) : 500 avant, donc une
- * application qu'on ne pouvait plus JAMAIS supprimer. Le client absent est l'objectif atteint : WARN et
- * on continue. Un autre refus de Keycloak, ou une ambiguïté, reste une erreur nommée.
+ * Deleting an application whose Keycloak client has already disappeared (2026-10-03): 500 before, hence an
+ * application that could NEVER be deleted again. The absent client is the goal reached: WARN and
+ * carry on. Any other refusal from Keycloak, or an ambiguity, remains an explicit error.
  */
 class ApplicationClientDeletionTest {
 

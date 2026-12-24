@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Textes de la facturation (lot L01, 2026-10-10 ; français, langue de référence) : factures,
- * transactions, moyens de paiement. Branchés dans `fr.ts` sous `billing` ; `billing.en.ts` porte
- * exactement les mêmes clés (typage + `i18n.test.ts`).
+ * Billing texts (lot L01, 2026-10-10; French, reference language): invoices,
+ * transactions, payment methods. Plugged into `fr.ts` under `billing`; `billing.en.ts` carries
+ * exactly the same keys (typing + `i18n.test.ts`).
  */
 export const billingFr = {
   common: {
@@ -277,7 +277,7 @@ export const billingFr = {
       failed: 'Carte non enregistrée : {{detail}}',
       loadFailed: 'Stripe.js n’a pas pu être chargé : le paiement par carte est indisponible pour le moment.',
     },
-    /** 2026-11-06 : l'essai, posé et retiré par l'administrateur de la PLATEFORME seul. */
+    /** 2026-11-06: the trial, set and removed by the PLATFORM administrator only. */
     trial: {
       unlimited: 'Sans fin, sans plafond',
       until: 'Jusqu’au {{date}}',
@@ -315,7 +315,7 @@ export const billingFr = {
       },
     },
   },
-  /** 2026-11-06 : « toujours une méthode » — bandeau des écrans de facturation sans moyen de paiement valide. */
+  /** 2026-11-06: "always one method"; banner of the billing screens without a valid payment method. */
   banner: {
     none: {
       title: 'Aucun moyen de paiement',
@@ -330,7 +330,7 @@ export const billingFr = {
     add: 'Ajouter un moyen de paiement',
     trial: 'Poser un essai',
   },
-  /** ADR 0089 : la page « Tarifs » — la grille à la minute (SaaS) ou de refacturation interne (self-hosted). */
+  /** ADR 0089: the "Tarifs" page, the per-minute grid (SaaS) or internal chargeback grid (self-hosted). */
   pricing: {
     title: {
       saas: 'Tarifs à la minute',

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Onglets du détail d'un job (6 comme le legacy, plus « Backfills » depuis l'orchestration du
- * 2026-10-10, et « Aperçu » pour un job low-code depuis le lot L07). L'onglet actif vit dans l'URL (`?tab=`).
+ * Tabs of a job's detail (6 like the legacy, plus "Backfills" since the orchestration of
+ * 2026-10-10, and "Preview" for a low-code job since lot L07). The active tab lives in the URL (`?tab=`).
  */
 export const JOB_TABS = [
   'summary',

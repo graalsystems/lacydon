@@ -12,9 +12,9 @@ import { runtimeEnv } from '@/lib/env';
 import { accessHandlers, MASKED_PASSWORD } from './access-handlers';
 import { adminHandlers } from './admin-handlers';
 import { aiHandlers } from './ai-handlers';
-import { forbiddenFor, sansAdmin } from './sans-admin';
+import { forbiddenFor, withoutAdmin } from './no-admin';
 
-/** Les droits de créer une ressource de données (ADR 0096), qu'un membre ordinaire n'a pas. */
+/** The permissions to create a data resource (ADR 0096), which an ordinary member does not have. */
 const DATA_RESOURCE_CREATE = [
   '/stream/create',
   '/datawarehouse/create',
@@ -33,7 +33,7 @@ import { kerberosHandlers } from './kerberos-handlers';
 import { kerberosK2Handlers } from './kerberos-k2-handlers';
 import { scimHandlers } from './scim-handlers';
 import { mfaHandlers } from './mfa-handlers';
-import { catalogueHandlers } from './catalogue-handlers';
+import { catalogueHandlers } from './catalog-handlers';
 import { datastoreHandlers } from './datastore-handlers';
 import { dataHandlers } from './data-handlers';
 import { l07Handlers } from './l07-handlers';
@@ -70,10 +70,10 @@ import {
 } from './db';
 
 /**
- * Handlers MSW — chemins et formes strictement ceux de `packages/api/contract/merged.yaml`.
- * Le média type est celui du contrat (`application/vnd.graal.systems.v1.<ressource>+json`) :
- * le mutator de @graal/api accepte tout `Content-Type` contenant « json », donc une régression
- * sur ce point se verrait.
+ * MSW handlers — paths and shapes strictly those of `packages/api/contract/merged.yaml`.
+ * The media type is the contract's (`application/vnd.graal.systems.v1.<resource>+json`):
+ * the @graal/api mutator accepts any `Content-Type` containing "json", so a regression
+ * on this point would show.
  */
 const MEDIA = (resource: string) => ({
   'Content-Type': `application/vnd.graal.systems.v1.${resource}+json`,
@@ -82,7 +82,10 @@ const MEDIA = (resource: string) => ({
 const base = () => runtimeEnv().apiUrl.replace(/\/+$/, '');
 const route = (path: string) => `${base()}${path}`;
 
-/** ADR 0111 : p50, p95 et taux d'échec des runs terminés (la durée vient de `run.duration_seconds`, plateforme). */
+/**
+ * ADR 0111: p50, p95 and failure rate of finished runs (the duration comes from `run.duration_seconds`,
+ * platform).
+ */
 const jobDurationStats = (finished: ReturnType<typeof db.runs>) => {
   const durations = finished
     .map(
@@ -107,9 +110,9 @@ const notFound = (code: string, message: string) =>
   HttpResponse.json({ code, message }, { status: 404, headers: MEDIA('error') });
 
 /**
- * `JobManager#createRunForJob` et `WorkflowManager#createRun` : un run sans `infrastructure_id`
- * (ni `device_id`) répond 400 `MISSING_PARAMETER`, avec le champ fautif (ADR 0014 §1). C'est la
- * réponse que recevait le bouton « Exécuter » quand il envoyait `{}`.
+ * `JobManager#createRunForJob` and `WorkflowManager#createRun`: a run without `infrastructure_id`
+ * (nor `device_id`) answers 400 `MISSING_PARAMETER`, with the offending field (ADR 0014 §1). It is the
+ * answer the "Run" button received when it sent `{}`.
  */
 const missingInfrastructure = () =>
   HttpResponse.json(
@@ -127,16 +130,16 @@ const missingInfrastructure = () =>
     { status: 400, headers: MEDIA('error') },
   );
 
-/** Corps d'un `POST …/runs` : l'infrastructure (obligatoire) et les paramètres éventuels. */
+/** Body of a `POST …/runs`: the infrastructure (required) and the optional parameters. */
 async function runInput(request: Request): Promise<{ infrastructure_id?: string; parameters?: string[] }> {
   const text = await request.text();
   return text ? (JSON.parse(text) as { infrastructure_id?: string; parameters?: string[] }) : {};
 }
 
 /**
- * Réponse d'une fonction coupée : 501 `feature_disabled`, JAMAIS 404 (règle 2 du CLAUDE.md).
- * La console doit l'afficher comme « fonction indisponible » — c'est ce que vérifie l'onglet
- * Coûts du détail d'un job.
+ * Response of a disabled feature: 501 `feature_disabled`, NEVER 404 (rule 2 of CLAUDE.md).
+ * The console must show it as "feature unavailable" — this is what the Costs tab of a job
+ * detail checks.
  */
 const featureDisabled = (reason: string) =>
   HttpResponse.json(
@@ -144,14 +147,14 @@ const featureDisabled = (reason: string) =>
     { status: 501, headers: MEDIA('error') },
   );
 
-/** Les refus de `JobManager#checkOptions` pour un job `apachesqoop` (ADR 0071), `undefined` s'il tient. */
+/** The refusals of `JobManager#checkOptions` for an `apachesqoop` job (ADR 0071), `undefined` if it holds. */
 function invalidSqoop(options: Record<string, unknown>) {
   const problems = sqoopConnectionProblems(options);
   if (problems.includes('missingConnect')) {
     return HttpResponse.json(
       {
         code: 'MISSING_PARAMETER',
-        message: 'Parameter connection_id (ou --connect dans command) is mandatory',
+        message: 'Parameter connection_id (or --connect in command) is mandatory',
       },
       { status: 400, headers: MEDIA('error') },
     );
@@ -161,8 +164,8 @@ function invalidSqoop(options: Record<string, unknown>) {
       {
         code: 'INVALID_DEFINITION',
         message:
-          'connection_id : la connexion fournit --connect, --username et le mot de passe ; ' +
-          'les retirer de command et de password_env',
+          'connection_id: the connection provides --connect, --username and the password; ' +
+          'remove them from command and password_env',
       },
       { status: 400, headers: MEDIA('error') },
     );
@@ -170,7 +173,7 @@ function invalidSqoop(options: Record<string, unknown>) {
   return undefined;
 }
 
-/** Le texte de `ConnectionBindingRules` pour un refus (anglais, comme le serveur), qui nomme la liaison. */
+/** The text of `ConnectionBindingRules` for a refusal (English, like the server), which names the binding. */
 function bindingRefusal(issue: BindingIssue, bindings: unknown[], projectId: string): string {
   const at = `connection_bindings[${issue.index}]`;
   const id = String((bindings[issue.index] as { connection_id?: unknown } | undefined)?.connection_id ?? '');
@@ -201,8 +204,8 @@ function bindingRefusal(issue: BindingIssue, bindings: unknown[], projectId: str
 }
 
 /**
- * Les refus de `JobManager.checkConnectionBindings` (ADR 0109, création et PATCH) : 400 `JOB_INVALID` qui
- * nomme la liaison. Les connexions sont celles du PROJET du job (une autre n'y existe pas).
+ * The refusals of `JobManager.checkConnectionBindings` (ADR 0109, creation and PATCH): 400 `JOB_INVALID` that
+ * names the binding. The connections are those of the job's PROJECT (another one does not exist there).
  */
 function invalidBindings(options: Record<string, unknown> | undefined, projectId: string) {
   const bindings = options?.['connection_bindings'];
@@ -220,16 +223,16 @@ function invalidBindings(options: Record<string, unknown> | undefined, projectId
 
 export function handlers() {
   return [
-    // Lookup public tenant → realm : la seule opération sans X-Tenant.
+    // Public tenant → realm lookup: the only operation without X-Tenant.
     http.get(route('/tenants/:tenantId'), ({ params }) => {
       const tenant = db.tenant(String(params['tenantId']));
-      if (!tenant) return notFound('tenant_not_found', 'Tenant inconnu.');
+      if (!tenant) return notFound('tenant_not_found', 'Tenant unknown.');
       return HttpResponse.json(tenant, { headers: MEDIA('tenant') });
     }),
 
-    // Liste des locataires : réservée à l'administrateur de la plateforme depuis f65384f9 — un
-    // utilisateur ordinaire reçoit 403. Les e2e le simulent par `sessionStorage['graal.mock.tenants']
-    // = 'forbidden'` (mocks seulement), pour prouver que le sélecteur se replie sur le locataire courant.
+    // List of tenants: reserved to the platform administrator since f65384f9 — an
+    // ordinary user receives 403. The e2e simulate it with `sessionStorage['graal.mock.tenants']
+    // = 'forbidden'` (mocks only), to prove that the selector falls back to the current tenant.
     http.get(route('/tenants'), () =>
       typeof sessionStorage !== 'undefined' && sessionStorage.getItem('graal.mock.tenants') === 'forbidden'
         ? HttpResponse.json(
@@ -239,28 +242,28 @@ export function handlers() {
         : HttpResponse.json(db.tenants(), { headers: MEDIA('tenant') }),
     ),
 
-    // Principal courant et droits effectifs : socle du pattern `Can`.
+    // Current principal and effective permissions: foundation of the `Can` pattern.
     http.get(route('/me'), () => HttpResponse.json(CURRENT_USER, { headers: MEDIA('user') })),
 
     http.get(route('/permissions'), ({ request }) => {
       const url = new URL(request.url);
       const resourceType = url.searchParams.get('resource_type') ?? '';
-      // `sessionStorage['graal.mock.sans-admin'] = '1'` (e2e, mocks seulement) : un membre ORDINAIRE,
-      // sans `/tenant/admin` — pour prouver que les gestes réservés à l'administrateur sont grisés.
+      // `sessionStorage['graal.mock.no-admin'] = '1'` (e2e, mocks only): an ORDINARY member,
+      // without `/tenant/admin` — to prove that the actions reserved to the administrator are greyed.
       const permissions = permissionsFor(resourceType);
-      // Ni `/tenant/admin` ni le droit de partager (`/<type>/grant`, 6d75ab2f) : un membre ordinaire.
+      // Neither `/tenant/admin` nor the permission to share (`/<type>/grant`, 6d75ab2f): an ordinary member.
       return HttpResponse.json(
-        sansAdmin()
+        withoutAdmin()
           ? permissions.filter(
-              // `/lowcode/execute` : le Tenant Member ne porte que `/lowcode/read` (`iam-updates-1.4-lowcode`).
+              // `/lowcode/execute`: the Tenant Member holds only `/lowcode/read` (`iam-updates-1.4-lowcode`).
               (permission) =>
                 permission !== '/tenant/admin' &&
-                // Lot L08 : ni l'administration de la passerelle ni celle des agents.
+                // Lot L08: neither administration of the gateway nor of agents.
                 permission !== '/llm/admin' &&
                 permission !== '/agent/admin' &&
                 permission !== '/lowcode/execute' &&
-                // ADR 0096 : le Tenant Member ne crée aucune ressource de données (ni flux, ni entrepôt,
-                // ni bucket, ni couche) — Data Engineer, Tenant Privileged ou un rôle de projet le peuvent.
+                // ADR 0096: the Tenant Member creates no data resource (no stream, warehouse,
+                // bucket or layer) — Data Engineer, Tenant Privileged or a project role can.
                 !DATA_RESOURCE_CREATE.includes(permission) &&
                 !permission.endsWith('/grant'),
             )
@@ -268,10 +271,10 @@ export function handlers() {
       );
     }),
 
-    // `GET /infrastructures` : dans `admin-handlers.ts` (lot L5), qui sert aussi celles qu'on crée.
+    // `GET /infrastructures`: in `admin-handlers.ts` (lot L5), which also serves the ones created.
 
     http.get(route('/instance-types'), () =>
-      // `graal.mock.instance-catalog = 'graal'` : le catalogue réel, que la grille de prix tarife (`pricing-db.ts`).
+      // `graal.mock.instance-catalog = 'graal'`: the real catalog, which the price list prices (`pricing-db.ts`).
       HttpResponse.json(
         (graalCatalogRequested() ? GRAAL_INSTANCE_TYPES : INSTANCE_TYPES).map(servedInstanceType),
         {
@@ -284,7 +287,7 @@ export function handlers() {
       const url = new URL(request.url);
       const type = url.searchParams.get('type');
       const number = Number(url.searchParams.get('page') ?? 0);
-      // Le défaut du serveur (PageUtils), celui que déclare le contrat depuis le 2026-10-31.
+      // The server default (PageUtils), the one the contract has declared since 2026-10-31.
       const size = Number(url.searchParams.get('size') ?? 20);
       const graphs = db.graphs().filter((graph) => !type || graph.type === type);
       return HttpResponse.json(page(graphs, number, size), { headers: MEDIA('graph') });
@@ -294,7 +297,7 @@ export function handlers() {
       const input = (await request.json()) as { name?: string };
       if (!input?.name) {
         return HttpResponse.json(
-          { code: 'invalid_graph', message: 'Invalid graph', reason: 'Le nom est obligatoire.' },
+          { code: 'invalid_graph', message: 'Invalid graph', reason: 'The name is required.' },
           { status: 400, headers: MEDIA('error') },
         );
       }
@@ -303,32 +306,32 @@ export function handlers() {
 
     http.get(route('/graphs/:graphId'), ({ params }) => {
       const graph = db.graph(String(params['graphId']));
-      if (!graph) return notFound('graph_not_found', 'Graphe inconnu.');
+      if (!graph) return notFound('graph_not_found', 'Unknown graph.');
       return HttpResponse.json(graph, { headers: MEDIA('graph') });
     }),
 
     http.patch(route('/graphs/:graphId'), async ({ params, request }) => {
       const operations = (await request.json()) as { op: string; path: string; value?: unknown }[];
       const graph = db.patchGraph(String(params['graphId']), operations);
-      if (!graph) return notFound('graph_not_found', 'Graphe inconnu.');
+      if (!graph) return notFound('graph_not_found', 'Unknown graph.');
       return HttpResponse.json(graph, { headers: MEDIA('graph') });
     }),
 
     http.delete(route('/graphs/:graphId'), ({ params }) => {
-      if (!db.deleteGraph(String(params['graphId']))) return notFound('graph_not_found', 'Graphe inconnu.');
+      if (!db.deleteGraph(String(params['graphId']))) return notFound('graph_not_found', 'Unknown graph.');
       return new HttpResponse(null, { status: 204 });
     }),
 
     /**
-     * `POST /code?download&source=etl&destination=<langage>` — génération de code depuis un DAG
-     * (bouton « Exporter »). C'est le module `code` qui relaie le DAG au service low-code et rend une
-     * archive ; `POST /tasks/actions` (servi depuis #54, `lowcode-handlers.ts`) ne sert ici qu'à
-     * « Vérifier » (`type: verify`). Ici : un fichier
-     * texte assez réaliste pour que l'acte 3 se voie, assez bête pour ne rien promettre.
+     * `POST /code?download&source=etl&destination=<language>` — code generation from a DAG
+     * ("Export" button). It is the `code` module that relays the DAG to the low-code service and returns an
+     * archive; `POST /tasks/actions` (served since #54, `lowcode-handlers.ts`) serves here only for
+     * "Verify" (`type: verify`). Here: a text
+     * file realistic enough for act 3 to be seen, dumb enough to promise nothing.
      */
     http.post(route('/code'), async ({ request }) => {
       const url = new URL(request.url);
-      if (!url.searchParams.has('download')) return notFound('not_found', 'Route inconnue.');
+      if (!url.searchParams.has('download')) return notFound('not_found', 'Route unknown.');
       const destination = url.searchParams.get('destination') ?? 'pyspark';
       const form = await request.formData();
       const file = form.get('file');
@@ -342,39 +345,39 @@ export function handlers() {
       });
     }),
 
-    // --- gouvernance (acte 7b) : rôles, affectations, audit, identités, notifications --------
+    // --- governance (act 7b): roles, assignments, audit, identities, notifications -----------
 
     http.get(route('/roles/:roleId/permissions'), ({ params }) => {
       const roleId = String(params['roleId']);
-      if (!db.role(roleId)) return notFound('role_not_found', 'Rôle inconnu.');
-      // Média type `application/json` au contrat comme au backend (pas un vnd).
+      if (!db.role(roleId)) return notFound('role_not_found', 'Unknown role.');
+      // `application/json` media type in the contract as in the backend (not a vnd).
       return HttpResponse.json(db.rolePermissions(roleId));
     }),
 
     http.get(route('/roles/:roleId'), ({ params }) => {
       const role = db.role(String(params['roleId']));
-      if (!role) return notFound('role_not_found', 'Rôle inconnu.');
+      if (!role) return notFound('role_not_found', 'Unknown role.');
       return HttpResponse.json(role, { headers: MEDIA('role') });
     }),
 
     http.delete(route('/roles/:roleId'), ({ params }) => {
-      if (!db.deleteRole(String(params['roleId']))) return notFound('role_not_found', 'Rôle inconnu.');
-      // Le backend répond 202 Accepted sans corps sur les suppressions IAM.
+      if (!db.deleteRole(String(params['roleId']))) return notFound('role_not_found', 'Unknown role.');
+      // The backend answers 202 Accepted without body on IAM deletions.
       return new HttpResponse(null, { status: 202 });
     }),
 
-    // Tableau nu, comme `GET /projects` : le contrat n'a pas de page ici.
+    // Bare array, like `GET /projects`: the contract has no page here.
     http.get(route('/roles'), () => HttpResponse.json(db.roles(), { headers: MEDIA('role') })),
 
     http.post(route('/roles'), async ({ request }) => {
       if (!(request.headers.get('Content-Type') ?? '').includes('vnd.graal.systems.v1.role+json')) {
-        // Le backend ne trouve pas la route sans le média type exact : on reproduit le 404.
-        return notFound('not_found', 'Route inconnue (Content-Type attendu : role+json).');
+        // The backend does not find the route without the exact media type: we reproduce the 404.
+        return notFound('not_found', 'Unknown route (expected Content-Type: role+json).');
       }
       const input = (await request.json()) as { name?: string; description?: string };
       if (!input?.name) {
         return HttpResponse.json(
-          { code: 'invalid_role', message: 'Invalid role', reason: 'Le nom est obligatoire.' },
+          { code: 'invalid_role', message: 'Invalid role', reason: 'The name is required.' },
           { status: 400, headers: MEDIA('error') },
         );
       }
@@ -383,8 +386,8 @@ export function handlers() {
           {
             code: 'role_already_exists',
             message: 'Role already exists',
-            reason: 'Un rôle porte déjà ce nom.',
-            errors: { name: 'Un rôle porte déjà ce nom.' },
+            reason: 'A role already has this name.',
+            errors: { name: 'A role already has this name.' },
           },
           { status: 409, headers: MEDIA('error') },
         );
@@ -397,16 +400,16 @@ export function handlers() {
 
     http.get(route('/assignments/:assignmentId'), ({ params }) => {
       const assignment = db.assignment(String(params['assignmentId']));
-      // 6d75ab2f : par id, un membre ordinaire ne lit que les siennes — les autres sont 404, pas 403.
-      if (sansAdmin() && assignment?.principal_id !== CURRENT_USER.id)
-        return notFound('assignment_not_found', 'Affectation inconnue.');
-      if (!assignment) return notFound('assignment_not_found', 'Affectation inconnue.');
+      // 6d75ab2f: by id, an ordinary member reads only their own — the others are 404, not 403.
+      if (withoutAdmin() && assignment?.principal_id !== CURRENT_USER.id)
+        return notFound('assignment_not_found', 'Unknown assignment.');
+      if (!assignment) return notFound('assignment_not_found', 'Unknown assignment.');
       return HttpResponse.json(assignment, { headers: MEDIA('assignment') });
     }),
 
     http.delete(route('/assignments/:assignmentId'), ({ params }) => {
       if (!db.deleteAssignment(String(params['assignmentId'])))
-        return notFound('assignment_not_found', 'Affectation inconnue.');
+        return notFound('assignment_not_found', 'Unknown assignment.');
       return new HttpResponse(null, { status: 202 });
     }),
 
@@ -414,12 +417,12 @@ export function handlers() {
       const url = new URL(request.url);
       const resourceType = url.searchParams.get('resource_type');
       const resourceId = url.searchParams.get('resource_id');
-      // 6d75ab2f : la liste GLOBALE est réservée à /tenant/admin ; par ressource, complète pour qui
-      // peut la partager (/<type>/grant), sinon les SIENNES seulement — un membre ordinaire ici.
-      if (sansAdmin() && !(resourceType && resourceId)) return forbiddenFor('/tenant/admin');
+      // 6d75ab2f: the GLOBAL list is reserved to /tenant/admin; per resource, complete for whoever
+      // can share it (/<type>/grant), otherwise ONE'S OWN only — an ordinary member here.
+      if (withoutAdmin() && !(resourceType && resourceId)) return forbiddenFor('/tenant/admin');
       const rows = db
         .assignments(resourceType && resourceId ? { resourceType, resourceId } : undefined)
-        .filter((row) => !sansAdmin() || row.assignment?.principal_id === CURRENT_USER.id);
+        .filter((row) => !withoutAdmin() || row.assignment?.principal_id === CURRENT_USER.id);
       return HttpResponse.json(rows, { headers: MEDIA('roleprincipalassignment') });
     }),
 
@@ -436,7 +439,7 @@ export function handlers() {
           {
             code: 'invalid_assignment',
             message: 'Invalid assignment',
-            reason: 'Rôle, principal et ressource sont obligatoires.',
+            reason: 'Role, principal and resource are required.',
           },
           { status: 400, headers: MEDIA('error') },
         );
@@ -451,16 +454,16 @@ export function handlers() {
       return HttpResponse.json(created, { status: 201, headers: MEDIA('assignment') });
     }),
 
-    // 9a9b9a95 : l'audit du locataire est réservé à /tenant/admin ou /audit/read.
+    // 9a9b9a95: the tenant audit is reserved to /tenant/admin or /audit/read.
     http.get(route('/auditlogs'), () =>
-      sansAdmin()
+      withoutAdmin()
         ? forbiddenFor('/tenant/admin, /audit/read')
         : HttpResponse.json(db.auditLogs(), { headers: MEDIA('auditlog') }),
     ),
 
     http.get(route('/identities'), () => HttpResponse.json(db.identities(), { headers: MEDIA('identity') })),
 
-    // `UserManager#anon` : le mot de passe est rendu masqué (`***************`), jamais absent.
+    // `UserManager#anon`: the password is returned masked (`***************`), never absent.
     http.get(route('/users'), () =>
       HttpResponse.json(
         db.users().map((user) => ({ ...user, password: MASKED_PASSWORD })),
@@ -468,7 +471,7 @@ export function handlers() {
       ),
     ),
 
-    // Forme interne du backend (`{icon, to, subject, body, vars}`), pas le schéma du contrat.
+    // Internal shape of the backend (`{icon, to, subject, body, vars}`), not the contract schema.
     http.get(route('/notifications'), () =>
       HttpResponse.json(db.notifications(), { headers: MEDIA('notification') }),
     ),
@@ -491,11 +494,11 @@ export function handlers() {
       return new HttpResponse(null, { status: 201 });
     }),
 
-    // --- workflows : détail, runs, événements ---------------------------------
+    // --- workflows: detail, runs, events --------------------------------------
 
     http.get(route('/workflows/:workflowId/stats'), ({ params }) => {
       const workflowId = String(params['workflowId']);
-      if (!db.workflow(workflowId)) return notFound('workflow_not_found', 'Workflow inconnu.');
+      if (!db.workflow(workflowId)) return notFound('workflow_not_found', 'Workflow unknown.');
       const runs = db.workflowRuns(workflowId);
       const count = (status: string) => runs.filter((run) => run.status === status).length;
       return HttpResponse.json(
@@ -513,40 +516,40 @@ export function handlers() {
     http.get(route('/workflows/:workflowId/runs/:runId/events'), ({ params }) => {
       const workflowId = String(params['workflowId']);
       const runId = String(params['runId']);
-      if (!db.workflowRun(runId)) return notFound('run_not_found', 'Run inconnu.');
+      if (!db.workflowRun(runId)) return notFound('run_not_found', 'Run unknown.');
       return HttpResponse.json(db.workflowRunEvents(workflowId, runId), { headers: MEDIA('event') });
     }),
 
     http.get(route('/workflows/:workflowId/runs/:runId'), ({ params }) => {
       const run = db.workflowRun(String(params['runId']));
-      if (!run) return notFound('run_not_found', 'Run inconnu.');
+      if (!run) return notFound('run_not_found', 'Run unknown.');
       return HttpResponse.json(run, { headers: MEDIA('workflowrun') });
     }),
 
     http.patch(route('/workflows/:workflowId/runs/:runId'), async ({ params, request }) => {
       const operations = (await request.json()) as { op: string; path: string; value?: unknown }[];
       const run = db.patchWorkflowRun(String(params['runId']), operations);
-      if (!run) return notFound('run_not_found', 'Run inconnu.');
-      // Média `jobrun`, comme le backend (`WorkflowHandler#updateRun`) — écart du contrat, voir
+      if (!run) return notFound('run_not_found', 'Run unknown.');
+      // `jobrun` media type, like the backend (`WorkflowHandler#updateRun`) — deviation of the contract, see
       // `handlers.contract.test.ts`.
       return HttpResponse.json(run, { headers: MEDIA('jobrun') });
     }),
 
     http.delete(route('/workflows/:workflowId/runs/:runId'), ({ params }) => {
-      if (!db.deleteWorkflowRun(String(params['runId']))) return notFound('run_not_found', 'Run inconnu.');
+      if (!db.deleteWorkflowRun(String(params['runId']))) return notFound('run_not_found', 'Run unknown.');
       return new HttpResponse(null, { status: 204 });
     }),
 
     http.get(route('/workflows/:workflowId/runs'), ({ params }) => {
       const workflowId = String(params['workflowId']);
-      if (!db.workflow(workflowId)) return notFound('workflow_not_found', 'Workflow inconnu.');
+      if (!db.workflow(workflowId)) return notFound('workflow_not_found', 'Workflow unknown.');
       return HttpResponse.json(db.workflowRuns(workflowId), { headers: MEDIA('workflowrun') });
     }),
 
     http.post(route('/workflows/:workflowId/runs'), async ({ params, request }) => {
       const input = await runInput(request);
       if (!input.infrastructure_id) return missingInfrastructure();
-      // ADR 0102 : un paramètre déclaré obligatoire, sans valeur ni défaut, refuse le lancement.
+      // ADR 0102: a declared required parameter, with neither value nor default, refuses the launch.
       const given = new Set((input.parameters ?? []).map((parameter) => parameter.split('=', 1)[0]));
       const missing = (db.workflow(String(params['workflowId']))?.inputs ?? []).find(
         (declared) => declared.required && !declared.default && !given.has(declared.name),
@@ -566,41 +569,41 @@ export function handlers() {
         input.infrastructure_id,
         input.parameters,
       );
-      if (!run) return notFound('workflow_not_found', 'Workflow inconnu.');
-      // 201 et média `jobrun`, comme le backend (`WorkflowHandler#createRunForWorkflow`).
+      if (!run) return notFound('workflow_not_found', 'Workflow unknown.');
+      // 201 and `jobrun` media type, like the backend (`WorkflowHandler#createRunForWorkflow`).
       return HttpResponse.json(run, { status: 201, headers: MEDIA('jobrun') });
     }),
 
     http.get(route('/workflows/:workflowId'), ({ params }) => {
       const workflow = db.workflow(String(params['workflowId']));
-      if (!workflow) return notFound('workflow_not_found', 'Workflow inconnu.');
+      if (!workflow) return notFound('workflow_not_found', 'Workflow unknown.');
       return HttpResponse.json(workflow, { headers: MEDIA('workflow') });
     }),
 
     http.patch(route('/workflows/:workflowId'), async ({ params, request }) => {
       const operations = (await request.json()) as { op: string; path: string; value?: unknown }[];
-      // Les webhooks d'un workflow sont signés comme ceux d'un job (`WorkflowManager`, 2026-10-19).
+      // The webhooks of a workflow are signed like those of a job (`WorkflowManager`, 2026-10-19).
       if (declaresAi(operations)) return aiDisabled();
       const legacy = legacyWebhooks(structuredClone(db.workflow(String(params['workflowId']))));
       const workflow = db.patchWorkflow(String(params['workflowId']), operations);
-      if (!workflow) return notFound('workflow_not_found', 'Workflow inconnu.');
+      if (!workflow) return notFound('workflow_not_found', 'Workflow unknown.');
       return HttpResponse.json(revealOnce(workflow, legacy), { headers: MEDIA('workflow') });
     }),
 
     http.delete(route('/workflows/:workflowId'), ({ params }) => {
       if (!db.deleteWorkflow(String(params['workflowId'])))
-        return notFound('workflow_not_found', 'Workflow inconnu.');
+        return notFound('workflow_not_found', 'Workflow unknown.');
       return new HttpResponse(null, { status: 204 });
     }),
 
-    // Facturation hors périmètre v1 : le contrat répond 501, pas 404.
-    // `GET /costs` : dans `admin-handlers.ts` (lot L5) — tenant et projet servis, job et workflow en 501.
+    // Billing outside the v1 scope: the contract answers 501, not 404.
+    // `GET /costs`: in `admin-handlers.ts` (lot L5) — tenant and project served, job and workflow as 501.
 
     http.post(route('/projects'), async ({ request }) => {
       const input = (await request.json()) as { name?: string };
       if (!input?.name) {
         return HttpResponse.json(
-          { code: 'invalid_project', message: 'Invalid project', reason: 'Le nom est obligatoire.' },
+          { code: 'invalid_project', message: 'Invalid project', reason: 'The name is required.' },
           { status: 400, headers: MEDIA('error') },
         );
       }
@@ -609,8 +612,8 @@ export function handlers() {
           {
             code: 'project_already_exists',
             message: 'Project already exists',
-            reason: 'Un projet porte déjà ce nom dans cette organisation.',
-            errors: { name: 'Un projet porte déjà ce nom.' },
+            reason: 'A project already has this name in this organization.',
+            errors: { name: 'A project already has this name.' },
           },
           { status: 409, headers: MEDIA('error') },
         );
@@ -620,7 +623,7 @@ export function handlers() {
 
     http.get(route('/projects/:projectId/workflows'), ({ params, request }) => {
       const projectId = String(params['projectId']);
-      if (!db.project(projectId)) return notFound('project_not_found', 'Projet inconnu.');
+      if (!db.project(projectId)) return notFound('project_not_found', 'Unknown project.');
       const url = new URL(request.url);
       const number = Number(url.searchParams.get('page') ?? 0);
       const size = Number(url.searchParams.get('size') ?? 20);
@@ -629,7 +632,7 @@ export function handlers() {
 
     http.post(route('/projects/:projectId/workflows'), async ({ params, request }) => {
       const projectId = String(params['projectId']);
-      if (!db.project(projectId)) return notFound('project_not_found', 'Projet inconnu.');
+      if (!db.project(projectId)) return notFound('project_not_found', 'Unknown project.');
       const input = (await request.json()) as Record<string, never>;
       return HttpResponse.json(revealOnce(db.createWorkflow(projectId, input)), {
         status: 201,
@@ -637,11 +640,11 @@ export function handlers() {
       });
     }),
 
-    // ADR 0105, lot H5 : l'import Oozie. Le traducteur est côté graal-api ; le faux rend un rapport plausible et
-    // refuse un XML sans <workflow-app> comme lui (400 INVALID_DEFINITION).
+    // ADR 0105, lot H5: the Oozie import. The translator is on the graal-api side; the fake returns a plausible
+    // report and refuses an XML without <workflow-app> like it (400 INVALID_DEFINITION).
     http.post(route('/projects/:projectId/imports/oozie'), async ({ params, request }) => {
       const projectId = String(params['projectId']);
-      if (!db.project(projectId)) return notFound('project_not_found', 'Projet inconnu.');
+      if (!db.project(projectId)) return notFound('project_not_found', 'Unknown project.');
       const input = (await request.json()) as {
         workflow_xml?: string;
         dry_run?: boolean;
@@ -649,11 +652,11 @@ export function handlers() {
       };
       if (!input.workflow_xml?.includes('<workflow-app')) {
         return HttpResponse.json(
-          { code: 'INVALID_DEFINITION', reason: 'workflow_xml : élément racine <workflow-app> attendu' },
+          { code: 'INVALID_DEFINITION', reason: 'workflow_xml: <workflow-app> root element expected' },
           { status: 400, headers: MEDIA('error') },
         );
       }
-      const prefix = input.name_prefix ?? 'ventes-quotidien';
+      const prefix = input.name_prefix ?? 'sales-daily';
       const dryRun = input.dry_run !== false;
       return HttpResponse.json(
         {
@@ -667,9 +670,9 @@ export function handlers() {
               ...(dryRun ? {} : { id: 'job_oz1', created: true }),
             },
             {
-              name: `${prefix}-chargement`,
+              name: `${prefix}-loading`,
               type: 'hive',
-              node: 'chargement',
+              node: 'loading',
               ...(dryRun ? {} : { id: 'job_oz2', created: true }),
             },
           ],
@@ -677,9 +680,9 @@ export function handlers() {
           timezone: 'Europe/Paris',
           untranslated: [
             {
-              node: 'nettoyage',
+              node: 'cleanup',
               type: 'pig',
-              reason: 'Pig : pas de Pig dans graal, réécriture en Spark ou en low-code',
+              reason: 'Pig: no Pig in graal, rewrite in Spark or low-code',
             },
           ],
           unresolved: [],
@@ -696,7 +699,7 @@ export function handlers() {
 
     http.get(route('/jobs/:jobId/stats'), ({ params }) => {
       const jobId = String(params['jobId']);
-      if (!db.job(jobId)) return notFound('job_not_found', 'Job inconnu.');
+      if (!db.job(jobId)) return notFound('job_not_found', 'Job unknown.');
       const runs = db.runs(jobId);
       const count = (status: string) => runs.filter((run) => run.status === status).length;
       return HttpResponse.json(
@@ -714,11 +717,11 @@ export function handlers() {
 
     http.patch(route('/jobs/:jobId'), async ({ params, request }) => {
       const operations = (await request.json()) as { op: string; path: string; value?: unknown }[];
-      if (!db.job(String(params['jobId']))) return notFound('job_not_found', 'Job inconnu.');
-      // Alertes (2026-10-19) : `ai` en 501 ; ids et secrets des webhooks nouveaux, rendus une fois.
+      if (!db.job(String(params['jobId']))) return notFound('job_not_found', 'Job unknown.');
+      // Alerts (2026-10-19): `ai` as 501; ids and secrets of the new webhooks, returned once.
       if (declaresAi(operations)) return aiDisabled();
       const legacy = legacyWebhooks(structuredClone(db.job(String(params['jobId']))));
-      // ADR 0109 : les liaisons du job PATCHÉ sont jugées avant toute écriture (rien n'est appliqué sur refus).
+      // ADR 0109: the bindings of the PATCHED job are judged before any write (nothing is applied on refusal).
       const candidate = structuredClone(db.job(String(params['jobId']))!) as Record<string, unknown>;
       for (const operation of operations) applyPatch(candidate, operation);
       const refused = invalidBindings(
@@ -727,18 +730,18 @@ export function handlers() {
       );
       if (refused) return refused;
       const job = db.patchJob(String(params['jobId']), operations);
-      if (!job) return notFound('job_not_found', 'Job inconnu.');
+      if (!job) return notFound('job_not_found', 'Job unknown.');
       return HttpResponse.json(revealOnce(job, legacy), { headers: MEDIA('job') });
     }),
 
     http.get(route('/jobs/:jobId'), ({ params }) => {
       const job = db.job(String(params['jobId']));
-      if (!job) return notFound('job_not_found', 'Job inconnu.');
+      if (!job) return notFound('job_not_found', 'Job unknown.');
       return HttpResponse.json(job, { headers: MEDIA('job') });
     }),
 
-    // `findJobs` (2026-11-06) : tous les jobs du locataire, paginés, filtrables par `type` comme au backend
-    // (`JobHandler#findJobs`). Lu par « Utilisé par » des secrets (`Job.secrets`).
+    // `findJobs` (2026-11-06): all the tenant's jobs, paginated, filterable by `type` as in the backend
+    // (`JobHandler#findJobs`). Read by "Used by" of secrets (`Job.secrets`).
     http.get(route('/jobs'), ({ request }) => {
       const url = new URL(request.url);
       const type = url.searchParams.get('type');
@@ -750,18 +753,18 @@ export function handlers() {
       return HttpResponse.json(page(jobs, number, size), { headers: MEDIA('job') });
     }),
 
-    // Tableau nu, au contrat (`type: array`) comme au backend : pas de page ici.
+    // Bare array, in the contract (`type: array`) as in the backend: no page here.
     http.get(route('/projects'), ({ request }) =>
       HttpResponse.json(db.projects(request.headers.get('X-Tenant')), { headers: MEDIA('project') }),
     ),
 
     http.get(route('/projects/:projectId'), ({ params }) => {
       const project = db.project(String(params['projectId']));
-      if (!project) return notFound('project_not_found', 'Projet inconnu.');
+      if (!project) return notFound('project_not_found', 'Unknown project.');
       return HttpResponse.json(project, { headers: MEDIA('project') });
     }),
 
-    // 2026-10-23 — réglages du projet : `updateProject` (200, le projet) et `deleteProjectById` (202).
+    // 2026-10-23 — project settings: `updateProject` (200, the project) and `deleteProjectById` (202).
     http.patch(route('/projects/:projectId'), async ({ params, request }) => {
       const operations = (await request.json()) as { op: string; path: string; value?: unknown }[];
       if (operations.some((operation) => operation.path === '/name' && !operation.value)) {
@@ -771,19 +774,19 @@ export function handlers() {
         );
       }
       const project = db.patchProject(String(params['projectId']), operations);
-      if (!project) return notFound('PROJECT_NOT_FOUND', 'Projet inconnu.');
+      if (!project) return notFound('PROJECT_NOT_FOUND', 'Unknown project.');
       return HttpResponse.json(project, { headers: MEDIA('project') });
     }),
 
     http.delete(route('/projects/:projectId'), ({ params }) =>
       db.deleteProject(String(params['projectId']))
         ? new HttpResponse(null, { status: 202 })
-        : notFound('PROJECT_NOT_FOUND', 'Projet inconnu.'),
+        : notFound('PROJECT_NOT_FOUND', 'Unknown project.'),
     ),
 
     http.get(route('/projects/:projectId/jobs'), ({ params, request }) => {
       const projectId = String(params['projectId']);
-      if (!db.project(projectId)) return notFound('project_not_found', 'Projet inconnu.');
+      if (!db.project(projectId)) return notFound('project_not_found', 'Unknown project.');
       const url = new URL(request.url);
       const type = url.searchParams.get('type');
       const number = Number(url.searchParams.get('page') ?? 0);
@@ -793,20 +796,20 @@ export function handlers() {
     }),
 
     /**
-     * `createJobForProject`. Comme le backend (C10, liste blanche de types) : un type **non prouvé**
-     * (registre §0) répond `501 feature_disabled` en nommant le type — aucune ressource créée ; un
-     * type inconnu du registre, 400 ; un nom déjà pris dans le projet, 409. Sinon 201 et le `Job`.
+     * `createJobForProject`. Like the backend (C10, allowlist of types): an **unproven** type
+     * (register §0) answers `501 feature_disabled` naming the type — no resource created; a
+     * type unknown to the register, 400; a name already taken in the project, 409. Otherwise 201 and the `Job`.
      *
-     * Sqoop clé en main (ADR 0071) : les règles de `connection_id` (`JobManager#checkOptions`) passent
-     * AVANT la liste blanche du mock, pour que l'assistant voie le refus du backend : connexion +
-     * `--connect`/`--username`/`password_env` → 400 `INVALID_DEFINITION` ; ni connexion ni `--connect`
-     * → 400 `MISSING_PARAMETER`. Une définition valide reçoit ensuite le 501 d'un type non prouvé.
+     * Turnkey Sqoop (ADR 0071): the `connection_id` rules (`JobManager#checkOptions`) go
+     * BEFORE the mock's allowlist, so that the wizard sees the backend's refusal: connection +
+     * `--connect`/`--username`/`password_env` → 400 `INVALID_DEFINITION`; neither connection nor `--connect`
+     * → 400 `MISSING_PARAMETER`. A valid definition then receives the 501 of an unproven type.
      */
     http.post(route('/projects/:projectId/jobs'), async ({ params, request }) => {
       const projectId = String(params['projectId']);
-      if (!db.project(projectId)) return notFound('project_not_found', 'Projet inconnu.');
+      if (!db.project(projectId)) return notFound('project_not_found', 'Unknown project.');
       if (!(request.headers.get('Content-Type') ?? '').includes('vnd.graal.systems.v1.job+json')) {
-        return notFound('not_found', 'Route inconnue (Content-Type attendu : job+json).');
+        return notFound('not_found', 'Unknown route (expected Content-Type: job+json).');
       }
       const input = (await request.json()) as Omit<ContractJob, 'id' | 'project_id'>;
       const type = input?.options?.type;
@@ -815,7 +818,7 @@ export function handlers() {
           {
             code: 'invalid_job',
             message: 'Invalid job',
-            reason: !input?.name ? 'Le nom est obligatoire.' : `Type de job inconnu : ${String(type)}.`,
+            reason: !input?.name ? 'The name is required.' : `Unknown job type: ${String(type)}.`,
           },
           { status: 400, headers: MEDIA('error') },
         );
@@ -827,16 +830,14 @@ export function handlers() {
       const unbound = invalidBindings(input.options as Record<string, unknown>, projectId);
       if (unbound) return unbound;
       if (!PROVEN_JOB_TYPES.includes(type)) {
-        return featureDisabled(
-          `Le type de job « ${type} » n'est pas encore disponible sur cette installation.`,
-        );
+        return featureDisabled(`The job type "${type}" is not yet available on this installation.`);
       }
       if (db.jobs(projectId).some((job) => job.name === input.name)) {
         return HttpResponse.json(
           {
             code: 'job_already_exists',
             message: 'Job already exists',
-            reason: 'Un job porte déjà ce nom dans ce projet.',
+            reason: 'A job with this name already exists in this project.',
           },
           { status: 409, headers: MEDIA('error') },
         );
@@ -860,9 +861,9 @@ export function handlers() {
     }),
 
     /**
-     * `findLatestRunsByProjectId` rend des lignes COMPOSITES `RunWithJob` (`{run, job}`, média
-     * `jobrun-with-job`), au contrat comme au backend (`ProjectHandler`). Le mock rendait des runs
-     * à plat : la console lisait `run.job_id` sur une ligne qui n'en a pas.
+     * `findLatestRunsByProjectId` returns COMPOSITE rows `RunWithJob` (`{run, job}`, `jobrun-with-job`
+     * media type), in the contract as in the backend (`ProjectHandler`). The mock returned flat runs:
+     * the console read `run.job_id` on a row that has none.
      */
     http.get(route('/projects/:projectId/runs'), ({ params, request }) => {
       const url = new URL(request.url);
@@ -880,11 +881,11 @@ export function handlers() {
 
     http.get(route('/jobs/:jobId/runs'), ({ params }) => {
       const jobId = String(params['jobId']);
-      if (!db.job(jobId)) return notFound('job_not_found', 'Job inconnu.');
+      if (!db.job(jobId)) return notFound('job_not_found', 'Job unknown.');
       return HttpResponse.json(db.runs(jobId), { headers: MEDIA('jobrun') });
     }),
 
-    // Le backend répond 201 (`ServerResponse.created`), le contrat déclare 200 : on suit le backend.
+    // The backend answers 201 (`ServerResponse.created`), the contract declares 200: we follow the backend.
     http.post(route('/jobs/:jobId/runs'), async ({ params, request }) => {
       const input = await runInput(request);
       if (!input.infrastructure_id) return missingInfrastructure();
@@ -892,29 +893,29 @@ export function handlers() {
         infrastructure_id: input.infrastructure_id,
         ...(input.parameters ? { parameters: input.parameters } : {}),
       });
-      if (!run) return notFound('job_not_found', 'Job inconnu.');
+      if (!run) return notFound('job_not_found', 'Job unknown.');
       return HttpResponse.json(run, { status: 201, headers: MEDIA('jobrun') });
     }),
 
     http.get(route('/jobs/:jobId/runs/:runId/logs'), ({ params, request }) => {
       const runId = String(params['runId']);
-      if (!db.run(runId)) return notFound('run_not_found', 'Run inconnu.');
+      if (!db.run(runId)) return notFound('run_not_found', 'Run unknown.');
       const url = new URL(request.url);
       const from = Number(url.searchParams.get('cursor') ?? 0);
       const { entries, cursor } = logsFor(runId, Number.isFinite(from) ? from : 0);
       return HttpResponse.json(entries, {
-        // Le contrat expose le curseur en en-tête X-Cursor (LogViewer, suivi incrémental).
+        // The contract exposes the cursor in the X-Cursor header (LogViewer, incremental following).
         headers: { ...MEDIA('log'), 'X-Cursor': String(cursor) },
       });
     }),
 
-    // Journal en direct (SSE, `JobHandler#streamLogs`) : `status`, lots `log` (id = curseur), `end` si le
-    // run est terminé. Le mock ferme après les lignes disponibles : un run en cours se reconnecte avec
-    // Last-Event-ID et ne reçoit que la suite, comme après une coupure.
+    // Live log (SSE, `JobHandler#streamLogs`): `status`, `log` batches (id = cursor), `end` if the
+    // run is finished. The mock closes after the available lines: a running run reconnects with
+    // Last-Event-ID and receives only the rest, as after a cut.
     http.get(route('/jobs/:jobId/runs/:runId/logs/stream'), ({ params, request }) => {
       const runId = String(params['runId']);
       const run = db.run(runId);
-      if (!run) return notFound('run_not_found', 'Run inconnu.');
+      if (!run) return notFound('run_not_found', 'Run unknown.');
       const raw =
         request.headers.get('Last-Event-ID') ?? new URL(request.url).searchParams.get('cursor') ?? '0';
       const from = Number(raw);
@@ -936,11 +937,11 @@ export function handlers() {
       });
     }),
 
-    // Journal complet en texte (`JobHandler#downloadLogs`) : `<at> [source] message`, la source n'étant
-    // écrite que si le run en a plusieurs.
+    // Full log as text (`JobHandler#downloadLogs`): `<at> [source] message`, the source being
+    // written only if the run has several.
     http.get(route('/jobs/:jobId/runs/:runId/logs/download'), ({ params }) => {
       const runId = String(params['runId']);
-      if (!db.run(runId)) return notFound('run_not_found', 'Run inconnu.');
+      if (!db.run(runId)) return notFound('run_not_found', 'Run unknown.');
       const { entries } = logsFor(runId, 0);
       const multi = new Set(entries.map((entry) => entry.source)).size > 1;
       const text = entries
@@ -957,41 +958,42 @@ export function handlers() {
 
     http.get(route('/jobs/:jobId/runs/:runId/events'), ({ params }) => {
       const runId = String(params['runId']);
-      if (!db.run(runId)) return notFound('run_not_found', 'Run inconnu.');
+      if (!db.run(runId)) return notFound('run_not_found', 'Run unknown.');
       return HttpResponse.json(db.runEvents(runId), { headers: MEDIA('event') });
     }),
 
-    // Lot L4 : servi en `application/json` (`JobHandler#getRunReport`) ; sans rapport, 200 à listes vides.
+    // Lot L4: served as `application/json` (`JobHandler#getRunReport`); without a report, 200 with empty lists.
     http.get(route('/jobs/:jobId/runs/:runId/report'), ({ params }) => {
       const runId = String(params['runId']);
-      if (!db.run(runId)) return notFound('run_not_found', 'Run inconnu.');
+      if (!db.run(runId)) return notFound('run_not_found', 'Run unknown.');
       return HttpResponse.json(db.runReport(runId));
     }),
 
-    // ADR 0111 : mesures d'un run, noms et séries d'un job (`measures`, le mot `metrics` est pris par les ressources).
+    // ADR 0111: measures of a run, names and series of a job (`measures`, the word `metrics` is taken by
+    // resources).
     http.get(route('/jobs/:jobId/runs/:runId/measures'), ({ params }) => {
       const runId = String(params['runId']);
-      if (!db.run(runId)) return notFound('run_not_found', 'Run inconnu.');
+      if (!db.run(runId)) return notFound('run_not_found', 'Run unknown.');
       return HttpResponse.json(db.runMeasures(runId));
     }),
 
     http.get(route('/jobs/:jobId/measures'), ({ params }) => {
       const jobId = String(params['jobId']);
-      if (!db.job(jobId)) return notFound('job_not_found', 'Job inconnu.');
+      if (!db.job(jobId)) return notFound('job_not_found', 'Job unknown.');
       return HttpResponse.json(db.jobMeasureNames(jobId));
     }),
 
     http.get(route('/jobs/:jobId/measures/:name'), ({ params, request }) => {
       const jobId = String(params['jobId']);
-      if (!db.job(jobId)) return notFound('job_not_found', 'Job inconnu.');
+      if (!db.job(jobId)) return notFound('job_not_found', 'Job unknown.');
       const from = new URL(request.url).searchParams.get('from');
       return HttpResponse.json(db.jobMeasureSeries(jobId, decodeURIComponent(String(params['name'])), from));
     }),
 
-    // `metric` est requis (`JobHandler#findMetricsByJobIdAndRunId` : MISSING_PARAMETER sinon).
+    // `metric` is required (`JobHandler#findMetricsByJobIdAndRunId`: MISSING_PARAMETER otherwise).
     http.get(route('/jobs/:jobId/runs/:runId/metrics'), ({ params, request }) => {
       const runId = String(params['runId']);
-      if (!db.run(runId)) return notFound('run_not_found', 'Run inconnu.');
+      if (!db.run(runId)) return notFound('run_not_found', 'Run unknown.');
       const metric = new URL(request.url).searchParams.get('metric');
       if (!metric) {
         return HttpResponse.json(
@@ -1005,98 +1007,98 @@ export function handlers() {
     http.get(route('/jobs/:jobId/runs/:runId/files/:filename'), ({ params }) => {
       const runId = String(params['runId']);
       const filename = decodeURIComponent(String(params['filename']));
-      if (!db.runFiles(runId).includes(filename)) return notFound('run_not_found', 'Fichier inconnu.');
+      if (!db.runFiles(runId).includes(filename)) return notFound('run_not_found', 'Unknown file.');
       return new HttpResponse(new Uint8Array([0x50, 0x41, 0x52, 0x31]), {
         headers: { 'Content-Type': 'application/octet-stream' },
       });
     }),
 
-    // Média `application/json` (pas un vnd), au contrat comme au backend (`JobHandler#getFiles`).
+    // `application/json` media type (not a vnd), in the contract as in the backend (`JobHandler#getFiles`).
     http.get(route('/jobs/:jobId/runs/:runId/files'), ({ params }) => {
       const runId = String(params['runId']);
-      if (!db.run(runId)) return notFound('run_not_found', 'Run inconnu.');
+      if (!db.run(runId)) return notFound('run_not_found', 'Run unknown.');
       return HttpResponse.json(db.runFiles(runId));
     }),
 
     http.patch(route('/jobs/:jobId/runs/:runId'), async ({ params, request }) => {
       const operations = (await request.json()) as { op: string; path: string; value?: unknown }[];
       const run = db.patchRun(String(params['runId']), operations);
-      if (!run) return notFound('run_not_found', 'Run inconnu.');
+      if (!run) return notFound('run_not_found', 'Run unknown.');
       return HttpResponse.json(run, { headers: MEDIA('jobrun') });
     }),
 
-    // Un run sur un site edge porte sa livraison (ADR 0085, `JobRun.delivery`).
+    // A run on an edge site carries its delivery (ADR 0085, `JobRun.delivery`).
     http.get(route('/jobs/:jobId/runs/:runId'), ({ params }) => {
       const runId = String(params['runId']);
       const run = db.run(runId);
-      if (!run) return notFound('run_not_found', 'Run inconnu.');
+      if (!run) return notFound('run_not_found', 'Run unknown.');
       const delivery = db.runDelivery(runId);
       return HttpResponse.json(delivery ? { ...run, delivery } : run, { headers: MEDIA('jobrun') });
     }),
 
-    // Aire Données (lot L2) : buckets et explorateur, catalogue, entrepôts SQL.
+    // Data area (lot L2): buckets and explorer, catalog, SQL warehouses.
     ...dataHandlers(),
-    // Aire ML (lot L3) : expériences, runs, métriques et paramètres ; registre de modèles.
+    // ML area (lot L3): experiments, runs, metrics and parameters; model registry.
     ...mlHandlers(),
-    // Aire Accès (lot L4) : utilisateurs, groupes, jetons, secrets, librairies, fournisseurs d'identité.
+    // Access area (lot L4): users, groups, tokens, secrets, libraries, identity providers.
     ...accessHandlers(),
     ...adminHandlers(),
-    // Lot L01 — facturation : moyens de paiement, factures, transactions (`billing-handlers.ts`).
+    // Lot L01 — billing: payment methods, invoices, transactions (`billing-handlers.ts`).
     ...billingHandlers(),
-    // ADR 0089 : la grille de prix et les estimations (page « Tarifs »).
+    // ADR 0089: the price list and the estimates ("Pricing" page).
     ...pricingHandlers(),
     ...workloadsHandlers(),
-    // R2.4 : le journal d'audit des ACTIONS (`GET /audit/actions`).
+    // R2.4: the audit log of ACTIONS (`GET /audit/actions`).
     ...auditHandlers(),
-    // Volet social (#52) : timeline, commentaires, réactions, abonnements.
+    // Social panel (#52): timeline, comments, reactions, subscriptions.
     ...socialHandlers(),
-    // Galerie de gabarits et actions sur un DAG (#54).
+    // Gallery of templates and actions on a DAG (#54).
     ...lowcodeHandlers(),
-    // Recherche globale (ADR 0043).
+    // Global search (ADR 0043).
     ...searchHandlers(),
-    // Usage CPU et mémoire d'un espace et d'un endpoint (ADR 0053).
+    // CPU and memory usage of a workspace and an endpoint (ADR 0053).
     ...usageHandlers(),
     // Sessions interactives (ADR 0042 §5).
     ...sessionsHandlers(),
-    // F9.11 : la marque blanche du locataire (`GET /style`, `PATCH /style`).
+    // F9.11: the tenant's white label (`GET /style`, `PATCH /style`).
     ...styleHandlers(),
-    // ADR 0095 : le coffre des secrets du locataire (`/secret-store`).
+    // ADR 0095: the tenant's secret vault (`/secret-store`).
     ...secretStoreHandlers(),
-    // ADR 0114 (KG2e) : le KDC Kerberos géré du locataire (`/kerberos/kdc…`).
+    // ADR 0114 (KG2e): the tenant's managed Kerberos KDC (`/kerberos/kdc…`).
     ...kerberosHandlers(),
-    // ADR 0114 (lot K2) : realms du locataire et identités Kerberos d'un projet.
+    // ADR 0114 (lot K2): tenant realms and Kerberos identities of a project.
     ...kerberosK2Handlers(),
-    // ADR 0121 : l'administration du provisionnement SCIM du locataire (`/scim/configuration…`).
+    // ADR 0121: the administration of the tenant's SCIM provisioning (`/scim/configuration…`).
     ...scimHandlers(),
     ...mfaHandlers(),
-    // Orchestration (2026-10-10) : tentatives d'étape, backfills, déclencheurs.
+    // Orchestration (2026-10-10): step attempts, backfills, triggers.
     ...orchestrationHandlers(),
-    // Alertes d'un job (2026-10-19) : derniers envois.
+    // Job alerts (2026-10-19): last deliveries.
     ...alertsHandlers(),
-    // Lot L08 — passerelle LLM, RAG, assistants, agents gouvernés (ADR 0080).
+    // Lot L08 — LLM gateway, RAG, assistants, governed agents (ADR 0080).
     ...aiHandlers(),
-    // Lot L07 : connexions de données, lignage, qualité, recherche du catalogue, aperçu par étape.
+    // Lot L07: data connections, lineage, quality, catalog search, per-step preview.
     ...l07Handlers(),
-    // Pare-feu (2026-11-06) : les flux sortants qu'ouvrent les connexions, en lecture seule.
+    // Firewall (2026-11-06): the outbound flows opened by the connections, read-only.
     ...egressHandlers(),
-    // Les erreurs de la console (`POST /client-errors`) : servies ici, rien ne sort du navigateur.
+    // The console errors (`POST /client-errors`): served here, nothing leaves the browser.
     ...clientErrorsHandlers(),
     ...catalogueHandlers(),
-    // ADR 0120 : magasins gérés non SQL et politique des moteurs (`datastore-handlers.ts`).
+    // ADR 0120: managed non-SQL stores and engine policy (`datastore-handlers.ts`).
     ...datastoreHandlers(),
   ];
 }
 
 /**
- * Code généré rendu par `applyTask` : assez réaliste pour que l'export de l'acte 3 se voie,
- * assez bête pour ne rien promettre. Le vrai générateur vit dans `lowcode/`.
+ * Generated code returned by `applyTask`: realistic enough for the act 3 export to be seen,
+ * dumb enough to promise nothing. The real generator lives in `lowcode/`.
  */
 function generatedCode(language: string, dag: unknown): string {
   const lowcode = (dag ?? {}) as { tasks?: { id: string; type: string }[] };
   const steps = (lowcode.tasks ?? []).map((task) => `#  - ${task.id} (${task.type})`).join('\n');
   return [
-    `# graal.systems — code généré (${language})`,
-    "# Ce fichier est votre propriété : il s'exécute hors de graal.",
+    `# graal.systems — generated code (${language})`,
+    '# This file is yours: it runs outside graal.',
     steps,
     '',
     (

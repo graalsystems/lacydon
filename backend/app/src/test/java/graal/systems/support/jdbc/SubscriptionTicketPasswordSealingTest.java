@@ -30,10 +30,10 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les tickets d'abonnement écrits AVANT le 2026-10-19 portent le mot de passe du contact en clair :
- * {@link SubscriptionTicketPasswordSealing} les scelle au démarrage, contre un vrai PostgreSQL migré par
- * Liquibase. Le mot de passe scellé se rouvre au clair d'origine ; un déjà scellé, un ticket sans mot de
- * passe et un ticket d'une autre forme ne sont pas touchés ; un second passage ne réécrit rien.
+ * The subscription tickets written BEFORE 2026-10-19 carry the contact's password in plaintext:
+ * {@link SubscriptionTicketPasswordSealing} seals them at startup, against a real PostgreSQL migrated by
+ * Liquibase. The sealed password reopens to the original plaintext; an already sealed one, a ticket without a
+ * password and a ticket of another shape are not touched; a second pass rewrites nothing.
  */
 class SubscriptionTicketPasswordSealingTest {
 
@@ -51,7 +51,7 @@ class SubscriptionTicketPasswordSealingTest {
 
     private static void insert(String id, String details) throws Exception {
         db.execute("insert into s_support.ticket (id, tenant_id, title, status, description, details, created, updated) values ('"
-                + id + "', 'graal-admin', 'Abonnement', 'OPEN', null, '" + details.replace("'", "''") + "', now(), now())");
+                + id + "', 'graal-admin', 'Subscription', 'OPEN', null, '" + details.replace("'", "''") + "', now(), now())");
     }
 
     private static String details(String id) throws Exception {
@@ -63,16 +63,16 @@ class SubscriptionTicketPasswordSealingTest {
     }
 
     @Test
-    @DisplayName("ancien ticket au mot de passe en clair : scellé en base, rouvrable ; le reste intact ; idempotent")
+    @DisplayName("old ticket with a clear-text password: sealed in the database, can be reopened; the rest intact; idempotent")
     void legacyPlaintextPasswordsAreSealed() throws Exception {
-        String sealedBefore = SubscriptionTicketSecrets.sealPassword(this.secrets, "deja-scelle");
+        String sealedBefore = SubscriptionTicketSecrets.sealPassword(this.secrets, "already-sealed");
         insert("t-clair", """
-                {"type":"subscription","support_plan":"basic","contact":{"email":"claire@energie.test","first_name":"Claire","password":"pas-un-vrai"},"payment_method":{"details":{"type":"trial"}}}""");
-        insert("t-scelle", "{\"type\":\"subscription\",\"contact\":{\"email\":\"b@energie.test\",\"password\":\"" + sealedBefore + "\"}}");
-        insert("t-sans", "{\"type\":\"subscription\",\"contact\":{\"email\":\"c@energie.test\",\"password\":null}}");
-        insert("t-issue", "{\"type\":\"issue\",\"password\":\"pas-un-contact\"}");
-        String untouchedSealed = details("t-scelle");
-        String untouchedWithout = details("t-sans");
+                {"type":"subscription","support_plan":"basic","contact":{"email":"claire@energie.test","first_name":"Claire","password":"not-a-real-one"},"payment_method":{"details":{"type":"trial"}}}""");
+        insert("t-sealed", "{\"type\":\"subscription\",\"contact\":{\"email\":\"b@energie.test\",\"password\":\"" + sealedBefore + "\"}}");
+        insert("t-without", "{\"type\":\"subscription\",\"contact\":{\"email\":\"c@energie.test\",\"password\":null}}");
+        insert("t-issue", "{\"type\":\"issue\",\"password\":\"not-a-contact\"}");
+        String untouchedSealed = details("t-sealed");
+        String untouchedWithout = details("t-without");
         String untouchedIssue = details("t-issue");
 
         SubscriptionTicketPasswordSealing sealing = new SubscriptionTicketPasswordSealing(db.newDatabaseClient(),
@@ -81,23 +81,23 @@ class SubscriptionTicketPasswordSealingTest {
         assertThat(sealing.sealPlaintextPasswords().block()).isEqualTo(1L);
 
         String after = details("t-clair");
-        assertThat(after).doesNotContain("pas-un-vrai");
+        assertThat(after).doesNotContain("not-a-real-one");
         JsonNode root = JSON.readTree(after);
         String stored = root.get("contact").get("password").asString();
         assertThat(this.secrets.isSealed(stored)).isTrue();
-        assertThat(SubscriptionTicketSecrets.openPassword(this.secrets, stored)).isEqualTo("pas-un-vrai");
+        assertThat(SubscriptionTicketSecrets.openPassword(this.secrets, stored)).isEqualTo("not-a-real-one");
         assertThat(root.get("contact").get("email").asString()).isEqualTo("claire@energie.test");
         assertThat(root.get("payment_method").get("details").get("type").asString()).isEqualTo("trial");
-        assertThat(details("t-scelle")).isEqualTo(untouchedSealed);
-        assertThat(details("t-sans")).isEqualTo(untouchedWithout);
+        assertThat(details("t-sealed")).isEqualTo(untouchedSealed);
+        assertThat(details("t-without")).isEqualTo(untouchedWithout);
         assertThat(details("t-issue")).isEqualTo(untouchedIssue);
 
-        assertThat(sealing.sealPlaintextPasswords().block()).as("second passage : rien à réécrire").isZero();
+        assertThat(sealing.sealPlaintextPasswords().block()).as("second pass: nothing to rewrite").isZero();
         assertThat(details("t-clair")).isEqualTo(after);
     }
 
     @Test
-    @DisplayName("sans coffre (module coupé) : ne fait rien")
+    @DisplayName("without a vault (module off): does nothing")
     void withoutStoreNothingHappens() {
         SubscriptionTicketPasswordSealing sealing = new SubscriptionTicketPasswordSealing(db.newDatabaseClient(),
                 new StaticListableBeanFactory().getBeanProvider(TenantSecretStore.class));
@@ -105,9 +105,9 @@ class SubscriptionTicketPasswordSealingTest {
     }
 
     @Test
-    @DisplayName("JSON illisible : laissé tel quel, sans erreur")
+    @DisplayName("unreadable JSON: left as is, without error")
     void unreadableJsonIsLeftAlone() {
-        assertThat(SubscriptionTicketPasswordSealing.sealDetails(this.secrets, "{pas du json \"password\"")).isNull();
+        assertThat(SubscriptionTicketPasswordSealing.sealDetails(this.secrets, "{not json \"password\"")).isNull();
         assertThat(SubscriptionTicketPasswordSealing.sealDetails(this.secrets, null)).isNull();
     }
 }

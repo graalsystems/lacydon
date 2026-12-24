@@ -30,15 +30,15 @@ public interface JobSchedulerAdapter {
     Mono<Map<String, Object>> scheduleInfo(Tenant tenant, Job job);
 
     /**
-     * Le ménage Kubernetes d'un projet qu'on supprime : ses {@code runs} disent où ses runs ont tourné (infrastructures,
-     * devices ; {@link JobRepositoryAdapter#findRunTargetsByProject}). Une cible injoignable n'empêche pas la suppression :
-     * ses objets restants sont nommés au journal (2026-11-25).
+     * The Kubernetes cleanup of a project being deleted: its {@code runs} say where its runs ran
+     * (infrastructures, devices; {@link JobRepositoryAdapter#findRunTargetsByProject}). An unreachable target
+     * does not prevent the deletion: its remaining objects are named in the log (2026-11-25).
      */
     Mono<Void> cleanForProject(Tenant tenant, Project project, List<JobRun> runs);
 
     /**
-     * Le ménage Kubernetes d'un job qu'on supprime : ses {@code runs} disent où il a tourné (infrastructures, devices).
-     * Une cible injoignable n'empêche pas la suppression : ses objets restants sont nommés au journal.
+     * The Kubernetes cleanup of a job being deleted: its {@code runs} say where it ran (infrastructures,
+     * devices). An unreachable target does not prevent the deletion: its remaining objects are named in the log.
      */
     Mono<Void> cleanForJob(Tenant tenant, Job job, List<JobRun> runs);
 
@@ -47,18 +47,18 @@ public interface JobSchedulerAdapter {
     Mono<Void> prepareTarget(Tenant tenant);
 
     /**
-     * L'action {@code clean-tenant} : les objets du locataire dont le job ou le run est inconnu en base, en UN passage.
-     * Les objets récents ne sont jamais visés (revue sécurité de K4, 2026-11-25 : la ligne d'un run n'est visible qu'au
-     * commit, après la création de ses objets).
+     * The {@code clean-tenant} action: the tenant's objects whose job or run is unknown in the database, in ONE
+     * pass. Recent objects are never targeted (security review of K4, 2026-11-25: the row of a run is only
+     * visible at commit, after its objects are created).
      */
     default Mono<Void> cleanTarget(Tenant tenant) {
         return cleanTarget(tenant, candidate -> true);
     }
 
     /**
-     * Le même ménage, chaque suppression soumise à {@code confirmed} : la clé d'un candidat (locataire, namespace, job,
-     * run ou {@code *}) ; faux = laissé à ce passage. Le ménage PÉRIODIQUE n'y supprime que ce qu'il a déjà vu inconnu au
-     * passage précédent ({@code OrphanRunObjectsSweeper}).
+     * The same cleanup, each deletion subject to {@code confirmed}: the key of a candidate (tenant, namespace,
+     * job, run or {@code *}); false = left for this pass. The PERIODIC cleanup only deletes there what it
+     * already saw as unknown at the previous pass ({@code OrphanRunObjectsSweeper}).
      */
     Mono<Void> cleanTarget(Tenant tenant, java.util.function.Predicate<String> confirmed);
 

@@ -41,9 +41,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 
 /**
- * ADR 0100 §4 (2026-10-30) : les pods d'un entrepôt GÉRÉ comptent dans {@code runs.cpu.max} / {@code runs.memory.max}
- * comme un espace en marche — dans l'usage du locataire ({@link ResourceUsageManager}), et à la création comme à la
- * reprise ({@link DataWarehouseQuotaGuard}, 400 {@code QUOTA_EXCEEDED} nommé, sous le verrou des lancements).
+ * ADR 0100 §4 (2026-10-30): the pods of a MANAGED warehouse count in {@code runs.cpu.max} /
+ * {@code runs.memory.max} like a running workspace — in the tenant's usage ({@link ResourceUsageManager}), and at
+ * creation as on resume ({@link DataWarehouseQuotaGuard}, explicit 400 {@code QUOTA_EXCEEDED}, under the launch
+ * lock).
  */
 class DataWarehouseQuotaGuardTest {
 
@@ -111,7 +112,7 @@ class DataWarehouseQuotaGuardTest {
     }
 
     @Test
-    @DisplayName("empreinte : une base = un pod de son type ; un Trino dédié = coordinateur + workers ; externe ou schéma de la plateforme = rien")
+    @DisplayName("footprint: a database = one pod of its type; a dedicated Trino = coordinator + workers; external or platform schema = nothing")
     void footprints() {
         assertThat(RunFootprint.ofDataWarehouse(database("large"), TYPES)).isEqualTo(new RunFootprint(4000, 8192));
         assertThat(RunFootprint.ofDataWarehouse(trino("small", "large", 2), TYPES)).isEqualTo(new RunFootprint(1000 + 2 * 4000, 2048 + 2 * 8192));
@@ -138,7 +139,7 @@ class DataWarehouseQuotaGuardTest {
     }
 
     @Test
-    @DisplayName("usage du locataire : runs + espaces + entrepôts gérés en marche (l'entrepôt n'est compté ni comme run ni comme espace)")
+    @DisplayName("tenant usage: runs + workspaces + running managed warehouses (the warehouse is counted neither as a run nor as a workspace)")
     void usageCountsRunningManagedWarehouses() {
         ResourceUsage u = ResourceUsageManager.usage(TYPES, List.of(), List.of(), List.of(database("large"), trino("small", "small", 1)));
         assertThat(u.runs()).isZero();
@@ -148,7 +149,7 @@ class DataWarehouseQuotaGuardTest {
     }
 
     @Test
-    @DisplayName("au-delà de runs.cpu.max : 400 QUOTA_EXCEEDED qui nomme la clé, l'usage et la demande ; sous le verrou des lancements")
+    @DisplayName("above runs.cpu.max: 400 QUOTA_EXCEEDED that names the key, the usage and the request; under the launch lock")
     void refusedAboveTheCpuCap() {
         Mockito.when(this.quotas.findQuotaLimitsForTenantOrSkuOrDefault(any()))
                 .thenReturn(Flux.just(limit(Quotas.RUNS_CPU_MAX, 8), limit(Quotas.RUNS_MEMORY_MAX, 64), limit(Quotas.JOB_CPU_MAX, 1)));
@@ -162,20 +163,20 @@ class DataWarehouseQuotaGuardTest {
     }
 
     @Test
-    @DisplayName("au-delà de runs.memory.max : refusé ; job.cpu.max (plafond d'un RUN) ne s'applique pas à un entrepôt")
+    @DisplayName("above runs.memory.max: refused; job.cpu.max (cap of a RUN) does not apply to a warehouse")
     void refusedAboveTheMemoryCapButNotByJobCaps() {
         Mockito.when(this.quotas.findQuotaLimitsForTenantOrSkuOrDefault(any()))
                 .thenReturn(Flux.just(limit(Quotas.RUNS_CPU_MAX, 64), limit(Quotas.RUNS_MEMORY_MAX, 16), limit(Quotas.JOB_CPU_MAX, 1)));
         Mockito.when(this.usage.currentUsage(any())).thenReturn(Mono.just(new ResourceUsage(0, 0, 0, 10 * 1024)));
         StepVerifier.create(this.guard.admit(this.tenant, database("large")))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining(Quotas.RUNS_MEMORY_MAX));
-        // Sous les deux plafonds de somme : admis, malgré job.cpu.max = 1 < 4 vCPU.
+        // Under both sum caps: admitted, despite job.cpu.max = 1 < 4 vCPU.
         Mockito.when(this.usage.currentUsage(any())).thenReturn(Mono.just(ResourceUsage.NONE));
         StepVerifier.create(this.guard.admit(this.tenant, database("large"))).verifyComplete();
     }
 
     @Test
-    @DisplayName("sans plafond de somme, ou entrepôt sans pod : admis sans verrou ni comptage")
+    @DisplayName("with no sum cap, or a warehouse without a pod: admitted without lock or counting")
     void nothingToCount() {
         Mockito.when(this.quotas.findQuotaLimitsForTenantOrSkuOrDefault(any())).thenReturn(Flux.just(limit(Quotas.JOB_CPU_MAX, 1)));
         StepVerifier.create(this.guard.admit(this.tenant, database("large"))).verifyComplete();

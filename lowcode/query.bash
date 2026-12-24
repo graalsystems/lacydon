@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Exemple d'appel du moteur low-code : un DAG -> une archive zip de code PySpark.
+# Example call of the low-code engine: a DAG -> a zip archive of PySpark code.
 #
-# Route `/tasks/actions` et NON `/code?language=` : cette dernière est marquée
-# DEPRECATED dans `src/etl/dag/router.py` depuis 2023-10-31 et doit disparaître
-# (voir IMPORT.md, « conventions d'appel »).
+# Route `/tasks/actions` and NOT `/code?language=`: the latter has been marked
+# DEPRECATED in `src/etl/dag/router.py` since 2023-10-31 and is to disappear
+# (see IMPORT.md, "conventions d'call").
 #
-# Les identifiants S3 sont des RÉFÉRENCES d'environnement (`${AWS_ACCESS_KEY_ID}`…),
-# jamais des clés : le code généré les lit par `os.environ`, et le moteur refuse une clé
-# littérale (422). Le service ne détient aucun secret.
+# The S3 credentials are environment REFERENCES (`${AWS_ACCESS_KEY_ID}`…),
+# never keys: the generated code reads them with `os.environ`, and the engine refuses a literal
+# key (422). The service holds no secret.
 #
-# Le corps est dans un heredoc QUOTÉ (<<'JSON') : la valeur « Côte d'Azur » porte
-# une apostrophe, que l'ancien `-d '…'` ne pouvait pas contenir. Ce DAG est rejoué
-# par `tests/unit/dag/test_reference_dags.py` : il doit rester valide.
+# The body is in a QUOTED heredoc (<<'JSON'): the value "Côte d'Azur" carries
+# an apostrophe, which the old `-d '…'` could not contain. This DAG is replayed
+# by `tests/unit/dag/test_reference_dags.py`: it must remain valid.
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://127.0.0.1:8000}"

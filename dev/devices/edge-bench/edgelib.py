@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Banc E0 : jeton broker et enveloppe signée de devices/protocole-v1.md (§3, §5), côté device et plateforme.
+"""E0 test bench: broker token and signed envelope of devices/protocol-v1.md (§3, §5), device and platform sides.
 
-Dépend de `cryptography` (image du banc). Le serveur d'auth, lui, vérifie sans dépendance (authsrv.py).
+Depends on `cryptography` (bench image). The auth server itself verifies without dependencies (authsrv.py).
 """
 import base64
 import hashlib
@@ -38,10 +38,10 @@ def kid(public_key) -> str:
 
 
 def make_token(key, tenant: str, device: str, ttl_s: int = 240, now: int | None = None, nonce: str | None = None) -> str:
-    """§5 : GRAAL-EDGE-V1.<t>.<d>.<exp>.<nonce>.<base64url(sig)>, sig sur le contexte + champs séparés par \\n.
+    """§5: GRAAL-EDGE-V1.<t>.<d>.<exp>.<nonce>.<base64url(sig)>, sig over the context + fields separated by \\n.
 
-    240 s par défaut : graal-api refuse un `exp` au-delà de maintenant + 300 s (revue sécurité ; e2e.sh).
-    Le serveur d'auth du banc E0 (authsrv.py) accepte jusqu'à 3600 s."""
+    240 s by default: graal-api refuses an `exp` beyond now + 300 s (security review; e2e.sh).
+    The auth server of the E0 bench (authsrv.py) accepts up to 3600 s."""
     exp = int(now if now is not None else time.time()) + ttl_s
     nonce = nonce or secrets.token_urlsafe(18)
     signed = f"{TOKEN_CONTEXT}\n{tenant}\n{device}\n{exp}\n{nonce}".encode()
@@ -57,7 +57,7 @@ def message(kind: str, tenant: str, device: str, body: dict, **extra) -> dict:
 
 
 def seal(msg: dict, key) -> bytes:
-    """§3 : on signe les octets JSON transmis, sans canonicalisation."""
+    """§3: the transmitted JSON bytes are signed, without canonicalization."""
     raw = json.dumps(msg, separators=(",", ":")).encode()
     sig = key.sign(raw, ec.ECDSA(hashes.SHA256()))
     return json.dumps({"payload": base64.b64encode(raw).decode(), "sig": base64.b64encode(sig).decode(),
@@ -65,20 +65,20 @@ def seal(msg: dict, key) -> bytes:
 
 
 def open_envelope(data: bytes, public_key) -> dict:
-    """Rend le message si la signature et le kid sont bons ; lève ValueError sinon."""
+    """Returns the message if the signature and the kid are good; raises ValueError otherwise."""
     env = json.loads(data)
     if env.get("kid") != kid(public_key):
-        raise ValueError("kid inattendu")
+        raise ValueError("unexpected kid")
     raw = base64.b64decode(env["payload"])
     try:
         public_key.verify(base64.b64decode(env["sig"]), raw, ec.ECDSA(hashes.SHA256()))
     except Exception as e:  # InvalidSignature
-        raise ValueError("signature invalide") from e
+        raise ValueError("invalid signature") from e
     return json.loads(raw)
 
 
 def env(name: str, default: str | None = None) -> str:
     v = os.environ.get(name, default)
     if v is None:
-        raise SystemExit(f"variable requise : {name}")
+        raise SystemExit(f"required variable: {name}")
     return v

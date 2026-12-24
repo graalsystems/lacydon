@@ -19,27 +19,27 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * F8.8 (2026-10-10) : les types de fournisseur d'identite d'un locataire et ce que chacun exige.
- * Chaque fournisseur vit dans le realm Keycloak du locataire ; sa configuration propre est portee par
- * {@code metadata} (cles en snake_case ci-dessous), son secret par {@code client_secret} (ecriture
- * seule, scelle en base, ADR 0015).
+ * F8.8 (2026-10-10): the types of identity provider of a tenant and what each requires.
+ * Each provider lives in the tenant's Keycloak realm; its own configuration is carried by
+ * {@code metadata} (keys in snake_case below), its secret by {@code client_secret} (write-only,
+ * sealed in the database, ADR 0015).
  *
  * <table>
- *   <tr><th>type</th><th>Keycloak</th><th>exige</th></tr>
- *   <tr><td>{@code oidc}, {@code keycloak-oidc}</td><td>fournisseur d'identite (courtage OIDC)</td>
- *       <td>{@code client_id}, {@code client_secret}, et {@code metadata.discovery_url} OU
+ *   <tr><th>type</th><th>Keycloak</th><th>requires</th></tr>
+ *   <tr><td>{@code oidc}, {@code keycloak-oidc}</td><td>identity provider (OIDC brokering)</td>
+ *       <td>{@code client_id}, {@code client_secret}, and {@code metadata.discovery_url} OR
  *       {@code metadata.authorization_url} + {@code metadata.token_url}</td></tr>
- *   <tr><td>{@code saml}</td><td>fournisseur d'identite (courtage SAML 2.0)</td>
- *       <td>{@code metadata.metadata_url} (descripteur de l'IdP) OU {@code metadata.sso_url} +
- *       {@code metadata.entity_id} ; {@code metadata.signing_certificate} pour verifier les
+ *   <tr><td>{@code saml}</td><td>identity provider (SAML 2.0 brokering)</td>
+ *       <td>{@code metadata.metadata_url} (IdP descriptor) OR {@code metadata.sso_url} +
+ *       {@code metadata.entity_id}; {@code metadata.signing_certificate} to verify
  *       signatures</td></tr>
- *   <tr><td>{@code ldap}, {@code active-directory}</td><td>federation d'utilisateurs (composant
- *       {@code UserStorageProvider} « ldap », lecture seule)</td>
- *       <td>{@code metadata.connection_url} ({@code ldap://} ou {@code ldaps://}),
- *       {@code metadata.users_dn} ; {@code client_id} = DN de liaison, {@code client_secret} = son mot de
- *       passe (sans eux : liaison anonyme)</td></tr>
+ *   <tr><td>{@code ldap}, {@code active-directory}</td><td>user federation (component
+ *       {@code UserStorageProvider} "ldap", read-only)</td>
+ *       <td>{@code metadata.connection_url} ({@code ldap://} or {@code ldaps://}),
+ *       {@code metadata.users_dn}; {@code client_id} = bind DN, {@code client_secret} = its
+ *       password (without them: anonymous bind)</td></tr>
  *   <tr><td>{@code google}, {@code github}, {@code gitlab}, {@code microsoft},
- *       {@code linkedin-openid-connect}</td><td>fournisseur social de Keycloak</td>
+ *       {@code linkedin-openid-connect}</td><td>Keycloak social provider</td>
  *       <td>{@code client_id}, {@code client_secret}</td></tr>
  * </table>
  */
@@ -52,15 +52,15 @@ public final class IdentityProviderTypes {
     public static final String ACTIVE_DIRECTORY = "active-directory";
 
     /**
-     * Les fournisseurs « sociaux » de Keycloak (configuration fixe chez Keycloak) : {@code client_id} et
-     * {@code client_secret} suffisent, aucune cle de {@code metadata}.
+     * Keycloak's "social" providers (fixed configuration in Keycloak): {@code client_id} and
+     * {@code client_secret} are enough, no {@code metadata} key.
      */
     public static final Set<String> SOCIAL = Set.of("google", "github", "gitlab", "microsoft", "linkedin-openid-connect");
 
     public static final Set<String> ALL = java.util.stream.Stream.concat(Set.of(OIDC, KEYCLOAK_OIDC, SAML, LDAP, ACTIVE_DIRECTORY).stream(),
             SOCIAL.stream()).collect(java.util.stream.Collectors.toUnmodifiableSet());
 
-    /** Les cles de {@code metadata} reconnues, par famille : toute autre est refusee (faute de frappe). */
+    /** The recognized {@code metadata} keys, per family: any other is refused (typo). */
     public static final Set<String> OIDC_KEYS = Set.of("discovery_url", "authorization_url", "token_url", "issuer",
             "jwks_url", "userinfo_url", "logout_url", "default_scope", "sync_mode", "auto_redirect");
     public static final Set<String> SAML_KEYS = Set.of("metadata_url", "sso_url", "slo_url", "entity_id",
@@ -68,9 +68,10 @@ public final class IdentityProviderTypes {
             "validate_signature", "sync_mode", "auto_redirect");
 
     /**
-     * ADR 0128 : {@code metadata.auto_redirect} ({@code true}/{@code false}) — la connexion au realm du locataire
-     * renvoie D'OFFICE vers ce fournisseur (courtage OIDC, SAML ou social ; jamais une fédération LDAP, qui n'a pas
-     * de page de connexion). Un seul par locataire. Absent : faux.
+     * ADR 0128: {@code metadata.auto_redirect} ({@code true}/{@code false}) — login to the tenant's realm
+     * AUTOMATICALLY redirects to this provider (OIDC, SAML or social brokering; never an LDAP federation, which has
+     * no
+     * login page). Only one per tenant. Absent: false.
      */
     public static final String AUTO_REDIRECT = "auto_redirect";
     public static final Set<String> LDAP_KEYS = Set.of("connection_url", "users_dn", "username_attribute",
@@ -84,7 +85,7 @@ public final class IdentityProviderTypes {
         return LDAP.equals(type) || ACTIVE_DIRECTORY.equals(type);
     }
 
-    /** {@code metadata.auto_redirect} vaut-il vrai ({@code true} ou {@code "true"}) ? */
+    /** Is {@code metadata.auto_redirect} true ({@code true} or {@code "true"})? */
     public static boolean autoRedirect(IdentityProvider provider) {
         return config(provider, AUTO_REDIRECT).map(v -> "true".equalsIgnoreCase(v)).orElse(false);
     }
@@ -93,7 +94,7 @@ public final class IdentityProviderTypes {
         return OIDC.equals(type) || KEYCLOAK_OIDC.equals(type);
     }
 
-    /** Une valeur de {@code metadata}, texte rogne, vide = absente. */
+    /** A {@code metadata} value, trimmed text, empty = absent. */
     public static Optional<String> config(IdentityProvider provider, String key) {
         Metadata metadata = provider.getMetadata();
         if (metadata == null || metadata.any() == null) {
@@ -108,8 +109,8 @@ public final class IdentityProviderTypes {
     }
 
     /**
-     * Le probleme de forme d'un fournisseur, vide s'il est complet. Verifie AVANT tout appel a Keycloak
-     * (rien n'est cree a moitie) et APRES le controle de droit (balayage des ecritures).
+     * The shape problem of a provider, empty if it is complete. Checked BEFORE any call to Keycloak
+     * (nothing is half created) and AFTER the permission check (sweep of the writes).
      */
     public static Optional<String> problem(IdentityProvider provider) {
         String type = provider.getType();

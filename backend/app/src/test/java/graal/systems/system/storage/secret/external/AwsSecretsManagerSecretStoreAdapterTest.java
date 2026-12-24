@@ -30,12 +30,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * AWS Secrets Manager (ADR 0095) contre un DOUBLE du client du SDK : création, remplacement, suppression programmée et
- * restauration, refus nommés. Aucun vrai compte AWS n'a servi (registre des écarts, F8.11b).
+ * AWS Secrets Manager (ADR 0095) against a DOUBLE of the SDK client: creation, replacement, scheduled deletion and
+ * restore, explicit refusals. No real AWS account was used (gap registry, F8.11b).
  */
 class AwsSecretsManagerSecretStoreAdapterTest {
 
-    /** Le faux service : secrets vivants, secrets programmés pour suppression, panne forcée. */
+    /** The fake service: live secrets, secrets scheduled for deletion, forced failure. */
     static final class FakeSecretsManager implements SecretsManagerClient {
         final Map<String, String> secrets = new ConcurrentHashMap<>();
         final Map<String, String> scheduled = new ConcurrentHashMap<>();
@@ -111,7 +111,7 @@ class AwsSecretsManagerSecretStoreAdapterTest {
 
     static SecretStoreConnection connection() {
         return new SecretStoreConnection("aws-secrets-manager", "energie-demo", Map.of("region", "eu-west-3"),
-                Map.of("access_key_id", "AKIAEXEMPLEDETEST", "secret_access_key", "cle-secrete-de-test"));
+                Map.of("access_key_id", "AKIAEXEMPLEDETEST", "secret_access_key", "test-secret-key"));
     }
 
     static String code(Throwable e) {
@@ -119,7 +119,7 @@ class AwsSecretsManagerSecretStoreAdapterTest {
     }
 
     @Test
-    @DisplayName("créer, remplacer, relire, supprimer (7 jours), réécrire un nom programmé (restauré d'abord)")
+    @DisplayName("create, replace, read back, delete (7 days), rewrite a scheduled name (restored first)")
     void roundTrip() {
         SecretStoreConnection c = connection();
         adapter.validate(c);
@@ -130,7 +130,7 @@ class AwsSecretsManagerSecretStoreAdapterTest {
         adapter.delete(c, ref).block();
         assertThat(fake.scheduled).containsKey(ref);
         assertThatThrownBy(() -> adapter.read(c, ref).block()).satisfies(e -> assertThat(code(e)).isEqualTo("SECRET_STORE_VALUE_MISSING"));
-        adapter.delete(c, ref).block(); // déjà programmé : pas une erreur
+        adapter.delete(c, ref).block(); // already scheduled: not an error
         adapter.write(c, "s1", "v3").block();
         assertThat(fake.secrets).containsEntry(ref, "v3");
         adapter.check(c).block();
@@ -138,7 +138,7 @@ class AwsSecretsManagerSecretStoreAdapterTest {
     }
 
     @Test
-    @DisplayName("refus et pannes nommés (502) ; jamais le message du SDK")
+    @DisplayName("explicit refusals and failures (502); never the SDK message")
     void failuresAreNamed() {
         SecretStoreConnection c = connection();
         fake.failure = (RuntimeException) SecretsManagerException.builder().statusCode(400)
@@ -159,7 +159,7 @@ class AwsSecretsManagerSecretStoreAdapterTest {
     }
 
     @Test
-    @DisplayName("validation : région, clé d'accès requise, chaîne par défaut = identité ambiante, référence forgée refusée")
+    @DisplayName("validation: region, access key required, default chain = ambient identity, forged reference refused")
     void validation() {
         assertThatThrownBy(() -> adapter.validate(new SecretStoreConnection("aws-secrets-manager", "t", Map.of("region", "paris"), Map.of())))
                 .hasMessageContaining("region");
@@ -173,6 +173,6 @@ class AwsSecretsManagerSecretStoreAdapterTest {
         assertThat(adapter.usesAmbientIdentity(chain)).isTrue();
         assertThat(adapter.usesAmbientIdentity(connection())).isFalse();
         assertThatThrownBy(() -> adapter.read(connection(), "graal/../x").block()).satisfies(e -> assertThat(code(e)).isEqualTo("SECRET_STORE_INVALID"));
-        assertThat(connection().toString()).doesNotContain("cle-secrete-de-test");
+        assertThat(connection().toString()).doesNotContain("test-secret-key");
     }
 }

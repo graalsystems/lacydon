@@ -18,8 +18,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Le graphe de lignage autour d'un jeu (F5.5) : jeux et jobs en nœuds, lectures et écritures en
- * arêtes, et le lignage COLONNE par colonne entre les jeux du graphe.
+ * The lineage graph around a dataset (F5.5): datasets and jobs as nodes, reads and writes as
+ * edges, and COLUMN lineage column by column between the datasets of the graph.
  */
 @Data
 public class LineageGraph implements Serializable {

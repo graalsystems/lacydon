@@ -6,9 +6,9 @@ import { isKerberosTab, type KerberosTab } from '@/features/admin/kerberos/kerbe
 import { ConsoleShell } from '@/features/shell/console-shell';
 
 /**
- * Kerberos du locataire (ADR 0114) — onglet « KDC géré » (KG2e : `GET|POST|PATCH|DELETE /kerberos/kdc`,
- * `…/principals`, révocation, keytab d'un service) et onglet « Realms » (lot K2 : `/kerberos/realms`), `?tab=realms`
- * (le premier ne l'écrit pas). La carte du membre est dans son profil (`/$tenant/me?tab=kerberos`).
+ * Kerberos of the tenant (ADR 0114) — "Managed KDC" tab (KG2e: `GET|POST|PATCH|DELETE /kerberos/kdc`,
+ * `…/principals`, revocation, keytab of a service) and "Realms" tab (lot K2: `/kerberos/realms`), `?tab=realms`
+ * (the first does not write it). The member's card is in their profile (`/$tenant/me?tab=kerberos`).
  */
 export const Route = createFileRoute('/$tenant/kerberos')({
   validateSearch: (search: Record<string, unknown>): { tab?: Exclude<KerberosTab, 'kdc'> } =>

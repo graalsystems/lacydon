@@ -26,7 +26,7 @@ import {
   type Harness,
 } from './harness.ts';
 
-/** Écrire, valider et piloter un workflow (ADR 0102), contre le faux (`src/testing/fake-workflows.ts`). */
+/** Writing, validating and driving a workflow (ADR 0102), against the fake (`src/testing/fake-workflows.ts`). */
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../../../..');
@@ -51,7 +51,7 @@ afterEach(async () => {
   await harness.close();
 });
 
-/** Une étape de chaque type du contrat, avec ses champs propres. */
+/** One step of each type of the contract, with its own fields. */
 const ONE_OF_EACH = [
   { name: 'start', type: 'start' },
   {
@@ -133,16 +133,16 @@ const ONE_OF_EACH = [
     type: 'approval',
     depends: ['arrived'],
     approvers: ['usr_camille'],
-    message: 'Publier ?',
+    message: 'Publish ?',
     on_timeout: 'fail',
     forbid_self_approval: true,
   },
-  { name: 'failed', type: 'error', depends: ['publish'], trigger_rule: 'one_failed', message: 'refusé' },
+  { name: 'failed', type: 'error', depends: ['publish'], trigger_rule: 'one_failed', message: 'refused' },
   { name: 'end', type: 'end', depends: ['publish'], position: { x: 10, y: 20 } },
 ];
 
-describe('types d’étape et sérialisation', () => {
-  it('les types d’étape sont exactement ceux du discriminant `Task` du contrat', () => {
+describe('step types and serialization', () => {
+  it('the step types are exactly those of the contract’s `Task` discriminant', () => {
     const contract = parse(
       readFileSync(join(repoRoot, 'backend/protocol/src/main/resources/merged.yaml'), 'utf8'),
     ) as { components: { schemas: { Task: { discriminator: { mapping: Record<string, string> } } } } };
@@ -152,7 +152,7 @@ describe('types d’étape et sérialisation', () => {
     expect(new Set(ONE_OF_EACH.map((task) => task.type))).toEqual(new Set(TASK_TYPES));
   });
 
-  it('chaque type se lit et s’écrit tel que le contrat le lit : paramètres en "name=value", rien d’absent', () => {
+  it('each type is read and written as the contract reads it: parameters as "name=value", nothing missing', () => {
     const serialized = ONE_OF_EACH.map((task) => toContractTask(taskShape.parse(task)));
     expect(serialized[1]).toEqual({
       name: 'extract',
@@ -176,7 +176,7 @@ describe('types d’étape et sérialisation', () => {
     expect(definitionProblems({ tasks: ONE_OF_EACH.map((task) => taskShape.parse(task)) })).toEqual([]);
   });
 
-  it('un champ inconnu ou d’un autre type est refusé, pas retiré en silence', () => {
+  it('an unknown field or one of another type is refused, not silently removed', () => {
     expect(taskShape.safeParse({ name: 'a', type: 'job', ref: 'j', command: 'x' }).success).toBe(false);
     expect(taskShape.safeParse({ name: 'a', type: 'approval', prompt: 'x' }).success).toBe(false);
     expect(taskShape.safeParse({ name: 'a', type: 'approval', forbid_self_approval: 'yes' }).success).toBe(
@@ -191,7 +191,7 @@ describe('types d’étape et sérialisation', () => {
     );
   });
 
-  it('les contrôles croisés bon marché nomment chaque faute', () => {
+  it('the cheap cross-checks name each fault', () => {
     const tasks = [
       { name: 'a', type: 'job', ref: 'j', depends: ['b'], infrastructure_id: 'i', device_id: 'd' },
       { name: 'b', type: 'job', ref: 'j', depends: ['a', 'ghost'], parameters: { db_password: 'x' } },
@@ -260,7 +260,7 @@ const DEFINITION = {
 };
 
 describe('validate_workflow', () => {
-  it('rend le verdict de graal-api (valid, errors, levels) sans rien écrire', async () => {
+  it('returns graal-api’s verdict (valid, errors, levels) without writing anything', async () => {
     const before = fakeExtra.workflows().length;
     const { payload, isError } = await call(harness, 'validate_workflow', DEFINITION);
     expect(isError, JSON.stringify(payload)).toBe(false);
@@ -286,7 +286,7 @@ describe('validate_workflow', () => {
     expect(unknownJob.payload.errors[0]).toContain('job_absent');
   });
 
-  it('une faute bon marché répond sans réseau, sous la même forme', async () => {
+  it('a cheap fault answers without the network, in the same shape', async () => {
     const { payload } = await call(harness, 'validate_workflow', {
       project_id: FAKE_PROJECT,
       tasks: [{ name: 'a', type: 'job', ref: 'j', depends: ['a'] }],
@@ -296,7 +296,7 @@ describe('validate_workflow', () => {
     expect(fakeWorkflows.received()).toHaveLength(0);
   });
 
-  it('forbid_self_approval (quatre yeux, §6) est le booléen du contrat et part tel quel', async () => {
+  it('forbid_self_approval (four eyes, §6) is the contract boolean and goes out as is', async () => {
     const contract = parse(
       readFileSync(join(repoRoot, 'backend/protocol/src/main/resources/merged.yaml'), 'utf8'),
     ) as {
@@ -319,11 +319,11 @@ describe('validate_workflow', () => {
 });
 
 describe('create_workflow', () => {
-  it('crée le workflow en média vnd, identité résolue, étapes sérialisées, planification ciblée, et notifie', async () => {
+  it('creates the workflow in vnd media, identity resolved, steps serialized, targeted schedule, and notifies', async () => {
     const { payload, isError } = await call(harness, 'create_workflow', {
       ...DEFINITION,
-      name: 'chaine-agent',
-      description: 'Chaîne écrite par un agent',
+      name: 'agent-chain',
+      description: 'Chain written by an agent',
       schedule: { cron_expression: '0 6 * * *', timezone: 'Europe/Paris' },
     });
     expect(isError, JSON.stringify(payload)).toBe(false);
@@ -337,7 +337,7 @@ describe('create_workflow', () => {
     const sent = fakeWorkflows.received().at(-1)!;
     expect(sent.contentType).toBe('application/vnd.graal.systems.v1.workflow+json');
     expect(sent.body).toMatchObject({
-      name: 'chaine-agent',
+      name: 'agent-chain',
       project_id: FAKE_PROJECT,
       identity_id: 'idn_conso',
       max_parallel_tasks: 2,
@@ -351,7 +351,7 @@ describe('create_workflow', () => {
       labels: { 'graal.systems/created-by': 'agent', 'graal.systems/agent': 'agent-mcp' },
     });
     expect(fakeExtra.workflows().find((workflow) => workflow.id === payload.workflow_id)?.name).toBe(
-      'chaine-agent',
+      'agent-chain',
     );
     expect(fake.notifications().at(-1)?.['vars']).toMatchObject({
       action: 'create_workflow',
@@ -359,7 +359,7 @@ describe('create_workflow', () => {
     });
   });
 
-  it('refuse avant le réseau une définition fautive, et laisse au serveur ce qu’il est seul à savoir', async () => {
+  it('refuses a faulty definition before the network, and leaves to the server what only it knows', async () => {
     const local = await call(harness, 'create_workflow', {
       project_id: FAKE_PROJECT,
       name: 'x',
@@ -378,7 +378,7 @@ describe('create_workflow', () => {
     expect(fake.notifications()).toHaveLength(0);
   });
 
-  it('un schéma faux (champ inconnu dans une étape) est refusé par le protocole', async () => {
+  it('a wrong schema (unknown field in a step) is refused by the protocol', async () => {
     const result = await harness.client.callTool({
       name: 'create_workflow',
       arguments: {
@@ -393,7 +393,7 @@ describe('create_workflow', () => {
 });
 
 describe('update_workflow', () => {
-  it('met à jour par nom en PUT application/json, garde planification, alertes et identité, et le dit', async () => {
+  it('updates by name with PUT application/json, keeps schedule, alerts and identity, and says so', async () => {
     const before = fakeExtra.workflows().find((workflow) => workflow.id === 'wf_daily')!;
     before['notifications'] = { on_failure: [{ id: 'ntf_1', type: 'email', to: ['ops@example.com'] }] };
     const { payload, isError } = await call(harness, 'update_workflow', {
@@ -426,7 +426,7 @@ describe('update_workflow', () => {
       created: 'false',
     });
 
-    // Rejouer les mêmes arguments n'a pas d'effet de plus (idempotent) : même corps envoyé.
+    // Replaying the same arguments has no additional effect (idempotent): same body sent.
     await call(harness, 'update_workflow', {
       project_id: FAKE_PROJECT,
       name: 'conso-daily-pipeline',
@@ -439,10 +439,10 @@ describe('update_workflow', () => {
     expect(second!.body).toEqual(first!.body);
   });
 
-  it('crée quand le nom est libre (201) ; [] vide les entrées, null retire un plafond', async () => {
+  it('creates when the name is free (201); [] empties the inputs, null removes a limit', async () => {
     const created = await call(harness, 'update_workflow', {
       ...DEFINITION,
-      name: 'nouvelle-chaine',
+      name: 'new-chain',
     });
     expect(created.payload).toMatchObject({ created: true, kept_from_current: [] });
     expect(fakeWorkflows.received().at(-1)!.body).toMatchObject({
@@ -452,7 +452,7 @@ describe('update_workflow', () => {
 
     const cleared = await call(harness, 'update_workflow', {
       project_id: FAKE_PROJECT,
-      name: 'nouvelle-chaine',
+      name: 'new-chain',
       tasks: DEFINITION.tasks,
       inputs: [],
       max_parallel_tasks: null,
@@ -463,7 +463,7 @@ describe('update_workflow', () => {
     expect(body).not.toHaveProperty('max_parallel_tasks');
   });
 
-  it('un nom ambigu est refusé avant l’écriture', async () => {
+  it('an ambiguous name is refused before the write', async () => {
     fakeExtra
       .workflows()
       .push({ id: 'wf_dup', name: 'conso-daily-pipeline', project_id: FAKE_PROJECT, tasks: [] });
@@ -478,13 +478,13 @@ describe('update_workflow', () => {
 });
 
 describe('decide_workflow_step', () => {
-  it('approuve une étape en attente, notifie, et un second avis répond 409 workflow_step_not_waiting', async () => {
+  it('approves a pending step, notifies, and a second opinion answers 409 workflow_step_not_waiting', async () => {
     const { payload, isError } = await call(harness, 'decide_workflow_step', {
       workflow_id: 'wf_daily',
       run_id: 'wfr_0002',
       task_name: 'publish',
       approved: true,
-      comment: 'Chiffres relus',
+      comment: 'Figures checked',
     });
     expect(isError, JSON.stringify(payload)).toBe(false);
     expect(payload).toMatchObject({
@@ -493,7 +493,7 @@ describe('decide_workflow_step', () => {
       step: {
         task_name: 'publish',
         status: 'succeeded',
-        outputs: { approved: true, comment: 'Chiffres relus' },
+        outputs: { approved: true, comment: 'Figures checked' },
       },
     });
     expect(fake.notifications().at(-1)?.['vars']).toMatchObject({
@@ -510,15 +510,15 @@ describe('decide_workflow_step', () => {
     expect(again.payload).toMatchObject({ status: 409, code: 'workflow_step_not_waiting' });
   });
 
-  it('un rejet fait échouer l’étape avec le commentaire pour raison', async () => {
+  it('a rejection fails the step with the comment as reason', async () => {
     const { payload } = await call(harness, 'decide_workflow_step', {
       workflow_id: 'wf_daily',
       run_id: 'wfr_0002',
       task_name: 'publish',
       approved: false,
-      comment: 'Écart de 12 %',
+      comment: '12% gap',
     });
-    expect(payload.step).toMatchObject({ status: 'failed', error: 'Écart de 12 %' });
+    expect(payload.step).toMatchObject({ status: 'failed', error: '12% gap' });
     const steps = await call(harness, 'get_workflow_run_steps', {
       workflow_id: 'wf_daily',
       run_id: 'wfr_0002',
@@ -532,7 +532,7 @@ describe('decide_workflow_step', () => {
 });
 
 describe('get_workflow_revisions', () => {
-  it('sans revision : la liste, les plus récentes d’abord, sans définition, bornée par limit', async () => {
+  it('without revision: the list, newest first, without definition, bounded by limit', async () => {
     const { payload, isError } = await call(harness, 'get_workflow_revisions', { workflow_id: 'wf_daily' });
     expect(isError, JSON.stringify(payload)).toBe(false);
     expect(payload).toMatchObject({ workflow_id: 'wf_daily', total: 3 });
@@ -553,7 +553,7 @@ describe('get_workflow_revisions', () => {
     expect(short.payload.revisions[0].revision).toBe(3);
   });
 
-  it('avec revision : la définition, passée par le filet anti-secrets et bornée par max_definition_chars', async () => {
+  it('with revision: the definition, passed through the anti-secrets filter and bounded by max_definition_chars', async () => {
     const { payload, isError } = await call(harness, 'get_workflow_revisions', {
       workflow_id: 'wf_daily',
       revision: 2,
@@ -582,7 +582,7 @@ describe('get_workflow_revisions', () => {
     expect(missing.payload).toMatchObject({ kind: 'not_found', status: 404 });
   });
 
-  it('une création écrit la révision 1, un update_workflow qui change la définition en ajoute une', async () => {
+  it('a creation writes revision 1, an update_workflow that changes the definition adds one', async () => {
     const created = await call(harness, 'create_workflow', { ...DEFINITION, name: 'versionne' });
     const workflowId = created.payload.workflow_id as string;
     await call(harness, 'update_workflow', {
@@ -603,8 +603,8 @@ describe('get_workflow_revisions', () => {
   });
 });
 
-describe('garde de projet', () => {
-  it('un agent limité à un autre projet ne valide, ne crée, n’applique, ne décide ni ne lit de révision', async () => {
+describe('project guard', () => {
+  it('an agent limited to another project neither validates, creates, applies, decides nor reads a revision', async () => {
     const restricted = await connect(
       testConfig({
         GRAAL_MCP_TENANTS: JSON.stringify([
@@ -637,8 +637,8 @@ describe('garde de projet', () => {
   });
 });
 
-describe('couverture', () => {
-  it('chaque outil de l’ADR 0102 a été appelé par ce fichier', () => {
+describe('coverage', () => {
+  it('every tool of ADR 0102 has been called by this file', () => {
     expect(WORKFLOW_TOOL_NAMES.filter((name) => !exercised.has(name))).toEqual([]);
   });
 });

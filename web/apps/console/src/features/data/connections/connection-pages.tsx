@@ -59,7 +59,7 @@ import { identitiesQuery, isTokenIdentity } from '@/features/data/kerberos-ident
 import { ConnectionKerberosRows, KerberosIdentityHint } from './connection-kerberos-convert';
 import { isKerberosType } from './connection-kerberos';
 
-/** Lire = `/project/read` ; écrire, tester, inspecter = `/project/edit` (`DataConnectionManager`). */
+/** Read = `/project/read`; write, test, inspect = `/project/edit` (`DataConnectionManager`). */
 export const editGuard = (projectId: string) => ({
   permission: '/project/edit',
   resource: { type: 'project', id: projectId },
@@ -76,8 +76,8 @@ export function ConnectionTypeLabel({ type }: { type: string | undefined }) {
 }
 
 /**
- * La ressource GÉRÉE que la connexion désigne (ADR 0108) : l'entrepôt, le flux ou le bucket, par son nom et un lien
- * vers sa page. Rien pour une connexion ordinaire.
+ * The MANAGED resource the connection points to (ADR 0108): the warehouse, stream or bucket, by name and a link
+ * to its page. Nothing for an ordinary connection.
  */
 function LinkedResourceRow({ tenantId, connection }: { tenantId: string; connection: ContractConnection }) {
   const { t } = useTranslation();
@@ -99,7 +99,7 @@ function LinkedResourceRow({ tenantId, connection }: { tenantId: string; connect
   );
 }
 
-/** Destination lisible : `hôte:port`, l'URL de base, ou le bucket. */
+/** Readable destination: `host:port`, the base URL, or the bucket. */
 function destinationOf(connection: ContractConnection): string {
   if (connection.type === 's3') return connection.bucket_id ?? '—';
   if (connection.type === 'http') return connection.base_url ?? '—';
@@ -107,8 +107,8 @@ function destinationOf(connection: ContractConnection): string {
 }
 
 /**
- * Connexions de données d'un projet (lot L07) : liste. `GET /projects/{id}/connections` rend un
- * tableau nu : pagination en mémoire.
+ * Data connections of a project (lot L07): list. `GET /projects/{id}/connections` returns a
+ * bare array: pagination in memory.
  */
 export function ConnectionsPage({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   const { t, i18n } = useTranslation();
@@ -202,9 +202,9 @@ export function ConnectionsPage({ tenantId, projectId }: { tenantId: string; pro
 }
 
 /**
- * Buckets, secrets et identités Kerberos du projet : les choix du formulaire. Les identités (ADR 0114, K2) ne sont lues
- * que pour un type kerbérisé ; refusées ou pas encore servies (403, 501), elles ne bloquent rien : seul l'ancien mode
- * reste proposé.
+ * Buckets, secrets and Kerberos identities of the project: the form's choices. The identities (ADR 0114, K2) are
+ * only read for a kerberized type; if rejected or not yet served (403, 501), they block nothing: only the old mode
+ * remains offered.
  */
 function useConnectionCatalogs(tenantId: string, projectId: string, withIdentities = true) {
   const { t } = useTranslation();
@@ -243,7 +243,7 @@ export function ConnectionCreatePage({ tenantId, projectId }: { tenantId: string
   const queryClient = useQueryClient();
   const { catalogs, isPending, error } = useConnectionCatalogs(tenantId, projectId);
   const create = useMutation({
-    // La valeur d'un secret créé ici est dans `variables` : la mutation n'est pas gardée après usage.
+    // The value of a secret created here is in `variables`: the mutation is not kept after use.
     gcTime: 0,
     mutationFn: async ({ connection, secret }: ConnectionCreatePayload) => {
       if (!secret) return { created: await createConnection(projectId, connection) };
@@ -280,7 +280,7 @@ export function ConnectionCreatePage({ tenantId, projectId }: { tenantId: string
       ) : error ? (
         <ResourceState kind={classifyError(error)} detail={errorDetail(error)} error={error} />
       ) : (
-        // La valeur d'un secret créé ici ne doit pas survivre dans le cache des mutations du formulaire.
+        // The value of a secret created here must not survive in the form's mutation cache.
         <EphemeralMutations>
           <ResourceForm
             mode="create"
@@ -333,7 +333,7 @@ function SummaryTab({
             </DefinitionRow>
             <DefinitionRow label={t('connections.fields.schema')}>{mono(connection.schema)}</DefinitionRow>
             <DefinitionRow label={t('connections.fields.sslMode')}>
-              {/* ADR 0108 : vers un entrepôt GÉRÉ, graal-api épingle SON certificat, quel que soit ssl_mode. */}
+              {/* ADR 0108: towards a MANAGED warehouse, graal-api pins ITS certificate, whatever ssl_mode is. */}
               {connection.data_warehouse_id ? (
                 <span data-testid="connection-tls-pinned">{t('connections.sslModes.pinned')}</span>
               ) : (
@@ -373,7 +373,7 @@ function SummaryTab({
                   <span key={variable.name} className="font-mono text-xs">
                     {variable.name}
                     {variable.kind !== 'plain' && (
-                      <span className="font-sans text-muted-foreground">
+                      <span className="font-without text-muted-foreground">
                         {' · '}
                         {t(`connectionBindings.summary.${variable.kind}`)}
                       </span>
@@ -432,7 +432,7 @@ function SummaryTab({
         </DefinitionRow>
       </DefinitionList>
       <p className="text-control text-muted-foreground">{connection.description || '—'}</p>
-      {/* ADR 0109 : les jobs du projet qui lient cette connexion (une requête : la liste des jobs). */}
+      {/* ADR 0109: the project's jobs that bind this connection (one query: the job list). */}
       {connection.id && (
         <ConnectionUsedBy tenantId={tenantId} projectId={projectId} connectionId={connection.id} />
       )}
@@ -453,7 +453,7 @@ function DefinitionTab({
   const queryClient = useQueryClient();
   const kerberos = isKerberosType(connection.type);
   const { catalogs, isPending, error } = useConnectionCatalogs(tenantId, projectId, kerberos);
-  // ADR 0108 : la connexion de la plateforme suit sa ressource ; ses champs serveur ne se modifient pas d'ici.
+  // ADR 0108: the platform's connection follows its resource; its server fields cannot be modified from here.
   if (connection.managed)
     return (
       <p className="max-w-3xl text-control text-muted-foreground" data-testid="connection-managed-note">
@@ -559,7 +559,7 @@ export function ConnectionDetailPage({
       activeTab={tab}
       onTabChange={(next) => onTabChange(CONNECTION_TABS.parse(next))}
       actions={
-        // ADR 0108 : la connexion de la plateforme part avec sa ressource (le serveur refuse sinon, 400).
+        // ADR 0108: the platform's connection goes away with its resource (the server rejects otherwise, 400).
         data?.managed ? undefined : (
           <DeleteAction
             label={t('connections.detail.delete')}

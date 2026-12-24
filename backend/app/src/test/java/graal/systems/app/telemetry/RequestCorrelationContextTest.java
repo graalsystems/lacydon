@@ -37,9 +37,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Sur le VRAI graal-api (traceur OpenTelemetry compris) : un même identifiant relie l'en-tête de réponse
- * {@code X-Request-Id}, le {@code traceId} du corps d'une erreur 500, la ligne d'audit ({@code request_id}),
- * le journal d'accès Netty et chaque ligne de journal structurée de la requête, qui porte aussi le locataire.
+ * On the REAL graal-api (OpenTelemetry tracer included): one and the same id links the
+ * {@code X-Request-Id} response header, the {@code traceId} of a 500 error body, the audit line
+ * ({@code request_id}), the Netty access log and every structured log line of the request, which also
+ * carries the tenant.
  */
 class RequestCorrelationContextTest extends FullContextTest {
 
@@ -51,7 +52,7 @@ class RequestCorrelationContextTest extends FullContextTest {
         FullContext.seedTwoTenants();
     }
 
-    /** Les lignes de journal de la JVM, encodées en ECS par l'encodeur de Spring Boot (GRAAL_LOG_FORMAT=ecs). */
+    /** The JVM's log lines, encoded in ECS by Spring Boot's encoder (GRAAL_LOG_FORMAT=ecs). */
     static final class EcsCapture extends AppenderBase<ILoggingEvent> implements AutoCloseable {
         final List<String> lines = new CopyOnWriteArrayList<>();
         private final StructuredLogEncoder encoder = new StructuredLogEncoder();
@@ -82,7 +83,7 @@ class RequestCorrelationContextTest extends FullContextTest {
         }
     }
 
-    /** Toutes les valeurs textuelles d'un champ, à n'importe quelle profondeur (ECS imbrique ou aplatit). */
+    /** All the text values of a field, at any depth (ECS nests or flattens). */
     static List<String> values(JsonNode node, String field) {
         List<String> found = new ArrayList<>();
         for (Map.Entry<String, JsonNode> entry : node.properties()) {
@@ -96,13 +97,14 @@ class RequestCorrelationContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("500 : X-Request-Id = traceId du corps = request_id de l'audit ; la ligne ECS de l'erreur porte trace et locataire")
+    @DisplayName("500: X-Request-Id = traceId of the body = request_id of the audit; the ECS line of the error carries trace and tenant")
     void aServerErrorCarriesItsReference() throws Exception {
         String marker = "trace-boom-" + UUID.randomUUID();
         String trigger = "c7_boom_" + UUID.randomUUID().toString().replace("-", "");
-        // Une panne que rien ne classe (ni refus, ni base occupée) : un déclencheur qui lève, pour CE projet seul.
+        // A failure that nothing classifies (neither a refusal nor a busy database): a trigger that raises, for THIS
+        // project only.
         FullContext.sql("create function s_system." + trigger + "() returns trigger language plpgsql as $$ begin "
-                        + "if new.name = '" + marker + "' then raise exception 'panne simulee'; end if; return new; end $$",
+                        + "if new.name = '" + marker + "' then raise exception 'outage simulee'; end if; return new; end $$",
                 "create trigger " + trigger + " before insert on s_system.project for each row execute function s_system." + trigger + "()");
         EntityExchangeResult<String> result;
         List<String> lines;
@@ -112,9 +114,9 @@ class RequestCorrelationContextTest extends FullContextTest {
                     .header("X-Tenant", FullContext.TENANT_A)
                     .header("X-Request-ID", "forge-" + marker)
                     .contentType(PROJECT).accept(MediaType.ALL)
-                    .bodyValue(Map.of("name", marker, "description", "panne", "owner", "c7-user-a"))
+                    .bodyValue(Map.of("name", marker, "description", "outage", "owner", "c7-user-a"))
                     .exchange().expectBody(String.class).returnResult();
-            // Le journal d'accès est écrit quand la connexion a fini de répondre : un court délai.
+            // The access log is written when the connection has finished responding: a short delay.
             long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
             String header = result.getResponseHeaders().getFirst(RequestIdWebFilter.HEADER);
             while (System.nanoTime() < deadline && capture.lines.stream().noneMatch(l -> l.contains("request_id=" + header))) {
@@ -126,45 +128,45 @@ class RequestCorrelationContextTest extends FullContextTest {
                     "drop function if exists s_system." + trigger + "()");
         }
 
-        assertThat(result.getStatus().value()).as("réponse : %s", result.getResponseBody()).isEqualTo(500);
+        assertThat(result.getStatus().value()).as("response: %s", result.getResponseBody()).isEqualTo(500);
         String requestId = result.getResponseHeaders().getFirst(RequestIdWebFilter.HEADER);
-        // Une trace OpenTelemetry active : 32 caractères hexadécimaux. L'en-tête de l'appelant n'est PAS repris.
+        // An active OpenTelemetry trace: 32 hexadecimal characters. The caller's header is NOT reused.
         assertThat(requestId).matches("[0-9a-f]{32}").doesNotContain("forge");
         JsonNode body = JSON.readTree(result.getResponseBody());
         assertThat(body.path("code").asString()).isEqualTo("UNKNOWN");
         assertThat(body.path("traceId").asString()).isEqualTo(requestId);
 
-        // L'audit garde le même identifiant ; aucune ligne ne porte celui que l'appelant proposait.
+        // The audit keeps the same id; no line carries the one the caller proposed.
         assertThat(FullContext.queryString("select count(*) from s_iam.audit_action where request_id = '" + requestId + "' and http_status = 500"))
                 .isEqualTo("1");
         assertThat(FullContext.queryString("select count(*) from s_iam.audit_action where request_id = 'forge-" + marker + "'"))
                 .isEqualTo("0");
 
-        // Le journal d'accès Netty porte l'identifiant.
+        // The Netty access log carries the id.
         assertThat(lines).anyMatch(line -> line.contains("request_id=" + requestId));
 
-        // Une ligne JSON valide par événement ; celle de l'erreur porte la trace ET le locataire.
+        // One valid JSON line per event; the error's line carries the trace AND the tenant.
         List<JsonNode> ofTheRequest = new ArrayList<>();
         for (String line : lines) {
             JsonNode json = JSON.readTree(line);
-            assertThat(json.isObject()).as("ligne ECS : %s", line).isTrue();
+            assertThat(json.isObject()).as("ECS line: %s", line).isTrue();
             if (values(json, "traceId").contains(requestId)) {
                 ofTheRequest.add(json);
             }
         }
-        assertThat(ofTheRequest).as("lignes ECS de la requête parmi %s", lines).isNotEmpty();
+        assertThat(ofTheRequest).as("ECS lines of the request among %s", lines).isNotEmpty();
         assertThat(ofTheRequest).anySatisfy(json -> {
             assertThat(values(json, "tenant_id")).containsExactly(FullContext.TENANT_A);
             assertThat(values(json, "principal_id")).containsExactly("c7-user-a");
             assertThat(values(json, "route")).containsExactly("/api/v1/projects");
             assertThat(json.path("log").path("level").asString()).isEqualTo("ERROR");
         });
-        // RGPD : jamais le nom d'utilisateur ni le courriel dans le contexte.
+        // GDPR: never the user name or the email in the context.
         assertThat(ofTheRequest).allSatisfy(json -> assertThat(json.toString()).doesNotContain("alice"));
     }
 
     @Test
-    @DisplayName("401 de la chaîne de sécurité : l'en-tête X-Request-Id est posé lui aussi")
+    @DisplayName("401 of the security chain: the X-Request-Id header is set as well")
     void aRefusalOfTheSecurityChainCarriesTheHeader() {
         this.client.get().uri("/api/v1/projects")
                 .header("X-Tenant", FullContext.TENANT_A)

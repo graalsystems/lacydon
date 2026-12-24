@@ -5,14 +5,14 @@ import { cn } from '@/lib/utils';
 import { formatMoney, type CostBucket } from './usage-model';
 
 /**
- * Coût par jour (ou par semaine) — colonnes, UNE série (méthode de la skill `dataviz`) : magnitude
- * dans le temps, une teinte (`--color-chart-1`), pas de légende (le titre nomme la série ; la couleur
- * ne distingue rien, WCAG 1.4.1 n'a pas d'objet), colonnes
- * de 24 px au plus à bout arrondi, séparées par un vide de 2 px, grille réduite à la ligne de base.
+ * Cost per day (or per week) — columns, ONE series (method of the `dataviz` skill): magnitude
+ * over time, one hue (`--color-chart-1`), no legend (the title names the series; color
+ * distinguishes nothing, WCAG 1.4.1 has no object), columns
+ * of at most 24 px with a rounded end, separated by a 2 px gap, grid reduced to the baseline.
  *
- * Survol ET clavier : la colonne survolée (ou choisie aux flèches quand le graphique a le focus) se
- * détache et l'infobulle donne sa date et son montant. L'infobulle ne garde rien : le tableau
- * (« Voir les valeurs ») porte chaque valeur sans survol.
+ * Hover AND keyboard: the hovered column (or the one chosen with the arrows when the chart has focus)
+ * stands out and the tooltip gives its date and amount. The tooltip holds nothing back: the table
+ * ("View values") carries every value without hovering.
  */
 export function CostChart({
   buckets,
@@ -62,7 +62,7 @@ export function CostChart({
           {t('admin.usage.chart.max', { value: formatMoney(max, currency, locale) })}
         </span>
       </figcaption>
-      {/* Un curseur au clavier (comme le réticule de `metric-chart.tsx`) : la valeur est la période. */}
+      {/* A keyboard cursor (like the crosshair of `metric-chart.tsx`): the value is the period. */}
       <div
         role="slider"
         tabIndex={0}
@@ -124,7 +124,7 @@ export function CostChart({
       </p>
       <details className="text-2xs text-muted-foreground">
         <summary className="cursor-pointer select-none">{t('admin.usage.chart.table')}</summary>
-        {/* Liste de définitions, pas un tableau à la main (patterns, §2) : chaque période et son coût. */}
+        {/* Definition list, not a hand-made table (patterns, §2): each period and its cost. */}
         <dl
           className="mt-2 grid max-w-md grid-cols-[1fr_auto] gap-x-6 gap-y-1 tabular-nums"
           data-testid={`${testId}-table`}

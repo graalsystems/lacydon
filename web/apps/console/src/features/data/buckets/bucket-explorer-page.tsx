@@ -62,18 +62,18 @@ import { EntityRef } from '@/features/references/entity-ref';
 import { PROJECT_LABEL } from '@/features/data/connections/connection-api';
 
 /**
- * Bucket — détail et explorateur de fichiers (porting README #69, « Data — explorer » #77 en
- * doublon). Onglet Fichiers : lister un niveau, descendre et remonter, déposer, télécharger,
- * supprimer, paginer. Le dossier courant est dans l'URL (`?path=raw/eco2mix/`) : un lien ou une
- * capture pointe sur un dossier précis.
+ * Bucket — detail and file explorer (porting README #69, "Data — explorer" #77 as a
+ * duplicate). Files tab: list a level, go down and up, upload, download,
+ * delete, paginate. The current folder is in the URL (`?path=raw/eco2mix/`): a link or a
+ * screenshot points to a precise folder.
  *
- * Droits : déposer et supprimer passent par `Can` (`/bucket/edit`, `/bucket/delete` sur le
- * bucket). Le backend, lui, ne vérifie que la LECTURE du bucket sur ces gestes (`BucketManager` :
- * `findBucketByBucketId` seul) — écart signalé dans le tableau des dépendances de la PR.
+ * Permissions: upload and delete go through `Can` (`/bucket/edit`, `/bucket/delete` on the
+ * bucket). The backend, however, only checks bucket READ on these actions (`BucketManager`:
+ * `findBucketByBucketId` alone) — gap reported in the PR's dependency table.
  *
- * 2026-10-23 (écarts avec la console Angular) : « Nouveau dossier » (un fichier vide `keep` sous le
- * dossier, comme le legacy), onglet Définition (`PATCH /buckets/{id}`, `/bucket/edit`) et « Supprimer
- * le bucket » (`DELETE /buckets/{id}`, `/bucket/delete`, confirmation).
+ * 2026-10-23 (gaps with the Angular console): "New folder" (an empty `keep` file under the
+ * folder, like the legacy), Definition tab (`PATCH /buckets/{id}`, `/bucket/edit`) and "Delete
+ * the bucket" (`DELETE /buckets/{id}`, `/bucket/delete`, confirmation).
  */
 export function BucketExplorerPage({
   tenantId,
@@ -182,7 +182,7 @@ function FilesTab({ tenantId, bucketId, path }: { tenantId: string; bucketId: st
   const input = useRef<HTMLInputElement>(null);
   const [doomed, setDoomed] = useState<ContractFileOrDirectory | null>(null);
   const [folderOpen, setFolderOpen] = useState(false);
-  // Aperçu (2026-10-30) : le fichier ouvert, ou `null`. Même requête et même droit que Télécharger.
+  // Preview (2026-10-30): the open file, or `null`. Same request and same permission as Download.
   const [previewing, setPreviewing] = useState<ContractFileOrDirectory | null>(null);
   const resource = { type: 'bucket', id: bucketId };
   const now = new Date();
@@ -204,8 +204,8 @@ function FilesTab({ tenantId, bucketId, path }: { tenantId: string; bucketId: st
       ),
   });
 
-  // « Nouveau dossier » : appel direct (le formulaire porte l'attente et le bandeau d'erreur), puis
-  // la liste du dossier courant est relue.
+  // "New folder": direct call (the form carries the pending state and the error banner), then
+  // the list of the current folder is read again.
   const createFolder = async (payload: unknown) => {
     const folder = String((payload as { name?: unknown }).name ?? '');
     await createBucketFolder(bucketId, path, folder);
@@ -228,8 +228,8 @@ function FilesTab({ tenantId, bucketId, path }: { tenantId: string; bucketId: st
       ),
   });
 
-  // Le fichier passe entier en mémoire (Blob) : l'appel porte le jeton, un lien direct ne le
-  // pourrait pas. `saveBlob` ne révoque l'URL d'objet qu'après coup (Firefox, Safari).
+  // The whole file goes through memory (Blob): the call carries the token, a direct link could
+  // not. `saveBlob` only revokes the object URL afterwards (Firefox, Safari).
   const download = async (entry: ContractFileOrDirectory) => {
     try {
       saveBlob(await downloadBucketFile(bucketId, entryPath(entry, path)), displayName(entry));
@@ -258,7 +258,7 @@ function FilesTab({ tenantId, bucketId, path }: { tenantId: string; bucketId: st
     {
       id: 'name',
       header: t('data.buckets.files.columns.name'),
-      // Dossiers d'abord, puis fichiers, chacun par nom.
+      // Folders first, then files, each by name.
       sortValue: (entry) => `${entry.directory ? 0 : 1}${displayName(entry)}`,
       cell: (entry) =>
         entry.directory ? (
@@ -270,7 +270,7 @@ function FilesTab({ tenantId, bucketId, path }: { tenantId: string; bucketId: st
             </>,
           )
         ) : (
-          // Le nom ouvre l'aperçu (comme l'œil des actions de la ligne) : un bouton, pas un lien.
+          // The name opens the preview (like the eye in the row actions): a button, not a link.
           <button
             type="button"
             onClick={() => setPreviewing(entry)}
@@ -321,8 +321,8 @@ function FilesTab({ tenantId, bucketId, path }: { tenantId: string; bucketId: st
   ];
 
   const crumbs = breadcrumbOf(path);
-  // Éléments EN LIGNE : la description de l'en-tête est un `<p>` (un `<nav>`, un `<ol>` y seraient
-  // une imbrication invalide, que React signale en console).
+  // INLINE elements: the header description is a `<p>` (a `<nav>` or an `<ol>` there would be
+  // an invalid nesting, which React reports in the console).
   const location = (
     <span
       className="inline-flex flex-wrap items-center gap-1 font-mono text-xs"
@@ -346,8 +346,8 @@ function FilesTab({ tenantId, bucketId, path }: { tenantId: string; bucketId: st
   return (
     <>
       <ResourceListPage<ContractFileOrDirectory>
-        // Un dossier = une liste neuve : page, recherche et tri repartent de zéro. Sans cette clé,
-        // revenir à la racine depuis la page 2 d'un sous-dossier affichait « aucun résultat ».
+        // A folder = a fresh list: page, search and sort start from scratch. Without this key,
+        // going back to the root from page 2 of a subfolder showed "no results".
         key={path}
         title={t('data.buckets.files.title')}
         description={location}
@@ -367,12 +367,12 @@ function FilesTab({ tenantId, bucketId, path }: { tenantId: string; bucketId: st
         }}
         columns={columns}
         rowKey={(entry) => entryPath(entry, path)}
-        // FICHIERS seulement. Un dossier n'a pas d'action : `deleteFiles` passe ses clés telles
-        // quelles à `DeleteObjects` (`S3BlobStorageClient#deleteFiles`), sans parcourir de préfixe —
-        // envoyer `raw/` n'efface que l'objet `raw/` s'il existe, pas le contenu. Le faire côté
-        // console (lister chaque niveau, puis supprimer par lots) reposerait sur un listing coupé à
-        // 1 000 entrées (revue DM-06) et sur un contrôle d'accès qui n'exige que la LECTURE (voir
-        // l'en-tête de ce fichier) : c'est au backend d'offrir la suppression d'un préfixe.
+        // FILES only. A folder has no action: `deleteFiles` passes its keys as
+        // is to `DeleteObjects` (`S3BlobStorageClient#deleteFiles`), without walking a prefix —
+        // sending `raw/` only deletes the object `raw/` if it exists, not the content. Doing it in the
+        // console (list each level, then delete in batches) would rely on a listing cut at
+        // 1,000 entries (review DM-06) and on an access check that only requires READ (see
+        // the header of this file): it is up to the backend to offer deletion of a prefix.
         rowActions={(entry) =>
           entry.directory ? null : (
             <span className="inline-flex items-center gap-0.5">
@@ -556,7 +556,7 @@ function SummaryTab({
           </DefinitionRow>
         )}
         {bucketType(uri) === 'managed' && (
-          // ADR 0108 : la connexion que graal a créée pour ce bucket géré, dans son projet.
+          // ADR 0108: the connection graal created for this managed bucket, in its project.
           <DefinitionRow label={t('managedWarehouse.dataConnection')}>
             <span data-testid="bucket-connection">
               <EntityRef

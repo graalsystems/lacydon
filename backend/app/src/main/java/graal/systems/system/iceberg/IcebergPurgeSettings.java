@@ -13,51 +13,51 @@ import java.time.Duration;
 import java.util.Locale;
 
 /**
- * La purge des tables du catalogue Iceberg FAITE PAR graal-api, et non par Polaris (ADR 0117, #446) :
+ * The purge of Iceberg catalog tables DONE BY graal-api, and not by Polaris (ADR 0117, #446):
  * {@code graal.iceberg.purge.*}.
  *
- * @param enabled         la boucle de purge tourne sur cette réplique (faux : les demandes restent en file)
- * @param interval        le pas de la boucle (une purge au plus par pas et par réplique)
- * @param batchSize       clés par {@code DeleteObjects} (1 à 1000, plafond de S3)
- * @param objectsPerSecond débit plafond des suppressions, par réplique
- * @param lease           le bail d'une purge en cours ; renouvelé à chaque lot
- * @param maxAttempts     au-delà, la demande passe {@code failed} (journal ERREUR, reprise à la main)
- * @param defaultPolicy   la règle d'un locataire sans métadonnée {@value IcebergTablePurges#POLICY_KEY}
+ * @param enabled         the purge loop runs on this replica (false: the requests stay queued)
+ * @param interval        the step of the loop (one purge at most per step and per replica)
+ * @param batchSize       keys per {@code DeleteObjects} (1 to 1000, S3 ceiling)
+ * @param objectsPerSecond ceiling rate of deletions, per replica
+ * @param lease           the lease of a purge in progress; renewed on each batch
+ * @param maxAttempts     beyond that, the request goes {@code failed} (ERROR log, resumed by hand)
+ * @param defaultPolicy   the rule of a tenant without the {@value IcebergTablePurges#POLICY_KEY} metadata
  */
 public record IcebergPurgeSettings(boolean enabled, Duration interval, int batchSize, int objectsPerSecond, Duration lease,
                                    int maxAttempts, Policy defaultPolicy) {
 
-    /** Qui peut demander un {@code DROP TABLE … PURGE} dans un locataire. */
+    /** Who may request a {@code DROP TABLE … PURGE} in a tenant. */
     public enum Policy {
-        /** Toute identité qui a le droit de supprimer la table ({@code /catalog/delete}). */
+        /** Any identity that has the permission to delete the table ({@code /catalog/delete}). */
         ALLOWED,
-        /** Les seuls administrateurs du locataire ({@code /tenant/admin}) ; les autres reçoivent 403. */
+        /** Only the tenant administrators ({@code /tenant/admin}); the others get 403. */
         ADMINS;
 
-        /** {@code allowed} ou {@code admins} ; toute autre valeur est refusée (pas de repli muet). */
+        /** {@code allowed} or {@code admins}; any other value is refused (no silent fallback). */
         public static Policy parse(String value) {
             String v = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
             return switch (v) {
                 case "", "allowed" -> ALLOWED;
                 case "admins" -> ADMINS;
-                default -> throw new IllegalArgumentException("règle de purge inconnue « " + value + " » : allowed ou admins (ADR 0117)");
+                default -> throw new IllegalArgumentException("unknown purge rule '" + value + "': allowed or admins (ADR 0117)");
             };
         }
     }
 
     public IcebergPurgeSettings {
         if (batchSize < 1 || batchSize > 1000) {
-            throw new IllegalArgumentException("graal.iceberg.purge.batch-size : 1 à 1000 (DeleteObjects), reçu " + batchSize);
+            throw new IllegalArgumentException("graal.iceberg.purge.batch-size: 1 to 1000 (DeleteObjects), got " + batchSize);
         }
         if (objectsPerSecond < 1) {
-            throw new IllegalArgumentException("graal.iceberg.purge.objects-per-second : au moins 1, reçu " + objectsPerSecond);
+            throw new IllegalArgumentException("graal.iceberg.purge.objects-per-second: at least 1, got " + objectsPerSecond);
         }
         if (maxAttempts < 1) {
-            throw new IllegalArgumentException("graal.iceberg.purge.max-attempts : au moins 1, reçu " + maxAttempts);
+            throw new IllegalArgumentException("graal.iceberg.purge.max-attempts: at least 1, got " + maxAttempts);
         }
     }
 
-    /** Les valeurs par défaut (celles d'{@code application.yml}). */
+    /** The default values (those of {@code application.yml}). */
     public static IcebergPurgeSettings defaults() {
         return new IcebergPurgeSettings(true, Duration.ofSeconds(5), 500, 500, Duration.ofMinutes(10), 5, Policy.ALLOWED);
     }

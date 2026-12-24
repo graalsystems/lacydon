@@ -96,11 +96,11 @@ public class JobManagerTests {
     @BeforeEach
     public void before() {
         Mockito.reset(this.jobRepositoryAdapter, this.jobSchedulerAdapter);
-        // R2.3 : chaque création, PATCH ou suppression de job écrit (ou retire) son échéance.
+        // R2.3: every creation, PATCH or deletion of a job writes (or removes) its due date.
         Mockito.lenient().when(this.jobScheduleRepositoryAdapter.save(Mockito.any())).thenReturn(Mono.empty());
         Mockito.lenient().when(this.jobScheduleRepositoryAdapter.delete(Mockito.any(), Mockito.any())).thenReturn(Mono.empty());
         this.jobManager = new JobManager(new DefaultInstantFactory(), this.jobRepositoryAdapter, this.projectRepositoryAdapter, this.jobSchedulerAdapter, null, null, Collections.emptyList(), Collections.emptyList(), this.searchOperationAdapter, this.quotaManagerInputPort, this.rbacService, this.firewallRegistryAdapter, this.instanceTypeManagerInputPort, null, this.costRepositoryAdapter, this.paymentMethodRepositoryAdapter, this.codeVerifierAdapter, this.timelineRepositoryAdapter, this.projectManagerInputPort, this.sharedPublicUrlsUtils, this.jobScheduleRepositoryAdapter, this.runRetentionManagerInputPort);
-        // DP-1 (2026-11-12) : registres admis et projet public n'ont plus de défaut ; ceux de l'exploitant, posés ici.
+        // DP-1 (2026-11-12): admitted registries and public project no longer have a default; the operator's, set here.
         this.jobManager.setAllowedRegistries("registry.example.com/");
         this.jobManager.setPublicImagePrefix("registry.example.com/graal-runtime/");
         this.tenant = new Tenant();
@@ -140,7 +140,7 @@ public class JobManagerTests {
         metadata.any().putAll(res);
         job.setMetadata(metadata);
         Mockito.when(this.jobRepositoryAdapter.findJobByJobId(this.tenant, jobId)).thenReturn(Mono.just(job));
-        // La lecture passe par le RBAC (/project/read ou /job/read) : ici, il laisse passer.
+        // Reading goes through RBAC (/project/read or /job/read): here, it lets through.
         Mockito.when(this.rbacService.doIfAnyPermissions(Mockito.eq(this.tenant), Mockito.anyList(), Mockito.<Mono<Job>>any()))
                 .thenAnswer(i -> i.getArgument(2));
 
@@ -169,10 +169,10 @@ public class JobManagerTests {
         Flux<JobRun> flux = this.jobManager.findRunsByJobId(this.tenant, jobId);
 
         // Then
-        // S6 : ce test ATTENDAIT une liste vide, et figeait donc le defaut — un job inconnu
-        // repondait `200 []`, indistinguable d'un job connu sans run. Mesure du chantier 15
-        // (docs/handoff/J3-15.md §2) : un agent qui sonde un run ne peut rien en conclure. La
-        // route rend desormais JOB_NOT_FOUND, et c'est ce que ce test exige.
+        // S6: this test EXPECTED an empty list, and so pinned the defect — an unknown job
+        // answered `200 []`, indistinguishable from a known job without runs. Measured in workstream 15
+        // (docs/handoff/J3-15.md §2): an agent that polls a run can conclude nothing from it. The
+        // route now returns JOB_NOT_FOUND, and that is what this test requires.
         StepVerifier
                 .create(flux)
                 .expectErrorSatisfies(e -> org.assertj.core.api.Assertions.assertThat(e)
@@ -233,15 +233,15 @@ public class JobManagerTests {
     public void createJob() {
         // Given
         Job job = new Job();
-        // Spark tourne en mode local (D1) : le type d'instance du pod est obligatoire.
+        // Spark runs in local mode (D1): the pod's instance type is mandatory.
         SparkOptions options = new SparkOptions();
         options.setInstanceType("Standard_General_G4_v1");
         job.setOptions(options);
         Mockito.when(this.jobRepositoryAdapter.createJob(this.tenant, project, job)).thenReturn(Mono.just(job));
         Mockito.when(this.jobSchedulerAdapter.prepareJob(this.tenant, job)).thenReturn(Mono.just(job));
         Mockito.when(this.jobRepositoryAdapter.updateJob(this.tenant, job)).thenReturn(Mono.just(job));
-        // Le chemin de création actuel : types d'instance, quota, index de recherche, planification,
-        // activité de l'utilisateur, puis l'affectation job-owner à son créateur.
+        // The current creation path: instance types, quota, search index, scheduling,
+        // user activity, then the job-owner assignment to its creator.
         InstanceType g4 = new InstanceType();
         g4.setId("Standard_General_G4_v1");
         Mockito.when(this.instanceTypeManagerInputPort.findInstanceTypes(this.tenant)).thenReturn(Flux.just(g4));
@@ -270,14 +270,17 @@ public class JobManagerTests {
         Mockito.verify(this.jobRepositoryAdapter).updateJob(this.tenant, job);
     }
 
-    /** Lot L1 : une création qui cite une connexion lit les connexions DU PROJET de la route (pas un projet nul). */
+    /**
+     * Lot L1: a creation that cites a connection reads the connections OF THE PROJECT of the route (not a null
+     * project).
+     */
     @Test
     public void createJobChecksTheConnectionsOfItsProject() {
         Job job = new Job();
         graal.systems.system.DockerOptions options = new graal.systems.system.DockerOptions();
         options.setInstanceType("Standard_General_G4_v1");
         options.setImage("registry.example.com/graal-runtime/toolbox:1");
-        options.setConnections(java.util.List.of("inconnue"));
+        options.setConnections(java.util.List.of("unknown"));
         job.setOptions(options);
         graal.systems.system.port.DataConnectionManagerInputPort connections = Mockito.mock(graal.systems.system.port.DataConnectionManagerInputPort.class);
         Mockito.when(connections.internalFindConnections(this.tenant, project.getId())).thenReturn(Flux.empty());
@@ -291,15 +294,15 @@ public class JobManagerTests {
     }
 
     /**
-     * Des secrets sans identité : 400 MISSING_PARAMETER identity_id, à la création comme au PATCH, avant toute
-     * écriture. Avant (dev, 2026-10-28) : le job était créé, et ses runs finissaient complete avec des variables vides.
+     * Secrets without an identity: 400 MISSING_PARAMETER identity_id, on creation as on PATCH, before any
+     * write. Before (dev, 2026-10-28): the job was created, and its runs ended complete with empty variables.
      */
     @Test
-    public void desSecretsSansIdentiteSontRefuses() {
+    public void secretsWithoutIdentityAreRefused() {
         Job job = new Job();
         graal.systems.system.BashOptions options = new graal.systems.system.BashOptions();
         options.setInstanceType("Standard_General_G4_v1");
-        options.setLines(java.util.List.of("echo $PREUVE"));
+        options.setLines(java.util.List.of("echo $PROOF"));
         job.setOptions(options);
         job.setSecrets(java.util.List.of("secret-1"));
 
@@ -322,15 +325,15 @@ public class JobManagerTests {
         org.assertj.core.api.Assertions.assertThatNoException().isThrownBy(() -> JobManager.checkSecretsNeedIdentity(job).block());
     }
 
-    /** ADR 0083 L0 : un label homonyme d'un label de la plateforme est refusé en 400, avant toute écriture. */
+    /** ADR 0083 L0: a label with the same name as a platform label is refused with a 400, before any write. */
     @Test
-    public void unLabelReserveEstRefuseAvantLEcriture() {
+    public void aReservedLabelIsRefusedBeforeTheWrite() {
         Job job = new Job();
         SparkOptions options = new SparkOptions();
         options.setInstanceType("Standard_General_G4_v1");
         job.setOptions(options);
         Metadata metadata = new Metadata();
-        metadata.any().put("labels", Map.of("tenant_id", "autre-locataire"));
+        metadata.any().put("labels", Map.of("tenant_id", "other-tenant"));
         job.setMetadata(metadata);
 
         User user = new User();
@@ -345,8 +348,8 @@ public class JobManagerTests {
     }
 
     @Test
-    public void tuerUnRunEnCoursLeMarqueKilledApresLeMenage() {
-        // Mesuré sur dev le 2026-10-02 : après PATCH killed, ménage fait, le run restait « running ».
+    public void killingARunningRunMarksItKilledAfterCleanup() {
+        // Measured on dev on 2026-10-02: after PATCH killed, cleanup done, the run stayed "running".
         Job job = new Job();
         job.setId("j1");
         JobRun old = new JobRun();
@@ -366,13 +369,13 @@ public class JobManagerTests {
         org.assertj.core.api.Assertions.assertThat(saved.getStatus()).isEqualTo("killed");
         Mockito.verify(this.jobSchedulerAdapter).cleanForRun(this.tenant, job, patched);
         Mockito.verify(this.jobRepositoryAdapter).updateExistingRun(Mockito.eq(this.tenant), Mockito.eq(job), Mockito.any());
-        // 2026-10-26 : le run tué est marqué fini (finished_at) par l'écriture conditionnelle des fins.
+        // 2026-10-26: the killed run is marked finished (finished_at) by the conditional write of ends.
         Mockito.verify(this.jobRepositoryAdapter).transitionRun(Mockito.eq(this.tenant), Mockito.eq(job), Mockito.any(), Mockito.eq(true));
-        org.assertj.core.api.Assertions.assertThat(JobManager.statusAfterKill("complete")).as("un run fini le reste").isEqualTo("complete");
+        org.assertj.core.api.Assertions.assertThat(JobManager.statusAfterKill("complete")).as("a finished run stays so").isEqualTo("complete");
         org.assertj.core.api.Assertions.assertThat(JobManager.statusAfterKill("pending")).isEqualTo("killed");
     }
 
-    /** Un run tué, comme le handler le relit (started_at compris) puis le PATCH {@code status: killed}. */
+    /** A killed run, as the handler reads it back (started_at included) then the PATCH {@code status: killed}. */
     private JobRun[] killedRun(java.time.Instant startedAt) {
         JobRun old = new JobRun();
         old.setId("r1");
@@ -401,8 +404,8 @@ public class JobManagerTests {
     }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("2026-10-26 : un run annulé est facturé de son démarrage à son annulation (avant : jamais facturé)")
-    public void unRunAnnuleEstFactureDuDemarrageALAnnulation() {
+    @org.junit.jupiter.api.DisplayName("2026-10-26: a canceled run is billed from its start to its cancellation (before: never billed)")
+    public void aCancelledRunIsBilledFromStartToCancellation() {
         UsageRepositoryAdapter usages = Mockito.mock(UsageRepositoryAdapter.class);
         this.jobManager.setUsageRepositoryAdapter(usages);
         Mockito.when(usages.createUsages(Mockito.eq(this.tenant), Mockito.anyList())).thenReturn(Mono.just(List.of()));
@@ -417,7 +420,7 @@ public class JobManagerTests {
         Mockito.verify(usages).createUsages(Mockito.eq(this.tenant), billed.capture());
         org.assertj.core.api.Assertions.assertThat(billed.getValue()).hasSize(1);
         graal.systems.core.Usage usage = billed.getValue().get(0);
-        // 30 min de marche (+ les millisecondes du test, arrondies à la minute supérieure), pas 60 depuis la création.
+        // 30 min of runtime (+ the test's milliseconds, rounded up to the next minute), not 60 since creation.
         org.assertj.core.api.Assertions.assertThat(usage.getQuantity()).isBetween(30L, 31L);
         org.assertj.core.api.Assertions.assertThat(usage.getProductReference()).isEqualTo("small");
         org.assertj.core.api.Assertions.assertThat(usage.getCreated()).isEqualTo(saved.getUpdated());
@@ -428,8 +431,8 @@ public class JobManagerTests {
     }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("annulé avant d'avoir démarré : 0 minute ; arrêt perdu (déjà fini ailleurs) : rien en double")
-    public void unRunAnnuleSansDemarrageOuDejaFiniNEstPasFacture() {
+    @org.junit.jupiter.api.DisplayName("canceled before having started: 0 minutes; lost stop (already finished elsewhere): nothing twice")
+    public void aCancelledRunNeverStartedOrAlreadyFinishedIsNotBilled() {
         UsageRepositoryAdapter usages = Mockito.mock(UsageRepositoryAdapter.class);
         this.jobManager.setUsageRepositoryAdapter(usages);
         Job job = killedJob();
@@ -448,8 +451,8 @@ public class JobManagerTests {
     }
 
     @Test
-    public void tuerUnRunArchiveSonJournalAvantLeMenage() {
-        // Le ménage supprime les pods : sans archive préalable, le journal d'un run annulé était perdu.
+    public void killingARunArchivesItsLogBeforeCleanup() {
+        // Cleanup deletes the pods: without a prior archive, the log of a cancelled run was lost.
         Job job = new Job();
         job.setId("j1");
         JobRun old = new JobRun();
@@ -473,12 +476,12 @@ public class JobManagerTests {
         order.verify(archiver).archive(this.tenant, job, old);
         order.verify(this.jobSchedulerAdapter).cleanForRun(this.tenant, job, patched);
         Mockito.verify(this.jobRepositoryAdapter).updateExistingRun(Mockito.eq(this.tenant), Mockito.eq(job), Mockito.any());
-        // 2026-10-26 : le run tué est marqué fini (finished_at) par l'écriture conditionnelle des fins.
+        // 2026-10-26: the killed run is marked finished (finished_at) by the conditional write of ends.
         Mockito.verify(this.jobRepositoryAdapter).transitionRun(Mockito.eq(this.tenant), Mockito.eq(job), Mockito.any(), Mockito.eq(true));
     }
 
     @Test
-    public void tuerUnRunNAttendPasUneArchiveBloquee() {
+    public void killingARunDoesNotWaitForABlockedArchive() {
         Job job = new Job();
         job.setId("j1");
         JobRun old = new JobRun();
@@ -502,21 +505,21 @@ public class JobManagerTests {
                 .verifyComplete();
         Mockito.verify(this.jobSchedulerAdapter).cleanForRun(this.tenant, job, patched);
         Mockito.verify(this.jobRepositoryAdapter).updateExistingRun(Mockito.eq(this.tenant), Mockito.eq(job), Mockito.any());
-        // 2026-10-26 : le run tué est marqué fini (finished_at) par l'écriture conditionnelle des fins.
+        // 2026-10-26: the killed run is marked finished (finished_at) by the conditional write of ends.
         Mockito.verify(this.jobRepositoryAdapter).transitionRun(Mockito.eq(this.tenant), Mockito.eq(job), Mockito.any(), Mockito.eq(true));
     }
 
     @Test
-    public void lesMetriquesComptentUnLancementRefuseEtUnArret() {
+    public void metricsCountARefusedLaunchAndAStop() {
         io.micrometer.core.instrument.simple.SimpleMeterRegistry registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
         this.jobManager.setMeterRegistry(registry);
 
-        // Lancement sans infrastructure ni device : 400 MISSING_PARAMETER, avant toute lecture du job.
+        // Launch without infrastructure or device: 400 MISSING_PARAMETER, before any read of the job.
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> this.jobManager.createRunForJob(this.tenant, "j1", new JobRun()).block());
         org.assertj.core.api.Assertions.assertThat(registry.get("graal.runs.launched").tag("type", "unknown").tag("outcome", "rejected")
                 .counter().count()).isEqualTo(1);
 
-        // Arrêt d'un run en cours : une fin « killed », avec sa durée ; un run déjà fini n'est pas recompté.
+        // Stopping a running run: a "killed" end, with its duration; an already finished run is not counted again.
         Job job = new Job();
         job.setId("j1");
         job.setOptions(new graal.systems.system.PythonOptions());
@@ -548,12 +551,12 @@ public class JobManagerTests {
                 .totalTime(java.util.concurrent.TimeUnit.SECONDS)).isGreaterThanOrEqualTo(120);
         Mockito.verify(this.jobSchedulerAdapter, Mockito.times(2)).cleanForRun(Mockito.eq(this.tenant), Mockito.eq(job), Mockito.any());
         Mockito.verify(this.jobRepositoryAdapter, Mockito.times(2)).updateExistingRun(Mockito.eq(this.tenant), Mockito.eq(job), Mockito.any());
-        // Le run déjà fini (complete) n'est ni recompté ni refini : une seule fin conditionnelle.
+        // The already finished run (complete) is neither counted again nor finished again: a single conditional end.
         Mockito.verify(this.jobRepositoryAdapter).transitionRun(Mockito.eq(this.tenant), Mockito.eq(job), Mockito.any(), Mockito.eq(true));
     }
 
     @Test
-    public void unLancementEstUnSpanAvecSesAttributsSepares() {
+    public void aLaunchIsASpanWithItsSeparateAttributes() {
         io.micrometer.observation.tck.TestObservationRegistry registry = io.micrometer.observation.tck.TestObservationRegistry.create();
         this.jobManager.setObservationRegistry(registry);
         this.tenant.setId("acme");
@@ -585,8 +588,8 @@ public class JobManagerTests {
     }
 
     @Test
-    public void poserUneIdentiteExigeIdentityUse() {
-        // Revue de sécurité du 2026-10-02 : /job/edit suffisait pour poser l'identité d'une autre application.
+    public void settingAnIdentityRequiresIdentityUse() {
+        // Security review of 2026-10-02: /job/edit was enough to set another application's identity.
         graal.systems.core.InternalAuthentication claire = caller(graal.systems.core.AuthenticationType.USER, "console");
         Mockito.when(this.rbacService.hasPermission(this.tenant, graal.systems.security.rbac.Scope.of("identity", "id-agent", "/identity/use")))
                 .thenReturn(Mono.just(false));
@@ -597,18 +600,18 @@ public class JobManagerTests {
                 .isInstanceOf(graal.systems.core.InternalException.class)
                 .hasMessageContaining("IDENTITY_NOT_USABLE");
         org.assertj.core.api.Assertions.assertThatNoException().isThrownBy(() -> use("id-job", claire));
-        // Une application peut se poser elle-même ; jamais une autre sans le droit.
+        // An application may set itself; never another one without the permission.
         org.assertj.core.api.Assertions.assertThatNoException().isThrownBy(() -> use("id-agent", caller(graal.systems.core.AuthenticationType.CLIENT, "id-agent")));
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> use("id-agent", caller(graal.systems.core.AuthenticationType.CLIENT, "autre-app")))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> use("id-agent", caller(graal.systems.core.AuthenticationType.CLIENT, "other-app")))
                 .hasMessageContaining("IDENTITY_NOT_USABLE");
         org.assertj.core.api.Assertions.assertThatNoException().isThrownBy(() -> use(null, claire));
     }
 
     @Test
-    public void unRunGardeLIdentiteFigeeASonLancement() {
+    public void aRunKeepsTheIdentityFrozenAtLaunch() {
         Job job = new Job();
         job.setId("j");
-        job.setIdentityId("nouvelle");
+        job.setIdentityId("new");
         JobRun run = new JobRun();
         run.setId("r");
         run.setMetadata(new Metadata());
@@ -628,27 +631,27 @@ public class JobManagerTests {
         return job;
     }
 
-    /** ADR 0083 L1 : l'allowlist de registres PAR LOCATAIRE. */
+    /** ADR 0083 L1: the PER-TENANT registry allowlist. */
     @Test
-    public void checkDockerImageRefuseUnRegistreHorsAllowlistDuLocataire() {
+    public void checkDockerImageRefusesARegistryOutsideTheTenantAllowlist() {
         Metadata metadata = new Metadata();
         metadata.set(TenantImages.KEY_ALLOWED, "registry.example.com/client360/");
         this.tenant.setMetadata(metadata);
 
-        // Passe l'allowlist globale (Harbor) mais pas celle du locataire : 400.
-        StepVerifier.create(this.jobManager.checkDockerImage(this.tenant, jobWithImage("registry.example.com/autre-client/dlt:1")))
+        // Passes the global allowlist (Harbor) but not the tenant's: 400.
+        StepVerifier.create(this.jobManager.checkDockerImage(this.tenant, jobWithImage("registry.example.com/other-client/dlt:1")))
                 .verifyErrorSatisfies(e -> assertThat(e).isInstanceOfSatisfying(InternalException.class,
                         i -> {
                             assertThat(i.getError().getCode()).isEqualTo("IMAGE_NOT_ALLOWED_FOR_TENANT");
                             assertThat(graal.systems.rest.RefusalStatus.of(i, null)).isEqualTo(org.springframework.http.HttpStatus.BAD_REQUEST);
                         }));
-        // Son propre projet : accepté.
+        // Its own project: accepted.
         StepVerifier.create(this.jobManager.checkDockerImage(this.tenant, jobWithImage("registry.example.com/client360/dlt:1")))
                 .verifyComplete();
     }
 
     @Test
-    public void checkDockerImageAccepteLImageDuProjetPublicGraalRuntime() {
+    public void checkDockerImageAcceptsTheImageOfThePublicGraalRuntimeProject() {
         Metadata metadata = new Metadata();
         metadata.set(TenantImages.KEY_ALLOWED, "registry.example.com/client360/");
         this.tenant.setMetadata(metadata);

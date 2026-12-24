@@ -24,108 +24,108 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 
 /**
- * Frontière unique entre les deux Jackson du backend.
+ * The single boundary between the backend's two Jacksons.
  *
- * <p>Le contrat REST expose du JSON Patch (RFC 6902), implémenté par
- * {@code com.github.java-json-tools:json-patch}. Cette bibliothèque est figée depuis 2020 et
- * n'existe que pour Jackson&nbsp;2 : {@link JsonPatch#fromJson} et {@link JsonPatch#apply}
- * prennent et rendent des {@code com.fasterxml.jackson.databind.JsonNode}. Tout le reste du
- * backend est passé à Jackson&nbsp;3 ({@code tools.jackson.*}), et Spring Boot&nbsp;4 publie
- * volontairement les deux BOM ({@code jackson-2-bom} et {@code jackson-bom}) pour permettre cette
+ * <p>The REST contract exposes JSON Patch (RFC 6902), implemented by
+ * {@code com.github.java-json-tools:json-patch}. This library has been frozen since 2020 and
+ * only exists for Jackson&nbsp;2: {@link JsonPatch#fromJson} and {@link JsonPatch#apply}
+ * take and return {@code com.fasterxml.jackson.databind.JsonNode}. All the rest of the
+ * backend has moved to Jackson&nbsp;3 ({@code tools.jackson.*}), and Spring Boot&nbsp;4 deliberately
+ * publishes both BOMs ({@code jackson-2-bom} and {@code jackson-bom}) to allow this
  * cohabitation.</p>
  *
- * <p>Cette classe est le SEUL endroit du backend où un type Jackson&nbsp;2 est nommé. Les handlers
- * REST ne manipulent que du Jackson&nbsp;3 ({@code tools.jackson.databind.JsonNode}, le
- * {@code ObjectMapper} applicatif) et la valeur opaque {@link JsonPatch}.</p>
+ * <p>This class is the ONLY place in the backend where a Jackson&nbsp;2 type is named. The REST
+ * handlers only handle Jackson&nbsp;3 ({@code tools.jackson.databind.JsonNode}, the
+ * application {@code ObjectMapper}) and the opaque value {@link JsonPatch}.</p>
  *
- * <h2>Comment se fait la traversée</h2>
- * <p>Les deux bibliothèques ne partagent aucun type : {@code tools.jackson.databind.JsonNode} et
- * {@code com.fasterxml.jackson.databind.JsonNode} n'ont ni ancêtre ni interface communs. Le seul
- * pont possible est donc le <strong>texte JSON</strong> : on sérialise l'arbre d'un côté, on le
- * relit de l'autre.</p>
+ * <h2>How the crossing is done</h2>
+ * <p>The two libraries share no type: {@code tools.jackson.databind.JsonNode} and
+ * {@code com.fasterxml.jackson.databind.JsonNode} have neither a common ancestor nor interface. The only
+ * possible bridge is therefore <strong>JSON text</strong>: we serialize the tree on one side, and
+ * re-read it on the other.</p>
  *
- * <h2>Fidélité du pont : ce qui a été mesuré</h2>
+ * <h2>Fidelity of the bridge: what was measured</h2>
  * <ul>
- *   <li><strong>Décimaux</strong> : les deux réglages du mapper de pont sont indispensables.
- *       Sans {@link DeserializationFeature#USE_BIG_DECIMAL_FOR_FLOATS}, {@code 10.00} est relu en
- *       {@code double} et ressort {@code 10.0} (échelle perdue). Avec, mais sans désactiver
- *       {@link JsonNodeFeature#STRIP_TRAILING_BIGDECIMAL_ZEROES}, la fabrique de nœuds de Jackson 2
- *       applique {@code stripTrailingZeros()} et {@code 10.00} ressort {@code 1E+1}. Avec les deux,
- *       {@code 10.00} reste {@code 10.00}, identique à ce que produit Jackson 3 seul. Cela compte
- *       pour les montants de {@code billing} (Invoice, Price, PaymentMethod).
- *       À noter : le code d'origine, entièrement Jackson 2, produisait {@code 1E+1} — ce pont est
- *       donc plus fidèle que lui, et aligné sur Jackson 3.
- *       Ces deux réglages ne suffisent cependant que pour les valeurs de l'entité cible : celles
- *       portées par le document de patch sont désérialisées à part, d'où le choix fait dans
+ *   <li><strong>Decimals</strong>: the two settings of the bridge mapper are indispensable.
+ *       Without {@link DeserializationFeature#USE_BIG_DECIMAL_FOR_FLOATS}, {@code 10.00} is re-read as a
+ *       {@code double} and comes out {@code 10.0} (scale lost). With it, but without disabling
+ *       {@link JsonNodeFeature#STRIP_TRAILING_BIGDECIMAL_ZEROES}, the Jackson 2 node factory
+ *       applies {@code stripTrailingZeros()} and {@code 10.00} comes out {@code 1E+1}. With both,
+ *       {@code 10.00} stays {@code 10.00}, identical to what Jackson 3 alone produces. This matters
+ *       for the amounts of {@code billing} (Invoice, Price, PaymentMethod).
+ *       Note: the original code, entirely Jackson 2, produced {@code 1E+1} — this bridge is
+ *       therefore more faithful than it, and aligned with Jackson 3.
+ *       These two settings only suffice, however, for the values of the target entity: those
+ *       carried by the patch document are deserialized separately, hence the choice made in
  *       {@link #toJsonPatch}.</li>
- *   <li><strong>Entiers</strong> : un champ {@code long} de petite valeur revient en
- *       {@code IntNode} (relecture depuis le texte), là où {@code convertValue} produisait un
- *       {@code LongNode}. Sans effet sur {@code add} / {@code remove} / {@code replace} / {@code move}
- *       / {@code copy}. En revanche l'opération {@code test} compare les entiers par
- *       {@code JsonNode.equals()} (via {@code JsonNumEquals}), et {@code IntNode(5)} n'est pas égal à
- *       {@code LongNode(5)} : un {@code test} sur un champ {@code long} de petite valeur échouait
- *       avant et réussit maintenant. C'est le comportement attendu par la RFC 6902, mais c'est un
- *       changement.</li>
- *   <li><strong>Non-nombres</strong> : {@code NaN} et les infinis sont écrits entre guillemets par
- *       défaut et reviennent donc en chaînes, là où {@code convertValue} conservait un
- *       {@code DoubleNode}. Aucune entité du domaine n'en produit aujourd'hui.</li>
- *   <li><strong>Ordre des clés, échappements, caractères non ASCII</strong> : préservés — les deux
- *       bibliothèques stockent les objets dans un {@code LinkedHashMap} et l'échappement est
- *       symétrique.</li>
- *   <li><strong>Coût</strong> : deux sérialisations texte supplémentaires par requête {@code PATCH},
- *       proportionnelles à la taille de l'entité.</li>
+ *   <li><strong>Integers</strong>: a {@code long} field with a small value comes back as an
+ *       {@code IntNode} (re-read from text), where {@code convertValue} produced a
+ *       {@code LongNode}. No effect on {@code add} / {@code remove} / {@code replace} / {@code move}
+ *       / {@code copy}. However the {@code test} operation compares integers with
+ *       {@code JsonNode.equals()} (via {@code JsonNumEquals}), and {@code IntNode(5)} is not equal to
+ *       {@code LongNode(5)}: a {@code test} on a {@code long} field with a small value failed
+ *       before and succeeds now. This is the behavior expected by RFC 6902, but it is a
+ *       change.</li>
+ *   <li><strong>Non-numbers</strong>: {@code NaN} and infinities are written in quotes by
+ *       default and therefore come back as strings, where {@code convertValue} kept a
+ *       {@code DoubleNode}. No domain entity produces any today.</li>
+ *   <li><strong>Key order, escapes, non-ASCII characters</strong>: preserved — both
+ *       libraries store objects in a {@code LinkedHashMap} and the escaping is
+ *       symmetrical.</li>
+ *   <li><strong>Cost</strong>: two extra text serializations per {@code PATCH} request,
+ *       proportional to the size of the entity.</li>
  * </ul>
  */
 @Slf4j
 public abstract class JsonUtils {
 
     /**
-     * Mapper Jackson 2 réservé au pont : il ne sert qu'à lire et écrire des arbres, jamais à
-     * (dé)sérialiser une entité du domaine. Il n'a donc besoin d'aucune configuration applicative.
+     * Jackson 2 mapper reserved to the bridge: it only serves to read and write trees, never to
+     * (de)serialize a domain entity. It therefore needs no application configuration.
      */
-    private static final com.fasterxml.jackson.databind.ObjectMapper PONT_JACKSON_2 =
+    private static final com.fasterxml.jackson.databind.ObjectMapper JACKSON_2_BRIDGE =
             com.fasterxml.jackson.databind.json.JsonMapper.builder()
-                    // Sans ceci, 10.00 est relu en double puis réécrit 10.0 : les montants de
-                    // billing perdraient leur échelle.
+                    // Without this, 10.00 is re-read as a double then rewritten 10.0: the billing
+                    // amounts would lose their scale.
                     .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
-                    // Sans ceci, la fabrique de nœuds de Jackson 2 applique stripTrailingZeros()
-                    // et 10.00 devient 1E+1. Jackson 3 n'a plus ce comportement : il faut le
-                    // désactiver explicitement côté Jackson 2 pour que l'aller-retour soit neutre.
+                    // Without this, the Jackson 2 node factory applies stripTrailingZeros()
+                    // and 10.00 becomes 1E+1. Jackson 3 no longer has this behavior: it must be
+                    // disabled explicitly on the Jackson 2 side so that the round trip is neutral.
                     .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
                     .build();
 
     /**
-     * Mapper Jackson 3 réservé au pont : il ne sert qu'à écrire en texte l'arbre du corps de
-     * requête déjà décodé par le codec de WebFlux.
+     * Jackson 3 mapper reserved to the bridge: it only serves to write as text the tree of the request
+     * body already decoded by the WebFlux codec.
      */
-    private static final ObjectMapper PONT_JACKSON_3 = JsonMapper.builder().build();
+    private static final ObjectMapper JACKSON_3_BRIDGE = JsonMapper.builder().build();
 
     /**
-     * Convertit le corps d'une requête {@code PATCH} (arbre Jackson 3) en {@link JsonPatch}.
+     * Converts the body of a {@code PATCH} request (Jackson 3 tree) into a {@link JsonPatch}.
      *
-     * <p>On désérialise le document avec {@link #PONT_JACKSON_2} plutôt que par
-     * {@code JsonPatch.fromJson(...)}. Ce n'est pas un détail : {@code fromJson} délègue à un
-     * {@code ObjectReader} statique de {@code jackson-coreutils}, construit sur
-     * {@code JsonNodeFactory.instance} — donc avec {@code stripTrailingZeros()} actif. Une valeur
-     * {@code 19.90} portée par le patch lui-même serait ramenée à {@code 19.9} <em>avant</em>
-     * d'atteindre l'entité, et nos deux réglages de {@link #PONT_JACKSON_2} n'y pourraient rien :
-     * ils ne gouvernent que l'arbre de l'entité cible. En passant par notre propre mapper, les
-     * valeurs injectées par le patch sont protégées comme celles de l'entité.</p>
+     * <p>The document is deserialized with {@link #JACKSON_2_BRIDGE} rather than with
+     * {@code JsonPatch.fromJson(...)}. This is not a detail: {@code fromJson} delegates to a
+     * static {@code ObjectReader} of {@code jackson-coreutils}, built on
+     * {@code JsonNodeFactory.instance} — hence with {@code stripTrailingZeros()} active. A value
+     * {@code 19.90} carried by the patch itself would be reduced to {@code 19.9} <em>before</em>
+     * reaching the entity, and our two settings of {@link #JACKSON_2_BRIDGE} could do nothing about it:
+     * they only govern the tree of the target entity. By going through our own mapper, the
+     * values injected by the patch are protected like those of the entity.</p>
      *
-     * <p>{@code JsonPatch} est désérialisable directement : son constructeur porte
-     * {@code @JsonCreator} et {@code JsonPatchOperation} déclare ses six sous-types via
-     * {@code @JsonTypeInfo(property = "op")}. Les six opérations ont été vérifiées.</p>
+     * <p>{@code JsonPatch} is directly deserializable: its constructor carries
+     * {@code @JsonCreator} and {@code JsonPatchOperation} declares its six subtypes via
+     * {@code @JsonTypeInfo(property = "op")}. The six operations have been checked.</p>
      *
-     * @param patchDocument le document JSON Patch tel que décodé par WebFlux
-     * @return le patch RFC 6902 prêt à être appliqué par {@link #applyPatch}
+     * @param patchDocument the JSON Patch document as decoded by WebFlux
+     * @return the RFC 6902 patch ready to be applied by {@link #applyPatch}
      */
     /**
-     * Un champ en ÉCRITURE SEULE (une valeur de secret) n'est pas dans le document que sérialise
-     * {@link #applyPatch} : un {@code replace} y échoue (« no such path »), et la valeur ne pouvait donc
-     * jamais être remplacée par un PATCH (2026-10-05, rotation d'un secret depuis la console). Sépare du
-     * patch les opérations {@code add} / {@code replace} sur {@code /<field>} : {@code value} porte la
-     * dernière valeur demandée (vide si aucune), {@code others} le reste du patch, et {@code removed} dit si
-     * le patch tente de retirer le champ (à refuser par l'appelant).
+     * A WRITE-ONLY field (a secret value) is not in the document that
+     * {@link #applyPatch} serializes: a {@code replace} fails on it ("no such path"), and the value could therefore
+     * never be replaced by a PATCH (2026-10-05, rotation of a secret from the console). Separates from the
+     * patch the {@code add} / {@code replace} operations on {@code /<field>}: {@code value} carries the
+     * last requested value (empty if none), {@code others} the rest of the patch, and {@code removed} says whether
+     * the patch attempts to remove the field (to be refused by the caller).
      */
     public record WriteOnlyPatch(tools.jackson.databind.JsonNode others, java.util.Optional<String> value, boolean removed) {
     }
@@ -157,73 +157,73 @@ public abstract class JsonUtils {
 
     public static JsonPatch toJsonPatch(JsonNode patchDocument) {
         if (patchDocument == null) {
-            // Même contrat que JsonPatch.fromJson, qui refuse null par un NullPointerException.
-            throw new NullPointerException("le document JSON Patch est absent");
+            // Same contract as JsonPatch.fromJson, which refuses null with a NullPointerException.
+            throw new NullPointerException("the JSON Patch document is missing");
         }
         try {
-            return PONT_JACKSON_2.readValue(PONT_JACKSON_3.writeValueAsString(patchDocument), JsonPatch.class);
+            return JACKSON_2_BRIDGE.readValue(JACKSON_3_BRIDGE.writeValueAsString(patchDocument), JsonPatch.class);
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
     }
 
     /**
-     * Applique un patch RFC 6902 à une entité et rend l'entité patchée.
+     * Applies an RFC 6902 patch to an entity and returns the patched entity.
      *
-     * <p>Remplace, dans chaque handler, le triplet
-     * {@code convertValue} / {@code patch.apply} / {@code treeToValue}. La (dé)sérialisation de
-     * l'entité reste faite par le {@code ObjectMapper} applicatif passé en paramètre, afin de
-     * conserver exactement la configuration du service (stratégie de nommage, inclusion, formats de
-     * date). Seule la traversée arbre&nbsp;↔&nbsp;arbre passe par le mapper de pont.</p>
+     * <p>Replaces, in each handler, the triplet
+     * {@code convertValue} / {@code patch.apply} / {@code treeToValue}. The (de)serialization of
+     * the entity is still done by the application {@code ObjectMapper} passed as a parameter, so as
+     * to keep exactly the service's configuration (naming strategy, inclusion, date
+     * formats). Only the tree&nbsp;↔&nbsp;tree crossing goes through the bridge mapper.</p>
      *
-     * <p>Les exceptions sont celles d'avant : un patch invalide remonte tel quel en
-     * {@link JsonPatchException}, sans enrobage.</p>
+     * <p>The exceptions are the same as before: an invalid patch propagates as is as a
+     * {@link JsonPatchException}, without wrapping.</p>
      *
-     * @param objectMapper le {@code ObjectMapper} Jackson 3 du service
-     * @param patch        le patch à appliquer
-     * @param cible        l'entité à patcher
-     * @param type         la classe de l'entité, pour la relecture
-     * @return l'entité patchée
+     * @param objectMapper the service's Jackson 3 {@code ObjectMapper}
+     * @param patch        the patch to apply
+     * @param target        the entity to patch
+     * @param type         the class of the entity, for re-reading
+     * @return the patched entity
      */
     @SneakyThrows
-    public static <T> T applyPatch(ObjectMapper objectMapper, JsonPatch patch, T cible, Class<T> type) {
-        // Entité -> texte, avec le mapper applicatif (Jackson 3).
-        com.fasterxml.jackson.databind.JsonNode avant = PONT_JACKSON_2.readTree(objectMapper.writeValueAsString(cible));
-        com.fasterxml.jackson.databind.JsonNode apres;
+    public static <T> T applyPatch(ObjectMapper objectMapper, JsonPatch patch, T targetRef, Class<T> type) {
+        // Entity -> text, with the application mapper (Jackson 3).
+        com.fasterxml.jackson.databind.JsonNode beforeValue = JACKSON_2_BRIDGE.readTree(objectMapper.writeValueAsString(targetRef));
+        com.fasterxml.jackson.databind.JsonNode after;
         try {
             com.fasterxml.jackson.databind.JsonNode visible =
-                    PONT_JACKSON_2.readTree(objectMapper.writerWithView(graal.systems.core.Views.Public.class).writeValueAsString(cible));
-            refuseHiddenReads(patch, avant, visible);
+                    JACKSON_2_BRIDGE.readTree(objectMapper.writerWithView(graal.systems.core.Views.Public.class).writeValueAsString(targetRef));
+            refuseHiddenReads(patch, beforeValue, visible);
             HiddenValues hidden = new HiddenValues();
-            apres = hidden.restore(patch.apply(hidden.mask(avant, visible, "")), "");
+            after = hidden.restore(patch.apply(hidden.mask(beforeValue, visible, "")), "");
         } catch (JsonPatchException e) {
-            // Remplace la trace du fork de ReplaceOperation, supprimé : on nomme l'entité et la
-            // cause, sans recopier le document ni la valeur du patch (Secret, Identity,
-            // PaymentMethod passent par ici).
-            log.debug("Échec d'application du JSON Patch sur {} : {}", type.getSimpleName(), e.getMessage());
+            // Replaces the trace of the removed ReplaceOperation fork: we name the entity and the
+            // cause, without copying the document or the value of the patch (Secret, Identity,
+            // PaymentMethod go through here).
+            log.debug("Failed to apply the JSON Patch on {}: {}", type.getSimpleName(), e.getMessage());
             throw e;
         }
-        apres = keepDesignation(avant, apres);
-        // Texte -> entité, avec le mapper applicatif (Jackson 3).
-        return objectMapper.readValue(PONT_JACKSON_2.writeValueAsString(apres), type);
+        after = keepDesignation(beforeValue, after);
+        // Text -> entity, with the application mapper (Jackson 3).
+        return objectMapper.readValue(JACKSON_2_BRIDGE.writeValueAsString(after), type);
     }
 
     /**
-     * Un patch ne LIT que ce que la vue publique montre (audit du 2026-10-25, suite de l'ADR 0088). Le document
-     * patché est l'entité ENTIÈRE, champs {@code @JsonView(Views.Internal.class)} compris : {@code copy} du
-     * {@code secret} d'une identité ou de la cible d'un appareil vers {@code /description} le rendait dans la
-     * réponse, {@code test} en faisait un oracle, {@code move} le déplaçait. Toute opération dont la source
-     * ({@code from} d'un {@code copy} / {@code move}, {@code path} d'un {@code test}) n'est pas identique dans
-     * la vue publique est refusée (400 {@code INVALID_PATCH}) — la racine et les ancêtres d'un champ caché
-     * compris. Les écritures ({@code add}, {@code replace}, {@code remove}) ne lisent rien : inchangées.
+     * A patch only READS what the public view shows (audit of 2026-10-25, follow-up to ADR 0088). The patched
+     * document is the WHOLE entity, {@code @JsonView(Views.Internal.class)} fields included: a {@code copy} of the
+     * {@code secret} of an identity or of a device target to {@code /description} returned it in the
+     * response, {@code test} made it an oracle, {@code move} moved it. Any operation whose source
+     * ({@code from} of a {@code copy} / {@code move}, {@code path} of a {@code test}) is not identical in
+     * the public view is refused (400 {@code INVALID_PATCH}) — the root and the ancestors of a hidden field
+     * included. Writes ({@code add}, {@code replace}, {@code remove}) read nothing: unchanged.
      *
-     * <p>Ce contrôle donne un refus lisible pour les cas directs ; la garantie vient de {@link HiddenValues},
-     * qui ne dépend pas de la lecture des pointeurs (revue du 2026-10-25 : {@code /items/+1} ou un index décalé
-     * par un {@code add} préalable passaient un contrôle fait une seule fois sur le document de départ).</p>
+     * <p>This check gives a readable refusal for the direct cases; the guarantee comes from {@link HiddenValues},
+     * which does not depend on reading the pointers (review of 2026-10-25: {@code /items/+1} or an index shifted
+     * by a prior {@code add} passed a check done only once on the starting document).</p>
      */
-    static void refuseHiddenReads(JsonPatch patch, com.fasterxml.jackson.databind.JsonNode avant,
+    static void refuseHiddenReads(JsonPatch patch, com.fasterxml.jackson.databind.JsonNode beforeValue,
                                   com.fasterxml.jackson.databind.JsonNode visible) throws JsonPatchException {
-        for (com.fasterxml.jackson.databind.JsonNode operation : PONT_JACKSON_2.<com.fasterxml.jackson.databind.JsonNode>valueToTree(patch)) {
+        for (com.fasterxml.jackson.databind.JsonNode operation : JACKSON_2_BRIDGE.<com.fasterxml.jackson.databind.JsonNode>valueToTree(patch)) {
             String op = operation.path("op").asText("");
             String source = switch (op) {
                 case "copy", "move" -> operation.path("from").asText(null);
@@ -234,7 +234,7 @@ public abstract class JsonUtils {
                 continue;
             }
             com.fasterxml.jackson.core.JsonPointer pointer = com.fasterxml.jackson.core.JsonPointer.compile(source);
-            com.fasterxml.jackson.databind.JsonNode read = avant.at(pointer);
+            com.fasterxml.jackson.databind.JsonNode read = beforeValue.at(pointer);
             if (!read.isMissingNode() && !read.equals(visible.at(pointer))) {
                 throw new JsonPatchException(op + " reads " + (source.isEmpty() ? "/" : source) + ", which is not readable");
             }
@@ -242,11 +242,11 @@ public abstract class JsonUtils {
     }
 
     /**
-     * Le patch s'applique à un document dont chaque valeur que la vue publique ne montre pas est remplacée par une
-     * sentinelle unique (le modèle de {@code KubeconfigPatchGuard}). Après le patch, chaque sentinelle doit être
-     * à SA place et une seule fois : elle y reprend sa valeur. Ailleurs ou en double, une opération l'a lue
-     * ({@code copy}, {@code move}) : refus. Absente, une écriture l'a remplacée : la nouvelle valeur reste. Un
-     * {@code test} ne compare jamais qu'à la sentinelle.
+     * The patch is applied to a document in which each value that the public view does not show is replaced by a
+     * unique sentinel (the model of {@code KubeconfigPatchGuard}). After the patch, each sentinel must be
+     * in ITS place and only once: it takes its value back there. Elsewhere or duplicated, an operation read it
+     * ({@code copy}, {@code move}): refusal. Absent, a write replaced it: the new value stays. A
+     * {@code test} only ever compares against the sentinel.
      */
     static final class HiddenValues {
 
@@ -311,12 +311,12 @@ public abstract class JsonUtils {
     }
 
     /**
-     * Les champs qui DÉSIGNENT la ressource : son id, ses rattachements, sa création. Audit du
-     * 2026-10-02 (lot A) : les managers vérifient le droit sur l'objet LU (l'id de l'URL), puis
-     * écrivent l'objet PATCHÉ — un {@code replace /id} réécrivait une AUTRE ressource (constaté pour
-     * les secrets, les bridges, les groupes ; 24 managers sur 31 ne remettaient pas l'id), et un
-     * {@code replace /project_id} déplaçait un job dans un projet où personne n'avait vérifié le droit.
-     * Ils ne se changent jamais par un PATCH : la valeur d'avant est remise, un champ absent ne s'ajoute pas.
+     * The fields that DESIGNATE the resource: its id, its attachments, its creation. Audit of
+     * 2026-10-02 (lot A): managers check the permission on the object READ (the id of the URL), then
+     * write the PATCHED object — a {@code replace /id} rewrote ANOTHER resource (observed for
+     * secrets, bridges, groups; 24 managers out of 31 did not put the id back), and a
+     * {@code replace /project_id} moved a job into a project where nobody had checked the permission.
+     * They are never changed by a PATCH: the previous value is put back, an absent field is not added.
      */
     static final java.util.Set<String> DESIGNATION = java.util.Set.of(
             "id", "created",
@@ -324,22 +324,22 @@ public abstract class JsonUtils {
             "workflow_id", "workflowId", "experiment_id", "experimentId", "run_id", "runId",
             "layer_id", "layerId", "database_id", "databaseId", "table_id", "tableId",
             "runtime_id", "runtimeId", "model_id", "modelId",
-            // Le lien vers le compte du fournisseur d'identité (le `sub` des jetons, dette 15) :
-            // `PATCH /users/{id}` est permis à l'utilisateur sur lui-même SANS droit, et réécrivait
-            // ce lien — un compte local rattaché au compte Keycloak d'un autre.
+            // The link to the identity provider account (the `sub` of the tokens, debt 15):
+            // `PATCH /users/{id}` is allowed to the user on themselves WITHOUT a permission, and it rewrote
+            // this link — a local account attached to someone else's Keycloak account.
             "remote_user_id", "remoteUserId",
-            // Le client Keycloak d'une identité (revue du 2026-10-25) : réécrit, la rotation du secret et la
-            // suppression visaient le client d'une AUTRE identité du realm.
+            // The Keycloak client of an identity (review of 2026-10-25): rewritten, secret rotation and
+            // deletion targeted the client of ANOTHER identity of the realm.
             "remote_identity_id", "remoteIdentityId");
 
-    static com.fasterxml.jackson.databind.JsonNode keepDesignation(com.fasterxml.jackson.databind.JsonNode avant,
-                                                                  com.fasterxml.jackson.databind.JsonNode apres) {
-        if (!(apres instanceof com.fasterxml.jackson.databind.node.ObjectNode patched) || !avant.isObject()) {
-            return apres;
+    static com.fasterxml.jackson.databind.JsonNode keepDesignation(com.fasterxml.jackson.databind.JsonNode beforeValue,
+                                                                  com.fasterxml.jackson.databind.JsonNode after) {
+        if (!(after instanceof com.fasterxml.jackson.databind.node.ObjectNode patched) || !beforeValue.isObject()) {
+            return after;
         }
         for (String field : DESIGNATION) {
-            if (avant.has(field)) {
-                patched.set(field, avant.get(field));
+            if (beforeValue.has(field)) {
+                patched.set(field, beforeValue.get(field));
             } else {
                 patched.remove(field);
             }

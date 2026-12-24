@@ -34,10 +34,10 @@ import java.util.Map;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * Le lignage et la qualité dans {@code s_system} (changelog {@code job-updates-l07-donnees}) :
- * {@code lineage_event} garde l'événement OpenLineage tel que le run l'a émis ; {@code lineage_edge},
- * {@code lineage_column} et {@code lineage_dataset} en sont la projection interrogeable. Un run
- * rejoué REMPLACE sa projection (supprimer puis réécrire, dans une transaction).
+ * Lineage and quality in {@code s_system} (changelog {@code job-updates-l07-donnees}):
+ * {@code lineage_event} keeps the OpenLineage event as the run emitted it; {@code lineage_edge},
+ * {@code lineage_column} and {@code lineage_dataset} are its queryable projection. A replayed
+ * run REPLACES its projection (delete then rewrite, in one transaction).
  */
 @Service
 public class R2dbcLineageRepositoryAdapterImpl implements LineageRepositoryAdapter {
@@ -264,7 +264,7 @@ public class R2dbcLineageRepositoryAdapterImpl implements LineageRepositoryAdapt
         if (datasetIds.isEmpty()) {
             return Flux.empty();
         }
-        // Le lignage colonne du DERNIER run qui a ÉCRIT chaque jeu (ses lectures ultérieures n'y changent rien).
+        // The column lineage of the LAST run that WROTE each dataset (its later reads change nothing about it).
         return this.databaseClient.sql("""
                         select c.* from s_system.lineage_column c
                         where c.tenant_id = :tenant_id and c.run_id = (

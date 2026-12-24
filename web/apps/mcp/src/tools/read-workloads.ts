@@ -5,9 +5,9 @@ import { assertProjectAllowed, defineTool } from './types.ts';
 import { fileContent, id, items, newestFirst, pageQuery, pageShape, paged, pick } from './shared.ts';
 
 /**
- * Lecture — projets, runs de jobs, métriques et workflows (ADR 0022).
- * Sorties compactes : un run se résume à ses champs d'état, un workflow à son identité et sa
- * planification ; le détail complet reste accessible par l'outil `get_*` correspondant.
+ * Read — projects, job runs, metrics and workflows (ADR 0022).
+ * Compact outputs: a run is summed up by its state fields, a workflow by its identity and its
+ * schedule; the full detail remains accessible through the corresponding `get_*` tool.
  */
 
 const RUN_FIELDS = [
@@ -87,14 +87,14 @@ export const listRuns = defineTool({
     limit: z.number().int().min(1).max(100).optional().describe('Maximum number of runs (default 20).'),
   },
   operations: [
-    { method: 'GET', path: '/jobs/{jobId}/runs', operationId: 'findRunsByJobId', when: 'job_id fourni' },
+    { method: 'GET', path: '/jobs/{jobId}/runs', operationId: 'findRunsByJobId', when: 'job_id given' },
     {
       method: 'GET',
       path: '/projects/{projectId}/runs',
       operationId: 'findLatestRunsByProjectId',
-      when: 'project_id fourni',
+      when: 'project_id given',
     },
-    { method: 'GET', path: '/runs', operationId: 'findLatestRuns', when: 'ni job_id ni project_id' },
+    { method: 'GET', path: '/runs', operationId: 'findLatestRuns', when: 'neither job_id nor project_id' },
   ],
   async run(context, args) {
     if (args.job_id && args.project_id) throw new TypeError('Pass `job_id` or `project_id`, not both.');
@@ -111,14 +111,14 @@ export const listRuns = defineTool({
       );
       return { job_id: args.job_id, total: all.length, runs: all.slice(0, limit).map(runSummary) };
     }
-    // Un agent limité à un projet (GRAAL_MCP_PROJECT_ID) ne voit pas les runs du tenant entier.
+    // An agent limited to a project (GRAAL_MCP_PROJECT_ID) does not see the runs of the whole tenant.
     const projectId = args.project_id ?? context.tenant.projectId;
     if (projectId) assertProjectAllowed(context.tenant, projectId);
     const path = projectId ? `/projects/${encodeURIComponent(projectId)}/runs` : '/runs';
     const { data } = await context.api.call<unknown>({
       method: 'GET',
       path,
-      // `number` est obligatoire au contrat : le nombre de runs voulus.
+      // `number` is mandatory in the contract: the number of runs wanted.
       query: {
         number: limit,
         ...(args.status ? { status: args.status } : {}),
@@ -203,9 +203,9 @@ export const listWorkflows = defineTool({
       method: 'GET',
       path: '/projects/{projectId}/workflows',
       operationId: 'findWorkflowsByProjectId',
-      when: 'project_id fourni',
+      when: 'project_id given',
     },
-    { method: 'GET', path: '/workflows', operationId: 'findWorkflows', when: 'project_id omis' },
+    { method: 'GET', path: '/workflows', operationId: 'findWorkflows', when: 'project_id omitted' },
   ],
   async run(context, args) {
     const projectId = args.project_id ?? context.tenant.projectId;
@@ -290,19 +290,19 @@ export const getWorkflowRun = defineTool({
       method: 'GET',
       path: '/workflows/{workflowId}/runs/{runId}',
       operationId: 'findRunByWorkflowIdAndRunId',
-      when: 'run_id fourni',
+      when: 'run_id given',
     },
     {
       method: 'GET',
       path: '/workflows/{workflowId}/runs/{runId}/events',
       operationId: 'findEventsByWorkflowIdAndRunId',
-      when: 'run_id fourni',
+      when: 'run_id given',
     },
     {
       method: 'GET',
       path: '/workflows/{workflowId}/runs',
       operationId: 'findRunsByWorkflowId',
-      when: 'run_id omis',
+      when: 'run_id omitted',
     },
   ],
   async run(context, args) {

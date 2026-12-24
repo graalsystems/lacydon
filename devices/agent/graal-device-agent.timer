@@ -1,11 +1,11 @@
-# Relance quotidienne de graal-device-agent.service (ADR 0027, revue du 2026-10-01 point 10) : le
-# jeton du kubeconfig que graal-api utilise dure 30 jours et `run` le renouvelle, puis repose la
-# cible. Un device éteint plus de 30 jours repart à son démarrage (Persistent=true).
+# Daily rerun of graal-device-agent.service (ADR 0027, review of 2026-10-01 point 10): the
+# token of the kubeconfig graal-api uses lasts 30 days and `run` renews it, then sets the
+# target again. A device powered off for more than 30 days recovers at its startup (Persistent=true).
 #
 #   install -m 0644 graal-device-agent.timer /etc/systemd/system/
 #   systemctl daemon-reload && systemctl enable --now graal-device-agent.timer
 [Unit]
-Description=graal : renouvellement quotidien du kubeconfig du device
+Description=graal: daily renewal of the device kubeconfig
 
 [Timer]
 OnCalendar=daily

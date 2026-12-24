@@ -23,9 +23,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le secret client d'un fournisseur d'identité (2026-10-04) : un PATCH l'EFFAÇAIT (écriture seule, il ne
- * survivait pas à l'aller-retour JSON), et il était stocké EN CLAIR. Désormais un PATCH qui ne le nomme pas le
- * garde, il est scellé (ADR 0015), et les lignes en clair d'avant sont scellées au démarrage.
+ * The client secret of an identity provider (2026-10-04): a PATCH ERASED it (write-only, it did not
+ * survive the JSON round trip), and it was stored IN PLAIN TEXT. From now on a PATCH that does not name it
+ * keeps it, it is sealed (ADR 0015), and the earlier plain-text rows are sealed at startup.
  */
 class IdentityProviderSecretContextTest extends FullContextTest {
 
@@ -38,7 +38,7 @@ class IdentityProviderSecretContextTest extends FullContextTest {
     void seed() {
         FullContext.seedTwoTenants();
         FullContext.sql("insert into s_iam.identity_provider(id, tenant_id, type, name, client_id, client_secret, created, updated) values "
-                + "('" + this.idp + "', '" + FullContext.TENANT_A + "', 'oidc', '" + this.idp + "', 'client', 'secret-en-clair', now(), now())");
+                + "('" + this.idp + "', '" + FullContext.TENANT_A + "', 'oidc', '" + this.idp + "', 'client', 'clear-text-secret', now(), now())");
     }
 
     @AfterEach
@@ -58,30 +58,30 @@ class IdentityProviderSecretContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("au démarrage : une ligne en clair est scellée, s'ouvre sur la même valeur, et un second passage ne la touche plus")
+    @DisplayName("at startup: a clear-text row is sealed, opens to the same value, and a second pass no longer touches it")
     void plaintextIsSealedOnce() {
         IdentityProviderSecretSealing sealing = this.context.getBean(IdentityProviderSecretSealing.class);
-        // L'état, pas le compte : le scellement lancé au démarrage du contexte est asynchrone et peut avoir
-        // scellé la ligne avant cet appel (course mesurée le 2026-10-05) — l'appel rend alors 0, et c'est juste.
+        // The state, not the count: the sealing started at context startup is asynchronous and may have
+        // sealed the row before this call (race measured on 2026-10-05) — the call then returns 0, and that is correct.
         sealing.sealPlaintextSecrets().block();
         String sealed = stored();
-        assertThat(sealed).startsWith("enc:v2:").doesNotContain("secret-en-clair");
-        assertThat(opened()).isEqualTo("secret-en-clair");
+        assertThat(sealed).startsWith("enc:v2:").doesNotContain("clear-text-secret");
+        assertThat(opened()).isEqualTo("clear-text-secret");
 
         sealing.sealPlaintextSecrets().block();
         assertThat(stored()).as("idempotent").isEqualTo(sealed);
     }
 
     @Test
-    @DisplayName("un PATCH de la description garde le secret (scellé), au lieu de l'effacer")
+    @DisplayName("a PATCH of the description keeps the secret (sealed), instead of erasing it")
     void aPatchKeepsTheSecret() {
         EntityExchangeResult<String> r = this.client.patch().uri("/api/v1/identity-providers/" + this.idp).accept(IDP).contentType(PATCH)
                 .header("X-Tenant", FullContext.TENANT_A).header("Authorization", "Bearer " + FullContext.userToken(FullContext.REALM_A, "sub-a"))
-                .bodyValue("[{\"op\":\"replace\",\"path\":\"/description\",\"value\":\"renommé\"}]")
+                .bodyValue("[{\"op\":\"replace\",\"path\":\"/description\",\"value\":\"renamed\"}]")
                 .exchange().expectBody(String.class).returnResult();
         assertThat(r.getStatus().value()).as(r.getResponseBody()).isEqualTo(200);
-        assertThat(r.getResponseBody()).doesNotContain("secret-en-clair");
+        assertThat(r.getResponseBody()).doesNotContain("clear-text-secret");
         assertThat(stored()).as("en base").startsWith("enc:v2:");
-        assertThat(opened()).isEqualTo("secret-en-clair");
+        assertThat(opened()).isEqualTo("clear-text-secret");
     }
 }

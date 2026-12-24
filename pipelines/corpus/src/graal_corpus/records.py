@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Enregistrements neutres échangés entre les sources et le moteur d'extraction.
+"""Neutral records exchanged between the sources and the extraction engine.
 
-Ni les sources ni ces types ne connaissent Ecphoria.
+Neither the sources nor these types know about Ecphoria.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ class DocMeta:
     mime: str
     modified_at: str | None
     version: str
-    # Données propres à la source, gardées au manifeste (parent SharePoint, nom du fichier…).
+    # Source-specific data, kept in the manifest (SharePoint parent, file name…).
     meta: dict[str, Any] = field(default_factory=dict)
 
 
@@ -33,7 +33,7 @@ class DocMeta:
 class Fetched:
     data: bytes
     mime: str
-    # Taille réelle quand le fichier dépasse le plafond et n'a pas été téléchargé.
+    # Actual size when the file exceeds the cap and was not downloaded.
     oversize: int | None = None
 
 
@@ -52,7 +52,7 @@ class Remove:
 
 @dataclass
 class Checkpoint:
-    """Point de reprise : `state` est le curseur à sauvegarder AVANT de continuer."""
+    """Checkpoint: `state` is the cursor to save BEFORE continuing."""
 
     state: dict[str, Any]
 
@@ -61,4 +61,4 @@ ScanEvent = Upsert | Remove | Checkpoint
 
 
 class SourceError(Exception):
-    """Erreur d'une source qui n'est pas une erreur HTTP (conteneur inconnu, réponse inattendue)."""
+    """Error of a source that is not an HTTP error (unknown container, unexpected response)."""

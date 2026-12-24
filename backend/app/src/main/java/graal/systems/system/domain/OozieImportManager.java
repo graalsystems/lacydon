@@ -34,10 +34,13 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * L'import Oozie (ADR 0105, lot H5) : {@link OozieTranslator} (pur), puis, hors essai à blanc, l'apply idempotent PAR NOM
- * ({@link ApplyManagerInputPort}) — les jobs d'abord, dont les ids deviennent les {@code ref} des tâches, puis le
- * workflow. Réimporter met à jour les mêmes objets. Une erreur d'un job (validation de son type) arrête l'import : les
- * jobs déjà appliqués restent, et le réimport corrigé les met à jour.
+ * The Oozie import (ADR 0105, lot H5): {@link OozieTranslator} (pure), then, outside a dry run, the idempotent
+ * apply
+ * BY NAME ({@link ApplyManagerInputPort}) — the jobs first, whose ids become the {@code ref} of the tasks, then
+ * the
+ * workflow. Reimporting updates the same objects. An error on a job (validation of its type) stops the import:
+ * the
+ * jobs already applied remain, and the corrected reimport updates them.
  */
 @Service
 @RequiredArgsConstructor(onConstructor = @__({@Autowired, @Lazy}))
@@ -74,15 +77,16 @@ public class OozieImportManager implements OozieImportInputPort {
                             translation.workflow().setIdentityId(request.getIdentityId());
                             if (translation.jobs().isEmpty()) {
                                 return Mono.error(StandardErrorCodes.INVALID_DEFINITION.wrapAsException(
-                                        "aucune action du workflow n'est traduite : rien à appliquer (voir l'essai à blanc)"));
+                                        "no action of the workflow is translated: nothing to apply (see the dry run)"));
                             }
                             return apply(tenant, project, translation);
                         })));
     }
 
     /**
-     * Le cron traduit d'un coordinateur prend l'infrastructure de la requête : un workflow planifié sans cible est refusé
-     * à l'écriture ({@link WorkflowDag#checkWritable}). Faux quand il en faudrait une et qu'elle manque.
+     * The translated cron of a coordinator takes the infrastructure of the request: a scheduled workflow without a
+     * target is
+     * refused on write ({@link WorkflowDag#checkWritable}). False when one would be needed and it is missing.
      */
     static boolean targetSchedule(graal.systems.system.Workflow workflow, String infrastructureId) {
         if (!(workflow.getSchedule() instanceof graal.systems.system.CronSchedule cron)) {

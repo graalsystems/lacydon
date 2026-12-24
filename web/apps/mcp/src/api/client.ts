@@ -14,73 +14,73 @@ import { currentTraceparent } from '../telemetry.ts';
 import { ApprovalRequiredError, isApprovalRequired } from './errors.ts';
 
 /**
- * Client REST du serveur MCP — une instance **par tenant et par session**.
+ * REST client of the MCP server — one instance **per tenant and per session**.
  *
- * Il s'appuie sur `apiRequest` de `@graal/api` (le mutator de la console) pour ne pas réécrire la
- * politique d'appel : construction d'URL, media types propriétaires, lecture du corps, `ApiError`.
+ * It relies on `apiRequest` of `@graal/api` (the console's mutator) so as not to rewrite the
+ * call policy: URL construction, vendor media types, body reading, `ApiError`.
  *
- * Une précaution vaut d'être écrite noir sur blanc : le mutator porte le tenant et le jeton dans
- * des variables **de module** (`setCurrentTenant`, `setAccessToken`), ce qui convient à une SPA
- * mono-utilisateur mais pas à un serveur qui sert plusieurs tenants. Ici, ces deux variables sont
- * laissées vides pour toujours et les en-têtes sont passés explicitement à chaque appel : le
- * mutator ne les écrase pas (`if (tenant)` / `if (token)`). `test/isolation.test.ts` vérifie cet
- * invariant — si `@graal/api` change de politique, le test devient rouge.
+ * One precaution is worth writing down in black and white: the mutator holds the tenant and the token in
+ * **module** variables (`setCurrentTenant`, `setAccessToken`), which suits a single-user SPA
+ * but not a server that serves several tenants. Here, these two variables are left empty forever
+ * and the headers are passed explicitly on every call: the mutator does not overwrite them
+ * (`if (tenant)` / `if (token)`). `test/isolation.test.ts` checks this invariant — if `@graal/api`
+ * changes its policy, the test turns red.
  */
 
 /**
- * `DELETE` n'est appelé que par un outil destructif, lui-même enregistré sur option (ADR 0022) ;
- * `PUT` que par l'apply par nom (`update_workflow`).
+ * `DELETE` is only called by a destructive tool, itself registered opt-in (ADR 0022);
+ * `PUT` only by apply by name (`update_workflow`).
  */
 export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export type ApiCall = {
   method: ApiMethod;
-  /** Chemin du contrat, déjà interpolé (ex. `/jobs/abc/runs`). */
+  /** Contract path, already interpolated (e.g. `/jobs/abc/runs`). */
   path: string;
   query?: Record<string, unknown> | undefined;
   body?: unknown;
-  /** Corps `multipart/form-data` déjà construit : envoyé tel quel (le mutator pose la frontière). */
+  /** `multipart/form-data` body already built: sent as is (the mutator sets the boundary). */
   form?: FormData | undefined;
-  /** `blob` pour un téléchargement (fichier, archive de code) ; défaut : JSON ou texte. */
+  /** `blob` for a download (file, code archive); default: JSON or text. */
   responseType?: 'blob' | 'text' | undefined;
-  /** Media type propriétaire du corps, ex. `application/vnd.graal.systems.v1.job+json`. */
+  /** Vendor media type of the body, e.g. `application/vnd.graal.systems.v1.job+json`. */
   contentType?: string | undefined;
   accept?: string | undefined;
   /**
-   * Curseur de page porté par l'en-tête `X-Cursor` (timeline sociale, `get_activities_from_timeline`).
-   * Un champ nommé plutôt qu'un dictionnaire d'en-têtes : un outil ne doit jamais pouvoir réécrire
-   * `X-Tenant` ni `Authorization`.
+   * Page cursor carried by the `X-Cursor` header (social timeline, `get_activities_from_timeline`).
+   * A named field rather than a header dictionary: a tool must never be able to rewrite
+   * `X-Tenant` or `Authorization`.
    */
   cursor?: string | undefined;
   /**
-   * Projet facturé par la passerelle LLM (`X-Graal-Project`, ADR 0080 §2) — un champ nommé, pour la
-   * même raison que `cursor`. graal-api s'en sert aussi pour appliquer la politique d'un agent sur
-   * un chemin qui ne nomme pas de projet.
+   * Project billed by the LLM gateway (`X-Graal-Project`, ADR 0080 §2) — a named field, for the
+   * same reason as `cursor`. graal-api also uses it to apply an agent's policy on a path that
+   * names no project.
    */
   project?: string | undefined;
   /**
-   * Clé d'idempotence (`Idempotency-Key`) d'une création de run ou de job : un rejeu avec la même clé
-   * rend la même ressource (graal-api, 24 h). Un champ nommé, comme `cursor` et `project`.
+   * Idempotency key (`Idempotency-Key`) of a run or job creation: a replay with the same key
+   * returns the same resource (graal-api, 24 h). A named field, like `cursor` and `project`.
    */
   idempotencyKey?: string | undefined;
 };
 
-/** En-tête de rejeu d'une action validée par un humain (`AgentPolicyWebFilter.APPROVAL_HEADER`). */
+/** Replay header of an action approved by a human (`AgentPolicyWebFilter.APPROVAL_HEADER`). */
 export const APPROVAL_HEADER = 'X-Graal-Approval';
 
 /**
- * L'action que graal-api a figée pour validation est LA requête d'écriture de l'outil — jamais une
- * lecture préalable ni la notification qui suit (le rejeu doit avoir la même empreinte, et une
- * validation ne sert qu'une fois : posée sur la notification, elle serait refusée ou consommée).
+ * The action that graal-api froze for approval is THE tool's write request — never a preliminary
+ * read nor the notification that follows (the replay must have the same fingerprint, and an
+ * approval is used only once: set on the notification, it would be refused or consumed).
  */
 function carriesApproval(call: { method: ApiMethod; path: string }): boolean {
   return call.method !== 'GET' && call.path !== '/notifications';
 }
 
 /**
- * Un 202 de la gouvernance (`approval_required`) devient une `ApprovalRequiredError`. Sinon, le corps
- * relu d'un 202 MÉTIER est rendu (le flux est consommé ici) : `createLowCodePreview` répond 202 AVEC
- * l'aperçu créé (lot L07), que `call` remet en `data`.
+ * A governance 202 (`approval_required`) becomes an `ApprovalRequiredError`. Otherwise, the body
+ * read from a BUSINESS 202 is returned (the stream is consumed here): `createLowCodePreview` answers
+ * 202 WITH the created preview (lot L07), which `call` puts back into `data`.
  */
 async function rejectPendingApproval(
   response: Response,
@@ -91,7 +91,7 @@ async function rejectPendingApproval(
   if (response.status !== 202) return undefined;
   let body = parsed;
   if (body === undefined && !response.bodyUsed) {
-    // Le mutator ne lit pas le corps d'un 202 (`readBody`) : il est encore là.
+    // The mutator does not read the body of a 202 (`readBody`): it is still there.
     const text = await response.text().catch(() => '');
     try {
       body = text ? (JSON.parse(text) as unknown) : undefined;
@@ -106,15 +106,15 @@ async function rejectPendingApproval(
 export type ApiResult<T> = { data: T; response: Response };
 
 /**
- * `429 Too Many Requests` (dette 4, fermée le 2026-10-06) : un 429 dit que la requête n'a PAS été
- * traitée, la rejouer ne double rien. Le client attend le `Retry-After` annoncé (1 s s'il est absent)
- * et rejoue UNE fois, à condition que l'attente tienne sous ce plafond ; au-delà, ou si le second
- * essai répond encore 429, l'erreur remonte (`kind: rate_limited`, avec `retry_after_seconds`) et
- * c'est à l'agent — ou à qui le supervise — de décider. Jamais de boucle.
+ * `429 Too Many Requests` (debt 4, closed on 2026-10-06): a 429 says the request was NOT
+ * processed, so replaying it duplicates nothing. The client waits for the announced `Retry-After`
+ * (1 s if absent) and replays ONCE, provided the wait stays under this cap; beyond it, or if the
+ * second attempt still answers 429, the error is passed up (`kind: rate_limited`, with
+ * `retry_after_seconds`) and it is up to the agent — or whoever supervises it — to decide. Never a loop.
  */
 export const MAX_RATE_LIMIT_WAIT_SECONDS = 10;
 
-/** L'attente avant le rejeu d'un 429, ou `undefined` s'il ne faut pas rejouer. */
+/** The wait before replaying after a 429, or `undefined` if there must be no replay. */
 export function rateLimitWait(error: unknown): number | undefined {
   if (!(error instanceof ApiError) || error.status !== 429) return undefined;
   const seconds = error.retryAfterSeconds ?? 1;
@@ -123,7 +123,7 @@ export function rateLimitWait(error: unknown): number | undefined {
 
 const sleep = (seconds: number) => new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));
 
-/** Un essai, puis un seul rejeu si le premier a reçu un 429 au délai raisonnable. */
+/** One attempt, then a single replay if the first one got a 429 with a reasonable delay. */
 async function withRateLimitRetry<T>(attempt: () => Promise<T>): Promise<T> {
   try {
     return await attempt();
@@ -139,7 +139,7 @@ export class GraalApiClient {
   readonly tenant: TenantConfig;
   readonly #config: ServerConfig;
   readonly #tokens: TokenSource;
-  /** Validation à présenter sur la PREMIÈRE requête d'écriture de l'outil (rejeu, ADR 0080 §6). */
+  /** Approval to present on the tool's FIRST write request (replay, ADR 0080 §6). */
   readonly #approval: string | undefined;
   #approvalSent = false;
 
@@ -151,20 +151,20 @@ export class GraalApiClient {
     setApiBaseUrl(config.apiBaseUrl);
   }
 
-  /** Base de l'API (`GRAAL_API_URL`, `/api/v1` compris). */
+  /** API base (`GRAAL_API_URL`, `/api/v1` included). */
   get apiBaseUrl(): string {
     return this.#config.apiBaseUrl;
   }
 
   /**
-   * Un client qui rejoue une action validée : `X-Graal-Approval: <id>` part sur sa première requête
-   * d'écriture, et sur elle seule. Même tenant, même jeton.
+   * A client that replays an approved action: `X-Graal-Approval: <id>` goes out on its first write
+   * request, and on that one only. Same tenant, same token.
    */
   withApproval(approvalId: string): GraalApiClient {
     return new GraalApiClient(this.#config, this.tenant, this.#tokens, approvalId);
   }
 
-  /** L'en-tête de rejeu, une fois, sur la première écriture. */
+  /** The replay header, once, on the first write. */
   #approvalHeader(call: { method: ApiMethod; path: string }): Record<string, string> {
     if (!this.#approval || this.#approvalSent || !carriesApproval(call)) return {};
     this.#approvalSent = true;
@@ -173,11 +173,11 @@ export class GraalApiClient {
 
   async #headers(extra?: Record<string, string>): Promise<Record<string, string>> {
     const token = await this.#tokens.accessToken(this.tenant);
-    // Le `traceparent` de l'appel d'outil en cours (`src/telemetry.ts`) : le MÊME sur toutes les
-    // requêtes de l'outil, notification comprise. Hors d'un appel d'outil, aucun.
+    // The `traceparent` of the current tool call (`src/telemetry.ts`): the SAME on all the
+    // tool's requests, notification included. Outside a tool call, none.
     const traceparent = currentTraceparent();
     return {
-      // Le tenant vient de la configuration de la session, jamais d'un argument d'outil.
+      // The tenant comes from the session configuration, never from a tool argument.
       'X-Tenant': this.tenant.tenant,
       Authorization: `Bearer ${token}`,
       ...(traceparent ? { traceparent } : {}),
@@ -186,15 +186,15 @@ export class GraalApiClient {
   }
 
   /**
-   * `GRAAL_API_URL` (préfixe `/api/v1` compris) : sert à écrire l'URL publique d'un webhook
-   * (`create_trigger`). C'est l'adresse par laquelle CE serveur joint l'API — un émetteur externe
-   * peut devoir passer par une autre (ingress public), ce que l'outil dit.
+   * `GRAAL_API_URL` (`/api/v1` prefix included): used to write the public URL of a webhook
+   * (`create_trigger`). It is the address through which THIS server reaches the API — an external
+   * sender may have to go through another one (public ingress), which the tool says.
    */
   get baseUrl(): string {
     return this.#config.apiBaseUrl;
   }
 
-  /** Identité d'écriture (`owner`) de la session, ou `undefined` pour un jeton d'utilisateur. */
+  /** Write identity (`owner`) of the session, or `undefined` for a user token. */
   principal(): Promise<string | undefined> {
     return this.#tokens.principal(this.tenant);
   }
@@ -224,22 +224,22 @@ export class GraalApiClient {
       if (result.data === undefined && accepted !== undefined) return { ...result, data: accepted as T };
       return result;
     } catch (error) {
-      // 401 seulement : le jeton n'a plus de valeur (expiré, client révoqué). Un 403 dit que le jeton
-      // est BON mais sans le droit — depuis la dette 13 du backend (2026-10-02), chaque refus RBAC en
-      // est un, et le jeter forcerait un client_credentials à chaque refus. La révocation d'un rôle
-      // (acte 7b) se lit à la requête suivante, côté API : le jeton n'y est pour rien.
+      // 401 only: the token is no longer any good (expired, client revoked). A 403 says the token
+      // is VALID but lacks the permission — since backend debt 13 (2026-10-02), every RBAC refusal is
+      // one, and dropping it would force a client_credentials on each refusal. Revocation of a role
+      // (act 7b) is read on the next request, on the API side: the token has nothing to do with it.
       if (error instanceof ApiError && error.status === 401) {
         this.#tokens.invalidate(this.tenant.tenant);
       }
-      // En `responseType: 'blob'`, le mutator rend AUSSI le corps d'erreur en Blob : sans le
-      // relire, un 501 `feature_disabled` perdrait son `code` et passerait pour une panne.
+      // With `responseType: 'blob'`, the mutator ALSO returns the error body as a Blob: without
+      // reading it back, a 501 `feature_disabled` would lose its `code` and pass for an outage.
       if (error instanceof ApiError && error.body instanceof Blob) {
         const text = await error.body.text();
         let body: unknown = text;
         try {
           body = text ? (JSON.parse(text) as unknown) : undefined;
         } catch {
-          /* corps non JSON : gardé en texte */
+          /* non-JSON body: kept as text */
         }
         throw new ApiError(error.status, body, undefined, error.retryAfterSeconds);
       }
@@ -248,8 +248,8 @@ export class GraalApiClient {
   }
 
   /**
-   * Lit un flux SSE (`text/event-stream`) jusqu'à sa fermeture, `signal` ou `onMessage` qui rend
-   * `true`. Une réponse non 2xx lève l'`ApiError` du contrat (404, 429 avec Retry-After, 501…).
+   * Reads an SSE stream (`text/event-stream`) until it closes, `signal`, or `onMessage` returning
+   * `true`. A non-2xx response throws the contract's `ApiError` (404, 429 with Retry-After, 501…).
    */
   async stream(
     path: string,
@@ -276,7 +276,7 @@ export class GraalApiClient {
       try {
         body = text ? (JSON.parse(text) as unknown) : undefined;
       } catch {
-        /* corps non JSON : gardé en texte */
+        /* non-JSON body: kept as text */
       }
       throw new ApiError(
         response.status,
@@ -299,20 +299,20 @@ export class GraalApiClient {
       }
       if (!stop) parse(decoder.decode());
     } finally {
-      // Sans attendre : la fermeture du flux ne doit jamais retenir la réponse de l'outil.
+      // Without awaiting: closing the stream must never hold back the tool's response.
       reader.cancel().catch(() => undefined);
     }
   }
 
-  /** Téléchargement binaire : rend les octets et la réponse (en-têtes `Content-Type`, `Content-Disposition`). */
+  /** Binary download: returns the bytes and the response (`Content-Type`, `Content-Disposition` headers). */
   async bytes(call: Omit<ApiCall, 'responseType'>): Promise<{ bytes: Uint8Array; response: Response }> {
     const { data, response } = await this.call<Blob | undefined>({ ...call, responseType: 'blob' });
     return { bytes: data ? new Uint8Array(await data.arrayBuffer()) : new Uint8Array(), response };
   }
 
   /**
-   * Requête `multipart/form-data`, que le mutator ne sait pas produire (il sérialise en JSON).
-   * Seul `upload_code` en a besoin (`POST /libraries`). `ApiError` reste la forme d'erreur.
+   * `multipart/form-data` request, which the mutator cannot produce (it serializes to JSON).
+   * Only `upload_code` needs it (`POST /libraries`). `ApiError` remains the error shape.
    */
   async upload<T>(
     path: string,
@@ -325,7 +325,7 @@ export class GraalApiClient {
       ...this.#approvalHeader({ method: 'POST', path }),
     });
     const form = new FormData();
-    // Le contrat nomme la partie « filename » (schéma multipart de `uploadLibrary`).
+    // The contract names the part "filename" (multipart schema of `uploadLibrary`).
     form.append('filename', new Blob([content], { type: 'application/octet-stream' }), filename);
 
     return withRateLimitRetry(async () => {
@@ -353,7 +353,7 @@ export class GraalApiClient {
   }
 }
 
-/** Invariant de sécurité : les variables globales du mutator ne sont jamais utilisées ici. */
+/** Security invariant: the mutator's global variables are never used here. */
 export function mutatorGlobalsAreUnset(): boolean {
   return getCurrentTenant() === '' && getAccessToken() === null;
 }

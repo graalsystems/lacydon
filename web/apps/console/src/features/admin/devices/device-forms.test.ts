@@ -14,29 +14,29 @@ import {
   toEnrollmentPayload,
 } from './device-forms';
 
-describe('enrôlement', () => {
-  it('une description exigée (elle seule dira à quoi sert le certificat)', () => {
+describe('enrollment', () => {
+  it('a description required (it alone will say what the certificate is for)', () => {
     expect(issues(enrollmentSchema.safeParse(enrollmentDefaults()))).toEqual({ description: 'required' });
     expect(issues(enrollmentSchema.safeParse({ description: 'x'.repeat(257) }))).toEqual({
       description: 'tooLong',
     });
-    expect(toEnrollmentPayload({ description: ' Poste source de Cholet ' })).toEqual({
-      description: 'Poste source de Cholet',
+    expect(toEnrollmentPayload({ description: ' Cholet substation ' })).toEqual({
+      description: 'Cholet substation',
     });
   });
 });
 
-describe('appareil — définition', () => {
+describe('device — definition', () => {
   const device = {
     id: 'dev_1',
-    name: 'poste-source-nantes',
+    name: 'substation-nantes',
     location: 'Nantes',
     country: 'FR',
-    description: 'Passerelle',
+    description: 'Gateway',
     target: { type: 'kubernetes', subtype: 'k3s' },
   };
 
-  it('nom exigé, pays en code ISO', () => {
+  it('name required, country as ISO code', () => {
     const schema = deviceEditSchema(t);
     expect(schema.safeParse(deviceValuesOf(device)).success).toBe(true);
     expect(issues(schema.safeParse({ ...deviceValuesOf(device), name: '', country: 'fr' }))).toEqual({
@@ -45,14 +45,14 @@ describe('appareil — définition', () => {
     });
   });
 
-  it('JSON Patch des seuls champs changés ; la cible n’est jamais touchée', () => {
+  it('JSON Patch of the changed fields only; the target is never touched', () => {
     expect(
       toJsonPatch(device, toDeviceEditPayload(device, { ...deviceValuesOf(device), location: 'Nantes-Est' })),
     ).toEqual([{ op: 'replace', path: '/location', value: 'Nantes-Est' }]);
     expect(toJsonPatch(device, toDeviceEditPayload(device, deviceValuesOf(device)))).toEqual([]);
   });
 
-  it('étiquettes : valeurs initiales reprises, ajout, retrait, clé invalide refusée', () => {
+  it('labels: initial values taken over, add, remove, invalid key refused', () => {
     const labelled = { ...device, labels: { site: 'nantes-est' } };
     expect(deviceValuesOf(labelled)['labels']).toEqual({ site: 'nantes-est' });
     expect(toJsonPatch(labelled, toDeviceEditPayload(labelled, deviceValuesOf(labelled)))).toEqual([]);
@@ -81,7 +81,7 @@ describe('appareil — définition', () => {
 });
 
 describe('site edge (ADR 0085)', () => {
-  it('nom exigé ; le nom part en description, le lieu en metadata.location (absent s’il est vide)', () => {
+  it('name required; the name goes as description, the place in metadata.location (absent if empty)', () => {
     expect(issues(edgeSiteSchema.safeParse(edgeSiteDefaults()))).toEqual({ name: 'required' });
     expect(issues(edgeSiteSchema.safeParse({ name: 'x', location: 'y'.repeat(65) }))).toEqual({
       location: 'tooLong',

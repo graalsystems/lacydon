@@ -32,35 +32,35 @@ import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 
 /**
- * Le consommateur des événements des devices (file quorum {@code graal.edge.events}, liaison
- * {@code graal.v1.*.*.evt.#}, consommée par toutes les répliques), protocole v1 §3 et §4.2.
+ * The consumer of device events (quorum queue {@code graal.edge.events}, binding
+ * {@code graal.v1.*.*.evt.#}, consumed by all replicas), protocol v1 §3 and §4.2.
  *
- * <h2>Ce qui est vérifié, dans l'ordre</h2>
+ * <h2>What is checked, in order</h2>
  * <ol>
- *   <li>la clé de routage : exactement {@code graal.v1.<t>.<d>.evt} ;</li>
- *   <li>le device {@code <d>} du locataire {@code <t>} existe, est en mode {@code agent} et a une clé ;</li>
- *   <li>l'enveloppe : {@code kid} = celui de SA clé, signature valide sur les octets reçus ;</li>
- *   <li>le message : {@code v = 1}, {@code id} UUID, {@code tenant} et {@code device} = ceux de la clé de
- *       routage — un device ne parle que pour lui ;</li>
- *   <li>l'idempotence par {@code id} ({@code s_system.device_event}) : un événement rejoué n'a aucun effet.</li>
+ *   <li>the routing key: exactly {@code graal.v1.<t>.<d>.evt};</li>
+ *   <li>the device {@code <d>} of tenant {@code <t>} exists, is in {@code agent} mode and has a key;</li>
+ *   <li>the envelope: {@code kid} = that of ITS key, signature valid on the received bytes;</li>
+ *   <li>the message: {@code v = 1}, {@code id} UUID, {@code tenant} and {@code device} = those of the routing
+ *       key — a device only speaks for itself;</li>
+ *   <li>idempotence by {@code id} ({@code s_system.device_event}): a replayed event has no effect.</li>
  * </ol>
- * <p>Un échec de 1 à 4 : l'événement est IGNORÉ (WARN, compteur), jamais rejoué. Un run désigné par un
- * événement doit être un run DE CE device : sinon, ignoré aussi.</p>
+ * <p>A failure of 1 to 4: the event is IGNORED (WARN, counter), never replayed. A run designated by an
+ * event must be a run OF THIS device: otherwise, ignored too.</p>
  *
- * <h2>Message empoisonné (revue sécurité, 2026-10-19)</h2>
- * <p>Un message qu'on ne pourra JAMAIS traiter ne doit pas être remis en file : il bloquerait les
- * consommateurs de tous les locataires. Donc : {@code kind} validé AVANT toute écriture (la colonne
- * {@code device_event.kind} est un {@code VARCHAR(16)}) ; toutes les heures venues du device ({@code at},
- * {@code t} d'une ligne de journal) bornées à une fenêtre autour de l'heure plateforme ; l'heure d'un
- * événement est celle de la PLATEFORME (celle du device va en métadonnée {@code device_at}) ; et toute
- * erreur de DONNÉES ou d'intégrité (SQLSTATE 22, 23, ou une erreur déterministe du traitement) rend
- * {@link Outcome#IGNORED} — acquitté, compté, WARN. Seule une erreur transitoire (base injoignable,
- * délai) remonte, bornée côté broker par {@code x-delivery-limit} puis la dead-letter.</p>
+ * <h2>Poisoned message (security review, 2026-10-19)</h2>
+ * <p>A message that can NEVER be processed must not be requeued: it would block the
+ * consumers of all tenants. So: {@code kind} validated BEFORE any write (the
+ * {@code device_event.kind} column is a {@code VARCHAR(16)}); all times coming from the device ({@code at},
+ * {@code t} of a log line) bounded to a window around the platform time; the time of an
+ * event is that of the PLATFORM (the device's goes into the {@code device_at} metadata); and any
+ * DATA or integrity error (SQLSTATE 22, 23, or a deterministic processing error) yields
+ * {@link Outcome#IGNORED} — acknowledged, counted, WARN. Only a transient error (database unreachable,
+ * timeout) propagates, bounded on the broker side by {@code x-delivery-limit} then the dead-letter.</p>
  */
 @Slf4j
 public class EdgeEventConsumer {
 
-    /** Ce que devient un message reçu. */
+    /** What becomes of a received message. */
     public enum Outcome { PROCESSED, DUPLICATE, IGNORED }
 
     static final Pattern ROUTING_KEY = Pattern.compile("graal\\.v1\\.([A-Za-z0-9_-]{1,128})\\.([A-Za-z0-9_-]{1,128})\\.evt");
@@ -68,9 +68,9 @@ public class EdgeEventConsumer {
     static final int MAX_LINE_CHARS = 16 * 1024;
     static final int MAX_INFLATED_BYTES = 4 * 1024 * 1024;
     static final int MAX_RESULTS_CHARS = 64 * 1024;
-    /** Les {@code kind} d'événement du protocole v1 (§4.2) ; tout autre est ignoré avant d'écrire quoi que ce soit. */
+    /** The event {@code kind}s of protocol v1 (§4.2); any other is ignored before writing anything. */
     static final java.util.Set<String> KINDS = java.util.Set.of("presence", "ack", "run", "log");
-    /** La fenêtre des heures venues du device : au-delà, l'heure de réception (store-and-forward : 30 j). */
+    /** The window of times coming from the device: beyond it, the time of receipt (store-and-forward: 30 d). */
     static final java.time.Duration PAST_WINDOW = java.time.Duration.ofDays(30);
     static final java.time.Duration FUTURE_WINDOW = java.time.Duration.ofHours(1);
 
@@ -93,12 +93,12 @@ public class EdgeEventConsumer {
         } : wake;
     }
 
-    /** Le nombre d'événements ignorés (signature, kid, locataire, device, forme) depuis le démarrage. */
+    /** The number of events ignored (signature, kid, tenant, device, shape) since startup. */
     public long ignoredCount() {
         return this.ignored.get();
     }
 
-    /** Un message de la file ; les erreurs TRANSITOIRES (base) remontent pour que le broker le redonne. */
+    /** A message from the queue; TRANSIENT errors (database) propagate so that the broker redelivers it. */
     public Mono<Outcome> handle(String routingKey, byte[] body) {
         var key = routingKey == null ? null : ROUTING_KEY.matcher(routingKey);
         if (key == null || !key.matches()) {
@@ -145,11 +145,11 @@ public class EdgeEventConsumer {
                     return this.store.claimEvent(tenantId, deviceId, id, kind, now)
                             .flatMap(fresh -> {
                                 if (!fresh) {
-                                    log.debug("Edge : événement {} du device {} déjà traité", id, deviceId);
+                                    log.debug("Edge: event {} of device {} already processed", id, deviceId);
                                     return Mono.just(Outcome.DUPLICATE);
                                 }
-                                // Transitoire : l'événement redevient « jamais vu », le broker le redonne.
-                                // Empoisonné : il reste vu — il est acquitté plus bas, jamais rejoué.
+                                // Transient: the event becomes "never seen" again, the broker redelivers it.
+                                // Poisoned: it stays seen — it is acknowledged further down, never replayed.
                                 return dispatch(tenantId, device, kind, message)
                                         .onErrorResume(e -> isPoison(e) ? Mono.error(e)
                                                 : this.store.forgetEvent(deviceId, id).then(Mono.error(e)));
@@ -159,10 +159,10 @@ public class EdgeEventConsumer {
     }
 
     /**
-     * Une erreur qui se reproduira à chaque livraison : données refusées par PostgreSQL (SQLSTATE classe
-     * {@code 22} « data exception », {@code 23} « integrity constraint violation »), refus du domaine
-     * ({@link graal.systems.core.InternalException}), ou erreur déterministe du traitement. Tout le reste
-     * (connexion, délai) est transitoire.
+     * An error that will recur on every delivery: data refused by PostgreSQL (SQLSTATE class
+     * {@code 22} "data exception", {@code 23} "integrity constraint violation"), a domain refusal
+     * ({@link graal.systems.core.InternalException}), or a deterministic processing error. Everything else
+     * (connection, timeout) is transient.
      */
     static boolean isPoison(Throwable error) {
         for (Throwable t = error; t != null; t = t.getCause() == t ? null : t.getCause()) {
@@ -185,7 +185,7 @@ public class EdgeEventConsumer {
         return false;
     }
 
-    /** {@code null} si le message est bien formé et parle pour CE device ; la raison sinon. */
+    /** {@code null} if the message is well formed and speaks for THIS device; otherwise the reason. */
     static String messageRefusal(JsonNode message, String tenantId, String deviceId) {
         if (message == null || !message.isObject()) {
             return "payload is not a JSON object";
@@ -203,8 +203,8 @@ public class EdgeEventConsumer {
             return "kind is required";
         }
         if (!KINDS.contains(kind.asString())) {
-            // Avant toute écriture : device_event.kind est un VARCHAR(16), un kind long y échouait à
-            // chaque livraison (message empoisonné). Un kind inconnu est une évolution additive : ignoré.
+            // Before any write: device_event.kind is a VARCHAR(16), a long kind failed there on
+            // every delivery (poisoned message). An unknown kind is an additive evolution: ignored.
             return "kind '" + abbreviate(kind.asString(), 32) + "' is not one of " + KINDS.stream().sorted().toList();
         }
         if (!tenantId.equals(text(message, "tenant")) || !deviceId.equals(text(message, "device"))) {
@@ -233,14 +233,14 @@ public class EdgeEventConsumer {
 
     private Mono<Outcome> ignore(String reason, String routingKey, String detail) {
         this.ignored.incrementAndGet();
-        log.warn("Edge : événement ignoré ({}) sur {} : {}", reason, routingKey, detail);
+        log.warn("Edge: event ignored ({}) on {}: {}", reason, routingKey, detail);
         return Mono.just(Outcome.IGNORED);
     }
 
     Mono<Outcome> dispatch(String tenantId, Device device, String kind, JsonNode message) {
         JsonNode body = message.get("body");
-        // L'heure d'un événement est celle de la PLATEFORME : celle du device (horloge libre, rejouable)
-        // ne décide de rien, elle n'est gardée qu'en métadonnée, et seulement dans la fenêtre.
+        // The time of an event is that of the PLATFORM: the device's (free-running clock, replayable)
+        // decides nothing, it is only kept as metadata, and only within the window.
         Instant at = this.clock.now();
         Long deviceAt = deviceAt(message, at);
         return switch (kind) {
@@ -249,13 +249,13 @@ public class EdgeEventConsumer {
             case "run" -> run(tenantId, device, body, at, deviceAt);
             case "log" -> log(tenantId, device, body);
             default -> {
-                log.warn("Edge : événement de kind inconnu « {} » du device {}, ignoré (évolution additive)", kind, device.getId());
+                log.warn("Edge: event of unknown kind '{}' from device {}, ignored (additive evolution)", kind, device.getId());
                 yield Mono.just(Outcome.IGNORED);
             }
         };
     }
 
-    /** {@code at} du device (ms Unix), s'il est dans la fenêtre autour de {@code now} ; {@code null} sinon. */
+    /** The device's {@code at} (Unix ms), if it is within the window around {@code now}; {@code null} otherwise. */
     static Long deviceAt(JsonNode message, Instant now) {
         JsonNode at = message.get("at");
         if (at == null || !at.isIntegralNumber() || !at.canConvertToLong()) {
@@ -281,7 +281,7 @@ public class EdgeEventConsumer {
         return this.store.presence(tenantId, device.getId(), online, version, now)
                 .flatMap(desiredGeneration -> {
                     if (online && desiredGeneration != null && desiredGeneration > applied) {
-                        log.info("Edge : device {} en retard (génération {} appliquée, {} voulue) : état désiré renvoyé",
+                        log.info("Edge: device {} lagging (generation {} applied, {} wanted): desired state sent again",
                                 device.getId(), applied, desiredGeneration);
                         return this.store.enqueueDesiredIfNone(tenantId, device.getId(), UUID.randomUUID().toString(), now)
                                 .doOnNext(n -> this.wake.run())
@@ -299,7 +299,7 @@ public class EdgeEventConsumer {
         String outcome = body.path("outcome").isString() ? body.path("outcome").asString() : null;
         String reason = body.path("reason").isString() ? abbreviate(body.path("reason").asString(), 512) : null;
         if (messageId == null || outcome == null || !List.of("accepted", "rejected", "duplicate", "expired").contains(outcome)) {
-            log.warn("Edge : ack illisible du device {} (message_id {}, outcome {}), ignoré", device.getId(), messageId, outcome);
+            log.warn("Edge: unreadable ack from device {} (message_id {}, outcome {}), ignored", device.getId(), messageId, outcome);
             return Mono.just(Outcome.IGNORED);
         }
         return this.store.ack(tenantId, device.getId(), messageId, outcome, reason, this.clock.now())
@@ -311,7 +311,7 @@ public class EdgeEventConsumer {
                                 .thenReturn(Outcome.PROCESSED);
                     }
                     if ("rejected".equals(outcome)) {
-                        log.warn("Edge : le device {} a refusé la commande {} ({}) : {}", device.getId(), messageId, acked.kind(), reason);
+                        log.warn("Edge: device {} refused command {} ({}): {}", device.getId(), messageId, acked.kind(), reason);
                     }
                     return Mono.just(Outcome.PROCESSED);
                 })
@@ -331,15 +331,15 @@ public class EdgeEventConsumer {
             default -> null;
         };
         if (runId == null || type == null) {
-            log.warn("Edge : événement run illisible du device {} (run {}, statut {}), ignoré", device.getId(), runId, status);
+            log.warn("Edge: unreadable run event from device {} (run {}, status {}), ignored", device.getId(), runId, status);
             return Mono.just(Outcome.IGNORED);
         }
         return ownRun(tenantId, device, runId)
                 .flatMap(run -> {
                     if (graal.systems.system.RunStatuses.isTerminal(run.status())) {
-                        // Revue sécurité (2026-10-19) : un run FINI ne bouge plus. Un device qui renvoie
-                        // « complete » avec un nouvel id ne relance ni résultats ni déclencheurs.
-                        log.info("Edge : run {} déjà {} : événement {} du device {} ignoré", runId, run.status(), status, device.getId());
+                        // Security review (2026-10-19): a FINISHED run does not move anymore. A device that sends
+                        // "complete" again with a new id reruns neither results nor triggers.
+                        log.info("Edge: run {} already {}: event {} of device {} ignored", runId, run.status(), status, device.getId());
                         return Mono.just(Outcome.IGNORED);
                     }
                     Map<String, Object> extra = new LinkedHashMap<>();
@@ -356,7 +356,7 @@ public class EdgeEventConsumer {
                     if (results != null && results.isObject() && results.toString().length() <= MAX_RESULTS_CHARS) {
                         extra.put("results", EdgeJson.MAPPER.convertValue(results, LinkedHashMap.class));
                     }
-                    String message = "Device " + device.getId() + " : " + status + (extra.containsKey("reason") ? " (" + extra.get("reason") + ")" : "");
+                    String message = "Device " + device.getId() + ": " + status + (extra.containsKey("reason") ? " (" + extra.get("reason") + ")" : "");
                     return this.runs.emit(tenantId, device.getId(), run, type, status, message, at, extra)
                             .thenReturn(Outcome.PROCESSED)
                             .defaultIfEmpty(Outcome.PROCESSED);
@@ -364,19 +364,19 @@ public class EdgeEventConsumer {
                 .defaultIfEmpty(Outcome.IGNORED);
     }
 
-    /** Le run désigné, s'il appartient à CE device ; vide (et WARN) sinon. */
+    /** The designated run, if it belongs to THIS device; empty (and WARN) otherwise. */
     private Mono<EdgeStore.RunRef> ownRun(String tenantId, Device device, String runId) {
         return this.store.run(tenantId, runId)
                 .filter(run -> {
                     if (!device.getId().equals(run.deviceId())) {
                         this.ignored.incrementAndGet();
-                        log.warn("Edge : le device {} parle du run {} qui n'est pas le sien (device {}) : ignoré", device.getId(), runId, run.deviceId());
+                        log.warn("Edge: device {} talks about run {}, which is not its own (device {}): ignored", device.getId(), runId, run.deviceId());
                         return false;
                     }
                     return true;
                 })
                 .switchIfEmpty(Mono.defer(() -> {
-                    log.warn("Edge : run {} inconnu (ou d'un autre device) dans le locataire {} : événement ignoré", runId, tenantId);
+                    log.warn("Edge: run {} unknown (or belonging to another device) in tenant {}: event ignored", runId, tenantId);
                     return Mono.empty();
                 }));
     }
@@ -386,7 +386,7 @@ public class EdgeEventConsumer {
     private Mono<Outcome> log(String tenantId, Device device, JsonNode body) {
         String runId = body.path("run_id").isString() ? body.path("run_id").asString() : null;
         if (runId == null || !body.path("seq").isIntegralNumber()) {
-            log.warn("Edge : lot de journal illisible du device {}, ignoré", device.getId());
+            log.warn("Edge: unreadable log batch from device {}, ignored", device.getId());
             return Mono.just(Outcome.IGNORED);
         }
         long seq = body.path("seq").asLong();
@@ -394,16 +394,16 @@ public class EdgeEventConsumer {
         try {
             lines = lines(body, this.clock.now());
         } catch (EdgeProtocolException e) {
-            log.warn("Edge : lot de journal {} du run {} refusé : {}", seq, runId, e.getMessage());
+            log.warn("Edge: log batch {} of run {} refused: {}", seq, runId, e.getMessage());
             return Mono.just(Outcome.IGNORED);
         }
         Instant now = this.clock.now();
         return ownRun(tenantId, device, runId)
                 .flatMap(run -> {
                     if (run.endedAt() != null && now.isAfter(run.endedAt().plus(this.settings.lateLogs()))) {
-                        // Revue sécurité (2026-10-19) : passé ce délai après la fin, plus rien ne s'ajoute au
-                        // journal d'un run — un device ne remplit pas la base avec le journal d'un run clos.
-                        log.warn("Edge : lot {} du run {} reçu plus de {} après sa fin ({}) : refusé", seq, runId,
+                        // Security review (2026-10-19): past this delay after the end, nothing more is added to a run's
+                        // log — a device does not fill the database with the log of a closed run.
+                        log.warn("Edge: batch {} of run {} received more than {} after its end ({}): refused", seq, runId,
                                 this.settings.lateLogs(), run.endedAt());
                         return Mono.just(Outcome.IGNORED);
                     }
@@ -412,11 +412,11 @@ public class EdgeEventConsumer {
                                 List<EdgeStore.LogLine> kept = capped(lines, this.settings.maxLogLines() - usage.lines(),
                                         this.settings.maxLogBytes() - usage.bytes());
                                 if (kept.isEmpty()) {
-                                    log.debug("Edge : journal du run {} plein ({} lignes, {} octets), lot {} écarté", runId, usage.lines(), usage.bytes(), seq);
+                                    log.debug("Edge: log of run {} full ({} lines, {} bytes), batch {} discarded", runId, usage.lines(), usage.bytes(), seq);
                                     return Mono.just(Outcome.PROCESSED);
                                 }
                                 if (kept.size() < lines.size()) {
-                                    log.warn("Edge : journal du run {} plafonné ({} lignes, {} octets) : {} lignes du lot {} écartées",
+                                    log.warn("Edge: log of run {} capped ({} lines, {} bytes): {} lines of batch {} discarded",
                                             runId, this.settings.maxLogLines(), this.settings.maxLogBytes(), lines.size() - kept.size(), seq);
                                 }
                                 return this.store.appendLogs(tenantId, device.getId(), runId, seq, kept, now).thenReturn(Outcome.PROCESSED);
@@ -425,7 +425,10 @@ public class EdgeEventConsumer {
                 .defaultIfEmpty(Outcome.IGNORED);
     }
 
-    /** Le début du lot qui tient dans ce qui reste : {@code roomLines} lignes et {@code roomBytes} octets (UTF-8). */
+    /**
+     * The beginning of the batch that fits in what is left: {@code roomLines} lines and
+     * {@code roomBytes} bytes (UTF-8).
+     */
     static List<EdgeStore.LogLine> capped(List<EdgeStore.LogLine> lines, long roomLines, long roomBytes) {
         List<EdgeStore.LogLine> kept = new ArrayList<>();
         long bytes = 0;
@@ -442,7 +445,7 @@ public class EdgeEventConsumer {
         return kept;
     }
 
-    /** {@code lines: [{t, s, l}]}, ou {@code enc: "gzip+base64", data} (un tableau JSON de ces lignes, ou du texte). */
+    /** {@code lines: [{t, s, l}]}, or {@code enc: "gzip+base64", data} (a JSON array of these lines, or text). */
     static List<EdgeStore.LogLine> lines(JsonNode body, Instant now) {
         JsonNode items = body.get("lines");
         if (items == null && "gzip+base64".equals(body.path("enc").asString(""))) {
@@ -487,12 +490,12 @@ public class EdgeEventConsumer {
         return out;
     }
 
-    /** {@code t} en millisecondes Unix (ou en secondes si la valeur est petite), ou ISO 8601. */
+    /** {@code t} in Unix milliseconds (or in seconds if the value is small), or ISO 8601. */
     static Instant time(JsonNode t, Instant fallback) {
         Instant parsed = parsedTime(t);
-        // Hors de la fenêtre autour de l'heure de réception (horloge du device fausse, valeur forgée) :
-        // l'heure de réception. Une valeur hors de la plage de timestamptz faisait échouer l'insertion à
-        // chaque livraison (message empoisonné).
+        // Outside the window around the time of receipt (wrong device clock, forged value):
+        // the time of receipt. A value outside the timestamptz range made the insert fail on
+        // every delivery (poisoned message).
         return parsed == null || parsed.isBefore(fallback.minus(PAST_WINDOW)) || parsed.isAfter(fallback.plus(FUTURE_WINDOW))
                 ? fallback : parsed;
     }
@@ -532,7 +535,7 @@ public class EdgeEventConsumer {
             while ((n = in.read(buffer)) > 0) {
                 out.write(buffer, 0, n);
                 if (out.size() > MAX_INFLATED_BYTES) {
-                    // Une bombe de décompression ne passe pas : le lot est refusé.
+                    // A decompression bomb does not get through: the batch is refused.
                     throw new EdgeProtocolException("LOG_INVALID", "inflated batch larger than " + MAX_INFLATED_BYTES + " bytes");
                 }
             }
@@ -542,7 +545,7 @@ public class EdgeEventConsumer {
         }
     }
 
-    /** Coupé à {@code max} caractères ; un NUL (refusé par PostgreSQL dans un TEXT, SQLSTATE 22021) devient U+FFFD. */
+    /** Cut at {@code max} characters; a NUL (refused by PostgreSQL in a TEXT, SQLSTATE 22021) becomes U+FFFD. */
     static String abbreviate(String value, int max) {
         if (value == null) {
             return null;

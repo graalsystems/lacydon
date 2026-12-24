@@ -18,13 +18,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Ce que l'API rend d'une infrastructure : tout, sauf les valeurs secrètes de ses métadonnées (2026-10-30,
- * ADR 0015). Le registre les ouvre à la lecture pour que le domaine (buckets gérés) reçoive des identifiants
- * utilisables ; l'objet porte donc du CLAIR, marqué ({@link Metadata#isSecret}). La vue {@code Internal} de
- * l'administrateur de la plateforme ne filtre rien dans une {@code Metadata} (carte libre) : avant ce filtre,
- * {@code GET /infrastructures/default} rendait {@code custom-blob-storage-access-secret} en clair. Même masque
- * que les métadonnées d'un locataire ({@value SecretMetadataKeys#MASK}). L'objet du domaine n'est pas touché :
- * c'est une copie qui sort.
+ * What the API returns of an infrastructure: everything, except the secret values of its metadata
+ * (2026-10-30, ADR 0015). The registry opens them on read so that the domain (managed buckets) receives
+ * usable credentials; the object therefore carries CLEAR TEXT, marked ({@link Metadata#isSecret}). The
+ * platform administrator's {@code Internal} view filters nothing in a {@code Metadata} (free-form map):
+ * before this filter, {@code GET /infrastructures/default} returned
+ * {@code custom-blob-storage-access-secret} in clear text. Same mask as the metadata of a tenant
+ * ({@value SecretMetadataKeys#MASK}). The domain object is not touched: it is a copy that goes out.
  */
 final class InfrastructureResponses {
 
@@ -56,8 +56,8 @@ final class InfrastructureResponses {
     }
 
     /**
-     * Un PATCH qui renvoie le masque (un client qui remplace {@code /metadata} entier par ce qu'il a lu) GARDE
-     * la valeur d'avant, au lieu de sceller {@value SecretMetadataKeys#MASK} à la place du vrai secret.
+     * A PATCH that sends the mask back (a client replacing the whole {@code /metadata} with what it read) KEEPS
+     * the previous value, instead of sealing {@value SecretMetadataKeys#MASK} in place of the real secret.
      */
     static Infrastructure keepMaskedSecrets(Infrastructure before, Infrastructure patched) {
         if (before == null || patched == null || before.getMetadata() == null || patched.getMetadata() == null) {

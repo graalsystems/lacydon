@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Enchaînements d'étapes pour les tests de bout en bout."""
+"""Chains of steps for the end-to-end tests."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from tests.scenarios import SP_CONTAINER
 def pipeline(
     env: Env, source: str, container: str, **extra: str
 ) -> dict[str, dict[str, Any]]:
-    """extract -> clean -> load, un conteneur ; renvoie le résumé de chaque étape."""
+    """extract -> clean -> load, one container; returns the summary of each step."""
     out: dict[str, dict[str, Any]] = {}
     out["extract"] = run_extract(env.runtime(source, container, **extra))
     out["clean"] = run_clean(env.runtime(source, container, **extra))

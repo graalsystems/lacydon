@@ -62,12 +62,12 @@ class Visitor(AbstractVisitor):
 
     def visit_io(self, task):
         visitor = IOVisitor(task=task)
-        # Une source CDC n'a pas d'objet : elle se visite par son connecteur.
+        # A CDC source has no object: it is visited through its connector.
         target = task.params.object
         visitor.visit(task.params.connector if target is None else target)
         self.buffer.append(visitor.buffer)
 
-    # ── Lignage (lot L07, §8) : `gr.start` puis `gr.observe` après chaque tâche ──
+    # ── Lineage (lot L07, §8): `gr.start` then `gr.observe` after each task ──
 
     def before_tasks(self, dag):
         self.buffer.modules.append(RUNTIME_IMPORT)
@@ -136,7 +136,7 @@ class Visitor(AbstractVisitor):
 
     @dispatch(OrderTask)  # type: ignore[no-redef]
     def visit(self, task: OrderTask):
-        # `direction` est validée (asc ou desc) par OrderParams.
+        # `direction` is validated (asc or desc) by OrderParams.
         columns = [
             f"col({py_str(columns['name'])}).{columns['direction']}()"
             for columns in task.params.columns
@@ -254,7 +254,7 @@ class Visitor(AbstractVisitor):
         visitor.visit(task)
         self.buffer.append(visitor.buffer)
 
-    # ── Préparation de données (2026-09-28) ───────────────────────────────────
+    # ── Data preparation (2026-09-28) ─────────────────────────────────────────
 
     SPARK_TYPES = {
         "int32": "int",
@@ -339,8 +339,8 @@ class Visitor(AbstractVisitor):
     def visit(self, task: CastTask):
         src, out = self.names(task)
         casts = "".join(
-            # ADR 0120 : `vector` = array<float>, lu depuis le texte JSON de la colonne (un
-            # tableau Spark rendu en texte s'écrit aussi « [0.1, 0.2] ») ; illisible → null.
+            # ADR 0120: `vector` = array<float>, read from the JSON text of the column (a Spark
+            # array rendered as text is also written "[0.1, 0.2]"); unreadable → null.
             f".withColumn({py_str(c.name)}, F.from_json(F.col({py_str(c.name)})"
             ".cast('string'), 'array<float>'))"
             if c.type.value == "vector"
@@ -376,8 +376,8 @@ class Visitor(AbstractVisitor):
 
     @dispatch(UnpivotTask)  # type: ignore[no-redef]
     def visit(self, task: UnpivotTask):
-        # Une sélection par colonne dépivotée, réunies : portable de Spark 3.0 à 4.x
-        # (`DataFrame.unpivot` n'existe qu'à partir de 3.4).
+        # One select per unpivoted column, unioned: portable from Spark 3.0 to 4.x
+        # (`DataFrame.unpivot` only exists from 3.4 on).
         src, out = self.names(task)
         params = task.params
         ids = [f"F.col({py_str(c)})" for c in params.id_columns]
@@ -396,8 +396,8 @@ class Visitor(AbstractVisitor):
         spec = self.window_spec(params)
         function = params.function.value
         if function == "cumulative_sum":
-            # Cadre en LIGNES : un ex aequo n'hérite pas du cumul de son jumeau (le cadre
-            # par défaut de Spark, RANGE, leur donnerait le même cumul).
+            # Frame in ROWS: a tied row does not inherit the running total of its twin (Spark's
+            # default frame, RANGE, would give them the same total).
             expression = (
                 f"F.sum({py_str(params.column)}).over({spec}"
                 ".rowsBetween(Window.unboundedPreceding, Window.currentRow))"
@@ -408,7 +408,7 @@ class Visitor(AbstractVisitor):
                 f".over({spec})"
             )
         elif function in ("rolling_sum", "rolling_mean"):
-            # Cadre de `size` lignes jusqu'à la ligne courante, comme `rolling` de Pandas.
+            # Frame of `size` rows up to the current row, like Pandas `rolling`.
             aggregate = "sum" if function == "rolling_sum" else "avg"
             expression = (
                 f"F.{aggregate}({py_str(params.column)}).over({spec}"
@@ -423,8 +423,8 @@ class Visitor(AbstractVisitor):
 
     @dispatch(ExplodeTask)  # type: ignore[no-redef]
     def visit(self, task: ExplodeTask):
-        # `split` prend une expression régulière : le séparateur y est échappé
-        # (`literal_regex`). `explode_outer` garde une ligne nulle, comme pandas.
+        # `split` takes a regular expression: the separator is escaped in it
+        # (`literal_regex`). `explode_outer` keeps a null row, like pandas.
         src, out = self.names(task)
         name = py_str(task.params.column)
         self.emit(
@@ -450,11 +450,11 @@ class Visitor(AbstractVisitor):
             f"F.{function}(F.to_date(F.col({py_str(task.params.column)}))))"
         )
 
-    # ── Lot « fonctions » (2026-10-27) ────────────────────────────────────────
+    # ── Lot "functions" (2026-10-27) ────────────────────────────────────────
 
     @dispatch(DeduplicateTask)  # type: ignore[no-redef]
     def visit(self, task: DeduplicateTask):
-        # `row_number` sur la clé, nulls en dernier (comme Pandas), puis la ligne 1.
+        # `row_number` on the key, nulls last (like Pandas), then row 1.
         src, out = self.names(task)
         params = task.params
         order = ", ".join(
@@ -471,8 +471,8 @@ class Visitor(AbstractVisitor):
 
     @dispatch(RegexTask)  # type: ignore[no-redef]
     def visit(self, task: RegexTask):
-        # `regexp_extract` rend « » sans correspondance : `when(rlike)` rend null, comme
-        # Pandas. Groupe 0 = toute la correspondance (numérotation de java.util.regex).
+        # `regexp_extract` returns "" when there is no match: `when(rlike)` returns null, like
+        # Pandas. Group 0 = the whole match (java.util.regex numbering).
         src, out = self.names(task)
         params = task.params
         column = f"F.col({py_str(params.column)})"
@@ -503,10 +503,10 @@ class Visitor(AbstractVisitor):
             f"F.date_format(F.try_to_timestamp({column}, F.lit({py_str(spec.java)})), "
             f"{py_str(spec.output_java)}))"
         )
-        # `try_to_timestamp` (Spark ≥ 3.5) : une date impossible (31/02) rend null, y
-        # compris en mode ANSI (défaut de Spark 4, où `to_timestamp` lève). Spark 3 :
-        # sous la politique par défaut (EXCEPTION), l'ancien analyseur lirait 31/02 et
-        # Spark LÈVERAIT ; CORRECTED rend null.
+        # `try_to_timestamp` (Spark ≥ 3.5): an impossible date (31/02) returns null, including
+        # in ANSI mode (Spark 4 default, where `to_timestamp` raises). Spark 3:
+        # under the default policy (EXCEPTION), the old parser would read 31/02 and
+        # Spark WOULD RAISE; CORRECTED returns null.
         self.buffer.logic.append(
             "spark.conf.set('spark.sql.legacy.timeParserPolicy', 'CORRECTED')"
         )
@@ -527,8 +527,8 @@ class Visitor(AbstractVisitor):
             )
         self.emit(f"{out} = {src}.withColumn({py_str(task.params.output)}, {chain})")
 
-    # ── Lot L07 (2026-10-10) : contrôles qualité, aperçu ─────────────────────
-    # Les contrôles s'évaluent par fonctions Spark (agrégats, jamais de collect massif).
+    # ── Lot L07 (2026-10-10): quality checks, preview ─────────────────────
+    # The checks are evaluated with Spark functions (aggregates, never a massive collect).
 
     @dispatch(ExpectTask)  # type: ignore[no-redef]
     def visit(self, task: ExpectTask):

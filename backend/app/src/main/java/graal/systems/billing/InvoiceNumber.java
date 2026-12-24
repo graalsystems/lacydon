@@ -12,33 +12,36 @@ import java.time.ZoneOffset;
 import java.util.regex.Pattern;
 
 /**
- * Le numéro d'une facture ou d'un avoir (décision D7, 2026-10-27, ADR 0098) : {@code GS-<année>-<rang>}, rang sur
- * quatre chiffres au moins ({@code GS-2026-0001}, puis {@code GS-2026-10000} au-delà de 9 999 : jamais tronqué).
+ * The number of an invoice or credit note (decision D7, 2026-10-27, ADR 0098): {@code GS-<year>-<rank>}, rank on
+ * at least four digits ({@code GS-2026-0001}, then {@code GS-2026-10000} beyond 9,999: never truncated).
  *
  * <ul>
- *   <li><strong>Une séquence par émetteur</strong>, pas par locataire : l'émetteur est l'exploitant de l'instance
- *       (l'éditeur en SaaS, l'opérateur chez un client) ; BOFiP BOI-TVA-DECLA-30-20-20-10 §110 : une série par client
- *       ne se justifie pas en principe.</li>
- *   <li><strong>Factures et avoirs dans la MÊME séquence</strong> : l'avoir est assimilé à une facture (CGI art. 289,
- *       I-5) et une série distincte doit être justifiée par les conditions d'exercice de l'activité (BOFiP §80) ; la
- *       nature du document est portée par le document (titre « Avoir », type 381 du XML Factur-X).</li>
- *   <li><strong>Rang remis à 1 chaque 1er janvier</strong> : l'année dans le numéro garantit que deux documents émis la
- *       même année ne portent jamais le même numéro (BOFiP §90). L'année est celle de la DATE D'ÉMISSION imprimée,
- *       en UTC comme toutes les dates de la facture ({@code InvoicePdfRenderer}, {@code FacturXWriter}).</li>
+ *   <li><strong>One sequence per issuer</strong>, not per tenant: the issuer is the operator of the instance
+ *       (the vendor in SaaS, the operator at a customer's site); BOFiP BOI-TVA-DECLA-30-20-20-10 §110: one
+ *       series
+ *       per customer is not justified in principle.</li>
+ *   <li><strong>Invoices and credit notes in the SAME sequence</strong>: a credit note is treated as an invoice
+ *   (CGI
+ *       art. 289, I-5) and a distinct series must be justified by the way the business is run (BOFiP §80); the
+ *       nature of the document is carried by the document (title "Credit", type 381 in the Factur-X XML).</li>
+ *   <li><strong>Rank reset to 1 every January 1</strong>: the year in the number guarantees that two documents
+ *   issued
+ *       in the same year never carry the same number (BOFiP §90). The year is that of the printed ISSUE DATE,
+ *       in UTC like all the invoice dates ({@code InvoicePdfRenderer}, {@code FacturXWriter}).</li>
  * </ul>
  *
- * <p>Les documents émis avant D7 gardent leur numéro {@code GS<n>} (un numéro émis ne change pas).</p>
+ * <p>Documents issued before D7 keep their {@code GS<n>} number (an issued number does not change).</p>
  *
- * @param value    le numéro, tel qu'imprimé et tel qu'identifiant ({@code invoice.id})
- * @param year     l'année civile de la séquence
- * @param rank     le rang dans l'année, à partir de 1
- * @param issuedAt l'instant d'émission, pris APRÈS le verrou de la séquence : l'ordre des numéros est celui des dates
+ * @param value    the number, as printed and as identifier ({@code invoice.id})
+ * @param year     the calendar year of the sequence
+ * @param rank     the rank within the year, starting at 1
+ * @param issuedAt the issue instant, taken AFTER the sequence lock: the order of numbers is that of the dates
  */
 public record InvoiceNumber(String value, int year, long rank, Instant issuedAt) {
 
     public static final String PREFIX = "GS";
 
-    /** Le format de D7 ; les numéros d'avant ({@code GS<n>}) ne le suivent pas. */
+    /** The D7 format; earlier numbers ({@code GS<n>}) do not follow it. */
     public static final Pattern FORMAT = Pattern.compile("^GS-(\\d{4})-(\\d{4,})$");
 
     public static InvoiceNumber of(int year, long rank, Instant issuedAt) {
@@ -48,7 +51,7 @@ public record InvoiceNumber(String value, int year, long rank, Instant issuedAt)
         return new InvoiceNumber(String.format("%s-%04d-%04d", PREFIX, year, rank), year, rank, issuedAt);
     }
 
-    /** L'année civile (UTC) d'un instant d'émission. */
+    /** The calendar year (UTC) of an issue instant. */
     public static int yearOf(Instant issuedAt) {
         return issuedAt.atOffset(ZoneOffset.UTC).getYear();
     }

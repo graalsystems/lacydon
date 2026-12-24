@@ -32,17 +32,17 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code s_system.job_schedule} contre un VRAI PostgreSQL (R2.3, ADR 0018) : le changelog Liquibase
- * du schéma, joué tel qu'en production, puis la réservation des échéances par deux planificateurs
- * CONCURRENTS. C'est la propriété qui compte : une échéance n'est jamais déclenchée deux fois.
+ * {@code s_system.job_schedule} against a REAL PostgreSQL (R2.3, ADR 0018): the schema's Liquibase
+ * changelog, run as in production, then the reservation of due times by two CONCURRENT
+ * schedulers. This is the property that matters: a due time is never triggered twice.
  *
- * <p>Base : un conteneur {@code postgres:16-alpine} (Testcontainers), ou la base JETABLE désignée par
- * {@code GRAAL_TEST_POSTGRES_URL} / {@code _USER} / {@code _PASSWORD} — la même convention que
+ * <p>Database: a {@code postgres:16-alpine} container (Testcontainers), or the DISPOSABLE database designated by
+ * {@code GRAAL_TEST_POSTGRES_URL} / {@code _USER} / {@code _PASSWORD} — the same convention as
  * {@code FullContext}.
  *
- * <p>Nommé {@code *Test} et non {@code *IntegrationTests} À DESSEIN : failsafe est coupé par défaut
- * ({@code skip.integration.tests=true} du pom racine), et sous ce nom-là la preuve ne tournerait
- * jamais en CI.
+ * <p>Named {@code *Test} and not {@code *IntegrationTests} ON PURPOSE: failsafe is disabled by default
+ * ({@code skip.integration.tests=true} in the root pom), and under that name the proof would never run
+ * in CI.
  */
 class R2dbcJobScheduleRepositoryAdapterImplTest {
 
@@ -74,8 +74,8 @@ class R2dbcJobScheduleRepositoryAdapterImplTest {
             password = "graal";
         }
         dataSource = new DriverManagerDataSource(jdbcUrl, user, password);
-        // Sous un build parallele (-T1C), le conteneur peut etre declare pret avant que son port mappe
-        // accepte les connexions (refus constate le 2026-10-01, vert seul) : on reessaie, borne a 30 s.
+        // Under a parallel build (-T1C), the container may be declared ready before its mapped port
+        // accepts connections (refusal observed on 2026-10-01, green alone): we retry, bounded to 30 s.
         Connection first = null;
         for (int attempt = 1; first == null; attempt++) {
             try {
@@ -105,14 +105,14 @@ class R2dbcJobScheduleRepositoryAdapterImplTest {
     }
 
     @AfterAll
-    static void fin() {
+    static void end() {
         if (postgres != null) {
             postgres.stop();
         }
     }
 
     @BeforeEach
-    void vider() {
+    void clear() {
         databaseClient.sql("delete from s_system.job_schedule").then().block();
     }
 
@@ -121,7 +121,7 @@ class R2dbcJobScheduleRepositoryAdapterImplTest {
     }
 
     @Test
-    @DisplayName("save crée puis REMPLACE l'échéance d'un job (un PATCH du schedule)")
+    @DisplayName("save creates then REPLACES a job's due time (a PATCH of the schedule)")
     void saveUpsert() {
         adapter.save(planned("job-1", NOW)).block();
         adapter.save(new PlannedJob("energie-demo", "job-1", "0 3 * * *", "Europe/Paris", "infra-2", null, NOW.plusSeconds(3600))).block();
@@ -135,38 +135,38 @@ class R2dbcJobScheduleRepositoryAdapterImplTest {
     }
 
     @Test
-    @DisplayName("claimDue ne réserve que les échéances DUES, et avance chacune à la suivante")
-    void seulementLesDues() {
+    @DisplayName("claimDue only reserves the DUE times, and advances each to the next one")
+    void onlyTheDueOnes() {
         adapter.save(planned("due", NOW.minusSeconds(30))).block();
         adapter.save(planned("future", NOW.plusSeconds(30))).block();
 
         List<PlannedJob> reserves = adapter.claimDue(NOW, 20, p -> Optional.of(NOW.plusSeconds(60))).collectList().block();
 
         assertThat(reserves).extracting(PlannedJob::jobId).containsExactly("due");
-        assertThat(reserves.getFirst().nextFireAt()).as("la valeur rendue est celle qui était DUE").isEqualTo(NOW.minusSeconds(30));
+        assertThat(reserves.getFirst().nextFireAt()).as("the returned value is the one that was DUE").isEqualTo(NOW.minusSeconds(30));
         assertThat(adapter.find("energie-demo", "due").block().nextFireAt()).isEqualTo(NOW.plusSeconds(60));
         assertThat(adapter.find("energie-demo", "future").block().nextFireAt()).isEqualTo(NOW.plusSeconds(30));
-        // Rejouer au même instant ne rend plus rien : l'échéance a été consommée.
+        // Replaying at the same instant returns nothing more: the due time has been consumed.
         assertThat(adapter.claimDue(NOW, 20, p -> Optional.of(NOW.plusSeconds(60))).collectList().block()).isEmpty();
     }
 
     @Test
-    @DisplayName("une expression sans échéance suivante retire la ligne")
-    void plusDEcheance() {
-        adapter.save(planned("dernier", NOW.minusSeconds(1))).block();
+    @DisplayName("an expression with no next due time removes the row")
+    void noMoreDueDate() {
+        adapter.save(planned("last", NOW.minusSeconds(1))).block();
         assertThat(adapter.claimDue(NOW, 20, p -> Optional.empty()).collectList().block()).hasSize(1);
-        assertThat(adapter.find("energie-demo", "dernier").block()).isNull();
+        assertThat(adapter.find("energie-demo", "last").block()).isNull();
     }
 
     @Test
-    @DisplayName("deux planificateurs CONCURRENTS : chaque échéance due est réservée une fois, et une seule")
-    void jamaisDeuxFois() {
+    @DisplayName("two CONCURRENT schedulers: each due time is reserved once, and only once")
+    void neverTwice() {
         IntStream.range(0, 30).forEach(i -> adapter.save(planned("job-" + i, NOW.minus(i + 1, ChronoUnit.SECONDS))).block());
 
-        // L'avance de l'échéance est LENTE : la première transaction garde ses verrous assez longtemps
-        // pour que la seconde tombe dessus. Sans SKIP LOCKED, elle attendrait puis relirait des lignes
-        // déjà consommées ; sans FOR UPDATE, les deux réserveraient les mêmes.
-        Function<PlannedJob, Optional<Instant>> lente = p -> {
+        // The advance of the due time is SLOW: the first transaction keeps its locks long enough
+        // for the second to run into them. Without SKIP LOCKED, it would wait then reread rows
+        // already consumed; without FOR UPDATE, both would reserve the same ones.
+        Function<PlannedJob, Optional<Instant>> slow = p -> {
             try {
                 Thread.sleep(20);
             } catch (InterruptedException e) {
@@ -174,15 +174,15 @@ class R2dbcJobScheduleRepositoryAdapterImplTest {
             }
             return Optional.of(NOW.plusSeconds(60));
         };
-        List<PlannedJob> tous = Flux.merge(
-                        adapter.claimDue(NOW, 20, lente).subscribeOn(Schedulers.boundedElastic()),
-                        adapter.claimDue(NOW, 20, lente).subscribeOn(Schedulers.boundedElastic()),
-                        adapter.claimDue(NOW, 20, lente).subscribeOn(Schedulers.boundedElastic()))
+        List<PlannedJob> all = Flux.merge(
+                        adapter.claimDue(NOW, 20, slow).subscribeOn(Schedulers.boundedElastic()),
+                        adapter.claimDue(NOW, 20, slow).subscribeOn(Schedulers.boundedElastic()),
+                        adapter.claimDue(NOW, 20, slow).subscribeOn(Schedulers.boundedElastic()))
                 .collectList().block();
 
-        Set<String> vus = new HashSet<>();
-        assertThat(tous).allSatisfy(p -> assertThat(vus.add(p.jobId())).as("réservé deux fois : " + p.jobId()).isTrue());
-        assertThat(vus).hasSize(30);
-        assertThat(adapter.claimDue(NOW, 100, lente).collectList().block()).as("plus rien de dû").isEmpty();
+        Set<String> seen = new HashSet<>();
+        assertThat(all).allSatisfy(p -> assertThat(seen.add(p.jobId())).as("reserved twice: " + p.jobId()).isTrue());
+        assertThat(seen).hasSize(30);
+        assertThat(adapter.claimDue(NOW, 100, slow).collectList().block()).as("nothing due anymore").isEmpty();
     }
 }

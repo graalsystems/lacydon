@@ -17,14 +17,17 @@ import org.springframework.http.HttpStatus;
 import java.util.Optional;
 
 /**
- * Une base qui ne sert pas à temps n'est pas une erreur interne (2026-10-03) : 503 ou 504 NOMMÉS,
- * pas un 500 {@code UNKNOWN}. Lu dans la chaîne des causes (Spring enveloppe les exceptions R2DBC
- * dans des {@code DataAccessException}) :
+ * A database that does not serve in time is not an internal error (2026-10-03): explicit 503 or 504,
+ * not a 500 {@code UNKNOWN}. Read from the cause chain (Spring wraps R2DBC exceptions
+ * in {@code DataAccessException}):
  * <ul>
- *   <li>{@code lock_timeout} (SQLSTATE {@code 55P03}, {@code lock_not_available}) → 503 {@code DATABASE_BUSY} ;</li>
- *   <li>acquisition d'une connexion expirée ({@code spring.r2dbc.pool.max-acquire-time} ; r2dbc-pool lève une
- *       {@code R2dbcTimeoutException} « Connection acquisition timed out », sans SQLSTATE) → 503 {@code DATABASE_BUSY} ;</li>
- *   <li>{@code statement_timeout} (SQLSTATE {@code 57014}, {@code query_canceled}) → 504 {@code DATABASE_TIMEOUT}.</li>
+ *   <li>{@code lock_timeout} (SQLSTATE {@code 55P03}, {@code lock_not_available}) → 503 {@code
+ *       DATABASE_BUSY};</li>
+ *   <li>expired connection acquisition ({@code spring.r2dbc.pool.max-acquire-time}; r2dbc-pool throws an
+ *       {@code R2dbcTimeoutException} "Connection acquisition timed out", without SQLSTATE) → 503
+ *       {@code DATABASE_BUSY};</li>
+ *   <li>{@code statement_timeout} (SQLSTATE {@code 57014}, {@code query_canceled}) → 504 {@code
+ *       DATABASE_TIMEOUT}.</li>
  * </ul>
  */
 public final class DatabaseUnavailable {

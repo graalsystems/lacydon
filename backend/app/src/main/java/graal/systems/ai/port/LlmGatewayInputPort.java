@@ -19,33 +19,33 @@ import reactor.core.publisher.Mono;
 import java.util.List;
 import java.util.Map;
 
-/** La passerelle LLM : l'API compatible OpenAI, et le cœur réutilisé par le RAG et les assistants. */
+/** The LLM gateway: the OpenAI-compatible API, and the core reused by RAG and the assistants. */
 public interface LlmGatewayInputPort {
 
     /**
-     * L'appelant et son projet : la clé de projet présentée, ou un jeton graal qui porte {@code /llm/use}
-     * sur {@code projectId} (403 sinon, 404 si le projet n'existe pas, 400 sans projet).
+     * The caller and their project: the project key presented, or a graal token that holds {@code /llm/use}
+     * on {@code projectId} (403 otherwise, 404 if the project does not exist, 400 without a project).
      */
     Mono<LlmCaller> caller(Tenant tenant, String projectId);
 
-    /** {@code POST /llm/v1/chat/completions}, sans flux : la réponse OpenAI et ses comptes. */
+    /** {@code POST /llm/v1/chat/completions}, without streaming: the OpenAI response and its counts. */
     Mono<ChatOutcome> chat(Tenant tenant, String projectId, Map<String, Object> body);
 
     /**
-     * {@code POST /llm/v1/chat/completions} avec {@code stream: true} : les données SSE, {@code [DONE]}
-     * compris. Le {@code Mono} échoue AVANT tout octet envoyé (droit, modèle, quota).
+     * {@code POST /llm/v1/chat/completions} with {@code stream: true}: the SSE data, {@code [DONE]}
+     * included. The {@code Mono} fails BEFORE any byte is sent (permission, model, quota).
      */
     Mono<Flux<String>> chatStream(Tenant tenant, String projectId, Map<String, Object> body);
 
     /** {@code POST /llm/v1/embeddings}. */
     Mono<Map<String, Object>> embeddings(Tenant tenant, String projectId, Map<String, Object> body);
 
-    /** {@code GET /llm/v1/models} : les modèles que l'appelant peut nommer. */
+    /** {@code GET /llm/v1/models}: the models the caller can name. */
     Mono<Map<String, Object>> models(Tenant tenant, String projectId);
 
-    /** Une complétion pour un appelant déjà résolu ({@code operation} : le nom du journal d'usage). */
+    /** A completion for an already resolved caller ({@code operation}: the name in the usage log). */
     Mono<ChatOutcome> complete(LlmCaller caller, Map<String, Object> body, String operation);
 
-    /** Des vecteurs pour un appelant déjà résolu. */
+    /** Vectors for an already resolved caller. */
     Mono<EmbeddingOutcome> embed(LlmCaller caller, String model, List<String> inputs, String operation);
 }

@@ -5,7 +5,7 @@ import { parseNewPaymentKind, type NewPaymentKind } from '@/features/billing/bil
 import { PaymentMethodCreatePage } from '@/features/billing/payment-methods-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Ajouter un moyen de paiement (lot L01) : mandat SEPA ou virement ; le choix vit dans l'URL (`?kind=`). */
+/** Add a payment method (lot L01): SEPA mandate or bank transfer; the choice lives in the URL (`?kind=`). */
 export const Route = createFileRoute('/$tenant/billing/payment-methods/new')({
   validateSearch: (search: Record<string, unknown>): { kind: NewPaymentKind } => ({
     kind: parseNewPaymentKind(search['kind']),

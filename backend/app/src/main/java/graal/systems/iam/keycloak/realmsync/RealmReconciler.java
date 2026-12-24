@@ -18,24 +18,24 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Rapproche le realm VIVANT de son export versionné ({@code deploy/keycloak/realm-export.admin.json},
- * rendu par le chart) — dette 1 de {@code deploy/CLAUDE.md}, 2026-10-06.
+ * Reconciles the LIVE realm with its versioned export ({@code deploy/keycloak/realm-export.admin.json},
+ * rendered by the chart) — debt 1 of {@code deploy/CLAUDE.md}, 2026-10-06.
  *
- * <p>{@code kc.sh start --import-realm} n'importe que les realms ABSENTS : passé le premier démarrage,
- * une modification de l'export (une URI de redirection, un thème) était ignorée en silence. Ici, et
- * seulement pour ce qui est de la CONFIGURATION :</p>
+ * <p>{@code kc.sh start --import-realm} only imports ABSENT realms: after the first startup,
+ * a change to the export (a redirect URI, a theme) was silently ignored. Here, and
+ * only for what is CONFIGURATION:</p>
  * <ul>
- *   <li>réglages du realm de {@link #REALM_FIELDS} (thème, langues, politique de connexion…) ;</li>
- *   <li>rôles du realm : créés s'ils manquent, description alignée — jamais supprimés ;</li>
- *   <li>clients existants : champs de {@link #CLIENT_FIELDS} et attributs nommés par l'export
- *       (ajoutés ou alignés, jamais retirés) ; un client PUBLIC absent est créé ; un client
- *       CONFIDENTIEL absent ne l'est pas (son secret et son compte de service viennent de l'import
- *       initial ; on le signale).</li>
+ *   <li>realm settings of {@link #REALM_FIELDS} (theme, languages, login policy…);</li>
+ *   <li>realm roles: created if missing, description aligned — never deleted;</li>
+ *   <li>existing clients: fields of {@link #CLIENT_FIELDS} and attributes named by the export
+ *       (added or aligned, never removed); an absent PUBLIC client is created; an absent CONFIDENTIAL
+ *       client is not (its secret and service account come from the initial
+ *       import; it is reported).</li>
  * </ul>
- * <p>Jamais : les utilisateurs, les mots de passe, les secrets de client, le type public/confidentiel,
- * le SMTP, les fournisseurs d'identité, une suppression. Une valeur qui porte encore un {@code ${…}}
- * (substitué par Keycloak à l'import, pas par le chart) n'est jamais poussée. Idempotent : rien n'est
- * écrit quand le vivant est déjà conforme.</p>
+ * <p>Never: users, passwords, client secrets, the public/confidential type,
+ * SMTP, identity providers, a deletion. A value that still carries a {@code ${…}}
+ * (substituted by Keycloak on import, not by the chart) is never pushed. Idempotent: nothing is
+ * written when the live realm already conforms.</p>
  */
 @Slf4j
 public final class RealmReconciler {
@@ -51,22 +51,22 @@ public final class RealmReconciler {
             "adminUrl", "redirectUris", "webOrigins", "standardFlowEnabled", "implicitFlowEnabled",
             "directAccessGrantsEnabled", "serviceAccountsEnabled", "frontchannelLogout");
 
-    /** Ce qu'un client créé n'emporte jamais de l'export. */
+    /** What a created client never takes from the export. */
     static final Set<String> NEVER_CREATED_WITH = Set.of("id", "secret");
 
     private RealmReconciler() {
     }
 
-    /** Rapproche, et rend la liste des changements faits (vide : le vivant était conforme). */
+    /** Reconciles, and returns the list of changes made (empty: the live realm conformed). */
     public static List<String> reconcile(JsonNode export, RealmAdmin admin) {
         return reconcile(export, admin, "", List.of());
     }
 
     /**
-     * Comme {@link #reconcile(JsonNode, RealmAdmin)}, mais le client {@code uiClientId} veut les
-     * {@code redirectUris} de l'export ET {@code extraRedirectUris} (les rappels du connecteur claude.ai,
-     * posés aussi sur les realms des tenants par {@link UiClientRedirects}) : sans cela les deux boucles se
-     * défont l'une l'autre toutes les deux minutes.
+     * Like {@link #reconcile(JsonNode, RealmAdmin)}, but the {@code uiClientId} client wants the
+     * {@code redirectUris} of the export AND {@code extraRedirectUris} (the callbacks of the claude.ai connector,
+     * also set on the tenants' realms by {@link UiClientRedirects}): without this the two loops
+     * undo each other every two minutes.
      */
     public static List<String> reconcile(JsonNode export, RealmAdmin admin, String uiClientId,
                                          List<String> extraRedirectUris) {
@@ -74,17 +74,17 @@ public final class RealmReconciler {
     }
 
     /**
-     * Comme {@link #reconcile(JsonNode, RealmAdmin, String, List)}, et le client {@code uiClientId} veut EN
-     * PLUS les URL de la console de graal-api ({@code keycloak.ui-redirect-uris}, ADR 0128) — redirection
-     * {@code <console>/*}, origine web, retour de déconnexion quand l'export en tient une liste —, celles que
-     * {@link UiClientConsoleUrls} pose sur tous les realms : un export qui ne nommerait pas encore le nouvel hôte
-     * (chart Keycloak synchronisé après celui de graal) ne le retire plus toutes les deux minutes.
+     * Like {@link #reconcile(JsonNode, RealmAdmin, String, List)}, and the {@code uiClientId} client wants IN
+     * ADDITION the URLs of the graal-api console ({@code keycloak.ui-redirect-uris}, ADR 0128) — redirect
+     * {@code <console>/*}, web origin, logout return when the export holds a list of them —, those that
+     * {@link UiClientConsoleUrls} sets on all the realms: an export that did not yet name the new host
+     * (Keycloak chart synchronized after graal's) no longer removes it every two minutes.
      */
     public static List<String> reconcile(JsonNode export, RealmAdmin admin, String uiClientId,
                                          List<String> extraRedirectUris, List<String> consoleUrls) {
         String realm = export.path("realm").asString("");
         if (realm.isBlank()) {
-            throw new IllegalArgumentException("export de realm sans champ `realm`");
+            throw new IllegalArgumentException("realm export without a `realm` field");
         }
         List<String> changes = new ArrayList<>();
         realmSettings(realm, export, admin, changes);
@@ -98,7 +98,7 @@ public final class RealmReconciler {
         List<String> changed = copy(export, live, REALM_FIELDS, "realm " + realm);
         if (!changed.isEmpty()) {
             admin.updateRealm(realm, live);
-            changed.forEach(f -> changes.add("realm " + realm + " : " + f));
+            changed.forEach(f -> changes.add("realm " + realm + ": " + f));
         }
     }
 
@@ -113,12 +113,12 @@ public final class RealmReconciler {
                 ObjectNode created = (ObjectNode) role.deepCopy();
                 created.remove("id");
                 admin.createRole(realm, created);
-                changes.add("rôle " + name + " : créé");
+                changes.add("role " + name + ": created");
             } else if (role.has("description") && !Objects.equals(role.get("description"), live.get().get("description"))) {
                 ObjectNode updated = live.get();
                 updated.set("description", role.get("description"));
                 admin.updateRole(realm, name, updated);
-                changes.add("rôle " + name + " : description");
+                changes.add("role " + name + ": description");
             }
         }
     }
@@ -136,10 +136,10 @@ public final class RealmReconciler {
                     ObjectNode created = (ObjectNode) client.deepCopy();
                     NEVER_CREATED_WITH.forEach(created::remove);
                     admin.createClient(realm, created);
-                    changes.add("client " + clientId + " : créé (public)");
+                    changes.add("client " + clientId + ": created (public)");
                 } else {
-                    log.warn("realm {} : le client confidentiel {} de l'export est ABSENT du realm vivant — il n'est pas créé ici "
-                            + "(son secret et son compte de service viennent de l'import initial)", realm, clientId);
+                    log.warn("realm {}: the confidential client {} of the export is MISSING from the live realm — it is not created here "
+                            + "(its secret and its service account come from the initial import)", realm, clientId);
                 }
                 continue;
             }
@@ -154,7 +154,7 @@ public final class RealmReconciler {
             changed.addAll(attributes(client, live, "client " + clientId));
             if (!changed.isEmpty()) {
                 admin.updateClient(realm, live.path("id").asString(), live);
-                changed.forEach(f -> changes.add("client " + clientId + " : " + f));
+                changed.forEach(f -> changes.add("client " + clientId + ": " + f));
             }
         }
     }
@@ -169,9 +169,9 @@ public final class RealmReconciler {
     }
 
     /**
-     * L'export du client de la console, augmenté des URL de console de graal-api : redirections et origines
-     * (seulement si l'export les nomme, et jamais à côté d'un joker {@code *}), retours de déconnexion
-     * (seulement si l'export en tient une liste explicite, ni vide ni {@code +}).
+     * The export of the console client, augmented with graal-api's console URLs: redirects and origins
+     * (only if the export names them, and never next to a {@code *} wildcard), logout returns
+     * (only if the export holds an explicit list, neither empty nor {@code +}).
      */
     private static JsonNode withConsoleUrls(JsonNode client, List<String> consoleUrls) {
         ObjectNode wanted = (ObjectNode) client.deepCopy();
@@ -207,7 +207,7 @@ public final class RealmReconciler {
         return list;
     }
 
-    /** Copie dans {@code live} les champs de {@code fields} présents dans l'export et différents ; rend leurs noms. */
+    /** Copies into {@code live} the {@code fields} present in the export and different; returns their names. */
     private static List<String> copy(JsonNode desired, ObjectNode live, List<String> fields, String where) {
         List<String> changed = new ArrayList<>();
         for (String field : fields) {
@@ -216,7 +216,7 @@ public final class RealmReconciler {
                 continue;
             }
             if (placeholder(value)) {
-                log.warn("{} : `{}` porte encore un ${…} — jamais poussé", where, field);
+                log.warn("{}: `{}` still carries a ${…} — never pushed", where, field);
                 continue;
             }
             live.set(field, value.deepCopy());
@@ -225,7 +225,7 @@ public final class RealmReconciler {
         return changed;
     }
 
-    /** Ajoute ou aligne les attributs NOMMÉS par l'export ; les autres restent tels quels. */
+    /** Adds or aligns the attributes NAMED by the export; the others stay as they are. */
     private static List<String> attributes(JsonNode desired, ObjectNode live, String where) {
         List<String> changed = new ArrayList<>();
         JsonNode wanted = desired.get("attributes");
@@ -239,7 +239,7 @@ public final class RealmReconciler {
                 return;
             }
             if (placeholder(e.getValue())) {
-                log.warn("{} : l'attribut `{}` porte encore un ${…} — jamais poussé", where, e.getKey());
+                log.warn("{}: attribute `{}` still carries a ${…} — never pushed", where, e.getKey());
                 return;
             }
             target.set(e.getKey(), e.getValue().deepCopy());
@@ -249,11 +249,11 @@ public final class RealmReconciler {
     }
 
     /**
-     * Égalité d'un champ voulu et du vivant. Une liste de chaînes se compare comme un ENSEMBLE :
-     * Keycloak range {@code supportedLocales}, {@code redirectUris}, {@code webOrigins} et
-     * {@code eventsListeners} dans des ensembles et les rend dans SON ordre ({@code ["en", "fr"]} pour
-     * un export {@code ["fr", "en"]}) — comparées dans l'ordre, elles étaient réécrites à chaque tour
-     * (mesuré sur k3d le 2026-10-06).
+     * Equality of a wanted field and the live one. A list of strings is compared as a SET:
+     * Keycloak stores {@code supportedLocales}, {@code redirectUris}, {@code webOrigins} and
+     * {@code eventsListeners} in sets and returns them in ITS order ({@code ["en", "fr"]} for
+     * an export {@code ["fr", "en"]}) — compared in order, they were rewritten on every round
+     * (measured on k3d on 2026-10-06).
      */
     static boolean same(JsonNode wanted, JsonNode live) {
         if (wanted != null && live != null && wanted.isArray() && live.isArray() && strings(wanted) && strings(live)) {

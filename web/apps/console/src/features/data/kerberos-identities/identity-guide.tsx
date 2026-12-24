@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { CodeBlock } from '@/components/ui/code-block';
 
 /**
- * Les commandes du guide d'exploitation `docs/guides/kerberos-keytab-chez-le-client.md` (ADR 0114, lot K3), côté cluster
- * du client : ce n'est pas du texte à traduire, ce sont des commandes. Le Secret est posé par le client, jamais par graal.
+ * The commands of the operations guide `docs/guides/kerberos-keytab-on-premises.md` (ADR 0114, lot K3), on the
+ * customer's cluster side: this is not text to translate, they are commands. The Secret is set by the customer,
+ * never by graal.
  */
 const CLUSTER_SECRET_COMMAND =
   'kubectl -n <namespace> create secret generic svc-graal-keytab --from-file=keytab=./svc-graal.keytab';
@@ -15,9 +16,9 @@ const DELEGATION_TOKENS_COMMAND = [
 ].join('\n');
 
 /**
- * L'encart « Côté cluster » de la création d'une identité `cluster-secret` : le résumé du guide (namespace à part,
- * Role sans lecture de Secret, Secret posé par le client, jetons). Replié par défaut ; ouvert, il ne change rien au
- * formulaire.
+ * The "On the cluster side" box of the creation of a `cluster-secret` identity: the summary of the guide
+ * (separate namespace, Role without Secret read, Secret set by the customer, tokens). Collapsed by default;
+ * open, it changes nothing in the form.
  */
 export function ClusterSecretGuide() {
   const { t } = useTranslation();

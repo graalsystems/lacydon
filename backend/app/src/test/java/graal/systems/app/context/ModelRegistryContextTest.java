@@ -32,14 +32,14 @@ import java.util.zip.ZipInputStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le registre de modèles {@code /api/v1/models} sur celui de MLflow (F7.2, ADR 0042), dans le VRAI
- * graal-api (chaîne de sécurité, RBAC en base) devant un MLflow en mémoire ({@link FakeMlflowServer}).
+ * The model registry {@code /api/v1/models} on MLflow's (F7.2, ADR 0042), in the REAL
+ * graal-api (security chain, RBAC in the database) in front of an in-memory MLflow ({@link FakeMlflowServer}).
  *
- * <p>Trois familles : AUTORISÉ (Alice, administratrice de A : créer, décrire, renommer, verser une
- * version depuis SON run, changer d'étape et d'alias, télécharger, supprimer), REFUSÉ (Carole sans
- * affectation, Bob d'un autre locataire : absent ou refusé, rien n'arrive à MLflow), et COHÉRENCE avec le
- * proxy : ce que le client {@code mlflow} enregistre par {@code /mlflow/<locataire>/<projet>/} se voit
- * dans {@code /api/v1/models}, et une version ne naît pas d'une source d'un autre projet.</p>
+ * <p>Three families: ALLOWED (Alice, administrator of A: create, describe, rename, upload a
+ * version from HER run, change stage and alias, download, delete), REFUSED (Carole without
+ * assignment, Bob of another tenant: absent or refused, nothing reaches MLflow), and CONSISTENCY with the
+ * proxy: what the {@code mlflow} client records through {@code /mlflow/<tenant>/<project>/} is seen
+ * in {@code /api/v1/models}, and a version is not born from a source of another project.</p>
  */
 class ModelRegistryContextTest extends FullContextTest {
 
@@ -47,8 +47,8 @@ class ModelRegistryContextTest extends FullContextTest {
     static final JsonMapper JSON = JsonMapper.builder().build();
 
     static final String TENANT_A = FullContext.TENANT_A;
-    static final String PROJECT_A = "c7-projet-a";
-    static final String PROJECT_A2 = "c7-projet-a2";
+    static final String PROJECT_A = "c7-project-a";
+    static final String PROJECT_A2 = "c7-project-a2";
     static final MediaType MODEL = MediaType.parseMediaType("application/vnd.graal.systems.v1.model+json");
     static final MediaType VERSION = MediaType.parseMediaType("application/vnd.graal.systems.v1.modelversion+json");
     static final MediaType PATCH = MediaType.parseMediaType("application/json-patch+json");
@@ -67,7 +67,7 @@ class ModelRegistryContextTest extends FullContextTest {
     void seed() {
         FullContext.seedTwoTenants();
         FullContext.sql("insert into s_system.project(id, tenant_id, name, description, scope, created, updated, locked, favorite, badge, owner) values "
-                + "('" + PROJECT_A2 + "', '" + TENANT_A + "', 'Projet A2', 'un second projet du locataire A', 'user', now(), now(), false, false, '#0a0a0b', 'c7-user-a') "
+                + "('" + PROJECT_A2 + "', '" + TENANT_A + "', 'Project A2', 'a second project of tenant A', 'user', now(), now(), false, false, '#0a0a0b', 'c7-user-a') "
                 + "on conflict do nothing");
     }
 
@@ -101,7 +101,7 @@ class ModelRegistryContextTest extends FullContextTest {
         return JSON.readTree(body == null || body.length == 0 ? "{}".getBytes(StandardCharsets.UTF_8) : body);
     }
 
-    /** Une expérience et un run du projet, posés par le proxy (comme le ferait le client mlflow d'un run). */
+    /** An experiment and a run of the project, set through the proxy (as the mlflow client of a run would). */
     private String[] runOf(String project, String experiment) {
         String base = "/mlflow/" + TENANT_A + "/" + project + "/api/2.0/mlflow/";
         String experimentId = json(this.client.post().uri(base + "experiments/create").contentType(MediaType.APPLICATION_JSON)
@@ -114,20 +114,20 @@ class ModelRegistryContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("autorisé : créer, lister, décrire, verser une version depuis son run, étape et alias, télécharger, supprimer")
+    @DisplayName("allowed: create, list, describe, add a version from its run, stage and alias, download, delete")
     void anAuthorizedUserManagesAModel() throws IOException {
-        String[] run = runOf(PROJECT_A, "registre");
+        String[] run = runOf(PROJECT_A, "registry");
         String root = run[0] + "/" + run[1] + "/artifacts/model";
         MLFLOW.seedArtifact(root + "/MLmodel", "flavors: {}".getBytes(StandardCharsets.UTF_8));
         MLFLOW.seedArtifact(root + "/data/model.pkl", "poids".getBytes(StandardCharsets.UTF_8));
 
         JsonNode created = json(call("POST", alice(), TENANT_A, "/api/v1/models", MODEL,
-                "{\"name\":\"conso\",\"project_id\":\"" + PROJECT_A + "\",\"description\":\"prevision\",\"labels\":{\"equipe\":\"data\"}}"), HttpStatus.CREATED);
+                "{\"name\":\"conso\",\"project_id\":\"" + PROJECT_A + "\",\"description\":\"prevision\",\"labels\":{\"team\":\"data\"}}"), HttpStatus.CREATED);
         String id = PROJECT_A + ".conso";
         assertThat(created.get("id").asString()).isEqualTo(id);
         assertThat(created.get("project_id").asString()).isEqualTo(PROJECT_A);
-        assertThat(created.get("labels").get("equipe").asString()).isEqualTo("data");
-        // Côté MLflow : le nom du proxy, et les tags d'appartenance imposés.
+        assertThat(created.get("labels").get("team").asString()).isEqualTo("data");
+        // On the MLflow side: the proxy name, and the imposed ownership tags.
         JsonNode stored = MLFLOW.registeredModel(TENANT_A + "." + PROJECT_A + ".conso");
         assertThat(stored.get("tags").toString()).contains("\"graal.tenant\"").contains("\"graal.project\"").contains("\"value\":\"" + PROJECT_A + "\"");
 
@@ -135,11 +135,11 @@ class ModelRegistryContextTest extends FullContextTest {
         assertThat(list.get("content").toString()).contains("\"id\":\"" + id + "\"");
 
         JsonNode patched = json(call("PATCH", alice(), TENANT_A, "/api/v1/models/" + id, PATCH,
-                "[{\"op\":\"replace\",\"path\":\"/description\",\"value\":\"prevision horaire\"},{\"op\":\"add\",\"path\":\"/labels/stade\",\"value\":\"beta\"}]"), HttpStatus.OK);
-        assertThat(patched.get("description").asString()).isEqualTo("prevision horaire");
+                "[{\"op\":\"replace\",\"path\":\"/description\",\"value\":\"hourly forecast\"},{\"op\":\"add\",\"path\":\"/labels/stade\",\"value\":\"beta\"}]"), HttpStatus.OK);
+        assertThat(patched.get("description").asString()).isEqualTo("hourly forecast");
         assertThat(patched.get("labels").get("stade").asString()).isEqualTo("beta");
 
-        // Une version depuis SON run.
+        // A version from HER run.
         JsonNode version = json(call("POST", alice(), TENANT_A, "/api/v1/models/" + id + "/versions", VERSION,
                 "{\"source\":\"runs:/" + run[1] + "/model\",\"run_id\":\"" + run[1] + "\",\"description\":\"v1\"}"), HttpStatus.OK);
         assertThat(version.get("id").asString()).isEqualTo("1");
@@ -148,7 +148,7 @@ class ModelRegistryContextTest extends FullContextTest {
         assertThat(version.get("stage").asString()).isEqualTo("None");
         assertThat(version.get("metadata").get("run_id").asString()).isEqualTo(run[1]);
 
-        // Étape par le champ, puis par la convention de la console (metadata.stage) ; un alias.
+        // Stage through the field, then through the console convention (metadata.stage); an alias.
         JsonNode production = json(call("PATCH", alice(), TENANT_A, "/api/v1/models/" + id + "/versions/1", PATCH,
                 "[{\"op\":\"replace\",\"path\":\"/stage\",\"value\":\"Production\"},{\"op\":\"add\",\"path\":\"/aliases\",\"value\":[\"champion\"]}]"), HttpStatus.OK);
         assertThat(production.get("stage").asString()).isEqualTo("Production");
@@ -156,15 +156,15 @@ class ModelRegistryContextTest extends FullContextTest {
         JsonNode archived = json(call("PATCH", alice(), TENANT_A, "/api/v1/models/" + id + "/versions/1", PATCH,
                 "[{\"op\":\"replace\",\"path\":\"/metadata/stage\",\"value\":\"Archived\"}]"), HttpStatus.OK);
         assertThat(archived.get("stage").asString()).isEqualTo("Archived");
-        // La source ne se réécrit pas.
+        // The source cannot be rewritten.
         json(call("PATCH", alice(), TENANT_A, "/api/v1/models/" + id + "/versions/1", PATCH,
-                "[{\"op\":\"replace\",\"path\":\"/source\",\"value\":\"runs:/autre/model\"}]"), HttpStatus.BAD_REQUEST);
+                "[{\"op\":\"replace\",\"path\":\"/source\",\"value\":\"runs:/other/model\"}]"), HttpStatus.BAD_REQUEST);
 
         JsonNode versions = json(call("GET", alice(), TENANT_A, "/api/v1/models/" + id + "/versions", VERSION, null), HttpStatus.OK);
         assertThat(versions.get("content")).hasSize(1);
         assertThat(versions.get("content").get(0).get("aliases").toString()).contains("champion");
 
-        // Les artefacts : métadonnées puis archive.
+        // The artifacts: metadata then archive.
         JsonNode metadata = json(call("GET", alice(), TENANT_A, "/api/v1/models/" + id + "/versions/1/metadata",
                 MediaType.parseMediaType("application/vnd.graal.systems.v1.blobmetadata+json"), null), HttpStatus.OK);
         assertThat(metadata.get("filename").asString()).isEqualTo("conso-1.zip");
@@ -179,27 +179,27 @@ class ModelRegistryContextTest extends FullContextTest {
         }
         assertThat(entries).containsEntry("MLmodel", "flavors: {}").containsEntry("data/model.pkl", "poids");
 
-        // Renommer : l'identifiant suit le nom.
+        // Rename: the identifier follows the name.
         JsonNode renamed = json(call("PATCH", alice(), TENANT_A, "/api/v1/models/" + id, PATCH,
-                "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"conso-horaire\"}]"), HttpStatus.OK);
-        String newId = PROJECT_A + ".conso-horaire";
+                "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"conso-hourly\"}]"), HttpStatus.OK);
+        String newId = PROJECT_A + ".conso-hourly";
         assertThat(renamed.get("id").asString()).isEqualTo(newId);
         json(call("GET", alice(), TENANT_A, "/api/v1/models/" + id, MODEL, null), HttpStatus.NOT_FOUND);
 
         call("DELETE", alice(), TENANT_A, "/api/v1/models/" + newId + "/versions/1", null, null).expectStatus().isAccepted();
         call("DELETE", alice(), TENANT_A, "/api/v1/models/" + newId, null, null).expectStatus().isAccepted();
         json(call("GET", alice(), TENANT_A, "/api/v1/models/" + newId, MODEL, null), HttpStatus.NOT_FOUND);
-        assertThat(MLFLOW.registeredModel(TENANT_A + "." + PROJECT_A + ".conso-horaire")).isNull();
+        assertThat(MLFLOW.registeredModel(TENANT_A + "." + PROJECT_A + ".conso-hourly")).isNull();
     }
 
     @Test
-    @DisplayName("refusé : sans affectation absent ou 403, autre locataire absent, source d'un autre projet refusée")
+    @DisplayName("refused: without an assignment absent or 403, another tenant absent, source from another project refused")
     void refusals() {
         json(call("POST", alice(), TENANT_A, "/api/v1/models", MODEL,
                 "{\"name\":\"prive\",\"project_id\":\"" + PROJECT_A + "\"}"), HttpStatus.CREATED);
         String id = PROJECT_A + ".prive";
 
-        // Carole : rien à lire, rien à écrire, et MLflow ne reçoit rien d'elle.
+        // Carole: nothing to read, nothing to write, and MLflow receives nothing from her.
         int before = MLFLOW.received.size();
         assertThat(json(call("GET", carole(), TENANT_A, "/api/v1/models", MODEL, null), HttpStatus.OK).get("content")).isEmpty();
         json(call("GET", carole(), TENANT_A, "/api/v1/models/" + id, MODEL, null), HttpStatus.NOT_FOUND);
@@ -210,24 +210,24 @@ class ModelRegistryContextTest extends FullContextTest {
         call("DELETE", carole(), TENANT_A, "/api/v1/models/" + id, null, null).expectStatus().isNotFound();
         assertThat(MLFLOW.received.subList(before, MLFLOW.received.size())).noneMatch(r -> r.body().contains("intrus"));
 
-        // Bob, d'un autre locataire, sur l'identifiant du modèle de A.
+        // Bob, of another tenant, on the identifier of A's model.
         String bob = FullContext.userToken(FullContext.REALM_B, "sub-b");
         json(call("GET", bob, FullContext.TENANT_B, "/api/v1/models/" + id, MODEL, null), HttpStatus.NOT_FOUND);
         assertThat(json(call("GET", bob, FullContext.TENANT_B, "/api/v1/models", MODEL, null), HttpStatus.OK).get("content")).isEmpty();
 
-        // Une version depuis le run d'un AUTRE projet, ou une source arbitraire : refusées.
-        String[] foreign = runOf(PROJECT_A2, "autre-projet");
+        // A version from the run of ANOTHER project, or an arbitrary source: refused.
+        String[] foreign = runOf(PROJECT_A2, "other-project");
         JsonNode refused = json(call("POST", alice(), TENANT_A, "/api/v1/models/" + id + "/versions", VERSION,
                 "{\"source\":\"runs:/" + foreign[1] + "/model\"}"), HttpStatus.BAD_REQUEST);
         assertThat(refused.get("code").asString()).isEqualTo("MODEL_INVALID");
         json(call("POST", alice(), TENANT_A, "/api/v1/models/" + id + "/versions", VERSION,
-                "{\"source\":\"s3://ailleurs/poids/\"}"), HttpStatus.BAD_REQUEST);
+                "{\"source\":\"s3://elsewhere/poids/\"}"), HttpStatus.BAD_REQUEST);
         json(call("POST", alice(), TENANT_A, "/api/v1/models/" + id + "/versions", VERSION,
                 "{\"source\":\"mlflow-artifacts:/" + foreign[0] + "/" + foreign[1] + "/artifacts/model\"}"), HttpStatus.BAD_REQUEST);
         assertThat(MLFLOW.registeredModel(TENANT_A + "." + PROJECT_A + ".prive").toString()).isNotNull();
 
-        // Un modèle sans projet, un nom interdit, une étiquette réservée : 400 nommés.
-        json(call("POST", alice(), TENANT_A, "/api/v1/models", MODEL, "{\"name\":\"sans-projet\"}"), HttpStatus.BAD_REQUEST);
+        // A model without a project, a forbidden name, a reserved label: explicit 400s.
+        json(call("POST", alice(), TENANT_A, "/api/v1/models", MODEL, "{\"name\":\"without-project\"}"), HttpStatus.BAD_REQUEST);
         json(call("POST", alice(), TENANT_A, "/api/v1/models", MODEL,
                 "{\"name\":\"a/b\",\"project_id\":\"" + PROJECT_A + "\"}"), HttpStatus.BAD_REQUEST);
         json(call("POST", alice(), TENANT_A, "/api/v1/models", MODEL,
@@ -235,22 +235,22 @@ class ModelRegistryContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("cohérence : un modèle enregistré par le client mlflow (proxy) se lit dans /api/v1/models, et inversement")
+    @DisplayName("consistency: a model registered by the mlflow client (proxy) can be read in /api/v1/models, and vice versa")
     void theProxyAndTheApiShareOneRegistry() {
         this.client.post().uri("/mlflow/" + TENANT_A + "/" + PROJECT_A + "/api/2.0/mlflow/registered-models/create")
                 .contentType(MediaType.APPLICATION_JSON).header("Authorization", "Bearer " + alice())
-                .bodyValue("{\"name\":\"par-le-client\"}").exchange().expectStatus().isOk();
-        JsonNode viaApi = json(call("GET", alice(), TENANT_A, "/api/v1/models/" + PROJECT_A + ".par-le-client", MODEL, null), HttpStatus.OK);
+                .bodyValue("{\"name\":\"by-the-client\"}").exchange().expectStatus().isOk();
+        JsonNode viaApi = json(call("GET", alice(), TENANT_A, "/api/v1/models/" + PROJECT_A + ".by-the-client", MODEL, null), HttpStatus.OK);
         assertThat(viaApi.get("project_id").asString()).isEqualTo(PROJECT_A);
 
         json(call("POST", alice(), TENANT_A, "/api/v1/models", MODEL,
-                "{\"name\":\"par-l-api\",\"project_id\":\"" + PROJECT_A + "\"}"), HttpStatus.CREATED);
-        this.client.get().uri("/mlflow/" + TENANT_A + "/" + PROJECT_A + "/api/2.0/mlflow/registered-models/get?name=par-l-api")
+                "{\"name\":\"by-the-api\",\"project_id\":\"" + PROJECT_A + "\"}"), HttpStatus.CREATED);
+        this.client.get().uri("/mlflow/" + TENANT_A + "/" + PROJECT_A + "/api/2.0/mlflow/registered-models/get?name=by-the-api")
                 .header("Authorization", "Bearer " + alice()).exchange()
                 .expectStatus().isOk()
-                .expectBody().jsonPath("$.registered_model.name").isEqualTo("par-l-api");
-        // Le même nom vu depuis l'autre projet n'existe pas.
-        this.client.get().uri("/mlflow/" + TENANT_A + "/" + PROJECT_A2 + "/api/2.0/mlflow/registered-models/get?name=par-l-api")
+                .expectBody().jsonPath("$.registered_model.name").isEqualTo("by-the-api");
+        // The same name seen from the other project does not exist.
+        this.client.get().uri("/mlflow/" + TENANT_A + "/" + PROJECT_A2 + "/api/2.0/mlflow/registered-models/get?name=by-the-api")
                 .header("Authorization", "Bearer " + alice()).exchange()
                 .expectStatus().isNotFound();
     }

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { DataStoresPage } from '@/features/data/datastores/datastores-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Entrée « Stockage » de la navigation : les magasins gérés non SQL (ADR 0120). */
+/** "Storage" navigation entry: the managed non-SQL stores (ADR 0120). */
 export const Route = createFileRoute('/$tenant/datastores/')({ component: DataStoresRoute });
 
 function DataStoresRoute() {

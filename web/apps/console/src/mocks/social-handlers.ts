@@ -5,14 +5,14 @@ import { CURRENT_USER, MOCK_PROJECT_ID } from './db';
 import { activityData, MOCK_ACTORS, socialDb, type MockActivity } from './social-db';
 
 /**
- * Handlers MSW du volet social (#52) — tags `activity` et `follow` du contrat. Comme
- * `SocialHandler` : corps en `application/json`, curseur de la timeline en en-tête `X-Cursor` (dans
- * les deux sens), réactions et abonnements rejouables (201 quand ça change, 200 sinon), seul l'auteur
- * modifie ou supprime son commentaire (403), une activité ou un abonnement inconnus → 404.
+ * MSW handlers of the social panel (#52) — `activity` and `follow` tags of the contract. Like
+ * `SocialHandler`: bodies as `application/json`, timeline cursor in the `X-Cursor` header (in
+ * both directions), replayable reactions and subscriptions (201 when it changes, 200 otherwise), only the author
+ * edits or deletes their comment (403), an unknown activity or subscription → 404.
  *
- * `sessionStorage['graal.mock.social-off'] = '1'` (e2e) : le stockage de la timeline est coupé
- * (`system.jdbc-timeline`) — toutes ces routes répondent 501 `feature_disabled`, et la console doit
- * dire « fonction indisponible » sans rougir.
+ * `sessionStorage['graal.mock.social-off'] = '1'` (e2e): the timeline storage is disabled
+ * (`system.jdbc-timeline`) — all these routes answer 501 `feature_disabled`, and the console must
+ * say "feature unavailable" without turning red.
  */
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const ERROR_HEADERS = { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' };
@@ -35,7 +35,7 @@ const disabled = () =>
     { status: 501, headers: ERROR_HEADERS },
   );
 
-/** `SocialRestApiConfig.FOLLOWABLE` : type → segment de chemin. */
+/** `SocialRestApiConfig.FOLLOWABLE`: type → path segment. */
 const FOLLOWABLE: Record<string, string> = {
   catalog: 'catalogs',
   database: 'databases',
@@ -79,7 +79,7 @@ async function body(request: Request): Promise<Record<string, unknown>> {
 }
 
 const me = CURRENT_USER.id ?? '';
-/** Le projet parent d'une ressource suivie, pour ranger l'activité d'abonnement sous lui. */
+/** The parent project of a followed resource, to file the subscription activity under it. */
 const parentOf = (type: string) =>
   type === 'job' || type === 'workflow' || type === 'experiment' || type === 'endpoint'
     ? { type: 'project', id: MOCK_PROJECT_ID }
@@ -134,8 +134,8 @@ export function socialHandlers() {
       if (!Number.isInteger(size) || size < 1 || size > BATCH_MAX)
         return badRequest('WRONG_TYPE_PARAMETER', 'batch_size');
       let rows = socialDb.timeline(type, id);
-      // Le curseur du mock est l'identifiant de la dernière activité rendue ; celui du backend est
-      // opaque (`TimelineCursor`), la console ne le lit jamais.
+      // The mock's cursor is the id of the last activity returned; the backend's is
+      // opaque (`TimelineCursor`), the console never reads it.
       const cursor = request.headers.get('X-Cursor');
       if (cursor) {
         const position = rows.findIndex((row) => row.id === cursor);
@@ -243,7 +243,7 @@ export function socialHandlers() {
       return noContent();
     }),
 
-    // `GET /users/{id}/following` : les ressources suivies, en références `{id, type}`.
+    // `GET /users/{id}/following`: the followed resources, as `{id, type}` references.
     http.get(route('/users/:userId/following'), ({ params }) => {
       if (socialOff()) return disabled();
       return json(
@@ -254,7 +254,7 @@ export function socialHandlers() {
     }),
 
     ...Object.entries(FOLLOWABLE)
-      // `/users/{id}/followers` existe au contrat ; la console ne s'en sert pas : non servi.
+      // `/users/{id}/followers` exists in the contract; the console does not use it: not served.
       .filter(([type]) => ['project', 'job', 'workflow'].includes(type))
       .flatMap(([type, segment]) => followHandlers(type, segment)),
   ];

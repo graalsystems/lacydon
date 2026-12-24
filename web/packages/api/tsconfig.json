@@ -6,7 +6,7 @@
     "noEmit": true
   },
   "include": ["src", "orval.config.ts"],
-  // Le client orval est généré et gitignoré : il a son propre tsconfig (tsconfig.generated.json),
-  // pour ne pas faire dépendre `pnpm typecheck` d'une génération préalable.
+  // The orval client is generated and gitignored: it has its own tsconfig (tsconfig.generated.json),
+  // so that `pnpm typecheck` does not depend on a prior generation.
   "exclude": ["src/generated", "src/generated-zod"]
 }

@@ -1,23 +1,23 @@
 {{- if .Values.edge.enabled }}
 {{- /*
-  Broker de l'edge événementiel (ADR 0085, lot E3) : RabbitMQ 4, plugins MQTT et web_mqtt,
-  authentification des boîtiers DÉLÉGUÉE à graal-api (`rabbitmq_auth_backend_http` derrière
-  `cache`), compte AMQP INTERNE pour graal-api.
+  Broker of the event-driven edge (ADR 0085, lot E3): RabbitMQ 4, MQTT and web_mqtt plugins,
+  device authentication DELEGATED to graal-api (`rabbitmq_auth_backend_http` behind
+  `cache`), INTERNAL AMQP account for graal-api.
 
-  Aucun Secret n'est rendu ici (règle 4). Le mot de passe du compte interne vient de
-  `graal-app-secrets` (Infisical /app, clé `edge.passwordKey`) ; l'init-container
-  `edge-definitions` n'en écrit que l'EMPREINTE salée (rabbit_password_hashing_sha256), dans un
-  emptyDir en mémoire que RabbitMQ importe au démarrage (`definitions.local.path`). Le mot de
-  passe ne passe sur aucune ligne de commande et n'est écrit sur aucun disque.
+  No Secret is rendered here (rule 4). The internal account's password comes from
+  `graal-app-secrets` (Infisical /app, key `edge.passwordKey`); the `edge-definitions` init
+  container only writes its salted FINGERPRINT (rabbit_password_hashing_sha256), in an
+  in-memory emptyDir that RabbitMQ imports at startup (`definitions.local.path`). The
+  password goes on no command line and is written to no disk.
 
-  Rotation : les définitions sont réimportées à CHAQUE démarrage (mesuré sur 4.3.6 le
-  2026-10-19 : nouveau mot de passe accepté, ancien refusé après redémarrage, même PVC).
-  L'annotation `secrets.infisical.com/auto-reload` redémarre le broker ET graal-api quand la
-  clé change.
+  Rotation: the definitions are re-imported at EVERY startup (measured on 4.3.6 on
+  2026-10-19: new password accepted, old one refused after restart, same PVC).
+  The `secrets.infisical.com/auto-reload` annotation restarts the broker AND graal-api when the
+  key changes.
 
-  Aucun `guest` : quand des définitions sont importées au démarrage, RabbitMQ ne crée ni le
-  vhost ni l'utilisateur par défaut (« Will not seed default virtual host and user »). Le vhost
-  est donc déclaré dans les définitions.
+  No `guest`: when definitions are imported at startup, RabbitMQ creates neither the
+  default vhost nor the default user ("Will not seed default virtual host and user"). The vhost
+  is therefore declared in the definitions.
 */ -}}
 {{- $fullname := include "graal.fullname" . }}
 {{- $e := .Values.edge }}
@@ -32,13 +32,13 @@ metadata:
 spec:
   type: ClusterIP
   ports:
-    # AMQP : graal-api seul doit le joindre — la baseline du namespace l'ouvre à tout pod de
-    # `graal` : le resserrage est une CiliumNetworkPolicy de la plateforme hôte (handoff E3).
+    # AMQP: only graal-api must reach it — the namespace baseline opens it to any pod of
+    # `graal`: the tightening is a CiliumNetworkPolicy of the host platform (handoff E3).
     - name: amqp
       port: {{ $e.amqpPort }}
       targetPort: amqp
       protocol: TCP
-    # MQTT sur WebSocket : la cible de la route `/mqtt` de l'Ingress.
+    # MQTT over WebSocket: the target of the Ingress `/mqtt` route.
     - name: web-mqtt
       port: {{ $e.webMqttPort }}
       targetPort: web-mqtt
@@ -56,9 +56,9 @@ metadata:
   annotations:
     {{- include "graal.secretAutoReload" . | nindent 4 }}
 spec:
-  # UNE réplique : pas de cluster RabbitMQ en v1 (ADR 0085). Le nom du nœud Erlang suit le nom
-  # d'hôte du pod (`rabbit@<fullname>-edge-0`), stable dans un StatefulSet : ses données sur le
-  # PVC restent les siennes d'un redémarrage à l'autre.
+  # ONE replica: no RabbitMQ cluster in v1 (ADR 0085). The Erlang node name follows the pod's
+  # host name (`rabbit@<fullname>-edge-0`), stable in a StatefulSet: its data on the
+  # PVC stays its own from one restart to the next.
   replicas: 1
   serviceName: {{ $fullname }}-edge-svc
   revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
@@ -75,12 +75,12 @@ spec:
       serviceAccountName: {{ .Values.wiring.workloadServiceAccount }}
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # Arrêt propre : RabbitMQ ferme les connexions et écrit ses index avant de sortir.
+      # Clean shutdown: RabbitMQ closes the connections and writes its indexes before exiting.
       terminationGracePeriodSeconds: 60
       securityContext:
         {{- include "graal.podSecurityContext" (dict "ctx" . "uid" (int $e.runAsUser)) | nindent 8 }}
       initContainers:
-        # Le garde ET l'écriture des définitions : la MÊME image, aucun pull de plus.
+        # The guard AND the writing of the definitions: the SAME image, no extra pull.
         - name: edge-definitions
           image: {{ include "graal.image" (dict "ctx" . "img" $e.image "name" "edge") }}
           imagePullPolicy: {{ $e.image.pullPolicy }}
@@ -88,8 +88,8 @@ spec:
             {{- include "graal.containerSecurityContext" . | nindent 12 }}
           command: ["/bin/sh", "/etc/rabbitmq/render-definitions.sh"]
           env:
-            # `optional` : absente, le garde ci-dessus arrête le pod en NOMMANT la clé, au lieu
-            # d'un `CreateContainerConfigError` muet.
+            # `optional`: absent, the guard above stops the pod, NAMING the key, instead
+            # of a silent `CreateContainerConfigError`.
             - name: EDGE_BROKER_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -99,7 +99,7 @@ spec:
           volumeMounts:
             - { name: config, mountPath: /etc/rabbitmq, readOnly: true }
             - { name: definitions, mountPath: /run/graal-edge }
-            # Le cookie Erlang du PVC, remis en 0400 (render-definitions.sh).
+            # The Erlang cookie of the PVC, put back to 0400 (render-definitions.sh).
             - { name: data, mountPath: /var/lib/rabbitmq }
           resources:
             {{- toYaml $e.init.resources | nindent 12 }}
@@ -113,23 +113,23 @@ spec:
             - { name: amqp, containerPort: {{ $e.amqpPort }}, protocol: TCP }
             - { name: web-mqtt, containerPort: {{ $e.webMqttPort }}, protocol: TCP }
           {{- if .Values.probes.enabled }}
-          # Démarrage : l'écouteur AMQP s'ouvre APRÈS les plugins et l'import des définitions.
-          # Mesuré à 31 s sous 0,5 CPU ; 36 × 5 s = 180 s de marge.
+          # Startup: the AMQP listener opens AFTER the plugins and the definitions import.
+          # Measured at 31 s under 0.5 CPU; 36 × 5 s = 180 s of margin.
           startupProbe:
             tcpSocket:
               port: amqp
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 36
-          # Trafic : la route `/mqtt` de l'Ingress vise web_mqtt.
+          # Traffic: the Ingress `/mqtt` route targets web_mqtt.
           readinessProbe:
             tcpSocket:
               port: web-mqtt
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
-          # Vivant : `ping` interroge la VM Erlang (un écouteur TCP répond encore quand elle est
-          # figée : le noyau accepte dans le backlog). ~5 s sous 0,5 CPU, d'où le délai de 20 s.
+          # Alive: `ping` queries the Erlang VM (a TCP listener still answers when it is
+          # frozen: the kernel accepts into the backlog). ~5 s under 0.5 CPU, hence the 20 s timeout.
           livenessProbe:
             exec:
               command: ["rabbitmq-diagnostics", "-q", "ping"]
@@ -140,9 +140,9 @@ spec:
           volumeMounts:
             - { name: config, mountPath: /etc/rabbitmq, readOnly: true }
             - { name: definitions, mountPath: /run/graal-edge, readOnly: true }
-            # Base (Khepri/Mnesia), magasins de messages, `.erlang.cookie` : HOME de l'image.
+            # Database (Khepri/Mnesia), message stores, `.erlang.cookie`: the image's HOME.
             - { name: data, mountPath: /var/lib/rabbitmq }
-            # Rootfs figé : ce que l'image écrit encore hors de ses données.
+            # Frozen rootfs: what the image still writes outside its data.
             - { name: tmp, mountPath: /tmp }
             - { name: logs, mountPath: /var/log/rabbitmq }
           resources:

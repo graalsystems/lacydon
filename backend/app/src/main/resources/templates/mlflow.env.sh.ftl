@@ -6,11 +6,11 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Suivi MLflow du projet (ADR 0042 §2) : déposé par l'init-container `pull-secrets-and-files` quand
-     l'identité du job lit les expériences du projet. Le client `mlflow` lit MLFLOW_TRACKING_URI (le
-     proxy /mlflow/<locataire>/<projet> de graal-api) et MLFLOW_TRACKING_TOKEN (le jeton du run, valable
-     tant qu'il tourne). Le jeton n'est jamais affiché. -->
+<#-- MLflow tracking of the project (ADR 0042 §2): dropped by the `pull-secrets-and-files` init container when
+     the job identity reads the project's experiments. The `mlflow` client reads MLFLOW_TRACKING_URI (the
+     /mlflow/<tenant>/<project> proxy of graal-api) and MLFLOW_TRACKING_TOKEN (the run token, valid
+     as long as it runs). The token is never displayed. -->
 if [ -f ${workspaceDir!"/workspace"}/secrets/mlflow.env ]; then
   . ${workspaceDir!"/workspace"}/secrets/mlflow.env
-  echo "Suivi MLflow : $MLFLOW_TRACKING_URI"
+  echo "MLflow tracking: $MLFLOW_TRACKING_URI"
 fi

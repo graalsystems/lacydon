@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Les références que l'éditeur propose d'insérer dans un champ gabarit (ADR 0102 §1). Ce sont du code,
- * pas du texte d'interface : elles ne passent pas par l'i18n (i18next interpréterait les accolades).
+ * The references the editor offers to insert into a template field (ADR 0102 §1). They are code,
+ * not interface text: they do not go through i18n (i18next would interpret the braces).
  */
 export const stepOutputsReference = (step: string) =>
   /^[A-Za-z0-9_]+$/u.test(step) ? `{{ steps.${step}.outputs }}` : `{{ steps["${step}"].outputs }}`;

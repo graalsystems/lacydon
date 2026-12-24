@@ -45,7 +45,7 @@ import {
 
 const ADMIN = '/tenant/admin';
 
-/** L'état d'une fonction coupée (501 nommé) : son titre et sa description traduits, en ton neutre. */
+/** The state of a switched-off feature (named 501): its translated title and description, in a neutral tone. */
 export function K2Unavailable({ error, testId }: { error: unknown; testId?: string }) {
   const { t } = useTranslation();
   const reason = k2Reason(error) ?? 'unknown';
@@ -70,7 +70,7 @@ function realmFormFields(t: TFunction, mode: 'create' | 'edit'): FieldSpec[] {
             kind: 'text',
             label: form('name'),
             description: form('nameHelp'),
-            placeholder: 'AD.EXEMPLE.FR',
+            placeholder: 'AD.EXAMPLE.COM',
             required: true,
             wide: true,
           },
@@ -153,9 +153,9 @@ function realmSchema(
 type Editing = { mode: 'create' } | { mode: 'edit'; realm: KerberosRealm };
 
 /**
- * Onglet « Realms » de `/$tenant/kerberos` (ADR 0114, lot K2) : les realms déclarés du locataire et, s'il existe, le
- * realm du KDC géré (projection en lecture seule, lien vers l'onglet « KDC géré »). Déclarer, modifier (JSON Patch)
- * et supprimer (confirmé ; 409 `KERBEROS_REALM_IN_USE` traduit) exigent `/tenant/admin`.
+ * "Realms" tab of `/$tenant/kerberos` (ADR 0114, lot K2): the declared realms of the tenant and, if it exists, the
+ * realm of the managed KDC (read-only projection, link to the "Managed KDC" tab). Declaring, modifying (JSON Patch)
+ * and deleting (confirmed; 409 `KERBEROS_REALM_IN_USE` translated) require `/tenant/admin`.
  */
 export function RealmsTab({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();

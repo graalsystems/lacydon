@@ -35,18 +35,18 @@ public class CryptoUtils {
     public static final String ENDPOINT_URL_IDENTIFIER = "2.5.4.87"; // url
     public static final String BC_PROVIDER = "BC";
     /**
-     * Une instance PRIVÉE du vrai BouncyCastle, jamais inscrite au registre global, pour ce qui lit
-     * une donnée d'un appareil (PKCS#12 de la route publique, signatures). Le nom « BC » du registre
-     * n'est pas fiable : le pilote Snowflake y inscrit sa copie ombrée s'il passe le premier, et
-     * cette copie lit {@code net.snowflake.client.jdbc.internal.org.bouncycastle.pkcs12.max_it_count}
-     * au lieu de {@code org.bouncycastle.pkcs12.max_it_count} — le plafond d'itérations sautait.
+     * A PRIVATE instance of the real BouncyCastle, never registered in the global registry, for what reads
+     * data from a device (PKCS#12 of the public route, signatures). The registry name "BC" is
+     * not reliable: the Snowflake driver registers its shaded copy there if it gets in first, and
+     * that copy reads {@code net.snowflake.client.jdbc.internal.org.bouncycastle.pkcs12.max_it_count}
+     * instead of {@code org.bouncycastle.pkcs12.max_it_count} — the iteration cap was bypassed.
      */
     public static final Provider BOUNCY_CASTLE = new BouncyCastleProvider();
     /**
-     * Le fournisseur PKCS#12 du JDK, pour les magasins que la PLATEFORME écrit et relit (certificat
-     * d'enrôlement en base et dans la réponse de POST /enrollments) : 10 000 itérations, là où
-     * BouncyCastle 1.86 en écrit 600 000. Le magasin posté sur la route PUBLIQUE est lu par
-     * BouncyCastle, sous le plafond {@code org.bouncycastle.pkcs12.max_it_count} (ADR 0027).
+     * The JDK's PKCS#12 provider, for the stores that the PLATFORM writes and re-reads (enrollment
+     * certificate in the database and in the response of POST /enrollments): 10,000 iterations, where
+     * BouncyCastle 1.86 writes 600,000. The store posted on the PUBLIC route is read by
+     * BouncyCastle, under the {@code org.bouncycastle.pkcs12.max_it_count} cap (ADR 0027).
      */
     public static final String PLATFORM_PKCS12_PROVIDER = "SUN";
     public static final String CERTIFICATE_NAME = "device";

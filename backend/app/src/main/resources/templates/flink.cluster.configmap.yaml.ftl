@@ -6,18 +6,18 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Le cluster Flink STANDALONE du run (ADR 0044, seconde étape ; FlinkClusterSpec, RunFlinkCluster) :
-     les scripts du JobManager et des TaskManagers, rendus ici et montés par leurs Deployments. Créée
-     AVANT le Job, comme run.sh ; supprimée par nom à la fin du run (RunEventWatcher). Le rootfs est en
-     lecture seule : configuration copiée, journaux et io.tmp.dirs sous /tmp. Chaque `-D` de
-     l'utilisateur est UN mot inerte (`shq`, SEC-5) ; les clés de déploiement sont écartées
+<#-- The run's STANDALONE Flink cluster (ADR 0044, second step; FlinkClusterSpec, RunFlinkCluster):
+     the scripts of the JobManager and the TaskManagers, rendered here and mounted by their Deployments. Created
+     BEFORE the Job, like run.sh; deleted by name at the end of the run (RunEventWatcher). The rootfs is
+     read-only: configuration copied, logs and io.tmp.dirs under /tmp. Each `-D` of
+     the user is ONE inert word (`shq`, SEC-5); deployment keys are excluded
      (LocalRuntimeMode.flinkIgnored). -->
-<#-- ADR 0114, lot K1, seconde partie (2026-11-23) : avec un ticket Kerberos, chaque membre (JobManager, chaque
-     TaskManager) a son propre ticket (paire kinit + krb5-renew de SON pod, gabarits des Deployments) ; son script écrit
-     le core-site.xml kerbérisé (kerberos.hadoop.sh.ftl : HADOOP_CONF_DIR, que le module Hadoop de Flink lit) et Flink se
-     connecte par le cache (security.kerberos.login.use-ticket-cache) ; jetons de délégation de Flink coupés : chaque
-     pod a son ticket, aucun jeton ne passe du JobManager aux TaskManagers (une valeur de l'utilisateur l'emporte, -D
-     posé avant les siens). -->
+<#-- ADR 0114, lot K1, second part (2026-11-23): with a Kerberos ticket, each member (JobManager, each
+     TaskManager) has its own ticket (kinit + krb5-renew pair of ITS pod, Deployment templates); its script writes
+     the kerberized core-site.xml (kerberos.hadoop.sh.ftl: HADOOP_CONF_DIR, which Flink's Hadoop module reads) and
+     Flink connects through the cache (security.kerberos.login.use-ticket-cache); Flink delegation tokens turned
+     off: each pod has its ticket, no token goes from the JobManager to the TaskManagers (a user value takes
+     precedence, -D placed before theirs). -->
 <#assign fc = flinkCluster>
 <#macro krb5Flags>
 <#if kerberos?? && runCredentialsSecret??>

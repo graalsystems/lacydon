@@ -12,16 +12,17 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 
 /**
- * Le registre des nonces des requêtes signées d'un appareil (ADR 0027, audit R3.6) : table
- * {@code s_system.device_nonce}, clé unique {@code (device_id, nonce)}, partagée par toutes les
- * répliques. Un rejeu vers l'AUTRE réplique est refusé comme vers la même.
+ * The registry of nonces of a device's signed requests (ADR 0027, audit R3.6): table
+ * {@code s_system.device_nonce}, unique key {@code (device_id, nonce)}, shared by all
+ * replicas. A replay to the OTHER replica is refused just like to the same one.
  */
 public interface DeviceNonceRepositoryAdapter {
 
     /**
-     * Consomme {@code nonce} pour {@code deviceId}. {@code true} la première fois, {@code false} si
-     * ce couple a déjà été présenté (insertion conditionnelle : deux répliques qui reçoivent le même
-     * nonce au même instant, une seule gagne). Purge au passage les nonces vus avant {@code purgeBefore}.
+     * Consumes {@code nonce} for {@code deviceId}. {@code true} the first time, {@code false} if
+     * this pair has already been presented (conditional insert: two replicas receiving the same
+     * nonce at the same instant, only one wins). Purges along the way the nonces seen before {@code
+     * purgeBefore}.
      */
     Mono<Boolean> claim(String deviceId, String nonce, Instant seenAt, Instant purgeBefore);
 }

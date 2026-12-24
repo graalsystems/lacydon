@@ -38,9 +38,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Revue de sécurité du 2026-11-14 (constat 10) : le droit AVANT la validation. Le PATCH d'un lecteur appliquait le JSON
- * Patch (et rendait son 400) avant que le gestionnaire ne contrôle {@code /datastore/edit} ; le POST lisait le corps
- * avant {@code /datastore/create}. Désormais : 403, et le corps n'est même pas lu.
+ * Security review of 2026-11-14 (finding 10): the permission BEFORE validation. A reader's PATCH applied the JSON
+ * Patch (and returned its 400) before the manager checked {@code /datastore/edit}; the POST read the body
+ * before {@code /datastore/create}. From now on: 403, and the body is not even read.
  */
 class DataStoreHandlerTest {
 
@@ -68,11 +68,11 @@ class DataStoreHandlerTest {
     }
 
     @Test
-    @DisplayName("un lecteur reçoit 403, pas 400, sur un PATCH invalide : le patch n'est ni lu ni appliqué")
+    @DisplayName("a reader gets 403, not 400, on an invalid PATCH: the patch is neither read nor applied")
     void aReaderGets403NotAValidationError() {
         DataStore current = new DataStore();
         current.setId("ds-1");
-        current.setName("vecteurs");
+        current.setName("vectors");
         current.setEngine("qdrant");
         Mockito.when(this.manager.findDataStoreById(this.tenant, "ds-1")).thenReturn(Mono.just(current));
         Mockito.when(this.manager.requireDataStoreEdit(this.tenant, "ds-1"))
@@ -80,22 +80,22 @@ class DataStoreHandlerTest {
         AtomicBoolean read = new AtomicBoolean();
         JsonNode invalid = JsonMapper.builder().build().readTree("[{\"op\":\"replace\",\"path\":\"/name\",\"value\":[1]}]");
         MockServerRequest request = MockServerRequest.builder()
-                .pathVariable("datastore_id", "ds-1").header(HttpHeaders.AUTHORIZATION, "Bearer lecteur")
+                .pathVariable("datastore_id", "ds-1").header(HttpHeaders.AUTHORIZATION, "Bearer reader")
                 .body(Mono.just(invalid).doOnSubscribe(s -> read.set(true)));
 
         StepVerifier.create(this.handler.updateDataStore(request)).verifyErrorSatisfies(e -> forbidden(e, request));
-        assertThat(read).as("le corps n'est pas lu avant le droit").isFalse();
+        assertThat(read).as("the body is not read before the permission").isFalse();
         Mockito.verify(this.manager, Mockito.never()).updateDataStore(any(), any(), any());
     }
 
     @Test
-    @DisplayName("POST sans /datastore/create : 403 avant la lecture du corps (même illisible)")
+    @DisplayName("POST without /datastore/create: 403 before the body is read (even unreadable)")
     void creationRightBeforeTheBody() {
         Mockito.when(this.manager.requireDataStoreCreate(this.tenant))
                 .thenReturn(Mono.error(SharedErrorCodes.UNAUTHORIZED.wrapAsException("/datastore/create")));
         AtomicBoolean read = new AtomicBoolean();
-        MockServerRequest request = MockServerRequest.builder().header(HttpHeaders.AUTHORIZATION, "Bearer lecteur")
-                .body(Mono.<DataStore>error(new IllegalStateException("corps illisible")).doOnSubscribe(s -> read.set(true)));
+        MockServerRequest request = MockServerRequest.builder().header(HttpHeaders.AUTHORIZATION, "Bearer reader")
+                .body(Mono.<DataStore>error(new IllegalStateException("unreadable body")).doOnSubscribe(s -> read.set(true)));
 
         StepVerifier.create(this.handler.createDataStore(request)).verifyErrorSatisfies(e -> forbidden(e, request));
         assertThat(read).isFalse();
@@ -103,11 +103,11 @@ class DataStoreHandlerTest {
     }
 
     @Test
-    @DisplayName("avec le droit : le PATCH est appliqué puis confié au gestionnaire")
+    @DisplayName("with the permission: the PATCH is applied then handed to the handler")
     void anEditorPatches() {
         DataStore current = new DataStore();
         current.setId("ds-1");
-        current.setName("vecteurs");
+        current.setName("vectors");
         current.setEngine("qdrant");
         Mockito.when(this.manager.findDataStoreById(this.tenant, "ds-1")).thenReturn(Mono.just(current));
         Mockito.when(this.manager.requireDataStoreEdit(this.tenant, "ds-1")).thenReturn(Mono.empty());
@@ -118,13 +118,13 @@ class DataStoreHandlerTest {
         CoreJacksonConfigurer.configure(builder);
         DataStoreHandler withLinks = new DataStoreHandler(this.manager, Mockito.mock(DataStorePolicyInputPort.class),
                 tenantsOf(this.tenant), builder.build(), links);
-        JsonNode patch = JsonMapper.builder().build().readTree("[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"renomme\"}]");
+        JsonNode patch = JsonMapper.builder().build().readTree("[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"renamed\"}]");
         MockServerRequest request = MockServerRequest.builder().pathVariable("datastore_id", "ds-1").body(Mono.just(patch));
 
         StepVerifier.create(withLinks.updateDataStore(request))
                 .assertNext(r -> assertThat(r.statusCode()).isEqualTo(HttpStatus.OK))
                 .verifyComplete();
-        Mockito.verify(this.manager).updateDataStore(eq(this.tenant), eq(current), Mockito.argThat(d -> "renomme".equals(d.getName())));
+        Mockito.verify(this.manager).updateDataStore(eq(this.tenant), eq(current), Mockito.argThat(d -> "renamed".equals(d.getName())));
     }
 
     private static TenantWebArgumentResolver tenantsOf(Tenant tenant) {

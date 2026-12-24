@@ -21,25 +21,25 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Le filtre de {@code POST /datawarehouses/{id}/queries} (ADR 0020 §5) : UNE instruction de LECTURE,
- * sinon 400 {@code DATAWAREHOUSE_QUERY_FORBIDDEN}.
+ * The filter of {@code POST /datawarehouses/{id}/queries} (ADR 0020 §5): ONE READ statement,
+ * otherwise 400 {@code DATAWAREHOUSE_QUERY_FORBIDDEN}.
  *
- * <p>Ce n'est pas la seule barrière, et il ne prétend pas l'être : sur le Trino de la plateforme,
- * l'utilisateur de session {@code graal-query} est en lecture seule dans les règles du moteur ; sur
- * un moteur externe, la connexion est ouverte en {@code readOnly}. Ce filtre dit NON tôt et
- * clairement, et il réduit la grammaire à ce que l'adaptateur sait isoler : il n'y a pas de
- * {@code SHOW SCHEMAS}, pas de {@code SHOW CATALOGS} (ils listeraient les schémas des autres
- * locataires), pas de {@code EXPLAIN ANALYZE} (qui EXÉCUTE), pas de fonction de table
- * ({@code TABLE(…)}, par exemple {@code table_changes(schema, table)} qui nomme un schéma par une
- * chaîne et échapperait à l'analyse des tables lues).</p>
+ * <p>It is not the only barrier, and does not claim to be: on the platform's Trino,
+ * the session user {@code graal-query} is read only in the engine's rules; on
+ * an external engine, the connection is opened as {@code readOnly}. This filter says NO early and
+ * clearly, and it reduces the grammar to what the adapter can isolate: there is no
+ * {@code SHOW SCHEMAS}, no {@code SHOW CATALOGS} (they would list the schemas of other
+ * tenants), no {@code EXPLAIN ANALYZE} (which EXECUTES), no table function
+ * ({@code TABLE(…)}, for example {@code table_changes(schema, table)}, which names a schema through a
+ * string and would escape the analysis of the tables read).</p>
  *
- * <p>Lexique : chaînes entre apostrophes ({@code ''} échappé), identifiants entre guillemets
- * ({@code ""} échappé), commentaires {@code --} et {@code /* … *}{@code /}. Un {@code ;} hors chaîne
- * qui n'est pas le dernier caractère utile est une SECONDE instruction : refusée.</p>
+ * <p>Lexis: strings between apostrophes ({@code ''} escaped), identifiers between double quotes
+ * ({@code ""} escaped), comments {@code --} and {@code /* … *}{@code /}. A {@code ;} outside a string
+ * that is not the last useful character is a SECOND statement: refused.</p>
  */
 public final class ReadOnlySqlClassifier {
 
-    /** Taille maximale d'une requête : au-delà, ce n'est plus une requête d'exploration. */
+    /** Maximum size of a query: beyond that, it is no longer an exploration query. */
     public static final int MAX_LENGTH = 100_000;
 
     private static final Pattern IDENT = Pattern.compile("\"((?:[^\"]|\"\")+)\"|([A-Za-z_][A-Za-z0-9_$@]*)");
@@ -118,8 +118,8 @@ public final class ReadOnlySqlClassifier {
         if (like.matches()) {
             return new SqlStatement(SqlStatement.Kind.SHOW_TABLES, text, null, List.of(), like.group(1).replace("''", "'"));
         }
-        // `SHOW TABLES FROM <schéma>` : l'entrepôt n'a qu'un schéma, et en nommer un autre est
-        // précisément ce qu'on refuse.
+        // `SHOW TABLES FROM <schema>`: the warehouse has only one schema, and naming another is
+        // precisely what we refuse.
         throw StandardErrorCodes.DATAWAREHOUSE_QUERY_FORBIDDEN.wrapAsException(
                 "SHOW TABLES lists the tables of this data warehouse only (optionally LIKE 'pattern')");
     }
@@ -167,7 +167,7 @@ public final class ReadOnlySqlClassifier {
         return new SqlStatement(SqlStatement.Kind.EXPLAIN, text, inner.sql(), List.of(), null);
     }
 
-    /** Le texte qui suit les {@code n} premiers mots (positions lues sur la version masquée). */
+    /** The text that follows the first {@code n} words (positions read on the masked version). */
     private static String afterWords(String text, String masked, int n) {
         Matcher m = Pattern.compile("\\S+").matcher(masked);
         int end = 0;
@@ -181,8 +181,8 @@ public final class ReadOnlySqlClassifier {
     }
 
     /**
-     * Le texte où chaînes et identifiants entre guillemets sont remplacés par des espaces, positions
-     * conservées : on y cherche les mots-clés et les {@code ;} sans se faire piéger par un littéral.
+     * The text where strings and quoted identifiers are replaced by spaces, positions
+     * preserved: keywords and {@code ;} are searched in it without being trapped by a literal.
      */
     static String mask(String text) {
         StringBuilder out = new StringBuilder(text.length());
@@ -217,7 +217,7 @@ public final class ReadOnlySqlClassifier {
     private record Lexed(String text, boolean unterminated) {
     }
 
-    /** Retire les commentaires (remplacés par une espace), en respectant chaînes et identifiants. */
+    /** Removes comments (replaced by a space), respecting strings and identifiers. */
     static Lexed lex(String sql) {
         StringBuilder out = new StringBuilder(sql.length());
         int i = 0;

@@ -4,13 +4,13 @@ import type { GraalNode } from './graph-flow';
 import { NODE_TYPES, type NodeParams, type NodeTypeId } from './node-types';
 
 /**
- * Les pipelines de référence des boîtes de magasins gérés (ADR 0120 §4) : un par moteur, chacun en lecture ET en
- * écriture. `toDag` les rend en `fixtures/{neo4j,qdrant,milvus,opensearch}.dag.json`, figées par
- * `datastores.test.ts`, rejouées contre le VRAI moteur par `scripts/lowcode-dag-check.py` (pydantic,
- * `SchemaVisitor`, PySpark et Pandas, `ast.parse` ; Polars et DuckDB refusent en le nommant).
+ * The reference pipelines of the managed store boxes (ADR 0120 §4): one per engine, each in read AND
+ * write. `toDag` renders them into `fixtures/{neo4j,qdrant,milvus,opensearch}.dag.json`, frozen by
+ * `datastores.test.ts`, replayed against the REAL engine by `scripts/lowcode-dag-check.py` (pydantic,
+ * `SchemaVisitor`, PySpark and Pandas, `ast.parse`; Polars and DuckDB refuse and say so).
  *
- * Le connecteur ne porte que l'id (UUID) d'une connexion du projet : aucun hôte, aucun secret. Partagé par les
- * tests : ce n'est pas un module de l'application.
+ * The connector only carries the id (UUID) of a project connection: no host, no secret. Shared by the
+ * tests: it is not an application module.
  */
 export const QDRANT_CONNECTION = '0e1d3c4b-5a69-4788-9a0b-1c2d3e4f5061';
 export const NEO4J_CONNECTION = '7f3a2b10-4c5d-4e6f-8a9b-0c1d2e3f4a5b';
@@ -38,15 +38,15 @@ function pipeline(spec: Spec, links: [string, string][]): { nodes: GraalNode[]; 
   };
 }
 
-/** Neo4j : des nœuds lus puis fusionnés par clé (contrainte créée) ; des relations lues puis écrites. */
+/** Neo4j: nodes read then merged by key (constraint created); relationships read then written. */
 export const NEO4J_PIPELINE = pipeline(
   [
     [
-      'personnes',
+      'people',
       'readNeo4j',
       {
         connection: NEO4J_CONNECTION,
-        label: 'Personne',
+        label: 'Person',
         properties: 'id, nom',
         limit: '5000',
         structure: 'id:int64, nom:str',
@@ -57,8 +57,8 @@ export const NEO4J_PIPELINE = pipeline(
       'writeNeo4j',
       {
         connection: NEO4J_CONNECTION,
-        database: 'graphe',
-        label: 'Personne',
+        database: 'graph',
+        label: 'Person',
         key: 'id',
         properties: 'nom',
         batchSize: '200',
@@ -66,18 +66,18 @@ export const NEO4J_PIPELINE = pipeline(
       },
     ],
     [
-      'liens',
+      'links',
       'readNeo4j',
       {
         connection: NEO4J_CONNECTION,
         neo4jMode: 'relationships',
         relationship: 'CONNAIT',
-        fromLabel: 'Personne',
+        fromLabel: 'Person',
         fromKey: 'id',
-        toLabel: 'Personne',
+        toLabel: 'Person',
         toKey: 'id',
-        properties: 'depuis',
-        structure: 'source:int64, target:int64, depuis:int64',
+        properties: 'since',
+        structure: 'source:int64, target:int64, since:int64',
       },
     ],
     [
@@ -87,29 +87,29 @@ export const NEO4J_PIPELINE = pipeline(
         connection: NEO4J_CONNECTION,
         neo4jMode: 'relationships',
         relationship: 'CONNAIT',
-        fromLabel: 'Personne',
+        fromLabel: 'Person',
         fromKey: 'id',
-        toLabel: 'Personne',
+        toLabel: 'Person',
         toKey: 'id',
-        properties: 'depuis',
+        properties: 'since',
       },
     ],
   ],
   [
-    ['personnes', 'fusion'],
-    ['liens', 'relations'],
+    ['people', 'fusion'],
+    ['links', 'relations'],
   ],
 );
 
-/** Qdrant : un CSV dont la colonne `emb` devient un vecteur, écrit ; une collection relue (vecteurs, filtre). */
+/** Qdrant: a CSV whose `emb` column becomes a vector, written; a collection read back (vectors, filter). */
 export const QDRANT_PIPELINE = pipeline(
   [
     [
       'notices',
       'readS3',
-      { path: 's3://lac/brut/notices.csv', format: 'csv', structure: 'id:str, titre:str, emb:str' },
+      { path: 's3://lac/raw/notices.csv', format: 'csv', structure: 'id:str, titre:str, emb:str' },
     ],
-    ['vecteurs', 'cast', { casts: 'emb:vector' }],
+    ['vectors', 'cast', { casts: 'emb:vector' }],
     [
       'indexer',
       'writeQdrant',
@@ -141,13 +141,13 @@ export const QDRANT_PIPELINE = pipeline(
     ['export', 'writeParquet', { path: 's3://lac/curated/docs-fr', mode: 'overwrite' }],
   ],
   [
-    ['notices', 'vecteurs'],
-    ['vecteurs', 'indexer'],
+    ['notices', 'vectors'],
+    ['vectors', 'indexer'],
     ['collection', 'export'],
   ],
 );
 
-/** Milvus : des vecteurs lus d'un Qdrant, insérés (index HNSW, L2) ; une collection relue (16 384 au plus). */
+/** Milvus: vectors read from a Qdrant, inserted (HNSW index, L2); a collection read back (at most 16,384). */
 export const MILVUS_PIPELINE = pipeline(
   [
     [
@@ -196,7 +196,7 @@ export const MILVUS_PIPELINE = pipeline(
   ],
 );
 
-/** OpenSearch : un index lu (champs, filtre, `_id`) ; des vecteurs indexés en `knn_vector`, en upsert. */
+/** OpenSearch: an index read (fields, filter, `_id`); vectors indexed as `knn_vector`, as upsert. */
 export const OPENSEARCH_PIPELINE = pipeline(
   [
     [
@@ -228,7 +228,7 @@ export const OPENSEARCH_PIPELINE = pipeline(
       'writeOpenSearch',
       {
         connection: OPENSEARCH_CONNECTION,
-        indexName: 'docs-vecteurs',
+        indexName: 'docs-vectors',
         idColumn: 'id',
         writeMode: 'upsert',
         vectorColumn: 'emb',

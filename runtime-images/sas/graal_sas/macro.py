@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Le préprocesseur macro : un langage TEXTUEL, exécuté avant le compilateur des étapes et entre elles.
+"""The macro preprocessor: a TEXTUAL language, executed before the step compiler and between steps.
 
-Le texte du programme est d'abord découpé en nœuds (texte, appels, %LET, %IF, %DO, %MACRO…), puis
-exécuté par un GÉNÉRATEUR : la session tire le texte instruction par instruction et exécute une étape
-dès qu'elle est complète, AVANT de tirer la suite. C'est ce qui rend visible, à l'étape suivante, une
-variable posée par CALL SYMPUT — y compris au milieu d'une macro (son exécution est suspendue pendant
-que l'étape générée s'exécute, comme dans SAS).
+The program text is first split into nodes (text, calls, %LET, %IF, %DO, %MACRO…), then
+executed by a GENERATOR: the session pulls the text statement by statement and runs a step
+as soon as it is complete, BEFORE pulling what follows. This is what makes a variable set by CALL SYMPUT
+visible to the next step — including in the middle of a macro (its execution is suspended while
+the generated step runs, as in SAS).
 
-Les fonctions de quotation (%STR, %NRSTR, %BQUOTE…) masquent les caractères spéciaux par des
-caractères de la zone d'usage privé d'Unicode ; ils sont démasqués à la sortie, après le découpage en
-instructions (un « ; » masqué ne termine donc pas une instruction)."""
+The quoting functions (%STR, %NRSTR, %BQUOTE…) mask special characters with
+characters from the Unicode private use area; they are unmasked on output, after splitting into
+statements (a masked ";" therefore does not end a statement)."""
 
 import datetime as _dt
 import math
@@ -52,7 +52,7 @@ FUNCTIONS = {"EVAL", "SYSEVALF", "STR", "NRSTR", "QUOTE", "NRQUOTE", "BQUOTE", "
 DATALINES_RE = re.compile(r"(datalines4|cards4|lines4|datalines|cards|lines)\s*;", re.I)
 
 
-# --- nœuds ---------------------------------------------------------------------------------------
+# --- nodes --------------------------------------------------------------------------------------
 
 class Node:
     __slots__ = ("line",)
@@ -80,7 +80,7 @@ class Stmt(Node):
 
 
 class Datalines:
-    """Les lignes brutes d'un DATALINES/CARDS : jamais traitées par le préprocesseur."""
+    """The raw lines of a DATALINES/CARDS: never processed by the preprocessor."""
 
     def __init__(self, lines, four, line):
         self.lines, self.four, self.line = lines, four, line
@@ -89,14 +89,14 @@ class Datalines:
 class MacroDef:
     def __init__(self, name, params, body, parmbuff, minoperator, mindelimiter):
         self.name = name.upper()
-        self.params = params      # [(nom, défaut brut, est_mot_clé)]
+        self.params = params      # [(name, raw default, is_keyword)]
         self.body = body
         self.parmbuff = parmbuff
         self.minoperator = minoperator
         self.mindelimiter = mindelimiter
 
 
-# --- analyse en nœuds ----------------------------------------------------------------------------
+# --- parsing into nodes -------------------------------------------------------------------------
 
 class MacroParser:
     def __init__(self, src, mode="open", line=1):
@@ -117,7 +117,7 @@ class MacroParser:
     def parse_all(self):
         nodes, stop = self.parse_seq(set())
         if stop:
-            self.error(f"%{stop} sans instruction ouvrante")
+            self.error(f"%{stop} without an opening statement")
         return nodes
 
     def _peek_word(self, j):
@@ -125,7 +125,7 @@ class MacroParser:
         return m.group(0).upper() if m else None
 
     def parse_seq(self, stops, stop_at_semicolon=False, in_dquote_only=False):
-        """Nœuds jusqu'à un mot-clé de ``stops`` (rendu) ou un « ; » (consommé) si demandé."""
+        """Nodes up to a keyword of ``stops`` (returned) or a ";" (consumed) if requested."""
         nodes = []
         buf = []
         buf_start = self.i
@@ -171,11 +171,11 @@ class MacroParser:
                 buf.append(c)
                 self.i += 1
                 continue
-            # hors chaîne
+            # outside a string
             if c == "/" and src.startswith("/*", self.i):
                 end = src.find("*/", self.i + 2)
                 if end < 0:
-                    self.error("Commentaire /* non terminé")
+                    self.error("Unterminated /* comment")
                 buf.append(" ")
                 self.i = end + 2
                 continue
@@ -202,7 +202,7 @@ class MacroParser:
             if self.stmt_start and self.mode == "macro" and stop_at_semicolon is False:
                 m = DATALINES_RE.match(src, self.i)
                 if m and (self.i == 0 or not (src[self.i - 1].isalnum() or src[self.i - 1] == "_")):
-                    raise Unsupported("DATALINES dans une macro", self.line_at(self.i))
+                    raise Unsupported("DATALINES in a macro", self.line_at(self.i))
             if c in "'\"":
                 self.q = c
                 buf.append(c)
@@ -238,10 +238,10 @@ class MacroParser:
                         buf_start, buf_q = self.i, self.q
                         self.stmt_start = True
                         continue
-                    # étiquette « %nom: »
+                    # "%name:" label
                     j = self.i + 1 + len(word)
                     if j < n and src[j] == ":" and self.stmt_start:
-                        raise Unsupported("%GOTO et les étiquettes de macro", self.line_at(self.i))
+                        raise Unsupported("%GOTO and macro labeling", self.line_at(self.i))
                     flush()
                     nodes.append(self._parse_call(word))
                     buf_start, buf_q = self.i, self.q
@@ -280,7 +280,7 @@ class MacroParser:
         return Call(word, args, self.line_at(start))
 
     def _raw_parens(self):
-        """Le texte brut entre parenthèses appariées (guillemets et échappements %( %) %' %" respectés)."""
+        """The raw text between matched parentheses (quotes and %( %) %' %" escapes respected)."""
         src, n = self.src, self.n
         assert src[self.i] == "("
         depth = 0
@@ -305,7 +305,7 @@ class MacroParser:
                     self.i = j + 1
                     return src[start:j]
             j += 1
-        self.error("Parenthèse non fermée dans un appel de macro")
+        self.error("Unclosed parenthesis in a macro call")
 
     def _raw_until_semicolon(self):
         src = self.src
@@ -350,7 +350,7 @@ class MacroParser:
             self._skip_ws()
             eq = self._find_top("=")
             if eq < 0:
-                self.error("%LET sans « = »")
+                self.error("%LET without '='")
             name_raw = self.src[self.i:eq]
             self.i = eq + 1
             save_ss = self.stmt_start
@@ -381,7 +381,7 @@ class MacroParser:
             self.stmt_start = False
             cond, stop = self.parse_seq({"THEN"})
             if stop != "THEN":
-                self.error("%IF sans %THEN", )
+                self.error("%IF without %THEN", )
             then = self._parse_action()
             else_ = None
             save = self.i
@@ -398,7 +398,7 @@ class MacroParser:
         if word == "MACRO":
             return self._parse_macro(line)
         if word in ("THEN", "ELSE", "END", "MEND", "TO", "BY", "WHILE", "UNTIL"):
-            self.error(f"%{word} inattendu")
+            self.error(f"Unexpected %{word}")
         raise Unsupported(f"%{word}", line)
 
     def _find_top(self, ch):
@@ -421,7 +421,7 @@ class MacroParser:
                 self.stmt_start = True
                 body, stop = self.parse_seq({"END"})
                 if stop != "END":
-                    self.error("%DO sans %END")
+                    self.error("%DO without %END")
                 self._expect_semicolon()
                 return [Stmt("DO", line, "block", body)]
         if self.i < self.n and self.src[self.i] == "%":
@@ -432,7 +432,7 @@ class MacroParser:
         self.stmt_start = False
         save_ss = self.stmt_start
         nodes, _ = self.parse_seq(set(), stop_at_semicolon=True)
-        # une action qui est elle-même une instruction macro (%let…) a déjà consommé son « ; »
+        # an action that is itself a macro statement (%let…) has already consumed its ";"
         self.stmt_start = save_ss
         return nodes
 
@@ -449,7 +449,7 @@ class MacroParser:
         self.stmt_start = True
         body, stop = self.parse_seq({"END"})
         if stop != "END":
-            self.error("%DO sans %END", )
+            self.error("%DO without %END", )
         self._expect_semicolon()
         if not h:
             return Stmt("DO", line, "block", body)
@@ -458,7 +458,7 @@ class MacroParser:
             return Stmt("DO", line, m.group(1).lower(), body, self._sub(m.group(2), line))
         m = re.match(r"^(.*?)=(.*?)%to\b(.*?)(?:%by\b(.*))?$", h, re.I | re.S)
         if not m:
-            self.error(f"%DO mal formé : {h}")
+            self.error(f"Malformed %DO: {h}")
         var, start, stop_, by = m.groups()
         return Stmt("DO", line, "iter", body, self._sub(var, line), self._sub(start, line),
                     (self._sub(stop_, line), self._sub(by, line) if by else None))
@@ -468,7 +468,7 @@ class MacroParser:
         header = self._raw_until_semicolon()
         m = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(\((.*)\))?\s*(/(.*))?$", header, re.S)
         if not m:
-            self.error(f"%MACRO mal formé : {header}")
+            self.error(f"Malformed %MACRO: {header}")
         name = m.group(1)
         params = []
         if m.group(3) is not None and m.group(3).strip():
@@ -489,8 +489,8 @@ class MacroParser:
         body, stop = self.parse_seq({"MEND"})
         self.mode = save_mode
         if stop != "MEND":
-            self.error(f"%MACRO {name} sans %MEND")
-        # %mend [nom] ;
+            self.error(f"%MACRO {name} without %MEND")
+        # %mend [name];
         self._raw_until_semicolon()
         self.stmt_start = True
         return Stmt("MACRO", line, MacroDef(name, params, body, parmbuff, minop, md.group(1) if md else " "))
@@ -523,7 +523,7 @@ class MacroParser:
 
 
 def _pieces(text, q):
-    """Découpe un texte après chaque « ; » hors chaîne : [(morceau, état de guillemet au début, début)]."""
+    """Splits a text after each ";" outside strings: [(chunk, quote state at start, start)]."""
     out = []
     start = 0
     q0 = q
@@ -547,7 +547,7 @@ def _pieces(text, q):
 
 
 def _split_top(s, sep=","):
-    """Découpe aux virgules de premier niveau (parenthèses et guillemets respectés, masques ignorés)."""
+    """Splits at top-level commas (parentheses and quotes respected, masks ignored)."""
     out = []
     depth = 0
     q = None
@@ -602,7 +602,7 @@ def _eval_tokens(s, minop):
     while i < n:
         c = s[i]
         if c in " \t\r\n":
-            # un mot opérateur isolé ?
+            # an isolated operator word?
             cur.append(c)
             i += 1
             continue
@@ -652,7 +652,7 @@ class _EvalParser:
     def parse(self):
         v = self.expr(0)
         if self.i < len(self.t):
-            raise SasError(f"Expression %EVAL invalide près de « {self.t[self.i][1]} »")
+            raise SasError(f"Invalid %EVAL expression near '{self.t[self.i][1]}'")
         return v
 
     def expr(self, level):
@@ -664,7 +664,7 @@ class _EvalParser:
             if k == "O" and v in self.PREC[level]:
                 self.i += 1
                 if v == "#":
-                    # IN : liste de valeurs séparées par le délimiteur
+                    # IN: list of values separated by the delimiter
                     k2, rhs = self.peek()
                     self.i += 1
                     items = [x.strip() for x in str(rhs).split(self.delim) if x.strip()]
@@ -699,17 +699,17 @@ class _EvalParser:
     def atom(self):
         k, v = self.peek()
         if k is None or (k == "O" and v in ("=", "^=", "~=", "<", "<=", ">", ">=", "#", "&", "|", ")")):
-            # opérande vide : « %if &x = %then », « %scan(…) ne »
+            # empty operand: "%if &x = %then", "%scan(…) ne"
             return ""
         if k == "O" and v == "(":
             self.i += 1
             x = self.expr(0)
             if self.peek() != ("O", ")"):
-                raise SasError("Parenthèse manquante dans %EVAL")
+                raise SasError("Missing parenthesis in %EVAL")
             self.i += 1
             return x
         if k == "O":
-            raise SasError(f"Opérateur inattendu dans %EVAL : {v}")
+            raise SasError(f"Unexpected operator in %EVAL: {v}")
         self.i += 1
         return v
 
@@ -729,8 +729,8 @@ class _EvalParser:
         v = self._parse_number(x)
         if v is None:
             if logical:
-                raise SasError(f"Opérande caractère trouvé là où un opérande numérique est requis : {unmask(str(x))}")
-            raise SasError(f"Opérande caractère trouvé dans %EVAL là où un nombre est requis : {unmask(str(x))}")
+                raise SasError(f"Character operand found where a numeric operand is required: {unmask(str(x))}")
+            raise SasError(f"Character operand found in %EVAL where a number is required: {unmask(str(x))}")
         return v
 
     def _cmp(self, a, b):
@@ -750,7 +750,7 @@ class _EvalParser:
             if op == "*":
                 return x * y
             if y == 0:
-                raise SasError("Division par zéro dans %EVAL")
+                raise SasError("Division by zero in %EVAL")
             if self.floating:
                 return x / y
             return int(x / y)
@@ -766,13 +766,13 @@ class _EvalParser:
 def macro_eval(text, floating=False, minop=False, delim=" "):
     toks = _eval_tokens(text, minop)
     if not toks:
-        raise SasError("Expression %EVAL vide")
+        raise SasError("Empty %EVAL expression")
     v = _EvalParser(toks, floating, delim).parse()
     if isinstance(v, str):
-        # une valeur seule : un entier, sinon une erreur (comme %EVAL(abc))
+        # a single value: an integer, otherwise an error (like %EVAL(abc))
         n = _EvalParser([], floating, delim)._parse_number(v)
         if n is None:
-            raise SasError(f"Opérande caractère trouvé dans %EVAL là où un nombre est requis : {unmask(v)}")
+            raise SasError(f"Character operand found in %EVAL where a number is required: {unmask(v)}")
         v = n
     return v
 
@@ -785,7 +785,7 @@ def fmt_eval_result(v):
     return str(v)
 
 
-# --- exécution -----------------------------------------------------------------------------------
+# --- execution ----------------------------------------------------------------------------------
 
 class Scope:
     def __init__(self, name, macro=None):
@@ -799,7 +799,7 @@ class MacroProcessor:
         self.session = session
         self.log = session.log
         self.globals = Scope("GLOBAL")
-        self.stack = []          # portées locales actives (la plus interne en dernier)
+        self.stack = []          # active local scopes (the innermost last)
         self.macros = {}
         self.line = 1
         self.include_dirs = []
@@ -817,7 +817,7 @@ class MacroProcessor:
         g["SYSJOBID"] = str(os.getpid())
         g["SYSSCP"] = "LIN X64"
         g["SYSSCPL"] = "Linux"
-        g["SYSVER"] = "9.4"   # niveau de langage visé par le sous-ensemble publié, pas un produit
+        g["SYSVER"] = "9.4"   # language level targeted by the published subset, not a product
         g["SYSVLONG"] = "graal-sas"
         g["SYSERR"] = "0"
         g["SYSCC"] = "0"
@@ -844,7 +844,7 @@ class MacroProcessor:
     def let(self, name, value):
         name = name.upper()
         if not NAME_RE.fullmatch(name):
-            raise SasError(f"Nom de variable macro invalide : {unmask(name)}", self.line)
+            raise SasError(f"Invalid macro variable name: {unmask(name)}", self.line)
         for sc in reversed(self.stack):
             if name in sc.vars:
                 sc.vars[name] = value
@@ -855,11 +855,11 @@ class MacroProcessor:
             self.stack[-1].vars[name] = value
 
     def symput(self, name, value):
-        """CALL SYMPUT : la variable existante la plus locale, sinon la table locale non vide la plus
-        interne, sinon la table globale."""
+        """CALL SYMPUT: the most local existing variable, otherwise the innermost non-empty
+        local table, otherwise the global table."""
         name = name.strip().upper()
         if not NAME_RE.fullmatch(name):
-            raise SasError(f"CALL SYMPUT : nom de variable macro invalide « {name} »")
+            raise SasError(f"CALL SYMPUT: invalid macro variable name '{name}'")
         for sc in reversed(self.stack):
             if name in sc.vars:
                 sc.vars[name] = value
@@ -873,7 +873,7 @@ class MacroProcessor:
                 return
         self.globals.vars[name] = value
 
-    # exécution des nœuds
+    # node execution
     def run(self, nodes):
         for node in nodes:
             if isinstance(node, Text):
@@ -881,7 +881,7 @@ class MacroProcessor:
                 if ";" not in node.text:
                     yield self.resolve_refs(node.text, node.q)
                     continue
-                # une instruction à la fois : une étape s'exécute avant que la suite ne soit résolue
+                # one statement at a time: a step runs before what follows is resolved
                 for piece, q, off in _pieces(node.text, node.q):
                     self.line = node.line + node.text.count("\n", 0, off)
                     yield self.resolve_refs(piece, q)
@@ -894,13 +894,13 @@ class MacroProcessor:
                 self.line = node.line
                 yield from self.statement(node)
             else:  # pragma: no cover
-                raise SasError(f"nœud inconnu {node!r}")
+                raise SasError(f"unknown node {node!r}")
 
     def expand(self, nodes):
         out = []
         for chunk in self.run(nodes):
             if isinstance(chunk, Datalines):
-                raise Unsupported("DATALINES dans un texte macro", self.line)
+                raise Unsupported("DATALINES in a macro text", self.line)
             out.append(chunk)
         return "".join(out)
 
@@ -962,7 +962,7 @@ class MacroProcessor:
                     val = self.lookup(name)
                     end = m.end()
                     if val is None:
-                        self.log.warning(f"Référence symbolique apparente {name.upper()} non résolue.")
+                        self.log.warning(f"Apparent symbolic reference {name.upper()} not resolved.")
                         out.append("&" + name)
                         if end < n and text[end] == ".":
                             out.append(".")
@@ -982,7 +982,7 @@ class MacroProcessor:
             q = None
             if not rescan:
                 return text
-        raise SasError("Résolution récursive de variables macro (plus de 50 passes)", self.line)
+        raise SasError("Recursive resolution of macro variables (more than 50 passes)", self.line)
 
     def statement(self, st):
         k = st.kind
@@ -1003,7 +1003,7 @@ class MacroProcessor:
                     self.globals.vars.setdefault(nm, "")
                 else:
                     if not self.stack:
-                        raise SasError("%LOCAL hors d'une macro", st.line)
+                        raise SasError("%LOCAL outside a macro", st.line)
                     self.stack[-1].vars.setdefault(nm, "")
             return
         if k == "SYMDEL":
@@ -1031,7 +1031,7 @@ class MacroProcessor:
             raise _MacroReturn()
         if k == "ABORT":
             raise AbortProgram()
-        raise SasError(f"instruction macro inconnue {k}", st.line)
+        raise SasError(f"unknown macro statement {k}", st.line)
 
     def _minop(self):
         for sc in reversed(self.stack):
@@ -1059,7 +1059,7 @@ class MacroProcessor:
                 yield from self.run(body)
                 guard += 1
                 if guard > 1_000_000:
-                    raise SasError("%DO %WHILE : plus d'un million de tours", st.line)
+                    raise SasError("%DO %WHILE: more than one million iterations", st.line)
             return
         if mode == "until":
             while True:
@@ -1068,14 +1068,14 @@ class MacroProcessor:
                 if macro_eval(self.expand(st.c), minop=self._minop(), delim=self._delim()):
                     return
                 if guard > 1_000_000:
-                    raise SasError("%DO %UNTIL : plus d'un million de tours", st.line)
+                    raise SasError("%DO %UNTIL: more than one million iterations", st.line)
         var = unmask(self.expand(st.c)).strip()
         start = macro_eval(self.expand(st.d))
         stop_nodes, by_nodes = st.e
         stop = macro_eval(self.expand(stop_nodes))
         by = macro_eval(self.expand(by_nodes)) if by_nodes else 1
         if by == 0:
-            raise SasError("%DO : l'incrément %BY vaut 0", st.line)
+            raise SasError("%DO: the %BY increment is 0", st.line)
         i = start
         self.let(var, str(i))
         while (by > 0 and i <= stop) or (by < 0 and i >= stop):
@@ -1085,7 +1085,7 @@ class MacroProcessor:
             self.let(var, str(i))
             guard += 1
             if guard > 1_000_000:
-                raise SasError("%DO : plus d'un million de tours", st.line)
+                raise SasError("%DO: more than one million iterations", st.line)
 
     def include(self, target, line):
         path = self.session.resolve_include(target)
@@ -1093,8 +1093,8 @@ class MacroProcessor:
             with open(path, encoding="utf-8", errors="replace") as f:
                 src = f.read()
         except OSError as e:
-            raise SasError(f"%INCLUDE : impossible de lire « {target} » ({e.strerror})", line)
-        self.log.note(f"%INCLUDE de {path}")
+            raise SasError(f"%INCLUDE: cannot read “{target}” ({e.strerror})", line)
+        self.log.note(f"%INCLUDE of {path}")
         nodes = MacroParser(src, "open", 1).parse_all()
         yield from self.run(nodes)
 
@@ -1119,7 +1119,7 @@ class MacroProcessor:
             return
         self.log.raw(text)
 
-    # appels de macro et fonctions
+    # macro calls and functions
     def call(self, node):
         name = node.name.upper()
         if name in self.macros:
@@ -1130,17 +1130,17 @@ class MacroProcessor:
             return
         path = self.session.find_autocall(name)
         if path is not None:
-            # autocall : le fichier est compilé une fois (il définit la macro), puis la macro est appelée
-            self.log.note(f"Macro {name} compilée depuis la bibliothèque d'autocall : {path}")
+            # autocall: the file is compiled once (it defines the macro), then the macro is called
+            self.log.note(f"Macro {name} compiled from the autocall library: {path}")
             yield from self.include(f"'{path}'", node.line)
             if name in self.macros:
                 yield from self.invoke(self.macros[name], node.args, node.line)
                 return
-            raise SasError(f"Le fichier d'autocall {path} ne définit pas la macro {name}", node.line)
+            raise SasError(f"The autocall file {path} does not define macro {name}", node.line)
         if name in AUTOCALL:
             yield AUTOCALL[name](self, node.args, node.line)
             return
-        self.log.warning(f"Appel apparent de la macro {name} non résolu.")
+        self.log.warning(f"Apparent invocation of macro {name} not resolved.")
         yield "%" + node.name + (f"({node.args})" if node.args is not None else "")
 
     def invoke(self, mdef, args_raw, line):
@@ -1166,7 +1166,7 @@ class MacroProcessor:
                         continue
                     if not part.strip() and ipos == 0:
                         continue
-                    raise SasError(f"Plus de paramètres positionnels que n'en définit la macro {mdef.name}", line)
+                    raise SasError(f"More positional parameters than macro {mdef.name} defines", line)
                 scope.vars[pos[ipos][0]] = part.strip()
                 ipos += 1
         self.stack.append(scope)
@@ -1181,13 +1181,13 @@ class MacroProcessor:
         if args_raw is None:
             if name == "SYSMEXECNAME":
                 return ""
-            raise SasError(f"%{name} exige des arguments entre parenthèses", line)
+            raise SasError(f"%{name} requires arguments in parentheses", line)
         if name in ("STR", "NRSTR"):
             return self._quote_raw(args_raw, resolve=(name == "STR"), line=line)
         if name == "SUPERQ":
             v = self.lookup(args_raw.strip())
             if v is None:
-                self.log.warning(f"Référence symbolique apparente {args_raw.strip().upper()} non résolue.")
+                self.log.warning(f"Apparent symbolic reference {args_raw.strip().upper()} not resolved.")
                 return ""
             return mask(unmask(v))
         expanded = self.expand_raw(args_raw, line)
@@ -1225,7 +1225,7 @@ class MacroProcessor:
             pos = macro_eval(args[1])
             ln = macro_eval(args[2]) if len(args) > 2 and args[2].strip() else None
             if pos < 1 or pos > len(a0) + (1 if ln == 0 else 0):
-                raise SasError("%SUBSTR : position hors de la chaîne", line)
+                raise SasError("%SUBSTR: position outside the string", line)
             r = a0[pos - 1:] if ln is None else a0[pos - 1:pos - 1 + ln]
         elif base == "SCAN":
             n = macro_eval(args[1])
@@ -1260,7 +1260,7 @@ class MacroProcessor:
         elif base == "SYSGET":
             v = os.environ.get(a0.strip())
             if v is None:
-                self.log.warning(f"%SYSGET : la variable d'environnement {a0.strip()} n'existe pas.")
+                self.log.warning(f"%SYSGET: the environment variable {a0.strip()} does not exist.")
                 v = ""
             r = v
         elif base == "DATATYP":
@@ -1274,7 +1274,7 @@ class MacroProcessor:
         return mask(r) if q else r
 
     def _quote_raw(self, raw, resolve, line):
-        # échappements %' %" %( %) %% d'abord
+        # %' %" %( %) %% escapes first
         out = []
         i = 0
         while i < len(raw):

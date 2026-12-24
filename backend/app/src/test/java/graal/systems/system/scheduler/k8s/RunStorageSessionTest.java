@@ -36,10 +36,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * ADR 0101, côté ordonnanceur : avec STS, le Secret du run porte des identifiants TEMPORAIRES (jeton de session
- * compris) et plus jamais les clés permanentes du locataire ; chaque consommateur lit le jeton ; la portée ne
- * contient que ce que le job nomme ; une infrastructure non fiable n'est plus refusée pour ces deux familles quand
- * {@code allow-untrusted} est vrai — et l'est toujours pour les clés d'un bucket.
+ * ADR 0101, scheduler side: with STS, the run's Secret carries TEMPORARY credentials (session token
+ * included) and never again the tenant's permanent keys; each consumer reads the token; the scope only
+ * contains what the job names; an untrusted infrastructure is no longer refused for these two families when
+ * {@code allow-untrusted} is true — and still is for a bucket's keys.
  */
 class RunStorageSessionTest {
 
@@ -58,7 +58,7 @@ class RunStorageSessionTest {
         ResolvedLibrary r = new ResolvedLibrary();
         r.setLibrary(file);
         r.setName(name);
-        r.setStorageKey(key); // confirmée par le stockage (findMetadataForId), comme au lancement
+        r.setStorageKey(key); // confirmed by storage (findMetadataForId), as at launch
         return r;
     }
 
@@ -66,26 +66,26 @@ class RunStorageSessionTest {
 
     private static Job hadoop(String user, String jobId) {
         Job job = TemplateModels.job(TemplateModels.options("hadoop"));
-        // null : l'utilisateur de staging que graal calcule pour CE job (le seul accepté, revue 3b)
+        // null: the staging user graal computes for THIS job (the only one accepted, review 3b)
         job.getMetadata().any().put("hadoop-user", user == null ? RunStorageScopes.stagingUser(tenant(), job) : user);
         ((graal.systems.system.HadoopOptions) job.getOptions()).setJobId(jobId);
         return job;
     }
 
     @Test
-    @DisplayName("Secret du run : identifiants TEMPORAIRES + AWS_SESSION_TOKEN, aucune clé permanente du locataire")
+    @DisplayName("run Secret: TEMPORARY credentials + AWS_SESSION_TOKEN, no permanent tenant key")
     void theRunSecretHoldsOnlyTemporaryCredentials() {
         Map<String, String> data = KubernetesJobSchedulerAdapter.runCredentials(tenant(), null, List.of(library("p/a.jar", "a.jar")), STS);
         assertThat(data).containsEntry("AWS_ACCESS_KEY_ID", "ASIA-TEMP").containsEntry("AWS_SECRET_ACCESS_KEY", "temp-secret")
                 .containsEntry("AWS_SESSION_TOKEN", "temp-token");
         assertThat(data.values()).doesNotContain("fake-access", "changeme");
-        // Sans STS : le comportement d'avant, inchangé.
+        // Without STS: the previous behavior, unchanged.
         assertThat(KubernetesJobSchedulerAdapter.runCredentials(tenant(), null, List.of(library("p/a.jar", "a.jar"))))
                 .containsEntry("AWS_ACCESS_KEY_ID", "fake-access").doesNotContainKey("AWS_SESSION_TOKEN");
     }
 
     @Test
-    @DisplayName("prepare-s3 : lit AWS_SESSION_TOKEN par secretKeyRef et ne liste plus le bucket entier")
+    @DisplayName("prepare-s3: reads AWS_SESSION_TOKEN by secretKeyRef and no longer lists the whole bucket")
     void prepareS3ReadsTheSessionToken() {
         Container c = KubernetesJobSchedulerAdapter.getInitContainers(tenant(), List.of(library("p/a.jar", "a.jar")), "toolbox:1",
                 "key-run-credentials", true).getFirst();
@@ -100,7 +100,7 @@ class RunStorageSessionTest {
     }
 
     @Test
-    @DisplayName("job hadoop : le staging part en identifiants temporaires, et fetch-job-xml lit le jeton")
+    @DisplayName("hadoop job: staging goes with temporary credentials, and fetch-job-xml reads the token")
     void hadoopStagingUsesTheSession() {
         Job job = hadoop(null, "job_1700000000000_0001");
         Map<String, String> secret = KubernetesJobSchedulerAdapter.hadoopDatalakeSecret(job, tenant(), STS);
@@ -113,11 +113,11 @@ class RunStorageSessionTest {
                 .renderFromTemplateAsString("job.yaml.ftl", root);
         assertThat(rendered).contains("name: \"AWS_SESSION_TOKEN\"").contains("key: \"GRAAL_DATALAKE_SESSION_TOKEN\"")
                 .doesNotContain("temp-token");
-        // pod.yaml.ftl (job continu) ne rend plus que le pod docker depuis le 2026-11-25 : un job hadoop n'y passe pas.
+        // pod.yaml.ftl (continuous job) renders only the docker pod since 2026-11-25: a hadoop job does not go through it.
     }
 
     @Test
-    @DisplayName("la portée : chaque bibliothèque en lecture + le préfixe de staging du job, UNE portée (un seul appel)")
+    @DisplayName("the scope: each library read-only + the job's staging prefix, ONE scope (a single call)")
     void theScopeIsWhatTheJobNames() {
         Job job = hadoop(null, JOB_ID);
         String user = RunStorageScopes.stagingUser(tenant(), job);
@@ -131,15 +131,15 @@ class RunStorageSessionTest {
     }
 
     @Test
-    @DisplayName("bibliothèques et lac sur deux stockages différents : refus nommé, jamais un repli sur les clés permanentes")
+    @DisplayName("libraries and lake on two different storages: explicit refusal, never a fallback to the permanent keys")
     void twoStoresAreRefused() {
-        Tenant t = TemplateModels.tenant(); // libraries sur https://s3.dev…, datalake sur http://rgw…
+        Tenant t = TemplateModels.tenant(); // libraries on https://s3.dev…, datalake on http://rgw…
         assertThatThrownBy(() -> RunStorageScopes.of(t, hadoop(null, JOB_ID), List.of(library("p/a.jar", "a.jar"))))
                 .isInstanceOf(RunStorageCredentialsException.class).hasMessageContaining("NOT_ON_PLATFORM_STORE");
     }
 
     @Test
-    @DisplayName("revue du 2026-11-01 : la clé d'une bibliothèque est celle que le STOCKAGE a confirmée, pas la chaîne du job")
+    @DisplayName("review of 2026-11-01: a library's key is the one the STORAGE confirmed, not the job's string")
     void onlyStorageConfirmedLibraryKeys() {
         ResolvedLibrary unresolved = library("p/a.jar", "a.jar");
         unresolved.setStorageKey(null);
@@ -149,22 +149,22 @@ class RunStorageSessionTest {
         other.setStorageKey("p/other.jar");
         assertThatThrownBy(() -> RunStorageScopes.of(tenant(), TemplateModels.job(TemplateModels.options("python")), List.of(other)))
                 .isInstanceOf(IllegalArgumentException.class);
-        // une clé confirmée mais hors de la forme accordable (multi-octet) : refus, jamais envoyée
+        // a confirmed key but outside the grantable shape (multi-byte): refused, never sent
         assertThatThrownBy(() -> RunStorageScopes.of(tenant(), TemplateModels.job(TemplateModels.options("python")),
                 List.of(library("€".repeat(340), "x")))).isInstanceOf(IllegalArgumentException.class);
-        // la forme RÉELLE (UUID à la racine du bucket, S3LibraryBlobStorageAdapter) passe telle quelle
+        // the REAL shape (UUID at the root of the bucket, S3LibraryBlobStorageAdapter) passes as is
         String uuid = java.util.UUID.randomUUID().toString();
         assertThat(RunStorageScopes.of(tenant(), TemplateModels.job(TemplateModels.options("python")), List.of(library(uuid, "lib.whl"))).grants())
                 .containsExactly(RunStorageScope.Grant.readObject("libraries", uuid));
     }
 
     @Test
-    @DisplayName("revue 3b : l'utilisateur de staging est CELUI DE CE JOB ; celui d'un autre job est refusé (400, sans appel STS)")
+    @DisplayName("review 3b: the staging user is THAT OF THIS JOB; another job's is refused (400, without STS call)")
     void anotherJobsStagingUserIsRefused() {
         Job own = hadoop(null, JOB_ID);
         String ownUser = RunStorageScopes.stagingUser(tenant(), own);
         assertThat(ownUser).matches(RunStorageScopes.HADOOP_USER).hasSize(32).startsWith("graal-");
-        // propre au job ET au locataire, déterministe
+        // specific to the job AND the tenant, deterministic
         Job other = hadoop(null, JOB_ID);
         other.setId("another-job-id");
         assertThat(RunStorageScopes.stagingUser(tenant(), other)).isNotEqualTo(ownUser);
@@ -173,10 +173,10 @@ class RunStorageSessionTest {
         assertThat(RunStorageScopes.stagingUser(otherTenant, own)).isNotEqualTo(ownUser);
         assertThat(RunStorageScopes.stagingUser(tenant(), own)).isEqualTo(ownUser);
 
-        // le sien : accepté, sous son répertoire
+        // its own: accepted, under its directory
         assertThat(RunStorageScopes.datalakeScope(tenant(), own).grants()).containsExactly(
                 RunStorageScope.Grant.readPrefix("datalake", "tmp/hadoop-yarn/staging/" + ownUser + "/.staging/" + JOB_ID + "/"));
-        // absent ou vide : accepté, graal utilise le sien
+        // absent or empty: accepted, graal uses its own
         Job absent = hadoop(null, JOB_ID);
         absent.getMetadata().any().remove("hadoop-user");
         Job empty = hadoop("", JOB_ID);
@@ -184,20 +184,20 @@ class RunStorageSessionTest {
             assertThat(RunStorageScopes.datalakeScope(tenant(), j).grants()).singleElement()
                     .satisfies(g -> assertThat(g.key()).startsWith("tmp/hadoop-yarn/staging/" + ownUser + "/.staging/"));
         }
-        // celui d'un autre job (ou n'importe quel autre utilisateur) : refusé, y compris de forme valide
+        // that of another job (or any other user): refused, even if well-formed
         String othersUser = RunStorageScopes.stagingUser(tenant(), other);
         for (String user : new String[]{othersUser, "alice", "graal", "Alice", "a/b", "..", "u".repeat(33), "é", "a b"}) {
             assertThatThrownBy(() -> RunStorageScopes.of(tenant(), hadoop(user, JOB_ID), List.of()))
                     .as("hadoop-user %s", user).isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("staging user graal derives");
         }
-        // le refus est un 400 nommé, levé par la construction de la portée : avant tout appel au STS
+        // the refusal is an explicit 400, raised while building the scope: before any STS call
         RuntimeException e = RunStorageErrors.ungrantable(new IllegalArgumentException("hadoop-user must be the staging user"));
         assertThat(((InternalException) e).getError().getCode()).isEqualTo("RUN_STORAGE_CREDENTIALS_REFUSED");
     }
 
     @Test
-    @DisplayName("revue 3b, côté lancement : le hadoop-user d'un autre job donne 400 RUN_STORAGE_CREDENTIALS_REFUSED et AUCUN appel STS ; le sien en émet un")
+    @DisplayName("review 3b, launch side: another job's hadoop-user gives 400 RUN_STORAGE_CREDENTIALS_REFUSED and NO STS call; its own makes one")
     void anotherJobsUserNeverReachesTheSts() {
         graal.systems.core.storage.sts.RunStorageCredentials sts =
                 org.mockito.Mockito.mock(graal.systems.core.storage.sts.RunStorageCredentials.class);
@@ -242,7 +242,7 @@ class RunStorageSessionTest {
     }
 
     @Test
-    @DisplayName("l'identifiant de job hadoop reste à forme FERMÉE, sinon refus sans appel ; il n'ouvre que sous l'utilisateur de CE job")
+    @DisplayName("the hadoop job identifier keeps a CLOSED shape, otherwise refusal without a call; it opens only under the user of THIS job")
     void hadoopJobIdHasAClosedShape() {
         for (String id : new String[]{"", "job_1", "job_1_", "job_１２_3", "job_1_2/../x", "x".repeat(600)}) {
             assertThatThrownBy(() -> RunStorageScopes.datalakeScope(tenant(), hadoop(null, id)))
@@ -255,7 +255,7 @@ class RunStorageSessionTest {
     }
 
     @Test
-    @DisplayName("refus du STS : 503 RUN_STORAGE_CREDENTIALS_UNAVAILABLE + Retry-After (panne), 400 …_REFUSED (configuration)")
+    @DisplayName("STS refusal: 503 RUN_STORAGE_CREDENTIALS_UNAVAILABLE + Retry-After (outage), 400 …_REFUSED (configuration)")
     void namedErrors() {
         RuntimeException unavailable = RunStorageErrors.named(new RunStorageCredentialsException(
                 RunStorageCredentialsException.Reason.CIRCUIT_OPEN, "x", Duration.ofSeconds(12)));
@@ -267,7 +267,7 @@ class RunStorageSessionTest {
     }
 
     @Test
-    @DisplayName("infrastructure NON fiable : bibliothèques et staging admis avec allow-untrusted ; clés d'un bucket toujours retenues")
+    @DisplayName("UNtrusted infrastructure: libraries and staging admitted with allow-untrusted; a bucket's keys always withheld")
     void untrustedInfrastructurePolicy() {
         Infrastructure untrusted = TemplateModels.infrastructure();
         untrusted.setTrusted(false);

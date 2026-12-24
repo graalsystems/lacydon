@@ -43,9 +43,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * La réplication bornée par la plateforme (ADR 0120 §3, décisions D3, D4) : résolution locataire puis défaut puis code,
- * bornes d'une politique (capacité du moteur, 2 refusé pour OpenSearch), demande d'un utilisateur, BYOL de Neo4j
- * Enterprise (attestation : qui, quand), écriture réservée à l'administrateur de la PLATEFORME, corps lu après le droit.
+ * Replication bounded by the platform (ADR 0120 §3, decisions D3, D4): tenant then default then code resolution,
+ * bounds of a policy (engine capacity, 2 refused for OpenSearch), a user's request, BYOL of Neo4j
+ * Enterprise (attestation: who, when), write reserved to the PLATFORM administrator, body read after the
+ * permission.
  */
 class DataStorePolicyTest {
 
@@ -68,10 +69,10 @@ class DataStorePolicyTest {
             return Mono.just(p);
         });
         Mockito.when(this.rbac.isPlatformAdministrator()).thenReturn(Mono.just(true));
-        Tenant energie = new Tenant();
-        energie.setId("energie-demo");
-        Mockito.when(this.tenants.findTenantById("energie-demo")).thenReturn(Mono.just(energie));
-        Mockito.when(this.tenants.findTenantById("inconnu")).thenReturn(Mono.empty());
+        Tenant energy = new Tenant();
+        energy.setId("energie-demo");
+        Mockito.when(this.tenants.findTenantById("energie-demo")).thenReturn(Mono.just(energy));
+        Mockito.when(this.tenants.findTenantById("unknown")).thenReturn(Mono.empty());
         this.manager = new DataStorePolicyManager(this.repository,
                 DataStoreEngineRegistry.of(List.of(new QdrantEngine(DataStoreManagerTest.IMAGE, true))), this.rbac, this.tenants,
                 new DefaultInstantFactory());
@@ -108,7 +109,7 @@ class DataStorePolicyTest {
     }
 
     @Test
-    @DisplayName("les défauts de la décision D4 : qdrant 1..5 défaut 1 copies ≤ 3, opensearch 1..5, neo4j 1..1 community, milvus 1..1")
+    @DisplayName("the defaults of decision D4: qdrant 1..5 default 1 copies ≤ 3, opensearch 1..5, neo4j 1..1 community, milvus 1..1")
     void defaults() {
         StepVerifier.create(this.manager.findEngines(tenant("energie-demo")).collectList())
                 .assertNext(all -> {
@@ -122,7 +123,7 @@ class DataStorePolicyTest {
                     assertThat(qdrant.getFamily()).isEqualTo("vector");
                     assertThat(qdrant.getAvailable()).isTrue();
                     assertThat(all.get(3).getCapability().getForbiddenReplicas()).containsExactly(2);
-                    // Ecphoria : famille search, 1..5 répliques (2 refusé : pas de quorum Raft), une copie.
+                    // Ecphoria: search family, 1..5 replicas (2 refused: no Raft quorum), one copy.
                     DataStoreEnginePolicy ecphoria = all.get(4);
                     assertThat(ecphoria.getFamily()).isEqualTo("search");
                     assertThat(ecphoria.getMaxReplicas()).isEqualTo(5);
@@ -132,7 +133,7 @@ class DataStorePolicyTest {
                     assertThat(all.get(0).getEditions()).containsExactly("community");
                     assertThat(all.get(0).getMaxReplicas()).isEqualTo(1);
                     assertThat(all.get(1).getMaxReplicas()).isEqualTo(1);
-                    // Neo4j, Milvus, OpenSearch : connus, sans implémentation (lot 2) — indisponibles, motif dit.
+                    // Neo4j, Milvus, OpenSearch: known, without implementation (lot 2) — unavailable, reason stated.
                     assertThat(all.get(0).getAvailable()).isFalse();
                     assertThat(all.get(0).getUnavailableReason()).isEqualTo(DataStoreEngineRegistry.NOT_IMPLEMENTED);
                 })
@@ -140,7 +141,7 @@ class DataStorePolicyTest {
     }
 
     @Test
-    @DisplayName("lot 9 : capability.scale_down vrai pour Qdrant, OpenSearch, Neo4j (Enterprise) SEULEMENT si le drapeau d'exécution l'est")
+    @DisplayName("lot 9: capability.scale_down true for Qdrant, OpenSearch, Neo4j (Enterprise) ONLY if the runtime flag is")
     void scaleDownFollowsTheFlag() {
         StepVerifier.create(this.manager.findEngines(tenant("energie-demo")).collectList())
                 .assertNext(all -> assertThat(all).allSatisfy(p -> assertThat(p.getCapability().isScaleDown()).isFalse()))
@@ -155,7 +156,7 @@ class DataStorePolicyTest {
     }
 
     @Test
-    @DisplayName("résolution : la ligne du locataire, sinon le défaut, sinon celui du code")
+    @DisplayName("resolution: the tenant's row, otherwise the default, otherwise the one in code")
     void resolution() {
         DataStoreEnginePolicy own = policy(1, 3, 3, 2);
         own.setEngine("qdrant");
@@ -163,13 +164,13 @@ class DataStorePolicyTest {
         DataStoreEnginePolicy fallback = DataStoreEngines.defaultPolicy("qdrant");
         assertThat(DataStorePolicies.effective("qdrant", "energie-demo", List.of(fallback, own)).getMaxReplicas()).isEqualTo(3);
         assertThat(DataStorePolicies.effective("qdrant", "energie-demo", List.of(fallback, own)).getScope()).isEqualTo("tenant");
-        assertThat(DataStorePolicies.effective("qdrant", "autre", List.of(fallback, own)).getMaxReplicas()).isEqualTo(5);
-        assertThat(DataStorePolicies.effective("qdrant", "autre", List.of(fallback, own)).getScope()).isEqualTo("default");
-        assertThat(DataStorePolicies.effective("qdrant", "autre", List.of()).getMaxReplicas()).isEqualTo(5);
+        assertThat(DataStorePolicies.effective("qdrant", "other", List.of(fallback, own)).getMaxReplicas()).isEqualTo(5);
+        assertThat(DataStorePolicies.effective("qdrant", "other", List.of(fallback, own)).getScope()).isEqualTo("default");
+        assertThat(DataStorePolicies.effective("qdrant", "other", List.of()).getMaxReplicas()).isEqualTo(5);
     }
 
     @Test
-    @DisplayName("bornes d'une politique : capacité du moteur, min ≤ défaut ≤ max, copies ≤ max, éditions connues, défaut admis par le moteur")
+    @DisplayName("bounds of a policy: engine capacity, min ≤ default ≤ max, copies ≤ max, known editions, default accepted by the engine")
     void policyBounds() {
         invalid(() -> DataStorePolicies.validatePolicy("qdrant", policy(1, 8, 1, 1)), "max_replicas must be at most 7");
         invalid(() -> DataStorePolicies.validatePolicy("milvus", policy(1, 3, 1, 1)), "max_replicas must be at most 1");
@@ -193,7 +194,7 @@ class DataStorePolicyTest {
     }
 
     @Test
-    @DisplayName("demande : min ≤ replicas ≤ min(max, capacité), 2 refusé pour OpenSearch, copies ≤ replicas, Community sans réplication")
+    @DisplayName("request: min ≤ replicas ≤ min(max, capacity), 2 refused for OpenSearch, copies ≤ replicas, Community without replication")
     void requestBounds() {
         DataStoreEnginePolicy opensearch = DataStorePolicies.validatePolicy("opensearch", policy(1, 5, 1, 3));
         invalid(() -> DataStorePolicies.validateRequest(request("opensearch", 2, 1), opensearch, null), "replication.replicas can not be 2");
@@ -211,10 +212,10 @@ class DataStorePolicyTest {
     }
 
     @Test
-    @DisplayName("écrire une politique : administrateur de la PLATEFORME seul, 403 AVANT la lecture du corps")
+    @DisplayName("writing a policy: PLATFORM administrator only, 403 BEFORE the body is read")
     void platformOnly() {
         Mockito.when(this.rbac.isPlatformAdministrator()).thenReturn(Mono.just(false));
-        Mono<DataStoreEnginePolicy> body = Mono.error(new AssertionError("corps lu avant le droit"));
+        Mono<DataStoreEnginePolicy> body = Mono.error(new AssertionError("body read before the permission"));
         StepVerifier.create(this.manager.setDefault("qdrant", body)).verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("UNAUTHORIZED"));
         StepVerifier.create(this.manager.setForTenant("energie-demo", "qdrant", body)).verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("UNAUTHORIZED"));
         StepVerifier.create(this.manager.deleteForTenant("energie-demo", "qdrant")).verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("UNAUTHORIZED"));
@@ -222,7 +223,7 @@ class DataStorePolicyTest {
     }
 
     @Test
-    @DisplayName("surcharge d'un locataire : prise en compte pour lui seul ; le défaut ne porte ni licence ni enterprise ; moteur inconnu : 400")
+    @DisplayName("a tenant override: applies to that tenant only; the default carries neither license nor enterprise; unknown engine: 400")
     void tenantOverride() {
         StepVerifier.create(asPlatformAdmin(this.manager.setForTenant("energie-demo", "qdrant", Mono.just(policy(1, 3, 3, 2)))))
                 .assertNext(p -> {
@@ -231,19 +232,19 @@ class DataStorePolicyTest {
                     assertThat(p.getDefaultReplicas()).isEqualTo(3);
                 })
                 .verifyComplete();
-        StepVerifier.create(this.manager.effective(tenant("autre"), "qdrant")).assertNext(p -> assertThat(p.getMaxReplicas()).isEqualTo(5)).verifyComplete();
+        StepVerifier.create(this.manager.effective(tenant("other"), "qdrant")).assertNext(p -> assertThat(p.getMaxReplicas()).isEqualTo(5)).verifyComplete();
         DataStoreEnginePolicy withLicence = policy(1, 1, 1, 1);
         withLicence.setLicenceReference("LIC-1");
         StepVerifier.create(asPlatformAdmin(this.manager.setDefault("neo4j", Mono.just(withLicence))))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("licence_reference is attested per tenant"));
         StepVerifier.create(asPlatformAdmin(this.manager.setDefault("cassandra", Mono.just(policy(1, 1, 1, 1)))))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("engine must be one of"));
-        StepVerifier.create(asPlatformAdmin(this.manager.setForTenant("inconnu", "qdrant", Mono.just(policy(1, 1, 1, 1)))))
+        StepVerifier.create(asPlatformAdmin(this.manager.setForTenant("unknown", "qdrant", Mono.just(policy(1, 1, 1, 1)))))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("TENANT_NOT_FOUND"));
     }
 
     @Test
-    @DisplayName("BYOL Neo4j Enterprise : enterprise exige une licence ; posée, elle est ATTESTÉE (qui, quand)")
+    @DisplayName("BYOL Neo4j Enterprise: enterprise requires a license; once set, it is ATTESTED (who, when)")
     void byol() {
         StepVerifier.create(asPlatformAdmin(this.manager.setForTenant("energie-demo", "neo4j", Mono.just(policy(1, 7, 3, 3, "community", "enterprise")))))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("enterprise needs a licence_reference"));
@@ -263,7 +264,7 @@ class DataStorePolicyTest {
     }
 
     @Test
-    @DisplayName("retirer la surcharge d'un locataire qui n'en a pas : 404 DATASTORE_ENGINE_POLICY_NOT_FOUND")
+    @DisplayName("removing the override of a tenant that has none: 404 DATASTORE_ENGINE_POLICY_NOT_FOUND")
     void deleteMissing() {
         Mockito.when(this.repository.deleteTenantPolicy(eq("energie-demo"), anyString())).thenReturn(Mono.just(false));
         StepVerifier.create(this.manager.deleteForTenant("energie-demo", "qdrant"))

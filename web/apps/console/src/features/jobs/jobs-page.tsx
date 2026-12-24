@@ -10,9 +10,9 @@ import { useRunLauncher } from '@/features/runs/run-launcher';
 import { JobsTable } from './jobs-table';
 
 /**
- * Liste des jobs du projet. Le dernier run de chaque job vient de
- * `GET /projects/{id}/runs` : le contrat n'expose pas le statut dans `Job`, c'est le run le plus
- * récent qui le porte.
+ * List of the project's jobs. The last run of each job comes from
+ * `GET /projects/{id}/runs`: the contract does not expose the status in `Job`, it is the most
+ * recent run that carries it.
  */
 export function JobsPage({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   const { t } = useTranslation();

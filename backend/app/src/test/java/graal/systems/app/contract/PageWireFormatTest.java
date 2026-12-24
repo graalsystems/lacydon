@@ -34,29 +34,29 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Une page sort sur le fil dans la forme du CONTRAT ({@code common-v100.yaml#/components/schemas/Page} :
- * {@code number}, {@code size}, {@code total}, {@code pages}...), celle que {@code PageMixin} decrit.
+ * A page goes on the wire in the shape of the CONTRACT ({@code common-v100.yaml#/components/schemas/Page}:
+ * {@code number}, {@code size}, {@code total}, {@code pages}...), the one that {@code PageMixin} describes.
  *
- * <h2>Ce que le chantier C6 a change, et pourquoi ce test existe</h2>
- * <p>Jusqu'au C6, Spring Cloud OpenFeign etait sur le classpath de {@code graal-api}, et son
- * {@code FeignAutoConfiguration.FeignJacksonConfiguration} enregistrait deux {@code JacksonModule}
- * ({@code PageJacksonModule}, {@code SortJacksonModule}). Boot les ajoute au mapper de l'application,
- * et un module pose ses mixins APRES les {@code JsonMapperBuilderCustomizer} : le mixin Feign de
- * {@code Page} ecrasait {@code PageMixin}. Mesure le 2026-09-27 avec les memes neuf configurateurs
- * que l'application, avec puis sans les deux modules :</p>
+ * <h2>What workstream C6 changed, and why this test exists</h2>
+ * <p>Until C6, Spring Cloud OpenFeign was on the classpath of {@code graal-api}, and its
+ * {@code FeignAutoConfiguration.FeignJacksonConfiguration} registered two {@code JacksonModule}
+ * ({@code PageJacksonModule}, {@code SortJacksonModule}). Boot adds them to the application mapper,
+ * and a module sets its mixins AFTER the {@code JsonMapperBuilderCustomizer}s: the Feign mixin of
+ * {@code Page} overwrote {@code PageMixin}. Measured on 2026-09-27 with the same nine configurers
+ * as the application, with then without the two modules:</p>
  * <pre>
- *   avec  : {"content":[..],...,"pageable":{...},"size":2,"sort":[{...}],"totalElements":10,"totalPages":5}
- *           et une page non paginee (new PageImpl(liste)) : UnsupportedOperationException, donc 500
- *   sans  : {"content":[..],...,"pages":5,"size":2,"sort":{...},"total":10}
+ *   with    : {"content":[..],...,"pageable":{...},"size":2,"sort":[{...}],"totalElements":10,"totalPages":5}
+ *             and a non-paginated page (new PageImpl(list)): UnsupportedOperationException, hence 500
+ *   without : {"content":[..],...,"pages":5,"size":2,"sort":{...},"total":10}
  * </pre>
- * <p>C'est l'ecart que la console avait mesure sur la vraie API
- * ({@code web/packages/api/src/page.ts} : « le backend serialise la page Spring Data telle quelle »)
- * et que {@code toPage} absorbe en acceptant les deux formes. Sans Feign, la page reprend la forme
- * du contrat, et le 500 des pages non paginees ({@code PageMixin}, S2) disparait vraiment.</p>
+ * <p>This is the gap that the console had measured on the real API
+ * ({@code web/packages/api/src/page.ts}: "the backend serializes the Spring Data page as is")
+ * and that {@code toPage} absorbs by accepting both shapes. Without Feign, the page takes back the shape
+ * of the contract, and the 500 of non-paginated pages ({@code PageMixin}, S2) really disappears.</p>
  *
- * <p>Le mapper est construit comme dans l'application : {@code JacksonAutoConfiguration} et les neuf
- * {@code JsonMapperBuilderCustomizer} des modules. Un module Jackson qui reviendrait par une
- * dependance ferait aussi changer l'inventaire des beans ({@code BeanDefinitionInventoryTest}).</p>
+ * <p>The mapper is built as in the application: {@code JacksonAutoConfiguration} and the nine
+ * {@code JsonMapperBuilderCustomizer}s of the modules. A Jackson module that came back through a
+ * dependency would also change the bean inventory ({@code BeanDefinitionInventoryTest}).</p>
  */
 class PageWireFormatTest {
 
@@ -65,7 +65,7 @@ class PageWireFormatTest {
 
     @Configuration(proxyBeanMethods = false)
     @ImportAutoConfiguration(JacksonAutoConfiguration.class)
-    static class LesNeufConfigurateurs {
+    static class TheNineConfigurers {
         @Bean JsonMapperBuilderCustomizer billing() { return graal.systems.billing.json.CoreJacksonConfigurer::configure; }
         @Bean JsonMapperBuilderCustomizer code() { return graal.systems.code.json.CoreJacksonConfigurer::configure; }
         @Bean JsonMapperBuilderCustomizer firewall() { return graal.systems.firewall.json.CoreJacksonConfigurer::configure; }
@@ -79,12 +79,12 @@ class PageWireFormatTest {
 
     @BeforeAll
     static void start() {
-        context = new SpringApplicationBuilder(LesNeufConfigurateurs.class)
+        context = new SpringApplicationBuilder(TheNineConfigurers.class)
                 .web(WebApplicationType.NONE)
                 .bannerMode(Banner.Mode.OFF)
                 .logStartupInfo(false)
-                // application.yml (classpath de test d'app) pose web-application-type: reactive, et
-                // ne porte aucun reglage spring.jackson : on ne le lit pas.
+                // application.yml (app test classpath) sets web-application-type: reactive, and
+                // carries no spring.jackson setting: we do not read it.
                 .run("--spring.main.web-application-type=none", "--spring.config.name=page-wire-format-test");
         mapper = context.getBean(JsonMapper.class);
     }
@@ -95,7 +95,7 @@ class PageWireFormatTest {
     }
 
     @Test
-    @DisplayName("une page sort avec total et pages, sans pageable ni totalElements")
+    @DisplayName("a page comes out with total and pages, without pageable or totalElements")
     void aPageHasTheContractShape() {
         Page<String> page = new PageImpl<>(List.of("a", "b"), PageRequest.of(1, 2, Sort.by(Sort.Direction.DESC, "name")), 10);
 
@@ -105,28 +105,28 @@ class PageWireFormatTest {
         assertThat(json.get("pages").asInt()).isEqualTo(5);
         assertThat(json.get("number").asInt()).isEqualTo(1);
         assertThat(json.get("size").asInt()).isEqualTo(2);
-        assertThat(json.has("pageable")).as("pageable n'est dans aucun contrat").isFalse();
+        assertThat(json.has("pageable")).as("pageable is in no contract").isFalse();
         assertThat(json.has("totalElements")).isFalse();
         assertThat(json.has("totalPages")).isFalse();
-        // `content` n'est pas dans le schema Page du contrat (« minimal Page response without
-        // content property ») mais c'est lui que lisent toPage (web/packages/api/src/page.ts) et
-        // dev/seed (api.py, `liste`) : il doit rester, dans l'ordre.
+        // `content` is not in the Page schema of the contract ("minimal Page response without
+        // content property") but it is what toPage (web/packages/api/src/page.ts) and
+        // dev/seed (api.py, `liste`) read: it must stay, in order.
         assertThat(json.get("content").isArray()).isTrue();
         assertThat(json.get("content").size()).isEqualTo(2);
         assertThat(json.get("content").get(0).asString()).isEqualTo("a");
         assertThat(json.get("content").get(1).asString()).isEqualTo("b");
-        // `sort` n'est pas non plus dans le contrat, et aucun client ne le lit (verifie le
-        // 2026-09-28 : ni la console, ni @graal/api, ni dev/seed). Sa forme a change au C6 : un
-        // tableau d'ordres tant que le SortJacksonModule de Feign etait la, le bean Sort de Spring
-        // Data depuis. On la fige ici pour qu'un nouveau changement se voie ; la forme elle-meme
-        // reste a valider (PageMixin porte un @JsonIgnore sur un champ `sort` que PageImpl n'a pas,
-        // et qui n'ignore donc rien).
-        assertThat(json.get("sort").isObject()).as("sort : l'objet Sort de Spring Data, plus un tableau").isTrue();
+        // `sort` is not in the contract either, and no client reads it (checked on
+        // 2026-09-28: neither the console, nor @graal/api, nor dev/seed). Its shape changed at C6: an
+        // array of orders as long as Feign's SortJacksonModule was there, Spring Data's Sort bean
+        // since. We freeze it here so that a new change is visible; the shape itself
+        // remains to be validated (PageMixin carries a @JsonIgnore on a `sort` field that PageImpl does not have,
+        // and which therefore ignores nothing).
+        assertThat(json.get("sort").isObject()).as("sort: the Spring Data Sort object, no longer an array").isTrue();
         assertThat(json.get("sort").get("sorted").asBoolean()).isTrue();
     }
 
     @Test
-    @DisplayName("une page non paginee se serialise (elle rendait 500 tant que le mixin Feign gagnait)")
+    @DisplayName("an unpaged page serializes (it returned 500 as long as the Feign mixin won)")
     void anUnpagedPageSerializes() {
         JsonNode json = mapper.readTree(mapper.writeValueAsString(new PageImpl<>(List.of("a"))));
 
@@ -135,7 +135,7 @@ class PageWireFormatTest {
     }
 
     @Test
-    @DisplayName("aucun module Jackson de spring-cloud dans le mapper")
+    @DisplayName("no spring-cloud Jackson module in the mapper")
     void noSpringCloudModule() {
         assertThat(mapper.registeredModules())
                 .extracting(m -> m.getModuleName())

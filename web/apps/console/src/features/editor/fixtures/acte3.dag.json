@@ -81,7 +81,7 @@
       }
     },
     {
-      "id": "filtre",
+      "id": "filter",
       "type": "filter",
       "dependency": ["conso"],
       "params": {
@@ -101,9 +101,9 @@
       }
     },
     {
-      "id": "jointure",
+      "id": "join",
       "type": "join",
-      "dependency": ["filtre", "temperature"],
+      "dependency": ["filter", "temperature"],
       "params": {
         "join_type": "inner",
         "columns": [
@@ -121,7 +121,7 @@
     {
       "id": "agregat",
       "type": "aggregation",
-      "dependency": ["jointure"],
+      "dependency": ["join"],
       "params": {
         "group_columns": ["code_insee_region", "date"],
         "aggregations": [
@@ -155,7 +155,7 @@
           "type": "parquet",
           "mode": "overwrite",
           "partition_by": ["code_insee_region"],
-          "path": "curated/conso_temp_quotidien"
+          "path": "curated/conso_temp_daily"
         }
       }
     }

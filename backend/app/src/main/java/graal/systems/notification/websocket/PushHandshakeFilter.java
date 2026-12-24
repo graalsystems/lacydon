@@ -24,25 +24,25 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * La poignée de main du websocket de notifications ({@value #PATH}) porte son jeton dans
- * {@code Sec-WebSocket-Protocol}, JAMAIS dans l'URL (dette 16, 2026-10-03).
+ * The handshake of the notification websocket ({@value #PATH}) carries its token in
+ * {@code Sec-WebSocket-Protocol}, NEVER in the URL (debt 16, 2026-10-03).
  *
- * <p>Un navigateur ne sait poser aucun en-tête sur un {@code new WebSocket(url, protocols)} : ni
- * {@code Authorization}, ni {@code X-Tenant}. La chaîne de sécurité ({@code anyExchange().authenticated()})
- * refusait donc TOUTE poignée de main venue d'un navigateur, et l'ancien jeton en {@code ?token=}
- * n'était lu qu'après elle — code mort, et qui aurait écrit le jeton dans le journal d'accès de
- * l'ingress le jour où la route aurait été publiée. Le client offre :</p>
- * <pre>new WebSocket("wss://app.&lt;domaine&gt;/push?tenant=&lt;locataire&gt;", ["graal.push.v1", "graal.bearer." + jeton])</pre>
+ * <p>A browser cannot set any header on a {@code new WebSocket(url, protocols)}: neither
+ * {@code Authorization}, nor {@code X-Tenant}. The security chain ({@code anyExchange().authenticated()})
+ * therefore refused EVERY handshake coming from a browser, and the old token in {@code ?token=}
+ * was only read after it — dead code, and which would have written the token into the ingress
+ * access log the day the route was published. The client offers:</p>
+ * <pre>new WebSocket("wss://app.&lt;domain&gt;/push?tenant=&lt;tenant&gt;", ["graal.push.v1", "graal.bearer." + token])</pre>
  *
- * <p>Ce filtre (ordre {@value #ORDER}, avant la chaîne à -100) recopie le jeton dans
- * {@code Authorization} et le locataire de la requête dans {@code X-Tenant} (écrasé, comme pour
- * MLflow), puis RETIRE l'entrée du jeton de {@code Sec-WebSocket-Protocol} : le serveur ne renvoie
- * que {@value #PROTOCOL} ({@link InternalWebSocketHandler#getSubProtocols()}), jamais le jeton. Le
- * reste est l'authentification ordinaire : realm du locataire, jeton d'un autre realm refusé (401).</p>
+ * <p>This filter (order {@value #ORDER}, before the chain at -100) copies the token into
+ * {@code Authorization} and the request's tenant into {@code X-Tenant} (overwritten, as for
+ * MLflow), then REMOVES the token entry from {@code Sec-WebSocket-Protocol}: the server only returns
+ * {@value #PROTOCOL} ({@link InternalWebSocketHandler#getSubProtocols()}), never the token. The
+ * rest is ordinary authentication: the tenant's realm, a token of another realm refused (401).</p>
  *
- * <p>Refusés en 400 : un jeton dans l'URL ({@code ?token=}), deux jetons offerts, un jeton offert
- * en plus d'un {@code Authorization}. Un client hors navigateur peut toujours poser
- * {@code Authorization} et {@code X-Tenant} lui-même.</p>
+ * <p>Refused with 400: a token in the URL ({@code ?token=}), two tokens offered, a token offered
+ * in addition to an {@code Authorization}. A non-browser client can still set
+ * {@code Authorization} and {@code X-Tenant} itself.</p>
  */
 public class PushHandshakeFilter implements WebFilter, Ordered {
 

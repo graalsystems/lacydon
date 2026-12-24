@@ -18,9 +18,9 @@ import org.springframework.security.web.server.util.matcher.ServerWebExchangeMat
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Ce que la chaîne de sécurité ouvre pour la documentation de l'API (D3, 2026-10-27) : la page et ses
- * fichiers toujours ; le contrat SEULEMENT si l'exploitant le publie ({@code graal.system.api-docs.public}).
- * Le cas fermé par défaut est aussi mesuré dans le vrai contexte ({@code ApiDocsContextTest}).
+ * What the security chain opens for the API documentation (D3, 2026-10-27): the page and its
+ * files always; the contract ONLY if the operator publishes it ({@code graal.system.api-docs.public}).
+ * The closed-by-default case is also measured in the real context ({@code ApiDocsContextTest}).
  */
 class ApiDocsPublicationTest {
 
@@ -30,7 +30,7 @@ class ApiDocsPublicationTest {
     }
 
     @Test
-    @DisplayName("la page et ses fichiers sont publics (GET seulement) ; le contrat ne l'est pas par défaut")
+    @DisplayName("the page and its files are public (GET only); the contract is not by default")
     void pageAndAssetsArePublicTheContractIsNot() {
         assertThat(matches(GraalSecurityConfig.PUBLIC_MATCHER, MockServerHttpRequest.get("/api/v1/docs").build())).isTrue();
         assertThat(matches(GraalSecurityConfig.PUBLIC_MATCHER, MockServerHttpRequest.get("/api/v1/docs/assets/swagger-ui-bundle.js").build())).isTrue();
@@ -41,7 +41,7 @@ class ApiDocsPublicationTest {
     }
 
     @Test
-    @DisplayName("publiée : le contrat seul s'ouvre, en lecture, et rien d'autre de l'API")
+    @DisplayName("published: the contract alone opens, read-only, and nothing else of the API")
     void publishedOpensOnlyTheContract() {
         ServerWebExchangeMatcher published = GraalSecurityConfig.apiDocsContractMatcher(true);
         assertThat(matches(published, MockServerHttpRequest.get("/api/v1/docs/openapi.json").build())).isTrue();

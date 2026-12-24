@@ -4,12 +4,12 @@ import { AuthError } from '../auth/token.ts';
 import { ConfigError, UnknownTenantError } from '../config.ts';
 
 /**
- * Traduction d'une erreur en réponse d'outil MCP.
+ * Translation of an error into an MCP tool response.
  *
- * Principe : **les erreurs du contrat remontent telles quelles**. Un `501 feature_disabled` n'est
- * pas une panne — c'est la réponse normale d'une fonction coupée par le périmètre v1 (règle 2 du
- * `CLAUDE.md` : jamais 404). L'agent appelant doit pouvoir le distinguer d'un incident, donc la
- * charge utile porte `kind`, `status`, `code` et une explication en clair.
+ * Principle: **contract errors are passed up as they are**. A `501 feature_disabled` is not
+ * an outage — it is the normal response of a feature disabled by the v1 scope (rule 2 of
+ * `CLAUDE.md`: never 404). The calling agent must be able to tell it apart from an incident, so the
+ * payload carries `kind`, `status`, `code` and a plain explanation.
  */
 
 export type ToolErrorKind =
@@ -28,19 +28,19 @@ export type ToolErrorKind =
   | 'query_refused'
   | 'query_failed'
   | 'transport_error'
-  // Gouvernance des agents, appliquée par graal-api (ADR 0080 §6) : refus nommés de la politique.
+  // Agent governance, enforced by graal-api (ADR 0080 §6): explicit policy refusals.
   | 'agent_revoked'
   | 'agent_not_allowed'
   | 'agent_outside_hours'
   | 'agent_rate_limited'
-  // Garde-fous de CALCUL de la politique, au lancement d'un run : type, coût, capacité.
+  // COMPUTE guardrails of the policy, at run launch: type, cost, capacity.
   | 'agent_compute_not_allowed'
   | 'agent_cost_limit'
   | 'agent_capacity_limit'
   | 'approval_pending'
   | 'approval_rejected'
   | 'approval_invalid'
-  // Passerelle LLM (ADR 0080 §2) : budget de jetons du projet épuisé.
+  // LLM gateway (ADR 0080 §2): the project's token budget is exhausted.
   | 'llm_quota_exceeded';
 
 export type ToolErrorPayload = {
@@ -50,14 +50,14 @@ export type ToolErrorPayload = {
   status?: number;
   code?: string;
   hint?: string;
-  /** `Retry-After` de la réponse (503/504, 429), en secondes : l’agent peut réessayer passé ce délai. */
+  /** `Retry-After` of the response (503/504, 429), in seconds: the agent can retry after that delay. */
   retry_after_seconds?: number;
-  /** Refus d'un rejeu (`APPROVAL_PENDING`…) : la validation en cause. */
+  /** Refusal of a replay (`APPROVAL_PENDING`…): the approval in question. */
   approval_id?: string;
   details?: unknown;
 };
 
-/** Refus local : l'agent sort du périmètre que sa configuration lui accorde. */
+/** Local refusal: the agent goes outside the scope its configuration grants it. */
 export class OutOfScopeError extends Error {
   readonly hint: string;
   constructor(message: string, hint: string) {
@@ -68,8 +68,8 @@ export class OutOfScopeError extends Error {
 }
 
 /**
- * Refus local : il manque à l'installation quelque chose que l'outil ne peut pas inventer
- * (une identité, un type d'instance). Le geste pour y remédier est humain, d'où `hint`.
+ * Local refusal: the installation lacks something the tool cannot make up
+ * (an identity, an instance type). Fixing it is a human action, hence `hint`.
  */
 export class PreconditionError extends Error {
   readonly hint: string;
@@ -80,125 +80,125 @@ export class PreconditionError extends Error {
   }
 }
 
-/** Les codes de `queryDataWarehouse` (graal-api, `system.StandardErrorCodes`) et ce qu'ils disent à l'agent. */
+/** The codes of `queryDataWarehouse` (graal-api, `system.StandardErrorCodes`) and what they tell the agent. */
 const QUERY_ERRORS: Record<string, { kind: ToolErrorKind; hint: string }> = {
   DATAWAREHOUSE_QUERY_INVALID: {
     kind: 'query_refused',
-    hint: 'Une seule instruction de lecture (SELECT, WITH, SHOW, DESCRIBE, EXPLAIN) : réécrire la requête.',
+    hint: 'A single read statement (SELECT, WITH, SHOW, DESCRIBE, EXPLAIN): rewrite the query.',
   },
   DATAWAREHOUSE_QUERY_FORBIDDEN: {
     kind: 'query_refused',
-    hint: "La requête lit hors de l'entrepôt (autre schéma, autre catalogue, autre locataire) : ne lire que les tables que `SHOW TABLES` donne. Ne pas réessayer tel quel.",
+    hint: 'The query reads outside the warehouse (other schema, other catalog, other tenant): read only the tables that `SHOW TABLES` returns. Do not retry as is.',
   },
   DATAWAREHOUSE_QUERY_FAILED: {
     kind: 'query_failed',
-    hint: 'Le moteur a refusé la requête (syntaxe, colonne ou table inconnue) : lire `message`, corriger, réessayer.',
+    hint: 'The engine refused the query (syntax, unknown column or table): read `message`, fix it, retry.',
   },
   DATAWAREHOUSE_QUERY_TIMEOUT: {
     kind: 'query_failed',
-    hint: 'La requête a dépassé le temps alloué : la restreindre (WHERE, LIMIT, moins de colonnes) avant de réessayer.',
+    hint: 'The query exceeded the allotted time: narrow it (WHERE, LIMIT, fewer columns) before retrying.',
   },
 };
 
 /**
- * Les refus de la gouvernance des agents (graal-api, `AgentGovernanceManager`, ADR 0080 §6) et du
- * budget de la passerelle. Chacun dit à l'agent un geste différent : s'arrêter (révoqué, rejeté),
- * changer de voie (hors politique), attendre (heures, débit, validation en attente), redemander une
- * validation (empreinte différente, déjà consommée, expirée).
+ * The refusals of agent governance (graal-api, `AgentGovernanceManager`, ADR 0080 §6) and of the
+ * gateway budget. Each one tells the agent to do something different: stop (revoked, rejected),
+ * change course (out of policy), wait (hours, rate, approval pending), ask for a new approval
+ * (different fingerprint, already consumed, expired).
  */
 const GOVERNANCE_ERRORS: Record<string, { kind: ToolErrorKind; hint: string }> = {
   AGENT_REVOKED: {
     kind: 'agent_revoked',
-    hint: "Cet agent a été révoqué par un humain : s'arrêter, ne rien réessayer, le dire à l'utilisateur.",
+    hint: 'This agent has been revoked by a human: stop, retry nothing, tell the user.',
   },
   AGENT_OPERATION_NOT_ALLOWED: {
     kind: 'agent_not_allowed',
-    hint: "La politique de l'agent ne permet pas cette opération : ne pas réessayer, choisir une autre voie ou demander à un humain d'élargir la politique.",
+    hint: 'The agent’s policy does not allow this operation: do not retry, take another route or ask a human to widen the policy.',
   },
   AGENT_PROJECT_NOT_ALLOWED: {
     kind: 'agent_not_allowed',
-    hint: "La politique de l'agent ne permet pas ce projet : rester dans les projets permis.",
+    hint: 'The agent’s policy does not allow this project: stay within the allowed projects.',
   },
   AGENT_OUTSIDE_HOURS: {
     kind: 'agent_outside_hours',
-    hint: "Hors des heures d'activité de l'agent (UTC) : ne pas réessayer avant la prochaine plage permise.",
+    hint: 'Outside the agent’s activity hours (UTC): do not retry before the next allowed window.',
   },
   AGENT_RATE_LIMITED: {
     kind: 'agent_rate_limited',
-    hint: "Plafond horaire de requêtes de l'agent atteint : attendre Retry-After, ne pas enchaîner les appels.",
+    hint: 'The agent’s hourly request limit is reached: wait for Retry-After, do not chain calls.',
   },
-  // Garde-fous de calcul de la politique (graal-api, `AgentComputeManager`), jugés au lancement d'un run : le message
-  // de l'API nomme la borne ET la liste permise ; l'agent choisit un autre type, une autre taille, ou s'arrête.
+  // Compute guardrails of the policy (graal-api, `AgentComputeManager`), judged at run launch: the API
+  // message names the limit AND the allowed list; the agent picks another type, another size, or stops.
   AGENT_JOB_TYPE_NOT_ALLOWED: {
     kind: 'agent_compute_not_allowed',
-    hint: "La politique de l'agent ne permet pas ce type de job (le message liste les types permis) : choisir un type permis, ne pas réessayer tel quel.",
+    hint: 'The agent’s policy does not allow this job type (the message lists the allowed types): choose an allowed type, do not retry as is.',
   },
   AGENT_INSTANCE_TYPE_NOT_ALLOWED: {
     kind: 'agent_compute_not_allowed',
-    hint: "La politique de l'agent ne permet pas ce type d'instance (le message liste ceux qui le sont) : relancer avec un `instance_type` permis (list_instance_types), ou demander à un humain d'élargir la politique.",
+    hint: 'The agent’s policy does not allow this instance type (the message lists those that are): rerun with an allowed `instance_type` (list_instance_types), or ask a human to widen the policy.',
   },
   AGENT_RUN_DURATION_UNENFORCEABLE: {
     kind: 'agent_compute_not_allowed',
-    hint: "La politique plafonne la durée d'un run, et un job continu n'a pas d'échéance à plafonner : lancer un job non continu.",
+    hint: 'The policy caps the duration of a run, and a continuous job has no deadline to cap: run a non-continuous job.',
   },
   AGENT_RUN_COST_EXCEEDED: {
     kind: 'agent_cost_limit',
-    hint: "La dépense maximale estimée de ce run (prix × échéance) dépasse le plafond de la politique : prendre un type d'instance plus petit, ou un job à échéance plus courte, ou demander à un humain de relever le plafond.",
+    hint: 'The estimated maximum spend of this run (price × deadline) exceeds the policy limit: take a smaller instance type, or a job with a shorter deadline, or ask a human to raise the limit.',
   },
   AGENT_RUN_COST_UNBOUNDED: {
     kind: 'agent_cost_limit',
-    hint: "La politique plafonne le coût d'un run, et ce run n'a pas d'échéance qui le borne : lancer un job non continu, avec une échéance (timeout_seconds).",
+    hint: 'The policy caps the cost of a run, and this run has no deadline to bound it: run a non-continuous job, with a deadline (timeout_seconds).',
   },
   AGENT_RUN_COST_UNKNOWN: {
     kind: 'agent_cost_limit',
-    hint: "La politique plafonne le coût, et la grille des prix n'a pas de prix pour ce type d'instance : choisir un type tarifé, ou demander à un humain de tarifer celui-ci. Ne pas réessayer tel quel.",
+    hint: 'The policy caps the cost, and the price grid has no price for this instance type: choose a priced type, or ask a human to price this one. Do not retry as is.',
   },
   AGENT_CONCURRENT_RUNS_EXCEEDED: {
     kind: 'agent_capacity_limit',
-    hint: "Trop de runs de cet agent sont déjà en cours (plafond de la politique) : attendre qu'un run se termine (list_runs), puis relancer ; ne pas lancer en rafale.",
+    hint: 'Too many runs of this agent are already in progress (policy limit): wait for a run to finish (list_runs), then launch again; do not launch in bursts.',
   },
   AGENT_DAILY_COST_EXCEEDED: {
     kind: 'agent_capacity_limit',
-    hint: 'Le plafond de dépense estimée des dernières 24 h est atteint : ne pas relancer avant Retry-After (les runs sortent de la fenêtre), ou demander à un humain de relever le plafond.',
+    hint: 'The estimated spend limit of the last 24 h is reached: do not launch again before Retry-After (runs leave the window), or ask a human to raise the limit.',
   },
   APPROVAL_PENDING: {
     kind: 'approval_pending',
-    hint: "La validation n'est pas encore donnée : suivre get_approval_status, puis rejouer avec le même approval_id une fois « approved ».",
+    hint: 'The approval has not been given yet: follow get_approval_status, then replay with the same approval_id once "approved".',
   },
   APPROVAL_REJECTED: {
     kind: 'approval_rejected',
-    hint: "Un humain a rejeté l'action : ne pas la rejouer, le dire à l'utilisateur.",
+    hint: 'A human rejected the action: do not replay it, tell the user.',
   },
   APPROVAL_MISMATCH: {
     kind: 'approval_invalid',
-    hint: "La requête rejouée n'est pas celle qui a été validée : rejouer avec EXACTEMENT les mêmes arguments, ou rappeler l'outil sans approval_id pour une nouvelle demande.",
+    hint: 'The replayed request is not the one that was approved: replay with EXACTLY the same arguments, or call the tool again without approval_id for a new request.',
   },
   APPROVAL_ALREADY_USED: {
     kind: 'approval_invalid',
-    hint: "Cette validation a déjà servi (elle vaut une fois) : rappeler l'outil sans approval_id pour une nouvelle demande.",
+    hint: 'This approval has already been used (it is valid once): call the tool again without approval_id for a new request.',
   },
   APPROVAL_EXPIRED: {
     kind: 'approval_invalid',
-    hint: "La validation a expiré : rappeler l'outil sans approval_id pour une nouvelle demande.",
+    hint: 'The approval has expired: call the tool again without approval_id for a new request.',
   },
   APPROVAL_NOT_FOUND: {
     kind: 'approval_invalid',
-    hint: "Validation inconnue (ou d'un autre agent) : rappeler l'outil sans approval_id pour une nouvelle demande.",
+    hint: 'Unknown approval (or one of another agent): call the tool again without approval_id for a new request.',
   },
   llm_quota_exceeded: {
     kind: 'llm_quota_exceeded',
-    hint: 'Le budget de jetons du projet est épuisé : ne pas réessayer avant Retry-After ; un administrateur peut relever le budget (/llm/budgets).',
+    hint: 'The project’s token budget is exhausted: do not retry before Retry-After; an administrator can raise the budget (/llm/budgets).',
   },
 };
 
-/** Les codes de gouvernance (et de budget LLM) que `toToolErrorPayload` nomme. */
+/** The governance (and LLM budget) codes that `toToolErrorPayload` names. */
 export const GOVERNANCE_CODES = Object.keys(GOVERNANCE_ERRORS);
 
 type ErrorBody = { message?: string; reason?: string; hint?: string; code?: string };
 
 /**
- * Corps d'erreur, au format graal (`{code, message}`) ou OpenAI (`{error: {message, type, code}}`,
- * celui de `/llm/v1/**`) : les deux sont ramenés à la même forme.
+ * Error body, in graal format (`{code, message}`) or OpenAI format (`{error: {message, type, code}}`,
+ * that of `/llm/v1/**`): both are brought to the same shape.
  */
 function errorBody(body: unknown): ErrorBody {
   if (typeof body !== 'object' || body === null) return {};
@@ -213,16 +213,16 @@ function errorBody(body: unknown): ErrorBody {
   return body as ErrorBody;
 }
 
-/** Le code d'une erreur d'API, à plat (graal) ou imbriqué (OpenAI). */
+/** The code of an API error, flat (graal) or nested (OpenAI). */
 export function errorCode(error: ApiError): string | undefined {
   return error.code ?? errorBody(error.body).code;
 }
 
 /**
- * Une écriture d'agent soumise à validation humaine : graal-api a répondu **202**
- * `{code: "approval_required", approval_id, status: "pending", approval_url, replay_header}` et
- * N'A RIEN EXÉCUTÉ. Ce n'est pas une panne : l'outil rend un résultat `pending_approval`
- * (`pendingApproval`), l'agent attend la décision puis rejoue avec `approval_id`.
+ * An agent write subject to human approval: graal-api answered **202**
+ * `{code: "approval_required", approval_id, status: "pending", approval_url, replay_header}` and
+ * EXECUTED NOTHING. It is not an outage: the tool returns a `pending_approval` result
+ * (`pendingApproval`), the agent waits for the decision then replays with `approval_id`.
  */
 export class ApprovalRequiredError extends Error {
   readonly approvalId: string;
@@ -242,7 +242,7 @@ export class ApprovalRequiredError extends Error {
   }
 }
 
-/** Le corps d'un 202 est-il celui de la gouvernance (et pas un 202 métier, ex. démarrer un espace) ? */
+/** Is the body of a 202 the governance one (and not a business 202, e.g. starting a workspace)? */
 export function isApprovalRequired(body: unknown): body is Record<string, unknown> {
   return (
     typeof body === 'object' &&
@@ -264,7 +264,7 @@ export type PendingApproval = {
   next_steps: string;
 };
 
-/** Résultat structuré (pas une erreur) d'un outil dont l'action attend une validation humaine. */
+/** Structured result (not an error) of a tool whose action awaits human approval. */
 export function pendingApproval(
   tool: string,
   error: ApprovalRequiredError,
@@ -278,10 +278,10 @@ export function pendingApproval(
     ...(error.approvalUrl ? { approval_url: error.approvalUrl } : {}),
     replay_header: error.replayHeader,
     operation: `${error.method} ${error.path}`,
-    message: `${error.message} — rien n'a été exécuté.`,
+    message: `${error.message} — nothing was executed.`,
     next_steps: replayable
-      ? `Un humain ré-authentifié doit valider la demande (console, écran « Validations »). Suivre get_approval_status avec approval_id=${error.approvalId}, puis rappeler ${tool} avec EXACTEMENT les mêmes arguments et approval_id=${error.approvalId} : la requête passe une fois.`
-      : `Un humain doit valider cette lecture (console, écran « Validations ») ; cet outil ne sait pas la rejouer : le dire à l'utilisateur.`,
+      ? `A re-authenticated human must approve the request (console, "Approvals" screen). Follow get_approval_status with approval_id=${error.approvalId}, then call ${tool} again with EXACTLY the same arguments and approval_id=${error.approvalId}: the request goes through once.`
+      : `A human must approve this read (console, "Approvals" screen); this tool cannot replay it: tell the user.`,
   };
 }
 
@@ -296,15 +296,15 @@ export function toToolErrorPayload(error: unknown): ToolErrorPayload {
         code: 'feature_disabled',
         message:
           body.message ??
-          "Cette fonction est désactivée sur cette installation (périmètre v1). Ce n'est pas une panne : le contrat REST reste stable et répond 501 `feature_disabled`, jamais 404.",
-        hint: body.hint ?? 'Ne pas réessayer : choisir une autre voie ou le dire à l’utilisateur.',
+          'This feature is disabled on this installation (v1 scope). This is not an outage: the REST contract remains stable and answers 501 `feature_disabled`, never 404.',
+        hint: body.hint ?? 'Do not retry: take another route or tell the user.',
         details: error.body,
       };
     }
-    // 503 `DATABASE_BUSY` / 504 `DATABASE_TIMEOUT` (pool R2DBC, 2eb44025) : l'INVERSE d'un 501.
-    // La fonction existe, la base est momentanément occupée : réessayer a un sens, passé Retry-After.
+    // 503 `DATABASE_BUSY` / 504 `DATABASE_TIMEOUT` (R2DBC pool, 2eb44025): the OPPOSITE of a 501.
+    // The feature exists, the database is momentarily busy: retrying makes sense, after Retry-After.
     if (error.isBusy) {
-      const delai = error.retryAfterSeconds;
+      const delay = error.retryAfterSeconds;
       return {
         error: true,
         kind: 'unavailable',
@@ -313,57 +313,55 @@ export function toToolErrorPayload(error: unknown): ToolErrorPayload {
         message:
           body.message ??
           body.reason ??
-          `La base de graal est momentanément ${error.status === 504 ? 'trop lente' : 'occupée'} (HTTP ${error.status}).`,
+          `The graal database is momentarily ${error.status === 504 ? 'too slow' : 'busy'} (HTTP ${error.status}).`,
         hint:
-          delai === undefined
-            ? 'Réessayer dans quelques secondes, une fois ; si cela persiste, le dire à l’utilisateur.'
-            : `Réessayer dans ${delai} s (Retry-After), une fois ; si cela persiste, le dire à l’utilisateur.`,
-        ...(delai === undefined ? {} : { retry_after_seconds: delai }),
+          delay === undefined
+            ? 'Retry in a few seconds, once; if it persists, tell the user.'
+            : `Retry in ${delay} s (Retry-After), once; if it persists, tell the user.`,
+        ...(delay === undefined ? {} : { retry_after_seconds: delay }),
         details: error.body,
       };
     }
-    // Gouvernance des agents et budget LLM : le code nommé l'emporte sur le statut (un 429
-    // AGENT_RATE_LIMITED n'est pas une limite de débit générale, un 403 AGENT_REVOKED pas un RBAC).
+    // Agent governance and LLM budget: the named code wins over the status (a 429
+    // AGENT_RATE_LIMITED is not a general rate limit, a 403 AGENT_REVOKED is not an RBAC one).
     const code = errorCode(error);
     const governance = code ? GOVERNANCE_ERRORS[code] : undefined;
     if (code && governance) {
-      const delai = error.retryAfterSeconds;
+      const delay = error.retryAfterSeconds;
       const approvalId = (error.body as { approval_id?: unknown } | undefined)?.approval_id;
       return {
         error: true,
         kind: governance.kind,
         status: error.status,
         code,
-        message: body.message ?? body.reason ?? `graal-api a refusé l'appel de l'agent (${code}).`,
+        message: body.message ?? body.reason ?? `graal-api refused the agent’s call (${code}).`,
         hint: governance.hint,
-        ...(delai === undefined ? {} : { retry_after_seconds: delai }),
+        ...(delay === undefined ? {} : { retry_after_seconds: delay }),
         ...(typeof approvalId === 'string' ? { approval_id: approvalId } : {}),
         details: error.body,
       };
     }
-    // 429 : le client a déjà attendu et rejoué une fois (`api/client.ts`, dette 4). Ce qui arrive ici
-    // est un second refus, ou une attente annoncée trop longue pour être faite à la place de l'agent.
+    // 429: the client has already waited and replayed once (`api/client.ts`, debt 4). What gets here
+    // is a second refusal, or an announced wait too long to be done on the agent's behalf.
     if (error.status === 429) {
-      const delai = error.retryAfterSeconds;
+      const delay = error.retryAfterSeconds;
       return {
         error: true,
         kind: 'rate_limited',
         status: 429,
         ...(error.code ? { code: error.code } : {}),
         message:
-          body.message ??
-          body.reason ??
-          'Trop de requêtes : graal limite le débit de cet appelant (HTTP 429).',
+          body.message ?? body.reason ?? 'Too many requests: graal is rate limiting this caller (HTTP 429).',
         hint:
-          delai === undefined
-            ? 'Ralentir : attendre avant de réessayer, et ne pas enchaîner les appels en boucle.'
-            : `Attendre ${delai} s (Retry-After) avant de réessayer ; ne pas enchaîner les appels en boucle.`,
-        ...(delai === undefined ? {} : { retry_after_seconds: delai }),
+          delay === undefined
+            ? 'Slow down: wait before retrying, and do not chain calls in a loop.'
+            : `Wait ${delay} s (Retry-After) before retrying; do not chain calls in a loop.`,
+        ...(delay === undefined ? {} : { retry_after_seconds: delay }),
         details: error.body,
       };
     }
-    // Requêtes SQL (`queryDataWarehouse`, `query_sql`) : un refus de la requête n'est pas une panne,
-    // et un échec du moteur non plus. Le code du contrat les distingue ; l'agent réécrit sa requête.
+    // SQL queries (`queryDataWarehouse`, `query_sql`): a refusal of the query is not an outage,
+    // nor is an engine failure. The contract code tells them apart; the agent rewrites its query.
     const query = code ? QUERY_ERRORS[code] : undefined;
     if (query) {
       return {
@@ -371,7 +369,7 @@ export function toToolErrorPayload(error: unknown): ToolErrorPayload {
         kind: query.kind,
         status: error.status,
         code: code!,
-        message: body.message ?? body.reason ?? `La requête SQL a été refusée (HTTP ${error.status}).`,
+        message: body.message ?? body.reason ?? `The SQL query was refused (HTTP ${error.status}).`,
         hint: body.hint ?? query.hint,
         details: error.body,
       };
@@ -389,10 +387,10 @@ export function toToolErrorPayload(error: unknown): ToolErrorPayload {
       kind,
       status: error.status,
       ...(code ? { code } : {}),
-      message: body.message ?? body.reason ?? `L'API graal a répondu HTTP ${error.status}.`,
+      message: body.message ?? body.reason ?? `The graal API answered HTTP ${error.status}.`,
       ...(body.hint ? { hint: body.hint } : {}),
       ...(kind === 'forbidden'
-        ? { hint: body.hint ?? "Le rôle de l'agent ne couvre pas cette ressource (RBAC par projet)." }
+        ? { hint: body.hint ?? 'The agent’s role does not cover this resource (per-project RBAC).' }
         : {}),
       details: error.body,
     };
@@ -404,7 +402,7 @@ export function toToolErrorPayload(error: unknown): ToolErrorPayload {
       kind: 'auth_error',
       ...(error.status === undefined ? {} : { status: error.status }),
       message: error.message,
-      hint: "Vérifier l'Application graal du tenant (client credentials) et l'accessibilité de Keycloak.",
+      hint: 'Check the tenant’s graal Application (client credentials) and that Keycloak is reachable.',
       ...(error.detail ? { details: error.detail } : {}),
     };
   }
@@ -414,7 +412,7 @@ export function toToolErrorPayload(error: unknown): ToolErrorPayload {
       error: true,
       kind: 'unknown_tenant',
       message: error.message,
-      hint: 'Le tenant est fixé par la configuration du serveur, pas par un argument d’outil.',
+      hint: 'The tenant is set by the server configuration, not by a tool argument.',
       details: { known: error.known },
     };
   }
@@ -435,6 +433,6 @@ export function toToolErrorPayload(error: unknown): ToolErrorPayload {
     error: true,
     kind: 'transport_error',
     message: error instanceof Error ? error.message : String(error),
-    hint: "L'API graal est peut-être injoignable.",
+    hint: 'The graal API may be unreachable.',
   };
 }

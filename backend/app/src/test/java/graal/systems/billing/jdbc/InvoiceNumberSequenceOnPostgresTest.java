@@ -42,15 +42,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * La numérotation des factures et avoirs sur un VRAI PostgreSQL (décision D7, ADR 0098) : {@code GS-<année>-<rang>},
- * une séquence par émetteur et par année civile, tirée dans la transaction qui écrit le document.
+ * Numbering of invoices and credit notes on a REAL PostgreSQL (decision D7, ADR 0098): {@code GS-<year>-<rank>},
+ * one sequence per issuer and per calendar year, drawn in the transaction that writes the document.
  *
  * <ul>
- *   <li>N émissions simultanées → les rangs 1..N, sans doublon ni trou, dans l'ordre de leurs dates d'émission ;</li>
- *   <li>une émission qui échoue après avoir tiré son numéro le REND (rollback) : la suivante le reçoit ;</li>
- *   <li>le 1er janvier, la séquence repart à 0001 ;</li>
- *   <li>la migration {@code billing-updates-0.6} reprend le compteur d'avant D7 quand des documents {@code GS<n>} ont été
- *       émis dans l'année (cas de dev : GS1…GS10 → GS-2026-0011), et part de 0001 sinon (cas de prod).</li>
+ *   <li>N simultaneous issues → ranks 1..N, with no duplicate or gap, in the order of their issue dates;</li>
+ *   <li>an issue that fails after drawing its number GIVES IT BACK (rollback): the next one receives it;</li>
+ *   <li>on January 1, the sequence restarts at 0001;</li>
+ *   <li>the {@code billing-updates-0.6} migration takes over the pre-D7 counter when {@code GS<n>} documents were
+ *       issued during the year (dev case: GS1…GS10 → GS-2026-0011), and starts from 0001 otherwise
+ *       (prod case).</li>
  * </ul>
  */
 class InvoiceNumberSequenceOnPostgresTest {
@@ -66,8 +67,8 @@ class InvoiceNumberSequenceOnPostgresTest {
     static void base() throws Exception {
         db = ReplicaTestDatabase.create("invoice_number_sequence");
         db.migrate("s_billing", "classpath:/db/changelog/db.changelog-billing-master.xml");
-        // Un client et un gestionnaire de transactions sur la MÊME fabrique : c'est ainsi que l'application lie la
-        // connexion de la transaction aux instructions du DatabaseClient.
+        // A client and a transaction manager on the SAME factory: that is how the application binds the
+        // transaction's connection to the DatabaseClient's statements.
         ConnectionFactory factory = db.newConnectionFactory();
         DatabaseClient client = DatabaseClient.create(factory);
         numbers = new R2DbcIdentifierGeneratorRepositoryAdapterImpl(client);
@@ -109,22 +110,22 @@ class InvoiceNumberSequenceOnPostgresTest {
         return invoice;
     }
 
-    /** Une émission comme {@code InvoiceManager} : numéro daté sous le verrou, écriture, travail (PDF), commit. */
+    /** An issue like {@code InvoiceManager}: number dated under the lock, write, work (PDF), commit. */
     static Mono<Invoice> issue(String tenant, Supplier<Instant> clock, Duration work, boolean fail) {
         return numbers.nextInvoiceNumber(clock)
                 .flatMap(number -> invoices.createInvoice(tenant(tenant), invoice(number.value(), number.issuedAt())))
                 .delayUntil(i -> Mono.delay(work))
-                .flatMap(i -> fail ? Mono.<Invoice>error(new IllegalStateException("rendu du PDF en échec")) : Mono.just(i))
+                .flatMap(i -> fail ? Mono.<Invoice>error(new IllegalStateException("PDF rendering failed")) : Mono.just(i))
                 .as(transactional::transactional);
     }
 
-    /** Une horloge qui avance d'une milliseconde à chaque lecture. */
+    /** A clock that advances by one millisecond on each read. */
     static Supplier<Instant> ticking(Instant from) {
         AtomicLong ticks = new AtomicLong();
         return () -> from.plusMillis(ticks.getAndIncrement());
     }
 
-    /** La première colonne de chaque ligne, en JDBC (hors des transactions sous test). */
+    /** The first column of each row, in JDBC (outside the transactions under test). */
     static List<String> query(String sql) throws Exception {
         List<String> rows = new java.util.ArrayList<>();
         try (java.sql.Connection connection = db.connections().open();
@@ -142,7 +143,7 @@ class InvoiceNumberSequenceOnPostgresTest {
     }
 
     @Test
-    @DisplayName("24 émissions simultanées : GS-2026-0001 à 0024, aucun doublon, aucun trou, numéros dans l'ordre des dates")
+    @DisplayName("24 simultaneous issuances: GS-2026-0001 to 0024, no duplicate, no gap, numbers in date order")
     void concurrentIssuesGetConsecutiveDistinctNumbers() throws Exception {
         int n = 24;
         Supplier<Instant> clock = ticking(Instant.parse("2026-11-01T02:00:00Z"));
@@ -155,15 +156,15 @@ class InvoiceNumberSequenceOnPostgresTest {
         assertThat(issued).extracting(Invoice::getId).containsExactlyInAnyOrderElementsOf(expected);
         assertThat(query("select id from s_billing.invoice")).as("en base").containsExactlyInAnyOrderElementsOf(expected);
         assertThat(issued.stream().sorted(Comparator.comparing(Invoice::getCreated)).map(Invoice::getId).toList())
-                .as("chronologique : rang croissant avec la date d'émission").containsExactlyElementsOf(expected);
+                .as("chronological: rank increasing with the issue date").containsExactlyElementsOf(expected);
         assertThat(query("select value::text from s_billing.identifier where identifier = 'invoice:2026'")).containsExactly(String.valueOf(n));
     }
 
     @Test
-    @DisplayName("une émission qui échoue APRÈS avoir tiré son numéro le rend : l'émission concurrente, qui attendait, le reçoit")
+    @DisplayName("an issuance that fails AFTER drawing its number gives it back: the concurrent issuance, which was waiting, receives it")
     void aRolledBackIssueLeavesNoGap() throws Exception {
         Supplier<Instant> clock = ticking(Instant.parse("2026-11-01T02:00:00Z"));
-        // A tire GS-2026-0001, travaille 400 ms, puis échoue ; B part pendant ce temps et attend le verrou.
+        // A draws GS-2026-0001, works 400 ms, then fails; B starts meanwhile and waits for the lock.
         Mono<Object> failing = issue("rollback-a", clock, Duration.ofMillis(400), true).<Object>map(i -> i).onErrorResume(e -> Mono.just(e));
         Mono<Object> waiting = Mono.delay(Duration.ofMillis(100)).then(issue("rollback-b", clock, Duration.ZERO, false)).map(i -> i);
         List<Object> outcomes = Flux.merge(failing, waiting).collectList().block(Duration.ofSeconds(30));
@@ -172,13 +173,13 @@ class InvoiceNumberSequenceOnPostgresTest {
         assertThat(outcomes).filteredOn(o -> o instanceof Invoice).extracting(o -> ((Invoice) o).getId()).containsExactly("GS-2026-0001");
         assertThat(issuedIds()).containsExactly("GS-2026-0001");
         assertThat(issue("rollback-c", clock, Duration.ZERO, false).block().getId()).isEqualTo("GS-2026-0002");
-        // Et un échec seul, sans concurrent.
+        // And a single failure, without a competitor.
         assertThatThrownBy(() -> issue("rollback-d", clock, Duration.ZERO, true).block()).hasMessageContaining("PDF");
         assertThat(issue("rollback-e", clock, Duration.ZERO, false).block().getId()).isEqualTo("GS-2026-0003");
     }
 
     @Test
-    @DisplayName("le 1er janvier (UTC, l'heure des dates imprimées), la séquence repart à 0001 ; l'année précédente n'est pas touchée")
+    @DisplayName("on January 1st (UTC, the time of the printed dates), the sequence restarts at 0001; the previous year is not touched")
     void theSequenceRestartsEachCalendarYear() throws Exception {
         assertThat(issue("annee-1", () -> Instant.parse("2026-12-31T23:59:59.998Z"), Duration.ZERO, false).block().getId()).isEqualTo("GS-2026-0001");
         assertThat(issue("annee-2", () -> Instant.parse("2026-12-31T23:59:59.999Z"), Duration.ZERO, false).block().getId()).isEqualTo("GS-2026-0002");
@@ -186,13 +187,13 @@ class InvoiceNumberSequenceOnPostgresTest {
         assertThat(issue("annee-4", () -> Instant.parse("2027-01-01T00:00:00.001Z"), Duration.ZERO, false).block().getId()).isEqualTo("GS-2027-0002");
         assertThat(query("select identifier || '=' || value from s_billing.identifier where identifier like 'invoice:%' order by 1"))
                 .containsExactly("invoice:2026=2", "invoice:2027=2");
-        assertThat(InvoiceNumber.of(2027, 10_000, Instant.EPOCH).value()).as("jamais tronqué").isEqualTo("GS-2027-10000");
+        assertThat(InvoiceNumber.of(2027, 10_000, Instant.EPOCH).value()).as("never truncated").isEqualTo("GS-2027-10000");
         assertThat(InvoiceNumber.FORMAT.matcher("GS-2027-10000").matches()).isTrue();
-        assertThat(InvoiceNumber.FORMAT.matcher("GS42").matches()).as("format d'avant D7").isFalse();
+        assertThat(InvoiceNumber.FORMAT.matcher("GS42").matches()).as("format from before D7").isFalse();
     }
 
     @Test
-    @DisplayName("migration : des GS<n> déjà émis dans l'année → la séquence de l'année reprend leur compteur (dev : GS1…GS10 → GS-2026-0011)")
+    @DisplayName("migration: GS<n> already issued in the year → the year's sequence takes over their counter (dev: GS1…GS10 → GS-2026-0011)")
     void theMigrationContinuesTheLegacyCounterOfTheYear() throws Exception {
         int year = Instant.now().atOffset(ZoneOffset.UTC).getYear();
         Instant thisYear = Instant.now().truncatedTo(ChronoUnit.MILLIS);
@@ -200,26 +201,26 @@ class InvoiceNumberSequenceOnPostgresTest {
             invoices.createInvoice(tenant("legacy-" + i), invoice("GS" + i, thisYear.minusSeconds(60L * (11 - i)))).block();
         }
         replayMigration(10);
-        Invoice next = issue("apres-migration", () -> Instant.now().truncatedTo(ChronoUnit.MILLIS), Duration.ZERO, false).block();
+        Invoice next = issue("after-migration", () -> Instant.now().truncatedTo(ChronoUnit.MILLIS), Duration.ZERO, false).block();
         assertThat(next.getId()).isEqualTo(String.format("GS-%d-0011", year));
         assertThat(query("select id from s_billing.invoice where id like 'GS_' or id like 'GS__' order by created"))
-                .as("les numéros émis ne changent pas").hasSize(10).startsWith("GS1").endsWith("GS10");
+                .as("the issued numbers do not change").hasSize(10).startsWith("GS1").endsWith("GS10");
         assertThat(query("select value::text from s_billing.identifier where identifier = 'invoice'"))
-                .as("l'ancien compteur est gelé (verrou seulement)").containsExactly("10");
+                .as("the old counter is frozen (lock only)").containsExactly("10");
     }
 
     @Test
-    @DisplayName("migration : aucun document de l'année (prod : aucune facture) → la séquence de l'année part de 0001")
+    @DisplayName("migration: no document for the year (prod: no invoice) → the year's sequence starts at 0001")
     void theMigrationStartsAtOneWithoutDocumentsOfTheYear() throws Exception {
         int year = Instant.now().atOffset(ZoneOffset.UTC).getYear();
-        // Des GS<n> d'une année PASSÉE seulement.
+        // GS<n> from a PAST year only.
         Instant lastYear = Instant.parse((year - 1) + "-06-15T10:00:00Z");
         invoices.createInvoice(tenant("legacy-old"), invoice("GS1", lastYear)).block();
         replayMigration(1);
-        assertThat(issue("annee-neuve", () -> Instant.now().truncatedTo(ChronoUnit.MILLIS), Duration.ZERO, false).block().getId())
+        assertThat(issue("annee-new", () -> Instant.now().truncatedTo(ChronoUnit.MILLIS), Duration.ZERO, false).block().getId())
                 .isEqualTo(String.format("GS-%d-0001", year));
 
-        // Base neuve (prod au 2026-10-27 : compteur 0, aucune facture).
+        // Fresh database (prod on 2026-10-27: counter 0, no invoice).
         db.execute("delete from s_billing.invoice");
         db.execute("delete from s_billing.identifier where identifier like 'invoice:%'");
         replayMigration(0);
@@ -227,7 +228,10 @@ class InvoiceNumberSequenceOnPostgresTest {
                 .isEqualTo(String.format("GS-%d-0001", year));
     }
 
-    /** Remet l'état d'avant D7 (compteur {@code invoice} = {@code legacy}, aucune séquence annuelle) et rejoue le changeset. */
+    /**
+     * Restores the pre-D7 state (counter {@code invoice} = {@code legacy}, no yearly sequence) and replays the
+     * changeset.
+     */
     static void replayMigration(long legacy) throws Exception {
         db.execute("delete from s_billing.identifier where identifier like 'invoice:%'");
         db.execute("update s_billing.identifier set value = " + legacy + " where identifier = 'invoice'");

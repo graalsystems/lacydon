@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Filet de sécurité appliqué à **toute** sortie d'outil, succès comme erreur (`src/server.ts`) :
- * aucune valeur de secret, aucun jeton, aucune clé S3 ne part vers le modèle de langage.
+ * Safety net applied to **every** tool output, success or error (`src/server.ts`):
+ * no secret value, no token, no S3 key goes out to the language model.
  *
- * Les outils projettent déjà leurs sorties (`list_secrets` ne rend que des noms, un entrepôt de
- * données perd son mot de passe) ; ce filet couvre ce qu'une projection oublierait ou ce qu'un
- * backend ajouterait demain. Les noms viennent du contrat (`merged.yaml`, propriétés des schémas
+ * The tools already project their outputs (`list_secrets` returns only names, a data warehouse
+ * loses its password); this net covers what a projection would forget or what a backend would
+ * add tomorrow. The names come from the contract (`merged.yaml`, properties of the schemas
  * `S3Uri`, `KubernetesTarget`, `DataWarehouse`, `User`, `Identity`, `Secret`…).
  *
- * `key` n'en fait **pas** partie : c'est la clé d'une librairie (`code_key`), d'un quota ou d'une
- * métrique, que les agents doivent pouvoir lire.
+ * `key` is **not** one of them: it is the key of a library (`code_key`), of a quota or of a
+ * metric, which agents must be able to read.
  */
 const SECRET_KEYS = new Set([
   'password',
@@ -30,9 +30,9 @@ const SECRET_KEYS = new Set([
   'device_certificate',
   'private_key',
   'private_key_pem',
-  // Un kubeconfig déplié (`client-key-data`, normalisé en `client_key_data`).
+  // An unrolled kubeconfig (`client-key-data`, normalized to `client_key_data`).
   'client_key_data',
-  // ADR 0085 : la commande d'installation d'un device edge porte son code d'enrôlement.
+  // ADR 0085: the install command of an edge device carries its enrollment code.
   'install_command',
   'enrollment_code',
   'connection_string',
@@ -46,15 +46,16 @@ const SECRET_KEYS = new Set([
   'apikey',
   'authorization',
   'docker_config_json',
-  // ADR 0114 (KG2e, revue sécurité du 2026-11-09) : une keytab Kerberos, l'identifiant du secret scellé de la clé racine
-  // d'un KDC géré. graal-api ne les rend à aucun outil aujourd'hui ; le filet les couvre si un corps les portait demain.
+  // ADR 0114 (KG2e, security review of 2026-11-09): a Kerberos keytab, the identifier of the sealed secret of the
+  // root key of a managed KDC. graal-api returns them to no tool today; the net covers them if a body carried
+  // them tomorrow.
   'keytab',
   'root_secret_id',
 ]);
 
 /**
- * Suffixes qui trahissent un secret quel que soit le préfixe (`registry_password`, `bot_token`,
- * `bind_credential` — le mot de passe de liaison d'un annuaire LDAP, `bindCredential` chez Keycloak…).
+ * Suffixes that give away a secret whatever the prefix (`registry_password`, `bot_token`,
+ * `bind_credential` — the bind password of an LDAP directory, `bindCredential` in Keycloak…).
  */
 const SECRET_SUFFIX = /(_password|_secret|_token|_secret_key|_access_key|_credentials?)$/i;
 
@@ -69,12 +70,12 @@ export function isSecretKey(key: string): boolean {
 }
 
 /**
- * Un code d'enrôlement edge (ADR 0085 §7) : `XXXX-XXXX`, alphabet `[A-Z2-9]` sans `I` ni `O`, à
- * usage unique, valable 24 h — il suffit à enrôler un boîtier dans le locataire.
+ * An edge enrollment code (ADR 0085 §7): `XXXX-XXXX`, alphabet `[A-Z2-9]` without `I` or `O`,
+ * single-use, valid for 24 h — it is enough to enroll a box into the tenant.
  *
- * `code` ne peut PAS entrer dans `SECRET_KEYS` : c'est aussi le code de toute erreur du contrat
- * (`DEVICE_NOT_FOUND`, `feature_disabled`…), que l'agent doit lire. Le filet masque donc `code`
- * par sa VALEUR : seule une valeur de cette forme exacte est retirée.
+ * `code` CANNOT go into `SECRET_KEYS`: it is also the code of every contract error
+ * (`DEVICE_NOT_FOUND`, `feature_disabled`…), which the agent must read. So the net masks `code`
+ * by its VALUE: only a value of exactly this shape is removed.
  */
 const ENROLLMENT_CODE = /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/u;
 
@@ -83,20 +84,20 @@ function isEnrollmentCode(key: string, value: unknown): boolean {
 }
 
 /**
- * L'UNIQUE exception au filet (lot orchestration, 2026-10-10) : le secret HMAC d'un déclencheur
- * webhook, que le backend ne rend qu'à la création (et à la rotation, que le catalogue n'expose pas).
- * Masqué, il serait perdu : l'agent ne pourrait jamais signer un appel, et le seul recours serait
- * une rotation dans la console.
+ * The ONLY exception to the net (orchestration lot, 2026-10-10): the HMAC secret of a webhook
+ * trigger, which the backend returns only at creation (and at rotation, which the catalog does not
+ * expose). Masked, it would be lost: the agent could never sign a call, and the only recourse would
+ * be a rotation in the console.
  *
- * Trois verrous, testés (`test/tools-more.test.ts`, « déclencheurs ») :
- * 1. la valeur n'est révélée que si elle est enveloppée dans un `RevealedSecret` — une instance de
- *    classe, que **seul le code d'un outil** peut construire : un corps JSON du backend n'en contient
- *    jamais, donc rien de ce que l'API ajouterait demain ne passe par là ;
- * 2. l'enveloppe n'est honorée que pour un outil déclaré `revealsSecret: true` (`src/server.ts`) ;
- *    partout ailleurs elle est masquée comme n'importe quel secret. `test/contract.test.ts` exige
- *    que `create_trigger` soit le seul outil à le déclarer ;
- * 3. le reste de la sortie de cet outil reste filtré : le `secret` du déclencheur lui-même, tel que
- *    l'API le rend, est masqué ; seule la copie enveloppée sort, une fois.
+ * Three locks, tested (`test/tools-more.test.ts`, "triggers"):
+ * 1. the value is revealed only if it is wrapped in a `RevealedSecret` — a class instance that
+ *    **only a tool's code** can build: a JSON body from the backend never contains one, so
+ *    nothing the API would add tomorrow gets through there;
+ * 2. the wrapper is honored only for a tool declared `revealsSecret: true` (`src/server.ts`);
+ *    everywhere else it is masked like any secret. `test/contract.test.ts` requires
+ *    `create_trigger` to be the only tool that declares it;
+ * 3. the rest of that tool's output stays filtered: the `secret` of the trigger itself, as the
+ *    API returns it, is masked; only the wrapped copy comes out, once.
  */
 export class RevealedSecret {
   readonly value: string;
@@ -108,19 +109,19 @@ export class RevealedSecret {
 }
 
 export type RedactOptions = {
-  /** Honorer les `RevealedSecret` (outil `revealsSecret` seulement). Défaut : non. */
+  /** Honor the `RevealedSecret`s (`revealsSecret` tool only). Default: no. */
   allowReveal?: boolean;
 };
 
 /**
- * Une clé privée PEM, quel que soit le nom de son champ (revue sécurité du 2026-11-09, KG2e) : masquée par sa VALEUR.
- * Un certificat ou une clé PUBLIQUE (l'ancre PKINIT `ca_pem`) ne l'est pas.
+ * A PEM private key, whatever its field name (security review of 2026-11-09, KG2e): masked by its VALUE.
+ * A certificate or a PUBLIC key (the PKINIT anchor `ca_pem`) is not.
  */
 const PRIVATE_KEY_PEM = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/u;
 
 /**
- * Copie profonde où toute valeur rangée sous un nom de secret est remplacée par `[redacted]`, ainsi que toute chaîne
- * qui porte une clé privée PEM.
+ * Deep copy where every value stored under a secret name is replaced with `[redacted]`, as is any string
+ * that carries a PEM private key.
  */
 export function redactSecrets(value: unknown, depth = 0, options: RedactOptions = {}): unknown {
   if (value instanceof RevealedSecret) return options.allowReveal ? value.value : REDACTED;

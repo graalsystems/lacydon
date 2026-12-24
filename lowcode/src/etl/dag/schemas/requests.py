@@ -28,6 +28,6 @@ class Action(
 ):
     """Actions on the DAG.
 
-    pydantic 2 : `__root__` a disparu au profit de `RootModel`. L'accès se fait
-    par `.root` (voir `dag/router.py`). Le JSON sur le fil est INCHANGÉ.
+    pydantic 2: `__root__` is gone, replaced by `RootModel`. Access is through
+    `.root` (see `dag/router.py`). The JSON on the wire is UNCHANGED.
     """

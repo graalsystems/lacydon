@@ -12,20 +12,20 @@ import { accessHref, secretsQuery, type ContractSecret } from '../access-api';
 import { otherLabels, projectsOf, secretDestinations, secretProject, useSecretUsage } from './secret-usage';
 import { SecretDestinations, SecretUsageList } from './secret-usage-view';
 
-/** Valeur du filtre « sans projet » (jamais un identifiant de projet : ils commencent par une lettre). */
+/** Value of the "no project" filter (never a project id: those start with a letter). */
 const NO_PROJECT = '__none__';
-/** Noms montrés dans la cellule « Utilisé par » ; le reste en « +N ». */
+/** Names shown in the "Used by" cell; the rest as "+N". */
 const USAGE_SHOWN = 2;
 
 /**
- * Secrets — liste (porting README #45 ; revue DM-13). `GET /secrets` est au niveau du tenant :
- * le schéma `Secret` n'a pas de `project_id`. Aucune valeur ici — le backend rend la valeur scellée en
- * liste, `redact` la retire avant le cache.
+ * Secrets — list (porting README #45; DM-13 review). `GET /secrets` is at tenant level:
+ * the `Secret` schema has no `project_id`. No value here — the backend returns the sealed value in
+ * lists, `redact` removes it before the cache.
  *
- * Rattachement (retour de Vincent du 2026-11-06) : le PROJET du label `graal.systems/project` (nom +
- * lien, filtre par projet), la DESTINATION des labels `lowcode-host` / `lowcode-api-host`, et « Utilisé
- * par » — les jobs et les connexions qui nomment le secret (`secret-usage.ts` : une lecture des jobs du
- * locataire, une des connexions par projet nommé, jamais une par ligne).
+ * Attachment (Vincent's feedback of 2026-11-06): the PROJECT of the `graal.systems/project` label (name +
+ * link, filter by project), the DESTINATION of the `lowcode-host` / `lowcode-api-host` labels, and "Utilisé
+ * par" — the jobs and connections that name the secret (`secret-usage.ts`: one read of the tenant's
+ * jobs, one of the connections per named project, never one per row).
  */
 export function SecretsPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
@@ -113,8 +113,8 @@ export function SecretsPage({ tenantId }: { tenantId: string }) {
     },
   ];
 
-  // Filtre EN MÉMOIRE (`GET /secrets` n'a aucun paramètre) : les projets nommés par les labels, plus
-  // « sans projet ». Un projet du label absent de la liste (supprimé, hors droits) garde son identifiant court.
+  // IN-MEMORY filter (`GET /secrets` has no parameter): the projects named by the labels, plus
+  // "no project". A label project absent from the list (deleted, no permission) keeps its short id.
   const filters: ListFilter<ContractSecret>[] = [
     {
       id: 'project',

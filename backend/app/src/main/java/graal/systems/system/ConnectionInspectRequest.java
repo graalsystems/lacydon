@@ -13,13 +13,13 @@ import lombok.Data;
 
 import java.io.Serializable;
 
-/** Le corps de {@code POST …/connections/{id}/inspect}. */
+/** The body of {@code POST …/connections/{id}/inspect}. */
 @Data
 public class ConnectionInspectRequest implements Serializable {
-    /** Table ({@code schéma.table} ou {@code table}), fichier ou dossier relatif au chemin de base ; absent : la liste. */
+    /** Table ({@code schema.table} or {@code table}), file or folder relative to the base path; absent: the list. */
     private String object;
-    /** Lignes d'aperçu, 1 à 100 (défaut 20). */
+    /** Preview rows, 1 to 100 (default 20). */
     private Integer limit;
-    /** Lignes sautées avant l'aperçu, 0 à 1000 (défaut 0) ; {@code offset + limit} ≤ 1000. */
+    /** Rows skipped before the preview, 0 to 1000 (default 0); {@code offset + limit} ≤ 1000. */
     private Integer offset;
 }

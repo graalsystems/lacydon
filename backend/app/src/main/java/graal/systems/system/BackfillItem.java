@@ -4,8 +4,8 @@ package graal.systems.system;
 import java.time.Instant;
 
 /**
- * Une date logique d'un {@link Backfill} : {@value #PENDING}, {@value #LAUNCHED} (un run existe,
- * {@code runId}), puis {@value #SUCCEEDED} ou {@value #FAILED} ; ou {@value #CANCELLED}.
+ * A logical date of a {@link Backfill}: {@value #PENDING}, {@value #LAUNCHED} (a run exists,
+ * {@code runId}), then {@value #SUCCEEDED} or {@value #FAILED}; or {@value #CANCELLED}.
  */
 public record BackfillItem(String backfillId, String tenantId, String kind, String targetId, Instant logicalDate,
                            String status, String runId, String infrastructureId, String deviceId) {

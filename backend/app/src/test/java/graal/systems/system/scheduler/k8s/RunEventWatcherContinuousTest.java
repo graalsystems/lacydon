@@ -35,12 +35,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
 /**
- * Revue sécurité (2026-10-19, point 12) : la garde « un run FINI ne se réécrit pas » ne doit pas casser un
- * job CONTINU (Deployment). Ce que le {@link RunEventWatcher} traduit pour le pod d'un Deployment qui
- * redémarre (crash, reprogrammation) : {@code started}/{@code running} à chaque démarrage du conteneur
- * principal, et RIEN pour ses échecs ({@code BackOff}, {@code Failed}, {@code Killing}) — seul un JOB
- * émet {@code failed}. Donc jamais {@code failed} puis {@code running} : la séquence que la garde
- * refuserait n'existe pas pour un Deployment.
+ * Security review (2026-10-19, point 12): the guard "a FINISHED run is not rewritten" must not break a
+ * CONTINUOUS job (Deployment). What the {@link RunEventWatcher} translates for the pod of a Deployment that
+ * restarts (crash, rescheduling): {@code started}/{@code running} at each start of the main
+ * container, and NOTHING for its failures ({@code BackOff}, {@code Failed}, {@code Killing}) — only a JOB
+ * emits {@code failed}. So never {@code failed} then {@code running}: the sequence that the guard would
+ * refuse does not exist for a Deployment.
  */
 class RunEventWatcherContinuousTest {
 
@@ -49,11 +49,11 @@ class RunEventWatcherContinuousTest {
     static final String RUN = "run-continu";
 
     @Test
-    @DisplayName("Deployment qui redémarre : started/running à chaque démarrage, aucun failed (BackOff, Failed, Killing ignorés)")
+    @DisplayName("Deployment that restarts: started/running at each start, no failed (BackOff, Failed, Killing ignored)")
     void aRestartingDeploymentNeverEmitsFailedThenRunning() {
         KubernetesClient client = Mockito.mock(KubernetesClient.class);
         Pod pod = new PodBuilder().withNewMetadata().withName("pod-1").withLabels(Map.of(
-                        KubernetesUtils.TENANT_ID, "tenant-a", KubernetesUtils.PROJECT_ID, "projet-1",
+                        KubernetesUtils.TENANT_ID, "tenant-a", KubernetesUtils.PROJECT_ID, "project-1",
                         KubernetesUtils.JOB_ID, JOB, KubernetesUtils.RUN_ID, RUN, KubernetesUtils.POD_TYPE, "main"))
                 .endMetadata().build();
         @SuppressWarnings("unchecked")

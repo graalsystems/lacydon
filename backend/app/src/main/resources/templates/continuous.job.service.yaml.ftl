@@ -8,11 +8,11 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Le seul point d'entrée d'un job docker CONTINU : un Service ClusterIP, joignable DANS le cluster
-     (continuous-job-<id du job>.<namespace>.svc:8080 -> options.port du conteneur). Aucun Ingress, aucune
-     URL publique depuis le 2026-11-26 (décision B de Vincent, ADR 0018) : le Role graal-scheduler n'accorde
-     pas les Ingresses, et cert-manager aurait posé un Secret TLS dans graal-run (règle 9 de backend/CLAUDE.md).
-     La NetworkPolicy du run n'y admet que les pods du MÊME run. -->
+<#-- The only entry point of a CONTINUOUS docker job: a ClusterIP Service, reachable INSIDE the cluster
+     (continuous-job-<job id>.<namespace>.svc:8080 -> options.port of the container). No Ingress, no
+     public URL since 2026-11-26 (Vincent's decision B, ADR 0018): the graal-scheduler Role does not grant
+     Ingresses, and cert-manager would have put a TLS Secret in graal-run (rule 9 of backend/CLAUDE.md).
+     The run's NetworkPolicy only admits the pods of the SAME run to it. -->
 ---
 apiVersion: v1
 kind: Service

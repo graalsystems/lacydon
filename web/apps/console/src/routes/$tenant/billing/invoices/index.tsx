@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { InvoicesPage } from '@/features/billing/invoices-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Factures du locataire (lot L01) : liste, téléchargement, paiement. */
+/** Invoices of the tenant (lot L01): list, download, payment. */
 export const Route = createFileRoute('/$tenant/billing/invoices/')({ component: InvoicesRoute });
 
 function InvoicesRoute() {

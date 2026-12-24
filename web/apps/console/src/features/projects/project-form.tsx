@@ -18,14 +18,14 @@ import {
 import { PROJECT_BADGES } from './badges';
 
 /**
- * Écran de référence n°1 bis — **un formulaire de création**.
- * Brief : `docs/porting/vague-1/projets-liste.md` (route `/new/project`).
+ * Reference screen no. 1 bis — **a creation form**.
+ * Brief: `docs/porting/wave-1/project-list.md` (route `/new/project`).
  *
- * Trois pièges du legacy traités ici, et c'est le modèle à suivre :
- *   - `badge` est requis côté produit (couleur du projet dans la navigation) ;
- *   - après création, on **invalide** `queryKeys.projects` avant de naviguer — le legacy appelait
- *     `sidebarService.forceRefreshProjects()` ;
- *   - la cible de navigation est `/$tenant/projects/$projectId`, pas le raccourci mono-projet.
+ * Three legacy traps handled here, and this is the model to follow:
+ *   - `badge` is required on the product side (color of the project in the navigation);
+ *   - after creation, `queryKeys.projects` is **invalidated** before navigating — the legacy called
+ *     `sidebarService.forceRefreshProjects()`;
+ *   - the navigation target is `/$tenant/projects/$projectId`, not the single-project shortcut.
  */
 const schema = z.object({
   name: z.custom<string>(

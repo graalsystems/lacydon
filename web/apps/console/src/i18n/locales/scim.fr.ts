@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Textes du provisionnement SCIM d'un locataire (ADR 0121, §6 console), langue de référence. Branché sous la clé
- * `access.scim` de `fr.ts` ; `scim.en.ts` porte exactement les mêmes clés.
+ * Texts of a tenant's SCIM provisioning (ADR 0121, console §6), reference language. Plugged in under the
+ * `access.scim` key of `fr.ts`; `scim.en.ts` carries exactly the same keys.
  */
 export const scimFr = {
   title: 'Provisionnement SCIM',

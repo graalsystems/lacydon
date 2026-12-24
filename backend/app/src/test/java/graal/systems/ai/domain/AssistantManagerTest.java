@@ -39,7 +39,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** La documentation IA d'une table (F5.6) et les contrôles de structure d'un DAG généré (F2.6). */
+/** The AI documentation of a table (F5.6) and the structure checks of a generated DAG (F2.6). */
 class AssistantManagerTest {
 
     static Tenant tenant() {
@@ -57,9 +57,9 @@ class AssistantManagerTest {
     void stubbed(String answer) {
         when(this.gateway.caller(any(), eq("p"))).thenReturn(Mono.just(new LlmCaller("t", "p", "user", "u", null)));
         when(this.gateway.complete(any(), anyMap(), eq("assist.describe")))
-                .thenReturn(Mono.just(new ChatOutcome(Map.of(), answer, "modele", 10, 5, 0)));
+                .thenReturn(Mono.just(new ChatOutcome(Map.of(), answer, "model", 10, 5, 0)));
         CatalogAdapter.TableInfo info = new CatalogAdapter.TableInfo("l", "d", "raw", "tab-1", "conso", "conso", null,
-                List.of(new CatalogAdapter.FieldInfo("region", "string", null), new CatalogAdapter.FieldInfo("mwh", "double", "énergie")), Map.of());
+                List.of(new CatalogAdapter.FieldInfo("region", "string", null), new CatalogAdapter.FieldInfo("mwh", "double", "energy")), Map.of());
         when(this.catalog.table(any(), eq("l"), eq("d"), eq("conso"))).thenReturn(Mono.just(info));
         when(this.data.query(any(), any(), anyString(), anyInt())).thenReturn(Mono.just(new DataQueryAdapter.Result(
                 List.of("region", "mwh"), List.of("varchar", "double"),
@@ -67,25 +67,25 @@ class AssistantManagerTest {
     }
 
     @Test
-    @DisplayName("une description est proposée depuis le schéma, l'échantillon et son profil, sans rien écrire")
+    @DisplayName("a description is proposed from the schema, the sample and its profile, without writing anything")
     void aDescriptionIsProposedNotWritten() {
-        stubbed("Consommation électrique par région, en MWh.");
+        stubbed("Electricity consumption by region, in MWh.");
         AssistantInputPort.TableDescription out = this.manager.describeTable(tenant(),
                 Map.of("project_id", "p", "layer_id", "l", "database_id", "d", "table", "conso")).block();
-        assertThat(out.description()).isEqualTo("Consommation électrique par région, en MWh.");
+        assertThat(out.description()).isEqualTo("Electricity consumption by region, in MWh.");
         assertThat(out.status()).isEqualTo("generated");
         assertThat(out.sampleRows()).isEqualTo(3);
         assertThat(out.profile().getFirst()).containsEntry("name", "region").containsEntry("nulls", 1).containsEntry("distinct", 2);
         assertThat(out.profile().get(1)).containsEntry("min", "3.0").containsEntry("max", "12.5");
         ArgumentCaptor<Map<String, Object>> request = ArgumentCaptor.forClass(Map.class);
         verify(this.gateway).complete(any(), request.capture(), eq("assist.describe"));
-        assertThat(String.valueOf(request.getValue().get("messages"))).contains("mwh (double) : énergie").contains("Bretagne");
+        assertThat(String.valueOf(request.getValue().get("messages"))).contains("mwh (double): energy").contains("Bretagne");
         verify(this.data).query(any(), any(), eq("select * from \"raw\".\"conso\" limit 50"), eq(50));
         verify(this.catalog, never()).describe(any(), any(), any(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("avec apply, la description est écrite au catalogue et marquée générée")
+    @DisplayName("with apply, the description is written to the catalog and marked as generated")
     void applyWritesAndMarks() {
         stubbed("Une description.");
         when(this.catalog.describe(any(), eq("l"), eq("d"), eq("conso"), eq("Une description."), anyMap())).thenReturn(Mono.empty());
@@ -98,18 +98,18 @@ class AssistantManagerTest {
     }
 
     @Test
-    @DisplayName("un échantillon illisible n'empêche pas la description : l'erreur est rendue")
+    @DisplayName("an unreadable sample does not prevent the description: the error is returned")
     void sampleFailureIsReported() {
         stubbed("D.");
-        when(this.data.query(any(), any(), anyString(), anyInt())).thenReturn(Mono.error(new IllegalStateException("pas d'entrepôt")));
+        when(this.data.query(any(), any(), anyString(), anyInt())).thenReturn(Mono.error(new IllegalStateException("no warehouse")));
         AssistantInputPort.TableDescription out = this.manager.describeTable(tenant(),
                 Map.of("project_id", "p", "layer_id", "l", "database_id", "d", "table", "conso")).block();
         assertThat(out.sampleRows()).isZero();
-        assertThat(out.sampleError()).contains("pas d'entrepôt");
+        assertThat(out.sampleError()).contains("no warehouse");
     }
 
     @Test
-    @DisplayName("structure d'un DAG : doublon, dépendance inconnue, cycle ; et aucune clé S3 en clair ne survit")
+    @DisplayName("structure of a DAG: duplicate, unknown dependency, cycle; and no S3 key in clear text survives")
     void dagStructureAndSanitizing() {
         Map<String, Object> dup = new java.util.LinkedHashMap<>(Map.of("tasks", List.of(
                 Map.of("id", "a", "type", "read"), Map.of("id", "a", "type", "write", "dependency", List.of("z")))));

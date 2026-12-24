@@ -1,7 +1,7 @@
 {{- if .Values.mcp.enabled }}
 ---
-# Serveur MCP (`web/apps/mcp`) : un traducteur MCP ↔ REST sans état, qui porte l'identité de
-# l'appelant jusqu'à graal-api. Image distroless, UN fichier JavaScript, sans shell.
+# MCP server (`web/apps/mcp`): a stateless MCP ↔ REST translator, which carries the identity of
+# the caller through to graal-api. Distroless image, ONE JavaScript file, no shell.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -12,8 +12,8 @@ metadata:
 spec:
   replicas: {{ .Values.mcp.replicaCount }}
   revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
-  # Mode SANS SESSION (un transport et un serveur par requête) : deux pods peuvent coexister
-  # pendant un déploiement sans rien partager, un RollingUpdate classique convient.
+  # SESSIONLESS mode (one transport and one server per request): two pods can coexist
+  # during a deployment without sharing anything, a classic RollingUpdate suits.
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -29,16 +29,16 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/mcp-configmap.yaml") . | sha256sum }}
     spec:
-      # Jeton NON monté : ce serveur parle à graal-api, jamais à l'API Kubernetes.
+      # Token NOT mounted: this server talks to graal-api, never to the Kubernetes API.
       serviceAccountName: {{ .Values.wiring.workloadServiceAccount }}
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 15
-      # Les liens de service injecteraient une variable par Service du namespace, dont des
-      # `GRAAL_*` (`GRAAL_MCP_SVC_PORT=tcp://…`, `GRAAL_API_SVC_…`) dans l'espace de noms que
-      # `config.ts` lit. Aucune collision aujourd'hui ; fermer la classe de pannes coûte une ligne.
+      # Service links would inject one variable per Service of the namespace, including some
+      # `GRAAL_*` (`GRAAL_MCP_SVC_PORT=tcp://…`, `GRAAL_API_SVC_…`) in the namespace that
+      # `config.ts` reads. No collision today; closing the class of failures costs one line.
       enableServiceLinks: false
-      # distroless « nonroot » : UID/GID 65532, déclarés NUMÉRIQUEMENT par `USER 65532:65532`
-      # dans web/apps/mcp/Dockerfile — `runAsNonRoot` ne sait vérifier qu'un uid numérique.
+      # distroless "nonroot": UID/GID 65532, declared NUMERICALLY by `USER 65532:65532`
+      # in web/apps/mcp/Dockerfile — `runAsNonRoot` can only verify a numeric uid.
       securityContext:
         {{- include "graal.podSecurityContext" (dict "ctx" . "uid" 65532) | nindent 8 }}
       containers:
@@ -47,28 +47,28 @@ spec:
           imagePullPolicy: {{ .Values.mcp.image.pullPolicy }}
           securityContext:
             {{- include "graal.containerSecurityContext" . | nindent 12 }}
-          # L'ENTRYPOINT de l'image est `node /app/graal-mcp.mjs` et son CMD `--http` : on le
-          # répète ici pour qu'un changement de CMD dans l'image ne bascule pas en stdio, qui
-          # n'écouterait sur aucun port et laisserait la readiness échouer sans dire pourquoi.
+          # The image ENTRYPOINT is `node /app/graal-mcp.mjs` and its CMD `--http`: we
+          # repeat it here so that a CMD change in the image does not switch to stdio, which
+          # would listen on no port and would let readiness fail without saying why.
           args: ["--http"]
           ports:
             - name: http
               containerPort: {{ .Values.mcp.port }}
               protocol: TCP
             {{- with .Values.mcp.metrics.port }}
-            # `GET /metrics` (GRAAL_MCP_METRICS_PORT) : absent du Service, donc de l'ingress ; seul
-            # un scrape de pod le vise, par ce nom.
+            # `GET /metrics` (GRAAL_MCP_METRICS_PORT): absent from the Service, hence from the ingress; only
+            # a pod scrape targets it, by this name.
             - name: metrics
               containerPort: {{ . }}
               protocol: TCP
             {{- end }}
           {{- if .Values.probes.enabled }}
-          # `/healthz` est la SEULE route hors garde Host/Origin (les sondes visent l'IP du pod) et
-          # elle ne touche ni graal-api ni Keycloak : `status`, `server`, `version`, `tools`. Une
-          # API en panne ne fait donc pas redémarrer le MCP en boucle — elle rend des erreurs
-          # d'outil lisibles, ce qui est le comportement voulu.
-          # Le démarrage est porté par la startupProbe (60 s au plus) : readiness et liveness
-          # n'interviennent qu'après elle (check-rendered.py exige les trois sondes, 2026-10-06).
+          # `/healthz` is the ONLY route outside the Host/Origin guard (the probes target the pod IP) and
+          # it touches neither graal-api nor Keycloak: `status`, `server`, `version`, `tools`. A
+          # failing API therefore does not restart the MCP in a loop — it returns readable tool
+          # errors, which is the intended behavior.
+          # Startup is carried by the startupProbe (60 s at most): readiness and liveness
+          # only step in after it (check-rendered.py requires the three probes, 2026-10-06).
           startupProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 2
@@ -88,8 +88,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{ include "graal.fullname" . }}-mcp-config
-          # Rootfs en lecture seule SANS /tmp : l'image n'écrit nulle part (mesuré le 2026-09-27,
-          # `docker run --read-only` sans tmpfs, /healthz 200 — web/apps/mcp/README.md).
+          # Read-only rootfs WITHOUT /tmp: the image writes nowhere (measured on 2026-09-27,
+          # `docker run --read-only` without tmpfs, /healthz 200 — web/apps/mcp/README.md).
           resources:
             {{- toYaml .Values.mcp.resources | nindent 12 }}
       {{- with .Values.imagePullSecrets }}

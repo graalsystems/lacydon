@@ -28,9 +28,9 @@ import static graal.systems.jdbc.cluster.ReplicaTestDatabase.await;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Audit R3.6 : DEUX instances de {@code NotificationManager} — deux pools R2DBC, deux bus
- * {@code LISTEN}/{@code NOTIFY} — sur la MÊME base PostgreSQL, comme deux pods de {@code graal-api}.
- * Le changelog {@code s_notification} est joué tel qu'en production.
+ * Audit R3.6: TWO instances of {@code NotificationManager} — two R2DBC pools, two
+ * {@code LISTEN}/{@code NOTIFY} buses — on the SAME PostgreSQL database, like two {@code graal-api} pods.
+ * The {@code s_notification} changelog is played as in production.
  */
 class NotificationTwoReplicasTest {
 
@@ -38,7 +38,7 @@ class NotificationTwoReplicasTest {
     private static Pod a;
     private static Pod b;
 
-    /** Un « pod » : son pool, sa boîte, son bus, son manager. */
+    /** A "pod": its pool, its inbox, its bus, its manager. */
     record Pod(PostgresReplicaBus bus, NotificationManager manager) {
         static Pod start(String name) {
             PostgresReplicaBus bus = new PostgresReplicaBus(db.connections(name), db.newDatabaseClient(), Duration.ofMillis(100));
@@ -64,7 +64,7 @@ class NotificationTwoReplicasTest {
     }
 
     @AfterAll
-    static void fin() {
+    static void end() {
         a.stop();
         b.stop();
     }
@@ -85,45 +85,45 @@ class NotificationTwoReplicasTest {
     }
 
     @Test
-    @DisplayName("une notification émise sur A est reçue par le websocket d'un client connecté à B")
+    @DisplayName("a notification emitted on A is received by the websocket of a client connected to B")
     void sentOnAPushedToAClientOfB() throws Exception {
         List<Notification> clientDeB = new CopyOnWriteArrayList<>();
         Disposable websocket = b.manager().streamNotificationsByUser(tenant(), "claire").subscribe(clientDeB::add);
 
         a.manager().sendNotification(tenant(), notification("claire", "Job completed!")).block(Duration.ofSeconds(10));
 
-        await("le client de B reçoit la notification émise sur A", Duration.ofSeconds(10), () -> !clientDeB.isEmpty());
+        await("B's client receives the notification emitted on A", Duration.ofSeconds(10), () -> !clientDeB.isEmpty());
         assertThat(clientDeB.getFirst().getSubject()).isEqualTo("Job completed!");
         assertThat(clientDeB.getFirst().getVars()).containsEntry("run", "r-1");
         websocket.dispose();
     }
 
     @Test
-    @DisplayName("un client de B ne reçoit pas les notifications d'un autre destinataire")
+    @DisplayName("a client of B does not receive the notifications of another recipient")
     void onlyTheRecipient() throws Exception {
         List<Notification> clientDeB = new CopyOnWriteArrayList<>();
         Disposable websocket = b.manager().streamNotificationsByUser(tenant(), "bruno").subscribe(clientDeB::add);
 
-        a.manager().sendNotification(tenant(), notification("autre", "pas pour bruno")).block(Duration.ofSeconds(10));
-        a.manager().sendNotification(tenant(), notification("bruno", "pour bruno")).block(Duration.ofSeconds(10));
+        a.manager().sendNotification(tenant(), notification("other", "not for bruno")).block(Duration.ofSeconds(10));
+        a.manager().sendNotification(tenant(), notification("bruno", "for bruno")).block(Duration.ofSeconds(10));
 
-        await("bruno reçoit la sienne", Duration.ofSeconds(10), () -> !clientDeB.isEmpty());
+        await("bruno receives his own", Duration.ofSeconds(10), () -> !clientDeB.isEmpty());
         Thread.sleep(300);
-        assertThat(clientDeB).extracting(Notification::getSubject).containsExactly("pour bruno");
+        assertThat(clientDeB).extracting(Notification::getSubject).containsExactly("for bruno");
         websocket.dispose();
     }
 
     @Test
-    @DisplayName("la boîte est partagée : écrite par A, lue par B, bornée aux dix plus récentes")
+    @DisplayName("the inbox is shared: written by A, read by B, bounded to the ten most recent")
     void inboxIsSharedAndBounded() {
         for (int i = 1; i <= 13; i++) {
             (i % 2 == 0 ? a : b).manager().sendNotification(tenant(), notification("diane", "message " + i)).block(Duration.ofSeconds(10));
         }
-        List<Notification> luParB = b.manager().findNotificationsByUser(tenant(), "diane").collectList().block(Duration.ofSeconds(10));
-        List<Notification> luParA = a.manager().findNotificationsByUser(tenant(), "diane").collectList().block(Duration.ofSeconds(10));
+        List<Notification> readByB = b.manager().findNotificationsByUser(tenant(), "diane").collectList().block(Duration.ofSeconds(10));
+        List<Notification> readByA = a.manager().findNotificationsByUser(tenant(), "diane").collectList().block(Duration.ofSeconds(10));
 
-        assertThat(luParB).extracting(Notification::getSubject)
+        assertThat(readByB).extracting(Notification::getSubject)
                 .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(4, 13).mapToObj(i -> "message " + i).toList());
-        assertThat(luParA).extracting(Notification::getSubject).isEqualTo(luParB.stream().map(Notification::getSubject).toList());
+        assertThat(readByA).extracting(Notification::getSubject).isEqualTo(readByB.stream().map(Notification::getSubject).toList());
     }
 }

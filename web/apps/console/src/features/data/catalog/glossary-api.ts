@@ -4,16 +4,16 @@ import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import type { CatalogPrincipal } from './catalog-api';
 
 /**
- * Glossaire métier du locataire — tag `glossary` de `merged.yaml` (contrat 929e8437, 2026-10-19) :
+ * Business glossary of the tenant — `glossary` tag of `merged.yaml` (contract 929e8437, 2026-10-19):
  * `findGlossaryTerms`, `createGlossaryTerm`, `findGlossaryTermById`, `updateGlossaryTerm`,
- * `deleteGlossaryTerm`, `findGlossaryTermAssets`. Lecture sous `/catalog/read` sur le locataire,
- * écriture sous `/catalog/edit` ; un actif lié n'est rendu que si l'appelant lit sa couche.
+ * `deleteGlossaryTerm`, `findGlossaryTermAssets`. Read under `/catalog/read` on the tenant,
+ * write under `/catalog/edit`; a linked asset is only returned if the caller reads its layer.
  *
- * Client `@graal/api` (`apiFetch`), types aux noms des schémas du contrat, validés par
- * `catalog-contract.test.ts` — même raison que `catalog-api.ts`.
+ * `@graal/api` client (`apiFetch`), types named after the contract schemas, validated by
+ * `catalog-contract.test.ts` — same reason as `catalog-api.ts`.
  */
 
-/** `GlossaryTerm` du contrat. `name` est unique dans le locataire (409 sinon). */
+/** The contract's `GlossaryTerm`. `name` is unique in the tenant (409 otherwise). */
 export type GlossaryTerm = {
   id?: string;
   name?: string;
@@ -24,7 +24,7 @@ export type GlossaryTerm = {
   updated?: string;
 };
 
-/** `GlossaryTermAsset` : une table ou une colonne qui porte le terme. */
+/** `GlossaryTermAsset`: a table or a column that carries the term. */
 export type GlossaryTermAsset = {
   kind?: 'table' | 'field';
   layer_id?: string;
@@ -35,7 +35,7 @@ export type GlossaryTermAsset = {
   qualified_name?: string;
 };
 
-/** Le média type d'écriture du glossaire (`application/vnd.graal.systems.v1.glossaryterm+json`). */
+/** The glossary's write media type (`application/vnd.graal.systems.v1.glossaryterm+json`). */
 export const GLOSSARY_RESOURCE = 'glossaryterm';
 export const GLOSSARY_LIMIT = 500;
 
@@ -58,7 +58,7 @@ export const createGlossaryTerm = (term: GlossaryTerm) =>
 export const patchGlossaryTerm = (id: string, operations: JsonPatchOperation[]) =>
   apiFetch<GlossaryTerm>({ url: termUrl(id), method: 'PATCH', data: operations });
 
-/** 202 sans corps ; les liens du terme vers les tables et les colonnes partent avec lui. */
+/** 202 without a body; the term's links to tables and columns go with it. */
 export const deleteGlossaryTerm = (id: string) => apiFetch<void>({ url: termUrl(id), method: 'DELETE' });
 
 export const listGlossaryTermAssets = (id: string, signal?: AbortSignal) =>
@@ -96,7 +96,7 @@ export const glossaryHref = {
   term: (tenant: string, id: string) => `/${tenant}/glossary/${encodeURIComponent(id)}`,
 };
 
-/** Onglets du détail d'un terme ; l'onglet actif vit dans l'URL (`?tab=`). */
+/** Tabs of a term's detail; the active tab lives in the URL (`?tab=`). */
 const GLOSSARY_TABS = ['summary', 'assets', 'definition'] as const;
 export type GlossaryTab = (typeof GLOSSARY_TABS)[number];
 export const isGlossaryTab = (value: unknown): value is GlossaryTab =>

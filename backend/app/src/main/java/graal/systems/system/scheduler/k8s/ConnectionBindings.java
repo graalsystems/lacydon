@@ -51,52 +51,58 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * Les connexions LIÉES à un job (ADR 0109, 2026-11-05) : au lancement, chaque liaison {@code {connection_id, role,
- * prefix}} devient des variables {@code <prefix>_*} du conteneur principal. Généralise {@link SqoopConnections} (une
- * connexion pour un type de job) à tous les types de job et à trois familles : les bases, {@code http}, {@code s3}.
+ * The connections BOUND to a job (ADR 0109, 2026-11-05): at launch, each binding {@code {connection_id, role,
+ * prefix}} becomes {@code <prefix>_*} variables of the main container. Generalizes {@link SqoopConnections} (one
+ * connection for one job type) to every job type and to three families: databases, {@code http}, {@code s3}.
  *
- * <h2>Où vont les valeurs</h2>
+ * <h2>Where the values go</h2>
  * <ul>
- *   <li>en clair dans le Job : ce qui n'est pas secret (hôte, port, base, utilisateur, URL d'API, bucket…) ;</li>
- *   <li>au Secret du run ({@code <clé>-run-credentials}, ADR 0025), sous la clé {@value #SECRET_KEY_PREFIX}{@code <nom>},
- *       lu par {@code secretKeyRef} : mot de passe, jeton, clés S3, et tout DSN ({@code _URL}, {@code _CREDENTIALS}),
- *       qui porte le mot de passe ;</li>
- *   <li>en fichier monté en lecture seule sous {@value #MOUNT} : le certificat d'un entrepôt GÉRÉ ({@code _SSLROOTCERT},
- *       ADR 0108), que le run épingle ({@code sslmode=verify-full}) ;</li>
- *   <li>pour une API REST en mode OAuth (ADR 0112) : le jeton n'existe pas encore. Le secret client, ou l'assertion
- *       que graal-api signe ici avec la clé du compte de service, va au Secret du run sous {@value #TOKEN_SECRET_PREFIX}{@code <P>},
- *       que SEUL l'init-container {@code connection-token} de la plateforme lit ; il écrit le jeton dans un volume en
- *       mémoire que le conteneur principal monte en lecture seule sous {@value #TOKENS_MOUNT} ({@link TokenRequest}).</li>
+ *   <li>in clear in the Job: what is not secret (host, port, database, user, API URL, bucket…);</li>
+ *   <li>in the run's Secret ({@code <key>-run-credentials}, ADR 0025), under key {@value
+ *   #SECRET_KEY_PREFIX}{@code <name>},
+ *       read through {@code secretKeyRef}: password, token, S3 keys, and any DSN ({@code _URL}, {@code
+ *       _CREDENTIALS}), which carries the password;</li>
+ *   <li>in a file mounted read-only under {@value #MOUNT}: the certificate of a MANAGED warehouse ({@code
+ *   _SSLROOTCERT},
+ *       ADR 0108), which the run pins ({@code sslmode=verify-full});</li>
+ *   <li>for a REST API in OAuth mode (ADR 0112): the token does not exist yet. The client secret, or the
+ *   assertion
+ *       that graal-api signs here with the service account key, goes to the run's Secret under
+ *       {@value #TOKEN_SECRET_PREFIX}{@code <P>},
+ *       which ONLY the platform's {@code connection-token} init container reads; it writes the token into an
+ *       in-memory volume that the main container mounts read-only under {@value #TOKENS_MOUNT} ({@link
+ *       TokenRequest}).</li>
  * </ul>
- * <p>Le préfixe de clé {@value #SECRET_KEY_PREFIX} contient un point, qu'aucun nom de variable ne contient : les clés
- * d'une liaison ne rencontrent jamais celles de la plateforme dans le Secret du run.</p>
+ * <p>The key prefix {@value #SECRET_KEY_PREFIX} contains a dot, which no variable name contains: the keys
+ * of a binding never meet those of the platform in the run's Secret.</p>
  *
- * <h2>Qui décide : l'IDENTITÉ du job, jamais le lanceur</h2>
- * <p>Comme {@link LowCodeSecrets#boundSecret} : le secret d'une connexion n'est remis que si l'identité du job porte
- * {@code /secret/read} sur lui, et qu'il est lié au projet du job et à la destination de la connexion (labels immuables) —
- * sans exception, y compris pour la connexion de la PLATEFORME d'un entrepôt géré (ADR 0108, secret compagnon créé par
- * graal). Une connexion qui désigne un entrepôt ({@code data_warehouse_id}) exige EN PLUS {@code /datawarehouse/read}
- * de l'identité sur lui, avant d'ouvrir son hôte et de monter son certificat. Les clés d'un bucket : celles du bucket, aux règles de
- * {@link LowCodeS3Credentials} ({@code /bucket/read}, {@code /bucket/edit} pour une destination). Refus : 400
- * {@code RUN_CONNECTION_INVALID}, avant tout objet Kubernetes. Jamais vers le cluster d'un device.</p>
+ * <h2>Who decides: the job's IDENTITY, never the launcher</h2>
+ * <p>Like {@link LowCodeSecrets#boundSecret}: a connection's secret is handed over only if the job's identity
+ * holds {@code /secret/read} on it, and it is bound to the job's project and to the connection's destination
+ * (immutable labels) — without exception, including for the PLATFORM connection of a managed warehouse
+ * (ADR 0108, companion secret created by graal). A connection that designates a warehouse ({@code
+ * data_warehouse_id}) ALSO requires {@code /datawarehouse/read} of the identity on it, before opening its
+ * host and mounting its certificate. A bucket's keys: those of the bucket, under the rules of {@link
+ * LowCodeS3Credentials} ({@code /bucket/read}, {@code /bucket/edit} for a destination). Refusal: 400 {@code
+ * RUN_CONNECTION_INVALID}, before any Kubernetes object. Never to a device's cluster.</p>
  */
 @Slf4j
 @Component
 public class ConnectionBindings {
 
-    /** La clé du Secret du run d'une variable de liaison : {@code binding.<NOM>}. */
+    /** The run Secret key of a binding variable: {@code binding.<NAME>}. */
     static final String SECRET_KEY_PREFIX = "binding.";
-    /** Le dossier des fichiers d'une liaison (certificat d'un entrepôt géré), monté en lecture seule. */
+    /** The folder of a binding's files (certificate of a managed warehouse), mounted read-only. */
     static final String MOUNT = "/etc/graal-connections";
-    /** Le modèle des gabarits ({@code job.yaml.ftl}). */
+    /** The model of the templates ({@code job.yaml.ftl}). */
     static final String MODEL = "connectionBindings";
     /**
-     * La clé du Secret du run de ce que l'init-container {@code connection-token} envoie au point de jeton (ADR 0112) :
-     * {@code token.<P>}. Un préfixe distinct de {@value #SECRET_KEY_PREFIX} : la liste des variables du conteneur
-     * principal ({@code secretEnv}) ne le cite jamais.
+     * The run Secret key of what the {@code connection-token} init container sends to the token endpoint (ADR 0112):
+     * {@code token.<P>}. A prefix distinct from {@value #SECRET_KEY_PREFIX}: the list of variables of the main
+     * container ({@code secretEnv}) never cites it.
      */
     static final String TOKEN_SECRET_PREFIX = "token.";
-    /** Le volume en mémoire des jetons obtenus, monté en lecture seule dans le conteneur principal. */
+    /** The in-memory volume of the obtained tokens, mounted read-only in the main container. */
     static final String TOKENS_MOUNT = "/var/run/graal-connection-tokens";
 
     private final ObjectProvider<DataConnectionManagerInputPort> connections;
@@ -105,7 +111,7 @@ public class ConnectionBindings {
     private final LowCodeS3Credentials buckets;
     private final RbacService rbacService;
     private final String issuers;
-    /** L'horloge de l'assertion JWT ({@code iat}) ; remplaçable par les tests. */
+    /** The clock of the JWT assertion ({@code iat}); replaceable by tests. */
     private java.time.Clock clock = java.time.Clock.systemUTC();
 
     public ConnectionBindings(ObjectProvider<DataConnectionManagerInputPort> connections,
@@ -124,7 +130,7 @@ public class ConnectionBindings {
         this.clock = clock;
     }
 
-    /** Les magasins gérés (ADR 0120 §4) : absent quand leur module est coupé — un DAG qui en cite un est alors refusé. */
+    /** The managed data stores (ADR 0120 §4): absent when their module is off — a DAG citing one is then refused. */
     private ObjectProvider<graal.systems.system.port.DataStoreManagerInputPort> dataStores;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -133,8 +139,9 @@ public class ConnectionBindings {
     }
 
     /**
-     * Un jeton à obtenir par l'init-container {@code connection-token} (ADR 0112) : le mode, le point de jeton, le client,
-     * les portées, et {@code credential} — le secret client ou l'assertion signée —, qui ne va qu'au Secret du run.
+     * A token to be obtained by the {@code connection-token} init container (ADR 0112): the mode, the token
+     * endpoint, the client, the scopes, and {@code credential} — the client secret or the signed assertion —,
+     * which only goes to the run's Secret.
      */
     public record TokenRequest(String prefix, String grant, String tokenUrl, String clientId, String scope, String credential) {
         @Override
@@ -142,34 +149,35 @@ public class ConnectionBindings {
             return "TokenRequest[" + this.prefix + " → " + this.tokenUrl + "]";
         }
 
-        /** La clé du Secret du run : {@code token.<P>}. */
+        /** The run Secret key: {@code token.<P>}. */
         String secretKey() {
             return TOKEN_SECRET_PREFIX + this.prefix;
         }
     }
 
-    /** Une variable du conteneur principal. {@code value} : la valeur, ou le CONTENU du fichier pour {@link Kind#FILE}. */
+    /** A variable of the main container. {@code value}: the value, or the CONTENT of the file for {@link Kind#FILE}. */
     public record Variable(String name, String value, Kind kind) {
         @Override
         public String toString() {
             return this.name + "(" + this.kind + ")";
         }
 
-        /** La clé du Secret du run (variables secrètes et fichiers). */
+        /** The run Secret key (secret variables and files). */
         String secretKey() {
             return SECRET_KEY_PREFIX + this.name;
         }
 
-        /** Le nom du fichier sous {@value #MOUNT}. */
+        /** The file name under {@value #MOUNT}. */
         String fileName() {
             return this.name + ".pem";
         }
     }
 
     /**
-     * @param variables les variables, dans l'ordre des liaisons
-     * @param hosts     les destinations {@code hôte:port} à ouvrir en plus des connexions citées (l'hôte d'un entrepôt
-     *                  géré, relu au lancement)
+     * @param variables the variables, in the order of the bindings
+     * @param hosts     the {@code host:port} destinations to open in addition to the cited connections (the host
+     * of a
+     *                  managed warehouse, re-read at launch)
      */
     public record Resolved(List<Variable> variables, Set<String> hosts, List<TokenRequest> tokens) {
         public static final Resolved NONE = new Resolved(List.of(), Set.of(), List.of());
@@ -182,7 +190,7 @@ public class ConnectionBindings {
             return this.variables.isEmpty() && this.tokens.isEmpty();
         }
 
-        /** Les liaisons explicites ({@code connection_bindings}) suivies des liaisons implicites du low-code (ADR 0120 §4). */
+        /** The explicit bindings ({@code connection_bindings}) followed by the implicit low-code bindings (ADR 0120 §4). */
         public Resolved and(Resolved other) {
             if (other == null || other.isEmpty() && other.hosts().isEmpty()) {
                 return this;
@@ -199,14 +207,14 @@ public class ConnectionBindings {
             return new Resolved(List.copyOf(v), Set.copyOf(h), List.copyOf(t));
         }
 
-        /** Vrai si le Secret du run reçoit quelque chose (valeur secrète, fichier, preuve d'un client OAuth). */
+        /** True if the run's Secret receives something (secret value, file, proof of an OAuth client). */
         public boolean hasSecretMaterial() {
             return !this.tokens.isEmpty() || this.variables.stream().anyMatch(v -> v.kind() != Kind.PLAIN);
         }
 
         /**
-         * Les entrées du Secret du run : {@code binding.<NOM>} → valeur (ou contenu du fichier) ; {@code token.<P>} → ce
-         * que l'init-container {@code connection-token} envoie au point de jeton.
+         * The entries of the run's Secret: {@code binding.<NAME>} → value (or file content); {@code token.<P>} → what
+         * the {@code connection-token} init container sends to the token endpoint.
          */
         public Map<String, String> secretData() {
             Map<String, String> data = new LinkedHashMap<>();
@@ -216,9 +224,9 @@ public class ConnectionBindings {
         }
 
         /**
-         * Le modèle de {@code job.yaml.ftl} : {@code env} ({@code name}, {@code value} : en clair, ou le CHEMIN d'un
-         * fichier), {@code secretEnv} ({@code name}, {@code key}), {@code files} ({@code key}, {@code path}) et
-         * {@code mountPath}. Jamais une valeur secrète.
+         * The model of {@code job.yaml.ftl}: {@code env} ({@code name}, {@code value}: in clear, or the PATH of a
+         * file), {@code secretEnv} ({@code name}, {@code key}), {@code files} ({@code key}, {@code path}) and
+         * {@code mountPath}. Never a secret value.
          */
         Map<String, Object> model() {
             List<Map<String, String>> env = new ArrayList<>();
@@ -263,7 +271,7 @@ public class ConnectionBindings {
         }
     }
 
-    /** Les variables des liaisons du job ; {@link Resolved#NONE} sans liaison. */
+    /** The variables of the job's bindings; {@link Resolved#NONE} without a binding. */
     public Mono<Resolved> resolve(Tenant tenant, Job job, JobRun run) {
         List<ConnectionBinding> bindings = job.getOptions() == null ? null : job.getOptions().getConnectionBindings();
         if (bindings == null || bindings.isEmpty()) {
@@ -312,18 +320,19 @@ public class ConnectionBindings {
                 });
     }
 
-    // ── Liaisons IMPLICITES d'un DAG low-code (ADR 0120 §4, 2026-11-14) ─────────────────────────────
+    // ── IMPLICIT bindings of a low-code DAG (ADR 0120 §4, 2026-11-14) ───────────────────────────────
 
     /**
-     * Chaque connexion de magasin géré que le DAG FIGÉ du run cite ({@code options.connection} d'un connecteur
-     * {@code neo4j|milvus|qdrant|opensearch}, {@link graal.systems.system.LowCodeConnections}) devient
-     * {@code LOWCODE_CONN_<ID>_BASE_URL}, {@code _HOST}, {@code _PORT}, {@code _USER} (en clair ; vide pour une clé d'API
-     * Qdrant), {@code _PASSWORD} (Secret du run, comme {@code LOWCODE_SECRET_*}) et {@code _SSLROOTCERT} (le certificat
-     * du magasin, monté sous {@value #MOUNT}), plus l'egress vers {@code <service>.<ns>.svc:<port>}. Le compte vient de
-     * l'IDENTITÉ du job ({@code DataStoreManagerInputPort#internalRunAccount}) : lecture seule sous
-     * {@code /datastore/read}, écriture (connexion d'un nœud {@code write}) sous {@code /datastore/edit} — sinon 400
-     * {@code JOB_INVALID}. Connexion inconnue, d'un autre projet, d'un autre type ou qui ne désigne pas un magasin
-     * géré : 400 {@code JOB_INVALID}. Jamais vers le cluster d'un device.
+     * Each managed data store connection that the run's FROZEN DAG cites ({@code options.connection} of a
+     * {@code neo4j|milvus|qdrant|opensearch} connector, {@link graal.systems.system.LowCodeConnections}) becomes
+     * {@code LOWCODE_CONN_<ID>_BASE_URL}, {@code _HOST}, {@code _PORT}, {@code _USER} (in clear; empty for a
+     * Qdrant API key), {@code _PASSWORD} (run Secret, like {@code LOWCODE_SECRET_*}) and {@code _SSLROOTCERT}
+     * (the certificate of the data store, mounted under {@value #MOUNT}), plus egress to {@code
+     * <service>.<ns>.svc:<port>}. The account comes from the job's IDENTITY ({@code
+     * DataStoreManagerInputPort#internalRunAccount}): read-only under {@code /datastore/read}, write (connection
+     * of a {@code write} node) under {@code /datastore/edit} — otherwise 400 {@code JOB_INVALID}. Connection
+     * unknown, of another project, of another type or not designating a managed data store: 400 {@code
+     * JOB_INVALID}. Never to a device's cluster.
      */
     public Mono<Resolved> resolveLowCode(Tenant tenant, Job job, JobRun run) {
         if (!(job.getOptions() instanceof graal.systems.system.LowCodeOptions options)) {
@@ -370,13 +379,13 @@ public class ConnectionBindings {
                 .map(parts -> parts.stream().reduce(Resolved.NONE, Resolved::and));
     }
 
-    /** Les variables d'une liaison implicite de magasin (statique pour les tests : aucune lecture, aucun droit). */
+    /** The variables of an implicit data store binding (static for tests: no read, no permission). */
     static List<Variable> dataStoreVariables(String prefix, graal.systems.system.DataStoreRunAccount account) {
         List<Variable> v = new ArrayList<>();
         v.add(new Variable(ConnectionBindingRules.name(prefix, "BASE_URL"), account.baseUrl(), Kind.PLAIN));
         v.add(new Variable(ConnectionBindingRules.name(prefix, "HOST"), account.host(), Kind.PLAIN));
         v.add(new Variable(ConnectionBindingRules.name(prefix, "PORT"), String.valueOf(account.port()), Kind.PLAIN));
-        // Toujours posée, même vide (Qdrant : clé d'API seule) : le module d'exécution l'exige.
+        // Always set, even empty (Qdrant: API key only): the execution module requires it.
         v.add(new Variable(ConnectionBindingRules.name(prefix, "USER"), StringUtils.defaultString(account.user()), Kind.PLAIN));
         v.add(new Variable(ConnectionBindingRules.name(prefix, "PASSWORD"), account.password(), Kind.SECRET));
         v.add(new Variable(ConnectionBindingRules.name(prefix, "SSLROOTCERT"), account.certificate(), Kind.FILE));
@@ -402,10 +411,11 @@ public class ConnectionBindings {
             return ecphoria(tenant, job, index, b, c);
         }
         if (c.getDataWarehouseId() != null) {
-            // Toute connexion qui DÉSIGNE un entrepôt (gérée ou non, avec ou sans secret) : l'identité du job doit pouvoir
-            // le lire AVANT que son hôte soit ouvert à l'egress et son certificat monté (revue du 2026-11-05).
+            // Every connection that DESIGNATES a warehouse (managed or not, with or without a secret): the job's identity
+            // must be able to read it BEFORE its host is opened to egress and its certificate mounted (review of
+            // 2026-11-05).
             return warehouseReadable(tenant, job, index, c)
-                    // defer : l'entrepôt n'est pas même demandé au port tant que le droit n'est pas acquis.
+                    // defer: the warehouse is not even requested from the port until the permission is granted.
                     .then(Mono.defer(() -> managedWarehouse(tenant, index, c)))
                     .flatMap(dw -> database(tenant, job, index, b, c, dw));
         }
@@ -414,7 +424,7 @@ public class ConnectionBindings {
 
     // ── Bases ──────────────────────────────────────────────────────────────────────────────────
 
-    /** {@code /datawarehouse/read} de l'IDENTITÉ du job sur l'entrepôt que la connexion désigne, sinon refus. */
+    /** {@code /datawarehouse/read} of the job's IDENTITY on the warehouse the connection designates, otherwise refusal. */
     private Mono<Void> warehouseReadable(Tenant tenant, Job job, int index, DataConnection c) {
         Supplier<RuntimeException> refusal = () -> refused("connection_bindings[" + index + "]: connection " + c.getId()
                 + " designates the data warehouse " + c.getDataWarehouseId() + ", which the identity of job " + job.getId()
@@ -429,7 +439,7 @@ public class ConnectionBindings {
                 .flatMap(granted -> granted ? Mono.<Void>empty() : Mono.error(refusal));
     }
 
-    /** L'entrepôt GÉRÉ que la connexion désigne (ADR 0108), relu dans le locataire du job : hôte, port, certificat. */
+    /** The MANAGED warehouse the connection designates (ADR 0108), re-read in the job's tenant: host, port, certificate. */
     private Mono<DataWarehouse> managedWarehouse(Tenant tenant, int index, DataConnection c) {
         DataWarehouseManagerInputPort port = this.dataWarehouses == null ? null : this.dataWarehouses.getIfAvailable();
         if (port == null) {
@@ -443,7 +453,7 @@ public class ConnectionBindings {
                 .switchIfEmpty(Mono.error(absent));
     }
 
-    /** Une base GÉRÉE du même moteur que la connexion (postgresql, mysql, mariadb), avec un hôte. */
+    /** A MANAGED database of the same engine as the connection (postgresql, mysql, mariadb), with a host. */
     static boolean managedEngine(DataWarehouse dw, String type) {
         if (!"managed".equals(dw.getType()) || !(dw.getOptions() instanceof ExternalDataWarehouseOptions o) || StringUtils.isBlank(o.getHost())) {
             return false;
@@ -468,7 +478,7 @@ public class ConnectionBindings {
             }
             certificate = StringUtils.trimToNull(o.getTlsCertificate());
             if (certificate != null) {
-                // Épinglé sur le certificat de l'entrepôt, quel que soit ssl_mode (ADR 0108, « Non couvert » fermé).
+                // Pinned on the warehouse certificate, whatever ssl_mode (ADR 0108, "Not covered" closed).
                 target.setSslMode("verify");
             }
         }
@@ -478,9 +488,9 @@ public class ConnectionBindings {
         if (StringUtils.isBlank(c.getSecretId())) {
             password = Mono.just("");
         } else {
-            // /secret/read de l'identité sur le secret, y compris pour la connexion de la PLATEFORME d'un entrepôt géré
-            // (secret compagnon créé par graal) : lire l'entrepôt ne remet pas le mot de passe de graal_ro (revue du
-            // 2026-11-05, option A). Aucune exception.
+            // /secret/read of the identity on the secret, including for the PLATFORM connection of a managed warehouse
+            // (companion secret created by graal): reading the warehouse does not hand over the password of graal_ro
+            // (review of 2026-11-05, option A). No exception.
             password = this.secrets.boundSecret(tenant, job, c.getSecretId(), destination, () -> secretRefused(job, index, c, destination));
         }
         return password.map(pw -> new Resolved(databaseVariables(b, target, pw.isEmpty() ? null : pw, pinnedCertificate),
@@ -488,8 +498,8 @@ public class ConnectionBindings {
     }
 
     /**
-     * Les variables d'une base, connexion déjà résolue ({@code c} : hôte et port de l'entrepôt pour une base gérée).
-     * Statique pour les tests : aucune lecture, aucun droit.
+     * The variables of a database, connection already resolved ({@code c}: warehouse host and port for a managed
+     * database). Static for tests: no read, no permission.
      */
     static List<Variable> databaseVariables(ConnectionBinding b, DataConnection c, String password, String certificate) {
         String p = b.getPrefix();
@@ -515,7 +525,7 @@ public class ConnectionBindings {
             v.add(new Variable(ConnectionBindingRules.name(p, "PASSWORD"), password, Kind.SECRET));
         }
         String dsn = dsn(c.getType(), host, port, database, user, password, sslMode, certificatePath);
-        // Le DSN porte le mot de passe : au Secret du run, toujours (même sans mot de passe, la règle reste simple).
+        // The DSN carries the password: to the run's Secret, always (even without a password, the rule stays simple).
         v.add(new Variable(ConnectionBindingRules.name(p, "URL"), dsn, Kind.SECRET));
         v.add(new Variable(ConnectionBindingRules.name(p, "CREDENTIALS"), dsn, Kind.SECRET));
         String jdbc = jdbcUrl(c, certificatePath);
@@ -523,7 +533,7 @@ public class ConnectionBindings {
         return v;
     }
 
-    /** {@code ssl_mode} de la connexion dans le vocabulaire de libpq ; absent : {@code null} (le défaut du client). */
+    /** The connection's {@code ssl_mode} in libpq's vocabulary; absent: {@code null} (the client's default). */
     static String libpqSslMode(String sslMode) {
         String s = StringUtils.trimToEmpty(sslMode).toLowerCase(Locale.ROOT);
         return switch (s) {
@@ -535,18 +545,20 @@ public class ConnectionBindings {
     }
 
     /**
-     * Le DSN {@code <schéma>://utilisateur:motdepasse@hôte:port/base[?sslmode=…&sslrootcert=…]} ; utilisateur, mot de
-     * passe et base encodés (RFC 3986). Paramètres TLS :
+     * The DSN {@code <schema>://user:password@host:port/database[?sslmode=…&sslrootcert=…]}; user,
+     * password and database encoded (RFC 3986). TLS parameters:
      * <ul>
-     *   <li>PostgreSQL : {@code sslmode} et {@code sslrootcert} (libpq, psycopg, SQLAlchemy, dlt) ;</li>
-     *   <li>MySQL et MariaDB, certificat épinglé (entrepôt géré) : {@code ssl_ca=<chemin>&ssl_check_hostname=true}, la forme
-     *       du dialecte MySQLdb de SQLAlchemy, que {@code mysql+pymysql://}, {@code mariadb+pymysql://} et
-     *       {@code mysql://} (mysqlclient) partagent : les clés {@code ssl_*} deviennent le dictionnaire {@code ssl}
-     *       du pilote ; avec {@code ca}, PyMySQL exige le certificat ({@code CERT_REQUIRED}) et vérifie le nom.
-     *       mysql-connector-python REFUSE ces clés ({@code ssl_check_hostname} lui est inconnue) : avec lui, lire
-     *       {@code _HOST}, {@code _PORT}, {@code _USER}, {@code _PASSWORD} et passer {@code ssl_ca=_SSLROOTCERT},
-     *       {@code ssl_verify_identity=True} (ADR 0109). Sans certificat : aucun paramètre, comme avant ;</li>
-     *   <li>les autres : aucun ; {@code _SSLMODE} et {@code _SSLROOTCERT} les portent.</li>
+     *   <li>PostgreSQL: {@code sslmode} and {@code sslrootcert} (libpq, psycopg, SQLAlchemy, dlt);</li>
+     *   <li>MySQL and MariaDB, pinned certificate (managed warehouse): {@code
+     *   ssl_ca=<path>&ssl_check_hostname=true}, the form
+     *       of SQLAlchemy's MySQLdb dialect, which {@code mysql+pymysql://}, {@code mariadb+pymysql://} and
+     *       {@code mysql://} (mysqlclient) share: the {@code ssl_*} keys become the driver's {@code ssl}
+     *       dictionary; with {@code ca}, PyMySQL requires the certificate ({@code CERT_REQUIRED}) and verifies
+     *       the name. mysql-connector-python REFUSES these keys ({@code ssl_check_hostname} is unknown to it):
+     *       with it, read {@code _HOST}, {@code _PORT}, {@code _USER}, {@code _PASSWORD} and pass {@code
+     *       ssl_ca=_SSLROOTCERT}, {@code ssl_verify_identity=True} (ADR 0109). Without a certificate: no
+     *       parameter, as before;</li>
+     *   <li>the others: none; {@code _SSLMODE} and {@code _SSLROOTCERT} carry them.</li>
      * </ul>
      */
     static String dsn(String type, String host, int port, String database, String user, String password, String sslMode, String certificatePath) {
@@ -582,13 +594,13 @@ public class ConnectionBindings {
                 s.append('?').append(String.join("&", query));
             }
         } else if ((DataConnection.MYSQL.equals(type) || DataConnection.MARIADB.equals(type)) && certificatePath != null) {
-            // Épinglé : sans ces paramètres, _URL et _CREDENTIALS partiraient sans TLS (revue du 2026-11-05).
+            // Pinned: without these parameters, _URL and _CREDENTIALS would go out without TLS (review of 2026-11-05).
             s.append("?ssl_ca=").append(certificatePath).append("&ssl_check_hostname=true");
         }
         return s.toString();
     }
 
-    /** L'URL JDBC sans mot de passe ({@link SqoopConnections#jdbcUrl}), épinglée sur le certificat monté ; {@code null} sans base. */
+    /** The JDBC URL without password ({@link SqoopConnections#jdbcUrl}), pinned on the mounted certificate; {@code null} without a database. */
     static String jdbcUrl(DataConnection c, String certificatePath) {
         if (StringUtils.isBlank(c.getDatabase())) {
             return null;
@@ -623,10 +635,10 @@ public class ConnectionBindings {
         if (StringUtils.isBlank(c.getSecretId())) {
             return Mono.error(refused("connection_bindings[" + index + "]: connection " + c.getId() + " authenticates by " + auth + " but has no secret_id"));
         }
-        // ADR 0112 : pour un mode OAuth, le secret est lié à l'hôte de token_url, là où il part.
+        // ADR 0112: for an OAuth mode, the secret is bound to the host of token_url, where it goes.
         String destination = c.secretDestination();
         Mono<String> secret = c.oauth()
-                // Revue du 2026-11-05 : le secret lie aussi l'hôte de base_url, où part le jeton obtenu.
+                // Review of 2026-11-05: the secret also binds the host of base_url, where the obtained token goes.
                 ? this.secrets.boundSecret(tenant, job, c.getSecretId(), destination, c.secretApiDestination(), () -> secretRefused(job, index, c, destination))
                 : this.secrets.boundSecret(tenant, job, c.getSecretId(), destination, () -> secretRefused(job, index, c, destination));
         if (c.oauth()) {
@@ -635,7 +647,7 @@ public class ConnectionBindings {
                 String clientId = c.getClientId();
                 try {
                     if (DataConnection.OAUTH2_JWT_BEARER.equals(auth)) {
-                        // La clé ne quitte pas graal-api : le run ne reçoit que l'assertion signée maintenant.
+                        // The key does not leave graal-api: the run only receives the assertion signed now.
                         OAuthTokens.SigningKey key = OAuthTokens.signingKey(value, c.getClientId());
                         clientId = key.issuer();
                         credential = OAuthTokens.assertion(c, key, this.clock.instant());
@@ -653,10 +665,10 @@ public class ConnectionBindings {
     }
 
     /**
-     * Les variables EN CLAIR d'une API REST en mode OAuth (ADR 0112) : le jeton n'est pas encore obtenu. {@code _TOKEN},
-     * {@code _AUTH_HEADER} et {@code _TOKEN_EXPIRES_AT} sont des fichiers de {@value #TOKENS_MOUNT}, écrits par
-     * l'init-container {@code connection-token} et exportés par le fragment {@code secrets.env.sh.ftl} des {@code run.sh}
-     * de la plateforme ; {@code _TOKEN_FILE} et {@code _AUTH_HEADER_FILE} en donnent les chemins.
+     * The variables IN CLEAR of a REST API in OAuth mode (ADR 0112): the token is not obtained yet. {@code _TOKEN},
+     * {@code _AUTH_HEADER} and {@code _TOKEN_EXPIRES_AT} are files of {@value #TOKENS_MOUNT}, written by the
+     * {@code connection-token} init container and exported by the {@code secrets.env.sh.ftl} fragment of the
+     * platform's {@code run.sh} scripts; {@code _TOKEN_FILE} and {@code _AUTH_HEADER_FILE} give their paths.
      */
     static List<Variable> oauthVariables(ConnectionBinding b, DataConnection c, String clientId) {
         String p = b.getPrefix();
@@ -664,7 +676,7 @@ public class ConnectionBindings {
         plain(v, p, "TYPE", c.getType());
         plain(v, p, "ROLE", b.getRole());
         plain(v, p, "BASE_URL", c.getBaseUrl().strip());
-        // le même URL sous <P>_URL : le nom que lisent les programmes d'client360 (BOOND_API_URL, WEBFLOW_API_URL…)
+        // the same URL under <P>_URL: the name that client360 programs read (BOOND_API_URL, WEBFLOW_API_URL…)
         plain(v, p, "URL", c.getBaseUrl().strip());
         plain(v, p, "AUTH_HEADER_NAME", "Authorization");
         plain(v, p, "TOKEN_URL", c.getTokenUrl());
@@ -676,9 +688,10 @@ public class ConnectionBindings {
     }
 
     /**
-     * Les variables d'une API REST : {@code _BASE_URL} et {@code _URL} (la même valeur) ; selon l'authentification, {@code _TOKEN} (porteur, en-tête),
-     * {@code _USER} et {@code _PASSWORD} (basique), et toujours {@code _AUTH_HEADER_NAME} + {@code _AUTH_HEADER}
-     * (l'en-tête prêt à envoyer : {@code Bearer …}, {@code Basic …}, ou la valeur brute de l'en-tête nommé).
+     * The variables of a REST API: {@code _BASE_URL} and {@code _URL} (the same value); depending on authentication,
+     * {@code _TOKEN} (bearer, header),
+     * {@code _USER} and {@code _PASSWORD} (basic), and always {@code _AUTH_HEADER_NAME} + {@code _AUTH_HEADER}
+     * (the header ready to send: {@code Bearer …}, {@code Basic …}, or the raw value of the named header).
      */
     static List<Variable> httpVariables(ConnectionBinding b, DataConnection c, String auth, String secret) {
         String p = b.getPrefix();
@@ -686,7 +699,7 @@ public class ConnectionBindings {
         plain(v, p, "TYPE", c.getType());
         plain(v, p, "ROLE", b.getRole());
         plain(v, p, "BASE_URL", c.getBaseUrl().strip());
-        // le même URL sous <P>_URL : le nom que lisent les programmes d'client360 (BOOND_API_URL, WEBFLOW_API_URL…)
+        // the same URL under <P>_URL: the name that client360 programs read (BOOND_API_URL, WEBFLOW_API_URL…)
         plain(v, p, "URL", c.getBaseUrl().strip());
         switch (auth) {
             case "bearer" -> {
@@ -708,7 +721,7 @@ public class ConnectionBindings {
                 v.add(new Variable(ConnectionBindingRules.name(p, "AUTH_HEADER"), secret, Kind.SECRET));
             }
             default -> {
-                // none : rien de plus.
+                // none: nothing more.
             }
         }
         return v;
@@ -727,7 +740,7 @@ public class ConnectionBindings {
                 .map(e -> new Resolved(s3Variables(b, c, LowCodeS3Credentials.s3BucketName(e.getKey()), e.getValue()), Set.of()));
     }
 
-    /** Les variables d'un bucket : endpoint, nom, région, préfixe, URL {@code s3://}, et ses deux clés (secrètes). */
+    /** The variables of a bucket: endpoint, name, region, prefix, {@code s3://} URL, and its two keys (secret). */
     static List<Variable> s3Variables(ConnectionBinding b, DataConnection c, String bucketName, LowCodeS3Credentials.Resolved keys) {
         String p = b.getPrefix();
         List<Variable> v = new ArrayList<>();
@@ -746,15 +759,17 @@ public class ConnectionBindings {
         return v;
     }
 
-    // ── Magasin Ecphoria (ADR 0109 étendue) ────────────────────────────────────────────────────
+    // ── Ecphoria data store (ADR 0109 extended) ────────────────────────────────────────────────
 
     /**
-     * Un magasin {@code ecphoria} GÉRÉ, lié explicitement. Le rôle de la liaison est le mode d'accès : {@code source} reçoit la
-     * clé de LECTURE SEULE ({@code read-only-api-key}), {@code destination} la clé d'ÉCRITURE ({@code write-api-key}) ; la clé
-     * d'administration n'est jamais remise (le port n'en connaît pas le chemin). Le droit est celui de l'usage du magasin par
-     * le projet, décidé par l'IDENTITÉ du job sur le magasin ({@code /datastore/read}, ou {@code /datastore/edit} pour
-     * l'écriture) dans {@code DataStoreManagerInputPort#internalRunAccount} ; la connexion, elle, est cherchée dans les
-     * connexions du projet du job : celle d'un autre projet n'existe pas ici. La clé va au Secret du run, jamais en clair.
+     * A MANAGED {@code ecphoria} data store, bound explicitly. The binding's role is the access mode: {@code
+     * source} receives the READ-ONLY key ({@code read-only-api-key}), {@code destination} the WRITE key ({@code
+     * write-api-key}); the administration key is never handed over (the port does not know its path). The
+     * permission is that of the project's use of the data store, decided by the job's IDENTITY on the data store
+     * ({@code /datastore/read}, or {@code /datastore/edit} for writing) in {@code
+     * DataStoreManagerInputPort#internalRunAccount}; the connection, for its part, is looked up in the
+     * connections of the job's project: another project's does not exist here. The key goes to the run's Secret,
+     * never in clear.
      */
     private Mono<Resolved> ecphoria(Tenant tenant, Job job, int index, ConnectionBinding b, DataConnection c) {
         graal.systems.system.port.DataStoreManagerInputPort stores = this.dataStores == null ? null : this.dataStores.getIfAvailable();
@@ -775,9 +790,9 @@ public class ConnectionBindings {
     }
 
     /**
-     * Les variables d'une liaison ecphoria : {@code _BASE_URL}, {@code _TENANT} et {@code _TYPE}/{@code _ROLE} en clair ;
-     * {@code _API_KEY} au Secret du run ; {@code _SSLROOTCERT} (fichier monté) SEULEMENT si l'adresse est en https — Ecphoria
-     * sert du HTTP clair aujourd'hui, le certificat du magasin ne sert alors à rien. Statique pour les tests.
+     * The variables of an ecphoria binding: {@code _BASE_URL}, {@code _TENANT} and {@code _TYPE}/{@code _ROLE} in
+     * clear; {@code _API_KEY} in the run's Secret; {@code _SSLROOTCERT} (mounted file) ONLY if the address is
+     * https — Ecphoria serves plain HTTP today, the data store's certificate is then of no use. Static for tests.
      */
     static List<Variable> ecphoriaVariables(ConnectionBinding b, graal.systems.system.DataStoreRunAccount account) {
         String p = b.getPrefix();
@@ -793,7 +808,7 @@ public class ConnectionBindings {
         return v;
     }
 
-    // ── Outils ─────────────────────────────────────────────────────────────────────────────────
+    // ── Tools ─────────────────────────────────────────────────────────────────────────────────
 
     private static void plain(List<Variable> v, String prefix, String suffix, String value) {
         if (value != null) {

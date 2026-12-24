@@ -25,8 +25,8 @@ public abstract class RuntimeMixin {
     @JsonIgnore
     private String tenantId;
 
-    // ADR 0097 (2026-10-27) : runtime construit par le locataire. NON_EMPTY : un runtime du catalogue
-    // s'écrit comme avant (ADR 0014, ajout rétro-compatible).
+    // ADR 0097 (2026-10-27): runtime built by the tenant. NON_EMPTY: a catalog runtime
+    // is written as before (ADR 0014, backward-compatible addition).
     @JsonProperty("project_id")
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
     private String projectId;

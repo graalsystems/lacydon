@@ -18,7 +18,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** H10 (ADR 0105) : un Kafka externe raccordé et le type de job kafka-mirror, validés à l'écriture. */
+/** H10 (ADR 0105): a connected external Kafka and the kafka-mirror job type, validated on write. */
 class KafkaMirrorTest {
 
     private static ExternalKafkaOptions external(String protocol, String mechanism, String... brokers) {
@@ -30,7 +30,7 @@ class KafkaMirrorTest {
     }
 
     @Test
-    @DisplayName("Kafka externe : brokers normalisés et dédoublonnés, PLAINTEXT par défaut, SASL exige un mécanisme connu")
+    @DisplayName("external Kafka: brokers normalized and deduplicated, PLAINTEXT by default, SASL requires a known mechanism")
     void externalKafka() {
         ExternalKafkaOptions plain = external(null, null, "K1.corp.example:9092", "k1.corp.example:9092", " k2.corp.example:9093 ");
         ExternalKafka.normalize(plain);
@@ -59,13 +59,13 @@ class KafkaMirrorTest {
     }
 
     @Test
-    @DisplayName("kafka-mirror : deux flux distincts, 1 à 50 sujets en expressions régulières simples, durée bornée")
+    @DisplayName("kafka-mirror: two distinct streams, 1 to 50 topics as simple regular expressions, bounded duration")
     void mirrorJob() {
-        Job ok = mirror(" s-1 ", "s-2", List.of("ventes\\..*", "ventes\\..*", "commandes"));
+        Job ok = mirror(" s-1 ", "s-2", List.of("ventes\\..*", "ventes\\..*", "orders"));
         KafkaMirror.normalize(ok);
         KafkaMirrorOptions o = (KafkaMirrorOptions) ok.getOptions();
         assertThat(o.getSourceStreamId()).isEqualTo("s-1");
-        assertThat(o.getTopics()).containsExactly("ventes\\..*", "commandes");
+        assertThat(o.getTopics()).containsExactly("ventes\\..*", "orders");
         for (Job bad : List.of(mirror("s-1", "s-1", List.of("a")), mirror("s-1", "s-2", List.of()),
                 mirror("s-1", "s-2", List.of("a\nb=c")), mirror("s-1", "s-2", List.of("(unclosed")), mirror(null, "s-2", List.of("a")))) {
             assertThatThrownBy(() -> KafkaMirror.normalize(bad)).isInstanceOf(InternalException.class);

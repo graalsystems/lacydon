@@ -8,7 +8,7 @@ import { RunReportTab } from './run-report-tab';
 const REPORT = {
   run_id: 'run_1',
   available: true,
-  producer: 'mon-script',
+  producer: 'my-script',
   invocations: [{ command: 'load', exit_code: 1, elapsed: 20, truncated: true }],
   steps: [
     { id: 'a', name: 'a', kind: 'table', outcome: 'success', duration_seconds: 2, rows_affected: 10 },
@@ -17,28 +17,28 @@ const REPORT = {
   ],
 };
 
-describe('rapport d’exécution d’un run (lot L4)', () => {
+describe('execution report of a run (lot L4)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('ordonne les étapes : échecs d’abord, puis avertissements, inconnues, ignorées, réussies', () => {
+  it('orders the steps: failures first, then warnings, unknown, skipped, successful', () => {
     const ordered = orderSteps([
       { id: 'ok', outcome: 'success' },
       { id: 'skip', outcome: 'skipped' },
       { id: 'ko-court', outcome: 'failure', duration_seconds: 1 },
       { id: 'warn', outcome: 'warning' },
       { id: 'ko-long', outcome: 'failure', duration_seconds: 9 },
-      { id: 'bizarre', outcome: 'autre' },
+      { id: 'bizarre', outcome: 'other' },
     ]);
     expect(ordered.map((step) => step.id)).toEqual(['ko-long', 'ko-court', 'warn', 'bizarre', 'skip', 'ok']);
     expect(countOutcomes(ordered)).toEqual({ failure: 2, warning: 1, unknown: 1, skipped: 1, success: 1 });
   });
 
-  it('affiche un rapport de n’importe quel producteur, l’échec en tête, une issue hors vocabulaire en « inconnue »', async () => {
+  it('displays a report from any producer, the failure first, an outcome outside the vocabulary as “unknown”', async () => {
     stubFetch([{ match: /\/report$/u, body: REPORT }]);
     renderWithProviders(<RunReportTab tenantId="t" jobId="job_1" runId="run_1" />);
 
     const summary = await screen.findByTestId('run-report-summary');
-    expect(summary.textContent).toContain('mon-script');
+    expect(summary.textContent).toContain('my-script');
     const rows = within(screen.getByTestId('run-report-steps')).getAllByRole('row').slice(1);
     expect(rows[0]?.textContent).toContain('HTTP 503');
     expect(rows[0]?.querySelector('[data-outcome]')?.getAttribute('data-outcome')).toBe('failure');
@@ -49,18 +49,18 @@ describe('rapport d’exécution d’un run (lot L4)', () => {
     ]);
   });
 
-  it('un run sans rapport (200, available faux) : l’état vide, pas une erreur', async () => {
+  it('a run without a report (200, available false): the empty state, not an error', async () => {
     stubFetch([
       { match: /\/report$/u, body: { run_id: 'run_1', available: false, invocations: [], steps: [] } },
     ]);
     renderWithProviders(<RunReportTab tenantId="t" jobId="job_1" runId="run_1" />);
     expect(await screen.findByTestId('resource-state-empty')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
-    // Un run qui n'a pas échoué ne renvoie pas aux logs.
+    // A run that did not fail does not point to the logs.
     expect(screen.queryByTestId('run-report-show-logs')).toBeNull();
   });
 
-  it('un run EN ÉCHEC sans rapport : l’état vide renvoie aux Logs', async () => {
+  it('a FAILED run without a report: the empty state points to Logs', async () => {
     stubFetch([
       { match: /\/report$/u, body: { run_id: 'run_1', available: false, invocations: [], steps: [] } },
     ]);

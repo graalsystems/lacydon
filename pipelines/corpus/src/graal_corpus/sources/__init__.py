@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Sources de documents : Confluence Cloud et SharePoint (Microsoft Graph).
+"""Document sources: Confluence Cloud and SharePoint (Microsoft Graph).
 
-Une source produit des enregistrements neutres (`graal_corpus.records`) ; elle ne connaît pas Ecphoria.
+A source produces neutral records (`graal_corpus.records`); it does not know about Ecphoria.
 """

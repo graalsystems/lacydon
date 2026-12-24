@@ -17,24 +17,25 @@ import graal.systems.core.adapter.TenantSecretStore;
 import graal.systems.core.secrets.EncryptedMetadataTenantSecretStore;
 
 /**
- * Le {@link TenantSecretStore} que l'application injecte : le coffre chiffré EN BASE (ADR 0015), seul.
+ * The {@link TenantSecretStore} that the application injects: the vault encrypted IN THE DATABASE (ADR 0015),
+ * alone.
  *
- * <p>Jusqu'au 2026-10-27, il aiguillait aussi vers un HashiCorp Vault désigné par les métadonnées du locataire
- * ({@code vault-endpoint}, {@code vault-token}) — l'héritage du legacy, par une bibliothèque qui ne vérifiait pas le
- * certificat, et qui répondait {@code 501 tenant-secret-store} sans Vault. L'ADR 0095 le retire : le coffre externe
- * d'un locataire se désigne par {@code PUT /secret-store} et ne porte que les valeurs de ses secrets
- * ({@code /secrets}) ; tout ce que ce port scelle (métadonnées, identités, kubeconfigs, clés LLM, identifiants du coffre
- * externe…) reste en base.</p>
+ * <p>Until 2026-10-27, it also routed to a HashiCorp Vault designated by the tenant metadata
+ * ({@code vault-endpoint}, {@code vault-token}) — the inheritance from the legacy code, through a library
+ * that did not verify the certificate, and which answered {@code 501 tenant-secret-store} without Vault.
+ * ADR 0095 removes it: a tenant's external vault is designated by {@code PUT /secret-store} and only carries the
+ * values of its secrets ({@code /secrets}); everything that this port seals (metadata, identities,
+ * kubeconfigs, LLM keys, external vault credentials…) stays in the database.</p>
  *
- * <p>Une sentinelle du legacy ({@value #SENTINEL_TENANT}, {@value #SENTINEL_PLATFORM}) reste RECONNUE, pour ne jamais
- * passer pour une valeur claire : l'ouvrir répond {@code 501 feature_disabled / legacy-vault-sentinel} (aucune sur la
- * plateforme cible, où Vault n'a jamais tourné ; la valeur est à ressaisir).</p>
+ * <p>A legacy sentinel ({@value #SENTINEL_TENANT}, {@value #SENTINEL_PLATFORM}) is still RECOGNIZED, so that
+ * it never passes for a clear value: opening it answers {@code 501 feature_disabled / legacy-vault-sentinel}
+ * (none on the target platform, where Vault never ran; the value must be entered again).</p>
  */
 public final class RoutingTenantSecretStore implements TenantSecretStore {
 
-    /** Sentinelle du legacy : la valeur était dans Vault sous {@code graal/clients/tenant/<id>/<clé>}. */
+    /** Legacy sentinel: the value was in Vault under {@code graal/clients/tenant/<id>/<key>}. */
     public static final String SENTINEL_TENANT = "secret:tenant";
-    /** Sentinelle du legacy : la valeur était dans Vault sous {@code graal/platform/<clé>}. */
+    /** Legacy sentinel: the value was in Vault under {@code graal/platform/<key>}. */
     public static final String SENTINEL_PLATFORM = "secret:platform";
 
     private final EncryptedMetadataTenantSecretStore encrypted;
@@ -83,7 +84,7 @@ public final class RoutingTenantSecretStore implements TenantSecretStore {
         return this.encrypted.keyIdOf(stored);
     }
 
-    /** La racine courante du chiffrement en base (état de la rotation). */
+    /** The current root of the in-database encryption (rotation state). */
     public String currentKeyId() {
         return this.encrypted.currentKeyId();
     }

@@ -1,5 +1,5 @@
 {
-  "description" : "GET /api/v1/edge/keys rendu par graal-api (EdgeKeysListTest) : rotation, la clé d'ancrage (ancienne) endosse la liste {nouvelle, ancienne}. Clés de TEST, sans valeur.",
+  "description" : "GET /api/v1/edge/keys as returned by graal-api (EdgeKeysListTest): rotation, the anchor key (old) endorses the list {new, old}. TEST keys, worthless.",
   "trusted" : {
     "5dcc4f569c7d9146" : "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEFmzN6txpVl83+IkFX87ZFVNMlPPb\nzFY+NUM2K1rb9ld6I1182jtyf/YbtYXyxYQik1IYM5fIgfOruqmVtCfvFw==\n-----END PUBLIC KEY-----\n"
   },

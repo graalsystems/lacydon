@@ -22,11 +22,11 @@ public abstract class ExperimentRunMixin {
     @JsonProperty("experiment_id")
     private String experimentId;
 
-    /** Le nom du contrat (`artifact_uri`), que la console lit ; l'API rendait `artifactUri` (2026-10-10). */
+    /** The contract name (`artifact_uri`), which the console reads; the API returned `artifactUri` (2026-10-10). */
     @JsonProperty("artifact_uri")
     private String artifactUri;
 
-    /** Addition de contrat (ADR 0042 §2) : le job et le run graal qui ont créé ce run d'expérience. */
+    /** Contract addition (ADR 0042 §2): the graal job and run that created this experiment run. */
     @JsonProperty("job_id")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String jobId;

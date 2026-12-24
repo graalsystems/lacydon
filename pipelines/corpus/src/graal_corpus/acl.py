@@ -1,32 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Le coeur du modèle de sécurité : des permissions de source à la liste de principaux d'Ecphoria.
+"""The heart of the security model: from source permissions to Ecphoria's list of principals.
 
-Fonctions pures, sans entrée-sortie. Le vocabulaire de sortie est le contrat C1 :
+Pure functions, no input/output. The output vocabulary is contract C1:
 
-    user:<email en minuscules>   une personne
-    atlassian:<accountId>        un compte Confluence dont l'email est masqué
-    group:<id d'annuaire>        un groupe (seulement quand la liste est une union pure)
-    org:all                      toute l'organisation
+    user:<lowercase email>       a person
+    atlassian:<accountId>        a Confluence account whose email is hidden
+    group:<directory id>         a group (only when the list is a pure union)
+    org:all                      the whole organization
 
-Modèle d'entrée : une permission de document est une **intersection de couches**, chaque couche
-étant une **union d'entrées**. Confluence : couche 1 = droits de lecture de l'espace, puis une couche
-par ancêtre (ou la page elle-même) qui porte une restriction de lecture — les restrictions
-s'intersectent le long de la chaîne d'ancêtres. SharePoint : une seule couche (les droits effectifs
-de l'élément).
+Input model: a document permission is an **intersection of layers**, each layer
+being a **union of entries**. Confluence: layer 1 = the space's read rights, then one layer
+per ancestor (or the page itself) that carries a read restriction: restrictions
+intersect along the ancestor chain. SharePoint: a single layer (the effective rights
+of the item).
 
-Règles de sécurité, dans l'ordre où elles comptent :
+Security rules, in the order in which they matter:
 
-1. **Échec fermé.** Un principal non résolu (groupe inconnu ou non développé, groupe de site non
-   rattaché, utilisateur sans email ni compte) n'est jamais deviné : il ne contribue à rien, il est
-   compté et échantillonné. S'il ne reste rien, la liste est `[]` (visible de personne), jamais
-   `None`. Dans une intersection, perdre des membres d'une couche ne peut que rétrécir le résultat.
-2. **Aplatir en personnes.** La sortie contient toujours les personnes (`user:` / `atlassian:`).
-   `group:<id>` s'y ajoute seulement quand la liste est une union pure (une seule couche
-   restrictive) : dans une intersection, un groupe ouvrirait le document à des gens qui ne
-   passent pas les autres couches.
-3. **`None` (sans restriction) n'est produit que si la source dit « public pour toute
-   l'organisation » ET que l'opérateur a activé `CORPUS_PUBLIC_AS_UNRESTRICTED`.** Sinon ce cas
-   donne `["org:all"]`.
+1. **Fail closed.** An unresolved principal (unknown or unexpanded group, unattached site
+   group, user with neither email nor account) is never guessed: it contributes nothing, it is
+   counted and sampled. If nothing remains, the list is `[]` (visible to nobody), never
+   `None`. In an intersection, losing members of a layer can only narrow the result.
+2. **Flatten into people.** The output always contains the people (`user:` / `atlassian:`).
+   `group:<id>` is added only when the list is a pure union (a single restrictive
+   layer): in an intersection, a group would open the document to people who do not
+   pass the other layers.
+3. **`None` (unrestricted) is only produced if the source says "public for the whole
+   organization" AND the operator has enabled `CORPUS_PUBLIC_AS_UNRESTRICTED`.** Otherwise this case
+   gives `["org:all"]`.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ SAMPLE_LIMIT = 5
 
 @dataclass(frozen=True)
 class Member:
-    """Un membre développé d'un groupe, tel que la source le décrit."""
+    """An expanded member of a group, as the source describes it."""
 
     email: str | None = None
     account_id: str | None = None
@@ -61,10 +61,10 @@ class UserEntry:
 
 @dataclass(frozen=True)
 class GroupEntry:
-    """Un groupe d'annuaire. `members=None` : impossible à développer (non résolu).
+    """A directory group. `members=None`: impossible to expand (unresolved).
 
-    `emit_group=False` quand le groupe n'est que le SOUS-ENSEMBLE d'un groupe plus large (les
-    propriétaires d'un groupe 365) : émettre `group:<id>` ouvrirait le document à tous les membres.
+    `emit_group=False` when the group is only the SUBSET of a larger group (the
+    owners of a 365 group): emitting `group:<id>` would open the document to all members.
     """
 
     group_id: str
@@ -75,7 +75,7 @@ class GroupEntry:
 
 @dataclass(frozen=True)
 class OrgEntry:
-    """Toute l'organisation."""
+    """The whole organization."""
 
 
 @dataclass(frozen=True)
@@ -101,7 +101,7 @@ class ResolvedAcl:
 
 
 def user_principal(email: str | None, account_id: str | None) -> str | None:
-    """`user:<email>` si l'email est exploitable, sinon `atlassian:<id>`, sinon rien."""
+    """`user:<email>` if the email is usable, otherwise `atlassian:<id>`, otherwise nothing."""
     mail = (email or "").strip().lower()
     if mail and "@" in mail and " " not in mail:
         return f"user:{mail}"
@@ -152,7 +152,7 @@ def _evaluate(layer: Iterable[Entry]) -> _LayerValue:
 def resolve_acl(
     layers: Sequence[Layer], *, public_as_unrestricted: bool = False
 ) -> ResolvedAcl:
-    """Intersection des couches, aplatie en principaux C1, en échec fermé."""
+    """Intersection of the layers, flattened into C1 principals, fail closed."""
     values = [_evaluate(layer) for layer in layers]
     unresolved: list[str] = []
     for value in values:
@@ -160,7 +160,7 @@ def resolve_acl(
             if label not in unresolved:
                 unresolved.append(label)
     if not values:
-        # Aucune couche : la source n'a rien dit sur qui peut lire. On ne devine pas.
+        # No layer: the source said nothing about who can read. We do not guess.
         return ResolvedAcl([], ("no_permission_information",))
     restrictive = [v for v in values if not v.everyone]
     if not restrictive:
@@ -175,20 +175,20 @@ def resolve_acl(
 
 
 def acl_digest(acl: list[str] | None) -> str:
-    """Empreinte stable d'une liste de principaux (`null` et `[]` diffèrent)."""
+    """Stable fingerprint of a list of principals (`null` and `[]` differ)."""
     return digest_of(None if acl is None else sorted(acl))
 
 
 class Overrides:
-    """Fichier d'exceptions de l'opérateur, dernier recours pour un principal non résolu.
+    """Operator exception file, last resort for an unresolved principal.
 
-    Format JSON :
+    JSON format:
 
-        {"principals": {"<clé>": ["alice@x.fr", "user:bob@x.fr", "group:<id>", "org:all"]},
-         "m365_groups": {"<siteId>": "<id du groupe 365 du site>"}}
+        {"principals": {"<key>": ["alice@x.fr", "user:bob@x.fr", "group:<id>", "org:all"]},
+         "m365_groups": {"<siteId>": "<id of the site's 365 group>"}}
 
-    Une clé est celle que la source écrit dans les principaux non résolus (`acl_unresolved`) ou l'un
-    des identifiants listés dans le README (id de groupe de site, nom de connexion, nom affiché).
+    A key is the one the source writes in the unresolved principals (`acl_unresolved`) or one
+    of the identifiers listed in the README (site group id, login name, display name).
     """
 
     def __init__(
@@ -205,11 +205,11 @@ class Overrides:
             return cls()
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         if not isinstance(data, dict):
-            raise ValueError("CORPUS_PRINCIPAL_OVERRIDES : un objet JSON est attendu")
+            raise ValueError("CORPUS_PRINCIPAL_OVERRIDES: a JSON object is expected")
         return cls(data.get("principals"), data.get("m365_groups"))
 
     def entries_for(self, keys: Iterable[str]) -> tuple[Entry, ...] | None:
-        """Entrées de la première clé connue, ou None. Une valeur vide force « personne »."""
+        """Entries of the first known key, or None. An empty value forces "nobody"."""
         for key in keys:
             if key in self.principals:
                 return tuple(_override_entry(v, key) for v in self.principals[key])

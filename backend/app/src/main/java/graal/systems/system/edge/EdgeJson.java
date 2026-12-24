@@ -11,8 +11,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Le JSON du protocole edge : un {@link JsonMapper} nu, sans les mixins de l'API (les messages ne sont
- * pas des ressources du contrat), qui écrit des cartes ordonnées telles quelles.
+ * The JSON of the edge protocol: a bare {@link JsonMapper}, without the API's mixins (the messages are not
+ * contract resources), which writes ordered maps as they are.
  */
 final class EdgeJson {
 
@@ -29,7 +29,7 @@ final class EdgeJson {
         return MAPPER.writeValueAsString(value);
     }
 
-    /** L'arbre JSON, ou {@code null} si les octets ne sont pas du JSON. */
+    /** The JSON tree, or {@code null} if the bytes are not JSON. */
     static JsonNode read(byte[] bytes) {
         try {
             return MAPPER.readTree(bytes);

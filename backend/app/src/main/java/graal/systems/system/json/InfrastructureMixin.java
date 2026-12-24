@@ -48,7 +48,7 @@ public abstract class InfrastructureMixin {
     private Instant updated;
     @JsonView(Views.Internal.class)
     private Metadata metadata;
-    /** Lu seulement (2026-10-24) : un corps de requête ne le pose jamais, InfrastructureManager le calcule. */
+    /** Read only (2026-10-24): a request body never sets it, InfrastructureManager computes it. */
     @JsonView(Views.Public.class)
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private boolean trusted;

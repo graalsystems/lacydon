@@ -14,8 +14,8 @@ import graal.systems.system.ResourceUsage;
 import reactor.core.publisher.Mono;
 
 /**
- * L'usage courant des ressources d'un locataire (SEC-12) : lu par le contrôle des quotas au lancement
- * d'un run et par l'écran des quotas ({@code GET /quotas}, valeur {@code current}).
+ * The current resource usage of a tenant (SEC-12): read by the quota check at the launch
+ * of a run and by the quotas screen ({@code GET /quotas}, value {@code current}).
  */
 public interface ResourceUsageInputPort {
 

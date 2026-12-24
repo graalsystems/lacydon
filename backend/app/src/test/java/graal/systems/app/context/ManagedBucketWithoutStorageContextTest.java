@@ -21,14 +21,14 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Prod, 2026-10-30 (trace db22a7d40c623f6717e1876056d40770) : {@code POST /buckets} d'un bucket GÉRÉ sur une
- * infrastructure sans métadonnées de stockage rendait 500 ({@code getMetadata()} nul dans
- * {@code MinioManagedBucketInfrastructureAdapter}), APRÈS avoir écrit la ligne du bucket et ses deux secrets ; sans
- * {@code infrastructure_id}, « Parameter id is mandatory ». Désormais 400 nommés, rien d'écrit, et la liste des
- * buckets se lit encore quand un bucket géré vise une infrastructure incomplète.
+ * Prod, 2026-10-30 (trace db22a7d40c623f6717e1876056d40770): {@code POST /buckets} of a MANAGED bucket on an
+ * infrastructure without storage metadata returned 500 ({@code getMetadata()} null in
+ * {@code MinioManagedBucketInfrastructureAdapter}), AFTER having written the bucket row and its two secrets;
+ * without {@code infrastructure_id}, "Parameter id is mandatory". From now on explicit 400s, nothing written,
+ * and the list of buckets can still be read when a managed bucket targets an incomplete infrastructure.
  *
- * <p>L'infrastructure est PRIVÉE au locataire A, pas à {@code graal-admin} : le watcher des runs relit les
- * infrastructures Kubernetes du locataire plateforme, et celle-ci n'a pas de kubeconfig.</p>
+ * <p>The infrastructure is PRIVATE to tenant A, not to {@code graal-admin}: the run watcher rereads the
+ * Kubernetes infrastructures of the platform tenant, and this one has no kubeconfig.</p>
  */
 class ManagedBucketWithoutStorageContextTest extends FullContextTest {
 
@@ -45,7 +45,7 @@ class ManagedBucketWithoutStorageContextTest extends FullContextTest {
         FullContext.sql(
                 "insert into s_system.infrastructure(id, tenant_id, type, location, country, name, description, target, labels, "
                         + "created, updated, allowed_instance_types, metadata, locked) values "
-                        + "('" + this.infrastructure + "', '" + a + "', 'private', 'eu-west-3', 'FR', 'sans stockage', 'mb', "
+                        + "('" + this.infrastructure + "', '" + a + "', 'private', 'eu-west-3', 'FR', 'no storage', 'mb', "
                         + "'{\"type\":\"kubernetes\",\"subtype\":\"baremetal\"}', '{}', now(), now(), '[]', null, false)",
                 "insert into s_system.quota(id, tenant_id, key, level, scope, name, description, sku, \"limit\") values "
                         + "('rd-buckets', '" + a + "', 'buckets.max', 'tenant', 'tenant', 'Buckets', 'rd', null, 100000) on conflict do nothing");
@@ -69,7 +69,7 @@ class ManagedBucketWithoutStorageContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("infrastructure sans métadonnées : 400 INFRASTRUCTURE_CONFIGURATION_ERROR qui nomme les clés, rien d'écrit")
+    @DisplayName("infrastructure without metadata: 400 INFRASTRUCTURE_CONFIGURATION_ERROR naming the keys, nothing written")
     void anInfrastructureWithoutStorageIsNamed() {
         EntityExchangeResult<String> r = create("{\"type\":\"managed\",\"path\":\"s3://" + this.name + "\",\"infrastructure_id\":\"" + this.infrastructure + "\"}");
 
@@ -80,20 +80,20 @@ class ManagedBucketWithoutStorageContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("sans infrastructure_id : 400 MISSING_PARAMETER qui nomme infrastructure_id ; inconnue : INFRASTRUCTURE_NOT_FOUND")
+    @DisplayName("without infrastructure_id: 400 MISSING_PARAMETER naming infrastructure_id; unknown: INFRASTRUCTURE_NOT_FOUND")
     void theInfrastructureIdIsNamed() {
         EntityExchangeResult<String> missing = create("{\"type\":\"managed\",\"path\":\"s3://" + this.name + "\"}");
         assertThat(missing.getStatus().value()).as(missing.getResponseBody()).isEqualTo(400);
         assertThat(missing.getResponseBody()).contains("MISSING_PARAMETER").contains("infrastructure_id");
 
-        EntityExchangeResult<String> unknown = create("{\"type\":\"managed\",\"path\":\"s3://" + this.name + "\",\"infrastructure_id\":\"mb-inconnue\"}");
+        EntityExchangeResult<String> unknown = create("{\"type\":\"managed\",\"path\":\"s3://" + this.name + "\",\"infrastructure_id\":\"mb-unknown\"}");
         assertThat(unknown.getStatus().value()).as(unknown.getResponseBody()).isIn(400, 404);
         assertThat(unknown.getResponseBody()).contains("INFRASTRUCTURE_NOT_FOUND");
         assertThat(written()).isEqualTo("0/0");
     }
 
     @Test
-    @DisplayName("un bucket géré sur une infrastructure incomplète ne fait plus tomber GET /buckets")
+    @DisplayName("a managed bucket on an incomplete infrastructure no longer brings down GET /buckets")
     void theListStillReads() {
         FullContext.sql("insert into s_system.bucket(id, tenant_id, name, scope, locked, created, updated, uri, labels, metadata) values "
                 + "('" + this.orphan + "', '" + FullContext.TENANT_A + "', '" + this.orphan + "', 'user', false, now(), now(), "

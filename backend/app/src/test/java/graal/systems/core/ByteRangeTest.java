@@ -9,13 +9,13 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code Range: bytes=…} (RFC 9110 §14.1.2) : une plage simple est servie, tout le reste est IGNORÉ (l'objet
- * part entier, en 200) ; seule une plage bien formée hors de l'objet rend 416.
+ * {@code Range: bytes=…} (RFC 9110 §14.1.2): a simple range is served, everything else is IGNORED (the whole
+ * object is sent, with 200); only a well-formed range outside the object returns 416.
  */
 class ByteRangeTest {
 
     @Test
-    @DisplayName("les trois formes d'une plage simple, unité insensible à la casse, espaces tolérés")
+    @DisplayName("the three forms of a simple range, unit case-insensitive, spaces tolerated")
     void theThreeForms() {
         assertThat(ByteRange.parse("bytes=0-99")).contains(ByteRange.of(0, 99));
         assertThat(ByteRange.parse("bytes=100-")).contains(ByteRange.from(100));
@@ -25,7 +25,7 @@ class ByteRangeTest {
     }
 
     @Test
-    @DisplayName("ignorées (200 entier) : plusieurs plages, autre unité, syntaxe invalide, fin avant début, débordement")
+    @DisplayName("ignored (whole 200): several ranges, other unit, invalid syntax, end before start, overflow")
     void whatIsIgnored() {
         for (String header : new String[]{null, "", "bytes=", "bytes=0-1,5-6", "items=0-9", "bytes=a-9", "bytes=-",
                 "bytes=9-5", "bytes=+1-5", "bytes=1--5", "bytes=0-99999999999999999999", "bytes 0-9", "bytes=--5"}) {
@@ -34,7 +34,7 @@ class ByteRangeTest {
     }
 
     @Test
-    @DisplayName("la forme relayée au stockage est normalisée")
+    @DisplayName("the form relayed to storage is normalized")
     void header() {
         assertThat(ByteRange.of(0, 99).toHeader()).isEqualTo("bytes=0-99");
         assertThat(ByteRange.from(10).toHeader()).isEqualTo("bytes=10-");
@@ -42,7 +42,7 @@ class ByteRangeTest {
     }
 
     @Test
-    @DisplayName("plage effective : bornée à la fin, suffixe plus long que l'objet = l'objet, hors de l'objet = vide")
+    @DisplayName("effective range: bounded at the end, suffix longer than the object = the object, outside the object = empty")
     void resolve() {
         assertThat(ByteRange.of(0, 99).resolve(1000)).contains(new ContentRange(0, 99, 1000));
         assertThat(ByteRange.of(990, 5000).resolve(1000)).contains(new ContentRange(990, 999, 1000));
@@ -52,11 +52,11 @@ class ByteRangeTest {
         assertThat(ByteRange.from(1000).resolve(1000)).isEmpty();
         assertThat(ByteRange.suffix(0).resolve(1000)).isEmpty();
         assertThat(ByteRange.suffix(0).isNeverSatisfiable()).isTrue();
-        assertThat(ByteRange.of(0, 0).resolve(0)).as("un objet vide ne satisfait aucune plage").isEmpty();
+        assertThat(ByteRange.of(0, 0).resolve(0)).as("an empty object satisfies no range").isEmpty();
     }
 
     @Test
-    @DisplayName("Content-Range : relu tel que S3 l'écrit, refusé s'il est incohérent ou de taille inconnue")
+    @DisplayName("Content-Range: read back as S3 writes it, refused if inconsistent or of unknown size")
     void contentRange() {
         assertThat(ContentRange.parse("bytes 0-99/1000")).contains(new ContentRange(0, 99, 1000));
         assertThat(ContentRange.parse("bytes 0-99/1000").map(ContentRange::length)).contains(100L);

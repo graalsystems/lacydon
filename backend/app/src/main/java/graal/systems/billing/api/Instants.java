@@ -18,7 +18,7 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.Optional;
 
-/** Un paramètre de requête ISO-8601 ; illisible → 400 WRONG_TYPE_PARAMETER, plus une DateTimeParseException en 500. */
+/** An ISO-8601 query parameter; unreadable → 400 WRONG_TYPE_PARAMETER, no more DateTimeParseException as a 500. */
 final class Instants {
 
     private Instants() {

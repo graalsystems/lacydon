@@ -52,9 +52,9 @@ const SEVERITY_TONE = {
 } as const;
 
 /**
- * PATCH et DELETE d'un ticket exigent `/tenant/admin` sur le locataire depuis d40545fa (balayage des
- * droits d'écriture) : fermer, rouvrir, modifier et supprimer sont grisés sans lui. Ouvrir un
- * ticket reste à chacun.
+ * PATCH and DELETE of a ticket require `/tenant/admin` on the tenant since d40545fa (sweep of
+ * write permissions): closing, reopening, modifying and deleting are greyed out without it. Opening a
+ * ticket remains open to everyone.
  */
 const ADMIN = (tenantId: string) => ({
   permission: '/tenant/admin',
@@ -74,7 +74,7 @@ export function TicketStatusBadge({ status }: { status: string | undefined }) {
   );
 }
 
-/** Nature du ticket : un incident (avec sa gravité), une demande de quota, une souscription. */
+/** Nature of the ticket: an incident (with its severity), a quota request, a subscription. */
 function TicketKind({ ticket }: { ticket: ContractTicket }) {
   const { t } = useTranslation();
   const details = ticket.details;
@@ -100,8 +100,8 @@ function TicketKind({ ticket }: { ticket: ContractTicket }) {
 }
 
 /**
- * Support — liste des tickets (porting README #90). Un administrateur de la PLATEFORME voit ceux de
- * tous les tenants (`TicketManager#findTickets`) ; un utilisateur, ceux de son tenant.
+ * Support — ticket list (porting README #90). A PLATFORM administrator sees those of
+ * all tenants (`TicketManager#findTickets`); a user, those of their own tenant.
  */
 export function TicketsPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
@@ -166,7 +166,7 @@ export function TicketsPage({ tenantId }: { tenantId: string }) {
   );
 }
 
-/** Nouveau ticket d'incident (porting README #91). Aucun droit exigé : `POST /tickets` est ouvert. */
+/** New incident ticket (porting README #91). No permission required: `POST /tickets` is open. */
 export function TicketCreatePage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -197,7 +197,7 @@ export function TicketCreatePage({ tenantId }: { tenantId: string }) {
   );
 }
 
-/** Détail d'un ticket (porting README #92) : résumé, définition, clôture ou réouverture, suppression. */
+/** Ticket detail (porting README #92): summary, definition, closing or reopening, deletion. */
 export function TicketDetailPage({
   tenantId,
   ticketId,
@@ -227,7 +227,7 @@ export function TicketDetailPage({
       toast.success(closed ? t('admin.tickets.detail.reopened') : t('admin.tickets.detail.closed'));
       await invalidate();
     },
-    // 403 (d40545fa : /tenant/admin) et 503/504 : messages traduits, jamais le texte du contrat.
+    // 403 (d40545fa: /tenant/admin) and 503/504: translated messages, never the contract's text.
     onError: (error) => toast.error(problemDescription(t, classifyError(error), error)),
   });
   const save = useMutation({

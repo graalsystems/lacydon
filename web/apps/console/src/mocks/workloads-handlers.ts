@@ -4,18 +4,18 @@ import { runtimeEnv } from '@/lib/env';
 import { multipartFiles } from './data-handlers';
 import { adminDb } from './admin-db';
 import { CURRENT_USER, db, EMPTY_TENANTS, INSTANCE_TYPES, page } from './db';
-import { sansAdmin, forbiddenFor } from './sans-admin';
+import { withoutAdmin, forbiddenFor } from './no-admin';
 import { workloadsDb, type MockEndpoint, type MockWorkspace } from './workloads-db';
 
 /**
- * Handlers MSW des charges du lot **L5** : espaces de travail, endpoints de serving (sous un
- * projet) et streams. Contrat de `merged.yaml`, validé par `handlers.contract.test.ts`.
+ * MSW handlers of the lot **L5** workloads: workspaces, serving endpoints (under a
+ * project) and streams. Contract of `merged.yaml`, validated by `handlers.contract.test.ts`.
  *
- * Types d'espace de travail : Jupyter, VS Code, RStudio, et depuis le 2026-10-19 Grafana, Superset,
- * Metabase et Zeppelin sont créés (cible de la revue C13 :
- * images du résolveur, passerelle `apps-gateway`). SAS Studio (vague 5) et les types non repris
- * (livecoding) reçoivent 501 `feature_disabled` — la console affiche
- * « fonction indisponible » avec le badge « bientôt », comme les types de job non prouvés.
+ * Workspace types: Jupyter, VS Code, RStudio, and since 2026-10-19 Grafana, Superset,
+ * Metabase and Zeppelin are created (target of review C13:
+ * resolver images, `apps-gateway` gateway). SAS Studio (wave 5) and the types not carried over
+ * (livecoding) receive 501 `feature_disabled` — the console displays
+ * "feature unavailable" with the "coming soon" badge, like unproven job types.
  */
 const MEDIA = (resource: string) => ({ 'Content-Type': `application/vnd.graal.systems.v1.${resource}+json` });
 const route = (path: string) => `${runtimeEnv().apiUrl.replace(/\/+$/u, '')}${path}`;
@@ -30,16 +30,16 @@ const featureDisabled = (reason: string) =>
     { status: 501, headers: MEDIA('error') },
   );
 
-/** Le refus de `StreamManager` / `KubernetesStreamSchedulerAdapter`, message compris (la console le lit). */
+/** The refusal of `StreamManager` / `KubernetesStreamSchedulerAdapter`, message included (the console reads it). */
 const streamInvalid = (detail: string) =>
   HttpResponse.json(
     { code: 'STREAM_INVALID', message: `Stream invalid: ${detail}` },
     { status: 400, headers: MEDIA('error') },
   );
 /**
- * Ce que rend le backend pour un flux sans identité (mesuré sur dev le 2026-10-19) : la colonne
- * `s_system.stream.identity_id` est NOT NULL, `app.errors.MissingField` la traduit en
- * 400 `MISSING_PARAMETER` nommant le champ.
+ * What the backend returns for a stream without identity (measured on dev on 2026-10-19): the column
+ * `s_system.stream.identity_id` is NOT NULL, `app.errors.MissingField` translates it into
+ * 400 `MISSING_PARAMETER` naming the field.
  */
 const missingIdentity = () =>
   HttpResponse.json(
@@ -52,7 +52,7 @@ const missingIdentity = () =>
     },
     { status: 400, headers: MEDIA('error') },
   );
-/** Un extrait de `RESERVED_KAFKA_KEYS` (`KubernetesStreamSchedulerAdapter`). */
+/** An excerpt of `RESERVED_KAFKA_KEYS` (`KubernetesStreamSchedulerAdapter`). */
 const RESERVED_KAFKA_KEYS = [
   'listeners',
   'advertised.listeners',
@@ -64,7 +64,7 @@ const RESERVED_KAFKA_KEYS = [
 
 type Operations = { op: string; path: string; value?: unknown }[];
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
-/** `labels` du corps de création (objet `clé → valeur`), gardés tels quels ; rien sinon. */
+/** `labels` of the creation body (`key → value` object), kept as is; nothing otherwise. */
 const labelsIn = (value: unknown): { labels?: Record<string, string> } =>
   value && typeof value === 'object' && !Array.isArray(value)
     ? { labels: value as Record<string, string> }
@@ -80,14 +80,14 @@ const pageParams = (request: Request) => {
 };
 
 /**
- * Quotas de RESSOURCES du locataire de démo (F8.12, `ResourceQuotaRules`) : la taille d'un pod contre
- * `job.cpu.max` / `job.memory.max`, puis la somme des espaces EN MARCHE (ou qui démarrent) plus la
- * demande contre `runs.cpu.max` / `runs.memory.max`. Les limites sont celles de `GET /quotas`
- * (`admin-db.ts`, une seule source : la jauge et le refus disent le même plafond) — le locataire de démo
- * a été relevé par l'administrateur de la plateforme (portée `tenant`, décision D6) à 12 vCPU / 64 Gio
- * en cours et 8 vCPU / 48 Gio par run. Graine : jupyter-conso (D4, 4 vCPU) et jupyter-meteo (D2, 2 vCPU)
- * tournent — 6 vCPU sur 12 ; un E8 (8 vCPU) est donc refusé, un GPU N8 (64 Gio) l'est par
- * `job.memory.max`. Le refus reprend mot pour mot le message du backend.
+ * RESOURCE quotas of the demo tenant (F8.12, `ResourceQuotaRules`): the size of a pod against
+ * `job.cpu.max` / `job.memory.max`, then the sum of the RUNNING (or starting) workspaces plus the
+ * request against `runs.cpu.max` / `runs.memory.max`. The limits are those of `GET /quotas`
+ * (`admin-db.ts`, a single source: the gauge and the refusal say the same cap) — the demo tenant
+ * was raised by the platform administrator (scope `tenant`, decision D6) to 12 vCPU / 64 GiB
+ * in progress and 8 vCPU / 48 GiB per run. Seed: jupyter-conso (D4, 4 vCPU) and jupyter-meteo (D2, 2 vCPU)
+ * are running — 6 vCPU out of 12; an E8 (8 vCPU) is therefore refused, a GPU N8 (64 GiB) is refused by
+ * `job.memory.max`. The refusal repeats the backend message word for word.
  */
 export function mockResourceQuotas() {
   const limit = (key: string, fallback: number) => adminDb.quota(key)?.limit ?? fallback;
@@ -117,7 +117,7 @@ const quotaExceeded = (key: string, unit: string, max: number, current: number, 
     { status: 400, headers: MEDIA('error') },
   );
 
-/** Le refus de quota pour un espace de `instanceType` qu'on crée ou démarre, `undefined` s'il passe. */
+/** The quota refusal for a workspace of `instanceType` being created or started, `undefined` if it passes. */
 export function workspaceQuotaRefusal(instanceType: string, excluding?: string): Response | undefined {
   const quotas = mockResourceQuotas();
   const requested = footprint(instanceType);
@@ -142,8 +142,8 @@ export function workspaceQuotaRefusal(instanceType: string, excluding?: string):
 }
 
 /**
- * L'usage courant du locataire de démo, comme `ResourceUsageInputPort` : les espaces EN MARCHE (ou qui démarrent) —
- * le mock ne fait tourner aucun run sur une infrastructure. vCPU et Gio arrondis au-dessus, comme `QuotaManager`.
+ * The current usage of the demo tenant, like `ResourceUsageInputPort`: the RUNNING (or starting) workspaces —
+ * the mock runs no run on an infrastructure. vCPU and GiB rounded up, like `QuotaManager`.
  */
 export function mockResourceUsage() {
   const running = workloadsDb
@@ -157,10 +157,10 @@ export function mockResourceUsage() {
   };
 }
 
-/** Le domaine des espaces de travail du mock (`platform.workspace.domain`). */
+/** The domain of the mock's workspaces (`platform.workspace.domain`). */
 export const WORKSPACES_DOMAIN = 'ws.graal.test';
 
-/** Types d'espace de travail que le mock DÉMARRE ; les autres répondent 501. */
+/** Workspace types the mock STARTS; the others answer 501. */
 export const PROVEN_WORKSPACE_TYPES = [
   'jupyter',
   'vscode',
@@ -172,15 +172,15 @@ export const PROVEN_WORKSPACE_TYPES = [
 ] as const;
 
 /**
- * `WorkspaceManager#findWorkspaceById` : `public_url` calculée à chaque lecture. Chaque espace est
- * servi par graal-api sur SON hôte (ADR 0028).
+ * `WorkspaceManager#findWorkspaceById`: `public_url` computed on each read. Each workspace is
+ * served by graal-api on ITS host (ADR 0028).
  */
 const workspaceBody = (workspace: MockWorkspace, _tenant: string) => ({
   ...workspace,
   public_url: `https://${workspace.id}.${WORKSPACES_DOMAIN}/`,
 });
 
-/** `EndpointManager#setPublicUrl` : l'adresse d'appel est la route relayée de graal-api, jamais le pod. */
+/** `EndpointManager#setPublicUrl`: the call address is the relayed route of graal-api, never the pod. */
 const endpointBody = ({ project_id: project, ...endpoint }: MockEndpoint, _tenant: string) => ({
   ...endpoint,
   public_url: `/api/v1/projects/${project}/endpoints/${endpoint.id}/proxy/infer`,
@@ -188,7 +188,7 @@ const endpointBody = ({ project_id: project, ...endpoint }: MockEndpoint, _tenan
 
 export function workloadsHandlers() {
   return [
-    // --- espaces de travail -----------------------------------------------------------
+    // --- workspaces -----------------------------------------------------------
     http.get(route('/workspaces'), ({ request }) => {
       const { number, size } = pageParams(request);
       const tenant = tenantOf(request);
@@ -207,29 +207,27 @@ export function workloadsHandlers() {
       const input = (await request.json()) as Record<string, unknown>;
       const type = text(input['type']);
       for (const field of ['name', 'type', 'instance_type', 'infrastructure_id'])
-        if (!text(input[field])) return badRequest('MISSING_PARAMETER', `${field} est obligatoire.`);
+        if (!text(input[field])) return badRequest('MISSING_PARAMETER', `${field} is required.`);
       if (!PROVEN_WORKSPACE_TYPES.some((proven) => proven === type))
-        return featureDisabled(
-          `Les espaces de travail ${type} ne sont pas encore livrés sur cette installation.`,
-        );
+        return featureDisabled(`${type} workspaces are not delivered on this installation yet.`);
       if (
         !adminDb
           .infrastructures(tenantOf(request))
           .some((infra) => infra.id === text(input['infrastructure_id']))
       )
-        return badRequest('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure inconnue.');
-      // 078272fc : un espace part par le relais, dans graal.run.namespace — refusé sur une
-      // infrastructure non fiable ou à namespace propre.
+        return badRequest('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure unknown.');
+      // 078272fc: a workspace leaves through the relay, in graal.run.namespace — refused on an
+      // untrusted infrastructure or one with its own namespace.
       const host = adminDb.infrastructure(tenantOf(request), text(input['infrastructure_id']));
       if (host && (host.trusted === false || host.target?.namespace))
         return badRequest(
           'INFRASTRUCTURE_WORKLOAD_UNSUPPORTED',
           `Infrastructure ${host.id} cannot host a workspace: ${host.trusted === false ? 'it is not trusted' : 'it has its own namespace'}`,
         );
-      // #55 : rattacher exige un projet DE ce locataire (sinon 400 `PROJECT_NOT_FOUND`).
+      // #55: attaching requires a project OF this tenant (otherwise 400 `PROJECT_NOT_FOUND`).
       const projectId = text(input['project_id']);
-      if (projectId && !db.project(projectId)) return badRequest('PROJECT_NOT_FOUND', 'Projet inconnu.');
-      // F8.12 : un espace créé démarre — il compte dans la somme des quotas de ressources.
+      if (projectId && !db.project(projectId)) return badRequest('PROJECT_NOT_FOUND', 'Unknown project.');
+      // F8.12: a created workspace starts — it counts in the sum of the resource quotas.
       const refusal = workspaceQuotaRefusal(text(input['instance_type']));
       if (refusal) return refusal;
       const workspace = workloadsDb.createWorkspace({
@@ -250,39 +248,39 @@ export function workloadsHandlers() {
 
     http.get(route('/workspaces/:workspaceId'), ({ params, request }) => {
       const workspace = workloadsDb.workspace(String(params['workspaceId']));
-      if (!workspace) return notFound('WORKSPACE_NOT_FOUND', 'Espace de travail inconnu.');
+      if (!workspace) return notFound('WORKSPACE_NOT_FOUND', 'Unknown workspace.');
       return HttpResponse.json(workspaceBody(workspace, tenantOf(request)), { headers: MEDIA('workspace') });
     }),
 
     http.patch(route('/workspaces/:workspaceId'), async ({ params, request }) => {
       const operations = (await request.json()) as Operations;
-      // `WorkspaceManager#updateWorkspace` : le type ne change pas (le backend oublie de le refuser).
+      // `WorkspaceManager#updateWorkspace`: the type does not change (the backend forgets to refuse it).
       if (operations.some((operation) => operation.path === '/type'))
-        return badRequest('WORKSPACE_INVALID', 'Le type d’un espace de travail ne change pas.');
+        return badRequest('WORKSPACE_INVALID', 'The type of a workspace does not change.');
       const project = operations.find(
         (operation) => operation.path === '/project_id' && operation.op !== 'remove',
       );
       if (project && !db.project(text(project.value)))
-        return badRequest('PROJECT_NOT_FOUND', 'Projet inconnu.');
+        return badRequest('PROJECT_NOT_FOUND', 'Unknown project.');
       const workspace = workloadsDb.patchWorkspace(String(params['workspaceId']), operations);
-      if (!workspace) return notFound('WORKSPACE_NOT_FOUND', 'Espace de travail inconnu.');
+      if (!workspace) return notFound('WORKSPACE_NOT_FOUND', 'Unknown workspace.');
       return HttpResponse.json(workspaceBody(workspace, tenantOf(request)), { headers: MEDIA('workspace') });
     }),
 
     http.delete(route('/workspaces/:workspaceId'), ({ params }) => {
       if (!workloadsDb.deleteWorkspace(String(params['workspaceId'])))
-        return notFound('WORKSPACE_NOT_FOUND', 'Espace de travail inconnu.');
+        return notFound('WORKSPACE_NOT_FOUND', 'Unknown workspace.');
       return accepted();
     }),
 
-    // #55 : démarrer, arrêter — 202 sans corps. Un membre ordinaire (`graal.mock.sans-admin`) n'a
-    // pas `/workspace/edit` sur les espaces des autres : 403, comme `WorkspaceManager.onWorkspace`.
+    // #55: start, stop — 202 without body. An ordinary member (`graal.mock.no-admin`) does not
+    // have `/workspace/edit` on others' workspaces: 403, like `WorkspaceManager.onWorkspace`.
     ...(['start', 'stop'] as const).map((action) =>
       http.post(route(`/workspaces/:workspaceId/${action}`), ({ params }) => {
         const workspaceId = String(params['workspaceId']);
         const workspace = workloadsDb.workspace(workspaceId);
-        if (!workspace) return notFound('WORKSPACE_NOT_FOUND', 'Espace de travail inconnu.');
-        if (sansAdmin() && workspace.owner !== CURRENT_USER.id) return forbiddenFor('/workspace/edit');
+        if (!workspace) return notFound('WORKSPACE_NOT_FOUND', 'Unknown workspace.');
+        if (withoutAdmin() && workspace.owner !== CURRENT_USER.id) return forbiddenFor('/workspace/edit');
         if (action === 'start' && !['running', 'starting', 'pending'].includes(workspace.status)) {
           const refusal = workspaceQuotaRefusal(workspace.instance_type, workspaceId);
           if (refusal) return refusal;
@@ -294,27 +292,25 @@ export function workloadsHandlers() {
 
     http.post(route('/workspaces/:workspaceId/files'), async ({ params, request }) => {
       const workspaceId = String(params['workspaceId']);
-      if (!workloadsDb.workspace(workspaceId))
-        return notFound('WORKSPACE_NOT_FOUND', 'Espace de travail inconnu.');
+      if (!workloadsDb.workspace(workspaceId)) return notFound('WORKSPACE_NOT_FOUND', 'Unknown workspace.');
       const files = await multipartFiles(request);
-      if (files.length === 0)
-        return badRequest('MISSING_PARAMETER', 'Aucun fichier dans le corps multipart.');
+      if (files.length === 0) return badRequest('MISSING_PARAMETER', 'No file in the multipart body.');
       workloadsDb.recordUpload(
         workspaceId,
         new URL(request.url).searchParams.get('path') ?? '/',
         files.map((file) => file.name),
       );
-      // `WorkspaceHandler#uploadFile` : 201 sans corps.
+      // `WorkspaceHandler#uploadFile`: 201 without body.
       return new HttpResponse(null, { status: 201 });
     }),
 
     http.get(route('/workspaces/:workspaceId/logs'), ({ params }) => {
       const workspace = workloadsDb.workspace(String(params['workspaceId']));
-      if (!workspace) return notFound('WORKSPACE_NOT_FOUND', 'Espace de travail inconnu.');
+      if (!workspace) return notFound('WORKSPACE_NOT_FOUND', 'Unknown workspace.');
       return HttpResponse.json(workloadsDb.workspaceLogs(workspace), { headers: MEDIA('log') });
     }),
 
-    // --- endpoints de serving (sous un projet) -----------------------------------------------
+    // --- serving endpoints (under a project) -----------------------------------------------
     http.get(route('/projects/:projectId/endpoints'), ({ params, request }) => {
       const { number, size } = pageParams(request);
       const tenant = tenantOf(request);
@@ -332,10 +328,10 @@ export function workloadsHandlers() {
     http.post(route('/projects/:projectId/endpoints'), async ({ params, request }) => {
       const input = (await request.json()) as Record<string, unknown>;
       for (const field of ['name', 'type', 'model_id', 'model_version', 'instance_type', 'infrastructure_id'])
-        if (!text(input[field])) return badRequest('MISSING_PARAMETER', `${field} est obligatoire.`);
+        if (!text(input[field])) return badRequest('MISSING_PARAMETER', `${field} is required.`);
       const replicas = input['replicas'] ?? 1;
       if (typeof replicas !== 'number' || !Number.isInteger(replicas) || replicas < 0 || replicas > 10)
-        return badRequest('WRONG_TYPE_PARAMETER', 'replicas : un entier de 0 à 10.');
+        return badRequest('WRONG_TYPE_PARAMETER', 'replicas: an integer from 0 to 10.');
       const endpoint = workloadsDb.createEndpoint(String(params['projectId']), {
         name: text(input['name']),
         type: text(input['type']),
@@ -356,7 +352,7 @@ export function workloadsHandlers() {
 
     http.get(route('/projects/:projectId/endpoints/:endpointId'), ({ params, request }) => {
       const endpoint = workloadsDb.endpoint(String(params['projectId']), String(params['endpointId']));
-      if (!endpoint) return notFound('ENDPOINT_NOT_FOUND', 'Endpoint inconnu.');
+      if (!endpoint) return notFound('ENDPOINT_NOT_FOUND', 'Endpoint unknown.');
       return HttpResponse.json(endpointBody(endpoint, tenantOf(request)), { headers: MEDIA('endpoint') });
     }),
 
@@ -366,28 +362,28 @@ export function workloadsHandlers() {
         String(params['endpointId']),
         (await request.json()) as Operations,
       );
-      if (!endpoint) return notFound('ENDPOINT_NOT_FOUND', 'Endpoint inconnu.');
+      if (!endpoint) return notFound('ENDPOINT_NOT_FOUND', 'Endpoint unknown.');
       return HttpResponse.json(endpointBody(endpoint, tenantOf(request)), { headers: MEDIA('endpoint') });
     }),
 
     http.delete(route('/projects/:projectId/endpoints/:endpointId'), ({ params }) => {
       if (!workloadsDb.deleteEndpoint(String(params['projectId']), String(params['endpointId'])))
-        return notFound('ENDPOINT_NOT_FOUND', 'Endpoint inconnu.');
+        return notFound('ENDPOINT_NOT_FOUND', 'Endpoint unknown.');
       return accepted();
     }),
 
     http.get(route('/projects/:projectId/endpoints/:endpointId/logs'), ({ params }) => {
       const endpoint = workloadsDb.endpoint(String(params['projectId']), String(params['endpointId']));
-      if (!endpoint) return notFound('ENDPOINT_NOT_FOUND', 'Endpoint inconnu.');
+      if (!endpoint) return notFound('ENDPOINT_NOT_FOUND', 'Endpoint unknown.');
       return HttpResponse.json(workloadsDb.endpointLogs(endpoint), { headers: MEDIA('log') });
     }),
 
-    /** `callProxyInfer` : le backend relaie la réponse du serveur de modèle (un objet JSON, ADR 0063). */
+    /** `callProxyInfer`: the backend relays the model server's response (a JSON object, ADR 0063). */
     http.post(
       route('/projects/:projectId/endpoints/:endpointId/proxy/infer'),
       async ({ params, request }) => {
         const endpoint = workloadsDb.endpoint(String(params['projectId']), String(params['endpointId']));
-        if (!endpoint) return notFound('ENDPOINT_NOT_FOUND', 'Endpoint inconnu.');
+        if (!endpoint) return notFound('ENDPOINT_NOT_FOUND', 'Endpoint unknown.');
         const result = workloadsDb.infer(await request.json().catch(() => undefined));
         if (!result)
           return badRequest('ENDPOINT_INFERENCE_INVALID', 'The model refused the request: no rows.');
@@ -396,9 +392,10 @@ export function workloadsHandlers() {
     ),
 
     // --- streams --------------------------------------------------------------------------------
-    // Une PAGE, comme `StreamHandler#findStreams` (`Mono<Page<Stream>>`, 20 par défaut) et comme le contrat depuis le
-    // 2026-10-30 (`StreamPage`, `page`/`size`). Avant, le contrat déclarait un tableau nu et le mock le suivait : la
-    // console marchait sur MSW et tombait en prod.
+    // A PAGE, like `StreamHandler#findStreams` (`Mono<Page<Stream>>`, 20 by default) and like the contract since
+    // 2026-10-30 (`StreamPage`, `page`/`size`). Before, the contract declared a bare array and the mock
+    // followed it: the
+    // console worked on MSW and crashed in prod.
     http.get(route('/streams'), ({ request }) => {
       const url = new URL(request.url);
       const number = Number(url.searchParams.get('page') ?? 0);
@@ -409,7 +406,7 @@ export function workloadsHandlers() {
 
     http.post(route('/streams'), async ({ request }) => {
       const input = (await request.json()) as Record<string, unknown>;
-      if (!text(input['name'])) return badRequest('MISSING_PARAMETER', 'name est obligatoire.');
+      if (!text(input['name'])) return badRequest('MISSING_PARAMETER', 'name is required.');
       const type = text(input['type']);
       const name = text(input['name']);
       const description = text(input['description']);
@@ -427,7 +424,7 @@ export function workloadsHandlers() {
         });
         return HttpResponse.json(stream, { status: 201, headers: MEDIA('stream') });
       }
-      // Comme `StreamManager` : un flux sans type, ou géré sans moteur connu, est refusé.
+      // Like `StreamManager`: a stream without type, or managed without a known engine, is refused.
       const options = (input['options'] ?? {}) as Record<string, unknown>;
       const engine = options['type'];
       if (type !== 'managed' || (engine !== 'kafka' && engine !== 'pulsar'))
@@ -448,13 +445,13 @@ export function workloadsHandlers() {
           .infrastructures(tenantOf(request))
           .some((infra) => infra.id === text(input['infrastructure_id']))
       )
-        return badRequest('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure inconnue.');
+        return badRequest('INFRASTRUCTURE_NOT_FOUND', 'Infrastructure unknown.');
       const conf = (options['conf'] ?? {}) as Record<string, string>;
       if (engine === 'pulsar' && Object.keys(conf).length > 0)
         return streamInvalid('conf is not supported for a managed pulsar stream');
       const reserved = Object.keys(conf).find((key) => RESERVED_KAFKA_KEYS.includes(key));
       if (reserved) return streamInvalid(`conf: ${reserved} is set by the platform`);
-      // Comme le backend : la validation du moteur passe d'abord, l'identité manque à l'écriture.
+      // Like the backend: engine validation goes first, the identity is missing at write time.
       if (!identityId) return missingIdentity();
       const stream = workloadsDb.createStream({
         name,
@@ -476,7 +473,7 @@ export function workloadsHandlers() {
 
     http.get(route('/streams/:streamId'), ({ params }) => {
       const stream = workloadsDb.stream(String(params['streamId']));
-      if (!stream) return notFound('STREAM_NOT_FOUND', 'Stream inconnu.');
+      if (!stream) return notFound('STREAM_NOT_FOUND', 'Stream unknown.');
       return HttpResponse.json(stream, { headers: MEDIA('stream') });
     }),
 
@@ -485,14 +482,14 @@ export function workloadsHandlers() {
         String(params['streamId']),
         (await request.json()) as Operations,
       );
-      if (!stream) return notFound('STREAM_NOT_FOUND', 'Stream inconnu.');
+      if (!stream) return notFound('STREAM_NOT_FOUND', 'Stream unknown.');
       return HttpResponse.json(stream, { headers: MEDIA('stream') });
     }),
 
-    // Explorateur d'un flux (lecture seule) : sans sujet, les sujets ; avec un sujet, partitions et derniers messages.
+    // Explorer of a stream (read-only): without a topic, the topics; with a topic, partitions and latest messages.
     http.post(route('/streams/:streamId/inspect'), async ({ params, request }) => {
       const stream = workloadsDb.stream(String(params['streamId']));
-      if (!stream) return notFound('STREAM_NOT_FOUND', 'Stream inconnu.');
+      if (!stream) return notFound('STREAM_NOT_FOUND', 'Stream unknown.');
       const text = await request.text();
       const body = (text ? JSON.parse(text) : {}) as { topic?: string; limit?: number };
       if (body.limit !== undefined && (!Number.isInteger(body.limit) || body.limit < 1 || body.limit > 100))
@@ -511,7 +508,7 @@ export function workloadsHandlers() {
 
     http.delete(route('/streams/:streamId'), ({ params }) => {
       if (!workloadsDb.deleteStream(String(params['streamId'])))
-        return notFound('STREAM_NOT_FOUND', 'Stream inconnu.');
+        return notFound('STREAM_NOT_FOUND', 'Stream unknown.');
       return accepted();
     }),
   ];

@@ -6,14 +6,15 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 
- Un CONTENEUR YARN d'une application soumise au pont (ADR 0054, phase 2) = un pod du run de l'application.
- Créé par graal-api à la demande de l'ordonnanceur émulé (POST /yarn/v1/applications/{id}/containers), un Job
- d'un pod par conteneur, possédé par le Job principal du run (ownerReference posée en Java) : il disparaît avec
- lui. Le pod démarre le NodeManager émulé (NodeManagerShim) qui s'enregistre auprès du pont, reçoit son
- conteneur de l'ApplicationMaster et reste en vie jusqu'à la fin de l'application (shuffle).
- Le label yarn_slot écarte ce Job du suivi des runs (RunEventWatcher ne suit que le Job principal) ; job_id et
- run_id le font supprimer avec le run (tuer le run, supprimer le job).
- Le pod porte graal.systems/run-id : la NetworkPolicy du run le couvre (intra-run, S3, pont).
+ A YARN CONTAINER of an application submitted to the bridge (ADR 0054, phase 2) = a pod of the application's
+ run. Created by graal-api at the request of the emulated scheduler (POST
+ /yarn/v1/applications/{id}/containers), a Job of one pod per container, owned by the main Job of the run
+ (ownerReference set in Java): it disappears with it. The pod starts the emulated NodeManager
+ (NodeManagerShim), which registers with the bridge, receives its container from the ApplicationMaster and
+ stays alive until the end of the application (shuffle). The yarn_slot label keeps this Job out of run
+ tracking (RunEventWatcher only follows the main Job); job_id and run_id get it deleted with the run (kill
+ the run, delete the job). The pod carries graal.systems/run-id: the run's NetworkPolicy covers it
+ (intra-run, S3, bridge).
 -->
 <#import "securitycontext.ftl" as securitycontext>
 <#import "_otel-env.ftl" as otelenv>

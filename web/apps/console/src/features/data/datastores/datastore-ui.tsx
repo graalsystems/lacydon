@@ -16,7 +16,7 @@ const TONE = {
   unknown: 'secondary',
 } as const;
 
-/** Badge d'état d'un magasin (`running`, `starting`, `degraded`, `stopped`, `failed`, `unknown`). */
+/** State badge of a store (`running`, `starting`, `degraded`, `stopped`, `failed`, `unknown`). */
 export function DataStoreStatusBadge({ status }: { status: string | undefined }) {
   const { t } = useTranslation();
   const known = datastoreStatus(status);
@@ -27,7 +27,7 @@ export function DataStoreStatusBadge({ status }: { status: string | undefined })
   );
 }
 
-/** Une icône par famille (aucun logo de marque : `tech-icon.tsx` est un fichier à propriétaire unique). */
+/** One icon per family (no brand logo: `tech-icon.tsx` is a single-owner file). */
 const FAMILY_ICONS: Record<DataStoreFamily, LucideIcon> = {
   graph: NetworkIcon,
   vector: SparklesIcon,
@@ -39,7 +39,7 @@ export function EngineIcon({ engine, className }: { engine: string | undefined; 
   return <Icon className={cn('size-3.5 shrink-0', className)} aria-hidden />;
 }
 
-/** « Neo4j » + famille, tels quels : les noms de moteur ne se traduisent pas. */
+/** "Neo4j" + family, as is: engine names are not translated. */
 export function EngineLabel({ engine }: { engine: string | undefined }) {
   const { t } = useTranslation();
   return (
@@ -51,9 +51,9 @@ export function EngineLabel({ engine }: { engine: string | undefined }) {
 }
 
 /**
- * Le coût d'un magasin AVANT création (ADR 0120, « Conséquences ») : chaque réplique compte un type
- * d'instance dans les quotas des runs (`runs.cpu.max`, `runs.memory.max`) — comme les entrepôts gérés,
- * on montre le gabarit (vCPU, mémoire), multiplié par le nombre de réplicas, et le volume total.
+ * The cost of a store BEFORE creation (ADR 0120, "Consequences"): each replica counts one instance
+ * type in the run quotas (`runs.cpu.max`, `runs.memory.max`) — like managed warehouses,
+ * we show the sizing (vCPU, memory), multiplied by the number of replicas, and the total volume.
  */
 export function FootprintPanel({
   footprint,

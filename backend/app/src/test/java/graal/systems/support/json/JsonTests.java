@@ -91,8 +91,8 @@ public class JsonTests {
 
         @Bean
         public ObjectMapper objectMapper() {
-            // S1 : le JavaTimeModule enregistre ici n'a plus d'objet — le support de java.time est
-            // integre a jackson-databind 3 (tools.jackson.databind.ext.javatime).
+            // S1: the JavaTimeModule registered here no longer serves any purpose — java.time support is
+            // built into jackson-databind 3 (tools.jackson.databind.ext.javatime).
             JsonMapper.Builder builder = JsonMapper.builder();
             CoreJacksonConfigurer.configure(builder);
             return builder.build();

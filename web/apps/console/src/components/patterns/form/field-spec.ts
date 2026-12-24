@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Description déclarative d'un champ. `ResourceForm` sait rendre ces types-là et seulement
- * ceux-là : un écran de portage décrit ses champs, il n'écrit pas de `<input>`.
+ * Declarative description of a field. `ResourceForm` can render these types and only
+ * these: a porting screen describes its fields, it does not write `<input>`.
  *
- * `label` et `description` arrivent **déjà traduits** (le registre des types de job reçoit `t`
- * en paramètre) : aucun texte en dur ne peut donc entrer par ici.
+ * `label` and `description` arrive **already translated** (the job type registry receives `t`
+ * as a parameter): no hard-coded text can therefore get in this way.
  */
 export type FieldOption = { value: string; label: string };
 
@@ -16,44 +16,44 @@ export type FieldKind =
   | 'switch'
   /** `Record<string, string>` — labels, variables d'environnement, `--conf` Spark. */
   | 'keyvalue'
-  /** `string[]` — paramètres positionnels, fichiers additionnels. */
+  /** `string[]` — positional parameters, additional files. */
   | 'list'
-  /** `string[]` — un script, une ligne par entrée (`BashOptions.lines` du contrat). */
+  /** `string[]` — a script, one line per entry (contract `BashOptions.lines`). */
   | 'script'
-  /** Expression cron validée (`validateCron`). */
+  /** Validated cron expression (`validateCron`). */
   | 'cron'
   /**
-   * Valeur secrète saisie une fois (valeur d'un secret, mot de passe initial, `client_secret`) :
-   * champ masqué, sans saisie automatique ni correcteur. Le formulaire ne la reçoit jamais du
-   * serveur — un secret se saisit, il ne se relit pas.
+   * Secret value entered once (value of a secret, initial password, `client_secret`):
+   * masked field, without autofill or spell checker. The form never receives it from the
+   * server — a secret is entered, it is not read back.
    */
   | 'secret'
   /**
-   * Texte long en chasse fixe, saisi OU importé d'un fichier lu dans le navigateur (kubeconfig,
-   * certificat, clé publique). Le fichier ne quitte le poste que dans la requête du formulaire ;
-   * rien n'est journalisé. `accept` restreint le sélecteur (`.yaml,.kubeconfig`), au-delà de
-   * `TEXTFILE_MAX_BYTES` l'import est refusé (erreur de champ `fileTooLarge`).
+   * Long monospaced text, typed OR imported from a file read in the browser (kubeconfig,
+   * certificate, public key). The file only leaves the workstation in the form's request;
+   * nothing is logged. `accept` restricts the picker (`.yaml,.kubeconfig`), beyond
+   * `TEXTFILE_MAX_BYTES` the import is refused (field error `fileTooLarge`).
    */
   | 'textfile'
   /**
-   * `Record<string, string>[]` — une liste de LIGNES à colonnes fixes (`columns`), chacune un choix
-   * (`select`) ou une saisie (`text`) : les connexions liées d'un job (connexion, rôle, préfixe, ADR 0109).
-   * `max` borne le nombre de lignes. Une ligne entièrement vide reste affichée tant qu'on la saisit ;
-   * c'est `toPayload` qui décide de l'émettre ou non.
+   * `Record<string, string>[]` — a list of ROWS with fixed columns (`columns`), each a choice
+   * (`select`) or an input (`text`): the linked connections of a job (connection, role, prefix, ADR 0109).
+   * `max` bounds the number of rows. An entirely empty row stays displayed while it is being typed;
+   * `toPayload` decides whether to emit it or not.
    */
   | 'rows';
 
-/** Une colonne d'un champ `rows`. */
+/** A column of a `rows` field. */
 export type FieldColumn = {
   name: string;
-  /** Libellé déjà traduit (en-tête accessible de la colonne, `aria-label` de chaque contrôle). */
+  /** Already translated label (accessible column header, `aria-label` of each control). */
   label: string;
   kind: 'select' | 'text';
   options?: FieldOption[];
   placeholder?: string;
-  /** Saisie en chasse fixe (identifiant, préfixe de variables). */
+  /** Monospaced input (identifier, variable prefix). */
   mono?: boolean;
-  /** Valeur de la cellule d'une ligne ajoutée (défaut : vide). */
+  /** Value of the cell of an added row (default: empty). */
   initial?: string;
 };
 
@@ -68,17 +68,17 @@ export type FieldSpec = {
   rows?: number;
   min?: number;
   max?: number;
-  /** Champ masqué tant que la condition est fausse (remplace les `*ngIf` du legacy). */
+  /** Field hidden while the condition is false (replaces the legacy `*ngIf`). */
   visibleWhen?: (values: Record<string, unknown>) => boolean;
-  /** Occupe les deux colonnes de la grille. */
+  /** Spans both columns of the grid. */
   wide?: boolean;
-  /** `textfile` : extensions ou types MIME proposés par le sélecteur de fichier. */
+  /** `textfile`: extensions or MIME types offered by the file picker. */
   accept?: string;
-  /** `rows` : les colonnes de chaque ligne. */
+  /** `rows`: the columns of each row. */
   columns?: FieldColumn[];
 };
 
-/** Taille maximale d'un fichier importé dans un champ `textfile` (1 Mio). */
+/** Maximum size of a file imported into a `textfile` field (1 MiB). */
 export const TEXTFILE_MAX_BYTES = 1024 * 1024;
 
 export const visibleFields = (fields: FieldSpec[], values: Record<string, unknown>): FieldSpec[] =>

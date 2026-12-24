@@ -26,13 +26,13 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code s_system.run_log} et {@code s_system.run_report} (lots L3 et L4, ADR 0083 §4) contre un VRAI PostgreSQL :
- * le changelog Liquibase du schéma, joué tel qu'en production, puis l'adaptateur R2DBC (upsert, lecture,
- * purge à 30 jours, suppression par job, run et locataire, cloisonnement des locataires).
+ * {@code s_system.run_log} and {@code s_system.run_report} (lots L3 and L4, ADR 0083 §4) against a REAL PostgreSQL:
+ * the schema's Liquibase changelog, run as in production, then the R2DBC adapter (upsert, read,
+ * 30-day purge, deletion by job, run and tenant, tenant isolation).
  *
- * <p>Base : un conteneur {@code postgres:16-alpine} (Testcontainers), ou la base JETABLE désignée par
- * {@code GRAAL_TEST_POSTGRES_URL} / {@code _USER} / {@code _PASSWORD}. Nommé {@code *Test} et non
- * {@code *IntegrationTests} à dessein : failsafe est coupé par défaut.
+ * <p>Database: a {@code postgres:16-alpine} container (Testcontainers), or the DISPOSABLE database designated by
+ * {@code GRAAL_TEST_POSTGRES_URL} / {@code _USER} / {@code _PASSWORD}. Named {@code *Test} and not
+ * {@code *IntegrationTests} on purpose: failsafe is disabled by default.
  */
 class R2dbcRunRetentionRepositoryAdapterImplTest {
 
@@ -64,8 +64,8 @@ class R2dbcRunRetentionRepositoryAdapterImplTest {
             password = "graal";
         }
         dataSource = new DriverManagerDataSource(jdbcUrl, user, password);
-        // Sous un build parallele (-T1C), le conteneur peut etre declare pret avant que son port mappe
-        // accepte les connexions (refus constate le 2026-10-01, vert seul) : on reessaie, borne a 30 s.
+        // Under a parallel build (-T1C), the container may be declared ready before its mapped port
+        // accepts connections (refusal observed on 2026-10-01, green alone): we retry, bounded to 30 s.
         Connection first = null;
         for (int attempt = 1; first == null; attempt++) {
             try {
@@ -95,14 +95,14 @@ class R2dbcRunRetentionRepositoryAdapterImplTest {
     }
 
     @AfterAll
-    static void fin() {
+    static void end() {
         if (postgres != null) {
             postgres.stop();
         }
     }
 
     @BeforeEach
-    void vider() {
+    void clear() {
         databaseClient.sql("delete from s_system.run_log").then().block();
         databaseClient.sql("delete from s_system.run_report").then().block();
         databaseClient.sql("delete from s_system.run_metric").then().block();
@@ -123,55 +123,55 @@ class R2dbcRunRetentionRepositoryAdapterImplTest {
         return databaseClient.sql("select count(*) as n from s_system." + table).map((row, meta) -> row.get("n", Long.class)).one().block();
     }
 
-    /** Journal et rapport d'un run, rangés chez {@code tenant}. */
+    /** A run's log and report, stored under {@code tenant}. */
     private static void keep(Tenant tenant, String jobId, String runId, Instant at) {
-        adapter.saveLog(tenant, jobId, runId, "ligne de " + runId, false, at).block();
+        adapter.saveLog(tenant, jobId, runId, "line of " + runId, false, at).block();
         adapter.saveReport(tenant, jobId, runId, "{\"steps\":[]}", at).block();
     }
 
     @Test
-    @DisplayName("save puis find : le journal et le rapport reviennent tels que rangés ; un run inconnu ne rend rien")
+    @DisplayName("save then find: the log and the report come back as stored; an unknown run returns nothing")
     void saveAndFind() {
-        adapter.saveLog(A, "job-1", "run-1", "ligne 1\nligne 2", true, T0).block();
+        adapter.saveLog(A, "job-1", "run-1", "line 1\nline 2", true, T0).block();
         adapter.saveReport(A, "job-1", "run-1", "{\"steps\":[{\"id\":\"s\"}]}", T0).block();
 
-        assertThat(adapter.findLog(A, "run-1").block()).isEqualTo("ligne 1\nligne 2");
+        assertThat(adapter.findLog(A, "run-1").block()).isEqualTo("line 1\nline 2");
         assertThat(adapter.findReport(A, "run-1").block()).contains("\"id\":\"s\"");
-        assertThat(adapter.findLog(A, "inconnu").block()).isNull();
-        assertThat(adapter.findReport(A, "inconnu").block()).isNull();
+        assertThat(adapter.findLog(A, "unknown").block()).isNull();
+        assertThat(adapter.findReport(A, "unknown").block()).isNull();
         assertThat(databaseClient.sql("select truncated from s_system.run_log where run_id = 'run-1'")
                 .map((row, meta) -> row.get("truncated", Boolean.class)).one().block()).isTrue();
     }
 
     @Test
-    @DisplayName("ranger deux fois le même run REMPLACE la ligne (un seul par locataire et run)")
+    @DisplayName("storing the same run twice REPLACES the row (only one per tenant and run)")
     void upsertReplaces() {
-        adapter.saveLog(A, "job-1", "run-1", "ancien", false, T0).block();
-        adapter.saveLog(A, "job-1", "run-1", "nouveau", false, T0.plusSeconds(5)).block();
+        adapter.saveLog(A, "job-1", "run-1", "old", false, T0).block();
+        adapter.saveLog(A, "job-1", "run-1", "new", false, T0.plusSeconds(5)).block();
         adapter.saveReport(A, "job-1", "run-1", "{\"v\":1}", T0).block();
         adapter.saveReport(A, "job-1", "run-1", "{\"v\":2}", T0).block();
 
         assertThat(count("run_log")).isEqualTo(1);
         assertThat(count("run_report")).isEqualTo(1);
-        assertThat(adapter.findLog(A, "run-1").block()).isEqualTo("nouveau");
+        assertThat(adapter.findLog(A, "run-1").block()).isEqualTo("new");
         assertThat(adapter.findReport(A, "run-1").block()).contains("\"v\":2");
     }
 
     @Test
-    @DisplayName("deux locataires avec le même identifiant de run ne se voient pas")
+    @DisplayName("two tenants with the same run id do not see each other")
     void tenantsAreIsolated() {
-        adapter.saveLog(A, "job-1", "run-1", "chez A", false, T0).block();
-        adapter.saveLog(B, "job-1", "run-1", "chez B", false, T0).block();
+        adapter.saveLog(A, "job-1", "run-1", "at A", false, T0).block();
+        adapter.saveLog(B, "job-1", "run-1", "at B", false, T0).block();
 
-        assertThat(adapter.findLog(A, "run-1").block()).isEqualTo("chez A");
-        assertThat(adapter.findLog(B, "run-1").block()).isEqualTo("chez B");
+        assertThat(adapter.findLog(A, "run-1").block()).isEqualTo("at A");
+        assertThat(adapter.findLog(B, "run-1").block()).isEqualTo("at B");
     }
 
     @Test
-    @DisplayName("purgeBefore supprime ce qui est plus ancien que la date, pour tous les locataires, journal et rapport")
+    @DisplayName("purgeBefore deletes what is older than the date, for all tenants, log and report")
     void purgeBeforeRemovesOldRowsOfEveryTenant() {
-        keep(A, "job-1", "vieux-a", T0.minusSeconds(40L * 86400));
-        keep(B, "job-1", "vieux-b", T0.minusSeconds(31L * 86400));
+        keep(A, "job-1", "old-a", T0.minusSeconds(40L * 86400));
+        keep(B, "job-1", "old-b", T0.minusSeconds(31L * 86400));
         keep(A, "job-1", "recent", T0.minusSeconds(86400));
 
         Long deleted = adapter.purgeBefore(T0.minusSeconds(30L * 86400)).block();
@@ -179,12 +179,12 @@ class R2dbcRunRetentionRepositoryAdapterImplTest {
         assertThat(deleted).isEqualTo(4L);
         assertThat(adapter.findLog(A, "recent").block()).isNotNull();
         assertThat(adapter.findReport(A, "recent").block()).isNotNull();
-        assertThat(adapter.findLog(A, "vieux-a").block()).isNull();
-        assertThat(adapter.findReport(B, "vieux-b").block()).isNull();
+        assertThat(adapter.findLog(A, "old-a").block()).isNull();
+        assertThat(adapter.findReport(B, "old-b").block()).isNull();
     }
 
     @Test
-    @DisplayName("deleteForJobs : tous les runs des jobs donnés, chez ce locataire seulement")
+    @DisplayName("deleteForJobs: all runs of the given jobs, for this tenant only")
     void deleteForJobs() {
         keep(A, "job-1", "r1", T0);
         keep(A, "job-1", "r2", T0);
@@ -197,13 +197,13 @@ class R2dbcRunRetentionRepositoryAdapterImplTest {
 
         assertThat(adapter.findLog(A, "r1").block()).isNull();
         assertThat(adapter.findReport(A, "r3").block()).isNull();
-        assertThat(adapter.findLog(A, "r4").block()).as("job-3 n'est pas concerné").isNotNull();
-        assertThat(adapter.findLog(B, "r1").block()).as("un autre locataire n'est pas concerné").isNotNull();
+        assertThat(adapter.findLog(A, "r4").block()).as("job-3 is not concerned").isNotNull();
+        assertThat(adapter.findLog(B, "r1").block()).as("another tenant is not concerned").isNotNull();
         assertThat(adapter.findReport(B, "r1").block()).isNotNull();
     }
 
     @Test
-    @DisplayName("deleteForRun : un seul run, journal et rapport")
+    @DisplayName("deleteForRun: a single run, log and report")
     void deleteForRun() {
         keep(A, "job-1", "r1", T0);
         keep(A, "job-1", "r2", T0);
@@ -218,7 +218,7 @@ class R2dbcRunRetentionRepositoryAdapterImplTest {
     }
 
     @Test
-    @DisplayName("deleteForTenant : tout le locataire, rien chez les autres")
+    @DisplayName("deleteForTenant: the whole tenant, nothing for the others")
     void deleteForTenant() {
         keep(A, "job-1", "r1", T0);
         keep(A, "job-2", "r2", T0);
@@ -236,7 +236,7 @@ class R2dbcRunRetentionRepositoryAdapterImplTest {
     }
 
     @Test
-    @DisplayName("ADR 0111 run_metric : upsert (le dernier gagne), lecture d'un run, dimensions, cloisonnement des locataires")
+    @DisplayName("ADR 0111 run_metric: upsert (last one wins), read of a run, dimensions, tenant isolation")
     void measures() {
         adapter.saveMeasures(A, "job-1", "r1", List.of(
                 measure("dbt.nodes", 3, "count", Map.of("status", "success", "command", "run")),
@@ -253,17 +253,17 @@ class R2dbcRunRetentionRepositoryAdapterImplTest {
                 .containsExactlyInAnyOrder("success", "error");
         assertThat(adapter.findMeasures(B, "r1").collectList().block()).singleElement()
                 .satisfies(m -> assertThat(m.getValue()).isEqualTo(5.0));
-        assertThat(adapter.findMeasures(A, "autre-run").collectList().block()).isEmpty();
+        assertThat(adapter.findMeasures(A, "other-run").collectList().block()).isEmpty();
     }
 
     @Test
-    @DisplayName("ADR 0111 série d'un job : un point par run, additive pour count, moyenne pour ratio, fenêtre from/to, noms connus")
+    @DisplayName("ADR 0111 series of a job: one point per run, additive for count, average for ratio, from/to window, known names")
     void series() {
         adapter.saveMeasures(A, "job-1", "r1", List.of(
                 measure("dbt.nodes", 3, "count", Map.of("status", "success")),
                 measure("dbt.nodes", 1, "count", Map.of("status", "error")),
-                measure("qualite", 0.5, "ratio", Map.of("a", "x")),
-                measure("qualite", 0.9, "ratio", Map.of("a", "y"))), T0).block();
+                measure("quality", 0.5, "ratio", Map.of("a", "x")),
+                measure("quality", 0.9, "ratio", Map.of("a", "y"))), T0).block();
         adapter.saveMeasures(A, "job-1", "r2", List.of(measure("dbt.nodes", 10, "count", Map.of())), T0.plusSeconds(86_400)).block();
         adapter.saveMeasures(A, "job-2", "r3", List.of(measure("dbt.nodes", 99, "count", Map.of())), T0).block();
         adapter.saveMeasures(B, "job-1", "r9", List.of(measure("dbt.nodes", 77, "count", Map.of())), T0).block();
@@ -273,7 +273,7 @@ class R2dbcRunRetentionRepositoryAdapterImplTest {
         assertThat(nodes.getPoints()).extracting(RunMeasure.Point::getRunId).containsExactly("r1", "r2");
         assertThat(nodes.getPoints()).extracting(RunMeasure.Point::getValue).containsExactly(4.0, 10.0);
 
-        assertThat(adapter.findMeasureSeries(A, "job-1", "qualite", null, null, 500).block().getPoints())
+        assertThat(adapter.findMeasureSeries(A, "job-1", "quality", null, null, 500).block().getPoints())
                 .singleElement().satisfies(p -> assertThat(p.getValue()).isEqualTo(0.7));
         assertThat(adapter.findMeasureSeries(A, "job-1", "dbt.nodes", T0.plusSeconds(3_600), null, 500).block().getPoints())
                 .extracting(RunMeasure.Point::getRunId).containsExactly("r2");
@@ -281,14 +281,14 @@ class R2dbcRunRetentionRepositoryAdapterImplTest {
                 .extracting(RunMeasure.Point::getRunId).containsExactly("r2");
 
         RunMeasure.Names names = adapter.findMeasureNames(A, "job-1").block();
-        assertThat(names.getNames()).extracting(RunMeasure.Name::getName).containsExactly("dbt.nodes", "qualite");
+        assertThat(names.getNames()).extracting(RunMeasure.Name::getName).containsExactly("dbt.nodes", "quality");
         assertThat(names.getNames().getFirst().getRuns()).isEqualTo(2L);
     }
 
     @Test
-    @DisplayName("ADR 0111 : la purge à 400 jours, puis la suppression par run, job et locataire emportent les mesures")
+    @DisplayName("ADR 0111: the purge at 400 days, then deletion by run, job and tenant takes the measurements with it")
     void measuresRetention() {
-        adapter.saveMeasures(A, "job-1", "vieux", List.of(measure("m", 1, "count", Map.of())), T0.minusSeconds(86_400L * 500)).block();
+        adapter.saveMeasures(A, "job-1", "old", List.of(measure("m", 1, "count", Map.of())), T0.minusSeconds(86_400L * 500)).block();
         adapter.saveMeasures(A, "job-1", "r1", List.of(measure("m", 1, "count", Map.of())), T0).block();
         adapter.saveMeasures(A, "job-2", "r2", List.of(measure("m", 1, "count", Map.of())), T0).block();
         adapter.saveMeasures(B, "job-1", "r1", List.of(measure("m", 1, "count", Map.of())), T0).block();

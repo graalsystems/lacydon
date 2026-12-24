@@ -16,17 +16,17 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Le stockage du journal d'audit des actions : {@code s_iam.audit_action}. <strong>En ajout
- * seul</strong> — pas de mise a jour, pas de suppression, et c'est voulu : un journal qu'on peut
- * reecrire ne prouve rien.
+ * The storage of the audit log of actions: {@code s_iam.audit_action}. <strong>Append-only
+ * </strong> — no update, no deletion, and this is deliberate: a log that can be
+ * rewritten proves nothing.
  */
 public interface AuditActionRepositoryAdapter {
 
     Mono<Void> insert(AuditAction action);
 
     /**
-     * Les lignes du locataire qui passent les filtres, de la plus recente a la plus ancienne,
-     * strictement apres {@code query.after()} s'il est pose, au plus {@code limit}.
+     * The tenant's rows that pass the filters, from newest to oldest,
+     * strictly after {@code query.after()} if it is set, at most {@code limit}.
      */
     Flux<AuditActionRecord> find(String tenantId, AuditActionQuery query, int limit);
 }

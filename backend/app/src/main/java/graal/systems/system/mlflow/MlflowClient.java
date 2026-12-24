@@ -30,19 +30,19 @@ import java.util.Map;
 import java.util.StringJoiner;
 
 /**
- * Le client du serveur MLflow OSS INTERNE (décision D3), pour les adaptateurs de graal-api qui
- * l'emploient comme magasin : registre de modèles et expériences (ADR 0042). Il ne relaie aucun
- * jeton : MLflow n'a pas d'authentification propre, seul graal-api le joint (le proxy
- * {@code /mlflow/**} pour le client {@code mlflow}, ce client pour l'API {@code /api/v1}).
+ * The client of the INTERNAL OSS MLflow server (decision D3), for the graal-api adapters that
+ * use it as a store: model registry and experiments (ADR 0042). It relays no
+ * token: MLflow has no authentication of its own, only graal-api reaches it (the
+ * {@code /mlflow/**} proxy for the {@code mlflow} client, this client for the {@code /api/v1} API).
  *
  * <ul>
- *   <li>aucun serveur configuré ({@code graal.mlflow.url} vide) : {@link FeatureDisabledException}
- *       « mlflow » (501, règle 2) ;</li>
- *   <li>serveur injoignable, ou réponse 5xx / illisible : {@link ServiceUnavailableException} (503) ;</li>
- *   <li>404 ou {@code RESOURCE_DOES_NOT_EXIST} : {@link MlflowError} avec {@code notFound()} vrai —
- *       l'adaptateur en fait un {@code Mono.empty()} ;</li>
- *   <li>autre 4xx : {@link MlflowError} portant le code et le message de MLflow (paramètre invalide,
- *       ressource déjà existante).</li>
+ *   <li>no server configured ({@code graal.mlflow.url} empty): {@link FeatureDisabledException}
+ *       "mlflow" (501, rule 2);</li>
+ *   <li>server unreachable, or 5xx / unreadable response: {@link ServiceUnavailableException} (503);</li>
+ *   <li>404 or {@code RESOURCE_DOES_NOT_EXIST}: {@link MlflowError} with {@code notFound()} true —
+ *       the adapter turns it into a {@code Mono.empty()};</li>
+ *   <li>other 4xx: {@link MlflowError} carrying MLflow's code and message (invalid parameter,
+ *       resource already exists).</li>
  * </ul>
  */
 @Slf4j
@@ -55,7 +55,7 @@ public class MlflowClient {
     private final WebClient client;
     private final JsonMapper json = JsonMapper.builder().build();
 
-    /** Une erreur rendue par MLflow (4xx). */
+    /** An error returned by MLflow (4xx). */
     public static final class MlflowError extends RuntimeException {
         private final int status;
         private final String code;
@@ -120,12 +120,12 @@ public class MlflowClient {
         return call(HttpMethod.DELETE, TRACKING + operation, Map.of(), body);
     }
 
-    /** La liste d'un dossier d'artefacts servis : {@code {"files":[{"path","is_dir","file_size"}]}}. */
+    /** The listing of a served artifact folder: {@code {"files":[{"path","is_dir","file_size"}]}}. */
     public Mono<JsonNode> listArtifacts(String path) {
         return call(HttpMethod.GET, ARTIFACTS, Map.of("path", path), null);
     }
 
-    /** Le contenu d'un artefact servi, en flux. */
+    /** The content of a served artifact, as a stream. */
     public Flux<DataBuffer> downloadArtifact(String path) {
         if (!configured()) {
             return Flux.error(new FeatureDisabledException("mlflow"));
@@ -170,7 +170,7 @@ public class MlflowClient {
                             if (response.statusCode().is4xxClientError()) {
                                 return Mono.error(error(status, bytes));
                             }
-                            log.warn("Serveur MLflow : {} {} a répondu {}", method, path, status);
+                            log.warn("MLflow server: {} {} answered {}", method, path, status);
                             return Mono.error(new ServiceUnavailableException("mlflow"));
                         }))
                 .onErrorMap(e -> !(e instanceof MlflowError) && !(e instanceof ServiceUnavailableException), this::unreachable);
@@ -186,7 +186,7 @@ public class MlflowClient {
                 message = node.path("message").asString(message);
             }
         } catch (JacksonException e) {
-            // corps non JSON : le statut suffit
+            // non-JSON body: the status is enough
         }
         return new MlflowError(status, code, message);
     }
@@ -200,7 +200,7 @@ public class MlflowClient {
     }
 
     private Throwable unreachable(Throwable e) {
-        log.warn("Serveur MLflow injoignable ({}) : {}", this.baseUrl, e.toString());
+        log.warn("MLflow server unreachable ({}): {}", this.baseUrl, e.toString());
         return new ServiceUnavailableException("mlflow");
     }
 }

@@ -1,4 +1,4 @@
-# --- Secrets & env locaux (les valeurs réelles vivent dans Infisical) ---
+# --- Local secrets & env (the real values live in Infisical) ---
 .env
 .env.*
 !.env.example
@@ -24,7 +24,7 @@ hs_err_pid*
 # --- Node / web ---
 node_modules/
 dist/
-# Build de la console servi aux smokes Playwright (`pnpm run build:e2e`, mocks + design lab).
+# Console build served to the Playwright smoke tests (`pnpm run build:e2e`, mocks + design lab).
 dist-e2e/
 .astro/
 .vite/
@@ -44,7 +44,7 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 
-# --- Données locales (jeux de démo téléchargés, volumes) ---
+# --- Local data (downloaded demo datasets, volumes) ---
 dev/data/
 dev/.volumes/
 
@@ -56,8 +56,8 @@ dev/.volumes/
 Thumbs.db
 *:Zone.Identifier
 
-# Autorité du certificat du Trino k3d, extraite par dev/api-image.sh (publique, régénérée).
+# Certificate authority of the k3d Trino, extracted by dev/api-image.sh (public, regenerated).
 dev/k3d/trino-ca.crt
 
-# pnpm 12 note sa propre version dans un pnpm-lock.yaml à côté du package.json racine (qui ne sert qu'à corepack)
+# pnpm 12 records its own version in a pnpm-lock.yaml next to the root package.json (used only by corepack)
 /pnpm-lock.yaml

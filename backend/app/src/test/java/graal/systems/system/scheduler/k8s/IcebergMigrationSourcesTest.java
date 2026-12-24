@@ -41,7 +41,7 @@ class IcebergMigrationSourcesTest {
         IcebergMigrationOptions o = new IcebergMigrationOptions();
         o.setMetastoreConnectionId("hms");
         o.setHdfsConnectionId("nn");
-        o.setTables(List.of("ventes.commandes"));
+        o.setTables(List.of("ventes.orders"));
         o.setAction(action);
         o.setAllowMigrate(true);
         Job job = new Job();
@@ -51,7 +51,7 @@ class IcebergMigrationSourcesTest {
     }
 
     @Test
-    @DisplayName("copy kerbérisé : métastore du client (SASL), client HDFS kerbérisé, plan JSON ; aucun secret")
+    @DisplayName("kerberized copy: the customer's metastore (SASL), kerberized HDFS client, JSON plan; no secret")
     @SuppressWarnings("unchecked")
     void copy() {
         DataConnection nn = HadoopAssessSourcesTest.hdfs("nn", true);
@@ -62,12 +62,12 @@ class IcebergMigrationSourcesTest {
                 .containsEntry("spark.hadoop.hive.metastore.sasl.enabled", "true")
                 .containsEntry("spark.hadoop.dfs.namenode.kerberos.principal", "nn/_HOST@EXAMPLE.COM")
                 .doesNotContainKey("spark.sql.catalog.spark_catalog");
-        assertThat(model.get("plan")).isEqualTo("{\"action\":\"copy\",\"tables\":[\"ventes.commandes\"]}");
+        assertThat(model.get("plan")).isEqualTo("{\"action\":\"copy\",\"tables\":[\"ventes.orders\"]}");
         assertThat(model.toString()).doesNotContain("keytab");
     }
 
     @Test
-    @DisplayName("migrate : le catalogue de session devient celui d'Iceberg sur le métastore ; refus nommés des connexions")
+    @DisplayName("migrate: the session catalog becomes Iceberg's on the metastore; explicit refusals of the connections")
     @SuppressWarnings("unchecked")
     void migrateAndRefusals() {
         Map<String, Object> model = IcebergMigrationSources.build(options("migrate"),
@@ -88,7 +88,7 @@ class IcebergMigrationSourcesTest {
     }
 
     @Test
-    @DisplayName("snapshot : catalogue de session d'Iceberg sur un catalogue hadoop jetable, jamais le HiveCatalog")
+    @DisplayName("snapshot: Iceberg session catalog on a disposable hadoop catalog, never the HiveCatalog")
     @SuppressWarnings("unchecked")
     void snapshotSessionCatalog() {
         Map<String, Object> model = IcebergMigrationSources.build(options("snapshot"),
@@ -101,7 +101,7 @@ class IcebergMigrationSourcesTest {
     }
 
     @Test
-    @DisplayName("Hive 4.x : le client 3.1.3 isolé de l'image pour copy, snapshot, add_files ; migrate refusé en le nommant")
+    @DisplayName("Hive 4.x: the image's isolated 3.1.3 client for copy, snapshot, add_files; migrate refused by naming it")
     @SuppressWarnings("unchecked")
     void hive4() {
         DataConnection hms = metastore(false);

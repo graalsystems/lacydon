@@ -30,9 +30,9 @@ import { revealedWorkflowSecrets } from './graph/settings-model';
 import { definitionJson } from './graph/workflow-graph';
 
 /**
- * Onglet « Historique » d'un workflow (ADR 0102 §6) : une ligne par définition enregistrée, l'affichage
- * d'une révision (graphe en lecture seule et JSON) et « Restaurer », qui enregistre sa définition par un
- * JSON Patch contre le workflow courant — le serveur en fait une nouvelle révision.
+ * "History" tab of a workflow (ADR 0102 §6): one row per saved definition, the display
+ * of a revision (read-only graph and JSON) and "Restore", which saves its definition through a
+ * JSON Patch against the current workflow — the server makes a new revision of it.
  */
 export function WorkflowHistoryTab({
   tenantId,

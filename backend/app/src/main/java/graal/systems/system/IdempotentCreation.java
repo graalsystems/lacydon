@@ -15,42 +15,44 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Ce qu'une création idempotente échange entre le handler, le gestionnaire ({@code IdempotentCreationInputPort}) et le
- * code qui crée la ressource.
+ * What an idempotent creation exchanges between the handler, the manager ({@code
+ * IdempotentCreationInputPort}) and the
+ * code that creates the resource.
  */
 public final class IdempotentCreation {
 
     /**
-     * La clé du contexte Reactor qui porte l'identifiant PRÉ-ATTRIBUÉ de la ressource à créer. Le gestionnaire le pose
-     * avant d'appeler le créateur ; {@code JobManager} le lit à la place d'un UUID tiré au hasard. Sans clé
-     * d'idempotence, rien n'est posé et l'identifiant reste aléatoire, comme avant.
+     * The Reactor context key that carries the PRE-ASSIGNED identifier of the resource to create. The manager
+     * sets it
+     * before calling the creator; {@code JobManager} reads it instead of a randomly drawn UUID. Without an
+     * idempotency key, nothing is set and the identifier stays random, as before.
      */
     public static final String ID_KEY = IdempotentCreation.class.getName() + ".id";
 
     private IdempotentCreation() {
     }
 
-    /** L'identifiant pré-attribué du contexte, sinon un UUID neuf. */
+    /** The pre-assigned identifier of the context, otherwise a new UUID. */
     public static String idFrom(ContextView context) {
         return context.<String>getOrEmpty(ID_KEY).orElseGet(() -> UUID.randomUUID().toString());
     }
 
-    /** Une réservation de clé : ce que le stockage garde. */
+    /** A key reservation: what storage keeps. */
     public record Claim(String tenantId, String principalId, String operation, String key, String fingerprint,
                         String resourceId, Instant created) {
     }
 
-    /** Le résultat d'une demande de création idempotente. */
+    /** The result of an idempotent creation request. */
     public sealed interface Outcome<T> {
-        /** La ressource vient d'être créée par cette requête. */
+        /** The resource has just been created by this request. */
         record Created<T>(T value) implements Outcome<T> {
         }
 
-        /** La clé était déjà réservée et sa ressource existe : la voici, rien n'a été créé. */
+        /** The key was already reserved and its resource exists: here it is, nothing was created. */
         record Replayed<T>(T value) implements Outcome<T> {
         }
 
-        /** La première requête de cette clé s'exécute encore : réessayer. */
+        /** The first request of this key is still running: retry. */
         record InProgress<T>(int retryAfterSeconds) implements Outcome<T> {
         }
     }

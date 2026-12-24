@@ -16,24 +16,24 @@ import graal.systems.iam.AuditActionQuery;
 import reactor.core.publisher.Mono;
 
 /**
- * Le journal d'audit des actions (R2.4). {@link #record} n'est appele que par le point
- * d'interception unique de l'application ({@code AuditActionWebFilter}) : aucun droit n'y est
- * verifie, la ligne decrit une requete que la chaine de securite a deja authentifiee.
+ * The audit log of actions (R2.4). {@link #record} is only called by the application's single
+ * interception point ({@code AuditActionWebFilter}): no permission is checked
+ * there, the row describes a request that the security chain has already authenticated.
  */
 public interface AuditActionManagerInputPort {
 
-    /** Ajoute une ligne. En ajout seul : aucune methode ne modifie ni ne supprime une ligne. */
+    /** Adds a row. Append-only: no method changes or deletes a row. */
     Mono<Void> record(AuditAction action);
 
-    /** Une page du journal du locataire, sous {@code /tenant/admin} ou {@code /audit/read}. */
+    /** A page of the tenant's log, under {@code /tenant/admin} or {@code /audit/read}. */
     Mono<AuditActionPage> findAuditActions(Tenant tenant, AuditActionQuery query);
 
     /**
-     * F8.10 : TOUTES les lignes qui passent les filtres (au plus
-     * {@link graal.systems.iam.AuditActionQuery#EXPORT_MAX_ROWS}), de la plus recente a la plus
-     * ancienne, lues par pages de curseur — jamais toute la table en memoire. Memes droits que la
-     * lecture, verifies AVANT la premiere ligne : le {@code Mono} echoue (refus RBAC) avant que la
-     * reponse ne parte, le {@code Flux} rendu ne porte plus que les lignes.
+     * F8.10: ALL the rows that pass the filters (at most
+     * {@link graal.systems.iam.AuditActionQuery#EXPORT_MAX_ROWS}), from newest to
+     * oldest, read by cursor pages — never the whole table in memory. Same permissions as
+     * reading, checked BEFORE the first line: the {@code Mono} fails (RBAC refusal) before the
+     * response goes out, the returned {@code Flux} only carries the rows.
      */
     Mono<reactor.core.publisher.Flux<AuditAction>> exportAuditActions(Tenant tenant, AuditActionQuery query);
 }

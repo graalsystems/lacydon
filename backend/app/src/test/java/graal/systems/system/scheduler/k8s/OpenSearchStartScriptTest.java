@@ -25,13 +25,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Le script de démarrage du conteneur {@code opensearch} (ADR 0120), EXÉCUTÉ par {@code /bin/sh} sous des limites de
- * fichiers ouverts posées par le test, avec un {@code opensearch-docker-entrypoint.sh} factice qui note ses arguments et
- * la limite souple qu'il reçoit.
+ * The startup script of the {@code opensearch} container (ADR 0120), EXECUTED by {@code /bin/sh} under open-file
+ * limits set by the test, with a dummy {@code opensearch-docker-entrypoint.sh} that records its arguments and
+ * the soft limit it receives.
  *
- * <p>Mesuré le 2026-11-14 sur le poste du chantier : nofile dur 20 000, OpenSearch en cluster refuse de démarrer
- * (bootstrap check, ≥ 65 535) au milieu des journaux de la JVM. Le script remonte la limite souple à la dure, et sort en
- * code 78 avec un message qui nomme le réglage de nœud si elle reste trop basse.</p>
+ * <p>Measured on 2026-11-14 on the workstream's workstation: hard nofile 20,000, OpenSearch in cluster mode refuses to
+ * start (bootstrap check, ≥ 65,535) in the middle of the JVM logs. The script raises the soft limit to the hard one,
+ * and exits with code 78 and a message naming the node setting if it remains too low.</p>
  */
 @EnabledOnOs({OS.LINUX, OS.MAC})
 class OpenSearchStartScriptTest {
@@ -39,7 +39,7 @@ class OpenSearchStartScriptTest {
     @TempDir
     Path dir;
 
-    /** Lance le script sous {@code ulimit -Hn hard; ulimit -Sn soft} ; rend le processus fini. */
+    /** Launches the script under {@code ulimit -Hn hard; ulimit -Sn soft}; returns the finished process. */
     private Process start(String limits) throws Exception {
         Path entrypoint = this.dir.resolve("opensearch-docker-entrypoint.sh");
         Files.writeString(entrypoint, "#!/bin/sh\necho \"$(ulimit -n) $*\" > \"$GRAAL_TEST_OUT\"\n");
@@ -54,7 +54,7 @@ class OpenSearchStartScriptTest {
         return process;
     }
 
-    /** Vrai si ce processus peut se donner une limite dure d'au moins {@code n} (déjà là, ou root). */
+    /** True if this process can give itself a hard limit of at least {@code n} (already there, or root). */
     private static boolean canHaveHardLimit(long n) throws IOException, InterruptedException {
         Process p = new ProcessBuilder("/bin/sh", "-c", "ulimit -Hn " + n).start();
         return p.waitFor(5, TimeUnit.SECONDS) && p.exitValue() == 0;
@@ -62,26 +62,26 @@ class OpenSearchStartScriptTest {
 
     @Test
     void aLowSoftLimitIsRaisedToTheHardOneAndTheImageEntrypointRuns() throws Exception {
-        assumeTrue(canHaveHardLimit(70000), "limite dure de 70 000 inatteignable sur ce poste (ni root ni déjà là)");
+        assumeTrue(canHaveHardLimit(70000), "hard limit of 70,000 unreachable on this workstation (neither root nor already there)");
         Process process = start("ulimit -Hn 70000 && ulimit -Sn 1024");
         assertThat(process.exitValue()).as(new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8)).isZero();
-        // L'ENTRYPOINT et la CMD de l'image, à l'identique, avec la limite souple remontée.
+        // The image's ENTRYPOINT and CMD, identical, with the soft limit raised.
         assertThat(Files.readString(this.dir.resolve("out")).strip()).isEqualTo("70000 opensearch");
     }
 
     @Test
     void aLowHardLimitStopsWithANamedCauseAndNeverStartsOpenSearch() throws Exception {
-        // La souple d'abord : une limite dure posée sous la souple est refusée (EINVAL).
+        // The soft one first: a hard limit set below the soft one is refused (EINVAL).
         Process process = start("ulimit -Sn 1024 && ulimit -Hn 4096");
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertThat(process.exitValue()).isEqualTo(78);
-        assertThat(output).contains("nofile=4096 (dur: 4096) < 65535").contains("LimitNOFILE");
+        assertThat(output).contains("nofile=4096 (hard: 4096) < 65535").contains("LimitNOFILE");
         assertThat(this.dir.resolve("out")).doesNotExist();
     }
 
     @Test
     void aSufficientLimitStartsAtOnce() throws Exception {
-        assumeTrue(canHaveHardLimit(OpenSearchEngine.MIN_NOFILE), "limite dure de 65 535 inatteignable sur ce poste");
+        assumeTrue(canHaveHardLimit(OpenSearchEngine.MIN_NOFILE), "hard limit of 65,535 unreachable on this workstation");
         Process process = start("ulimit -Hn " + OpenSearchEngine.MIN_NOFILE + " && ulimit -Sn " + OpenSearchEngine.MIN_NOFILE);
         assertThat(process.exitValue()).isZero();
         assertThat(Files.readString(this.dir.resolve("out")).strip()).isEqualTo(OpenSearchEngine.MIN_NOFILE + " opensearch");

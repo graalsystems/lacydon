@@ -4,7 +4,7 @@ import { runtimeEnv } from '@/lib/env';
 import { adminDb } from './admin-db';
 import { previewFile } from './file-preview-fixtures';
 import { rangedResponse } from './ranged-response';
-import { catalogueDb } from './catalogue-db';
+import { catalogueDb } from './catalog-db';
 import {
   dataDb,
   isMockManagedDatabase,
@@ -15,17 +15,17 @@ import {
 } from './data-db';
 
 /**
- * Handlers MSW de l'aire **Données** : buckets et explorateur, catalogue, entrepôts SQL. Chemins,
- * statuts et médias types du backend, validés contre `merged.yaml` par `handlers.contract.test.ts`.
+ * MSW handlers of the **Data** area: buckets and explorer, catalog, SQL warehouses. Paths,
+ * statuses and media types of the backend, validated against `merged.yaml` by `handlers.contract.test.ts`.
  *
- * Deux prédicats du routeur backend sont reproduits exprès (`system/…/api/RestApiConfig.java`),
- * parce qu'ils décident de la route atteinte et qu'un client qui les ignore se trompe en silence :
- *   - `GET /buckets/{id}/data` : la route de LISTING (`accept(file+json)`) est déclarée AVANT celle
- *     du téléchargement (`?download&path`). Un `Accept` compatible avec `file+json` (`*∕*`,
- *     `application/*+json`) liste au lieu de télécharger : la console envoie
+ * Two predicates of the backend router are reproduced on purpose (`system/…/api/RestApiConfig.java`),
+ * because they decide which route is reached and a client that ignores them goes wrong silently:
+ *   - `GET /buckets/{id}/data`: the LISTING route (`accept(file+json)`) is declared BEFORE the
+ *     download one (`?download&path`). An `Accept` compatible with `file+json` (`*∕*`,
+ *     `application/*+json`) lists instead of downloading: the console sends
  *     `Accept: application/octet-stream`.
- *   - `POST /buckets/{id}/data` : `accept(multipart/form-data)` porte sur l'`Accept`, pas sur le
- *     `Content-Type`. Un `Accept: application/*+json` ne trouve pas la route (404).
+ *   - `POST /buckets/{id}/data`: `accept(multipart/form-data)` applies to the `Accept`, not to the
+ *     `Content-Type`. An `Accept: application/*+json` does not find the route (404).
  */
 const MEDIA = (resource: string) => ({ 'Content-Type': `application/vnd.graal.systems.v1.${resource}+json` });
 const route = (path: string) => `${runtimeEnv().apiUrl.replace(/\/+$/u, '')}${path}`;
@@ -34,7 +34,7 @@ const notFound = (code: string, message: string) =>
 const badRequest = (code: string, reason: string) =>
   HttpResponse.json({ code, message: 'Bad request', reason }, { status: 400, headers: MEDIA('error') });
 
-/** `MimeType.isCompatibleWith` de Spring, réduit à ce que la console et les tests envoient. */
+/** Spring's `MimeType.isCompatibleWith`, reduced to what the console and the tests send. */
 export function acceptsMedia(accept: string | null, media: string): boolean {
   const [type, subtype] = media.split('/');
   const suffix = subtype?.includes('+') ? subtype.slice(subtype.indexOf('+')) : undefined;
@@ -50,9 +50,9 @@ export function acceptsMedia(accept: string | null, media: string): boolean {
 }
 
 /**
- * Bases GÉRÉES (ADR 0100). `sessionStorage['graal.mock.managed-databases-off'] = '1'` : l'installation ne
- * les déploie pas (aucun `ManagedDatabaseSchedulerAdapter`) — création, démarrage, arrêt et suppression
- * d'une base gérée répondent 501 `feature_disabled` (`datawarehouse.managed-database`).
+ * MANAGED databases (ADR 0100). `sessionStorage['graal.mock.managed-databases-off'] = '1'`: the installation
+ * does not deploy them (no `ManagedDatabaseSchedulerAdapter`) — creation, start, stop and deletion
+ * of a managed database answer 501 `feature_disabled` (`datawarehouse.managed-database`).
  */
 const managedDatabasesOff = () =>
   typeof sessionStorage !== 'undefined' && sessionStorage.getItem('graal.mock.managed-databases-off') === '1';
@@ -61,15 +61,15 @@ const managedDisabled = () =>
     {
       code: 'feature_disabled',
       message: 'feature_disabled: datawarehouse.managed-database',
-      reason: 'Fonction désactivée sur cette installation.',
+      reason: 'Feature disabled on this installation.',
     },
     { status: 501, headers: MEDIA('error') },
   );
 const MANAGED_ENGINES = ['postgresql', 'mysql', 'mariadb'];
-/** Namespace des runs de la plateforme (`graal.run.namespace`) : jamais une base gérée (règle 9). */
+/** Namespace of the platform runs (`graal.run.namespace`): never a managed database (rule 9). */
 const RUN_NAMESPACE = 'graal-run';
 
-/** `RelayedWorkloads.managedDatabaseRefusal` : la raison du refus d'une infrastructure, ou `undefined`. */
+/** `RelayedWorkloads.managedDatabaseRefusal`: the reason an infrastructure is refused, or `undefined`. */
 export function managedRefusal(
   infrastructure: {
     id: string;
@@ -96,21 +96,21 @@ export function managedRefusal(
 const hasMedia = (request: Request, resource: string) =>
   (request.headers.get('Content-Type') ?? '').includes(`vnd.graal.systems.v1.${resource}+json`);
 
-/** Corps d'une création du catalogue : `technical_name` est la clé des URL (`^[0-9a-z_]+$`). */
+/** Body of a catalog creation: `technical_name` is the key of the URLs (`^[0-9a-z_]+$`). */
 async function catalogInput(request: Request): Promise<Record<string, unknown> | Response> {
   const input = (await request.json()) as Record<string, unknown>;
   const technical = input['technical_name'];
   if (typeof technical !== 'string' || !/^[0-9a-z_]+$/u.test(technical))
-    return badRequest('MISSING_PARAMETER', 'technical_name est obligatoire (minuscules, chiffres, _).');
+    return badRequest('MISSING_PARAMETER', 'technical_name is required (lowercase letters, digits, _).');
   return input;
 }
 
 type Operations = { op: string; path: string; value?: unknown }[];
 
 /**
- * JSON Patch d'une table ou d'une colonne (gouvernance, 2026-10-19) : appliqué sur une COPIE, puis ce
- * que le serveur pose lui-même (noms des termes, `by`/`at` de la certification) ; un tag ou un terme
- * refusé rend 400 et l'entrée reste intacte.
+ * JSON Patch of a table or a column (governance, 2026-10-19): applied to a COPY, then what
+ * the server sets itself (term names, `by`/`at` of the certification); a refused tag or term
+ * returns 400 and the entry stays intact.
  */
 function patchGoverned<T extends MockTable | MockField>(entry: T, operations: Operations): T | Response {
   const copy = structuredClone(entry);
@@ -123,9 +123,9 @@ function patchGoverned<T extends MockTable | MockField>(entry: T, operations: Op
 }
 
 /**
- * Pièces fichier d'un corps multipart. Le navigateur lit `formData()` ; sous jsdom (vitest), le
- * `File` de jsdom et le `Request` de Node ne se comprennent pas et `formData()` lève — on relit
- * alors le corps à la main. Seuls le nom, la taille et le type servent au mock.
+ * File parts of a multipart body. The browser reads `formData()`; under jsdom (vitest), jsdom's
+ * `File` and Node's `Request` do not understand each other and `formData()` throws — the body is then
+ * re-read by hand. Only the name, size and type are of use to the mock.
  */
 export async function multipartFiles(
   request: Request,
@@ -159,24 +159,24 @@ export function dataHandlers() {
 
   return [
     // --- buckets ------------------------------------------------------------
-    // Tableau nu (`findBuckets` → `collectList`), filtré par le tenant de l'en-tête.
+    // Bare array (`findBuckets` → `collectList`), filtered by the header tenant.
     http.get(route('/buckets'), ({ request }) =>
       HttpResponse.json(dataDb.buckets(request.headers.get('X-Tenant')), { headers: MEDIA('bucket') }),
     ),
 
     http.get(route('/buckets/:bucketId'), ({ params }) => {
       const bucket = dataDb.bucket(String(params['bucketId']));
-      if (!bucket) return notFound('BUCKET_NOT_FOUND', 'Bucket inconnu.');
+      if (!bucket) return notFound('BUCKET_NOT_FOUND', 'Bucket unknown.');
       return HttpResponse.json(bucket, { headers: MEDIA('bucket') });
     }),
 
     /**
-     * `createBucket` (2026-10-23) : une `S3Uri` avec ses deux clés (rangées dans le coffre, jamais
-     * rendues). Sans `uri` → 400 `MISSING_PARAMETER`, comme `BucketManager#internalCreateBucket`.
+     * `createBucket` (2026-10-23): an `S3Uri` with its two keys (stored in the vault, never
+     * returned). Without `uri` → 400 `MISSING_PARAMETER`, like `BucketManager#internalCreateBucket`.
      */
     http.post(route('/buckets'), async ({ request }) => {
       if (!hasMedia(request, 'bucket'))
-        return notFound('not_found', 'Route inconnue (Content-Type : bucket+json).');
+        return notFound('not_found', 'Route unknown (Content-Type : bucket+json).');
       const input = (await request.json()) as Parameters<typeof dataDb.createBucket>[0] & {
         uri?: {
           access_key?: string;
@@ -187,11 +187,11 @@ export function dataHandlers() {
           client_secret?: string;
         };
       };
-      if (!input?.uri) return badRequest('MISSING_PARAMETER', 'uri est obligatoire.');
+      if (!input?.uri) return badRequest('MISSING_PARAMETER', 'uri is required.');
       if (!input.name || !input.uri.path)
-        return badRequest('MISSING_PARAMETER', 'Nom, emplacement et clés sont obligatoires.');
-      // Azure (2026-10-27, `BucketManager#checkAzureDeclaration`) : la clé du compte OU le principal de
-      // service complet ; les deux → 400 BUCKET_INVALID, un chemin hors des formes Azure aussi.
+        return badRequest('MISSING_PARAMETER', 'Name, location and keys are required.');
+      // Azure (2026-10-27, `BucketManager#checkAzureDeclaration`): the account key OR the complete service
+      // principal; both → 400 BUCKET_INVALID, a path outside the Azure forms too.
       if (input.uri.type === 'azure') {
         const { account_key, tenant_id, client_id, client_secret } = input.uri;
         if (account_key && client_secret)
@@ -206,27 +206,27 @@ export function dataHandlers() {
         return HttpResponse.json(dataDb.createBucket(input), { status: 201, headers: MEDIA('bucket') });
       }
       if (input.uri.type !== 's3' || !input.uri.access_key || !input.uri.secret_key)
-        return badRequest('MISSING_PARAMETER', 'Nom, emplacement et clés sont obligatoires.');
+        return badRequest('MISSING_PARAMETER', 'Name, location and keys are required.');
       return HttpResponse.json(dataDb.createBucket(input), { status: 201, headers: MEDIA('bucket') });
     }),
 
     http.patch(route('/buckets/:bucketId'), async ({ params, request }) => {
       const result = dataDb.patchBucket(String(params['bucketId']), (await request.json()) as Operations);
-      if (!result) return notFound('BUCKET_NOT_FOUND', 'Bucket inconnu.');
+      if (!result) return notFound('BUCKET_NOT_FOUND', 'Bucket unknown.');
       if (result === 'immutable') return badRequest('BUCKET_IMMUTABLE', 'uri.path can not be changed');
-      if (result === 'name') return badRequest('MISSING_PARAMETER', 'name est obligatoire.');
+      if (result === 'name') return badRequest('MISSING_PARAMETER', 'name is required.');
       return HttpResponse.json(result, { headers: MEDIA('bucket') });
     }),
 
     http.delete(route('/buckets/:bucketId'), ({ params }) =>
       dataDb.deleteBucket(String(params['bucketId']))
         ? new HttpResponse(null, { status: 202 })
-        : notFound('BUCKET_NOT_FOUND', 'Bucket inconnu.'),
+        : notFound('BUCKET_NOT_FOUND', 'Bucket unknown.'),
     ),
 
     http.get(route('/buckets/:bucketId/data'), ({ params, request }) => {
       const bucketId = String(params['bucketId']);
-      if (!dataDb.bucket(bucketId)) return notFound('BUCKET_NOT_FOUND', 'Bucket inconnu.');
+      if (!dataDb.bucket(bucketId)) return notFound('BUCKET_NOT_FOUND', 'Bucket unknown.');
       const url = new URL(request.url);
       const path = url.searchParams.get('path');
       const wantsListing = acceptsMedia(
@@ -235,9 +235,9 @@ export function dataHandlers() {
       );
       if (url.searchParams.has('download') && path !== null && !wantsListing) {
         const object = dataDb.object(bucketId, path);
-        if (!object) return notFound('FILE_NOT_FOUND', 'Fichier inconnu.');
-        // Le contenu servi dépend du nom (`file-preview-fixtures.ts`) : l'aperçu a un vrai fichier à lire.
-        // `Range: bytes=…` servi comme le backend (206 / 416) : l'aperçu lit un Parquet par plages.
+        if (!object) return notFound('FILE_NOT_FOUND', 'Unknown file.');
+        // The served content depends on the name (`file-preview-fixtures.ts`): the preview has a real file to read.
+        // `Range: bytes=…` served like the backend (206 / 416): the preview reads a Parquet by ranges.
         return rangedResponse(request, previewFile(object.key), {
           'Content-Type': 'application/octet-stream',
           'Content-Disposition': `attachment; filename="${object.key}"`,
@@ -249,33 +249,32 @@ export function dataHandlers() {
     http.post(route('/buckets/:bucketId/data'), async ({ params, request }) => {
       const bucketId = String(params['bucketId']);
       if (!acceptsMedia(request.headers.get('Accept'), 'multipart/form-data'))
-        return notFound('not_found', 'Route inconnue (Accept attendu : multipart/form-data).');
-      if (!dataDb.bucket(bucketId)) return notFound('BUCKET_NOT_FOUND', 'Bucket inconnu.');
+        return notFound('not_found', 'Unknown route (expected Accept: multipart/form-data).');
+      if (!dataDb.bucket(bucketId)) return notFound('BUCKET_NOT_FOUND', 'Bucket unknown.');
       const files = await multipartFiles(request);
-      if (files.length === 0)
-        return badRequest('MISSING_PARAMETER', 'Aucun fichier dans le corps multipart.');
+      if (files.length === 0) return badRequest('MISSING_PARAMETER', 'No file in the multipart body.');
       dataDb.upload(bucketId, new URL(request.url).searchParams.get('path') ?? '/', files);
-      // `uploadFile` : 201 sans corps (`ServerResponse.created(…).build()`).
+      // `uploadFile`: 201 without body (`ServerResponse.created(…).build()`).
       return new HttpResponse(null, { status: 201 });
     }),
 
     http.delete(route('/buckets/:bucketId/data'), ({ params, request }) => {
       const bucketId = String(params['bucketId']);
       const paths = new URL(request.url).searchParams.getAll('path');
-      if (paths.length === 0) return notFound('not_found', 'Route inconnue (paramètre path attendu).');
-      if (!dataDb.bucket(bucketId)) return notFound('BUCKET_NOT_FOUND', 'Bucket inconnu.');
+      if (paths.length === 0) return notFound('not_found', 'Unknown route (path parameter expected).');
+      if (!dataDb.bucket(bucketId)) return notFound('BUCKET_NOT_FOUND', 'Bucket unknown.');
       dataDb.deleteObjects(bucketId, paths);
       return new HttpResponse(null, { status: 202 });
     }),
 
-    // --- catalogue : couches ------------------------------------------------
+    // --- catalogue : layers ------------------------------------------------
     http.get(route('/layers'), ({ request }) =>
       HttpResponse.json(dataDb.layers(request.headers.get('X-Tenant')), { headers: MEDIA('layer') }),
     ),
 
     http.post(route('/layers'), async ({ request }) => {
       if (!hasMedia(request, 'layer'))
-        return notFound('not_found', 'Route inconnue (Content-Type : layer+json).');
+        return notFound('not_found', 'Route unknown (Content-Type : layer+json).');
       const input = await catalogInput(request);
       if (input instanceof Response) return input;
       return HttpResponse.json(dataDb.createLayer(input), { status: 201, headers: MEDIA('layer') });
@@ -283,13 +282,13 @@ export function dataHandlers() {
 
     http.get(route('/layers/:layer'), ({ params }) => {
       const layer = layerOf(params);
-      if (!layer) return notFound('LAYER_NOT_FOUND', 'Couche inconnue.');
+      if (!layer) return notFound('LAYER_NOT_FOUND', 'Unknown layer.');
       return HttpResponse.json(layer, { headers: MEDIA('layer') });
     }),
 
     http.patch(route('/layers/:layer'), async ({ params, request }) => {
       const layer = layerOf(params);
-      if (!layer) return notFound('LAYER_NOT_FOUND', 'Couche inconnue.');
+      if (!layer) return notFound('LAYER_NOT_FOUND', 'Unknown layer.');
       return HttpResponse.json(dataDb.patch(layer, (await request.json()) as Operations), {
         headers: MEDIA('layer'),
       });
@@ -297,7 +296,7 @@ export function dataHandlers() {
 
     http.delete(route('/layers/:layer'), ({ params }) => {
       const layer = layerOf(params);
-      if (!layer) return notFound('LAYER_NOT_FOUND', 'Couche inconnue.');
+      if (!layer) return notFound('LAYER_NOT_FOUND', 'Unknown layer.');
       dataDb.deleteLayer(layer);
       return new HttpResponse(null, { status: 202 });
     }),
@@ -305,15 +304,15 @@ export function dataHandlers() {
     // --- catalogue : bases --------------------------------------------------
     http.get(route('/layers/:layer/databases'), ({ params }) => {
       const layer = layerOf(params);
-      if (!layer) return notFound('LAYER_NOT_FOUND', 'Couche inconnue.');
+      if (!layer) return notFound('LAYER_NOT_FOUND', 'Unknown layer.');
       return HttpResponse.json(dataDb.databases(layer), { headers: MEDIA('database') });
     }),
 
     http.post(route('/layers/:layer/databases'), async ({ params, request }) => {
       const layer = layerOf(params);
-      if (!layer) return notFound('LAYER_NOT_FOUND', 'Couche inconnue.');
+      if (!layer) return notFound('LAYER_NOT_FOUND', 'Unknown layer.');
       if (!hasMedia(request, 'database'))
-        return notFound('not_found', 'Route inconnue (Content-Type : database+json).');
+        return notFound('not_found', 'Route unknown (Content-Type : database+json).');
       const input = await catalogInput(request);
       if (input instanceof Response) return input;
       return HttpResponse.json(dataDb.createDatabase(layer, input), {
@@ -324,20 +323,20 @@ export function dataHandlers() {
 
     http.get(route('/layers/:layer/databases/:database'), ({ params }) => {
       const database = databaseOf(layerOf(params), params);
-      if (!database) return notFound('DATABASE_NOT_FOUND', 'Base inconnue.');
+      if (!database) return notFound('DATABASE_NOT_FOUND', 'Base unknown.');
       return HttpResponse.json(dataDb.publicDatabase(database), { headers: MEDIA('database') });
     }),
 
     http.patch(route('/layers/:layer/databases/:database'), async ({ params, request }) => {
       const database = databaseOf(layerOf(params), params);
-      if (!database) return notFound('DATABASE_NOT_FOUND', 'Base inconnue.');
+      if (!database) return notFound('DATABASE_NOT_FOUND', 'Base unknown.');
       const patched = dataDb.patch(database, (await request.json()) as Operations);
       return HttpResponse.json(dataDb.publicDatabase(patched), { headers: MEDIA('database') });
     }),
 
     http.delete(route('/layers/:layer/databases/:database'), ({ params }) => {
       const database = databaseOf(layerOf(params), params);
-      if (!database) return notFound('DATABASE_NOT_FOUND', 'Base inconnue.');
+      if (!database) return notFound('DATABASE_NOT_FOUND', 'Base unknown.');
       dataDb.deleteDatabase(database);
       return new HttpResponse(null, { status: 202 });
     }),
@@ -345,15 +344,15 @@ export function dataHandlers() {
     // --- catalogue : tables -------------------------------------------------
     http.get(route('/layers/:layer/databases/:database/tables'), ({ params }) => {
       const database = databaseOf(layerOf(params), params);
-      if (!database) return notFound('DATABASE_NOT_FOUND', 'Base inconnue.');
+      if (!database) return notFound('DATABASE_NOT_FOUND', 'Base unknown.');
       return HttpResponse.json(dataDb.tables(database), { headers: MEDIA('table') });
     }),
 
     http.post(route('/layers/:layer/databases/:database/tables'), async ({ params, request }) => {
       const database = databaseOf(layerOf(params), params);
-      if (!database) return notFound('DATABASE_NOT_FOUND', 'Base inconnue.');
+      if (!database) return notFound('DATABASE_NOT_FOUND', 'Base unknown.');
       if (!hasMedia(request, 'table'))
-        return notFound('not_found', 'Route inconnue (Content-Type : table+json).');
+        return notFound('not_found', 'Route unknown (Content-Type : table+json).');
       const input = await catalogInput(request);
       if (input instanceof Response) return input;
       return HttpResponse.json(dataDb.createTable(database, input), { status: 201, headers: MEDIA('table') });
@@ -361,13 +360,13 @@ export function dataHandlers() {
 
     http.get(route('/layers/:layer/databases/:database/tables/:table'), ({ params }) => {
       const table = tableOf(databaseOf(layerOf(params), params), params);
-      if (!table) return notFound('TABLE_NOT_FOUND', 'Table inconnue.');
+      if (!table) return notFound('TABLE_NOT_FOUND', 'Table unknown.');
       return HttpResponse.json(dataDb.publicTable(table), { headers: MEDIA('table') });
     }),
 
     http.patch(route('/layers/:layer/databases/:database/tables/:table'), async ({ params, request }) => {
       const table = tableOf(databaseOf(layerOf(params), params), params);
-      if (!table) return notFound('TABLE_NOT_FOUND', 'Table inconnue.');
+      if (!table) return notFound('TABLE_NOT_FOUND', 'Table unknown.');
       const patched = patchGoverned(table, (await request.json()) as Operations);
       if (patched instanceof Response) return patched;
       return HttpResponse.json(dataDb.publicTable(patched), { headers: MEDIA('table') });
@@ -375,15 +374,15 @@ export function dataHandlers() {
 
     http.delete(route('/layers/:layer/databases/:database/tables/:table'), ({ params }) => {
       const table = tableOf(databaseOf(layerOf(params), params), params);
-      if (!table) return notFound('TABLE_NOT_FOUND', 'Table inconnue.');
+      if (!table) return notFound('TABLE_NOT_FOUND', 'Table unknown.');
       dataDb.deleteTable(table);
       return new HttpResponse(null, { status: 202 });
     }),
 
-    // --- catalogue : champs -------------------------------------------------
+    // --- catalogue : fields -------------------------------------------------
     http.get(route('/layers/:layer/databases/:database/tables/:table/fields'), ({ params }) => {
       const table = tableOf(databaseOf(layerOf(params), params), params);
-      if (!table) return notFound('TABLE_NOT_FOUND', 'Table inconnue.');
+      if (!table) return notFound('TABLE_NOT_FOUND', 'Table unknown.');
       return HttpResponse.json(dataDb.fields(table), { headers: MEDIA('field') });
     }),
 
@@ -391,9 +390,9 @@ export function dataHandlers() {
       route('/layers/:layer/databases/:database/tables/:table/fields'),
       async ({ params, request }) => {
         const table = tableOf(databaseOf(layerOf(params), params), params);
-        if (!table) return notFound('TABLE_NOT_FOUND', 'Table inconnue.');
+        if (!table) return notFound('TABLE_NOT_FOUND', 'Table unknown.');
         if (!hasMedia(request, 'field'))
-          return notFound('not_found', 'Route inconnue (Content-Type : field+json).');
+          return notFound('not_found', 'Route unknown (Content-Type : field+json).');
         const input = await catalogInput(request);
         if (input instanceof Response) return input;
         return HttpResponse.json(dataDb.createField(table, input), { status: 201, headers: MEDIA('field') });
@@ -402,7 +401,7 @@ export function dataHandlers() {
 
     http.get(route('/layers/:layer/databases/:database/tables/:table/fields/:field'), ({ params }) => {
       const field = fieldOf(tableOf(databaseOf(layerOf(params), params), params), params);
-      if (!field) return notFound('FIELD_NOT_FOUND', 'Champ inconnu.');
+      if (!field) return notFound('FIELD_NOT_FOUND', 'Unknown field.');
       return HttpResponse.json(dataDb.publicField(field), { headers: MEDIA('field') });
     }),
 
@@ -410,7 +409,7 @@ export function dataHandlers() {
       route('/layers/:layer/databases/:database/tables/:table/fields/:field'),
       async ({ params, request }) => {
         const field = fieldOf(tableOf(databaseOf(layerOf(params), params), params), params);
-        if (!field) return notFound('FIELD_NOT_FOUND', 'Champ inconnu.');
+        if (!field) return notFound('FIELD_NOT_FOUND', 'Unknown field.');
         const patched = patchGoverned(field, (await request.json()) as Operations);
         if (patched instanceof Response) return patched;
         return HttpResponse.json(dataDb.publicField(patched), { headers: MEDIA('field') });
@@ -419,12 +418,12 @@ export function dataHandlers() {
 
     http.delete(route('/layers/:layer/databases/:database/tables/:table/fields/:field'), ({ params }) => {
       const field = fieldOf(tableOf(databaseOf(layerOf(params), params), params), params);
-      if (!field) return notFound('FIELD_NOT_FOUND', 'Champ inconnu.');
+      if (!field) return notFound('FIELD_NOT_FOUND', 'Unknown field.');
       dataDb.deleteField(field);
       return new HttpResponse(null, { status: 202 });
     }),
 
-    // --- entrepôts SQL ------------------------------------------------------
+    // --- SQL warehouses -----------------------------------------------------
     http.get(route('/datawarehouses'), ({ request }) => {
       const url = new URL(request.url);
       const number = Number(url.searchParams.get('page') ?? 0);
@@ -436,29 +435,29 @@ export function dataHandlers() {
 
     http.get(route('/datawarehouses/:warehouseId'), ({ params }) => {
       const warehouse = dataDb.warehouse(String(params['warehouseId']));
-      if (!warehouse) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Entrepôt inconnu.');
+      if (!warehouse) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Unknown warehouse.');
       return HttpResponse.json(warehouse, { headers: MEDIA('datawarehouse') });
     }),
 
     /**
-     * `createDataWarehouse` (2026-10-23) : `managed` + `trino` → un Trino dédié sur une infrastructure (ADR 0104 :
-     * sans elle, 501 `datawarehouse.trino-platform`) ;
-     * `external` + moteur à pilote → la base déclarée ; Starburst → 501 `datawarehouse.starburst`
-     * (coupé, dette 53), comme `DataWarehouseManager`. ADR 0094 : Snowflake se déclare par son compte
-     * (`account`, pas d'hôte) ; DB2 répond 501 `datawarehouse.driver.db2`, comme une installation dont
-     * l'exploitant n'a pas fourni le pilote d'IBM (le cas par défaut : graal ne le livre pas).
+     * `createDataWarehouse` (2026-10-23): `managed` + `trino` → a dedicated Trino on an infrastructure (ADR 0104:
+     * without one, 501 `datawarehouse.trino-platform`);
+     * `external` + engine with a driver → the declared database; Starburst → 501 `datawarehouse.starburst`
+     * (disabled, debt 53), like `DataWarehouseManager`. ADR 0094: Snowflake is declared by its account
+     * (`account`, no host); DB2 answers 501 `datawarehouse.driver.db2`, like an installation whose
+     * operator has not provided IBM's driver (the default case: graal does not ship it).
      */
     http.post(route('/datawarehouses'), async ({ request }) => {
       if (!hasMedia(request, 'datawarehouse'))
-        return notFound('not_found', 'Route inconnue (Content-Type : datawarehouse+json).');
+        return notFound('not_found', 'Route unknown (Content-Type : datawarehouse+json).');
       const input = (await request.json()) as Parameters<typeof dataDb.createWarehouse>[0] & {
         password?: string;
         infrastructure_id?: string;
       };
-      if (!input?.options) return badRequest('MISSING_PARAMETER', 'options est obligatoire.');
+      if (!input?.options) return badRequest('MISSING_PARAMETER', 'options is required.');
       const engine = input.options.type;
-      // ADR 0100 : base gérée, déployée sur une infrastructure fiable et privée du locataire. Même ordre de
-      // contrôle que `DataWarehouseManager` puis `KubernetesManagedDatabaseSchedulerAdapter#prepare`.
+      // ADR 0100: managed database, deployed on a trusted and private infrastructure of the tenant. Same order of
+      // checks as `DataWarehouseManager` then `KubernetesManagedDatabaseSchedulerAdapter#prepare`.
       if (input.type === 'managed' && MANAGED_ENGINES.includes(engine)) {
         if (managedDatabasesOff()) return managedDisabled();
         if (!input.infrastructure_id?.trim())
@@ -475,7 +474,7 @@ export function dataHandlers() {
           return badRequest('MISSING_PARAMETER', 'Parameter storage_class is mandatory');
         const tenant = request.headers.get('X-Tenant');
         const infrastructure = adminDb.infrastructure(tenant, input.infrastructure_id);
-        // `INFRASTRUCTURE_NOT_FOUND` n'est pas un 404 du handler : `RefusalStatus` le rend en 400.
+        // `INFRASTRUCTURE_NOT_FOUND` is not a 404 of the handler: `RefusalStatus` renders it as 400.
         if (!infrastructure)
           return badRequest(
             'INFRASTRUCTURE_NOT_FOUND',
@@ -492,16 +491,16 @@ export function dataHandlers() {
           { status: 201, headers: MEDIA('datawarehouse') },
         );
       }
-      // ADR 0104 : plus de Trino de la plateforme. Un Trino géré SANS infrastructure → 501
-      // `datawarehouse.trino-platform`, rien d'écrit ; AVEC, un Trino dédié (ADR 0100 lot 2), mêmes refus
-      // d'infrastructure qu'une base gérée (`RelayedWorkloads.managedDatabaseRefusal`).
+      // ADR 0104: no more platform Trino. A managed Trino WITHOUT infrastructure → 501
+      // `datawarehouse.trino-platform`, nothing written; WITH one, a dedicated Trino (ADR 0100 lot 2), same
+      // infrastructure refusals as a managed database (`RelayedWorkloads.managedDatabaseRefusal`).
       if (input.type === 'managed' && engine === 'trino') {
         if (!input.infrastructure_id?.trim())
           return HttpResponse.json(
             {
               code: 'feature_disabled',
               message: 'feature_disabled: datawarehouse.trino-platform',
-              reason: 'Fonction désactivée sur cette installation.',
+              reason: 'Feature disabled on this installation.',
             },
             { status: 501, headers: MEDIA('error') },
           );
@@ -531,7 +530,7 @@ export function dataHandlers() {
           {
             code: 'feature_disabled',
             message: `feature_disabled: ${feature}`,
-            reason: 'Fonction désactivée sur cette installation.',
+            reason: 'Feature disabled on this installation.',
           },
           { status: 501, headers: MEDIA('error') },
         );
@@ -546,7 +545,7 @@ export function dataHandlers() {
         reachable &&
         Boolean(input.options.database && input.username && input.password);
       if (!input.name || !external)
-        return badRequest('DATAWAREHOUSE_INVALID', 'Entrepôt incomplet ou moteur non pris en charge.');
+        return badRequest('DATAWAREHOUSE_INVALID', 'Incomplete warehouse or unsupported engine.');
       const declared = { ...input };
       delete declared.password;
       return HttpResponse.json(dataDb.createWarehouse(declared), {
@@ -560,13 +559,13 @@ export function dataHandlers() {
         String(params['warehouseId']),
         (await request.json()) as Operations,
       );
-      if (!result) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Entrepôt inconnu.');
+      if (!result) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Unknown warehouse.');
       if (result === 'immutable') return badRequest('DATAWAREHOUSE_INVALID', 'type can not be changed');
-      if (result === 'name') return badRequest('MISSING_PARAMETER', 'name est obligatoire.');
+      if (result === 'name') return badRequest('MISSING_PARAMETER', 'name is required.');
       return HttpResponse.json(result, { headers: MEDIA('datawarehouse') });
     }),
 
-    /** `?purge=true|false` (ADR 0100) : le volume d'une base gérée part aussi ; toute autre valeur → 400. */
+    /** `?purge=true|false` (ADR 0100): the volume of a managed database goes too; any other value → 400. */
     http.delete(route('/datawarehouses/:warehouseId'), ({ params, request }) => {
       const purge = new URL(request.url).searchParams.get('purge') ?? 'false';
       if (purge !== 'true' && purge !== 'false')
@@ -579,15 +578,15 @@ export function dataHandlers() {
         return managedDisabled();
       return dataDb.deleteWarehouse(warehouseId)
         ? new HttpResponse(null, { status: 202 })
-        : notFound('DATAWAREHOUSE_NOT_FOUND', 'Entrepôt inconnu.');
+        : notFound('DATAWAREHOUSE_NOT_FOUND', 'Unknown warehouse.');
     }),
 
-    // `startDataWarehouse` / `stopDataWarehouse` (ADR 0100) : 202 sans corps, base gérée seulement.
+    // `startDataWarehouse` / `stopDataWarehouse` (ADR 0100): 202 without body, managed database only.
     ...(['start', 'stop'] as const).map((action) =>
       http.post(route(`/datawarehouses/:warehouseId/${action}`), ({ params }) => {
         const warehouseId = String(params['warehouseId']);
         const warehouse = dataDb.warehouse(warehouseId);
-        if (!warehouse) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Entrepôt inconnu.');
+        if (!warehouse) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Unknown warehouse.');
         if (!isMockManagedDatabase(warehouse))
           return badRequest(
             'DATAWAREHOUSE_INVALID',
@@ -601,13 +600,13 @@ export function dataHandlers() {
 
     http.get(route('/datawarehouses/:warehouseId/tables'), ({ params }) => {
       const warehouseId = String(params['warehouseId']);
-      if (!dataDb.warehouse(warehouseId)) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Entrepôt inconnu.');
+      if (!dataDb.warehouse(warehouseId)) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Unknown warehouse.');
       return HttpResponse.json(dataDb.warehouseTables(warehouseId), { headers: MEDIA('table') });
     }),
 
     http.get(route('/datawarehouses/:warehouseId/changes'), ({ params, request }) => {
       const warehouseId = String(params['warehouseId']);
-      if (!dataDb.warehouse(warehouseId)) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Entrepôt inconnu.');
+      if (!dataDb.warehouse(warehouseId)) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Unknown warehouse.');
       const url = new URL(request.url);
       const number = Number(url.searchParams.get('page') ?? 0);
       const size = Number(url.searchParams.get('size') ?? 20);
@@ -616,29 +615,29 @@ export function dataHandlers() {
       });
     }),
 
-    // Curseur en en-tête `X-Cursor`, comme les journaux de run (`DataWarehouseHandler#getLogs`).
+    // Cursor in the `X-Cursor` header, like the run logs (`DataWarehouseHandler#getLogs`).
     http.get(route('/datawarehouses/:warehouseId/logs'), ({ params }) => {
       const warehouseId = String(params['warehouseId']);
-      if (!dataDb.warehouse(warehouseId)) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Entrepôt inconnu.');
+      if (!dataDb.warehouse(warehouseId)) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Unknown warehouse.');
       const entries = dataDb.warehouseLogs(warehouseId);
       return HttpResponse.json(entries, { headers: { ...MEDIA('log'), 'X-Cursor': String(entries.length) } });
     }),
 
     /**
-     * `POST /datawarehouses/{id}/queries` (`queryDataWarehouse`, ADR 0020 §5) : une instruction de
-     * LECTURE (`SELECT`, `WITH`, `VALUES`, `SHOW`, `DESCRIBE`, `EXPLAIN`), sinon 400
-     * `DATAWAREHOUSE_QUERY_FORBIDDEN` comme le serveur ; `limit` et `page` paginent.
+     * `POST /datawarehouses/{id}/queries` (`queryDataWarehouse`, ADR 0020 §5): a READ
+     * statement (`SELECT`, `WITH`, `VALUES`, `SHOW`, `DESCRIBE`, `EXPLAIN`), otherwise 400
+     * `DATAWAREHOUSE_QUERY_FORBIDDEN` like the server; `limit` and `page` paginate.
      */
     http.post(route('/datawarehouses/:warehouseId/queries'), async ({ params, request }) => {
       const warehouse = dataDb.warehouse(String(params['warehouseId']));
-      if (!warehouse) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Entrepôt inconnu.');
+      if (!warehouse) return notFound('DATAWAREHOUSE_NOT_FOUND', 'Unknown warehouse.');
       const input = (await request.json()) as { sql?: unknown; limit?: unknown; page?: unknown };
       const sql = typeof input.sql === 'string' ? input.sql.trim() : '';
       if (
         !/^(select|with|values|show|describe|desc|explain)\b/iu.test(sql) ||
         /^explain\s+analyze\b/iu.test(sql)
       )
-        return badRequest('DATAWAREHOUSE_QUERY_FORBIDDEN', 'Seules les lectures sont permises.');
+        return badRequest('DATAWAREHOUSE_QUERY_FORBIDDEN', 'Only reads are allowed.');
       const limit = typeof input.limit === 'number' ? input.limit : 100;
       const pageNumber = typeof input.page === 'number' ? input.page : 0;
       return HttpResponse.json(dataDb.query(sql, limit, pageNumber), { headers: MEDIA('query') });

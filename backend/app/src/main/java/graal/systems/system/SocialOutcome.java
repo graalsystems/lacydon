@@ -10,8 +10,8 @@ package graal.systems.system;
  */
 
 /**
- * Le résultat d'une écriture sociale idempotente (s'abonner, réagir) : la valeur, et si l'appel a
- * changé quelque chose — 201 au contrat — ou trouvé l'état déjà en place — 200.
+ * The result of an idempotent social write (follow, react): the value, and whether the call
+ * changed something — 201 in the contract — or found the state already in place — 200.
  */
 public record SocialOutcome<T>(T value, boolean changed) {
 }

@@ -7,7 +7,7 @@ import { createTestQueryClient, renderWithProviders, seedPermissions, stubFetch 
 import { listStreams } from './stream-api';
 import { StreamsPage } from './stream-pages';
 
-// Pas de routeur dans les tests d'écran : un lien rend son adresse.
+// No router in screen tests: a link renders its address.
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
     to,
@@ -24,14 +24,14 @@ vi.mock('@tanstack/react-router', () => ({
 afterEach(() => vi.unstubAllGlobals());
 
 const STREAM = {
-  id: 'str_mesures',
-  name: 'mesures-postes-sources',
+  id: 'str_measures',
+  name: 'substation-measurements',
   type: 'managed',
   options: { type: 'kafka' },
   status: 'running',
 };
 
-/** Ce que rend VRAIMENT `GET /streams` (`StreamHandler#findStreams`, `Page<Stream>`), pas le tableau du contrat. */
+/** What `GET /streams` REALLY returns (`StreamHandler#findStreams`, `Page<Stream>`), not the array of the contract. */
 const backendPage = (content: unknown[]) => ({
   content,
   number: 0,
@@ -42,15 +42,15 @@ const backendPage = (content: unknown[]) => ({
   last: true,
 });
 
-describe('streams — régression prod du 2026-10-30', () => {
-  it('listStreams accepte la page du backend ET le tableau du contrat', async () => {
+describe('streams — production regression of 2026-10-30', () => {
+  it('listStreams accepts the backend page AND the contract array', async () => {
     stubFetch([{ match: /\/streams(\?|$)/u, body: backendPage([STREAM]) }]);
-    expect((await listStreams()).items.map((stream) => stream.id)).toEqual(['str_mesures']);
+    expect((await listStreams()).items.map((stream) => stream.id)).toEqual(['str_measures']);
     stubFetch([{ match: /\/streams(\?|$)/u, body: [STREAM] }]);
-    expect((await listStreams()).items.map((stream) => stream.id)).toEqual(['str_mesures']);
+    expect((await listStreams()).items.map((stream) => stream.id)).toEqual(['str_measures']);
   });
 
-  it('listStreams lit TOUTES les pages (page/size au contrat), pas seulement les 20 premiers flux', async () => {
+  it('listStreams reads ALL pages (page/size per the contract), not only the first 20 streams', async () => {
     const streams = Array.from({ length: 130 }, (_, i) => ({ ...STREAM, id: `str_${i}`, name: `flux-${i}` }));
     const pageOf = (page: number) => ({
       content: streams.slice(page * 100, page * 100 + 100),
@@ -70,7 +70,7 @@ describe('streams — régression prod du 2026-10-30', () => {
     expect(all.items.at(-1)?.id).toBe('str_129');
   });
 
-  it('la liste se rend sur une page du backend (avant : frontière d’erreur)', async () => {
+  it('the list renders on a backend page (before: error boundary)', async () => {
     stubFetch([{ match: /\/streams(\?|$)/u, body: backendPage([STREAM]) }]);
     const client = seedPermissions(createTestQueryClient(), {
       tenantId: 't1',
@@ -78,10 +78,10 @@ describe('streams — régression prod du 2026-10-30', () => {
       granted: ['/stream/create'],
     });
     renderWithProviders(<StreamsPage tenantId="t1" />, { client });
-    expect(await screen.findByText('mesures-postes-sources')).toBeTruthy();
+    expect(await screen.findByText('substation-measurements')).toBeTruthy();
   });
 
-  it('une page vide (167 octets en prod) donne l’état vide, pas une erreur', async () => {
+  it('an empty page (167 bytes in prod) gives the empty state, not an error', async () => {
     stubFetch([{ match: /\/streams(\?|$)/u, body: backendPage([]) }]);
     renderWithProviders(<StreamsPage tenantId="t1" />);
     expect(await screen.findByText(i18n.t('admin.streams.empty.title'))).toBeTruthy();

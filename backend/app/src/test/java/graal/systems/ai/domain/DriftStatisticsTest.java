@@ -30,7 +30,7 @@ class DriftStatisticsTest {
     }
 
     @Test
-    @DisplayName("même loi : PSI faible, KS petit, p-valeur élevée ; loi décalée d'un écart-type : dérive nette")
+    @DisplayName("same distribution: low PSI, small KS, high p-value; distribution shifted by one standard deviation: clear drift")
     void numericDrift() {
         Random random = new Random(42);
         double[] reference = normal(random, 2000, 0);
@@ -50,7 +50,7 @@ class DriftStatisticsTest {
     }
 
     @Test
-    @DisplayName("KS exact sur un petit cas, et PSI catégoriel")
+    @DisplayName("exact KS on a small case, and categorical PSI")
     void smallCasesAndCategories() {
         assertThat(DriftStatistics.ks(new double[]{1, 2, 3, 4}, new double[]{3, 4, 5, 6})).isCloseTo(0.5, within(1e-9));
         List<String> reference = new ArrayList<>();
@@ -63,6 +63,6 @@ class DriftStatisticsTest {
         assertThat(DriftStatistics.psiCategorical(reference, current)).isGreaterThan(DriftStatistics.DRIFT);
         List<String> withNew = new ArrayList<>(reference);
         withNew.set(0, "est");
-        assertThat(DriftStatistics.psiCategorical(reference, withNew)).as("une catégorie nouvelle compte, sans infini").isFinite().isPositive();
+        assertThat(DriftStatistics.psiCategorical(reference, withNew)).as("a new category counts, without infinity").isFinite().isPositive();
     }
 }

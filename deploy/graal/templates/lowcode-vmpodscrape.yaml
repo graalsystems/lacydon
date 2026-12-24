@@ -1,10 +1,10 @@
 {{- if and .Values.lowcode.enabled .Values.lowcode.metrics.podScrape.enabled }}
-# Où sont les métriques du moteur low-code, pour le vmagent de la plateforme (même contrat que
-# api-vmpodscrape.yaml). `/metrics` de starlette_exporter (préfixe `low_code`), servi sur le port
-# `http` du pod — le service est INTERNE (aucune route publique, graal-api le proxifie).
-# Prérequis HORS chart : la NetworkPolicy du namespace admet `victoriametrics` sur ce port
-# (`lowcode.port`, 8000 ; extraIngress de la plateforme hôte), sans quoi le scrape expire.
-# Sans opérateur VictoriaMetrics (k3d, vanilla) : `lowcode.metrics.podScrape.enabled: false`.
+# Where the metrics of the low-code engine are, for the platform's vmagent (same contract as
+# api-vmpodscrape.yaml). `/metrics` of starlette_exporter (prefix `low_code`), served on the `http`
+# port of the pod — the service is INTERNAL (no public route, graal-api proxies it).
+# Prerequisite OUTSIDE the chart: the namespace NetworkPolicy admits `victoriametrics` on this port
+# (`lowcode.port`, 8000; host platform extraIngress), otherwise the scrape times out.
+# Without the VictoriaMetrics operator (k3d, vanilla): `lowcode.metrics.podScrape.enabled: false`.
 apiVersion: operator.victoriametrics.com/v1beta1
 kind: VMPodScrape
 metadata:

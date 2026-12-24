@@ -6,8 +6,8 @@ import { IdentityCreatePage } from '@/features/data/kerberos-identities/identity
 import { ConsoleShell } from '@/features/shell/console-shell';
 
 /**
- * Nouvelle identité Kerberos (ADR 0114, lot K2). La source vit dans l'URL (`?source=password`) ; la première
- * (`keytab`) ne l'écrit pas.
+ * New Kerberos identity (ADR 0114, lot K2). The source lives in the URL (`?source=password`); the first
+ * one (`keytab`) does not write it.
  */
 export const Route = createFileRoute('/$tenant/projects/$projectId/kerberos-identities/new')({
   validateSearch: (search: Record<string, unknown>): { source?: Exclude<IdentitySource, 'keytab'> } =>

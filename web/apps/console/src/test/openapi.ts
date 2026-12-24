@@ -1,31 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 import { parse } from 'yaml';
-// Le contrat qui fait foi est celui du backend (`backend/protocol`), PAS la copie figée de
-// `packages/api/contract/` (elle a déjà divergé : `compatible_framework`, `vars`). `?raw` : Vite
-// lit le fichier en texte, sans types Node dans la console.
+// The authoritative contract is the backend's (`backend/protocol`), NOT the frozen copy in
+// `packages/api/contract/` (it has already diverged: `compatible_framework`, `vars`). `?raw`: Vite
+// reads the file as text, with no Node types in the console.
 import commonSource from '../../../../../backend/protocol/src/main/resources/common-v100.yaml?raw';
 import mergedSource from '../../../../../backend/protocol/src/main/resources/merged.yaml?raw';
 
 /**
- * Validateur du sous-ensemble d'OpenAPI 3.0 qu'emploie `merged.yaml` : `type`, `properties`,
+ * Validator of the subset of OpenAPI 3.0 used by `merged.yaml`: `type`, `properties`,
  * `items`, `required`, `enum`, `format: date-time`, `additionalProperties`, `allOf`, `oneOf`,
- * `anyOf`, `discriminator`, `nullable`, et les `$ref` locaux ou vers `common-v100.yaml`.
+ * `anyOf`, `discriminator`, `nullable`, and `$ref`s that are local or point to `common-v100.yaml`.
  *
- * Écrit à la main plutôt qu'avec ajv : ajv ne lit pas l'OpenAPI 3.0 (`nullable`, `discriminator`,
- * `$ref` inter-fichiers) sans deux dépendances de plus, pour 150 lignes de logique.
+ * Written by hand rather than with ajv: ajv does not read OpenAPI 3.0 (`nullable`, `discriminator`,
+ * cross-file `$ref`) without two more dependencies, for 150 lines of logic.
  *
- * Deux choix, faits pour attraper un mock qui **invente** :
- *   1. **Strict sur les propriétés** : une clé absente du schéma est une violation, sauf si le
- *      schéma déclare `additionalProperties`. OpenAPI tolère les clés en trop par défaut ; un mock
- *      qui en ajoute fait croire à l'écran qu'une donnée existe, et c'est précisément ce qu'on
- *      veut voir tomber.
- *   2. **Une seule tolérance, nommée** : un schéma réduit à `{type: object}` — ni propriétés, ni
- *      `additionalProperties` — est la traduction, par le générateur, d'un `Object` Java : valeur
- *      d'une `Map<String, Object>` (`metadata`, `vars`) ou `Patch.value`. Le backend y met des
- *      nombres, des chaînes, des booléens. Une telle valeur est acceptée quel que soit son type.
+ * Two choices, made to catch a mock that **invents**:
+ *   1. **Strict on properties**: a key absent from the schema is a violation, unless the
+ *      schema declares `additionalProperties`. OpenAPI tolerates extra keys by default; a mock
+ *      that adds some makes the screen believe a piece of data exists, and that is precisely what
+ *      we want to see fail.
+ *   2. **A single, explicit tolerance**: a schema reduced to `{type: object}` — neither properties nor
+ *      `additionalProperties` — is the generator's translation of a Java `Object`: the value
+ *      of a `Map<String, Object>` (`metadata`, `vars`) or `Patch.value`. The backend puts
+ *      numbers, strings and booleans in it. Such a value is accepted whatever its type.
  *
- * Les clés en trop se jugent au niveau qui COMPOSE le schéma (`allOf`, branche de discriminant) :
- * `JobPage` = `allOf: [Page, {content}]`, et `content` n'est pas « en trop » pour `Page` seul.
+ * Extra keys are judged at the level that COMPOSES the schema (`allOf`, discriminator branch):
+ * `JobPage` = `allOf: [Page, {content}]`, and `content` is not "extra" for `Page` alone.
  */
 export type Schema = {
   type?: string;
@@ -63,15 +63,15 @@ export const contract = DOCS['merged']!;
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 
-/** `{jobId}` et `:jobId` s'écrivent tous deux `{}` : seule la forme du chemin compte. */
+/** `{jobId}` and `:jobId` are both written `{}`: only the shape of the path counts. */
 const shape = (path: string) => path.replace(/\{[^}]+\}/gu, '{}').replace(/:[A-Za-z_]+/gu, '{}');
 
 export type ContractOperation = { path: string; method: string; operation: Operation };
 
 /**
- * Opération du contrat pour une méthode et un chemin concret ou gabarit (`/jobs/abc/runs` ou
- * `/jobs/:jobId/runs`). Les chemins du contrat qui portent une query (`/code?download`) sont
- * comparés sur leur partie chemin, et préférés quand la requête porte ce marqueur.
+ * Contract operation for a method and a concrete or template path (`/jobs/abc/runs` or
+ * `/jobs/:jobId/runs`). Contract paths that carry a query (`/code?download`) are compared on
+ * their path part, and preferred when the request carries that marker.
  */
 export function findOperation(method: string, path: string, query = ''): ContractOperation | undefined {
   const verb = method.toLowerCase();
@@ -91,7 +91,7 @@ export function findOperation(method: string, path: string, query = ''): Contrac
     if (marker && !new URLSearchParams(query).has(marker.split('=')[0] ?? '')) continue;
     candidates.push({ path: template, method: verb, operation });
   }
-  // Un segment littéral l'emporte sur un paramètre (`/tenants/me` avant `/tenants/{tenantId}`).
+  // A literal segment wins over a parameter (`/tenants/me` before `/tenants/{tenantId}`).
   candidates.sort((a, b) => literalCount(b.path) - literalCount(a.path) || (b.path.includes('?') ? 1 : -1));
   return candidates[0];
 }
@@ -114,19 +114,19 @@ function resolve(schema: Schema, doc: string): { schema: Schema; doc: string } {
     seen.add(key);
     const name = (pointer ?? '').split('/').pop() ?? '';
     const target = DOCS[where]?.components?.schemas?.[name];
-    if (!target) throw new Error(`$ref introuvable : ${current.$ref} (depuis ${doc})`);
+    if (!target) throw new Error(`$ref not found: ${current.$ref} (from ${doc})`);
     current = target;
   }
   return { schema: current, doc: where };
 }
 
-/** `{type: object}` seul, sans propriétés : la traduction d'un `Object` Java. Voir l'en-tête. */
+/** `{type: object}` alone, without properties: the translation of a Java `Object`. See the header. */
 const isJavaObject = (schema: Schema) =>
   schema.type === 'object' && !schema.properties && schema.additionalProperties === undefined && !schema.$ref;
 
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
 
-/** Propriétés connues d'un schéma, `allOf` et branche de discriminant compris. */
+/** Known properties of a schema, `allOf` and discriminator branch included. */
 function knownProperties(
   schema: Schema,
   doc: string,
@@ -164,9 +164,9 @@ function hasAdditional(schema: Schema, doc: string): boolean {
 }
 
 /**
- * `expanded` : schémas dont le discriminant a déjà été suivi sur CETTE valeur. Une branche
- * (`CronSchedule`) hérite de son parent par `allOf: [Schedule]`, qui porte le même discriminant :
- * sans ce garde, parent et branche se renvoient la valeur à l'infini.
+ * `expanded`: schemas whose discriminator has already been followed on THIS value. A branch
+ * (`CronSchedule`) inherits from its parent through `allOf: [Schedule]`, which carries the same discriminator:
+ * without this guard, parent and branch pass the value back and forth forever.
  */
 export function validate(
   value: unknown,
@@ -181,38 +181,37 @@ export function validate(
   if (isJavaObject(resolved)) return errors;
 
   if (value === null) {
-    return resolved.nullable ? [] : [`${path} : null non autorisé (le contrat ne déclare pas nullable)`];
+    return resolved.nullable ? [] : [`${path}: null not allowed (the contract does not declare nullable)`];
   }
   if (resolved.enum && !resolved.enum.includes(value)) {
-    errors.push(`${path} : ${JSON.stringify(value)} hors de l'énumération ${JSON.stringify(resolved.enum)}`);
+    errors.push(`${path}: ${JSON.stringify(value)} outside the enum ${JSON.stringify(resolved.enum)}`);
   }
   for (const part of resolved.allOf ?? [])
     errors.push(...validate(value, part, path, where, expanded, false));
   if (resolved.oneOf || resolved.anyOf) {
     const branches = resolved.oneOf ?? resolved.anyOf ?? [];
     const ok = branches.filter((branch) => validate(value, branch, path, where).length === 0).length;
-    if (ok === 0)
-      errors.push(`${path} : aucune branche de ${resolved.oneOf ? 'oneOf' : 'anyOf'} ne correspond`);
+    if (ok === 0) errors.push(`${path}: no branch of ${resolved.oneOf ? 'oneOf' : 'anyOf'} matches`);
   }
 
   const type = resolved.type ?? (resolved.properties ? 'object' : undefined);
   switch (type) {
     case 'string':
-      if (typeof value !== 'string') errors.push(`${path} : chaîne attendue, ${typeof value} reçu`);
+      if (typeof value !== 'string') errors.push(`${path}: string expected, got ${typeof value}`);
       else if (resolved.format === 'date-time' && !ISO_DATE_TIME.test(value))
-        errors.push(`${path} : date-time ISO 8601 attendue, « ${value} » reçu`);
+        errors.push(`${path}: ISO 8601 date-time expected, got "${value}"`);
       break;
     case 'integer':
-      if (!Number.isInteger(value)) errors.push(`${path} : entier attendu, ${JSON.stringify(value)} reçu`);
+      if (!Number.isInteger(value)) errors.push(`${path}: integer expected, got ${JSON.stringify(value)}`);
       break;
     case 'number':
-      if (typeof value !== 'number') errors.push(`${path} : nombre attendu, ${typeof value} reçu`);
+      if (typeof value !== 'number') errors.push(`${path}: number expected, got ${typeof value}`);
       break;
     case 'boolean':
-      if (typeof value !== 'boolean') errors.push(`${path} : booléen attendu, ${typeof value} reçu`);
+      if (typeof value !== 'boolean') errors.push(`${path}: boolean expected, got ${typeof value}`);
       break;
     case 'array':
-      if (!Array.isArray(value)) errors.push(`${path} : tableau attendu, ${typeof value} reçu`);
+      if (!Array.isArray(value)) errors.push(`${path}: array expected, got ${typeof value}`);
       else if (resolved.items)
         value.forEach((item, index) =>
           errors.push(...validate(item, resolved.items!, `${path}[${index}]`, where)),
@@ -220,12 +219,12 @@ export function validate(
       break;
     case 'object': {
       if (typeof value !== 'object' || Array.isArray(value)) {
-        errors.push(`${path} : objet attendu, ${Array.isArray(value) ? 'tableau' : typeof value} reçu`);
+        errors.push(`${path}: object expected, got ${Array.isArray(value) ? 'array' : typeof value}`);
         break;
       }
       const record = value as Record<string, unknown>;
       for (const name of resolved.required ?? [])
-        if (!(name in record)) errors.push(`${path}.${name} : requis par le contrat, absent`);
+        if (!(name in record)) errors.push(`${path}.${name}: required by the contract, missing`);
       for (const [name, property] of Object.entries(resolved.properties ?? {}))
         if (name in record) errors.push(...validate(record[name], property, `${path}.${name}`, where));
       const branch = expanded.has(resolved) ? undefined : discriminated(resolved, where, record);
@@ -241,7 +240,7 @@ export function validate(
           errors.push(...validate(record[name], additional, `${path}.${name}`, where));
       } else if (checkExtras && !hasAdditional(resolved, where)) {
         for (const name of extra)
-          errors.push(`${path}.${name} : propriété absente du schéma (le mock l'invente)`);
+          errors.push(`${path}.${name}: property absent from the schema (the mock invents it)`);
       }
       break;
     }
@@ -253,46 +252,46 @@ export function validate(
 
 const bare = (mediaType: string) => (mediaType.split(';')[0] ?? '').trim();
 
-/** Schéma de la réponse `status` / `mediaType` d'une opération, ou la raison de son absence. */
+/** Response schema of an operation for `status` / `mediaType`, or the reason why there is none. */
 export function responseSchema(
   operation: Operation,
   status: number,
   mediaType: string,
 ): { schema?: Schema; declared: string[]; problem?: string } {
-  // Règle 2 du dépôt : une fonction coupée répond 501 `feature_disabled` sur N'IMPORTE quelle
-  // opération. C'est une convention transverse, que le contrat ne répète pas opération par
-  // opération : le corps est alors le schéma `Error` commun.
+  // Repository rule 2: a disabled feature answers 501 `feature_disabled` on ANY
+  // operation. It is a cross-cutting convention, which the contract does not repeat operation by
+  // operation: the body is then the common `Error` schema.
   if (status === 501) {
     return bare(mediaType) === 'application/vnd.graal.systems.v1.error+json'
       ? { declared: [bare(mediaType)], schema: { $ref: 'common-v100.yaml#/components/schemas/Error' } }
-      : { declared: [], problem: `un 501 doit porter le média type error, « ${bare(mediaType)} » reçu` };
+      : { declared: [], problem: `a 501 must carry the error media type, got "${bare(mediaType)}"` };
   }
-  // Écart connu du contrat, pas du mock : les créations du backend répondent 201
-  // (`ServerResponse.created(...)`, ex. `JobHandler#createRunForJob`) là où le contrat déclare 200.
-  // On valide alors le corps contre le schéma du 200.
+  // Known gap in the contract, not in the mock: the backend's creations answer 201
+  // (`ServerResponse.created(...)`, e.g. `JobHandler#createRunForJob`) where the contract declares 200.
+  // The body is then validated against the 200 schema.
   const declaredStatus =
     status === 201 && !operation.responses?.['201'] && operation.responses?.['200'] ? '200' : String(status);
   const response = operation.responses?.[declaredStatus] ?? operation.responses?.['default'];
-  if (!response) return { declared: [], problem: `statut ${status} absent du contrat` };
+  if (!response) return { declared: [], problem: `status ${status} absent from the contract` };
   const content = response.content ?? {};
   const declared = Object.keys(content).map(bare);
   const entry = Object.entries(content).find(([type]) => bare(type) === bare(mediaType));
   if (!entry)
     return {
       declared,
-      problem: `média type « ${bare(mediaType)} » non déclaré (${declared.join(', ') || 'aucun corps'})`,
+      problem: `media type "${bare(mediaType)}" not declared (${declared.join(', ') || 'no body'})`,
     };
   return { declared, ...(entry[1].schema ? { schema: entry[1].schema } : {}) };
 }
 
-/** Schéma du corps de requête d'une opération pour un média type donné. */
+/** Schema of an operation's request body for a given media type. */
 export function requestSchema(operation: Operation, mediaType: string): Schema | undefined {
   const content = operation.requestBody?.content ?? {};
   const entry = Object.entries(content).find(([type]) => bare(type) === bare(mediaType));
   return entry?.[1].schema;
 }
 
-/** Paramètres de query que le contrat déclare `required` et que la requête n'envoie pas. */
+/** Query parameters that the contract declares `required` and that the request does not send. */
 export function missingRequiredQuery(operation: Operation, query: string): string[] {
   const sent = new URLSearchParams(query);
   return (operation.parameters ?? [])

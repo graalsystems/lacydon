@@ -50,8 +50,8 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
-// S1 : en Boot 4, le bean WebTestClient ne vient plus d'un ContextCustomizer implicite ;
-// il faut importer WebTestClientAutoConfiguration par @AutoConfigureWebTestClient.
+// S1: in Boot 4, the WebTestClient bean no longer comes from an implicit ContextCustomizer;
+// WebTestClientAutoConfiguration must be imported through @AutoConfigureWebTestClient.
 @AutoConfigureWebTestClient
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -111,7 +111,7 @@ public class JobHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("Derniers envois d'alertes : la liste du port, en JSON snake_case")
+    @DisplayName("Latest alert deliveries: the list of the port, as snake_case JSON")
     public void findNotificationDeliveries_json() {
         graal.systems.system.NotificationDelivery delivery = new graal.systems.system.NotificationDelivery();
         delivery.setId("d-1");
@@ -137,7 +137,7 @@ public class JobHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("Derniers envois d'alertes d'un job introuvable (ou sans droit de lecture) : 404 nommé, port jamais appelé")
+    @DisplayName("Latest alert deliveries of a job not found (or without read permission): explicit 404, port never called")
     public void findNotificationDeliveries_notFound() {
         Mockito.reset(this.notificationManagerInputPort);
         when(this.jobManagerInputPort.findJobByJobId(this.tenant, "2")).thenReturn(Mono.empty());
@@ -326,12 +326,12 @@ public class JobHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("Dette 36 : un run low-code rendu sans ses métadonnées lowcode_* (liste et détail), qui restent sur l'objet du domaine")
+    @DisplayName("Debt 36: a low-code run returned without its lowcode_* metadata (list and detail), which stay on the domain object")
     public void lowCodeRunKeysAreNotReturned() {
 
         // Given
         JobRun run = getRun();
-        LowCodeCredentials.RUN_KEYS.forEach(key -> run.getMetadata().set(key, "figé"));
+        LowCodeCredentials.RUN_KEYS.forEach(key -> run.getMetadata().set(key, "frozen"));
         when(this.jobManagerInputPort.findRunsByJobId(this.tenant, "1")).thenReturn(Flux.just(run));
         when(this.jobManagerInputPort.findRunByJobIdAndRunId(this.tenant, "1", "123")).thenReturn(Mono.just(run));
 
@@ -359,7 +359,7 @@ public class JobHandlerTests extends BaseHanderTests {
         Mockito.verify(this.jobManagerInputPort).findRunByJobIdAndRunId(this.tenant, "1", "123");
     }
 
-    // ---- Lots L3 et L4 : journal conservé et rapport de run -------------------------------------------
+    // ---- Lots L3 and L4: kept log and run report -----------------------------------------------------
 
     private JobRun retainedRun() {
         JobRun run = new JobRun();
@@ -369,14 +369,14 @@ public class JobHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("GET .../logs : le pod a disparu, la route rend le journal conservé (format de l'API, X-Cursor)")
+    @DisplayName("GET .../logs: the pod is gone, the route returns the kept log (API format, X-Cursor)")
     public void getLogs_fallsBackToTheRetainedLog() {
         Mockito.reset(this.loggingManagerInputPort);
         Job job = getJob();
         JobRun run = retainedRun();
         graal.systems.system.LogEntry entry = new graal.systems.system.LogEntry();
         entry.setAt(Instant.parse("2026-10-21T10:00:00Z"));
-        entry.setMessage("fin du journal conservé");
+        entry.setMessage("end of the kept log");
         entry.setSource("main");
         entry.setLevel("info");
         graal.systems.system.PagedLogs retained = new graal.systems.system.PagedLogs();
@@ -389,7 +389,7 @@ public class JobHandlerTests extends BaseHanderTests {
         this.webTestClient.get().uri(getBase() + "/jobs/1/runs/r1/logs").exchange()
                 .expectStatus().isOk()
                 .expectHeader().valueEquals("X-Cursor", "Y3Vyc29y")
-                .expectBody().jsonPath("$[0].message").isEqualTo("fin du journal conservé");
+                .expectBody().jsonPath("$[0].message").isEqualTo("end of the kept log");
 
         Mockito.verify(this.loggingManagerInputPort).getLogs(this.tenant, job, run, null);
         Mockito.verify(this.jobManagerInputPort).findJobByJobId(this.tenant, "1");
@@ -397,7 +397,7 @@ public class JobHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("GET .../report sans rapport déclaré : 200, listes vides, snake_case")
+    @DisplayName("GET .../report without a declared report: 200, empty lists, snake_case")
     public void getRunReport_withoutReport_isOkWithEmptyLists() {
         Mockito.reset(this.runRetentionManagerInputPort);
         JobRun run = retainedRun();
@@ -417,13 +417,13 @@ public class JobHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("GET .../report : le corps est en snake_case, sans notion d'un outil")
+    @DisplayName("GET .../report: the body is in snake_case, without any notion of a tool")
     public void getRunReport_isSnakeCase() {
         Mockito.reset(this.runRetentionManagerInputPort);
         JobRun run = retainedRun();
         graal.systems.system.RunReport report = graal.systems.system.RunReport.parse("r1", """
-                {"producer":"un-outil","invocations":[{"command":"build","exit_code":1,"elapsed":2.5}],
-                 "steps":[{"id":"s1","name":"etape","kind":"model","status":"error","outcome":"failure",
+                {"producer":"a-tool","invocations":[{"command":"build","exit_code":1,"elapsed":2.5}],
+                 "steps":[{"id":"s1","name":"step","kind":"model","status":"error","outcome":"failure",
                            "duration_seconds":1.5,"rows_affected":3,"failures":1,"depends_on":["s0"]}]}
                 """);
         when(this.jobManagerInputPort.findJobByJobId(this.tenant, "1")).thenReturn(Mono.just(getJob()));
@@ -448,7 +448,7 @@ public class JobHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("GET .../report d'un run inconnu : 404 RUN_NOT_FOUND, le rapport n'est pas ouvert")
+    @DisplayName("GET .../report of an unknown run: 404 RUN_NOT_FOUND, the report is not opened")
     public void getRunReport_unknownRun_is404() {
         Mockito.reset(this.runRetentionManagerInputPort);
         when(this.jobManagerInputPort.findJobByJobId(this.tenant, "1")).thenReturn(Mono.just(getJob()));
@@ -464,7 +464,7 @@ public class JobHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("GET .../report d'un job inconnu : 404 JOB_NOT_FOUND")
+    @DisplayName("GET .../report of an unknown job: 404 JOB_NOT_FOUND")
     public void getRunReport_unknownJob_is404() {
         Mockito.reset(this.runRetentionManagerInputPort);
         when(this.jobManagerInputPort.findJobByJobId(this.tenant, "nope")).thenReturn(Mono.empty());
@@ -478,17 +478,17 @@ public class JobHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("Journal en direct : statut, lots de lignes (id = curseur), puis end ; jamais mis en tampon")
+    @DisplayName("Live log: status, batches of lines (id = cursor), then end; never buffered")
     public void streamLogs() {
         io.micrometer.core.instrument.simple.SimpleMeterRegistry meters = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
         this.jobHandler.setMeterRegistry(meters);
-        String since = LogCursor.start().advance(List.of(LogLines.entry(Instant.EPOCH, "driver", "avant", "info"))).encode();
+        String since = LogCursor.start().advance(List.of(LogLines.entry(Instant.EPOCH, "driver", "before", "info"))).encode();
         when(this.jobManagerInputPort.findJobByJobId(this.tenant, "1")).thenReturn(Mono.just(getJob()));
         when(this.jobManagerInputPort.findRunByJobIdAndRunId(this.tenant, "1", "123")).thenReturn(Mono.just(getRun()));
         when(this.loggingManagerInputPort.streamLogs(Mockito.eq(this.tenant), Mockito.any(), Mockito.any(), Mockito.eq(since)))
                 .thenReturn(Flux.just(
                         LogStreamEvent.status("running", false),
-                        LogStreamEvent.log("v2.apres", List.of(LogLines.entry(Instant.EPOCH, "driver", "bonjour", "info"))),
+                        LogStreamEvent.log("v2.after", List.of(LogLines.entry(Instant.EPOCH, "driver", "hello", "info"))),
                         LogStreamEvent.end("complete")));
 
         List<ServerSentEvent<String>> events = this.webTestClient.get()
@@ -506,23 +506,23 @@ public class JobHandlerTests extends BaseHanderTests {
                 .block(Duration.ofSeconds(10));
 
         assertThat(events).extracting(ServerSentEvent::event).containsExactly("status", "log", "end");
-        assertThat(events.get(1).id()).isEqualTo("v2.apres");
+        assertThat(events.get(1).id()).isEqualTo("v2.after");
         assertThat(meters.get("graal.logs.streams").tag("outcome", "opened").counter().count()).isEqualTo(1);
-        // Le bail est rendu par le doFinally du SERVEUR, qui peut passer après que le client a vu la fin du flux :
-        // lu à 1 une fois sur le verify du 2026-10-28. On attend donc qu'il tombe, borné à 5 s.
+        // The lease is released by the SERVER's doFinally, which may run after the client has seen the end of the stream:
+        // read as 1 once on the verify of 2026-10-28. So we wait for it to drop, bounded to 5 s.
         io.micrometer.core.instrument.Gauge open = meters.get("graal.logs.streams.open").gauge();
         long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
         while (open.value() != 0 && System.nanoTime() < deadline) {
             Thread.onSpinWait();
         }
-        assertThat(open.value()).as("bail rendu à la fin du flux").isZero();
-        assertThat(events.get(1).data()).contains("bonjour");
+        assertThat(open.value()).as("lease returned at the end of the stream").isZero();
+        assertThat(events.get(1).data()).contains("hello");
         Mockito.verify(this.jobManagerInputPort).findJobByJobId(this.tenant, "1");
         Mockito.verify(this.jobManagerInputPort).findRunByJobIdAndRunId(this.tenant, "1", "123");
     }
 
     @Test
-    @DisplayName("Journal en direct, curseur illisible : 400 nommé, avant tout octet du flux")
+    @DisplayName("Live log, unreadable cursor: explicit 400, before any byte of the stream")
     public void streamLogs_badCursor() {
         this.webTestClient.get()
                 .uri(getBase() + "/jobs/1/runs/123/logs/stream?cursor=@@@")
@@ -534,7 +534,7 @@ public class JobHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("Journal en direct, run absent : 404 nommé, pas un flux vide")
+    @DisplayName("Live log, absent run: explicit 404, not an empty stream")
     public void streamLogs_runNotFound() {
         when(this.jobManagerInputPort.findJobByJobId(this.tenant, "1")).thenReturn(Mono.just(getJob()));
         when(this.jobManagerInputPort.findRunByJobIdAndRunId(this.tenant, "1", "404")).thenReturn(Mono.empty());
@@ -550,13 +550,13 @@ public class JobHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("Journal complet en texte : une ligne par entrée, la source quand il y en a plusieurs, en pièce jointe")
+    @DisplayName("Full log as text: one line per entry, the source when there are several, as an attachment")
     public void downloadLogs() {
         when(this.jobManagerInputPort.findJobByJobId(this.tenant, "1")).thenReturn(Mono.just(getJob()));
         when(this.jobManagerInputPort.findRunByJobIdAndRunId(this.tenant, "1", "123")).thenReturn(Mono.just(getRun()));
         when(this.loggingManagerInputPort.fullLog(Mockito.eq(this.tenant), Mockito.any(), Mockito.any())).thenReturn(Mono.just(List.of(
-                LogLines.entry(Instant.parse("2026-10-19T10:00:00Z"), "driver", "bonjour", "info"),
-                LogLines.entry(Instant.parse("2026-10-19T10:00:01Z"), "worker-0", "salut", "info"))));
+                LogLines.entry(Instant.parse("2026-10-19T10:00:00Z"), "driver", "hello", "info"),
+                LogLines.entry(Instant.parse("2026-10-19T10:00:01Z"), "worker-0", "hi", "info"))));
 
         String body = this.webTestClient.get()
                 .uri(getBase() + "/jobs/1/runs/123/logs/download")
@@ -566,7 +566,7 @@ public class JobHandlerTests extends BaseHanderTests {
                 .expectHeader().valueEquals("Content-Disposition", "attachment; filename=\"run-123.log\"")
                 .expectBody(String.class).returnResult().getResponseBody();
 
-        assertThat(body).isEqualTo("2026-10-19T10:00:00Z [driver] bonjour\n2026-10-19T10:00:01Z [worker-0] salut\n");
+        assertThat(body).isEqualTo("2026-10-19T10:00:00Z [driver] hello\n2026-10-19T10:00:01Z [worker-0] hi\n");
         Mockito.verify(this.jobManagerInputPort).findJobByJobId(this.tenant, "1");
         Mockito.verify(this.jobManagerInputPort).findRunByJobIdAndRunId(this.tenant, "1", "123");
     }

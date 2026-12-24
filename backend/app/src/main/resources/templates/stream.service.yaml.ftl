@@ -8,9 +8,9 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Le Service d'un flux géré : ClusterIP, joint par les runs du même locataire et par graal-api
-     (NetworkPolicy du flux), jamais par un Ingress. Son nom est celui qu'annonce le moteur
-     (advertised listener / advertised address) : un client qui suit la redirection du broker revient ici. -->
+<#-- The Service of a managed stream: ClusterIP, reached by the runs of the same tenant and by graal-api
+     (NetworkPolicy of the stream), never through an Ingress. Its name is the one the engine advertises
+     (advertised listener / advertised address): a client that follows the broker's redirect comes back here. -->
 ---
 apiVersion: v1
 kind: Service

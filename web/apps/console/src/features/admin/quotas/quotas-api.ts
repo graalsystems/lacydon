@@ -3,20 +3,20 @@ import { apiFetch } from '@graal/api';
 import { queryOptions } from '@tanstack/react-query';
 
 /**
- * Quotas et capacité (lot L5) — `GET /quotas`, `GET /quotas/{key}`, `GET /capacity`.
- * TODO client généré : appels typés locaux tant que C7 n'a pas régénéré `@graal/api`.
+ * Quotas and capacity (lot L5) — `GET /quotas`, `GET /quotas/{key}`, `GET /capacity`.
+ * TODO generated client: local typed calls as long as C7 has not regenerated `@graal/api`.
  *
- * Un quota se LIT ; le locataire ne l'édite pas (ni `POST` ni `PATCH` sur `/quotas`). Relever une limite
- * passe par un ticket `quota` (`QuotaDetails`), traité par l'administrateur de la PLATEFORME, qui seul pose
- * la limite d'une organisation (`PUT /tenants/{tenantId}/quotas/{key}`, décision D6 du 2026-10-27 — non
- * appelé par la console).
+ * A quota is READ; the tenant does not edit it (neither `POST` nor `PATCH` on `/quotas`). Raising a limit
+ * goes through a `quota` ticket (`QuotaDetails`), handled by the PLATFORM administrator, who alone sets
+ * the limit of an organization (`PUT /tenants/{tenantId}/quotas/{key}`, decision D6 of 2026-10-27 — not
+ * called by the console).
  *
- * Les quotas sont APPLIQUÉS (SEC-12, 2026-10-06) : `QuotaEnforcerJobEnricher` refuse un run au-delà d'un
- * plafond (400 `QUOTA_EXCEEDED`, `shared/quota-exceeded.ts`). `limit` est le plafond effectif — portée
- * `tenant` (fixé par la plateforme pour l'organisation), sinon `sku` (l'offre), sinon `default` (défaut de la
- * plateforme : 8 vCPU et 16 Gio pour la somme des runs en cours, valeurs du chart `api.runQuotas`) ;
- * `current` de `runs.cpu.max`, `runs.memory.max` et `run.max.parallel` est l'USAGE courant (runs en cours,
- * espaces en marche), arrondi au-dessus.
+ * Quotas are ENFORCED (SEC-12, 2026-10-06): `QuotaEnforcerJobEnricher` refuses a run beyond a
+ * ceiling (400 `QUOTA_EXCEEDED`, `shared/quota-exceeded.ts`). `limit` is the effective ceiling — scope
+ * `tenant` (set by the platform for the organization), otherwise `sku` (the offer), otherwise `default` (platform
+ * default: 8 vCPU and 16 GiB for the sum of running runs, values of the chart `api.runQuotas`);
+ * `current` of `runs.cpu.max`, `runs.memory.max` and `run.max.parallel` is the current USAGE (running runs,
+ * running spaces), rounded up.
  */
 export type ContractQuota = {
   id?: string;
@@ -35,7 +35,7 @@ export type ContractQuota = {
 export type ContractCapacityRange = { min?: number; max?: number; current?: number };
 export type ContractByteCapacityRange = { min?: string; max?: string; current?: string };
 
-/** `TargetInfo` : capacité d'une cible d'exécution (le tenant, ou une infrastructure). */
+/** `TargetInfo`: capacity of an execution target (the tenant, or an infrastructure). */
 export type ContractTargetInfo = {
   total_nodes?: ContractCapacityRange;
   total_cpus?: ContractCapacityRange;
@@ -43,7 +43,7 @@ export type ContractTargetInfo = {
   availability_zones?: string[];
 };
 
-/** Les portées que le backend connaît (`QuotaManager` : tenant, puis sku, puis default). */
+/** The scopes the backend knows (`QuotaManager`: tenant, then sku, then default). */
 export const QUOTA_SCOPES = ['default', 'sku', 'tenant'] as const;
 export type QuotaScope = (typeof QUOTA_SCOPES)[number];
 
@@ -77,7 +77,7 @@ export const quotaQuery = (tenant: string, key: string) =>
 export const capacityQuery = (tenant: string) =>
   queryOptions({ queryKey: quotaKeys.capacity(tenant), queryFn: ({ signal }) => getCapacity(signal) });
 
-/** Mémoire Kubernetes (`256Gi`, `512Mi`, `1Ti`) → Gio, pour une jauge ; illisible → `undefined`. */
+/** Kubernetes memory (`256Gi`, `512Mi`, `1Ti`) → GiB, for a gauge; unreadable → `undefined`. */
 export function toGibibytes(value: string | undefined): number | undefined {
   const match = /^(\d+(?:\.\d+)?)\s*(Ki|Mi|Gi|Ti)?$/u.exec(value?.trim() ?? '');
   if (!match) return undefined;

@@ -11,9 +11,9 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Audit du 2026-10-02 (lot A) : un PATCH ne change jamais ce qui DÉSIGNE la ressource. Les managers
- * vérifient le droit sur l'objet lu (l'id de l'URL) puis écrivent l'objet patché : `replace /id`
- * réécrivait une autre ressource, `replace /project_id` déplaçait un job hors du projet vérifié.
+ * Audit of 2026-10-02 (lot A): a PATCH never changes what DESIGNATES the resource. The managers
+ * check the permission on the object read (the URL's id) then write the patched object: `replace /id`
+ * rewrote another resource, `replace /project_id` moved a job out of the checked project.
  */
 class PatchDesignationTest {
 
@@ -28,46 +28,46 @@ class PatchDesignationTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"Job", "JobRun", "Project", "Bridge", "Bucket", "Workspace", "Infrastructure",
             "DataWarehouse", "Endpoint", "Stream", "Graph", "Experiment", "Workflow"})
-    @DisplayName("replace /id, /project_id, /created et add /tenant_id sont sans effet ; /name, si")
+    @DisplayName("replace /id, /project_id, /created and add /tenant_id have no effect; /name does")
     void designationSurvivesThePatch(String simpleName) throws Exception {
         Class<?> type = Class.forName("graal.systems.system." + simpleName);
         Object entity = MAPPER.readValue("""
-                {"id": "le-mien", "project_id": "p-mien", "projectId": "p-mien", "name": "avant", "created": "2026-10-01T00:00:00Z"}
+                {"id": "mine", "project_id": "p-mien", "projectId": "p-mien", "name": "before", "created": "2026-10-01T00:00:00Z"}
                 """, type);
         String patch = """
-                [{"op": "add", "path": "/id", "value": "celui-d-un-autre"},
-                 {"op": "add", "path": "/project_id", "value": "p-autre"},
-                 {"op": "add", "path": "/tenant_id", "value": "autre-locataire"},
+                [{"op": "add", "path": "/id", "value": "another-ones"},
+                 {"op": "add", "path": "/project_id", "value": "p-other"},
+                 {"op": "add", "path": "/tenant_id", "value": "other-tenant"},
                  {"op": "add", "path": "/created", "value": "2020-01-01T00:00:00Z"},
-                 {"op": "add", "path": "/name", "value": "apres"}]""";
+                 {"op": "add", "path": "/name", "value": "after"}]""";
         Object patched = applyPatch(entity, patch, type);
         String json = MAPPER.writeValueAsString(patched);
-        assertThat(json).contains("\"le-mien\"").doesNotContain("celui-d-un-autre")
-                .doesNotContain("p-autre").doesNotContain("autre-locataire").doesNotContain("2020-01-01");
+        assertThat(json).contains("\"mine\"").doesNotContain("another-ones")
+                .doesNotContain("p-other").doesNotContain("other-tenant").doesNotContain("2020-01-01");
         if (MAPPER.writeValueAsString(entity).contains("\"name\"")) {
-            assertThat(json).contains("apres");
+            assertThat(json).contains("after");
         }
     }
 
     @org.junit.jupiter.api.Test
-    @DisplayName("User : remote_user_id (le lien vers le compte Keycloak) sort en snake_case et ne se change pas par PATCH (dette 15)")
+    @DisplayName("User: remote_user_id (the link to the Keycloak account) comes out in snake_case and cannot be changed by PATCH (debt 15)")
     void remoteUserIdIsSnakeCaseAndNotPatchable() throws Exception {
         graal.systems.core.User user = new graal.systems.core.User();
         user.setId("u-1");
         user.setRemoteUserId("sub-moi");
-        user.setEmail("avant@graal.test");
+        user.setEmail("before@graal.test");
         String json = MAPPER.writeValueAsString(user);
         assertThat(json).contains("\"remote_user_id\":\"sub-moi\"").doesNotContain("remoteUserId");
 
         graal.systems.core.User patched = applyPatch(user, """
-                [{"op": "replace", "path": "/remote_user_id", "value": "sub-d-un-autre"},
-                 {"op": "add", "path": "/remoteUserId", "value": "sub-d-un-autre"},
-                 {"op": "replace", "path": "/email", "value": "apres@graal.test"}]""", graal.systems.core.User.class);
+                [{"op": "replace", "path": "/remote_user_id", "value": "sub-of-another"},
+                 {"op": "add", "path": "/remoteUserId", "value": "sub-of-another"},
+                 {"op": "replace", "path": "/email", "value": "after@graal.test"}]""", graal.systems.core.User.class);
         assertThat(patched.getRemoteUserId()).isEqualTo("sub-moi");
-        assertThat(patched.getEmail()).isEqualTo("apres@graal.test");
+        assertThat(patched.getEmail()).isEqualTo("after@graal.test");
 
         user.setRemoteUserId(null);
-        assertThat(MAPPER.writeValueAsString(user)).as("inconnu : omis (NON_EMPTY)").doesNotContain("remote_user_id");
+        assertThat(MAPPER.writeValueAsString(user)).as("unknown: omitted (NON_EMPTY)").doesNotContain("remote_user_id");
     }
 
     @SuppressWarnings("unchecked")

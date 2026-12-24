@@ -3,13 +3,13 @@ import { resolve } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Répétition de la démonstration contre un environnement DÉPLOYÉ (dev par défaut) : pas de serveur
- * Vite, pas de mock, vidéo enregistrée. Voir `docs/handoff/demo-repetitions-j10.md`.
+ * Rehearsal of the demo against a DEPLOYED environment (dev by default): no Vite
+ * server, no mock, video recorded. See `docs/handoff/demo-repetitions-j10.md`.
  *
  *   GRAAL_DEMO_PASSWORD=… LD_LIBRARY_PATH=~/.cache/graal-playwright-libs/usr/lib/x86_64-linux-gnu \
  *     pnpm -C web/apps/console exec playwright test -c playwright.demo.config.ts
  *
- * Les vidéos vont sous `dev/data/` (gitignoré) : ne jamais les committer.
+ * Videos go under `dev/data/` (gitignored): never commit them.
  */
 const OUT = resolve(import.meta.dirname, '../../../dev/data/demo-video');
 

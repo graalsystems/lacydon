@@ -20,9 +20,9 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import reactor.core.publisher.Mono;
 
 /**
- * Les trois opérations {@code /stripe/*} du contrat (ADR 0036). Le nom du chemin est celui du
- * contrat, hérité du legacy ; elles servent le fournisseur de paiement ACTIF, qui est le fournisseur
- * manuel tant que Stripe n'est pas configuré. Les deux premières sortent du repli 501.
+ * The three {@code /stripe/*} operations of the contract (ADR 0036). The path name is that of the
+ * contract, inherited from the legacy code; they serve the ACTIVE payment provider, which is the manual
+ * provider as long as Stripe is not configured. The first two are no longer in the 501 fallback.
  */
 @Slf4j
 @Component
@@ -44,8 +44,8 @@ public class StripeHandler {
     }
 
     /**
-     * {@code POST /stripe/create-setup-intent} ({@code stripeCreateSetupIntent}) : 200, comme le contrat.
-     * {@code ?provider=manual} (2026-11-06) : la RUM d'un mandat SEPA déclaré, même quand Stripe est actif.
+     * {@code POST /stripe/create-setup-intent} ({@code stripeCreateSetupIntent}): 200, like the contract.
+     * {@code ?provider=manual} (2026-11-06): the RUM of a declared SEPA mandate, even when Stripe is active.
      */
     public Mono<ServerResponse> createSetupIntent(ServerRequest request) {
         String provider = request.queryParam("provider").orElse(null);
@@ -57,8 +57,8 @@ public class StripeHandler {
     }
 
     /**
-     * {@code POST /stripe/webhook} ({@code stripeWebhook}) : public, appelé par Stripe. Le corps est
-     * lu BRUT (la signature porte sur les octets reçus) ; 501 {@code billing.stripe} sans Stripe.
+     * {@code POST /stripe/webhook} ({@code stripeWebhook}): public, called by Stripe. The body is
+     * read RAW (the signature covers the bytes received); 501 {@code billing.stripe} without Stripe.
      */
     public Mono<ServerResponse> webhook(ServerRequest request) {
         String signature = request.headers().firstHeader(STRIPE_SIGNATURE);

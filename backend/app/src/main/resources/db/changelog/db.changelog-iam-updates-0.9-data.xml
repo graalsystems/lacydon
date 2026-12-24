@@ -15,12 +15,12 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-iam-updates-0.9-data.xml">
 
-    <!-- Catalogue (2026-10-01) : Tenant Privileged porte /workflow/* comme il porte /job/*.
-         Sans cette ligne, un Tenant Privileged creait un job mais pas le workflow qui l'enchaine :
-         la creation est verifiee au niveau du locataire (WORKFLOW_CREATE sur tenant), et seul
-         Workflow Owner (0023) portait /workflow/* — il fallait l'affecter en plus, au locataire.
-         Ajout seul : Tenant Administrator n'est pas touche. Contexte graal seulement (voir le
-         master). Controle : WorkflowCatalogueRbacTest. -->
+    <!-- Catalog (2026-10-01): Tenant Privileged carries /workflow/* as it carries /job/*.
+         Without this row, a Tenant Privileged created a job but not the workflow that chains it:
+         creation is checked at tenant level (WORKFLOW_CREATE on tenant), and only
+         Workflow Owner (0023) carried /workflow/* — it had to be assigned in addition, on the tenant.
+         Addition only: Tenant Administrator is not touched. graal context only (see the
+         master). Check: WorkflowCatalogueRbacTest. -->
     <changeSet author="graal" id="update-0.9-data-permission" context="graal">
         <validCheckSum>ANY</validCheckSum>
         <loadUpdateData

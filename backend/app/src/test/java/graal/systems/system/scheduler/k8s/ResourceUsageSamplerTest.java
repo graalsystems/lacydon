@@ -25,7 +25,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** ADR 0053 : un relevé metrics.k8s.io devient des lignes rattachées à l'unité de graal du pod. */
+/** ADR 0053: a metrics.k8s.io reading becomes rows attached to the pod's graal unit. */
 class ResourceUsageSamplerTest {
 
     private static PodMetrics pod(String name, String... cpuAndMemory) {
@@ -38,17 +38,17 @@ class ResourceUsageSamplerTest {
     }
 
     @Test
-    @DisplayName("run, espace, endpoint : rattachés par leurs labels ; conteneurs sommés ; un pod étranger est ignoré")
+    @DisplayName("run, workspace, endpoint: attached by their labels; containers summed; a foreign pod is ignored")
     void podsAreAttributedByLabels() {
         Instant at = Instant.parse("2026-10-10T10:00:00Z");
         List<ResourceUsageSample> samples = ResourceUsageSampler.samples(
                 List.of(pod("run-pod", "250m", "128Mi", "500000000n", "64Mi"), pod("ws-pod", "1", "1Gi"),
-                        pod("ep-pod", "100m", "10Mi"), pod("autre", "1", "1Gi"), pod("sans-locataire", "1", "1Gi")),
+                        pod("ep-pod", "100m", "10Mi"), pod("other", "1", "1Gi"), pod("without-tenant", "1", "1Gi")),
                 Map.of("run-pod", Map.of("tenant_id", "acme", "run_id", "r1", "job_id", "j1", "project_id", "p1"),
                         "ws-pod", Map.of("tenant_id", "acme", "workspace_id", "w1"),
                         "ep-pod", Map.of("tenant_id", "acme", "endpoint_id", "e1", "project_id", "p1"),
-                        "autre", Map.of("app", "x"),
-                        "sans-locataire", Map.of("run_id", "r9")),
+                        "other", Map.of("app", "x"),
+                        "without-tenant", Map.of("run_id", "r9")),
                 at);
         assertThat(samples).containsExactly(
                 new ResourceUsageSample("acme", "run", "r1", "p1", "j1", "run-pod", at, 750, 192L * 1024 * 1024),
@@ -57,7 +57,7 @@ class ResourceUsageSamplerTest {
     }
 
     @Test
-    @DisplayName("l'instant d'un relevé est arrondi au pas : deux répliques du même pas écrivent la même clé")
+    @DisplayName("the instant of a reading is rounded to the step: two replicas of the same step write the same key")
     void instantsAreTruncatedToTheStep() {
         assertThat(ResourceUsageSampler.truncate(Instant.parse("2026-10-10T10:00:47Z"), Duration.ofSeconds(30)))
                 .isEqualTo(Instant.parse("2026-10-10T10:00:30Z"));

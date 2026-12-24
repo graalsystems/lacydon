@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Recherche globale (ADR 0043, 2026-10-10), français, langue de référence. Branchée dans `fr.ts`
- * sous la clé `search` ; `search.en.ts` porte exactement les mêmes clés (typage + `i18n.test.ts`).
+ * Global search (ADR 0043, 2026-10-10), French, reference language. Plugged into `fr.ts`
+ * under the `search` key; `search.en.ts` carries exactly the same keys (typing + `i18n.test.ts`).
  */
 export const searchFr = {
   title: 'Recherche',

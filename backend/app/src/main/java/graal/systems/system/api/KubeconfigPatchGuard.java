@@ -20,18 +20,19 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.UUID;
 
 /**
- * Le JSON Patch d'une infrastructure ne LIT jamais son kubeconfig (vérification finale du 2026-10-24, point 2).
+ * The JSON Patch of an infrastructure never READS its kubeconfig (final check of 2026-10-24, item 2).
  *
- * <p>Le patch s'applique à l'entité entière, kubeconfig descellé compris : {@code copy} de
- * {@code /target/kubeconfig} (ou de {@code /target}, ou de la racine) vers {@code /description} l'aurait
- * rendu dans la vue publique, {@code test} en aurait fait un oracle, {@code move} l'aurait déplacé.</p>
+ * <p>The patch applies to the whole entity, unsealed kubeconfig included: {@code copy} of
+ * {@code /target/kubeconfig} (or of {@code /target}, or of the root) to {@code /description} would have
+ * returned it in the public view, {@code test} would have made it an oracle, {@code move} would have moved
+ * it.</p>
  * <ol>
- *   <li>{@link #check} : 400 {@code KUBECONFIG_PATCH_REFUSED} pour toute opération dont {@code from} lit le
- *       kubeconfig ou un de ses ancêtres, tout {@code test} qui le couvre, tout chemin SOUS lui, et tout
- *       autre verbe que {@code add} / {@code replace} sur {@code /target/kubeconfig} lui-même ;</li>
- *   <li>{@link #apply} : le patch s'applique à une copie dont le kubeconfig est MASQUÉ (valeur aléatoire) ;
- *       la valeur d'origine est remise si le patch ne l'a pas remplacée, et le masque retrouvé ailleurs dans
- *       le résultat est un refus.</li>
+ *   <li>{@link #check}: 400 {@code KUBECONFIG_PATCH_REFUSED} for any operation whose {@code from} reads the
+ *       kubeconfig or one of its ancestors, any {@code test} that covers it, any path UNDER it, and any
+ *       verb other than {@code add} / {@code replace} on {@code /target/kubeconfig} itself;</li>
+ *   <li>{@link #apply}: the patch applies to a copy whose kubeconfig is MASKED (random value);
+ *       the original value is put back if the patch did not replace it, and finding the mask elsewhere in
+ *       the result is a refusal.</li>
  * </ol>
  */
 final class KubeconfigPatchGuard {
@@ -41,7 +42,7 @@ final class KubeconfigPatchGuard {
     private KubeconfigPatchGuard() {
     }
 
-    /** Refuse les opérations qui lisent, testent ou visent sous le kubeconfig. */
+    /** Refuses the operations that read, test or target under the kubeconfig. */
     static JsonNode check(JsonNode patch) {
         if (patch == null || !patch.isArray()) {
             return patch;
@@ -66,7 +67,10 @@ final class KubeconfigPatchGuard {
         return patch;
     }
 
-    /** Le pointeur désigne-t-il le kubeconfig, un de ses descendants ou un de ses ancêtres (racine, {@code /target}) ? */
+    /**
+     * Does the pointer designate the kubeconfig, one of its descendants or one of its ancestors (root,
+     * {@code /target})?
+     */
     static boolean covers(String pointer) {
         return pointer.isEmpty() || pointer.equals(POINTER) || pointer.startsWith(POINTER + "/") || POINTER.startsWith(pointer + "/");
     }
@@ -76,8 +80,8 @@ final class KubeconfigPatchGuard {
     }
 
     /**
-     * Applique le patch au kubeconfig masqué, sans toucher à {@code entity} (l'infrastructure lue, comparée
-     * ensuite à la patchée par le gestionnaire).
+     * Applies the patch to the masked kubeconfig, without touching {@code entity} (the read infrastructure,
+     * then compared with the patched one by the manager).
      */
     static Infrastructure apply(ObjectMapper objectMapper, JsonPatch patch, Infrastructure entity) {
         KubernetesTarget target = entity.getTarget() instanceof KubernetesTarget k ? k : null;
@@ -96,7 +100,7 @@ final class KubeconfigPatchGuard {
         if (patched.getTarget() instanceof KubernetesTarget after && mask.equals(after.getKubeconfig())) {
             after.setKubeconfig(original);
         }
-        // Seconde barrière : le masque n'apparaît nulle part ailleurs (un chemin d'accès que check n'a pas prévu).
+        // Second barrier: the mask appears nowhere else (an access path that check did not foresee).
         if (objectMapper.writeValueAsString(patched).contains(mask)) {
             throw refused("copy", POINTER);
         }

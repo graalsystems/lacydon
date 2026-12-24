@@ -17,19 +17,21 @@ import io.fabric8.kubernetes.client.dsl.base.PatchType;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Le Job d'un run naît SUSPENDU tant que ses Secrets n'existent pas (2026-10-26, drapeau
+ * A run's Job is born SUSPENDED as long as its Secrets do not exist (2026-10-26, flag
  * {@code graal.run.suspend-until-secrets}).
  *
- * <p>{@code <clé>-run-credentials} et {@code <clé>-pull} portent une {@code ownerReference} vers le Job : il leur
- * faut son uid, donc ils sont créés APRÈS lui. Sans suspension, le pod est planifié avant eux — mesuré sur dev le
- * 2026-10-26 : {@code FailedToRetrieveImagePullSecret} au premier essai, le kubelet ne passant qu'au réessai, et
- * une image PRIVÉE dans un init-container partirait sans identifiant. Désormais : le Job est créé avec
- * {@code spec.suspend: true} (uid, aucun pod), les Secrets sont posés, puis le Job reprend par un patch
- * {@code spec.suspend: false} (verbe {@code patch} sur {@code jobs}, Role {@code graal-scheduler}). Kubernetes ne
- * fait courir {@code activeDeadlineSeconds} qu'à la reprise. Si un Secret ou la reprise échoue, le Job — qui n'a
- * jamais eu de pod — est supprimé et l'erreur remonte : le run échoue au lancement.</p>
+ * <p>{@code <key>-run-credentials} and {@code <key>-pull} carry an {@code ownerReference} to the Job: they
+ * need its uid, so they are created AFTER it. Without suspension, the pod is scheduled before them — measured
+ * on dev on 2026-10-26: {@code FailedToRetrieveImagePullSecret} on the first try, the kubelet only getting
+ * through on retry, and a PRIVATE image in an init container would be pulled without credentials. Now: the Job
+ * is created with {@code spec.suspend: true} (uid, no pod), the Secrets are set, then the Job resumes with a
+ * {@code spec.suspend: false} patch (verb {@code patch} on {@code jobs}, Role {@code graal-scheduler}).
+ * Kubernetes only
+ * starts {@code activeDeadlineSeconds} on resume. If a Secret or the resume fails, the Job — which
+ * never had a pod — is deleted and the error is returned: the run fails at launch.</p>
  *
- * <p>Un run continu (Deployment) n'est pas concerné : il n'a pas d'état suspendu, et il garde l'ordre d'avant.</p>
+ * <p>A continuous run (Deployment) is not concerned: it has no suspended state, and it keeps the previous
+ * order.</p>
  */
 @Slf4j
 final class RunJobSuspension {
@@ -41,31 +43,31 @@ final class RunJobSuspension {
     private RunJobSuspension() {
     }
 
-    /** Le Job rendu, à créer suspendu. */
+    /** The rendered Job, to be created suspended. */
     static void suspend(Job job) {
         if (job.getSpec() != null) {
             job.getSpec().setSuspend(true);
         }
     }
 
-    /** Vrai si ce propriétaire est un Job créé suspendu, donc à reprendre. */
+    /** True if this owner is a Job created suspended, so one to be resumed. */
     static boolean isSuspended(HasMetadata owner) {
         return owner instanceof Job job && job.getSpec() != null && Boolean.TRUE.equals(job.getSpec().getSuspend());
     }
 
-    /** Reprend le Job : ses pods partent seulement maintenant, ses Secrets existent. */
+    /** Resumes the Job: its pods start only now, its Secrets exist. */
     static void resume(KubernetesClient client, String namespace, HasMetadata owner) {
         client.batch().v1().jobs().inNamespace(namespace).withName(owner.getMetadata().getName())
                 .patch(PatchContext.of(PatchType.JSON_MERGE), RESUME);
     }
 
-    /** Le lancement a échoué avant la reprise : le Job (sans pod) et ce qu'il possède partent avec lui. */
+    /** The launch failed before the resume: the Job (without a pod) and what it owns go away with it. */
     static void abandon(KubernetesClient client, String namespace, HasMetadata owner, RuntimeException cause) {
         try {
             client.batch().v1().jobs().inNamespace(namespace).withName(owner.getMetadata().getName()).delete();
         } catch (RuntimeException e) {
             cause.addSuppressed(e);
-            log.warn("Job {} : suppression après un lancement manqué impossible ({})", owner.getMetadata().getName(), e.getMessage());
+            log.warn("Job {}: deletion after a failed launch impossible ({})", owner.getMetadata().getName(), e.getMessage());
         }
     }
 }

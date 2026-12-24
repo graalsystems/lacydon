@@ -75,12 +75,12 @@ public class InvoiceHandlerTests extends BaseHandlerTests {
         DataBuffer buffer = factory.wrap(ByteBuffer.wrap("some invoice".getBytes(StandardCharsets.UTF_8)));
         blob.setData(Flux.just(buffer));
         BlobMetadata metadata = new BlobMetadata();
-        // S2 : le corps fait 12 octets ("some invoice"), pas 15. Le handler pose
-        // Content-Length depuis cette métadonnée : avec 15, le serveur annonce trois octets qu'il
-        // n'enverra jamais et le client attend indéfiniment — le test finissait en
-        // « Timeout on blocking read for 10000000000 NANOSECONDS ». La pile HTTP de Boot 2.6
-        // fermait la réponse malgré l'écart, celle de Boot 4 ne le fait plus. C'est la fixture qui
-        // était fausse, pas le handler.
+        // S2: the body is 12 bytes ("some invoice"), not 15. The handler sets
+        // Content-Length from this metadata: with 15, the server announces three bytes it will
+        // never send and the client waits forever — the test ended with
+        // "Timeout on blocking read for 10000000000 NANOSECONDS". Boot 2.6's HTTP stack
+        // closed the response despite the gap, Boot 4's no longer does. It was the fixture that
+        // was wrong, not the handler.
         metadata.setSize((long) "some invoice".getBytes(StandardCharsets.UTF_8).length);
         metadata.setFilename("invoice.pdf");
         metadata.setContentType(MediaType.APPLICATION_OCTET_STREAM);

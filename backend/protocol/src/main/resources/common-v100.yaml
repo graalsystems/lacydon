@@ -11,31 +11,31 @@ components:
           type: string
         hint:
           type: string
-        # S3 — arbitrage 1. Jusqu'ici une erreur etait globale : aucune reponse ne pouvait dire
-        # QUEL champ d'un formulaire etait fautif, et la console avait du inventer sa propre
-        # convention (un `mapServerError` par ecran). Addition retro-compatible : le tableau est
-        # omis quand il est vide, et les quatre champs ci-dessus ne bougent pas.
+        # S3 — decision 1. Until now an error was global: no response could say
+        # WHICH field of a form was at fault, and the console had had to invent its own
+        # convention (one `mapServerError` per screen). Backward-compatible addition: the array is
+        # omitted when empty, and the four fields above do not move.
         errors:
           type: array
           items:
             $ref: '#/components/schemas/FieldError'
-        # 2026-10-19 (obs/journaux-structures). Addition retro-compatible, omise quand elle est vide :
-        # la reference de la requete en erreur, la meme que l'en-tete de reponse `X-Request-Id`.
+        # 2026-10-19 (obs/journaux-structures). Backward-compatible addition, omitted when empty:
+        # the reference of the failed request, the same as the `X-Request-Id` response header.
         traceId:
           type: string
           description: |
-            Reference de la requete, egale a l'en-tete de reponse `X-Request-Id` : le traceId
-            OpenTelemetry (32 caracteres hexadecimaux), ou l'identifiant de requete du serveur sans
-            trace active. Presente sur les erreurs du serveur (`UNKNOWN` en 500, `DATABASE_BUSY` en
-            503, `DATABASE_TIMEOUT` en 504), absente ailleurs. C'est ce qu'un utilisateur cite au
-            support : elle designe la trace, les lignes de journal et la ligne d'audit de la requete.
+            Reference of the request, equal to the `X-Request-Id` response header: the OpenTelemetry
+            traceId (32 hexadecimal characters), or the server's request identifier without
+            an active trace. Present on server errors (`UNKNOWN` as 500, `DATABASE_BUSY` as
+            503, `DATABASE_TIMEOUT` as 504), absent elsewhere. It is what a user quotes to
+            support: it designates the trace, the log lines and the audit line of the request.
 
     FieldError:
       description: |
-        Une erreur rattachee a un champ precis de la requete. `field` est un JSON Pointer
-        (RFC 6901) relatif au corps de la requete pour un champ de corps — `/name`,
-        `/options/instanceType` — ou le nom nu du parametre pour un parametre de requete
-        ou de chemin.
+        An error attached to a specific field of the request. `field` is a JSON Pointer
+        (RFC 6901) relative to the request body for a body field — `/name`,
+        `/options/instanceType` — or the bare name of the parameter for a query
+        or path parameter.
       type: object
       properties:
         field:

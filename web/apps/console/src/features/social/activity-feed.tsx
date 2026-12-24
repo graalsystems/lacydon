@@ -57,17 +57,17 @@ import {
 } from './social-api';
 
 /**
- * Fil d'activité d'une ressource (#52) — `GET /activities?resource_type=&resource_id=`, curseur
- * `X-Cursor` (« Charger plus », comme le journal d'audit des actions). Chaque activité porte ses
- * réactions (une par utilisateur : en choisir une autre remplace la sienne, la re-cliquer la retire)
- * et ses commentaires (seul l'auteur modifie ou supprime le sien).
+ * Activity feed of a resource (#52) — `GET /activities?resource_type=&resource_id=`, `X-Cursor`
+ * cursor ("Load more", like the action audit log). Each activity carries its
+ * reactions (one per user: choosing another replaces yours, clicking it again removes it)
+ * and its comments (only the author edits or deletes their own).
  *
- * Ce n'est pas un tableau (pas de `ResourceListPage`) : un fil se lit de haut en bas, une ligne n'a
- * pas de colonnes. Ses ÉTATS, eux, sont ceux des patterns (`ResourceState`) : chargement, vide,
- * sans droit, coupé (501 → « fonction indisponible », sans rouge), erreur.
+ * This is not a table (no `ResourceListPage`): a feed reads top to bottom, a line has no
+ * columns. Its STATES are those of the patterns (`ResourceState`): loading, empty,
+ * no permission, disabled (501 → "feature unavailable", without red), error.
  *
- * Droits : lire, réagir et commenter = le droit de LECTURE de la ressource du fil
- * (`READ_PERMISSION`, `SocialManager`) ; sans lui, rien n'est cliquable.
+ * Permissions: reading, reacting and commenting = the READ permission of the feed's resource
+ * (`READ_PERMISSION`, `SocialManager`); without it, nothing is clickable.
  */
 export function ActivityFeed({
   tenantId,
@@ -159,7 +159,7 @@ const initials = (name: string) =>
     .map((part) => part[0]?.toUpperCase() ?? '')
     .join('') || '?';
 
-/** La phrase d'une activité : « Camille Martin a lancé le job conso-regionale-daily ». */
+/** The sentence of an activity: "Camille Martin launched the job conso-regionale-daily". */
 function Sentence({ tenantId, activity }: { tenantId: string; activity: ContractActivity }) {
   const { t } = useTranslation();
   const data = activity.data;
@@ -351,8 +351,8 @@ function Reactions({
 }
 
 /**
- * Un commentaire : non vide, 2 000 caractères au plus. Le champ de MODIFICATION porte un autre nom
- * (`commentEdit`) que celui de saisie : deux formulaires ouverts n'ont pas le même `id` de champ.
+ * A comment: non-empty, 2,000 characters at most. The EDIT field has another name
+ * (`commentEdit`) than the input one: two open forms do not have the same field `id`.
  */
 const commentSchema = (field: string) =>
   z.object({
@@ -375,9 +375,9 @@ function Comments({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const comments = useQuery(commentsQuery(tenantId, activityId));
-  // Le formulaire de saisie repart vide après chaque envoi : on le remonte.
+  // The input form starts empty again after each submission: we remount it.
   const [composer, setComposer] = useState(0);
-  // Chaque écriture rend TOUS les commentaires de l'activité : on les pose dans le cache tels quels.
+  // Each write returns ALL the comments of the activity: we put them in the cache as is.
   const store = (list: ContractComment[]) =>
     queryClient.setQueryData(socialKeys.comments(tenantId, activityId), list);
   const fields = [
@@ -426,7 +426,7 @@ function Comments({
               store(await createComment(activityId, payload as string));
               setComposer((value) => value + 1);
             } catch (error) {
-              // Le toast le dit, traduit ; relancer ferait répéter le bandeau du formulaire.
+              // The toast says it, translated; rethrowing would make the form banner repeat it.
               toast.error(socialFailureMessage(t, error, 'comment'));
             }
           }}
@@ -477,7 +477,7 @@ function CommentItem({
             </time>
           )}
           {edited && <span>{t('social.comments.edited')}</span>}
-          {/* Seul l'auteur modifie ou supprime son commentaire (403 sinon) : les gestes n'existent pas pour les autres. */}
+          {/* Only the author edits or deletes their comment (403 otherwise): the actions do not exist for others. */}
           {mine && !editing && (
             <>
               <Button

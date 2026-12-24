@@ -21,19 +21,19 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Les labels, l'affinité et la tolérance qu'un utilisateur pose dans {@code metadata} d'un job, d'un
- * run ou d'un entrepôt, et que les gabarits recopient sur les pods de {@code graal-run}.
+ * The labels, affinity and toleration that a user sets in the {@code metadata} of a job, a
+ * run or a warehouse, and that the templates copy onto the pods of {@code graal-run}.
  *
- * <p>ADR 0083, lot L0 (2026-10-20) : une clé homonyme d'un label de la plateforme ({@code tenant_id},
- * {@code run_id}, {@code graal.systems/run-id}...) attribuait le pod à un autre locataire ou lui
- * choisissait sa NetworkPolicy, et une valeur portant un saut de ligne injectait du YAML. Les
- * gabarits filtrent et quotent ({@code labels.ftl}) ; ici l'API refuse en 400 avant d'écrire.</p>
+ * <p>ADR 0083, lot L0 (2026-10-20): a key that shadows a platform label ({@code tenant_id},
+ * {@code run_id}, {@code graal.systems/run-id}...) assigned the pod to another tenant or chose
+ * its NetworkPolicy for it, and a value carrying a line break injected YAML. The
+ * templates filter and quote ({@code labels.ftl}); here the API refuses with 400 before writing.</p>
  */
 final class UserLabels {
 
     static final List<String> KEYS = List.of("labels", "affinity", "toleration");
 
-    /** Les labels que la plateforme pose elle-même ; même liste que {@code labels.ftl}. */
+    /** The labels the platform sets itself; same list as {@code labels.ftl}. */
     static final Set<String> RESERVED = Set.of("tenant_id", "project_id", "job_id", "run_id", "pod_type",
             "type", "instance_type", "app", "datawarehouse_id");
 
@@ -43,7 +43,7 @@ final class UserLabels {
     private UserLabels() {
     }
 
-    /** Le refus du premier label invalide de {@code metadata}, ou {@code null}. */
+    /** The refusal of the first invalid label of {@code metadata}, or {@code null}. */
     static InternalException check(Metadata metadata, StandardErrorCodes code) {
         if (metadata == null) {
             return null;
@@ -66,7 +66,7 @@ final class UserLabels {
         return null;
     }
 
-    /** {@link #check} en {@code Mono}, évalué à l'abonnement. */
+    /** {@link #check} as a {@code Mono}, evaluated on subscription. */
     static Mono<Void> verify(Metadata metadata, StandardErrorCodes code) {
         return Mono.defer(() -> {
             InternalException refusal = check(metadata, code);
@@ -75,8 +75,8 @@ final class UserLabels {
     }
 
     /**
-     * Seuls les {@code labels} sont réservés : un {@code nodeSelector} ou une tolérance sur
-     * {@code graal.systems/pool} ou {@code kubernetes.io/hostname} est un placement voulu, pas une usurpation.
+     * Only {@code labels} are reserved: a {@code nodeSelector} or a toleration on
+     * {@code graal.systems/pool} or {@code kubernetes.io/hostname} is an intended placement, not an impersonation.
      */
     private static String violation(Object rawKey, Object value, boolean label) {
         if (!(rawKey instanceof String key) || !validKey(key)) {

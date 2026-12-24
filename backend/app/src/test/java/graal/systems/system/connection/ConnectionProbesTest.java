@@ -35,16 +35,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Les sondes SFTP, API REST et WebHDFS (lot L07, F1.3, F1.4, F1.5) contre de vrais serveurs : SFTP
- * dans un conteneur ({@code atmoz/sftp:alpine}, OpenSSH), API REST et WebHDFS servis par le serveur
- * HTTP du JDK sur l'adresse privée du poste (le namenode REDIRIGE la lecture vers un « datanode »,
- * comme Hadoop). Chaque sonde n'ouvre que cette adresse ({@code graal.connections.allowed-cidrs}).
+ * The SFTP, REST API and WebHDFS probes (lot L07, F1.3, F1.4, F1.5) against real servers: SFTP
+ * in a container ({@code atmoz/sftp:alpine}, OpenSSH), REST API and WebHDFS served by the JDK's
+ * HTTP server on the workstation's private address (the namenode REDIRECTS reads to a "datanode",
+ * like Hadoop). Each probe only opens that address ({@code graal.connections.allowed-cidrs}).
  */
 @org.testcontainers.junit.jupiter.Testcontainers(disabledWithoutDocker = true)
 class ConnectionProbesTest {
 
-    static final String PASSWORD = "mot-de-passe-de-test";
-    static final String TOKEN = "jeton-de-test";
+    static final String PASSWORD = "test-password";
+    static final String TOKEN = "test-token";
     static final String HOST = hostAddress();
 
     static GenericContainer<?> sftp;
@@ -75,7 +75,7 @@ class ConnectionProbesTest {
             }
             send(exchange, 200, "{\"data\":[{\"id\":1,\"nom\":\"stylo\"},{\"id\":2,\"nom\":\"cahier\"}],\"next\":null}");
         });
-        api.createContext("/redirige", exchange -> {
+        api.createContext("/redirects", exchange -> {
             exchange.getResponseHeaders().set("Location", "http://evil.example/");
             exchange.sendResponseHeaders(302, -1);
             exchange.close();
@@ -140,16 +140,17 @@ class ConnectionProbesTest {
     }
 
     /**
-     * Le port publié du conteneur est-il joignable par {@link #HOST} (l'adresse du réseau local, la boucle locale
-     * étant refusée par la garde de destination) ? Non sous Docker Desktop/WSL quand les ports ne sont publiés que
-     * sur 127.0.0.1 (mesuré le 2026-10-26) : le test est alors SAUTÉ, raison dite, au lieu d'échouer sur le poste.
+     * Is the container's published port reachable through {@link #HOST} (the local network address, the loopback
+     * being refused by the destination guard)? Not under Docker Desktop/WSL when ports are only published on
+     * 127.0.0.1 (measured on 2026-10-26): the test is then SKIPPED, with the reason stated, instead of failing on the
+     * workstation.
      */
     private static void assumeReachable(int port) {
         try (java.net.Socket s = new java.net.Socket()) {
             s.connect(new java.net.InetSocketAddress(HOST, port), 2_000);
         } catch (java.io.IOException e) {
-            org.junit.jupiter.api.Assumptions.abort("port " + port + " du conteneur injoignable par " + HOST
-                    + " (Docker ne le publie que sur la boucle locale ?) : " + e.getMessage());
+            org.junit.jupiter.api.Assumptions.abort("port " + port + " of the container unreachable through " + HOST
+                    + " (does Docker only publish it on loopback?): " + e.getMessage());
         }
     }
 
@@ -160,10 +161,10 @@ class ConnectionProbesTest {
     }
 
     @Test
-    @DisplayName("SFTP : sans empreinte, l'empreinte observée est rendue SANS authentification ; épinglée, tout marche ; autre clé refusée")
+    @DisplayName("SFTP: without a fingerprint, the observed fingerprint is returned WITHOUT authentication; pinned, everything works; other key refused")
     void sftp() {
         assumeReachable(sftp.getMappedPort(22));
-        ConnectionTestResult unpinned = sftpProbe().test(sftpConnection(null), "MAUVAIS-MOT-DE-PASSE");
+        ConnectionTestResult unpinned = sftpProbe().test(sftpConnection(null), "BAD-PASSWORD");
         assertThat(unpinned.isOk()).isFalse();
         assertThat(unpinned.getHostKey()).matches("^SHA256:[A-Za-z0-9+/]{43}$");
         assertThat(unpinned.getMessage()).contains("not pinned").contains("no authentication");
@@ -173,7 +174,7 @@ class ConnectionProbesTest {
         assertThat(ok.isOk()).as(ok.getMessage()).isTrue();
         assertThat(ok.getServer()).contains("OpenSSH");
 
-        ConnectionTestResult wrongPassword = sftpProbe().test(sftpConnection(pinned), "mauvais");
+        ConnectionTestResult wrongPassword = sftpProbe().test(sftpConnection(pinned), "bad");
         assertThat(wrongPassword.isOk()).isFalse();
         assertThat(wrongPassword.getMessage()).isEqualTo("authentication failed");
 
@@ -195,7 +196,7 @@ class ConnectionProbesTest {
     }
 
     @Test
-    @DisplayName("SFTP : sans l'exception de l'exploitant, l'adresse privée est refusée avant toute connexion")
+    @DisplayName("SFTP: without the operator's exception, the private address is refused before any connection")
     void sftpPrivateAddressRefusedByDefault() {
         assertThatThrownBy(() -> new SftpConnectionProbe().test(sftpConnection(null), PASSWORD))
                 .isInstanceOf(InternalException.class)
@@ -213,7 +214,7 @@ class ConnectionProbesTest {
     }
 
     @Test
-    @DisplayName("API REST : jeton porteur, enregistrements trouvés sous « data » ; 401 rendu comme résultat ; redirection non suivie")
+    @DisplayName("REST API: bearer token, records found under “data”; 401 returned as a result; redirect not followed")
     void http() {
         HttpConnectionProbe probe = new HttpConnectionProbe();
         probe.setAllowedCidrs(HOST + "/32");
@@ -228,12 +229,12 @@ class ConnectionProbesTest {
         assertThat(preview.getColumns()).extracting(ConnectionInspection.Column::getName).containsExactly("id", "nom");
         assertThat(preview.getRows()).hasSize(2);
 
-        ConnectionTestResult redirect = probe.test(api("none", "/redirige"), null);
-        assertThat(redirect.isOk()).as("une redirection n'est pas un succès, et n'est pas suivie").isFalse();
+        ConnectionTestResult redirect = probe.test(api("none", "/redirects"), null);
+        assertThat(redirect.isOk()).as("a redirect is not a success, and is not followed").isFalse();
     }
 
     @Test
-    @DisplayName("WebHDFS : liste d'un dossier, puis lecture redirigée vers le datanode (hôte contrôlé) et aperçu")
+    @DisplayName("WebHDFS: listing of a folder, then read redirected to the datanode (checked host) and preview")
     void webhdfs() {
         HdfsConnectionProbe probe = new HdfsConnectionProbe();
         probe.setAllowedCidrs(HOST + "/32");
@@ -253,11 +254,11 @@ class ConnectionProbesTest {
         assertThat(csv.getRows()).containsExactly(List.of("1", "stylo"), List.of("2", "cahier"));
     }
 
-    /** Une adresse du poste ouverte par allowed-cidrs (pas forcément privée : voir {@link TestAddresses}). */
+    /** An address of the workstation opened by allowed-cidrs (not necessarily private: see {@link TestAddresses}). */
     private static String hostAddress() {
         String address = TestAddresses.reachableIpv4();
         if (address == null) {
-            throw new IllegalStateException("aucune adresse IPv4 hors boucle locale sur ce poste");
+            throw new IllegalStateException("no IPv4 address other than loopback on this workstation");
         }
         return address;
     }

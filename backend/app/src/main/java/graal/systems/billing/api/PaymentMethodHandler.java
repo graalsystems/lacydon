@@ -41,9 +41,9 @@ public class PaymentMethodHandler {
     private final PaymentMethodManagerInputPort paymentMethodManagerInputPort;
 
     /**
-     * L'administrateur de la PLATEFORME (2026-10-03). Avant : tout jeton dont {@code iss} finit par
-     * {@code realms/admin} — une Application ou une identité de job du locataire {@code graal-admin}
-     * comprises, sans le rôle {@code platform-admin}. Garde : {@code PlatformAdministratorOnlyTest}.
+     * The PLATFORM administrator (2026-10-03). Before: any token whose {@code iss} ends with
+     * {@code realms/admin} — including an Application or a job identity of the {@code graal-admin}
+     * tenant, without the {@code platform-admin} role. Guard: {@code PlatformAdministratorOnlyTest}.
      */
     private Mono<Boolean> isAdmin() {
         return this.rbacService.isPlatformAdministrator();
@@ -75,8 +75,8 @@ public class PaymentMethodHandler {
     }
 
     /**
-     * {@code id} ou {@code status} si une opération du patch les vise ({@code path} ou {@code from}, la racine
-     * {@code ""} comprise : remplacer tout le document les viserait aussi) ; sinon {@code null}.
+     * {@code id} or {@code status} if an operation of the patch targets them ({@code path} or {@code from}, the root
+     * {@code ""} included: replacing the whole document would target them too); otherwise {@code null}.
      */
     static String immutableTarget(JsonNode operations) {
         if (operations == null || !operations.isArray()) {
@@ -112,8 +112,8 @@ public class PaymentMethodHandler {
                                 .flatMap(PaymentMethod ->
                                         request.bodyToMono(JsonNode.class)
                                                 .flatMap(body -> {
-                                                    // Revue du 2026-11-07 : l'identifiant et le statut ne se patchent pas (400, lu APRÈS
-                                                    // le droit). Le patch de `/id` était ignoré sans un mot par la relecture du moyen.
+                                                    // Review of 2026-11-07: the id and the status cannot be patched (400, read AFTER
+                                                    // the permission check). The `/id` patch was ignored without a word when the method was re-read.
                                                     String immutable = immutableTarget(body);
                                                     return immutable == null
                                                             ? Mono.just(JsonUtils.toJsonPatch(body))
@@ -181,8 +181,8 @@ public class PaymentMethodHandler {
     private static final java.util.regex.Pattern IP_LITERAL = java.util.regex.Pattern.compile("^[0-9A-Fa-f:.]{2,45}$");
 
     /**
-     * La preuve de consentement d'un mandat SEPA : {@code X-Real-IP} (écrasé par l'ingress NGINX), jamais
-     * {@code X-Forwarded-For}, dont l'entrée de gauche vient de l'appelant (règle 10) ; et le navigateur.
+     * The evidence of consent for a SEPA mandate: {@code X-Real-IP} (overwritten by the NGINX ingress), never
+     * {@code X-Forwarded-For}, whose leftmost entry comes from the caller (rule 10); and the browser.
      */
     static graal.systems.billing.MandateEvidence evidence(ServerRequest request) {
         String ip = request.headers().firstHeader("X-Real-IP");

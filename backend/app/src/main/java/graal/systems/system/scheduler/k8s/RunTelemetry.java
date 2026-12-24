@@ -26,21 +26,21 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * F9.8 (ADR 0053) : la propagation OpenTelemetry vers le conteneur principal d'un run — des variables
- * {@code OTEL_*} standard, que lisent les SDK OpenTelemetry (Python, Java, Go…) sans une ligne de code.
+ * F9.8 (ADR 0053): OpenTelemetry propagation to the main container of a run — standard {@code OTEL_*}
+ * variables, which the OpenTelemetry SDKs (Python, Java, Go…) read without a line of code.
  *
  * <ul>
- *   <li>{@code OTEL_SERVICE_NAME} = {@code graal-run-<type>} ; {@code OTEL_RESOURCE_ATTRIBUTES} porte le
- *       locataire, le projet, le job et le run (identifiants, jamais un nom saisi) ;</li>
- *   <li>{@code TRACEPARENT} (W3C) : le span de graal-api qui a lancé le run, s'il y en a un — la trace
- *       du run se rattache à la requête qui l'a créé ;</li>
- *   <li>collecteur des runs configuré ({@code graal.otel.runs.endpoint}) :
- *       {@code OTEL_EXPORTER_OTLP_ENDPOINT} et {@code OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf} ; sinon
- *       {@code OTEL_TRACES_EXPORTER}, {@code OTEL_METRICS_EXPORTER} et {@code OTEL_LOGS_EXPORTER} valent
- *       {@code none} : un SDK ne tente pas {@code localhost:4317} et ne remplit pas le journal d'erreurs.</li>
+ *   <li>{@code OTEL_SERVICE_NAME} = {@code graal-run-<type>}; {@code OTEL_RESOURCE_ATTRIBUTES} carries the
+ *       tenant, project, job and run (IDs, never a typed-in name);</li>
+ *   <li>{@code TRACEPARENT} (W3C): the graal-api span that launched the run, if there is one — the run's
+ *       trace attaches to the request that created it;</li>
+ *   <li>run collector configured ({@code graal.otel.runs.endpoint}):
+ *       {@code OTEL_EXPORTER_OTLP_ENDPOINT} and {@code OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf}; otherwise
+ *       {@code OTEL_TRACES_EXPORTER}, {@code OTEL_METRICS_EXPORTER} and {@code OTEL_LOGS_EXPORTER} are
+ *       {@code none}: an SDK does not try {@code localhost:4317} and does not fill the log with errors.</li>
  * </ul>
  *
- * <p>Une variable que l'UTILISATEUR a posée dans {@code options.env} gagne : elle n'est pas rendue ici.</p>
+ * <p>A variable that the USER set in {@code options.env} wins: it is not rendered here.</p>
  */
 @Component
 public class RunTelemetry {
@@ -56,7 +56,7 @@ public class RunTelemetry {
         this.runsEndpoint = runsEndpoint == null ? "" : runsEndpoint.trim();
     }
 
-    /** Le {@code traceparent} W3C du span courant, ou {@code null}. */
+    /** The W3C {@code traceparent} of the current span, or {@code null}. */
     String traceparent() {
         Tracer current = this.tracer.getIfAvailable();
         Span span = current == null ? null : current.currentSpan();
@@ -96,8 +96,8 @@ public class RunTelemetry {
     }
 
     /**
-     * Les variables d'un pod de la plateforme qui n'est pas un run de job (endpoint, flux) : un nom de
-     * service, ses identifiants en attributs de ressource, le TRACEPARENT du span courant et l'exportateur.
+     * The variables of a platform pod that is not a job run (endpoint, stream): a service
+     * name, its IDs as resource attributes, the TRACEPARENT of the current span and the exporter.
      */
     public Map<String, String> env(String serviceName, Map<String, String> identifiers) {
         return env(serviceName, identifiers, traceparent(), this.runsEndpoint);
@@ -119,8 +119,8 @@ public class RunTelemetry {
     }
 
     /**
-     * Les variables d'un run vers un cluster du LOCATAIRE (contre-revue du 2026-10-24, I) : sans l'endpoint
-     * OTLP interne de la plateforme, exporteurs coupés ; les attributs et le traceparent restent.
+     * The variables of a run to a cluster of the TENANT (counter-review of 2026-10-24, I): without the platform's
+     * internal OTLP endpoint, exporters turned off; the attributes and the traceparent stay.
      */
     public static Map<String, String> withoutExporter(Map<String, String> env) {
         Map<String, String> copy = new LinkedHashMap<>(env == null ? Map.of() : env);
@@ -142,8 +142,8 @@ public class RunTelemetry {
     }
 
     private static void attribute(StringBuilder attributes, String key, String value) {
-        // Les identifiants de graal sont des UUID ou des noms techniques : un caractère hors liste (`,`, `=`)
-        // casserait le format clé=valeur — la valeur est alors omise, pas échappée.
+        // graal's IDs are UUIDs or technical names: a character outside the list (`,`, `=`)
+        // would break the key=value format — the value is then omitted, not escaped.
         if (value != null && SAFE.matcher(value).matches()) {
             attributes.append(',').append(key).append('=').append(value);
         }

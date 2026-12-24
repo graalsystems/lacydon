@@ -19,7 +19,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Une connexion {@code hdfs} kerbérisée (ADR 0105, lot H1) : principal, KDC, keytab et datanodes, en forme fermée. */
+/** A kerberized {@code hdfs} connection (ADR 0105, lot H1): principal, KDC, keytab and datanodes, in closed form. */
 class DataConnectionKerberosTest {
 
     private static DataConnection hdfs() {
@@ -30,7 +30,7 @@ class DataConnectionKerberosTest {
         c.setKerberosPrincipal(" graal-svc/etl@EXAMPLE.COM ");
         c.setKerberosKdcs(List.of("KDC1.example.com", "kdc2.example.com:750", "kdc1.example.com"));
         c.setSecretId("keytab-datalake");
-        c.setUsername("ignoré");
+        c.setUsername("ignored");
         return c;
     }
 
@@ -42,7 +42,7 @@ class DataConnectionKerberosTest {
     }
 
     @Test
-    @DisplayName("principal, KDC (sans doublon, en minuscules), keytab requise ; l'utilisateur simple est effacé")
+    @DisplayName("principal, KDCs (no duplicate, lowercase), keytab required; the simple user is cleared")
     void aKerberosConnectionIsNormalised() {
         DataConnection c = DataConnections.validate(hdfs());
         assertThat(c.kerberos()).isTrue();
@@ -54,7 +54,7 @@ class DataConnectionKerberosTest {
     }
 
     @Test
-    @DisplayName("un principal mal formé, des KDC absents ou mal formés, une keytab absente : 400 nommé")
+    @DisplayName("a malformed principal, missing or malformed KDCs, a missing keytab: explicit 400")
     void malformedKerberosIsRefused() {
         for (String principal : List.of("graal-svc", "graal svc@EXAMPLE.COM", "a@b@c", "x\n@EXAMPLE.COM", "\"x\"@EXAMPLE.COM")) {
             DataConnection c = hdfs();
@@ -64,8 +64,8 @@ class DataConnectionKerberosTest {
         DataConnection noKdc = hdfs();
         noKdc.setKerberosKdcs(null);
         assertInvalid(noKdc, "kerberos_kdcs is required");
-        // Revue sécurité de #941, n° 2 : une adresse DÉGUISÉE en nom (glibc lit 0x7f.1 comme 127.0.0.1, 0xa9.0xfe.0xa9.0xfe
-        // comme 169.254.169.254) — dernière étiquette numérique ou hexadécimale sans être une IPv4 stricte.
+        // Security review of #941, no. 2: an address DISGUISED as a name (glibc reads 0x7f.1 as 127.0.0.1,
+        // 0xa9.0xfe.0xa9.0xfe as 169.254.169.254) — a numeric or hexadecimal last label without being a strict IPv4.
         for (String kdc : List.of("kdc.example.com:0", "kdc.example.com:99999", "kdc example.com", "kdc.example.com\n[x]",
                 "0x7f.1", "0x7f000001:88", "2130706433", "0xa9.0xfe.0xa9.0xfe:88", "127.1", "010.0.0.1")) {
             DataConnection c = hdfs();
@@ -78,7 +78,7 @@ class DataConnectionKerberosTest {
     }
 
     @Test
-    @DisplayName("sans principal : authentification simple, pas de secret, pas de KDC ; les datanodes restent permis")
+    @DisplayName("without a principal: simple authentication, no secret, no KDC; datanodes remain allowed")
     void simpleAuthenticationStaysSimple() {
         DataConnection simple = hdfs();
         simple.setKerberosPrincipal(null);
@@ -87,7 +87,7 @@ class DataConnectionKerberosTest {
         simple.setDatanodes(List.of("DN1.example.com", "dn2.example.com"));
         DataConnection c = DataConnections.validate(simple);
         assertThat(c.kerberos()).isFalse();
-        assertThat(c.getUsername()).isEqualTo("ignoré");
+        assertThat(c.getUsername()).isEqualTo("ignored");
         assertThat(c.getDatanodes()).containsExactly("dn1.example.com", "dn2.example.com");
 
         DataConnection kdcWithoutPrincipal = hdfs();
@@ -106,7 +106,7 @@ class DataConnectionKerberosTest {
     }
 
     @Test
-    @DisplayName("une connexion qui n'est pas hdfs perd ses champs Kerberos et ses datanodes")
+    @DisplayName("a connection that is not hdfs loses its Kerberos fields and its datanodes")
     void otherTypesLoseKerberos() {
         DataConnection c = new DataConnection();
         c.setName("pg");
@@ -135,27 +135,27 @@ class DataConnectionKerberosTest {
         c.setType(type);
         c.setHost("nn.example.com");
         c.setKerberosManaged(true);
-        c.setUsername("ignoré");
+        c.setUsername("ignored");
         return c;
     }
 
     @Test
-    @DisplayName("kerberos_managed : hdfs et hive-metastore sans principal, KDC ni keytab ; utilisateur effacé, service gardé")
+    @DisplayName("kerberos_managed: hdfs and hive-metastore without principal, KDC or keytab; user cleared, service kept")
     void managedKerberosIsValid() {
         DataConnection hdfs = DataConnections.validate(managed(DataConnection.HDFS));
         assertThat(hdfs.managedKerberos()).isTrue();
-        assertThat(hdfs.kerberos()).as("identifiée seulement à la lecture d'un run").isFalse();
+        assertThat(hdfs.kerberos()).as("identified only when read for a run").isFalse();
         assertThat(hdfs.getUsername()).isNull();
         DataConnection metastore = managed(DataConnection.HIVE_METASTORE);
         metastore.setKerberosServicePrincipal("hive/hms.example.com@ACME.GRAAL");
         assertThat(DataConnections.validate(metastore).getKerberosServicePrincipal()).isEqualTo("hive/hms.example.com@ACME.GRAAL");
         DataConnection off = managed(DataConnection.HDFS);
         off.setKerberosManaged(false);
-        assertThat(DataConnections.validate(off).getKerberosManaged()).as("jamais faux : absent").isNull();
+        assertThat(DataConnections.validate(off).getKerberosManaged()).as("never false: absent").isNull();
     }
 
     @Test
-    @DisplayName("kerberos_managed avec kerberos_principal, kerberos_kdcs ou secret_id : 400 nommé ; sur un autre type : effacé")
+    @DisplayName("kerberos_managed with kerberos_principal, kerberos_kdcs or secret_id: explicit 400; on another type: cleared")
     void managedKerberosIsExclusive() {
         DataConnection withPrincipal = managed(DataConnection.HDFS);
         withPrincipal.setKerberosPrincipal("svc@EXAMPLE.COM");
@@ -169,35 +169,35 @@ class DataConnectionKerberosTest {
         DataConnection other = new DataConnection();
         other.setType("postgresql");
         other.setKerberosManaged(true);
-        assertThat(other.managedKerberos()).as("seulement hdfs et hive-metastore").isFalse();
+        assertThat(other.managedKerberos()).as("only hdfs and hive-metastore").isFalse();
     }
 
-    // --- banc K0 de l'ADR 0114 : un broker Kafka EXTERNE en SASL GSSAPI ------------------------------------------------
+    // --- ADR 0114 K0 bench: an EXTERNAL Kafka broker with SASL GSSAPI -------------------------------------------------
 
     private static DataConnection kafka() {
         DataConnection c = new DataConnection();
         c.setName("broker");
         c.setType(" Kafka ");
-        c.setHost("Kafka.Equipe-Data.svc.cluster.local");
-        c.setUsername("ignoré");
-        c.setPath("/ignoré");
+        c.setHost("Kafka.Team-Data.svc.cluster.local");
+        c.setUsername("ignored");
+        c.setPath("/ignored");
         return c;
     }
 
     @Test
-    @DisplayName("kafka : déclarée par l'utilisateur seulement kerbérisée — KDC géré ou keytab ; port 9092, service kafka/_HOST")
+    @DisplayName("kafka: user-declared only when kerberized — managed KDC or keytab; port 9092, service kafka/_HOST")
     void aKerberizedKafkaConnectionIsDeclarable() {
         DataConnection managed = kafka();
         managed.setKerberosManaged(true);
-        managed.setKerberosServicePrincipal("kafka/kafka.equipe-data.svc.cluster.local@ACME.GRAAL");
+        managed.setKerberosServicePrincipal("kafka/kafka.team-data.svc.cluster.local@ACME.GRAAL");
         DataConnection m = DataConnections.validate(managed);
         assertThat(m.getType()).isEqualTo(DataConnection.KAFKA);
         assertThat(m.managedKerberos()).isTrue();
-        assertThat(m.getHost()).isEqualTo("kafka.equipe-data.svc.cluster.local");
-        assertThat(m.destination()).as("la sortie du run").isEqualTo("kafka.equipe-data.svc.cluster.local:9092");
+        assertThat(m.getHost()).isEqualTo("kafka.team-data.svc.cluster.local");
+        assertThat(m.destination()).as("the run's egress").isEqualTo("kafka.team-data.svc.cluster.local:9092");
         assertThat(m.getUsername()).isNull();
         assertThat(m.getPath()).isNull();
-        assertThat(m.getKerberosServicePrincipal()).isEqualTo("kafka/kafka.equipe-data.svc.cluster.local@ACME.GRAAL");
+        assertThat(m.getKerberosServicePrincipal()).isEqualTo("kafka/kafka.team-data.svc.cluster.local@ACME.GRAAL");
 
         DataConnection keytab = kafka();
         keytab.setPort(9093);
@@ -207,23 +207,23 @@ class DataConnectionKerberosTest {
         DataConnection k = DataConnections.validate(keytab);
         assertThat(k.kerberos()).isTrue();
         assertThat(k.effectiveServicePrincipal()).isEqualTo("kafka/_HOST@AD.EXAMPLE.COM");
-        assertThat(k.destination()).isEqualTo("kafka.equipe-data.svc.cluster.local:9093");
+        assertThat(k.destination()).isEqualTo("kafka.team-data.svc.cluster.local:9093");
 
         graal.systems.system.ManagedKdc kdc = new graal.systems.system.ManagedKdc();
         kdc.setRealm("ACME.GRAAL");
         kdc.setHost("kdc-abc.tenant-acme.svc.cluster.local");
         DataConnection read = DataConnectionManager.withManagedIdentity(m, "p1", kdc);
-        assertThat(read.kerberos()).as("identifiée pour un run comme hdfs et hive-metastore").isTrue();
+        assertThat(read.kerberos()).as("identified for a run like hdfs and hive-metastore").isTrue();
         assertThat(read.getKerberosPrincipal()).isEqualTo("run/p1@ACME.GRAAL");
     }
 
     @Test
-    @DisplayName("kafka sans Kerberos : 400 (les brokers PLAIN/SCRAM sont des flux externes) ; ni rpc_port ni datanodes ; trino et pulsar inchangés")
+    @DisplayName("kafka without Kerberos: 400 (PLAIN/SCRAM brokers are external flows); no rpc_port or datanodes; trino and pulsar unchanged")
     void kafkaWithoutKerberosStaysManagedOnly() {
         assertInvalid(kafka(), "a kafka connection is declared only with Kerberos");
         DataConnection withDatanodes = kafka();
         withDatanodes.setKerberosManaged(true);
-        withDatanodes.setDatanodes(List.of("kafka-1.equipe-data.svc.cluster.local"));
+        withDatanodes.setDatanodes(List.of("kafka-1.team-data.svc.cluster.local"));
         assertInvalid(withDatanodes, "kafka takes neither rpc_port nor datanodes");
         DataConnection noKdc = kafka();
         noKdc.setKerberosPrincipal("svc@EXAMPLE.COM");
@@ -242,7 +242,7 @@ class DataConnectionKerberosTest {
     }
 
     @Test
-    @DisplayName("lue pour un run : kerberos_managed devient run/<projet>@REALM sur le KDC géré, en mémoire ; sans KDC, inchangée")
+    @DisplayName("read for a run: kerberos_managed becomes run/<project>@REALM on the managed KDC, in memory; without a KDC, unchanged")
     void managedIdentityAtReadTime() {
         graal.systems.system.ManagedKdc kdc = new graal.systems.system.ManagedKdc();
         kdc.setRealm("ACME.GRAAL");
@@ -254,7 +254,7 @@ class DataConnectionKerberosTest {
         assertThat(read.getKerberosPrincipal()).isEqualTo("run/p1@ACME.GRAAL");
         assertThat(read.getKerberosKdcs()).containsExactly("kdc-abc.tenant-acme.svc.cluster.local:88");
         assertThat(read.effectiveServicePrincipal()).isEqualTo("nn/_HOST@ACME.GRAAL");
-        assertThat(stored.getKerberosPrincipal()).as("rien d'écrit sur la ligne lue").isNull();
+        assertThat(stored.getKerberosPrincipal()).as("nothing written on the row read").isNull();
         assertThat(DataConnectionManager.withManagedIdentity(stored, "p1", null)).isSameAs(stored);
     }
 }

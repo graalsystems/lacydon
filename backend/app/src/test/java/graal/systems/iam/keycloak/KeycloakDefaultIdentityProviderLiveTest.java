@@ -44,25 +44,26 @@ import java.util.regex.Matcher;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0128 (2026-12-17) : le renvoi d'office du realm d'un locataire vers le SSO de son entreprise, contre un
- * VRAI Keycloak 26.7.4 et un vrai parcours de navigateur. Le realm {@code sso-entreprise} joue le SSO de
- * Diametral (un Keycloak, OIDC, client confidentiel) ; le realm {@code locataire} reçoit le fournisseur par
- * l'adaptateur de graal ({@code keycloak-oidc}), puis le renvoi d'office :
+ * ADR 0128 (2026-12-17): the default redirect of a tenant's realm to its company's SSO, against a
+ * REAL Keycloak 26.7.4 and a real browser journey. The {@code sso-company} realm plays Diametral's
+ * SSO (a Keycloak, OIDC, confidential client); the {@code tenant} realm receives the provider through
+ * graal's adapter ({@code keycloak-oidc}), then the default redirect:
  * <ul>
- *   <li>la demande d'autorisation au realm du locataire part DIRECTEMENT vers le SSO (aucune page du realm) ;
- *       la connexion au SSO revient avec un code, et le compte créé porte le nom et l'adresse du SSO ;</li>
- *   <li>{@code kc_idp_hint=admin} (connexion de l'administrateur de la plateforme) l'emporte ;</li>
- *   <li>{@code kc_idp_hint} vide rend le formulaire du realm (accès de secours) ;</li>
- *   <li>le flux du double facteur de graal, recréé, garde le renvoi ; retiré, le formulaire revient.</li>
+ *   <li>the authorization request to the tenant's realm goes DIRECTLY to the SSO (no page of the realm);
+ *       signing in to the SSO comes back with a code, and the account created carries the SSO's name and
+ *       address;</li>
+ *   <li>{@code kc_idp_hint=admin} (platform administrator sign-in) takes precedence;</li>
+ *   <li>an empty {@code kc_idp_hint} renders the realm's form (emergency access);</li>
+ *   <li>graal's two-factor flow, recreated, keeps the redirect; removed, the form comes back.</li>
  * </ul>
- * <strong>Docker requis</strong> : sans Docker (CI Tekton), le test est SAUTE.
+ * <strong>Docker required</strong>: without Docker (Tekton CI), the test is SKIPPED.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class KeycloakDefaultIdentityProviderLiveTest {
 
-    static final String SSO = "sso-entreprise";
-    static final String ADMIN = "admin-plateforme";
-    static final String REALM = "locataire";
+    static final String SSO = "sso-company";
+    static final String ADMIN = "admin-platform";
+    static final String REALM = "tenant";
     static final String APP = "console";
     static final String CALLBACK = "http://localhost/console-callback";
     static final String BROKER_CLIENT = "graal-data";
@@ -79,7 +80,7 @@ class KeycloakDefaultIdentityProviderLiveTest {
 
     @BeforeAll
     static void start() {
-        Assumptions.assumeTrue(KeycloakFederationLiveTest.dockerAvailable(), "Docker absent : preuve live du renvoi d'office sautee");
+        Assumptions.assumeTrue(KeycloakFederationLiveTest.dockerAvailable(), "Docker absent: live proof of the forced redirect skipped");
         keycloak = new GenericContainer<>(KeycloakFederationLiveTest.KEYCLOAK_IMAGE)
                 .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
                 .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", KC_ADMIN_PASSWORD)
@@ -96,7 +97,7 @@ class KeycloakDefaultIdentityProviderLiveTest {
         tenant.setId("diametral");
         tenant.setRealm(REALM);
 
-        // Le SSO de l'entreprise : un realm, un client confidentiel pour le courtier, une personne.
+        // The company SSO: a realm, a confidential client for the broker, a person.
         realm(SSO);
         ClientRepresentation broker = new ClientRepresentation();
         broker.setClientId(BROKER_CLIENT);
@@ -119,7 +120,7 @@ class KeycloakDefaultIdentityProviderLiveTest {
         jeanne.setCredentials(List.of(password));
         admin.realm(SSO).users().create(jeanne).close();
 
-        // Le realm du locataire, avec la console et l'IdP caché `admin` de la plateforme.
+        // The tenant's realm, with the console and the platform's hidden `admin` IdP.
         realm(ADMIN);
         realm(REALM);
         ClientRepresentation app = new ClientRepresentation();
@@ -159,7 +160,7 @@ class KeycloakDefaultIdentityProviderLiveTest {
 
     @Test
     @Order(1)
-    @DisplayName("renvoi d'office : la console part DIRECTEMENT vers le SSO, la connexion revient avec un code, le compte porte le nom et l'adresse du SSO")
+    @DisplayName("forced redirect: the console goes DIRECTLY to the SSO, the sign-in comes back with a code, the account carries the SSO name and address")
     void theTenantRealmSendsStraightToTheCompanySso() throws Exception {
         IdentityProvider sso = new IdentityProvider();
         sso.setId(UUID.randomUUID().toString());
@@ -168,7 +169,8 @@ class KeycloakDefaultIdentityProviderLiveTest {
         sso.setClientId(BROKER_CLIENT);
         sso.setClientSecret(BROKER_SECRET);
         Metadata metadata = new Metadata();
-        // Le navigateur suit l'URL d'autorisation ; Keycloak appelle lui-même l'URL du jeton (adresse interne au conteneur).
+        // The browser follows the authorization URL; Keycloak itself calls the token URL (address internal to the
+        // container).
         metadata.set("authorization_url", baseUrl + "/realms/" + SSO + "/protocol/openid-connect/auth");
         metadata.set("token_url", "http://localhost:8080/realms/" + SSO + "/protocol/openid-connect/token");
         metadata.set("default_scope", "openid email profile");
@@ -180,9 +182,9 @@ class KeycloakDefaultIdentityProviderLiveTest {
         assertThat(KeycloakDefaultIdentityProvider.read(admin.realm(REALM))).contains(ssoAlias);
 
         Journey journey = journey(Map.of(), true);
-        assertThat(journey.firstPage()).as("aucune page du realm du locataire avant le SSO").isNull();
+        assertThat(journey.firstPage()).as("no page of the tenant's realm before the SSO").isNull();
         assertThat(journey.visited()).anyMatch(u -> u.startsWith(baseUrl + "/realms/" + SSO + "/protocol/openid-connect/auth"));
-        assertThat(journey.code()).as("connexion menée à son terme par le SSO").isNotBlank();
+        assertThat(journey.code()).as("sign-in completed through the SSO").isNotBlank();
 
         List<UserRepresentation> users = admin.realm(REALM).users().search("jeanne.martin", true);
         assertThat(users).hasSize(1);
@@ -194,19 +196,19 @@ class KeycloakDefaultIdentityProviderLiveTest {
 
     @Test
     @Order(2)
-    @DisplayName("kc_idp_hint=admin l'emporte (administrateur de la plateforme) ; kc_idp_hint vide rend le formulaire du realm")
+    @DisplayName("kc_idp_hint=admin prevails (platform administrator); empty kc_idp_hint returns the realm form")
     void hintsStillWin() throws Exception {
         Journey platform = journey(Map.of("kc_idp_hint", "admin"), false);
         assertThat(platform.visited()).anyMatch(u -> u.startsWith(baseUrl + "/realms/" + ADMIN + "/protocol/openid-connect/auth"));
         assertThat(platform.visited()).noneMatch(u -> u.contains("/realms/" + SSO + "/"));
 
         Journey breakGlass = journey(Map.of("kc_idp_hint", ""), false);
-        assertThat(breakGlass.firstPage()).as("formulaire du realm du locataire").contains("name=\"password\"");
+        assertThat(breakGlass.firstPage()).as("form of the tenant's realm").contains("name=\"password\"");
     }
 
     @Test
     @Order(3)
-    @DisplayName("le flux du double facteur de graal, recréé, garde le renvoi ; politique OFF : toujours")
+    @DisplayName("graal's two-factor flow, recreated, keeps the redirect; policy OFF: always")
     void theMfaFlowKeepsTheRedirect() throws Exception {
         KeycloakMfaPolicyAdapter mfa = new KeycloakMfaPolicyAdapter(admin);
         mfa.applyPolicy(tenant, new MfaPolicy(MfaPolicy.ALL, MfaPolicy.OTP, null), List.of()).block();
@@ -220,7 +222,7 @@ class KeycloakDefaultIdentityProviderLiveTest {
 
     @Test
     @Order(4)
-    @DisplayName("renvoi retiré : le formulaire du realm revient ; un second retrait ne change rien")
+    @DisplayName("redirect removed: the realm form comes back; a second removal changes nothing")
     void clearingRestoresTheForm() throws Exception {
         adapter.redirectByDefault(tenant, null).block();
         adapter.redirectByDefault(tenant, null).block();
@@ -228,13 +230,16 @@ class KeycloakDefaultIdentityProviderLiveTest {
         assertThat(journey(Map.of(), false).firstPage()).contains("name=\"password\"");
     }
 
-    /** {@code firstPage} : la première page 200 du realm du locataire AVANT tout passage par un autre realm, {@code null} si aucune. */
+    /**
+     * {@code firstPage}: the first 200 page of the tenant's realm BEFORE any pass through another realm,
+     * {@code null} if none.
+     */
     record Journey(List<String> visited, String firstPage, String code) {
     }
 
     /**
-     * Une demande d'autorisation de la console au realm du locataire, redirections suivies. {@code login} : le
-     * formulaire du SSO est rempli et le parcours mené jusqu'au code ; sinon on s'arrête à la première page.
+     * An authorization request from the console to the tenant's realm, redirects followed. {@code login}: the
+     * SSO form is filled in and the journey carried through to the code; otherwise we stop at the first page.
      */
     static Journey journey(Map<String, String> extra, boolean login) throws Exception {
         Map<String, String> jar = new LinkedHashMap<>();
@@ -259,10 +264,10 @@ class KeycloakDefaultIdentityProviderLiveTest {
                 continue;
             }
             if (!login && !next.getPath().startsWith("/realms/" + REALM + "/")) {
-                // Arrivé chez un AUTRE realm (SSO, plateforme) : c'est ce que le parcours voulait savoir.
+                // Arrived at ANOTHER realm (SSO, platform): that is what the journey wanted to know.
                 return new Journey(visited, firstPage, null);
             }
-            assertThat(response.statusCode()).as("étape %d (%s) : %s", step, next, response.body()).isEqualTo(200);
+            assertThat(response.statusCode()).as("step %d (%s): %s", step, next, response.body()).isEqualTo(200);
             boolean leftTheRealm = visited.stream().anyMatch(u -> u.contains("/realms/" + SSO + "/") || u.contains("/realms/" + ADMIN + "/"));
             if (firstPage == null && !leftTheRealm && next.getPath().startsWith("/realms/" + REALM + "/")) {
                 firstPage = response.body();
@@ -271,7 +276,7 @@ class KeycloakDefaultIdentityProviderLiveTest {
                 return new Journey(visited, firstPage, null);
             }
             Matcher form = KeycloakMfaPolicyLiveTest.FORM.matcher(response.body());
-            assertThat(form.find()).as("formulaire à l'étape %d : %s", step, response.body()).isTrue();
+            assertThat(form.find()).as("form at step %d: %s", step, response.body()).isTrue();
             URI action = next.resolve(KeycloakFederationLiveTest.unescape(form.group(1)));
             Map<String, String> fields = new LinkedHashMap<>();
             Matcher input = KeycloakMfaPolicyLiveTest.INPUT.matcher(form.group(2));
@@ -286,7 +291,7 @@ class KeycloakDefaultIdentityProviderLiveTest {
                 }
             }
             if (fields.containsKey("password")) {
-                assertThat(action.getPath()).as("seul le SSO demande un mot de passe").startsWith("/realms/" + SSO + "/");
+                assertThat(action.getPath()).as("only the SSO asks for a password").startsWith("/realms/" + SSO + "/");
                 fields.put("username", "jeanne.martin");
                 fields.put("password", PASSWORD);
             }
@@ -295,6 +300,6 @@ class KeycloakDefaultIdentityProviderLiveTest {
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .POST(HttpRequest.BodyPublishers.ofString(KeycloakMfaPolicyLiveTest.form(fields))));
         }
-        throw new AssertionError("parcours non terminé en 15 étapes : " + visited);
+        throw new AssertionError("journey not completed in 15 steps: " + visited);
     }
 }

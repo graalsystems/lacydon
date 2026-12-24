@@ -47,35 +47,36 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Lignage, qualité et catalogue en fin de run (lot L07, ADR 0072).
+ * Lineage, quality and catalog at the end of a run (lot L07, ADR 0072).
  *
- * <h2>D'où viennent les données</h2>
- * <p>Le conteneur d'un run n'a aucun jeton vers graal-api (ADR 0025) : il IMPRIME un événement
- * OpenLineage ({@code GRAAL_OPENLINEAGE <json>}) et son rapport qualité
- * ({@code GRAAL_QUALITY_REPORT <json>}) ; l'ordonnanceur relit la fin du journal à la fin du Job
- * ({@code RunArtifacts}) et les remet ici par l'événement de fin. Ce sont des faits DÉCLARÉS par le run
- * (comme {@code GRAAL_RUN_RESULTS}) : l'identité du run, du job et du projet vient de la plateforme,
- * jamais de l'événement.</p>
+ * <h2>Where the data comes from</h2>
+ * <p>A run's container has no token toward graal-api (ADR 0025): it PRINTS an OpenLineage
+ * event ({@code GRAAL_OPENLINEAGE <json>}) and its quality report
+ * ({@code GRAAL_QUALITY_REPORT <json>}); the scheduler reads back the end of the log at the end of the Job
+ * ({@code RunArtifacts}) and hands them over here through the end event. These are facts DECLARED by the run
+ * (like {@code GRAAL_RUN_RESULTS}): the identity of the run, the job and the project comes from the platform,
+ * never from the event.</p>
  *
- * <h2>Ce qui est écrit</h2>
+ * <h2>What is written</h2>
  * <ul>
- *   <li>l'événement brut ({@code lineage_event}), borné ;</li>
- *   <li>la projection : arêtes run → jeux, schéma des jeux, lignage colonne (facette
- *       {@code columnLineage}) ; un run rejoué remplace la sienne ;</li>
- *   <li>le rapport qualité du run, et son statut sur les jeux qu'il a écrits (le badge du catalogue) ;</li>
- *   <li>le catalogue de graal : chaque jeu écrit (couche {@value #LINEAGE_LAYER}), et les tables Iceberg
- *       du locataire (couche {@value #ICEBERG_LAYER}).</li>
+ *   <li>the raw event ({@code lineage_event}), bounded;</li>
+ *   <li>the projection: run → datasets edges, dataset schema, column lineage (facet
+ *       {@code columnLineage}); a replayed run replaces its own;</li>
+ *   <li>the run's quality report, and its status on the datasets it wrote (the catalog badge);</li>
+ *   <li>graal's catalog: each written dataset (layer {@value #LINEAGE_LAYER}), and the tenant's
+ *       Iceberg tables (layer {@value #ICEBERG_LAYER}).</li>
  * </ul>
- * <p>Chaque effet est isolé : un échec est journalisé et n'empêche ni les autres, ni la fin du run.</p>
+ * <p>Each effect is isolated: a failure is logged and prevents neither the others nor the end of the run.</p>
  *
- * <h2>Un run qui ne déclare rien (2026-11-04)</h2>
- * <p>Une image de client (job {@code docker}) n'émet pas d'OpenLineage. La plateforme écrit alors, pour la
- * fin de TOUT run sans événement déclaré, le couple START puis COMPLETE ou FAIL du job ({@link #platformEvents}) :
- * ce qu'elle sait elle-même (le job, le run, ses heures, son issue), SANS aucun jeu de données — rien n'est
- * déduit de l'image, de la commande ni des connexions. Ni arête, ni jeu, ni catalogue : la page Lignage
- * (centrée sur les jeux) n'en montre rien ; les événements du run ({@code GET …/runs/{id}/lineage}) les
- * rendent. Un run qui veut des jeux les déclare par ses lignes {@code GRAAL_OPENLINEAGE}, et ses
- * événements l'emportent (aucun couple de la plateforme n'est alors écrit).</p>
+ * <h2>A run that declares nothing (2026-11-04)</h2>
+ * <p>A customer image ({@code docker} job) emits no OpenLineage. The platform then writes, for the
+ * end of EVERY run without a declared event, the job's START then COMPLETE or FAIL pair ({@link
+ * #platformEvents}):
+ * what it knows itself (the job, the run, its times, its outcome), WITHOUT any dataset — nothing is
+ * deduced from the image, the command or the connections. No edge, no dataset, no catalog: the Lineage page
+ * (centered on datasets) shows nothing of it; the run's events ({@code GET …/runs/{id}/lineage}) return
+ * them. A run that wants datasets declares them through its {@code GRAAL_OPENLINEAGE} lines, and its
+ * events prevail (no platform pair is then written).</p>
  */
 @Slf4j
 @Service
@@ -83,10 +84,10 @@ public class LineageManager implements LineageManagerInputPort {
 
     static final String LINEAGE_LAYER = "lineage";
     static final String ICEBERG_LAYER = "iceberg";
-    /** 500 et 1000 depuis le 2026-11-04 (20 et 200) : un run dbt déclare un événement par modèle (RunArtifacts). */
+    /** 500 and 1000 since 2026-11-04 (20 and 200): a dbt run declares one event per model (RunArtifacts). */
     static final int MAX_EVENTS = 500;
     static final int MAX_DATASETS = 1000;
-    /** Le producteur des événements que la PLATEFORME écrit pour un run qui n'en déclare aucun. */
+    /** The producer of the events that the PLATFORM writes for a run that declares none. */
     static final String PLATFORM_PRODUCER = "https://graal.systems/api";
     static final String RUN_EVENT_SCHEMA = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent";
     static final String JOB_TYPE_FACET = "https://openlineage.io/spec/facets/2-0-4/JobTypeJobFacet.json#/$defs/JobTypeJobFacet";
@@ -110,7 +111,7 @@ public class LineageManager implements LineageManagerInputPort {
         this.instantFactory = instantFactory;
     }
 
-    // ── Écriture : la fin d'un run ─────────────────────────────────────────────────────────────
+    // ── Writing: the end of a run ─────────────────────────────────────────────────────────────
 
     @Override
     @SuppressWarnings("unchecked")
@@ -123,27 +124,27 @@ public class LineageManager implements LineageManagerInputPort {
 
         Mono<Void> lineage = (events.isEmpty() ? savePlatformEvents(tenant, job, run, eventType, at) : saveLineage(tenant, job, run, events, at))
                 .onErrorResume(e -> {
-                    log.error("Lignage du run {}/{} non enregistré", job.getId(), run.getId(), e);
+                    log.error("Lineage of run {}/{} not recorded", job.getId(), run.getId(), e);
                     return Mono.empty();
                 });
         Mono<Void> qualityReport = quality == null ? Mono.empty() : saveQuality(tenant, job, run, quality, at)
                 .onErrorResume(e -> {
-                    log.error("Rapport qualité du run {}/{} non enregistré", job.getId(), run.getId(), e);
+                    log.error("Quality report of run {}/{} not recorded", job.getId(), run.getId(), e);
                     return Mono.empty();
                 });
         Mono<Void> catalogue = events.isEmpty() ? Mono.empty() : syncOutputs(tenant, job, run, events, quality)
                 .onErrorResume(e -> {
-                    log.error("Catalogue non mis à jour après le run {}/{}", job.getId(), run.getId(), e);
+                    log.error("Catalog not updated after run {}/{}", job.getId(), run.getId(), e);
                     return Mono.empty();
                 });
-        // 2026-10-19 : la réconciliation du catalogue de gouvernance avec Iceberg (meta, sous bail), DEMANDÉE
-        // et non attendue : la fin du run n'attend pas le catalogue, et deux fins simultanées n'en font qu'une.
+        // 2026-10-19: the reconciliation of the governance catalog with Iceberg (meta, under a lease) is REQUESTED
+        // and not awaited: the end of the run does not wait for the catalog, and two simultaneous ends make only one.
         Mono<Void> icebergTables = Mono.defer(() -> this.catalog.requestTechnicalSync(tenant))
                 .onErrorResume(e -> {
-                    log.error("Synchronisation du catalogue non demandée après le run {}/{}", job.getId(), run.getId(), e);
+                    log.error("Catalog synchronization not requested after run {}/{}", job.getId(), run.getId(), e);
                     return Mono.empty();
                 });
-        // Ordre : le lignage d'abord (la qualité marque les jeux ÉCRITS, qu'il pose), puis le catalogue.
+        // Order: lineage first (quality marks the WRITTEN datasets, which it sets), then the catalog.
         return lineage.then(qualityReport).then(Mono.when(catalogue, icebergTables));
     }
 
@@ -154,7 +155,7 @@ public class LineageManager implements LineageManagerInputPort {
         for (Map<String, Object> event : events) {
             String payload = JSON.writeValueAsString(event);
             if (payload.length() > 1_048_576) {
-                log.warn("Événement OpenLineage du run {} ignoré : {} octets", run.getId(), payload.length());
+                log.warn("OpenLineage event of run {} ignored: {} bytes", run.getId(), payload.length());
                 continue;
             }
             String type = text(event.get("eventType"), "OTHER").toUpperCase(Locale.ROOT);
@@ -179,10 +180,10 @@ public class LineageManager implements LineageManagerInputPort {
     }
 
     /**
-     * Le couple d'événements OpenLineage que la plateforme écrit pour un run qui n'en a déclaré aucun : START à son
-     * démarrage (à défaut sa création), puis COMPLETE ou FAIL à sa fin. Job = (locataire, id du job), comme les
-     * runs low-code ; run = l'id du run s'il est un UUID. Aucun jeu de données. Vide pour une autre fin que
-     * {@code complete} ou {@code failed}.
+     * The pair of OpenLineage events that the platform writes for a run that declared none: START at its
+     * start (failing that its creation), then COMPLETE or FAIL at its end. Job = (tenant, job id), like the
+     * low-code runs; run = the run id if it is a UUID. No dataset. Empty for an end other than
+     * {@code complete} or {@code failed}.
      */
     static List<Map<String, Object>> platformEvents(Tenant tenant, Job job, JobRun run, String eventType, Instant at) {
         String terminal = "complete".equalsIgnoreCase(eventType) ? "COMPLETE" : "failed".equalsIgnoreCase(eventType) ? "FAIL" : null;
@@ -211,7 +212,7 @@ public class LineageManager implements LineageManagerInputPort {
         return events;
     }
 
-    /** OpenLineage veut un UUID : celui du run s'il en est un (le cas de graal), sinon un UUID stable dérivé. */
+    /** OpenLineage wants a UUID: the run's if it is one (graal's case), otherwise a derived stable UUID. */
     static String runUuid(String runId) {
         try {
             return java.util.UUID.fromString(runId).toString();
@@ -278,7 +279,7 @@ public class LineageManager implements LineageManagerInputPort {
             status = "unknown";
         }
         if (JSON.writeValueAsString(report).length() > 1_048_576) {
-            log.warn("Rapport qualité du run {} ignoré : trop gros", run.getId());
+            log.warn("Quality report of run {} ignored: too large", run.getId());
             return Mono.empty();
         }
         RunQuality q = new RunQuality();
@@ -291,7 +292,7 @@ public class LineageManager implements LineageManagerInputPort {
         return this.repository.saveQuality(tenant, q).then(this.repository.markOutputsQuality(tenant, run.getId(), status));
     }
 
-    /** Chaque jeu ÉCRIT par le run, avec son schéma, entre au catalogue (couche « lineage »). */
+    /** Each dataset WRITTEN by the run, with its schema, enters the catalog ("lineage" layer). */
     private Mono<Void> syncOutputs(Tenant tenant, Job job, JobRun run, List<Map<String, Object>> events, Map<String, Object> quality) {
         Map<String, DatasetUse> datasets = new LinkedHashMap<>();
         for (Map<String, Object> event : events) {
@@ -309,14 +310,14 @@ public class LineageManager implements LineageManagerInputPort {
             List<MetaRepositoryAdapter.CatalogField> fields = d.fields().stream()
                     .map(f -> new MetaRepositoryAdapter.CatalogField(bounded(f.getName(), 100), bounded(f.getType(), 100), null)).toList();
             return this.catalog.syncTable(tenant, new MetaRepositoryAdapter.CatalogEntry(LINEAGE_LAYER, catalogName(d.namespace()),
-                    catalogName(d.name()), "Écrit par le job " + job.getName(), null, location(d.namespace(), d.name()), fields, metadata));
+                    catalogName(d.name()), "Written by job " + job.getName(), null, location(d.namespace(), d.name()), fields, metadata));
         }).then();
     }
 
     /**
-     * L'emplacement d'un jeu, pour la colonne {@code uri} du catalogue : {@code <namespace>/<name>}
-     * quand c'est une URI (s3://bucket/chemin, postgres://hôte:port/base.schéma.table), sinon une URI
-     * {@code lineage:} encodée.
+     * The location of a dataset, for the {@code uri} column of the catalog: {@code <namespace>/<name>}
+     * when it is a URI (s3://bucket/path, postgres://host:port/database.schema.table), otherwise an encoded
+     * {@code lineage:} URI.
      */
     static String location(String namespace, String name) {
         String candidate = namespace.replaceAll("/+$", "") + "/" + name.replaceAll("^/+", "");
@@ -326,27 +327,27 @@ public class LineageManager implements LineageManagerInputPort {
                 return uri.toString();
             }
         } catch (IllegalArgumentException ignored) {
-            // un caractère hors URI : forme encodée ci-dessous
+            // a character outside URIs: encoded form below
         }
         return "lineage:" + java.net.URLEncoder.encode(candidate, java.nio.charset.StandardCharsets.UTF_8);
     }
 
-    /** Un nom technique de catalogue : 255 caractères au plus. */
+    /** A technical catalog name: 255 characters at most. */
     static String catalogName(String raw) {
         return raw.length() > 255 ? raw.substring(0, 255) : raw;
     }
 
-    // ── Lecture ────────────────────────────────────────────────────────────────────────────────
+    // ── Read ────────────────────────────────────────────────────────────────────────────────
 
     /**
-     * Qui voit quel jeu (2026-10-19). Avant : {@code /catalog/read} sur le LOCATAIRE, alors que le catalogue
-     * se protège par COUCHE. Désormais :
+     * Who sees which dataset (2026-10-19). Before: {@code /catalog/read} on the TENANT, while the catalog
+     * is protected per LAYER. Now:
      * <ul>
-     *   <li>{@code /catalog/read} sur le locataire : tous les jeux, comme avant ;</li>
-     *   <li>{@code /catalog/read} sur la couche {@value #LINEAGE_LAYER} seulement : les jeux qui SONT au
-     *       catalogue dans cette couche (les jeux écrits par un run) ; les autres (sources lues, jamais
-     *       inscrites) restent cachés ;</li>
-     *   <li>ni l'un ni l'autre : 403, comme avant.</li>
+     *   <li>{@code /catalog/read} on the tenant: all datasets, as before;</li>
+     *   <li>{@code /catalog/read} on the {@value #LINEAGE_LAYER} layer only: the datasets that ARE in the
+     *       catalog in that layer (the datasets written by a run); the others (sources read, never
+     *       registered) stay hidden;</li>
+     *   <li>neither: 403, as before.</li>
      * </ul>
      */
     record Visibility(boolean tenantWide, java.util.Set<String> cataloged) {
@@ -361,7 +362,7 @@ public class LineageManager implements LineageManagerInputPort {
                 : this.catalog.catalogLayer(tenant, LINEAGE_LAYER)
                 .filterWhen(view -> this.rbacService.hasPermission(tenant, CommonActions.CATALOG, view.layerId(), CommonActions.CATALOG_READ))
                 .map(view -> new Visibility(false, view.tables()))
-                // aucun des deux droits : le refus nommé de toujours (403)
+                // neither of the two permissions: the usual explicit refusal (403)
                 .switchIfEmpty(Mono.defer(() -> this.rbacService.doIfPermission(tenant, CommonActions.CATALOG, tenant.getId(),
                         CommonActions.CATALOG_READ, Mono.<Visibility>empty()))));
     }
@@ -387,10 +388,10 @@ public class LineageManager implements LineageManagerInputPort {
     }
 
     /**
-     * Retire du graphe les jeux que l'appelant ne voit pas, avec leurs arêtes et leurs colonnes, puis les
-     * jobs qui n'ont plus aucune arête visible (revue de sécurité du 2026-10-20 : un job atteint par un jeu
-     * caché seul ne doit livrer ni son nom ni son projet). Seconde ligne : le parcours ne traverse déjà plus
-     * un jeu caché ({@link #expand}).
+     * Removes from the graph the datasets the caller does not see, with their edges and columns, then the
+     * jobs that no longer have any visible edge (security review of 2026-10-20: a job reached through a hidden
+     * dataset alone must give away neither its name nor its project). Second line: the traversal already does
+     * not cross a hidden dataset anymore ({@link #expand}).
      */
     static LineageGraph hide(LineageGraph graph, Visibility v) {
         java.util.Set<String> hidden = new java.util.HashSet<>();
@@ -416,9 +417,9 @@ public class LineageManager implements LineageManagerInputPort {
     }
 
     /**
-     * Parcours en largeur : jeu → jobs qui le lisent ou l'écrivent → leurs jeux, {@code hops} fois. En
-     * visibilité partielle, un jeu caché n'est ni ajouté ni étendu : ce qui n'est atteint QUE par lui reste
-     * hors du graphe.
+     * Breadth-first traversal: dataset → jobs that read or write it → their datasets, {@code hops} times. In
+     * partial visibility, a hidden dataset is neither added nor expanded: what is reached ONLY through it stays
+     * out of the graph.
      */
     private Mono<LineageGraph> walk(Tenant tenant, LineageDataset start, int hops, Visibility visibility) {
         LineageGraph graph = new LineageGraph();
@@ -427,7 +428,7 @@ public class LineageManager implements LineageManagerInputPort {
         String startId = "dataset:" + start.getNamespace() + "|" + start.getName();
         nodes.put(startId, datasetNode(start));
         Deque<String> frontier = new ArrayDeque<>(List.of(startId));
-        // Itératif et borné : au plus hops niveaux de jobs, 200 nœuds.
+        // Iterative and bounded: at most hops levels of jobs, 200 nodes.
         return expand(tenant, frontier, nodes, edges, hops * 2, visibility)
                 .then(Mono.defer(() -> {
                     graph.getNodes().addAll(nodes.values());
@@ -464,7 +465,7 @@ public class LineageManager implements LineageManagerInputPort {
                 if (!visibility.tenantWide() && other.startsWith("dataset:")) {
                     String[] seen = other.substring("dataset:".length()).split("\\|", 2);
                     if (seen.length < 2 || !visibility.sees(seen[0], seen[1])) {
-                        // un jeu caché : ni nœud, ni arête, ni extension au-delà (revue du 2026-10-20)
+                        // a hidden dataset: no node, no edge, no expansion beyond (review of 2026-10-20)
                         return Mono.empty();
                     }
                 }
@@ -494,7 +495,7 @@ public class LineageManager implements LineageManagerInputPort {
 
     @Override
     public Mono<List<Map<String, Object>>> findRunLineage(Tenant tenant, String jobId, String runId) {
-        // Le droit de lire le run (et son job) : celui de GET /jobs/{id}/runs/{id}.
+        // The permission to read the run (and its job): that of GET /jobs/{id}/runs/{id}.
         return this.jobs.getObject().findRunByJobIdAndRunId(tenant, jobId, runId)
                 .flatMap(t -> this.repository.findRunEvents(tenant, runId).collectList());
     }
@@ -505,7 +506,7 @@ public class LineageManager implements LineageManagerInputPort {
                 .flatMap(t -> this.repository.findQuality(tenant, runId));
     }
 
-    // ── Outils ─────────────────────────────────────────────────────────────────────────────────
+    // ── Tools ─────────────────────────────────────────────────────────────────────────────────
 
     private static String text(Object value, String fallback) {
         return value instanceof String s && !s.isBlank() ? s : fallback;
@@ -533,7 +534,7 @@ public class LineageManager implements LineageManagerInputPort {
         return fallback;
     }
 
-    /** Un identifiant stable d'événement : rejouer la fin d'un run n'écrit pas deux fois le même. */
+    /** A stable event id: replaying the end of a run does not write the same one twice. */
     static String id(String runId, String payload) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest((runId + "\n" + payload).getBytes(java.nio.charset.StandardCharsets.UTF_8));

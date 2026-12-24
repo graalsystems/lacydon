@@ -19,9 +19,9 @@ export type AppShellProps = Omit<
   activeItem?: NavItemId;
   navBadges?: Partial<Record<NavItemId, number>>;
   navHrefFor?: (id: NavItemId) => string | undefined;
-  /** Marque blanche du locataire (F9.11) ; absente = la marque graal (design lab). */
+  /** Tenant white labeling (F9.11); absent = the graal brand (design lab). */
   brand?: SidebarBrand;
-  /** Garde des entrées soumises à un droit (lot L08) ; absente dans le design lab. */
+  /** Guard of entries subject to a permission (lot L08); absent in the design lab. */
   navGuard?: (item: NavItem, node: ReactNode) => ReactNode;
   sidebarOpen: boolean;
   onSidebarOpenChange: (open: boolean) => void;
@@ -35,14 +35,14 @@ export type AppShellProps = Omit<
   mcpTenantId?: string;
   recent: PaletteRecent[];
   suggestedJob?: string;
-  /** Cibles réelles de la palette ⌘K ; absent dans le design lab (rendu de maquette). */
+  /** Real targets of the ⌘K palette; absent in the design lab (mockup rendering). */
   paletteRouting?: PaletteRouting;
   children: ReactNode;
 };
 
 /**
- * Coquille applicative : barre latérale (⌘B), barre supérieure, zone de contenu en panneau inséré,
- * palette ⌘K et panneau Agents ⌘J (feuille en surimpression : la page ne bouge pas à l'ouverture).
+ * Application shell: sidebar (⌘B), top bar, content area in an inset panel,
+ * ⌘K palette and ⌘J Agents panel (overlay sheet: the page does not move when it opens).
  */
 export function AppShell({
   activeItem,
@@ -80,13 +80,13 @@ export function AppShell({
         {...(navHrefFor ? { hrefFor: navHrefFor } : {})}
         {...(brand ? { brand } : {})}
         {...(navGuard ? { guard: navGuard } : {})}
-        // Le même locataire et les mêmes projets que le fil d'Ariane : le bloc « Projet » et l'en-tête
-        // « Organisation » de la barre latérale (retour de Vincent du 2026-11-04).
+        // The same tenant and the same projects as the breadcrumb: the "Project" block and the
+        // "Organization" header of the sidebar (Vincent's feedback of 2026-11-04).
         tenant={topBar.tenant}
         project={topBar.project}
       />
-      {/* Mise en page à plat (passe « console d'orchestration », 2026-09-30) : la barre latérale
-          sombre et bordée à gauche, le contenu directement sur le fond, sans panneau inséré ni ombre. */}
+      {/* Flat layout ("orchestration console" pass, 2026-09-30): the sidebar
+          dark and bordered on the left, the content directly on the background, without inset panel or shadow. */}
       <SidebarInset className="h-full min-w-0 overflow-hidden bg-background">
         <div className="flex h-full min-h-0 flex-col overflow-hidden">
           <TopBar
@@ -100,10 +100,11 @@ export function AppShell({
         </div>
       </SidebarInset>
       {/*
-        Panneau Agents en SURIMPRESSION (2026-10-30, demande de Vincent) : jusque-là une colonne de 400 px
-        insérée à droite du contenu, qui rétrécissait la page à l'ouverture (tableaux recalculés, onglets
-        repliés). Une feuille Radix : rien ne bouge dessous, focus piégé et rendu au bouton, Échap et clic
-        hors du panneau ferment. Le titre de dialogue est masqué : le panneau porte déjà le sien, visible.
+        Agents panel as an OVERLAY (2026-10-30, Vincent's request): until then a 400 px column
+        inserted to the right of the content, which narrowed the page when opened (tables recomputed, tabs
+        wrapped). A Radix sheet: nothing moves underneath, focus trapped and returned to the button,
+        Escape and a         click outside the panel close it. The dialog title is hidden: the panel
+        already carries its own, visible.
       */}
       <Sheet open={agentsOpen} onOpenChange={onAgentsOpenChange}>
         <SheetContent

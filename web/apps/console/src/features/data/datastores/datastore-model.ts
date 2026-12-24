@@ -13,17 +13,17 @@ import {
 } from './datastore-api';
 
 /**
- * Magasins GÉRÉS (ADR 0120) — logique pure, testée par `datastore-model.test.ts`.
+ * MANAGED stores (ADR 0120) — pure logic, tested by `datastore-model.test.ts`.
  *
- * Les bornes de la réplication viennent de DEUX sources que `GET /datastore-engines` rend ensemble :
- *   - la POLITIQUE effective du locataire (posée par l'administrateur de la plateforme, décision D4) :
- *     `min_replicas`, `max_replicas`, `default_replicas`, `max_copies`, `editions`, `enabled` ;
- *   - la CAPACITÉ du moteur (`capability`) : réplicas au plus, valeurs interdites (OpenSearch et Neo4j
- *     Enterprise : 2, pas de quorum), copies ou non, copies au plus.
- * La console borne le choix par les deux (`DataStorePolicies.validateRequest` du backend reste le juge, 400
- * `DATASTORE_INVALID` qui nomme le champ). Neo4j : la capacité rendue est celle de TOUTES les éditions
- * (Enterprise) ; Community n'a qu'une réplique et aucune copie (`DataStoreEngines.capability`), la console
- * l'applique selon l'édition choisie.
+ * The replication bounds come from TWO sources that `GET /datastore-engines` returns together:
+ *   - the tenant's effective POLICY (set by the platform administrator, decision D4):
+ *     `min_replicas`, `max_replicas`, `default_replicas`, `max_copies`, `editions`, `enabled`;
+ *   - the engine's CAPABILITY (`capability`): maximum replicas, forbidden values (OpenSearch and Neo4j
+ *     Enterprise: 2, no quorum), copies or not, maximum copies.
+ * The console bounds the choice by both (the backend's `DataStorePolicies.validateRequest` remains the judge, 400
+ * `DATASTORE_INVALID` naming the field). Neo4j: the capability returned is that of ALL editions
+ * (Enterprise); Community has only one replica and no copy (`DataStoreEngines.capability`), the console
+ * applies it according to the chosen edition.
  */
 
 export const FAMILY_OF: Record<DataStoreEngineId, DataStoreFamily> = {
@@ -43,17 +43,17 @@ export const datastoreFamily = (store: ContractDataStore | undefined): DataStore
   return isDataStoreEngine(store?.engine) ? FAMILY_OF[store.engine] : 'unknown';
 };
 
-/** L'édition d'un magasin Neo4j (Community par défaut, comme le serveur) ; `undefined` pour les autres. */
+/** The edition of a Neo4j store (Community by default, like the server); `undefined` for the others. */
 export const editionOf = (store: ContractDataStore | undefined): Neo4jEdition | undefined =>
   store?.engine === 'neo4j' ? (store.options?.edition ?? 'community') : undefined;
 
 export type ReplicationBounds = {
   min: number;
   max: number;
-  /** Le défaut de la politique, ramené dans les bornes et hors des valeurs interdites. */
+  /** The policy default, brought within the bounds and outside the forbidden values. */
   preferred: number;
   forbidden: number[];
-  /** Le moteur (ou l'édition) réplique-t-il ses données ? Sinon `copies` vaut 1. */
+  /** Does the engine (or edition) replicate its data? Otherwise `copies` is 1. */
   copies: boolean;
   maxCopies: number;
   editions: Neo4jEdition[];
@@ -62,13 +62,13 @@ export type ReplicationBounds = {
 const positive = (value: number | undefined, fallback: number) =>
   typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : fallback;
 
-/** Ce que permet l'édition Neo4j choisie (`DataStoreEngines.capability(engine, edition)` du backend). */
+/** What the chosen Neo4j edition allows (backend `DataStoreEngines.capability(engine, edition)`). */
 function editionCapability(engine: string | undefined, edition: Neo4jEdition | undefined) {
   if (engine !== 'neo4j' || edition !== 'community') return undefined;
   return { max: 1, copies: false, maxCopies: 1, forbidden: [] as number[] };
 }
 
-/** Les bornes EFFECTIVES de la réplication d'un moteur pour ce locataire (politique ∩ capacité). */
+/** The EFFECTIVE replication bounds of an engine for this tenant (policy ∩ capability). */
 export function replicationBounds(
   engine: ContractDataStoreEngine | undefined,
   edition?: Neo4jEdition,
@@ -97,11 +97,11 @@ export function replicationBounds(
 export const range = (from: number, to: number): number[] =>
   to < from ? [] : Array.from({ length: to - from + 1 }, (_, index) => from + index);
 
-/** Les nombres de réplicas proposés : de `min` à `max`, sans les valeurs interdites. */
+/** The replica counts offered: from `min` to `max`, without the forbidden values. */
 export const allowedReplicas = (bounds: ReplicationBounds): number[] =>
   range(bounds.min, bounds.max).filter((value) => !bounds.forbidden.includes(value));
 
-/** Les nombres de copies proposés pour un nombre de réplicas : de 1 à `min(maxCopies, replicas)`. */
+/** The copy counts offered for a number of replicas: from 1 to `min(maxCopies, replicas)`. */
 export const allowedCopies = (bounds: ReplicationBounds, replicas: number): number[] =>
   range(1, bounds.copies ? Math.min(bounds.maxCopies, replicas) : 1);
 
@@ -109,7 +109,7 @@ export type ReplicationIssue = { field: 'replicas' | 'copies'; key: ReplicationI
 export type ReplicationIssueKey =
   'replicasRange' | 'replicasForbidden' | 'copiesRange' | 'copiesAboveReplicas';
 
-/** Les mêmes refus que le serveur (`validateRequest`), avant l'aller-retour. */
+/** The same refusals as the server (`validateRequest`), before the round trip. */
 export function replicationIssues(
   bounds: ReplicationBounds,
   replicas: number,
@@ -126,27 +126,27 @@ export function replicationIssues(
   return issues;
 }
 
-/** Un moteur qu'on peut choisir maintenant : activé par la politique ET servi par l'installation. */
+/** An engine that can be chosen now: enabled by the policy AND served by the installation. */
 export const isSelectable = (engine: ContractDataStoreEngine | undefined): boolean =>
   engine?.available === true && engine.enabled !== false;
 
-/** Le motif d'indisponibilité d'un moteur, rangé : désactivé par la plateforme, ou pas encore servi. */
+/** The reason an engine is unavailable, sorted: disabled by the platform, or not yet served. */
 export function unavailability(
   engine: ContractDataStoreEngine | undefined,
 ): 'disabled' | 'notImplemented' | 'imageNotPinned' | 'other' | undefined {
   if (!engine || isSelectable(engine)) return undefined;
   if (engine.enabled === false || engine.unavailable_reason === 'disabled by the platform') return 'disabled';
   if (engine.unavailable_reason === 'engine not implemented yet') return 'notImplemented';
-  // Image du moteur absente, mal formée ou hors des registres admis (`graal.datastore.<engine>.image …`) :
-  // la création répond 501 tant que l'opérateur n'a pas épinglé l'image (état par défaut d'Ecphoria).
+  // Engine image missing, malformed or outside the allowed registries (`graal.datastore.<engine>.image …`):
+  // creation answers 501 until the operator has pinned the image (Ecphoria's default state).
   if (/^graal\.datastore\.[a-z0-9-]+\.image\b/u.test(engine.unavailable_reason ?? ''))
     return 'imageNotPinned';
   return 'other';
 }
 
 /**
- * Le poids d'un magasin : chaque réplique compte un type d'instance dans `runs.cpu.max` / `runs.memory.max`
- * (ADR 0120 §3, quotas), et son volume. `undefined` quand le type d'instance n'est pas connu du catalogue.
+ * The weight of a store: each replica counts one instance type in `runs.cpu.max` / `runs.memory.max`
+ * (ADR 0120 §3, quotas), and its volume. `undefined` when the instance type is unknown to the catalog.
  */
 export type Footprint = {
   replicas: number;
@@ -176,7 +176,7 @@ export function footprint(
   };
 }
 
-/** « 2 vCPU · 8 Go » d'un poids ; vide quand rien n'est connu. */
+/** "2 vCPU · 8 GB" of a weight; empty when nothing is known. */
 export function formatResources(
   resources: { cpus?: number; memory?: number; storage?: number },
   locale: string,
@@ -189,12 +189,12 @@ export function formatResources(
     .join(' · ');
 }
 
-/** Démarrer n'a de sens qu'arrêté (ou en échec, inconnu) ; arrêter, qu'en service, dégradé ou en démarrage. */
+/** Start only makes sense when stopped (or failed, unknown); stop, only when running, degraded or starting. */
 export const canStart = (status: string | undefined) =>
   ['stopped', 'failed', 'unknown', ''].includes(status ?? '');
 export const canStop = (status: string | undefined) => status !== 'stopped';
 
-/** Champ du formulaire → paramètre que nomme le serveur (`DATASTORE_INVALID`, `MISSING_PARAMETER`…). */
+/** Form field → parameter the server names (`DATASTORE_INVALID`, `MISSING_PARAMETER`…). */
 const FIELD_OF_PARAMETER: Record<string, string> = {
   'replication.replicas': 'replicas',
   'replication.copies': 'copies',
@@ -223,8 +223,8 @@ const bodyText = (error: ApiError) => {
 };
 
 /**
- * Le champ que nomme un refus du serveur (`DATASTORE_INVALID` « replication.replicas must be… »), ou
- * `undefined`. `instanceField` : le champ « type d'instance » visible (il dépend de l'infrastructure).
+ * The field named by a server refusal (`DATASTORE_INVALID` "replication.replicas must be…"), or
+ * `undefined`. `instanceField`: the visible "instance type" field (it depends on the infrastructure).
  */
 export function serverField(error: ApiError, instanceField: string): string | undefined {
   const text = bodyText(error);
@@ -238,6 +238,6 @@ export function serverField(error: ApiError, instanceField: string): string | un
 
 export const serverDetail = bodyText;
 
-/** Le PEM d'un certificat : sa première et sa dernière ligne utiles, pour un aperçu sans tout dérouler. */
+/** The PEM of a certificate: its first and last useful lines, for a preview without unrolling everything. */
 export const certificateLines = (pem: string | undefined): number =>
   (pem ?? '').split('\n').filter((line) => line.trim() !== '').length;

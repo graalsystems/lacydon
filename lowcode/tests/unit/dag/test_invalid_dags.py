@@ -20,7 +20,7 @@ def read_rename_dag():
                     },
                     "connector": {"type": "local"},
                     "structure": [
-                        {"name": "identifiant", "type": "int"},
+                        {"name": "identifier", "type": "int"},
                         {"name": "tri", "type": "int"},
                     ],
                 },
@@ -38,7 +38,7 @@ def read_rename_dag():
 def rename_exception():
     return InternalError(
         status_code=422,
-        message="Task rename 'task2': column 'etablissement' not found in ['identifiant', 'tri'].",
+        message="Task rename 'task2': column 'etablissement' not found in ['identifier', 'tri'].",
         task_id="task2",
     )
 
@@ -60,7 +60,7 @@ def read_join_dag():
                     },
                     "connector": {"type": "local"},
                     "structure": [
-                        {"name": "identifiant", "type": "int"},
+                        {"name": "identifier", "type": "int"},
                         {"name": "tri", "type": "int"},
                     ],
                 },
@@ -78,7 +78,7 @@ def read_join_dag():
                     },
                     "connector": {"type": "local"},
                     "structure": [
-                        {"name": "identifiant", "type": "int"},
+                        {"name": "identifier", "type": "int"},
                         {"name": "etablissement", "type": "int"},
                     ],
                 },
@@ -89,7 +89,7 @@ def read_join_dag():
                 "dependency": ["task1", "task2"],
                 "params": {
                     "join_type": "left",
-                    "columns": [{"left": "id", "right": "identifiant"}],
+                    "columns": [{"left": "id", "right": "identifier"}],
                 },
             },
         ],
@@ -99,7 +99,7 @@ def read_join_dag():
 def join_exception():
     return InternalError(
         status_code=422,
-        message="Task join 'task3': column 'id' not found in ['identifiant', 'tri'].",
+        message="Task join 'task3': column 'id' not found in ['identifier', 'tri'].",
         task_id="task3",
     )
 
@@ -121,7 +121,7 @@ def read_drop_dag():
                     },
                     "connector": {"type": "local"},
                     "structure": [
-                        {"name": "identifiant", "type": "int"},
+                        {"name": "identifier", "type": "int"},
                         {"name": "tri", "type": "int"},
                     ],
                 },
@@ -139,7 +139,7 @@ def read_drop_dag():
 def drop_exception():
     return InternalError(
         status_code=422,
-        message="Task drop 'task2': column 'id' not found in ['identifiant', 'tri'].",
+        message="Task drop 'task2': column 'id' not found in ['identifier', 'tri'].",
         task_id="task2",
     )
 
@@ -161,7 +161,7 @@ def read_distinct_dag():
                     },
                     "connector": {"type": "local"},
                     "structure": [
-                        {"name": "identifiant", "type": "int"},
+                        {"name": "identifier", "type": "int"},
                         {"name": "tri", "type": "int"},
                     ],
                 },
@@ -179,7 +179,7 @@ def read_distinct_dag():
 def distinct_exception():
     return InternalError(
         status_code=422,
-        message="Task distinct 'task2': column 'id' not found in ['identifiant', 'tri'].",
+        message="Task distinct 'task2': column 'id' not found in ['identifier', 'tri'].",
         task_id="task2",
     )
 
@@ -201,7 +201,7 @@ def read_order_dag():
                     },
                     "connector": {"type": "local"},
                     "structure": [
-                        {"name": "identifiant", "type": "int"},
+                        {"name": "identifier", "type": "int"},
                         {"name": "tri", "type": "int"},
                     ],
                 },
@@ -219,7 +219,7 @@ def read_order_dag():
 def order_exception():
     return InternalError(
         status_code=422,
-        message="Task order 'task2': column 'id' not found in ['identifiant', 'tri'].",
+        message="Task order 'task2': column 'id' not found in ['identifier', 'tri'].",
         task_id="task2",
     )
 
@@ -241,7 +241,7 @@ def read_aggregation_dag():
                     },
                     "connector": {"type": "local"},
                     "structure": [
-                        {"name": "identifiant", "type": "int"},
+                        {"name": "identifier", "type": "int"},
                         {"name": "tri", "type": "int"},
                     ],
                 },
@@ -251,7 +251,7 @@ def read_aggregation_dag():
                 "type": "aggregation",
                 "dependency": ["task1"],
                 "params": {
-                    "group_columns": ["identifiant"],
+                    "group_columns": ["identifier"],
                     "aggregations": [
                         {"type": "min", "columns": ["id"]},
                         {"type": "max", "columns": ["tri"]},
@@ -265,6 +265,6 @@ def read_aggregation_dag():
 def aggregation_exception():
     return InternalError(
         status_code=422,
-        message="Task aggregation 'task2': column 'id' not found in ['identifiant', 'tri'].",
+        message="Task aggregation 'task2': column 'id' not found in ['identifier', 'tri'].",
         task_id="task2",
     )

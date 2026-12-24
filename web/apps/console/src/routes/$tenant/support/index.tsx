@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { TicketsPage } from '@/features/admin/tickets/tickets-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Support : tickets du tenant (porting README #90). */
+/** Support: tickets of the tenant (porting README #90). */
 export const Route = createFileRoute('/$tenant/support/')({ component: TicketsRoute });
 
 function TicketsRoute() {

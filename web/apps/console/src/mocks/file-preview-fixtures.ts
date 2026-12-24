@@ -3,13 +3,13 @@ import { PARQUET_SNAPPY_BASE64, PARQUET_ZSTD_BASE64, PNG_BASE64 } from './file-p
 import { fromBytes, type VirtualFile } from './ranged-response';
 
 /**
- * Contenu des fichiers servis par les mocks au téléchargement (objets d'un bucket, librairies), pour
- * que l'aperçu montre un vrai rendu de chaque format. Choisi sur le NOM, comme le ferait un vrai
- * stockage qui rendrait l'objet : déterministe, rejouable, sans horloge.
+ * Content of the files served by the mocks on download (bucket objects, libraries), so that
+ * the preview shows a real rendering of each format. Chosen by NAME, as a real storage returning
+ * the object would: deterministic, replayable, without a clock.
  *
- * Deux contenus sont là pour éprouver les garde-fous de l'aperçu :
- * - `rapport.html` porte un `<script>` et un `onerror` : l'aperçu doit les montrer en SOURCE ;
- * - l'export eco2mix brut fait ~0,9 Mio : l'aperçu n'en lit que les 512 premiers Kio et le dit.
+ * Two contents are there to exercise the preview guardrails:
+ * - `report.html` carries a `<script>` and an `onerror`: the preview must show them as SOURCE;
+ * - the raw eco2mix export is ~0.9 MiB: the preview reads only the first 512 KiB and says so.
  */
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -21,7 +21,7 @@ function fromBase64(base64: string): Uint8Array {
   return bytes;
 }
 
-/** Un PDF d'une page, écrit à la main (police standard Helvetica, tableau `xref` exact). */
+/** A one-page PDF, written by hand (standard Helvetica font, exact `xref` table). */
 export function makePdf(lines: readonly string[]): Uint8Array {
   const text = lines
     .map((line, index) => `BT /F1 ${index === 0 ? 20 : 12} Tf 72 ${770 - index * 26} Td (${line}) Tj ET`)
@@ -55,7 +55,7 @@ const REGIONS = [
   'Occitanie',
 ];
 
-/** Export eco2mix au point-virgule, comme celui de RTE : `rows` lignes horaires. */
+/** Semicolon-separated eco2mix export, like RTE's: `rows` hourly rows. */
 function eco2mixCsv(rows: number): string {
   const lines = [
     'Code INSEE région;Région;Date - Heure;Consommation (MW);Thermique (MW);Nucléaire (MW);Éolien (MW)',
@@ -64,16 +64,16 @@ function eco2mixCsv(rows: number): string {
     const region = REGIONS[index % REGIONS.length] as string;
     const hour = String(Math.floor(index / REGIONS.length) % 24).padStart(2, '0');
     const day = String(1 + (Math.floor(index / (REGIONS.length * 24)) % 28)).padStart(2, '0');
-    const conso = 3800 + ((index * 37) % 2900);
+    const consumption = 3800 + ((index * 37) % 2900);
     lines.push(
-      `${84 + (index % REGIONS.length)};${region};2025-01-${day}T${hour}:00:00+01:00;${conso};${(index * 13) % 900};${(index * 29) % 6100};${(index * 7) % 1400}`,
+      `${84 + (index % REGIONS.length)};${region};2025-01-${day}T${hour}:00:00+01:00;${consumption};${(index * 13) % 900};${(index * 29) % 6100};${(index * 7) % 1400}`,
     );
   }
   return `${lines.join('\n')}\n`;
 }
 
 const TEXT: Record<string, string> = {
-  py: `"""Préparation de la consommation régionale : jointure avec les températures (acte 3)."""
+  py: `"""Preparation of regional consumption: join with temperatures (act 3)."""
 from pyspark.sql import SparkSession, functions as F
 
 spark = SparkSession.builder.appName("prepare_conso").getOrCreate()
@@ -90,19 +90,19 @@ joined = (
 joined.write.mode("overwrite").partitionBy("annee").parquet(
     "s3a://energie-demo/curated/conso_temperature/"
 )
-print(f"{joined.count()} lignes écrites")
+print(f"{joined.count()} rows written")
 `,
-  sql: `-- Consommation moyenne par région et par mois (entrepôt de démonstration)
+  sql: `-- Average consumption per region and per month (demo warehouse)
 SELECT region,
        date_trunc('month', date_heure) AS mois,
-       round(avg(consommation_mw))     AS conso_moyenne_mw,
+       round(avg(consommation_mw))     AS conso_average_mw,
        round(avg(temperature_c), 1)    AS temperature_moyenne_c
 FROM curated.conso_temperature
 WHERE date_heure >= DATE '2025-01-01'
 GROUP BY 1, 2
 ORDER BY 1, 2;
 `,
-  yaml: `# Planification du pipeline de la démo énergie
+  yaml: `# Schedule of the energy demo pipeline
 name: conso-temperature
 schedule: "0 6 * * *"
 steps:
@@ -111,14 +111,14 @@ steps:
   - id: preparation
     job: prepare-conso
     depends_on: [ingestion]
-  - id: rapport
-    job: rapport-energie-sas
+  - id: report
+    job: energy-report-sas
     depends_on: [preparation]
 notifications:
-  on_failure: [equipe-data@energie-demo.example]
+  on_failure: [team-data@energie-demo.example]
 `,
   xml: `<?xml version="1.0" encoding="UTF-8"?>
-<!-- Extrait d'un export RTE : la balise <script> ci-dessous doit s'afficher en texte. -->
+<!-- Extract of an RTE export: the <script> tag below must be displayed as text. -->
 <export source="rte-eco2mix" genere="2025-02-01T06:00:00+01:00">
   <region code="84" nom="Auvergne-Rhône-Alpes">
     <mesure heure="2025-01-06T08:00:00+01:00" consommation_mw="7412" />
@@ -129,12 +129,12 @@ notifications:
 `,
   md: `# energie-demo
 
-Bucket de la démonstration « énergie » : exports eco2mix bruts (\`raw/\`), données préparées
-(\`curated/\`) et rapports publiés par les jobs (\`rapports/\`).
+Bucket of the "energy" demo: raw eco2mix exports (\`raw/\`), prepared data
+(\`curated/\`) and reports published by the jobs (\`reports/\`).
 
-- **raw/eco2mix/** : consommation régionale horaire, Parquet zstd
-- **raw/temperature/** : températures quotidiennes, Parquet zstd
-- **curated/conso_temperature/** : la jointure, écrite par \`prepare_conso.py\`
+- **raw/eco2mix/**: hourly regional consumption, Parquet zstd
+- **raw/temperature/**: daily temperatures, Parquet zstd
+- **curated/conso_temperature/**: the join, written by \`prepare_conso.py\`
 `,
   txt: `pyspark==3.5.3
 pandas==2.2.3
@@ -142,10 +142,10 @@ pyarrow==18.1.0
 scikit-learn==1.5.2
 `,
   html: `<!doctype html>
-<html lang="fr">
-<head><title>Rapport énergie</title></head>
+<html lang="en">
+<head><title>Energy report</title></head>
 <body>
-  <h1>Rapport énergie — janvier 2025</h1>
+  <h1>Energy report — January 2025</h1>
   <script>window.__graalPreviewXss = 'html'</script>
   <img src="x" onerror="window.__graalPreviewXss = 'img'">
 </body>
@@ -156,15 +156,15 @@ scikit-learn==1.5.2
 const JSON_DOCUMENT = JSON.stringify({
   genere: '2025-02-01T06:00:00+01:00',
   source: 'rte-eco2mix',
-  regions: REGIONS.slice(0, 3).map((nom, index) => ({
-    nom,
+  regions: REGIONS.slice(0, 3).map((deviceName, index) => ({
+    deviceName,
     consommation_moyenne_mw: 4200 + index * 900,
     pic: { heure: '2025-01-08T19:00:00+01:00', consommation_mw: 6100 + index * 950 },
   })),
-  avertissements: [],
+  warnings: [],
 });
 
-/** Le contenu servi pour `name` (dernier segment ou chemin complet). */
+/** The content served for `name` (last segment or full path). */
 export function previewContent(name: string): Uint8Array {
   const lower = name.toLowerCase();
   const extension = lower.includes('.') ? lower.slice(lower.lastIndexOf('.') + 1) : '';
@@ -181,10 +181,10 @@ export function previewContent(name: string): Uint8Array {
       return fromBase64(PNG_BASE64);
     case 'pdf':
       return makePdf([
-        'Rapport de consommation - janvier 2025',
-        'Consommation nationale moyenne : 61 240 MW',
-        'Pic du mois : 8 janvier, 19 h (83 100 MW)',
-        'Source : RTE eco2mix, donnees consolidees',
+        'Consumption report - January 2025',
+        'Average national consumption: 61,240 MW',
+        'Peak of the month: January 8, 19:00 (83,100 MW)',
+        'Source : RTE eco2mix, data consolidees',
       ]);
     case 'csv':
       return encode(eco2mixCsv(24));
@@ -201,21 +201,21 @@ export function previewContent(name: string): Uint8Array {
     case 'html':
       return encode(TEXT[extension] as string);
     default:
-      // Binaire : un en-tête zip (`.whl`, `.jar`, `.xlsx`) puis des octets nuls.
+      // Binary: a zip header (`.whl`, `.jar`, `.xlsx`) then null bytes.
       return new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00]);
   }
 }
 
 /**
- * Taille du « gros » Parquet de l'aperçu (`mesures-2019-2025.zstd.parquet`) : au-delà des 32 Mio qu'un
- * backend sans `Range` laissait lire — seul l'aperçu PAR PLAGES l'ouvre (2026-10-30).
+ * Size of the "big" Parquet of the preview (`measurements-2019-2025.zstd.parquet`): beyond the 32 MiB that a
+ * backend without `Range` let read — only the preview BY RANGES opens it (2026-10-30).
  */
 export const BIG_PARQUET_PADDING = 40 * 1024 * 1024;
 
 /**
- * Un Parquet VALIDE de `base.length + padding` octets, jamais matérialisé : les pages de données de `base`,
- * puis `padding` octets nuls, puis son pied de page. Les offsets du pied de page sont absolus et désignent
- * des octets placés AVANT le remplissage : ils restent justes, et un lecteur ne lit jamais les zéros.
+ * A VALID Parquet of `base.length + padding` bytes, never materialized: the data pages of `base`,
+ * then `padding` null bytes, then its footer. The footer offsets are absolute and point to
+ * bytes placed BEFORE the padding: they stay correct, and a reader never reads the zeros.
  */
 export function paddedParquet(base: Uint8Array, padding: number): VirtualFile {
   const view = new DataView(base.buffer, base.byteOffset, base.byteLength);
@@ -241,10 +241,10 @@ export function paddedParquet(base: Uint8Array, padding: number): VirtualFile {
   };
 }
 
-/** Le fichier servi pour `name` : le contenu de {@link previewContent}, sauf le gros Parquet (virtuel). */
+/** The file served for `name`: the content of {@link previewContent}, except the big Parquet (virtual). */
 export function previewFile(name: string): VirtualFile {
   const lower = name.toLowerCase();
-  if (lower.endsWith('mesures-2019-2025.zstd.parquet'))
+  if (lower.endsWith('measurements-2019-2025.zstd.parquet'))
     return paddedParquet(fromBase64(PARQUET_ZSTD_BASE64), BIG_PARQUET_PADDING);
   return fromBytes(previewContent(name));
 }

@@ -21,22 +21,22 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Les artefacts qu'un run imprime dans son journal (lot L07, ADR 0072 ; low-code, dbt, ou toute image), relus par
- * {@link RunEventWatcher} à la fin du Job, comme {@link RunResults} :
+ * The artifacts that a run prints in its log (lot L07, ADR 0072; low-code, dbt, or any image), re-read by
+ * {@link RunEventWatcher} at the end of the Job, like {@link RunResults}:
  * <ul>
- *   <li>{@value #LINEAGE} : un {@code RunEvent} OpenLineage (lignage, colonnes comprises) — TOUTES
- *       les lignes, {@value #MAX_EVENTS} au plus ;</li>
- *   <li>{@value #QUALITY} : le rapport des contrôles qualité — la DERNIÈRE ligne ;</li>
- *   <li>{@value #PREVIEW} : l'aperçu d'une étape — la DERNIÈRE ligne ;</li>
- *   <li>{@code GRAAL_RUN_METRICS} : les mesures du run (ADR 0111, {@link RunMeasures}) — TOUTES les lignes
- *       s'additionnent, 200 points au plus, 64 Kio par ligne ;</li>
- *   <li>{@value #PROBE} : le résultat de la sonde d'un test de connexion ({@code ConnectionTestRuns}) — la
- *       DERNIÈRE ligne ; nettoyé par {@code EventManager}, rangé pour le seul run d'un test.</li>
+ *   <li>{@value #LINEAGE}: an OpenLineage {@code RunEvent} (lineage, columns included) — ALL
+ *       lines, {@value #MAX_EVENTS} at most;</li>
+ *   <li>{@value #QUALITY}: the report of the quality checks — the LAST line;</li>
+ *   <li>{@value #PREVIEW}: the preview of a step — the LAST line;</li>
+ *   <li>{@code GRAAL_RUN_METRICS}: the run's measures (ADR 0111, {@link RunMeasures}) — ALL lines
+ *       add up, 200 points at most, 64 KiB per line;</li>
+ *   <li>{@value #PROBE}: the result of the probe of a connection test ({@code ConnectionTestRuns}) — the
+ *       LAST line; cleaned by {@code EventManager}, stored for the run of a test only.</li>
  * </ul>
- * <p>Même raison que pour les résultats : le pod n'a aucun droit d'écriture vers graal-api, et le
- * journal est déjà lu par la plateforme sous son propre compte. Ce sont des faits DÉCLARÉS par le run :
- * l'identité du run vient de la plateforme. Chaque objet est borné à {@value #MAX_BYTES} octets ; une
- * ligne illisible est ignorée (journalisée), jamais une erreur pour la fin du run.</p>
+ * <p>Same reason as for results: the pod has no write access to graal-api, and the
+ * log is already read by the platform under its own account. These are facts DECLARED by the run:
+ * the run's identity comes from the platform. Each object is limited to {@value #MAX_BYTES} bytes; an
+ * unreadable line is ignored (logged), never an error for the end of the run.</p>
  */
 @Slf4j
 final class RunArtifacts {
@@ -44,16 +44,16 @@ final class RunArtifacts {
     static final String LINEAGE = "GRAAL_OPENLINEAGE ";
     static final String QUALITY = "GRAAL_QUALITY_REPORT ";
     static final String PREVIEW = "GRAAL_PREVIEW ";
-    /** Le résultat de la sonde d'un test de connexion (ADR 0071, addendum du 2026-11-04). */
+    /** The result of the probe of a connection test (ADR 0071, addendum of 2026-11-04). */
     static final String PROBE = "GRAAL_PROBE ";
     static final int MAX_BYTES = 1_048_576;
     /**
-     * 500 depuis le 2026-11-04 (20 avant) : un run dbt émet un événement par modèle, snapshot et jeu testé
-     * ({@code dbt_openlineage.py}, qui s'arrête à 400). Borné aussi en octets, tous événements confondus.
+     * 500 since 2026-11-04 (20 before): a dbt run emits one event per model, snapshot and tested dataset
+     * ({@code dbt_openlineage.py}, which stops at 400). Also limited in bytes, all events together.
      */
     static final int MAX_EVENTS = 500;
     static final int MAX_TOTAL_BYTES = 16 * 1_048_576;
-    /** Lignes de fin de journal relues : les lignes marquées sont imprimées à la sortie du script. */
+    /** Log tail lines re-read: marked lines are printed when the script exits. */
     static final int TAIL_LINES = 2000;
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
@@ -61,7 +61,7 @@ final class RunArtifacts {
     private RunArtifacts() {
     }
 
-    /** Les artefacts trouvés, sous les clés de {@link LineageManagerInputPort} ; vide si aucun. */
+    /** The artifacts found, under the keys of {@link LineageManagerInputPort}; empty if none. */
     static Map<String, Object> parse(String journal) {
         Map<String, Object> artifacts = new LinkedHashMap<>();
         if (journal == null || journal.isEmpty()) {
@@ -79,7 +79,7 @@ final class RunArtifacts {
                 continue;
             }
             if (line.contains(LINEAGE)) {
-                // une ligne de lignage n'est jamais lue comme autre chose, même au-delà des bornes
+                // a lineage line is never read as anything else, even beyond the limits
                 if (events.size() < MAX_EVENTS && eventBytes + line.length() <= MAX_TOTAL_BYTES) {
                     Map<String, Object> lineage = object(line, LINEAGE);
                     if (lineage != null) {
@@ -122,11 +122,11 @@ final class RunArtifacts {
         return artifacts;
     }
 
-    /** Une ligne {@code GRAAL_RUN_METRICS} (ADR 0111) : 64 Kio au plus ; illisible ou trop longue, elle est comptée ignorée. */
+    /** A {@code GRAAL_RUN_METRICS} line (ADR 0111): 64 KiB at most; unreadable or too long, it is counted as ignored. */
     private static void measure(String line, RunMeasures.Collector measures) {
         String json = line.substring(line.indexOf(RunMeasures.MARKER) + RunMeasures.MARKER.length()).trim();
         if (json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > RunMeasures.MAX_LINE_BYTES || !json.startsWith("{")) {
-            log.warn("Mesures de run ignorées : ligne de plus de {} octets, ou pas un objet JSON", RunMeasures.MAX_LINE_BYTES);
+            log.warn("Run measurements ignored: line longer than {} bytes, or not a JSON object", RunMeasures.MAX_LINE_BYTES);
             measures.ignoreLine();
             return;
         }
@@ -138,7 +138,7 @@ final class RunArtifacts {
                 measures.ignoreLine();
             }
         } catch (JacksonException e) {
-            log.warn("Mesures de run ignorées : JSON invalide ({})", e.getOriginalMessage());
+            log.warn("Run measurements ignored: invalid JSON ({})", e.getOriginalMessage());
             measures.ignoreLine();
         }
     }
@@ -151,21 +151,21 @@ final class RunArtifacts {
         }
         String json = line.substring(at + marker.length()).trim();
         if (json.length() > MAX_BYTES || !json.startsWith("{")) {
-            log.warn("Artefact de run ignoré ({}) : {} octets, ou pas un objet JSON", marker.trim(), json.length());
+            log.warn("Run artifact ignored ({}): {} bytes, or not a JSON object", marker.trim(), json.length());
             return null;
         }
         try {
             Object value = MAPPER.readValue(json, Object.class);
             return value instanceof Map<?, ?> map ? (Map<String, Object>) map : null;
         } catch (JacksonException e) {
-            log.warn("Artefact de run ignoré ({}) : JSON invalide ({})", marker.trim(), e.getOriginalMessage());
+            log.warn("Run artifact ignored ({}): invalid JSON ({})", marker.trim(), e.getOriginalMessage());
             return null;
         }
     }
 
     /**
-     * La fin de journal CONSERVÉE (lot L3) sans les lignes {@value #LINEAGE} : elles sont rangées dans le lignage
-     * du run, et celles d'un run dbt (une par modèle) chasseraient du 1 Mio conservé le journal lui-même.
+     * The RETAINED log tail (lot L3) without the {@value #LINEAGE} lines: they are stored in the run's
+     * lineage, and those of a dbt run (one per model) would push the log itself out of the retained 1 MiB.
      */
     static String stripLineage(String journal) {
         if (journal == null || !journal.contains(LINEAGE)) {

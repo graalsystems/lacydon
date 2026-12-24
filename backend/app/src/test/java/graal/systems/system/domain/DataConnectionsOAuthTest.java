@@ -24,8 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * La forme des modes OAuth d'une connexion {@code http} (ADR 0112) : champs exigés et normalisés, effacés hors de ces
- * modes, et le secret lié à l'hôte de {@code token_url} — pas à celui de {@code base_url}.
+ * The shape of the OAuth modes of an {@code http} connection (ADR 0112): fields required and normalized, erased
+ * outside these modes, and the secret bound to the host of {@code token_url} — not that of {@code base_url}.
  */
 class DataConnectionsOAuthTest {
 
@@ -43,7 +43,7 @@ class DataConnectionsOAuthTest {
     }
 
     @Test
-    @DisplayName("client_credentials (Entra) : token_url en https, hôte en minuscules, portées normalisées, utilisateur effacé")
+    @DisplayName("client_credentials (Entra): token_url over https, host in lowercase, scopes normalized, user cleared")
     void clientCredentials() {
         DataConnection c = http("oauth2-client-credentials");
         c.setUsername("ignored");
@@ -68,7 +68,7 @@ class DataConnectionsOAuthTest {
     }
 
     @Test
-    @DisplayName("jwt-bearer (Google) : scope exigé, client_id facultatif (clé JSON), sujet accepté")
+    @DisplayName("jwt-bearer (Google): scope required, client_id optional (JSON key), subject accepted")
     void jwtBearer() {
         DataConnection c = http("oauth2-jwt-bearer");
         c.setTokenUrl("https://oauth2.googleapis.com/token");
@@ -86,7 +86,7 @@ class DataConnectionsOAuthTest {
     }
 
     @Test
-    @DisplayName("token_url : https seulement, sans requête, fragment, identifiant ni « .. » ; exigé ; secret exigé")
+    @DisplayName("token_url: https only, with no query, fragment, credential or '..'; required; secret required")
     void tokenUrlShape() {
         for (String bad : new String[]{"http://login.microsoftonline.com/t/token", "https://login.microsoftonline.com/t/token?x=1",
                 "https://user:pw@login.microsoftonline.com/t", "https://login.microsoftonline.com/t#f", "https://login.microsoftonline.com/../t",
@@ -107,7 +107,7 @@ class DataConnectionsOAuthTest {
     }
 
     @Test
-    @DisplayName("hors des modes OAuth, les quatre champs sont effacés (bearer, et une base)")
+    @DisplayName("outside the OAuth modes, the four fields are cleared (bearer, and a database)")
     void clearedOutsideOAuth() {
         DataConnection bearer = http("bearer");
         bearer.setTokenSubject("x@y");
@@ -133,16 +133,16 @@ class DataConnectionsOAuthTest {
     }
 
     @Test
-    @DisplayName("le secret doit être lié à l'hôte de token_url ; lié à base_url (là où le jeton va), il est refusé")
+    @DisplayName("the secret must be bound to the token_url host; bound to base_url (where the token goes), it is refused")
     void secretBoundToTheTokenHost() {
         DataConnection c = DataConnections.validate(http("oauth2-client-credentials"));
         Project project = new Project();
-        project.setId("projet");
+        project.setId("project");
         Secret both = secret("login.microsoftonline.com:443", "graph.microsoft.com:443");
         assertThat(DataConnectionManager.bound(project, c, both).block(Duration.ofSeconds(5))).isSameAs(both);
         assertThatThrownBy(() -> DataConnectionManager.bound(project, c, secret("graph.microsoft.com:443", "graph.microsoft.com:443")).block(Duration.ofSeconds(5)))
                 .hasMessageContaining("is not bound to login.microsoftonline.com:443");
-        // Revue du 2026-11-05 : le jeton part vers base_url ; sans le second label, ou avec un autre hôte, refus.
+        // Review of 2026-11-05: the token goes to base_url; without the second label, or with another host, refusal.
         assertThatThrownBy(() -> DataConnectionManager.bound(project, c, secret("login.microsoftonline.com:443", null)).block(Duration.ofSeconds(5)))
                 .hasMessageContaining("is not bound to the API graph.microsoft.com:443").hasMessageContaining("lowcode-api-host");
         DataConnection moved = DataConnections.validate(http("oauth2-client-credentials"));
@@ -152,7 +152,7 @@ class DataConnectionsOAuthTest {
     }
 
     @Test
-    @DisplayName("mode OAuth : base_url en https exigé (le jeton porteur y part)")
+    @DisplayName("OAuth mode: base_url over https required (the bearer token is sent there)")
     void oauthNeedsAnHttpsBaseUrl() {
         DataConnection c = http("oauth2-client-credentials");
         c.setBaseUrl("http://graph.microsoft.com");
@@ -165,7 +165,7 @@ class DataConnectionsOAuthTest {
     private static Secret secret(String host, String apiHost) {
         Secret s = new Secret();
         s.setId("graph-client-secret");
-        Map<String, String> labels = new java.util.HashMap<>(Map.of(LowCodeCredentials.PROJECT_LABEL, "projet", LowCodeCredentials.SECRET_HOST_LABEL, host));
+        Map<String, String> labels = new java.util.HashMap<>(Map.of(LowCodeCredentials.PROJECT_LABEL, "project", LowCodeCredentials.SECRET_HOST_LABEL, host));
         if (apiHost != null) {
             labels.put(LowCodeCredentials.SECRET_API_HOST_LABEL, apiHost);
         }

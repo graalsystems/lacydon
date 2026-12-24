@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Doublons exacts et quasi-doublons, **sous la règle des ACL égales**.
+"""Exact duplicates and near-duplicates, **under the equal-ACL rule**.
 
-Deux documents ne sont des doublons que si leurs listes de permissions sont ÉGALES : supprimer
-une copie que d'autres personnes peuvent lire changerait qui voit le contenu. On garde le document
-modifié le plus récemment (à égalité : le plus petit chemin).
+Two documents are duplicates only if their permission lists are EQUAL: deleting
+a copy that other people can read would change who sees the content. The most
+recently modified document is kept (on a tie: the smallest path).
 
-Quasi-doublons : simhash 64 bits sur des tronçons de 3 mots ; distance de Hamming <= `max_distance`
-(3 par défaut). L'index par bandes (`max_distance + 1` bandes) est exact : deux empreintes à
-distance <= d partagent au moins une bande entière (principe des tiroirs), donc aucun candidat n'est
-manqué. Les textes plus courts que `min_chars` ne sont comparés qu'en exact.
+Near-duplicates: 64-bit simhash on 3-word shingles; Hamming distance <= `max_distance`
+(3 by default). The banded index (`max_distance + 1` bands) is exact: two fingerprints at
+distance <= d share at least one whole band (pigeonhole principle), so no candidate is
+missed. Texts shorter than `min_chars` are only compared exactly.
 """
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ def _bands(value: int, count: int) -> list[tuple[int, int]]:
 def find_duplicates(
     docs: list[Fingerprint], *, max_distance: int = 3, min_chars: int = 300
 ) -> dict[str, tuple[str, str]]:
-    """chemin du doublon -> (chemin du document gardé, `duplicate` | `near_duplicate`)."""
+    """duplicate path -> (path of the kept document, `duplicate` | `near_duplicate`)."""
     ordered = sorted(docs, key=lambda d: (-(_epoch_key(d.modified_at)), d.path))
     exact: dict[tuple[str, str], str] = {}
     buckets: dict[tuple[str, int, int], list[Fingerprint]] = {}

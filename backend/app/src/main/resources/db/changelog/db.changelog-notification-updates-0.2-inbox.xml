@@ -6,14 +6,14 @@
                    logicalFilePath="db/changelog/db.changelog-notification-updates-0.2-inbox.xml">
 
     <!--
-    Audit R3.6 (deux répliques de graal-api) : la boîte de notifications quitte la `static HashMap`
-    de NotificationManager. Elle était perdue au redémarrage et propre à chaque réplique : une
-    notification écrite par A n'existait pas pour un GET servi par B.
+    Audit R3.6 (two graal-api replicas): the notification inbox leaves the `static HashMap`
+    of NotificationManager. It was lost on restart and specific to each replica: a
+    notification written by A did not exist for a GET served by B.
 
-    Table ADDITIVE. `seq` ordonne (les dix plus récentes par destinataire) et sert de charge utile
-    au NOTIFY `graal_notification` : on diffuse un numéro, pas le document (NOTIFY plafonne à
-    8000 octets). `payload` est le JSON de graal.systems.notification.Notification, tel que rendu
-    par GET /notifications.
+    ADDITIVE table. `seq` orders (the ten most recent per recipient) and serves as the payload
+    of the `graal_notification` NOTIFY: a number is broadcast, not the document (NOTIFY caps at
+    8000 bytes). `payload` is the JSON of graal.systems.notification.Notification, as returned
+    by GET /notifications.
     -->
     <changeSet author="graal" id="updates-0.2-notification-1-table">
         <preConditions onFail="MARK_RAN">

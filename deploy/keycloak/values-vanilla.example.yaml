@@ -1,15 +1,15 @@
-# deploy/keycloak — profil « Kubernetes standard ». EXEMPLE à
-# copier et à adapter, avec deploy/graal/values-vanilla.example.yaml (mêmes noms
-# de Secrets, même domaine). INSTALL.md dit d'où vient chaque valeur.
+# deploy/keycloak: "standard Kubernetes" profile. EXAMPLE to
+# copy and adapt, together with deploy/graal/values-vanilla.example.yaml (same Secret
+# names, same domain). INSTALL.md says where each value comes from.
 #
-#   (sous-chart keycloakx vendoré : aucun `helm dependency build`)
+#   (keycloakx subchart vendored: no `helm dependency build`)
 #   helm upgrade --install graal-keycloak deploy/keycloak -n graal \
 #     -f deploy/keycloak/values-vanilla.example.yaml
 
 environment: prod
 
-# Hôte public d'identité. Les QUATRE valeurs ci-dessous restent alignées :
-# `KC_HOSTNAME` fige le schéma ET l'hôte dans l'émetteur des jetons.
+# Public identity host. The FOUR values below must stay aligned:
+# `KC_HOSTNAME` fixes both the scheme AND the host in the token issuer.
 hostname: identity.graal.example.com
 urls:
   console: https://app.graal.example.com
@@ -17,17 +17,17 @@ urls:
 global:
   graal:
     identityUrl: https://identity.graal.example.com
-    # Le MÊME Secret applicatif que deploy/graal (`existingSecret`). C'est un NOM.
-    existingSecret: graal-secrets # nom (example), pas une valeur
+    # The SAME application Secret as deploy/graal (`existingSecret`). It is a NAME.
+    existingSecret: graal-secrets # name (example), not a value
     database:
       provider: external
       external:
         host: postgres.graal.svc
         port: 5432
         jdbcParams: "sslmode=require"
-        # Secret créé par vous : `username` / `password` du rôle `keycloak`,
-        # propriétaire de la base `keycloak`.
-        existingSecret: graal-db-keycloak # nom (example), pas une valeur
+        # Secret created by you: `username` / `password` of the `keycloak` role,
+        # owner of the `keycloak` database.
+        existingSecret: graal-db-keycloak # name (example), not a value
 
 ingress:
   kind: ingress
@@ -37,20 +37,20 @@ ingress:
     certManager:
       enabled: false
 
-# Le Secret `kubernetes.io/tls` fourni (le même que deploy/graal s'il couvre
-# identity.<domaine>).
+# The `kubernetes.io/tls` Secret provided (the same as deploy/graal if it covers
+# identity.<domain>).
 tlsSecretName: graal-tls
 
 realm:
   seedUsers: true
-  # Pas de client de service pour des scripts de seed en production.
+  # No service client for seed scripts in production.
   seedClients: false
   smtp:
     enabled: false
 
 keycloakx:
-  # OBLIGATOIRE : l'image Keycloak de graal (thème `graal`) dans VOTRE registre, référence complète — le même
-  # registre que `global.imageRegistry` de deploy/graal. Tag et digest : ceux de values.yaml.
+  # MANDATORY: graal's Keycloak image (`graal` theme) in YOUR registry, full reference; the same
+  # registry as `global.imageRegistry` of deploy/graal. Tag and digest: those of values.yaml.
   image:
     repository: registry.example.com/graal-runtime/keycloak
   imagePullSecrets:

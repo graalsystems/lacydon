@@ -16,34 +16,34 @@ import reactor.core.publisher.Mono;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Le low-code hors graphe (2026-10-06) : la galerie de gabarits ({@code findTemplates},
- * {@code findTemplateVersions}, {@code findTemplateMetadata}, {@code GenerateTemplate}) et les actions
- * sur un DAG ({@code findTasks}, {@code applyTask}). Lire exige {@code /lowcode/read} sur le locataire,
- * rendre ou appliquer {@code /lowcode/execute} — vérifiés AVANT toute validation de l'entrée.
+ * Low-code outside the graph (2026-10-06): the template gallery ({@code findTemplates},
+ * {@code findTemplateVersions}, {@code findTemplateMetadata}, {@code GenerateTemplate}) and the actions
+ * on a DAG ({@code findTasks}, {@code applyTask}). Reading requires {@code /lowcode/read} on the tenant,
+ * rendering or applying {@code /lowcode/execute} — checked BEFORE any validation of the input.
  */
 public interface LowCodeManagerInputPort {
 
-    /** La DERNIÈRE version de chaque gabarit, par nom. */
+    /** The LATEST version of each template, by name. */
     Flux<LowCodeTemplate> findTemplates(Tenant tenant);
 
-    /** Les versions d'un gabarit, de la plus ancienne à la plus récente ; vide si le gabarit n'existe pas. */
+    /** The versions of a template, from oldest to newest; empty if the template does not exist. */
     Flux<String> findTemplateVersions(Tenant tenant, String name);
 
-    /** Un gabarit dans une version ; vide s'il n'existe pas. */
+    /** A template in a given version; empty if it does not exist. */
     Mono<LowCodeTemplate> findTemplate(Tenant tenant, String name, String version);
 
     /**
-     * Le DAG du gabarit, rempli avec {@code values} (un objet {@code {paramètre: valeur}}). Vide si le
-     * gabarit n'existe pas ; 400 {@code TEMPLATE_INVALID_VALUES} si une valeur manque, est inconnue ou
-     * n'a pas le type déclaré.
+     * The template's DAG, filled with {@code values} (an object {@code {parameter: value}}). Empty if the
+     * template does not exist; 400 {@code TEMPLATE_INVALID_VALUES} if a value is missing, is unknown or
+     * does not have the declared type.
      */
     Mono<JsonNode> renderTemplate(Tenant tenant, String name, String version, JsonNode values);
 
     Flux<LowCodeAction> findTaskActions(Tenant tenant);
 
     /**
-     * Applique une action ({@code {"type": "verify"|"code", "language": …, "dag": {…}}}) : {@code verify}
-     * rend le rapport JSON du moteur, {@code code} l'archive du code généré.
+     * Applies an action ({@code {"type": "verify"|"code", "language": …, "dag": {…}}}): {@code verify}
+     * returns the engine's JSON report, {@code code} the archive of the generated code.
      */
     Mono<Blob> applyTask(Tenant tenant, JsonNode action);
 }

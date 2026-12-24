@@ -1,7 +1,7 @@
 /* graal-corpus
    exit: 0
    tables: WORK.D
-   construct: MDY, YEAR, MONTH, DAY, QTR, WEEKDAY, INTCK, INTNX, DATEPART, TIMEPART, DHMS, HMS, YRDIF, littéraux de date
+   construct: MDY, YEAR, MONTH, DAY, QTR, WEEKDAY, INTCK, INTNX, DATEPART, TIMEPART, DHMS, HMS, YRDIF, date literals
 */
 data d;
   d0 = '01JAN1960'd;

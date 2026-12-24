@@ -2,10 +2,10 @@
 import type { LineageGraph, LineageNode } from './lineage-api';
 
 /**
- * Mise en page du graphe de lignage, pure (testée par `lineage-layout.test.ts`) : couches de gauche
- * à droite par le plus long chemin depuis les sources (un jeu lu, puis le job, puis le jeu écrit),
- * nœuds d'une couche empilés dans l'ordre du serveur. Un cycle (un job qui relit ce qu'il écrit) ne
- * boucle pas : chaque nœud est placé au plus une fois par couche visitée, `nodes.length` passes au plus.
+ * Layout of the lineage graph, pure (tested by `lineage-layout.test.ts`): layers from left
+ * to right by the longest path from the sources (a dataset read, then the job, then the dataset written),
+ * nodes of a layer stacked in the server's order. A cycle (a job that reads back what it writes) does not
+ * loop: each node is placed at most once per visited layer, at most `nodes.length` passes.
  */
 export const COLUMN_WIDTH = 300;
 export const ROW_HEIGHT = 96;
@@ -38,7 +38,7 @@ export function layoutLineage(graph: LineageGraph): PlacedNode[] {
   });
 }
 
-/** `dataset:<namespace>|<name>` → `{namespace, name}` ; `job:<id>` → l'identifiant du job. */
+/** `dataset:<namespace>|<name>` → `{namespace, name}`; `job:<id>` → the job id. */
 export function parseNodeId(
   id: string,
 ): { kind: 'dataset'; namespace: string; name: string } | { kind: 'job'; jobId: string } | undefined {
@@ -49,14 +49,14 @@ export function parseNodeId(
   return bar < 0 ? undefined : { kind: 'dataset', namespace: rest.slice(0, bar), name: rest.slice(bar + 1) };
 }
 
-/** Libellé court d'un jeu dans le tableau du lignage colonne : son nom, sans le namespace. */
+/** Short label of a dataset in the column lineage table: its name, without the namespace. */
 export function datasetLabel(id: string | undefined): string {
   if (!id) return '—';
   const parsed = parseNodeId(id);
   return parsed?.kind === 'dataset' ? parsed.name : id;
 }
 
-/** Jeux et jobs d'un graphe, pour le compteur de l'en-tête. */
+/** Datasets and jobs of a graph, for the header counter. */
 export function lineageCounts(graph: { nodes?: LineageNode[] } | undefined) {
   const nodes = (graph?.nodes ?? []).filter((node) => node.id);
   return {

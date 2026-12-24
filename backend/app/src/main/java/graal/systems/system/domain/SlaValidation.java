@@ -17,19 +17,20 @@ import graal.systems.system.StandardErrorCodes;
 import reactor.core.publisher.Mono;
 
 /**
- * Les bornes de l'engagement de service (lot L5, 2026-10-21) : un refus est un 400 à code nommé
- * ({@code JOB_INVALID} / {@code WORKFLOW_INVALID}), jamais un seuil absurde écrit en base. Appelé APRÈS le
- * contrôle de droit, à côté de {@code UserLabels.verify}.
+ * The bounds of the service commitment (lot L5, 2026-10-21): a refusal is a 400 with an explicit code
+ * ({@code JOB_INVALID} / {@code WORKFLOW_INVALID}), never an absurd threshold written to the database. Called
+ * AFTER the
+ * permission check, next to {@code UserLabels.verify}.
  */
 public final class SlaValidation {
 
-    /** Un an : au-delà, un « retard » n'a plus de sens opérationnel. */
+    /** One year: beyond that, a "lateness" no longer has any operational meaning. */
     public static final long MAX_AGE_SECONDS_LIMIT = 366L * 24 * 3600;
 
     private SlaValidation() {
     }
 
-    /** Le refus du premier seuil hors bornes, ou {@code null}. */
+    /** The refusal of the first out-of-bounds threshold, or {@code null}. */
     public static InternalException check(Sla sla, StandardErrorCodes code) {
         if (sla == null) {
             return null;
@@ -46,7 +47,7 @@ public final class SlaValidation {
         return null;
     }
 
-    /** {@link #check} en {@code Mono}, évalué à l'abonnement. */
+    /** {@link #check} as a {@code Mono}, evaluated on subscription. */
     public static Mono<Void> verify(Sla sla, StandardErrorCodes code) {
         return Mono.defer(() -> {
             InternalException refusal = check(sla, code);

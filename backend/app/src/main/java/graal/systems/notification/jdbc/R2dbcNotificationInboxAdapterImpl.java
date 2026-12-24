@@ -21,11 +21,11 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
 /**
- * {@link NotificationInboxAdapter} sur {@code s_notification.notification} (audit R3.6).
+ * {@link NotificationInboxAdapter} on {@code s_notification.notification} (audit R3.6).
  *
- * <p>La purge suit l'écriture, dans la même chaîne : au-delà de {@code keep} lignes pour un
- * destinataire, les plus anciennes partent. La table reste donc bornée à {@code keep} lignes par
- * destinataire, sans tâche de fond — ce que faisait la liste en mémoire, en partagé.</p>
+ * <p>The purge follows the write, in the same chain: beyond {@code keep} rows for a
+ * recipient, the oldest go. The table therefore stays bounded to {@code keep} rows per
+ * recipient, with no background task — what the in-memory list did, but shared.</p>
  */
 @Service
 public class R2dbcNotificationInboxAdapterImpl implements NotificationInboxAdapter {
@@ -41,7 +41,7 @@ public class R2dbcNotificationInboxAdapterImpl implements NotificationInboxAdapt
 
     @Override
     public Mono<Long> append(String tenantId, Notification notification, int keep) {
-        // Sérialisation en mémoire, rien de bloquant : Mono.defer, pas fromCallable.
+        // In-memory serialization, nothing blocking: Mono.defer, not fromCallable.
         return Mono.defer(() -> Mono.just(this.objectMapper.writeValueAsString(notification)))
                 .flatMap(payload -> this.databaseClient.sql("""
                                 insert into s_notification.notification (tenant_id, recipient, payload, created)
@@ -51,7 +51,7 @@ public class R2dbcNotificationInboxAdapterImpl implements NotificationInboxAdapt
                         .bind("tenant_id", tenantId)
                         .bind("recipient", notification.getTo())
                         .bind("payload", payload)
-                        // colonnes `timestamp` sans fuseau : on écrit l'UTC (voir GraalApplication#main)
+                        // `timestamp` columns without time zone: we write UTC (see GraalApplication#main)
                         .bind("created", LocalDateTime.ofInstant(Instant.now(), ZoneOffset.UTC))
                         .map((row, meta) -> row.get("seq", Long.class))
                         .one())

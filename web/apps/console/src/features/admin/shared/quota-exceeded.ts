@@ -3,17 +3,17 @@ import { ApiError } from '@graal/api';
 import type { TFunction } from 'i18next';
 
 /**
- * Le refus `400 QUOTA_EXCEEDED` du backend (F8.12, 2026-10-10), lisible : créer ou démarrer un espace
- * de travail (`POST /workspaces`, `POST /workspaces/{id}/start`) peut être refusé par la somme des
- * vCPU / de la mémoire en cours dans l'organisation (`runs.cpu.max`, `runs.memory.max`) ou par la
- * taille d'un seul pod (`job.cpu.max`, `job.memory.max`).
+ * The backend's `400 QUOTA_EXCEEDED` refusal (F8.12, 2026-10-10), made readable: creating or starting a
+ * workspace (`POST /workspaces`, `POST /workspaces/{id}/start`) can be refused because of the sum of
+ * running vCPU / memory in the organization (`runs.cpu.max`, `runs.memory.max`) or because of the
+ * size of a single pod (`job.cpu.max`, `job.memory.max`).
  *
- * Le corps n'a pas de champ structuré : le backend écrit tout dans `message`
+ * The body has no structured field: the backend writes everything in `message`
  * (`StandardErrorCodes#RESOURCE_QUOTA_EXCEEDED`) —
- * « Operation results in exceeding quota runs.cpu.max (vCPU). Maximum allowed: 12, Current in use: 6,
- * Additional requested: 8. ». Les quotas de NOMBRE (`QUOTA_EXCEEDED` historique) écrivent
- * « … exceeding quota limits of workspaces. Maximum allowed: 5, … ». On lit les deux formes ; à
- * défaut, la clé seule si le message en nomme une.
+ * "Operation results in exceeding quota runs.cpu.max (vCPU). Maximum allowed: 12, Current in use: 6,
+ * Additional requested: 8. ". COUNT quotas (historical `QUOTA_EXCEEDED`) write
+ * "… exceeding quota limits of workspaces. Maximum allowed: 5, … ". Both forms are read; failing
+ * that, the key alone if the message names one.
  */
 export type QuotaExceeded = {
   key: string | undefined;
@@ -23,7 +23,7 @@ export type QuotaExceeded = {
   requested: string | undefined;
 };
 
-/** Les clés de quota de ressources dont la console a un libellé traduit (`admin.quotaExceeded.keys`). */
+/** The resource quota keys for which the console has a translated label (`admin.quotaExceeded.keys`). */
 export const RESOURCE_QUOTA_KEYS = [
   'runs.cpu.max',
   'runs.memory.max',
@@ -46,7 +46,7 @@ const messageOf = (body: unknown): string =>
     ? body.message
     : '';
 
-/** Le refus de quota porté par `error`, ou `undefined` si ce n'en est pas un. */
+/** The quota refusal carried by `error`, or `undefined` if it is not one. */
 export function parseQuotaExceeded(error: unknown): QuotaExceeded | undefined {
   if (!(error instanceof ApiError) || error.code !== 'QUOTA_EXCEEDED') return undefined;
   const message = messageOf(error.body);
@@ -74,7 +74,7 @@ export function parseQuotaExceeded(error: unknown): QuotaExceeded | undefined {
 const isResourceKey = (key: string | undefined): key is ResourceQuotaKey =>
   RESOURCE_QUOTA_KEYS.some((known) => known === key);
 
-/** La phrase traduite : quel quota (libellé ET clé), le plafond, l'usage, la demande. */
+/** The translated sentence: which quota (label AND key), the ceiling, the usage, the request. */
 export function quotaExceededText(t: TFunction, quota: QuotaExceeded): string {
   const key = quota.key ?? t('admin.quotaExceeded.unknownKey');
   const label = isResourceKey(quota.key) ? t(`admin.quotaExceeded.keys.${quota.key}`) : key;
@@ -90,9 +90,9 @@ export function quotaExceededText(t: TFunction, quota: QuotaExceeded): string {
 }
 
 /**
- * Même erreur, mais dont la RAISON (`reason`, ce que `errorDetail` des patterns affiche en premier)
- * est la phrase traduite : le bandeau de `ResourceForm` (gelé) la montre telle quelle, sans texte
- * anglais technique. Toute autre erreur est rendue inchangée.
+ * Same error, but whose REASON (`reason`, what `errorDetail` of the patterns displays first)
+ * is the translated sentence: the banner of `ResourceForm` (frozen) shows it as is, without technical
+ * English text. Any other error is returned unchanged.
  */
 export function withQuotaReason(t: TFunction, error: unknown): unknown {
   const quota = parseQuotaExceeded(error);

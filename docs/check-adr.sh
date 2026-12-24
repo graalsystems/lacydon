@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# L'index des ADR dit-il la vérité, et chaque numéro n'est-il pris qu'une fois ?
+# Does the ADR index tell the truth, and is each number taken only once?
 #
 #   docs/check-adr.sh
 #
-# ┌─ POURQUOI CE CONTRÔLE EXISTE ──────────────────────────────────────────────────────────────┐
-# │ Deux agents travaillant en parallèle ont écrit un `0009` chacun, deux fois. `git merge` n'y │
-# │ voit AUCUN conflit : les deux fiches ont des noms de fichier différents. Rien ne l'attrape  │
-# │ — ni le build, ni les gates, ni la relecture, qui regarde le contenu et pas la numérotation.│
-# │ Et le 2026-09-26, la fiche 0015 existait depuis la veille sans figurer à l'index : une      │
-# │ décision structurante invisible de la seule page qui prétend les lister.                    │
+# ┌─ WHY THIS CHECK EXISTS ──────────────────────────────────────────────────────────────────────┐
+# │ Two agents working in parallel each wrote a `0009`, twice. `git merge` sees NO conflict      │
+# │ there: the two records have different file names. Nothing catches it                         │
+# │ — neither the build, nor the gates, nor review, which looks at content and not numbering.    │
+# │ And on 2026-09-26, record 0015 had existed since the day before without appearing in the     │
+# │ index: a structuring decision invisible from the only page that claims to list them.         │
 # └──────────────────────────────────────────────────────────────────────────────────────────────┘
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
@@ -18,29 +18,29 @@ INDEX="$ADR/README.md"
 rc=0
 fail() { printf '  ✗ %s\n' "$*" >&2; rc=1; }
 
-fiches=$(find "$ADR" -maxdepth 1 -name '[0-9][0-9][0-9][0-9]-*.md' | sort)
-[ -n "$fiches" ] || { echo "aucune fiche dans $ADR" >&2; exit 1; }
+records=$(find "$ADR" -maxdepth 1 -name '[0-9][0-9][0-9][0-9]-*.md' | sort)
+[ -n "$records" ] || { echo "no record in $ADR" >&2; exit 1; }
 
-# 1. un numéro, une fiche
-doublons=$(printf '%s\n' "$fiches" | sed 's|.*/\([0-9]\{4\}\)-.*|\1|' | sort | uniq -d)
-[ -z "$doublons" ] || fail "numéro(s) attribué(s) deux fois : $(echo $doublons) — renuméroter la plus récente et corriger ses liens"
+# 1. one number, one record
+duplicates=$(printf '%s\n' "$records" | sed 's|.*/\([0-9]\{4\}\)-.*|\1|' | sort | uniq -d)
+[ -z "$duplicates" ] || fail "number(s) assigned twice: $(echo $duplicates) — renumber the most recent one and fix its links"
 
-# 2. chaque fiche est à l'index, et chaque ligne de l'index désigne une fiche
+# 2. each record is in the index, and each line of the index designates a record
 while IFS= read -r f; do
   n=$(basename "$f"); num=${n%%-*}
-  grep -q "($n)" "$INDEX" || fail "$n : absente de l'index ($INDEX)"
-done <<< "$fiches"
+  grep -q "($n)" "$INDEX" || fail "$n: missing from the index ($INDEX)"
+done <<< "$records"
 while IFS= read -r cite; do
-  [ -f "$ADR/$cite" ] || fail "l'index cite $cite, qui n'existe pas"
+  [ -f "$ADR/$cite" ] || fail "the index cites $cite, which does not exist"
 done < <(grep -oE '\(([0-9]{4}-[a-z0-9-]+\.md)\)' "$INDEX" | tr -d '()' | sort -u)
 
-# 3. l'index est-il dans l'ordre ? (une fiche rangée hors séquence se relit mal)
-ordre=$(grep -oE '\(([0-9]{4})-[a-z0-9-]+\.md\)' "$INDEX" | sed 's|(\([0-9]\{4\}\).*|\1|')
-[ "$ordre" = "$(printf '%s\n' "$ordre" | sort)" ] || fail "l'index n'est pas dans l'ordre des numéros"
+# 3. is the index in order? (a record filed out of sequence is hard to read back)
+order=$(grep -oE '\(([0-9]{4})-[a-z0-9-]+\.md\)' "$INDEX" | sed 's|(\([0-9]\{4\}\).*|\1|')
+[ "$order" = "$(printf '%s\n' "$order" | sort)" ] || fail "the index is not in number order"
 
-n=$(printf '%s\n' "$fiches" | wc -l)
+n=$(printf '%s\n' "$records" | wc -l)
 if [ "$rc" -eq 0 ]; then
-  libre=$(printf '%04d' $(( 10#$(printf '%s\n' "$fiches" | sed 's|.*/\([0-9]\{4\}\)-.*|\1|' | sort | tail -1) + 1 )))
-  printf '✅ %s fiches, index complet et ordonné, aucun numéro en double. Prochain numéro libre : %s\n' "$n" "$libre"
+  free=$(printf '%04d' $(( 10#$(printf '%s\n' "$records" | sed 's|.*/\([0-9]\{4\}\)-.*|\1|' | sort | tail -1) + 1 )))
+  printf '✅ %s records, index complete and ordered, no duplicate number. Next free number: %s\n' "$n" "$free"
 fi
 exit "$rc"

@@ -4,9 +4,9 @@ import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 /**
- * Les textes que les composants de @graalsystems/react écrivent eux-mêmes (noms accessibles, repère du fil
- * d'Ariane, légende du logo) : la bibliothèque n'a aucun texte en dur, la console lui donne les
- * siens, traduits par i18next. Recalculés quand la langue change (`t` change d'identité).
+ * The texts that the @graalsystems/react components write themselves (accessible names, breadcrumb
+ * landmark, logo caption): the library has no hard-coded text, the console gives it its
+ * own, translated by i18next. Recomputed when the language changes (`t` changes identity).
  */
 export function ConsoleLabelsProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();

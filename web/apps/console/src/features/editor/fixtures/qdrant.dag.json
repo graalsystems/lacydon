@@ -33,7 +33,7 @@
         "object": {
           "type": "csv",
           "header": true,
-          "path": "brut/notices.csv"
+          "path": "raw/notices.csv"
         }
       }
     },
@@ -91,7 +91,7 @@
       }
     },
     {
-      "id": "vecteurs",
+      "id": "vectors",
       "type": "cast",
       "dependency": ["notices"],
       "params": {
@@ -128,7 +128,7 @@
     {
       "id": "indexer",
       "type": "write",
-      "dependency": ["vecteurs"],
+      "dependency": ["vectors"],
       "params": {
         "type": "qdrant",
         "connector": {

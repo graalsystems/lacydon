@@ -97,7 +97,7 @@ public interface ManagedKdcManagerInputPort {
      */
     Mono<UserCertificate> issueCertificate(Tenant tenant, Mono<Map<String, Object>> body);
 
-    // --- lot KG3 : les confiances inter-realms (l'AD du client vers le KDC géré) ------------------------------------------
+    // --- lot KG3: inter-realm trusts (the customer's AD towards the managed KDC) -------------------------------------------
 
     /** The ACTIVE trusts of the tenant's KDC, never a password; {@code /tenant/admin}. */
     Flux<graal.systems.system.ManagedKdcTrust> findTrusts(Tenant tenant);

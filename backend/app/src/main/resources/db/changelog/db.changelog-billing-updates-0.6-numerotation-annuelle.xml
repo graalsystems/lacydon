@@ -9,19 +9,21 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-billing-updates-0.6-numerotation-annuelle.xml">
-    <!-- Numérotation des factures par année civile (décision D7 de Vincent, 2026-10-27, ADR 0098) : `GS-<année>-<rang>`,
-         une séquence par émetteur (pas par locataire), factures et avoirs dans la même, rang remis à 1 chaque 1er janvier.
-         La séquence de l'année vit dans `identifier` sous la clé `invoice:<année>`, créée à son premier document
-         (`R2DbcIdentifierGeneratorRepositoryAdapterImpl`) ; la ligne `invoice` d'avant n'est plus incrémentée, elle sert
-         de verrou.
+    <!-- Invoice numbering by calendar year (Vincent's decision D7, 2026-10-27, ADR 0098): `GS-<year>-<rank>`,
+         one sequence per issuer (not per tenant), invoices and credit notes in the same one, rank reset to
+         1 each January 1st.
+         The year's sequence lives in `identifier` under the key `invoice:<year>`, created at its first
+         document (`R2DbcIdentifierGeneratorRepositoryAdapterImpl`); the former `invoice` row is no longer
+         incremented, it serves as a lock.
 
-         Les documents déjà émis GARDENT leur numéro `GS<n>` : un numéro émis ne se réécrit pas (il est imprimé, signé
-         PAdES, envoyé, et sert de référence de virement). Pour que la numérotation de l'année en cours reste continue, la
-         séquence de l'année de la migration REPREND le compteur d'avant si des documents ont déjà été émis cette année-là :
-         mesuré le 2026-10-27, dev porte GS1…GS10 (2026, compteur 10) → premier numéro GS-2026-0011 ; prod n'a aucune
-         facture (compteur 0) → GS-2026-0001. Sans document de l'année, elle part de 0 (premier numéro …-0001).
-         ADDITIF : une seule ligne insérée, rien d'existant n'est modifié ; une ligne de l'année déjà présente n'est pas
-         écrasée. Contrôle : InvoiceNumberSequenceOnPostgresTest. -->
+         Documents already issued KEEP their `GS<n>` number: an issued number is not rewritten (it is
+         printed, PAdES signed, sent, and serves as the bank transfer reference). So that the current
+         year's numbering stays continuous, the sequence of the migration year TAKES OVER the former
+         counter if documents have already been issued that year: measured on 2026-10-27, dev carries
+         GS1…GS10 (2026, counter 10) → first number GS-2026-0011; prod has no invoice (counter 0) →
+         GS-2026-0001. Without a document of the year, it starts from 0 (first number …-0001).
+         ADDITIVE: a single row inserted, nothing existing is modified; a row of the year that is already
+         present is not overwritten. Check: InvoiceNumberSequenceOnPostgresTest. -->
     <changeSet author="graal" id="billing-updates-0.6-numerotation-annuelle" dbms="postgresql">
         <sql splitStatements="false"><![CDATA[
 insert into ${database.defaultSchemaName}.identifier ("identifier", "value")

@@ -57,14 +57,14 @@ import { isExperimentRunTab, type ExperimentRunTab } from './experiment-tabs';
 import { EntityName, EntityRef } from '@/features/references/entity-ref';
 
 /**
- * Run d'expérience — détail (porting README #82, brief `docs/porting/vague-2/experience-run-detail.md`).
- * Trois onglets : Métriques (`getExperimentRunMetrics`, regroupées par clé et tracées, puis la liste
- * de tous les points), Paramètres (`getExperimentRunParams`), Résumé (`findExperimentRunById`).
+ * Experiment run — detail (porting README #82, brief `docs/porting/wave-2/experiment-run-detail.md`).
+ * Three tabs: Metrics (`getExperimentRunMetrics`, grouped by key and plotted, then the list
+ * of all points), Parameters (`getExperimentRunParams`), Summary (`findExperimentRunById`).
  *
- * Écart volontaire au legacy, signalé par le brief : le legacy n'affichait qu'un run à la fois (on
- * comparait en ouvrant deux onglets). Ici, « Comparer » ouvre une vraie vue de comparaison
- * (`run-compare-page.tsx`), et « Enregistrer une version » crée une version de modèle rattachée à ce
- * run (convention `metadata.run_id` de `models/model-stage.ts`).
+ * A deliberate departure from the legacy, noted by the brief: the legacy only displayed one run at a time (one
+ * compared by opening two browser tabs). Here, "Compare" opens a real comparison view
+ * (`run-compare-page.tsx`), and "Register a version" creates a model version attached to this
+ * run (`metadata.run_id` convention of `models/model-stage.ts`).
  */
 export function RunDetailPage({
   tenantId,
@@ -89,7 +89,7 @@ export function RunDetailPage({
   const [confirm, setConfirm] = useState(false);
   const data = run.data;
   const name = data?.name ?? runId;
-  // L'onglet par défaut du détail d'une expérience est la liste de ses runs.
+  // The default tab of an experiment's detail is the list of its runs.
   const back = experimentHref(tenantId, projectId, experimentId);
 
   const remove = useMutation({
@@ -210,8 +210,8 @@ export function RunDetailPage({
 }
 
 /**
- * « Enregistrer une version » : choisir le modèle du registre qui reçoit la version. Le run
- * d'origine voyage dans l'URL du formulaire (`?run=&experiment=&project=`), pas dans un état caché.
+ * "Register a version": choose the registry model that receives the version. The source
+ * run travels in the form's URL (`?run=&experiment=&project=`), not in a hidden state.
  */
 function RegisterVersionMenu({
   tenantId,

@@ -48,75 +48,79 @@ import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Apache Polaris, le catalogue Iceberg REST de la plateforme (ADR 0087), tel que graal-api l'administre.
+ * Apache Polaris, the platform's Iceberg REST catalog (ADR 0087), as graal-api administers it.
  *
- * <h2>Ce que graal-api y tient</h2>
+ * <h2>What graal-api keeps in it</h2>
  * <ul>
- *   <li><strong>Le catalogue unique</strong> (type {@code INTERNAL}), base {@code s3://<bucket>/[<préfixe>/]} :
- *       les namespaces y tombent sur {@code t_<locataire>/}, le préfixe du catalogue JDBC (reprise sans
- *       copie). Profil S3 avec STS du RGW, {@code kmsUnavailable} (le RGW n'a pas de KMS : sans lui,
- *       Polaris demande {@code kms:DescribeKey}, que le STS rejette — mesuré). Polaris borne l'emplacement
- *       de toute table à celui de son namespace, PAR DÉFAUT : c'est ce qui ferme le critère rouge de
- *       l'ADR 0084 (mesuré, ADR 0087). Aucune surcharge {@code polaris.config.*} n'y survit, sauf la purge
- *       au DROP, COUPÉE ({@code false}, ADR 0117 : graal-api purge à la place de Polaris) : la réconciliation
- *       retire toute autre, journal ERREUR.</li>
- *   <li><strong>Un namespace par locataire</strong>, {@code t_<locataire>}, propriété {@code graal.tenant},
- *       emplacement CALCULÉ par Polaris (jamais choisi : un emplacement de namespace sur mesure est refusé
- *       par Polaris, mesuré) et vérifié ici.</li>
- *   <li><strong>La projection du RBAC</strong> : par locataire, trois rôles de catalogue ({@link Right})
- *       sur {@code t_<locataire>} et trois rôles de principal qui les portent ; chaque principal
- *       {@code <locataire>~<id>} reçoit les rôles de ses droits graal ({@code /catalog/read}, {@code /edit},
- *       {@code /delete}). Écrits À L'USAGE (émission d'un jeton de run), vérifiés par la réconciliation
- *       périodique, qui RETIRE un rôle dont le principal n'a plus le droit, ou que personne n'aurait dû
- *       poser. Le RBAC de graal reste la source ; graal-api est le seul administrateur de Polaris.</li>
- *   <li><strong>La plateforme</strong> : {@code trino-catalog} (le catalogue de Trino), rôle
- *       {@value #TRINO_ROLE}, {@code CATALOG_MANAGE_CONTENT} sur le catalogue. Trino ne parle pas à
- *       Polaris sous l'utilisateur de session : l'isolation des requêtes SQL reste le contrôle EXPLAIN de
- *       graal-api (ADR 0087 §5). La borne des emplacements vaut pour lui aussi (mesuré).</li>
- *   <li><strong>L'enregistrement</strong> des tables du catalogue JDBC ({@code register}, ADR 0084 §5
- *       étapes 2 et 4) et la <strong>réconciliation inverse</strong> (retour arrière : Polaris → JDBC).</li>
+ *   <li><strong>The single catalog</strong> ({@code INTERNAL} type), base {@code s3://<bucket>/[<prefix>/]}:
+ *       the namespaces land there on {@code t_<tenant>/}, the prefix of the JDBC catalog (resumed without
+ *       copying). S3 profile with the RGW's STS, {@code kmsUnavailable} (the RGW has no KMS: without it,
+ *       Polaris asks for {@code kms:DescribeKey}, which STS rejects — measured). Polaris bounds the location
+ *       of every table to that of its namespace, BY DEFAULT: that is what closes the red criterion of
+ *       ADR 0084 (measured, ADR 0087). No {@code polaris.config.*} override survives there, except purge
+ *       on DROP, SWITCHED OFF ({@code false}, ADR 0117: graal-api purges in place of Polaris): the
+ *       reconciliation
+ *       removes any other, ERROR log.</li>
+ *   <li><strong>One namespace per tenant</strong>, {@code t_<tenant>}, property {@code graal.tenant},
+ *       location COMPUTED by Polaris (never chosen: a custom namespace location is refused
+ *       by Polaris, measured) and checked here.</li>
+ *   <li><strong>The RBAC projection</strong>: per tenant, three catalog roles ({@link Right})
+ *       on {@code t_<tenant>} and three principal roles that carry them; each principal
+ *       {@code <tenant>~<id>} receives the roles of its graal permissions ({@code /catalog/read}, {@code /edit},
+ *       {@code /delete}). Written ON USE (run token issuance), checked by the periodic reconciliation,
+ *       which REMOVES a role whose principal no longer has the permission, or that nobody should have
+ *       assigned. graal's RBAC remains the source; graal-api is the only administrator of Polaris.</li>
+ *   <li><strong>The platform</strong>: {@code trino-catalog} (Trino's catalog), role
+ *       {@value #TRINO_ROLE}, {@code CATALOG_MANAGE_CONTENT} on the catalog. Trino does not talk to
+ *       Polaris as the session user: isolation of SQL queries remains graal-api's EXPLAIN check
+ *       (ADR 0087 §5). The location bound applies to it too (measured).</li>
+ *   <li><strong>Registration</strong> of the JDBC catalog tables ({@code register}, ADR 0084 §5
+ *       steps 2 and 4) and the <strong>reverse reconciliation</strong> (rollback: Polaris → JDBC).</li>
  * </ul>
  */
 @Slf4j
 public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatalogAccessAdapter {
 
-    /** Le client technique à qui l'émetteur rend un jeton (client_credentials), et aucun autre. */
+    /** The technical client to which the issuer returns a token (client_credentials), and no other. */
     public static final String TRINO_CLIENT = "trino-catalog";
-    /** Le rôle (de catalogue ET de principal) de Trino. */
+    /** Trino's role (catalog AND principal). */
     static final String TRINO_ROLE = "graal_trino";
-    /** Le rôle de catalogue que Polaris crée avec chaque catalogue (celui de root) : graal ne le touche pas. */
+    /** The catalog role that Polaris creates with every catalog (root's): graal does not touch it. */
     static final String CATALOG_ADMIN_ROLE = "catalog_admin";
     static final Duration GRANTS_TTL = Duration.ofSeconds(60);
     static final String TENANT_PROPERTY = "graal.tenant";
     /**
-     * La seule surcharge de configuration du catalogue que graal pose. Jusqu'au 2026-11-12 : {@code true} (Trino purge au
-     * DROP TABLE, mesuré). Depuis l'ADR 0117 (#446) : {@code false} — la purge de Polaris 1.8.0 épuise l'unique pool S3
-     * du processus et met TOUS les locataires en 500 (mesuré). Polaris refuse donc toute purge (403), quel que soit le
-     * client ; graal-api supprime la table sans purge et efface les fichiers lui-même ({@link IcebergTablePurges},
-     * {@link IcebergPolarisRelay}), à débit plafonné. La réconciliation remet {@code false} si quelqu'un le change.
+     * The only catalog configuration override graal sets. Until 2026-11-12: {@code true} (Trino purges on
+     * DROP TABLE, measured). Since ADR 0117 (#446): {@code false} — the Polaris 1.8.0 purge exhausts the single S3
+     * pool
+     * of the process and puts EVERY tenant in 500 (measured). Polaris therefore refuses any purge (403), whatever
+     * the
+     * client; graal-api drops the table without purge and erases the files itself ({@link IcebergTablePurges},
+     * {@link IcebergPolarisRelay}), at a capped rate. The reconciliation sets {@code false} back if someone
+     * changes it.
      */
     static final String DROP_WITH_PURGE = "polaris.config.drop-with-purge.enabled";
     static final String DROP_WITH_PURGE_VALUE = "false";
     static final String BASE_LOCATION = "default-base-location";
     /**
-     * Les SEULES propriétés que le catalogue garde (revue de sécurité du lot Polaris, point 5) : une liste
-     * BLANCHE, parce que Polaris 1.8.0 lit aussi des alias historiques sans préfixe
-     * ({@code allow.overlapping.table.location}, {@code FeatureConfiguration#legacyCatalogConfig}) qui
-     * rouvriraient le critère rouge sans porter {@code polaris.config.}.
+     * The ONLY properties the catalog keeps (security review of the Polaris lot, item 5): an
+     * ALLOWLIST, because Polaris 1.8.0 also reads historical aliases without prefix
+     * ({@code allow.overlapping.table.location}, {@code FeatureConfiguration#legacyCatalogConfig}) which
+     * would reopen the red criterion without carrying {@code polaris.config.}.
      */
     static final Set<String> CATALOG_PROPERTIES = Set.of(BASE_LOCATION, DROP_WITH_PURGE);
 
     /**
-     * Un droit graal sur le catalogue d'un locataire, et les privilèges Polaris de son rôle, posés sur
-     * {@code t_<locataire>} (hérités par ses tables et sous-namespaces). Pas de
-     * {@code NAMESPACE_WRITE_PROPERTIES} (la propriété {@code graal.tenant} n'est à personne), pas de
-     * {@code NAMESPACE_DROP} (le namespace du locataire est à graal), aucun droit de gestion.
+     * A graal permission on a tenant's catalog, and the Polaris privileges of its role, set on
+     * {@code t_<tenant>} (inherited by its tables and sub-namespaces). No
+     * {@code NAMESPACE_WRITE_PROPERTIES} (the {@code graal.tenant} property belongs to nobody), no
+     * {@code NAMESPACE_DROP} (the tenant's namespace belongs to graal), no management permission.
      *
-     * <p><strong>Aucune écriture de VUE</strong> (revue de sécurité du lot Polaris, point 1) : tant que
-     * l'isolation SQL entre locataires est le contrôle EXPLAIN de graal-api (ADR 0087 §5), une vue
-     * redéfinie par un run ENTRE l'EXPLAIN et l'exécution ferait lire à {@code graal-query} la table d'un
-     * autre locataire — Trino lit sous un principal de plateforme. Les vues reviendront avec le point de
-     * décision OPA servi par graal-api (étape 5). Trino ne lit pas non plus les vues REST
+     * <p><strong>No VIEW write</strong> (security review of the Polaris lot, item 1): as long as
+     * SQL isolation between tenants is graal-api's EXPLAIN check (ADR 0087 §5), a view
+     * redefined by a run BETWEEN the EXPLAIN and the execution would make {@code graal-query} read another
+     * tenant's table — Trino reads under a platform principal. Views will return with the OPA decision
+     * point served by graal-api (step 5). Trino does not read REST views either
      * ({@code iceberg.rest-catalog.view-endpoints-enabled=false}, chart).</p>
      */
     enum Right {
@@ -132,7 +136,7 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
             this.privileges = privileges;
         }
 
-        /** Le nom du rôle (de catalogue ET de principal) de ce droit sur le namespace {@code ns}. */
+        /** The name of the role (catalog AND principal) for this permission on namespace {@code ns}. */
         String role(String ns) {
             return ns + "__" + this.suffix;
         }
@@ -146,11 +150,11 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
     private final IcebergCatalogs jdbc;
 
     private volatile boolean prepared;
-    /** Les locataires dont le namespace et les rôles sont prêts, dans ce processus. */
+    /** The tenants whose namespace and roles are ready, in this process. */
     private final Set<String> namespacesReady = ConcurrentHashMap.newKeySet();
     /**
-     * Par {@code <locataire>/<principal>} : les droits DERNIÈREMENT projetés et leur échéance. Un usage ne
-     * saute la projection que si les droits voulus sont ceux-là (revue de sécurité du lot Polaris, point 2).
+     * By {@code <tenant>/<principal>}: the permissions LAST projected and their expiry. A use skips the
+     * projection only if the wanted permissions are those (security review of the Polaris lot, item 2).
      */
     private final Map<String, Projected> grantsFresh = new ConcurrentHashMap<>();
 
@@ -158,8 +162,8 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
     }
 
     /**
-     * @param issuer {@code null} sans clé de signature : Polaris ne croirait aucun jeton, rien n'est projeté
-     * @param client {@code null} sans URL de Polaris
+     * @param issuer {@code null} without a signing key: Polaris would trust no token, nothing is projected
+     * @param client {@code null} without a Polaris URL
      */
     public PolarisCatalog(PolarisSettings settings, IcebergOidcIssuer issuer, PolarisClient client,
                           RbacService rbac, TenantManagerInputPort tenants, IcebergCatalogs jdbc) {
@@ -175,24 +179,24 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         return this.settings;
     }
 
-    /** Le client d'administration ({@code root}) ; {@code null} si Polaris n'est pas armé. */
+    /** The administration client ({@code root}); {@code null} if Polaris is not armed. */
     PolarisClient client() {
         requireEnabled();
         return this.client;
     }
 
-    /** L'émetteur, {@code null} sans clé. */
+    /** The issuer, {@code null} without a key. */
     public IcebergOidcIssuer issuer() {
         return this.issuer;
     }
 
-    /** Polaris joignable ET une clé pour lui parler. */
+    /** Polaris reachable AND a key to talk to it. */
     @Override
     public boolean enabled() {
         return this.client != null && this.issuer != null;
     }
 
-    /** Le drapeau de bascule : les runs et Trino sont sur Polaris. */
+    /** The switchover flag: runs and Trino are on Polaris. */
     @Override
     public boolean rest() {
         return this.settings.rest();
@@ -204,16 +208,16 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         }
     }
 
-    // ── Amorce ─────────────────────────────────────────────────────────────────────────────────
+    // ── Bootstrap ─────────────────────────────────────────────────────────────────────────────────
 
-    /** La base du catalogue : {@code s3://<bucket>/[<préfixe>/]}. */
+    /** The catalog base: {@code s3://<bucket>/[<prefix>/]}. */
     String base() {
         PolarisSettings.Storage st = this.settings.storage();
         String p = StringUtils.strip(StringUtils.defaultString(st.keyPrefix()), "/");
         return "s3://" + st.bucket() + "/" + (p.isEmpty() ? "" : p + "/");
     }
 
-    /** Catalogue, droits de la plateforme. BLOQUANT, idempotent, mémorisé après succès. */
+    /** Catalog, platform permissions. BLOCKING, idempotent, memoized after success. */
     void prepare() {
         requireEnabled();
         if (this.prepared) {
@@ -227,11 +231,11 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
             if (catalog == null) {
                 PolarisSettings.Storage s = this.settings.storage();
                 if (StringUtils.isAnyBlank(s.bucket(), s.stsRoleArn())) {
-                    throw new IllegalStateException("Polaris : le catalogue « " + this.settings.catalog()
-                            + " » n'existe pas et le profil de stockage est incomplet (bucket, rôle STS) — ADR 0087");
+                    throw new IllegalStateException("Polaris: catalog '" + this.settings.catalog()
+                            + "' does not exist and the storage profile is incomplete (bucket, STS role) — ADR 0087");
                 }
                 this.client.createCatalog(catalogRequest());
-                log.info("Polaris : catalogue « {} » créé (base {}), {}", this.settings.catalog(), base(), s);
+                log.info("Polaris: catalog '{}' created (base {}), {}", this.settings.catalog(), base(), s);
             } else {
                 checkCatalog(catalog);
             }
@@ -240,7 +244,7 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         }
     }
 
-    /** La requête de création du catalogue (ADR 0087) : aucune clé — Polaris prend celles de SON environnement. */
+    /** The catalog creation request (ADR 0087): no key — Polaris takes those of ITS environment. */
     ObjectNode catalogRequest() {
         PolarisSettings.Storage s = this.settings.storage();
         ObjectNode c = PolarisClient.JSON.createObjectNode();
@@ -270,12 +274,12 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
     }
 
     /**
-     * Le catalogue existait. Ses propriétés reprennent EXACTEMENT {@link #CATALOG_PROPERTIES} : toute autre
-     * (une surcharge {@code polaris.config.*} ou son alias historique, qui rouvrirait le critère rouge) est
-     * RETIRÉE, journal ERREUR. Un écart de la BASE ou des {@code allowedLocations} fait REFUSER l'amorce
-     * (revue de sécurité du lot Polaris, point 6) : graal-api n'émet alors plus aucun jeton, plutôt que de
-     * laisser naître des namespaces hors du préfixe attendu. {@code kmsUnavailable} faux est journalisé
-     * (une panne d'émission, pas une fuite).
+     * The catalog existed. Its properties take EXACTLY {@link #CATALOG_PROPERTIES} again: any other one
+     * (a {@code polaris.config.*} override or its historical alias, which would reopen the red criterion) is
+     * REMOVED, ERROR log. A deviation of the BASE or of the {@code allowedLocations} makes the bootstrap be REFUSED
+     * (security review of the Polaris lot, item 6): graal-api then issues no more tokens, rather than
+     * letting namespaces be born outside the expected prefix. A false {@code kmsUnavailable} is logged
+     * (an issuance failure, not a leak).
      */
     void checkCatalog(JsonNode catalog) {
         JsonNode props = catalog.path("properties");
@@ -296,24 +300,24 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
             drift.add("allowedLocations " + allowed + " ≠ [" + base() + "]");
         }
         if (!drift.isEmpty()) {
-            throw new IllegalStateException("Polaris : le catalogue « " + this.settings.catalog() + " » diffère de la configuration : "
-                    + drift + " — aucun jeton n'est émis tant qu'il n'est pas corrigé (ADR 0087, handoff catalogue-polaris)");
+            throw new IllegalStateException("Polaris: catalog '" + this.settings.catalog() + "' differs from the configuration: "
+                    + drift + " — no token is issued until it is fixed (ADR 0087, handoff catalogue-polaris)");
         }
         if (!removed.isEmpty() || !DROP_WITH_PURGE_VALUE.equals(props.path(DROP_WITH_PURGE).asString(""))) {
             this.client.updateCatalogProperties(catalog.path("entityVersion").asInt(), Map.of(BASE_LOCATION, base(), DROP_WITH_PURGE,
                     DROP_WITH_PURGE_VALUE));
             if (!removed.isEmpty()) {
-                log.error("Polaris : propriétés retirées du catalogue « {} » (posées hors de graal) : {} — ADR 0087",
+                log.error("Polaris: properties removed from catalog '{}' (set outside graal): {} — ADR 0087",
                         this.settings.catalog(), removed);
             }
         }
         if (!st.path("kmsUnavailable").asBoolean(false)) {
-            log.error("Polaris : le catalogue « {} » a kmsUnavailable faux : le STS du RGW refusera les politiques avec kms:DescribeKey (ADR 0087)",
+            log.error("Polaris: catalog '{}' has kmsUnavailable false: the RGW STS will refuse policies with kms:DescribeKey (ADR 0087)",
                     this.settings.catalog());
         }
     }
 
-    /** Le principal de Trino, son rôle de principal, son rôle de catalogue et son seul droit. BLOQUANT. */
+    /** Trino's principal, its principal role, its catalog role and its single permission. BLOCKING. */
     void ensurePlatform() {
         ensureRole(TRINO_ROLE, Set.of(PolarisClient.Grant.onCatalog("CATALOG_MANAGE_CONTENT")));
         this.client.createPrincipal(TRINO_CLIENT);
@@ -321,8 +325,9 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
     }
 
     /**
-     * Un rôle de catalogue aux droits EXACTS {@code grants} et le rôle de principal du même nom qui le porte,
-     * et lui seul. Un droit en trop est retiré EN CASCADE (y compris un droit posé sur une table ou une vue).
+     * A catalog role with EXACTLY the permissions {@code grants} and the principal role of the same
+     * name that carries it, and it alone. An extra permission is removed IN CASCADE (including a permission set on
+     * a table or a view).
      */
     void ensureRole(String role, Set<PolarisClient.Grant> grants) {
         this.client.createCatalogRole(role);
@@ -337,7 +342,7 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
             this.client.revokeGrant(role, g, true);
         }
         if (!extra.isEmpty()) {
-            log.error("Polaris : droits retirés du rôle {} (posés hors de graal) : {}", role, extra);
+            log.error("Polaris: permissions removed from role {} (set outside graal): {}", role, extra);
         }
         this.client.createPrincipalRole(role);
         List<String> carried = this.client.catalogRolesOf(role);
@@ -347,15 +352,15 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         for (String other : carried) {
             if (!other.equals(role)) {
                 this.client.revokeCatalogRole(role, other);
-                log.error("Polaris : rôle de catalogue {} retiré du rôle de principal {} (posé hors de graal)", other, role);
+                log.error("Polaris: catalog role {} removed from principal role {} (set outside graal)", other, role);
             }
         }
     }
 
     /**
-     * Les rôles de principal d'un principal deviennent EXACTEMENT {@code roles}. Rend le nombre de retraits.
-     * Relu APRÈS écriture, une fois (revue de sécurité du lot Polaris, point 4) : deux répliques qui
-     * projettent le même principal en même temps ne laissent pas un rôle que la dernière ne voulait pas.
+     * A principal's principal roles become EXACTLY {@code roles}. Returns the number of removals.
+     * Re-read AFTER writing, once (security review of the Polaris lot, item 4): two replicas projecting
+     * the same principal at the same time do not leave a role that the last one did not want.
      */
     int exactRoles(String principal, Set<String> roles) {
         int removed = 0;
@@ -381,19 +386,19 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
             }
         }
         if (!new java.util.HashSet<>(before).equals(roles)) {
-            log.info("Polaris : rôles de {} — {} (étaient {})", principal, roles, before);
+            log.info("Polaris: roles of {} — {} (were {})", principal, roles, before);
         }
         return removed;
     }
 
     // ── Namespaces ─────────────────────────────────────────────────────────────────────────────
 
-    /** {@code s3://<bucket>/[<préfixe>/]t_<locataire>/} — le préfixe du catalogue JDBC (reprise sans copie). */
+    /** {@code s3://<bucket>/[<prefix>/]t_<tenant>/} — the prefix of the JDBC catalog (resumed without copying). */
     String tenantLocation(String tenantId) {
         return locationOfNamespace(TenantSchemas.of(tenantId));
     }
 
-    /** Le namespace du locataire et ses trois rôles, créés s'ils manquent. Rend le nom du namespace. */
+    /** The tenant's namespace and its three roles, created if missing. Returns the namespace name. */
     @Override
     public Mono<String> ensureTenantNamespace(Tenant tenant) {
         if (!enabled()) {
@@ -415,21 +420,21 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         if (loaded == null) {
             try {
                 this.client.createNamespace(ns, Map.of(TENANT_PROPERTY, tenantId));
-                log.info("Polaris : namespace {} créé pour le locataire {}", ns, tenantId);
+                log.info("Polaris: namespace {} created for tenant {}", ns, tenantId);
             } catch (PolarisClient.PolarisException e) {
                 if (e.status() != 409) {
                     throw e;
                 }
             }
             loaded = this.client.loadNamespace(ns).orElseThrow(() ->
-                    new IllegalStateException("Polaris : namespace " + ns + " introuvable juste après sa création"));
+                    new IllegalStateException("Polaris: namespace " + ns + " not found right after its creation"));
         } else if (!tenantId.equals(loaded.path("properties").path(TENANT_PROPERTY).asString(""))) {
-            // Namespace venu de l'enregistrement d'ombre ou de Trino (le nom seul est connu) : on le rattache.
+            // Namespace coming from shadow registration or from Trino (only the name is known): it gets attached.
             this.client.updateNamespaceProperties(ns, Map.of(TENANT_PROPERTY, tenantId));
         }
         String location = loaded.path("properties").path("location").asString("");
         if (!tenantLocation(tenantId).equals(StringUtils.appendIfMissing(location, "/"))) {
-            log.error("Polaris : le namespace {} est à {} et non à {} — ses tables ne seraient pas reprises du catalogue JDBC (ADR 0087)",
+            log.error("Polaris: namespace {} is at {} and not at {} — its tables would not be taken over from the JDBC catalog (ADR 0087)",
                     ns, location, tenantLocation(tenantId));
         }
         ensureTenantRoles(ns);
@@ -437,7 +442,7 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         return ns;
     }
 
-    /** Les trois rôles du namespace d'un locataire, droits exacts. BLOQUANT. */
+    /** The three roles of a tenant's namespace, exact permissions. BLOCKING. */
     void ensureTenantRoles(String ns) {
         for (Right right : Right.values()) {
             Set<PolarisClient.Grant> grants = new LinkedHashSet<>();
@@ -446,9 +451,9 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         }
     }
 
-    // ── Projection du RBAC ─────────────────────────────────────────────────────────────────────
+    // ── RBAC projection ────────────────────────────────────────────────────────────────────────
 
-    /** Les droits qu'un principal tient du RBAC de graal sur le locataire (contexte Reactor courant). */
+    /** The permissions a principal holds from graal's RBAC on the tenant (current Reactor context). */
     Mono<Set<Right>> desiredRights(Tenant tenant) {
         Mono<Boolean> read = this.rbac.hasPermission(tenant, scope(tenant, CommonActions.CATALOG_READ));
         Mono<Boolean> edit = this.rbac.hasPermission(tenant, scope(tenant, CommonActions.CATALOG_EDIT));
@@ -480,8 +485,8 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
     }
 
     /**
-     * Le principal COURANT (contexte Reactor) : ses droits projetés sur le namespace du locataire, puis
-     * son nom de principal Polaris, qui est aussi le {@code sub} de son jeton : {@code <locataire>~<identifiant>}.
+     * The CURRENT principal (Reactor context): its permissions projected on the tenant's namespace, then
+     * its Polaris principal name, which is also the {@code sub} of its token: {@code <tenant>~<identifier>}.
      */
     public Mono<String> projectCurrentPrincipal(Tenant tenant) {
         return ReactiveSecurityContextHolder.getContext()
@@ -499,7 +504,7 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
                 });
     }
 
-    /** Écrit l'écart entre les rôles voulus et ceux du principal. Cache de {@link #GRANTS_TTL}. */
+    /** Writes the gap between the wanted roles and the principal's. {@link #GRANTS_TTL} cache. */
     Mono<Void> project(Tenant tenant, String principalId, Set<Right> desired) {
         if (!enabled()) {
             return Mono.error(new FeatureDisabledException("iceberg.polaris"));
@@ -521,45 +526,50 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         }).then();
     }
 
-    /** Préfixe de l'identifiant du principal d'un Trino dédié : {@code engine-<entrepôt>} (ADR 0104, lot 2). */
+    /** Prefix of the identifier of a dedicated Trino's principal: {@code engine-<warehouse>} (ADR 0104, lot 2). */
     public static final String ENGINE_PREFIX = "engine-";
 
     /**
-     * Les SEULS privilèges d'un moteur dédié (ADR 0113, suite 1), posés sur {@code t_<locataire>} et sur rien d'autre, par
-     * un rôle PROPRE au moteur ({@link #engineRole}) que ne porte aucun jeton de graal : lire (comme {@code __read}),
-     * créer et écrire des tables (le {@code CREATE TABLE AS} d'un job SQL {@code output=table}), et {@code TABLE_DROP}
-     * ({@code mode=replace}). Ni {@code NAMESPACE_CREATE} (le moteur écrit dans le schéma du locataire, n'en crée pas),
-     * ni droit de propriété, ni {@code CATALOG_MANAGE_CONTENT}. Le graal-api contrôle {@code /catalog/edit} et
-     * {@code /catalog/delete} du LANCEUR avant d'écrire sous le compte du moteur.
+     * The ONLY privileges of a dedicated engine (ADR 0113, follow-up 1), set on {@code t_<tenant>} and nothing
+     * else, by
+     * a role of the engine's OWN ({@link #engineRole}) that no graal token carries: read (like {@code __read}),
+     * create and write tables (the {@code CREATE TABLE AS} of a SQL job {@code output=table}), and {@code
+     * TABLE_DROP}
+     * ({@code mode=replace}). Neither {@code NAMESPACE_CREATE} (the engine writes in the tenant's schema, creates
+     * none),
+     * nor ownership permission, nor {@code CATALOG_MANAGE_CONTENT}. graal-api checks the LAUNCHER's
+     * {@code /catalog/edit} and {@code /catalog/delete} before writing under the engine's account.
      */
     static final List<String> ENGINE_PRIVILEGES = List.of("NAMESPACE_LIST", "NAMESPACE_READ_PROPERTIES", "TABLE_READ_DATA",
             "TABLE_CREATE", "TABLE_WRITE_DATA", "TABLE_DROP");
 
-    /** Entre le namespace et l'entrepôt dans le nom du rôle d'un moteur : {@code t_<locataire>__engine-<entrepôt>}. */
+    /** Between the namespace and the warehouse in an engine's role name: {@code t_<tenant>__engine-<warehouse>}. */
     static final String ENGINE_ROLE_INFIX = "__" + ENGINE_PREFIX;
 
     public static String enginePrincipalId(String dwhId) {
         return ENGINE_PREFIX + dwhId;
     }
 
-    /** Le rôle (de catalogue ET de principal) PROPRE au moteur de l'entrepôt {@code dwhId}, sur le namespace {@code ns}. */
+    /** The role (catalog AND principal) OWNED by the engine of warehouse {@code dwhId}, on namespace {@code ns}. */
     static String engineRole(String ns, String dwhId) {
         return ns + ENGINE_ROLE_INFIX + dwhId;
     }
 
-    /** Les droits EXACTS du rôle d'un moteur : {@link #ENGINE_PRIVILEGES} sur {@code ns}, rien au niveau du catalogue. */
+    /** The EXACT permissions of an engine's role: {@link #ENGINE_PRIVILEGES} on {@code ns}, nothing at catalog level. */
     static Set<PolarisClient.Grant> engineGrants(String ns) {
         Set<PolarisClient.Grant> grants = new LinkedHashSet<>();
         ENGINE_PRIVILEGES.forEach(p -> grants.add(PolarisClient.Grant.onNamespace(ns, p)));
         return grants;
     }
 
-    /** Par {@code <locataire>/engine-<entrepôt>} : l'échéance de la dernière projection du moteur (création, jeton). */
+    /** By {@code <tenant>/engine-<warehouse>}: the expiry of the engine's last projection (creation, token). */
     private final Map<String, Instant> enginesFresh = new ConcurrentHashMap<>();
 
     /**
-     * Qui dit si l'entrepôt d'un Trino dédié existe encore et quelle est la génération de son secret (ADR 0113) : vide si
-     * l'entrepôt n'existe plus. Sans annuaire posé, aucun entrepôt n'existe (un jeton de moteur n'est alors jamais accepté).
+     * Tells whether a dedicated Trino's warehouse still exists and what its secret generation is (ADR 0113): empty
+     * if
+     * the warehouse no longer exists. With no directory set, no warehouse exists (an engine token is then never
+     * accepted).
      */
     @FunctionalInterface
     public interface EngineDirectory {
@@ -576,9 +586,9 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         return this.engines;
     }
 
-    /** Le locataire existe ET l'entrepôt de ce moteur aussi : sinon un jeton de moteur déjà émis ne vaut plus rien. */
+    /** Tenant AND this engine's warehouse exist: otherwise an engine token already issued is worth nothing. */
     public Mono<Boolean> engineExists(String tenantId, String dwhId, Integer tokenGeneration) {
-        // Un jeton émis sous une AUTRE génération du secret (rotation) ne vaut plus rien : sans revendication, refusé aussi.
+        // A token issued under ANOTHER secret generation (rotation) is worth nothing: without a claim, refused too.
         return this.tenants == null ? Mono.just(false)
                 : this.tenants.findTenantById(tenantId)
                 .flatMap(tenant -> this.engines.generation(tenant, dwhId))
@@ -587,10 +597,11 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
     }
 
     /**
-     * Crée (ou répare) le principal PROPRE à l'entrepôt, son rôle de catalogue aux droits EXACTS {@link #engineGrants} et
-     * son rôle de principal du même nom ; le principal ne porte QUE ce rôle (plus les {@code t_<locataire>__read|edit}
-     * partagés avec les jetons de graal, retirés ici s'il les tenait d'avant l'ADR 0113, suite 1). Idempotent ; une
-     * projection récente ({@link #GRANTS_TTL}) n'est pas refaite (le point de jeton l'appelle à chaque émission).
+     * Creates (or repairs) the warehouse's OWN principal, its catalog role with EXACTLY {@link #engineGrants} and
+     * its principal role of the same name; the principal carries ONLY that role (plus the {@code
+     * t_<tenant>__read|edit}
+     * shared with graal tokens, removed here if it held them from before ADR 0113, follow-up 1). Idempotent; a
+     * recent projection ({@link #GRANTS_TTL}) is not redone (the token endpoint calls it on every issuance).
      */
     public Mono<Void> createEnginePrincipal(Tenant tenant, String dwhId) {
         if (!enabled()) {
@@ -609,25 +620,25 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         }).then();
     }
 
-    /** Le rôle du moteur (droits exacts), le principal, et ce rôle pour SEUL rôle du principal. Rend le nombre de retraits. BLOQUANT. */
+    /** Engine role (exact permissions), principal, this role as its ONLY one. Returns removal count. BLOCKING. */
     int ensureEngineBlocking(String tenantId, String ns, String dwhId) {
         String role = engineRole(ns, dwhId);
         String principal = IcebergOidcIssuer.subjectOf(tenantId, enginePrincipalId(dwhId));
         ensureRole(role, engineGrants(ns));
         this.client.createPrincipal(principal);
         int removed = exactRoles(principal, Set.of(role));
-        // Le rôle du moteur n'est qu'à LUI : tout autre porteur (posé hors de graal) le perd.
+        // The engine's role is ITS alone: any other holder (assigned outside graal) loses it.
         for (String holder : this.client.principalsOf(role)) {
             if (!holder.equals(principal)) {
                 this.client.revokePrincipalRole(holder, role);
                 removed++;
-                log.error("Polaris : rôle {} du moteur retiré à {} (posé hors de graal)", role, holder);
+                log.error("Polaris: engine role {} removed from {} (set outside graal)", role, holder);
             }
         }
         return removed;
     }
 
-    /** Le moteur n'existe plus : son principal ne porte plus rien, son rôle (de catalogue et de principal) disparaît. BLOQUANT. */
+    /** Engine gone: its principal carries nothing, its role (catalog and principal) disappears. BLOCKING. */
     int dropEngineBlocking(String tenantId, String ns, String dwhId) {
         String principal = IcebergOidcIssuer.subjectOf(tenantId, enginePrincipalId(dwhId));
         int removed = 0;
@@ -645,7 +656,7 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         return removed;
     }
 
-    /** Retire les rôles, supprime le principal de l'entrepôt et son rôle propre ; absents : sans effet. */
+    /** Removes the roles, deletes the warehouse's principal and its own role; absent: no effect. */
     public Mono<Void> deleteEnginePrincipal(Tenant tenant, String dwhId) {
         if (!enabled()) {
             return Mono.empty();
@@ -659,10 +670,12 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
     }
 
     /**
-     * Les moteurs d'un namespace, à la réconciliation : ceux que nomme un principal {@code <locataire>~engine-*} ou un rôle
-     * {@code t_<locataire>__engine-*}. Entrepôt existant : rôle et principal réparés ({@link #ensureEngineBlocking}) —
-     * c'est aussi la migration d'un moteur qui portait les rôles partagés ; entrepôt disparu : rôles retirés, rôle du
-     * moteur supprimé ({@link #dropEngineBlocking}). Rend le nombre de retraits.
+     * The engines of a namespace, at reconciliation: those named by a principal {@code <tenant>~engine-*} or a role
+     * {@code t_<tenant>__engine-*}. Existing warehouse: role and principal repaired ({@link
+     * #ensureEngineBlocking}) —
+     * this is also the migration of an engine that carried the shared roles; vanished warehouse: roles removed,
+     * engine
+     * role deleted ({@link #dropEngineBlocking}). Returns the number of removals.
      */
     Mono<Integer> reconcileEngines(Tenant tenant, String ns) {
         String prefix = tenant.getId() + IcebergOidcIssuer.SEP + ENGINE_PREFIX;
@@ -688,14 +701,14 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
                                 return ensureEngineBlocking(tenant.getId(), ns, dwhId);
                             }
                             int removed = dropEngineBlocking(tenant.getId(), ns, dwhId);
-                            log.info("Polaris : moteur {} de {} sans entrepôt — rôles retirés, rôle {} supprimé", dwhId, tenant.getId(),
+                            log.info("Polaris: engine {} of {} without a warehouse — roles removed, role {} deleted", dwhId, tenant.getId(),
                                     engineRole(ns, dwhId));
                             return removed;
                         })))
                 .reduce(0, Integer::sum);
     }
 
-    /** Locataire SUPPRIMÉ : les rôles de ses moteurs disparaissent avec leurs affectations. Rend le nombre de rôles supprimés. */
+    /** Tenant DELETED: the roles of its engines disappear with their assignments. Returns the number of roles deleted. */
     Mono<Integer> dropEngineRoles(String ns) {
         String rolePrefix = ns + ENGINE_ROLE_INFIX;
         return Blocking.call(() -> {
@@ -712,9 +725,9 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
     }
 
     /**
-     * L'appelant COURANT n'a plus de droit de lecture : ses rôles sont RETIRÉS tout de suite, sans attendre la
-     * réconciliation (revue de sécurité du lot Polaris, point 3) — un jeton déjà émis cesse alors de valoir à
-     * sa prochaine requête. Rien n'est créé pour un principal qui n'existe pas encore.
+     * The CURRENT caller no longer has read permission: its roles are REMOVED at once, without waiting for the
+     * reconciliation (security review of the Polaris lot, item 3) — a token already issued then stops being valid at
+     * its next request. Nothing is created for a principal that does not exist yet.
      */
     public Mono<Void> revokeCurrentPrincipal(Tenant tenant) {
         return ReactiveSecurityContextHolder.getContext()
@@ -738,21 +751,21 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
                 .then();
     }
 
-    // ── Réconciliation ─────────────────────────────────────────────────────────────────────────
+    // ── Reconciliation ─────────────────────────────────────────────────────────────────────────
 
-    /** Bilan d'une passe de réconciliation ou d'enregistrement. */
+    /** Outcome of a reconciliation or registration pass. */
     public record Report(int namespaces, int grantsRemoved, int registered, int updated, int unchanged, List<String> failures) {
     }
 
     /**
-     * Le travail sur les TABLES d'une passe, piloté par drapeaux (ADR 0084 §5, aucune route) — en mode
-     * {@code jdbc} seulement, Polaris n'étant pas encore maître :
+     * The work on the TABLES of a pass, driven by flags (ADR 0084 §5, no route) — in
+     * {@code jdbc} mode only, Polaris not being the master yet:
      * <ul>
-     *   <li>{@code reverse} (retour arrière) : Polaris → JDBC ({@link #reverse()}), seul — il l'emporte
-     *       sur l'enregistrement, qui défairait son travail ;</li>
-     *   <li>{@code shadow-register} : JDBC → Polaris ({@link #register(boolean)}), en ÉCRASANT ce que
-     *       Polaris a fait avancer si la façade est gelée (étape 4.2 : le JDBC est la vérité à la bascule),
-     *       sinon sans écraser (étape 2).</li>
+     *   <li>{@code reverse} (rollback): Polaris → JDBC ({@link #reverse()}), alone — it takes precedence
+     *       over registration, which would undo its work;</li>
+     *   <li>{@code shadow-register}: JDBC → Polaris ({@link #register(boolean)}), OVERWRITING what
+     *       Polaris has moved forward if the facade is frozen (step 4.2: JDBC is the truth at switchover),
+     *       otherwise without overwriting (step 2).</li>
      * </ul>
      */
     Mono<Report> tables() {
@@ -766,11 +779,11 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
     }
 
     /**
-     * La passe périodique (réplique leader) : le catalogue et les droits de la plateforme sont revérifiés ;
-     * pour chaque namespace d'un locataire, ses rôles reprennent leurs droits exacts et les rôles de ses
-     * principaux sont recalculés depuis le RBAC — un rôle dont le principal n'a plus le droit est RETIRÉ, un
-     * principal d'un autre locataire perd le sien. Puis, en mode {@code jdbc} avec l'enregistrement d'ombre,
-     * les tables JDBC sont (ré)enregistrées. Ne jette jamais : un échec est journalisé et compté.
+     * The periodic pass (leader replica): the catalog and the platform permissions are checked again;
+     * for each tenant namespace, its roles get back their exact permissions and the roles of its
+     * principals are recomputed from the RBAC — a role whose principal no longer has the permission is REMOVED, a
+     * principal of another tenant loses its own. Then, in {@code jdbc} mode with shadow registration,
+     * the JDBC tables are (re)registered. Never throws: a failure is logged and counted.
      */
     public Mono<Report> reconcile() {
         if (!enabled()) {
@@ -796,8 +809,8 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
                             .concatMap(ns -> reconcileNamespace(ns)
                                     .doOnNext(n -> removed[0] += n)
                                     .onErrorResume(e -> {
-                                        failures.add(ns + " : " + e.getMessage());
-                                        log.warn("Polaris : réconciliation du namespace {} en échec : {}", ns, e.toString());
+                                        failures.add(ns + ": " + e.getMessage());
+                                        log.warn("Polaris: reconciliation of namespace {} failed: {}", ns, e.toString());
                                         return Mono.empty();
                                     }))
                             .then(tables())
@@ -810,14 +823,14 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
                 });
     }
 
-    /** Les retraits de {@link #checkPrincipals} de la passe en cours (une passe à la fois : réplique leader). */
+    /** The removals by {@link #checkPrincipals} in the current pass (one pass at a time: leader replica). */
     private volatile int foreignRolesRemoved;
 
     /**
-     * Chaque principal de LOCATAIRE ({@code <locataire>~<id>}) ne garde que des rôles {@code t_<son locataire>__*}
-     * (revue de sécurité du lot Polaris, point 8) : un autre rôle de principal (par exemple
-     * {@code service_admin}) n'a pu être posé que par un administrateur de Polaris, et lui est RETIRÉ.
-     * Rend le nombre de retraits. BLOQUANT.
+     * Each TENANT principal ({@code <tenant>~<id>}) keeps only {@code t_<its tenant>__*} roles
+     * (security review of the Polaris lot, item 8): another principal role (for example
+     * {@code service_admin}) could only have been assigned by a Polaris administrator, and is REMOVED from it.
+     * Returns the number of removals. BLOCKING.
      */
     int checkPrincipals() {
         int removed = 0;
@@ -831,7 +844,7 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
             for (Right r : Right.values()) {
                 allowed.add(r.role(ns));
             }
-            // Le principal d'un moteur porte aussi SON rôle, et aucun autre rôle de moteur.
+            // An engine's principal also carries ITS role, and no other engine role.
             String id = principal.substring(sep + 1);
             if (id.startsWith(ENGINE_PREFIX) && id.length() > ENGINE_PREFIX.length()) {
                 allowed.add(engineRole(ns, id.substring(ENGINE_PREFIX.length())));
@@ -840,7 +853,7 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
                 if (!allowed.contains(role)) {
                     this.client.revokePrincipalRole(principal, role);
                     removed++;
-                    log.error("Polaris : rôle {} retiré au principal de locataire {} (posé hors de graal)", role, principal);
+                    log.error("Polaris: role {} removed from the tenant principal {} (set outside graal)", role, principal);
                 }
             }
         }
@@ -848,8 +861,8 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
     }
 
     /**
-     * Un rôle de catalogue que graal n'a pas posé (ni celui de Polaris, ni Trino, ni un droit d'un namespace
-     * existant) est NOMMÉ en ERREUR, pas supprimé : seul un administrateur de Polaris a pu le créer.
+     * A catalog role that graal did not create (neither Polaris's, nor Trino's, nor a permission of an existing
+     * namespace) is NAMED in an ERROR, not deleted: only a Polaris administrator could have created it.
      */
     void checkForeignRoles(List<String> namespaces) {
         Set<String> expected = new TreeSet<>(Set.of(CATALOG_ADMIN_ROLE, TRINO_ROLE));
@@ -858,20 +871,20 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
                 expected.add(r.role(ns));
             }
         });
-        // Le rôle d'un moteur ({@code t_<locataire>__engine-<entrepôt>}) est à graal ; un orphelin est retiré par reconcileEngines.
+        // An engine's role ({@code t_<tenant>__engine-<warehouse>}) belongs to graal; an orphan is removed by reconcileEngines.
         List<String> foreign = this.client.catalogRoles().stream().filter(r -> !expected.contains(r))
                 .filter(r -> namespaces.stream().noneMatch(ns -> r.startsWith(ns + ENGINE_ROLE_INFIX) && r.length() > (ns + ENGINE_ROLE_INFIX).length()))
                 .toList();
         if (!foreign.isEmpty()) {
-            log.error("Polaris : rôles de catalogue posés hors de graal sur « {} » : {} — à examiner (ADR 0087)", this.settings.catalog(), foreign);
+            log.error("Polaris: catalog roles set outside graal on '{}': {} — to be examined (ADR 0087)", this.settings.catalog(), foreign);
         }
     }
 
     /**
-     * Le locataire d'un namespace se déduit de son NOM ({@code t_<id>}, inverse exact de
-     * {@link TenantSchemas#of}), jamais de la seule propriété {@code graal.tenant}, qu'un principal de
-     * plateforme peut réécrire (revue de sécurité du lot Polaris, point 7) ; la propriété est remise si
-     * elle diffère.
+     * A namespace's tenant is derived from its NAME ({@code t_<id>}, exact inverse of
+     * {@link TenantSchemas#of}), never from the {@code graal.tenant} property alone, which a platform
+     * principal can rewrite (security review of the Polaris lot, item 7); the property is restored if
+     * it differs.
      */
     private Mono<Integer> reconcileNamespace(String ns) {
         return Blocking.call(() -> this.client.loadNamespace(ns).orElse(null))
@@ -884,28 +897,28 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
                     boolean repair = !tenantId.equals(property);
                     return this.tenants.findTenantById(tenantId)
                             .flatMap(tenant -> Blocking.call(() -> {
-                                // Remise de la propriété SEULEMENT pour un locataire qui existe (POC k3d du
-                                // 2026-10-23, D3) : un namespace d'un locataire inconnu n'est pas adopté.
+                                // The property is restored ONLY for a tenant that exists (k3d POC of
+                                // 2026-10-23, D3): a namespace of an unknown tenant is not adopted.
                                 if (repair) {
-                                    log.error("Polaris : la propriété {} du namespace {} vaut « {} » — remise à {}", TENANT_PROPERTY, ns, property, tenantId);
+                                    log.error("Polaris: property {} of namespace {} is '{}' — reset to {}", TENANT_PROPERTY, ns, property, tenantId);
                                     this.client.updateNamespaceProperties(ns, Map.of(TENANT_PROPERTY, tenantId));
                                 }
                                 ensureTenantRoles(ns);
                                 return Boolean.TRUE;
                             })
-                                    // Les moteurs AVANT les rôles partagés : un moteur qui les portait (avant l'ADR 0113,
-                                    // suite 1) a déjà le sien quand revokeStale les lui retire.
+                                    // Engines BEFORE the shared roles: an engine that carried them (before ADR 0113,
+                                    // follow-up 1) already has its own when revokeStale removes them.
                                     .then(reconcileEngines(tenant, ns))
                                     .flatMap(engineRemovals -> revokeStale(tenant.getId(), ns, tenant).map(n -> n + engineRemovals)))
-                            // Locataire SUPPRIMÉ : plus aucun principal ne garde un rôle sur son namespace.
+                            // Tenant DELETED: no principal keeps a role on its namespace anymore.
                             .switchIfEmpty(Mono.defer(() -> dropEngineRoles(ns).then(revokeStale(tenantId, ns, null))));
                 });
     }
 
     /**
-     * Pour chaque rôle de principal du namespace : chaque principal qui le porte doit être un principal de
-     * CE locataire, qui tient encore le droit dans graal ; sinon le rôle lui est RETIRÉ. {@code tenant}
-     * {@code null} : le locataire n'existe plus, tout part.
+     * For each principal role of the namespace: every principal carrying it must be a principal of
+     * THIS tenant, which still holds the permission in graal; otherwise the role is REMOVED from it. {@code tenant}
+     * {@code null}: the tenant no longer exists, everything goes.
      */
     Mono<Integer> revokeStale(String tenantId, String ns, Tenant tenant) {
         String prefix = tenantId + IcebergOidcIssuer.SEP;
@@ -929,7 +942,7 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
                     Mono<Map<String, Set<Right>>> desired = tenant == null ? Mono.just(Map.of())
                             : Flux.fromIterable(principals)
                                     .filter(p -> p.startsWith(prefix))
-                                    // Un moteur ne porte AUCUN rôle partagé (ADR 0113, suite 1) : le sien, posé par reconcileEngines.
+                                    // An engine carries NO shared role (ADR 0113, follow-up 1): its own, assigned by reconcileEngines.
                                     .concatMap(p -> p.startsWith(prefix + ENGINE_PREFIX)
                                             ? Mono.just(Map.<String, Set<Right>>entry(p, Set.of()))
                                             : desiredFor(tenant, p.substring(prefix.length())).map(d -> Map.<String, Set<Right>>entry(p, d)))
@@ -941,8 +954,8 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
                                 if (!d.getOrDefault(p, Set.of()).contains(e.getKey())) {
                                     this.client.revokePrincipalRole(p, e.getKey().role(ns));
                                     removed++;
-                                    log.info("Polaris : rôle {} retiré à {} ({})", e.getKey().role(ns), p,
-                                            tenant == null ? "locataire disparu" : p.startsWith(prefix) ? "droit perdu dans graal" : "principal d'un autre locataire");
+                                    log.info("Polaris: role {} removed from {} ({})", e.getKey().role(ns), p,
+                                            tenant == null ? "tenant gone" : p.startsWith(prefix) ? "permission lost in graal" : "principal of another tenant");
                                 }
                             }
                         }
@@ -955,9 +968,9 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
     }
 
     /**
-     * Les droits d'un principal désigné par son seul identifiant : il est évalué comme UTILISATEUR
-     * (groupes compris) puis comme IDENTITÉ (jeton client, {@code azp}) — un identifiant n'est l'un que
-     * s'il n'est pas l'autre (UUID). Aucun des deux n'est administrateur de la plateforme.
+     * The permissions of a principal designated by its identifier alone: it is evaluated as a USER
+     * (groups included) then as an IDENTITY (client token, {@code azp}) — an identifier is only one
+     * if it is not the other (UUID). Neither of them is a platform administrator.
      */
     Mono<Set<Right>> desiredFor(Tenant tenant, String principalId) {
         InternalAuthentication asUser = new InternalAuthentication(tenant.getId(), AuthenticationType.USER,
@@ -976,14 +989,14 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
                 });
     }
 
-    // ── Lecture pour le catalogue de graal (mode rest) ─────────────────────────────────────────
+    // ── Reading for graal's catalog (rest mode) ────────────────────────────────────────────────
 
     /**
-     * Au plus {@code max} tables du namespace du locataire, telles que Polaris les sert ({@code loadTable} :
-     * les métadonnées, jamais les données) — le catalogue de graal les lit ainsi en mode {@code rest}.
-     * BLOQUANT. Une table illisible est rendue par son seul nom (nommée dans le journal) : la
-     * synchronisation du catalogue la garde, sans colonnes, au lieu de la marquer {@code dropped} ; une
-     * table disparue entre la liste et la lecture est sautée.
+     * At most {@code max} tables of the tenant's namespace, as Polaris serves them ({@code loadTable}:
+     * the metadata, never the data) — graal's catalog reads them this way in {@code rest} mode.
+     * BLOCKING. An unreadable table is returned by its name only (named in the log): the
+     * catalog synchronization keeps it, without columns, instead of marking it {@code dropped}; a
+     * table that disappeared between the list and the read is skipped.
      */
     List<JsonNode> tenantTables(Tenant tenant, int max) {
         requireEnabled();
@@ -1000,7 +1013,7 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
             try {
                 this.client.loadTable(ns, table).ifPresent(t -> out.add(((ObjectNode) t).put("graal-table-name", table)));
             } catch (RuntimeException e) {
-                log.warn("Polaris : table {}.{} illisible pour le catalogue de graal : {}", ns, table, e.getMessage());
+                log.warn("Polaris: table {}.{} unreadable for graal's catalog: {}", ns, table, e.getMessage());
                 out.add(tools.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("graal-table-name", table));
             }
         }
@@ -1008,13 +1021,13 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
     }
 
     /**
-     * La table {@code name} du namespace du locataire, telle que Polaris la pointe, en LECTURE SEULE : son
-     * fichier de métadonnées relu sur le stockage — la fiche, l'historique et les statistiques du catalogue
-     * de graal en mode {@code rest} (la liste passe par {@link #tenantTables}). {@code null} si la table
-     * n'existe pas. Le fichier de métadonnées, l'emplacement de la table et ses propriétés d'emplacement
-     * sont sous celui du namespace, sinon {@code ForbiddenException} : graal-api lit avec le compte du
-     * catalogue, jamais hors du préfixe du locataire (Polaris le borne déjà ; on ne se fie pas à lui seul).
-     * BLOQUANT.
+     * The table {@code name} of the tenant's namespace, as Polaris points to it, READ-ONLY: its
+     * metadata file re-read from storage — the record, history and statistics of graal's catalog
+     * in {@code rest} mode (the list goes through {@link #tenantTables}). {@code null} if the table
+     * does not exist. The metadata file, the table location and its location properties
+     * are under that of the namespace, otherwise {@code ForbiddenException}: graal-api reads with the catalog
+     * account, never outside the tenant's prefix (Polaris already bounds it; we do not rely on it alone).
+     * BLOCKING.
      */
     org.apache.iceberg.Table tenantTable(Tenant tenant, String name) {
         requireEnabled();
@@ -1038,24 +1051,24 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
     }
 
     /**
-     * Au-delà, la liste de manifestes n'est pas lue (revue de sécurité de 6821dfd2) : 16 Mio couvrent
-     * largement {@link IcebergRestHandler#MAX_MANIFESTS_PER_COMMIT} entrées.
+     * Beyond this, the manifest list is not read (security review of 6821dfd2): 16 MiB amply
+     * cover {@link IcebergRestHandler#MAX_MANIFESTS_PER_COMMIT} entries.
      */
     static final long MAX_MANIFEST_LIST_BYTES = 16L * 1024 * 1024;
-    /** Les bornes de {@link #checkCurrentManifests} ; abaissées par les tests seulement. */
+    /** The bounds of {@link #checkCurrentManifests}; lowered by tests only. */
     long maxManifestListBytes = MAX_MANIFEST_LIST_BYTES;
     int maxManifests = IcebergRestHandler.MAX_MANIFESTS_PER_COMMIT;
 
     /**
-     * Avant que les statistiques ne lisent les manifestes de l'instantané COURANT : la liste de
-     * manifestes et chaque manifeste (données ET suppressions) sont sous l'emplacement du namespace du
-     * locataire. En mode {@code rest}, la façade ne contrôle plus les commits fichier par fichier ;
-     * graal-api, qui lit avec le compte du catalogue, ne relit donc jamais le manifeste d'un autre
-     * locataire (ses bornes min/max), quoi qu'un commit ait pointé. Les fichiers de données ne sont pas
-     * lus. Bornes de la façade (revue de sécurité de 6821dfd2) : la taille de la liste est lue AVANT
-     * elle ({@value #MAX_MANIFEST_LIST_BYTES} octets au plus), puis au plus
-     * {@link IcebergRestHandler#MAX_MANIFESTS_PER_COMMIT} manifestes, en
-     * {@link IcebergRestHandler#MAX_COMMIT_CHECK} au plus ; au-delà, {@code BadRequestException}. BLOQUANT.
+     * Before the statistics read the manifests of the CURRENT snapshot: the manifest
+     * list and every manifest (data AND deletes) are under the location of the tenant's
+     * namespace. In {@code rest} mode, the facade no longer checks commits file by file;
+     * graal-api, which reads with the catalog account, therefore never re-reads another tenant's
+     * manifest (its min/max bounds), whatever a commit pointed to. The data files are not
+     * read. Bounds of the facade (security review of 6821dfd2): the list size is read BEFORE
+     * the list itself ({@value #MAX_MANIFEST_LIST_BYTES} bytes at most), then at most
+     * {@link IcebergRestHandler#MAX_MANIFESTS_PER_COMMIT} manifests, in
+     * {@link IcebergRestHandler#MAX_COMMIT_CHECK} at most; beyond that, {@code BadRequestException}. BLOCKING.
      */
     void checkCurrentManifests(Tenant tenant, org.apache.iceberg.Table table) {
         org.apache.iceberg.Snapshot snapshot = table.currentSnapshot();
@@ -1087,18 +1100,19 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         }
     }
 
-    // ── Enregistrement et réconciliation inverse (ADR 0084 §5) ─────────────────────────────────
+    // ── Registration and reverse reconciliation (ADR 0084 §5) ──────────────────────────────────
 
-    /** Une ligne de {@code iceberg_tables} du catalogue JDBC. */
+    /** A row of {@code iceberg_tables} in the JDBC catalog. */
     record JdbcTable(String namespace, String name, String metadataLocation) {
     }
 
     /**
-     * JDBC → Polaris : chaque table du catalogue JDBC est enregistrée avec son {@code metadata_location}
-     * courant (étapes 2 et 4.2). Aucune donnée copiée. Une table déjà enregistrée au même emplacement est
-     * laissée ; à un autre emplacement, elle est ré-enregistrée ({@code overwrite}) si et seulement si
-     * {@code overwrite} vaut vrai (étape 4.2), sinon comptée en échec. Polaris refuse lui-même un
-     * metadata.json hors du répertoire de la table, ou une table hors de son namespace (mesuré).
+     * JDBC → Polaris: every table of the JDBC catalog is registered with its current
+     * {@code metadata_location} (steps 2 and 4.2). No data copied. A table already registered at the same location
+     * is
+     * left; at another location, it is re-registered ({@code overwrite}) if and only if
+     * {@code overwrite} is true (step 4.2), otherwise counted as a failure. Polaris itself refuses a
+     * metadata.json outside the table's directory, or a table outside its namespace (measured).
      */
     public Mono<Report> register(boolean overwrite) {
         requireEnabled();
@@ -1112,10 +1126,10 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
             Map<String, String> owners = new LinkedHashMap<>();
             for (JdbcTable t : jdbcTables()) {
                 try {
-                    // Seulement t_<locataire EXISTANT>, créé comme ensureTenantNamespace ; ses métadonnées sous son emplacement.
+                    // Only t_<EXISTING tenant>, created like ensureTenantNamespace; its metadata under its location.
                     String tenantId = owners.computeIfAbsent(t.namespace(), ns -> StringUtils.defaultString(existingTenantOf(ns)));
                     if (tenantId.isEmpty()) {
-                        failures.add(t.namespace() + "." + t.name() + " : namespace sans locataire existant (t_<locataire>), non enregistrée");
+                        failures.add(t.namespace() + "." + t.name() + ": namespace with no existing tenant (t_<tenant>), not registered");
                         continue;
                     }
                     IcebergRestHandler.checkUnder(locationOfNamespace(t.namespace()), t.metadataLocation());
@@ -1131,23 +1145,23 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
                         this.client.registerTable(t.namespace(), t.name(), t.metadataLocation(), true);
                         updated++;
                     } else {
-                        failures.add(t.namespace() + "." + t.name() + " : Polaris pointe " + current + ", le JDBC " + t.metadataLocation());
+                        failures.add(t.namespace() + "." + t.name() + ": Polaris points to " + current + ", JDBC to " + t.metadataLocation());
                     }
                 } catch (RuntimeException e) {
-                    failures.add(t.namespace() + "." + t.name() + " : " + e.getMessage());
+                    failures.add(t.namespace() + "." + t.name() + ": " + e.getMessage());
                 }
             }
             Report r = new Report(namespaces.size(), 0, registered, updated, unchanged, failures);
-            log.info("Polaris : enregistrement depuis le catalogue JDBC — {}", r);
+            log.info("Polaris: registration from the JDBC catalog — {}", r);
             return r;
         });
     }
 
     /**
-     * Polaris → JDBC (retour arrière, ADR 0084 §5 étape 4) : pour chaque table de Polaris, la ligne de
-     * {@code iceberg_tables} prend son dernier {@code metadata_location} (l'ancien passe en
-     * {@code previous_metadata_location}) ; une table créée après la bascule y est ajoutée. Ne supprime
-     * rien. À rejouer drapeau à {@code jdbc}, écritures gelées.
+     * Polaris → JDBC (rollback, ADR 0084 §5 step 4): for each Polaris table, the row of
+     * {@code iceberg_tables} takes its latest {@code metadata_location} (the old one moves to
+     * {@code previous_metadata_location}); a table created after the switchover is added. Deletes
+     * nothing. To be replayed with the flag on {@code jdbc}, writes frozen.
      */
     public Mono<Report> reverse() {
         requireEnabled();
@@ -1165,13 +1179,13 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
             org.apache.iceberg.io.FileIO io = warehouseFileIO();
             try (Connection c = jdbcConnection()) {
                 for (String ns : namespaces) {
-                    // Rien n'entre dans le JDBC hors de t_<locataire existant>.
+                    // Nothing enters JDBC outside t_<existing tenant>.
                     if (existingTenantOf(ns) == null) {
-                        failures.add(ns + " : namespace sans locataire existant, ses tables ne sont pas recopiées");
+                        failures.add(ns + ": namespace with no existing tenant, its tables are not copied");
                         continue;
                     }
                     for (String child : this.client.listChildNamespaces(ns)) {
-                        failures.add(child.replace(PolarisClient.NS_SEP, ".") + " : sous-namespace, non recopié dans le catalogue JDBC");
+                        failures.add(child.replace(PolarisClient.NS_SEP, ".") + ": sub-namespace, not copied into the JDBC catalog");
                     }
                     for (String table : this.client.listTables(ns)) {
                         try {
@@ -1194,24 +1208,24 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
                                 updated++;
                             }
                         } catch (RuntimeException | SQLException e) {
-                            failures.add(ns + "." + table + " : " + e.getMessage());
+                            failures.add(ns + "." + table + ": " + e.getMessage());
                         }
                     }
                 }
             }
             Report r = new Report(namespaces.size(), 0, registered, updated, unchanged, failures);
-            log.info("Polaris : réconciliation inverse vers le catalogue JDBC — {}", r);
+            log.info("Polaris: reverse reconciliation to the JDBC catalog — {}", r);
             return r;
         });
     }
 
     /**
-     * Ce que la réconciliation inverse refuse d'écrire dans le catalogue JDBC : la façade, rétablie,
-     * servirait ces métadonnées SANS contrôle. Le metadata.json, l'emplacement de la table et ses
-     * propriétés d'emplacement sont sous celui du namespace ; chaque snapshot POSTÉRIEUR à la bascule
-     * (absent des métadonnées du JDBC) passe le contrôle de la façade, fichier par fichier (liste de
-     * manifestes, manifestes, données, suppressions, statistiques). Tout écart lève : la ligne va en
-     * échec, jamais en écriture.
+     * What the reverse reconciliation refuses to write into the JDBC catalog: the facade, once restored,
+     * would serve that metadata WITHOUT checks. The metadata.json, the table location and its
+     * location properties are under that of the namespace; each snapshot AFTER the switchover
+     * (absent from the JDBC metadata) goes through the facade's check, file by file (manifest
+     * list, manifests, data, deletes, statistics). Any deviation throws: the row goes to
+     * failure, never to write.
      */
     void reverseGuard(org.apache.iceberg.io.FileIO io, String ns, String pl, String jd) {
         String prefix = locationOfNamespace(ns);
@@ -1239,9 +1253,9 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
     }
 
     /**
-     * Le locataire EXISTANT dont {@code ns} est le namespace ({@code t_<id>}), ou {@code null}. Un
-     * identifiant de locataire n'a ni majuscule ni « _ » ({@code TenantManager.TENANT_ID}) : l'inverse de
-     * {@link TenantSchemas#of} est exact, et vérifié. BLOQUANT.
+     * The EXISTING tenant whose namespace is {@code ns} ({@code t_<id>}), or {@code null}. A
+     * tenant identifier has neither uppercase nor "_" ({@code TenantManager.TENANT_ID}): the inverse of
+     * {@link TenantSchemas#of} is exact, and verified. BLOCKING.
      */
     String existingTenantOf(String ns) {
         String id = tenantOfName(ns);
@@ -1252,7 +1266,7 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         return t == null ? null : id;
     }
 
-    /** L'identifiant de locataire que désigne le nom {@code t_<id>}, ou {@code null} (sans le chercher). */
+    /** The tenant identifier that the name {@code t_<id>} designates, or {@code null} (without looking it up). */
     static String tenantOfName(String ns) {
         if (ns == null || !ns.startsWith("t_") || ns.length() < 4) {
             return null;
@@ -1261,14 +1275,14 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         return TenantSchemas.of(id).equals(ns) ? id : null;
     }
 
-    /** Le FileIO qui lit les métadonnées (réconciliation inverse, catalogue de graal en mode rest) ; remplaçable en test. */
+    /** The FileIO that reads the metadata (reverse reconciliation, graal's catalog in rest mode); replaceable in tests. */
     private volatile org.apache.iceberg.io.FileIO fileIOOverride;
 
     private volatile org.apache.iceberg.io.FileIO warehouseIO;
 
     /**
-     * Les métadonnées que Polaris a écrites se lisent sur le stockage du catalogue, avec le compte de
-     * Polaris ; à défaut de clés, celui de la façade (même bucket sur dev et prod).
+     * The metadata Polaris wrote is read from the catalog storage, with Polaris's
+     * account; failing keys, the facade's (same bucket on dev and prod).
      */
     private org.apache.iceberg.io.FileIO warehouseFileIO() {
         org.apache.iceberg.io.FileIO io = this.fileIOOverride;
@@ -1325,15 +1339,15 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
                 }
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("catalogue JDBC illisible : " + e.getMessage(), e);
+            throw new IllegalStateException("unreadable JDBC catalog: " + e.getMessage(), e);
         }
         return out;
     }
 
     /**
-     * Le pilote PostgreSQL DIRECTEMENT, jamais {@code DriverManager} : celui-ci charge tous les pilotes du
-     * classpath, dont Snowflake, qui inscrit sa copie ombrée de BouncyCastle parmi les fournisseurs JCA
-     * (même règle que {@code ReplicaClusterConfiguration}).
+     * The PostgreSQL driver DIRECTLY, never {@code DriverManager}: the latter loads every driver on the
+     * classpath, including Snowflake, which registers its shaded copy of BouncyCastle among the JCA providers
+     * (same rule as {@code ReplicaClusterConfiguration}).
      */
     private Connection jdbcConnection() throws SQLException {
         IcebergSettings s = this.jdbc.settings;
@@ -1342,7 +1356,7 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         p.setProperty("password", StringUtils.defaultString(s.jdbcPassword()));
         Connection c = new org.postgresql.Driver().connect(s.jdbcUrl(), p);
         if (c == null) {
-            throw new SQLException("URL du catalogue JDBC non PostgreSQL : " + StringUtils.substringBefore(s.jdbcUrl(), "?"));
+            throw new SQLException("JDBC catalog URL is not PostgreSQL: " + StringUtils.substringBefore(s.jdbcUrl(), "?"));
         }
         return c;
     }
@@ -1358,7 +1372,7 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
         }
     }
 
-    /** Mise à jour CONDITIONNELLE (l'emplacement lu) : une écriture concurrente fait échouer la ligne, pas l'écraser. */
+    /** CONDITIONAL update (the location that was read): a concurrent write makes the row fail, not get overwritten. */
     private void updateJdbc(Connection c, String ns, String table, String location, String previous) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement("update iceberg_tables set metadata_location = ?, previous_metadata_location = ? "
                 + "where catalog_name = ? and table_namespace = ? and table_name = ? and metadata_location = ?")) {
@@ -1369,7 +1383,7 @@ public class PolarisCatalog implements graal.systems.system.adapter.IcebergCatal
             ps.setString(5, table);
             ps.setString(6, previous);
             if (ps.executeUpdate() != 1) {
-                throw new SQLException("la ligne a changé pendant la réconciliation");
+                throw new SQLException("the row changed during the reconciliation");
             }
         }
     }

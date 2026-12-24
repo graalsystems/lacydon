@@ -1,81 +1,83 @@
 # SPDX-License-Identifier: Apache-2.0
-# keycloak — le serveur d'identité de la PLATEFORME (deploy/keycloak, `keycloakx.image`), dérivé de l'image
-# amont quay.io/keycloak/keycloak:26.7.4 telle que le chart la tire aujourd'hui (proxy Harbor `quay-proxy`),
-# AU MÊME DIGEST. Décision de Vincent du 2026-11-12 (« continue »), même geste que runtime-images/polaris
-# (ADR 0087, « Précision du 2026-11-11 ») ; motif et mesures : runtime-images/README.md, section « keycloak ».
-# Pas une image de workload : elle n'est publiée dans graal-runtime que parce que c'est la chaîne qui construit,
-# scanne et signe les images dérivées (Keycloak : Apache-2.0, la redistribuer ne pose pas de question).
+# keycloak: the identity server of the PLATFORM (deploy/keycloak, `keycloakx.image`), derived from the
+# upstream image quay.io/keycloak/keycloak:26.7.4 as the chart pulls it today (Harbor `quay-proxy` proxy),
+# AT THE SAME DIGEST. Vincent's decision of 2026-11-12 ("continue"), same procedure as runtime-images/polaris
+# (ADR 0087, "Clarification of 2026-11-11"); reason and measurements: runtime-images/README.md, "keycloak" section.
+# Not a workload image: it is only published in graal-runtime because that is the chain that builds,
+# scans and signs derived images (Keycloak: Apache-2.0, redistributing it raises no question).
 #
-# UNE seule différence voulue avec l'amont : la confiance TLS (CVE-2026-114406 / CVE-2026-114820,
-# intermédiaires eMudhra compromis, openjdk.org/emudhra). Keycloak est le composant le plus exposé : TLS
-# SORTANT vers les fournisseurs d'identité externes des locataires et vers le relais SMTP.
-#   1. `ca-certificates` 2025.2.80 → 2026.2.92, version EXACTE, des dépôts UBI 9 (ubi-9-baseos-rpms).
-#   2. Retrait des ancres eMudhra/emSign que le paquet corrigé GARDE (cinq, mesuré le 2026-11-11 sur Polaris),
-#      par MOTIF, en liste de blocage Red Hat (/etc/pki/ca-trust/source/blocklist), puis régénération de TOUS
-#      les magasins dérivés : bundles PEM, répertoire haché d'OpenSSL, edk2 et le cacerts Java
-#      (/usr/lib/jvm/…/cacerts → /etc/pki/java/cacerts → /etc/pki/ca-trust/extracted/java/cacerts). Seul
-#      openssl/ca-bundle.trust.crt les garde, et c'est voulu : en « TRUSTED CERTIFICATE » de REJET explicite
-#      (c'est ainsi qu'update-ca-trust y écrit une liste de blocage) ; la garde ne le lit donc pas.
-#   3. GARDE de build : échec si la version n'est pas celle épinglée, s'il reste une seule ancre eMudhra dans
-#      un magasin, ou si le magasin que la JVM ouvre n'est plus celui d'update-ca-trust.
+# ONE single intended difference from upstream: TLS trust (CVE-2026-114406 / CVE-2026-114820,
+# compromised eMudhra intermediates, openjdk.org/emudhra). Keycloak is the most exposed component: OUTBOUND
+# TLS to the tenants' external identity providers and to the SMTP relay.
+#   1. `ca-certificates` 2025.2.80 → 2026.2.92, EXACT version, from the UBI 9 repositories (ubi-9-baseos-rpms).
+#   2. Removal of the eMudhra/emSign anchors that the fixed package KEEPS (five, measured on 2026-11-11 on
+#      Polaris), by PATTERN, as a Red Hat blocklist (/etc/pki/ca-trust/source/blocklist), then regeneration of ALL
+#      the derived stores: PEM bundles, OpenSSL hashed directory, edk2 and the Java cacerts
+#      (/usr/lib/jvm/…/cacerts → /etc/pki/java/cacerts → /etc/pki/ca-trust/extracted/java/cacerts). Only
+#      openssl/ca-bundle.trust.crt keeps them, and that is intended: as an explicit REJECT "TRUSTED CERTIFICATE"
+#      (that is how update-ca-trust writes a blocklist there); so the guard does not read it.
+#   3. Build GUARD: failure if the version is not the pinned one, if a single eMudhra anchor remains in
+#      a store, or if the store that the JVM opens is no longer that of update-ca-trust.
 #
-# POURQUOI DEUX ÉTAGES. L'amont est un ubi9-micro : ni microdnf, ni rpm, et `trust` y est INUTILISABLE
-# (libp11-kit.so.0 absente, mesuré le 2026-11-12) — `update-ca-trust` n'y peut rien régénérer. L'étage `ca`
-# fait donc le travail sur une COPIE de la racine de l'amont : `microdnf --installroot` (la base rpm de
-# l'amont est mise à jour, ce que lit trivy), puis la liste de blocage et l'extraction avec les outils de
-# l'étage, dont les sources de confiance sont rendues IDENTIQUES à celles de la copie (même paquet, même liste
-# de blocage — garde par empreintes). L'étage final ne reçoit que les fichiers du paquet (/etc/pki/ca-trust,
-# /usr/share/pki, ses deux scripts) et la base rpm ; les anciens répertoires sont VIDÉS avant la copie, sinon
-# une entrée du répertoire haché d'OpenSSL retirée par l'extraction survivrait dans l'image.
+# WHY TWO STAGES. Upstream is a ubi9-micro: neither microdnf nor rpm, and `trust` is UNUSABLE there
+# (libp11-kit.so.0 absent, measured on 2026-11-12): `update-ca-trust` cannot regenerate anything there. So
+# the `ca` stage does the work on a COPY of the upstream root: `microdnf --installroot` (the upstream
+# rpm database is updated, which is what trivy reads), then the blocklist and the extraction with the tools
+# of the stage, whose trust sources are made IDENTICAL to those of the copy (same package, same
+# blocklist; guarded by digests). The final stage only receives the files of the package (/etc/pki/ca-trust,
+# /usr/share/pki, its two scripts) and the rpm database; the old directories are EMPTIED before the copy,
+# otherwise an entry of the OpenSSL hashed directory removed by the extraction would survive in the image.
 #
-# L'OUTIL de l'étage `ca` : un UBI 9.8 avec microdnf, p11-kit et keytool déjà copié dans Harbor et déjà tiré
-# par la CI — la copie graal/polaris:1.8.0 (base ubi9/openjdk-21-runtime), au digest du FROM de
-# runtime-images/polaris. Rien n'en passe dans l'image finale hors les fichiers du paquet ca-certificates
-# (signé Red Hat, vérifié par microdnf). Aucune autre source UBI n'est joignable par la CI aujourd'hui : pas de
-# proxy Harbor de registry.access.redhat.com, et kaniko ne réécrit que docker.io et quay.io.
+# The TOOL of the `ca` stage: a UBI 9.8 with microdnf, p11-kit and keytool already copied into Harbor and
+# already pulled by CI: the graal/polaris:1.8.0 copy (ubi9/openjdk-21-runtime base), at the FROM digest of
+# runtime-images/polaris. Nothing from it goes into the final image apart from the files of the
+# ca-certificates package (Red Hat signed, verified by microdnf). No other UBI source is reachable by CI
+# today: no Harbor proxy of registry.access.redhat.com, and kaniko only rewrites docker.io and quay.io.
 #
-# CE QUI NE CHANGE PAS : /opt/keycloak (aucun `kc.sh build` ajouté — l'amont n'en fait pas dans cette image et
-# le chart lance `kc.sh start` sans `--optimized`, qui construit au démarrage comme avant), l'ENTRYPOINT, les
-# ENV, le répertoire de travail et l'identité : `USER 1000` = `keycloak` de l'amont (uid 1000, gid primaire 0),
-# numérique ; le chart pose runAsUser 1000 au niveau du pod.
+# WHAT DOES NOT CHANGE: /opt/keycloak (no `kc.sh build` added: upstream does none in this image and
+# the chart runs `kc.sh start` without `--optimized`, which builds at startup as before), the ENTRYPOINT, the
+# ENVs, the working directory and the identity: `USER 1000` = upstream's `keycloak` (uid 1000, primary gid 0),
+# numeric; the chart sets runAsUser 1000 at pod level.
 #
-# Retour à l'amont : dès qu'un Keycloak > 26.7.4 sort avec ca-certificates ≥ 2026.2.92 ET sans ancre eMudhra
-# (la garde le dit) — supprimer ce dossier et son Trigger, repointer `keycloakx.image` sur quay-proxy.
+# Return to upstream: as soon as a Keycloak > 26.7.4 comes out with ca-certificates ≥ 2026.2.92 AND without
+# an eMudhra anchor (the guard says so): delete this folder and its Trigger, repoint `keycloakx.image` to
+# quay-proxy.
 #
-# En local, sans accès au projet privé graal de Harbor :
+# Locally, without access to the private graal project of Harbor:
 #   --build-arg BUILDER=apache/polaris@sha256:347615e736cab2c9be0d8c464552ac930be4755302bb0aeb745216bbae99ba5b
-# 2026-11-12 : 26.7.4 → 26.7.5 (correctif) — 26.7.4 porte 4 CRITICAL dans ses jars (netty-handler CVE-2026-75595,
-# bcprov CVE-2026-8763 ×2, freemarker CVE-2026-84939), corrigées en 26.7.5 (0 CRITICAL mesuré, smoke vert, #827).
-# Digest = manifeste linux/amd64 du proxy Harbor (index sha256:37dbaf6f…, identique à quay.io).
-# Premier build CI relancé par #830 (le Trigger n'existait pas encore au push de #828 : synchro ~3 min).
+# 2026-11-12: 26.7.4 → 26.7.5 (patch release): 26.7.4 carries 4 CRITICAL in its jars (netty-handler
+# CVE-2026-75595, bcprov CVE-2026-8763 ×2, freemarker CVE-2026-84939), fixed in 26.7.5 (0 CRITICAL
+# measured, smoke green, #827).
+# Digest = linux/amd64 manifest of the Harbor proxy (index sha256:37dbaf6f…, identical to quay.io).
+# First CI build restarted by #830 (the Trigger did not exist yet at the push of #828: sync ~3 min).
 ARG BASE=quay.io/keycloak/keycloak:26.7.5@sha256:6529db34610ce6328824218dce3bbe55c4ba4757bc5c8a09b5a4c746e28b6e9d
 ARG BUILDER=apache/polaris:1.8.0@sha256:532cb22f6ddaf479f0e6b7d50f5561cd4d5c001b4d6c02da984ca9321e8d16c0
 ARG CA_CERTIFICATES=2026.2.92_v9.0.319-90.3.el9_8
-# 2026-12-05 : JDK de l'amont 21.0.12.1.1 → 21.0.13.1.2 (CVE-2026-114938, CRITICAL, Trivy de la CI). Même
-# méthode que ca-certificates : le paquet signé Red Hat posé dans la copie de la base rpm (ce que lit Trivy),
-# ses fichiers recopiés dans l'image finale, les liens versionnés de l'amont repointés. La garde échoue dès
-# que l'amont change de JDK : alors retirer ce correctif (Keycloak ≥ 26.8.2 livre déjà 21.0.13).
+# 2026-12-05: upstream JDK 21.0.12.1.1 → 21.0.13.1.2 (CVE-2026-114938, CRITICAL, CI's Trivy). Same
+# method as ca-certificates: the Red Hat signed package installed into the copy of the rpm database (which
+# is what Trivy reads), its files copied into the final image, the upstream versioned links repointed. The
+# guard fails as soon as upstream changes JDK: then remove this fix (Keycloak ≥ 26.8.2 already ships 21.0.13).
 ARG JDK_OLD=21.0.12.1.1-1.2.el9
 ARG JDK=21.0.13.1.2-1.2.el9
 
-FROM ${BASE} AS amont
+FROM ${BASE} AS upstream
 
 FROM ${BUILDER} AS ca
 ARG CA_CERTIFICATES
 USER 0:0
-# Pas `COPY --from=amont / …` : kaniko refuse de recopier la racine d'un étage (il lit /proc,
-# « read /proc/1/attr/apparmor/current: invalid argument », v1.23.2, mesuré le 2026-11-12). On ne prend que
-# ce que la transaction touche : la base rpm et les fichiers du paquet.
-COPY --from=amont /var/lib/rpm/ /mnt/rootfs/var/lib/rpm/
-COPY --from=amont /etc/pki/ /mnt/rootfs/etc/pki/
-COPY --from=amont /usr/share/pki/ /mnt/rootfs/usr/share/pki/
-COPY --from=amont /usr/bin/ca-legacy /usr/bin/update-ca-trust /mnt/rootfs/usr/bin/
-# Dans la copie : le paquet TÉLÉCHARGÉ, signature Red Hat vérifiée (`rpm -K`, clés de l'outil), posé par
-# `rpm --root -U` SANS scriptlet (microdnf ne connaît pas `tsflags=noscripts`). La racine partielle n'a pas de
-# /bin/sh, et le %post (ca-legacy install, update-ca-trust) échouerait de toute façon dans l'amont : son
-# `trust` n'a pas libp11-kit. Son effet est refait plus bas avec les outils de l'étage ; le %pre ne touche
-# qu'aux anciens fichiers ORDINAIRES cacerts / ca-bundle.crt, qui sont ici des liens symboliques (sans effet).
-# La base rpm de la copie est vérifiée juste après.
+# No `COPY --from=upstream / …`: kaniko refuses to copy the root of a stage (it reads /proc,
+# "read /proc/1/attr/apparmor/current: invalid argument", v1.23.2, measured on 2026-11-12). Only what
+# the transaction touches is taken: the rpm database and the files of the package.
+COPY --from=upstream /var/lib/rpm/ /mnt/rootfs/var/lib/rpm/
+COPY --from=upstream /etc/pki/ /mnt/rootfs/etc/pki/
+COPY --from=upstream /usr/share/pki/ /mnt/rootfs/usr/share/pki/
+COPY --from=upstream /usr/bin/ca-legacy /usr/bin/update-ca-trust /mnt/rootfs/usr/bin/
+# In the copy: the DOWNLOADED package, Red Hat signature verified (`rpm -K`, the tool's keys), installed by
+# `rpm --root -U` WITHOUT scriptlet (microdnf does not know `tsflags=noscripts`). The partial root has no
+# /bin/sh, and the %post (ca-legacy install, update-ca-trust) would fail in upstream anyway: its
+# `trust` lacks libp11-kit. Its effect is redone further down with the tools of the stage; the %pre only touches
+# the old REGULAR files cacerts / ca-bundle.crt, which are symbolic links here (no effect).
+# The rpm database of the copy is checked right after.
 RUN set -eu; \
     R=/mnt/rootfs; \
     DNF="microdnf -y --nodocs --setopt=install_weak_deps=0 --noplugins --config=/etc/dnf/dnf.conf \
@@ -86,44 +88,44 @@ RUN set -eu; \
     ( cd /tmp/rpm && ${DNF} download "ca-certificates-${CA_CERTIFICATES}.noarch" ); \
     ${DNF} clean all; \
     rpm -K /tmp/rpm/ca-certificates-*.rpm | grep -q ': digests signatures OK$' \
-      || { echo "paquet ca-certificates téléchargé : signature Red Hat non vérifiée" >&2; exit 1; }; \
+      || { echo "downloaded ca-certificates package: Red Hat signature not verified" >&2; exit 1; }; \
     rpm --root "${R}" -U --noscripts --notriggers /tmp/rpm/ca-certificates-*.rpm; \
     rm -f /tmp/rpm/ca-certificates-*.rpm; \
     [ "$(rpm -q --qf '%{VERSION}-%{RELEASE}' ca-certificates)" = "${CA_CERTIFICATES}" ] \
-      || { echo "ca-certificates de l'outil n'est pas en ${CA_CERTIFICATES}" >&2; exit 1; }; \
+      || { echo "the tool's ca-certificates is not at ${CA_CERTIFICATES}" >&2; exit 1; }; \
     [ "$(rpm --root "${R}" -q --qf '%{VERSION}-%{RELEASE}' ca-certificates)" = "${CA_CERTIFICATES}" ] \
-      || { echo "ca-certificates de Keycloak n'est pas en ${CA_CERTIFICATES}" >&2; exit 1; }; \
-    empreinte() { ( cd "$1" && find . -printf '%y %m %p -> %l\n' | sort && find . -type f -print0 | sort -z | xargs -0r sha256sum ); }; \
-    [ "$(empreinte /usr/share/pki)" = "$(empreinte "${R}/usr/share/pki")" ] \
-      && [ "$(empreinte /etc/pki/ca-trust/source)" = "$(empreinte "${R}/etc/pki/ca-trust/source")" ] \
-      || { echo "sources de confiance de l'outil et de Keycloak différentes : extraction non transposable" >&2; exit 1; }; \
-    MOTIF='emsign|emudhra|aaa certificate services'; \
+      || { echo "Keycloak's ca-certificates is not at ${CA_CERTIFICATES}" >&2; exit 1; }; \
+    digest() { ( cd "$1" && find . -printf '%y %m %p -> %l\n' | sort && find . -type f -print0 | sort -z | xargs -0r sha256sum ); }; \
+    [ "$(fingerprint /usr/share/pki)" = "$(fingerprint "${R}/usr/share/pki")" ] \
+      && [ "$(fingerprint /etc/pki/ca-trust/source)" = "$(fingerprint "${R}/etc/pki/ca-trust/source")" ] \
+      || { echo "trust sources of the tool and of Keycloak differ: extraction not transferable" >&2; exit 1; }; \
+    PATTERN='emsign|emudhra|aaa certificate services'; \
     n=0; \
-    for uri in $(trust list --filter=ca-anchors | awk -v m="${MOTIF}" \
+    for uri in $(trust list --filter=ca-anchors | awk -v m="${PATTERN}" \
                    '/^pkcs11:/ {u=$0} /^ *label:/ {if (tolower($0) ~ m) print u}'); do \
       n=$((n + 1)); \
       trust extract --format=x509-file --filter="${uri}" "/etc/pki/ca-trust/source/blocklist/graal-emudhra-${n}.der"; \
     done; \
-    echo "ancres eMudhra mises en liste de blocage : ${n}"; \
-    [ "${n}" -gt 0 ] || { echo "aucune ancre eMudhra trouvée : motif ou magasin à revoir" >&2; exit 1; }; \
+    echo "eMudhra anchors put on the blocklist: ${n}"; \
+    [ "${n}" -gt 0 ] || { echo "no eMudhra anchor found: pattern or store to be reviewed" >&2; exit 1; }; \
     cp -a /etc/pki/ca-trust/source/blocklist/graal-emudhra-*.der "${R}/etc/pki/ca-trust/source/blocklist/"; \
     update-ca-trust extract; \
     rm -rf "${R}/etc/pki/ca-trust/extracted"; \
     cp -a /etc/pki/ca-trust/extracted "${R}/etc/pki/ca-trust/extracted"; \
-    [ "$(empreinte /etc/pki/ca-trust)" = "$(empreinte "${R}/etc/pki/ca-trust")" ] \
-      || { echo "magasin de Keycloak différent de celui de l'outil après extraction" >&2; exit 1; }; \
-    ! trust list --filter=ca-anchors | grep -iqE "label: .*(${MOTIF})" \
-      || { echo "ancre eMudhra restante dans le magasin système" >&2; exit 1; }; \
+    [ "$(fingerprint /etc/pki/ca-trust)" = "$(fingerprint "${R}/etc/pki/ca-trust")" ] \
+      || { echo "Keycloak's store differs from the tool's after extraction" >&2; exit 1; }; \
+    ! trust list --filter=ca-anchors | grep -iqE "label: .*(${PATTERN})" \
+      || { echo "eMudhra anchor remaining in the system store" >&2; exit 1; }; \
     E="${R}/etc/pki/ca-trust/extracted"; \
-    ! grep -iqE "^# .*(${MOTIF})" "${E}/pem/tls-ca-bundle.pem" "${E}/pem/email-ca-bundle.pem" \
+    ! grep -iqE "^# .*(${PATTERN})" "${E}/pem/tls-ca-bundle.pem" "${E}/pem/email-ca-bundle.pem" \
         "${E}/pem/objsign-ca-bundle.pem" \
-      || { echo "racine eMudhra restante dans un bundle PEM" >&2; exit 1; }; \
+      || { echo "eMudhra root remaining in a PEM bundle" >&2; exit 1; }; \
     ! ls "${E}/pem/directory-hash" | grep -iqE 'emsign|emudhra|aaa_certificate_services' \
-      || { echo "racine eMudhra restante dans le répertoire haché d'OpenSSL" >&2; exit 1; }; \
+      || { echo "eMudhra root remaining in the OpenSSL hashed directory" >&2; exit 1; }; \
     ! keytool -list -v -keystore "${E}/java/cacerts" -storepass changeit 2>/dev/null | grep -iqE 'emudhra|emsign|AAA Certificate Services' \
-      || { echo "racine eMudhra restante dans le cacerts Java" >&2; exit 1; }
+      || { echo "eMudhra root remaining in the Java cacerts" >&2; exit 1; }
 
-# JDK : sans scriptlet ni dépendance (les `alternatives` du %post sont refaites dans l'étage final).
+# JDK: without scriptlet or dependency (the `alternatives` of the %post are redone in the final stage).
 ARG JDK
 ARG JDK_OLD
 RUN set -eu; \
@@ -132,16 +134,16 @@ RUN set -eu; \
          --setopt=reposdir=/etc/yum.repos.d --setopt=varsdir=/etc/dnf/vars --setopt=cachedir=/var/cache/dnf \
          --releasever=9"; \
     [ "$(rpm --root "${R}" -q --qf '%{VERSION}-%{RELEASE}' java-21-openjdk-headless)" = "${JDK_OLD}" ] \
-      || { echo "le JDK de l'amont n'est plus ${JDK_OLD} : retirer ce correctif ou revoir JDK_OLD" >&2; exit 1; }; \
+      || { echo "the upstream JDK is no longer ${JDK_OLD}: remove this fix or review JDK_OLD" >&2; exit 1; }; \
     mkdir -p /tmp/rpm; \
     ( cd /tmp/rpm && ${DNF} download "java-21-openjdk-headless-1:${JDK}.x86_64" ); \
     ${DNF} clean all; \
     rpm -K /tmp/rpm/java-21-openjdk-headless-*.rpm | grep -q ': digests signatures OK$' \
-      || { echo "paquet du JDK téléchargé : signature Red Hat non vérifiée" >&2; exit 1; }; \
+      || { echo "downloaded JDK package: Red Hat signature not verified" >&2; exit 1; }; \
     rpm --root "${R}" -U --noscripts --notriggers --nodeps --excludedocs /tmp/rpm/java-21-openjdk-headless-*.rpm; \
     rm -rf /tmp/rpm; \
     [ "$(rpm --root "${R}" -q --qf '%{VERSION}-%{RELEASE}' java-21-openjdk-headless)" = "${JDK}" ] \
-      || { echo "le JDK de la copie n'est pas en ${JDK}" >&2; exit 1; }; \
+      || { echo "the JDK of the copy is not at ${JDK}" >&2; exit 1; }; \
     mkdir -p /mnt/jdk/usr/lib/jvm /mnt/jdk/etc/java/java-21-openjdk /mnt/jdk/usr/lib/.build-id; \
     cp -a "${R}/usr/lib/jvm/java-21-openjdk-${JDK}.x86_64" /mnt/jdk/usr/lib/jvm/; \
     cp -a "${R}/etc/java/java-21-openjdk/java-21-openjdk-${JDK}.x86_64" /mnt/jdk/etc/java/java-21-openjdk/; \
@@ -151,8 +153,8 @@ FROM ${BASE}
 ARG JDK
 ARG JDK_OLD
 USER 0:0
-# JDK corrigé : les répertoires versionnés de l'amont partent, ceux du paquet arrivent, et chaque lien qui
-# visait l'ancienne version (alternatives, jre-*) vise la nouvelle.
+# Fixed JDK: the upstream versioned directories go, those of the package arrive, and every link that
+# pointed to the old version (alternatives, jre-*) points to the new one.
 RUN rm -rf "/usr/lib/jvm/java-21-openjdk-${JDK_OLD}.x86_64" "/usr/lib/jvm/jre-21-openjdk-${JDK_OLD}.x86_64" \
       "/etc/java/java-21-openjdk/java-21-openjdk-${JDK_OLD}.x86_64"; \
     find /usr/lib/.build-id -lname "*${JDK_OLD}*" -delete 2>/dev/null || true
@@ -167,26 +169,26 @@ RUN set -eu; \
       case "${t}" in *"${JDK_OLD}"*) ln -sfn "$(printf '%s' "${t}" | sed "s/${JDK_OLD}/${JDK}/g")" "${l}";; esac; \
     done; \
     reste="$(find / -xdev -lname "*${JDK_OLD}*" 2>/dev/null || true)"; \
-    [ -z "${reste}" ] || { echo "liens restants vers le JDK ${JDK_OLD} : ${reste}" >&2; exit 1; }; \
+    [ -z "${reste}" ] || { echo "links to JDK ${JDK_OLD} still present: ${reste}" >&2; exit 1; }; \
     [ "$(readlink -f "$(command -v java)")" = "/usr/lib/jvm/java-21-openjdk-${JDK}.x86_64/bin/java" ] \
-      || { echo "java ne résout pas vers le JDK ${JDK}" >&2; exit 1; }; \
-    java -version 2>&1 | grep -q 'version "21\.0\.13' || { echo "java -version n'est pas 21.0.13" >&2; java -version >&2; exit 1; }
-# Vider AVANT de copier : COPY ajoute, il ne retire rien (fichiers de l'ancien paquet, entrées hachées).
+      || { echo "java does not resolve to JDK ${JDK}" >&2; exit 1; }; \
+    java -version 2>&1 | grep -q 'version "21\.0\.13' || { echo "java -version is not 21.0.13" >&2; java -version >&2; exit 1; }
+# Empty BEFORE copying: COPY adds, it removes nothing (files of the old package, hashed entries).
 RUN rm -rf /etc/pki/ca-trust /usr/share/pki /var/lib/rpm
 COPY --from=ca /mnt/rootfs/etc/pki/ca-trust/ /etc/pki/ca-trust/
 COPY --from=ca /mnt/rootfs/usr/share/pki/ /usr/share/pki/
 COPY --from=ca /mnt/rootfs/var/lib/rpm/ /var/lib/rpm/
 COPY --from=ca /mnt/rootfs/usr/bin/ca-legacy /mnt/rootfs/usr/bin/update-ca-trust /usr/bin/
-# Garde dans l'image FINALE, avec SA JVM : le magasin que `-cacerts` ouvre réellement.
+# Guard in the FINAL image, with ITS JVM: the store that `-cacerts` actually opens.
 RUN set -eu; \
     j="$(readlink -f "$(dirname "$(readlink -f "$(command -v java)")")/../lib/security/cacerts")"; \
     [ "${j}" = /etc/pki/ca-trust/extracted/java/cacerts ] \
-      || { echo "le cacerts du JRE (${j}) n'est plus celui d'update-ca-trust" >&2; exit 1; }; \
+      || { echo "the JRE cacerts (${j}) is no longer the one from update-ca-trust" >&2; exit 1; }; \
     n=$(keytool -list -cacerts -storepass changeit 2>/dev/null | grep -c trustedCertEntry); \
-    [ "${n}" -gt 100 ] || { echo "cacerts du JRE illisible ou presque vide (${n} entrées)" >&2; exit 1; }; \
+    [ "${n}" -gt 100 ] || { echo "JRE cacerts unreadable or nearly empty (${n} entries)" >&2; exit 1; }; \
     ! keytool -list -v -cacerts -storepass changeit 2>/dev/null | grep -iqE 'emudhra|emsign|AAA Certificate Services' \
-      || { echo "racine eMudhra restante dans le cacerts du JRE" >&2; exit 1; }; \
+      || { echo "eMudhra root left in the JRE cacerts" >&2; exit 1; }; \
     ! grep -iqE '^# .*(emsign|emudhra|aaa certificate services)' /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
-      || { echo "racine eMudhra restante dans le bundle TLS" >&2; exit 1; }; \
-    echo "cacerts du JRE : ${n} entrées, aucune eMudhra"
+      || { echo "eMudhra root left in the TLS bundle" >&2; exit 1; }; \
+    echo "JRE cacerts: ${n} entries, no eMudhra"
 USER 1000

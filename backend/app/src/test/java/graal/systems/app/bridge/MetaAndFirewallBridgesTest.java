@@ -40,8 +40,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Les ponts meta et firewall : un test par pont, plus le locataire relu et l'identite du jeton
- * interne.
+ * The meta and firewall bridges: one test per bridge, plus the tenant reread and the identity of the internal
+ * token.
  */
 class MetaAndFirewallBridgesTest {
 
@@ -53,8 +53,8 @@ class MetaAndFirewallBridgesTest {
     }
 
     /**
-     * Le pont est APPELE depuis un fil non bloquant de Reactor, pas seulement souscrit : un
-     * {@code block()} a l'assemblage leverait aussi {@code IllegalStateException}.
+     * The bridge is CALLED from a non-blocking Reactor thread, not only subscribed: a
+     * {@code block()} at assembly would also throw {@code IllegalStateException}.
      */
     private static <T> T call(Supplier<Mono<T>> mono) {
         return Mono.defer(mono).subscribeOn(Schedulers.parallel()).block();
@@ -65,18 +65,18 @@ class MetaAndFirewallBridgesTest {
     }
 
     @Test
-    @DisplayName("system : MetaRepositoryAdapter, couches par identifiant OU nom, 404 nomme")
+    @DisplayName("system: MetaRepositoryAdapter, layers by identifier OR name, explicit 404")
     void systemMetaRepositoryBridge() {
         graal.systems.meta.port.TenantManagerInputPort tenants = mock(graal.systems.meta.port.TenantManagerInputPort.class);
         MetaManagerInputPort meta = mock(MetaManagerInputPort.class);
         Tenant metaTenant = tenant("energie-demo");
         when(tenants.findTenantById("energie-demo")).thenReturn(Mono.just(metaTenant).hide());
-        when(tenants.findTenantById("inconnu")).thenReturn(Mono.<Tenant>empty().hide());
+        when(tenants.findTenantById("unknown")).thenReturn(Mono.<Tenant>empty().hide());
         Layer layer = new Layer();
         layer.setName("default");
         when(meta.findLayers(metaTenant)).thenReturn(observed(layer).flux());
         when(meta.findLayerByIdOrName(metaTenant, "default")).thenReturn(observed(layer));
-        when(meta.findLayerByIdOrName(metaTenant, "absente")).thenReturn(observed(null));
+        when(meta.findLayerByIdOrName(metaTenant, "absent")).thenReturn(observed(null));
 
         @SuppressWarnings("unchecked")
         org.springframework.beans.factory.ObjectProvider<graal.systems.meta.port.CatalogSyncInputPort> sync =
@@ -85,28 +85,28 @@ class MetaAndFirewallBridgesTest {
 
         assertThat(callMany(() -> bridge.findLayers(tenant("energie-demo"))))
                 .containsExactly(layer);
-        // Le handler appelait findLayerByIdOrName (la couche « default » ne se cree plus a la lecture : 2026-10-19).
+        // The handler called findLayerByIdOrName (the "default" layer is no longer created on read: 2026-10-19).
         assertThat(call(() -> bridge.findLayerById(tenant("energie-demo"), "default"))).isSameAs(layer);
         verify(meta).findLayerByIdOrName(same(metaTenant), eq("default"));
-        assertNamedError(() -> call(() -> bridge.findLayerById(tenant("energie-demo"), "absente")), "LAYER_NOT_FOUND");
-        assertNamedError(() -> call(() -> bridge.findLayerById(tenant("inconnu"), "default")), "TENANT_NOT_FOUND");
+        assertNamedError(() -> call(() -> bridge.findLayerById(tenant("energie-demo"), "absent")), "LAYER_NOT_FOUND");
+        assertNamedError(() -> call(() -> bridge.findLayerById(tenant("unknown"), "default")), "TENANT_NOT_FOUND");
         assertInternal(3);
     }
 
     @Test
-    @DisplayName("lignage : la couche « lineage » est cherchée par NOM TECHNIQUE seulement — une couche d'utilisateur nommée « lineage » n'est pas adoptée")
+    @DisplayName("lineage: the 'lineage' layer is looked up by TECHNICAL NAME only — a user layer named 'lineage' is not adopted")
     void lineageLayerByTechnicalNameOnly() {
         graal.systems.meta.port.TenantManagerInputPort tenants = mock(graal.systems.meta.port.TenantManagerInputPort.class);
         MetaManagerInputPort meta = mock(MetaManagerInputPort.class);
         Tenant metaTenant = tenant("energie-demo");
         when(tenants.findTenantById("energie-demo")).thenReturn(Mono.just(metaTenant));
         Layer usurper = new Layer();
-        usurper.setId("layer-utilisateur");
+        usurper.setId("layer-user");
         usurper.setName("lineage");
         usurper.setTechnicalName("a-moi");
         when(meta.findLayers(metaTenant)).thenReturn(Flux.just(usurper));
         org.mockito.ArgumentCaptor<Layer> created = org.mockito.ArgumentCaptor.forClass(Layer.class);
-        when(meta.createLayer(same(metaTenant), created.capture())).thenReturn(Mono.error(new IllegalStateException("arrêt du test")));
+        when(meta.createLayer(same(metaTenant), created.capture())).thenReturn(Mono.error(new IllegalStateException("test stop")));
         @SuppressWarnings("unchecked")
         org.springframework.beans.factory.ObjectProvider<graal.systems.meta.port.CatalogSyncInputPort> sync =
                 mock(org.springframework.beans.factory.ObjectProvider.class);
@@ -115,19 +115,19 @@ class MetaAndFirewallBridgesTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> call(() -> bridge.syncTable(tenant("energie-demo"),
                         new graal.systems.system.adapter.MetaRepositoryAdapter.CatalogEntry("lineage", "s3://energie", "curated/ventes", "d", null,
                                 "s3://energie/curated/ventes", List.of(), java.util.Map.of()))))
-                .hasMessageContaining("arrêt du test");
+                .hasMessageContaining("test stop");
         assertThat(created.getValue().getTechnicalName()).isEqualTo("lineage");
         verify(meta, never()).findDatabaseByIdOrName(any(), same(usurper), any());
     }
 
     @Test
-    @DisplayName("system : FirewallRegistryAdapter, l'identifiant du locataire resolu comme X-Tenant")
+    @DisplayName("system: FirewallRegistryAdapter, the tenant identifier resolved as X-Tenant")
     void systemFirewallRegistryBridge() {
         graal.systems.firewall.port.TenantManagerInputPort tenants = mock(graal.systems.firewall.port.TenantManagerInputPort.class);
         FirewallRuleManagerInputPort rules = mock(FirewallRuleManagerInputPort.class);
         Tenant firewallTenant = tenant("energie-demo");
         when(tenants.findTenantById("energie-demo")).thenReturn(Mono.just(firewallTenant).hide());
-        when(tenants.findTenantById("inconnu")).thenReturn(Mono.<Tenant>empty().hide());
+        when(tenants.findTenantById("unknown")).thenReturn(Mono.<Tenant>empty().hide());
         FirewallRule rule = new FirewallRule();
         rule.setId("r1");
         when(rules.findFirewallRules(firewallTenant)).thenReturn(observed(rule).flux());
@@ -136,9 +136,9 @@ class MetaAndFirewallBridgesTest {
 
         assertThat(callMany(() -> bridge.findFirewallRules("energie-demo")))
                 .containsExactly(rule);
-        assertNamedError(() -> callMany(() -> bridge.findFirewallRules("inconnu")),
+        assertNamedError(() -> callMany(() -> bridge.findFirewallRules("unknown")),
                 "TENANT_NOT_FOUND");
-        verify(rules, never()).findFirewallRules(same(tenant("inconnu")));
+        verify(rules, never()).findFirewallRules(same(tenant("unknown")));
         verify(rules).findFirewallRules(any());
         assertInternal(1);
     }

@@ -78,12 +78,12 @@ public class Infrastructure implements Serializable, WithTargetAndMetadata {
     private boolean locked;
 
     /**
-     * Le cluster de la cible est-il de confiance (2026-10-24, ADR 0025) ? {@code false} dès qu'un
-     * NON-administrateur de la plateforme a écrit la cible (kubeconfig, namespace, contexte, mode) : le
-     * cluster est alors contrôlé par un membre du locataire, et aucun secret de la plateforme ni du
-     * locataire n'y part (clés RGW, identité du job, identifiants de registre, mots de passe). Posé par
-     * {@code InfrastructureManager} à chaque écriture, jamais lu d'un corps de requête (mixin en
-     * lecture seule) ; {@code true} par défaut, comme la colonne pour les lignes d'avant.
+     * Is the target's cluster trusted (2026-10-24, ADR 0025)? {@code false} as soon as a
+     * NON-administrator of the platform has written the target (kubeconfig, namespace, context, mode): the
+     * cluster is then controlled by a tenant member, and no secret of the platform or of the
+     * tenant goes there (RGW keys, job identity, registry credentials, passwords). Set by
+     * {@code InfrastructureManager} on every write, never read from a request body (read-only
+     * mixin); {@code true} by default, like the column for earlier rows.
      */
     private boolean trusted = true;
 }

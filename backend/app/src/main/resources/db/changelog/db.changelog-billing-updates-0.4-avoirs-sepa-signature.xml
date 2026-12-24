@@ -14,18 +14,18 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-billing-updates-0.4-avoirs-sepa-signature.xml">
 
-    <!-- Lot L01, vague 2 (2026-10-11, ADR 0038). ADDITIF.
+    <!-- Lot L01, wave 2 (2026-10-11, ADR 0038). ADDITIVE.
 
-         1. Avoirs : une facture émise ne se supprime plus, elle s'ANNULE par un avoir numéroté dans la
-            MÊME séquence (`s_billing.identifier`, `GS<n>`) : `invoice.kind` (`invoice` | `credit_note`),
-            `credited_invoice_id` sur l'avoir, `credit_note_id` sur la facture annulée. Les lignes
-            existantes sont des factures (défaut `invoice`).
-         2. Prélèvements SEPA : la première présentation d'un mandat est `FRST`, les suivantes `RCUR`
+         1. Credit notes: an issued invoice is no longer deleted, it is CANCELLED by a credit note numbered
+            in the SAME sequence (`s_billing.identifier`, `GS<n>`): `invoice.kind` (`invoice` |
+            `credit_note`), `credited_invoice_id` on the credit note, `credit_note_id` on the cancelled
+            invoice. Existing rows are invoices (default `invoice`).
+         2. SEPA direct debits: a mandate's first presentation is `FRST`, the following ones `RCUR`
             (`first_collection_at`, `last_collection_at`).
-         3. La clé de signature des factures PDF (PAdES) quand l'opérateur n'en fournit pas : générée
-            une fois, clé privée SCELLÉE par le coffre (ADR 0015, contexte du locataire plateforme),
-            certificat en clair. Une seule ligne `default` ; deux répliques qui la créent en même temps :
-            `on conflict do nothing`, puis relecture. -->
+         3. The signing key of PDF invoices (PAdES) when the operator does not provide one: generated
+            once, private key SEALED by the vault (ADR 0015, context of the platform tenant),
+            certificate in clear text. A single `default` row; two replicas creating it at the same time:
+            `on conflict do nothing`, then read back. -->
     <changeSet author="graal" id="billing-updates-0.4-invoice-kind">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -72,11 +72,11 @@
             <column name="id" type="VARCHAR(64)">
                 <constraints primaryKey="true" primaryKeyName="pk_signing_key" nullable="false"/>
             </column>
-            <!-- certificat X.509, PEM, en clair (il est publié dans chaque PDF signé) -->
+            <!-- X.509 certificate, PEM, in clear text (it is published in every signed PDF) -->
             <column name="certificate" type="TEXT">
                 <constraints nullable="false"/>
             </column>
-            <!-- clé privée PKCS#8, scellée (enc:v1:…), jamais en clair -->
+            <!-- PKCS#8 private key, sealed (enc:v1:…), never in clear text -->
             <column name="private_key" type="TEXT">
                 <constraints nullable="false"/>
             </column>

@@ -18,7 +18,7 @@ public abstract class ContactMixin {
     private String firstName;
     @JsonProperty("last_name")
     private String lastName;
-    /** Caché des patchs (audit du 2026-10-25) : la réponse le retire par copie (forApi), pas par une vue. */
+    /** Hidden from patches (audit of 2026-10-25): the response removes it by copy (forApi), not through a view. */
     @com.fasterxml.jackson.annotation.JsonView(graal.systems.core.Views.Internal.class)
     private String password;
 }

@@ -7,9 +7,9 @@ import type { Session } from './store.ts';
 export const DEFAULT_CLIENT_ID = 'graal-cli';
 const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 const FORM = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' };
-/** Un realm Keycloak : il finit dans une URL et, jamais, dans un chemin de fichier. */
+/** A Keycloak realm: it ends up in a URL and, never, in a file path. */
 const KEYCLOAK_REALM = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-/** RFC 8628 §6.1 : un code court, lisible ; rien d'autre ne s'affiche. */
+/** RFC 8628 §6.1: a short, readable code; nothing else is displayed. */
 const USER_CODE = /^[A-Za-z0-9-]{4,32}$/;
 
 export function checkKeycloakRealm(realm: string, what: string): string {
@@ -17,7 +17,7 @@ export function checkKeycloakRealm(realm: string, what: string): string {
   return realm;
 }
 
-/** `--url` : l'origine de la console (`https://app.graal.systems`) ou la base du contrat (`…/api/v1`). */
+/** `--url`: the console origin (`https://app.graal.systems`) or the contract base (`…/api/v1`). */
 export function normalizeTarget(raw: string, ctx: Pick<Context, 'env'>): { origin: string; apiUrl: string } {
   const url = checkUrl(raw, '--url', ctx);
   const path = url.pathname.replace(/\/+$/, '');
@@ -32,10 +32,10 @@ export function normalizeTarget(raw: string, ctx: Pick<Context, 'env'>): { origi
 }
 
 /**
- * Comme la console : son `env.js` (servi par l'origine, rempli par le chart) dit où est Keycloak
- * (`oidcBaseUrl`) et où est l'API (`apiUrl`). Rien de secret n'y est. Absent ou illisible : `{}` —
- * l'appelant exige alors `--oidc-url`. L'API doit être à la MÊME origine que `--url` (le jeton d'accès
- * y part) ; `oidcBaseUrl` passe par `checkUrl` dans `discover`.
+ * Like the console: its `env.js` (served by the origin, filled in by the chart) says where Keycloak is
+ * (`oidcBaseUrl`) and where the API is (`apiUrl`). Nothing secret is in it. Absent or unreadable: `{}` —
+ * the caller then requires `--oidc-url`. The API must be on the SAME origin as `--url` (the access token
+ * goes there); `oidcBaseUrl` goes through `checkUrl` in `discover`.
  */
 export async function readConsoleEnv(
   ctx: Context,
@@ -52,7 +52,7 @@ export async function readConsoleEnv(
   const field = (name: string) => {
     const match = new RegExp(`\\b${name}\\s*:\\s*(['"])([^'"\\n\\r]*)\\1`).exec(text);
     const value = match?.[2]?.trim();
-    // Une variable que l'envsubst n'a pas remplacée (`${GRAAL_…}`) n'est pas une valeur.
+    // A variable that envsubst did not replace (`${GRAAL_…}`) is not a value.
     return value && !value.includes('${') ? value : undefined;
   };
   const result: { oidcBaseUrl?: string; apiUrl?: string } = {};
@@ -78,7 +78,7 @@ export async function readConsoleEnv(
   return result;
 }
 
-/** Le lookup public `tenant → realm` de la console (`GET /tenants/{id}?attribute=realm`). */
+/** The console’s public `tenant → realm` lookup (`GET /tenants/{id}?attribute=realm`). */
 export async function lookupRealm(ctx: Context, apiUrl: string, tenant: string): Promise<string> {
   const response = await http(ctx, `${apiUrl}/tenants/${encodeURIComponent(tenant)}?attribute=realm`, {
     headers: { Accept: 'application/*+json' },
@@ -104,7 +104,7 @@ export type Provider = {
   revocationEndpoint?: string;
 };
 
-/** Découverte OIDC du realm ; l'émetteur doit être EXACTEMENT `<base>/realms/<realm>`, et ses points dessous. */
+/** OIDC discovery of the realm; the issuer must be EXACTLY `<base>/realms/<realm>`, and its endpoints below it. */
 export async function discover(ctx: Context, oidcBaseUrl: string, realm: string): Promise<Provider> {
   const base = checkUrl(oidcBaseUrl, '--oidc-url', ctx).toString().replace(/\/+$/, '');
   const expected = `${base}/realms/${encodeURIComponent(checkKeycloakRealm(realm, '--realm'))}`;
@@ -131,7 +131,7 @@ export async function discover(ctx: Context, oidcBaseUrl: string, realm: string)
   const endpoint = (key: string) => {
     const value = str(response.json, key);
     if (!value) return undefined;
-    // Comparé APRÈS normalisation : `…/realms/x/../../y` ou `%2e%2e` ne sortent pas de l'émetteur.
+    // Compared AFTER normalization: `…/realms/x/../../y` or `%2e%2e` do not escape the issuer.
     let href: string;
     try {
       href = new URL(value).href;
@@ -169,13 +169,13 @@ function tokensFrom(json: unknown, now: number): Tokens {
   if (refresh) {
     tokens.refreshToken = refresh;
     const lifetime = num(json, 'refresh_expires_in');
-    // Keycloak écrit 0 pour un jeton hors ligne : pas d'échéance connue.
+    // Keycloak writes 0 for an offline token: no known expiry.
     if (lifetime) tokens.refreshExpiresAt = now + lifetime * 1000;
   }
   return tokens;
 }
 
-/** Les revendications d'un JWT, SANS vérification : affichage et contrôle de cohérence seulement. */
+/** The claims of a JWT, WITHOUT verification: display and consistency check only. */
 export function claims(jwt: string): Record<string, unknown> {
   const part = jwt.split('.')[1];
   if (!part) return {};
@@ -188,9 +188,9 @@ export function claims(jwt: string): Record<string, unknown> {
 }
 
 /**
- * Device flow (RFC 8628) sur le client public `graal-cli` : code d'appareil, l'utilisateur se connecte
- * et CONSENT dans son navigateur, la CLI échange le code. Scope `openid` seul : pas de `offline_access`,
- * le jeton de rafraîchissement meurt avec la session Keycloak (30 min d'inactivité, 8 h au plus).
+ * Device flow (RFC 8628) on the public client `graal-cli`: device code, the user signs in
+ * and CONSENTS in their browser, the CLI exchanges the code. `openid` scope only: no `offline_access`,
+ * the refresh token dies with the Keycloak session (30 min of inactivity, 8 h at most).
  */
 export async function deviceLogin(
   ctx: Context,
@@ -222,7 +222,7 @@ export async function deviceLogin(
   if (!USER_CODE.test(userCode))
     throw new CliError(EXIT.error, 'device authorization: unexpected user code.');
   const origin = new URL(provider.issuer).origin;
-  // Affichées et ouvertes sous leur forme NORMALISÉE (`href`) : jamais la chaîne brute du serveur.
+  // Displayed and opened in their NORMALIZED form (`href`): never the raw server string.
   const normalised = (url: string | undefined) => {
     if (!url) return undefined;
     try {
@@ -277,7 +277,7 @@ export async function deviceLogin(
   throw new CliError(EXIT.login, 'the code expired before it was approved.', 'Run `graal login` again.');
 }
 
-/** Un jeton d'accès valable au moins 30 s, renouvelé par le jeton de rafraîchissement si besoin. */
+/** An access token valid for at least 30 s, renewed with the refresh token if needed. */
 export async function freshSession(
   ctx: Context,
   session: Session,
@@ -309,13 +309,13 @@ export async function freshSession(
     accessToken: tokens.accessToken,
     accessExpiresAt: tokens.accessExpiresAt,
   };
-  // Keycloak fait tourner le jeton de rafraîchissement : le nouveau remplace l'ancien.
+  // Keycloak rotates the refresh token: the new one replaces the old one.
   if (tokens.refreshToken) next.refreshToken = tokens.refreshToken;
   if (tokens.refreshExpiresAt) next.refreshExpiresAt = tokens.refreshExpiresAt;
   return { session: next, changed: true };
 }
 
-/** Révoque le jeton de rafraîchissement (RFC 7009) ; rend faux si le fournisseur n'a pas pu le faire. */
+/** Revokes the refresh token (RFC 7009); returns false if the provider could not do it. */
 export async function revoke(ctx: Context, session: Session): Promise<boolean> {
   if (!session.refreshToken || !session.revocationEndpoint) return false;
   try {

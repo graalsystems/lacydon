@@ -13,8 +13,8 @@ import { ICON_SETS, TECH_LOGOS } from './tech-icons.data';
 import { WORKLOAD_TECHS, WorkloadIcon, workloadTech } from './tech-icon';
 
 /**
- * Types connus du legacy que la console ne crée pas (encore) : un objet existant garde son logo.
- * Les fournisseurs d'infrastructure n'ont pas d'énumération côté console (`Infrastructure.type` libre).
+ * Types known to the legacy that the console does not (yet) create: an existing object keeps its logo.
+ * Infrastructure providers have no enumeration on the console side (`Infrastructure.type` free).
  */
 const LEGACY_ONLY: Record<keyof typeof WORKLOAD_TECHS, readonly string[]> = {
   job: [],
@@ -37,8 +37,8 @@ const LEGACY_ONLY: Record<keyof typeof WORKLOAD_TECHS, readonly string[]> = {
   bucket: [],
 };
 
-describe('icônes des charges par technologie', () => {
-  it('chaque clé est un type réel de son aire ou un type du legacy déclaré, et chaque logo est embarqué', () => {
+describe('workload icons by technology', () => {
+  it('each key is a real type of its area or a declared legacy type, and each logo is embedded', () => {
     const known: Record<keyof typeof WORKLOAD_TECHS, readonly string[]> = {
       job: JOB_TYPES,
       warehouse: WAREHOUSE_ENGINES,
@@ -59,7 +59,7 @@ describe('icônes des charges par technologie', () => {
     }
   });
 
-  it('reprend le choix de la console legacy (runtime-icon, endpoint-icon, infra-icon, bucket-icon)', () => {
+  it('follows the choice of the legacy console (runtime-icon, endpoint-icon, infra-icon, bucket-icon)', () => {
     expect(workloadTech('job', 'spark')).toBe('cib:apache-spark');
     expect(workloadTech('job', 'python')).toBe('bx:bxl-python');
     expect(workloadTech('job', 'bash')).toBe('codicon:terminal-bash');
@@ -76,13 +76,13 @@ describe('icônes des charges par technologie', () => {
     expect(workloadTech('endpoint', 'tfserving')).toBe('cib:tensorflow');
     expect(workloadTech('infrastructure', 'scaleway')).toBe('simple-icons:scaleway');
     expect(workloadTech('bucket', 's3')).toBe('mdi:aws');
-    // Écart volontaire : le legacy montrait AWS pour un bucket GÉRÉ, qui n'est pas sur AWS.
+    // Deliberate deviation: the legacy showed AWS for a MANAGED bucket, which is not on AWS.
     expect(workloadTech('bucket', 'managed')).toBeUndefined();
     expect(workloadTech('job', 'sql')).toBeUndefined();
     expect(workloadTech('job', undefined)).toBeUndefined();
   });
 
-  it('chaque jeu embarqué a sa licence et son auteur (THIRD_PARTY_NOTICES.txt)', () => {
+  it('each embedded set has its license and author (THIRD_PARTY_NOTICES.txt)', () => {
     const used = new Set(Object.values(TECH_LOGOS).map((logo) => logo.set));
     for (const set of used) {
       expect(ICON_SETS[set].license, set).toMatch(
@@ -92,7 +92,7 @@ describe('icônes des charges par technologie', () => {
     }
   });
 
-  it('monochrome en currentColor ; logo à palette avec pastille en sombre ; repli fourni', () => {
+  it('monochrome in currentColor; palette logo with a pill in dark mode; fallback provided', () => {
     const { container, rerender } = render(
       <WorkloadIcon kind="job" type="spark" className="text-muted-foreground" />,
     );
@@ -107,7 +107,7 @@ describe('icônes des charges par technologie', () => {
     const mysql = container.querySelector('svg[data-slot="tech-logo"]');
     expect(mysql?.getAttribute('data-palette')).toBe('true');
     expect(mysql?.getAttribute('class')).toContain('dark:bg-foreground');
-    // Non carré (512 × 349) : hauteur fixée par la classe, largeur proportionnelle.
+    // Not square (512 × 349): height set by the class, width proportional.
     expect(mysql?.getAttribute('style')).toContain('width: auto');
 
     rerender(<WorkloadIcon kind="job" type="sql" fallback={WavesIcon} />);
@@ -116,7 +116,7 @@ describe('icônes des charges par technologie', () => {
       'lucide-waves',
     );
 
-    // Famille entrepôt : l'icône « Data Warehouses » du legacy (maki:warehouse).
+    // Warehouse family: the legacy "Data Warehouses" icon (maki:warehouse).
     rerender(<WorkloadIcon kind="warehouse" type="sqlserver" />);
     expect(container.querySelector('[data-slot="tech-logo"]')?.getAttribute('data-tech')).toBe(
       'maki:warehouse',
@@ -128,7 +128,7 @@ describe('icônes des charges par technologie', () => {
     expect(starburst?.getAttribute('class')).toContain('bg-foreground');
   });
 
-  it('rend uniques, par instance, les identifiants internes d’un logo (dégradés)', () => {
+  it('makes a logo’s internal ids (gradients) unique per instance', () => {
     const { container } = render(
       <>
         <WorkloadIcon kind="stream" type="sqs" />

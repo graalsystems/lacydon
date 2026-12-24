@@ -8,7 +8,7 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- ADR 0083, lot L0 : labels, selecteurs, tolerances et variables de l'utilisateur par labels.ftl. -->
+<#-- ADR 0083, lot L0: the user's labels, selectors, tolerations and variables through labels.ftl. -->
 <#import "labels.ftl" as labels>
 ---
 apiVersion: apps/v1

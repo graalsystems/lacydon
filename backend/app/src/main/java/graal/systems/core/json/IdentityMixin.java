@@ -27,21 +27,21 @@ public abstract class IdentityMixin {
     private String remoteIdentityId;
 
     /**
-     * Le secret du client Keycloak de l'identite — c'est-a-dire le mot de passe d'un agent MCP.
+     * The secret of the identity's Keycloak client — that is, the password of an MCP agent.
      *
-     * <p>Chantier 11 (ADR 0015) : il sortait pour TOUT lecteur de {@code GET /identities/{id}},
-     * y compris un utilisateur ordinaire du locataire. Vue {@code Internal} seulement : la
-     * creation le revele une fois ({@code IdentityHandler#createIdentity} pose l'indice
-     * {@code Internal} quel que soit l'appelant), les administrateurs et les appels internes du
-     * scheduler le relisent, personne d'autre.</p>
+     * <p>Workstream 11 (ADR 0015): it came out for ANY reader of {@code GET /identities/{id}},
+     * including an ordinary user of the tenant. {@code Internal} view only: creation
+     * reveals it once ({@code IdentityHandler#createIdentity} sets the {@code Internal}
+     * hint whatever the caller), administrators and the scheduler's internal
+     * calls read it back, nobody else.</p>
      *
-     * <p><strong>Cette annotation doit vivre ICI et nulle part ailleurs.</strong> Les neuf modules
-     * appellent chacun {@code SharedJacksonConfigurer.configure(builder)} avant d'ajouter leurs
-     * propres mixins : un second {@code addMixIn(Identity.class, …)} dans un module est ecrase
-     * des qu'un autre module rappelle ce configurateur — l'ordre des
-     * {@code JsonMapperBuilderCustomizer} n'est pas garanti. Mesure du 2026-09-26 : la meme
-     * annotation posee dans {@code iam/api} etait vraie en test unitaire et FAUSSE dans
-     * l'application (le secret sortait en vue Public).</p>
+     * <p><strong>This annotation must live HERE and nowhere else.</strong> The nine modules
+     * each call {@code SharedJacksonConfigurer.configure(builder)} before adding their
+     * own mixins: a second {@code addMixIn(Identity.class, …)} in a module is overwritten
+     * as soon as another module calls this configurator again — the order of the
+     * {@code JsonMapperBuilderCustomizer}s is not guaranteed. Measured on 2026-09-26: the same
+     * annotation placed in {@code iam/api} was true in a unit test and FALSE in
+     * the application (the secret came out in the Public view).</p>
      */
     @JsonView(Views.Internal.class)
     private String secret;

@@ -1,6 +1,6 @@
-# Pod conforme au profil restricted : doit être admis dans graal-run et se terminer (Succeeded).
-# Même securityContext que la macro attendue dans les templates du scheduler (plan §2).
-# ${CHECK_IMAGE} est substitué par dev/k3d/up.sh (image poussée dans le registre local).
+# Pod compliant with the restricted profile: must be admitted into graal-run and finish (Succeeded).
+# Same securityContext as the macro expected in the scheduler templates (plan §2).
+# ${CHECK_IMAGE} is substituted by dev/k3d/up.sh (image pushed into the local registry).
 apiVersion: v1
 kind: Pod
 metadata:

@@ -15,33 +15,33 @@ import {
 } from './job-types';
 
 /**
- * L'éditeur des options d'un job EXISTANT (onglets Résumé et Définition, 2026-11-04) : mêmes champs
- * que l'assistant, et un PATCH qui ne touche QUE ce que l'utilisateur a changé.
+ * The editor of the options of an EXISTING job (Summary and Definition tabs, 2026-11-04): same fields
+ * as the wizard, and a PATCH that ONLY touches what the user changed.
  */
 const identity = ((key: string) => key) as never;
 
 const DOCKER = {
   type: 'docker',
-  image: 'harbor.exemple.fr/energie/politiques:2.3.1',
-  command: 'python -m politiques.controle',
+  image: 'harbor.example.com/energie/policies:2.3.1',
+  command: 'python -m policies.control',
   instance_type: 'standard-4',
   env: { LOG_LEVEL: 'info' },
-  init_steps: [{ name: 'migrations', image: 'harbor.exemple.fr/energie/migrations:1.0.0', command: 'true' }],
-  credentials: 'enc:v1:registre',
+  init_steps: [{ name: 'migrations', image: 'harbor.example.com/energie/migrations:1.0.0', command: 'true' }],
+  credentials: 'enc:v1:registry',
 };
 const DBT = {
   type: 'dbt',
   command: 'dbt build --select marts',
   adapter: 'trino',
   target: 'prod',
-  docker_image: 'harbor.exemple.fr/energie/dbt-energie:1.8.4',
+  docker_image: 'harbor.example.com/energie/dbt-energie:1.8.4',
   project_dir: '/opt/dbt/energie',
   instance_type: 'standard-4',
 };
 
-describe('éditeur des options d’un job existant', () => {
-  it.each(JOB_TYPES)('%s : rouvert et renvoyé sans modification, les options sont identiques', (type) => {
-    const options = toJobPayload('prj', { ...jobDefaults(type), name: 'essai' })['options'] as Record<
+describe('editor of the options of an existing job', () => {
+  it.each(JOB_TYPES)('%s: reopened and sent back without changes, the options are identical', (type) => {
+    const options = toJobPayload('prj', { ...jobDefaults(type), name: 'trial' })['options'] as Record<
       string,
       unknown
     >;
@@ -51,7 +51,7 @@ describe('éditeur des options d’un job existant', () => {
     expect(editor.schema.safeParse(editor.values).success).toBe(true);
   });
 
-  it('docker : image, commande et type d’instance lus ; init_steps et credentials gardés, lus seulement', () => {
+  it('docker: image, command and instance type read; init_steps and credentials kept, read only', () => {
     const editor = JOB_TYPE_REGISTRY.docker.editor(DOCKER);
     expect(editor.values).toMatchObject({
       image: DOCKER.image,
@@ -60,28 +60,31 @@ describe('éditeur des options d’un job existant', () => {
       env: { LOG_LEVEL: 'info' },
     });
     expect(editor.unedited.sort()).toEqual(['credentials', 'init_steps']);
-    // L'image d'un job docker EST `options.image` : pas de champ `docker_image` en plus.
+    // The image of a docker job IS `options.image`: no extra `docker_image` field.
     expect(editor.fields(identity, EMPTY_CATALOGS).map((field) => field.name)).not.toContain('dockerImage');
   });
 
-  it('docker : changer l’image n’émet que le remplacement de l’image', () => {
+  it('docker: changing the image only sends the image replacement', () => {
     const editor = JOB_TYPE_REGISTRY.docker.editor(DOCKER);
-    const after = editor.toOptions({ ...editor.values, image: 'harbor.exemple.fr/energie/politiques:2.4.0' });
+    const after = editor.toOptions({
+      ...editor.values,
+      image: 'harbor.example.com/energie/policies:2.4.0',
+    });
     expect(toJsonPatch({ options: DOCKER }, { options: after })).toEqual([
-      { op: 'replace', path: '/options/image', value: 'harbor.exemple.fr/energie/politiques:2.4.0' },
+      { op: 'replace', path: '/options/image', value: 'harbor.example.com/energie/policies:2.4.0' },
     ]);
   });
 
-  it('docker : une image invalide n’est refusée que si on la saisit', () => {
+  it('docker: an invalid image is refused only if typed', () => {
     const editor = JOB_TYPE_REGISTRY.docker.editor({ ...DOCKER, port: 'http' });
-    // `port: http` vient du serveur : intact, il passe ; l'image saisie avec une espace, non.
+    // `port: http` comes from the server: untouched, it passes; the image typed with a space does not.
     expect(editor.schema.safeParse(editor.values).success).toBe(true);
-    const result = editor.schema.safeParse({ ...editor.values, image: 'mauvaise image' });
+    const result = editor.schema.safeParse({ ...editor.values, image: 'bad image' });
     expect(result.success).toBe(false);
     expect(result.error?.issues.map((issue) => issue.path[0])).toEqual(['image']);
   });
 
-  it('dbt : commande, cible, profil, image et dossier du projet sont des champs', () => {
+  it('dbt: command, target, profile, image and project folder are fields', () => {
     const editor = JOB_TYPE_REGISTRY.dbt.editor(DBT);
     const names = editor.fields(identity, EMPTY_CATALOGS).map((field) => field.name);
     expect(names).toEqual(
@@ -89,34 +92,34 @@ describe('éditeur des options d’un job existant', () => {
     );
     expect(names.filter((name) => name === 'dockerImage')).toHaveLength(1);
     expect(editor.unedited).toEqual([]);
-    const after = editor.toOptions({ ...editor.values, target: 'recette', projectDir: '/opt/dbt/v2' });
+    const after = editor.toOptions({ ...editor.values, target: 'revenue', projectDir: '/opt/dbt/v2' });
     expect(toJsonPatch(DBT, after)).toEqual([
-      { op: 'replace', path: '/target', value: 'recette' },
+      { op: 'replace', path: '/target', value: 'revenue' },
       { op: 'replace', path: '/project_dir', value: '/opt/dbt/v2' },
     ]);
   });
 
-  it('tout type autre que docker peut surcharger son image (`docker_image`)', () => {
+  it('any type other than docker can override its image (`docker_image`)', () => {
     const editor = JOB_TYPE_REGISTRY.python.editor({ type: 'python', module: 'main' });
-    const after = editor.toOptions({ ...editor.values, dockerImage: 'harbor.exemple.fr/p/python:3.13' });
+    const after = editor.toOptions({ ...editor.values, dockerImage: 'harbor.example.com/p/python:3.13' });
     expect(after).toEqual({
       type: 'python',
       module: 'main',
-      docker_image: 'harbor.exemple.fr/p/python:3.13',
+      docker_image: 'harbor.example.com/p/python:3.13',
     });
   });
 
-  it('une valeur absente du catalogue reste proposée par le sélecteur', () => {
+  it('a value absent from the catalog remains offered by the selector', () => {
     const editor = JOB_TYPE_REGISTRY.dbt.editor({ ...DBT, adapter: 'postgres', instance_type: 'retire-8' });
     const fields = editor.fields(identity, EMPTY_CATALOGS);
     const values = (name: string) =>
       fields.find((field) => field.name === name)?.options?.map((option) => option.value);
-    // `postgres` est dans le catalogue des adaptateurs (trino, postgres, duckdb) : pas de doublon.
+    // `postgres` is in the adapter catalog (trino, postgres, duckdb): no duplicate.
     expect(values('adapter')).toEqual(['trino', 'postgres', 'duckdb']);
     expect(values('instanceType')).toContain('retire-8');
   });
 
-  it('variables d’environnement : vidées, elles quittent les options', () => {
+  it('environment variables: emptied, they leave the options', () => {
     const editor = JOB_TYPE_REGISTRY.docker.editor(DOCKER);
     expect(editor.toOptions({ ...editor.values, env: {} })).not.toHaveProperty('env');
     expect(editor.toOptions({ ...editor.values, env: { LOG_LEVEL: 'debug' } })['env']).toEqual({
@@ -124,13 +127,13 @@ describe('éditeur des options d’un job existant', () => {
     });
   });
 
-  it('sas : le mot de passe scellé du dépôt n’est jamais relu, ni effacé par un champ laissé vide', () => {
+  it('sas: the sealed repository password is never read back, nor erased by a field left empty', () => {
     const sas = {
       type: 'sas',
-      program: 'programmes/rapport.sas',
+      program: 'programs/report.sas',
       repository: {
         type: 'git',
-        url: 'https://git.exemple.fr/sas.git',
+        url: 'https://git.example.com/sas.git',
         revision: 'main',
         password: 'enc:v1:x',
       },
@@ -141,22 +144,22 @@ describe('éditeur des options d’un job existant', () => {
     expect(editor.values['sasArchive']).toBe(NO_CHOICE);
     const after = editor.toOptions({ ...editor.values, repositoryRevision: 'v2' });
     expect(toJsonPatch(sas, after)).toEqual([{ op: 'replace', path: '/repository/revision', value: 'v2' }]);
-    // Ressaisi, il part (graal-api le scelle) ; l'aide du champ dit qu'une valeur est gardée.
+    // Typed again, it is sent (graal-api seals it); the field help says that a value is kept.
     expect(
       (
-        editor.toOptions({ ...editor.values, repositoryPassword: 'neuf' })['repository'] as Record<
+        editor.toOptions({ ...editor.values, repositoryPassword: 'new' })['repository'] as Record<
           string,
           unknown
         >
       )['password'],
-    ).toBe('neuf');
+    ).toBe('new');
     const password = editor
       .fields(identity, EMPTY_CATALOGS)
       .find((field) => field.name === 'repositoryPassword');
     expect(password?.description).toBe('jobs.fields.secretKept');
   });
 
-  it('low-code : le DAG n’est pas un champ, il est gardé tel quel', () => {
+  it('low-code: the DAG is not a field, it is kept as is', () => {
     const options = { type: 'lowcode', mode: 'pandas', definition: { tasks: [{ id: 'a' }] } };
     const editor = JOB_TYPE_REGISTRY.lowcode.editor(options);
     expect(editor.fields(identity, EMPTY_CATALOGS).map((field) => field.name)).not.toContain('definition');
@@ -164,7 +167,7 @@ describe('éditeur des options d’un job existant', () => {
     expect(editor.toOptions({ ...editor.values, mode: 'polars' })).toEqual({ ...options, mode: 'polars' });
   });
 
-  it('un secret relu est masqué, à toute profondeur ; le NOM d’un secret (`password_env`) ne l’est pas', () => {
+  it('a secret read back is masked, at any depth; the NAME of a secret (`password_env`) is not', () => {
     expect(
       maskSecrets({
         credentials: 'enc:v1:a',
@@ -178,7 +181,7 @@ describe('éditeur des options d’un job existant', () => {
     });
   });
 
-  it('les nouveaux libellés existent en fr et en en', () => {
+  it('the new labels exist in fr and en', () => {
     for (const locale of [fr, en]) {
       const fields = locale.jobs.fields as Record<string, string>;
       for (const key of ['dockerImage', 'dockerImageHelp', 'projectDir', 'projectDirHelp', 'secretKept'])
@@ -188,7 +191,7 @@ describe('éditeur des options d’un job existant', () => {
   });
 });
 
-describe('connexions réseau d’un job (`options.connections`, retour du 2026-11-06)', () => {
+describe('network connections of a job (`options.connections`, feedback of 2026-11-06)', () => {
   const PROJECT = {
     ...EMPTY_CATALOGS,
     projectConnections: [
@@ -197,7 +200,7 @@ describe('connexions réseau d’un job (`options.connections`, retour du 2026-1
     ],
   };
 
-  it('un champ de liste à choisir parmi les connexions du projet, pour tout type, plus une clé lue en JSON', () => {
+  it('a list field to choose among the project’s connections, for every type, plus a key read as JSON', () => {
     const editor = JOB_TYPE_REGISTRY.python.editor({
       type: 'python',
       module: 'main',
@@ -212,7 +215,7 @@ describe('connexions réseau d’un job (`options.connections`, retour du 2026-1
     expect(editor.connectionFields).toContain('networkConnections');
   });
 
-  it('dlt : son propre champ porte `connections` (pas de doublon), choisi parmi les connexions du projet', () => {
+  it('dlt: its own field carries `connections` (no duplicate), chosen among the project’s connections', () => {
     const editor = JOB_TYPE_REGISTRY.dlt.editor({ type: 'dlt', module: 'm', connections: ['cnx_api_odre'] });
     const names = editor.fields(identity, PROJECT).map((item) => item.name);
     expect(names).toContain('dltConnections');
@@ -222,7 +225,7 @@ describe('connexions réseau d’un job (`options.connections`, retour du 2026-1
     expect(field?.options).toEqual(PROJECT.projectConnections);
   });
 
-  it('intactes, aucune opération ; une connexion ajoutée, une seule opération sur `connections`', () => {
+  it('untouched, no operation; a connection added, a single operation on `connections`', () => {
     const job = { options: { type: 'python', module: 'main', connections: ['cnx_api_odre'] } };
     const editor = JOB_TYPE_REGISTRY.python.editor(job.options);
     expect(toJsonPatch(job, { options: editor.toOptions(editor.values) })).toEqual([]);
@@ -232,7 +235,7 @@ describe('connexions réseau d’un job (`options.connections`, retour du 2026-1
     expect(patch.map((operation) => operation.path)).toEqual(['/options/connections']);
   });
 
-  it('le libellé « Connexions réseau » existe en fr et en en', () => {
+  it('the “Connexions réseau” label exists in fr and en', () => {
     for (const locale of [fr, en]) {
       const fields = locale.jobs.fields as Record<string, string>;
       expect(fields['networkConnections']).toBeTruthy();
@@ -242,7 +245,7 @@ describe('connexions réseau d’un job (`options.connections`, retour du 2026-1
   });
 });
 
-describe('connexions liées d’un job (ADR 0109) : un champ commun à tous les types', () => {
+describe('bound connections of a job (ADR 0109): a field common to all types', () => {
   const BOUND = {
     type: 'python',
     module: 'main',
@@ -253,7 +256,7 @@ describe('connexions liées d’un job (ADR 0109) : un champ commun à tous les 
     ],
   };
 
-  it('intactes, aucune opération de PATCH ; modifiées, une seule opération sur la liaison', () => {
+  it('untouched, no PATCH operation; modified, a single operation on the binding', () => {
     const editor = JOB_TYPE_REGISTRY.python.editor(BOUND);
     expect(editor.unedited).not.toContain('connection_bindings');
     expect(toJsonPatch(BOUND, editor.toOptions(editor.values))).toEqual([]);
@@ -263,7 +266,7 @@ describe('connexions liées d’un job (ADR 0109) : un champ commun à tous les 
       [BINDINGS_KEY]: [rows[0], { ...rows[1], prefix: 'DESTINATION__S3' }],
     };
     expect(editor.bindingsChanged(values)).toBe(true);
-    // `toJsonPatch` remplace une liste entière : une opération, sur les liaisons seules.
+    // `toJsonPatch` replaces a whole list: one operation, on the bindings only.
     expect(toJsonPatch(BOUND, editor.toOptions(values))).toEqual([
       {
         op: 'replace',
@@ -273,7 +276,7 @@ describe('connexions liées d’un job (ADR 0109) : un champ commun à tous les 
     ]);
   });
 
-  it('ajoutées à un job qui n’en avait pas : `add`, et une ligne vide n’est jamais émise', () => {
+  it('added to a job that had none: `add`, and an empty line is never emitted', () => {
     const options = { type: 'bash', lines: ['echo ok'] };
     const editor = JOB_TYPE_REGISTRY.bash.editor(options);
     expect(editor.values[BINDINGS_KEY]).toEqual([]);
@@ -291,43 +294,43 @@ describe('connexions liées d’un job (ADR 0109) : un champ commun à tous les 
         value: [{ connection_id: 'cnx_api_odre', role: 'source', prefix: 'ODRE' }],
       },
     ]);
-    // Toutes retirées : `remove`, pas une liste vide.
+    // All removed: `remove`, not an empty list.
     const bound = JOB_TYPE_REGISTRY.python.editor(BOUND);
     expect(toJsonPatch(BOUND, bound.toOptions({ ...bound.values, [BINDINGS_KEY]: [] }))).toEqual([
       { op: 'remove', path: '/connection_bindings' },
     ]);
   });
 
-  it('l’assistant les émet dans `options`, et « Dupliquer » les reprend', () => {
+  it('the wizard emits them in `options`, and “Dupliquer” carries them over', () => {
     const payload = toJobPayload('prj', {
       ...jobDefaults('spark'),
-      name: 'essai',
+      name: 'trial',
       [BINDINGS_KEY]: [{ connection_id: 'cnx_pg_conso', role: 'source', prefix: 'PG' }],
     });
     expect((payload['options'] as Record<string, unknown>)['connection_bindings']).toEqual([
       { connection_id: 'cnx_pg_conso', role: 'source', prefix: 'PG' },
     ]);
-    expect(toJobPayload('prj', { ...jobDefaults('spark'), name: 'essai' })['options']).not.toHaveProperty(
+    expect(toJobPayload('prj', { ...jobDefaults('spark'), name: 'trial' })['options']).not.toHaveProperty(
       'connection_bindings',
     );
   });
 });
 
-describe('éditeur d’un job beam : Java ou Python (§3.22)', () => {
+describe('editor of a beam job: Java or Python (§3.22)', () => {
   const JAVA = {
     type: 'beam',
     main_library: { type: 'file', key: 'libs/pipeline.jar' },
-    main_class_name: 'fr.exemple.Comptage',
+    main_class_name: 'com.example.Count',
     properties: { 'beam.debug': 'true' },
     runner: 'direct',
     instance_type: 'standard-4',
-    // Écrit par une console d'avant : masqué sous le DirectRunner, mais gardé tel quel.
+    // Written by an earlier console: hidden under the DirectRunner, but kept as is.
     job_manager_instance_type: 'standard-4',
   };
   const PYTHON = {
     type: 'beam',
     language: 'python',
-    module: 'pipelines.comptage',
+    module: 'pipelines.count',
     runner: 'flink',
     instance_type: 'standard-4',
     job_manager_instance_type: 'standard-4',
@@ -343,7 +346,7 @@ describe('éditeur d’un job beam : Java ou Python (§3.22)', () => {
       .map((field) => field.name);
   };
 
-  it('un job Java d’avant (sans `language`) se relit en Java, et repart sans aucune opération', () => {
+  it('an older Java job (without `language`) reads back as Java, and goes back with no operation', () => {
     const editor = JOB_TYPE_REGISTRY.beam.editor(JAVA);
     expect(editor.values).toMatchObject({ beamLanguage: 'java', mainLibrary: 'libs/pipeline.jar' });
     const shown = shownFields(JAVA);
@@ -354,12 +357,12 @@ describe('éditeur d’un job beam : Java ou Python (§3.22)', () => {
     expect(editor.unedited).toEqual([]);
   });
 
-  it('un job Python se relit avec son langage et son point d’entrée (Résumé)', () => {
+  it('a Python job reads back with its language and entry point (Summary)', () => {
     const editor = JOB_TYPE_REGISTRY.beam.editor(PYTHON);
     expect(editor.values).toMatchObject({
       beamLanguage: 'python',
       beamEntryPoint: 'module',
-      beamModule: 'pipelines.comptage',
+      beamModule: 'pipelines.count',
     });
     const shown = shownFields(PYTHON);
     expect(shown).toEqual(
@@ -370,13 +373,13 @@ describe('éditeur d’un job beam : Java ou Python (§3.22)', () => {
     expect(toJsonPatch({ options: PYTHON }, { options: editor.toOptions(editor.values) })).toEqual([]);
   });
 
-  it('passer de Java à Python retire le jar, la classe et les -D, et ajoute `language` et `file`', () => {
+  it('going from Java to Python removes the jar, class and -D, and adds `language` and `file`', () => {
     const editor = JOB_TYPE_REGISTRY.beam.editor(JAVA);
     const values = {
       ...editor.values,
       beamLanguage: 'python',
       beamEntryPoint: 'file',
-      beamFile: 'comptage.py',
+      beamFile: 'count.py',
     };
     expect(editor.schema.safeParse(values).success).toBe(true);
     const patch = toJsonPatch({ options: JAVA }, { options: editor.toOptions(values) });
@@ -386,15 +389,15 @@ describe('éditeur d’un job beam : Java ou Python (§3.22)', () => {
         { op: 'remove', path: '/options/main_class_name' },
         { op: 'remove', path: '/options/properties' },
         { op: 'add', path: '/options/language', value: 'python' },
-        { op: 'add', path: '/options/file', value: 'comptage.py' },
+        { op: 'add', path: '/options/file', value: 'count.py' },
       ]),
     );
-    // Le JobManager écrit par une console d'avant, masqué avant comme après, ne bouge pas.
+    // The JobManager written by an earlier console, hidden before as after, does not move.
     expect(patch.map((op) => op.path)).not.toContain('/options/job_manager_instance_type');
     expect(patch).toHaveLength(5);
   });
 
-  it('passer de Python à Java retire `language` et `module` et émet le jar choisi', () => {
+  it('going from Python to Java removes `language` and `module` and emits the chosen jar', () => {
     const editor = JOB_TYPE_REGISTRY.beam.editor(PYTHON);
     const after = editor.toOptions({
       ...editor.values,

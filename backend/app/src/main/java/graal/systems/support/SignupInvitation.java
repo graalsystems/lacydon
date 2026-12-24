@@ -11,6 +11,6 @@ package graal.systems.support;
 
 import java.time.Instant;
 
-/** Une invitation émise : le jeton (à transmettre à l'invité, jamais journalisé), son adresse et son échéance. */
+/** An issued invitation: the token (to pass on to the invitee, never logged), its address and its expiry. */
 public record SignupInvitation(String token, String email, Instant expiresAt) {
 }

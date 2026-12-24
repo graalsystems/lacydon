@@ -11,19 +11,19 @@ import graal.systems.core.Tenant;
 import reactor.core.publisher.Mono;
 
 /**
- * Port sortant : l'accès au catalogue Iceberg REST (ADR 0087, Polaris) dont a besoin l'adaptateur SQL —
- * savoir s'il est le catalogue de Trino, et y créer le namespace d'un locataire. Implémenté par
- * {@code graal.systems.system.iceberg.PolarisCatalog} ; deux adaptateurs ne se parlent que par un port
- * (règle R3 de {@code HexagonalArchitectureTest}).
+ * Outbound port: the access to the Iceberg REST catalog (ADR 0087, Polaris) that the SQL adapter needs —
+ * knowing whether it is Trino's catalog, and creating a tenant's namespace there. Implemented by
+ * {@code graal.systems.system.iceberg.PolarisCatalog}; two adapters only talk to each other through a port
+ * (rule R3 of {@code HexagonalArchitectureTest}).
  */
 public interface IcebergCatalogAccessAdapter {
 
-    /** Polaris est armé (URL configurée, émetteur OIDC présent). */
+    /** Polaris is armed (URL configured, OIDC issuer present). */
     boolean enabled();
 
-    /** Polaris est LE catalogue de Trino et des runs ({@code graal.iceberg.catalog=rest}). */
+    /** Polaris is THE catalog of Trino and of the runs ({@code graal.iceberg.catalog=rest}). */
     boolean rest();
 
-    /** Crée (ou retrouve) le namespace {@code t_<locataire>} et ses rôles dans Polaris ; rend son nom. */
+    /** Creates (or finds) the {@code t_<tenant>} namespace and its roles in Polaris; returns its name. */
     Mono<String> ensureTenantNamespace(Tenant tenant);
 }

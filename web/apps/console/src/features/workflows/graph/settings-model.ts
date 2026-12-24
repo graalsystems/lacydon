@@ -12,12 +12,12 @@ import { withoutSecret, type RevealedSecret } from '@/features/jobs/job-alerts-m
 import type { WorkflowSettings } from './workflow-graph';
 
 /**
- * Réglages du workflow dans l'éditeur de graphe, sans React : valeurs plates du panneau ↔ définition.
- * Planification (mêmes champs que le résumé du workflow), notifications (même formulaire que l'onglet
- * Alertes d'un job, plus `on_alert` où partent les alertes du SLA) et engagement de service (`sla`).
+ * Workflow settings in the graph editor, without React: flat panel values ↔ definition.
+ * Schedule (same fields as the workflow summary), notifications (same form as the Alerts
+ * tab of a job, plus `on_alert` where the SLA alerts go) and service level agreement (`sla`).
  */
 
-/** Les quatre listes de `Notifications` au contrat ; `on_alert` reçoit les alertes du SLA (lot L5). */
+/** The four lists of `Notifications` in the contract; `on_alert` receives the SLA alerts (lot L5). */
 export const WORKFLOW_NOTIFICATION_EVENTS = ['on_start', 'on_success', 'on_failure', 'on_alert'] as const;
 export type WorkflowNotificationEvent = (typeof WORKFLOW_NOTIFICATION_EVENTS)[number];
 type Notifications = Partial<Record<string, ContractAlertNotification[]>>;
@@ -30,7 +30,7 @@ export const SCHEDULE_FIELDS = [
   'catchUp',
 ] as const;
 
-/** Champ du panneau ↔ clé de `Sla`. */
+/** Panel field ↔ `Sla` key. */
 export const SLA_FIELDS = {
   slaMaxAge: 'max_age_seconds',
   slaSlowFactor: 'slow_factor',
@@ -44,8 +44,8 @@ const slaOf = (settings: WorkflowSettings): Record<string, unknown> =>
     : {};
 
 /**
- * Une planification cron sans infrastructure prend la seule utilisable du locataire (décision du 2026-11-05) :
- * c'est ce que le panneau affiche déjà, et ce qui part au serveur. Avec zéro ou plusieurs, rien n'est choisi.
+ * A cron schedule without infrastructure takes the tenant's only usable one (decision of 2026-11-05):
+ * it is what the panel already shows, and what goes to the server. With zero or several, nothing is chosen.
  */
 export function withSoleInfrastructure(
   settings: WorkflowSettings,
@@ -56,7 +56,7 @@ export function withSoleInfrastructure(
   return { ...settings, schedule: { ...cron, infrastructure_id: usable[0]!.value } };
 }
 
-/** Valeurs initiales du panneau : généralités, planification, SLA et paramètres déclarés. */
+/** Initial values of the panel: general, schedule, SLA and declared parameters. */
 export function settingsValues(settings: WorkflowSettings, fallbackInfrastructure?: string): FormValues {
   const sla = slaOf(settings);
   const values: FormValues = {
@@ -85,8 +85,8 @@ export function settingsValues(settings: WorkflowSettings, fallbackInfrastructur
 }
 
 /**
- * La planification d'après les champs du panneau. `previous` est celle de la définition chargée : ce que
- * le panneau n'édite pas (`device_id`) est gardé, et repasser en manuel puis en cron ne perd rien.
+ * The schedule from the panel fields. `previous` is that of the loaded definition: what
+ * the panel does not edit (`device_id`) is kept, and switching to manual then back to cron loses nothing.
  */
 export const withSchedule = (
   settings: WorkflowSettings,
@@ -94,7 +94,7 @@ export const withSchedule = (
   previous: WorkflowSettings['schedule'],
 ): WorkflowSettings => ({ ...settings, schedule: scheduleFromValues(values, previous) });
 
-/** Un seuil du SLA ; vide le retire, et un SLA sans seuil disparaît de la définition. */
+/** An SLA threshold; empty removes it, and an SLA without a threshold disappears from the definition. */
 export function withSla(settings: WorkflowSettings, field: SlaField, value: unknown): WorkflowSettings {
   const sla = { ...slaOf(settings) };
   const key = SLA_FIELDS[field];
@@ -113,7 +113,7 @@ export type NotificationRow = {
   notification: ContractAlertNotification;
 };
 
-/** Toutes les listes, `on_alert` comprise (l'onglet Alertes d'un job n'en montre que trois). */
+/** All the lists, `on_alert` included (the Alerts tab of a job shows only three). */
 export function notificationRows(notifications: unknown): NotificationRow[] {
   if (typeof notifications !== 'object' || notifications === null) return [];
   return Object.entries(notifications as Notifications).flatMap(([event, list]) =>
@@ -126,7 +126,7 @@ export function notificationRows(notifications: unknown): NotificationRow[] {
   );
 }
 
-/** Les secrets que la réponse d'un enregistrement vient de rendre (webhooks nouveaux, `on_alert` compris). */
+/** The secrets that the response of a save has just returned (new webhooks, `on_alert` included). */
 export function revealedWorkflowSecrets(notifications: unknown): RevealedSecret[] {
   return notificationRows(notifications).flatMap(({ event, notification }) => {
     const hook = notification as ContractWebhookNotification;
@@ -136,7 +136,7 @@ export function revealedWorkflowSecrets(notifications: unknown): RevealedSecret[
   });
 }
 
-/** Les notifications sans aucun secret (un secret ne se renvoie jamais) ; une liste vide disparaît. */
+/** The notifications without any secret (a secret is never sent back); an empty list disappears. */
 function cleaned(notifications: unknown): Notifications {
   const out: Notifications = {};
   for (const { event, notification } of notificationRows(notifications))
@@ -174,8 +174,8 @@ export function withNotificationRemoved(
 }
 
 /**
- * Étiquettes saisies dans le panneau : un `Record` vide retire le champ (jamais `{}` écrit). Une clé
- * hors format part telle quelle : la vérification du serveur la signale, comme le reste des réglages.
+ * Labels typed in the panel: an empty `Record` removes the field (never `{}` written). A badly formatted
+ * key goes out as is: the server check flags it, like the rest of the settings.
  */
 export function withLabels(settings: WorkflowSettings, value: unknown): WorkflowSettings {
   const next = { ...settings };
@@ -188,7 +188,7 @@ export function withLabels(settings: WorkflowSettings, value: unknown): Workflow
   return next;
 }
 
-/** Le champ du panneau où afficher un problème de validation des réglages. */
+/** The panel field where to show a validation problem of the settings. */
 export function settingsFieldOf(field: string | undefined): string | undefined {
   switch (field) {
     case 'name':

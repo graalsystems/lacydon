@@ -33,16 +33,16 @@ public class ApiConfiguration {
     }
 
     /**
-     * Le modèle de facturation du déploiement (ADR 0089) : {@code saas} ou {@code self-hosted} (défaut). Déclaré ICI,
-     * dans la configuration de billing importée sans drapeau, pour être lu au démarrage quels que soient les drapeaux
-     * du domaine, du stockage et des routes : une valeur inconnue arrête toujours le démarrage, en la nommant.
+     * The billing model of the deployment (ADR 0089): {@code saas} or {@code self-hosted} (default). Declared HERE,
+     * in the billing configuration imported without a flag, so as to be read at startup whatever the flags
+     * of the domain, storage and routes: an unknown value always stops startup, naming it.
      */
     @Bean
     public BillingMode billingMode(@Value("${" + BillingMode.PROPERTY + ":self-hosted}") String mode) {
         BillingMode parsed = BillingMode.parse(mode);
-        log.info("Modèle de facturation : {} ({})", parsed,
-                parsed.isSaas() ? "facturation à l'usage par l'éditeur, factures mensuelles automatiques"
-                        : "refacturation interne ; factures, paiements et Stripe de l'éditeur en 501 feature_disabled");
+        log.info("Billing model: {} ({})", parsed,
+                parsed.isSaas() ? "usage-based billing by the vendor, automatic monthly invoices"
+                        : "internal chargeback; the vendor's invoices, payments and Stripe answer 501 feature_disabled");
         return parsed;
     }
 }

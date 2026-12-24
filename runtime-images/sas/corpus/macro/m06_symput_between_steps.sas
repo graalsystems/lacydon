@@ -1,7 +1,7 @@
 /* graal-corpus
    exit: 0
    tables: WORK.RES
-   construct: CALL SYMPUT dans une macro, exécution d'étape suspendant la macro
+   construct: CALL SYMPUT in a macro, step execution suspending the macro
 */
 %macro two;
   data _null_;

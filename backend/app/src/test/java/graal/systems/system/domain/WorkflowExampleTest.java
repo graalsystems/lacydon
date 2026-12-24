@@ -16,15 +16,16 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * L'exemple de {@code docs/guides/workflows-exemple-complet.md} se lit avec le mapper de l'application (noms du
- * contrat, discriminant {@code type}) et passe la validation complète du graphe : la documentation ne ment pas.
+ * The example of {@code docs/guides/workflows-full-example.md} is read with the application's mapper
+ * (contract names, {@code type} discriminant) and passes the full validation of the graph: the documentation does
+ * not lie.
  */
 class WorkflowExampleTest {
 
     @Test
-    @DisplayName("l'exemple documenté se désérialise et se valide ; ses niveaux sont ceux décrits")
+    @DisplayName("the documented example deserializes and validates; its levels are those described")
     void documentedExampleIsValid() throws Exception {
-        String doc = Files.readString(Path.of("../../docs/guides/workflows-exemple-complet.md"));
+        String doc = Files.readString(Path.of("../../docs/guides/workflows-full-example.md"));
         String json = doc.substring(doc.indexOf("```json") + 7, doc.indexOf("```", doc.indexOf("```json") + 7));
         JsonMapper.Builder builder = JsonMapper.builder();
         CoreJacksonConfigurer.configure(builder);
@@ -33,11 +34,11 @@ class WorkflowExampleTest {
         WorkflowDag dag = WorkflowDag.of(workflow);
         assertThat(workflow.getInputs()).hasSize(2);
         assertThat(workflow.getMaxParallelTasks()).isEqualTo(4);
-        assertThat(dag.task("qualite")).isInstanceOf(CatalogTask.class);
+        assertThat(dag.task("quality")).isInstanceOf(CatalogTask.class);
         assertThat(((AgentTask) dag.task("resume")).getOutputFormat()).isEqualTo("text");
         assertThat(dag.task("extract").getLock()).isEqualTo("dlt-client360");
         assertThat(dag.levels()).containsExactly(List.of("mocks-prets"), List.of("extract"), List.of("transform"), List.of("policies"),
-                List.of("qualite", "lignage"), List.of("resume"), List.of("publier"), List.of("teams"));
+                List.of("quality", "lineage"), List.of("resume"), List.of("publish"), List.of("teams"));
         assertThat(WorkflowInputs.apply(workflow.getInputs(), List.of())).containsExactly("mode=delta", "sources=[\"boond\", \"pennylane\", \"entra\"]");
     }
 }

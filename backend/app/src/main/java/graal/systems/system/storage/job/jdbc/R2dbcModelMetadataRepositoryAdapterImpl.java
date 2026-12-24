@@ -125,20 +125,20 @@ public class R2dbcModelMetadataRepositoryAdapterImpl implements ModelMetadataRep
 
     @Override
     public Mono<Page<ModelVersion>> findVersionsByModelId(Tenant tenant, String modelId, Pageable pageable, Optional<String> name) {
-        // Filtres LIÉS, jamais concaténés dans le SQL (injection SQL relevée le 2026-10-06).
-        java.util.Map<String, Object> filtres = new java.util.HashMap<>();
+        // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
+        java.util.Map<String, Object> filters = new java.util.HashMap<>();
         String resultsSql = "select * from s_system.model_version where tenant_id = :tenant_id and model_id = :model_id";
         String countSql = "select count(*) as total from s_system.model_version where tenant_id = :tenant_id and model_id = :model_id";
         if (name.isPresent()) {
             resultsSql += " and name = :f_name";
-            filtres.put("f_name", name.get());
+            filters.put("f_name", name.get());
             countSql += " and name = :f_name";
         }
         resultsSql += " limit :limit offset :offset";
         return Mono.zip(
                         this.databaseClient
                                 .sql(resultsSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .bind("model_id", modelId)
                                 .bind("limit", pageable.getPageSize())
@@ -148,7 +148,7 @@ public class R2dbcModelMetadataRepositoryAdapterImpl implements ModelMetadataRep
                                 .collectList(),
                         this.databaseClient
                                 .sql(countSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .bind("model_id", modelId)
                                 .map(this.totalMapper)
@@ -160,7 +160,7 @@ public class R2dbcModelMetadataRepositoryAdapterImpl implements ModelMetadataRep
     @Override
     public Mono<Void> deleteVersionByModelId(Tenant tenant, Model model, String versionId) {
         return this.databaseClient
-                // Avant : « from s_system.model », table sans colonne model_id — 500, APRÈS l'effacement du blob.
+                // Before: "from s_system.model", a table without a model_id column — 500, AFTER the blob was erased.
                 .sql("delete from s_system.model_version where tenant_id = :tenant_id and id = :id and model_id = :model_id")
                 .bind("tenant_id", tenant.getId())
                 .bind("id", versionId)
@@ -193,20 +193,20 @@ public class R2dbcModelMetadataRepositoryAdapterImpl implements ModelMetadataRep
     @Transactional(readOnly = true)
     @Override
     public Mono<Page<Model>> findModels(Tenant tenant, Pageable pageable, Optional<String> name) {
-        // Filtres LIÉS, jamais concaténés dans le SQL (injection SQL relevée le 2026-10-06).
-        java.util.Map<String, Object> filtres = new java.util.HashMap<>();
+        // BOUND filters, never concatenated into the SQL (SQL injection found on 2026-10-06).
+        java.util.Map<String, Object> filters = new java.util.HashMap<>();
         String resultsSql = "select * from s_system.model where tenant_id = :tenant_id";
         String countSql = "select count(*) as total from s_system.model where tenant_id = :tenant_id";
         if (name.isPresent()) {
             resultsSql += " and name = :f_name";
-            filtres.put("f_name", name.get());
+            filters.put("f_name", name.get());
             countSql += " and name = :f_name";
         }
         resultsSql += " limit :limit offset :offset";
         return Mono.zip(
                         this.databaseClient
                                 .sql(resultsSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .bind("limit", pageable.getPageSize())
                                 .bind("offset", pageable.getOffset())
@@ -215,7 +215,7 @@ public class R2dbcModelMetadataRepositoryAdapterImpl implements ModelMetadataRep
                                 .collectList(),
                         this.databaseClient
                                 .sql(countSql)
-                                .bindValues(filtres)
+                                .bindValues(filters)
                                 .bind("tenant_id", tenant.getId())
                                 .map(this.totalMapper)
                                 .one()

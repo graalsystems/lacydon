@@ -19,13 +19,13 @@ import java.io.IOException;
 public class MailUtilsTests {
 
     /**
-     * Hors réseau : l'ancien test sondait de VRAIS serveurs SMTP (adresses personnelles comprises)
-     * et n'affirmait rien. Le sondage SMTP lui-même n'est pas exercé ici.
+     * Off network: the old test probed REAL SMTP servers (personal addresses included)
+     * and asserted nothing. The SMTP probing itself is not exercised here.
      */
     private static MailUtils offline() throws Exception {
         MailUtils mailUtils = new MailUtils(new ObjectMapper());
-        mailUtils.init(); // sans serveur DNS configuré : pas de NPE, les résolveurs du système
-        // Un résolveur vers un port local fermé : aucun MX n'est trouvé, sans sortir du poste.
+        mailUtils.init(); // without a configured DNS server: no NPE, the system resolvers
+        // A resolver pointing at a closed local port: no MX is found, without leaving the workstation.
         org.xbill.DNS.SimpleResolver closed = new org.xbill.DNS.SimpleResolver(new java.net.InetSocketAddress("127.0.0.1", 9));
         closed.setTimeout(java.time.Duration.ofMillis(300));
         org.xbill.DNS.ExtendedResolver resolver = new org.xbill.DNS.ExtendedResolver(new org.xbill.DNS.Resolver[]{closed});
@@ -37,15 +37,15 @@ public class MailUtilsTests {
     @Test
     public void test() throws Exception {
         MailUtils mailUtils = offline();
-        org.assertj.core.api.Assertions.assertThat(mailUtils.checkEmailAddress("pas-une-adresse").block())
-                .as("syntaxe invalide").isFalse();
-        org.assertj.core.api.Assertions.assertThat(mailUtils.checkEmailAddress("quelqu-un@0-180.com").block())
-                .as("domaine en liste noire (domain-blacklist.json)").isFalse();
-        org.assertj.core.api.Assertions.assertThat(mailUtils.checkEmailAddress("quelqu-un@graal-essai.fr").block())
-                .as("aucun enregistrement MX joignable").isFalse();
+        org.assertj.core.api.Assertions.assertThat(mailUtils.checkEmailAddress("not-an-address").block())
+                .as("invalid syntax").isFalse();
+        org.assertj.core.api.Assertions.assertThat(mailUtils.checkEmailAddress("someone@0-180.com").block())
+                .as("blacklisted domain (domain-blacklist.json)").isFalse();
+        org.assertj.core.api.Assertions.assertThat(mailUtils.checkEmailAddress("someone@graal-trial.fr").block())
+                .as("no reachable MX record").isFalse();
     }
 
-    /** Un résolveur qui répond un MX pour tout domaine, sans réseau. */
+    /** A resolver that answers an MX for any domain, without a network. */
     private static org.xbill.DNS.Resolver mxForAnyDomain() {
         return new org.xbill.DNS.Resolver() {
             public void setPort(int port) { }
@@ -78,15 +78,15 @@ public class MailUtilsTests {
     }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("un domaine qui a un MX est accepté — sans aucune connexion SMTP (il n'y a plus de code pour en ouvrir)")
+    @org.junit.jupiter.api.DisplayName("a domain that has an MX is accepted — without any SMTP connection (there is no code left to open one)")
     public void domainWithMxIsAcceptedWithoutSmtp() throws Exception {
         MailUtils mailUtils = new MailUtils(new ObjectMapper());
         mailUtils.init();
         org.xbill.DNS.ExtendedResolver resolver = new org.xbill.DNS.ExtendedResolver(new org.xbill.DNS.Resolver[]{mxForAnyDomain()});
         resolver.setRetries(0);
         mailUtils.setMultiNameserversResolver(resolver);
-        org.assertj.core.api.Assertions.assertThat(mailUtils.checkEmailAddress("quelqu-un@graal-essai.fr").block()).isTrue();
+        org.assertj.core.api.Assertions.assertThat(mailUtils.checkEmailAddress("someone@graal-trial.fr").block()).isTrue();
         org.assertj.core.api.Assertions.assertThat(java.util.Arrays.stream(MailUtils.class.getDeclaredMethods()).map(java.lang.reflect.Method::getName))
-                .as("plus de sondage SMTP").doesNotContain("pingWithMail", "getMailSocket", "sendCommand");
+                .as("no more SMTP probing").doesNotContain("pingWithMail", "getMailSocket", "sendCommand");
     }
 }

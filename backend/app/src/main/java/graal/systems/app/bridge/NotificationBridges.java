@@ -46,48 +46,48 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * Les ponts vers le domaine <strong>notification</strong> : courriels de facturation et
- * d'inscription, message aux equipes internes, notifications de run.
+ * The bridges to the <strong>notification</strong> domain: billing and sign-up e-mails,
+ * message to the internal teams, run notifications.
  *
- * <h2>Ce qui est remplace</h2>
+ * <h2>What is replaced</h2>
  * <p>{@code billing/extensions/remote-notification}, {@code support/extensions/remote-notification}
- * et {@code system/extensions/remote-notification} : 3 adaptateurs, 10 methodes, qui postaient sur
- * {@code /api/v1/messages} (multipart) et {@code /api/v1/notifications} du meme processus. Les
- * quatre envois de courriel partaient en {@code Mono.fromCallable} <em>sans</em>
- * {@code subscribeOn} : un appel HTTP bloquant sur la boucle d'evenements, vers soi-meme.</p>
+ * and {@code system/extensions/remote-notification}: 3 adapters, 10 methods, which posted to
+ * {@code /api/v1/messages} (multipart) and {@code /api/v1/notifications} of the same process. The
+ * four e-mail sends went out in {@code Mono.fromCallable} <em>without</em>
+ * {@code subscribeOn}: a blocking HTTP call on the event loop, to itself.</p>
  *
- * <h2>Ce qui bloque encore, et ou</h2>
- * <p>Le pont n'attend rien lui-meme, mais il appelle {@code MessageManager} sur le fil de son
- * appelant — la boucle du serveur, ou le fil du pilote R2DBC quand l'inscription arrive par
- * {@code POST /tickets}. Au bout, {@code JavaMailSender.send} attend le serveur SMTP : c'est
- * {@code SimpleMailMessageChannelAdapterImpl} qui le deporte sur {@code boundedElastic} par
- * {@code Blocking.call}, a la source, ce qui couvre aussi {@code POST /messages}. Verifie de bout en
- * bout, pont reel et gestionnaire reel, par
+ * <h2>What still blocks, and where</h2>
+ * <p>The bridge waits for nothing itself, but it calls {@code MessageManager} on the thread of its
+ * caller — the server loop, or the thread of the R2DBC driver when sign-up comes in through
+ * {@code POST /tickets}. At the end, {@code JavaMailSender.send} waits for the SMTP server: it is
+ * {@code SimpleMailMessageChannelAdapterImpl} that moves it to {@code boundedElastic} through
+ * {@code Blocking.call}, at the source, which also covers {@code POST /messages}. Verified end to
+ * end, real bridge and real manager, by
  * {@code NotificationBridgesTest#theWelcomeMailNeverBlocksTheCallerThread}.</p>
  *
- * <h2>Meme semantique que l'appel HTTP</h2>
+ * <h2>Same semantics as the HTTP call</h2>
  * <ul>
- *   <li><strong>Identite</strong> : {@code MessageManager.sendMessage} n'accepte que l'emetteur
- *       plateforme ({@code isAdmin()} sur {@code realms/admin}) — c'est le jeton interne qui le
- *       lui donnait, c'est {@link InternalCall} qui le lui donne ;</li>
- *   <li><strong>Locataire</strong> : relu par le {@link TenantManagerInputPort} de notification,
- *       {@code TENANT_NOT_FOUND} s'il manque — y compris {@code graal-admin} pour le message aux
- *       equipes ;</li>
- *   <li><strong>Variables du gabarit</strong> : par HTTP, {@code vars} traversait le JSON — l'appelant
- *       serialisait le message avec l'{@code ObjectMapper} de l'application, le handler le relisait
- *       avec le meme. Les gabarits FreeMarker lisent donc des cartes aux cles du JSON, pas des
- *       beans Java. Le pont fait le meme aller-retour, avec le meme mapper ;</li>
- *   <li><strong>Erreurs</strong> : le message est construit dans le {@code Mono}, comme dans le
- *       {@code Mono.fromCallable} d'origine — un {@code Map.of} qui rencontre une valeur nulle rend
- *       un signal d'erreur, que l'appelant rattrape (le support journalise et poursuit) ; les
- *       notifications de run avalent toute erreur, exactement comme avant.</li>
+ *   <li><strong>Identity</strong>: {@code MessageManager.sendMessage} only accepts the platform
+ *       issuer ({@code isAdmin()} on {@code realms/admin}) — it was the internal token that gave it
+ *       that, it is {@link InternalCall} that gives it;</li>
+ *   <li><strong>Tenant</strong>: re-read by notification's {@link TenantManagerInputPort},
+ *       {@code TENANT_NOT_FOUND} if missing — including {@code graal-admin} for the message to the
+ *       teams;</li>
+ *   <li><strong>Template variables</strong>: over HTTP, {@code vars} went through JSON — the caller
+ *       serialized the message with the application's {@code ObjectMapper}, the handler read it back
+ *       with the same one. The FreeMarker templates therefore read maps with the JSON keys, not
+ *       Java beans. The bridge does the same round trip, with the same mapper;</li>
+ *   <li><strong>Errors</strong>: the message is built inside the {@code Mono}, as in the original
+ *       {@code Mono.fromCallable} — a {@code Map.of} that meets a null value returns
+ *       an error signal, which the caller catches (support logs and carries on); run
+ *       notifications swallow every error, exactly as before.</li>
  * </ul>
  *
- * <h2>Ecart assume</h2>
- * <p>La piece jointe d'une facture est lue par {@link Blob#toBytes()} (jointure a la bonne taille)
- * et non plus par {@code toInputStream()}, dont le {@code reduce(DataBuffer::write)} deborde des
- * que le flux depasse le premier tampon — le defaut decrit sur {@code ByteBufferBlob#toBytes}. Sa
- * taille est celle des octets, la ou la partie multipart n'en annoncait aucune.</p>
+ * <h2>Accepted deviation</h2>
+ * <p>The attachment of an invoice is read by {@link Blob#toBytes()} (join at the right size)
+ * and no longer by {@code toInputStream()}, whose {@code reduce(DataBuffer::write)} overflows as soon as
+ * the stream exceeds the first buffer — the defect described on {@code ByteBufferBlob#toBytes}. Its
+ * size is that of the bytes, where the multipart part announced none.</p>
  */
 @Slf4j
 @Configuration(proxyBeanMethods = false)
@@ -113,11 +113,11 @@ public class NotificationBridges {
         this.objectMapper = objectMapper;
     }
 
-    // ── Les deux routes jadis appelees ──────────────────────────────────────────────────────────
+    // ── The two routes formerly called ──────────────────────────────────────────────────────────
 
     /**
-     * {@code POST /messages} : le message est construit a l'abonnement, puis traverse le JSON comme
-     * le corps multipart {@code message.json} d'origine.
+     * {@code POST /messages}: the message is built at subscription, then goes through JSON like
+     * the original multipart body {@code message.json}.
      */
     Mono<Void> sendMessage(String tenantId, Supplier<Message> message, Optional<Blob> attachment) {
         return this.internalCall.as(tenantId, Mono.fromSupplier(message)
@@ -132,12 +132,12 @@ public class NotificationBridges {
                 .flatMap(t -> this.notifications.sendNotification(t, notification)));
     }
 
-    /** Ce que le handler relisait : le message tel que l'{@code ObjectMapper} l'a ecrit. */
+    /** What the handler read back: the message as the {@code ObjectMapper} wrote it. */
     private Message asReadByTheHandler(Message message) {
         return this.objectMapper.readValue(this.objectMapper.writeValueAsBytes(message), Message.class);
     }
 
-    /** Ce que {@code TenantWebArgumentResolver} de notification faisait de l'en-tete {@code X-Tenant}. */
+    /** What notification's {@code TenantWebArgumentResolver} did with the {@code X-Tenant} header. */
     private Mono<Tenant> tenant(String tenantId) {
         return this.tenants.findTenantById(tenantId)
                 .switchIfEmpty(Mono.error(() -> StandardErrorCodes.TENANT_NOT_FOUND.wrapAsException(tenantId)));
@@ -163,8 +163,8 @@ public class NotificationBridges {
                                                           PaymentMethod favoriteOrDefaultPaymentMethod) {
                 return Mono.defer(() -> sendMessage(tenant.getId(), () -> {
                     log.info("Send billing notification mail to {}", subscription.getContact().getEmail());
-                    // "paymentmethod" porte la societe : c'est ce que l'adaptateur Feign envoyait,
-                    // et les gabarits ont ete ecrits contre cela. Reproduit, pas corrige.
+                    // "paymentmethod" carries the company: that is what the Feign adapter sent,
+                    // and the templates were written against it. Reproduced, not fixed.
                     return mail("billing-notification",
                             "Billing Statement Available [Account: " + tenant.getId() + "]",
                             subscription.getContact().getEmail(),
@@ -180,15 +180,15 @@ public class NotificationBridges {
             @Override
             public Mono<Void> sendInvoiceMail(Tenant tenant, Subscription subscription, Invoice invoice,
                                               Optional<Blob> attachment) {
-                // Sans document (generation PDF coupee, R3.1), le courriel part sans piece jointe et
-                // le gabarit renvoie a la console (« pdf_attached » faux) — dette 27, 2026-10-06.
+                // Without a document (PDF generation cut off, R3.1), the e-mail goes out without an attachment and
+                // the template points to the console ("pdf_attached" false) — debt 27, 2026-10-06.
                 Mono<Optional<Blob>> joined = attachment
                         .map(blob -> blob.toBytes().map(bytes -> Optional.of(copyOf(blob, bytes))))
                         .orElseGet(() -> Mono.just(Optional.empty()));
                 return joined.flatMap(pdf -> sendMessage(tenant.getId(), () -> {
                     log.info("Send invoice mail to {}", subscription.getContact().getEmail());
-                    // Sujet propre a la facture payee (dette 27, 2026-10-06) : il reprenait mot
-                    // pour mot celui de l'avis de facturation, sans le numero de la facture.
+                    // A subject specific to the paid invoice (debt 27, 2026-10-06): it repeated word
+                    // for word that of the billing notice, without the invoice number.
                     return mail("invoice",
                             "Invoice " + invoice.getId() + " paid [Account: " + tenant.getId() + "]",
                             subscription.getContact().getEmail(),
@@ -203,7 +203,7 @@ public class NotificationBridges {
         };
     }
 
-    /** La piece jointe telle que la partie multipart la livrait : nom, type, octets. */
+    /** The attachment as the multipart part delivered it: name, type, bytes. */
     private static Blob copyOf(Blob attachment, byte[] bytes) {
         BlobMetadata metadata = new BlobMetadata();
         metadata.setFilename(attachment.getMetadata().getFilename());
@@ -230,8 +230,8 @@ public class NotificationBridges {
             }
 
             /**
-             * Le message aux equipes internes, sur le locataire plateforme. Un ticket qui n'est pas
-             * une inscription ne produit rien, comme avant.
+             * The message to the internal teams, on the platform tenant. A ticket that is not
+             * a sign-up produces nothing, as before.
              */
             @Override
             public Mono<Void> sendBusinessNotificationMessage(Ticket ticket) {
@@ -277,8 +277,8 @@ public class NotificationBridges {
     // ── system ──────────────────────────────────────────────────────────────────────────────────
 
     /**
-     * Les notifications de run. Une notification perdue ne doit jamais faire echouer le run qui la
-     * declenche : toute erreur est journalisee et avalee, comme le faisait l'adaptateur Feign.
+     * Run notifications. A lost notification must never make the run that triggers it
+     * fail: every error is logged and swallowed, as the Feign adapter did.
      */
     @Bean
     public graal.systems.system.adapter.NotificationRepositoryAdapter systemNotificationRepositoryBridge() {

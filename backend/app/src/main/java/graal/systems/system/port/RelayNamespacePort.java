@@ -13,8 +13,9 @@ import graal.systems.core.Tenant;
 import reactor.core.publisher.Mono;
 
 /**
- * Le namespace où graal-api joint une charge servie de cette infrastructure (2026-10-26) : celui d'une infrastructure
- * fiable, sinon {@code graal.run.namespace}. Implémenté par {@code RelayNamespaces} (ordonnanceur Kubernetes).
+ * The namespace where graal-api reaches a workload served from this infrastructure (2026-10-26): that of a
+ * trusted infrastructure, otherwise {@code graal.run.namespace}. Implemented by {@code RelayNamespaces}
+ * (Kubernetes scheduler).
  */
 public interface RelayNamespacePort {
 

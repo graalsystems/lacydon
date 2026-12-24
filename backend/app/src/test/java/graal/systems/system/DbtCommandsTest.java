@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class DbtCommandsTest {
 
     @Test
-    @DisplayName("une suite de commandes, quel que soit le séparateur ; vide = build")
+    @DisplayName("a sequence of commands, whatever the separator; empty = build")
     void parsesASequence() {
         assertThat(DbtCommands.parse("run test")).containsExactly("run", "test");
         assertThat(DbtCommands.parse(" seed, run;TEST+snapshot ")).containsExactly("seed", "run", "test", "snapshot");
@@ -29,7 +29,7 @@ class DbtCommandsTest {
     }
 
     @Test
-    @DisplayName("une commande hors liste (deps tire internet, docs serve ouvre un serveur, une injection) est refusée en la nommant")
+    @DisplayName("a command outside the list (deps pulls from the internet, docs serve opens a server, an injection) is refused and named")
     void refusesUnknownCommands() {
         assertThatThrownBy(() -> DbtCommands.parse("run deps")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("deps");
         assertThatThrownBy(() -> DbtCommands.parse("run;$(id)")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("$(id)");
@@ -37,7 +37,7 @@ class DbtCommandsTest {
     }
 
     @Test
-    @DisplayName("adaptateurs : postgres, trino et duckdb sont dans l'image, les autres répondent 501 feature_disabled")
+    @DisplayName("adapters: postgres, trino and duckdb are in the image, the others answer 501 feature_disabled")
     void adapters() {
         assertThatCode(() -> DbtCommands.checkAdapter("postgres")).doesNotThrowAnyException();
         assertThatCode(() -> DbtCommands.checkAdapter("Trino")).doesNotThrowAnyException();
@@ -48,10 +48,10 @@ class DbtCommandsTest {
     }
 
     @Test
-    @DisplayName("project_dir : chemin absolu de l'image, caractères sûrs, jamais de segment ..")
+    @DisplayName("project_dir: absolute path of the image, safe characters, never a .. segment")
     void projectDir() {
         assertThat(DbtCommands.isProjectDir("/app/transform")).isTrue();
-        assertThat(DbtCommands.isProjectDir(" /opt/dbt/projet_1.v2 ")).isTrue();
+        assertThat(DbtCommands.isProjectDir(" /opt/dbt/project_1.v2 ")).isTrue();
         for (String bad : new String[]{null, "", "transform", "/app/../etc", "/app/$(id)", "/app/a b", "/app/x\n/y", "/app/'q'"}) {
             assertThat(DbtCommands.isProjectDir(bad)).as(String.valueOf(bad)).isFalse();
         }

@@ -28,9 +28,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Les magasins gérés non SQL ({@code /datastores}) et la politique de leurs moteurs ({@code /datastore-engines},
- * {@code /tenants/{tenantId}/datastore-engines}), ADR 0120. Les droits sont contrôlés par les gestionnaires AVANT la
- * lecture du corps ; un magasin inconnu ou illisible rend 404 {@code DATASTORE_NOT_FOUND}.
+ * The non-SQL managed data stores ({@code /datastores}) and the policy of their engines (
+ * {@code /datastore-engines}, {@code /tenants/{tenantId}/datastore-engines}), ADR 0120. Permissions are checked by
+ * the managers BEFORE the body is read; an unknown or unreadable data store returns 404
+ * {@code DATASTORE_NOT_FOUND}.
  */
 @Component
 public class DataStoreHandler {
@@ -74,10 +75,10 @@ public class DataStoreHandler {
                 .switchIfEmpty(Mono.defer(() -> notFound(id)));
     }
 
-    /** 201 ; ADR 0108 : après le commit du magasin, sa connexion gérée dans son projet. */
+    /** 201; ADR 0108: after the data store is committed, its managed connection in its project. */
     public Mono<ServerResponse> createDataStore(ServerRequest request) {
         return this.tenants.getTenant(request)
-                // Le droit AVANT le corps (revue du 2026-11-14) : sans /datastore/create, 403 — jamais le 400 d'un corps illisible.
+                // Permission BEFORE body (review of 2026-11-14): without /datastore/create, 403 — never the 400 of a bad body.
                 .flatMap(tenant -> this.manager.requireDataStoreCreate(tenant)
                         .then(Mono.defer(() -> request.bodyToMono(DataStore.class)))
                         .switchIfEmpty(Mono.error(() -> StandardErrorCodes.MISSING_PARAMETER.wrapAsException("engine")))
@@ -88,12 +89,15 @@ public class DataStoreHandler {
                         .bodyValue(d));
     }
 
-    /** JSON Patch ; un changement de {@code replication.replicas} vaut mise à l'échelle. Rattaché, détaché : la connexion suit. */
+    /**
+     * JSON Patch; a change of {@code replication.replicas} counts as scaling. Attached, detached: the connection
+     * follows.
+     */
     public Mono<ServerResponse> updateDataStore(ServerRequest request) {
         String id = request.pathVariable("datastore_id");
         return this.tenants.getTenant(request)
                 .flatMap(tenant -> this.manager.findDataStoreById(tenant, id)
-                        // /datastore/edit AVANT le corps et applyPatch : un lecteur reçoit 403, pas le 400 d'un patch invalide.
+                        // /datastore/edit BEFORE the body and applyPatch: a reader gets 403, not the 400 of an invalid patch.
                         .flatMap(current -> this.manager.requireDataStoreEdit(tenant, id)
                                 .then(Mono.defer(() -> request.bodyToMono(JsonNode.class)))
                                 .switchIfEmpty(Mono.error(() -> SharedErrorCodes.INVALID_PATCH.wrapAsException("a JSON patch is required")))
@@ -105,7 +109,7 @@ public class DataStoreHandler {
                 .switchIfEmpty(Mono.defer(() -> notFound(id)));
     }
 
-    /** 202 ; {@code ?purge=true} retire aussi les volumes, absent ou {@code false} ils sont gardés. */
+    /** 202; {@code ?purge=true} also removes the volumes, absent or {@code false} they are kept. */
     public Mono<ServerResponse> deleteDataStore(ServerRequest request) {
         String id = request.pathVariable("datastore_id");
         String purge = request.queryParam("purge").orElse("false");
@@ -153,7 +157,7 @@ public class DataStoreHandler {
                 .switchIfEmpty(Mono.defer(() -> notFound(id)));
     }
 
-    // ── La politique des moteurs ───────────────────────────────────────────────────────────────
+    // ── The engine policy ───────────────────────────────────────────────────────────────
 
     public Mono<ServerResponse> findEngines(ServerRequest request) {
         return this.tenants.getTenant(request)

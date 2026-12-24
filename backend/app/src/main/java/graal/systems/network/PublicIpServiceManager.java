@@ -55,9 +55,9 @@ public class PublicIpServiceManager {
     private final static String ANY_REGION = "_____any";
 
     /**
-     * Les sources des plages d'IP, redirigées par un test vers un serveur local (les vraies sont
-     * celles des champs ci-dessus) : sans quoi ce code ne se testait qu'en téléchargeant les plages
-     * d'AWS, de GCP et d'Azure pour de vrai.
+     * The sources of the IP ranges, redirected by a test to a local server (the real ones are
+     * those of the fields above): otherwise this code was only tested by downloading the ranges
+     * of AWS, GCP and Azure for real.
      */
     PublicIpServiceManager withSources(String aws, String gcp, String azurePage, String azureBase) {
         this.AWS = aws;
@@ -140,7 +140,7 @@ public class PublicIpServiceManager {
     }
 
     protected List<ServiceProviderIpRange> parseAzure(byte[] raw) {
-        // S1 : Jackson 3 ne declare plus d'IOException verifiee (JacksonException est non verifiee).
+        // S1: Jackson 3 no longer declares a checked IOException (JacksonException is unchecked).
         JsonNode json = new ObjectMapper().readValue(raw, JsonNode.class);
         return StreamSupport.stream(json.get("values").spliterator(), true)
                 .filter(i ->

@@ -4,18 +4,18 @@ import { CliError, EXIT } from './errors.ts';
 import { clean, http, type HttpResponse, str } from './http.ts';
 import type { Session } from './store.ts';
 
-/** `GET /kerberos/kdc/me/client-config` (schéma `KerberosClientConfig` du contrat). */
+/** `GET /kerberos/kdc/me/client-config` (`KerberosClientConfig` schema of the contract). */
 export type ClientConfig = {
   realm: string;
   kdc?: string;
-  /** Relais KKDCP (lot KG2c) ; absent tant qu'il n'existe pas. */
+  /** KKDCP relay (lot KG2c); absent as long as it does not exist. */
   proxyUrl?: string;
   caPem: string;
   krb5Conf: string;
   principal: string;
 };
 
-/** `POST /kerberos/kdc/me/certificate` (schéma `KerberosCertificate`). */
+/** `POST /kerberos/kdc/me/certificate` (`KerberosCertificate` schema). */
 export type IssuedCertificate = { principal: string; certificatePem: string; notAfter?: string };
 
 const MESSAGES: Record<string, { message: string; hint?: string }> = {
@@ -37,7 +37,7 @@ const MESSAGES: Record<string, { message: string; hint?: string }> = {
   KERBEROS_PUBLIC_KEY_INVALID: { message: 'graal refused the public key of the CLI (EC P-256 expected).' },
 };
 
-/** Une réponse en erreur de graal-api → une erreur de la CLI, avec un code de sortie stable. */
+/** An error response from graal-api → a CLI error, with a stable exit code. */
 export function apiError(response: HttpResponse, what: string): CliError {
   const text = (key: string) => {
     const value = str(response.json, key);
@@ -111,8 +111,8 @@ export async function getClientConfig(ctx: Context, session: Session): Promise<C
 }
 
 /**
- * La première demande d'un utilisateur crée son principal : graal patche le KDC et attend jusqu'à 60 s,
- * puis rend 503 avec `Retry-After`. On réessaie alors deux fois, sans dépasser deux minutes d'attente.
+ * A user’s first request creates their principal: graal patches the KDC and waits up to 60 s,
+ * then returns 503 with `Retry-After`. We then retry twice, without exceeding two minutes of waiting.
  */
 export async function issueCertificate(
   ctx: Context,

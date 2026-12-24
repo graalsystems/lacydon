@@ -80,7 +80,7 @@ function Fact({ label, children, testId }: { label: string; children: ReactNode;
   );
 }
 
-/** Le texte d'un refus de formulaire : le code nommé du KDC, sinon celui de l'infrastructure (traduit d'office). */
+/** The text of a form refusal: the named KDC code, else the infrastructure one (translated automatically). */
 const formServerError =
   (t: TFunction) =>
   (error: ApiError): { fields?: Record<string, string>; message?: string } => {
@@ -94,13 +94,14 @@ const formServerError =
   };
 
 /**
- * Administration Kerberos du locataire (ADR 0114) — `/$tenant/kerberos`, deux onglets (`?tab=`) :
- *   - « KDC géré » (KG1, KG2 ; écran KG2e) : l'état du KDC (realm, état lu du cluster, infrastructure, adresse), sa
- *     création ou sa suppression, l'interrupteur `sso_users`, les principaux (utilisateurs, services, runs) ;
- *   - « Realms » (lot K2) : les realms des KDC que les runs joignent, et le realm du KDC géré en lecture seule.
+ * Kerberos administration of the tenant (ADR 0114) — `/$tenant/kerberos`, two tabs (`?tab=`):
+ *   - "Managed KDC" (KG1, KG2; screen KG2e): the state of the KDC (realm, state read from the cluster,
+ *   infrastructure, address), its
+ *     creation or deletion, the `sso_users` switch, the principals (users, services, runs);
+ *   - "Realms" (lot K2): the realms of the KDCs that runs join, and the realm of the managed KDC in read-only.
  *
- * Aucune keytab de run, aucun certificat d'utilisateur ne passe par cet écran : le certificat PKINIT d'un membre se
- * demande depuis SON poste (`graal kinit`), et sa carte « Kerberos » est dans son profil.
+ * No run keytab, no user certificate goes through this screen: the PKINIT certificate of a member is
+ * requested from THEIR workstation (`graal kinit`), and their "Kerberos" card is in their profile.
  */
 export function KerberosAdminPage({
   tenantId,
@@ -129,7 +130,7 @@ export function KerberosAdminPage({
   );
 }
 
-/** L'onglet « KDC géré » (écran KG2e). */
+/** The "Managed KDC" tab (screen KG2e). */
 function KdcTab({ tenantId }: { tenantId: string }) {
   const kdc = useQuery(managedKdcQuery(tenantId));
 
@@ -186,7 +187,7 @@ function Frame({ children }: { children: ReactNode }) {
   );
 }
 
-// --- création -------------------------------------------------------------------------------------------------------
+// --- creation -------------------------------------------------------------------------------------------------------
 
 function CreateKdc({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
@@ -283,7 +284,7 @@ function CreateKdc({ tenantId }: { tenantId: string }) {
   );
 }
 
-// --- état du KDC -----------------------------------------------------------------------------------------------------
+// --- state of the KDC --------------------------------------------------------------------------------
 
 function KdcSummary({ tenantId, kdc }: { tenantId: string; kdc: ManagedKdc }) {
   const { t } = useTranslation();
@@ -297,7 +298,7 @@ function KdcSummary({ tenantId, kdc }: { tenantId: string; kdc: ManagedKdc }) {
     onSuccess: async () => {
       setConfirm(false);
       toast.success(t('kerberos.remove.done'));
-      // Remis à l'état initial puis relus : la page retombe sur le 404 « aucun KDC » (création).
+      // Reset to the initial state then re-read: the page falls back to the "no KDC" 404 (creation).
       await queryClient.resetQueries({ queryKey: [tenantId, 'kerberos'] });
     },
     onError: (error) => {
@@ -359,7 +360,7 @@ function KdcSummary({ tenantId, kdc }: { tenantId: string; kdc: ManagedKdc }) {
   );
 }
 
-// --- tickets des utilisateurs par SSO --------------------------------------------------------------------------------
+// --- user tickets by SSO --------------------------------------------------------------------------------
 
 function SsoUsers({ tenantId, kdc }: { tenantId: string; kdc: ManagedKdc }) {
   const { t } = useTranslation();
@@ -447,7 +448,7 @@ function Principals({ tenantId, kdc }: { tenantId: string; kdc: ManagedKdc }) {
       toast.error(kerberosFailure(t, error));
     },
   });
-  // KG2c : un membre révoqué revient dans le KDC (même principal, même nom), sous le plafond de 500 membres.
+  // KG2c: a revoked member comes back into the KDC (same principal, same name), under the cap of 500 members.
   const restore = useMutation({
     mutationFn: (principal: KerberosPrincipal) => restoreKdcPrincipal(principal.id ?? ''),
     gcTime: 0,
@@ -664,7 +665,7 @@ function Principals({ tenantId, kdc }: { tenantId: string; kdc: ManagedKdc }) {
   );
 }
 
-/** À qui est un principal : le membre (utilisateur), le projet (run), ou rien (service, déclaré par un admin). */
+/** Whose a principal is: the member (user), the project (run), or nothing (service, declared by an admin). */
 function PrincipalOwner({
   tenantId,
   principal,
@@ -692,7 +693,7 @@ function PrincipalOwner({
 function AddServicePrincipal({ tenantId, realm }: { tenantId: string; realm: string | undefined }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  // Un principal déclaré : le formulaire repart vide (une nouvelle clé de rendu).
+  // A principal declared: the form starts empty again (a new render key).
   const [round, setRound] = useState(0);
   const resource = { type: 'tenant', id: tenantId } as const;
   const schema = z.record(z.string(), z.unknown()).superRefine((values, context) => {

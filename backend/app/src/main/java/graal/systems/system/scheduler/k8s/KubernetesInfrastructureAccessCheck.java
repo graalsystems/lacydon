@@ -33,29 +33,29 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Ce que le kubeconfig d'une infrastructure permet à graal dans son namespace d'exécution (2026-10-23).
+ * What the kubeconfig of an infrastructure allows graal to do in its execution namespace (2026-10-23).
  *
- * <h2>Les droits requis</h2>
- * <p>Ceux du Role {@code graal-scheduler} de référence ({@code deploy/install/graal-run-rbac.yaml}, copie
- * du chart {@code deploy/graal-runtime}), ni plus ni moins : un kubeconfig qui suffit à la
- * plateforme sur {@code graal-run} suffit ailleurs, et l'on ne pousse pas un exploitant à accorder plus
- * que ce que graal emploie. Deux écarts au texte de la demande, voulus : ni {@code create pods} (les pods
- * naissent du contrôleur de Jobs, graal n'en crée aucun) ni {@code list/watch secrets} (graal ne lit que
- * les Secrets de ses runs, par leur nom — le Role de référence ne les accorde pas).</p>
+ * <h2>The required permissions</h2>
+ * <p>Those of the reference {@code graal-scheduler} Role ({@code deploy/install/graal-run-rbac.yaml}, copy
+ * of the {@code deploy/graal-runtime} chart), no more and no less: a kubeconfig that is enough for the
+ * platform on {@code graal-run} is enough elsewhere, and we do not push an operator to grant more
+ * than what graal uses. Two deliberate deviations from the text of the request: neither {@code create pods}
+ * (pods are born of the Job controller, graal creates none) nor {@code list/watch secrets} (graal only reads
+ * the Secrets of its runs, by name — the reference Role does not grant them).</p>
  *
- * <p>Indicatifs ({@code required: false}) : les Deployments (espaces de travail, endpoints, flux, jobs
- * continus) et le ResourceQuota ({@code GET /capacity}). Le ServiceAccount des pods des runs
- * ({@code graal.run.service-account}) est cherché par un vrai {@code GET} : absent, le premier run
- * échouerait à l'admission.</p>
+ * <p>Indicative ({@code required: false}): the Deployments (workspaces, endpoints, streams, continuous
+ * jobs) and the ResourceQuota ({@code GET /capacity}). The ServiceAccount of the run pods
+ * ({@code graal.run.service-account}) is looked up with a real {@code GET}: absent, the first run
+ * would fail at admission.</p>
  *
- * <p>Un client NEUF par vérification ({@link KubernetesClientFactory#usingFreshKubeClient}) : la cible
- * n'est peut-être pas encore enregistrée, et le cache des clients est éternel.</p>
+ * <p>A NEW client per check ({@link KubernetesClientFactory#usingFreshKubeClient}): the target
+ * may not be registered yet, and the client cache is eternal.</p>
  */
 @Slf4j
 @Component
 public class KubernetesInfrastructureAccessCheck implements InfrastructureAccessCheckAdapter {
 
-    /** Un droit demandé à l'apiserver. */
+    /** A permission asked of the apiserver. */
     record Right(String verb, String group, String resource, boolean required) {
     }
 
@@ -72,8 +72,9 @@ public class KubernetesInfrastructureAccessCheck implements InfrastructureAccess
         add(rights, "networking.k8s.io", "networkpolicies", true, "create", "get", "list", "watch", "delete");
         add(rights, "", "events", true, "list", "watch");
         add(rights, "apps", "deployments", false, "create", "get", "list", "watch", "patch", "delete");
-        // ADR 0100 : entrepôts GÉRÉS (postgresql, mysql, mariadb). Indicatifs, comme les deployments : une infrastructure
-        // sans ces droits reste prête pour les runs, seul le déploiement d'un entrepôt y échoue. Les secrets sont déjà demandés.
+        // ADR 0100: MANAGED warehouses (postgresql, mysql, mariadb). Indicative, like the deployments: an infrastructure
+        // without these permissions remains ready for runs, only deploying a warehouse on it fails. Secrets are
+        // already requested.
         add(rights, "apps", "statefulsets", false, "create", "get", "list", "patch", "delete");
         add(rights, "", "persistentvolumeclaims", false, "get", "list", "delete");
         add(rights, "", "resourcequotas", false, "list");
@@ -81,12 +82,12 @@ public class KubernetesInfrastructureAccessCheck implements InfrastructureAccess
     }
 
     /**
-     * ADR 0114, lot K3 (2026-11-25) : sur une infrastructure NON fiable, {@code get secrets} n'est pas requis. graal n'y
-     * lit aucun Secret — ni ceux des runs (rien de la plateforme ne part vers un cluster du locataire), ni la keytab d'une
-     * identité {@code cluster-secret}, que monte le KUBELET (autorisateur de nœud) ; le Role documenté pour le client ne
-     * porte ni {@code get}, ni {@code list}, ni {@code watch} sur les Secrets
-     * ({@code docs/guides/kerberos-keytab-chez-le-client.md}). {@code create} et {@code delete} restent requis (Secret d'un
-     * run Spark réparti, ménage). Fiable : inchangé.
+     * ADR 0114, lot K3 (2026-11-25): on an UNTRUSTED infrastructure, {@code get secrets} is not required. graal
+     * reads no Secret there — neither the runs' (nothing from the platform goes to a tenant cluster), nor the
+     * keytab of a {@code cluster-secret} identity, which the KUBELET mounts (node authorizer); the Role
+     * documented for the customer carries neither {@code get}, nor {@code list}, nor {@code watch} on Secrets
+     * ({@code docs/guides/kerberos-keytab-on-premises.md}). {@code create} and {@code delete} remain required
+     * (Secret of a distributed Spark run, cleanup). Trusted: unchanged.
      */
     static List<Right> rights(boolean untrusted) {
         if (!untrusted) {
@@ -129,8 +130,8 @@ public class KubernetesInfrastructureAccessCheck implements InfrastructureAccess
     }
 
     /**
-     * @param untrusted une cible NON fiable (écrite par un administrateur de locataire, ADR 0088 §4) : {@code get secrets}
-     *                  y devient INDICATIF ({@link #rights(boolean)}).
+     * @param untrusted an UNTRUSTED target (written by a tenant administrator, ADR 0088 §4): {@code get secrets}
+     *                  becomes INDICATIVE there ({@link #rights(boolean)}).
      */
     InfrastructureCheck review(KubernetesClient client, String namespace, boolean untrusted) {
         String server = client.getMasterUrl() == null ? "?" : client.getMasterUrl().toString();
@@ -142,8 +143,8 @@ public class KubernetesInfrastructureAccessCheck implements InfrastructureAccess
         }
         checks.add(serviceAccount(client, server, namespace));
         InfrastructureCheck check = new InfrastructureCheck(namespace, server, checks, InfrastructureCheck.allRequiredAllowed(checks));
-        log.info("Vérification de {} (namespace {}) : {}", server, namespace,
-                check.ready() ? "prête" : "droits manquants " + check.missing());
+        log.info("Check of {} (namespace {}): {}", server, namespace,
+                check.ready() ? "ready" : "missing permissions " + check.missing());
         return check;
     }
 
@@ -167,8 +168,8 @@ public class KubernetesInfrastructureAccessCheck implements InfrastructureAccess
                     : StringUtils.trimToNull(StringUtils.abbreviate(answer.getStatus().getReason(), 200));
             return new InfrastructureCheck.Check(right.verb(), right.resource(), right.group(), allowed, right.required(), null, reason);
         } catch (KubernetesClientException e) {
-            // La PREMIÈRE question dit si l'apiserver répond à ces identifiants : sinon, rien ne sert de
-            // dérouler la liste, c'est un kubeconfig injoignable (400 nommé).
+            // The FIRST question tells whether the apiserver answers these credentials: otherwise, there is no point
+            // going through the list, it is an unreachable kubeconfig (explicit 400).
             if (first || e.getCode() == 0 || e.getCode() == 401) {
                 throw unreachableAt(server, e);
             }
@@ -177,7 +178,7 @@ public class KubernetesInfrastructureAccessCheck implements InfrastructureAccess
         }
     }
 
-    /** Le ServiceAccount des pods des runs, par un vrai GET : il doit EXISTER, pas seulement être lisible. */
+    /** The ServiceAccount of the run pods, with a real GET: it must EXIST, not only be readable. */
     private InfrastructureCheck.Check serviceAccount(KubernetesClient client, String server, String namespace) {
         try {
             ServiceAccount found = client.serviceAccounts().inNamespace(namespace).withName(this.serviceAccount).get();
@@ -193,20 +194,20 @@ public class KubernetesInfrastructureAccessCheck implements InfrastructureAccess
     }
 
     private static InternalException unreachableAt(String server, Throwable e) {
-        log.warn("Apiserver {} injoignable pour la vérification : {}", server, detail(e));
+        log.warn("Apiserver {} unreachable for the check: {}", server, detail(e));
         return StandardErrorCodes.KUBECONFIG_UNREACHABLE.wrapAsException(server, reason(e));
     }
 
     private static InternalException unreachable(Throwable e) {
-        log.warn("Client Kubernetes impossible à construire pour la vérification : {}", detail(e));
+        log.warn("Unable to build a Kubernetes client for the check: {}", detail(e));
         return StandardErrorCodes.KUBECONFIG_UNREACHABLE.wrapAsException("of the kubeconfig", reason(e));
     }
 
     /**
-     * La raison rendue à l'appelant : un code FIXE, jamais le message d'une exception (revue du 2026-10-24,
-     * point 2) — {@code tls}, {@code http_<code>}, {@code server_not_allowed} (politique d'adresse rejouée à
-     * la construction du client), {@code invalid_kubeconfig}, sinon {@code unreachable}. Le détail part au
-     * journal du serveur ({@link #detail}).
+     * The reason returned to the caller: a FIXED code, never an exception's message (review of 2026-10-24,
+     * item 2) — {@code tls}, {@code http_<code>}, {@code server_not_allowed} (address policy replayed at
+     * client construction), {@code invalid_kubeconfig}, otherwise {@code unreachable}. The detail goes to the
+     * server log ({@link #detail}).
      */
     static String reason(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
@@ -228,9 +229,9 @@ public class KubernetesInfrastructureAccessCheck implements InfrastructureAccess
     }
 
     /**
-     * Le détail, pour le JOURNAL seulement : la classe de la cause première, et son message s'il est SÛR
-     * (réseau, TLS, délai, refus écrits ici). Une erreur d'analyse (Jackson, YAML) recopie un extrait de la
-     * source — le kubeconfig, jeton compris : seule sa classe est dite.
+     * The detail, for the LOG only: the class of the root cause, and its message if it is SAFE
+     * (network, TLS, timeout, refusals written here). A parsing error (Jackson, YAML) copies an excerpt of the
+     * source — the kubeconfig, token included: only its class is said.
      */
     static String detail(Throwable e) {
         Throwable root = e;

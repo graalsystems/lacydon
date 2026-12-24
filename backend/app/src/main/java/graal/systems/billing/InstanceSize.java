@@ -8,11 +8,11 @@ package graal.systems.billing;
  */
 
 /**
- * Ce qu'UNE instance d'un type réserve sur le cluster (catalogue des types d'instance, contexte {@code system}) : ce qui
- * convertit des minutes d'instance ({@code s_billing.usage}) en vCPU × heures et Gio × heures alloués (ADR 0089).
+ * What ONE instance of a type reserves on the cluster (instance type catalog, {@code system} context): what
+ * converts instance minutes ({@code s_billing.usage}) into allocated vCPU × hours and GiB × hours (ADR 0089).
  *
- * @param vcpus     les vCPU d'une instance
- * @param memoryGib la mémoire d'une instance, en Gio (2³⁰ octets)
+ * @param vcpus     the vCPUs of an instance
+ * @param memoryGib the memory of an instance, in GiB (2³⁰ bytes)
  */
 public record InstanceSize(double vcpus, double memoryGib) {
 }

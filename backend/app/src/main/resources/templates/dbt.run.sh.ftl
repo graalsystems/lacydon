@@ -8,35 +8,35 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- dbt LOCAL (D1, v1.1 ; fiche orchestrateur-runs.md §3.6, LocalRuntimeMode, DbtCommands).
-     1. le projet arrive par une bibliothèque (archive .tar.gz/.tgz/.zip, ou fichiers) déposée dans
-        /workspace ; les archives sont extraites par tarfile/zipfile de Python, filtre « data » (aucun
-        chemin absolu, aucun `..`, aucun lien qui sorte du dossier) ;
-     2. les secrets du job (/workspace/secrets/unseal.properties, déposé par pull-secrets-and-files
-        sous l'IDENTITÉ du job) deviennent des variables d'environnement : le profiles.yml du projet
-        les lit par `env_var('…')`. Jamais un mot de passe dans une ConfigMap ni dans la spec du pod ;
-     3. chaque commande de la suite (`run test`, `build`…) tourne à son tour, et s'arrête à la
-        première qui échoue ; après chacune, target/run_results.json est résumé ;
-     4. la dernière ligne GRAAL_RUN_RESULTS porte ces résumés : RunEventWatcher la relit à la fin du
-        Job et la range dans les métadonnées du run (`results`) ;
-     5. (lot L4, ADR 0083 §4) une ligne GRAAL_RUN_REPORT porte le RAPPORT D'EXÉCUTION du run au format de la
-        plateforme (RunReport : invocations, et par étape issue normalisée, durée, rows_affected, message,
-        dépendances), que n'importe quel runtime peut émettre. C'est ICI, et seulement ici, que les mots de
-        dbt (run_results.json, sources.json pour `source freshness`, manifest.json) sont traduits : aucune
-        notion de dbt n'entre dans l'API. CHOIX DU CHEMIN : le journal, comme GRAAL_RUN_RESULTS et
-        GRAAL_OPENLINEAGE — RunEventWatcher le relit déjà sous son propre compte (pods/log), donc ni Secret,
-        ni droit d'écriture du pod vers graal-api, ni accès réseau de plus. graal-api le range en base
-        (30 jours) ; GET .../runs/{runId}/report le sert. Ce sont des faits DÉCLARÉS par le run, bornés à
-        900 000 octets (messages puis étapes retirés au besoin).
-     Les commandes à deux mots (`source freshness`, `docs generate`) sont UN élément de la suite ; leur
-     fichier de résumé porte le nom avec `_` (SLUG), jamais un espace.
-     6. (2026-11-04) le LIGNAGE : dbt_openlineage.py lit manifest.json et le run_results.json de chaque
-        commande et imprime des lignes GRAAL_OPENLINEAGE {RunEvent} (jeux nommés comme openlineage-dbt :
-        `postgres://<hôte>:<port>`, `<base>.<schéma>.<table>`), le canal des runs low-code (ADR 0072) :
-        ni jeton, ni réseau, ni paquet (PyYAML et Jinja2 viennent de dbt-core, l'image du client suffit).
-        Un échec d'émission ne change JAMAIS le code de sortie du run.
-     Plus de dbt-ol ni d'OPENLINEAGE_URL=localhost (aucun collecteur), plus de /root/.dbt.
-     Rootfs en lecture seule : logs et target sous /tmp. -->
+<#-- LOCAL dbt (D1, v1.1; record run-orchestrator.md §3.6, LocalRuntimeMode, DbtCommands).
+     1. the project arrives as a library (.tar.gz/.tgz/.zip archive, or files) placed in
+        /workspace; archives are extracted by Python's tarfile/zipfile, "data" filter (no
+        absolute path, no `..`, no link leaving the folder);
+     2. the job's secrets (/workspace/secrets/unseal.properties, placed by pull-secrets-and-files
+        under the job's IDENTITY) become environment variables: the project's profiles.yml
+        reads them through `env_var('…')`. Never a password in a ConfigMap or in the pod spec;
+     3. each command of the sequence (`run test`, `build`…) runs in turn, and stops at the
+        first that fails; after each one, target/run_results.json is summarized;
+     4. the last GRAAL_RUN_RESULTS line carries these summaries: RunEventWatcher reads it back at the end
+        of the Job and stores it in the run's metadata (`results`);
+     5. (lot L4, ADR 0083 §4) a GRAAL_RUN_REPORT line carries the run's EXECUTION REPORT in the platform's
+        format (RunReport: invocations, and per step normalized outcome, duration, rows_affected, message,
+        dependencies), which any runtime can emit. It is HERE, and only here, that dbt's words
+        (run_results.json, sources.json for `source freshness`, manifest.json) are translated: no
+        dbt notion enters the API. CHOICE OF PATH: the log, like GRAAL_RUN_RESULTS and
+        GRAAL_OPENLINEAGE — RunEventWatcher already reads it back under its own account (pods/log), hence no
+        Secret, no write permission from the pod to graal-api, no extra network access. graal-api stores it
+        in the database (30 days); GET .../runs/{runId}/report serves it. These are facts DECLARED by the
+        run, bounded to 900,000 bytes (messages then steps removed if needed).
+     Two-word commands (`source freshness`, `docs generate`) are ONE element of the sequence; their
+     summary file carries the name with `_` (SLUG), never a space.
+     6. (2026-11-04) LINEAGE: dbt_openlineage.py reads manifest.json and the run_results.json of each
+        command and prints GRAAL_OPENLINEAGE {RunEvent} lines (datasets named like openlineage-dbt:
+        `postgres://<host>:<port>`, `<database>.<schema>.<table>`), the channel of low-code runs (ADR 0072):
+        no token, no network, no package (PyYAML and Jinja2 come from dbt-core, the customer's image is
+        enough). An emission failure NEVER changes the run's exit code.
+     No more dbt-ol or OPENLINEAGE_URL=localhost (no collector), no more /root/.dbt.
+     Read-only rootfs: logs and target under /tmp. -->
 <#assign lr = localRuntime>
 #!/bin/bash
 <#include "debug.sh.ftl">
@@ -56,28 +56,29 @@ for archive in sorted(glob.glob("/workspace/*") + glob.glob("/workspace/files/*"
     if archive.endswith((".tar.gz", ".tgz", ".tar")):
         with tarfile.open(archive) as t:
             t.extractall(dest, filter="data")
-        print("extrait :", os.path.basename(archive))
+        print("extract :", os.path.basename(archive))
     elif archive.endswith(".zip"):
         with zipfile.ZipFile(archive) as z:
             for member in z.namelist():
                 target = os.path.realpath(os.path.join(dest, member))
                 if not target.startswith(os.path.realpath(dest) + os.sep):
-                    raise SystemExit("archive refusée, chemin hors du projet : " + member)
+                    raise SystemExit("archive refused, path outside the project: " + member)
             z.extractall(dest)
-        print("extrait :", os.path.basename(archive))
+        print("extract :", os.path.basename(archive))
 </#noparse>
 GRAAL_DBT_EXTRACT
 [ $? -eq 0 ] || exit 2
 </#if>
 
-<#-- project_dir (2026-10-21) : le projet est DANS l'image du job (docker_image d'un client), pas dans une
-     bibliothèque. Chemin validé par JobManager (absolu, caractères sûrs, pas de `..`), passé entre apostrophes. -->
+<#-- project_dir (2026-10-21): the project is IN the job's image (a customer's docker_image), not in a
+     library. Path validated by JobManager (absolute, safe characters, no `..`), passed between apostrophes. -->
 <#if (lr.dbtGit!false)>
-<#-- ADR 0118 : le projet vient d'un dépôt git cloné par l'init-container de la plateforme ; project_dir et profile
-     sont RELATIFS au dépôt (validés par DbtGit : sans /, sans ..), passés par shq. -->
+<#-- ADR 0118: the project comes from a git repository cloned by the platform's init container; project_dir and
+ profile
+     are RELATIVE to the repository (validated by DbtGit: no /, no ..), passed through shq. -->
 REPO=/workspace/repo
 if [ ! -d "$REPO/.git" ]; then
-  echo "dbt : le dépôt n'a pas été cloné dans $REPO (voir le journal de l'init-container git-clone)" >&2
+  echo "dbt: the repository was not cloned into $REPO (see the log of the git-clone init container)" >&2
   exit 2
 fi
 <#if (lr.dbtProjectDir!"")?has_content>
@@ -86,19 +87,19 @@ PROJECT_DIR="$REPO"/${shq(lr.dbtProjectDir)}
 PROJECT_DIR="$REPO"
 </#if>
 if [ ! -f "$PROJECT_DIR/dbt_project.yml" ]; then
-  echo "dbt : pas de dbt_project.yml dans $PROJECT_DIR (option project_dir : dossier relatif au dépôt)" >&2
+  echo "dbt: no dbt_project.yml in $PROJECT_DIR (option project_dir: folder relative to the repository)" >&2
   exit 2
 fi
 <#elseif (lr.dbtProjectDir!"")?has_content>
 PROJECT_DIR=${shq(lr.dbtProjectDir)}
 if [ ! -f "$PROJECT_DIR/dbt_project.yml" ]; then
-  echo "dbt : pas de dbt_project.yml dans $PROJECT_DIR (option project_dir : le projet dans l'image)" >&2
+  echo "dbt: no dbt_project.yml in $PROJECT_DIR (option project_dir: the project in the image)" >&2
   exit 2
 fi
 <#else>
 PROJECT_FILE=$(find /workspace/project /workspace -maxdepth 4 -name dbt_project.yml -not -path '*/dbt_packages/*' 2>/dev/null | sort | head -1)
 if [ -z "$PROJECT_FILE" ]; then
-  echo "dbt : aucun dbt_project.yml dans /workspace (bibliothèque attendue : le projet, en archive ou en fichiers)" >&2
+  echo "dbt: no dbt_project.yml in /workspace (library expected: the project, as an archive or files)" >&2
   exit 2
 fi
 PROJECT_DIR=$(dirname "$PROJECT_FILE")
@@ -113,20 +114,20 @@ PROFILES_DIR="$PROJECT_DIR"/${shq(lr.dbtProfilesDir)}
 PROFILES_DIR="$PROJECT_DIR"
 </#if>
 if [ ! -f "$PROFILES_DIR/profiles.yml" ]; then
-  echo "dbt : pas de profiles.yml dans $PROFILES_DIR (option profile : dossier relatif au projet)" >&2
+  echo "dbt: no profiles.yml in $PROFILES_DIR (option profile: folder relative to the project)" >&2
   exit 2
 fi
-<#-- SEC-5 (2026-10-06) : la cible HORS des guillemets doubles. Entre guillemets doubles, les apostrophes
-     de `shq` sont du texte, et un `$(…)` dans la cible s'exécutait (trouvé par ShellInjectionTemplatesTest). -->
-echo "dbt : projet $PROJECT_DIR, profils $PROFILES_DIR, cible "${shq(job.options.target!"dev")}
+<#-- SEC-5 (2026-10-06): the target OUTSIDE double quotes. Between double quotes, the apostrophes
+     of `shq` are text, and a `$(…)` in the target was executed (found by ShellInjectionTemplatesTest). -->
+echo "dbt: project $PROJECT_DIR, profiles $PROFILES_DIR, target "${shq(job.options.target!"dev")}
 
-<#-- Lot L1 : les secrets du job sont exposes (env_var()) par le fragment commun, inclus par local.prelude.sh.ftl. -->
+<#-- Lot L1: the job's secrets are exposed (env_var()) by the common fragment, included by local.prelude.sh.ftl. -->
 
 cat > /tmp/graal-dbt/summary.py <<'GRAAL_DBT_SUMMARY'
 <#noparse>
 import json, os, sys
 command, slug, code = sys.argv[1], sys.argv[2], int(sys.argv[3])
-# `source freshness` écrit sources.json ; les autres commandes, run_results.json.
+# `source freshness` writes sources.json; the other commands, run_results.json.
 name = "sources.json" if command == "source freshness" else "run_results.json"
 path = os.path.join(os.environ["DBT_TARGET_PATH"], name)
 summary = {"command": command, "exit_code": code}
@@ -159,11 +160,11 @@ try:
                     "nodes": nodes, "truncated": len(data.get("results", [])) > len(nodes)})
     full["elapsed"] = summary["elapsed"]
     if name == "run_results.json":
-        # Pour le lignage (dbt_openlineage.py) : le run_results.json de CHAQUE commande, la suivante l'écrase.
+        # For lineage (dbt_openlineage.py): the run_results.json of EACH command, the next one overwrites it.
         with open("/tmp/graal-dbt/" + slug + ".run_results.json", "w") as f:
             json.dump(data, f)
 except FileNotFoundError:
-    summary["error"] = name + " absent"
+    summary["error"] = name + " missing"
 with open("/tmp/graal-dbt/" + slug + ".json", "w") as f:
     json.dump(summary, f)
 with open("/tmp/graal-dbt/" + slug + ".full.json", "w") as f:
@@ -179,7 +180,7 @@ for COMMAND in <#list lr.dbtCommands as command>${shq(command)}<#sep> </#sep></#
   rm -f "$DBT_TARGET_PATH/run_results.json" "$DBT_TARGET_PATH/sources.json"
   SLUG=${r"${COMMAND// /_}"}
   echo "Command: dbt $COMMAND"
-  # $COMMAND sans guillemets : « source freshness » est deux mots pour dbt (valeur de la liste blanche DbtCommands)
+  # $COMMAND without quotes: "source freshness" is two words for dbt (value from the DbtCommands allowlist)
   dbt --no-use-colors $COMMAND --project-dir "$PROJECT_DIR" --profiles-dir "$PROFILES_DIR" --target ${shq(job.options.target!"dev")}<#list (job.parameters![]) + (run.parameters![]) as parameter> ${shq(parameter)}</#list>
   CODE=$?
   python3 /tmp/graal-dbt/summary.py "$COMMAND" "$SLUG" "$CODE"
@@ -199,7 +200,7 @@ for command in sys.argv[1:]:
         with open("/tmp/graal-dbt/" + command + ".json") as f:
             commands.append(json.load(f))
     except FileNotFoundError:
-        commands.append({"command": command, "error": "résumé absent"})
+        commands.append({"command": command, "error": "summary missing"})
 payload = json.dumps({"type": "dbt", "commands": commands}, separators=(",", ":"))
 while len(payload) > 60000 and any(c.get("nodes") for c in commands):
     for c in commands:
@@ -210,8 +211,8 @@ while len(payload) > 60000 and any(c.get("nodes") for c in commands):
 print("GRAAL_RUN_RESULTS " + payload, flush=True)
 </#noparse>
 GRAAL_DBT_RESULTS
-<#-- Mesures du run (ADR 0111) : une ligne GRAAL_RUN_METRICS, tirée des mêmes résumés que GRAAL_RUN_RESULTS. Jamais
-     bloquante : un résumé illisible ne produit simplement pas de point. -->
+<#-- Run metrics (ADR 0111): one GRAAL_RUN_METRICS line, drawn from the same summaries as GRAAL_RUN_RESULTS. Never
+     blocking: an unreadable summary simply produces no point. -->
 python3 - $DONE <<'GRAAL_DBT_METRICS'
 <#noparse>
 import json, sys
@@ -248,7 +249,7 @@ python3 - $DONE <<'GRAAL_DBT_REPORT'
 <#noparse>
 import json, os, sys
 LIMIT = 900000
-# Le vocabulaire de dbt traduit en issues de la plateforme (RunReport.OUTCOMES) ; le mot brut reste dans `status`.
+# dbt's vocabulary translated into platform outcomes (RunReport.OUTCOMES); the raw word stays in `status`.
 OUTCOMES = {"success": "success", "pass": "success", "error": "failure", "fail": "failure",
             "runtime error": "failure", "warn": "warning", "skipped": "skipped"}
 commands = []
@@ -299,12 +300,12 @@ if invocations:
     print("GRAAL_RUN_REPORT " + payload, flush=True)
 </#noparse>
 GRAAL_DBT_REPORT
-<#-- Lignage OpenLineage (2026-11-04) : après les commandes, jamais bloquant (le script sort toujours en 0 ;
-     un python3 absent ou tué ne fait qu'écrire la ligne de repli). -->
+<#-- OpenLineage lineage (2026-11-04): after the commands, never blocking (the script always exits 0;
+     an absent or killed python3 only writes the fallback line). -->
 cat > /tmp/graal-dbt/openlineage.py <<'GRAAL_DBT_OPENLINEAGE'
 <#include "dbt_openlineage.py" parse=false>
 GRAAL_DBT_OPENLINEAGE
 GRAAL_DBT_STARTED="$GRAAL_DBT_STARTED" python3 /tmp/graal-dbt/openlineage.py "$PROJECT_DIR" "$PROFILES_DIR" ${shq(job.options.target!"dev")} "$EXIT_CODE" $DONE \
-  || echo "dbt : lignage OpenLineage non émis (sans effet sur le run)"
+  || echo "dbt: OpenLineage lineage not emitted (no effect on the run)"
 echo "Exit with status $EXIT_CODE"
 exit $EXIT_CODE

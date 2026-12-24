@@ -22,24 +22,24 @@ import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 
 /**
- * La SEULE façon de lire un XML venu d'un utilisateur dans graal-api (ADR 0105, lot H5 : workflows Oozie). Un
- * {@link DocumentBuilderFactory} par défaut résout les entités externes (XXE : lecture de fichiers locaux, requêtes
- * vers le réseau interne) et développe les entités internes sans borne (« billion laughs ») ; ici :
+ * The ONLY way to read XML coming from a user in graal-api (ADR 0105, lot H5: Oozie workflows). A
+ * default {@link DocumentBuilderFactory} resolves external entities (XXE: reading local files, requests
+ * to the internal network) and expands internal entities without bound ("billion laughs"); here:
  * <ul>
- *   <li>toute déclaration {@code DOCTYPE} est refusée ({@code disallow-doctype-decl}) — ce qui ferme XXE et
- *       l'expansion d'entités à la racine ;</li>
- *   <li>entités externes générales et paramètres coupées, DTD externe jamais chargée, XInclude coupé, accès
- *       externe vide pour DTD et schéma, traitement sécurisé (limites du JDK) ;</li>
- *   <li>taille bornée AVANT l'analyse.</li>
+ *   <li>any {@code DOCTYPE} declaration is refused ({@code disallow-doctype-decl}) — which closes XXE and
+ *       entity expansion at the root;</li>
+ *   <li>external general and parameter entities turned off, external DTD never loaded, XInclude off, empty
+ *       external access for DTD and schema, secure processing (JDK limits);</li>
+ *   <li>size bounded BEFORE parsing.</li>
  * </ul>
- * Une entrée refusée lève {@link IllegalArgumentException} avec un message sans le contenu.
+ * A refused input throws {@link IllegalArgumentException} with a message without the content.
  */
 public final class XmlSafety {
 
     private XmlSafety() {
     }
 
-    /** Une fabrique durcie (espaces de noms activés : les éléments se lisent par leur nom local). */
+    /** A hardened factory (namespaces enabled: elements are read by their local name). */
     public static DocumentBuilderFactory factory() {
         DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
         try {
@@ -49,7 +49,7 @@ public final class XmlSafety {
             f.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
             f.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
         } catch (ParserConfigurationException e) {
-            throw new IllegalStateException("analyseur XML du JDK sans les protections attendues", e);
+            throw new IllegalStateException("JDK XML parser without the expected protections", e);
         }
         f.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
         f.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
@@ -59,24 +59,24 @@ public final class XmlSafety {
         return f;
     }
 
-    /** Analyse {@code xml} (au plus {@code maxBytes} octets en UTF-8) ; {@code what} nomme l'entrée dans l'erreur. */
+    /** Parses {@code xml} (at most {@code maxBytes} bytes in UTF-8); {@code what} names the input in the error. */
     public static Document parse(String xml, int maxBytes, String what) {
         if (xml == null || xml.isBlank()) {
-            throw new IllegalArgumentException(what + " : document vide");
+            throw new IllegalArgumentException(what + ": empty document");
         }
         if (xml.getBytes(StandardCharsets.UTF_8).length > maxBytes) {
-            throw new IllegalArgumentException(what + " : plus de " + maxBytes + " octets");
+            throw new IllegalArgumentException(what + ": more than " + maxBytes + " bytes");
         }
         try {
             DocumentBuilder builder = factory().newDocumentBuilder();
-            builder.setErrorHandler(new org.xml.sax.helpers.DefaultHandler()); // pas de « [Fatal Error] » sur stderr
+            builder.setErrorHandler(new org.xml.sax.helpers.DefaultHandler()); // no "[Fatal Error]" on stderr
             return builder.parse(new InputSource(new StringReader(xml)));
         } catch (SAXException e) {
-            // Le message de l'analyseur ne cite pas le contenu (ligne, colonne, règle) : il aide à corriger.
-            String reason = e.getMessage() == null ? "XML illisible" : e.getMessage();
-            throw new IllegalArgumentException(what + " : XML refusé (" + (reason.length() > 200 ? reason.substring(0, 200) : reason) + ")");
+            // The parser message does not quote the content (line, column, rule): it helps to fix it.
+            String reason = e.getMessage() == null ? "unreadable XML" : e.getMessage();
+            throw new IllegalArgumentException(what + ": XML refused (" + (reason.length() > 200 ? reason.substring(0, 200) : reason) + ")");
         } catch (ParserConfigurationException | IOException e) {
-            throw new IllegalArgumentException(what + " : XML illisible");
+            throw new IllegalArgumentException(what + ": unreadable XML");
         }
     }
 }

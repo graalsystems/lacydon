@@ -14,13 +14,13 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 
 /**
- * Un défi ALTCHA ne sert qu'une fois, quelle que soit la réplique qui le reçoit (SEC-8, 2026-10-06).
- * Servi par le registre des jetons à usage unique de la plateforme ({@code s_system.single_use}),
- * par un pont ({@code app.bridge.SupportBridges}) : jamais un registre en mémoire, qui laisserait le
- * même défi passer une fois par réplique.
+ * An ALTCHA challenge serves only once, whatever the replica that receives it (SEC-8, 2026-10-06).
+ * Served by the platform's single-use token registry ({@code s_system.single_use}),
+ * through a bridge ({@code app.bridge.SupportBridges}): never an in-memory registry, which would let the
+ * same challenge pass once per replica.
  */
 public interface ChallengeReplayAdapter {
 
-    /** {@code true} au premier usage de {@code challenge}, {@code false} ensuite. */
+    /** {@code true} on the first use of {@code challenge}, {@code false} afterwards. */
     Mono<Boolean> claim(String challenge, Instant expiresAt, Instant now);
 }

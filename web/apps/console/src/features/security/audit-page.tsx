@@ -10,14 +10,14 @@ import { Button } from '@/components/ui/button';
 import { formatRelative } from '@/lib/format';
 
 /**
- * Audit. Brief : `docs/porting/vague-2/securite-audit.md`. **Acte 7b (repli de la décision 10.7).**
- * `GET /auditlogs` est RÉEL sur graal-api (mesuré : 11 connexions `type: 'login'` de
- * `platform-admin`, avec `ip` et `created`) — ce n'est pas un stub, on le porte.
+ * Audit. Brief: `docs/porting/wave-2/security-audit.md`. **Act 7b (fallback of decision 10.7).**
+ * `GET /auditlogs` is REAL on graal-api (measured: 11 sign-ins `type: 'login'` of
+ * `platform-admin`, with `ip` and `created`) — it is not a stub, we port it.
  *
- * Le schéma `AuditLog` ne porte que des connexions (`type`, `ip`, `location`, `user`,
- * `created`) : pas d'action ni de ressource. L'écran le dit (`scopeNote`) plutôt que de laisser
- * croire qu'il journalise les gestes des agents. Une identité machine (agent) est reconnue par
- * son nom ou son identifiant dans `GET /identities`.
+ * The `AuditLog` schema carries only sign-ins (`type`, `ip`, `location`, `user`,
+ * `created`): no action or resource. The screen says so (`scopeNote`) rather than letting
+ * people believe it logs the actions of agents. A machine identity (agent) is recognized by
+ * its name or id in `GET /identities`.
  */
 const AUDIT_TYPES = ['login', 'logout', 'login_error'] as const;
 type AuditType = (typeof AUDIT_TYPES)[number];
@@ -121,7 +121,7 @@ export function AuditPage({ tenantId }: { tenantId: string }) {
       meta={<p className="max-w-2xl text-2xs text-muted-foreground">{t('security.audit.scopeNote')}</p>}
       state={{ isPending: logs.isPending, error: logs.error, data: asPage(logs.data) }}
       columns={columns}
-      // Aucun identifiant sur `AuditLog` : la clé est la combinaison des champs.
+      // No id on `AuditLog`: the key is the combination of the fields.
       rowKey={(entry) =>
         `${entry.created ?? ''}|${entry.user?.id ?? ''}|${entry.ip ?? ''}|${entry.type ?? ''}`
       }
@@ -150,7 +150,7 @@ export function AuditPage({ tenantId }: { tenantId: string }) {
       defaultSort={{ columnId: 'when', direction: 'desc' }}
       pagination={{ mode: 'client', size: 25 }}
       secondaryActions={
-        // Le `onRefresh()` du legacy était vide : ici il recharge vraiment.
+        // The legacy `onRefresh()` was empty: here it really reloads.
         <Button variant="outline" size="sm" onClick={() => void logs.refetch()} data-testid="audit-refresh">
           <RefreshCwIcon />
           {t('common.refresh')}

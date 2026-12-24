@@ -6,14 +6,14 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 
- ADR 0097 — le conteneur de POUSSÉE d'une construction d'image de runtime (l'outil de la plateforme,
- runtime-images/image-builder : toolbox + crane). Il est le SEUL à monter l'identifiant de poussée
- (DOCKER_CONFIG, la clé GRAAL_REGISTRY_AUTH du Secret du run). Il ne lit dans /layer que des DONNÉES :
- le chemin archivé est recalculé ici depuis la configuration de l'image de base (HOME, PYTHONUSERBASE),
- jamais lu dans ce que l'installation a écrit. Pas de démon, pas de root, pas de privilège :
- `crane append` ajoute UNE couche à la base et pousse, `crane mutate` pose les labels de provenance.
- Dernière ligne : GRAAL_RUN_RESULTS avec le digest, relue par la plateforme (RunResults) et épinglée
- dans la version du runtime.
+ ADR 0097 — the PUSH container of a runtime image build (the platform tool,
+ runtime-images/image-builder: toolbox + crane). It is the ONLY one that mounts the push credential
+ (DOCKER_CONFIG, the GRAAL_REGISTRY_AUTH key of the run's Secret). It only reads DATA from /layer:
+ the archived path is recomputed here from the base image configuration (HOME, PYTHONUSERBASE),
+ never read from what the installation wrote. No daemon, no root, no privilege:
+ `crane append` adds ONE layer to the base and pushes, `crane mutate` sets the provenance labels.
+ Last line: GRAAL_RUN_RESULTS with the digest, read back by the platform (RunResults) and pinned
+ in the runtime version.
 -->
 <#noparse>
 #!/bin/bash
@@ -24,9 +24,9 @@ if [ "$GRAAL_BUILD_INSECURE" = "true" ]; then
   flags+=(--insecure)
 fi
 echo "[graal] base : $GRAAL_BUILD_BASE"
-echo "[graal] cible : $GRAAL_BUILD_TARGET"
+echo "[graal] target : $GRAAL_BUILD_TARGET"
 BASE_DIGEST=$(crane digest "${flags[@]}" "$GRAAL_BUILD_BASE")
-# Le site utilisateur de l'image de base, d'après SA configuration : PYTHONUSERBASE, sinon $HOME/.local.
+# The user site of the base image, according to ITS configuration: PYTHONUSERBASE, otherwise $HOME/.local.
 CONFIG=$(crane config "${flags[@]}" "$GRAAL_BUILD_BASE")
 envof() { printf '%s' "$CONFIG" | jq -r --arg k "$1" '(.config.Env // [])[] | select(startswith($k + "=")) | sub("^[^=]*="; "")' | tail -n1; }
 USERBASE=$(envof PYTHONUSERBASE)
@@ -36,16 +36,16 @@ if [ -z "$USERBASE" ]; then
 fi
 REL="${USERBASE#/}"
 if ! [[ "$REL" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "$REL" == *..* ]]; then
-  echo "[graal] site utilisateur de la base illisible : $USERBASE" >&2
+  echo "[graal] unreadable user site of the base: $USERBASE" >&2
   exit 3
 fi
 if [ ! -d "/layer/root/$REL" ] || [ -z "$(ls -A "/layer/root/$REL" 2>/dev/null)" ]; then
-  echo "[graal] aucune dépendance installée sous /$REL : rien à ajouter à la base" >&2
+  echo "[graal] no dependency installed under /$REL: nothing to add to the base" >&2
   exit 4
 fi
-# Les seuls fichiers de la couche : le site utilisateur, propriétaire et droits numériques conservés.
+# The only files of the layer: the user site, numeric owner and permissions preserved.
 tar -C /layer/root -cf /tmp/layer.tar "$REL"
-echo "[graal] couche : /$REL ($(du -h /tmp/layer.tar | cut -f1))"
+echo "[graal] layer: /$REL ($(du -h /tmp/layer.tar | cut -f1))"
 crane append "${flags[@]}" -b "$GRAAL_BUILD_BASE" -f /tmp/layer.tar -t "$GRAAL_BUILD_TARGET" >/dev/null
 crane mutate "${flags[@]}" "$GRAAL_BUILD_TARGET" \
   --label "org.opencontainers.image.base.name=$GRAAL_BUILD_BASE" \

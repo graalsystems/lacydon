@@ -15,12 +15,12 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-billing-updates-0.1-carte.xml">
 
-    <!-- PCI (2026-10-02) : graal ne garde JAMAIS le CVC d'une carte, ni son numéro complet. Le code
-         ne les écrit plus (CreditCardDetails) ; ce changeset purge ce qui a été écrit avant : le
-         « cvc » retiré, le « number » réduit à ses quatre derniers chiffres (même masque que
-         CreditCardDetails.mask). Tous contextes. Irréversible PAR CONSTRUCTION : aucun retour
-         arrière ne doit pouvoir recréer un CVC. Seules les lignes « credit_card » sont lues, écrites
-         en JSON par l'application. Contrôle : CardDataPurgeMigrationTest. -->
+    <!-- PCI (2026-10-02): graal NEVER keeps a card's CVC, nor its full number. The code
+         no longer writes them (CreditCardDetails); this changeset purges what was written before: the
+         "cvc" removed, the "number" reduced to its last four digits (same mask as
+         CreditCardDetails.mask). All contexts. Irreversible BY CONSTRUCTION: no rollback
+         must be able to recreate a CVC. Only the "credit_card" rows are read, written
+         as JSON by the application. Check: CardDataPurgeMigrationTest. -->
     <changeSet author="graal" id="billing-updates-0.1-carte-purge" dbms="postgresql">
         <sql splitStatements="false"><![CDATA[
 update payment_method

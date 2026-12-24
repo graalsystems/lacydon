@@ -16,16 +16,16 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Un bean de REMPLACEMENT qui n'existe que si ce drapeau {@link RuntimeFlag} est coupé (chantier natif, ADR 0107,
- * lot 3) : le bouchon 501 écrit à la main d'un port « à protocole » ({@code DisabledModuleAdapters}). Il remplace
- * {@code @ConditionalOnProperty(name = …, havingValue = "false")}, que l'AOT de Spring aurait figé au build ;
- * {@code RuntimeFlagGate} retire sa définition au démarrage quand le drapeau est actif.
+ * A REPLACEMENT bean that only exists if this {@link RuntimeFlag} flag is off (native workstream, ADR 0107,
+ * lot 3): the hand-written 501 stub of a "protocol" port ({@code DisabledModuleAdapters}). It replaces
+ * {@code @ConditionalOnProperty(name = …, havingValue = "false")}, which Spring AOT would have frozen at build;
+ * {@code RuntimeFlagGate} removes its definition at startup when the flag is on.
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.TYPE, ElementType.METHOD})
 public @interface RuntimeFlagFallback {
 
-    /** Le nom du drapeau (sa première propriété, celle qui le nomme dans {@code @RuntimeFlag}). */
+    /** The flag name (its first property, the one that names it in {@code @RuntimeFlag}). */
     String value();
 }

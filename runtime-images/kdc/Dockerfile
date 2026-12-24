@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-# kdc — le KDC Kerberos MIT GÉRÉ d'un locataire (ADR 0114 révisée : un KDC par client, dans le namespace de son
-# infrastructure privée). Sans état : la base est reconstruite en mémoire à chaque démarrage à partir de
-#   - une clé racine (Secret du namespace, fichier /etc/graal-kdc/root, 64 caractères hex), dont dérivent la clé
-#     maîtresse, la clé du krbtgt et le mot de passe de chaque principal (HMAC-SHA256, voir graal-kdc.sh) ;
-#   - la liste des principaux et de leur kvno (GRAAL_KDC_PRINCIPALS), posée par graal-api sur le Deployment.
-# PKINIT (lot KG2a, GRAAL_KDC_PKINIT=1) : l'autorité et le certificat du KDC dérivent AUSSI de la clé racine, calculés
-# dans le pod au démarrage (openssl) ; le Secret ne porte toujours que la clé racine. Plugin : krb5-pkinit
-# (/usr/lib/krb5/plugins/preauth/pkinit.so), même version que krb5.
-# Deux répliques construisent donc la MÊME base, et un redémarrage ne change aucune clé : les tickets et keytabs
-# déjà délivrés restent valides. Ni kadmind ni kpasswd : aucune administration à distance, la base ne bouge que
-# par un nouveau gabarit de pod (rollout).
+# kdc: the MANAGED MIT Kerberos KDC of a tenant (revised ADR 0114: one KDC per customer, in the namespace of its
+# private infrastructure). Stateless: the database is rebuilt in memory at each startup from
+#   - a root key (Secret of the namespace, file /etc/graal-kdc/root, 64 hex characters), from which derive the
+#     master key, the krbtgt key and the password of each principal (HMAC-SHA256, see graal-kdc.sh);
+#   - the list of principals and their kvno (GRAAL_KDC_PRINCIPALS), set by graal-api on the Deployment.
+# PKINIT (lot KG2a, GRAAL_KDC_PKINIT=1): the authority and the KDC certificate ALSO derive from the root
+# key, computed in the pod at startup (openssl); the Secret still only carries the root key. Plugin: krb5-pkinit
+# (/usr/lib/krb5/plugins/preauth/pkinit.so), same version as krb5.
+# Two replicas therefore build the SAME database, and a restart changes no key: the tickets and keytabs
+# already issued stay valid. Neither kadmind nor kpasswd: no remote administration, the database only changes
+# through a new pod template (rollout).
 #
-# Non-root (10001), PSA restricted, rootfs en lecture seule : tout s'écrit dans /var/lib/graal-kdc (emptyDir en
-# mémoire). Port 8888 (TCP et UDP) : un non-root ne peut pas écouter sur 88, le Service traduit 88 → 8888.
+# Non-root (10001), PSA restricted, read-only rootfs: everything is written to /var/lib/graal-kdc (in-memory
+# emptyDir). Port 8888 (TCP and UDP): a non-root cannot listen on 88, the Service translates 88 → 8888.
 FROM alpine:3.21@sha256:ce64758a109eb420d874a118f87920e625e12d3634e03b4a5573fd9f6e5d3507
 
-# Paquets alpine natifs, versions figées (snapshot apk d'alpine 3.21, relevées le 2026-11-08).
+# Native alpine packages, frozen versions (alpine 3.21 apk snapshot, checked on 2026-11-08).
 RUN apk add --no-cache \
         bash=5.2.37-r0 \
         krb5=1.21.3-r0 \

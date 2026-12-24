@@ -43,10 +43,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * ADR 0114, lot K4 (2026-11-25) : le test d'une connexion kerbérisée ne passe plus par graal-api — le 501
- * {@code connection.kerberos-managed.test} et le 501 {@code connection.kafka} deviennent un vrai test par un run, même
- * quand {@code test-in-run} est coupé pour {@code http} ; l'inspection et la récolte d'une connexion kerbérisée sont
- * coupées (501 nommés) ; aucune sonde de graal-api n'est jamais appelée.
+ * ADR 0114, lot K4 (2026-11-25): the test of a kerberized connection no longer goes through graal-api — the 501
+ * {@code connection.kerberos-managed.test} and the 501 {@code connection.kafka} become a real test through a run,
+ * even when {@code test-in-run} is turned off for {@code http}; inspecting and harvesting a kerberized
+ * connection are turned off (explicit 501s); no graal-api probe is ever called.
  */
 class DataConnectionKerberosTestRunTest {
 
@@ -87,19 +87,19 @@ class DataConnectionKerberosTestRunTest {
         c.setId("conn-k");
         c.setProjectId("p-1");
         c.setType(type);
-        c.setHost("broker.equipe-data.svc.cluster.local");
+        c.setHost("broker.team-data.svc.cluster.local");
         c.setKerberosManaged(true);
         when(this.repository.findConnectionById(this.tenant, "p-1", "conn-k")).thenReturn(Mono.just(c));
         return c;
     }
 
     @Test
-    @DisplayName("kafka kerberos_managed : un run, sous l'identité run/<projet> du KDC géré, sur l'infrastructure demandée")
+    @DisplayName("kafka kerberos_managed: one run, under the run/<project> identity of the managed KDC, on the requested infrastructure")
     void managedKafkaIsTestedByARun() {
         stored(DataConnection.KAFKA);
         ManagedKdc kdc = new ManagedKdc();
         kdc.setRealm("ENERGIE-DEMO.GRAAL");
-        kdc.setHost("kdc-abc.equipe-data.svc.cluster.local");
+        kdc.setHost("kdc-abc.team-data.svc.cluster.local");
         when(this.kdcs.locate(this.tenant)).thenReturn(Mono.just(kdc));
 
         ConnectionTestResult r = this.manager.testConnection(this.tenant, this.project, "conn-k", "infra-b").block(Duration.ofSeconds(5));
@@ -113,7 +113,7 @@ class DataConnectionKerberosTestRunTest {
     }
 
     @Test
-    @DisplayName("kerberos_managed sans KDC géré : 400 KERBEROS_KDC_NOT_FOUND, aucun run")
+    @DisplayName("kerberos_managed without a managed KDC: 400 KERBEROS_KDC_NOT_FOUND, no run")
     void managedWithoutKdc() {
         stored(DataConnection.HDFS);
         when(this.kdcs.locate(this.tenant)).thenReturn(Mono.empty());
@@ -123,7 +123,7 @@ class DataConnectionKerberosTestRunTest {
     }
 
     @Test
-    @DisplayName("keytab du coffre sans secret_id : 400 nommé, aucun run")
+    @DisplayName("vault keytab without secret_id: explicit 400, no run")
     void vaultKeytabWithoutSecret() {
         DataConnection c = stored(DataConnection.HDFS);
         c.setKerberosManaged(null);
@@ -134,11 +134,11 @@ class DataConnectionKerberosTestRunTest {
     }
 
     @Test
-    @DisplayName("K2 : une connexion à kerberos_identity_id n'est jamais testée en authentification simple — non projetée (pas d'identité lisible) : 400, inspection 501")
+    @DisplayName("K2: a connection with kerberos_identity_id is never tested with simple authentication — not projected (no readable identity): 400, inspection 501")
     void kerberosIdentityConnectionIsNeverTestedSimple() {
         DataConnection c = stored(DataConnection.HDFS);
         c.setKerberosManaged(null);
-        c.setKerberosIdentityId("identite-k2");
+        c.setKerberosIdentityId("identity-k2");
         when(this.repository.findConnections(this.tenant, "p-1")).thenReturn(reactor.core.publisher.Flux.just(c));
         when(this.kdcs.locate(this.tenant)).thenReturn(Mono.empty());
         assertThatThrownBy(() -> this.manager.testConnection(this.tenant, this.project, "conn-k").block())
@@ -151,7 +151,7 @@ class DataConnectionKerberosTestRunTest {
     }
 
     @Test
-    @DisplayName("inspection d'une connexion kerbérisée : 501 connection.kerberos.inspect, aucune sonde de graal-api")
+    @DisplayName("inspection of a kerberized connection: 501 connection.kerberos.inspect, no probe from graal-api")
     void inspectionIsCut() {
         stored(DataConnection.HIVE_METASTORE);
         assertThatThrownBy(() -> this.manager.inspectConnection(this.tenant, this.project, "conn-k",
@@ -162,7 +162,7 @@ class DataConnectionKerberosTestRunTest {
     }
 
     @Test
-    @DisplayName("récolte du catalogue d'un métastore kerbérisé : 501 connection.kerberos.catalog")
+    @DisplayName("catalog harvest of a kerberized metastore: 501 connection.kerberos.catalog")
     void harvestIsCut() {
         DataConnection c = stored(DataConnection.HIVE_METASTORE);
         c.setCatalogSync(true);

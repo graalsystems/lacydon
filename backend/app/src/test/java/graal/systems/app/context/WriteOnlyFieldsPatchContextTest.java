@@ -30,13 +30,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 
 /**
- * Les champs en ÉCRITURE SEULE du contrat, atteints PAR UN PATCH À TRAVERS LE HANDLER (2026-10-05). Un champ
- * WRITE_ONLY est absent du document que patche {@code JsonUtils.applyPatch} : {@code replace /<champ>} y échouait
- * en « no such path ». Pour le secret client d'un fournisseur d'identité (trouvé par graal-20 sur k3d), le report
- * du nouveau secret vers Keycloak n'était donc atteignable par AUCUN PATCH — les tests du gestionnaire, qui
- * passent à côté du handler, ne pouvaient pas le voir. Ici un faux registre Keycloak dit ce qu'il a reçu.
- * Les trois champs WRITE_ONLY (mixins) : {@code client_secret} (remplaçable), {@code data} d'un secret
- * (remplaçable, SecretValueRotationContextTest), {@code password} d'un utilisateur (refus nommé).
+ * The WRITE-ONLY fields of the contract, reached BY A PATCH THROUGH THE HANDLER (2026-10-05). A
+ * WRITE_ONLY field is absent from the document that {@code JsonUtils.applyPatch} patches: {@code replace
+ * /<field>} failed there with "no such path". For the client secret of an identity provider (found by graal-20
+ * on k3d), the carry-over of the new secret to Keycloak was therefore reachable by NO PATCH — the manager
+ * tests, which go around the handler, could not see it. Here a fake Keycloak registry says what it received.
+ * The three WRITE_ONLY fields (mixins): {@code client_secret} (replaceable), {@code data} of a secret
+ * (replaceable, SecretValueRotationContextTest), {@code password} of a user (explicit refusal).
  */
 class WriteOnlyFieldsPatchContextTest extends FullContextTest {
 
@@ -54,7 +54,7 @@ class WriteOnlyFieldsPatchContextTest extends FullContextTest {
         FullContext.seedTwoTenants();
         Mockito.when(this.keycloak.updateIdentityProvider(any(), any())).thenReturn(Mono.empty());
         FullContext.sql("insert into s_iam.identity_provider(id, tenant_id, type, name, client_id, client_secret, created, updated) values "
-                + "('" + this.idp + "', '" + FullContext.TENANT_A + "', 'oidc', 'nom', 'client', 'ancien-secret', now(), now())");
+                + "('" + this.idp + "', '" + FullContext.TENANT_A + "', 'oidc', 'name', 'client', 'old-secret', now(), now())");
     }
 
     @AfterEach
@@ -75,40 +75,40 @@ class WriteOnlyFieldsPatchContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("replace /client_secret : Keycloak reçoit le NOUVEAU secret, la base le garde scellé")
+    @DisplayName("replace /client_secret: Keycloak receives the NEW secret, the database keeps it sealed")
     void aNewClientSecretReachesKeycloak() {
         EntityExchangeResult<String> r = patch("/api/v1/identity-providers/" + this.idp, IDP, "sub-a",
-                "[{\"op\":\"replace\",\"path\":\"/client_secret\",\"value\":\"nouveau-secret\"}]");
+                "[{\"op\":\"replace\",\"path\":\"/client_secret\",\"value\":\"new-secret\"}]");
         assertThat(r.getStatus().value()).as(r.getResponseBody()).isEqualTo(200);
-        assertThat(r.getResponseBody()).doesNotContain("nouveau-secret");
+        assertThat(r.getResponseBody()).doesNotContain("new-secret");
         ArgumentCaptor<IdentityProvider> sent = ArgumentCaptor.forClass(IdentityProvider.class);
         Mockito.verify(this.keycloak).updateIdentityProvider(any(), sent.capture());
-        assertThat(sent.getValue().getClientSecret()).isEqualTo("nouveau-secret");
+        assertThat(sent.getValue().getClientSecret()).isEqualTo("new-secret");
         assertThat(FullContext.queryString("select client_secret from s_iam.identity_provider where id = '" + this.idp + "'")).startsWith("enc:v2:");
-        assertThat(opened()).isEqualTo("nouveau-secret");
+        assertThat(opened()).isEqualTo("new-secret");
     }
 
     @Test
-    @DisplayName("remove /client_secret : 400 IDENTITY_PROVIDER_INVALID, ni Keycloak ni base")
+    @DisplayName("remove /client_secret: 400 IDENTITY_PROVIDER_INVALID, neither Keycloak nor database")
     void theClientSecretIsNotRemovable() {
         EntityExchangeResult<String> r = patch("/api/v1/identity-providers/" + this.idp, IDP, "sub-a", "[{\"op\":\"remove\",\"path\":\"/client_secret\"}]");
         assertThat(r.getStatus().value()).as(r.getResponseBody()).isEqualTo(400);
         assertThat(r.getResponseBody()).contains("IDENTITY_PROVIDER_INVALID");
         Mockito.verify(this.keycloak, Mockito.never()).updateIdentityProvider(any(), any());
-        assertThat(opened()).isEqualTo("ancien-secret");
+        assertThat(opened()).isEqualTo("old-secret");
     }
 
     @Test
-    @DisplayName("un PATCH de la seule description ne sollicite pas Keycloak")
+    @DisplayName("a PATCH of the description alone does not call Keycloak")
     void aDescriptionPatchDoesNotCallKeycloak() {
         EntityExchangeResult<String> r = patch("/api/v1/identity-providers/" + this.idp, IDP, "sub-a",
-                "[{\"op\":\"replace\",\"path\":\"/description\",\"value\":\"décrit\"}]");
+                "[{\"op\":\"replace\",\"path\":\"/description\",\"value\":\"described\"}]");
         assertThat(r.getStatus().value()).as(r.getResponseBody()).isEqualTo(200);
         Mockito.verify(this.keycloak, Mockito.never()).updateIdentityProvider(any(), any());
     }
 
     @Test
-    @DisplayName("replace /password d'un utilisateur, même sur lui-même : 400 USER_PASSWORD_NOT_PATCHABLE")
+    @DisplayName("replace /password of a user, even of oneself: 400 USER_PASSWORD_NOT_PATCHABLE")
     void aPasswordIsNotPatched() {
         EntityExchangeResult<String> r = patch("/api/v1/users/c7-user-c", USER, "sub-c", "[{\"op\":\"replace\",\"path\":\"/password\",\"value\":\"x\"}]");
         assertThat(r.getStatus().value()).as(r.getResponseBody()).isEqualTo(400);

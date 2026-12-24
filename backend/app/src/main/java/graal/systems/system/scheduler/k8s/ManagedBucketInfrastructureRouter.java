@@ -30,13 +30,14 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Aiguille un bucket GÉRÉ vers le pilote du stockage de son infrastructure, par
- * {@code custom-blob-storage-type} ({@link ManagedBucketStorage#typeOf}) : {@code minio} (défaut, le comportement
- * d'avant) ou {@code ceph}.
+ * Routes a MANAGED bucket to the storage driver of its infrastructure, by
+ * {@code custom-blob-storage-type} ({@link ManagedBucketStorage#typeOf}): {@code minio} (default, the previous
+ * behavior) or {@code ceph}.
  *
- * <p>2026-10-30 : dev et prod servent leur stockage objet par un <strong>RGW Ceph</strong>, qui ne parle pas
- * l'API d'administration MinIO ; un bucket géré y finissait en 400 {@code BUCKET_STORAGE_REFUSED} (#474). Le
- * pilote {@link CephManagedBucketInfrastructureAdapter} le crée désormais par l'administration RGW.</p>
+ * <p>2026-10-30: dev and prod serve their object storage with a <strong>Ceph RGW</strong>, which does not speak
+ * the MinIO administration API; a managed bucket ended up there as 400 {@code BUCKET_STORAGE_REFUSED} (#474).
+ * The
+ * {@link CephManagedBucketInfrastructureAdapter} driver now creates it through RGW administration.</p>
  */
 @Slf4j
 @Service
@@ -76,8 +77,8 @@ public class ManagedBucketInfrastructureRouter implements ManagedBucketInfrastru
                     try {
                         driver = driver(ManagedBucketStorage.typeOf(i), i.getId());
                     } catch (InternalException e) {
-                        // Un type inconnu n'a jamais pu porter ce bucket : refuser bloquerait la suppression de la ligne.
-                        log.warn("Managed bucket {} : stockage non vidé, {}", bucket.getId(), e.getMessage());
+                        // An unknown type could never have held this bucket: refusing would block deletion of the row.
+                        log.warn("Managed bucket {}: storage not emptied, {}", bucket.getId(), e.getMessage());
                         return Mono.empty();
                     }
                     return driver.deleteManagedBucket(tenant, bucket);

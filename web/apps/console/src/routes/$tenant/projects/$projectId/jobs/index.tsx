@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { JobsPage } from '@/features/jobs/jobs-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Jobs d'un projet : le projet est dans l'URL, plus jamais « le premier du tenant ». */
+/** Jobs of a project: the project is in the URL, never again "the first one of the tenant". */
 export const Route = createFileRoute('/$tenant/projects/$projectId/jobs/')({ component: ProjectJobsRoute });
 
 function ProjectJobsRoute() {

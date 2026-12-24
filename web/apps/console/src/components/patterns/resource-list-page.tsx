@@ -24,23 +24,23 @@ import { usePermission, type ResourceRef } from './permissions';
 import { ResourceState } from './resource-state';
 
 /**
- * Pattern `ResourceListPage` — toute liste de la console passe par ici.
- * Il absorbe : pagination (serveur `page`/`size` du contrat, ou mémoire), tri, filtres, recherche,
- * chargement, vide, aucun résultat, sans droits, 501 `feature_disabled`, erreur, action primaire.
+ * `ResourceListPage` pattern — every console list goes through here.
+ * It absorbs: pagination (server `page`/`size` of the contract, or memory), sorting, filters, search,
+ * loading, empty, no results, no permission, 501 `feature_disabled`, error, primary action.
  *
- * Ce qu'un écran n'écrit plus jamais : un `<Table>` nu, un squelette, un message « aucun élément »,
- * un pied de pagination. Il fournit des colonnes et un résultat de requête.
+ * What a screen never writes again: a bare `<Table>`, a skeleton, a "no items" message,
+ * a pagination footer. It provides columns and a query result.
  *
- * **Le tri est toujours en mémoire** : aucune des 19 opérations paginées du contrat n'accepte de
- * paramètre `sort` (vérifié sur `merged.yaml`). Sur une page serveur, le tri ne réordonne donc que
- * la page courante — c'est documenté dans `CLAUDE.md` et ce n'est pas un défaut du pattern.
+ * **Sorting is always in memory**: none of the 19 paginated operations of the contract accepts a
+ * `sort` parameter (checked on `merged.yaml`). On a server page, sorting therefore only reorders
+ * the current page — this is documented in `CLAUDE.md` and it is not a defect of the pattern.
  */
 export type ListColumn<T> = {
   id: string;
-  /** Déjà traduit par l'écran (`t('…')`). */
+  /** Already translated by the screen (`t('…')`). */
   header: string;
   cell: (row: T) => ReactNode;
-  /** Présent = colonne triable (en mémoire). */
+  /** Present = sortable column (in memory). */
   sortValue?: (row: T) => string | number | null | undefined;
   align?: 'start' | 'end';
   className?: string;
@@ -69,14 +69,14 @@ export type ListPrimaryAction = {
   icon?: LucideIcon;
   to?: string;
   onClick?: () => void;
-  /** Passe par `Can` en mode `disable` : visible, jamais cliquable sans le droit. */
+  /** Goes through `Can` in `disable` mode: visible, never clickable without the permission. */
   permission?: string;
   resource?: ResourceRef;
 };
 
 type SortState = { columnId: string; direction: 'asc' | 'desc' } | null;
 
-/** Enveloppe une réponse « tableau nu » du contrat dans la forme paginée attendue ici. */
+/** Wraps a "bare array" response of the contract in the paginated shape expected here. */
 export function asPage<T>(items: T[] | undefined): NormalizedPage<T> | undefined {
   if (!items) return undefined;
   return { items, total: items.length, page: 0, size: items.length, pages: 1 };
@@ -117,15 +117,15 @@ export function ResourceListPage<T>({
   primaryAction?: ListPrimaryAction;
   secondaryActions?: ReactNode;
   /**
-   * Filtres SERVEUR (optionnel) : des contrôles fournis par l'écran, qui changent la REQUÊTE
-   * (période, type de principal…) — à la différence de `filters`, qui filtrent en mémoire la page
-   * chargée. Rendus en tête de la barre d'outils, avant la recherche, et TOUJOURS visibles (même
-   * sur un résultat vide ou une erreur : l'utilisateur doit pouvoir les retirer). L'écran garde
-   * leur état (et leurs `data-testid`) ; le pattern ne fait que les placer.
+   * SERVER filters (optional): controls provided by the screen, which change the REQUEST
+   * (period, principal type…) — unlike `filters`, which filter the loaded page in memory.
+   * Rendered at the head of the toolbar, before the search, and ALWAYS visible (even
+   * on an empty result or an error: the user must be able to remove them). The screen keeps
+   * their state (and their `data-testid`); the pattern only places them.
    */
   serverFilters?: ReactNode;
   empty?: { title?: string; description?: string; action?: ReactNode };
-  /** Droit requis pour VOIR la liste. Refusé → état « sans droits », aucune requête affichée. */
+  /** Permission required to SEE the list. Refused → "no permission" state, no query displayed. */
   permission?: { permission: string; resource: ResourceRef };
   testId?: string;
 }) {
@@ -168,7 +168,7 @@ export function ResourceListPage<T>({
   const goTo = (next: number) =>
     pagination.mode === 'server' ? pagination.onPageChange(next) : setClientPage(next);
 
-  // Recherche et filtres EN MÉMOIRE : seulement quand il y a quelque chose à filtrer.
+  // IN-MEMORY search and filters: only when there is something to filter.
   const showLocalTools = Boolean(state.data) && total + visible.length > 0;
 
   const header = (

@@ -66,53 +66,53 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Le suivi des runs : les événements Kubernetes de {@code graal-run}, traduits en événements de run.
+ * Run watching: the Kubernetes events of {@code graal-run}, translated into run events.
  *
- * <h2>Ce qui manquait</h2>
- * <p>Le legacy faisait ce travail dans une application à part, {@code system/jobs/kubernetes-tasks}
- * ({@code NotificationsCommand} + {@code EventWatcher}), qui rappelait l'API par Feign. Elle n'est
- * <strong>pas</strong> dans le monolithe ({@code app/pom.xml}, {@code WorkloadsModule}). Conséquence,
- * lue dans le code avant d'écrire cette classe : aucun {@code Event} n'était jamais créé, donc
- * {@code EventManager.createEvent} ne posait jamais le statut en base, donc aucun {@code Usage}
- * n'était écrit ({@code createInstanceUsage}), donc {@code GET /costs} restait vide. L'écran Run
- * s'en sortait par le sondage ({@code JobManager.fixMissingStatus} lit le Job k8s tant que le statut
- * est {@code unknown}) ; les coûts, non.</p>
+ * <h2>What was missing</h2>
+ * <p>The legacy did this work in a separate application, {@code system/jobs/kubernetes-tasks}
+ * ({@code NotificationsCommand} + {@code EventWatcher}), which called the API back through Feign. It is
+ * <strong>not</strong> in the monolith ({@code app/pom.xml}, {@code WorkloadsModule}). Consequence,
+ * read in the code before writing this class: no {@code Event} was ever created, so
+ * {@code EventManager.createEvent} never set the status in the database, so no {@code Usage}
+ * was written ({@code createInstanceUsage}), so {@code GET /costs} stayed empty. The Run screen
+ * got by through polling ({@code JobManager.fixMissingStatus} reads the k8s Job as long as the status
+ * is {@code unknown}); costs did not.</p>
  *
- * <h2>Ce que cette classe fait</h2>
+ * <h2>What this class does</h2>
  * <ol>
- *   <li>au démarrage puis toutes les {@code graal.run.watcher.rescan-seconds}, elle relit les
- *       {@link Infrastructure}s du locataire plateforme ({@code graal-admin}) dont la cible est
- *       Kubernetes, et ouvre <strong>un watch par cible</strong> sur les événements du namespace
- *       d'exécution (jamais du cluster entier : le Role {@code graal-scheduler} est borné à
- *       {@code graal-run}) ;</li>
- *   <li>elle traduit les événements exactement comme le faisait {@code EventWatcher} : Job
- *       {@code SuccessfulCreate} → {@code prestart/running}, Pod {@code Started container <clé>-driver}
- *       → {@code started/running}, Job {@code Completed} → {@code prestop/running} puis {@code complete},
- *       Job {@code Failed}/{@code BackoffLimitExceeded} → {@code prestop/running} puis {@code failed}. Depuis le
- *       2026-11-26, {@code prestop} ne pose plus le statut terminal ({@link #STOPPING}) : seul l'événement de fin le
- *       pose, avec les résultats lus AVANT lui ({@link #endJournal}) — un run n'est jamais {@code complete} sans les
- *       résultats qu'il a publiés ;</li>
- *   <li>elle les remet à {@link EventManagerInputPort} <strong>en mémoire</strong>, sous
- *       l'authentification système ({@link SystemAuthentications}) — pas par HTTP.</li>
+ *   <li>at startup then every {@code graal.run.watcher.rescan-seconds}, it re-reads the
+ *       {@link Infrastructure}s of the platform tenant ({@code graal-admin}) whose target is
+ *       Kubernetes, and opens <strong>one watch per target</strong> on the events of the run
+ *       namespace (never of the whole cluster: the {@code graal-scheduler} Role is limited to
+ *       {@code graal-run});</li>
+ *   <li>it translates the events exactly as {@code EventWatcher} did: Job
+ *       {@code SuccessfulCreate} → {@code prestart/running}, Pod {@code Started container <key>-driver}
+ *       → {@code started/running}, Job {@code Completed} → {@code prestop/running} then {@code complete},
+ *       Job {@code Failed}/{@code BackoffLimitExceeded} → {@code prestop/running} then {@code failed}. Since
+ *       2026-11-26, {@code prestop} no longer sets the terminal status ({@link #STOPPING}): only the end event
+ *       sets it, with the results read BEFORE it ({@link #endJournal}) — a run is never {@code complete}
+ *       without the results it published;</li>
+ *   <li>it hands them to {@link EventManagerInputPort} <strong>in memory</strong>, under
+ *       system authentication ({@link SystemAuthentications}) — not over HTTP.</li>
  * </ol>
  *
- * <h2>Plusieurs répliques (audit R3.6)</h2>
- * <p>Un seul watcher ACTIF dans la flotte : celui de la réplique qui tient le verrou consultatif
- * PostgreSQL du suivi des runs ({@link LeaderElection}, {@code PostgresLeaderElection}). Les autres
- * n'ouvrent aucun watch, et ferment les leurs en perdant le verrou. Une réplique qui lance un run
- * sur une infrastructure que le leader ne suit pas encore ne l'ouvre pas elle-même : elle publie
- * l'identifiant sur {@link #CHANNEL} ({@link ReplicaBus}), et le leader relit ses infrastructures
- * sur-le-champ, sans attendre la relecture périodique. Au passage de relais, le nouveau leader ouvre
- * un watch sans {@code resourceVersion} : d'après la sémantique de l'API Kubernetes, il commence par
- * des {@code ADDED} synthétiques pour les événements encore présents (rétention des Events, 1 h par
- * défaut) — à vérifier sur un vrai cluster, ce n'est pas éprouvé par les tests.</p>
+ * <h2>Several replicas (audit R3.6)</h2>
+ * <p>A single ACTIVE watcher in the fleet: that of the replica holding the PostgreSQL advisory lock
+ * of run watching ({@link LeaderElection}, {@code PostgresLeaderElection}). The others
+ * open no watch, and close theirs when they lose the lock. A replica that launches a run
+ * on an infrastructure that the leader does not follow yet does not open it itself: it publishes
+ * the ID on {@link #CHANNEL} ({@link ReplicaBus}), and the leader re-reads its infrastructures
+ * right away, without waiting for the periodic re-read. On handover, the new leader opens
+ * a watch without {@code resourceVersion}: according to the semantics of the Kubernetes API, it starts with
+ * synthetic {@code ADDED} events for the events still present (Events retention, 1 h by
+ * default) — to be verified on a real cluster, this is not proven by the tests.</p>
  *
- * <p>Seconde ligne, si deux leaders se chevauchaient un instant (coupure réseau du premier, voir
- * {@code PostgresLeaderElection}) : chaque événement est écrit par
- * {@code insert … on conflict on constraint event_3_constraint_1 do nothing returning *}, et
- * {@code EventManager.createEvent} ne pose le statut et n'écrit l'usage QUE si la ligne a été
- * insérée. Deux watchers qui voient le même événement Kubernetes (même objet, même type, même
- * {@code firstTimestamp}) n'écrivent qu'une fois.</p>
+ * <p>Second line of defense, if two leaders overlapped for a moment (network cut of the first, see
+ * {@code PostgresLeaderElection}): each event is written with
+ * {@code insert … on conflict on constraint event_3_constraint_1 do nothing returning *}, and
+ * {@code EventManager.createEvent} sets the status and writes the usage ONLY if the row was
+ * inserted. Two watchers that see the same Kubernetes event (same object, same type, same
+ * {@code firstTimestamp}) write only once.</p>
  */
 @Slf4j
 @Component
@@ -128,44 +128,45 @@ public class RunEventWatcher {
     private final long rescanSeconds;
     private final String issuerOrigin;
 
-    /** La clé des résultats publiés par le run ({@link RunResults}), dans l'événement de fin puis dans le run. */
+    /** The key of the results published by the run ({@link RunResults}), in the end event then in the run. */
     public static final String RESULTS = "results";
 
     /**
-     * Le statut que porte {@code prestop} : NON terminal (2026-11-26). Avant, {@code prestop} posait déjà {@code complete}
-     * ou {@code failed}, et l'événement de fin, qui porte les résultats ({@code GRAAL_RUN_RESULTS}), les artefacts et la
-     * raison d'un échec, n'arrivait qu'après la lecture du journal du pod : un client qui lisait le run au premier statut
-     * terminal le trouvait sans {@code metadata.results} (1 fois sur 6 sur dev, {@code dev/smoke/k2-dev.sh}). Le statut
-     * terminal n'est plus posé que par l'événement de fin, DANS la même écriture que ses résultats
-     * ({@code EventManager#statusOf} tient la même règle pour toute source).
+     * The status that {@code prestop} carries: NOT terminal (2026-11-26). Before, {@code prestop} already set
+     * {@code complete} or {@code failed}, and the end event, which carries the results ({@code GRAAL_RUN_RESULTS}),
+     * the artifacts and the reason for a failure, only arrived after the pod log had been read: a client that read
+     * the run at its first terminal status found it without {@code metadata.results} (1 time in 6 on dev, {@code
+     * dev/smoke/k2-dev.sh}).
+     * The terminal status is now set only by the end event, IN the same write as its results
+     * ({@code EventManager#statusOf} holds the same rule for every source).
      */
     static final String STOPPING = "running";
 
     /**
-     * Borne de l'attente des résultats à la fin d'un run ({@link #endJournal}) : seulement si le conteneur principal
-     * tourne ENCORE quand le Job est dit fini (délai du Job dépassé, pod en cours d'arrêt), ou si son journal n'a pas pu
-     * être lu. Un conteneur terminé qui n'a publié aucun résultat ne retarde rien. Visible pour les tests.
+     * Bound on the wait for results at the end of a run ({@link #endJournal}): only if the main container
+     * is STILL running when the Job is said to be finished (Job deadline exceeded, pod stopping), or if its log
+     * could not be read. A finished container that published no result delays nothing. Visible for tests.
      */
     Duration resultsWait = Duration.ofSeconds(5);
 
-    /** Le pas de cette attente. Visible pour les tests. */
+    /** The step of that wait. Visible for tests. */
     Duration resultsPoll = Duration.ofMillis(250);
 
-    /** Le canal « relis tes infrastructures » vers le leader : charge utile = l'identifiant de l'infrastructure. */
+    /** The "re-read your infrastructures" channel to the leader: payload = the infrastructure's ID. */
     public static final String CHANNEL = "graal_run_watcher";
 
     private final LeaderElection leadership;
     private final ReplicaBus bus;
     private final Map<String, Thread> loops = new ConcurrentHashMap<>();
-    /** La cible de chaque boucle : une autre cible (kubeconfig, contexte, namespace) rouvre le watch. */
+    /** The target of each loop: another target (kubeconfig, context, namespace) reopens the watch. */
     private final Map<String, KubernetesTarget> targets = new ConcurrentHashMap<>();
 
     /**
-     * Ce qu'une boucle suit (2026-10-23) : l'infrastructure ou le device suivi, la cible, le namespace où
-     * elle regarde, et le SEUL locataire
-     * dont elle accepte les runs — {@code null} pour une infrastructure partagée (tous les locataires).
-     * Une infrastructure privée ou un device ont un kubeconfig posé par leur locataire : un Job de leur
-     * cluster qui porte les labels d'un autre locataire n'écrit rien chez cet autre locataire.
+     * What a loop follows (2026-10-23): the infrastructure or device followed, the target, the namespace it
+     * looks at, and the ONLY tenant
+     * whose runs it accepts — {@code null} for a shared infrastructure (all tenants).
+     * A private infrastructure or a device have a kubeconfig set by their tenant: a Job in their
+     * cluster carrying another tenant's labels writes nothing in that other tenant.
      */
     record Scope(String watchedId, KubernetesTarget target, String namespace, String owner) {
         boolean accepts(String tenantId) {
@@ -173,21 +174,21 @@ public class RunEventWatcher {
         }
     }
 
-    /** Aucun locataire : l'infrastructure n'existe plus. Une chaîne vide n'est l'identifiant d'aucun locataire. */
+    /** No tenant: the infrastructure no longer exists. An empty string is no tenant's ID. */
     static final String NOBODY = "";
     private final List<Disposable> subscriptions = new CopyOnWriteArrayList<>();
     private ScheduledExecutorService scheduler;
 
     /**
-     * Les statuts d'un run encore EN COURS : son Job peut encore se terminer, et l'événement de fin
-     * doit être vu par un watch.
+     * The statuses of a run still IN PROGRESS: its Job may still finish, and the end event
+     * must be seen by a watch.
      */
     static final List<String> IN_PROGRESS = List.of("unknown", "pending", "prestart", "started", "running", "prestop");
 
     /**
-     * Facultatif (tests, contexte sans stockage des jobs) : sert à reprendre, au démarrage et à chaque
-     * relecture, le suivi des infrastructures qui portent encore un run en cours — quel qu'en soit le
-     * locataire. {@code @Lazy} : le dépôt des jobs ne doit pas entrer dans le cycle de construction.
+     * Optional (tests, context without job storage): used to resume, at startup and on every
+     * re-read, the watching of infrastructures that still carry a run in progress — whatever its
+     * tenant. {@code @Lazy}: the job repository must not enter the construction cycle.
      */
     private JobRepositoryAdapter jobRepositoryAdapter;
 
@@ -196,7 +197,7 @@ public class RunEventWatcher {
         this.jobRepositoryAdapter = jobRepositoryAdapter;
     }
 
-    /** Borne du pull « transitoire » : après elle, un pod en ErrImagePull/ImagePullBackOff fait échouer le run. */
+    /** Bound of a "transient" pull: after it, a pod in ErrImagePull/ImagePullBackOff fails the run. */
     private Duration imagePullGrace = Duration.ofSeconds(120);
 
     @Autowired(required = false)
@@ -204,10 +205,10 @@ public class RunEventWatcher {
         this.imagePullGrace = Duration.ofSeconds(Math.max(0, seconds));
     }
 
-    /** {@code graal.run.watcher.events} ; facultatif : les tests construisent ce watcher à la main. */
+    /** {@code graal.run.watcher.events}; optional: tests build this watcher by hand. */
     private MeterRegistry meterRegistry = GraalMeter.noop();
 
-    /** Les métriques du suivi : la jauge des watches ouvertes et le compteur des événements remis. */
+    /** Watching metrics: the gauge of open watches and the counter of delivered events. */
     @Autowired(required = false)
     public void setMeterRegistry(MeterRegistry meterRegistry) {
         this.meterRegistry = meterRegistry;
@@ -246,17 +247,17 @@ public class RunEventWatcher {
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
         if (!this.enabled) {
-            log.warn("Watcher des runs COUPÉ (graal.run.watcher.enabled=false) : les statuts ne seront posés que par sondage, et aucun usage ne sera écrit");
+            log.warn("Run watcher DISABLED (graal.run.watcher.enabled=false): statuses will only be set by polling, and no usage will be written");
             return;
         }
         if (!this.scanPlatformInfrastructures) {
-            // Une SECONDE instance de graal-api sur la même base (poste local : une branche essayée à
-            // côté de la pile partagée) ne doit pas doubler le watcher de la première sur les
-            // infrastructures du locataire plateforme — deux watchers concurrents écriraient chacun
-            // l'usage (voir le bandeau). Elle ne suit que les cibles de ses runs (ensureWatched) et
-            // celles des runs encore en cours (reprise après redémarrage, resumeInFlight).
-            log.warn("Watcher des runs : relecture des infrastructures du locataire plateforme COUPÉE "
-                    + "(graal.run.watcher.scan-platform-infrastructures=false) — seules les cibles des runs lancés ici ou encore en cours sont suivies");
+            // A SECOND graal-api instance on the same database (local workstation: a branch tried
+            // next to the shared stack) must not duplicate the first one's watcher on the
+            // platform tenant's infrastructures — two concurrent watchers would each write
+            // the usage (see the header). It only follows the targets of its own runs (ensureWatched) and
+            // those of runs still in progress (resume after restart, resumeInFlight).
+            log.warn("Run watcher: rereading the platform tenant's infrastructures DISABLED "
+                    + "(graal.run.watcher.scan-platform-infrastructures=false) — only the targets of runs launched here or still in progress are followed");
         }
         this.scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "graal-run-watcher-scan");
@@ -264,7 +265,7 @@ public class RunEventWatcher {
             return t;
         });
         this.scheduler.scheduleWithFixedDelay(this::rescan, 0, this.rescanSeconds, TimeUnit.SECONDS);
-        // Leader : relire tout de suite. Plus leader : fermer ses watches, sans attendre le tour suivant.
+        // Leader: re-read right away. No longer leader: close its watches, without waiting for the next round.
         this.subscriptions.add(this.leadership.leadership()
                 .subscribe(leader -> {
                     if (leader) {
@@ -273,7 +274,7 @@ public class RunEventWatcher {
                         stopWatches();
                     }
                 }));
-        // Une autre réplique a lancé un run sur une infrastructure peut-être pas encore suivie.
+        // Another replica launched a run on an infrastructure that may not be followed yet.
         this.subscriptions.add(this.bus.listen(CHANNEL)
                 .retryWhen(Retry.backoff(Long.MAX_VALUE, Duration.ofSeconds(1)).maxBackoff(Duration.ofSeconds(30)))
                 .subscribe(infrastructureId -> {
@@ -281,7 +282,7 @@ public class RunEventWatcher {
                         submitRescan();
                     }
                 }));
-        log.info("Watcher des runs démarré : relecture des infrastructures toutes les {} s, leader élu par verrou PostgreSQL", this.rescanSeconds);
+        log.info("Run watcher started: infrastructures reread every {} s, leader elected by PostgreSQL lock", this.rescanSeconds);
     }
 
     @PreDestroy
@@ -300,15 +301,15 @@ public class RunEventWatcher {
             try {
                 current.execute(this::rescan);
             } catch (java.util.concurrent.RejectedExecutionException ignored) {
-                // arrêt en cours
+                // shutdown in progress
             }
         }
     }
 
-    /** Ferme tous les watches de CETTE réplique (perte du verrou, arrêt). */
+    /** Closes all the watches of THIS replica (lock lost, shutdown). */
     private void stopWatches() {
         if (!this.loops.isEmpty()) {
-            log.info("Watcher des runs : {} watch(es) fermé(s) — cette réplique n'est pas le leader", this.loops.size());
+            log.info("Run watcher: {} watch(es) closed — this replica is not the leader", this.loops.size());
         }
         this.loops.keySet().forEach(id -> {
             Thread t = this.loops.remove(id);
@@ -319,12 +320,12 @@ public class RunEventWatcher {
         });
     }
 
-    /** Les infrastructures suivies par CETTE réplique. Visible pour les tests. */
+    /** The infrastructures followed by THIS replica. Visible for tests. */
     java.util.Set<String> watchedInfrastructures() {
         return java.util.Set.copyOf(this.loops.keySet());
     }
 
-    /** Ouvre un watch pour chaque infrastructure Kubernetes du locataire plateforme pas encore suivie — sur le leader seul. */
+    /** Opens a watch for each Kubernetes infrastructure of the platform tenant not followed yet — on the leader only. */
     void rescan() {
         if (!this.leadership.isLeader()) {
             stopWatches();
@@ -337,14 +338,14 @@ public class RunEventWatcher {
     }
 
     /**
-     * Reprise après redémarrage (lot L06, 2026-10-11) : un run lancé AVANT le redémarrage, sur une
-     * infrastructure d'un locataire (pas du locataire plateforme), n'était plus suivi tant qu'aucun
-     * nouveau run n'y était lancé — son Job se terminait, aucun événement n'était vu, le run restait
-     * {@code running}, et l'étape du workflow avec lui. Mesuré sur k3d le 2026-10-10
-     * ({@code dev/smoke/orchestration.sh}, scénario {@code restart}) : run de job fini en 60 s, vu
-     * {@code complete} 10 min plus tard, au premier run suivant sur la même infrastructure.
-     * D'où : le leader suit aussi toute infrastructure qui porte un run encore en cours. Idempotent
-     * ({@link #ensureWatched}) ; un événement vu deux fois n'est écrit qu'une fois (bandeau).
+     * Resume after restart (lot L06, 2026-10-11): a run launched BEFORE the restart, on an
+     * infrastructure of a tenant (not of the platform tenant), was no longer followed as long as no
+     * new run was launched there — its Job finished, no event was seen, the run stayed
+     * {@code running}, and the workflow step with it. Measured on k3d on 2026-10-10
+     * ({@code dev/smoke/orchestration.sh}, scenario {@code restart}): job run finished in 60 s, seen
+     * {@code complete} 10 min later, at the next run on the same infrastructure.
+     * Hence: the leader also follows every infrastructure that carries a run still in progress. Idempotent
+     * ({@link #ensureWatched}); an event seen twice is written only once (header).
      */
     void resumeInFlight() {
         JobRepositoryAdapter runs = this.jobRepositoryAdapter;
@@ -365,13 +366,13 @@ public class RunEventWatcher {
                         .filter(id -> !this.loops.containsKey(id))
                         .toList();
                 for (String id : ids == null ? List.<String>of() : ids) {
-                    // L'infrastructure du locataire, sinon une infrastructure partagée du locataire plateforme.
+                    // The tenant's infrastructure, otherwise a shared infrastructure of the platform tenant.
                     Infrastructure infrastructure = this.infrastructureRepositoryAdapter.findInfrastructureById(tenant, id)
                             .switchIfEmpty(Mono.defer(() -> this.tenantRegistryAdapter.findTenantById(SharedConstants.ADMIN_TENANT)
                                     .flatMap(admin -> this.infrastructureRepositoryAdapter.findInfrastructureById(admin, id))))
                             .block(Duration.ofSeconds(30));
                     if (infrastructure != null && infrastructure.getTarget() instanceof KubernetesTarget target) {
-                        log.info("Watcher des runs : reprise du suivi de l'infrastructure {} ({}), un run y est encore en cours",
+                        log.info("Run watcher: resuming tracking of infrastructure {} ({}), a run is still in progress there",
                                 infrastructure.getName(), id);
                         ensureWatched(id, infrastructure.getName(), target);
                     }
@@ -379,32 +380,33 @@ public class RunEventWatcher {
                 reconcile(tenant, inFlight, Instant.now());
             }
         } catch (Exception e) {
-            log.error("Reprise du suivi des runs en cours impossible : nouvel essai dans {} s", this.rescanSeconds, e);
+            log.error("Unable to resume tracking the runs in progress: retrying in {} s", this.rescanSeconds, e);
         }
     }
 
-    /** Les statuts qu'un run ne prend qu'APRÈS la création de son Job ({@code SuccessfulCreate} → {@code prestart}). */
+    /** The statuses a run takes only AFTER its Job is created ({@code SuccessfulCreate} → {@code prestart}). */
     static final Set<String> JOB_CREATED = Set.of("prestart", "started", "running", "prestop");
 
-    /** Le temps laissé à un événement en route avant de juger un run sur l'état de son Job. */
+    /** The time allowed for an event still on its way before judging a run on the state of its Job. */
     static final Duration RECONCILE_GRACE = Duration.ofMinutes(5);
 
     /**
-     * Un run encore {@code unknown} : son Job est créé (suspendu) pendant le lancement, qui dure quelques secondes,
-     * et il n'en sort qu'au {@code SuccessfulCreate}. Toujours {@code unknown} et sans Job passé ce délai : le Job a
-     * été supprimé avant de démarrer, ou le lancement s'est interrompu (réplique arrêtée) après l'écriture du run.
+     * A run still {@code unknown}: its Job is created (suspended) during the launch, which takes a few seconds,
+     * and it only leaves that state on {@code SuccessfulCreate}. Still {@code unknown} and without a Job past this
+     * delay: the Job was deleted before starting, or the launch was interrupted (replica stopped) after the run was
+     * written.
      */
     static final Duration LAUNCH_GRACE = Duration.ofMinutes(15);
 
     /**
-     * Réconciliation (2026-10-27) : le suivi ne lit que les ÉVÉNEMENTS Kubernetes. Un Job supprimé hors de
-     * graal (geste d'exploitation, ménage) n'en émet aucun, et un événement de fin manqué (leader absent plus
-     * longtemps que la rétention des Events, 1 h) ne revient jamais : le run restait {@code running} pour
-     * toujours, et son workflow refusait tout run suivant ({@code max_active_runs}, 409
-     * {@code workflow_concurrency}) — mesuré sur dev le 2026-10-27 (lignage client360, Job supprimé).
-     * À chaque relecture, pour un run de Job (ni continu, ni device) dont le Job a été créé et que rien n'a
-     * touché depuis {@link #RECONCILE_GRACE} : Job terminé → la fin qu'il dit ({@link #processJob}) ; Job
-     * absent → {@code failed}, nommé. Un Job encore actif ne change rien.
+     * Reconciliation (2026-10-27): watching only reads Kubernetes EVENTS. A Job deleted outside
+     * graal (operator action, cleanup) emits none, and a missed end event (leader absent longer
+     * than the Events retention, 1 h) never comes back: the run stayed {@code running}
+     * forever, and its workflow refused every following run ({@code max_active_runs}, 409
+     * {@code workflow_concurrency}) — measured on dev on 2026-10-27 (client360 lineage, Job deleted).
+     * On every re-read, for a Job run (neither continuous nor device) whose Job was created and that nothing has
+     * touched since {@link #RECONCILE_GRACE}: Job finished → the end it states ({@link #processJob}); Job
+     * absent → {@code failed}, explicit. A Job still active changes nothing.
      */
     void reconcile(Tenant tenant, List<graal.systems.system.RunWithJob> inFlight, Instant now) {
         for (graal.systems.system.RunWithJob r : inFlight) {
@@ -420,15 +422,15 @@ public class RunEventWatcher {
                 }
                 reconcile(client, this.namespaceUtils.getRunNamespace(null, target), tenant, run, now);
             } catch (RuntimeException e) {
-                log.warn("Run {}/{} : état du Job non relu ({})", run.getJobId(), run.getId(), e.getMessage());
+                log.warn("Run {}/{}: Job state not reread ({})", run.getJobId(), run.getId(), e.getMessage());
             }
         }
     }
 
     /**
-     * Un run porté par un Job Kubernetes — ni continu (Deployment), ni device, ni SQL (exécuté par graal-api, sans
-     * Job : {@code SqlJobRunner}) — dont le Job a été créé et que rien n'a touché depuis {@link #RECONCILE_GRACE},
-     * ou encore {@code unknown} {@link #LAUNCH_GRACE} après sa création.
+     * A run carried by a Kubernetes Job — neither continuous (Deployment), nor device, nor SQL (executed by
+     * graal-api, without a Job: {@code SqlJobRunner}) — whose Job was created and that nothing has touched since
+     * {@link #RECONCILE_GRACE}, or still {@code unknown} {@link #LAUNCH_GRACE} after its creation.
      */
     static boolean due(graal.systems.system.RunWithJob r, Instant now) {
         graal.systems.system.JobRun run = r.getRun();
@@ -444,7 +446,7 @@ public class RunEventWatcher {
         return JOB_CREATED.contains(status) && last != null && !last.isAfter(now.minus(RECONCILE_GRACE));
     }
 
-    /** Un run, son Job relu dans {@code namespace}. Visible pour les tests. */
+    /** A run, its Job re-read in {@code namespace}. Visible for tests. */
     void reconcile(KubernetesClient client, String namespace, Tenant tenant, graal.systems.system.JobRun run, Instant now) {
         String jobId = run.getJobId();
         String runId = run.getId();
@@ -455,7 +457,7 @@ public class RunEventWatcher {
                         && !j.getMetadata().getLabels().containsKey(YARN_SLOT))
                 .toList();
         if (jobs.isEmpty()) {
-            log.warn("Run {}/{} : son Job n'existe plus, aucun événement de fin vu — le run échoue", jobId, runId);
+            log.warn("Run {}/{}: its Job no longer exists, no end event seen — the run fails", jobId, runId);
             emit(tenant.getId(), run.getProjectId(), jobId, runId, "prestop", "Cleaning...", STOPPING, now, null);
             emit(tenant.getId(), run.getProjectId(), jobId, runId, "failed", "The run's Kubernetes Job no longer exists", "failed", now, null);
             deleteRunConfigMaps(client, namespace, tenant.getId(), jobId, runId);
@@ -478,14 +480,14 @@ public class RunEventWatcher {
         }
         Map<String, String> labels = new java.util.HashMap<>(job.getMetadata().getLabels());
         if (reason == null && tenant.getId().equals(KubernetesUtils.tenantOf(labels)) && driverStarted(client, namespace, runId)) {
-            // Rattrapage (contre-revue sécurité du 2026-11-23, n° 7) : l'événement « Started container <clé>-driver » perdu
-            // (watch relancé, changement de leader) laisserait les membres retenus jusqu'à l'échéance. Idempotent.
+            // Backfill (security counter-review of 2026-11-23, no. 7): a lost "Started container <key>-driver" event
+            // (watch restarted, leader change) would leave the members held until the deadline. Idempotent.
             releaseKerberosGate(client, namespace, tenant.getId(), jobId, runId);
         }
         if (reason == null || !tenant.getId().equals(KubernetesUtils.tenantOf(labels))) {
             return;
         }
-        log.warn("Run {}/{} : Job terminé ({}) sans événement de fin vu — fin reprise de son état", jobId, runId, reason);
+        log.warn("Run {}/{}: Job finished ({}) without an end event seen — end taken from its state", jobId, runId, reason);
         if (StringUtils.isNotBlank(run.getProjectId())) {
             labels.put(KubernetesUtils.PROJECT_ID, run.getProjectId());
             labels.put(KubernetesUtils.TRUST_PROJECT, run.getProjectId());
@@ -498,7 +500,7 @@ public class RunEventWatcher {
             Tenant admin = this.tenantRegistryAdapter.findTenantById(SharedConstants.ADMIN_TENANT)
                     .block(Duration.ofSeconds(30));
             if (admin == null) {
-                log.warn("Locataire {} introuvable : aucun watch ouvert", SharedConstants.ADMIN_TENANT);
+                log.warn("Tenant {} not found: no watch opened", SharedConstants.ADMIN_TENANT);
                 return;
             }
             List<Infrastructure> infrastructures = this.infrastructureRepositoryAdapter.findInfrastructures(admin)
@@ -513,79 +515,79 @@ public class RunEventWatcher {
                         (KubernetesTarget) infrastructure.getTarget());
             }
         } catch (Exception e) {
-            log.error("Relecture des infrastructures impossible : nouvel essai dans {} s", this.rescanSeconds, e);
+            log.error("Unable to reread the infrastructures: retrying in {} s", this.rescanSeconds, e);
         }
     }
 
     /**
-     * S'assure qu'une infrastructure est suivie, <strong>sans attendre la prochaine relecture</strong>.
+     * Makes sure an infrastructure is followed, <strong>without waiting for the next re-read</strong>.
      *
-     * <p>Appelée par {@link KubernetesJobSchedulerAdapter#run} : une infrastructure créée juste avant
-     * le premier run n'était pas encore suivie, donc aucun événement n'était traité, donc aucun usage
-     * n'était écrit et {@code GET /costs} restait vide — <strong>mesuré</strong> le 2026-09-26 par
-     * {@code dev/smoke/smoke.sh --with-run} (R1 et R2 verts, R3 rouge) sur la topologie où graal-api
-     * tourne hors du cluster. Le statut du run, lui, arrivait quand même : il vient du sondage du Job
-     * ({@code JobManager#fixMissingStatus}). Une panne qui ne se voit que sur la facture.</p>
+     * <p>Called by {@link KubernetesJobSchedulerAdapter#run}: an infrastructure created just before
+     * the first run was not followed yet, so no event was processed, so no usage
+     * was written and {@code GET /costs} stayed empty — <strong>measured</strong> on 2026-09-26 by
+     * {@code dev/smoke/smoke.sh --with-run} (R1 and R2 green, R3 red) on the topology where graal-api
+     * runs outside the cluster. The run status, for its part, still arrived: it comes from polling the Job
+     * ({@code JobManager#fixMissingStatus}). An outage that only shows on the bill.</p>
      */
-    public void ensureWatched(String infrastructureId, String nom, KubernetesTarget target) {
-        watch(infrastructureId, nom, target, null);
+    public void ensureWatched(String infrastructureId, String displayName, KubernetesTarget target) {
+        watch(infrastructureId, displayName, target, null);
     }
 
     /**
-     * Comme {@link #ensureWatched(String, String, KubernetesTarget)}, pour une cible dont le locataire
-     * propriétaire est connu (un device) : seuls les runs de {@code ownerTenantId} y sont acceptés.
+     * Like {@link #ensureWatched(String, String, KubernetesTarget)}, for a target whose owner tenant
+     * is known (a device): only the runs of {@code ownerTenantId} are accepted there.
      */
-    public void ensureWatched(String id, String nom, KubernetesTarget target, String ownerTenantId) {
-        watch(id, nom, target, ownerTenantId == null ? NOBODY : ownerTenantId);
+    public void ensureWatched(String id, String displayName, KubernetesTarget target, String ownerTenantId) {
+        watch(id, displayName, target, ownerTenantId == null ? NOBODY : ownerTenantId);
     }
 
-    /** {@code explicitOwner} nul : une infrastructure, dont le dépôt dit le propriétaire. */
-    private void watch(String infrastructureId, String nom, KubernetesTarget target, String explicitOwner) {
+    /** {@code explicitOwner} null: an infrastructure, whose owner the repository states. */
+    private void watch(String infrastructureId, String displayName, KubernetesTarget target, String explicitOwner) {
         if (!this.enabled || infrastructureId == null || target == null) {
             return;
         }
         if (!this.leadership.isLeader()) {
-            // Pas le leader : on le prévient, c'est lui qui ouvre le watch (audit R3.6).
+            // Not the leader: it is notified, it is the one that opens the watch (audit R3.6).
             if (!this.loops.containsKey(infrastructureId)) {
                 this.bus.publish(CHANNEL, infrastructureId)
-                        .subscribe(null, e -> log.warn("Leader du suivi des runs non prévenu pour {} : {} — relecture périodique dans {} s au plus",
+                        .subscribe(null, e -> log.warn("Run tracking leader not notified for {}: {} — periodic reread within {} s at most",
                                 infrastructureId, e.getMessage(), this.rescanSeconds));
             }
             return;
         }
-        // La cible a changé depuis l'ouverture (PATCH du kubeconfig, du contexte ou du namespace) : la
-        // boucle regardait l'ancien cluster ou l'ancien namespace, on la remplace.
+        // The target has changed since it was opened (PATCH of the kubeconfig, context or namespace): the
+        // loop was watching the old cluster or the old namespace, we replace it.
         KubernetesTarget previous = this.targets.get(infrastructureId);
         if (previous != null && !previous.equals(target)) {
             Thread stale = this.loops.remove(infrastructureId);
             this.targets.remove(infrastructureId);
             if (stale != null) {
                 stale.interrupt();
-                log.info("Cible de {} ({}) changée : watch rouvert", nom, infrastructureId);
+                log.info("Target of {} ({}) changed: watch reopened", displayName, infrastructureId);
             }
         }
         Thread[] created = new Thread[1];
         this.loops.computeIfAbsent(infrastructureId, id -> {
-            Thread t = new Thread(() -> loop(id, nom, target, explicitOwner), "graal-run-watcher-" + id);
+            Thread t = new Thread(() -> loop(id, displayName, target, explicitOwner), "graal-run-watcher-" + id);
             t.setDaemon(true);
             created[0] = t;
             this.targets.put(id, target);
             return t;
         });
-        // Démarré APRÈS l'inscription : la boucle vérifie qu'elle est toujours la boucle inscrite.
+        // Started AFTER registration: the loop checks that it is still the registered loop.
         if (created[0] != null) {
             created[0].start();
-            log.info("Watch ouvert pour l'infrastructure {} ({})", nom, infrastructureId);
+            log.info("Watch opened for infrastructure {} ({})", displayName, infrastructureId);
         }
     }
 
-    /** Toujours la boucle inscrite pour cette infrastructure, et pas interrompue. */
+    /** Still the registered loop for this infrastructure, and not interrupted. */
     private boolean active(String id) {
         return !Thread.currentThread().isInterrupted() && this.loops.get(id) == Thread.currentThread();
     }
 
-    /** La boucle du legacy : un watch, on attend sa fermeture, on rouvre — tant qu'on est inscrit. */
-    private void loop(String id, String nom, KubernetesTarget target, String explicitOwner) {
+    /** The legacy loop: one watch, wait for it to close, reopen — as long as we are registered. */
+    private void loop(String id, String displayName, KubernetesTarget target, String explicitOwner) {
         while (active(id)) {
             CountDownLatch closed = new CountDownLatch(1);
             Watch watch = null;
@@ -593,10 +595,10 @@ public class RunEventWatcher {
                 KubernetesClient client = this.kubernetesClientFactory.getKubernetesClientFromCache(target)
                         .block(Duration.ofSeconds(30));
                 if (client == null) {
-                    throw new IllegalStateException("aucun client Kubernetes pour la cible " + target.getMode());
+                    throw new IllegalStateException("no Kubernetes client for the target " + target.getMode());
                 }
-                // Le namespace d'exécution DE CETTE CIBLE (le sien, sinon graal.run.namespace), et LUI
-                // SEUL : un watch cluster-wide serait un 403.
+                // The run namespace OF THIS TARGET (its own, otherwise graal.run.namespace), and IT
+                // ALONE: a cluster-wide watch would be a 403.
                 String namespace = this.namespaceUtils.getRunNamespace(null, target);
                 Scope scope = new Scope(id, target, namespace, explicitOwner != null ? explicitOwner : acceptedTenant(id));
                 watch = client.v1().events().inNamespace(namespace).watch(new Watcher<>() {
@@ -605,13 +607,13 @@ public class RunEventWatcher {
                         try {
                             onEvent(client, event, scope);
                         } catch (Exception e) {
-                            log.warn("Événement {}/{} non traité", event.getInvolvedObject().getKind(), event.getInvolvedObject().getName(), e);
+                            log.warn("Event {}/{} not processed", event.getInvolvedObject().getKind(), event.getInvolvedObject().getName(), e);
                         }
                     }
 
                     @Override
                     public void onClose(WatcherException cause) {
-                        log.warn("Watch fermé sur {} ({}) : reconnexion", nom, cause != null ? cause.getMessage() : "fermeture");
+                        log.warn("Watch closed on {} ({}): reconnecting", displayName, cause != null ? cause.getMessage() : "closed");
                         closed.countDown();
                     }
                 });
@@ -619,7 +621,7 @@ public class RunEventWatcher {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } catch (Exception e) {
-                log.error("Watch impossible sur l'infrastructure {} : nouvel essai dans 10 s", nom, e);
+                log.error("Unable to watch infrastructure {}: retrying in 10 s", displayName, e);
                 try {
                     Thread.sleep(10_000);
                 } catch (InterruptedException ie) {
@@ -634,10 +636,10 @@ public class RunEventWatcher {
     }
 
     /**
-     * Les raisons d'événement d'un Job qui a échoué. {@code PodFailurePolicy} : un Job arrêté par une règle
-     * {@code FailJob} de sa {@code podFailurePolicy} (graal-sas sort en 2 ou 3 : programme faux, pas de nouvel
-     * essai) — Kubernetes n'émet alors ni {@code Failed} ni {@code BackoffLimitExceeded}, et le run restait
-     * « running » pour toujours (mesuré sur dev le 2026-10-19).
+     * The event reasons of a failed Job. {@code PodFailurePolicy}: a Job stopped by a
+     * {@code FailJob} rule of its {@code podFailurePolicy} (graal-sas exits with 2 or 3: wrong program, no new
+     * attempt) — Kubernetes then emits neither {@code Failed} nor {@code BackoffLimitExceeded}, and the run stayed
+     * "running" forever (measured on dev on 2026-10-19).
      */
     static final Set<String> JOB_FAILURE_REASONS = Set.of("failed", "backofflimitexceeded", "deadlineexceeded",
             "podfailurepolicy");
@@ -646,32 +648,32 @@ public class RunEventWatcher {
         return reason != null && JOB_FAILURE_REASONS.contains(reason.toLowerCase(java.util.Locale.ROOT));
     }
 
-    /** Label des Jobs de conteneurs YARN (mode réparti) : ils ne pilotent pas l'état du run. */
+    /** Label of YARN container Jobs (distributed mode): they do not drive the run's state. */
     static final String YARN_SLOT = "yarn_slot";
 
     /**
-     * Le locataire dont une infrastructure accepte les runs : {@code null} pour une partagée (globale, ou du
-     * locataire plateforme), le sien pour une privée, {@link #NOBODY} si elle n'existe plus.
+     * The tenant whose runs an infrastructure accepts: {@code null} for a shared one (global, or of the
+     * platform tenant), its own for a private one, {@link #NOBODY} if it no longer exists.
      */
     String acceptedTenant(String infrastructureId) {
         Mono<String> owner = this.infrastructureRepositoryAdapter.findOwnerTenantId(infrastructureId);
         if (owner == null) {
-            return null; // dépôt simulé sans réponse (tests construits à la main)
+            return null; // mock repository with no answer (tests built by hand)
         }
         String found = owner.block(Duration.ofSeconds(30));
         if (found == null) {
-            log.warn("Infrastructure {} introuvable : son watch n'accepte aucun run", infrastructureId);
+            log.warn("Infrastructure {} not found: its watch accepts no run", infrastructureId);
             return NOBODY;
         }
         return StringUtils.isBlank(found) || SharedConstants.ADMIN_TENANT.equals(found) ? null : found;
     }
 
-    /** Un événement Kubernetes du namespace d'exécution, sans cible connue. Visible pour les tests. */
+    /** A Kubernetes event of the run namespace, without a known target. Visible for tests. */
     void onEvent(KubernetesClient client, Event event) {
         onEvent(client, event, null);
     }
 
-    /** Un événement Kubernetes vu par le watch d'une cible ({@code scope}). Visible pour les tests. */
+    /** A Kubernetes event seen by the watch of a target ({@code scope}). Visible for tests. */
     void onEvent(KubernetesClient client, Event event, Scope scope) {
         if (event.getInvolvedObject() == null || StringUtils.isBlank(event.getInvolvedObject().getNamespace())
                 || event.getFirstTimestamp() == null) {
@@ -711,7 +713,7 @@ public class RunEventWatcher {
         }
     }
 
-    /** Le locataire des labels est-il accepté par ce watch ? Sinon : ignoré, et dit en WARN. */
+    /** Is the tenant of the labels accepted by this watch? If not: ignored, and reported as WARN. */
     private static boolean accepts(Scope scope, Map<String, String> labels, String kind, String name) {
         if (scope == null) {
             return true;
@@ -720,15 +722,15 @@ public class RunEventWatcher {
         if (scope.accepts(tenantId)) {
             return true;
         }
-        log.warn("Événement {}/{} ignoré : ses labels désignent le locataire {}, pas celui de la cible suivie", kind, name, tenantId);
+        log.warn("Event {}/{} ignored: its labels name tenant {}, not the one of the followed target", kind, name, tenantId);
         return false;
     }
 
     /**
-     * Revue du 2026-10-24, point 4 : le run que désignent les labels a-t-il été lancé sur l'infrastructure (ou
-     * le device) que CE watch suit ? Sinon un locataire forge, sur son cluster, les labels d'un run de son
-     * locataire lancé AILLEURS, et en écrit le statut. Run introuvable : ignoré. Sans dépôt des jobs (tests
-     * construits à la main) : pas de contrôle. Vérifié : le projet des labels devient celui du run (mutables ici).
+     * Review of 2026-10-24, point 4: was the run that the labels designate launched on the infrastructure (or
+     * the device) that THIS watch follows? Otherwise a tenant forges, on its cluster, the labels of a run of its
+     * tenant launched ELSEWHERE, and writes its status. Run not found: ignored. Without a job repository (tests
+     * built by hand): no check. Verified: the labels' project becomes that of the run (mutable here).
      */
     private boolean launchedHere(Scope scope, Map<String, String> labels, String kind, String name) {
         JobRepositoryAdapter runs = this.jobRepositoryAdapter;
@@ -739,20 +741,20 @@ public class RunEventWatcher {
         String jobId = labels.get(KubernetesUtils.JOB_ID);
         String runId = labels.get(KubernetesUtils.RUN_ID);
         if (StringUtils.isAnyBlank(tenantId, jobId, runId)) {
-            return true; // pas un run : les traitements l'ignorent d'eux-mêmes
+            return true; // not a run: the handlers ignore it on their own
         }
         Tenant tenant = this.tenantRegistryAdapter.findTenantById(tenantId).block(Duration.ofSeconds(30));
         graal.systems.system.JobRun run = tenant == null ? null
                 : runs.findRunByJobIdAndRunId(tenant, jobId, runId).block(Duration.ofSeconds(30));
         if (run != null && (scope.watchedId().equals(run.getInfrastructureId()) || scope.watchedId().equals(run.getDeviceId()))) {
-            // Contre-revue (H) : le projet écrit est celui du run EN BASE, jamais celui du label (forgeable).
+            // Counter-review (H): the project written is the run's IN THE DATABASE, never the label's (forgeable).
             if (StringUtils.isNotBlank(run.getProjectId())) {
                 labels.put(KubernetesUtils.PROJECT_ID, run.getProjectId());
                 labels.put(KubernetesUtils.TRUST_PROJECT, run.getProjectId());
             }
             return true;
         }
-        log.warn("Événement {}/{} ignoré : le run {} n'a pas été lancé sur {}, que ce watch suit", kind, name, runId, scope.watchedId());
+        log.warn("Event {}/{} ignored: run {} was not launched on {}, which this watch follows", kind, name, runId, scope.watchedId());
         return false;
     }
 
@@ -764,22 +766,22 @@ public class RunEventWatcher {
         if (StringUtils.isBlank(jobId) || StringUtils.isBlank(runId)) {
             return;
         }
-        // Pont YARN, mode réparti (ADR 0054) : le Job d'un conteneur n'est pas le run ; seul le Job principal l'est.
+        // YARN bridge, distributed mode (ADR 0054): a container's Job is not the run; only the main Job is.
         if (labels.containsKey(YARN_SLOT)) {
             return;
         }
-        // Spark distribué (2026-10-10, ADR 0047) : le master et les workers sont des Jobs du MÊME run.
-        // Leur création ou leur fin normale ne dit rien du run (c'est le driver qui décide) ; leur ÉCHEC
-        // fait échouer le run, et le driver est arrêté (le GC emporte les autres membres avec lui).
+        // Distributed Spark (2026-10-10, ADR 0047): the master and the workers are Jobs of the SAME run.
+        // Their creation or normal end says nothing about the run (the driver decides); their FAILURE
+        // fails the run, and the driver is stopped (the GC takes the other members away with it).
         String member = labels.get(SPARK_MEMBER);
         if (member != null) {
             if (isJobFailure(reason)) {
-                log.warn("Run {}/{} : le membre Spark {} a échoué ({}) : le run échoue", jobId, runId, member, reason);
-                // Lot K1, seconde partie : un membre sans ticket Kerberos (son kinit) dit pourquoi, comme le driver.
+                log.warn("Run {}/{}: Spark member {} failed ({}): the run fails", jobId, runId, member, reason);
+                // Lot K1, second part: a member without a Kerberos ticket (its kinit) says why, like the driver.
                 Optional<KerberosRunFailures.Failure> kerberos = kerberosFailure(client, namespace, runId);
-                kerberos.ifPresent(f -> log.warn("Run {}/{} : échec Kerberos {} du membre Spark {} ({})", jobId, runId, f.code(), member, f.container()));
+                kerberos.ifPresent(f -> log.warn("Run {}/{}: Kerberos failure {} of Spark member {} ({})", jobId, runId, f.code(), member, f.container()));
                 emit(tenantId, projectId, jobId, runId, "prestop", "Spark " + member + " failed (" + reason + ")", STOPPING, at, null);
-                // #1048 : un membre arrêté à l'échéance du run le dit, avec la durée maximale qui s'appliquait.
+                // #1048: a member stopped at the run's deadline says so, with the maximum duration that applied.
                 Optional<Deadline> deadline = kerberos.isPresent() ? Optional.empty() : deadlineExceeded(client, namespace, jobId, runId, reason);
                 emit(tenantId, projectId, jobId, runId, "failed",
                         kerberos.map(f -> "Spark " + member + " failed: " + f.eventMessage())
@@ -795,8 +797,8 @@ public class RunEventWatcher {
         if ("SuccessfulCreate".equalsIgnoreCase(reason)) {
             emit(tenantId, projectId, jobId, runId, "prestart", "Preparing to start...", "running", at, null);
         } else if ("Completed".equalsIgnoreCase(reason)) {
-            // L'ordre des écritures (2026-11-26) : prestop (statut NON terminal), journal lu, PUIS l'événement de fin qui pose
-            // le statut terminal et les résultats dans la même mise à jour (EventManager, transitionRun).
+            // The order of writes (2026-11-26): prestop (NON-terminal status), log read, THEN the end event that sets
+            // the terminal status and the results in the same update (EventManager, transitionRun).
             emit(tenantId, projectId, jobId, runId, "prestop", "Cleaning...", STOPPING, at, null);
             emit(tenantId, projectId, jobId, runId, "complete", "Done!", "complete", at, endJournal(client, namespace, jobId, runId));
             this.stoppedJournals.remove(runId);
@@ -806,16 +808,16 @@ public class RunEventWatcher {
             deleteRunCompanions(client, namespace, tenantId, jobId, runId);
             deleteSparkMembers(client, namespace, tenantId, jobId, runId);
         } else if (isJobFailure(reason)) {
-            // ADR 0114, K1 : un run sans ticket Kerberos (kinit) ou dont le renouvellement échoue (krb5-renew) dit pourquoi.
+            // ADR 0114, K1: a run without a Kerberos ticket (kinit) or whose renewal fails (krb5-renew) says why.
             Optional<KerberosRunFailures.Failure> kerberos = kerberosFailure(client, namespace, runId);
-            kerberos.ifPresent(f -> log.warn("Run {}/{} : échec Kerberos {} ({})", jobId, runId, f.code(), f.container()));
-            // #1048 : un Job arrêté à son échéance (activeDeadlineSeconds) le dit, avec la durée maximale qui s'appliquait,
-            // au lieu de « Oups... » ; un agent distingue « coupé à la durée max » d'un échec de son code.
+            kerberos.ifPresent(f -> log.warn("Run {}/{}: Kerberos failure {} ({})", jobId, runId, f.code(), f.container()));
+            // #1048: a Job stopped at its deadline (activeDeadlineSeconds) says so, with the maximum duration that applied,
+            // instead of "Oops..."; an agent distinguishes "cut off at max duration" from a failure of its code.
             Optional<Deadline> deadline = kerberos.isPresent() ? Optional.empty() : deadlineExceeded(client, namespace, jobId, runId, reason);
-            deadline.ifPresent(d -> log.warn("Run {}/{} : arrêté à son échéance ({} s)", jobId, runId, d.maxDurationSeconds()));
+            deadline.ifPresent(d -> log.warn("Run {}/{}: stopped at its deadline ({} s)", jobId, runId, d.maxDurationSeconds()));
             emit(tenantId, projectId, jobId, runId, "prestop", "Cleaning...", STOPPING, at, null);
             emit(tenantId, projectId, jobId, runId, "failed",
-                    kerberos.map(KerberosRunFailures.Failure::eventMessage).or(() -> deadline.map(Deadline::eventMessage)).orElse("Oups..."),
+                    kerberos.map(KerberosRunFailures.Failure::eventMessage).or(() -> deadline.map(Deadline::eventMessage)).orElse("Oops..."),
                     "failed", at, endJournal(client, namespace, jobId, runId),
                     kerberos.map(KerberosRunFailures.Failure::code).orElse(deadline.isPresent() ? RunFailures.DEADLINE_EXCEEDED : null),
                     deadline.map(Deadline::metadata).orElse(null));
@@ -829,8 +831,8 @@ public class RunEventWatcher {
     }
 
     /**
-     * Archive des journaux (absente quand le module de stockage des projets est coupé). {@code @Lazy} :
-     * l'archive relit le journal par le scheduler, qui dépend de cet observateur.
+     * Log archive (absent when the project storage module is turned off). {@code @Lazy}:
+     * the archive re-reads the log through the scheduler, which depends on this observer.
      */
     private RunLogArchiveInputPort runLogArchive;
 
@@ -840,9 +842,9 @@ public class RunEventWatcher {
     }
 
     /**
-     * Le journal du run est archivé AVANT la suppression des membres Spark et des compagnons Flink :
-     * après, leur journal n'existe plus nulle part. Au mieux et borné : le ménage passe ensuite quoi
-     * qu'il arrive.
+     * The run's log is archived BEFORE the Spark members and Flink companions are deleted:
+     * afterwards, their log no longer exists anywhere. Best effort and bounded: the cleanup then goes ahead
+     * whatever happens.
      */
     void archiveLogs(String tenantId, String jobId, String runId) {
         if (this.runLogArchive == null) {
@@ -856,18 +858,18 @@ public class RunEventWatcher {
             SystemAuthentications.runAsSystem(this.runLogArchive.archive(tenant, jobId, runId), tenantId, this.issuerOrigin)
                     .block(ARCHIVE_TIMEOUT);
         } catch (RuntimeException e) {
-            log.warn("Run {}/{} : journal non archivé ({})", jobId, runId, e.getMessage());
+            log.warn("Run {}/{}: log not archived ({})", jobId, runId, e.getMessage());
         }
     }
 
     static final Duration ARCHIVE_TIMEOUT = Duration.ofSeconds(90);
 
     /**
-     * Les ConfigMaps d'un run (run.sh, log4j, liquibase.properties…) n'ont pas d'ownerReference : le
-     * Role n'accorde ni patch ni update sur les ConfigMaps, et elles doivent exister avant le pod.
-     * {@code ttlSecondsAfterFinished} supprime le Job et ses pods, pas elles — elles restaient dans
-     * graal-run pour toujours (dette 21, cinq orphelines mesurées). À la fin du Job (Completed,
-     * Failed), après la lecture des résultats : supprimées par nom. Au mieux : un échec est journalisé.
+     * The ConfigMaps of a run (run.sh, log4j, liquibase.properties…) have no ownerReference: the
+     * Role grants neither patch nor update on ConfigMaps, and they must exist before the pod.
+     * {@code ttlSecondsAfterFinished} deletes the Job and its pods, not them — they stayed in
+     * graal-run forever (debt 21, five orphans measured). At the end of the Job (Completed,
+     * Failed), after the results are read: deleted by name. Best effort: a failure is logged.
      */
     private void deleteRunConfigMaps(KubernetesClient client, String namespace, String tenantId, String jobId, String runId) {
         if (!hasTenant(tenantId, jobId, runId, "ConfigMaps")) {
@@ -875,23 +877,24 @@ public class RunEventWatcher {
         }
         try {
             int deleted = KubernetesUtils.deleteEach(client.configMaps().inNamespace(namespace), runLabels(tenantId, jobId, runId));
-            log.debug("Run {}/{} terminé : {} ConfigMap(s) supprimée(s)", jobId, runId, deleted);
+            log.debug("Run {}/{} finished: {} ConfigMap(s) deleted", jobId, runId, deleted);
         } catch (RuntimeException e) {
-            log.warn("Run {}/{} terminé : ConfigMaps non supprimées ({})", jobId, runId, e.getMessage());
+            log.warn("Run {}/{} finished: ConfigMaps not deleted ({})", jobId, runId, e.getMessage());
         }
     }
 
     /**
-     * Revue sécurité de K2/K4 (2026-11-25, mineur 3) : le Secret du run ({@code <clé>-run-credentials}) qui porte une clé
-     * Kerberos ({@code GRAAL_KRB5_PASSWORD} ou {@code GRAAL_KRB5_KEYTAB}) est SUPPRIMÉ à la fin du run, sans attendre que le
-     * Job parte au bout de {@code ttlSecondsAfterFinished} (3 600 s) et l'emporte par {@code ownerReference}. Le Role n'a ni
-     * {@code patch} ni {@code update} sur les Secrets : retirer les seules clés n'est pas possible, et plus rien n'en dépend
-     * (le Job est fini, ses pods ne repartent pas ; les membres d'un run réparti partent avec lui). Lu PAR NOM (le Role n'a
-     * pas {@code list}), supprimé seulement s'il porte le {@code tenant_id}, le {@code job_id} et le {@code run_id} du run
-     * (comme les suppressions de #931). Au mieux : un échec est journalisé, le Job l'emporte encore au TTL.
+     * Security review of K2/K4 (2026-11-25, minor 3): the run's Secret ({@code <key>-run-credentials}) that carries
+     * a Kerberos key ({@code GRAAL_KRB5_PASSWORD} or {@code GRAAL_KRB5_KEYTAB}) is DELETED at the end of the run,
+     * without waiting for the Job to go away after {@code ttlSecondsAfterFinished} (3,600 s) and take it with it
+     * through {@code ownerReference}. The Role has neither {@code patch} nor {@code update} on Secrets: removing
+     * only the keys is not possible, and nothing depends on it any more (the Job is finished, its pods do not
+     * restart; the members of a distributed run go away with it). Read BY NAME (the Role does not have {@code
+     * list}), deleted only if it carries the {@code tenant_id}, {@code job_id} and {@code run_id} of the run (like
+     * the deletions of #931). Best effort: a failure is logged, the Job still takes it away at the TTL.
      */
     static void deleteKerberosCredentials(KubernetesClient client, String namespace, String tenantId, String jobId, String runId) {
-        if (!hasTenant(tenantId, jobId, runId, "Secret Kerberos du run")) {
+        if (!hasTenant(tenantId, jobId, runId, "Kerberos Secret of the run")) {
             return;
         }
         String name = KubernetesJobSchedulerAdapter.runCredentialsSecretName(Utils.sig40(jobId, runId));
@@ -903,7 +906,7 @@ public class RunEventWatcher {
             Map<String, String> labels = secret.getMetadata().getLabels();
             if (labels == null || !tenantId.equals(labels.get(KubernetesUtils.TENANT_ID)) || !jobId.equals(labels.get(KubernetesUtils.JOB_ID))
                     || !runId.equals(labels.get(KubernetesUtils.RUN_ID))) {
-                log.warn("Run {}/{} terminé : Secret {} non supprimé (labels tenant_id, job_id, run_id absents ou d'un autre run)", jobId, runId, name);
+                log.warn("Run {}/{} finished: Secret {} not deleted (labels tenant_id, job_id, run_id missing or belonging to another run)", jobId, runId, name);
                 return;
             }
             Map<String, String> data = secret.getData();
@@ -911,21 +914,21 @@ public class RunEventWatcher {
                 return;
             }
             client.secrets().inNamespace(namespace).withName(name).delete();
-            log.info("Run {}/{} terminé : Secret {} (clé Kerberos) supprimé sans attendre le TTL du Job", jobId, runId, name);
+            log.info("Run {}/{} finished: Secret {} (Kerberos key) deleted without waiting for the Job TTL", jobId, runId, name);
         } catch (RuntimeException e) {
-            log.warn("Run {}/{} terminé : Secret Kerberos du run non supprimé ({})", jobId, runId, e.getMessage());
+            log.warn("Run {}/{} finished: Kerberos Secret of the run not deleted ({})", jobId, runId, e.getMessage());
         }
     }
 
     /**
-     * Les compagnons d'un run (lot L04, 2026-10-10) : le cluster Flink standalone (JobManager,
-     * TaskManagers, Service, {@link RunFlinkCluster}). Possédés par le Job, ils partiraient avec lui —
-     * mais le Job ne part qu'au bout de {@code ttlSecondsAfterFinished} (1 h) : sans ceci, des
-     * TaskManagers inoccupés tiendraient leurs ressources une heure. Supprimés par nom à la fin du Job.
-     * Un job docker continu (Deployment sans Job) n'a pas d'événement de Job : il n'est pas touché.
+     * A run's companions (lot L04, 2026-10-10): the standalone Flink cluster (JobManager,
+     * TaskManagers, Service, {@link RunFlinkCluster}). Owned by the Job, they would go away with it —
+     * but the Job only goes away after {@code ttlSecondsAfterFinished} (1 h): without this,
+     * idle TaskManagers would hold their resources for an hour. Deleted by name at the end of the Job.
+     * A continuous docker job (Deployment without a Job) has no Job event: it is not touched.
      */
     static void deleteRunCompanions(KubernetesClient client, String namespace, String tenantId, String jobId, String runId) {
-        if (!hasTenant(tenantId, jobId, runId, "compagnons du run")) {
+        if (!hasTenant(tenantId, jobId, runId, "run companions")) {
             return;
         }
         Map<String, String> labels = runLabels(tenantId, jobId, runId);
@@ -933,18 +936,18 @@ public class RunEventWatcher {
             int deployments = KubernetesUtils.deleteEach(client.apps().deployments().inNamespace(namespace), labels);
             int services = KubernetesUtils.deleteEach(client.services().inNamespace(namespace), labels);
             if (deployments + services > 0) {
-                log.info("Run {}/{} terminé : {} Deployment(s) et {} Service(s) du run supprimé(s)", jobId, runId, deployments, services);
+                log.info("Run {}/{} finished: {} Deployment(s) and {} Service(s) of the run deleted", jobId, runId, deployments, services);
             }
         } catch (RuntimeException e) {
-            log.warn("Run {}/{} terminé : compagnons du run non supprimés ({})", jobId, runId, e.getMessage());
+            log.warn("Run {}/{} finished: companions of the run not deleted ({})", jobId, runId, e.getMessage());
         }
     }
 
     /**
-     * Le sélecteur d'une suppression de fin de run (2026-11-25, durcissement après #928) : {@code tenant_id} en plus de
-     * {@code job_id} et {@code run_id}. Sur une infrastructure globale, le namespace des runs est partagé entre locataires :
-     * une suppression ne vise que les objets du locataire du run (label de confiance du pod, sinon {@code tenant_id} de
-     * l'objet, ou locataire du run relu en base).
+     * The selector of an end-of-run deletion (2026-11-25, hardening after #928): {@code tenant_id} on top of
+     * {@code job_id} and {@code run_id}. On a global infrastructure, the run namespace is shared between tenants:
+     * a deletion only targets the objects of the run's tenant (trusted label of the pod, otherwise {@code
+     * tenant_id} of the object, or tenant of the run re-read from the database).
      */
     static Map<String, String> runLabels(String tenantId, String jobId, String runId, String... more) {
         Map<String, String> labels = new java.util.HashMap<>(Map.of(KubernetesUtils.TENANT_ID, tenantId,
@@ -955,24 +958,24 @@ public class RunEventWatcher {
         return Map.copyOf(labels);
     }
 
-    /** Sans locataire connu, rien n'est supprimé : un objet sans {@code tenant_id} n'est jamais visé (comme clean-tenant). */
+    /** Without a known tenant, nothing is deleted: an object without {@code tenant_id} is never targeted. */
     private static boolean hasTenant(String tenantId, String jobId, String runId, String what) {
         if (StringUtils.isBlank(tenantId)) {
-            log.warn("Run {}/{} terminé : locataire inconnu, {} non supprimé(s) (le sélecteur exige tenant_id)", jobId, runId, what);
+            log.warn("Run {}/{} finished: unknown tenant, {} not deleted (the selector requires tenant_id)", jobId, runId, what);
             return false;
         }
         return true;
     }
 
-    /** Le label des membres d'un Spark distribué ({@code master}, {@code worker}, {@code service}). */
+    /** The label of the members of a distributed Spark ({@code master}, {@code worker}, {@code service}). */
     static final String SPARK_MEMBER = "graal.systems/member";
 
     /**
-     * À la fin du driver : le master et les workers (qui, eux, ne finissent jamais seuls) et le Service du
-     * run sont supprimés PAR NOM (le Role n'a pas {@code deletecollection}). Au mieux, comme les ConfigMaps.
+     * At the end of the driver: the master and the workers (which never finish on their own) and the run's Service
+     * are deleted BY NAME (the Role does not have {@code deletecollection}). Best effort, like the ConfigMaps.
      */
     static void deleteSparkMembers(KubernetesClient client, String namespace, String tenantId, String jobId, String runId) {
-        if (!hasTenant(tenantId, jobId, runId, "membres Spark")) {
+        if (!hasTenant(tenantId, jobId, runId, "Spark members")) {
             return;
         }
         try {
@@ -984,31 +987,32 @@ public class RunEventWatcher {
             deleted += KubernetesUtils.deleteEach(client.services().inNamespace(namespace),
                     runLabels(tenantId, jobId, runId, SPARK_MEMBER, "service"));
             if (deleted > 0) {
-                log.info("Run {}/{} terminé : {} membre(s) Spark supprimé(s)", jobId, runId, deleted);
+                log.info("Run {}/{} finished: {} Spark member(s) deleted", jobId, runId, deleted);
             }
         } catch (RuntimeException e) {
-            log.warn("Run {}/{} terminé : membres Spark non supprimés ({})", jobId, runId, e.getMessage());
+            log.warn("Run {}/{} finished: Spark members not deleted ({})", jobId, runId, e.getMessage());
         }
     }
 
-    /** Le label des membres d'un run kerbérisé retenus jusqu'au démarrage du driver (gabarits Spark réparti et Flink). */
+    /** The label of a kerberized run's members held until the driver starts (distributed Spark and Flink templates). */
     static final String KERBEROS_GATE = "graal.systems/kerberos-gate";
-    /** Le nombre de répliques d'un Deployment retenu (posé par le gabarit, qui le crée à 0). */
+    /** The number of replicas of a held Deployment (set by the template, which creates it at 0). */
     static final String GATED_REPLICAS = "graal.systems/replicas";
 
     /**
-     * ADR 0114, lot K1, seconde partie (revue sécurité du 2026-11-23, n° 1) : les membres d'un run kerbérisé (workers de
-     * Spark réparti, JobManager et TaskManagers de Flink) naissent retenus — Job suspendu, Deployment à 0 réplique — et
-     * partent quand le conteneur du driver démarre, donc après SON kinit réussi. Une keytab au mauvais kvno ne coûte ainsi
-     * qu'une demande au KDC : un Active Directory compte chaque « Preauthentication failed » pour verrouiller le compte de
-     * service du client, partagé peut-être avec sa production. Idempotent (un Job déjà repris, un Deployment déjà à sa
-     * taille ne bougent pas) ; une erreur est journalisée — sans membres, le driver échoue de lui-même à son délai.
+     * ADR 0114, lot K1, second part (security review of 2026-11-23, no. 1): the members of a kerberized run
+     * (distributed Spark workers, Flink JobManager and TaskManagers) are born held — Job suspended, Deployment at 0
+     * replicas — and start when the driver container starts, so after ITS successful kinit. A keytab with the wrong
+     * kvno thus costs only one request to the KDC: an Active Directory counts each "Preauthentication failed"
+     * towards locking the customer's service account, perhaps shared with their production. Idempotent (a Job
+     * already resumed, a Deployment already at its size do not move); an error is logged — without members, the
+     * driver fails on its own at its deadline.
      */
     static void releaseKerberosGate(KubernetesClient client, String namespace, String tenantId, String jobId, String runId) {
-        // tenant_id en plus de job_id et run_id (2026-11-25, comme les suppressions de #931) : le namespace des runs d'une
-        // infrastructure globale est partagé entre locataires, un patch ne vise que les objets du locataire du run.
+        // tenant_id on top of job_id and run_id (2026-11-25, like the deletions of #931): the run namespace of a
+        // global infrastructure is shared between tenants, a patch only targets the objects of the run's tenant.
         if (StringUtils.isBlank(tenantId)) {
-            log.warn("Run {}/{} : locataire inconnu, membres kerbérisés non repris (le sélecteur exige tenant_id)", jobId, runId);
+            log.warn("Run {}/{}: unknown tenant, kerberized members not resumed (the selector requires tenant_id)", jobId, runId);
             return;
         }
         Map<String, String> labels = runLabels(tenantId, jobId, runId, KERBEROS_GATE, "driver");
@@ -1037,14 +1041,14 @@ public class RunEventWatcher {
                 released++;
             }
             if (released > 0) {
-                log.info("Run {}/{} : driver démarré (ticket Kerberos obtenu), {} membre(s) du run repris", jobId, runId, released);
+                log.info("Run {}/{}: driver started (Kerberos ticket obtained), {} member(s) of the run resumed", jobId, runId, released);
             }
         } catch (RuntimeException e) {
-            log.warn("Run {}/{} : membres kerbérisés non repris ({})", jobId, runId, e.getMessage());
+            log.warn("Run {}/{}: kerberized members not resumed ({})", jobId, runId, e.getMessage());
         }
     }
 
-    /** Vrai si le conteneur {@code <clé>-driver} d'un pod principal du run a démarré (il tourne, ou a fini). */
+    /** True if the {@code <key>-driver} container of a main pod of the run has started (running or finished). */
     static boolean driverStarted(KubernetesClient client, String namespace, String runId) {
         try {
             return client.pods().inNamespace(namespace).withLabel(KubernetesUtils.RUN_ID, runId)
@@ -1058,16 +1062,16 @@ public class RunEventWatcher {
         }
     }
 
-    /** Le label des pods du cluster Flink d'un run (JobManager, TaskManagers : des Deployments). */
+    /** The label of the pods of a run's Flink cluster (JobManager, TaskManagers: Deployments). */
     static final String FLINK_ROLE = "flink_role";
 
     /**
-     * Contre-revue sécurité du 2026-11-23, n° 2 : un pod de Deployment (JobManager, TaskManager de Flink) recréé pendant
-     * le run (OOM, éviction, drain) refait son {@code kinit} ; une keytab devenue fausse entre-temps le ferait boucler en
-     * CrashLoopBackOff, une demande en échec au KDC par relance, jusqu'à la fin du run — un AD verrouille le compte de
-     * service du client. Au premier « BackOff » d'un tel pod dont le {@code kinit} est sorti sur une panne DÉFINITIVE
-     * (tout sauf un KDC injoignable) : les Deployments du run passent à 0 réplique, le run échoue avec la raison nommée et
-     * son driver est arrêté (les membres, qu'il possède, partent avec lui).
+     * Security counter-review of 2026-11-23, no. 2: a Deployment pod (Flink JobManager, TaskManager) recreated
+     * during the run (OOM, eviction, drain) redoes its {@code kinit}; a keytab that became wrong in the meantime
+     * would make it loop in CrashLoopBackOff, one failed request to the KDC per restart, until the end of the run —
+     * an AD locks the customer's service account. At the first "BackOff" of such a pod whose {@code kinit} exited
+     * on a PERMANENT failure (anything except an unreachable KDC): the run's Deployments go to 0 replicas, the run
+     * fails with the explicit reason and its driver is stopped (the members, which it owns, go away with it).
      */
     void stopKerberosMemberLoop(KubernetesClient client, String namespace, Pod pod, String tenantId, String projectId,
                                 String jobId, String runId, Instant at) {
@@ -1075,7 +1079,7 @@ public class RunEventWatcher {
         if (failure.isEmpty()) {
             return;
         }
-        log.warn("Run {}/{} : {} du pod {} en échec définitif ({}) : cluster Flink arrêté, le run échoue", jobId, runId,
+        log.warn("Run {}/{}: {} of pod {} failed permanently ({}): Flink cluster stopped, the run fails", jobId, runId,
                 KerberosRunFailures.KINIT, pod.getMetadata().getName(), failure.get().code());
         stopFlinkCluster(client, namespace, tenantId, jobId, runId);
         emit(tenantId, projectId, jobId, runId, "prestop", "Cleaning...", STOPPING, at, null);
@@ -1084,18 +1088,18 @@ public class RunEventWatcher {
         stopDriver(client, namespace, tenantId, jobId, runId);
     }
 
-    /** L'échec du {@code kinit} d'un pod qui ne se corrige pas en relançant (tout sauf un KDC injoignable), sinon vide. */
+    /** The failure of a pod's {@code kinit} that a restart does not fix (all but an unreachable KDC), otherwise empty. */
     static Optional<KerberosRunFailures.Failure> definitiveKinitFailure(Pod pod) {
         return KerberosRunFailures.of(List.of(pod))
                 .filter(f -> (KerberosRunFailures.KINIT.equals(f.container()) || KerberosRunFailures.TOKENS.equals(f.container()))
                         && !"KERBEROS_KDC_UNREACHABLE".equals(f.code()));
     }
 
-    /** Les Deployments du run (JobManager, TaskManagers) à 0 réplique : plus aucun pod, plus aucun kinit. Au mieux. */
+    /** The run's Deployments (JobManager, TaskManagers) at 0 replicas: no more pods, no more kinit. Best effort. */
     static void stopFlinkCluster(KubernetesClient client, String namespace, String tenantId, String jobId, String runId) {
-        // tenant_id dans le sélecteur (2026-11-25, comme releaseKerberosGate) : jamais le Deployment d'un autre locataire.
+        // tenant_id in the selector (2026-11-25, like releaseKerberosGate): never another tenant's Deployment.
         if (StringUtils.isBlank(tenantId)) {
-            log.warn("Run {}/{} : locataire inconnu, cluster Flink non arrêté (le sélecteur exige tenant_id)", jobId, runId);
+            log.warn("Run {}/{}: unknown tenant, Flink cluster not stopped (the selector requires tenant_id)", jobId, runId);
             return;
         }
         try {
@@ -1106,16 +1110,16 @@ public class RunEventWatcher {
                                 "{\"spec\":{\"replicas\":0}}");
             }
         } catch (RuntimeException e) {
-            log.warn("Run {}/{} : cluster Flink non arrêté ({})", jobId, runId, e.getMessage());
+            log.warn("Run {}/{}: Flink cluster not stopped ({})", jobId, runId, e.getMessage());
         }
     }
 
-    /** Un membre a échoué : le Job du driver est supprimé ; les membres, qu'il possède, partent avec lui. */
+    /** A member failed: the driver's Job is deleted; the members, which it owns, go away with it. */
     private void stopDriver(KubernetesClient client, String namespace, String tenantId, String jobId, String runId) {
         try {
             client.batch().v1().jobs().inNamespace(namespace).withName(Utils.sig40(jobId, runId) + "-job").delete();
         } catch (RuntimeException e) {
-            log.warn("Run {}/{} : driver non arrêté ({})", jobId, runId, e.getMessage());
+            log.warn("Run {}/{}: driver not stopped ({})", jobId, runId, e.getMessage());
         }
         deleteSparkMembers(client, namespace, tenantId, jobId, runId);
     }
@@ -1137,21 +1141,21 @@ public class RunEventWatcher {
         }
         String key = Utils.sig40(jobId, runId);
         if ("Killing".equalsIgnoreCase(reason) && ("Stopping container " + key + "-driver").equalsIgnoreCase(message)) {
-            // #1048 : le conteneur principal est ARRÊTÉ (échéance du Job, éviction, suppression) : son journal est lu tant
-            // que le pod existe encore — à la fin du Job, Kubernetes l'aura déjà supprimé, et le journal avec lui.
+            // #1048: the main container is STOPPED (Job deadline, eviction, deletion): its log is read while
+            // the pod still exists — at the end of the Job, Kubernetes will already have deleted it, and the log with it.
             keepStoppedJournal(client, namespace, jobId, runId);
         } else if ("Started".equalsIgnoreCase(reason) && ("Started container " + key + "-driver").equalsIgnoreCase(message)) {
             emit(tenantId, projectId, jobId, runId, "started", "Run just started!", "running", at, null);
-            // Le conteneur du driver ne démarre qu'après SON kinit réussi : les membres d'un run kerbérisé partent maintenant.
+            // The driver container only starts after ITS successful kinit: the members of a kerberized run start now.
             releaseKerberosGate(client, namespace, tenantId, jobId, runId);
         } else if (("Failed".equalsIgnoreCase(reason) || "BackOff".equalsIgnoreCase(reason)) && isPullFailure(pod)) {
-            // Lot L1 (ADR 0083) : <clé>-pull est créé APRÈS le Job ; le premier pull peut échouer avant lui.
-            // Kubernetes relance le pull (back-off) : tant que le pod est jeune, ce n'est pas un échec du run.
+            // Lot L1 (ADR 0083): <key>-pull is created AFTER the Job; the first pull may fail before it exists.
+            // Kubernetes retries the pull (back-off): as long as the pod is young, this is not a run failure.
             if (!pullGraceElapsed(pod, at, this.imagePullGrace)) {
-                log.info("Run {}/{} : pull d'image en échec, transitoire (le Secret {} vient d'être posé), Kubernetes réessaie", jobId, runId, RegistryPullSecret.name(key));
+                log.info("Run {}/{}: image pull failed, transient (Secret {} has just been set), Kubernetes retries", jobId, runId, RegistryPullSecret.name(key));
                 return;
             }
-            log.warn("Run {}/{} : l'image n'est toujours pas tirée après {} : le run échoue", jobId, runId, this.imagePullGrace);
+            log.warn("Run {}/{}: the image is still not pulled after {}: the run fails", jobId, runId, this.imagePullGrace);
             emit(tenantId, projectId, jobId, runId, "prestop", "Cleaning...", STOPPING, at, null);
             emit(tenantId, projectId, jobId, runId, "failed", "Image pull failed: " + StringUtils.abbreviate(message, 300), "failed", at, null);
             stopDriver(client, namespace, tenantId, jobId, runId);
@@ -1161,7 +1165,7 @@ public class RunEventWatcher {
         }
     }
 
-    /** Un conteneur du pod attend sur {@code ErrImagePull} ou {@code ImagePullBackOff}. */
+    /** A container of the pod is waiting on {@code ErrImagePull} or {@code ImagePullBackOff}. */
     static boolean isPullFailure(Pod pod) {
         if (pod.getStatus() == null) {
             return false;
@@ -1173,7 +1177,7 @@ public class RunEventWatcher {
                 || "ImagePullBackOff".equals(cs.getState().getWaiting().getReason())));
     }
 
-    /** Vrai quand le pod existe depuis plus que {@code grace} à l'instant {@code at} : le pull n'est plus transitoire. */
+    /** True when the pod has existed for more than {@code grace} at {@code at}: the pull is no longer transient. */
     static boolean pullGraceElapsed(Pod pod, Instant at, Duration grace) {
         String created = pod.getMetadata() == null ? null : pod.getMetadata().getCreationTimestamp();
         if (created == null) {
@@ -1184,9 +1188,9 @@ public class RunEventWatcher {
     }
 
     /**
-     * #1048 : un Job arrêté à son échéance ({@code activeDeadlineSeconds}) — la durée maximale qui s'appliquait, lue dans
-     * sa spécification ({@code null} si illisible). C'est le {@code timeout_seconds} du job, ou, plus court, le
-     * {@code max_run_duration_seconds} de la politique de l'agent qui a lancé le run.
+     * #1048: a Job stopped at its deadline ({@code activeDeadlineSeconds}) — the maximum duration that applied,
+     * read from its specification ({@code null} if unreadable). It is the job's {@code timeout_seconds}, or, if
+     * shorter, the {@code max_run_duration_seconds} of the policy of the agent that launched the run.
      */
     record Deadline(Long maxDurationSeconds) {
         String eventMessage() {
@@ -1198,13 +1202,14 @@ public class RunEventWatcher {
         }
     }
 
-    /** La raison d'événement d'un Job arrêté à son échéance. */
+    /** The event reason of a Job stopped at its deadline. */
     static final String DEADLINE_EXCEEDED = "DeadlineExceeded";
 
     /**
-     * #1048 : le run a-t-il échoué parce que son Job a atteint son échéance ? Oui si l'événement le dit
-     * ({@code DeadlineExceeded}) ou si la condition {@code Failed} du Job principal porte cette raison (fin reprise par
-     * {@link #reconcile}, ou membre Spark). La durée vient du Job principal ; illisible : la raison seule. Visible pour les tests.
+     * #1048: did the run fail because its Job reached its deadline? Yes if the event says so
+     * ({@code DeadlineExceeded}) or if the {@code Failed} condition of the main Job carries that reason (end picked
+     * up by {@link #reconcile}, or Spark member). The duration comes from the main Job; unreadable: the reason
+     * only. Visible for tests.
      */
     Optional<Deadline> deadlineExceeded(KubernetesClient client, String namespace, String jobId, String runId, String reason) {
         boolean byEvent = DEADLINE_EXCEEDED.equalsIgnoreCase(reason);
@@ -1227,28 +1232,29 @@ public class RunEventWatcher {
             }
             return Optional.of(new Deadline(main.getSpec() == null ? null : main.getSpec().getActiveDeadlineSeconds()));
         } catch (RuntimeException e) {
-            log.debug("Run {}/{} : Job illisible pour son échéance ({})", jobId, runId, e.getMessage());
+            log.debug("Run {}/{}: Job unreadable for its deadline ({})", jobId, runId, e.getMessage());
             return byEvent ? Optional.of(new Deadline(null)) : Optional.empty();
         }
     }
 
-    /** #1048 : le journal lu à l'arrêt du conteneur principal, et quand. */
+    /** #1048: the log read when the main container stopped, and when. */
     record StoppedJournal(RunJournal journal, Instant at) {
     }
 
     /**
-     * #1048 : les journaux lus à l'arrêt du conteneur principal ({@code Killing}), par run, repris par {@link #endJournal}
-     * quand le Job finit SANS plus aucun pod (échéance dépassée : le contrôleur des Jobs supprime les pods, puis pose
-     * {@code Failed} et émet {@code DeadlineExceeded} une fois qu'ils sont partis). En mémoire du leader seul (c'est lui qui
-     * voit les deux événements) ; bornés en nombre ({@link #STOPPED_JOURNALS_MAX}) et en âge ({@link #STOPPED_JOURNALS_TTL}) :
-     * un run tué par l'API n'émet plus d'événement de fin, son entrée part à l'échéance.
+     * #1048: the logs read when the main container stopped ({@code Killing}), per run, taken up by {@link
+     * #endJournal} when the Job ends with NO pod left (deadline exceeded: the Job controller deletes the pods, then
+     * sets {@code Failed} and emits {@code DeadlineExceeded} once they are gone). In the leader's memory only (it
+     * is the one that sees both events); bounded in number ({@link #STOPPED_JOURNALS_MAX}) and age ({@link
+     * #STOPPED_JOURNALS_TTL}):
+     * a run killed through the API emits no end event anymore, its entry goes away on expiry.
      */
     final Map<String, StoppedJournal> stoppedJournals = new ConcurrentHashMap<>();
 
     static final int STOPPED_JOURNALS_MAX = 256;
     static final Duration STOPPED_JOURNALS_TTL = Duration.ofMinutes(30);
 
-    /** Lit et garde le journal d'un conteneur principal qu'on arrête. Au mieux : illisible, rien n'est gardé. Visible pour les tests. */
+    /** Reads and keeps the log of a main container being stopped. Best effort. Visible for tests. */
     void keepStoppedJournal(KubernetesClient client, String namespace, String jobId, String runId) {
         Instant now = Instant.now();
         this.stoppedJournals.values().removeIf(k -> k.at().isBefore(now.minus(STOPPED_JOURNALS_TTL)));
@@ -1259,49 +1265,49 @@ public class RunEventWatcher {
         }
         RunJournal journal = journal(client, namespace, jobId, runId);
         if (journal == null) {
-            log.info("Run {}/{} : conteneur principal arrêté, journal illisible", jobId, runId);
+            log.info("Run {}/{}: main container stopped, log unreadable", jobId, runId);
             return;
         }
         this.stoppedJournals.put(runId, new StoppedJournal(journal, now));
-        log.info("Run {}/{} : conteneur principal arrêté, journal lu avant la suppression du pod", jobId, runId);
+        log.info("Run {}/{}: main container stopped, log read before the pod was deleted", jobId, runId);
     }
 
     /**
-     * Les résultats que le run a publiés dans son journal ({@link RunResults}) : la fin du journal du
-     * conteneur principal ({@code <clé>-driver}) de son DERNIER pod. Jamais bloquant pour l'événement :
-     * un journal illisible (pod déjà collecté, nœud perdu) rend {@code null}, et l'état du run passe.
+     * The results the run published in its log ({@link RunResults}): the tail of the log of the
+     * main container ({@code <key>-driver}) of its LAST pod. Never blocking for the event:
+     * an unreadable log (pod already collected, node lost) returns {@code null}, and the run state goes through.
      */
     Map<String, Object> results(KubernetesClient client, String namespace, String jobId, String runId) {
         RunJournal journal = journal(client, namespace, jobId, runId);
         return journal == null ? null : journal.results();
     }
 
-    /** L'état des conteneurs principaux d'un run, pour {@link #endJournal}. */
+    /** The state of a run's main containers, for {@link #endJournal}. */
     enum DriverState { RUNNING, DONE, UNREADABLE }
 
     /**
-     * Le journal lu à la FIN d'un run, AVANT l'événement qui pose le statut terminal (2026-11-26) : cet événement porte
-     * les résultats, et rien ne les écrit plus après lui. Lu tout de suite ; sans résultats, relu seulement si le conteneur
-     * principal tourne encore (le Job est fini mais le pod s'arrête : délai du Job dépassé) ou si l'état ou le journal
-     * n'ont pas pu être lus — et jamais au-delà de {@link #resultsWait}. Un conteneur terminé sans ligne
-     * {@code GRAAL_RUN_RESULTS} ne retarde pas la fin : il n'en publiera plus. Visible pour les tests.
+     * The log read at the END of a run, BEFORE the event that sets the terminal status (2026-11-26): that event
+     * carries the results, and nothing writes them after it. Read right away; without results, re-read only if the
+     * main container is still running (the Job is finished but the pod is stopping: Job deadline exceeded) or if
+     * the state or the log could not be read — and never beyond {@link #resultsWait}. A finished container without a
+     * {@code GRAAL_RUN_RESULTS} line does not delay the end: it will not publish any more. Visible for tests.
      */
     RunJournal endJournal(KubernetesClient client, String namespace, String jobId, String runId) {
         RunJournal journal = liveEndJournal(client, namespace, jobId, runId);
         if (journal != null) {
             return journal;
         }
-        // #1048 : plus aucun pod (Job arrêté à son échéance : Kubernetes supprime ses pods AVANT de le dire fini) — le
-        // journal lu quand le conteneur principal a été arrêté, s'il y en a un.
+        // #1048: no pod left (Job stopped at its deadline: Kubernetes deletes its pods BEFORE calling it finished) — the
+        // log read when the main container was stopped, if there is one.
         StoppedJournal kept = this.stoppedJournals.remove(runId);
         if (kept != null) {
-            log.info("Run {}/{} : plus de pod à la fin du Job, journal lu à l'arrêt du conteneur principal ({}) repris", jobId, runId, kept.at());
+            log.info("Run {}/{}: no pod left at the end of the Job, log read when the main container stopped ({}) reused", jobId, runId, kept.at());
             return kept.journal();
         }
         return null;
     }
 
-    /** Le journal lu au pod à la fin du run ({@link #endJournal}), sans repli. */
+    /** The log read from the pod at the end of the run ({@link #endJournal}), without fallback. */
     private RunJournal liveEndJournal(KubernetesClient client, String namespace, String jobId, String runId) {
         long deadline = System.nanoTime() + this.resultsWait.toNanos();
         RunJournal journal = journal(client, namespace, jobId, runId);
@@ -1312,11 +1318,11 @@ public class RunEventWatcher {
         while (!hasResults(journal) && (state == DriverState.RUNNING || state == DriverState.UNREADABLE
                 || (state == DriverState.DONE && journal == null && hasMainPod(client, namespace, runId)))) {
             if (System.nanoTime() + this.resultsPoll.toNanos() > deadline) {
-                // Dernière lecture : un conteneur encore en marche a pu publier depuis la première.
+                // Last read: a container still running may have published since the first one.
                 RunJournal last = state == DriverState.RUNNING ? journal(client, namespace, jobId, runId) : null;
                 journal = last != null ? last : journal;
                 if (!hasResults(journal)) {
-                    log.info("Run {}/{} : aucun résultat lu dans le journal en {} (conteneur principal {}) : le run finit sans résultats",
+                    log.info("Run {}/{}: no result read from the log in {} (main container {}): the run finishes without results",
                             jobId, runId, this.resultsWait, state);
                 }
                 return journal;
@@ -1340,7 +1346,7 @@ public class RunEventWatcher {
         return journal != null && journal.results() != null;
     }
 
-    /** Un conteneur {@code <clé>-driver} d'un pod principal du run tourne-t-il encore ? Visible pour les tests. */
+    /** Is a {@code <key>-driver} container of a main pod of the run still running? Visible for tests. */
     DriverState driverState(KubernetesClient client, String namespace, String jobId, String runId) {
         String driver = Utils.sig40(jobId, runId) + "-driver";
         try {
@@ -1360,12 +1366,12 @@ public class RunEventWatcher {
             }
             return DriverState.DONE;
         } catch (RuntimeException e) {
-            log.debug("Run {} : état du conteneur principal illisible ({})", runId, e.getMessage());
+            log.debug("Run {}: unreadable state of the main container ({})", runId, e.getMessage());
             return DriverState.UNREADABLE;
         }
     }
 
-    /** Le run a-t-il encore un pod principal (sinon son journal n'existe plus : rien à attendre) ? */
+    /** Does the run still have a main pod (otherwise its log no longer exists: nothing to wait for)? */
     private static boolean hasMainPod(KubernetesClient client, String namespace, String runId) {
         try {
             List<Pod> pods = client.pods().inNamespace(namespace)
@@ -1379,8 +1385,8 @@ public class RunEventWatcher {
     }
 
     /**
-     * Ce que le run a publié dans son journal : ses résultats et, depuis le lot L07, ses artefacts ; depuis
-     * les lots L3 et L4 (ADR 0083 §4), la fin du journal à conserver ({@code log}) et le rapport d'exécution ({@code report}).
+     * What the run published in its log: its results and, since lot L07, its artifacts; since
+     * lots L3 and L4 (ADR 0083 §4), the log tail to retain ({@code log}) and the execution report ({@code report}).
      */
     record RunJournal(Map<String, Object> results, Map<String, Object> artifacts, String log, Map<String, Object> report) {
         RunJournal(Map<String, Object> results, Map<String, Object> artifacts) {
@@ -1389,15 +1395,15 @@ public class RunEventWatcher {
     }
 
     /**
-     * Lignes de fin de journal relues pour la CONSERVATION (lot L3) : assez pour dépasser 1 Mio sur des
-     * lignes ordinaires ; {@code RunRetentionManager} coupe ensuite à l'octet près.
+     * Log tail lines re-read for RETENTION (lot L3): enough to exceed 1 MiB on ordinary
+     * lines; {@code RunRetentionManager} then cuts to the exact byte.
      */
     static final int RETAINED_LINES = 20000;
 
     /**
-     * La fin du journal du conteneur principal, lue UNE fois ({@link RunArtifacts#TAIL_LINES} lignes) :
-     * résultats ({@link RunResults}) et artefacts ({@link RunArtifacts} : lignage OpenLineage, rapport
-     * qualité, aperçu). Jamais bloquant pour l'événement : illisible → {@code null}.
+     * The log tail of the main container, read ONCE ({@link RunArtifacts#TAIL_LINES} lines):
+     * results ({@link RunResults}) and artifacts ({@link RunArtifacts}: OpenLineage lineage, quality
+     * report, preview). Never blocking for the event: unreadable → {@code null}.
      */
     RunJournal journal(KubernetesClient client, String namespace, String jobId, String runId) {
         try {
@@ -1405,11 +1411,11 @@ public class RunEventWatcher {
                     .withLabel(KubernetesUtils.RUN_ID, runId)
                     .withLabel(KubernetesUtils.POD_TYPE, "main")
                     .list().getItems();
-            // Les candidats dans l'ordre de resultCandidates (ADR 0048 : un entraînement distribué publie
-            // depuis un pod précis) ; chaque journal est lu UNE fois, assez long pour les artefacts (lot L07).
+            // The candidates in the order of resultCandidates (ADR 0048: a distributed training publishes
+            // from a specific pod); each log is read ONCE, long enough for the artifacts (lot L07).
             RunJournal first = null;
             List<Pod> candidates = resultCandidates(pods);
-            // Lot L3 : la fin du journal du pod principal, lue une fois avec horodatage, pour la conserver en base.
+            // Lot L3: the log tail of the main pod, read once with timestamps, to retain it in the database.
             String retained = candidates.isEmpty() ? null : retainedLog(client, namespace, candidates.get(0), jobId, runId);
             for (Pod pod : candidates) {
                 try {
@@ -1427,18 +1433,18 @@ public class RunEventWatcher {
                         first = journal;
                     }
                 } catch (Exception e) {
-                    log.debug("Journal du pod {} illisible : {}", pod.getMetadata().getName(), e.getMessage());
+                    log.debug("Log of pod {} unreadable: {}", pod.getMetadata().getName(), e.getMessage());
                 }
             }
-            // Aucun résultat publié : les artefacts du premier candidat (le dernier pod d'un run mono-pod).
+            // No result published: the artifacts of the first candidate (the last pod of a single-pod run).
             return first;
         } catch (Exception e) {
-            log.warn("Résultats du run {}/{} illisibles dans le journal : {}", jobId, runId, e.getMessage());
+            log.warn("Results of run {}/{} unreadable in the log: {}", jobId, runId, e.getMessage());
             return null;
         }
     }
 
-    /** La fin du journal horodaté du conteneur principal d'un pod, sans la ligne du rapport ; {@code null} si illisible. */
+    /** The timestamped log tail of a pod's main container, without the report line; {@code null} if unreadable. */
     private String retainedLog(KubernetesClient client, String namespace, Pod pod, String jobId, String runId) {
         try {
             return RunArtifacts.stripLineage(RunReports.strip(client.pods().inNamespace(namespace).withName(pod.getMetadata().getName())
@@ -1447,16 +1453,16 @@ public class RunEventWatcher {
                     .tailingLines(RETAINED_LINES)
                     .getLog()));
         } catch (Exception e) {
-            log.debug("Journal à conserver du pod {} illisible : {}", pod.getMetadata().getName(), e.getMessage());
+            log.debug("Log to keep of pod {} unreadable: {}", pod.getMetadata().getName(), e.getMessage());
             return null;
         }
     }
 
     /**
-     * Les pods dont on lit les résultats, dans l'ordre : un run mono-pod, son DERNIER pod (une
-     * relance l'emporte) ; un entraînement distribué (ADR 0048), ses pods par index croissant —
-     * le coordinateur d'abord, puis le premier qui en publie (MXNet : le scheduler, index 0, ne
-     * publie rien ; c'est le worker de rang 0, index 2, qui le fait). Visible pour les tests.
+     * The pods whose results are read, in order: for a single-pod run, its LAST pod (a
+     * rerun wins); for a distributed training (ADR 0048), its pods by increasing index —
+     * the coordinator first, then the first one that publishes (MXNet: the scheduler, index 0, publishes
+     * nothing; the rank 0 worker, index 2, does). Visible for tests.
      */
     static List<Pod> resultCandidates(List<Pod> pods) {
         List<Pod> dated = pods.stream()
@@ -1482,42 +1488,42 @@ public class RunEventWatcher {
         }
     }
 
-    /** L'index d'un pod de Job indexé ({@code batch.kubernetes.io/job-completion-index}), ou {@code null}. */
+    /** The index of a pod of an indexed Job ({@code batch.kubernetes.io/job-completion-index}), or {@code null}. */
     static String completionIndex(Pod pod) {
         Map<String, String> annotations = pod.getMetadata() == null ? null : pod.getMetadata().getAnnotations();
         return annotations == null ? null : annotations.get("batch.kubernetes.io/job-completion-index");
     }
 
     /**
-     * La panne Kerberos nommée des pods du run ({@link KerberosRunFailures}), lue dans l'état des init-containers ;
-     * rien si le cluster ne répond pas : l'échec reste « Oups... », jamais un événement perdu.
+     * The explicit Kerberos failure of the run's pods ({@link KerberosRunFailures}), read from the state of the init
+     * containers; nothing if the cluster does not answer: the failure stays "Oops...", never a lost event.
      */
     Optional<KerberosRunFailures.Failure> kerberosFailure(KubernetesClient client, String namespace, String runId) {
         try {
-            // TOUS les pods du run (lot K1, seconde partie, 2026-11-23) : le driver, mais aussi le master et les workers de
-            // Spark réparti, le JobManager et les TaskManagers de Flink — chacun a sa paire kinit + krb5-renew.
+            // ALL the pods of the run (lot K1, second part, 2026-11-23): the driver, but also the master and workers of
+            // distributed Spark, the JobManager and TaskManagers of Flink — each has its kinit + krb5-renew pair.
             return KerberosRunFailures.of(client.pods().inNamespace(namespace)
                     .withLabel(KubernetesUtils.RUN_ID, runId)
                     .list().getItems());
         } catch (RuntimeException e) {
-            log.debug("Run {} : état des init-containers illisible ({})", runId, e.getMessage());
+            log.debug("Run {}: unreadable state of the init containers ({})", runId, e.getMessage());
             return Optional.empty();
         }
     }
 
-    /** Remet l'événement au manager, en mémoire, sous l'authentification système du locataire. */
+    /** Hands the event to the manager, in memory, under the tenant's system authentication. */
     void emit(String tenantId, String projectId, String jobId, String runId,
                       String type, String message, String status, Instant at, RunJournal journal) {
         emit(tenantId, projectId, jobId, runId, type, message, status, at, journal, null);
     }
 
-    /** {@code reason} : la raison nommée d'un échec (métadonnée {@code reason} de l'événement), ou {@code null}. */
+    /** {@code reason}: the explicit reason for a failure ({@code reason} metadata of the event), or {@code null}. */
     void emit(String tenantId, String projectId, String jobId, String runId,
                       String type, String message, String status, Instant at, RunJournal journal, String reason) {
         emit(tenantId, projectId, jobId, runId, type, message, status, at, journal, reason, null);
     }
 
-    /** {@code detail} : ce qui précise la raison (#1048 : {@code max_duration_seconds}), dans les métadonnées de l'événement. */
+    /** {@code detail}: what qualifies the reason (#1048: {@code max_duration_seconds}), in the event's metadata. */
     void emit(String tenantId, String projectId, String jobId, String runId,
                       String type, String message, String status, Instant at, RunJournal journal, String reason,
                       Map<String, Object> detail) {
@@ -1526,7 +1532,7 @@ public class RunEventWatcher {
         try {
             Tenant tenant = this.tenantRegistryAdapter.findTenantById(tenantId).block(Duration.ofSeconds(30));
             if (tenant == null) {
-                log.warn("Locataire {} inconnu pour le run {}/{} : événement {} ignoré", tenantId, jobId, runId, type);
+                log.warn("Unknown tenant {} for run {}/{}: event {} ignored", tenantId, jobId, runId, type);
                 countEvent("error");
                 return;
             }
@@ -1569,14 +1575,14 @@ public class RunEventWatcher {
                     .runAsSystem(this.eventManagerInputPort.createEventForObjectTypeAndId(tenant, event), tenantId, this.issuerOrigin)
                     .block(Duration.ofSeconds(60));
             if (created == null) {
-                log.debug("Événement {} déjà traité pour le run {}/{}", type, jobId, runId);
+                log.debug("Event {} already processed for run {}/{}", type, jobId, runId);
                 countEvent("duplicate");
             } else {
-                log.info("Run {}/{} : {} → statut {}", jobId, runId, type, status);
+                log.info("Run {}/{}: {} → status {}", jobId, runId, type, status);
                 countEvent("applied");
             }
         } catch (Exception e) {
-            log.error("Événement {} du run {}/{} non enregistré", type, jobId, runId, e);
+            log.error("Event {} of run {}/{} not recorded", type, jobId, runId, e);
             countEvent("error");
         }
     }

@@ -7,10 +7,10 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * Le contexte d'un run lancé par un déclencheur (2026-10-10, F3.11) : son identifiant
- * ({@value #TRIGGER_ENV}) et l'événement qui l'a lancé ({@value #EVENT_ENV}, un JSON borné à
- * {@value #MAX_EVENT} caractères). Posé dans les métadonnées du run par {@code TriggerManager} ; seule
- * une valeur de forme fermée est rendue au gabarit, qui la cite ({@code ?json_string}).
+ * The context of a run launched by a trigger (2026-10-10, F3.11): its id
+ * ({@value #TRIGGER_ENV}) and the event that launched it ({@value #EVENT_ENV}, a JSON bounded to
+ * {@value #MAX_EVENT} characters). Put in the run metadata by {@code TriggerManager}; only
+ * a value of closed form is rendered into the template, which quotes it ({@code ?json_string}).
  */
 public final class TriggerContext {
 

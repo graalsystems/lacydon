@@ -13,8 +13,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 
 /**
- * Le compte rendu d'une synchronisation du catalogue de gouvernance avec le catalogue technique
- * (schéma {@code CatalogSynchronization} du contrat).
+ * The report of a synchronization of the governance catalog with the technical catalog
+ * (contract schema {@code CatalogSynchronization}).
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record CatalogSynchronization(String layer, String status, String trigger, Instant started, Instant finished,

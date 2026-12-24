@@ -23,9 +23,9 @@ import java.util.Map;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * {@code s_system.secret_store} (ADR 0095) : une ligne par locataire ; {@code id} = l'identifiant du locataire (la
- * rotation de la racine lit {@code id, tenant_id}). La colonne {@code credentials} porte la valeur SCELLÉE telle que
- * le domaine la donne : ce dépôt ne voit jamais un identifiant en clair.
+ * {@code s_system.secret_store} (ADR 0095): one row per tenant; {@code id} = the tenant's ID (root
+ * rotation reads {@code id, tenant_id}). The {@code credentials} column carries the SEALED value as
+ * the domain gives it: this repository never sees a credential in plaintext.
  */
 @Service
 public class R2dbcSecretStoreRepositoryAdapterImpl implements SecretStoreRepositoryAdapter {

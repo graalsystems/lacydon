@@ -33,12 +33,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * L'appel au service low-code — {@code docs/handoff/J2.md} §2ter, point 1, et
- * {@code docs/adr/0009-lowcode-service-sans-etat.md}.
+ * The call to the low-code service — {@code docs/handoff/J2.md} §2ter, item 1, and
+ * {@code docs/adr/0009-lowcode-stateless-service.md}.
  *
- * <p>Un vrai serveur HTTP (celui du JDK, aucune dependance ajoutee) sur un vrai port : c'est le
- * seul moyen de prouver ce qui part sur le fil — la route, le corps, et surtout
- * <strong>l'absence</strong> d'en-tetes {@code Authorization} et {@code X-Tenant}.</p>
+ * <p>A real HTTP server (the JDK's, no added dependency) on a real port: it is the
+ * only way to prove what goes over the wire — the route, the body, and above all
+ * <strong>the absence</strong> of the {@code Authorization} and {@code X-Tenant} headers.</p>
  */
 class RemoteCodeVerifierAdapterImplTest {
 
@@ -88,7 +88,7 @@ class RemoteCodeVerifierAdapterImplTest {
     }
 
     @Test
-    @DisplayName("moteur injoignable : 503 SERVICE_UNAVAILABLE, pas 500 UNKNOWN")
+    @DisplayName("unreachable engine: 503 SERVICE_UNAVAILABLE, not 500 UNKNOWN")
     void anUnreachableEngineIsAServiceUnavailable() throws IOException {
         this.server.stop(0);
         reactor.test.StepVerifier.create(this.adapter.verify(new Tenant(), "etl", "pandas", "{\"id\":\"d\",\"tasks\":[]}"))
@@ -100,7 +100,7 @@ class RemoteCodeVerifierAdapterImplTest {
     }
 
     @Test
-    @DisplayName("POST /tasks/actions, JSON, sans Authorization ni X-Tenant")
+    @DisplayName("POST /tasks/actions, JSON, without Authorization or X-Tenant")
     void theCallGoesToTasksActionsWithoutAnyCredential() {
         StepVerifier.create(this.adapter.verify(this.tenant, "etl", "pyspark", DAG))
                 .expectNext(true)
@@ -111,17 +111,17 @@ class RemoteCodeVerifierAdapterImplTest {
                 .contains("\"type\":\"verify\"")
                 .contains("\"language\":\"pyspark\"")
                 .contains("\"dag\":{");
-        // Le service est ClusterIP et n'a rien pour verifier un jeton : lui en envoyer un
-        // entretiendrait l'illusion d'un controle (ADR 0009).
+        // The service is ClusterIP and has nothing to verify a token: sending it one
+        // would maintain the illusion of a check (ADR 0009).
         assertThat(this.authorization.get()).isNull();
         assertThat(this.tenantHeader.get()).isNull();
-        // Le parametre `source` disparait : il ne servait qu'a choisir un interpreteur, et il n'y
-        // en avait qu'un.
+        // The `source` parameter goes away: it only served to choose an interpreter, and there was
+        // only one.
         assertThat(this.paths.get(0)).doesNotContain("source").doesNotContain("verify&");
     }
 
     @Test
-    @DisplayName("apache_beam est traduit en beam AVANT de partir")
+    @DisplayName("apache_beam is translated to beam BEFORE leaving")
     void apacheBeamIsTranslatedBeforeTheCall() {
         StepVerifier.create(this.adapter.verify(this.tenant, "etl", "apache_beam", DAG))
                 .expectNext(true)
@@ -131,7 +131,7 @@ class RemoteCodeVerifierAdapterImplTest {
     }
 
     @Test
-    @DisplayName("ray est refuse sans AUCUN appel reseau")
+    @DisplayName("ray is refused without ANY network call")
     void rayNeverReachesTheService() {
         StepVerifier.create(this.adapter.verify(this.tenant, "etl", "ray", DAG))
                 .verifyErrorSatisfies(e -> {
@@ -143,7 +143,7 @@ class RemoteCodeVerifierAdapterImplTest {
     }
 
     @Test
-    @DisplayName("un DAG invalide remonte le message du low-code, pas un UNKNOWN")
+    @DisplayName("an invalid DAG passes on the low-code message, not an UNKNOWN")
     void anInvalidDagCarriesTheLowcodeMessage() {
         this.status.set(422);
         this.answer.set("{\"detail\":[{\"msg\":\"Task OrderBy not compatible with Apache_Beam\"}]}");
@@ -155,7 +155,7 @@ class RemoteCodeVerifierAdapterImplTest {
     }
 
     @Test
-    @DisplayName("un detail en chaine simple (HTTPException FastAPI) remonte aussi")
+    @DisplayName("a detail as a plain string (FastAPI HTTPException) is passed on too")
     void aPlainDetailCarriesToo() {
         this.status.set(400);
         this.answer.set("{\"detail\":\"Error while processing the DAG.\"}");
@@ -167,9 +167,9 @@ class RemoteCodeVerifierAdapterImplTest {
     }
 
     @Test
-    @DisplayName("un DAG qui n'est pas du JSON est refuse avant l'appel")
+    @DisplayName("a DAG that is not JSON is refused before the call")
     void aMalformedDagIsRefusedBeforeTheCall() {
-        StepVerifier.create(this.adapter.verify(this.tenant, "etl", "pyspark", "pas du json"))
+        StepVerifier.create(this.adapter.verify(this.tenant, "etl", "pyspark", "not json"))
                 .verifyError(InternalException.class);
 
         assertThat(this.paths).isEmpty();

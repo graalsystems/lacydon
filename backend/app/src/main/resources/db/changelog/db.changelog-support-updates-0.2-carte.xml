@@ -15,10 +15,10 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-support-updates-0.2-carte.xml">
 
-    <!-- PCI (2026-10-02) : un ticket de souscription embarque le moyen de paiement du demandeur
-         (details.payment_method.details). Même purge que billing-updates-0.1-carte : le « cvc »
-         retiré, le « number » réduit à ses quatre derniers chiffres. Tous contextes, irréversible
-         par construction. Contrôle : CardDataPurgeMigrationTest. -->
+    <!-- PCI (2026-10-02): a subscription ticket embeds the requester's payment method
+         (details.payment_method.details). Same purge as billing-updates-0.1-carte: the "cvc"
+         removed, the "number" reduced to its last four digits. All contexts, irreversible
+         by construction. Check: CardDataPurgeMigrationTest. -->
     <changeSet author="graal" id="support-updates-0.2-carte-purge" dbms="postgresql">
         <sql splitStatements="false"><![CDATA[
 update ticket

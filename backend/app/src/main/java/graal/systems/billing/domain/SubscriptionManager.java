@@ -38,9 +38,9 @@ public class SubscriptionManager implements SubscriptionManagerInputPort {
     private final InstantFactory instantFactory;
 
     /**
-     * L'administrateur de la PLATEFORME (2026-10-03). Avant : tout jeton dont {@code iss} finit par
-     * {@code realms/admin} — une Application ou une identité de job du locataire {@code graal-admin}
-     * comprises, sans le rôle {@code platform-admin}. Garde : {@code PlatformAdministratorOnlyTest}.
+     * The PLATFORM administrator (2026-10-03). Before: any token whose {@code iss} ends with
+     * {@code realms/admin} — including an Application or a job identity of the {@code graal-admin}
+     * tenant, without the {@code platform-admin} role. Guard: {@code PlatformAdministratorOnlyTest}.
      */
     private Mono<Boolean> isAdmin() {
         return this.rbacService.isPlatformAdministrator();
@@ -48,8 +48,8 @@ public class SubscriptionManager implements SubscriptionManagerInputPort {
 
     @Override
     public Flux<Subscription> findSubscriptions(Tenant tenant) {
-        // L'abonnement du locataire (offre, société, contact) se lisait par tout membre (2026-10-05, masqué jusque-là
-        // par un 500) : /tenant/admin, comme le reste de la facturation.
+        // The tenant's subscription (plan, company, contact) could be read by any member (2026-10-05, hidden until then
+        // by a 500): /tenant/admin, like the rest of billing.
         return asTenantAdministrator(tenant, Mono.defer(() -> this.subscriptionRepositoryAdapter.findSubscriptions(tenant).collectList()))
                 .flatMapMany(Flux::fromIterable);
     }
@@ -79,10 +79,10 @@ public class SubscriptionManager implements SubscriptionManagerInputPort {
     }
 
     /**
-     * {@code PATCH /subscriptions/{id}} (2026-10-06). Administrateur de la plateforme seul (comme le
-     * legacy, la création et la suppression). Identifiant et date de création immuables ; un
-     * contact sans adresse de courriel est refusé (c'est là que partent l'avis de facturation et la
-     * facture). {@code updated} est posé ici, jamais lu du patch.
+     * {@code PATCH /subscriptions/{id}} (2026-10-06). Platform administrator only (like the
+     * legacy code, creation and deletion). Id and creation date immutable; a
+     * contact without an email address is refused (that is where the billing notice and the
+     * invoice go). {@code updated} is set here, never read from the patch.
      */
     @Override
     public Mono<Subscription> updateSubscription(Tenant tenant, Subscription oldSubscription, Subscription newSubscription) {
@@ -99,7 +99,7 @@ public class SubscriptionManager implements SubscriptionManagerInputPort {
         });
     }
 
-    /** La raison du refus d'un abonnement patché, ou {@code null}. */
+    /** The reason for refusing a patched subscription, or {@code null}. */
     static String invalidPatch(Subscription oldSubscription, Subscription newSubscription) {
         if (!java.util.Objects.equals(oldSubscription.getId(), newSubscription.getId())) {
             return "id can not be changed";

@@ -7,12 +7,12 @@ import type { ContractPaymentMethod, PaymentMethodInput, TrialInput } from './bi
 import { amountValue, isValidIban, MONTH, normalizeIban } from './billing-model';
 
 /**
- * Formulaires de la facturation (lot L01) : mandat de prélèvement SEPA, paiement d'une facture,
- * génération de la facture d'un mois. Purs, testés par `billing-forms.test.ts` ; ce qu'ils
- * produisent est aussi validé contre le contrat (`handlers.contract.billing.ts`).
+ * Billing forms (lot L01): SEPA direct debit mandate, payment of an invoice,
+ * generation of a month's invoice. Pure, tested by `billing-forms.test.ts`; what they
+ * produce is also validated against the contract (`handlers.contract.billing.ts`).
  */
 
-/** Titulaire du compte : le débiteur nommé sur le mandat. 70 caractères, la limite du schéma SEPA. */
+/** Account holder: the debtor named on the mandate. 70 characters, the limit of the SEPA schema. */
 export const HOLDER_MAX = 70;
 
 export function sepaMandateSchema(t: TFunction) {
@@ -55,8 +55,8 @@ export function sepaMandateFields(t: TFunction): FieldSpec[] {
 }
 
 /**
- * Le corps de `POST /paymentmethods` d'un mandat SEPA : la RUM préparée par le serveur revient en
- * `remote_payment_method_id` (contrat `PaymentSetup`), l'IBAN part normalisé.
+ * The body of `POST /paymentmethods` for a SEPA mandate: the UMR prepared by the server comes back as
+ * `remote_payment_method_id` (`PaymentSetup` contract), the IBAN is sent normalized.
  */
 export function toSepaPayload(values: FormValues, mandateReference: string): PaymentMethodInput {
   return {
@@ -69,10 +69,10 @@ export function toSepaPayload(values: FormValues, mandateReference: string): Pay
   };
 }
 
-/** Le virement bancaire n'a rien à saisir : la référence est le numéro de chaque facture. */
+/** The bank transfer has nothing to enter: the reference is the number of each invoice. */
 export const toBankTransferPayload = (): PaymentMethodInput => ({ details: { type: 'in_person' } });
 
-/** Choisir le moyen de paiement d'une facture parmi les moyens VALIDES du locataire. */
+/** Choose an invoice's payment method among the VALID methods of the tenant. */
 export function payInvoiceSchema(methods: ContractPaymentMethod[]) {
   return z.object({ paymentMethodId: oneOf(methods.map((method) => method.id ?? '').filter(Boolean)) });
 }
@@ -96,7 +96,7 @@ export function payInvoiceFields(
   ];
 }
 
-/** Le favori d'abord, sinon le premier : le choix que fait aussi `GET /paymentmethods?favorite|random`. */
+/** The favorite first, otherwise the first one: the choice `GET /paymentmethods?favorite|random` also makes. */
 export const defaultPaymentMethodId = (methods: ContractPaymentMethod[]) =>
   (methods.find((method) => method.favorite) ?? methods[0])?.id ?? '';
 
@@ -122,9 +122,9 @@ export function generateInvoiceFields(t: TFunction): FieldSpec[] {
   ];
 }
 
-// --- essai (administrateur de la PLATEFORME, 2026-11-06) ----------------------------------------
+// --- trial (PLATFORM administrator, 2026-11-06) -------------------------------------------------
 
-/** `YYYY-MM-DD` : la fin d'un essai borné, saisie comme une date (fin de journée UTC). */
+/** `YYYY-MM-DD`: the end of a bounded trial, entered as a date (end of day UTC). */
 export const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/u;
 
 const bounded = (values: Record<string, unknown>) => values['unlimited'] !== true;
@@ -156,7 +156,7 @@ export function trialSchema(t: TFunction) {
     });
 }
 
-/** Valeurs de départ : un essai SANS fin (le geste que l'opérateur vient faire), ou celles de l'essai en place. */
+/** Initial values: a trial WITHOUT end (the action the operator comes to do), or those of the current trial. */
 export function trialDefaults(details?: ContractPaymentMethod['details']): FormValues {
   const amount = amountValue(details?.amount);
   return {
@@ -196,7 +196,7 @@ export function trialFields(t: TFunction): FieldSpec[] {
   ];
 }
 
-/** Les détails d'un essai : sans fin (`unlimited` seul) ou borné (fin de journée UTC, plafond en euros). */
+/** The details of a trial: without end (`unlimited` alone) or bounded (end of day UTC, cap in euros). */
 export function toTrialDetails(values: FormValues): TrialInput {
   if (!bounded(values)) return { type: 'trial', unlimited: true };
   return {

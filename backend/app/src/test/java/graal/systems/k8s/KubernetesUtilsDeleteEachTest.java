@@ -22,9 +22,9 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le Role {@code graal-scheduler} n'accorde pas {@code deletecollection} : un ménage par labels
- * doit LISTER puis supprimer PAR NOM. L'apiserver simulé n'a aucune réponse pour un DELETE de
- * collection — l'ancien {@code withLabels(..).delete()} n'y supprimait rien.
+ * The {@code graal-scheduler} Role does not grant {@code deletecollection}: a cleanup by labels
+ * must LIST then delete BY NAME. The simulated apiserver has no answer for a collection
+ * DELETE — the old {@code withLabels(..).delete()} deleted nothing there.
  */
 class KubernetesUtilsDeleteEachTest {
 
@@ -45,7 +45,7 @@ class KubernetesUtilsDeleteEachTest {
     }
 
     @Test
-    @DisplayName("les ConfigMaps d'un run : listées par labels, supprimées une par une par leur nom, jamais en collection")
+    @DisplayName("a run's ConfigMaps: listed by labels, deleted one by one by name, never as a collection")
     void configMapsAreDeletedByName() throws Exception {
         String base = "/api/v1/namespaces/" + NS + "/configmaps";
         this.server.expect().get().withPath(base + "?labelSelector=job_id%3Dj1%2Crun_id%3Dr1")
@@ -65,7 +65,7 @@ class KubernetesUtilsDeleteEachTest {
     }
 
     @Test
-    @DisplayName("le Job d'un run tué : supprimé par son nom (avant : DELETE de collection refusé, run « killed » mais pods vivants)")
+    @DisplayName("the Job of a killed run: deleted by its name (before: collection DELETE refused, run “killed” but pods alive)")
     void jobIsDeletedByName() throws Exception {
         String base = "/apis/batch/v1/namespaces/" + NS + "/jobs";
         this.server.expect().get().withPath(base + "?labelSelector=run_id%3Dr1")
@@ -78,15 +78,15 @@ class KubernetesUtilsDeleteEachTest {
     }
 
     @Test
-    @DisplayName("le ménage d'un run tué, avec un client SANS contexte courant (in-cluster, comme sur dev) : Job et ConfigMap supprimés par nom")
+    @DisplayName("cleanup of a killed run, with a client WITHOUT a current context (in-cluster, as on dev): Job and ConfigMap deleted by name")
     void cleanupWorksWithoutCurrentContext() throws Exception {
-        // Avant : chaque étape journalisait getConfiguration().getCurrentContext().getName() — null
-        // en mode in-cluster — d'où une NPE avant le DELETE, rattrapée en silence : rien supprimé,
-        // rien journalisé (mesuré sur dev le 2026-10-02 : Job et pod toujours Running après le kill).
+        // Before: each step logged getConfiguration().getCurrentContext().getName() — null
+        // in in-cluster mode — hence an NPE before the DELETE, silently caught: nothing deleted,
+        // nothing logged (measured on dev on 2026-10-02: Job and pod still Running after the kill).
         io.fabric8.kubernetes.client.Config inCluster = new io.fabric8.kubernetes.client.ConfigBuilder(io.fabric8.kubernetes.client.Config.empty())
                 .withMasterUrl(this.client.getMasterUrl().toString()).withTrustCerts(true).withNamespace(NS).build();
         KubernetesClient withoutContext = new io.fabric8.kubernetes.client.KubernetesClientBuilder().withConfig(inCluster).build();
-        assertThat(withoutContext.getConfiguration().getCurrentContext()).as("pas de contexte courant, comme in-cluster").isNull();
+        assertThat(withoutContext.getConfiguration().getCurrentContext()).as("no current context, as in-cluster").isNull();
         Map<String, String> labels = new java.util.TreeMap<>(Map.of("job_id", "j1", "run_id", "r1"));
         String jobs = "/apis/batch/v1/namespaces/" + NS + "/jobs";
         String configMaps = "/api/v1/namespaces/" + NS + "/configmaps";

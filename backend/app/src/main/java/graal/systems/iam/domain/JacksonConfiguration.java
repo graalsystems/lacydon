@@ -23,17 +23,17 @@ import org.springframework.context.annotation.Configuration;
 public class JacksonConfiguration {
 
     /**
-     * S1 : en Jackson 3, {@code ObjectMapper} est immuable — plus de {@code registerModule},
-     * {@code addMixIn} ni {@code enable}. La configuration passe par le constructeur de mapper,
-     * exposé par Boot 4 sous la forme d'un {@link JsonMapperBuilderCustomizer}. L'ancien
-     * {@code @PostConstruct} qui mutait le bean {@code ObjectMapper} partagé n'a plus d'équivalent.
+     * S1: in Jackson 3, {@code ObjectMapper} is immutable — no more {@code registerModule},
+     * {@code addMixIn} or {@code enable}. Configuration goes through the mapper builder,
+     * exposed by Boot 4 as a {@link JsonMapperBuilderCustomizer}. The old
+     * {@code @PostConstruct} that mutated the shared {@code ObjectMapper} bean has no equivalent any more.
      */
     /**
-     * S2 : nomme par service (iamJsonMapperBuilderCustomizer) et non plus
-     * {@code graalJsonMapperBuilderCustomizer}. Les neuf services enregistrent chacun LEURS
-     * mixins sur le constructeur de mapper partage : les neuf beans doivent coexister. Avec le
-     * meme nom, huit disparaissaient — le demarrage de {@code app} echouait sur
-     * {@code BeanDefinitionOverrideException}, ce qui est la bonne facon d'echouer.
+     * S2: named per service (iamJsonMapperBuilderCustomizer) and no longer
+     * {@code graalJsonMapperBuilderCustomizer}. The nine services each register THEIR OWN
+     * mixins on the shared mapper builder: the nine beans must coexist. With the
+     * same name, eight disappeared — the startup of {@code app} failed on
+     * {@code BeanDefinitionOverrideException}, which is the right way to fail.
      */
     @Bean
     public JsonMapperBuilderCustomizer iamJsonMapperBuilderCustomizer() {
@@ -41,9 +41,9 @@ public class JacksonConfiguration {
     }
 
     /**
-     * L'export CSV doit voir les mêmes mixins que le JSON. Avant la montée, {@code CsvExporter}
-     * les recopiait depuis l'{@code ObjectMapper} par réflexion sur les champs privés de Jackson ;
-     * on lui passe maintenant directement le configurateur.
+     * The CSV export must see the same mixins as the JSON. Before the upgrade, {@code CsvExporter}
+     * copied them from the {@code ObjectMapper} by reflection on Jackson's private fields;
+     * it is now handed the configurator directly.
      */
     @Autowired
     public void configurerExportCsv(CsvExporter csvExporter) {

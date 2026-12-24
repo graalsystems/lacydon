@@ -38,9 +38,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * {@code PaymentMethodManager#createPaymentMethodUnderNewMandate} (2026-10-19) : le mandat SEPA déclaré à
- * l'inscription est signé par le fournisseur MANUEL — RUM tirée pour le locataire puis signée dans le même
- * geste —, même quand Stripe est le fournisseur actif ; sous {@code /tenant/admin}, comme
+ * {@code PaymentMethodManager#createPaymentMethodUnderNewMandate} (2026-10-19): the SEPA mandate declared at
+ * signup is signed by the MANUAL provider — UMR drawn for the tenant then signed in the same
+ * act —, even when Stripe is the active provider; under {@code /tenant/admin}, like
  * {@code POST /paymentmethods}.
  */
 class PaymentMethodSignupMandateTest {
@@ -80,7 +80,7 @@ class PaymentMethodSignupMandateTest {
                 ArgumentMatchers.anyString(), ArgumentMatchers.<Mono<Object>>any())).thenAnswer(a -> a.getArgument(4));
         Mockito.when(this.local.findPaymentMethods(ArgumentMatchers.any())).thenReturn(Flux.empty());
         Mockito.when(this.local.createPaymentMethod(ArgumentMatchers.any(), ArgumentMatchers.any())).thenAnswer(a -> Mono.just(a.getArgument(1)));
-        // Stripe configuré ET actif : le mandat déclaré va quand même au fournisseur manuel.
+        // Stripe configured AND active: the declared mandate still goes to the manual provider.
         this.manager = new PaymentMethodManager(this.local, PaymentProviders.of(this.stripe, this.manual), costs, new DefaultInstantFactory(), this.rbac);
     }
 
@@ -94,7 +94,7 @@ class PaymentMethodSignupMandateTest {
     }
 
     @Test
-    @DisplayName("RUM tirée pour le locataire puis signée par le fournisseur manuel, preuve transmise ; Stripe jamais sollicité")
+    @DisplayName("UMR drawn for the tenant then signed by the manual provider, proof transmitted; Stripe never called")
     void theManualProviderDrawsAndSignsTheMandate() {
         MandateEvidence evidence = new MandateEvidence("203.0.113.7", "Mozilla/5.0");
 
@@ -103,7 +103,7 @@ class PaymentMethodSignupMandateTest {
         assertThat(created.getRemotePaymentMethodId()).isEqualTo("GRAAL-ABCDEFGHJKLMNPQR");
         assertThat(created.getProvider()).isEqualTo(PaymentProviderAdapter.MANUAL);
         assertThat(created.getStatus()).isEqualTo(Constants.SUCCEEDED);
-        assertThat(created.getFavorite()).as("premier moyen de paiement du locataire").isTrue();
+        assertThat(created.getFavorite()).as("the tenant's first payment method").isTrue();
         Mockito.verify(this.manual).createSetup(ArgumentMatchers.same(this.tenant), ArgumentMatchers.isNull());
         ArgumentCaptor<PaymentMethod> registered = ArgumentCaptor.forClass(PaymentMethod.class);
         Mockito.verify(this.manual).register(ArgumentMatchers.same(this.tenant), registered.capture(), ArgumentMatchers.eq(evidence));
@@ -114,7 +114,7 @@ class PaymentMethodSignupMandateTest {
     }
 
     @Test
-    @DisplayName("sans /tenant/admin : refusé, aucune RUM tirée, rien d'écrit")
+    @DisplayName("without /tenant/admin: refused, no UMR drawn, nothing written")
     void itRequiresTheTenantAdministrator() {
         Mockito.when(this.rbac.doIfPermission(ArgumentMatchers.any(), ArgumentMatchers.anyString(), ArgumentMatchers.anyString(),
                 ArgumentMatchers.anyString(), ArgumentMatchers.<Mono<Object>>any())).thenReturn(Mono.error(new IllegalStateException("UNAUTHORIZED")));
@@ -128,7 +128,7 @@ class PaymentMethodSignupMandateTest {
     }
 
     @Test
-    @DisplayName("autre chose qu'un prélèvement SEPA : 400 INVALID_PAYMENT_METHOD, aucune RUM tirée")
+    @DisplayName("anything other than a SEPA direct debit: 400 INVALID_PAYMENT_METHOD, no UMR drawn")
     void onlyASepaDirectDebitIsAccepted() {
         PaymentMethod transfer = new PaymentMethod();
         transfer.setDetails(new InPersonDetails());

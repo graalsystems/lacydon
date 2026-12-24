@@ -14,32 +14,37 @@ import lombok.Data;
 import java.util.List;
 
 /**
- * Le type {@code compare} (ADR 0105, lot H8) : compare deux jeux de données — l'ancien (Hive du client) et le nouveau
- * (Iceberg de graal) pendant le double run — par un script Spark de la plateforme. Chaque côté est
- * {@code graal:<namespace>.<table>} (catalogue Iceberg du locataire), {@code hive:<base>.<table>} (métastore du client,
- * {@code metastore_connection_id}) ou {@code parquet:}/{@code orc:}{@code s3a://<bucket>/<préfixe>} (un bucket du projet).
- * Le verdict ({@code equal}) va aux résultats du run, lisibles par une {@code ConditionTask} du workflow.
+ * The {@code compare} type (ADR 0105, lot H8): compares two datasets — the old one (the customer's Hive) and
+ * the new one
+ * (graal's Iceberg) during the double run — with a platform Spark script. Each side is
+ * {@code graal:<namespace>.<table>} (tenant Iceberg catalog), {@code hive:<database>.<table>} (customer
+ * metastore,
+ * {@code metastore_connection_id}) or {@code parquet:}/{@code orc:}{@code s3a://<bucket>/<prefix>} (a project
+ * bucket).
+ * The verdict ({@code equal}) goes to the run results, readable by a {@code ConditionTask} of the workflow.
  */
 @Data
 public class CompareOptions extends Options {
     private String left;
     private String right;
-    /** Les colonnes clés : avec elles, lignes absentes d'un côté et lignes différentes ; sans, comparaison multiensemble. */
+    /** The key columns: with them, rows missing on one side and differing rows; without, multiset comparison. */
     private List<String> keys;
-    /** Les colonnes comparées ; absentes : toutes celles des deux côtés. */
+    /** The compared columns; absent: all those of both sides. */
     private List<String> columns;
-    /** L'écart relatif toléré sur les sommes numériques (0 par défaut). */
+    /** The tolerated relative difference on numeric sums (0 by default). */
     private Double tolerance;
-    /** Les lignes divergentes rapportées (clés seulement), 20 par défaut, 100 au plus. */
+    /** The differing rows reported (keys only), 20 by default, 100 at most. */
     private Integer sampleRows;
-    /** Vrai : un écart fait échouer le run ; faux ou absent : le run réussit et le verdict est dans ses résultats. */
+    /** True: a difference fails the run; false or absent: the run succeeds and the verdict is in its results. */
     private Boolean failOnDifference;
-    /** Le métastore Hive d'un côté {@code hive:} (H2). */
+    /** The Hive metastore of a {@code hive:} side (H2). */
     private String metastoreConnectionId;
     /**
-     * Le HDFS où vivent les fichiers des tables d'un côté {@code hive:} (connexion {@code hdfs} du projet) : son namenode et
-     * ses datanodes sont ouverts au run, Kerberos compris. Sans lui, une table Hive posée sur le HDFS du client ne se lit pas
-     * (egress fermé, mesuré sur k3s le 2026-11-05).
+     * The HDFS where the files of the tables of a {@code hive:} side live ({@code hdfs} connection of the
+     * project): its
+     * namenode and datanodes are opened to the run, Kerberos included. Without it, a Hive table sitting on the
+     * customer's
+     * HDFS cannot be read (closed egress, measured on k3s on 2026-11-05).
      */
     private String hdfsConnectionId;
 }

@@ -39,12 +39,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * TensorFlow, PyTorch, XGBoost et MXNet distribués SANS opérateur (ADR 0018, ADR 0048) : un run ne crée
- * que sa ConfigMap {@code run.sh}, son Job indexé et le Service headless de rendez-vous, possédé par le
- * Job. Ni ServiceAccount, ni RoleBinding, ni {@code TFJob}/{@code PyTorchJob}/{@code XGBoostJob}/{@code MXJob}.
+ * Distributed TensorFlow, PyTorch, XGBoost and MXNet WITHOUT an operator (ADR 0018, ADR 0048): a run creates only
+ * its {@code run.sh} ConfigMap, its indexed Job and the headless rendezvous Service, owned by the
+ * Job. No ServiceAccount, no RoleBinding, no {@code TFJob}/{@code PyTorchJob}/{@code XGBoostJob}/{@code MXJob}.
  *
- * <p>L'apiserver simulé n'accepte que les créations attendues : toute autre lui arrive en 404 et fait
- * échouer l'appel.</p>
+ * <p>The mock apiserver accepts only the expected creations: any other one gets a 404 and makes
+ * the call fail.</p>
  */
 class DistributedRunObjectsTest {
 
@@ -66,7 +66,7 @@ class DistributedRunObjectsTest {
         this.server.destroy();
     }
 
-    @ParameterizedTest(name = "{0} : une seule ConfigMap avant le Job, rien d'autre")
+    @ParameterizedTest(name = "{0}: a single ConfigMap before the Job, nothing else")
     @CsvSource({"tensorflow, tensorflow.run.sh.yaml.ftl", "pytorch, pytorch.run.sh.yaml.ftl",
             "xgboost, xgboost.run.sh.yaml.ftl", "mxnet, mxnet.run.sh.yaml.ftl"})
     void onlyTheRunConfigMapIsCreatedBeforeTheJob(String type, String template) throws Exception {
@@ -92,7 +92,7 @@ class DistributedRunObjectsTest {
     }
 
     @Test
-    @DisplayName("le Service headless est créé APRÈS le Job, possédé par lui, sans ClusterIP, nom DNS-1035")
+    @DisplayName("the headless Service is created AFTER the Job, owned by it, without a ClusterIP, DNS-1035 name")
     void theServiceIsOwnedByTheJob() throws Exception {
         this.server.expect().post().withPath("/api/v1/namespaces/" + NAMESPACE + "/services")
                 .andReturn(201, new Service()).once();
@@ -107,7 +107,7 @@ class DistributedRunObjectsTest {
         assertThat(service.getMetadata().getOwnerReferences()).singleElement().satisfies(owner -> {
             assertThat(owner.getKind()).isEqualTo("Job");
             assertThat(owner.getName()).isEqualTo("runkey-job");
-            assertThat(owner.getUid()).isEqualTo("uid-du-job");
+            assertThat(owner.getUid()).isEqualTo("job-uid");
             assertThat(owner.getBlockOwnerDeletion()).isNull();
         });
         assertThat(service.getMetadata().getLabels()).containsEntry("run_id", "run-id").containsEntry("job_id", "job-id");
@@ -119,7 +119,7 @@ class DistributedRunObjectsTest {
     }
 
     @Test
-    @DisplayName("Service refusé : le Job est supprimé par son nom et l'erreur remonte (aucun pod n'attend un rendez-vous impossible)")
+    @DisplayName("Service refused: the Job is deleted by its name and the error propagates (no pod waits for an impossible rendezvous)")
     void aRefusedServiceDeletesTheJob() throws Exception {
         this.server.expect().post().withPath("/api/v1/namespaces/" + NAMESPACE + "/services")
                 .andReturn(403, "{\"kind\":\"Status\",\"code\":403}").once();
@@ -137,7 +137,7 @@ class DistributedRunObjectsTest {
         assertThat(calls).contains("DELETE /apis/batch/v1/namespaces/" + NAMESPACE + "/jobs/runkey-job");
     }
 
-    @ParameterizedTest(name = "{0} : Job INDEXÉ de {1} pods, à la taille des workers, rendez-vous par le Service")
+    @ParameterizedTest(name = "{0}: INDEXED Job of {1} pods, at the workers' size, rendezvous through the Service")
     @CsvSource({"tensorflow, 2", "pytorch, 3", "xgboost, 3", "mxnet, 4"})
     @SuppressWarnings("unchecked")
     void theJobIsIndexed(String type, int pods) {
@@ -154,7 +154,7 @@ class DistributedRunObjectsTest {
         assertThat(pod).containsEntry("subdomain", "r-runkey").containsEntry("serviceAccountName", "graal-runner")
                 .containsEntry("automountServiceAccountToken", false);
         Map<String, Object> main = ((List<Map<String, Object>>) pod.get("containers")).get(0);
-        // Les workers sont « big » (4 CPU, 16 Go) dans TemplateModels, le maître et le scheduler « standard ».
+        // The workers are "big" (4 CPU, 16 GB) in TemplateModels, the master and the scheduler "standard".
         Map<String, Object> limits = (Map<String, Object>) ((Map<String, Object>) main.get("resources")).get("limits");
         assertThat(String.valueOf(limits.get("cpu"))).isEqualTo("4");
         assertThat(limits.get("memory")).isEqualTo("16384M");
@@ -167,7 +167,7 @@ class DistributedRunObjectsTest {
     }
 
     @Test
-    @DisplayName("tensorflow : TF_CONFIG construit depuis les noms du run et l'index du pod ; module en un mot inerte")
+    @DisplayName("tensorflow: TF_CONFIG built from the run names and the pod index; module as an inert word")
     void tensorflowBuildsTfConfig() {
         String runSh = runSh("tensorflow");
         assertThat(runSh).contains("export GRAAL_PEERS=runkey-job-0.r-runkey.graal-run.svc,runkey-job-1.r-runkey.graal-run.svc")
@@ -178,7 +178,7 @@ class DistributedRunObjectsTest {
     }
 
     @Test
-    @DisplayName("pytorch : torchrun statique, N + 1 nœuds, rang = index, maître = index 0")
+    @DisplayName("pytorch: static torchrun, N + 1 nodes, rank = index, master = index 0")
     void pytorchUsesTorchrun() {
         assertThat(runSh("pytorch")).contains("export GRAAL_PODS=3")
                 .contains("torchrun --nnodes=\"$GRAAL_PODS\" --nproc-per-node=1 --node-rank=\"$GRAAL_INDEX\"")
@@ -188,7 +188,7 @@ class DistributedRunObjectsTest {
     }
 
     @Test
-    @DisplayName("xgboost : tracker Rabit à l'index 0 (rangs par DMLC_TASK_ID), workers qui attendent son port")
+    @DisplayName("xgboost: Rabit tracker at index 0 (ranks by DMLC_TASK_ID), workers that wait for its port")
     void xgboostStartsATracker() {
         assertThat(runSh("xgboost")).contains("RabitTracker(n_workers=int(os.environ[\"GRAAL_PODS\"]), host_ip=os.environ[\"POD_IP\"]")
                 .contains("sortby=\"task\"")
@@ -198,7 +198,7 @@ class DistributedRunObjectsTest {
     }
 
     @Test
-    @DisplayName("mxnet : scheduler lié à l'IP du pod, un serveur, N workers ; le scheduler joint par son IP résolue")
+    @DisplayName("mxnet: scheduler bound to the pod IP, one server, N workers; the scheduler reached by its resolved IP")
     void mxnetRolesByIndex() {
         assertThat(runSh("mxnet")).contains("export GRAAL_PODS=4").contains("export GRAAL_WORKERS=2")
                 .contains("export DMLC_ROLE=scheduler").contains("export DMLC_PS_ROOT_URI=\"$POD_IP\"")
@@ -208,7 +208,7 @@ class DistributedRunObjectsTest {
     }
 
     @Test
-    @DisplayName("ray réparti : tête (--head, 0 CPU, attend N + 1 nœuds) à l'index 0, workers qui rejoignent par l'IP résolue de la tête puis la guettent")
+    @DisplayName("distributed ray: head (--head, 0 CPU, waits for N + 1 nodes) at index 0, workers that join through the head's resolved IP and then watch it")
     void rayHeadAndWorkersByIndex() {
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("ray-distributed")));
         String runSh = this.renderer.renderFromTemplateAsString("ray.run.sh.ftl", root);
@@ -223,14 +223,14 @@ class DistributedRunObjectsTest {
                 .contains("graal_wait_tcp \"$GRAAL_COORDINATOR\" \"$GRAAL_PORT\"")
                 .contains("python3 -m 'pipeline.main' 'arg0' 'arg1' 'run-arg0'")
                 .contains("EXIT_CODE=$?")
-                // 16 Gio / 4 = 4096 Mio de /dev/shm ; magasin d'objets = 3/4.
+                // 16 GiB / 4 = 4096 MiB of /dev/shm; object store = 3/4.
                 .contains("RAY_STORE_BYTES=" + (3072L * 1048576))
-                // Pas de tête locale 127.0.0.1 dans le mode réparti.
+                // No local 127.0.0.1 head in distributed mode.
                 .doesNotContain("127.0.0.1");
     }
 
     @Test
-    @DisplayName("ray réparti : aucune clé en double dans le Job (le label `type` n'est posé qu'une fois) — l'apiserver refuse sinon")
+    @DisplayName("distributed ray: no duplicate key in the Job (the `type` label is set only once) — the apiserver refuses otherwise")
     @SuppressWarnings("unchecked")
     void rayJobHasNoDuplicateKeys() {
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("ray-distributed")));
@@ -243,7 +243,7 @@ class DistributedRunObjectsTest {
     }
 
     @Test
-    @DisplayName("ray local : numberWorkers = 1 ne change rien, ni Job indexé ni Service ; le /dev/shm local est gardé")
+    @DisplayName("local ray: numberWorkers = 1 changes nothing, neither indexed Job nor Service; the local /dev/shm is kept")
     @SuppressWarnings("unchecked")
     void rayLocalStaysLocal() {
         Map<String, Object> root = TemplateModels.prepared(TemplateModels.job(TemplateModels.options("ray")));
@@ -255,7 +255,7 @@ class DistributedRunObjectsTest {
     }
 
     @Test
-    @DisplayName("ray réparti : Job indexé de 3 pods (tête + 2 workers), /dev/shm borné, une ConfigMap avant le Job")
+    @DisplayName("distributed ray: indexed Job of 3 pods (head + 2 workers), bounded /dev/shm, one ConfigMap before the Job")
     @SuppressWarnings("unchecked")
     void rayJobIsIndexed() {
         this.server.expect().post().withPath("/api/v1/namespaces/" + NAMESPACE + "/configmaps")
@@ -272,10 +272,10 @@ class DistributedRunObjectsTest {
         Map<String, Object> pod = (Map<String, Object>) ((Map<String, Object>) spec.get("template")).get("spec");
         assertThat(pod).containsEntry("subdomain", "r-runkey");
         assertThat(((List<Map<String, Object>>) pod.get("volumes")).stream().filter(v -> "dshm".equals(v.get("name"))).count())
-                .as("un seul volume dshm : celui du mode réparti, pas aussi celui du mode local").isEqualTo(1);
+                .as("a single dshm volume: that of the distributed mode, not also that of the local mode").isEqualTo(1);
     }
 
-    @ParameterizedTest(name = "{0} : le modèle borne les cœurs et la mémoire à l'instance des membres")
+    @ParameterizedTest(name = "{0}: the template bounds cores and memory to the members' instance")
     @ValueSource(strings = {"tensorflow", "pytorch", "xgboost", "mxnet"})
     void theModelUsesTheMemberInstanceType(String type) {
         Map<String, Object> model = DistributedTrainingMode.model(TemplateModels.options(type), "runkey", NAMESPACE, TemplateModels.instanceTypes());
@@ -285,7 +285,7 @@ class DistributedRunObjectsTest {
     }
 
     @Test
-    @DisplayName("F4.3 : un pod GPU demande les cartes de son type d'instance, sur les nœuds et avec les tolérances que DÉCLARE l'infrastructure ; torchrun lance un processus par carte")
+    @DisplayName("F4.3: a GPU pod requests the cards of its instance type, on the nodes and with the tolerations that the infrastructure DECLARES; torchrun starts one process per card")
     @SuppressWarnings("unchecked")
     void aGpuPodRequestsItsCardsOnTheDeclaredNodes() throws Exception {
         this.server.expect().post().withPath("/api/v1/namespaces/" + NAMESPACE + "/configmaps")
@@ -307,7 +307,7 @@ class DistributedRunObjectsTest {
         Map<String, Object> rendered = yaml(this.renderer.renderFromTemplateAsString("job.yaml.ftl", root));
         Map<String, Object> pod = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) rendered.get("spec")).get("template")).get("spec");
         assertThat((Map<String, Object>) pod.get("nodeSelector")).containsEntry("nvidia.com/gpu.present", "true");
-        // La tolérance NVIDIA d'abord, puis celles que le job portait déjà (métadonnée `toleration`).
+        // The NVIDIA toleration first, then those the job already carried (`toleration` metadata).
         assertThat((List<Map<String, Object>>) pod.get("tolerations")).first().satisfies(t -> assertThat(t)
                 .containsEntry("key", "nvidia.com/gpu").containsEntry("operator", "Exists").containsEntry("effect", "NoSchedule"));
         Map<String, Object> main = ((List<Map<String, Object>>) pod.get("containers")).get(0);
@@ -317,7 +317,7 @@ class DistributedRunObjectsTest {
     }
 
     @Test
-    @DisplayName("F4.3 : au rendu, une cible sans GPU ou un type sans carte est refusé (seconde barrière derrière JobManager)")
+    @DisplayName("F4.3: at rendering, a target without GPU or a type without a card is refused (second barrier behind JobManager)")
     void gpuModelRefusesATargetWithoutGpu() {
         graal.systems.system.PytorchOptions options = (graal.systems.system.PytorchOptions) TemplateModels.options("pytorch");
         options.setGpu(true);
@@ -331,16 +331,16 @@ class DistributedRunObjectsTest {
     }
 
     @Test
-    @DisplayName("résultats d'un run distribué : lus par index croissant (MXNet : le worker 0 est l'index 2) ; mono-pod : le dernier pod")
+    @DisplayName("results of a distributed run: read by increasing index (MXNet: worker 0 is index 2); single pod: the last pod")
     void resultsAreReadFromTheIndexedPodsInOrder() {
         List<io.fabric8.kubernetes.api.model.Pod> indexed = List.of(pod("p2", "2", "2026-10-10T10:00:02Z"),
                 pod("p0", "0", "2026-10-10T10:00:00Z"), pod("p1", "1", "2026-10-10T10:00:01Z"));
         assertThat(RunEventWatcher.resultCandidates(indexed)).extracting(p -> p.getMetadata().getName())
                 .containsExactly("p0", "p1", "p2");
-        List<io.fabric8.kubernetes.api.model.Pod> single = List.of(pod("ancien", null, "2026-10-10T10:00:00Z"),
-                pod("relance", null, "2026-10-10T10:05:00Z"));
+        List<io.fabric8.kubernetes.api.model.Pod> single = List.of(pod("old", null, "2026-10-10T10:00:00Z"),
+                pod("relaunch", null, "2026-10-10T10:05:00Z"));
         assertThat(RunEventWatcher.resultCandidates(single)).extracting(p -> p.getMetadata().getName())
-                .containsExactly("relance");
+                .containsExactly("relaunch");
     }
 
     private static io.fabric8.kubernetes.api.model.Pod pod(String name, String index, String created) {
@@ -357,7 +357,7 @@ class DistributedRunObjectsTest {
     }
 
     private static io.fabric8.kubernetes.api.model.batch.v1.Job ownerJob() {
-        return new JobBuilder().withMetadata(new ObjectMetaBuilder().withName("runkey-job").withUid("uid-du-job").build()).build();
+        return new JobBuilder().withMetadata(new ObjectMetaBuilder().withName("runkey-job").withUid("job-uid").build()).build();
     }
 
     @SuppressWarnings("unchecked")

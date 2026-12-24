@@ -15,19 +15,19 @@ import graal.systems.system.InfrastructureCheck;
 import reactor.core.publisher.Mono;
 
 /**
- * Port sortant (2026-10-23) : ce que le kubeconfig d'une cible permet à graal dans son namespace
- * d'exécution. Le domaine ({@code InfrastructureManager}) l'appelle à la création, au PATCH qui change
- * le kubeconfig, le contexte ou le namespace, et pour {@code POST /infrastructures/{id}/check}.
+ * Outbound port (2026-10-23): what a target's kubeconfig lets graal do in its execution
+ * namespace. The domain ({@code InfrastructureManager}) calls it at creation, at a PATCH that changes
+ * the kubeconfig, the context or the namespace, and for {@code POST /infrastructures/{id}/check}.
  *
- * <p>Implémenté par l'ordonnanceur Kubernetes ({@code scheduler.k8s}) ; module coupé : 501 par
+ * <p>Implemented by the Kubernetes scheduler ({@code scheduler.k8s}); module switched off: 501 by
  * {@code DisabledModulePorts}.</p>
  */
 public interface InfrastructureAccessCheckAdapter {
 
     /**
-     * Interroge l'apiserver de la cible avec un client neuf. Joignable : le résultat, {@code ready}
-     * compris. Injoignable, identifiants refusés, kubeconfig inutilisable : erreur
-     * {@code KUBECONFIG_UNREACHABLE} (400), dont le message ne cite jamais le kubeconfig.
+     * Queries the target's apiserver with a new client. Reachable: the result, {@code ready}
+     * included. Unreachable, credentials refused, unusable kubeconfig: error
+     * {@code KUBECONFIG_UNREACHABLE} (400), whose message never quotes the kubeconfig.
      */
     Mono<InfrastructureCheck> check(Tenant tenant, KubernetesTarget target);
 }

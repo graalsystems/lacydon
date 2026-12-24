@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Trousseau de la plateforme (§3.1) : ancre d'enrôlement, endossement, révocation, anti-rejeu, état
-0600. Le cas d'attaque : un proxy qui déchiffre le TLS sert sa propre liste de clés."""
+"""Platform keyring (§3.1): enrollment anchor, endorsement, revocation, anti-replay, state
+0600. The attack case: a proxy that decrypts TLS serves its own list of keys."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def entry(key, not_after: int | None = None) -> dict:
 
 
 def key_list(signer, listed, *, at: int, kind: str = "keys", **over) -> dict:
-    """Ce que doit rendre ``GET /api/v1/edge/keys`` : une enveloppe §3 de ``kind: keys``."""
+    """What ``GET /api/v1/edge/keys`` must return: a §3 envelope of ``kind: keys``."""
     message = {
         "v": 1,
         "id": str(uuid.uuid4()),
@@ -50,7 +50,7 @@ def key_list(signer, listed, *, at: int, kind: str = "keys", **over) -> dict:
 
 
 class Api:
-    """``GET /edge/keys`` : rend ``served`` (modifiable entre deux appels)."""
+    """``GET /edge/keys``: returns ``served`` (modifiable between two calls)."""
 
     def __init__(self, served=None, status=200):
         self.served, self.status, self.calls = served, status, []
@@ -105,11 +105,11 @@ def acks(store, device_key):
     return [e["body"] for e in events(store, device_key, "ack")]
 
 
-# ── l'attaque : une liste servie par un intermédiaire ─────────────────────────
+# ── the attack: a list served by an intermediary ──────────────────────────────
 
 
-def test_liste_non_signee_ignoree(ring, api, platform, clock, caplog):
-    """Compatibilité : l'ancien format ``{keys: [...]}`` n'ajoute plus rien."""
+def test_unsigned_list_ignored(ring, api, platform, clock, caplog):
+    """Compatibility: the old ``{keys: [...]}`` format no longer adds anything."""
     intruder = keys.generate_key()
     api.served = {"keys": [entry(intruder)]}
     with caplog.at_level(logging.WARNING, "graal_edge_agent.enroll"):
@@ -118,16 +118,16 @@ def test_liste_non_signee_ignoree(ring, api, platform, clock, caplog):
     assert [r.reason for r in caplog.records] == ["UNSIGNED"]
 
 
-def test_champ_keys_en_clair_a_cote_de_l_enveloppe_ignore(ring, api, platform, clock):
-    """Contrat additif : un ``keys`` nu laissé au premier niveau ne compte pas, seule l'enveloppe."""
+def test_plaintext_keys_field_beside_envelope_ignored(ring, api, platform, clock):
+    """Additive contract: a bare ``keys`` left at the first level does not count, only the envelope."""
     intruder = keys.generate_key()
     api.served = {**key_list(platform.key, [platform.key], at=ms(clock)), "keys": [entry(intruder)]}
     ring.refresh()
     assert set(ring.keys) == {platform.kid}
 
 
-def test_liste_falsifiee_refusee(ring, api, platform, clock, caplog):
-    """Une liste légitime (signée par l'ancre) dont un intermédiaire réécrit le contenu."""
+def test_forged_list_refused(ring, api, platform, clock, caplog):
+    """A legitimate list (signed by the anchor) whose content an intermediary rewrites."""
     intruder = keys.generate_key()
     good = key_list(platform.key, [platform.key], at=ms(clock))
     forged = json.loads(base64.b64decode(good["payload"]))
@@ -139,7 +139,7 @@ def test_liste_falsifiee_refusee(ring, api, platform, clock, caplog):
     assert caplog.records[-1].reason == "BAD_SIGNATURE"
 
 
-def test_liste_signee_par_une_cle_inconnue_refusee(ring, api, platform, clock, caplog):
+def test_list_signed_by_unknown_key_refused(ring, api, platform, clock, caplog):
     intruder = keys.generate_key()
     api.served = key_list(intruder, [platform.key, intruder], at=ms(clock))
     with caplog.at_level(logging.WARNING, "graal_edge_agent.enroll"):
@@ -148,23 +148,23 @@ def test_liste_signee_par_une_cle_inconnue_refusee(ring, api, platform, clock, c
     assert caplog.records[-1].reason == "UNKNOWN_SIGNER"
 
 
-def test_commande_de_l_intrus_rejetee_unknown_kid(
+def test_intruder_command_rejected_unknown_kid(
     ring, api, platform, clock, store, identity, emitter, policy, device_key
 ):
-    """De bout en bout : l'intrus sert sa liste PUIS signe un ``run`` ; rien ne s'exécute."""
+    """End to end: the intruder serves its list THEN signs a ``run``; nothing runs."""
     intruder = keys.generate_key()
     api.served = key_list(intruder, [intruder], at=ms(clock))
     proc = proc_for(ring, store, identity, emitter, policy, clock)
     msg = run_cmd(platform, clock)
     proc.handle(TOPIC, platform.seal(msg, key=intruder))
-    assert len(api.calls) == 1  # la liste a bien été relue sur le kid inconnu
+    assert len(api.calls) == 1  # the list was indeed reread on the unknown kid
     (ack,) = acks(store, device_key)
     assert ack["outcome"] == "rejected" and ack["reason"].startswith("UNKNOWN_KID")
     assert store.get_run(msg["body"]["run_id"]) is None
 
 
-def test_enveloppe_d_un_autre_kind_refusee(ring, api, platform, clock):
-    """Une commande signée par la plateforme n'est pas une liste de clés."""
+def test_envelope_of_another_kind_refused(ring, api, platform, clock):
+    """A command signed by the platform is not a list of keys."""
     other = keys.generate_key()
     api.served = key_list(platform.key, [platform.key, other], at=ms(clock), kind="run")
     assert ring.refresh() is False and set(ring.keys) == {platform.kid}
@@ -174,11 +174,11 @@ def test_enveloppe_d_un_autre_kind_refusee(ring, api, platform, clock):
     "mutate",
     [
         lambda e: e.update(kid="ffffffffffffffff"),  # kid mensonger
-        lambda e: e.update(public_key_pem="pas une clé"),
-        lambda e: e.update(not_after="demain"),
+        lambda e: e.update(public_key_pem="not a key"),
+        lambda e: e.update(not_after="tomorrow"),
     ],
 )
-def test_une_entree_fausse_refuse_toute_la_liste(ring, api, platform, clock, mutate):
+def test_one_bad_entry_refuses_the_whole_list(ring, api, platform, clock, mutate):
     new = keys.generate_key()
     bad = entry(new)
     mutate(bad)
@@ -186,15 +186,15 @@ def test_une_entree_fausse_refuse_toute_la_liste(ring, api, platform, clock, mut
     assert ring.refresh() is False and set(ring.keys) == {platform.kid}
 
 
-def test_liste_vide_refusee(ring, api, platform, clock):
+def test_empty_list_refused(ring, api, platform, clock):
     api.served = key_list(platform.key, [], at=ms(clock))
     assert ring.refresh() is False and set(ring.keys) == {platform.kid}
 
 
-# ── rotation et révocation légitimes ──────────────────────────────────────────
+# ── legitimate rotation and revocation ────────────────────────────────────────
 
 
-def test_rotation_a_endosse_b(
+def test_rotation_a_endorses_b(
     ring, api, platform, clock, store, identity, emitter, policy, device_key
 ):
     b = keys.generate_key()
@@ -203,62 +203,62 @@ def test_rotation_a_endosse_b(
     proc.handle(TOPIC, platform.seal(run_cmd(platform, clock), key=b))
     assert set(ring.keys) == {platform.kid, keys.kid(b.public_key())}
     assert acks(store, device_key)[-1]["outcome"] == "accepted"
-    # l'ancienne clé signe encore tant qu'elle est listée
+    # the old key still signs as long as it is listed
     proc.handle(TOPIC, platform.seal(run_cmd(platform, clock)))
     assert acks(store, device_key)[-1]["outcome"] == "accepted"
 
 
-def test_revocation_a_retiree_apres_rotation(
+def test_revocation_a_removed_after_rotation(
     ring, api, platform, clock, store, identity, emitter, policy, device_key
 ):
     b = keys.generate_key()
     api.served = key_list(platform.key, [b, platform.key], at=ms(clock))
     assert ring.refresh() is True
     clock.advance(3600)
-    api.served = key_list(b, [b], at=ms(clock))  # B, désormais approuvée, retire A
+    api.served = key_list(b, [b], at=ms(clock))  # B, now approved, removes A
     assert refresh_now(ring, clock) is True
     assert set(ring.keys) == {keys.kid(b.public_key())}
     proc = proc_for(ring, store, identity, emitter, policy, clock)
     clock.advance(PlatformKeyring.REFRESH_MIN_S)
     msg = run_cmd(platform, clock)
-    proc.handle(TOPIC, platform.seal(msg))  # signée par A, l'ancre d'enrôlement
+    proc.handle(TOPIC, platform.seal(msg))  # signed by A, the enrollment anchor
     (ack,) = acks(store, device_key)
     assert ack["outcome"] == "rejected" and ack["reason"].startswith("UNKNOWN_KID")
     assert store.get_run(msg["body"]["run_id"]) is None
 
 
-def test_revocation_d_un_coup_a_signe_la_liste_sans_a(ring, api, platform, clock):
-    """Fuite de A : la plateforme publie ``{B}`` signée par A ; le device bascule en une relecture."""
+def test_one_shot_revocation_a_signs_the_list_without_a(ring, api, platform, clock):
+    """Leak of A: the platform publishes ``{B}`` signed by A; the device switches over in one reread."""
     b = keys.generate_key()
     api.served = key_list(platform.key, [b], at=ms(clock))
     assert ring.refresh() is True and set(ring.keys) == {keys.kid(b.public_key())}
 
 
-def test_rejeu_d_une_liste_plus_ancienne_refuse(ring, api, platform, clock, caplog):
+def test_replay_of_an_older_list_refused(ring, api, platform, clock, caplog):
     b = keys.generate_key()
-    old = key_list(b, [b, platform.key], at=ms(clock))  # signée par B, encore listant A
+    old = key_list(b, [b, platform.key], at=ms(clock))  # signed by B, still listing A
     api.served = key_list(platform.key, [b, platform.key], at=ms(clock))
     assert ring.refresh() is True
     clock.advance(10)
     api.served = key_list(b, [b], at=ms(clock))
     assert refresh_now(ring, clock) is True
-    api.served = old  # l'intermédiaire rejoue une liste authentique mais périmée
+    api.served = old  # the intermediary replays an authentic but outdated list
     with caplog.at_level(logging.WARNING, "graal_edge_agent.enroll"):
         assert refresh_now(ring, clock) is False
     assert set(ring.keys) == {keys.kid(b.public_key())}
     assert caplog.records[-1].reason == "ROLLBACK"
 
 
-def test_repliques_decalees_meme_contenu_sans_bruit(ring, api, platform, clock, caplog):
+def test_lagging_replicas_same_content_without_noise(ring, api, platform, clock, caplog):
     api.served = key_list(platform.key, [platform.key], at=ms(clock))
-    assert ring.refresh() is False  # même ensemble : rien ne change
+    assert ring.refresh() is False  # same set: nothing changes
     api.served = key_list(platform.key, [platform.key], at=ms(clock) - 2000)
     with caplog.at_level(logging.WARNING, "graal_edge_agent.enroll"):
         assert refresh_now(ring, clock) is False
     assert caplog.records == []
 
 
-def test_not_after_borne_la_cle(ring, api, platform, clock):
+def test_not_after_bounds_the_key(ring, api, platform, clock):
     b = keys.generate_key()
     deadline = int(clock()) + 3600
     api.served = key_list(platform.key, [b, entry(platform.key, not_after=deadline)], at=ms(clock))
@@ -268,28 +268,28 @@ def test_not_after_borne_la_cle(ring, api, platform, clock):
     assert set(ring.keys) == {keys.kid(b.public_key())}
 
 
-def test_debit_et_url(ring, api, platform, clock):
+def test_debit_and_url(ring, api, platform, clock):
     api.served = key_list(platform.key, [platform.key], at=ms(clock))
     ring.refresh()
-    assert ring.refresh() is False and len(api.calls) == 1  # au plus une relecture par 5 min
+    assert ring.refresh() is False and len(api.calls) == 1  # at most one reread per 5 min
     assert api.calls[0] == ("GET", "https://api.example/api/v1/edge/keys")
     clock.advance(PlatformKeyring.REFRESH_MIN_S)
     ring.refresh()
     assert len(api.calls) == 2
 
 
-def test_reseau_absent_garde_le_trousseau(ring, platform):
+def test_missing_network_keeps_the_keyring(ring, platform):
     def down(*a, **k):
-        raise OSError("réseau absent")
+        raise OSError("network absent")
 
     ring.http = down
     assert ring.refresh() is False and set(ring.keys) == {platform.kid}
 
 
-# ── état sur disque ──────────────────────────────────────────────────────────
+# ── state on disk ────────────────────────────────────────────────────────────
 
 
-def test_redemarrage_etat_persiste_en_0600(ring, api, platform, clock, config, identity):
+def test_restart_state_persisted_as_0600(ring, api, platform, clock, config, identity):
     b = keys.generate_key()
     api.served = key_list(platform.key, [b, platform.key], at=ms(clock))
     ring.refresh()
@@ -302,12 +302,12 @@ def test_redemarrage_etat_persiste_en_0600(ring, api, platform, clock, config, i
     assert state["format"] == 2 and state["device_id"] == DEVICE and state["at"] == ring.at
     assert "PRIVATE" not in path.read_text()
     again = PlatformKeyring(config, identity, http=Api(), clock=clock)
-    # A (l'ancre de identity.json) ne ressuscite pas au redémarrage
+    # A (the anchor of identity.json) does not come back to life at restart
     assert set(again.keys) == {keys.kid(b.public_key())} and again.at == ring.at
 
 
-def test_ancien_trousseau_non_endosse_ignore(config, identity, platform, clock):
-    """Une clé injectée par l'ancien agent (format liste) n'est jamais reprise."""
+def test_old_unendorsed_keyring_ignored(config, identity, platform, clock):
+    """A key injected by the old agent (list format) is never taken over."""
     intruder = keys.generate_key()
     config.state_path.mkdir(parents=True)
     path = config.state_path / PLATFORM_KEYS_FILE
@@ -316,7 +316,7 @@ def test_ancien_trousseau_non_endosse_ignore(config, identity, platform, clock):
     assert set(PlatformKeyring(config, identity, http=Api(), clock=clock).keys) == {platform.kid}
 
 
-def test_trousseau_aux_droits_larges_ignore(ring, api, platform, clock, config, identity):
+def test_keyring_with_broad_permissions_ignored(ring, api, platform, clock, config, identity):
     b = keys.generate_key()
     api.served = key_list(platform.key, [b], at=ms(clock))
     ring.refresh()
@@ -325,7 +325,7 @@ def test_trousseau_aux_droits_larges_ignore(ring, api, platform, clock, config, 
     assert set(PlatformKeyring(config, identity, http=Api(), clock=clock).keys) == {platform.kid}
 
 
-def test_trousseau_d_un_autre_enrolement_ignore(ring, api, platform, clock, config, identity):
+def test_keyring_of_another_enrollment_ignored(ring, api, platform, clock, config, identity):
     from dataclasses import replace
 
     b = keys.generate_key()
@@ -341,7 +341,7 @@ def test_trousseau_d_un_autre_enrolement_ignore(ring, api, platform, clock, conf
     assert set(ring2.keys) == {keys.kid(other.public_key())}
 
 
-def test_ecriture_atomique_ne_garde_pas_les_droits_d_un_tmp(ring, api, platform, clock, config):
+def test_atomic_write_does_not_keep_tmp_permissions(ring, api, platform, clock, config):
     tmp = config.state_path / (PLATFORM_KEYS_FILE + ".tmp")
     tmp.write_text("{}")
     tmp.chmod(0o644)

@@ -17,16 +17,16 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le registre des gardes BLOQUANTES du module {@code app} (C7). Il est lui-meme une garde : il
- * tourne dans l'execution {@code gardes} et echoue si l'une des classes ci-dessous perd
- * {@link Garde} — elle retomberait sans bruit dans l'execution par defaut, ou ses rouges sont
- * encore toleres (C9). Retirer une garde de cette liste est un choix a faire en revue, pas un
- * effet de bord.
+ * The registry of the BLOCKING guards of the {@code app} module (C7). It is itself a guard: it
+ * runs in the {@code guards} execution and fails if one of the classes below loses
+ * {@link Guard} — it would silently fall back into the default execution, where red tests are
+ * still tolerated (C9). Removing a guard from this list is a choice to be made in review, not a
+ * side effect.
  */
-@Garde
+@Guard
 class GuardRegistryTest {
 
-    /** Par leur nom : les classes de test sont privees a leur paquet. */
+    /** By their name: the test classes are package-private. */
     static final List<String> GUARDS = List.of(
             "graal.systems.app.architecture.ModularityTest",
             "graal.systems.app.architecture.HexagonalArchitectureTest",
@@ -35,16 +35,16 @@ class GuardRegistryTest {
             "graal.systems.app.context.FeatureFlagsContractTest");
 
     @Test
-    @DisplayName("les cinq gardes C7 portent @Garde, donc tournent dans l'execution bloquante")
+    @DisplayName("the five C7 guards carry @Guard, so they run in the blocking execution")
     void everyGuardIsTagged() {
         assertThat(GUARDS).allSatisfy(name -> {
             Class<?> guard;
             try {
                 guard = Class.forName(name);
             } catch (ClassNotFoundException e) {
-                throw new AssertionError("garde introuvable : " + name, e);
+                throw new AssertionError("guard not found: " + name, e);
             }
-            assertThat(guard.isAnnotationPresent(Garde.class)).as(name).isTrue();
+            assertThat(guard.isAnnotationPresent(Guard.class)).as(name).isTrue();
         });
     }
 }

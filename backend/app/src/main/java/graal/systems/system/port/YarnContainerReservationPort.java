@@ -17,13 +17,13 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 
-/** La réservation des conteneurs YARN d'un run au quota du locataire (ADR 0105, lot H7). */
+/** The reservation of a run's YARN containers against the tenant quota (ADR 0105, lot H7). */
 public interface YarnContainerReservationPort {
 
     /**
-     * Réserve les conteneurs pas encore enregistrés pour ce run, AVANT la création de leur pod : plafond cumulé de
-     * l'application ({@code maxContainers}), puis somme des runs du locataire ({@code runs.cpu.max},
-     * {@code runs.memory.max}). Refus : 400 {@code QUOTA_EXCEEDED} qui nomme la clé ; rien n'est écrit.
+     * Reserves the containers not yet recorded for this run, BEFORE their pod is created: cumulative cap of
+     * the application ({@code maxContainers}), then sum of the tenant's runs ({@code runs.cpu.max},
+     * {@code runs.memory.max}). Refusal: 400 {@code QUOTA_EXCEEDED} naming the key; nothing is written.
      */
     Mono<Void> reserve(Tenant tenant, Job job, JobRun run, String applicationId,
                        List<YarnContainerSchedulerAdapter.ContainerSpec> specs, int maxContainers);

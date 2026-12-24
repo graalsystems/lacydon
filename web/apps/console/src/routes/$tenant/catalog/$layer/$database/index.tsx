@@ -5,7 +5,7 @@ import { CatalogDetailPage } from '@/features/data/catalog/catalog-detail-page';
 import { catalogSearch } from '@/features/data/catalog/catalog-tabs';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Une base : ses tables (onglet par défaut), son résumé, sa définition. */
+/** A database: its tables (default tab), its summary, its definition. */
 export const Route = createFileRoute('/$tenant/catalog/$layer/$database/')({
   validateSearch: catalogSearch,
   component: DatabaseRoute,

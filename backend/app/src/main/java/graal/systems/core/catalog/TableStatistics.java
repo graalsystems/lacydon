@@ -13,7 +13,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.List;
 
-/** Les statistiques d'une table d'après ses métadonnées Iceberg (schéma {@code TableStatistics} du contrat). */
+/** The statistics of a table from its Iceberg metadata (contract schema {@code TableStatistics}). */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record TableStatistics(@JsonProperty("snapshot_id") String snapshotId,
                               @JsonProperty("record_count") Long recordCount,
@@ -28,9 +28,9 @@ public record TableStatistics(@JsonProperty("snapshot_id") String snapshotId,
                               @JsonProperty("computed_at") Instant computedAt) {
 
     /**
-     * Les mêmes statistiques SANS les bornes des colonnes (revue de sécurité du 2026-10-20) : le min et le
-     * max réels sont des VALEURS de la table ; ils ne sortent que pour qui pourrait lire ses lignes (le droit
-     * de l'aperçu). Les compteurs restent. Champs optionnels du contrat, absents du JSON quand nuls.
+     * The same statistics WITHOUT the column bounds (security review of 2026-10-20): the real min and
+     * max are VALUES of the table; they only come out for someone who could read its rows (the preview
+     * permission). The counters remain. Optional contract fields, absent from the JSON when null.
      */
     public TableStatistics withoutBounds() {
         List<ColumnStatistics> redacted = this.columns == null ? null : this.columns.stream()

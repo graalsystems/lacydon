@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ModelCreatePage } from '@/features/ai/llm/llm-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouvel alias de modèle. */
+/** New model alias. */
 export const Route = createFileRoute('/$tenant/llm/models/new')({ component: ModelCreateRoute });
 
 function ModelCreateRoute() {

@@ -132,8 +132,8 @@ public class R2dbcInfrastructureRepositoryAdapterImplIntegrationTests {
     @Test
     public void deleteInfrastructureByInfrastructure() {
 
-        // Given : une infrastructure PRIVÉE du locataire (avant, ce test créait une « publique » avec un
-        // locataire, que la lecture ne voit jamais : il passait même si rien n'était supprimé)
+        // Given: a PRIVATE infrastructure of the tenant (before, this test created a "public" one with a
+        // tenant, which reading never sees: it passed even if nothing was deleted)
         Tenant tenant = getTenant();
         Infrastructure infrastructure = this.infrastructureRepositoryAdapter.createInfrastructure(tenant, getPrivateInfrastructure()).block();
         assertThat(this.infrastructureRepositoryAdapter.findInfrastructureById(tenant, infrastructure.getId()).block()).isNotNull();
@@ -149,18 +149,18 @@ public class R2dbcInfrastructureRepositoryAdapterImplIntegrationTests {
 
     @Test
     public void aTenantNeitherUpdatesNorDeletesAGlobalInfrastructure() {
-        // 2026-10-03 : la lecture d'un locataire voit les globales, l'écriture non
+        // 2026-10-03: a tenant's read sees the global ones, the write does not
         Tenant tenant = getTenant();
         Infrastructure global = this.infrastructureRepositoryAdapter.createInfrastructure(null, getPublicInfrastructure()).block();
         assertThat(this.infrastructureRepositoryAdapter.findInfrastructureById(tenant, global.getId()).block()).isNotNull();
 
-        global.setName("renommée par un locataire");
-        assertThat(this.infrastructureRepositoryAdapter.updateInfrastructure(tenant, global).block()).as("mise à jour").isNull();
+        global.setName("renamed by a tenant");
+        assertThat(this.infrastructureRepositoryAdapter.updateInfrastructure(tenant, global).block()).as("update").isNull();
         assertThat(this.infrastructureRepositoryAdapter.deleteInfrastructure(tenant, global).block()).as("suppression").isFalse();
         assertThat(this.infrastructureRepositoryAdapter.findInfrastructureById(null, global.getId()).block().getName())
-                .isNotEqualTo("renommée par un locataire");
+                .isNotEqualTo("renamed by a tenant");
 
-        // la plateforme (sans locataire) l'écrit
+        // the platform (without tenant) writes it
         assertThat(this.infrastructureRepositoryAdapter.deleteInfrastructure(null, global).block()).isTrue();
     }
 

@@ -30,7 +30,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Lot L07 : une destination SANS secret ne s'ouvre que si une connexion du projet la déclare. */
+/** Lot L07: a destination WITHOUT a secret is only opened if a connection of the project declares it. */
 class LowCodeDeclaredDestinationsTest {
 
     private static final String DAG = "{\"id\":\"d\",\"tasks\":[{\"id\":\"f\",\"type\":\"read\",\"params\":{\"type\":\"file\","
@@ -63,7 +63,7 @@ class LowCodeDeclaredDestinationsTest {
     }
 
     @Test
-    @DisplayName("namenode déclaré par une connexion HDFS du projet : WebHDFS (9870), RPC (8020) et datanode du même hôte (9864, 9866) ouverts, aucun secret")
+    @DisplayName("namenode declared by an HDFS connection of the project: WebHDFS (9870), RPC (8020) and the datanode on the same host (9864, 9866) opened, no secret")
     void declaredHostsAreOpened() {
         LowCodeSecrets.Resolved r = secrets(hdfs("nn.example.com")).resolve(new Tenant(), job(), new JobRun()).block();
         assertThat(r).isNotNull();
@@ -72,9 +72,9 @@ class LowCodeDeclaredDestinationsTest {
     }
 
     @Test
-    @DisplayName("non déclaré : le run est refusé en nommant la destination (LOWCODE_SECRET), rien n'est ouvert")
+    @DisplayName("not declared: the run is refused, naming the destination (LOWCODE_SECRET), nothing is opened")
     void undeclaredHostsAreRefused() {
-        assertThatThrownBy(() -> secrets(hdfs("autre.example.com")).resolve(new Tenant(), job(), new JobRun()).block())
+        assertThatThrownBy(() -> secrets(hdfs("other.example.com")).resolve(new Tenant(), job(), new JobRun()).block())
                 .isInstanceOf(InternalException.class)
                 .hasMessageContaining("nn.example.com:9870")
                 .satisfies(e -> assertThat(((InternalException) e).getError().getCode()).isEqualTo("LOWCODE_SECRET"));

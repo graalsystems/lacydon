@@ -3,17 +3,17 @@ import { ApiError } from '@graal/api';
 import type { TFunction } from 'i18next';
 
 /**
- * Refus du serveur à la création d'un flux, traduits (le `message` du contrat est un texte anglais
- * technique) : `StreamManager` et `KubernetesStreamSchedulerAdapter` rendent 400 `STREAM_INVALID`
- * avec la raison dans le message (`Stream invalid: conf: listeners is set by the platform`), et
- * 400 `WRONG_TYPE_PARAMETER` pour un type d'instance inconnu.
+ * Server refusals on creating a stream, translated (the contract's `message` is a technical English
+ * text): `StreamManager` and `KubernetesStreamSchedulerAdapter` return 400 `STREAM_INVALID`
+ * with the reason in the message (`Stream invalid: conf: listeners is set by the platform`), and
+ * 400 `WRONG_TYPE_PARAMETER` for an unknown instance type.
  */
 const messageOf = (body: unknown): string =>
   typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string'
     ? body.message
     : '';
 
-/** Les champs nommés par `errors[].field` (FieldError du contrat). */
+/** The fields named by `errors[].field` (FieldError of the contract). */
 const fieldsOf = (body: unknown): string[] =>
   typeof body === 'object' && body !== null && 'errors' in body && Array.isArray(body.errors)
     ? body.errors
@@ -39,8 +39,8 @@ export function streamRefusal(t: TFunction, error: unknown): string | undefined 
     if (message.includes('conf: at most')) return t('admin.streams.refusals.tooManyKeys');
     return t('admin.streams.refusals.invalid');
   }
-  // 400 MISSING_PARAMETER sur `identity_id` (colonne NOT NULL) : le champ est dans `errors[].field`,
-  // et aussi dans le message (« Parameter identity_id is mandatory »).
+  // 400 MISSING_PARAMETER on `identity_id` (NOT NULL column): the field is in `errors[].field`,
+  // and also in the message ("Parameter identity_id is mandatory").
   if (
     error.code === 'MISSING_PARAMETER' &&
     (fieldsOf(error.body).includes('identity_id') || message.includes('identity_id'))
@@ -51,7 +51,7 @@ export function streamRefusal(t: TFunction, error: unknown): string | undefined 
   return undefined;
 }
 
-/** L'erreur d'origine, avec la raison TRADUITE posée là où le bandeau du formulaire la lit (`reason`). */
+/** The original error, with the TRANSLATED reason set where the form banner reads it (`reason`). */
 export function withStreamReason(t: TFunction, error: unknown): unknown {
   const reason = streamRefusal(t, error);
   if (!reason || !(error instanceof ApiError)) return error;

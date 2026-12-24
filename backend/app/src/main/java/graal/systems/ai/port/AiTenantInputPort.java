@@ -12,7 +12,7 @@ package graal.systems.ai.port;
 import graal.systems.core.Tenant;
 import reactor.core.publisher.Mono;
 
-/** Le locataire d'une requête, relu par le registre (pont en mémoire). */
+/** The tenant of a request, re-read by the registry (in-memory bridge). */
 public interface AiTenantInputPort {
 
     Mono<Tenant> findTenantById(String id);

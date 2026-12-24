@@ -14,17 +14,17 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.Map;
 import java.util.Optional;
 
-/** Les contrôles du lancement d'un run qui ne demandent ni base ni cluster (lot L05). */
+/** The checks of a run launch that need neither a database nor a cluster (lot L05). */
 public final class RunLaunchChecks {
 
     private RunLaunchChecks() {
     }
 
     /**
-     * Les refus du LANCEMENT (lot L05), avant toute écriture et tout objet Kubernetes : type
-     * d'instance choisi inconnu, non autorisé sur la cible ou sans carte pour un job GPU (F4.2) ; job
-     * GPU sur une cible qui ne déclare aucun nœud GPU, ou sur un type d'instance sans carte (F4.3) —
-     * 400 nommé, jamais un 501 ni un pod {@code Pending} pour toujours.
+     * The LAUNCH refusals (lot L05), before any write and any Kubernetes object: chosen instance
+     * type unknown, not allowed on the target or without a card for a GPU job (F4.2); GPU
+     * job on a target that declares no GPU node, or on an instance type without a card (F4.3) —
+     * explicit 400, never a 501 or a {@code Pending} pod forever.
      */
     public static RuntimeException refusal(JobRun jobRun, WithTargetAndMetadata target, Job job, Map<String, InstanceType> catalogue) {
         RuntimeException refused = RunInstanceType.refusal(jobRun.getInstanceType(), catalogue, target, job);

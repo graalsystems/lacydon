@@ -41,11 +41,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
 /**
- * Le moteur des workflows EN BASE (2026-10-10, registre F3.7/F3.9), contre un magasin en mémoire aux
- * garanties de la table ({@link InMemoryWorkflowRunSteps}) et un gestionnaire de jobs simulé. Les
- * propriétés prouvées : l'ordre des étapes dépendantes, l'arrêt de la suite sur échec, la reprise par
- * étape, la REPRISE après redémarrage (un nouveau moteur sur la même base continue sans rien relancer),
- * et UNE seule exécution quand deux moteurs tiquent en même temps sur la même base.
+ * The workflow engine IN THE DATABASE (2026-10-10, registry F3.7/F3.9), against an in-memory store with the
+ * table's guarantees ({@link InMemoryWorkflowRunSteps}) and a mocked job manager. The
+ * properties proven: the order of dependent steps, the stop of the rest on failure, resume per
+ * step, RESUMPTION after restart (a new engine on the same database continues without rerunning anything),
+ * and ONE single execution when two engines tick at the same time on the same database.
  */
 class WorkflowEngineTest {
 
@@ -58,11 +58,11 @@ class WorkflowEngineTest {
     private WorkflowRepositoryAdapter workflows;
     private TenantRegistryAdapter tenants;
     private EventManagerInputPort events;
-    /** jobRunId → statut que rend la lecture du run (le RunEventWatcher, en vrai). */
-    private final Map<String, String> statuts = new ConcurrentHashMap<>();
-    /** Les runs de job créés, dans l'ordre. */
+    /** jobRunId → status returned by reading the run (the RunEventWatcher, in reality). */
+    private final Map<String, String> statuses = new ConcurrentHashMap<>();
+    /** The job runs created, in order. */
     private final List<JobRun> lances = new CopyOnWriteArrayList<>();
-    private final List<Event> emis = new CopyOnWriteArrayList<>();
+    private final List<Event> emitted = new CopyOnWriteArrayList<>();
     private final AtomicInteger sequence = new AtomicInteger();
     private Workflow workflow;
     private WorkflowRun run;
@@ -83,26 +83,26 @@ class WorkflowEngineTest {
             this.lances.add(created);
             return Mono.just(created);
         });
-        // Les jobs du projet du workflow, sauf « job-ailleurs », qui vit dans un autre projet.
+        // The jobs of the workflow's project, except "job-elsewhere", which lives in another project.
         Mockito.when(this.jobs.findJobByJobId(any(), anyString())).thenAnswer(inv -> {
             Job job = new Job();
             job.setId(inv.getArgument(1));
-            job.setProjectId("job-ailleurs".equals(inv.getArgument(1)) ? "projet-q" : "projet-1");
+            job.setProjectId("job-elsewhere".equals(inv.getArgument(1)) ? "project-q" : "project-1");
             return Mono.just(job);
         });
         Mockito.when(this.jobs.findRunByJobIdAndRunId(any(), anyString(), anyString())).thenAnswer(inv -> {
             JobRun found = new JobRun();
             found.setId(inv.getArgument(2));
-            found.setStatus(this.statuts.getOrDefault((String) inv.getArgument(2), "running"));
+            found.setStatus(this.statuses.getOrDefault((String) inv.getArgument(2), "running"));
             return Mono.just(found);
         });
         Mockito.when(this.jobs.updateRun(any(), any(Job.class), any(), any())).thenAnswer(inv -> {
             JobRun next = inv.getArgument(3);
-            this.statuts.put(next.getId(), next.getStatus());
+            this.statuses.put(next.getId(), next.getStatus());
             return Mono.just(next);
         });
         Mockito.when(this.events.createEventForObjectTypeAndId(any(), any())).thenAnswer(inv -> {
-            this.emis.add(inv.getArgument(1));
+            this.emitted.add(inv.getArgument(1));
             return Mono.just(inv.getArgument(1));
         });
     }
@@ -116,13 +116,13 @@ class WorkflowEngineTest {
     private void given(Workflow wf) {
         this.workflow = wf;
         wf.setId("wf-1");
-        wf.setProjectId("projet-1");
+        wf.setProjectId("project-1");
         this.run = new WorkflowRun();
         this.run.setId("wr-1");
         this.run.setWorkflowId("wf-1");
         this.run.setName("wf");
         this.run.setInfrastructureId("infra-1");
-        this.run.setProjectId("projet-1");
+        this.run.setProjectId("project-1");
         this.run.setStatus("running");
         this.run.setCreated(T0);
         Mockito.when(this.workflows.findWorkflowById(any(), Mockito.eq("wf-1"))).thenReturn(Mono.just(wf));
@@ -138,60 +138,60 @@ class WorkflowEngineTest {
         this.clock.set(this.clock.get().plus(duration));
     }
 
-    private void finir(String jobId, String status) {
-        this.lances.stream().filter(r -> r.getJobId().equals(jobId)).forEach(r -> this.statuts.put(r.getId(), status));
+    private void complete(String jobId, String status) {
+        this.lances.stream().filter(r -> r.getJobId().equals(jobId)).forEach(r -> this.statuses.put(r.getId(), status));
     }
 
     private List<String> jobsLances() {
         return this.lances.stream().map(JobRun::getJobId).toList();
     }
 
-    private List<String> fins() {
-        return this.emis.stream().filter(e -> e.getMetadata().any().get("step") == null).map(Event::getType).toList();
+    private List<String> ends() {
+        return this.emitted.stream().filter(e -> e.getMetadata().any().get("step") == null).map(Event::getType).toList();
     }
 
     @Test
-    @DisplayName("deux étapes chaînées : b attend la FIN de a, puis le run finit complete, une seule fois")
-    void deuxEtapes() {
+    @DisplayName("two chained steps: b waits for the END of a, then the run ends complete, only once")
+    void twoSteps() {
         given(workflow(job("a"), job("b", "a")));
         WorkflowEngine engine = engine();
 
         tick(engine);
         assertThat(jobsLances()).containsExactly("job-a");
         tick(engine);
-        assertThat(jobsLances()).as("a n'est pas fini : b n'est pas lancé").containsExactly("job-a");
+        assertThat(jobsLances()).as("a is not finished: b is not launched").containsExactly("job-a");
 
-        finir("job-a", "complete");
+        complete("job-a", "complete");
         tick(engine);
         assertThat(jobsLances()).containsExactly("job-a", "job-b");
         assertThat(this.lances.get(1).getName()).isEqualTo("wf/b");
         assertThat(this.lances.get(1).getInfrastructureId()).isEqualTo("infra-1");
-        // 2026-10-26 : le run d'étape porte son workflow ET son run de workflow — dimensions de son usage facturé.
+        // 2026-10-26: the step run carries its workflow AND its workflow run — dimensions of its billed usage.
         assertThat(this.lances.get(1).getMetadata().any())
                 .containsEntry(WorkflowEngine.META_WORKFLOW, "wf-1")
                 .containsEntry(WorkflowEngine.META_WORKFLOW_RUN, "wr-1");
-        assertThat(WorkflowEngine.META_WORKFLOW).as("la clé que lit RunUsage (domaine)").isEqualTo("graal.systems/workflow");
+        assertThat(WorkflowEngine.META_WORKFLOW).as("the key that RunUsage reads (domain)").isEqualTo("graal.systems/workflow");
         assertThat(WorkflowEngine.META_WORKFLOW_RUN).isEqualTo("graal.systems/workflow-run");
 
-        finir("job-b", "complete");
+        complete("job-b", "complete");
         tick(engine);
         tick(engine);
         assertThat(this.store.runs.get("wr-1")).isEqualTo("complete");
-        assertThat(fins()).containsExactly("started", "complete");
+        assertThat(ends()).containsExactly("started", "complete");
     }
 
     @Test
-    @DisplayName("métriques : un tic mesuré par passage du leader ; étapes launched, succeeded, failed — sans run ni locataire en tag")
-    void metriques() {
+    @DisplayName("metrics: one tick measured per leader pass; steps launched, succeeded, failed — with no run or tenant tag")
+    void metrics() {
         given(workflow(job("a"), job("b", "a")));
         WorkflowEngine engine = engine();
         io.micrometer.core.instrument.simple.SimpleMeterRegistry registry = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
         engine.setMeterRegistry(registry);
 
         tick(engine);
-        finir("job-a", "complete");
+        complete("job-a", "complete");
         tick(engine);
-        finir("job-b", "failed");
+        complete("job-b", "failed");
         tick(engine);
 
         assertThat(registry.get("graal.workflow.ticks").tag("outcome", "ok").timer().count()).isEqualTo(3);
@@ -203,22 +203,22 @@ class WorkflowEngineTest {
     }
 
     @Test
-    @DisplayName("un échec ARRÊTE la suite : b n'est jamais lancé, le run finit failed et l'événement failed part (alertes)")
-    void echecArreteLaSuite() {
+    @DisplayName("a failure STOPS the rest: b is never launched, the run ends failed and the failed event is sent (alerts)")
+    void failureStopsTheRest() {
         given(workflow(job("a"), job("b", "a")));
         WorkflowEngine engine = engine();
         tick(engine);
-        finir("job-a", "failed");
+        complete("job-a", "failed");
         tick(engine);
         tick(engine);
         assertThat(jobsLances()).containsExactly("job-a");
         assertThat(this.store.runs.get("wr-1")).isEqualTo("failed");
-        assertThat(fins()).containsExactly("started", "failed");
+        assertThat(ends()).containsExactly("started", "failed");
     }
 
     @Test
-    @DisplayName("reprise par étape : a échoue, est relancée APRÈS son délai avec GRAAL_ATTEMPT=2, réussit, puis b")
-    void repriseParEtape() {
+    @DisplayName("retry per step: a fails, is rerun AFTER its delay with GRAAL_ATTEMPT=2, succeeds, then b")
+    void retryByStep() {
         JobTask a = job("a");
         a.setRetries(1);
         a.setRetryDelaySeconds(30);
@@ -227,9 +227,9 @@ class WorkflowEngineTest {
         tick(engine);
         assertThat(RunAttempt.attempt(this.lances.getFirst())).contains(1);
         assertThat(RunAttempt.workflowRun(this.lances.getFirst())).contains("wr-1");
-        finir("job-a", "failed");
+        complete("job-a", "failed");
         tick(engine);
-        assertThat(jobsLances()).as("le délai de reprise n'est pas écoulé").containsExactly("job-a");
+        assertThat(jobsLances()).as("the retry delay has not elapsed").containsExactly("job-a");
 
         later(Duration.ofSeconds(31));
         tick(engine);
@@ -237,24 +237,24 @@ class WorkflowEngineTest {
         assertThat(RunAttempt.attempt(this.lances.get(1))).contains(2);
         assertThat(this.lances.get(1).getName()).isEqualTo("wf/a#2");
 
-        this.statuts.put(this.lances.get(1).getId(), "complete");
+        this.statuses.put(this.lances.get(1).getId(), "complete");
         tick(engine);
         assertThat(jobsLances()).containsExactly("job-a", "job-a", "job-b");
         assertThat(this.store.runs.get("wr-1")).isEqualTo("running");
     }
 
     @Test
-    @DisplayName("reprises épuisées : retries=1 et deux échecs → failed, aucune troisième tentative")
-    void reprisesEpuisees() {
+    @DisplayName("retries exhausted: retries=1 and two failures → failed, no third attempt")
+    void retriesExhausted() {
         JobTask a = job("a");
         a.setRetries(1);
         a.setRetryDelaySeconds(0);
         given(workflow(a));
         WorkflowEngine engine = engine();
         tick(engine);
-        finir("job-a", "failed");
+        complete("job-a", "failed");
         tick(engine);
-        finir("job-a", "failed");
+        complete("job-a", "failed");
         tick(engine);
         tick(engine);
         assertThat(jobsLances()).containsExactly("job-a", "job-a");
@@ -262,42 +262,42 @@ class WorkflowEngineTest {
     }
 
     @Test
-    @DisplayName("REDÉMARRAGE : un nouveau moteur sur la même base reprend le run — a n'est pas relancée, b part, le run finit complete")
-    void repriseApresRedemarrage() {
+    @DisplayName("RESTART: a new engine on the same database resumes the run — a is not rerun, b starts, the run ends complete")
+    void resumeAfterRestart() {
         given(workflow(job("a"), job("b", "a")));
-        WorkflowEngine avant = engine();
-        tick(avant);
+        WorkflowEngine beforeValue = engine();
+        tick(beforeValue);
         assertThat(jobsLances()).containsExactly("job-a");
-        avant.stop(); // la réplique meurt ; seule la base reste
+        beforeValue.stop(); // the replica dies; only the database remains
 
-        finir("job-a", "complete");
-        WorkflowEngine apres = engine();
-        tick(apres);
+        complete("job-a", "complete");
+        WorkflowEngine after = engine();
+        tick(after);
         assertThat(jobsLances()).containsExactly("job-a", "job-b");
-        finir("job-b", "complete");
-        tick(apres);
+        complete("job-b", "complete");
+        tick(after);
         assertThat(this.store.runs.get("wr-1")).isEqualTo("complete");
     }
 
     @Test
-    @DisplayName("DEUX RÉPLIQUES qui se croient toutes deux leader et tiquent en même temps : chaque étape n'est lancée qu'une fois, une seule fin émise")
-    void deuxRepliquesUneExecution() {
+    @DisplayName("TWO REPLICAS that both believe they are leader and tick at the same time: each step is launched only once, a single end emitted")
+    void twoReplicasOneExecution() {
         given(workflow(job("a"), job("b"), job("c", "a", "b")));
         WorkflowEngine un = engine();
-        WorkflowEngine deux = engine();
+        WorkflowEngine two = engine();
         for (int i = 0; i < 6; i++) {
             Flux.merge(un.tick(this.clock.get()).subscribeOn(Schedulers.parallel()),
-                    deux.tick(this.clock.get()).subscribeOn(Schedulers.parallel())).blockLast(Duration.ofSeconds(10));
-            this.lances.forEach(r -> this.statuts.put(r.getId(), "complete"));
+                    two.tick(this.clock.get()).subscribeOn(Schedulers.parallel())).blockLast(Duration.ofSeconds(10));
+            this.lances.forEach(r -> this.statuses.put(r.getId(), "complete"));
         }
         assertThat(jobsLances()).containsExactlyInAnyOrder("job-a", "job-b", "job-c");
         assertThat(this.store.runs.get("wr-1")).isEqualTo("complete");
-        assertThat(fins().stream().filter("complete"::equals)).hasSize(1);
+        assertThat(ends().stream().filter("complete"::equals)).hasSize(1);
     }
 
     @Test
-    @DisplayName("une tentative réservée sans run noté (mort entre réservation et lancement) est perdue après 2 min : comptée en échec, jamais doublée")
-    void tentativePerdue() {
+    @DisplayName("an attempt reserved with no run recorded (died between reservation and launch) is lost after 2 min: counted as failed, never doubled")
+    void lostAttempt() {
         JobTask a = job("a");
         a.setRetries(1);
         a.setRetryDelaySeconds(0);
@@ -305,18 +305,18 @@ class WorkflowEngineTest {
         this.store.reserve(new WorkflowRunStep("wr-1", "energie-demo", "a", 1, "job-a", null, WorkflowRunStep.STARTING, null, T0, T0)).block();
         WorkflowEngine engine = engine();
         tick(engine);
-        assertThat(jobsLances()).as("moins de 2 min : la tentative peut encore être en cours de lancement").isEmpty();
+        assertThat(jobsLances()).as("less than 2 min: the attempt may still be launching").isEmpty();
         later(Duration.ofMinutes(3));
         tick(engine);
         tick(engine);
-        assertThat(jobsLances()).as("la tentative 1 est perdue, la 2 part").containsExactly("job-a");
+        assertThat(jobsLances()).as("attempt 1 is lost, attempt 2 starts").containsExactly("job-a");
         assertThat(RunAttempt.attempt(this.lances.getFirst())).contains(2);
     }
 
     @Test
-    @DisplayName("une étape vers un job d'un AUTRE projet n'est jamais lancée en système : le run finit failed")
-    void jobDUnAutreProjetJamaisLance() {
-        given(workflow(job("ailleurs")));
+    @DisplayName("a step pointing to a job of ANOTHER project is never launched as system: the run ends failed")
+    void jobOfAnotherProjectNeverLaunched() {
+        given(workflow(job("elsewhere")));
         WorkflowEngine engine = engine();
         tick(engine);
         tick(engine);
@@ -325,15 +325,15 @@ class WorkflowEngineTest {
     }
 
     @Test
-    @DisplayName("arrêt : les étapes EN COURS sont tuées, et un run qui n'est plus running n'avance plus")
-    void arret() {
+    @DisplayName("stop: the RUNNING steps are killed, and a run that is no longer running no longer advances")
+    void halt() {
         given(workflow(job("a"), job("b")));
         WorkflowEngine engine = engine();
         tick(engine);
         assertThat(jobsLances()).containsExactlyInAnyOrder("job-a", "job-b");
         engine.stop(this.tenant, "wr-1").block();
-        assertThat(this.statuts.values()).containsOnly("killed");
-        assertThat(this.store.steps.values()).extracting(WorkflowRunStep::status).as("les étapes tuées ne restent pas running")
+        assertThat(this.statuses.values()).containsOnly("killed");
+        assertThat(this.store.steps.values()).extracting(WorkflowRunStep::status).as("the killed steps do not stay running")
                 .containsOnly(WorkflowRunStep.FAILED);
         this.store.runs.put("wr-1", "killed");
         tick(engine);
@@ -341,10 +341,10 @@ class WorkflowEngineTest {
     }
 
     @Test
-    @DisplayName("une réplique qui n'est pas leader ne fait rien")
-    void pasLeader() {
+    @DisplayName("a replica that is not the leader does nothing")
+    void notLeader() {
         given(workflow(job("a")));
-        LeaderElection jamais = new LeaderElection() {
+        LeaderElection never = new LeaderElection() {
             @Override
             public boolean isLeader() {
                 return false;
@@ -355,7 +355,7 @@ class WorkflowEngineTest {
                 return Flux.just(false);
             }
         };
-        WorkflowEngine engine = new WorkflowEngine(this.store, this.workflows, this.tenants, this.jobs, this.events, jamais,
+        WorkflowEngine engine = new WorkflowEngine(this.store, this.workflows, this.tenants, this.jobs, this.events, never,
                 new LocalReplicaBus(), this.clock::get, true, Duration.ofSeconds(5), Duration.ofHours(24),
                 Duration.ofMinutes(2), 50, "http://localhost:8089");
         tick(engine);
@@ -363,18 +363,18 @@ class WorkflowEngineTest {
     }
 
     @Test
-    @DisplayName("délai du workflow dépassé : les étapes en cours sont tuées et le run finit failed")
-    void delaiDepasse() {
+    @DisplayName("workflow timeout exceeded: the running steps are killed and the run ends failed")
+    void timeoutExceeded() {
         given(workflow(job("a")));
         WorkflowEngine engine = engine();
         tick(engine);
         later(Duration.ofHours(25));
         tick(engine);
         assertThat(this.store.runs.get("wr-1")).isEqualTo("failed");
-        assertThat(this.statuts.values()).containsOnly("killed");
+        assertThat(this.statuses.values()).containsOnly("killed");
     }
 
-    // ---- Lot L2 (2026-10-21) : sémantique des workflows ----
+    // ---- Lot L2 (2026-10-21): workflow semantics ----
 
     private static JobTask rule(JobTask task, String rule) {
         task.setTriggerRule(rule);
@@ -387,77 +387,77 @@ class WorkflowEngineTest {
     }
 
     @Test
-    @DisplayName("all_done : la tâche de nettoyage tourne APRÈS un échec, et le run finit failed même si elle réussit")
-    void allDoneApresEchec() {
-        given(workflow(job("a"), rule(job("nettoyage", "a"), "all_done")));
+    @DisplayName("all_done: the cleanup task runs AFTER a failure, and the run ends failed even if it succeeds")
+    void allDoneAfterFailure() {
+        given(workflow(job("a"), rule(job("cleanup", "a"), "all_done")));
         WorkflowEngine engine = engine();
         tick(engine);
-        finir("job-a", "failed");
+        complete("job-a", "failed");
         tick(engine);
-        assertThat(jobsLances()).as("nettoyage est lancé malgré l'échec de a").containsExactly("job-a", "job-nettoyage");
-        finir("job-nettoyage", "complete");
+        assertThat(jobsLances()).as("cleanup is launched despite the failure of a").containsExactly("job-a", "job-cleanup");
+        complete("job-cleanup", "complete");
         tick(engine);
         tick(engine);
-        assertThat(step("nettoyage").status()).isEqualTo(WorkflowRunStep.SUCCEEDED);
-        assertThat(this.store.runs.get("wr-1")).as("une étape a échoué : le run est en échec").isEqualTo("failed");
-        assertThat(fins()).containsExactly("started", "failed");
+        assertThat(step("cleanup").status()).isEqualTo(WorkflowRunStep.SUCCEEDED);
+        assertThat(this.store.runs.get("wr-1")).as("a step failed: the run has failed").isEqualTo("failed");
+        assertThat(ends()).containsExactly("started", "failed");
     }
 
     @Test
-    @DisplayName("all_done : lancée aussi quand tout réussit, et le run finit complete")
-    void allDoneQuandToutReussit() {
-        given(workflow(job("a"), rule(job("nettoyage", "a"), "all_done")));
+    @DisplayName("all_done: also launched when everything succeeds, and the run ends complete")
+    void allDoneWhenAllSucceed() {
+        given(workflow(job("a"), rule(job("cleanup", "a"), "all_done")));
         WorkflowEngine engine = engine();
         tick(engine);
-        finir("job-a", "complete");
+        complete("job-a", "complete");
         tick(engine);
-        finir("job-nettoyage", "complete");
+        complete("job-cleanup", "complete");
         tick(engine);
         tick(engine);
-        assertThat(jobsLances()).containsExactly("job-a", "job-nettoyage");
+        assertThat(jobsLances()).containsExactly("job-a", "job-cleanup");
         assertThat(this.store.runs.get("wr-1")).isEqualTo("complete");
     }
 
     @Test
-    @DisplayName("one_failed : l'alerte ne part que si une dépendance a échoué ; sinon elle est sautée")
+    @DisplayName("one_failed: the alert is sent only if a dependency failed; otherwise it is skipped")
     void oneFailed() {
-        given(workflow(job("a"), rule(job("alerte", "a"), "one_failed")));
+        given(workflow(job("a"), rule(job("alert", "a"), "one_failed")));
         WorkflowEngine engine = engine();
         tick(engine);
-        finir("job-a", "failed");
+        complete("job-a", "failed");
         tick(engine);
-        assertThat(jobsLances()).containsExactly("job-a", "job-alerte");
-        finir("job-alerte", "complete");
+        assertThat(jobsLances()).containsExactly("job-a", "job-alert");
+        complete("job-alert", "complete");
         tick(engine);
         tick(engine);
         assertThat(this.store.runs.get("wr-1")).isEqualTo("failed");
     }
 
     @Test
-    @DisplayName("one_failed : sautée quand tout réussit, le run finit complete")
-    void oneFailedSauteeQuandToutReussit() {
-        given(workflow(job("a"), rule(job("alerte", "a"), "one_failed")));
+    @DisplayName("one_failed: skipped when everything succeeds, the run ends complete")
+    void oneFailedSkippedWhenAllSucceed() {
+        given(workflow(job("a"), rule(job("alert", "a"), "one_failed")));
         WorkflowEngine engine = engine();
         tick(engine);
-        finir("job-a", "complete");
+        complete("job-a", "complete");
         tick(engine);
         tick(engine);
         assertThat(jobsLances()).containsExactly("job-a");
-        assertThat(step("alerte").status()).isEqualTo(WorkflowRunStep.SKIPPED);
+        assertThat(step("alert").status()).isEqualTo(WorkflowRunStep.SKIPPED);
         assertThat(this.store.runs.get("wr-1")).isEqualTo("complete");
     }
 
     @Test
-    @DisplayName("all_success (défaut) dans un graphe qui a une règle : la suite d'un échec est sautée, pas lancée")
-    void allSuccessSauteeApresEchec() {
-        given(workflow(job("a"), job("b", "a"), rule(job("nettoyage", "b"), "all_done")));
+    @DisplayName("all_success (default) in a graph that has a rule: what follows a failure is skipped, not launched")
+    void allSuccessSkippedAfterFailure() {
+        given(workflow(job("a"), job("b", "a"), rule(job("cleanup", "b"), "all_done")));
         WorkflowEngine engine = engine();
         tick(engine);
-        finir("job-a", "failed");
+        complete("job-a", "failed");
         tick(engine);
         assertThat(step("b").status()).isEqualTo(WorkflowRunStep.SKIPPED);
-        assertThat(jobsLances()).as("b jamais lancé, nettoyage lancé dans le même tic").containsExactly("job-a", "job-nettoyage");
-        finir("job-nettoyage", "complete");
+        assertThat(jobsLances()).as("b never launched, cleanup launched in the same tick").containsExactly("job-a", "job-cleanup");
+        complete("job-cleanup", "complete");
         tick(engine);
         tick(engine);
         assertThat(this.store.runs.get("wr-1")).isEqualTo("failed");
@@ -471,52 +471,52 @@ class WorkflowEngineTest {
     }
 
     @Test
-    @DisplayName("failure_policy=stop (défaut) : un échec sur une branche empêche l'autre branche de continuer")
-    void stopArreteLesBranchesIndependantes() {
+    @DisplayName("failure_policy=stop (default): a failure on one branch prevents the other branch from continuing")
+    void stopHaltsIndependentBranches() {
         given(workflow(job("a"), job("b"), job("c", "b"), rule(job("n", "a"), "all_done")));
         WorkflowEngine engine = engine();
         tick(engine);
-        finir("job-a", "failed");
-        finir("job-b", "complete");
+        complete("job-a", "failed");
+        complete("job-b", "complete");
         tick(engine);
         tick(engine);
-        assertThat(step("c").status()).as("c ne dépend pas de a, mais le run est en échec").isEqualTo(WorkflowRunStep.SKIPPED);
+        assertThat(step("c").status()).as("c does not depend on a, but the run has failed").isEqualTo(WorkflowRunStep.SKIPPED);
         assertThat(jobsLances()).doesNotContain("job-c");
     }
 
     @Test
-    @DisplayName("failure_policy=downstream : la branche indépendante continue, l'aval de l'échec est sauté, le run finit failed")
-    void downstreamNeSauteQueLAval() {
+    @DisplayName("failure_policy=downstream: the independent branch continues, the downstream of the failure is skipped, the run ends failed")
+    void downstreamSkipsOnlyDownstream() {
         given(downstream(workflow(job("a"), job("b"), job("c", "b"), job("x", "a"), job("y", "x"), rule(job("n", "a"), "all_done"))));
         WorkflowEngine engine = engine();
         tick(engine);
-        finir("job-a", "failed");
-        finir("job-b", "complete");
+        complete("job-a", "failed");
+        complete("job-b", "complete");
         tick(engine);
-        assertThat(jobsLances()).as("c (branche de b) et n (all_done) sont lancés").contains("job-c", "job-n");
+        assertThat(jobsLances()).as("c (branch of b) and n (all_done) are launched").contains("job-c", "job-n");
         assertThat(step("x").status()).isEqualTo(WorkflowRunStep.SKIPPED);
         assertThat(step("x").error()).isEqualTo(WorkflowEngine.BLOCKED_BY_FAILURE);
         tick(engine);
-        assertThat(step("y").status()).as("l'aval de l'aval aussi").isEqualTo(WorkflowRunStep.SKIPPED);
-        finir("job-c", "complete");
-        finir("job-n", "complete");
+        assertThat(step("y").status()).as("the downstream of the downstream too").isEqualTo(WorkflowRunStep.SKIPPED);
+        complete("job-c", "complete");
+        complete("job-n", "complete");
         tick(engine);
         tick(engine);
         assertThat(jobsLances()).doesNotContain("job-x", "job-y");
-        assertThat(this.store.runs.get("wr-1")).as("une étape a échoué : le run reste en échec").isEqualTo("failed");
+        assertThat(this.store.runs.get("wr-1")).as("a step failed: the run stays failed").isEqualTo("failed");
     }
 
     @Test
-    @DisplayName("failure_policy=downstream sans aucune règle de déclenchement : les branches indépendantes vont au bout")
-    void downstreamSansRegle() {
+    @DisplayName("failure_policy=downstream without any trigger rule: the independent branches go to the end")
+    void downstreamWithoutRule() {
         given(downstream(workflow(job("a"), job("b"), job("c", "b"), job("x", "a"))));
         WorkflowEngine engine = engine();
         tick(engine);
-        finir("job-a", "failed");
-        finir("job-b", "complete");
+        complete("job-a", "failed");
+        complete("job-b", "complete");
         tick(engine);
         assertThat(jobsLances()).contains("job-c").doesNotContain("job-x");
-        finir("job-c", "complete");
+        complete("job-c", "complete");
         tick(engine);
         tick(engine);
         assertThat(step("c").status()).isEqualTo(WorkflowRunStep.SUCCEEDED);
@@ -524,26 +524,26 @@ class WorkflowEngineTest {
     }
 
     @Test
-    @DisplayName("failure_policy=downstream : une étape derrière une condition all_done qui passe n'est pas sautée")
-    void downstreamDerriereUnePorteAllDone() {
-        given(downstream(workflow(job("a"), job("b"), rule(job("porte", "a", "b"), "all_done"), job("dbt", "porte"))));
+    @DisplayName("failure_policy=downstream: a step behind an all_done condition that passes is not skipped")
+    void downstreamBehindAnAllDoneGate() {
+        given(downstream(workflow(job("a"), job("b"), rule(job("gate", "a", "b"), "all_done"), job("dbt", "gate"))));
         WorkflowEngine engine = engine();
         tick(engine);
-        finir("job-a", "failed");
-        finir("job-b", "complete");
+        complete("job-a", "failed");
+        complete("job-b", "complete");
         tick(engine);
-        finir("job-porte", "complete");
+        complete("job-gate", "complete");
         tick(engine);
-        assertThat(jobsLances()).as("dbt ne dépend que de la porte, qui a réussi").contains("job-dbt");
+        assertThat(jobsLances()).as("dbt depends only on the gate, which succeeded").contains("job-dbt");
     }
 
     @Test
-    @DisplayName("sans règle de déclenchement, le comportement d'avant est inchangé : un échec arrête la suite")
-    void sansRegleInchange() {
+    @DisplayName("without a trigger rule, the previous behavior is unchanged: a failure stops the rest")
+    void withoutRuleUnchanged() {
         given(workflow(job("a"), job("b", "a"), job("c", "b")));
         WorkflowEngine engine = engine();
         tick(engine);
-        finir("job-a", "failed");
+        complete("job-a", "failed");
         tick(engine);
         tick(engine);
         assertThat(jobsLances()).containsExactly("job-a");
@@ -552,8 +552,8 @@ class WorkflowEngineTest {
     }
 
     @Test
-    @DisplayName("timeout_seconds : l'étape trop longue est TUÉE et marquée failed avec la raison ; une étape dans les temps est laissée")
-    void timeoutTueLEtape() {
+    @DisplayName("timeout_seconds: the step that runs too long is KILLED and marked failed with the reason; a step within time is left alone")
+    void timeoutKillsTheStep() {
         JobTask a = job("a");
         a.setTimeoutSeconds(60);
         given(workflow(a, job("b", "a")));
@@ -561,20 +561,20 @@ class WorkflowEngineTest {
         tick(engine);
         later(Duration.ofSeconds(30));
         tick(engine);
-        assertThat(this.statuts.values()).as("30 s < 60 s : rien n'est tué").doesNotContain("killed");
+        assertThat(this.statuses.values()).as("30 s < 60 s: nothing is killed").doesNotContain("killed");
         later(Duration.ofSeconds(45));
         tick(engine);
-        assertThat(this.statuts.values()).containsOnly("killed");
+        assertThat(this.statuses.values()).containsOnly("killed");
         assertThat(step("a").status()).isEqualTo(WorkflowRunStep.FAILED);
         assertThat(step("a").error()).contains("timeout").contains("60");
         tick(engine);
-        assertThat(jobsLances()).as("b n'est pas lancé : l'échec arrête la suite").containsExactly("job-a");
+        assertThat(jobsLances()).as("b is not launched: the failure stops the rest").containsExactly("job-a");
         assertThat(this.store.runs.get("wr-1")).isEqualTo("failed");
     }
 
     @Test
-    @DisplayName("timeout_seconds : une reprise (retries) repart avec un nouveau délai")
-    void timeoutPuisReprise() {
+    @DisplayName("timeout_seconds: a retry (retries) starts again with a new timeout")
+    void timeoutThenRetry() {
         JobTask a = job("a");
         a.setTimeoutSeconds(60);
         a.setRetries(1);
@@ -590,25 +590,25 @@ class WorkflowEngineTest {
     }
 
     @Test
-    @DisplayName("paramètres : ceux du run l'emportent sur ceux de l'étape, en JSON dans la métadonnée GRAAL_WORKFLOW_PARAMETERS")
-    void parametres() {
+    @DisplayName("parameters: the run's take precedence over the step's, as JSON in the GRAAL_WORKFLOW_PARAMETERS metadata")
+    void params() {
         JobTask a = job("a");
-        a.setParameters(List.of("env=dev", "taille=10"));
+        a.setParameters(List.of("env=dev", "size=10"));
         given(workflow(a, job("b", "a")));
         this.run.setParameters(List.of("env=prod", "date=2026-10-21"));
         WorkflowEngine engine = engine();
         tick(engine);
         assertThat(RunAttempt.parameters(this.lances.getFirst()))
-                .contains("{\"env\":\"prod\",\"taille\":\"10\",\"date\":\"2026-10-21\"}");
-        finir("job-a", "complete");
+                .contains("{\"env\":\"prod\",\"size\":\"10\",\"date\":\"2026-10-21\"}");
+        complete("job-a", "complete");
         tick(engine);
-        assertThat(RunAttempt.parameters(this.lances.get(1))).as("l'étape b reçoit aussi ceux du run")
+        assertThat(RunAttempt.parameters(this.lances.get(1))).as("step b also receives the run's")
                 .contains("{\"env\":\"prod\",\"date\":\"2026-10-21\"}");
     }
 
     @Test
-    @DisplayName("sans paramètre, aucune métadonnée n'est posée")
-    void sansParametre() {
+    @DisplayName("without parameters, no metadata is set")
+    void withoutParameter() {
         given(workflow(job("a")));
         tick(engine());
         assertThat(RunAttempt.parameters(this.lances.getFirst())).isEmpty();

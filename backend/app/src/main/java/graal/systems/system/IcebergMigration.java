@@ -19,8 +19,10 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * La validation d'un job {@code iceberg-migration} (ADR 0105, lot H4), à l'écriture. Les identifiants (bases, tables,
- * namespace) sont en liste blanche : le script Spark les compose en SQL, entre accents graves, sans autre échappement.
+ * The validation of an {@code iceberg-migration} job (ADR 0105, lot H4), on write. Identifiers (databases,
+ * tables,
+ * namespace) are allow-listed: the Spark script composes them into SQL, between backticks, without any other
+ * escaping.
  */
 public final class IcebergMigration {
 
@@ -33,12 +35,12 @@ public final class IcebergMigration {
     private IcebergMigration() {
     }
 
-    /** L'action effective ({@code copy} par défaut). */
+    /** The effective action ({@code copy} by default). */
     public static String action(IcebergMigrationOptions options) {
         return StringUtils.isBlank(options.getAction()) ? "copy" : options.getAction().strip().toLowerCase(Locale.ROOT);
     }
 
-    /** Valide et pose {@code options.connections} (métastore, puis HDFS) ; sans effet pour un autre type. */
+    /** Validates and sets {@code options.connections} (metastore, then HDFS); no effect for another type. */
     public static void normalize(Job job) {
         if (job == null || !(job.getOptions() instanceof IcebergMigrationOptions options)) {
             return;
@@ -63,15 +65,15 @@ public final class IcebergMigration {
         if ("migrate".equals(action) && !Boolean.TRUE.equals(options.getAllowMigrate())) {
             throw invalid("action migrate rewrites the tables IN the Hive metastore of the client: set allow_migrate to true");
         }
-        // target_namespace est retiré (2026-11-05) : la façade Iceberg n'ouvre au locataire que t_<locataire>, toute autre
-        // valeur finissait en 403 au milieu du run. Refusé ici plutôt qu'ignoré en silence.
+        // target_namespace is removed (2026-11-05): the Iceberg facade only opens t_<tenant> to the tenant, any other
+        // value ended in 403 in the middle of the run. Refused here rather than silently ignored.
         if (StringUtils.isNotBlank(options.getTargetNamespace())) {
             throw invalid("target_namespace is retired: the Iceberg namespace is always the one of the tenant (t_<tenant>), remove the field");
         }
         options.setConnections(List.copyOf(new LinkedHashSet<>(connections)));
     }
 
-    /** Les tables {@code base.table}, distinctes ; refus nommé hors forme. */
+    /** The {@code database.table} tables, distinct; explicit refusal if malformed. */
     public static List<String> tables(IcebergMigrationOptions options) {
         List<String> tables = options.getTables() == null ? List.of() : options.getTables();
         if (tables.isEmpty() || tables.size() > MAX_TABLES) {
@@ -87,7 +89,7 @@ public final class IcebergMigration {
             if (!names.add(t)) {
                 continue;
             }
-            // La table cible garde le nom de la table : deux bases au même nom de table se heurteraient.
+            // The target table keeps the table name: two databases with the same table name would collide.
             if (!targets.add(t.substring(t.indexOf('.') + 1).toLowerCase(Locale.ROOT))) {
                 throw invalid("tables: two tables named " + t.substring(t.indexOf('.') + 1) + " would land on the same Iceberg table");
             }

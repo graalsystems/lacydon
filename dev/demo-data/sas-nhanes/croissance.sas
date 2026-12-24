@@ -1,5 +1,5 @@
-/* Corpulence des 2-19 ans, NHANES 2017-2018 (CDC, domaine public), par le programme officiel du CDC
-   (cdc-source-code.sas, inchangé). Fichiers du projet : DEMO_J.xpt, BMX_J.xpt, CDCref_d.csv,
+/* Body mass of 2-19 year olds, NHANES 2017-2018 (CDC, public domain), through the official CDC program
+   (cdc-source-code.sas, unchanged). Project files: DEMO_J.xpt, BMX_J.xpt, CDCref_d.csv,
    cdc-source-code.sas. */
 options nocenter;
 libname nhanes '.' access=readonly;
@@ -14,8 +14,8 @@ data mydata;
   merge demo(in=d) bmx(in=b);
   by seqn;
   if d and b and 2 <= ridageyr <= 19 and ridexagm >= 24;
-  sex = riagendr;          /* 1 = garçon, 2 = fille, codage du CDC */
-  agemos = ridexagm + 0.5; /* âge en mois révolus -> milieu du mois, recommandation du CDC */
+  sex = riagendr;          /* 1 = boy, 2 = girl, CDC coding */
+  agemos = ridexagm + 0.5; /* age in completed months -> middle of the month, CDC recommendation */
   height = bmxht;
   weight = bmxwt;
   bmi = bmxbmi;
@@ -26,9 +26,9 @@ run;
 %include 'cdc-source-code.sas';
 
 proc format;
-  value sexf 1 = 'Garçons' 2 = 'Filles';
-  value $classe 'insuffisance' = '1 Insuffisance' 'normal' = '2 Normal' 'surpoids' = '3 Surpoids'
-                'obesite' = '4 Obésité' 'obesite_severe' = '5 Obésité sévère';
+  value sexf 1 = 'Boys' 2 = 'Girls';
+  value $classe 'insuffisance' = '1 Underweight' 'normal' = '2 Normal' 'surpoids' = '3 Overweight'
+                'obesite' = '4 Obesity' 'obesite_severe' = '5 Severe obesity';
 run;
 
 data corpulence;
@@ -40,9 +40,9 @@ data corpulence;
   else if bmipct < 95 then classe = 'surpoids';
   else if bmi >= bmi120 then classe = 'obesite_severe';
   else classe = 'obesite';
-  if agemos < 72 then tranche = '2-5 ans';
-  else if agemos < 144 then tranche = '6-11 ans';
-  else tranche = '12-19 ans';
+  if agemos < 72 then tranche = '2-5 yrs';
+  else if agemos < 144 then tranche = '6-11 yrs';
+  else tranche = '12-19 yrs';
   format sex sexf.;
 run;
 
@@ -68,7 +68,7 @@ quit;
 
 proc print data=synthese noobs; run;
 
-/* Résultats : le catalogue Iceberg du locataire dans graal ; un répertoire en local (paramètre « local »). */
+/* Results: the tenant's Iceberg catalog in graal; a local directory otherwise ("local" parameter). */
 %macro sortie;
   %if %upcase(&sysparm) = LOCAL %then %do; libname sortie 'sortie'; %end;
   %else %do; libname sortie iceberg; %end;

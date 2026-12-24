@@ -4,10 +4,9 @@ import { lookupDomain } from '@/auth/realm';
 import { lastTenant } from '@/auth/session';
 
 /**
- * Racine : sur le domaine personnalisé d'un locataire (F9.11), son organisation ; sinon la dernière
- * organisation utilisée si la session est encore là, sinon /login. Les routes applicatives vivent
- * toutes sous /$tenant/… (le tenant est toujours dans l'URL ; l'en-tête X-Tenant est posé par le
- * mutator, jamais à la main).
+ * Root: on a tenant's custom domain (F9.11), its organization; otherwise the last organization used if
+ * the session is still there, otherwise /login. The application routes all live under /$tenant/… (the
+ * tenant is always in the URL; the X-Tenant header is set by the mutator, never by hand).
  */
 export const Route = createFileRoute('/')({
   beforeLoad: async () => {

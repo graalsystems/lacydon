@@ -35,8 +35,8 @@ import reactor.core.publisher.Mono;
 
 import static org.mockito.Mockito.when;
 
-// S1 : en Boot 4, le bean WebTestClient ne vient plus d'un ContextCustomizer implicite ;
-// il faut importer WebTestClientAutoConfiguration par @AutoConfigureWebTestClient.
+// S1: in Boot 4, the WebTestClient bean no longer comes from an implicit ContextCustomizer;
+// WebTestClientAutoConfiguration must be imported through @AutoConfigureWebTestClient.
 @AutoConfigureWebTestClient
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -45,9 +45,9 @@ import static org.mockito.Mockito.when;
 public class IdentityHandlerTests extends BaseHandlerTests {
 
     /**
-     * Les mixins de l'application ({@code IdentityMixin} : le secret en vue Internal seulement) —
-     * sans eux, une reponse sous indice de vue ne serialise rien ({@code DEFAULT_VIEW_INCLUSION}
-     * est faux par defaut en Jackson 3), et le test ne verrait pas ce que la console recoit.
+     * The application's mixins ({@code IdentityMixin}: the secret in the Internal view only) —
+     * without them, a response under a view hint serializes nothing ({@code DEFAULT_VIEW_INCLUSION}
+     * is false by default in Jackson 3), and the test would not see what the console receives.
      */
     @TestConfiguration
     static class IamJson {
@@ -118,7 +118,7 @@ public class IdentityHandlerTests extends BaseHandlerTests {
                 .exchange();
 
         // Then
-        // La vue des lectures (revue du 2026-10-25) : metadata, interne, n'est plus rendue à un non-admin.
+        // The read view (review of 2026-10-25): metadata, internal, is no longer returned to a non-admin.
         actions
                 .expectStatus().isOk()
                 .expectHeader().contentType(Constants.DATA_IDENTITY)
@@ -163,7 +163,7 @@ public class IdentityHandlerTests extends BaseHandlerTests {
                 .expectStatus().isOk()
                 .expectHeader().contentType(Constants.DATA_IDENTITY)
                 .expectBody()
-                // Un appelant NON admin : metadata est en vue Internal (IdentityMixin), il ne la voit pas.
+                // A NON-admin caller: metadata is in the Internal view (IdentityMixin), they do not see it.
                 .jsonPath("$.metadata").doesNotExist()
                 .json("""
                         {
@@ -231,7 +231,7 @@ public class IdentityHandlerTests extends BaseHandlerTests {
                 .expectStatus().isOk()
                 .expectHeader().contentType(Constants.DATA_IDENTITY)
                 .expectBody()
-                // Un appelant NON admin : metadata est en vue Internal (IdentityMixin), il ne la voit pas.
+                // A NON-admin caller: metadata is in the Internal view (IdentityMixin), they do not see it.
                 .jsonPath("$[0].metadata").doesNotExist()
                 .json("""
                         [
@@ -248,14 +248,14 @@ public class IdentityHandlerTests extends BaseHandlerTests {
     }
 
     @Test
-    @DisplayName("Rotate the secret of an identity (rotateIdentitySecret) : 200 et le NOUVEAU secret, rendu une fois")
+    @DisplayName("Rotate the secret of an identity (rotateIdentitySecret): 200 and the NEW secret, returned once")
     public void rotateIdentitySecret_json() {
 
         // Given
         Identity rotated = new Identity();
         rotated.setId("identity1");
         rotated.setName("previsions-runner");
-        rotated.setSecret("nouveau-secret-en-clair");
+        rotated.setSecret("new-clear-text-secret");
         when(this.identityManagerInputPort.rotateIdentitySecret(this.tenant, "identity1")).thenReturn(Mono.just(rotated));
 
         // When
@@ -271,21 +271,21 @@ public class IdentityHandlerTests extends BaseHandlerTests {
                 .expectHeader().contentType(Constants.DATA_IDENTITY)
                 .expectBody()
                 .jsonPath("$.id").isEqualTo("identity1")
-                .jsonPath("$.secret").isEqualTo("nouveau-secret-en-clair");
+                .jsonPath("$.secret").isEqualTo("new-clear-text-secret");
         Mockito.verify(this.identityManagerInputPort).rotateIdentitySecret(this.tenant, "identity1");
     }
 
     @Test
-    @DisplayName("Rotate the secret of an unknown identity : 404 IDENTITY_NOT_FOUND")
+    @DisplayName("Rotate the secret of an unknown identity: 404 IDENTITY_NOT_FOUND")
     public void rotateIdentitySecretNotFound_json() {
 
         // Given
-        when(this.identityManagerInputPort.rotateIdentitySecret(this.tenant, "inconnue")).thenReturn(Mono.empty());
+        when(this.identityManagerInputPort.rotateIdentitySecret(this.tenant, "unknown")).thenReturn(Mono.empty());
 
         // When
         WebTestClient.ResponseSpec actions = this.webTestClient
                 .post()
-                .uri(getBase() + "/identities/inconnue/secret")
+                .uri(getBase() + "/identities/unknown/secret")
                 .accept(Constants.DATA_IDENTITY)
                 .exchange();
 
@@ -296,10 +296,10 @@ public class IdentityHandlerTests extends BaseHandlerTests {
                 .expectBody().json("""
                         {
                             "code":"IDENTITY_NOT_FOUND",
-                            "message":"Identity inconnue doesn't exist"
+                            "message":"Identity unknown doesn't exist"
                         }
                         """);
-        Mockito.verify(this.identityManagerInputPort).rotateIdentitySecret(this.tenant, "inconnue");
+        Mockito.verify(this.identityManagerInputPort).rotateIdentitySecret(this.tenant, "unknown");
     }
 
     private String getBase() {

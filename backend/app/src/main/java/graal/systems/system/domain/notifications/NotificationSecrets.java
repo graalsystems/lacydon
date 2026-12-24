@@ -31,19 +31,19 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Le secret de signature des webhooks d'un job ou d'un workflow (2026-10-19, chantier P2 « alertes
- * produit »), sur le modèle de celui des déclencheurs ({@code TriggerManager}, ADR 0046) :
+ * The webhook signing secret of a job or a workflow (2026-10-19, P2 workstream "product
+ * alerts"), on the model of that of triggers ({@code TriggerManager}, ADR 0046):
  * <ul>
- *   <li>32 octets aléatoires en hexadécimal, générés CÔTÉ SERVEUR à la première écriture d'une
- *   notification {@code webhook} (création ou PATCH du job), avec son {@code id} ;</li>
- *   <li>scellés par le coffre du locataire (ADR 0015) dans {@code s_system.notification_secret}, jamais
- *   dans le JSON du job ; un {@code secret} envoyé par le client est ignoré ;</li>
- *   <li>rendus UNE fois, dans la réponse de l'écriture qui les a créés ({@link #reveal}) ;</li>
- *   <li>un {@code id} inconnu de la source (copié d'un autre job, inventé) vaut une notification
- *   NOUVELLE : nouvel {@code id}, nouveau secret — un job ne signe jamais avec le secret d'un autre ;</li>
- *   <li>une notification retirée perd son secret.</li>
+ *   <li>32 random bytes in hexadecimal, generated SERVER-SIDE on the first write of a
+ *   {@code webhook} notification (job creation or PATCH), with its {@code id};</li>
+ *   <li>sealed by the tenant's vault (ADR 0015) in {@code s_system.notification_secret}, never
+ *   in the job's JSON; a {@code secret} sent by the client is ignored;</li>
+ *   <li>returned ONCE, in the response of the write that created them ({@link #reveal});</li>
+ *   <li>an {@code id} unknown to the source (copied from another job, made up) counts as a NEW
+ *   notification: new {@code id}, new secret — a job never signs with another's secret;</li>
+ *   <li>a removed notification loses its secret.</li>
  * </ul>
- * Le type {@code ai} (Azure Log Analytics) n'a jamais été implémenté : {@link #refuseUnsupported} rend
+ * The {@code ai} type (Azure Log Analytics) was never implemented: {@link #refuseUnsupported} returns
  * 501 {@code feature_disabled}.
  */
 @Slf4j
@@ -52,7 +52,7 @@ public class NotificationSecrets {
 
     public static final String JOB = "job";
     public static final String WORKFLOW = "workflow";
-    /** Le nom de la fonction coupée, dans le message du 501. */
+    /** The name of the disabled feature, in the 501 message. */
     public static final String AI_FEATURE = "notifications.ai";
 
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -99,7 +99,7 @@ public class NotificationSecrets {
                 .toList();
     }
 
-    /** 501 {@code feature_disabled} si une notification est d'un type jamais implémenté ({@code ai}). */
+    /** 501 {@code feature_disabled} if a notification is of a type never implemented ({@code ai}). */
     public static Mono<Void> refuseUnsupported(Notifications notifications) {
         return all(notifications).stream().anyMatch(AiNotification.class::isInstance)
                 ? Mono.error(new FeatureDisabledException(AI_FEATURE))
@@ -107,18 +107,18 @@ public class NotificationSecrets {
     }
 
     /**
-     * À appeler AVANT d'écrire le job ou le workflow : pose les {@code id}, génère et scelle les secrets
-     * des webhooks nouveaux, efface tout {@code secret} venu du client, oublie ceux des webhooks retirés.
+     * To be called BEFORE writing the job or the workflow: sets the {@code id}s, generates and seals the secrets
+     * of new webhooks, erases any {@code secret} coming from the client, forgets those of removed webhooks.
      *
-     * @return les secrets en clair à rendre une fois ({@code id} → secret), vide s'il n'y en a pas
+     * @return the clear-text secrets to return once ({@code id} → secret), empty if there are none
      */
     public Mono<Map<String, String>> prepare(Tenant tenant, String kind, String sourceId, Notifications previous, Notifications next) {
         List<WebHookNotification> hooks = webhooks(next);
         hooks.forEach(h -> h.setSecret(null));
-        // Un webhook d'avant le 2026-10-19 (sans id) que l'écriture renvoie TEL QUEL reste sans id ni secret :
-        // sinon une écriture sans rapport (planification, description) lui créerait un secret que personne ne
-        // verrait (la réponse de cette écriture n'est pas lue pour cela) et ses alertes deviendraient
-        // invérifiables. Il se signe en le retirant puis en l'ajoutant de nouveau.
+        // A webhook from before 2026-10-19 (without an id) that the write sends back AS IS stays without id or secret:
+        // otherwise an unrelated write (schedule, description) would create for it a secret that nobody would
+        // see (the response of that write is not read for that) and its alerts would become
+        // unverifiable. It is signed by removing it and then adding it again.
         List<String> legacy = webhooks(previous).stream()
                 .filter(h -> StringUtils.isBlank(h.getId()))
                 .map(NotificationSecrets::fingerprint)
@@ -150,12 +150,12 @@ public class NotificationSecrets {
                 });
     }
 
-    /** Ce qui identifie un webhook sans id : sa destination et sa méthode. */
+    /** What identifies a webhook without an id: its destination and its method. */
     static String fingerprint(WebHookNotification hook) {
         return StringUtils.defaultString(hook.getUrl()) + " " + StringUtils.defaultString(hook.getMethod(), "POST").toUpperCase(java.util.Locale.ROOT);
     }
 
-    /** Oublie tous les secrets d'une source (job ou workflow supprimé). */
+    /** Forgets all the secrets of a source (deleted job or workflow). */
     public Mono<Void> forgetAll(Tenant tenant, String kind, String sourceId) {
         return this.repository.secretIds(tenant.getId(), kind, sourceId).collectList()
                 .flatMap(known -> forget(tenant, kind, sourceId, Set.of(), known));
@@ -170,12 +170,12 @@ public class NotificationSecrets {
                 .then(this.repository.forgetSecretsExcept(tenant.getId(), kind, sourceId, kept));
     }
 
-    /** Efface tout {@code secret} venu du client : il ne s'écrit jamais dans le JSON du job. */
+    /** Erases any {@code secret} coming from the client: it is never written into the job's JSON. */
     public static void strip(Notifications notifications) {
         webhooks(notifications).forEach(h -> h.setSecret(null));
     }
 
-    /** Pose les secrets créés sur les notifications de la RÉPONSE (jamais avant l'écriture). */
+    /** Puts the created secrets on the notifications of the RESPONSE (never before the write). */
     public static <T> T reveal(T owner, Notifications notifications, Map<String, String> created) {
         if (created != null && !created.isEmpty()) {
             webhooks(notifications).forEach(h -> h.setSecret(created.get(h.getId())));
@@ -183,7 +183,7 @@ public class NotificationSecrets {
         return owner;
     }
 
-    /** Le secret en clair d'une notification, s'il existe (sinon vide : webhook d'avant le 2026-10-19). */
+    /** The clear-text secret of a notification, if it exists (otherwise empty: webhook from before 2026-10-19). */
     public Mono<String> open(Tenant tenant, String notificationId) {
         if (StringUtils.isBlank(notificationId)) {
             return Mono.empty();

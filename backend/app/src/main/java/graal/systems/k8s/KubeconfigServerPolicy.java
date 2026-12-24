@@ -25,31 +25,31 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Où un ADMINISTRATEUR DE LOCATAIRE peut envoyer graal-api par le kubeconfig de son infrastructure
- * privée (2026-10-23). L'administrateur de la plateforme n'y est pas soumis. Rejouée à chaque construction
- * du client d'une cible non fiable, avec épinglage de l'adresse ({@link #pin}, 2026-10-24).
+ * Where a TENANT ADMINISTRATOR can send graal-api through the kubeconfig of their private
+ * infrastructure (2026-10-23). The platform administrator is not subject to it. Replayed at each
+ * construction of the client of an untrusted target, with address pinning ({@link #pin}, 2026-10-24).
  *
- * <p>{@link KubeconfigPolicy} refuse ce qui fait exécuter ou lire quelque chose dans graal-api ; elle
- * ne dit rien de l'ADRESSE. Or graal-api se connecte à l'apiserver du kubeconfig à chaque run, à chaque
- * nettoyage, au suivi des événements : un {@code server} qui vise le service low-code, Keycloak,
- * {@code 169.254.169.254} ou le réseau interne ferait de lui une sonde SSRF (même raisonnement que
- * {@code DeviceApiserverPolicy}, ADR 0027). Pour CHAQUE {@code clusters[].cluster.server} :</p>
+ * <p>{@link KubeconfigPolicy} refuses what makes something run or be read inside graal-api; it
+ * says nothing about the ADDRESS. Yet graal-api connects to the kubeconfig's apiserver at each run, at each
+ * cleanup, when following events: a {@code server} pointing at the low-code service, Keycloak,
+ * {@code 169.254.169.254} or the internal network would turn it into an SSRF probe (same reasoning as
+ * {@code DeviceApiserverPolicy}, ADR 0027). For EACH {@code clusters[].cluster.server}:</p>
  * <ul>
- *   <li>soit l'URL est, à l'identique, dans {@code graal.infrastructures.kubeconfig.allowed-servers}
- *       (liste d'URL séparées par des virgules, VIDE par défaut ; le chart peut y mettre l'apiserver du
- *       cluster de la plateforme, pour qu'un locataire vise un autre namespace du même cluster) ;</li>
- *   <li>soit elle est en {@code https://} et son hôte passe {@link DestinationPolicy#STRICT} (ADR 0070 :
- *       ni nom interne, ni adresse privée, de bouclage, lien local, CGNAT… après résolution).</li>
+ *   <li>either the URL is, identically, in {@code graal.infrastructures.kubeconfig.allowed-servers}
+ *       (comma-separated list of URLs, EMPTY by default; the chart may put the apiserver of the
+ *       platform cluster there, so that a tenant targets another namespace of the same cluster);</li>
+ *   <li>or it is {@code https://} and its host passes {@link DestinationPolicy#STRICT} (ADR 0070:
+ *       no internal name, no private, loopback, link-local, CGNAT… address after resolution).</li>
  * </ul>
- * <p><b>Limite connue — rebinding DNS</b> : comme pour les connexions de données, le nom est résolu ici
- * puis à nouveau par le client ; la défense qui fait foi reste la NetworkPolicy d'egress de graal-api.</p>
+ * <p><b>Known limit — DNS rebinding</b>: as for data connections, the name is resolved here
+ * then again by the client; the authoritative defense remains the graal-api egress NetworkPolicy.</p>
  */
 @Component
 public class KubeconfigServerPolicy {
 
     public static final String ALLOWED_SERVERS_PROPERTY = "graal.infrastructures.kubeconfig.allowed-servers";
 
-    /** La seule raison d'un hôte refusé, qu'il ne se résolve pas ou que son adresse soit interdite (pas d'oracle DNS). */
+    /** The single reason for a refused host, whether it does not resolve or its address is forbidden (no DNS oracle). */
     public static final String NOT_ALLOWED = "the host is not allowed or cannot be resolved (a public address, or an URL listed in "
             + ALLOWED_SERVERS_PROPERTY + " by the platform)";
 
@@ -69,7 +69,7 @@ public class KubeconfigServerPolicy {
         this.resolver = resolver;
     }
 
-    /** Sans liste blanche, résolution DNS réelle : l'état par défaut. */
+    /** No allow list, real DNS resolution: the default state. */
     public static KubeconfigServerPolicy closed() {
         return new KubeconfigServerPolicy("", DestinationPolicy.DNS);
     }
@@ -78,11 +78,11 @@ public class KubeconfigServerPolicy {
         return StringUtils.removeEnd(StringUtils.trimToEmpty(url), "/");
     }
 
-    /** Un refus : l'adresse fautive et sa raison (texte fixe, sans adresse résolue). */
+    /** A refusal: the offending address and its reason (fixed text, no resolved address). */
     public record Refusal(String server, String reason) {
     }
 
-    /** Le premier {@code server} refusé du kubeconfig (contenu YAML déjà admis par {@link KubeconfigPolicy}), ou vide. */
+    /** The first refused {@code server} of the kubeconfig (YAML admitted by {@link KubeconfigPolicy}), or empty. */
     public Optional<Refusal> violation(String content) {
         List<String> servers;
         try {
@@ -102,15 +102,15 @@ public class KubeconfigServerPolicy {
         return Optional.empty();
     }
 
-    /** L'adresse validée d'un apiserver, à laquelle le client se connecte (le nom TLS reste celui de l'URL). */
+    /** The validated address of an apiserver, to which the client connects (the TLS name stays that of the URL). */
     public record Pin(String host, InetAddress address) {
-        /** La ligne du fichier {@code hosts} que le résolveur Vert.x du client lira. */
+        /** The line of the {@code hosts} file that the client's Vert.x resolver will read. */
         public String hostsLine() {
             return this.address.getHostAddress() + " " + this.host + "\n";
         }
     }
 
-    /** Refus d'un apiserver à la construction d'un client : la raison est un texte fixe. */
+    /** Refusal of an apiserver when building a client: the reason is a fixed text. */
     public static final class RefusedServerException extends IllegalArgumentException {
         public RefusedServerException(String reason) {
             super(reason);
@@ -118,12 +118,12 @@ public class KubeconfigServerPolicy {
     }
 
     /**
-     * Rejoue la règle pour l'apiserver d'un client et rend l'adresse à épingler (2026-10-24, rebinding DNS) :
-     * le nom est résolu UNE fois, chaque adresse est vérifiée ({@link DestinationPolicy#isForbidden}, sauf
-     * URL de la liste blanche), et le client se connectera à la première — jamais à une nouvelle réponse
-     * du DNS. Une IP littérale s'épingle à elle-même.
+     * Replays the rule for a client's apiserver and returns the address to pin (2026-10-24, DNS rebinding):
+     * the name is resolved ONCE, each address is checked ({@link DestinationPolicy#isForbidden}, except
+     * allow-listed URLs), and the client will connect to the first one — never to a new answer
+     * from the DNS. A literal IP is pinned to itself.
      *
-     * @throws RefusedServerException si l'apiserver n'est pas permis ou ne se résout pas
+     * @throws RefusedServerException if the apiserver is not permitted or does not resolve
      */
     public Pin pin(String server) {
         URI uri;
@@ -178,8 +178,8 @@ public class KubeconfigServerPolicy {
         try {
             DestinationPolicy.STRICT.check(uri.getHost(), resolver);
         } catch (DestinationPolicy.RefusedDestinationException e) {
-            // Contre-revue (G) : UNE raison pour « ne se résout pas » et « adresse interdite » — sinon la réponse dit
-            // au locataire si un nom existe dans le DNS de la plateforme.
+            // Counter-review (G): ONE reason for "does not resolve" and "forbidden address" — otherwise the answer tells
+            // the tenant whether a name exists in the platform's DNS.
             return Optional.of(NOT_ALLOWED);
         }
         return Optional.empty();

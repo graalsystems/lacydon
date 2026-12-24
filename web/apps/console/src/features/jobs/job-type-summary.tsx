@@ -17,14 +17,14 @@ import { holdsSecret, JOB_TYPE_REGISTRY, NO_CHOICE, SECRET_OPTION_KEY } from './
 import { EntityRef } from '@/features/references/entity-ref';
 import { isJobType, type JobType } from './types';
 
-/** Champs dont la valeur se lit en bloc (script, requête, notebook) plutôt que sur une ligne. */
+/** Fields whose value reads as a block (script, query, notebook) rather than on one line. */
 const BLOCK_KINDS: readonly FieldSpec['kind'][] = ['script', 'textarea', 'textfile'];
 
 /**
- * Onglet Résumé — la configuration PROPRE au type du job (`options`, discriminant `type`), lue avec les
- * champs mêmes de l'assistant : image, commande, cible dbt, script… ; puis les variables
- * d'environnement, les paramètres du job, et les clés du contrat qu'aucun champ ne porte
- * (`init_steps`, `connections`…), en JSON. Les secrets ne sont jamais affichés.
+ * Summary tab — the configuration SPECIFIC to the job type (`options`, discriminant `type`), read with the
+ * very fields of the wizard: image, command, dbt target, script…; then the environment
+ * variables, the job parameters, and the contract keys no field carries
+ * (`init_steps`, `connections`…), as JSON. Secrets are never displayed.
  */
 export function JobTypeSummary({
   tenantId,
@@ -55,8 +55,8 @@ export function JobTypeSummary({
       <dl className="grid gap-x-8 gap-y-3 text-control sm:grid-cols-2">
         {fields.map((field) => {
           const value = editor.values[field.name];
-          // Une connexion du projet (ou une liste) : par son NOM, avec un lien (règle 21) ; les « Connexions
-          // réseau » nomment aussi celles qu'une liaison ouvre (graal-api les ajoute à la sortie du run).
+          // A project connection (or a list): by its NAME, with a link (rule 21); the "Network
+          // connections" also name those a binding opens (graal-api adds them to the run's egress).
           if (editor.connectionFields.includes(field.name))
             return (
               <SummaryRow key={field.name} label={field.label} testId={`job-option-${field.name}`}>
@@ -110,7 +110,7 @@ export function JobTypeSummary({
               {text !== '' ? (
                 <span className="font-mono text-xs break-all">{text}</span>
               ) : field.name === 'dockerImage' ? (
-                // `docker_image` vide : l'image de runtime du type, fournie par la plateforme (jamais « — »).
+                // Empty `docker_image`: the type's runtime image, provided by the platform (never "—").
                 <span className="text-muted-foreground">{t('jobs.summary.platformImage', { type })}</span>
               ) : (
                 notSet
@@ -144,7 +144,7 @@ export function JobTypeSummary({
           </SummaryRow>
         )}
       </dl>
-      {/* ADR 0109 : les connexions liées, par leur nom, avec les variables que chaque run reçoit. */}
+      {/* ADR 0109: the bound connections, by their name, with the variables each run receives. */}
       <JobBindingsSummary tenantId={tenantId} projectId={projectId} options={options} />
       {editor.unedited.length > 0 && (
         <div className="space-y-2" data-testid="job-type-summary-other">
@@ -175,15 +175,15 @@ export function JobTypeSummary({
   );
 }
 
-/** Les identifiants de connexion d'un champ : une liste, ou un sélecteur (« aucune » exclue). */
+/** The connection ids of a field: a list, or a selector ("none" excluded). */
 const connectionIds = (value: unknown): string[] =>
   (Array.isArray(value) ? value : [value]).filter(
     (item): item is string => typeof item === 'string' && item.trim() !== '' && item !== NO_CHOICE,
   );
 
 /**
- * Des connexions du projet par leur nom et un lien (`EntityRef`, une seule requête : la liste du projet) ;
- * `bound` : les connexions LIÉES absentes de `ids`, marquées « par liaison ».
+ * Project connections by their name and a link (`EntityRef`, a single query: the project's list);
+ * `bound`: the BOUND connections absent from `ids`, marked "by binding".
  */
 function ConnectionList({
   tenantId,

@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Les métriques de run (lot L5, 2026-10-21) : durée, dernier succès, cardinalité bornée. */
+/** The run metrics (lot L5, 2026-10-21): duration, last success, bounded cardinality. */
 class RunSlaMetricsTest {
 
     private static final Instant T0 = Instant.parse("2026-10-21T10:00:00Z");
@@ -36,7 +36,7 @@ class RunSlaMetricsTest {
     }
 
     @Test
-    @DisplayName("un run terminé alimente le timer graal.run.duration, tags tenant/project/job")
+    @DisplayName("a finished run feeds the graal.run.duration timer, tags tenant/project/job")
     void timer() {
         RunSlaMetrics m = metrics(10);
         m.recordRun("t1", "p1", "j1", "complete", T0, T0.plusSeconds(30));
@@ -46,7 +46,7 @@ class RunSlaMetricsTest {
     }
 
     @Test
-    @DisplayName("un statut non terminal n'enregistre rien")
+    @DisplayName("a non-terminal status records nothing")
     void nonTerminal() {
         RunSlaMetrics m = metrics(10);
         m.recordRun("t1", "p1", "j1", "running", T0, T0.plusSeconds(30));
@@ -55,7 +55,7 @@ class RunSlaMetricsTest {
     }
 
     @Test
-    @DisplayName("cardinalité bornée : au-delà de max-series, tout va dans la série _other")
+    @DisplayName("bounded cardinality: beyond max-series, everything goes into the _other series")
     void bounded() {
         RunSlaMetrics m = metrics(2);
         for (int i = 0; i < 5; i++) {
@@ -67,7 +67,7 @@ class RunSlaMetricsTest {
     }
 
     @Test
-    @DisplayName("jauge du dernier succès en secondes Unix ; un job disparu sort à l'actualisation")
+    @DisplayName("gauge of the last success in Unix seconds; a vanished job drops out on refresh")
     void gauge() {
         RunSlaMetrics m = metrics(10);
         m.publish(List.of(new LastSuccess("t1", "p1", "j1", T0), new LastSuccess("t1", "p1", "j2", T0.plusSeconds(60))));

@@ -42,13 +42,13 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
- * AWS Secrets Manager (ADR 0095), par le SDK AWS v2 déjà embarqué (BOM AWS) et son client HTTP synchrone
- * {@code url-connection}, appelé hors des fils de Reactor. Authentification par clé d'accès, ou par la chaîne par
- * défaut — l'identité du pod, fermée par défaut ({@code graal.secrets.external.ambient-identity}). Seule la région se
- * choisit : l'adresse du service en découle, aucune URL n'est donnée par le locataire.
+ * AWS Secrets Manager (ADR 0095), through the AWS SDK v2 already bundled (AWS BOM) and its synchronous
+ * {@code url-connection} HTTP client, called off the Reactor threads. Authentication by access key, or by the
+ * default chain — the pod's identity, closed by default ({@code graal.secrets.external.ambient-identity}). Only
+ * the region is chosen: the service address derives from it, no URL is given by the tenant.
  *
- * <p>Une valeur : le secret {@code <name_prefix>/<locataire>/<id du secret>}. Supprimer programme la suppression
- * (fenêtre de récupération de 7 jours) ; réécrire un nom programmé le restaure d'abord. La sonde est gardée.</p>
+ * <p>One value: the secret {@code <name_prefix>/<tenant>/<secret id>}. Deleting schedules the deletion
+ * (7-day recovery window); rewriting a scheduled name restores it first. The probe is kept.</p>
  */
 @Component
 public class AwsSecretsManagerSecretStoreAdapter implements ExternalSecretStoreAdapter {
@@ -77,7 +77,7 @@ public class AwsSecretsManagerSecretStoreAdapter implements ExternalSecretStoreA
         this(AwsSecretsManagerSecretStoreAdapter::sdkClient);
     }
 
-    /** Tests : la fabrique du client (doublé). */
+    /** Tests: the client factory (test double). */
     AwsSecretsManagerSecretStoreAdapter(Function<SecretStoreConnection, SecretsManagerClient> factory) {
         this.factory = factory;
     }
@@ -128,7 +128,7 @@ public class AwsSecretsManagerSecretStoreAdapter implements ExternalSecretStoreA
         return prefix(c) + "/" + ExternalSecretStoreErrors.safe(c.tenantId()) + "/" + ExternalSecretStoreErrors.safe(secretId);
     }
 
-    // --- appels --------------------------------------------------------------------------------------
+    // --- calls --------------------------------------------------------------------------------------
 
     @Override
     public Mono<String> write(SecretStoreConnection c, String secretId, String value) {
@@ -141,7 +141,7 @@ public class AwsSecretsManagerSecretStoreAdapter implements ExternalSecretStoreA
                 client.createSecret(b -> b.name(name).secretString(value)
                         .description("graal: secret value of tenant " + c.tenantId()));
             } catch (InvalidRequestException scheduled) {
-                // programmé pour suppression (migration aller, retour, aller) : restaurer, puis écrire
+                // scheduled for deletion (migration there, back, there): restore, then write
                 client.restoreSecret(b -> b.secretId(name));
                 client.putSecretValue(b -> b.secretId(name).secretString(value));
             }
@@ -162,7 +162,7 @@ public class AwsSecretsManagerSecretStoreAdapter implements ExternalSecretStoreA
             try {
                 client(c).deleteSecret(b -> b.secretId(reference).recoveryWindowInDays(7L));
             } catch (ResourceNotFoundException | InvalidRequestException alreadyGone) {
-                // déjà absent, ou déjà programmé pour suppression
+                // already absent, or already scheduled for deletion
             }
             return Boolean.TRUE;
         }, reference).then();
@@ -189,7 +189,7 @@ public class AwsSecretsManagerSecretStoreAdapter implements ExternalSecretStoreA
                 .onErrorMap(e -> named(e, reference));
     }
 
-    /** Le nom de l'échec : jamais le message du SDK. */
+    /** The name of the failure: never the SDK's message. */
     static Throwable named(Throwable e, String reference) {
         if (e instanceof InternalException) {
             return e;

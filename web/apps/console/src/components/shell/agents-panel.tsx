@@ -19,8 +19,8 @@ function SectionTitle({ children, aside }: { children: React.ReactNode; aside?: 
 }
 
 /**
- * Panneau Agents (⌘J) : agents connectés via MCP, flux en direct de leurs actions, générateur de config.
- * Signature du positionnement « pilotable par agents IA » : violet réservé à ces éléments.
+ * Agents panel (⌘J): agents connected through MCP, live feed of their actions, config generator.
+ * Signature of the "drivable by AI agents" positioning: purple reserved for these elements.
  */
 export function AgentsPanel({
   agents,
@@ -34,7 +34,7 @@ export function AgentsPanel({
   events: AgentEvent[];
   now: Date;
   mcpUrl: string;
-  /** Tenant de l'URL : il compose l'adresse du connecteur claude.ai (`/t/<tenant>/mcp`). */
+  /** Tenant of the URL: it composes the claude.ai connector address (`/t/<tenant>/mcp`). */
   mcpTenantId?: string;
   onClose: () => void;
 }) {
@@ -56,11 +56,11 @@ export function AgentsPanel({
       </div>
 
       {/*
-        Radix pose `display: table` (en style en ligne) sur l'enfant du viewport : le contenu prend alors
-        la largeur de sa plus longue ligne insécable — la description d'une identité (`truncate`), le
-        bloc `claude mcp add` — et non les 400 px du panneau. Mesuré le 2026-10-19 : 770 px, heures du fil
-        et fin des textes coupées hors champ. `block` rend la largeur au panneau (ellipses et défilement
-        horizontal du bloc de code retrouvés) ; `!` l'emporte sur le style en ligne.
+        Radix sets `display: table` (as an inline style) on the viewport child: the content then takes
+        the width of its longest unbreakable line — the description of an identity (`truncate`), the
+        `claude mcp add` block — and not the 400 px of the panel. Measured on 2026-10-19: 770 px, feed times
+        and ends of texts cut off screen. `block` gives the width back to the panel (ellipses and horizontal
+        scrolling of the code block restored); `!` wins over the inline style.
       */}
       <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:block!">
         <SectionTitle>{t('agents.connectedSection')}</SectionTitle>

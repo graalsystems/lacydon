@@ -11,13 +11,13 @@ import { Button } from '@/components/ui/button';
 import { formatRelative } from '@/lib/format';
 
 /**
- * Écran de référence n°3 — **une liste paginée CÔTÉ SERVEUR**.
- * Brief : `docs/porting/vague-1/workflows-liste-et-nouveau.md`.
+ * Reference screen no. 3 — **a list paginated on the SERVER side**.
+ * Brief: `docs/porting/wave-1/workflow-list-and-creation.md`.
  *
- * Différence avec la liste des projets, et c'est tout l'intérêt de l'avoir en référence :
- * `GET /projects/{id}/workflows` accepte `page` et `size` (contrat vérifié), donc l'écran tient la
- * page courante et la passe à `ResourceListPage` en mode `server`. La recherche et le tri, eux,
- * restent en mémoire : le contrat n'a ni `q` ni `sort`.
+ * The difference with the project list, and that is the whole point of having it as a reference:
+ * `GET /projects/{id}/workflows` accepts `page` and `size` (contract verified), so the screen holds the
+ * current page and passes it to `ResourceListPage` in `server` mode. Search and sort, for their part,
+ * stay in memory: the contract has neither `q` nor `sort`.
  */
 const PAGE_SIZE = 10;
 
@@ -95,8 +95,8 @@ export function WorkflowsPage({ tenantId, projectId }: { tenantId: string; proje
       state={{ isPending: workflows.isPending, error: workflows.error, data: workflows.data }}
       columns={columns}
       rowKey={(workflow) => workflow.id ?? ''}
-      // Ajouté au portage de `vague-1/workflow-detail.md` : la liste n'avait pas encore de
-      // cible à pointer, l'écran de détail existe désormais.
+      // Added to the port of `vague-1/workflow-detail.md`: the list did not yet have a
+      // target to point to, the detail screen now exists.
       rowHref={(workflow) =>
         workflow.id ? `/${tenantId}/projects/${projectId}/workflows/${workflow.id}` : undefined
       }
@@ -106,7 +106,7 @@ export function WorkflowsPage({ tenantId, projectId }: { tenantId: string; proje
       }}
       defaultSort={{ columnId: 'name', direction: 'asc' }}
       pagination={{ mode: 'server', page, size: PAGE_SIZE, onPageChange: setPage }}
-      // ADR 0102 : « Nouveau workflow » ouvre l'éditeur de graphe ; l'assistant pas à pas reste proposé.
+      // ADR 0102: "New workflow" opens the graph editor; the step-by-step wizard is still offered.
       primaryAction={{
         label: t('workflows.new'),
         icon: PlusIcon,
@@ -124,7 +124,7 @@ export function WorkflowsPage({ tenantId, projectId }: { tenantId: string; proje
               </Link>
             </Button>
           </Can>
-          {/* ADR 0105, lot H5 : importer une application Oozie (écrire le projet, comme créer un workflow). */}
+          {/* ADR 0105, lot H5: import an Oozie application (writing to the project, like creating a workflow). */}
           <Can permission="/project/edit" resource={{ type: 'project', id: projectId }}>
             <Button variant="outline" asChild>
               <Link

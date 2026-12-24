@@ -45,18 +45,19 @@ import {
 } from './project-contents';
 
 /**
- * « Contenu du projet » de la vue d'ensemble (retour de Vincent du 2026-11-06) : une section par sorte de
- * charge configurée — jobs, workflows, déclencheurs, connexions de données, entrepôts et bases, flux,
- * espaces de travail, endpoints —, chacune avec son compteur, ses cinq premières lignes (nom + lien,
- * statut ou dernière exécution) et « Voir tout ».
+ * "Project contents" of the overview (feedback from Vincent of 2026-11-06): one section per configured
+ * kind of workload — jobs, workflows, triggers, data connections, warehouses and databases, streams,
+ * workspaces, endpoints —, each with its counter, its first five rows (name + link, status or last
+ * execution) and "See all".
  *
- * UNE requête de liste par sorte, sous la clé de cache de l'écran de la ressource (ouvrir « Voir tout »
- * ne relit rien) ; jamais une requête par ligne. Le dernier run d'un job vient de `GET /projects/{id}/runs`,
- * déjà lu par la page. Le dernier run d'un WORKFLOW n'a pas de liste au contrat (`GET /workflows/{id}/runs`
- * par workflow serait un N+1) : la section montre la planification et la dernière modification.
+ * ONE list request per kind, under the cache key of the resource screen (opening "See all" re-reads
+ * nothing); never one request per row. The last run of a job comes from `GET /projects/{id}/runs`,
+ * already read by the page. The last run of a WORKFLOW has no list in the contract
+ * (`GET /workflows/{id}/runs` per workflow would be an N+1): the section shows the schedule and the
+ * last modification.
  *
- * États : ceux des patterns (`ResourceState`), compacts ; un 501 `feature_disabled` d'une sorte coupée
- * est « fonction indisponible » dans SA section, le reste de la page s'affiche.
+ * States: those of the patterns (`ResourceState`), compact; a 501 `feature_disabled` of a disabled kind
+ * is "feature unavailable" in ITS section, the rest of the page is shown.
  */
 export function ProjectContents({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   const { t } = useTranslation();
@@ -97,7 +98,7 @@ type SectionProps = {
   allHref: string;
   state: { isPending: boolean; error: unknown };
   rows: Row[];
-  /** Total connu ; `partial` : la liste lue n'était qu'une première page (« 20+ »). */
+  /** Known total; `partial`: the list read was only a first page ("20+"). */
   total: number;
   partial?: boolean;
   summary?: ReactNode;
@@ -271,7 +272,7 @@ function JobsSection({ tenantId, projectId }: { tenantId: string; projectId: str
 function WorkflowsSection({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   const { t, i18n } = useTranslation();
   const now = new Date();
-  // Même clé que la liste des workflows et que les références (`reference-kinds.ts`).
+  // Same key as the workflow list and as the references (`reference-kinds.ts`).
   const workflows = useQuery(workflowsQuery(tenantId, projectId, 0, 200));
   const items = workflows.data?.items ?? [];
   const rows: Row[] = [...items].sort(byRecent((workflow) => workflow.updated)).map((workflow) => {
@@ -321,7 +322,7 @@ function TriggersSection({ tenantId, projectId }: { tenantId: string; projectId:
     .map((trigger) => ({
       id: trigger.id ?? '',
       name: trigger.name ?? trigger.id ?? '—',
-      // Un déclencheur n'a pas de page à lui : sa ligne mène à la liste du projet.
+      // A trigger has no page of its own: its row leads to the project list.
       href: allHref,
       icon: <ZapIcon aria-hidden />,
       meta: t(`orchestration.triggers.types.${trigger.type ?? 'webhook'}`, {
@@ -389,7 +390,8 @@ function ConnectionsSection({ tenantId, projectId }: { tenantId: string; project
 function WarehousesSection({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   const { t } = useTranslation();
   const warehouses = useQuery(warehousesQuery(tenantId, 0));
-  // Les connexions du projet désignent leurs entrepôts gérés : même requête (et même cache) que la section Connexions.
+  // The project connections point to its managed warehouses: same request (and same cache) as the Connections
+  // section.
   const connections = useQuery(connectionsQuery(tenantId, projectId));
   const page = warehouses.data;
   const items = projectWarehouses(projectId, page?.items ?? [], connections.data ?? []);

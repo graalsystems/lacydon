@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react';
 import { completeSilentRenew } from '@/auth/auth-service';
 
 /**
- * Cible de l'iframe cachée du renouvellement silencieux (`silent_redirect_uri`).
- * oidc-client-ts poste le résultat à la fenêtre parente : il n'y a rien à afficher, et surtout
- * rien à monter (ni thème, ni i18n, ni requête) — cette page vit dans une iframe de 0 pixel.
+ * Target of the hidden silent renewal iframe (`silent_redirect_uri`).
+ * oidc-client-ts posts the result to the parent window: there is nothing to display, and above all
+ * nothing to mount (no theme, no i18n, no query) — this page lives in a 0-pixel iframe.
  */
 export const Route = createFileRoute('/silent-callback')({ component: SilentCallbackRoute });
 
@@ -24,6 +24,6 @@ function SilentCallbackRoute() {
     };
   }, []);
 
-  // Aucun texte : rien ici n'est destiné à être lu par un humain (donc rien à traduire).
+  // No text: nothing here is meant to be read by a human (so nothing to translate).
   return <div hidden data-silent-renew={done} />;
 }

@@ -34,6 +34,6 @@ public interface CostManagerInputPort {
 
     Mono<CostStats> getCostsForProject(Tenant tenant, String project, Instant from, Instant to);
 
-    /** F8.12 (2026-10-10) : le cout de chaque projet du locataire sur la fenetre, sous {@code /tenant/admin}. */
+    /** F8.12 (2026-10-10): the cost of each of the tenant's projects over the window, under {@code /tenant/admin}. */
     reactor.core.publisher.Flux<graal.systems.billing.ProjectCost> getCostsByProject(Tenant tenant, Instant from, Instant to);
 }

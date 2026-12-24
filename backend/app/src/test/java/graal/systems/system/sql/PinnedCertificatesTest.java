@@ -28,7 +28,7 @@ class PinnedCertificatesTest {
     private static final String PEM = "-----BEGIN CERTIFICATE-----\nMIIBfaux\n-----END CERTIFICATE-----\n";
 
     @Test
-    @DisplayName("un sous-répertoire 0700 ; un fichier présent sous le bon nom mais au contenu altéré est remplacé, jamais réutilisé")
+    @DisplayName("a 0700 subdirectory; a file present under the right name but with altered content is replaced, never reused")
     void aTamperedFileIsReplaced(@TempDir Path tmp) throws Exception {
         Path pinned = PinnedCertificates.file(tmp, PEM);
         assertThat(pinned.getParent()).isEqualTo(tmp.resolve(PinnedCertificates.DIRECTORY));
@@ -36,7 +36,7 @@ class PinnedCertificatesTest {
         assertThat(Files.readString(pinned, StandardCharsets.US_ASCII)).isEqualTo(PEM);
 
         // Same name, other content (another certificate an attacker would like graal-api to trust): replaced.
-        Files.writeString(pinned, "-----BEGIN CERTIFICATE-----\nMIIBautre\n-----END CERTIFICATE-----\n", StandardCharsets.US_ASCII);
+        Files.writeString(pinned, "-----BEGIN CERTIFICATE-----\nMIIBother\n-----END CERTIFICATE-----\n", StandardCharsets.US_ASCII);
         assertThat(PinnedCertificates.file(tmp, PEM)).isEqualTo(pinned);
         assertThat(Files.readString(pinned, StandardCharsets.US_ASCII)).isEqualTo(PEM);
 
@@ -47,9 +47,9 @@ class PinnedCertificatesTest {
     }
 
     @Test
-    @DisplayName("le répertoire des certificats remplacé par un lien symbolique : refusé")
+    @DisplayName("the certificate directory replaced by a symbolic link: refused")
     void aSymbolicLinkIsRefused(@TempDir Path tmp) throws Exception {
-        Path elsewhere = Files.createDirectory(tmp.resolve("ailleurs"));
+        Path elsewhere = Files.createDirectory(tmp.resolve("elsewhere"));
         Files.createSymbolicLink(tmp.resolve(PinnedCertificates.DIRECTORY), elsewhere);
         assertThatThrownBy(() -> PinnedCertificates.file(tmp, PEM)).isInstanceOf(UncheckedIOException.class)
                 .hasMessageContaining("not a plain directory");

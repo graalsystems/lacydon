@@ -19,18 +19,18 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * Le statut d'un run de device agent, posé par {@code EventManager} sous l'authentification SYSTÈME
- * (seul l'appel interne de la plateforme écrit un événement de run), avec les métadonnées qu'il attend
- * ({@code job_id}, {@code project_id}, {@code status}) : mêmes effets que {@code RunEventWatcher.emit}
- * (résultats, artefacts, notifications, déclencheurs), et la garde des transitions d'{@code EventManager}.
+ * The status of an agent device run, set by {@code EventManager} under SYSTEM authentication
+ * (only the platform's internal call writes a run event), with the metadata it expects
+ * ({@code job_id}, {@code project_id}, {@code status}): same effects as {@code RunEventWatcher.emit}
+ * (results, artifacts, notifications, triggers), and {@code EventManager}'s transition guard.
  */
 @Slf4j
 public class EdgeRunEvents {
 
-    /** Raisons d'échec posées par la plateforme (protocole §4.2). */
+    /** Failure reasons set by the platform (protocol §4.2). */
     public static final String RUN_REJECTED = "RUN_REJECTED";
     public static final String RUN_EXPIRED = "RUN_EXPIRED";
-    /** Le device a été supprimé (révoqué) avant la fin du run (dette 61). */
+    /** The device was deleted (revoked) before the end of the run (debt 61). */
     public static final String DEVICE_REVOKED = "DEVICE_REVOKED";
 
     private final EventManagerInputPort events;
@@ -44,14 +44,14 @@ public class EdgeRunEvents {
     }
 
     /**
-     * @param type   le type d'événement graal ({@code started}, {@code complete}, {@code failed}, {@code killed})
-     * @param status le statut du run ({@code running}, {@code complete}, {@code failed}, {@code killed})
+     * @param type   the graal event type ({@code started}, {@code complete}, {@code failed}, {@code killed})
+     * @param status the run status ({@code running}, {@code complete}, {@code failed}, {@code killed})
      */
     public Mono<Event> emit(String tenantId, String deviceId, EdgeStore.RunRef run, String type, String status, String message,
                             Instant at, Map<String, Object> extra) {
         return this.tenants.findTenantById(tenantId)
                 .switchIfEmpty(Mono.defer(() -> {
-                    log.warn("Edge : locataire {} inconnu, événement {} du run {} ignoré", tenantId, type, run.runId());
+                    log.warn("Edge: unknown tenant {}, event {} of run {} ignored", tenantId, type, run.runId());
                     return Mono.empty();
                 }))
                 .flatMap(tenant -> {
@@ -77,10 +77,10 @@ public class EdgeRunEvents {
                     event.setMetadata(metadata);
                     return SystemAuthentications.runAsSystem(this.events.createEventForObjectTypeAndId(tenant, event), tenantId, this.issuerOrigin);
                 })
-                .doOnNext(e -> log.info("Run {}/{} (device {}) : {} → statut {}", run.jobId(), run.runId(), deviceId, type, status));
+                .doOnNext(e -> log.info("Run {}/{} (device {}): {} → status {}", run.jobId(), run.runId(), deviceId, type, status));
     }
 
-    /** Le run échoue, raison nommée ({@link #RUN_REJECTED}, {@link #RUN_EXPIRED}, {@link #DEVICE_REVOKED}). */
+    /** The run fails, explicit reason ({@link #RUN_REJECTED}, {@link #RUN_EXPIRED}, {@link #DEVICE_REVOKED}). */
     public Mono<Event> fail(String tenantId, String deviceId, EdgeStore.RunRef run, String reason, String detail, Instant at) {
         String message = RUN_EXPIRED.equals(reason)
                 ? "The device did not start the run before its deadline (not_after)"

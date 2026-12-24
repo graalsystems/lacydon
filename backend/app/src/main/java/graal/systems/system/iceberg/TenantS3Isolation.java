@@ -32,30 +32,30 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * L'isolation S3 par locataire de la façade Iceberg (ADR 0029 §5, ADR 0021 D-O9), mesurée sur un vrai
- * RGW Ceph 19.2 le 2026-10-02 : RGW ACCEPTE les en-têtes {@code x-amz-*} non signés qu'un run ajoute à
- * une requête signée par la façade. Signée avec la clé de l'entrepôt entier, une requête
- * {@code PUT …/t_a/x} + {@code x-amz-copy-source: …/t_b/secret} copiait les données d'un autre
- * locataire ; {@code x-amz-acl: public-read} rendait un objet public.
+ * The per-tenant S3 isolation of the Iceberg facade (ADR 0029 §5, ADR 0021 D-O9), measured on a real
+ * Ceph RGW 19.2 on 2026-10-02: RGW ACCEPTS the unsigned {@code x-amz-*} headers that a run adds to
+ * a request signed by the facade. Signed with the key of the whole warehouse, a request
+ * {@code PUT …/t_a/x} + {@code x-amz-copy-source: …/t_b/secret} copied another tenant's data;
+ * {@code x-amz-acl: public-read} made an object public.
  *
- * <p>Deux protections, parce qu'aucune ne suffit seule (mesuré) :</p>
+ * <p>Two protections, because neither is enough alone (measured):</p>
  * <ol>
- *   <li><strong>Identifiants STS par locataire</strong> : chaque signature est faite avec des
- *       identifiants temporaires d'{@code AssumeRole} dont la <em>politique de session</em> borne
- *       tout au préfixe {@code t_<locataire>/}. Une copie depuis un autre préfixe (PUT ou
- *       UploadPartCopy) exige de LIRE la source : refusée (403). Lecture, écriture, suppression et
- *       liste hors préfixe aussi.</li>
- *   <li><strong>Politique du bucket</strong> : RGW ne refuse pas, sous STS, un {@code x-amz-acl} ou un
- *       {@code x-amz-grant-*} non signé sur le préfixe du locataire. Des {@code Deny} sur ces clés de
- *       condition les ferment. Formes vérifiées sur RGW : {@code StringLike "*"} et la liste des ACL
- *       prédéfinies non privées — {@code Null: false} et {@code StringNotEquals "private"} refusent
- *       AUSSI les PUT normales.</li>
+ *   <li><strong>Per-tenant STS credentials</strong>: each signature is made with temporary
+ *       {@code AssumeRole} credentials whose <em>session policy</em> bounds
+ *       everything to the {@code t_<tenant>/} prefix. A copy from another prefix (PUT or
+ *       UploadPartCopy) requires READING the source: refused (403). Reading, writing, deleting and
+ *       listing outside the prefix too.</li>
+ *   <li><strong>Bucket policy</strong>: RGW does not refuse, under STS, an unsigned {@code x-amz-acl} or
+ *       {@code x-amz-grant-*} on the tenant's prefix. {@code Deny} statements on these condition
+ *       keys close them. Forms verified on RGW: {@code StringLike "*"} and the list of non-private canned
+ *       ACLs — {@code Null: false} and {@code StringNotEquals "private"} ALSO refuse
+ *       normal PUTs.</li>
  * </ol>
  */
 @Slf4j
 public class TenantS3Isolation {
 
-    /** Identifiants temporaires d'un locataire. */
+    /** Temporary credentials of a tenant. */
     public record TenantCredentials(String accessKey, String secretKey, String sessionToken, Instant expiration) {
     }
 
@@ -83,9 +83,9 @@ public class TenantS3Isolation {
     }
 
     /**
-     * Les identifiants du locataire dont le préfixe de clés est {@code keyPrefix}
-     * ({@code [<préfixe de l'entrepôt>/]t_<locataire>/}), en cache jusqu'à 5 minutes avant expiration.
-     * BLOQUANT : appelé sur un fil élastique (la signature l'est déjà).
+     * The credentials of the tenant whose key prefix is {@code keyPrefix}
+     * ({@code [<warehouse prefix>/]t_<tenant>/}), cached until 5 minutes before expiry.
+     * BLOCKING: called on an elastic thread (signing already is).
      */
     public TenantCredentials credentials(String keyPrefix) {
         ensureBucketPolicy();
@@ -104,7 +104,7 @@ public class TenantS3Isolation {
         return c;
     }
 
-    /** La politique du bucket posée (et revérifiée toutes les heures) avant toute signature. */
+    /** The bucket policy set (and checked again every hour) before any signing. */
     void ensureBucketPolicy() {
         Instant at = this.policyEnsuredAt;
         if (at != null && Instant.now().isBefore(at.plus(POLICY_RECHECK))) {
@@ -116,22 +116,22 @@ public class TenantS3Isolation {
             }
             s3().putBucketPolicy(b -> b.bucket(this.bucket).policy(bucketPolicy(this.bucket)));
             this.policyEnsuredAt = Instant.now();
-            log.info("Façade Iceberg : politique du bucket {} posée (copie, ACL et grants refusés)", this.bucket);
+            log.info("Iceberg facade: bucket policy {} set (copy, ACL and grants refused)", this.bucket);
         }
     }
 
-    /** {@code [\w+=,.@-]}, 2 à 64 caractères (contrainte d'AssumeRole). */
+    /** {@code [\w+=,.@-]}, 2 to 64 characters (AssumeRole constraint). */
     static String sessionName(String keyPrefix) {
         String s = ("graal-" + keyPrefix).replaceAll("[^\\w+=,.@-]", "-");
         return s.length() > 64 ? s.substring(0, 64) : s;
     }
 
     /**
-     * La politique de SESSION : tout sous le préfixe, la liste bornée au préfixe, et
-     * {@code s3:PutObject} sur l'ARN du bucket — RGW 19.2 évalue {@code CreateMultipartUpload} sur le
-     * bucket (mesuré : sans cette ligne, l'écriture multipart est refusée ; avec, une initialisation
-     * vers un autre préfixe passe mais ses parties et sa complétion sont refusées, et la garde de la
-     * façade ne signe de toute façon que sous le préfixe).
+     * The SESSION policy: everything under the prefix, the list bounded to the prefix, and
+     * {@code s3:PutObject} on the bucket ARN — RGW 19.2 evaluates {@code CreateMultipartUpload} on the
+     * bucket (measured: without this line, multipart writes are refused; with it, an initiation
+     * towards another prefix goes through but its parts and completion are refused, and the facade
+     * guard only signs under the prefix anyway).
      */
     static String sessionPolicy(String bucket, String keyPrefix) {
         List<Object> st = new ArrayList<>();
@@ -146,10 +146,10 @@ public class TenantS3Isolation {
     }
 
     /**
-     * La politique du BUCKET : refus des copies, des ACL non privées, des grants et des ACL d'objet, et de
-     * de toute écriture, lecture ou suppression d'une clé à segment {@code ..} ou {@code .} (ADR 0087, mesure 7 :
-     * Polaris accepte une table à {@code t_a/../t_b/x} ; le RGW traite la clé littéralement, sans effet sur B —
-     * on rend ces clés inutilisables, défense en double, y compris pour la purge au DROP qui suit les manifestes).
+     * The BUCKET policy: refusal of copies, non-private ACLs, object grants and ACLs, and
+     * of any write, read or delete of a key with a {@code ..} or {@code .} segment (ADR 0087, measurement 7:
+     * Polaris accepts a table at {@code t_a/../t_b/x}; RGW treats the key literally, without effect on B —
+     * we make these keys unusable, double defense, including for the purge on DROP that follows the manifests).
      */
     static String bucketPolicy(String bucket) {
         String objects = "arn:aws:s3:::" + bucket + "/*";
@@ -158,7 +158,7 @@ public class TenantS3Isolation {
         st.add(deny("GraalDenyCannedAcl", "s3:PutObject", objects, Map.of("StringLike", Map.of("s3:x-amz-acl",
                 List.of("public-*", "authenticated-read", "aws-exec-read", "bucket-owner-*", "log-delivery-write")))));
         for (String grant : List.of("read", "write", "read-acp", "write-acp", "full-control")) {
-            // Une déclaration PAR clé : plusieurs clés dans une même condition se combinent en ET.
+            // One statement PER key: several keys in the same condition combine with AND.
             st.add(deny("GraalDenyGrant" + grant.replace("-", ""), "s3:PutObject", objects,
                     Map.of("StringLike", Map.of("s3:x-amz-grant-" + grant, "*"))));
         }

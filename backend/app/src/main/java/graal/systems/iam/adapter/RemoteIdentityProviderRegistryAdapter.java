@@ -24,21 +24,21 @@ public interface RemoteIdentityProviderRegistryAdapter {
 
     Mono<Void> deleteIdentityProvider(Tenant tenant, IdentityProvider identityProvider);
 
-    /** Reporte sur le serveur d'identité ce qu'il porte : nom affiché, identifiant et secret client. */
+    /** Carries over to the identity server what it holds: display name, client id and client secret. */
     Mono<Void> updateIdentityProvider(Tenant tenant, IdentityProvider identityProvider);
 
     /**
-     * ADR 0128 : le fournisseur vers lequel la connexion au realm du locataire RENVOIE D'OFFICE (son identifiant,
-     * alias chez le serveur d'identité), ou {@code null} pour rendre le formulaire du realm. Idempotent.
+     * ADR 0128: the provider to which login to the tenant's realm AUTOMATICALLY REDIRECTS (its id,
+     * alias at the identity server), or {@code null} to show the realm's form. Idempotent.
      */
     Mono<Void> redirectByDefault(Tenant tenant, String identityProviderId);
 
     /**
-     * ADR 0129 — RÉSERVÉ À LA DÉCLARATION DE L'EXPLOITANT ({@code api.declaredIdentityProviders}), jamais appelé par
-     * {@code IdentityProviderManager} ni atteignable par l'API publique : les fournisseurs {@code linked} relient
-     * AUTOMATIQUEMENT, par adresse électronique, le compte existant du realm au premier passage (adresse tenue pour
-     * vérifiée) ; si {@code revokeOthers}, tout autre fournisseur du realm qui le faisait cesse de le faire. Ne supprime
-     * rien. Rend les changements faits (vide : rien écrit).
+     * ADR 0129 — RESERVED TO THE OPERATOR'S DECLARATION ({@code api.declaredIdentityProviders}), never called by
+     * {@code IdentityProviderManager} nor reachable through the public API: {@code linked} providers AUTOMATICALLY
+     * link, by email address, the existing realm account on first sign-in (address considered
+     * verified); if {@code revokeOthers}, any other provider of the realm that did so stops doing it. Deletes
+     * nothing. Returns the changes made (empty: nothing written).
      */
     Mono<List<String>> convergeEmailLinking(Tenant tenant, Set<String> linked, boolean revokeOthers);
 

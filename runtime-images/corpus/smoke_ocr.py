@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""OCR réel : une page écrite par Pillow, lue par le tesseract de l'image avec l'appel du pipeline (fra+eng)."""
+"""Real OCR: a page written by Pillow, read by the image's tesseract with the pipeline's call (fra+eng)."""
 
 import subprocess
 import tempfile
 
 from PIL import Image, ImageDraw, ImageFont
 
-# Sans accent : la police embarquée de Pillow (Aileron) ne les dessine pas, et l'image n'en porte pas d'autre.
-TEXT = "Demande de mutation interne"
+# Without accents: Pillow's embedded font (Aileron) does not draw them, and the image carries no other.
+TEXT = "Internal transfer request"
 
 with tempfile.TemporaryDirectory() as tmp:
     for suffix in ("png", "tiff"):
@@ -24,5 +24,5 @@ with tempfile.TemporaryDirectory() as tmp:
             check=True,
         )
         read = " ".join(done.stdout.decode("utf-8").split())
-        assert read == TEXT, f"{suffix} : lu {read!r}, attendu {TEXT!r}"
+        assert read == TEXT, f"{suffix}: read {read!r}, expected {TEXT!r}"
 print("ocr ok")

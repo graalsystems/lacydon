@@ -4,12 +4,12 @@ import { queryOptions } from '@tanstack/react-query';
 import type { LlmTokenUsage } from '../llm/llm-api';
 
 /**
- * Assistant documentaire (RAG, ADR 0080 §4) — tag `rag` de `merged.yaml`. Appels typés locaux, corps
- * en `application/json` (sauf le dépôt d'un fichier, en multipart, pièce `file`).
+ * Document assistant (RAG, ADR 0080 §4) — tag `rag` of `merged.yaml`. Local typed calls, bodies
+ * as `application/json` (except file upload, multipart, `file` part).
  *
- * Droits : `/rag/read` sur le projet pour lire, chercher et converser ; `/rag/write` pour ajouter ou
- * retirer un document ; `/rag/admin` pour créer ou supprimer un index. L'ajout et la conversation
- * passent par la passerelle : budget et masquage du projet s'appliquent (429 `llm_quota_exceeded`).
+ * Permissions: `/rag/read` on the project to read, search and chat; `/rag/write` to add or
+ * remove a document; `/rag/admin` to create or delete an index. Adding and chatting
+ * go through the gateway: the project's budget and masking apply (429 `llm_quota_exceeded`).
  */
 export type RagIndex = {
   id: string;
@@ -20,7 +20,7 @@ export type RagIndex = {
   dimension?: number | null;
   chunk_size?: number;
   chunk_overlap?: number;
-  /** `pgvector` ou `portable` (similarité cosinus calculée par graal-api). */
+  /** `pgvector` or `portable` (cosine similarity computed by graal-api). */
   backend?: string | null;
   document_count?: number;
   chunk_count?: number;
@@ -48,7 +48,7 @@ export type RagDocument = {
 };
 export type RagTextInput = { title: string; content: string; source?: string };
 export type RagTableInput = { query: string; datawarehouse_id?: string; title?: string; max_rows?: number };
-/** Schéma `RagHit` ; `n` = son numéro dans une réponse (`[n]` du texte). */
+/** `RagHit` schema; `n` = its number in an answer (`[n]` in the text). */
 export type RagHit = {
   n?: number;
   chunk_id?: string;
@@ -67,7 +67,7 @@ export type RagAnswer = {
   usage?: LlmTokenUsage;
 };
 
-/** Formats acceptés par `POST …/files` (contrat) et taille maximale (20 Mio). */
+/** Formats accepted by `POST …/files` (contract) and maximum size (20 MiB). */
 export const RAG_FILE_ACCEPT = '.pdf,.txt,.md,.markdown,.csv,.json,.html,.htm';
 export const RAG_FILE_MAX_BYTES = 20 * 1024 * 1024;
 
@@ -86,13 +86,13 @@ export const listRagDocuments = (indexId: string, signal?: AbortSignal) =>
   apiFetch<RagDocument[]>({ url: `${index(indexId)}/documents`, method: 'GET', signal });
 export const addRagText = (indexId: string, input: RagTextInput) =>
   apiFetch<RagDocument>({ url: `${index(indexId)}/documents`, method: 'POST', data: input });
-/** Multipart, une pièce `file` ; le navigateur pose la frontière (pas de `Content-Type` à la main). */
+/** Multipart, one `file` part; the browser sets the boundary (no hand-written `Content-Type`). */
 export const uploadRagFile = (indexId: string, file: File) => {
   const form = new FormData();
   form.append('file', file, file.name);
   return apiFetch<RagDocument>({ url: `${index(indexId)}/files`, method: 'POST', body: form });
 };
-/** La requête s'exécute SOUS LES DROITS de l'appelant, en lecture seule, une ligne par paragraphe. */
+/** The query runs UNDER THE PERMISSIONS of the caller, read-only, one row per paragraph. */
 export const indexRagTable = (indexId: string, input: RagTableInput) =>
   apiFetch<RagDocument>({ url: `${index(indexId)}/tables`, method: 'POST', data: input });
 export const deleteRagDocument = (indexId: string, documentId: string) =>

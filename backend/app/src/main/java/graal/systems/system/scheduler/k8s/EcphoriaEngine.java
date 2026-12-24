@@ -43,32 +43,34 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Ecphoria, mémoire documentaire à recherche hybride (ADR 0120, famille {@code search}). UN binaire, uid 1000, données
- * sous {@code /data} (le volume), REST + MCP sur 8432, RPC Raft entre pairs sur 9433 (rendu seulement quand le magasin
- * a plus d'une réplique : un groupe Raft dont la composition est posée au premier démarrage).
+ * Ecphoria, document memory with hybrid search (ADR 0120, {@code search} family). ONE binary, uid 1000, data
+ * under {@code /data} (the volume), REST + MCP on 8432, Raft RPC between peers on 9433 (rendered only when
+ * the data store has more than one replica: a Raft group whose membership is set at first startup).
  *
- * <p><b>HTTP clair par défaut, TLS sur réglage explicite de l'exploitant.</b> Le serveur Ecphoria n'écoutait qu'en HTTP clair
- * sur 8432 au relevé du 2026-12-12 (seuls le transport Raft et le PG-wire avaient une option TLS), et aucune image de
- * terminaison (sidecar) n'est admise par défaut. Par défaut l'adresse {@code rest} est donc {@code http://}, et ce qui la
- * protège est la NetworkPolicy du magasin (graal-api, runs du locataire, pods portant le label du magasin, clients externes
- * déclarés) plus les clés d'API ; le jeton porteur circule alors en clair DANS le cluster.</p>
+ * <p><b>Plain HTTP by default, TLS on the operator's explicit setting.</b> The Ecphoria server listened in
+ * plain HTTP only on 8432 at the reading of 2026-12-12 (only the Raft transport and the PG-wire had a TLS
+ * option), and no termination image (sidecar) is allowed by default. So by default the {@code rest} address
+ * is {@code http://}, and what protects it is the data store's NetworkPolicy (graal-api, the tenant's runs,
+ * pods carrying the data store's label, declared external clients) plus the API keys; the bearer token then
+ * travels in clear INSIDE the cluster.</p>
  *
- * <p>Réglage {@code graal.datastore.ecphoria.tls} (faux par défaut ; {@code GRAAL_DATASTORE_ECPHORIA_TLS}) : vrai, le
- * StatefulSet monte le certificat auto-signé du magasin (celui que l'adaptateur pose pour tous les moteurs) et pose
- * {@code ECPHORIA_GATEWAY__TLS__CERT_PATH} et {@code ECPHORIA_GATEWAY__TLS__KEY_PATH} ; les sondes et l'adresse {@code rest}
- * passent en https, et une liaison de job reçoit {@code <P>_SSLROOTCERT}. Le réglage ne vaut que pour les magasins créés
- * APRÈS lui : le StatefulSet d'un magasin existant n'est pas rendu de nouveau, et son adresse enregistrée reste celle de
- * sa création (l'inspection la suit). <b>Cette position n'est prouvée que par rendu de gabarit</b> : aucune image
- * d'Ecphoria servant ce TLS n'a tourné ici.</p>
+ * <p>Setting {@code graal.datastore.ecphoria.tls} (false by default; {@code GRAAL_DATASTORE_ECPHORIA_TLS}):
+ * true, the StatefulSet mounts the data store's self-signed certificate (the one the adapter sets for all
+ * engines) and sets {@code ECPHORIA_GATEWAY__TLS__CERT_PATH} and {@code ECPHORIA_GATEWAY__TLS__KEY_PATH}; the
+ * probes and the {@code rest} address move to https, and a job binding receives {@code <P>_SSLROOTCERT}. The
+ * setting only applies to data stores created AFTER it: the StatefulSet of an existing data store is not
+ * rendered again, and its recorded address remains that of its creation (the inspection follows it). <b>This
+ * position is proven by template rendering only</b>: no Ecphoria image serving this TLS has run here.</p>
  *
- * <p>Clés : graal-api tire trois clés ({@code admin}, {@code writer}, {@code reader}, du Secret
- * {@code admin-api-key}, {@code write-api-key}, {@code read-only-api-key}) ; Ecphoria ne reçoit que leurs EMPREINTES
- * ({@code ECPHORIA_GATEWAY__API_KEYS} : {@code sha256:<hex>@default:<rôle>}), plus celles des {@code client_keys}
- * déclarées par l'utilisateur, qu'on ne détient jamais en clair. Tout est rangé sous le locataire Ecphoria
- * {@value #TENANT}.</p>
+ * <p>Keys: graal-api draws three keys ({@code admin}, {@code writer}, {@code reader}, from the Secret
+ * {@code admin-api-key}, {@code write-api-key}, {@code read-only-api-key}); Ecphoria only receives their
+ * FINGERPRINTS ({@code ECPHORIA_GATEWAY__API_KEYS}: {@code sha256:<hex>@default:<role>}), plus those of the
+ * {@code client_keys} declared by the user, which are never held in clear. Everything is stored under the
+ * Ecphoria tenant {@value #TENANT}.</p>
  *
- * <p>Descente d'échelle, drainage et oubli : non pris en charge (défauts du SPI, 501) ; la montée d'un magasin déjà créé
- * aussi ({@link #scalesUp}) : la liste des voteurs du groupe Raft est posée au premier démarrage du pod 0.</p>
+ * <p>Scale-down, draining and forgetting: not supported (SPI defaults, 501); scaling up an already created
+ * data store neither ({@link #scalesUp}): the list of voters of the Raft group is set at the first startup of
+ * pod 0.</p>
  */
 @Slf4j
 @Component
@@ -78,18 +80,18 @@ public class EcphoriaEngine implements DataStoreEngine {
     public static final int RAFT_PORT = 9433;
 
     /**
-     * Le locataire Ecphoria auquel sont liées TOUTES les clés du magasin (générées et déclarées) : le champ
-     * {@code <P>_TENANT} d'une liaison de job.
+     * The Ecphoria tenant to which ALL the data store's keys (generated and declared) are bound: the field
+     * {@code <P>_TENANT} of a job binding.
      */
     public static final String TENANT = "default";
 
-    /** Les clés du Secret du namespace du client. */
+    /** The keys of the Secret of the customer's namespace. */
     public static final String ADMIN_KEY = "admin-api-key";
     public static final String WRITE_KEY = "write-api-key";
     public static final String READ_KEY = "read-only-api-key";
-    /** La valeur de {@code ECPHORIA_GATEWAY__API_KEYS} : des empreintes seulement. */
+    /** The value of {@code ECPHORIA_GATEWAY__API_KEYS}: fingerprints only. */
     public static final String GATEWAY_KEYS = "gateway-api-keys";
-    /** Le secret partagé des RPC Raft ({@code ECPHORIA_CLUSTER__SECRET}), dérivé de la clé d'administration. */
+    /** The shared secret of the Raft RPCs ({@code ECPHORIA_CLUSTER__SECRET}), derived from the administration key. */
     public static final String CLUSTER_SECRET = "cluster-secret";
 
     static final int KEY_LENGTH = 48;
@@ -100,10 +102,10 @@ public class EcphoriaEngine implements DataStoreEngine {
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
     /**
-     * Le démarrage d'un pod (POSIX sh, aucune valeur de l'utilisateur) : l'ordinal du pod ({@code <statefulset>-<n>}) donne
-     * l'identifiant Raft ({@code n + 1}) ; au-delà d'une réplique, la liste COMPLÈTE des voteurs (RPC et REST, pour que
-     * l'écriture d'un suiveur soit relayée au chef) est bâtie sur les noms du Service headless. Le plus petit identifiant
-     * fonde le groupe, les autres sont tirés dedans par le chef (comportement d'Ecphoria).
+     * The startup of a pod (POSIX sh, no user value): the pod's ordinal ({@code <statefulset>-<n>}) gives
+     * the Raft identifier ({@code n + 1}); beyond one replica, the FULL list of voters (RPC and REST, so that
+     * a follower's write is relayed to the leader) is built from the names of the headless Service. The smallest
+     * identifier founds the group, the others are pulled into it by the leader (Ecphoria's behavior).
      */
     static final String START_SCRIPT = String.join("\n",
             "set -eu",
@@ -124,18 +126,18 @@ public class EcphoriaEngine implements DataStoreEngine {
 
     private final String image;
 
-    /** Le REST sert-il TLS ({@code graal.datastore.ecphoria.tls}) ? Faux par défaut. */
+    /** Does the REST API serve TLS ({@code graal.datastore.ecphoria.tls})? False by default. */
     private final boolean tls;
 
     private java.util.List<String> imageRegistries = java.util.List.of();
 
-    /** Registres admis ({@value EngineImages#IMAGE_REGISTRIES}) ; vide : aucune contrainte (DP-1). */
+    /** Allowed registries ({@value EngineImages#IMAGE_REGISTRIES}); empty: no constraint (DP-1). */
     @Value("${" + EngineImages.IMAGE_REGISTRIES + ":}")
     public void setImageRegistries(String imageRegistries) {
         this.imageRegistries = EngineImages.registries(imageRegistries);
     }
 
-    /** Sans TLS (HTTP clair), le défaut. */
+    /** Without TLS (plain HTTP), the default. */
     public EcphoriaEngine(String image) {
         this(image, false);
     }
@@ -147,7 +149,7 @@ public class EcphoriaEngine implements DataStoreEngine {
         this.tls = tls;
     }
 
-    /** Le réglage d'exploitant : le REST des magasins créés maintenant sert-il TLS ? */
+    /** The operator setting: does the REST API of data stores created now serve TLS? */
     public boolean tls() {
         return this.tls;
     }
@@ -167,7 +169,7 @@ public class EcphoriaEngine implements DataStoreEngine {
         return this.image;
     }
 
-    /** L'étiquette de {@code …/ecphoria:0.3.0@sha256:…}. */
+    /** The tag of {@code …/ecphoria:0.3.0@sha256:…}. */
     @Override
     public String version() {
         return EngineImages.tag(this.image, null);
@@ -178,7 +180,7 @@ public class EcphoriaEngine implements DataStoreEngine {
         return List.of(new DataStorePort("rest", HTTP_PORT, false), new DataStorePort("raft", RAFT_PORT, true));
     }
 
-    /** Le port Raft n'existe que pour un magasin de plusieurs répliques (ni pod, ni règle réseau sinon). */
+    /** The Raft port only exists for a data store with several replicas (neither pod nor network rule otherwise). */
     @Override
     public List<DataStorePort> ports(DataStore dataStore) {
         return dataStore.wantedReplicas() > 1 ? ports() : List.of(new DataStorePort("rest", HTTP_PORT, false));
@@ -211,7 +213,7 @@ public class EcphoriaEngine implements DataStoreEngine {
         model.put("tls", this.tls);
         model.put("httpScheme", this.tls ? "https" : "http");
         model.put("clusterSize", cluster);
-        // Les membres se parlent aussi en REST (un suiveur relaie une écriture au chef) : la NetworkPolicy l'ouvre entre eux.
+        // Members also talk to each other over REST (a follower relays a write to the leader): the NetworkPolicy opens it between them.
         model.put("memberClientTraffic", cluster > 1);
         model.put("configEnv", configEnv(options));
         Integer egress = embeddingEgressPort(options);
@@ -229,7 +231,7 @@ public class EcphoriaEngine implements DataStoreEngine {
         return model;
     }
 
-    /** La configuration d'Ecphoria qui n'est PAS un secret : fournisseur de vecteurs, dimension, profil lexical. */
+    /** The Ecphoria configuration that is NOT a secret: vector provider, dimension, lexical profile. */
     static Map<String, String> configEnv(EcphoriaDataStoreOptions options) {
         Map<String, String> env = new LinkedHashMap<>();
         String provider = options.effectiveProvider();
@@ -258,9 +260,9 @@ public class EcphoriaEngine implements DataStoreEngine {
     }
 
     /**
-     * Le port TCP que la NetworkPolicy ouvre en SORTIE pour joindre le fournisseur de vecteurs ({@code url} des options) ;
-     * {@code null} sans fournisseur réseau. Sortie sur ce seul port, vers toute destination : la NetworkPolicy ne sait pas
-     * désigner un Service par son nom.
+     * The TCP port that the NetworkPolicy opens for EGRESS to reach the vector provider ({@code url} of the
+     * options); {@code null} without a network provider. Egress on this port only, to any destination: the
+     * NetworkPolicy cannot designate a Service by its name.
      */
     static Integer embeddingEgressPort(EcphoriaDataStoreOptions options) {
         EcphoriaDataStoreOptions.Embedding e = options.getEmbedding();
@@ -285,7 +287,7 @@ public class EcphoriaEngine implements DataStoreEngine {
         return new String(key);
     }
 
-    /** Les trois clés générées, sans clé cliente : {@link #secretData(DataStore, DataStoreCredentials)} les ajoute. */
+    /** The three generated keys, without any client key: {@link #secretData(DataStore, DataStoreCredentials)} adds them. */
     @Override
     public Map<String, String> secretData(DataStoreCredentials credentials) {
         return secretData(null, credentials);
@@ -302,7 +304,7 @@ public class EcphoriaEngine implements DataStoreEngine {
         entries.add(entry("sha256:" + sha256(credentials.read()), "reader"));
         if (dataStore != null && dataStore.getOptions() instanceof EcphoriaDataStoreOptions options) {
             for (EcphoriaDataStoreOptions.ClientKey k : options.clientKeysOrEmpty()) {
-                // Déclarée par son empreinte : on la range telle quelle, la plateforme n'a jamais le secret.
+                // Declared by its fingerprint: stored as is, the platform never has the secret.
                 entries.add(entry("sha256:" + k.getSha256(), k.getRole()));
             }
         }
@@ -327,7 +329,7 @@ public class EcphoriaEngine implements DataStoreEngine {
         }
     }
 
-    /** L'adresse REST : {@code http} par défaut, {@code https} quand le réglage d'exploitant l'a voulu (voir la note de classe). */
+    /** The REST address: {@code http} by default, {@code https} when the operator setting asked for it (see the class note). */
     @Override
     public List<DataStoreEndpoint> endpoints(DataStore dataStore, String host) {
         String scheme = this.tls ? "https" : "http";
@@ -335,8 +337,8 @@ public class EcphoriaEngine implements DataStoreEngine {
     }
 
     /**
-     * L'inspection suit l'adresse ENREGISTRÉE du magasin, pas le réglage du jour : un magasin créé en HTTP clair le reste
-     * si l'exploitant active le TLS ensuite. En https, le certificat du magasin est épinglé.
+     * The inspection follows the data store's RECORDED address, not today's setting: a data store created in
+     * plain HTTP stays so if the operator enables TLS afterwards. In https, the data store's certificate is pinned.
      */
     @Override
     public Mono<DataStoreInspection> inspect(DataStore dataStore, String host, String readSecret, String certificate) {
@@ -351,15 +353,15 @@ public class EcphoriaEngine implements DataStoreEngine {
     }
 
     /**
-     * {@code GET /health} (le nœud répond), puis {@code GET /api/v1/documents/stats} avec la clé de LECTURE : le nombre de
-     * documents et de sections. Cette route est livrée avec les documents d'Ecphoria : un 404 (image plus ancienne) n'est
-     * pas une erreur, l'inspection ne porte alors que l'état du nœud.
+     * {@code GET /health} (the node answers), then {@code GET /api/v1/documents/stats} with the READ key: the
+     * number of documents and sections. This route ships with Ecphoria's documents: a 404 (older image) is not
+     * an error, the inspection then only carries the node's state.
      */
     static DataStoreInspection inspection(String host, int port, String readKey) throws IOException {
         return inspection("http", host, port, readKey, null);
     }
 
-    /** {@code pem} : le certificat épinglé d'une adresse https ; {@code null} en HTTP clair. */
+    /** {@code pem}: the pinned certificate of an https address; {@code null} in plain HTTP. */
     static DataStoreInspection inspection(String scheme, String host, int port, String readKey, String pem) throws IOException {
         long start = System.nanoTime();
         String base = scheme + "://" + host + ":" + port;
@@ -385,7 +387,7 @@ public class EcphoriaEngine implements DataStoreEngine {
             }
             inspection.getObjects().add(documents);
         } else if (stats.status() != 404) {
-            log.warn("Ecphoria : /documents/stats a répondu {}", stats.status());
+            log.warn("Ecphoria: /documents/stats answered {}", stats.status());
         }
         inspection.setElapsedMs((System.nanoTime() - start) / 1_000_000);
         return inspection;

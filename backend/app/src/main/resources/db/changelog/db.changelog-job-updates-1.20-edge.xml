@@ -6,19 +6,19 @@
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.20-edge.xml">
 
     <!--
-    ADR 0085 (lot E1, 2026-10-19) : l'edge événementiel. Tout est ADDITIF : quatre colonnes nullables
-    (ou à défaut) sur s_system.device, cinq tables neuves. Rollback : supprimer les tables et les colonnes.
+    ADR 0085 (lot E1, 2026-10-19): the event edge. Everything is ADDITIVE: four columns, nullable
+    (or with a default), on s_system.device, five new tables. Rollback: drop the tables and columns.
 
-      device.online / last_seen / agent_version  la dernière presence signée du device (mode agent)
-      device.desired_generation                   la génération de l'état désiré (services continus)
-      device_message                              la boîte d'envoi des commandes signées (run, cancel,
-                                                  desired) : publiée une fois, même à deux répliques
-                                                  (FOR UPDATE SKIP LOCKED + bail), puis son état de
-                                                  livraison (ack du device)
-      device_event                                l'idempotence des événements reçus (clé (device, id))
-      device_run_log                              les journaux envoyés par le device, plafonnés par run
-      device_service                              les services continus voulus sur un device
-      enrollment_code                             le code d'enrôlement edge, en EMPREINTE seulement
+      device.online / last_seen / agent_version  the device's last signed presence (agent mode)
+      device.desired_generation                   the generation of the desired state (continuous services)
+      device_message                              the outbox of signed commands (run, cancel,
+                                                  desired): published once, even with two replicas
+                                                  (FOR UPDATE SKIP LOCKED + lease), then its delivery
+                                                  state (device ack)
+      device_event                                the idempotence of received events (key (device, id))
+      device_run_log                              the logs sent by the device, capped per run
+      device_service                              the continuous services wanted on a device
+      enrollment_code                             the edge enrollment code, as a FINGERPRINT only
     -->
     <changeSet author="graal" id="updates-1.20-edge-1-device-columns">
         <preConditions onFail="MARK_RAN">
@@ -70,8 +70,8 @@
             </column>
             <column name="run_id" type="VARCHAR(255)"/>
             <column name="job_id" type="VARCHAR(255)"/>
-            <!-- Les octets JSON du message (non signés : la signature est posée à la publication, par la
-                 clé de plateforme du moment). NULL pour desired : l'état complet est relu à la publication. -->
+            <!-- The JSON bytes of the message (unsigned: the signature is added at publication, by the
+                 platform key of the moment). NULL for desired: the full state is read back at publication. -->
             <column name="payload" type="TEXT"/>
             <column name="not_after" type="TIMESTAMPTZ"/>
             <!-- queued | sent | accepted | rejected | duplicate | expired -->
@@ -226,7 +226,7 @@
             </not>
         </preConditions>
         <createTable tableName="enrollment_code">
-            <!-- HMAC-SHA256 du code normalisé, en hex : le code lui-même n'est jamais stocké. -->
+            <!-- HMAC-SHA256 of the normalized code, in hex: the code itself is never stored. -->
             <column name="digest" type="VARCHAR(64)">
                 <constraints nullable="false" primaryKey="true" primaryKeyName="pk_enrollment_code"/>
             </column>

@@ -21,24 +21,24 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code Mono.just(null)} — correctif obligatoire du plan ({@code docs/plan-relance.md} §2).
+ * {@code Mono.just(null)} — mandatory fix of the plan ({@code docs/relaunch-plan.md} §2).
  *
- * <p>Les 21 methodes de ce bouchon rendaient {@code Mono.just(null).then()}.
- * {@code Mono.just(null)} leve un {@code NullPointerException} <strong>a la construction</strong>,
- * pas a la souscription : l'exception part depuis la pile de l'appelant, avant tout operateur
- * reactif, donc aucun {@code onErrorResume} en aval ne la rattrape. Et ces methodes sont appelees
- * en effet de bord a chaque creation de run, de projet ou de bucket.</p>
+ * <p>The 21 methods of this stub returned {@code Mono.just(null).then()}.
+ * {@code Mono.just(null)} raises a {@code NullPointerException} <strong>at construction</strong>,
+ * not at subscription: the exception leaves from the caller's stack, before any reactive
+ * operator, so no downstream {@code onErrorResume} catches it. And these methods are called
+ * as side effects on every creation of a run, project or bucket.</p>
  *
- * <p>Le test appelle <strong>toutes</strong> les methodes qui rendent un {@code Mono}, par
- * reflexion, avec des arguments nuls : il n'y a rien a enumerer a la main, et une 22e methode
- * ajoutee demain est couverte d'office.</p>
+ * <p>The test calls <strong>all</strong> the methods that return a {@code Mono}, by
+ * reflection, with null arguments: there is nothing to enumerate by hand, and a 22nd method
+ * added tomorrow is covered automatically.</p>
  */
 class R2dbcActivityRepositoryAdapterImplTest {
 
     private final R2dbcActivityRepositoryAdapterImpl adapter = new R2dbcActivityRepositoryAdapterImpl(null);
 
     @Test
-    @DisplayName("aucune methode ne leve, toutes completent a vide")
+    @DisplayName("no method throws, all complete empty")
     void everyMethodCompletesEmpty() {
         List<Method> monoMethods = new ArrayList<>();
         for (Method method : R2dbcActivityRepositoryAdapterImpl.class.getDeclaredMethods()) {
@@ -50,7 +50,7 @@ class R2dbcActivityRepositoryAdapterImplTest {
         }
 
         assertThat(monoMethods)
-                .as("methodes du bouchon qui rendent un Mono")
+                .as("stub methods that return a Mono")
                 .hasSizeGreaterThanOrEqualTo(21);
 
         List<String> broken = new ArrayList<>();
@@ -64,7 +64,7 @@ class R2dbcActivityRepositoryAdapterImplTest {
             }
         }
 
-        assertThat(broken).as("methodes qui levent au lieu de ne rien faire").isEmpty();
+        assertThat(broken).as("methods that throw instead of doing nothing").isEmpty();
     }
 
     private static String rootCause(Throwable t) {

@@ -57,9 +57,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
- * Le Job d'un run naît suspendu et ne reprend qu'une fois ses Secrets posés (2026-10-26, {@link RunJobSuspension}) :
- * ordre des appels à l'apiserver, et ménage quand un Secret est refusé. Apiserver simulé (CRUD), qui enregistre
- * les requêtes dans l'ordre.
+ * A run's Job is born suspended and only resumes once its Secrets are set (2026-10-26, {@link RunJobSuspension}):
+ * order of the calls to the apiserver, and cleanup when a Secret is refused. Mock apiserver (CRUD), which records
+ * the requests in order.
  */
 @EnableKubernetesMockClient(crud = true)
 class RunJobSuspensionTest {
@@ -67,7 +67,7 @@ class RunJobSuspensionTest {
     static KubernetesClient client;
     static KubernetesMockServer server;
 
-    private static final String NAMESPACE = "equipe-data";
+    private static final String NAMESPACE = "team-data";
 
     @BeforeEach
     void clean() throws InterruptedException {
@@ -77,12 +77,12 @@ class RunJobSuspensionTest {
         client.network().v1().networkPolicies().inNamespace(NAMESPACE).delete();
         client.services().inNamespace(NAMESPACE).delete();
         while (server.takeRequest(10, TimeUnit.MILLISECONDS) != null) {
-            // les requêtes du ménage ne comptent pas
+            // the cleanup requests do not count
         }
     }
 
     @Test
-    @DisplayName("le Job rendu part suspendu ; un Job sans suspension n'est pas repris")
+    @DisplayName("the rendered Job starts suspended; a Job without suspension is not resumed")
     void suspendMarksTheRenderedJob() {
         io.fabric8.kubernetes.api.model.batch.v1.Job job = new io.fabric8.kubernetes.api.model.batch.v1.JobBuilder()
                 .withNewMetadata().withName("k-job").endMetadata().withNewSpec().endSpec().build();
@@ -91,11 +91,11 @@ class RunJobSuspensionTest {
         assertThat(job.getSpec().getSuspend()).isTrue();
         assertThat(RunJobSuspension.isSuspended(job)).isTrue();
         assertThat(RunJobSuspension.isSuspended(new io.fabric8.kubernetes.api.model.apps.DeploymentBuilder()
-                .withNewMetadata().withName("d").endMetadata().build())).as("un Deployment n'a pas d'état suspendu").isFalse();
+                .withNewMetadata().withName("d").endMetadata().build())).as("a Deployment has no suspended state").isFalse();
     }
 
     @Test
-    @DisplayName("drapeau vrai : Job créé suspendu, PUIS le Secret du run, PUIS la reprise (spec.suspend: false)")
+    @DisplayName("flag true: Job created suspended, THEN the run Secret, THEN the resume (spec.suspend: false)")
     void theJobResumesOnlyOnceItsSecretsExist() throws InterruptedException {
         Job job = bash();
         JobRun run = run();
@@ -115,24 +115,24 @@ class RunJobSuspensionTest {
             } else if ("POST".equals(request.getMethod()) && path.endsWith("/namespaces/" + NAMESPACE + "/secrets")) {
                 secretCreated = calls.size();
             } else if ("PATCH".equals(request.getMethod()) && path.contains("/namespaces/" + NAMESPACE + "/jobs/")) {
-                // Le corps est lu par l'apiserver simulé ; l'état final du Job (ci-dessous) dit ce qu'il portait.
+                // The body is read by the mock apiserver; the Job's final state (below) says what it carried.
                 jobResumed = calls.size();
                 assertThat(request.getHeader("Content-Type")).startsWith("application/merge-patch+json");
             }
         }
-        assertThat(jobCreated).as("appels : %s", calls).isPositive();
-        assertThat(secretCreated).as("appels : %s", calls).isGreaterThan(jobCreated);
-        assertThat(jobResumed).as("appels : %s", calls).isGreaterThan(secretCreated);
+        assertThat(jobCreated).as("calls: %s", calls).isPositive();
+        assertThat(secretCreated).as("calls: %s", calls).isGreaterThan(jobCreated);
+        assertThat(jobResumed).as("calls: %s", calls).isGreaterThan(secretCreated);
         assertThat(client.batch().v1().jobs().inNamespace(NAMESPACE).list().getItems()).singleElement()
                 .satisfies(j -> assertThat(j.getSpec().getSuspend()).isFalse());
     }
 
     @Test
-    @DisplayName("Secret du run refusé : le Job suspendu (sans pod) est supprimé et le lancement échoue")
+    @DisplayName("run Secret refused: the suspended Job (without pod) is deleted and the launch fails")
     void aRefusedSecretRemovesTheSuspendedJob() {
         Job job = bash();
         JobRun run = run();
-        // Le Secret existe déjà : sa création rend 409, comme un refus de l'apiserver.
+        // The Secret already exists: its creation returns 409, like an apiserver refusal.
         client.secrets().inNamespace(NAMESPACE).resource(new SecretBuilder().withNewMetadata()
                 .withName(Utils.sig40(job.getId(), run.getId()) + "-run-credentials").endMetadata().build()).create();
 
@@ -158,21 +158,21 @@ class RunJobSuspensionTest {
         } catch (InterruptedException e) {
             throw new IllegalStateException(e);
         }
-        assertThat(calls).as("le Job a bien été créé, puis supprimé").anyMatch(c -> c.startsWith("POST") && c.endsWith("/jobs"))
+        assertThat(calls).as("the Job was indeed created, then deleted").anyMatch(c -> c.startsWith("POST") && c.endsWith("/jobs"))
                 .anyMatch(c -> c.startsWith("DELETE") && c.contains("/jobs/"))
                 .noneMatch(c -> c.startsWith("PATCH") && c.contains("/jobs/"));
-        assertThat(client.batch().v1().jobs().inNamespace(NAMESPACE).list().getItems()).as("aucun Job ne reste").isEmpty();
+        assertThat(client.batch().v1().jobs().inNamespace(NAMESPACE).list().getItems()).as("no Job remains").isEmpty();
     }
 
     @Test
-    @DisplayName("drapeau faux (défaut) : Job créé sans suspension, aucune reprise — l'ordre d'avant")
+    @DisplayName("flag false (default): Job created without suspension, no resume — the previous order")
     void withoutTheFlagNothingChanges() throws InterruptedException {
         JobRun result = scheduler(false).run(tenant(), bash(), run(), List.of()).block(Duration.ofSeconds(30));
 
         assertThat(result).isNotNull();
         RecordedRequest request;
         while ((request = server.takeRequest(100, TimeUnit.MILLISECONDS)) != null) {
-            assertThat(request.getMethod() + " " + request.getPath()).doesNotStartWith("PATCH").as("aucune reprise");
+            assertThat(request.getMethod() + " " + request.getPath()).doesNotStartWith("PATCH").as("no resume");
         }
         assertThat(client.batch().v1().jobs().inNamespace(NAMESPACE).list().getItems()).singleElement()
                 .satisfies(j -> assertThat(j.getSpec().getSuspend()).isNotEqualTo(Boolean.TRUE));
@@ -198,7 +198,7 @@ class RunJobSuspensionTest {
         return run;
     }
 
-    /** L'ordonnanceur sur l'apiserver simulé, comme {@code RunOnTargetNamespaceTest}. */
+    /** The scheduler on the mock apiserver, like {@code RunOnTargetNamespaceTest}. */
     private static KubernetesJobSchedulerAdapter scheduler(boolean suspend) {
         Infrastructure infrastructure = TemplateModels.infrastructure(NAMESPACE);
         KubernetesClientFactory factory = new KubernetesClientFactory() {

@@ -82,7 +82,7 @@ public class WorkflowHttp {
     }
 
     /**
-     * The calls of workflow steps get their OWN bounded pool (revue sécurité du 2026-11-03) : slow destinations chosen by
+     * The calls of workflow steps get their OWN bounded pool (security review of 2026-11-03) : slow destinations chosen by
      * a tenant saturate it, never the {@code boundedElastic} that the rest of graal-api blocks on (S3, Kubernetes, vault).
      * A Reactor timeout interrupts the worker, which unblocks the response stream of the JDK client.
      */
@@ -99,19 +99,19 @@ public class WorkflowHttp {
         return call(new Request(connection, null, method, path, null, null, text, "application/json", timeout));
     }
 
-    /** Annule un appel arrivé à son échéance : un délai par lecture ne borne pas un corps servi au compte-gouttes. */
+    /** Cancels a call that reached its deadline: a per-read timeout does not bound a body served drip by drip. */
     private static final java.util.concurrent.ScheduledExecutorService DEADLINES = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("workflow-step-deadlines").factory());
     private static final java.util.Set<Integer> PUBLIC_PORTS = java.util.Set.of(-1, 80, 443);
 
-    /** Tests seulement : la boucle locale d'un faux serveur, jamais permise autrement. */
+    /** Tests only: the loopback of a fake server, never allowed otherwise. */
     private boolean loopbackForTests;
 
     void permitLoopbackForTests() {
         this.loopbackForTests = true;
     }
 
-    /** Une destination contrôlée : l'URI et les adresses RÉSOLUES une fois, celles où la connexion ira. */
+    /** A checked destination: the URI and the addresses RESOLVED once, those the connection will go to. */
     record Target(URI uri, java.net.InetAddress[] addresses) {
     }
 
@@ -121,7 +121,7 @@ public class WorkflowHttp {
         Duration timeout = request.timeout() == null ? Duration.ofSeconds(60) : request.timeout();
         org.apache.hc.core5.util.Timeout perRead = org.apache.hc.core5.util.Timeout.of(timeout);
         String host = target.uri().getHost();
-        // La connexion ne résout RIEN : elle va aux adresses contrôlées (pas de seconde résolution, pas de rebinding DNS).
+        // The connection resolves NOTHING: it goes to the checked addresses (no second resolution, no DNS rebinding).
         var connections = org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder.create()
                 .setDnsResolver(new org.apache.hc.client5.http.impl.InMemoryDnsResolver() {
                     @Override
@@ -203,8 +203,8 @@ public class WorkflowHttp {
                 throw new IllegalArgumentException("connection " + c.getId() + " is not an http connection");
             }
             if (c.oauth()) {
-                // ADR 0112 : le jeton OAuth s'obtient dans un run ; une étape http est un appel PAR graal-api, qui ne le
-                // demande pas (pas de sortie Internet générique). Refus nommé plutôt qu'un appel sans authentification.
+                // ADR 0112: the OAuth token is obtained in a run; an http step is a call BY graal-api, which does not
+                // request it (no generic Internet egress). Explicit refusal rather than a call without authentication.
                 throw new IllegalArgumentException("connection " + c.getId() + " authenticates by " + c.getAuthType()
                         + ": a workflow http step does not obtain OAuth tokens (ADR 0112), bind the connection to a job instead");
             }
@@ -232,7 +232,7 @@ public class WorkflowHttp {
         if (uri.getRawUserInfo() != null) {
             throw new IllegalArgumentException("credentials in the URL refused");
         }
-        // Une URL brute ne vise que les ports du web : l'IP de sortie de graal-api est partagée par tous les locataires.
+        // A raw URL only targets web ports: graal-api's egress IP is shared by all tenants.
         if (request.connection() == null && !PUBLIC_PORTS.contains(uri.getPort())) {
             throw new IllegalArgumentException("destination refused: a public url may only use ports 80 and 443");
         }
@@ -293,7 +293,7 @@ public class WorkflowHttp {
             "(?i).*(token|secret|password|passwd|authorization|api[-_]?key|credential|cookie|private[-_]?key).*");
 
     /**
-     * Outputs with the values of secret-looking keys replaced by {@code ***} (revue sécurité du 2026-11-03) : a reader
+     * Outputs with the values of secret-looking keys replaced by {@code ***} (security review of 2026-11-03) : a reader
      * of the workflow reads the outputs, not always the rights the call was made with (an OAuth token endpoint answers
      * {@code access_token}).
      */

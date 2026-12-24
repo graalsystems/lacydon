@@ -63,11 +63,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Un run {@code apachehadoop} / {@code apachemapreduce} / {@code apachesqoop} qui nomme un {@code s3a://<bucket>}
- * reçoit l'accès S3A SANS que l'utilisateur ne passe rien ({@link HadoopS3Access}) — et sans qu'aucun identifiant
- * n'apparaisse dans la spec du Job ni dans ses ConfigMaps : les clés vont au Secret du run (ADR 0025) et le
- * conteneur principal les lit par {@code secretKeyRef}. Le run passe par le VRAI {@code run()} de l'adaptateur,
- * contre un apiserver simulé ; seul {@link LowCodeS3Credentials} (règles d'accès, testées à part) est simulé.
+ * An {@code apachehadoop} / {@code apachemapreduce} / {@code apachesqoop} run that names an {@code s3a://<bucket>}
+ * gets S3A access WITHOUT the user passing anything ({@link HadoopS3Access}) — and without any credential
+ * appearing in the Job spec or its ConfigMaps: the keys go to the run's Secret (ADR 0025) and the
+ * main container reads them by {@code secretKeyRef}. The run goes through the adapter's REAL {@code run()},
+ * against a mock apiserver; only {@link LowCodeS3Credentials} (access rules, tested separately) is mocked.
  */
 @EnableKubernetesMockClient(crud = true)
 class HadoopS3RunTest {
@@ -75,7 +75,7 @@ class HadoopS3RunTest {
     static KubernetesClient client;
 
     private static final String NAMESPACE = "graal-run";
-    /** Des marqueurs inertes : s'ils apparaissent hors du Secret du run, la spec porte un identifiant. */
+    /** Inert markers: if they appear outside the run's Secret, the spec carries a credential. */
     private static final String ACCESS = "PLACEHOLDER-ACCESS-NOT-A-KEY";
     private static final String SECRET = "PLACEHOLDER-SECRET-NOT-A-KEY";
     private static final String ENDPOINT = "http://rgw.dev.graal.example:7480";
@@ -144,7 +144,7 @@ class HadoopS3RunTest {
 
     private static Tenant tenant() {
         Tenant tenant = TemplateModels.tenant();
-        // Sans metastore : le jeton Hive demanderait un Keycloak (hors du sujet).
+        // Without a metastore: the Hive token would require a Keycloak (out of scope).
         tenant.getMetadata().any().remove("metastore-endpoint");
         return tenant;
     }
@@ -167,7 +167,7 @@ class HadoopS3RunTest {
     }
 
     @org.junit.jupiter.api.Test
-    @DisplayName("job d'un pont YARN relu en base (bridgeId nul, labels du pont) : clés du bucket du pont au Secret du run, AWS_* par secretKeyRef")
+    @DisplayName("job of a YARN bridge reread from the database (null bridgeId, bridge labels): bridge bucket keys in the run Secret, AWS_* through secretKeyRef")
     void aYarnBridgeJobGetsTheBucketOfItsBridge() {
         Job job = job("bash", List.of());
         job.setBridgeId(null);
@@ -190,7 +190,7 @@ class HadoopS3RunTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"apachemapreduce", "apachehadoop"})
-    @DisplayName("s3a://<bucket> nommé : clés au Secret du run, secretKeyRef dans le pod, configuration S3A sans identifiant")
+    @DisplayName("s3a://<bucket> named: keys in the run Secret, secretKeyRef in the pod, S3A configuration without credential")
     void aNamedBucketGivesS3aWithoutAnyCredentialInTheSpec(String type) {
         Job job = job(type, List.of("s3a://energie-demo/raw/eco2mix-brut", "s3a://energie-demo/hadoop/regions", "^[0-9]+;([^;]+);", "1"));
 
@@ -201,19 +201,19 @@ class HadoopS3RunTest {
 
         io.fabric8.kubernetes.api.model.batch.v1.Job created = client.batch().v1().jobs().inNamespace(NAMESPACE).list().getItems().getFirst();
         String spec = Serialization.asYaml(created);
-        assertThat(spec).as("la spec du Job").doesNotContain(ACCESS).doesNotContain(SECRET);
+        assertThat(spec).as("the Job spec").doesNotContain(ACCESS).doesNotContain(SECRET);
         Container main = created.getSpec().getTemplate().getSpec().getContainers().getFirst();
         assertThat(main.getEnv()).filteredOn(e -> List.of("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY").contains(e.getName()))
                 .hasSize(2)
                 .allSatisfy(e -> {
-                    assertThat(e.getValue()).as("aucune valeur en clair").isNull();
+                    assertThat(e.getValue()).as("no value in clear").isNull();
                     assertThat(e.getValueFrom().getSecretKeyRef().getName()).endsWith("-run-credentials");
                     assertThat(e.getValueFrom().getSecretKeyRef().getKey()).startsWith("LOWCODE_S3_");
                 });
         assertThat(main.getEnv()).extracting(EnvVar::getName, EnvVar::getValue).contains(org.assertj.core.groups.Tuple.tuple("AWS_ENDPOINT_URL", ENDPOINT));
 
         String configMaps = Serialization.asYaml(client.configMaps().inNamespace(NAMESPACE).list().getItems());
-        assertThat(configMaps).as("les ConfigMaps du run").doesNotContain(ACCESS).doesNotContain(SECRET)
+        assertThat(configMaps).as("the run ConfigMaps").doesNotContain(ACCESS).doesNotContain(SECRET)
                 .contains("fs.s3a.endpoint").contains(ENDPOINT).contains("fs.s3a.path.style.access")
                 .contains(HadoopS3Access.ENV_CREDENTIALS_PROVIDER).contains("HADOOP_CONF_DIR=/tmp/graal-hadoop-conf")
                 .doesNotContain("fs.s3a.access.key").doesNotContain("fs.s3a.secret.key");
@@ -225,7 +225,7 @@ class HadoopS3RunTest {
     }
 
     @Test
-    @DisplayName("apachesqoop : --target-dir s3a://… reçoit spark.hadoop.fs.s3a.*, clés par secretKeyRef")
+    @DisplayName("apachesqoop: --target-dir s3a://… receives spark.hadoop.fs.s3a.*, keys through secretKeyRef")
     void sqoopTargetDirInS3a() {
         Job job = job("apachesqoop", List.of());
         ((SqoopOptions) job.getOptions()).setCommand("import --connect jdbc:postgresql://h/d --table t --target-dir s3a://energie-demo/sqoop/t -m 1");
@@ -240,7 +240,7 @@ class HadoopS3RunTest {
     }
 
     @Test
-    @DisplayName("aucun s3a:// : aucune résolution, aucune clé, aucune configuration S3A")
+    @DisplayName("no s3a://: no resolution, no key, no S3A configuration")
     void noS3aNoCredentials() {
         Job job = job("apachemapreduce", List.of("2", "20"));
 
@@ -252,9 +252,9 @@ class HadoopS3RunTest {
     }
 
     @Test
-    @DisplayName("deux buckets, ou un endpoint de bucket illisible pour S3A : 400 LOWCODE_S3_BUCKET, rien n'est créé")
+    @DisplayName("two buckets, or a bucket endpoint unreadable for S3A: 400 LOWCODE_S3_BUCKET, nothing is created")
     void refusedBeforeAnyObject() {
-        Job two = job("apachemapreduce", List.of("s3a://energie-demo/in", "s3a://autre-bucket/out"));
+        Job two = job("apachemapreduce", List.of("s3a://energie-demo/in", "s3a://other-bucket/out"));
         assertThatThrownBy(() -> this.scheduler.run(tenant(), two, run(), List.of()).block(Duration.ofSeconds(30)))
                 .isInstanceOf(InternalException.class).hasMessageContaining("LOWCODE_S3_BUCKET");
 
@@ -269,7 +269,7 @@ class HadoopS3RunTest {
     }
 
     @Test
-    @DisplayName("apachesqoop + connection_id : --connect/--username de la connexion, mot de passe par secretKeyRef, egress vers elle seule")
+    @DisplayName("apachesqoop + connection_id: --connect/--username of the connection, password through secretKeyRef, egress to it only")
     @SuppressWarnings("unchecked")
     void sqoopConnectionOutOfTheBox() {
         graal.systems.system.DataConnection connection = new graal.systems.system.DataConnection();
@@ -277,7 +277,7 @@ class HadoopS3RunTest {
         connection.setType("postgresql");
         connection.setHost("10.20.30.40");
         connection.setDatabase("energie");
-        connection.setUsername("lecteur");
+        connection.setUsername("reader");
         connection.setSecretId("secret-pg");
         connection.setSslMode("disable");
         graal.systems.system.port.DataConnectionManagerInputPort port = Mockito.mock(graal.systems.system.port.DataConnectionManagerInputPort.class);
@@ -306,10 +306,10 @@ class HadoopS3RunTest {
         String configMaps = Serialization.asYaml(client.configMaps().inNamespace(NAMESPACE).list().getItems());
         assertThat(configMaps).doesNotContain(SECRET)
                 .contains("--connect 'jdbc:postgresql://10.20.30.40:5432/energie?connectTimeout=10&loginTimeout=30&sslmode=disable'")
-                .contains("--username 'lecteur'").contains("--password-env '" + SqoopConnections.PASSWORD_ENV + "'");
+                .contains("--username 'reader'").contains("--password-env '" + SqoopConnections.PASSWORD_ENV + "'");
         Secret secret = client.secrets().inNamespace(NAMESPACE).list().getItems().getFirst();
         assertThat(secret.getStringData()).containsEntry(SqoopConnections.PASSWORD_ENV, SECRET);
         assertThat(Serialization.asYaml(client.network().networkPolicies().inNamespace(NAMESPACE).list().getItems()))
-                .as("egress du run vers la connexion").contains("10.20.30.40/32");
+                .as("egress of the run to the connection").contains("10.20.30.40/32");
     }
 }

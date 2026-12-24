@@ -37,18 +37,18 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le point d'interception du journal, seul : ce qu'il ecrit, ce qu'il n'ecrit pas, et surtout
- * qu'une ligne PERDUE se voit (compteur, log ERROR) sans jamais faire echouer la requete.
+ * The interception point of the log, alone: what it writes, what it does not write, and above all
+ * that a LOST row is visible (counter, ERROR log) without ever making the request fail.
  */
 class AuditActionWebFilterTest {
 
-    /** Un port qui garde ce qu'on lui donne, ou qui echoue. */
+    /** A port that keeps what it is given, or that fails. */
     static final class Port implements AuditActionManagerInputPort {
         final List<AuditAction> recorded = new CopyOnWriteArrayList<>();
         final boolean fail;
-        /** Echecs transitoires a rendre avant de reussir. */
+        /** Transient failures to return before succeeding. */
         final java.util.concurrent.atomic.AtomicInteger failuresLeft = new java.util.concurrent.atomic.AtomicInteger();
-        /** Delai de l'insertion (une base lente). */
+        /** Insertion delay (a slow database). */
         java.time.Duration delay = java.time.Duration.ZERO;
 
         Port(boolean fail) {
@@ -58,10 +58,10 @@ class AuditActionWebFilterTest {
         @Override
         public Mono<Void> record(AuditAction action) {
             if (this.fail) {
-                return Mono.error(new IllegalStateException("base indisponible"));
+                return Mono.error(new IllegalStateException("base unavailable"));
             }
             if (this.failuresLeft.getAndDecrement() > 0) {
-                return Mono.error(new IllegalStateException("pool epuise"));
+                return Mono.error(new IllegalStateException("pool exhausted"));
             }
             return Mono.delay(this.delay).then(Mono.fromRunnable(() -> this.recorded.add(action)));
         }
@@ -86,16 +86,16 @@ class AuditActionWebFilterTest {
     }
 
     private static InternalAuthentication agent() {
-        Jwt jwt = Jwt.withTokenValue("jeton-qui-ne-doit-jamais-sortir").header("alg", "RS256")
+        Jwt jwt = Jwt.withTokenValue("token-that-must-not-leak").header("alg", "RS256")
                 .subject("service-account-agent-mcp").claim("azp", "agent-mcp").build();
-        return new InternalAuthentication("locataire-a", AuthenticationType.CLIENT, null, jwt, List.of(), false, null);
+        return new InternalAuthentication("tenant-a", AuthenticationType.CLIENT, null, jwt, List.of(), false, null);
     }
 
-    /** Joue la requete : la chaine rend {@code status} (ou echoue), puis la reponse part. */
+    /** Plays the request: the chain returns {@code status} (or fails), then the response leaves. */
     private static void play(AuditActionWebFilter filter, MockServerWebExchange exchange, InternalAuthentication who,
                              WebFilterChain chain, HttpStatus onError) {
         Mono<Void> run = filter.filter(exchange, chain)
-                // Le gestionnaire d'erreurs de WebFlux ecrit la reponse HORS de la chaine des filtres.
+                // The WebFlux error handler writes the response OUTSIDE the filter chain.
                 .onErrorResume(error -> {
                     exchange.getResponse().setStatusCode(onError);
                     return Mono.empty();
@@ -115,12 +115,12 @@ class AuditActionWebFilterTest {
     }
 
     @Test
-    @DisplayName("une ecriture : une ligne CLIENT, sans jeton, IP de X-Real-IP et pas de X-Forwarded-For")
+    @DisplayName("a write: a CLIENT entry, without a token, IP from X-Real-IP and not from X-Forwarded-For")
     void aWriteIsRecorded() {
         Port port = new Port(false);
         AuditActionWebFilter filter = filter(port, true, new SimpleMeterRegistry());
         MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest
-                .post("/api/v1/projects/p-1/jobs?secret=ne-pas-garder")
+                .post("/api/v1/projects/p-1/jobs?secret=do-not-keep")
                 .header("X-Real-IP", "198.51.100.4")
                 .header("X-Forwarded-For", "6.6.6.6, 198.51.100.4"));
         play(filter, exchange, agent(), status(HttpStatus.CREATED), null);
@@ -138,32 +138,32 @@ class AuditActionWebFilterTest {
         assertThat(line.ip()).isEqualTo("198.51.100.4");
         assertThat(line.actor()).isEqualTo(AuditAction.AGENT);
         assertThat(line.kind()).isEqualTo(AuditAction.WRITE);
-        assertThat(line.toString()).doesNotContain("jeton-qui-ne-doit-jamais-sortir").doesNotContain("ne-pas-garder")
+        assertThat(line.toString()).doesNotContain("token-that-must-not-leak").doesNotContain("do-not-keep")
                 .doesNotContain("6.6.6.6");
         assertThat(filter.recordedCount()).isEqualTo(1);
         assertThat(filter.lostCount()).isZero();
     }
 
     @Test
-    @DisplayName("request_id : l'identifiant de la requête (traceId posé par RequestIdWebFilter), jamais le X-Request-ID de l'appelant")
+    @DisplayName("request_id: the identifier of the request (traceId set by RequestIdWebFilter), never the caller's X-Request-ID")
     void theRequestIdIsNeverTheCallersHeader() {
         Port port = new Port(false);
         AuditActionWebFilter filter = filter(port, true, new SimpleMeterRegistry());
         MockServerWebExchange forged = MockServerWebExchange.from(MockServerHttpRequest
-                .post("/api/v1/projects/p-1/jobs").header("X-Request-ID", "forge-une-autre-requete"));
+                .post("/api/v1/projects/p-1/jobs").header("X-Request-ID", "forged-from-another-request"));
         play(filter, forged, agent(), status(HttpStatus.CREATED), null);
-        // Sans trace active : l'identifiant de requête du serveur.
-        assertThat(port.recorded.getFirst().requestId()).isEqualTo(forged.getRequest().getId()).isNotEqualTo("forge-une-autre-requete");
+        // Without an active trace: the server's request identifier.
+        assertThat(port.recorded.getFirst().requestId()).isEqualTo(forged.getRequest().getId()).isNotEqualTo("forged-from-another-request");
 
         MockServerWebExchange traced = MockServerWebExchange.from(MockServerHttpRequest
-                .post("/api/v1/projects/p-1/jobs").header("X-Request-ID", "forge-une-autre-requete"));
+                .post("/api/v1/projects/p-1/jobs").header("X-Request-ID", "forged-from-another-request"));
         traced.getAttributes().put(graal.systems.app.telemetry.RequestIdWebFilter.ATTRIBUTE, "4bf92f3577b34da6a3ce929d0e0e4736");
         play(filter, traced, agent(), status(HttpStatus.CREATED), null);
         assertThat(port.recorded.get(1).requestId()).isEqualTo("4bf92f3577b34da6a3ce929d0e0e4736");
     }
 
     @Test
-    @DisplayName("une ecriture qui ne s'enregistre pas : la requete reussit, la perte est comptee")
+    @DisplayName("a write that does not get recorded: the request succeeds, the loss is counted")
     void aLostLineIsCountedNotSilent() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         AuditActionWebFilter filter = filter(new Port(true), true, registry);
@@ -176,20 +176,20 @@ class AuditActionWebFilterTest {
     }
 
     @Test
-    @DisplayName("la reponse ATTEND sa ligne : quand elle est partie, la ligne est en base (base lente)")
+    @DisplayName("the response WAITS for its entry: when it has left, the entry is in the database (slow database)")
     void theResponseWaitsForItsLine() {
         Port port = new Port(false);
         port.delay = java.time.Duration.ofMillis(300);
         AuditActionWebFilter filter = filter(port, true, new SimpleMeterRegistry());
         MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.delete("/api/v1/jobs/j-1"));
         play(filter, exchange, agent(), status(HttpStatus.ACCEPTED), null);
-        // play() rend la main quand la reponse est complete : la ligne y est deja, sans attente.
+        // play() returns when the response is complete: the row is already there, without waiting.
         assertThat(port.recorded).hasSize(1);
         assertThat(filter.lostCount()).isZero();
     }
 
     @Test
-    @DisplayName("une erreur transitoire est retentee : la ligne est ecrite, rien n'est perdu")
+    @DisplayName("a transient error is retried: the entry is written, nothing is lost")
     void transientFailuresAreRetried() {
         Port port = new Port(false);
         port.failuresLeft.set(2);
@@ -202,7 +202,7 @@ class AuditActionWebFilterTest {
     }
 
     @Test
-    @DisplayName("sous charge : 500 requetes concurrentes sur une base lente, 500 lignes, aucune perte")
+    @DisplayName("under load: 500 concurrent requests on a slow database, 500 entries, no loss")
     void noLossUnderLoad() {
         Port port = new Port(false);
         port.delay = java.time.Duration.ofMillis(20);
@@ -218,7 +218,7 @@ class AuditActionWebFilterTest {
     }
 
     @Test
-    @DisplayName("lectures : une lecture autorisee est ecrite (READ), sauf si graal.audit.reads.enabled=false")
+    @DisplayName("reads: an authorized read is written (READ), unless graal.audit.reads.enabled=false")
     void allowedReadsAreJournaled() {
         Port port = new Port(false);
         play(filter(port, true, new SimpleMeterRegistry()), MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/projects/p-1")),
@@ -231,22 +231,22 @@ class AuditActionWebFilterTest {
         Port off = new Port(false);
         play(filter(off, false, new SimpleMeterRegistry()), MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/projects/p-1")),
                 agent(), status(HttpStatus.OK), null);
-        assertThat(off.recorded).as("lectures coupees").isEmpty();
+        assertThat(off.recorded).as("reads coupees").isEmpty();
     }
 
     @Test
-    @DisplayName("un refus RBAC sur une LECTURE est ecrit meme lectures coupees ; un anonyme ne l'est pas")
+    @DisplayName("an RBAC refusal on a READ is written even with reads disabled; an anonymous one is not")
     void refusalsAndReads() {
         Port port = new Port(false);
         AuditActionWebFilter filter = filter(port, false, new SimpleMeterRegistry());
 
         play(filter, MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/projects/p-1")), agent(),
                 status(HttpStatus.OK), null);
-        assertThat(port.recorded).as("lecture autorisee, lectures coupees").isEmpty();
+        assertThat(port.recorded).as("read allowed, reads cut off").isEmpty();
 
         play(filter, MockServerWebExchange.from(MockServerHttpRequest.post("/api/v1/tickets")), null,
                 status(HttpStatus.CREATED), null);
-        assertThat(port.recorded).as("anonyme").isEmpty();
+        assertThat(port.recorded).as("anonymous").isEmpty();
 
         WebFilterChain refused = exchange -> Mono.error(SharedErrorCodes.G_UNAUTHORIZED.wrapAsException());
         play(filter, MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/projects/p-1")), agent(),
@@ -260,7 +260,7 @@ class AuditActionWebFilterTest {
     }
 
     @Test
-    @DisplayName("POST /client-errors : telemetrie de la console, aucune ligne d'audit, meme refusee")
+    @DisplayName("POST /client-errors: console telemetry, no audit entry, even when refused")
     void clientErrorsAreNotJournaled() {
         Port port = new Port(false);
         AuditActionWebFilter filter = filter(port, true, new SimpleMeterRegistry());
@@ -272,7 +272,7 @@ class AuditActionWebFilterTest {
     }
 
     @Test
-    @DisplayName("hors /api/v1 : rien")
+    @DisplayName("outside /api/v1: nothing")
     void outsideTheApi() {
         Port port = new Port(false);
         AuditActionWebFilter filter = filter(port, true, new SimpleMeterRegistry());

@@ -22,14 +22,14 @@ import {
 import { ENDPOINT_TYPES, MAX_REPLICAS, type EndpointInput } from './endpoint-api';
 
 /**
- * Formulaires des endpoints de serving (F7.4, ADR 0063) : création, répliques, et requête de test
- * (`proxy/infer`). Purs, testés par `endpoint-forms.test.ts`.
+ * Forms of serving endpoints (F7.4, ADR 0063): creation, replicas, and test request
+ * (`proxy/infer`). Pure, tested by `endpoint-forms.test.ts`.
  *
- * Le modèle servi est une VERSION du registre, choisie parmi celles des modèles du projet : l'option
- * vaut `<model_id>@<version>`, jamais un identifiant saisi à la main.
+ * The served model is a VERSION of the registry, chosen among those of the project's models: the option
+ * is `<model_id>@<version>`, never an id typed by hand.
  */
 export type EndpointCatalogs = {
-  /** `<model_id>@<version>` → « nom · v<version> ». */
+  /** `<model_id>@<version>` → "name · v<version>". */
   models: FieldOption[];
   instanceTypes: FieldOption[];
   infrastructures: FieldOption[];
@@ -37,7 +37,7 @@ export type EndpointCatalogs = {
 
 export const modelOption = (modelId: string, version: string) => `${modelId}@${version}`;
 
-/** `p1.prevision@3` → `{ modelId: 'p1.prevision', version: '3' }` (le nom d'un modèle n'a pas d'@). */
+/** `p1.prevision@3` → `{ modelId: 'p1.prevision', version: '3' }` (a model name has no @). */
 export function splitModelOption(value: string): { modelId: string; version: string } {
   const at = value.lastIndexOf('@');
   return at < 0
@@ -152,8 +152,8 @@ export function toEndpointPayload(values: FormValues): EndpointInput {
 }
 
 /**
- * Définition : répliques (0 arrête l'endpoint), description et étiquettes ; le modèle se change en
- * recréant l'endpoint. Les étiquettes s'écrivent depuis le 2026-11-05 (`updateEndpoint` les ignorait).
+ * Definition: replicas (0 stops the endpoint), description and tags; the model is changed by
+ * recreating the endpoint. Tags are written since 2026-11-05 (`updateEndpoint` ignored them).
  */
 export const endpointEditSchema = z.object({
   replicas: replicasSchema,
@@ -185,11 +185,11 @@ export const toEndpointEditPayload = (entry: Record<string, unknown>, values: Fo
   return next;
 };
 
-// --- requête de test ----------------------------------------------------------------------
+// --- test request ----------------------------------------------------------------------
 
 /**
- * Corps d'inférence : un objet JSON qui porte une forme MLflow (`dataframe_split` avec `data`,
- * `dataframe_records`, `instances` ou `inputs` non vides) — c'est aussi la forme des tenseurs V2.
+ * Inference body: a JSON object carrying an MLflow form (`dataframe_split` with `data`,
+ * `dataframe_records`, `instances` or `inputs` non-empty) — it is also the form of V2 tensors.
  */
 export function parseInferPayload(
   value: unknown,
@@ -218,7 +218,7 @@ export function inferSchema(t: TFunction) {
 }
 
 export const INFER_EXAMPLE = JSON.stringify(
-  { dataframe_split: { columns: ['temperature', 'jour_semaine'], data: [[12.5, 3]] } },
+  { dataframe_split: { columns: ['temperature', 'weekday'], data: [[12.5, 3]] } },
   null,
   2,
 );

@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tâches de préparation (2026-09-28) : génération dans les six langages, schéma inféré,
-refus nommés, et refus des DAG incohérents.
+"""Preparation tasks (2026-09-28): generation in the six languages, inferred schema,
+explicit refusals, and refusal of inconsistent DAGs.
 
-- `test_code_is_generated_or_refused_by_name` : pour chaque cas × langage, soit un code
-  qui s'analyse (`ast.parse` en Python, analyseur lexical puis javac en Java), soit un
-  `UnsupportedTaskError` qui nomme la tâche et le langage — à la vérification ET à la
-  génération. Jamais de code approximatif.
-- `test_schema_is_inferred` : le schéma de sortie de chaque tâche, qui permet à la
-  suivante de se vérifier.
-- `test_frameworks_exclude_exactly_the_refusals` : sans langage demandé, la vérification
-  rend la liste des frameworks qui savent porter le DAG.
-- `test_incoherent_dag_is_refused` / `test_invalid_params_are_rejected` : une colonne
-  absente, un type incompatible, un paramètre hors bornes → 400 ou 422 qui dit pourquoi.
+- `test_code_is_generated_or_refused_by_name`: for each case × language, either code
+  that parses (`ast.parse` in Python, lexical analyzer then javac in Java), or an
+  `UnsupportedTaskError` that names the task and the language, at verification AND at
+  generation. Never approximate code.
+- `test_schema_is_inferred`: the output schema of each task, which lets the next
+  one check itself.
+- `test_frameworks_exclude_exactly_the_refusals`: with no language requested, verification
+  returns the list of frameworks that can carry the DAG.
+- `test_incoherent_dag_is_refused` / `test_invalid_params_are_rejected`: a missing
+  column, an incompatible type, an out-of-bounds parameter → 400 or 422 saying why.
 """
 
 import copy
@@ -56,9 +56,9 @@ def client() -> TestClient:
 
 
 def dag_for(name: str, language: str = "pandas") -> dict:
-    # Flink n'écrit pas d'en-tête CSV (refus existant de FrameworkVisitor).
+    # Flink does not write a CSV header (existing FrameworkVisitor refusal).
     return prep_cases.CASES[name].dag(
-        "/data/entree", "/data/sortie", language != "flink"
+        "/data/input", "/data/output", language != "flink"
     )
 
 
@@ -101,14 +101,14 @@ def test_code_is_generated_or_refused_by_name(client, name, language):
     source = code_file(unzip(code.content))
     if language in PYTHON:
         assert py_forbidden_calls(source, allow_getattr=(language == "beam")) == []
-        # Chaque nom de colonne cité par la tâche est un littéral, pas du code.
+        # Each column name cited by the task is a literal, not code.
         literals = " ".join(py_strings(source))
         cited = re.findall(r'"(?:name|column|output)": "([^"]+)"', json.dumps(steps))
         for column in cited:
             assert column in literals, column
     elif language == "duckdb":
-        # Script SQL : il se découpe en jetons, chaque colonne citée est un identifiant
-        # ou un littéral, jamais du SQL.
+        # SQL script: it splits into tokens, each cited column is an identifier
+        # or a literal, never SQL.
         sql_tokens(source)
         quoted = sql_strings(source)
         cited = re.findall(r'"(?:name|column|output)": "([^"]+)"', json.dumps(steps))
@@ -120,11 +120,11 @@ def test_code_is_generated_or_refused_by_name(client, name, language):
 
 
 def test_prep_java_sources_parse_with_javac(tmp_path):
-    """javac analyse les sources Java et Flink du test précédent (si un JDK est là)."""
+    """javac analyzes the Java and Flink sources of the previous test (if a JDK is there)."""
     if not JAVA_SOURCES:
-        pytest.skip("aucune source Java collectée (test lancé seul)")
+        pytest.skip("no Java source collected (test run alone)")
     if not java_available():
-        pytest.skip("pas de JDK : analyse lexicale seulement")
+        pytest.skip("no JDK: lexical analysis only")
     results = javac_parse(JAVA_SOURCES, tmp_path)
     assert {n: r["errors"] for n, r in results.items() if r["errors"]} == {}
 
@@ -137,7 +137,7 @@ def test_schema_is_inferred(name):
     assert [(c["name"], c["type"]) for c in schemas[last]] == prep_cases.CASES[
         name
     ].schema
-    # L'écriture hérite du schéma : la chaîne suivante se vérifie.
+    # The write inherits the schema: the next chain is checked.
     assert schemas["out"] == schemas[last]
 
 
@@ -150,20 +150,20 @@ def test_frameworks_exclude_exactly_the_refusals(client, name):
     assert set(frameworks) == set(prep_cases.LANGUAGES) - refused
 
 
-# ── DAG incohérents ───────────────────────────────────────────────────────────
+# ── Inconsistent DAGs ─────────────────────────────────────────────────────────
 
 
 def one(task_type: str, params: dict, structure=None) -> dict:
     tasks = [
-        prep_cases.read("src", "/data/entree", structure),
+        prep_cases.read("src", "/data/input", structure),
         prep_cases.step("t", task_type, "src", params),
     ]
     return {"id": "incoherent", "tasks": tasks + [prep_cases.write("out", "t", "/o")]}
 
 
 INCOHERENT = {
-    "select-absente": (one("select", {"columns": ["region", "absente"]}), "absente"),
-    "union-colonnes": (
+    "select-absent": (one("select", {"columns": ["region", "absent"]}), "absent"),
+    "union-columns": (
         {
             "id": "u",
             "tasks": [
@@ -185,7 +185,7 @@ INCOHERENT = {
         },
         "column 'x' is str",
     ),
-    "calcul-sur-texte": (
+    "compute-on-text": (
         one(
             "compute",
             {
@@ -199,54 +199,54 @@ INCOHERENT = {
         ),
         "needs numbers",
     ),
-    "calcul-colonne-absente": (
+    "compute-column-absent": (
         one("compute", {"column": "y", "expression": {"type": "column", "name": "zz"}}),
         "zz",
     ),
-    "conversion-absente": (
+    "conversion-absent": (
         one("cast", {"columns": [{"name": "zz", "type": "str"}]}),
         "zz",
     ),
-    "remplacement-type": (
-        one("fill_null", {"values": {"prix": "zéro"}}),
+    "replacement-type": (
+        one("fill_null", {"values": {"price": "zero"}}),
         "does not fit",
     ),
-    "suppression-absente": (one("drop_null", {"columns": ["zz"]}), "zz"),
-    "pivot-sur-nombre": (
+    "suppression-absent": (one("drop_null", {"columns": ["zz"]}), "zz"),
+    "pivot-on-number": (
         one(
             "pivot",
             {
                 "index": ["region"],
-                "pivot_column": "prix",
-                "value_column": "qte",
+                "pivot_column": "price",
+                "value_column": "qty",
                 "pivot_values": ["1"],
             },
         ),
         "must be text",
     ),
-    "pivot-somme-de-texte": (
+    "pivot-sum-of-text": (
         one(
             "pivot",
             {
                 "index": ["region"],
-                "pivot_column": "produit",
-                "value_column": "ville",
-                "pivot_values": ["pomme"],
+                "pivot_column": "product",
+                "value_column": "city",
+                "pivot_values": ["apple"],
             },
         ),
         "needs numbers",
     ),
     "depivot-types": (
-        one("unpivot", {"id_columns": ["region"], "value_columns": ["ville", "prix"]}),
+        one("unpivot", {"id_columns": ["region"], "value_columns": ["city", "price"]}),
         "share one type",
     ),
-    "fenetre-cumul-texte": (
+    "fenetre-total-text": (
         one(
             "window",
             {
                 "function": "cumulative_sum",
-                "order_by": [{"name": "mois"}],
-                "column": "ville",
+                "order_by": [{"name": "period"}],
+                "column": "city",
                 "output": "c",
             },
         ),
@@ -258,67 +258,67 @@ INCOHERENT = {
         ),
         "zz",
     ),
-    "explosion-nombre": (
-        one("explode", {"column": "prix", "separator": ","}),
+    "explosion-number": (
+        one("explode", {"column": "price", "separator": ","}),
         "needs text",
     ),
-    "texte-sur-nombre": (
-        one("string", {"column": "prix", "operation": "upper"}),
+    "text-on-number": (
+        one("string", {"column": "price", "operation": "upper"}),
         "needs text",
     ),
-    "date-sur-nombre": (
-        one("date_part", {"column": "prix", "part": "year", "output": "a"}),
+    "date-on-number": (
+        one("date_part", {"column": "price", "part": "year", "output": "a"}),
         "ISO date",
     ),
-    # Lot « fonctions » (2026-10-27)
-    "dedoublonnage-cle-absente": (
-        one("deduplicate", {"keys": ["zz"], "order_by": [{"name": "mois"}]}),
+    # Lot "functions" (2026-10-27)
+    "dedoublonnage-key-absent": (
+        one("deduplicate", {"keys": ["zz"], "order_by": [{"name": "period"}]}),
         "zz",
     ),
-    "dedoublonnage-ordre-absent": (
-        one("deduplicate", {"keys": ["ville"], "order_by": [{"name": "zz"}]}),
+    "dedoublonnage-order-absent": (
+        one("deduplicate", {"keys": ["city"], "order_by": [{"name": "zz"}]}),
         "zz",
     ),
-    "glissant-sur-texte": (
+    "rolling-on-text": (
         one(
             "window",
             {
                 "function": "rolling_mean",
-                "order_by": [{"name": "mois"}],
-                "column": "ville",
+                "order_by": [{"name": "period"}],
+                "column": "city",
                 "size": 3,
                 "output": "m",
             },
         ),
         "needs numbers",
     ),
-    "decalage-colonne-absente": (
+    "decalage-column-absent": (
         one(
             "window",
             {
                 "function": "lag",
-                "order_by": [{"name": "mois"}],
+                "order_by": [{"name": "period"}],
                 "column": "zz",
                 "output": "p",
             },
         ),
         "zz",
     ),
-    "regex-sur-nombre": (
+    "regex-on-number": (
         one(
             "regex",
-            {"column": "prix", "operation": "replace", "pattern": "1", "output": "p"},
+            {"column": "price", "operation": "replace", "pattern": "1", "output": "p"},
         ),
         "needs text",
     ),
-    "lecture-date-sur-nombre": (
-        one("date_parse", {"column": "prix", "format": "DD/MM/YYYY"}),
+    "read-date-on-number": (
+        one("date_parse", {"column": "price", "format": "DD/MM/YYYY"}),
         "needs text",
     ),
-    "discretisation-sur-texte": (
+    "binning-on-text": (
         one(
             "bin",
-            {"column": "ville", "edges": [0, 1], "labels": ["a"], "output": "b"},
+            {"column": "city", "edges": [0, 1], "labels": ["a"], "output": "b"},
         ),
         "needs numbers",
     ),
@@ -334,86 +334,86 @@ def test_incoherent_dag_is_refused(client, name):
 
 
 INVALID = {
-    "limite-negative": one("limit", {"n": -1}),
+    "limit-negative": one("limit", {"n": -1}),
     "echantillon-nul": one("sample", {"fraction": 0}),
-    "echantillon-trop": one("sample", {"fraction": 1.5}),
-    "separateur-vide": one("explode", {"column": "tags", "separator": ""}),
-    "selection-vide": one("select", {"columns": []}),
-    "selection-doublon": one("select", {"columns": ["region", "region"]}),
-    "sens-de-tri": one(
+    "sample-too": one("sample", {"fraction": 1.5}),
+    "separateur-empty": one("explode", {"column": "tags", "separator": ""}),
+    "selection-empty": one("select", {"columns": []}),
+    "selection-duplicate": one("select", {"columns": ["region", "region"]}),
+    "sort-direction": one(
         "window",
         {
             "function": "rank",
-            "order_by": [{"name": "mois", "direction": "x"}],
+            "order_by": [{"name": "period", "direction": "x"}],
             "output": "r",
         },
     ),
-    "cumul-sans-colonne": one(
+    "total-without-column": one(
         "window",
-        {"function": "cumulative_sum", "order_by": [{"name": "mois"}], "output": "c"},
+        {"function": "cumulative_sum", "order_by": [{"name": "period"}], "output": "c"},
     ),
-    "rang-avec-colonne": one(
+    "rank-with-column": one(
         "window",
         {
             "function": "rank",
-            "order_by": [{"name": "mois"}],
-            "column": "prix",
+            "order_by": [{"name": "period"}],
+            "column": "price",
             "output": "r",
         },
     ),
-    "pivot-valeur-index": one(
+    "pivot-value-index": one(
         "pivot",
         {
             "index": ["region"],
-            "pivot_column": "produit",
-            "value_column": "qte",
+            "pivot_column": "product",
+            "value_column": "qty",
             "pivot_values": ["region"],
         },
     ),
-    "depivot-noms": one(
+    "depivot-names": one(
         "unpivot",
-        {"value_columns": ["qte"], "variable_column": "v", "value_column": "v"},
+        {"value_columns": ["qty"], "variable_column": "v", "value_column": "v"},
     ),
-    "type-inconnu": one("cast", {"columns": [{"name": "prix", "type": "decimal"}]}),
-    "littéral-texte": one(
+    "type-unknown": one("cast", {"columns": [{"name": "price", "type": "decimal"}]}),
+    "literal-text": one(
         "compute", {"column": "y", "expression": {"type": "literal", "value": "1"}}
     ),
-    "littéral-booléen": one(
+    "literal-boolean": one(
         "compute", {"column": "y", "expression": {"type": "literal", "value": True}}
     ),
-    # Lot « fonctions » (2026-10-27)
-    "dedoublonnage-sans-cle": one(
-        "deduplicate", {"keys": [], "order_by": [{"name": "mois"}]}
+    # Lot "functions" (2026-10-27)
+    "deduplicate-without-key": one(
+        "deduplicate", {"keys": [], "order_by": [{"name": "period"}]}
     ),
-    "dedoublonnage-sans-ordre": one("deduplicate", {"keys": ["ville"], "order_by": []}),
-    "dedoublonnage-cle-dans-ordre": one(
-        "deduplicate", {"keys": ["ville"], "order_by": [{"name": "ville"}]}
+    "deduplicate-without-order": one("deduplicate", {"keys": ["city"], "order_by": []}),
+    "deduplicate-key-in-order": one(
+        "deduplicate", {"keys": ["city"], "order_by": [{"name": "city"}]}
     ),
-    "glissant-sans-taille": one(
+    "rolling-without-size": one(
         "window",
         {
             "function": "rolling_sum",
-            "order_by": [{"name": "mois"}],
-            "column": "prix",
+            "order_by": [{"name": "period"}],
+            "column": "price",
             "output": "s",
         },
     ),
-    "glissant-trop-grand": one(
+    "rolling-too-large": one(
         "window",
         {
             "function": "rolling_sum",
-            "order_by": [{"name": "mois"}],
-            "column": "prix",
+            "order_by": [{"name": "period"}],
+            "column": "price",
             "size": 1001,
             "output": "s",
         },
     ),
-    "decalage-sans-colonne": one(
-        "window", {"function": "lead", "order_by": [{"name": "mois"}], "output": "s"}
+    "shift-without-column": one(
+        "window", {"function": "lead", "order_by": [{"name": "period"}], "output": "s"}
     ),
-    "rang-avec-taille": one(
+    "rank-with-size": one(
         "window",
-        {"function": "rank", "order_by": [{"name": "mois"}], "size": 2, "output": "r"},
+        {"function": "rank", "order_by": [{"name": "period"}], "size": 2, "output": "r"},
     ),
     "regex-lookahead": one(
         "regex", {"column": "ref", "operation": "extract", "pattern": "a(?=b)"}
@@ -427,14 +427,14 @@ INVALID = {
     "regex-possessif": one(
         "regex", {"column": "ref", "operation": "extract", "pattern": "(a++)"}
     ),
-    "regex-classe-imbriquee": one(
+    "regex-class-imbriquee": one(
         "regex", {"column": "ref", "operation": "extract", "pattern": "([a[b]])"}
     ),
-    "regex-groupe-absent": one(
+    "regex-group-absent": one(
         "regex",
         {"column": "ref", "operation": "extract", "pattern": "(a)", "group": 2},
     ),
-    "regex-remplacement-groupe": one(
+    "regex-replacement-group": one(
         "regex",
         {
             "column": "ref",
@@ -443,30 +443,30 @@ INVALID = {
             "replacement": "$1",
         },
     ),
-    "regex-invalide": one(
+    "regex-invalid": one(
         "regex", {"column": "ref", "operation": "extract", "pattern": "(a"}
     ),
-    "date-format-inconnu": one(
+    "date-format-unknown": one(
         "date_parse", {"column": "date_fr", "format": "%d/%m/%Y"}
     ),
     "discretisation-non-croissante": one(
-        "bin", {"column": "prix", "edges": [2, 1], "labels": ["a"], "output": "b"}
+        "bin", {"column": "price", "edges": [2, 1], "labels": ["a"], "output": "b"}
     ),
-    "discretisation-etiquettes": one(
+    "discretisation-labels": one(
         "bin",
-        {"column": "prix", "edges": [0, 1, 2], "labels": ["a"], "output": "b"},
+        {"column": "price", "edges": [0, 1, 2], "labels": ["a"], "output": "b"},
     ),
-    "discretisation-borne-texte": one(
-        "bin", {"column": "prix", "edges": [0, "1"], "labels": ["a"], "output": "b"}
+    "binning-bound-text": one(
+        "bin", {"column": "price", "edges": [0, "1"], "labels": ["a"], "output": "b"}
     ),
-    "union-une-entree": {
+    "union-one-input": {
         "id": "u",
         "tasks": [
             prep_cases.read("a", "/a"),
             prep_cases.step("t", "union", ["a"], {}),
         ],
     },
-    "deux-entrees": {
+    "two-inputs": {
         "id": "u",
         "tasks": [
             prep_cases.read("a", "/a"),
@@ -478,7 +478,7 @@ INVALID = {
 
 
 def deep_expression(depth: int) -> dict:
-    expression = {"type": "column", "name": "prix"}
+    expression = {"type": "column", "name": "price"}
     for _ in range(depth):
         expression = {
             "type": "add",
@@ -488,7 +488,7 @@ def deep_expression(depth: int) -> dict:
     return expression
 
 
-INVALID["expression-trop-grande"] = one(
+INVALID["expression-too-large"] = one(
     "compute", {"column": "y", "expression": deep_expression(40)}
 )
 
@@ -519,7 +519,7 @@ def test_rank_refused_for_dask_but_row_number_accepted(client):
     assert post(client, "verify", other, "dask").status_code == 200
 
 
-# ── Portes ajoutées à codegen.py ──────────────────────────────────────────────
+# ── Doors added to codegen.py ─────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
@@ -559,7 +559,7 @@ def test_literal_regex_matches_only_itself(separator):
 
 @pytest.mark.parametrize("language", prep_cases.LANGUAGES)
 def test_distinct_without_columns(client, language):
-    """`distinct` sans colonnes (toutes) : vérifié et généré dans les six langages."""
+    """`distinct` without columns (all): checked and generated in the six languages."""
     body = one("distinct", {})
     body["tasks"][0]["params"]["object"]["header"] = language != "flink"
     body["tasks"][-1]["params"]["object"]["header"] = language != "flink"

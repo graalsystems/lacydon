@@ -11,9 +11,9 @@ import java.sql.Connection;
 import java.sql.SQLException;
 
 /**
- * Ouvre une connexion JDBC DÉDIÉE, hors de tout pool : {@code LISTEN} et un verrou consultatif de
- * session ({@code pg_try_advisory_lock}) n'ont de sens que sur une connexion que personne d'autre
- * n'emprunte, et qui vit aussi longtemps que l'écoute ou le verrou.
+ * Opens a DEDICATED JDBC connection, outside any pool: {@code LISTEN} and a session advisory lock
+ * ({@code pg_try_advisory_lock}) only make sense on a connection that nobody else
+ * borrows, and that lives as long as the listening or the lock.
  */
 @FunctionalInterface
 public interface JdbcConnections {

@@ -48,17 +48,17 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Les alertes vers un Azure Event Hub (type {@code eventhub}), par son API REST : un {@code POST} sur
- * {@code https://<espace>.servicebus.windows.net/<hub>/messages}, signé par un jeton SAS tiré de la
- * chaîne de connexion. Le corps est {@code data} s'il est donné, sinon l'alerte en JSON
- * ({@link AlertPayload}). Destination gardée comme un webhook (pas de réseau privé, pas de redirection,
- * 10 s). Avant le 2026-10-10, la méthode d'envoi était un {@code // TODO} : rien ne partait.
+ * Alerts to an Azure Event Hub ({@code eventhub} type), through its REST API: a {@code POST} to
+ * {@code https://<namespace>.servicebus.windows.net/<hub>/messages}, signed with a SAS token derived from the
+ * connection string. The body is {@code data} if given, otherwise the alert as JSON
+ * ({@link AlertPayload}). Destination guarded like a webhook (no private network, no redirect,
+ * 10 s). Before 2026-10-10, the send method was a {@code // TODO}: nothing was sent.
  */
 @Slf4j
 @Service
 public class EventHubNotificationProcessor implements NotificationProcessor {
 
-    /** {@code graal.notifications.deliveries} ; facultatif : les tests construisent ce processeur à la main. */
+    /** {@code graal.notifications.deliveries}; optional: the tests build this processor by hand. */
     private NotificationDeliveries metrics = new NotificationDeliveries(null);
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -126,7 +126,7 @@ public class EventHubNotificationProcessor implements NotificationProcessor {
         return Arrays.asList(EventHubNotification.class);
     }
 
-    /** La chaîne de connexion, clé par clé ({@code Endpoint=sb://…/;SharedAccessKeyName=…;SharedAccessKey=…;EntityPath=…}). */
+    /** The connection string, key by key ({@code Endpoint=sb://…/;SharedAccessKeyName=…;SharedAccessKey=…;EntityPath=…}). */
     static Map<String, String> parse(String connectionString) {
         Map<String, String> out = new HashMap<>();
         for (String part : StringUtils.defaultString(connectionString).split(";")) {
@@ -138,18 +138,18 @@ public class EventHubNotificationProcessor implements NotificationProcessor {
         return out;
     }
 
-    /** L'URL des messages du hub, en https. */
+    /** The URL of the hub's messages, in https. */
     static URI messages(Map<String, String> parts) {
         String endpoint = parts.get("Endpoint");
         String hub = parts.get("EntityPath");
         if (StringUtils.isAnyBlank(endpoint, hub, parts.get("SharedAccessKeyName"), parts.get("SharedAccessKey"))) {
-            throw new IllegalArgumentException("chaîne de connexion Event Hub incomplète (Endpoint, SharedAccessKeyName, SharedAccessKey, EntityPath)");
+            throw new IllegalArgumentException("incomplete Event Hub connection string (Endpoint, SharedAccessKeyName, SharedAccessKey, EntityPath)");
         }
         URI base = URI.create(endpoint.replaceFirst("^sb://", "https://"));
         return URI.create("https://" + base.getHost() + "/" + URLEncoder.encode(hub, StandardCharsets.UTF_8) + "/messages");
     }
 
-    /** Le jeton SAS d'une ressource (documentation Azure « Generate SAS token »), valable une heure. */
+    /** The SAS token of a resource (Azure documentation "Generate SAS token"), valid for one hour. */
     static String sas(URI resource, String keyName, String key, Instant now) {
         try {
             String uri = URLEncoder.encode(resource.toString(), StandardCharsets.UTF_8);
@@ -185,26 +185,26 @@ public class EventHubNotificationProcessor implements NotificationProcessor {
                 EntityUtils.consume(response.getEntity());
                 return response.getCode();
             });
-            log.info("Alerte {} vers l'Event Hub {} : HTTP {}", payload.get("event"), url.getHost(), status);
+            log.info("Alert {} to Event Hub {}: HTTP {}", payload.get("event"), url.getHost(), status);
             record(payload, status >= 200 && status < 300 ? NotificationDelivery.DELIVERED : NotificationDelivery.FAILED, status, null, url.getHost());
             return NotificationDeliveries.ofHttpStatus(status);
         } catch (Exception e) {
-            // Jamais la chaîne de connexion : elle porte la clé.
-            log.error("Alerte {} non envoyée vers l'Event Hub : {}", payload.get("event"), e.getMessage());
+            // Never the connection string: it carries the key.
+            log.error("Alert {} not sent to the Event Hub: {}", payload.get("event"), e.getMessage());
             boolean blocked = e instanceof IllegalArgumentException
-                    || e instanceof java.net.UnknownHostException && String.valueOf(e.getMessage()).startsWith("webhook refusé");
+                    || e instanceof java.net.UnknownHostException && String.valueOf(e.getMessage()).startsWith("webhook refused");
             record(payload, blocked ? NotificationDelivery.BLOCKED : NotificationDelivery.FAILED, null, e.getClass().getSimpleName(), null);
             return NotificationDeliveries.FAILED;
         }
     }
 
-    /** L'historique d'envoi et la métrique (2026-10-19) ; absent dans les tests unitaires. */
+    /** The send history and the metric (2026-10-19); absent in unit tests. */
     @lombok.Setter
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     @org.springframework.context.annotation.Lazy
     private NotificationDeliveryHistory deliveries;
 
-    /** Détaché ; jamais la chaîne de connexion ni le corps dans la ligne : l'hôte seul. */
+    /** Detached; never the connection string or the body in the row: the host only. */
     private void record(Map<String, Object> payload, String outcome, Integer status, String error, String host) {
         NotificationDelivery delivery = NotificationDeliveryHistory.of(payload, "eventhub", null);
         if (this.deliveries == null || delivery == null) {

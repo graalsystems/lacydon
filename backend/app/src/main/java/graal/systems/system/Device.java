@@ -57,20 +57,20 @@ public class Device implements Serializable, WithTargetAndMetadata, Persistable<
     private List<String> allowedInstanceTypes;
 
     /**
-     * Le device peut-il recevoir le Secret d'un run (identité du job, ADR 0025) ? Faux par défaut ;
-     * posé par l'administrateur de la PLATEFORME seulement, jamais par le device ni par un membre du
-     * locataire (ADR 0027, revue sécurité du 2026-10-01 point 3).
+     * Can the device receive the Secret of a run (job identity, ADR 0025)? False by default;
+     * set by the PLATFORM administrator only, never by the device or by a member of the
+     * tenant (ADR 0027, security review of 2026-10-01 point 3).
      */
     private boolean trusted;
     /**
-     * Mode {@code agent} (ADR 0085) : en ligne d'après la dernière {@code presence} signée reçue du
-     * device ; {@code null} pour un device {@code kubeconfig}, qui n'en émet pas. Écrit par la
-     * plateforme seule (consommateur des événements), jamais par un PATCH.
+     * {@code agent} mode (ADR 0085): online according to the last signed {@code presence} received from the
+     * device; {@code null} for a {@code kubeconfig} device, which emits none. Written by the
+     * platform only (event consumer), never by a PATCH.
      */
     private Boolean online;
-    /** L'instant (côté plateforme) de la dernière {@code presence} reçue ; mode {@code agent} seulement. */
+    /** The instant (platform side) of the last {@code presence} received; {@code agent} mode only. */
     private Instant lastSeen;
-    /** La version de l'agent edge, déclarée à l'enrôlement puis par chaque {@code presence}. */
+    /** The version of the edge agent, declared at enrollment then by each {@code presence}. */
     private String agentVersion;
     /**
      * The device logical location, ex: Helsinki DC3, GRA1 DC3, Geneva CH-GVA-2...
@@ -98,12 +98,12 @@ public class Device implements Serializable, WithTargetAndMetadata, Persistable<
         return true;
     }
 
-    /** Le mode kubeconfig (ADR 0027, push vers l'apiserver du device), celui d'avant le mode agent. */
+    /** The kubeconfig mode (ADR 0027, push to the device's apiserver), the one from before agent mode. */
     public static final String KUBECONFIG = "kubeconfig";
 
     /**
-     * Le mode de cible (ADR 0085, lot E4), en lecture seule dans la vue publique : {@code agent} ou
-     * {@code kubeconfig}. Calculé depuis {@code target.mode}, jamais stocké à part.
+     * The target mode (ADR 0085, lot E4), read-only in the public view: {@code agent} or
+     * {@code kubeconfig}. Computed from {@code target.mode}, never stored separately.
      */
     @Transient
     public String getMode() {

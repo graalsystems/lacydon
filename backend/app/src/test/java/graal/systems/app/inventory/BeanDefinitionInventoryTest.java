@@ -38,36 +38,36 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
 /**
- * L'inventaire des definitions de beans de {@code graal-api}, compare a une reference commitee
+ * The inventory of the bean definitions of {@code graal-api}, compared with a committed reference
  * ({@code src/test/resources/inventory/bean-definitions.txt}).
  *
- * <h2>Pourquoi</h2>
- * <p>Le renommage des paquets (C5) et la fusion des modules (C8) deplacent des centaines de
- * classes que Spring trouve par {@code @Import}, {@code @ComponentScan} et auto-configuration. Un
- * balayage qui ne couvre plus un paquet renomme, un {@code @ConditionalOnClass} sur un FQCN ecrit
- * en chaine, une configuration perdue dans un {@code @Import} : tout compile, et un bean manque —
- * ce qui ne se voit qu'a l'appel de la route, en 501 ou en 500. Ce test rend la perte visible.</p>
+ * <h2>Why</h2>
+ * <p>The package rename (C5) and the module merge (C8) move hundreds of
+ * classes that Spring finds through {@code @Import}, {@code @ComponentScan} and auto-configuration. A
+ * scan that no longer covers a renamed package, a {@code @ConditionalOnClass} on an FQCN written
+ * as a string, a configuration lost in an {@code @Import}: everything compiles, and a bean is missing —
+ * which only shows when the route is called, as 501 or 500. This test makes the loss visible.</p>
  *
- * <h2>Comment, sans base ni Keycloak</h2>
- * <p>L'application demarre par SON {@code main} ({@link GraalApplication#main}, donc son
- * generateur de noms de beans, son {@code application.yml}, {@code graal-defaults.yml} et les
- * drapeaux par defaut), et s'arrete juste avant les singletons : un {@link SpringApplicationHook}
- * appelle {@link GenericApplicationContext#refreshForAotProcessing}, qui execute les
- * post-processeurs de fabrique (balayages, {@code @Import}, {@code @Bean}, conditions) sans
- * instancier un seul bean applicatif — la phase qu'utilise l'AOT de Spring au build — puis
- * abandonne le demarrage ({@link SpringApplication.AbandonedRunException}).</p>
+ * <h2>How, without database or Keycloak</h2>
+ * <p>The application starts through ITS {@code main} ({@link GraalApplication#main}, hence its
+ * bean name generator, its {@code application.yml}, {@code graal-defaults.yml} and the
+ * default flags), and stops just before the singletons: a {@link SpringApplicationHook}
+ * calls {@link GenericApplicationContext#refreshForAotProcessing}, which runs the
+ * factory post-processors (scans, {@code @Import}, {@code @Bean}, conditions) without
+ * instantiating a single application bean — the phase Spring AOT uses at build time — then
+ * abandons startup ({@link SpringApplication.AbandonedRunException}).</p>
  *
- * <h2>Ce qui est compare</h2>
- * <p>Une ligne par definition : le nom SANS PAQUET de son type ({@link ClassUtils#getShortName},
- * {@code WorkloadsModule.CodeApi}), suivi, pour une methode {@code @Bean}, de sa classe et de son
- * nom. Pas les noms de beans : {@code FullyQualifiedAnnotationBeanNameGenerator} y met le paquet,
- * que C5 change. La liste est triee ; la comparaison est un multi-ensemble.</p>
+ * <h2>What is compared</h2>
+ * <p>One line per definition: the name WITHOUT PACKAGE of its type ({@link ClassUtils#getShortName},
+ * {@code WorkloadsModule.CodeApi}), followed, for a {@code @Bean} method, by its class and its
+ * name. Not the bean names: {@code FullyQualifiedAnnotationBeanNameGenerator} puts the package in them,
+ * which C5 changes. The list is sorted; the comparison is a multiset.</p>
  *
- * <h2>Mettre a jour la reference</h2>
- * <p>Un ajout ou un retrait VOULU de bean :
+ * <h2>Updating the reference</h2>
+ * <p>An INTENDED addition or removal of a bean:
  * {@code INVENTORY_UPDATE=true ./mvnw -pl app -am test -Dtest=BeanDefinitionInventoryTest
- * -Dsurefire.failIfNoSpecifiedTests=false}, puis relire le diff. Un renommage ou une fusion ne
- * regenere RIEN.</p>
+ * -Dsurefire.failIfNoSpecifiedTests=false}, then review the diff. A rename or a merge
+ * regenerates NOTHING.</p>
  */
 class BeanDefinitionInventoryTest {
 
@@ -76,10 +76,10 @@ class BeanDefinitionInventoryTest {
             || Boolean.parseBoolean(System.getenv("INVENTORY_UPDATE"));
 
     /**
-     * Les auto-configurations des bibliotheques de TEST du module (C7 : Testcontainers pour
-     * {@code GraalApplicationContextTest}, Spring Modulith pour {@code ModularityTest}). Elles sont
-     * sur le classpath de ce test, pas dans {@code graal-api.jar} : les laisser entrer ferait
-     * mentir l'inventaire, qui decrit l'application livree.
+     * The auto-configurations of the module's TEST libraries (C7: Testcontainers for
+     * {@code GraalApplicationContextTest}, Spring Modulith for {@code ModularityTest}). They are
+     * on this test's classpath, not in {@code graal-api.jar}: letting them in would make
+     * the inventory lie, since it describes the delivered application.
      */
     private static final String TEST_ONLY_AUTO_CONFIGURATIONS = "--spring.autoconfigure.exclude="
             + "org.springframework.boot.testcontainers.properties.TestcontainersPropertySourceAutoConfiguration,"
@@ -87,14 +87,14 @@ class BeanDefinitionInventoryTest {
             + "org.springframework.modulith.core.config.ApplicationModuleInitializerRuntimeVerification";
 
     private static final String HEADER = """
-            # Inventaire des definitions de beans de graal-api (drapeaux par defaut), enregistrement
-            # seul : voir BeanDefinitionInventoryTest. Une ligne par definition, triee :
-            #   <type sans paquet>[ <- <classe de configuration sans paquet>#<methode @Bean>]
-            # Genere par INVENTORY_UPDATE=true ; ne jamais editer a la main.
+            # Inventory of the bean definitions of graal-api (default flags), registration
+            # only: see BeanDefinitionInventoryTest. One line per definition, sorted:
+            #   <type without package>[ <- <configuration class without package>#<@Bean method>]
+            # Generated by INVENTORY_UPDATE=true; never edit by hand.
             """;
 
     @Test
-    @DisplayName("les definitions de beans sont celles de la reference, au nom de classe pres")
+    @DisplayName("the bean definitions are those of the reference, up to the class name")
     void theRegisteredBeansMatchTheReference() throws IOException {
         List<String> inventory = inventory();
         assertThat(inventory).as("definitions enregistrees").isNotEmpty();
@@ -105,7 +105,7 @@ class BeanDefinitionInventoryTest {
             return;
         }
 
-        assertThat(REFERENCE).as("reference (INVENTORY_UPDATE=true pour la creer)").exists();
+        assertThat(REFERENCE).as("reference (INVENTORY_UPDATE=true to create it)").exists();
         List<String> expected = Files.readAllLines(REFERENCE, StandardCharsets.UTF_8).stream()
                 .filter(line -> !line.isBlank() && !line.startsWith("#"))
                 .toList();
@@ -113,16 +113,16 @@ class BeanDefinitionInventoryTest {
         Map<String, Long> missing = difference(expected, inventory);
         Map<String, Long> added = difference(inventory, expected);
         if (!missing.isEmpty() || !added.isEmpty()) {
-            fail(String.format("L'inventaire des beans a change (%d definitions attendues, %d enregistrees).%n"
-                            + "DISPARUES (%d) :%n%s%nAPPARUES (%d) :%n%s%n"
-                            + "Changement voulu ? Regenerer (INVENTORY_UPDATE=true) et relire le diff. Sinon, un bean s'est perdu.",
+            fail(String.format("The bean inventory has changed (%d definitions expected, %d registered).%n"
+                            + "GONE (%d):%n%s%nNEW (%d):%n%s%n"
+                            + "Intended change? Regenerate (INVENTORY_UPDATE=true) and review the diff. Otherwise, a bean got lost.",
                     expected.size(), inventory.size(),
                     missing.values().stream().mapToLong(Long::longValue).sum(), describe(missing),
                     added.values().stream().mapToLong(Long::longValue).sum(), describe(added)));
         }
     }
 
-    /** Demarre graal-api jusqu'aux definitions, sans singletons, et en rend l'inventaire trie. */
+    /** Starts graal-api up to the definitions, without singletons, and returns their sorted inventory. */
     static List<String> inventory() {
         AtomicReference<ConfigurableListableBeanFactory> captured = new AtomicReference<>();
         SpringApplicationHook hook = application -> new SpringApplicationRunListener() {
@@ -137,14 +137,14 @@ class BeanDefinitionInventoryTest {
         ConfigurableApplicationContext context = null;
         try {
             SpringApplication.withHook(hook, () -> GraalApplication.main(new String[]{TEST_ONLY_AUTO_CONFIGURATIONS}));
-            fail("le demarrage aurait du etre abandonne apres l'enregistrement des definitions");
+            fail("startup should have been aborted after the definitions were registered");
         } catch (SpringApplication.AbandonedRunException abandoned) {
             context = abandoned.getApplicationContext();
         }
 
         try {
             ConfigurableListableBeanFactory factory = captured.get();
-            assertThat(factory).as("fabrique capturee").isNotNull();
+            assertThat(factory).as("captured factory").isNotNull();
             List<String> lines = new ArrayList<>();
             for (String name : factory.getBeanDefinitionNames()) {
                 lines.add(line(factory, name));
@@ -189,7 +189,7 @@ class BeanDefinitionInventoryTest {
 
     private static String describe(Map<String, Long> lines) {
         if (lines.isEmpty()) {
-            return "  (aucune)";
+            return "  (none)";
         }
         return lines.entrySet().stream()
                 .map(e -> "  " + e.getKey() + (e.getValue() > 1 ? "  x" + e.getValue() : ""))

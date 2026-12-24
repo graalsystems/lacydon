@@ -29,8 +29,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Dette 39 : le kubeconfig d'une infrastructure et d'un device est SCELLÉ en base (colonne
- * {@code target}), ouvert à la lecture ; une ligne d'avant, en clair, se lit encore.
+ * Debt 39: the kubeconfig of an infrastructure and of a device is SEALED in the database (column
+ * {@code target}), opened on read; an earlier row, in clear, still reads.
  */
 class KubeconfigSealedTest {
 
@@ -50,7 +50,7 @@ class KubeconfigSealedTest {
         CoreJacksonConfigurer.configure(builder);
         mapper = builder.build();
         store = new StaticListableBeanFactory(Map.of("store",
-                new EncryptedMetadataTenantSecretStore("sel-de-test-de-trente-deux-caracteres"))).getBeanProvider(TenantSecretStore.class);
+                new EncryptedMetadataTenantSecretStore("test-salt-of-thirty-two-characters"))).getBeanProvider(TenantSecretStore.class);
     }
 
     private static Tenant tenant() {
@@ -68,7 +68,7 @@ class KubeconfigSealedTest {
     }
 
     @Test
-    @DisplayName("infrastructure : kubeconfig scellé en base, rendu en clair au domaine ; une ligne en clair d'avant se lit")
+    @DisplayName("infrastructure: kubeconfig sealed in the database, returned in clear to the domain; an earlier row in clear is read")
     void infrastructureKubeconfigIsSealed() throws Exception {
         R2dbcInfrastructureRepositoryAdapterImpl adapter = new R2dbcInfrastructureRepositoryAdapterImpl(db.newDatabaseClient(), store, mapper);
         Infrastructure infrastructure = new Infrastructure();
@@ -82,7 +82,7 @@ class KubeconfigSealedTest {
         infrastructure.setCreated(Instant.now());
         infrastructure.setUpdated(Instant.now());
         adapter.createInfrastructure(tenant(), infrastructure).block();
-        assertThat(((KubernetesTarget) infrastructure.getTarget()).getKubeconfig()).as("l'objet de l'appelant reste en clair").isEqualTo(KUBECONFIG);
+        assertThat(((KubernetesTarget) infrastructure.getTarget()).getKubeconfig()).as("the caller's object stays in clear").isEqualTo(KUBECONFIG);
 
         String stored = column("select target from s_system.infrastructure where id = '" + infrastructure.getId() + "'");
         assertThat(stored).doesNotContain(KUBECONFIG).doesNotContain("amV0b24").contains("enc:v2:");
@@ -90,25 +90,25 @@ class KubeconfigSealedTest {
         Infrastructure read = adapter.findInfrastructureById(tenant(), infrastructure.getId()).block();
         assertThat(((KubernetesTarget) read.getTarget()).getKubeconfig()).isEqualTo(KUBECONFIG);
 
-        // Une ligne écrite AVANT, en clair : lue telle quelle, scellée à la prochaine écriture.
+        // A row written BEFORE, in clear: read as is, sealed at the next write.
         exec("update s_system.infrastructure set target = '{\"type\":\"kubernetes\",\"mode\":\"kubeconfig\",\"kubeconfig\":\"" + KUBECONFIG + "\"}' where id = '" + infrastructure.getId() + "'");
         Infrastructure legacy = adapter.findInfrastructureById(tenant(), infrastructure.getId()).block();
         assertThat(((KubernetesTarget) legacy.getTarget()).getKubeconfig()).isEqualTo(KUBECONFIG);
         adapter.updateInfrastructure(tenant(), legacy).block();
         assertThat(column("select target from s_system.infrastructure where id = '" + infrastructure.getId() + "'")).doesNotContain(KUBECONFIG);
 
-        // Recopiée sur une autre ligne, la valeur scellée ne s'ouvre pas (clé liée à la ligne).
+        // Copied onto another row, the sealed value does not open (key bound to the row).
         assertThat(KubeconfigSealing.key("infrastructure", "a")).isNotEqualTo(KubeconfigSealing.key("infrastructure", "b"));
     }
 
     @Test
-    @DisplayName("trusted (2026-10-24) : écrit et relu ; faux -> la cible relue est marquée non fiable ; une ligne d'avant la colonne vaut vrai")
+    @DisplayName("trusted (2026-10-24): written and read back; false -> the target read back is marked untrusted; a row from before the column means true")
     void trustedIsPersisted() throws Exception {
         R2dbcInfrastructureRepositoryAdapterImpl adapter = new R2dbcInfrastructureRepositoryAdapterImpl(db.newDatabaseClient(), store, mapper);
         Infrastructure infrastructure = new Infrastructure();
         infrastructure.setId(UUID.randomUUID().toString());
-        infrastructure.setName("cluster du locataire");
-        infrastructure.setDescription("cluster du locataire");
+        infrastructure.setName("tenant cluster");
+        infrastructure.setDescription("tenant cluster");
         infrastructure.setType("private");
         infrastructure.setLocation("paris");
         infrastructure.setCountry("FR");
@@ -123,26 +123,26 @@ class KubeconfigSealedTest {
         assertThat(read.isTrusted()).isFalse();
         assertThat(((KubernetesTarget) read.getTarget()).isUntrusted()).isTrue();
         assertThat(column("select target from s_system.infrastructure where id = '" + infrastructure.getId() + "'"))
-                .as("le marqueur n'est pas sérialisé dans la cible").doesNotContain("untrusted");
+                .as("the marker is not serialized into the target").doesNotContain("untrusted");
 
         read.setTrusted(true);
         adapter.updateInfrastructure(tenant(), read).block();
         assertThat(adapter.findInfrastructureById(tenant(), infrastructure.getId()).block().isTrusted()).isTrue();
 
-        // Une ligne insérée sans la colonne (comme avant la migration) prend le défaut : vrai.
+        // A row inserted without the column (as before the migration) takes the default: true.
         String legacy = UUID.randomUUID().toString();
         exec("insert into s_system.infrastructure(id, tenant_id, type, name, description, location, country, target, created, updated, locked) values ('"
-                + legacy + "', 't-kube', 'private', 'ancienne', 'ancienne', 'paris', 'FR', '{\"type\":\"kubernetes\",\"mode\":\"in-cluster\"}', now(), now(), false)");
+                + legacy + "', 't-kube', 'private', 'old', 'old', 'paris', 'FR', '{\"type\":\"kubernetes\",\"mode\":\"in-cluster\"}', now(), now(), false)");
         assertThat(adapter.findInfrastructureById(tenant(), legacy).block().isTrusted()).isTrue();
     }
 
     @Test
-    @DisplayName("device : kubeconfig scellé en base, rendu en clair au domaine")
+    @DisplayName("device: kubeconfig sealed in the database, returned in clear to the domain")
     void deviceKubeconfigIsSealed() throws Exception {
         R2dbcDeviceRepositoryAdapterImpl adapter = new R2dbcDeviceRepositoryAdapterImpl(db.newDatabaseClient(), store, mapper);
         Device device = new Device();
         device.setId(UUID.randomUUID().toString());
-        device.setName("appareil");
+        device.setName("device");
         if (java.security.Security.getProvider("BC") == null) {
             java.security.Security.addProvider(new org.bouncycastle.jce.provider.BouncyCastleProvider());
         }

@@ -12,14 +12,14 @@ package graal.systems.system;
 import java.util.Optional;
 
 /**
- * Le cluster Spark standalone d'un run (ADR 0047) : le SEUL calcul, lu par l'ordonnanceur
- * ({@code SparkDistributedMode}), les quotas ({@link RunFootprint}) et la facturation ({@code EventManager}), sur le
- * modèle de {@link FlinkClusterSpec}. Demandé par {@code number_executors} ≥ {@value #MIN_EXECUTORS} pour {@code spark}
- * et, depuis l'ADR 0105 (lot H7), pour {@code hive} et {@code apachesqoop} ; absent ou en dessous : un seul pod (mode
- * local). Plafonné à {@value #MAX_EXECUTORS} workers, de la taille de {@code executor_instance_type} (à défaut
- * {@code instance_type}). Le master, de taille fixe, n'est ni compté ni facturé.
+ * The standalone Spark cluster of a run (ADR 0047): the ONLY computation, read by the scheduler ({@code
+ * SparkDistributedMode}), quotas ({@link RunFootprint}) and billing ({@code EventManager}), on the model of
+ * {@link FlinkClusterSpec}. Requested by {@code number_executors} ≥ {@value #MIN_EXECUTORS} for {@code
+ * spark} and, since ADR 0105 (lot H7), for {@code hive} and {@code apachesqoop}; absent or below: a single
+ * pod (local mode). Capped at {@value #MAX_EXECUTORS} workers, of the size of {@code executor_instance_type}
+ * (failing that, {@code instance_type}). The master, of fixed size, is neither counted nor billed.
  *
- * @param requested la demande telle qu'écrite, avant plafond (journal du run)
+ * @param requested the request as written, before the cap (run log)
  */
 public record SparkClusterSpec(int executors, String executorInstanceType, int requested) {
 

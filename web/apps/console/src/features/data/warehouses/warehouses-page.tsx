@@ -13,12 +13,12 @@ import { WarehouseStatusBadge } from './warehouse-status';
 import { EntityRef } from '@/features/references/entity-ref';
 
 /**
- * Entrepôts SQL — liste (porting README #73, brief `docs/porting/vague-2/entrepots.md`).
- * `GET /datawarehouses` est paginé au contrat (`DataWarehousePage`) : pagination serveur.
+ * SQL warehouses — list (porting README #73, brief `docs/porting/wave-2/warehouses.md`).
+ * `GET /datawarehouses` is paginated in the contract (`DataWarehousePage`): server pagination.
  *
- * « Nouvel entrepôt » (2026-10-23 ; ADR 0104 le 2026-11-04) : un Trino dédié sur une infrastructure du locataire
- * (jamais dans `graal-run`), une base gérée ou une base externe ; Starburst, DB2 et Snowflake, coupés au
- * backend, ne sont pas proposés (`warehouse-forms.ts`).
+ * "New warehouse" (2026-10-23; ADR 0104 on 2026-11-04): a dedicated Trino on a tenant infrastructure
+ * (never in `graal-run`), a managed database or an external database; Starburst, DB2 and Snowflake, cut in the
+ * backend, are not offered (`warehouse-forms.ts`).
  */
 export function WarehousesPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();

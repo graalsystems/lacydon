@@ -12,7 +12,7 @@ import {
   segmentOf,
 } from './catalog-api';
 
-describe('catalogue — chemins REST et URL de la console', () => {
+describe('catalog — REST paths and console URLs', () => {
   const field = {
     level: 'field',
     layer: 'raw',
@@ -21,7 +21,7 @@ describe('catalogue — chemins REST et URL de la console', () => {
     field: 'tmoy',
   } as const;
 
-  it('chaque niveau pointe sur l’opération du contrat, parents compris', () => {
+  it('each level points to the contract operation, parents included', () => {
     expect(collectionUrl(undefined)).toBe('/layers');
     expect(collectionUrl({ level: 'layer', layer: 'raw' })).toBe('/layers/raw/databases');
     expect(entryUrl({ level: 'table', layer: 'raw', database: 'energie_demo', table: 'eco2mix' })).toBe(
@@ -30,26 +30,26 @@ describe('catalogue — chemins REST et URL de la console', () => {
     expect(entryUrl(field)).toBe('/layers/raw/databases/energie_demo/tables/eco2mix/fields/tmoy');
   });
 
-  it('parent, enfant et niveau se répondent', () => {
+  it('parent, child and level match each other', () => {
     expect(childLevel(undefined)).toBe('layer');
     expect(childLevel(parentOf(field))).toBe('field');
     expect(childPath(parentOf(field), 'tmoy')).toEqual(field);
     expect(parentOf({ level: 'layer', layer: 'raw' })).toBeUndefined();
   });
 
-  it('les URL de la console reprennent les noms techniques, encodés', () => {
+  it('console URLs use the technical names, encoded', () => {
     expect(consoleHref('energie-demo', field)).toBe('/energie-demo/catalog/raw/energie_demo/eco2mix/tmoy');
     expect(parentHref('energie-demo', undefined)).toBe('/energie-demo/catalog');
     expect(consoleHref('t', { level: 'layer', layer: 'a b' })).toBe('/t/catalog/a%20b');
   });
 
-  it('une entrée nommée « new » passe par son identifiant (le segment des formulaires de création)', () => {
+  it('an entry named “new” goes through its id (the segment of the creation forms)', () => {
     expect(segmentOf({ id: 'uuid-1', technical_name: 'raw' })).toBe('raw');
     expect(segmentOf({ id: 'uuid-2', technical_name: 'new' })).toBe('uuid-2');
     expect(segmentOf({})).toBeUndefined();
   });
 
-  it('les clés de cache sont préfixées par le tenant et distinguent les niveaux', () => {
+  it('cache keys are prefixed by the tenant and distinguish levels', () => {
     expect(catalogKeys.children('t', { level: 'layer', layer: 'raw' })).toEqual([
       't',
       'catalog',

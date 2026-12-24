@@ -9,7 +9,7 @@ package graal.systems.app.architecture;
  * #L%
  */
 
-import graal.systems.app.Garde;
+import graal.systems.app.Guard;
 import com.tngtech.archunit.core.domain.JavaClass;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -28,33 +28,33 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les frontieres entre contextes, verifiees par <strong>Spring Modulith</strong> — pour remplacer
- * la frontiere Maven avant la fusion des poms (C8). Chantier C7 de la revue du 2026-09-27.
+ * The boundaries between contexts, checked by <strong>Spring Modulith</strong> — to replace
+ * the Maven boundary before the merge of the poms (C8). Workstream C7 of the 2026-09-27 review.
  *
- * <h2>Le decoupage</h2>
- * <p>{@code ApplicationModules.of("graal.systems")}, en ignorant {@code graal.systems.app} : c'est
- * l'assemblage, le seul endroit ou les contextes se rencontrent (les ponts de
- * {@code graal.systems.app.bridge}). Un module par sous-paquet direct ; la plateforme est ouverte,
- * un contexte n'expose que son API hexagonale ({@link GraalModuleDetectionStrategy}).</p>
+ * <h2>The split</h2>
+ * <p>{@code ApplicationModules.of("graal.systems")}, ignoring {@code graal.systems.app}: it is
+ * the assembly, the only place where contexts meet (the bridges of
+ * {@code graal.systems.app.bridge}). One module per direct sub-package; the platform is open,
+ * a context only exposes its hexagonal API ({@link GraalModuleDetectionStrategy}).</p>
  *
- * <h2>Trois regles</h2>
+ * <h2>Three rules</h2>
  * <ol>
- *   <li><strong>Un contexte ne depend que de la plateforme</strong>, jamais d'un autre contexte :
- *       un contexte qui a besoin d'un autre passe par un pont d'{@code app}. C'est
- *       l'{@code allowedDependencies} que la revue voulait, calcule ici sans annotation.</li>
- *   <li><strong>La plateforme ne depend d'aucun contexte.</strong></li>
- *   <li><strong>Modulith ne releve aucun ecart nouveau</strong> ({@code detectViolations} : cycles,
- *       acces a un type interne, injection par champ). Les ecarts d'aujourd'hui sont figes dans
- *       {@value #MODULITH_ECARTS} et ne peuvent que baisser ({@link Ratchet}).</li>
+ *   <li><strong>A context only depends on the platform</strong>, never on another context:
+ *       a context that needs another goes through a bridge of {@code app}. It is the
+ *       {@code allowedDependencies} that the review wanted, computed here without annotation.</li>
+ *   <li><strong>The platform depends on no context.</strong></li>
+ *   <li><strong>Modulith reports no new deviation</strong> ({@code detectViolations}: cycles,
+ *       access to an internal type, field injection). Today's deviations are frozen in
+ *       {@value #MODULITH_DISCREPANCIES} and can only go down ({@link Ratchet}).</li>
  * </ol>
  */
-@Garde
+@Guard
 class ModularityTest {
 
-    static final String MODULITH_ECARTS = "src/test/resources/architecture/modulith-ecarts.txt";
-    static final String DEPENDANCES_ECARTS = "src/test/resources/architecture/dependances-entre-contextes.txt";
+    static final String MODULITH_DISCREPANCIES = "src/test/resources/architecture/modulith-gaps.txt";
+    static final String DEPENDENCY_DISCREPANCIES = "src/test/resources/architecture/dependances-entre-contextes.txt";
 
-    /** Les numeros de ligne changent a chaque edition d'un fichier : on les retire des ecarts. */
+    /** Line numbers change at each edit of a file: they are removed from the deviations. */
     private static final Pattern LINE = Pattern.compile("\\((\\w+\\.java):\\d+\\)");
 
     private static ApplicationModules modules;
@@ -62,13 +62,13 @@ class ModularityTest {
     @BeforeAll
     static void modules() {
         System.setProperty("spring.modulith.detection-strategy", GraalModuleDetectionStrategy.class.getName());
-        // D3 (2026-09-30) : graal.systems.mlflow (l'ancien wrapper-mlflow, ignore ici depuis C8) est
-        // retire ; le proxy MLflow vit dans le contexte system (graal.systems.system.api.mlflow).
+        // D3 (2026-09-30): graal.systems.mlflow (the old wrapper-mlflow, ignored here since C8) is
+        // removed; the MLflow proxy lives in the system context (graal.systems.system.api.mlflow).
         modules = ApplicationModules.of("graal.systems", JavaClass.Predicates.resideInAPackage("graal.systems.app.."));
     }
 
     @Test
-    @DisplayName("les modules detectes sont la plateforme et les dix contextes (ai depuis l ADR 0080), ni plus ni moins")
+    @DisplayName("the detected modules are the platform and the ten contexts (ai since ADR 0080), no more, no less")
     void theModulesAreThePlatformAndTheNineContexts() {
         Set<String> names = modules.stream().map(m -> m.getIdentifier().toString()).collect(Collectors.toCollection(TreeSet::new));
         Set<String> expected = new TreeSet<>(GraalModuleDetectionStrategy.PLATFORM);
@@ -77,7 +77,7 @@ class ModularityTest {
     }
 
     @Test
-    @DisplayName("un contexte ne depend que de la plateforme, et la plateforme d'aucun contexte")
+    @DisplayName("a context depends only on the platform, and the platform on no context")
     void contextsOnlyDependOnThePlatform() {
         TreeSet<String> observed = new TreeSet<>();
         for (ApplicationModule module : modules) {
@@ -89,21 +89,21 @@ class ModularityTest {
                     .map(d -> describe(source, platform, d))
                     .forEach(observed::add);
         }
-        Ratchet.check("Dependances entre contextes", Path.of(DEPENDANCES_ECARTS), observed);
+        Ratchet.check("Dependencies between contexts", Path.of(DEPENDENCY_DISCREPANCIES), observed);
     }
 
     @Test
-    @DisplayName("Spring Modulith ne releve aucun ecart nouveau (cycles, types internes)")
+    @DisplayName("Spring Modulith reports no new violation (cycles, internal types)")
     void modulithFindsNoNewViolation() {
         List<String> observed = modules.detectViolations().getMessages().stream()
                 .map(message -> LINE.matcher(message.replace('\n', ' ').strip()).replaceAll("($1)"))
                 .distinct()
                 .toList();
-        Ratchet.check("Spring Modulith", Path.of(MODULITH_ECARTS), observed);
+        Ratchet.check("Spring Modulith", Path.of(MODULITH_DISCREPANCIES), observed);
     }
 
     private static String describe(String source, boolean platform, ApplicationModuleDependency dependency) {
-        return (platform ? "plateforme " : "contexte ") + source + " -> " + dependency.getTargetModule().getIdentifier()
-                + " : " + dependency.getSourceType().getName() + " -> " + dependency.getTargetType().getName();
+        return (platform ? "platform " : "context ") + source + " -> " + dependency.getTargetModule().getIdentifier()
+                + ": " + dependency.getSourceType().getName() + " -> " + dependency.getTargetType().getName();
     }
 }

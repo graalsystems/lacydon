@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Jetons Keycloak, au même contrat que `dev/lib/common.sh` :
+"""Keycloak tokens, with the same contract as `dev/lib/common.sh`:
 
-- `jeton_client` = `client_credentials_token` (jeton MACHINE, `azp` = le client) ;
-- `jeton_utilisateur` = `user_token` (jeton d'UTILISATEUR, `azp = graal-ui`) : c'est `azp` que
-  `TenantBasedReactiveAuthenticationManagerResolver` regarde pour distinguer un USER d'un CLIENT, et
-  seul un USER peut créer un projet (sinon `MISSING_OWNER`).
+- `client_token` = `client_credentials_token` (MACHINE token, `azp` = the client);
+- `user_token` = `user_token` (USER token, `azp = graal-ui`): `azp` is what
+  `TenantBasedReactiveAuthenticationManagerResolver` looks at to tell a USER from a CLIENT, and
+  only a USER can create a project (otherwise `MISSING_OWNER`).
 
-Le grant `password` n'existe sur `graal-ui` que si le client l'autorise : `bootstrap.sh --direct-grants`
-pour le realm `admin`, `GRAAL_KEYCLOAK_UI_DIRECT_ACCESS_GRANTS=true` côté API pour un realm tenant.
-`ouvrir_direct_grants` est le repli DEV SEULEMENT quand ce n'est pas le cas (même geste que
-`enable_direct_grants` de bootstrap.sh, avec la représentation relue puis renvoyée : un PUT Keycloak
-sans le reste de la représentation la remplacerait — piège consigné dans dev/CLAUDE.md).
+The `password` grant only exists on `graal-ui` if the client allows it: `bootstrap.sh --direct-grants`
+for the `admin` realm, `GRAAL_KEYCLOAK_UI_DIRECT_ACCESS_GRANTS=true` on the API side for a tenant realm.
+`open_direct_grants` is the DEV ONLY fallback when that is not the case (same gesture as
+`enable_direct_grants` of bootstrap.sh, with the representation read back then sent again: a Keycloak PUT
+without the rest of the representation would replace it — trap recorded in dev/CLAUDE.md).
 """
 
 from __future__ import annotations
@@ -23,34 +23,34 @@ from collections.abc import Callable
 import httpx
 
 
-class JetonRefuse(RuntimeError):
-    def __init__(self, realm: str, client_id: str, erreur: str, description: str) -> None:
-        super().__init__(f"jeton refusé par Keycloak (realm {realm}, client {client_id}) : {erreur} — {description}")
-        self.erreur = erreur
+class TokenRejected(RuntimeError):
+    def __init__(self, realm: str, client_id: str, error_text: str, description: str) -> None:
+        super().__init__(f"token refused by Keycloak (realm {realm}, client {client_id}): {error_text} — {description}")
+        self.error_text = error_text
         self.description = description
 
 
-def _token(kc_url: str, realm: str, donnees: dict[str, str]) -> str:
-    reponse = httpx.post(f"{kc_url}/realms/{realm}/protocol/openid-connect/token", data=donnees, timeout=15)
-    if reponse.status_code != 200:
+def _token(kc_url: str, realm: str, dataset: dict[str, str]) -> str:
+    response = httpx.post(f"{kc_url}/realms/{realm}/protocol/openid-connect/token", data=dataset, timeout=15)
+    if response.status_code != 200:
         try:
-            corps = reponse.json()
+            body = response.json()
         except ValueError:
-            corps = {}
-        raise JetonRefuse(
+            body = {}
+        raise TokenRejected(
             realm,
-            donnees.get("client_id", "?"),
-            str(corps.get("error", reponse.status_code)),
-            str(corps.get("error_description", reponse.text[:200])),
+            dataset.get("client_id", "?"),
+            str(body.get("error", response.status_code)),
+            str(body.get("error_description", response.text[:200])),
         )
-    return str(reponse.json()["access_token"])
+    return str(response.json()["access_token"])
 
 
-def jeton_client(kc_url: str, realm: str, client_id: str, secret: str) -> str:
+def client_token(kc_url: str, realm: str, client_id: str, secret: str) -> str:
     return _token(kc_url, realm, {"grant_type": "client_credentials", "client_id": client_id, "client_secret": secret})
 
 
-def jeton_utilisateur(kc_url: str, realm: str, client_id: str, username: str, password: str) -> str:
+def user_token(kc_url: str, realm: str, client_id: str, username: str, password: str) -> str:
     return _token(
         kc_url,
         realm,
@@ -58,52 +58,52 @@ def jeton_utilisateur(kc_url: str, realm: str, client_id: str, username: str, pa
     )
 
 
-def payload(jeton: str) -> dict:
-    """Charge utile du JWT, sans vérification de signature : diagnostic uniquement."""
-    partie = jeton.split(".")[1]
-    partie += "=" * (-len(partie) % 4)
-    return json.loads(base64.urlsafe_b64decode(partie))
+def payload(token: str) -> dict:
+    """JWT payload, without signature verification: diagnostics only."""
+    part = token.split(".")[1]
+    part += "=" * (-len(part) % 4)
+    return json.loads(base64.urlsafe_b64decode(part))
 
 
-def realm_existe(kc_url: str, realm: str) -> bool:
+def realm_exists(kc_url: str, realm: str) -> bool:
     try:
         return httpx.get(f"{kc_url}/realms/{realm}/.well-known/openid-configuration", timeout=10).status_code == 200
     except httpx.HTTPError:
         return False
 
 
-class Fournisseur:
-    """Un jeton mis en cache et renouvelé 30 s avant son `exp` : les étapes n'y pensent pas."""
+class Provider:
+    """A token cached and renewed 30 s before its `exp`: the steps do not have to think about it."""
 
-    def __init__(self, fabrique: Callable[[], str]) -> None:
-        self._fabrique = fabrique
-        self._jeton = ""
+    def __init__(self, factory: Callable[[], str]) -> None:
+        self._factory = factory
+        self._access_token = ""
         self._exp = 0.0
 
     def __call__(self) -> str:
-        if not self._jeton or time.time() > self._exp - 30:
-            self._jeton = self._fabrique()
-            self._exp = float(payload(self._jeton).get("exp", time.time() + 60))
-        return self._jeton
+        if not self._access_token or time.time() > self._exp - 30:
+            self._access_token = self._factory()
+            self._exp = float(payload(self._access_token).get("exp", time.time() + 60))
+        return self._access_token
 
 
-def ouvrir_direct_grants(kc_url: str, admin_username: str, admin_password: str, realm: str, client_id: str) -> None:
-    """DEV SEULEMENT : autorise le grant `password` sur `<realm>/<client_id>` via l'admin du realm master."""
-    admin = jeton_utilisateur(kc_url, "master", "admin-cli", admin_username, admin_password)
-    entetes = {"Authorization": f"Bearer {admin}"}
+def open_direct_grants(kc_url: str, admin_username: str, admin_password: str, realm: str, client_id: str) -> None:
+    """DEV ONLY: allows the `password` grant on `<realm>/<client_id>` through the master realm admin."""
+    admin = user_token(kc_url, "master", "admin-cli", admin_username, admin_password)
+    headers = {"Authorization": f"Bearer {admin}"}
     clients = httpx.get(
-        f"{kc_url}/admin/realms/{realm}/clients", params={"clientId": client_id}, headers=entetes, timeout=15
+        f"{kc_url}/admin/realms/{realm}/clients", params={"clientId": client_id}, headers=headers, timeout=15
     )
     clients.raise_for_status()
-    trouves = [c for c in clients.json() if c.get("clientId") == client_id]
-    if not trouves:
-        raise RuntimeError(f"client {client_id} absent du realm {realm}")
-    representation = trouves[0]
+    found_items = [c for c in clients.json() if c.get("clientId") == client_id]
+    if not found_items:
+        raise RuntimeError(f"client {client_id} missing from realm {realm}")
+    representation = found_items[0]
     representation["directAccessGrantsEnabled"] = True
-    reponse = httpx.put(
+    response = httpx.put(
         f"{kc_url}/admin/realms/{realm}/clients/{representation['id']}",
         json=representation,
-        headers=entetes,
+        headers=headers,
         timeout=15,
     )
-    reponse.raise_for_status()
+    response.raise_for_status()

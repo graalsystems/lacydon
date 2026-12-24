@@ -11,10 +11,10 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-iam-updates-1.10-user-description.xml">
-    <!-- 2026-11-01 : le contrat déclare `User.description` depuis le legacy, mais aucune colonne ne le
-         portait — l'API l'acceptait et l'ignorait sans un mot (relevé en appliquant le fournisseur
-         Terraform). Retirer le champ du contrat est interdit (évolution additive seulement) : on le
-         stocke. Colonne NULL-able, ADDITIF. -->
+    <!-- 2026-11-01: the contract has declared `User.description` since the legacy code, but no column
+         held it — the API accepted it and ignored it without a word (noticed while applying the Terraform
+         provider). Removing the field from the contract is forbidden (additive evolution only): we
+         store it. NULL-able column, ADDITIVE. -->
     <changeSet author="graal" id="updates-1.10-user-description">
         <preConditions onFail="MARK_RAN">
             <not>

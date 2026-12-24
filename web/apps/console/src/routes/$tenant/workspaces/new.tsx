@@ -5,7 +5,7 @@ import { WorkspaceCreatePage } from '@/features/admin/workspaces/workspace-pages
 import { isWorkspaceType, type WorkspaceType } from '@/features/admin/workspaces/workspace-forms';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouvel espace de travail (porting README #85). `?type=` présélectionne le type (Jupyter par défaut). */
+/** New workspace (porting README #85). `?type=` preselects the type (Jupyter by default). */
 export const Route = createFileRoute('/$tenant/workspaces/new')({
   validateSearch: (search: Record<string, unknown>): { type: WorkspaceType } => ({
     type: isWorkspaceType(search['type']) ? search['type'] : 'jupyter',

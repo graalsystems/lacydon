@@ -37,9 +37,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * ADR 0129 : la liaison AUTOMATIQUE des comptes existants par adresse (trustEmail + flux
- * {@value KeycloakTrustedBrokerLogin#FLOW}) est une prise de compte sur un fournisseur quelconque. Elle est RÉSERVÉE à
- * la déclaration de l'exploitant : un administrateur de locataire ne peut la poser par AUCUN chemin de l'API publique
+ * ADR 0129: AUTOMATIC linking of existing accounts by address (trustEmail + flow
+ * {@value KeycloakTrustedBrokerLogin#FLOW}) is an account takeover on an arbitrary provider. It is RESERVED to
+ * the operator's declaration: a tenant administrator cannot set it through ANY path of the public API
  * ({@code POST/PATCH /api/v1/identity-providers}).
  */
 class EmailLinkingIsOperatorOnlyTest {
@@ -62,7 +62,7 @@ class EmailLinkingIsOperatorOnlyTest {
     }
 
     @Test
-    @DisplayName("aucune clé de metadata ne la demande : chaque tentative est refusée (400 IDENTITY_PROVIDER_INVALID), en OIDC comme en SAML")
+    @DisplayName("no metadata key requests it: each attempt is refused (400 IDENTITY_PROVIDER_INVALID), in OIDC as in SAML")
     void noMetadataKeyAsksForIt() {
         for (String key : ATTEMPTS) {
             assertThat(IdentityProviderTypes.problem(sso(Map.of(key, KeycloakTrustedBrokerLogin.FLOW))))
@@ -73,15 +73,15 @@ class EmailLinkingIsOperatorOnlyTest {
     }
 
     @Test
-    @DisplayName("ce que l'API envoie à Keycloak porte TOUJOURS trustEmail faux et le flux « first broker login », quoi que dise le corps")
+    @DisplayName("what the API sends to Keycloak ALWAYS carries trustEmail false and the “first broker login” flow, whatever the body says")
     void whatTheApiSendsIsNeverTrusted() {
         IdentityProviderRepresentation sent = KeycloakFederation.identityProvider(sso(Map.of("trust_email", true,
                 "first_broker_login_flow_alias", KeycloakTrustedBrokerLogin.FLOW)), Map.of());
         assertThat(sent.isTrustEmail()).isFalse();
         assertThat(sent.getFirstBrokerLoginFlowAlias()).isEqualTo("first broker login");
 
-        // Une configuration EN PLACE qui porterait le flux de confiance (fournisseur déclaré) ne le transmet pas à un
-        // PATCH de l'API : la liaison tombe jusqu'au tour suivant de la réconciliation (le sens sûr).
+        // A configuration IN PLACE that carried the trust flow (declared provider) does not pass it on to a
+        // PATCH of the API: the link drops until the next reconciliation round (the safe direction).
         IdentityProviderRepresentation patched = KeycloakFederation.identityProvider(sso(Map.of()),
                 Map.of("firstBrokerLoginFlowAlias", KeycloakTrustedBrokerLogin.FLOW, "trustEmail", "true"));
         assertThat(patched.isTrustEmail()).isFalse();
@@ -89,11 +89,11 @@ class EmailLinkingIsOperatorOnlyTest {
     }
 
     @Test
-    @DisplayName("le corps JSON de l'API n'a aucun champ pour la porter : des propriétés inconnues ne laissent rien sur le fournisseur")
+    @DisplayName("the API's JSON body has no field to carry it: unknown properties leave nothing on the provider")
     void theBodyHasNoFieldForIt() {
         for (Field field : IdentityProvider.class.getDeclaredFields()) {
             String name = field.getName().toLowerCase(Locale.ROOT);
-            assertThat(name).as("champ %s", field.getName()).doesNotContain("trust").doesNotContain("link").doesNotContain("flow");
+            assertThat(name).as("field %s", field.getName()).doesNotContain("trust").doesNotContain("link").doesNotContain("flow");
         }
         JsonMapper mapper = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .addMixIn(IdentityProvider.class, IdentityProviderMixin.class).build();
@@ -111,7 +111,7 @@ class EmailLinkingIsOperatorOnlyTest {
     }
 
     @Test
-    @DisplayName("le port d'entrée de l'API ne l'expose pas, et le gestionnaire ne l'appelle jamais (création, PATCH, suppression)")
+    @DisplayName("the API's inbound port does not expose it, and the handler never calls it (creation, PATCH, deletion)")
     @SuppressWarnings("unchecked")
     void theApiPathNeverCallsIt() {
         List<String> methods = Arrays.stream(IdentityProviderManagerInputPort.class.getMethods()).map(Method::getName)
@@ -137,7 +137,7 @@ class EmailLinkingIsOperatorOnlyTest {
 
         manager.createIdentityProvider(tenant, sso(Map.of("auto_redirect", true))).block();
         IdentityProvider renamed = sso(Map.of("default_scope", "openid email"));
-        renamed.setName("Renommé");
+        renamed.setName("Renamed");
         manager.updateIdentityProvider(tenant, sso(Map.of()), renamed).block();
         manager.deleteIdentityProviderById(tenant, "idp-1").block();
 

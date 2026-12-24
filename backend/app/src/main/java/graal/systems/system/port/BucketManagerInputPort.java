@@ -41,14 +41,14 @@ public interface BucketManagerInputPort {
 
     Mono<Blob> downloadFile(Tenant tenant, Bucket bucket, String id);
 
-    /** {@link #downloadFile(Tenant, Bucket, String)} pour une plage d'octets ({@code null} : l'objet entier). */
+    /** {@link #downloadFile(Tenant, Bucket, String)} for a byte range ({@code null}: the whole object). */
     default Mono<graal.systems.core.BlobDownload> downloadFile(Tenant tenant, Bucket bucket, String id, graal.systems.core.ByteRange range) {
         return downloadFile(tenant, bucket, id).map(blob -> new graal.systems.core.BlobDownload.Whole(blob, false));
     }
 
     Mono<Void> deleteFiles(Tenant tenant, Bucket bucket, List<String> paths);
 
-    /** Les objets sous un préfixe (le capteur des déclencheurs, sous l'identité système ; aucun droit vérifié ici). */
+    /** The objects under a prefix (the trigger sensor, under the system identity; no permission checked here). */
     Flux<graal.systems.system.StoredObject> listObjects(Tenant tenant, Bucket bucket, String prefix, int limit);
 
 }

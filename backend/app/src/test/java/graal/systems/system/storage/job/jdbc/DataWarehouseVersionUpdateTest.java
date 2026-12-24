@@ -33,14 +33,14 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * La majeure d'un entrepôt change à la bascule d'une montée (ADR 0100, addendum) : la mise à jour de la ligne doit
- * l'écrire. Avant 2026-12-17 l'UPDATE l'oubliait, et l'API annonçait encore l'ancienne majeure d'un serveur monté.
- * Sans base : la requête et ses paramètres sont lus sur un DatabaseClient simulé.
+ * A warehouse's major changes at the switchover of an upgrade (ADR 0100, addendum): the row update must
+ * write it. Before 2026-12-17 the UPDATE forgot it, and the API still announced the old major of an upgraded server.
+ * Without a database: the query and its parameters are read on a mock DatabaseClient.
  */
 class DataWarehouseVersionUpdateTest {
 
     @Test
-    @DisplayName("updateDataWarehouse écrit la version (gardée telle quelle quand l'objet n'en porte pas)")
+    @DisplayName("updateDataWarehouse writes the version (kept as is when the object carries none)")
     @SuppressWarnings("unchecked")
     void theUpdateWritesTheVersion() {
         DatabaseClient client = Mockito.mock(DatabaseClient.class);
@@ -55,7 +55,7 @@ class DataWarehouseVersionUpdateTest {
         tenant.setId("t-1");
         DataWarehouse dataWarehouse = new DataWarehouse();
         dataWarehouse.setId("dw-1");
-        dataWarehouse.setName("entrepot");
+        dataWarehouse.setName("warehouse");
         dataWarehouse.setVersion("18");
         dataWarehouse.setUpdated(Instant.parse("2026-12-17T13:55:02Z"));
 

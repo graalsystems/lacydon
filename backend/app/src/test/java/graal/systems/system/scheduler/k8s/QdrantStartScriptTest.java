@@ -25,14 +25,14 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le script de démarrage d'un pair Qdrant (ADR 0120), EXÉCUTÉ par {@code /bin/sh} avec un {@code entrypoint.sh} factice.
+ * The startup script of a Qdrant peer (ADR 0120), EXECUTED by {@code /bin/sh} with a dummy {@code entrypoint.sh}.
  *
- * <p>Mesuré le 2026-11-14 sur k3s par {@code dev/smoke/datastores-bout-en-bout.sh} (Qdrant 3 répliques, création par
- * l'API) : deux créations sur trois, les pairs 1 et 2 démarrent avant que le pair 0 écoute sur le port p2p et paniquent
- * (« Can't initialize consensus: Failed to initialize Consensus for new Raft state: Failed to create timeout channel:
- * transport error », code 101) ; le pod passe {@code CrashLoopBackOff} et le magasin est lu {@code failed} 10 à 11 s
- * après sa création, avant de se reformer seul au redémarrage suivant. Un pair autre que 0 attend désormais que le port
- * p2p du pair 0 accepte une connexion (borné par {@code GRAAL_SEED_WAIT}, 300 s), puis rejoint le cluster.</p>
+ * <p>Measured on 2026-11-14 on k3s by {@code dev/smoke/datastores-bout-en-bout.sh} (Qdrant 3 replicas, created through
+ * the API): two creations out of three, peers 1 and 2 start before peer 0 listens on the p2p port and panic
+ * ("Can't initialize consensus: Failed to initialize Consensus for new Raft state: Failed to create timeout channel:
+ * transport error", code 101); the pod goes {@code CrashLoopBackOff} and the store reads {@code failed} 10 to 11 s
+ * after its creation, before re-forming on its own at the next restart. A peer other than 0 now waits for peer 0's p2p
+ * port to accept a connection (bounded by {@code GRAAL_SEED_WAIT}, 300 s), then joins the cluster.</p>
  */
 @EnabledOnOs({OS.LINUX, OS.MAC})
 class QdrantStartScriptTest {
@@ -46,7 +46,7 @@ class QdrantStartScriptTest {
         Files.setPosixFilePermissions(entrypoint, PosixFilePermissions.fromString("rwxr-xr-x"));
         ProcessBuilder builder = new ProcessBuilder("/bin/sh", "-c", QdrantEngine.START_SCRIPT).directory(this.dir.toFile());
         builder.environment().put("HOSTNAME", hostname);
-        // Le pair 0 vu par le script : « ${GRAAL_SEED}.${GRAAL_PEERS_DOMAIN} » = 127.0.0.1.
+        // Peer 0 as seen by the script: "${GRAAL_SEED}.${GRAAL_PEERS_DOMAIN}" = 127.0.0.1.
         builder.environment().put("GRAAL_SEED", "127");
         builder.environment().put("GRAAL_PEERS_DOMAIN", "0.0.1");
         builder.environment().put("GRAAL_P2P_PORT", Integer.toString(port));
@@ -66,11 +66,11 @@ class QdrantStartScriptTest {
     void aFollowerWaitsForTheSeedPeerBeforeBootstrapping() throws Exception {
         int port = freePort();
         Process follower = start("ds-x-1", port, 60);
-        // Le pair 0 n'écoute pas encore : le pair 1 ne démarre PAS Qdrant (il paniquait ici).
-        assertThat(follower.waitFor(5, TimeUnit.SECONDS)).as("le pair 1 attend le pair 0").isFalse();
+        // Peer 0 is not listening yet: peer 1 does NOT start Qdrant (it panicked here).
+        assertThat(follower.waitFor(5, TimeUnit.SECONDS)).as("peer 1 waits for peer 0").isFalse();
         assertThat(this.dir.resolve("args")).doesNotExist();
         try (ServerSocket seed = new ServerSocket(port, 50, InetAddress.getLoopbackAddress())) {
-            assertThat(follower.waitFor(20, TimeUnit.SECONDS)).as("le pair 1 démarre dès que le pair 0 écoute").isTrue();
+            assertThat(follower.waitFor(20, TimeUnit.SECONDS)).as("peer 1 starts as soon as peer 0 is listening").isTrue();
         }
         assertThat(follower.exitValue()).isZero();
         assertThat(Files.readString(this.dir.resolve("args")).strip())
@@ -85,7 +85,7 @@ class QdrantStartScriptTest {
         assertThat(Files.readString(this.dir.resolve("args")).strip()).isEqualTo("--uri https://ds-x-0.0.0.1:" + port);
         Files.delete(this.dir.resolve("args"));
 
-        // Borne atteinte : Qdrant démarre quand même (et le redémarrage de Kubernetes prend le relais), jamais d'attente infinie.
+        // Bound reached: Qdrant starts anyway (and the Kubernetes restart takes over), never an infinite wait.
         Process follower = start("ds-x-2", port, 4);
         assertThat(follower.waitFor(30, TimeUnit.SECONDS)).isTrue();
         assertThat(Files.readString(this.dir.resolve("args"))).contains("--bootstrap https://127.0.0.1:" + port);

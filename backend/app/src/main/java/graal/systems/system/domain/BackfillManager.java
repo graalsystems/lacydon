@@ -38,23 +38,23 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Les backfills (2026-10-06, `feat/planification-rattrapage`, registre des écarts F3.12) : rejouer un
- * job ou un workflow planifié par cron sur chaque occurrence d'un intervalle passé, chaque run avec sa
- * date logique ({@code GRAAL_LOGICAL_DATE}).
+ * Backfills (2026-10-06, `feat/planification-rattrapage`, gap registry F3.12): replaying a
+ * cron-scheduled job or workflow on each occurrence of a past interval, each run with its
+ * logical date ({@code GRAAL_LOGICAL_DATE}).
  *
- * <p><b>Droits</b> : créer et annuler = le droit de LANCER un run de la cible ({@code /run/create} sur
- * elle ou sur son projet, comme {@code POST …/runs}) ; lire = ce droit, ou {@code /run/read}, ou la
- * lecture de la cible. Cible absente ou d'un autre locataire → 404 ; sans droit → 403.
+ * <p><b>Permissions</b>: creating and canceling = the permission to LAUNCH a run of the target
+ * ({@code /run/create} on it or on its project, like {@code POST …/runs}); reading = this permission, or
+ * {@code /run/read}, or reading the target. Target absent or of another tenant → 404; no permission → 403.
  *
- * <p><b>Bornes</b> : la cible doit être planifiée par cron (ce sont ses occurrences qu'on rejoue) ;
- * l'intervalle est passé ({@code end <= maintenant}) ; au plus {@code graal.system.backfill.max-runs}
- * dates (100 par défaut) ; parallélisme 1 à {@code graal.system.backfill.max-parallel} (5). Une date
- * déjà tenue par un autre backfill de la même cible → 400 {@code BACKFILL_OVERLAP}.
+ * <p><b>Bounds</b>: the target must be scheduled by cron (its occurrences are what is replayed);
+ * the interval is in the past ({@code end <= now}); at most {@code graal.system.backfill.max-runs}
+ * dates (100 by default); parallelism 1 to {@code graal.system.backfill.max-parallel} (5). A date
+ * already held by another backfill of the same target → 400 {@code BACKFILL_OVERLAP}.
  *
- * <p><b>Lancement</b> : ici, rien n'est lancé — {@code BackfillRunner} réserve les dates peu à peu et
- * lance chaque run par le même chemin qu'un run manuel (enrichisseurs, donc QUOTAS : un quota atteint
- * remet la date en attente, elle repart quand le quota se libère). <b>Annulation</b> : les dates en
- * attente sont annulées, les runs en cours TUÉS (même geste qu'un {@code PATCH status=killed}).
+ * <p><b>Launching</b>: nothing is launched here — {@code BackfillRunner} reserves the dates little by little
+ * and launches each run through the same path as a manual run (enrichers, hence QUOTAS: a quota reached puts
+ * the date back to pending, it goes again when the quota frees up). <b>Cancellation</b>: pending dates are
+ * canceled, running runs KILLED (same action as a {@code PATCH status=killed}).
  */
 @Slf4j
 @Service
@@ -90,7 +90,7 @@ public class BackfillManager implements BackfillManagerInputPort {
         this.issuers = issuers;
     }
 
-    /** La cible lue (sans contrôle de droit), avec son projet et sa planification. */
+    /** The target as read (without permission check), with its project and schedule. */
     private record Target(String id, String projectId, Schedule schedule) {
     }
 
@@ -110,10 +110,11 @@ public class BackfillManager implements BackfillManagerInputPort {
     }
 
     /**
-     * ADR 0102 (revue sécurité du 2026-11-03) : un run lancé par un backfill part sous l'identité système ; les étapes
-     * du workflow visé doivent donc passer, sous l'appelant qui l'arme, le contrôle d'un lancement manuel
-     * ({@code WorkflowManager#checkTasks} : connexions, passerelle LLM, buckets, cibles…). Sans lui, qui n'a que
-     * {@code /run/create} ferait tourner par ce détour des étapes qu'il ne peut pas lancer à la main.
+     * ADR 0102 (security review of 2026-11-03): a run launched by a backfill starts under the system identity;
+     * the steps of the targeted workflow must therefore pass, under the caller who arms it, the check of a
+     * manual launch ({@code WorkflowManager#checkTasks}: connections, LLM gateway, buckets, targets…). Without
+     * it, someone who only has {@code /run/create} would get steps they cannot launch by hand to run through
+     * this detour.
      */
     @lombok.Setter
     @Autowired(required = false)
@@ -144,7 +145,7 @@ public class BackfillManager implements BackfillManagerInputPort {
                 Scope.of(type(kind), target.id(), read)), work);
     }
 
-    /** Les dates logiques du backfill, ou l'erreur 400 qui dit pourquoi il n'y en a pas. */
+    /** The logical dates of the backfill, or the 400 error that says why there are none. */
     List<Instant> logicalDates(Schedule schedule, Backfill request, Instant now) {
         if (!(schedule instanceof CronSchedule cron) || cron.getCron() == null) {
             throw StandardErrorCodes.BACKFILL_INVALID.wrapAsException("the target is not scheduled by cron");
@@ -187,7 +188,7 @@ public class BackfillManager implements BackfillManagerInputPort {
                     backfill.setStart(request.getStart());
                     backfill.setEnd(request.getEnd());
                     backfill.setMaxParallel(request.getMaxParallel() == null ? 1 : request.getMaxParallel());
-                    // La cible du run : celle demandée, sinon celle du cron.
+                    // The run target: the requested one, otherwise the cron's.
                     boolean asked = StringUtils.isNotBlank(request.getInfrastructureId()) || StringUtils.isNotBlank(request.getDeviceId());
                     backfill.setInfrastructureId(asked ? request.getInfrastructureId() : cron.getInfrastructureId());
                     backfill.setDeviceId(asked ? request.getDeviceId() : cron.getDeviceId());
@@ -236,7 +237,7 @@ public class BackfillManager implements BackfillManagerInputPort {
                                         .then(this.backfills.find(tenant, kind, target.id(), backfillId)))));
     }
 
-    /** Tue le run d'une date lancée, sous l'identité système ; un échec est journalisé, pas propagé. */
+    /** Kills the run of a launched date, under the system identity; a failure is logged, not propagated. */
     Mono<Void> kill(Tenant tenant, BackfillItem item) {
         if (item.runId() == null) {
             return Mono.empty();
@@ -262,7 +263,7 @@ public class BackfillManager implements BackfillManagerInputPort {
         return SystemAuthentications.runAsSystem(killed, tenant.getId(), this.issuers)
                 .then(this.backfills.markFinished(item, BackfillItem.CANCELLED, "cancelled with its backfill", this.instantFactory.now()))
                 .onErrorResume(e -> {
-                    log.warn("backfill {} : run {} non tué : {}", item.backfillId(), item.runId(), e.toString());
+                    log.warn("backfill {}: run {} not killed: {}", item.backfillId(), item.runId(), e.toString());
                     return Mono.empty();
                 });
     }

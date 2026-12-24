@@ -9,24 +9,24 @@ import {
 import { queryOptions } from '@tanstack/react-query';
 
 /**
- * Streams — tag `stream`. Le schéma `Stream` du contrat décrit, depuis le 2026-10-19, ce que
- * `StreamManager` accepte et rend : `type` (`managed` | `external`), `options` discriminées par
- * moteur (`kafka` | `pulsar`), `infrastructure_id`, et en lecture `version`, `status` (lu sur le pod)
- * et `public_url` (l'adresse d'amorçage du Service, dans `graal-run`).
+ * Streams — `stream` tag. The contract's `Stream` schema describes, since 2026-10-19, what
+ * `StreamManager` accepts and returns: `type` (`managed` | `external`), `options` discriminated by
+ * engine (`kafka` | `pulsar`), `infrastructure_id`, and on read `version`, `status` (read from the pod)
+ * and `public_url` (the bootstrap address of the Service, in `graal-run`).
  *
- * Un flux GÉRÉ est un nœud Kafka KRaft ou un Pulsar standalone que graal déploie
- * (`KubernetesStreamSchedulerAdapter`) : un seul nœud, données éphémères. Un flux EXTERNE est déclaré
- * (identifiant et mot de passe facultatifs, scellés dans le coffre du locataire).
+ * A MANAGED stream is a Kafka KRaft node or a standalone Pulsar that graal deploys
+ * (`KubernetesStreamSchedulerAdapter`): a single node, ephemeral data. An EXTERNAL stream is declared
+ * (optional username and password, sealed in the tenant vault).
  *
- * `scope`, hérité du contrat legacy, n'est lu par aucune classe du backend (`Stream.java` n'a pas ce
- * champ) : la console ne le propose plus.
+ * `scope`, inherited from the legacy contract, is read by no backend class (`Stream.java` does not have this
+ * field): the console no longer offers it.
  */
 export const STREAM_ENGINES = ['kafka', 'pulsar', 'external'] as const;
 export type StreamEngine = (typeof STREAM_ENGINES)[number];
 export const MANAGED_ENGINES = ['kafka', 'pulsar'] as const;
 export type ManagedEngine = (typeof MANAGED_ENGINES)[number];
 
-/** États d'un flux géré, lus sur son pod (`KubernetesStreamSchedulerAdapter#findStatus`). */
+/** States of a managed stream, read from its pod (`KubernetesStreamSchedulerAdapter#findStatus`). */
 export const STREAM_STATUSES = ['starting', 'running', 'stopped', 'failed', 'unknown'] as const;
 export type StreamStatus = (typeof STREAM_STATUSES)[number];
 
@@ -56,11 +56,11 @@ export type ContractStream = {
   created?: string;
   updated?: string;
   labels?: Record<string, string>;
-  /** ADR 0108 : la connexion que graal a créée pour ce flux GÉRÉ dans son projet (lecture seule). */
+  /** ADR 0108: the connection graal created for this MANAGED stream in its project (read-only). */
   connection_id?: string;
 };
 
-/** `identity_id` : obligatoire pour TOUT flux (colonne NOT NULL ; 400 `MISSING_PARAMETER` sinon). */
+/** `identity_id`: mandatory for EVERY stream (NOT NULL column; 400 `MISSING_PARAMETER` otherwise). */
 export type StreamInput =
   | {
       name: string;
@@ -81,7 +81,7 @@ export type StreamInput =
       password?: string;
     };
 
-/** Le moteur d'un flux tel que la console le montre : `kafka`, `pulsar`, ou `external`. */
+/** The engine of a stream as the console shows it: `kafka`, `pulsar`, or `external`. */
 export function engineOf(stream: ContractStream): StreamEngine | undefined {
   if (stream.type === 'external') return 'external';
   const engine = stream.options?.type;
@@ -93,14 +93,15 @@ export const statusOf = (stream: ContractStream): StreamStatus | undefined =>
 
 const enc = encodeURIComponent;
 
-/** Taille des pages lues par la liste des flux (le serveur rend 20 par défaut). */
+/** Size of the pages read by the stream list (the server returns 20 by default). */
 export const STREAMS_PAGE_SIZE = 100;
 
 /**
- * `GET /streams` rend une PAGE (`StreamHandler#findStreams` → `Mono<Page<Stream>>`). `merged.yaml` déclarait un
- * tableau nu, sans `page` ni `size`, et l'écran tombait en prod (2026-10-30) ; depuis, le contrat déclare
- * `StreamPage` et ses paramètres. L'écran cherche et trie côté client : il lit TOUTES les pages
- * (`fetchAllPages`, 100 flux par page), pas seulement les 20 premiers flux. `toPage` accepte encore un tableau nu.
+ * `GET /streams` returns a PAGE (`StreamHandler#findStreams` → `Mono<Page<Stream>>`). `merged.yaml` declared a
+ * bare array, without `page` or `size`, and the screen crashed in prod (2026-10-30); since then, the
+ * contract declares
+ * `StreamPage` and its parameters. The screen searches and sorts on the client side: it reads ALL the pages
+ * (`fetchAllPages`, 100 streams per page), not only the first 20 streams. `toPage` still accepts a bare array.
  */
 export const listStreams = (signal?: AbortSignal): Promise<NormalizedPage<ContractStream>> =>
   fetchAllPages((page) =>
@@ -131,9 +132,9 @@ export const streamKeys = {
 export const streamsQuery = (tenant: string) =>
   queryOptions({ queryKey: streamKeys.streams(tenant), queryFn: ({ signal }) => listStreams(signal) });
 
-// --- explorateur (POST /streams/{id}/inspect, lecture seule) ------------------------------
+// --- explorer (POST /streams/{id}/inspect, read-only) ------------------------------
 
-/** Messages lus par sujet : le serveur plafonne à 100 (défaut 20). */
+/** Messages read per topic: the server caps at 100 (default 20). */
 export const STREAM_MESSAGES_LIMIT = 20;
 
 export type StreamTopic = { name?: string; partitions?: number };
@@ -163,7 +164,7 @@ export type StreamInspection = {
   elapsed_ms?: number;
 };
 
-/** `POST /streams/{id}/inspect` : sans sujet, les sujets ; avec un sujet, ses partitions et ses derniers messages. */
+/** `POST /streams/{id}/inspect`: without a topic, the topics; with a topic, its partitions and its latest messages. */
 export const inspectStream = (id: string, input: { topic?: string; limit?: number }, signal?: AbortSignal) =>
   apiFetch<StreamInspection>({
     url: `/streams/${enc(id)}/inspect`,
@@ -178,11 +179,11 @@ export const streamInspectionQuery = (tenant: string, id: string, topic: string)
     queryFn: ({ signal }) =>
       inspectStream(id, { ...(topic ? { topic } : {}), limit: STREAM_MESSAGES_LIMIT }, signal),
     staleTime: 10_000,
-    // Un moteur coupé (501) ou un flux arrêté (409) ne se rejoue pas tout seul.
+    // A switched-off engine (501) or a stopped stream (409) is not retried on its own.
     retry: false,
   });
 
-/** Un flux géré qui démarre se relit toutes les 5 s, jusqu'à un état stable. */
+/** A managed stream that is starting is re-read every 5 s, until a stable state. */
 export const streamQuery = (tenant: string, id: string) =>
   queryOptions({
     queryKey: streamKeys.stream(tenant, id),

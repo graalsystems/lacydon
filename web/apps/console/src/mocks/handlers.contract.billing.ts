@@ -12,10 +12,10 @@ import { billingDb } from './billing-db';
 import { toEstimationRequest } from '@/features/billing/pricing/pricing-model';
 
 /**
- * Cas du test de contrat pour la **facturation** (lot L01, `handlers.contract.test.ts` les ajoute à
- * `CASES`) : chaque handler de `billing-handlers.ts`, avec des corps de requête produits par les
- * MÊMES encodeurs que les écrans (`billing-forms.ts`) — ce que la console envoie est validé contre
- * le contrat, pas une forme écrite à la main pour le test.
+ * Contract test cases for **billing** (lot L01, `handlers.contract.test.ts` adds them to
+ * `CASES`): each handler of `billing-handlers.ts`, with request bodies produced by the
+ * SAME encoders as the screens (`billing-forms.ts`) — what the console sends is validated against
+ * the contract, not a shape written by hand for the test.
  */
 export type BillingCase = {
   name: string;
@@ -35,19 +35,19 @@ const vnd = (resource: string) => `application/vnd.graal.systems.v1.${resource}+
 
 export function billingCases(): BillingCase[] {
   return [
-    // --- fournisseur ----------------------------------------------------------------------
-    { name: 'L01 fournisseur de paiement', method: 'GET', path: '/stripe/public-key', status: 200 },
-    { name: 'L01 préparer un mandat SEPA', method: 'POST', path: '/stripe/create-setup-intent', status: 200 },
-    // --- moyens de paiement --------------------------------------------------------------
+    // --- supplier ----------------------------------------------------------------------
+    { name: 'L01 payment provider', method: 'GET', path: '/stripe/public-key', status: 200 },
+    { name: 'L01 prepare a SEPA mandate', method: 'POST', path: '/stripe/create-setup-intent', status: 200 },
+    // --- payment methods -----------------------------------------------------------------
     {
-      name: 'L01 moyens de paiement',
+      name: 'L01 payment methods',
       method: 'GET',
       path: '/paymentmethods',
       accept: vnd('paymentmethod'),
       status: 200,
     },
     {
-      name: 'L01 signer un mandat SEPA',
+      name: 'L01 sign a SEPA mandate',
       method: 'POST',
       path: '/paymentmethods',
       body: toSepaPayload(
@@ -64,7 +64,7 @@ export function billingCases(): BillingCase[] {
       status: 201,
     },
     {
-      name: 'L01 ajouter le virement bancaire',
+      name: 'L01 add bank transfer',
       method: 'POST',
       path: '/paymentmethods',
       body: toBankTransferPayload(),
@@ -73,30 +73,30 @@ export function billingCases(): BillingCase[] {
       status: 201,
     },
     {
-      name: 'L01 définir le favori',
+      name: 'L01 set the favorite',
       method: 'PATCH',
-      path: '/paymentmethods/pm_virement',
+      path: '/paymentmethods/pm_transfer',
       body: [{ op: 'replace', path: '/favorite', value: true }],
       contentType: JSON_PATCH,
       accept: vnd('paymentmethod'),
       status: 200,
     },
     {
-      name: 'L01 supprimer un moyen de paiement',
+      name: 'L01 delete a payment method',
       method: 'DELETE',
-      path: '/paymentmethods/pm_virement',
+      path: '/paymentmethods/pm_transfer',
       status: 202,
     },
-    // --- essai et moyens sans fournisseur externe (2026-11-06) ---------------------------------
+    // --- trial and methods without an external provider (2026-11-06) ---------------------------
     {
-      name: 'Essai RUM du fournisseur manuel, quel que soit le fournisseur',
+      name: 'Trial: UMR from the manual provider, whatever the provider',
       method: 'POST',
       path: '/stripe/create-setup-intent',
       query: 'provider=manual',
       status: 200,
     },
     {
-      name: 'Essai sans fin posé par la plateforme',
+      name: 'Open-ended trial set by the platform',
       method: 'POST',
       path: '/paymentmethods',
       body: toTrialPayload({ ...trialDefaults(), unlimited: true }),
@@ -105,7 +105,7 @@ export function billingCases(): BillingCase[] {
       status: 201,
     },
     {
-      name: 'Essai borné posé par la plateforme',
+      name: 'Time-limited trial set by the platform',
       method: 'POST',
       path: '/paymentmethods',
       body: toTrialPayload({ unlimited: false, expire: '2026-12-31', amount: 500 }),
@@ -114,9 +114,9 @@ export function billingCases(): BillingCase[] {
       status: 201,
     },
     {
-      name: 'Essai rendu borné par la plateforme',
+      name: 'Trial made time-limited by the platform',
       method: 'PATCH',
-      path: '/paymentmethods/pm_essai',
+      path: '/paymentmethods/pm_trial',
       body: TRIAL_PATCH(toTrialDetails({ unlimited: false, expire: '2026-12-31', amount: 500 })),
       contentType: JSON_PATCH,
       accept: vnd('paymentmethod'),
@@ -124,21 +124,21 @@ export function billingCases(): BillingCase[] {
       setup: () => billingDb.seedTrial(),
     },
     {
-      name: 'Essai favori retiré par la plateforme',
+      name: 'Favorite trial removed by the platform',
       method: 'DELETE',
-      path: '/paymentmethods/pm_essai',
+      path: '/paymentmethods/pm_trial',
       status: 202,
       setup: () => billingDb.seedTrial(),
     },
     {
-      name: 'L01 le favori ne se supprime pas',
+      name: 'L01 the favorite cannot be deleted',
       method: 'DELETE',
       path: '/paymentmethods/pm_sepa_energie',
       status: 400,
     },
-    // --- factures ------------------------------------------------------------------------
+    // --- invoices ------------------------------------------------------------------------
     {
-      name: 'L01 factures',
+      name: 'L01 invoices',
       method: 'GET',
       path: '/invoices',
       query: 'page=0&size=20',
@@ -146,23 +146,23 @@ export function billingCases(): BillingCase[] {
       status: 200,
     },
     {
-      name: 'L01 factures impayées',
+      name: 'L01 unpaid invoices',
       method: 'GET',
       path: '/invoices',
       query: 'page=0&size=20&status=UNPAID',
       accept: vnd('invoice'),
       status: 200,
     },
-    { name: 'L01 facture', method: 'GET', path: '/invoices/GS41', accept: vnd('invoice'), status: 200 },
+    { name: 'L01 invoice', method: 'GET', path: '/invoices/GS41', accept: vnd('invoice'), status: 200 },
     {
-      name: 'L01 facture inconnue',
+      name: 'L01 unknown invoice',
       method: 'GET',
       path: '/invoices/GS999',
       accept: vnd('invoice'),
       status: 404,
     },
     {
-      name: 'L01 PDF d’une facture',
+      name: 'L01 PDF of an invoice',
       method: 'GET',
       path: '/invoices/GS41',
       query: 'download',
@@ -170,7 +170,7 @@ export function billingCases(): BillingCase[] {
       status: 200,
     },
     {
-      name: 'L01 générer la facture d’un mois',
+      name: 'L01 generate a month’s invoice',
       method: 'POST',
       path: '/invoices',
       query: 'month=2026-09',
@@ -178,7 +178,7 @@ export function billingCases(): BillingCase[] {
       status: 201,
     },
     {
-      name: 'L01 une facture par mois',
+      name: 'L01 one invoice per month',
       method: 'POST',
       path: '/invoices',
       query: 'month=2026-08',
@@ -186,29 +186,29 @@ export function billingCases(): BillingCase[] {
       status: 400,
     },
     {
-      name: 'L01 annuler une facture par un avoir',
+      name: 'L01 cancel an invoice with a credit note',
       method: 'POST',
       path: '/invoices/GS41/credit-notes',
       accept: vnd('invoice'),
       status: 201,
     },
     {
-      name: 'L01 une facture annulée ne s’annule pas deux fois',
+      name: 'L01 a canceled invoice cannot be canceled twice',
       method: 'POST',
       path: '/invoices/GS38/credit-notes',
       accept: vnd('invoice'),
       status: 400,
     },
     {
-      name: 'L01 avoir d’une facture inconnue',
+      name: 'L01 credit note for an unknown invoice',
       method: 'POST',
       path: '/invoices/GS999/credit-notes',
       accept: vnd('invoice'),
       status: 404,
     },
-    // --- prélèvements SEPA --------------------------------------------------------------
+    // --- SEPA direct debits ------------------------------------------------------------
     {
-      name: 'L01 fichier SEPA sans prélèvement dû',
+      name: 'L01 SEPA file with no direct debit due',
       method: 'POST',
       path: '/sepa/direct-debits',
       query: 'collection_date=2026-10-20',
@@ -216,10 +216,10 @@ export function billingCases(): BillingCase[] {
       status: 204,
     },
     {
-      name: 'L01 fichier SEPA, date illisible',
+      name: 'L01 SEPA file, unreadable date',
       method: 'POST',
       path: '/sepa/direct-debits',
-      query: 'collection_date=demain',
+      query: 'collection_date=tomorrow',
       accept: 'application/xml, */*',
       status: 400,
     },
@@ -233,7 +233,7 @@ export function billingCases(): BillingCase[] {
       status: 200,
     },
     {
-      name: 'L01 transactions encaissées',
+      name: 'L01 collected transactions',
       method: 'GET',
       path: '/transactions',
       query: 'page=0&size=20&status=succeeded',
@@ -241,18 +241,18 @@ export function billingCases(): BillingCase[] {
       status: 200,
     },
     {
-      name: 'L01 payer une facture',
+      name: 'L01 pay an invoice',
       method: 'POST',
       path: '/transactions',
-      query: 'invoiceId=GS41&paymentMethodId=pm_virement',
+      query: 'invoiceId=GS41&paymentMethodId=pm_transfer',
       accept: vnd('transaction'),
       status: 201,
     },
     {
-      name: 'L01 une facture payée ne se repaie pas',
+      name: 'L01 a paid invoice cannot be paid again',
       method: 'POST',
       path: '/transactions',
-      query: 'invoiceId=GS40&paymentMethodId=pm_virement',
+      query: 'invoiceId=GS40&paymentMethodId=pm_transfer',
       accept: vnd('transaction'),
       status: 400,
     },
@@ -264,7 +264,7 @@ export function billingCases(): BillingCase[] {
       status: 200,
     },
     {
-      name: 'L01 transaction déjà soldée',
+      name: 'L01 transaction already settled',
       method: 'PATCH',
       path: '/transactions/txn_gs40',
       body: [{ op: 'replace', path: '/status', value: 'succeeded' }],
@@ -272,10 +272,10 @@ export function billingCases(): BillingCase[] {
       accept: vnd('transaction'),
       status: 400,
     },
-    // --- tarifs (ADR 0089) : la grille et l'estimation, avec la demande qu'envoie la calculatrice ----------
-    { name: 'ADR 0089 grille de prix', method: 'GET', path: '/prices', accept: vnd('price'), status: 200 },
+    // --- pricing (ADR 0089): the price list and the estimate, with the request the calculator sends --------
+    { name: 'ADR 0089 price grid', method: 'GET', path: '/prices', accept: vnd('price'), status: 200 },
     {
-      name: 'ADR 0089 estimer des charges',
+      name: 'ADR 0089 estimate charges',
       method: 'POST',
       path: '/estimations',
       body: toEstimationRequest(
@@ -293,19 +293,19 @@ export function billingCases(): BillingCase[] {
 }
 
 /**
- * Écarts DU CONTRAT, pas des mocks : le backend rend le corps `Error` de tout refus métier
- * (`StandardErrorCodes.<CODE>.wrapAsException`, rendu par le gestionnaire d'erreurs commun), et le
- * contrat déclare ces 400 « Bad Request » SANS corps. Le test exige que l'écart soit toujours là.
+ * Deviations OF THE CONTRACT, not of the mocks: the backend returns the `Error` body for every business
+ * refusal (`StandardErrorCodes.<CODE>.wrapAsException`, rendered by the common error handler), and the
+ * contract declares these 400 "Bad Request" WITHOUT a body. The test requires the deviation to still be there.
  */
 const NO_BODY_400 = (code: string, operation: string) => ({
   proof:
-    `billing : \`StandardErrorCodes.${code}.wrapAsException\` rend un corps Error (média error) — ` +
-    `merged.yaml déclare le 400 de \`${operation}\` sans contenu`,
-  symptom: 'média type « application/vnd.graal.systems.v1.error+json » non déclaré (aucun corps)',
+    `billing: \`StandardErrorCodes.${code}.wrapAsException\` returns an Error body (error media type) — ` +
+    `merged.yaml declares the 400 of \`${operation}\` without content`,
+  symptom: 'media type "application/vnd.graal.systems.v1.error+json" not declared (no body)',
 });
 
 export const BILLING_CONTRACT_DEFECTS: Record<string, { proof: string; symptom: string }> = {
-  'L01 le favori ne se supprime pas': NO_BODY_400('CAN_NOT_DELETE_FAVORITE', 'deletePaymentMethodById'),
-  'L01 une facture par mois': NO_BODY_400('INVOICE_ALREADY_EXISTS', 'createInvoice'),
-  'L01 une facture payée ne se repaie pas': NO_BODY_400('INVOICE_ALREADY_PAID', 'createTransaction'),
+  'L01 the favorite cannot be deleted': NO_BODY_400('CAN_NOT_DELETE_FAVORITE', 'deletePaymentMethodById'),
+  'L01 one invoice per month': NO_BODY_400('INVOICE_ALREADY_EXISTS', 'createInvoice'),
+  'L01 a paid invoice cannot be paid again': NO_BODY_400('INVOICE_ALREADY_PAID', 'createTransaction'),
 };

@@ -1,14 +1,14 @@
-# Rouges connus du backend — le PLAFOND du cliquet (tools/test-ratchet.py).
+# Known reds of the backend — the CEILING of the ratchet (tools/test-ratchet.py).
 #
-# Une ligne par test rouge : module<TAB>classe<TAB>methode. La classe est ecrite en entier
-# pour se lire, mais le cliquet ne compare que son nom SIMPLE (le paquet va changer, C5).
+# One line per red test: module<TAB>class<TAB>method. The class is written in full
+# to be readable, but the ratchet only compares its SIMPLE name (the package will change, C5).
 #
-# CETTE LISTE NE FAIT QUE BAISSER.
-#   - Un test corrige en sort : `python3 tools/test-ratchet.py --elaguer` (depuis backend/,
-#     apres un verify complet), et le diff de la liste part dans le MEME commit que le correctif.
-#   - Un test supprime ou renomme en *IntegrationTest(s) en sort de la meme facon, et se
-#     declare dans le corps du commit.
-#   - On n'AJOUTE JAMAIS une ligne pour faire passer un build.
+# THIS LIST ONLY SHRINKS.
+#   - A fixed test leaves it: `python3 tools/test-ratchet.py --prune` (from backend/,
+#     after a full verify), and the diff of the list goes in the SAME commit as the fix.
+#   - A test deleted or renamed to *IntegrationTest(s) leaves it the same way, and is
+#     declared in the commit body.
+#   - NEVER ADD a line to get a build through.
 #
-# Origine : `verify` complet de origin/main 69f4023 le 2026-09-27 (437 tests, 103 rouges :
-# 53 echecs + 50 erreurs), liste nominative extraite des surefire-reports.
+# Origin: full `verify` of origin/main 69f4023 on 2026-09-27 (437 tests, 103 reds:
+# 53 failures + 50 errors), named list extracted from the surefire-reports.

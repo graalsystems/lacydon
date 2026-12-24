@@ -17,23 +17,25 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Le NOM d'un compte d'un realm de locataire n'est jamais choisi par la personne elle-même (seconde revue de DK1,
- * 2026-12-07, ADR 0125). Le nom du principal Kerberos d'un utilisateur est celui de son compte Keycloak
- * ({@code ManagedKdcManager}, KG2b et DK1), et {@code auth_to_local} DEFAULT en fait un compte LOCAL Hadoop : un nom choisi
- * à la place de quelqu'un d'autre ouvrirait les fichiers de cet autre.
+ * The NAME of an account in a tenant realm is never chosen by the person themselves (second review of DK1,
+ * 2026-12-07, ADR 0125). The name of a user's Kerberos principal is that of their Keycloak account
+ * ({@code ManagedKdcManager}, KG2b and DK1), and {@code auth_to_local} DEFAULT turns it into a LOCAL Hadoop
+ * account: a name chosen in place of someone else's would open that other person's files.
  *
- * <p>Or Keycloak 26 laisse la personne éditer son nom au PREMIER passage par un fournisseur d'identité du locataire
- * (« Review Profile » du flux {@code first broker login}, contexte {@code IDP_REVIEW} : {@code editUsernameCondition} ne
- * regarde que {@code registrationEmailAsUsername}, pas {@code editUsernameAllowed}) — mesuré par
- * {@code KeycloakFederationLiveTest#theUsernameIsNotChosenAtTheFirstBrokerLogin}. Le réglage du realm
- * {@code editUsernameAllowed} (faux par défaut) ne couvre que la console du compte.</p>
+ * <p>However, Keycloak 26 lets the person edit their name at the FIRST pass through one of the tenant's
+ * identity providers ("Review Profile" of the {@code first broker login} flow, context {@code IDP_REVIEW}:
+ * {@code editUsernameCondition} only looks at {@code registrationEmailAsUsername}, not {@code
+ * editUsernameAllowed}) — measured by {@code
+ * KeycloakFederationLiveTest#theUsernameIsNotChosenAtTheFirstBrokerLogin}. The realm setting {@code
+ * editUsernameAllowed} (false by default) only covers the account console.</p>
  *
- * <p>Correctif : la permission d'ÉDITION de l'attribut {@code username} du profil utilisateur déclaratif est réservée à
- * {@code admin} (l'API d'administration, celle de graal-api et du SCIM, qui CRÉE les comptes sous le nom qu'elle choisit ; renommer y était déjà refusé, {@code editUsernameAllowed} faux, mesuré). Keycloak AJOUTE cette permission aux conditions
- * du nom intégré : en {@code IDP_REVIEW}, en {@code ACCOUNT} et en {@code UPDATE_PROFILE}, le nom est en lecture seule —
- * celui que donne le fournisseur d'identité, que la personne ne choisit pas. {@link #ensure} est idempotent ; posé à la
- * création du realm ({@code KeycloakTenantIdentityAdapter}) et rapproché sur les realms existants
- * ({@code CliClientSync}).</p>
+ * <p>Fix: the permission to EDIT the {@code username} attribute of the declarative user profile is reserved to
+ * {@code admin} (the admin API, that of graal-api and SCIM, which CREATES accounts under the name it chooses;
+ * renaming was already refused there, {@code editUsernameAllowed} false, measured). Keycloak ADDS this
+ * permission to the conditions of the built-in name: in {@code IDP_REVIEW}, in {@code ACCOUNT} and in {@code
+ * UPDATE_PROFILE}, the name is read-only — the one given by the identity provider, which the person does not
+ * choose. {@link #ensure} is idempotent; applied when the realm is created ({@code
+ * KeycloakTenantIdentityAdapter}) and reconciled on existing realms ({@code CliClientSync}).</p>
  */
 public final class UsernameNotEditable {
 
@@ -44,14 +46,14 @@ public final class UsernameNotEditable {
     private UsernameNotEditable() {
     }
 
-    /** Rend les changements faits (vide : le realm était conforme). */
+    /** Returns the changes made (empty: the realm was compliant). */
     public static List<String> ensure(RealmResource realm) {
         UPConfig config = realm.users().userProfile().getConfiguration();
         UPAttribute username = config == null || config.getAttributes() == null ? null : config.getAttribute(USERNAME);
         if (username == null) {
-            // Sans attribut username dans la configuration, Keycloak garde ses règles par défaut ; on ne crée pas
-            // l'attribut à l'aveugle : à signaler.
-            throw new IllegalStateException("profil utilisateur sans attribut username");
+            // Without a username attribute in the configuration, Keycloak keeps its default rules; we do not create
+            // the attribute blindly: to be reported.
+            throw new IllegalStateException("user profile without a username attribute");
         }
         UPAttributePermissions permissions = username.getPermissions();
         Set<String> edit = permissions == null || permissions.getEdit() == null ? Set.of() : permissions.getEdit();
@@ -63,6 +65,6 @@ public final class UsernameNotEditable {
         view.add(ADMIN);
         username.setPermissions(new UPAttributePermissions(view, new LinkedHashSet<>(List.of(ADMIN))));
         realm.users().userProfile().update(config);
-        return List.of("username : édition réservée à admin (était " + edit + ")");
+        return List.of("username: editing reserved for admin (was " + edit + ")");
     }
 }

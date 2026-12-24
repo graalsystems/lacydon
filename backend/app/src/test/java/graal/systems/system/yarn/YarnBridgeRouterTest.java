@@ -29,9 +29,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Les gardes de {@code /yarn/v1} (ADR 0054) : sans jeton de pont valide, rien ne passe (401, message
- * nommé) ; un jeton n'est reconnu que pour un pont {@code yarn} qui nomme encore la même identité et le
- * même projet ; sans clé, la fonction est coupée ({@code feature_disabled}), jamais ouverte.
+ * The guards of {@code /yarn/v1} (ADR 0054): without a valid bridge token, nothing passes (401, explicit
+ * message); a token is only recognized for a {@code yarn} bridge that still names the same identity and the
+ * same project; without a key, the feature is off ({@code feature_disabled}), never open.
  */
 class YarnBridgeRouterTest {
 
@@ -70,7 +70,7 @@ class YarnBridgeRouterTest {
     }
 
     @Test
-    @DisplayName("sans en-tête, avec un jeton forgé ou expiré : 401 et un message, sur chaque route")
+    @DisplayName("without header, with a forged or expired token: 401 and a message, on every route")
     void refusesWithoutAValidToken() {
         YarnBridgeTokens tokens = new YarnBridgeTokens(KEY);
         WebTestClient c = client(apps(tokens, bridge("yarn", "id-1", "p-1")));
@@ -89,13 +89,13 @@ class YarnBridgeRouterTest {
                     r.header("Authorization", auth);
                 }
                 r.exchange().expectStatus().isUnauthorized().expectBody().jsonPath("$.message").value(
-                        m -> org.assertj.core.api.Assertions.assertThat(m.toString()).contains("jeton de pont"));
+                        m -> org.assertj.core.api.Assertions.assertThat(m.toString()).contains("bridge token"));
             }
         }
     }
 
     @Test
-    @DisplayName("un jeton valide n'est reconnu que pour un pont yarn qui nomme la même identité et le même projet")
+    @DisplayName("a valid token is only recognized for a yarn bridge that names the same identity and the same project")
     void tokenMustStillMatchTheBridge() {
         YarnBridgeTokens tokens = new YarnBridgeTokens(KEY);
         String token = "GraalYarn " + tokens.mint("energie-demo", "br-1", "p-1", "id-1", later(), "n");
@@ -104,13 +104,13 @@ class YarnBridgeRouterTest {
             client(apps(tokens, b)).get().uri("/yarn/v1/applications").header("Authorization", token)
                     .exchange().expectStatus().isUnauthorized();
         }
-        String otherTenant = "GraalYarn " + tokens.mint("autre", "br-1", "p-1", "id-1", later(), "n");
+        String otherTenant = "GraalYarn " + tokens.mint("other", "br-1", "p-1", "id-1", later(), "n");
         client(apps(tokens, bridge("yarn", "id-1", "p-1"))).get().uri("/yarn/v1/applications")
                 .header("Authorization", otherTenant).exchange().expectStatus().isUnauthorized();
     }
 
     @Test
-    @DisplayName("état et conteneurs au nom d'UNE application : jeton HMAC de cette application seulement")
+    @DisplayName("state and containers on behalf of ONE application: HMAC token of that application only")
     void applicationTokenGuardsStateAndContainers() {
         YarnBridgeTokens tokens = new YarnBridgeTokens(KEY);
         WebTestClient c = client(apps(tokens, bridge("yarn", "id-1", "p-1")));
@@ -124,14 +124,14 @@ class YarnBridgeRouterTest {
                     .bodyValue("{\"containers\":[{\"slot\":\"c1\",\"memory_mb\":1024,\"vcores\":1}]}")
                     .exchange().expectStatus().isUnauthorized();
         }
-        // le bon jeton, sans magasin d'état (pas de base dans ce test) : 501 nommé, jamais un état servi
+        // the right token, without a state store (no database in this test): explicit 501, never a served state
         c.get().uri("/yarn/v1/applications/application_1_0001/state")
                 .header("X-Graal-NM-Token", tokens.nmRegistrationToken("application_1_0001"))
                 .exchange().expectStatus().isEqualTo(501);
     }
 
     @Test
-    @DisplayName("sans clé, chaque appel est coupé par feature_disabled (jamais servi sans authentification)")
+    @DisplayName("without a key, every call is cut off by feature_disabled (never served without authentication)")
     void withoutKeyTheFeatureIsDisabled() {
         YarnApplications apps = apps(null, bridge("yarn", "id-1", "p-1"));
         org.assertj.core.api.Assertions.assertThat(apps.enabled()).isFalse();

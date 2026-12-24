@@ -5,7 +5,7 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-11-workflow-failure-policy.xml">
 
-    <!-- 2026-12-11 : ce qu'un échec définitif fait au reste du run (stop, le défaut, ou downstream). Additif : NULL = stop. -->
+    <!-- 2026-12-11: what a final failure does to the run (stop, the default, or downstream). Additive: NULL = stop. -->
     <changeSet author="graal" id="updates-2026-12-11-workflow-failure-policy">
         <preConditions onFail="MARK_RAN">
             <not>

@@ -33,44 +33,44 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Les notifications d'un utilisateur : sa boîte ({@code GET /notifications}) et le flux poussé sur
- * son websocket ({@code /push}).
+ * A user's notifications: their inbox ({@code GET /notifications}) and the stream pushed on
+ * their websocket ({@code /push}).
  *
- * <h2>Ce qui a changé (audit R3.6, deux répliques)</h2>
- * <p>La boîte ET les flux vivaient dans deux {@code static HashMap} du processus : perdus au
- * redémarrage, non partagés entre répliques — une notification envoyée à la réplique A n'existait
- * ni pour le {@code GET} servi par B, ni pour le websocket ouvert sur B. Et une {@code HashMap}
- * écrite par plusieurs fils sans verrou.</p>
+ * <h2>What changed (audit R3.6, two replicas)</h2>
+ * <p>The inbox AND the streams lived in two {@code static HashMap}s of the process: lost at
+ * restart, not shared between replicas — a notification sent to replica A existed
+ * neither for the {@code GET} served by B, nor for the websocket open on B. And a {@code HashMap}
+ * written by several threads without a lock.</p>
  * <ul>
- *   <li>la boîte est en base ({@link NotificationInboxAdapter}, {@code s_notification.notification}),
- *       toujours bornée aux {@link #MAX_NOTIFICATIONS_PAR_UTILISATEUR} plus récentes ;</li>
- *   <li>l'envoi publie le NUMÉRO de la notification sur le canal {@link #CHANNEL}
- *       ({@link ReplicaBus} : {@code NOTIFY} PostgreSQL). Chaque réplique l'écoute, et celle qui
- *       tient un websocket ouvert pour le destinataire relit la notification et la pousse. La
- *       réplique émettrice reçoit son propre message par le même chemin ;</li>
- *   <li>les flux locaux sont comptés par destinataire et retirés quand le dernier websocket se ferme :
- *       la table ne grossit plus avec chaque utilisateur jamais connecté.</li>
+ *   <li>the inbox is in the database ({@link NotificationInboxAdapter}, {@code s_notification.notification}),
+ *       still bounded to the {@link #MAX_NOTIFICATIONS_PER_USER} most recent;</li>
+ *   <li>sending publishes the NUMBER of the notification on the channel {@link #CHANNEL}
+ *       ({@link ReplicaBus}: PostgreSQL {@code NOTIFY}). Each replica listens to it, and the one that
+ *       holds an open websocket for the recipient re-reads the notification and pushes it. The
+ *       sending replica receives its own message through the same path;</li>
+ *   <li>the local streams are counted per recipient and removed when the last websocket closes:
+ *       the table no longer grows with every user who ever connected.</li>
  * </ul>
  *
- * <p>Limite assumée : une notification publiée pendant que la réplique du websocket n'écoute pas
- * (base coupée) n'est pas poussée — elle reste dans la boîte, lue au prochain {@code GET}.</p>
+ * <p>Accepted limit: a notification published while the websocket's replica is not listening
+ * (database down) is not pushed — it stays in the inbox, read at the next {@code GET}.</p>
  */
 @Slf4j
 @Service
 public class NotificationManager implements NotificationManagerInputPort {
 
-    /** Le canal de diffusion entre répliques : {@code <seq>:<destinataire>}. */
+    /** The broadcast channel between replicas: {@code <seq>:<recipient>}. */
     public static final String CHANNEL = "graal_notification";
 
-    /** Profondeur de la boite par destinataire. Le plafond de dix est hérité, arbitraire. */
-    static final int MAX_NOTIFICATIONS_PAR_UTILISATEUR = 10;
+    /** Depth of the inbox per recipient. The cap of ten is inherited, arbitrary. */
+    static final int MAX_NOTIFICATIONS_PER_USER = 10;
 
     private final NotificationInboxAdapter inbox;
     private final ReplicaBus bus;
     private final Map<String, Local> locals = new ConcurrentHashMap<>();
     private final Disposable subscription;
 
-    /** Les websockets ouverts SUR CETTE RÉPLIQUE pour un destinataire. */
+    /** The websockets open ON THIS REPLICA for a recipient. */
     private static final class Local {
         final Sinks.Many<Notification> sink = Sinks.many().multicast().directBestEffort();
         final AtomicInteger subscribers = new AtomicInteger();
@@ -83,7 +83,7 @@ public class NotificationManager implements NotificationManagerInputPort {
         this.subscription = bus.listen(CHANNEL)
                 .concatMap(payload -> deliver(payload)
                         .onErrorResume(e -> {
-                            log.warn("Notification {} non poussée : {}", payload, e.getMessage());
+                            log.warn("Notification {} not pushed: {}", payload, e.getMessage());
                             return Mono.empty();
                         }))
                 .retryWhen(Retry.backoff(Long.MAX_VALUE, Duration.ofSeconds(1)).maxBackoff(Duration.ofSeconds(30)))
@@ -99,25 +99,25 @@ public class NotificationManager implements NotificationManagerInputPort {
     public Mono<Void> sendNotification(Tenant tenant, Notification notification) {
         // TODO from application/admin only
         if (StringUtils.isBlank(notification.getTo())) {
-            // L'ancienne map la rangeait sous la clé `null`, où personne ne la lisait jamais.
-            log.warn("Notification sans destinataire ignorée");
+            // The old map filed it under the key `null`, where nobody ever read it.
+            log.warn("Notification without a recipient ignored");
             return Mono.empty();
         }
-        return this.inbox.append(tenant.getId(), notification, MAX_NOTIFICATIONS_PAR_UTILISATEUR)
+        return this.inbox.append(tenant.getId(), notification, MAX_NOTIFICATIONS_PER_USER)
                 .flatMap(seq -> this.bus.publish(CHANNEL, seq + ":" + notification.getTo())
-                        // La notification est en boîte : un canal en panne ne fait pas échouer l'envoi.
+                        // The notification is in the inbox: a broken channel does not fail the send.
                         .onErrorResume(e -> {
-                            log.warn("Notification {} rangée mais non diffusée : {}", seq, e.getMessage());
+                            log.warn("Notification {} stored but not broadcast: {}", seq, e.getMessage());
                             return Mono.empty();
                         }))
                 .then();
     }
 
-    /** Un message du canal : pousser la notification si un websocket local attend son destinataire. */
+    /** A channel message: push the notification if a local websocket is waiting for its recipient. */
     private Mono<Void> deliver(String payload) {
         int colon = payload.indexOf(':');
         if (colon <= 0) {
-            return Mono.empty(); // RESYNC ou message illisible : rien à rattraper, la boîte fait foi
+            return Mono.empty(); // RESYNC or unreadable message: nothing to catch up, the inbox is authoritative
         }
         String recipient = payload.substring(colon + 1);
         Local local = this.locals.get(recipient);
@@ -149,13 +149,13 @@ public class NotificationManager implements NotificationManagerInputPort {
         });
     }
 
-    /** Le nombre de destinataires qui ont un websocket ouvert sur cette réplique. Visible pour les tests. */
+    /** The number of recipients that have an open websocket on this replica. Visible for tests. */
     int localRecipients() {
         return this.locals.size();
     }
 
     @Override
     public Flux<Notification> findNotificationsByUser(Tenant tenant, String userId) {
-        return this.inbox.latest(userId, MAX_NOTIFICATIONS_PAR_UTILISATEUR);
+        return this.inbox.latest(userId, MAX_NOTIFICATIONS_PER_USER);
     }
 }

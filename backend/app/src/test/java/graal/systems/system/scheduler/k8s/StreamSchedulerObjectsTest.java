@@ -51,11 +51,11 @@ import java.util.function.Function;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Un flux géré de bout en bout contre un apiserver simulé À ÉTAT (CRUD) : créer pose la NetworkPolicy du
- * run (amorce retirée), le Deployment, le Service et la policy de sortie des clients — rien d'autre, et
- * surtout aucun Secret ni ConfigMap ni Ingress ; démarrer et arrêter patchent {@code spec.replicas} (pas
- * de {@code deployments/scale}, absent du Role) ; l'état se lit sur le pod ({@code starting} tant qu'il
- * n'est pas prêt) ; supprimer retire tout ce qui porte les labels du flux.
+ * A managed stream end to end against a STATEFUL mock apiserver (CRUD): creating sets up the run's
+ * NetworkPolicy (bootstrap removed), the Deployment, the Service and the clients' egress policy — nothing else, and
+ * above all no Secret, ConfigMap or Ingress; start and stop patch {@code spec.replicas} (no
+ * {@code deployments/scale}, absent from the Role); the state is read on the pod ({@code starting} as long as it
+ * is not ready); delete removes everything that carries the stream's labels.
  */
 class StreamSchedulerObjectsTest {
 
@@ -81,7 +81,7 @@ class StreamSchedulerObjectsTest {
         infrastructure.setId("infra-1");
         infrastructure.setTarget(new KubernetesTarget());
         Mockito.when(infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("infra-1"))).thenReturn(Mono.just(infrastructure));
-        Mockito.when(infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("absente"))).thenReturn(Mono.empty());
+        Mockito.when(infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("absent"))).thenReturn(Mono.empty());
         InstanceTypeManagerInputPort instanceTypes = Mockito.mock(InstanceTypeManagerInputPort.class);
         Mockito.when(instanceTypes.findInstanceTypes(ArgumentMatchers.any())).thenReturn(Flux.fromIterable(TemplateModels.instanceTypes().values()));
         NamespaceUtils namespaces = new NamespaceUtils();
@@ -103,7 +103,7 @@ class StreamSchedulerObjectsTest {
         return this.client.apps().deployments().inNamespace(NS).list().getItems();
     }
 
-    @ParameterizedTest(name = "{0} : créer, démarrer, arrêter, lire l'état, supprimer")
+    @ParameterizedTest(name = "{0}: create, start, stop, read the state, delete")
     @ValueSource(strings = {"kafka", "pulsar"})
     void lifecycle(String engine) {
         Stream stream = StreamTemplateComplianceTest.stream(engine);
@@ -126,12 +126,12 @@ class StreamSchedulerObjectsTest {
             assertThat(ref.getKind()).isEqualTo("Deployment");
             assertThat(ref.getUid()).isEqualTo(owner.getMetadata().getUid());
         }));
-        // Ni Secret (règle 9), ni ConfigMap, ni Ingress.
+        // No Secret (rule 9), no ConfigMap, no Ingress.
         assertThat(this.client.secrets().inNamespace(NS).list().getItems()).isEmpty();
         assertThat(this.client.configMaps().inNamespace(NS).list().getItems()).isEmpty();
         assertThat(this.client.network().v1().ingresses().inNamespace(NS).list().getItems()).isEmpty();
 
-        // Aucun pod encore (l'apiserver simulé n'a pas de contrôleur) : la réplique est voulue, donc `starting`.
+        // No pod yet (the mock apiserver has no controller): the replica is wanted, so `starting`.
         StepVerifier.create(this.adapter.findStatus(TemplateModels.tenant(), stream)).expectNext("starting").verifyComplete();
         this.client.pods().inNamespace(NS).resource(new PodBuilder().withNewMetadata().withName(name + "-abc")
                 .addToLabels(KubernetesUtils.TENANT_ID, "energie-demo").addToLabels(KubernetesUtils.STREAM_ID, stream.getId())
@@ -139,10 +139,10 @@ class StreamSchedulerObjectsTest {
                         .withName("stream").withStarted(true).withReady(false).build()).endStatus().build()).create();
         StepVerifier.create(this.adapter.findStatus(TemplateModels.tenant(), stream)).expectNext("starting").verifyComplete();
 
-        // Arrêter = un PATCH de spec.replicas réellement envoyé (avant ce test, `map(edit).count()` ne
-        // l'envoyait pas : Stream.count() d'un flux de taille connue saute le map).
-        // (et `edit()` lui-même levait NoSuchMethodError tant que zjsonpatch arrivait en 7.4.1 : le Mono ne
-        // se terminait jamais.)
+        // Stop = a PATCH of spec.replicas actually sent (before this test, `map(edit).count()` did not send it:
+        // Stream.count() on a stream of known size skips the map).
+        // (and `edit()` itself threw NoSuchMethodError as long as zjsonpatch arrived in 7.4.1: the Mono never
+        // terminated.)
         StepVerifier.create(this.adapter.stop(TemplateModels.tenant(), stream)).verifyComplete();
         assertThat(deployments().get(0).getSpec().getReplicas()).isZero();
         StepVerifier.create(this.adapter.findStatus(TemplateModels.tenant(), stream)).expectNext("stopped").verifyComplete();
@@ -158,7 +158,7 @@ class StreamSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("aucune requête vers l'apiserver sans image configurée : 501 runtime-image/kafka, rien de créé")
+    @DisplayName("no request to the apiserver without a configured image: 501 runtime-image/kafka, nothing created")
     void withoutImageNothingIsCreated() {
         NamespaceUtils namespaces = new NamespaceUtils();
         namespaces.setRunNamespace(NS);
@@ -171,10 +171,10 @@ class StreamSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("type d'instance inconnu → 400 WRONG_TYPE_PARAMETER ; absent → 400 MISSING_PARAMETER ; rien de créé")
+    @DisplayName("unknown instance type → 400 WRONG_TYPE_PARAMETER; absent → 400 MISSING_PARAMETER; nothing created")
     void unknownInstanceTypeIsRefused() {
         Stream stream = StreamTemplateComplianceTest.stream("kafka");
-        ((KafkaOptions) stream.getOptions()).setBrokerInstanceType("Inconnu");
+        ((KafkaOptions) stream.getOptions()).setBrokerInstanceType("Unknown");
         StepVerifier.create(this.adapter.create(TemplateModels.tenant(), stream, null, List.of()))
                 .verifyErrorSatisfies(e -> assertThat(e).isInstanceOf(InternalException.class).hasMessageContaining("WRONG_TYPE_PARAMETER"));
         ((KafkaOptions) stream.getOptions()).setBrokerInstanceType(null);
@@ -184,12 +184,12 @@ class StreamSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("démarrer un flux dont le Deployment n'existe pas : 404 STREAM_NOT_FOUND ; infrastructure absente : 400 nommé")
+    @DisplayName("starting a stream whose Deployment does not exist: 404 STREAM_NOT_FOUND; missing infrastructure: explicit 400")
     void startWithoutDeployment() {
         Stream stream = StreamTemplateComplianceTest.stream("pulsar");
         StepVerifier.create(this.adapter.start(TemplateModels.tenant(), stream))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("STREAM_NOT_FOUND"));
-        stream.setInfrastructureId("absente");
+        stream.setInfrastructureId("absent");
         StepVerifier.create(this.adapter.stop(TemplateModels.tenant(), stream))
                 .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("INFRASTRUCTURE_NOT_FOUND"));
     }

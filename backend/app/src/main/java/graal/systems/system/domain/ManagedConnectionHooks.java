@@ -17,9 +17,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.publisher.Mono;
 
 /**
- * La suppression d'une ressource gérée retire sa connexion de la plateforme (ADR 0108). Un échec ne fait pas échouer la
- * suppression de la ressource, déjà faite : il est journalisé (sans valeur), la ligne orpheline se supprime ensuite à la
- * main (la garde de {@code DataConnectionManager#deleteConnection} la laisse partir quand la ressource n'existe plus).
+ * Deleting a managed resource removes its platform connection (ADR 0108). A failure does not make the
+ * deletion of the resource, already done, fail: it is logged (without value), the orphan row is then deleted by
+ * hand (the guard of {@code DataConnectionManager#deleteConnection} lets it go when the resource no longer
+ * exists).
  */
 @Slf4j
 final class ManagedConnectionHooks {
@@ -33,7 +34,7 @@ final class ManagedConnectionHooks {
             return Mono.empty();
         }
         return port.forget(tenant, kind, id).onErrorResume(e -> {
-            log.warn("{} {} : connexion de la plateforme non retirée ({})", kind, id, e.getClass().getSimpleName());
+            log.warn("{} {}: platform connection not removed ({})", kind, id, e.getClass().getSimpleName());
             return Mono.empty();
         });
     }

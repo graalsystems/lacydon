@@ -34,7 +34,7 @@ public class CodeManagerTests {
     @MockitoBean
     protected TenantRegistryAdapter tenantRegistryAdapter;
 
-    // LowCodeManager (galerie et actions, 2026-10-06) est balayé avec le domaine.
+    // LowCodeManager (gallery and actions, 2026-10-06) is swept along with the domain.
     @MockitoBean
     protected TemplateCatalogAdapter templateCatalogAdapter;
 

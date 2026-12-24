@@ -27,76 +27,76 @@ import java.util.ServiceLoader;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Prouve que le codec {@link Instant} de graal est bien celui qui gagne, et qu'il gagne par l'API
- * publique du pilote et non par un masquage de classpath.
+ * Proves that graal's {@link Instant} codec is indeed the one that wins, and that it wins through the driver's
+ * public API and not by classpath shadowing.
  * <p>
- * Le nom {@code ForkedClassesWinTest} est celui prévu par {@code .claude/agents/java-merge.md}.
- * Au S1 il ne reste qu'un seul « fork » R2DBC (le codec Instant), et ce n'en est plus un :
- * voir {@code docs/adr/0008-boot-4-java-25.md}.
+ * The name {@code ForkedClassesWinTest} is the one planned by {@code .claude/agents/java-merge.md}.
+ * At S1 only one R2DBC "fork" remains (the Instant codec), and it is no longer one:
+ * see {@code docs/adr/0008-boot-4-java-25.md}.
  */
 class ForkedClassesWinTest {
 
     private static final ByteBufAllocator ALLOCATOR = UnpooledByteBufAllocator.DEFAULT;
 
-    /** Aucune classe amont n'est masquée : elles viennent toutes de leur jar d'origine. */
+    /** No upstream class is shadowed: they all come from their original jar. */
     @Test
-    void aucune_classe_amont_n_est_masquee() throws Exception {
+    void no_upstream_class_is_shadowed() throws Exception {
         assertThat(jarDe(InstantCodec.class)).contains("r2dbc-postgresql");
         assertThat(jarDe(Class.forName("org.springframework.r2dbc.core.DefaultDatabaseClient")))
                 .contains("spring-r2dbc");
         assertThat(jarDe(GraalInstantCodec.class)).doesNotContain("r2dbc-postgresql");
     }
 
-    /** Le fork {@code org.springframework.data.r2dbc.core.DatabaseClient} n'existe plus nulle part. */
+    /** The fork {@code org.springframework.data.r2dbc.core.DatabaseClient} no longer exists anywhere. */
     @Test
-    void le_DatabaseClient_de_spring_data_a_disparu() {
-        assertThat(estAbsente("org.springframework.data.r2dbc.core.DatabaseClient")).isTrue();
-        assertThat(estAbsente("org.springframework.data.r2dbc.core.DefaultDatabaseClient")).isTrue();
+    void the_spring_data_DatabaseClient_is_gone() {
+        assertThat(isAbsent("org.springframework.data.r2dbc.core.DatabaseClient")).isTrue();
+        assertThat(isAbsent("org.springframework.data.r2dbc.core.DefaultDatabaseClient")).isTrue();
     }
 
-    /** Le registrar est découvrable par {@code ServiceLoader} (auto-détection du pilote). */
+    /** The registrar is discoverable by {@code ServiceLoader} (driver auto-detection). */
     @Test
-    void le_registrar_est_declare_dans_META_INF_services() {
+    void the_registrar_is_declared_in_META_INF_services() {
         List<Extension> extensions = new ArrayList<>();
         ServiceLoader.load(Extension.class).forEach(extensions::add);
 
         assertThat(extensions).anyMatch(GraalCodecRegistrar.class::isInstance);
     }
 
-    /** Il s'enregistre en TÊTE de registre, donc devant le codec {@link Instant} natif. */
+    /** It registers at the HEAD of the registry, so ahead of the native {@link Instant} codec. */
     @Test
-    void le_registrar_passe_devant_le_codec_natif() {
-        RegistreEspion registre = new RegistreEspion();
+    void the_registrar_takes_precedence_over_the_native_codec() {
+        SpyRegistry registry = new SpyRegistry();
         CodecRegistrar registrar = new GraalCodecRegistrar();
 
-        Mono.from(registrar.register(null, ALLOCATOR, registre)).block();
+        Mono.from(registrar.register(null, ALLOCATOR, registry)).block();
 
-        assertThat(registre.premiers).hasSize(1);
-        assertThat(registre.premiers.get(0)).isInstanceOf(GraalInstantCodec.class);
-        assertThat(registre.derniers).isEmpty();
+        assertThat(registry.firstOnes).hasSize(1);
+        assertThat(registry.firstOnes.get(0)).isInstanceOf(GraalInstantCodec.class);
+        assertThat(registry.latest).isEmpty();
     }
 
     /**
-     * Le cœur du sujet : un paramètre {@link Instant} part avec l'OID TIMESTAMP (1114) et non
-     * TIMESTAMPTZ (1184) comme le fait le codec natif. Les colonnes du schéma sont en
-     * {@code timestamp} sans fuseau.
+     * The heart of the matter: an {@link Instant} parameter goes out with OID TIMESTAMP (1114) and not
+     * TIMESTAMPTZ (1184) as the native codec does. The schema's columns are
+     * {@code timestamp} without time zone.
      */
     @Test
-    void un_Instant_est_encode_en_TIMESTAMP_et_non_en_TIMESTAMPTZ() {
-        Instant valeur = Instant.parse("2026-09-24T10:15:30Z");
+    void an_Instant_is_encoded_as_TIMESTAMP_and_not_TIMESTAMPTZ() {
+        Instant value = Instant.parse("2026-09-24T10:15:30Z");
 
-        String notre = new GraalInstantCodec(ALLOCATOR, ZoneId::systemDefault).encode(valeur).toString();
-        String natif = new InstantCodec(ALLOCATOR, ZoneId::systemDefault).encode(valeur).toString();
+        String ours = new GraalInstantCodec(ALLOCATOR, ZoneId::systemDefault).encode(value).toString();
+        String nativeCodec = new InstantCodec(ALLOCATOR, ZoneId::systemDefault).encode(value).toString();
 
-        assertThat(notre).contains("type=" + PostgresqlObjectId.TIMESTAMP.getObjectId());
-        assertThat(natif).contains("type=" + PostgresqlObjectId.TIMESTAMPTZ.getObjectId());
+        assertThat(ours).contains("type=" + PostgresqlObjectId.TIMESTAMP.getObjectId());
+        assertThat(nativeCodec).contains("type=" + PostgresqlObjectId.TIMESTAMPTZ.getObjectId());
     }
 
     private static String jarDe(Class<?> type) {
         return type.getProtectionDomain().getCodeSource().getLocation().toString();
     }
 
-    private static boolean estAbsente(String fqcn) {
+    private static boolean isAbsent(String fqcn) {
         try {
             Class.forName(fqcn);
             return false;
@@ -105,25 +105,25 @@ class ForkedClassesWinTest {
         }
     }
 
-    private static final class RegistreEspion implements CodecRegistry {
+    private static final class SpyRegistry implements CodecRegistry {
 
-        private final List<Codec<?>> premiers = new ArrayList<>();
+        private final List<Codec<?>> firstOnes = new ArrayList<>();
 
-        private final List<Codec<?>> derniers = new ArrayList<>();
+        private final List<Codec<?>> latest = new ArrayList<>();
 
         @Override
         public void addFirst(Codec<?> codec) {
-            this.premiers.add(codec);
+            this.firstOnes.add(codec);
         }
 
         @Override
         public void addLast(Codec<?> codec) {
-            this.derniers.add(codec);
+            this.latest.add(codec);
         }
 
         @Override
         public Iterator<Codec<?>> iterator() {
-            return this.premiers.iterator();
+            return this.firstOnes.iterator();
         }
     }
 }

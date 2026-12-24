@@ -21,22 +21,22 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * La configuration d'un client Hadoop stock pour un pont YARN (ADR 0054), rendue par {@code GET /bridges/{id}}
- * dans {@code configuration} : {@code core-site.xml}, {@code yarn-site.xml}, {@code mapred-site.xml} et
- * {@code graal-yarn.tokens} (le fichier de jetons Hadoop, en base64, à poser dans
- * {@code HADOOP_TOKEN_FILE_LOCATION}). Avec le jeton, et si l'identité du pont y a droit, {@code graal-s3.env} : les
- * clés S3 du bucket en variables {@code AWS_*}, que la chaîne d'identifiants par défaut de S3A lit dans
- * l'environnement du client. Jamais dans un XML : {@code core-site.xml} est recopié dans {@code job.xml} (et
- * {@code __spark_hadoop_conf__.xml}), écrit dans le staging et lu par l'historique ; le run, lui, reçoit les clés par
- * son Secret.
+ * The configuration of a stock Hadoop client for a YARN bridge (ADR 0054), returned by {@code GET /bridges/{id}}
+ * in {@code configuration}: {@code core-site.xml}, {@code yarn-site.xml}, {@code mapred-site.xml} and
+ * {@code graal-yarn.tokens} (the Hadoop token file, in base64, to set in
+ * {@code HADOOP_TOKEN_FILE_LOCATION}). With the token, and if the bridge's identity is entitled to it,
+ * {@code graal-s3.env}: the bucket's S3 keys as {@code AWS_*} variables, which S3A's default credential chain
+ * reads from the client's environment. Never in an XML: {@code core-site.xml} is copied into {@code job.xml}
+ * (and {@code __spark_hadoop_conf__.xml}), written to the staging and read by the history server; the run, for
+ * its part, receives the keys through its Secret.
  */
 public final class YarnClientConfig {
 
     public static final String TOKEN_FILE = "graal-yarn.tokens";
     public static final String S3_FILE = graal.systems.system.port.YarnBridgeClientPort.S3_FILE;
-    /** Ce qu'une clé S3 contient (AWS, RGW, SeaweedFS) : rien qu'un shell ou {@code docker --env-file} interprète. */
+    /** What an S3 key contains (AWS, RGW, SeaweedFS): nothing that a shell or {@code docker --env-file} interprets. */
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9+/=._-]{1,256}");
-    /** Un jeton de session STS (AWS : base64 de plusieurs centaines de caractères ; RGW : idem) — même alphabet. */
+    /** An STS session token (AWS: base64 of several hundred characters; RGW: same) — same alphabet. */
     private static final Pattern SESSION_TOKEN = Pattern.compile("[A-Za-z0-9+/=._-]{1,4096}");
 
     private YarnClientConfig() {
@@ -51,7 +51,7 @@ public final class YarnClientConfig {
     }
 
     private static String document(String body) {
-        return "<?xml version=\"1.0\"?>\n<!-- Rendu par graal (pont YARN, ADR 0054). -->\n<configuration>\n" + body + "</configuration>\n";
+        return "<?xml version=\"1.0\"?>\n<!-- Rendered by graal (YARN bridge, ADR 0054). -->\n<configuration>\n" + body + "</configuration>\n";
     }
 
     public static Map<String, String> render(Bridge bridge, YarnBridgeSettings settings, YarnBridgeTokens tokens,
@@ -68,10 +68,10 @@ public final class YarnClientConfig {
             core.append(property("fs.s3a.connection.ssl.enabled", String.valueOf(endpoint.startsWith("https://"))));
         }
         core.append(property("fs.s3a.path.style.access", "true"));
-        // le service du jeton est « hôte:port » tel que configuré (pas l'IP résolue) : il doit égaler celui du jeton
+        // the token's service is "host:port" as configured (not the resolved IP): it must equal that of the token
         core.append(property("hadoop.security.token.service.use_ip", "false"));
-        // ADR 0105, H12 : chemins hdfs:// montés sur le seau du pont (ViewFileSystemOverloadScheme, Hadoop ≥ 3.3) ;
-        // validés à l'écriture du pont (BridgeManager), une entrée hors forme n'est jamais rendue.
+        // ADR 0105, H12: hdfs:// paths mounted on the bridge's bucket (ViewFileSystemOverloadScheme, Hadoop ≥ 3.3);
+        // validated when the bridge is written (BridgeManager), a malformed entry is never rendered.
         List<graal.systems.system.YarnHdfsMounts.Mount> mounts = mounts(bridge);
         if (!mounts.isEmpty() && !bucket.isEmpty()) {
             core.append(property("fs.hdfs.impl", "org.apache.hadoop.fs.viewfs.ViewFileSystemOverloadScheme"));
@@ -81,15 +81,15 @@ public final class YarnClientConfig {
             }
         }
         files.put("core-site.xml", document(core.toString()));
-        // L'ordonnanceur émulé (mode réparti) : l'ApplicationMaster le lit dans la configuration que le client
-        // embarque (Spark : __spark_hadoop_conf__.xml ; MapReduce : job.xml) — l'adresse vue des pods du run.
+        // The emulated scheduler (distributed mode): the ApplicationMaster reads it from the configuration that the
+        // client ships (Spark: __spark_hadoop_conf__.xml; MapReduce: job.xml) — the address as seen from the run's pods.
         files.put("yarn-site.xml", document(property("yarn.resourcemanager.address", settings.address())
                 + property("yarn.resourcemanager.scheduler.address", settings.schedulerAddress())));
         files.put("mapred-site.xml", document(property("mapreduce.framework.name", "yarn")
                 + property("mapreduce.jobhistory.address", settings.historyAddress())
                 + property("yarn.app.mapreduce.am.staging-dir", "/tmp/hadoop-yarn/staging")
-                // ADR 0105, H12 (bridge-yarn.md §3.5) : le client ne joint JAMAIS l'ApplicationMaster (il tourne dans le pod
-                // du run, injoignable hors du cluster) ; l'état et les compteurs viennent du RM et de l'historique émulés.
+                // ADR 0105, H12 (yarn-bridge.md §3.5): the client NEVER reaches the ApplicationMaster (it runs in the run's
+                // pod, unreachable from outside the cluster); state and counters come from the emulated RM and history server.
                 + property("mapreduce.job.am-access-disabled", "true")));
         if (tokens != null) {
             String identity = YarnApplications.meta(bridge, YarnApplications.META_IDENTITY);
@@ -104,7 +104,7 @@ public final class YarnClientConfig {
         return files;
     }
 
-    /** Les montages hdfs:// du pont ; vide si absents ou hors forme (refusés à l'écriture du pont). */
+    /** The bridge's hdfs:// mounts; empty if absent or malformed (refused when the bridge is written). */
     static List<graal.systems.system.YarnHdfsMounts.Mount> mounts(Bridge bridge) {
         try {
             return graal.systems.system.YarnHdfsMounts.parse(YarnApplications.meta(bridge, graal.systems.system.YarnHdfsMounts.KEY));
@@ -114,8 +114,8 @@ public final class YarnClientConfig {
     }
 
     /**
-     * {@code graal-s3.env} : {@code KEY=valeur} par ligne, lisible par {@code set -a; . graal-s3.env} comme par
-     * {@code docker run --env-file}. Vide si une clé contient un caractère qu'aucun des deux ne lirait tel quel.
+     * {@code graal-s3.env}: one {@code KEY=value} per line, readable by {@code set -a; . graal-s3.env} as well as by
+     * {@code docker run --env-file}. Empty if a key contains a character that neither of the two would read as is.
      */
     static Optional<String> s3Env(graal.systems.system.port.BucketKeysPort.Keys keys) {
         if (keys == null || keys.accessKey() == null || keys.secretKey() == null
@@ -123,10 +123,10 @@ public final class YarnClientConfig {
                 || (keys.sessionToken() != null && !SESSION_TOKEN.matcher(keys.sessionToken()).matches())) {
             return Optional.empty();
         }
-        // H11 (ADR 0105) : des clés temporaires portent leur jeton ; la chaîne par défaut de S3A
-        // (EnvironmentVariableCredentialsProvider) lit AWS_SESSION_TOKEN avec les deux autres.
-        return Optional.of("# Clés S3 " + (keys.sessionToken() == null ? "du bucket" : "TEMPORAIRES (STS) du bucket")
-                + " du pont (graal, ADR 0054) : set -a; . ./" + S3_FILE + "; set +a\n"
+        // H11 (ADR 0105): temporary keys carry their token; S3A's default chain
+        // (EnvironmentVariableCredentialsProvider) reads AWS_SESSION_TOKEN along with the two others.
+        return Optional.of("# S3 keys " + (keys.sessionToken() == null ? "of the bucket" : "(TEMPORARY, STS) of the bucket")
+                + " of the bridge (graal, ADR 0054): set -a; . ./" + S3_FILE + "; set +a\n"
                 + "AWS_ACCESS_KEY_ID=" + keys.accessKey() + "\n"
                 + "AWS_SECRET_ACCESS_KEY=" + keys.secretKey() + "\n"
                 + (keys.sessionToken() == null ? "" : "AWS_SESSION_TOKEN=" + keys.sessionToken() + "\n"));

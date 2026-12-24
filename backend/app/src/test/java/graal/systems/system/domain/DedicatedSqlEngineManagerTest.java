@@ -45,7 +45,7 @@ import static org.mockito.ArgumentMatchers.*;
  */
 class DedicatedSqlEngineManagerTest {
 
-    private static final String HOST = "dw-0123456789abcdef0123456789abcdef01234567.equipe-data.svc";
+    private static final String HOST = "dw-0123456789abcdef0123456789abcdef01234567.team-data.svc";
 
     private DataWarehouseRepositoryAdapter repo;
     private QuotaManagerInputPort quota;
@@ -106,7 +106,7 @@ class DedicatedSqlEngineManagerTest {
 
     private static DataWarehouse trino(String infrastructureId) {
         DataWarehouse dw = new DataWarehouse();
-        dw.setName("entrepot-sql");
+        dw.setName("warehouse-sql");
         dw.setType("managed");
         dw.setInfrastructureId(infrastructureId);
         TrinoOptions options = new TrinoOptions();
@@ -145,7 +145,7 @@ class DedicatedSqlEngineManagerTest {
     }
 
     @Test
-    @DisplayName("trino AVEC infrastructure : refus du cluster d'abord, coffre, déploiement, ligne ; le mot de passe scellé est celui du compte en lecture seule")
+    @DisplayName("trino WITH infrastructure: cluster refusal first, vault, deployment, row; the sealed password is that of the read-only account")
     void aTrinoWithAnInfrastructureIsDedicated() {
         StepVerifier.create(asUser(this.manager.createDataWarehouse(this.tenant, trino("infra-1"))))
                 .assertNext(dw -> {
@@ -166,7 +166,7 @@ class DedicatedSqlEngineManagerTest {
     }
 
     @Test
-    @DisplayName("ADR 0104 : trino géré SANS infrastructure → 501 datawarehouse.trino-platform, avant le moteur et toute écriture, Trino de la plateforme déployé ou non")
+    @DisplayName("ADR 0104: managed trino WITHOUT infrastructure → 501 datawarehouse.trino-platform, before the engine and any write, whether the platform Trino is deployed or not")
     void aManagedTrinoWithoutInfrastructureIs501() {
         for (boolean platformTrinoDeployed : List.of(true, false)) {
             for (String infrastructureId : java.util.Arrays.asList(null, "", "  ")) {
@@ -179,49 +179,50 @@ class DedicatedSqlEngineManagerTest {
                         .verifyErrorMatches(e -> e instanceof FeatureDisabledException f
                                 && f.getFeature().equals(DataWarehouseManager.PLATFORM_TRINO_FEATURE)
                                 && f.getFeature().equals("datawarehouse.trino-platform"));
-                // Rien en base, aucun quota, aucun index, aucun secret, aucun moteur (ni Trino ni cluster), aucun droit lu.
+                // Nothing in the database, no quota, no index, no secret, no engine (neither Trino nor cluster), no permission
+                // read.
                 Mockito.verifyNoInteractions(this.repo, this.quota, this.search, this.secrets, this.sql, this.adapter, this.rbac);
             }
         }
     }
 
     @Test
-    @DisplayName("ADR 0104 : un schéma EXISTANT du Trino de la plateforme reste lisible, interrogeable et supprimable")
+    @DisplayName("ADR 0104: an EXISTING schema of the platform Trino remains readable, queryable and deletable")
     void anExistingPlatformSchemaStaysReadableQueryableAndDeletable() {
         DataWarehouse existing = trino(null);
-        existing.setId("dw-plateforme");
+        existing.setId("dw-platform");
         existing.setMetadata(new Metadata());
         existing.getMetadata().set("catalog", "iceberg");
         existing.getMetadata().set("schema", "t_energie_demo");
         assertThat(DataWarehouseEngines.isPlatformTrino(existing)).isTrue();
-        Mockito.when(this.repo.findDataWarehouseById(any(), eq("dw-plateforme"))).thenReturn(Mono.just(existing));
+        Mockito.when(this.repo.findDataWarehouseById(any(), eq("dw-platform"))).thenReturn(Mono.just(existing));
         Mockito.when(this.sql.isTrinoConfigured()).thenReturn(true);
 
-        // État : celui du Trino de la plateforme, sans cluster.
-        StepVerifier.create(this.manager.findDataWarehouseById(this.tenant, "dw-plateforme"))
+        // State: that of the platform's Trino, without a cluster.
+        StepVerifier.create(this.manager.findDataWarehouseById(this.tenant, "dw-platform"))
                 .assertNext(found -> assertThat(found.getStatus()).isEqualTo("running"))
                 .verifyComplete();
 
-        // Éditeur SQL : la requête et la liste des tables atteignent l'adaptateur, sans secret.
+        // SQL editor: the query and the table list reach the adapter, without a secret.
         DataWarehouseQueryResult result = new DataWarehouseQueryResult();
         Mockito.when(this.sql.query(any(), eq(existing), isNull(), any(), anyInt(), anyInt())).thenReturn(Mono.just(result));
         graal.systems.system.Table table = new graal.systems.system.Table();
-        table.setName("mesures");
+        table.setName("measurements");
         Mockito.when(this.sql.findTables(any(), eq(existing), isNull())).thenReturn(reactor.core.publisher.Flux.just(table));
         DataWarehouseQuery query = new DataWarehouseQuery();
         query.setSql("SELECT 1");
         StepVerifier.create(this.manager.queryDataWarehouse(this.tenant, existing, query)).expectNext(result).verifyComplete();
         StepVerifier.create(this.manager.findTablesForDataWarehouse(this.tenant, existing)).expectNext(table).verifyComplete();
 
-        // Suppression : la ligne part, aucun cluster ni secret touché (les tables restent dans le catalogue).
-        StepVerifier.create(this.manager.deleteDataWarehouseById(this.tenant, "dw-plateforme", false)).expectNextCount(1).verifyComplete();
+        // Deletion: the row goes, no cluster or secret touched (the tables stay in the catalog).
+        StepVerifier.create(this.manager.deleteDataWarehouseById(this.tenant, "dw-platform", false)).expectNextCount(1).verifyComplete();
         Mockito.verify(this.repo).deleteDataWarehouse(any(), eq(existing));
         Mockito.verify(this.quota).incrementOrDecrementValueForQuota(any(), anyString(), eq(-1));
         Mockito.verifyNoInteractions(this.adapter, this.secrets);
     }
 
     @Test
-    @DisplayName("le cluster refuse : le secret scellé part, aucune ligne, aucun quota ; la ligne échoue : le cluster et le secret partent")
+    @DisplayName("the cluster refuses: the sealed secret goes, no row, no quota; the row fails: the cluster and the secret go")
     void failuresRemoveWhatWasWritten() {
         Mockito.doReturn(Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException("boom")))
                 .when(this.adapter).create(any(), any(), anyString());
@@ -232,14 +233,14 @@ class DedicatedSqlEngineManagerTest {
         Mockito.verify(this.quota, Mockito.never()).incrementOrDecrementValueForQuota(any(), anyString(), anyInt());
 
         Mockito.doAnswer(i -> Mono.just(i.getArgument(1))).when(this.adapter).create(any(), any(), anyString());
-        Mockito.doReturn(Mono.error(new IllegalStateException("base indisponible"))).when(this.repo).createDataWarehouse(any(), any());
+        Mockito.doReturn(Mono.error(new IllegalStateException("base unavailable"))).when(this.repo).createDataWarehouse(any(), any());
         StepVerifier.create(asUser(this.manager.createDataWarehouse(this.tenant, trino("infra-1")))).expectError().verify();
         Mockito.verify(this.adapter).delete(any(), any());
         Mockito.verify(this.secrets, Mockito.times(2)).deleteSecretById(any(), eq("secret-1"));
     }
 
     @Test
-    @DisplayName("refus de l'infrastructure : rien n'est écrit ; adaptateur absent : 501 datawarehouse.trino-dedicated")
+    @DisplayName("infrastructure refusal: nothing is written; adapter absent: 501 datawarehouse.trino-dedicated")
     void refusals() {
         Mockito.doReturn(Mono.error(StandardErrorCodes.INFRASTRUCTURE_WORKLOAD_UNSUPPORTED.wrapAsException("infra-1", "managed database", "shared")))
                 .when(this.adapter).prepare(any(), any());
@@ -252,7 +253,7 @@ class DedicatedSqlEngineManagerTest {
     }
 
     @Test
-    @DisplayName("Starburst : 501 datawarehouse.starburst tant qu'une condition manque ; ouvert, il exige une infrastructure et se déploie")
+    @DisplayName("Starburst: 501 datawarehouse.starburst while a condition is missing; once open, it requires an infrastructure and deploys")
     void starburstBothBranches() {
         Mockito.when(this.adapter.starburstUnavailable()).thenReturn("graal.datawarehouse.starburst.image is empty");
         StepVerifier.create(asUser(this.manager.createDataWarehouse(this.tenant, starburst("infra-1"))))
@@ -270,11 +271,11 @@ class DedicatedSqlEngineManagerTest {
     }
 
     @Test
-    @DisplayName("PATCH : ni l'hôte, ni le certificat, ni les workers d'un moteur dédié ; jamais un hôte sur un schéma de la plateforme")
+    @DisplayName("PATCH: neither the host, the certificate nor the workers of a dedicated engine; never a host on a platform schema")
     void serverFieldsAreImmutable() {
         DataWarehouse old = stored(trino("infra-1"));
         DataWarehouse moved = stored(trino("infra-1"));
-        ((TrinoOptions) moved.getOptions()).setHost("dw-autre.ailleurs.svc");
+        ((TrinoOptions) moved.getOptions()).setHost("dw-other.elsewhere.svc");
         StepVerifier.create(this.manager.updateDataWarehouse(this.tenant, old, moved))
                 .verifyErrorMatches(e -> code(e, "DATAWAREHOUSE_INVALID") && e.getMessage().contains("host"));
         DataWarehouse more = stored(trino("infra-1"));
@@ -284,7 +285,8 @@ class DedicatedSqlEngineManagerTest {
         DataWarehouse otherInfra = stored(trino("infra-2"));
         StepVerifier.create(this.manager.updateDataWarehouse(this.tenant, old, otherInfra))
                 .verifyErrorMatches(e -> e.getMessage().contains("infrastructure_id"));
-        // ADR 0104 : retirer l'infrastructure d'un Trino dédié (hôte gardé ou non) ne le fait pas retomber sur la plateforme.
+        // ADR 0104: removing the infrastructure of a dedicated Trino (host kept or not) does not make it fall back to the
+        // platform.
         DataWarehouse noInfra = stored(trino(null));
         StepVerifier.create(this.manager.updateDataWarehouse(this.tenant, old, noInfra))
                 .verifyErrorMatches(e -> code(e, "DATAWAREHOUSE_INVALID") && e.getMessage().contains("infrastructure_id"));
@@ -297,7 +299,8 @@ class DedicatedSqlEngineManagerTest {
         ((TrinoOptions) hijack.getOptions()).setHost(HOST);
         StepVerifier.create(this.manager.updateDataWarehouse(this.tenant, platform, hijack))
                 .verifyErrorMatches(e -> code(e, "DATAWAREHOUSE_INVALID") && e.getMessage().contains("host"));
-        // ADR 0104 : un schéma de la plateforme ne gagne pas d'infrastructure par PATCH (il se dirait dédié sans moteur).
+        // ADR 0104: a platform schema does not gain an infrastructure by PATCH (it would claim to be dedicated without an
+        // engine).
         DataWarehouse adopted = trino("infra-1");
         StepVerifier.create(this.manager.updateDataWarehouse(this.tenant, platform, adopted))
                 .verifyErrorMatches(e -> code(e, "DATAWAREHOUSE_INVALID") && e.getMessage().contains("infrastructure_id"));
@@ -305,12 +308,12 @@ class DedicatedSqlEngineManagerTest {
     }
 
     @Test
-    @DisplayName("revue #439 : hôte, port, certificat effacés sur TOUT trino ou starburst fourni ; le type ne change pas ; sans infrastructure, pas de moteur dédié")
+    @DisplayName("review #439: host, port, certificate cleared on ANY supplied trino or starburst; the type does not change; without infrastructure, no dedicated engine")
     void serverFieldsAreClearedWhateverTheTypeAndTheTypeIsFixed() {
         // An EXTERNAL trino and a starburst with the server's fields: cleared at the call, before anything is subscribed.
         DataWarehouse external = trino(null);
         external.setType("external");
-        ((TrinoOptions) external.getOptions()).setHost("trino.ailleurs.example");
+        ((TrinoOptions) external.getOptions()).setHost("trino.elsewhere.example");
         ((TrinoOptions) external.getOptions()).setPort(443);
         ((TrinoOptions) external.getOptions()).setTlsCertificate("-----BEGIN CERTIFICATE-----\nfaux\n-----END CERTIFICATE-----\n");
         DataWarehouse withHost = starburst("infra-1");
@@ -340,7 +343,7 @@ class DedicatedSqlEngineManagerTest {
     }
 
     @Test
-    @DisplayName("suppression : les objets du cluster, puis le secret scellé, puis la ligne ; start/stop atteignent l'adaptateur")
+    @DisplayName("deletion: the cluster objects, then the sealed secret, then the row; start/stop reach the adapter")
     void deleteStartStop() {
         DataWarehouse dw = stored(trino("infra-1"));
         Mockito.when(this.repo.findDataWarehouseById(any(), eq("dw-1"))).thenReturn(Mono.just(dw));
@@ -350,7 +353,7 @@ class DedicatedSqlEngineManagerTest {
         StepVerifier.create(this.manager.startDataWarehouse(this.tenant, "dw-1")).expectNextCount(1).verifyComplete();
         Mockito.verify(this.adapter).stop(any(), eq(dw));
         Mockito.verify(this.adapter).start(any(), eq(dw), any());
-        // ADR 0100 §4 : l'arrêt est noté après l'arrêt réussi (le moteur sort des quotas).
+        // ADR 0100 §4: the stop is recorded after the successful stop (the engine leaves the quotas).
         Mockito.verify(this.repo).markDataWarehouseStopped(any(), eq("dw-1"), eq(true));
 
         StepVerifier.create(this.manager.deleteDataWarehouseById(this.tenant, "dw-1", false)).expectNextCount(1).verifyComplete();
@@ -361,26 +364,26 @@ class DedicatedSqlEngineManagerTest {
     }
 
     @Test
-    @DisplayName("ADR 0113, suite 2 : start remet à l'adaptateur le mot de passe en lecture seule, ouvert sous le système SEULEMENT s'il s'y abonne")
+    @DisplayName("ADR 0113, follow-up 2: start hands the adapter the read-only password, opened under the system ONLY if the adapter subscribes to it")
     @SuppressWarnings("unchecked")
     void startHandsTheReadOnlyPasswordLazily() {
         DataWarehouse dw = stored(trino("infra-1"));
         Mockito.when(this.repo.findDataWarehouseById(any(), eq("dw-1"))).thenReturn(Mono.just(dw));
         Secret sealed = new Secret();
         sealed.setId("secret-1");
-        sealed.setData(Base64.getEncoder().encodeToString("lecture-seule-du-banc".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        sealed.setData(Base64.getEncoder().encodeToString("bench-read-only".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         Mockito.when(this.secrets.findSecretById(any(), eq("secret-1"))).thenReturn(Mono.just(sealed));
         ArgumentCaptor<Mono<String>> password = ArgumentCaptor.forClass(Mono.class);
         Mockito.when(this.adapter.start(any(), any(), password.capture())).thenReturn(Mono.empty());
         StepVerifier.create(this.manager.startDataWarehouse(this.tenant, "dw-1")).expectNextCount(1).verifyComplete();
-        // L'adaptateur ne s'y est pas abonné (moteur en marche, ou sans lac) : le coffre n'a pas été lu.
+        // The adapter did not subscribe to it (engine running, or without a lake): the vault was not read.
         Mockito.verify(this.secrets, Mockito.never()).findSecretById(any(), anyString());
-        StepVerifier.create(password.getValue()).expectNext("lecture-seule-du-banc").verifyComplete();
+        StepVerifier.create(password.getValue()).expectNext("bench-read-only").verifyComplete();
         Mockito.verify(this.secrets).findSecretById(any(), eq("secret-1"));
     }
 
     @Test
-    @DisplayName("ADR 0113, suite 3 : rotation — coupée : 501 avant tout ; pas un Trino dédié ou pas running : 400 ; running : l'adaptateur tourne CET entrepôt ; droit /datawarehouse/edit exigé")
+    @DisplayName("ADR 0113, follow-up 3: rotation — disabled: 501 before anything; not a dedicated Trino or not running: 400; running: the adapter rotates THIS warehouse; /datawarehouse/edit permission required")
     void rotation() {
         DataWarehouse dw = stored(trino("infra-1"));
         Mockito.when(this.repo.findDataWarehouseById(any(), eq("dw-1"))).thenReturn(Mono.just(dw));
@@ -401,7 +404,7 @@ class DedicatedSqlEngineManagerTest {
         Mockito.verify(this.rbac, Mockito.atLeastOnce()).doIfPermission(any(Tenant.class), eq("datawarehouse"), eq("dw-1"),
                 eq("/datawarehouse/edit"), any(Mono.class));
 
-        // Un Starburst dédié, un schéma de la plateforme : 400, l'adaptateur n'est pas appelé.
+        // A dedicated Starburst, a platform schema: 400, the adapter is not called.
         Mockito.clearInvocations(this.adapter);
         for (DataWarehouse other : List.of(stored(starburst("infra-1")), stored(trino(null)))) {
             Mockito.when(this.repo.findDataWarehouseById(any(), eq("dw-1"))).thenReturn(Mono.just(other));
@@ -412,7 +415,7 @@ class DedicatedSqlEngineManagerTest {
     }
 
     @Test
-    @DisplayName("statut d'un moteur dédié : celui de l'adaptateur, sans URL publique")
+    @DisplayName("status of a dedicated engine: the adapter's, without a public URL")
     void statusComesFromTheAdapter() {
         DataWarehouse dw = stored(trino("infra-1"));
         Mockito.when(this.repo.findDataWarehouseById(any(), eq("dw-1"))).thenReturn(Mono.just(dw));
@@ -426,7 +429,7 @@ class DedicatedSqlEngineManagerTest {
     }
 
     @Test
-    @DisplayName("ADR 0100 (2026-10-30) : prêt pour Kubernetes mais /v1/info dit starting → « starting » ; sonde en échec → l'état du cluster")
+    @DisplayName("ADR 0100 (2026-10-30): ready for Kubernetes but /v1/info says starting → 'starting'; probe failing → the cluster state")
     void readyButStartingStaysStarting() {
         DataWarehouse dw = stored(starburst("infra-1"));
         Mockito.when(this.repo.findDataWarehouseById(any(), eq("dw-1"))).thenReturn(Mono.just(dw));
@@ -436,7 +439,7 @@ class DedicatedSqlEngineManagerTest {
                 .assertNext(found -> assertThat(found.getStatus()).isEqualTo("starting"))
                 .verifyComplete();
 
-        Mockito.when(this.sql.engineStarting(any())).thenReturn(Mono.error(new IllegalStateException("sonde")));
+        Mockito.when(this.sql.engineStarting(any())).thenReturn(Mono.error(new IllegalStateException("probe")));
         StepVerifier.create(this.manager.findDataWarehouseById(this.tenant, "dw-1"))
                 .assertNext(found -> assertThat(found.getStatus()).isEqualTo("running"))
                 .verifyComplete();
@@ -450,13 +453,13 @@ class DedicatedSqlEngineManagerTest {
     }
 
     @Test
-    @DisplayName("2026-10-31 : coordinateur pas encore là après POST start (connexion refusée) et entrepôt « starting » → 503 DATAWAREHOUSE_STARTING + Retry-After ; démarré → l'échec reste un 400")
+    @DisplayName("2026-10-31: coordinator not there yet after POST start (connection refused) and warehouse 'starting' → 503 DATAWAREHOUSE_STARTING + Retry-After; started → the failure remains a 400")
     void aQueryRightAfterStartIsA503WhileTheEngineIsStarting() {
         DataWarehouse dw = stored(starburst("infra-1"));
         Secret password = new Secret();
         password.setData(Base64.getEncoder().encodeToString("x".getBytes()));
         Mockito.when(this.secrets.findSecretById(any(), eq("secret-1"))).thenReturn(Mono.just(password));
-        // Ce que l'adaptateur rendait sur dev : la sonde /v1/info muette (pas de pod), donc l'échec ordinaire.
+        // What the adapter returned on dev: the /v1/info probe silent (no pod), hence the ordinary failure.
         Mockito.when(this.sql.query(any(), any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(Mono.error(StandardErrorCodes.DATAWAREHOUSE_QUERY_FAILED.wrapAsException("Error executing query: Failed to connect")));
         Mockito.when(this.sql.findTables(any(), any(), any()))
@@ -474,18 +477,18 @@ class DedicatedSqlEngineManagerTest {
         StepVerifier.create(this.manager.findTablesForDataWarehouse(this.tenant, dw))
                 .verifyErrorSatisfies(e -> assertThat(e).isInstanceOf(ServiceUnavailableException.class));
 
-        // Démarré : une requête fausse reste un 400 ; arrêté, injoignable : l'échec tel quel.
+        // Started: a wrong query remains a 400; stopped, unreachable: the failure as is.
         for (String status : List.of("running", "stopped", "unknown")) {
             Mockito.when(this.adapter.findStatus(any(), any())).thenReturn(Mono.just(status));
             StepVerifier.create(this.manager.queryDataWarehouse(this.tenant, dw, query))
                     .verifyErrorMatches(e -> code(e, "DATAWAREHOUSE_QUERY_FAILED") && !(e instanceof ServiceUnavailableException));
         }
-        // L'état illisible ne masque pas l'échec.
+        // The unreadable state does not mask the failure.
         Mockito.when(this.adapter.findStatus(any(), any())).thenReturn(Mono.error(new IllegalStateException("cluster")));
         StepVerifier.create(this.manager.queryDataWarehouse(this.tenant, dw, query))
                 .verifyErrorMatches(e -> code(e, "DATAWAREHOUSE_QUERY_FAILED"));
 
-        // Une autre erreur (droit, requête invalide) ne déclenche pas la lecture de l'état.
+        // Another error (permission, invalid query) does not trigger reading the state.
         Mockito.clearInvocations(this.adapter);
         Mockito.when(this.sql.query(any(), any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(Mono.error(StandardErrorCodes.DATAWAREHOUSE_QUERY_INVALID.wrapAsException("nope")));
@@ -496,7 +499,7 @@ class DedicatedSqlEngineManagerTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    @DisplayName("revue ADR 0113 : un Trino dédié lit le lac sous le principal du moteur → /catalog/read de l'appelant exigé AVANT la requête (Tenant Member : 403, le moteur n'est pas interrogé)")
+    @DisplayName("ADR 0113 review: a dedicated Trino reads the lake under the engine's principal → the caller's /catalog/read required BEFORE the query (Tenant Member: 403, the engine is not queried)")
     void aDedicatedTrinoQueryNeedsTheCallersCatalogRead() {
         DataWarehouse dw = stored(trino("infra-1"));
         Mockito.when(this.secrets.findSecretById(any(), eq("secret-1"))).thenReturn(Mono.just(new Secret()));

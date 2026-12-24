@@ -2,7 +2,7 @@
    exit: 0
    tables: WORK.T, WORK.LT
    unordered: WORK.LT
-   construct: PROC SQL, CREATE TABLE AS, WHERE, ORDER BY, valeur manquante dans une comparaison
+   construct: PROC SQL, CREATE TABLE AS, WHERE, ORDER BY, missing value in a comparison
 */
 %include "donnees.sas";
 proc sql;

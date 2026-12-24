@@ -61,7 +61,7 @@ public class WorkflowManager implements WorkflowManagerInputPort {
     private final ProjectRepositoryAdapter projectRepositoryAdapter;
     private final JobRepositoryAdapter jobRepositoryAdapter;
 
-    /** Les secrets de signature des webhooks d'alerte (2026-10-19), comme {@code JobManager}. */
+    /** The signing secrets of alert webhooks (2026-10-19), like {@code JobManager}. */
     @lombok.Setter
     @Autowired(required = false)
     @org.springframework.context.annotation.Lazy
@@ -78,15 +78,15 @@ public class WorkflowManager implements WorkflowManagerInputPort {
     }
 
     /**
-     * L'échéance cron d'un workflow (2026-10-06, `feat/planification-rattrapage`) : avant, le
-     * {@code schedule} d'un workflow était écrit puis lu par PERSONNE. Par CHAMP et facultatif, comme
-     * {@code JobManager#deviceApiserverPolicy} : les tests construisent ce gestionnaire par position.
+     * The cron due time of a workflow (2026-10-06, `feat/planification-rattrapage`): before, a
+     * workflow's {@code schedule} was written then read by NOBODY. Per FIELD and optional, like
+     * {@code JobManager#deviceApiserverPolicy}: the tests build this manager positionally.
      */
     @lombok.Setter
     @Autowired(required = false)
     private graal.systems.system.adapter.JobScheduleRepositoryAdapter jobScheduleRepositoryAdapter;
 
-    /** Écrit (ou retire) l'échéance du workflow, comme {@code JobManager#planify}. */
+    /** Writes (or removes) the workflow's due time, like {@code JobManager#planify}. */
     private Mono<Workflow> planify(Tenant tenant, Workflow workflow) {
         if (this.jobScheduleRepositoryAdapter == null) {
             return Mono.just(workflow);
@@ -113,8 +113,8 @@ public class WorkflowManager implements WorkflowManagerInputPort {
 
     @Override
     public Mono<Workflow> findWorkflowById(Tenant tenant, String id) {
-        // 2026-12-11 : le droit se lit sur le workflow OU sur son projet, comme pour un job. Avant, un Project Owner
-        // ne voyait aucun workflow de son projet (seule une affectation sur le workflow lui-même comptait).
+        // 2026-12-11: the permission is read on the workflow OR on its project, as for a job. Before, a Project Owner
+        // saw no workflow of their project (only an assignment on the workflow itself counted).
         return this.workflowRepositoryAdapter.findWorkflowById(tenant, id)
                 .flatMap(w -> this.rbacService.doIfAnyPermissions(tenant, readScopes(w), Mono.just(w)));
     }
@@ -125,7 +125,7 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                 .filterWhen(i -> this.rbacService.hasAnyPermissions(tenant, readScopes(i)));
     }
 
-    /** {@code /workflow/read} sur le workflow ou sur son projet (un workflow sans projet : le workflow seul). */
+    /** {@code /workflow/read} on the workflow or on its project (a workflow without a project: the workflow only). */
     private static List<Scope> readScopes(Workflow workflow) {
         return workflow.getProjectId() == null
                 ? List.of(Scope.of(CommonActions.WORKFLOW, workflow.getId(), CommonActions.WORKFLOW_READ))
@@ -148,8 +148,8 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                         .map(SecurityContext::getAuthentication)
                         .flatMap(a ->
                                 this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.WORKFLOW_CREATE,
-                                        // Un droit d'ECRITURE sur le projet vise (PROJECT_EDIT), en plus de WORKFLOW_CREATE sur
-                                        // le locataire : un simple lecteur du projet n'y cree rien. Puis les etapes.
+                                        // A WRITE permission on the targeted project (PROJECT_EDIT), in addition to WORKFLOW_CREATE on
+                                        // the tenant: a mere reader of the project creates nothing in it. Then the steps.
                                         this.rbacService.doIfPermission(tenant, CommonActions.PROJECT, project.getId(), CommonActions.PROJECT_EDIT,
                                                         SlaValidation.verify(workflow.getSla(), StandardErrorCodes.WORKFLOW_INVALID).then(checkTasks(tenant, project.getId(), null, workflow.getTasks()))
                                                                 .then(ScheduleTarget.check(this.rbacService, tenant, null, workflow.getSchedule(), StandardErrorCodes.WORKFLOW_INVALID)))
@@ -165,9 +165,9 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                                                         workflow.setId(UUID.randomUUID().toString());
                                                         workflow.setProjectId(project.getId());
 
-                                                        // L'identite sous laquelle les runs du workflow s'executent : la
-                                                        // colonne est NOT NULL. Sans ce controle, un corps sans identity_id
-                                                        // finissait en 500 au bind (mesure le 2026-10-01).
+                                                        // The identity under which the workflow's runs execute: the
+                                                        // column is NOT NULL. Without this check, a body without identity_id
+                                                        // ended in a 500 at bind (measured on 2026-10-01).
                                                         if (StringUtils.isBlank(workflow.getIdentityId())) {
                                                             return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("identity_id"));
                                                         }
@@ -176,9 +176,9 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                                                         if (AuthenticationType.USER.equals(authentication.getType())) {
                                                             workflow.setOwner(authentication.getUser().getId());
                                                         } else if (AuthenticationType.CLIENT.equals(authentication.getType())) {
-                                                            // Decision du 2026-10-01 : un jeton machine PEUT creer un workflow. Le
-                                                            // contrat ne porte pas d'owner : il est impose a l'appelant (azp), et un
-                                                            // owner fourni qui n'est pas lui est refuse — meme regle que les jobs.
+                                                            // Decision of 2026-10-01: a machine token CAN create a workflow. The
+                                                            // contract carries no owner: it is imposed on the caller (azp), and a
+                                                            // provided owner that is not them is refused — same rule as jobs.
                                                             if (StringUtils.isBlank(workflow.getOwner())) {
                                                                 workflow.setOwner(AbstractRbacService.principalIdOf(authentication));
                                                             }
@@ -246,7 +246,7 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                                 ),
                                 internalDelete(tenant, workflow)
                         ))
-                // Dette 17 : les affectations portées par la ressource partent avec elle.
+                // Debt 17: the assignments carried by the resource go with it.
                 .flatMap(deleted -> this.rbacService.forgetResource(tenant, CommonActions.WORKFLOW, deleted.getId()).thenReturn(deleted));
     }
 
@@ -277,9 +277,9 @@ public class WorkflowManager implements WorkflowManagerInputPort {
 
     @Override
     public Mono<Workflow> updateWorkflow(Tenant tenant, Workflow old, Workflow newWorkflow) {
-        // Le patch s'applique a l'objet ENTIER : un `replace /id` faisait ecrire l'UPDATE sur un
-        // AUTRE workflow (droits et etapes controles sur l'ancien). L'identite, le projet, le
-        // proprietaire et la date de creation restent ceux de l'ancien (revue securite du 2026-10-01).
+        // The patch applies to the ENTIRE object: a `replace /id` made the UPDATE write to
+        // ANOTHER workflow (permissions and steps checked on the old one). The identity, the project, the
+        // owner and the creation date stay those of the old one (security review of 2026-10-01).
         newWorkflow.setId(old.getId());
         newWorkflow.setProjectId(old.getProjectId());
         newWorkflow.setOwner(old.getOwner());
@@ -287,7 +287,7 @@ public class WorkflowManager implements WorkflowManagerInputPort {
         newWorkflow.setCreated(old.getCreated());
         java.util.Map<String, String> revealed = new java.util.concurrent.ConcurrentHashMap<>();
         return JobPlanning.checkCatchUp(newWorkflow.getSchedule(), StandardErrorCodes.WORKFLOW_INVALID)
-                // Lot L2 : max_active_runs, délais, règles et paramètres des étapes sont bornés à l'écriture.
+                // Lot L2: max_active_runs, timeouts, rules and step parameters are bounded on write.
                 .then(Mono.fromRunnable(() -> WorkflowDag.checkWritable(newWorkflow)))
                 .then(this.rbacService.doIfAnyPermissions(tenant,
                 List.of(
@@ -346,7 +346,7 @@ public class WorkflowManager implements WorkflowManagerInputPort {
     private Mono<WorkflowRun> internalUpdateRun(Tenant tenant, Workflow workflow, WorkflowRun oldWorkflowRun, WorkflowRun newWorkflowRun) {
         Mono<WorkflowRun> res = Mono.just(newWorkflowRun);
         if (!oldWorkflowRun.getStatus().equals(newWorkflowRun.getStatus()) && JobManager.KILLED.equals(newWorkflowRun.getStatus())) {
-            // Comme pour un run de job (JobManager) : « killed » une fois le ménage fait, plus « running » à jamais.
+            // As for a job run (JobManager): "killed" once the cleanup is done, no more "running" forever.
             String before = oldWorkflowRun.getStatus();
             newWorkflowRun.setStatus(before);
             res = this.workflowSchedulerAdapter.cleanForRun(tenant, workflow, newWorkflowRun)
@@ -362,14 +362,14 @@ public class WorkflowManager implements WorkflowManagerInputPort {
         return res.flatMap(r -> this.workflowRepositoryAdapter.updateExistingRun(tenant, workflow, newWorkflowRun));
     }
 
-    /** L'état d'exécution des runs (2026-10-10, F3.7), facultatif comme {@link #jobScheduleRepositoryAdapter}. */
+    /** The execution state of runs (2026-10-10, F3.7), optional like {@link #jobScheduleRepositoryAdapter}. */
     @lombok.Setter
     @Autowired(required = false)
     private graal.systems.system.adapter.WorkflowRunStepRepositoryAdapter workflowRunStepRepositoryAdapter;
 
     @Override
     public Flux<graal.systems.system.WorkflowRunStep> findRunSteps(Tenant tenant, String workflowId, String runId) {
-        // findRunByWorkflowIdAndRunId lit le workflow SOUS RBAC (findWorkflowById) : même droit que le run.
+        // findRunByWorkflowIdAndRunId reads the workflow UNDER RBAC (findWorkflowById): same permission as the run.
         return this.findRunByWorkflowIdAndRunId(tenant, workflowId, runId)
                 .flatMapMany(run -> this.workflowRunStepRepositoryAdapter == null ? Flux.empty()
                         : this.workflowRunStepRepositoryAdapter.findSteps(run.getId())
@@ -390,9 +390,11 @@ public class WorkflowManager implements WorkflowManagerInputPort {
 
     @Override
     public Mono<WorkflowRun> deleteRunByWorkflowIdAndRunId(Tenant tenant, String workflowById, String runId) {
-        // 2026-12-11 (revue sécurité) : supprimer un run — et tuer ses pods s'il tourne — n'était protégé que par la
-        // LECTURE du workflow. Il faut maintenant /workflow/edit ou /run/delete sur le workflow, ou /run/delete sur son
-        // projet : un Project Reader ou un Workflow Reader lit les runs, il ne les supprime pas.
+        // 2026-12-11 (security review): deleting a run — and killing its pods if it is running — was only protected by
+        // the
+        // READ permission on the workflow. It now takes /workflow/edit or /run/delete on the workflow, or /run/delete on
+        // its
+        // project: a Project Reader or a Workflow Reader reads runs, they do not delete them.
         return this.findWorkflowById(tenant, workflowById)
                 .flatMap(w -> this.rbacService.doIfAnyPermissions(tenant, w.getProjectId() == null
                                 ? List.of(Scope.of(CommonActions.WORKFLOW, w.getId(), CommonActions.WORKFLOW_EDIT),
@@ -410,30 +412,30 @@ public class WorkflowManager implements WorkflowManagerInputPort {
     }
 
     /*
-     * Chaque etape {@link JobTask} doit viser un job EXISTANT du projet du workflow, sur lequel
-     * l'APPELANT peut lancer un run ({@code RUN_CREATE} sur le job ou sur son projet : la regle de
-     * {@code POST /jobs/{id}/runs}). Le runner lance ensuite les etapes sous l'identite systeme
-     * ({@code InProcessWorkflowSchedulerAdapter}) : sans ce controle, qui pouvait ecrire un workflow
-     * dans un projet faisait executer n'importe quel job du locataire (revue securite du 2026-10-01).
-     * Une seule reponse, 400 {@code WORKFLOW_INVALID}, pour un job absent, d'un autre projet ou
-     * interdit : elle ne revele pas l'existence d'un job hors de portee.
+     * Each {@link JobTask} step must target an EXISTING job of the workflow's project, on which
+     * the CALLER can launch a run ({@code RUN_CREATE} on the job or on its project: the rule of
+     * {@code POST /jobs/{id}/runs}). The runner then launches the steps under the system identity
+     * ({@code InProcessWorkflowSchedulerAdapter}): without this check, whoever could write a workflow
+     * in a project had any job of the tenant executed (security review of 2026-10-01).
+     * A single response, 400 {@code WORKFLOW_INVALID}, for an absent job, one of another project or a
+     * forbidden one: it does not reveal the existence of a job out of reach.
      */
     /**
-     * Le contrôle des étapes qui LANCENT quelque chose (2026-10-19 : {@link ScriptTask} et
-     * {@link WorkflowTask} rejoignent {@link JobTask}), à l'écriture ET au lancement, sous
-     * l'autorisation de l'appelant :
+     * The check of the steps that LAUNCH something (2026-10-19: {@link ScriptTask} and
+     * {@link WorkflowTask} join {@link JobTask}), on write AND at launch, under
+     * the caller's authorization:
      * <ul>
-     *   <li>{@link JobTask} : ci-dessus ;</li>
-     *   <li>{@link ScriptTask} : le script tourne comme un job bash DU PROJET, que l'appelant doit
-     *   pouvoir lancer : {@code RUN_CREATE} sur le PROJET (le droit sur le seul workflow ne suffit
-     *   pas — il n'y a pas de job sur lequel le porter) ;</li>
-     *   <li>{@link WorkflowTask} : un workflow EXISTANT du même projet, que l'appelant peut lancer
-     *   ({@code RUN_CREATE} sur le projet ou sur ce workflow, la règle de
-     *   {@code POST /workflows/{id}/runs}), et dont les étapes passent RÉCURSIVEMENT ce même contrôle ;
-     *   jamais de cycle ({@code workflowId} compris), au plus {@link WorkflowDag#MAX_NESTING} niveaux.</li>
+     *   <li>{@link JobTask}: see above;</li>
+     *   <li>{@link ScriptTask}: the script runs like a bash job OF THE PROJECT, which the caller must
+     *   be able to launch: {@code RUN_CREATE} on the PROJECT (the permission on the workflow alone is not
+     *   enough — there is no job to carry it on);</li>
+     *   <li>{@link WorkflowTask}: an EXISTING workflow of the same project, which the caller can launch
+     *   ({@code RUN_CREATE} on the project or on that workflow, the rule of
+     *   {@code POST /workflows/{id}/runs}), and whose steps RECURSIVELY pass this same check;
+     *   never a cycle ({@code workflowId} included), at most {@link WorkflowDag#MAX_NESTING} levels.</li>
      * </ul>
      *
-     * @param workflowId le workflow qui porte ces étapes ({@code null} à la création)
+     * @param workflowId the workflow that carries these steps ({@code null} at creation)
      */
     Mono<Void> checkTasks(Tenant tenant, String projectId, String workflowId, List<Task> tasks) {
         List<String> chain = workflowId == null ? List.of() : List.of(workflowId);
@@ -445,7 +447,7 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                 .then();
     }
 
-    /** Rend la hauteur : le nombre de niveaux de sous-workflows sous ces étapes. */
+    /** Returns the height: the number of sub-workflow levels under these steps. */
     private Mono<Integer> checkTasks(Tenant tenant, String projectId, List<Task> tasks, List<String> chain,
                                      java.util.Map<String, Integer> heights) {
         if (tasks == null || tasks.isEmpty()) {
@@ -521,7 +523,7 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                 });
     }
 
-    /** Les connexions de données des projets (ADR 0102 : la destination d'une étape d'appel). */
+    /** The projects' data connections (ADR 0102: the destination of a call step). */
     @lombok.Setter
     @Autowired(required = false)
     private graal.systems.system.adapter.DataConnectionRepositoryAdapter dataConnectionRepositoryAdapter;
@@ -537,7 +539,7 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                 .then();
     }
 
-    /** ADR 0102 : la cible propre d'une étape job ou script se LIT par l'appelant. */
+    /** ADR 0102: the own target of a job or script step must be READ by the caller. */
     private Mono<Void> checkTarget(Tenant tenant, Task task) {
         if (StringUtils.isNotBlank(task.getInfrastructureId())) {
             return require(tenant, List.of(Scope.of(CommonActions.INFRASTRUCTURE, task.getInfrastructureId(), CommonActions.INFRASTRUCTURE_READ)),
@@ -550,7 +552,7 @@ public class WorkflowManager implements WorkflowManagerInputPort {
         return Mono.empty();
     }
 
-    /** Une connexion http du projet, que l'appelant peut employer (modifier le projet). */
+    /** An http connection of the project, which the caller may use (modify the project). */
     private Mono<Void> checkConnection(Tenant tenant, String projectId, Task task, String connectionId) {
         if (StringUtils.isBlank(connectionId)) {
             return Mono.empty();
@@ -564,7 +566,7 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                 "using a connection needs /project/edit on the project").then(exists);
     }
 
-    /** G5' : les comptes machine du locataire, pour refuser qu'un auteur en nomme un dans {@code approvers}. Facultatifs (bancs). */
+    /** G5': the tenant's machine accounts, to refuse an author naming one in {@code approvers}. Optional (benches). */
     @lombok.Setter
     @Autowired(required = false)
     private graal.systems.system.adapter.ApplicationRepositoryAdapter applicationRepositoryAdapter;
@@ -574,11 +576,11 @@ public class WorkflowManager implements WorkflowManagerInputPort {
     private graal.systems.system.adapter.IdentityRepositoryAdapter identityRepositoryAdapter;
 
     /**
-     * G5' (2026-11-12, critère IND-8 : aucun produit ne décide une validation humaine de l'autre) : un approbateur est une
-     * PERSONNE. Un id d'Application (compte machine, {@code client_credentials}) ou d'identité de job nommé dans
-     * {@code approvers} est refusé — 400 {@code WORKFLOW_INVALID} qui le nomme — à l'écriture, à la validation, au
-     * lancement et au rejeu (tous passent par {@link #checkTasks}). La décision refuse de toute façon un jeton machine
-     * ({@link #decideStep}) : ce contrôle-ci dit à l'auteur, dès l'écriture, que sa configuration ne marchera pas.
+     * G5' (2026-11-12, criterion IND-8: no product decides a human validation of the other): an approver is a
+     * PERSON. An id of an Application (machine account, {@code client_credentials}) or of a job identity named in
+     * {@code approvers} is refused — 400 {@code WORKFLOW_INVALID} naming it — on write, at validation, at
+     * launch and on replay (all go through {@link #checkTasks}). The decision refuses a machine token anyway
+     * ({@link #decideStep}): this check tells the author, from the write on, that their configuration will not work.
      */
     private Mono<Void> checkApprovers(Tenant tenant, ApprovalTask approval) {
         if (approval.getApprovers() == null || approval.getApprovers().isEmpty()) {
@@ -593,7 +595,7 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                 .then();
     }
 
-    /** « an Application » ou « a job identity » si cet id en est un dans le locataire ; vide sinon. */
+    /** "an Application" or "a job identity" if this id is one in the tenant; empty otherwise. */
     private Mono<String> machineAccount(Tenant tenant, String id) {
         Mono<String> application = this.applicationRepositoryAdapter == null ? Mono.empty()
                 : absentIfNotFound(this.applicationRepositoryAdapter.findApplicationById(tenant, id)).map(a -> "an Application");
@@ -602,7 +604,10 @@ public class WorkflowManager implements WorkflowManagerInputPort {
         return application.switchIfEmpty(identity);
     }
 
-    /** Les ponts rendent {@code *_NOT_FOUND} pour un id inconnu : c'est « pas un compte machine ». Toute autre erreur remonte. */
+    /**
+     * The bridges return {@code *_NOT_FOUND} for an unknown id: that is "not a machine account". Any other error
+     * propagates.
+     */
     private static <T> Mono<T> absentIfNotFound(Mono<T> lookup) {
         return lookup.onErrorResume(graal.systems.core.InternalException.class, e -> e.getError() != null && e.getError().getCode() != null
                 && e.getError().getCode().endsWith("_NOT_FOUND") ? Mono.empty() : Mono.error(e));
@@ -611,9 +616,10 @@ public class WorkflowManager implements WorkflowManagerInputPort {
     private static final String LLM_USE = "/llm/use";
 
     /**
-     * ADR 0102 : les droits d'une étape exécutée par graal-api, sous l'autorisation de l'appelant — lancer dans le
-     * projet ({@code /run/create}), puis ce que l'étape emploie : connexion, passerelle LLM, endpoint, bucket, job ou
-     * workflow observé.
+     * ADR 0102: the permissions of a step executed by graal-api, under the caller's authorization — launching in the
+     * project ({@code /run/create}), then what the step uses: connection, LLM gateway, endpoint, bucket, observed
+     * job
+     * or workflow.
      */
     private Mono<Void> checkStepRights(Tenant tenant, String projectId, Task task) {
         if (!WorkflowDag.external(task)) {
@@ -644,7 +650,7 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                 case graal.systems.system.WaitTask.OBJECT -> require(tenant, List.of(
                         Scope.of(CommonActions.BUCKET, wait.getBucketId(), CommonActions.BUCKET_READ)), task,
                         "the caller cannot read bucket " + wait.getBucketId());
-                // Le droit AVANT la recherche, et un seul message : pas d'oracle d'existence (revue sécurité du 2026-11-03).
+                // The permission BEFORE the lookup, and a single message: no existence oracle (security review of 2026-11-03).
                 default -> StringUtils.isNotBlank(wait.getJobId())
                         ? require(tenant, List.of(Scope.of(CommonActions.JOB, wait.getJobId(), CommonActions.JOB_READ),
                                 Scope.of(CommonActions.PROJECT, projectId, CommonActions.JOB_READ)), task, "job " + wait.getJobId() + " is not a job of this project that the caller can read")
@@ -674,32 +680,32 @@ public class WorkflowManager implements WorkflowManagerInputPort {
         log.debug("Creating WorkflowRun for workflow {}", workflowId);
 
         return this.findWorkflowById(tenant, workflowId)
-                // Le run porte le workflow et SON projet : createRun lit le projet par
-                // `workflowRun.getProjectId()`. Sans ces deux lignes, tout lancement tombait en 500
-                // (« Value for parameter id must not be null », findProjectById) — mesuré sur dev le
-                // 2026-10-01, au premier workflow exécuté par le runner in-process (R2.3).
+                // The run carries the workflow and ITS project: createRun reads the project through
+                // `workflowRun.getProjectId()`. Without these two lines, every launch ended in 500
+                // ("Value for parameter id must not be null", findProjectById) — measured on dev on
+                // 2026-10-01, at the first workflow executed by the in-process runner (R2.3).
                 .doOnNext(workflow -> {
                     workflowRun.setWorkflowId(workflow.getId());
                     workflowRun.setProjectId(workflow.getProjectId());
                     workflowRun.setOwner(null);
                 })
-                // Le proprietaire du run est le LANCEUR, jamais une valeur du corps : les notifications
-                // started/failed/complete partent vers lui (revue securite du 2026-10-01).
+                // The owner of the run is the LAUNCHER, never a value from the body: the
+                // started/failed/complete notifications go to them (security review of 2026-10-01).
                 .flatMap(workflow -> ReactiveSecurityContextHolder.getContext()
                         .mapNotNull(c -> c.getAuthentication() instanceof InternalAuthentication a ? AbstractRbacService.principalIdOf(a) : null)
                         .doOnNext(workflowRun::setOwner)
                         .thenReturn(workflow))
-                // ANY, pas ALL — meme defaut que JobManager.createRunForJob : aucun role du
-                // catalogue ne porte `/run/create` a la fois sur le projet et sur l'objet
-                // lance, donc seul un Tenant Administrator pouvait lancer un workflow.
+                // ANY, not ALL — same defect as JobManager.createRunForJob: no role of the
+                // catalog carries `/run/create` both on the project and on the launched
+                // object, so only a Tenant Administrator could launch a workflow.
                 .flatMap(workflow -> this.rbacService.doIfAnyPermissions(tenant,
                         List.of(
                                 Scope.of(CommonActions.PROJECT, workflow.getProjectId(), CommonActions.RUN_CREATE),
                                 Scope.of(CommonActions.WORKFLOW, workflow.getId(), CommonActions.RUN_CREATE)
                         ),
-                        // Les etapes sont recontrolees AU LANCEMENT, sous l'autorisation du lanceur : un job
-                        // deplace, supprime ou dont les droits ont change depuis l'ecriture du workflow est
-                        // refuse ici, avant que le runner ne lance quoi que ce soit en systeme.
+                        // The steps are checked again AT LAUNCH, under the launcher's authorization: a job
+                        // moved, deleted or whose permissions changed since the workflow was written is
+                        // refused here, before the runner launches anything as system.
                         checkGraph(workflow)
                                 .then(checkTasks(tenant, workflow.getProjectId(), workflow.getId(), workflow.getTasks()))
                                 .then(Mono.defer(() -> checkRunnable(tenant, workflow, workflowRun)))
@@ -709,23 +715,24 @@ public class WorkflowManager implements WorkflowManagerInputPort {
     }
 
     /**
-     * Le graphe, en premier contrôle d'un lancement ou d'un rejeu (ADR 0102 §7, 2026-11-12) : un workflow écrit avant
-     * qu'une valeur ne soit retirée (un fournisseur d'agent) est refusé en 400 {@code WORKFLOW_INVALID} qui NOMME cette
-     * valeur — pas par un contrôle d'étape qui parlerait d'autre chose — et avant qu'un run ne soit écrit. L'ordonnanceur
-     * le revalide (InProcessWorkflowSchedulerAdapter).
+     * The graph, as the first check of a launch or a replay (ADR 0102 §7, 2026-11-12): a workflow written before
+     * a value was removed (an agent provider) is refused with a 400 {@code WORKFLOW_INVALID} that NAMES that
+     * value — not by a step check that would talk about something else — and before a run is written. The scheduler
+     * revalidates it (InProcessWorkflowSchedulerAdapter).
      */
     private static Mono<Void> checkGraph(Workflow workflow) {
         return Mono.fromRunnable(() -> WorkflowDag.of(workflow));
     }
 
     /**
-     * Lot L2 (2026-10-21) : les paramètres du run (liste « nom=valeur », bornée, jamais un Secret) et le plafond
-     * {@code max_active_runs} du workflow (409 {@code workflow_concurrency}). Sous le droit de lancer, après les
-     * étapes. Le contrôle est atomique ({@link WorkflowRepositoryAdapter#lockRunAdmission}).
+     * Lot L2 (2026-10-21): the run parameters (list of "name=value", bounded, never a Secret) and the ceiling
+     * {@code max_active_runs} of the workflow (409 {@code workflow_concurrency}). Under the permission to launch,
+     * after the
+     * steps. The check is atomic ({@link WorkflowRepositoryAdapter#lockRunAdmission}).
      */
     private Mono<Void> checkRunnable(Tenant tenant, Workflow workflow, WorkflowRun workflowRun) {
         try {
-            // ADR 0102 : les paramètres déclarés — défauts posés, obligatoires et types vérifiés.
+            // ADR 0102: the declared parameters — defaults set, required ones and types checked.
             workflowRun.setParameters(graal.systems.system.domain.WorkflowInputs.apply(workflow.getInputs(), workflowRun.getParameters()));
             WorkflowDag.parametersJson(WorkflowDag.parameters(workflowRun.getParameters()));
         } catch (IllegalArgumentException e) {
@@ -735,8 +742,8 @@ public class WorkflowManager implements WorkflowManagerInputPort {
         if (max == null) {
             return Mono.empty();
         }
-        // Atomique : le verrou (par workflow, tenu jusqu'à la fin de la transaction qui insère le run) sérialise
-        // « compter puis insérer » ; sans lui, deux lancements simultanés lisaient le même compte.
+        // Atomic: the lock (per workflow, held until the end of the transaction that inserts the run) serializes
+        // "count then insert"; without it, two simultaneous launches read the same count.
         return this.workflowRepositoryAdapter.lockRunAdmission(tenant, workflow.getId())
                 .then(Mono.defer(() -> this.workflowRepositoryAdapter.countActiveRuns(tenant, workflow.getId())))
                 .flatMap(active -> active >= max
@@ -745,9 +752,9 @@ public class WorkflowManager implements WorkflowManagerInputPort {
     }
 
     /**
-     * Rejoue un run TERMINÉ (lot L2, 2026-10-21) : un nouveau run, {@code metadata.rerun_of} = le run d'origine,
-     * mêmes cible et paramètres ; les étapes réussies sont REPRISES comme réussies (pas relancées), les autres
-     * (échouées, sautées, jamais lancées) repartent. Même droit que le lancement, contrôlé avant tout le reste.
+     * Replays a FINISHED run (lot L2, 2026-10-21): a new run, {@code metadata.rerun_of} = the original run,
+     * same target and parameters; the succeeded steps are CARRIED OVER as succeeded (not relaunched), the others
+     * (failed, skipped, never launched) start again. Same permission as launching, checked before everything else.
      */
     @Transactional
     @Override
@@ -795,10 +802,10 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                                 })));
     }
 
-    /** La clé de métadonnée d'un run rejoué : l'id du run d'origine. */
+    /** The metadata key of a replayed run: the id of the original run. */
     public static final String RERUN_OF = "rerun_of";
 
-    /** Les étapes réussies du run d'origine (dernière tentative) sont reprises, avant que le nouveau run ne démarre. */
+    /** The succeeded steps of the original run (last attempt) are carried over, before the new run starts. */
     private Mono<Void> reuseSucceeded(Tenant tenant, Workflow workflow, WorkflowRun origin, WorkflowRun created, Instant now) {
         if (this.workflowRunStepRepositoryAdapter == null) {
             return Mono.empty();
@@ -822,9 +829,9 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                                         java.util.function.Function<WorkflowRun, Mono<Void>> afterCreate) {
         workflowRun.setStatus("unknown");
 
-        // `s_system.workflow_run.name` est NOT NULL en base et facultatif au contrat : sans nom, la
-        // requete tombe sur `Value for parameter name must not be null` et sort en 500 anonyme.
-        // Meme correctif que JobManager.createRun.
+        // `s_system.workflow_run.name` is NOT NULL in the database and optional in the contract: without a name, the
+        // request hits `Value for parameter name must not be null` and comes out as an anonymous 500.
+        // Same fix as JobManager.createRun.
         if (StringUtils.isBlank(workflowRun.getName())) {
             workflowRun.setName(JobManager.defaultRunName(workflow.getName(),
                     workflowRun.getCreated() == null ? this.instantFactory.now() : workflowRun.getCreated()));
@@ -842,7 +849,7 @@ public class WorkflowManager implements WorkflowManagerInputPort {
             scope = Scope.of(CommonActions.DEVICE, deviceId, CommonActions.DEVICE_READ);
             withTargetAndMetadata = this.deviceRepositoryAdapter.findDeviceById(tenant, deviceId);
         } else {
-            // Un 400 qui NOMME le champ, pas un 500 anonyme : meme correctif que
+            // A 400 that NAMES the field, not an anonymous 500: same fix as
             // JobManager.createRunForJob (ADR 0014 §1).
             return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("infrastructure_id"));
         }
@@ -896,22 +903,22 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                                         return Mono.<WorkflowRunStep>error(StandardErrorCodes.WORKFLOW_STEP_NOT_WAITING.conflict(taskName, runId));
                                     }
                                     return waitingApproval(run, taskName).flatMap(step -> currentCaller().flatMap(caller -> {
-                                        // Une approbation est HUMAINE (G5', 2026-11-12, critère IND-8) : un jeton machine — Application,
-                                        // identité de job, agent, device, serveur MCP en mode Application — ne décide JAMAIS, même nommé
-                                        // dans approvers. Avant, il décidait s'il y était nommé : un auteur pouvait y écrire l'id d'une
-                                        // Application, et un autre produit décidait une validation humaine de graal.
+                                        // An approval is HUMAN (G5', 2026-11-12, criterion IND-8): a machine token — Application,
+                                        // job identity, agent, device, MCP server in Application mode — NEVER decides, even if named
+                                        // in approvers. Before, it decided if it was named there: an author could write in it the id of an
+                                        // Application, and another product decided a human validation of graal.
                                         if (caller.machine()) {
                                             return Mono.<WorkflowRunStep>error(graal.systems.core.SharedErrorCodes.UNAUTHORIZED.wrapAsException(
                                                     "decide step " + taskName + " (an approval is decided by a person: a machine token never decides)"));
                                         }
-                                        // Les approbateurs FIGÉS au démarrage de l'étape (revue sécurité du 2026-11-03), à défaut ceux du workflow.
+                                        // The approvers FROZEN when the step started (security review of 2026-11-03), failing that the workflow's.
                                         List<String> approvers = frozenApprovers(step, approval);
                                         boolean listed = approvers.contains(caller.principal());
                                         if (!approvers.isEmpty() && !listed) {
                                             return Mono.<WorkflowRunStep>error(graal.systems.core.SharedErrorCodes.UNAUTHORIZED.wrapAsException(
                                                     "decide step " + taskName + " (only its approvers can)"));
                                         }
-                                        // Quatre yeux : le lanceur du run ne décide pas (figé au démarrage, à défaut lu dans le workflow).
+                                        // Four eyes: the launcher of the run does not decide (frozen at start, failing that read from the workflow).
                                         boolean fourEyes = step.state() != null && step.state().get("forbid_self_approval") instanceof Boolean frozen
                                                 ? frozen : Boolean.TRUE.equals(approval.getForbidSelfApproval());
                                         if (fourEyes && caller.principal().equals(run.getOwner())) {
@@ -1018,12 +1025,12 @@ public class WorkflowManager implements WorkflowManagerInputPort {
                 .flatMap(workflow -> checkTasks(tenant, workflow.getProjectId(), workflow.getId(), workflow.getTasks()));
     }
 
-    /** Les révisions des définitions (ADR 0102 §6), facultatif comme les autres dépôts de l'orchestration. */
+    /** The revisions of definitions (ADR 0102 §6), optional like the other orchestration repositories. */
     @lombok.Setter
     @Autowired(required = false)
     private graal.systems.system.adapter.WorkflowRevisionRepositoryAdapter workflowRevisionRepositoryAdapter;
 
-    /** Une révision de plus quand la définition a changé ; un échec ne fait jamais échouer l'écriture du workflow. */
+    /** One more revision when the definition has changed; a failure never makes the workflow write fail. */
     private Mono<Void> recordRevision(Tenant tenant, Workflow workflow) {
         if (this.workflowRevisionRepositoryAdapter == null) {
             return Mono.empty();
@@ -1031,7 +1038,7 @@ public class WorkflowManager implements WorkflowManagerInputPort {
         return currentCaller()
                 .flatMap(caller -> this.workflowRevisionRepositoryAdapter.record(tenant, workflow, caller.principal(), this.instantFactory.now()))
                 .onErrorResume(e -> {
-                    log.warn("workflow {} : révision non enregistrée ({})", workflow.getId(), e.toString());
+                    log.warn("workflow {}: revision not recorded ({})", workflow.getId(), e.toString());
                     return Mono.empty();
                 });
     }
@@ -1041,7 +1048,7 @@ public class WorkflowManager implements WorkflowManagerInputPort {
         if (this.workflowRevisionRepositoryAdapter == null) {
             return Flux.error(new graal.systems.core.FeatureDisabledException("workflow-revisions"));
         }
-        // findWorkflowById lit le workflow SOUS RBAC : même droit que lui, sinon 404.
+        // findWorkflowById reads the workflow UNDER RBAC: same permission as it, otherwise 404.
         return this.findWorkflowById(tenant, workflowId)
                 .switchIfEmpty(Mono.error(() -> StandardErrorCodes.WORKFLOW_NOT_FOUND.wrapAsException(workflowId)))
                 .flatMapMany(workflow -> this.workflowRevisionRepositoryAdapter.findRevisions(tenant, workflow.getId()));

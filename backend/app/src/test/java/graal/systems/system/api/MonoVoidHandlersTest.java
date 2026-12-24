@@ -42,12 +42,12 @@ import java.util.Arrays;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le défaut du 2026-10-25 : {@code portQuiRendMonoVoid(...).flatMap(m -> ServerResponse...)} ne répond
- * jamais — un {@code Mono<Void>} n'émet aucune valeur, le {@code flatMap} ne s'exécute pas. Selon l'aval,
- * le client reçoit un 200 sans corps (le handler rend un Mono vide) ou l'erreur d'un {@code switchIfEmpty}
- * (404 à une écriture réussie). Ces tests passent par la VRAIE route
- * ({@code RestApiConfig#systemApiRouterFunction}) et les vrais handlers, les ports en doublons Mockito :
- * ils échouent sur le {@code flatMap}, passent sur le {@code then}.
+ * The defect of 2026-10-25: {@code portReturningMonoVoid(...).flatMap(m -> ServerResponse...)} never
+ * answers — a {@code Mono<Void>} emits no value, the {@code flatMap} does not execute. Depending on downstream,
+ * the client receives a 200 without a body (the handler returns an empty Mono) or the error of a
+ * {@code switchIfEmpty} (404 on a successful write). These tests go through the REAL route
+ * ({@code RestApiConfig#systemApiRouterFunction}) and the real handlers, the ports as Mockito doubles:
+ * they fail on the {@code flatMap}, pass on the {@code then}.
  */
 class MonoVoidHandlersTest {
 
@@ -71,7 +71,7 @@ class MonoVoidHandlersTest {
                 Mockito.mock(InstantFactory.class), JsonMapper.builder().build(),
                 Mockito.mock(graal.systems.system.port.IdempotentCreationInputPort.class));
 
-        // La vraie table de routage : les trois handlers éprouvés sont réels, les autres des doublons.
+        // The real routing table: the three handlers under test are real, the others are doubles.
         Method factory = Arrays.stream(RestApiConfig.class.getMethods())
                 .filter(m -> m.getName().equals("systemApiRouterFunction"))
                 .findFirst().orElseThrow();
@@ -89,7 +89,7 @@ class MonoVoidHandlersTest {
     }
 
     @Test
-    @DisplayName("DELETE /libraries/{id} réussi : 202, plus un 200 vide")
+    @DisplayName("successful DELETE /libraries/{id}: 202, no longer an empty 200")
     void deletingALibraryAnswers202() {
         Mockito.when(this.libraries.deleteLibraryById(ArgumentMatchers.any(), ArgumentMatchers.eq("lib-1"))).thenReturn(Mono.empty());
 
@@ -99,11 +99,11 @@ class MonoVoidHandlersTest {
     }
 
     @Test
-    @DisplayName("POST /history : le handler rend une réponse 200 (il rendait un Mono vide)")
+    @DisplayName("POST /history: the handler returns a 200 response (it returned an empty Mono)")
     void addingAResourceHistoryAnswers200() {
         Mockito.when(this.histories.addResourceHistoryForUser(ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(Mono.empty());
 
-        // Par HTTP, un Mono vide et un 200 sans corps se ressemblent : la preuve est la réponse ÉMISE.
+        // Over HTTP, an empty Mono and a 200 without a body look alike: the proof is the response EMITTED.
         MockServerRequest request = MockServerRequest.builder()
                 .queryParam("id", "job-1").queryParam("type", "job").header("X-Tenant", "energie-demo").build();
         StepVerifier.create(this.historyHandler.addResourceHistoryForUser(request))
@@ -115,7 +115,7 @@ class MonoVoidHandlersTest {
     }
 
     @Test
-    @DisplayName("POST /projects/{id}/banner réussi : 201 (contrat uploadBanner), plus un 404 PROJECT_NOT_FOUND")
+    @DisplayName("successful POST /projects/{id}/banner: 201 (uploadBanner contract), no longer a 404 PROJECT_NOT_FOUND")
     void uploadingABannerAnswers201() {
         Project project = new Project();
         project.setId("prj-1");
@@ -127,11 +127,11 @@ class MonoVoidHandlersTest {
     }
 
     @Test
-    @DisplayName("POST /projects/{id}/banner sur un projet introuvable : toujours 404 PROJECT_NOT_FOUND")
+    @DisplayName("POST /projects/{id}/banner on a project not found: still 404 PROJECT_NOT_FOUND")
     void aBannerForAnUnknownProjectIsStill404() {
-        Mockito.when(this.projects.findProjectById(ArgumentMatchers.any(), ArgumentMatchers.eq("inconnu"))).thenReturn(Mono.empty());
+        Mockito.when(this.projects.findProjectById(ArgumentMatchers.any(), ArgumentMatchers.eq("unknown"))).thenReturn(Mono.empty());
 
-        banner("inconnu").expectStatus().isNotFound()
+        banner("unknown").expectStatus().isNotFound()
                 .expectBody(String.class).value(body -> assertThat(body).contains("PROJECT_NOT_FOUND"));
         Mockito.verify(this.projects, Mockito.never()).updateBanner(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any());
     }

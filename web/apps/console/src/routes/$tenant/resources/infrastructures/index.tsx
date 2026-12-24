@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { InfrastructuresPage } from '@/features/admin/infrastructures/infrastructure-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Infrastructures d'exécution du tenant. */
+/** Execution infrastructures of the tenant. */
 export const Route = createFileRoute('/$tenant/resources/infrastructures/')({
   component: InfrastructuresRoute,
 });

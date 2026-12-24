@@ -3,20 +3,20 @@ import { apiFetch, type JsonPatchOperation } from '@graal/api';
 import { queryOptions } from '@tanstack/react-query';
 
 /**
- * Les identités Kerberos d'un projet (ADR 0114, lots K2 et K3) — `findKerberosIdentities`, `createKerberosIdentity`,
- * `findKerberosIdentityById`, `updateKerberosIdentity` (JSON Patch), `deleteKerberosIdentity`
- * (`/projects/{projectId}/kerberos-identities`).
+ * The Kerberos identities of a project (ADR 0114, lots K2 and K3) — `findKerberosIdentities`,
+ * `createKerberosIdentity`, `findKerberosIdentityById`, `updateKerberosIdentity` (JSON Patch),
+ * `deleteKerberosIdentity` (`/projects/{projectId}/kerberos-identities`).
  *
- * Une identité = un principal, son realm (`realm_id`, `GET /kerberos/realms`) et la SOURCE de sa clé ; jamais une
- * valeur secrète : `secret_id` nomme un secret de la plateforme (keytab ou mot de passe), `secret_name` et
- * `secret_key` un Secret du namespace d'une infrastructure que graal ne lit jamais (K3). Une connexion HDFS, métastore
- * Hive ou Kafka la désigne par `kerberos_identity_id`.
+ * An identity = a principal, its realm (`realm_id`, `GET /kerberos/realms`) and the SOURCE of its key; never a
+ * secret value: `secret_id` names a platform secret (keytab or password), `secret_name` and
+ * `secret_key` a Secret of an infrastructure's namespace that graal never reads (K3). An HDFS, Hive metastore
+ * or Kafka connection points to it through `kerberos_identity_id`.
  *
- * Lire : `/project/read` ; écrire : `/project/edit` (+ `/secret/read` sur le secret, `/infrastructure/edit` sur
- * l'infrastructure). Médias `application/vnd.graal.systems.v1.kerberos-identity+json`. Tant que le backend ne les sert
- * pas : 501 `kerberos.identities`. La source `cluster-secret` est SERVIE depuis le lot K3 (#954, 2026-11-25) : 201, ou
- * 400 `KERBEROS_IDENTITY_INVALID` nommé (`identity-refusals.ts`) ; un 501 `kerberos.identity.cluster-secret` ne reste
- * qu'un repli (port des infrastructures absent du serveur).
+ * Read: `/project/read`; write: `/project/edit` (+ `/secret/read` on the secret, `/infrastructure/edit` on
+ * the infrastructure). Media types `application/vnd.graal.systems.v1.kerberos-identity+json`. As long as the
+ * backend does not serve them: 501 `kerberos.identities`. The `cluster-secret` source has been SERVED since
+ * lot K3 (#954, 2026-11-25): 201, or an explicit 400 `KERBEROS_IDENTITY_INVALID` (`identity-refusals.ts`); a 501
+ * `kerberos.identity.cluster-secret` only remains as a fallback (infrastructure port absent from the server).
  */
 export const IDENTITY_SOURCES = ['keytab', 'password', 'cluster-secret', 'managed'] as const;
 export type IdentitySource = (typeof IDENTITY_SOURCES)[number];
@@ -26,16 +26,16 @@ export type IdentityContent = (typeof IDENTITY_CONTENTS)[number];
 export const isIdentitySource = (value: unknown): value is IdentitySource =>
   IDENTITY_SOURCES.some((source) => source === value);
 
-/** Une identité à jetons de délégation Hadoop (lot K3b) : elle ne sert qu'une connexion `hdfs`. */
+/** An identity with Hadoop delegation tokens (lot K3b): it only serves an `hdfs` connection. */
 export const isTokenIdentity = (identity: { source?: string; content?: string }) =>
   identity.source === 'cluster-secret' && identity.content === 'delegation-token';
 
-/** Schéma `KerberosIdentity` du contrat. */
+/** The contract's `KerberosIdentity` schema. */
 export type KerberosIdentity = {
   id?: string;
   project_id?: string;
   name?: string;
-  /** `nom[/instance]@REALM` ; `managed` : `run/<projectId>@<realm du KDC géré>`, posé par le serveur. */
+  /** `name[/instance]@REALM`; `managed`: `run/<projectId>@<realm of the managed KDC>`, set by the server. */
   principal?: string;
   realm_id?: string;
   source?: IdentitySource;
@@ -47,7 +47,7 @@ export type KerberosIdentity = {
   kvno?: number;
   enctypes_observed?: string[];
   kvno_observed_at?: string;
-  /** Déclarée : affichée seulement, graal ne l'applique pas. */
+  /** Declared: only displayed, graal does not apply it. */
   expires_at?: string;
   owner?: string;
   created?: string;
@@ -59,7 +59,7 @@ export type KerberosIdentityInput = Omit<
   'id' | 'project_id' | 'enctypes_observed' | 'kvno_observed_at' | 'owner' | 'created' | 'updated'
 > & { name: string; source: IdentitySource };
 
-/** Les labels qu'un secret de la plateforme doit porter pour servir d'identité (`DataConnectionManager`, K2). */
+/** The labels a platform secret must carry to serve as identity (`DataConnectionManager`, K2). */
 export const KEYTAB_SECRET_LABEL = 'graal.systems/kerberos-keytab';
 export const PASSWORD_SECRET_LABEL = 'graal.systems/kerberos-password';
 export const REALM_SECRET_LABEL = 'graal.systems/kerberos-realm';

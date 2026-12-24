@@ -2,22 +2,22 @@
 import { describe, expect, it } from 'vitest';
 import { cellText, isReadOnly, MAX_LIMIT, querySchema, toQueryInput } from './sql-query';
 
-describe('requête SQL — formulaire (addition de contrat en attente, ADR 0020 §5)', () => {
-  it('une seule LECTURE : SELECT ou WITH, commentaires et « ; » final tolérés', () => {
+describe('SQL query — form (contract addition pending, ADR 0020 §5)', () => {
+  it('a single READ: SELECT or WITH, comments and a final “;” tolerated', () => {
     expect(isReadOnly('SELECT 1')).toBe(true);
     expect(isReadOnly('  with t as (select 1) select * from t;  ')).toBe(true);
     expect(isReadOnly('-- consommation\nSELECT region FROM curated.conso_temperature')).toBe(true);
-    expect(isReadOnly("SELECT 'a;b' AS texte")).toBe(true);
+    expect(isReadOnly("SELECT 'a;b' AS text")).toBe(true);
   });
 
-  it('une écriture ou une seconde instruction est refusée avant tout aller-retour', () => {
+  it('a write or a second statement is refused before any round trip', () => {
     expect(isReadOnly('DELETE FROM curated.conso_temperature')).toBe(false);
     expect(isReadOnly('SELECT 1; DROP TABLE curated.conso_temperature')).toBe(false);
     expect(isReadOnly('/* SELECT */ INSERT INTO t VALUES (1)')).toBe(false);
     expect(isReadOnly('')).toBe(false);
   });
 
-  it('schéma : la requête et une limite entière entre 1 et le plafond', () => {
+  it('schema: the query and an integer limit between 1 and the cap', () => {
     expect(querySchema.safeParse({ sql: 'SELECT 1', limit: 100 }).success).toBe(true);
     const messages = (value: unknown) =>
       querySchema.safeParse(value).error?.issues.map((issue) => `${issue.path.join('.')}:${issue.message}`);
@@ -27,11 +27,11 @@ describe('requête SQL — formulaire (addition de contrat en attente, ADR 0020 
     expect(messages({ sql: 'SELECT 1', limit: 2.5 })).toEqual(['limit:positive']);
   });
 
-  it('corps envoyé : SQL rogné, sans « ; » final, limite numérique', () => {
+  it('body sent: trimmed SQL, without a final “;”, numeric limit', () => {
     expect(toQueryInput({ sql: '  SELECT 1;  ', limit: 10 })).toEqual({ sql: 'SELECT 1', limit: 10 });
   });
 
-  it('cellule : NULL explicite, objets en JSON', () => {
+  it('cell: explicit NULL, objects as JSON', () => {
     expect(cellText(null)).toBe('NULL');
     expect(cellText(12.5)).toBe('12.5');
     expect(cellText({ a: 1 })).toBe('{"a":1}');

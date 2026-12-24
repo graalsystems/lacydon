@@ -41,20 +41,20 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * L'aperçu d'une étape low-code (F2.4, lot L07, ADR 0072) : un run ÉPHÉMÈRE, pas un Zeppelin
- * permanent ({@code perimetre-v1.md} §7, motif des 501 de {@code /sessions}).
+ * The preview of a low-code step (F2.4, lot L07, ADR 0072): an EPHEMERAL run, not a permanent
+ * Zeppelin ({@code v1-scope.md} §7, reason for the 501s of {@code /sessions}).
  *
  * <ol>
- *   <li>Le DAG du job est réduit à l'étape visée et à ses ANCÊTRES (une écriture qui n'y mène pas
- *       n'est pas jouée), puis reçoit une tâche {@code preview} qui imprime au plus {@code limit}
- *       lignes ({@code GRAAL_PREVIEW}).</li>
- *   <li>Le run part par le chemin ordinaire ({@link JobManagerInputPort#createPreviewRun} : droit
- *       {@code /run/create}, quotas, secrets du projet, egress, définition figée), en mode pandas
- *       (pyspark si le job est pyspark) — le job stocké ne change pas.</li>
- *   <li>À la fin du run, la ligne est relue ({@code RunArtifacts}) et rangée ici ;
- *       {@code GET …/previews/{id}} la rend.</li>
+ *   <li>The job's DAG is reduced to the targeted step and its ANCESTORS (a write that does not lead there
+ *       is not run), then receives a {@code preview} task that prints at most {@code limit}
+ *       rows ({@code GRAAL_PREVIEW}).</li>
+ *   <li>The run goes through the ordinary path ({@link JobManagerInputPort#createPreviewRun}: permission
+ *       {@code /run/create}, quotas, project secrets, egress, frozen definition), in pandas mode
+ *       (pyspark if the job is pyspark) — the stored job does not change.</li>
+ *   <li>At the end of the run, the line is read back ({@code RunArtifacts}) and stored here;
+ *       {@code GET …/previews/{id}} returns it.</li>
  * </ol>
- * <p>Une étape d'écriture s'aperçoit par ce qu'elle écrirait : sa dépendance.</p>
+ * <p>A write step is previewed through what it would write: its dependency.</p>
  */
 @Slf4j
 @Service
@@ -79,7 +79,7 @@ public class LowCodePreviewManager implements LowCodePreviewManagerInputPort {
     @Override
     public Mono<LowCodePreview> createPreview(Tenant tenant, String jobId, Mono<LowCodePreviewRequest> body) {
         JobManagerInputPort jobManager = this.jobs.getObject();
-        // Le job se LIT d'abord (droit de lecture, sinon refus / 404) ; le lancement revérifie /run/create.
+        // The job is READ first (read permission, otherwise refusal / 404); the launch checks /run/create again.
         return jobManager.findJobByJobId(tenant, jobId).flatMap(job -> {
             if (!(job.getOptions() instanceof LowCodeOptions lowCode) || lowCode.getDefinition() == null) {
                 return Mono.error(StandardErrorCodes.PREVIEW_INVALID.wrapAsException("only a low-code job with a definition can be previewed"));
@@ -108,8 +108,8 @@ public class LowCodePreviewManager implements LowCodePreviewManagerInputPort {
                                     preview.setUpdated(preview.getCreated());
                                     JobRun run = new JobRun();
                                     run.setInfrastructureId(infrastructureId);
-                                    run.setName("Aperçu " + request.getTask());
-                                    run.setDescription("Aperçu de l'étape " + request.getTask() + " (" + limit + " lignes)");
+                                    run.setName("Preview " + request.getTask());
+                                    run.setDescription("Preview of step " + request.getTask() + " (" + limit + " rows)");
                                     Metadata metadata = new Metadata();
                                     metadata.set(RUN_MARKER, preview.getId());
                                     run.setMetadata(metadata);
@@ -122,8 +122,8 @@ public class LowCodePreviewManager implements LowCodePreviewManagerInputPort {
                                                 return this.repository.update(tenant, preview);
                                             })
                                             .onErrorResume(e -> {
-                                                // Le lancement refusé (droit, quota, secret, validation) : l'aperçu le dit
-                                                // ET l'appelant reçoit l'erreur nommée.
+                                                // The launch refused (permission, quota, secret, validation): the preview says so
+                                                // AND the caller receives the explicit error.
                                                 preview.setStatus("failed");
                                                 preview.setError(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
                                                 preview.setUpdated(this.instantFactory.now());
@@ -134,7 +134,7 @@ public class LowCodePreviewManager implements LowCodePreviewManagerInputPort {
         });
     }
 
-    /** L'infrastructure demandée, sinon celle du dernier run du job, sinon 400 nommé. */
+    /** The requested infrastructure, otherwise that of the job's last run, otherwise explicit 400. */
     private static Mono<String> infrastructure(JobManagerInputPort jobs, Tenant tenant, String jobId, String requested) {
         if (requested != null && !requested.isBlank()) {
             return Mono.just(requested);
@@ -148,8 +148,8 @@ public class LowCodePreviewManager implements LowCodePreviewManagerInputPort {
     }
 
     /**
-     * Le DAG d'aperçu : l'étape visée et ses ancêtres, dans l'ordre d'origine, puis la tâche
-     * {@code preview}. L'étape d'écriture s'aperçoit par sa dépendance. Étape inconnue : 400.
+     * The preview DAG: the targeted step and its ancestors, in the original order, then the
+     * {@code preview} task. The write step is previewed through its dependency. Unknown step: 400.
      */
     static JsonNode previewDefinition(JsonNode definition, String task, int limit) {
         JsonNode tasks = definition.path("tasks");

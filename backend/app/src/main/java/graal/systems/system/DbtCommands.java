@@ -18,52 +18,55 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Ce qu'un job {@code dbt} a le droit de demander : ses commandes et son adaptateur (décision D1,
- * vague v1.1 ; fiche {@code docs/design/orchestrateur-runs.md} §3.6).
+ * What a {@code dbt} job is allowed to ask for: its commands and its adapter (decision D1,
+ * wave v1.1; record {@code docs/design/run-orchestrator.md} §3.6).
  *
- * <h2>Commandes</h2>
- * <p>{@code options.command} porte une commande dbt ou une <strong>suite</strong> de commandes
- * séparées par des espaces, virgules, points-virgules ou {@code +} : {@code "run test"} lance
- * {@code dbt run} puis {@code dbt test} dans le même pod, et s'arrête à la première qui échoue. Vide :
- * {@code build}. Seules les commandes de {@link #ALLOWED} passent : une commande hors liste
- * ({@code deps} tire des paquets d'internet, que {@code graal-run} n'a pas ; {@code docs serve} ouvre
- * un serveur) est refusée à l'écriture du job, en 400 {@code INVALID_DEFINITION}, au lieu d'échouer
- * dans le pod.</p>
+ * <h2>Commands</h2>
+ * <p>{@code options.command} carries a dbt command or a <strong>sequence</strong> of commands
+ * separated by spaces, commas, semicolons or {@code +}: {@code "run test"} runs
+ * {@code dbt run} then {@code dbt test} in the same pod, and stops at the first one that fails. Empty:
+ * {@code build}. Only the commands of {@link #ALLOWED} pass: a command outside the list
+ * ({@code deps} pulls packages from the internet, which {@code graal-run} does not have; {@code docs serve}
+ * opens
+ * a server) is refused when the job is written, with 400 {@code INVALID_DEFINITION}, instead of failing
+ * in the pod.</p>
  *
- * <h2>Adaptateurs</h2>
- * <p>L'image {@code dbt} ({@code runtime-images/dbt}) porte {@code dbt-postgres}, {@code dbt-trino} et, depuis le
- * 2026-11-04, {@code dbt-duckdb} (un projet autonome, sans entrepôt : l'exemple public {@code dbt_examples}).
- * Un autre adaptateur (BigQuery, Snowflake, Redshift, Spark…) est une fonction qui existe et que cette
- * installation n'a pas : 501 {@code feature_disabled} ({@code dbt-adapter/<nom>}), règle 2. Vide :
- * accepté (c'est le {@code type} du {@code profiles.yml} du projet qui choisit, et dbt échoue en le
- * nommant s'il manque).</p>
+ * <h2>Adapters</h2>
+ * <p>The {@code dbt} image ({@code runtime-images/dbt}) carries {@code dbt-postgres}, {@code dbt-trino} and,
+ * since
+ * 2026-11-04, {@code dbt-duckdb} (a standalone project, without a warehouse: the public example {@code
+ * dbt_examples}).
+ * Another adapter (BigQuery, Snowflake, Redshift, Spark…) is a feature that exists and that this
+ * installation does not have: 501 {@code feature_disabled} ({@code dbt-adapter/<name>}), rule 2. Empty:
+ * accepted (it is the {@code type} of the project's {@code profiles.yml} that chooses, and dbt fails naming
+ * it if it is missing).</p>
  */
 public final class DbtCommands {
 
-    /** Les commandes dbt qu'un run peut enchaîner. */
+    /** The dbt commands that a run can chain. */
     public static final Set<String> ALLOWED = Set.of("build", "run", "test", "seed", "snapshot", "compile", "parse", "debug", "list", "ls");
 
     /**
-     * Les commandes à deux mots (lot L4, ADR 0083 §4) : {@code source freshness} (fraîcheur des sources,
-     * produit {@code sources.json}) et {@code docs generate} (manifest et catalogue ; ni serveur ni
-     * réseau). Le premier mot seul ({@code source}, {@code docs}) n'est pas une commande ; {@code docs serve}
-     * reste refusé. Le mot suivant est lu avec la commande : {@code "source freshness"} est UNE commande.
+     * The two-word commands (lot L4, ADR 0083 §4): {@code source freshness} (source freshness,
+     * produces {@code sources.json}) and {@code docs generate} (manifest and catalog; neither server nor
+     * network). The first word alone ({@code source}, {@code docs}) is not a command; {@code docs serve}
+     * remains refused. The next word is read with the command: {@code "source freshness"} is ONE command.
      */
     public static final Set<String> COMPOUND = Set.of("source freshness", "docs generate");
 
-    /** Les adaptateurs présents dans l'image {@code dbt}. */
+    /** The adapters present in the {@code dbt} image. */
     public static final Set<String> ADAPTERS = Set.of("postgres", "trino", "duckdb");
 
-    /** La commande d'un job dont {@code command} est vide. */
+    /** The command of a job whose {@code command} is empty. */
     public static final String DEFAULT = "build";
 
     private DbtCommands() {
     }
 
     /**
-     * Les commandes, dans l'ordre.
+     * The commands, in order.
      *
-     * @throws IllegalArgumentException une commande hors de {@link #ALLOWED}, avec son nom
+     * @throws IllegalArgumentException a command outside {@link #ALLOWED}, with its name
      */
     public static List<String> parse(String command) {
         List<String> commands = new ArrayList<>();
@@ -84,7 +87,7 @@ public final class DbtCommands {
                 continue;
             }
             if (!ALLOWED.contains(normalized)) {
-                throw new IllegalArgumentException("commande dbt « " + part + " » non autorisée (attendu : "
+                throw new IllegalArgumentException("dbt command '" + part + "' not allowed (expected: "
                         + String.join(", ", java.util.stream.Stream.concat(ALLOWED.stream(), COMPOUND.stream()).sorted().toList()) + ")");
             }
             commands.add(normalized);
@@ -95,7 +98,7 @@ public final class DbtCommands {
         return commands;
     }
 
-    /** 501 {@code feature_disabled} pour un adaptateur que l'image n'a pas. */
+    /** 501 {@code feature_disabled} for an adapter that the image does not have. */
     public static void checkAdapter(String adapter) {
         if (StringUtils.isNotBlank(adapter) && !ADAPTERS.contains(adapter.trim().toLowerCase(Locale.ROOT))) {
             throw new FeatureDisabledException("dbt-adapter/" + adapter.trim().toLowerCase(Locale.ROOT));
@@ -104,7 +107,7 @@ public final class DbtCommands {
 
     private static final java.util.regex.Pattern PROJECT_DIR = java.util.regex.Pattern.compile("^/[A-Za-z0-9._/-]{1,255}$");
 
-    /** Un {@code project_dir} acceptable : chemin absolu de l'image, caractères sûrs, aucun segment {@code ..}. */
+    /** An acceptable {@code project_dir}: absolute path in the image, safe characters, no {@code ..} segment. */
     public static boolean isProjectDir(String projectDir) {
         String dir = projectDir == null ? "" : projectDir.trim();
         return PROJECT_DIR.matcher(dir).matches() && java.util.Arrays.stream(dir.split("/")).noneMatch(".."::equals);

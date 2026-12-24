@@ -16,17 +16,17 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 
 /**
- * Inscription sur invitation (D9, 2026-11-15). {@code invitationSecret} ← {@code GRAAL_SIGNUP_INVITATION_SECRET}
- * (coffre : {@code SIGNUP_INVITATION_SECRET}) signe les invitations. VIDE : l'inscription est FERMÉE pour tous
- * (défaut sûr) et l'émission répond 501. Moins de 32 caractères : graal-api refuse de démarrer.
+ * Invitation-only signup (D9, 2026-11-15). {@code invitationSecret} ← {@code GRAAL_SIGNUP_INVITATION_SECRET}
+ * (vault: {@code SIGNUP_INVITATION_SECRET}) signs the invitations. EMPTY: signup is CLOSED to everyone
+ * (safe default) and issuance answers 501. Fewer than 32 characters: graal-api refuses to start.
  */
 @Data
 @Component
 @ConfigurationProperties(prefix = "graal.support.signup")
 public class SignupSettings {
     private String invitationSecret;
-    /** Validité par défaut d'une invitation. */
+    /** Default validity of an invitation. */
     private Duration invitationValidity = Duration.ofDays(7);
-    /** Plafond de validité qu'un administrateur peut demander. */
+    /** Validity cap that an administrator can request. */
     private Duration invitationMaxValidity = Duration.ofDays(30);
 }

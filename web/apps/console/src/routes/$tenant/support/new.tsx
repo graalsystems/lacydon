@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { TicketCreatePage } from '@/features/admin/tickets/tickets-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouveau ticket (porting README #91). */
+/** New ticket (porting README #91). */
 export const Route = createFileRoute('/$tenant/support/new')({ component: NewTicketRoute });
 
 function NewTicketRoute() {

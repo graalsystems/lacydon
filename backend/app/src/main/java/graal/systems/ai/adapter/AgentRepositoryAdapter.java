@@ -17,7 +17,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.Instant;
 
-/** Le stockage de la gouvernance des agents (schéma {@code s_ai}). */
+/** The storage of agent governance (schema {@code s_ai}). */
 public interface AgentRepositoryAdapter {
 
     Flux<AgentPolicy> findPolicies(String tenantId);
@@ -36,27 +36,27 @@ public interface AgentRepositoryAdapter {
 
     Mono<AgentApproval> findApproval(String tenantId, String id);
 
-    /** @param status {@code null} = tous ; @param projectId {@code null} = tous */
+    /** @param status {@code null} = all; @param projectId {@code null} = all */
     Flux<AgentApproval> findApprovals(String tenantId, String status, String projectId, int limit);
 
-    /** Passe de {@code from} à {@code to} si la ligne est encore dans {@code from} (et non expirée) ; vide sinon. */
+    /** Moves from {@code from} to {@code to} if the row is still in {@code from} (and not expired); empty otherwise. */
     Mono<AgentApproval> transition(String tenantId, String id, String from, String to, String decidedBy, String comment, Instant at);
 
     Mono<Void> recordOutcome(String tenantId, String id, int status);
 
     Mono<Void> recordEvent(AgentEvent event);
 
-    /** @param principalId {@code null} = tous ; @param projectId {@code null} = tous */
+    /** @param principalId {@code null} = all; @param projectId {@code null} = all */
     Flux<AgentEvent> findEvents(String tenantId, String principalId, String projectId, Instant since, int limit);
 
     Mono<AgentEvent> findEvent(String tenantId, String id);
 
-    /** Les appels PERMIS d'un agent depuis {@code since} : le plafond horaire de sa politique. */
+    /** The ALLOWED calls of an agent since {@code since}: the hourly cap of its policy. */
     Mono<Long> countAllowed(String tenantId, String principalId, Instant since);
 
-    /** Vrai si {@code userId} porte une affectation de rôle sur l'identité ou l'Application {@code principalId}. */
+    /** True if {@code userId} holds a role assignment on the identity or Application {@code principalId}. */
     Mono<Boolean> ownsPrincipal(String tenantId, String userId, String principalId);
 
-    /** Le nom de l'identité ou de l'Application, s'il est connu. */
+    /** The name of the identity or Application, if known. */
     Mono<String> principalName(String tenantId, String principalId);
 }

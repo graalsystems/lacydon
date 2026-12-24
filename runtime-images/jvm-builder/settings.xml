@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!--
-  Réglages Maven GLOBAUX de l'image jvm-builder (copiés en /usr/share/maven/conf/settings.xml).
+  GLOBAL Maven settings of the jvm-builder image (copied to /usr/share/maven/conf/settings.xml).
 
-  1. Hors ligne : `offline` = true. L'egress de graal-run est fermé ; tout vient du dépôt embarqué.
-  2. Dépôt embarqué en LECTURE SEULE : /opt/graal/maven-repo est la « queue » du dépôt local
-     (`maven.repo.local.tail`, Maven >= 3.9.0 ; la propriété du resolver 2
-     `aether.chainedLocalRepository.paths` est ignorée par Maven 3.9, vérifié). Elle est lue dans
-     le profil actif ci-dessous. Rien n'y est écrit : compatible readOnlyRootFilesystem.
-     Le dépôt local inscriptible reste ${user.home}/.m2/repository (HOME = emptyDir) et ne reçoit
-     que ce que le build installe lui-même.
-  3. Versions : le pom.xml que génère lowcode en mode flink fixe flink.version=1.17.0,
-     jdbc.version=3.1.0-1.17, postgresql.version=42.6.0. Les propriétés d'un
-     profil actif des settings l'emportent sur celles du POM : on compile donc contre le Flink de
-     l'image `flink` (1.20.5) sans toucher au générateur. Garder ces valeurs alignées sur
-     runtime-images/flink. (hadoop.version a disparu le 2026-10-15 avec hadoop-client et hadoop-aws
-     du gabarit lowcode.) Effet de bord assumé : tout POM compilé ici qui
-     déclare ces mêmes propriétés les voit remplacées.
+  1. Offline: `offline` = true. graal-run's egress is closed; everything comes from the embedded repository.
+  2. Embedded repository READ ONLY: /opt/graal/maven-repo is the "tail" of the local repository
+     (`maven.repo.local.tail`, Maven >= 3.9.0; the resolver 2 property
+     `aether.chainedLocalRepository.paths` is ignored by Maven 3.9, checked). It is read in
+     the active profile below. Nothing is written there: compatible with readOnlyRootFilesystem.
+     The writable local repository stays ${user.home}/.m2/repository (HOME = emptyDir) and only receives
+     what the build installs itself.
+  3. Versions: the pom.xml that lowcode generates in flink mode sets flink.version=1.17.0,
+     jdbc.version=3.1.0-1.17, postgresql.version=42.6.0. The properties of an
+     active profile of the settings take precedence over those of the POM: so we compile against the Flink of
+     the `flink` image (1.20.5) without touching the generator. Keep these values aligned with
+     runtime-images/flink. (hadoop.version disappeared on 2026-10-15 with hadoop-client and hadoop-aws
+     from the lowcode template.) Accepted side effect: any POM compiled here that
+     declares these same properties sees them replaced.
 -->
 <settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

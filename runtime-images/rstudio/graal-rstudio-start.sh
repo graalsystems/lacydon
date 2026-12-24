@@ -1,34 +1,34 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Démarre RStudio Server en mono-utilisateur non-root (orchestrateur-runs.md §4.2).
-# rserver tourne sous l'uid courant (10001) ; sans root il ne peut pas changer d'identité,
-# donc --server-user doit être l'utilisateur courant et la session R tourne sous le même
-# uid. Aucune écriture hors de /tmp et HOME.
+# Starts RStudio Server as single-user non-root (run-orchestrator.md §4.2).
+# rserver runs under the current uid (10001); without root it cannot change identity,
+# so --server-user must be the current user and the R session runs under the same
+# uid. No write outside /tmp and HOME.
 #
-# Jamais --auth-none (ADR 0028) : la connexion exige l'identifiant dérivé que graal-api pose
-# dans GRAAL_TOOL_CREDENTIAL, vérifié par graal-auth-helper. Sans lui, rserver ne démarre pas.
+# Never --auth-none (ADR 0028): the login requires the derived credential that graal-api sets
+# in GRAAL_TOOL_CREDENTIAL, checked by graal-auth-helper. Without it, rserver does not start.
 set -euo pipefail
 
 credential="${GRAAL_TOOL_CREDENTIAL:-}"
 if [[ ${#credential} -lt 32 ]]; then
-  echo "graal-rstudio-start : GRAAL_TOOL_CREDENTIAL absent ou trop court, refus de démarrer sans authentification" >&2
+  echo "graal-rstudio-start: GRAAL_TOOL_CREDENTIAL missing or too short, refusing to start without authentication" >&2
   exit 64
 fi
 for arg in "$@"; do
   if [[ "$arg" == --auth-* ]]; then
-    echo "graal-rstudio-start : option d'authentification refusée ($arg)" >&2
+    echo "graal-rstudio-start: authentication option rejected ($arg)" >&2
     exit 64
   fi
 done
 
 run=/tmp/rstudio-server
 mkdir -p "$run/db"
-# L'identifiant passe dans un fichier lisible du seul uid, puis sort de l'environnement : la session
-# R (Sys.getenv, Terminal) ne l'hérite pas par mégarde. graal-auth-helper lit ce fichier.
+# The credential goes into a file readable by this uid only, then leaves the environment: the R
+# session (Sys.getenv, Terminal) does not inherit it by mistake. graal-auth-helper reads this file.
 (umask 077; printf '%s' "$credential" > "$run/credential")
 unset GRAAL_TOOL_CREDENTIAL credential
 if [[ ! -s "$run/secure-cookie-key" ]]; then
-  # Clé de signature des cookies, propre au pod, jamais imprimée.
+  # Cookie signing key, specific to the pod, never printed.
   (umask 077; od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$run/secure-cookie-key")
 fi
 

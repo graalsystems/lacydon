@@ -30,8 +30,8 @@ public class R2dbcUsagePeriodRepositoryAdapterImpl implements UsagePeriodReposit
     @Override
     public Mono<Optional<Instant>> claim(String tenantId, String kind, String resourceId, Instant until) {
         OffsetDateTime at = until.atOffset(ZoneOffset.UTC);
-        // UNE instruction : à la première réservation la ligne est insérée (claimed_from nul) ; ensuite, elle
-        // n'avance que si la période réservée va plus loin. Le RETURNING ne rend une ligne qu'au gagnant.
+        // ONE statement: on the first reservation the row is inserted (claimed_from null); afterwards, it
+        // only advances if the reserved period goes further. The RETURNING returns a row only to the winner.
         return this.databaseClient.sql("""
                         insert into s_system.usage_period as p (kind, resource_id, tenant_id, billed_until, claimed_from, updated)
                         values (:kind, :resource_id, :tenant_id, :until, null, now())
@@ -50,8 +50,8 @@ public class R2dbcUsagePeriodRepositoryAdapterImpl implements UsagePeriodReposit
 
     @Override
     public Flux<OpenResource> findOpenResources(Instant boundary) {
-        // Les sortes (kind) sont celles de UsagePeriods (domaine). Les dates de création de ces tables sont des
-        // `timestamp` (UTC) : comparées après conversion explicite.
+        // The kinds are those of UsagePeriods (domain). The creation dates of these tables are
+        // `timestamp` (UTC): compared after explicit conversion.
         return this.databaseClient.sql("""
                         select r.kind, r.tenant_id, r.id, r.project_id from (
                             select 'endpoint' as kind, tenant_id, id, project_id, cast(created as timestamptz) as since

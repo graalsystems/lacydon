@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Les trois façons dont un programme s'arrête, et leur code de sortie.
+"""The three ways a program stops, and their exit code.
 
-| Code | Sens |
+| Code | Meaning |
 |---|---|
-| 0 | aucune ERROR (des WARNING sont possibles) |
-| 1 | panne du moteur : une exception Python qui n'a pas été traduite en ERROR |
-| 2 | au moins une ERROR du programme |
-| 3 | une construction que graal-sas ne prend pas en charge (liste publiée) |
+| 0 | no ERROR (WARNINGs are possible) |
+| 1 | engine failure: a Python exception that was not translated into an ERROR |
+| 2 | at least one program ERROR |
+| 3 | a construct that graal-sas does not support (published list) |
 
-Le principe n° 1 du moteur (docs/adr/0052) : **jamais de faux vert**. Une construction reconnue mais
-non prise en charge lève ``Unsupported`` avec son nom ; elle n'est jamais ignorée en silence.
+Principle no. 1 of the engine (docs/adr/0052): **never a false green**. A construct that is recognized but
+not supported raises ``Unsupported`` with its name; it is never silently ignored.
 """
 
 EXIT_OK = 0
@@ -19,7 +19,7 @@ EXIT_UNSUPPORTED = 3
 
 
 class SasError(Exception):
-    """Une ERROR du programme (code 2) : syntaxe, variable inconnue, table absente…"""
+    """A program ERROR (code 2): syntax, unknown variable, missing table…"""
 
     exit_code = EXIT_ERROR
 
@@ -30,12 +30,12 @@ class SasError(Exception):
 
 
 class Unsupported(SasError):
-    """Une construction hors de la liste publiée (code 3)."""
+    """A construct outside the published list (code 3)."""
 
     exit_code = EXIT_UNSUPPORTED
 
     def __init__(self, construct, line=None, detail=None):
-        msg = f"{construct} n'est pas prise en charge par graal-sas (voir la liste publiée)"
+        msg = f"{construct} is not supported by graal-sas (see the published list)"
         if detail:
             msg += f" : {detail}"
         super().__init__(msg, line)
@@ -43,11 +43,11 @@ class Unsupported(SasError):
 
 
 class StopStep(Exception):
-    """Fin normale d'une étape DATA (fin de fichier sur SET/INPUT, STOP)."""
+    """Normal end of a DATA step (end of file on SET/INPUT, STOP)."""
 
 
 class AbortProgram(Exception):
-    """ABORT, ENDSAS, %ABORT : tout s'arrête."""
+    """ABORT, ENDSAS, %ABORT: everything stops."""
 
     def __init__(self, code=EXIT_ERROR):
         super().__init__(code)

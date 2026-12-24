@@ -15,47 +15,53 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Les secrets que la plateforme TIENT : écrits dans le coffre du locataire par graal-api, jamais rendus à personne.
- * La clé racine d'un KDC géré (ADR 0114, lot KG1) : qui la lit fabrique n'importe quel ticket du realm ; et le mot de
- * passe du compte de migration d'une base gérée ({@link #DATAWAREHOUSE_MIGRATION_LABEL}, 2026-11-12). {@code /secret/read} ne l'ouvre donc pas — ni par {@code /secrets}, ni en la citant dans les secrets d'un job,
- * les identifiants d'une image ou une connexion — et {@code /secret/edit} ou {@code /secret/delete} ne la remplacent
- * ni ne la retirent : seul le gestionnaire du KDC le fait ({@code internalOpenHeldSecret}, {@code internalDeleteHeldSecret}).
- * Reconnu par son label, posé à la création et immuable ({@code SecretManager#IMMUTABLE_LABELS}).
+ * The secrets that the platform HOLDS: written into the tenant vault by graal-api, never returned to anyone.
+ * The root key of a managed KDC (ADR 0114, lot KG1): whoever reads it forges any ticket of the realm; and the
+ * password of the migration account of a managed database ({@link #DATAWAREHOUSE_MIGRATION_LABEL}, 2026-11-12).
+ * {@code /secret/read} therefore does not open it — neither through {@code /secrets}, nor by citing it in a
+ * job's secrets,
+ * an image's credentials or a connection — and {@code /secret/edit} or {@code /secret/delete} neither replace
+ * nor remove it: only the KDC manager does ({@code internalOpenHeldSecret}, {@code internalDeleteHeldSecret}).
+ * Recognized by its label, set at creation and immutable ({@code SecretManager#IMMUTABLE_LABELS}).
  */
 public final class HeldSecrets {
 
-    /** Le label de la clé racine d'un KDC géré : sa valeur est l'id du KDC. */
+    /** The label of the root key of a managed KDC: its value is the KDC id. */
     public static final String KDC_ROOT_LABEL = "kerberos_kdc";
 
     /**
-     * Le label du mot de passe du compte de MIGRATION d'une base gérée ({@code graal_migrate}, qui écrit ; ADR 0100,
-     * addendum du 2026-11-12) : sa valeur est l'id de l'entrepôt. Il ne part qu'au Secret d'un run
-     * {@code database-migration} dont l'IDENTITÉ a {@code /datawarehouse/edit} sur l'entrepôt : {@code /secret/read} sur
-     * le locataire ne doit pas suffire à écrire dans la base.
+     * The label of the password of the MIGRATION account of a managed database ({@code graal_migrate}, which
+     * writes; ADR 0100,
+     * addendum of 2026-11-12): its value is the warehouse id. It only goes into the Secret of a
+     * {@code database-migration} run whose IDENTITY has {@code /datawarehouse/edit} on the warehouse: {@code
+     * /secret/read} on
+     * the tenant must not be enough to write into the database.
      */
     public static final String DATAWAREHOUSE_MIGRATION_LABEL = "datawarehouse_migration";
 
     /**
-     * Le label du compte (ou de la clé) d'ÉCRITURE d'un magasin géré (ADR 0120) : sa valeur est l'id du magasin. Il n'est
-     * remis qu'aux identités qui ont {@code /datastore/edit} sur le magasin. Pour un moteur à compte UNIQUE (Neo4j
-     * Community), il porte ce compte — le superutilisateur — et aucun secret de lecture n'existe (revue du 2026-11-14).
+     * The label of the WRITE account (or key) of a managed store (ADR 0120): its value is the store id. It is only
+     * handed to identities that have {@code /datastore/edit} on the store. For a SINGLE-account engine (Neo4j
+     * Community), it carries this account — the superuser — and no read secret exists (review of 2026-11-14).
      */
     public static final String DATASTORE_WRITE_LABEL = "datastore_write";
 
     /**
-     * Le label du compte (ou de la clé) en LECTURE SEULE d'un magasin géré (revue de sécurité du 2026-11-14) : sa valeur
-     * est l'id du magasin. Scellé ordinaire avant, il s'obtenait par {@code /secret/read} seul (en le citant dans les
-     * secrets d'un job), sans {@code /datastore/read} : un Tenant Developer, qui n'a aucun droit {@code /datastore/*},
-     * le lisait. Il n'est remis qu'aux identités qui ont {@code /datastore/read} sur le magasin
-     * ({@code DataStoreManager#internalRunAccount}) ; graal-api l'ouvre seul pour l'inspection. La connexion gérée n'en
-     * porte aucune copie.
+     * The label of the READ-ONLY account (or key) of a managed store (security review of 2026-11-14): its value
+     * is the store id. Sealed as ordinary before, it could be obtained with {@code /secret/read} alone (by citing
+     * it in a
+     * job's secrets), without {@code /datastore/read}: a Tenant Developer, who has no {@code /datastore/*}
+     * permission,
+     * could read it. It is only handed to identities that have {@code /datastore/read} on the store
+     * ({@code DataStoreManager#internalRunAccount}); graal-api alone opens it for inspection. The managed connection
+     * carries no copy of it.
      */
     public static final String DATASTORE_READ_LABEL = "datastore_read";
 
     /**
-     * Le label du compte d'ADMINISTRATION d'un magasin géré (ADR 0120, lots 6 à 8 : {@code admin} d'OpenSearch,
-     * {@code neo4j} d'Enterprise, {@code root} de Milvus) : sa valeur est l'id du magasin. Remis à PERSONNE : graal-api
-     * seul l'ouvre, pour le drainage d'une descente d'échelle (lot 9).
+     * The label of the ADMINISTRATION account of a managed store (ADR 0120, lots 6 to 8: OpenSearch's {@code admin},
+     * Enterprise's {@code neo4j}, Milvus's {@code root}): its value is the store id. Handed to NOBODY: graal-api
+     * alone opens it, for the draining of a scale-down (lot 9).
      */
     public static final String DATASTORE_ADMIN_LABEL = "datastore_admin";
 
@@ -73,7 +79,7 @@ public final class HeldSecrets {
         return labels != null && LABELS.stream().anyMatch(labels::containsKey);
     }
 
-    /** Pour le message d'erreur : ce que le secret protège, jamais sa valeur. */
+    /** For the error message: what the secret protects, never its value. */
     public static String holder(Secret secret) {
         if (secret.getLabels() != null && secret.getLabels().containsKey(KDC_ROOT_LABEL)) {
             return "root key of the managed Kerberos KDC " + secret.getLabels().get(KDC_ROOT_LABEL);

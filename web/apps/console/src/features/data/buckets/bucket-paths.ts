@@ -2,9 +2,9 @@
 import type { ContractFileOrDirectory } from './bucket-api';
 
 /**
- * Chemins de l'explorateur. Le backend parle en **préfixes S3** : la racine est `''` (envoyée `/`),
- * un répertoire finit par `/` et ne commence jamais par `/` (`S3BucketStorageAdapter#getPath`).
- * L'URL de la console porte ce préfixe tel quel (`?path=raw/eco2mix/`).
+ * Explorer paths. The backend speaks in **S3 prefixes**: the root is `''` (sent as `/`),
+ * a directory ends with `/` and never starts with `/` (`S3BucketStorageAdapter#getPath`).
+ * The console URL carries this prefix as is (`?path=raw/eco2mix/`).
  */
 export function normalizePrefix(path: string | null | undefined): string {
   const trimmed = (path ?? '').replace(/^\/+/u, '');
@@ -12,27 +12,27 @@ export function normalizePrefix(path: string | null | undefined): string {
   return trimmed.endsWith('/') ? trimmed : `${trimmed}/`;
 }
 
-/** Fil d'Ariane : la racine, puis un segment par répertoire (`raw/`, `raw/eco2mix/`). */
+/** Breadcrumb: the root, then one segment per directory (`raw/`, `raw/eco2mix/`). */
 export function breadcrumbOf(prefix: string): { label: string; path: string }[] {
   const segments = normalizePrefix(prefix).split('/').filter(Boolean);
   return segments.map((label, index) => ({ label, path: `${segments.slice(0, index + 1).join('/')}/` }));
 }
 
-/** Répertoire parent d'un préfixe (`raw/eco2mix/` → `raw/`, `raw/` → `''`). */
+/** Parent directory of a prefix (`raw/eco2mix/` → `raw/`, `raw/` → `''`). */
 export function parentOf(prefix: string): string {
   const segments = normalizePrefix(prefix).split('/').filter(Boolean);
   segments.pop();
   return segments.length > 0 ? `${segments.join('/')}/` : '';
 }
 
-/** Nom affiché : le dernier segment, sans barre finale pour un répertoire. */
+/** Displayed name: the last segment, without the trailing slash for a directory. */
 export function displayName(entry: ContractFileOrDirectory): string {
   const raw = entry.name || entry.path || '';
   const segments = raw.split('/').filter(Boolean);
   return segments.at(-1) ?? raw;
 }
 
-/** Chemin complet d'une entrée (clé S3 d'un objet, préfixe d'un répertoire). */
+/** Full path of an entry (S3 key of an object, prefix of a directory). */
 export function entryPath(entry: ContractFileOrDirectory, prefix: string): string {
   if (entry.path) return entry.path.replace(/^\/+/u, '');
   return `${normalizePrefix(prefix)}${entry.name ?? ''}`;

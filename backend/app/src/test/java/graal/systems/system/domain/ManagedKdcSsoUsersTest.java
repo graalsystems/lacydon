@@ -82,7 +82,7 @@ class ManagedKdcSsoUsersTest {
     @SuppressWarnings("unchecked")
     void setUp() {
         this.repository = Mockito.mock(ManagedKdcRepositoryAdapter.class);
-        // Lot KG3 : le verrou du patch par KDC (en base) laisse passer le travail tel quel.
+        // Lot KG3: the per-KDC patch lock (in the database) lets the work through as is.
         Mockito.lenient().when(this.repository.underKdcLock(Mockito.any(), Mockito.any())).thenAnswer(inv -> inv.getArgument(1));
         this.scheduler = Mockito.mock(ManagedKdcSchedulerAdapter.class);
         SecretManagerInputPort secrets = Mockito.mock(SecretManagerInputPort.class);
@@ -105,7 +105,7 @@ class ManagedKdcSsoUsersTest {
         Mockito.when(this.repository.touchKdc(any(), any(), any())).thenReturn(Mono.empty());
         Mockito.when(this.repository.findUserPrincipalBySubject(any(), any(), any())).thenReturn(Mono.empty());
         Mockito.when(this.repository.findPrincipalByName(any(), any(), any())).thenReturn(Mono.empty());
-        // Revue de DK1 : no run or service principal shadows a user name here; the « list to push » mark is a no-op.
+        // Review of DK1: no run or service principal shadows a user name here; the "list to push" mark is a no-op.
         Mockito.when(this.repository.nameShadowsAServicePrincipal(any(), any(), any())).thenReturn(Mono.just(false));
         Mockito.when(this.repository.markPrincipalsPending(any(), any())).thenReturn(Mono.empty());
         Mockito.when(this.repository.databaseNow()).thenReturn(Mono.just(java.time.Instant.EPOCH));
@@ -113,7 +113,7 @@ class ManagedKdcSsoUsersTest {
         Mockito.when(this.repository.bindUserName(any(), any(), any(), any())).thenAnswer(inv -> Mono.just(inv.getArgument(2)));
         Mockito.when(this.repository.countActiveUserPrincipals(any(), any())).thenReturn(Mono.just(3L));
         Mockito.when(this.repository.createPrincipal(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
-        // Lot KG2c : la création d'un utilisateur passe par le compte sous verrou ; ici, le compte puis createPrincipal.
+        // Lot KG2c: creating a user goes through the account under lock; here, the account then createPrincipal.
         Mockito.when(this.repository.createUserPrincipal(any(), Mockito.anyInt())).thenAnswer(inv -> {
             ManagedKdcPrincipal p = inv.getArgument(0);
             int max = inv.getArgument(1);
@@ -183,7 +183,7 @@ class ManagedKdcSsoUsersTest {
     }
 
     @Test
-    @DisplayName("jetons machine (agent, compte de service, client_credentials), administrateur de la plateforme, autre realm, compte verrouillé : 403 avant tout, corps jamais lu")
+    @DisplayName("machine tokens (agent, service account, client_credentials), platform administrator, other realm, locked account: 403 before anything, body never read")
     void machinesAndOutsidersAreRefused() throws Exception {
         String key = pem(ec("secp256r1").getPublic().getEncoded());
         User locked = user("sub-l", "lucie");
@@ -206,13 +206,13 @@ class ManagedKdcSsoUsersTest {
             assertThat(code(error(as(auth, this.manager.clientConfig(this.tenant))))).isEqualTo("UNAUTHORIZED");
             assertThat(read).isFalse();
         }
-        assertThat(code(error(this.manager.issueCertificate(this.tenant, Mono.just(Map.of("public_key", key)))))).as("anonyme").isEqualTo("UNAUTHORIZED");
+        assertThat(code(error(this.manager.issueCertificate(this.tenant, Mono.just(Map.of("public_key", key)))))).as("anonymous").isEqualTo("UNAUTHORIZED");
         Mockito.verify(this.repository, Mockito.never()).findKdc(any());
         Mockito.verify(this.repository, Mockito.never()).createPrincipal(any());
     }
 
     @Test
-    @DisplayName("lot KG2c : me/* borné par (locataire, sub) — au-delà, 429 KERBEROS_RATE_LIMITED avant le KDC et le corps ; un autre utilisateur a son compte")
+    @DisplayName("lot KG2c: me/* bounded by (tenant, sub) — beyond that, 429 KERBEROS_RATE_LIMITED before the KDC and the body; another user has their own count")
     void meIsRateLimited() throws Exception {
         ManagedKdcManager limited = new ManagedKdcManager(this.repository, this.scheduler, Mockito.mock(SecretManagerInputPort.class), this.rbac,
                 Instant::now, "", null, null, null, "", new graal.systems.system.KdcRateLimits(2, 1, 1, 1));
@@ -235,7 +235,7 @@ class ManagedKdcSsoUsersTest {
     }
 
     @Test
-    @DisplayName("pas de KDC : 404 ; image absente : 501 ; sso_users faux : 409 — dans cet ordre, le corps jamais lu")
+    @DisplayName("no KDC: 404; image absent: 501; sso_users false: 409 — in this order, the body never read")
     void refusalsBeforeTheBody() {
         AtomicBoolean read = new AtomicBoolean();
         Mono<Map<String, Object>> body = Mono.fromCallable(() -> {
@@ -263,7 +263,7 @@ class ManagedKdcSsoUsersTest {
     }
 
     @Test
-    @DisplayName("le SAN est le principal du JETON, même si le corps nomme un autre principal, un autre realm ou un autre sub")
+    @DisplayName("the SAN is the TOKEN's principal, even if the body names another principal, another realm or another sub")
     void theSanComesFromTheToken() throws Exception {
         // The KDC does not serve the new list yet: graal-api patches it, then it does.
         Mockito.when(this.scheduler.awaitPrincipals(any(), any(), anyList(), any())).thenReturn(Mono.just(false), Mono.just(true));
@@ -274,7 +274,7 @@ class ManagedKdcSsoUsersTest {
                 .block(Duration.ofSeconds(5));
         assertThat(issued.principal()).isEqualTo("alice.dupont@" + REALM);
         X509Certificate cert = certificate(issued.certificatePem());
-        assertThat(KdcPkinitTest.sans(cert)).containsExactly("1:alice.dupont@" + REALM);
+        assertThat(KdcPkinitTest.without(cert)).containsExactly("1:alice.dupont@" + REALM);
         assertThat(cert.getPublicKey()).isEqualTo(keys.getPublic());
         cert.verify(new KdcPkinit(ROOT).authority(REALM).getPublicKey());
         assertThat(Duration.between(Instant.now(), issued.notAfter())).isLessThanOrEqualTo(Duration.ofMinutes(5)).isGreaterThan(Duration.ofMinutes(4));
@@ -289,7 +289,7 @@ class ManagedKdcSsoUsersTest {
     }
 
     @Test
-    @DisplayName("nom FIGÉ au sub : un preferred_username changé garde le premier nom ; un nom pris par un autre sub (ou un pierre tombale) : 409")
+    @DisplayName("name FROZEN to the sub: a changed preferred_username keeps the first name; a name taken by another sub (or a tombstone): 409")
     void theNameIsFrozenToTheSubject() throws Exception {
         String key = pem(ec("secp256r1").getPublic().getEncoded());
         ManagedKdcPrincipal frozen = new ManagedKdcPrincipal();
@@ -318,7 +318,7 @@ class ManagedKdcSsoUsersTest {
     }
 
     @Test
-    @DisplayName("révoqué par l'administrateur : jamais rétabli par son utilisateur (409), jamais donné à un autre sub")
+    @DisplayName("revoked by the administrator: never restored by its user (409), never given to another sub")
     void aRevokedPrincipalStaysRevoked() throws Exception {
         String key = pem(ec("secp256r1").getPublic().getEncoded());
         ManagedKdcPrincipal retired = new ManagedKdcPrincipal();
@@ -339,7 +339,7 @@ class ManagedKdcSsoUsersTest {
     }
 
     @Test
-    @DisplayName("nom figé dans le LOCATAIRE : un KDC recréé rend à chacun son nom ; un nom lié à un autre sub : 409")
+    @DisplayName("name frozen within the TENANT: a recreated KDC gives everyone their name back; a name bound to another sub: 409")
     void theNameIsFrozenInTheTenant() throws Exception {
         String key = pem(ec("secp256r1").getPublic().getEncoded());
         Mockito.when(this.repository.findUserNameBySubject("acme", "sub-a")).thenReturn(Mono.just("alice.first"));
@@ -357,7 +357,7 @@ class ManagedKdcSsoUsersTest {
     }
 
     @Test
-    @DisplayName("plafond : 500 utilisateurs servis, le 501e reçoit 409 KERBEROS_USER_LIMIT, rien n'est créé")
+    @DisplayName("cap: 500 users served, the 501st receives 409 KERBEROS_USER_LIMIT, nothing is created")
     void cap() throws Exception {
         Mockito.when(this.repository.countActiveUserPrincipals("acme", "kdc-1")).thenReturn(Mono.just(500L));
         Throwable full = error(as(human("sub-a", "alice"), this.manager.issueCertificate(this.tenant,
@@ -371,7 +371,7 @@ class ManagedKdcSsoUsersTest {
     }
 
     @Test
-    @DisplayName("clé : P-384, RSA, clé privée, certificat, texte quelconque, absente : 400 nommé, rien n'est créé")
+    @DisplayName("key: P-384, RSA, private key, certificate, arbitrary text, absent: explicit 400, nothing is created")
     void onlyP256() throws Exception {
         KeyPairGenerator rsa = KeyPairGenerator.getInstance("RSA");
         rsa.initialize(2048);
@@ -382,7 +382,7 @@ class ManagedKdcSsoUsersTest {
                 Map.of("public_key", Base64.getEncoder().encodeToString(ec("secp521r1").getPublic().getEncoded())),
                 Map.of("public_key", "-----BEGIN " + "PRIVATE" + " KEY-----\nAAAA\n-----END " + "PRIVATE" + " KEY-----"),
                 Map.of("public_key", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"),
-                Map.of("public_key", "pas une clé"),
+                Map.of("public_key", "not a key"),
                 Map.of("public_key", "A".repeat(5000)),
                 Map.of("public_key", 42));
         for (Map<String, Object> body : bodies) {
@@ -396,7 +396,7 @@ class ManagedKdcSsoUsersTest {
     }
 
     @Test
-    @DisplayName("un point hors de la courbe P-256 est refusé")
+    @DisplayName("a point off the P-256 curve is refused")
     void aPointOffTheCurveIsRefused() throws Exception {
         byte[] spki = ec("secp256r1").getPublic().getEncoded();
         spki[spki.length - 1] ^= 0x01;
@@ -405,7 +405,7 @@ class ManagedKdcSsoUsersTest {
     }
 
     @Test
-    @DisplayName("le KDC ne sert pas le principal à temps : 503 + Retry-After, aucun certificat")
+    @DisplayName("the KDC does not serve the principal in time: 503 + Retry-After, no certificate")
     void notServedInTime() throws Exception {
         Mockito.when(this.scheduler.awaitPrincipals(any(), any(), anyList(), any())).thenReturn(Mono.just(false));
         Throwable late = error(as(human("sub-a", "alice"), this.manager.issueCertificate(this.tenant,
@@ -415,7 +415,7 @@ class ManagedKdcSsoUsersTest {
     }
 
     @Test
-    @DisplayName("noms : preferred_username normalisé ; impossible : 400 nommé")
+    @DisplayName("names: preferred_username normalized; impossible: explicit 400")
     void names() {
         assertThat(KerberosUserSso.normalise("Alice")).contains("alice");
         assertThat(KerberosUserSso.normalise("  Élodie.Müller ")).contains("elodie.muller");
@@ -429,7 +429,7 @@ class ManagedKdcSsoUsersTest {
     }
 
     @Test
-    @DisplayName("revue de KG2e : le jeton de la console (graal-ui, aussi celui du connecteur MCP) lit client-config mais n'obtient JAMAIS de certificat ; corps jamais lu")
+    @DisplayName("KG2e review: the console token (graal-ui, also that of the MCP connector) reads client-config but NEVER obtains a certificate; body never read")
     void onlyTheCliGetsACertificate() throws Exception {
         String key = pem(ec("secp256r1").getPublic().getEncoded());
         for (String azp : List.of("graal-ui", "GRAAL-CLI", "graal-cli-2")) {
@@ -449,13 +449,13 @@ class ManagedKdcSsoUsersTest {
         ManagedKdcManager noCli = this.manager;
         noCli.setCliClientId("");
         assertThat(code(error(as(human("sub-a", "alice"), noCli.issueCertificate(this.tenant, Mono.just(Map.of("public_key", key)))))))
-                .as("aucune CLI configurée : personne").isEqualTo("UNAUTHORIZED");
+                .as("no CLI configured: nobody").isEqualTo("UNAUTHORIZED");
         noCli.setCliClientId("graal-cli");
         Mockito.verify(this.repository, Mockito.never()).createPrincipal(any());
     }
 
     @Test
-    @DisplayName("client-config : realm, KDC interne, autorité de KdcPkinit, krb5.conf AES/TCP/sans DNS avec pkinit_anchors, principal ; pas de proxy_url")
+    @DisplayName("client-config: realm, internal KDC, KdcPkinit authority, krb5.conf AES/TCP/without DNS with pkinit_anchors, principal; no proxy_url")
     void clientConfig() {
         ManagedKdcManagerInputPort.ClientConfig config = as(human("sub-a", "alice"), this.manager.clientConfig(this.tenant)).block(Duration.ofSeconds(5));
         assertThat(config.realm()).isEqualTo(REALM);
@@ -476,7 +476,7 @@ class ManagedKdcSsoUsersTest {
     // --- PATCH /kerberos/kdc ----------------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("PATCH : droit avant le corps ; sso_users seul ; la ligne puis le Deployment ; un patch refusé remet la ligne")
+    @DisplayName("PATCH: permission before the body; sso_users only; the row then the Deployment; a refused patch restores the row")
     @SuppressWarnings("unchecked")
     void update() {
         AtomicBoolean read = new AtomicBoolean();

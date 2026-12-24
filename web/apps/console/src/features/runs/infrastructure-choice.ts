@@ -3,14 +3,14 @@ import { z } from 'zod';
 import type { ContractInfrastructure } from '@/api/contract';
 
 /**
- * Choix de l'infrastructure d'un run — la logique pure, testée seule (`infrastructure-choice.test.ts`).
+ * Choice of the infrastructure of a run — the pure logic, tested on its own (`infrastructure-choice.test.ts`).
  *
- * Règle, tirée du backend et de l'outil MCP `run_job` (`resolveInfrastructure`) :
- *   - une infrastructure **verrouillée** (`locked`) n'accueille pas de run : elle n'est pas proposée ;
- *   - **une seule** utilisable : elle est implicite, aucun dialogue ;
- *   - **plusieurs** : l'utilisateur choisit (dialogue `ResourceForm`) ;
- *   - **aucune** : le lancement est impossible, et on le dit — plutôt que d'envoyer une requête
- *     dont on sait qu'elle finira en 400 `MISSING_PARAMETER`.
+ * Rule, taken from the backend and the `run_job` MCP tool (`resolveInfrastructure`):
+ *   - a **locked** infrastructure (`locked`) takes no run: it is not offered;
+ *   - **only one** usable: it is implicit, no dialog;
+ *   - **several**: the user chooses (`ResourceForm` dialog);
+ *   - **none**: launching is impossible, and we say so — rather than sending a request
+ *     known to end in 400 `MISSING_PARAMETER`.
  */
 export type UsableInfrastructure = { id: string; name: string; detail: string };
 
@@ -42,7 +42,7 @@ export function decideInfrastructure(items: ContractInfrastructure[] | undefined
   return { kind: 'choose', options: usable };
 }
 
-/** Schéma du dialogue de choix : une infrastructure parmi celles proposées, rien d'autre. */
+/** Schema of the choice dialog: one infrastructure among those offered, nothing else. */
 export const infrastructureChoiceSchema = (options: UsableInfrastructure[]) =>
   z.object({
     infrastructureId: z.custom<string>(

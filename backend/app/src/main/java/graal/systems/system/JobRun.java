@@ -60,11 +60,11 @@ public class JobRun implements Serializable, Persistable<String> {
      */
     private Instant updated;
     /**
-     * Le moment où le run a EFFECTIVEMENT démarré (événement {@code started} : conteneur principal lancé,
-     * requête SQL partie, run du device en marche), colonne {@code s_system.run.started_at} (2026-10-26).
-     * C'est le début de la durée FACTURÉE : la file d'attente, le tirage de l'image et le Pending n'en
-     * font pas partie. Nul tant que le run n'a pas démarré. Écrit par le seul {@code EventManager} ; hors
-     * du JSON de l'API ({@code @JsonIgnore}) : ni lu ni modifiable par un PATCH du run.
+     * The moment the run ACTUALLY started ({@code started} event: main container launched,
+     * SQL query sent, device run under way), column {@code s_system.run.started_at} (2026-10-26).
+     * It is the start of the BILLED duration: queueing, image pull and Pending are
+     * not part of it. Null as long as the run has not started. Written by {@code EventManager} only; outside
+     * the API JSON ({@code @JsonIgnore}): neither read nor modifiable by a PATCH of the run.
      */
     @com.fasterxml.jackson.annotation.JsonIgnore
     private Instant startedAt;
@@ -81,23 +81,24 @@ public class JobRun implements Serializable, Persistable<String> {
     private List<String> parameters;
 
     /**
-     * Le type d'instance choisi AU LANCEMENT (lot L05, F4.2) : facultatif, il remplace celui du job
-     * et ceux de ses membres pour CE run (limites du pod, quotas, usage). Écrit avec le run, jamais
-     * modifié ensuite.
+     * The instance type chosen AT LAUNCH (lot L05, F4.2): optional, it replaces the job's
+     * and those of its members for THIS run (pod limits, quotas, usage). Written with the run, never
+     * modified afterwards.
      */
     private String instanceType;
 
     /**
-     * La référence EXTERNE posée au lancement par l'appelant (identifiant de sa demande, d'un élément de travail…) :
-     * libre, bornée à {@link ExternalRefs#MAX_LENGTH} caractères, jamais interprétée ni modifiée ensuite (colonne
-     * {@code s_system.run.external_ref}, aucun UPDATE ne l'écrit). Rendue avec le run, filtrable, et écrite dans la
-     * ligne d'audit de la création. {@code NON_EMPTY} : absente du JSON d'un run qui n'en porte pas (ADR 0014).
+     * The EXTERNAL reference set at launch by the caller (identifier of their request, of a work item…):
+     * free, bounded to {@link ExternalRefs#MAX_LENGTH} characters, never interpreted or modified afterwards (column
+     * {@code s_system.run.external_ref}, no UPDATE writes it). Returned with the run, filterable, and written
+     * into the
+     * audit line of the creation. {@code NON_EMPTY}: absent from the JSON of a run that carries none (ADR 0014).
      */
     private String externalRef;
 
     /**
-     * La livraison de la commande au device (ADR 0085, lot E4) : présente SEULEMENT pour un run sur un
-     * device en mode {@code agent}, lue dans {@code s_system.device_message}. Jamais écrite par l'API.
+     * The delivery of the command to the device (ADR 0085, lot E4): present ONLY for a run on a
+     * device in {@code agent} mode, read from {@code s_system.device_message}. Never written by the API.
      */
     @Transient
     private RunDelivery delivery;

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Familles de types de colonne, pour la vérification de schéma des tâches de préparation.
+"""Column type families, for the schema verification of the preparation tasks.
 
-Le schéma d'un DAG porte des noms de type libres (`structure` des lectures) ; les visiteurs
-d'écriture n'acceptent que les cinq valeurs de `SparkTypes` (`int32`, `int64`, `str`,
-`bool`, `double`). Ici, on range un nom de type dans une famille, et un nom inconnu reste
-**inconnu** : la vérification ne refuse que ce qu'elle sait incompatible.
+The schema of a DAG carries free type names (`structure` of the reads); the write
+visitors only accept the five values of `SparkTypes` (`int32`, `int64`, `str`,
+`bool`, `double`). Here, a type name is filed into a family, and an unknown name stays
+**unknown**: the verification only refuses what it knows to be incompatible.
 """
 
 from typing import Optional
@@ -13,7 +13,7 @@ INT = "int"
 FLOAT = "float"
 STR = "str"
 BOOL = "bool"
-# ADR 0120 (2026-11-14) : liste de float32 de dimension fixe (Pandas et PySpark seulement).
+# ADR 0120 (2026-11-14): list of float32 of fixed dimension (Pandas and PySpark only).
 VECTOR = "vector"
 
 _FAMILIES = {
@@ -34,8 +34,8 @@ def is_numeric(type_name) -> bool:
 
 
 def numeric_result(*type_names: str) -> str:
-    """Type d'une somme, d'un produit… : `double` s'il y a un décimal, sinon l'entier le
-    plus large (`int64` dès qu'un opérande l'est)."""
+    """Type of a sum, a product…: `double` if there is a decimal, otherwise the widest
+    integer (`int64` as soon as one operand is)."""
     families = [family(name) for name in type_names]
     if FLOAT in families:
         return "double"
@@ -47,7 +47,7 @@ def numeric_result(*type_names: str) -> str:
 
 
 def literal_type(value) -> str:
-    """Type d'un littéral JSON."""
+    """Type of a JSON literal."""
     if isinstance(value, bool):
         return "bool"
     if isinstance(value, int):
@@ -58,7 +58,7 @@ def literal_type(value) -> str:
 
 
 def accepts(column_type, value) -> bool:
-    """Une valeur de remplacement convient-elle à la colonne ? (inconnu : oui)."""
+    """Does a replacement value suit the column? (unknown: yes)."""
     target = family(column_type)
     if target is None:
         return True

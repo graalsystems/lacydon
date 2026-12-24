@@ -5,13 +5,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Un événement du journal en direct d'un run (SSE {@code GET /jobs/{id}/runs/{id}/logs/stream}).
+ * An event of a run's live log (SSE {@code GET /jobs/{id}/runs/{id}/logs/stream}).
  *
  * <ul>
- *   <li>{@code log} : un lot de {@link LogEntry}, {@code id} = le curseur après ce lot (reprise par
- *       {@code Last-Event-ID}) ;</li>
- *   <li>{@code status} : {@code {status, terminal}}, à l'ouverture puis à chaque changement ;</li>
- *   <li>{@code end} : le run est terminé et son journal lu jusqu'au bout ; le serveur ferme.</li>
+ *   <li>{@code log}: a batch of {@link LogEntry}, {@code id} = the cursor after this batch (resume with
+ *       {@code Last-Event-ID});</li>
+ *   <li>{@code status}: {@code {status, terminal}}, at opening then on each change;</li>
+ *   <li>{@code end}: the run is finished and its log read to the end; the server closes.</li>
  * </ul>
  */
 public record LogStreamEvent(String type, String id, Object data) {

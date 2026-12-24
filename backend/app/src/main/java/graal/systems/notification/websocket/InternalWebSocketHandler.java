@@ -34,15 +34,15 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Pousse au porteur du jeton SES notifications ({@code streamNotificationsByUser}), sur la
- * session déjà authentifiée par la chaîne de sécurité ({@link PushHandshakeFilter}).
+ * Pushes to the token holder THEIR notifications ({@code streamNotificationsByUser}), on the
+ * session already authenticated by the security chain ({@link PushHandshakeFilter}).
  *
  * <ul>
- *   <li>un jeton d'UTILISATEUR seulement : un jeton machine n'a pas de boîte, la session est
- *       fermée en 1008 ;</li>
- *   <li>la session ne survit pas à son jeton : fermée en {@value #TOKEN_EXPIRED} à son
- *       {@code exp}. Le client se reconnecte avec un jeton rafraîchi. Avant, une connexion ouverte
- *       recevait des notifications indéfiniment après l'expiration, ou la révocation, du jeton.</li>
+ *   <li>a USER token only: a machine token has no inbox, the session is
+ *       closed with 1008;</li>
+ *   <li>the session does not outlive its token: closed with {@value #TOKEN_EXPIRED} at its
+ *       {@code exp}. The client reconnects with a refreshed token. Before, an open connection
+ *       received notifications indefinitely after the token's expiry, or revocation.</li>
  * </ul>
  */
 @Slf4j
@@ -50,7 +50,7 @@ import java.util.Optional;
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class InternalWebSocketHandler implements WebSocketHandler {
 
-    /** Code de fermeture applicatif (plage 4000-4999 de la RFC 6455). */
+    /** Application close code (range 4000-4999 of RFC 6455). */
     static final int TOKEN_EXPIRED = 4001;
 
     private final NotificationManagerInputPort notificationManagerInputPort;
@@ -103,7 +103,7 @@ public class InternalWebSocketHandler implements WebSocketHandler {
                 });
     }
 
-    /** Le temps qui reste au jeton, {@code null} s'il n'a pas d'{@code exp} lisible. */
+    /** The time the token has left, {@code null} if it has no readable {@code exp}. */
     static Duration remaining(InternalAuthentication authentication) {
         if (authentication.getPrincipal() instanceof Jwt jwt && jwt.getExpiresAt() != null) {
             return Duration.between(Instant.now(), jwt.getExpiresAt());

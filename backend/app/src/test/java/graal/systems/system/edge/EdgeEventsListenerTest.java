@@ -24,8 +24,8 @@ import java.time.Duration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Revue sécurité + mesure du lot chart E3 (rabbitmq:4.3.6) : {@code x-delivery-limit} ne compte pas un
- * {@code basic.nack(requeue=true)}. Le consommateur acquitte donc À LA MAIN : ack sinon REJECT, jamais nack.
+ * Security review + measurement of chart lot E3 (rabbitmq:4.3.6): {@code x-delivery-limit} does not count a
+ * {@code basic.nack(requeue=true)}. The consumer therefore acknowledges BY HAND: ack, else REJECT, never nack.
  */
 class EdgeEventsListenerTest {
 
@@ -43,17 +43,17 @@ class EdgeEventsListenerTest {
     }
 
     @Test
-    @DisplayName("erreur transitoire (base indisponible) : basic.reject(requeue=true), JAMAIS basic.nack (non compté par x-delivery-limit)")
+    @DisplayName("transient error (database unavailable): basic.reject(requeue=true), NEVER basic.nack (not counted by x-delivery-limit)")
     void aTransientErrorIsRejectedNotNacked() throws Exception {
         Channel channel = Mockito.mock(Channel.class);
-        listener(Mono.error(new IllegalStateException("base indisponible"))).onMessage(message(42), channel);
+        listener(Mono.error(new IllegalStateException("base unavailable"))).onMessage(message(42), channel);
         Mockito.verify(channel).basicReject(42L, true);
         Mockito.verify(channel, Mockito.never()).basicNack(ArgumentMatchers.anyLong(), ArgumentMatchers.anyBoolean(), ArgumentMatchers.anyBoolean());
         Mockito.verify(channel, Mockito.never()).basicAck(ArgumentMatchers.anyLong(), ArgumentMatchers.anyBoolean());
     }
 
     @Test
-    @DisplayName("traité, doublon, IGNORÉ (empoisonné compris) : basic.ack, ni reject ni nack")
+    @DisplayName("processed, duplicate, IGNORED (poisoned included): basic.ack, neither reject nor nack")
     void everythingElseIsAcked() throws Exception {
         for (EdgeEventConsumer.Outcome outcome : EdgeEventConsumer.Outcome.values()) {
             Channel channel = Mockito.mock(Channel.class);
@@ -65,7 +65,7 @@ class EdgeEventsListenerTest {
     }
 
     @Test
-    @DisplayName("le conteneur de graal.edge.events est en acquittement MANUEL, avec cet écouteur")
+    @DisplayName("the graal.edge.events container uses MANUAL acknowledgement, with this listener")
     void theContainerIsManual() {
         CachingConnectionFactory factory = new CachingConnectionFactory("localhost", 5672);
         try {

@@ -33,16 +33,16 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * « Un corps plausible n'obtient jamais une erreur serveur » (2026-10-05). Chaque écriture du contrat
- * (POST, PUT, PATCH, DELETE) est appelée par un Tenant Administrator — le principal qui va le plus loin —,
- * sur de vraies lignes ({@link RealResources}), avec le corps plausible du balayage. Une réponse 5xx est un
- * défaut : un champ manquant doit rendre un 400 qui le NOMME. Seuls 501 (fonction coupée), 503 et 504 (base
- * indisponible) sont contractuels. Les exceptions — des dépendances absentes du harnais, jamais un défaut du
- * code — sont dans {@code rbac/ecritures-5xx.tsv}, liste qui ne peut que baisser.
+ * "A plausible body never gets a server error" (2026-10-05). Each write of the contract
+ * (POST, PUT, PATCH, DELETE) is called by a Tenant Administrator — the principal that goes furthest —,
+ * on real rows ({@link RealResources}), with the plausible body of the sweep. A 5xx response is a
+ * defect: a missing field must return a 400 that NAMES it. Only 501 (disabled function), 503 and 504 (database
+ * unavailable) are contractual. The exceptions — dependencies absent from the harness, never a defect of the
+ * code — are in {@code rbac/writes-5xx.tsv}, a list that can only go down.
  */
 class NoServerErrorOnWritesTest extends FullContextTest {
 
-    static final String INVENTORY = "rbac/ecritures-5xx.tsv";
+    static final String INVENTORY = "rbac/writes-5xx.tsv";
     static final Pattern ID = Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\"");
 
     @BeforeEach
@@ -62,11 +62,11 @@ class NoServerErrorOnWritesTest extends FullContextTest {
         return rows == null ? List.of() : List.of(rows.split(","));
     }
 
-    /** Ce qu'une création a écrit ne survit pas (la base est partagée par toute la JVM de test). */
+    /** What a creation wrote does not survive (the database is shared by the whole test JVM). */
     private static void forget(List<String> tables, String id) {
         String quoted = id.replace("'", "''");
         if (quoted.startsWith("bal-") || quoted.startsWith("c7-")) {
-            return; // une ligne de fixture, retirée par RealResources
+            return; // a fixture row, removed by RealResources
         }
         FullContext.sql("delete from s_iam.role_assignment where resource_id = '" + quoted + "' or principal_id = '" + quoted + "'");
         for (String table : tables) {
@@ -75,22 +75,22 @@ class NoServerErrorOnWritesTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("aucune écriture d'un Tenant Administrator avec un corps plausible ne rend 5xx (hors 501, 503, 504)")
+    @DisplayName("no write by a Tenant Administrator with a plausible body returns 5xx (excluding 501, 503, 504)")
     void noServerError() throws Exception {
         String alice = FullContext.userToken(FullContext.REALM_A, "sub-a");
         List<String> tables = tablesWithId();
         List<WritesRequireAPermissionTest.Operation> ops = new ArrayList<>(WritesRequireAPermissionTest.writes());
-        ops.sort((a, b) -> Boolean.compare("DELETE".equals(a.method()), "DELETE".equals(b.method()))); // suppressions en dernier
+        ops.sort((a, b) -> Boolean.compare("DELETE".equals(a.method()), "DELETE".equals(b.method()))); // deletions last
         Map<String, String> observed = new LinkedHashMap<>();
         List<String> report = new ArrayList<>();
         for (WritesRequireAPermissionTest.Operation op : ops) {
             if (op.hasBody() && op.contentType().startsWith("multipart/")) {
-                continue; // dépôt de fichier : le harnais n'a pas de stockage objet
+                continue; // file upload: the harness has no object storage
             }
             String uri = WritesRequireAPermissionTest.concrete(op.path());
             if ("DELETE".equals(op.method()) && uri.contains("/c7-")) {
-                // supprimer un principal du harnais (alice, son identité…) polluerait les tests suivants
-                report.add(op.key() + "\tnon mesuré (fixture du harnais)");
+                // deleting a principal of the harness (alice, her identity…) would pollute the following tests
+                report.add(op.key() + "\tnot measured (harness fixture)");
                 continue;
             }
             var spec = this.client.method(HttpMethod.valueOf(op.method())).uri(uri)
@@ -113,7 +113,7 @@ class NoServerErrorOnWritesTest extends FullContextTest {
                 }
             }
         }
-        Files.writeString(Path.of("target/ecritures-5xx.tsv"), String.join("\n", report) + "\n");
+        Files.writeString(Path.of("target/writes-5xx.tsv"), String.join("\n", report) + "\n");
 
         Map<String, String> expected = new LinkedHashMap<>();
         try (InputStream in = getClass().getClassLoader().getResourceAsStream(INVENTORY)) {
@@ -133,11 +133,11 @@ class NoServerErrorOnWritesTest extends FullContextTest {
         List<String> gone = new ArrayList<>();
         expected.forEach((k, v) -> {
             if (!v.equals(observed.get(k))) {
-                gone.add(k + " (attendu " + v + ", observé " + observed.getOrDefault(k, "pas de 5xx") + ")");
+                gone.add(k + " (expected " + v + ", observed " + observed.getOrDefault(k, "no 5xx") + ")");
             }
         });
-        assertThat(report).as("écritures appelées (171 le 2026-10-05)").hasSizeGreaterThan(150);
-        assertThat(news).as("erreurs serveur sur un corps plausible, absentes de " + INVENTORY).isEmpty();
-        assertThat(gone).as("lignes de " + INVENTORY + " qui ne se constatent plus : les retirer").isEmpty();
+        assertThat(report).as("writes called (171 on 2026-10-05)").hasSizeGreaterThan(150);
+        assertThat(news).as("server errors on a plausible body, absent from " + INVENTORY).isEmpty();
+        assertThat(gone).as("lines of " + INVENTORY + " that are no longer observed: remove them").isEmpty();
     }
 }

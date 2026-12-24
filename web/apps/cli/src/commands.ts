@@ -45,7 +45,7 @@ import {
 
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
-/** Une valeur sûre pour `eval "$(graal kinit)"` : entre apostrophes, l'apostrophe échappée. */
+/** A safe value for `eval "$(graal kinit)"`: between single quotes, with the single quote escaped. */
 export const shellQuote = (value: string) => `'${value.split("'").join(`'\\''`)}'`;
 
 export type LoginOptions = {
@@ -124,8 +124,8 @@ export type KinitOptions = { cache?: string; kinit?: string; pkinitCheck: boolea
 const KEY_DIR_PREFIX = 'graal-kinit-';
 
 /**
- * Où écrire la clé privée le temps du `kinit` : en mémoire de préférence — `$XDG_RUNTIME_DIR` (tmpfs
- * 0700 de l'utilisateur), puis `/dev/shm` (Linux) —, sinon `$TMPDIR` ou le répertoire temporaire du système.
+ * Where to write the private key for the duration of the `kinit`: in memory preferably — `$XDG_RUNTIME_DIR` (the user’s
+ * 0700 tmpfs), then `/dev/shm` (Linux) —, otherwise `$TMPDIR` or the system temporary directory.
  */
 async function keyDirectory(ctx: Context): Promise<string> {
   const candidates: { path: string; private: boolean }[] = [];
@@ -151,7 +151,7 @@ async function keyDirectory(ctx: Context): Promise<string> {
   return tmp && isAbsolute(tmp) ? tmp : tmpdir();
 }
 
-/** Les répertoires de clé d'un `graal kinit` tué sans pouvoir effacer (SIGKILL, coupure) : à soi, vieux de 2 min. */
+/** The key directories of a `graal kinit` killed before it could delete them (SIGKILL, power cut): one’s own, 2 min old. */
 async function removeOrphans(ctx: Context, base: string): Promise<void> {
   let entries: string[];
   try {
@@ -168,7 +168,7 @@ async function removeOrphans(ctx: Context, base: string): Promise<void> {
       if (ctx.now() - info.mtimeMs < 120_000) continue;
       rmSync(path, { recursive: true, force: true });
     } catch {
-      // disparu entre-temps
+      // gone in the meantime
     }
   }
 }
@@ -178,12 +178,12 @@ function sameKey(certificate: X509Certificate, publicKeyDer: Buffer): boolean {
 }
 
 /**
- * `graal kinit` : une paire EC P-256 EN MÉMOIRE, la clé publique à graal, un certificat de 5 minutes en
- * retour, puis le `kinit` MIT du poste. La clé privée ne touche le disque que le temps du `kinit`, dans
- * un répertoire 0700 effacé ensuite (son contenu d'abord écrasé), interruption comprise.
+ * `graal kinit`: an EC P-256 pair IN MEMORY, the public key to graal, a 5-minute certificate in
+ * return, then the workstation’s MIT `kinit`. The private key only touches the disk for the duration of the `kinit`, in
+ * a 0700 directory deleted afterwards (its contents overwritten first), interruption included.
  */
 export async function kinit(ctx: Context, options: KinitOptions): Promise<void> {
-  // Le poste d'abord : rien ne part vers graal si son Kerberos ne peut pas servir le certificat.
+  // The workstation first: nothing goes to graal if its Kerberos cannot use the certificate.
   const t = tools(options.kinit);
   const cache = checkCache(options.cache ?? defaultCache(ctx));
   const checkOptions: { pkinitCheck: boolean; kinitPath?: string } = { pkinitCheck: options.pkinitCheck };
@@ -205,7 +205,7 @@ export async function kinit(ctx: Context, options: KinitOptions): Promise<void> 
   if (!authority.ca)
     throw new CliError(EXIT.error, 'graal answered a PKINIT authority that is not a CA: refused.');
 
-  // Rien de secret : l'autorité et le krb5.conf restent pour kvno et les outils Kerberos du poste.
+  // Nothing secret: the authority and the krb5.conf stay for kvno and the Kerberos tools of the workstation.
   const dir = kerberosDir(ctx, realm);
   await ensurePrivateDir(dir, ctx);
   const caPath = join(dir, 'ca.pem');
@@ -250,7 +250,7 @@ export async function kinit(ctx: Context, options: KinitOptions): Promise<void> 
       const size = statSync(keyPath).size;
       writeFileSync(keyPath, Buffer.alloc(size));
     } catch {
-      // déjà effacée, ou jamais écrite
+      // already deleted, or never written
     }
     rmSync(tmp, { recursive: true, force: true });
   };
@@ -270,7 +270,7 @@ export async function kinit(ctx: Context, options: KinitOptions): Promise<void> 
   try {
     await chmod(tmp, 0o700);
     await writePrivateFile(certPath, issued.certificatePem, { sync: false });
-    // Jamais synchronisée sur le disque : elle ne doit vivre que le temps du kinit (tmpfs de préférence).
+    // Never synced to disk: it must only live for the duration of the kinit (tmpfs preferably).
     await writePrivateFile(keyPath, keys.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(), {
       sync: false,
     });
@@ -304,7 +304,7 @@ export async function kdestroy(ctx: Context, options: KdestroyOptions): Promise<
   const cache = checkCache(options.cache ?? defaultCache(ctx));
   const env: NodeJS.ProcessEnv = { ...ctx.env };
   const session = await loadSession(ctx).catch(() => undefined);
-  // Le realm KERBEROS du dernier kinit, revalidé : un chemin ne vient jamais d'une donnée non contrôlée.
+  // The KERBEROS realm of the last kinit, revalidated: a path never comes from unchecked data.
   const realm = session?.kerberosRealm;
   if (realm && /^[A-Z0-9](?:[A-Z0-9.-]{0,253}[A-Z0-9])?$/.test(realm)) {
     const conf = join(kerberosDir(ctx, realm), 'krb5.conf');
@@ -334,16 +334,16 @@ export async function kdestroy(ctx: Context, options: KdestroyOptions): Promise<
 }
 
 /**
- * `graal logout` : révoque, PUIS efface. Une session trop ouverte (le jeton a pu être lu) est justement
- * celle qu'il faut révoquer : elle est relue une dernière fois pour cela. Si la révocation échoue, la
- * session est GARDÉE (code 8) pour pouvoir réessayer ; `--no-revoke` l'efface sans révoquer.
+ * `graal logout`: revokes, THEN deletes. A session that is too open (the token may have been read) is precisely
+ * the one that must be revoked: it is read one last time for that. If the revocation fails, the
+ * session is KEPT (code 8) so that one can retry; `--no-revoke` deletes it without revoking.
  */
 export async function logout(ctx: Context, options: { revoke: boolean }): Promise<void> {
   let session: Session | undefined;
   try {
     session = await loadSession(ctx, { forRevocation: true });
   } catch {
-    // Illisible : rien à révoquer.
+    // Unreadable: nothing to revoke.
     session = undefined;
   }
   let revoked = false;

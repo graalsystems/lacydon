@@ -31,8 +31,8 @@ import reactor.core.publisher.Mono;
 
 import static org.mockito.Mockito.when;
 
-// S1 : en Boot 4, le bean WebTestClient ne vient plus d'un ContextCustomizer implicite ;
-// il faut importer WebTestClientAutoConfiguration par @AutoConfigureWebTestClient.
+// S1: in Boot 4, the WebTestClient bean no longer comes from an implicit ContextCustomizer;
+// WebTestClientAutoConfiguration must be imported through @AutoConfigureWebTestClient.
 @AutoConfigureWebTestClient
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -100,7 +100,7 @@ public class SecretHandlerTests extends BaseHanderTests {
     }
 
     @Test
-    @DisplayName("SEC-10 : la valeur d'un secret ne se relit pas (?data éteint, 501 dans l'application) : le gestionnaire n'est même pas appelé")
+    @DisplayName("SEC-10: the value of a secret cannot be read back (?data turned off, 501 in the application): the handler is not even called")
     public void findSecretByIdAsData_json() {
 
         // Given
@@ -120,8 +120,8 @@ public class SecretHandlerTests extends BaseHanderTests {
                 .accept(MediaType.APPLICATION_OCTET_STREAM)
                 .exchange();
 
-        // Then : FeatureDisabledException (501 par FeatureDisabledWebExceptionHandler, absent de ce banc :
-        // le statut exact est vérifié par SecretValueNotReadableContextTest), jamais la valeur.
+        // Then: FeatureDisabledException (501 through FeatureDisabledWebExceptionHandler, absent from this bench:
+        // the exact status is checked by SecretValueNotReadableContextTest), never the value.
         actions
                 .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status / 100).isNotEqualTo(2))
                 .expectBody(String.class).value(body -> org.assertj.core.api.Assertions.assertThat(String.valueOf(body)).doesNotContain("XXXXXXX"));

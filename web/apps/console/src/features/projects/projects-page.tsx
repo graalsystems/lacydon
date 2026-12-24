@@ -11,14 +11,14 @@ import { PROJECT_BADGES, projectBadgeTone } from './badges';
 import { EntityRef } from '@/features/references/entity-ref';
 
 /**
- * Écran de référence n°1 — **une liste**. Brief : `docs/porting/vague-1/projets-liste.md`.
+ * Reference screen no. 1 — **a list**. Brief: `docs/porting/wave-1/project-list.md`.
  *
- * Tout l'écran est du paramétrage de `ResourceListPage` : ni `<Table>`, ni squelette, ni message
- * d'erreur, ni pied de pagination écrits ici. C'est exactement ce qu'un agent de portage doit
- * reproduire pour les 30 autres listes du périmètre.
+ * The whole screen is configuration of `ResourceListPage`: no `<Table>`, skeleton, error message
+ * or pagination footer written here. This is exactly what a porting agent must
+ * reproduce for the 30 other lists in scope.
  *
- * `GET /projects` renvoie un **tableau nu** (aucun paramètre `page`/`size` au contrat) : la
- * pagination est donc en mémoire. `projectsQuery` normalise déjà la réponse via `toPage`.
+ * `GET /projects` returns a **bare array** (no `page`/`size` parameter in the contract): pagination
+ * is therefore in memory. `projectsQuery` already normalizes the response through `toPage`.
  */
 export function ProjectsPage({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation();
@@ -40,8 +40,8 @@ export function ProjectsPage({ tenantId }: { tenantId: string }) {
     {
       id: 'description',
       header: t('projects.columns.description'),
-      // La troncature va sur un bloc interne : un `<td>` ne respecte `max-w` qu'en `table-fixed`,
-      // sinon la colonne élargit le tableau et la dernière colonne sort du cadre.
+      // Truncation goes on an inner block: a `<td>` honors `max-w` only with `table-fixed`,
+      // otherwise the column widens the table and the last column goes out of the frame.
       cell: (project) => (
         <span className="block max-w-96 truncate text-muted-foreground">{project.description ?? '—'}</span>
       ),

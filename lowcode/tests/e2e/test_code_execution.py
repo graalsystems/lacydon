@@ -8,7 +8,7 @@ from starlette.config import Config
 from tests.utils import BaseTest, read_results
 
 config = Config(".env")
-# Les tests ne sont pas lancés depuis src
+# The tests are not run from src
 LOG_CONFIG = config("LOG_CONFIG", default="src/etl/logging.conf")
 # logging.config.fileConfig(fname=LOG_CONFIG, disable_existing_loggers=False)
 logger = logging.getLogger(__name__)

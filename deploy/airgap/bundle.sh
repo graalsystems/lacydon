@@ -1,71 +1,71 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# deploy/airgap/bundle.sh — le BUNDLE d'une installation hors ligne (registre F9.4, 2026-10-10).
+# deploy/airgap/bundle.sh — the BUNDLE of an offline installation (registry F9.4, 2026-10-10).
 #
-# Produit, dans un répertoire à transporter sur le site sans accès sortant :
-#   charts/        les trois charts empaquetés (`helm package`) — le sous-chart keycloakx est vendoré
-#   images/        chaque image que les charts RENDENT (conteneurs, init-containers) et chaque image
-#                  de runtime que graal-api passe aux jobs (GRAAL_RUNTIME_IMAGE_*), plus `--image` :
-#                  en disposition OCI (`crane pull --format=oci`, DIGEST CONSERVÉ) depuis un registre,
-#                  ou en archive `docker save` depuis le démon local (`--depuis-docker`)
-#   manifest.tsv   une ligne par image : référence cible, fichier, type, digest attendu, digest du bundle
-#   SHA256SUMS     l'empreinte de chaque fichier du bundle (`sha256sum -c SHA256SUMS` sur le site)
-#   values/        les fichiers de valeurs ayant servi au rendu (pour rejouer l'installation)
+# Produces, in a directory to be carried to the site without outbound access:
+#   charts/        the three packaged charts (`helm package`) — the keycloakx subchart is vendored
+#   images/        each image the charts RENDER (containers, init containers) and each runtime image
+#                  that graal-api passes to jobs (GRAAL_RUNTIME_IMAGE_*), plus `--image`:
+#                  in OCI layout (`crane pull --format=oci`, DIGEST PRESERVED) from a registry,
+#                  or as a `docker save` archive from the local daemon (`--from-docker`)
+#   manifest.tsv   one line per image: target reference, file, type, expected digest, bundle digest
+#   SHA256SUMS     the fingerprint of each file of the bundle (`sha256sum -c SHA256SUMS` on the site)
+#   values/        the values files used for the rendering (to replay the installation)
 #
-#   deploy/airgap/bundle.sh --sortie /chemin/bundle \
-#     --valeurs-graal deploy/graal/values-vanilla.example.yaml --set-graal api.image.tag=<SHA> … \
-#     --valeurs-keycloak deploy/keycloak/values-vanilla.example.yaml \
-#     [--image postgres:16-alpine]… [--depuis-docker table.tsv] [--sans-runtime] [--runtime python,toolbox]
+#   deploy/airgap/bundle.sh --output /path/to/bundle \
+#     --values-graal deploy/graal/values-vanilla.example.yaml --set-graal api.image.tag=<SHA> … \
+#     --values-keycloak deploy/keycloak/values-vanilla.example.yaml \
+#     [--image postgres:16-alpine]… [--from-docker table.tsv] [--without-runtime] [--runtime python,toolbox]
 #
-# `--depuis-docker <table>` : lignes « <référence rendue sans digest> <image du démon docker> » —
-# pour embarquer une image construite localement sous son nom de registre (preuve k3d, poste sans
-# accès à Harbor). Sans entrée dans la table, l'image est tirée de son registre (il faut alors un
-# accès, et des identifiants `crane auth login` pour Harbor).
-# L'installation : deploy/airgap/install.sh (README.md à côté).
+# `--from-docker <table>`: lines "<rendered reference without digest> <docker daemon image>" —
+# to ship a locally built image under its registry name (k3d proof, workstation without
+# access to Harbor). Without an entry in the table, the image is pulled from its registry (access is then
+# needed, and `crane auth login` credentials for Harbor).
+# The installation: deploy/airgap/install.sh (README.md next to it).
 set -euo pipefail
 
-ICI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RACINE="$(cd "$ICI/../.." && pwd)"
-SORTIE="" TABLE="" SANS_RUNTIME=0 RUNTIME=""
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$HERE/../.." && pwd)"
+OUTPUT="" TABLE="" WITHOUT_RUNTIME=0 RUNTIME=""
 VG=() VK=() SG=() EXTRA=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --sortie) SORTIE=$2; shift 2 ;;
-    --valeurs-graal) VG+=(-f "$2"); shift 2 ;;
-    --valeurs-keycloak) VK+=(-f "$2"); shift 2 ;;
+    --output) OUTPUT=$2; shift 2 ;;
+    --values-graal) VG+=(-f "$2"); shift 2 ;;
+    --values-keycloak) VK+=(-f "$2"); shift 2 ;;
     --set-graal) SG+=(--set-string "$2"); shift 2 ;;
     --image) EXTRA+=("$2"); shift 2 ;;
-    --depuis-docker) TABLE=$2; shift 2 ;;
-    --sans-runtime) SANS_RUNTIME=1; shift ;;
+    --from-docker) TABLE=$2; shift 2 ;;
+    --without-runtime) WITHOUT_RUNTIME=1; shift ;;
     --runtime) RUNTIME=$2; shift 2 ;;
-    *) echo "option inconnue : $1" >&2; exit 2 ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
-[ -n "$SORTIE" ] || { echo "usage : $0 --sortie <rép> --valeurs-graal <f>… [--valeurs-keycloak <f>…]" >&2; exit 2; }
-for c in helm python3 sha256sum; do command -v "$c" >/dev/null || { echo "requis : $c" >&2; exit 1; }; done
-mkdir -p "$SORTIE"/{charts,images,values}
-SORTIE="$(cd "$SORTIE" && pwd)"
+[ -n "$OUTPUT" ] || { echo "usage: $0 --output <dir> --values-graal <f>… [--values-keycloak <f>…]" >&2; exit 2; }
+for c in helm python3 sha256sum; do command -v "$c" >/dev/null || { echo "required: $c" >&2; exit 1; }; done
+mkdir -p "$OUTPUT"/{charts,images,values}
+OUTPUT="$(cd "$OUTPUT" && pwd)"
 log() { printf '[bundle] %s\n' "$*" >&2; }
 
-# ── 1. les charts ───────────────────────────────────────────────────────────────────────────────
+# ── 1. the charts ──────────────────────────────────────────────────────────────────────────────
 for c in graal keycloak postgres; do
-  helm package "$RACINE/deploy/$c" -d "$SORTIE/charts" >/dev/null
+  helm package "$ROOT_DIR/deploy/$c" -d "$OUTPUT/charts" >/dev/null
 done
-log "charts : $(cd "$SORTIE/charts" && ls | tr '\n' ' ')"
-for a in "${VG[@]}" "${VK[@]}"; do [ "$a" = -f ] || cp "$a" "$SORTIE/values/"; done
+log "charts : $(cd "$OUTPUT/charts" && ls | tr '\n' ' ')"
+for a in "${VG[@]}" "${VK[@]}"; do [ "$a" = -f ] || cp "$a" "$OUTPUT/values/"; done
 
-# ── 2. les images rendues ───────────────────────────────────────────────────────────────────────
-{ helm template graal "$RACINE/deploy/graal" --namespace graal "${VG[@]}" "${SG[@]}"
+# ── 2. the rendered images ─────────────────────────────────────────────────────────────────────
+{ helm template graal "$ROOT_DIR/deploy/graal" --namespace graal "${VG[@]}" "${SG[@]}"
   echo '---'
-  helm template graal-keycloak "$RACINE/deploy/keycloak" --namespace graal "${VK[@]}"; } > "$SORTIE/rendu.yaml"
-python3 - "$SORTIE/rendu.yaml" "$SANS_RUNTIME" "$RUNTIME" "${EXTRA[@]}" > "$SORTIE/images.txt" <<'PY'
+  helm template graal-keycloak "$ROOT_DIR/deploy/keycloak" --namespace graal "${VK[@]}"; } > "$OUTPUT/render.yaml"
+python3 - "$OUTPUT/render.yaml" "$WITHOUT_RUNTIME" "$RUNTIME" "${EXTRA[@]}" > "$OUTPUT/images.txt" <<'PY'
 import sys, yaml
-rendu, sans_runtime, runtime, *extra = sys.argv[1:]
-garder = set(filter(None, runtime.split(",")))
+rendered_output, without_runtime, runtime, *extra = sys.argv[1:]
+keep = set(filter(None, runtime.split(",")))
 refs = {}
-def ajoute(ref, cle=""):
-    refs.setdefault(ref, cle)
-for d in yaml.safe_load_all(open(rendu)):
+def add(ref, key_name=""):
+    refs.setdefault(ref, key_name)
+for d in yaml.safe_load_all(open(rendered_output)):
     if not isinstance(d, dict):
         continue
     k = d.get("kind")
@@ -77,55 +77,55 @@ for d in yaml.safe_load_all(open(rendu)):
     if spec:
         for key in ("initContainers", "containers"):
             for c in spec.get(key) or []:
-                ajoute(c["image"])
-    if k == "ConfigMap" and sans_runtime != "1":
-        for cle, v in (d.get("data") or {}).items():
-            if cle.startswith("GRAAL_RUNTIME_IMAGE_") and v:
-                nom = cle[len("GRAAL_RUNTIME_IMAGE_"):].lower().replace("_", "-")
-                if not garder or nom in garder:
-                    ajoute(v, nom)
+                add(c["image"])
+    if k == "ConfigMap" and without_runtime != "1":
+        for key_name, v in (d.get("data") or {}).items():
+            if key_name.startswith("GRAAL_RUNTIME_IMAGE_") and v:
+                item_name = key_name[len("GRAAL_RUNTIME_IMAGE_"):].lower().replace("_", "-")
+                if not keep or item_name in keep:
+                    add(v, item_name)
 for e in extra:
-    ajoute(e)
-# Une image de runtime peut servir plusieurs types (python-ml : tensorflow, pytorch, xgboost) :
-# une ligne par référence, les clés jointes.
-cles = {}
-for d in yaml.safe_load_all(open(rendu)):
-    if isinstance(d, dict) and d.get("kind") == "ConfigMap" and sans_runtime != "1":
-        for cle, v in (d.get("data") or {}).items():
-            if cle.startswith("GRAAL_RUNTIME_IMAGE_") and v in refs:
-                cles.setdefault(v, set()).add(cle[len("GRAAL_RUNTIME_IMAGE_"):].lower().replace("_", "-"))
+    add(e)
+# A runtime image may serve several types (python-ml: tensorflow, pytorch, xgboost):
+# one line per reference, the keys joined.
+keys = {}
+for d in yaml.safe_load_all(open(rendered_output)):
+    if isinstance(d, dict) and d.get("kind") == "ConfigMap" and without_runtime != "1":
+        for key_name, v in (d.get("data") or {}).items():
+            if key_name.startswith("GRAAL_RUNTIME_IMAGE_") and v in refs:
+                keys.setdefault(v, set()).add(key_name[len("GRAAL_RUNTIME_IMAGE_"):].lower().replace("_", "-"))
 for ref in sorted(refs):
-    print(ref, ",".join(sorted(cles.get(ref, ()))) or "-")
+    print(ref, ",".join(sorted(keys.get(ref, ()))) or "-")
 PY
-log "$(wc -l < "$SORTIE/images.txt") images à embarquer"
+log "$(wc -l < "$OUTPUT/images.txt") images to ship"
 
-# ── 3. export de chaque image ───────────────────────────────────────────────────────────────────
-source_docker() { # <référence sans digest> → image du démon, ou vide
+# ── 3. export of each image ────────────────────────────────────────────────────────────────────
+source_docker() { # <reference without digest> → daemon image, or empty
   [ -n "$TABLE" ] || return 0
   awk -v r="$1" '$1 == r {print $2; exit}' "$TABLE"
 }
-printf '# cible\tfichier\ttype\tdigest_attendu\tdigest_bundle\tcles_runtime\n' > "$SORTIE/manifest.tsv"
+printf '# target\tfichier\ttype\tdigest_expected\tdigest_bundle\tcles_runtime\n' > "$OUTPUT/manifest.tsv"
 i=0
-while read -r ref cles; do
+while read -r ref keys; do
   i=$((i + 1))
-  sans="${ref%@*}"; attendu=""
-  [ "$sans" != "$ref" ] && attendu="${ref#*@}"
-  nom="$(printf '%03d-%s' "$i" "$(printf '%s' "$sans" | tr '/:@' '___' | cut -c1-80)")"
-  loc="$(source_docker "$sans")"
+  without="${ref%@*}"; expected_value=""
+  [ "$without" != "$ref" ] && expected_value="${ref#*@}"
+  item_name="$(printf '%03d-%s' "$i" "$(printf '%s' "$without" | tr '/:@' '___' | cut -c1-80)")"
+  loc="$(source_docker "$without")"
   if [ -n "$loc" ]; then
-    docker image inspect "$loc" >/dev/null 2>&1 || { echo "image locale absente : $loc (pour $sans)" >&2; exit 1; }
-    docker save -o "$SORTIE/images/$nom.tar" "$loc"
-    fichier="images/$nom.tar"; type=docker
-    bundle="$(docker image inspect "$loc" --format '{{.Id}}')"   # digest de la CONFIG (le manifeste sera recalculé au push)
+    docker image inspect "$loc" >/dev/null 2>&1 || { echo "local image missing: $loc (for $without)" >&2; exit 1; }
+    docker save -o "$OUTPUT/images/$item_name.tar" "$loc"
+    file_path="images/$item_name.tar"; type=docker
+    bundle="$(docker image inspect "$loc" --format '{{.Id}}')"   # digest of the CONFIG (the manifest is recomputed at push)
   else
-    command -v crane >/dev/null || { echo "requis pour tirer $ref : crane" >&2; exit 1; }
-    crane pull --format=oci "$ref" "$SORTIE/images/$nom" >/dev/null
-    fichier="images/$nom"; type=oci
-    bundle="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifests"][0]["digest"])' "$SORTIE/images/$nom/index.json")"
+    command -v crane >/dev/null || { echo "required to pull $ref: crane" >&2; exit 1; }
+    crane pull --format=oci "$ref" "$OUTPUT/images/$item_name" >/dev/null
+    file_path="images/$item_name"; type=oci
+    bundle="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifests"][0]["digest"])' "$OUTPUT/images/$item_name/index.json")"
   fi
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$sans" "$fichier" "$type" "${attendu:--}" "$bundle" "$cles" >> "$SORTIE/manifest.tsv"
-  log "$type  $sans  ← ${loc:-$ref}"
-done < "$SORTIE/images.txt"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$without" "$file_path" "$type" "${expected_value:--}" "$bundle" "$keys" >> "$OUTPUT/manifest.tsv"
+  log "$type  $without  ← ${loc:-$ref}"
+done < "$OUTPUT/images.txt"
 
-( cd "$SORTIE" && find charts images values manifest.tsv rendu.yaml -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS )
-log "bundle prêt : $SORTIE ($(du -sh "$SORTIE" | cut -f1), $(wc -l < "$SORTIE/SHA256SUMS") fichiers dans SHA256SUMS)"
+( cd "$OUTPUT" && find charts images values manifest.tsv render.yaml -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS )
+log "bundle ready: $OUTPUT ($(du -sh "$OUTPUT" | cut -f1), $(wc -l < "$OUTPUT/SHA256SUMS") files in SHA256SUMS)"

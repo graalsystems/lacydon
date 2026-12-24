@@ -33,30 +33,30 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * La recherche globale, filtrée par le droit de lecture de CHAQUE résultat (ADR 0043, conditions de
- * l'ADR 0026).
+ * The global search, filtered by the read permission of EACH result (ADR 0043, conditions of
+ * ADR 0026).
  *
  * <ol>
- *   <li>Le dépôt rend au plus {@value #CANDIDATES} candidats du locataire, lus dans les tables
- *       sources ;</li>
- *   <li>chacun est relu sous le droit de lecture de son type, avec les scopes des routes qui le lisent
- *       ({@link #readScopes}) ; un résultat refusé est RETIRÉ, jamais masqué ni rendu vide ;</li>
- *   <li>au plus {@value #MAX_RESULTS} résultats sont rendus, dans l'ordre de pertinence.</li>
+ *   <li>The repository returns at most {@value #CANDIDATES} candidates of the tenant, read from the source
+ *       tables;</li>
+ *   <li>each one is read back under the read permission of its type, with the scopes of the routes that read it
+ *       ({@link #readScopes}); a refused result is REMOVED, never masked or returned empty;</li>
+ *   <li>at most {@value #MAX_RESULTS} results are returned, in order of relevance.</li>
  * </ol>
  *
- * <p>Un type inconnu du filtre n'a aucun scope : personne ne le lit
- * ({@code hasAnyPermissions} d'une liste vide est faux).</p>
+ * <p>A type unknown to the filter has no scope: nobody reads it
+ * ({@code hasAnyPermissions} of an empty list is false).</p>
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor(onConstructor = @__({@Autowired, @Lazy}))
 public class SearchManager implements SearchManagerInputPort {
 
-    /** Candidats lus en base avant le filtre de droit. */
+    /** Candidates read from the database before the permission filter. */
     static final int CANDIDATES = 200;
-    /** Résultats rendus au plus. */
+    /** Maximum results returned. */
     static final int MAX_RESULTS = 50;
-    /** Longueur maximale du terme cherché. */
+    /** Maximum length of the searched term. */
     static final int MAX_QUERY_LENGTH = 200;
 
     private final SearchOperationAdapter searchOperationAdapter;
@@ -74,30 +74,30 @@ public class SearchManager implements SearchManagerInputPort {
                     "a text of at most " + MAX_QUERY_LENGTH + " characters", query.length() + " characters"));
         }
         return this.searchOperationAdapter.findByQuery(tenant, query, CANDIDATES)
-                // concatMap : l'ordre de pertinence du dépôt est gardé
+                // concatMap: the repository's order of relevance is kept
                 .concatMap(hit -> this.rbacService.hasAnyPermissions(tenant, readScopes(hit))
                         .filter(Boolean::booleanValue)
                         .map(readable -> new Result(hit.type(), hit.summary())))
                 .take(MAX_RESULTS);
     }
 
-    /** L'index n'existe plus (ADR 0043) : rien à reconstruire. */
+    /** The index no longer exists (ADR 0043): nothing to rebuild. */
     @Override
     public Mono<Void> indexAll(Tenant tenant) {
         return this.searchOperationAdapter.indexAll(tenant);
     }
 
     /**
-     * Les scopes qui donnent la LECTURE d'un résultat : ceux de la route {@code GET} de son type.
+     * The scopes that give READ access to a result: those of the {@code GET} route of its type.
      * <ul>
-     *   <li>projet : {@code /project/read} sur lui ;</li>
-     *   <li>job : {@code /project/read} sur son projet, ou {@code /job/read} sur lui
-     *       ({@code JobManager.findJobByJobId}) ;</li>
-     *   <li>workflow : {@code /workflow/read} sur lui ({@code WorkflowManager.findWorkflowById}) ;</li>
-     *   <li>infrastructure : {@code /infrastructure/read} sur elle ;</li>
-     *   <li>endpoint : {@code /endpoint/read} sur son projet ou sur lui ;</li>
-     *   <li>catalogue, base, table : {@code /catalog/read} sur le catalogue (une base ou une table n'a
-     *       pas d'affectation propre).</li>
+     *   <li>project: {@code /project/read} on it;</li>
+     *   <li>job: {@code /project/read} on its project, or {@code /job/read} on it
+     *       ({@code JobManager.findJobByJobId});</li>
+     *   <li>workflow: {@code /workflow/read} on it ({@code WorkflowManager.findWorkflowById});</li>
+     *   <li>infrastructure: {@code /infrastructure/read} on it;</li>
+     *   <li>endpoint: {@code /endpoint/read} on its project or on it;</li>
+     *   <li>catalog, database, table: {@code /catalog/read} on the catalog (a database or a table has
+     *       no assignment of its own).</li>
      * </ul>
      */
     static List<Scope> readScopes(SearchHit hit) {
@@ -124,7 +124,7 @@ public class SearchManager implements SearchManagerInputPort {
                 }
             }
             default -> {
-                // aucun scope : personne ne lit
+                // no scope: nobody reads
             }
         }
         return scopes;

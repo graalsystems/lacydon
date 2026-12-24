@@ -17,13 +17,13 @@ import {
 } from './step-types';
 
 /**
- * Logique pure de l'éditeur de graphe (ADR 0102) : étapes ↔ nœuds et liens, mise en page par
- * niveaux, conversion vers la définition du contrat et validation locale. Testée seule
- * (`workflow-graph.test.ts`) ; le mock de `validateWorkflow` s'en sert aussi.
+ * Pure logic of the graph editor (ADR 0102): steps ↔ nodes and links, layout by
+ * levels, conversion to the contract definition and local validation. Tested on its own
+ * (`workflow-graph.test.ts`); the `validateWorkflow` mock uses it too.
  *
- * Une étape garde son objet `Task` ENTIER : un type ou un champ inconnu de la console traverse
- * l'éditeur sans être perdu. Les liens sont les `depends` (noms des étapes amont) : plusieurs liens
- * entrants = fan-in, plusieurs sortants = fan-out.
+ * A step keeps its WHOLE `Task` object: a type or a field unknown to the console goes through
+ * the editor without being lost. The links are the `depends` (names of the upstream steps): several incoming
+ * links = fan-in, several outgoing = fan-out.
  */
 export type EditorStep = { id: string; task: ContractTask };
 
@@ -32,21 +32,21 @@ const COLUMN_GAP = 300;
 const ROW_GAP = 120;
 const ORIGIN = 40;
 
-/** Nom d'étape accepté par l'éditeur (les éléments d'un éventail s'écrivent `<nom>[i]`). */
+/** Step name accepted by the editor (the elements of a fan-out are written `<name>[i]`). */
 export const STEP_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/u;
 export const WORKFLOW_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/u;
 export const INPUT_NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/u;
 export const LOCK_NAME = /^[A-Za-z0-9_.:-]{1,128}$/u;
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/u;
-/** En-têtes refusés par le serveur : l'identité vient de la connexion (ADR 0102 §2). */
+/** Headers refused by the server: the identity comes from the connection (ADR 0102 §2). */
 const FORBIDDEN_HEADER = /^(authorization|cookie|host|proxy-.*)$/iu;
 
 const nameOf = (step: EditorStep) => step.task.name ?? '';
 const dependsOf = (task: ContractTask): string[] => (Array.isArray(task.depends) ? task.depends : []);
 
-// --- graphe -----------------------------------------------------------------
+// --- graph -----------------------------------------------------------------
 
-/** Les étapes d'une définition existante ; sans aucune position, elles sont mises en page. */
+/** The steps of an existing definition; without any position, they are laid out. */
 export function stepsFromWorkflow(workflow: Pick<ContractWorkflow, 'tasks'>): EditorStep[] {
   const steps = (workflow.tasks ?? []).map((task, index) => ({ id: `step-${index + 1}`, task: { ...task } }));
   const placed = steps.some((step) => validPosition(step.task.position));
@@ -60,8 +60,8 @@ const validPosition = (position: unknown): position is { x: number; y: number } 
   Number.isFinite((position as { y?: unknown }).y);
 
 /**
- * Les étapes par profondeur : niveau 0 = sans dépendance, puis le plus long chemin depuis une racine.
- * Les étapes d'un cycle, qui n'ont pas de niveau, forment un dernier niveau (pour être dessinées).
+ * The steps by depth: level 0 = no dependency, then the longest path from a root.
+ * The steps of a cycle, which have no level, form a last level (to be drawn).
  */
 export function computeLevels(tasks: readonly ContractTask[]): string[][] {
   const names = tasks.map((task) => task.name ?? '');
@@ -75,12 +75,12 @@ export function computeLevels(tasks: readonly ContractTask[]): string[][] {
   return [...levels.filter(Boolean), ...(orphans.length > 0 ? [orphans] : [])];
 }
 
-/** Profondeur de chaque étape ; une étape dans (ou derrière) un cycle n'en a pas. */
+/** Depth of each step; a step in (or behind) a cycle has none. */
 function stepLevels(tasks: readonly ContractTask[]): Map<string, number> {
   const known = new Set(tasks.map((task) => task.name ?? ''));
   const level = new Map<string, number>();
   let changed = true;
-  // Relaxation bornée : au plus N passes pour N étapes ; ce qui reste sans niveau est dans un cycle.
+  // Bounded relaxation: at most N passes for N steps; what stays without a level is in a cycle.
   for (let pass = 0; changed && pass <= tasks.length; pass += 1) {
     changed = false;
     for (const task of tasks) {
@@ -97,7 +97,7 @@ function stepLevels(tasks: readonly ContractTask[]): Map<string, number> {
   return level;
 }
 
-/** Mise en page simple : une colonne par niveau, de gauche à droite. */
+/** Simple layout: one column per level, from left to right. */
 export function autoLayout(steps: EditorStep[]): EditorStep[] {
   const levels = computeLevels(steps.map((step) => step.task));
   const place = new Map<string, { x: number; y: number }>();
@@ -118,7 +118,7 @@ export function autoLayout(steps: EditorStep[]): EditorStep[] {
 
 export type GraphEdge = { id: string; source: string; target: string };
 
-/** Les liens du graphe, d'après les `depends` (un nom inconnu ne dessine rien : la validation le dit). */
+/** The links of the graph, from the `depends` (an unknown name draws nothing: validation says so). */
 export function stepEdges(steps: readonly EditorStep[]): GraphEdge[] {
   const byName = new Map(steps.map((step) => [nameOf(step), step.id]));
   return steps.flatMap((step) =>
@@ -129,7 +129,7 @@ export function stepEdges(steps: readonly EditorStep[]): GraphEdge[] {
   );
 }
 
-/** Les ancêtres d'une étape (transitifs) : ceux que ses gabarits peuvent citer. */
+/** The ancestors of a step (transitive): those its templates can cite. */
 export function ancestorsOf(tasks: readonly ContractTask[], name: string): Set<string> {
   const byName = new Map(tasks.map((task) => [task.name ?? '', task]));
   const seen = new Set<string>();
@@ -143,14 +143,14 @@ export function ancestorsOf(tasks: readonly ContractTask[], name: string): Set<s
   return seen;
 }
 
-/** Relier `source` → `target` ; refusé (rien ne change) pour une boucle ou un cycle. */
+/** Link `source` → `target`; refused (nothing changes) for a loop or a cycle. */
 export function connectSteps(steps: EditorStep[], sourceId: string, targetId: string): EditorStep[] {
   const source = steps.find((step) => step.id === sourceId);
   const target = steps.find((step) => step.id === targetId);
   if (!source || !target || source === target) return steps;
   const sourceName = nameOf(source);
   if (dependsOf(target.task).includes(sourceName)) return steps;
-  // Un cycle naîtrait si la cible est déjà un ancêtre de la source.
+  // A cycle would arise if the target is already an ancestor of the source.
   if (
     ancestorsOf(
       steps.map((step) => step.task),
@@ -178,14 +178,14 @@ function withoutDependency(step: EditorStep, name: string): EditorStep {
   return { ...step, task };
 }
 
-/** Retirer une étape : celles qui en dépendaient la perdent de leurs `depends`. */
+/** Removing a step: those that depended on it lose it from their `depends`. */
 export function removeStep(steps: EditorStep[], id: string): EditorStep[] {
   const removed = steps.find((step) => step.id === id);
   if (!removed) return steps;
   return steps.filter((step) => step.id !== id).map((step) => withoutDependency(step, nameOf(removed)));
 }
 
-/** Renommer une étape : les `depends` qui la citaient suivent. */
+/** Renaming a step: the `depends` that cited it follow. */
 export function renameStep(steps: EditorStep[], id: string, name: string): EditorStep[] {
   const previous = nameOf(steps.find((step) => step.id === id) ?? { id: '', task: {} });
   return steps.map((step) => {
@@ -201,7 +201,7 @@ export function renameStep(steps: EditorStep[], id: string, name: string): Edito
   });
 }
 
-/** Une étape neuve d'un type, au nom libre suivant (`http-1`, `http-2`…). */
+/** A new step of a type, with the next free name (`http-1`, `http-2`…). */
 export function addStep(
   steps: EditorStep[],
   type: StepType,
@@ -223,11 +223,11 @@ export function addStep(
   return { steps: [...steps, { id, task }], id };
 }
 
-// --- champs : valeur du contrat ↔ valeur de formulaire -----------------------
+// --- fields: contract value ↔ form value -------------------------------------
 
 export const NONE_OPTION = '__none__';
 
-/** La valeur de formulaire d'un champ, lue dans l'étape. */
+/** The form value of a field, read from the step. */
 export function readField(task: ContractTask, field: StepField): unknown {
   return readValue(task[contractKeyOf(field)], field.codec);
 }
@@ -252,7 +252,7 @@ export function readValue(value: unknown, codec: Codec): unknown {
   }
 }
 
-/** L'étape après une saisie : une valeur vide RETIRE la clé (absent = défaut du contrat). */
+/** The step after an input: an empty value REMOVES the key (absent = contract default). */
 export function writeField(task: ContractTask, field: StepField, value: unknown): ContractTask {
   return writeValue(task, contractKeyOf(field), value, field.codec);
 }
@@ -305,17 +305,17 @@ function encode(value: unknown, codec: Codec): unknown {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-// --- définition ---------------------------------------------------------------
+// --- definition ---------------------------------------------------------------
 
 /**
- * Les réglages du workflow que l'éditeur ne dessine pas (tout sauf `tasks`, ignoré ici). Pas d'`Omit` :
- * sur un type à signature d'index, il perdrait les propriétés nommées.
+ * The workflow settings the editor does not draw (everything except `tasks`, ignored here). No `Omit`:
+ * on a type with an index signature, it would lose the named properties.
  */
 export type WorkflowSettings = ContractWorkflow;
 
 /**
- * La définition envoyée au contrat : les réglages tels quels (champs inconnus compris), les étapes
- * dans l'ordre de l'éditeur, positions arrondies au pixel.
+ * The definition sent to the contract: the settings as is (unknown fields included), the steps
+ * in editor order, positions rounded to the pixel.
  */
 export function toDefinition(settings: WorkflowSettings, steps: readonly EditorStep[]): ContractWorkflow {
   const { tasks: _ignored, ...rest } = settings;
@@ -329,7 +329,7 @@ export function toDefinition(settings: WorkflowSettings, steps: readonly EditorS
   };
 }
 
-/** JSON de la définition (onglet JSON) ; `parseDefinition` en est l'inverse, ou une erreur lisible. */
+/** JSON of the definition (JSON tab); `parseDefinition` is its inverse, or a readable error. */
 export const definitionJson = (definition: ContractWorkflow): string => JSON.stringify(definition, null, 2);
 
 export function parseDefinition(
@@ -347,18 +347,18 @@ export function parseDefinition(
   return { ok: true, workflow: parsed as ContractWorkflow };
 }
 
-// --- gabarits ------------------------------------------------------------------
+// --- templates ------------------------------------------------------------------
 
 export type TemplateScan = { steps: string[]; usesItem: boolean; unclosed: boolean };
 
 const STEP_REFERENCE = /\bsteps\s*(?:\.\s*([A-Za-z0-9_-]+)|\[\s*["']([^"']+)["']\s*\])/gu;
 
-/** Les étapes citées par une expression (`steps.x…` ou `steps["x"]…`). */
+/** The steps cited by an expression (`steps.x…` or `steps["x"]…`). */
 export function expressionSteps(expression: string): string[] {
   return [...expression.matchAll(STEP_REFERENCE)].map((match) => match[1] ?? match[2] ?? '');
 }
 
-/** Ce qu'un champ gabarit cite : étapes, `item`, et un `{{` jamais refermé. */
+/** What a template field cites: steps, `item`, and a `{{` never closed. */
 export function scanTemplate(text: string): TemplateScan {
   const expressions: string[] = [];
   let unclosed = false;
@@ -381,7 +381,7 @@ export function scanTemplate(text: string): TemplateScan {
   };
 }
 
-/** Les chaînes d'une valeur (texte, liste, objet) : ce qu'un gabarit peut contenir. */
+/** The strings of a value (text, list, object): what a template can contain. */
 const stringsIn = (value: unknown): string[] =>
   typeof value === 'string'
     ? [value]
@@ -430,9 +430,9 @@ export type ProblemCode = (typeof PROBLEM_CODES)[number];
 
 export type Problem = {
   code: ProblemCode;
-  /** Nom de l'étape en cause (absent : le workflow lui-même). */
+  /** Name of the step at fault (absent: the workflow itself). */
   step?: string;
-  /** Le champ en cause (clé du contrat, ou `inputs.<i>.<champ>`). */
+  /** The field at fault (contract key, or `inputs.<i>.<field>`). */
   field?: string;
   params?: Record<string, string | number>;
 };
@@ -452,9 +452,9 @@ const commonBounds = (type: string | undefined): Bounds[] => [
 ];
 
 /**
- * Validation locale, avant toute requête : ce que le serveur refuserait sans conteste (graphe, champs
- * obligatoires, bornes, gabarits qui citent une étape qui n'est pas en amont). Le serveur reste le juge
- * (`validateWorkflow`) : grammaire des expressions, existence des jobs, des connexions, droits.
+ * Local validation, before any request: what the server would refuse without question (graph, required
+ * fields, bounds, templates citing a step that is not upstream). The server remains the judge
+ * (`validateWorkflow`): expression grammar, existence of jobs, connections, permissions.
  */
 export function validateDefinition(workflow: ContractWorkflow): Problem[] {
   const problems: Problem[] = [];
@@ -599,7 +599,7 @@ function validateStep(
       at({ code: 'invalidStatus', field: 'expected_status' });
   }
 
-  // Gabarits et expressions : une étape citée doit être en amont ; `item` n'existe que sous `for_each`.
+  // Templates and expressions: a cited step must be upstream; `item` exists only under `for_each`.
   const upstream = ancestorsOf(tasks, task.name ?? '');
   const checkReferences = (key: string, cited: string[]) => {
     for (const reference of new Set(cited))
@@ -627,12 +627,12 @@ function validateStep(
   }
 }
 
-/** Un an (366 jours) : le plafond de `sla.max_age_seconds` côté serveur (`SlaValidation`). */
+/** One year (366 days): the cap of `sla.max_age_seconds` on the server side (`SlaValidation`). */
 export const SLA_MAX_AGE_LIMIT = 366 * 24 * 3600;
 
 /**
- * Une planification cron : expression valide, et une infrastructure — sans elle, chaque échéance finit en
- * 400 (même règle que le résumé du workflow, `cronNeedsInfrastructure`).
+ * A cron schedule: valid expression, and an infrastructure — without it, every due time ends in
+ * 400 (same rule as the workflow summary, `cronNeedsInfrastructure`).
  */
 function validateSchedule(schedule: ContractWorkflow['schedule']): Problem[] {
   const cron = cronOf(schedule);
@@ -649,7 +649,7 @@ function validateSchedule(schedule: ContractWorkflow['schedule']): Problem[] {
   return problems;
 }
 
-/** Les bornes de l'engagement de service (lot L5), celles du serveur. */
+/** The bounds of the service level agreement (lot L5), those of the server. */
 function validateSla(sla: unknown): Problem[] {
   if (!isRecord(sla)) return [];
   const problems: Problem[] = [];
@@ -670,7 +670,7 @@ function validateSla(sla: unknown): Problem[] {
 const INPUT_TYPES = ['string', 'number', 'boolean', 'json', 'date'];
 const DATE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/u;
 
-/** Une valeur est-elle de ce type d'input ? (même règle au lancement : `workflow-inputs.ts`). */
+/** Is a value of this input type? (same rule at launch: `workflow-inputs.ts`). */
 export function matchesInputType(type: string | undefined, value: string): boolean {
   switch (type) {
     case 'number':

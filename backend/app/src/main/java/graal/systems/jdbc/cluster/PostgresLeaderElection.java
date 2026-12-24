@@ -18,22 +18,22 @@ import java.sql.SQLException;
 import java.time.Duration;
 
 /**
- * Élection de leader par verrou consultatif de SESSION PostgreSQL (audit R3.6).
+ * Leader election by PostgreSQL SESSION advisory lock (audit R3.6).
  *
- * <h2>Le mécanisme</h2>
- * <p>Chaque réplique tient une connexion JDBC dédiée ({@link JdbcConnections}) et tente, tous les
- * {@code interval}, {@code pg_try_advisory_lock(clé)} : une seule session de la base l'obtient. Le
- * verrou vit autant que la session ; il tombe quand la connexion se ferme — arrêt propre
- * ({@link #close()}), mort du pod, coupure réseau détectée par le serveur. Le leader éprouve sa
- * connexion à chaque tour ({@code isValid}) : s'il l'a perdue, il se démet AVANT qu'un autre puisse
- * l'emporter, à un tour près.</p>
+ * <h2>The mechanism</h2>
+ * <p>Each replica holds a dedicated JDBC connection ({@link JdbcConnections}) and attempts, every
+ * {@code interval}, {@code pg_try_advisory_lock(key)}: only one session of the database obtains it. The
+ * lock lives as long as the session; it drops when the connection closes — clean shutdown
+ * ({@link #close()}), pod death, network cut detected by the server. The leader tests its
+ * connection on each round ({@code isValid}): if it has lost it, it steps down BEFORE another can
+ * win it, give or take one round.</p>
  *
- * <h2>La fenêtre qui reste</h2>
- * <p>Entre la coupure réseau d'un leader et le tour où il la constate, le serveur peut avoir libéré
- * le verrou et un autre l'avoir pris : deux leaders, pendant au plus {@code interval}. Ce que fait le
- * leader doit donc rester idempotent — c'est le cas du suivi des runs, dont chaque événement est
- * écrit par {@code insert … on conflict do nothing} (contrainte {@code event_3_constraint_1}) et
- * n'a d'effet (statut, usage) que s'il a été inséré.</p>
+ * <h2>The remaining window</h2>
+ * <p>Between a leader's network cut and the round where it notices it, the server may have released
+ * the lock and another taken it: two leaders, for at most {@code interval}. What the
+ * leader does must therefore remain idempotent — this is the case of run monitoring, each event of which is
+ * written by {@code insert … on conflict do nothing} (constraint {@code event_3_constraint_1}) and
+ * only has an effect (status, usage) if it was inserted.</p>
  */
 @Slf4j
 public class PostgresLeaderElection implements LeaderElection, AutoCloseable {
@@ -87,7 +87,7 @@ public class PostgresLeaderElection implements LeaderElection, AutoCloseable {
         }
     }
 
-    /** Un tour : prendre le verrou si on ne l'a pas, éprouver la connexion si on l'a. Visible pour les tests. */
+    /** A round: take the lock if we do not have it, test the connection if we do. Visible for tests. */
     synchronized void tick() {
         if (!this.running) {
             return;
@@ -106,10 +106,10 @@ public class PostgresLeaderElection implements LeaderElection, AutoCloseable {
                     }
                 }
             } else if (!this.connection.isValid(Math.max(1, (int) this.interval.toSeconds()))) {
-                throw new SQLException("connexion du verrou perdue");
+                throw new SQLException("lock connection lost");
             }
         } catch (SQLException | RuntimeException e) {
-            log.warn("Élection {} : {} — démission, nouvel essai dans {} s", this.name, e.getMessage(), this.interval.toSeconds());
+            log.warn("Election {}: {} — stepping down, retrying in {} s", this.name, e.getMessage(), this.interval.toSeconds());
             closeConnection();
             become(false);
         }
@@ -118,7 +118,7 @@ public class PostgresLeaderElection implements LeaderElection, AutoCloseable {
     private void become(boolean value) {
         if (this.leader != value) {
             this.leader = value;
-            log.info("Élection {} : cette réplique {} leader", this.name, value ? "DEVIENT" : "N'EST PLUS");
+            log.info("Election {}: this replica {} leader", this.name, value ? "BECOMES" : "IS NO LONGER");
             this.changes.tryEmitNext(value);
         }
     }
@@ -128,13 +128,13 @@ public class PostgresLeaderElection implements LeaderElection, AutoCloseable {
             try {
                 this.connection.close();
             } catch (SQLException ignored) {
-                // déjà morte : rien à rendre
+                // already dead: nothing to give back
             }
             this.connection = null;
         }
     }
 
-    /** Démission : la connexion fermée, le verrou tombe et une autre réplique le prend au tour suivant. */
+    /** Stepping down: the connection closed, the lock drops and another replica takes it on the next round. */
     @Override
     public void close() {
         Thread current;

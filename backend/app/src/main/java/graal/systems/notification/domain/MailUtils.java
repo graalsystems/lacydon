@@ -55,7 +55,7 @@ public class MailUtils {
         this.multiNameserversResolver = new ExtendedResolver();
         this.multiNameserversResolver.setTimeout(Duration.ofSeconds(5L));
         this.multiNameserversResolver.setRetries(1);
-        // Aucun serveur configuré : les résolveurs du système (ceux d'un ExtendedResolver vide), pas une NPE.
+        // No server configured: the system resolvers (those of an empty ExtendedResolver), not an NPE.
         for (String nameserver : this.nameservers == null ? new String[0] : this.nameservers) {
             if (nameserver == null || nameserver.isBlank()) {
                 continue;
@@ -120,14 +120,14 @@ public class MailUtils {
     }
 
     /**
-     * Le domaine reçoit-il du courrier ? Au moins un enregistrement MX, et rien de plus.
+     * Does the domain receive mail? At least one MX record, and nothing more.
      *
-     * <p>Jusqu'au 2026-10-02, on ouvrait une session SMTP chez le MX du destinataire, avec un
-     * {@code MAIL FROM} USURPÉ ({@code sender123@<domaine visé>}), puis {@code RCPT TO}, {@code DATA}
-     * et une ligne de texte : de l'usurpation d'expéditeur, et un risque d'abus (IP de sortie mise en
-     * liste noire, plainte). Supprimé par décision de l'orchestrateur : aucune connexion SMTP sortante
-     * pour valider une adresse. Restent la syntaxe stricte ({@code EmailValidator}), la liste noire de
-     * domaines jetables et la résolution MX.</p>
+     * <p>Until 2026-10-02, an SMTP session was opened with the recipient's MX, with a
+     * SPOOFED {@code MAIL FROM} ({@code sender123@<target domain>}), then {@code RCPT TO}, {@code DATA}
+     * and a line of text: sender spoofing, and a risk of abuse (egress IP put on a
+     * blacklist, complaint). Removed by decision of the orchestrator: no outgoing SMTP connection
+     * to validate an address. What remains is the strict syntax ({@code EmailValidator}), the blacklist of
+     * disposable domains and the MX resolution.</p>
      */
     private Mono<Boolean> checkRecords(String emailAddress, String domain, List<MXRecord> records) {
         if (records.isEmpty()) {

@@ -21,17 +21,17 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * L'appartenance à un groupe (dette 18, 2026-10-03), dans le vrai contexte et le vrai RBAC.
+ * Group membership (debt 18, 2026-10-03), in the real context and the real RBAC.
  *
- * <p>Être membre, c'est recevoir les affectations du groupe : écrire l'appartenance est donc un
- * octroi de droits. Le scénario est celui d'une escalade : carole (aucune affectation) ne lit pas
- * le projet, ne peut ni créer un groupe, ni s'ajouter à celui qui le lit ; alice (Tenant
- * Administrator) l'y ajoute, carole lit le projet ; retirée, elle ne le lit plus.</p>
+ * <p>Being a member means receiving the group's assignments: writing membership is therefore
+ * granting permissions. The scenario is that of an escalation: carole (no assignment) does not read
+ * the project, can neither create a group nor add herself to the one that reads it; alice (Tenant
+ * Administrator) adds her to it, carole reads the project; removed, she no longer reads it.</p>
  */
 class GroupMembershipContextTest extends FullContextTest {
 
     static final String TENANT_A = FullContext.TENANT_A;
-    static final String PROJECT_A = "c7-projet-a";
+    static final String PROJECT_A = "c7-project-a";
     static final MediaType GROUP = MediaType.parseMediaType("application/vnd.graal.systems.v1.group+json");
     static final MediaType USER = MediaType.parseMediaType("application/vnd.graal.systems.v1.user+json");
     static final MediaType ROLES = MediaType.parseMediaType("application/vnd.graal.systems.v1.roleassignment+json");
@@ -62,7 +62,7 @@ class GroupMembershipContextTest extends FullContextTest {
         EntityExchangeResult<String> created = as(token, this.client.post().uri("/api/v1/groups")
                 .accept(GROUP).contentType(MediaType.APPLICATION_JSON).bodyValue("{\"name\":\"" + name + "\"}"))
                 .exchange().expectBody(String.class).returnResult();
-        assertThat(created.getStatus().value()).as("création : %s", created.getResponseBody()).isEqualTo(201);
+        assertThat(created.getStatus().value()).as("creation: %s", created.getResponseBody()).isEqualTo(201);
         String body = created.getResponseBody();
         int at = body.indexOf("\"id\":\"") + 6;
         return body.substring(at, body.indexOf('"', at));
@@ -73,64 +73,64 @@ class GroupMembershipContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("créer et supprimer un groupe exige /group/create et /group/delete : 403 pour un utilisateur sans droit")
+    @DisplayName("creating and deleting a group requires /group/create and /group/delete: 403 for a user without the permission")
     void groupWritesAreGated() {
         assertThat(status(carole(), this.client.post().uri("/api/v1/groups").accept(GROUP)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"name\":\"carole-" + UUID.randomUUID() + "\"}")))
-                .as("création par carole").isEqualTo(403);
+                .as("creation by carole").isEqualTo(403);
         String group = createGroup(alice(), "alice-" + UUID.randomUUID());
         assertThat(status(carole(), this.client.delete().uri("/api/v1/groups/" + group))).as("suppression par carole").isEqualTo(403);
         assertThat(status(alice(), this.client.delete().uri("/api/v1/groups/" + group))).as("suppression par alice").isEqualTo(202);
     }
 
     @Test
-    @DisplayName("un membre reçoit les affectations du groupe ; seul /group/grant écrit l'appartenance ; retiré, il les perd")
+    @DisplayName("a member receives the group's assignments; only /group/grant writes membership; once removed, they lose them")
     void membershipGrantsTheGroupRoles() {
         String group = createGroup(alice(), "lecteurs-" + UUID.randomUUID());
-        // Project Reader sur le projet A, affecté au GROUPE.
+        // Project Reader on project A, assigned to the GROUP.
         FullContext.sql("insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
                 + "('" + UUID.randomUUID() + "', '" + TENANT_A + "', '0000-0000-0000-0007', '" + group + "', 'group', '" + PROJECT_A + "', 'project', now(), now())");
         String member = "/api/v1/groups/" + group + "/users/c7-user-c";
 
-        assertThat(readProject(carole())).as("carole, avant").isEqualTo(403);
-        assertThat(status(carole(), this.client.put().uri(member))).as("carole s'ajoute elle-même").isEqualTo(403);
+        assertThat(readProject(carole())).as("carole, before").isEqualTo(403);
+        assertThat(status(carole(), this.client.put().uri(member))).as("carole adds herself").isEqualTo(403);
         assertThat(status(carole(), this.client.get().uri("/api/v1/groups/" + group + "/users").accept(USER)))
-                .as("carole liste les membres").isEqualTo(403);
+                .as("carole lists the members").isEqualTo(403);
 
-        assertThat(status(alice(), this.client.put().uri(member))).as("alice ajoute carole").isEqualTo(204);
+        assertThat(status(alice(), this.client.put().uri(member))).as("alice added carole").isEqualTo(204);
         assertThat(status(alice(), this.client.put().uri(member))).as("idempotent").isEqualTo(204);
-        assertThat(readProject(carole())).as("carole, membre").isEqualTo(200);
+        assertThat(readProject(carole())).as("carole, member").isEqualTo(200);
 
         String members = as(alice(), this.client.get().uri("/api/v1/groups/" + group + "/users").accept(USER))
                 .exchange().expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
         assertThat(members).contains("c7-user-c").doesNotContain("c7-user-a");
         assertThat(as(alice(), this.client.get().uri("/api/v1/groups/" + group + "/roles").accept(ROLES))
                 .exchange().expectBody(String.class).returnResult().getStatus().value())
-                .as("rôles du groupe, au type du contrat").isEqualTo(200);
+                .as("roles of the group, in the contract's type").isEqualTo(200);
 
-        assertThat(status(alice(), this.client.delete().uri(member))).as("retrait").isEqualTo(204);
-        assertThat(status(alice(), this.client.delete().uri(member))).as("plus membre").isEqualTo(404);
-        assertThat(readProject(carole())).as("carole, retirée").isEqualTo(403);
+        assertThat(status(alice(), this.client.delete().uri(member))).as("removal").isEqualTo(204);
+        assertThat(status(alice(), this.client.delete().uri(member))).as("no longer a member").isEqualTo(404);
+        assertThat(readProject(carole())).as("carole, removed").isEqualTo(403);
     }
 
     @Test
-    @DisplayName("un utilisateur d'un AUTRE locataire, un groupe inconnu : 404 ; supprimer le groupe retire ses appartenances")
+    @DisplayName("a user of ANOTHER tenant, an unknown group: 404; deleting the group removes its memberships")
     void boundaries() {
         String group = createGroup(alice(), "frontieres-" + UUID.randomUUID());
         assertThat(status(alice(), this.client.put().uri("/api/v1/groups/" + group + "/users/c7-user-b")))
-                .as("bob est du locataire B").isEqualTo(404);
+                .as("bob belongs to tenant B").isEqualTo(404);
         assertThat(status(alice(), this.client.put().uri("/api/v1/groups/" + UUID.randomUUID() + "/users/c7-user-c")))
-                .as("groupe inconnu").isEqualTo(404);
+                .as("unknown group").isEqualTo(404);
         assertThat(status(alice(), this.client.get().uri("/api/v1/groups/" + UUID.randomUUID() + "/roles").accept(ROLES)))
-                .as("rôles d'un groupe inconnu").isEqualTo(404);
+                .as("roles of an unknown group").isEqualTo(404);
 
         assertThat(status(alice(), this.client.put().uri("/api/v1/groups/" + group + "/users/c7-user-c"))).isEqualTo(204);
         FullContext.sql("insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
                 + "('" + UUID.randomUUID() + "', '" + TENANT_A + "', '0000-0000-0000-0007', '" + group + "', 'group', '" + PROJECT_A + "', 'project', now(), now())");
         assertThat(status(alice(), this.client.delete().uri("/api/v1/groups/" + group))).isEqualTo(202);
         assertThat(FullContext.queryString("select count(*)::text from s_iam.role_assignment where principal_type = 'group' and principal_id = '" + group + "'"))
-                .as("affectations du groupe supprimé").isEqualTo("0");
+                .as("assignments of the deleted group").isEqualTo("0");
         assertThat(FullContext.queryString("select count(*)::text from s_iam.group_member where group_id = '" + group + "'"))
-                .as("appartenances du groupe supprimé").isEqualTo("0");
+                .as("memberships of the deleted group").isEqualTo("0");
     }
 }

@@ -12,14 +12,14 @@ package graal.systems.system.json;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/** {@code ssl_mode} (lot L07, 2026-10-10) : ajout NON_EMPTY, l'entrepôt qui ne le pose pas s'écrit comme avant. */
+/** {@code ssl_mode} (lot L07, 2026-10-10): NON_EMPTY addition, a warehouse that does not set it is written as before. */
 public abstract class ExternalDataWarehouseOptionsMixin {
 
     @JsonProperty("ssl_mode")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String sslMode;
 
-    /** ADR 0100 : moteurs gérés, ajouts NON_EMPTY. */
+    /** ADR 0100: managed engines, NON_EMPTY additions. */
     @JsonProperty("instance_type")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String instanceType;
@@ -32,7 +32,7 @@ public abstract class ExternalDataWarehouseOptionsMixin {
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String storageClass;
 
-    /** ADR 0100, suite du lot 1 : certificat d'une base gérée, posé par le serveur, ajout NON_EMPTY. */
+    /** ADR 0100, follow-up to lot 1: certificate of a managed database, set by the server, NON_EMPTY addition. */
     @JsonProperty("tls_certificate")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String tlsCertificate;

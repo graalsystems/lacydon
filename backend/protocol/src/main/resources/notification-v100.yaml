@@ -317,10 +317,10 @@ components:
           type: string
         body:
           type: string
-        # S3 — arbitrage 4. Etait declare `type: string` TOUT EN portant `additionalProperties` :
-        # incoherent, et c'est le `type` que les generateurs suivent. Le handler lie pourtant ce
-        # champ a un `Map<String, Object>` (graal.systems.notification.Notification#vars), comme
-        # `Message.vars` juste au-dessus. C'est le contrat qui etait faux.
+        # S3 — decision 4. It was declared `type: string` WHILE carrying `additionalProperties`:
+        # inconsistent, and it is the `type` that generators follow. Yet the handler binds this
+        # field to a `Map<String, Object>` (graal.systems.notification.Notification#vars), like
+        # `Message.vars` just above. It was the contract that was wrong.
         vars:
           type: object
           additionalProperties:

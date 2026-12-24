@@ -32,8 +32,8 @@ public interface StreamManagerInputPort {
     Mono<Stream> updateStream(Tenant tenant, Stream oldStream, Stream newStream);
 
     /**
-     * Sans sujet : la liste des sujets du flux. Avec : ses partitions et ses derniers messages. Lecture seule, sous
-     * {@code /stream/read}, corps lu apres le droit ; vide si le flux n'existe pas.
+     * Without a topic: the list of the stream's topics. With one: its partitions and latest messages. Read-only,
+     * under {@code /stream/read}, body read after the permission; empty if the stream does not exist.
      */
     Mono<StreamInspection> inspectStream(Tenant tenant, String id, Mono<StreamInspectRequest> body);
 

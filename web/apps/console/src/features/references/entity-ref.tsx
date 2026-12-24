@@ -12,28 +12,28 @@ type EntityRefProps = ReferenceOptions & {
   tenantId: string;
   kind: ReferenceKind;
   id: string | null | undefined;
-  /** Rendu d'une référence absente (`id` vide). Défaut : « — ». */
+  /** Rendering of an absent reference (empty `id`). Default: "—". */
   empty?: ReactNode;
   className?: string;
 };
 
-// Une cellule de tableau peut être cliquable elle-même : le lien ne déclenche pas la ligne.
+// A table cell can be clickable itself: the link does not trigger the row.
 const stop = (event: MouseEvent) => event.stopPropagation();
 
 const hasSpace = (value: string) => /\s/u.test(value);
 
 /**
- * Une référence vers un autre objet de la console : son NOM, et un lien vers sa page. Résolue par
- * les requêtes de la ressource (`use-reference.ts`, une seule requête par liste quel que soit le
- * nombre de lignes). Non résolue (chargement, droit de lecture absent, objet supprimé) : l'identifiant
- * court en chasse fixe, l'identifiant entier en infobulle et à copier — jamais une erreur.
+ * A reference to another console object: its NAME, and a link to its page. Resolved by
+ * the requests of the resource (`use-reference.ts`, a single request per list whatever the
+ * number of rows). Unresolved (loading, no read permission, deleted object): the short id
+ * in monospace, the full id as tooltip and to copy — never an error.
  */
 export function EntityRef({ tenantId, kind, id, empty, className, ...options }: EntityRefProps) {
   const reference = useReference(tenantId, kind, id, options);
   return <EntityRefView reference={reference} kind={kind} empty={empty} className={className} />;
 }
 
-/** Le rendu seul, pour un écran qui a déjà résolu la référence (et pour les tests). */
+/** The rendering alone, for a screen that has already resolved the reference (and for tests). */
 export function EntityRefView({
   reference,
   kind,
@@ -77,9 +77,9 @@ export function EntityRefView({
 }
 
 /**
- * Repli : un identifiant lisible (`idn_agent_mcp`, un nom hérité du legacy) s'affiche tel quel ; un
- * identifiant opaque (UUID…) en 8 caractères, avec l'identifiant entier en infobulle et un clic qui
- * le copie. Un objet trouvé mais sans nom garde son lien.
+ * Fallback: a readable id (`idn_agent_mcp`, a name inherited from the legacy) is shown as is; an
+ * opaque id (UUID…) as 8 characters, with the full id as tooltip and a click that
+ * copies it. An object found but without a name keeps its link.
  */
 function ReferenceFallback({
   id,
@@ -116,7 +116,7 @@ function ReferenceFallback({
       </Link>
     );
 
-  // Un identifiant lisible n'a rien à cacher : ni infobulle, ni bouton.
+  // A readable id has nothing to hide: no tooltip, no button.
   if (!isOpaqueId(id))
     return (
       <span className={tone} aria-busy={pending || undefined} data-reference={kind} data-reference-id={id}>
@@ -159,8 +159,8 @@ function ReferenceFallback({
 }
 
 /**
- * Le nom d'une référence, en texte seul (fil d'Ariane, titre) : pas de lien, pas de bouton. Repli :
- * l'identifiant court en chasse fixe, l'identifiant entier en `title`.
+ * The name of a reference, as text only (breadcrumb, title): no link, no button. Fallback:
+ * the short id in monospace, the full id in `title`.
  */
 export function EntityName({
   tenantId,

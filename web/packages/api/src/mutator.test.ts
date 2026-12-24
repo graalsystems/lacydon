@@ -29,17 +29,17 @@ afterEach(() => {
 });
 
 describe('apiFetch', () => {
-  it('injecte X-Tenant et Authorization sans que l’appelant les passe', async () => {
+  it('injects X-Tenant and Authorization without the caller passing them', async () => {
     const calls = stubFetch(json({ id: 'job_1' }));
     setCurrentTenant('energie-demo');
-    setAccessToken('jeton-de-test');
+    setAccessToken('test-token');
     await apiFetch({ url: '/jobs', method: 'get' });
     const headers = new Headers(calls[0]?.init.headers);
     expect(headers.get('X-Tenant')).toBe('energie-demo');
-    expect(headers.get('Authorization')).toBe('Bearer jeton-de-test');
+    expect(headers.get('Authorization')).toBe('Bearer test-token');
   });
 
-  it('un 503 DATABASE_BUSY porte son Retry-After dans l’ApiError', async () => {
+  it('a 503 DATABASE_BUSY carries its Retry-After in the ApiError', async () => {
     stubFetch(
       new Response(JSON.stringify({ code: 'DATABASE_BUSY', message: 'database busy' }), {
         status: 503,
@@ -53,7 +53,7 @@ describe('apiFetch', () => {
     expect((error as ApiError).code).toBe('DATABASE_BUSY');
   });
 
-  it('un 500 porte la référence de corrélation : traceId du corps, sinon X-Request-Id', async () => {
+  it('a 500 carries the correlation reference: traceId from the body, otherwise X-Request-Id', async () => {
     stubFetch(
       new Response(JSON.stringify({ code: 'INTERNAL_ERROR', message: 'boom' }), {
         status: 500,
@@ -66,7 +66,7 @@ describe('apiFetch', () => {
     stubFetch(
       new Response(JSON.stringify({ code: 'INTERNAL_ERROR', traceId: 'abcdef0123456789' }), {
         status: 500,
-        headers: { 'Content-Type': 'application/json', 'X-Request-Id': 'autre' },
+        headers: { 'Content-Type': 'application/json', 'X-Request-Id': 'other' },
       }),
     );
     const fromBody = await apiFetch({ url: '/jobs', method: 'get' }).catch((e: unknown) => e);
@@ -77,19 +77,19 @@ describe('apiFetch', () => {
     expect((without as ApiError).traceId).toBeUndefined();
   });
 
-  it('préserve la query string embarquée dans le chemin (/code?download)', async () => {
+  it('preserves the query string embedded in the path (/code?download)', async () => {
     const calls = stubFetch(json({}));
     await apiFetch({ url: '/code?download', method: 'get', params: { id: 'c1' } });
     expect(calls[0]?.url).toBe('/api/v1/code?download=&id=c1');
   });
 
-  it('demande `application/*+json` par défaut : `application/json` rend 404 sur graal-api', async () => {
+  it('asks for `application/*+json` by default: `application/json` returns 404 on graal-api', async () => {
     const calls = stubFetch(json([]));
     await apiFetch({ url: '/projects', method: 'get' });
     expect(new Headers(calls[0]?.init.headers).get('Accept')).toBe('application/*+json');
   });
 
-  it('pose le media type vnd de la ressource en Content-Type ET Accept sur une écriture', async () => {
+  it('sets the vnd media type of the resource as Content-Type AND Accept on a write', async () => {
     const calls = stubFetch(json({ id: 'p1' }));
     await apiFetch({ url: '/projects', method: 'post', data: { name: 'x' }, resource: 'project' });
     const headers = new Headers(calls[0]?.init.headers);
@@ -97,7 +97,7 @@ describe('apiFetch', () => {
     expect(headers.get('Accept')).toBe('application/vnd.graal.systems.v1.project+json');
   });
 
-  it('envoie un FormData tel quel, sans Content-Type JSON', async () => {
+  it('sends a FormData as is, without a JSON Content-Type', async () => {
     const calls = stubFetch(
       new Response('zip', { status: 200, headers: { 'Content-Type': 'application/zip' } }),
     );
@@ -116,7 +116,7 @@ describe('apiFetch', () => {
     expect(calls[0]?.init.body).toBe(form);
   });
 
-  it('utilise le media type JSON Patch pour un PATCH', async () => {
+  it('uses the JSON Patch media type for a PATCH', async () => {
     const calls = stubFetch(json({}));
     await apiFetch({
       url: '/jobs/job_1',
@@ -126,7 +126,7 @@ describe('apiFetch', () => {
     expect(new Headers(calls[0]?.init.headers).get('Content-Type')).toBe('application/json-patch+json');
   });
 
-  it('lève une ApiError et reconnaît 501 feature_disabled', async () => {
+  it('raises an ApiError and recognizes 501 feature_disabled', async () => {
     stubFetch(json({ code: 'feature_disabled' }, 501));
     const error = await apiFetch({ url: '/ml/models', method: 'get' }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);

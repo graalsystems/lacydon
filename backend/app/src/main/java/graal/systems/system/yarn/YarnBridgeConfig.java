@@ -33,11 +33,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
- * Les routes du pont YARN (ADR 0054) : {@code /yarn/v1/**}, hors du contrat {@code /api/v1} (comme
- * {@code /iceberg/**}), appelées par le seul composant {@code yarn-bridge} au nom du client Hadoop. La chaîne
- * de sécurité les laisse passer ({@code GraalSecurityConfig.PUBLIC_MATCHER}) : c'est {@link YarnApplications}
- * qui vérifie le jeton de pont ({@code Authorization: GraalYarn <jeton>}) et agit sous l'identité qu'il nomme.
- * Sans clé ({@code graal.yarn.token-key}), toutes répondent 501 {@code feature_disabled}.
+ * The routes of the YARN bridge (ADR 0054): {@code /yarn/v1/**}, outside the {@code /api/v1} contract (like
+ * {@code /iceberg/**}), called only by the {@code yarn-bridge} component on behalf of the Hadoop client. The
+ * security chain lets them through ({@code GraalSecurityConfig.PUBLIC_MATCHER}): it is {@link YarnApplications}
+ * that checks the bridge token ({@code Authorization: GraalYarn <token>}) and acts under the identity it names.
+ * Without a key ({@code graal.yarn.token-key}), they all answer 501 {@code feature_disabled}.
  */
 @Slf4j
 @Configuration(proxyBeanMethods = false)
@@ -85,11 +85,11 @@ public class YarnBridgeConfig {
         if (StringUtils.isNotBlank(key)) {
             byte[] raw = key.getBytes(StandardCharsets.UTF_8);
             if (raw.length < 32) {
-                throw new IllegalStateException("graal.yarn.token-key (GRAAL_YARN_TOKEN_KEY) doit faire au moins 32 octets");
+                throw new IllegalStateException("graal.yarn.token-key (GRAAL_YARN_TOKEN_KEY) must be at least 32 bytes long");
             }
             tokens = new YarnBridgeTokens(raw);
         } else {
-            log.warn("Pont YARN : aucune clé (GRAAL_YARN_TOKEN_KEY) — aucun jeton n'est émis, /yarn/v1 répond 501");
+            log.warn("YARN bridge: no key (GRAAL_YARN_TOKEN_KEY) — no token is issued, /yarn/v1 answers 501");
         }
         YarnApplications apps = new YarnApplications(tokens, settings, tenants, bridges, projects, jobs, instanceTypes,
                 containers::getIfAvailable).withBucketKeys(bucketKeys.getIfAvailable())
@@ -111,7 +111,7 @@ public class YarnBridgeConfig {
                             try {
                                 body = JSON.readTree(b.length == 0 ? "{}".getBytes(StandardCharsets.UTF_8) : b);
                             } catch (RuntimeException e) {
-                                return reply(Mono.error(new YarnApplications.YarnError(400, "corps JSON invalide")), 201);
+                                return reply(Mono.error(new YarnApplications.YarnError(400, "invalid JSON body")), 201);
                             }
                             return reply(apps.submit(auth(r), body), 201);
                         }))
@@ -119,23 +119,23 @@ public class YarnBridgeConfig {
                 .GET(PREFIX + "/applications/{id}", r -> reply(apps.report(auth(r), r.pathVariable("id")), 200))
                 .POST(PREFIX + "/applications/{id}/kill", r -> reply(apps.kill(auth(r), r.pathVariable("id")), 202))
                 .POST(PREFIX + "/applications/{id}/containers", r -> body(r).flatMap(body -> body.isNull()
-                        ? reply(Mono.error(new YarnApplications.YarnError(400, "corps JSON invalide")), 201)
+                        ? reply(Mono.error(new YarnApplications.YarnError(400, "invalid JSON body")), 201)
                         : reply(r.headers().firstHeader(NM_TOKEN) != null
                         ? apps.containersForApplication(r.headers().firstHeader(NM_TOKEN), r.pathVariable("id"), body)
                         : apps.containers(auth(r), r.pathVariable("id"), body), 201)))
-                // L'état d'une application répartie (ADR 0054, phase 2), lu et écrit par le pont avec le jeton de
-                // l'application : un redémarrage du pont reprend les applications en cours.
+                // The state of a distributed application (ADR 0054, phase 2), read and written by the bridge with the
+                // application's token: a bridge restart picks up the applications in progress.
                 .GET(PREFIX + "/applications/{id}/state", r -> reply(apps.loadState(r.headers().firstHeader(NM_TOKEN),
                         r.pathVariable("id")), 200))
                 .PUT(PREFIX + "/applications/{id}/state", r -> body(r).flatMap(body -> body.isNull()
-                        ? reply(Mono.error(new YarnApplications.YarnError(400, "corps JSON invalide")), 200)
+                        ? reply(Mono.error(new YarnApplications.YarnError(400, "invalid JSON body")), 200)
                         : reply(apps.saveState(r.headers().firstHeader(NM_TOKEN), r.pathVariable("id"), body), 200)))
                 .build();
     }
 
     static final String NM_TOKEN = "X-Graal-NM-Token";
 
-    /** Le corps JSON (objet vide si absent) ; un nœud {@code null} s'il est illisible. */
+    /** The JSON body (empty object if absent); a {@code null} node if it is unreadable. */
     private static Mono<JsonNode> body(ServerRequest r) {
         return r.bodyToMono(byte[].class).defaultIfEmpty(new byte[0]).map(b -> {
             try {

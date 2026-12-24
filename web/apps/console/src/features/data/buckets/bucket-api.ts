@@ -4,24 +4,24 @@ import { queryOptions } from '@tanstack/react-query';
 import type { DownloadSource } from '../file-preview/capped-read';
 
 /**
- * Buckets et explorateur de fichiers — opérations du tag `bucket` de `merged.yaml` :
- * `findBuckets`, `findBucketById`, `getDataFiles`, `downloadFile`, `uploadFile`, `deleteFiles`, et
- * depuis le 2026-10-23 `createBucket`, `updateBucket`, `deleteBucketById`.
+ * Buckets and file explorer — operations of the `bucket` tag of `merged.yaml`:
+ * `findBuckets`, `findBucketById`, `getDataFiles`, `downloadFile`, `uploadFile`, `deleteFiles`, and
+ * since 2026-10-23 `createBucket`, `updateBucket`, `deleteBucketById`.
  *
- * TODO client généré : aucune de ces opérations n'est dans le client de la console
- * (`src/api/contract.ts`), et `web/packages/api` est régénéré depuis `backend/protocol` par C7.
- * Ces appels typés locaux disparaissent au profit du client orval quand il sera là.
+ * TODO generated client: none of these operations is in the console client
+ * (`src/api/contract.ts`), and `web/packages/api` is regenerated from `backend/protocol` by C7.
+ * These local typed calls disappear in favor of the orval client once it is there.
  */
 
-/** `Uri` du contrat, discriminée par `type` (`s3`, `managed`, `azure`, `gcp`, `generic`). */
+/** The contract's `Uri`, discriminated by `type` (`s3`, `managed`, `azure`, `gcp`, `generic`). */
 export type ContractBucketUri = {
   type?: string;
   path?: string;
   endpoint?: string;
   region?: string;
   infrastructure_id?: string;
-  // `access_key`, `secret_key`, `client_secret`… : côté backend ce sont des RÉFÉRENCES au magasin
-  // de secrets (`BucketManager#createBucket`). La console ne les lit pas et ne les affiche jamais.
+  // `access_key`, `secret_key`, `client_secret`…: on the backend side these are REFERENCES to the secret
+  // store (`BucketManager#createBucket`). The console does not read them and never displays them.
 };
 
 export type ContractBucket = {
@@ -34,11 +34,11 @@ export type ContractBucket = {
   created?: string;
   updated?: string;
   labels?: Record<string, string>;
-  /** ADR 0108 : la connexion que graal a créée pour ce bucket GÉRÉ dans son projet (lecture seule). */
+  /** ADR 0108: the connection graal created for this MANAGED bucket in its project (read-only). */
   connection_id?: string;
 };
 
-/** `BlobMetadata` : `size` est une chaîne au contrat, un nombre dans ce qu'émet le backend. */
+/** `BlobMetadata`: `size` is a string in the contract, a number in what the backend emits. */
 export type ContractBlobMetadata = {
   key?: string;
   size?: number | string;
@@ -47,7 +47,7 @@ export type ContractBlobMetadata = {
   content_type?: string;
 };
 
-/** `FileOrDirectory`. Un répertoire a pour `name` son dernier segment AVEC la barre finale. */
+/** `FileOrDirectory`. A directory has as `name` its last segment WITH the trailing slash. */
 export type ContractFileOrDirectory = {
   directory?: boolean;
   path?: string;
@@ -57,7 +57,7 @@ export type ContractFileOrDirectory = {
 
 const bucketUrl = (bucketId: string) => `/buckets/${encodeURIComponent(bucketId)}`;
 
-/** `GET /buckets` — tableau nu (`findBuckets`), filtré par `BUCKET_READ` côté backend. */
+/** `GET /buckets` — bare array (`findBuckets`), filtered by `BUCKET_READ` on the backend side. */
 export const listBuckets = (signal?: AbortSignal) =>
   apiFetch<ContractBucket[]>({ url: '/buckets', method: 'GET', signal });
 
@@ -65,10 +65,10 @@ export const getBucket = (bucketId: string, signal?: AbortSignal) =>
   apiFetch<ContractBucket>({ url: bucketUrl(bucketId), method: 'GET', signal });
 
 /**
- * `GET /buckets/{id}/data?path=` (`getDataFiles`) — un niveau de l'arborescence. `path` est
- * **requis** au contrat ; la racine s'écrit `/`. Le contrat n'a **aucune pagination** ici : le
- * backend rend tout le niveau d'un coup (au plus 1 000 entrées, `listObjectsV2` sans jeton de
- * continuation — revue DM-06), la pagination de l'écran est donc en mémoire.
+ * `GET /buckets/{id}/data?path=` (`getDataFiles`) — one level of the tree. `path` is
+ * **required** in the contract; the root is written `/`. The contract has **no pagination** here: the
+ * backend returns the whole level at once (at most 1,000 entries, `listObjectsV2` without a continuation
+ * token — review DM-06), so the screen's pagination is in memory.
  */
 export const listBucketFiles = (bucketId: string, path: string, signal?: AbortSignal) =>
   apiFetch<ContractFileOrDirectory[]>({
@@ -79,10 +79,10 @@ export const listBucketFiles = (bucketId: string, path: string, signal?: AbortSi
   });
 
 /**
- * `GET /buckets/{id}/data?download&path=` (`downloadFile`). L'`Accept` n'est PAS un détail : le
- * routeur backend déclare la route de listing (`accept(file+json)`) avant celle-ci, et un `Accept`
- * compatible (`*∕*`, `application/*+json`) liste au lieu de télécharger (`RestApiConfig.java`,
- * chemin `/buckets/{bucket_id}/data`). `application/octet-stream` ne l'est pas.
+ * `GET /buckets/{id}/data?download&path=` (`downloadFile`). The `Accept` is NOT a detail: the
+ * backend router declares the listing route (`accept(file+json)`) before this one, and a compatible
+ * `Accept` (`*∕*`, `application/*+json`) lists instead of downloading (`RestApiConfig.java`,
+ * path `/buckets/{bucket_id}/data`). `application/octet-stream` is not compatible.
  */
 export const downloadBucketFile = (bucketId: string, path: string) =>
   apiFetch<Blob>({
@@ -94,8 +94,8 @@ export const downloadBucketFile = (bucketId: string, path: string) =>
   });
 
 /**
- * La MÊME requête que {@link downloadBucketFile}, décrite pour l'aperçu (`file-preview/capped-read.ts`),
- * qui la lit en flux et l'interrompt à son plafond. Même `Accept`, même RBAC (lecture du bucket).
+ * The SAME request as {@link downloadBucketFile}, described for the preview (`file-preview/capped-read.ts`),
+ * which reads it as a stream and interrupts it at its cap. Same `Accept`, same RBAC (bucket read).
  */
 export const bucketFileSource = (bucketId: string, path: string): DownloadSource => ({
   url: `${bucketUrl(bucketId)}/data?download`,
@@ -104,9 +104,9 @@ export const bucketFileSource = (bucketId: string, path: string): DownloadSource
 });
 
 /**
- * `POST /buckets/{id}/data?path=` (`uploadFile`), multipart : une pièce `filename` par fichier. Le
- * prédicat backend est `accept(multipart/form-data)` — sur l'**Accept** : `*∕*` le satisfait,
- * l'`application/*+json` par défaut du client non (404). Réponse : 201 sans corps.
+ * `POST /buckets/{id}/data?path=` (`uploadFile`), multipart: one `filename` part per file. The
+ * backend predicate is `accept(multipart/form-data)` — on the **Accept**: `*∕*` satisfies it,
+ * the client's default `application/*+json` does not (404). Response: 201 without a body.
  */
 export const uploadBucketFiles = (bucketId: string, path: string, files: readonly File[]) => {
   const form = new FormData();
@@ -120,16 +120,16 @@ export const uploadBucketFiles = (bucketId: string, path: string, files: readonl
   });
 };
 
-/** `DELETE /buckets/{id}/data?path=…` (`deleteFiles`) — plusieurs `path` possibles ; 202. */
+/** `DELETE /buckets/{id}/data?path=…` (`deleteFiles`): several `path` allowed; 202. */
 export const deleteBucketFiles = (bucketId: string, paths: readonly string[]) =>
   apiFetch<void>({ url: `${bucketUrl(bucketId)}/data`, method: 'DELETE', params: { path: [...paths] } });
 
 /**
- * Corps de `POST /buckets` pour un bucket S3 existant (`S3Uri`) ou un conteneur Azure Blob (`AzureUri`,
- * 2026-10-27). Les clés partent UNE fois : `BucketManager#createBucket` les range dans le coffre du
- * locataire (ADR 0015, `TenantSecretStore` — le 501 `tenant-secret-store` du legacy Vault est levé
- * depuis le 2026-09-26) et ne garde que les identifiants des secrets (`uri.access_key` /
- * `uri.secret_key` ; `uri.account_key` ou `uri.client_id` / `uri.client_secret` pour Azure).
+ * Body of `POST /buckets` for an existing S3 bucket (`S3Uri`) or an Azure Blob container (`AzureUri`,
+ * 2026-10-27). The keys are sent ONCE: `BucketManager#createBucket` puts them in the tenant's
+ * vault (ADR 0015, `TenantSecretStore` — the legacy Vault's 501 `tenant-secret-store` has been lifted
+ * since 2026-09-26) and only keeps the ids of the secrets (`uri.access_key` /
+ * `uri.secret_key`; `uri.account_key` or `uri.client_id` / `uri.client_secret` for Azure).
  */
 export type BucketS3UriInput = {
   type: 's3';
@@ -139,7 +139,7 @@ export type BucketS3UriInput = {
   access_key: string;
   secret_key: string;
 };
-/** Azure : la clé du compte, OU le principal de service (tenant, client, secret) — jamais les deux. */
+/** Azure: the account key, OR the service principal (tenant, client, secret) — never both. */
 export type BucketAzureUriInput =
   | { type: 'azure'; path: string; account_key: string }
   | { type: 'azure'; path: string; tenant_id: string; client_id: string; client_secret: string };
@@ -150,26 +150,26 @@ export type BucketInput = {
   uri: BucketS3UriInput | BucketAzureUriInput;
 };
 
-/** `resource: 'bucket'` : `Content-Type: application/vnd.graal.systems.v1.bucket+json` exigé. */
+/** `resource: 'bucket'`: `Content-Type: application/vnd.graal.systems.v1.bucket+json` required. */
 export const createBucket = (input: BucketInput) =>
   apiFetch<ContractBucket>({ url: '/buckets', method: 'POST', data: input, resource: 'bucket' });
 
 /**
- * `PATCH /buckets/{id}` — JSON Patch. Le type d'URI, `uri.path`, les clés et l'infrastructure d'un
- * bucket managé sont immuables (400 `BUCKET_IMMUTABLE`, `BucketManager#checkImmutableUri`) ; le point
- * d'accès et la région se changent.
+ * `PATCH /buckets/{id}` — JSON Patch. The URI type, `uri.path`, the keys and the infrastructure of a
+ * managed bucket are immutable (400 `BUCKET_IMMUTABLE`, `BucketManager#checkImmutableUri`); the endpoint
+ * and the region can be changed.
  */
 export const patchBucket = (bucketId: string, operations: JsonPatchOperation[]) =>
   apiFetch<ContractBucket>({ url: bucketUrl(bucketId), method: 'PATCH', data: operations });
 
-/** `DELETE /buckets/{id}` — 202 ; un bucket managé est vidé puis supprimé sur son infrastructure. */
+/** `DELETE /buckets/{id}` — 202; a managed bucket is emptied then deleted on its infrastructure. */
 export const deleteBucket = (bucketId: string) =>
   apiFetch<void>({ url: bucketUrl(bucketId), method: 'DELETE' });
 
 /**
- * Créer un dossier comme le legacy (`bucket-details.component.ts#createDirectory`) : un dossier S3
- * n'existe que par ses objets, on dépose donc un fichier VIDE nommé `keep` sous `<préfixe><nom>/`, par
- * le même `uploadFile` que le dépôt de fichiers.
+ * Create a folder like the legacy (`bucket-details.component.ts#createDirectory`): an S3 folder
+ * only exists through its objects, so we upload an EMPTY file named `keep` under `<prefix><name>/`, through
+ * the same `uploadFile` as file uploads.
  */
 export const FOLDER_PLACEHOLDER = 'keep';
 export const createBucketFolder = (bucketId: string, prefix: string, name: string) =>
@@ -177,7 +177,7 @@ export const createBucketFolder = (bucketId: string, prefix: string, name: strin
     new File([], FOLDER_PLACEHOLDER, { type: 'application/octet-stream' }),
   ]);
 
-// --- requêtes ----------------------------------------------------------------
+// --- queries -----------------------------------------------------------------
 
 export const bucketKeys = {
   all: (tenant: string) => [tenant, 'buckets'] as const,

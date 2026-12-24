@@ -168,7 +168,7 @@ public class InMemoryManagedKdcRepository implements ManagedKdcRepositoryAdapter
         ManagedKdcPrincipal p = this.principals.get(principalId);
         if (p != null && tenantId.equals(p.getTenantId()) && kdcId.equals(p.getKdcId())) {
             if (ManagedKdcPrincipal.USER.equals(p.getKind())) {
-                // Revue de DK1 : already revoked by the directory, it becomes the administrator's; `deleted` stays.
+                // Review of DK1: already revoked by the directory, it becomes the administrator's; `deleted` stays.
                 p.setRetiredReason(ManagedKdcPrincipal.REVOKED_DELETED.equals(p.getRetiredReason()) ? ManagedKdcPrincipal.REVOKED_DELETED
                         : ManagedKdcPrincipal.REVOKED_BY_ADMIN);
                 p.setRetired(true);
@@ -254,7 +254,7 @@ public class InMemoryManagedKdcRepository implements ManagedKdcRepositoryAdapter
     }
 
     /**
-     * The clock of « PostgreSQL »: ONE clock for every replica, strictly increasing ({@code clock_timestamp()}), shifted by
+     * The clock of "PostgreSQL": ONE clock for every replica, strictly increasing ({@code clock_timestamp()}), shifted by
      * {@link #databaseOffset} for the tests of the deadline.
      */
     private final java.util.concurrent.atomic.AtomicLong lastDatabaseNanos = new java.util.concurrent.atomic.AtomicLong();
@@ -386,7 +386,7 @@ public class InMemoryManagedKdcRepository implements ManagedKdcRepositoryAdapter
         return Mono.empty();
     }
 
-    /** The KDC as its row is now (the « list to push » mark of the leader). */
+    /** The KDC as its row is now (the "list to push" mark of the leader). */
     public synchronized ManagedKdc kdc(String tenantId) {
         ManagedKdc k = this.kdcs.get(tenantId);
         return k == null ? null : copy(k);

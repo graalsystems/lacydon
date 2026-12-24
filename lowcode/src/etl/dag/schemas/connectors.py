@@ -66,10 +66,10 @@ class Connector(BaseModel, IntVisited):
         visitor.visit(self)
 
     def storage_options_py(self) -> str:
-        """Le `storage_options` du connecteur, en expression Python du code généré.
+        """The `storage_options` of the connector, as a Python expression of the generated code.
 
-        Littéral pour les connecteurs sans secret (`local`) ; le connecteur S3 le
-        surcharge pour lire ses identifiants dans l'environnement.
+        Literal for connectors without a secret (`local`); the S3 connector
+        overrides it to read its credentials from the environment.
         """
         return py_literal(self.to_dict())
 
@@ -91,9 +91,9 @@ class FileConnector(Connector):
 
     """
 
-    # pydantic 2 : un attribut dont le nom commence par « _ » est privé
-    # d'office. Plus de `PrivateAttr()`, plus de
-    # `Config.underscore_attrs_are_private` (supprimé en v2).
+    # pydantic 2: an attribute whose name starts with "_" is private
+    # by default. No more `PrivateAttr()`, no more
+    # `Config.underscore_attrs_are_private` (removed in v2).
     _prefix: str = ""
 
     @property
@@ -209,33 +209,33 @@ class LocalConnector(FileConnector):
 class S3ConnectorOptions(BaseModel):
     """Options to connect to a S3 bucket.
 
-    Les identifiants ne sont PAS des clés : ce sont des références d'environnement aux
-    noms fixes (`${AWS_ACCESS_KEY_ID}`, `${AWS_SECRET_ACCESS_KEY}`, et
-    `${AWS_SESSION_TOKEN}` s'il y a un jeton). Le code généré lit ces variables par
-    `os.environ` (`System.getenv` en Java) ; c'est graal-api qui les pose dans le pod,
-    depuis le secret du bucket, par le Secret du run (ADR 0025). Une clé littérale est
-    refusée (422) : elle finirait dans le code, l'archive, le pod et la base
-    (correctif du 2026-09-29, `fix/lowcode-definition`).
+    The credentials are NOT keys: they are environment references with
+    fixed names (`${AWS_ACCESS_KEY_ID}`, `${AWS_SECRET_ACCESS_KEY}`, and
+    `${AWS_SESSION_TOKEN}` if there is a token). The generated code reads these variables with
+    `os.environ` (`System.getenv` in Java); graal-api is what sets them in the pod,
+    from the bucket's secret, through the Secret of the run (ADR 0025). A literal key is
+    refused (422): it would end up in the code, the archive, the pod and the database
+    (fix of 2026-09-29, `fix/lowcode-definition`).
 
     Attributes
     ----------
     bucket : str
         Bucket name.
     access_key : str
-        Référence `${AWS_ACCESS_KEY_ID}` (défaut).
+        Reference `${AWS_ACCESS_KEY_ID}` (default).
     secret_key : str
-        Référence `${AWS_SECRET_ACCESS_KEY}` (défaut).
+        Reference `${AWS_SECRET_ACCESS_KEY}` (default).
     session_token : str
-        Référence `${AWS_SESSION_TOKEN}`, facultative.
+        Reference `${AWS_SESSION_TOKEN}`, optional.
     endpoint : str
-        Absent, ou la seule référence `${AWS_ENDPOINT_URL}` : l'endpoint vient du
-        BUCKET, pas du DAG. Un endpoint littéral est refusé (422) — revue de sécurité
-        du 2026-09-30 : le DAG pouvait lire le bucket sur le vrai endpoint puis écrire
-        (ou lire un pickle) sur un endpoint que contrôle l'auteur, avec les clés.
+        Absent, or the reference `${AWS_ENDPOINT_URL}` only: the endpoint comes from the
+        BUCKET, not from the DAG. A literal endpoint is refused (422) — security review
+        of 2026-09-30: the DAG could read the bucket on the real endpoint then write
+        (or read a pickle) on an endpoint controlled by the author, with the keys.
     """
 
-    # Un champ inconnu est refusé : il n'y a rien à « ignorer » dans un connecteur qui
-    # reçoit des identifiants.
+    # An unknown field is refused: there is nothing to "ignore" in a connector that
+    # receives credentials.
     model_config = ConfigDict(extra="forbid")
 
     bucket: str = Field(
@@ -276,7 +276,7 @@ class S3ConnectorOptions(BaseModel):
         default=None, description="The region of the endpoint.", title="Region Name"
     )
 
-    # Le message ne cite JAMAIS la valeur reçue : c'est peut-être une vraie clé.
+    # The message NEVER quotes the received value: it may be a real key.
     @field_validator("access_key")
     @classmethod
     def _access_key_is_a_reference(cls, value):
@@ -306,11 +306,11 @@ class S3ConnectorOptions(BaseModel):
         return is_env_ref(self.endpoint, S3_ENDPOINT_ENV)
 
     def endpoint_py(self) -> str:
-        """L'endpoint en expression Python : toujours lu dans l'environnement."""
+        """The endpoint as a Python expression: always read from the environment."""
         return py_env(S3_ENDPOINT_ENV)
 
     def storage_options_py(self) -> str:
-        """Le `storage_options` fsspec/s3fs, en EXPRESSION Python (jamais un littéral de clé)."""
+        """The fsspec/s3fs `storage_options`, as a Python EXPRESSION (never a key literal)."""
         entries = [
             f"'key': {py_env(S3_ACCESS_KEY_ENV)}",
             f"'secret': {py_env(S3_SECRET_KEY_ENV)}",
@@ -326,23 +326,23 @@ class S3ConnectorOptions(BaseModel):
         return "{" + ", ".join(entries) + "}"
 
     def to_dict(self):
-        """Les identifiants en clair, pour que le MOTEUR lise le bucket : impossible.
+        """The credentials in cleartext, for the ENGINE to read the bucket: impossible.
 
-        Le moteur est sans secret (ADR 0009) : il n'a que des références. L'inférence de
-        schéma (`POST /tasks/{id}/metadata`) sur S3 est donc refusée, en le disant.
+        The engine is secretless (ADR 0009): it only has references. Schema inference
+        (`POST /tasks/{id}/metadata`) on S3 is therefore refused, and says so.
         """
         raise UnsafeValueError(
-            "connecteur s3 : le moteur low-code n'a pas les identifiants du bucket "
-            "(références d'environnement seulement) ; il ne peut pas lire ce bucket"
+            "s3 connector: the low-code engine does not have the bucket credentials "
+            "(environment references only); it cannot read this bucket"
         )
 
 
 def _reference(value, name: str, field: str) -> str:
     if not is_env_ref(value, name):
         raise UnsafeValueError(
-            f"connecteur s3 : « {field} » doit être la référence '{env_ref(name)}' ; "
-            "une valeur littérale est refusée (clé : elle finirait dans le code généré ; "
-            "endpoint : il vient du bucket)"
+            f"s3 connector: '{field}' must be the reference '{env_ref(name)}'; "
+            "a literal value is refused (key: it would end up in the generated code; "
+            "endpoint: it comes from the bucket)"
         )
     return value
 
@@ -401,7 +401,7 @@ class S3Connector(FileConnector):
         return f"{self._prefix}{self.options.bucket}/{file_path}.{file_type}"
 
     def to_dict(self):
-        """Voir `S3ConnectorOptions.to_dict` : refusé, le moteur n'a pas de secret."""
+        """See `S3ConnectorOptions.to_dict`: refused, the engine has no secret."""
         return self.options.to_dict()
 
     def storage_options_py(self) -> str:
@@ -410,8 +410,8 @@ class S3Connector(FileConnector):
     def get_connector_filesystem(self, task_id: str):
         """Get the code returning the S3FS Filesystem.
 
-        Les identifiants sont lus dans l'environnement du conteneur ; l'endpoint et la
-        région passent par `py_str` (C2 b, revue du 2026-09-27).
+        The credentials are read from the container environment; the endpoint and the
+        region go through `py_str` (C2 b, review of 2026-09-27).
 
         Returns
         -------
@@ -434,7 +434,7 @@ class S3Connector(FileConnector):
         return f"{var('fs', task_id)} = s3fs.S3FileSystem({', '.join(arguments)})"
 
     def get_filesystem(self):
-        """Voir `to_dict` : le moteur ne lit pas un bucket S3."""
+        """See `to_dict`: the engine does not read an S3 bucket."""
         return self.options.to_dict()
 
     def lineage_namespace(self) -> str:
@@ -492,7 +492,7 @@ class AzureConnectorOptions(BaseModel):
     sas_token: str = Field(
         description=(
             "Reference '${secret:<id>}' to a platform secret holding the SAS token: "
-            "never a literal (dette 34)."
+            "never a literal (debt 34)."
         ),
         title="SAS token",
     )
@@ -503,7 +503,7 @@ class AzureConnectorOptions(BaseModel):
     @field_validator("storage_name")
     @classmethod
     def _storage_name_is_an_account(cls, value):
-        # Revue du 2026-10-02 (point 2) : "evil.example/x?" détournait l'hôte du jeton SAS.
+        # Review of 2026-10-02 (point 2): "evil.example/x?" hijacked the host of the SAS token.
         return check_azure_storage(value)
 
     @field_validator("container")
@@ -514,18 +514,18 @@ class AzureConnectorOptions(BaseModel):
     @field_validator("sas_token")
     @classmethod
     def _sas_token_is_a_reference(cls, value):
-        # Le message ne cite JAMAIS la valeur reçue.
+        # The message NEVER quotes the received value.
         return check_secret_ref(value, "sas_token")
 
     def get_connection_string(self) -> str:
-        """La chaîne de connexion avec le jeton EN CLAIR : le moteur ne l'a pas (ADR 0009)."""
+        """The connection string with the token IN CLEARTEXT: the engine does not have it (ADR 0009)."""
         raise UnsafeValueError(
-            "connecteur azure : le moteur low-code n'a pas le jeton SAS (référence de secret "
-            "seulement) ; il ne peut pas lire ce conteneur"
+            "azure connector: the low-code engine does not have the SAS token (secret reference "
+            "only); it cannot read this container"
         )
 
     def connection_string_py(self) -> str:
-        """La chaîne de connexion en EXPRESSION Python : le jeton lu dans l'environnement."""
+        """The connection string as a Python EXPRESSION: the token read from the environment."""
         prefix = f"BlobEndpoint=https://{self.storage_name}.blob.core.windows.net;SharedAccessSignature=?"
         return f"{py_str(prefix)} + {py_secret(self.sas_token)}"
 
@@ -606,7 +606,7 @@ class AzureConnector(FileConnector):
         }
 
     def storage_options_py(self) -> str:
-        """Le `storage_options` adlfs en EXPRESSION Python : le jeton lu dans l'environnement."""
+        """The adlfs `storage_options` as a Python EXPRESSION: the token read from the environment."""
         return (
             "{'account_name': "
             + py_str(self.options.storage_name)
@@ -633,7 +633,7 @@ class AzureConnector(FileConnector):
 
 
 def _remote_url(prefix: str, path: str) -> str:
-    """`<prefix>/<chemin>` : un chemin relatif est pris depuis la racine du serveur."""
+    """`<prefix>/<path>`: a relative path is taken from the root of the server."""
     return prefix + ("" if path.startswith("/") else "/") + path
 
 
@@ -643,14 +643,14 @@ def _user_name(value, what: str) -> str:
         or not 1 <= len(value) <= 128
         or any(ord(char) < 0x20 or ord(char) == 0x7F for char in value)
     ):
-        raise UnsafeValueError(f"{what} refusé : 1 à 128 caractères, sans contrôle")
+        raise UnsafeValueError(f"{what} refused: 1 to 128 characters, no control characters")
     return value
 
 
 class SftpConnectorOptions(BaseModel):
-    """Serveur SFTP. L'empreinte de la clé d'hôte est OBLIGATOIRE : le code généré la compare
-    AVANT toute authentification (jamais `AutoAddPolicy`). Mot de passe OU clé privée, exactement
-    un des deux, en référence `${secret:<id>}`."""
+    """SFTP server. The host key fingerprint is MANDATORY: the generated code compares it
+    BEFORE any authentication (never `AutoAddPolicy`). Password OR private key, exactly
+    one of the two, as a `${secret:<id>}` reference."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -675,7 +675,7 @@ class SftpConnectorOptions(BaseModel):
     @field_validator("host")
     @classmethod
     def _host(cls, value):
-        return check_host(value, "hôte SFTP")
+        return check_host(value, "SFTP host")
 
     @field_validator("port")
     @classmethod
@@ -685,7 +685,7 @@ class SftpConnectorOptions(BaseModel):
     @field_validator("username")
     @classmethod
     def _username(cls, value):
-        return _user_name(value, "utilisateur SFTP")
+        return _user_name(value, "SFTP user")
 
     @field_validator("password")
     @classmethod
@@ -706,8 +706,8 @@ class SftpConnectorOptions(BaseModel):
     def _one_credential(self):
         if (self.password is None) == (self.private_key is None):
             raise UnsafeValueError(
-                "connecteur sftp : exactement un de « password » et « private_key » est "
-                "attendu (refusé : aucun ou les deux)"
+                "sftp connector: exactly one of 'password' and 'private_key' is "
+                "expected (refused: none or both)"
             )
         return self
 
@@ -719,15 +719,15 @@ class SftpConnector(FileConnector):
     options: SftpConnectorOptions
 
     def get_path(self, file_path: str, file_type, protocol: str):
-        # Même URL en Pandas et en PySpark : PySpark lit et écrit par Pandas sur le driver.
+        # Same URL in Pandas and PySpark: PySpark reads and writes through Pandas on the driver.
         return _remote_url(
             f"graalsftp://{self.options.host}:{self.options.port}",
             f"{file_path}.{file_type}",
         )
 
     def storage_options_py(self) -> str:
-        """`gr.sftp_storage(...)` : enregistre le système de fichiers épinglé (protocole
-        `graalsftp`) et rend ses options ; le secret est lu dans l'environnement."""
+        """`gr.sftp_storage(...)`: registers the pinned file system (protocol
+        `graalsftp`) and returns its options; the secret is read from the environment."""
         options = self.options
         if options.password is not None:
             credential = f"password={py_secret(options.password)}"
@@ -741,27 +741,27 @@ class SftpConnector(FileConnector):
 
     def to_dict(self):
         raise UnsafeValueError(
-            "connecteur sftp : le moteur low-code n'a pas le secret (référence seulement) ; "
-            "il ne peut pas lire ce serveur"
+            "sftp connector: the low-code engine does not have the secret (reference only); "
+            "it cannot read this server"
         )
 
     def lineage_namespace(self) -> str:
         return f"sftp://{self.options.host}:{self.options.port}"
 
 
-# Principal Kerberos : nom[/instance]@REALM (même forme fermée que graal-api, DataConnections.PRINCIPAL).
+# Kerberos principal: name[/instance]@REALM (same closed form as graal-api, DataConnections.PRINCIPAL).
 _KERBEROS_PRINCIPAL = re.compile(
     r"^[A-Za-z0-9._-]{1,64}(/[A-Za-z0-9._-]{1,253})?@[A-Za-z0-9.-]{1,253}$"
 )
 
 
 class HdfsConnectorOptions(BaseModel):
-    """HDFS en authentification simple (`user`), ou Kerberos (ADR 0105, lot H1).
+    """HDFS with simple authentication (`user`), or Kerberos (ADR 0105, lot H1).
 
-    Avec `kerberos`, le moteur ne voit JAMAIS la keytab : le run reçoit un ticket ouvert par
-    l'init-container `kinit` de graal-api (`KRB5CCNAME`, `KRB5_CONFIG`), à condition que le job
-    cite la connexion kerbérisée dans `options.connections`. Le code généré ne fait que
-    demander l'authentification Kerberos à sa bibliothèque.
+    With `kerberos`, the engine NEVER sees the keytab: the run receives a ticket opened by
+    the graal-api `kinit` init container (`KRB5CCNAME`, `KRB5_CONFIG`), provided the job
+    cites the kerberized connection in `options.connections`. The generated code only
+    asks its library for Kerberos authentication.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -787,16 +787,16 @@ class HdfsConnectorOptions(BaseModel):
     def _kerberos(self):
         if self.kerberos and self.user is not None:
             raise ValueError(
-                "connecteur hdfs : `user` est sans objet avec `kerberos` (le ticket du run fait foi)"
+                "hdfs connector: `user` does not apply with `kerberos` (the run ticket is authoritative)"
             )
         if self.service_principal is not None:
             if not self.kerberos:
                 raise ValueError(
-                    "connecteur hdfs : `service_principal` demande `kerberos`"
+                    "hdfs connector: `service_principal` requires `kerberos`"
                 )
             if not _KERBEROS_PRINCIPAL.fullmatch(self.service_principal):
                 raise ValueError(
-                    "connecteur hdfs : `service_principal` doit être nom[/instance]@REALM"
+                    "hdfs connector: `service_principal` must be name[/instance]@REALM"
                 )
         return self
 
@@ -815,7 +815,7 @@ class HdfsConnectorOptions(BaseModel):
     def _user(cls, value):
         if value is None:
             return None
-        return check_sql_identifier(value, "utilisateur HDFS")
+        return check_sql_identifier(value, "HDFS user")
 
 
 class HdfsConnector(FileConnector):
@@ -825,7 +825,7 @@ class HdfsConnector(FileConnector):
     options: HdfsConnectorOptions
 
     def get_path(self, file_path: str, file_type, protocol: str):
-        # PySpark (« wasbs ») : RPC natif ; Pandas : WebHDFS par fsspec.
+        # PySpark ('wasbs'): native RPC; Pandas: WebHDFS through fsspec.
         options = self.options
         if protocol == "wasbs":
             prefix = f"hdfs://{options.namenode}:{options.rpc_port}"
@@ -834,7 +834,7 @@ class HdfsConnector(FileConnector):
         return _remote_url(prefix, f"{file_path}.{file_type}")
 
     def to_dict(self):
-        # fsspec WebHDFS : `kerberos=True` passe par requests-kerberos (cache du ticket du run).
+        # fsspec WebHDFS: `kerberos=True` goes through requests-kerberos (the run's ticket cache).
         if self.options.kerberos:
             return {"kerberos": True}
         return {} if self.options.user is None else {"user": self.options.user}
@@ -880,7 +880,7 @@ class HttpAuthBasic(BaseModel):
     @field_validator("username")
     @classmethod
     def _username(cls, value):
-        return _user_name(value, "utilisateur HTTP")
+        return _user_name(value, "HTTP user")
 
     @field_validator("password")
     @classmethod
@@ -954,12 +954,12 @@ class HttpConnector(Connector):
         return f"{scheme}://{host}:{port}"
 
 
-# ── Iceberg (par la façade REST de graal-api) ──────────────────────────────────
+# ── Iceberg (through the graal-api REST façade) ────────────────────────────────
 
 
 class IcebergConnectorOptions(BaseModel):
-    """La table seulement : l'URI du catalogue, le jeton et le namespace par défaut (`t_<locataire>`)
-    viennent du fichier `/workspace/secrets/iceberg.json` posé par graal-api, jamais du DAG."""
+    """The table only: the catalog URI, the token and the default namespace (`t_<tenant>`)
+    come from the `/workspace/secrets/iceberg.json` file set by graal-api, never from the DAG."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -988,11 +988,11 @@ class IcebergConnector(Connector):
     options: IcebergConnectorOptions
 
 
-# ── CDC PostgreSQL (réplication logique, pgoutput) ─────────────────────────────
+# ── PostgreSQL CDC (logical replication, pgoutput) ─────────────────────────────
 
 
 class PostgresCdcConnectorOptions(BaseModel):
-    """Lecture BORNÉE du flux de réplication logique d'UNE table (micro-lot)."""
+    """BOUNDED read of the logical replication stream of ONE table (micro-batch)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -1014,7 +1014,7 @@ class PostgresCdcConnectorOptions(BaseModel):
         check_sql_url(value)
         if sql_url_parts(value)[0] != "postgresql":
             raise UnsafeValueError(
-                "connecteur postgresql_cdc : url postgresql:// seulement"
+                "postgresql_cdc connector: postgresql:// url only"
             )
         return value
 
@@ -1031,7 +1031,7 @@ class PostgresCdcConnectorOptions(BaseModel):
     @field_validator("user")
     @classmethod
     def _user(cls, value):
-        return _user_name(value, "utilisateur PostgreSQL")
+        return _user_name(value, "PostgreSQL user")
 
     @field_validator("password")
     @classmethod
@@ -1048,7 +1048,7 @@ class PostgresCdcConnectorOptions(BaseModel):
     def _table(cls, value):
         parts = value.split(".") if isinstance(value, str) else [value]
         if len(parts) > 2:
-            raise UnsafeValueError("table CDC refusée : « schema.table » ou « table »")
+            raise UnsafeValueError("CDC table refused: 'schema.table' or 'table'")
         for part in parts:
             check_sql_identifier(part, "table CDC")
         return value
@@ -1086,12 +1086,12 @@ def check_records_path(value):
     return None if value is None else check_dotted_path(value, "records_path")
 
 
-# ── Magasins gérés non SQL (ADR 0120, 2026-11-14) ──────────────────────────────
+# ── Non-SQL managed stores (ADR 0120, 2026-11-14) ──────────────────────────────
 
 
 class DatastoreConnectorOptions(BaseModel):
-    """L'id (UUID) d'une connexion du projet, rien d'autre : ni hôte, ni port, ni utilisateur, ni
-    secret. graal-api lie la connexion au job (ADR 0109) et pose `LOWCODE_CONN_<ID>_*` dans le pod."""
+    """The id (UUID) of a connection of the project, nothing else: no host, port, user, or
+    secret. graal-api binds the connection to the job (ADR 0109) and sets `LOWCODE_CONN_<ID>_*` in the pod."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -1108,7 +1108,7 @@ class DatastoreConnectorOptions(BaseModel):
 
 
 class DatastoreConnector(Connector):
-    """Base des quatre connecteurs de magasin géré : l'id de connexion seulement."""
+    """Base of the four managed store connectors: the connection id only."""
 
     options: DatastoreConnectorOptions
 
@@ -1117,7 +1117,7 @@ class DatastoreConnector(Connector):
         return connection_env_prefix(self.options.connection)
 
     def connection_py(self) -> str:
-        """`gr.connection('<PRÉFIXE>', '<uuid>')` : le module d'exécution lit les variables."""
+        """`gr.connection('<PREFIX>', '<uuid>')`: the runtime module reads the variables."""
         return (
             f"gr.connection({py_str(self.env_prefix)}, "
             f"{py_str(self.options.connection)})"

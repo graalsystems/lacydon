@@ -1,7 +1,7 @@
 /* graal-corpus
    exit: 0
    tables: WORK.ALLP
-   construct: macro qui génère des étapes, %DO sur une liste, SQL INTO, CALL EXECUTE
+   construct: macro that generates steps, %DO over a list, SQL INTO, CALL EXECUTE
 */
 data p; input region $ v; datalines;
 nord 1

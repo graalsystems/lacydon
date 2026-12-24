@@ -30,14 +30,14 @@ import java.util.TreeMap;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le cumul horaire de l'usage mesuré (chantier P2, 2026-10-19) contre un vrai PostgreSQL migré par
- * Liquibase (changelog {@code job-updates-1.20-resource-usage-hourly}) : valeurs exactes à chaque
- * niveau de périmètre (y compris deux runs qui ne partagent pas leurs relevés), heure bornée, upsert
- * rejouable sans double compte, purge par lots bornés, lecture mixte relevés fins + cumul sans
- * double compte.
+ * The hourly aggregate of metered usage (workstream P2, 2026-10-19) against a real PostgreSQL migrated by
+ * Liquibase (changelog {@code job-updates-1.20-resource-usage-hourly}): exact values at each
+ * scope level (including two runs that do not share their readings), bounded hour, replayable upsert
+ * without double counting, purge in bounded batches, mixed reading of fine-grained readings + aggregate without
+ * double counting.
  *
- * <p>L'heure étudiée, {@code H} = 2026-10-10 08:00 UTC, a 9 jours au moment de la lecture
- * ({@link #NOW}) : au-delà des 7 jours de relevés fins.</p>
+ * <p>The studied hour, {@code H} = 2026-10-10 08:00 UTC, is 9 days old at read time
+ * ({@link #NOW}): beyond the 7 days of fine-grained readings.</p>
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ResourceUsageRollupStoreTest {
@@ -61,19 +61,19 @@ class ResourceUsageRollupStoreTest {
         migrations.afterPropertiesSet();
         store = new R2dbcMetricRepositoryAdapterImpl(db.newDatabaseClient(), Duration.ofSeconds(30), Duration.ofDays(7), () -> NOW);
         List<String> rows = List.of(
-                // r1 (job j1, projet p1) : deux pods au premier relevé, un au second.
+                // r1 (job j1, project p1): two pods at the first reading, one at the second.
                 row("t-a", "run", "r1", "p1", "j1", "r1-a", "2026-10-10T08:00:00Z", 1000, 100),
                 row("t-a", "run", "r1", "p1", "j1", "r1-b", "2026-10-10T08:00:00Z", 500, 50),
                 row("t-a", "run", "r1", "p1", "j1", "r1-a", "2026-10-10T08:00:30Z", 1000, 100),
-                // r2 (même job) : commence quand r1 finit — un relevé partagé, un à lui.
+                // r2 (same job): starts when r1 ends — one shared reading, one of its own.
                 row("t-a", "run", "r2", "p1", "j1", "r2-a", "2026-10-10T08:00:30Z", 2000, 200),
                 row("t-a", "run", "r2", "p1", "j1", "r2-a", "2026-10-10T08:01:00Z", 2000, 200),
-                // un espace du projet, un endpoint sans projet.
+                // a workspace of the project, an endpoint without project.
                 row("t-a", "workspace", "w1", "p1", null, "w1-a", "2026-10-10T08:01:00Z", 400, 1000),
                 row("t-a", "endpoint", "e1", null, null, "e1-a", "2026-10-10T08:01:30Z", 100, 10),
-                // un autre locataire, au même instant.
+                // another tenant, at the same instant.
                 row("t-b", "run", "rb", "pb", "jb", "rb-a", "2026-10-10T08:00:00Z", 9000, 9),
-                // hors de l'heure H : juste avant, juste après, et 4 jours avant la lecture.
+                // outside hour H: just before, just after, and 4 days before the read.
                 row("t-a", "run", "r1", "p1", "j1", "r1-a", "2026-10-10T07:59:30Z", 5, 1),
                 row("t-a", "run", "r1", "p1", "j1", "r1-a", "2026-10-10T09:00:00Z", 7, 1),
                 row("t-a", "run", "r1", "p1", "j1", "r1-a", "2026-10-15T10:00:00Z", 3000, 1048576));
@@ -81,7 +81,7 @@ class ResourceUsageRollupStoreTest {
                 + String.join(", ", rows));
     }
 
-    /** Les lignes de cumul d'une heure : {@code tenant/kind/id -> samples,cpuSum,cpuMax,memSum,memMax}. */
+    /** The aggregate rows of one hour: {@code tenant/kind/id -> samples,cpuSum,cpuMax,memSum,memMax}. */
     private static Map<String, String> hourly(Instant hour) throws Exception {
         Map<String, String> rows = new TreeMap<>();
         try (Connection connection = db.connections().open(); Statement statement = connection.createStatement();
@@ -105,17 +105,17 @@ class ResourceUsageRollupStoreTest {
 
     @Test
     @Order(1)
-    @DisplayName("cumul d'une heure : exact à chaque niveau (run, espace, endpoint, job, projet, locataire), borné à l'heure ; rejoué, il réécrit sans doubler")
+    @DisplayName("one-hour rollup: exact at each level (run, workspace, endpoint, job, project, tenant), bounded to the hour; replayed, it rewrites without doubling")
     void rollUpIsExactBoundedAndReplayable() throws Exception {
         Map<String, String> expected = new TreeMap<>(Map.of(
-                // samples, somme cpu, pic cpu, somme mémoire, pic mémoire — sur les relevés où le périmètre a un pod
+                // samples, cpu sum, cpu peak, memory sum, memory peak — over the readings where the scope has a pod
                 "t-a/run/r1", "2,2500,1500,250,150",
                 "t-a/run/r2", "2,4000,2000,400,200",
                 "t-a/workspace/w1", "1,400,400,1000,1000",
                 "t-a/endpoint/e1", "1,100,100,10,10",
-                // j1 : 08:00:00 = 1500, 08:00:30 = 1000 + 2000, 08:01:00 = 2000 — trois relevés, pas quatre
+                // j1: 08:00:00 = 1500, 08:00:30 = 1000 + 2000, 08:01:00 = 2000 — three readings, not four
                 "t-a/job/j1", "3,6500,3000,650,300",
-                // p1 : j1 + l'espace (08:01:00 = 2000 + 400) ; l'endpoint sans projet n'y est pas
+                // p1: j1 + the workspace (08:01:00 = 2000 + 400); the endpoint without project is not in it
                 "t-a/project/p1", "3,6900,3000,1650,1200",
                 "t-a/tenant/", "4,7000,3000,1660,1200",
                 "t-b/run/rb", "1,9000,9000,9,9",
@@ -123,11 +123,11 @@ class ResourceUsageRollupStoreTest {
                 "t-b/project/pb", "1,9000,9000,9,9"));
         expected.put("t-b/tenant/", "1,9000,9000,9,9");
 
-        assertThat(store.rollUpHour(H.plusSeconds(1234)).block()).as("l'heure est celle qui contient l'instant").isEqualTo(11L);
+        assertThat(store.rollUpHour(H.plusSeconds(1234)).block()).as("the hour is the one containing the instant").isEqualTo(11L);
         assertThat(hourly(H)).isEqualTo(expected);
 
         assertThat(store.rollUpHour(H).block()).isEqualTo(11L);
-        assertThat(hourly(H)).as("rejoué : réécrit à l'identique, rien n'est additionné").isEqualTo(expected);
+        assertThat(hourly(H)).as("replayed: rewritten identically, nothing is added up").isEqualTo(expected);
         assertThat(count("select count(*) from s_system.resource_usage_hourly")).isEqualTo(11);
 
         assertThat(store.rolledUpUntil().block()).isEqualTo(H.plus(Duration.ofHours(1)));
@@ -170,19 +170,19 @@ class ResourceUsageRollupStoreTest {
 
     @Test
     @Order(2)
-    @DisplayName("lecture mixte : le cumul avant la coupure (resolution=hour), les relevés fins après, sans double compte ; la purge bornée n'y change rien")
+    @DisplayName("mixed read: the rollup before the cutoff (resolution=hour), the fine-grained readings after, without double counting; the bounded purge changes nothing")
     void mixedReadingThenBoundedPurge() throws Exception {
         store.rollUpHour(BEFORE_H).block();
         store.rollUpHour(H).block();
         Instant from = BEFORE_H;
         Instant to = Instant.parse("2026-10-16T00:00:00Z");
 
-        // Coupure = least(heure(NOW - 7 j), fin du cumul) = 09:00 : 07:00 et 08:00 viennent du cumul,
-        // le relevé de 09:00:00 et celui du 15 des relevés fins (pas de 987 s).
+        // Cutoff = least(hour(NOW - 7 d), end of aggregate) = 09:00: 07:00 and 08:00 come from the aggregate,
+        // the 09:00:00 reading and that of the 15th from the fine-grained readings (step of 987 s).
         List<String> run = points(store.getMetricsForRun(tenant("t-a"), job("j1"), run("r1"), null, "cpu", from, to).collectList().block());
         assertThat(run).containsExactly(
                 "2026-10-10T07:00:00Z=0.005 hour",
-                // 2500 / 2 relevés : la moyenne sur LES relevés de r1, pas sur les 120 pas de l'heure
+                // 2500 / 2 readings: the average over r1's readings, not over the 120 steps of the hour
                 "2026-10-10T08:00:00Z=1.25 hour",
                 "2026-10-10T08:55:09Z=0.007",
                 "2026-10-15T09:49:36Z=3.0");
@@ -190,13 +190,13 @@ class ResourceUsageRollupStoreTest {
                 .last().isEqualTo("2026-10-15T09:49:36Z=1.0");
 
         assertThat(points(store.getMetricsForProject(tenant("t-a"), project("p1"), "cpu", H, H.plus(Duration.ofMinutes(30))).collectList().block()))
-                .as("6900 / 3 : la moyenne des sommes par relevé, comme la table fine la donnait").containsExactly("2026-10-10T08:00:00Z=2.3 hour");
+                .as("6900 / 3: the average of the sums per reading, as the fine-grained table gave it").containsExactly("2026-10-10T08:00:00Z=2.3 hour");
         assertThat(points(store.getMetricsForTenant(tenant("t-a"), "cpu", H, H.plus(Duration.ofMinutes(30))).collectList().block()))
                 .containsExactly("2026-10-10T08:00:00Z=1.75 hour");
         assertThat(points(store.getMetricsForTenant(tenant("t-b"), "cpu", H, H.plus(Duration.ofMinutes(30))).collectList().block()))
-                .as("cloisonné : l'autre locataire ne voit que lui").containsExactly("2026-10-10T08:00:00Z=9.0 hour");
+                .as("isolated: the other tenant sees only itself").containsExactly("2026-10-10T08:00:00Z=9.0 hour");
 
-        // Purge par lots de 2 : 9 relevés avant 09:00 (1 à 07:59:30, 8 dans H), les 2 suivants restent.
+        // Purge in batches of 2: 9 readings before 09:00 (1 at 07:59:30, 8 within H), the next 2 remain.
         assertThat(store.purgeSamplesBefore(H.plus(Duration.ofHours(1)), 2).block()).isEqualTo(2L);
         long purged = 2;
         for (long n = 2; n == 2; purged += n) {
@@ -205,9 +205,9 @@ class ResourceUsageRollupStoreTest {
         assertThat(purged).isEqualTo(9);
         assertThat(count("select count(*) from s_system.resource_usage")).isEqualTo(2);
         assertThat(points(store.getMetricsForRun(tenant("t-a"), job("j1"), run("r1"), null, "cpu", from, to).collectList().block()))
-                .as("les relevés purgés étaient déjà lus dans le cumul").isEqualTo(run);
+                .as("the purged readings were already read from the rollup").isEqualTo(run);
 
-        // Le cumul de 07:00 (4 lignes : r1, j1, p1, locataire) part par lots de 1 ; H reste.
+        // The 07:00 aggregate (4 rows: r1, j1, p1, tenant) is removed in batches of 1; H remains.
         assertThat(store.purgeHourlyBefore(H, 1).block()).isEqualTo(1L);
         assertThat(store.purgeHourlyBefore(H, 10).block()).isEqualTo(3L);
         assertThat(count("select count(*) from s_system.resource_usage_hourly where hour < '" + H + "'")).isZero();

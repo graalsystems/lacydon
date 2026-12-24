@@ -23,8 +23,8 @@ import reactor.test.StepVerifier;
 import java.util.List;
 
 /**
- * ADR 0105, lot H7 : les plafonds du pont YARN par locataire (quotas {@code yarn.*}), jamais au-dessus du réglage
- * global (8 conteneurs de 4096 Mio et 2 vCPU par défaut).
+ * ADR 0105, lot H7: the YARN bridge's caps per tenant ({@code yarn.*} quotas), never above the global setting
+ * (8 containers of 4096 MiB and 2 vCPU by default).
  */
 class YarnTenantLimitsTest {
 
@@ -48,7 +48,7 @@ class YarnTenantLimitsTest {
     }
 
     @Test
-    @DisplayName("plafonds du locataire plus bas que le réglage : nombre, mémoire et vCPU refusés en 400 nommé")
+    @DisplayName("tenant caps lower than the setting: number, memory and vCPU refused with explicit 400")
     void tenantLimitsBelowTheSetting() {
         YarnApplications apps = apps(quota(Quotas.YARN_CONTAINERS_MAX, 2), quota(Quotas.YARN_CONTAINER_MEMORY_MAX, 2048),
                 quota(Quotas.YARN_CONTAINER_VCORES_MAX, 1), quota(Quotas.RUNS_CPU_MAX, 1));
@@ -63,7 +63,7 @@ class YarnTenantLimitsTest {
     }
 
     @Test
-    @DisplayName("un plafond du locataire AU-DESSUS du réglage ne le lève pas ; sans quota ni port, le réglage seul")
+    @DisplayName("a tenant cap ABOVE the setting does not raise it; without quota or port, the setting alone")
     void theSettingStaysTheUpperBound() {
         YarnApplications generous = apps(quota(Quotas.YARN_CONTAINERS_MAX, 64), quota(Quotas.YARN_CONTAINER_MEMORY_MAX, 65536));
         StepVerifier.create(generous.withinTenantLimits(new Tenant(), specs(9, 1024, 1)))

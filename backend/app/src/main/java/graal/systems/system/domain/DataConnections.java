@@ -19,21 +19,24 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * La validation d'une connexion de données (lot L07) : une forme FERMÉE par type. Rien d'une
- * connexion n'est interpolé tel quel dans une URL de pilote, une commande ou un chemin : hôte, port,
- * base, schéma, chemin et en-tête passent ici par une liste blanche, et les champs qui n'ont pas de
- * sens pour le type sont effacés (une connexion SFTP ne porte pas de {@code base_url}).
+ * The validation of a data connection (lot L07): a CLOSED form per type. Nothing from a
+ * connection is interpolated as is into a driver URL, a command or a path: host, port,
+ * database, schema, path and header go through an allowlist here, and the fields that make no
+ * sense for the type are erased (an SFTP connection carries no {@code base_url}).
  *
- * <p>La destination (hôte résolu, plages interdites) est contrôlée plus tard, au moment où graal-api
- * se connecte ({@link DestinationPolicy}) : une connexion vers un hôte privé se déclare (un run du
- * projet pourra la joindre depuis {@code graal-run}), seul le TEST depuis graal-api y est refusé sans
- * l'exception de l'exploitant.</p>
+ * <p>The destination (resolved host, forbidden ranges) is checked later, when graal-api
+ * connects ({@link DestinationPolicy}): a connection to a private host can be declared (a run of the
+ * project will be able to reach it from {@code graal-run}), only the TEST from graal-api is refused there
+ * without the operator's exception.</p>
  */
 final class DataConnections {
 
     static final Pattern NAME = Pattern.compile("^[A-Za-z0-9_.-]{1,128}$");
     static final Pattern IPV6 = Pattern.compile("^[0-9A-Fa-f:.]{2,45}$");
-    /** Une adresse IPv4 en quatre octets décimaux, sans zéro de tête ({@code 010.1.1.1} serait lu en octal ailleurs). */
+    /**
+     * An IPv4 address as four decimal bytes, without leading zero ({@code 010.1.1.1} would be read as octal
+     * elsewhere).
+     */
     static final Pattern IPV4 = Pattern.compile("^(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(\\.(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}$");
     static final Pattern USER = Pattern.compile("^[^\\x00-\\x1f\\x7f]{1,255}$");
     static final Pattern HOST_KEY = Pattern.compile("^SHA256:[A-Za-z0-9+/]{43}$");
@@ -42,27 +45,30 @@ final class DataConnections {
     static final Pattern PATH = Pattern.compile("^[A-Za-z0-9_./ =@,+-]{0,1024}$");
     static final Pattern SECRET_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{0,63}$");
     /**
-     * {@code token_url} (ADR 0112) : https seulement (le secret client y part), un nom d'hôte, un port facultatif, un
-     * chemin aux caractères sûrs ; ni requête, ni fragment, ni identifiant dans l'URL.
+     * {@code token_url} (ADR 0112): https only (the client secret goes there), a host name, an optional port, a
+     * path with safe characters; no query, no fragment, no credential in the URL.
      */
     static final Pattern TOKEN_URL = Pattern.compile("^https://([A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)(?::([1-9][0-9]{0,4}))?(/[A-Za-z0-9._~!$&'()*+,;=:@%/-]{0,1024})?$");
-    /** {@code client_id}, {@code token_subject} : ASCII imprimable sans espace (un GUID Entra, une adresse de compte de service). */
+    /**
+     * {@code client_id}, {@code token_subject}: printable ASCII without spaces (an Entra GUID, a service account
+     * address).
+     */
     static final Pattern OAUTH_ID = Pattern.compile("^[\\x21-\\x7E]{1,255}$");
-    /** Une portée (RFC 6749 §3.3, {@code scope-token}). */
+    /** A scope (RFC 6749 §3.3, {@code scope-token}). */
     static final Pattern SCOPE_TOKEN = Pattern.compile("^[\\x21\\x23-\\x5B\\x5D-\\x7E]+$");
     static final int MAX_SCOPE = 1024;
     static final List<String> SSL_MODES = List.of("disable", "require", "verify");
-    /** {@code nom[/instance]@REALM} : ni espace, ni guillemet, ni caractère de contrôle (il part dans krb5.conf et kinit). */
+    /** {@code name[/instance]@REALM}: no space, no quote, no control character (it goes into krb5.conf and kinit). */
     static final Pattern PRINCIPAL = Pattern.compile("^[A-Za-z0-9._-]{1,64}(/[A-Za-z0-9._-]{1,253})?@[A-Za-z0-9.-]{1,253}$");
     static final int MAX_KDCS = 5;
-    /** L'id d'une identité Kerberos (un UUID, que le serveur pose). */
+    /** The id of a Kerberos identity (a UUID, which the server sets). */
     static final Pattern KERBEROS_IDENTITY_ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9-]{0,63}$");
     static final int MAX_DATANODES = 64;
 
     private DataConnections() {
     }
 
-    /** Valide et normalise (en place) ; {@code CONNECTION_INVALID} nommé sinon. */
+    /** Validates and normalizes (in place); explicit {@code CONNECTION_INVALID} otherwise. */
     static DataConnection validate(DataConnection c) {
         kerberosIdentity(c);
         if (c.getName() == null || c.getName().isBlank() || c.getName().length() > 255) {
@@ -80,7 +86,7 @@ final class DataConnections {
                     + " (a kafka connection is declared only with Kerberos, SASL GSSAPI: kerberos_managed or kerberos_principal;"
                     + " PLAIN and SCRAM brokers are external streams, POST /streams)");
         }
-        // ADR 0108 : `managed` et `stream_id` sont posés par le serveur, jamais par un corps.
+        // ADR 0108: `managed` and `stream_id` are set by the server, never by a body.
         c.setManaged(null);
         c.setStreamId(null);
         c.setDataStoreId(null);
@@ -101,10 +107,11 @@ final class DataConnections {
     }
 
     /**
-     * {@code kerberos_identity_id} (ADR 0114, lot K2) : une identité Kerberos du projet. Vide, il est retiré ; posé, sa
-     * forme seulement ici (l'identité, du MÊME projet, est vérifiée par {@code DataConnectionManager#checkReferences}) :
-     * un type Kerberos ({@link DataConnection#KERBEROS_TYPES}), et ni {@code kerberos_principal}, ni {@code kerberos_kdcs},
-     * ni {@code kerberos_managed}, ni {@code secret_id} — l'identité les porte. {@code kerberos_service_principal} reste.
+     * {@code kerberos_identity_id} (ADR 0114, lot K2): a Kerberos identity of the project. Empty, it is removed;
+     * set, only its form here (the identity, of the SAME project, is checked by
+     * {@code DataConnectionManager#checkReferences}): a Kerberos type ({@link DataConnection#KERBEROS_TYPES}),
+     * and neither {@code kerberos_principal}, nor {@code kerberos_kdcs}, nor {@code kerberos_managed}, nor
+     * {@code secret_id} — the identity carries them. {@code kerberos_service_principal} stays.
      */
     static void kerberosIdentity(DataConnection c) {
         if (c.getKerberosIdentityId() == null || c.getKerberosIdentityId().isBlank()) {
@@ -133,9 +140,9 @@ final class DataConnections {
     }
 
     /**
-     * Le PATCH d'une connexion de la PLATEFORME (ADR 0108) : seuls le nom, la description, le schéma d'une base et le
-     * chemin d'un bucket changent ; tout le reste (type, hôte, port, utilisateur, secret, ressource, propriétaire) est
-     * repris de la ligne. Un champ serveur modifié n'est pas une erreur silencieuse : 400 nommé.
+     * The PATCH of a PLATFORM connection (ADR 0108): only the name, the description, the schema of a database
+     * and the path of a bucket change; everything else (type, host, port, user, secret, resource, owner) is
+     * taken from the row. A modified server field is not a silent error: explicit 400.
      */
     static DataConnection managedEdit(DataConnection old, DataConnection patched, java.time.Instant now) {
         if (patched.designatesKerberosIdentity()) {
@@ -174,9 +181,10 @@ final class DataConnections {
     }
 
     /**
-     * {@code data_warehouse_id} (ADR 0108) : une base {@code postgresql}, {@code mysql} ou {@code mariadb} qui désigne un
-     * entrepôt GÉRÉ. Sa forme seulement ici ; l'existence dans le MÊME locataire, le droit de le lire et le moteur sont
-     * vérifiés par {@code DataConnectionManager}, qui pose alors l'hôte et le port de l'entrepôt.
+     * {@code data_warehouse_id} (ADR 0108): a {@code postgresql}, {@code mysql} or {@code mariadb} database that
+     * designates a MANAGED warehouse. Only its form here; existence in the SAME tenant, the permission to read
+     * it and the engine are checked by {@code DataConnectionManager}, which then sets the host and port of the
+     * warehouse.
      */
     private static void warehouse(DataConnection c) {
         String id = c.getDataWarehouseId() == null ? null : c.getDataWarehouseId().strip();
@@ -196,7 +204,7 @@ final class DataConnections {
     private static void database(DataConnection c) {
         boolean linked = c.getDataWarehouseId() != null;
         if (linked) {
-            // L'hôte et le port seront ceux de l'entrepôt : un hôte reçu n'est que contrôlé dans sa forme.
+            // The host and port will be those of the warehouse: a received host is only checked for its form.
             if (c.getHost() != null && !c.getHost().isBlank()) {
                 host(c);
             }
@@ -259,7 +267,7 @@ final class DataConnections {
             throw invalid("auth_type none takes no secret_id");
         }
         if (DataConnection.OAUTH_AUTH_TYPES.contains(auth)) {
-            // Le client s'identifie par client_id (ou l'assertion) : un utilisateur n'a pas de sens.
+            // The client identifies itself by client_id (or the assertion): a user makes no sense.
             c.setUsername(null);
         } else {
             user(c, "basic".equals(auth));
@@ -282,10 +290,10 @@ final class DataConnections {
     }
 
     /**
-     * Les modes OAuth d'une API REST (ADR 0112) : {@code token_url} exigé ; {@code client_id} exigé pour
-     * {@code client_credentials}, facultatif pour l'assertion (une clé JSON Google porte {@code client_email}) ;
-     * {@code scope} exigé pour l'assertion ; {@code token_subject} pour l'assertion seulement. Hors de ces modes, les
-     * quatre champs sont effacés.
+     * The OAuth modes of a REST API (ADR 0112): {@code token_url} required; {@code client_id} required for
+     * {@code client_credentials}, optional for the assertion (a Google JSON key carries {@code client_email});
+     * {@code scope} required for the assertion; {@code token_subject} for the assertion only. Outside these
+     * modes, the four fields are erased.
      */
     private static void oauth(DataConnection c, String auth) {
         if (!DataConnection.OAUTH_AUTH_TYPES.contains(auth)) {
@@ -293,7 +301,7 @@ final class DataConnections {
             return;
         }
         boolean jwt = DataConnection.OAUTH2_JWT_BEARER.equals(auth);
-        // Revue du 2026-11-05 : le jeton porteur ne part jamais en clair.
+        // Review of 2026-11-05: the bearer token never goes in clear text.
         if (c.getBaseUrl() == null || !c.getBaseUrl().startsWith("https://")) {
             throw invalid("base_url must be https with " + auth + " (the bearer token is sent there)");
         }
@@ -367,8 +375,8 @@ final class DataConnections {
     }
 
     /**
-     * Le métastore Hive (ADR 0106, lot H2a) : hôte, port (9083), et soit aucune authentification, soit Kerberos
-     * (SASL GSSAPI). Ni utilisateur, ni chemin, ni port RPC, ni datanodes.
+     * The Hive metastore (ADR 0106, lot H2a): host, port (9083), and either no authentication, or Kerberos
+     * (SASL GSSAPI). No user, no path, no RPC port, no datanodes.
      */
     private static void hiveMetastore(DataConnection c) {
         host(c);
@@ -383,11 +391,12 @@ final class DataConnections {
     }
 
     /**
-     * Un broker Kafka EXTERNE en SASL GSSAPI (banc K0 de l'ADR 0114, 2026-11-09) : hôte et port (9092) du broker, que la
-     * sortie du run ouvre, et Kerberos EXIGÉ — KDC géré du locataire ({@code kerberos_managed}) ou keytab du coffre
-     * ({@code kerberos_principal}, {@code kerberos_kdcs}, {@code secret_id}) ; principal du service {@code kafka/_HOST}
-     * par défaut. Ni utilisateur, ni chemin, ni port RPC, ni datanodes. Un seul broker : un cluster de plusieurs brokers
-     * ne serait joint qu'à son hôte d'amorçage (les autres adresses de ses métadonnées restent fermées).
+     * An EXTERNAL Kafka broker with SASL GSSAPI (K0 test bench of ADR 0114, 2026-11-09): host and port (9092) of
+     * the broker, which the run's egress opens, and Kerberos REQUIRED — the tenant's managed KDC
+     * ({@code kerberos_managed}) or a vault keytab ({@code kerberos_principal}, {@code kerberos_kdcs},
+     * {@code secret_id}); service principal {@code kafka/_HOST} by default. No user, no path, no RPC port, no
+     * datanodes. A single broker: a cluster of several brokers would only be reached at its bootstrap host (the
+     * other addresses of its metadata stay closed).
      */
     private static void kafka(DataConnection c) {
         host(c);
@@ -403,19 +412,20 @@ final class DataConnections {
         clear(c, false, false, false, false, true, false);
     }
 
-    /** Kerberos demandé par le corps (KDC géré ou principal), avant toute normalisation. */
+    /** Kerberos requested by the body (managed KDC or principal), before any normalization. */
     private static boolean kerberized(DataConnection c) {
         return Boolean.TRUE.equals(c.getKerberosManaged()) || c.getKerberosPrincipal() != null && !c.getKerberosPrincipal().isBlank()
                 || c.designatesKerberosIdentity();
     }
 
     /**
-     * Kerberos d'un type de {@link DataConnection#KERBEROS_TYPES} (ADR 0105, lot H1) : avec un principal, les KDC et la
-     * keytab (le secret) sont exigés ; sans, ni secret ni KDC. Rend vrai si Kerberos est posé.
+     * Kerberos of a type of {@link DataConnection#KERBEROS_TYPES} (ADR 0105, lot H1): with a principal, the KDCs
+     * and the keytab (the secret) are required; without one, neither secret nor KDC. Returns true if Kerberos is
+     * set.
      */
     private static boolean kerberos(DataConnection c) {
         if (c.designatesKerberosIdentity()) {
-            // ADR 0114, lot K2 : l'identité du projet porte principal, realm et clé (exclusivités : kerberosIdentity).
+            // ADR 0114, lot K2: the project identity carries principal, realm and key (exclusivities: kerberosIdentity).
             if (c.getKerberosServicePrincipal() != null && !c.getKerberosServicePrincipal().isBlank()) {
                 c.setKerberosServicePrincipal(principal("kerberos_service_principal", c.getKerberosServicePrincipal()));
             } else {
@@ -425,11 +435,11 @@ final class DataConnections {
             return true;
         }
         if (Boolean.FALSE.equals(c.getKerberosManaged())) {
-            // vrai ou absent, jamais faux (NON_EMPTY : une connexion d'avant se relit à l'identique)
+            // true or absent, never false (NON_EMPTY: an older connection reads back identically)
             c.setKerberosManaged(null);
         }
         if (Boolean.TRUE.equals(c.getKerberosManaged())) {
-            // Lot KG1 : l'identité vient du KDC géré du locataire — ni principal, ni KDC, ni keytab fournis.
+            // Lot KG1: the identity comes from the tenant's managed KDC — no principal, KDC or keytab supplied.
             if (c.getKerberosPrincipal() != null && !c.getKerberosPrincipal().isBlank()
                     || c.getKerberosKdcs() != null && !c.getKerberosKdcs().isEmpty() || c.getSecretId() != null) {
                 throw invalid("kerberos_managed excludes kerberos_principal, kerberos_kdcs and secret_id: the managed KDC of the tenant provides the identity");
@@ -456,7 +466,7 @@ final class DataConnections {
             c.setKerberosServicePrincipal(null);
             return false;
         }
-        // Keytab = le secret, KDC joints en TCP. L'utilisateur simple n'a plus de sens.
+        // Keytab = the secret, KDCs reached over TCP. The simple user no longer makes sense.
         c.setKerberosPrincipal(principal("kerberos_principal", c.getKerberosPrincipal()));
         if (c.getKerberosKdcs() == null || c.getKerberosKdcs().isEmpty()) {
             throw invalid("kerberos_kdcs is required with kerberos_principal (host[:port] of the KDC of the realm)");
@@ -480,7 +490,7 @@ final class DataConnections {
         return principal;
     }
 
-    /** Une liste d'hôtes ({@code hôte} ou, si {@code withPort}, {@code hôte[:port]}), en minuscules, sans doublon. */
+    /** A list of hosts ({@code host} or, if {@code withPort}, {@code host[:port]}), lowercase, without duplicates. */
     private static List<String> hosts(String field, List<String> values, int max, boolean withPort) {
         if (values == null || values.isEmpty()) {
             return null;
@@ -506,8 +516,8 @@ final class DataConnections {
                 throw invalid(field + " entries must be " + (withPort ? "host[:port]" : "host names"));
             }
             if ("kerberos_kdcs".equals(field) && graal.systems.system.KerberosKdcs.disguisedAddress(host)) {
-                // Revue sécurité de #941, n° 2 : 0x7f.1, 0x7f000001… passent la grammaire d'un nom et glibc les lit comme
-                // des adresses (boucle locale, métadonnées du nœud).
+                // Security review of #941, no. 2: 0x7f.1, 0x7f000001… pass the grammar of a name and glibc reads them as
+                // addresses (loopback, node metadata).
                 throw invalid(field + " entries must be a DNS name or an IPv4 address in dotted decimal (a numeric or hexadecimal last label is an address in disguise)");
             }
             out.add(entry);
@@ -530,7 +540,7 @@ final class DataConnections {
         c.setBaseUrl(null);
     }
 
-    /** Efface les champs qu'un type n'emploie pas. */
+    /** Erases the fields a type does not use. */
     private static void clear(DataConnection c, boolean db, boolean sftp, boolean http, boolean hostKey, boolean hdfs, boolean auth) {
         if (!db) {
             c.setDatabase(null);
@@ -578,10 +588,10 @@ final class DataConnections {
     }
 
     /**
-     * {@code address} d'une connexion {@code http} (2026-10-27, {@link DataConnection#getAddress()}) : une adresse IP
-     * LITTÉRALE (jamais un nom : aucune résolution ici), ni boucle locale, ni lien local (métadonnées du nœud), ni
-     * adresse nulle, ni multidiffusion — les refus de l'egress résolu d'un run ({@code LowCodeEgress}). Sans objet
-     * pour un hôte déjà adresse IP ou service du cluster : 400.
+     * {@code address} of an {@code http} connection (2026-10-27, {@link DataConnection#getAddress()}): a LITERAL
+     * IP address (never a name: no resolution here), neither loopback, nor link-local (node metadata), nor the
+     * null address, nor multicast — the refusals of the resolved egress of a run ({@code LowCodeEgress}). Not
+     * applicable to a host that is already an IP address or a cluster service: 400.
      */
     private static void address(DataConnection c, String host) {
         String address = c.getAddress() == null ? null : c.getAddress().strip();
@@ -675,7 +685,7 @@ final class DataConnections {
         return value.strip();
     }
 
-    /** Un objet d'inspection (table, fichier) relatif à la connexion : mêmes caractères qu'un chemin. */
+    /** An inspection object (table, file) relative to the connection: same characters as a path. */
     static String object(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;

@@ -1,58 +1,58 @@
-# `deploy/airgap/` — installer graal sans accès sortant (registre F9.4, 2026-10-10)
+# `deploy/airgap/` — installing graal with no outbound access (register F9.4, 2026-10-10)
 
-Deux scripts, deux postes :
+Two scripts, two workstations:
 
-| Étape | Où | Commande | Ce qu'elle produit |
+| Step | Where | Command | What it produces |
 |---|---|---|---|
-| 1. Bundle | un poste qui atteint le registre source (Harbor de l'éditeur) **ou** qui a les images dans son démon docker | `deploy/airgap/bundle.sh --sortie <rép> --valeurs-graal <f>… --valeurs-keycloak <f>… [--set-graal k=v]… [--image <réf>]… [--depuis-docker <table>]` | `charts/` (les trois charts, `helm package`), `images/` (une disposition OCI par image tirée — **digest conservé** — ou une archive `docker save`), `manifest.tsv`, `SHA256SUMS`, `values/`, `rendu.yaml` |
-| 2a. Pousser | un poste du site qui atteint VOTRE registre | `deploy/airgap/install.sh --bundle <rép> --etape pousser --registre <préfixe vu des nœuds> [--registre-push <adresse vue du poste>] [--insecure]` | `SHA256SUMS` vérifié ; images poussées (`crane push`) ; `generated/graal-airgap.yaml` et `generated/keycloak-airgap.yaml` |
-| 2b. Installer | un poste qui atteint l'API Kubernetes | `deploy/airgap/install.sh --bundle <rép> --etape helm -n graal --valeurs-graal <f>… --valeurs-keycloak <f>…` | `graal-keycloak` puis `graal`, depuis `charts/`, vos valeurs puis les surcouches générées |
+| 1. Bundle | a workstation that reaches the source registry (the vendor's Harbor) **or** that has the images in its docker daemon | `deploy/airgap/bundle.sh --output <dir> --values-graal <f>… --values-keycloak <f>… [--set-graal k=v]… [--image <ref>]… [--from-docker <table>]` | `charts/` (the three charts, `helm package`), `images/` (one OCI layout per pulled image — **digest preserved** — or a `docker save` archive), `manifest.tsv`, `SHA256SUMS`, `values/`, `render.yaml` |
+| 2a. Push | a workstation of the site that reaches YOUR registry | `deploy/airgap/install.sh --bundle <dir> --step push --registry <prefix as seen by the nodes> [--push-registry <address as seen by the workstation>] [--insecure]` | `SHA256SUMS` verified; images pushed (`crane push`); `generated/graal-airgap.yaml` and `generated/keycloak-airgap.yaml` |
+| 2b. Install | a workstation that reaches the Kubernetes API | `deploy/airgap/install.sh --bundle <dir> --step helm -n graal --values-graal <f>… --values-keycloak <f>…` | `graal-keycloak` then `graal`, from `charts/`, your values then the generated overlays |
 
-`--etape tout` enchaîne 2a et 2b quand un seul poste atteint les deux. Outils : `helm` ≥ 3.14 et `crane`
-(go-containerregistry, Apache-2.0), plus `docker` pour `--depuis-docker`. Aucun dépôt de charts : le
-sous-chart keycloakx est vendoré.
+`--step all` chains 2a and 2b when a single workstation reaches both. Tools: `helm` ≥ 3.14 and `crane`
+(go-containerregistry, Apache-2.0), plus `docker` for `--from-docker`. No chart repository: the
+keycloakx subchart is vendored.
 
-## Ce que le bundle contient, et pourquoi c'est la bonne liste
+## What the bundle contains, and why it is the right list
 
-Les images ne sont pas listées à la main : `bundle.sh` **rend** les charts avec VOS valeurs et lit
-chaque `image:` des conteneurs et init-containers, puis chaque `GRAAL_RUNTIME_IMAGE_*` du ConfigMap de
-graal-api — les images que graal-api passera aux jobs des utilisateurs. Une image de runtime absente
-du bundle donnerait un job en `ImagePullBackOff` sur le site ; une valeur vide (`api.runtimeImages.<type>:
-""`) coupe le type (501) au lieu de le laisser échouer. `--runtime python,toolbox` restreint la liste,
-`--sans-runtime` la retire, `--image` ajoute ce que le chart ne rend pas (votre PostgreSQL, les images
-système de votre distribution Kubernetes).
+Images are not listed by hand: `bundle.sh` **renders** the charts with YOUR values and reads
+every `image:` of the containers and init containers, then every `GRAAL_RUNTIME_IMAGE_*` of the graal-api
+ConfigMap — the images that graal-api will pass to users' jobs. A runtime image absent
+from the bundle would give a job in `ImagePullBackOff` on the site; an empty value (`api.runtimeImages.<type>:
+""`) turns the type off (501) instead of letting it fail. `--runtime python,toolbox` restricts the list,
+`--without-runtime` removes it, `--image` adds what the chart does not render (your PostgreSQL, the system
+images of your Kubernetes distribution).
 
-`manifest.tsv` : une ligne par image — la référence cible (sans digest), le fichier, le type
-(`oci` / `docker`), le digest attendu (celui des valeurs, s'il y en a un), le digest du bundle, et les
-types de job qu'elle sert.
+`manifest.tsv`: one line per image — the target reference (without digest), the file, the type
+(`oci` / `docker`), the expected digest (the one in the values, if there is one), the bundle's digest, and the
+job types it serves.
 
-## Le registre : `global.imageRegistry`
+## The registry: `global.imageRegistry`
 
-`global.imageRegistry` est OBLIGATOIRE (DP-1, 2026-11-12) : les références du chart lui sont
-RELATIVES (`graal/graal-api`, `graal-runtime/python`…), et `graal.registry` (`_helpers.tpl`) les en
-préfixe — images rendues **et** images de runtime. Au bundle, posez le registre SOURCE (celui que
-l'éditeur vous indique) : `--set-graal global.imageRegistry=<registre source>` et, côté keycloak,
-`keycloakx.image.repository` complet. `install.sh --etape pousser` écrit ensuite
-`global.imageRegistry: <préfixe>` (VOTRE registre) ; le chemin reste le même. Il écrit aussi, par composant, le tag et le **digest relus dans votre
-registre** (`crane digest`) : un digest de Harbor ne vaut plus rien quand l'image a été réempaquetée
-(`docker save` recompose le manifeste), et le chart tire par digest (ADR 0030). Avec une disposition OCI
-(`crane pull --format=oci`), le digest est conservé — mais seulement pour la plateforme tirée
-(linux/amd64) : un digest d'INDEX multi-plateformes ne se retrouve pas, d'où la relecture
-systématique. L'image de Keycloak (sous-chart) se règle par `keycloakx.image.repository`, que la
-surcouche keycloak pose.
+`global.imageRegistry` is MANDATORY (DP-1, 2026-11-12): the chart's references are
+RELATIVE to it (`graal/graal-api`, `graal-runtime/python`…), and `graal.registry` (`_helpers.tpl`) prefixes
+them with it — rendered images **and** runtime images. At bundle time, set the SOURCE registry (the one the
+vendor gives you): `--set-graal global.imageRegistry=<source registry>` and, on the keycloak side, the full
+`keycloakx.image.repository`. `install.sh --step push` then writes
+`global.imageRegistry: <prefix>` (YOUR registry); the path stays the same. It also writes, per component, the tag and the **digest read back from your
+registry** (`crane digest`): a Harbor digest is worth nothing once the image has been repackaged
+(`docker save` recomposes the manifest), and the chart pulls by digest (ADR 0030). With an OCI layout
+(`crane pull --format=oci`), the digest is preserved — but only for the pulled platform
+(linux/amd64): a multi-platform INDEX digest cannot be recovered, hence the systematic
+read-back. The Keycloak image (subchart) is set with `keycloakx.image.repository`, which the
+keycloak overlay sets.
 
-## Prouvé
+## Proven
 
-`dev/airgap/preuve.sh` (sous `dev/verrou.sh pile-a 60m`) le joue sur un nœud k3s dont l'UNIQUE réseau
-docker est `--internal` (aucune sortie), registre local sur ce réseau, `--system-default-registry`
-pour que même la pause et CoreDNS viennent du registre. Résultat et limites :
-`dev/k3d/platform/README.md`, « Installation hors ligne ».
+`dev/airgap/proof.sh` (under `dev/lock.sh stack-a 60m`) plays it on a k3s node whose ONLY docker
+network is `--internal` (no egress), local registry on that network, `--system-default-registry`
+so that even pause and CoreDNS come from the registry. Result and limits:
+`dev/k3d/platform/README.md`, "Air-gapped installation".
 
-## Ce qui n'est pas couvert
+## What is not covered
 
-| # | Point | Pourquoi |
+| # | Point | Why |
 |---|---|---|
-| 1 | Signature cosign des images sur le site | `crane push` recopie les couches, pas les signatures (artefacts `sha256-….sig`) : à recopier par `cosign copy` si la vérification de signature est exigée chez vous |
-| 2 | Images système de VOTRE distribution | la preuve embarque celles de k3s (pause, CoreDNS) par `--image` ; une autre distribution a les siennes |
-| 3 | `deploy/postgres` (Zalando) | empaqueté, mais son opérateur et l'image Spilo sont hors bundle : le profil vanilla prend une base fournie |
-| 4 | Registre avec authentification | `crane auth login` sur le poste qui pousse, et un `imagePullSecrets` dans vos valeurs (`kubectl create secret docker-registry`) |
+| 1 | cosign signature of the images on the site | `crane push` copies the layers, not the signatures (`sha256-….sig` artifacts): copy them again with `cosign copy` if signature verification is required where you are |
+| 2 | System images of YOUR distribution | the proof embeds those of k3s (pause, CoreDNS) through `--image`; another distribution has its own |
+| 3 | `deploy/postgres` (Zalando) | packaged, but its operator and the Spilo image are outside the bundle: the vanilla profile takes a supplied database |
+| 4 | Registry with authentication | `crane auth login` on the pushing workstation, and an `imagePullSecrets` in your values (`kubectl create secret docker-registry`) |

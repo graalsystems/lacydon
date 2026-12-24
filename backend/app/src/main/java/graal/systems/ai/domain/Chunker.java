@@ -13,10 +13,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Le découpage d'un document en morceaux d'au plus {@code size} caractères, qui se recouvrent de
- * {@code overlap} caractères : on coupe de préférence à une fin de paragraphe, puis de phrase, puis
- * d'espace, jamais au milieu d'un mot quand on peut l'éviter. Déterministe : le même texte donne les
- * mêmes morceaux (une réindexation ne change rien).
+ * The splitting of a document into chunks of at most {@code size} characters, which overlap by
+ * {@code overlap} characters: the cut is preferably made at the end of a paragraph, then of a sentence, then at
+ * a space, never in the middle of a word when it can be avoided. Deterministic: the same text gives the
+ * same chunks (reindexing changes nothing).
  */
 public final class Chunker {
 
@@ -54,7 +54,7 @@ public final class Chunker {
             if (next <= start) {
                 next = end;
             }
-            // reprendre sur un début de mot
+            // resume at the start of a word
             while (next < end && next > 0 && !Character.isWhitespace(normalized.charAt(next - 1))) {
                 next++;
             }
@@ -63,7 +63,7 @@ public final class Chunker {
         return chunks;
     }
 
-    /** La meilleure coupure dans [from, to) : paragraphe, sinon fin de phrase, sinon espace. */
+    /** The best cut in [from, to): paragraph, otherwise end of sentence, otherwise space. */
     static int lastBoundary(String text, int from, int to) {
         int paragraph = text.lastIndexOf("\n\n", to - 1);
         if (paragraph >= from) {

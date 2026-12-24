@@ -1,44 +1,44 @@
 # SPDX-License-Identifier: Apache-2.0
-# python — runtime des jobs Python (type `python`, et `lowcode` en mode pandas ;
-# orchestrateur-runs.md §3.1, §3.27). Remplace graalsystems/python:3.9-release-2.
-# Ajouts : pyiceberg (ADR 0020) et le client MLflow épinglé (requirements.in),
-# tini en PID 1 (/usr/bin/tini, §6.4) et curl (init `unseal`, script
-# `s3-credentials`, §6.3). L'entrypoint du run n'est PAS dans l'image : il vient de
-# la ConfigMap `r-<clé>-run` (§3.1).
+# python — runtime of Python jobs (`python` type, and `lowcode` in pandas mode;
+# run-orchestrator.md §3.1, §3.27). Replaces graalsystems/python:3.9-release-2.
+# Additions: pyiceberg (ADR 0020) and the pinned MLflow client (requirements.in),
+# tini as PID 1 (/usr/bin/tini, §6.4) and curl (`unseal` init, `s3-credentials`
+# script, §6.3). The run entrypoint is NOT in the image: it comes from
+# the `r-<key>-run` ConfigMap (§3.1).
 #
-# pip à l'exécution, sans root, dans les deux modes du pod :
-# - rootfs inscriptible (le pod d'aujourd'hui, run.sh legacy) : site-packages et
-#   /usr/local/bin appartiennent à 10001, un `pip3 install` nu fonctionne ;
-# - readOnlyRootFilesystem : `pip3 install --user …` écrit dans $HOME/.local, déjà
-#   sur sys.path (site utilisateur) et sur PATH (bin). Pas de PIP_USER=1 imposé :
-#   il casserait tout `pip install` dans un venv créé par l'utilisateur.
+# pip at run time, without root, in both pod modes:
+# - writable rootfs (today’s pod, legacy run.sh): site-packages and
+#   /usr/local/bin belong to 10001, a bare `pip3 install` works;
+# - readOnlyRootFilesystem: `pip3 install --user …` writes to $HOME/.local, already
+#   on sys.path (user site) and on PATH (bin). No PIP_USER=1 imposed:
+#   it would break any `pip install` in a venv created by the user.
 FROM python:3.11-slim-bookworm@sha256:a36c24f9cbdf4fd0f52d67f0823eeac19c2028c637cecc392d97f980d4fec56b
 
-# Paquets Debian 12 épinglés (relevés le 2026-09-28 sur ce digest).
+# Pinned Debian 12 packages (read on 2026-09-28 on this digest).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1+b3 \
         curl=7.88.1-10+deb12u15 \
     && rm -rf /var/lib/apt/lists/*
 
-# Dépendances Python : verrou complet (transitif, pip compris), chaque fichier vérifié
-# par son sha256 (--require-hashes), roues uniquement (--only-binary : aucune
-# construction qui tirerait des dépendances de build non vérifiées), --no-deps : rien
-# hors du verrou. requirements.in -> requirements.lock (commande en tête du verrou).
+# Python dependencies: complete lock (transitive, pip included), each file verified
+# by its sha256 (--require-hashes), wheels only (--only-binary: no
+# build that would pull unverified build dependencies), --no-deps: nothing
+# outside the lock. requirements.in -> requirements.lock (command at the top of the lock).
 COPY requirements.lock /tmp/requirements.lock
-# Correctif de la signature distante de pyiceberg 0.12.0 (course entre threads, 403 `anonymous` sur
-# RGW au second append — voir patch_pyiceberg_signer.py), prouvé au build par test_signer_race.py.
+# Fix for the remote signing of pyiceberg 0.12.0 (race between threads, 403 `anonymous` on
+# RGW on the second append — see patch_pyiceberg_signer.py), proven at build by test_signer_race.py.
 COPY patch_pyiceberg_signer.py test_signer_race.py /tmp/
-# Index PyPI : la CI (`kaniko-build` du catalogue) passe le cache de la plateforme (Artifact
-# Keeper sur build) ; ailleurs, PyPI. Les fichiers servis sont ceux de PyPI : --require-hashes tient.
+# PyPI index: CI (the catalog's `kaniko-build`) passes the platform cache (Artifact
+# Keeper on build); elsewhere, PyPI. The files served are those of PyPI: --require-hashes holds.
 ARG PIP_INDEX_URL=https://pypi.org/simple/
-# Délai des clients : la CI passe 300 s — un amont
-# muet fait servir l'index périmé du cache en ~30 s. Défauts = ceux de pip et uv.
+# Client timeout: CI passes 300 s — a silent
+# upstream gets the stale index of the cache served in ~30 s. Defaults = those of pip and uv.
 ARG PIP_DEFAULT_TIMEOUT=15
 ARG UV_HTTP_TIMEOUT=30
-# Un seul RUN : le chown se fait dans la même couche que l'installation (pas de
-# duplication de site-packages dans une couche de plus).
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
+# A single RUN: the chown happens in the same layer as the installation (no
+# duplication of site-packages in one more layer).
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
 RUN pip3 install --no-cache-dir --root-user-action=ignore --no-deps --require-hashes \
         --only-binary=:all: -r /tmp/requirements.lock \
     && pip3 check \

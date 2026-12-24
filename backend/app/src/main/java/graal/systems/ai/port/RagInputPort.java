@@ -19,7 +19,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.Map;
 
-/** Le RAG d'un projet (F7.7) : index, ingestion (texte, fichier, table), recherche, réponse sourcée. */
+/** The RAG of a project (F7.7): indexes, ingestion (text, file, table), search, sourced answer. */
 public interface RagInputPort {
 
     Flux<RagIndex> findIndexes(Tenant tenant, String projectId);

@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Confluence Cloud : pages d'un espace, corps `export_view`, permissions par page.
+"""Confluence Cloud: pages of a space, `export_view` body, permissions per page.
 
-Points d'API employés (tous listés, avec ce qu'on en suppose, dans « Ce qui n'est pas prouvé » du README) :
+API endpoints used (all listed, with what is assumed of them, in "What is not proven" in the README):
 
-    GET /wiki/api/v2/spaces[?keys=K]                          espaces
-    GET /wiki/api/v2/spaces/{id}/pages                        inventaire des pages (curseur)
+    GET /wiki/api/v2/spaces[?keys=K]                          spaces
+    GET /wiki/api/v2/spaces/{id}/pages                        page inventory (cursor)
     GET /wiki/api/v2/pages/{id}?body-format=export_view&include-labels=true
-    GET /wiki/api/v2/spaces/{id}/permissions                  droits de l'espace (opération read)
-    GET /wiki/api/v2/folders/{id}                             parent d'un dossier
+    GET /wiki/api/v2/spaces/{id}/permissions                  space permissions (read operation)
+    GET /wiki/api/v2/folders/{id}                             parent of a folder
     GET /wiki/rest/api/content?spaceKey=K&type=page&expand=restrictions.read.restrictions.*
     GET /wiki/rest/api/content/{id}/restriction/byOperation/read
-    GET /wiki/rest/api/group/{id}/membersByGroupId            développement d'un groupe
-    GET /wiki/rest/api/user?accountId=…                       email et nom d'un compte
+    GET /wiki/rest/api/group/{id}/membersByGroupId            expansion of a group
+    GET /wiki/rest/api/user?accountId=…                       email and name of an account
 
-Détection de changement : `version.number`. Suppressions : comparaison avec l'inventaire complet.
+Change detection: `version.number`. Deletions: comparison with the complete inventory.
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ class ConfluenceSource:
         self._groups: dict[str, tuple[Member, ...] | None] = {}
         self._snapshot: _Snapshot | None = None
 
-    # Appels --------------------------------------------------------------------------------
+    # Calls --------------------------------------------------------------------------------
 
     def _get(
         self, path: str, params: Mapping[str, Any] | None = None, **kw: Any
@@ -118,7 +118,7 @@ class ConfluenceSource:
                 self.complete = False
                 return
 
-    # Conteneurs ----------------------------------------------------------------------------
+    # Containers ----------------------------------------------------------------------------
 
     def list_containers(self) -> list[str]:
         return sorted(
@@ -130,7 +130,7 @@ class ConfluenceSource:
             self._paginate_v2("/wiki/api/v2/spaces", {"keys": key, "limit": 1})
         )
         if not found:
-            raise SourceError(f"espace Confluence introuvable : {key}")
+            raise SourceError(f"Confluence space not found: {key}")
         return found[0]
 
     def _inventory(self, space_id: str) -> list[dict[str, Any]]:
@@ -245,9 +245,9 @@ class ConfluenceSource:
         entries: Mapping[str, Mapping[str, Any]],
         scan_state: Mapping[str, Any] | None = None,
     ) -> Iterator[tuple[str, list[Layer] | None]]:
-        """Permissions seules : une paire (chemin, couches) par entrée, `None` si la page a disparu.
+        """Permissions only: one pair (path, layers) per entry, `None` if the page is gone.
 
-        `scan_state` (curseur de `extract`) est inutile ici : l'inventaire complet dit déjà ce qui existe.
+        `scan_state` (`extract` cursor) is useless here: the complete inventory already says what exists.
         """
         space = self._space(container)
         space_id = str(space["id"])
@@ -362,7 +362,7 @@ class ConfluenceSource:
         users = (restrictions.get("user") or {}).get("results") or []
         groups = (restrictions.get("group") or {}).get("results") or []
         if not users and not groups:
-            return None  # aucune restriction à ce niveau : la couche n'existe pas
+            return None  # no restriction at this level: the layer does not exist
         entries: list[Any] = []
         for user in users:
             entries.append(
@@ -376,7 +376,7 @@ class ConfluenceSource:
                 entries.extend(self._group_entries(gid, group.get("name")))
         return tuple(entries)
 
-    # Annuaire ------------------------------------------------------------------------------
+    # Directory ------------------------------------------------------------------------------
 
     def _user(self, account_id: str) -> dict[str, Any] | None:
         if account_id not in self._users:
@@ -444,7 +444,7 @@ class ConfluenceSource:
 
 
 class _Snapshot:
-    """Ce qu'une exécution sait des permissions d'un espace (paresseux, jamais conservé)."""
+    """What a run knows about the permissions of a space (lazy, never kept)."""
 
     def __init__(self, space_id: str, space_key: str) -> None:
         self.space_id = space_id

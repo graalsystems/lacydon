@@ -11,18 +11,18 @@ import {
 } from './node-types';
 
 /**
- * Conversion `Graph.metadata.flow` ↔ nœuds/arêtes xyflow.
+ * Conversion `Graph.metadata.flow` ↔ xyflow nodes/edges.
  *
- * **Le contrat n'a pas de place pour un graphe.** Le schéma `Graph` de `merged.yaml` expose
- * `id`, `name`, `description`, `version`, `owner`, `type`, `created`, `updated`, `labels` et
- * `metadata` — rien de plus. Le legacy stockait les nœuds dans `metadata.flow` et l'aperçu dans
- * `metadata.preview` (`draw/draw.service.ts`, patches sur `/metadata/flow`). On reprend
- * exactement cette convention : la console n'invente pas une forme qui l'arrangerait, elle
- * reprend celle qui existe déjà en base. Le manque est remonté dans le rapport de portage.
+ * **The contract has no room for a graph.** The `Graph` schema of `merged.yaml` exposes
+ * `id`, `name`, `description`, `version`, `owner`, `type`, `created`, `updated`, `labels` and
+ * `metadata` — nothing more. The legacy stored the nodes in `metadata.flow` and the preview in
+ * `metadata.preview` (`draw/draw.service.ts`, patches on `/metadata/flow`). We keep
+ * exactly this convention: the console does not invent a shape that would suit it, it
+ * keeps the one that already exists in the database. The gap is raised in the porting report.
  *
- * Tout ce qui vient de `metadata` est traité comme **non fiable** : c'est un `object` libre au
- * contrat, donc une ancienne version ou un agent peut y avoir écrit n'importe quoi. Un nœud
- * illisible est ignoré, pas rendu à moitié.
+ * Everything that comes from `metadata` is treated as **untrusted**: it is a free `object` in the
+ * contract, so an old version or an agent may have written anything into it. An unreadable
+ * node is ignored, not half rendered.
  */
 export type GraalNodeData = {
   label: string;
@@ -45,15 +45,15 @@ const asNumber = (value: unknown, fallback = 0): number =>
 function paramsOf(value: unknown, type: NodeTypeId): NodeParams {
   const raw = asRecord(value);
   const params: NodeParams = { ...NODE_TYPES[type].defaults };
-  // Seules les clés du registre sont reprises : `metadata` est libre au contrat, une clé
-  // inconnue n'aurait ni libellé traduit ni champ pour la corriger.
+  // Only the registry keys are kept: `metadata` is free in the contract, an unknown
+  // key would have neither a translated label nor a field to correct it.
   for (const [key, item] of Object.entries(raw)) {
     if (typeof item === 'string' && isNodeParamKey(key)) params[key] = item;
   }
   return params;
 }
 
-/** `metadata.flow` → nœuds xyflow. Les entrées inexploitables sont écartées en silence. */
+/** `metadata.flow` → xyflow nodes. Unusable entries are silently discarded. */
 export function toNodes(graph: ContractGraphDetail | undefined): GraalNode[] {
   const flow = asRecord(asRecord(graph?.metadata)['flow']);
   const raw = Array.isArray(flow['nodes']) ? flow['nodes'] : [];
@@ -88,14 +88,14 @@ export function toEdges(graph: ContractGraphDetail | undefined): Edge[] {
     const edge = asRecord(item);
     const source = asString(edge['source']);
     const target = asString(edge['target']);
-    // Une arête qui pend dans le vide casserait le rendu : on ne la garde pas.
+    // An edge dangling in the void would break rendering: we do not keep it.
     if (!known.has(source) || !known.has(target)) return;
     edges.push({ id: asString(edge['id'], `e${index}`), source, target, type: 'smoothstep' });
   });
   return edges;
 }
 
-/** Nœuds/arêtes → la forme rangée dans `metadata.flow`, et envoyée à `applyTask` comme `dag`. */
+/** Nodes/edges → the shape stored in `metadata.flow`, and sent to `applyTask` as `dag`. */
 export function toFlow(nodes: GraalNode[], edges: Edge[]) {
   return {
     nodes: nodes.map((node) => ({
@@ -110,7 +110,7 @@ export function toFlow(nodes: GraalNode[], edges: Edge[]) {
   };
 }
 
-/** Identifiant de nœud unique dans le graphe courant : `filter`, `filter-2`, `filter-3`… */
+/** Unique node id in the current graph: `filter`, `filter-2`, `filter-3`… */
 export function nextNodeId(type: NodeTypeId, nodes: GraalNode[]): string {
   const taken = new Set(nodes.map((node) => node.id));
   if (!taken.has(type)) return type;
@@ -120,8 +120,8 @@ export function nextNodeId(type: NodeTypeId, nodes: GraalNode[]): string {
 }
 
 /**
- * Validation minimale avant export : un pipeline sans source ou sans destination ne produit rien
- * d'exécutable. On le dit dans l'écran plutôt que d'envoyer un DAG vide au générateur.
+ * Minimal validation before export: a pipeline without a source or a destination produces nothing
+ * runnable. We say so on screen rather than sending an empty DAG to the generator.
  */
 export type FlowProblem = 'empty' | 'noSource' | 'noSink' | 'disconnected' | null;
 

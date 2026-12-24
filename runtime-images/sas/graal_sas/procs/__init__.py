@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Les procédures de la liste publiée. Une procédure absente lève Unsupported avec son nom."""
+"""The procedures of the published list. A missing procedure raises Unsupported with its name."""
 
 from ..errors import Unsupported
 
 KNOWN_UNSUPPORTED = {
     "REG", "LOGISTIC", "GLM", "MIXED", "GENMOD", "SURVEYMEANS", "SURVEYFREQ", "SURVEYREG", "SURVEYLOGISTIC",
     "SURVEYSELECT", "UNIVARIATE", "CORR", "TTEST", "ANOVA", "NPAR1WAY", "PHREG", "LIFETEST", "ARIMA", "FORECAST",
-    "SGSCATTER", "SGPANEL", "GPLOT", "GCHART", "GRAPH", "OPTIONS", "CAS", "S3",
+    "SGSCATTER", "SGPANEL", "GPLOT", "GCHART", "GRAPH", "OPTIONS", "CASES", "S3",
     "SETINIT", "PRODUCT_STATUS", "HTTP", "JSON", "FCMP", "DS2", "IML", "LUA", "PYTHON", "OPTMODEL", "EXPAND",
     "TIMESERIES", "STANDARD", "RANK", "PRINTTO", "COPY", "CATALOG", "CIMPORT", "CPORT", "COMPARE", "DOCUMENT",
     "TEMPLATE", "STDIZE", "FASTCLUS", "CLUSTER", "PRINCOMP", "FACTOR", "DISCRIM", "HPSPLIT", "MI", "MIANALYZE",

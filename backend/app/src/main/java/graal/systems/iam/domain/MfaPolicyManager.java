@@ -26,10 +26,10 @@ import reactor.core.publisher.Mono;
 import java.util.Locale;
 
 /**
- * F8.8 (2026-10-11) : imposer le double facteur dans le realm du locataire — {@code OFF},
- * {@code ADMINS} (les Tenant Administrators, directement ou par un groupe) ou {@code ALL} ; methode
- * {@code OTP} ou {@code WEBAUTHN}. Lire et modifier : {@code /tenant/admin}. La politique se relit
- * dans le realm (aucune copie en base), le droit passe AVANT la forme.
+ * F8.8 (2026-10-11): enforcing two-factor authentication in the tenant's realm — {@code OFF},
+ * {@code ADMINS} (the Tenant Administrators, directly or through a group) or {@code ALL}; method
+ * {@code OTP} or {@code WEBAUTHN}. Read and change: {@code /tenant/admin}. The policy is read back
+ * from the realm (no copy in the database), the permission comes BEFORE the shape.
  */
 @Slf4j
 @Service
@@ -92,7 +92,7 @@ public class MfaPolicyManager implements MfaPolicyManagerInputPort {
                 .flatMap(current -> this.mfaAdministratorsAdapter.findAdministratorAccounts(tenant).collectList()
                         .flatMap(accounts -> this.remoteMfaPolicyAdapter.applyPolicy(tenant, current, accounts)))
                 .onErrorResume(e -> {
-                    log.warn("Resynchronisation du double facteur des administrateurs de {} non faite ({})", tenant.getId(),
+                    log.warn("Resync of two-factor authentication for the administrators of {} not done ({})", tenant.getId(),
                             e.getClass().getSimpleName());
                     return Mono.empty();
                 })

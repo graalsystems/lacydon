@@ -5,18 +5,18 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-26-run-started-at.xml">
 
-    <!-- 2026-10-26 (facturation à l'usage) : run.started_at, le moment où le run a EFFECTIVEMENT démarré
-         (événement `started` : conteneur principal lancé sur Kubernetes, requête SQL partie, run du device en
-         marche). La durée facturée va de started_at à la fin : la file d'attente, le tirage de l'image et le
-         Pending ne sont plus facturés. Posée UNE fois (coalesce) par EventManager via transitionRun ; nulle =
-         aucun démarrage connu = 0 minute facturée.
+    <!-- 2026-10-26 (usage-based billing): run.started_at, the moment the run ACTUALLY started
+         (`started` event: main container launched on Kubernetes, SQL query sent, device run
+         running). The billed duration goes from started_at to the end: the queue, the image pull and
+         Pending are no longer billed. Set ONCE (coalesce) by EventManager through transitionRun; null =
+         no known start = 0 minutes billed.
 
-         Runs EN COURS au déploiement (non finis) : started_at est repris de leur événement `started` déjà
-         écrit dans s_system.event (le plus ancien) — c'est le même instant, pas une estimation. Un run en
-         cours sans événement `started` n'a pas démarré (prestart, Pending, ImagePullBackOff) : il reste nul.
-         On ne retient PAS `created` pour un run au statut `running` : `prestart` (Job créé, pod pas encore
-         planifié) pose déjà ce statut, ce serait facturer l'attente qu'on retire.
-         Colonne ADDITIVE ; rollback : la supprimer. -->
+         Runs IN PROGRESS at deployment (not finished): started_at is taken from their `started` event already
+         written in s_system.event (the oldest) — it is the same instant, not an estimate. A run in
+         progress without a `started` event has not started (prestart, Pending, ImagePullBackOff): it stays
+         null. We do NOT take `created` for a run with status `running`: `prestart` (Job created, pod not yet
+         scheduled) already sets this status, that would bill the waiting we are removing.
+         ADDITIVE column; rollback: drop it. -->
     <changeSet author="graal" id="2026-10-26-run-started-at-1-column">
         <preConditions onFail="MARK_RAN">
             <not>

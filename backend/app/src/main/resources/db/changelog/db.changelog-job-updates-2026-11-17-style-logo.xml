@@ -5,10 +5,10 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-17-style-logo.xml">
 
-    <!-- 2026-11-17 (F9.11, marque blanche avant connexion) : le logo TELEVERSE d'un locataire. Il est servi par
-         l'origine de la console (GET /api/v1/brand/{tenant}/logo), car la CSP `img-src 'self'` refuse un logo
-         heberge ailleurs. Une ligne par locataire (cle = id du locataire, comme `style`), octets valides par
-         l'application (PNG ou SVG inerte, 256 Kio au plus). Table ADDITIVE ; rollback : la supprimer. -->
+    <!-- 2026-11-17 (F9.11, white label before login): a tenant's UPLOADED logo. It is served by
+         the console's origin (GET /api/v1/brand/{tenant}/logo), because the CSP `img-src 'self'` refuses a
+         logo hosted elsewhere. One row per tenant (key = tenant id, like `style`), bytes validated by
+         the application (PNG or inert SVG, 256 KiB at most). ADDITIVE table; rollback: drop it. -->
     <changeSet author="graal" id="2026-11-17-style-logo-1-table">
         <preConditions onFail="MARK_RAN">
             <not>

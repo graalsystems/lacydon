@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Suivi local des runs : application, statuts, logs, résultats, ménage.
+"""Local tracking of the runs: application, statuses, logs, results, cleanup.
 
-Tout est « par niveau » : à chaque passage, l'agent relit l'état du k3s (Jobs, Deployments, Pods
-portant ``graal.systems/managed-by=graal-edge-agent``) et le compare à sa base. Le watch des pods ne
-fait que réveiller la boucle : un événement perdu ne coûte qu'un délai.
+Everything is "level based": at every pass, the agent rereads the state of k3s (Jobs, Deployments, Pods
+carrying ``graal.systems/managed-by=graal-edge-agent``) and compares it with its database. The pod watch
+only wakes the loop: a lost event only costs a delay.
 
-Statuts émis (``run``) : ``running`` (pod démarré, ou service disponible), ``complete`` / ``failed``
-(Job), ``killed`` (annulation, retrait de l'état désiré). Un statut terminal n'est émis qu'une fois.
+Statuses emitted (``run``): ``running`` (pod started, or service available), ``complete`` / ``failed``
+(Job), ``killed`` (cancellation, removal from the desired state). A terminal status is emitted only once.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from .store import Run, Store
 
 log = logging.getLogger("graal_edge_agent.tracker")
 
-# Un pod coincé sur l'une de ces raisons ne démarrera jamais : le run échoue tout de suite.
+# A pod stuck on one of these reasons will never start: the run fails immediately.
 FATAL_WAITING = {
     "InvalidImageName",
     "ErrImageNeverPull",
@@ -88,7 +88,7 @@ def _job_outcome(job: dict[str, Any]) -> tuple[str, str | None] | None:
         if cond.get("type") == "Failed":
             reason = cond.get("reason") or "Failed"
             if reason == "DeadlineExceeded":
-                return FAILED, "TIMEOUT: timeout_s dépassé (activeDeadlineSeconds)"
+                return FAILED, "TIMEOUT: timeout_s exceeded (activeDeadlineSeconds)"
             return FAILED, f"JOB_FAILED: {reason}"
     return None
 
@@ -119,7 +119,7 @@ class Tracker:
     def now_ms(self) -> int:
         return int(self.clock() * 1000)
 
-    # ── application des runs acceptés ─────────────────────────────────────────
+    # ── application of the accepted runs ──────────────────────────────────────
 
     def ensure_base(self) -> None:
         if not self.sa_ready:
@@ -141,11 +141,11 @@ class Tracker:
     def _apply(self, run: Run) -> None:
         now = self.now_ms()
         if run.source == "run" and run.not_after is not None and now / 1000 > run.not_after:
-            self._terminal(run, FAILED, reason="RUN_EXPIRED: not_after dépassé avant le lancement")
+            self._terminal(run, FAILED, reason="RUN_EXPIRED: not_after passed before the launch")
             return
         try:
             spec = EdgeRunSpec.from_dict(run.spec)
-            resources = self.policy().check(spec)  # la politique a pu changer depuis l'ack
+            resources = self.policy().check(spec)  # the policy may have changed since the ack
         except (SpecError, PolicyError) as e:
             self._terminal(run, FAILED, reason=f"RUN_REJECTED: {e}")
             return
@@ -159,15 +159,15 @@ class Tracker:
         )
         try:
             self.backend.apply(objects)
-        except Exception as e:  # k3s indisponible : on réessaiera au prochain passage
+        except Exception as e:  # k3s unavailable: we will retry on the next pass
             log.warning(
-                "objets du run non créés : nouvel essai",
+                "run objects not created: new attempt",
                 extra={"run_id": run.run_id, "error": str(e)[:300]},
             )
             self.store.set_status(run.run_id, "pending", now, error=str(e)[:500])
             return
         self.store.set_status(run.run_id, "applied", now)
-        log.info("objets du run créés", extra={"run_id": run.run_id, "mode": run.mode})
+        log.info("run objects created", extra={"run_id": run.run_id, "mode": run.mode})
 
     def _terminal(
         self,
@@ -187,7 +187,7 @@ class Tracker:
                 run.run_id, status, reason=reason, exit_code=exit_code, results=results
             )
         log.info(
-            "run terminé",
+            "run finished",
             extra={
                 "run_id": run.run_id,
                 "status": status,
@@ -201,7 +201,7 @@ class Tracker:
             self.store.set_status(run.run_id, RUNNING, self.now_ms())
             self.emitter.run(run.run_id, RUNNING)
 
-    # ── statuts ───────────────────────────────────────────────────────────────
+    # ── statuses ───────────────────────────────────────────────────────────────
 
     def sync(self) -> None:
         active = [r for r in self.store.runs(active=True) if r.status in ("applied", RUNNING)]
@@ -223,7 +223,7 @@ class Tracker:
     ) -> None:
         if job is None:
             if now - run.updated_ms > LOST_AFTER_MS:
-                self._terminal(run, FAILED, reason="JOB_LOST: Job introuvable dans le k3s")
+                self._terminal(run, FAILED, reason="JOB_LOST: Job not found in k3s")
             return
         fatal = _fatal_waiting(pods)
         if fatal:
@@ -233,7 +233,7 @@ class Tracker:
             return
         outcome = _job_outcome(job)
         if run.status == "applied" and _started(pods):
-            self._running(run)  # même si le Job a déjà fini : running précède toujours le terminal
+            self._running(run)  # even if the Job has already finished: running always precedes the terminal status
         if outcome is None:
             return
         status, reason = outcome
@@ -247,7 +247,7 @@ class Tracker:
                 results = logship.parse_results(tail)
             except Exception as e:
                 log.warning(
-                    "résultats non relus", extra={"run_id": run.run_id, "error": str(e)[:200]}
+                    "results not reread", extra={"run_id": run.run_id, "error": str(e)[:200]}
                 )
         exit_code = _exit_code(pods)
         if (
@@ -255,15 +255,15 @@ class Tracker:
             and exit_code not in (None, 0)
             and reason == "JOB_FAILED: BackoffLimitExceeded"
         ):
-            reason = f"EXIT_CODE: le conteneur est sorti en {exit_code}"
+            reason = f"EXIT_CODE: the container exited with {exit_code}"
         self._terminal(run, status, reason=reason, exit_code=exit_code, results=results)
 
     def _sync_service(
         self, run: Run, deployment: dict[str, Any] | None, pods: list[dict[str, Any]]
     ) -> None:
         if deployment is None:
-            # Supprimé à la main, ou k3s réinstallé : l'état désiré le recrée.
-            log.warning("service absent du k3s : recréé", extra={"run_id": run.run_id})
+            # Deleted by hand, or k3s reinstalled: the desired state re-creates it.
+            log.warning("service missing from k3s: recreated", extra={"run_id": run.run_id})
             self.store.set_status(run.run_id, "pending", self.now_ms())
             return
         fatal = _fatal_waiting(pods)
@@ -299,7 +299,7 @@ class Tracker:
             try:
                 journal = self.backend.read_log(_pod_name(pod), since_seconds=since)
             except Exception as e:
-                log.warning("logs non relus", extra={"run_id": run.run_id, "error": str(e)[:200]})
+                log.warning("logs not read back", extra={"run_id": run.run_id, "error": str(e)[:200]})
                 return
             fresh, cursor = logship.new_lines(journal, cursor)
             lines.extend(fresh)
@@ -315,22 +315,22 @@ class Tracker:
                 )
             self.store.set_log_cursor(run.run_id, seq, run.log_lines + len(kept), cursor.dump())
         if capped:
-            log.info("plafond de logs atteint", extra={"run_id": run.run_id, "limit": limit})
+            log.info("log cap reached", extra={"run_id": run.run_id, "limit": limit})
 
-    # ── ménage ────────────────────────────────────────────────────────────────
+    # ── cleanup ───────────────────────────────────────────────────────────────
 
     def _delete(self, run_id: str) -> None:
         try:
             self.backend.delete_run(run_id)
         except Exception as e:
             log.warning(
-                "objets du run non supprimés : nouvel essai au ménage",
+                "run objects not deleted: new attempt at cleanup",
                 extra={"run_id": run_id, "error": str(e)[:200]},
             )
 
     def gc(self) -> None:
-        """Supprime ce qui ne doit plus tourner : runs annulés, services terminés ou retirés, et les
-        ConfigMap / NetworkPolicy orphelines d'un Job passé au TTL (7 j)."""
+        """Deletes what must no longer run: canceled runs, finished or removed services, and the orphan
+        ConfigMaps / NetworkPolicies of a Job past its TTL (7 d)."""
         seen: set[str] = set()
         workloads = set()
         for kind in ("Job", "Deployment"):
@@ -350,7 +350,7 @@ class Tracker:
         for run_id in sorted(seen):
             run = self.store.get_run(run_id)
             if run is not None and not run.terminal:
-                continue  # pending (création interrompue) ou actif : on n'y touche pas
+                continue  # pending (interrupted creation) or active: we do not touch it
             if run is None or run.status == KILLED or run.mode == "service" or run_id in orphans:
                 self._delete(run_id)
 

@@ -17,20 +17,21 @@ import reactor.core.publisher.Mono;
 import java.util.Map;
 
 /**
- * Ce que le domaine des ponts demande au pont YARN (ADR 0054) : la configuration d'un client Hadoop stock pour
- * un pont {@code yarn} — fichiers {@code *-site.xml} et, quand {@code withToken} (le domaine a vérifié que
- * l'appelant peut modifier le pont et utiliser son identité), le fichier de jetons et les clés S3 du bucket du pont
- * si son identité y a droit ({@link BucketKeysPort}). Implémenté par l'adaptateur du pont
+ * What the bridges domain asks the YARN bridge (ADR 0054): the configuration of a stock Hadoop client for
+ * a {@code yarn} bridge — {@code *-site.xml} files and, when {@code withToken} (the domain has verified that
+ * the caller can modify the bridge and use its identity), the token file and the S3 keys of the bridge's bucket
+ * if its identity is entitled to them ({@link BucketKeysPort}). Implemented by the bridge adapter
  * ({@code graal.systems.system.yarn}).
  */
 public interface YarnBridgeClientPort {
 
-    /** Le fichier des clés S3 du bucket du pont ({@code AWS_*}), dans la configuration rendue. */
+    /** The file of the S3 keys of the bridge's bucket ({@code AWS_*}), in the returned configuration. */
     String S3_FILE = "graal-s3.env";
 
     /**
-     * @param withToken  rendre le fichier de jetons (l'appelant peut modifier le pont et utiliser son identité)
-     * @param withS3Keys rendre aussi {@link #S3_FILE} si l'identité du pont y a droit (exige {@code withToken})
+     * @param withToken  return the token file (the caller can modify the bridge and use its identity)
+     * @param withS3Keys also return {@link #S3_FILE} if the bridge's identity is entitled to it (requires {@code
+     * withToken})
      */
     Mono<Map<String, String>> clientConfiguration(Tenant tenant, Bridge bridge, boolean withToken, boolean withS3Keys);
 }

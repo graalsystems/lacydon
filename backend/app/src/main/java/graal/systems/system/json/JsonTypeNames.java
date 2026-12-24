@@ -19,28 +19,28 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Le nom de type JSON d'un objet polymorphe du domaine ({@code Options}, {@code Task}...) : la
- * valeur de son {@code @JsonTypeName}, porte par le mixin que {@link CoreJacksonConfigurer}
- * enregistre — {@code "spark"}, {@code "database-migration"}, {@code "job"}. C'est le nom que
- * l'API expose dans le champ {@code type} et que la base stocke.
+ * The JSON type name of a polymorphic domain object ({@code Options}, {@code Task}...): the
+ * value of its {@code @JsonTypeName}, carried by the mixin that {@link CoreJacksonConfigurer}
+ * registers — {@code "spark"}, {@code "database-migration"}, {@code "job"}. It is the name that
+ * the API exposes in the {@code type} field and that the database stores.
  *
- * <p>Il sert de <strong>discriminant</strong> aux gabarits FreeMarker, a la place du nom de classe
- * Java qu'ils comparaient ({@code job.options.class.name == "graal.systems.system.SparkOptions"}) :
- * un nom de classe change avec le paquet, et un renommage de paquet que le compilateur accepte
- * rendait alors chaque comparaison fausse sans le moindre bruit. Le nom JSON, lui, est un contrat.</p>
+ * <p>It serves as <strong>discriminant</strong> for the FreeMarker templates, in place of the Java class
+ * name they used to compare ({@code job.options.class.name == "graal.systems.system.SparkOptions"}):
+ * a class name changes with the package, and a package rename that the compiler accepts
+ * then made every comparison false without the slightest noise. The JSON name, however, is a contract.</p>
  *
- * <p>Resolution : la classe puis ses ancetres, comme Jackson (qui herite les annotations des
- * surclasses et de leurs mixins) ; sur chacune, l'annotation du mixin, puis celle de la classe.
- * Aucun nom n'est jamais DEDUIT du nom de classe : un type sans nom est une erreur franche.</p>
+ * <p>Resolution: the class then its ancestors, like Jackson (which inherits the annotations of
+ * superclasses and their mixins); on each, the mixin's annotation, then the class's.
+ * No name is ever INFERRED from the class name: a type without a name is an outright error.</p>
  */
 public final class JsonTypeNames {
 
     /**
-     * Les types que les gabarits nomment mais que {@link CoreJacksonConfigurer} ne connait pas : ni
-     * mixin, ni sous-type enregistre, donc ni creables par l'API ni serialisables sous un nom. Leur
-     * nom est pose ICI, explicitement, plutot que deduit du nom de classe — ce qui referait
-     * dependre le discriminant du nommage Java. Leur donner un mixin changerait leur JSON : hors de
-     * propos d'un filet de renommage.
+     * The types that the templates name but that {@link CoreJacksonConfigurer} does not know: neither
+     * mixin nor registered subtype, hence neither creatable through the API nor serializable under a name. Their
+     * name is set HERE, explicitly, rather than inferred from the class name — which would make the
+     * discriminant depend on Java naming again. Giving them a mixin would change their JSON: out of
+     * scope for a renaming safety net.
      */
     private static final Map<Class<?>, String> UNREGISTERED = Map.of(
             AirflowOptions.class, "airflow",
@@ -53,19 +53,19 @@ public final class JsonTypeNames {
     }
 
     /**
-     * @return le nom JSON du type de {@code value}
-     * @throws IllegalArgumentException si ni la classe ni ses ancetres n'en portent
+     * @return the JSON name of the type of {@code value}
+     * @throws IllegalArgumentException if neither the class nor its ancestors carry one
      */
     public static String of(Object value) {
-        Objects.requireNonNull(value, "pas de nom de type pour null");
+        Objects.requireNonNull(value, "no type name for null");
         for (Class<?> type = value.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
             String name = declared(type);
             if (name != null) {
                 return name;
             }
         }
-        throw new IllegalArgumentException("Aucun @JsonTypeName pour " + value.getClass().getName()
-                + " : ajouter son mixin a CoreJacksonConfigurer (ou, a defaut, a JsonTypeNames.UNREGISTERED).");
+        throw new IllegalArgumentException("No @JsonTypeName for " + value.getClass().getName()
+                + ": add its mixin to CoreJacksonConfigurer (or, failing that, to JsonTypeNames.UNREGISTERED).");
     }
 
     private static String declared(Class<?> type) {

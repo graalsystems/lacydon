@@ -5,7 +5,10 @@ import { OpenWorkspaceRedirect } from '@/features/admin/workspaces/workspace-ope
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Ouvre l'espace dans cet onglet : la cible du renvoi de l'hôte d'un espace (navigation sans session). */
+/**
+ * Opens the workspace in this tab: the target of the redirect from a workspace host (navigation without a
+ * session).
+ */
 export const Route = createFileRoute('/$tenant/workspaces/$workspaceId_/open')({
   component: OpenWorkspaceRoute,
 });

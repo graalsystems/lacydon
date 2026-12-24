@@ -22,10 +22,10 @@ class AggregationVisitor(AbstractVisitor):
         self.row_buffer = row_buffer
         self.task = task
 
-    def field(self, column: str, combiner: str, alias: str):
-        """`.aggregate_field("colonne", fn, "alias")` et `"alias": getattr(word, "alias")`."""
+    def field(self, column: str, combine: str, alias: str):
+        """`.aggregate_field("column", fn, "alias")` and `"alias": getattr(word, "alias")`."""
         self.buffer.append(
-            f".aggregate_field({py_str(column)}, {combiner}, {py_str(alias)}) "
+            f".aggregate_field({py_str(column)}, {combine}, {py_str(alias)}) "
         )
         self.row_buffer.append(f"{py_str(alias)}: getattr(word, {py_str(alias)}), ")
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Extraction SharePoint : delta, reprise, suppression, permissions et résolution des groupes."""
+"""SharePoint extraction: delta, resume, deletion, permissions and group resolution."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def extract(env: Env, clock=None, **extra: str) -> dict:  # type: ignore[no-unty
 
 
 class JumpAfter:
-    """Horloge qui saute d'une heure quand `counter()` atteint `limit` : arrêt déterministe."""
+    """Clock that jumps by one hour when `counter()` reaches `limit`: deterministic stop."""
 
     def __init__(self, counter, limit: int, jump: float = 3600.0) -> None:  # type: ignore[no-untyped-def]
         self.counter, self.limit, self.jump = counter, limit, jump
@@ -41,7 +41,7 @@ def test_delta_pages_are_followed_and_files_downloaded_once(env: Env) -> None:
     seed_sharepoint(env.graph)
     summary = extract(env)
     assert summary["complete"] is True and summary["new"] == 3
-    assert env.graph.calls["delta"] == 2  # 5 éléments, 3 par page
+    assert env.graph.calls["delta"] == 2  # 5 items, 3 per page
     assert sorted(env.graph.downloads) == ["i-1", "i-2", "i-3"]
     entry = manifest_of(env, "sharepoint", SP_CONTAINER)[path("i-1")]
     assert entry["title"] == "politique.md"
@@ -89,10 +89,10 @@ def test_run_stopped_mid_way_resumes_without_downloading_twice(env: Env) -> None
     state = env.runtime("sharepoint", SP_CONTAINER).store.read_json(
         Store.state_key("sharepoint", SP_CONTAINER)
     )
-    assert "next_link" in state["scan"]  # le curseur n'est pas à la fin
+    assert "next_link" in state["scan"]  # the cursor is not at the end
     second = extract(env)
     assert second["complete"] is True and second["documents"] == 3
-    assert sorted(env.graph.downloads) == ["i-1", "i-2", "i-3"]  # chacun une seule fois
+    assert sorted(env.graph.downloads) == ["i-1", "i-2", "i-3"]  # each one only once
 
 
 def test_run_stops_before_the_oauth_token_expires(env: Env) -> None:
@@ -113,7 +113,7 @@ def test_lost_state_triggers_a_full_pass_that_still_detects_deletions(env: Env) 
     rt = env.runtime("sharepoint", SP_CONTAINER)
     rt.store.delete(Store.state_key("sharepoint", SP_CONTAINER))
     env.graph.items[DRIVE]["i-3"]["deleted"] = (
-        True  # supprimé sans delta : le curseur est perdu
+        True  # deleted without delta: the cursor is lost
     )
     env.graph.items[DRIVE]["i-3"]["seq"] = 0
     summary = extract(env)
@@ -179,7 +179,7 @@ def test_permission_calls_are_cached_per_folder_with_a_probe(env: Env) -> None:
             DRIVE, f"i-b{n}", f"b{n}.txt", prose(f"B{n}").encode(), parent="f-hr"
         )
     extract(env, CORPUS_FILE_PERMISSIONS="auto", CORPUS_PERMISSION_PROBE="2")
-    # f-open : dossier + 2 sondes ; f-hr : dossier + 2 sondes. Pas 9 fichiers + 2 dossiers.
+    # f-open: folder + 2 probes; f-hr: folder + 2 probes. Not 9 files + 2 folders.
     assert len(env.graph.perm_calls) == 6
     assert env.graph.perm_calls.count("f-hr") == 1
 
@@ -188,11 +188,11 @@ def test_probe_finding_own_permissions_makes_the_folder_divergent(env: Env) -> N
     seed_sharepoint(env.graph)
     env.graph.set_perms(
         DRIVE, "i-1", [user_grant("e-carol")]
-    )  # droits propres, sondé en premier
+    )  # own permissions, probed first
     extract(env)
     entries = manifest_of(env, "sharepoint", SP_CONTAINER)
     assert entries[path("i-1")]["acl"] == ["user:carol@x.fr"]
-    # i-3 (même dossier) est lu seul depuis que la sonde a trouvé une divergence.
+    # i-3 (same folder) is read on its own since the probe found a divergence.
     assert "i-3" in env.graph.perm_calls
 
 
@@ -218,7 +218,7 @@ def test_shared_file_always_reads_its_own_permissions(env: Env) -> None:
 
 
 def test_documented_residual_risk_and_the_always_switch(env: Env) -> None:
-    """Un fichier à droits propres, non partagé, hors sonde : l'heuristique le manque. `always` le voit."""
+    """A file with its own permissions, not shared, outside the probe: the heuristic misses it. `always` sees it."""
     seed_sharepoint(env.graph)
     for n in range(4):
         env.graph.add_file(
@@ -227,7 +227,7 @@ def test_documented_residual_risk_and_the_always_switch(env: Env) -> None:
     env.graph.set_perms(DRIVE, "i-r3", [user_grant("e-carol")])
     extract(env, CORPUS_FILE_PERMISSIONS="auto", CORPUS_PERMISSION_PROBE="1")
     auto = manifest_of(env, "sharepoint", SP_CONTAINER)[path("i-r3")]["acl"]
-    assert "user:bob@x.fr" in auto  # sur-partage de l'heuristique, dit dans le README
+    assert "user:bob@x.fr" in auto  # over-sharing of the heuristic, stated in the README
     other = Env(env.tmp / "always")
     other.graph = env.graph
     run_extract(
@@ -286,7 +286,7 @@ def test_site_groups_of_a_microsoft_365_site_resolve_to_the_group(env: Env) -> N
     )
     extract(env)
     entry = manifest_of(env, "sharepoint", SP_CONTAINER)[path("i-2")]
-    # Owners = utilisateurs seuls ; Members = le groupe et ses membres ; Visitors = non résolu.
+    # Owners = users only; Members = the group and its members; Visitors = unresolved.
     assert entry["acl"] == [
         "group:g-365",
         "user:alice@x.fr",
@@ -323,7 +323,7 @@ def test_m365_group_can_be_given_by_the_operator(env: Env) -> None:
     seed_sharepoint(env.graph)
     env.graph.add_group(
         "g-ops", ["e-bob"], owners=[], unified=True
-    )  # pas d'alias qui corresponde
+    )  # no matching alias
     env.graph.set_perms(DRIVE, "f-hr", [site_group_grant("6", "Ventes Members")])
     overrides = env.tmp / "o.json"
     overrides.write_text(json.dumps({"m365_groups": {SITE: "g-ops"}}))
@@ -343,11 +343,11 @@ def test_site_user_claims(env: Env) -> None:
         [
             site_user_grant(
                 f"c:0o.c|federateddirectoryclaimprovider|{GUID}_o"
-            ),  # propriétaires
+            ),  # owners
             site_user_grant("i:0#.f|membership|Dan@X.fr", "Dan"),
             site_user_grant(
                 "c:0-.f|rolemanager|spo-grid-all-users/tenant"
-            ),  # tout le monde
+            ),  # everybody
         ],
     )
     extract(env)
@@ -370,7 +370,7 @@ def test_site_user_claims(env: Env) -> None:
         other.runtime("sharepoint", SP_CONTAINER, CORPUS_FILE_PERMISSIONS="always")
     )
     entry = manifest_of(other, "sharepoint", SP_CONTAINER)[path("i-2")]
-    # `_o` : propriétaires seuls (pas de group:) ; `|tenant|` : le groupe de sécurité (group:).
+    # `_o`: owners only (no group:); `|tenant|`: the security group (group:).
     assert entry["acl"] == [
         "group:" + GUID,
         "user:alice@x.fr",
@@ -414,7 +414,7 @@ def test_container_id_with_commas_gets_a_safe_manifest_name(env: Env) -> None:
 
 
 def scoped_library(env: Env) -> None:
-    """Deux arbres : « Process/Modèles » à garder, « Fraude » à écarter, plus un fichier à la racine."""
+    """Two trees: "Process/Modèles" to keep, "Fraude" to set aside, plus a file at the root."""
     seed_sharepoint(env.graph)
     g = env.graph
     g.add_folder(DRIVE, "f-proc", "Process")
@@ -448,7 +448,7 @@ def test_a_folder_moved_out_of_scope_takes_its_known_files_with_it(env: Env) -> 
     assert path("i-tpl") in manifest_of(env, "sharepoint", SP_CONTAINER)
     env.graph.move(
         DRIVE, "f-tpl", parent="f-fraud"
-    )  # seul le dossier revient dans le delta
+    )  # only the folder comes back in the delta
     summary = extract(env, **scope)
     assert summary["removed"] == 1
     assert manifest_of(env, "sharepoint", SP_CONTAINER)[path("i-tpl")]["deleted_at"]

@@ -14,13 +14,13 @@ import {
 } from './identity-api';
 
 /**
- * Logique pure des identités Kerberos d'un projet (ADR 0114, lot K2), testée par `identity-model.test.ts` : champs
- * par source, valeurs ↔ contrat, refus avant l'envoi, état d'expiration, secrets proposés par label.
+ * Pure logic of a project's Kerberos identities (ADR 0114, lot K2), tested by `identity-model.test.ts`: fields
+ * by source, values ↔ contract, refusals before sending, expiry state, secrets offered by label.
  */
 
-/** Nom d'une identité : le repère d'une connexion, comme le nom d'une connexion. */
+/** Name of an identity: the reference of a connection, like a connection's name. */
 export const IDENTITY_NAME = /^[a-z0-9][a-z0-9_-]{0,62}$/u;
-/** Sous ce délai, l'expiration DÉCLARÉE se signale « expire bientôt ». */
+/** Below this delay, the DECLARED expiry is flagged "expires soon". */
 export const EXPIRY_WARNING_DAYS = 14;
 const DAY = 86_400_000;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/u;
@@ -28,22 +28,23 @@ const DATE = /^(\d{4})-(\d{2})-(\d{2})$/u;
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
 /*
- * Source `cluster-secret` (ADR 0114, lot K3, servie depuis #954) : les règles PURES de `KerberosClusterSecrets` du
- * backend, rejouées avant l'envoi. Le serveur reste le juge (namespace des runs, namespace partagé : lui seul les voit).
+ * `cluster-secret` source (ADR 0114, lot K3, served since #954): the PURE rules of the backend's
+ * `KerberosClusterSecrets`, replayed before sending. The server remains the judge (runs namespace, shared
+ * namespace: only it sees them).
  */
-/** Un nom d'objet Kubernetes (sous-domaine DNS-1123), 253 caractères au plus. */
+/** A Kubernetes object name (DNS-1123 subdomain), 253 characters at most. */
 export const SECRET_NAME = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/u;
-/** Une clé de Secret (`[-._a-zA-Z0-9]`), 253 caractères au plus, jamais `.` ni `..`. */
+/** A Secret key (`[-._a-zA-Z0-9]`), at most 253 characters, never `.` or `..`. */
 export const SECRET_KEY = /^[-._a-zA-Z0-9]{1,253}$/u;
 const MAX_SECRET_NAME = 253;
-/** Ce que graal glisse dans les noms qu'il crée : une empreinte de 40 caractères, un UUID, un suffixe connu. */
+/** What graal slips into the names it creates: a 40-character digest, a UUID, a known suffix. */
 const SIG40 = /[0-9a-f]{40}/u;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/u;
 const RESERVED_SUFFIXES = ['-run-credentials', '-pull', '-s3', '.credentials.postgresql.acid.zalan.do'];
 
 export type SecretNameProblem = 'format' | 'reserved';
 
-/** `KerberosClusterSecrets#nameProblem` : la forme d'un nom de Secret, puis les noms que graal crée. */
+/** `KerberosClusterSecrets#nameProblem`: the shape of a Secret name, then the names graal creates. */
 export function secretNameProblem(name: string): SecretNameProblem | undefined {
   if (name.length > MAX_SECRET_NAME || !SECRET_NAME.test(name)) return 'format';
   if (SIG40.test(name) || UUID.test(name) || RESERVED_SUFFIXES.some((suffix) => name.endsWith(suffix)))
@@ -54,10 +55,13 @@ export function secretNameProblem(name: string): SecretNameProblem | undefined {
 export const secretKeyProblem = (key: string): 'format' | undefined =>
   SECRET_KEY.test(key) && key !== '.' && key !== '..' ? undefined : 'format';
 
-/** Pourquoi une infrastructure ne peut pas porter le Secret d'une identité (fiable ou non : peu importe ici). */
+/** Why an infrastructure cannot carry an identity's Secret (trusted or not: it does not matter here). */
 export type ClusterSecretRefusal = 'notKubernetes' | 'shared' | 'noNamespace';
 
-/** `KerberosClusterSecrets#placementProblem`, réduit à ce que la console sait : Kubernetes, privée, namespace propre. */
+/**
+ * `KerberosClusterSecrets#placementProblem`, reduced to what the console knows: Kubernetes, private, own
+ * namespace.
+ */
 export function clusterSecretRefusal(
   infrastructure: ContractInfrastructureFull,
 ): ClusterSecretRefusal | undefined {
@@ -71,7 +75,10 @@ export type ClusterSecretInfrastructure = {
   id: string;
   name: string;
   namespace: string;
-  /** `trusted: false` : cluster écrit par l'organisation — admis pour cette source, rien de la plateforme n'y part. */
+  /**
+   * `trusted: false`: cluster written by the organization — admitted for this source, nothing of the platform goes
+   * there.
+   */
   trusted: boolean;
 };
 
@@ -80,7 +87,7 @@ export type ClusterSecretCatalog = {
   refused: { id: string; name: string; reason: ClusterSecretRefusal }[];
 };
 
-/** Les infrastructures proposées pour une identité `cluster-secret`, et les écartées avec leur raison. */
+/** The infrastructures offered for a `cluster-secret` identity, and the discarded ones with their reason. */
 export function clusterSecretCatalog(
   infrastructures: readonly ContractInfrastructureFull[] | undefined,
 ): ClusterSecretCatalog {
@@ -101,16 +108,16 @@ export function clusterSecretCatalog(
   return catalog;
 }
 
-/** Le kvno n'a de sens que pour une keytab : des jetons de délégation n'en ont pas. */
+/** The kvno only makes sense for a keytab: delegation tokens have none. */
 export const declaresKvno = (values: FormValues) => values['content'] !== 'delegation-token';
 
-/** La clé i18n d'une source (`cluster-secret` → `clusterSecret`). */
+/** The i18n key of a source (`cluster-secret` → `clusterSecret`). */
 export const sourceKey = (source: IdentitySource | undefined) =>
   source === 'cluster-secret' ? 'clusterSecret' : (source ?? 'keytab');
 
 export type ExpiryState = 'none' | 'ok' | 'soon' | 'expired';
 
-/** Expirée, expire bientôt (< 14 j), à venir, ou non déclarée ; une date illisible se lit « non déclarée ». */
+/** Expired, expires soon (< 14 d), upcoming, or not declared; an unreadable date reads "not declared". */
 export function expiryState(expiresAt: string | undefined, now: Date): ExpiryState {
   if (!expiresAt) return 'none';
   const at = Date.parse(expiresAt);
@@ -120,16 +127,16 @@ export function expiryState(expiresAt: string | undefined, now: Date): ExpirySta
   return 'ok';
 }
 
-/** Le principal d'une identité gérée : celui du projet dans le KDC géré (`run/<projectId>@<realm>`). */
+/** The principal of a managed identity: that of the project in the managed KDC (`run/<projectId>@<realm>`). */
 export const managedPrincipal = (projectId: string, realm: string) => `run/${projectId}@${realm}`;
 
-/** Le realm d'un principal (`svc@AD.EXEMPLE.FR` → `AD.EXEMPLE.FR`). */
+/** The realm of a principal (`svc@AD.EXAMPLE.COM` → `AD.EXAMPLE.COM`). */
 export const realmOfPrincipal = (principal: string | undefined) => {
   const at = (principal ?? '').lastIndexOf('@');
   return at < 0 ? '' : (principal ?? '').slice(at + 1);
 };
 
-/** Les secrets PROPOSÉS pour une source : ceux du projet, étiquetés `<label>=true`. */
+/** The secrets OFFERED for a source: those of the project, tagged `<label>=true`. */
 export function labelledSecrets(
   secrets: readonly { id?: string; name?: string; labels?: Record<string, string> }[],
   projectId: string,
@@ -145,13 +152,13 @@ export function labelledSecrets(
 export const secretLabelOf = (source: IdentitySource) =>
   source === 'password' ? PASSWORD_SECRET_LABEL : KEYTAB_SECRET_LABEL;
 
-/** Les realms qu'une identité peut désigner : les déclarés (jamais la projection du KDC géré). */
+/** The realms an identity can point to: the declared ones (never the projection of the managed KDC). */
 export const declaredRealms = (realms: readonly KerberosRealm[] | undefined): FieldOption[] =>
   (realms ?? [])
     .filter((realm) => !realm.managed && realm.id)
     .map((realm) => ({ value: realm.id ?? '', label: realm.name ?? realm.id ?? '' }));
 
-/** `2027-06-30` → `2027-06-30T00:00:00Z` ; vide ou illisible → `undefined`. */
+/** `2027-06-30` → `2027-06-30T00:00:00Z`; empty or unreadable → `undefined`. */
 export function dateToInstant(value: unknown): string | undefined {
   const match = DATE.exec(text(value));
   if (!match) return undefined;
@@ -164,7 +171,7 @@ export const instantToDate = (value: string | undefined) => (value ? value.slice
 
 export type IdentityIssue = { path: string; key: string; params?: Record<string, string> };
 
-/** Les refus du formulaire d'une source, chacun sous son champ (`kerberosK2.identities.form.problems.<key>`). */
+/** The refusals of a source's form, each under its field (`kerberosK2.identities.form.problems.<key>`). */
 export function identityIssues(
   source: IdentitySource,
   values: FormValues,
@@ -172,7 +179,7 @@ export function identityIssues(
     realms: readonly KerberosRealm[];
     secrets: readonly FieldOption[];
     managedRealm?: string | undefined;
-    /** `cluster-secret` : les infrastructures PROPOSÉES (`clusterSecretCatalog`) ; absent, non contrôlé ici. */
+    /** `cluster-secret`: the OFFERED infrastructures (`clusterSecretCatalog`); absent, not checked here. */
     infrastructures?: readonly FieldOption[] | undefined;
   },
 ): IdentityIssue[] {
@@ -244,7 +251,7 @@ export function identityValues(identity?: KerberosIdentity): FormValues {
   };
 }
 
-/** Les champs de la source, de la forme du contrat ; un champ vide n'est pas émis. */
+/** The source's fields, in the contract shape; an empty field is not emitted. */
 function sourceFields(
   source: IdentitySource,
   values: FormValues,
@@ -259,10 +266,10 @@ function sourceFields(
     out.infrastructure_id = text(values['infrastructure']);
     out.secret_name = text(values['secretName']);
     out.secret_key = text(values['secretKey']);
-    // Toujours émis (le serveur range `keytab` par défaut) : une relecture ne retire pas `/content` en silence.
+    // Always emitted (the server stores `keytab` by default): a re-read does not silently remove `/content`.
     out.content = (IDENTITY_CONTENTS.find((known) => known === values['content']) ??
       'keytab') as IdentityContent;
-    // Le kvno est DÉCLARÉ (graal ne lit jamais la keytab), et seulement pour une keytab.
+    // The kvno is DECLARED (graal never reads the keytab), and only for a keytab.
     if (declaresKvno(values) && typeof values['kvno'] === 'number') out.kvno = values['kvno'];
   }
   const expires = dateToInstant(values['expiresAt']);
@@ -288,12 +295,12 @@ const EDITABLE = [
 ] as const;
 
 /**
- * Définition : l'objet COMPLET (`toJsonPatch` compare à l'original). La source ne change pas ; le kvno d'une keytab
- * est OBSERVÉ (lecture seule), celui d'un Secret du cluster déclaré.
+ * Definition: the COMPLETE object (`toJsonPatch` compares with the original). The source does not change; a
+ * keytab's kvno is OBSERVED (read-only), that of a cluster Secret is declared.
  */
 export function toIdentityEdit(identity: KerberosIdentity, values: FormValues): KerberosIdentity {
   const source = identity.source ?? 'keytab';
-  // Une identité gérée : son principal et son realm sont ceux du KDC géré, posés par le serveur.
+  // A managed identity: its principal and realm are those of the managed KDC, set by the server.
   if (source === 'managed') return { ...identity, name: text(values['name']) };
   const next: Record<string, unknown> = { ...identity, name: text(values['name']) };
   for (const key of EDITABLE) delete next[key];

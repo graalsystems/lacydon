@@ -15,14 +15,14 @@ import {
 describe('runtime', () => {
   const schema = runtimeSchema(t);
 
-  it('nom technique : minuscules et chiffres séparés par . _ -', () => {
+  it('technical name: lowercase letters and digits separated by . _ -', () => {
     for (const valid of ['python', 'spark-py', 'python3.11', 'lowcode_v2'])
       expect(IMAGE_NAME.test(valid), valid).toBe(true);
     for (const invalid of ['Python', 'spark py', '-python', 'python-', 'a..b'])
       expect(IMAGE_NAME.test(invalid), invalid).toBe(false);
   });
 
-  it('nom, nom technique, base et projet exigés (ADR 0097 : pas de Dockerfile)', () => {
+  it('name, technical name, base and project required (ADR 0097: no Dockerfile)', () => {
     expect(issues(schema.safeParse({ ...runtimeDefaults(), base: '' }))).toEqual({
       name: 'required',
       technicalName: 'required',
@@ -36,7 +36,7 @@ describe('runtime', () => {
     });
   });
 
-  it('corps `Runtime` : base et projet, jamais de Dockerfile', () => {
+  it('the `Runtime` body: base and project, never a Dockerfile', () => {
     expect(
       toRuntimePayload({
         ...runtimeDefaults('p-1'),
@@ -47,10 +47,10 @@ describe('runtime', () => {
     ).toEqual({ name: 'Pandas 2', technical_name: 'pandas-2', base: 'python', project_id: 'p-1' });
   });
 
-  it('étiquettes : envoyées si présentes, omises sinon ; clé invalide refusée', () => {
+  it('labels: sent if present, omitted otherwise; invalid key refused', () => {
     const valid = { ...runtimeDefaults('p-1'), name: 'Pandas 2', technicalName: 'pandas-2' };
-    expect(toRuntimePayload({ ...valid, labels: { equipe: 'data' } })).toMatchObject({
-      labels: { equipe: 'data' },
+    expect(toRuntimePayload({ ...valid, labels: { team: 'data' } })).toMatchObject({
+      labels: { team: 'data' },
     });
     expect(toRuntimePayload(valid)).not.toHaveProperty('labels');
     expect(issues(schema.safeParse({ ...valid, labels: { '/x': 'y' } }))).toEqual({
@@ -62,7 +62,7 @@ describe('runtime', () => {
 describe('version', () => {
   const schema = versionSchema(t);
 
-  it('une ligne par paquet épinglé ; commentaires et lignes vides ignorés', () => {
+  it('one line per pinned package; comments and empty lines ignored', () => {
     expect(
       parseDependencies('pandas==2.2.3\n\n# arrow\n pyarrow == 17.0.0 \napache-beam[gcp]==2.60.0'),
     ).toEqual([
@@ -72,7 +72,7 @@ describe('version', () => {
     ]);
   });
 
-  it('refuse un intervalle, une option, une URL, un doublon, une liste vide', () => {
+  it('refuses a range, an option, a URL, a duplicate, an empty list', () => {
     for (const invalid of [
       '',
       'pandas>=2',
@@ -86,7 +86,7 @@ describe('version', () => {
       expect(parseDependencies(invalid), invalid).toBeUndefined();
   });
 
-  it('schéma et corps `RuntimeVersion` : les dépendances parties en objets', () => {
+  it('the `RuntimeVersion` schema and body: dependencies sent as objects', () => {
     expect(issues(schema.safeParse(versionDefaults()))).toEqual({
       name: 'required',
       technicalName: 'required',

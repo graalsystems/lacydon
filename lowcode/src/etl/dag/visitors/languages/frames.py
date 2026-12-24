@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Code commun aux trois API « DataFrame à la pandas » : Pandas, Dask et Beam DataFrame.
+"""Code shared by the three "pandas-like DataFrame" APIs: Pandas, Dask and Beam DataFrame.
 
-Chaque fonction rend une LISTE d'instructions : Dask les range une par ligne dans
-`main()` (le séparateur de son tampon indente chaque entrée, pas les lignes d'une entrée
-multiligne). Les noms de colonne et les valeurs passent tous par `py_str`/`py_literal` ;
-`src` et `out` sont des noms de variable issus de `var()`.
+Each function returns a LIST of statements: Dask puts them one per line in
+`main()` (the separator of its buffer indents each entry, not the lines of a
+multi-line entry). Column names and values all go through `py_str`/`py_literal`;
+`src` and `out` are variable names produced by `var()`.
 """
 
 from typing import List
@@ -13,8 +13,8 @@ from etl.dag.codegen import py_list, py_literal, py_str
 from etl.dag.portable import date_spec
 from etl.dag.visitors.expressions import frame_expression
 
-# Types cibles d'une conversion, en types pandas NULLABLES : un null reste un null
-# (comme en Spark), là où `astype("int32")` échouerait et `astype(str)` écrirait « nan ».
+# Target types of a conversion, as NULLABLE pandas types: a null stays a null
+# (as in Spark), where `astype("int32")` would fail and `astype(str)` would write "nan".
 NULLABLE_TYPES = {
     "int32": "Int32",
     "int64": "Int64",
@@ -26,7 +26,7 @@ PIVOT_FUNCTIONS = {"sum": "sum", "mean": "mean", "min": "min", "max": "max"}
 
 
 def assign(src: str, out: str, pairs) -> str:
-    """`out = src.assign(**{"colonne": expression, …})` : n'importe quel nom de colonne."""
+    """`out = src.assign(**{"column": expression, …})`: any column name."""
     body = ", ".join(f"{py_str(name)}: {expression}" for name, expression in pairs)
     return f"{out} = {src}.assign(**{{{body}}})"
 
@@ -46,9 +46,9 @@ def compute(src: str, out: str, params) -> List[str]:
 
 
 def cast_pairs(src: str, params, numeric: str = "pd.to_numeric"):
-    """Conversion tolérante : une valeur illisible devient nulle (Spark non ANSI).
+    """Tolerant conversion: an unreadable value becomes null (non-ANSI Spark).
 
-    Vers un entier, la partie décimale est TRONQUÉE (`np.trunc`), comme le `cast` Spark.
+    To an integer, the decimal part is TRUNCATED (`np.trunc`), like Spark's `cast`.
     """
     pairs = []
     for target in params.columns:
@@ -62,8 +62,8 @@ def cast_pairs(src: str, params, numeric: str = "pd.to_numeric"):
         elif kind == "double":
             expression = f"{numeric}({source}, errors='coerce').astype('float64')"
         elif kind == "vector":
-            # ADR 0120 : liste de float (texte JSON « [0.1, 0.2] » accepté) ; illisible → null.
-            # Pandas seulement (FrameworkVisitor refuse Dask et Beam) : module d'exécution.
+            # ADR 0120: list of float (JSON text "[0.1, 0.2]" accepted); unreadable → null.
+            # Pandas only (FrameworkVisitor refuses Dask and Beam): runtime module.
             expression = f"{source}.map(gr.to_vector)"
         else:
             expression = f"{source}.astype({py_str(NULLABLE_TYPES[kind])})"
@@ -76,9 +76,9 @@ def cast(src: str, out: str, params, numeric: str = "pd.to_numeric") -> List[str
 
 
 def assign_per_partition(src: str, out: str, pairs) -> str:
-    """`out = src.assign(**{"c": lambda frame: …})` : l'expression, écrite sur `frame`,
-    est évaluée par pandas sur chaque partition. C'est la forme que Beam accepte pour
-    ce qu'il ne diffère pas (`pd.to_numeric`, `np.trunc`, un scalaire)."""
+    """`out = src.assign(**{"c": lambda frame: …})`: the expression, written on `frame`,
+    is evaluated by pandas on each partition. This is the form Beam accepts for
+    what it does not defer (`pd.to_numeric`, `np.trunc`, a scalar)."""
     body = ", ".join(
         f"{py_str(name)}: lambda frame: {expression}" for name, expression in pairs
     )
@@ -108,11 +108,11 @@ def unpivot(src: str, out: str, params, extra: str = "") -> List[str]:
 def explode(
     src: str, out: str, params, extra: str = "", dask: bool = False
 ) -> List[str]:
-    """Le séparateur est pris LITTÉRALEMENT (`regex=False`).
+    """The separator is taken LITERALLY (`regex=False`).
 
-    L'accesseur `.str` de Dask n'a pas le paramètre `regex` (et pandas lit un séparateur
-    de plus d'un caractère comme une expression régulière) : sous Dask, le `split` pandas
-    est appliqué partition par partition.
+    Dask's `.str` accessor does not have the `regex` parameter (and pandas reads a separator
+    of more than one character as a regular expression): under Dask, the pandas `split`
+    is applied partition by partition.
     """
     name = py_str(params.column)
     separator = py_str(params.separator)
@@ -132,7 +132,7 @@ def string(src: str, out: str, params) -> List[str]:
     method = {
         "upper": ".str.upper()",
         "lower": ".str.lower()",
-        # Les espaces seulement, comme `trim` en SQL, Spark et Flink.
+        # Spaces only, like `trim` in SQL, Spark and Flink.
         "trim": ".str.strip(' ')",
     }[params.operation.value]
     return [assign(src, out, [(params.output or params.column, source + method)])]
@@ -142,7 +142,7 @@ DATE_ATTRIBUTES = {"year": "year", "quarter": "quarter", "month": "month", "day"
 
 
 def date_expression(src: str, params, to_datetime: str = "pd.to_datetime") -> str:
-    """Date ISO (`AAAA-MM-JJ[ HH:MM:SS]`) ; une date illisible donne un null."""
+    """ISO date (`AAAA-MM-JJ[ HH:MM:SS]`); an unreadable date gives null."""
     attribute = DATE_ATTRIBUTES[params.part.value]
     return (
         f"{to_datetime}({column(src, params.column)}, format='ISO8601', "
@@ -159,12 +159,12 @@ def date_part(
 
 
 def conditional_pivot(src: str, out: str, params, reset: bool = True) -> List[str]:
-    """Pivot par agrégation conditionnelle (Dask, Beam : ni l'un ni l'autre n'a de
-    `pivot_table` utilisable ici).
+    """Pivot by conditional aggregation (Dask, Beam: neither has a usable
+    `pivot_table` here).
 
-    Pour chaque valeur `p` : une colonne temporaire `valeur si pivot == p, sinon null`,
-    agrégée par groupe, puis masquée là où aucune ligne ne correspondait (même résultat
-    que `pivot_table` et que Spark : null, et non 0, pour une combinaison absente).
+    For each value `p`: a temporary column `value if pivot == p, otherwise null`,
+    aggregated per group, then masked where no row matched (same result
+    as `pivot_table` and Spark: null, not 0, for an absent combination).
     """
     temporary, count, pairs, aggregations = [], [], [], []
     for index, value in enumerate(params.pivot_values):
@@ -180,7 +180,7 @@ def conditional_pivot(src: str, out: str, params, reset: bool = True) -> List[st
         )
         aggregations.append(f"{py_str(value)}: ({py_str(cell)}, {py_str(function)})")
         aggregations.append(f"{py_str(seen)}: ({py_str(cell)}, 'count')")
-    # `pivot_<id>` : aucun autre nom du code généré ne porte ce préfixe (`var`).
+    # `pivot_<id>`: no other name in the generated code carries this prefix (`var`).
     assert out.startswith("df_"), out
     staged = "pivot_" + out[len("df_") :]
     statements = [
@@ -197,16 +197,16 @@ def conditional_pivot(src: str, out: str, params, reset: bool = True) -> List[st
     return statements
 
 
-# ── Lot « fonctions » (2026-10-27) ────────────────────────────────────────────
-# Les expressions sont écrites sur une trame nommée (`frame` sous Beam et Dask, où elles
-# s'appliquent partition par partition ; la trame d'entrée sous Pandas).
+# ── "Functions" lot (2026-10-27) ──────────────────────────────────────────────
+# The expressions are written on a named frame (`frame` under Beam and Dask, where they
+# apply partition by partition; the input frame under Pandas).
 
 
 def regex_expression(frame: str, params) -> str:
-    """`extract` (Pandas n'a pas de groupe 0) : motif entouré d'un groupe, qui devient
-    la colonne 0 ; la colonne `group` est alors le groupe `group` du motif ; null sans
-    correspondance. `replace` : toutes les correspondances, texte de remplacement
-    littéral (`etl.dag.portable`)."""
+    """`extract` (Pandas has no group 0): pattern wrapped in a group, which becomes
+    column 0; column `group` is then group `group` of the pattern; null when there
+    is no match. `replace`: all matches, literal replacement
+    text (`etl.dag.portable`)."""
     source = column(frame, params.column)
     if params.operation.value == "extract":
         return (
@@ -220,8 +220,8 @@ def regex_expression(frame: str, params) -> str:
 
 
 def date_parse_expression(frame: str, params) -> str:
-    """Forme vérifiée d'abord (`fullmatch`), puis la date (`errors='coerce'`) : une
-    valeur mal formée ou impossible (31/02) donne un null, comme dans les autres moteurs."""
+    """Shape checked first (`fullmatch`), then the date (`errors='coerce'`): a
+    malformed or impossible value (31/02) gives null, as in the other engines."""
     spec = date_spec(params.format)
     source = column(frame, params.column)
     return (
@@ -232,7 +232,7 @@ def date_parse_expression(frame: str, params) -> str:
 
 
 def bin_expression(frame: str, params) -> str:
-    """`[borne, borne suivante[` ; hors bornes ou null : null (`pd.cut`, `right=False`)."""
+    """`[bound, next bound[`; out of bounds or null: null (`pd.cut`, `right=False`)."""
     return (
         f"pd.cut({column(frame, params.column)}, bins={py_list(params.edges)}, "
         f"labels={py_list(params.labels)}, right=False).astype(object)"
@@ -240,7 +240,7 @@ def bin_expression(frame: str, params) -> str:
 
 
 def deduplicate_sort(src: str, params) -> str:
-    """Tri stable par l'ordre demandé, nulls en dernier, puis la première ligne par clé."""
+    """Stable sort by the requested order, nulls last, then the first row per key."""
     order = [column["name"] for column in params.order_by]
     ascending = [column["direction"] == "asc" for column in params.order_by]
     return (

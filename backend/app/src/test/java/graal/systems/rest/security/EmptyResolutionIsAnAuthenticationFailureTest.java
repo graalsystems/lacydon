@@ -21,9 +21,9 @@ import java.time.Instant;
 import java.util.function.Function;
 
 /**
- * Prod, 2026-11-01 19:36:59Z : un {@code Mono} vide du resolveur ou du gestionnaire fait lever a
- * {@code AuthenticationWebFilter} un {@code IllegalStateException: No provider found for
- * BearerTokenAuthenticationToken} (500). Chaque vide doit etre une {@code AuthenticationException} (401).
+ * Prod, 2026-11-01 19:36:59Z: an empty {@code Mono} from the resolver or the manager makes
+ * {@code AuthenticationWebFilter} throw an {@code IllegalStateException: No provider found for
+ * BearerTokenAuthenticationToken} (500). Every empty must be an {@code AuthenticationException} (401).
  */
 class EmptyResolutionIsAnAuthenticationFailureTest {
 
@@ -44,20 +44,20 @@ class EmptyResolutionIsAnAuthenticationFailureTest {
     }
 
     private static Authentication bearer() {
-        return new BearerTokenAuthenticationToken("jeton-bidon");
+        return new BearerTokenAuthenticationToken("token-bidon");
     }
 
     @Test
-    @DisplayName("un locataire inconnu : le resolveur echoue en BadCredentialsException, il ne se termine pas vide")
+    @DisplayName("an unknown tenant: the resolver fails with BadCredentialsException, it does not complete empty")
     void anUnknownTenantIsRefused() {
         var r = resolver(id -> Mono.empty(), t -> Mono.empty());
 
-        StepVerifier.create(r.resolve(exchange("Bearer jeton-bidon")))
+        StepVerifier.create(r.resolve(exchange("Bearer token-bidon")))
                 .expectError(BadCredentialsException.class).verify();
     }
 
     @Test
-    @DisplayName("la branche HMAC avec un locataire inconnu est refusee de la meme facon")
+    @DisplayName("the HMAC branch with an unknown tenant is refused the same way")
     void anUnknownTenantOnTheHmacBranchIsRefused() {
         var r = resolver(id -> Mono.empty(), t -> Mono.empty());
 
@@ -66,7 +66,7 @@ class EmptyResolutionIsAnAuthenticationFailureTest {
     }
 
     @Test
-    @DisplayName("sans en-tete Authorization : refus, pas de NullPointerException")
+    @DisplayName("without an Authorization header: refusal, no NullPointerException")
     void aMissingAuthorizationHeaderIsRefused() {
         var r = resolver(id -> Mono.just(new Tenant()), t -> Mono.empty());
 
@@ -75,7 +75,7 @@ class EmptyResolutionIsAnAuthenticationFailureTest {
     }
 
     @Test
-    @DisplayName("un gestionnaire qui se termine vide devient un refus")
+    @DisplayName("a handler that completes empty becomes a refusal")
     void anEmptyManagerIsRefused() {
         var r = new TenantBasedReactiveAuthenticationManagerResolver(
                 id -> Mono.just(new Tenant()), t -> Mono.empty(), t -> Mono.empty(),
@@ -86,18 +86,18 @@ class EmptyResolutionIsAnAuthenticationFailureTest {
     }
 
     @Test
-    @DisplayName("utilisateur introuvable (id distant) : BadCredentialsException, pas un vide")
+    @DisplayName("user not found (remote id): BadCredentialsException, not an empty result")
     void aUserNotFoundByRemoteIdIsRefused() {
         var r = resolver(id -> Mono.just(new Tenant()), t -> Mono.empty());
         var manager = new TenantReactiveAuthenticationManager(new Tenant(), null);
 
         StepVerifier.create(r.getInternalAuthenticationForUser(manager, null, "graal-admin",
-                        AuthenticationType.USER, jwt(), "sub-inconnu"))
+                        AuthenticationType.USER, jwt(), "sub-unknown"))
                 .expectError(BadCredentialsException.class).verify();
     }
 
     @Test
-    @DisplayName("utilisateur introuvable (id interne) : BadCredentialsException")
+    @DisplayName("user not found (internal id): BadCredentialsException")
     void aUserNotFoundByInternalIdIsRefused() {
         var r = resolver(id -> Mono.just(new Tenant()), t -> Mono.empty());
         var manager = new TenantReactiveAuthenticationManager(new Tenant(), null);
@@ -108,7 +108,7 @@ class EmptyResolutionIsAnAuthenticationFailureTest {
     }
 
     @Test
-    @DisplayName("administrateur plateforme introuvable, ou locataire plateforme absent : BadCredentialsException")
+    @DisplayName("platform administrator not found, or platform tenant absent: BadCredentialsException")
     void anUnknownPlatformAdministratorIsRefused() {
         var noUser = resolver(id -> Mono.just(new Tenant()), t -> Mono.empty());
         StepVerifier.create(noUser.getInternalAuthenticationForAdmin("sub", "graal-admin", AuthenticationType.USER, jwt()))

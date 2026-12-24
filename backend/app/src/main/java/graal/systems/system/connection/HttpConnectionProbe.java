@@ -34,17 +34,17 @@ import java.util.Base64;
 import java.util.Map;
 
 /**
- * API REST (F1.4, lot L07) : un {@code GET} sur {@code base_url + chemin}, authentifié par le secret
- * lié ({@code bearer}, {@code basic} ou jeton dans un en-tête nommé). Aucune redirection suivie (une
- * redirection vers un autre hôte emporterait le jeton) ; l'hôte passe la politique de destination.
+ * REST API (F1.4, lot L07): a {@code GET} on {@code base_url + path}, authenticated by the linked
+ * secret ({@code bearer}, {@code basic} or token in a named header). No redirect followed (a
+ * redirect to another host would carry the token away); the host goes through the destination policy.
  *
- * <p>Modes OAuth (ADR 0112, appel DIRECT seulement — test et inspection, jamais un run) : le jeton est d'abord obtenu
- * auprès de {@code token_url}, dont l'hôte passe la même politique de destination ; secret client, ou assertion signée
- * ici ({@link OAuthTokens}). Un refus est nommé par son statut, jamais par le corps.</p>
+ * <p>OAuth modes (ADR 0112, DIRECT call only — test and inspection, never a run): the token is first
+ * obtained from {@code token_url}, whose host goes through the same destination policy; client secret, or
+ * assertion signed here ({@link OAuthTokens}). A refusal is named by its status, never by the body.</p>
  *
- * <p>L'aperçu cherche les enregistrements : la racine si c'est un tableau, sinon le premier tableau
- * d'objets parmi {@code data}, {@code items}, {@code results}, {@code records}, puis le premier
- * tableau trouvé au premier niveau.</p>
+ * <p>The preview looks for the records: the root if it is an array, otherwise the first array
+ * of objects among {@code data}, {@code items}, {@code results}, {@code records}, then the first
+ * array found at the first level.</p>
  */
 @Slf4j
 @Component
@@ -54,14 +54,14 @@ public class HttpConnectionProbe implements ConnectionProbeAdapter {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private DestinationPolicy destinations = DestinationPolicy.STRICT;
-    /** L'horloge de l'assertion JWT ; remplaçable par les tests. */
+    /** The clock of the JWT assertion; replaceable by tests. */
     private java.time.Clock clock = java.time.Clock.systemUTC();
 
     void setClock(java.time.Clock clock) {
         this.clock = clock;
     }
 
-    /** Le point de jeton a refusé ou n'a pas rendu de jeton porteur : message FIXE, jamais le corps. */
+    /** The token endpoint refused or did not return a bearer token: FIXED message, never the body. */
     static final class TokenRefusedException extends Exception {
         TokenRefusedException(String message) {
             super(message);
@@ -76,7 +76,7 @@ public class HttpConnectionProbe implements ConnectionProbeAdapter {
                 .build());
     }
 
-    /** Les tests : un client qui fait confiance au certificat d'un faux serveur local (toujours sans redirection). */
+    /** Tests: a client that trusts the certificate of a fake local server (still without redirects). */
     HttpConnectionProbe(HttpClient client) {
         this.client = client;
     }
@@ -91,7 +91,7 @@ public class HttpConnectionProbe implements ConnectionProbeAdapter {
         return DataConnection.HTTP.equals(type);
     }
 
-    /** La garde anti-SSRF de {@link #get}, seule (le test par un run, ADR 0071 addendum du 2026-11-04). */
+    /** The anti-SSRF guard of {@link #get}, alone (test by a run, ADR 0071 addendum of 2026-11-04). */
     @Override
     public void checkDestination(DataConnection c) {
         URI base;
@@ -114,7 +114,7 @@ public class HttpConnectionProbe implements ConnectionProbeAdapter {
         }
     }
 
-    /** Le jeton porteur d'un mode OAuth, obtenu par UNE requête au point de jeton (sans redirection). */
+    /** The bearer token of an OAuth mode, obtained by ONE request to the token endpoint (without redirects). */
     String bearerToken(DataConnection c, String secret) throws IOException, InterruptedException, TokenRefusedException {
         URI token = tokenUri(c);
         if (!"https".equalsIgnoreCase(token.getScheme())) {

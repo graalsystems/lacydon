@@ -1,26 +1,26 @@
 {{- if eq (include "graal.ingressKind" .) "ingress" }}
 {{- /*
-┌─ INGRESS STANDARD (networking.k8s.io/v1) — LE PROFIL « KUBERNETES VANILLA » ──┐
-│ Les MÊMES hôtes, les MÊMES routes et les MÊMES Services que les VirtualServer │
-│ de virtualserver-*.yaml, sans la CRD de NGINX Inc. ni ses drapeaux de         │
-│ contrôleur (`-enable-cert-manager`, `-enable-snippets`) : c'est ce qui fait   │
-│ tourner graal sur n'importe quel contrôleur conforme (INSTALL.md).            │
+┌─ STANDARD INGRESS (networking.k8s.io/v1) — THE “VANILLA KUBERNETES” PROFILE ──┐
+│ The SAME hosts, the SAME routes and the SAME Services as the VirtualServers   │
+│ of virtualserver-*.yaml, without the NGINX Inc. CRD or its controller         │
+│ flags (`-enable-cert-manager`, `-enable-snippets`): that is what makes        │
+│ graal run on any compliant controller (INSTALL.md).                           │
 │                                                                                │
-│ Ce qu'un Ingress standard NE SAIT PAS dire, et qui passe en annotations       │
-│ `nginx.ingress.kubernetes.io/*` (ingress-nginx) — ignorées ailleurs, à        │
-│ reproduire par `ingress.annotations` sur un autre contrôleur :                │
-│   - le délai de silence du websocket et du suivi de logs (`api.ingress.       │
-│     longPollTimeout`) ; sans lui, 60 s et « les logs s'arrêtent » ;           │
-│   - l'absence de plafond de corps (téléversements : c'est l'API qui décide) ; │
-│   - le flux SSE du MCP, qui ne doit pas être mis en tampon ;                  │
-│   - la redirection `www.` du site.                                            │
-│ Le non-rejeu d'un POST (`next-upstream` des VirtualServer) est le défaut      │
-│ d'ingress-nginx : `proxy_next_upstream` n'y rejoue jamais une méthode non     │
+│ What a standard Ingress CANNOT express, and which becomes annotations         │
+│ `nginx.ingress.kubernetes.io/*` (ingress-nginx) — ignored elsewhere, to be    │
+│ reproduced through `ingress.annotations` on another controller:               │
+│   - the silence timeout of the websocket and log following (`api.ingress.     │
+│     longPollTimeout`); without it, 60 s and "the logs stop";                  │
+│   - the absence of a body cap (uploads: the API decides);                     │
+│   - the MCP SSE stream, which must not be buffered;                           │
+│   - the `www.` redirection of the site.                                       │
+│ Not replaying a POST (`next-upstream` of the VirtualServers) is the default   │
+│ of ingress-nginx: `proxy_next_upstream` never replays a non-idempotent method │
 │ idempotente.                                                                   │
 └────────────────────────────────────────────────────────────────────────────────┘
 */}}
 {{- if or .Values.api.ingress.aliases .Values.api.ingress.tls.secretName }}
-{{- fail "graal: api.ingress.aliases et api.ingress.tls.secretName ne sont rendus qu'en VirtualServer (ingress.kind: virtualserver). Un Ingress standard ne sait ni renvoyer en 301 une partie des chemins seulement, ni soustraire un hote aux annotations cert-manager de l'objet : ingress.tls.secretName (un Secret pour tous les hotes) reste le reglage du profil Ingress." }}
+{{- fail "graal: api.ingress.aliases and api.ingress.tls.secretName are only rendered as a VirtualServer (ingress.kind: virtualserver). A standard Ingress can neither redirect with a 301 only some of the paths, nor exempt a host from the object's cert-manager annotations: ingress.tls.secretName (one Secret for all hosts) remains the setting of the Ingress profile." }}
 {{- end }}
 {{- $timeout := .Values.api.ingress.longPollTimeout | toString | trimSuffix "s" }}
 {{- $appHost := include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host) }}
@@ -42,7 +42,7 @@ spec:
     - hosts: [{{ $appHost | quote }}]
       secretName: {{ include "graal.tlsSecret" (dict "ctx" . "component" "app") }}
     {{- range $domain := .Values.customDomains }}
-    # Domaine personnalisé d'un locataire (F9.11) : son propre certificat.
+    # Custom domain of a tenant (F9.11): its own certificate.
     - hosts: [{{ $domain.host | quote }}]
       secretName: {{ include "graal.domainTlsSecret" (dict "ctx" $ "domain" $domain) }}
     {{- end }}
@@ -54,9 +54,9 @@ spec:
     - host: {{ $host | quote }}
       http:
         paths:
-          # Les préfixes de l'API AVANT `/` — un Ingress ordonne par longueur de
-          # préfixe, pas par ordre d'écriture, mais l'ordre de lecture reste celui
-          # du VirtualServer.
+          # The API prefixes BEFORE `/` — an Ingress orders by prefix
+          # length, not by writing order, but the reading order remains that
+          # of the VirtualServer.
           - path: {{ $.Values.api.ingress.basePath | quote }}
             pathType: Prefix
             backend:
@@ -65,18 +65,18 @@ spec:
             pathType: Prefix
             backend:
               service: { name: {{ include "graal.fullname" $ }}-api-svc, port: { number: 80 } }
-          # Websocket de notifications (dette 16), même règle que le VirtualServer.
+          # Notification websocket (debt 16), same rule as the VirtualServer.
           - path: "/push"
             pathType: Exact
             backend:
               service: { name: {{ include "graal.fullname" $ }}-api-svc, port: { number: 80 } }
           {{- if $.Values.edge.enabled }}
-          # Broker de l'edge (ADR 0085) : MQTT sur WebSocket, chemin exact. Le délai de silence est
-          # celui de cet Ingress (`api.ingress.longPollTimeout`, ≥ 3600 s attendus : keep-alive
-          # MQTT 60 s), tampon coupé par les mêmes annotations.
-          # ⚠️ `/internal` (hook du broker) n'a PAS de refus ici : un Ingress standard ne sait pas
-          # rendre un 404 sans backend. Il tombe sur `/` ; console coupée, c'est graal-api qui le
-          # refuse (404 dès qu'un en-tête de relais X-Real-IP / X-Forwarded-For est présent).
+          # Edge broker (ADR 0085): MQTT over WebSocket, exact path. The silence timeout is
+          # that of this Ingress (`api.ingress.longPollTimeout`, ≥ 3600 s expected: MQTT
+          # keep-alive 60 s), buffering turned off by the same annotations.
+          # ⚠️ `/internal` (broker hook) has NO refusal here: a standard Ingress cannot
+          # return a 404 without a backend. It falls on `/`; with the console off, it is graal-api that
+          # refuses it (404 as soon as a relay header X-Real-IP / X-Forwarded-For is present).
           - path: "/mqtt"
             pathType: Exact
             backend:
@@ -112,8 +112,8 @@ spec:
   {{- end }}
   {{- if .Values.ingress.tls.enabled }}
   tls:
-    # `www.` dans le MÊME certificat : ingress-nginx ne redirige `www.` → apex que
-    # s'il sait servir `www.` en TLS.
+    # `www.` in the SAME certificate: ingress-nginx only redirects `www.` → apex if
+    # it can serve `www.` over TLS.
     - hosts: [{{ $siteHost | quote }}{{ if .Values.site.ingress.wwwRedirect }}, {{ printf "www.%s" $siteHost | quote }}{{ end }}]
       secretName: {{ include "graal.tlsSecret" (dict "ctx" . "component" "site") }}
   {{- end }}
@@ -121,9 +121,9 @@ spec:
     - host: {{ $siteHost | quote }}
       http:
         paths:
-          # SEC-8 (2026-10-06) : le formulaire de contact du site ouvre un ticket sans compte, défi
-          # ALTCHA compris, sur le MÊME hôte (CSP `connect-src 'self'`, aucun CORS). Les deux seuls
-          # chemins de l'API servis ici, en correspondance exacte.
+          # SEC-8 (2026-10-06): the site's contact form opens a ticket without an account, ALTCHA
+          # challenge included, on the SAME host (CSP `connect-src 'self'`, no CORS). The only two
+          # API paths served here, as exact matches.
           - path: "/api/v1/tickets/challenge"
             pathType: Exact
             backend:

@@ -24,9 +24,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * ADR 0121 : le dialecte SCIM que Microsoft Entra parle réellement — filtres, {@code PatchOp} (op en majuscules, chemins
- * à sous-filtre, sans chemin, booléens en chaîne), corps de création. Ce qui n'est pas pris en charge est REFUSÉ en 400
- * nommé, jamais lu de travers.
+ * ADR 0121: the SCIM dialect that Microsoft Entra actually speaks — filters, {@code PatchOp} (op in uppercase,
+ * paths with a sub-filter, without a path, booleans as strings), creation bodies. What is not supported is
+ * REFUSED with an explicit 400, never read wrong.
  */
 class ScimProtocolTest {
 
@@ -43,7 +43,7 @@ class ScimProtocolTest {
     }
 
     @Test
-    @DisplayName("filtres d'Entra : userName, externalId, emails[type eq \"work\"].value, préfixe de schéma, échappements")
+    @DisplayName("Entra filters: userName, externalId, emails[type eq \"work\"].value, schema prefix, escapes")
     void filters() {
         assertThat(ScimFilter.parse("userName eq \"ada@a.test\"")).isEqualTo(new ScimFilter("username", "ada@a.test"));
         assertThat(ScimFilter.parse("externalId eq \"5f1a-…\"")).isEqualTo(new ScimFilter("externalid", "5f1a-…"));
@@ -56,7 +56,7 @@ class ScimProtocolTest {
     }
 
     @Test
-    @DisplayName("filtre non pris en charge : 400 invalidFilter (co, and, valeur sans guillemets, crochet ouvert)")
+    @DisplayName("unsupported filter: 400 invalidFilter (co, and, unquoted value, open bracket)")
     void unsupportedFilters() {
         for (String filter : new String[]{"userName co \"ada\"", "userName eq \"a\" and active eq true", "userName eq ada",
                 "emails[type eq \"work\".value eq \"a\"", "userName", "userName eq \"\\uZZZZ\""}) {
@@ -69,7 +69,7 @@ class ScimProtocolTest {
     }
 
     @Test
-    @DisplayName("création : le corps d'Entra (extension entreprise, titre ignorés) ; l'adresse principale, sinon work, sinon la première")
+    @DisplayName("creation: the Entra body (enterprise extension, title ignored); the primary address, otherwise work, otherwise the first")
     void userBody() {
         ScimUser user = ScimJson.user(json("""
                 {"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"externalId":"oid-9","userName":"Grace@A.test",
@@ -81,14 +81,14 @@ class ScimProtocolTest {
         assertThat(user).isEqualTo(new ScimUser(null, "Grace@A.test", "oid-9", true, "Grace Hopper", "Grace", "Hopper", "grace@a.test", null, null));
         assertThat(ScimJson.email(json("[{\"type\":\"home\",\"value\":\"h@x\"},{\"type\":\"work\",\"value\":\"w@x\"}]"))).isEqualTo("w@x");
         assertThat(ScimJson.email(json("[{\"value\":\"first@x\"}]"))).isEqualTo("first@x");
-        assertThatThrownBy(() -> ScimJson.user(json("{\"userName\":\"a\",\"active\":\"peut-être\"}")))
+        assertThatThrownBy(() -> ScimJson.user(json("{\"userName\":\"a\",\"active\":\"maybe\"}")))
                 .isInstanceOfSatisfying(ScimException.class, e -> assertThat(e.getScimType()).isEqualTo("invalidValue"));
         assertThatThrownBy(() -> ScimJson.user(json("[]")))
                 .isInstanceOfSatisfying(ScimException.class, e -> assertThat(e.getScimType()).isEqualTo("invalidSyntax"));
     }
 
     @Test
-    @DisplayName("PATCH d'utilisateur : Replace active \"False\", sans path avec clés en chemins, emails[type eq \"work\"].value, attribut inconnu ignoré")
+    @DisplayName("user PATCH: Replace active \"False\", without path with keys as paths, emails[type eq \"work\"].value, unknown attribute ignored")
     void userPatch() {
         ScimUser disabled = ScimPatch.user(ADA, json(patch("{\"op\":\"Replace\",\"path\":\"active\",\"value\":\"False\"}")));
         assertThat(disabled.active()).isFalse();
@@ -114,7 +114,7 @@ class ScimProtocolTest {
     }
 
     @Test
-    @DisplayName("PATCH de groupe : Add/Remove members (liste), Remove members[value eq …], Remove sans valeur, Replace, displayName, sans path")
+    @DisplayName("group PATCH: Add/Remove members (list), Remove members[value eq …], Remove without a value, Replace, displayName, without path")
     void groupPatch() {
         assertThat(ScimPatch.group(json(patch("{\"op\":\"Add\",\"path\":\"members\",\"value\":[{\"value\":\"u1\"},{\"value\":\"u2\"}]}"))))
                 .isEqualTo(new ScimGroupChange(null, null, null, Set.of("u1", "u2"), Set.of()));
@@ -130,11 +130,11 @@ class ScimProtocolTest {
                 .isEqualTo(new ScimGroupChange("Insights", null, null, Set.of(), Set.of()));
         assertThat(ScimPatch.group(json(patch("{\"op\":\"replace\",\"value\":{\"id\":\"g\",\"displayName\":\"X\",\"externalId\":\"oid\"}}"))))
                 .isEqualTo(new ScimGroupChange("X", "oid", null, Set.of(), Set.of()));
-        // Ajouter puis retirer le même membre dans une requête : il n'est ni ajouté ni retiré deux fois.
+        // Adding then removing the same member in one request: it is neither added nor removed twice.
         assertThat(ScimPatch.group(json(patch("{\"op\":\"add\",\"path\":\"members\",\"value\":[{\"value\":\"u1\"}]},"
                 + "{\"op\":\"remove\",\"path\":\"members\",\"value\":[{\"value\":\"u1\"}]}"))))
                 .isEqualTo(new ScimGroupChange(null, null, null, Set.of(), Set.of("u1")));
-        assertThatThrownBy(() -> ScimPatch.group(json(patch("{\"op\":\"Add\",\"path\":\"members\",\"value\":[{\"display\":\"sans valeur\"}]}"))))
+        assertThatThrownBy(() -> ScimPatch.group(json(patch("{\"op\":\"Add\",\"path\":\"members\",\"value\":[{\"display\":\"without a value\"}]}"))))
                 .isInstanceOfSatisfying(ScimException.class, e -> assertThat(e.getScimType()).isEqualTo("invalidValue"));
         assertThatThrownBy(() -> ScimPatch.group(json(patch("{\"op\":\"Add\",\"path\":\"members[value eq \\\"u1\\\"]\"}"))))
                 .isInstanceOfSatisfying(ScimException.class, e -> assertThat(e.getScimType()).isEqualTo("invalidPath"));

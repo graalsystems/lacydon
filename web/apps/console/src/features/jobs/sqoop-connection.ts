@@ -1,33 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Sqoop clé en main (ADR 0071, 2026-10-19) : un job `apachesqoop` peut nommer une **connexion de
- * données du projet** (`SqoopOptions.connection_id`). graal-api construit alors `--connect` et
- * `--username` depuis la connexion et remet le mot de passe (son secret) au run : la ligne ne doit
- * porter NI `--connect` NI `--username`, et `password_env` reste vide. Sans connexion, l'ancienne
- * syntaxe tient : `--connect jdbc:…` sur la ligne, le mot de passe par `password_env`.
+ * Turnkey Sqoop (ADR 0071, 2026-10-19): an `apachesqoop` job can name a **data connection of the
+ * project** (`SqoopOptions.connection_id`). graal-api then builds `--connect` and
+ * `--username` from the connection and hands the password (its secret) to the run: the command line must
+ * carry NEITHER `--connect` NOR `--username`, and `password_env` stays empty. Without a connection, the old
+ * syntax holds: `--connect jdbc:…` on the line, the password through `password_env`.
  *
- * Mêmes règles que `JobManager#checkOptions` (400 `INVALID_DEFINITION` avec connexion, 400
- * `MISSING_PARAMETER` sans connexion ni `--connect`), appliquées avant l'envoi par l'assistant et
- * rejouées par le mock MSW. Ce module n'importe rien : la console comme les mocks le lisent.
+ * Same rules as `JobManager#checkOptions` (400 `INVALID_DEFINITION` with a connection, 400
+ * `MISSING_PARAMETER` without a connection or `--connect`), applied before sending by the wizard and
+ * replayed by the MSW mock. This module imports nothing: the console and the mocks read it.
  */
 
-/** Les options qu'une connexion fournit à la ligne Sqoop. */
+/** The options a connection provides to the Sqoop command line. */
 export const SQOOP_CONNECTION_OPTIONS = ['--connect', '--username'] as const;
 export type SqoopConnectionOption = (typeof SQOOP_CONNECTION_OPTIONS)[number];
 
 export type SqoopConnectionProblem =
-  /** Connexion choisie, et la ligne porte `--connect` ou `--username`. */
+  /** Connection chosen, and the line carries `--connect` or `--username`. */
   | 'lineHasConnection'
-  /** Connexion choisie, et `password_env` est renseigné. */
+  /** Connection chosen, and `password_env` is filled in. */
   | 'passwordEnvWithConnection'
-  /** Ni connexion, ni `--connect` sur la ligne. */
+  /** Neither a connection nor `--connect` on the line. */
   | 'missingConnect';
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
 /**
- * Les options de connexion présentes sur une ligne Sqoop, formes `--opt valeur` et `--opt=valeur`.
- * Le découpage du backend (`SqoopCommand#split`) retire les guillemets d'un mot : on les retire aussi.
+ * The connection options present on a Sqoop line, forms `--opt value` and `--opt=value`.
+ * The backend's splitting (`SqoopCommand#split`) removes the quotes of a word: we remove them too.
  */
 export function sqoopConnectionOptionsIn(command: unknown): SqoopConnectionOption[] {
   const words = text(command)
@@ -39,8 +39,8 @@ export function sqoopConnectionOptionsIn(command: unknown): SqoopConnectionOptio
 }
 
 /**
- * Ce qui empêche la création d'un job Sqoop, au vu de sa ligne, de sa connexion et de `password_env`.
- * Une ligne vide n'est pas jugée ici (`command` est requis par ailleurs).
+ * What prevents the creation of a Sqoop job, given its line, its connection and `password_env`.
+ * An empty line is not judged here (`command` is required elsewhere).
  */
 export function sqoopConnectionProblems(options: {
   command?: unknown;

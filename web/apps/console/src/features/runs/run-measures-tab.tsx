@@ -6,7 +6,7 @@ import { formatNumber } from '@/lib/format';
 import { dimensionsLabel, runMeasuresQuery, type RunMeasure } from './run-measures-api';
 import { RunMeasuresCharts } from './run-measures-charts';
 
-/** Unités connues (ADR 0111) → clé i18n. Une unité inconnue s'affiche telle quelle. */
+/** Known units (ADR 0111) → i18n key. An unknown unit is shown as is. */
 const UNIT_KEYS = {
   count: 'run.measures.units.count',
   rows: 'run.measures.units.rows',
@@ -31,9 +31,9 @@ export function useUnitLabel(): (unit: string | undefined) => string {
 const rowKeyOf = (measure: RunMeasure) => `${measure.name ?? ''}|${dimensionsLabel(measure.dimensions)}`;
 
 /**
- * Section « Métriques déclarées » du run (ADR 0111) : `GET …/runs/{id}/measures`. Les mesures posées par la
- * plateforme (`run.*`) et celles que le run a déclarées (une ligne `GRAAL_RUN_METRICS`) : nom, dimensions,
- * valeur, unité. Un run sans mesure répond 200 avec une liste vide : état vide, pas une erreur.
+ * "Declared metrics" section of the run (ADR 0111): `GET …/runs/{id}/measures`. The measures set by the
+ * platform (`run.*`) and those the run declared (a `GRAAL_RUN_METRICS` line): name, dimensions,
+ * value, unit. A run without measures answers 200 with an empty list: empty state, not an error.
  */
 export function RunMeasuresTab({
   tenantId,
@@ -87,7 +87,7 @@ export function RunMeasuresTab({
   const list = measures.data?.measures ?? [];
   return (
     <div className="space-y-2">
-      {/* Graphes au-dessus du tableau (retour de Vincent, 2026-11-06) ; le tableau reste la vue complète. */}
+      {/* Charts above the table (feedback from Vincent, 2026-11-06); the table remains the complete view. */}
       {list.length > 0 && <RunMeasuresCharts measures={list} unitLabel={unitLabel} />}
       <ResourceListPage<RunMeasure>
         title={t('run.measures.title')}

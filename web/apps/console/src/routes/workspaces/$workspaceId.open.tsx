@@ -4,10 +4,10 @@ import { lookupDomain } from '@/auth/realm';
 import { lastTenant } from '@/auth/session';
 
 /**
- * `/workspaces/<id>/open`, SANS locataire (2026-11-08) : c'est là que l'hôte d'un espace renvoie une navigation sans
- * session (URL collée, signet). graal-api ne peut pas y mettre le locataire — il ne le lit pas sans authentification.
- * Le locataire vient donc d'ici, comme pour la racine : domaine personnalisé, sinon dernière organisation de la
- * session ; à défaut, la connexion, qui revient ici une fois l'organisation choisie.
+ * `/workspaces/<id>/open`, WITHOUT a tenant (2026-11-08): this is where a workspace host sends a navigation
+ * without a session (pasted URL, bookmark). graal-api cannot put the tenant in it — it does not read it without
+ * authentication. So the tenant comes from here, as for the root: custom domain, otherwise the last organization
+ * of the session; failing that, sign-in, which comes back here once the organization is chosen.
  */
 export const Route = createFileRoute('/workspaces/$workspaceId/open')({
   beforeLoad: async ({ params, location }) => {

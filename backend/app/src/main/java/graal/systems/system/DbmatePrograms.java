@@ -13,37 +13,42 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * Les règles d'un job {@code dbmate} (ADR 0118), vérifiées à la création et à la mise à jour du job (400
- * {@code INVALID_DEFINITION}, champ nommé) :
+ * The rules of a {@code dbmate} job (ADR 0118), checked at creation and update of the job (400
+ * {@code INVALID_DEFINITION}, named field):
  * <ul>
- *   <li>un dépôt ({@code options.repository}) aux règles de {@link GitRepositories} ; son {@code path} est sans objet
- *       (les dossiers se donnent par {@code migrations_dir}) ;</li>
- *   <li>{@code migrations_dir} et {@code python_path} : des chemins RELATIFS au dépôt, faits de
- *       {@code [A-Za-z0-9._/-]}, sans segment {@code ..} ni {@code -} en tête ;</li>
- *   <li>{@code command} : {@link #COMMANDS} — {@code drop}, {@code create}, {@code new}, {@code load}, {@code dump},
- *       {@code wait} sont refusés : un job ne supprime pas une base ;</li>
- *   <li>{@code after} : un {@code .py} relatif au dépôt, mêmes caractères ; refusé avec {@code status} et
- *       {@code rollback} (il ne suit que des migrations appliquées) ;</li>
- *   <li>une liaison {@code destination} OU un {@code DATABASE_URL} dans {@code env} : à défaut, le run ne saurait pas
- *       quelle base migrer. Le secret {@code DATABASE_URL} du job se vérifie au lancement (le script s'arrête, code 2).</li>
+ *   <li>a repository ({@code options.repository}) under the rules of {@link GitRepositories}; its {@code
+ *   path} is moot
+ *       (the folders are given by {@code migrations_dir});</li>
+ *   <li>{@code migrations_dir} and {@code python_path}: paths RELATIVE to the repository, made of
+ *       {@code [A-Za-z0-9._/-]}, without a {@code ..} segment or a leading {@code -};</li>
+ *   <li>{@code command}: {@link #COMMANDS} — {@code drop}, {@code create}, {@code new}, {@code load}, {@code
+ *   dump},
+ *       {@code wait} are refused: a job does not delete a database;</li>
+ *   <li>{@code after}: a {@code .py} relative to the repository, same characters; refused with {@code status}
+ *   and
+ *       {@code rollback} (it only follows applied migrations);</li>
+ *   <li>a {@code destination} binding OR a {@code DATABASE_URL} in {@code env}: failing that, the run would
+ *   not know
+ *       which database to migrate. The job's {@code DATABASE_URL} secret is checked at launch (the script stops,
+ *       code 2).</li>
  * </ul>
- * Aucune de ces valeurs n'est interprétée par un shell : {@code dbmate.run.sh.ftl} les passe toutes par {@code shq}.
+ * None of these values is interpreted by a shell: {@code dbmate.run.sh.ftl} passes them all through {@code shq}.
  */
 public final class DbmatePrograms {
 
-    /** Les commandes de dbmate qu'un job accepte. */
+    /** The dbmate commands that a job accepts. */
     public static final List<String> COMMANDS = List.of("up", "migrate", "status", "rollback");
     private static final Pattern PATH = Pattern.compile("[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}");
 
     private DbmatePrograms() {
     }
 
-    /** La commande effective : {@code up} si le job n'en pose pas. */
+    /** The effective command: {@code up} if the job sets none. */
     public static String command(DbmateOptions options) {
         return GitRepositories.isBlank(options.getCommand()) ? "up" : options.getCommand().trim();
     }
 
-    /** Le dossier des migrations effectif. */
+    /** The effective migrations folder. */
     public static String migrationsDir(DbmateOptions options) {
         return GitRepositories.isBlank(options.getMigrationsDir()) ? DbmateOptions.DEFAULT_MIGRATIONS_DIR
                 : options.getMigrationsDir().trim();
@@ -53,47 +58,47 @@ public final class DbmatePrograms {
         check(options, false);
     }
 
-    /** {@code hasSecrets} : le job porte au moins un secret (un secret DATABASE_URL peut viser la base ; ids seuls ici). */
+    /** {@code hasSecrets}: the job has at least one secret (a DATABASE_URL secret may target it; only ids here). */
     public static void check(DbmateOptions options, boolean hasSecrets) {
         GitLibrary repository = options.getRepository();
         if (repository == null) {
-            throw GitRepositories.invalid("options.repository : le dépôt git des migrations est obligatoire (url https://…)");
+            throw GitRepositories.invalid("options.repository: the git repository of the migrations is required (url https://…)");
         }
         GitRepositories.check("options.repository", repository);
         if (!GitRepositories.isBlank(repository.getPath())) {
-            throw GitRepositories.invalid("options.repository.path : sans objet pour un job dbmate, le dossier des"
-                    + " migrations dans le dépôt est options.migrations_dir");
+            throw GitRepositories.invalid("options.repository.path: not applicable to a dbmate job, the folder of the"
+                    + " migrations in the repository is options.migrations_dir");
         }
         checkPath("options.migrations_dir", options.getMigrationsDir());
         checkPath("options.python_path", options.getPythonPath());
         String command = command(options);
         if (!COMMANDS.contains(command)) {
-            throw GitRepositories.invalid("options.command : " + COMMANDS + " (jamais drop ni create : un job ne supprime"
-                    + " pas une base), reçu " + GitRepositories.abbreviate(options.getCommand()));
+            throw GitRepositories.invalid("options.command: " + COMMANDS + " (never drop or create: a job does not delete"
+                    + " a database), got " + GitRepositories.abbreviate(options.getCommand()));
         }
         if (!GitRepositories.isBlank(options.getAfter())) {
             checkPath("options.after", options.getAfter());
             if (!options.getAfter().endsWith(".py")) {
-                throw GitRepositories.invalid("options.after : un fichier .py du dépôt, reçu "
+                throw GitRepositories.invalid("options.after: a .py file of the repository, got "
                         + GitRepositories.abbreviate(options.getAfter()));
             }
             if (command.equals("status") || command.equals("rollback")) {
-                throw GitRepositories.invalid("options.after : sans objet avec la commande " + command
-                        + " (le script ne suit que des migrations appliquées : up ou migrate)");
+                throw GitRepositories.invalid("options.after: not applicable with the command " + command
+                        + " (the script only follows applied migrations: up or migrate)");
             }
         }
         String envUrl = options.getEnv() == null ? null : options.getEnv().get("DATABASE_URL");
         if (envUrl != null && envUserinfoHasPassword(envUrl)) {
-            throw GitRepositories.invalid("options.env.DATABASE_URL : sans mot de passe (env est lisible en clair) ;"
-                    + " une URL avec mot de passe va dans un secret nommé DATABASE_URL");
+            throw GitRepositories.invalid("options.env.DATABASE_URL: without a password (env is readable in clear text);"
+                    + " a URL with a password goes into a secret named DATABASE_URL");
         }
         if (!hasTarget(options) && !hasSecrets) {
-            throw GitRepositories.invalid("options.connection_bindings : une liaison de rôle destination (la base à migrer,"
-                    + " sa variable <préfixe>_URL devient DATABASE_URL), un secret DATABASE_URL ou options.env.DATABASE_URL");
+            throw GitRepositories.invalid("options.connection_bindings: a binding with the destination role (the database to migrate,"
+                    + " its <prefix>_URL variable becomes DATABASE_URL), a DATABASE_URL secret or options.env.DATABASE_URL");
         }
     }
 
-    /** Vrai si l'URL porte {@code user:pass@}. */
+    /** True if the URL carries {@code user:pass@}. */
     static boolean envUserinfoHasPassword(String url) {
         int scheme = url.indexOf("://");
         if (scheme < 0) {
@@ -114,13 +119,13 @@ public final class DbmatePrograms {
         return rest.substring(0, at).contains(":");
     }
 
-    /** Une liaison {@code destination}, ou {@code DATABASE_URL} posé dans {@code env}. */
+    /** A {@code destination} binding, or {@code DATABASE_URL} set in {@code env}. */
     public static boolean hasTarget(DbmateOptions options) {
         return destination(options) != null
                 || (options.getEnv() != null && options.getEnv().containsKey("DATABASE_URL"));
     }
 
-    /** La liaison {@code destination} (la première) : la base à migrer ; {@code null} sans liaison. */
+    /** The {@code destination} binding (the first one): the database to migrate; {@code null} without a binding. */
     public static ConnectionBinding destination(Options options) {
         if (options.getConnectionBindings() == null) {
             return null;
@@ -136,8 +141,8 @@ public final class DbmatePrograms {
         }
         GitRepositories.relativePath(field, path);
         if (!PATH.matcher(path).matches()) {
-            throw GitRepositories.invalid(field + " : un chemin relatif au dépôt fait de lettres, chiffres, . _ / -"
-                    + " (ni blanc ni :), reçu " + GitRepositories.abbreviate(path));
+            throw GitRepositories.invalid(field + ": a path relative to the repository made of letters, digits, . _ / -"
+                    + " (no whitespace and no :), got " + GitRepositories.abbreviate(path));
         }
     }
 }

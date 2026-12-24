@@ -5,9 +5,9 @@ import { MOCK_EXPERIMENT_ID, MOCK_MODEL_ID, resetMlDb } from './ml-db';
 import { mlHandlers } from './ml-handlers';
 
 /**
- * Le mock ML se comporte comme le contrat le décrit (la validation des FORMES est dans
- * `handlers.contract.test.ts`) : un changement d'étape persiste, une suppression emporte ce qui en
- * dépend, une création sans nom ou sans le bon média type est refusée, un tenant neuf est vide.
+ * The ML mock behaves as the contract describes it (validation of the SHAPES is in
+ * `handlers.contract.test.ts`): a stage change persists, a deletion takes along what depends on
+ * it, a creation without a name or without the right media type is refused, a new tenant is empty.
  */
 const ORIGIN = 'http://localhost:3000';
 const EXPERIMENT = `/projects/prj_conso/experiments/${MOCK_EXPERIMENT_ID}`;
@@ -23,7 +23,7 @@ const call = async (path: string, init: RequestInit & { tenant?: string } = {}) 
       headers: { 'X-Tenant': tenant, Accept: 'application/*+json', ...rest.headers },
     }),
   );
-  if (!response) throw new Error(`aucun handler pour ${path}`);
+  if (!response) throw new Error(`none handler pour ${path}`);
   const text = await response.text();
   return { status: response.status, body: text ? (JSON.parse(text) as unknown) : undefined };
 };
@@ -33,7 +33,7 @@ type Page = { content: { id: string; name: string; metadata?: Record<string, unk
 describe('mocks ML — comportement', () => {
   beforeEach(() => resetMlDb());
 
-  it('l’expérience de la démo a trois runs, du plus récent au plus ancien', async () => {
+  it('the demo experiment has three runs, from newest to oldest', async () => {
     const { body } = await call(`${EXPERIMENT}/runs?page=0&size=100`);
     expect((body as Page).content.map((run) => run.name)).toEqual([
       'random-forest',
@@ -42,7 +42,7 @@ describe('mocks ML — comportement', () => {
     ]);
   });
 
-  it('les métriques de la graine : gradient-boosting finit à rmse 358,2 et r2 0,86 (la graine de la démo)', async () => {
+  it('seed metrics: gradient-boosting ends at rmse 358.2 and r2 0.86 (the demo seed)', async () => {
     const { body } = await call(`${EXPERIMENT}/runs/run_gbr/metrics`);
     const points = body as { key: string; value: number; step: number }[];
     const last = (key: string) =>
@@ -56,7 +56,7 @@ describe('mocks ML — comportement', () => {
     expect(reglin.find((point) => point.key === 'rmse')?.value).toBe(412.7);
   });
 
-  it('une création sans nom → 400 ; sans le média type de la ressource → 404 (le routeur ne la trouve pas)', async () => {
+  it('a creation without a name → 400; without the resource’s media type → 404 (the router does not find it)', async () => {
     const empty = await call('/projects/prj_conso/experiments', {
       method: 'POST',
       headers: { 'Content-Type': vnd('experiment') },
@@ -71,13 +71,13 @@ describe('mocks ML — comportement', () => {
     expect(wrongMedia.status).toBe(404);
   });
 
-  it('supprimer une expérience emporte ses runs', async () => {
+  it('deleting an experiment takes its runs with it', async () => {
     expect((await call(EXPERIMENT, { method: 'DELETE' })).status).toBe(202);
     expect((await call(EXPERIMENT)).status).toBe(404);
     expect((await call(`${EXPERIMENT}/runs/run_gbr/metrics`)).status).toBe(404);
   });
 
-  it('un changement d’étape persiste : le JSON Patch est appliqué à metadata', async () => {
+  it('a stage change persists: the JSON Patch is applied to metadata', async () => {
     const patched = await call(`${MODEL}/versions/mv_conso_1`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json-patch+json' },
@@ -91,7 +91,7 @@ describe('mocks ML — comportement', () => {
     expect(stages).toEqual({ mv_conso_1: 'Staging', mv_conso_2: 'Production' });
   });
 
-  it('une version créée apparaît en tête, avec son run d’origine', async () => {
+  it('a created version appears at the top, with its source run', async () => {
     const created = await call(`${MODEL}/versions`, {
       method: 'POST',
       headers: { 'Content-Type': vnd('modelversion') },
@@ -102,7 +102,7 @@ describe('mocks ML — comportement', () => {
     expect((body as Page).content[0]).toMatchObject({ name: '3', metadata: { run_id: 'run_rf' } });
   });
 
-  it('le binaire d’une version se télécharge, avec son nom de fichier', async () => {
+  it('the binary of a version downloads, with its file name', async () => {
     const response = await getResponse(
       mlHandlers(),
       new Request(`${ORIGIN}/api/v1${MODEL}/versions/mv_conso_2`, {
@@ -113,8 +113,8 @@ describe('mocks ML — comportement', () => {
     expect(response?.headers.get('Content-Disposition')).toContain('model.pkl');
   });
 
-  it('un tenant neuf n’a aucun modèle', async () => {
-    const { body } = await call('/models?page=0&size=20', { tenant: 'collectivite-nord' });
+  it('a new tenant has no models', async () => {
+    const { body } = await call('/models?page=0&size=20', { tenant: 'northern-council' });
     expect((body as Page).content).toEqual([]);
   });
 });

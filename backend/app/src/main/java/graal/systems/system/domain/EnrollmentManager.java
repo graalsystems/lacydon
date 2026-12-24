@@ -76,25 +76,25 @@ public class EnrollmentManager implements EnrollmentManagerInputPort {
     private final RbacService rbacService;
 
     /**
-     * Durée de validité d'un enrôlement (ADR 0027) : le certificat émis porte cette échéance
-     * ({@code notAfter}), et {@code DeviceManager#createDevice} refuse un enrôlement plus ancien.
-     * Le legacy émettait des certificats valables jusqu'en 2035 : un certificat oublié dans une clé
-     * USB restait un droit d'enrôlement pendant dix ans.
+     * Validity period of an enrollment (ADR 0027): the issued certificate carries this expiry
+     * ({@code notAfter}), and {@code DeviceManager#createDevice} refuses an older enrollment.
+     * The legacy issued certificates valid until 2035: a certificate forgotten on a USB
+     * stick remained an enrollment permission for ten years.
      */
     @Value("${graal.devices.enrollment.ttl:P7D}")
     private Duration enrollmentTtl = Duration.ofDays(7);
 
     /**
-     * L'URL de l'API telle que l'APPAREIL la joint (par son tunnel WireGuard), écrite dans le
-     * certificat (extension 2.5.4.87) pour que l'agent la lise sans configuration. Prioritaire sur
-     * les métadonnées {@code api-endpoint-internal} / {@code api-endpoint} du locataire (le legacy),
-     * que {@code graal-admin} n'a pas. Vide partout : l'extension est omise et l'agent exige
+     * The API URL as the DEVICE reaches it (through its WireGuard tunnel), written in the
+     * certificate (extension 2.5.4.87) so that the agent reads it without configuration. Takes precedence over
+     * the tenant metadata {@code api-endpoint-internal} / {@code api-endpoint} (the legacy),
+     * which {@code graal-admin} does not have. Empty everywhere: the extension is omitted and the agent requires
      * {@code GRAAL_API}.
      */
     @Value("${graal.devices.api-endpoint:}")
     private String devicesApiEndpoint = "";
 
-    /** Marge accordée aux horloges : un certificat est valable depuis 5 minutes avant sa création. */
+    /** Margin granted to clocks: a certificate is valid from 5 minutes before its creation. */
     static final Duration CLOCK_MARGIN = Duration.ofMinutes(5);
 
     void setEnrollmentTtl(Duration enrollmentTtl) {
@@ -105,7 +105,7 @@ public class EnrollmentManager implements EnrollmentManagerInputPort {
         this.devicesApiEndpoint = devicesApiEndpoint;
     }
 
-    /** L'URL de l'API écrite dans le certificat, ou {@code null} si personne ne l'a configurée. */
+    /** The API URL written in the certificate, or {@code null} if nobody has configured it. */
     String deviceApiEndpoint(Tenant tenant) {
         if (StringUtils.isNotBlank(this.devicesApiEndpoint)) {
             return this.devicesApiEndpoint.trim();
@@ -137,11 +137,11 @@ public class EnrollmentManager implements EnrollmentManagerInputPort {
 
     @Override
     public Mono<Enrollment> createEnrollment(Tenant tenant, Enrollment enrollment) {
-        // Revue sécurité du 2026-10-01 (point 1, bloquant) : aucune permission n'était vérifiée. Tout
-        // jeton du locataire — un agent MCP compris — pouvait émettre un certificat, devenir device,
-        // recevoir la clé privée et poser par PATCH signé un kubeconfig choisi par lui, c'est-à-dire
-        // faire agir graal-api sur un cluster arbitraire en contournant R0.4. Un enrôlement donne
-        // une cible d'exécution au locataire : même droit que la création d'une infrastructure.
+        // Security review of 2026-10-01 (point 1, blocking): no permission was checked. Any
+        // token of the tenant — an MCP agent included — could issue a certificate, become a device,
+        // receive the private key and set through a signed PATCH a kubeconfig of its choosing, that is
+        // make graal-api act on an arbitrary cluster while bypassing R0.4. An enrollment gives
+        // the tenant an execution target: same permission as creating an infrastructure.
         return this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN,
                 Mono.defer(() -> issueEnrollment(tenant, enrollment)));
     }
@@ -183,13 +183,13 @@ public class EnrollmentManager implements EnrollmentManagerInputPort {
                     return Mono.error(StandardErrorCodes.QUOTA_EXCEEDED.wrapAsException("enrollments", b.getT2(), b.getT3(), b.getT4()));
                 })
                 .flatMap(p -> this.rbacService.assignForCurrentUser(tenant, CommonRoles.ENROLLMENT_OWNER, CommonActions.ENROLLMENT, p.getId()).thenReturn(p))
-                // ADR 0085 §7 : le code d'enrôlement edge et la commande d'installation, rendus UNE fois.
+                // ADR 0085 §7: the edge enrollment code and the installation command, returned ONCE.
                 .flatMap(p -> this.edgeEnrollmentCodeAdapter == null ? Mono.just(p) : this.edgeEnrollmentCodeAdapter.issueCode(tenant, p));
     }
 
     /**
-     * Le code d'enrôlement edge (ADR 0085). Par CHAMP et facultatif : les tests de ce gestionnaire le
-     * construisent avec ses arguments positionnels, et le mode agent peut ne pas être monté.
+     * The edge enrollment code (ADR 0085). Per FIELD and optional: this manager's tests
+     * build it with its positional arguments, and agent mode may not be mounted.
      */
     @lombok.Setter
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -205,9 +205,9 @@ public class EnrollmentManager implements EnrollmentManagerInputPort {
         BigInteger rootSerialNum = new BigInteger(Long.toString(random.nextLong()));
 
         // Issued By and Issued To same for root certificate.
-        // CN <= 64 caracteres (RFC 5280, ub-common-name) : BouncyCastle 1.86 le fait respecter et
-        // levait IllegalArgumentException sur « Root certificate for enrollment <uuid> » (68) —
-        // POST /enrollments rendait 500 a chaque appel (mesure du 2026-09-30 sur la pile locale).
+        // CN <= 64 characters (RFC 5280, ub-common-name): BouncyCastle 1.86 enforces it and
+        // threw IllegalArgumentException on "Root certificate for enrollment <uuid>" (68) —
+        // POST /enrollments returned 500 on every call (measured on 2026-09-30 on the local stack).
         X500Name rootCertSubject = new X500NameBuilder(BCStyle.INSTANCE)
                 .addRDN(BCStyle.O, "GraalSystems")
                 .addRDN(BCStyle.OU, tenant.getId())
@@ -289,8 +289,8 @@ public class EnrollmentManager implements EnrollmentManagerInputPort {
 
         issuedCertBuilder.addExtension(new ASN1ObjectIdentifier(CryptoUtils.TENANT_ID_IDENTIFIER).intern(), false, new DERUTF8String(tenant.getId()));
         issuedCertBuilder.addExtension(new ASN1ObjectIdentifier(CryptoUtils.ENROLLMENT_ID_IDENTIFIER).intern(), false, new DERUTF8String(id));
-        // Le legacy faisait `getOrDefault(...).toString()` : NPE, donc 500, pour tout locataire sans
-        // `api-endpoint` (c'est le cas de graal-admin). Sans URL connue, l'extension est omise.
+        // The legacy did `getOrDefault(...).toString()`: NPE, hence 500, for every tenant without
+        // `api-endpoint` (that is the case of graal-admin). Without a known URL, the extension is omitted.
         if (apiEndpoint != null) {
             issuedCertBuilder.addExtension(new ASN1ObjectIdentifier(CryptoUtils.ENDPOINT_URL_IDENTIFIER).intern(), false, new DERUTF8String(apiEndpoint));
         }
@@ -310,7 +310,7 @@ public class EnrollmentManager implements EnrollmentManagerInputPort {
                                 .thenReturn(r)
                         )
         )
-                // Dette 17 : les affectations portées par la ressource partent avec elle.
+                // Debt 17: the assignments carried by the resource go with it.
                 .flatMap(deleted -> this.rbacService.forgetResource(tenant, CommonActions.ENROLLMENT, deleted.getId()).thenReturn(deleted));
     }
 }

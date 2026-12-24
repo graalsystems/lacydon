@@ -21,9 +21,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Supprimer un utilisateur ou une identité dont le compte Keycloak a déjà disparu (2026-10-05, même règle que
- * les applications) : l'objectif est atteint côté Keycloak, la suppression continue. Avant, la ressource ne se
- * supprimait plus jamais. Un autre refus reste une erreur nommée.
+ * Deleting a user or an identity whose Keycloak account has already disappeared (2026-10-05, same rule as
+ * applications): the goal is reached on the Keycloak side, the deletion carries on. Before, the resource could
+ * never be deleted again. Any other refusal remains an explicit error.
  */
 class AlreadyGoneFromKeycloakTest {
 

@@ -17,30 +17,31 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Le client PUBLIC {@code graal-cli} d'un realm de locataire (lot KG2b, ADR 0114 addendum) : la CLI {@code graal login}
- * obtient par lui, en DEVICE FLOW (RFC 8628) et rien d'autre, un jeton d'utilisateur que graal-api n'accepte comme tel que
- * sur les routes {@code /kerberos/kdc/me/*} ({@code TenantBasedReactiveAuthenticationManagerResolver#isCliPath}).
+ * The PUBLIC client {@code graal-cli} of a tenant realm (lot KG2b, ADR 0114 addendum): through it, the {@code
+ * graal login} CLI obtains, by DEVICE FLOW (RFC 8628) and nothing else, a user token that graal-api accepts as
+ * such only on the {@code /kerberos/kdc/me/*} routes ({@code
+ * TenantBasedReactiveAuthenticationManagerResolver#isCliPath}).
  *
- * <p>Consentement exigé (écran « graal CLI : obtenir des tickets Kerberos à votre nom »), code d'appareil de 5 min,
- * session de 30 min d'inactivité et 8 h au plus. Ni code d'autorisation (aucune URI de redirection à détourner), ni mot de passe (ROPC), ni implicite, ni compte de
- * service, ni secret. Aucun mappeur d'audience : graal-api ne contrôle pas {@code aud} (émetteur et signature seulement,
- * comme pour {@code graal-ui}) ; il reconnaît le client par {@code azp}.</p>
+ * <p>Consent required (screen "graal CLI: obtain Kerberos tickets in your name"), device code of 5 min,
+ * session of 30 min of inactivity and 8 h at most. Neither authorization code (no redirect URI to hijack), nor
+ * password (ROPC), nor implicit, nor service account, nor secret. No audience mapper: graal-api does not check
+ * {@code aud} (issuer and signature only, as for {@code graal-ui}); it recognizes the client by {@code azp}.</p>
  *
- * <p>{@link #ensure} est idempotent : le client absent est créé ; présent, ses flux sont remis à ceux-ci s'ils ont dérivé
- * (un flux activé à la main dans la console de Keycloak est refermé) ; rien d'autre n'est touché.</p>
+ * <p>{@link #ensure} is idempotent: an absent client is created; a present one has its flows reset to these if
+ * they drifted (a flow enabled by hand in the Keycloak console is closed again); nothing else is touched.</p>
  */
 public final class CliClient {
 
     private CliClient() {
     }
 
-    /** Code d'appareil 5 min ; session de la CLI 30 min d'inactivité, 8 h au plus (la durée d'un TGT). */
+    /** Device code 5 min; CLI session 30 min idle, 8 h at most (the lifetime of a TGT). */
     static final Map<String, String> LIMITS = Map.of(
             "oauth2.device.code.lifespan", "300",
             "client.session.idle.timeout", "1800",
             "client.session.max.lifespan", "28800",
             "display.on.consent.screen", "true",
-            "consent.screen.text", "graal CLI : obtenir des tickets Kerberos à votre nom (8 h au plus)");
+            "consent.screen.text", "graal CLI: obtain Kerberos tickets in your name (8 h at most)");
 
     static final List<String> DEFAULT_SCOPES = List.of("acr", "basic", "email", "profile", "roles", "web-origins");
 
@@ -48,7 +49,7 @@ public final class CliClient {
         ClientRepresentation client = new ClientRepresentation();
         client.setClientId(clientId);
         client.setName("graal CLI");
-        client.setDescription("graal login (device flow) : tickets Kerberos des utilisateurs par SSO");
+        client.setDescription("graal login (device flow): users' Kerberos tickets through SSO");
         client.setEnabled(true);
         client.setProtocol("openid-connect");
         client.setNotBefore(0);
@@ -60,7 +61,7 @@ public final class CliClient {
         return client;
     }
 
-    /** Les seuls réglages que {@link #ensure} impose : public, device flow seul. */
+    /** The only settings that {@link #ensure} imposes: public, device flow only. */
     static void applyFlows(ClientRepresentation client) {
         client.setPublicClient(true);
         client.setBearerOnly(false);
@@ -69,8 +70,8 @@ public final class CliClient {
         client.setDirectAccessGrantsEnabled(false);
         client.setServiceAccountsEnabled(false);
         client.setAuthorizationServicesEnabled(false);
-        // Revue sécurité du 2026-11-09 : un lien de vérification hameçonné (verification_uri_complete porte le code) ne
-        // s'approuve pas sans un écran qui dit ce qui est donné ; code d'appareil et session courts.
+        // Security review of 2026-11-09: a phished verification link (verification_uri_complete carries the code) cannot
+        // be approved without a screen that says what is being granted; short-lived device code and session.
         client.setConsentRequired(true);
         Map<String, String> attributes = new HashMap<>(client.getAttributes() == null ? Map.of() : client.getAttributes());
         attributes.put("oauth2.device.authorization.grant.enabled", "true");
@@ -81,7 +82,7 @@ public final class CliClient {
         client.setAttributes(attributes);
     }
 
-    /** Ce qui s'écarte des flux imposés, nommé (vide : conforme). */
+    /** What departs from the imposed flows, listed by name (empty: compliant). */
     static List<String> drift(ClientRepresentation client) {
         List<String> drift = new ArrayList<>();
         if (!Boolean.TRUE.equals(client.isPublicClient())) {
@@ -123,7 +124,7 @@ public final class CliClient {
         return drift;
     }
 
-    /** Crée ou remet d'aplomb {@code clientId} dans {@code realm} ; rend les changements faits. */
+    /** Creates {@code clientId} in {@code realm} or puts it back in order; returns the changes made. */
     public static List<String> ensure(RealmResource realm, String clientId) {
         Objects.requireNonNull(clientId, "clientId");
         List<ClientRepresentation> found = realm.clients().findByClientId(clientId);
@@ -131,10 +132,10 @@ public final class CliClient {
             try (var response = realm.clients().create(representation(clientId))) {
                 int status = response.getStatus();
                 if (status != 201 && status != 409) {
-                    throw new IllegalStateException("création du client " + clientId + " : HTTP " + status);
+                    throw new IllegalStateException("creation of client " + clientId + ": HTTP " + status);
                 }
             }
-            return List.of("client " + clientId + " créé (device flow seul)");
+            return List.of("client " + clientId + " created (device flow only)");
         }
         ClientRepresentation existing = found.get(0);
         List<String> drift = drift(existing);
@@ -143,6 +144,6 @@ public final class CliClient {
         }
         applyFlows(existing);
         realm.clients().get(existing.getId()).update(existing);
-        return List.of("client " + clientId + " remis au device flow seul (" + String.join(", ", drift) + ")");
+        return List.of("client " + clientId + " reset to device flow only (" + String.join(", ", drift) + ")");
     }
 }

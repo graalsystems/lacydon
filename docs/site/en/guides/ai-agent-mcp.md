@@ -30,7 +30,7 @@ API:
 
 ```bash
 APP=$(graalctl api /applications -k application \
-  -d '{"name":"agent-ventes","description":"AI agent for the ventes project"}' -o json)
+  -d '{"name":"sales-agent","description":"AI agent for the sales project"}' -o json)
 APP_ID=$(echo "$APP" | jq -r .id)
 APP_SECRET=$(echo "$APP" | jq -r .remote_application_secret)   # returned only once
 ```
@@ -53,10 +53,10 @@ create an application, nor make an assignment, nor decide a human approval.
 ## 3. Claude Code or claude.ai, with your own account (OAuth)
 
 If the operator has opened the server's OAuth connection (`GRAAL_MCP_PUBLIC_URL`), the address
-`/t/<locataire>/mcp` takes you through your tenant's SSO:
+`/t/<tenant>/mcp` takes you through your tenant's SSO:
 
 ```bash
-claude mcp add --transport http graal https://mcp.example.com/t/<locataire>/mcp
+claude mcp add --transport http graal https://mcp.example.com/t/<tenant>/mcp
 ```
 
 On first use, Claude Code opens the browser on your tenant's sign-in page. In claude.ai, add a
@@ -65,7 +65,7 @@ custom connector with the same address.
 ## 4. An agent under a service account (application token)
 
 ```bash
-TOKEN=$(curl -s -X POST "https://sso.example.com/realms/<locataire>/protocol/openid-connect/token" \
+TOKEN=$(curl -s -X POST "https://sso.example.com/realms/<tenant>/protocol/openid-connect/token" \
   -d grant_type=client_credentials -d "client_id=$APP_ID" -d "client_secret=$APP_SECRET" \
   | jq -r .access_token)
 
@@ -81,7 +81,7 @@ Or, in an MCP client's configuration:
     "graal": {
       "type": "http",
       "url": "https://mcp.example.com/mcp",
-      "headers": { "Authorization": "Bearer <jeton>" }
+      "headers": { "Authorization": "Bearer <token>" }
     }
   }
 }
@@ -118,7 +118,7 @@ This one needs `Project Contributor`. If the agent cannot infer the instance typ
 from what the platform knows, the tool stops and names the human action expected instead of making
 something up.
 
-**"Document the `ventes` table and classify its columns."**
+**"Document the `sales` table and classify its columns."**
 
 ```text
 search_catalog · get_table · preview_table
@@ -159,7 +159,7 @@ that model is hosted by a third party, choose the projects open to the agent acc
 | Symptom                                      | Cause                                                                                         |
 | -------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `401` after a few minutes                    | The access token has expired: request a new one, or go through OAuth (step 3)                |
-| `404` on `/t/<locataire>/mcp`                | The OAuth connection is not open on this server                                               |
+| `404` on `/t/<tenant>/mcp`                | The OAuth connection is not open on this server                                               |
 | The agent sees the projects but writes nothing | Read-only role, or session opened with `?profile=read`                                      |
 | `cancel_run` does not exist for the agent    | Intended: destructive tools are closed by default                                             |
 | `feature_disabled` error                     | The feature is turned off on the installation: the agent must not retry                       |

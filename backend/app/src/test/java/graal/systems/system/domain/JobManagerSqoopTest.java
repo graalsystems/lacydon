@@ -19,7 +19,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Un job {@code apachesqoop} à la création : connexion du projet OU {@code --connect}, jamais les deux. */
+/** An {@code apachesqoop} job at creation: project connection OR {@code --connect}, never both. */
 class JobManagerSqoopTest {
 
     private static SqoopOptions sqoop(String command, String passwordEnv, String connectionId) {
@@ -31,7 +31,7 @@ class JobManagerSqoopTest {
     }
 
     @Test
-    @DisplayName("syntaxe d'origine (--connect + password_env) et connexion seule : acceptées")
+    @DisplayName("original syntax (--connect + password_env) and connection alone: accepted")
     void accepted() {
         assertThatCode(() -> JobManager.checkJvmFamily(Map.of(),
                 sqoop("import --connect jdbc:postgresql://h/d --username u --table t --target-dir s3a://b/t", "DB_PASSWORD", null)))
@@ -41,7 +41,7 @@ class JobManagerSqoopTest {
     }
 
     @Test
-    @DisplayName("connexion + --connect, --username ou password_env : 400 ; ni connexion ni --connect : 400")
+    @DisplayName("connection + --connect, --username or password_env: 400; neither connection nor --connect: 400")
     void refused() {
         for (SqoopOptions o : new SqoopOptions[]{
                 sqoop("import --connect jdbc:postgresql://h/d --table t", null, "cnx-1"),

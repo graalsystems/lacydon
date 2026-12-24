@@ -43,7 +43,7 @@ def test_full_assessment_classifies_and_measures():
     assert results["cluster"]["distribution"] == "CDP 7.1.7"
     assert results["cluster"]["nodes"] == 12
     by_class = results["applications"]["by_class"]
-    # Spark (2 exécutions, une famille), wordcount ; sqoop, tez ; pig, dshell ; livy, llap. Le lanceur Oozie à part.
+    # Spark (2 runs, one family), wordcount; sqoop, tez; pig, dshell; livy, llap. The Oozie launcher separately.
     assert by_class["bridge"]["families"] == 2 and by_class["bridge"]["runs"] == 3
     assert by_class["native"]["families"] == 2
     assert by_class["rewrite"]["families"] == 2
@@ -62,9 +62,9 @@ def test_full_assessment_classifies_and_measures():
     assert steps["oozie.legacy-pig"]["outcome"] == "warning" and "pig" in steps["oozie.legacy-pig"]["message"]
     assert steps["hdfs./data/raw"]["rows_affected"] == 100_000
     assert steps["ranger.cm_hive"]["rows_affected"] == 1
-    # Le rapport ne recopie jamais une URL de journal de conteneur ni un argument.
+    # The report never copies a container log URL or an argument.
     assert "secret-path" not in json.dumps(marked) and "secret-path" not in log
-    assert "# Évaluation du parc Hadoop" in log
+    assert "# Hadoop estate assessment" in log
 
 
 def test_get_only_and_window_and_user_name():
@@ -87,13 +87,13 @@ def test_partial_report_names_missing_and_failing_sources():
     assert code == 0
     sources = marked["GRAAL_RUN_RESULTS"]["sources"]
     assert sources["resource_manager"]["status"] == "ok"
-    assert sources["oozie"] == {"status": "absent", "message": "source non désignée dans le job"}
+    assert sources["oozie"] == {"status": "absent", "message": "source not designated in the job"}
     assert sources["ranger"]["status"] == "failed" and sources["ranger"]["message"].startswith("not_found")
-    assert sources["webhdfs"]["status"] == "ok"  # /data absent : averti, pas en échec
+    assert sources["webhdfs"]["status"] == "ok"  # /data absent: warned, not failed
     steps = {s["id"]: s for s in marked["GRAAL_RUN_REPORT"]["steps"]}
     assert steps["source.oozie"]["outcome"] == "skipped"
     assert steps["source.ranger"]["outcome"] == "failure"
-    assert steps["source.webhdfs"]["outcome"] == "warning" and "/data : absent" in steps["source.webhdfs"]["message"]
+    assert steps["source.webhdfs"]["outcome"] == "warning" and "/data: absent" in steps["source.webhdfs"]["message"]
     assert marked["GRAAL_RUN_RESULTS"]["oozie"] is None
 
 
@@ -102,7 +102,7 @@ def test_authentication_required_is_named():
         code, marked, _ = run({"sources": {"ranger": {"url": cluster.url}}})
     assert code == 1
     assert marked["GRAAL_RUN_RESULTS"]["sources"]["ranger"]["message"] == \
-        "refused : HTTP 401 (la source exige une authentification)"
+        "refused: HTTP 401 (the source requires authentication)"
 
 
 def test_no_source_is_exit_2():
@@ -112,10 +112,10 @@ def test_no_source_is_exit_2():
 
 def test_unexpected_shape_fails_the_source_not_the_run():
     with FakeCluster(routes={"/ws/v1/cluster/info": {"clusterInfo": {}}, "/ws/v1/cluster/metrics": {},
-                             "/ws/v1/cluster/apps": {"apps": {"app": "pas une liste"}}}) as cluster:
+                             "/ws/v1/cluster/apps": {"apps": {"app": "not a list"}}}) as cluster:
         code, marked, _ = run({"sources": {"resource_manager": {"url": cluster.url}}})
     assert code == 1
-    assert marked["GRAAL_RUN_RESULTS"]["sources"]["resource_manager"]["message"].startswith("réponse inattendue")
+    assert marked["GRAAL_RUN_RESULTS"]["sources"]["resource_manager"]["message"].startswith("unexpected response")
 
 
 def free_port():
@@ -174,7 +174,7 @@ def test_oozie_actions_and_family():
 
 
 def test_bounds_hold_on_a_huge_park():
-    apps = [{"name": f"famille-{chr(65 + i % 26)}{i}-x" * 3, "class": "bridge", "type": "SPARK", "target": "spark",
+    apps = [{"name": f"family-{chr(65 + i % 26)}{i}-x" * 3, "class": "bridge", "type": "SPARK", "target": "spark",
              "reason": "r" * 200, "runs": 1, "failed": 0, "vcore_hours": 1.0, "gb_hours": 1.0, "mean_seconds": 1.0,
              "queues": ["q"] * 3, "users": []} for i in range(20000)]
     steps = report.steps({}, apps, [], [], {})

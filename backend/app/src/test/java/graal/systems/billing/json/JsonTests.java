@@ -40,14 +40,14 @@ import static net.javacrumbs.jsonunit.assertj.JsonAssertions.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Couvre les mixins, les sous-types et le module javax.money du service {@code billing}.
+ * Covers the mixins, the subtypes and the javax.money module of the {@code billing} service.
  *
- * <p><strong>Attention à la portée</strong> : le {@code ObjectMapper} construit ci-dessous est un
- * {@code JsonMapper} NU, il n'est pas celui de l'application. Le mapper du service est assemblé par
- * Spring Boot, qui applique en plus sa propre politique (notamment
- * {@code spring.jackson.serialization.write-dates-as-timestamps=false}, son défaut depuis Boot 2).
- * Ce test ne dit donc rien de la forme des horodatages sur le fil : ce qui la prouve, ce sont les
- * tests {@code WebTestClient} des handlers, et ils attendent de l'ISO-8601 au S0 comme au S2.</p>
+ * <p><strong>Mind the scope</strong>: the {@code ObjectMapper} built below is a
+ * BARE {@code JsonMapper}, it is not the application's. The service's mapper is assembled by
+ * Spring Boot, which also applies its own policy (notably
+ * {@code spring.jackson.serialization.write-dates-as-timestamps=false}, its default since Boot 2).
+ * So this test says nothing about the shape of timestamps on the wire: what proves it are the handlers'
+ * {@code WebTestClient} tests, and they expect ISO-8601 at S0 as at S2.</p>
  */
 @ExtendWith({SpringExtension.class})
 @ContextConfiguration(
@@ -90,12 +90,12 @@ public class JsonTests {
         assertThatJson(json)
                 .node("sub_total").isObject()
                 .hasFieldOrPropertyWithValue("currency", "EUR");
-        // S2 : le fil n'a PAS bougé, la comparaison si. DecimalAmountWriter cadre le montant sur
-        // les décimales de la devise (EUR -> 2), donc `sub_total.amount` vaut 8.20 au S0 comme au
-        // S2 — vérifié en rejouant ce test sur le tag pre-collapse. Ce qui a changé, c'est
-        // json-unit 2.19 -> 6.2 : les nombres sont désormais lus en BigDecimal, et
-        // BigDecimal.equals compare l'échelle (8.20 != 8.2). On compare donc la valeur, pas sa
-        // représentation.
+        // S2: the wire has NOT moved, the comparison has. DecimalAmountWriter frames the amount to
+        // the currency's decimals (EUR -> 2), so `sub_total.amount` is 8.20 at S0 as at
+        // S2 — verified by replaying this test on the pre-collapse tag. What changed is
+        // json-unit 2.19 -> 6.2: numbers are now read as BigDecimal, and
+        // BigDecimal.equals compares the scale (8.20 != 8.2). So we compare the value, not its
+        // representation.
         assertThatJson(json).node("sub_total.amount").isNumber().isEqualByComparingTo("8.20");
         assertThat(this.objectMapper.readValue(json, Invoice.class)).isEqualTo(invoice);
     }
@@ -119,11 +119,11 @@ public class JsonTests {
         // Then
         assertThatJson(json).isObject()
                 .hasFieldOrPropertyWithValue("type", "trial");
-        // S2 : mapper NU (voir le javadoc de la classe). Jackson 2 + jackson-datatype-jsr310
-        // écrivaient l'epoch par défaut, Jackson 3 écrit de l'ISO-8601. Sur le fil du service,
-        // Boot désactivait déjà WRITE_DATES_AS_TIMESTAMPS : la réponse HTTP est en ISO-8601 avant
-        // comme après la montée. On aligne donc l'attente de ce test sur ce que produit le mapper
-        // qu'il construit lui-même, sans toucher au contrat.
+        // S2: BARE mapper (see the class javadoc). Jackson 2 + jackson-datatype-jsr310
+        // wrote the epoch by default, Jackson 3 writes ISO-8601. On the service's wire,
+        // Boot already disabled WRITE_DATES_AS_TIMESTAMPS: the HTTP response is in ISO-8601 before
+        // as after the upgrade. So we align this test's expectation on what the mapper it builds
+        // itself produces, without touching the contract.
         assertThatJson(json).node("expire").isEqualTo("2022-09-22T14:22:42Z");
         assertThatJson(json).node("amount").isObject()
                 .hasFieldOrPropertyWithValue("currency", "EUR");
@@ -144,7 +144,7 @@ public class JsonTests {
         // Then
         assertThatJson(json).isObject()
                 .hasFieldOrPropertyWithValue("type", "credit_card")
-                // PCI : le numéro sort masqué (CreditCardDetails.mask), et aucun cvc.
+                // PCI: the number comes out masked (CreditCardDetails.mask), and no cvc.
                 .hasFieldOrPropertyWithValue("number", "**** **** **** 4242")
                 .doesNotContainKey("cvc");
         assertThat(this.objectMapper.readValue(json, Details.class)).isEqualTo(details);

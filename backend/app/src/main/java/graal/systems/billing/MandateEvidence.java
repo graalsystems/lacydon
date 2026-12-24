@@ -10,8 +10,8 @@ package graal.systems.billing;
  */
 
 /**
- * La preuve du consentement d'un mandat SEPA signé dans la console : l'adresse du signataire
- * ({@code X-Real-IP}, jamais {@code X-Forwarded-For}, règle 10) et son navigateur.
+ * The evidence of consent for a SEPA mandate signed in the console: the signer's address
+ * ({@code X-Real-IP}, never {@code X-Forwarded-For}, rule 10) and their browser.
  */
 public record MandateEvidence(String ip, String userAgent) {
 

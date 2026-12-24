@@ -52,11 +52,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * R0.4 (revue du 2026-09-28) puis règle du 2026-10-23, en HTTP : le vrai {@link InfrastructureManager},
- * le vrai {@link AbstractRbacService} et le gestionnaire d'erreurs du module {@code system}. Un admin de
- * locataire qui PATCHe le kubeconfig d'une infrastructure partagée recoit <strong>403</strong>, et
- * <strong>400 {@code KUBECONFIG_SERVER_NOT_ALLOWED}</strong> s'il vise un apiserver interne ; l'admin de
- * plateforme recoit <strong>400 {@code INVALID_KUBECONFIG}</strong> pour un exec-plugin ou un {@code file:}.
+ * R0.4 (review of 2026-09-28) then the rule of 2026-10-23, over HTTP: the real {@link InfrastructureManager},
+ * the real {@link AbstractRbacService} and the error handler of the {@code system} module. A tenant
+ * admin who PATCHes the kubeconfig of a shared infrastructure gets <strong>403</strong>, and
+ * <strong>400 {@code KUBECONFIG_SERVER_NOT_ALLOWED}</strong> if they target an internal apiserver; the
+ * platform admin gets <strong>400 {@code INVALID_KUBECONFIG}</strong> for an exec plugin or a {@code file:}.
  */
 class InfrastructureKubeconfigHttpTest {
 
@@ -97,15 +97,15 @@ class InfrastructureKubeconfigHttpTest {
 
         this.client = WebTestClient.bindToRouterFunction(routes)
                 .webFilter(authentication)
-                // Comme dans l'application : les gestionnaires des modules (-2) laissent passer une
-                // ResponseStatusException, que le WebFluxResponseStatusExceptionHandler de WebFlux rend.
+                // As in the application: the modules' handlers (-2) let a
+                // ResponseStatusException through, which WebFlux's WebFluxResponseStatusExceptionHandler renders.
                 .handlerStrategies(HandlerStrategies.builder().exceptionHandler(handler)
                         .exceptionHandler(new WebFluxResponseStatusExceptionHandler()).build())
                 .build();
     }
 
     @Test
-    @DisplayName("TENANT_ADMIN : POST /infrastructures avec un kubeconfig vers un apiserver interne -> 400 KUBECONFIG_SERVER_NOT_ALLOWED, rien n'est ecrit")
+    @DisplayName("TENANT_ADMIN: POST /infrastructures with a kubeconfig pointing to an internal apiserver -> 400 KUBECONFIG_SERVER_NOT_ALLOWED, nothing is written")
     void tenantAdminCreatingAKubeconfigOnAnInternalServerGets400() {
         this.caller.set(tenantAdmin());
         this.client.post().uri("/api/v1/infrastructures")
@@ -117,7 +117,7 @@ class InfrastructureKubeconfigHttpTest {
     }
 
     @Test
-    @DisplayName("TENANT_ADMIN : PATCH du kubeconfig d'une infrastructure PARTAGEE -> 403, rien n'est ecrit")
+    @DisplayName("TENANT_ADMIN: PATCH of the kubeconfig of a SHARED infrastructure -> 403, nothing is written")
     void tenantAdminPatchingTheKubeconfigOfASharedInfrastructureGets403() {
         this.caller.set(tenantAdmin());
         when(this.repository.findOwnerTenantId("inf-1")).thenReturn(Mono.just(""));
@@ -128,7 +128,7 @@ class InfrastructureKubeconfigHttpTest {
     }
 
     @Test
-    @DisplayName("admin plateforme : kubeconfig a exec-plugin -> 400 INVALID_KUBECONFIG")
+    @DisplayName("admin platform: kubeconfig a exec-plugin -> 400 INVALID_KUBECONFIG")
     void platformAdminWithExecGets400() {
         this.caller.set(platformAdmin());
         this.client.post().uri("/api/v1/infrastructures").bodyValue(EXEC)
@@ -139,7 +139,7 @@ class InfrastructureKubeconfigHttpTest {
     }
 
     @Test
-    @DisplayName("admin plateforme : file:/etc/passwd -> 400 INVALID_KUBECONFIG, jamais lu")
+    @DisplayName("platform admin: file:/etc/passwd -> 400 INVALID_KUBECONFIG, never read")
     void platformAdminWithAFileLocationGets400() {
         this.caller.set(platformAdmin());
         this.client.post().uri("/api/v1/infrastructures").bodyValue("file:/etc/passwd")
@@ -152,7 +152,7 @@ class InfrastructureKubeconfigHttpTest {
     }
 
     @Test
-    @DisplayName("admin plateforme : kubeconfig en ligne sain -> 201")
+    @DisplayName("platform admin: sound inline kubeconfig -> 201")
     void platformAdminWithASafeKubeconfigGets201() {
         this.caller.set(platformAdmin());
         when(this.repository.createInfrastructure(any(), any())).thenAnswer(i -> Mono.just(i.getArgument(1)));
@@ -191,7 +191,7 @@ class InfrastructureKubeconfigHttpTest {
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(300)).build();
     }
 
-    /** Un TENANT_ADMIN porte toutes les permissions de son locataire : tout est accorde en base. */
+    /** A TENANT_ADMIN holds all the permissions of their tenant: everything is granted in the database. */
     private static final class TenantWideRbacService extends AbstractRbacService {
         @Override
         public Mono<Boolean> hasPermission(Tenant tenant, Scope scope, String principalType, String principalId) {

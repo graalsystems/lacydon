@@ -59,27 +59,28 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * Les déclencheurs sur événement (2026-10-10, registre F3.11, ADR 0046).
+ * Event triggers (2026-10-10, registry F3.11, ADR 0046).
  *
- * <p><b>Droits.</b> Un déclencheur LANCE des runs : le créer, le modifier, le supprimer ou faire
- * tourner son secret exige le droit de lancer un run de sa cible ({@code /run/create} sur la cible ou
- * sur le projet), comme {@code POST …/runs} et les backfills. Le lire : ce droit, ou la lecture des
- * runs ({@code /run/read}) du projet ou de la cible. Écouter une SOURCE exige de pouvoir la lire
- * ({@code /job/read}, {@code /workflow/read} ou {@code /bucket/read}) : sinon un déclencheur dirait à
- * son auteur quand le job d'un autre finit, ou quels fichiers arrivent dans un bucket qu'il ne lit pas.
- * Le droit est vérifié AVANT la validation du contenu (pas d'oracle). Les runs lancés partent sous
- * l'identité système, propriétaire {@code SystemAuthentications#SUBJECT}, comme le planificateur.
+ * <p><b>Permissions.</b> A trigger LAUNCHES runs: creating, modifying, deleting it or
+ * rotating its secret requires the permission to launch a run of its target ({@code /run/create} on the target
+ * or
+ * on the project), like {@code POST …/runs} and backfills. Reading it: that permission, or reading the
+ * runs ({@code /run/read}) of the project or the target. Listening to a SOURCE requires being able to read it
+ * ({@code /job/read}, {@code /workflow/read} or {@code /bucket/read}): otherwise a trigger would tell
+ * its author when someone else's job ends, or which files arrive in a bucket they do not read.
+ * The permission is checked BEFORE the content is validated (no oracle). Launched runs go under
+ * the system identity, owner {@code SystemAuthentications#SUBJECT}, like the scheduler.
  *
- * <p><b>Un événement, un run.</b> Chaque événement est noté dans {@code run_trigger_event} par
- * {@code insert … on conflict do nothing} avant tout lancement : seule l'appelante qui l'a écrit lance
- * le run — à deux répliques, et pour une livraison de webhook rejouée. Une chaîne de déclencheurs
- * (A finit → B, B finit → A) s'arrête à {@value #MAX_DEPTH} maillons.
+ * <p><b>One event, one run.</b> Each event is recorded in {@code run_trigger_event} with
+ * {@code insert … on conflict do nothing} before any launch: only the caller that wrote it launches
+ * the run — with two replicas, and for a replayed webhook delivery. A chain of triggers
+ * (A ends → B, B ends → A) stops at {@value #MAX_DEPTH} links.
  *
- * <p><b>Webhook.</b> {@code POST /api/v1/triggers/{id}/hooks}, public : en-têtes
- * {@code X-Graal-Timestamp} (secondes Unix, ± {@code graal.system.triggers.hook-tolerance}, 5 min) et
- * {@code X-Graal-Signature: sha256=<hex>} = HMAC-SHA256(secret, {@code timestamp + "." + corps}) ;
- * {@code X-Graal-Delivery} facultatif dédoublonne. Toute raison de refus (déclencheur inconnu, coupé,
- * pas un webhook, signature ou horodatage faux) rend la MÊME réponse : 401.
+ * <p><b>Webhook.</b> {@code POST /api/v1/triggers/{id}/hooks}, public: headers
+ * {@code X-Graal-Timestamp} (Unix seconds, ± {@code graal.system.triggers.hook-tolerance}, 5 min) and
+ * {@code X-Graal-Signature: sha256=<hex>} = HMAC-SHA256(secret, {@code timestamp + "." + body});
+ * an optional {@code X-Graal-Delivery} deduplicates. Every reason for refusal (unknown or disabled trigger,
+ * not a webhook, wrong signature or timestamp) returns the SAME response: 401.
  */
 @Slf4j
 @Service
@@ -108,7 +109,7 @@ public class TriggerManager implements TriggerManagerInputPort {
     private final Duration hookTolerance;
     private final int scanLimit;
     private final String issuers;
-    /** L'URL publique de graal-api pour les webhooks ({@code graal.system.triggers.public-url}). */
+    /** The public URL of graal-api for webhooks ({@code graal.system.triggers.public-url}). */
     @lombok.Setter
     @Value("${graal.system.triggers.public-url:}")
     private String publicUrl;
@@ -143,13 +144,15 @@ public class TriggerManager implements TriggerManagerInputPort {
         return "trigger:" + triggerId + ":secret";
     }
 
-    // ---------------------------------------------------------------- droits
+    // ---------------------------------------------------------------- rights
 
     /**
-     * ADR 0102 (revue sécurité du 2026-11-03) : un run lancé par un déclencheur part sous l'identité système ; les étapes
-     * du workflow visé doivent donc passer, sous l'appelant qui l'arme, le contrôle d'un lancement manuel
-     * ({@code WorkflowManager#checkTasks} : connexions, passerelle LLM, buckets, cibles…). Sans lui, qui n'a que
-     * {@code /run/create} ferait tourner par ce détour des étapes qu'il ne peut pas lancer à la main.
+     * ADR 0102 (security review of 2026-11-03): a run launched by a trigger goes under the system identity; the
+     * steps
+     * of the targeted workflow must therefore pass, under the caller who arms it, the check of a manual launch
+     * ({@code WorkflowManager#checkTasks}: connections, LLM gateway, buckets, targets…). Without it, whoever has
+     * only
+     * {@code /run/create} would run through this detour steps they cannot launch by hand.
      */
     @lombok.Setter
     @Autowired(required = false)
@@ -167,7 +170,7 @@ public class TriggerManager implements TriggerManagerInputPort {
         return PlannedJob.WORKFLOW.equals(kind) ? CommonActions.WORKFLOW : CommonActions.JOB;
     }
 
-    /** Le droit de lancer : sur le projet, ou sur la cible si elle est nommée. */
+    /** The permission to launch: on the project, or on the target if it is named. */
     private <T> Mono<T> canManage(Tenant tenant, String projectId, String targetKind, String targetId, Mono<T> work) {
         List<Scope> scopes = new java.util.ArrayList<>();
         scopes.add(Scope.of(CommonActions.PROJECT, projectId, CommonActions.RUN_CREATE));
@@ -186,7 +189,7 @@ public class TriggerManager implements TriggerManagerInputPort {
                 Scope.of(type, trigger.getTargetId(), CommonActions.RUN_READ)));
     }
 
-    /** La source doit se LIRE par l'appelant ; même refus (400) qu'elle soit absente, ailleurs ou interdite. */
+    /** The source must be READ by the caller; same refusal (400) whether it is absent, elsewhere or forbidden. */
     private Mono<Void> checkSource(Tenant tenant, Trigger trigger) {
         if (Trigger.WEBHOOK.equals(trigger.getType())) {
             return Mono.empty();
@@ -213,7 +216,7 @@ public class TriggerManager implements TriggerManagerInputPort {
 
     // ---------------------------------------------------------------- validation
 
-    /** Le contenu, normalisé ; une erreur 400 nommée sinon. Ne lit rien en base. */
+    /** The content, normalized; an explicit 400 error otherwise. Reads nothing from the database. */
     static void validate(Trigger t) {
         if (StringUtils.isBlank(t.getName()) || t.getName().length() > 255) {
             throw StandardErrorCodes.TRIGGER_INVALID.wrapAsException("name is mandatory (at most 255 characters)");
@@ -266,7 +269,7 @@ public class TriggerManager implements TriggerManagerInputPort {
         }
     }
 
-    /** La cible : du projet du déclencheur ; sa cible d'exécution par défaut est celle de son cron. */
+    /** The target: of the trigger's project; its default execution target is that of its cron. */
     private Mono<Trigger> checkTarget(Tenant tenant, Trigger t) {
         Mono<String[]> target = PlannedJob.WORKFLOW.equals(t.getTargetKind())
                 ? this.workflows.findWorkflowById(tenant, t.getTargetId()).map(w -> new String[]{w.getProjectId(), cronInfrastructure(w.getSchedule())})
@@ -305,7 +308,7 @@ public class TriggerManager implements TriggerManagerInputPort {
 
     // ---------------------------------------------------------------- CRUD
 
-    /** Pose l'URL publique d'un webhook (rien pour les autres types, ni sans URL configurée). */
+    /** Sets the public URL of a webhook (nothing for the other types, nor without a configured URL). */
     Trigger withHookUrl(Trigger t) {
         if (t != null && Trigger.WEBHOOK.equals(t.getType()) && StringUtils.isNotBlank(this.publicUrl)) {
             t.setHookUrl(StringUtils.removeEnd(this.publicUrl.trim(), "/") + "/api/v1/triggers/" + t.getId() + "/hooks");
@@ -358,7 +361,7 @@ public class TriggerManager implements TriggerManagerInputPort {
 
     @Override
     public Mono<Trigger> findTrigger(Tenant tenant, String triggerId) {
-        // Absent, ou présent sans droit de lecture : la même réponse (404), pas d'oracle.
+        // Absent, or present without the read permission: the same response (404), no oracle.
         return this.triggers.find(tenant, triggerId).filterWhen(t -> canRead(tenant, t)).map(this::withHookUrl);
     }
 
@@ -367,7 +370,7 @@ public class TriggerManager implements TriggerManagerInputPort {
         return canManage(tenant, old.getProjectId(), old.getTargetKind(), old.getTargetId(),
                 canManage(tenant, old.getProjectId(), updated.getTargetKind(), updated.getTargetId(),
                         stepsLaunchable(tenant, updated.getTargetKind(), updated.getTargetId()).then(Mono.defer(() -> {
-                    // L'identité de la ligne ne change pas par un PATCH.
+                    // The identity of the row does not change through a PATCH.
                     updated.setId(old.getId());
                     updated.setProjectId(old.getProjectId());
                     updated.setType(old.getType());
@@ -377,7 +380,7 @@ public class TriggerManager implements TriggerManagerInputPort {
                     updated.setSecret(null);
                     updated.setUpdated(this.instantFactory.now());
                     validate(updated);
-                    // Changer de bucket ou de préfixe reprend une ligne de base : pas de rafale sur l'existant.
+                    // Changing bucket or prefix takes a new baseline: no burst on existing objects.
                     boolean sameSource = Objects.equals(old.getSourceId(), updated.getSourceId()) && Objects.equals(old.getPrefix(), updated.getPrefix());
                     updated.setBaselined(old.isBaselined() && sameSource);
                     return checkTarget(tenant, updated)
@@ -420,25 +423,25 @@ public class TriggerManager implements TriggerManagerInputPort {
                 .flatMapMany(t -> this.triggers.events(tenant.getId(), t.getId(), 100));
     }
 
-    // ---------------------------------------------------------------- lancement
+    // ---------------------------------------------------------------- launch
 
     private static String json(Map<String, Object> event) {
         String text = JSON.writeValueAsString(event);
-        // Au-delà de la borne, l'événement est remplacé par son type : jamais un JSON coupé.
+        // Beyond the bound, the event is replaced by its type: never a truncated JSON.
         return text.length() <= TriggerContext.MAX_EVENT ? text
                 : JSON.writeValueAsString(Map.of("type", String.valueOf(event.get("type")), "truncated", true));
     }
 
     /**
-     * Note l'événement puis, si CETTE appelante l'a noté, lance la cible sous l'identité système. Rend
-     * l'événement tel qu'il finit (fired, failed), ou tel qu'il était déjà (livraison rejouée).
+     * Records the event then, if THIS caller recorded it, launches the target under the system identity. Returns
+     * the event as it ends (fired, failed), or as it already was (replayed delivery).
      */
     Mono<TriggerEvent> fire(String tenantId, Trigger trigger, String eventKey, Map<String, Object> event, int depth) {
         Instant now = this.instantFactory.now();
         TriggerEvent pending = new TriggerEvent(trigger.getId(), eventKey, tenantId, TriggerEvent.PENDING, null, null, now);
         return this.triggers.remember(pending).flatMap(won -> {
             if (!won) {
-                // Déjà vu (livraison rejouée, objet déjà connu, seconde réplique) : rien n'est relancé.
+                // Already seen (replayed delivery, object already known, second replica): nothing is relaunched.
                 return Mono.just(new TriggerEvent(trigger.getId(), eventKey, tenantId, TriggerEvent.DUPLICATE, null, null, now));
             }
             if (depth > MAX_DEPTH) {
@@ -451,7 +454,7 @@ public class TriggerManager implements TriggerManagerInputPort {
             metadata.set(TriggerContext.EVENT_KEY, json(event));
             metadata.set(DEPTH_KEY, String.valueOf(depth));
             String name = "trigger-" + trigger.getName().replaceAll("[^A-Za-z0-9_-]", "-");
-            String description = "Lancé par le déclencheur « " + trigger.getName() + " » (" + trigger.getType() + ", " + eventKey + ")";
+            String description = "Launched by trigger '" + trigger.getName() + "' (" + trigger.getType() + ", " + eventKey + ")";
             Mono<String> created = this.tenants.findTenantById(tenantId).flatMap(tenant -> {
                 if (PlannedJob.WORKFLOW.equals(trigger.getTargetKind())) {
                     WorkflowRun run = new WorkflowRun();
@@ -475,13 +478,13 @@ public class TriggerManager implements TriggerManagerInputPort {
             return SystemAuthentications.runAsSystem(created, tenantId, this.issuers)
                     .switchIfEmpty(Mono.error(() -> new IllegalStateException("tenant or target not found")))
                     .flatMap(runId -> {
-                        log.info("déclencheur {} ({}) : run {} lancé pour {}", trigger.getId(), trigger.getType(), runId, eventKey);
+                        log.info("trigger {} ({}): run {} launched for {}", trigger.getId(), trigger.getType(), runId, eventKey);
                         return this.triggers.markEvent(trigger.getId(), eventKey, TriggerEvent.FIRED, runId, null, this.instantFactory.now())
                                 .thenReturn(new TriggerEvent(trigger.getId(), eventKey, tenantId, TriggerEvent.FIRED, runId, null, now));
                     })
                     .onErrorResume(e -> {
                         String detail = StringUtils.abbreviate(String.valueOf(e.getMessage()), 500);
-                        log.warn("déclencheur {} : {} sans run : {}", trigger.getId(), eventKey, detail);
+                        log.warn("trigger {}: {} without a run: {}", trigger.getId(), eventKey, detail);
                         return this.triggers.markEvent(trigger.getId(), eventKey, TriggerEvent.FAILED, null, detail, this.instantFactory.now())
                                 .thenReturn(new TriggerEvent(trigger.getId(), eventKey, tenantId, TriggerEvent.FAILED, null, detail, now));
                     });
@@ -506,13 +509,13 @@ public class TriggerManager implements TriggerManagerInputPort {
                     return fire(tenant.getId(), t, "run:" + runId, event, depth + 1);
                 })
                 .onErrorResume(e -> {
-                    log.warn("déclencheurs de {} {} : {}", sourceKind, sourceId, e.toString());
+                    log.warn("triggers of {} {}: {}", sourceKind, sourceId, e.toString());
                     return Mono.empty();
                 })
                 .then();
     }
 
-    /** Profondeur d'un run dans une chaîne de déclencheurs : 0 s'il n'a pas été lancé par l'un d'eux. */
+    /** Depth of a run in a trigger chain: 0 if it was not launched by one of them. */
     public static int depth(Metadata metadata) {
         if (metadata == null || metadata.any() == null) {
             return 0;
@@ -600,7 +603,7 @@ public class TriggerManager implements TriggerManagerInputPort {
         }
     }
 
-    // ---------------------------------------------------------------- capteur de préfixe
+    // ---------------------------------------------------------------- prefix sensor
 
     @Override
     public Flux<TriggerEvent> scanObjects(Instant now) {
@@ -608,7 +611,7 @@ public class TriggerManager implements TriggerManagerInputPort {
                 .concatMap(found -> SystemAuthentications.runAsSystem(scan(found, now).collectList(), found.tenantId(), this.issuers)
                         .flatMapMany(Flux::fromIterable)
                         .onErrorResume(e -> {
-                            log.warn("capteur du déclencheur {} : {}", found.trigger().getId(), e.toString());
+                            log.warn("sensor of trigger {}: {}", found.trigger().getId(), e.toString());
                             return Flux.empty();
                         }));
     }
@@ -621,7 +624,7 @@ public class TriggerManager implements TriggerManagerInputPort {
                         .collectList()
                         .flatMapMany(objects -> {
                             if (!trigger.isBaselined()) {
-                                // Premier tour : la ligne de base. Ce qui est là AVANT ne déclenche rien.
+                                // First round: the baseline. What is there BEFORE triggers nothing.
                                 return Flux.fromIterable(objects)
                                         .concatMap(o -> this.triggers.remember(new TriggerEvent(trigger.getId(), key(o), found.tenantId(),
                                                 TriggerEvent.BASELINE, null, null, now)))
@@ -640,13 +643,13 @@ public class TriggerManager implements TriggerManagerInputPort {
                                     event.put("etag", o.etag().replace("\"", ""));
                                 }
                                 return fire(found.tenantId(), trigger, key(o), event, 1)
-                                        // un objet déjà vu (ligne de base ou tour précédent) ne rend rien
+                                        // an object already seen (baseline or previous round) returns nothing
                                         .filter(e -> !TriggerEvent.DUPLICATE.equals(e.status()));
                             });
                         }));
     }
 
-    /** La clé d'un objet : son chemin et sa version (ETag) — un objet RÉÉCRIT redéclenche. */
+    /** The key of an object: its path and version (ETag) — a REWRITTEN object triggers again. */
     static String key(StoredObject o) {
         String etag = o.etag() == null ? "" : o.etag().replace("\"", "");
         String key = "object:" + o.key() + "@" + etag;

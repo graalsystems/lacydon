@@ -48,16 +48,16 @@ import {
 } from './experiment-api';
 
 /**
- * Comparaison de runs d'une expérience — le « moment wow » de l'acte 6 (`scenario-demo-v0.md` :
- * « deux runs, les métriques comparées côte à côte, sans rien installer »). Écart volontaire au
- * legacy, qui n'avait pas d'écran de comparaison (brief `experience-run-detail.md`).
+ * Comparison of the runs of an experiment — the "wow moment" of act 6 (`demo-scenario-v0.md`:
+ * "two runs, the metrics compared side by side, without installing anything"). A deliberate departure from
+ * the legacy, which had no comparison screen (brief `experiment-run-detail.md`).
  *
- * Trois runs au plus, choisis dans l'URL (`?runs=`, voir `compare-selection.ts`). De haut en bas :
- * la dernière valeur de chaque métrique, le meilleur run marqué quand le sens de la métrique est
- * connu ; les courbes, une par métrique ; les paramètres, filtrables sur leurs différences. Chaque
- * run coûte deux requêtes (`getExperimentRunMetrics`, `getExperimentRunParams`) : le contrat n'a pas
- * de recherche de runs (`runs/search` de MLflow — revue DM-09), et `getExperimentById` ne dit pas de
- * quel run vient un point.
+ * Three runs at most, chosen in the URL (`?runs=`, see `compare-selection.ts`). From top to bottom:
+ * the last value of each metric, the best run marked when the direction of the metric is
+ * known; the curves, one per metric; the parameters, filterable on their differences. Each
+ * run costs two requests (`getExperimentRunMetrics`, `getExperimentRunParams`): the contract has no
+ * run search (MLflow's `runs/search` — review DM-09), and `getExperimentById` does not say which
+ * run a point comes from.
  */
 type RunData = {
   run: ContractExperimentRun & { id: string };
@@ -79,7 +79,7 @@ export function RunComparePage({
   tenantId: string;
   projectId: string;
   experimentId: string;
-  /** `?runs=` de l'URL ; absent = les runs les plus récents (au plus trois), `''` = aucun. */
+  /** `?runs=` of the URL; absent = the most recent runs (at most three), `''` = none. */
   runsParam: string | undefined;
   onSelectionChange: (runs: string) => void;
 }) {

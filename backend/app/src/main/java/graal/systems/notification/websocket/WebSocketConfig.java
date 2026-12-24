@@ -27,13 +27,13 @@ import org.springframework.web.reactive.socket.server.upgrade.ReactorNettyReques
 import java.util.Map;
 
 /**
- * Le websocket de notifications {@code /push}, hors contrat {@code /api/v1}.
+ * The {@code /push} notification websocket, outside the {@code /api/v1} contract.
  *
- * <p>Authentifié par la chaîne de sécurité ORDINAIRE, comme toute route : le jeton arrive dans
- * {@code Sec-WebSocket-Protocol} et {@link PushHandshakeFilter} le recopie dans
- * {@code Authorization} avant elle. La stratégie de mise à niveau est donc celle de Reactor Netty,
- * sans authentification propre — l'ancienne ({@code OAuth2RequestUpgradeStrategy}) relisait un
- * {@code ?token=} que la chaîne ne laissait jamais arriver jusqu'à elle (dette 16).</p>
+ * <p>Authenticated by the ORDINARY security chain, like any route: the token arrives in
+ * {@code Sec-WebSocket-Protocol} and {@link PushHandshakeFilter} copies it into
+ * {@code Authorization} before it. The upgrade strategy is therefore that of Reactor Netty,
+ * with no authentication of its own — the old one ({@code OAuth2RequestUpgradeStrategy}) re-read a
+ * {@code ?token=} that the chain never let reach it (debt 16).</p>
  */
 @Configuration
 @ComponentScan(basePackageClasses = WebSocketConfig.class,

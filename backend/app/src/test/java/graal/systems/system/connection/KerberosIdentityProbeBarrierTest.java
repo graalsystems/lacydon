@@ -22,15 +22,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assumptions.assumeThat;
 
 /**
- * Revue sécurité de K4 (2026-11-25, mineur 5) : la seconde barrière des sondes HDFS et Hive Metastore couvre aussi une
- * connexion qui désigne une IDENTITÉ Kerberos ({@code kerberos_identity_id}, K2) sans principal ni KDC géré : elle ne part
- * jamais en authentification simple, même si {@code DataConnectionManager} la laissait passer. Preuve par un serveur TCP
- * local (adresse du poste ouverte par {@code allowed-cidrs}) qui COMPTE les connexions : la même connexion sans identité
- * l'atteint (témoin), avec identité jamais.
+ * Security review of K4 (2026-11-25, minor 5): the second barrier of the HDFS and Hive Metastore probes also
+ * covers a connection that designates a Kerberos IDENTITY ({@code kerberos_identity_id}, K2) with no principal
+ * and no managed KDC: it never goes out with simple authentication, even if {@code DataConnectionManager} let it
+ * through. Proof with a local TCP server (address of the workstation opened by {@code allowed-cidrs}) that
+ * COUNTS the connections: the same connection without an identity reaches it (control), with an identity never.
  */
 class KerberosIdentityProbeBarrierTest {
 
-    /** Un serveur TCP qui accepte et referme aussitôt, en comptant. */
+    /** A TCP server that accepts and closes right away, counting. */
     private record Counter(ServerSocket socket, AtomicInteger accepted) implements AutoCloseable {
 
         static Counter start(String host) throws Exception {
@@ -56,7 +56,7 @@ class KerberosIdentityProbeBarrierTest {
 
     private static DataConnection connection(String type, String host, int port, String identity) {
         DataConnection c = new DataConnection();
-        c.setId("c-identite");
+        c.setId("c-identity");
         c.setType(type);
         c.setHost(host);
         c.setPort(port);
@@ -66,10 +66,10 @@ class KerberosIdentityProbeBarrierTest {
     }
 
     @Test
-    @DisplayName("HDFS : connexion à kerberos_identity_id → aucun octet vers le namenode (test et inspection) ; sans identité, il est joint")
+    @DisplayName("HDFS: connection with kerberos_identity_id → no byte to the namenode (test and inspection); without an identity, it is reached")
     void hdfsNeverContactsAnIdentityConnection() throws Exception {
         String host = TestAddresses.reachableIpv4();
-        assumeThat(host).as("une IPv4 hors boucle locale sur ce poste").isNotNull();
+        assumeThat(host).as("an IPv4 other than loopback on this workstation").isNotNull();
         try (Counter server = Counter.start(host)) {
             HdfsConnectionProbe probe = new HdfsConnectionProbe();
             probe.setAllowedCidrs(host + "/32");
@@ -79,20 +79,20 @@ class KerberosIdentityProbeBarrierTest {
             try {
                 probe.inspect(connection(DataConnection.HDFS, host, port, "kid-1"), null, null, 10);
             } catch (RuntimeException expected) {
-                // refusée : c'est le but
+                // refused: that is the goal
             }
-            assertThat(server.accepted().get()).as("connexions avec identité").isZero();
+            assertThat(server.accepted().get()).as("connections with identity").isZero();
 
             probe.test(connection(DataConnection.HDFS, host, port, null), null);
-            assertThat(server.accepted().get()).as("témoin sans identité").isPositive();
+            assertThat(server.accepted().get()).as("control without identity").isPositive();
         }
     }
 
     @Test
-    @DisplayName("Hive Metastore : connexion à kerberos_identity_id → aucun client ouvert (test et inspection) ; sans identité, il est joint")
+    @DisplayName("Hive Metastore: connection with kerberos_identity_id → no client opened (test and inspection); without an identity, it is reached")
     void hiveNeverContactsAnIdentityConnection() throws Exception {
         String host = TestAddresses.reachableIpv4();
-        assumeThat(host).as("une IPv4 hors boucle locale sur ce poste").isNotNull();
+        assumeThat(host).as("an IPv4 other than loopback on this workstation").isNotNull();
         try (Counter server = Counter.start(host)) {
             HiveMetastoreConnectionProbe probe = new HiveMetastoreConnectionProbe();
             probe.setAllowedCidrs(host + "/32");
@@ -102,12 +102,12 @@ class KerberosIdentityProbeBarrierTest {
             try {
                 probe.inspect(connection(DataConnection.HIVE_METASTORE, host, port, "kid-1"), null, null, 10);
             } catch (RuntimeException expected) {
-                // refusée : c'est le but
+                // refused: that is the goal
             }
-            assertThat(server.accepted().get()).as("connexions avec identité").isZero();
+            assertThat(server.accepted().get()).as("connections with identity").isZero();
 
             probe.test(connection(DataConnection.HIVE_METASTORE, host, port, null), null);
-            assertThat(server.accepted().get()).as("témoin sans identité").isPositive();
+            assertThat(server.accepted().get()).as("control without identity").isPositive();
         }
     }
 }

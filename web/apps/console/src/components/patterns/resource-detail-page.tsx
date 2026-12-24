@@ -12,22 +12,22 @@ import { usePermission, type ResourceRef } from './permissions';
 import { ResourceState } from './resource-state';
 
 /**
- * Pattern `ResourceDetailPage` — en-tête, onglets, actions, chargement, erreur, 404 lisible.
+ * `ResourceDetailPage` pattern — header, tabs, actions, loading, error, readable 404.
  *
- * Deux invariants qui viennent des briefs de portage :
- *   - **le contenu d'un onglet n'est construit que lorsqu'il est actif** (`content` est une
- *     fonction). Le legacy faisait pareil avec `clrIfActive` ; sans ça, l'écran « Job — détail »
- *     déclenche 6 requêtes dont 5 inutiles à l'ouverture ;
- *   - un onglet dont la fonction est coupée affiche « fonction indisponible » **dans l'onglet**,
- *     il ne disparaît pas de la barre : l'utilisateur doit voir que la fonction existe et pourquoi
- *     elle ne répond pas.
+ * Two invariants that come from the porting briefs:
+ *   - **the content of a tab is only built when it is active** (`content` is a
+ *     function). The legacy did the same with `clrIfActive`; without it, the "Job — detail" screen
+ *     triggers 6 requests on opening, 5 of them useless;
+ *   - a tab whose feature is switched off shows "feature unavailable" **in the tab**,
+ *     it does not disappear from the bar: the user must see that the feature exists and why
+ *     it does not answer.
  */
 export type DetailTab = {
   id: string;
-  /** Déjà traduit. */
+  /** Already translated. */
   label: string;
   content: () => ReactNode;
-  /** Droit requis pour voir l'onglet — absent du DOM sans ce droit. */
+  /** Permission required to see the tab — absent from the DOM without it. */
   permission?: string;
   resource?: ResourceRef;
   badge?: ReactNode;
@@ -53,7 +53,7 @@ export function ResourceDetailPage({
   title: ReactNode;
   description?: ReactNode;
   meta?: ReactNode;
-  /** `StatusBadge` ou équivalent, posé à côté du titre. */
+  /** `StatusBadge` or equivalent, placed next to the title. */
   status?: ReactNode;
   actions?: ReactNode;
   backTo?: string;
@@ -146,7 +146,7 @@ function TabTrigger({ tab }: { tab: DetailTab }) {
   );
 }
 
-/** `content()` n'est appelé que pour l'onglet actif : une requête par onglet ouvert, pas six. */
+/** `content()` is only called for the active tab: one request per open tab, not six. */
 function LazyTabContent({ tab, active }: { tab: DetailTab; active: boolean }) {
   const rendered = useMemo(() => (active ? tab.content() : null), [active, tab]);
   return <>{rendered}</>;

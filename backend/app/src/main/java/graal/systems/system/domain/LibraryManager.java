@@ -36,7 +36,7 @@ public class LibraryManager implements LibraryManagerInputPort {
     private final graal.systems.system.adapter.LibraryOwnerRepositoryAdapter libraryOwners;
     private final graal.systems.core.date.InstantFactory instantFactory;
 
-    /** L'utilisateur appelant, ou vide (jeton machine : identité, client). */
+    /** The calling user, or empty (machine token: identity, client). */
     private static Mono<String> callerUserId() {
         return org.springframework.security.core.context.ReactiveSecurityContextHolder.getContext()
                 .map(org.springframework.security.core.context.SecurityContext::getAuthentication)
@@ -85,8 +85,8 @@ public class LibraryManager implements LibraryManagerInputPort {
 
     @Override
     public Flux<BlobMetadata> uploadLibrary(Tenant tenant, Flux<Blob> data) {
-        // dette 59 : l'utilisateur qui envoie est enregistré propriétaire, APRÈS le dépôt (la clé est
-        // celle de l'objet). Un jeton machine n'enregistre personne : /tenant/admin seul supprimera.
+        // debt 59: the user who sends is recorded as owner, AFTER the upload (the key is
+        // that of the object). A machine token records nobody: only /tenant/admin will delete.
         return callerUserId().map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty())
                 .flatMapMany(owner -> getAdapter(tenant).uploadLibrary(tenant, data)
                         .concatMap(m -> owner.isEmpty() || m.getKey() == null ? Mono.just(m)
@@ -96,11 +96,11 @@ public class LibraryManager implements LibraryManagerInputPort {
 
     @Override
     /**
-     * Balayage des écritures (2026-10-03) : tout utilisateur du locataire supprimait n'importe quelle
-     * bibliothèque — le code qu'exécutent les jobs d'un autre. Désormais son propriétaire (enregistré à
-     * l'envoi depuis la dette 59, {@code s_system.library_owner}) ou {@code /tenant/admin} ; une
-     * bibliothèque d'avant n'a pas de propriétaire : {@code /tenant/admin} seul. Le dépôt reste ouvert :
-     * sa clé est tirée au hasard, il n'écrase rien.
+     * Write sweep (2026-10-03): any user of the tenant deleted any
+     * library — the code that someone else's jobs execute. Now its owner (recorded at
+     * upload since debt 59, {@code s_system.library_owner}) or {@code /tenant/admin}; an
+     * earlier library has no owner: {@code /tenant/admin} only. Upload stays open:
+     * its key is drawn at random, it overwrites nothing.
      */
     public Mono<Void> deleteLibraryById(Tenant tenant, String id) {
         Mono<Void> delete = Mono.defer(() -> getAdapter(tenant).deleteLibraryById(tenant, id)

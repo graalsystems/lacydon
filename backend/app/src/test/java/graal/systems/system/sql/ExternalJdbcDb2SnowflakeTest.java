@@ -27,9 +27,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * ADR 0094 (2026-10-27) : DB2 et Snowflake entrepôts externes de plein droit — les mêmes garde-fous que
- * les cinq autres (hôte contrôlé, URL sans paramètre, options par {@link Properties}), plus ce que
- * chacun impose. Snowflake n'a pas de conteneur : ces tests SONT sa preuve hors compte réel.
+ * ADR 0094 (2026-10-27): DB2 and Snowflake as full external warehouses — the same guardrails as
+ * the other five (controlled host, URL without parameters, options through {@link Properties}), plus what
+ * each one imposes. Snowflake has no container: these tests ARE its proof without a real account.
  */
 class ExternalJdbcDb2SnowflakeTest {
 
@@ -63,16 +63,16 @@ class ExternalJdbcDb2SnowflakeTest {
                 .satisfies(e -> assertThat(code(e)).isEqualTo("DATAWAREHOUSE_INVALID"));
     }
 
-    // ── Snowflake : l'hôte ─────────────────────────────────────────────────────────────────────
+    // ── Snowflake: the host ────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("Snowflake : l'hôte se déduit du compte (orgname-accountname, localisateur à région) ; port 443")
+    @DisplayName("Snowflake: the host is deduced from the account (orgname-accountname, locator with region); port 443")
     void snowflakeHostFromAccount() {
         assertThat(ExternalJdbc.url(snowflake("acme-prod", null), PUBLIC))
                 .isEqualTo("jdbc:snowflake://acme-prod.snowflakecomputing.com:443/");
         assertThat(ExternalJdbc.url(snowflake("xy12345.eu-west-1", null), PUBLIC))
                 .isEqualTo("jdbc:snowflake://xy12345.eu-west-1.snowflakecomputing.com:443/");
-        assertThat(ExternalJdbc.url(snowflake("ACME_PROD", null), PUBLIC)).as("souligné → tiret dans le nom d'hôte")
+        assertThat(ExternalJdbc.url(snowflake("ACME_PROD", null), PUBLIC)).as("underscore → hyphen in the host name")
                 .isEqualTo("jdbc:snowflake://acme-prod.snowflakecomputing.com:443/");
         assertThat(ExternalJdbc.url(snowflake(null, "xy12345.eu-west-1.privatelink.snowflakecomputing.com"), PUBLIC))
                 .as("PrivateLink").isEqualTo("jdbc:snowflake://xy12345.eu-west-1.privatelink.snowflakecomputing.com:443/");
@@ -81,7 +81,7 @@ class ExternalJdbcDb2SnowflakeTest {
     }
 
     @Test
-    @DisplayName("REFUS Snowflake : un hôte hors des domaines de Snowflake, un compte injecté, ni compte ni hôte")
+    @DisplayName("Snowflake REFUSAL: a host outside the Snowflake domains, an injected account, neither account nor host")
     void snowflakeHostOutsideTheServiceIsRefused() {
         for (String host : List.of(PUBLIC_IP, "evil.example", "snowflakecomputing.com", ".snowflakecomputing.com",
                 "snowflakecomputing.com.evil.example", "acme.snowflakecomputing.com.evil.example", "acmesnowflakecomputing.com")) {
@@ -91,14 +91,14 @@ class ExternalJdbcDb2SnowflakeTest {
                 "acme.evil.example/x", "acme prod", "acme;x")) {
             assertInvalid(() -> ExternalJdbc.url(snowflake(account, null), PUBLIC), account);
         }
-        assertInvalid(() -> ExternalJdbc.url(snowflake(null, null), PUBLIC), "ni compte ni hôte");
-        // Un hôte de Snowflake qui résout vers une adresse interne reste refusé (anti-SSRF commun).
+        assertInvalid(() -> ExternalJdbc.url(snowflake(null, null), PUBLIC), "neither account nor host");
+        // A Snowflake host that resolves to an internal address stays refused (common anti-SSRF).
         assertInvalid(() -> ExternalJdbc.url(snowflake("acme-prod", null),
-                name -> new InetAddress[]{InetAddress.getByName("10.0.0.5")}), "résolution interne");
+                name -> new InetAddress[]{InetAddress.getByName("10.0.0.5")}), "internal resolution");
     }
 
     @Test
-    @DisplayName("Snowflake : toujours chiffré et vérifié — ssl_mode disable et require refusés, verify accepté")
+    @DisplayName("Snowflake: always encrypted and verified — ssl_mode disable and require refused, verify accepted")
     void snowflakeSslMode() {
         for (String mode : List.of("disable", "require")) {
             SnowflakeOptions o = snowflake("acme-prod", null);
@@ -110,17 +110,17 @@ class ExternalJdbcDb2SnowflakeTest {
         assertThat(ExternalJdbc.url(o, PUBLIC)).startsWith("jdbc:snowflake://");
     }
 
-    // ── Snowflake : les propriétés ─────────────────────────────────────────────────────────────
+    // ── Snowflake: the properties ──────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("Snowflake : base, schéma, entrepôt de calcul et rôle par Properties ; OCSP vérifié, PUT/GET coupés, JSON")
+    @DisplayName("Snowflake: database, schema, compute warehouse and role through Properties; OCSP verified, PUT/GET disabled, JSON")
     void snowflakeProperties() {
         SnowflakeOptions o = snowflake("acme-prod", null);
         o.setWarehouse("COMPUTE_WH");
         o.setRole("ANALYST");
-        Properties p = ExternalJdbc.properties(o, "GRAAL_READER", "mot-de-passe-factice");
+        Properties p = ExternalJdbc.properties(o, "GRAAL_READER", "password-dummy");
         assertThat(p.getProperty("user")).isEqualTo("GRAAL_READER");
-        assertThat(p.getProperty("password")).isEqualTo("mot-de-passe-factice");
+        assertThat(p.getProperty("password")).isEqualTo("password-dummy");
         assertThat(p.getProperty("db")).isEqualTo("ANALYTICS");
         assertThat(p.getProperty("schema")).isEqualTo("PUBLIC");
         assertThat(p.getProperty("warehouse")).isEqualTo("COMPUTE_WH");
@@ -136,7 +136,7 @@ class ExternalJdbcDb2SnowflakeTest {
     }
 
     @Test
-    @DisplayName("REFUS Snowflake : entrepôt de calcul ou rôle hors identifiant non quoté ; authentification inconnue")
+    @DisplayName("Snowflake REFUSAL: compute warehouse or role that is not an unquoted identifier; unknown authentication")
     void snowflakeIdentifiersAreChecked() {
         for (String bad : List.of("WH;DROP", "WH\"", "WH x", "1WH", "WH&role=ACCOUNTADMIN")) {
             SnowflakeOptions w = snowflake("acme-prod", null);
@@ -154,7 +154,7 @@ class ExternalJdbcDb2SnowflakeTest {
     }
 
     @Test
-    @DisplayName("Snowflake par paire de clés : la clé PKCS#8 du secret devient un PrivateKey ; aucun mot de passe posé")
+    @DisplayName("Snowflake by key pair: the PKCS#8 key of the secret becomes a PrivateKey; no password set")
     void snowflakeKeyPair() throws Exception {
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
@@ -167,23 +167,23 @@ class ExternalJdbcDb2SnowflakeTest {
         Properties p = ExternalJdbc.properties(o, "GRAAL_SERVICE", pem);
         assertThat(p.get("privateKey")).isInstanceOf(PrivateKey.class);
         assertThat(((PrivateKey) p.get("privateKey")).getEncoded()).isEqualTo(key.getEncoded());
-        assertThat(p.getProperty("password")).as("ni mot de passe, ni clé en texte").isNull();
-        assertThat(p.getProperty("authenticator")).as("le pilote déduit SNOWFLAKE_JWT de privateKey").isNull();
+        assertThat(p.getProperty("password")).as("neither a password nor a key as text").isNull();
+        assertThat(p.getProperty("authenticator")).as("the driver deduces SNOWFLAKE_JWT from privateKey").isNull();
 
-        // Collée dans un champ masqué : les retours à la ligne ont disparu.
+        // Pasted into a masked field: the line breaks disappeared.
         String oneLine = pem.replace("\n", "");
         assertThat(ExternalJdbc.properties(o, "GRAAL_SERVICE", oneLine).get("privateKey")).isInstanceOf(PrivateKey.class);
         o.setAuthentication("KEY_PAIR");
-        assertThat(ExternalJdbc.properties(o, "GRAAL_SERVICE", pem).get("privateKey")).as("casse indifférente").isNotNull();
+        assertThat(ExternalJdbc.properties(o, "GRAAL_SERVICE", pem).get("privateKey")).as("case insensitive").isNotNull();
     }
 
     @Test
-    @DisplayName("REFUS paire de clés : clé absente, chiffrée, PKCS#1 ou illisible — sans jamais citer la clé")
+    @DisplayName("key pair REFUSAL: key absent, encrypted, PKCS#1 or unreadable — without ever quoting the key")
     void snowflakeBadKeysAreRefused() {
         SnowflakeOptions o = snowflake("acme-prod", null);
         o.setAuthentication("key_pair");
         String marker = "Q0xFLUZBQ1RJQ0UtMTIz";
-        for (String bad : new String[]{null, "", "pas-une-cle-" + marker,
+        for (String bad : new String[]{null, "", "not-a-key-" + marker,
                 ExternalJdbc.PEM_BEGIN + marker + "!!" + ExternalJdbc.PEM_END,
                 ExternalJdbc.PEM_BEGIN + marker + ExternalJdbc.PEM_END,
                 "-----BEGIN ENCRYPTED" + " PRIVATE KEY-----\n" + marker + "\n-----END ENCRYPTED PRIVATE KEY-----",
@@ -198,7 +198,7 @@ class ExternalJdbcDb2SnowflakeTest {
     }
 
     @Test
-    @DisplayName("Snowflake : un échec de connexion masque la clé privée et rend DATAWAREHOUSE_UNAVAILABLE")
+    @DisplayName("Snowflake: a connection failure masks the private key and returns DATAWAREHOUSE_UNAVAILABLE")
     void snowflakeConnectionFailure() throws Exception {
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
@@ -223,22 +223,22 @@ class ExternalJdbcDb2SnowflakeTest {
     // ── DB2 ────────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("DB2 : URL sans paramètre ; base ou schéma porteurs de propriétés JCC (:prop=val;) refusés")
+    @DisplayName("DB2: URL without parameter; database or schema carrying JCC properties (:prop=val;) refused")
     void db2Url() {
         assertThat(ExternalJdbc.url(db2("BLUDB", "APP"))).isEqualTo("jdbc:db2://203.0.113.7:50000/BLUDB");
         assertInvalid(() -> ExternalJdbc.url(db2("BLUDB:traceFile=/tmp/x;", null)), "base :prop=val;");
-        assertInvalid(() -> ExternalJdbc.url(db2("BLUDB", "APP;sslConnection=false")), "schéma ;");
+        assertInvalid(() -> ExternalJdbc.url(db2("BLUDB", "APP;sslConnection=false")), "schema ;");
         DB2Options internal = db2("BLUDB", null);
         internal.setHost("10.0.0.5");
-        assertInvalid(() -> ExternalJdbc.url(internal), "adresse privée");
+        assertInvalid(() -> ExternalJdbc.url(internal), "private address");
     }
 
     @Test
-    @DisplayName("DB2 : schéma courant, TLS traduit (sslConnection, nom d'hôte vérifié en verify), réacheminement client coupé")
+    @DisplayName("DB2: current schema, translated TLS (sslConnection, host name verified in verify), client reroute disabled")
     void db2Properties() {
-        Properties none = ExternalJdbc.properties(db2("BLUDB", "APP"), "db2inst1", "mot-de-passe-factice");
+        Properties none = ExternalJdbc.properties(db2("BLUDB", "APP"), "db2inst1", "password-dummy");
         assertThat(none.getProperty("currentSchema")).isEqualTo("APP");
-        assertThat(none.getProperty("sslConnection")).as("défaut du pilote").isNull();
+        assertThat(none.getProperty("sslConnection")).as("driver default").isNull();
         assertThat(none.getProperty("maxRetriesForClientReroute")).isEqualTo("0");
         assertThat(none.getProperty("enableClientAffinitiesList")).isEqualTo("2");
         assertThat(none.getProperty("enableSeamlessFailover")).isEqualTo("2");
@@ -253,10 +253,10 @@ class ExternalJdbcDb2SnowflakeTest {
         assertThat(sslOf("require").getProperty("sslClientHostnameValidation")).isNull();
         assertThat(sslOf("verify").getProperty("sslConnection")).isEqualTo("true");
         assertThat(sslOf("verify").getProperty("sslClientHostnameValidation")).isEqualTo("BASIC");
-        assertInvalid(() -> sslOf("plaintext"), "mode inconnu");
-        // CURRENT SCHEMA est sensible à la casse pour JCC : le schéma déclaré en minuscules est replié.
-        assertThat(ExternalJdbc.properties(db2("BLUDB", "compta"), "u", "p").getProperty("currentSchema"))
-                .isEqualTo("COMPTA");
+        assertInvalid(() -> sslOf("plaintext"), "mode unknown");
+        // CURRENT SCHEMA is case-sensitive for JCC: the schema declared in lowercase is folded.
+        assertThat(ExternalJdbc.properties(db2("BLUDB", "accounting"), "u", "p").getProperty("currentSchema"))
+                .isEqualTo("ACCOUNTING");
     }
 
     private static Properties sslOf(String mode) {
@@ -266,7 +266,7 @@ class ExternalJdbcDb2SnowflakeTest {
     }
 
     @Test
-    @DisplayName("pilotes : JCC d'IBM et Snowflake 4.x, par leurs classes officielles")
+    @DisplayName("drivers: IBM JCC and Snowflake 4.x, by their official classes")
     void drivers() {
         assertThat(ExternalJdbc.driver(new DB2Options())).isEqualTo("com.ibm.db2.jcc.DB2Driver");
         assertThat(ExternalJdbc.driver(new SnowflakeOptions())).isEqualTo("net.snowflake.client.api.driver.SnowflakeDriver");

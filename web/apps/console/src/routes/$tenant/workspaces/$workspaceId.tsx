@@ -6,7 +6,7 @@ import { WorkspaceDetailPage } from '@/features/admin/workspaces/workspace-pages
 import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
-/** Détail d'un espace de travail (porting README #86). L'onglet actif vit dans l'URL (`?tab=`). */
+/** Workspace detail (porting README #86). The active tab lives in the URL (`?tab=`). */
 export const Route = createFileRoute('/$tenant/workspaces/$workspaceId')({
   validateSearch: (search: Record<string, unknown>): { tab: WorkspaceTab } => ({
     tab: WORKSPACE_TABS.parse(search['tab']),

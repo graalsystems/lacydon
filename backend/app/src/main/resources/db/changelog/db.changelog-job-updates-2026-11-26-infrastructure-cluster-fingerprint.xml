@@ -5,14 +5,17 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-26-infrastructure-cluster-fingerprint.xml">
 
-    <!-- 2026-11-26, revue sécurité de #954 (ADR 0114, lot K3), mineur 2 : l'EMPREINTE du cluster d'une infrastructure,
-         en clair (`in-cluster`, ou `sha256:<hex>` de l'URL de l'apiserver du contexte courant du kubeconfig ; jamais l'URL
-         elle-même), pour que la règle « namespace à cette seule infrastructure » d'une identité Kerberos `cluster-secret`
-         compare le couple (cluster, namespace) et non plus le seul nom du namespace. Posée à CHAQUE écriture de
-         l'infrastructure (`R2dbcInfrastructureRepositoryAdapterImpl`) ; AUCUN remplissage ici : le kubeconfig est scellé,
-         une migration ne l'ouvre pas. Une ligne d'avant, jamais réécrite, garde NULL et compte comme du même cluster
-         (prudence : un faux positif est un refus nommé) ; l'infrastructure de l'identité elle-même est recalculée de sa
-         cible ouverte. Changeset ADDITIF, sauté s'il est déjà là (MARK_RAN) ; rollback : retirer la colonne. -->
+    <!-- 2026-11-26, security review of #954 (ADR 0114, lot K3), minor 2: the FINGERPRINT of an infrastructure's
+ cluster,
+         in clear text (`in-cluster`, or `sha256:<hex>` of the apiserver URL of the kubeconfig's current
+         context; never the URL itself), so that the "namespace for this single infrastructure" rule of a
+         `cluster-secret` Kerberos identity compares the pair (cluster, namespace) and no longer only the
+         namespace name. Set at EACH write of the infrastructure
+         (`R2dbcInfrastructureRepositoryAdapterImpl`); NO filling here: the kubeconfig is sealed, a
+         migration does not open it. An earlier row, never rewritten, keeps NULL and counts as being of the
+         same cluster (caution: a false positive is an explicit refusal); the identity's own infrastructure
+         is recomputed from its opened target. ADDITIVE changeset, skipped if already there (MARK_RAN);
+         rollback: remove the column. -->
     <changeSet author="graal" id="updates-2026-11-26-infrastructure-cluster-fingerprint">
         <preConditions onFail="MARK_RAN">
             <not>

@@ -1,9 +1,9 @@
 #!/bin/sh
-# Pose les mots de passe REÇUS par l'environnement (jamais dans l'image), charge l'annuaire, puis
-# lance slapd au premier plan sur ldap:///.
+# Sets the passwords RECEIVED through the environment (never in the image), loads the directory, then
+# runs slapd in the foreground on ldap:///.
 set -eu
-: "${LDAP_ADMIN_PASSWORD:?LDAP_ADMIN_PASSWORD manquant}"
-: "${LDAP_USER_PASSWORD:?LDAP_USER_PASSWORD manquant}"
+: "${LDAP_ADMIN_PASSWORD:?LDAP_ADMIN_PASSWORD missing}"
+: "${LDAP_USER_PASSWORD:?LDAP_USER_PASSWORD missing}"
 ROOT_HASH=$(slappasswd -s "$LDAP_ADMIN_PASSWORD")
 USER_HASH=$(slappasswd -s "$LDAP_USER_PASSWORD")
 sed "s|@ROOTPW@|$ROOT_HASH|" /etc/openldap/slapd.conf.tpl > /etc/openldap/slapd.conf

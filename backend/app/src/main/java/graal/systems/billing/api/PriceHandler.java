@@ -79,9 +79,9 @@ public class PriceHandler {
     }
 
     /**
-     * La grille de prix est GLOBALE et s'écrit par l'administrateur de la plateforme seul : le droit
-     * est vérifié AVANT de chercher le prix ou de lire le patch (pas d'oracle par la validation,
-     * {@code RightBeforeValidationTest}) ; le gestionnaire le revérifie.
+     * The price grid is GLOBAL and written by the platform administrator only: the permission
+     * is checked BEFORE looking up the price or reading the patch (no oracle through validation,
+     * {@code RightBeforeValidationTest}); the manager checks it again.
      */
     private Mono<Boolean> requirePlatformAdministrator() {
         return this.rbacService.isPlatformAdministrator()

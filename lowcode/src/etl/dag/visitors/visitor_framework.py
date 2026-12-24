@@ -65,7 +65,7 @@ class FrameworkVisitor(IntVisitor):
             "pandas",
             "dask",
             "beam",
-            # Exports (2026-10-27) : générés et vérifiés, pas de runtime de run en v1.
+            # Exports (2026-10-27): generated and checked, no run runtime in v1.
             "polars",
             "duckdb",
         ]
@@ -283,11 +283,11 @@ class FrameworkVisitor(IntVisitor):
                 task_id=task.id,
             )
 
-    # ── Lot L07 (2026-10-10) : connecteurs, formats, contrôles, aperçu ───────────
-    # Pandas et PySpark seulement : les quatre autres langages refusent EN LE NOMMANT.
+    # ── Lot L07 (2026-10-10): connectors, formats, checks, preview ───────────────
+    # Pandas and PySpark only: the other four languages refuse, NAMING IT.
 
     OTHERS = ("dask", "beam", "java", "flink", "polars", "duckdb")
-    # Exports Polars et DuckDB (2026-10-27) : fichiers CSV et Parquet, en local ou sur S3.
+    # Polars and DuckDB exports (2026-10-27): CSV and Parquet files, local or on S3.
     EXPORTS = ("polars", "duckdb")
 
     def python_frames_only(self, task, what: str):
@@ -325,7 +325,7 @@ class FrameworkVisitor(IntVisitor):
             )
             return
         if params.type in DATASTORE_TYPES:
-            # ADR 0120 (2026-11-14) : REST par le module d'exécution, Pandas et PySpark (driver).
+            # ADR 0120 (2026-11-14): REST via the runtime module, Pandas and PySpark (driver).
             self.python_frames_only(task, f"the '{params.type.value}' datastore")
             return
         if params.type == ObjectType.FILE:
@@ -357,13 +357,13 @@ class FrameworkVisitor(IntVisitor):
     def visit(self, task: PreviewTask):
         self.python_frames_only(task, "the step preview ('preview')")
 
-    # ── Préparation de données (2026-09-28) ───────────────────────────────────
-    # Refus NOMMÉS : ce que le langage ne sait pas faire est dit ici, à la vérification,
-    # plutôt que de produire un code qui ne tournerait pas ou rendrait autre chose.
-    # La matrice tâche × langage est dans `lowcode/README.md`.
+    # ── Data preparation (2026-09-28) ─────────────────────────────────────────
+    # EXPLICIT refusals: what the language cannot do is said here, at verification,
+    # rather than producing code that would not run or would return something else.
+    # The task × language matrix is in `lowcode/README.md`.
 
     def unsupported(self, task, language: str, reason: str):
-        """Refuse si `language` est demandé ; sinon le retire des frameworks compatibles."""
+        """Refuses if `language` is requested; otherwise removes it from the compatible frameworks."""
         if self.language == language:
             raise UnsupportedTaskError(
                 task_type=task.type.value,
@@ -400,7 +400,7 @@ class FrameworkVisitor(IntVisitor):
                 "cumulative_sum are supported).",
             )
 
-    # ── Lot « fonctions » (2026-10-27) ────────────────────────────────────────
+    # ── Lot "functions" (2026-10-27) ────────────────────────────────────────
 
     @dispatch(DeduplicateTask)
     def visit(self, task: DeduplicateTask):
@@ -451,7 +451,7 @@ class FrameworkVisitor(IntVisitor):
     @dispatch(CastTask)
     def visit(self, task: CastTask):
         if any(column.type == ColumnType.VECTOR for column in task.params.columns):
-            # ADR 0120 : une liste de float32 n'a de traduction que pour Pandas et PySpark.
+            # ADR 0120: a list of float32 only has a translation for Pandas and PySpark.
             self.python_frames_only(task, "a cast to 'vector'")
 
     @dispatch(FillNullTask)
@@ -479,8 +479,8 @@ class FrameworkVisitor(IntVisitor):
         pass
 
     def check_schemas(self, dag, schemas):
-        """Refus que seul le schéma révèle (2026-10-27) : DuckDB confond deux colonnes
-        dont les noms ne diffèrent que par la casse."""
+        """Refusal that only the schema reveals (2026-10-27): DuckDB confuses two columns
+        whose names differ only by case."""
         from etl.dag.visitors.schema_hints import case_collision, case_collision_reason
 
         for task in dag.tasks:

@@ -16,9 +16,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Mode AssumeRole des clés d'un client Hadoop externe (ADR 0105, H11 ; 2026-11-06) : l'appelant de la plateforme assume
- * le rôle du pont, la politique de session borne au SEUL bucket du pont ; refus et pannes ne rendent aucune clé (jamais
- * les clés durables). Valeurs factices.
+ * AssumeRole mode of an external Hadoop client's keys (ADR 0105, H11; 2026-11-06): the platform's caller assumes
+ * the bridge's role, the session policy bounds to the bridge's bucket ONLY; refusals and failures return no key (never
+ * the durable keys). Dummy values.
  */
 class YarnS3AssumeRoleTest {
 
@@ -27,7 +27,7 @@ class YarnS3AssumeRoleTest {
             new BucketKeysPort.Keys("DURABLE", "durable/secret", null, "http://10.0.40.1", "us-east-1");
 
     @Test
-    @DisplayName("la politique de session : lecture-écriture sur le seul bucket, JSON valide, sous 2048 octets")
+    @DisplayName("the session policy: read-write on the single bucket, valid JSON, under 2048 bytes")
     void policyIsBoundToTheBucket() {
         String policy = YarnS3SessionTokens.bucketPolicy("energie-demo");
         JsonNode p = JSON.readTree(policy);
@@ -39,7 +39,7 @@ class YarnS3AssumeRoleTest {
     }
 
     @Test
-    @DisplayName("AssumeRole : clés temporaires avec jeton, politique du bucket du pont, endpoint du bucket gardé")
+    @DisplayName("AssumeRole: temporary keys with token, bridge bucket policy, bucket endpoint kept")
     void assumeRoleGivesTemporaryKeys() {
         AtomicReference<String> seenPolicy = new AtomicReference<>();
         AtomicReference<String> seenName = new AtomicReference<>();
@@ -61,7 +61,7 @@ class YarnS3AssumeRoleTest {
     }
 
     @Test
-    @DisplayName("un bucket servi par un autre hôte, un nom de bucket non accordable, un refus du STS : aucune clé")
+    @DisplayName("a bucket served by another host, a non-grantable bucket name, an STS refusal: no key")
     void closedOnEveryFailure() {
         YarnS3SessionTokens refused = new YarnS3SessionTokens("http://10.0.40.1", 3600).withRole((n, p, s) -> {
             throw new IllegalStateException("AccessDenied");
@@ -69,16 +69,16 @@ class YarnS3AssumeRoleTest {
         assertThat(refused.exchange(Optional.of(BUCKET_KEYS), "energie-demo", "x").block()).isEmpty();
 
         YarnS3SessionTokens neverCalled = new YarnS3SessionTokens("http://10.0.40.1", 3600).withRole((n, p, s) -> {
-            throw new AssertionError("le STS ne doit pas être appelé");
+            throw new AssertionError("the STS must not be called");
         });
-        BucketKeysPort.Keys elsewhere = new BucketKeysPort.Keys("D", "d", null, "https://s3.ailleurs.example", null);
+        BucketKeysPort.Keys elsewhere = new BucketKeysPort.Keys("D", "d", null, "https://s3.elsewhere.example", null);
         assertThat(neverCalled.exchange(Optional.of(elsewhere), "energie-demo", "x").block()).isEmpty();
-        assertThat(neverCalled.exchange(Optional.of(BUCKET_KEYS), "Nom*Invalide", "x").block()).isEmpty();
+        assertThat(neverCalled.exchange(Optional.of(BUCKET_KEYS), "Nom*Invalid", "x").block()).isEmpty();
         assertThat(neverCalled.exchange(Optional.empty(), "energie-demo", "x").block()).isEmpty();
     }
 
     @Test
-    @DisplayName("sans rôle ni clés de l'appelant : le mode d'avant (GetSessionToken signé par les clés du bucket)")
+    @DisplayName("without role or caller keys: the previous mode (GetSessionToken signed by the bucket keys)")
     void withoutRoleTheOldModeStays() {
         YarnS3SessionTokens sts = new YarnS3SessionTokens("http://10.0.40.1", 3600,
                 (endpoint, keys, seconds) -> new BucketKeysPort.Keys("GST", "gst/secret", "GSTTOKEN", keys.endpoint(), keys.region()))

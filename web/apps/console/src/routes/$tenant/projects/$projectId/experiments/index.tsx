@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ExperimentsPage } from '@/features/ml/experiments/experiments-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Liste des expériences d'un projet (porting README #79). */
+/** List of the experiments of a project (porting README #79). */
 export const Route = createFileRoute('/$tenant/projects/$projectId/experiments/')({
   component: ExperimentsRoute,
 });

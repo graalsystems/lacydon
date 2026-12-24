@@ -3,19 +3,19 @@ import { apiFetch } from '@graal/api';
 import { queryOptions } from '@tanstack/react-query';
 
 /**
- * Usage et coûts (lot L5) — `GET /usages` et `GET /costs` (tags `usage` et `cost`).
+ * Usage and costs (lot L5) — `GET /usages` and `GET /costs` (tags `usage` and `cost`).
  *
- * TODO client généré : ces opérations ne sont pas dans le client de la console ; C7 régénère
- * `@graal/api` depuis `backend/protocol`. Appels typés locaux en attendant.
+ * TODO generated client: these operations are not in the console client; C7 regenerates
+ * `@graal/api` from `backend/protocol`. Local typed calls in the meantime.
  *
- * Forme de la dimension, lue dans `CostHandler` et `UsageHandler` : `for` absent = `tenant`,
- * `for=project` exige le paramètre `project=<id>` (le contrat le laisse passer par `params`, objet
- * éclaté en paramètres de query) ; de même `for=job&job=<id>` et `for=workflow&workflow=<id>`.
- * `for=job:<id>` n'existe PAS : le backend répond 400 WRONG_TYPE_PARAMETER — c'est ce qu'envoyaient
- * les onglets Coûts d'un job et d'un workflow jusqu'au 2026-10-05 (ils passent par ici désormais).
+ * Shape of the dimension, read in `CostHandler` and `UsageHandler`: `for` absent = `tenant`,
+ * `for=project` requires the `project=<id>` parameter (the contract lets it through `params`, an object
+ * exploded into query parameters); likewise `for=job&job=<id>` and `for=workflow&workflow=<id>`.
+ * `for=job:<id>` does NOT exist: the backend answers 400 WRONG_TYPE_PARAMETER — that is what
+ * the Costs tabs of a job and a workflow sent until 2026-10-05 (they now go through here).
  *
- * Droits (2026-10-05) : le locataire entier exige `/tenant/admin` ; un projet, un job ou un
- * workflow, le droit de le LIRE. Sinon 403, rendu « accès refusé » traduit.
+ * Permissions (2026-10-05): the whole tenant requires `/tenant/admin`; a project, a job or a
+ * workflow, the permission to READ it. Otherwise 403, rendered as a translated "access denied".
  */
 export type UsageProductType = 'INSTANCE' | 'EGRESS' | 'LOGS' | 'SUPPORT';
 
@@ -28,9 +28,9 @@ export type ContractUsage = {
 };
 
 /**
- * `CostStats` du contrat. Le backend sérialise `total` (un `MonetaryAmount`) avec `@JsonUnwrapped`
- * (`CostStatsMixin`) : il arrive très probablement à plat, en `amount` et `currency` (DÉDUIT de la
- * lecture, non mesuré). `costTotal` lit les deux formes.
+ * The contract's `CostStats`. The backend serializes `total` (a `MonetaryAmount`) with `@JsonUnwrapped`
+ * (`CostStatsMixin`): it most probably arrives flat, as `amount` and `currency` (INFERRED from
+ * reading, not measured). `costTotal` reads both shapes.
  */
 export type ContractCostStats = {
   total?: number;
@@ -80,9 +80,9 @@ export const getCostStats = (dimension: CostDimension, range: CostRange, signal?
   });
 
 /**
- * `ProjectCost` du contrat (F8.12, 2026-10-10) : le coût d'UN projet sur la fenêtre. `project_id`
- * absent = l'usage rattaché à aucun projet (espace sans projet, entrepôt, endpoint). `unpriced` nomme
- * les produits consommés sans prix dans la grille (`TYPE/référence`), comptés à zéro.
+ * The contract's `ProjectCost` (F8.12, 2026-10-10): the cost of ONE project over the window. `project_id`
+ * absent = usage attached to no project (workspace without a project, warehouse, endpoint). `unpriced` names
+ * the products consumed without a price in the price list (`TYPE/reference`), counted as zero.
  */
 export type ContractProjectCost = {
   project_id?: string;
@@ -91,9 +91,9 @@ export type ContractProjectCost = {
   by_type?: Record<string, number>;
   unpriced?: string[];
   /**
-   * Taux d'utilisation (ADR 0089, chantier 4) — ajouts du contrat, ABSENTS quand inconnus (jamais 0 pour « non
-   * mesuré ») : vCPU × heures et Gio × heures alloués (usages INSTANCE), consommés par les charges mesurées, leur
-   * rapport sur ces mêmes charges, et la part de l'alloué qui a une mesure (`utilization_coverage`).
+   * Utilization rate (ADR 0089, workstream 4) — contract additions, ABSENT when unknown (never 0 for "not
+   * measured"): vCPU × hours and GiB × hours allocated (INSTANCE usages), consumed by the measured workloads, their
+   * ratio over those same workloads, and the share of the allocated that has a measurement (`utilization_coverage`).
    */
   cpu_allocated_core_hours?: number;
   cpu_used_core_hours?: number;
@@ -105,8 +105,8 @@ export type ContractProjectCost = {
 };
 
 /**
- * `GET /costs/projects` (`getCostsByProject`) : le coût de chaque projet du locataire, du plus cher
- * au moins cher, en UN appel (au lieu d'un `GET /costs?for=project` par ligne). `/tenant/admin`.
+ * `GET /costs/projects` (`getCostsByProject`): the cost of each project of the tenant, from most
+ * to least expensive, in ONE call (instead of one `GET /costs?for=project` per row). `/tenant/admin`.
  */
 export const getCostsByProject = (range: CostRange, signal?: AbortSignal) =>
   apiFetch<ContractProjectCost[]>({

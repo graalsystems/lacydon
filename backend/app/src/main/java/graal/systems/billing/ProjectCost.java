@@ -16,25 +16,28 @@ import java.math.BigDecimal;
 import java.util.Map;
 
 /**
- * F8.12 (2026-10-10) : le cout d'UN projet sur une fenetre — usage releve (minutes d'instance, Go
- * sortis, Go de journaux) multiplie par la grille des prix, comme {@code GET /costs}. Un usage sans
- * projet (espace de travail sans projet, entrepot, endpoint, flux) a {@code project_id} absent.
+ * F8.12 (2026-10-10): the cost of ONE project over a window — measured usage (instance minutes, GB
+ * of egress, GB of logs) multiplied by the price grid, like {@code GET /costs}. Usage without a
+ * project (workspace without a project, warehouse, endpoint, stream) has no {@code project_id}.
  *
- * <p>ADR 0089, chantier 4 (2026-10-26) : le TAUX D'UTILISATION, ajouts NON_EMPTY (absents = inconnus) — l'alloué
- * (vCPU × heures et Gio × heures des usages {@code INSTANCE}, l'unité facturée), ce qui en a été consommé (relevé des
- * pods, ADR 0053), leur rapport, et la part de l'alloué qui a une mesure. Méthode : {@code ResourceUtilization}.</p>
+ * <p>ADR 0089, workstream 4 (2026-10-26): the UTILIZATION RATE, NON_EMPTY additions (absent = unknown) — the
+ * allocated
+ * amount (vCPU × hours and GiB × hours of {@code INSTANCE} usage, the billed unit), what was consumed of it (pod
+ * readings, ADR 0053), their ratio, and the share of the allocated amount that has a measurement. Method:
+ * {@code ResourceUtilization}.</p>
  *
- * @param projectId                le projet, absent pour ce qui n'est rattache a aucun
- * @param amount                   le total, dans {@code currency}
- * @param byType                   le total par type de produit ({@code INSTANCE}, {@code EGRESS}, {@code LOGS})
- * @param unpriced                 les produits consommes sans prix dans la grille (comptes a zero, nommes)
- * @param cpuAllocatedCoreHours    vCPU × heures alloués (types d'instance au catalogue)
- * @param cpuUsedCoreHours         vCPU × heures consommés par les charges mesurées ; absent si aucune ne l'est
- * @param cpuUtilization           consommé ÷ alloué des charges mesurées (0–1, peut dépasser 1) ; absent si inconnu
- * @param memoryAllocatedGbHours   Gio × heures alloués
- * @param memoryUsedGbHours        Gio × heures occupés par les charges mesurées
- * @param memoryUtilization        occupé ÷ alloué des charges mesurées
- * @param utilizationCoverage      la part des vCPU × heures alloués qui a une mesure (0–1)
+ * @param projectId                the project, absent for what is not attached to any
+ * @param amount                   the total, in {@code currency}
+ * @param byType                   the total per product type ({@code INSTANCE}, {@code EGRESS}, {@code LOGS})
+ * @param unpriced                 the consumed products with no price in the grid (counted as zero, named)
+ * @param cpuAllocatedCoreHours    allocated vCPU × hours (instance types in the catalog)
+ * @param cpuUsedCoreHours         vCPU × hours consumed by the measured workloads; absent if none is measured
+ * @param cpuUtilization           consumed ÷ allocated of the measured workloads (0–1, may exceed 1); absent if
+ * unknown
+ * @param memoryAllocatedGbHours   allocated GiB × hours
+ * @param memoryUsedGbHours        GiB × hours occupied by the measured workloads
+ * @param memoryUtilization        occupied ÷ allocated of the measured workloads
+ * @param utilizationCoverage      the share of allocated vCPU × hours that has a measurement (0–1)
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ProjectCost(
@@ -51,7 +54,7 @@ public record ProjectCost(
         @JsonProperty("memory_utilization") BigDecimal memoryUtilization,
         @JsonProperty("utilization_coverage") BigDecimal utilizationCoverage) {
 
-    /** Le coût seul, sans taux d'utilisation (F8.12). */
+    /** The cost alone, without utilization rate (F8.12). */
     public ProjectCost(String projectId, BigDecimal amount, String currency, Map<String, BigDecimal> byType,
                        java.util.List<String> unpriced) {
         this(projectId, amount, currency, byType, unpriced, null, null, null, null, null, null, null);

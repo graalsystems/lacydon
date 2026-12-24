@@ -24,9 +24,9 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 import java.util.Optional;
 
 /**
- * L'envoi d'une carte Teams par {@link TeamsWebhookMessageChannelAdapterImpl}, contre un webhook
- * SIMULÉ dans le processus (serveur HTTP du JDK). Avant (dette 2), il postait vers un vrai webhook,
- * sans rien vérifier, et ne tournait jamais.
+ * Sending a Teams card through {@link TeamsWebhookMessageChannelAdapterImpl}, against a webhook
+ * SIMULATED inside the process (JDK HTTP server). Before (debt 2), it posted to a real webhook,
+ * checked nothing, and never ran.
  */
 @ActiveProfiles("teams-test")
 @SpringBootTest

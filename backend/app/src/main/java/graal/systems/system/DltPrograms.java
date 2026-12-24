@@ -14,20 +14,25 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * Les règles d'un job {@code dlt} (ADR 0110), vérifiées à la création et à la mise à jour du job (400
- * {@code INVALID_DEFINITION}, champ nommé) — tout ce qui ferait échouer le run dans son pod est refusé ICI :
+ * The rules of a {@code dlt} job (ADR 0110), checked at creation and update of the job (400
+ * {@code INVALID_DEFINITION}, named field) — everything that would make the run fail in its pod is refused HERE:
  * <ul>
- *   <li>un dépôt ({@code options.repository}) aux règles de {@link GitRepositories} ; son {@code path} est sans
- *       objet (le répertoire de travail est {@code project_dir}) ;</li>
- *   <li>{@code project_dir} et {@code python_path} : des chemins RELATIFS au dépôt, faits de {@code [A-Za-z0-9._/-]}
- *       (ni {@code :}, qui couperait le {@code PYTHONPATH}, ni blanc), sans segment {@code ..} ni {@code -} en tête ;</li>
- *   <li>exactement un point d'entrée : {@code module} (nom pointé Python) OU {@code file} (un {@code .py} relatif à
- *       {@code project_dir}, mêmes caractères) ;</li>
- *   <li>{@code parameters} : {@value #MAX_PARAMETERS} au plus, {@value #MAX_PARAMETER_BYTES} octets chacun, sans
- *       caractère nul (passés par {@code shq}, jamais interprétés) ;</li>
- *   <li>{@code pipeline_name} : le nom d'un pipeline dlt ({@code [A-Za-z0-9_][A-Za-z0-9_.-]*}, 100 au plus).</li>
+ *   <li>a repository ({@code options.repository}) under the rules of {@link GitRepositories}; its {@code
+ *   path} is
+ *       moot (the working directory is {@code project_dir});</li>
+ *   <li>{@code project_dir} and {@code python_path}: paths RELATIVE to the repository, made of {@code
+ *   [A-Za-z0-9._/-]}
+ *       (no {@code :}, which would cut the {@code PYTHONPATH}, no blank), without a {@code ..} segment or a
+ *       leading
+ *       {@code -};</li>
+ *   <li>exactly one entry point: {@code module} (dotted Python name) OR {@code file} (a {@code .py} relative to
+ *       {@code project_dir}, same characters);</li>
+ *   <li>{@code parameters}: {@value #MAX_PARAMETERS} at most, {@value #MAX_PARAMETER_BYTES} bytes each, without
+ *       a null character (passed through {@code shq}, never interpreted);</li>
+ *   <li>{@code pipeline_name}: the name of a dlt pipeline ({@code [A-Za-z0-9_][A-Za-z0-9_.-]*}, 100 at
+ *   most).</li>
  * </ul>
- * Aucune de ces valeurs n'est interprétée par un shell : {@code dlt.run.sh.ftl} les passe toutes par {@code shq}.
+ * None of these values is interpreted by a shell: {@code dlt.run.sh.ftl} passes them all through {@code shq}.
  */
 public final class DltPrograms {
 
@@ -43,48 +48,48 @@ public final class DltPrograms {
     public static void check(DltOptions options) {
         GitLibrary repository = options.getRepository();
         if (repository == null) {
-            throw GitRepositories.invalid("options.repository : le dépôt git du pipeline est obligatoire (url https://…)");
+            throw GitRepositories.invalid("options.repository: the git repository of the pipeline is required (url https://…)");
         }
         GitRepositories.check("options.repository", repository);
         if (!GitRepositories.isBlank(repository.getPath())) {
-            throw GitRepositories.invalid("options.repository.path : sans objet pour un job dlt, le répertoire de travail"
-                    + " dans le dépôt est options.project_dir");
+            throw GitRepositories.invalid("options.repository.path: not applicable to a dlt job, the working directory"
+                    + " in the repository is options.project_dir");
         }
         checkPath("options.project_dir", options.getProjectDir());
         checkPath("options.python_path", options.getPythonPath());
         boolean module = !GitRepositories.isBlank(options.getModule());
         boolean file = !GitRepositories.isBlank(options.getFile());
         if (module == file) {
-            throw GitRepositories.invalid("options.module, options.file : un point d'entrée, et un seul — un module"
-                    + " (python -m) ou un fichier .py relatif à project_dir");
+            throw GitRepositories.invalid("options.module, options.file: one entry point, and only one — a module"
+                    + " (python -m) or a .py file relative to project_dir");
         }
         if (module && (options.getModule().length() > 255 || !MODULE.matcher(options.getModule()).matches())) {
-            throw GitRepositories.invalid("options.module : un nom de module Python pointé (ex. pipelines.entra), reçu "
+            throw GitRepositories.invalid("options.module: a dotted Python module name (e.g. pipelines.entra), got "
                     + GitRepositories.abbreviate(options.getModule()));
         }
         if (file) {
             checkPath("options.file", options.getFile());
             if (!options.getFile().endsWith(".py")) {
-                throw GitRepositories.invalid("options.file : un fichier .py, reçu " + GitRepositories.abbreviate(options.getFile()));
+                throw GitRepositories.invalid("options.file: a .py file, got " + GitRepositories.abbreviate(options.getFile()));
             }
         }
         List<String> parameters = options.getParameters();
         if (parameters != null) {
             if (parameters.size() > MAX_PARAMETERS) {
-                throw GitRepositories.invalid("options.parameters : " + MAX_PARAMETERS + " paramètres au plus, reçu "
+                throw GitRepositories.invalid("options.parameters: at most " + MAX_PARAMETERS + " parameters, got "
                         + parameters.size());
             }
             for (int i = 0; i < parameters.size(); i++) {
                 String p = parameters.get(i);
                 if (p == null || p.indexOf('\0') >= 0 || p.getBytes(StandardCharsets.UTF_8).length > MAX_PARAMETER_BYTES) {
-                    throw GitRepositories.invalid("options.parameters[" + i + "] : une valeur de " + MAX_PARAMETER_BYTES
-                            + " octets au plus, sans caractère nul");
+                    throw GitRepositories.invalid("options.parameters[" + i + "]: a value of at most " + MAX_PARAMETER_BYTES
+                            + " bytes, without a null character");
                 }
             }
         }
         if (!GitRepositories.isBlank(options.getPipelineName()) && !PIPELINE.matcher(options.getPipelineName()).matches()) {
-            throw GitRepositories.invalid("options.pipeline_name : le nom d'un pipeline dlt (lettres, chiffres, _ . -,"
-                    + " 100 au plus), reçu " + GitRepositories.abbreviate(options.getPipelineName()));
+            throw GitRepositories.invalid("options.pipeline_name: the name of a dlt pipeline (letters, digits, _ . -,"
+                    + " at most 100), got " + GitRepositories.abbreviate(options.getPipelineName()));
         }
     }
 
@@ -94,8 +99,8 @@ public final class DltPrograms {
         }
         GitRepositories.relativePath(field, path);
         if (!PATH.matcher(path).matches()) {
-            throw GitRepositories.invalid(field + " : un chemin relatif au dépôt fait de lettres, chiffres, . _ / -"
-                    + " (ni blanc ni :), reçu " + GitRepositories.abbreviate(path));
+            throw GitRepositories.invalid(field + ": a path relative to the repository made of letters, digits, . _ / -"
+                    + " (no whitespace and no :), got " + GitRepositories.abbreviate(path));
         }
     }
 }

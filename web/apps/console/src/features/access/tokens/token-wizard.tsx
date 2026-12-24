@@ -32,21 +32,21 @@ import {
 import { TokenReveal, type RevealedToken } from './token-reveal';
 
 /**
- * Nouveau jeton — `Wizard` : Type → Identité → Droits → Récapitulatif, puis l'écran d'affichage
- * UNIQUE du secret (`TokenReveal`).
+ * New token — `Wizard`: Type → Identity → Permissions → Summary, then the ONE-TIME display
+ * screen of the secret (`TokenReveal`).
  *
- * Un jeton d'agent naît sans droit : l'assistant exige un projet et un rôle et les accorde juste après
- * la création (`POST /assignments`, `principal_type = client`). Si cet octroi échoue, le jeton existe
- * quand même — son secret est affiché, l'échec aussi : perdre le secret parce que le rôle a échoué
- * obligerait à recréer le jeton.
+ * An agent token is born without permissions: the wizard requires a project and a role and grants them right after
+ * creation (`POST /assignments`, `principal_type = client`). If this grant fails, the token exists
+ * anyway — its secret is displayed, and so is the failure: losing the secret because the role failed
+ * would force recreating the token.
  *
- * Le secret ne transite que par l'état local de cet écran : `onSubmit` ne le RENVOIE pas (le
- * `Wizard` garderait sinon sa réponse dans le cache des mutations).
+ * The secret only transits through the local state of this screen: `onSubmit` does not RETURN it (the
+ * `Wizard` would otherwise keep its response in the mutation cache).
  *
- * Qui peut entrer : TOUT utilisateur. Le jeton API personnel n'est soumis à aucun droit
- * (`ApplicationManager#createApplication`) ; seul le jeton d'agent, qui crée une identité du tenant,
- * demande `/identity/create`. L'assistant n'est donc pas gardé en bloc : sans ce droit, il ne
- * propose que le jeton API et dit pourquoi (`tokenKindsFor`).
+ * Who can enter: ANY user. The personal API token is subject to no permission
+ * (`ApplicationManager#createApplication`); only the agent token, which creates a tenant identity,
+ * requires `/identity/create`. So the wizard is not guarded as a whole: without this permission, it only
+ * offers the API token and says why (`tokenKindsFor`).
  */
 export function TokenWizardPage({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
@@ -130,8 +130,8 @@ export function TokenWizardPage({ tenantId }: { tenantId: string }) {
     );
   }
 
-  // Les valeurs initiales du `Wizard` sont prises à son montage : on attend le verdict, sinon
-  // l'agent serait présélectionné pour quelqu'un qui n'y a pas droit.
+  // The initial values of the `Wizard` are taken at its mount: we wait for the verdict, otherwise
+  // the agent would be preselected for someone who is not entitled to it.
   if (agentAccess.pending) return <ResourceState kind="loading" />;
 
   return (
@@ -187,7 +187,7 @@ function KindHelp({
 }: {
   kind: TokenKind;
   rights?: boolean;
-  /** Sortes offertes : quand l'agent n'y est pas, on dit pourquoi au lieu de le taire. */
+  /** Offered kinds: when the agent is not among them, we say why instead of keeping quiet about it. */
   kinds?: readonly TokenKind[];
 }) {
   const { t } = useTranslation();

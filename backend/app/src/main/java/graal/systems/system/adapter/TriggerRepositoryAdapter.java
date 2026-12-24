@@ -10,9 +10,9 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 
 /**
- * Les déclencheurs sur événement et leur mémoire des événements vus (2026-10-10, F3.11) :
- * {@code s_system.run_trigger}, {@code s_system.run_trigger_event}. Le secret d'un webhook arrive
- * SCELLÉ ici (le gestionnaire le scelle) et en repart scellé : l'adaptateur ne le voit jamais en clair.
+ * Event triggers and their memory of events seen (2026-10-10, F3.11):
+ * {@code s_system.run_trigger}, {@code s_system.run_trigger_event}. The secret of a webhook arrives here
+ * SEALED (the manager seals it) and leaves sealed: the adapter never sees it in clear text.
  */
 public interface TriggerRepositoryAdapter {
 
@@ -26,35 +26,35 @@ public interface TriggerRepositoryAdapter {
 
     Mono<Void> delete(Tenant tenant, String triggerId);
 
-    /** Dans SON locataire ; vide sinon. */
+    /** In ITS tenant; empty otherwise. */
     Mono<Trigger> find(Tenant tenant, String triggerId);
 
-    /** Par son seul identifiant, tous locataires confondus : pour le webhook public, qui n'a pas de locataire. */
+    /** By its id alone, all tenants together: for the public webhook, which has no tenant. */
     Mono<TenantTrigger> findAnyTenant(String triggerId);
 
     Flux<Trigger> findByProject(Tenant tenant, String projectId);
 
-    /** Les déclencheurs ACTIFS d'un type qui écoutent une source, dans un locataire. */
+    /** The ACTIVE triggers of a type that listen to a source, in a tenant. */
     Flux<Trigger> findBySource(Tenant tenant, String type, String sourceKind, String sourceId);
 
-    /** Les déclencheurs ACTIFS d'un type, tous locataires confondus (le capteur de préfixe). */
+    /** The ACTIVE triggers of a type, all tenants together (the prefix sensor). */
     Flux<TenantTrigger> findEnabled(String type, int limit);
 
-    /** Le secret SCELLÉ d'un déclencheur. */
+    /** The SEALED secret of a trigger. */
     Mono<String> sealedSecret(String tenantId, String triggerId);
 
     /**
-     * Note un événement : {@code insert … on conflict do nothing}. Vrai si CETTE appelante l'a écrit
-     * (elle seule lance le run), faux s'il était déjà vu.
+     * Records an event: {@code insert … on conflict do nothing}. True if THIS caller wrote it
+     * (it alone launches the run), false if it had already been seen.
      */
     Mono<Boolean> remember(TriggerEvent event);
 
     Mono<Void> markEvent(String triggerId, String eventKey, String status, String runId, String detail, Instant now);
 
-    /** Les derniers événements d'un déclencheur, les plus récents d'abord. */
+    /** The last events of a trigger, most recent first. */
     Flux<TriggerEvent> events(String tenantId, String triggerId, int limit);
 
-    /** Un déclencheur et son locataire. */
+    /** A trigger and its tenant. */
     record TenantTrigger(String tenantId, Trigger trigger) {
     }
 }

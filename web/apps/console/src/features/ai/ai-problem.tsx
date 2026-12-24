@@ -12,8 +12,8 @@ import {
 import { cn } from '@/lib/utils';
 
 /**
- * Codes du contexte `ai` qui méritent un texte traduit (le `message` du backend est un texte anglais
- * technique) : budget épuisé (429 avec `Retry-After`), agent révoqué, conflits de validation.
+ * Codes of the `ai` context that deserve a translated text (the backend `message` is a technical
+ * English text): budget exhausted (429 with `Retry-After`), agent revoked, approval conflicts.
  */
 export const AI_CODES = [
   'llm_quota_exceeded',
@@ -63,7 +63,7 @@ export function aiProblem(t: TFunction, error: unknown): AiProblemView {
   };
 }
 
-/** Le texte d'un toast d'échec : titre et cause, jamais le `message` anglais seul. */
+/** The text of a failure toast: title and cause, never the English `message` alone. */
 export function aiProblemText(t: TFunction, error: unknown): string {
   const view = aiProblem(t, error);
   return `${view.title} — ${view.description}`;
@@ -76,8 +76,8 @@ const TONES = {
 } as const;
 
 /**
- * Bandeau d'échec d'un assistant ou d'un geste de l'aire IA. Une fonction coupée (501) est dite en
- * ton neutre, sans `role="alert"` (règle 2 de la console) ; le reste est une alerte.
+ * Failure banner of a wizard or an action of the AI area. A switched-off feature (501) is stated in
+ * a neutral tone, without `role="alert"` (console rule 2); everything else is an alert.
  */
 export function AiProblem({ error, testId }: { error: unknown; testId?: string }) {
   const { t } = useTranslation();

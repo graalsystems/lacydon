@@ -53,16 +53,17 @@ import java.util.function.Function;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Un magasin Qdrant contre un apiserver simulé À ÉTAT (ADR 0120 §2) : l'ORDRE (StatefulSet à zéro réplique, puis les
- * Services, la NetworkPolicy et les Secrets possédés par lui, puis la montée), rien dans {@code graal-run} ; arrêter et
- * démarrer patchent {@code replicas} ; supprimer garde les volumes, {@code purge} les retire ; l'état lit les pods.
+ * A Qdrant store against a STATEFUL simulated apiserver (ADR 0120 §2): the ORDER (StatefulSet at zero replicas,
+ * then the Services, the NetworkPolicy and the Secrets owned by it, then the scale-up), nothing in
+ * {@code graal-run}; stop and start patch {@code replicas}; delete keeps the volumes, {@code purge} removes them;
+ * the state reads the pods.
  */
 class DataStoreSchedulerObjectsTest {
 
     private static final String NS = DataStoreTemplateComplianceTest.NAMESPACE;
-    /** Valeurs factices, composées à l'exécution : aucun littéral ressemblant à un secret dans git. */
-    private static final DataStoreCredentials CREDENTIALS = new DataStoreCredentials(String.join("", "cle", "Ecriture", "Factice"),
-            String.join("", "cle", "Lecture", "Factice"));
+    /** Dummy values, composed at runtime: no literal resembling a secret in git. */
+    private static final DataStoreCredentials CREDENTIALS = new DataStoreCredentials(String.join("", "key", "Write", "Dummy"),
+            String.join("", "key", "Read", "Dummy"));
 
     private final KubernetesMockServer server = new KubernetesMockServer(new Context(), new MockWebServer(), new HashMap<>(),
             new KubernetesCrudDispatcher(), false);
@@ -121,7 +122,7 @@ class DataStoreSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("prepare : version et adresses posées par le serveur (REST et gRPC sur <svc>.<ns>.svc), défauts du stockage")
+    @DisplayName("prepare: version and addresses set by the server (REST and gRPC on <svc>.<ns>.svc), storage defaults")
     void prepareSetsWhatTheServerDecides() {
         DataStore d = DataStoreTemplateComplianceTest.qdrant(3);
         d.setStorageSize(null);
@@ -134,7 +135,7 @@ class DataStoreSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("prepare : sans classe de stockage, type d'instance inconnu, infrastructure non fiable ou namespace des runs : refus nommé")
+    @DisplayName("prepare: without a storage class, unknown instance type, untrusted infrastructure or run namespace: explicit refusal")
     void prepareRefusesBadInput() {
         DataStore noClass = DataStoreTemplateComplianceTest.qdrant(1);
         noClass.setStorageClass(null);
@@ -156,7 +157,7 @@ class DataStoreSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("prepare : un moteur sans implémentation, ou une image hors Harbor, répond 501 datastore.<engine>")
+    @DisplayName("prepare: an engine without an implementation, or an image outside Harbor, answers 501 datastore.<engine>")
     void anUnavailableEngineIs501() {
         DataStore neo4j = DataStoreTemplateComplianceTest.qdrant(1);
         neo4j.setEngine("neo4j");
@@ -170,12 +171,12 @@ class DataStoreSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("create : StatefulSet à ZÉRO réplique, puis Services, NetworkPolicy et Secrets possédés par lui, puis montée à 3 ; rien dans graal-run")
+    @DisplayName("create: StatefulSet with ZERO replicas, then Services, NetworkPolicy and Secrets owned by it, then scale-up to 3; nothing in graal-run")
     void creationOrder() throws InterruptedException {
         DataStore d = prepared(3);
         this.server.takeRequest(10, TimeUnit.MILLISECONDS);
         while (this.server.takeRequest(10, TimeUnit.MILLISECONDS) != null) {
-            // ce que prepare a lu
+            // what prepare read
         }
         StepVerifier.create(this.adapter.create(TemplateModels.tenant(), d, CREDENTIALS))
                 .assertNext(created -> assertThat(created.getTlsCertificate()).startsWith("-----BEGIN CERTIFICATE-----"))
@@ -206,13 +207,13 @@ class DataStoreSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("OpenSearch (lot 6) : même ordre, adresse REST 9200, Secret du magasin = condensés seuls (aucun mot de passe en clair)")
+    @DisplayName("OpenSearch (lot 6): same order, REST address 9200, store Secret = hashes only (no password in clear)")
     void openSearchCreation() {
         DataStore d = DataStoreEnginesComplianceTest.store("opensearch", 3, 2);
         StepVerifier.create(this.adapter.prepare(TemplateModels.tenant(), d)).verifyComplete();
         assertThat(d.getVersion()).isEqualTo("2.19.3");
-        DataStoreCredentials credentials = new DataStoreCredentials(String.join("", "Ecriture", "Factice", "42"),
-                String.join("", "Lecture", "Factice", "42"), String.join("", "Admin", "Factice", "42"));
+        DataStoreCredentials credentials = new DataStoreCredentials(String.join("", "Write", "Dummy", "42"),
+                String.join("", "Read", "Dummy", "42"), String.join("", "Admin", "Dummy", "42"));
         StepVerifier.create(this.adapter.create(TemplateModels.tenant(), d, credentials)).expectNextCount(1).verifyComplete();
         String name = KubernetesDataStoreSchedulerAdapter.resourceName(d.getId());
         assertThat(this.client.apps().statefulSets().inNamespace(NS).withName(name).get().getSpec().getReplicas()).isEqualTo(3);
@@ -226,7 +227,7 @@ class DataStoreSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("Ecphoria : même ordre, adresse REST http 8432, Secret = trois clés + empreintes (jamais un secret client), NetworkPolicy avec le client externe")
+    @DisplayName("Ecphoria: same order, REST address http 8432, Secret = three keys + fingerprints (never a client secret), NetworkPolicy with the external client")
     void ecphoriaCreation() {
         graal.systems.system.EcphoriaDataStoreOptions options = graal.systems.system.EcphoriaDataStoreOptionsTest.externals(
                 graal.systems.system.EcphoriaDataStoreOptionsTest.external("client", Map.of("app", "client-api")));
@@ -237,8 +238,8 @@ class DataStoreSchedulerObjectsTest {
         d.setOptions(options);
         StepVerifier.create(this.adapter.prepare(TemplateModels.tenant(), d)).verifyComplete();
         assertThat(d.getVersion()).isEqualTo("0.0.0-test");
-        DataStoreCredentials credentials = new DataStoreCredentials(String.join("", "Ecriture", "Factice", "42"),
-                String.join("", "Lecture", "Factice", "42"), String.join("", "Admin", "Factice", "42"));
+        DataStoreCredentials credentials = new DataStoreCredentials(String.join("", "Write", "Dummy", "42"),
+                String.join("", "Read", "Dummy", "42"), String.join("", "Admin", "Dummy", "42"));
         StepVerifier.create(this.adapter.create(TemplateModels.tenant(), d, credentials)).expectNextCount(1).verifyComplete();
         String name = KubernetesDataStoreSchedulerAdapter.resourceName(d.getId());
         assertThat(this.client.apps().statefulSets().inNamespace(NS).withName(name).get().getSpec().getReplicas()).isEqualTo(3);
@@ -279,22 +280,22 @@ class DataStoreSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("Ecphoria, clés et clients après la création (ADR 0126) : ajout et retrait d'une clé re-rendent le Secret et relancent les pods ; un client externe re-rend la NetworkPolicy sans relancer ; le même appel ne touche à rien")
+    @DisplayName("Ecphoria, keys and clients after creation (ADR 0126): adding and removing a key re-renders the Secret and restarts the pods; an external client re-renders the NetworkPolicy without restarting; the same call touches nothing")
     void ecphoriaAccessChangesAfterCreation() throws InterruptedException {
         String other = "b".repeat(64);
         DataStore d = DataStoreEnginesComplianceTest.store("ecphoria", 1, 1);
         d.setOptions(ecphoriaOptions(java.util.List.of(graal.systems.system.EcphoriaDataStoreOptionsTest.key("client", "service",
                 graal.systems.system.EcphoriaDataStoreOptionsTest.SHA)), null));
         StepVerifier.create(this.adapter.prepare(TemplateModels.tenant(), d)).verifyComplete();
-        DataStoreCredentials credentials = new DataStoreCredentials(String.join("", "Ecriture", "Factice", "42"),
-                String.join("", "Lecture", "Factice", "42"), String.join("", "Admin", "Factice", "42"));
+        DataStoreCredentials credentials = new DataStoreCredentials(String.join("", "Write", "Dummy", "42"),
+                String.join("", "Read", "Dummy", "42"), String.join("", "Admin", "Dummy", "42"));
         StepVerifier.create(this.adapter.create(TemplateModels.tenant(), d, credentials)).expectNextCount(1).verifyComplete();
         String name = KubernetesDataStoreSchedulerAdapter.resourceName(d.getId());
         String created = keysChecksum(d.getId());
-        assertThat(created).as("l'empreinte des clés est posée dès la création").isNotBlank();
+        assertThat(created).as("the key fingerprint is set from creation").isNotBlank();
         writes();
 
-        // 1. Une clé de plus : le Secret porte sa nouvelle empreinte, le gabarit de pod change (les pods relisent).
+        // 1. One more key: the Secret carries its new digest, the pod template changes (the pods reread).
         d.setOptions(ecphoriaOptions(java.util.List.of(graal.systems.system.EcphoriaDataStoreOptionsTest.key("client", "service",
                 graal.systems.system.EcphoriaDataStoreOptionsTest.SHA),
                 graal.systems.system.EcphoriaDataStoreOptionsTest.key("backfill", "writer", other)), null));
@@ -306,12 +307,12 @@ class DataStoreSchedulerObjectsTest {
         assertThat(afterAdd).isNotEqualTo(created);
         assertThat(writes()).anyMatch(w -> w.startsWith("PATCH statefulsets/" + name));
 
-        // 2. Idempotence : le même appel n'écrit rien (ni Secret, ni NetworkPolicy, ni StatefulSet).
+        // 2. Idempotence: the same call writes nothing (neither Secret, nor NetworkPolicy, nor StatefulSet).
         StepVerifier.create(this.adapter.updateAccess(TemplateModels.tenant(), d, credentials)).verifyComplete();
         assertThat(writes()).isEmpty();
         assertThat(keysChecksum(d.getId())).isEqualTo(afterAdd);
 
-        // 3. Un client externe : la NetworkPolicy change, les pods ne redémarrent pas.
+        // 3. An external client: the NetworkPolicy changes, the pods do not restart.
         d.setOptions(ecphoriaOptions(((graal.systems.system.EcphoriaDataStoreOptions) d.getOptions()).getClientKeys(),
                 java.util.List.of(graal.systems.system.EcphoriaDataStoreOptionsTest.external("client", Map.of("app", "client-api")))));
         StepVerifier.create(this.adapter.updateAccess(TemplateModels.tenant(), d, credentials)).verifyComplete();
@@ -322,22 +323,22 @@ class DataStoreSchedulerObjectsTest {
         assertThat(keysChecksum(d.getId())).isEqualTo(afterAdd);
         assertThat(writes()).noneMatch(w -> w.startsWith("PATCH statefulsets/")).anyMatch(w -> w.contains("networkpolicies/" + name));
 
-        // 4. Retrait de la clé « backfill » et du client externe : empreinte retirée, client retiré, pods relancés.
+        // 4. Removal of the "backfill" key and of the external client: digest removed, client removed, pods restarted.
         d.setOptions(ecphoriaOptions(java.util.List.of(graal.systems.system.EcphoriaDataStoreOptionsTest.key("client", "service",
                 graal.systems.system.EcphoriaDataStoreOptionsTest.SHA)), null));
         StepVerifier.create(this.adapter.updateAccess(TemplateModels.tenant(), d, credentials)).verifyComplete();
         assertThat(gatewayKeys(d.getId())).doesNotContain(other);
-        assertThat(keysChecksum(d.getId())).as("même jeu de clés qu'à la création, même empreinte").isEqualTo(created);
+        assertThat(keysChecksum(d.getId())).as("same key set as at creation, same fingerprint").isEqualTo(created);
         assertThat(this.client.network().v1().networkPolicies().inNamespace(NS).withName(name).get().getSpec().getIngress().get(0).getFrom())
                 .noneMatch(f -> f.getNamespaceSelector() != null
                         && "client".equals(f.getNamespaceSelector().getMatchLabels().get("kubernetes.io/metadata.name")));
     }
 
     @Test
-    @DisplayName("updateAccess : un magasin d'un autre moteur (501 update-access), des clés absentes ou un magasin jamais créé sont refusés")
+    @DisplayName("updateAccess: a store of another engine (501 update-access), absent keys or a store never created are refused")
     void updateAccessRefusals() {
         DataStore qdrant = prepared(1);
-        DataStoreCredentials three = new DataStoreCredentials(CREDENTIALS.write(), CREDENTIALS.read(), "adminFactice");
+        DataStoreCredentials three = new DataStoreCredentials(CREDENTIALS.write(), CREDENTIALS.read(), "adminDummy");
         StepVerifier.create(this.adapter.updateAccess(TemplateModels.tenant(), qdrant, three)).expectError(FeatureDisabledException.class).verify();
         DataStore d = DataStoreEnginesComplianceTest.store("ecphoria", 1, 1);
         StepVerifier.create(this.adapter.prepare(TemplateModels.tenant(), d)).verifyComplete();
@@ -345,7 +346,7 @@ class DataStoreSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("descente (lot 9) : le pod retiré parti, son volume data-<sts>-<ordinal> est supprimé, les autres restent")
+    @DisplayName("scale-down (lot 9): the removed pod gone, its volume data-<sts>-<ordinal> is deleted, the others stay")
     void retireDeletesTheVolumeOfTheRemovedOrdinal() {
         DataStore d = prepared(3);
         StepVerifier.create(this.adapter.create(TemplateModels.tenant(), d, CREDENTIALS)).expectNextCount(1).verifyComplete();
@@ -358,7 +359,7 @@ class DataStoreSchedulerObjectsTest {
         assertThat(this.client.persistentVolumeClaims().inNamespace(NS).list().getItems()).extracting(p -> p.getMetadata().getName())
                 .containsExactlyInAnyOrder(KubernetesDataStoreSchedulerAdapter.dataVolumeName(d.getId(), 0),
                         KubernetesDataStoreSchedulerAdapter.dataVolumeName(d.getId(), 1));
-        // Un pod encore là : rien n'est supprimé, refus nommé.
+        // A pod still there: nothing is deleted, explicit refusal.
         this.client.pods().inNamespace(NS).resource(new PodBuilder().withNewMetadata()
                 .withName(KubernetesDataStoreSchedulerAdapter.memberName(d.getId(), 1)).endMetadata().build()).create();
         StepVerifier.create(this.adapter.retire(TemplateModels.tenant(), d, 1, java.time.Duration.ofMillis(10)))
@@ -367,7 +368,7 @@ class DataStoreSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("stop : 0 réplique ; start : les réplicas voulues ; scale : le nombre demandé")
+    @DisplayName("stop: 0 replicas; start: the desired replicas; scale: the requested number")
     void stopStartScale() {
         DataStore d = prepared(3);
         StepVerifier.create(this.adapter.create(TemplateModels.tenant(), d, CREDENTIALS)).expectNextCount(1).verifyComplete();
@@ -381,7 +382,7 @@ class DataStoreSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("delete garde les volumes ; purge les retire")
+    @DisplayName("delete keeps the volumes; purge removes them")
     void deleteKeepsVolumesUnlessPurged() {
         DataStore d = prepared(1);
         StepVerifier.create(this.adapter.create(TemplateModels.tenant(), d, CREDENTIALS)).expectNextCount(1).verifyComplete();
@@ -399,7 +400,7 @@ class DataStoreSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("état : stopped, starting, degraded (prêtes < voulues), running, failed")
+    @DisplayName("state: stopped, starting, degraded (ready < desired), running, failed")
     void status() {
         assertThat(KubernetesDataStoreSchedulerAdapter.status(set(0, 0), List.of())).isEqualTo(DataStore.STOPPED);
         assertThat(KubernetesDataStoreSchedulerAdapter.status(set(3, 0), List.of())).isEqualTo(DataStore.STARTING);
@@ -411,7 +412,7 @@ class DataStoreSchedulerObjectsTest {
     }
 
     @Test
-    @DisplayName("état juste après un start (k3s, 2026-11-14) : readyReplicas d'une génération passée ou pods en suppression ne font pas « running »")
+    @DisplayName("state right after a start (k3s, 2026-11-14): readyReplicas of a past generation or pods being deleted do not count as 'running'")
     void statusIgnoresAStaleGenerationAndTerminatingPods() {
         StatefulSet stale = set(3, 3);
         stale.getMetadata().setGeneration(4L);
@@ -420,13 +421,13 @@ class DataStoreSchedulerObjectsTest {
         StatefulSet current = set(3, 3);
         current.getMetadata().setGeneration(4L);
         current.getStatus().setObservedGeneration(4L);
-        assertThat(KubernetesDataStoreSchedulerAdapter.status(current, pods(3, true))).as("pods en cours de suppression").isEqualTo(DataStore.STARTING);
-        assertThat(KubernetesDataStoreSchedulerAdapter.status(current, List.of())).as("aucun pod").isEqualTo(DataStore.STARTING);
+        assertThat(KubernetesDataStoreSchedulerAdapter.status(current, pods(3, true))).as("pods being deleted").isEqualTo(DataStore.STARTING);
+        assertThat(KubernetesDataStoreSchedulerAdapter.status(current, List.of())).as("no pod").isEqualTo(DataStore.STARTING);
         assertThat(KubernetesDataStoreSchedulerAdapter.status(current, pods(3, false))).isEqualTo(DataStore.RUNNING);
     }
 
     @Test
-    @DisplayName("état d'un magasin créé : lu sur son StatefulSet ; sans StatefulSet : unknown")
+    @DisplayName("state of a created store: read from its StatefulSet; without a StatefulSet: unknown")
     void statusFromTheCluster() {
         DataStore d = prepared(3);
         StepVerifier.create(this.adapter.findStatus(TemplateModels.tenant(), d)).expectNext(DataStore.UNKNOWN).verifyComplete();

@@ -46,13 +46,13 @@ public class CodeHandler {
     private final CodeManagerInputPort codeManagerInputPort;
 
     /**
-     * Deux usages de la même opération du contrat ({@code POST /code?download}, corps multipart) :
+     * Two uses of the same contract operation ({@code POST /code?download}, multipart body):
      * <ul>
-     *   <li>la console envoie un DAG (partie fichier) et reçoit son code ;</li>
-     *   <li>l'init-container {@code low-code} d'un run envoie la RÉFÉRENCE de son run (champs
-     *       {@code job_id} et {@code run_id}) et reçoit le code de la définition STOCKÉE dans le job
-     *       (correctif du 2026-09-29, {@code fix/lowcode-definition}) : la définition n'est plus dans
-     *       la spec du pod. Seule l'identité du job peut le faire ({@link CodeManagerInputPort#downloadCodeForRun}).</li>
+     *   <li>the console sends a DAG (file part) and receives its code;</li>
+     *   <li>the {@code low-code} init container of a run sends the REFERENCE of its run (fields
+     *       {@code job_id} and {@code run_id}) and receives the code of the definition STORED in the job
+     *       (fix of 2026-09-29, {@code fix/lowcode-definition}): the definition is no longer in
+     *       the pod spec. Only the job identity can do this ({@link CodeManagerInputPort#downloadCodeForRun}).</li>
      * </ul>
      */
     public Mono<ServerResponse> downloadCode(ServerRequest request) {
@@ -66,8 +66,8 @@ public class CodeHandler {
                                 String jobId = field(parts, JOB_ID).orElseThrow(() -> SharedErrorCodes.MISSING_PARAMETER.wrapAsException(JOB_ID));
                                 return this.codeManagerInputPort.downloadCodeForRun(tenant, source, destination, jobId, runId.get())
                                         .flatMap(CodeHandler::archive)
-                                        // Revue du 2026-09-30, point 4 : un 404 identique pour « inconnu »
-                                        // et « pas ton identité » (CodeManager ne distingue pas les deux).
+                                        // Review of 2026-09-30, point 4: an identical 404 for "unknown"
+                                        // and "not your identity" (CodeManager does not tell the two apart).
                                         .onErrorResume(InternalException.class, e -> StandardErrorCodes.RUN_NOT_FOUND.getCode().equals(e.getError().getCode())
                                                 ? ServerResponse.status(HttpStatus.NOT_FOUND).contentType(Constants.DATA_ERROR).bodyValue(e.getError())
                                                 : Mono.error(e));
@@ -104,7 +104,7 @@ public class CodeHandler {
     static final String JOB_ID = "job_id";
     static final String RUN_ID = "run_id";
 
-    /** La valeur d'un champ texte du formulaire, s'il est présent et non vide. */
+    /** The value of a text field of the form, if present and not empty. */
     static Optional<String> field(List<Part> parts, String name) {
         return parts.stream()
                 .filter(p -> p instanceof FormFieldPart && name.equals(p.name()))

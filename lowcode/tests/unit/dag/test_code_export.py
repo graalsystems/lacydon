@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Export de code par `POST /tasks/actions` — le chemin gardé par le périmètre v1.
+"""Code export through `POST /tasks/actions`: the path guarded by the v1 scope.
 
-Ce fichier comble le trou qui explique pourquoi `/code?language=` (DEPRECATED
-depuis 2023-10-31) n'a jamais pu être supprimée : AUCUN test Python ne couvrait
-`/tasks/actions`, alors que le helper e2e, lui, tapait la route dépréciée.
-Voir `lowcode/IMPORT.md`, « conventions d'appel ».
+This file fills the hole that explains why `/code?language=` (DEPRECATED
+since 2023-10-31) could never be removed: NO Python test covered
+`/tasks/actions`, while the e2e helper was hitting the deprecated route.
+See `lowcode/IMPORT.md`, "calling conventions".
 """
 
 import json
@@ -30,7 +30,7 @@ def client() -> TestClient:
 
 @pytest.fixture(scope="module")
 def sample_dag() -> dict:
-    """DAG d'exemple read(parquet local) -> write(parquet local)."""
+    """Example DAG read(local parquet) -> write(local parquet)."""
     return json.loads(DAG_FILE.read_text())
 
 
@@ -56,7 +56,7 @@ def test_validity_check(client: TestClient, sample_dag: dict):
     ["pandas", "pyspark", "dask", "beam", "flink", "java"],
 )
 def test_code_export_returns_a_zip(client: TestClient, sample_dag: dict, language: str):
-    """Les six visiteurs DAG -> code rendent une archive non vide."""
+    """The six DAG -> code visitors return a non-empty archive."""
     response = client.post(
         "/tasks/actions",
         json={"type": "code", "language": language, "dag": sample_dag},
@@ -68,19 +68,19 @@ def test_code_export_returns_a_zip(client: TestClient, sample_dag: dict, languag
     archive = zipfile.ZipFile(BytesIO(response.content))
     assert archive.testzip() is None
     names = archive.namelist()
-    assert names, f"archive vide pour {language}"
+    assert names, f"empty archive for {language}"
 
-    # Le fichier de code doit porter quelque chose. `requirements.txt` peut être
-    # vide pour pyspark : l'image Spark apporte déjà le runtime, le buffer
-    # `requirements` de ce visiteur n'a délibérément pas de préfixe.
+    # The code file must contain something. `requirements.txt` may be
+    # empty for pyspark: the Spark image already brings the runtime, the
+    # `requirements` buffer of this visitor deliberately has no prefix.
     code_files = [n for n in names if n.endswith((".py", ".java"))]
-    assert code_files, f"aucun fichier de code pour {language} ({names})"
+    assert code_files, f"no code file for {language} ({names})"
     for name in code_files:
-        assert archive.read(name).strip(), f"{name} est vide pour {language}"
+        assert archive.read(name).strip(), f"{name} is empty for {language}"
 
 
 def test_code_export_pandas_content(client: TestClient, sample_dag: dict):
-    """Le code Pandas généré lit et écrit bien du parquet aux chemins du DAG."""
+    """The generated Pandas code does read and write parquet at the DAG's paths."""
     response = client.post(
         "/tasks/actions",
         json={"type": "code", "language": "pandas", "dag": sample_dag},
@@ -93,9 +93,9 @@ def test_code_export_pandas_content(client: TestClient, sample_dag: dict):
     assert "/mnt/data/postes-publics-bibliotheques.parquet" in code
     assert "/mnt/result/data.parquet" in code
 
-    # La `pyproject.toml` générée ne doit plus porter de séquence d'échappement
-    # invalide (`'\\.pyi?$'` dans un f-string non brut) : Python 3.12+ la signale,
-    # Python 3.15 en fera une erreur.
+    # The generated `pyproject.toml` must no longer carry an invalid escape
+    # sequence (`'\\.pyi?$'` in a non-raw f-string): Python 3.12+ reports it,
+    # Python 3.15 will make it an error.
     pyproject = archive.read("pyproject.toml").decode()
     assert r"include = '\.pyi?$'" in pyproject
 

@@ -27,19 +27,21 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
 /**
- * Relit une ressource de l'historique (audit du 2026-10-25) : seulement ce que la recherche globale sait filtrer
- * par droit ({@link SearchManager#readScopes}), en {@link SearchHit} — un résumé, jamais l'entité entière.
+ * Reads back a resource of the history (audit of 2026-10-25): only what the global search knows how to filter
+ * by permission ({@link SearchManager#readScopes}), as a {@link SearchHit} — a summary, never the whole entity.
  *
- * <p>Avant, {@code POST /history?type=…&id=…} acceptait n'importe quel identifiant du locataire et
- * {@code GET /history} rendait l'entité lue au dépôt, sans droit ni vue : la cible interne d'une infrastructure,
- * un job d'un autre projet, une identité, un appareil… Un type absent d'ici n'est plus rendu.</p>
+ * <p>Before, {@code POST /history?type=…&id=…} accepted any id of the tenant and
+ * {@code GET /history} returned the entity read from the repository, without permission or view: the internal
+ * target of an
+ * infrastructure, a job of another project, an identity, a device… A type absent from here is no longer
+ * returned.</p>
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor(onConstructor = @__({@Autowired, @Lazy}))
 public class ResultManager {
 
-    /** Les types que l'historique accepte et rend : ceux que {@link #enrich} relit. */
+    /** The types that the history accepts and returns: those that {@link #enrich} reads back. */
     public static final java.util.List<String> TYPES = java.util.List.of(SearchHit.PROJECT, SearchHit.JOB, SearchHit.WORKFLOW,
             SearchHit.INFRASTRUCTURE, SearchHit.ENDPOINT, SearchHit.CATALOG);
 

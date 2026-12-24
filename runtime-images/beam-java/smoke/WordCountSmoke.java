@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Pipeline de test du smoke de runtime-images/beam-java (compilé par smoke.sh contre /opt/beam/lib,
-// jamais embarqué dans l'image) : compte les mots d'un fichier et écrit « mot:n » dans un fichier.
+// Test pipeline of the runtime-images/beam-java smoke (compiled by smoke.sh against /opt/beam/lib,
+// never bundled in the image): counts the words of a file and writes "word:n" to a file.
 import java.util.Arrays;
 
 import org.apache.beam.sdk.Pipeline;

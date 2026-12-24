@@ -1,5 +1,5 @@
 ## Change
-What this pull request changes, and why. French or English.
+What this pull request changes, and why. In English.
 
 ## Proof
 The commands run and their results (`./mvnw -T1C verify`, `pnpm -C web -r test`, `./deploy/check-charts.sh`), screenshots for the console.

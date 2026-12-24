@@ -14,28 +14,28 @@ package graal.systems.system;
 import java.util.List;
 
 /**
- * Une instruction SQL de LECTURE, déjà classée (ADR 0020 §5 : {@code POST /datawarehouses/{id}/queries}
- * est en lecture seule). Produite par {@code ReadOnlySqlClassifier} du domaine ; les adaptateurs
- * de moteur ne reçoivent jamais de SQL brut non classé.
+ * A READ SQL statement, already classified (ADR 0020 §5: {@code POST /datawarehouses/{id}/queries}
+ * is read-only). Produced by the domain's {@code ReadOnlySqlClassifier}; engine adapters
+ * never receive unclassified raw SQL.
  *
- * @param kind    la famille de l'instruction
- * @param sql     le texte à exécuter (commentaires retirés, sans {@code ;} final) — pour
- *                {@link Kind#EXPLAIN}, l'instruction entière ({@code EXPLAIN …})
- * @param inner   pour {@link Kind#EXPLAIN} : la requête expliquée ; sinon {@code null}
- * @param table   pour {@link Kind#SHOW_COLUMNS} : le nom de la table, découpé (1 à 3 parties, sans
- *                guillemets) ; sinon vide
- * @param like    pour {@link Kind#SHOW_TABLES} : le motif {@code LIKE} facultatif, sans apostrophes
+ * @param kind    the family of the statement
+ * @param sql     the text to execute (comments removed, without final {@code ;}) — for
+ *                {@link Kind#EXPLAIN}, the whole statement ({@code EXPLAIN …})
+ * @param inner   for {@link Kind#EXPLAIN}: the explained query; otherwise {@code null}
+ * @param table   for {@link Kind#SHOW_COLUMNS}: the table name, split (1 to 3 parts, without
+ *                quotes); otherwise empty
+ * @param like    for {@link Kind#SHOW_TABLES}: the optional {@code LIKE} pattern, without apostrophes
  */
 public record SqlStatement(Kind kind, String sql, String inner, List<String> table, String like) {
 
     public enum Kind {
         /** {@code SELECT}, {@code WITH … SELECT}, {@code VALUES}, {@code TABLE t}. */
         SELECT,
-        /** {@code SHOW TABLES [LIKE 'motif']} — sur le schéma de l'entrepôt, jamais un autre. */
+        /** {@code SHOW TABLES [LIKE 'pattern']} — on the warehouse schema, never another. */
         SHOW_TABLES,
         /** {@code SHOW COLUMNS FROM t}, {@code DESCRIBE t}, {@code DESC t}. */
         SHOW_COLUMNS,
-        /** {@code EXPLAIN [(options)] <lecture>} — jamais {@code EXPLAIN ANALYZE}, qui EXÉCUTE. */
+        /** {@code EXPLAIN [(options)] <read>} — never {@code EXPLAIN ANALYZE}, which EXECUTES. */
         EXPLAIN
     }
 

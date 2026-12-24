@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Adresses de l'aire **Facturation** (lot L01), un seul endroit : une facture renvoie à ses
- * transactions, une transaction à sa facture et à son moyen de paiement.
+ * Addresses of the **Billing** area (lot L01), a single place: an invoice links to its
+ * transactions, a transaction to its invoice and its payment method.
  *
- * Au niveau du tenant, comme au contrat (`/invoices`, `/transactions`, `/paymentmethods` ne sont
- * pas portés par un projet), sous un préfixe `billing/` qui les regroupe.
+ * At the tenant level, as in the contract (`/invoices`, `/transactions`, `/paymentmethods` are
+ * not carried by a project), under a `billing/` prefix that groups them.
  */
 const enc = encodeURIComponent;
 
 export const billingHref = {
   root: (tenant: string) => `/${tenant}/billing`,
-  /** ADR 0089 : la grille à la minute et la calculatrice, lisibles par tout membre du locataire. */
+  /** ADR 0089: the per-minute price list and the calculator, readable by any member of the tenant. */
   pricing: (tenant: string) => `/${tenant}/billing/pricing`,
   invoices: (tenant: string) => `/${tenant}/billing/invoices`,
   invoice: (tenant: string, id: string) => `/${tenant}/billing/invoices/${enc(id)}`,

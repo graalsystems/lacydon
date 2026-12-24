@@ -21,13 +21,13 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Un serveur SMTP minimal, dans le processus du test : il accepte les messages et les garde. Juste ce
- * que JavaMail emploie sans authentification ni STARTTLS (EHLO, MAIL, RCPT, DATA, QUIT). Les tests
- * d'intégration ne joignent ainsi aucun serveur ni aucune boîte réels.
+ * A minimal SMTP server, inside the test process: it accepts messages and keeps them. Just what
+ * JavaMail uses without authentication or STARTTLS (EHLO, MAIL, RCPT, DATA, QUIT). Integration tests
+ * thus reach no real server or mailbox.
  */
 final class SmtpSink implements AutoCloseable {
 
-    /** Un message reçu : enveloppe et contenu brut. */
+    /** A received message: envelope and raw content. */
     record Received(String from, List<String> to, String data) {
     }
 
@@ -55,7 +55,7 @@ final class SmtpSink implements AutoCloseable {
             try (Socket socket = this.server.accept()) {
                 session(socket);
             } catch (IOException e) {
-                // fermeture du serveur, ou client parti : on attend le suivant
+                // server closed, or client gone: wait for the next one
             }
         }
     }
@@ -79,7 +79,7 @@ final class SmtpSink implements AutoCloseable {
                 to.add(line.substring(8).trim());
                 out.print("250 OK\r\n");
             } else if (command.equals("DATA")) {
-                out.print("354 fin par une ligne contenant un point\r\n");
+                out.print("354 end with a line containing a dot\r\n");
                 out.flush();
                 StringBuilder data = new StringBuilder();
                 String dataLine;

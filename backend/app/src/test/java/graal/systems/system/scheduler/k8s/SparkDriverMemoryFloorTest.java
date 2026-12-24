@@ -13,8 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Spark refuse de démarrer sous ~450 Mio de mémoire système : un job Sqoop (façade Spark JDBC) ou Hive sur une instance
- * trop petite est refusé au lancement, type d'instance nommé, au lieu d'un run qui échoue (dev, 2026-10-24 : D0, 307m).
+ * Spark refuses to start under ~450 MiB of system memory: a Sqoop (Spark JDBC facade) or Hive job on an instance
+ * that is too small is refused at launch, instance type named, instead of a run that fails (dev, 2026-10-24: D0, 307m).
  */
 class SparkDriverMemoryFloorTest {
 
@@ -34,12 +34,12 @@ class SparkDriverMemoryFloorTest {
     }
 
     @Test
-    @DisplayName("Sqoop sur 512 Mio : refusé, type et taille minimale nommés ; sur 1 Gio : driver à 60 %")
+    @DisplayName("Sqoop on 512 MiB: refused, type and minimum size named; on 1 GiB: driver at 60 %")
     void sqoopNeedsEnoughMemoryForSpark() {
         Map<String, InstanceType> types = Map.of("D0", instance("D0", 512), "D1", instance("D1", 1024));
-        assertThatThrownBy(() -> JvmRuntimeMode.model("cle", sqoop("D0"), types))
+        assertThatThrownBy(() -> JvmRuntimeMode.model("key", sqoop("D0"), types))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("D0").hasMessageContaining("512 Mio de tas").hasMessageContaining("854 Mio");
-        assertThat(JvmRuntimeMode.model("cle", sqoop("D1"), types)).containsEntry("driverMemoryMb", 614L);
+                .hasMessageContaining("D0").hasMessageContaining("512 MiB of heap").hasMessageContaining("854 MiB");
+        assertThat(JvmRuntimeMode.model("key", sqoop("D1"), types)).containsEntry("driverMemoryMb", 614L);
     }
 }

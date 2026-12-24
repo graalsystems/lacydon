@@ -1,14 +1,14 @@
 {{- if and .Values.mcp.enabled (eq (include "graal.ingressKind" .) "virtualserver") }}
 ---
-# Le serveur MCP est sur un hôte SÉPARÉ (`mcp.<hostPrefix><domain>`), pas sous `app.` :
-#   - sa garde anti-DNS-rebinding admet des NOMS d'hôte précis (GRAAL_MCP_ALLOWED_HOSTS) ; le
-#     partager avec la console mélangerait deux politiques d'origine ;
-#   - un agent ne parle jamais à la console, et la console ne parle jamais au MCP : elle affiche
-#     son adresse (GRAAL_MCP_URL, `https://<cet hôte>/mcp`) dans « Connecter un agent ».
+# The MCP server is on a SEPARATE host (`mcp.<hostPrefix><domain>`), not under `app.`:
+#   - its anti-DNS-rebinding guard admits precise host NAMES (GRAAL_MCP_ALLOWED_HOSTS); sharing
+#     it with the console would mix two origin policies;
+#   - an agent never talks to the console, and the console never talks to the MCP: it displays
+#     its address (GRAAL_MCP_URL, `https://<this host>/mcp`) in "Connect an agent".
 #
-# Le certificat est émis par l'Issuer namespacé `graal-issuer` (dns01, zone OVH graal.systems) :
-# il ne dépend PAS de l'enregistrement A. Le nom, lui, doit résoudre pour qu'un client le joigne
-# — c'est un geste hors de ce dépôt (docs/handoff/infra-gestes-vincent.md §E2).
+# The certificate is issued by the namespaced Issuer `graal-issuer` (dns01, OVH zone graal.systems):
+# it does NOT depend on the A record. The name, however, must resolve for a client to reach it
+# — an action outside this repository (docs/handoff/infra-gestes-vincent.md §E2).
 apiVersion: k8s.nginx.org/v1
 kind: VirtualServer
 metadata:
@@ -24,19 +24,19 @@ spec:
       service: {{ include "graal.fullname" . }}-mcp-svc
       port: 80
       keepalive: 32
-      # Streamable HTTP : la réponse à un `POST /mcp` peut être un flux SSE. Sans `buffering:
-      # false`, NGINX le retient jusqu'à la fin et le client ne voit rien arriver.
+      # Streamable HTTP: the response to a `POST /mcp` can be an SSE stream. Without `buffering:
+      # false`, NGINX holds it back until the end and the client sees nothing arrive.
       buffering: false
-      # Un appel d'outil peut durer (un `run_job` attend la réponse de graal-api) : le défaut de
-      # 60 s coupait des réponses légitimes.
+      # A tool call can last (a `run_job` waits for graal-api's response): the 60 s
+      # default was cutting legitimate responses.
       read-timeout: {{ .Values.mcp.ingress.readTimeout | quote }}
       send-timeout: {{ .Values.mcp.ingress.readTimeout | quote }}
-      # Au-dessus du plafond du SERVEUR (GRAAL_MCP_MAX_BODY_BYTES, 1 Mio par défaut) à dessein :
-      # c'est la garde du serveur qui doit refuser, en JSON-RPC lisible, pas une page 413 de NGINX
-      # (dont le `client_max_body_size` par défaut vaut précisément 1m).
+      # Above the SERVER cap (GRAAL_MCP_MAX_BODY_BYTES, 1 MiB by default) on purpose:
+      # it is the server guard that must refuse, in readable JSON-RPC, not an NGINX 413 page
+      # (whose default `client_max_body_size` is precisely 1m).
       client-max-body-size: {{ .Values.mcp.ingress.clientMaxBodySize | quote }}
-      # Un appel d'outil peut ÉCRIRE (create_job, run_job…) : on ne le rejoue jamais sur un
-      # autre pod après un timeout — même règle que l'API (virtualserver-app.yaml).
+      # A tool call can WRITE (create_job, run_job…): it is never replayed on another
+      # pod after a timeout — same rule as the API (virtualserver-app.yaml).
       next-upstream: "error"
       next-upstream-tries: 1
   routes:

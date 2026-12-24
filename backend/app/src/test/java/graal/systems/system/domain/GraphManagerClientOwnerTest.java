@@ -30,9 +30,9 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Même défaut que la création d'une expérience (prod, 2026-10-30) : {@code createGraph} lisait le propriétaire par
- * {@code getUser()}, nul pour un jeton CLIENT → « The mapper returned a null value », 500. Le client (azp) est
- * désormais le propriétaire, et il modifie son graphe sans {@code /tenant/admin}.
+ * Same defect as the creation of an experiment (prod, 2026-10-30): {@code createGraph} read the owner with
+ * {@code getUser()}, null for a CLIENT token → "The mapper returned a null value", 500. The client (azp) is now
+ * the owner, and it modifies its graph without {@code /tenant/admin}.
  */
 class GraphManagerClientOwnerTest {
 
@@ -54,7 +54,7 @@ class GraphManagerClientOwnerTest {
     }
 
     @Test
-    @DisplayName("un jeton CLIENT crée un graphe dont il est propriétaire, et le modifie sans /tenant/admin")
+    @DisplayName("a CLIENT token creates a graph that it owns, and modifies it without /tenant/admin")
     void aClientOwnsWhatItCreates() {
         Graph graph = new Graph();
         graph.setName("dag");

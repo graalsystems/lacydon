@@ -20,9 +20,10 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 /**
- * {@code GET /subscription-usage} (ADR 0089, chantier 5) : vCPU souscrits, quota du namespace des runs, pic alloué sur
- * la fenêtre {@code from}/{@code to} (365 derniers jours par défaut, comme les coûts). Administrateur de la plateforme ;
- * 501 {@code feature_disabled} en {@code saas}.
+ * {@code GET /subscription-usage} (ADR 0089, workstream 5): subscribed vCPUs, quota of the runs namespace,
+ * allocated
+ * peak over the {@code from}/{@code to} window (last 365 days by default, like costs). Platform administrator;
+ * 501 {@code feature_disabled} in {@code saas}.
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))

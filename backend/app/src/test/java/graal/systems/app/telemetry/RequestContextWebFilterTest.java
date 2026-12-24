@@ -34,8 +34,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le MDC de la requête suit ses sauts de fil : {@code spring.reactor.context-propagation: auto}, que
- * l'application pose, est rejoué ici par {@link Hooks#enableAutomaticContextPropagation()}.
+ * The request's MDC follows its thread hops: {@code spring.reactor.context-propagation: auto}, which
+ * the application sets, is replayed here by {@link Hooks#enableAutomaticContextPropagation()}.
  */
 class RequestContextWebFilterTest {
 
@@ -49,19 +49,19 @@ class RequestContextWebFilterTest {
 
     @AfterAll
     static void restore() {
-        // Jamais couper ce que le contexte Spring partagé de la JVM de test a armé.
+        // Never turn off what the test JVM's shared Spring context has armed.
         if (!wasEnabled) {
             Hooks.disableAutomaticContextPropagation();
         }
     }
 
     private static InternalAuthentication user() {
-        Jwt jwt = Jwt.withTokenValue("jeton").header("alg", "RS256").subject("sub-a").claim("azp", "graal-ui").build();
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "RS256").subject("sub-a").claim("azp", "graal-ui").build();
         User user = User.builder().id("u-1234").username("alice").email("alice@graal.test").build();
-        return new InternalAuthentication("locataire-a", AuthenticationType.USER, user, jwt, List.of(), false, null);
+        return new InternalAuthentication("tenant-a", AuthenticationType.USER, user, jwt, List.of(), false, null);
     }
 
-    /** Une chaîne qui saute sur un autre fil, puis relève le MDC de ce fil. */
+    /** A chain that hops to another thread, then captures that thread's MDC. */
     private static WebFilterChain hop(Map<String, String> seen, AtomicReference<String> thread) {
         return exchange -> Mono.just(1)
                 .publishOn(Schedulers.parallel())
@@ -76,7 +76,7 @@ class RequestContextWebFilterTest {
     }
 
     @Test
-    @DisplayName("après publishOn(parallel) : locataire, type et id de l'appelant, route du contrat, projet — jamais le nom ni le courriel")
+    @DisplayName("after publishOn(parallel): tenant, caller type and id, contract route, project — never the name or the email address")
     void theMdcFollowsTheRequestAcrossThreads() {
         Map<String, String> seen = new ConcurrentHashMap<>();
         AtomicReference<String> thread = new AtomicReference<>();
@@ -87,25 +87,25 @@ class RequestContextWebFilterTest {
                 .block();
 
         assertThat(thread.get()).startsWith("parallel-");
-        assertThat(seen).containsEntry(RequestContextWebFilter.TENANT_ID, "locataire-a")
+        assertThat(seen).containsEntry(RequestContextWebFilter.TENANT_ID, "tenant-a")
                 .containsEntry(RequestContextWebFilter.PRINCIPAL_TYPE, "USER")
                 .containsEntry(RequestContextWebFilter.PRINCIPAL_ID, "u-1234")
                 .containsEntry(RequestContextWebFilter.ROUTE, "/api/v1/projects/{projectId}/jobs")
                 .containsEntry(RequestContextWebFilter.PROJECT_ID, "p-1");
-        // RGPD : ni nom d'utilisateur, ni courriel, ni query, ni jeton.
-        assertThat(seen.values()).noneMatch(v -> v.contains("alice") || v.contains("secret") || v.contains("jeton"));
-        // Le contexte de la requête ne fuit pas sur le fil qui l'a lancée.
+        // GDPR: no user name, no email, no query, no token.
+        assertThat(seen.values()).noneMatch(v -> v.contains("alice") || v.contains("secret") || v.contains("token"));
+        // The request context does not leak onto the thread that launched it.
         assertThat(MDC.get(RequestContextWebFilter.TENANT_ID)).isNull();
-        // Relu par le gestionnaire d'erreurs, hors de la chaîne.
+        // Read back by the error handler, outside the chain.
         assertThat((Map<String, String>) exchange.getAttribute(RequestContextWebFilter.ATTRIBUTE))
-                .containsEntry(RequestContextWebFilter.TENANT_ID, "locataire-a");
+                .containsEntry(RequestContextWebFilter.TENANT_ID, "tenant-a");
     }
 
     @Test
-    @DisplayName("un agent : son azp ; hors /api/v1 : pas de route ; anonyme : rien")
+    @DisplayName("an agent: its azp; outside /api/v1: no route; anonymous: nothing")
     void agentsOutsideTheContractAndAnonymous() {
-        Jwt jwt = Jwt.withTokenValue("jeton").header("alg", "RS256").subject("service-account-agent-mcp").claim("azp", "agent-mcp").build();
-        InternalAuthentication agent = new InternalAuthentication("locataire-a", AuthenticationType.CLIENT, null, jwt, List.of(), false, null);
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "RS256").subject("service-account-agent-mcp").claim("azp", "agent-mcp").build();
+        InternalAuthentication agent = new InternalAuthentication("tenant-a", AuthenticationType.CLIENT, null, jwt, List.of(), false, null);
         RequestContextWebFilter filter = new RequestContextWebFilter();
 
         Map<String, String> described = filter.describe(MockServerHttpRequest.get("/api/v1/jobs/j-1").build(), agent);
@@ -118,22 +118,22 @@ class RequestContextWebFilterTest {
                 .doesNotContainKey(RequestContextWebFilter.ROUTE);
 
         Map<String, String> seen = new ConcurrentHashMap<>();
-        new RequestContextWebFilter().filter(MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/nulle-part")),
+        new RequestContextWebFilter().filter(MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/null-part")),
                 hop(seen, new AtomicReference<>())).block();
         assertThat(seen).doesNotContainKeys(RequestContextWebFilter.TENANT_ID, RequestContextWebFilter.PRINCIPAL_ID);
     }
 
     @Test
-    @DisplayName("withMdc pose le contexte de la requête le temps de l'action, puis rend le MDC d'avant")
+    @DisplayName("withMdc sets the request context for the duration of the action, then restores the previous MDC")
     void withMdcRestoresThePreviousMdc() {
         MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/projects"));
-        exchange.getAttributes().put(RequestContextWebFilter.ATTRIBUTE, Map.of(RequestContextWebFilter.TENANT_ID, "locataire-a"));
+        exchange.getAttributes().put(RequestContextWebFilter.ATTRIBUTE, Map.of(RequestContextWebFilter.TENANT_ID, "tenant-a"));
         AtomicReference<String> during = new AtomicReference<>();
-        MDC.put(RequestContextWebFilter.TENANT_ID, "avant");
+        MDC.put(RequestContextWebFilter.TENANT_ID, "before");
         try {
             RequestContextWebFilter.withMdc(exchange, () -> during.set(MDC.get(RequestContextWebFilter.TENANT_ID)));
-            assertThat(during.get()).isEqualTo("locataire-a");
-            assertThat(MDC.get(RequestContextWebFilter.TENANT_ID)).isEqualTo("avant");
+            assertThat(during.get()).isEqualTo("tenant-a");
+            assertThat(MDC.get(RequestContextWebFilter.TENANT_ID)).isEqualTo("before");
         } finally {
             MDC.remove(RequestContextWebFilter.TENANT_ID);
         }

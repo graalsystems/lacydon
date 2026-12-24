@@ -6,31 +6,31 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Lot L1 (ADR 0083, 2026-10-21) : LE fragment qui expose les secrets du job (/workspace/secrets/unseal.properties,
-     depose par pull-secrets-and-files) en variables d'environnement du programme — jamais un mot de passe
-     dans une ConfigMap ni dans la spec du pod. Un nom qui n'est pas un identifiant shell est ignore. Avant,
-     dbt et la JVM en portaient chacun une copie, python et bash aucune : un script python ne pouvait pas lire
-     le secret qu'il referencait. Un seul texte, inclus par jvm.prelude.sh.ftl, local.prelude.sh.ftl (dbt, dask,
-     ray, pytorch...), python.run.sh.ftl et bash.run.sh.ftl : ShellInjectionTemplatesTest le rejoue en vrai bash.
-     Les valeurs sont posees par `export "NOM=valeur"` : jamais evaluees (pas d'eval, pas d'expansion).
-     Shell POSIX (2026-10-21) : un job docker l'execute par /bin/sh dans SON image (dash, busybox), avant sa
-     commande ; SecretsEnvHostileTest le rejoue en bash ET en sh. -->
+<#-- Lot L1 (ADR 0083, 2026-10-21): THE fragment that exposes the job secrets
+     (/workspace/secrets/unseal.properties, dropped by pull-secrets-and-files) as environment variables of
+     the program — never a password in a ConfigMap or in the pod spec. A name that is not a shell identifier
+     is ignored. Before, dbt and the JVM each carried a copy, python and bash none: a python script could
+     not read the secret it referenced. A single text, included by jvm.prelude.sh.ftl, local.prelude.sh.ftl
+     (dbt, dask, ray, pytorch...), python.run.sh.ftl and bash.run.sh.ftl: ShellInjectionTemplatesTest
+     replays it in real bash. The values are set by `export "NAME=value"`: never evaluated (no eval, no
+     expansion). POSIX shell (2026-10-21): a docker job runs it through /bin/sh in ITS image (dash,
+     busybox), before its command; SecretsEnvHostileTest replays it in bash AND in sh. -->
 if [ -f ${workspaceDir!"/workspace"}/secrets/unseal.properties ]; then
   COUNT=0
   while IFS= read -r LINE || [ -n "$LINE" ]; do
-    # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
-    # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+    # A line without an equals sign (continuation of a value with a line break) is not an entry: without this
+    # guardrail, it became the variable NAME=NAME (the whole line served as name AND value).
     case "$LINE" in *=*) ;; *) continue ;; esac
     NAME=${r"${LINE%%=*}"}
     case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
     export "$NAME=${r"${LINE#*=}"}"
     COUNT=$((COUNT + 1))
   done < ${workspaceDir!"/workspace"}/secrets/unseal.properties
-  echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+  echo "$COUNT job secret(s) exposed as environment variables"
 fi
-<#-- ADR 0112 : les jetons OAuth des connexions LIÉES, obtenus par l'init-container connection-token et montés en
-     lecture seule : <P>_TOKEN, <P>_AUTH_HEADER, <P>_TOKEN_EXPIRES_AT deviennent des variables du programme. Même règle
-     que ci-dessus : un nom qui n'est pas un identifiant shell est ignoré, la valeur (une ligne) n'est jamais évaluée. -->
+<#-- ADR 0112: the OAuth tokens of BOUND connections, obtained by the connection-token init container and mounted
+     read-only: <P>_TOKEN, <P>_AUTH_HEADER, <P>_TOKEN_EXPIRES_AT become variables of the program. Same rule
+     as above: a name that is not a shell identifier is ignored, the value (one line) is never evaluated. -->
 if [ -d /var/run/graal-connection-tokens ]; then
   for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
     [ -f "$GRAAL_TOKEN_FILE" ] || continue

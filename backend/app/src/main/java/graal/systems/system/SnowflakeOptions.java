@@ -15,16 +15,16 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * Un entrepôt Snowflake (ADR 0094, 2026-10-27). Ajouts au contrat, tous {@code NON_EMPTY} :
+ * A Snowflake warehouse (ADR 0094, 2026-10-27). Additions to the contract, all {@code NON_EMPTY}:
  * <ul>
- *   <li>{@code account} — l'identifiant du compte ({@code orgname-accountname}, ou le localisateur
- *       {@code xy12345.eu-west-1}) : l'hôte en est déduit ({@code <account>.snowflakecomputing.com}) quand
- *       {@code host} est absent. Un {@code host} explicite doit rester sous {@code snowflakecomputing.com}
- *       ou {@code snowflakecomputing.cn} (PrivateLink compris) ;</li>
- *   <li>{@code warehouse} — l'entrepôt de CALCUL (virtual warehouse) ; {@code role} — le rôle de session ;</li>
- *   <li>{@code authentication} — {@code password} (défaut) ou {@code key_pair} : le secret de l'entrepôt
- *       ({@code password} au contrat) porte alors la clé privée PKCS#8 en PEM, non chiffrée (elle est
- *       scellée dans le coffre du locataire, ADR 0015).</li>
+ *   <li>{@code account} — the account identifier ({@code orgname-accountname}, or the locator
+ *       {@code xy12345.eu-west-1}): the host is derived from it ({@code <account>.snowflakecomputing.com})
+ *       when {@code host} is absent. An explicit {@code host} must stay under {@code snowflakecomputing.com}
+ *       or {@code snowflakecomputing.cn} (PrivateLink included);</li>
+ *   <li>{@code warehouse} — the COMPUTE warehouse (virtual warehouse); {@code role} — the session role;</li>
+ *   <li>{@code authentication} — {@code password} (default) or {@code key_pair}: the warehouse secret
+ *       ({@code password} in the contract) then carries the PKCS#8 private key in PEM, unencrypted (it is
+ *       sealed in the tenant's vault, ADR 0015).</li>
  * </ul>
  */
 @Data

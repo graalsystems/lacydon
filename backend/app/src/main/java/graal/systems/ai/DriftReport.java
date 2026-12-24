@@ -13,12 +13,12 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * La dérive des entrées d'un modèle servi entre une fenêtre de référence et la fenêtre courante (F7.5) :
- * par variable, l'indice de stabilité de la population (PSI) et, pour une variable numérique, la statistique
- * de Kolmogorov-Smirnov à deux échantillons et sa p-valeur asymptotique.
+ * The drift of the inputs of a served model between a reference window and the current window (F7.5):
+ * per variable, the population stability index (PSI) and, for a numeric variable, the two-sample
+ * Kolmogorov-Smirnov statistic and its asymptotic p-value.
  *
- * @param status {@code stable} (PSI &lt; 0,1), {@code warning} (&lt; 0,25), {@code drift}, ou
- *               {@code insufficient_data} (moins de {@code minSamples} entrées dans une fenêtre)
+ * @param status {@code stable} (PSI &lt; 0.1), {@code warning} (&lt; 0.25), {@code drift}, or
+ *               {@code insufficient_data} (fewer than {@code minSamples} inputs in a window)
  */
 public record DriftReport(String endpointId, Window reference, Window current, String status, List<Feature> features,
                           int minSamples) {
@@ -26,7 +26,7 @@ public record DriftReport(String endpointId, Window reference, Window current, S
     public record Window(Instant from, Instant to, int count) {
     }
 
-    /** @param kind {@code numeric} ou {@code categorical} ; {@code ks} et {@code pValue} nuls pour une variable catégorielle */
+    /** @param kind {@code numeric} or {@code categorical}; {@code ks} and {@code pValue} null for a categorical variable */
     public record Feature(String name, String kind, double psi, Double ks, Double pValue, String status, int referenceCount,
                           int currentCount) {
     }

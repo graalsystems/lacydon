@@ -14,17 +14,17 @@ import java.util.Base64;
 import java.util.regex.Pattern;
 
 /**
- * La position d'une ligne dans le journal, dans l'ordre de lecture ({@code created} decroissant,
- * puis {@code id} decroissant) : la page suivante commence strictement apres elle. Opaque pour
- * l'appelant ({@code X-Cursor}) : {@code base64url("v1|<created>|<id>")}.
+ * The position of a row in the log, in reading order ({@code created} descending,
+ * then {@code id} descending): the next page starts strictly after it. Opaque to
+ * the caller ({@code X-Cursor}): {@code base64url("v1|<created>|<id>")}.
  *
- * <p>La paire {@code (created, id)} et non un decalage : une ligne ajoutee pendant qu'on pagine ne
- * fait ni sauter ni repeter une ligne (le journal ne fait que grandir, par le haut).</p>
+ * <p>The pair {@code (created, id)} and not an offset: a row added while paging neither
+ * skips nor repeats a row (the log only grows, from the top).</p>
  *
- * <p>{@code created} est la valeur de la colonne TELLE QUE LA BASE L'ECRIT
- * ({@code YYYY-MM-DDTHH:MI:SS.US}, sans fuseau), pas un {@code Instant} decode : le codec des
- * {@code timestamp} ({@code GraalInstantCodec}) ecrit en UTC et relit dans le fuseau de la JVM, et
- * un curseur qui ferait l'aller-retour par lui se decalerait sur un poste qui n'est pas en UTC.</p>
+ * <p>{@code created} is the value of the column AS THE DATABASE WRITES IT
+ * ({@code YYYY-MM-DDTHH:MI:SS.US}, without time zone), not a decoded {@code Instant}: the codec of
+ * {@code timestamp}s ({@code GraalInstantCodec}) writes in UTC and reads back in the JVM's time zone, and
+ * a cursor that made the round trip through it would shift on a workstation that is not on UTC.</p>
  */
 public record AuditActionCursor(String created, String id) {
 
@@ -38,7 +38,7 @@ public record AuditActionCursor(String created, String id) {
     }
 
     /**
-     * @throws IllegalArgumentException si la valeur n'est pas un curseur rendu par {@link #encode()}
+     * @throws IllegalArgumentException if the value is not a cursor returned by {@link #encode()}
      */
     public static AuditActionCursor decode(String value) {
         String raw;

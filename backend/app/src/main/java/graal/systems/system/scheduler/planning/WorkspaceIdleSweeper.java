@@ -28,17 +28,17 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * L'arrêt des espaces de travail inactifs (dette 58, 2026-10-06).
+ * The stopping of idle workspaces (debt 58, 2026-10-06).
  *
- * <p>Toutes les {@code interval}, la réplique LEADER — la même élection que le suivi des runs
- * ({@code RunEventWatcher}, verrou consultatif PostgreSQL) — relit les espaces de tous les locataires
- * sans activité depuis {@code after} (dernière requête relayée notée par {@code WorkspaceActivityManager},
- * à défaut la création), demande l'état de chacun à l'ordonnanceur et arrête ceux qui tournent, par le
- * MÊME chemin que {@code POST /workspaces/{id}/stop} ({@code WorkspaceManager.stopWorkspace}), sous
- * l'identité système du locataire. Un espace déjà arrêté n'est pas touché ; un échec sur un espace
- * n'arrête pas le balayage.</p>
+ * <p>Every {@code interval}, the LEADER replica — the same election as run watching
+ * ({@code RunEventWatcher}, PostgreSQL advisory lock) — re-reads the workspaces of all tenants
+ * with no activity for {@code after} (last relayed request recorded by {@code WorkspaceActivityManager},
+ * failing that the creation), asks the orchestrator for the state of each one and stops those that are running,
+ * through the SAME path as {@code POST /workspaces/{id}/stop} ({@code WorkspaceManager.stopWorkspace}), under
+ * the tenant's system identity. An already stopped workspace is not touched; a failure on one workspace
+ * does not stop the sweep.</p>
  *
- * <p>{@code graal.system.workspace.idle-stop.after} : 2 h par défaut, {@code 0} coupe le balayage.</p>
+ * <p>{@code graal.system.workspace.idle-stop.after}: 2 h by default, {@code 0} turns the sweep off.</p>
  */
 @Slf4j
 @Service
@@ -85,7 +85,7 @@ public class WorkspaceIdleSweeper implements SmartLifecycle {
     }
 
     /**
-     * Un balayage : le nombre d'espaces arrêtés. Rien hors du leader, rien quand coupé.
+     * One sweep: the number of workspaces stopped. Nothing outside the leader, nothing when turned off.
      */
     Mono<Long> sweep(Instant now) {
         if (!enabled() || !this.leadership.isLeader()) {
@@ -97,10 +97,10 @@ public class WorkspaceIdleSweeper implements SmartLifecycle {
                                         .flatMap(tenant -> this.workspaceManagerInputPort.findWorkspaceById(tenant, idle.workspace().getId())
                                                 .filter(w -> RUNNING.equals(w.getStatus()))
                                                 .flatMap(w -> this.workspaceManagerInputPort.stopWorkspace(tenant, w.getId()))
-                                                .doOnNext(w -> log.info("espace {} ({}) arrêté : inactif depuis plus de {}", w.getId(), idle.tenantId(), this.after))),
+                                                .doOnNext(w -> log.info("workspace {} ({}) stopped: idle for more than {}", w.getId(), idle.tenantId(), this.after))),
                                 idle.tenantId(), this.issuers)
                         .onErrorResume(e -> {
-                            log.warn("espace {} ({}) : arrêt sur inactivité impossible : {}", idle.workspace().getId(), idle.tenantId(), e.toString());
+                            log.warn("workspace {} ({}): unable to stop for inactivity: {}", idle.workspace().getId(), idle.tenantId(), e.toString());
                             return Mono.empty();
                         }))
                 .count();
@@ -109,15 +109,15 @@ public class WorkspaceIdleSweeper implements SmartLifecycle {
     @Override
     public void start() {
         if (!enabled()) {
-            log.info("arrêt des espaces inactifs : coupé (graal.system.workspace.idle-stop.after=0)");
+            log.info("stopping of idle workspaces: disabled (graal.system.workspace.idle-stop.after=0)");
             return;
         }
-        log.info("arrêt des espaces inactifs : au-delà de {}, balayage toutes les {} (leader seulement)", this.after, this.interval);
+        log.info("stopping of idle workspaces: beyond {}, sweep every {} (leader only)", this.after, this.interval);
         this.loop = Flux.interval(this.interval, this.interval, Schedulers.boundedElastic())
                 .onBackpressureDrop()
                 .concatMap(t -> sweep(this.instantFactory.now())
                         .onErrorResume(e -> {
-                            log.error("arrêt des espaces inactifs : balayage en échec", e);
+                            log.error("stopping of idle workspaces: sweep failed", e);
                             return Mono.empty();
                         }), 1)
                 .subscribe();

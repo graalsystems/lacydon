@@ -19,17 +19,17 @@ import { runtimeEnv } from '@/lib/env';
 import { applyStoredTheme, ThemeProvider } from '@/theme/theme-provider';
 import { routeTree } from './routeTree.gen';
 
-// Avant le premier rendu : <html data-theme data-mode> est posé ici et nulle part ailleurs.
-// index.html ne fige aucun thème — changer DEFAULT_THEME (src/theme/themes.ts) suffit.
-// Avec un thème de déploiement (GRAAL_THEME_URL), il est posé une fois celui-ci lu (voir `start`).
+// Before the first render: <html data-theme data-mode> is set here and nowhere else.
+// index.html freezes no theme — changing DEFAULT_THEME (src/theme/themes.ts) is enough.
+// With a deployment theme (GRAAL_THEME_URL), it is set once that one is read (see `start`).
 if (!runtimeEnv().themeUrl) applyStoredTheme();
 
 setApiBaseUrl(runtimeEnv().apiUrl);
 
 const queryClient = createQueryClient();
 
-// Toute route qui lève (rendu, beforeLoad, loader) affiche `RouteErrorComponent` : message traduit
-// et référence de corrélation de l'API quand elle existe. `AppErrorBoundary` attrape le reste.
+// Any route that throws (render, beforeLoad, loader) shows `RouteErrorComponent`: translated message
+// and API correlation reference when there is one. `AppErrorBoundary` catches the rest.
 const router = createRouter({
   routeTree,
   defaultPreload: 'intent',
@@ -44,14 +44,14 @@ declare module '@tanstack/react-router' {
 }
 
 const container = document.getElementById('root');
-if (!container) throw new Error('#root introuvable dans index.html');
+if (!container) throw new Error('#root not found in index.html');
 
 function render() {
   createRoot(container!).render(
     <StrictMode>
       <ThemeProvider>
         <ConsoleLabelsProvider>
-          {/* reducedMotion="user" : les animations 120–180 ms sont coupées si l'OS le demande. */}
+          {/* reducedMotion="user": the 120–180 ms animations are turned off if the OS asks for it. */}
           <MotionConfig reducedMotion="user">
             <QueryClientProvider client={queryClient}>
               <TooltipProvider delayDuration={200}>
@@ -68,17 +68,17 @@ function render() {
   );
 }
 
-// Le thème de déploiement (GRAAL_THEME_URL), puis la marque d'un domaine personnalisé, sont lus (et
-// appliqués) juste avant, chacun borné à 2,5 s ; la couleur du locataire se pose par-dessus.
+// The deployment theme (GRAAL_THEME_URL), then the brand of a custom domain, are read (and
+// applied) just before, each bounded to 2.5 s; the tenant color goes on top.
 const start = async () => {
   await prefetchDeploymentTheme();
   if (runtimeEnv().themeUrl) applyStoredTheme();
   await prefetchHostBrand().catch(() => undefined);
   render();
 };
-// Les mocks MSW doivent être prêts AVANT le premier rendu : sinon la première requête du
-// routeur (lookup tenant → realm) part sur le réseau et échoue. Import dynamique : rien de
-// tout cela n'entre dans le bundle principal quand GRAAL_MOCKS n'est pas posé.
+// The MSW mocks must be ready BEFORE the first render: otherwise the first router request
+// (tenant → realm lookup) goes out to the network and fails. Dynamic import: none of
+// this enters the main bundle when GRAAL_MOCKS is not set.
 if (runtimeEnv().mocks) {
   void import('./mocks/start').then(({ startMocks }) => startMocks()).then(start, start);
 } else {

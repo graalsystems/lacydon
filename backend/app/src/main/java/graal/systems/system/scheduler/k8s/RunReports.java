@@ -18,12 +18,12 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
- * Le rapport d'exécution qu'un run imprime dans son journal (lot L4, ADR 0083 §4) : la ligne {@value #MARKER},
- * relue par {@link RunEventWatcher} à la fin du Job comme {@link RunResults} et {@link RunArtifacts} — même
- * raison (le pod n'a ni Secret ni droit d'écriture vers graal-api ; le journal est lu par la plateforme sous
- * son propre compte). N'importe quel runtime peut l'émettre, une image personnalisée comprise ; le format est
- * celui de {@link graal.systems.system.RunReport}. Contenu DÉCLARÉ par le run. La DERNIÈRE ligne marquée
- * l'emporte ; bornée à {@value #MAX_BYTES} octets.
+ * The execution report that a run prints in its log (lot L4, ADR 0083 §4): the {@value #MARKER} line,
+ * re-read by {@link RunEventWatcher} at the end of the Job like {@link RunResults} and {@link RunArtifacts} —
+ * same reason (the pod has neither Secret nor write access to graal-api; the log is read by the platform under
+ * its own account). Any runtime can emit it, a custom image included; the format is
+ * that of {@link graal.systems.system.RunReport}. Content DECLARED by the run. The LAST marked line
+ * wins; limited to {@value #MAX_BYTES} bytes.
  */
 @Slf4j
 final class RunReports {
@@ -36,7 +36,7 @@ final class RunReports {
     private RunReports() {
     }
 
-    /** L'objet de la dernière ligne marquée, s'il y en a une et qu'elle est valide. */
+    /** The object of the last marked line, if there is one and it is valid. */
     @SuppressWarnings("unchecked")
     static Optional<Map<String, Object>> parse(String journal) {
         if (journal == null || journal.isEmpty() || !journal.contains(MARKER)) {
@@ -50,21 +50,21 @@ final class RunReports {
             }
             String json = lines[i].substring(at + MARKER.length()).trim();
             if (json.length() > MAX_BYTES || !json.startsWith("{")) {
-                log.warn("Rapport de run ignoré : {} octets, ou pas un objet JSON", json.length());
+                log.warn("Run report ignored: {} bytes, or not a JSON object", json.length());
                 return Optional.empty();
             }
             try {
                 Object value = MAPPER.readValue(json, Object.class);
                 return value instanceof Map<?, ?> map ? Optional.of((Map<String, Object>) map) : Optional.empty();
             } catch (JacksonException e) {
-                log.warn("Rapport de run ignoré : JSON invalide ({})", e.getOriginalMessage());
+                log.warn("Run report ignored: invalid JSON ({})", e.getOriginalMessage());
                 return Optional.empty();
             }
         }
         return Optional.empty();
     }
 
-    /** Le journal sans la (grosse) ligne du rapport : il est conservé à part, il n'a pas à manger le plafond du journal. */
+    /** The log without the (large) report line: it is retained separately, it does not have to eat into the log cap. */
     static String strip(String journal) {
         if (journal == null || !journal.contains(MARKER)) {
             return journal;

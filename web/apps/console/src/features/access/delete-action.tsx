@@ -11,9 +11,9 @@ import { ConfirmDialog } from '@/features/security/confirm-dialog';
 import { deleteFailureMessage } from './delete-messages';
 
 /**
- * Supprimer la ressource d'un écran de détail : bouton gardé par `Can` (mode `disable`),
- * confirmation explicite, puis invalidation des listes et retour à la liste. Un échec est DIT
- * (toast avec la raison du contrat), comme la révocation de l'acte 7b.
+ * Delete the resource of a detail screen: button guarded by `Can` (`disable` mode),
+ * explicit confirmation, then invalidation of the lists and return to the list. A failure is STATED
+ * (toast with the contract reason), like the act 7b revocation.
  */
 export function DeleteAction({
   label,
@@ -26,11 +26,11 @@ export function DeleteAction({
   backTo,
   testId,
 }: {
-  /** Libellés déjà traduits : bouton, question de confirmation, toast de succès. */
+  /** Already translated labels: button, confirmation question, success toast. */
   label: string;
   confirm: string;
   deleted: string;
-  /** Sans permission, le bouton n'est pas gardé (jeton API : le backend juge le propriétaire). */
+  /** Without a permission, the button is not guarded (API token: the backend judges the owner). */
   permission?: string;
   resource?: ResourceRef;
   remove: () => Promise<unknown>;
@@ -47,14 +47,14 @@ export function DeleteAction({
     mutationFn: remove,
     onSuccess: async () => {
       toast.success(deleted);
-      // Quitter l'écran AVANT d'invalider : la clé de la liste couvre souvent celle de la ressource
-      // supprimée, encore montée ; invalidée d'abord, elle repartait en GET et rendait un 404 en
-      // console (dev, 2026-10-25 : projet, entrepôt). Démontée, elle est inactive et n'est pas relancée.
+      // Leave the screen BEFORE invalidating: the list key often covers that of the deleted
+      // resource, still mounted; invalidated first, it fired a GET again and returned a 404 in the
+      // console (dev, 2026-10-25: project, warehouse). Unmounted, it is inactive and is not refetched.
       await navigate({ to: backTo, replace: true });
       await Promise.all(invalidate.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
     },
-    // Un refus de droit (401/403) est dit en clair et traduit : le `message` du contrat est un texte
-    // anglais technique (« You need one of the following action: /user/delete on … »).
+    // A permission refusal (401/403) is stated plainly and translated: the contract `message` is a technical
+    // English text ("You need one of the following action: /user/delete on …").
     onError: (error) => toast.error(deleteFailureMessage(t, error)),
   });
 

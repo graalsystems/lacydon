@@ -20,28 +20,29 @@ import graal.systems.system.StandardErrorCodes;
 import java.util.Optional;
 
 /**
- * Les charges SERVIES par graal-api — espace de travail, endpoint, flux, entrepôt — sur une infrastructure
- * (revue sécurité du 2026-10-24, points 1 et 7). Refus nommé {@code INFRASTRUCTURE_WORKLOAD_UNSUPPORTED} :
+ * The workloads SERVED by graal-api — workspace, endpoint, stream, warehouse — on an infrastructure
+ * (security review of 2026-10-24, points 1 and 7). Explicit refusal {@code INFRASTRUCTURE_WORKLOAD_UNSUPPORTED}:
  * <ul>
- *   <li>infrastructure NON fiable (cible écrite par un administrateur de locataire) : ces charges portent
- *       des secrets (jeton d'outil, mot de passe d'administration, clés) et graal-api les relaie ;</li>
- *   <li>entrepôt sur une cible dont le namespace n'est pas {@code graal.run.namespace} : il est joint par son
- *       adresse publique, que rien ne pose dans un autre namespace.</li>
+ *   <li>UNTRUSTED infrastructure (target written by a tenant administrator): these workloads carry
+ *       secrets (tool token, administration password, keys) and graal-api relays them;</li>
+ *   <li>warehouse on a target whose namespace is not {@code graal.run.namespace}: it is reached by its
+ *       public address, which nothing sets up in another namespace.</li>
  * </ul>
- * <p>Espace, endpoint et flux, eux, suivent le namespace de l'infrastructure fiable (2026-10-26) : le proxy des
- * espaces, le noyau, le relais des endpoints et l'adresse des flux visent {@code <service>.<namespace>.svc}
- * ({@link RelayNamespaces}). Comme avant pour {@code graal.run.namespace}, le cluster de la cible est celui de
- * graal-api : c'est l'admin plateforme, seul à rendre une infrastructure fiable, qui le garantit.</p>
+ * <p>Workspace, endpoint and stream, for their part, follow the trusted infrastructure's namespace
+ * (2026-10-26): the workspace proxy, the kernel, the endpoint relay and the stream address target {@code
+ * <service>.<namespace>.svc} ({@link RelayNamespaces}). As before for {@code graal.run.namespace}, the target's
+ * cluster is that of graal-api: it is the platform admin, the only one who can make an infrastructure trusted,
+ * who guarantees it.</p>
  */
 final class RelayedWorkloads {
 
-    /** Les charges dont graal-api joint le Service dans le namespace de l'infrastructure. */
+    /** The workloads whose Service graal-api reaches in the infrastructure's namespace. */
     static final String MANAGED_DATABASE = "managed database";
 
-    /** Le KDC Kerberos GÉRÉ d'un locataire (lot KG1) : même règle de lieu qu'un entrepôt géré. */
+    /** A tenant's MANAGED Kerberos KDC (lot KG1): same placement rule as a managed warehouse. */
     static final String MANAGED_KDC = "managed kerberos kdc";
 
-    /** Un magasin GÉRÉ non SQL (ADR 0120) : même règle de lieu qu'un entrepôt géré. */
+    /** A MANAGED non-SQL store (ADR 0120): same placement rule as a managed warehouse. */
     static final String MANAGED_DATASTORE = "managed data store";
 
     static final java.util.Set<String> FOLLOW_NAMESPACE = java.util.Set.of("workspace", "endpoint", "stream", MANAGED_DATABASE, MANAGED_KDC,
@@ -51,9 +52,10 @@ final class RelayedWorkloads {
     }
 
     /**
-     * {@link #refusal(Tenant, Infrastructure, NamespaceUtils, String)}, plus le cluster (2026-10-26) : une charge que
-     * graal-api JOINT (espace, noyau, endpoint) ne se crée que sur SON cluster ({@link KubernetesClientFactory#isPlatformCluster}).
-     * Un flux, lui, ne sert que les runs de son cluster : il n'appelle pas ce contrôle.
+     * {@link #refusal(Tenant, Infrastructure, NamespaceUtils, String)}, plus the cluster (2026-10-26): a workload
+     * that graal-api REACHES (workspace, kernel, endpoint) is created only on ITS cluster ({@link
+     * KubernetesClientFactory#isPlatformCluster}).
+     * A stream, for its part, only serves the runs of its cluster: it does not call this check.
      */
     static Optional<InternalException> refusal(Tenant tenant, Infrastructure infrastructure, NamespaceUtils namespaces, String kind,
                                                KubernetesClientFactory clients) {
@@ -69,15 +71,15 @@ final class RelayedWorkloads {
     }
 
     /**
-     * Un entrepôt GÉRÉ (ADR 0100) : en plus de {@link #refusal(Tenant, Infrastructure, NamespaceUtils, String)}, il lui faut un
-     * namespace PROPRE à l'infrastructure, jamais {@code graal-run} (où la règle 9 interdit tout Secret) : une infrastructure
-     * sans namespace propre retomberait dans {@code graal-run}.
+     * A MANAGED warehouse (ADR 0100): on top of {@link #refusal(Tenant, Infrastructure, NamespaceUtils, String)},
+     * it needs a namespace of its OWN for the infrastructure, never {@code graal-run} (where rule 9 forbids any
+     * Secret): an infrastructure without its own namespace would fall back to {@code graal-run}.
      */
     static Optional<InternalException> managedDatabaseRefusal(Tenant tenant, Infrastructure infrastructure, NamespaceUtils namespaces) {
         return managedRefusal(tenant, infrastructure, namespaces, MANAGED_DATABASE);
     }
 
-    /** {@link #managedDatabaseRefusal} pour une autre charge gérée du locataire ({@link #MANAGED_KDC}), nommée dans le refus. */
+    /** {@link #managedDatabaseRefusal} for another managed tenant workload ({@link #MANAGED_KDC}), named in the refusal. */
     static Optional<InternalException> managedRefusal(Tenant tenant, Infrastructure infrastructure, NamespaceUtils namespaces, String kind) {
         Optional<InternalException> refused = refusal(tenant, infrastructure, namespaces, kind);
         if (refused.isPresent() || infrastructure == null) {

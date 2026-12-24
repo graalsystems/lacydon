@@ -15,10 +15,10 @@ import {
 } from './experiment-api';
 
 /**
- * Expérience — création (porting README #80). Le formulaire legacy n'avait été vérifié que par son
- * existence (brief `experiences.md`, « Ce que je n'ai pas lu ») : celui-ci porte ce que le contrat
- * accepte d'un humain — nom, description, étiquettes. Le propriétaire et le projet sont posés par le
- * backend. La création ouvre l'expérience créée.
+ * Experiment — creation (porting README #80). The legacy form had only been checked by its
+ * existence (brief `experiences.md`, "Ce que je n'ai pas lu"): this one carries what the contract
+ * accepts from a human — name, description, labels. The owner and project are set by the
+ * backend. Creation opens the created experiment.
  */
 export function ExperimentCreatePage({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   const { t } = useTranslation();

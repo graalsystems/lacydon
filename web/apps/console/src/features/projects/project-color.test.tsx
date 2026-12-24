@@ -9,7 +9,7 @@ import { ThemeProvider } from '@/theme/theme-provider';
 import { ProjectColorSection } from './project-color';
 
 const TENANT = 'energie-demo';
-/** Une couleur de l'ANCIENNE console (donnée stockée dans `badge`), pas une couleur d'interface. */
+/** A color of the OLD console (data stored in `badge`), not an interface color. */
 const legacyColor = (digits: string) => `#${digits}`;
 const PROJECT: ContractProject = { id: 'prj_conso', name: 'conso-energie', badge: 'primary' };
 
@@ -35,25 +35,25 @@ const patchCalls = () =>
     ([, init]) => init?.method === 'PATCH',
   );
 
-describe('couleur du projet', () => {
+describe('project color', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it('une pastille par couleur de la palette, la couleur en place cochée, rien à enregistrer', () => {
+  it('one pill per palette color, the current color checked, nothing to save', () => {
     stubFetch([]);
     render();
     for (const color of PROJECT_COLORS)
       expect(screen.getByTestId(`project-color-${color.value}`)).toBeTruthy();
     expect(screen.getByTestId('project-color-primary').getAttribute('data-state')).toBe('on');
     expect(saveButton().disabled).toBe(true);
-    // L'aperçu clair est toujours là ; la pastille de l'aperçu suit la couleur choisie.
+    // The light preview is always there; the preview badge follows the chosen color.
     expect(screen.getByTestId('project-color-preview-light-dot').getAttribute('data-project-color')).toBe(
       'primary',
     );
   });
 
-  it('choisir une couleur met l’aperçu à jour et n’envoie que `replace /badge`', async () => {
+  it('choosing a color updates the preview and only sends `replace /badge`', async () => {
     stubFetch([{ match: /\/projects\/prj_conso$/u, body: { ...PROJECT, badge: 'teal' } }]);
     render();
     fireEvent.click(screen.getByTestId('project-color-teal'));
@@ -68,7 +68,7 @@ describe('couleur du projet', () => {
     expect(JSON.parse(String(init.body))).toEqual([{ op: 'replace', path: '/badge', value: 'teal' }]);
   });
 
-  it('un projet sans couleur reçoit `add /badge`', async () => {
+  it('a project without a color gets `add /badge`', async () => {
     stubFetch([{ match: /\/projects\/prj_conso$/u, body: { ...PROJECT, badge: 'lime' } }]);
     const { badge: _omitted, ...bare } = PROJECT;
     render(bare);
@@ -80,7 +80,7 @@ describe('couleur du projet', () => {
     ]);
   });
 
-  it('un repère hérité (#hex) est signalé, aucune pastille cochée, rien n’est réécrit sans choix', () => {
+  it('an inherited marker (#hex) is flagged, no pill checked, nothing rewritten without a choice', () => {
     stubFetch([]);
     render({ ...PROJECT, badge: legacyColor('1a2b3c') });
     expect(screen.getByTestId('project-color-legacy').textContent).toContain(legacyColor('1a2b3c'));
@@ -92,7 +92,7 @@ describe('couleur du projet', () => {
     );
   });
 
-  it('sans /project/edit, « Enregistrer » reste grisé même après un choix', () => {
+  it('without /project/edit, “Enregistrer” stays grayed out even after a choice', () => {
     stubFetch([]);
     render(PROJECT, []);
     fireEvent.click(screen.getByTestId('project-color-teal'));

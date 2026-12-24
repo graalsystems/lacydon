@@ -34,45 +34,45 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Le parcours d'un bucket Azure ({@link AzureBucketScenario}) contre un VRAI compte de stockage, par le
- * vrai service et le vrai Entra ID. Sauté sans variables (CI, poste ordinaire) ; jamais de secret en
- * argument ni dans le dépôt : les valeurs sont LUES dans des fichiers (mode 600) nommés par l'environnement.
+ * The journey of an Azure bucket ({@link AzureBucketScenario}) against a REAL storage account, through the
+ * real service and the real Entra ID. Skipped without variables (CI, ordinary workstation); never a secret as an
+ * argument or in the repository: the values are READ from files (mode 600) named by the environment.
  *
  * <pre>
- * GRAAL_AZURE_LIVE_CONTAINER_URL=https://&lt;compte&gt;.blob.core.windows.net/&lt;conteneur&gt;
- * GRAAL_AZURE_LIVE_ACCOUNT_KEY_FILE=/chemin/cle-du-compte          # clé du compte, et/ou :
+ * GRAAL_AZURE_LIVE_CONTAINER_URL=https://&lt;account&gt;.blob.core.windows.net/&lt;container&gt;
+ * GRAAL_AZURE_LIVE_ACCOUNT_KEY_FILE=/path/to/account-key           # account key, and/or:
  * GRAAL_AZURE_LIVE_TENANT_ID=&lt;guid&gt; GRAAL_AZURE_LIVE_CLIENT_ID=&lt;guid&gt;
- * GRAAL_AZURE_LIVE_CLIENT_SECRET_FILE=/chemin/secret-du-principal  # principal de service (Storage Blob Data Contributor)
+ * GRAAL_AZURE_LIVE_CLIENT_SECRET_FILE=/path/to/principal-secret    # service principal (Storage Blob Data Contributor)
  * ./mvnw -pl app test -Dtest=AzureBucketStorageAdapterLiveTest -Dsurefire.failIfNoSpecifiedTests=false
  * </pre>
  *
- * Chaque exécution travaille sous une base neuve ({@code graal-live-<uuid>}) et la laisse vide.
+ * Each run works under a new base ({@code graal-live-<uuid>}) and leaves it empty.
  */
 class AzureBucketStorageAdapterLiveTest {
 
     private static final Tenant TENANT = tenant();
 
     @Test
-    @DisplayName("vrai compte de stockage, clé du compte")
+    @DisplayName("real storage account, account key")
     void withAccountKey() throws Exception {
         String container = env("GRAAL_AZURE_LIVE_CONTAINER_URL");
         String keyFile = env("GRAAL_AZURE_LIVE_ACCOUNT_KEY_FILE");
-        Assumptions.assumeTrue(container != null && keyFile != null, "GRAAL_AZURE_LIVE_CONTAINER_URL et GRAAL_AZURE_LIVE_ACCOUNT_KEY_FILE absents : sauté");
+        Assumptions.assumeTrue(container != null && keyFile != null, "GRAAL_AZURE_LIVE_CONTAINER_URL and GRAAL_AZURE_LIVE_ACCOUNT_KEY_FILE absent: skipped");
         AzureUri uri = new AzureUri();
         uri.setPath(container + "/graal-live-" + UUID.randomUUID());
-        uri.setAccountKey("secret-cle");
-        AzureBucketScenario.run(adapter(Map.of("secret-cle", read(keyFile))), TENANT, bucket(uri));
+        uri.setAccountKey("secret-key");
+        AzureBucketScenario.run(adapter(Map.of("secret-key", read(keyFile))), TENANT, bucket(uri));
     }
 
     @Test
-    @DisplayName("vrai compte de stockage, principal de service Entra ID")
+    @DisplayName("real storage account, Entra ID service principal")
     void withServicePrincipal() throws Exception {
         String container = env("GRAAL_AZURE_LIVE_CONTAINER_URL");
         String tenantId = env("GRAAL_AZURE_LIVE_TENANT_ID");
         String clientId = env("GRAAL_AZURE_LIVE_CLIENT_ID");
         String secretFile = env("GRAAL_AZURE_LIVE_CLIENT_SECRET_FILE");
         Assumptions.assumeTrue(container != null && tenantId != null && clientId != null && secretFile != null,
-                "GRAAL_AZURE_LIVE_TENANT_ID, _CLIENT_ID et _CLIENT_SECRET_FILE absents : sauté");
+                "GRAAL_AZURE_LIVE_TENANT_ID, _CLIENT_ID and _CLIENT_SECRET_FILE absent: skipped");
         AzureUri uri = new AzureUri();
         uri.setPath(container + "/graal-live-" + UUID.randomUUID());
         uri.setTenantId(tenantId);

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Petits outils partagés : empreintes, JSON canonique, horodatages, noms de fichiers sûrs."""
+"""Small shared tools: digests, canonical JSON, timestamps, safe file names."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def sha256_hex(data: bytes) -> str:
 
 
 def canonical_json(value: Any) -> str:
-    """JSON stable (clés triées, sans espaces) : base de toutes les empreintes de métadonnées."""
+    """Stable JSON (sorted keys, no spaces): the basis of all metadata fingerprints."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -31,7 +31,7 @@ def iso_utc(epoch: float) -> str:
 
 
 def parse_iso(value: str | None) -> float | None:
-    """Epoch d'un horodatage ISO 8601 (`Z` ou décalage) ; None si absent ou illisible."""
+    """Epoch of an ISO 8601 timestamp (`Z` or offset); None if absent or unreadable."""
     if not value:
         return None
     try:
@@ -44,7 +44,7 @@ def parse_iso(value: str | None) -> float | None:
 
 
 def normalize_iso(value: str | None) -> str | None:
-    """Forme canonique `YYYY-MM-DDTHH:MM:SSZ` d'un horodatage source (None si illisible)."""
+    """Canonical form `YYYY-MM-DDTHH:MM:SSZ` of a source timestamp (None if unreadable)."""
     epoch = parse_iso(value)
     return None if epoch is None else iso_utc(epoch)
 
@@ -53,10 +53,10 @@ _UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
 
 
 def safe_name(value: str) -> str:
-    """Nom de fichier sûr et stable d'un conteneur (`ENG`, `site,guid,guid/b!drive`).
+    """Safe and stable file name of a container (`ENG`, `site,guid,guid/b!drive`).
 
-    Un nom déjà sûr reste tel quel ; sinon les caractères sûrs sont gardés et une empreinte courte
-    de l'original évite que deux conteneurs distincts partagent un fichier.
+    A name that is already safe stays as is; otherwise the safe characters are kept and a short
+    digest of the original prevents two distinct containers from sharing a file.
     """
     if _UNSAFE.search(value) is None and value not in {"", ".", ".."}:
         return value

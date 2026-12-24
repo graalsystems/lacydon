@@ -20,14 +20,16 @@ public class DbtOptions extends Options {
     private String profile = "/root/.dbt";
     private String target = "dev";
     /**
-     * Le projet déjà présent dans l'IMAGE du job (chemin absolu), quand l'image d'un client l'embarque
-     * ({@code docker_image}) au lieu d'une bibliothèque. Vide : le projet vient de la bibliothèque (2026-10-21).
+     * The project already present in the job IMAGE (absolute path), when a customer's image embeds it
+     * ({@code docker_image}) instead of a library. Empty: the project comes from the library (2026-10-21).
      */
     private String projectDir;
     /**
-     * ADR 0118 : le projet dbt tiré d'un dépôt git (cloné par la plateforme dans {@code /workspace/repo}). Présent,
-     * {@code project_dir} et {@code profile} sont RELATIFS au dépôt ; absent, le comportement d'avant (bibliothèque
-     * ou image du client) reste le même.
+     * ADR 0118: the dbt project pulled from a git repository (cloned by the platform into {@code
+     * /workspace/repo}). When
+     * present, {@code project_dir} and {@code profile} are RELATIVE to the repository; when absent, the previous
+     * behavior
+     * (library or customer image) stays the same.
      */
     private GitLibrary repository;
 }

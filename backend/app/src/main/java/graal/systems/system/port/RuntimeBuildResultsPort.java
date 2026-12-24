@@ -17,15 +17,15 @@ import reactor.core.publisher.Mono;
 import java.util.Map;
 
 /**
- * La fin d'un run de CONSTRUCTION d'image de runtime (ADR 0097) : {@code EventManager} la signale, le domaine des
- * runtimes épingle l'image produite dans sa version. Port à part pour que {@code EventManager} ne dépende pas de
- * {@code RuntimeManager} (qui dépend lui-même du gestionnaire de jobs).
+ * The end of a runtime image BUILD run (ADR 0097): {@code EventManager} signals it, the runtimes domain
+ * pins the produced image in its version. A separate port so that {@code EventManager} does not depend on
+ * {@code RuntimeManager} (which itself depends on the job manager).
  */
 public interface RuntimeBuildResultsPort {
 
     /**
-     * @param results les résultats publiés par le run ({@code GRAAL_RUN_RESULTS}) ; rien n'est fait pour un job qui
-     *                n'est pas une construction
+     * @param results the results published by the run ({@code GRAAL_RUN_RESULTS}); nothing is done for a job that
+     *                is not a build
      */
     Mono<Void> recordBuild(Tenant tenant, Job job, JobRun run, Map<String, Object> results);
 }

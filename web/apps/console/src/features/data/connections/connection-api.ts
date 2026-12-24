@@ -3,18 +3,18 @@ import { apiFetch, type JsonPatchOperation } from '@graal/api';
 import { queryOptions } from '@tanstack/react-query';
 
 /**
- * Connexions de données d'un projet (lot L07) — tag `connection` de `merged.yaml` :
+ * Data connections of a project (lot L07) — `connection` tag of `merged.yaml`:
  * `findConnections`, `createConnection`, `findConnectionById`, `updateConnection` (JSON Patch),
  * `deleteConnection`, `testConnection`, `inspectConnection`.
  *
- * Appels typés locaux, comme le reste de l'aire Données (le client orval n'est ni versionné ni
- * exporté par `@graal/api`). Le routeur du backend (`DataConnectionRestApiConfig`) n'a **aucun
- * prédicat** d'`Accept` ni de `Content-Type`, comme le volet social : les écritures partent en
- * `application/json`, sans `resource`.
+ * Local typed calls, like the rest of the Data area (the orval client is neither versioned nor
+ * exported by `@graal/api`). The backend router (`DataConnectionRestApiConfig`) has **no
+ * predicate** on `Accept` or `Content-Type`, like the social part: writes are sent as
+ * `application/json`, without `resource`.
  *
- * **Aucune valeur secrète** : `secret_id` NOMME un secret de la plateforme, qui doit porter les
- * labels `graal.systems/project=<projet>` et `lowcode-host=<hôte:port>` (`DataConnectionManager#bound`).
- * Lire = `/project/read` sur le projet ; écrire, tester, inspecter = `/project/edit`.
+ * **No secret value**: `secret_id` NAMES a platform secret, which must carry the
+ * labels `graal.systems/project=<project>` and `lowcode-host=<host:port>` (`DataConnectionManager#bound`).
+ * Read = `/project/read` on the project; write, test, inspect = `/project/edit`.
  */
 export const CONNECTION_TYPES = [
   'postgresql',
@@ -27,34 +27,34 @@ export const CONNECTION_TYPES = [
   'http',
   'hdfs',
   'hive-metastore',
-  // ADR 0114 : un broker Kafka EXTERNE ne se déclare qu'en SASL GSSAPI (Kerberos), `DataConnections#kafka`.
+  // ADR 0114: an EXTERNAL Kafka broker is only declared with SASL GSSAPI (Kerberos), `DataConnections#kafka`.
   'kafka',
 ] as const;
 export type ConnectionType = (typeof CONNECTION_TYPES)[number];
 
 /**
- * Types que graal crée SEUL pour ses ressources gérées (ADR 0108) : un Trino dédié ou un Starburst, un flux Kafka ou
- * Pulsar. Jamais proposés à la création (le backend les refuse en 400), seulement affichés.
+ * Types that graal creates ON ITS OWN for its managed resources (ADR 0108): a dedicated Trino or a Starburst, a
+ * Kafka or Pulsar stream. Never offered at creation (the backend rejects them with 400), only displayed.
  */
 export const MANAGED_CONNECTION_TYPES = ['trino', 'kafka', 'pulsar'] as const;
 export type ManagedConnectionType = (typeof MANAGED_CONNECTION_TYPES)[number];
 /**
- * ADR 0120 : la connexion GÉRÉE d'un magasin (graphe, vecteurs, recherche) porte le nom de son moteur. Créée par
- * graal seul, jamais proposée à la création ; l'énumération `DataConnection.type` du contrat ne les liste pas encore.
+ * ADR 0120: the MANAGED connection of a store (graph, vectors, search) carries its engine's name. Created by
+ * graal only, never offered at creation; the contract's `DataConnection.type` enumeration does not list them yet.
  */
 export const DATASTORE_CONNECTION_TYPES = ['neo4j', 'milvus', 'qdrant', 'opensearch', 'ecphoria'] as const;
 export type DatastoreConnectionType = (typeof DATASTORE_CONNECTION_TYPES)[number];
 export type AnyConnectionType = ConnectionType | ManagedConnectionType;
 
-/** Un type que la console sait nommer : déclarable, ou créé par graal. */
+/** A type the console knows how to name: declarable, or created by graal. */
 export const isKnownConnectionType = (value: unknown): value is AnyConnectionType =>
   typeof value === 'string' &&
   ((CONNECTION_TYPES as readonly string[]).includes(value) ||
     (MANAGED_CONNECTION_TYPES as readonly string[]).includes(value));
 
-/** Les SGBD : hôte, port, base, schéma, utilisateur, chiffrement. */
+/** The DBMSs: host, port, database, schema, user, encryption. */
 export const DATABASE_TYPES = ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle'] as const;
-/** Les systèmes de fichiers : l'explorateur y descend dans des dossiers. */
+/** The file systems: the explorer goes down into folders there. */
 export const FILE_TYPES = ['s3', 'sftp', 'hdfs'] as const;
 
 export const SSL_MODES = ['disable', 'require', 'verify'] as const;
@@ -68,7 +68,7 @@ export const AUTH_TYPES = [
   'oauth2-jwt-bearer',
 ] as const;
 export const OAUTH_AUTH_TYPES = ['oauth2-client-credentials', 'oauth2-jwt-bearer'] as const;
-/** Version majeure d'un métastore Hive ; `4` : les runs Spark chargent le client Hive 3.1 de l'image. */
+/** Major version of a Hive metastore; `4`: Spark runs load the image's Hive 3.1 client. */
 export const HIVE_VERSIONS = ['1', '2', '3', '4'] as const;
 export type HiveVersion = (typeof HIVE_VERSIONS)[number];
 export type AuthType = (typeof AUTH_TYPES)[number];
@@ -80,7 +80,7 @@ export const isDatabaseType = (value: unknown): boolean =>
 export const isFileType = (value: unknown): boolean =>
   typeof value === 'string' && (FILE_TYPES as readonly string[]).includes(value);
 
-/** `DataConnection` du contrat. */
+/** The contract's `DataConnection`. */
 export type ContractConnection = {
   id?: string;
   name?: string;
@@ -108,30 +108,30 @@ export type ContractConnection = {
   kerberos_principal?: string;
   kerberos_kdcs?: string[];
   kerberos_service_principal?: string;
-  /** Déprécié (ADR 0114, K2) : l'identité du KDC géré, ancien mode. */
+  /** Deprecated (ADR 0114, K2): the identity of the managed KDC, old mode. */
   kerberos_managed?: boolean;
-  /** ADR 0114, K2 : l'identité Kerberos du projet sous laquelle la connexion s'authentifie. */
+  /** ADR 0114, K2: the project's Kerberos identity under which the connection authenticates. */
   kerberos_identity_id?: string;
   datanodes?: string[];
   catalog_sync?: boolean;
   hive_version?: HiveVersion;
   /**
-   * ADR 0108 : l'entrepôt GÉRÉ que la connexion désigne. graal-api le joint alors par la politique de l'entrepôt, en
-   * TLS épinglé sur son certificat, quel que soit `ssl_mode`.
+   * ADR 0108: the MANAGED warehouse the connection points to. graal-api then reaches it through the warehouse's
+   * policy, in TLS pinned on its certificate, whatever `ssl_mode` is.
    */
   data_warehouse_id?: string;
-  /** ADR 0120 : le magasin GÉRÉ (neo4j, milvus, qdrant, opensearch, ecphoria) que la connexion désigne. */
+  /** ADR 0120: the MANAGED store (neo4j, milvus, qdrant, opensearch, ecphoria) the connection points to. */
   data_store_id?: string;
-  /** ADR 0108 : le flux GÉRÉ (kafka, pulsar) que la connexion désigne. */
+  /** ADR 0108: the MANAGED stream (kafka, pulsar) the connection points to. */
   stream_id?: string;
-  /** ADR 0108 : vrai pour la connexion que graal a créée pour sa ressource ; elle part avec elle. */
+  /** ADR 0108: true for the connection graal created for its resource; it goes away with it. */
   managed?: boolean;
   owner?: string;
   created?: string;
   updated?: string;
 };
 
-/** Corps d'une création : les champs du contrat, jamais une valeur secrète. */
+/** Body of a creation: the contract's fields, never a secret value. */
 export type ConnectionInput = Omit<
   ContractConnection,
   'id' | 'project_id' | 'owner' | 'created' | 'updated' | 'managed' | 'stream_id'
@@ -140,13 +140,13 @@ export type ConnectionInput = Omit<
   type: ConnectionType;
 };
 
-/** `ConnectionTestResult` : un échec est un RÉSULTAT (`ok: false`), pas une erreur HTTP. */
+/** `ConnectionTestResult`: a failure is a RESULT (`ok: false`), not an HTTP error. */
 export type ConnectionTestResult = {
   ok?: boolean;
   latency_ms?: number;
   message?: string;
   server?: string;
-  /** SFTP : l'empreinte observée, rendue SANS authentification quand aucune n'est épinglée. */
+  /** SFTP: the observed fingerprint, returned WITHOUT authentication when none is pinned. */
   host_key?: string;
 };
 
@@ -157,7 +157,7 @@ export type InspectedObject = {
 };
 export type InspectedColumn = { name?: string; type?: string; nullable?: boolean };
 
-/** `ConnectionInspection` : sans objet, la liste ; avec, ses colonnes et ses premières lignes. */
+/** `ConnectionInspection`: without an object, the list; with one, its columns and first rows. */
 export type ConnectionInspection = {
   object?: string;
   format?: string;
@@ -168,7 +168,7 @@ export type ConnectionInspection = {
   elapsed_ms?: number;
 };
 
-/** Port par défaut du type (`DataConnection#effectivePort`) ; 0 pour S3 et HTTP. */
+/** Default port of the type (`DataConnection#effectivePort`); 0 for S3 and HTTP. */
 export function defaultPort(type: string | undefined): number {
   switch (type) {
     case 'postgresql':
@@ -194,9 +194,9 @@ export function defaultPort(type: string | undefined): number {
 }
 
 /**
- * Destination canonique `hôte:port` en minuscules (`DataConnection#destination`) : le label
- * `lowcode-host` que le secret doit porter. `undefined` pour S3 (le bucket porte la sienne) et
- * pour une connexion encore incomplète.
+ * Canonical destination `host:port` in lowercase (`DataConnection#destination`): the
+ * `lowcode-host` label the secret must carry. `undefined` for S3 (the bucket carries its own) and
+ * for a still incomplete connection.
  */
 export function connectionDestination(connection: {
   type?: string | undefined;
@@ -220,14 +220,14 @@ export function connectionDestination(connection: {
   return `${connection.host.trim().toLowerCase()}:${port}`;
 }
 
-/** Labels qu'un secret de connexion doit porter (`LowCodeCredentials`). */
+/** Labels a connection secret must carry (`LowCodeCredentials`). */
 export const PROJECT_LABEL = 'graal.systems/project';
 export const HOST_LABEL = 'lowcode-host';
-/** ADR 0112 : l'hôte de `base_url`, en plus de `lowcode-host` (hôte de `token_url`). */
+/** ADR 0112: the host of `base_url`, in addition to `lowcode-host` (host of `token_url`). */
 export const API_HOST_LABEL = 'lowcode-api-host';
-/** Un secret de bucket ne sert jamais à une connexion (`DataConnectionManager#bound`). */
+/** A bucket secret is never used for a connection (`DataConnectionManager#bound`). */
 export const BUCKET_SECRET_LABEL = 'bucket';
-/** Une keytab Kerberos ne sert qu'à une connexion kerbérisée, et une telle connexion n'accepte qu'elle (ADR 0105). */
+/** A Kerberos keytab is only used for a kerberized connection, and such a connection accepts only it (ADR 0105). */
 export const KEYTAB_LABEL = 'graal.systems/kerberos-keytab';
 
 const enc = encodeURIComponent;
@@ -244,22 +244,22 @@ export const getConnection = (projectId: string, id: string, signal?: AbortSigna
 export const createConnection = (projectId: string, input: ConnectionInput) =>
   apiFetch<ContractConnection>({ url: connectionsUrl(projectId), method: 'POST', data: input });
 
-/** Édition en JSON Patch RFC 6902 (règle 5 de `web/CLAUDE.md`). */
+/** Editing as RFC 6902 JSON Patch (rule 5 of `web/CLAUDE.md`). */
 export const patchConnection = (projectId: string, id: string, operations: JsonPatchOperation[]) =>
   apiFetch<ContractConnection>({ url: connectionUrl(projectId, id), method: 'PATCH', data: operations });
 
-/** 202 sans corps. */
+/** 202 without a body. */
 export const deleteConnection = (projectId: string, id: string) =>
   apiFetch<void>({ url: connectionUrl(projectId, id), method: 'DELETE' });
 
-/** `POST …/test` — sans corps. `data: {}` pose un `Content-Type` JSON, que le backend ignore. */
+/** `POST …/test` — without a body. `data: {}` sets a JSON `Content-Type`, which the backend ignores. */
 export const testConnection = (projectId: string, id: string) =>
   apiFetch<ConnectionTestResult>({ url: `${connectionUrl(projectId, id)}/test`, method: 'POST', data: {} });
 
-/** Lignes par page de l'aperçu : `limit` du serveur (≤ 100) ; la page suivante passe `offset` (additif, ≤ 1 000). */
+/** Rows per preview page: the server's `limit` (≤ 100); the next page passes `offset` (additive, ≤ 1,000). */
 export const INSPECT_LIMIT = 50;
 
-/** `POST …/inspect` — lecture seule ; `limit` de 1 à 100 (défaut du backend : 20). */
+/** `POST …/inspect` — read-only; `limit` from 1 to 100 (backend default: 20). */
 export const inspectConnection = (
   projectId: string,
   id: string,
@@ -273,11 +273,11 @@ export const inspectConnection = (
     signal,
   });
 
-/** Épingler l'empreinte SFTP observée : `add /host_key` (un `add` remplace une valeur existante). */
+/** Pin the observed SFTP fingerprint: `add /host_key` (an `add` replaces an existing value). */
 export const pinHostKey = (projectId: string, id: string, hostKey: string) =>
   patchConnection(projectId, id, [{ op: 'add', path: '/host_key', value: hostKey }]);
 
-// --- requêtes ----------------------------------------------------------------
+// --- queries -----------------------------------------------------------------
 
 export const connectionKeys = {
   all: (tenant: string, projectId: string) => [tenant, 'project', projectId, 'connections'] as const,
@@ -299,7 +299,7 @@ export const connectionQuery = (tenant: string, projectId: string, id: string) =
     queryFn: ({ signal }) => getConnection(projectId, id, signal),
   });
 
-/** Une inspection est un POST en LECTURE : mise en cache comme une requête, par objet. */
+/** An inspection is a READ-ONLY POST: cached like a query, per object. */
 export const inspectionQuery = (tenant: string, projectId: string, id: string, object: string, page = 0) =>
   queryOptions({
     queryKey: connectionKeys.inspection(tenant, projectId, id, object, page),

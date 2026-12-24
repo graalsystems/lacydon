@@ -50,48 +50,48 @@ import java.util.Map;
 
 
 /**
- * Le stockage objet d'un locataire sur le <strong>RGW Ceph</strong> : un utilisateur RGW par
- * locataire, trois buckets ({@code <id>-libraries}, {@code <id>-projects} et, depuis le 2026-10-30,
- * {@code <id>-datalake} : voir {@link TenantBuckets}), et les identifiants scelles dans les
- * metadonnees (ADR 0015). Les trois buckets partagent l'utilisateur et sa premiere cle S3 : ajouter le
- * lac a un locataire existant ne fait tourner aucune cle.
+ * A tenant's object storage on the <strong>Ceph RGW</strong>: one RGW user per
+ * tenant, three buckets ({@code <id>-libraries}, {@code <id>-projects} and, since 2026-10-30,
+ * {@code <id>-datalake}: see {@link TenantBuckets}), and the credentials sealed in the
+ * metadata (ADR 0015). The three buckets share the user and its first S3 key: adding the
+ * lake to an existing tenant rotates no key.
  *
- * <p>C'est l'adaptateur de <strong>dev et de prod</strong> ({@code api.s3.adminType: ceph}).
- * {@link MinioTenantPlatformAdapter} est celui de la boucle locale.
+ * <p>This is the adapter of <strong>dev and prod</strong> ({@code api.s3.adminType: ceph}).
+ * {@link MinioTenantPlatformAdapter} is that of the local loop.
  *
- * <h2>Ce qui a ete corrige le 2026-09-26, et qui n'avait jamais tourne</h2>
- * <p>Cet adaptateur n'a <strong>jamais ete execute contre un Ceph reel</strong> (dette 27 de
- * {@code backend/CLAUDE.md}), et son seul test etait un {@code @Test} au corps entierement
- * commente. Or c'est le premier appel qui part apres un deploiement : {@code POST /tenants}.
- * Cinq defauts relus un par un, tous de la meme famille que ceux deja trouves cote MinIO :</p>
+ * <h2>What was fixed on 2026-09-26, and had never run</h2>
+ * <p>This adapter has <strong>never been executed against a real Ceph</strong> (debt 27 of
+ * {@code backend/CLAUDE.md}), and its only test was a {@code @Test} with an entirely
+ * commented-out body. Yet it is the first call made after a deployment: {@code POST /tenants}.
+ * Five defects re-read one by one, all of the same family as those already found on the MinIO side:</p>
  * <ol>
- *   <li><strong>{@code "null/admin"}.</strong> L'endpoint venait de
- *       {@code platformDefaultConfig.getMetadatas().get(...)} sans controle : absent, la
- *       concatenation produisait l'URL litterale {@code null/admin} et l'erreur ne nommait
- *       rien. Meme correctif que MinIO : {@link #endpointFor} rend
- *       {@code TENANT_CONFIGURATION_ERROR} en nommant {@code GRAAL_S3_ENDPOINT_INTERNAL}.</li>
- *   <li><strong>La suppression laissait l'utilisateur RGW.</strong> {@code removeBucket} seul :
- *       le locataire supprime, son identite S3 restait valide, avec ses cles. Meme famille que
- *       les trois realms Keycloak orphelins du chantier 11.</li>
- *   <li><strong>Blocage sur la boucle d'evenements.</strong> {@code RgwAdmin} est un client
- *       <strong>bloquant</strong> (OkHttp) ; {@code createTenantResources} etait bien sur
- *       {@code boundedElastic()}, {@code deleteTenantResources} <strong>ne l'etait pas</strong>.
- *       En WebFlux, c'est un thread d'event-loop qu'on immobilise sur un appel reseau.</li>
- *   <li><strong>{@code get(0)} et {@code Optional.get()} nus.</strong> Un utilisateur existant
- *       sans cle S3, ou disparu entre le {@code createUser} et le {@code getUserInfo}, sortait
- *       en {@code IndexOutOfBoundsException} / {@code NoSuchElementException} — donc en 500
- *       anonyme, sur le chemin de creation d'un locataire.</li>
- *   <li><strong>Aucune verification positive.</strong> C'est la lecon la plus chere du chantier
- *       11 : SeaweedFS acceptait les appels d'administration MinIO en les transformant en
- *       OBJETS, et un locataire repartait avec des identifiants inexistants. On ne suppose donc
- *       plus : apres creation, une requete S3 <strong>signee avec les cles du locataire</strong>
- *       ({@code HeadBucket}) doit reussir, sinon la creation echoue en le disant.</li>
+ *   <li><strong>{@code "null/admin"}.</strong> The endpoint came from
+ *       {@code platformDefaultConfig.getMetadatas().get(...)} without a check: absent, the
+ *       concatenation produced the literal URL {@code null/admin} and the error named
+ *       nothing. Same fix as MinIO: {@link #endpointFor} returns
+ *       {@code TENANT_CONFIGURATION_ERROR} naming {@code GRAAL_S3_ENDPOINT_INTERNAL}.</li>
+ *   <li><strong>Deletion left the RGW user.</strong> {@code removeBucket} only:
+ *       with the tenant deleted, its S3 identity remained valid, with its keys. Same family as
+ *       the three orphaned Keycloak realms of workstream 11.</li>
+ *   <li><strong>Blocking on the event loop.</strong> {@code RgwAdmin} is a
+ *       <strong>blocking</strong> client (OkHttp); {@code createTenantResources} was indeed on
+ *       {@code boundedElastic()}, {@code deleteTenantResources} <strong>was not</strong>.
+ *       In WebFlux, that ties up an event loop thread on a network call.</li>
+ *   <li><strong>Bare {@code get(0)} and {@code Optional.get()}.</strong> An existing user
+ *       without an S3 key, or vanished between {@code createUser} and {@code getUserInfo}, came out
+ *       as {@code IndexOutOfBoundsException} / {@code NoSuchElementException} — so as an anonymous
+ *       500, on the tenant creation path.</li>
+ *   <li><strong>No positive verification.</strong> This is the most expensive lesson of workstream
+ *       11: SeaweedFS accepted MinIO administration calls by turning them into
+ *       OBJECTS, and a tenant left with nonexistent credentials. So we no longer assume:
+ *       after creation, an S3 request <strong>signed with the tenant's keys</strong>
+ *       ({@code HeadBucket}) must succeed, otherwise creation fails and says so.</li>
  * </ol>
  *
- * <p>Reste non verifie, et c'est dit : <strong>rien de tout ceci n'a tourne contre un vrai
- * RGW</strong>. Les cinq correctifs sont des defauts lus dans le code et couverts par
- * {@code CephTenantPlatformAdapterTests} avec un {@code RgwAdmin} simule. La premiere creation de
- * locataire sur {@code dev} reste la mesure qui compte.
+ * <p>Still unverified, and stated: <strong>none of this has run against a real
+ * RGW</strong>. The five fixes are defects read in the code and covered by
+ * {@code CephTenantPlatformAdapterTests} with a mock {@code RgwAdmin}. The first tenant
+ * creation on {@code dev} remains the measurement that counts.
  */
 @Slf4j
 @Service
@@ -99,7 +99,7 @@ import java.util.Map;
 public class CephTenantPlatformAdapter implements TenantPlatformAdapter {
 
     private static final List<String> BUCKET_PREFIXES = TenantBuckets.PREFIXES;
-    /** Le coffre des locataires (ADR 0015) : les identifiants S3 sont scelles dans les metadonnees, plus dans Vault. */
+    /** The tenants' vault (ADR 0015): S3 credentials are sealed in the metadata, no longer in Vault. */
     private final TenantSecretStore tenantSecretStore;
     private final PlatformDefaultConfig platformDefaultConfig;
     @Value("${s3.admin.access-id}")
@@ -111,10 +111,10 @@ public class CephTenantPlatformAdapter implements TenantPlatformAdapter {
     @Getter
     private SdkAsyncHttpClient httpClient;
 
-    /** Couture de test du vrai contexte (il n'y a pas de RGW dans la suite) ; {@code null} = le vrai client. */
+    /** Test seam of the real context (there is no RGW in the suite); {@code null} = the real client. */
     private volatile java.util.function.Function<String, RgwAdmin> rgwAdmins;
 
-    /** Remplace la fabrique d'administration RGW ; rend la précédente pour qu'un test la remette. */
+    /** Replaces the RGW administration factory; returns the previous one so that a test can put it back. */
     public java.util.function.Function<String, RgwAdmin> setRgwAdmins(java.util.function.Function<String, RgwAdmin> rgwAdmins) {
         java.util.function.Function<String, RgwAdmin> previous = this.rgwAdmins;
         this.rgwAdmins = rgwAdmins;
@@ -123,8 +123,8 @@ public class CephTenantPlatformAdapter implements TenantPlatformAdapter {
 
     @PostConstruct
     public void init() {
-        // Certificats VÉRIFIÉS (2026-10-05) : le RGW est en HTTP interne, MinIO local aussi ; un S3
-        // en HTTPS à certificat privé se déclare par le truststore de la JVM (NoInsecureTlsTest).
+        // Certificates VERIFIED (2026-10-05): the RGW is in internal HTTP, local MinIO too; an S3
+        // over HTTPS with a private certificate is declared through the JVM truststore (NoInsecureTlsTest).
         this.httpClient = NettyNioAsyncHttpClient.builder()
                 .writeTimeout(Duration.ofMillis(3000))
                 .connectionTimeout(Duration.ofMillis(3000))
@@ -138,28 +138,28 @@ public class CephTenantPlatformAdapter implements TenantPlatformAdapter {
     }
 
     /**
-     * L'endpoint interne du stockage, par defaut de plateforme ({@code platform.default.metadatas},
-     * alimente par {@code GRAAL_S3_ENDPOINT_INTERNAL}).
+     * The internal storage endpoint, by platform default ({@code platform.default.metadatas},
+     * fed by {@code GRAAL_S3_ENDPOINT_INTERNAL}).
      *
-     * <p>Absent, on le DIT. Avant, {@code null} etait concatene : l'administration RGW etait
-     * appelee sur l'URL litterale {@code null/admin}, et l'erreur ne nommait ni la cle ni la
-     * variable. Strictement le meme correctif que {@code MinioTenantPlatformAdapter.endpointFor}.
+     * <p>Absent, we SAY so. Before, {@code null} was concatenated: RGW administration was
+     * called on the literal URL {@code null/admin}, and the error named neither the key nor the
+     * variable. Strictly the same fix as {@code MinioTenantPlatformAdapter.endpointFor}.
      */
     String endpointFor(String prefix) {
         String key = prefix + "-blob-storage-endpoint-internal";
         String endpoint = this.platformDefaultConfig.getMetadatas().get(key);
         if (endpoint == null || endpoint.isBlank()) {
-            log.error("platform.default.metadatas.{} est vide : poser GRAAL_S3_ENDPOINT_INTERNAL (backend/ENV.md SS2.4)", key);
+            log.error("platform.default.metadatas.{} is empty: set GRAAL_S3_ENDPOINT_INTERNAL (backend/ENV.md SS2.4)", key);
             throw StandardErrorCodes.TENANT_CONFIGURATION_ERROR.wrapAsException();
         }
         return endpoint;
     }
 
     /**
-     * La couture de test : {@code RgwAdmin} est une interface, mais sa construction est un
-     * builder qui ouvre une connexion. L'isoler ici permet d'eprouver la logique de cet
-     * adaptateur sans un vrai RGW — ce qui, vu qu'il n'a jamais tourne contre un vrai RGW, est
-     * la seule couverture possible aujourd'hui.
+     * The test seam: {@code RgwAdmin} is an interface, but building it is a
+     * builder that opens a connection. Isolating it here makes it possible to exercise the logic of this
+     * adapter without a real RGW — which, given that it has never run against a real RGW, is
+     * the only coverage possible today.
      */
     RgwAdmin rgwAdmin(String endpoint) {
         java.util.function.Function<String, RgwAdmin> seam = this.rgwAdmins;
@@ -174,7 +174,7 @@ public class CephTenantPlatformAdapter implements TenantPlatformAdapter {
     }
 
     public S3AsyncClient s3Client(Metadata metadata, String prefix) {
-        // 2026-10-03 : un locataire sans stockage configuré rendait 500 (NPE sur .toString()) ; 400 nommé.
+        // 2026-10-03: a tenant without configured storage returned 500 (NPE on .toString()); explicit 400.
         String accessKeyId = graal.systems.core.TenantStorage.require(metadata, prefix + "-blob-storage-access-id");
         String accessKeySecret = graal.systems.core.TenantStorage.require(metadata, prefix + "-blob-storage-access-secret");
         String region = graal.systems.core.TenantStorage.require(metadata, prefix + "-blob-storage-region");
@@ -202,32 +202,32 @@ public class CephTenantPlatformAdapter implements TenantPlatformAdapter {
 
     @Override
     public Mono<Tenant> deleteTenantResources(Tenant tenant) {
-        // `boundedElastic` : RgwAdmin est un client BLOQUANT (OkHttp). Sans ce `subscribeOn`, la
-        // suppression d'un locataire immobilise un thread d'event-loop de Netty sur un appel
-        // reseau — `createTenantResources` l'avait, celle-ci ne l'avait pas.
+        // `boundedElastic`: RgwAdmin is a BLOCKING client (OkHttp). Without this `subscribeOn`, deleting a
+        // tenant ties up a Netty event loop thread on a network
+        // call — `createTenantResources` had it, this one did not.
         return Mono.fromCallable(() -> {
             BUCKET_PREFIXES.forEach(prefix -> {
                 String bucket = tenant.getId() + "-" + prefix;
                 RgwAdmin rgwAdmin = rgwAdmin(endpointFor(prefix));
-                // Idempotent : un bucket deja absent n'est pas une erreur. `removeBucket` de
-                // radosgw-admin4j passe `purge-objects`, donc un bucket NON VIDE part aussi —
-                // c'est voulu, la suppression d'un locataire supprime ses donnees.
+                // Idempotent: an already absent bucket is not an error. radosgw-admin4j's `removeBucket`
+                // passes `purge-objects`, so a NON-EMPTY bucket goes too —
+                // this is intended, deleting a tenant deletes its data.
                 try {
                     rgwAdmin.removeBucket(bucket);
                 } catch (RuntimeException e) {
-                    log.info("Bucket RGW {} deja absent ou non supprimable pour le locataire {} ({})",
+                    log.info("RGW bucket {} already missing or cannot be deleted for tenant {} ({})",
                             bucket, tenant.getId(), e.getMessage());
                 }
             });
-            // L'UTILISATEUR RGW, qui survivait. Un locataire supprime laissait derriere lui une
-            // identite S3 valide, avec ses cles : c'est la meme famille que les trois realms
-            // Keycloak orphelins du chantier 11. Un seul utilisateur pour les trois buckets, donc
-            // une seule suppression, APRES les buckets (RGW refuse de supprimer un proprietaire
-            // qui a encore des buckets).
+            // The RGW USER, which survived. A deleted tenant left behind a valid
+            // S3 identity, with its keys: it is the same family as the three orphaned Keycloak
+            // realms of workstream 11. A single user for the three buckets, so
+            // a single deletion, AFTER the buckets (RGW refuses to delete an owner
+            // who still has buckets).
             try {
                 rgwAdmin(endpointFor(BUCKET_PREFIXES.get(0))).removeUser(tenant.getId());
             } catch (RuntimeException e) {
-                log.info("Utilisateur RGW {} deja absent ({})", tenant.getId(), e.getMessage());
+                log.info("RGW user {} already missing ({})", tenant.getId(), e.getMessage());
             }
             return tenant;
         }).subscribeOn(Schedulers.boundedElastic());
@@ -247,16 +247,16 @@ public class CephTenantPlatformAdapter implements TenantPlatformAdapter {
                     if (TenantBuckets.foreignDatalake(tenant)) {
                         return;
                     }
-                    // Réglages absents seulement (endpoint, région…) : un lac posé à la main garde les siens.
+                    // Missing settings only (endpoint, region…): a lake set up by hand keeps its own.
                     TenantBuckets.completeDatalakeSettings(tenant, this.platformDefaultConfig);
                 }
 
-                // Reprovisionnement idempotent (2026-10-04) : des clés en place qu'une requête signée accepte
-                // ne déclenchent NI création d'utilisateur NI génération de clé ; un run en cours les détient.
-                // Le lac est éprouvé sur SON bucket s'il en a un (posé à la main en dev, 2026-10-30).
+                // Idempotent reprovisioning (2026-10-04): keys in place that a signed request accepts
+                // trigger NEITHER user creation NOR key generation; a run in progress holds them.
+                // The lake is exercised on ITS bucket if it has one (set up by hand on dev, 2026-10-30).
                 String inPlace = TenantBuckets.inPlace(tenant, prefix);
                 if (keysStillWork(tenant, prefix, inPlace)) {
-                    log.info("Bucket {} : les identifiants en place sont acceptés, l'utilisateur RGW n'est pas touché", inPlace);
+                    log.info("Bucket {}: the existing credentials are accepted, the RGW user is not touched", inPlace);
                     tenant.getMetadata().set(prefix + "-blob-storage-bucket", inPlace);
                     return;
                 }
@@ -264,7 +264,7 @@ public class CephTenantPlatformAdapter implements TenantPlatformAdapter {
                 String bucket = TenantBuckets.ours(tenant, prefix);
                 log.info("Create bucket {} on Ceph for {}/{}...", bucket, tenant.getName(), tenant.getId());
                 if (datalake) {
-                    // Clés absentes ou REFUSÉES : le lac est (re)créé sur le stockage de la plateforme, avec ses réglages.
+                    // Keys absent or REFUSED: the lake is (re)created on the platform's storage, with its settings.
                     TenantBuckets.platformDatalakeSettings(tenant, this.platformDefaultConfig);
                 }
 
@@ -284,21 +284,21 @@ public class CephTenantPlatformAdapter implements TenantPlatformAdapter {
                         user = rgwAdmin.createUser(tenant.getId(), params);
                     } catch (RgwAdminException e) {
                         log.info("Ceph Object user {} for tenant {}/{} already exists", tenant.getId(), tenant.getId(), tenant.getName());
-                        // `.get()` NU sur l'Optional : si l'utilisateur a disparu entre le
-                        // createUser et cette relecture (ou si le RGW rend autre chose que ce
-                        // qu'on croit), c'etait un NoSuchElementException, donc un 500 anonyme au
-                        // milieu de la creation d'un locataire. On le nomme.
+                        // BARE `.get()` on the Optional: if the user vanished between
+                        // createUser and this re-read (or if the RGW returns something other than what
+                        // we believe), it was a NoSuchElementException, so an anonymous 500 in the
+                        // middle of creating a tenant. We name it.
                         user = rgwAdmin.getUserInfo(tenant.getId()).orElseThrow(() -> {
-                            log.error("Le RGW dit que l'utilisateur {} existe deja et ne le rend pas : administration RGW incoherente",
+                            log.error("RGW says user {} already exists and does not return it: inconsistent RGW administration",
                                     tenant.getId());
                             return StandardErrorCodes.TENANT_CONFIGURATION_ERROR.wrapAsException();
                         });
                     }
-                    // `get(0)` NU : un utilisateur RGW existant SANS cle S3 (cree a la main sans
-                    // `generate-key`, ou dont les cles ont ete revoquees) sortait en
+                    // BARE `get(0)`: an existing RGW user WITHOUT an S3 key (created by hand without
+                    // `generate-key`, or whose keys were revoked) came out as
                     // IndexOutOfBoundsException.
                     if (user.getS3Credentials() == null || user.getS3Credentials().isEmpty()) {
-                        log.error("L'utilisateur RGW {} n'a aucune cle S3 : la creer avec"
+                        log.error("RGW user {} has no S3 key: create it with"
                                 + " `radosgw-admin key create --uid={} --key-type=s3 --gen-access-key`",
                                 tenant.getId(), tenant.getId());
                         throw StandardErrorCodes.TENANT_CONFIGURATION_ERROR.wrapAsException();
@@ -314,34 +314,34 @@ public class CephTenantPlatformAdapter implements TenantPlatformAdapter {
 
                     S3AsyncClient s3AsyncClient = s3Client(tenant.getMetadata(), prefix);
 
-                    // Create bucket. `.join()` : le futur n'etait jamais attendu, donc un
-                    // echec de creation passait inapercu et le locataire naissait sans bucket.
+                    // Create bucket. `.join()`: the future was never awaited, so a
+                    // creation failure went unnoticed and the tenant was born without a bucket.
                     CreateBucketRequest request = CreateBucketRequest.builder()
                             .bucket(bucket)
                             .build();
                     createBucketIfAbsent(s3AsyncClient, request);
 
-                    // ── LA PREUVE, et pourquoi elle n'est pas facultative ──────────────────
-                    // Lecon du chantier 11 : SeaweedFS acceptait les appels d'administration
-                    // MinIO en les transformant en OBJETS — trois appels, trois objets, aucune
-                    // erreur — et le locataire repartait avec des identifiants inexistants,
-                    // decouverts en 403 a sa premiere requete signee. On ne suppose donc plus
-                    // qu'un 2xx d'administration veut dire que ca marche : on refait UNE requete
-                    // S3 signee AVEC LES CLES DU LOCATAIRE. Si elle echoue, la creation echoue
-                    // ici, ou on sait encore pourquoi.
-                    verifierAcces(tenant, bucket, s3AsyncClient);
+                    // ── THE PROOF, and why it is not optional ──────────────────
+                    // Lesson of workstream 11: SeaweedFS accepted MinIO administration
+                    // calls by turning them into OBJECTS — three calls, three objects, no
+                    // error — and the tenant left with nonexistent credentials,
+                    // discovered as a 403 on its first signed request. So we no longer assume
+                    // that an administration 2xx means it works: we make ONE signed S3
+                    // request again WITH THE TENANT'S KEYS. If it fails, creation fails
+                    // here, where we still know why.
+                    checkAccess(tenant, bucket, s3AsyncClient);
 
-                    // ADR 0015 : scelles dans les metadonnees (plus de sentinelle, plus de Vault).
-                    // Le nom du bucket n'est pas un secret et reste en clair.
+                    // ADR 0015: sealed in the metadata (no more sentinel, no more Vault).
+                    // The bucket name is not a secret and stays in plaintext.
                     this.tenantSecretStore.sealInto(tenant, prefix + "-blob-storage-access-id", accessKey);
                     this.tenantSecretStore.sealInto(tenant, prefix + "-blob-storage-access-secret", secretKey);
                     tenant.getMetadata().set(prefix + "-blob-storage-bucket", bucket);
 
                 } catch (InternalException e) {
-                    // ⚠️ NE PAS RE-EMBALLER. Le `catch (Exception)` ci-dessous enveloppait TOUT
-                    // dans une RuntimeException, y compris les erreurs qu'on vient de nommer :
-                    // le code `TENANT_CONFIGURATION_ERROR` etait perdu et le client recevait un
-                    // 500 `UNKNOWN`. Nommer une erreur puis l'emballer ne sert a rien.
+                    // ⚠️ DO NOT RE-WRAP. The `catch (Exception)` below wrapped EVERYTHING
+                    // in a RuntimeException, including the errors we had just named:
+                    // the `TENANT_CONFIGURATION_ERROR` code was lost and the client received a
+                    // 500 `UNKNOWN`. Naming an error then wrapping it is pointless.
                     throw e;
                 } catch (Exception e) {
                     log.error("Error when creating bucket " + bucket, e);
@@ -353,21 +353,21 @@ public class CephTenantPlatformAdapter implements TenantPlatformAdapter {
     }
 
     /**
-     * Cree le bucket ; s'il existe deja ET appartient au locataire ({@code BucketAlreadyOwnedByYou}),
-     * c'est le cas du reprovisionnement (2026-10-03) : rien a faire. S'il appartient a un AUTRE
-     * proprietaire ({@code BucketAlreadyExists}), on refuse en le nommant : les donnees du locataire
-     * iraient dans le bucket de quelqu'un d'autre.
+     * Creates the bucket; if it already exists AND belongs to the tenant ({@code BucketAlreadyOwnedByYou}),
+     * that is the reprovisioning case (2026-10-03): nothing to do. If it belongs to ANOTHER
+     * owner ({@code BucketAlreadyExists}), we refuse and name it: the tenant's data
+     * would go into someone else's bucket.
      */
     void createBucketIfAbsent(S3AsyncClient s3AsyncClient, CreateBucketRequest request) {
         try {
             s3AsyncClient.createBucket(request).join();
         } catch (java.util.concurrent.CompletionException e) {
             if (e.getCause() instanceof software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException) {
-                log.info("Bucket {} deja present et au locataire : conserve", request.bucket());
+                log.info("Bucket {} already present and owned by the tenant: kept", request.bucket());
                 return;
             }
             if (e.getCause() instanceof software.amazon.awssdk.services.s3.model.BucketAlreadyExistsException) {
-                log.error("Le bucket {} existe et appartient a un AUTRE proprietaire : le locataire ne peut pas l'utiliser",
+                log.error("Bucket {} exists and belongs to ANOTHER owner: the tenant cannot use it",
                         request.bucket());
                 throw StandardErrorCodes.ILLEGAL_OPERATION.wrapAsException(
                         "Bucket " + request.bucket() + " already exists and belongs to another owner");
@@ -377,16 +377,16 @@ public class CephTenantPlatformAdapter implements TenantPlatformAdapter {
     }
 
     /**
-     * Une requete S3 <strong>signee avec les cles du locataire</strong> sur son propre bucket.
+     * An S3 request <strong>signed with the tenant's keys</strong> on its own bucket.
      *
-     * <p>{@code HeadBucket} suffit et ne lit rien : il repond 200 si les identifiants sont
-     * acceptes ET si le bucket est visible par eux. C'est exactement ce que l'administration RGW
-     * ne prouve pas.
+     * <p>{@code HeadBucket} is enough and reads nothing: it answers 200 if the credentials are
+     * accepted AND if the bucket is visible to them. This is exactly what RGW administration
+     * does not prove.
      */
     /**
-     * Les clés du préfixe, déjà dans les métadonnées (en clair ou scellées), voient-elles le bucket ?
-     * {@code false} si elles manquent ou si l'endpoint les refuse (réponse d'erreur S3) ; toute autre erreur
-     * fait échouer l'appel sans rien réécrire (une panne passagère ne doit pas faire tourner les clés).
+     * Do the prefix's keys, already in the metadata (plaintext or sealed), see the bucket?
+     * {@code false} if they are missing or if the endpoint refuses them (S3 error response); any other error
+     * fails the call without rewriting anything (a passing outage must not rotate the keys).
      */
     boolean keysStillWork(Tenant tenant, String prefix, String bucket) {
         String id = clear(tenant, prefix + "-blob-storage-access-id");
@@ -403,13 +403,13 @@ public class CephTenantPlatformAdapter implements TenantPlatformAdapter {
             return true;
         } catch (java.util.concurrent.CompletionException e) {
             if (e.getCause() instanceof software.amazon.awssdk.services.s3.model.S3Exception refused) {
-                log.info("Bucket {} : les identifiants en place sont refusés ({}), ils seront recréés", bucket, refused.statusCode());
+                log.info("Bucket {}: the existing credentials are refused ({}), they will be recreated", bucket, refused.statusCode());
                 return false;
             }
-            log.error("Bucket {} : vérification des identifiants impossible, rien n'est réécrit", bucket, e);
+            log.error("Bucket {}: unable to check the credentials, nothing is rewritten", bucket, e);
             throw new IllegalStateException("S3 credentials check failed for bucket " + bucket, e);
         } catch (InternalException e) {
-            // métadonnée de configuration manquante (région, endpoint) : le chemin de création la nommera
+            // missing configuration metadata (region, endpoint): the creation path will name it
             return false;
         }
     }
@@ -423,13 +423,13 @@ public class CephTenantPlatformAdapter implements TenantPlatformAdapter {
         return this.tenantSecretStore.isSealed(text) ? this.tenantSecretStore.open(tenant, key, text) : text;
     }
 
-    void verifierAcces(Tenant tenant, String bucket, S3AsyncClient commeLocataire) {
+    void checkAccess(Tenant tenant, String bucket, S3AsyncClient asTenant) {
         try {
-            commeLocataire.headBucket(HeadBucketRequest.builder().bucket(bucket).build()).join();
+            asTenant.headBucket(HeadBucketRequest.builder().bucket(bucket).build()).join();
         } catch (RuntimeException e) {
-            log.error("Le bucket {} a ete cree mais les identifiants du locataire {} ne le voient pas :"
-                    + " l'administration RGW a repondu 2xx sans rien faire, ou les droits de"
-                    + " l'utilisateur ne couvrent pas son bucket", bucket, tenant.getId(), e);
+            log.error("Bucket {} was created but the credentials of tenant {} do not see it:"
+                    + " the RGW administration answered 2xx without doing anything, or the permissions of"
+                    + " the user do not cover its bucket", bucket, tenant.getId(), e);
             throw StandardErrorCodes.TENANT_CONFIGURATION_ERROR.wrapAsException();
         }
     }

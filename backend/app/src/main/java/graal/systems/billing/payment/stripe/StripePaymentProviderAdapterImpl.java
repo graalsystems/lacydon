@@ -51,23 +51,23 @@ import java.util.Map;
 import static graal.systems.billing.payment.stripe.StripeApi.text;
 
 /**
- * Le fournisseur Stripe (ADR 0036), monté seulement quand {@code GRAAL_STRIPE_SECRET_KEY} est posée.
- * Ce que le legacy faisait avec {@code stripe-java} (dépôt {@code team}, lecture seule :
+ * The Stripe provider (ADR 0036), mounted only when {@code GRAAL_STRIPE_SECRET_KEY} is set.
+ * What the legacy code did with {@code stripe-java} (repository {@code team}, read-only:
  * {@code StripePaymentMethodRepositoryAdapterImpl}, {@code StripeRemoteTransactionRepositoryAdapterImpl},
- * {@code StripeWebhookHandler}), sur l'API REST :
+ * {@code StripeWebhookHandler}), on the REST API:
  *
  * <ul>
- *   <li>un client Stripe par locataire, retrouvé par la métadonnée {@code tenant_id} et créé au premier
- *       SetupIntent depuis la société et le contact de l'abonnement ;</li>
- *   <li>un moyen de paiement est confirmé par Stripe.js (carte, SEPA) — graal-api ne voit JAMAIS un
- *       numéro de carte ni un IBAN complet — puis enregistré par son identifiant {@code pm_…}, relu chez
- *       Stripe : il doit appartenir au client du locataire (sinon 400), seuls ses quatre derniers
- *       caractères sont gardés ;</li>
- *   <li>un paiement est un PaymentIntent confirmé hors session, clé d'idempotence = la transaction ;
- *       {@code succeeded} tout de suite pour une carte, {@code processing} pour un prélèvement SEPA,
- *       que le webhook {@code payment_intent.succeeded} solde ;</li>
- *   <li>le webhook est signé ({@code Stripe-Signature}, HMAC-SHA256 de {@code t.payload}, tolérance
- *       de 300 s, comparaison à temps constant).</li>
+ *   <li>one Stripe customer per tenant, found by the {@code tenant_id} metadata and created at the first
+ *       SetupIntent from the company and contact of the subscription;</li>
+ *   <li>a payment method is confirmed by Stripe.js (card, SEPA) — graal-api NEVER sees a
+ *       card number or a full IBAN — then saved by its {@code pm_…} id, re-read from
+ *       Stripe: it must belong to the tenant's customer (otherwise 400), only its last four
+ *       characters are kept;</li>
+ *   <li>a payment is a PaymentIntent confirmed off-session, idempotency key = the transaction;
+ *       {@code succeeded} right away for a card, {@code processing} for a SEPA direct debit,
+ *       which the {@code payment_intent.succeeded} webhook settles;</li>
+ *   <li>the webhook is signed ({@code Stripe-Signature}, HMAC-SHA256 of {@code t.payload}, tolerance
+ *       of 300 s, constant-time comparison).</li>
  * </ul>
  */
 @Slf4j
@@ -106,7 +106,7 @@ public class StripePaymentProviderAdapterImpl implements PaymentProviderAdapter 
 
     // ── Client ────────────────────────────────────────────────────────────────────────────────────
 
-    /** Le client Stripe du locataire, ou vide. */
+    /** The tenant's Stripe customer, or empty. */
     Mono<String> findCustomer(Tenant tenant) {
         return this.api.get("/v1/customers/search", Map.of(
                         "query", "metadata['" + TENANT_ID + "']:'" + tenant.getId().replace("'", "") + "'",
@@ -173,7 +173,7 @@ public class StripePaymentProviderAdapterImpl implements PaymentProviderAdapter 
                 .onErrorMap(StripeApi.StripeException.class, StripePaymentProviderAdapterImpl::refused);
     }
 
-    // ── Moyens de paiement ──────────────────────────────────────────────────────────────────────
+    // ── Payment methods ──────────────────────────────────────────────────────────────────────
 
     @Override
     public Mono<PaymentMethod> register(Tenant tenant, PaymentMethod paymentMethod, MandateEvidence evidence) {
@@ -190,8 +190,8 @@ public class StripePaymentProviderAdapterImpl implements PaymentProviderAdapter 
                 .flatMap(zip -> {
                     JsonNode remote = zip.getT1();
                     String customer = zip.getT2();
-                    // Le moyen de paiement doit être celui du client DE CE locataire : sinon un locataire
-                    // enregistrerait (et débiterait) le moyen de paiement d'un autre.
+                    // The payment method must be that of the customer OF THIS tenant: otherwise a tenant
+                    // could save (and charge) another's payment method.
                     if (customer.isEmpty() || !customer.equals(text(remote, "customer"))) {
                         return Mono.error(StandardErrorCodes.INVALID_PAYMENT_METHOD.wrapAsException(remoteId));
                     }
@@ -205,7 +205,7 @@ public class StripePaymentProviderAdapterImpl implements PaymentProviderAdapter 
                         : refused(e));
     }
 
-    /** Les détails tels que Stripe les décrit — les quatre derniers caractères seulement. */
+    /** The details as Stripe describes them — the last four characters only. */
     static void fill(PaymentMethod paymentMethod, JsonNode remote) {
         JsonNode card = remote.get("card");
         JsonNode sepa = remote.get("sepa_debit");
@@ -247,7 +247,7 @@ public class StripePaymentProviderAdapterImpl implements PaymentProviderAdapter 
         return this.api.post("/v1/payment_methods/" + encode(remoteId) + "/detach", StripeApi.form(), null).then();
     }
 
-    // ── Paiements ───────────────────────────────────────────────────────────────────────────────
+    // ── Payments ───────────────────────────────────────────────────────────────────────────────
 
     @Override
     public Mono<Transaction> charge(Tenant tenant, Transaction transaction, Invoice invoice, PaymentMethod paymentMethod) {
@@ -281,7 +281,7 @@ public class StripePaymentProviderAdapterImpl implements PaymentProviderAdapter 
                     return transaction;
                 })
                 .onErrorResume(StripeApi.StripeException.class, e -> {
-                    // Un refus de la banque (402 card_declined…) est un paiement ÉCHOUÉ, pas une panne.
+                    // A refusal by the bank (402 card_declined…) is a FAILED payment, not an outage.
                     log.warn("Stripe payment of transaction {} refused: {} {}", transaction.getId(), e.status(), e.code());
                     transaction.setStatus(Constants.FAILED);
                     transaction.setInfos(StringUtils.abbreviate((e.code() == null ? "" : e.code() + ": ") + e.getMessage(), 1000));
@@ -290,7 +290,7 @@ public class StripePaymentProviderAdapterImpl implements PaymentProviderAdapter 
                 });
     }
 
-    /** Le statut graal d'un PaymentIntent. */
+    /** The graal status of a PaymentIntent. */
     static String status(String paymentIntentStatus) {
         if ("succeeded".equals(paymentIntentStatus)) {
             return Constants.SUCCEEDED;
@@ -305,7 +305,7 @@ public class StripePaymentProviderAdapterImpl implements PaymentProviderAdapter 
 
     @Override
     public Mono<PaymentEvent> parseEvent(String payload, String signature) {
-        // Mono.defer, pas fromCallable : un HMAC et une lecture JSON ne bloquent rien.
+        // Mono.defer, not fromCallable: an HMAC and a JSON read block nothing.
         return Mono.defer(() -> {
             verifySignature(payload, signature, this.properties.getWebhookSecret(), this.instantFactory.now(),
                     this.properties.getWebhookTolerance());
@@ -326,9 +326,9 @@ public class StripePaymentProviderAdapterImpl implements PaymentProviderAdapter 
     }
 
     /**
-     * La vérification documentée par Stripe : {@code Stripe-Signature: t=<horodatage>,v1=<signature>…},
-     * signature = HMAC-SHA256 du secret sur {@code <t>.<corps brut>}, en hexadécimal ; une au moins des
-     * {@code v1} doit correspondre, et l'horodatage être à moins de {@code tolerance} secondes.
+     * The verification documented by Stripe: {@code Stripe-Signature: t=<timestamp>,v1=<signature>…},
+     * signature = HMAC-SHA256 of the secret over {@code <t>.<raw body>}, in hexadecimal; at least one of the
+     * {@code v1} must match, and the timestamp must be less than {@code tolerance} seconds old.
      */
     static void verifySignature(String payload, String header, String secret, Instant now, long tolerance) {
         if (StringUtils.isBlank(secret)) {

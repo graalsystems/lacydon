@@ -28,21 +28,21 @@ const rf: ChartSeries = {
   ]),
 };
 
-describe('graphique d’une métrique', () => {
-  it('un seul run : pas de légende, la dernière valeur en titre', () => {
+describe('chart of a metric', () => {
+  it('a single run: no legend, the latest value as title', () => {
     renderWithProviders(<MetricChart metric="rmse" series={[gbr]} locale="en" />);
     expect(screen.queryByRole('list', { name: 'Legend' })).toBeNull();
     expect(screen.getByTestId('metric-chart').textContent).toContain('358.2');
   });
 
-  it('plusieurs runs : une légende qui nomme chaque run (la couleur n’est jamais seule)', () => {
+  it('several runs: a legend naming each run (color is never alone)', () => {
     renderWithProviders(<MetricChart metric="rmse" series={[gbr, rf]} locale="en" />);
     const legend = screen.getByRole('list', { name: 'Legend' });
     expect(legend.textContent).toContain('gradient-boosting');
     expect(legend.textContent).toContain('random-forest');
   });
 
-  it('chaque courbe double sa teinte par un motif de trait propre à son emplacement (WCAG 1.4.1)', () => {
+  it('each curve doubles its hue with a line pattern specific to its slot (WCAG 1.4.1)', () => {
     const mid: ChartSeries = { ...rf, id: 'run_mid', name: 'ridge', slot: 1 };
     renderWithProviders(<MetricChart metric="rmse" series={[gbr, mid, rf]} locale="en" />);
     const dashes = screen.getAllByTestId('metric-chart-line').map((line) => line.getAttribute('data-dash'));
@@ -50,7 +50,7 @@ describe('graphique d’une métrique', () => {
     expect(new Set(dashes).size).toBe(3);
   });
 
-  it('au clavier, le curseur parcourt les pas et donne la valeur de CHAQUE run', () => {
+  it('with the keyboard, the cursor walks the steps and gives the value of EACH run', () => {
     renderWithProviders(<MetricChart metric="rmse" series={[gbr, rf]} locale="en" />);
     const cursor = screen.getByRole('slider');
     expect(cursor.getAttribute('aria-valuemin')).toBe('10');
@@ -67,7 +67,7 @@ describe('graphique d’une métrique', () => {
     expect(screen.queryByTestId('metric-chart-tooltip')).toBeNull();
   });
 
-  it('un point par run (un modèle linéaire n’itère pas) : des barres, valeur au bout', () => {
+  it('one point per run (a linear model does not iterate): bars, value at the end', () => {
     const one = (series: ChartSeries, value: number): ChartSeries => ({
       ...series,
       points: points('r2', [[0, value]]),
@@ -80,7 +80,7 @@ describe('graphique d’une métrique', () => {
     expect(screen.queryByRole('slider')).toBeNull();
   });
 
-  it('aucun point : un état, pas un graphique vide', () => {
+  it('no point: a state, not an empty chart', () => {
     renderWithProviders(<MetricChart metric="mae" series={[{ ...gbr, points: [] }]} locale="en" />);
     expect(screen.getByTestId('metric-chart').textContent).toContain('No point logged.');
   });

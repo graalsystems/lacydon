@@ -12,9 +12,11 @@ package graal.systems.system.json;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * {@code instance_type} d'un flux GÉRÉ : le champ est déclaré par {@link graal.systems.system.ManagedStreamOptions},
- * et l'annotation de {@link StreamOptionsMixin} (posée sur la classe mère, qui ne le déclare pas) ne
- * l'atteignait pas — il sortait en {@code instanceType} (2026-10-19, contrat des flux gérés).
+ * {@code instance_type} of a MANAGED stream: the field is declared by {@link
+ * graal.systems.system.ManagedStreamOptions},
+ * and the annotation of {@link StreamOptionsMixin} (placed on the parent class, which does not declare it) did
+ * not
+ * reach it — it came out as {@code instanceType} (2026-10-19, managed streams contract).
  */
 public abstract class ManagedStreamOptionsMixin {
     @JsonProperty("instance_type")

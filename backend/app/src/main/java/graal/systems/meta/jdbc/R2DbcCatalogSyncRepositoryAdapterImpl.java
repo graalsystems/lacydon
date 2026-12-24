@@ -26,10 +26,10 @@ import java.time.ZoneOffset;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * {@code s_meta.catalog_sync} : l'état de la synchronisation ET le bail entre répliques. Le bail se prend
- * par UNE écriture atomique ; deux répliques qui la tentent en même temps : PostgreSQL en sérialise une,
- * l'autre trouve {@code lease_until} dans le futur et ne prend rien. Un bail perdu (réplique morte) expire
- * à {@code lease_until}. Horloge : celle de la base ({@code now()}), commune aux répliques.
+ * {@code s_meta.catalog_sync}: the synchronization state AND the lease between replicas. The lease is taken
+ * by ONE atomic write; two replicas attempting it at the same time: PostgreSQL serializes one,
+ * the other finds {@code lease_until} in the future and takes nothing. A lost lease (dead replica) expires
+ * at {@code lease_until}. Clock: that of the database ({@code now()}), common to the replicas.
  */
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -90,7 +90,7 @@ public class R2DbcCatalogSyncRepositoryAdapterImpl implements CatalogSyncReposit
                             : JsonUtils.parseJson(this.objectMapper, report, new tools.jackson.core.type.TypeReference<CatalogSynchronization>() {
                     });
                     if (leased || last == null) {
-                        // un tour en cours (ou jamais fini) : l'état de la ligne, pas le compte rendu précédent
+                        // a pass in progress (or never finished): the state of the row, not the previous report
                         return new CatalogSynchronization(layer, leased ? CatalogSynchronization.RUNNING : row.get("status", String.class),
                                 row.get("trigger", String.class), instant(row.get("started", OffsetDateTime.class)),
                                 leased ? null : instant(row.get("finished", OffsetDateTime.class)), 0, 0, 0, 0, 0, 0, false, row.get("error", String.class));

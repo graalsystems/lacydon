@@ -27,7 +27,7 @@ const oidcUser = (accessToken: string, expiresAt: number) =>
     expires_at: expiresAt,
   });
 
-describe('session courante et renouvellement', () => {
+describe('current session and renewal', () => {
   beforeEach(() => {
     sessionStorage.clear();
     resetAuthStore();
@@ -37,71 +37,71 @@ describe('session courante et renouvellement', () => {
     setSession(null);
   });
 
-  it('republie le jeton renouvelé en arrière-plan vers la session ET vers @graal/api', async () => {
-    // Mesuré sur dev le 2026-09-28 : oidc-client-ts renouvelait, la console gardait la copie
-    // du jeton de la connexion, et tout passait en 401 au bout de 5 minutes.
-    setSession(session('jeton-de-connexion', now() + 300));
-    expect(getAccessToken()).toBe('jeton-de-connexion');
+  it('republishes the token renewed in the background to the session AND to @graal/api', async () => {
+    // Measured on dev on 2026-09-28: oidc-client-ts renewed, the console kept the copy
+    // of the sign-in token, and everything turned into 401 after 5 minutes.
+    setSession(session('login-token', now() + 300));
+    expect(getAccessToken()).toBe('login-token');
 
-    await userManagerFor(REALM).events.load(oidcUser('jeton-renouvele', now() + 600));
+    await userManagerFor(REALM).events.load(oidcUser('renewed-token', now() + 600));
 
-    expect(getAccessToken()).toBe('jeton-renouvele');
-    expect(getSession()?.accessToken).toBe('jeton-renouvele');
+    expect(getAccessToken()).toBe('renewed-token');
+    expect(getSession()?.accessToken).toBe('renewed-token');
     expect(getSession()?.tenantId).toBe(TENANT);
   });
 
-  it('se désabonne à la déconnexion : un renouvellement tardif ne ressuscite pas la session', async () => {
-    // Le VRAI chemin de la déconnexion, avec un `signoutRedirect` qui échoue (Keycloak
-    // injoignable) : la page reste affichée, et rien ne doit republier de jeton.
+  it('unsubscribes on sign-out: a late renewal does not revive the session', async () => {
+    // The REAL sign-out path, with a `signoutRedirect` that fails (Keycloak
+    // unreachable): the page stays displayed, and nothing must publish a token again.
     const manager = userManagerFor(REALM);
-    vi.spyOn(manager, 'signoutRedirect').mockRejectedValue(new Error('Keycloak injoignable'));
+    vi.spyOn(manager, 'signoutRedirect').mockRejectedValue(new Error('Keycloak unreachable'));
     const stop = vi.spyOn(manager, 'stopSilentRenew');
-    setSession(session('jeton-de-connexion', now() + 300));
+    setSession(session('login-token', now() + 300));
 
-    await expect(signOut(TENANT, REALM)).rejects.toThrow('Keycloak injoignable');
-    await manager.events.load(oidcUser('jeton-tardif', now() + 600));
+    await expect(signOut(TENANT, REALM)).rejects.toThrow('Keycloak unreachable');
+    await manager.events.load(oidcUser('late-token', now() + 600));
 
     expect(stop).toHaveBeenCalled();
     expect(getSession()).toBeNull();
     expect(getAccessToken()).toBeNull();
   });
 
-  it('coupe l’abonnement de l’ancien realm quand la session change de locataire', async () => {
+  it('cuts the subscription to the old realm when the session changes tenant', async () => {
     const other: Session = {
-      ...session('jeton-b', now() + 300),
-      tenantId: 'collectivite-nord',
+      ...session('token-b', now() + 300),
+      tenantId: 'northern-council',
       realm: 'nord',
     };
-    setSession(session('jeton-a', now() + 300));
+    setSession(session('token-a', now() + 300));
     setSession(other);
 
-    await userManagerFor(REALM).events.load(oidcUser('jeton-a-renouvele', now() + 600));
+    await userManagerFor(REALM).events.load(oidcUser('token-a-renewed', now() + 600));
 
-    expect(getAccessToken()).toBe('jeton-b');
-    expect(getSession()?.tenantId).toBe('collectivite-nord');
+    expect(getAccessToken()).toBe('token-b');
+    expect(getSession()?.tenantId).toBe('northern-council');
   });
 
-  it('traite comme expirée une session à moins de 30 s de sa fin', async () => {
+  it('treats a session less than 30 s from its end as expired', async () => {
     rememberTenant(TENANT, REALM);
-    await userManagerFor(REALM).storeUser(oidcUser('jeton-du-magasin', now() + 600));
-    setSession(session('jeton-presque-mort', now() + 10));
+    await userManagerFor(REALM).storeUser(oidcUser('store-token', now() + 600));
+    setSession(session('almost-dead-token', now() + 10));
 
-    expect((await ensureSession(TENANT))?.accessToken).toBe('jeton-du-magasin');
+    expect((await ensureSession(TENANT))?.accessToken).toBe('store-token');
   });
 
-  it('ne rend pas une session expirée : elle est restaurée depuis le magasin OIDC', async () => {
+  it('does not return an expired session: it is restored from the OIDC store', async () => {
     rememberTenant(TENANT, REALM);
-    await userManagerFor(REALM).storeUser(oidcUser('jeton-du-magasin', now() + 600));
-    setSession(session('jeton-mort', now() - 1));
+    await userManagerFor(REALM).storeUser(oidcUser('store-token', now() + 600));
+    setSession(session('dead-token', now() - 1));
 
     const restored = await ensureSession(TENANT);
 
-    expect(restored?.accessToken).toBe('jeton-du-magasin');
-    expect(getAccessToken()).toBe('jeton-du-magasin');
+    expect(restored?.accessToken).toBe('store-token');
+    expect(getAccessToken()).toBe('store-token');
   });
 
-  it('rend telle quelle une session encore valide, sans relire le magasin', async () => {
-    const valid = session('jeton-valide', now() + 300);
+  it('returns a still-valid session as is, without reading the store again', async () => {
+    const valid = session('valid-token', now() + 300);
     setSession(valid);
 
     expect(await ensureSession(TENANT)).toBe(valid);

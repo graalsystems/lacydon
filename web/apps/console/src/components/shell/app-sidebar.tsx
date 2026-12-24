@@ -42,12 +42,12 @@ import { navGroupsOf, type NavGroup, type NavItem, type NavItemId } from './nav'
 import { TenantAvatar } from './tenant-switcher';
 import type { ProjectSwitch, Tenant } from './types';
 
-/** Marque blanche d'un locataire (F9.11, `GET /style`) : nom et logo à la place de ceux de graal. */
+/** White labeling of a tenant (F9.11, `GET /style`): name and logo in place of graal's. */
 export type SidebarBrand = { name?: string | undefined; logoUrl?: string | undefined };
 
 /**
- * L'en-tête de la barre latérale. Sans marque : le logo graal. Avec un logo : l'image (repli sur la
- * marque graal si elle ne charge pas) ; avec un nom : le nom, à côté du sigle ou du logo.
+ * The sidebar header. Without a brand: the graal logo. With a logo: the image (fallback to the
+ * graal brand if it does not load); with a name: the name, next to the emblem or logo.
  */
 function BrandHeader({ brand, collapsed }: { brand: SidebarBrand | undefined; collapsed: boolean }) {
   const { t } = useTranslation();
@@ -80,7 +80,7 @@ function BrandHeader({ brand, collapsed }: { brand: SidebarBrand | undefined; co
 }
 
 type EntryProps = {
-  /** Entrée du bloc « Projet » ouvert : survol et état actif dans la teinte de l'accent (règle 22). */
+  /** Entry of the open "Project" block: hover and active state in the accent hue (rule 22). */
   inProject?: boolean;
   activeItem: NavItemId | undefined;
   badges: Partial<Record<NavItemId, number>>;
@@ -88,7 +88,7 @@ type EntryProps = {
   guard: ((item: NavItem, node: ReactNode) => ReactNode) | undefined;
 };
 
-/** Une entrée : lien routé si elle a une cible, sinon (design lab seulement) un bouton de maquette. */
+/** An entry: a routed link if it has a target, otherwise (design lab only) a mockup button. */
 function NavEntry({ item, inProject, activeItem, badges, hrefFor, guard }: EntryProps & { item: NavItem }) {
   const { t } = useTranslation();
   const label = t(`nav.items.${item.id}`);
@@ -97,8 +97,8 @@ function NavEntry({ item, inProject, activeItem, badges, hrefFor, guard }: Entry
   const active = item.id === activeItem;
   const entry = (
     <SidebarMenuItem
-      // Bloc Projet : l'entrée active épaissit la barre d'accent du bloc (4 px de `signal-text` posés sur le
-      // trait de 2 px, `PROJECT_TRACK`). Sur le <li> : le bouton est en `overflow-hidden`.
+      // Project block: the active entry thickens the block's accent bar (4 px of `signal-text` laid over the
+      // 2 px line, `PROJECT_TRACK`). On the <li>: the button is `overflow-hidden`.
       className={cn(
         inProject &&
           active &&
@@ -111,15 +111,15 @@ function NavEntry({ item, inProject, activeItem, badges, hrefFor, guard }: Entry
         className={cn(
           'relative h-8',
           inProject
-            ? // Projet ouvert : fond d'accent à 20 % (30 % en sombre) sur le bloc déjà teinté, graisse 600 ; le
-              // texte reste `foreground` (`signal-text` passerait sous 4,5:1 sur ce fond en clair).
+            ? // Open project: accent background at 20% (30% in dark) on the already tinted block, weight 600; the
+              // text stays `foreground` (`signal-text` would drop under 4.5:1 on this background in light).
               isPlainDirection()
-              ? // Console « plate » (Diametral) : survol et entrée active en gris, comme l'Agentic Platform ;
-                // seule la barre de 4 px garde l'accent (le fond actif est posé par app.css).
+              ? // "Flat" console (Diametral): hover and active entry in gray, like the Agentic Platform;
+                // only the 4 px bar keeps the accent (the active background is set by app.css).
                 'pl-1.5 hover:bg-sidebar-accent data-active:font-semibold'
               : 'pl-1.5 hover:bg-signal/10 data-active:bg-signal/20 data-active:font-semibold dark:data-active:bg-signal/30'
-            : // Organisation : liseré d'accent de 2 px à gauche (arbitrage DA-2), en `signal-text` — 4,5:1 au
-              // moins sur la barre dans les deux modes (contrast.test).
+            : // Organization: 2 px accent edge on the left (DA-2 decision), in `signal-text` — 4.5:1 at
+              // least on the bar in both modes (contrast.test).
               'data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:left-0 data-active:before:w-0.5 data-active:before:rounded-full data-active:before:bg-signal-text',
         )}
         {...(href ? { asChild: true } : { disabled: hrefFor !== undefined })}
@@ -157,43 +157,44 @@ function NavEntries({ group, ...props }: EntryProps & { group: NavGroup }) {
 }
 
 /**
- * Libellé de portée (« PROJET », « ORGANISATION ») : la grammaire des libellés de groupe (mono, capitales).
- * Sans la direction de la nuit (`<html data-direction="plain">`, thème Diametral), les libellés de groupe
- * perdent la mono : celui-ci aussi.
+ * Scope label ("PROJECT", "ORGANISATION"): the grammar of group labels (mono, capitals).
+ * Without the night direction (`<html data-direction="plain">`, Diametral theme), group labels
+ * lose the mono: this one too.
  */
 const SCOPE_CAPTION =
-  'block font-mono text-caption text-muted-foreground uppercase [[data-direction=plain]_&]:font-sans';
+  'block font-mono text-caption text-muted-foreground uppercase [[data-direction=plain]_&]:font-without';
 
 /**
- * Bloc « Projet » ouvert (retour de Vincent du 2026-11-05 : contraste trop faible en prod). Fond teinté de
- * l'accent à 10 % (`bg-signal/10` = `color-mix` de Tailwind sur `--color-signal`, aucune valeur écrite),
- * bordure `signal`, coins `rounded-xl`. Le contraste AA des textes posés dessus est mesuré par
- * `e2e/projet-contexte.spec.ts`, dans les deux modes. Replié : la bordure s'efface, la teinte reste.
+ * Open "Project" block (Vincent's feedback of 2026-11-05: contrast too low in prod). Background tinted with
+ * the accent at 10% (`bg-signal/10` = Tailwind `color-mix` on `--color-signal`, no written value),
+ * `signal` border, `rounded-xl` corners. The AA contrast of the texts laid on it is measured by
+ * `e2e/project-context.spec.ts`, in both modes. Collapsed: the border fades, the tint stays.
  */
 const PROJECT_OPEN_FRAME =
   'rounded-xl border border-signal bg-signal/10 px-0.5 py-1 dark:bg-signal/14 group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:p-0';
 /**
- * Hors projet (et design lab) : le cadre neutre, rien n'y évoque un projet ouvert. C'est aussi le cadre du
- * projet ouvert dans une console « plate » (thème qui n'hérite pas de graal-night, Diametral) : fond et
- * bordure neutres, comme la barre latérale de l'Agentic Platform ; l'entrée active y porte seule l'accent.
+ * Outside a project (and design lab): the neutral frame, nothing there suggests an open project. It is also
+ * the frame of the open project in a "flat" console (a theme that does not inherit from graal-night,
+ * Diametral): neutral background
+ * and border, like the Agentic Platform sidebar; only the active entry carries the accent there.
  */
 const PROJECT_CLOSED_FRAME =
   'rounded-xl border border-sidebar-border bg-surface-1 p-0.5 group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0';
 /**
- * Barre d'accent verticale de 2 px sur toute la hauteur des entrées du projet ouvert ; repliée, elle s'efface.
- * Retrait de 6 px (4 + 2), entrées collées au trait et rentrées de 6 px au lieu de 8 (`NavEntry`) : à 8 px de
- * plus, « Assistant documentaire » est tronqué (contrôlé par `e2e/projet-contexte.spec.ts`).
+ * 2 px vertical accent bar over the whole height of the open project entries; collapsed, it fades.
+ * 6 px indent (4 + 2), entries stuck to the line and indented by 6 px instead of 8 (`NavEntry`): with 8 px
+ * more, "Document assistant" is truncated (checked by `e2e/project-context.spec.ts`).
  */
 const PROJECT_TRACK =
   'ml-1 border-l-2 border-signal group-data-[collapsible=icon]:ml-0 group-data-[collapsible=icon]:border-l-0';
-/** Le même trait, neutre, dans une console « plate ». */
+/** The same line, neutral, in a "flat" console. */
 const PLAIN_PROJECT_TRACK =
   'ml-1 border-l-2 border-sidebar-border group-data-[collapsible=icon]:ml-0 group-data-[collapsible=icon]:border-l-0';
 
 /**
- * Pastille de la couleur du projet (`badge`, palette de `lib/project-colors.ts`, tokens seulement). Décorative :
- * le nom du projet est toujours écrit à côté. Contraste ≥ 3:1 sur le bloc ouvert, mesuré par
- * `e2e/projet-vue-ensemble.spec.ts` dans les deux modes.
+ * Chip of the project color (`badge`, palette of `lib/project-colors.ts`, tokens only). Decorative:
+ * the project name is always written next to it. Contrast ≥ 3:1 on the open block, measured by
+ * `e2e/project-overview.spec.ts` in both modes.
  */
 export function ProjectColorDot({
   badge,
@@ -214,14 +215,14 @@ export function ProjectColorDot({
   );
 }
 
-/** Les entrées montrées par l'aperçu : les trois premières du bloc « Projet », la première active. */
+/** The entries shown by the preview: the first three of the "Project" block, the first one active. */
 const PREVIEW_ENTRIES = 3;
 
 /**
- * Aperçu du bloc « Projet » ouvert, pour le choix de la couleur d'un projet (réglages du projet). Mêmes
- * classes que la barre latérale, mais le mode est EXPLICITE (`mode`) et aucune variante `dark:` n'est
- * employée : l'aperçu clair est posé sous `data-mode="light"` (qui redéclare chaque token) au milieu
- * d'une page sombre, où une variante `dark:` s'appliquerait encore. Statique : ni lien, ni menu.
+ * Preview of the open "Project" block, for choosing a project's color (project settings). Same
+ * classes as the sidebar, but the mode is EXPLICIT (`mode`) and no `dark:` variant is
+ * used: the light preview is placed under `data-mode="light"` (which redeclares every token) in the middle
+ * of a dark page, where a `dark:` variant would still apply. Static: neither link nor menu.
  */
 export function ProjectBlockPreview({
   name,
@@ -275,8 +276,8 @@ export function ProjectBlockPreview({
                   'before:absolute before:inset-y-0 before:-left-[3px] before:w-1 before:rounded-full before:bg-signal-text',
               )}
             >
-              {/* `data-slot` + `data-active` : les règles de `styles/app.css` (chasse fixe, aplat de l'entrée active)
-                  s'appliquent comme dans la vraie barre latérale. */}
+              {/* `data-slot` + `data-active`: the rules of `styles/app.css` (monospace, fill of the active entry)
+                  apply as in the real sidebar. */}
               <span
                 data-slot="sidebar-menu-button"
                 data-active={index === 0 ? 'true' : undefined}
@@ -297,19 +298,22 @@ export function ProjectBlockPreview({
 }
 
 /**
- * En-tête du bloc « Projet » : le projet ouvert (ou « Choisir un projet ») et son sélecteur. Replié, il
- * ne reste que l'icône, et l'infobulle nomme le projet. Choisir un projet change d'URL (la coquille garde
- * la section) ; « Tous les projets » sort du projet. Sans `project` (design lab) : en-tête statique.
+ * Header of the "Project" block: the open project (or "Choose a project") and its selector. Collapsed, only
+ * the icon remains, and the tooltip names the project. Choosing a project changes the URL (the shell keeps
+ * the section); "All projects" leaves the project. Without `project` (design lab): static header.
  */
 function ProjectHeader({ project, collapsed }: { project: ProjectSwitch | undefined; collapsed: boolean }) {
   const { t } = useTranslation();
   const current = project?.current;
-  // Console « plate » : ni l'icône ni le libellé ne prennent l'accent.
+  // "Flat" console: neither the icon nor the label takes the accent.
   const accent = Boolean(current) && !isPlainDirection();
   const body = (
     <>
       <FolderKanbanIcon className={accent ? 'text-signal-text' : 'text-muted-foreground'} />
-      {/* Replié : le libellé est masqué (sinon sa première lettre dépasse de l'icône), l'infobulle nomme le projet. */}
+      {/*
+       * Collapsed: the label is hidden (otherwise its first letter sticks out of the icon),
+       * the tooltip names the project.
+       */}
       <span className="grid min-w-0 flex-1 gap-0.5 leading-tight group-data-[collapsible=icon]:hidden">
         <span
           className={cn(SCOPE_CAPTION, current && 'font-semibold', accent && 'text-signal-text')}
@@ -392,13 +396,13 @@ function ProjectHeader({ project, collapsed }: { project: ProjectSwitch | undefi
 }
 
 /**
- * Barre latérale : 240 px dépliée, 52 px repliée (⌘B). Deux portées (retour de Vincent du 2026-11-04,
- * « on a du mal à voir qu'on est dans un projet ») :
- *   - en tête, le bloc **Projet**, encadré : le projet ouvert, son sélecteur, puis SES entrées (vue
- *     d'ensemble, jobs, workflows…). Sans projet ouvert, il le dit, propose d'en choisir un ou de
- *     reprendre le dernier ouvert, et ne liste pas les entrées du projet ;
- *   - dessous, l'**Organisation**, sous le nom du locataire : ses projets, ses données, ses réglages.
- * Les portées viennent de `nav.ts` (`NavGroup.scope`) ; `nav-targets.test.ts` vérifie qu'elles disent vrai.
+ * Sidebar: 240 px expanded, 52 px collapsed (⌘B). Two scopes (Vincent's feedback of 2026-11-04,
+ * "it is hard to see that we are in a project"):
+ *   - at the top, the **Project** block, framed: the open project, its selector, then ITS entries (overview,
+ *     jobs, workflows…). Without an open project, it says so, offers to choose one or to
+ *     resume the last one opened, and does not list the project entries;
+ *   - below, the **Organisation**, under the tenant name: its projects, its data, its settings.
+ * The scopes come from `nav.ts` (`NavGroup.scope`); `nav-targets.test.ts` checks that they tell the truth.
  */
 export function AppSidebar({
   activeItem,
@@ -413,30 +417,30 @@ export function AppSidebar({
   activeItem?: NavItemId | undefined;
   badges?: Partial<Record<NavItemId, number>> | undefined;
   /**
-   * Cible de chaque entrée. Les écrans arrivent un par un (J3) : une entrée sans cible reste un
-   * bouton inerte plutôt qu'un lien mort. Le design lab n'en passe pas — son rendu est inchangé.
+   * Target of each entry. Screens arrive one by one (J3): an entry without a target stays an
+   * inert button rather than a dead link. The design lab passes none — its rendering is unchanged.
    */
   hrefFor?: (id: NavItemId) => string | undefined;
   /**
-   * Lot L08 : garde d'une entrée qui porte `permission` (`Can mode="hide"` sur le locataire, posé par
-   * `ConsoleShell`) ou `scope` (ADR 0089). Absente (design lab) : toutes les entrées s'affichent, rendu inchangé.
+   * Lot L08: guard of an entry that carries `permission` (`Can mode="hide"` on the tenant, set by
+   * `ConsoleShell`) or `scope` (ADR 0089). Absent (design lab): all entries are displayed, rendering unchanged.
    */
   guard?: (item: NavItem, node: ReactNode) => ReactNode;
-  /** L'organisation (le locataire de l'URL) : son nom coiffe les entrées du locataire. */
+  /** The organization (the tenant of the URL): its name heads the tenant entries. */
   tenant: Tenant;
-  /** Projets du locataire et projet ouvert : alimentent le bloc « Projet ». */
+  /** Tenant projects and open project: they feed the "Project" block. */
   project?: ProjectSwitch | undefined;
 }) {
   const { t } = useTranslation();
   const { state, toggleSidebar } = useSidebar();
   const collapsed = state === 'collapsed';
-  // Thème de déploiement sans la direction de la nuit (Diametral) : bloc Projet neutre.
+  // Deployment theme without the night direction (Diametral): neutral Project block.
   const plain = isPlainDirection();
   const entry: EntryProps = { activeItem, badges, hrefFor, guard };
   const current = project?.current;
 
-  // role="navigation" : le conteneur shadcn est un <div> ; sans lui, la barre latérale n'est pas
-  // un point de repère de navigation pour un lecteur d'écran.
+  // role="navigation": the shadcn container is a <div>; without it, the sidebar is not
+  // a navigation landmark for a screen reader.
   return (
     <Sidebar
       collapsible="icon"
@@ -451,8 +455,8 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent className="gap-0 pt-2">
-        {/* Bloc Projet : ouvert, teinté de l'accent et bordé `signal` (neutre en console « plate ») ; hors projet, cadre
-            neutre. Replié, la bordure s'efface. */}
+        {/* Project block: open, tinted with the accent and bordered `signal` (neutral in a "flat" console); outside a
+            project, neutral frame. Collapsed, the border fades. */}
         <SidebarGroup className="px-1.5 py-1">
           <div
             role="group"
@@ -464,9 +468,9 @@ export function AppSidebar({
           >
             <ProjectHeader project={project} collapsed={collapsed} />
             {project && !current ? (
-              // Hors projet, les entrées du projet ne sont PAS listées : elles rouvriraient en silence le
-              // dernier projet (`ProjectResolver`). On le dit, et l'on propose de le reprendre ; la palette ⌘K
-              // garde ces entrées (groupe « Projet »), pour qui les cherche par leur nom.
+              // Outside a project, the project entries are NOT listed: they would silently reopen the
+              // last project (`ProjectResolver`). We say so, and offer to resume it; the ⌘K palette
+              // keeps these entries ("Project" group), for those who look for them by name.
               <>
                 <p className="px-2 pb-1.5 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
                   {project.projects.length === 0
@@ -511,7 +515,7 @@ export function AppSidebar({
 
         <SidebarSeparator className="mx-3 my-1 group-data-[collapsible=icon]:mx-2" />
 
-        {/* Organisation : le nom du locataire, puis ses groupes (libellés en capitales, comme avant). */}
+        {/* Organization: the tenant name, then its groups (labels in capitals, as before). */}
         <div role="group" aria-label={t('nav.organisation.group', { name: tenant.name })}>
           <div
             className="flex h-11 items-center gap-2 px-4 group-data-[collapsible=icon]:hidden"
@@ -546,7 +550,7 @@ export function AppSidebar({
               aria-label={collapsed ? t('nav.expand') : t('nav.collapse')}
             >
               {collapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
-              {/* Libellé court : « Réduire la barre latérale » sortait en « Réduire la barre laté… » (Geist Mono, 240 px). */}
+              {/* Short label: "Collapse sidebar" in French came out truncated (Geist Mono, 240 px). */}
               <span>{t('nav.collapseShort')}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>

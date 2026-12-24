@@ -21,9 +21,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La facturation à l'usage sur un VRAI PostgreSQL (changelog {@code s_system} joué tel qu'en production) :
- * le démarrage effectif d'un run ({@code run.started_at}, 2026-10-26). PostgreSQL : Testcontainers sur le
- * poste, le sidecar de la CI ({@code GRAAL_TEST_POSTGRES_URL}).
+ * Usage-based billing on a REAL PostgreSQL ({@code s_system} changelog run as in production):
+ * the actual start of a run ({@code run.started_at}, 2026-10-26). PostgreSQL: Testcontainers on the
+ * workstation, the CI sidecar ({@code GRAAL_TEST_POSTGRES_URL}).
  */
 class RunBillingOnPostgresTest {
 
@@ -45,7 +45,7 @@ class RunBillingOnPostgresTest {
         String job = "job-" + UUID.randomUUID();
         db.execute("insert into s_system.job(id, identity_id, scope, tenant_id, project_id, created, description, max_retries, metadata, labels, "
                 + "name, notifications, libraries, secrets, options, parameters, schedule, timeout_seconds, updated, owner, is_continuous) values "
-                + "('" + job + "', null, 'user', '" + TENANT + "', 'projet', now(), 'j', 0, '{}', '{}', "
+                + "('" + job + "', null, 'user', '" + TENANT + "', 'project', now(), 'j', 0, '{}', '{}', "
                 + "'" + job + "', '{}', '[]', '[]', '{\"type\":\"bash\"}', '[]', null, 0, now(), 'u', false)");
         return job;
     }
@@ -54,7 +54,7 @@ class RunBillingOnPostgresTest {
         String run = "run-" + UUID.randomUUID();
         db.execute("insert into s_system.run(id, tenant_id, project_id, job_id, infrastructure_id, device_id, created, description, "
                 + "is_continuous, metadata, name, owner, status, parameters, updated" + (finishedAt == null ? "" : ", finished_at") + ") values "
-                + "('" + run + "', '" + TENANT + "', 'projet', '" + job + "', 'infra', null, timestamp '2026-10-26 09:00:00', 'r', false, '{}', 'r', 'u', '"
+                + "('" + run + "', '" + TENANT + "', 'project', '" + job + "', 'infra', null, timestamp '2026-10-26 09:00:00', 'r', false, '{}', 'r', 'u', '"
                 + status + "', '[]', now()" + (finishedAt == null ? "" : ", timestamptz '" + finishedAt + "'") + ")");
         return run;
     }
@@ -79,9 +79,9 @@ class RunBillingOnPostgresTest {
     }
 
     @Test
-    @DisplayName("migration : un run EN COURS reprend son démarrage de l'événement `started` déjà écrit ; sans `started`, ou fini, il reste nul")
+    @DisplayName("migration: a RUNNING run takes its start from the `started` event already written; without `started`, or finished, it stays null")
     void theMigrationTakesTheStartOfRunsInFlightFromTheirStartedEvent() throws Exception {
-        // La base telle qu'avant le changeset : colonne absente, changeset non joué.
+        // The database as before the changeset: column absent, changeset not run.
         db.execute("alter table s_system.run drop column if exists started_at");
         db.execute("delete from s_system.databasechangelog where id = '" + STARTED_AT_CHANGESET + "'");
         String job = job();
@@ -96,15 +96,15 @@ class RunBillingOnPostgresTest {
         db.migrate("s_system", "classpath:/db/changelog/db.changelog-job-master.xml");
 
         assertThat(query("select started_at = timestamptz '2026-10-26 09:04:00+00' from s_system.run where id = '" + started + "'"))
-                .as("démarré : l'instant de son événement started").isEqualTo("true");
+                .as("started: the instant of its started event").isEqualTo("true");
         assertThat(query("select started_at is null from s_system.run where id = '" + pending + "'"))
-                .as("prestart seul (Job créé, pod en attente) : pas démarré, rien d'inventé").isEqualTo("true");
+                .as("prestart only (Job created, pod pending): not started, nothing invented").isEqualTo("true");
         assertThat(query("select started_at is null from s_system.run where id = '" + done + "'"))
-                .as("fini : son usage a déjà été écrit, on n'y touche pas").isEqualTo("true");
+                .as("finished: its usage has already been written, we do not touch it").isEqualTo("true");
     }
 
     @Test
-    @DisplayName("transitionRun pose le démarrage UNE fois : un second started (pod relancé) ne le déplace pas ; relu par le dépôt")
+    @DisplayName("transitionRun sets the start ONCE: a second started (restarted pod) does not move it; read back by the repository")
     void transitionRunKeepsTheFirstStart() throws Exception {
         Tenant tenant = new Tenant();
         tenant.setId(TENANT);
@@ -114,7 +114,7 @@ class RunBillingOnPostgresTest {
         Instant first = T0.minusSeconds(600);
 
         assertThat(jobs.transitionRun(tenant, job, transition(runId, "running", null), false).block()).isTrue();
-        assertThat(jobs.findRunByJobIdAndRunId(tenant, job.getId(), runId).block().getStartedAt()).as("prestart : rien").isNull();
+        assertThat(jobs.findRunByJobIdAndRunId(tenant, job.getId(), runId).block().getStartedAt()).as("prestart: nothing").isNull();
         assertThat(jobs.transitionRun(tenant, job, transition(runId, "running", first), false).block()).isTrue();
         assertThat(jobs.transitionRun(tenant, job, transition(runId, "running", first.plusSeconds(300)), false).block()).isTrue();
         assertThat(jobs.transitionRun(tenant, job, transition(runId, "complete", null), true).block()).isTrue();

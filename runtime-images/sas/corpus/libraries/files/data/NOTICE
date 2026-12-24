@@ -1,5 +1,5 @@
-airline.sas7bdat et datetime.sas7bdat proviennent des données de test de pandas
-(https://github.com/pandas-dev/pandas, pandas/tests/io/sas/data, étiquette v2.2.3),
+airline.sas7bdat and datetime.sas7bdat come from the pandas test data
+(https://github.com/pandas-dev/pandas, pandas/tests/io/sas/data, tag v2.2.3),
 sous licence BSD-3-Clause :
 
 Copyright (c) 2008-2011, AQR Capital Management, LLC, Lambda Foundry, Inc. and PyData Development Team

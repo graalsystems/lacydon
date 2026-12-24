@@ -9,38 +9,39 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 
 /**
- * L'état d'exécution des workflows, EN BASE (2026-10-10, registre F3.7) : {@code s_system.workflow_run_step}
- * et le statut de {@code s_system.workflow_run}. Ce qui garantit qu'une étape n'est lancée qu'une fois
- * n'est pas le leader (deux répliques peuvent se croire leader un instant) mais la clé primaire
- * {@code (workflow_run_id, task_name, attempt)} : {@link #reserve} n'écrit que si la tentative n'existe pas.
+ * The execution state of workflows, IN THE DATABASE (2026-10-10, registry F3.7):
+ * {@code s_system.workflow_run_step} and the status of {@code s_system.workflow_run}. What guarantees that a step
+ * is launched only once is not the leader (two replicas can believe themselves leader for an instant) but
+ * the primary key {@code (workflow_run_id, task_name, attempt)}: {@link #reserve} only writes if the attempt
+ * does not exist.
  */
 public interface WorkflowRunStepRepositoryAdapter {
 
-    /** Les runs de workflow {@code running}, tous locataires confondus, les plus anciens d'abord. */
+    /** The {@code running} workflow runs, all tenants together, oldest first. */
     Flux<RunningWorkflowRun> findRunning(int limit);
 
-    /** Les tentatives d'un run, dans l'ordre (étape, tentative). */
+    /** The attempts of a run, in order (step, attempt). */
     Flux<WorkflowRunStep> findSteps(String workflowRunId);
 
     /**
-     * Réserve une tentative : {@code insert … on conflict do nothing}. Vrai si CETTE appelante l'a
-     * écrite (elle seule lance alors le run de job), faux si elle existait déjà.
+     * Reserves an attempt: {@code insert … on conflict do nothing}. True if THIS caller wrote
+     * it (it alone then launches the job run), false if it already existed.
      */
     Mono<Boolean> reserve(WorkflowRunStep step);
 
-    /** Note le run de job d'une tentative réservée ({@value WorkflowRunStep#RUNNING}). */
+    /** Records the job run of a reserved attempt ({@value WorkflowRunStep#RUNNING}). */
     Mono<Void> markRunning(String workflowRunId, String taskName, int attempt, String jobRunId, Instant now);
 
-    /** Termine une tentative ({@value WorkflowRunStep#SUCCEEDED} ou {@value WorkflowRunStep#FAILED}). */
+    /** Finishes an attempt ({@value WorkflowRunStep#SUCCEEDED} or {@value WorkflowRunStep#FAILED}). */
     Mono<Void> markFinished(String workflowRunId, String taskName, int attempt, String status, String error, Instant now);
 
     /**
-     * Termine le run de workflow s'il est ENCORE {@code running} : vrai si cette appelante l'a terminé
-     * (elle seule envoie alors les alertes), faux si un autre geste l'a déjà fait (arrêt, autre réplique).
+     * Finishes the workflow run if it is STILL {@code running}: true if this caller finished it
+     * (it alone then sends the alerts), false if another action already did (stop, other replica).
      */
     Mono<Boolean> finishRun(String tenantId, String workflowRunId, String status, Instant now);
 
-    /** Le statut courant d'un run de workflow (vide s'il a disparu). */
+    /** The current status of a workflow run (empty if it has disappeared). */
     Mono<String> runStatus(String tenantId, String workflowRunId);
 
     /**

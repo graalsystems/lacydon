@@ -12,11 +12,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class S3RunLogArchiveAdapterTest {
 
     @Test
-    @DisplayName("NDJSON gzip : aller-retour fidèle (horodatage à la nanoseconde, source, niveau, ANSI, guillemets)")
+    @DisplayName("gzip NDJSON: faithful round trip (nanosecond timestamp, source, level, ANSI, quotes)")
     void roundTrip() {
         List<LogEntry> entries = List.of(
-                LogLines.entry(Instant.parse("2026-10-19T10:00:00.123456789Z"), "driver", "\u001b[31mrouge\u001b[0m \"cité\"", "error"),
-                LogLines.entry(Instant.parse("2026-10-19T10:00:01Z"), "worker-0/init", "ligne\tavec tabulation", "info"));
+                LogLines.entry(Instant.parse("2026-10-19T10:00:00.123456789Z"), "driver", "\u001b[31mred\u001b[0m \"quoted\"", "error"),
+                LogLines.entry(Instant.parse("2026-10-19T10:00:01Z"), "worker-0/init", "line\twith tab", "info"));
 
         List<LogEntry> back = S3RunLogArchiveAdapter.decode(S3RunLogArchiveAdapter.encode(entries));
 
@@ -24,7 +24,7 @@ class S3RunLogArchiveAdapterTest {
     }
 
     @Test
-    @DisplayName("rangée sous le projet, par run")
+    @DisplayName("stored under the project, per run")
     void key() {
         assertThat(S3RunLogArchiveAdapter.key("prj", "run")).isEqualTo("prj/runs/run/logs.ndjson.gz");
     }

@@ -15,7 +15,7 @@ import { describeFields, describeSchema } from '../ai-forms';
 import { AiProblem, aiProblemText } from '../ai-problem';
 import { describeTable, isGeneratedDescription, type TableDescriptionResult } from './assist-api';
 
-/** Le badge « générée » d'une table dont la description vient de l'assistant, non revue depuis. */
+/** The "generated" badge of a table whose description comes from the assistant, not reviewed since. */
 export function GeneratedBadge({ metadata }: { metadata: Record<string, unknown> | undefined }) {
   const { t } = useTranslation();
   if (!isGeneratedDescription(metadata)) return null;
@@ -36,10 +36,10 @@ const cell = (value: unknown) =>
       : String(value);
 
 /**
- * « Générer la description » d'une table du catalogue (`POST /assist/tables/describe`) : un aperçu
- * d'abord (schéma, échantillon lu SOUS LES DROITS de l'utilisateur, profil), puis « Écrire au
- * catalogue » (`apply: true`, `/catalog/edit`) qui marque la table `graal.ai.description = generated`
- * pour qu'un humain la valide. Les jetons sont imputés au projet choisi.
+ * "Generate the description" of a catalog table (`POST /assist/tables/describe`): a preview
+ * first (schema, sample read UNDER THE PERMISSIONS of the user, profile), then "Write to
+ * the catalog" (`apply: true`, `/catalog/edit`) which marks the table `graal.ai.description = generated`
+ * for a human to approve it. Tokens are charged to the chosen project.
  */
 export function DescribeTableButton({
   tenantId,

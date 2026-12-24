@@ -36,36 +36,36 @@ import java.util.function.Function;
 import static org.assertj.core.api.Assertions.fail;
 
 /**
- * Le pendant d'{@link OpenApiContractCoverageTest} : les routes que graal-api SERT et que le contrat
- * ne décrit pas. Constaté le 2026-10-02 : {@code POST /quotas} et {@code DELETE /quotas/{id}},
- * absents de {@code merged.yaml}, ne vérifiaient aucun droit — tout utilisateur d'un locataire
- * relevait son propre quota. Une route hors contrat n'est relue par personne : ni la console, ni le
- * client généré, ni les tests de contrat ne la voient.
+ * The counterpart of {@link OpenApiContractCoverageTest}: the routes that graal-api SERVES and that the contract
+ * does not describe. Observed on 2026-10-02: {@code POST /quotas} and {@code DELETE /quotas/{id}},
+ * absent from {@code merged.yaml}, checked no permission — any user of a tenant
+ * raised their own quota. A route outside the contract is reviewed by nobody: neither the console, nor the
+ * generated client, nor the contract tests see it.
  *
- * <p>Les routes hors contrat sont figées dans {@value #INVENTORY}, liste qui NE PEUT QUE BAISSER : une
- * nouvelle route hors contrat fait échouer le test (la décrire au contrat, ou la retirer) ; une route
- * retirée ou entrée au contrat aussi, tant qu'elle reste listée ({@code ROUTES_HORS_CONTRAT_UPDATE=true}
- * ne sait que retirer des lignes).</p>
+ * <p>The routes outside the contract are frozen in {@value #INVENTORY}, a list that CAN ONLY GO DOWN: a
+ * new route outside the contract makes the test fail (describe it in the contract, or remove it); a route
+ * removed or entered into the contract too, as long as it remains listed ({@code ROUTES_OUTSIDE_CONTRACT_UPDATE=true}
+ * only knows how to remove lines).</p>
  *
- * <p>Ne voit que les {@link RouterFunction} (pas les filtres de proxy, ni l'actuator, ni les
- * websockets), et compare méthode + chemin, variables de chemin anonymisées.</p>
+ * <p>Only sees {@link RouterFunction}s (not the proxy filters, nor the actuator, nor the
+ * websockets), and compares method + path, path variables anonymized.</p>
  */
 class RoutesOutsideContractTest extends FullContextTest {
 
-    static final String INVENTORY = "src/test/resources/contract/routes-hors-contrat.txt";
+    static final String INVENTORY = "src/test/resources/contract/routes-outside-contract.txt";
 
-    private static final boolean UPDATE = Boolean.parseBoolean(System.getenv("ROUTES_HORS_CONTRAT_UPDATE"));
+    private static final boolean UPDATE = Boolean.parseBoolean(System.getenv("ROUTES_OUTSIDE_CONTRACT_UPDATE"));
 
     private static final String HEADER = """
-            # Routes que graal-api sert et que merged.yaml ne decrit pas (RouterFunction seulement).
-            # Figees par RoutesOutsideContractTest (module app). Cette liste NE PEUT QUE BAISSER :
-            #   - une nouvelle route hors contrat fait echouer le test : la decrire au contrat, ou la retirer ;
-            #   - une route retiree ou entree au contrat doit etre retiree d'ici (ROUTES_HORS_CONTRAT_UPDATE=true).
-            # Une ligne = METHODE chemin, variables de chemin ecrites {}.
+            # Routes that graal-api serves and that merged.yaml does not describe (RouterFunction only).
+            # Pinned by RoutesOutsideContractTest (app module). This list CAN ONLY SHRINK:
+            #   - a new route outside the contract makes the test fail: describe it in the contract, or remove it;
+            #   - a route removed or added to the contract must be removed from here (ROUTES_OUTSIDE_CONTRACT_UPDATE=true).
+            # One line = METHOD path, path variables written {}.
             """;
 
     @Test
-    @DisplayName("aucune nouvelle route hors contrat ; l'inventaire des routes hors contrat ne peut que baisser")
+    @DisplayName("no new route outside the contract; the inventory of routes outside the contract can only shrink")
     void noNewRouteOutsideTheContract() throws IOException {
         TreeSet<String> contract = new TreeSet<>();
         for (ContractOperations.Operation operation : ContractOperations.load()) {
@@ -89,16 +89,16 @@ class RoutesOutsideContractTest extends FullContextTest {
         appeared.removeAll(expected);
         TreeSet<String> gone = new TreeSet<>(expected);
         gone.removeAll(outside);
-        System.out.printf("RoutesOutsideContractTest : %d routes hors contrat%n", outside.size());
+        System.out.printf("RoutesOutsideContractTest: %d routes outside the contract%n", outside.size());
 
         if (UPDATE && appeared.isEmpty()) {
             Files.writeString(Path.of(INVENTORY), HEADER + String.join("\n", outside) + "\n", StandardCharsets.UTF_8);
             return;
         }
         if (!appeared.isEmpty() || !gone.isEmpty()) {
-            fail(String.format("L'inventaire des routes hors contrat a change (%s).%n"
-                            + "NOUVELLES ROUTES HORS CONTRAT (%d) — les decrire au contrat ou les retirer :%n  %s%n"
-                            + "RETIREES OU ENTREES AU CONTRAT (%d) — retirer leur ligne (ROUTES_HORS_CONTRAT_UPDATE=true) :%n  %s%n",
+            fail(String.format("The inventory of routes outside the contract has changed (%s).%n"
+                            + "NEW ROUTES OUTSIDE THE CONTRACT (%d) — describe them in the contract or remove them:%n  %s%n"
+                            + "REMOVED OR ADDED TO THE CONTRACT (%d) — remove their line (ROUTES_OUTSIDE_CONTRACT_UPDATE=true):%n  %s%n",
                     INVENTORY, appeared.size(), String.join("\n  ", appeared), gone.size(), String.join("\n  ", gone)));
         }
     }
@@ -108,7 +108,7 @@ class RoutesOutsideContractTest extends FullContextTest {
         return p.length() > 1 && p.endsWith("/") ? p.substring(0, p.length() - 1) : p;
     }
 
-    /** {@code METHODE chemin} de chaque route du routeur, préfixes des {@code .path(...)} et {@code .nest(...)} compris. */
+    /** {@code METHOD path} of each router route, prefixes of {@code .path(...)} and {@code .nest(...)} included. */
     static List<String> routes(RouterFunction<?> router) {
         List<String> routes = new ArrayList<>();
         Deque<String> prefixes = new ArrayDeque<>();

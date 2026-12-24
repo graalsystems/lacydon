@@ -12,7 +12,7 @@ package graal.systems.meta.json;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/** Forme de {@code TableSearchResult} au contrat (lot L07) : snake_case. */
+/** Contract shape of {@code TableSearchResult} (lot L07): snake_case. */
 public abstract class TableSearchResultMixin {
     @JsonProperty("layer_id")
     private String layerId;
@@ -24,7 +24,7 @@ public abstract class TableSearchResultMixin {
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String description;
 
-    // 2026-10-19 : champs additifs.
+    // 2026-10-19: additive fields.
     @JsonProperty("table_id")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private String tableId;

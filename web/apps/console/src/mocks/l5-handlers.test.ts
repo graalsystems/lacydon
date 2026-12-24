@@ -7,9 +7,9 @@ import { resetWorkloadsDb, WORKSPACE_START_MS } from './workloads-db';
 import { workloadsHandlers } from './workloads-handlers';
 
 /**
- * Comportements des mocks du lot L5 que la forme seule (test de contrat) ne prouve pas : dimensions
- * des coûts, vérification d'une adresse, kubeconfig et droits d'une infrastructure, démarrage d'un espace de travail,
- * types non livrés en 501, réponse d'inférence.
+ * Behaviors of the lot L5 mocks that the shape alone (contract test) does not prove: cost
+ * dimensions, address check, kubeconfig and permissions of an infrastructure, start of a workspace,
+ * undelivered types as 501, inference response.
  */
 const ORIGIN = 'http://localhost:3000';
 const handlers = () => [...adminHandlers(), ...workloadsHandlers()];
@@ -21,7 +21,7 @@ const request = (path: string, init: RequestInit = {}) =>
   });
 const call = async (path: string, init: RequestInit = {}) => {
   const response = await getResponse(handlers(), request(path, init));
-  if (!response) throw new Error(`aucun handler pour ${path}`);
+  if (!response) throw new Error(`none handler pour ${path}`);
   const text = await response.text();
   return { status: response.status, body: text ? (JSON.parse(text) as Record<string, unknown>) : undefined };
 };
@@ -35,15 +35,15 @@ describe('mocks L5 — comportements', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('quotas (D6) : vraies clés, plafond effectif et sa portée ; vCPU et mémoire en cours = l’usage des espaces en marche', async () => {
+  it('quotas (D6): real keys, effective limit and its scope; running vCPU and memory = usage of running workspaces', async () => {
     const quotas = (await call('/quotas')).body as unknown as Array<Record<string, unknown>>;
     const byKey = Object.fromEntries(quotas.map((quota) => [quota['key'], quota]));
     expect(byKey['runs.cpu.max']).toMatchObject({ scope: 'tenant', limit: 12, current: 6 });
     expect(byKey['runs.memory.max']).toMatchObject({ scope: 'tenant', limit: 64 });
     expect(byKey['run.max.parallel']).toMatchObject({ scope: 'default', limit: 100 });
-    // Le refus d'un espace et la jauge disent le même plafond (une seule source).
+    // The refusal of a workspace and the gauge say the same cap (a single source).
     const refused = await post('/workspaces', 'workspace', {
-      name: 'essai',
+      name: 'trial',
       type: 'jupyter',
       instance_type: 'Standard_Memory_E8_v1',
       infrastructure_id: 'inf_graal_run',
@@ -53,14 +53,14 @@ describe('mocks L5 — comportements', () => {
     );
   });
 
-  it('usage et coûts : `for=<dimension>` exige son identifiant ; une dimension inconnue est un 400 NOMMÉ', async () => {
+  it('usage and costs: `for=<dimension>` requires its identifier; an unknown dimension is an EXPLICIT 400', async () => {
     expect((await call('/usages?for=project')).status).toBe(400);
     expect((await call('/usages?for=job')).status).toBe(400);
     expect((await call('/usages?for=workflow')).body).toMatchObject({ code: 'WRONG_TYPE_PARAMETER' });
     expect((await call('/costs?for=project')).status).toBe(400);
   });
 
-  it('coûts : `for=job&job=<id>` comme le backend (`for=job:<id>` est un 400) ; le total = la somme des périodes', async () => {
+  it('costs: `for=job&job=<id>` like the backend (`for=job:<id>` is a 400); total = sum of the periods', async () => {
     expect((await call('/costs?for=job:job_8f2c')).body).toMatchObject({ code: 'WRONG_TYPE_PARAMETER' });
     expect((await call('/costs?for=job&job=job_8f2c')).status).toBe(200);
     const tenant = (await call('/costs?for=tenant')).body as {
@@ -72,21 +72,21 @@ describe('mocks L5 — comportements', () => {
     const sum = tenant.budget.reduce((total, value) => total + value, 0);
     expect(Math.abs(sum - tenant.total)).toBeLessThan(0.05);
     expect(tenant.cumulative.at(-1)).toBeCloseTo(tenant.total, 1);
-    // La ventilation par type retombe sur le total (arrondis faits à la fin, pas à chaque ajout).
+    // The breakdown by type adds up to the total (rounding done at the end, not at each addition).
     const byType = Object.values((tenant as unknown as { by_type: Record<string, number> }).by_type);
     expect(Math.abs(byType.reduce((total, value) => total + value, 0) - tenant.total)).toBeLessThan(0.02);
     expect(project.total).toBeGreaterThan(0);
     expect(project.total).toBeLessThan(tenant.total);
   });
 
-  it('stream sans identité : 400 MISSING_PARAMETER sur `identity_id`, géré comme externe (comme le backend, mesuré sur dev)', async () => {
+  it('stream without identity: 400 MISSING_PARAMETER on `identity_id`, managed or external (like the backend, measured on dev)', async () => {
     const managed = {
-      name: 'releves',
+      name: 'readings',
       type: 'managed',
       infrastructure_id: 'inf_graal_run',
       options: { type: 'kafka', broker_instance_type: 'Standard_Development_D2_v1', number_brokers: 1 },
     };
-    for (const body of [managed, { name: 'amont', type: 'external' }]) {
+    for (const body of [managed, { name: 'upstream', type: 'external' }]) {
       const refused = await post('/streams', 'stream', body);
       expect(refused.status).toBe(400);
       expect(refused.body).toMatchObject({
@@ -99,15 +99,15 @@ describe('mocks L5 — comportements', () => {
     expect(created.body).toMatchObject({ identity_id: 'idn_agent_mcp', status: 'starting' });
   });
 
-  it('pare-feu : une règle ENTRANTE dont la source contient l’adresse l’autorise', async () => {
+  it('firewall: an INBOUND rule whose source contains the address allows it', async () => {
     expect((await call('/firewall/rules/check/10.12.4.2')).body).toEqual({ granted: true });
     expect((await call('/firewall/rules/check/81.250.12.40')).body).toEqual({ granted: true });
-    // La destination d'une règle SORTANTE n'autorise rien en entrée.
+    // The destination of an OUTBOUND rule allows nothing inbound.
     expect((await call('/firewall/rules/check/193.51.24.9')).body).toEqual({ granted: false });
     expect((await call('/firewall/rules/check/0.0.0.0')).body).toEqual({ granted: true });
   });
 
-  it('infrastructure : kubeconfig accepté mais jamais rendu ; namespace, droits et apiserver refusés nommément', async () => {
+  it('infrastructure: kubeconfig accepted but never returned; namespace, permissions and apiserver explicitly refused', async () => {
     const kubeconfig = 'apiVersion: v1\nclusters:\n- cluster:\n    server: https://api.client.fr:6443\n';
     const created = await post('/infrastructures', 'infrastructure', {
       name: 'cluster-client',
@@ -128,14 +128,14 @@ describe('mocks L5 — comportements', () => {
       namespace: 'graal-runs',
       context: 'prod',
     });
-    // Le serveur ne rend jamais le kubeconfig ; écrite par la plateforme, la cible est fiable.
+    // The server never returns the kubeconfig; written by the platform, the target is trusted.
     expect(
       JSON.stringify((await call(`/infrastructures/${String(created.body?.['id'])}`)).body),
     ).not.toContain('server: https');
     expect(created.body).toMatchObject({ trusted: true });
 
     const refused = async (target: Record<string, unknown>) =>
-      (await post('/infrastructures', 'infrastructure', { name: 'refus', target })).body?.['code'];
+      (await post('/infrastructures', 'infrastructure', { name: 'refusal', target })).body?.['code'];
     expect(await refused({ type: 'kubernetes', mode: 'in-cluster', namespace: 'Graal_Run' })).toBe(
       'INFRASTRUCTURE_NAMESPACE_INVALID',
     );
@@ -144,12 +144,12 @@ describe('mocks L5 — comportements', () => {
       'KUBECONFIG_UNREACHABLE',
     );
     expect(
-      await refused({ type: 'kubernetes', mode: 'kubeconfig', kubeconfig, namespace: 'graal-lecture' }),
+      await refused({ type: 'kubernetes', mode: 'kubeconfig', kubeconfig, namespace: 'graal-read' }),
     ).toBe('KUBECONFIG_INSUFFICIENT_RIGHTS');
     expect(await refused({ type: 'kubernetes', mode: 'in-cluster', kubeconfig })).toBe('INVALID_PARAMETER');
   });
 
-  it('infrastructure : un admin de LOCATAIRE qui pose un namespace rend la cible non fiable', async () => {
+  it('infrastructure: a TENANT admin who sets a namespace makes the target untrusted', async () => {
     sessionStorage.setItem('graal.mock.tenants', 'forbidden');
     try {
       const created = await post('/infrastructures', 'infrastructure', {
@@ -157,9 +157,9 @@ describe('mocks L5 — comportements', () => {
         target: { type: 'kubernetes', mode: 'in-cluster', namespace: 'graal-batch' },
       });
       expect(created.body).toMatchObject({ trusted: false });
-      // Espace de travail sur ce cluster du locataire : 400 nommé.
+      // Workspace on this tenant cluster: explicit 400.
       const workspace = await post('/workspaces', 'workspace', {
-        name: 'jupyter-locataire',
+        name: 'jupyter-tenant',
         type: 'jupyter',
         instance_type: 'Standard_Development_D2_v1',
         infrastructure_id: created.body?.['id'],
@@ -170,7 +170,7 @@ describe('mocks L5 — comportements', () => {
     }
   });
 
-  it('infrastructure : PATCH sans nouveau kubeconfig garde l’enregistré ; namespace invalide refusé', async () => {
+  it('infrastructure: PATCH without a new kubeconfig keeps the stored one; invalid namespace refused', async () => {
     const id = 'inf_graal_run';
     const patch = (operations: unknown) =>
       call(`/infrastructures/${id}`, {
@@ -196,10 +196,10 @@ describe('mocks L5 — comportements', () => {
     expect(ok.body?.['target']).toEqual({ type: 'kubernetes', mode: 'in-cluster', namespace: 'graal-batch' });
   });
 
-  it('infrastructure : un admin de locataire qui change seul le namespace d’identifiants de la plateforme : KUBECONFIG_REQUIRED', async () => {
+  it('infrastructure: tenant admin changing only the namespace of platform credentials: KUBECONFIG_REQUIRED', async () => {
     const kubeconfig = 'apiVersion: v1\nclusters:\n- cluster:\n    server: https://api.client.fr:6443\n';
     const created = await post('/infrastructures', 'infrastructure', {
-      name: 'cluster-plateforme',
+      name: 'cluster-platform',
       type: 'kubernetes',
       target: { type: 'kubernetes', mode: 'kubeconfig', kubeconfig },
     });
@@ -229,7 +229,7 @@ describe('mocks L5 — comportements', () => {
     }
   });
 
-  it('infrastructure : vérification des droits — prête pour graal-run, incomplète pour graal-run-gpu', async () => {
+  it('infrastructure: permission check — ready for graal-run, incomplete for graal-run-gpu', async () => {
     const ready = (await call('/infrastructures/inf_graal_run/check', { method: 'POST' })).body as {
       ready: boolean;
       namespace: string;
@@ -248,14 +248,14 @@ describe('mocks L5 — comportements', () => {
     expect(
       incomplete.checks.some((check) => check.required && !check.allowed && check.reason === 'absent'),
     ).toBe(true);
-    expect((await call('/infrastructures/inf_inconnue/check', { method: 'POST' })).status).toBe(404);
+    expect((await call('/infrastructures/inf_unknown/check', { method: 'POST' })).status).toBe(404);
   });
 
-  it('espace de travail : créé « starting », « running » après le démarrage à froid ; URL de la passerelle', async () => {
+  it('workspace: created "starting", "running" after the cold start; gateway URL', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-09-28T09:00:00Z'));
     const created = await post('/workspaces', 'workspace', {
-      name: 'jupyter-essai',
+      name: 'jupyter-trial',
       type: 'jupyter',
       instance_type: 'Standard_Development_D2_v1',
       infrastructure_id: 'inf_graal_run',
@@ -267,16 +267,16 @@ describe('mocks L5 — comportements', () => {
       version: '3.1.1-release-1',
     });
     const id = String(created.body?.['id']);
-    // ADR 0028 : servi par graal-api sur l’hôte de l’espace.
+    // ADR 0028: served by graal-api on the workspace host.
     expect(created.body?.['public_url']).toBe(`https://${id}.ws.graal.test/`);
     vi.setSystemTime(new Date(Date.now() + WORKSPACE_START_MS));
     expect((await call(`/workspaces/${id}`)).body).toMatchObject({ status: 'running' });
   });
 
-  it('types non livrés en 501 (SAS Studio, livecoding) ; le type d’un espace ne change pas', async () => {
+  it('undelivered types return 501 (SAS Studio, livecoding); the type of a workspace does not change', async () => {
     for (const type of ['sas-studio', 'livecoding']) {
       const response = await post('/workspaces', 'workspace', {
-        name: `${type}-essai`,
+        name: `${type}-trial`,
         type,
         instance_type: 'Standard_Development_D2_v1',
         infrastructure_id: 'inf_graal_run',
@@ -292,7 +292,7 @@ describe('mocks L5 — comportements', () => {
     expect(patched.status).toBe(400);
   });
 
-  it('inférence : une prévision par ligne d’entrée (forme MLflow) ; un corps sans lignes est refusé', async () => {
+  it('inference: one prediction per input row (MLflow shape); a body without rows is refused', async () => {
     const path = '/projects/prj_conso/endpoints/ept_prevision_conso/proxy/infer';
     const ok = await call(path, {
       method: 'POST',
@@ -318,8 +318,8 @@ describe('mocks L5 — comportements', () => {
     expect(refused.status).toBe(400);
   });
 
-  it('enrôlement : un magasin PKCS#12 (base64) émis, l’enrôlement listé en attente, puis révocable', async () => {
-    const created = await post('/enrollments', 'enrollment', { description: 'Poste source de Cholet' });
+  it('enrollment: a PKCS#12 store (base64) issued, the enrollment listed as pending, then revocable', async () => {
+    const created = await post('/enrollments', 'enrollment', { description: 'Cholet substation' });
     expect(created.status).toBe(201);
     expect(String(created.body?.['device_certificate'])).toMatch(/^[A-Za-z0-9+/]+=*$/u);
     const id = String(created.body?.['id']);
@@ -342,16 +342,16 @@ describe('mocks L5 — sites edge (ADR 0085, lot E4)', () => {
 
   type Page = { content: { id: string; name: string; online?: boolean; location?: string }[] };
 
-  it('`online` filtre la liste ; un appareil kubeconfig n’a pas de présence', async () => {
+  it('`online` filters the list; a kubeconfig device has no presence', async () => {
     const all = (await call('/devices?page=0&size=200')).body as Page;
     const online = (await call('/devices?page=0&size=200&online=true')).body as Page;
     const offline = (await call('/devices?page=0&size=200&online=false')).body as Page;
-    expect(online.content.map((device) => device.id)).toEqual(['dev_poste_source_nantes']);
-    expect(offline.content.map((device) => device.id)).toEqual(['dev_poste_source_angers']);
-    expect(all.content.find((device) => device.id === 'dev_passerelle_laval')).not.toHaveProperty('online');
+    expect(online.content.map((device) => device.id)).toEqual(['dev_substation_nantes']);
+    expect(offline.content.map((device) => device.id)).toEqual(['dev_desk_source_angers']);
+    expect(all.content.find((device) => device.id === 'dev_gateway_laval')).not.toHaveProperty('online');
   });
 
-  it('le code et la commande sont rendus UNE fois, jamais relus ; le site arrive en ligne, enrôlement consommé', async () => {
+  it('code and command are returned ONCE, never read back; the site comes online, enrollment consumed', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-19T10:00:00Z'));
     const created = await post('/enrollments', 'enrollment', {
@@ -365,10 +365,10 @@ describe('mocks L5 — sites edge (ADR 0085, lot E4)', () => {
       `curl -fsSL ${ORIGIN}/api/v1/edge/install.sh | sudo sh -s -- --code ${code}`,
     );
     const id = String(created.body?.['id']);
-    const relu = (await call(`/enrollments/${id}`)).body ?? {};
-    expect(relu).not.toHaveProperty('code');
-    expect(relu).not.toHaveProperty('install_command');
-    // Avant le délai : rien de neuf en ligne.
+    const reread = (await call(`/enrollments/${id}`)).body ?? {};
+    expect(reread).not.toHaveProperty('code');
+    expect(reread).not.toHaveProperty('install_command');
+    // Before the delay: nothing new online.
     expect(((await call('/devices?page=0&size=200&online=true')).body as Page).content).toHaveLength(1);
     vi.setSystemTime(new Date(Date.now() + EDGE_ARRIVAL_MS));
     const online = ((await call('/devices?page=0&size=200&online=true')).body as Page).content;
@@ -377,9 +377,9 @@ describe('mocks L5 — sites edge (ADR 0085, lot E4)', () => {
     expect((await call(`/enrollments/${id}`)).status).toBe(404);
   });
 
-  it('`trusted` : administrateur de la plateforme seulement ; la présence ne se patche pas', async () => {
+  it('`trusted`: platform administrator only; presence cannot be patched', async () => {
     const patch = (operations: unknown) =>
-      call('/devices/dev_poste_source_nantes', {
+      call('/devices/dev_substation_nantes', {
         method: 'PATCH',
         body: JSON.stringify(operations),
         headers: { 'Content-Type': 'application/json-patch+json' },

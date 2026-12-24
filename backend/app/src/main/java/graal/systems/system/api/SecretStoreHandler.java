@@ -23,8 +23,8 @@ import reactor.core.publisher.Mono;
 import java.util.Map;
 
 /**
- * {@code /secret-store} : le coffre externe des secrets du locataire (ADR 0095). Le corps est passé NON LU au
- * domaine, qui contrôle le droit avant de le lire.
+ * {@code /secret-store}: the tenant's external secrets vault (ADR 0095). The body is passed UNREAD to the
+ * domain, which checks the permission before reading it.
  */
 @Component
 public class SecretStoreHandler {

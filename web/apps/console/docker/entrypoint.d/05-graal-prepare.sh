@@ -2,23 +2,23 @@
 # SPDX-License-Identifier: Apache-2.0
 # vim:sw=2:ts=2:sts=2:et
 #
-# Préparation du démarrage de la console. Ce script corrige DEUX défauts de l'image amont
-# (`nginxinc/nginx-unprivileged:1.29-alpine`) constatés en montant la plateforme sur k3d.
+# Preparation of the console startup. This script fixes TWO defects of the upstream image
+# (`nginxinc/nginx-unprivileged:1.29-alpine`) observed while bringing the platform up on k3d.
 #
-# 1. `20-envsubst-on-templates.sh` **ne crée pas** son répertoire de sortie. Sur un chemin qui
-#    n'existe pas, son `[ -w "$output_dir" ]` est faux : il journalise
-#    « ERROR: … is not writable » puis **sort en succès** (`return 0`). Aucun template n'est
-#    rendu, donc aucun bloc `server`, donc rien n'écoute sur 8080 et le pod part en CrashLoop
-#    avec des sondes en « connection refused ». Le `mkdir -p` ci-dessous suffit à le réparer,
-#    et il doit tourner AVANT le 20 (d'où le préfixe 05).
+# 1. `20-envsubst-on-templates.sh` **does not create** its output directory. On a path that
+#    does not exist, its `[ -w "$output_dir" ]` is false: it logs
+#    "ERROR: … is not writable" then **exits successfully** (`return 0`). No template is
+#    rendered, hence no `server` block, hence nothing listens on 8080 and the pod goes into CrashLoop
+#    with probes in "connection refused". The `mkdir -p` below is enough to repair it,
+#    and it must run BEFORE 20 (hence the 05 prefix).
 #
-# 2. `30-tune-worker-processes.sh` (NGINX_ENTRYPOINT_WORKER_PROCESSES_AUTOTUNE) fait un
-#    `sed -i` sur /etc/nginx/nginx.conf. Il ne peut pas marcher ici : le rootfs est en lecture
-#    seule (et notre `COPY` rendait en plus le fichier root:root alors que l'on tourne en 101).
-#    Il échoue en silence, `worker_processes auto` reste, et on mesure **24 workers pour une
-#    limite de 200 m de CPU** — un worker par cœur du nœud, puis l'OOMKill. On calcule donc le
-#    nombre de workers ici, depuis le quota CPU du cgroup, et on l'écrit dans un fichier de
-#    /tmp inclus par nginx.conf : aucune écriture dans /etc, compatible `--read-only`.
+# 2. `30-tune-worker-processes.sh` (NGINX_ENTRYPOINT_WORKER_PROCESSES_AUTOTUNE) does a
+#    `sed -i` on /etc/nginx/nginx.conf. It cannot work here: the rootfs is read-only
+#    (and our `COPY` moreover made the file root:root while we run as 101).
+#    It fails silently, `worker_processes auto` stays, and we measure **24 workers for a
+#    limit of 200 m of CPU** — one worker per node core, then the OOMKill. So we compute the
+#    number of workers here, from the cgroup CPU quota, and write it into a file in
+#    /tmp included by nginx.conf: no write in /etc, compatible with `--read-only`.
 set -eu
 
 ME=$(basename "$0")
@@ -28,18 +28,18 @@ log() {
   [ -n "${NGINX_ENTRYPOINT_QUIET_LOGS:-}" ] || echo "$ME: $*"
 }
 
-# --- défaut 1 : le répertoire de sortie d'envsubst -------------------------------------------
+# --- defect 1: the envsubst output directory ------------------------------------------------
 mkdir -p "$OUTPUT_DIR"
 if [ ! -w "$OUTPUT_DIR" ]; then
-  echo >&2 "$ME: erreur fatale : $OUTPUT_DIR n'est pas inscriptible ; nginx n'aurait aucun bloc server."
+  echo >&2 "$ME: fatal error: $OUTPUT_DIR is not writable; nginx would have no server block."
   exit 1
 fi
-log "répertoire de sortie prêt : $OUTPUT_DIR"
+log "output directory ready: $OUTPUT_DIR"
 
-# --- défaut 2 : worker_processes déduit du quota CPU -----------------------------------------
+# --- defect 2: worker_processes derived from the CPU quota ----------------------------------
 ceildiv() { echo $(( ($1 + $2 - 1) / $2 )); }
 
-# cgroup v2 : « <quota> <period> », ou « max <period> » quand aucune limite n'est posée.
+# cgroup v2: "<quota> <period>", or "max <period>" when no limit is set.
 quota_v2() {
   [ -r /sys/fs/cgroup/cpu.max ] || return 1
   read -r quota period < /sys/fs/cgroup/cpu.max || return 1
@@ -65,14 +65,14 @@ if [ -n "${GRAAL_NGINX_WORKER_PROCESSES:-}" ]; then
   source="GRAAL_NGINX_WORKER_PROCESSES"
 elif workers=$(quota_v2 || quota_v1); then
   source="quota CPU du cgroup"
-  # Jamais plus que les cœurs réellement visibles, jamais moins de 1.
+  # Never more than the cores actually visible, never less than 1.
   [ "$workers" -gt "$online" ] && workers="$online"
 else
-  # Aucune limite CPU posée : on retombe sur les cœurs visibles, comme `auto`.
+  # No CPU limit set: fall back to the visible cores, like `auto`.
   workers="$online"
-  source="aucun quota, repli sur les cœurs visibles"
+  source="no quota, falling back to the visible cores"
 fi
 [ "$workers" -ge 1 ] 2>/dev/null || workers=1
 
 printf 'worker_processes %s;\n' "$workers" > "$OUTPUT_DIR/main-workers.conf"
-log "worker_processes $workers ($source, $online cœurs visibles)"
+log "worker_processes $workers ($source, $online visible cores)"

@@ -1,34 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-# flink-beam — taskmanagers Flink des pipelines Beam PYTHON (docs/design/orchestrateur-runs.md §3.22,
-# catalogue §3.27) : = `flink` + Python + apache-beam + `boot`. Le taskmanager lance les harnais SDK
-# Python en mode PROCESS (--environment_config='{"command":"/opt/apache/beam/boot"}').
+# flink-beam: Flink taskmanagers of the PYTHON Beam pipelines (docs/design/run-orchestrator.md §3.22,
+# catalog §3.27): = `flink` + Python + apache-beam + `boot`. The taskmanager launches the Python SDK
+# harnesses in PROCESS mode (--environment_config='{"command":"/opt/apache/beam/boot"}').
 #
-# Socle : python:3.11-slim-bookworm au MÊME condensat que beam-python (le pilote) et
-# runtime-images/python. Le pipeline Python est sérialisé par le pilote et relu par le harnais du
-# taskmanager : même Python mineur, même apache-beam (requirements.lock identique à beam-python).
-# L'image `flink` (Ubuntu 22.04) n'a pas de Python 3.11 stable dans ses dépôts : on part donc du
-# Python officiel et on y copie Flink 1.20.5 (depuis l'image officielle, au même condensat que
-# runtime-images/flink) et le JRE Temurin 17 (binaire portable). Ajouts Flink identiques à `flink`
-# (greffon S3, Iceberg, client Hadoop ombré), pour qu'un jobmanager `flink` et des taskmanagers
-# `flink-beam` aient le même classpath.
+# Base: python:3.11-slim-bookworm at the SAME digest as beam-python (the driver) and
+# runtime-images/python. The Python pipeline is serialized by the driver and read back by the harness of the
+# taskmanager: same Python minor, same apache-beam (requirements.lock identical to beam-python).
+# The `flink` image (Ubuntu 22.04) has no stable Python 3.11 in its repositories: so we start from the
+# official Python and copy into it Flink 1.20.5 (from the official image, at the same digest as
+# runtime-images/flink) and the Temurin 17 JRE (portable binary). Flink additions identical to `flink`
+# (S3 plugin, Iceberg, shaded Hadoop client), so that a `flink` jobmanager and `flink-beam`
+# taskmanagers have the same classpath.
 #
-# `boot` : binaire Go du SDK Python, copié de l'image officielle apache/beam_python3.11_sdk:2.76.0
-# (épinglée). RUN_PYTHON_SDK_IN_DEFAULT_ENVIRONMENT=1 : sinon boot crée un venv dans
-# /opt/apache/beam-venv, non inscriptible (uid 10001, readOnlyRootFilesystem). PIP_USER=1 : les
-# dépendances qu'un pipeline met en scène (--requirements_file, --extra_package) s'installent dans
-# HOME, seul endroit inscriptible.
-# Contrat pod (§6.4) : tini en PID 1, curl, uid/gid 10001 ; écritures dans HOME, /tmp, /workspace.
+# `boot`: Go binary of the Python SDK, copied from the official image apache/beam_python3.11_sdk:2.76.0
+# (pinned). RUN_PYTHON_SDK_IN_DEFAULT_ENVIRONMENT=1: otherwise boot creates a venv in
+# /opt/apache/beam-venv, not writable (uid 10001, readOnlyRootFilesystem). PIP_USER=1: the
+# dependencies that a pipeline stages (--requirements_file, --extra_package) are installed in
+# HOME, the only writable place.
+# Pod contract (§6.4): tini as PID 1, curl, uid/gid 10001; writes to HOME, /tmp, /workspace.
 FROM eclipse-temurin:17.0.21.1_2-jre-noble@sha256:115348f555cbf3025f5e4815e942538d642038a74976b6236cd6130f3b039004 AS jre
-# CVE-2026-114820 (CVSS 9.1, avis OpenJDK du 2026-10-24, JDK-8395690) : les clés de huit intermédiaires
-# eMudhra sont compromises ; une JVM qui fait confiance aux racines emSign accepte un certificat forgé.
-# trivy ne voit pas un JRE posé par archive : aucun rapport ne le signalait. Geste de
-# https://openjdk.org/emudhra, même recette que backend/Dockerfile (#801) : retrait PAR MOTIF (alias ou
-# sujet : les alias de Temurin sont tirés du sujet), puis garde — le build échoue si le magasin est
-# illisible ou s'il y reste une entrée eMudhra/emSign/« AAA Certificate Services ».
-# Fait dans l'étape du JRE, recopié tel quel plus bas (le JRE du socle flink n'est pas recopié). Mesuré
-# le 2026-11-11 dans l'image épinglée (sha256:bbac4da9…) : Temurin 17.0.20.1+1, 118 entrées dont 4 emSign
+# CVE-2026-114820 (CVSS 9.1, OpenJDK advisory of 2026-10-24, JDK-8395690): the keys of eight eMudhra
+# intermediates are compromised; a JVM that trusts the emSign roots accepts a forged certificate.
+# trivy does not see a JRE installed from an archive: no report flagged it. Procedure of
+# https://openjdk.org/emudhra, same recipe as backend/Dockerfile (#801): removal BY PATTERN (alias or
+# subject: Temurin's aliases are derived from the subject), then a guard: the build fails if the store is
+# unreadable or if an eMudhra/emSign/"AAA Certificate Services" entry remains in it.
+# Done in the JRE stage, copied as is further down (the JRE of the flink base is not copied). Measured
+# on 2026-11-11 in the pinned image (sha256:bbac4da9…): Temurin 17.0.20.1+1, 118 entries, 4 of them emSign
 # → 114.
-# À retirer quand le JRE embarquera JDK-8395690.
+# To be removed when the JRE ships JDK-8395690.
 RUN ks=/opt/java/openjdk/lib/security/cacerts; \
     kt() { /opt/java/openjdk/bin/keytool -J-Duser.language=en -storepass changeit -keystore "$ks" "$@"; }; \
     kt -list >/dev/null \
@@ -42,8 +42,8 @@ FROM apache/beam_python3.11_sdk:2.76.0@sha256:e1964c6453c6412ee6228272fc09414a9d
 
 FROM python:3.11-slim-bookworm@sha256:a36c24f9cbdf4fd0f52d67f0823eeac19c2028c637cecc392d97f980d4fec56b
 
-# Paquets Debian 12 épinglés.
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
+# Pinned Debian 12 packages.
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1+b3 \
@@ -56,7 +56,7 @@ RUN apt-get update \
     && chmod -R g=u /workspace /home/graal
 
 COPY --from=jre /opt/java/openjdk /opt/java/openjdk
-RUN /opt/java/openjdk/bin/java -version 2>&1 | grep -q 'version "17\.0\.21\.1' || { echo "JDK attendu 17.0.21.1" >&2; /opt/java/openjdk/bin/java -version >&2; exit 1; }
+RUN /opt/java/openjdk/bin/java -version 2>&1 | grep -q 'version "17\.0\.21\.1' || { echo "expected JDK 17.0.21.1" >&2; /opt/java/openjdk/bin/java -version >&2; exit 1; }
 COPY --from=flink /opt/flink /opt/flink
 COPY --from=beam /opt/apache/beam/boot /opt/apache/beam/boot
 
@@ -64,8 +64,8 @@ ENV JAVA_HOME=/opt/java/openjdk \
     FLINK_HOME=/opt/flink \
     PATH=/opt/flink/bin:/opt/java/openjdk/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 
-# Mêmes ajouts que runtime-images/flink/Dockerfile (garder les deux listes identiques).
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
+# Same additions as runtime-images/flink/Dockerfile (keep the two lists identical).
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
 RUN set -eu; \
     mkdir -p /opt/flink/plugins/s3-fs-hadoop /opt/flink/usrlib; \
     cp /opt/flink/opt/flink-s3-fs-hadoop-1.20.5.jar /opt/flink/plugins/s3-fs-hadoop/; \
@@ -86,18 +86,18 @@ RUN set -eu; \
     chmod -R g=u /opt/flink/conf /opt/flink/log /opt/flink/usrlib
 
 COPY requirements.lock /tmp/requirements.lock
-# Index PyPI : la CI (`kaniko-build` du catalogue) passe le cache de la plateforme (Artifact
-# Keeper sur build) ; ailleurs, PyPI. Les fichiers servis sont ceux de PyPI : --require-hashes tient.
+# PyPI index: CI (the catalog's `kaniko-build`) passes the platform cache (Artifact
+# Keeper on build); elsewhere, PyPI. The files served are those of PyPI: --require-hashes holds.
 ARG PIP_INDEX_URL=https://pypi.org/simple/
-# Délai des clients : la CI passe 300 s — un amont
-# muet fait servir l'index périmé du cache en ~30 s. Défauts = ceux de pip et uv.
+# Client timeout: CI passes 300 s — a silent
+# upstream gets the stale index of the cache served in ~30 s. Defaults = those of pip and uv.
 ARG PIP_DEFAULT_TIMEOUT=15
 ARG UV_HTTP_TIMEOUT=30
-# --no-deps : le verrou est la fermeture complète (uv, hashes) ; pip ne doit rien résoudre. Nécessaire
-# depuis le 2026-10-22 : pillow 13.0.0 (seule version qui corrige CVE-2026-112403, CRITICAL) est refusé
-# par la déclaration `pillow<13` d'apache-beam 2.76.0 (2.77.0 aussi), que pip appliquerait. Beam
-# n'importe PIL que dans apache_beam.ml (inférence, embeddings) et ses exemples, hors du chemin
-# d'un pipeline Flink (mesuré le 2026-10-22). `pip check` s'en plaint donc : il n'est pas lancé ici.
+# --no-deps: the lock is the complete closure (uv, hashes); pip must resolve nothing. Necessary
+# since 2026-10-22: pillow 13.0.0 (the only version that fixes CVE-2026-112403, CRITICAL) is refused
+# by the `pillow<13` declaration of apache-beam 2.76.0 (2.77.0 too), which pip would apply. Beam
+# only imports PIL in apache_beam.ml (inference, embeddings) and its examples, off the path
+# of a Flink pipeline (measured on 2026-10-22). `pip check` therefore complains: it is not run here.
 RUN pip install --no-cache-dir --no-deps --require-hashes --only-binary=:all: -r /tmp/requirements.lock \
     && rm /tmp/requirements.lock
 
@@ -105,10 +105,10 @@ ENV HOME=/home/graal \
     FLINK_LOG_DIR=/tmp/flink-log \
     RUN_PYTHON_SDK_IN_DEFAULT_ENVIRONMENT=1 \
     PIP_USER=1
-# Répertoire courant INSCRIPTIBLE : le harnais PROCESS (`boot`) hérite du répertoire courant du
-# taskmanager et y écrit pipeline_options.json ; sous /opt/flink (racine en lecture seule) il
-# mourait (« unable to create pipeline_options.json: read-only file system », mesuré le
-# 2026-09-28). Les scripts de Flink ne dépendent pas du répertoire courant (FLINK_HOME).
+# WRITABLE current directory: the PROCESS harness (`boot`) inherits the current directory of the
+# taskmanager and writes pipeline_options.json there; under /opt/flink (read-only root) it
+# died ("unable to create pipeline_options.json: read-only file system", measured on
+# 2026-09-28). Flink's scripts do not depend on the current directory (FLINK_HOME).
 WORKDIR /tmp
 USER 10001:10001
 

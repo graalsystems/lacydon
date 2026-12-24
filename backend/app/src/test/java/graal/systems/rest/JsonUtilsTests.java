@@ -24,22 +24,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Couvre la traversée Jackson 3 → texte → Jackson 2 de {@link JsonUtils}.
+ * Covers the Jackson 3 → text → Jackson 2 traversal of {@link JsonUtils}.
  * <p>
- * Ce test existe parce que les 16 requêtes {@code PATCH} des 8 classes {@code WebTestClient} du
- * dépôt n'exercent que {@code replace} et {@code add}, sur huit entités dont aucune ne porte de
- * {@code BigDecimal}. Elles valident la plomberie ; elles ne valident ni la fidélité des décimaux
- * ni le comportement de l'opération {@code test}, qui sont précisément les deux points où le pont
- * texte pouvait diverger.
+ * This test exists because the 16 {@code PATCH} requests of the repository's 8 {@code WebTestClient}
+ * classes only exercise {@code replace} and {@code add}, on eight entities none of which carries a
+ * {@code BigDecimal}. They validate the plumbing; they validate neither decimal fidelity
+ * nor the behavior of the {@code test} operation, which are precisely the two points where the text
+ * bridge could diverge.
  */
 class JsonUtilsTests {
 
     /**
-     * Le mapper de l'application, assemblé par le MÊME configurateur que les services
-     * ({@code SharedJacksonConfigurer}, appelé par les neuf {@code CoreJacksonConfigurer} via le
-     * {@code JsonMapperBuilderCustomizer} de chaque {@code JacksonConfiguration}). C'est ce qui
-     * rend la moitié (1) du correctif d'échelle vérifiable ici : si quelqu'un retire
-     * {@code USE_BIG_DECIMAL_FOR_FLOATS} de {@code SharedJacksonConfigurer}, le test rougit.
+     * The application's mapper, assembled by the SAME configurator as the services
+     * ({@code SharedJacksonConfigurer}, called by the nine {@code CoreJacksonConfigurer} through the
+     * {@code JsonMapperBuilderCustomizer} of each {@code JacksonConfiguration}). That is what
+     * makes half (1) of the scale fix verifiable here: if someone removes
+     * {@code USE_BIG_DECIMAL_FOR_FLOATS} from {@code SharedJacksonConfigurer}, the test goes red.
      */
     private final ObjectMapper objectMapper = configuredLikeTheApplication();
 
@@ -54,175 +54,175 @@ class JsonUtilsTests {
     }
 
     /**
-     * Le point dur : l'échelle d'un {@code BigDecimal} survit à l'aller-retour.
+     * The hard point: the scale of a {@code BigDecimal} survives the round trip.
      * <p>
-     * Le code d'origine, entièrement en Jackson 2, écrivait {@code 1E+1} pour {@code 10.00} parce
-     * que la fabrique de nœuds applique {@code stripTrailingZeros()}. Le pont désactive ce
-     * comportement : ce test échouerait sur le code d'avant la montée.
+     * The original code, entirely in Jackson 2, wrote {@code 1E+1} for {@code 10.00} because
+     * the node factory applies {@code stripTrailingZeros()}. The bridge disables that
+     * behavior: this test would fail on the code from before the upgrade.
      */
     @Test
-    void l_echelle_d_un_BigDecimal_survit_au_pont() {
-        Facture avant = new Facture("F-1", new BigDecimal("10.00"), 5L);
+    void the_scale_of_a_BigDecimal_survives_the_bridge() {
+        Invoice beforeValue = new Invoice("F-1", new BigDecimal("10.00"), 5L);
 
-        Facture apres = JsonUtils.applyPatch(this.objectMapper, patch("""
+        Invoice after = JsonUtils.applyPatch(this.objectMapper, patch("""
                 [{"op":"replace","path":"/reference","value":"F-2"}]
-                """), avant, Facture.class);
+                """), beforeValue, Invoice.class);
 
-        assertThat(apres.reference()).isEqualTo("F-2");
-        assertThat(apres.montant()).isEqualByComparingTo("10.00");
-        assertThat(apres.montant().toPlainString()).isEqualTo("10.00");
+        assertThat(after.reference()).isEqualTo("F-2");
+        assertThat(after.amount()).isEqualByComparingTo("10.00");
+        assertThat(after.amount().toPlainString()).isEqualTo("10.00");
     }
 
     /**
-     * S2 — la limite est levée : un montant écrit PAR le patch conserve désormais son échelle.
+     * S2 — the limitation is lifted: an amount written BY the patch now keeps its scale.
      * <p>
-     * Avant : {@code PATCH /invoices/x} avec
-     * {@code {"op":"replace","path":"/montant","value":19.90}} stockait {@code 19.9}, parce que
-     * <strong>Jackson 3 lit les flottants en {@code double} par défaut</strong>. Quand WebFlux
-     * décodait le corps du {@code PATCH} en {@code JsonNode}, {@code 19.90} était déjà devenu
-     * {@code 19.9} avant que {@code toJsonPatch} ne soit appelé : l'information était détruite en
-     * amont, et aucun réglage du mapper de pont ne pouvait la rattraper.
+     * Before: {@code PATCH /invoices/x} with
+     * {@code {"op":"replace","path":"/amount","value":19.90}} stored {@code 19.9}, because
+     * <strong>Jackson 3 reads floats as {@code double} by default</strong>. When WebFlux
+     * decoded the {@code PATCH} body into a {@code JsonNode}, {@code 19.90} had already become
+     * {@code 19.9} before {@code toJsonPatch} was called: the information was destroyed
+     * upstream, and no setting of the bridge mapper could recover it.
      * <p>
-     * Le correctif tient en deux moitiés <strong>indissociables</strong>, toutes deux en place :
+     * The fix consists of two <strong>inseparable</strong> halves, both in place:
      * <ol>
-     *   <li>{@code USE_BIG_DECIMAL_FOR_FLOATS} sur le {@code JsonMapper} applicatif — posé une
-     *       seule fois, dans {@code SharedJacksonConfigurer}, donc hérité par les neuf services ;</li>
-     *   <li>dans {@link JsonUtils#toJsonPatch}, désérialiser le patch avec le mapper de pont au
-     *       lieu de {@code JsonPatch.fromJson}, qui délègue à un {@code ObjectReader} statique de
-     *       {@code jackson-coreutils} construit sur {@code JsonNodeFactory.instance}, donc avec
-     *       {@code stripTrailingZeros()} actif.</li>
+     *   <li>{@code USE_BIG_DECIMAL_FOR_FLOATS} on the application {@code JsonMapper} — set only
+     *       once, in {@code SharedJacksonConfigurer}, hence inherited by the nine services;</li>
+     *   <li>in {@link JsonUtils#toJsonPatch}, deserializing the patch with the bridge mapper
+     *       instead of {@code JsonPatch.fromJson}, which delegates to a static {@code ObjectReader} of
+     *       {@code jackson-coreutils} built on {@code JsonNodeFactory.instance}, hence with
+     *       {@code stripTrailingZeros()} active.</li>
      * </ol>
-     * La moitié (1) sans la (2) ne produit aucun effet — c'est un piège silencieux, et c'est ce
-     * que verrouille {@link #la_moitie_1_seule_ne_suffit_pas()}.
+     * Half (1) without (2) has no effect — it is a silent trap, and that is what
+     * {@link #half_1_alone_is_not_enough()} locks down.
      */
     @Test
-    void un_montant_ecrit_par_le_patch_conserve_son_echelle() {
-        Facture apres = JsonUtils.applyPatch(this.objectMapper, patch("""
-                [{"op":"replace","path":"/montant","value":19.90}]
-                """), new Facture("F-1", new BigDecimal("10.00"), 5L), Facture.class);
+    void an_amount_written_by_the_patch_keeps_its_scale() {
+        Invoice after = JsonUtils.applyPatch(this.objectMapper, patch("""
+                [{"op":"replace","path":"/amount","value":19.90}]
+                """), new Invoice("F-1", new BigDecimal("10.00"), 5L), Invoice.class);
 
-        assertThat(apres.montant()).isEqualByComparingTo("19.90");
-        assertThat(apres.montant().toPlainString())
-                .as("l'échelle survit au décodage ET au pont — voir le javadoc")
+        assertThat(after.amount()).isEqualByComparingTo("19.90");
+        assertThat(after.amount().toPlainString())
+                .as("the scale survives decoding AND the bridge — see the javadoc")
                 .isEqualTo("19.90");
     }
 
     /**
-     * Preuve que les deux moitiés sont indissociables : avec le MÊME mapper applicatif (moitié 1
-     * en place), mais en repassant par {@code JsonPatch.fromJson} (moitié 2 retirée), l'échelle
-     * est de nouveau perdue. Si un jour quelqu'un « simplifie » {@code toJsonPatch} en revenant à
-     * {@code fromJson}, ce test reste vert et
-     * {@link #un_montant_ecrit_par_le_patch_conserve_son_echelle()} rougit : le couple dit la
-     * vérité.
+     * Proof that the two halves are inseparable: with the SAME application mapper (half 1
+     * in place), but going through {@code JsonPatch.fromJson} again (half 2 removed), the scale
+     * is lost again. If one day someone "simplifies" {@code toJsonPatch} by going back to
+     * {@code fromJson}, this test stays green and
+     * {@link #an_amount_written_by_the_patch_keeps_its_scale()} goes red: the pair tells the
+     * truth.
      */
     @Test
-    void la_moitie_1_seule_ne_suffit_pas() throws Exception {
+    void half_1_alone_is_not_enough() throws Exception {
         com.fasterxml.jackson.databind.ObjectMapper jackson2 =
                 new com.fasterxml.jackson.databind.ObjectMapper();
-        JsonPatch sansLaMoitie2 = JsonPatch.fromJson(jackson2.readTree("""
-                [{"op":"replace","path":"/montant","value":19.90}]
+        JsonPatch withoutHalf2 = JsonPatch.fromJson(jackson2.readTree("""
+                [{"op":"replace","path":"/amount","value":19.90}]
                 """));
 
-        Facture apres = JsonUtils.applyPatch(this.objectMapper, sansLaMoitie2,
-                new Facture("F-1", new BigDecimal("10.00"), 5L), Facture.class);
+        Invoice after = JsonUtils.applyPatch(this.objectMapper, withoutHalf2,
+                new Invoice("F-1", new BigDecimal("10.00"), 5L), Invoice.class);
 
-        assertThat(apres.montant()).isEqualByComparingTo("19.90");
-        assertThat(apres.montant().toPlainString())
-                .as("sans la moitié 2, JsonNodeFactory.instance applique stripTrailingZeros()")
+        assertThat(after.amount()).isEqualByComparingTo("19.90");
+        assertThat(after.amount().toPlainString())
+                .as("without half 2, JsonNodeFactory.instance applies stripTrailingZeros()")
                 .isEqualTo("19.9");
     }
 
     /**
-     * Le décodage du corps de requête est bien celui qui produit un {@code DecimalNode} : c'est la
-     * moitié (1), prise à la source. Sans {@code USE_BIG_DECIMAL_FOR_FLOATS}, {@code readTree}
-     * rend un {@code DoubleNode} et {@code 19.90} est déjà {@code 19.9} ici.
+     * The decoding of the request body really is the one that produces a {@code DecimalNode}: this is
+     * half (1), taken at the source. Without {@code USE_BIG_DECIMAL_FOR_FLOATS}, {@code readTree}
+     * returns a {@code DoubleNode} and {@code 19.90} is already {@code 19.9} here.
      */
     @Test
-    void le_mapper_applicatif_lit_les_flottants_en_BigDecimal() {
-        JsonNode valeur = this.objectMapper.readTree("""
-                {"montant":19.90}
-                """).get("montant");
+    void the_application_mapper_reads_floats_as_BigDecimal() {
+        JsonNode value = this.objectMapper.readTree("""
+                {"amount":19.90}
+                """).get("amount");
 
-        assertThat(valeur.isBigDecimal()).isTrue();
-        assertThat(valeur.decimalValue().toPlainString()).isEqualTo("19.90");
+        assertThat(value.isBigDecimal()).isTrue();
+        assertThat(value.decimalValue().toPlainString()).isEqualTo("19.90");
     }
 
-    /** Les quatre autres opérations de la RFC 6902 traversent le pont sans dommage. */
+    /** The four other operations of RFC 6902 cross the bridge unharmed. */
     @Test
-    void les_operations_add_remove_move_et_copy_traversent_le_pont() {
-        Facture depart = new Facture("F-1", new BigDecimal("10.00"), 5L);
+    void add_remove_move_and_copy_operations_cross_the_bridge() {
+        Invoice origin = new Invoice("F-1", new BigDecimal("10.00"), 5L);
 
         assertThat(JsonUtils.applyPatch(this.objectMapper, patch("""
                 [{"op":"add","path":"/reference","value":"F-3"}]
-                """), depart, Facture.class).reference()).isEqualTo("F-3");
+                """), origin, Invoice.class).reference()).isEqualTo("F-3");
 
         assertThat(JsonUtils.applyPatch(this.objectMapper, patch("""
                 [{"op":"remove","path":"/reference"}]
-                """), depart, Facture.class).reference()).isNull();
+                """), origin, Invoice.class).reference()).isNull();
 
         assertThat(JsonUtils.applyPatch(this.objectMapper, patch("""
-                [{"op":"copy","from":"/reference","path":"/libelle"}]
-                """), depart, Facture.class).libelle()).isEqualTo("F-1");
+                [{"op":"copy","from":"/reference","path":"/label"}]
+                """), origin, Invoice.class).label()).isEqualTo("F-1");
 
-        Facture deplacee = JsonUtils.applyPatch(this.objectMapper, patch("""
-                [{"op":"move","from":"/reference","path":"/libelle"}]
-                """), depart, Facture.class);
-        assertThat(deplacee.libelle()).isEqualTo("F-1");
-        assertThat(deplacee.reference()).isNull();
+        Invoice moved = JsonUtils.applyPatch(this.objectMapper, patch("""
+                [{"op":"move","from":"/reference","path":"/label"}]
+                """), origin, Invoice.class);
+        assertThat(moved.label()).isEqualTo("F-1");
+        assertThat(moved.reference()).isNull();
     }
 
     /**
-     * Le changement de comportement assumé : {@code test} sur un champ {@code long} de petite
-     * valeur. Le pont relit {@code 5} en {@code IntNode} là où {@code convertValue} produisait un
-     * {@code LongNode}, et {@code JsonNumEquals} compare les entiers par {@code equals()}. Avant la
-     * montée ce {@code test} échouait ; il réussit maintenant, ce qui est le comportement demandé
-     * par la RFC 6902.
+     * The accepted change of behavior: {@code test} on a {@code long} field with a small
+     * value. The bridge reads {@code 5} back as an {@code IntNode} where {@code convertValue} produced a
+     * {@code LongNode}, and {@code JsonNumEquals} compares integers with {@code equals()}. Before the
+     * upgrade this {@code test} failed; it now succeeds, which is the behavior required
+     * by RFC 6902.
      */
     @Test
-    void un_test_sur_un_champ_long_reussit_desormais() {
-        Facture depart = new Facture("F-1", new BigDecimal("10.00"), 5L);
+    void a_test_on_a_long_field_now_succeeds() {
+        Invoice origin = new Invoice("F-1", new BigDecimal("10.00"), 5L);
 
-        Facture apres = JsonUtils.applyPatch(this.objectMapper, patch("""
+        Invoice after = JsonUtils.applyPatch(this.objectMapper, patch("""
                 [{"op":"test","path":"/version","value":5},
                  {"op":"replace","path":"/reference","value":"F-4"}]
-                """), depart, Facture.class);
+                """), origin, Invoice.class);
 
-        assertThat(apres.reference()).isEqualTo("F-4");
+        assertThat(after.reference()).isEqualTo("F-4");
     }
 
-    /** Un {@code test} qui ne passe pas remonte bien une {@link JsonPatchException}, non enrobée. */
+    /** A {@code test} that does not pass does surface as a {@link JsonPatchException}, not wrapped. */
     @Test
-    void un_test_qui_echoue_remonte_une_JsonPatchException() {
-        Facture depart = new Facture("F-1", new BigDecimal("10.00"), 5L);
+    void a_failing_test_raises_a_JsonPatchException() {
+        Invoice origin = new Invoice("F-1", new BigDecimal("10.00"), 5L);
 
         assertThatThrownBy(() -> JsonUtils.applyPatch(this.objectMapper, patch("""
-                [{"op":"test","path":"/reference","value":"AUTRE"}]
-                """), depart, Facture.class))
+                [{"op":"test","path":"/reference","value":"OTHER"}]
+                """), origin, Invoice.class))
                 .isInstanceOf(JsonPatchException.class);
     }
 
-    /** Un chemin absent remonte aussi une {@link JsonPatchException}, comme avant la montée. */
+    /** An absent path also surfaces as a {@link JsonPatchException}, as before the upgrade. */
     @Test
-    void un_chemin_absent_remonte_une_JsonPatchException() {
+    void a_missing_path_raises_a_JsonPatchException() {
         assertThatThrownBy(() -> JsonUtils.applyPatch(this.objectMapper, patch("""
-                [{"op":"replace","path":"/inconnu","value":1}]
-                """), new Facture("F-1", new BigDecimal("10.00"), 5L), Facture.class))
+                [{"op":"replace","path":"/unknown","value":1}]
+                """), new Invoice("F-1", new BigDecimal("10.00"), 5L), Invoice.class))
                 .isInstanceOf(JsonPatchException.class);
     }
 
-    /** Les caractères non ASCII et les échappements traversent le pont à l'identique. */
+    /** Non-ASCII characters and escapes cross the bridge identically. */
     @Test
-    void les_caracteres_non_ascii_traversent_le_pont() {
-        Facture apres = JsonUtils.applyPatch(this.objectMapper, patch("""
-                [{"op":"replace","path":"/libelle","value":"Prestation « été » — 100 %\\n2e ligne"}]
-                """), new Facture("F-1", new BigDecimal("10.00"), 5L), Facture.class);
+    void non_ascii_characters_cross_the_bridge() {
+        Invoice after = JsonUtils.applyPatch(this.objectMapper, patch("""
+                [{"op":"replace","path":"/label","value":"Prestation « été » — 100 %\\n2e line"}]
+                """), new Invoice("F-1", new BigDecimal("10.00"), 5L), Invoice.class);
 
-        assertThat(apres.libelle()).isEqualTo("Prestation « été » — 100 %\n2e ligne");
+        assertThat(after.label()).isEqualTo("Prestation « été » — 100 %\n2e line");
     }
 
-    /** Le document de patch lui-même passe bien de Jackson 3 à Jackson 2. */
+    /** The patch document itself does go from Jackson 3 to Jackson 2. */
     @Test
-    void toJsonPatch_accepte_un_arbre_Jackson_3() {
+    void toJsonPatch_accepts_a_Jackson_3_tree() {
         JsonNode document = this.objectMapper.readTree("""
                 [{"op":"replace","path":"/reference","value":"F-5"}]
                 """);
@@ -230,20 +230,20 @@ class JsonUtilsTests {
         assertThat(JsonUtils.toJsonPatch(document)).isNotNull();
     }
 
-    /** Entité de test : un identifiant, un montant décimal et un numéro de version entier. */
-    public static final class Facture {
+    /** Test entity: an id, a decimal amount and an integer version number. */
+    public static final class Invoice {
 
         private String reference;
-        private String libelle;
-        private BigDecimal montant;
+        private String label;
+        private BigDecimal amount;
         private long version;
 
-        public Facture() {
+        public Invoice() {
         }
 
-        Facture(String reference, BigDecimal montant, long version) {
+        Invoice(String reference, BigDecimal amount, long version) {
             this.reference = reference;
-            this.montant = montant;
+            this.amount = amount;
             this.version = version;
         }
 
@@ -255,20 +255,20 @@ class JsonUtilsTests {
             this.reference = reference;
         }
 
-        public String getLibelle() {
-            return this.libelle;
+        public String getLabel() {
+            return this.label;
         }
 
-        public void setLibelle(String libelle) {
-            this.libelle = libelle;
+        public void setLabel(String label) {
+            this.label = label;
         }
 
-        public BigDecimal getMontant() {
-            return this.montant;
+        public BigDecimal getAmount() {
+            return this.amount;
         }
 
-        public void setMontant(BigDecimal montant) {
-            this.montant = montant;
+        public void setAmount(BigDecimal amount) {
+            this.amount = amount;
         }
 
         public long getVersion() {
@@ -283,28 +283,28 @@ class JsonUtilsTests {
             return this.reference;
         }
 
-        String libelle() {
-            return this.libelle;
+        String label() {
+            return this.label;
         }
 
-        BigDecimal montant() {
-            return this.montant;
+        BigDecimal amount() {
+            return this.amount;
         }
 
         @Override
         public boolean equals(Object o) {
-            if (!(o instanceof Facture autre)) {
+            if (!(o instanceof Invoice another)) {
                 return false;
             }
-            return this.version == autre.version
-                    && Objects.equals(this.reference, autre.reference)
-                    && Objects.equals(this.libelle, autre.libelle)
-                    && Objects.equals(this.montant, autre.montant);
+            return this.version == another.version
+                    && Objects.equals(this.reference, another.reference)
+                    && Objects.equals(this.label, another.label)
+                    && Objects.equals(this.amount, another.amount);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(this.reference, this.libelle, this.montant, this.version);
+            return Objects.hash(this.reference, this.label, this.amount, this.version);
         }
     }
 }

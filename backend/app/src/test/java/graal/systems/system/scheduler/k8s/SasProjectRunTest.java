@@ -64,16 +64,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Un run {@code sas} qui exécute un PROJET (archive zip ou dépôt git) et publie ses sorties ({@code output}), par le
- * VRAI {@code run()} de l'adaptateur contre un apiserver simulé — seul {@link LowCodeS3Credentials} (règles d'accès,
- * testées à part) est simulé :
+ * A {@code sas} run that executes a PROJECT (zip archive or git repository) and publishes its outputs
+ * ({@code output}), through the adapter's REAL {@code run()} against a mock apiserver — only
+ * {@link LowCodeS3Credentials} (access rules, tested separately) is mocked:
  * <ul>
- *   <li>le bucket de {@code output} (et d'un {@code LIBNAME … S3} sans clés) est résolu aux règles du low-code
- *       ({@code resolveNamed}, lecture-écriture) ; ses clés vont au Secret du run, lues par {@code secretKeyRef} ;</li>
- *   <li>deux buckets, ou un bucket refusé : 400 {@code LOWCODE_S3_BUCKET}, AUCUN objet Kubernetes ;</li>
- *   <li>le mot de passe git, scellé dans le job, n'apparaît que dans le Secret du run ({@code GRAAL_GIT_PASSWORD}) —
- *       ni dans la spec, ni dans les ConfigMaps — et le Secret existe même sans identité ;</li>
- *   <li>sans lignes, la ConfigMap ne porte pas {@code program.sas} et le Job ne le monte pas.</li>
+ *   <li>the {@code output} bucket (and that of a {@code LIBNAME … S3} without keys) is resolved with the low-code rules
+ *       ({@code resolveNamed}, read-write); its keys go to the run's Secret, read by {@code secretKeyRef};</li>
+ *   <li>two buckets, or a refused bucket: 400 {@code LOWCODE_S3_BUCKET}, NO Kubernetes object;</li>
+ *   <li>the git password, sealed in the job, appears only in the run's Secret ({@code GRAAL_GIT_PASSWORD}) —
+ *       neither in the spec, nor in the ConfigMaps — and the Secret exists even without identity;</li>
+ *   <li>without lines, the ConfigMap does not carry {@code program.sas} and the Job does not mount it.</li>
  * </ul>
  */
 @EnableKubernetesMockClient(crud = true)
@@ -122,7 +122,7 @@ class SasProjectRunTest {
         when(urls.getHostFromInfrastructureWithPrefix(anyString(), anyString(), anyString())).thenReturn("run.example");
         LibraryManagerInputPort libraries = Mockito.mock(LibraryManagerInputPort.class);
         graal.systems.core.BlobMetadata zip = new graal.systems.core.BlobMetadata();
-        zip.setFilename("projet energie.zip");
+        zip.setFilename("project energie.zip");
         when(libraries.findMetadataForId(any(), eq("archive-key"))).thenReturn(Mono.just(zip));
 
         this.scheduler = new KubernetesJobSchedulerAdapter(
@@ -161,7 +161,7 @@ class SasProjectRunTest {
     private static Job job(SASOptions options) {
         Job job = TemplateModels.job(options);
         job.setBridgeId(null);
-        job.setName("Rapport énergie 2025");
+        job.setName("Energy report 2025");
         options.setInstanceType(TemplateModels.INSTANCE_TYPE);
         options.setDockerImage("registry.example.com/graal-runtime/sas:1");
         return job;
@@ -176,7 +176,7 @@ class SasProjectRunTest {
     private static SASOptions archiveProject(String output) {
         SASOptions o = new SASOptions();
         o.setLines(List.of("%let annee = 2025;"));
-        o.setProgram("programmes/rapport.sas");
+        o.setProgram("programs/report.sas");
         FileLibrary archive = new FileLibrary();
         archive.setKey("archive-key");
         o.setArchive(archive);
@@ -191,9 +191,9 @@ class SasProjectRunTest {
     }
 
     @Test
-    @DisplayName("archive + output : bucket de output résolu (lecture-écriture), clés par secretKeyRef, publication sous <output>/<job>/<run>")
+    @DisplayName("archive + output: output bucket resolved (read-write), keys by secretKeyRef, publication under <output>/<job>/<run>")
     void anArchiveProjectPublishesToTheProjectBucket() {
-        Job job = job(archiveProject("s3://energie-demo/rapports/"));
+        Job job = job(archiveProject("s3://energie-demo/reports/"));
 
         JobRun result = this.scheduler.run(tenant(), job, run(), List.of()).block(Duration.ofSeconds(30));
 
@@ -209,14 +209,14 @@ class SasProjectRunTest {
                 });
         assertThat(main.getEnv()).extracting(EnvVar::getName, EnvVar::getValue)
                 .contains(org.assertj.core.groups.Tuple.tuple("AWS_ENDPOINT_URL", ENDPOINT));
-        // Lignes = autoexec : program.sas monté ; l'archive est téléchargée par prepare-s3 sous son nom.
+        // Lines = autoexec: program.sas mounted; the archive is downloaded by prepare-s3 under its name.
         assertThat(main.getVolumeMounts()).anyMatch(m -> "/etc/graal-sas/program.sas".equals(m.getMountPath()));
         assertThat(Serialization.asYaml(created.getSpec().getTemplate().getSpec().getInitContainers()))
-                .contains("prepare-s3").contains("projet energie.zip");
+                .contains("prepare-s3").contains("project energie.zip");
 
-        assertThat(runSh()).contains("graal-sas run 'programmes/rapport.sas' --autoexec /etc/graal-sas/program.sas")
-                .contains("--project-zip '/workspace/projet energie.zip' --project-dir /workspace/project")
-                .contains("--publish 's3://energie-demo/rapports/Rapport-energie-2025/run-id'");
+        assertThat(runSh()).contains("graal-sas run 'programs/report.sas' --autoexec /etc/graal-sas/program.sas")
+                .contains("--project-zip '/workspace/project energie.zip' --project-dir /workspace/project")
+                .contains("--publish 's3://energie-demo/reports/Energy-report-2025/run-id'");
         Secret secret = client.secrets().inNamespace(NAMESPACE).list().getItems().getFirst();
         assertThat(secret.getStringData()).containsEntry("LOWCODE_S3_ACCESS_KEY_ID", ACCESS).containsEntry("LOWCODE_S3_SECRET_ACCESS_KEY", SECRET);
         assertThat(Serialization.asYaml(client.configMaps().inNamespace(NAMESPACE).list().getItems()))
@@ -224,10 +224,10 @@ class SasProjectRunTest {
     }
 
     @Test
-    @DisplayName("LIBNAME S3 sans clés dans les lignes : son bucket est celui du run ; sans output ni LIBNAME S3, aucune résolution")
+    @DisplayName("S3 LIBNAME without keys in the lines: its bucket is the run's; with no output nor S3 LIBNAME, no resolution")
     void aLibnameS3WithoutKeysNamesTheBucket() {
         SASOptions o = new SASOptions();
-        o.setLines(List.of("libname brut s3 's3://energie-demo/brut/';", "proc print data=brut.conso; run;"));
+        o.setLines(List.of("libname raw s3 's3://energie-demo/raw/';", "proc print data=raw.conso; run;"));
         this.scheduler.run(tenant(), job(o), run(), List.of()).block(Duration.ofSeconds(30));
         verify(this.credentials).resolveNamed(any(), any(), eq("energie-demo"), eq(true));
         clean();
@@ -241,15 +241,15 @@ class SasProjectRunTest {
     }
 
     @Test
-    @DisplayName("deux buckets (output + LIBNAME S3), ou un bucket refusé : 400 LOWCODE_S3_BUCKET, rien n'est créé")
+    @DisplayName("two buckets (output + S3 LIBNAME), or a refused bucket: 400 LOWCODE_S3_BUCKET, nothing is created")
     void refusedBeforeAnyObject() {
-        SASOptions two = archiveProject("s3://energie-demo/rapports");
-        two.setLines(List.of("libname x s3 's3://autre-bucket/x';"));
+        SASOptions two = archiveProject("s3://energie-demo/reports");
+        two.setLines(List.of("libname x s3 's3://other-bucket/x';"));
         assertThatThrownBy(() -> this.scheduler.run(tenant(), job(two), run(), List.of()).block(Duration.ofSeconds(30)))
                 .isInstanceOf(InternalException.class).hasMessageContaining("LOWCODE_S3_BUCKET");
 
         when(this.credentials.resolveNamed(any(), any(), anyString(), anyBoolean())).thenReturn(Mono.error(
-                graal.systems.system.StandardErrorCodes.LOWCODE_S3_BUCKET.wrapAsException("Bucket refusé")));
+                graal.systems.system.StandardErrorCodes.LOWCODE_S3_BUCKET.wrapAsException("Bucket refused")));
         assertThatThrownBy(() -> this.scheduler.run(tenant(), job(archiveProject("s3://energie-demo/r")), run(), List.of())
                 .block(Duration.ofSeconds(30))).isInstanceOf(InternalException.class).hasMessageContaining("LOWCODE_S3_BUCKET");
 
@@ -259,18 +259,18 @@ class SasProjectRunTest {
     }
 
     @Test
-    @DisplayName("dépôt git privé, sans identité : mot de passe ouvert pour le seul Secret du run (GRAAL_GIT_PASSWORD), jamais dans la spec ni les ConfigMaps ; pas de program.sas")
+    @DisplayName("private git repository, without identity: password opened for the run Secret only (GRAAL_GIT_PASSWORD), never in the spec or the ConfigMaps; no program.sas")
     void aPrivateRepositoryPasswordGoesOnlyToTheRunSecret() {
         SASOptions o = new SASOptions();
         o.setProgram("main.sas");
         GitLibrary repository = new GitLibrary();
-        repository.setUrl("https://git.example/equipe/sas.git");
+        repository.setUrl("https://git.example/team/sas.git");
         repository.setRevision("main");
-        repository.setUsername("lecteur");
+        repository.setUsername("reader");
         o.setRepository(repository);
         Job job = job(o);
         job.setIdentityId(null);
-        // Ce que JobManager range : le mot de passe SCELLÉ pour CE job (SasGitPasswords).
+        // What JobManager stores: the password SEALED for THIS job (SasGitPasswords).
         repository.setPassword(this.store.seal(tenant(), SasPrograms.gitPasswordKey(job.getId()), GIT_PASSWORD));
 
         this.scheduler.run(tenant(), job, run(), List.of()).block(Duration.ofSeconds(30));
@@ -289,7 +289,7 @@ class SasProjectRunTest {
         String configMaps = Serialization.asYaml(client.configMaps().inNamespace(NAMESPACE).list().getItems());
         assertThat(configMaps).doesNotContain(GIT_PASSWORD).doesNotContain("program.sas:");
         assertThat(runSh()).contains("graal-sas run 'main.sas' --out /workspace/out")
-                .contains("--project-git 'https://git.example/equipe/sas.git' '--git-revision=main' '--git-user=lecteur' --project-dir /workspace/project")
+                .contains("--project-git 'https://git.example/team/sas.git' '--git-revision=main' '--git-user=reader' --project-dir /workspace/project")
                 .doesNotContain("--publish");
 
         Secret secret = client.secrets().inNamespace(NAMESPACE).list().getItems().getFirst();
@@ -299,13 +299,13 @@ class SasProjectRunTest {
     }
 
     @Test
-    @DisplayName("un mot de passe scellé pour un AUTRE job ne s'ouvre pas : 400 nommé, rien n'est créé")
+    @DisplayName("a password sealed for ANOTHER job does not open: explicit 400, nothing is created")
     void aPasswordSealedForAnotherJobIsRefused() {
         SASOptions o = new SASOptions();
         o.setProgram("main.sas");
         GitLibrary repository = new GitLibrary();
-        repository.setUrl("https://git.example/equipe/sas.git");
-        repository.setPassword(this.store.seal(tenant(), SasPrograms.gitPasswordKey("autre-job"), GIT_PASSWORD));
+        repository.setUrl("https://git.example/team/sas.git");
+        repository.setPassword(this.store.seal(tenant(), SasPrograms.gitPasswordKey("other-job"), GIT_PASSWORD));
         o.setRepository(repository);
 
         assertThatThrownBy(() -> this.scheduler.run(tenant(), job(o), run(), List.of()).block(Duration.ofSeconds(30)))

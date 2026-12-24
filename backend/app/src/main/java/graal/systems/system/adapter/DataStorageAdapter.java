@@ -28,9 +28,10 @@ public interface DataStorageAdapter {
     Mono<Blob> downloadFile(Tenant tenant, String id);
 
     /**
-     * Le téléchargement d'une plage d'octets d'un fichier du lac ({@code range} nul : le fichier entier), comme
-     * {@code BucketStorageAdapter} (#483). Par défaut la plage est IGNORÉE et le fichier part entier, sans
-     * {@code Accept-Ranges} (RFC 9110 le permet) : seul un adaptateur qui sait borner la lecture la sert (S3, 2026-10-31).
+     * Downloading a byte range of a lake file ({@code range} null: the whole file), like
+     * {@code BucketStorageAdapter} (#483). By default the range is IGNORED and the file is sent whole, without
+     * {@code Accept-Ranges} (RFC 9110 allows it): only an adapter that knows how to bound the read serves it
+     * (S3, 2026-10-31).
      */
     default Mono<graal.systems.core.BlobDownload> downloadFile(Tenant tenant, String id, graal.systems.core.ByteRange range) {
         return downloadFile(tenant, id).map(blob -> new graal.systems.core.BlobDownload.Whole(blob, false));

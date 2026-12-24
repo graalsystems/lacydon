@@ -9,8 +9,8 @@ import { recallProject, rememberedOrOnlyProject } from '@/features/shell/current
 import { ProjectResolver } from '@/features/shell/project-resolver';
 
 /**
- * `/$tenant/workflows/editor` — « Nouveau workflow » hors d'un projet (palette ⌘K) : un workflow vit dans
- * un projet, l'éditeur s'ouvre donc dans le dernier projet ouvert, ou dans le seul ; sinon on le choisit.
+ * `/$tenant/workflows/editor` — "New workflow" outside a project (⌘K palette): a workflow lives in
+ * a project, so the editor opens in the last opened project, or in the only one; otherwise one chooses it.
  */
 export function WorkflowProjectPicker({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
@@ -29,7 +29,7 @@ export function WorkflowProjectPicker({ tenantId }: { tenantId: string }) {
   const items = projects.data.items.filter((project): project is typeof project & { id: string } =>
     Boolean(project.id),
   );
-  // Aucun projet : l'état vide du locataire, qui propose d'en créer un.
+  // No project: the tenant's empty state, which offers to create one.
   if (items.length === 0) return <ProjectResolver tenantId={tenantId} section="workflows" />;
   const target = rememberedOrOnlyProject(
     items.map((project) => project.id),

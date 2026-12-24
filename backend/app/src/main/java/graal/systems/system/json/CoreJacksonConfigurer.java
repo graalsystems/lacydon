@@ -34,11 +34,11 @@ public class CoreJacksonConfigurer {
         builder.addMixIn(Workspace.class, WorkspaceMixin.class);
         builder.addMixIn(DataWarehouse.class, DataWarehouseMixin.class);
         builder.addMixIn(DataWarehouseQueryResult.class, DataWarehouseQueryResultMixin.class);
-        // Lot L07 (2026-10-10) : connexions de données d'un projet.
+        // Lot L07 (2026-10-10): data connections of a project.
         builder.addMixIn(DataConnection.class, DataConnectionMixin.class);
         builder.addMixIn(ConnectionTestResult.class, ConnectionTestResultMixin.class);
         builder.addMixIn(ConnectionInspection.class, ConnectionInspectionMixin.class);
-        // ADR 0109 (2026-11-05) : les connexions liées à un job.
+        // ADR 0109 (2026-11-05): the connections bound to a job.
         builder.addMixIn(graal.systems.system.ConnectionBinding.class, ConnectionBindingMixin.class);
         builder.addMixIn(LineageDataset.class, LineageMixins.DatasetMixin.class);
         builder.addMixIn(LineageGraph.Node.class, LineageMixins.NodeMixin.class);
@@ -105,7 +105,7 @@ public class CoreJacksonConfigurer {
         builder.addMixIn(StartTask.class, StartTaskMixin.class);
         builder.addMixIn(ErrorTask.class, ErrorTaskMixin.class);
         builder.addMixIn(TimeTask.class, TimeTaskMixin.class);
-        // ADR 0102 (2026-11-03) : les étapes exécutées par graal-api, sans pod.
+        // ADR 0102 (2026-11-03): the steps executed by graal-api, without a pod.
         builder.addMixIn(graal.systems.system.HttpTask.class, HttpTaskMixin.class);
         builder.addMixIn(graal.systems.system.AgentTask.class, AgentTaskMixin.class);
         builder.addMixIn(graal.systems.system.InferenceTask.class, InferenceTaskMixin.class);
@@ -152,7 +152,7 @@ public class CoreJacksonConfigurer {
         builder.addMixIn(LowCodeOptions.class, LowCodeOptionsMixin.class);
         builder.addMixIn(RayOptions.class, RayOptionsMixin.class);
         builder.addMixIn(DockerOptions.class, DockerOptionsMixin.class);
-        // Lot L04 (2026-10-10) : les types JVM, flux et Hadoop du registre §0.
+        // Lot L04 (2026-10-10): the JVM, stream and Hadoop types of register §0.
         builder.addMixIn(JvmOptions.class, JvmOptionsMixin.class);
         builder.addMixIn(SpringBatchOptions.class, SpringBatchOptionsMixin.class);
         builder.addMixIn(SpringCloudDataFlowOptions.class, SpringCloudDataFlowOptionsMixin.class);
@@ -166,15 +166,15 @@ public class CoreJacksonConfigurer {
         builder.addMixIn(graal.systems.system.NotebookOptions.class, NotebookOptionsMixin.class);
         builder.addMixIn(AirflowOptions.class, AirflowOptionsMixin.class);
         builder.addMixIn(HadoopAssessOptions.class, HadoopAssessOptionsMixin.class);
-        // ADR 0110 : le type dlt tiré de git.
+        // ADR 0110: the dlt type pulled from git.
         builder.addMixIn(graal.systems.system.DltOptions.class, DltOptionsMixin.class);
-        // ADR 0118 : le type dbmate (migrations SQL tirées de git).
+        // ADR 0118: the dbmate type (SQL migrations pulled from git).
         builder.addMixIn(graal.systems.system.DbmateOptions.class, DbmateOptionsMixin.class);
         builder.addMixIn(HdfsCopyOptions.class, HdfsCopyOptionsMixin.class);
         builder.addMixIn(IcebergMigrationOptions.class, IcebergMigrationOptionsMixin.class);
         builder.addMixIn(graal.systems.system.CompareOptions.class, CompareOptionsMixin.class);
         builder.addMixIn(graal.systems.system.KafkaMirrorOptions.class, KafkaMirrorOptionsMixin.class);
-        // ADR 0105, lot H5 : l'import Oozie (corps et rapport).
+        // ADR 0105, lot H5: the Oozie import (body and report).
         builder.addMixIn(OozieImportRequest.class, OozieImportMixins.Request.class);
         builder.addMixIn(OozieImportReport.class, OozieImportMixins.Report.class);
         builder.addMixIn(OozieImportReport.Imported.class, OozieImportMixins.Imported.class);
@@ -224,7 +224,7 @@ public class CoreJacksonConfigurer {
         builder.addMixIn(KafkaOptions.class, KafkaOptionsMixin.class);
         builder.addMixIn(graal.systems.system.PulsarOptions.class, PulsarOptionsMixin.class);
         builder.addMixIn(graal.systems.system.ManagedStreamOptions.class, ManagedStreamOptionsMixin.class);
-        // ADR 0105, lot H10 : un Kafka externe raccordé, sous-type concret d'ExternalStreamOptions.
+        // ADR 0105, lot H10: a connected external Kafka, concrete subtype of ExternalStreamOptions.
         builder.addMixIn(graal.systems.system.ExternalKafkaOptions.class, ExternalKafkaOptionsMixin.class);
         builder.registerSubtypes(
                 KafkaOptions.class,
@@ -246,9 +246,9 @@ public class CoreJacksonConfigurer {
         builder.addMixIn(MariaDBOptions.class, MariaDBOptionsMixin.class);
         builder.addMixIn(SqlServerOptions.class, SqlServerOptionsMixin.class);
         builder.addMixIn(StarburstOptions.class, StarburstOptionsMixin.class);
-        // DB2 est au contrat (`db2` dans le discriminant de DataWarehouseOptions) et son mixin
-        // existait, mais le type n'était pas enregistré : `POST /datawarehouses` de type db2 sortait
-        // en 400 de désérialisation au lieu du 501 « pilote absent » (2026-09-30).
+        // DB2 is in the contract (`db2` in the discriminator of DataWarehouseOptions) and its mixin
+        // existed, but the type was not registered: `POST /datawarehouses` of type db2 came out
+        // as a 400 deserialization error instead of the 501 "driver missing" (2026-09-30).
         builder.addMixIn(DB2Options.class, DB2OptionsMixin.class);
         builder.registerSubtypes(
                 DB2Options.class,
@@ -263,7 +263,7 @@ public class CoreJacksonConfigurer {
                 StarburstOptions.class
         );
 
-        // ADR 0120 (2026-11-14) : les magasins gérés non SQL, options discriminées par `engine`.
+        // ADR 0120 (2026-11-14): the non-SQL managed data stores, options discriminated by `engine`.
         builder.addMixIn(DataStore.class, DataStoreMixins.DataStoreMixin.class);
         builder.addMixIn(DataStoreReplication.class, DataStoreMixins.ReplicationMixin.class);
         builder.addMixIn(DataStoreEndpoint.class, DataStoreMixins.EndpointMixin.class);

@@ -9,7 +9,7 @@ package graal.systems.ai;
  * #L%
  */
 
-/** Un morceau de document et son vecteur. */
+/** A document chunk and its vector. */
 public record RagChunk(String id, String tenantId, String indexId, String documentId, int ordinal, String content,
                        float[] embedding) {
 }

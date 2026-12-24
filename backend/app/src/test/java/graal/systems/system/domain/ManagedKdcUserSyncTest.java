@@ -54,10 +54,11 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Lot DK1 (ADR 0125) : la synchronisation des utilisateurs avec le KDC géré — principaux créés D'AVANCE pour les personnes
- * du locataire (même nom, même gel au {@code sub}, même plafond que KG2b), conflits nommés, révocation à la désactivation,
- * rétablissement à la réactivation (jamais une révocation de l'administrateur), UN SEUL patch du Deployment par tour.
- * Le dépôt est en mémoire (sémantique du dépôt R2DBC), l'ordonnanceur simulé compte ses patchs.
+ * Lot DK1 (ADR 0125): synchronizing users with the managed KDC — principals created IN ADVANCE for the tenant's
+ * people (same name, same freeze on {@code sub}, same cap as KG2b), explicit conflicts, revocation on
+ * deactivation, restoration on reactivation (never an administrator's revocation), ONLY ONE patch of the
+ * Deployment per round. The repository is in memory (semantics of the R2DBC repository), the mocked scheduler
+ * counts its patches.
  */
 class ManagedKdcUserSyncTest {
 
@@ -70,7 +71,7 @@ class ManagedKdcUserSyncTest {
     /** Every list patched on the Deployment, as entries. */
     private final List<String> patches = new CopyOnWriteArrayList<>();
     private final AtomicBoolean patchFails = new AtomicBoolean();
-    /** Revue de DK1 : the user names of the KEYCLOAK accounts, when they differ from graal's records. */
+    /** Review of DK1: the user names of the KEYCLOAK accounts, when they differ from graal's records. */
     private final Map<String, String> keycloakNames = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Set<String> disabledInKeycloak = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final java.util.Set<String> brokers = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -92,7 +93,7 @@ class ManagedKdcUserSyncTest {
         Mockito.when(this.scheduler.unavailable()).thenReturn(null);
         Mockito.when(this.scheduler.updatePrincipals(any(), any(), anyList())).thenAnswer(inv -> {
             if (this.patchFails.get()) {
-                return Mono.error(new IllegalStateException("apiserver muet"));
+                return Mono.error(new IllegalStateException("apiserver mute"));
             }
             List<ManagedKdcPrincipal> list = inv.getArgument(2);
             ManagedKdc k = inv.getArgument(1);
@@ -191,7 +192,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("DK1 : les personnes actives reçoivent leur principal AVANT tout certificat, nom normalisé et figé au sub ; UN patch pour le tour ; un second tour sans changement ne touche pas le cluster")
+    @DisplayName("DK1: active people receive their principal BEFORE any certificate, name normalized and frozen to the sub; ONE patch for the round; a second round without change does not touch the cluster")
     void principalsAreCreatedInAdvanceInOnePatch() {
         user("sub-a", "Alice", 1);
         user("sub-b", "bob@acme.fr", 2);
@@ -203,15 +204,15 @@ class ManagedKdcUserSyncTest {
         assertThat(principal("sub-b").getName()).isEqualTo("bob-acme.fr");
         assertThat(principal("sub-e").getName()).isEqualTo("eloise.roux");
         assertThat(this.repository.findUserNameBySubject("acme", "sub-b").block()).isEqualTo("bob-acme.fr");
-        assertThat(this.patches).as("un seul patch pour trois créations").hasSize(1);
+        assertThat(this.patches).as("a single patch for three creations").hasSize(1);
         assertThat(this.patches.getFirst()).isEqualTo("HTTP/svc.acme.test:1 alice:1:sso bob-acme.fr:1:sso eloise.roux:1:sso");
         assertThat(sync()).containsExactly("acme: +0 -0 ~0 !0");
-        assertThat(this.patches).as("rien n'a changé : aucun patch").hasSize(1);
+        assertThat(this.patches).as("nothing has changed: no patch").hasSize(1);
         assertThat(this.repository.kdcs.get("acme").getUsersSyncedAt()).isNotNull();
     }
 
     @Test
-    @DisplayName("DK1 : sso_users faux → rien n'est créé d'avance, aucun patch ; le tour qui suit l'activation crée")
+    @DisplayName("DK1: sso_users false → nothing is created in advance, no patch; the round following activation creates")
     void nothingInAdvanceWithoutSsoUsers() {
         this.kdc.setSsoUsers(false);
         this.repository.put(this.kdc);
@@ -226,7 +227,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("DK1 : deux sub qui normalisent pareil — le PREMIER arrivé garde le nom, l'autre est nommé (name_taken) et visible ; nom invalide (name_invalid) ; nom figé d'une personne partie : pris")
+    @DisplayName("DK1: two subs that normalize identically — the FIRST to arrive keeps the name, the other is named (name_taken) and visible; invalid name (name_invalid); frozen name of a departed person: taken")
     void conflictsAreNamed() {
         user("sub-1", "alice@acme.fr", 1);
         user("sub-2", "alice-acme.fr", 2);
@@ -237,7 +238,7 @@ class ManagedKdcUserSyncTest {
         assertThat(principal("sub-1").getName()).isEqualTo("alice-acme.fr");
         assertThat(principal("sub-2")).isNull();
         assertThat(principal("sub-3")).isNull();
-        assertThat(principal("sub-4")).as("le nom carol reste à sub-old, même parti").isNull();
+        assertThat(principal("sub-4")).as("the name carol stays with sub-old, even after leaving").isNull();
         List<ManagedKdcUserIssue> issues = issues();
         assertThat(issues).extracting(ManagedKdcUserIssue::getUserId, ManagedKdcUserIssue::getName, ManagedKdcUserIssue::getReason)
                 .containsExactlyInAnyOrder(
@@ -248,8 +249,8 @@ class ManagedKdcUserSyncTest {
         sync();
         assertThat(issues()).hasSize(3);
         assertThat(issues().stream().filter(i -> i.getUserId().equals(issues.getFirst().getUserId())).findFirst().orElseThrow().getSince())
-                .as("« depuis » gardé d'un tour à l'autre").isEqualTo(since);
-        // Le premier part : le second NE prend PAS son nom (jamais réattribué).
+                .as("the 'since' value kept from one round to the next").isEqualTo(since);
+        // The first one leaves: the second does NOT take their name (never reassigned).
         this.users.removeIf(u -> "sub-1".equals(u.getRemoteUserId()));
         sync();
         assertThat(principal("sub-2")).isNull();
@@ -257,7 +258,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("DK1 : plafond de 500 — le 501e est refusé et NOMMÉ (limit), les 500 autres créés, un seul patch, pas d'échec global")
+    @DisplayName("DK1: cap of 500 — the 501st is refused and NAMED (limit), the other 500 created, a single patch, no global failure")
     void theCapRefusesByName() {
         for (int i = 0; i < 501; i++) {
             user("sub-" + i, "user" + i, i);
@@ -270,7 +271,7 @@ class ManagedKdcUserSyncTest {
             assertThat(i.getName()).isEqualTo("user500");
         });
         assertThat(this.patches).hasSize(1);
-        // Une place se libère (désactivation) : le 501e entre au tour suivant, toujours un seul patch.
+        // A slot frees up (deactivation): the 501st comes in at the next round, still a single patch.
         this.users.getFirst().setLocked(true);
         assertThat(sync()).containsExactly("acme: +1 -1 ~0 !0");
         assertThat(principal("sub-500")).isNotNull();
@@ -278,7 +279,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("DK1 : désactivation (fiche verrouillée, SCIM active false) → révoqué (directory), un patch ; réactivation → rétabli ; une révocation de l'administrateur reste, même réactivé")
+    @DisplayName("DK1: deactivation (record locked, SCIM active false) → revoked (directory), one patch; reactivation → restored; an administrator revocation remains, even when reactivated")
     void revokedAtTheDeactivationAndRestoredAtTheReactivation() {
         User alice = user("sub-a", "alice", 1);
         User bob = user("sub-b", "bob", 2);
@@ -291,18 +292,18 @@ class ManagedKdcUserSyncTest {
         assertThat(principal("sub-a").getRetiredReason()).isEqualTo(ManagedKdcPrincipal.REVOKED_BY_DIRECTORY);
         assertThat(this.patches).hasSize(2);
         assertThat(this.patches.getLast()).isEqualTo("HTTP/svc.acme.test:1");
-        // bob réactivé mais révoqué entre-temps par l'administrateur : jamais rétabli par le tour.
+        // bob reactivated but revoked in the meantime by the administrator: never restored by the round.
         this.repository.principals.get(principal("sub-b").getId()).setRetiredReason(ManagedKdcPrincipal.REVOKED_BY_ADMIN);
         alice.setLocked(false);
         bob.setLocked(false);
         assertThat(sync()).containsExactly("acme: +0 -0 ~1 !0");
         assertThat(principal("sub-a").isRetired()).isFalse();
         assertThat(principal("sub-a").getRetiredReason()).isNull();
-        assertThat(principal("sub-a").getName()).as("le même nom").isEqualTo("alice");
+        assertThat(principal("sub-a").getName()).as("the same name").isEqualTo("alice");
         assertThat(principal("sub-b").isRetired()).isTrue();
         assertThat(this.patches).hasSize(3);
         assertThat(this.patches.getLast()).isEqualTo("HTTP/svc.acme.test:1 alice:1:sso");
-        // Un compte supprimé de Keycloak (raison deleted) n'est jamais rétabli non plus.
+        // An account deleted from Keycloak (reason deleted) is never restored either.
         this.repository.principals.get(principal("sub-a").getId()).setRetired(true);
         this.repository.principals.get(principal("sub-a").getId()).setRetiredReason(ManagedKdcPrincipal.REVOKED_DELETED);
         assertThat(sync()).containsExactly("acme: +0 -0 ~0 !0");
@@ -310,7 +311,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("DK1 : une personne RETIRÉE de graal (SCIM DELETE) est révoquée (directory) et rétablie si elle revient ; garde contre le retrait en masse : max(5, 1/5)")
+    @DisplayName("DK1: a person REMOVED from graal (SCIM DELETE) is revoked (directory) and restored if they come back; guard against mass removal: max(5, 1/5)")
     void removedPersonsAndTheMassGuard() {
         for (int i = 0; i < 7; i++) {
             user("sub-" + i, "user" + i, i);
@@ -321,11 +322,11 @@ class ManagedKdcUserSyncTest {
         assertThat(principal("sub-0").getRetiredReason()).isEqualTo(ManagedKdcPrincipal.REVOKED_BY_DIRECTORY);
         this.users.addFirst(gone);
         assertThat(sync()).containsExactly("acme: +0 -0 ~1 !0");
-        // Tout le monde disparaît d'un coup (realm recréé, panne de l'annuaire) : rien n'est retiré.
+        // Everyone disappears at once (realm recreated, directory outage): nothing is removed.
         this.users.clear();
         assertThat(sync()).containsExactly("acme: +0 -0 ~0 !0");
         assertThat(this.repository.countActiveUserPrincipals("acme", "kdc-1").block()).isEqualTo(7L);
-        // …mais une désactivation explicite passe toujours, même nombreuse.
+        // …but an explicit deactivation still goes through, even in large numbers.
         for (int i = 0; i < 7; i++) {
             user("sub-" + i, "user" + i, i).setLocked(true);
         }
@@ -333,7 +334,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("DK1 : un patch refusé est rejoué au tour suivant, même sans changement ; un locataire sans realm ou celui de la plateforme n'est jamais suivi")
+    @DisplayName("DK1: a refused patch is replayed on the next round, even without change; a tenant without a realm or the platform's tenant is never followed")
     void aRefusedPatchIsPlayedAgain() {
         user("sub-a", "alice", 1);
         this.patchFails.set(true);
@@ -351,7 +352,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("DK1 : le chemin me/certificate reste valide — un nouvel arrivé entre deux tours obtient son principal au premier certificat, que le tour suivant ne recrée pas ; un principal révoqué par l'annuaire est rétabli au certificat de la personne réactivée")
+    @DisplayName("DK1: the me/certificate path remains valid — a newcomer between two rounds gets their principal at the first certificate, which the next round does not recreate; a principal revoked by the directory is restored at the reactivated person's certificate")
     void theCertificatePathStillWorks() throws Exception {
         this.manager.setCliClientId("graal-cli");
         User carole = user("sub-c", "carole", 1);
@@ -367,9 +368,10 @@ class ManagedKdcUserSyncTest {
         assertThat(certificate.principal()).isEqualTo("carole@ACME.GRAAL");
         assertThat(this.patches).hasSize(1);
         assertThat(sync()).containsExactly("acme: +0 -0 ~0 !0");
-        assertThat(this.patches).as("le tour ne repatche pas ce que le certificat a déjà posé").hasSize(1);
+        assertThat(this.patches).as("the round does not repatch what the certificate already set").hasSize(1);
 
-        // Révoqué par l'annuaire (désactivée), puis réactivée : son certificat la rétablit sans attendre le tour.
+        // Revoked by the directory (deactivated), then reactivated: their certificate restores them without waiting for
+        // the round.
         carole.setLocked(true);
         sync();
         assertThat(principal("sub-c").isRetired()).isTrue();
@@ -379,12 +381,12 @@ class ManagedKdcUserSyncTest {
         assertThat(certificate.principal()).isEqualTo("carole@ACME.GRAAL");
         assertThat(principal("sub-c").isRetired()).isFalse();
 
-        // Révoqué par l'ADMINISTRATEUR : 409 KERBEROS_USER_REVOKED, comme avant DK1.
+        // Revoked by the ADMINISTRATOR: 409 KERBEROS_USER_REVOKED, as before DK1.
         this.manager.deletePrincipal(this.tenant, principal("sub-c").getId()).block();
         try {
             this.manager.issueCertificate(this.tenant, Mono.just(Map.<String, Object>of("public_key", key)))
                     .contextWrite(ReactiveSecurityContextHolder.withAuthentication(auth)).block(Duration.ofSeconds(10));
-            throw new AssertionError("409 attendu");
+            throw new AssertionError("409 expected");
         } catch (InternalException e) {
             assertThat(e.getError().getCode()).isEqualTo("KERBEROS_USER_REVOKED");
         }
@@ -392,7 +394,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("DK1 : plan() pur — verrouillé actif → révoqué, retiré → absent, révoqué par l'annuaire et actif → rétabli, sans principal → créé si sso_users")
+    @DisplayName("DK1: pure plan() — active but locked → revoked, removed → absent, revoked by the directory and active → restored, without principal → created if sso_users")
     void thePlan() {
         ManagedKdcPrincipal a = new ManagedKdcPrincipal();
         a.setId("pa");
@@ -423,7 +425,7 @@ class ManagedKdcUserSyncTest {
         assertThat(ManagedKdcManager.plan(false, persons, List.of(a, b, gone)).create()).isEmpty();
     }
 
-    // --- revue de DK1 (2026-12-06) --------------------------------------------------------------------------------------
+    // --- review of DK1 (2026-12-06) -------------------------------------------------------------------------------------
 
     private InternalAuthentication cli(User user) {
         Jwt jwt = Jwt.withTokenValue("t").header("alg", "RS256").issuer("http://keycloak.graal.test/realms/acme-realm").subject(user.getRemoteUserId())
@@ -450,7 +452,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("revue DK1 n° 1 (bloquant) : DELETE de l'administrateur d'un principal DÉJÀ révoqué par l'annuaire → 204, raison admin ; au déverrouillage le tour ne le rétablit PAS, son certificat non plus ; seul …/restore ; `deleted` reste `deleted`")
+    @DisplayName("DK1 review no. 1 (blocker): administrator DELETE of a principal ALREADY revoked by the directory → 204, reason admin; on unlock the round does NOT restore it, nor does their certificate; only …/restore; `deleted` stays `deleted`")
     void anAdministratorsDeleteOfARevokedPrincipalSticks() throws Exception {
         this.manager.setCliClientId("graal-cli");
         User alice = user("sub-a", "alice", 1);
@@ -465,7 +467,7 @@ class ManagedKdcUserSyncTest {
         // The administrator's DELETE of the revoked principal: found (no longer a 404), revoked by the administrator now.
         assertThat(this.manager.deletePrincipal(this.tenant, id).block()).isTrue();
         assertThat(principal("sub-a").getRetiredReason()).isEqualTo(ManagedKdcPrincipal.REVOKED_BY_ADMIN);
-        assertThat(this.patches).as("déjà hors du KDC : aucun patch").hasSize(patches);
+        assertThat(this.patches).as("already out of the KDC: no patch").hasSize(patches);
 
         // Unlocked: neither the round nor her certificate put it back.
         alice.setLocked(false);
@@ -487,7 +489,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("revue DK1 n° 6 : `deleted` l'emporte sur `directory` — désactivée dans graal puis supprimée de Keycloak, sa réactivation ne la rétablit jamais")
+    @DisplayName("DK1 review no. 6: `deleted` overrides `directory` — disabled in graal then deleted from Keycloak, reactivating the person never restores it")
     void deletedWinsOverDirectory() {
         User alice = user("sub-a", "alice", 1);
         sync();
@@ -506,7 +508,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("revue DK1 n° 2 : le nom est celui du compte KEYCLOAK, jamais celui de la fiche locale (modifiable) ; noms réservés (hdfs, root, admin…) → name_invalid ; partie avant le « / » d'un principal de service ou de run → name_taken ; un service ne prend pas le nom d'une personne")
+    @DisplayName("DK1 review no. 2: the name is that of the KEYCLOAK account, never that of the local record (editable); reserved names (hdfs, root, admin…) → name_invalid; part before the '/' of a service or run principal → name_taken; a service does not take a person's name")
     void theNameIsTheKeycloakAccounts() {
         User mallory = user("sub-m", "mallory", 1);
         this.keycloakNames.put("sub-m", "Martine.Durand");
@@ -524,10 +526,10 @@ class ManagedKdcUserSyncTest {
         user("sub-e", "etl", 5);
         user("sub-run", "run", 6);
         sync();
-        assertThat(principal("sub-m").getName()).as("le compte Keycloak, pas la fiche").isEqualTo("martine.durand");
+        assertThat(principal("sub-m").getName()).as("the Keycloak account, not the record").isEqualTo("martine.durand");
         assertThat(principal("sub-h")).isNull();
         assertThat(principal("sub-r")).isNull();
-        assertThat(principal("sub-y").getName()).as("yarn-corp n'est pas réservé").isEqualTo("yarn-corp");
+        assertThat(principal("sub-y").getName()).as("yarn-corp is not reserved").isEqualTo("yarn-corp");
         assertThat(principal("sub-e")).isNull();
         assertThat(issues()).extracting(ManagedKdcUserIssue::getUserId, ManagedKdcUserIssue::getReason).containsExactlyInAnyOrder(
                 org.assertj.core.groups.Tuple.tuple("u-sub-h", ManagedKdcUserIssue.NAME_INVALID),
@@ -545,7 +547,7 @@ class ManagedKdcUserSyncTest {
         // A service never takes the name of a person: 409.
         try {
             this.manager.createPrincipal(this.tenant, Mono.just(Map.<String, Object>of("name", "yarn-corp/host.acme.test"))).block();
-            throw new AssertionError("409 attendu");
+            throw new AssertionError("409 expected");
         } catch (InternalException e) {
             assertThat(e.getError().getCode()).isEqualTo("KERBEROS_KDC_INVALID");
             assertThat(e.getError().toString()).contains("user principal");
@@ -554,7 +556,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("revue DK1 n° 6 : compte du broker admin (administrateur de la plateforme) et compte désactivé dans Keycloak : jamais créés d'avance ; deux fiches pour un même sub : une verrouillée suffit")
+    @DisplayName("DK1 review no. 6: admin broker account (platform administrator) and account disabled in Keycloak: never created in advance; two records for the same sub: one locked one is enough")
     void brokerAccountsAndDuplicateRecords() {
         user("sub-adm", "platform-admin", 1);
         this.brokers.add("sub-adm");
@@ -566,10 +568,10 @@ class ManagedKdcUserSyncTest {
         assertThat(sync()).containsExactly("acme: +1 -0 ~0 !0");
         assertThat(principal("sub-adm")).isNull();
         assertThat(principal("sub-off")).isNull();
-        assertThat(principal("sub-dup").getName()).as("le compte de la plus ancienne fiche").isEqualTo("dup");
+        assertThat(principal("sub-dup").getName()).as("the account of the oldest record").isEqualTo("dup");
         this.accountReads.clear();
         sync();
-        assertThat(this.accountReads).as("le broker admin n'est plus relu").doesNotContain("sub-adm");
+        assertThat(this.accountReads).as("the admin broker is no longer reread").doesNotContain("sub-adm");
         second.setLocked(true);
         assertThat(sync()).containsExactly("acme: +0 -1 ~0 !0");
         assertThat(principal("sub-dup").isRetired()).isTrue();
@@ -577,13 +579,13 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("revue DK1 n° 3 : un patch raté reste « à pousser » EN BASE — un nouveau leader (mémoire vide) le repousse ; succès : marque effacée, plus de patch")
+    @DisplayName("DK1 review no. 3: a failed patch stays 'to push' IN THE DATABASE — a new leader (empty memory) pushes it again; success: mark cleared, no more patch")
     void aRefusedPatchSurvivesALeaderChange() {
         user("sub-a", "alice", 1);
         this.patchFails.set(true);
         assertThat(sync()).containsExactly("acme: +1 -0 ~0 !0");
         assertThat(this.patches).isEmpty();
-        assertThat(this.repository.kdc("acme").getPrincipalsPendingSince()).as("marqué en base").isNotNull();
+        assertThat(this.repository.kdc("acme").getPrincipalsPendingSince()).as("marked in the database").isNotNull();
         // Two more refused rounds on the same leader (WARN from the third).
         sync();
         sync();
@@ -611,7 +613,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("revue DK1 n° 4 : un patch bloqué n'arrête pas le tour des autres locataires (délai par KDC) ; la liste reste à pousser et passe au tour suivant")
+    @DisplayName("DK1 review no. 4: a stuck patch does not stop the round of the other tenants (timeout per KDC); the list stays to be pushed and goes on the next round")
     void aStuckPatchDoesNotHoldTheOthers() {
         this.manager.setUserSyncKdcTimeout(Duration.ofMillis(500));
         Tenant beta = new Tenant();
@@ -639,7 +641,7 @@ class ManagedKdcUserSyncTest {
         long start = System.nanoTime();
         List<String> done = sync();
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
-        assertThat(done).as("beta fini, acme abandonné pour ce tour").containsExactly("beta: +1 -0 ~0 !0");
+        assertThat(done).as("beta finished, acme abandoned for this round").containsExactly("beta: +1 -0 ~0 !0");
         assertThat(patchedKdcs).containsExactly("kdc-2");
         assertThat(this.repository.kdc("acme").getPrincipalsPendingSince()).isNotNull();
         stuck.set(false);
@@ -649,7 +651,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("revue DK1 n° 4 : `limit` n'est pas retenté tant que le KDC sert 500 utilisateurs (ni Keycloak ni verrou) ; une place libérée : retenté")
+    @DisplayName("DK1 review no. 4: `limit` is not retried while the KDC serves 500 users (neither Keycloak nor lock); a slot freed: retried")
     void limitIsNotTriedAgainWhileFull() {
         for (int i = 0; i < 501; i++) {
             user("sub-" + i, "user" + i, i);
@@ -657,7 +659,7 @@ class ManagedKdcUserSyncTest {
         assertThat(sync()).containsExactly("acme: +500 -0 ~0 !1");
         this.accountReads.clear();
         assertThat(sync()).containsExactly("acme: +0 -0 ~0 !1");
-        assertThat(this.accountReads).as("ni Keycloak ni verrou pour le 501e").isEmpty();
+        assertThat(this.accountReads).as("neither Keycloak nor lock for the 501st").isEmpty();
         assertThat(issues()).singleElement().satisfies(i -> assertThat(i.getName()).isEqualTo("user500"));
         this.users.getFirst().setLocked(true);
         assertThat(sync()).containsExactly("acme: +1 -1 ~0 !0");
@@ -665,7 +667,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("constat sur dev : un KDC supprimé pendant son tour est sauté sans erreur ni reste ; un échec transitoire de base (55P03, 57014, pool) est reconnu comme tel")
+    @DisplayName("observed on dev: a KDC deleted during its round is skipped without error or leftover; a transient database failure (55P03, 57014, pool) is recognized as such")
     void aKdcDeletedDuringItsRoundIsSkipped() {
         user("sub-a", "alice", 1);
         this.manager.setUserSyncKdcTimeout(Duration.ofMillis(500));
@@ -687,7 +689,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("revue DK1 n° 6 : au rétablissement par me/certificate, la fiche est RELUE — verrouillée entre-temps (jeton antérieur au verrou) : 409, rien de rétabli")
+    @DisplayName("DK1 review no. 6: on restoration through me/certificate, the record is REREAD — locked in the meantime (token older than the lock): 409, nothing restored")
     void theCertificateReadsTheLockAgainBeforeRestoring() throws Exception {
         this.manager.setCliClientId("graal-cli");
         User carole = user("sub-c", "carole", 1);
@@ -704,7 +706,7 @@ class ManagedKdcUserSyncTest {
     }
 
     @Test
-    @DisplayName("revue DK1 n° 5 : me/client-config rend le proxyId de l'UTILISATEUR (jamais celui du KDC) ; un nouvel arrivé reçoit sa ligne et le KDC est marqué à pousser ; renouvelé à la révocation et au rétablissement")
+    @DisplayName("DK1 review no. 5: me/client-config returns the USER's proxyId (never that of the KDC); a newcomer receives their row and the KDC is marked to push; renewed on revocation and restoration")
     void clientConfigRendersTheUsersOwnProxyId() {
         this.manager.setProxyPublicUrl("https://app.graal.test");
         this.kdc.setProxyId("f".repeat(32));
@@ -716,8 +718,8 @@ class ManagedKdcUserSyncTest {
         assertThat(first).matches("^[0-9a-f]{32}$").isNotEqualTo(this.kdc.getProxyId());
         assertThat(config.proxyUrl()).isEqualTo("https://app.graal.test/api/v1/kerberos/kdcproxy/" + first);
         assertThat(config.krb5Conf()).contains("kdc = https://app.graal.test/api/v1/kerberos/kdcproxy/" + first).doesNotContain("f".repeat(32));
-        assertThat(this.patches).as("client-config ne patche pas").isEmpty();
-        assertThat(this.repository.kdc("acme").getPrincipalsPendingSince()).as("le tour suivant poussera sa ligne").isNotNull();
+        assertThat(this.patches).as("client-config does not patch").isEmpty();
+        assertThat(this.repository.kdc("acme").getPrincipalsPendingSince()).as("the next round will push their row").isNotNull();
         sync();
         assertThat(this.patches.getLast()).contains("alice:1:sso");
         alice.setLocked(true);

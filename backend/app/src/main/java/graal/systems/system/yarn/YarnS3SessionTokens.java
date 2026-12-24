@@ -26,23 +26,24 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * Les clés S3 TEMPORAIRES d'un client Hadoop externe (ADR 0105, lot H11) : STS {@code GetSessionToken} signé par les
- * clés du bucket du pont. Les clés durables ne quittent plus graal-api ; le client reçoit des clés de même portée
- * (l'utilisateur S3 du bucket), qui expirent.
+ * The TEMPORARY S3 keys of an external Hadoop client (ADR 0105, lot H11): STS {@code GetSessionToken} signed by
+ * the keys of the bridge's bucket. The long-lived keys no longer leave graal-api; the client receives keys of
+ * the same scope (the bucket's S3 user), which expire.
  *
  * <ul>
- *   <li>Le STS appelé est celui de l'EXPLOITANT ({@code graal.yarn.s3-sts-endpoint}), jamais l'endpoint d'un bucket
- *       (un bucket externe nomme l'hôte qu'il veut : graal-api n'y envoie rien) ; seul un bucket servi par le MÊME hôte
- *       est échangé.</li>
- *   <li>Fermé sur échec : un bucket d'un autre hôte, un STS qui refuse ou ne répond pas → aucune clé (pas de
- *       {@code graal-s3.env}), jamais les clés durables à la place.</li>
- *   <li>Vide ({@code endpoint} non posé) : les clés du bucket, comme avant H11.</li>
- *   <li><b>AssumeRole</b> (2026-11-06) : avec un rôle ({@code graal.yarn.s3-role-arn}), les clés temporaires viennent
- *       d'un {@code AssumeRole} de l'appelant de la plateforme ({@code graal-sts}, celui des runs, ADR 0101) sur ce
- *       rôle, la politique de session bornant au SEUL bucket du pont (lecture-écriture : un client Hadoop dépose son
- *       staging et sa sortie). Sur le RGW, {@code GetSessionToken} est refusé (AccessDenied) faute d'une politique IAM
- *       {@code sts:GetSessionToken} sur l'utilisateur du bucket, mesuré sur dev le 2026-11-06 ; ce mode ne dépend
- *       plus des clés du bucket.</li>
+ *   <li>The STS called is the OPERATOR's ({@code graal.yarn.s3-sts-endpoint}), never a bucket's endpoint
+ *       (an external bucket names whatever host it wants: graal-api sends nothing there); only a bucket served
+ *       by the SAME host is exchanged.</li>
+ *   <li>Fails closed: a bucket on another host, an STS that refuses or does not answer → no key (no
+ *       {@code graal-s3.env}), never the long-lived keys instead.</li>
+ *   <li>Empty ({@code endpoint} not set): the bucket's keys, as before H11.</li>
+ *   <li><b>AssumeRole</b> (2026-11-06): with a role ({@code graal.yarn.s3-role-arn}), the temporary keys come
+ *   from
+ *       an {@code AssumeRole} of the platform's caller ({@code graal-sts}, that of runs, ADR 0101) on this
+ *       role, the session policy limiting to the bridge's bucket ONLY (read-write: a Hadoop client uploads its
+ *       staging and its output). On the RGW, {@code GetSessionToken} is refused (AccessDenied) for lack of an
+ *       IAM {@code sts:GetSessionToken} policy on the bucket's user, measured on dev on 2026-11-06; this mode
+ *       no longer depends on the bucket's keys.</li>
  * </ul>
  */
 @Slf4j
@@ -51,19 +52,19 @@ public class YarnS3SessionTokens {
     static final int MIN_SECONDS = 900;
     static final int MAX_SECONDS = 129_600;
 
-    /** L'appel STS, remplaçable par les tests. BLOQUANT. */
+    /** The STS call, replaceable by tests. BLOCKING. */
     @FunctionalInterface
     interface Sts {
         BucketKeysPort.Keys sessionToken(URI endpoint, BucketKeysPort.Keys keys, int seconds);
     }
 
-    /** L'AssumeRole d'un bucket, remplaçable par les tests. BLOQUANT. */
+    /** The AssumeRole of a bucket, replaceable by tests. BLOCKING. */
     @FunctionalInterface
     interface Role {
         BucketKeysPort.Keys assume(String sessionName, String sessionPolicy, int seconds);
     }
 
-    /** Nom de bucket S3 accordable (le même motif que {@code RunStorageScope}). */
+    /** S3 bucket name that can be granted (the same pattern as {@code RunStorageScope}). */
     private static final java.util.regex.Pattern BUCKET = java.util.regex.Pattern.compile("[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]");
 
     private final URI endpoint;
@@ -76,8 +77,8 @@ public class YarnS3SessionTokens {
     }
 
     /**
-     * Le mode AssumeRole : {@code roleArn} assumé par l'appelant {@code accessKey}/{@code secretKey} (graal-sts) au STS
-     * {@code endpoint}. Vide (rôle ou clés) : le mode GetSessionToken, ou les clés du bucket.
+     * AssumeRole mode: {@code roleArn} assumed by the caller {@code accessKey}/{@code secretKey} (graal-sts) at the
+     * STS {@code endpoint}. Empty (role or keys): GetSessionToken mode, or the bucket's keys.
      */
     public YarnS3SessionTokens withRole(String roleArn, String region, String accessKey, String secretKey) {
         if (this.endpoint == null || StringUtils.isAnyBlank(roleArn, accessKey, secretKey)) {
@@ -105,7 +106,7 @@ public class YarnS3SessionTokens {
         return this;
     }
 
-    /** La politique de session : lecture-écriture sur le seul {@code bucket} (objets, liste, envois en plusieurs parties). */
+    /** The session policy: read-write on {@code bucket} only (objects, listing, multipart uploads). */
     static String bucketPolicy(String bucket) {
         if (bucket == null || !BUCKET.matcher(bucket).matches()) {
             throw new IllegalArgumentException("not a S3 bucket name");
@@ -118,8 +119,9 @@ public class YarnS3SessionTokens {
     }
 
     /**
-     * Les clés à remettre au client, mode AssumeRole : bornées au bucket {@code bucket} ; vide sur refus ou panne
-     * (jamais les clés durables à la place). {@code keys} sert au seul contrôle d'hôte et à l'endpoint et la région rendus.
+     * The keys to hand to the client, AssumeRole mode: limited to the bucket {@code bucket}; empty on refusal or
+     * outage (never the long-lived keys instead). {@code keys} is only used for the host check and for the returned
+     * endpoint and region.
      */
     public Mono<Optional<BucketKeysPort.Keys>> exchange(Optional<BucketKeysPort.Keys> keys, String bucket, String sessionName) {
         if (this.role == null) {
@@ -130,14 +132,14 @@ public class YarnS3SessionTokens {
         }
         BucketKeysPort.Keys k = keys.get();
         if (!sameHost(k.endpoint())) {
-            log.warn("Pont YARN : bucket servi par un autre hôte que le STS de l'exploitant, aucune clé remise au client");
+            log.warn("YARN bridge: bucket served by a host other than the operator's STS, no key handed to the client");
             return Mono.just(Optional.empty());
         }
         String policy;
         try {
             policy = bucketPolicy(bucket);
         } catch (IllegalArgumentException e) {
-            log.warn("Pont YARN : nom de bucket non accordable, aucune clé remise au client");
+            log.warn("YARN bridge: bucket name cannot be granted, no key handed to the client");
             return Mono.just(Optional.empty());
         }
         String name = StringUtils.left(StringUtils.defaultString(sessionName).replaceAll("[^A-Za-z0-9=,.@_-]", ""), 64);
@@ -146,7 +148,7 @@ public class YarnS3SessionTokens {
                     return Optional.of(new BucketKeysPort.Keys(t.accessKey(), t.secretKey(), t.sessionToken(), k.endpoint(), k.region()));
                 })
                 .onErrorResume(e -> {
-                    log.warn("Pont YARN : STS AssumeRole en échec ({}), aucune clé remise au client", e.getClass().getName());
+                    log.warn("YARN bridge: STS AssumeRole failed ({}), no key handed to the client", e.getClass().getName());
                     return Mono.just(Optional.empty());
                 });
     }
@@ -155,11 +157,11 @@ public class YarnS3SessionTokens {
         this.endpoint = StringUtils.isBlank(endpoint) ? null : URI.create(endpoint.strip());
         if (this.endpoint != null && (this.endpoint.getHost() == null
                 || !("https".equalsIgnoreCase(this.endpoint.getScheme()) || "http".equalsIgnoreCase(this.endpoint.getScheme())))) {
-            throw new IllegalStateException("graal.yarn.s3-sts-endpoint (GRAAL_YARN_S3_STS_ENDPOINT) : une URL http(s)://hôte[:port]");
+            throw new IllegalStateException("graal.yarn.s3-sts-endpoint (GRAAL_YARN_S3_STS_ENDPOINT): an http(s)://host[:port] URL");
         }
         if (seconds < MIN_SECONDS || seconds > MAX_SECONDS) {
-            throw new IllegalStateException("graal.yarn.s3-session-seconds (GRAAL_YARN_S3_SESSION_SECONDS) : de "
-                    + MIN_SECONDS + " à " + MAX_SECONDS + " secondes");
+            throw new IllegalStateException("graal.yarn.s3-session-seconds (GRAAL_YARN_S3_SESSION_SECONDS): from "
+                    + MIN_SECONDS + " to " + MAX_SECONDS + " seconds");
         }
         this.seconds = (int) seconds;
         this.sts = sts;
@@ -169,20 +171,20 @@ public class YarnS3SessionTokens {
         return this.endpoint != null;
     }
 
-    /** Les clés à remettre au client : temporaires si l'échange est armé, celles du bucket sinon ; vide sur refus. */
+    /** The keys to hand to the client: temporary if the exchange is armed, the bucket's otherwise; empty on refusal. */
     public Mono<Optional<BucketKeysPort.Keys>> exchange(Optional<BucketKeysPort.Keys> keys) {
         if (!enabled() || keys.isEmpty()) {
             return Mono.just(keys);
         }
         BucketKeysPort.Keys k = keys.get();
         if (!sameHost(k.endpoint())) {
-            log.warn("Pont YARN : bucket servi par un autre hôte que le STS de l'exploitant, aucune clé remise au client");
+            log.warn("YARN bridge: bucket served by a host other than the operator's STS, no key handed to the client");
             return Mono.just(Optional.empty());
         }
         return Blocking.call(() -> Optional.of(this.sts.sessionToken(this.endpoint, k, this.seconds)))
                 .onErrorResume(e -> {
-                    // Par sa seule classe : un message du SDK peut citer la requête signée.
-                    log.warn("Pont YARN : STS GetSessionToken en échec ({}), aucune clé remise au client", e.getClass().getName());
+                    // By its class only: an SDK message may quote the signed request.
+                    log.warn("YARN bridge: STS GetSessionToken failed ({}), no key handed to the client", e.getClass().getName());
                     return Mono.just(Optional.empty());
                 });
     }

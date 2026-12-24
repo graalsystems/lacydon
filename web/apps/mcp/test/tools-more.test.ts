@@ -11,7 +11,7 @@ import { CATALOG_TOOL_NAMES } from '../src/tools/catalog.ts';
 import { WORKFLOW_TOOL_NAMES } from '../src/tools/workflows.ts';
 import { DATASTORE_TOOL_NAMES } from '../src/tools/datastores.ts';
 import { TOOLS } from '../src/tools/index.ts';
-import { IA_TOOLS } from './ia-tools.ts';
+import { IA_TOOLS } from './ai-tools.ts';
 import { LIVE_TOOLS } from './live-tools.ts';
 import {
   connect,
@@ -27,15 +27,15 @@ import {
 } from './harness.ts';
 
 /**
- * Les outils ajoutés par l'ADR 0022, un test (au moins) par outil, par un vrai client MCP contre
- * le faux `graal-api` (`fake-api.ts` + `fake-extra.ts`, servis par MSW).
+ * The tools added by ADR 0022, (at least) one test per tool, through a real MCP client against
+ * the fake `graal-api` (`fake-api.ts` + `fake-extra.ts`, served by MSW).
  *
- * ⚠️ Rien ici n'a été éprouvé contre le vrai backend : la suite live ne couvre que les 13 outils
- * d'origine (`live-tools.ts`).
+ * ⚠️ Nothing here has been exercised against the real backend: the live suite only covers the 13 original
+ * tools (`live-tools.ts`).
  */
 
 let harness: Harness;
-/** Session avec GRAAL_MCP_ALLOW_DESTRUCTIVE=1, pour les quatre outils destructifs. */
+/** Session with GRAAL_MCP_ALLOW_DESTRUCTIVE=1, for the four destructive tools. */
 let destructive: Harness;
 const exercised = new Set<string>();
 
@@ -44,7 +44,7 @@ async function call(session: Harness, name: string, args: Record<string, unknown
   return session.call(name, args);
 }
 
-/** Les paramètres de requête reçus par le faux pendant `run`, par chemin (le dernier appel l'emporte). */
+/** The query parameters received by the fake during `run`, by path (the last call wins). */
 async function capturedQueries(run: () => Promise<void>): Promise<Record<string, Record<string, string>>> {
   const seen: Record<string, Record<string, string>> = {};
   const listener = ({ request }: { request: Request }) => {
@@ -84,8 +84,8 @@ const DAG = {
   ],
 };
 
-describe('lecture — projets, jobs, runs', () => {
-  it('get_project rend le projet, et ses compteurs avec include_stats', async () => {
+describe('read — projects, jobs, runs', () => {
+  it('get_project returns the project, and its counters with include_stats', async () => {
     const plain = await call(harness, 'get_project', { project_id: FAKE_PROJECT });
     expect(plain.payload.project.name).toBe('conso-energie');
     expect(plain.payload.stats).toBeUndefined();
@@ -93,13 +93,13 @@ describe('lecture — projets, jobs, runs', () => {
     expect(withStats.payload.stats).toMatchObject({ total: 2, running: 1 });
   });
 
-  it('get_job include_stats ajoute les compteurs de runs', async () => {
+  it('get_job include_stats adds the run counters', async () => {
     const { payload } = await call(harness, 'get_job', { job_id: 'job_8f2c', include_stats: true });
     expect(payload.job.id).toBe('job_8f2c');
     expect(payload.stats.completed).toBe(1);
   });
 
-  it('get_run include_events rend les événements du run, et exige run_id', async () => {
+  it('get_run include_events returns the run events, and requires run_id', async () => {
     const { payload } = await call(harness, 'get_run', {
       job_id: 'job_1a7e',
       run_id: 'run_1a7e_3310',
@@ -111,7 +111,7 @@ describe('lecture — projets, jobs, runs', () => {
     expect(refused.payload.message).toContain('run_id');
   });
 
-  it('list_runs : par job, par projet (avec le job), et du tenant filtré par statut', async () => {
+  it('list_runs: by job, by project (with the job), and of the tenant filtered by status', async () => {
     const byJob = await call(harness, 'list_runs', { job_id: 'job_8f2c' });
     expect(byJob.payload.runs[0]).toMatchObject({ id: 'run_8f2c_1284', status: 'running' });
     const byProject = await call(harness, 'list_runs', { project_id: FAKE_PROJECT, limit: 5 });
@@ -122,7 +122,7 @@ describe('lecture — projets, jobs, runs', () => {
     expect(both.isError).toBe(true);
   });
 
-  it('list_run_files puis read_run_file : texte en clair, binaire en base64', async () => {
+  it('list_run_files then read_run_file: text in clear, binary in base64', async () => {
     const files = await call(harness, 'list_run_files', { job_id: 'job_1a7e', run_id: 'run_1a7e_3310' });
     expect(files.payload.files).toEqual(['report.csv', 'model.bin']);
     const text = await call(harness, 'read_run_file', {
@@ -140,7 +140,7 @@ describe('lecture — projets, jobs, runs', () => {
     expect(binary.payload).toMatchObject({ encoding: 'base64', content: 'AAEC/w==' });
   });
 
-  it('read_run_file refuse un chemin à la place d’un nom de fichier, avant tout appel', async () => {
+  it('read_run_file refuses a path instead of a file name, before any call', async () => {
     const result = await harness.client.callTool({
       name: 'read_run_file',
       arguments: { job_id: 'job_1a7e', run_id: 'run_1a7e_3310', filename: '../../etc/passwd' },
@@ -150,21 +150,21 @@ describe('lecture — projets, jobs, runs', () => {
   });
 });
 
-describe('lecture — workflows', () => {
-  it('list_workflows résume chaque workflow (nombre de tâches), par projet ou tenant', async () => {
+describe('read — workflows', () => {
+  it('list_workflows summarizes each workflow (number of tasks), by project or tenant', async () => {
     const tenant = await call(harness, 'list_workflows');
     expect(tenant.payload.workflows[0]).toMatchObject({ id: 'wf_daily', tasks: 3 });
     const project = await call(harness, 'list_workflows', { project_id: FAKE_PROJECT, page: 0, size: 5 });
     expect(project.payload).toMatchObject({ project_id: FAKE_PROJECT, total: 1, size: 5 });
   });
 
-  it('get_workflow rend la définition, et les compteurs avec include_stats', async () => {
+  it('get_workflow returns the definition, and the counters with include_stats', async () => {
     const { payload } = await call(harness, 'get_workflow', { workflow_id: 'wf_daily', include_stats: true });
     expect(payload.workflow.tasks).toHaveLength(3);
     expect(payload.stats.total).toBe(2);
   });
 
-  it('get_workflow_run : le plus récent sans run_id, le détail et ses événements avec', async () => {
+  it('get_workflow_run: the most recent without run_id, the detail and its events with it', async () => {
     const latest = await call(harness, 'get_workflow_run', { workflow_id: 'wf_daily' });
     expect(latest.payload).toMatchObject({ total_runs: 2, run: { id: 'wfr_0002' } });
     expect(latest.payload.recent).toHaveLength(2);
@@ -174,8 +174,8 @@ describe('lecture — workflows', () => {
   });
 });
 
-describe('lecture — données', () => {
-  it('read_bucket_file lit un fichier texte, et tronque à max_bytes', async () => {
+describe('read — data', () => {
+  it('read_bucket_file reads a text file, and truncates at max_bytes', async () => {
     const full = await call(harness, 'read_bucket_file', {
       bucket_id: 'bkt_conso',
       path: '/raw/eco2mix-2026-09.csv',
@@ -189,7 +189,7 @@ describe('lecture — données', () => {
     expect(cut.payload).toMatchObject({ truncated: true, returned_bytes: 10 });
   });
 
-  it('read_bucket_file refuse un chemin avec `..` avant tout appel', async () => {
+  it('read_bucket_file refuses a path with `..` before any call', async () => {
     const result = await harness.client.callTool({
       name: 'read_bucket_file',
       arguments: { bucket_id: 'bkt_conso', path: '/raw/../../secret' },
@@ -197,7 +197,7 @@ describe('lecture — données', () => {
     expect(result.isError).toBe(true);
   });
 
-  it('get_table rend les métadonnées d’une table du catalogue', async () => {
+  it('get_table returns the metadata of a catalog table', async () => {
     const { payload } = await call(harness, 'get_table', {
       layer: 'bronze',
       database: 'eco2mix',
@@ -206,14 +206,14 @@ describe('lecture — données', () => {
     expect(payload.table).toMatchObject({ format: 'iceberg', technical_name: 'conso_regionale' });
   });
 
-  it('list_datawarehouses ne rend ni identifiant ni mot de passe', async () => {
+  it('list_datawarehouses returns neither login nor password', async () => {
     const { payload } = await call(harness, 'list_datawarehouses');
     expect(payload.datawarehouses[0]).toMatchObject({ id: 'dwh_trino', type: 'trino', status: 'running' });
     expect(payload.datawarehouses[0].password).toBeUndefined();
     expect(payload.datawarehouses[0].username).toBeUndefined();
   });
 
-  it('get_datawarehouse et ses tables, sans mot de passe même dans les options', async () => {
+  it('get_datawarehouse and its tables, without a password even in the options', async () => {
     const { payload } = await call(harness, 'get_datawarehouse', {
       datawarehouse_id: 'dwh_trino',
       include_tables: true,
@@ -224,20 +224,20 @@ describe('lecture — données', () => {
     expect(JSON.stringify(payload)).not.toContain(PLANTED_SECRETS.optionsPassword);
   });
 
-  it('verify_lowcode : valide, ou refusé avec la raison du moteur (sans isError)', async () => {
+  it('verify_lowcode: valid, or refused with the engine’s reason (without isError)', async () => {
     const valid = await call(harness, 'verify_lowcode', { dag: DAG, language: 'pandas' });
     expect(valid.payload).toEqual({ valid: true, language: 'pandas' });
     expect(fakeExtra.lastCodeRequest()).toMatchObject({ action: 'verify', destination: 'pandas', dag: DAG });
     const invalid = await call(harness, 'verify_lowcode', {
-      dag: { tasks: [{ id: 'x', type: 'inconnu' }] },
+      dag: { tasks: [{ id: 'x', type: 'unknown' }] },
       language: 'pyspark',
     });
     expect(invalid.isError).toBe(false);
     expect(invalid.payload).toMatchObject({ valid: false, code: 'INVALID_DEFINITION' });
-    expect(invalid.payload.reason).toContain('inconnu');
+    expect(invalid.payload.reason).toContain('unknown');
   });
 
-  it('verify_lowcode refuse un DAG sans `tasks` avant tout appel', async () => {
+  it('verify_lowcode refuses a DAG without `tasks` before any call', async () => {
     const { payload, isError } = await call(harness, 'verify_lowcode', {
       dag: { nodes: [] },
       language: 'pandas',
@@ -247,14 +247,14 @@ describe('lecture — données', () => {
     expect(fakeExtra.lastCodeRequest()).toBeUndefined();
   });
 
-  it('generate_lowcode_code rend les fichiers de l’archive, en clair', async () => {
+  it('generate_lowcode_code returns the files of the archive, in clear', async () => {
     const { payload } = await call(harness, 'generate_lowcode_code', { dag: DAG, language: 'pandas' });
     expect(payload.archive).toBe('etl_code_archive.zip');
     expect(payload.files.map((file: { name: string }) => file.name)).toEqual(['main.py', 'requirements.txt']);
     expect(payload.files[0].content).toContain('import pandas');
   });
 
-  it('generate_lowcode_code : un 501 feature_disabled est rendu comme tel', async () => {
+  it('generate_lowcode_code: a 501 feature_disabled is returned as such', async () => {
     fake.disable('downloadCode');
     const { payload, isError } = await call(harness, 'generate_lowcode_code', {
       dag: DAG,
@@ -266,14 +266,14 @@ describe('lecture — données', () => {
   });
 });
 
-describe('lecture — plateforme', () => {
-  it('list_workspaces pagine les espaces de travail', async () => {
+describe('read — platform', () => {
+  it('list_workspaces paginates the workspaces', async () => {
     const { payload } = await call(harness, 'list_workspaces', { page: 0, size: 10 });
     expect(payload).toMatchObject({ total: 1, page: 0, size: 10 });
     expect(payload.workspaces[0]).toMatchObject({ id: 'wks_jupyter', type: 'jupyter', status: 'running' });
   });
 
-  it('get_workspace et ses dernières lignes de journal', async () => {
+  it('get_workspace and its last log lines', async () => {
     const { payload } = await call(harness, 'get_workspace', {
       workspace_id: 'wks_jupyter',
       include_logs: true,
@@ -282,10 +282,10 @@ describe('lecture — plateforme', () => {
     expect(payload.workspace.public_url).toContain('https://');
     expect(payload.logs).toHaveLength(5);
     expect(payload.logs_truncated).toBe(true);
-    expect(payload.logs[4].message).toBe('jupyter ligne 150');
+    expect(payload.logs[4].message).toBe('jupyter line 150');
   });
 
-  it('list_experiments filtre par nom', async () => {
+  it('list_experiments filters by name', async () => {
     const { payload } = await call(harness, 'list_experiments', {
       project_id: FAKE_PROJECT,
       name: 'prevision',
@@ -293,7 +293,7 @@ describe('lecture — plateforme', () => {
     expect(payload.experiments.map((experiment: { id: string }) => experiment.id)).toEqual(['exp_prev']);
   });
 
-  it('get_experiment rend l’expérience et les métriques de tous ses runs', async () => {
+  it('get_experiment returns the experiment and the metrics of all its runs', async () => {
     const { payload, isError } = await call(harness, 'get_experiment', {
       project_id: FAKE_PROJECT,
       experiment_id: 'exp_prev',
@@ -311,7 +311,7 @@ describe('lecture — plateforme', () => {
     expect(missing.payload.kind).toBe('not_found');
   });
 
-  it('list_experiment_runs rend les runs d’une expérience', async () => {
+  it('list_experiment_runs returns the runs of an experiment', async () => {
     const { payload } = await call(harness, 'list_experiment_runs', {
       project_id: FAKE_PROJECT,
       experiment_id: 'exp_prev',
@@ -319,7 +319,7 @@ describe('lecture — plateforme', () => {
     expect(payload.runs.map((run: { name: string }) => run.name)).toEqual(['xgboost', 'lineaire']);
   });
 
-  it('get_experiment_run rend métriques et paramètres', async () => {
+  it('get_experiment_run returns metrics and parameters', async () => {
     const { payload } = await call(harness, 'get_experiment_run', {
       project_id: FAKE_PROJECT,
       experiment_id: 'exp_prev',
@@ -330,36 +330,36 @@ describe('lecture — plateforme', () => {
     expect(payload.params).toContainEqual({ key: 'max_depth', value: 6 });
   });
 
-  it('list_models : les modèles, puis les versions d’un modèle', async () => {
+  it('list_models: the models, then the versions of a model', async () => {
     const models = await call(harness, 'list_models');
     expect(models.payload.models[0].id).toBe('mdl_prev');
     const versions = await call(harness, 'list_models', { model_id: 'mdl_prev' });
     expect(versions.payload.versions.map((version: { name: string }) => version.name)).toEqual(['1', '2']);
   });
 
-  it('list_libraries rend les clés utilisables comme code_key', async () => {
+  it('list_libraries returns the keys usable as code_key', async () => {
     const { payload } = await call(harness, 'list_libraries');
     expect(payload.libraries[0]).toMatchObject({ key: 'lib_seed', filename: 'ingest.py' });
-    const filtered = await call(harness, 'list_libraries', { ids: ['inexistante'] });
+    const filtered = await call(harness, 'list_libraries', { ids: ['missing'] });
     expect(filtered.payload.total).toBe(0);
   });
 
-  it('list_secrets rend les NOMS, jamais la valeur', async () => {
+  it('list_secrets returns the NAMES, never the value', async () => {
     const { payload } = await call(harness, 'list_secrets');
     expect(payload.secrets).toEqual([
-      { id: 'sec_s3', name: 's3-conso', description: 'Accès au bucket brut' },
+      { id: 'sec_s3', name: 's3-conso', description: 'Access to the raw bucket' },
     ]);
     expect(JSON.stringify(payload)).not.toContain(PLANTED_SECRETS.secretValue);
   });
 
-  it('list_infrastructures ne rend pas le kubeconfig, seulement le type de cible', async () => {
+  it('list_infrastructures does not return the kubeconfig, only the target type', async () => {
     const { payload } = await call(harness, 'list_infrastructures');
     expect(payload.infrastructures[0]).toMatchObject({ id: 'inf_k3d', target_type: 'kubernetes' });
     expect(JSON.stringify(payload)).not.toContain('kubeconfig');
     expect(JSON.stringify(payload)).not.toContain('apiVersion');
   });
 
-  it('list_runtimes : les runtimes sans leur Dockerfile, puis les versions', async () => {
+  it('list_runtimes: the runtimes without their Dockerfile, then the versions', async () => {
     const runtimes = await call(harness, 'list_runtimes');
     expect(runtimes.payload.runtimes[0]).toEqual({
       id: 'rt_python',
@@ -372,12 +372,12 @@ describe('lecture — plateforme', () => {
     expect(versions.payload.versions[0].name).toBe('3.12.7');
   });
 
-  it('list_instance_types rend le référentiel de dimensionnement', async () => {
+  it('list_instance_types returns the sizing reference data', async () => {
     const { payload } = await call(harness, 'list_instance_types');
     expect(payload.instance_types.map((type: { id: string }) => type.id)).toContain('standard-2');
   });
 
-  it('list_instance_types rend le prix à la minute du garde-fou, et null (jamais 0) sans prix', async () => {
+  it('list_instance_types returns the guardrail’s price per minute, and null (never 0) without a price', async () => {
     const { payload } = await call(harness, 'list_instance_types');
     const byId = Object.fromEntries(
       payload.instance_types.map((type: { id: string }) => [type.id, type]),
@@ -392,7 +392,7 @@ describe('lecture — plateforme', () => {
     expect(payload.pricing.null_price).toContain('AGENT_RUN_COST_UNKNOWN');
   });
 
-  it('list_instance_types dit comment calculer le pire cas, et ce que veut dire un prix null', async () => {
+  it('list_instance_types says how to compute the worst case, and what a null price means', async () => {
     const tools = await harness.client.listTools();
     const tool = tools.tools.find((candidate) => candidate.name === 'list_instance_types');
     expect(tool?.description).toContain('price_per_minute × instances');
@@ -400,17 +400,17 @@ describe('lecture — plateforme', () => {
     expect(tool?.description).toContain('AGENT_RUN_COST_UNKNOWN');
   });
 
-  it('list_quotas calcule ce qui reste', async () => {
+  it('list_quotas computes what remains', async () => {
     const { payload } = await call(harness, 'list_quotas');
     expect(payload.quotas[0]).toMatchObject({ key: 'workspaces.max', limit: 3, current: 1, remaining: 2 });
   });
 
-  it('list_usages totalise les quantités par type', async () => {
+  it('list_usages totals the quantities by type', async () => {
     const { payload } = await call(harness, 'list_usages', { from: '2026-09-01', to: '2026-09-30' });
     expect(payload.quantity_by_type).toEqual({ INSTANCE: 15.5, EGRESS: 1.2 });
   });
 
-  it('list_usages et get_costs d’un projet envoient for=project&project=<id>, jamais for=<id>', async () => {
+  it('list_usages and get_costs of a project send for=project&project=<id>, never for=<id>', async () => {
     const queries = await capturedQueries(async () => {
       const usages = await call(harness, 'list_usages', { for: FAKE_PROJECT });
       expect(usages.isError, JSON.stringify(usages.payload)).toBe(false);
@@ -423,7 +423,7 @@ describe('lecture — plateforme', () => {
     expect(queries['/costs']).toEqual({ from: '2026-09-01', for: 'project', project: FAKE_PROJECT });
   });
 
-  it('sans projet, list_usages et get_costs n’envoient pas de for (dimension tenant)', async () => {
+  it('without a project, list_usages and get_costs send no for (tenant dimension)', async () => {
     const queries = await capturedQueries(async () => {
       await call(harness, 'list_usages');
       await call(harness, 'get_costs');
@@ -432,7 +432,7 @@ describe('lecture — plateforme', () => {
     expect(queries['/costs']).toEqual({});
   });
 
-  it('le faux refuse comme le backend l’ancienne forme for=<id> (400 WRONG_TYPE_PARAMETER) et for=project sans project', () => {
+  it('the fake refuses like the backend the old form for=<id> (400 WRONG_TYPE_PARAMETER) and for=project without project', () => {
     const request = (path: string, query: string) => ({
       method: 'GET',
       path,
@@ -451,12 +451,12 @@ describe('lecture — plateforme', () => {
     }
   });
 
-  it('list_usages refuse une date qui n’est pas ISO 8601', async () => {
+  it('list_usages refuses a date that is not ISO 8601', async () => {
     const result = await harness.client.callTool({ name: 'list_usages', arguments: { from: 'hier' } });
     expect(result.isError).toBe(true);
   });
 
-  it('list_activity : l’audit, le plus récent d’abord, sans mot de passe', async () => {
+  it('list_activity: the audit, newest first, without password', async () => {
     const { payload } = await call(harness, 'list_activity');
     expect(payload.kind).toBe('audit');
     expect(payload.entries[0].created).toBe('2026-09-24T08:00:00Z');
@@ -464,8 +464,8 @@ describe('lecture — plateforme', () => {
     expect(JSON.stringify(payload)).not.toContain(PLANTED_SECRETS.auditPassword);
   });
 
-  it('list_activity / list_audit_actions sans /audit/read (9a9b9a95) : forbidden, et le hint nomme le rôle', async () => {
-    const refus = () =>
+  it('list_activity / list_audit_actions without /audit/read (9a9b9a95): forbidden, and the hint names the role', async () => {
+    const refusal = () =>
       HttpResponse.json(
         {
           code: 'UNAUTHORIZED',
@@ -473,7 +473,7 @@ describe('lecture — plateforme', () => {
         },
         { status: 403, headers: { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' } },
       );
-    msw.use(http.get(/\/auditlogs$/u, refus), http.get(/\/audit\/actions$/u, refus));
+    msw.use(http.get(/\/auditlogs$/u, refusal), http.get(/\/audit\/actions$/u, refusal));
     for (const tool of ['list_activity', 'list_audit_actions']) {
       const { payload, isError } = await call(harness, tool);
       expect(isError).toBe(true);
@@ -481,28 +481,28 @@ describe('lecture — plateforme', () => {
       expect(payload.status).toBe(403);
       expect(payload.code).toBe('UNAUTHORIZED');
       expect(payload.hint).toContain('/audit/read');
-      expect(payload.hint).not.toContain('RBAC par projet');
+      expect(payload.hint).not.toContain('per-project RBAC');
     }
   });
 
-  it('list_usages / get_costs sans /tenant/admin : forbidden, et le hint nomme le rôle et la voie par projet', async () => {
-    const refus = () =>
+  it('list_usages / get_costs without /tenant/admin: forbidden, and the hint names the role and the per-project route', async () => {
+    const refusal = () =>
       HttpResponse.json(
         { code: 'UNAUTHORIZED', message: 'You need at one of the following action: /tenant/admin' },
         { status: 403, headers: { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' } },
       );
-    msw.use(http.get(/\/usages$/u, refus), http.get(/\/costs$/u, refus));
+    msw.use(http.get(/\/usages$/u, refusal), http.get(/\/costs$/u, refusal));
     for (const tool of ['list_usages', 'get_costs']) {
       const { payload, isError } = await call(harness, tool);
       expect(isError).toBe(true);
       expect(payload.kind).toBe('forbidden');
       expect(payload.hint).toContain('/tenant/admin');
       expect(payload.hint).toContain('`for`');
-      expect(payload.hint).not.toContain('RBAC par projet');
+      expect(payload.hint).not.toContain('per-project RBAC');
     }
   });
 
-  it('list_audit_actions : le journal des actions, le plus récent d’abord, paginé par X-Cursor, sans IP', async () => {
+  it('list_audit_actions: the action log, newest first, paginated by X-Cursor, without IP', async () => {
     const first = await call(harness, 'list_audit_actions', { limit: 2 });
     expect(first.isError).toBe(false);
     expect(first.payload.returned).toBe(2);
@@ -519,7 +519,7 @@ describe('lecture — plateforme', () => {
     expect(second.payload.next_cursor).toBeNull();
   });
 
-  it('list_audit_actions filtre par acteur et par nature (F8.10), côté API, et rend actor et kind', async () => {
+  it('list_audit_actions filters by actor and by kind (F8.10), API side, and returns actor and kind', async () => {
     const queries = await capturedQueries(async () => {
       const reads = await call(harness, 'list_audit_actions', { actor: 'HUMAN', kind: 'READ' });
       expect(reads.isError).toBe(false);
@@ -537,7 +537,7 @@ describe('lecture — plateforme', () => {
     expect(agentWrites.payload.entries[0]).toMatchObject({ actor: 'AGENT', kind: 'WRITE' });
   });
 
-  it('list_audit_actions refuse un acteur ou une nature hors du contrat, avant tout appel', async () => {
+  it('list_audit_actions refuses an actor or kind outside the contract, before any call', async () => {
     for (const args of [{ actor: 'ROBOT' }, { kind: 'DELETE' }]) {
       const result = await harness.client.callTool({ name: 'list_audit_actions', arguments: args });
       expect(result.isError).toBe(true);
@@ -545,7 +545,7 @@ describe('lecture — plateforme', () => {
     }
   });
 
-  it('export_audit_actions : toute la période en un appel, comptée, tronquée à limit, sans IP', async () => {
+  it('export_audit_actions: the whole period in one call, counted, truncated at limit, without IP', async () => {
     const queries = await capturedQueries(async () => {
       const { payload, isError } = await call(harness, 'export_audit_actions', { limit: 2 });
       expect(isError).toBe(false);
@@ -562,11 +562,11 @@ describe('lecture — plateforme', () => {
       expect(payload.entries[0]).toMatchObject({ actor: 'AGENT', kind: 'WRITE', result: 'DENIED' });
       expect(JSON.stringify(payload)).not.toContain('10.0.0.');
     });
-    // Le format est demandé explicitement : sans lui, le backend choisit selon l'Accept.
+    // The format is requested explicitly: without it, the backend chooses according to the Accept.
     expect(queries['/audit/actions/export']).toEqual({ format: 'json' });
   });
 
-  it('export_audit_actions passe les mêmes filtres que list_audit_actions (sans curseur ni limite)', async () => {
+  it('export_audit_actions passes the same filters as list_audit_actions (without cursor or limit)', async () => {
     const queries = await capturedQueries(async () => {
       const { payload } = await call(harness, 'export_audit_actions', {
         from: '2026-09-30T08:00:00Z',
@@ -590,7 +590,7 @@ describe('lecture — plateforme', () => {
     });
   });
 
-  it('export_audit_actions : la limite par défaut est 500, et 2000 au plus (refus avant le réseau)', async () => {
+  it('export_audit_actions: the default limit is 500, and 2000 at most (refusal before the network)', async () => {
     const all = await call(harness, 'export_audit_actions');
     expect(all.payload).toMatchObject({ total: 4, returned: 4, truncated: false });
     const result = await harness.client.callTool({
@@ -600,7 +600,7 @@ describe('lecture — plateforme', () => {
     expect(result.isError).toBe(true);
   });
 
-  it('export_audit_actions : un agent limité à un projet n’exporte que ce projet, et pas un autre', async () => {
+  it('export_audit_actions: an agent limited to one project exports only that project, and no other', async () => {
     const restricted = await connect(
       testConfig({
         GRAAL_MCP_TENANTS: JSON.stringify([
@@ -622,7 +622,7 @@ describe('lecture — plateforme', () => {
     await restricted.close();
   });
 
-  it('export_audit_actions sans /audit/read : forbidden, et le hint nomme le rôle', async () => {
+  it('export_audit_actions without /audit/read: forbidden, and the hint names the role', async () => {
     fake.respond('exportAuditActions', {
       status: 403,
       headers: { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' },
@@ -637,7 +637,7 @@ describe('lecture — plateforme', () => {
     expect(payload.hint).toContain('/audit/read');
   });
 
-  it('get_costs_by_project : chaque projet, le plus cher d’abord, null pour l’usage sans projet', async () => {
+  it('get_costs_by_project: each project, most expensive first, null for usage without a project', async () => {
     const queries = await capturedQueries(async () => {
       const { payload, isError } = await call(harness, 'get_costs_by_project', {
         from: '2026-09-01T00:00:00Z',
@@ -658,7 +658,7 @@ describe('lecture — plateforme', () => {
     expect(queries['/costs/projects']).toEqual({ from: '2026-09-01T00:00:00Z', to: '2026-10-01T00:00:00Z' });
   });
 
-  it('get_costs_by_project : un montant rendu en chaîne (BigDecimal) est lu comme un nombre', async () => {
+  it('get_costs_by_project: an amount returned as a string (BigDecimal) is read as a number', async () => {
     fake.respond('getCostsByProject', {
       status: 200,
       headers: { 'Content-Type': 'application/vnd.graal.systems.v1.costs+json' },
@@ -670,7 +670,7 @@ describe('lecture — plateforme', () => {
     ]);
   });
 
-  it('get_costs_by_project : le taux d’utilisation (ADR 0089) quand l’API le porte ; inconnu = null, jamais 0', async () => {
+  it('get_costs_by_project: the utilization rate (ADR 0089) when the API carries it; unknown = null, never 0', async () => {
     fake.respond('getCostsByProject', {
       status: 200,
       headers: { 'Content-Type': 'application/vnd.graal.systems.v1.costs+json' },
@@ -708,7 +708,7 @@ describe('lecture — plateforme', () => {
     expect(payload.projects[2]).not.toHaveProperty('cpu_utilization');
   });
 
-  it('get_costs_by_project : un agent limité à un projet ne voit que la ligne de ce projet', async () => {
+  it('get_costs_by_project: an agent limited to one project sees only the row of that project', async () => {
     const restricted = await connect(
       testConfig({
         GRAAL_MCP_TENANTS: JSON.stringify([
@@ -729,7 +729,7 @@ describe('lecture — plateforme', () => {
     await restricted.close();
   });
 
-  it('get_costs_by_project sans /tenant/admin : forbidden, et le hint renvoie à get_costs par projet', async () => {
+  it('get_costs_by_project without /tenant/admin: forbidden, and the hint points to get_costs by project', async () => {
     fake.respond('getCostsByProject', {
       status: 403,
       headers: { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' },
@@ -742,7 +742,7 @@ describe('lecture — plateforme', () => {
     expect(payload.hint).toContain('get_costs');
   });
 
-  it('list_identity_providers : la configuration de chaque fournisseur, JAMAIS son secret', async () => {
+  it('list_identity_providers: the configuration of each provider, NEVER its secret', async () => {
     const { payload, isError } = await call(harness, 'list_identity_providers');
     expect(isError).toBe(false);
     expect(payload.total).toBe(2);
@@ -751,7 +751,7 @@ describe('lecture — plateforme', () => {
       name: 'entra-id',
       type: 'oidc',
       client_id: 'graal-energie-demo',
-      description: 'Annuaire du groupe',
+      description: 'Group directory',
       metadata: {
         discovery_url: 'https://login.example.test/energie/v2.0/.well-known/openid-configuration',
         default_scope: 'openid profile email',
@@ -765,7 +765,7 @@ describe('lecture — plateforme', () => {
       client_id: 'CN=graal-bind,OU=Services,DC=energie,DC=test',
     });
     expect(ad.metadata.users_dn).toBe('OU=Users,DC=energie,DC=test');
-    // Projection : `client_secret` n'est pas recopié ; filet : une clé de secret dans `metadata` est masquée.
+    // Projection: `client_secret` is not copied; safety net: a secret key in `metadata` is masked.
     for (const provider of payload.identity_providers) expect(provider).not.toHaveProperty('client_secret');
     expect(ad.metadata.bind_credential).toBe('[redacted]');
     const text = JSON.stringify(payload);
@@ -773,13 +773,13 @@ describe('lecture — plateforme', () => {
     expect(text).not.toContain(PLANTED_SECRETS.bindCredential);
   });
 
-  it('get_mfa_policy : la politique de double facteur relue dans le realm (F8.8)', async () => {
+  it('get_mfa_policy: the two-factor policy read back from the realm (F8.8)', async () => {
     const { payload, isError } = await call(harness, 'get_mfa_policy');
     expect(isError).toBe(false);
     expect(payload).toEqual({ policy: 'ADMINS', method: 'OTP', administrators: 2 });
   });
 
-  it('get_secret_store (ADR 0095) : où vivent les valeurs, les NOMS des identifiants, jamais leurs valeurs', async () => {
+  it('get_secret_store (ADR 0095): where the values live, the NAMES of the credentials, never their values', async () => {
     const { payload, isError } = await call(harness, 'get_secret_store');
     expect(isError).toBe(false);
     expect(payload).toMatchObject({
@@ -788,12 +788,12 @@ describe('lecture — plateforme', () => {
       credentials_set: ['client_secret'],
       values: { database: 1, external: 4 },
     });
-    // Le faux rend AUSSI `credentials` (pire cas) : la projection ne le recopie pas.
+    // The fake ALSO returns `credentials` (worst case): the projection does not copy it.
     expect(payload).not.toHaveProperty('credentials');
     expect(JSON.stringify(payload)).not.toContain(PLANTED_SECRETS.secretStoreCredential);
   });
 
-  it('check_secret_store (ADR 0095) : ok, ou le code nommé de l’échec', async () => {
+  it('check_secret_store (ADR 0095): ok, or the explicit code of the failure', async () => {
     const { payload, isError } = await call(harness, 'check_secret_store');
     expect(isError).toBe(false);
     expect(payload).toEqual({ ok: true, provider: 'azure-key-vault', duration_ms: 84 });
@@ -806,33 +806,33 @@ describe('lecture — plateforme', () => {
     expect(denied.payload).toMatchObject({ ok: false, code: 'SECRET_STORE_DENIED' });
   });
 
-  it('kerberos_client_config (ADR 0114, KG2e) : la configuration du poste, jamais une clé ni un certificat', async () => {
+  it('kerberos_client_config (ADR 0114, KG2e): the workstation configuration, never a key or certificate', async () => {
     const { payload, isError } = await call(harness, 'kerberos_client_config');
     expect(isError).toBe(false);
     expect(payload).toEqual({
       realm: 'ENERGIE-DEMO.GRAAL',
       principal: 'camille.martin@ENERGIE-DEMO.GRAAL',
       kdc: 'graal-kdc.graal-kerberos.svc.cluster.local:88',
-      ca_pem: 'ancre-publique-pkinit-du-realm',
+      ca_pem: 'realm-pkinit-public-anchor',
       krb5_conf: expect.stringContaining('pkinit_anchors = FILE:@GRAAL_PKINIT_ANCHORS@'),
     });
     const text = JSON.stringify(payload);
-    expect(text).not.toContain('cle-privee-pkinit-ne-doit-pas-sortir');
+    expect(text).not.toContain('pkinit-private-key-must-not-leak');
     expect(text).not.toContain(PLANTED_SECRETS.kerberosCertificate);
   });
 
-  it('filet (revue du 2026-11-09) : une clé privée PEM est masquée par sa valeur, keytab et root_secret_id par leur nom', () => {
+  it('safety net (review of 2026-11-09): a PEM private key is masked by its value, keytab and root_secret_id by their name', () => {
     const key = PLANTED_SECRETS.kerberosPrivateKey;
     expect(
       redactSecrets({
-        ca_pem: 'ancre-publique',
+        ca_pem: 'public-anchor',
         anything: key,
         nested: [{ note: key }],
         keytab: 'BQIAAA',
         root_secret_id: 'sec_1',
       }),
     ).toEqual({
-      ca_pem: 'ancre-publique',
+      ca_pem: 'public-anchor',
       anything: REDACTED,
       nested: [{ note: REDACTED }],
       keytab: REDACTED,
@@ -840,7 +840,7 @@ describe('lecture — plateforme', () => {
     });
   });
 
-  it('kerberos_client_config sous un jeton d’agent : forbidden, le hint renvoie l’utilisateur à son poste', async () => {
+  it('kerberos_client_config under an agent token: forbidden, the hint sends the user back to their workstation', async () => {
     fake.respond('getKerberosClientConfig', {
       status: 403,
       headers: { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' },
@@ -852,7 +852,7 @@ describe('lecture — plateforme', () => {
     expect(payload.hint).toContain('graal kinit');
   });
 
-  it('kerberos_client_config, tickets par SSO fermés : 409 nommé, le hint dit qui les ouvre', async () => {
+  it('kerberos_client_config, tickets via SSO closed: explicit 409, the hint says who opens them', async () => {
     fake.respond('getKerberosClientConfig', {
       status: 409,
       headers: { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' },
@@ -864,7 +864,7 @@ describe('lecture — plateforme', () => {
     expect(payload.hint).toContain('Settings > Kerberos');
   });
 
-  it('kerberos_kdc_status (ADR 0114, KG2e) : l’état du KDC, jamais l’identifiant de sa clé racine', async () => {
+  it('kerberos_kdc_status (ADR 0114, KG2e): the KDC state, never the identifier of its root key', async () => {
     const { payload, isError } = await call(harness, 'kerberos_kdc_status');
     expect(isError).toBe(false);
     expect(payload).toEqual({
@@ -882,7 +882,7 @@ describe('lecture — plateforme', () => {
       headers: { 'Content-Type': 'application/json' },
       body: { realm: 'ENERGIE-DEMO.GRAAL', state: 'starting' },
     });
-    // `sso_users` absent = faux (contrat) : l'agent n'a pas à le deviner.
+    // `sso_users` absent = false (contract): the agent does not have to guess it.
     expect((await call(harness, 'kerberos_kdc_status')).payload.sso_users).toBe(false);
     fake.respond('getManagedKdc', {
       status: 404,
@@ -893,17 +893,17 @@ describe('lecture — plateforme', () => {
     expect(missing.payload).toMatchObject({ kind: 'not_found', code: 'KERBEROS_KDC_NOT_FOUND' });
   });
 
-  /** Le 501 que rend graal-api tant que le lot K2 n'est pas servi (`FeatureDisabledException#getError`). */
+  /** The 501 that graal-api returns as long as lot K2 is not served (`FeatureDisabledException#getError`). */
   const k2Disabled = (feature: string) => ({
     status: 501,
     headers: { 'Content-Type': 'application/json' },
     body: {
       code: 'feature_disabled',
-      message: `La fonction « ${feature} » n'est pas activée sur cette installation.`,
+      message: `The "${feature}" feature is not enabled on this installation.`,
     },
   });
 
-  it('list_kerberos_realms (ADR 0114, K2) : nom, KDC, enctypes, géré ou déclaré — rien d’autre', async () => {
+  it('list_kerberos_realms (ADR 0114, K2): name, KDC, enctypes, managed or declared — nothing else', async () => {
     const { payload, isError } = await call(harness, 'list_kerberos_realms');
     expect(isError, JSON.stringify(payload)).toBe(false);
     expect(payload).toEqual({
@@ -916,7 +916,7 @@ describe('lecture — plateforme', () => {
           enctypes: ['aes256-cts-hmac-sha1-96'],
           managed: false,
         },
-        // `enctypes` absent : le défaut du contrat, dit à l'agent.
+        // `enctypes` absent: the contract default, told to the agent.
         {
           id: 'krb_mit',
           name: 'MIT.ACME.FR',
@@ -935,7 +935,7 @@ describe('lecture — plateforme', () => {
     });
   });
 
-  it('list_kerberos_realms : le 501 du lot K2 non servi est une erreur NOMMÉE, sans réessai', async () => {
+  it('list_kerberos_realms: the 501 of the unserved lot K2 is an EXPLICIT error, without retry', async () => {
     fake.respond('findKerberosRealms', k2Disabled('kerberos.realms'));
     const { payload, isError } = await call(harness, 'list_kerberos_realms');
     expect(isError).toBe(true);
@@ -945,7 +945,7 @@ describe('lecture — plateforme', () => {
     expect(payload.hint).toContain('do not retry');
   });
 
-  it('list_kerberos_identities (ADR 0114, K2) : nom, principal, realm, source, kvno, expiration, état — jamais où vit la clé', async () => {
+  it('list_kerberos_identities (ADR 0114, K2): name, principal, realm, source, kvno, expiry, state — never where the key lives', async () => {
     const { payload, isError } = await call(harness, 'list_kerberos_identities', {
       project_id: FAKE_PROJECT,
     });
@@ -984,7 +984,7 @@ describe('lecture — plateforme', () => {
       expect(text).not.toContain(`"${absent}"`);
   });
 
-  it('list_kerberos_identities : 501 nommé, 403 et 404 expliqués, garde de projet avant le réseau', async () => {
+  it('list_kerberos_identities: explicit 501, 403 and 404 explained, project guard before the network', async () => {
     fake.respond('findKerberosIdentities', k2Disabled('kerberos.identities'));
     const disabled = await call(harness, 'list_kerberos_identities', { project_id: FAKE_PROJECT });
     expect(disabled.isError).toBe(true);
@@ -1010,7 +1010,7 @@ describe('lecture — plateforme', () => {
     }
   });
 
-  it('get_mfa_policy sans /tenant/admin : forbidden, le hint nomme le rôle', async () => {
+  it('get_mfa_policy without /tenant/admin: forbidden, the hint names the role', async () => {
     fake.respond('getMfaPolicy', {
       status: 403,
       headers: { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' },
@@ -1021,7 +1021,7 @@ describe('lecture — plateforme', () => {
     expect(payload.kind).toBe('forbidden');
   });
 
-  it('list_audit_actions filtre par type d’appelant et par résultat, côté API', async () => {
+  it('list_audit_actions filters by caller type and by result, API side', async () => {
     const { payload } = await call(harness, 'list_audit_actions', {
       principal_type: 'CLIENT',
       result: 'ALLOWED',
@@ -1029,7 +1029,7 @@ describe('lecture — plateforme', () => {
     expect(payload.entries.map((entry: { id: string }) => entry.id)).toEqual(['aud_0002']);
   });
 
-  it('list_audit_actions : un agent limité à un projet ne lit que ce projet, et pas un autre', async () => {
+  it('list_audit_actions: an agent limited to one project reads only that project, and no other', async () => {
     const restricted = await connect(
       testConfig({
         GRAAL_MCP_TENANTS: JSON.stringify([
@@ -1054,7 +1054,7 @@ describe('lecture — plateforme', () => {
     await restricted.close();
   });
 
-  it('list_audit_actions sans le rôle /audit/read : le refus du backend est rendu tel quel', async () => {
+  it('list_audit_actions without the /audit/read role: the backend refusal is returned as is', async () => {
     fake.respond('findAuditActions', {
       status: 403,
       headers: { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' },
@@ -1065,15 +1065,15 @@ describe('lecture — plateforme', () => {
     expect(payload).toMatchObject({ status: 403, kind: 'forbidden', code: 'UNAUTHORIZED' });
   });
 
-  it('list_activity notifications : un jeton machine est refusé par le backend, et c’est dit', async () => {
+  it('list_activity notifications: a machine token is refused by the backend, and it is said', async () => {
     const { payload, isError } = await call(harness, 'list_activity', { kind: 'notifications' });
     expect(isError).toBe(true);
     expect(payload).toMatchObject({ status: 403, kind: 'forbidden', code: 'UNAUTHORIZED' });
   });
 });
 
-describe('écritures', () => {
-  it('rerun_run relance avec l’infrastructure et les paramètres du run source', async () => {
+describe('writes', () => {
+  it('rerun_run reruns with the infrastructure and parameters of the source run', async () => {
     const first = await call(harness, 'run_job', { job_id: 'job_1a7e', parameters: ['--region', '44'] });
     const { payload } = await call(harness, 'rerun_run', {
       job_id: 'job_1a7e',
@@ -1086,7 +1086,7 @@ describe('écritures', () => {
     expect(fake.notifications().at(-1)?.['vars']).toMatchObject({ action: 'rerun_run', actor: 'agent-mcp' });
   });
 
-  it('run_workflow porte le projet et l’infrastructure dans le run', async () => {
+  it('run_workflow carries the project and infrastructure in the run', async () => {
     const { payload } = await call(harness, 'run_workflow', { workflow_id: 'wf_daily' });
     expect(payload.run).toMatchObject({
       workflow_id: 'wf_daily',
@@ -1097,7 +1097,7 @@ describe('écritures', () => {
     expect(payload.notified).toBe(true);
   });
 
-  it('run_workflow passe les paramètres en "name=value", objet ou liste, et refuse un nom de secret avant le réseau', async () => {
+  it('run_workflow passes the parameters as "name=value", object or list, and refuses a secret name before the network', async () => {
     const asObject = await call(harness, 'run_workflow', {
       workflow_id: 'wf_daily',
       parameters: { region: '44', full: true, depth: 3 },
@@ -1116,32 +1116,32 @@ describe('écritures', () => {
     expect(fakeExtra.workflowRuns()).toHaveLength(before);
   });
 
-  it('upload_bucket_file dépose un fichier que read_bucket_file relit', async () => {
+  it('upload_bucket_file uploads a file that read_bucket_file reads back', async () => {
     const content = Buffer.from('a;b\n1;2\n').toString('base64');
     const upload = await call(harness, 'upload_bucket_file', {
       bucket_id: 'bkt_conso',
       directory: '/raw',
-      filename: 'echantillon.csv',
+      filename: 'sample.csv',
       content,
     });
-    expect(upload.payload).toMatchObject({ path: '/raw/echantillon.csv', size_bytes: 8 });
+    expect(upload.payload).toMatchObject({ path: '/raw/sample.csv', size_bytes: 8 });
     const listed = await call(harness, 'list_bucket_files', { bucket_id: 'bkt_conso', path: '/raw' });
-    expect(listed.payload.files.map((file: { name: string }) => file.name)).toContain('echantillon.csv');
+    expect(listed.payload.files.map((file: { name: string }) => file.name)).toContain('sample.csv');
     const read = await call(harness, 'read_bucket_file', {
       bucket_id: 'bkt_conso',
-      path: '/raw/echantillon.csv',
+      path: '/raw/sample.csv',
     });
     expect(read.payload.content).toBe('a;b\n1;2\n');
   });
 
-  it('set_table_description : `add` puis `replace`, et rien si c’est déjà la même', async () => {
+  it('set_table_description: `add` then `replace`, and nothing if it is already the same', async () => {
     const table = { layer: 'gold', database: 'previsions', table: 'conso_temp_daily' };
     const first = await call(harness, 'set_table_description', {
       ...table,
-      description: 'Conso × température',
+      description: 'Consumption × temperature',
     });
     expect(first.payload.patch[0].op).toBe('add');
-    expect(first.payload.table.description).toBe('Conso × température');
+    expect(first.payload.table.description).toBe('Consumption × temperature');
     const second = await call(harness, 'set_table_description', {
       ...table,
       description: 'Jointure quotidienne',
@@ -1154,7 +1154,7 @@ describe('écritures', () => {
     expect(same.payload.kind).toBe('out_of_scope');
   });
 
-  it('create_workspace démarre un espace avec les défauts et le propriétaire du jeton machine', async () => {
+  it('create_workspace starts a workspace with the defaults and the machine token owner', async () => {
     const { payload, isError } = await call(harness, 'create_workspace', { name: 'analyse', type: 'vscode' });
     expect(isError).toBe(false);
     expect(payload).toMatchObject({ instance_type: 'standard-2', infrastructure_id: 'inf_k3d' });
@@ -1164,7 +1164,7 @@ describe('écritures', () => {
     expect(created?.['labels']).toMatchObject({ 'graal.systems/agent': 'agent-mcp' });
   });
 
-  it('create_workspace refuse, avant le réseau, un type dont l’image n’est pas épinglée (docker.io, dette C13)', async () => {
+  it('create_workspace refuses, before the network, a type whose image is not pinned (docker.io, debt C13)', async () => {
     const before = fakeExtra.workspaces().length;
     const result = await harness.client.callTool({
       name: 'create_workspace',
@@ -1175,7 +1175,7 @@ describe('écritures', () => {
     expect(fakeExtra.workspaces()).toHaveLength(before);
   });
 
-  it('create_workspace rend le refus de quota du backend tel quel', async () => {
+  it('create_workspace returns the backend’s quota refusal as is', async () => {
     await call(harness, 'create_workspace', { name: 'a', type: 'jupyter' });
     await call(harness, 'create_workspace', { name: 'b', type: 'jupyter' });
     const { payload, isError } = await call(harness, 'create_workspace', { name: 'c', type: 'jupyter' });
@@ -1185,7 +1185,7 @@ describe('écritures', () => {
 });
 
 describe('endpoints de serving (F7.4, ADR 0063)', () => {
-  it('list_endpoints et get_endpoint : la version servie, les répliques, le statut ; metadata sur demande', async () => {
+  it('list_endpoints and get_endpoint: the served version, replicas, status; metadata on request', async () => {
     const list = await call(harness, 'list_endpoints', { project_id: FAKE_PROJECT });
     expect(list.payload.endpoints).toEqual([
       expect.objectContaining({
@@ -1205,7 +1205,7 @@ describe('endpoints de serving (F7.4, ADR 0063)', () => {
     expect(one.payload.metadata).toMatchObject({ name: 'model', platform: 'mlflow' });
   });
 
-  it('predict relaie le corps tel quel et rend la réponse du modèle ; une entrée refusée rend le 400 du modèle', async () => {
+  it('predict relays the body as is and returns the model’s answer; a refused input returns the model’s 400', async () => {
     const payload = { dataframe_split: { columns: ['x'], data: [[1], [10]] } };
     const ok = await call(harness, 'predict', {
       project_id: FAKE_PROJECT,
@@ -1224,7 +1224,7 @@ describe('endpoints de serving (F7.4, ADR 0063)', () => {
     expect(refused.payload.code).toBe('ENDPOINT_INFERENCE_INVALID');
   });
 
-  it('create_endpoint sert une version du registre, avec les défauts et le propriétaire du jeton machine', async () => {
+  it('create_endpoint serves a registry version, with the defaults and the machine token owner', async () => {
     const { payload, isError } = await call(harness, 'create_endpoint', {
       project_id: FAKE_PROJECT,
       name: 'prevision-v4',
@@ -1241,17 +1241,17 @@ describe('endpoints de serving (F7.4, ADR 0063)', () => {
       owner: FAKE_CLIENT_ID,
     });
     expect(created?.['labels']).toMatchObject({ 'graal.systems/agent': 'agent-mcp' });
-    // Le modèle d'un autre projet : le refus du backend, tel quel.
+    // Another project's model: the backend's refusal, as is.
     const foreign = await call(harness, 'create_endpoint', {
       project_id: FAKE_PROJECT,
-      name: 'autre',
+      name: 'other',
       model_id: 'prj_meteo.prevision',
       model_version: '1',
     });
     expect(foreign.payload.code).toBe('ENDPOINT_INVALID');
   });
 
-  it('scale_endpoint : 0 arrête (predict rend alors 503), une borne hors de 0..10 est refusée avant le réseau', async () => {
+  it('scale_endpoint: 0 stops it (predict then returns 503), a bound outside 0..10 is refused before the network', async () => {
     const stopped = await call(harness, 'scale_endpoint', {
       project_id: FAKE_PROJECT,
       endpoint_id: 'ept_prevision',
@@ -1275,7 +1275,7 @@ describe('endpoints de serving (F7.4, ADR 0063)', () => {
 });
 
 describe('destructifs (GRAAL_MCP_ALLOW_DESTRUCTIVE=1)', () => {
-  it('cancel_run arrête un run en cours, et laisse un run terminé tel quel', async () => {
+  it('cancel_run stops a running run, and leaves a finished run as is', async () => {
     const { payload } = await call(destructive, 'cancel_run', {
       job_id: 'job_8f2c',
       run_id: 'run_8f2c_1284',
@@ -1289,7 +1289,7 @@ describe('destructifs (GRAAL_MCP_ALLOW_DESTRUCTIVE=1)', () => {
     expect(done.payload).toMatchObject({ cancelled: false, status: 'succeeded' });
   });
 
-  it('cancel_workflow_run arrête un run de workflow', async () => {
+  it('cancel_workflow_run stops a workflow run', async () => {
     const { payload } = await call(destructive, 'cancel_workflow_run', {
       workflow_id: 'wf_daily',
       run_id: 'wfr_0002',
@@ -1298,7 +1298,7 @@ describe('destructifs (GRAAL_MCP_ALLOW_DESTRUCTIVE=1)', () => {
     expect(fakeExtra.workflowRuns().find((run) => run.id === 'wfr_0002')?.status).toBe('killed');
   });
 
-  it('delete_workspace arrête et supprime, et notifie', async () => {
+  it('delete_workspace stops and deletes, and notifies', async () => {
     const { payload } = await call(destructive, 'delete_workspace', { workspace_id: 'wks_jupyter' });
     expect(payload).toMatchObject({ deleted: true, name: 'exploration' });
     expect(fakeExtra.workspaces()).toHaveLength(0);
@@ -1306,7 +1306,7 @@ describe('destructifs (GRAAL_MCP_ALLOW_DESTRUCTIVE=1)', () => {
     expect(missing.payload.kind).toBe('not_found');
   });
 
-  it('delete_bucket_file supprime des fichiers, et refuse un répertoire avant tout appel', async () => {
+  it('delete_bucket_file deletes files, and refuses a directory before any call', async () => {
     const { payload } = await call(destructive, 'delete_bucket_file', {
       bucket_id: 'bkt_conso',
       paths: ['/README.md'],
@@ -1319,7 +1319,7 @@ describe('destructifs (GRAAL_MCP_ALLOW_DESTRUCTIVE=1)', () => {
     expect(dir.payload.message).toContain('Directories');
   });
 
-  it('un destructif passe par la même garde de projet que les écritures', async () => {
+  it('a destructive tool goes through the same project guard as the writes', async () => {
     const restricted = await connect(
       testConfig({
         GRAAL_MCP_ALLOW_DESTRUCTIVE: '1',
@@ -1341,8 +1341,8 @@ describe('destructifs (GRAAL_MCP_ALLOW_DESTRUCTIVE=1)', () => {
   });
 });
 
-describe('garde de projet sur les lectures ajoutées', () => {
-  it('un agent limité à un projet ne voit que ses runs et ses workflows, et pas un autre projet', async () => {
+describe('project guard on the added reads', () => {
+  it('an agent limited to one project sees only its runs and workflows, and not another project', async () => {
     const restricted = await connect(
       testConfig({
         GRAAL_MCP_TENANTS: JSON.stringify([
@@ -1364,20 +1364,20 @@ describe('garde de projet sur les lectures ajoutées', () => {
   });
 });
 
-describe('aucune valeur de secret ne sort', () => {
-  it('même quand une erreur du backend en porte une, le filet la masque', async () => {
+describe('no secret value gets out', () => {
+  it('even when a backend error carries one, the safety net masks it', async () => {
     fake.respond('findQuotas', {
       status: 500,
       headers: { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' },
-      body: { code: 'UNKNOWN', message: 'boom', password: 'fuite', details: { secret_key: 'fuite' } },
+      body: { code: 'UNKNOWN', message: 'boom', password: 'leak', details: { secret_key: 'leak' } },
     });
     const { payload } = await call(harness, 'list_quotas');
-    expect(JSON.stringify(payload)).not.toContain('fuite');
+    expect(JSON.stringify(payload)).not.toContain('leak');
     expect(payload.details.password).toBe('[redacted]');
   });
 });
 
-describe('galerie de gabarits et actions low-code (ADR 0033)', () => {
+describe('template gallery and low-code actions (ADR 0033)', () => {
   const VALUES = {
     bucket: 'energie-demo',
     input_path: 'raw/eco2mix/',
@@ -1385,13 +1385,13 @@ describe('galerie de gabarits et actions low-code (ADR 0033)', () => {
     value: '11',
   };
 
-  it('list_templates : la galerie, puis les paramètres de la DERNIÈRE version d’un gabarit', async () => {
+  it('list_templates: the gallery, then the parameters of the LATEST version of a template', async () => {
     const all = await call(harness, 'list_templates');
     expect(all.isError).toBe(false);
     expect(all.payload.templates).toEqual([
-      expect.objectContaining({ name: 'filtrer-parquet-s3', latest_version: '1.1.0' }),
+      expect.objectContaining({ name: 'filter-parquet-s3', latest_version: '1.1.0' }),
     ]);
-    const one = await call(harness, 'list_templates', { name: 'filtrer-parquet-s3' });
+    const one = await call(harness, 'list_templates', { name: 'filter-parquet-s3' });
     expect(one.payload).toMatchObject({ versions: ['1.0.0', '1.1.0'], version: '1.1.0' });
     expect(one.payload.template.parameters.map((p: { name: string }) => p.name)).toEqual([
       'bucket',
@@ -1399,11 +1399,11 @@ describe('galerie de gabarits et actions low-code (ADR 0033)', () => {
       'column',
       'value',
     ]);
-    const missing = await call(harness, 'list_templates', { name: 'inconnu' });
+    const missing = await call(harness, 'list_templates', { name: 'unknown' });
     expect(missing.payload).toMatchObject({ kind: 'not_found', code: 'TEMPLATE_NOT_FOUND' });
   });
 
-  it('list_templates refuse avant le réseau un nom qui changerait le chemin', async () => {
+  it('list_templates refuses before the network a name that would change the path', async () => {
     const result = await harness.client.callTool({
       name: 'list_templates',
       arguments: { name: '../secrets' },
@@ -1412,10 +1412,10 @@ describe('galerie de gabarits et actions low-code (ADR 0033)', () => {
     expect(JSON.stringify(result.content)).toContain('Input validation error');
   });
 
-  it('render_template rend le DAG rempli (dernière version par défaut), sans rien créer ni notifier', async () => {
+  it('render_template returns the filled DAG (latest version by default), without creating or notifying anything', async () => {
     const before = fake.notifications().length;
     const { payload, isError } = await call(harness, 'render_template', {
-      name: 'filtrer-parquet-s3',
+      name: 'filter-parquet-s3',
       values: VALUES,
     });
     expect(isError, JSON.stringify(payload)).toBe(false);
@@ -1424,9 +1424,9 @@ describe('galerie de gabarits et actions low-code (ADR 0033)', () => {
     expect(fake.notifications()).toHaveLength(before);
   });
 
-  it('render_template rend le refus de valeurs du backend tel quel (400 TEMPLATE_INVALID_VALUES)', async () => {
+  it('render_template returns the backend’s refusal of values as is (400 TEMPLATE_INVALID_VALUES)', async () => {
     const { payload, isError } = await call(harness, 'render_template', {
-      name: 'filtrer-parquet-s3',
+      name: 'filter-parquet-s3',
       version: '1.0.0',
       values: { bucket: 'b' },
     });
@@ -1434,28 +1434,28 @@ describe('galerie de gabarits et actions low-code (ADR 0033)', () => {
     expect(payload).toMatchObject({ kind: 'api_error', status: 400, code: 'TEMPLATE_INVALID_VALUES' });
   });
 
-  it('sans /lowcode/execute, le 403 nomme le rôle manquant', async () => {
+  it('without /lowcode/execute, the 403 names the missing role', async () => {
     fake.respond('GenerateTemplate', {
       status: 403,
       headers: { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' },
       body: { code: 'UNAUTHORIZED', message: 'Not authorized, /lowcode/execute required' },
     });
     const { payload } = await call(harness, 'render_template', {
-      name: 'filtrer-parquet-s3',
+      name: 'filter-parquet-s3',
       values: VALUES,
     });
     expect(payload.kind).toBe('forbidden');
     expect(payload.hint).toContain('/lowcode/execute');
   });
 
-  it('verify_dag rend le rapport du moteur (schéma par tâche, frameworks), puis un refus en valid: false', async () => {
-    const dag = { id: 'd', tasks: [{ id: 'lecture', type: 'read' }] };
+  it('verify_dag returns the engine report (schema per task, frameworks), then a refusal as valid: false', async () => {
+    const dag = { id: 'd', tasks: [{ id: 'read', type: 'read' }] };
     const ok = await call(harness, 'verify_dag', { dag, language: 'pandas' });
     expect(ok.payload).toMatchObject({ valid: true, frameworks: ['pandas', 'pyspark'] });
-    expect(ok.payload.schema.lecture).toEqual([{ name: 'c', type: 'str' }]);
+    expect(ok.payload.schema.read).toEqual([{ name: 'c', type: 'str' }]);
     expect(fakeExtra.taskActions().at(-1)).toEqual({ type: 'verify', language: 'pandas', dag });
     const refused = await call(harness, 'verify_dag', {
-      dag: { id: 'd', tasks: [{ id: 'x', type: 'inconnu' }] },
+      dag: { id: 'd', tasks: [{ id: 'x', type: 'unknown' }] },
       language: 'pyspark',
     });
     expect(refused.payload).toMatchObject({ valid: false, code: 'INVALID_DEFINITION' });
@@ -1465,8 +1465,8 @@ describe('galerie de gabarits et actions low-code (ADR 0033)', () => {
   });
 });
 
-describe('espaces de travail : démarrer, arrêter (ADR 0033)', () => {
-  it('stop_workspace puis start_workspace : 202, notification signée par l’agent, fichiers gardés', async () => {
+describe('workspaces: start, stop (ADR 0033)', () => {
+  it('stop_workspace then start_workspace: 202, notification signed by the agent, files kept', async () => {
     const stop = await call(harness, 'stop_workspace', { workspace_id: 'wks_jupyter' });
     expect(stop.isError, JSON.stringify(stop.payload)).toBe(false);
     expect(stop.payload).toMatchObject({ accepted: true, previous_status: 'running', notified: true });
@@ -1476,13 +1476,13 @@ describe('espaces de travail : démarrer, arrêter (ADR 0033)', () => {
       { workspace_id: 'wks_jupyter', action: 'stop' },
       { workspace_id: 'wks_jupyter', action: 'start' },
     ]);
-    // L'espace n'est pas supprimé : arrêter n'est pas détruire.
+    // The workspace is not deleted: stopping is not destroying.
     expect(fakeExtra.workspaces().some((workspace) => workspace.id === 'wks_jupyter')).toBe(true);
     const last = fake.notifications().at(-1) as { vars?: Record<string, string> };
     expect(last.vars).toMatchObject({ action: 'start_workspace', actor_kind: 'agent', actor: 'agent-mcp' });
   });
 
-  it('un espace inconnu rend le 404 du contrat ; un espace d’un autre projet est refusé avant la bascule', async () => {
+  it('an unknown workspace returns the contract’s 404; a workspace of another project is refused before the switchover', async () => {
     const missing = await call(harness, 'start_workspace', { workspace_id: 'wks_absent' });
     expect(missing.payload).toMatchObject({ kind: 'not_found', code: 'WORKSPACE_NOT_FOUND' });
     const restricted = await connect(
@@ -1505,8 +1505,8 @@ describe('espaces de travail : démarrer, arrêter (ADR 0033)', () => {
   });
 });
 
-describe('volet social : timeline, commentaire, abonnement (ADR 0033)', () => {
-  it('list_activity kind project : la timeline du projet, paginée par X-Cursor', async () => {
+describe('social panel: timeline, comment, subscription (ADR 0033)', () => {
+  it('list_activity kind project: the project timeline, paginated by X-Cursor', async () => {
     const first = await call(harness, 'list_activity', {
       kind: 'project',
       project_id: FAKE_PROJECT,
@@ -1525,7 +1525,7 @@ describe('volet social : timeline, commentaire, abonnement (ADR 0033)', () => {
     expect(second.payload.next_cursor).toBeNull();
   });
 
-  it('list_activity kind project : un agent limité à un projet ne lit pas la timeline d’un autre', async () => {
+  it('list_activity kind project: an agent limited to one project does not read the timeline of another', async () => {
     const restricted = await connect(
       testConfig({
         GRAAL_MCP_TENANTS: JSON.stringify([
@@ -1546,26 +1546,26 @@ describe('volet social : timeline, commentaire, abonnement (ADR 0033)', () => {
     await restricted.close();
   });
 
-  it('comment_activity ajoute le commentaire et notifie ; activité inconnue → 404', async () => {
+  it('comment_activity adds the comment and notifies; unknown activity → 404', async () => {
     const { payload, isError } = await call(harness, 'comment_activity', {
       activity_id: 'act_0003',
-      comment: 'Run relu : les valeurs ND sont attendues.',
+      comment: 'Run reviewed: the ND values are expected.',
     });
     expect(isError, JSON.stringify(payload)).toBe(false);
     expect(payload.total).toBe(1);
     expect(fakeExtra.comments('act_0003')[0]).toMatchObject({
-      comment: 'Run relu : les valeurs ND sont attendues.',
+      comment: 'Run reviewed: the ND values are expected.',
     });
-    // Sans projet configuré ni GRAAL_MCP_NOTIFY_TO, personne à prévenir : l'écriture passe, et le dit.
+    // With no configured project and no GRAAL_MCP_NOTIFY_TO, nobody to notify: the write goes through, and says so.
     expect(payload).toMatchObject({ notified: false, notified_users: [] });
-    const missing = await call(harness, 'comment_activity', { activity_id: 'act_absente', comment: 'x' });
+    const missing = await call(harness, 'comment_activity', { activity_id: 'act_absent', comment: 'x' });
     expect(missing.payload).toMatchObject({ kind: 'not_found', code: 'ACTIVITY_NOT_FOUND' });
     const empty = await call(harness, 'comment_activity', { activity_id: 'act_0003', comment: '   ' });
     expect(empty.isError).toBe(true);
     expect(fakeExtra.comments('act_0003')).toHaveLength(1);
   });
 
-  it('follow_resource : 201 puis idempotent (already_following), sur le bon chemin par type', async () => {
+  it('follow_resource: 201 then idempotent (already_following), on the right path per type', async () => {
     const first = await call(harness, 'follow_resource', {
       resource_type: 'project',
       resource_id: FAKE_PROJECT,
@@ -1585,8 +1585,8 @@ describe('volet social : timeline, commentaire, abonnement (ADR 0033)', () => {
   });
 });
 
-describe('limite de débit : 429 et Retry-After (dette 4)', () => {
-  it('un 429 avec un Retry-After court est rejoué UNE fois, et l’appel aboutit', async () => {
+describe('rate limit: 429 and Retry-After (debt 4)', () => {
+  it('a 429 with a short Retry-After is replayed ONCE, and the call succeeds', async () => {
     let hits = 0;
     msw.use(
       http.get(
@@ -1607,7 +1607,7 @@ describe('limite de débit : 429 et Retry-After (dette 4)', () => {
     expect(payload.total).toBe(1);
   });
 
-  it('un second 429, ou un Retry-After trop long, remonte en rate_limited avec le délai', async () => {
+  it('a second 429, or a too long Retry-After, comes back as rate_limited with the delay', async () => {
     let hits = 0;
     msw.use(
       http.get(`${FAKE_API_URL}/templates`, () => {
@@ -1639,10 +1639,10 @@ describe('limite de débit : 429 et Retry-After (dette 4)', () => {
   });
 });
 
-describe('query_sql : SQL de lecture sur un entrepôt (ADR 0020 §5)', () => {
-  it('sans entrepôt nommé, prend celui de type trino ; rend colonnes typées, lignes bornées et page suivante', async () => {
+describe('query_sql: read SQL on a warehouse (ADR 0020 §5)', () => {
+  it('without a named warehouse, takes the trino one; returns typed columns, bounded rows and next page', async () => {
     const { payload, isError } = await call(harness, 'query_sql', {
-      sql: '-- les régions\nSELECT code_insee_region, libelle, consommation FROM conso_regionale',
+      sql: '-- the regions\nSELECT code_insee_region, libelle, consommation FROM conso_regionale',
       max_rows: 10,
     });
     expect(isError, JSON.stringify(payload)).toBe(false);
@@ -1654,15 +1654,15 @@ describe('query_sql : SQL de lecture sur un entrepôt (ADR 0020 §5)', () => {
     ]);
     expect(payload.row_count).toBe(10);
     expect(payload).toMatchObject({ has_more: true, next_page: 1, page: 0 });
-    // La première cellule fait 5 000 caractères : coupée à 1 000 pour le contexte du modèle.
+    // The first cell is 5,000 characters long: cut at 1,000 for the model's context.
     expect(payload.rows[0][1]).toHaveLength(1001);
     expect(payload).toMatchObject({ cells_cut: 1, cell_limit_chars: 1000 });
     expect(fakeExtra.queries().at(-1)).toMatchObject({ limit: 10, page: 0 });
-    // Aucune valeur sensible de l'entrepôt ne sort.
+    // No sensitive value of the warehouse comes out.
     expect(JSON.stringify(payload)).not.toContain(PLANTED_SECRETS.warehousePassword);
   });
 
-  it('la page suivante, puis la dernière (has_more faux)', async () => {
+  it('the next page, then the last one (has_more false)', async () => {
     const { payload } = await call(harness, 'query_sql', {
       sql: 'SELECT * FROM conso_regionale',
       datawarehouse_id: 'dwh_trino',
@@ -1678,8 +1678,8 @@ describe('query_sql : SQL de lecture sur un entrepôt (ADR 0020 §5)', () => {
     ['DROP TABLE conso_regionale', 'only SELECT'],
     ['SELECT 1; DELETE FROM conso_regionale', 'one statement'],
     ['EXPLAIN ANALYZE SELECT * FROM conso_regionale', 'EXPLAIN ANALYZE'],
-    ['/* commentaire */ CREATE TABLE x (a int)', 'only SELECT'],
-  ])('refuse avant le réseau : %s', async (sql, reason) => {
+    ['/* comment */ CREATE TABLE x (a int)', 'only SELECT'],
+  ])('refuses before the network: %s', async (sql, reason) => {
     const result = await harness.client.callTool({ name: 'query_sql', arguments: { sql } });
     exercised.add('query_sql');
     expect(result.isError).toBe(true);
@@ -1687,7 +1687,7 @@ describe('query_sql : SQL de lecture sur un entrepôt (ADR 0020 §5)', () => {
     expect(fakeExtra.queries()).toHaveLength(0);
   });
 
-  it('admet SELECT, WITH, SHOW, DESCRIBE, EXPLAIN et un point-virgule final', async () => {
+  it('accepts SELECT, WITH, SHOW, DESCRIBE, EXPLAIN and a final semicolon', async () => {
     for (const sql of [
       'WITH r AS (SELECT 1) SELECT * FROM r;',
       'show tables',
@@ -1699,15 +1699,15 @@ describe('query_sql : SQL de lecture sur un entrepôt (ADR 0020 §5)', () => {
     }
   });
 
-  it('un refus hors entrepôt et une erreur du moteur sont des kinds nommés, pas des pannes', async () => {
-    const forbidden = await call(harness, 'query_sql', { sql: 'SELECT * FROM t_autre.conso' });
+  it('a refusal outside the warehouse and an engine error are explicit kinds, not outages', async () => {
+    const forbidden = await call(harness, 'query_sql', { sql: 'SELECT * FROM t_other.conso' });
     expect(forbidden.payload).toMatchObject({
       kind: 'query_refused',
       status: 400,
       code: 'DATAWAREHOUSE_QUERY_FORBIDDEN',
     });
     expect(forbidden.payload.hint).toContain('SHOW TABLES');
-    const failed = await call(harness, 'query_sql', { sql: 'SELECT colonne_inconnue FROM conso_regionale' });
+    const failed = await call(harness, 'query_sql', { sql: 'SELECT unknown_column FROM conso_regionale' });
     expect(failed.payload).toMatchObject({ kind: 'query_failed', code: 'DATAWAREHOUSE_QUERY_FAILED' });
     const unknown = await call(harness, 'query_sql', { sql: 'SELECT 1', datawarehouse_id: 'dwh_absent' });
     expect(unknown.payload.kind).toBe('not_found');
@@ -1719,32 +1719,32 @@ describe('query_sql : SQL de lecture sur un entrepôt (ADR 0020 §5)', () => {
     body: { content, number: 0, size: 200, total: content.length, pages: 1 },
   });
 
-  it('forme de dev (2026-10-15) : `type: managed`, moteur dans `options.type` — c’est lui qu’on prend', async () => {
-    // `entrepot-dev` : l'entrepôt Trino de la plateforme, tel que GET /datawarehouses le rend sur dev.
-    // Un entrepôt externe PostgreSQL le précède dans la liste : il ne doit pas être choisi.
+  it('dev shape (2026-10-15): `type: managed`, engine in `options.type` — that is the one taken', async () => {
+    // `dev-warehouse`: the platform's Trino warehouse, as GET /datawarehouses returns it on dev.
+    // An external PostgreSQL warehouse precedes it in the list: it must not be chosen.
     fake.respond(
       'findDataWarehouses',
       warehouses([
-        { id: 'dwh_pg', name: 'pg-externe', type: 'external', options: { type: 'postgresql' } },
-        { id: 'dwh_trino', name: 'entrepot-dev', type: 'managed', options: { type: 'trino' } },
+        { id: 'dwh_pg', name: 'pg-external', type: 'external', options: { type: 'postgresql' } },
+        { id: 'dwh_trino', name: 'dev-warehouse', type: 'managed', options: { type: 'trino' } },
       ]),
     );
     const { payload, isError } = await call(harness, 'query_sql', { sql: 'SELECT 1' });
     expect(isError, JSON.stringify(payload)).toBe(false);
     expect(payload.datawarehouse).toEqual({
       id: 'dwh_trino',
-      name: 'entrepot-dev',
+      name: 'dev-warehouse',
       type: 'managed',
       engine: 'trino',
     });
     expect(fakeExtra.queries()).toHaveLength(1);
   });
 
-  it('plusieurs Trino : le `managed` (celui de la plateforme) passe avant un autre, puis la forme ancienne', async () => {
+  it('several Trino: the `managed` one (the platform’s) comes before another, then the old shape', async () => {
     fake.respond(
       'findDataWarehouses',
       warehouses([
-        { id: 'dwh_ancien', type: 'trino' },
+        { id: 'dwh_old', type: 'trino' },
         { id: 'dwh_ext', type: 'external', options: { type: 'trino' } },
         { id: 'dwh_trino', type: 'managed', options: { type: 'trino' } },
       ]),
@@ -1754,14 +1754,14 @@ describe('query_sql : SQL de lecture sur un entrepôt (ADR 0020 §5)', () => {
     expect(payload.datawarehouse).toMatchObject({ id: 'dwh_trino', type: 'managed' });
   });
 
-  it('forme ancienne seule (`type: trino`, sans `options.type`) : encore acceptée', async () => {
+  it('old shape alone (`type: trino`, without `options.type`): still accepted', async () => {
     fake.respond('findDataWarehouses', warehouses([{ id: 'dwh_trino', name: 'trino-conso', type: 'trino' }]));
     const { payload, isError } = await call(harness, 'query_sql', { sql: 'SELECT 1' });
     expect(isError, JSON.stringify(payload)).toBe(false);
     expect(payload.datawarehouse).toMatchObject({ id: 'dwh_trino', type: 'trino', engine: 'trino' });
   });
 
-  it('un `managed` dont le moteur n’est pas Trino (Starburst) n’est pas un défaut : precondition_failed', async () => {
+  it('a `managed` whose engine is not Trino (Starburst) is not a default: precondition_failed', async () => {
     fake.respond(
       'findDataWarehouses',
       warehouses([{ id: 'dwh_sb', type: 'managed', options: { type: 'starburst' } }]),
@@ -1771,7 +1771,7 @@ describe('query_sql : SQL de lecture sur un entrepôt (ADR 0020 §5)', () => {
     expect(fakeExtra.queries()).toHaveLength(0);
   });
 
-  it('sans entrepôt trino lisible : precondition_failed, sans requête', async () => {
+  it('without a readable trino warehouse: precondition_failed, without a query', async () => {
     fake.respond('findDataWarehouses', {
       status: 200,
       headers: { 'Content-Type': 'application/vnd.graal.systems.v1.datawarehouse+json' },
@@ -1782,15 +1782,15 @@ describe('query_sql : SQL de lecture sur un entrepôt (ADR 0020 §5)', () => {
     expect(fakeExtra.queries()).toHaveLength(0);
   });
 
-  it('un entrepôt dont le moteur est absent rend le 501 feature_disabled tel quel', async () => {
+  it('a warehouse whose engine is missing returns the 501 feature_disabled as is', async () => {
     fake.disable('queryDataWarehouse');
     const { payload } = await call(harness, 'query_sql', { sql: 'SELECT 1', datawarehouse_id: 'dwh_trino' });
     expect(payload.kind).toBe('feature_disabled');
   });
 });
 
-describe('search : recherche globale filtrée par droit (ADR 0043)', () => {
-  it('GET /search : résultats typés, filtre de types ; un terme vide est refusé avant le réseau', async () => {
+describe('search: global search filtered by permission (ADR 0043)', () => {
+  it('GET /search: typed results, type filter; an empty term is refused before the network', async () => {
     const { payload, isError } = await call(harness, 'search', { query: 'conso' });
     expect(isError).toBe(false);
     expect(payload.query).toBe('conso');
@@ -1806,7 +1806,7 @@ describe('search : recherche globale filtrée par droit (ADR 0043)', () => {
     expect(blank.isError).toBe(true);
   });
 
-  it('un agent limité à un projet ne reçoit rien d’un autre projet', async () => {
+  it('an agent limited to one project receives nothing from another project', async () => {
     const limited = await connect(
       testConfig({
         GRAAL_MCP_TENANTS: JSON.stringify([
@@ -1834,8 +1834,8 @@ describe('search : recherche globale filtrée par droit (ADR 0043)', () => {
   });
 });
 
-describe('get_usage_metrics : usage CPU et mémoire (ADR 0053)', () => {
-  it('un run : résumé (dernière, min, max, moyenne) et points ; un périmètre incomplet est refusé avant le réseau', async () => {
+describe('get_usage_metrics: CPU and memory usage (ADR 0053)', () => {
+  it('a run: summary (last, min, max, average) and points; an incomplete scope is refused before the network', async () => {
     const { payload, isError } = await call(harness, 'get_usage_metrics', {
       scope: 'run',
       metric: 'cpu',
@@ -1873,8 +1873,8 @@ describe('get_usage_metrics : usage CPU et mémoire (ADR 0053)', () => {
   });
 });
 
-describe('sessions interactives et registre de modèles (ADR 0042)', () => {
-  it('list_sessions liste, puis lit une session par son identifiant', async () => {
+describe('interactive sessions and model registry (ADR 0042)', () => {
+  it('list_sessions lists, then reads a session by its identifier', async () => {
     const all = await call(harness, 'list_sessions');
     expect(all.isError).toBe(false);
     expect(all.payload.total).toBe(1);
@@ -1882,7 +1882,7 @@ describe('sessions interactives et registre de modèles (ADR 0042)', () => {
     expect(one.payload.session).toMatchObject({ id: 'ses_analyse', kernel: 'python3', status: 'running' });
   });
 
-  it('create_session démarre une session (infrastructure et type résolus), puis run_session_cell y exécute du code', async () => {
+  it('create_session starts a session (infrastructure and type resolved), then run_session_cell runs code in it', async () => {
     const created = await call(harness, 'create_session', { name: 'exploration', project_id: FAKE_PROJECT });
     expect(created.isError, JSON.stringify(created.payload)).toBe(false);
     const session = created.payload.session as { id: string; kernel: string };
@@ -1898,43 +1898,43 @@ describe('sessions interactives et registre de modèles (ADR 0042)', () => {
     expect(fakeExtra.cells()).toEqual([{ session_id: session.id, code: 'print(6 * 7)' }]);
   });
 
-  it('run_session_cell sur une session inconnue rend le 404 du backend', async () => {
+  it('run_session_cell on an unknown session returns the backend’s 404', async () => {
     const { isError, payload } = await call(harness, 'run_session_cell', {
-      session_id: 'ses_absente',
+      session_id: 'ses_absent',
       code: '1',
     });
     expect(isError).toBe(true);
     expect(payload.code).toBe('SESSION_NOT_FOUND');
   });
 
-  it('register_model_version crée le modèle du projet au besoin, puis la version depuis le run', async () => {
+  it('register_model_version creates the project’s model if needed, then the version from the run', async () => {
     const first = await call(harness, 'register_model_version', {
       project_id: FAKE_PROJECT,
-      name: 'nouveau',
+      name: 'new',
       source: 'runs:/abc123/model',
       run_id: 'abc123',
     });
     expect(first.isError, JSON.stringify(first.payload)).toBe(false);
     expect(first.payload).toMatchObject({
-      model_id: `${FAKE_PROJECT}.nouveau`,
+      model_id: `${FAKE_PROJECT}.new`,
       model_created: true,
       version: { id: '1' },
     });
     const second = await call(harness, 'register_model_version', {
       project_id: FAKE_PROJECT,
-      name: 'nouveau',
+      name: 'new',
       source: 'runs:/def456/model',
     });
     expect(second.payload).toMatchObject({ model_created: false, version: { id: '2' } });
-    // Une source hors du projet (s3://) est refusée AVANT le réseau (schéma de l'outil).
+    // A source outside the project (s3://) is refused BEFORE the network (tool schema).
     const refused = await harness.client.callTool({
       name: 'register_model_version',
-      arguments: { project_id: FAKE_PROJECT, name: 'nouveau', source: 's3://bucket/poids' },
+      arguments: { project_id: FAKE_PROJECT, name: 'new', source: 's3://bucket/poids' },
     });
     expect(refused.isError).toBe(true);
   });
 
-  it('set_model_version_stage passe une version en Production avec un alias', async () => {
+  it('set_model_version_stage moves a version to Production with an alias', async () => {
     const { isError, payload } = await call(harness, 'set_model_version_stage', {
       model_id: `${FAKE_PROJECT}.prevision`,
       version_id: '1',
@@ -1945,7 +1945,7 @@ describe('sessions interactives et registre de modèles (ADR 0042)', () => {
     expect(payload.version).toMatchObject({ stage: 'Production', aliases: ['champion'] });
   });
 
-  it('delete_session (destructif) supprime la session et son noyau', async () => {
+  it('delete_session (destructive) deletes the session and its kernel', async () => {
     const { isError, payload } = await call(destructive, 'delete_session', { session_id: 'ses_analyse' });
     expect(isError, JSON.stringify(payload)).toBe(false);
     expect(payload.deleted).toBe(true);
@@ -1953,8 +1953,8 @@ describe('sessions interactives et registre de modèles (ADR 0042)', () => {
   });
 });
 
-describe('facturation (lot L01) : lecture seule', () => {
-  it('list_invoices : la page, filtrée par statut côté serveur', async () => {
+describe('billing (lot L01): read-only', () => {
+  it('list_invoices: the page, filtered by status server side', async () => {
     const all = await call(harness, 'list_invoices');
     expect(all.isError).toBe(false);
     expect(all.payload.invoices.map((invoice: { id: string }) => invoice.id)).toEqual([
@@ -1967,13 +1967,13 @@ describe('facturation (lot L01) : lecture seule', () => {
       status: 'UNPAID',
       total: { amount: '1445.40', currency: 'EUR' },
     });
-    // `metadata` (lignes internes) n'entre pas dans la projection.
+    // `metadata` (internal rows) does not enter the projection.
     expect(all.payload.invoices[0].metadata).toBeUndefined();
     const unpaid = await call(harness, 'list_invoices', { status: 'UNPAID' });
     expect(unpaid.payload.invoices.map((invoice: { id: string }) => invoice.id)).toEqual(['GS41']);
   });
 
-  it('un avoir se voit : kind credit_note, la facture qu’il annule, et la facture pointe son avoir', async () => {
+  it('a credit note shows: kind credit_note, the invoice it cancels, and the invoice points to its credit note', async () => {
     const credits = await call(harness, 'list_invoices', { status: 'ISSUED' });
     expect(credits.payload.invoices).toEqual([
       expect.objectContaining({
@@ -1987,12 +1987,12 @@ describe('facturation (lot L01) : lecture seule', () => {
     expect(cancelled.payload.invoice).toMatchObject({ status: 'CANCELLED', credit_note_id: 'GS42' });
   });
 
-  it('list_invoices refuse un statut inconnu avant le réseau', async () => {
+  it('list_invoices refuses an unknown status before the network', async () => {
     const result = await harness.client.callTool({ name: 'list_invoices', arguments: { status: 'DRAFT' } });
     expect(result.isError).toBe(true);
   });
 
-  it('get_invoice : la facture ; avec include_pdf, le PDF en base64', async () => {
+  it('get_invoice: the invoice; with include_pdf, the PDF in base64', async () => {
     const plain = await call(harness, 'get_invoice', { invoice_id: 'GS41' });
     expect(plain.payload.invoice).toMatchObject({ id: 'GS41', status: 'UNPAID' });
     expect(plain.payload.pdf).toBeUndefined();
@@ -2006,23 +2006,23 @@ describe('facturation (lot L01) : lecture seule', () => {
     ).toContain('%PDF-1.4');
   });
 
-  it('get_invoice : un rendu PDF coupé rend le 501 feature_disabled tel quel', async () => {
+  it('get_invoice: a disabled PDF rendering returns the 501 feature_disabled as is', async () => {
     fake.disable('downloadInvoiceById');
     const { payload } = await call(harness, 'get_invoice', { invoice_id: 'GS41', include_pdf: true });
     expect(payload.kind).toBe('feature_disabled');
   });
 
-  it('list_transactions / get_transaction : statut, référence de paiement, sans identifiant distant', async () => {
+  it('list_transactions / get_transaction: status, payment reference, without remote identifier', async () => {
     const pending = await call(harness, 'list_transactions', { status: 'pending' });
     expect(pending.payload.transactions).toEqual([
       expect.objectContaining({ id: 'txn_gs41', invoice_id: 'GS41', payment_reference: 'GS41' }),
     ]);
     const one = await call(harness, 'get_transaction', { transaction_id: 'txn_gs40' });
     expect(one.payload.transaction).toMatchObject({ status: 'succeeded', invoice_id: 'GS40' });
-    expect(JSON.stringify(pending.payload)).not.toContain('remote-ne-doit-pas-sortir');
+    expect(JSON.stringify(pending.payload)).not.toContain('remote-must-not-leak');
   });
 
-  it('list_payment_methods : le favori nommé, l’IBAN masqué même si le serveur le rendait en clair', async () => {
+  it('list_payment_methods: the favorite named, the IBAN masked even if the server returned it in clear', async () => {
     const { payload } = await call(harness, 'list_payment_methods');
     expect(payload.favorite).toBe('pm_sepa');
     expect(payload.payment_methods[0].details).toMatchObject({
@@ -2033,13 +2033,13 @@ describe('facturation (lot L01) : lecture seule', () => {
     expect(JSON.stringify(payload)).not.toContain(PLANTED_IBAN);
   });
 
-  it('get_payment_provider : manual par défaut, coordonnées de virement de l’opérateur', async () => {
+  it('get_payment_provider: manual by default, the operator’s bank transfer details', async () => {
     const { payload } = await call(harness, 'get_payment_provider');
     expect(payload).toMatchObject({ provider: 'manual', sepa_creditor_identifier: 'FR12ZZZ123456' });
     expect(payload.bank_transfer.bic).toBe('GRALFRPPXXX');
   });
 
-  it('sans /tenant/admin : forbidden, et le hint nomme le rôle', async () => {
+  it('without /tenant/admin: forbidden, and the hint names the role', async () => {
     msw.use(
       http.get(`${FAKE_API_URL}/invoices`, () =>
         HttpResponse.json(
@@ -2054,7 +2054,7 @@ describe('facturation (lot L01) : lecture seule', () => {
   });
 });
 
-/** Appel dont la réponse peut être un refus du schéma zod (texte « MCP error … », pas du JSON). */
+/** Call whose response may be a zod schema refusal ("MCP error …" text, not JSON). */
 async function raw(session: Harness, name: string, args: Record<string, unknown>) {
   exercised.add(name);
   const result = await session.client.callTool({ name, arguments: args });
@@ -2062,8 +2062,8 @@ async function raw(session: Harness, name: string, args: Record<string, unknown>
   return { isError: result.isError === true, text };
 }
 
-describe('orchestration : planifier un workflow, backfills, tentatives d’étape (2026-10-10)', () => {
-  it('schedule_workflow remplace le cron d’un workflow, résout l’infrastructure absente et pose catch_up', async () => {
+describe('orchestration: schedule a workflow, backfills, step attempts (2026-10-10)', () => {
+  it('schedule_workflow replaces the cron of a workflow, resolves the missing infrastructure and sets catch_up', async () => {
     const { payload, isError } = await call(harness, 'schedule_workflow', {
       workflow_id: 'wf_daily',
       cron_expression: '0 4 * * *',
@@ -2086,7 +2086,7 @@ describe('orchestration : planifier un workflow, backfills, tentatives d’étap
       action: 'schedule_workflow',
       catch_up: 'none',
     });
-    // Rejouer la même planification n'émet rien.
+    // Replaying the same schedule sends nothing.
     const again = await call(harness, 'schedule_workflow', {
       workflow_id: 'wf_daily',
       cron_expression: '0 4 * * *',
@@ -2094,7 +2094,7 @@ describe('orchestration : planifier un workflow, backfills, tentatives d’étap
     expect(again.payload.kind).toBe('out_of_scope');
   });
 
-  it('create_backfill rejoue un cron passé, en application/json, et notifie', async () => {
+  it('create_backfill replays a past cron, as application/json, and notifies', async () => {
     const { payload, isError } = await call(harness, 'create_backfill', {
       kind: 'job',
       target_id: 'job_8f2c',
@@ -2109,7 +2109,7 @@ describe('orchestration : planifier un workflow, backfills, tentatives d’étap
       status: 'running',
       total: 2,
     });
-    // Les dates partent normalisées en UTC (le backend lit un Instant).
+    // The dates go out normalized to UTC (the backend reads an Instant).
     expect(fakeOrchestration.backfills().at(-1)).toMatchObject({
       start: '2026-09-01T00:00:00.000Z',
       end: '2026-09-02T22:00:00.000Z',
@@ -2120,11 +2120,11 @@ describe('orchestration : planifier un workflow, backfills, tentatives d’étap
     expect(payload.notified).toBe(true);
   });
 
-  it('create_backfill refuse avant le réseau : fin future, début ≥ fin, parallélisme hors 1-5, date sans décalage', async () => {
+  it('create_backfill refuses before the network: future end, start ≥ end, parallelism outside 1-5, date without offset', async () => {
     const future = new Date(Date.now() + 86_400_000).toISOString();
     const cases: Array<[Record<string, unknown>, RegExp | undefined]> = [
       [{ start: '2026-09-01T00:00:00Z', end: future }, /futur/],
-      [{ start: '2026-09-03T00:00:00Z', end: '2026-09-03T00:00:00Z' }, /précéder/],
+      [{ start: '2026-09-03T00:00:00Z', end: '2026-09-03T00:00:00Z' }, /must precede/],
       [{ start: '2026-09-01T00:00:00Z', end: '2026-09-03T00:00:00Z', max_parallel: 6 }, undefined],
       [{ start: '2026-09-01', end: '2026-09-03T00:00:00Z' }, undefined],
     ];
@@ -2141,7 +2141,7 @@ describe('orchestration : planifier un workflow, backfills, tentatives d’étap
     expect(fakeOrchestration.backfills()).toHaveLength(1);
   });
 
-  it('create_backfill : une cible sans cron est refusée en nommant le geste ; un chevauchement rend le 400 du backend', async () => {
+  it('create_backfill: a target without cron is refused, naming the step to take; an overlap returns the backend’s 400', async () => {
     fake.jobs().find((job) => job.id === 'job_1a7e')!.schedule = { type: 'once' };
     const once = await call(harness, 'create_backfill', {
       kind: 'job',
@@ -2161,14 +2161,14 @@ describe('orchestration : planifier un workflow, backfills, tentatives d’étap
     expect(overlap.payload).toMatchObject({ status: 400, code: 'BACKFILL_OVERLAP' });
   });
 
-  it('get_backfill rend un backfill, ou la liste de la cible sans backfill_id', async () => {
+  it('get_backfill returns a backfill, or the list of the target without backfill_id', async () => {
     const one = await call(harness, 'get_backfill', {
       kind: 'job',
       target_id: 'job_8f2c',
-      backfill_id: 'bkf_aout',
+      backfill_id: 'bkf_august',
     });
     expect(one.payload.backfill).toMatchObject({
-      id: 'bkf_aout',
+      id: 'bkf_august',
       status: 'running',
       pending: 6,
       launched: 4,
@@ -2180,11 +2180,11 @@ describe('orchestration : planifier un workflow, backfills, tentatives d’étap
     expect(fakeOrchestration.media().every((request) => request.accept === 'application/json')).toBe(true);
   });
 
-  it('cancel_backfill (destructif) arrête, RELIT le backfill (202 non lu par le client), et laisse un backfill fini tel quel', async () => {
+  it('cancel_backfill (destructive) stops, READS the backfill AGAIN (202 not read by the client), and leaves a finished backfill as is', async () => {
     const absent = await harness.client
       .callTool({
         name: 'cancel_backfill',
-        arguments: { kind: 'job', target_id: 'job_8f2c', backfill_id: 'bkf_aout' },
+        arguments: { kind: 'job', target_id: 'job_8f2c', backfill_id: 'bkf_august' },
       })
       .then(
         (result) => result.isError === true,
@@ -2194,28 +2194,28 @@ describe('orchestration : planifier un workflow, backfills, tentatives d’étap
     const { payload, isError } = await call(destructive, 'cancel_backfill', {
       kind: 'job',
       target_id: 'job_8f2c',
-      backfill_id: 'bkf_aout',
+      backfill_id: 'bkf_august',
     });
     expect(isError, JSON.stringify(payload)).toBe(false);
     expect(payload).toMatchObject({ cancelled: true, status: 'cancelled' });
     expect(payload.backfill).toMatchObject({ pending: 0, cancelled: 6 });
     expect(payload.notified).toBe(true);
-    // La relecture après le DELETE : GET, DELETE, GET sur le backfill.
+    // The reread after the DELETE: GET, DELETE, GET on the backfill.
     expect(
       fakeOrchestration
         .media()
-        .filter((request) => request.path.endsWith('/bkf_aout'))
+        .filter((request) => request.path.endsWith('/bkf_august'))
         .map((request) => request.method),
     ).toEqual(['GET', 'DELETE', 'GET']);
     const again = await call(destructive, 'cancel_backfill', {
       kind: 'job',
       target_id: 'job_8f2c',
-      backfill_id: 'bkf_aout',
+      backfill_id: 'bkf_august',
     });
     expect(again.payload).toMatchObject({ cancelled: false, status: 'cancelled' });
   });
 
-  it('get_workflow_run_steps rend chaque tentative et, par tâche, la dernière avec ses sorties (raccourcies) et sa progression', async () => {
+  it('get_workflow_run_steps returns every attempt and, per task, the last one with its outputs (shortened) and progress', async () => {
     const { payload, isError } = await call(harness, 'get_workflow_run_steps', {
       workflow_id: 'wf_daily',
       run_id: 'wfr_0002',
@@ -2233,7 +2233,7 @@ describe('orchestration : planifier un workflow, backfills, tentatives d’étap
       expect.objectContaining({ task_name: 'aggregate', attempts: 1, status: 'running' }),
       expect.objectContaining({ task_name: 'publish', status: 'running', progress: 'waiting for approval' }),
     ]);
-    // Sorties raccourcies en gardant leur forme : nombre intact, liste et chaîne coupées et comptées.
+    // Outputs shortened while keeping their shape: number intact, list and string cut and counted.
     const outputs = payload.tasks[0].outputs;
     expect(outputs.rows).toBe(1284);
     expect(outputs.files).toHaveLength(11);
@@ -2263,8 +2263,8 @@ describe('orchestration : planifier un workflow, backfills, tentatives d’étap
   });
 });
 
-describe('orchestration : déclencheurs (2026-10-10)', () => {
-  it('list_triggers rend les déclencheurs du projet, l’URL des webhooks, et jamais un secret', async () => {
+describe('orchestration: triggers (2026-10-10)', () => {
+  it('list_triggers returns the project’s triggers, the webhook URLs, and never a secret', async () => {
     const result = await harness.client.callTool({
       name: 'list_triggers',
       arguments: { project_id: FAKE_PROJECT },
@@ -2276,16 +2276,16 @@ describe('orchestration : déclencheurs (2026-10-10)', () => {
     const hook = payload.triggers.find((trigger: { id: string }) => trigger.id === 'trg_hook');
     expect(hook.hook_url).toBe(`${FAKE_API_URL}/triggers/trg_hook/hooks`);
     expect(hook.secret).toBeUndefined();
-    // Le faux PLANTE un secret dans la liste (régression simulée du backend) : rien ne sort.
+    // The fake PLANTS a secret in the list (simulated backend regression): nothing comes out.
     expect(text).not.toContain(PLANTED_TRIGGER_SECRET);
   });
 
-  it('create_trigger webhook : le secret sort UNE fois, explicitement, avec l’URL et la signature', async () => {
+  it('create_trigger webhook: the secret comes out ONCE, explicitly, with the URL and signature', async () => {
     const result = await destructive.client.callTool({
       name: 'create_trigger',
       arguments: {
         project_id: FAKE_PROJECT,
-        name: 'relance signée',
+        name: 'signed rerun',
         type: 'webhook',
         target_kind: 'job',
         target_id: 'job_8f2c',
@@ -2298,23 +2298,23 @@ describe('orchestration : déclencheurs (2026-10-10)', () => {
     const secret = fakeOrchestration.secretOf(payload.trigger_id);
     expect(secret).toMatch(/^whsec_/);
     expect(payload.webhook.secret).toBe(secret);
-    // Une seule occurrence dans toute la sortie : la copie enveloppée, pas le champ du déclencheur.
+    // A single occurrence in the whole output: the wrapped copy, not the trigger's field.
     expect(text.split(secret!).length - 1).toBe(1);
     expect(payload.trigger.secret).toBeUndefined();
     expect(payload.webhook.url).toBe(`${FAKE_API_URL}/triggers/${payload.trigger_id}/hooks`);
     expect(payload.webhook.signature.headers['X-Graal-Signature']).toContain('HMAC-SHA256');
     expect(payload.webhook.secret_notice).toMatch(/ONCE/);
-    // La notification ne porte jamais le secret.
+    // The notification never carries the secret.
     expect(JSON.stringify(fake.notifications())).not.toContain(secret);
-    // Relu ensuite par n'importe quel outil, il n'existe plus.
+    // Read again afterwards by any tool, it no longer exists.
     const listed = await call(harness, 'list_triggers', { project_id: FAKE_PROJECT });
     expect(JSON.stringify(listed.payload)).not.toContain(secret);
   });
 
-  it('create_trigger run_completed et object_created : pas de webhook dans la réponse, sources transmises', async () => {
+  it('create_trigger run_completed and object_created: no webhook in the response, sources passed on', async () => {
     const chained = await call(harness, 'create_trigger', {
       project_id: FAKE_PROJECT,
-      name: 'après ingestion',
+      name: 'after ingestion',
       type: 'run_completed',
       target_kind: 'job',
       target_id: 'job_8f2c',
@@ -2330,7 +2330,7 @@ describe('orchestration : déclencheurs (2026-10-10)', () => {
     });
     const dropped = await call(harness, 'create_trigger', {
       project_id: FAKE_PROJECT,
-      name: 'dépôt brut',
+      name: 'raw upload',
       type: 'object_created',
       target_kind: 'job',
       target_id: 'job_8f2c',
@@ -2345,12 +2345,12 @@ describe('orchestration : déclencheurs (2026-10-10)', () => {
     });
   });
 
-  it('create_trigger valide chaque type avant le réseau', async () => {
+  it('create_trigger validates each type before the network', async () => {
     const base = { project_id: FAKE_PROJECT, name: 't', target_kind: 'job', target_id: 'job_8f2c' };
     const refused: Array<[Record<string, unknown>, string | undefined]> = [
       [{ type: 'run_completed', source_id: 'job_1a7e' }, 'source_kind'],
       [{ type: 'run_completed', source_kind: 'job' }, 'source_id'],
-      [{ type: 'run_completed', source_kind: 'job', source_id: 'job_8f2c' }, 'boucle'],
+      [{ type: 'run_completed', source_kind: 'job', source_id: 'job_8f2c' }, 'loop'],
       [{ type: 'object_created', source_id: 'bkt_conso' }, 'prefix'],
       [{ type: 'object_created', source_kind: 'job', source_id: 'bkt_conso', prefix: '' }, 'bucket'],
       [{ type: 'object_created', source_id: 'bkt_conso', prefix: 'raw/../secret' }, undefined],
@@ -2365,23 +2365,23 @@ describe('orchestration : déclencheurs (2026-10-10)', () => {
     expect(fakeOrchestration.triggers()).toHaveLength(3);
   });
 
-  it('list_trigger_events rend les événements, le plus récent d’abord', async () => {
+  it('list_trigger_events returns the events, newest first', async () => {
     const { payload } = await call(harness, 'list_trigger_events', { trigger_id: 'trg_chain' });
     expect(payload.trigger).toMatchObject({ id: 'trg_chain', type: 'run_completed' });
     expect(payload.events.map((event: { status: string }) => event.status)).toEqual(['fired', 'failed']);
     expect(payload.events[0]).toMatchObject({ run_id: 'wfr_0001' });
   });
 
-  it('delete_trigger (destructif) supprime le déclencheur et notifie', async () => {
+  it('delete_trigger (destructive) deletes the trigger and notifies', async () => {
     const { payload, isError } = await call(destructive, 'delete_trigger', { trigger_id: 'trg_hook' });
     expect(isError, JSON.stringify(payload)).toBe(false);
-    expect(payload).toMatchObject({ deleted: true, name: 'relance externe', notified: true });
+    expect(payload).toMatchObject({ deleted: true, name: 'external rerun', notified: true });
     expect(fakeOrchestration.triggers().map((trigger) => trigger.id)).not.toContain('trg_hook');
     const missing = await call(destructive, 'delete_trigger', { trigger_id: 'trg_hook' });
     expect(missing.payload.kind).toBe('not_found');
   });
 
-  it('garde de projet : un agent limité à prj_meteo ne lit ni ne crée rien dans prj_conso', async () => {
+  it('project guard: an agent limited to prj_meteo neither reads nor creates anything in prj_conso', async () => {
     const restricted = await connect(
       testConfig({
         GRAAL_MCP_ALLOW_DESTRUCTIVE: '1',
@@ -2409,7 +2409,7 @@ describe('orchestration : déclencheurs (2026-10-10)', () => {
         'create_backfill',
         { kind: 'job', target_id: 'job_8f2c', start: '2026-09-01T00:00:00Z', end: '2026-09-02T00:00:00Z' },
       ],
-      ['cancel_backfill', { kind: 'job', target_id: 'job_8f2c', backfill_id: 'bkf_aout' }],
+      ['cancel_backfill', { kind: 'job', target_id: 'job_8f2c', backfill_id: 'bkf_august' }],
     ] as const) {
       const { payload } = await restricted.call(name, args);
       expect(payload.kind, name).toBe('out_of_scope');
@@ -2419,9 +2419,9 @@ describe('orchestration : déclencheurs (2026-10-10)', () => {
     await restricted.close();
   });
 
-  it('le filet : un RevealedSecret n’est honoré que sur option, et seule l’enveloppe passe', () => {
+  it('the safety net: a RevealedSecret is only honored as an option, and only the envelope passes', () => {
     const payload = {
-      trigger: { secret: 'brut' },
+      trigger: { secret: 'raw' },
       webhook: { secret: new RevealedSecret('montre', 'test') },
     };
     expect(redactSecrets(payload)).toEqual({ trigger: { secret: REDACTED }, webhook: { secret: REDACTED } });
@@ -2432,7 +2432,7 @@ describe('orchestration : déclencheurs (2026-10-10)', () => {
   });
 });
 
-/** Une session limitée à un projet (GRAAL_MCP_PROJECT_ID), comme l'Application de la démo. */
+/** A session limited to a project (GRAAL_MCP_PROJECT_ID), like the demo's Application. */
 function restrictedTo(projectId: string) {
   return connect(
     testConfig({
@@ -2449,22 +2449,22 @@ function restrictedTo(projectId: string) {
   );
 }
 
-describe('connexions de données (lot L07)', () => {
-  it('list_connections : les connexions du projet, réduites aux champs du contrat, sans aucune valeur secrète', async () => {
+describe('data connections (lot L07)', () => {
+  it('list_connections: the project’s connections, reduced to the contract fields, without any secret value', async () => {
     const { payload, isError } = await call(harness, 'list_connections', { project_id: FAKE_PROJECT });
     expect(isError).toBe(false);
     expect(payload).toMatchObject({ project_id: FAKE_PROJECT, total: 2 });
     expect(payload.connections[0]).toEqual({
       id: 'cnx_pg',
       name: 'pg-ventes',
-      description: 'Base des ventes (lecture).',
+      description: 'Sales database (read).',
       type: 'postgresql',
       project_id: FAKE_PROJECT,
       host: 'pg.ventes.internal',
       port: 5432,
       database: 'ventes',
       schema: 'public',
-      username: 'lecteur',
+      username: 'reader',
       secret_id: 'pg-ventes',
       ssl_mode: 'require',
       owner: 'usr_camille',
@@ -2477,7 +2477,7 @@ describe('connexions de données (lot L07)', () => {
     expect(text).not.toContain('jdbc_url');
   });
 
-  it('list_connections : une seule par connection_id ; inconnue → not_found avec le code du contrat et un hint', async () => {
+  it('list_connections: a single one by connection_id; unknown → not_found with the contract code and a hint', async () => {
     const one = await call(harness, 'list_connections', {
       project_id: FAKE_PROJECT,
       connection_id: 'cnx_sftp',
@@ -2489,14 +2489,14 @@ describe('connexions de données (lot L07)', () => {
     });
     const missing = await call(harness, 'list_connections', {
       project_id: FAKE_PROJECT,
-      connection_id: 'cnx_absente',
+      connection_id: 'cnx_absent',
     });
     expect(missing.isError).toBe(true);
     expect(missing.payload).toMatchObject({ kind: 'not_found', status: 404, code: 'CONNECTION_NOT_FOUND' });
     expect(missing.payload.hint).toContain('list_connections');
   });
 
-  it('list_connections sans projet : refusé avant le réseau ; un agent limité prend son projet, et pas un autre', async () => {
+  it('list_connections without a project: refused before the network; a limited agent takes its project, and no other', async () => {
     const bare = await call(harness, 'list_connections');
     expect(bare.isError).toBe(true);
     expect(bare.payload.message).toContain('project_id');
@@ -2508,7 +2508,7 @@ describe('connexions de données (lot L07)', () => {
     await restricted.close();
   });
 
-  it('test_connection rend ok, latence, serveur (et l’empreinte SFTP), la notification, rien d’autre', async () => {
+  it('test_connection returns ok, latency, server (and the SFTP fingerprint), the notification, nothing else', async () => {
     const pg = await call(harness, 'test_connection', { project_id: FAKE_PROJECT, connection_id: 'cnx_pg' });
     expect(pg.payload).toEqual({
       project_id: FAKE_PROJECT,
@@ -2517,7 +2517,7 @@ describe('connexions de données (lot L07)', () => {
       latency_ms: 12,
       message: 'Connected',
       server: 'PostgreSQL 16.4',
-      // Une écriture (2026-11-26) : elle notifie, comme toute écriture.
+      // A write (2026-11-26): it notifies, like any write.
       notified: true,
       notified_users: ['usr_camille'],
     });
@@ -2529,13 +2529,13 @@ describe('connexions de données (lot L07)', () => {
     expect(sftp.payload.host_key).toMatch(/^SHA256:/);
     const missing = await call(harness, 'test_connection', {
       project_id: FAKE_PROJECT,
-      connection_id: 'cnx_absente',
+      connection_id: 'cnx_absent',
     });
     expect(missing.payload).toMatchObject({ kind: 'not_found', code: 'CONNECTION_NOT_FOUND' });
   });
 
-  it('test_connection est une écriture qui le dit : readOnlyHint false, « starts a test run », infrastructure_id transmis', async () => {
-    // Le test d'une connexion kerbérisée (ADR 0114 K4) ou http en run (ADR 0071) LANCE UN RUN : quota, pod, 10 à 60 s.
+  it('test_connection is a write that says so: readOnlyHint false, "starts a test run", infrastructure_id passed on', async () => {
+    // Testing a kerberized (ADR 0114 K4) or http-in-run (ADR 0071) connection LAUNCHES A RUN: quota, pod, 10 to 60 s.
     const { tools } = await harness.client.listTools();
     const tool = tools.find((item) => item.name === 'test_connection')!;
     expect(tool.annotations?.readOnlyHint).toBe(false);
@@ -2558,43 +2558,43 @@ describe('connexions de données (lot L07)', () => {
       await call(harness, 'test_connection', { project_id: FAKE_PROJECT, connection_id: 'cnx_pg' });
     });
     expect(omitted[path]).toEqual({});
-    // Notifiée comme toute écriture.
+    // Notified like any write.
     expect(fake.notifications().some((n) => JSON.stringify(n).includes('test_connection'))).toBe(true);
   });
 
-  it('inspect_connection : la base, puis un objet (colonnes et lignes bornées), sans les propriétés du pilote', async () => {
+  it('inspect_connection: the database, then an object (bounded columns and rows), without the driver properties', async () => {
     const base = await call(harness, 'inspect_connection', {
       project_id: FAKE_PROJECT,
       connection_id: 'cnx_pg',
     });
     expect(base.payload.objects).toEqual([
-      { name: 'public.commandes', kind: 'table' },
-      { name: 'public.v_commandes_2026', kind: 'view' },
+      { name: 'public.orders', kind: 'table' },
+      { name: 'public.v_orders_2026', kind: 'view' },
     ]);
     const table = await call(harness, 'inspect_connection', {
       project_id: FAKE_PROJECT,
       connection_id: 'cnx_pg',
-      object: 'public.commandes',
+      object: 'public.orders',
       limit: 2,
     });
-    expect(table.payload).toMatchObject({ object: 'public.commandes', format: 'table', truncated: true });
+    expect(table.payload).toMatchObject({ object: 'public.orders', format: 'table', truncated: true });
     expect(table.payload.columns).toEqual([
       { name: 'region', type: 'text', nullable: false },
-      { name: 'montant', type: 'numeric', nullable: true },
+      { name: 'amount', type: 'numeric', nullable: true },
     ]);
     expect(table.payload.rows).toHaveLength(2);
-    expect(fakeData.inspections().at(-1)).toEqual({ object: 'public.commandes', limit: 2 });
+    expect(fakeData.inspections().at(-1)).toEqual({ object: 'public.orders', limit: 2 });
     const text = JSON.stringify([base.payload, table.payload]);
     expect(text).not.toContain(PLANTED_SECRETS.inspectionPassword);
     expect(text).not.toContain('driver_properties');
   });
 
   it.each<[Record<string, unknown>, string]>([
-    [{ limit: 0 }, 'limit hors bornes'],
-    [{ limit: 101 }, 'limit hors bornes'],
-    [{ object: '../../etc/passwd' }, 'objet avec ..'],
-    [{ connection_id: 'cnx/../x' }, 'identifiant qui change le chemin'],
-  ])('inspect_connection refuse avant le réseau : %o (%s)', async (override) => {
+    [{ limit: 0 }, 'limit out of bounds'],
+    [{ limit: 101 }, 'limit out of bounds'],
+    [{ object: '../../etc/passwd' }, 'object with ..'],
+    [{ connection_id: 'cnx/../x' }, 'identifier that changes the path'],
+  ])('inspect_connection refuses before the network: %o (%s)', async (override) => {
     const result = await harness.client.callTool({
       name: 'inspect_connection',
       arguments: { project_id: FAKE_PROJECT, connection_id: 'cnx_pg', ...override },
@@ -2603,14 +2603,14 @@ describe('connexions de données (lot L07)', () => {
     expect(fakeData.inspections()).toHaveLength(0);
   });
 
-  it('create_connection déclare la connexion avec un secret_id, notifie, et ne rend que les champs du contrat', async () => {
+  it('create_connection declares the connection with a secret_id, notifies, and returns only the contract fields', async () => {
     const { payload, isError } = await call(harness, 'create_connection', {
       project_id: FAKE_PROJECT,
       name: 'mysql-crm',
       type: 'mysql',
       host: 'mysql.crm.internal',
       database: 'crm',
-      username: 'lecteur',
+      username: 'reader',
       secret_id: 'mysql-crm',
     });
     expect(isError, JSON.stringify(payload)).toBe(false);
@@ -2628,18 +2628,18 @@ describe('connexions de données (lot L07)', () => {
       type: 'mysql',
       actor: 'agent-mcp',
     });
-    // Le corps envoyé : les champs fournis, ni projet (il est dans le chemin) ni propriétaire.
+    // The body sent: the fields provided, neither project (it is in the path) nor owner.
     expect(fakeData.createdBodies().at(-1)).toEqual({
       name: 'mysql-crm',
       type: 'mysql',
       host: 'mysql.crm.internal',
       database: 'crm',
-      username: 'lecteur',
+      username: 'reader',
       secret_id: 'mysql-crm',
     });
   });
 
-  it('create_connection avec kerberos_identity_id (ADR 0114, K2) : le corps la porte, la sortie aussi', async () => {
+  it('create_connection with kerberos_identity_id (ADR 0114, K2): the body carries it, the output too', async () => {
     const { payload, isError } = await call(harness, 'create_connection', {
       project_id: FAKE_PROJECT,
       name: 'hdfs-ad',
@@ -2667,25 +2667,28 @@ describe('connexions de données (lot L07)', () => {
       { type: 'postgresql', host: 'pg', database: 'x', username: 'u', secret_id: 'pg-x' },
       'hdfs or hive-metastore',
     ],
-  ])('create_connection refuse avant le réseau kerberos_identity_id avec %o → %s', async (fields, named) => {
-    const { payload, isError } = await call(harness, 'create_connection', {
-      project_id: FAKE_PROJECT,
-      name: 'mixed',
-      kerberos_identity_id: 'kid_svc',
-      ...fields,
-    });
-    expect(isError).toBe(true);
-    expect(payload.message).toContain(named);
-    expect(fakeData.createdBodies()).toHaveLength(0);
-  });
+  ])(
+    'create_connection refuses before the network kerberos_identity_id with %o → %s',
+    async (fields, named) => {
+      const { payload, isError } = await call(harness, 'create_connection', {
+        project_id: FAKE_PROJECT,
+        name: 'mixed',
+        kerberos_identity_id: 'kid_svc',
+        ...fields,
+      });
+      expect(isError).toBe(true);
+      expect(payload.message).toContain(named);
+      expect(fakeData.createdBodies()).toHaveLength(0);
+    },
+  );
 
-  it('create_connection, kerberos_identity_id non servi : 501 nommé, rien de créé, voie dépréciée indiquée', async () => {
+  it('create_connection, kerberos_identity_id not served: explicit 501, nothing created, deprecated route indicated', async () => {
     fake.respond('createConnection', {
       status: 501,
       headers: { 'Content-Type': 'application/json' },
       body: {
         code: 'feature_disabled',
-        message: "La fonction « kerberos.identities » n'est pas activée sur cette installation.",
+        message: 'The "kerberos.identities" feature is not enabled on this installation.',
       },
     });
     const { payload, isError } = await call(harness, 'create_connection', {
@@ -2709,7 +2712,7 @@ describe('connexions de données (lot L07)', () => {
     ['token', { token: 'p4ss' }],
     ['api_key', { api_key: 'p4ss' }],
     ['value', { value: 'p4ss' }],
-  ])('create_connection REFUSE un champ %s (une valeur de secret) avant le réseau', async (_name, extra) => {
+  ])('create_connection REFUSES a %s field (a secret value) before the network', async (_name, extra) => {
     const result = await harness.client.callTool({
       name: 'create_connection',
       arguments: {
@@ -2745,7 +2748,7 @@ describe('connexions de données (lot L07)', () => {
     [{ type: 'hdfs', host: 'nn.example', hive_version: '4' }, 'hive_version'],
     [{ type: 's3', bucket_id: 'bkt_conso', secret_id: 'x' }, 'secret_id'],
   ])(
-    'create_connection refuse avant le réseau un champ manquant ou de trop par type : %o → %s',
+    'create_connection refuses before the network a missing or extra field by type: %o → %s',
     async (fields, named) => {
       const { payload, isError } = await call(harness, 'create_connection', {
         project_id: FAKE_PROJECT,
@@ -2762,9 +2765,9 @@ describe('connexions de données (lot L07)', () => {
     [{ type: 'oracle-cloud' }],
     [{ base_url: 'https://user:p4ss@api.example' }],
     [{ port: 70000 }],
-    [{ secret_id: 'Secret Avec Espaces' }],
+    [{ secret_id: 'Secret With Spaces' }],
   ])(
-    'create_connection refuse en zod un type hors enum, une URL qui porte des identifiants, un port ou un secret_id hors forme : %o',
+    'create_connection refuses in zod a type outside the enum, a URL carrying credentials, a malformed port or secret_id: %o',
     async (override) => {
       const result = await harness.client.callTool({
         name: 'create_connection',
@@ -2781,7 +2784,7 @@ describe('connexions de données (lot L07)', () => {
     },
   );
 
-  it('create_connection : la garde de projet refuse un autre projet avant le réseau', async () => {
+  it('create_connection: the project guard refuses another project before the network', async () => {
     const restricted = await restrictedTo('prj_meteo');
     const { payload } = await restricted.call('create_connection', {
       project_id: FAKE_PROJECT,
@@ -2795,8 +2798,8 @@ describe('connexions de données (lot L07)', () => {
   });
 });
 
-describe('catalogue, lignage et qualité (lot L07)', () => {
-  it('search_catalog : recherche sur le nom de table et les champs, bornée par limit', async () => {
+describe('catalog, lineage and quality (lot L07)', () => {
+  it('search_catalog: search on table name and fields, bounded by limit', async () => {
     const byField = await call(harness, 'search_catalog', { search: 'temperature' });
     expect(byField.payload.tables.map((table: { table: string }) => table.table).sort()).toEqual([
       'conso_temp_daily',
@@ -2809,7 +2812,7 @@ describe('catalogue, lignage et qualité (lot L07)', () => {
     expect(refused.isError).toBe(true);
   });
 
-  it('list_lineage_datasets filtre par search ; get_lineage rend nœuds, arêtes, colonnes, URI masquées', async () => {
+  it('list_lineage_datasets filters by search; get_lineage returns nodes, edges, columns, masked URIs', async () => {
     const all = await call(harness, 'list_lineage_datasets');
     expect(all.payload.total).toBe(2);
     const filtered = await call(harness, 'list_lineage_datasets', { search: 'parquet' });
@@ -2824,12 +2827,12 @@ describe('catalogue, lignage et qualité (lot L07)', () => {
     expect(isError).toBe(false);
     expect(payload.nodes.map((node: { kind: string }) => node.kind)).toEqual(['dataset', 'job', 'dataset']);
     expect(payload.edges).toHaveLength(2);
-    expect(payload.columns[0]).toMatchObject({ from_field: 'montant', to_field: 'montant' });
+    expect(payload.columns[0]).toMatchObject({ from_field: 'amount', to_field: 'amount' });
     expect(JSON.stringify(payload)).not.toContain(PLANTED_SECRETS.lineagePassword);
     expect(payload.nodes[0].namespace).toBe('postgres://etl:[redacted]@pg.ventes.internal:5432');
   });
 
-  it('get_lineage : un jeu inconnu → not_found LINEAGE_DATASET_NOT_FOUND, avec le hint ; depth hors bornes refusé avant le réseau', async () => {
+  it('get_lineage: an unknown dataset → not_found LINEAGE_DATASET_NOT_FOUND, with the hint; depth out of bounds refused before the network', async () => {
     const missing = await call(harness, 'get_lineage', { namespace: 's3://gold', name: 'absent' });
     expect(missing.isError).toBe(true);
     expect(missing.payload).toMatchObject({
@@ -2845,7 +2848,7 @@ describe('catalogue, lignage et qualité (lot L07)', () => {
     expect(deep.isError).toBe(true);
   });
 
-  it('get_run_lineage rend les événements OpenLineage bruts, bornés, URI masquées ; run inconnu → not_found', async () => {
+  it('get_run_lineage returns the raw OpenLineage events, bounded, masked URIs; unknown run → not_found', async () => {
     const { payload } = await call(harness, 'get_run_lineage', {
       job_id: 'job_1a7e',
       run_id: 'run_1a7e_3310',
@@ -2860,7 +2863,7 @@ describe('catalogue, lignage et qualité (lot L07)', () => {
     expect(missing.payload).toMatchObject({ kind: 'not_found', code: 'RUN_NOT_FOUND' });
   });
 
-  it('get_run_report : étapes à issue normalisée, échecs d’abord, URI masquées ; sans rapport → available false', async () => {
+  it('get_run_report: steps with normalized outcome, failures first, masked URIs; without a report → available false', async () => {
     const { payload, isError } = await call(harness, 'get_run_report', {
       job_id: 'job_1a7e',
       run_id: 'run_1a7e_3310',
@@ -2885,7 +2888,7 @@ describe('catalogue, lignage et qualité (lot L07)', () => {
     expect(none.payload).toMatchObject({ available: false, steps: [], returned: 0 });
   });
 
-  it('get_run_quality rend le statut et le rapport ; un run sans rapport → not_found avec un hint', async () => {
+  it('get_run_quality returns the status and report; a run without a report → not_found with a hint', async () => {
     const { payload } = await call(harness, 'get_run_quality', {
       job_id: 'job_1a7e',
       run_id: 'run_1a7e_3310',
@@ -2899,53 +2902,53 @@ describe('catalogue, lignage et qualité (lot L07)', () => {
   });
 });
 
-describe('aperçu d’une étape low-code (lot L07)', () => {
-  it('preview_lowcode_step lance l’aperçu (202), notifie ; get_preview le suit jusqu’à complete', async () => {
+describe('preview of a low-code step (lot L07)', () => {
+  it('preview_lowcode_step launches the preview (202), notifies; get_preview follows it until complete', async () => {
     const { payload, isError } = await call(harness, 'preview_lowcode_step', {
       job_id: 'job_lc01',
-      task: 'filtrer',
+      task: 'filter',
       limit: 2,
     });
     expect(isError, JSON.stringify(payload)).toBe(false);
     expect(payload).toMatchObject({ status: 'running', notified: true });
     expect(payload.preview_id).toMatch(/^prv_/);
     expect(payload.run_id).toMatch(/^run_prv_/);
-    // Sans infrastructure nommée ni GRAAL_MCP_INFRASTRUCTURE_ID, le backend prend celle du dernier run.
-    expect(fakeData.previewBodies().at(-1)).toEqual({ task: 'filtrer', limit: 2 });
+    // Without a named infrastructure or GRAAL_MCP_INFRASTRUCTURE_ID, the backend takes that of the last run.
+    expect(fakeData.previewBodies().at(-1)).toEqual({ task: 'filter', limit: 2 });
     expect(fake.notifications().at(-1)?.['vars']).toMatchObject({
       action: 'preview_lowcode_step',
-      task: 'filtrer',
+      task: 'filter',
       actor: 'agent-mcp',
     });
     const done = await call(harness, 'get_preview', { job_id: 'job_lc01', preview_id: payload.preview_id });
     expect(done.payload.done).toBe(true);
-    expect(done.payload.preview).toMatchObject({ status: 'complete', task_id: 'filtrer' });
+    expect(done.payload.preview).toMatchObject({ status: 'complete', task_id: 'filter' });
     expect(done.payload.preview.result.rows).toHaveLength(2);
     expect(done.payload.preview.result.truncated).toBe(true);
   });
 
-  it('preview_lowcode_step refuse avant le POST : une étape absente du DAG, un job qui n’est pas low-code, une limite hors bornes', async () => {
-    const unknown = await call(harness, 'preview_lowcode_step', { job_id: 'job_lc01', task: 'inconnue' });
+  it('preview_lowcode_step refuses before the POST: a step absent from the DAG, a job that is not low-code, a limit out of bounds', async () => {
+    const unknown = await call(harness, 'preview_lowcode_step', { job_id: 'job_lc01', task: 'unknown' });
     expect(unknown.isError).toBe(true);
-    expect(unknown.payload.message).toContain('lire, filtrer, ecrire');
-    const spark = await call(harness, 'preview_lowcode_step', { job_id: 'job_8f2c', task: 'lire' });
+    expect(unknown.payload.message).toContain('read, filter, ecrire');
+    const spark = await call(harness, 'preview_lowcode_step', { job_id: 'job_8f2c', task: 'read' });
     expect(spark.payload.kind).toBe('precondition_failed');
     const limit = await harness.client.callTool({
       name: 'preview_lowcode_step',
-      arguments: { job_id: 'job_lc01', task: 'lire', limit: 501 },
+      arguments: { job_id: 'job_lc01', task: 'read', limit: 501 },
     });
     expect(limit.isError).toBe(true);
     const task = await harness.client.callTool({
       name: 'preview_lowcode_step',
-      arguments: { job_id: 'job_lc01', task: '../lire' },
+      arguments: { job_id: 'job_lc01', task: '../read' },
     });
     expect(task.isError).toBe(true);
     expect(fakeData.previewBodies()).toHaveLength(0);
   });
 
-  it('preview_lowcode_step : la garde de projet refuse un job d’un autre projet ; get_preview inconnu → not_found', async () => {
+  it('preview_lowcode_step: the project guard refuses a job of another project; unknown get_preview → not_found', async () => {
     const restricted = await restrictedTo('prj_meteo');
-    const { payload } = await restricted.call('preview_lowcode_step', { job_id: 'job_lc01', task: 'lire' });
+    const { payload } = await restricted.call('preview_lowcode_step', { job_id: 'job_lc01', task: 'read' });
     expect(payload.kind).toBe('out_of_scope');
     expect(fakeData.previewBodies()).toHaveLength(0);
     await restricted.close();
@@ -2953,7 +2956,7 @@ describe('aperçu d’une étape low-code (lot L07)', () => {
     expect(missing.payload).toMatchObject({ kind: 'not_found', code: 'PREVIEW_NOT_FOUND' });
   });
 
-  it('preview_lowcode_step passe l’infrastructure demandée au backend', async () => {
+  it('preview_lowcode_step passes the requested infrastructure to the backend', async () => {
     await call(harness, 'preview_lowcode_step', {
       job_id: 'job_lc01',
       task: 'ecrire',
@@ -2963,8 +2966,8 @@ describe('aperçu d’une étape low-code (lot L07)', () => {
   });
 });
 
-describe('alertes d’un job (chantier P2, 2026-10-19)', () => {
-  it('set_job_notifications : webhook nouveau → id et secret rendus UNE fois ; le job gardé n’a pas de secret', async () => {
+describe('alerts of a job (workstream P2, 2026-10-19)', () => {
+  it('set_job_notifications: new webhook → id and secret returned ONCE; the stored job has no secret', async () => {
     const result = await harness.client.callTool({
       name: 'set_job_notifications',
       arguments: {
@@ -2972,7 +2975,7 @@ describe('alertes d’un job (chantier P2, 2026-10-19)', () => {
         on_failure: [
           {
             type: 'webhook',
-            url: 'https://hooks.example.com/graal?token=jeton-factice',
+            url: 'https://hooks.example.com/graal?token=dummy-token',
             include_log_tail: true,
           },
           { type: 'mail', to: 'ops@example.com' },
@@ -2986,11 +2989,11 @@ describe('alertes d’un job (chantier P2, 2026-10-19)', () => {
     expect(payload.new_webhooks).toHaveLength(1);
     const secret = payload.new_webhooks[0].secret as string;
     expect(secret).toMatch(/^f{56}\d{8}$/u);
-    // Une seule occurrence : la copie enveloppée, jamais le champ du job.
+    // A single occurrence: the wrapped copy, never the job's field.
     expect(text.split(secret).length - 1).toBe(1);
     expect(payload.secret_notice).toMatch(/ONCE/u);
     expect(payload.signature.header).toContain('t=<unix seconds>,v1=');
-    expect(text).not.toContain('jeton-factice');
+    expect(text).not.toContain('dummy-token');
     expect(payload.notifications.on_failure[0]).toMatchObject({ type: 'webhook', include_log_tail: true });
     expect(payload.notifications.on_failure[0].secret).toBeUndefined();
     const stored = fake.jobs().find((job) => job.id === 'job_1a7e')!;
@@ -2999,39 +3002,39 @@ describe('alertes d’un job (chantier P2, 2026-10-19)', () => {
     expect(JSON.stringify(fake.notifications())).not.toContain(secret);
   });
 
-  it('un webhook désigné par son id garde secret et en-têtes ; un Event Hub en place est gardé ; un id inconnu vaut un nouveau', async () => {
+  it('a webhook designated by its id keeps secret and headers; an Event Hub in place is kept; an unknown id counts as a new one', async () => {
     const stored = fake.jobs().find((job) => job.id === 'job_1a7e')!;
     stored.notifications = {
       on_failure: [
         {
           type: 'webhook',
-          id: 'ntf_existant',
+          id: 'ntf_existing',
           url: 'https://old.example.com',
-          headers: { Authorization: 'Bearer jeton-factice' },
+          headers: { Authorization: 'Bearer dummy-token' },
         },
-        { type: 'eventhub', connection_string: 'Endpoint=sb://x/;SharedAccessKey=cle-factice' },
+        { type: 'eventhub', connection_string: 'Endpoint=sb://x/;SharedAccessKey=dummy-key' },
       ],
     };
     const { payload, isError } = await call(harness, 'set_job_notifications', {
       job_id: 'job_1a7e',
-      on_failure: [{ type: 'webhook', id: 'ntf_existant', url: 'https://new.example.com/hook' }],
-      on_success: [{ type: 'webhook', id: 'ntf_d_un_autre_job', url: 'https://other.example.com' }],
+      on_failure: [{ type: 'webhook', id: 'ntf_existing', url: 'https://new.example.com/hook' }],
+      on_success: [{ type: 'webhook', id: 'ntf_of_another_job', url: 'https://other.example.com' }],
     });
     expect(isError).toBe(false);
     const after = fake.jobs().find((job) => job.id === 'job_1a7e')!.notifications!;
     expect(after['on_failure']?.[0]).toMatchObject({
-      id: 'ntf_existant',
+      id: 'ntf_existing',
       url: 'https://new.example.com/hook',
-      headers: { Authorization: 'Bearer jeton-factice' },
+      headers: { Authorization: 'Bearer dummy-token' },
     });
     expect(after['on_failure']?.[1]?.['type']).toBe('eventhub');
-    expect(after['on_success']?.[0]?.['id']).not.toBe('ntf_d_un_autre_job');
+    expect(after['on_success']?.[0]?.['id']).not.toBe('ntf_of_another_job');
     expect(payload.new_webhooks.map((item: { event: string }) => item.event)).toEqual(['on_success']);
-    expect(JSON.stringify(payload)).not.toContain('jeton-factice');
-    expect(JSON.stringify(payload)).not.toContain('cle-factice');
+    expect(JSON.stringify(payload)).not.toContain('dummy-token');
+    expect(JSON.stringify(payload)).not.toContain('dummy-key');
   });
 
-  it('un webhook d’avant (sans id) renvoyé tel quel reste non signé : aucun secret invisible créé', async () => {
+  it('a former webhook (without id) sent back as is remains unsigned: no invisible secret created', async () => {
     const stored = fake.jobs().find((job) => job.id === 'job_1a7e')!;
     stored.notifications = {
       on_failure: [{ type: 'webhook', url: 'https://legacy.example.com', method: 'POST' }],
@@ -3047,7 +3050,7 @@ describe('alertes d’un job (chantier P2, 2026-10-19)', () => {
     ).toBeUndefined();
   });
 
-  it('refus avant le réseau : fin du journal hors échec ; type ai inconnu de l’outil', async () => {
+  it('refusal before the network: log tail outside failure; ai type unknown to the tool', async () => {
     const tail = await harness.client.callTool({
       name: 'set_job_notifications',
       arguments: {
@@ -3058,7 +3061,7 @@ describe('alertes d’un job (chantier P2, 2026-10-19)', () => {
     expect(tail.isError).toBe(true);
     const ai = await harness.client.callTool({
       name: 'set_job_notifications',
-      arguments: { job_id: 'job_1a7e', on_failure: [{ type: 'ai', key: 'cle-factice' }] },
+      arguments: { job_id: 'job_1a7e', on_failure: [{ type: 'ai', key: 'dummy-key' }] },
     });
     expect(ai.isError).toBe(true);
   });
@@ -3074,14 +3077,14 @@ describe('devices edge (ADR 0085, lot E5)', () => {
     PLANTED_SECRETS.propertyPassword,
   ];
 
-  it('list_devices : nom, id, lieu, mode, présence, version, trusted — et rien de ce que le faux a planté', async () => {
+  it('list_devices: name, id, location, mode, presence, version, trusted — and nothing of what the fake planted', async () => {
     const { payload, isError } = await call(harness, 'list_devices');
     expect(isError).toBe(false);
     expect(payload).toMatchObject({ total: 2, page: 0, pages: 1 });
     expect(payload.devices).toEqual([
       {
         id: 'dev_metz01',
-        name: 'poste-source-metz',
+        name: 'substation-metz',
         location: 'Metz',
         country: 'FR',
         mode: 'agent',
@@ -3089,14 +3092,14 @@ describe('devices edge (ADR 0085, lot E5)', () => {
         last_seen: '2026-10-19T08:59:30Z',
         agent_version: '0.1.0',
         trusted: false,
-        labels: { site: 'metz', role: 'capteurs' },
+        labels: { site: 'metz', role: 'sensors' },
       },
       {
         id: 'dev_nancy02',
-        name: 'atelier-nancy',
+        name: 'workshop-nancy',
         location: 'Nancy',
         country: 'FR',
-        // Un device poussé par kubeconfig n'a pas de présence signée : `null`, pas `false`.
+        // A device pushed by kubeconfig has no signed presence: `null`, not `false`.
         mode: 'kubeconfig',
         online: null,
         last_seen: null,
@@ -3107,26 +3110,26 @@ describe('devices edge (ADR 0085, lot E5)', () => {
     ]);
     const text = JSON.stringify(payload);
     for (const value of planted) expect(text).not.toContain(value);
-    // `kubeconfig` est aussi une VALEUR de `mode` : on cherche la clé, suivie de ses deux-points.
+    // `kubeconfig` is also a VALUE of `mode`: we look for the key, followed by its colon.
     for (const key of ['private_key', 'kubeconfig', 'properties', 'metadata', 'context', 'target'])
       expect(text).not.toContain(`"${key}":`);
   });
 
-  it('list_devices passe page et size au contrat', async () => {
+  it('list_devices passes page and size to the contract', async () => {
     const seen = await capturedQueries(async () => {
       await call(harness, 'list_devices', { page: 0, size: 1 });
     });
     expect(seen['/devices']).toEqual({ page: '0', size: '1' });
   });
 
-  it('get_device : la fiche, sans clé, certificat, kubeconfig ni commande d’installation', async () => {
+  it('get_device: the record, without key, certificate, kubeconfig or install command', async () => {
     const agent = await call(harness, 'get_device', { device_id: 'dev_metz01' });
     expect(agent.isError).toBe(false);
     expect(agent.payload.device).toEqual({
       id: 'dev_metz01',
-      name: 'poste-source-metz',
+      name: 'substation-metz',
       type: 'edge',
-      description: 'Boîtier du poste source de Metz.',
+      description: 'Box of the Metz substation.',
       location: 'Metz',
       country: 'FR',
       mode: 'agent',
@@ -3134,7 +3137,7 @@ describe('devices edge (ADR 0085, lot E5)', () => {
       last_seen: '2026-10-19T08:59:30Z',
       agent_version: '0.1.0',
       trusted: false,
-      labels: { site: 'metz', role: 'capteurs' },
+      labels: { site: 'metz', role: 'sensors' },
       allowed_instance_types: ['edge-small'],
       created: '2026-10-19T07:00:00Z',
       updated: '2026-10-19T07:00:00Z',
@@ -3145,17 +3148,17 @@ describe('devices edge (ADR 0085, lot E5)', () => {
     for (const value of planted) expect(text).not.toContain(value);
   });
 
-  it('get_device inconnu → not_found avec le code du contrat et un hint vers list_devices', async () => {
+  it('unknown get_device → not_found with the contract code and a hint to list_devices', async () => {
     const { payload, isError } = await call(harness, 'get_device', { device_id: 'dev_absent' });
     expect(isError).toBe(true);
-    // Le filet ne masque PAS le `code` d'une erreur : seul un code d'enrôlement (XXXX-XXXX) l'est.
+    // The net does NOT mask an error's `code`: only an enrollment code (XXXX-XXXX) is.
     expect(payload).toMatchObject({ kind: 'not_found', code: 'DEVICE_NOT_FOUND' });
     expect(payload.hint).toContain('list_devices');
   });
 
-  it('get_device refuse un identifiant qui changerait le chemin, avant le réseau (schéma zod)', async () => {
+  it('get_device refuses an identifier that would change the path, before the network (zod schema)', async () => {
     const seen = await capturedQueries(async () => {
-      // Un refus du schéma rend un texte d'erreur du protocole (« MCP error … »), pas une charge JSON.
+      // A schema refusal returns a protocol error text ("MCP error …"), not a JSON payload.
       const result = await harness.client.callTool({
         name: 'get_device',
         arguments: { device_id: '../jobs' },
@@ -3166,7 +3169,7 @@ describe('devices edge (ADR 0085, lot E5)', () => {
     expect(Object.keys(seen)).toEqual([]);
   });
 
-  it('run_job sur un device : device_id part SEUL (sans infrastructure), et les deux ensemble sont refusés avant le réseau', async () => {
+  it('run_job on a device: device_id goes ALONE (without infrastructure), and both together are refused before the network', async () => {
     const run = await call(harness, 'run_job', { job_id: 'job_1a7e', device_id: 'dev_metz01' });
     expect(run.isError).toBe(false);
     expect(run.payload).toMatchObject({ device_id: 'dev_metz01', status: 'queued' });
@@ -3190,21 +3193,21 @@ describe('devices edge (ADR 0085, lot E5)', () => {
     expect(unknown.payload.code).toBe('DEVICE_NOT_FOUND');
   });
 
-  it('le filet masque les secrets d’un enrôlement (ADR 0085), pas le code d’une erreur', () => {
+  it('the safety net masks the secrets of an enrollment (ADR 0085), not the code of an error', () => {
     const enrollment = {
       id: 'enr_1',
       code: 'K7QM-3XRT',
       install_command: 'curl … | sudo sh -s -- --code K7QM-3XRT',
-      device_certificate: 'certificat',
-      platform_public_key: 'clé publique',
-      device: { private_key: 'clé', target: { kubeconfig: 'apiVersion: v1', 'client-key-data': 'abc' } },
+      device_certificate: 'certificate',
+      platform_public_key: 'public key',
+      device: { private_key: 'key', target: { kubeconfig: 'apiVersion: v1', 'client-key-data': 'abc' } },
     };
     expect(redactSecrets(enrollment)).toEqual({
       id: 'enr_1',
       code: REDACTED,
       install_command: REDACTED,
       device_certificate: REDACTED,
-      platform_public_key: 'clé publique',
+      platform_public_key: 'public key',
       device: { private_key: REDACTED, target: { kubeconfig: REDACTED, 'client-key-data': REDACTED } },
     });
     for (const code of ['DEVICE_NOT_FOUND', 'feature_disabled', 'ENROLLMENT_REFUSED', 'AB1O-2345']) {
@@ -3214,7 +3217,7 @@ describe('devices edge (ADR 0085, lot E5)', () => {
 });
 
 describe('import Oozie (ADR 0105, H5)', () => {
-  it('import_oozie : essai à blanc par défaut, rapport rendu ; appliquer sans type d’instance est refusé avant le réseau', async () => {
+  it('import_oozie: dry run by default, report returned; applying without an instance type is refused before the network', async () => {
     const dry = await call(harness, 'import_oozie', {
       project_id: FAKE_PROJECT,
       workflow_xml: '<workflow-app name="ventes"><start to="a"/></workflow-app>',
@@ -3231,7 +3234,7 @@ describe('import Oozie (ADR 0105, H5)', () => {
     expect(refused.payload.message).toContain('instance_type');
   });
 
-  it('import_oozie : un coordinateur appliqué part avec une infrastructure (un cron sans cible est refusé)', async () => {
+  it('import_oozie: an applied coordinator goes out with an infrastructure (a cron without a target is refused)', async () => {
     const applied = await call(harness, 'import_oozie', {
       project_id: FAKE_PROJECT,
       workflow_xml: '<workflow-app name="ventes"><start to="a"/></workflow-app>',
@@ -3244,26 +3247,26 @@ describe('import Oozie (ADR 0105, H5)', () => {
   });
 });
 
-describe('couverture', () => {
-  it('chaque outil ajouté par l’ADR 0022 a été appelé par ce fichier', () => {
-    // Les outils de l'ADR 0080 ont leurs propres fichiers (`tools-ia.test.ts`, `agents.test.ts`).
-    // Ceux de la couche de gouvernance du catalogue aussi (`tools-catalog.test.ts`), et ceux de
-    // l'écriture des workflows (`tools-workflows.test.ts`, ADR 0102).
+describe('coverage', () => {
+  it('every tool added by ADR 0022 has been called by this file', () => {
+    // The ADR 0080 tools have their own files (`tools-ai.test.ts`, `agents.test.ts`).
+    // Those of the catalog governance layer too (`tools-catalog.test.ts`), and those of
+    // workflow writing (`tools-workflows.test.ts`, ADR 0102).
     const added = TOOLS.map((tool) => tool.name).filter(
       (name) =>
         !(LIVE_TOOLS as readonly string[]).includes(name) &&
         !(IA_TOOLS as readonly string[]).includes(name) &&
         !CATALOG_TOOL_NAMES.includes(name) &&
         !WORKFLOW_TOOL_NAMES.includes(name) &&
-        // ADR 0120 : les magasins gérés ont leur fichier (`tools-datastores.test.ts`).
+        // ADR 0120: managed data stores have their own file (`tools-datastores.test.ts`).
         !DATASTORE_TOOL_NAMES.includes(name),
     );
     expect(added.filter((name) => !exercised.has(name))).toEqual([]);
   });
 });
 
-describe('lecteur ZIP', () => {
-  it('refuse ce qui n’est pas une archive', () => {
+describe('reader ZIP', () => {
+  it('refuses what is not an archive', () => {
     expect(() => readZip(new Uint8Array(40))).toThrow(/ZIP/);
   });
 });

@@ -1,27 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-# airflow — runtime des jobs Airflow (docs/design/orchestrateur-runs.md §3.16) :
-# exécution d'un DAG DANS le processus (`dag.test()` / `airflow dags test`), base SQLite
-# dans /tmp, ni serveur web, ni ordonnanceur, ni exécuteur distribué. Airflow 3 +
-# fournisseurs common-sql, trino, amazon, résolus sous le fichier de contraintes
-# officiel (voir requirements.in). Pas d'image apache/airflow : uid 50000/gid 0,
-# dumb-init, et tout ce qu'il faut pour les serveurs, inutile ici.
-# Conventions : runtime-images/README.md. Smoke : smoke.sh.
+# airflow: runtime of the Airflow jobs (docs/design/run-orchestrator.md §3.16):
+# runs a DAG INSIDE the process (`dag.test()` / `airflow dags test`), SQLite database
+# in /tmp, no web server, no scheduler, no distributed executor. Airflow 3 +
+# common-sql, trino, amazon providers, resolved under the official constraints
+# file (see requirements.in). No apache/airflow image: uid 50000/gid 0,
+# dumb-init, and everything needed for the servers, useless here.
+# Conventions: runtime-images/README.md. Smoke: smoke.sh.
 FROM python:3.12-slim-trixie@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
 
-# tini : PID 1 (§6.4) ; curl : init unseal (§6.3). Paquets Debian 13 épinglés au 2026-09-28.
+# tini: PID 1 (§6.4); curl: unseal init (§6.3). Debian 13 packages pinned as of 2026-09-28.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-3+b8 \
         curl=8.14.1-2+deb13u7 \
     && rm -rf /var/lib/apt/lists/*
 
-# Verrou complet, sha256 vérifiés, roues uniquement.
+# Complete lock file, sha256 verified, wheels only.
 COPY requirements.lock /tmp/requirements.lock
-# Index PyPI : la CI (`kaniko-build` du catalogue) passe le cache de la plateforme (Artifact
-# Keeper sur build) ; ailleurs, PyPI. Les fichiers servis sont ceux de PyPI : --require-hashes tient.
+# PyPI index: CI (the catalog's `kaniko-build`) passes the platform cache (Artifact
+# Keeper on build); elsewhere, PyPI. The files served are those of PyPI: --require-hashes holds.
 ARG PIP_INDEX_URL=https://pypi.org/simple/
-# Délai des clients : la CI passe 300 s — un amont
-# muet fait servir l'index périmé du cache en ~30 s. Défauts = ceux de pip et uv.
+# Client timeout: CI passes 300 s — a silent
+# upstream gets the stale index of the cache served in ~30 s. Defaults = those of pip and uv.
 ARG PIP_DEFAULT_TIMEOUT=15
 ARG UV_HTTP_TIMEOUT=30
 RUN pip install --no-cache-dir --root-user-action=ignore --no-deps --require-hashes \
@@ -29,16 +29,16 @@ RUN pip install --no-cache-dir --root-user-action=ignore --no-deps --require-has
     && pip check \
     && rm /tmp/requirements.lock
 
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
 RUN groupadd -g 10001 graal \
     && useradd -u 10001 -g 10001 -d /home/graal -m -s /bin/bash graal \
     && mkdir -p /workspace \
     && chown -R 10001:0 /workspace /home/graal \
     && chmod -R g=u /workspace /home/graal
 
-# Valeurs de la fiche §3.16 posées par défaut dans l'image (l'entrypoint du run peut les
-# reposer) : AIRFLOW_HOME et la base SQLite dans /tmp, DAG lus dans /workspace/files/dags,
-# pas d'exemples. Les connexions arrivent par l'unseal (AIRFLOW_CONN_<ID>).
+# Values of record §3.16 set by default in the image (the run entrypoint can set them
+# again): AIRFLOW_HOME and the SQLite database in /tmp, DAGs read from /workspace/files/dags,
+# no examples. Connections arrive through the unseal (AIRFLOW_CONN_<ID>).
 ENV HOME=/home/graal \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

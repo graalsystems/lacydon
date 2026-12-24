@@ -44,14 +44,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Revue de sécurité du 2026-10-20 :
+ * Security review of 2026-10-20:
  * <ul>
- *   <li>défaut 3 — la synchronisation ADOPTE la couche de nom technique {@code iceberg} (et le lignage la
- *       couche {@code lineage}) : ces noms sont désormais réservés à la plateforme à la création (400
- *       {@code LAYER_NAME_RESERVED}) ;</li>
- *   <li>défaut 4 — le compte rendu d'une synchronisation en échec portait {@code e.getMessage()} d'une
- *       exception interne, relu par {@code GET /layers/iceberg/synchronization} : désormais le code générique
- *       {@code SYNCHRONIZATION_FAILED}, le détail reste au journal du serveur.</li>
+ *   <li>defect 3 — synchronization ADOPTS the layer with the technical name {@code iceberg} (and lineage the
+ *       {@code lineage} layer): these names are now reserved to the platform at creation (400
+ *       {@code LAYER_NAME_RESERVED});</li>
+ *   <li>defect 4 — the report of a failed synchronization carried {@code e.getMessage()} of an
+ *       internal exception, read back by {@code GET /layers/iceberg/synchronization}: now the generic code
+ *       {@code SYNCHRONIZATION_FAILED}, the detail stays in the server log.</li>
  * </ul>
  */
 class CatalogPlatformLayersTest {
@@ -81,14 +81,14 @@ class CatalogPlatformLayersTest {
 
     static Layer layer(String technicalName) {
         Layer l = new Layer();
-        l.setName("ma couche");
+        l.setName("ma layer");
         l.setTechnicalName(technicalName);
         l.setDescription("d");
         return l;
     }
 
     @Test
-    @DisplayName("REFUS : un utilisateur ne crée pas une couche de nom technique iceberg ou lineage (casse et espaces compris) → 400 LAYER_NAME_RESERVED, rien écrit")
+    @DisplayName("REFUSAL: a user does not create a layer with the technical name iceberg or lineage (case and spaces included) → 400 LAYER_NAME_RESERVED, nothing written")
     void reservedNamesAreRefusedToUsers() {
         when(this.rbac.isPlatformAdministrator()).thenReturn(Mono.just(false));
         for (String name : new String[]{"iceberg", "lineage", " Iceberg ", "LINEAGE"}) {
@@ -98,13 +98,13 @@ class CatalogPlatformLayersTest {
                     .hasMessageContaining("LAYER_NAME_RESERVED");
         }
         verify(this.layers, never()).createLayer(any(), any());
-        // un autre nom passe, et son créateur reçoit le Catalog Owner
+        // another name passes, and its creator receives Catalog Owner
         assertThat(meta().createLayer(this.tenant, layer("ventes")).block(Duration.ofSeconds(5))).isNotNull();
         verify(this.layers).createLayer(eq(this.tenant), any());
     }
 
     @Test
-    @DisplayName("la plateforme (pont InternalCall, administrateur de la plateforme) crée les couches réservées")
+    @DisplayName("the platform (InternalCall bridge, platform administrator) creates the reserved layers")
     void platformCreatesReservedLayers() {
         when(this.rbac.isPlatformAdministrator()).thenReturn(Mono.just(true));
         Layer created = meta().createLayer(this.tenant, layer("lineage")).block(Duration.ofSeconds(5));
@@ -113,7 +113,7 @@ class CatalogPlatformLayersTest {
     }
 
     @Test
-    @DisplayName("le droit d'abord : sans /catalog/create, le refus de droit, pas le nom réservé")
+    @DisplayName("the permission first: without /catalog/create, the permission refusal, not the reserved name")
     @SuppressWarnings("unchecked")
     void rightBeforeName() {
         when(this.rbac.doIfPermission(any(Tenant.class), anyString(), anyString(), anyString(), any(Mono.class)))
@@ -123,11 +123,11 @@ class CatalogPlatformLayersTest {
         verify(this.rbac, never()).isPlatformAdministrator();
     }
 
-    // --- défaut 4 ------------------------------------------------------------------------------------
+    // --- defect 4 ------------------------------------------------------------------------------------
 
     static final String SECRET_DETAIL = "jdbc:postgresql://iceberg-catalog-primary.graal.svc:5432/iceberg?user=graal s3://graal-iceberg/t_t_a";
 
-    /** Un catalogue technique dont la liste échoue avec un message interne. */
+    /** A technical catalog whose listing fails with an internal message. */
     static final class FailingEngine implements TechnicalCatalogAdapter {
         @Override
         public boolean enabled() {
@@ -166,7 +166,7 @@ class CatalogPlatformLayersTest {
     }
 
     @Test
-    @DisplayName("défaut 4 : une synchronisation en échec rend et stocke SYNCHRONIZATION_FAILED, jamais le message de l'exception ; un ancien compte rendu relu est nettoyé")
+    @DisplayName("default 4: a failing synchronization returns and stores SYNCHRONIZATION_FAILED, never the exception message; an old report read back is cleaned")
     void failedSynchronizationCarriesGenericCode() {
         CatalogSyncRepositoryAdapter state = mock(CatalogSyncRepositoryAdapter.class);
         when(state.tryLease(any(), anyString(), anyString(), anyString(), any())).thenReturn(Mono.just(true));
@@ -181,10 +181,10 @@ class CatalogPlatformLayersTest {
         assertThat(report).isNotNull();
         assertThat(report.status()).isEqualTo(CatalogSynchronization.FAILED);
         assertThat(report.error()).isEqualTo("SYNCHRONIZATION_FAILED");
-        assertThat(stored.getValue().error()).as("ce qui est gardé en base").isEqualTo("SYNCHRONIZATION_FAILED");
+        assertThat(stored.getValue().error()).as("what is kept in the database").isEqualTo("SYNCHRONIZATION_FAILED");
         assertThat(String.valueOf(report)).doesNotContain("jdbc:").doesNotContain("s3://");
 
-        // un compte rendu écrit AVANT le correctif (message brut en base) sort nettoyé par GET …/synchronization
+        // a report written BEFORE the fix (raw message in the database) comes out cleaned by GET …/synchronization
         Layer iceberg = layer("iceberg");
         iceberg.setId("layer-iceberg");
         when(this.layers.findLayerByIdOrName(this.tenant, "iceberg")).thenReturn(Mono.just(iceberg));

@@ -33,16 +33,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le relais de Polaris par graal-api (mode rest) : il ne laisse passer qu'un jeton de RUN de ce locataire,
- * sous {@code v1/}, sans segment ni encodage piégé, avec la seule liste blanche d'en-têtes, et ne sert
- * qu'en interne. Polaris est remplacé par un serveur HTTP qui consigne ce qu'il reçoit.
+ * The Polaris relay through graal-api (rest mode): it only lets through a RUN token of this tenant,
+ * under {@code v1/}, without a booby-trapped segment or encoding, with only the header allowlist, and serves
+ * internally only. Polaris is replaced by an HTTP server that records what it receives.
  */
 class IcebergPolarisRelayTest {
 
     private static final String TENANT = "energie-demo";
     private static final String IDENTITY = "8ec9ad4f-2010-4815-bdeb-4a4358850ba9";
 
-    /** méthode, chemin brut avec sa requête, en-têtes reçus (noms en minuscules), corps. */
+    /** method, raw path with its query, headers received (names in lowercase), body. */
     record Seen(String method, String uri, Map<String, List<String>> headers, String body) {
     }
 
@@ -64,7 +64,7 @@ class IcebergPolarisRelayTest {
             byte[] body = "{\"defaults\":{},\"overrides\":{}}".getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.getResponseHeaders().add("ETag", "\"v1\"");
-            exchange.getResponseHeaders().add("Set-Cookie", "polaris=interne");
+            exchange.getResponseHeaders().add("Set-Cookie", "polaris=internal");
             exchange.sendResponseHeaders(200, body.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(body);
@@ -85,7 +85,7 @@ class IcebergPolarisRelayTest {
         return client(mode, true);
     }
 
-    /** Le registre des locataires : tout identifiant demandé existe (l'existence de l'entrepôt est jugée par l'annuaire). */
+    /** The tenant register: any id asked for exists (the warehouse's existence is judged by the directory). */
     private static graal.systems.system.port.TenantManagerInputPort tenants() {
         graal.systems.system.port.TenantManagerInputPort tenants = org.mockito.Mockito.mock(graal.systems.system.port.TenantManagerInputPort.class);
         org.mockito.Mockito.when(tenants.findTenantById(org.mockito.ArgumentMatchers.anyString())).thenAnswer(i -> {
@@ -109,11 +109,11 @@ class IcebergPolarisRelayTest {
 
     private WebTestClient client(PolarisSettings.Mode mode, boolean enabled) {
         return WebTestClient.bindToRouterFunction(RouterFunctions.route()
-                        .GET("/autre", r -> ServerResponse.ok().bodyValue("chaine")).build())
+                        .GET("/other", r -> ServerResponse.ok().bodyValue("chain")).build())
                 .webFilter(relay(mode, enabled)).build();
     }
 
-    /** Le JWT qu'IcebergOidcEndpoints émet pour un run (mêmes revendications). */
+    /** The JWT that IcebergOidcEndpoints issues for a run (same claims). */
     private String runToken(String tenant) {
         return runToken(this.issuer, tenant, Instant.now());
     }
@@ -125,7 +125,7 @@ class IcebergPolarisRelayTest {
     }
 
     @Test
-    @DisplayName("jeton de run du locataire : relayé vers /api/catalog/v1/**, requête gardée, en-têtes en liste blanche")
+    @DisplayName("run token of the tenant: relayed to /api/catalog/v1/**, query kept, headers on an allowlist")
     void relaysARunToken() {
         String ns = "t_energie_demo%1Fsous";
         this.client.post().uri(u -> u.path("/iceberg/" + TENANT + "/polaris/v1/graal/namespaces/{ns}/tables")
@@ -133,7 +133,7 @@ class IcebergPolarisRelayTest {
                 .header("Authorization", "Bearer " + runToken(TENANT))
                 .header("X-Iceberg-Access-Delegation", "vended-credentials")
                 .header("Cookie", "session=du-run")
-                .header("X-Graal-Interne", "1")
+                .header("X-Graal-Internal", "1")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"name\":\"t\"}")
                 .exchange()
@@ -148,11 +148,11 @@ class IcebergPolarisRelayTest {
         assertThat(s.uri()).isEqualTo("/api/catalog/v1/graal/namespaces/" + ns + "/tables?pageSize=10");
         assertThat(s.body()).isEqualTo("{\"name\":\"t\"}");
         assertThat(s.headers()).containsKeys("authorization", "x-iceberg-access-delegation", "content-type")
-                .doesNotContainKeys("cookie", "x-graal-interne");
+                .doesNotContainKeys("cookie", "x-graal-internal");
     }
 
     @Test
-    @DisplayName("sans jeton, jeton d'un autre locataire, de Trino ou étranger : 401, rien n'atteint Polaris")
+    @DisplayName("without a token, token of another tenant, of Trino or foreign: 401, nothing reaches Polaris")
     void refusesOtherTokens() throws Exception {
         IcebergOidcIssuer other = IcebergOidcIssuer.of("http://graal-api-svc.graal.svc/iceberg/oidc",
                 IcebergOidcIssuerTest.vaultValue(IcebergOidcIssuerTest.p256()), Duration.ofMinutes(10)).orElseThrow();
@@ -162,7 +162,7 @@ class IcebergPolarisRelayTest {
         String trino = this.issuer.mint(PolarisCatalog.TRINO_CLIENT, PolarisCatalog.TRINO_CLIENT, Map.of(), Instant.now());
         String root = this.issuer.mintAdmin(Instant.now());
         String expired = runToken(this.issuer, TENANT, Instant.now().minus(Duration.ofHours(1)));
-        for (String authorization : new String[]{null, "Bearer " + runToken("autre-locataire"), "Bearer " + trino, "Bearer " + foreign,
+        for (String authorization : new String[]{null, "Bearer " + runToken("other-tenant"), "Bearer " + trino, "Bearer " + foreign,
                 "Basic " + runToken(TENANT), "Bearer " + root, "Bearer " + expired}) {
             WebTestClient.RequestHeadersSpec<?> r = this.client.get().uri("/iceberg/" + TENANT + "/polaris/v1/config");
             if (authorization != null) {
@@ -170,7 +170,7 @@ class IcebergPolarisRelayTest {
             }
             r.exchange().expectStatus().isUnauthorized();
         }
-        // Deux Authorization : on ne sait pas laquelle Polaris lirait — refus.
+        // Two Authorization headers: we do not know which one Polaris would read — refusal.
         this.client.get().uri("/iceberg/" + TENANT + "/polaris/v1/config")
                 .header("Authorization", "Bearer " + runToken(TENANT), "Bearer " + trino)
                 .exchange().expectStatus().isUnauthorized();
@@ -187,7 +187,7 @@ class IcebergPolarisRelayTest {
     }
 
     @Test
-    @DisplayName("jeton de MOTEUR d'une génération périmée (rotation) ou sans génération : 401 ; la génération courante passe")
+    @DisplayName("ENGINE token of an outdated generation (rotation) or without a generation: 401; the current generation passes")
     void staleGenerationTokensAreRefused() {
         this.engines.put(TENANT + "/dwh-1", 1);
         this.client.get().uri("/iceberg/" + TENANT + "/polaris/v1/config")
@@ -203,24 +203,24 @@ class IcebergPolarisRelayTest {
     }
 
     @Test
-    @DisplayName("jeton de MOTEUR : relayé tant que l'entrepôt existe ; entrepôt supprimé ou jeton d'un autre locataire : 401")
+    @DisplayName("ENGINE token: relayed while the warehouse exists; deleted warehouse or token of another tenant: 401")
     void engineTokens() {
         this.engines.put(TENANT + "/dwh-1", 0);
         this.client.get().uri("/iceberg/" + TENANT + "/polaris/v1/config")
                 .header("Authorization", "Bearer " + engineToken(TENANT, "dwh-1")).exchange().expectStatus().isOk();
-        // entrepôt supprimé après l'émission du jeton
+        // warehouse deleted after the token was issued
         this.engines.clear();
         this.client.get().uri("/iceberg/" + TENANT + "/polaris/v1/config")
                 .header("Authorization", "Bearer " + engineToken(TENANT, "dwh-1")).exchange().expectStatus().isUnauthorized();
-        // jeton de moteur d'un AUTRE locataire sur le relais de celui-ci
-        this.engines.put("autre-locataire/dwh-1", 0);
+        // an engine token of ANOTHER tenant on this one's relay
+        this.engines.put("other-tenant/dwh-1", 0);
         this.client.get().uri("/iceberg/" + TENANT + "/polaris/v1/config")
-                .header("Authorization", "Bearer " + engineToken("autre-locataire", "dwh-1")).exchange().expectStatus().isUnauthorized();
+                .header("Authorization", "Bearer " + engineToken("other-tenant", "dwh-1")).exchange().expectStatus().isUnauthorized();
         assertThat(this.seen).hasSize(1);
     }
 
     @Test
-    @DisplayName("jeton signé par la clé précédente : accepté jusqu'à son expiration (rotation)")
+    @DisplayName("token signed by the previous key: accepted until it expires (rotation)")
     void acceptsThePreviousKey() throws Exception {
         String previousKey = IcebergOidcIssuerTest.vaultValue(IcebergOidcIssuerTest.p256());
         IcebergOidcIssuer before = IcebergOidcIssuer.of("http://graal-api-svc.graal.svc/iceberg/oidc", previousKey,
@@ -234,10 +234,10 @@ class IcebergPolarisRelayTest {
     }
 
     @Test
-    @DisplayName("hors de v1/, segment point, barre ou point encodés, méthode non relayée : refusés")
+    @DisplayName("outside v1/, dot segment, encoded slash or dot, non-relayed method: refused")
     void refusesUnsafeRequests() {
         String token = "Bearer " + runToken(TENANT);
-        // L'API de gestion n'est pas sous v1/ : le relais ne la reconnaît pas, la chaîne continue (aucune route ici).
+        // The management API is not under v1/: the relay does not recognize it, the chain continues (no route here).
         this.client.get().uri("/iceberg/" + TENANT + "/polaris/management/v1/catalogs").header("Authorization", token)
                 .exchange().expectStatus().isNotFound();
         for (String path : new String[]{"/polaris/v1/graal/namespaces/%2E%2E/tables", "/polaris/v1/graal%2Fnamespaces",
@@ -248,7 +248,7 @@ class IcebergPolarisRelayTest {
         }
         this.client.put().uri("/iceberg/" + TENANT + "/polaris/v1/config").header("Authorization", token)
                 .exchange().expectStatus().isEqualTo(405);
-        // Corps sans longueur déclarée (chunked) : refusé avant d'ouvrir une connexion vers Polaris.
+        // Body without a declared length (chunked): refused before opening a connection to Polaris.
         this.client.post().uri("/iceberg/" + TENANT + "/polaris/v1/graal/namespaces").header("Authorization", token)
                 .contentType(MediaType.APPLICATION_JSON).body(reactor.core.publisher.Flux.just("{}"), String.class)
                 .exchange().expectStatus().isEqualTo(411);
@@ -256,10 +256,10 @@ class IcebergPolarisRelayTest {
     }
 
     @Test
-    @DisplayName("derrière un ingress : 404 ; hors mode rest : 501 ; autre chemin : la chaîne continue")
+    @DisplayName("behind an ingress: 404; outside rest mode: 501; other path: the chain goes on")
     void internalRestOnly() {
         String token = "Bearer " + runToken(TENANT);
-        // En service, le ForwardedHeaderTransformer retire X-Forwarded-For : c'est X-Real-IP (ingress) qui décide.
+        // In service, the ForwardedHeaderTransformer removes X-Forwarded-For: X-Real-IP (ingress) is what decides.
         this.client.get().uri("/iceberg/" + TENANT + "/polaris/v1/config").header("Authorization", token)
                 .header("X-Real-IP", "203.0.113.9").exchange().expectStatus().isNotFound();
         this.client.get().uri("/iceberg/" + TENANT + "/polaris/v1/config").header("Authorization", token)
@@ -268,27 +268,27 @@ class IcebergPolarisRelayTest {
                 .exchange().expectStatus().isEqualTo(501);
         client(PolarisSettings.Mode.REST, false).get().uri("/iceberg/" + TENANT + "/polaris/v1/config").header("Authorization", token)
                 .exchange().expectStatus().isEqualTo(501);
-        this.client.get().uri("/autre").exchange().expectStatus().isOk().expectBody(String.class).isEqualTo("chaine");
+        this.client.get().uri("/other").exchange().expectStatus().isOk().expectBody(String.class).isEqualTo("chain");
         assertThat(this.seen).isEmpty();
     }
 
     @Test
-    @DisplayName("préfixe de contexte (X-Forwarded-Prefix appliqué par le ForwardedHeaderTransformer) : 404, rien n'est relayé")
+    @DisplayName("context prefix (X-Forwarded-Prefix applied by the ForwardedHeaderTransformer): 404, nothing is relayed")
     void refusesAContextPath() throws Exception {
-        // Ce que le transformer produit pour `X-Forwarded-Prefix: /polaris/../management/v1/principals` (revue, point 1) :
-        // le chemin contrôlé reste /iceberg/<t>/polaris/v1/config, le préfixe passe dans le contexte.
+        // What the transformer produces for `X-Forwarded-Prefix: /polaris/../management/v1/principals` (review, item 1):
+        // the checked path remains /iceberg/<t>/polaris/v1/config, the prefix goes into the context.
         String prefix = "/polaris/../management/v1/principals";
         org.springframework.mock.web.server.MockServerWebExchange exchange = org.springframework.mock.web.server.MockServerWebExchange.from(
                 org.springframework.mock.http.server.reactive.MockServerHttpRequest
                         .get(prefix + "/iceberg/" + TENANT + "/polaris/v1/config").contextPath(prefix)
                         .header("Authorization", "Bearer " + runToken(TENANT)));
-        relay(PolarisSettings.Mode.REST, true).filter(exchange, e -> Mono.error(new AssertionError("chaîne atteinte"))).block();
+        relay(PolarisSettings.Mode.REST, true).filter(exchange, e -> Mono.error(new AssertionError("chain reached"))).block();
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(org.springframework.http.HttpStatus.NOT_FOUND);
         assertThat(this.seen).isEmpty();
     }
 
     @Test
-    @DisplayName("le bloc catalog du jeton de run désigne le relais quand il est actif, Polaris sinon")
+    @DisplayName("the catalog block of the run token points to the relay when it is active, to Polaris otherwise")
     void catalogBlockUsesTheRelay() throws Exception {
         PolarisSettings settings = new PolarisSettings(PolarisSettings.Mode.REST, "http://graal-polaris.graal.svc:8181", "graal",
                 "POLARIS", false, Duration.ofMinutes(5),

@@ -17,8 +17,8 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
-// ADR 0095 : le coffre des secrets du locataire = la table (ici) ET les coffres externes (Azure Key Vault, HashiCorp
-// Vault, AWS Secrets Manager), sous le même drapeau graal.system.jdbc-secret-storage.
+// ADR 0095: the tenant's secret vault = the table (here) AND the external vaults (Azure Key Vault, HashiCorp
+// Vault, AWS Secrets Manager), under the same graal.system.jdbc-secret-storage flag.
 @ComponentScan(basePackageClasses = {SecretStorageConfig.class, graal.systems.system.storage.secret.external.ExternalSecretStoreAdapters.class},
         excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))
 public class SecretStorageConfig {

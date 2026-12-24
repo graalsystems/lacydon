@@ -28,13 +28,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Pose le client {@code graal-cli} ({@link CliClient}, lot KG2b) dans les realms de locataires EXISTANTS — la création d'un
- * locataire ne le pose que sur les nouveaux. Même patron que {@link PlatformAdminFederationSync} : leader seulement, premier
- * tour une minute après le démarrage puis toutes les {@code interval}, idempotent (rien n'est écrit sur un realm conforme),
- * un realm en défaut n'arrête pas les suivants, ni {@code master} ni le realm {@code admin} de la plateforme. Coupé avec
- * {@code keycloak.cli-client-sync.enabled=false} ou {@code keycloak.cli-client-id} vide. Seconde revue de DK1 (2026-12-07) :
- * le même tour réserve à {@code admin} l'édition du nom des comptes ({@link UsernameNotEditable}) — même avec
- * {@code keycloak.cli-client-id} vide (un principal Kerberos naît aussi d'un compte créé d'avance, DK1).
+ * Sets up the {@code graal-cli} client ({@link CliClient}, lot KG2b) in EXISTING tenant realms — creating a
+ * tenant only sets it up on new ones. Same pattern as {@link PlatformAdminFederationSync}: leader only, first
+ * round one minute after start-up then every {@code interval}, idempotent (nothing is written on a compliant
+ * realm), a failing realm does not stop the following ones, neither {@code master} nor the platform's {@code
+ * admin} realm. Turned off with {@code keycloak.cli-client-sync.enabled=false} or an empty {@code
+ * keycloak.cli-client-id}. Second review of DK1 (2026-12-07): the same round reserves the editing of account
+ * names to {@code admin} ({@link UsernameNotEditable}) — even with an empty {@code keycloak.cli-client-id} (a
+ * Kerberos principal also comes from an account created in advance, DK1).
  */
 @Slf4j
 @Component
@@ -59,7 +60,7 @@ public class CliClientSync implements SmartLifecycle {
         this.clientId = clientId == null ? "" : clientId.trim();
     }
 
-    /** Un tour. Rend les changements faits (« realm : ... »). */
+    /** One round. Returns the changes made ("realm: ..."). */
     List<String> syncOnce(Keycloak client) {
         List<String> changes = new ArrayList<>();
         if (!this.leadership.isLeader()) {
@@ -72,18 +73,18 @@ public class CliClientSync implements SmartLifecycle {
             }
             if (!this.clientId.isEmpty()) {
                 try {
-                    CliClient.ensure(client.realm(name), this.clientId).forEach(c -> changes.add(name + " : " + c));
+                    CliClient.ensure(client.realm(name), this.clientId).forEach(c -> changes.add(name + ": " + c));
                 } catch (RuntimeException e) {
-                    log.warn("realm {} : client {} non rapproché ce tour-ci : {}", name, this.clientId, e.toString());
+                    log.warn("realm {}: client {} not reconciled this round: {}", name, this.clientId, e.toString());
                 }
             }
             try {
-                UsernameNotEditable.ensure(client.realm(name)).forEach(c -> changes.add(name + " : " + c));
+                UsernameNotEditable.ensure(client.realm(name)).forEach(c -> changes.add(name + ": " + c));
             } catch (RuntimeException e) {
-                log.warn("realm {} : nom des comptes non rapproché ce tour-ci : {}", name, e.toString());
+                log.warn("realm {}: account names not reconciled this round: {}", name, e.toString());
             }
         }
-        changes.forEach(c -> log.info("client de la CLI rapproché : {}", c));
+        changes.forEach(c -> log.info("CLI client reconciled: {}", c));
         return changes;
     }
 
@@ -96,7 +97,7 @@ public class CliClientSync implements SmartLifecycle {
                 .onBackpressureDrop()
                 .concatMap(t -> Blocking.call(() -> syncOnce(this.keycloak.getObject()))
                         .onErrorResume(e -> {
-                            log.warn("client de la CLI : tour impossible : {}", e.toString());
+                            log.warn("CLI client: round impossible: {}", e.toString());
                             return Mono.empty();
                         }), 1)
                 .subscribe();

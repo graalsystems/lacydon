@@ -24,7 +24,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-/** Le cache des clients : UN client par cible même sous concurrence, et un client remplacé est fermé (2026-11-02). */
+/** The client cache: ONE client per target even under concurrency, and a replaced client is closed (2026-11-02). */
 class ClientCacheAtomicityTest {
 
     private static class CountingFactory extends DefaultKubernetesClientFactory {
@@ -50,7 +50,7 @@ class ClientCacheAtomicityTest {
     }
 
     @Test
-    @DisplayName("32 premiers appels simultanés de la même cible : UN client construit, le même pour tous (fiable et non fiable)")
+    @DisplayName("32 simultaneous first calls for the same target: ONE client built, the same for all (trusted and untrusted)")
     void concurrentFirstUsesBuildOneClient() {
         for (boolean untrusted : new boolean[]{false, true}) {
             CountingFactory factory = new CountingFactory();
@@ -69,7 +69,7 @@ class ClientCacheAtomicityTest {
     }
 
     @Test
-    @DisplayName("un client REMPLACÉ dans le cache de confiance est fermé (plus de fuite)")
+    @DisplayName("a client REPLACED in the trusted cache is closed (no more leak)")
     void replacedClientIsClosed() {
         CountingFactory factory = new CountingFactory();
         KubernetesTarget target = target(false);

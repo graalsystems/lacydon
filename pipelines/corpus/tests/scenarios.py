@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Corpus de démonstration partagé par les tests : un espace Confluence et une bibliothèque SharePoint."""
+"""Demonstration corpus shared by the tests: a Confluence space and a SharePoint library."""
 
 from __future__ import annotations
 
@@ -28,13 +28,13 @@ WORDS = (
 
 
 def prose(topic: str, n: int = 2) -> str:
-    """Un texte français plausible, propre au sujet : deux sujets ne sont jamais des quasi-doublons."""
+    """A plausible French text, specific to the topic: two topics are never near-duplicates."""
     rng = random.Random(topic)
     return f"{topic}. " + " ".join(rng.choice(WORDS) for _ in range(45 * n)) + "."
 
 
 def seed_confluence(fake):  # type: ignore[no-untyped-def]
-    """Espace ENG : 2 personnes nommées + un groupe ; 5 pages dont deux restreintes."""
+    """ENG space: 2 named people + a group; 5 pages, two of them restricted."""
     fake.add_user("u-alice", "Alice@X.fr", "Alice")
     fake.add_user("u-bob", None, "Bob (email masqué)")
     fake.add_user("u-carol", "carol@x.fr", "Carol")
@@ -82,7 +82,7 @@ def seed_confluence(fake):  # type: ignore[no-untyped-def]
 
 
 def seed_sharepoint(fake):  # type: ignore[no-untyped-def]
-    """Bibliothèque : un dossier restreint à un groupe, un dossier ouvert, trois fichiers texte."""
+    """Library: a folder restricted to a group, an open folder, three text files."""
     fake.add_user("e-alice", "alice@x.fr")
     fake.add_user("e-bob", "bob@x.fr")
     fake.add_user("e-carol", "carol@x.fr")

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Textes du lot L08 — « Agents gouvernés et IA souveraine » (ADR 0080), français = référence :
- * passerelle LLM, clés d'un projet, assistant documentaire (RAG), assistants (code, pipeline,
- * description de table), agents, validations, politiques. Branchés dans `fr.ts` sous la clé `ai` ;
- * `ai.en.ts` porte exactement les mêmes clés (typage + `i18n.test.ts`).
+ * Texts of lot L08, "Governed agents and sovereign AI" (ADR 0080), French = reference:
+ * LLM gateway, keys of a project, document assistant (RAG), assistants (code, pipeline,
+ * table description), agents, approvals, policies. Plugged into `fr.ts` under the `ai` key;
+ * `ai.en.ts` carries exactly the same keys (typing + `i18n.test.ts`).
  */
 export const aiFr = {
   common: {

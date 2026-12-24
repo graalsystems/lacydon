@@ -24,13 +24,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 /**
- * Le stockage du volet social (feat/social, 2026-10-06) : activités, commentaires, réactions,
- * abonnements, et la résolution d'une ressource suivie. TOUTES les lectures et écritures sont
- * bornées au locataire passé : un identifiant d'un autre locataire n'existe pas.
+ * The storage of the social area (feat/social, 2026-10-06): activities, comments, reactions,
+ * follows, and the resolution of a followed resource. ALL reads and writes are
+ * bounded to the tenant passed: an id from another tenant does not exist.
  */
 public interface SocialRepositoryAdapter {
 
-    /** La ressource {@code type}/{@code id} du locataire, avec son parent et son ancêtre ; vide si elle n'existe pas. */
+    /** The tenant's resource {@code type}/{@code id}, with its parent and its ancestor; empty if it does not exist. */
     Mono<SocialResource> findResource(Tenant tenant, String type, String id);
 
     Mono<TimelineActivity> createActivity(TimelineActivity activity);
@@ -38,24 +38,27 @@ public interface SocialRepositoryAdapter {
     Mono<TimelineActivity> findActivity(Tenant tenant, String activityId);
 
     /**
-     * Les activités de la timeline, du plus récent au plus ancien, {@code query.limit()} au plus :
-     * celles dont la ressource est la cible, le parent ou l'ancêtre ; pour un utilisateur, aussi
-     * celles dont il est l'auteur et celles des ressources qu'il suit.
+     * The activities of the timeline, from newest to oldest, {@code query.limit()} at most:
+     * those whose resource is the target, the parent or the ancestor; for a user, also
+     * those they authored and those of the resources they follow.
      */
     Flux<TimelineActivity> findTimeline(Tenant tenant, TimelineQuery query);
 
-    /** Le nombre d'activités par jour (UTC) entre {@code from} et {@code to} inclus, pour la même sélection sans les abonnements. */
+    /**
+     * The number of activities per day (UTC) between {@code from} and {@code to} inclusive, for the same
+     * selection without follows.
+     */
     Flux<TimelineSummary.DayCount> countByDay(Tenant tenant, String type, String id, LocalDate from, LocalDate to);
 
     Flux<ActivityReaction> findReactions(Tenant tenant, String activityId);
 
-    /** La réaction de l'utilisateur sur l'activité ; vide s'il n'en a pas posé. */
+    /** The user's reaction on the activity; empty if they set none. */
     Mono<String> findReaction(Tenant tenant, String activityId, String userId);
 
-    /** Pose (ou remplace) la réaction de l'utilisateur. */
+    /** Sets (or replaces) the user's reaction. */
     Mono<Void> saveReaction(Tenant tenant, String activityId, String userId, String reaction, Instant time);
 
-    /** Retire la réaction {@code reaction} de l'utilisateur ; vrai si elle existait. */
+    /** Removes the user's {@code reaction} reaction; true if it existed. */
     Mono<Boolean> deleteReaction(Tenant tenant, String activityId, String userId, String reaction);
 
     Flux<ActivityComment> findComments(Tenant tenant, String activityId);
@@ -74,7 +77,7 @@ public interface SocialRepositoryAdapter {
 
     Mono<Follow> findFollow(Tenant tenant, String type, String id, String followerId);
 
-    /** Écrit l'abonnement ; vrai s'il n'existait pas (une course entre deux appels n'en écrit qu'un). */
+    /** Writes the follow; true if it did not exist (a race between two calls writes only one). */
     Mono<Boolean> createFollow(Follow follow);
 
     Mono<Boolean> deleteFollow(Tenant tenant, String type, String id, String followerId);

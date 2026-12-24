@@ -28,9 +28,10 @@ import java.util.List;
 import static org.springframework.r2dbc.core.Parameter.fromOrEmpty;
 
 /**
- * Voir {@link DataStoreEnginePolicyRepositoryAdapter} ; table du changelog {@code job-updates-2026-11-14-datastores}.
- * Clé : {@code <locataire>:<moteur>}, {@code *:<moteur>} pour le défaut (une seule ligne par couple, sans index partiel
- * sur une colonne nulle). Éditions en liste séparée par des virgules.
+ * See {@link DataStoreEnginePolicyRepositoryAdapter}; table of changelog {@code
+ * job-updates-2026-11-14-datastores}.
+ * Key: {@code <tenant>:<engine>}, {@code *:<engine>} for the default (a single row per pair, without a partial
+ * index on a null column). Editions as a comma-separated list.
  */
 @Service
 public class R2dbcDataStoreEnginePolicyRepositoryAdapterImpl implements DataStoreEnginePolicyRepositoryAdapter {

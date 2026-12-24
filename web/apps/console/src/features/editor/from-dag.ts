@@ -5,23 +5,23 @@ import { connectorNodeOf, fileFormatNodeOf } from './from-dag-connectors';
 import { NODE_TYPES, type NodeParams, type NodeTypeId } from './node-types';
 
 /**
- * L'inverse de `toDag` : un DAG du moteur low-code (`{id, tasks: [{id, type, dependency, params}]}`)
- * → les nœuds et arêtes du canevas, pour ouvrir dans l'éditeur le DAG que rend un gabarit
+ * The inverse of `toDag`: a DAG of the low-code engine (`{id, tasks: [{id, type, dependency, params}]}`)
+ * → the nodes and edges of the canvas, to open in the editor the DAG a template renders
  * (`POST /renders/{name}/versions/{version}`, #54).
  *
- * Le canevas ne range que des paramètres TEXTE (`metadata.flow`, `NodeParams`) : chaque tâche est
- * réécrite dans la syntaxe que `toDag` relit (`code_insee_region:str, …`, `mean(consommation)`,
- * `eolien != 'ND' and …`, `s3://bucket/chemin`). `toDag(fromDag(dag))` rend donc le même DAG — c'est
- * ce que `from-dag.test.ts` vérifie sur les DAG de référence et sur les deux gabarits livrés.
+ * The canvas only stores TEXT parameters (`metadata.flow`, `NodeParams`): each task is
+ * rewritten in the syntax `toDag` reads back (`code_insee_region:str, …`, `mean(consommation)`,
+ * `eolien != 'ND' and …`, `s3://bucket/path`). `toDag(fromDag(dag))` therefore renders the same DAG — that is
+ * what `from-dag.test.ts` checks on the reference DAGs and on the two delivered templates.
  *
- * Couvert : les tâches des gabarits et du chemin de démo — `read` (fichier S3 ou local, CSV ou
- * Parquet), `filter`, `join`, `aggregation`, `write` (Parquet) — et, depuis le lot L07, les
- * connecteurs et `expect` (`from-dag-connectors.ts` : SQL, SFTP, HDFS, API REST, SAS et JSON sur S3
- * ou en local, Iceberg, CDC). Une autre tâche (préparation…) arrête l'import en la NOMMANT : on
- * n'ouvre pas un canevas à moitié faux.
+ * Covered: the tasks of the templates and of the demo path — `read` (S3 or local file, CSV or
+ * Parquet), `filter`, `join`, `aggregation`, `write` (Parquet) — and, since lot L07, the
+ * connectors and `expect` (`from-dag-connectors.ts`: SQL, SFTP, HDFS, REST API, SAS and JSON on S3
+ * or locally, Iceberg, CDC). Another task (preparation…) stops the import NAMING it: we do
+ * not open a half-wrong canvas.
  *
- * Les identifiants S3 ne passent jamais dans le canevas : ils sont des références
- * (`${AWS_ACCESS_KEY_ID}`…) que `toDag` remet d'office ; une valeur littérale est refusée.
+ * S3 credentials never go into the canvas: they are references
+ * (`${AWS_ACCESS_KEY_ID}`…) that `toDag` puts back automatically; a literal value is rejected.
  */
 export type DagImportProblem =
   'notADag' | 'unsupportedTask' | 'badConnector' | 'literalCredentials' | 'badParams' | 'unknownDependency';
@@ -51,7 +51,7 @@ const REFERENCES: Record<string, string> = {
   endpoint: '${AWS_ENDPOINT_URL}',
 };
 
-/** `{type: 'file', connector, object}` → `s3://bucket/chemin` ou `/chemin`. */
+/** `{type: 'file', connector, object}` → `s3://bucket/path` or `/path`. */
 function pathOf(taskId: string, params: Json): string {
   const connector = asRecord(params['connector']);
   const path = String(asRecord(params['object'])['path'] ?? '');
@@ -66,7 +66,7 @@ function pathOf(taskId: string, params: Json): string {
   return `s3://${bucket}/${path}`;
 }
 
-/** Une valeur de filtre, entre apostrophes (`unquote` les retire à la relecture). */
+/** A filter value, between apostrophes (`unquote` removes them on reading back). */
 const quoted = (value: unknown) => `'${String(value)}'`;
 
 const OPERATORS: Record<string, string> = {
@@ -90,7 +90,7 @@ function clause(taskId: string, condition: Json): string {
   return `${left} ${operator} ${quoted(condition['right'])}`;
 }
 
-/** Un arbre de filtre (relationnels reliés par `and`) → la condition texte que relit `parseCondition`. */
+/** A filter tree (relational operators joined by `and`) → the text condition `parseCondition` reads back. */
 export function conditionOf(taskId: string, params: Json): string {
   if (params['type'] === 'and')
     return (Array.isArray(params['conditions']) ? params['conditions'] : [])
@@ -102,7 +102,7 @@ export function conditionOf(taskId: string, params: Json): string {
 function paramsOf(taskId: string, type: string, params: Json): { node: NodeTypeId; params: NodeParams } {
   const connector = connectorNodeOf(taskId, type, params);
   if (connector) return connector;
-  // JSON et SAS sur S3 ou en local : leur boîte, le chemin lu comme celui des autres fichiers.
+  // JSON and SAS on S3 or locally: their box, the path read like that of other files.
   const fileFormat =
     params['type'] === 'file' ? fileFormatNodeOf(type, asRecord(params['object'])) : undefined;
   if (fileFormat) {
@@ -191,13 +191,13 @@ function paramsOf(taskId: string, type: string, params: Json): { node: NodeTypeI
   }
 }
 
-/** Colonnes par profondeur : chaque tâche une colonne plus loin que sa dépendance la plus profonde. */
+/** Columns by depth: each task one column further than its deepest dependency. */
 function depths(tasks: { id: string; dependency: string[] }[]): Map<string, number> {
   const result = new Map<string, number>();
   const visit = (id: string, trail: Set<string>): number => {
     const known = result.get(id);
     if (known !== undefined) return known;
-    if (trail.has(id)) return 0; // cycle : le moteur le nommera à la vérification
+    if (trail.has(id)) return 0; // cycle: the engine will name it at check time
     const task = tasks.find((item) => item.id === id);
     trail.add(id);
     const depth =

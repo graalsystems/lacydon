@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tables de faits Parquet publiées par dlt."""
+"""Parquet fact tables published by dlt."""
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def test_tables_are_append_only(env: Env) -> None:
     confluence(env, CORPUS_TABLES="1")
     assert (
         len(read(env, "corpus_runs")) == first + 3
-    )  # une ligne par étape et par exécution
+    )  # one row per step and per run
 
 
 def test_a_publication_failure_never_fails_the_stage(
@@ -62,7 +62,7 @@ def test_a_publication_failure_never_fails_the_stage(
     seed_confluence(env.confluence)
 
     def boom(self, rows):  # type: ignore[no-untyped-def]
-        raise RuntimeError("destination indisponible")
+        raise RuntimeError("destination unavailable")
 
     monkeypatch.setattr(Facts, "_publish_dlt", boom)
     out = confluence(env, CORPUS_TABLES="1")

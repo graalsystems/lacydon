@@ -12,18 +12,20 @@ package graal.systems.system;
 import java.time.Instant;
 
 /**
- * Un conteneur YARN d'un run (ADR 0105, lot H7) : un pod {@code <clé>-yc-<slot>} créé pour l'ApplicationMaster d'une
- * application répartie du pont. Réservé au quota des runs AVANT la création du pod, facturé à la fin du run.
+ * A YARN container of a run (ADR 0105, lot H7): a {@code <key>-yc-<slot>} pod created for the
+ * ApplicationMaster
+ * of a distributed application of the bridge. Reserved against the run quota BEFORE the pod is created,
+ * billed at the end of the run.
  *
- * @param vcores       vCPU demandés (= {@code requests.cpu} du pod)
- * @param memoryMb     mémoire du conteneur YARN
- * @param podMemoryMb  mémoire du pod (conteneur + NodeManager émulé, = {@code requests.memory})
- * @param instanceType type d'instance du catalogue qui le couvre, choisi à la création (facturation), ou {@code null}
+ * @param vcores       requested vCPU (= {@code requests.cpu} of the pod)
+ * @param memoryMb     memory of the YARN container
+ * @param podMemoryMb  memory of the pod (container + emulated NodeManager, = {@code requests.memory})
+ * @param instanceType catalog instance type that covers it, chosen at creation (billing), or {@code null}
  */
 public record YarnContainer(String tenantId, String runId, String jobId, String applicationId, String slot, int vcores,
                             long memoryMb, long podMemoryMb, String instanceType, Instant created) {
 
-    /** Les millièmes de vCPU réservés au quota. */
+    /** The thousandths of vCPU reserved against the quota. */
     public long milliCpus() {
         return this.vcores * 1000L;
     }

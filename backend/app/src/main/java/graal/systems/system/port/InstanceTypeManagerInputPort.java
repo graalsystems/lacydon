@@ -22,21 +22,21 @@ public interface InstanceTypeManagerInputPort {
     Mono<InstanceType> findInstanceTypeById(Tenant tenant, String id);
 
     /**
-     * Le catalogue tel que l'API le rend : chaque type porte son prix à la minute (et sa devise) quand la grille en
-     * a un, du MÊME calcul que le garde-fou de dépense d'un agent (issue #104 de tranibor-agents). Les ordonnanceurs
-     * lisent {@link #findInstanceTypes(Tenant)}, sans prix.
+     * The catalog as the API returns it: each type carries its per-minute price (and currency) when the price grid
+     * has one, from the SAME computation as the spend guardrail of an agent (issue #104 of tranibor-agents).
+     * Schedulers read {@link #findInstanceTypes(Tenant)}, without prices.
      */
     Flux<InstanceType> findPricedInstanceTypes(Tenant tenant);
 
-    /** {@link #findInstanceTypeById(Tenant, String)}, prix compris ({@link #findPricedInstanceTypes(Tenant)}). */
+    /** {@link #findInstanceTypeById(Tenant, String)}, price included ({@link #findPricedInstanceTypes(Tenant)}). */
     Mono<InstanceType> findPricedInstanceTypeById(Tenant tenant, String id);
 
     /**
-     * Ajoute un type au catalogue GLOBAL : administrateur de la plateforme seul (lot L05, F4.2). Le
-     * corps n'est lu qu'APRÈS le contrôle du droit.
+     * Adds a type to the GLOBAL catalog: platform administrator only (lot L05, F4.2). The
+     * body is read only AFTER the permission check.
      */
     Mono<InstanceType> createInstanceType(Tenant tenant, Mono<InstanceType> body);
 
-    /** Retire un type du catalogue s'il ne sert à aucun job, run ou espace : administrateur de la plateforme seul. */
+    /** Removes a type from the catalog if it serves no job, run or workspace: platform administrator only. */
     Mono<InstanceType> deleteInstanceTypeById(Tenant tenant, String id);
 }

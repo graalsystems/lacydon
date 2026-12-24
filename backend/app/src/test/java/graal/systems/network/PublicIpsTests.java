@@ -20,14 +20,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class PublicIpsTests {
 
     /**
-     * Les trois sources servies par un serveur local : l'ancien test téléchargeait les vraies plages
-     * d'Azure (rouge sans réseau) et n'affirmait rien.
+     * The three sources served by a local server: the old test downloaded the real Azure ranges
+     * (red without a network) and asserted nothing.
      */
     @Test
     public void test() throws Exception {
         com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
         java.util.Map<String, String> bodies = java.util.Map.of(
-                "/azure/page", "<html><a href=\"https://download.microsoft.com/x/ServiceTags_Public_20261001.json\">télécharger</a></html>",
+                "/azure/page", "<html><a href=\"https://download.microsoft.com/x/ServiceTags_Public_20261001.json\">download</a></html>",
                 "/azure/base/ServiceTags_Public_20261001.json", """
                         {"values": [
                           {"name": "AzureCloud.francecentral", "properties": {"region": "francecentral", "addressPrefixes": ["20.40.0.0/16", "20.41.0.0/16"]}},
@@ -57,10 +57,10 @@ public class PublicIpsTests {
             assertThat(azure).extracting(ServiceProviderIpRange::getPrefix)
                     .containsExactlyInAnyOrder("20.40.0.0/16", "20.41.0.0/16", "13.64.0.0/11", "40.74.0.0/15");
             assertThat(publicIps.findAnyPublicIpsForServiceAndRegion("azure", "francecentral").block())
-                    .as("la région et les plages sans région").extracting(ServiceProviderIpRange::getPrefix)
+                    .as("the region and the ranges without a region").extracting(ServiceProviderIpRange::getPrefix)
                     .containsExactlyInAnyOrder("20.40.0.0/16", "20.41.0.0/16", "13.64.0.0/11");
             assertThat(publicIps.findPublicIpsForServiceAndRegion("azure", "FranceCentral", false).block())
-                    .as("la région seule, sans tenir compte de la casse").extracting(ServiceProviderIpRange::getPrefix)
+                    .as("the region alone, ignoring case").extracting(ServiceProviderIpRange::getPrefix)
                     .containsExactlyInAnyOrder("20.40.0.0/16", "20.41.0.0/16");
 
             assertThat(publicIps.findPublicIpsForServiceAndRegion("aws", "eu-west-3", false).block())

@@ -1,37 +1,37 @@
-# graal-api pour la pile compose « tout-en-un » (profil `app` de dev/compose.yaml).
+# graal-api for the "all-in-one" compose stack (`app` profile of dev/compose.yaml).
 #
 #   docker compose -f dev/compose.yaml --profile app build api
 #
-# Contexte : backend/. Seul Docker est requis sur le poste — ni JDK 25, ni Maven.
+# Context: backend/. Only Docker is required on the workstation: neither JDK 25 nor Maven.
 #
-# ── Pourquoi un second Dockerfile ──────────────────────────────────────────────────────────────
-# `backend/Dockerfile` est l'image de PRODUCTION et elle est MINCE par contrat de CI : elle copie
-# `app/target/graal-api.jar`, déjà produit par `mvnw verify` dans le pipeline Tekton, et ne compile
-# rien. Pour un poste qui n'a que Docker, il faut une étape qui compile : c'est ce fichier, et
-# c'est sa SEULE différence. L'étage d'exécution reprend celui de `backend/Dockerfile` — même base
-# épinglée au même digest, même uid 10001 — pour que la pile compose fasse tourner ce qui part en
-# production, au compilateur près. Une montée de base se fait DANS LES DEUX fichiers.
-# Écart ASSUMÉ depuis #550 (ADR 0103, 2026-11-04) : l'image de production lance `java -jar` avec un
-# cache AOT entraîné au build (démarrage 16 → 13 s sur 2 CPU) ; celle-ci garde le JarLauncher, sans
-# cache. Même code, mêmes dépendances, quelques secondes de plus au démarrage — rien qu'un poste voie.
+# ── Why a second Dockerfile ────────────────────────────────────────────────────────────────────
+# `backend/Dockerfile` is the PRODUCTION image and it is THIN by CI contract: it copies
+# `app/target/graal-api.jar`, already produced by `mvnw verify` in the Tekton pipeline, and compiles
+# nothing. For a workstation that only has Docker, a step that compiles is needed: that is this file, and
+# it is its ONLY difference. The runtime stage reuses that of `backend/Dockerfile` (same base
+# pinned to the same digest, same uid 10001) so that the compose stack runs what goes to
+# production, down to the compiler. A base upgrade is done IN BOTH files.
+# ASSUMED gap since #550 (ADR 0103, 2026-11-04): the production image runs `java -jar` with an
+# AOT cache trained at build time (startup 16 → 13 s on 2 CPUs); this one keeps the JarLauncher, without
+# a cache. Same code, same dependencies, a few seconds more at startup: nothing a workstation sees.
 #
-# La construction est COMPLÈTE (`clean package`, sans `-pl`) : un `-pl app -am` produit un jar
-# incomplet (backend/CLAUDE.md, « -pl … -am produit un jar INCOMPLET »). Les tests ne tournent pas
-# ici : leur preuve est `./mvnw -T1C verify`, pas un build d'image.
+# The build is COMPLETE (`clean package`, without `-pl`): a `-pl app -am` produces an incomplete
+# jar (backend/CLAUDE.md, "-pl … -am produces an INCOMPLETE jar"). The tests do not run
+# here: their proof is `./mvnw -T1C verify`, not an image build.
 #
-# Bases épinglées par digest (relevés le 2026-11-03) :
+# Bases pinned by digest (read on 2026-11-03):
 #   eclipse-temurin:25-jdk  →  OpenJDK 25.0.5+8 LTS  (`crane digest eclipse-temurin:25-jdk`)
-#   eclipse-temurin:25-jre  →  le digest de backend/Dockerfile, à garder identique
+#   eclipse-temurin:25-jre  →  the digest of backend/Dockerfile, to be kept identical
 
 FROM eclipse-temurin:25-jdk@sha256:83f4a7fc27df94dcc7b8de04d14cbbba8da14406f921e966969c3b09000aa507 AS build
-# Réseau d'entreprise qui intercepte TLS : son autorité arrive en SECRET de build (`build_ca`,
-# GRAAL_BUILD_CA_FILE dans dev/.env), facultatif. Elle n'entre que dans cet étage de COMPILATION
-# (magasins du système et du JDK) ; l'image finale part d'une autre base et ne la porte jamais.
-# Absente (le cas courant), ce RUN ne fait rien.
-# ⚠️ BuildKit ne met PAS le contenu d'un secret dans la clé de cache : sans cette empreinte, la couche
-# construite SANS autorité (premier essai, en échec plus loin) resservait telle quelle une fois
-# l'autorité donnée — Maven retombait sur « PKIX path building failed » (mesuré le 2026-11-04).
-# L'empreinte n'est pas secrète ; dev/up.sh la calcule (sha256 du fichier).
+# Corporate network that intercepts TLS: its authority arrives as a build SECRET (`build_ca`,
+# GRAAL_BUILD_CA_FILE in dev/.env), optional. It only enters this COMPILATION stage
+# (system and JDK stores); the final image starts from another base and never carries it.
+# Absent (the common case), this RUN does nothing.
+# ⚠️ BuildKit does NOT put the content of a secret in the cache key: without this fingerprint, the layer
+# built WITHOUT the authority (first attempt, failing further down) was reused as is once
+# the authority was given: Maven fell back on "PKIX path building failed" (measured on 2026-11-04).
+# The fingerprint is not secret; dev/up.sh computes it (sha256 of the file).
 ARG GRAAL_BUILD_CA_SHA=
 RUN --mount=type=secret,id=build_ca,required=false \
     if [ -s /run/secrets/build_ca ]; then \
@@ -46,9 +46,9 @@ RUN --mount=type=secret,id=build_ca,required=false \
     fi
 WORKDIR /src
 COPY . .
-# `-Dgraal.git.native=false` : l'image n'a pas de binaire git et le contexte n'a pas de .git
-# (git-commit-id tolère l'absence, `failOnNoGitDirectory=false`, mais pas un `git` introuvable).
-# Le cache ~/.m2 survit d'un build à l'autre : seul le premier télécharge les dépendances.
+# `-Dgraal.git.native=false`: the image has no git binary and the context has no .git
+# (git-commit-id tolerates the absence, `failOnNoGitDirectory=false`, but not a missing `git`).
+# The ~/.m2 cache survives from one build to the next: only the first one downloads the dependencies.
 RUN --mount=type=cache,target=/root/.m2 \
     ./mvnw -T1C -q -DskipTests -Dgraal.git.native=false clean package \
  && java -Djarmode=tools -jar app/target/graal-api.jar extract --layers --launcher --destination /extract

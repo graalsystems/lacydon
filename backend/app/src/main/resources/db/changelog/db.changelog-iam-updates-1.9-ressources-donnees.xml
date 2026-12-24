@@ -13,23 +13,23 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-iam-updates-1.9-ressources-donnees.xml">
 
-    <!-- 2026-10-27 (ADR 0096, décision de Vincent : « une logique et une cohérence avec les
-         warehouses/lakehouse que l'on peut instancier dans l'app »). Mesuré dans le code : claire
-         (Tenant Privileged d'energie-demo) avait /datawarehouse/* et /catalog/* sur le locataire, mais
-         NI /stream/* NI aucun droit de bucket — créer un flux lui était refusé, et créer un bucket
-         exigeait /bucket/edit sur le locataire (= écrire dans tous ses buckets), que seul le Tenant
-         Administrator portait.
-         Un même vocabulaire pour les ressources de données instanciables : /<r>/create sur le
-         LOCATAIRE (gérée ou externe), ou sur le PROJET pour une ressource externe qui lui est rattachée
-         (label graal.systems/project, + /project/edit) ; le créateur en devient Owner.
-         - Data Engineer (0052, nouveau) : /stream/create, /datawarehouse/create, /bucket/create,
-           /catalog/create — instancier et déclarer, sans lire les ressources des autres.
-         - Tenant Privileged : /stream/* et /bucket/*, comme il a déjà /datawarehouse/* et /catalog/*.
-         - Project Owner et Project Contributor : /stream/create, /datawarehouse/create, /bucket/create
-           (déclarer une ressource EXTERNE rattachée à leur projet ; une ressource gérée exige le droit
-           sur le locataire).
-         Identifiants dans une plage propre (0000-0000-0090-*) : loadUpdateData est clé sur `id`.
-         Contexte graal, additif. -->
+    <!-- 2026-10-27 (ADR 0096, Vincent's decision: "a logic and consistency with the
+         warehouses/lakehouse that can be instantiated in the app"). Measured in the code: claire
+         (Tenant Privileged of energie-demo) had /datawarehouse/* and /catalog/* on the tenant, but
+         NEITHER /stream/* NOR any bucket permission — creating a stream was refused to claire, and
+         creating a bucket required /bucket/edit on the tenant (= writing into all its buckets), which only
+         Tenant Administrator carried.
+         One vocabulary for instantiable data resources: /<r>/create on the
+         TENANT (managed or external), or on the PROJECT for an external resource attached to it
+         (label graal.systems/project, + /project/edit); the creator becomes its Owner.
+         - Data Engineer (0052, new): /stream/create, /datawarehouse/create, /bucket/create,
+           /catalog/create — instantiate and declare, without reading other people's resources.
+         - Tenant Privileged: /stream/* and /bucket/*, as it already has /datawarehouse/* and /catalog/*.
+         - Project Owner and Project Contributor: /stream/create, /datawarehouse/create, /bucket/create
+           (declare an EXTERNAL resource attached to their project; a managed resource requires the permission
+           on the tenant).
+         Identifiers in a range of their own (0000-0000-0090-*): loadUpdateData is keyed on `id`.
+         graal context, additive. -->
     <changeSet author="graal" id="update-1.9-ressources-donnees-data-role" context="graal">
         <validCheckSum>ANY</validCheckSum>
         <loadUpdateData
@@ -63,13 +63,13 @@
         </loadUpdateData>
     </changeSet>
 
-    <!-- La création d'un bucket passe de /bucket/edit (sur le locataire) à /bucket/create. Migration
-         SANS PERTE, tous contextes, rôles de locataire compris (custom) : chaque rôle qui porte
-         exactement /bucket/edit reçoit /bucket/create — une affectation de ce rôle sur le LOCATAIRE
-         garde ainsi la création ; affecté sur un bucket, /bucket/create n'y ouvre rien (la création se
-         vérifie sur le locataire ou le projet). /* et /bucket/* le couvrent déjà. Identifiant dérivé du
-         rôle (rejouable) ; la contrainte (role_id, permission) rend l'insertion muette si la paire
-         existe. -->
+    <!-- Bucket creation moves from /bucket/edit (on the tenant) to /bucket/create. Migration
+         WITH NO LOSS, all contexts, tenant roles included (custom): every role that carries
+         exactly /bucket/edit receives /bucket/create — an assignment of this role on the TENANT
+         thus keeps creation; assigned on a bucket, /bucket/create opens nothing there (creation is
+         checked on the tenant or the project). /* and /bucket/* already cover it. Identifier derived from the
+         role (replayable); the constraint (role_id, permission) makes the insert silent if the pair
+         exists. -->
     <changeSet author="graal" id="update-1.9-bucket-create-depuis-bucket-edit">
         <sql>
             INSERT INTO permission (id, role_id, permission)

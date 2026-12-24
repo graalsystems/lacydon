@@ -1,5 +1,5 @@
 /* graal-corpus
    exit: 3
-   error: L'option système WORKINIT
+   error: The system option WORKINIT
 */
 options workinit;

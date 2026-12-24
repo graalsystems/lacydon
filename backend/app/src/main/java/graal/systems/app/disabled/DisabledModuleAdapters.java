@@ -36,36 +36,36 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Les ports d'un module <strong>coupe par son drapeau</strong> : 501 {@code feature_disabled},
- * et l'application demarre quand meme.
+ * The ports of a module <strong>switched off by its flag</strong>: 501 {@code feature_disabled},
+ * and the application starts anyway.
  *
- * <h2>Le probleme que cela resout (C7, 2026-09-28)</h2>
- * <p>Regle 2 de {@code CLAUDE.md} : un drapeau {@code graal.<service>.<module>.enabled=false}
- * coupe le module, et ses operations repondent 501, jamais 404. Pour un adaptateur dont le
- * domaine a besoin, couper le module retirait le bean : soit le contexte ne demarrait plus (port
- * injecte seul, comme {@link ProjectBlobStorageAdapter}), soit le domaine repondait
- * {@code TENANT_CONFIGURATION_ERROR} (ports injectes en liste). Mesure par
- * {@code FeatureFlagsContractTest}, ligne par ligne dans {@code flags/drapeaux.tsv}.</p>
+ * <h2>The problem this solves (C7, 2026-09-28)</h2>
+ * <p>Rule 2 of {@code CLAUDE.md}: a flag {@code graal.<service>.<module>.enabled=false}
+ * switches the module off, and its operations answer 501, never 404. For an adapter that the
+ * domain needs, switching the module off removed the bean: either the context no longer started (port
+ * injected alone, like {@link ProjectBlobStorageAdapter}), or the domain answered
+ * {@code TENANT_CONFIGURATION_ERROR} (ports injected as a list). Measured by
+ * {@code FeatureFlagsContractTest}, line by line in {@code flags/flags.tsv}.</p>
  *
- * <h2>Pourquoi conditionne au drapeau, et pas {@code @ConditionalOnMissingBean}</h2>
- * <p>{@code DisabledAdapters} utilise {@code @ConditionalOnMissingBean} pour des ports qui n'ont
- * AUCUN adaptateur reel. Ici, l'adaptateur reel existe et arrive par un {@code @Import} du
- * {@code *Module} : or une configuration de l'application (balayee depuis
- * {@code graal.systems.app}) est chargee AVANT les classes importees par les modules, et la
- * condition ne verrait pas encore l'adaptateur reel — les deux beans coexisteraient. La condition
- * sur le drapeau lui-meme est deterministe : le bouchon existe si et seulement si le module est
- * coupe. Chaque {@code havingValue = "false"} ci-dessous reprend EXACTEMENT le drapeau du
- * {@code *Module} correspondant.</p>
+ * <h2>Why conditional on the flag, and not {@code @ConditionalOnMissingBean}</h2>
+ * <p>{@code DisabledAdapters} uses {@code @ConditionalOnMissingBean} for ports that have
+ * NO real adapter. Here, the real adapter exists and arrives through an {@code @Import} of the
+ * {@code *Module}: now an application configuration (scanned from
+ * {@code graal.systems.app}) is loaded BEFORE the classes imported by the modules, and the
+ * condition would not yet see the real adapter — both beans would coexist. The condition
+ * on the flag itself is deterministic: the stub exists if and only if the module is
+ * switched off. Each {@code havingValue = "false"} below takes up EXACTLY the flag of the
+ * corresponding {@code *Module}.</p>
  *
- * <h2>Ce qui repond 501, ce qui ne fait rien</h2>
- * <p>Les operations d'un utilisateur (deposer, lire, lister, telecharger, supprimer un fichier,
- * creer un modele) levent {@link FeatureDisabledException}. Les gestes d'intendance que le domaine
- * fait de lui-meme rendent {@code Mono.empty()} : preparer le stockage d'un locataire, et nettoyer
- * le stockage apres la suppression d'une ligne en base — il n'y a rien a preparer ni a nettoyer
- * dans un stockage coupe, et lever la ferait echouer une suppression deja faite (meme raisonnement
- * que {@code EndpointSchedulerAdapter.delete} dans {@code DisabledAdapters}). {@code isSupported}
- * rend {@code true} : c'est ce bouchon qui repond pour le locataire, sinon le domaine repondrait
- * « configuration du locataire en erreur », ce qui est faux.</p>
+ * <h2>What answers 501, what does nothing</h2>
+ * <p>A user's operations (upload, read, list, download, delete a file,
+ * create a template) throw {@link FeatureDisabledException}. The housekeeping actions that the domain
+ * performs on its own return {@code Mono.empty()}: preparing a tenant's storage, and cleaning
+ * up storage after a row is deleted from the database — there is nothing to prepare or clean
+ * in switched-off storage, and throwing would make a deletion already done fail (same reasoning
+ * as {@code EndpointSchedulerAdapter.delete} in {@code DisabledAdapters}). {@code isSupported}
+ * returns {@code true}: it is this stub that answers for the tenant, otherwise the domain would answer
+ * "tenant configuration in error", which is false.</p>
  */
 @Configuration(proxyBeanMethods = false)
 public class DisabledModuleAdapters {
@@ -291,10 +291,10 @@ public class DisabledModuleAdapters {
     // --- shared/public-ips ---------------------------------------------------------------------
 
     /**
-     * {@link PublicIpServiceManager} est une classe, pas un port : le bouchon en est une sous-classe.
-     * Ses trois methodes publiques levent — la liste des plages d'IP des fournisseurs cloud n'est
-     * pas « vide » quand le module est coupe, elle est inconnue. {@code init()} ne construit pas de
-     * client HTTP : ce bouchon n'appelle personne.
+     * {@link PublicIpServiceManager} is a class, not a port: the stub is a subclass of it.
+     * Its three public methods throw — the list of cloud providers' IP ranges is not
+     * "empty" when the module is switched off, it is unknown. {@code init()} does not build an
+     * HTTP client: this stub calls no one.
      */
     @Bean
     @RuntimeFlagFallback("graal.shared.public-ips.enabled")
@@ -304,7 +304,7 @@ public class DisabledModuleAdapters {
 
             @Override
             public void init() {
-                // rien : aucun appel sortant quand le module est coupe
+                // nothing: no outbound call when the module is switched off
             }
 
             @Override
@@ -323,15 +323,15 @@ public class DisabledModuleAdapters {
             }
         };
     }
-    // --- notification/extensions/simple-mail-provider et teams-webhook-provider ----------------
+    // --- notification/extensions/simple-mail-provider and teams-webhook-provider ----------------
 
     /**
-     * Un canal de message coupe. {@link MessageChannelAdapter} est un port a PROTOCOLE : le domaine
-     * prend le premier adaptateur qui repond {@code isSupported(protocole)}. Un bouchon generique
-     * ({@link DisabledModulePorts}) n'existerait pas (l'autre canal fournit encore le port), et le
-     * domaine repondrait « protocole inconnu » (500 {@code UNKNOWN}) a un {@code mail:} ou un
-     * {@code teams:} — faux : le protocole est connu, sa fonction est coupee. Le bouchon ne
-     * reconnait donc QUE son protocole, et repond 501.
+     * A switched-off message channel. {@link MessageChannelAdapter} is a PROTOCOL port: the domain
+     * takes the first adapter that answers {@code isSupported(protocol)}. A generic stub
+     * ({@link DisabledModulePorts}) would not exist (the other channel still provides the port), and the
+     * domain would answer "unknown protocol" (500 {@code UNKNOWN}) to a {@code mail:} or a
+     * {@code teams:} — false: the protocol is known, its feature is switched off. The stub therefore
+     * recognizes ONLY its protocol, and answers 501.
      */
     static MessageChannelAdapter disabledChannel(String protocol, String feature) {
         return new MessageChannelAdapter() {

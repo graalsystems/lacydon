@@ -29,26 +29,26 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le contexte de seed <strong>{@code graal}</strong> — correctif obligatoire du plan
- * ({@code docs/plan-relance.md} §2 : « contexte de seed graal propre »).
+ * The <strong>{@code graal}</strong> seed context — a mandatory fix of the plan
+ * ({@code docs/relaunch-plan.md} §2: "clean graal seed context").
  *
- * <h2>Pourquoi aucun contexte du legacy ne convenait</h2>
+ * <h2>Why no legacy context was suitable</h2>
  * <ul>
- *   <li><strong>{@code prod} est casse</strong> : les changelogs referencent 47 CSV par contexte,
- *       {@code data/prod/} n'en contient que 17. 30 manquent (14 iam, 14 system, 2 billing), et un
- *       {@code loadUpdateData} sur un fichier absent fait echouer la migration. Mesure a jour au
- *       moment ou ce test a ete ecrit.</li>
- *   <li><strong>{@code local}, {@code dev}, {@code staging}, {@code beta} portent les locataires de
- *       demo du legacy</strong> (platform-demo-azure, platform-bka-internal…), des utilisateurs
- *       avec mot de passe, des secrets, et surtout des {@code ${S3_ACCESS_KEY_ID}} que Liquibase
- *       <strong>ne substitue pas</strong> : ce sont des parametres de changelog, pas
- *       l'environnement. La chaine litterale partirait en base (handoff J2, §2 point 7).</li>
+ *   <li><strong>{@code prod} is broken</strong>: the changelogs reference 47 CSVs per context,
+ *       {@code data/prod/} only contains 17. 30 are missing (14 iam, 14 system, 2 billing), and a
+ *       {@code loadUpdateData} on a missing file makes the migration fail. Measurement current at
+ *       the time this test was written.</li>
+ *   <li><strong>{@code local}, {@code dev}, {@code staging}, {@code beta} carry the legacy's demo
+ *       tenants</strong> (platform-demo-azure, platform-bka-internal…), users
+ *       with passwords, secrets, and above all {@code ${S3_ACCESS_KEY_ID}} that Liquibase
+ *       <strong>does not substitute</strong>: these are changelog parameters, not the
+ *       environment. The literal string would go into the database (handoff J2, §2 point 7).</li>
  * </ul>
  *
- * <p>{@code graal} ne contient donc que des <strong>donnees de reference</strong> : les roles et
- * leurs permissions, les types d'instance, les versions de runtime, les quotas par defaut, et le
- * locataire plateforme {@code graal-admin}. Tout le reste est un fichier a en-tete seule — present,
- * pour que la migration passe, et vide, pour qu'elle n'invente rien.</p>
+ * <p>{@code graal} therefore only contains <strong>reference data</strong>: the roles and
+ * their permissions, the instance types, the runtime versions, the default quotas, and the
+ * platform tenant {@code graal-admin}. Everything else is a header-only file — present,
+ * so that the migration passes, and empty, so that it invents nothing.</p>
  */
 class SeedGraalContextTest {
 
@@ -60,7 +60,7 @@ class SeedGraalContextTest {
     private static final Pattern DECLARATION =
             Pattern.compile("<property name=\"context\" value=\"graal\" context=\"graal\"/>");
 
-    /** Ces tables DOIVENT rester vides : locataires de demo, secrets, ou donnees d'exploitation. */
+    /** These tables MUST stay empty: demo tenants, secrets, or operating data. */
     private static final Set<String> MUST_BE_EMPTY = Set.of(
             "init-data-user.csv", "init-data-secret.csv", "init-data-identity.csv",
             "init-data-identity_provider.csv", "init-data-role_assignment.csv",
@@ -75,20 +75,20 @@ class SeedGraalContextTest {
             "updates-0.5-data-infrastructure.csv",
             "update-0.1-data-price.csv", "update-0.2-data-price.csv");
 
-    /** Ces tables DOIVENT porter des lignes : sans elles, le RBAC et l'ordonnanceur n'ont rien. */
+    /** These tables MUST carry rows: without them, RBAC and the scheduler have nothing. */
     private static final Set<String> MUST_HAVE_ROWS = Set.of(
             "init-data-role.csv", "init-data-permission.csv",
             "updates-0.5-data-instance_type.csv", "updates-0.2-data-runtime_version.csv",
             "init-data-tenant.csv");
 
     @Test
-    @DisplayName("chaque CSV reference par un changelog existe dans le contexte graal")
+    @DisplayName("every CSV referenced by a changelog exists in the graal context")
     void everyReferencedFileExists() throws IOException {
         Map<Path, Set<String>> referenced = referencedFilesByMaster();
-        // Les neuf changelogs maitres que l'application joue (GraalMigrations) sont tous retrouves
-        // sur disque : si l'un disparait (module deplace, fusion des poms), ce test le dit au lieu
-        // de verifier les huit autres en silence.
-        assertThat(referenced).as("changelogs maitres joues par GraalMigrations").hasSize(GraalMigrations.MIGRATIONS.size());
+        // The nine master changelogs that the application runs (GraalMigrations) are all found
+        // on disk: if one disappears (module moved, merge of the poms), this test says so instead
+        // of checking the other eight silently.
+        assertThat(referenced).as("master changelogs played by GraalMigrations").hasSize(GraalMigrations.MIGRATIONS.size());
 
         List<String> missing = new ArrayList<>();
         int total = 0;
@@ -101,16 +101,16 @@ class SeedGraalContextTest {
                 }
             }
         }
-        assertThat(missing).as("CSV manquants dans le contexte graal").isEmpty();
-        assertThat(total).as("CSV references par contexte").isGreaterThanOrEqualTo(47);
+        assertThat(missing).as("CSVs missing from the graal context").isEmpty();
+        assertThat(total).as("CSVs referenced by context").isGreaterThanOrEqualTo(47);
     }
 
     @Test
-    @DisplayName("le contexte graal est declare dans chaque changelog maitre")
+    @DisplayName("the graal context is declared in each master changelog")
     void theContextIsDeclared() throws IOException {
         List<String> undeclared = new ArrayList<>();
         List<Path> masters = masters();
-        assertThat(masters).as("changelogs maitres joues par GraalMigrations").hasSize(GraalMigrations.MIGRATIONS.size());
+        assertThat(masters).as("master changelogs played by GraalMigrations").hasSize(GraalMigrations.MIGRATIONS.size());
         for (Path master : masters) {
             if (!DECLARATION.matcher(Files.readString(master, StandardCharsets.UTF_8)).find()) {
                 undeclared.add(ROOT.relativize(master).toString());
@@ -120,11 +120,11 @@ class SeedGraalContextTest {
     }
 
     @Test
-    @DisplayName("aucun placeholder ${...} : Liquibase ne substitue pas l'environnement")
+    @DisplayName("no ${...} placeholder: Liquibase does not substitute the environment")
     void noPlaceholderSurvives() throws IOException {
         List<String> offenders = new ArrayList<>();
         List<Path> seeds = seedFiles();
-        assertThat(seeds).as("CSV du contexte graal (le test ne doit pas tourner a vide)").hasSizeGreaterThanOrEqualTo(47);
+        assertThat(seeds).as("CSVs of the graal context (the test must not run on nothing)").hasSizeGreaterThanOrEqualTo(47);
         for (Path csv : seeds) {
             if (Files.readString(csv, StandardCharsets.UTF_8).contains("${")) {
                 offenders.add(ROOT.relativize(csv).toString());
@@ -134,7 +134,7 @@ class SeedGraalContextTest {
     }
 
     @Test
-    @DisplayName("les tables de demo et de secrets sont vides, les tables de reference ne le sont pas")
+    @DisplayName("the demo and secret tables are empty, the reference tables are not")
     void onlyReferenceDataIsSeeded() throws IOException {
         List<String> notEmpty = new ArrayList<>();
         List<String> empty = new ArrayList<>();
@@ -149,7 +149,7 @@ class SeedGraalContextTest {
             if (MUST_BE_EMPTY.contains(name)) {
                 checkedEmpty++;
                 if (rows > 0) {
-                    notEmpty.add(ROOT.relativize(csv) + " (" + rows + " lignes)");
+                    notEmpty.add(ROOT.relativize(csv) + " (" + rows + " lines)");
                 }
             } else if (MUST_HAVE_ROWS.contains(name)) {
                 checkedRows++;
@@ -159,20 +159,20 @@ class SeedGraalContextTest {
             }
         }
 
-        assertThat(notEmpty).as("tables qui doivent rester vides").isEmpty();
-        assertThat(empty).as("tables de reference vides").isEmpty();
+        assertThat(notEmpty).as("tables that must remain empty").isEmpty();
+        assertThat(empty).as("empty reference tables").isEmpty();
         assertThat(checkedEmpty).isGreaterThanOrEqualTo(MUST_BE_EMPTY.size());
         assertThat(checkedRows).isGreaterThanOrEqualTo(MUST_HAVE_ROWS.size());
     }
 
     @Test
-    @DisplayName("le seul locataire seede est graal-admin, et aucune ligne ne porte un locataire de demo")
+    @DisplayName("the only seeded tenant is graal-admin, and no row carries a demo tenant")
     void onlyThePlatformTenantIsSeeded() throws IOException {
-        // Retrouve par le changelog maitre du schema s_tenant, pas par un chemin de module Maven :
-        // la fusion des poms (C8) deplacera le fichier, pas le changelog qui le reference.
+        // Found through the master changelog of the s_tenant schema, not through a Maven module path:
+        // the merge of the poms (C8) will move the file, not the changelog that references it.
         Path tenantMaster = master("s_tenant");
         Path tenants = resourcesRoot(tenantMaster).resolve("db/changelog/data/" + CONTEXT + "/init-data-tenant.csv");
-        assertThat(tenants).as("CSV des locataires, reference par " + ROOT.relativize(tenantMaster)).isRegularFile();
+        assertThat(tenants).as("tenants CSV, referenced by " + ROOT.relativize(tenantMaster)).isRegularFile();
         List<String> lines = Files.readAllLines(tenants, StandardCharsets.UTF_8).stream()
                 .filter(line -> !line.isBlank())
                 .toList();
@@ -190,16 +190,16 @@ class SeedGraalContextTest {
                 }
             }
         }
-        assertThat(leaks).as("locataires de demo du legacy restes dans le contexte graal").isEmpty();
+        assertThat(leaks).as("legacy demo tenants left in the graal context").isEmpty();
     }
 
-    // --- outillage -----------------------------------------------------------------------------
+    // --- tooling -----------------------------------------------------------------------------
 
     /**
-     * Les changelogs maitres que {@link GraalMigrations} joue, retrouves sur disque par leur NOM
-     * (le chemin classpath de {@code GraalMigrations.MIGRATIONS}), ou qu'ils soient ranges : dans un
-     * module {@code jdbc-*} aujourd'hui, dans {@code app} apres la fusion des poms. Un maitre
-     * introuvable, ou present deux fois, fait echouer le test.
+     * The master changelogs that {@link GraalMigrations} runs, found on disk by their NAME
+     * (the classpath path of {@code GraalMigrations.MIGRATIONS}), wherever they are filed: in a
+     * {@code jdbc-*} module today, in {@code app} after the merge of the poms. A master
+     * not found, or present twice, makes the test fail.
      */
     private static List<Path> masters() throws IOException {
         List<Path> masters = new ArrayList<>();
@@ -209,14 +209,14 @@ class SeedGraalContextTest {
         return masters;
     }
 
-    /** Le changelog maitre du schema {@code schema} ; le premier s'il y en a plusieurs (s_system). */
+    /** The master changelog of schema {@code schema}; the first one if there are several (s_system). */
     private static Path master(String schema) throws IOException {
         for (GraalMigrations.Migration migration : GraalMigrations.MIGRATIONS) {
             if (migration.schema().equals(schema)) {
                 return masterFile(migration.changeLog());
             }
         }
-        throw new AssertionError("aucun changelog maitre pour " + schema);
+        throw new AssertionError("no master changelog for " + schema);
     }
 
     private static List<Path> masterFilesOnDisk;
@@ -234,16 +234,16 @@ class SeedGraalContextTest {
         List<Path> found = masterFilesOnDisk.stream()
                 .filter(p -> p.toString().replace('\\', '/').endsWith("/" + relative))
                 .toList();
-        assertThat(found).as("%s sur disque sous %s", relative, ROOT).hasSize(1);
+        assertThat(found).as("%s on disk under %s", relative, ROOT).hasSize(1);
         return found.get(0);
     }
 
-    /** {@code <racine>/db/changelog/<maitre>.xml} -> {@code <racine>} : la racine du classpath. */
+    /** {@code <root>/db/changelog/<maitre>.xml} -> {@code <root>}: the classpath root. */
     private static Path resourcesRoot(Path master) {
         return master.getParent().getParent().getParent();
     }
 
-    /** Les CSV references par chaque maitre et par les changelogs qu'il inclut (meme repertoire). */
+    /** The CSVs referenced by each master and by the changelogs it includes (same directory). */
     private static Map<Path, Set<String>> referencedFilesByMaster() throws IOException {
         Map<Path, Set<String>> referenced = new LinkedHashMap<>();
         for (Path master : masters()) {
@@ -267,7 +267,7 @@ class SeedGraalContextTest {
         Matcher matcher = INCLUDE.matcher(Files.readString(master, StandardCharsets.UTF_8));
         while (matcher.find()) {
             Path included = master.resolveSibling(matcher.group(1));
-            assertThat(included).as("inclus par " + ROOT.relativize(master)).isRegularFile();
+            assertThat(included).as("included by " + ROOT.relativize(master)).isRegularFile();
             changelogs.add(included);
         }
         return changelogs;

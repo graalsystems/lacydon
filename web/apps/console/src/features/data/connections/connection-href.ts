@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Adresses des écrans des connexions de données (lot L07), sous le projet comme au contrat. */
+/** Addresses of the data connection screens (lot L07), under the project as in the contract. */
 const enc = encodeURIComponent;
 
 export const connectionHref = {

@@ -21,8 +21,8 @@ import reactor.core.publisher.Mono;
 import static graal.systems.system.api.Constants.DATA_CONNECTION;
 
 /**
- * {@code GET /connections/egress-flows} ({@code findConnectionEgressFlows}, 2026-11-06) : les flux sortants que les
- * connexions du locataire ouvrent aux runs, en lecture seule. Tableau nu, média des connexions.
+ * {@code GET /connections/egress-flows} ({@code findConnectionEgressFlows}, 2026-11-06): the outbound flows
+ * that the tenant's connections open to runs, read-only. Bare array, media type of connections.
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))

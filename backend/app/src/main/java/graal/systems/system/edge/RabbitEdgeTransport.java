@@ -13,8 +13,8 @@ import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 /**
- * {@link EdgeTransport} par AMQP 0.9.1 vers {@code amq.topic} (RabbitMQ, plugin MQTT) : message persistant,
- * confirmé par le broker avant d'être compté comme publié.
+ * {@link EdgeTransport} through AMQP 0.9.1 to {@code amq.topic} (RabbitMQ, MQTT plugin): persistent message,
+ * confirmed by the broker before being counted as published.
  */
 public class RabbitEdgeTransport implements EdgeTransport {
 

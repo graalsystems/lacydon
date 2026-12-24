@@ -21,9 +21,9 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * Dette 19 : {@code GET /usages?for=job|jobrun} répondait 500 (« Unexpected value ») ; une date
- * {@code from}/{@code to} illisible aussi (DateTimeParseException). Désormais : job et jobrun servis
- * par les dimensions des usages (job_id, run_id), et un paramètre invalide → 400 nommé.
+ * Debt 19: {@code GET /usages?for=job|jobrun} answered 500 ("Unexpected value"); an unreadable
+ * {@code from}/{@code to} date did too (DateTimeParseException). From now on: job and jobrun served
+ * by the usage dimensions (job_id, run_id), and an invalid parameter → explicit 400.
  */
 @AutoConfigureWebTestClient
 @Import(TestAuthentication.class)
@@ -45,7 +45,7 @@ class UsageHandlerTests extends BaseHandlerTests {
     }
 
     @Test
-    @DisplayName("for=job → les usages du job (dimension job_id), plus 500")
+    @DisplayName("for=job → the job's usage (job_id dimension), no longer 500")
     void usagesOfAJob() {
         Mockito.when(this.usageManagerInputPort.findUsages(Mockito.eq(this.tenant), Mockito.any(), Mockito.any(), Mockito.eq(Map.of("job_id", "j1"))))
                 .thenReturn(Flux.just(new Usage()));
@@ -54,7 +54,7 @@ class UsageHandlerTests extends BaseHandlerTests {
     }
 
     @Test
-    @DisplayName("for=jobrun → les usages du run (dimensions job_id et run_id)")
+    @DisplayName("for=jobrun → the run's usage (job_id and run_id dimensions)")
     void usagesOfARun() {
         Mockito.when(this.usageManagerInputPort.findUsages(Mockito.eq(this.tenant), Mockito.any(), Mockito.any(), Mockito.eq(Map.of("job_id", "j1", "run_id", "r1"))))
                 .thenReturn(Flux.empty());
@@ -63,14 +63,14 @@ class UsageHandlerTests extends BaseHandlerTests {
     }
 
     @Test
-    @DisplayName("une dimension inconnue → 400 WRONG_TYPE_PARAMETER, plus 500")
+    @DisplayName("an unknown dimension → 400 WRONG_TYPE_PARAMETER, no longer 500")
     void unknownDimension() {
         this.webTestClient.get().uri(Constants.V1 + "/usages?for=galaxie").accept(Constants.DATA_USAGE).exchange()
                 .expectStatus().isBadRequest().expectBody().jsonPath("$.code").isEqualTo("WRONG_TYPE_PARAMETER");
     }
 
     @Test
-    @DisplayName("une date illisible → 400 WRONG_TYPE_PARAMETER, plus 500")
+    @DisplayName("an unreadable date → 400 WRONG_TYPE_PARAMETER, no longer 500")
     void unreadableDate() {
         this.webTestClient.get().uri(Constants.V1 + "/usages?from=hier").accept(Constants.DATA_USAGE).exchange()
                 .expectStatus().isBadRequest().expectBody().jsonPath("$.code").isEqualTo("WRONG_TYPE_PARAMETER");

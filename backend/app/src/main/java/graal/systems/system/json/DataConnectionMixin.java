@@ -12,7 +12,7 @@ package graal.systems.system.json;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/** Forme de {@code DataConnection} au contrat ({@code merged.yaml}) : snake_case, champs vides omis. */
+/** Shape of {@code DataConnection} in the contract ({@code merged.yaml}): snake_case, empty fields omitted. */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public abstract class DataConnectionMixin {
     @JsonProperty("project_id")
@@ -31,7 +31,7 @@ public abstract class DataConnectionMixin {
     private String authType;
     @JsonProperty("auth_header")
     private String authHeader;
-    /** ADR 0112 : les modes OAuth d'une API REST. */
+    /** ADR 0112: the OAuth modes of a REST API. */
     @JsonProperty("token_url")
     private String tokenUrl;
     @JsonProperty("client_id")
@@ -50,13 +50,16 @@ public abstract class DataConnectionMixin {
     private java.util.List<String> kerberosKdcs;
     @JsonProperty("kerberos_service_principal")
     private String kerberosServicePrincipal;
-    /** Lot KG1 : l'identité vient du KDC géré du locataire (vrai ou absent). */
+    /** Lot KG1: the identity comes from the tenant's managed KDC (true or absent). */
     @JsonProperty("kerberos_managed")
     private Boolean kerberosManaged;
-    /** ADR 0114, lot K2 : l'identité Kerberos du projet désignée (NON_EMPTY : absente d'une connexion qui n'en désigne pas). */
+    /**
+     * ADR 0114, lot K2: the designated Kerberos identity of the project (NON_EMPTY: absent from a connection that
+     * designates none).
+     */
     @JsonProperty("kerberos_identity_id")
     private String kerberosIdentityId;
-    /** ADR 0114, K2 (PR 3) : la projection de l'identité pour un run, en mémoire seulement — jamais rendue ni lue. */
+    /** ADR 0114, K2 (PR 3): the projection of the identity for a run, in memory only — never returned or read. */
     @com.fasterxml.jackson.annotation.JsonIgnore
     private graal.systems.system.KerberosProjection kerberosProjection;
     @JsonProperty("datanodes")
@@ -66,14 +69,14 @@ public abstract class DataConnectionMixin {
     @JsonProperty("hive_version")
     private String hiveVersion;
 
-    /** ADR 0108 : l'entrepôt géré désigné, le flux géré désigné ; {@code managed} est posé par le serveur. */
+    /** ADR 0108: the designated managed warehouse, the designated managed stream; {@code managed} is set by the server. */
     @JsonProperty("data_warehouse_id")
     private String dataWarehouseId;
 
     @JsonProperty("stream_id")
     private String streamId;
 
-    /** ADR 0120 : le magasin géré désigné, posé par le serveur (jamais lu d'un corps : {@code DataConnections#validate}). */
+    /** ADR 0120: the designated managed data store, set by the server (never read from a body: {@code DataConnections#validate}). */
     @JsonProperty("data_store_id")
     private String dataStoreId;
 

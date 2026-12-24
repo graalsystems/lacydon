@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests de templates/dlt_results.py et du crochet d'exception de templates/dlt_sitecustomize.py (ADR 0110, 0111).
+"""Tests of templates/dlt_results.py and of the exception hook of templates/dlt_sitecustomize.py (ADR 0110, 0111).
 
-Hors Maven (le bout en bout, gabarit rendu et joué en bash, est `DltRunTest`). Bibliothèque standard + pytest. Depuis la
-racine du dépôt :
+Outside Maven (the end to end, template rendered and run in bash, is `DltRunTest`). Standard library + pytest. From
+the repository root:
 
     uv run --no-project --python 3.11 --with pytest python -m pytest -q backend/app/src/test/python/test_dlt_results.py
 
-Les bornes des mesures sont celles de `RunMeasures` (64 Kio, 200 points, 4 dimensions de 64 caractères, nom et clé de
-dimension à motif fixe, unités fermées), recopiées ici pour qu'un point que la plateforme écarterait fasse échouer le
-test.
+The measure bounds are those of `RunMeasures` (64 KiB, 200 points, 4 dimensions of 64 characters, name and dimension
+key with a fixed pattern, closed set of units), copied here so that a point the platform would discard makes the
+test fail.
 """
 
 from __future__ import annotations
@@ -28,9 +28,9 @@ import pytest
 TEMPLATES = pathlib.Path(__file__).resolve().parents[2] / "main" / "resources" / "templates"
 RESULTS = TEMPLATES / "dlt_results.py"
 SITECUSTOMIZE = TEMPLATES / "dlt_sitecustomize.py"
-# Valeurs de test construites (pas des littéraux : gitleaks les prendrait pour des clés).
-SECRET = "-".join(["mot", "de", "passe", "qui", "ne", "sort", "pas"])
-TOKEN = "".join(["jeton", "Boond", "42", "xyz", "987"])
+# Constructed test values (not literals: gitleaks would take them for keys).
+SECRET = "-".join(["password", "that", "never", "leaks"])
+TOKEN = "".join(["token", "Boond", "42", "xyz", "987"])
 
 NAME = re.compile(r"^[a-z][a-z0-9_.]{0,63}$")
 DIMENSION_KEY = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
@@ -86,7 +86,7 @@ def play(module, lines, exit_code=0, exception=None):
 
 
 def assert_platform_accepts(line, document):
-    """Ce que RunMeasures accepte : sinon le point serait écarté (et compté) par la plateforme."""
+    """What RunMeasures accepts: otherwise the point would be discarded (and counted) by the platform."""
     json_part = line[len("GRAAL_RUN_METRICS "):]
     assert len(json_part.encode("utf-8")) <= 64 * 1024
     points = document["metrics"]
@@ -101,7 +101,7 @@ def assert_platform_accepts(line, document):
         for k, v in dims.items():
             assert DIMENSION_KEY.match(k) and isinstance(v, str) and 0 < len(v) <= 64, (k, v)
         key = (p["name"], tuple(sorted(dims.items())))
-        assert key not in keys, "deux points de même nom et mêmes dimensions"
+        assert key not in keys, "two points with the same name and the same dimensions"
         keys.add(key)
 
 
@@ -120,10 +120,10 @@ def test_metrics_of_a_run(results):
     assert by_name(points, "dlt.failed_jobs")[0]["value"] == 0
     assert by_name(points, "dlt.pipeline_runs")[0]["value"] == 1
     tables = {p["dimensions"]["table"]: p["value"] for p in by_name(points, "dlt.table.rows_loaded")}
-    assert tables == {"candidates": 120, "resources": 30}, "ni _dlt_*, ni double comptage"
+    assert tables == {"candidates": 120, "resources": 30}, "neither _dlt_* nor double counting"
     phases = {p["dimensions"]["phase"]: p["value"] for p in by_name(points, "dlt.phase_seconds")}
     assert phases == {"extract": 1.5, "normalize": 2.25, "load": 4.0}
-    # le total a son propre nom : la série d'un job (somme des dimensions) vaut le total, pas le double
+    # the total has its own name: a job's series (sum of the dimensions) equals the total, not twice it
     assert sum(tables.values()) == by_name(points, "dlt.rows_loaded")[0]["value"]
 
 
@@ -133,9 +133,9 @@ def test_many_tables_stay_within_bounds_and_sum_to_the_total(results):
     line, document = marked["GRAAL_RUN_METRICS"]
     assert_platform_accepts(line, document)
     per_table = by_name(document["metrics"], "dlt.table.rows_loaded")
-    assert any(p["dimensions"]["table"] == "(autres)" for p in per_table)
+    assert any(p["dimensions"]["table"] == "(others)" for p in per_table)
     assert sum(p["value"] for p in per_table) == sum(tables.values()) == by_name(document["metrics"], "dlt.rows_loaded")[0]["value"]
-    # les plus grosses tables gardent leur point, nom coupé à 64 caractères
+    # the largest tables keep their point, name cut at 64 characters
     biggest = max(tables, key=tables.get)
     assert any(p["dimensions"]["table"] == biggest[:64] for p in per_table)
 
@@ -152,7 +152,7 @@ def test_several_pipelines_carry_a_pipeline_dimension(results):
 
 def test_metric_point_bounds(results):
     point = results.metric_point("dlt.x", 3.0, "rows", {"e": "5", "d": "4", "c": "3", "b": "2", "a": "1", "z": "y" * 99})
-    assert list(point["dimensions"]) == ["a", "b", "c", "d"], "4 dimensions au plus, dans l'ordre trié"
+    assert list(point["dimensions"]) == ["a", "b", "c", "d"], "4 dimensions at most, in sorted order"
     assert point["value"] == 3
     assert results.metric_point("Dlt.x", 1, "rows") is None
     assert results.metric_point("dlt.x", float("nan"), "rows") is None
@@ -160,17 +160,17 @@ def test_metric_point_bounds(results):
 
 
 def test_a_failure_before_any_pipeline_has_a_report_without_secret(results, monkeypatch, tmp_path):
-    (tmp_path / "unseal.properties").write_text("BOOND_SECRET_DE_JOB=" + SECRET + "\n", encoding="utf-8")
-    monkeypatch.setenv("BOOND_SECRET_DE_JOB", SECRET)
+    (tmp_path / "unseal.properties").write_text("BOOND_JOB_SECRET=" + SECRET + "\n", encoding="utf-8")
+    monkeypatch.setenv("BOOND_JOB_SECRET", SECRET)
     monkeypatch.setenv("BOOND_API_TOKEN", TOKEN)
     monkeypatch.setenv("GRAAL_DLT_PROGRAM", "python -m pipelines.boond")
     monkeypatch.setenv("GRAAL_DLT_STARTED", "2026-11-06T08:00:00Z")
-    exception = ("requests.exceptions.HTTPError: 401 Client Error for url: https://compte:" + SECRET
+    exception = ("requests.exceptions.HTTPError: 401 Client Error for url: https://account:" + SECRET
                  + "@ui.boondmanager.com/api/candidates?page=1&access_token=" + TOKEN + " (secret " + SECRET + ") "
                  + "Authorization: Bearer " + TOKEN + " " + "y" * 600)
     out, marked = play(results, [], exit_code=1, exception=exception)
     assert SECRET not in out and TOKEN not in out
-    assert "GRAAL_RUN_METRICS" not in marked, "aucun pipeline : aucune mesure à zéro qui fausserait la courbe"
+    assert "GRAAL_RUN_METRICS" not in marked, "no pipeline: no zero measurement that would distort the curve"
     _, report = marked["GRAAL_RUN_REPORT"]
     assert report["producer"] == "dlt"
     step = report["steps"][0]
@@ -191,13 +191,13 @@ def test_a_sys_exit_before_any_pipeline_says_its_code(results):
     _, marked = play(results, [], exit_code=4)
     step = marked["GRAAL_RUN_REPORT"][1]["steps"][0]
     assert step["outcome"] == "failure"
-    assert "code 4" in step["message"] and "avant tout pipeline.run()" in step["message"]
+    assert "code 4" in step["message"] and "before any pipeline.run()" in step["message"]
 
 
 def test_a_failure_after_successful_pipelines_adds_a_program_step(results):
-    _, marked = play(results, one_run(), exit_code=3, exception="RuntimeError: post-traitement")
+    _, marked = play(results, one_run(), exit_code=3, exception="RuntimeError: post-processing")
     steps = marked["GRAAL_RUN_REPORT"][1]["steps"]
-    assert steps[-1]["kind"] == "program" and steps[-1]["message"] == "RuntimeError: post-traitement"
+    assert steps[-1]["kind"] == "program" and steps[-1]["message"] == "RuntimeError: post-processing"
     assert steps[-1]["depends_on"] == [steps[-2]["id"]]
 
 
@@ -220,7 +220,7 @@ def test_success_without_pipeline_has_no_report(results):
 
 
 def test_scrub_a_secret_cut_by_an_earlier_truncation(results):
-    assert results.scrub("connexion refusée : " + SECRET[:9], [SECRET]) == "connexion refusée : ***"
+    assert results.scrub("connection refused: " + SECRET[:9], [SECRET]) == "connection refused: ***"
     assert results.scrub(None, [SECRET]) is None
 
 
@@ -231,14 +231,14 @@ def test_the_sitecustomize_hook_records_only_the_last_exception_line(tmp_path):
     program = tmp_path / "main.py"
     program.write_text("import os\n"
                        "secret = os.environ['X_PASSWORD']\n"
-                       "raise ValueError('source injoignable au démarrage\\nligne 2 ' + secret)\n", encoding="utf-8")
+                       "raise ValueError('source unreachable at startup\\nline 2 ' + secret)\n", encoding="utf-8")
     exception = tmp_path / "exception.json"
     env = {"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(site), "GRAAL_DLT_EXCEPTION": str(exception),
            "GRAAL_DLT_TRACES": str(tmp_path / "traces.jsonl"), "X_PASSWORD": SECRET}
     done = subprocess.run([sys.executable, str(program)], env=env, capture_output=True, text=True, timeout=60)
     assert done.returncode == 1
-    assert "Traceback" in done.stderr, "le crochet d'avant imprime toujours la trace"
-    assert json.loads(exception.read_text(encoding="utf-8")) == {"line": "ValueError: source injoignable au démarrage"}
+    assert "Traceback" in done.stderr, "the previous hook always prints the traceback"
+    assert json.loads(exception.read_text(encoding="utf-8")) == {"line": "ValueError: source unreachable at startup"}
 
     exception.unlink()
     program.write_text("import sys\nsys.exit(5)\n", encoding="utf-8")
@@ -249,7 +249,7 @@ def test_the_sitecustomize_hook_records_only_the_last_exception_line(tmp_path):
 def _sitecustomize():
     spec = importlib.util.spec_from_file_location("graal_dlt_sitecustomize", SITECUSTOMIZE)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)  # sans GRAAL_DLT_*, l'import ne pose aucun crochet
+    spec.loader.exec_module(module)  # without GRAAL_DLT_*, the import sets no hook
     return module
 
 
@@ -280,7 +280,7 @@ class _Pipeline:
 
 
 def test_a_stable_table_still_carries_its_full_schema(monkeypatch):
-    """Deuxième run d'une table inchangée : `schema_update` est vide, les colonnes viennent du schéma (prod, 2026-11-08)."""
+    """Second run of an unchanged table: `schema_update` is empty, the columns come from the schema (prod, 2026-11-08)."""
     monkeypatch.delenv("GRAAL_DLT_TRACES", raising=False)
     monkeypatch.delenv("GRAAL_DLT_EXCEPTION", raising=False)
     site = _sitecustomize()
@@ -293,12 +293,12 @@ def test_a_stable_table_still_carries_its_full_schema(monkeypatch):
     assert tables == {"candidates": [{"name": "id", "type": "bigint"}, {"name": "nom", "type": "text"},
                                      {"name": "_dlt_id", "type": "text"}]}
 
-    # Une colonne ajoutée : le schéma COMPLET, pas la seule colonne de l'évolution.
+    # An added column: the COMPLETE schema, not only the column of the evolution.
     update = {"candidates": {"name": "candidates", "columns": {"nom": columns["nom"]}}}
     info = type("LoadInfo", (), {"load_packages": [_Package(["candidates"], update)]})()
     assert len(site._packages(info, pipeline)[1]["candidates"]) == 3
 
-    # Schéma illisible : l'évolution reste le repli ; sans pipeline, le comportement d'avant.
+    # Unreadable schema: the evolution remains the fallback; without a pipeline, the previous behavior.
     broken = _Pipeline({}, default=None)
     assert site._packages(info, broken)[1] == {"candidates": [{"name": "nom", "type": "text"}]}
     assert site._packages(info)[1] == {"candidates": [{"name": "nom", "type": "text"}]}

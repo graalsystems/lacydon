@@ -39,9 +39,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * {@link ExperimentManager#createExperiment} par un jeton MACHINE. Prod, 2026-10-30 (trace
- * c5b8cc0f0564cafd6a25e3996f1b7021, client {@code graal-seed}) : « The mapper [ExperimentManager$$Lambda]
- * returned a null value », 500 — le propriétaire était lu par {@code getUser()}, nul pour un jeton CLIENT.
+ * {@link ExperimentManager#createExperiment} by a MACHINE token. Prod, 2026-10-30 (trace
+ * c5b8cc0f0564cafd6a25e3996f1b7021, client {@code graal-seed}): "The mapper [ExperimentManager$$Lambda]
+ * returned a null value", 500 — the owner was read with {@code getUser()}, null for a CLIENT token.
  */
 class ExperimentManagerCreateTest {
 
@@ -85,7 +85,7 @@ class ExperimentManagerCreateTest {
     }
 
     @Test
-    @DisplayName("un jeton CLIENT crée l'expérience ; son propriétaire est le client (azp), il en devient Experiment Owner")
+    @DisplayName("a CLIENT token creates the experiment; its owner is the client (azp), which becomes its Experiment Owner")
     void aClientTokenCreates() {
         InternalAuthentication client = new InternalAuthentication("graal-admin", AuthenticationType.CLIENT, null, clientJwt("graal-seed"), List.of(), false, null);
 
@@ -94,12 +94,12 @@ class ExperimentManagerCreateTest {
         assertThat(created).isNotNull();
         assertThat(created.getOwner()).isEqualTo("graal-seed");
         Mockito.verify(this.rbac).assignForCurrentUser(ArgumentMatchers.eq(this.tenant), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.eq(created.getId()));
-        // Le fil d'activité est celui des utilisateurs : rien pour un client.
+        // The activity feed is that of users: nothing for a client.
         Mockito.verifyNoInteractions(this.activities);
     }
 
     @Test
-    @DisplayName("un utilisateur reste le propriétaire de ce qu'il crée")
+    @DisplayName("a user remains the owner of what they create")
     void aUserStillOwns() {
         User alice = new User();
         alice.setId("usr-alice");
@@ -111,7 +111,7 @@ class ExperimentManagerCreateTest {
     }
 
     @Test
-    @DisplayName("un jeton sans principal identifiable : refus nommé UNAUTHORIZED, jamais un NullPointerException")
+    @DisplayName("a token without an identifiable principal: explicit UNAUTHORIZED refusal, never a NullPointerException")
     void noIdentifiablePrincipalIsRefused() {
         InternalAuthentication anonymous = new InternalAuthentication("graal-admin", AuthenticationType.CLIENT, null, null, List.of(), false, null);
 

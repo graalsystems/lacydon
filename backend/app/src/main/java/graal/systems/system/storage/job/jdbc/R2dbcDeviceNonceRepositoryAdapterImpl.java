@@ -20,16 +20,16 @@ import java.time.ZoneOffset;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * {@link DeviceNonceRepositoryAdapter} sur {@code s_system.device_nonce} (audit R3.6, dette 38).
+ * {@link DeviceNonceRepositoryAdapter} on {@code s_system.device_nonce} (audit R3.6, debt 38).
  *
- * <p>{@code insert … on conflict do nothing} sur la clé primaire {@code (device_id, nonce)} : le
- * nombre de lignes écrites dit si le nonce était neuf. Atomique côté serveur, donc juste entre
- * répliques concurrentes.</p>
+ * <p>{@code insert … on conflict do nothing} on the {@code (device_id, nonce)} primary key: the
+ * number of rows written says whether the nonce was new. Atomic on the server side, so correct between
+ * concurrent replicas.</p>
  *
- * <p>Purge : au plus une fois par {@link #PURGE_EVERY} et par réplique, à l'occasion d'une
- * consommation, des lignes plus anciennes que deux fois la fenêtre de validité. Au-delà, la date
- * signée suffit à refuser un rejeu : la ligne ne sert plus à rien. Plusieurs répliques qui purgent
- * en même temps suppriment les mêmes lignes, sans conflit.</p>
+ * <p>Purge: at most once per {@link #PURGE_EVERY} and per replica, on the occasion of a
+ * consumption, of rows older than twice the validity window. Beyond that, the signed
+ * date is enough to refuse a replay: the row is of no further use. Several replicas purging
+ * at the same time delete the same rows, without conflict.</p>
  */
 @Service
 public class R2dbcDeviceNonceRepositoryAdapterImpl implements DeviceNonceRepositoryAdapter {

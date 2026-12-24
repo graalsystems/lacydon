@@ -18,17 +18,17 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Ce que billing lit du contexte {@code system} pour mettre l'ALLOUÉ en regard du MESURÉ (ADR 0089, chantiers 4 et 5).
- * Implémenté par un pont en mémoire ({@code app/bridge/SystemBridges}).
+ * What billing reads from the {@code system} context to set the ALLOCATED against the MEASURED (ADR 0089,
+ * workstreams 4 and 5). Implemented by an in-memory bridge ({@code app/bridge/SystemBridges}).
  */
 public interface ResourceMeasureAdapter {
 
-    /** Le catalogue des types d'instance : identifiant → taille d'une instance. */
+    /** The catalog of instance types: id → size of one instance. */
     Mono<Map<String, InstanceSize>> instanceSizes(Tenant tenant);
 
-    /** La consommation mesurée de chaque demande, dans l'ordre ; {@link Measured#NONE} pour ce qui n'a aucun relevé. */
+    /** The measured consumption of each request, in order; {@link Measured#NONE} for what has no reading. */
     Mono<List<Measured>> measured(Tenant tenant, List<MeasureRequest> requests);
 
-    /** Le ResourceQuota CPU du namespace des runs ; jamais d'erreur pour un refus ou une absence (voir {@link RunQuota}). */
+    /** The CPU ResourceQuota of the runs namespace; never an error on refusal or absence (see {@link RunQuota}). */
     Mono<RunQuota> runQuota();
 }

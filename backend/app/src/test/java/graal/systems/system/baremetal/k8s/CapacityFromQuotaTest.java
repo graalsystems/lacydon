@@ -19,8 +19,8 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 2026-10-19 : GET /capacity rendait 500 sur dev (graal-api n'a pas `list nodes`, règle 4). Sans les nœuds,
- * la capacité est celle du ResourceQuota du namespace d'exécution.
+ * 2026-10-19: GET /capacity returned 500 on dev (graal-api does not have `list nodes`, rule 4). Without the
+ * nodes, the capacity is that of the ResourceQuota of the execution namespace.
  */
 class CapacityFromQuotaTest {
 
@@ -49,7 +49,7 @@ class CapacityFromQuotaTest {
     }
 
     @Test
-    @DisplayName("le quota du namespace donne la capacité : max = plafond, courant = consommé")
+    @DisplayName("the namespace quota gives the capacity: max = ceiling, current = consumed")
     void theQuotaGivesTheCapacity() {
         this.server.expect().get().withPath(PATH)
                 .andReturn(200, new ResourceQuotaListBuilder().withItems(quota("32", "1500m", "96Gi", "3Gi")).build()).once();
@@ -60,11 +60,11 @@ class CapacityFromQuotaTest {
         assertThat(info.getTotalCpus().getCurrent()).isEqualTo(1.5);
         assertThat(info.getTotalMemory().getMax()).isEqualTo(DataSize.ofGigabytes(96));
         assertThat(info.getTotalMemory().getCurrent()).isEqualTo(DataSize.ofGigabytes(3));
-        assertThat(info.getTotalNodes()).as("les nœuds ne sont pas visibles : pas de chiffre inventé").isNull();
+        assertThat(info.getTotalNodes()).as("the nodes are not visible: no made-up figure").isNull();
     }
 
     @Test
-    @DisplayName("deux quotas s'additionnent")
+    @DisplayName("two quotas s'additionnent")
     void quotasAreSummed() {
         this.server.expect().get().withPath(PATH)
                 .andReturn(200, new ResourceQuotaListBuilder().withItems(quota("8", "1", "16Gi", "1Gi"), quota("4", "2", "8Gi", "2Gi")).build()).once();
@@ -76,7 +76,7 @@ class CapacityFromQuotaTest {
     }
 
     @Test
-    @DisplayName("quota illisible (403) : une capacité vide, jamais un 500")
+    @DisplayName("unreadable quota (403): an empty capacity, never a 500")
     void anUnreadableQuotaGivesAnEmptyCapacity() {
         this.server.expect().get().withPath(PATH)
                 .andReturn(403, new StatusBuilder().withCode(403).withReason("Forbidden").withMessage("forbidden").build()).once();

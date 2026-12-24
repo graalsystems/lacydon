@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Classification des échecs d'appel API, partagée par TOUS les patterns.
+ * Classification of API call failures, shared by ALL patterns.
  *
- * Règle 2 du CLAUDE.md racine : une fonction coupée répond **501 `feature_disabled`**, jamais 404.
- * Ce n'est donc pas un plantage mais une réponse légitime du contrat : les patterns l'affichent
- * comme « fonction indisponible », sans toast rouge et sans bouton « Réessayer ».
+ * Rule 2 of the root CLAUDE.md: a switched-off feature answers **501 `feature_disabled`**, never 404.
+ * So it is not a crash but a legitimate response of the contract: patterns show it
+ * as "feature unavailable", without a red toast and without a "Try again" button.
  */
 import { ApiError } from '@graal/api';
 import type { TFunction } from 'i18next';
@@ -12,8 +12,8 @@ import type { TFunction } from 'i18next';
 export type ProblemKind = 'forbidden' | 'not-found' | 'unavailable' | 'busy' | 'error';
 
 /**
- * `unavailable` = 501 (fonction coupée) · `busy` = 503/504 (base momentanément occupée ou lente :
- * réessayer a un sens, l'inverse du 501) · `forbidden` = 401/403 · `not-found` = 404.
+ * `unavailable` = 501 (switched-off feature) · `busy` = 503/504 (database momentarily busy or slow:
+ * retrying makes sense, unlike 501) · `forbidden` = 401/403 · `not-found` = 404.
  */
 export function classifyError(error: unknown): ProblemKind {
   if (error instanceof ApiError) {
@@ -25,7 +25,7 @@ export function classifyError(error: unknown): ProblemKind {
   return 'error';
 }
 
-/** Vrai seulement pour le 501 `feature_disabled` du contrat (pas pour un 501 nu). */
+/** True only for the contract's 501 `feature_disabled` (not for a bare 501). */
 export function isFeatureDisabled(error: unknown): boolean {
   return error instanceof ApiError && error.isFeatureDisabled;
 }
@@ -33,9 +33,9 @@ export function isFeatureDisabled(error: unknown): boolean {
 type ContractError = { code?: unknown; message?: unknown; reason?: unknown; hint?: unknown };
 
 /**
- * Détail lisible d'une erreur du contrat (`common-v100.yaml#/components/schemas/Error` :
- * `code`, `message`, `reason`, `hint`). On préfère `reason` (la cause métier) puis `message`.
- * Jamais affiché seul : c'est un complément sous un titre traduit.
+ * Readable detail of a contract error (`common-v100.yaml#/components/schemas/Error`:
+ * `code`, `message`, `reason`, `hint`). We prefer `reason` (the business cause) then `message`.
+ * Never shown alone: it is a complement under a translated title.
  */
 export function errorDetail(error: unknown): string | undefined {
   if (!(error instanceof ApiError)) return undefined;
@@ -45,47 +45,47 @@ export function errorDetail(error: unknown): string | undefined {
   return typeof detail === 'string' ? detail : undefined;
 }
 
-/** Code machine de l'erreur du contrat (`feature_disabled`, `project_not_found`…). */
+/** Machine code of the contract error (`feature_disabled`, `project_not_found`…). */
 export function errorCode(error: unknown): string | undefined {
   return error instanceof ApiError ? error.code : undefined;
 }
 
 /**
- * Référence de corrélation d'un échec SERVEUR (5xx, hors 501 `feature_disabled` qui n'est pas une
- * panne) : le `traceId` de l'`ApiError` (corps `Error.traceId`, sinon en-tête `X-Request-Id`).
- * C'est ce que l'utilisateur recopie au support pour retrouver la requête dans les journaux.
- * `undefined` sur un 4xx (la cause est dans le message) ou tant que l'API ne la pose pas.
+ * Correlation reference of a SERVER failure (5xx, except 501 `feature_disabled` which is not an
+ * outage): the `traceId` of the `ApiError` (`Error.traceId` body, otherwise `X-Request-Id` header).
+ * It is what the user copies to support to find the request in the logs.
+ * `undefined` on a 4xx (the cause is in the message) or while the API does not set it.
  */
 export function errorReference(error: unknown): string | undefined {
   if (!(error instanceof ApiError) || error.status < 500 || error.status === 501) return undefined;
   return error.traceId;
 }
 
-/** Forme affichée d'une référence : ses 8 premiers caractères (la valeur copiée reste entière). */
+/** Displayed form of a reference: its first 8 characters (the copied value stays whole). */
 export const shortReference = (traceId: string): string => traceId.slice(0, 8);
 
-/** Le `Retry-After` d'un 503/504, en secondes, s'il est connu. */
+/** The `Retry-After` of a 503/504, in seconds, if known. */
 export function retryAfterSeconds(error: unknown): number | undefined {
   return error instanceof ApiError ? error.retryAfterSeconds : undefined;
 }
 
 /**
- * Description traduite d'un échec, pour les bannières des formulaires et des assistants. Refus de
- * droit et base occupée : le texte traduit SEUL (le `message` du contrat est un texte anglais
- * technique) ; sinon la raison du contrat, à défaut le texte générique.
+ * Translated description of a failure, for the banners of forms and wizards. Permission
+ * refusal and busy database: the translated text ALONE (the contract `message` is a technical English
+ * text); otherwise the contract reason, failing that the generic text.
  */
 /**
- * Codes d'erreur du contrat qui ont un texte TRADUIT (`patterns.codes.<CODE>`) : le `message` du
- * contrat est un texte anglais technique, la raison réelle d'un refus mérite mieux. Ajouter un code
- * ici, c'est s'engager à le traduire en fr ET en en.
+ * Contract error codes that have a TRANSLATED text (`patterns.codes.<CODE>`): the contract
+ * `message` is a technical English text, the real reason for a refusal deserves better. Adding a code
+ * here is committing to translate it in fr AND in en.
  */
 export const TRANSLATED_CODES = [
   'SECRET_MANAGED',
   'SECRET_INVALID',
-  // 078272fc : cluster d'un locataire (infrastructure non fiable) — job à secret, charge relayée.
+  // 078272fc: cluster of a tenant (untrusted infrastructure) — job with a secret, relayed workload.
   'INFRASTRUCTURE_NOT_TRUSTED',
   'INFRASTRUCTURE_WORKLOAD_UNSUPPORTED',
-  // ADR 0095 : le coffre externe du locataire, sur les écrans des secrets (créer, remplacer une valeur).
+  // ADR 0095: the tenant's external vault, on the secret screens (create, replace a value).
   'SECRET_STORE_UNAVAILABLE',
   'SECRET_STORE_DENIED',
   'SECRET_STORE_VALUE_MISSING',
@@ -93,11 +93,11 @@ export const TRANSLATED_CODES = [
 ] as const;
 
 /**
- * Refus de CONNEXION (ADR 0071/0112) : `CONNECTION_INVALID` et `CONNECTION_SECRET` portent chacun une
- * dizaine de raisons dans un seul code ; le texte anglais du serveur en nomme la cause. On la reconnaît à
- * un fragment stable du message (les messages de `DataConnections` / `DataConnectionManager`) et on rend
- * le texte traduit `patterns.connectionRefusals.<clé>`. Ordre = priorité (le plus précis d'abord) ; une
- * cause inconnue garde le texte du serveur. Ajouter une ligne, c'est la traduire en fr ET en en.
+ * CONNECTION refusals (ADR 0071/0112): `CONNECTION_INVALID` and `CONNECTION_SECRET` each carry about
+ * ten reasons in a single code; the server's English text names the cause. We recognize it by
+ * a stable fragment of the message (the messages of `DataConnections` / `DataConnectionManager`) and return
+ * the translated text `patterns.connectionRefusals.<key>`. Order = priority (most precise first); an
+ * unknown cause keeps the server text. Adding a row means translating it in fr AND in en.
  */
 export const CONNECTION_REFUSALS = [
   { code: 'CONNECTION_INVALID', contains: 'base_url must be https', key: 'baseUrlHttps' },
@@ -112,7 +112,7 @@ export const CONNECTION_REFUSALS = [
   { code: 'CONNECTION_INVALID', contains: 'token_subject must be printable', key: 'oauthId' },
   { code: 'CONNECTION_INVALID', contains: 'auth_type none takes no secret_id', key: 'noneNoSecret' },
   { code: 'CONNECTION_INVALID', contains: 'auth_type must be one of', key: 'authType' },
-  // ADR 0114, lot K3b : une identité à jetons de délégation ne sert qu'une connexion `hdfs` (`DataConnectionManager`).
+  // ADR 0114, lot K3b: an identity with delegation tokens only serves an `hdfs` connection (`DataConnectionManager`).
   {
     code: 'CONNECTION_INVALID',
     contains: 'designates Hadoop delegation tokens',
@@ -134,10 +134,10 @@ export const CONNECTION_REFUSALS = [
   { code: 'CONNECTION_SECRET', contains: 'is not the client_email', key: 'clientEmail' },
 ] as const satisfies readonly { code: string; contains: string; key: string }[];
 
-/** Clé d'un refus reconnu : littérale, pour que `t()` la vérifie contre les traductions. */
+/** Key of a recognized refusal: literal, so that `t()` checks it against the translations. */
 export type ConnectionRefusalKey = (typeof CONNECTION_REFUSALS)[number]['key'];
 
-/** La clé de refus de connexion reconnue dans cette erreur, s'il y en a une. */
+/** The connection refusal key recognized in this error, if there is one. */
 export function connectionRefusal(error: unknown): ConnectionRefusalKey | undefined {
   if (!(error instanceof ApiError)) return undefined;
   const code = errorCode(error);

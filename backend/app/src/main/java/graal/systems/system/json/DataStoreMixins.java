@@ -16,9 +16,11 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
 /**
- * Formes des magasins gérés au contrat (ADR 0120, {@code merged.yaml}) : snake_case, champs vides omis, et ce que le
- * serveur pose en LECTURE SEULE (un corps qui les écrit est ignoré). Les identifiants des secrets du coffre et l'état
- * voulu ({@code stopped}) ne sortent jamais.
+ * Shapes of managed data stores in the contract (ADR 0120, {@code merged.yaml}): snake_case, empty fields
+ * omitted, and what
+ * the server sets is READ-ONLY (a body writing them is ignored). The identifiers of the vault secrets and the
+ * desired
+ * state ({@code stopped}) never come out.
  */
 public final class DataStoreMixins {
 
@@ -55,7 +57,7 @@ public final class DataStoreMixins {
         private String readSecretId;
         @JsonIgnore
         private String writeSecretId;
-        /** Revue du 2026-11-14 : il sortait dans le JSON ({@code adminSecretId}), seul des trois. */
+        /** Review of 2026-11-14: it came out in the JSON ({@code adminSecretId}), the only one of the three. */
         @JsonIgnore
         private String adminSecretId;
 
@@ -80,7 +82,7 @@ public final class DataStoreMixins {
     public abstract static class EndpointMixin {
     }
 
-    /** Le discriminant est {@code engine}, comme le {@code type} des options d'un entrepôt. */
+    /** The discriminant is {@code engine}, like the {@code type} of a warehouse's options. */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "engine")
     public abstract static class OptionsMixin {
@@ -88,12 +90,12 @@ public final class DataStoreMixins {
 
     @JsonTypeName("qdrant")
     public abstract static class QdrantOptionsMixin {
-        /** Posé par le serveur à {@code replication.copies} : la valeur à passer à chaque création de collection. */
+        /** Set by the server to {@code replication.copies}: the value to pass at every collection creation. */
         @JsonProperty(value = "replication_factor", access = JsonProperty.Access.READ_ONLY)
         private Integer replicationFactor;
     }
 
-    /** Ecphoria : les options sont posées à la création ; les clés clientes ne portent que leur empreinte. */
+    /** Ecphoria: the options are set at creation; client keys only carry their fingerprint. */
     @JsonTypeName("ecphoria")
     public abstract static class EcphoriaOptionsMixin {
         @JsonProperty("lexical_profile")

@@ -12,8 +12,8 @@ package graal.systems.system;
 import java.util.List;
 
 /**
- * Une réaction à une activité, agrégée ({@code Reaction} / {@code ReactionCount} au contrat) : son
- * nom ({@code like}, {@code :tada:}…), le nombre d'utilisateurs qui l'ont posée, et lesquels.
+ * A reaction to an activity, aggregated ({@code Reaction} / {@code ReactionCount} in the contract): its
+ * name ({@code like}, {@code :tada:}…), the number of users who set it, and which ones.
  */
 public record ActivityReaction(String reaction, long count, List<String> users) {
 }

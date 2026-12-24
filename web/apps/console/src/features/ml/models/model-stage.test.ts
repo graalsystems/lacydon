@@ -24,8 +24,8 @@ const version = (
   ...(stage === undefined ? {} : { metadata: { stage, run_id: `run_${id}` } }),
 });
 
-describe('étape d’une version — `metadata.stage`', () => {
-  it('lue sans casse ; absente ou inconnue → None', () => {
+describe('stage of a version — `metadata.stage`', () => {
+  it('read case-insensitively; missing or unknown → None', () => {
     expect(versionStage(version('a', '1', 'Production'))).toBe('Production');
     expect(versionStage(version('a', '1', 'staging'))).toBe('Staging');
     expect(versionStage(version('a', '1', 'quarantaine'))).toBe('None');
@@ -35,7 +35,7 @@ describe('étape d’une version — `metadata.stage`', () => {
     expect(isModelStage('archived')).toBe(false);
   });
 
-  it('changer d’étape = un JSON Patch sur /metadata/stage (ajout si la version n’avait rien)', () => {
+  it('changing stage = a JSON Patch on /metadata/stage (add if the version had nothing)', () => {
     const versions = [version('v1', '1', 'Staging'), version('v2', '2')];
     expect(stageTransition(versions, 'v1', 'Production', false)).toEqual([
       { versionId: 'v1', operations: [{ op: 'replace', path: '/metadata/stage', value: 'Production' }] },
@@ -43,12 +43,12 @@ describe('étape d’une version — `metadata.stage`', () => {
     expect(stageTransition(versions, 'v2', 'Staging', false)).toEqual([
       { versionId: 'v2', operations: [{ op: 'add', path: '/metadata', value: { stage: 'Staging' } }] },
     ]);
-    // Déjà à la bonne étape : aucune requête. Version inconnue : rien.
+    // Already at the right stage: no request. Unknown version: nothing.
     expect(stageTransition(versions, 'v1', 'Staging', true)).toEqual([]);
     expect(stageTransition(versions, 'v9', 'Staging', true)).toEqual([]);
   });
 
-  it('passer en Production archive les autres versions en production (si demandé)', () => {
+  it('promoting to Production archives the other production versions (if requested)', () => {
     const versions = [
       version('v1', '1', 'Archived'),
       version('v2', '2', 'Production'),
@@ -61,11 +61,11 @@ describe('étape d’une version — `metadata.stage`', () => {
     expect(stageTransition(versions, 'v3', 'Production', false).map((patch) => patch.versionId)).toEqual([
       'v3',
     ]);
-    // Vers une autre étape, l'interrupteur ne s'applique pas.
+    // Towards another stage, the toggle does not apply.
     expect(stageTransition(versions, 'v3', 'Archived', true).map((patch) => patch.versionId)).toEqual(['v3']);
   });
 
-  it('withStage garde le reste de metadata (run d’origine, source)', () => {
+  it('withStage keeps the rest of metadata (source run, source)', () => {
     expect(withStage(version('v1', '1', 'None'), 'Staging').metadata).toEqual({
       stage: 'Staging',
       run_id: 'run_v1',
@@ -73,8 +73,8 @@ describe('étape d’une version — `metadata.stage`', () => {
   });
 });
 
-describe('run d’origine et numéros', () => {
-  it('le lien vers le run exige projet, expérience et run', () => {
+describe('source run and numbers', () => {
+  it('the link to the run requires project, experiment and run', () => {
     const complete = versionOrigin({
       metadata: { run_id: 'run_gbr', experiment_id: 'exp_1', project_id: 'prj_conso', source: 's3://b/m/2/' },
     });
@@ -91,14 +91,14 @@ describe('run d’origine et numéros', () => {
     expect(versionOrigin(undefined)).toEqual({});
   });
 
-  it('numéro suivant : le plus grand numérique + 1, comme la façade MLflow ; sinon 1', () => {
+  it('next number: the largest numeric one + 1, like the MLflow facade; otherwise 1', () => {
     expect(nextVersionName([version('a', '1'), version('b', '2'), version('c', 'rc')])).toBe('3');
     expect(nextVersionName([version('a', '10'), version('b', '9')])).toBe('11');
     expect(nextVersionName([version('a', 'rc')])).toBe('1');
     expect(nextVersionName([])).toBe('1');
   });
 
-  it('version en production : la plus récente s’il y en a plusieurs', () => {
+  it('version in production: the most recent if there are several', () => {
     expect(
       productionVersion([
         version('v1', '1', 'Production', '2026-09-20T10:00:00Z'),

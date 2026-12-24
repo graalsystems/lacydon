@@ -74,10 +74,10 @@ public final class WorkflowTemplate {
             }
             int close = text.indexOf("}}", open + 2);
             if (close < 0) {
-                throw new IllegalArgumentException("« {{ » sans « }} » à la position " + open);
+                throw new IllegalArgumentException("“{{” without “}}” at position " + open);
             }
             if (++count > MAX_PLACEHOLDERS) {
-                throw new IllegalArgumentException("plus de " + MAX_PLACEHOLDERS + " expressions {{ }}");
+                throw new IllegalArgumentException("more than " + MAX_PLACEHOLDERS + " {{ }} expressions");
             }
             Placeholder placeholder = placeholder(text.substring(open + 2, close));
             steps.addAll(placeholder.value.references());
@@ -100,11 +100,11 @@ public final class WorkflowTemplate {
                 String argument = filter.substring("default(".length(), filter.length() - 1).strip();
                 if (argument.length() < 2 || !(argument.startsWith("'") && argument.endsWith("'")
                         || argument.startsWith("\"") && argument.endsWith("\""))) {
-                    throw new IllegalArgumentException("default() attend une chaîne entre guillemets");
+                    throw new IllegalArgumentException("default() expects a quoted string");
                 }
                 filters.add(new Filter("default", argument.substring(1, argument.length() - 1)));
             } else {
-                throw new IllegalArgumentException("filtre inconnu « " + filter + " » (json, default('…'), urlencode, raw)");
+                throw new IllegalArgumentException("unknown filter '" + filter + "' (json, default('…'), urlencode, raw)");
             }
         }
         return new Placeholder(value, List.copyOf(filters));
@@ -228,7 +228,7 @@ public final class WorkflowTemplate {
         try {
             return JSON.writeValueAsString(value);
         } catch (RuntimeException e) {
-            throw new IllegalArgumentException("valeur non sérialisable en JSON");
+            throw new IllegalArgumentException("value not serializable to JSON");
         }
     }
 }

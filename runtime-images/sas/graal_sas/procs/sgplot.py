@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""PROC SGPLOT : les graphiques des rapports — VBAR, HBAR, VLINE (catégories, RESPONSE=, STAT=SUM|MEAN|FREQ,
-GROUP=, GROUPDISPLAY=CLUSTER|STACK, DATALABEL), SERIES et SCATTER (X=, Y=, GROUP=, MARKERS), XAXIS/YAXIS
-(LABEL=, GRID, VALUES=( … ) ignoré sauf la plage), KEYLEGEND, WHERE, FORMAT, LABEL.
+"""PROC SGPLOT: the charts of reports — VBAR, HBAR, VLINE (categories, RESPONSE=, STAT=SUM|MEAN|FREQ,
+GROUP=, GROUPDISPLAY=CLUSTER|STACK, DATALABEL), SERIES and SCATTER (X=, Y=, GROUP=, MARKERS), XAXIS/YAXIS
+(LABEL=, GRID, VALUES=( … ) ignored except the range), KEYLEGEND, WHERE, FORMAT, LABEL.
 
-Le graphique est dessiné en SVG (aucune bibliothèque graphique) : intégré au document ODS HTML ; ses données
-(une ligne par catégorie et groupe) vont à l'onglet ODS EXCEL et au listing. Les autres types de tracé
-(HISTOGRAM, DENSITY, REG, LOESS, BOXPLOT, BUBBLE, HEATMAP…) et BY sont hors liste (code 3)."""
+The chart is drawn in SVG (no charting library): embedded in the ODS HTML document; its data
+(one row per category and group) goes to the ODS EXCEL tab and to the listing. The other plot types
+(HISTOGRAM, DENSITY, REG, LOESS, BOXPLOT, BUBBLE, HEATMAP…) and BY are outside the list (code 3)."""
 
 import html
 import math
@@ -45,7 +45,7 @@ class ProcSgplot(Proc):
     def _opts(self, lx, line, kind, positional=True):
         pos, opts = [], {}
         while positional and not lx.at_end() and not lx.peek().is_op("/") and not lx.peek(1).is_op("="):
-            pos.append(lx.expect_name(f"{kind} : variable attendue"))
+            pos.append(lx.expect_name(f"{kind}: variable expected"))
         lx.accept_op("/")
         if True:
             while not lx.at_end():
@@ -53,7 +53,7 @@ class ProcSgplot(Proc):
                     continue
                 t = lx.next()
                 if t.kind != "NAME":
-                    raise SasError(f"{kind} : option attendue, trouvé « {lx._show(t)} »", line)
+                    raise SasError(f"{kind}: option expected, found '{lx._show(t)}'", line)
                 k = t.upper
                 if lx.accept_op("="):
                     if lx.accept_op("("):
@@ -80,22 +80,22 @@ class ProcSgplot(Proc):
                 _, opts = self._opts(lx, line, kind, positional=False)
                 axes[kind[0]] = opts
         if not plots:
-            raise SasError("PROC SGPLOT : aucune instruction de tracé (VBAR, SERIES…)", self.line)
+            raise SasError("PROC SGPLOT: no plot statement (VBAR, SERIES…)", self.line)
         kinds = {k for k, *_ in plots}
         if len(kinds & {"VBAR", "HBAR", "VLINE", "HLINE"}) and len(kinds & {"SERIES", "SCATTER"}):
-            raise Unsupported("PROC SGPLOT : barres ou VLINE mêlées à SERIES/SCATTER", self.line)
+            raise Unsupported("PROC SGPLOT: bars or VLINE mixed with SERIES/SCATTER", self.line)
         title = next((self.session.titles[k] for k in sorted(self.session.titles) if self.session.titles[k]), None)
         if kinds <= {"VBAR", "HBAR", "VLINE", "HLINE"}:
             graph, table = self._categorical(t, plots, axes)
         else:
             graph, table = self._xy(t, plots, axes)
         lines = [register(OutGraph(graph, table, title))]
-        lines.append(f"Graphique ({', '.join(sorted(kinds))}) : données tracées")
+        lines.append(f"Chart ({', '.join(sorted(kinds))}): plotted data")
         lines.extend(_render_text(table.headers, table.rows, table.aligns))
         lines.append(END)
         self.session.listing_write(lines, self)
 
-    # --- barres et lignes sur catégories ---------------------------------------------------------
+    # --- bars and lines over categories ----------------------------------------------------------
     def _categorical(self, t, plots, axes):
         series, cats_all, table_rows = [], [], []
         horizontal = plots[0][0] in ("HBAR", "HLINE")
@@ -106,7 +106,7 @@ class ProcSgplot(Proc):
                              "CATEGORYORDER", "MISSING"} | COSMETIC:
                     raise Unsupported(f"{kind} … {k}", line)
             if len(pos) != 1:
-                raise SasError(f"{kind} : une variable de catégorie attendue", line)
+                raise SasError(f"{kind}: a category variable expected", line)
             cat = t.col(pos[0])
             resp = t.col(str(opts["RESPONSE"])) if "RESPONSE" in opts else None
             stat = str(opts.get("STAT", "SUM" if resp is not None else "FREQ")).upper()
@@ -124,7 +124,7 @@ class ProcSgplot(Proc):
                 cl = display(cv, cat).strip()
                 internal.setdefault(cl, cv)
                 gl = display(rec[group.name], group).strip() if group is not None else (
-                    opts.get("LEGENDLABEL") or (resp.label or resp.name if resp is not None else "Effectif"))
+                    opts.get("LEGENDLABEL") or (resp.label or resp.name if resp is not None else "Frequency"))
                 a = agg.setdefault((gl, cl), [0.0, 0])
                 if resp is None:
                     a[0] += 1
@@ -163,9 +163,9 @@ class ProcSgplot(Proc):
             for c in cats:
                 if c not in cats_all:
                     cats_all.append(c)
-            ylab = f"{stat.capitalize()} de {resp.label or resp.name}" if resp is not None else (
-                "Pourcentage" if stat == "PERCENT" else "Effectif")
-        # réaligner chaque série sur la liste complète des catégories
+            ylab = f"{stat.capitalize()} of {resp.label or resp.name}" if resp is not None else (
+                "Percent" if stat == "PERCENT" else "Frequency")
+        # realign each series on the full list of categories
         cats = cats_all
         xlabel = axes.get("X", {}).get("LABEL") or (t.col(cat_name).label or cat_name)
         ylabel = axes.get("Y", {}).get("LABEL") or ylab
@@ -177,7 +177,7 @@ class ProcSgplot(Proc):
         rows = [[c] + [_num(s["values"][i]) for s in series] for i, c in enumerate(cats)]
         return svg, OutTable(headers, rows, ["L"] + ["R"] * len(series))
 
-    # --- séries et nuages de points ----------------------------------------------------------------
+    # --- series and scatter plots ------------------------------------------------------------------
     def _xy(self, t, plots, axes):
         series, xcol = [], None
         for kind, pos, opts, line in plots:
@@ -185,10 +185,10 @@ class ProcSgplot(Proc):
                 if k not in {"X", "Y", "GROUP", "MARKERS", "DATALABEL", "LEGENDLABEL"} | COSMETIC:
                     raise Unsupported(f"{kind} … {k}", line)
             if "X" not in opts or "Y" not in opts:
-                raise SasError(f"{kind} : X= et Y= attendus", line)
+                raise SasError(f"{kind}: X= and Y= expected", line)
             x, y = t.col(str(opts["X"])), t.col(str(opts["Y"]))
             if x.is_char or y.is_char:
-                raise Unsupported(f"{kind} avec une variable caractère en X ou Y", line)
+                raise Unsupported(f"{kind} with a character variable on X or Y", line)
             xcol = xcol or x
             group = t.col(str(opts["GROUP"])) if "GROUP" in opts else None
             pts = {}
@@ -208,7 +208,7 @@ class ProcSgplot(Proc):
         xlabel = axes.get("X", {}).get("LABEL") or (xcol.label or xcol.name)
         ylabel = axes.get("Y", {}).get("LABEL") or (series[0]["name"] if len(series) == 1 else "")
         svg = xy_svg(series, xcol, xlabel, ylabel, grid=any("GRID" in a for a in axes.values()))
-        headers = ["Série", xcol.label or xcol.name, "Valeur"]
+        headers = ["Series", xcol.label or xcol.name, "Value"]
         rows = [[s["name"], display(px, xcol).strip(), _num(py)] for s in series for px, py in s["points"]]
         return svg, OutTable(headers, rows, ["L", "R", "R"])
 
@@ -360,7 +360,7 @@ def bar_svg(cats, series, horizontal, xlabel, ylabel, grid=False):
 
 
 def _label(v, s):
-    """Étiquette de donnée : le format de la variable de réponse (SUM, MEAN), comme SAS ; sinon un nombre court."""
+    """Data label: the format of the response variable (SUM, MEAN), like SAS; otherwise a short number."""
     if s.get("fmt"):
         return html.escape(F.format_value(v, s["fmt"]).strip())
     return _tick(round(v, 6)) if abs(v) < 1e4 else _tick(v)
@@ -370,7 +370,7 @@ def xy_svg(series, xcol, xlabel, ylabel, grid=False):
     xs = [p[0] for s in series for p in s["points"]]
     ys = [p[1] for s in series for p in s["points"]]
     if not xs:
-        raise SasError("PROC SGPLOT : aucune donnée à tracer")
+        raise SasError("PROC SGPLOT: no data to plot")
     out = _frame(xlabel, ylabel, [s["name"] for s in series] if len(series) > 1 else [])
     a, b, axis = _value_axis(min(ys), max(ys), False, grid)
     if min(ys) > 0 and (max(ys) - min(ys)) < 0.5 * max(ys):
@@ -397,7 +397,7 @@ def xy_svg(series, xcol, xlabel, ylabel, grid=False):
 
 
 def _value_axis_free(lo, hi, grid):
-    """Axe des valeurs qui ne part pas de zéro (séries de niveaux, températures)."""
+    """Value axis that does not start at zero (level series, temperatures)."""
     a, b, ticks = _nice(lo, hi)
     pw, ph = W - ML - MR, H - MT - MB
     out = []

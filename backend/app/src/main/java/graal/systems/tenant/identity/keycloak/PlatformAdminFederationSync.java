@@ -28,10 +28,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Rapproche les realms de locataires EXISTANTS : ils recoivent le role et le mappeur d'IdP de
- * {@link PlatformAdminFederation}, et la configuration OIDC de leur IdP {@code admin} est remise
- * d'aplomb (la creation d'un locataire ne les pose que sur les nouveaux).
- * Idempotent, leader seulement, un realm en defaut n'arrete pas les suivants. Coupe avec
+ * Reconciles EXISTING tenant realms: they receive the role and the IdP mapper of
+ * {@link PlatformAdminFederation}, and the OIDC configuration of their {@code admin} IdP is put back
+ * in order (creating a tenant only sets them up on new ones).
+ * Idempotent, leader only, a failing realm does not stop the following ones. Turned off with
  * {@code keycloak.platform-admin-sync.enabled=false}.
  */
 @Slf4j
@@ -66,7 +66,7 @@ public class PlatformAdminFederationSync implements SmartLifecycle {
         this.endpoints = endpoints;
     }
 
-    /** Un tour. Rend les changements faits (« realm : ... »). */
+    /** One round. Returns the changes made ("realm: ..."). */
     List<String> syncOnce(Keycloak client) {
         List<String> changes = new ArrayList<>();
         if (!this.leadership.isLeader()) {
@@ -78,12 +78,12 @@ public class PlatformAdminFederationSync implements SmartLifecycle {
                 continue;
             }
             try {
-                PlatformAdminFederation.ensure(client.realm(name), this.endpoints).forEach(c -> changes.add(name + " : " + c));
+                PlatformAdminFederation.ensure(client.realm(name), this.endpoints).forEach(c -> changes.add(name + ": " + c));
             } catch (RuntimeException e) {
-                log.warn("realm {} : federation administrateur plateforme non rapprochee ce tour-ci : {}", name, e.toString());
+                log.warn("realm {}: platform administrator federation not reconciled this round: {}", name, e.toString());
             }
         }
-        changes.forEach(c -> log.info("federation administrateur plateforme rapprochee : {}", c));
+        changes.forEach(c -> log.info("platform administrator federation reconciled: {}", c));
         return changes;
     }
 
@@ -96,7 +96,7 @@ public class PlatformAdminFederationSync implements SmartLifecycle {
                 .onBackpressureDrop()
                 .concatMap(t -> Blocking.call(() -> syncOnce(this.keycloak.getObject()))
                         .onErrorResume(e -> {
-                            log.warn("federation administrateur plateforme : tour impossible : {}", e.toString());
+                            log.warn("platform administrator federation: pass impossible: {}", e.toString());
                             return Mono.empty();
                         }), 1)
                 .subscribe();

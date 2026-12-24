@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ProviderCreatePage } from '@/features/ai/llm/llm-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouveau fournisseur de la passerelle LLM. */
+/** New provider of the LLM gateway. */
 export const Route = createFileRoute('/$tenant/llm/providers/new')({ component: ProviderCreateRoute });
 
 function ProviderCreateRoute() {

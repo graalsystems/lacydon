@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# compat.sh — banc de compatibilité du pont YARN (ADR 0105, lot H12) : des clients Hadoop de plusieurs versions
-# (jars de Maven Central, résolus par Maven) jouent contre le pont compilé depuis src/ (Hadoop 3.4.3), un faux
-# graal-api local et un stockage S3 jetable (SeaweedFS, image épinglée de dev/compose.yaml). Rien ne sort de la
-# machine hormis la résolution Maven et le tirage de l'image.
+# compat.sh — compatibility bench of the YARN bridge (ADR 0105, lot H12): Hadoop clients of several versions
+# (Maven Central jars, resolved by Maven) play against the bridge compiled from src/ (Hadoop 3.4.3), a local fake
+# graal-api and a throwaway S3 storage (SeaweedFS, image pinned from dev/compose.yaml). Nothing leaves the
+# machine apart from the Maven resolution and the image pull.
 #
-#   runtime-images/yarn-bridge/compat/compat.sh [versions…]      (défaut : 3.1.1 3.3.6 3.4.3)
-#   COMPAT_SPARK=0 …                                             (sans la soumission Spark)
-#   COMPAT_KEEP=1 …                                              (garde le dossier de travail, pour lire les journaux)
-#   compat.sh 3.1.1@/usr/lib/jvm/java-8-openjdk-amd64 …         (un client sur un autre JDK, 8 ou plus)
-#   COMPAT_SPARK24_JAVA=<JAVA_HOME d'un JDK 8> …                 (plus une soumission Spark 2.4.8, jars Hadoop 3.1.1)
+#   runtime-images/yarn-bridge/compat/compat.sh [versions…]      (default: 3.1.1 3.3.6 3.4.3)
+#   COMPAT_SPARK=0 …                                             (without the Spark submission)
+#   COMPAT_KEEP=1 …                                              (keeps the working directory, to read the logs)
+#   compat.sh 3.1.1@/usr/lib/jvm/java-8-openjdk-amd64 …         (a client on another JDK, 8 or later)
+#   COMPAT_SPARK24_JAVA=<JAVA_HOME of a JDK 8> …                 (plus a Spark 2.4.8 submission, Hadoop 3.1.1 jars)
 #
-# Par version de client : (1) le protocole du RM émulé (CompatProbe : négociation SASL TOKEN, soumission, rapport,
-# liste, application inconnue, arrêt, refus sans jeton) ; (2) un `yarn jar … wordcount` de bout en bout — staging
-# et sortie en s3a://, l'application EXÉCUTÉE par le faux graal-api comme dans le pod d'un run (LocalReplay), le
-# client conclut par l'historique émulé, sortie relue et comparée ; (3) `mapred job -status` du job (chemin
-# Cluster.getJob → historique) et d'un job inconnu ; (4) ViewFS (ViewFileSystemOverloadScheme, Hadoop ≥ 3.3) : un
-# wordcount qui lit hdfs://nn/data, monté sur s3a://, sans aucun namenode. Puis (5) une soumission Spark 3.5 en mode
-# cluster (soumission seule : le faux graal-api l'accepte comme un pont `mode=distributed`, rien n'est exécuté).
+# Per client version: (1) the protocol of the emulated RM (CompatProbe: SASL TOKEN negotiation, submission, report,
+# list, unknown application, kill, refusal without a token); (2) an end-to-end `yarn jar … wordcount` — staging
+# and output in s3a://, the application EXECUTED by the fake graal-api as in a run pod (LocalReplay), the
+# client concludes through the emulated history, output read back and compared; (3) `mapred job -status` of the job (path
+# Cluster.getJob → history) and of an unknown job; (4) ViewFS (ViewFileSystemOverloadScheme, Hadoop ≥ 3.3): a
+# wordcount that reads hdfs://nn/data, mounted on s3a://, without any namenode. Then (5) a Spark 3.5 submission in cluster
+# mode (submission only: the fake graal-api accepts it like a `mode=distributed` bridge, nothing is executed).
 #
-# Exige : mvn, docker, curl, python3, un JDK 17 à 21 (`JAVA`, défaut `java` : l'UGI des clients Hadoop < 3.4 casse sur
-# un JDK 24 ou plus, Subject.getSubject). Le JDK qui COMPILE peut être plus récent (`JAVAC`). Les clés S3 du banc sont
-# tirées au lancement et ne sont écrites que dans le dossier de travail temporaire, effacé à la sortie.
-# Sortie : une ligne OK/KO/NA par contrôle et par version, puis la matrice ; code 1 si un contrôle échoue.
+# Requires: mvn, docker, curl, python3, a JDK 17 to 21 (`JAVA`, default `java`: the UGI of Hadoop clients < 3.4 breaks on
+# a JDK 24 or later, Subject.getSubject). The JDK that COMPILES can be newer (`JAVAC`). The bench S3 keys are
+# drawn at launch and only written in the temporary working directory, deleted on exit.
+# Output: one OK/KO/NA line per check and per version, then the matrix; code 1 if a check fails.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$HERE/../src"
@@ -42,11 +42,11 @@ pids=()
 cleanup() {
   for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done
   docker rm -f "$STORE" >/dev/null 2>&1 || true
-  if [ -n "${COMPAT_KEEP:-}" ]; then echo "dossier de travail gardé : $WORK (clés S3 du banc dedans : à effacer)"; else rm -rf "$WORK"; fi
+  if [ -n "${COMPAT_KEEP:-}" ]; then echo "working directory kept: $WORK (bench S3 keys inside: delete them)"; else rm -rf "$WORK"; fi
 }
 trap cleanup EXIT
 
-classpath() {  # $1 : répertoire, $2…: dépendances groupId:artifactId:version
+classpath() {  # $1: directory, $2…: groupId:artifactId:version dependencies
   local dir="$1"; shift
   mkdir -p "$dir"
   {
@@ -68,23 +68,23 @@ site() { { printf '<?xml version="1.0"?>\n<configuration>\n'; cat; printf '</con
 
 declare -A RESULT
 status=0
-check() {  # $1 version, $2 contrôle, $3 OK|KO|NA, $4 détail
+check() {  # $1 version, $2 check, $3 OK|KO|NA, $4 detail
   printf '%s %-28s %s\n' "$3" "[$1] $2" "${4:-}"
   RESULT["$1|$2"]="$3"
   if [ "$3" = KO ]; then status=1; fi
 }
 
-echo "== stockage S3 jetable ($STORE_IMAGE)"
+echo "== disposable S3 storage ($STORE_IMAGE)"
 printf '{"identities":[{"name":"compat","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}\n' \
   "$S3_AK" "$S3_SK" > "$WORK/s3.json"
 chmod 0644 "$WORK/s3.json"
-# Port PUBLIÉ sur la boucle locale, jamais l'IP du conteneur : sous Docker Desktop (WSL), l'IP d'un conteneur
-# n'est pas routée depuis l'hôte, et chaque curl attendait sans fin (mesuré le 2026-11-05, 172.17.0.2:8333).
-# Pont, clients et faux graal-api tournent tous sur l'hôte : 127.0.0.1 sert les deux moteurs.
+# Port PUBLISHED on loopback, never the container IP: under Docker Desktop (WSL), a container IP
+# is not routed from the host, and every curl waited forever (measured on 2026-11-05, 172.17.0.2:8333).
+# Bridge, clients and fake graal-api all run on the host: 127.0.0.1 serves both engines.
 docker run -d --rm --name "$STORE" -p 127.0.0.1::8333 -v "$WORK/s3.json:/etc/graal-s3.json:ro" "$STORE_IMAGE" \
   server -ip.bind=0.0.0.0 -s3 -s3.port=8333 -s3.config=/etc/graal-s3.json >/dev/null
 S3_PORT="$(docker port "$STORE" 8333/tcp | head -n 1 | sed 's/.*://')"
-[ -n "$S3_PORT" ] || { echo "port S3 du conteneur $STORE non publié"; exit 1; }
+[ -n "$S3_PORT" ] || { echo "S3 port of container $STORE not published"; exit 1; }
 S3_ENDPOINT="http://127.0.0.1:$S3_PORT"
 for _ in $(seq 1 60); do curl -sf --max-time 2 -o /dev/null "$S3_ENDPOINT/healthz" && break; sleep 1; done
 for _ in $(seq 1 30); do
@@ -93,11 +93,11 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 docker exec "$STORE" sh -c "echo 's3.bucket.list' | weed shell" 2>/dev/null | grep -q "$BUCKET" \
-  || { echo "seau $BUCKET non créé"; exit 1; }
+  || { echo "bucket $BUCKET not created"; exit 1; }
 echo "   $S3_ENDPOINT, seau $BUCKET"
 export AWS_ACCESS_KEY_ID="$S3_AK" AWS_SECRET_ACCESS_KEY="$S3_SK" AWS_DEFAULT_REGION=us-east-1
 
-echo "== pont YARN (src/, Hadoop 3.4.3) et côté run (LocalReplay, hadoop-aws 3.4.3)"
+echo "== YARN bridge (src/, Hadoop 3.4.3) and run side (LocalReplay, hadoop-aws 3.4.3)"
 H=org.apache.hadoop
 BRIDGE_CP="$(classpath "$WORK/bridge" $H:hadoop-common:3.4.3 $H:hadoop-yarn-client:3.4.3 $H:hadoop-mapreduce-client-core:3.4.3 \
   $H:hadoop-mapreduce-client-common:3.4.3 $H:hadoop-mapreduce-client-shuffle:3.4.3 $H:hadoop-hdfs-client:3.4.3 $H:hadoop-aws:3.4.3)"
@@ -112,14 +112,14 @@ GRAAL_YARN_TOKEN_KEY="$KEY" GRAAL_API_INTERNAL_URL="http://127.0.0.1:$API_PORT" 
   GRAAL_YARN_BRIDGE_PORT="$RM_PORT" GRAAL_YARN_HISTORY_PORT="$HIST_PORT" GRAAL_YARN_SCHEDULER_PORT="$SCHED_PORT" \
   GRAAL_YARN_NODES_PORT="$NODES_PORT" \
   "$JAVA" -cp "$WORK/bridge/classes:$BRIDGE_CP" graal.systems.yarn.Bridge > "$WORK/bridge.log" 2>&1 & pids+=($!)
-for _ in $(seq 1 60); do grep -q "sur 127.0.0.1:$RM_PORT" "$WORK/bridge.log" 2>/dev/null && break; sleep 1; done
-grep -q "sur 127.0.0.1:$RM_PORT" "$WORK/bridge.log" || { echo "le pont n'a pas démarré"; tail -20 "$WORK/bridge.log"; exit 1; }
+for _ in $(seq 1 60); do grep -q "listening on 127.0.0.1:$RM_PORT" "$WORK/bridge.log" 2>/dev/null && break; sleep 1; done
+grep -q "listening on 127.0.0.1:$RM_PORT" "$WORK/bridge.log" || { echo "the bridge did not start"; tail -20 "$WORK/bridge.log"; exit 1; }
 GRAAL_YARN_TOKEN_KEY="$KEY" GRAAL_YARN_HISTORY_PORT="$HIST_PORT" "$JAVA" -cp "$WORK/bridge/classes:$BRIDGE_CP" \
   graal.systems.yarn.TokenTool "$WORK/graal-yarn.tokens" "127.0.0.1:$RM_PORT" compat bridge-1 project-1 identity-1 3600 >/dev/null
 export HADOOP_TOKEN_FILE_LOCATION="$WORK/graal-yarn.tokens" HADOOP_USER_NAME=compat
 
-# La configuration du client, rendue comme YarnClientConfig (backend) : seau du pont en fs.defaultFS, adresses du RM et
-# de l'historique, staging relatif au seau, am-access-disabled. $1 : dossier, $2… : propriétés core-site en plus.
+# The client configuration, rendered like YarnClientConfig (backend): bridge bucket as fs.defaultFS, RM and history
+# addresses, staging relative to the bucket, am-access-disabled. $1: directory, $2…: extra core-site properties.
 client_conf() {
   local dir="$1"; shift
   mkdir -p "$dir"
@@ -133,7 +133,7 @@ client_conf() {
   { property mapreduce.framework.name yarn; property mapreduce.jobhistory.address "127.0.0.1:$HIST_PORT"
     property yarn.app.mapreduce.am.staging-dir /tmp/hadoop-yarn/staging; property mapreduce.job.am-access-disabled true
     property mapreduce.client.completion.pollinterval 1000; } | site "$dir/mapred-site.xml"
-  # La progression et la conclusion du client (« Job … completed successfully », compteurs) passent par log4j.
+  # The client’s progress and conclusion ("Job … completed successfully", counters) go through log4j.
   printf '%s\n' 'log4j.rootLogger=WARN, console' 'log4j.logger.org.apache.hadoop.mapreduce.Job=INFO' \
     'log4j.logger.org.apache.hadoop.mapred.JobClient=INFO' 'log4j.logger.org.apache.spark.deploy.yarn.Client=INFO' \
     'log4j.appender.console=org.apache.log4j.ConsoleAppender' 'log4j.appender.console.target=System.err' \
@@ -141,7 +141,7 @@ client_conf() {
     > "$dir/log4j.properties"
 }
 
-# Hadoop 3.1 lit le résolveur DNS interne du JDK (SecurityUtil$QualifiedHostResolver) : export explicite sur JDK 17+.
+# Hadoop 3.1 reads the JDK’s internal DNS resolver (SecurityUtil$QualifiedHostResolver): explicit export on JDK 17+.
 JVM_OPENS=(--add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.nio=ALL-UNNAMED --add-opens java.base/sun.nio.ch=ALL-UNNAMED
            --add-exports java.base/sun.net.dns=ALL-UNNAMED --add-exports java.base/sun.net.util=ALL-UNNAMED)
 python3 - "$WORK/words.txt" "$WORK/expected.txt" <<'PY'
@@ -153,26 +153,26 @@ counts = collections.Counter(w for l in lines for w in l.split())
 open(sys.argv[2], "w").write("".join("%s\t%d\n" % (w, counts[w]) for w in sorted(counts)))
 PY
 
-# wordcount de bout en bout ; $1 version, $2 nom du contrôle, $3 conf, $4 entrée, $5 sortie
+# end-to-end wordcount; $1 version, $2 name of the check, $3 conf, $4 input, $5 output
 wordcount() {
   local v="$1" name="$2" conf="$3" in="$4" out="$5" slug
   slug="$(tr -c 'A-Za-z0-9\n' '-' <<< "$2")"
   local log="$WORK/client-$1/$slug.log"
-  # Code de sortie de l'exemple = waitForCompletion (le client 3.1 journalise par slf4j sans liaison : rien ne s'affiche).
+  # Exit code of the example = waitForCompletion (the 3.1 client logs through slf4j without a binding: nothing is printed).
   if "$JAVA" "${JVM_OPENS[@]}" -cp "$conf:$CP" org.apache.hadoop.util.RunJar "$EXAMPLES" wordcount "$in" "$out" > "$log" 2>&1; then
     local job; job="$(grep -o 'job_[0-9]*_[0-9]*' "$log" | head -1 || true)"
-    if [ -z "$job" ]; then  # l'identifiant de la dernière soumission avec ressources, vue par le faux graal-api
-      job="$(grep 'ressources=[1-9]' "$WORK/api.log" | tail -1 | grep -o 'application_[0-9]*_[0-9]*' | sed 's/^application_/job_/' || true)"
+    if [ -z "$job" ]; then  # the identifier of the last submission with resources, seen by the fake graal-api
+      job="$(grep 'resources=[1-9]' "$WORK/api.log" | tail -1 | grep -o 'application_[0-9]*_[0-9]*' | sed 's/^application_/job_/' || true)"
     fi
     "$JAVA" "${JVM_OPENS[@]}" -cp "$conf:$CP" org.apache.hadoop.fs.FsShell -cat "$out/part-r-*" 2>/dev/null | sort > "$WORK/client-$v/$slug.out"
     if cmp -s "$WORK/client-$v/$slug.out" "$WORK/expected.txt"; then
-      check "$v" "$name" OK "$job, $(grep -m1 -o 'Map input records=[0-9]*' "$log" || echo 'compteurs non journalisés'), sortie relue = attendue"
+      check "$v" "$name" OK "$job, $(grep -m1 -o 'Map input records=[0-9]*' "$log" || echo 'counters not logged'), output read back = expected"
     else
-      check "$v" "$name" KO "$job : sortie différente de l'attendue"; diff "$WORK/expected.txt" "$WORK/client-$v/$slug.out" | head -5 || true
+      check "$v" "$name" KO "$job: output differs from the expected one"; diff "$WORK/expected.txt" "$WORK/client-$v/$slug.out" | head -5 || true
     fi
     LAST_JOB="$job"
   else
-    check "$v" "$name" KO "voir ci-dessous"; grep -v -E '^\s+at |^Picked up|^SLF4J' "$log" | grep -E "Exception|ERROR|Error|Caused" | head -8 || true
+    check "$v" "$name" KO "see below"; grep -v -E '^\s+at |^Picked up|^SLF4J' "$log" | grep -E "Exception|ERROR|Error|Caused" | head -8 || true
     LAST_JOB=""
   fi
 }
@@ -194,9 +194,9 @@ for spec in "${VERSIONS[@]}"; do
   "$JAVAC" --release "$release" -nowarn -encoding UTF-8 -cp "$CP" -d "$WORK/client-$v/classes" "$HERE/CompatProbe.java"
   if "$JAVA" "${JVM_OPENS[@]}" -cp "$WORK/client-$v/classes:$CP" CompatProbe "127.0.0.1:$RM_PORT" \
        "$WORK/graal-yarn.tokens" 2>"$WORK/client-$v/stderr.log" > "$WORK/client-$v/probe.log"; then
-    check "$v" "protocole RM" OK "$(grep -c '^OK' "$WORK/client-$v/probe.log") contrôles"
+    check "$v" "RM protocol" OK "$(grep -c '^OK' "$WORK/client-$v/probe.log") checks"
   else
-    check "$v" "protocole RM" KO "$(grep '^KO' "$WORK/client-$v/probe.log" | tr '\n' ' ')"; tail -5 "$WORK/client-$v/stderr.log"
+    check "$v" "protocol RM" KO "$(grep '^KO' "$WORK/client-$v/probe.log" | tr '\n' ' ')"; tail -5 "$WORK/client-$v/stderr.log"
   fi
 
   client_conf "$WORK/client-$v/conf"
@@ -209,18 +209,18 @@ for spec in "${VERSIONS[@]}"; do
   if [ -n "$LAST_JOB" ]; then
     if "$JAVA" "${JVM_OPENS[@]}" -cp "$WORK/client-$v/conf:$CP" org.apache.hadoop.mapred.JobClient -status "$LAST_JOB" \
          > "$WORK/client-$v/status.log" 2>&1 && grep -q "SUCCEEDED" "$WORK/client-$v/status.log"; then
-      check "$v" "historique (job -status)" OK "$LAST_JOB SUCCEEDED, $(grep -c '=' "$WORK/client-$v/status.log") compteurs"
+      check "$v" "history (job -status)" OK "$LAST_JOB SUCCEEDED, $(grep -c '=' "$WORK/client-$v/status.log") counters"
     else
-      check "$v" "historique (job -status)" KO "$(grep -E 'state|Exception' "$WORK/client-$v/status.log" | head -2 | tr '\n' ' ')"
+      check "$v" "history (job -status)" KO "$(grep -E 'state|Exception' "$WORK/client-$v/status.log" | head -2 | tr '\n' ' ')"
     fi
   else
-    check "$v" "historique (job -status)" KO "pas de job à relire"
+    check "$v" "history (job -status)" KO "no job to read back"
   fi
   if "$JAVA" "${JVM_OPENS[@]}" -cp "$WORK/client-$v/conf:$CP" org.apache.hadoop.mapred.JobClient -status job_1_9999 \
        > "$WORK/client-$v/unknown.log" 2>&1; then
-    check "$v" "historique (job inconnu)" KO "aucune erreur"
+    check "$v" "history (unknown job)" KO "no error"
   else
-    check "$v" "historique (job inconnu)" OK "$(grep -m1 -o -E 'Could not find job[^.]*|ApplicationNotFound[A-Za-z]*' "$WORK/client-$v/unknown.log" || echo refusé)"
+    check "$v" "history (unknown job)" OK "$(grep -m1 -o -E 'Could not find job[^.]*|ApplicationNotFound[A-Za-z]*' "$WORK/client-$v/unknown.log" || echo refused)"
   fi
 
   if "$JAVA" -cp "$CP" org.apache.hadoop.util.VersionInfo 2>/dev/null | head -1 | grep -qE 'Hadoop 3\.[3-9]'; then
@@ -230,13 +230,13 @@ for spec in "${VERSIONS[@]}"; do
       "s3a://$BUCKET/hdfs/data/$v/in/words.txt" > "$WORK/client-$v/put-viewfs.log" 2>&1 || true
     wordcount "$v" "ViewFS hdfs:// → s3a://" "$WORK/client-$v/conf-viewfs" "hdfs://nn/data/$v/in" "s3a://$BUCKET/compat/$v/out-viewfs"
   else
-    check "$v" "ViewFS hdfs:// → s3a://" NA "ViewFileSystemOverloadScheme absent de hadoop-common $hv"
+    check "$v" "ViewFS hdfs:// → s3a://" NA "ViewFileSystemOverloadScheme absent from hadoop-common $hv"
   fi
 done
 JAVA="$JAVA_SERVER"; JVM_OPENS=("${SERVER_OPENS[@]}")
 
 if [ "${COMPAT_SPARK:-1}" != 0 ]; then
-  echo "== client Spark $SPARK_VERSION (Hadoop $SPARK_HADOOP), mode cluster, soumission seule"
+  echo "== Spark $SPARK_VERSION client (Hadoop $SPARK_HADOOP), cluster mode, submission only"
   SPARK_CP="$(classpath "$WORK/spark" org.apache.spark:spark-yarn_2.12:"$SPARK_VERSION" $H:hadoop-aws:"$SPARK_HADOOP")"
   client_conf "$WORK/spark/conf"
   SPARK_OPENS=()
@@ -251,14 +251,14 @@ if [ "${COMPAT_SPARK:-1}" != 0 ]; then
        --conf "spark.yarn.stagingDir=s3a://$BUCKET/spark-staging" --conf spark.ui.enabled=false \
        "$EXAMPLES" 10 > "$WORK/spark/submit.log" 2>&1 \
      && [ "$(grep -c 'type=SPARK' "$WORK/api.log" || true)" -gt "$before" ]; then
-    check "spark-$SPARK_VERSION" "soumission mode cluster" OK "$(grep -m1 'type=SPARK' "$WORK/api.log" | cut -d' ' -f3-6)"
+    check "spark-$SPARK_VERSION" "submission mode cluster" OK "$(grep -m1 'type=SPARK' "$WORK/api.log" | cut -d' ' -f3-6)"
   else
-    check "spark-$SPARK_VERSION" "soumission mode cluster" KO "voir ci-dessous"; grep -E "Exception|ERROR" "$WORK/spark/submit.log" | head -8
+    check "spark-$SPARK_VERSION" "cluster mode submission" KO "see below"; grep -E "Exception|ERROR" "$WORK/spark/submit.log" | head -8
   fi
 fi
 
 if [ -n "${COMPAT_SPARK24_JAVA:-}" ]; then
-  echo "== client Spark 2.4.8 (jars Hadoop 3.1.1, JDK 8), mode cluster, soumission seule"
+  echo "== Spark 2.4.8 client (Hadoop 3.1.1 jars, JDK 8), cluster mode, submission only"
   SPARK24_CP="$(classpath "$WORK/spark24" org.apache.spark:spark-yarn_2.11:2.4.8 $H:hadoop-client:3.1.1 \
     $H:hadoop-yarn-client:3.1.1 $H:hadoop-yarn-api:3.1.1 $H:hadoop-yarn-common:3.1.1 $H:hadoop-aws:3.1.1 \
     $H:hadoop-mapreduce-examples:3.1.1)"
@@ -271,16 +271,16 @@ if [ -n "${COMPAT_SPARK24_JAVA:-}" ]; then
        --conf "spark.yarn.stagingDir=s3a://$BUCKET/spark-staging" --conf spark.ui.enabled=false \
        "$EXAMPLES24" 10 > "$WORK/spark24/submit.log" 2>&1 \
      && [ "$(grep -c 'type=SPARK' "$WORK/api.log" || true)" -gt "$before" ]; then
-    check "spark-2.4.8" "soumission mode cluster" OK "$(grep 'type=SPARK' "$WORK/api.log" | tail -1 | cut -d' ' -f3-8)"
+    check "spark-2.4.8" "submission mode cluster" OK "$(grep 'type=SPARK' "$WORK/api.log" | tail -1 | cut -d' ' -f3-8)"
   else
-    check "spark-2.4.8" "soumission mode cluster" KO "voir ci-dessous"
+    check "spark-2.4.8" "cluster mode submission" KO "see below"
     grep -v -E '^\s+at |^Picked up' "$WORK/spark24/submit.log" | grep -E "Exception|ERROR|Error|Caused" | head -8 || true
   fi
 fi
 
-echo "== matrice (pont Hadoop 3.4.3, stockage $STORE_IMAGE, JDK $("$JAVA" -version 2>&1 | grep -m1 version | cut -d'"' -f2))"
+echo "== matrix (Hadoop 3.4.3 bridge, storage $STORE_IMAGE, JDK $("$JAVA" -version 2>&1 | grep -m1 version | cut -d'"' -f2))"
 for k in "${!RESULT[@]}"; do printf '%-4s %s\n' "${RESULT[$k]}" "${k/|/ — }"; done | sort -k2
-echo "== appels reçus par le faux graal-api"
+echo "== calls received by the fake graal-api"
 grep -v "^API run" "$WORK/api.log" | sed -E 's/application_[0-9]+_[0-9]+/application_…/g' | sort | uniq -c
 grep "^API run" "$WORK/api.log" || true
 exit $status

@@ -2,10 +2,10 @@
    exit: 0
    tables: WORK.R, WORK.F
    unordered: WORK.F
-   construct: PROC SQL — une condition vaut 1 ou 0 (agrégats, arithmétique, colonne)
+   construct: PROC SQL — a condition is worth 1 or 0 (aggregates, arithmetic, column)
 */
-/* En SAS une condition est un nombre, jamais manquant : x > y avec x manquant vaut 0 (le manquant est
-   plus petit que tout), x IN (…) avec x manquant vaut 0. */
+/* In SAS a condition is a number, never missing: x > y with x missing is 0 (missing is
+   smaller than everything), x IN (…) with x missing is 0. */
 data t;
   input g $ x y;
   datalines;

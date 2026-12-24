@@ -7,23 +7,24 @@ import { assertProjectAllowed, defineTool, type ToolContext } from './types.ts';
 import { id, items, notification, NOTIFY_OPERATIONS, pageQuery, pageShape, paged, pick } from './shared.ts';
 
 /**
- * Magasins GÉRÉS non SQL (ADR 0120, lot 5) : graphe (Neo4j), vecteurs (Qdrant, Milvus), recherche (OpenSearch,
- * Ecphoria — ADR 0126 : mémoire d'agents à recherche hybride, REST authentifié par clés).
- * Trois lectures (`list_datastores`, `get_datastore`, `list_datastore_engines`) et quatre écritures
- * (`create_datastore`, `scale_datastore`, `start_datastore`, `stop_datastore`), aucune destructive : arrêter garde
- * les volumes et `start_datastore` le ramène ; supprimer un magasin reste un geste humain (console), comme régler
- * la politique des moteurs (`PUT /datastore-engines/…`, administrateur de la plateforme) — aucun outil ne l'appelle
+ * Non-SQL MANAGED data stores (ADR 0120, lot 5): graph (Neo4j), vectors (Qdrant, Milvus), search (OpenSearch,
+ * Ecphoria — ADR 0126: agent memory with hybrid search, REST authenticated by keys).
+ * Three reads (`list_datastores`, `get_datastore`, `list_datastore_engines`) and four writes
+ * (`create_datastore`, `scale_datastore`, `start_datastore`, `stop_datastore`), none destructive: stopping keeps
+ * the volumes and `start_datastore` brings it back; deleting a data store remains a human action (console), as
+ * does setting the engine policy (`PUT /datastore-engines/…`, platform administrator) — no tool calls it
  * (`test/contract.test.ts`).
  *
- * Projection stricte : un magasin ne rend JAMAIS de compte ni de secret (graal-api n'en rend pas ; la connexion du
- * projet, `connection_id`, les porte). Le certificat auto-signé est public (à épingler) : il est rendu par
- * `get_datastore` seulement. Les opérations de ce contexte déclarent `application/json` (pas de média `vnd`).
+ * Strict projection: a data store NEVER returns an account or a secret (graal-api returns none; the project's
+ * connection, `connection_id`, carries them). The self-signed certificate is public (to be pinned): it is
+ * returned by `get_datastore` only. The operations of this context declare `application/json` (no `vnd` media).
  *
- * Validations bon marché AVANT le réseau (règle 6) : moteur connu, réplicas et copies entiers ; et, pour
- * `create_datastore` et `scale_datastore`, les bornes de la politique EFFECTIVE du locataire (`GET
- * /datastore-engines`) — le serveur reste le juge (400 `DATASTORE_INVALID` nommant le champ). `scale_datastore` ne
- * fait que MONTER (revue de sécurité du 2026-11-14) : une descente draine des membres et supprime leurs volumes
- * (PVC), elle est refusée ici, nommément, avant toute écriture — geste humain, par la console ou l'API.
+ * Cheap validations BEFORE the network (rule 6): known engine, whole numbers of replicas and copies; and, for
+ * `create_datastore` and `scale_datastore`, the bounds of the tenant's EFFECTIVE policy (`GET
+ * /datastore-engines`) — the server remains the judge (400 `DATASTORE_INVALID` naming the field).
+ * `scale_datastore`
+ * only scales UP (security review of 2026-11-14): a scale-down drains members and deletes their volumes
+ * (PVC), it is refused here, explicitly, before any write — a human action, through the console or the API.
  */
 
 const ENGINES = ['neo4j', 'milvus', 'qdrant', 'opensearch', 'ecphoria'] as const;
@@ -104,9 +105,9 @@ type EnginePolicy = {
 };
 
 /**
- * Les options rendues : Ecphoria ajoute le fournisseur de vecteurs, le profil lexical, les clients externes et les
- * clés clientes par leur NOM et leur rôle seulement (leur empreinte SHA-256 ne sert à aucun agent, le secret
- * n'existe pas côté graal).
+ * The options returned: Ecphoria adds the vector provider, the lexical profile, the external clients and the
+ * client keys by their NAME and role only (their SHA-256 fingerprint is of no use to any agent, the secret
+ * does not exist on the graal side).
  */
 function optionsView(options: NonNullable<Store['options']>) {
   return {
@@ -165,7 +166,7 @@ async function readPolicy(context: ToolContext, engine: string): Promise<EngineP
   return (Array.isArray(data) ? data : []).find((item) => item.engine === engine);
 }
 
-/** Bornes effectives (politique ∩ capacité, `DataStorePolicies.validateRequest`) ; Neo4j Community : une réplique. */
+/** Effective bounds (policy ∩ capacity, `DataStorePolicies.validateRequest`); Neo4j Community: one replica. */
 function checkReplication(
   policy: EnginePolicy,
   edition: string | undefined,
@@ -199,7 +200,7 @@ type EcphoriaArgs = {
   external_clients?: { namespace: string; pod_labels: Record<string, string> }[] | undefined;
 };
 
-/** `options` d'un Ecphoria (`EcphoriaDataStoreOptions`) : le serveur reste le juge (400 `DATASTORE_INVALID`). */
+/** `options` of an Ecphoria (`EcphoriaDataStoreOptions`): the server remains the judge (400 `DATASTORE_INVALID`). */
 function ecphoriaOptions(args: EcphoriaArgs) {
   const provider = args.embedding_provider ?? 'none';
   return {
@@ -236,7 +237,7 @@ export const listDatastores = defineTool({
       accept: JSON_MEDIA,
     });
     const page = items<{ project_id?: string }>(data);
-    // Quand l'Application est limitée à un projet, on ne montre que ses magasins.
+    // When the Application is limited to a project, we only show its data stores.
     const scoped = context.tenant.projectId
       ? { ...page, items: page.items.filter((store) => store.project_id === context.tenant.projectId) }
       : page;
@@ -409,7 +410,7 @@ export const createDatastore = defineTool({
       method: 'GET',
       path: '/datastore-engines',
       operationId: 'findDataStoreEngines',
-      when: 'bornes avant création',
+      when: 'bounds before creation',
     },
     { method: 'POST', path: '/datastores', operationId: 'createDataStore' },
     ...NOTIFY_OPERATIONS,
@@ -472,8 +473,8 @@ export const createDatastore = defineTool({
     });
     const notified = await context.notify({
       icon: 'database',
-      subject: `Magasin créé : ${args.name}`,
-      body: `Un agent MCP a créé le magasin ${args.engine} « ${args.name} » (${replicas} réplique(s)).`,
+      subject: `Data store created: ${args.name}`,
+      body: `An MCP agent created the ${args.engine} data store "${args.name}" (${replicas} replica(s)).`,
       vars: { action: 'create_datastore', datastore_id: data?.id ?? '', engine: args.engine },
       to: await recipientsFor(context.api, args.project_id),
     });
@@ -511,16 +512,16 @@ export const scaleDatastore = defineTool({
       method: 'GET',
       path: '/datastores/{datastoreId}',
       operationId: 'findDataStoreById',
-      when: 'lecture avant mise à l’échelle (garde de projet, bornes)',
+      when: 'read before scaling (project guard, bounds)',
     },
-    { method: 'GET', path: '/datastore-engines', operationId: 'findDataStoreEngines', when: 'bornes' },
+    { method: 'GET', path: '/datastore-engines', operationId: 'findDataStoreEngines', when: 'bounds' },
     { method: 'PATCH', path: '/datastores/{datastoreId}', operationId: 'updateDataStore' },
     ...NOTIFY_OPERATIONS,
   ],
   async run(context, args) {
     const before = await readStore(context, args.datastore_id);
     if (before.project_id) assertProjectAllowed(context.tenant, before.project_id);
-    // Revue de sécurité du 2026-11-14 : la DESCENTE supprime les volumes des membres retirés — jamais par un agent.
+    // Security review of 2026-11-14: a SCALE-DOWN deletes the volumes of the removed members — never by an agent.
     const current = before.replication?.replicas ?? 1;
     if (args.replicas < current)
       throw new TypeError(
@@ -546,8 +547,8 @@ export const scaleDatastore = defineTool({
     const name = data?.name ?? before.name ?? args.datastore_id;
     const notified = await context.notify({
       icon: 'database',
-      subject: `Magasin à ${args.replicas} réplique(s) : ${name}`,
-      body: `Un agent MCP a porté le magasin « ${name} » de ${before.replication?.replicas ?? '?'} à ${args.replicas} réplique(s).`,
+      subject: `Data store at ${args.replicas} replica(s): ${name}`,
+      body: `An MCP agent scaled data store "${name}" from ${before.replication?.replicas ?? '?'} to ${args.replicas} replica(s).`,
       vars: { action: 'scale_datastore', datastore_id: args.datastore_id, replicas: String(args.replicas) },
       to: await recipientsFor(context.api, before.project_id),
     });
@@ -560,11 +561,11 @@ export const scaleDatastore = defineTool({
   },
 });
 
-/** Lit le magasin (garde de projet), demande la bascule, notifie : `start` et `stop` ne diffèrent que du sens. */
+/** Reads the data store (project guard), requests the switch, notifies: `start` and `stop` differ only in direction. */
 async function toggleDatastore(context: ToolContext, datastoreId: string, action: 'start' | 'stop') {
   const before = await readStore(context, datastoreId);
   if (before.project_id) assertProjectAllowed(context.tenant, before.project_id);
-  // 202 : la plateforme remet toutes les répliques (start) ou zéro (stop) ; l'état se lit ensuite.
+  // 202: the platform restores all replicas (start) or zero (stop); the state is read afterwards.
   await context.api.call<unknown>({
     method: 'POST',
     path: `${storePath(datastoreId)}/${action}`,
@@ -573,11 +574,11 @@ async function toggleDatastore(context: ToolContext, datastoreId: string, action
   const name = before.name ?? datastoreId;
   const notified = await context.notify({
     icon: action === 'start' ? 'play' : 'pause',
-    subject: `Magasin ${action === 'start' ? 'démarré' : 'arrêté'} : ${name}`,
+    subject: `Data store ${action === 'start' ? 'started' : 'stopped'}: ${name}`,
     body:
       action === 'start'
-        ? `Un agent MCP a démarré le magasin « ${name} ».`
-        : `Un agent MCP a arrêté le magasin « ${name} » ; ses volumes sont gardés.`,
+        ? `An MCP agent started data store "${name}".`
+        : `An MCP agent stopped data store "${name}"; its volumes are kept.`,
     vars: { action: `${action}_datastore`, datastore_id: datastoreId, engine: before.engine ?? '' },
     to: await recipientsFor(context.api, before.project_id),
   });
@@ -597,7 +598,7 @@ const TOGGLE_OPERATIONS = (action: 'start' | 'stop') =>
       method: 'GET',
       path: '/datastores/{datastoreId}',
       operationId: 'findDataStoreById',
-      when: 'lecture avant bascule (garde de projet)',
+      when: 'read before switchover (project guard)',
     },
     {
       method: 'POST',
@@ -637,7 +638,7 @@ export const stopDatastore = defineTool({
 export const datastoreReadTools = [listDatastores, getDatastore, listDatastoreEngines];
 export const datastoreWriteTools = [createDatastore, scaleDatastore, startDatastore, stopDatastore];
 
-/** Les noms des sept outils, éprouvés par `test/tools-datastores.test.ts`. */
+/** The names of the seven tools, tested by `test/tools-datastores.test.ts`. */
 export const DATASTORE_TOOL_NAMES: string[] = [...datastoreReadTools, ...datastoreWriteTools].map(
   (tool) => tool.name,
 );

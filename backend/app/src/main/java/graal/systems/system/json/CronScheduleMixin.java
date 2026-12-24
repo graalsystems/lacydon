@@ -40,7 +40,7 @@ public abstract class CronScheduleMixin {
     @JsonProperty("device_id")
     private String deviceId;
 
-    // Addition du 2026-10-06 : NON_EMPTY, absente du JSON tant qu'on ne la pose pas (ADR 0014).
+    // Addition of 2026-10-06: NON_EMPTY, absent from the JSON as long as it is not set (ADR 0014).
     @JsonProperty("catch_up")
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
     private String catchUp;

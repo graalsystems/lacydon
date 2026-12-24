@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiDocsPage } from '@/features/api-docs/api-docs-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Documentation interactive de l'API (D3, 2026-10-27) : menu utilisateur et palette ⌘K, groupe « Aide ». */
+/** Interactive API documentation (D3, 2026-10-27): user menu and ⌘K palette, "Help" group. */
 export const Route = createFileRoute('/$tenant/api-docs')({ component: ApiDocsRoute });
 
 function ApiDocsRoute() {

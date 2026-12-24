@@ -15,11 +15,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Les conventions de nommage et d'appartenance PARTAGÉES avec le proxy {@code system.api.mlflow}
- * (recopiées, pas importées : deux adaptateurs ne dépendent pas l'un de l'autre,
- * {@code HexagonalArchitectureTest}). Les changer d'un côté sans l'autre casserait la visibilité
- * croisée : ce que le client {@code mlflow} écrit par le proxy ne se verrait plus dans {@code /api/v1}.
- * {@code MlflowNamesAgreementTest} compare les deux.
+ * The naming and ownership conventions SHARED with the {@code system.api.mlflow} proxy
+ * (copied, not imported: two adapters do not depend on each other,
+ * {@code HexagonalArchitectureTest}). Changing them on one side without the other would break cross
+ * visibility: what the {@code mlflow} client writes through the proxy would no longer be visible in {@code
+ * /api/v1}.
+ * {@code MlflowNamesAgreementTest} compares the two.
  */
 public final class MlflowNames {
 
@@ -30,12 +31,12 @@ public final class MlflowNames {
     private MlflowNames() {
     }
 
-    /** Préfixe d'une expérience : {@code <locataire>/<projet>/}. */
+    /** Prefix of an experiment: {@code <tenant>/<project>/}. */
     public static String experimentPrefix(String tenant, String project) {
         return tenant + "/" + project + "/";
     }
 
-    /** Préfixe d'un modèle enregistré : {@code <locataire>.<projet>.} (MLflow refuse « / » et « : »). */
+    /** Prefix of a registered model: {@code <tenant>.<project>.} (MLflow refuses "/" and ":"). */
     public static String registryPrefix(String tenant, String project) {
         return tenant + "." + project + ".";
     }
@@ -44,7 +45,7 @@ public final class MlflowNames {
         return registryPrefix(tenant, project) + name;
     }
 
-    /** L'identifiant graal d'un modèle : {@code <projet>.<nom>} — l'identifiant de projet ne porte pas de point. */
+    /** The graal identifier of a model: {@code <project>.<name>} — the project identifier contains no dot. */
     public static String modelId(String project, String name) {
         return project + "." + name;
     }
@@ -54,14 +55,14 @@ public final class MlflowNames {
     }
 
     /**
-     * Une valeur du langage de filtre de MLflow, entre apostrophes et échappée ({@code '} doublée) :
-     * le filtre n'est pas du SQL, mais MLflow le traduit en SQL ; une valeur ne doit jamais en sortir.
+     * A value of MLflow's filter language, between single quotes and escaped ({@code '} doubled):
+     * the filter is not SQL, but MLflow translates it into SQL; a value must never break out of it.
      */
     public static String literal(String value) {
         return "'" + quote(value) + "'";
     }
 
-    /** {@code tags.`<clé>` = '<valeur>'}. */
+    /** {@code tags.`<key>` = '<value>'}. */
     public static String tagEquals(String key, String value) {
         return "tags.`" + key + "` = " + literal(value);
     }
@@ -86,7 +87,7 @@ public final class MlflowNames {
         return null;
     }
 
-    /** Les tags hors {@code graal.*} (et hors {@code mlflow.*}, réservés à MLflow). */
+    /** The tags other than {@code graal.*} (and other than {@code mlflow.*}, reserved for MLflow). */
     public static Map<String, String> userTags(JsonNode node) {
         Map<String, String> tags = new LinkedHashMap<>();
         JsonNode array = node == null ? null : node.get("tags");
@@ -101,7 +102,7 @@ public final class MlflowNames {
         return tags;
     }
 
-    /** Un nom de fichier sûr pour l'archive d'une version. */
+    /** A safe file name for a version's archive. */
     public static String fileName(String name) {
         String safe = name == null ? "model" : name.replaceAll("[^A-Za-z0-9._-]", "_");
         return safe.isBlank() ? "model" : safe;

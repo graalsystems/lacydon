@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-# mxnet — runtime des jobs MXNet (docs/design/orchestrateur-runs.md §3.12, D-O5).
+# mxnet — runtime of MXNet jobs (docs/design/run-orchestrator.md §3.12, D-O5).
 #
-# ⚠ IMAGE FIGÉE, PROJET RETIRÉ. Apache MXNet est passé à l'Apache Attic (2023) : plus
-# aucune version, plus aucun correctif, y compris de sécurité. 1.9.1 est la dernière
-# version publiée ; elle ne connaît que Python <= 3.8 côté roues testées, et Python 3.8
-# est lui-même en fin de vie (octobre 2024). Cette image n'existe que pour faire tourner
-# des jobs mxnet hérités ; aucun nouveau job ne devrait la viser. Voir runtime-images/
-# README.md (avertissement) et D-O5.
+# ⚠ FROZEN IMAGE, RETIRED PROJECT. Apache MXNet moved to the Apache Attic (2023): no
+# more releases, no more fixes, security fixes included. 1.9.1 is the last
+# published version; its tested wheels only support Python <= 3.8, and Python 3.8
+# is itself end-of-life (October 2024). This image exists only to run
+# legacy mxnet jobs; no new job should target it. See runtime-images/
+# README.md (warning) and D-O5.
 #
-# Rôles ps-lite (scheduler, server, worker) : même image, DMLC_ROLE posé par
-# l'entrypoint du run. Conventions : runtime-images/README.md. Smoke : smoke.sh.
+# ps-lite roles (scheduler, server, worker): same image, DMLC_ROLE set by
+# the run’s entrypoint. Conventions: runtime-images/README.md. Smoke: smoke.sh.
 FROM python:3.8-slim-bookworm@sha256:1d52838af602b4b5a831beb13a0e4d073280665ea7be7f69ce2382f29c5a613f
 
-# tini : PID 1 (§6.4) ; curl : init unseal (§6.3) ; libgomp1 et libquadmath0 : exigés
-# par libmxnet.so (la roue embarque libopenblas et libgfortran.so.3, pas ces deux-là ;
-# vérifié par ldd). Paquets Debian 12 épinglés au 2026-09-28.
-# Le socle python:3.8 est GELÉ (Debian 12.7, plus aucune image publiée) : ses paquets ne suivent
-# plus les correctifs de sécurité. Montés ici à la version Debian courante (2026-10-15), épinglée :
-# libgnutls30 (CVE-2026-33845 et CVE-2026-42010, CRITICAL, PipelineRun runtime-mxnet-svx2m) ;
-# libssl3/openssl 3.0.14 -> 3.0.22, dont l'exception CVE-2026-31789 expire le 2026-10-16.
-# libbrotli1 1.0.9-2+deb12u1 (sécurité Debian) : CVE-2026-111497, CRITICAL (débordement du décodeur) ;
-# épinglé le 2026-11-07, l'exception de .trivyignore.yaml expire le 2026-11-21.
+# tini: PID 1 (§6.4); curl: unseal init (§6.3); libgomp1 and libquadmath0: required
+# by libmxnet.so (the wheel bundles libopenblas and libgfortran.so.3, not these two;
+# verified with ldd). Debian 12 packages pinned as of 2026-09-28.
+# The python:3.8 base is FROZEN (Debian 12.7, no more published images): its packages no longer get
+# security fixes. Upgraded here to the current Debian version (2026-10-15), pinned:
+# libgnutls30 (CVE-2026-33845 and CVE-2026-42010, CRITICAL, PipelineRun runtime-mxnet-svx2m);
+# libssl3/openssl 3.0.14 -> 3.0.22, whose CVE-2026-31789 exception expires on 2026-10-16.
+# libbrotli1 1.0.9-2+deb12u1 (Debian security): CVE-2026-111497, CRITICAL (decoder overflow);
+# pinned on 2026-11-07, the .trivyignore.yaml exception expires on 2026-11-21.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1+b3 \
@@ -33,13 +33,13 @@ RUN apt-get update \
         openssl=3.0.22-1~deb12u2 \
     && rm -rf /var/lib/apt/lists/*
 
-# Verrou complet, sha256 vérifiés, roues uniquement.
+# Complete lock file, sha256 verified, wheels only.
 COPY requirements.lock /tmp/requirements.lock
-# Index PyPI : la CI (`kaniko-build` du catalogue) passe le cache de la plateforme (Artifact
-# Keeper sur build) ; ailleurs, PyPI. Les fichiers servis sont ceux de PyPI : --require-hashes tient.
+# PyPI index: CI (the catalog's `kaniko-build`) passes the platform cache (Artifact
+# Keeper on build); elsewhere, PyPI. The files served are those of PyPI: --require-hashes holds.
 ARG PIP_INDEX_URL=https://pypi.org/simple/
-# Délai des clients : la CI passe 300 s — un amont
-# muet fait servir l'index périmé du cache en ~30 s. Défauts = ceux de pip et uv.
+# Client timeout: CI passes 300 s — a silent
+# upstream gets the stale index of the cache served in ~30 s. Defaults = those of pip and uv.
 ARG PIP_DEFAULT_TIMEOUT=15
 ARG UV_HTTP_TIMEOUT=30
 RUN pip install --no-cache-dir --root-user-action=ignore --no-deps --require-hashes \
@@ -47,7 +47,7 @@ RUN pip install --no-cache-dir --root-user-action=ignore --no-deps --require-has
     && pip check \
     && rm /tmp/requirements.lock
 
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
 RUN groupadd -g 10001 graal \
     && useradd -u 10001 -g 10001 -d /home/graal -m -s /bin/bash graal \
     && mkdir -p /workspace \

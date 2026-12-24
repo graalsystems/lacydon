@@ -8,18 +8,18 @@ package graal.systems.core.catalog;
  */
 
 /**
- * Où le moteur trouve une table : le catalogue Trino ({@code iceberg}), le namespace Iceberg (= le schéma
- * Trino, {@code t_<locataire>}) et le nom. Posé par la synchronisation, JAMAIS par un PATCH : il désigne
- * ce que l'aperçu, les snapshots et les statistiques liront.
+ * Where the engine finds a table: the Trino catalog ({@code iceberg}), the Iceberg namespace (= the Trino
+ * schema, {@code t_<tenant>}) and the name. Set by the synchronization, NEVER by a PATCH: it designates
+ * what the preview, snapshots and statistics will read.
  */
 public record TableEngine(String catalog, String namespace, String name) {
 
-    /** Le nom complet tel qu'on le tape en SQL : {@code iceberg.t_energie_demo.ventes}. */
+    /** The full name as typed in SQL: {@code iceberg.t_energie_demo.ventes}. */
     public String qualifiedName() {
         return this.catalog + "." + this.namespace + "." + this.name;
     }
 
-    /** Le même, chaque partie entre guillemets doubles (les guillemets internes doublés) : sûr dans un texte SQL. */
+    /** The same, each part between double quotes (inner quotes doubled): safe inside SQL text. */
     public String quotedName() {
         return quote(this.catalog) + "." + quote(this.namespace) + "." + quote(this.name);
     }

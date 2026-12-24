@@ -36,12 +36,12 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Injection SQL relevée le 2026-10-06 : les filtres de liste ({@code status} de {@code GET /runs} et
- * {@code GET /projects/{id}/runs}, {@code type} des jobs, {@code name}, {@code owner}, {@code status} des
- * factures et transactions) étaient COLLÉS dans le SQL entre apostrophes. {@code ?status=x' or '1'='1}
- * faisait sauter le filtre ; avec un {@code union}, on lisait les lignes d'un autre locataire. Ils sont
- * désormais liés ({@code bindValues}). Contre un vrai PostgreSQL migré par Liquibase, plus une garde qui
- * lit les sources pour que la concaténation ne revienne pas.
+ * SQL injection found on 2026-10-06: the list filters ({@code status} of {@code GET /runs} and
+ * {@code GET /projects/{id}/runs}, {@code type} of jobs, {@code name}, {@code owner}, {@code status} of
+ * invoices and transactions) were PASTED into the SQL between single quotes. {@code ?status=x' or '1'='1}
+ * bypassed the filter; with a {@code union}, one could read another tenant's rows. They are
+ * now bound ({@code bindValues}). Against a real PostgreSQL migrated by Liquibase, plus a guard that
+ * reads the sources so that concatenation does not come back.
  */
 class SqlInjectionTest {
 
@@ -55,7 +55,7 @@ class SqlInjectionTest {
         migrations.setResourceLoader(new DefaultResourceLoader());
         migrations.afterPropertiesSet();
         try (Connection connection = db.connections().open(); Statement statement = connection.createStatement()) {
-            // Seules les lignes de run et de job comptent ici : les clés étrangères sont suspendues.
+            // Only the run and job rows count here: foreign keys are suspended.
             statement.execute("set session_replication_role = replica");
             for (String tenant : List.of("t-inj-a", "t-inj-b")) {
                 String job = UUID.randomUUID().toString();
@@ -74,29 +74,29 @@ class SqlInjectionTest {
     }
 
     @Test
-    @DisplayName("GET /runs?status= : une valeur hostile est une valeur, pas du SQL — aucun run d'un autre locataire")
+    @DisplayName("GET /runs?status=: a hostile value is a value, not SQL — no run of another tenant")
     void runStatusIsBound() {
         R2dbcJobRepositoryAdapterImpl jobs = new R2dbcJobRepositoryAdapterImpl(db.newDatabaseClient(), JSON);
         Tenant a = tenant("t-inj-a");
 
         assertThat(jobs.findLatestRunsWithUserScope(a, 50, Optional.of("running")).collectList().block())
-                .as("filtre légitime").hasSize(1);
+                .as("legitimate filter").hasSize(1);
         assertThat(jobs.findLatestRunsWithUserScope(a, 50, Optional.of("x' or '1'='1")).collectList().block())
-                .as("le filtre ne saute plus").isEmpty();
+                .as("the filter no longer drops").isEmpty();
         assertThat(jobs.findLatestRunsWithUserScope(a, 50, Optional.of("running' or tenant_id <> '")).collectList().block())
-                .as("aucune ligne d'un autre locataire").isEmpty();
+                .as("no row of another tenant").isEmpty();
         assertThat(jobs.findLatestRunsByProjectWithUserScope(a, project("p-t-inj-a"), 50, Optional.of("x' or '1'='1")).collectList().block())
                 .isEmpty();
     }
 
     @Test
-    @DisplayName("GET /jobs?type= : une valeur hostile ne fait pas sauter le filtre")
+    @DisplayName("GET /jobs?type=: a hostile value does not bypass the filter")
     void jobTypeIsBound() {
         R2dbcJobRepositoryAdapterImpl jobs = new R2dbcJobRepositoryAdapterImpl(db.newDatabaseClient(), JSON);
         Tenant a = tenant("t-inj-a");
-        // Avant le correctif, `x' or '1'='1` rendait les jobs de TOUS les locataires (le `or` l'emporte
-        // sur les `and` du locataire et du scope).
-        assertThat(jobs.findJobsWithUserScope(a, Optional.empty()).collectList().block()).as("sans filtre : le job de A").hasSize(1);
+        // Before the fix, `x' or '1'='1` returned the jobs of ALL tenants (the `or` prevails
+        // over the `and` of the tenant and scope).
+        assertThat(jobs.findJobsWithUserScope(a, Optional.empty()).collectList().block()).as("without a filter: A's job").hasSize(1);
         assertThat(jobs.findJobsWithUserScope(a, Optional.of("x' or '1'='1")).collectList().block()).isEmpty();
     }
 
@@ -106,11 +106,11 @@ class SqlInjectionTest {
         return project;
     }
 
-    /** Une valeur entre apostrophes concaténée dans une requête : {@code " and x = '" + valeur + "'"}. */
+    /** A value between single quotes concatenated into a query: {@code " and x = '" + value + "'"}. */
     private static final Pattern CONCATENATED = Pattern.compile("=\\s*'\"\\s*\\+");
 
     @Test
-    @DisplayName("aucun adaptateur ne colle une valeur entre apostrophes dans son SQL")
+    @DisplayName("no adapter pastes a value between quotes into its SQL")
     void noValueIsConcatenatedIntoSql() throws IOException {
         List<String> found = new ArrayList<>();
         int read = 0;
@@ -129,7 +129,7 @@ class SqlInjectionTest {
                 }
             }
         }
-        assertThat(read).as("sources lues").isGreaterThan(500);
-        assertThat(found).as("valeurs concaténées dans du SQL").isEmpty();
+        assertThat(read).as("sources read").isGreaterThan(500);
+        assertThat(found).as("values concatenated into SQL").isEmpty();
     }
 }

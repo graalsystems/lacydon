@@ -24,10 +24,10 @@ import java.util.Base64;
 import java.util.Date;
 
 /**
- * Les jetons que graal-api présente au Trino de la plateforme (chart {@code deploy/graal},
- * {@code trino.jwt}) : HS256, clé {@code TRINO_JWT_KEY} (base64, au moins 32 octets), sujet
- * {@code graal-api} — le seul utilisateur que Trino authentifie. Durée courte : un jeton par
- * connexion, il n'est jamais conservé.
+ * The tokens that graal-api presents to the platform Trino (chart {@code deploy/graal},
+ * {@code trino.jwt}): HS256, key {@code TRINO_JWT_KEY} (base64, at least 32 bytes), subject
+ * {@code graal-api} — the only user Trino authenticates. Short lifetime: one token per
+ * connection, it is never kept.
  */
 public final class TrinoTokens {
 
@@ -43,11 +43,11 @@ public final class TrinoTokens {
         try {
             decoded = Base64.getMimeDecoder().decode(base64Key == null ? "" : base64Key.strip());
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("GRAAL_DATAWAREHOUSE_TRINO_JWT_KEY n'est pas du base64 (clé TRINO_JWT_KEY d'Infisical /app)", e);
+            throw new IllegalStateException("GRAAL_DATAWAREHOUSE_TRINO_JWT_KEY is not base64 (key TRINO_JWT_KEY of Infisical /app)", e);
         }
         if (decoded.length < 32) {
-            throw new IllegalStateException("GRAAL_DATAWAREHOUSE_TRINO_JWT_KEY est absente ou trop courte (au moins 32 octets une fois décodée) : "
-                    + "poser TRINO_JWT_KEY dans Infisical /app (backend/ENV.md)");
+            throw new IllegalStateException("GRAAL_DATAWAREHOUSE_TRINO_JWT_KEY is missing or too short (at least 32 bytes once decoded): "
+                    + "set TRINO_JWT_KEY in Infisical /app (backend/ENV.md)");
         }
         this.key = decoded;
         this.issuer = issuer;
@@ -66,7 +66,7 @@ public final class TrinoTokens {
         try {
             jwt.sign(new MACSigner(this.key));
         } catch (JOSEException e) {
-            throw new IllegalStateException("signature du jeton Trino impossible", e);
+            throw new IllegalStateException("unable to sign the Trino token", e);
         }
         return jwt.serialize();
     }

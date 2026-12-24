@@ -15,18 +15,18 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Une écriture qui n'a touché aucune ligne — dette 29 de {@code backend/CLAUDE.md}.
+ * A write that touched no row — debt 29 of {@code backend/CLAUDE.md}.
  *
- * <p>Le domaine relit la ressource (le {@code find}) puis écrit ({@code update}/{@code delete}). Entre
- * les deux, la ligne peut avoir disparu (suppression concurrente), ou le {@code where} de l'écriture
- * être plus étroit que celui du {@code find} (locataire, ligne globale…). Avant, l'adaptateur chaînait
- * {@code .then()} et l'API répondait 200/202 pour une opération qui n'avait pas eu lieu.</p>
+ * <p>The domain re-reads the resource (the {@code find}) then writes ({@code update}/{@code delete}). Between
+ * the two, the row may have disappeared (concurrent deletion), or the {@code where} of the write
+ * be narrower than that of the {@code find} (tenant, global row…). Before, the adapter chained
+ * {@code .then()} and the API answered 200/202 for an operation that had not taken place.</p>
  *
- * <p>Désormais l'adaptateur COMPTE les lignes ({@code rowsUpdated()}) et, sur zéro, lève cette
- * exception avec l'erreur {@code *_NOT_FOUND} DÉJÀ rendue par le handler de la ressource quand le
- * {@code find} est vide. {@code RefusalStatus} la sort en <strong>404</strong> : exactement la réponse
- * que l'appelant aurait eue si la ligne avait disparu une milliseconde plus tôt. Aucun code, aucun
- * statut nouveau.</p>
+ * <p>Now the adapter COUNTS the rows ({@code rowsUpdated()}) and, on zero, throws this
+ * exception with the {@code *_NOT_FOUND} error ALREADY returned by the resource handler when the
+ * {@code find} is empty. {@code RefusalStatus} turns it into <strong>404</strong>: exactly the response
+ * the caller would have got had the row disappeared a millisecond earlier. No new code, no
+ * new status.</p>
  */
 public class NothingWrittenException extends InternalException {
 
@@ -35,8 +35,8 @@ public class NothingWrittenException extends InternalException {
     }
 
     /**
-     * À brancher derrière {@code .fetch().rowsUpdated()} d'une écriture qui désigne UNE ressource :
-     * vide si au moins une ligne a été écrite, sinon {@link NothingWrittenException} avec {@code absent}.
+     * To be plugged behind {@code .fetch().rowsUpdated()} of a write that designates ONE resource:
+     * empty if at least one row was written, otherwise {@link NothingWrittenException} with {@code absent}.
      */
     public static Function<Long, Mono<Void>> atLeastOne(Supplier<Error> absent) {
         return rows -> rows != null && rows > 0
@@ -44,7 +44,7 @@ public class NothingWrittenException extends InternalException {
                 : Mono.<Void>error(new NothingWrittenException(absent.get()));
     }
 
-    /** Variante d'une mise à jour qui rend l'objet écrit : {@code written} si au moins une ligne, sinon l'erreur. */
+    /** Variant for an update returning the written object: {@code written} if at least one row, otherwise the error. */
     public static <T> Function<Long, Mono<T>> atLeastOne(T written, Supplier<Error> absent) {
         return rows -> rows != null && rows > 0
                 ? Mono.just(written)

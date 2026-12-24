@@ -1,29 +1,29 @@
 [project]
 name = "graal-lowcode"
 version = "0.2.0"
-description = "Moteur low-code de graal : transforme un DAG en code Pandas / PySpark / Dask / Flink / Apache Beam / Java Spark."
+description = "graal low-code engine: turns a DAG into Pandas / PySpark / Dask / Flink / Apache Beam / Java Spark code."
 readme = "README.md"
 requires-python = ">=3.13"
 license = "Apache-2.0"
 
-# Dépendances de RUNTIME uniquement. Tout ce qui ne sert qu'aux tests est dans
-# les groupes `dev` / `e2e` plus bas : ce qui n'est pas ici n'entre pas dans
-# l'image. Versions relevées et vérifiées sur PyPI le 2026-09-24.
+# RUNTIME dependencies only. Everything that only serves the tests is in
+# the `dev` / `e2e` groups below: what is not here does not enter
+# the image. Versions taken and verified on PyPI on 2026-09-24.
 dependencies = [
     "fastapi>=0.141.1,<0.142",
     "pydantic>=2.13.5,<3",
     "uvicorn[standard]>=0.53.0,<0.54",
     "starlette-exporter>=0.24.0,<0.25",
-    # Moteur de DAG et génération de code
+    # DAG engine and code generation
     "networkx>=3.7,<4",
     "multipledispatch>=1.0.0,<2",
-    # Inférence de schéma (POST /tasks/{task_id}/metadata) : le service lit un
-    # échantillon de la source de l'UTILISATEUR pour en déduire les colonnes.
-    # Ce n'est PAS un stockage applicatif — le moteur low-code n'a pas de base.
-    # pandas est borné à <3 DÉLIBÉRÉMENT : pandas 3 bascule le dtype par défaut
-    # des colonnes texte (PDEP-14), ce qui changerait les types rendus par
-    # /tasks/{task_id}/metadata — donc le contrat vu par la console. À traiter
-    # comme une migration à part, avec les schémas de référence des tests e2e.
+    # Schema inference (POST /tasks/{task_id}/metadata): the service reads a
+    # sample of the USER's source to deduce the columns.
+    # It is NOT an application storage — the low-code engine has no database.
+    # pandas is bounded to <3 DELIBERATELY: pandas 3 switches the default dtype
+    # of text columns (PDEP-14), which would change the types returned by
+    # /tasks/{task_id}/metadata — hence the contract seen by the console. To be handled
+    # as a separate migration, with the reference schemas of the e2e tests.
     "pandas>=2.3.3,<3",
     "pyarrow>=21.0.0,<26",
     "sqlalchemy>=2.0.54,<3",
@@ -38,16 +38,16 @@ graal-lowcode = "etl.run:main"
 dev = [
     "pytest>=9.1.1,<10",
     "pytest-cov>=7.1.0,<8",
-    # requis par fastapi.testclient
+    # required by fastapi.testclient
     "httpx>=0.28.1,<0.29",
     "ruff>=0.16.8,<0.17",
     "dask[dataframe]>=2025.1",
     "polars>=1.30,<2",
     "duckdb>=1.3,<2",
 ]
-# Tests e2e : exécutent le code généré dans de vrais conteneurs (MinIO, Postgres,
-# Azurite, runtimes Spark/Flink…). Jamais installés dans l'image, jamais en CI
-# sans démon Docker.
+# e2e tests: execute the generated code in real containers (MinIO, Postgres,
+# Azurite, Spark/Flink runtimes…). Never installed in the image, never in CI
+# without a Docker daemon.
 e2e = [
     "docker>=7.1.0,<8",
     "boto3>=1.43.0,<2",
@@ -56,10 +56,10 @@ e2e = [
     "azure-mgmt-resource>=23.1.1,<24",
     "azure-mgmt-storage>=21.2.1,<22",
     "azure-storage-blob>=12.24.0,<13",
-    # Lot L07 (2026-10-10) : tests e2e des connecteurs (`tests/e2e_connecteurs`, marqueur
-    # `connecteurs`). testcontainers (Apache-2.0) pilote les bases ; les pilotes Python sont
-    # ceux que le code généré importe dans les images (python, spark-py) : ils servent ICI à
-    # exécuter ce code, jamais au moteur (qui reste sans pilote nouveau).
+    # Lot L07 (2026-10-10): e2e tests of the connectors (`tests/e2e_connectors`, marker
+    # `connectors`). testcontainers (Apache-2.0) drives the databases; the Python drivers are
+    # those the generated code imports in the images (python, spark-py): HERE they serve to
+    # execute that code, never the engine (which stays without any new driver).
     "testcontainers>=4.13,<5",
     "pymysql>=1.1,<2",
     "python-tds>=1.16,<2",
@@ -98,24 +98,24 @@ markers = [
     "flink1: mark test a a beam test",
     "flink2: mark test a a beam test",
     "flink3: mark test a a beam test",
-    "connecteurs: e2e des connecteurs du lot L07 (Docker ; tests/e2e_connecteurs, jamais par défaut)",
+    "connectors: e2e of the lot L07 connectors (Docker; tests/e2e_connectors, never by default)",
 ]
 
 [tool.ruff]
 line-length = 88
 target-version = "py313"
-# Le code généré (visiteurs) contient volontairement des f-strings longues.
+# The generated code (visitors) deliberately contains long f-strings.
 exclude = ["tests/e2e/output"]
 
 [tool.ruff.lint]
-# Volontairement modeste : vraies erreurs (pyflakes) + hygiène d'imports.
-# La famille `UP` (pyupgrade) reste HORS sélection : elle réécrirait 100+
-# annotations des schémas pydantic et les `class X(str, Enum)` en `StrEnum`,
-# ce qui change la sérialisation — c'est une migration à part, pas du lint.
+# Deliberately modest: real errors (pyflakes) + import hygiene.
+# The `UP` family (pyupgrade) stays OUT of the selection: it would rewrite 100+
+# annotations of the pydantic schemas and the `class X(str, Enum)` into `StrEnum`,
+# which changes serialization — that is a separate migration, not lint.
 select = ["E4", "E7", "E9", "F", "W", "I"]
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-# multipledispatch : `@dispatch` redéfinit `visit` autant de fois qu'il y a de
-# types visités. F811 y est la NORME, pas un défaut.
+# multipledispatch: `@dispatch` redefines `visit` as many times as there are
+# visited types. F811 is the NORM there, not a defect.
 "src/etl/dag/visitors/**" = ["F811"]

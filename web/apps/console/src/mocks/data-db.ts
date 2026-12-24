@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * État MSW de l'aire **Données** : buckets et leurs objets, catalogue (couches > bases > tables >
- * champs), entrepôts SQL. Même principe que `db.ts` : formes du contrat du backend
- * (`backend/protocol/src/main/resources/merged.yaml`), validées par `handlers.contract.test.ts`.
+ * MSW state of the **Data** area: buckets and their objects, catalog (layers > databases > tables >
+ * fields), SQL warehouses. Same principle as `db.ts`: shapes of the backend contract
+ * (`backend/protocol/src/main/resources/merged.yaml`), validated by `handlers.contract.test.ts`.
  *
- * Les noms reprennent la graine de la démo (`dev/seed/graal_seed/etapes.py`, étapes 7 et 8) :
- * bucket `energie-demo`, couche `raw`, base `energie_demo`, tables `eco2mix` (14 champs) et
- * `temperature` (7). `curated/conso_temperature` est ce qu'écrit le job de l'acte 3-4.
+ * The names follow the demo seed (`dev/seed/graal_seed/steps.py`, steps 7 and 8):
+ * bucket `energie-demo`, layer `raw`, database `energie_demo`, tables `eco2mix` (14 fields) and
+ * `temperature` (7). `curated/conso_temperature` is what the act 3-4 job writes.
  *
- * Fichier séparé de `db.ts` (déjà 1 300 lignes) ; `resetDataDb` se rejoue à côté de `resetDb`.
+ * File separate from `db.ts` (already 1,300 lines); `resetDataDb` is replayed alongside `resetDb`.
  */
 import { NOW } from '@/features/design-lab/fixtures';
 import { applyPatch, EMPTY_TENANTS, MOCK_PROJECT_ID, page, type ContractPage } from './db';
 import { previewContent, previewFile } from './file-preview-fixtures';
 
-// --- formes du contrat ------------------------------------------------------
+// --- contract shapes ------------------------------------------------------
 
-/** `Uri` du contrat (discriminant `type`) : `S3Uri`, `ManagedS3Uri` ou `AzureUri` (2026-10-27) ici. */
+/** Contract `Uri` (discriminator `type`): `S3Uri`, `ManagedS3Uri` or `AzureUri` (2026-10-27) here. */
 export type MockBucketUri = {
   type: 's3' | 'managed' | 'azure';
   path: string;
@@ -36,9 +36,9 @@ export type MockBucket = {
   labels?: Record<string, string>;
 };
 /**
- * `FileOrDirectory` + `BlobMetadata`. `size` est un NOMBRE : c'est ce qu'émet le backend
- * (`BlobMetadata.java` : `private Long size`), alors que le contrat déclare une chaîne — écart
- * déclaré dans `handlers.contract.test.ts`.
+ * `FileOrDirectory` + `BlobMetadata`. `size` is a NUMBER: that is what the backend emits
+ * (`BlobMetadata.java`: `private Long size`), whereas the contract declares a string — deviation
+ * declared in `handlers.contract.test.ts`.
  */
 export type MockFile = {
   directory: boolean;
@@ -56,7 +56,7 @@ type CatalogBase = {
   updated: string;
 };
 export type MockLayer = CatalogBase;
-/** `CatalogPrincipal`, `GlossaryTermRef`, `TableCertification` du contrat (gouvernance, 2026-10-19). */
+/** `CatalogPrincipal`, `GlossaryTermRef`, `TableCertification` of the contract (governance, 2026-10-19). */
 export type MockPrincipal = { type: 'user' | 'group'; id: string };
 export type MockTermRef = { id: string; name: string };
 export type MockCertification = {
@@ -65,7 +65,7 @@ export type MockCertification = {
   by?: string;
   at?: string;
 };
-/** Ce que la couche de gouvernance ajoute à `Table1` (contrat 929e8437). */
+/** What the governance layer adds to `Table1` (contract 929e8437). */
 type TableGovernance = {
   qualified_name?: string;
   engine?: { catalog: string; namespace: string; name: string };
@@ -78,7 +78,7 @@ type TableGovernance = {
   glossary_terms?: MockTermRef[];
   certification?: MockCertification;
 };
-/** Ce qu'elle ajoute à `Field`. */
+/** What it adds to `Field`. */
 type FieldGovernance = {
   classification?: 'public' | 'internal' | 'confidential' | 'sensitive' | 'pii';
   tags?: string[];
@@ -97,9 +97,9 @@ export type MockTable = CatalogBase &
     type?: string;
     format?: string;
     /**
-     * Lot L07 : ce que le lignage y range (`LineageManager#syncOutputs`) — `lineage_namespace`,
-     * `last_run_id`, `last_job_id`, `quality_status`. Des CHAÎNES, là où le contrat déclare des objets
-     * (`Table1.metadata`, écart déclaré dans `handlers.contract.l07.ts`).
+     * Lot L07: what lineage stores there (`LineageManager#syncOutputs`) — `lineage_namespace`,
+     * `last_run_id`, `last_job_id`, `quality_status`. STRINGS, where the contract declares objects
+     * (`Table1.metadata`, deviation declared in `handlers.contract.l07.ts`).
      */
     metadata?: Record<string, string>;
   };
@@ -118,7 +118,7 @@ export type MockDataWarehouse = {
   type: string;
   description?: string;
   version?: string;
-  /** `trino` (schéma géré) ou le moteur d'une base externe (`postgresql`, `mysql`…, `ExternalOptions`). */
+  /** `trino` (managed schema) or the engine of an external database (`postgresql`, `mysql`…, `ExternalOptions`). */
   options: {
     type: string;
     instance_type?: string;
@@ -135,7 +135,7 @@ export type MockDataWarehouse = {
     warehouse?: string;
     role?: string;
     authentication?: string;
-    /** Base GÉRÉE (ADR 0100) : volume et classe de stockage. */
+    /** MANAGED database (ADR 0100): volume and storage class. */
     storage_size?: string;
     storage_class?: string;
   };
@@ -147,7 +147,7 @@ export type MockDataWarehouse = {
   created: string;
   updated: string;
   labels?: Record<string, string>;
-  /** ADR 0108 : la connexion de la plateforme d'un entrepôt GÉRÉ rattaché à un projet. */
+  /** ADR 0108: the platform connection of a MANAGED warehouse attached to a project. */
   connection_id?: string;
 };
 export type MockChange = {
@@ -163,9 +163,9 @@ export type MockChange = {
 };
 export type MockLogEntry = { at: string; message: string; source: string; level: string };
 
-/** Résultat de `POST /datawarehouses/{id}/queries` (`DataWarehouseQueryResult` au contrat, ADR 0020 §5). */
-/** Les tables de la base PostgreSQL gérée `analytics` (schémas raw, staging, marts). */
-const MANAGED_TABLES = ['raw.evenements', 'staging.evenements_propres', 'marts.activite_par_jour'];
+/** Result of `POST /datawarehouses/{id}/queries` (`DataWarehouseQueryResult` in the contract, ADR 0020 §5). */
+/** The tables of the managed PostgreSQL database `analytics` (raw, staging, marts schemas). */
+const MANAGED_TABLES = ['raw.events', 'staging.clean_events', 'marts.activity_by_day'];
 
 export type MockQueryResult = {
   columns: { name: string; type: string }[];
@@ -190,11 +190,11 @@ const SEED_BUCKETS: MockBucket[] = [
   {
     id: 'bkt_energie_demo',
     name: 'energie-demo',
-    description: 'Données ODRÉ de la démo : raw/ pré-agrégé, curated/ rempli par le pipeline.',
+    description: 'ODRÉ data of the demo: raw/ pre-aggregated, curated/ filled by the pipeline.',
     scope: 'tenant',
     locked: false,
-    // `access_key` / `secret_key` ne sont PAS rendus : côté backend ce sont des références au
-    // magasin de secrets (`BucketManager#createBucket`), et la console ne les affiche jamais.
+    // `access_key` / `secret_key` are NOT returned: on the backend side they are references to the
+    // secret store (`BucketManager#createBucket`), and the console never shows them.
     uri: {
       type: 's3',
       path: 's3://energie-demo',
@@ -203,30 +203,30 @@ const SEED_BUCKETS: MockBucket[] = [
     },
     created: at(40),
     updated: at(3),
-    labels: { domaine: 'energie', source: 'odre' },
+    labels: { domain: 'energie', source: 'odre' },
   },
   {
-    id: 'bkt_modeles',
-    name: 'modeles',
-    description: 'Modèles entraînés et artefacts des expériences.',
+    id: 'bkt_models',
+    name: 'models',
+    description: 'Trained models and experiment artifacts.',
     scope: 'tenant',
     locked: false,
     uri: {
       type: 'managed',
-      path: 's3://energie-demo-modeles',
+      path: 's3://energie-demo-models',
       endpoint: 'http://rgw.ceph.svc:7480',
       region: 'fr-par-1',
       infrastructure_id: 'inf_graal_run',
     },
     created: at(30),
     updated: at(12),
-    labels: { domaine: 'ml' },
+    labels: { domain: 'ml' },
   },
 ];
 
 function seedObjects(): Record<string, StoredObject[]> {
-  const energie: StoredObject[] = [
-    { key: 'LISEZMOI.md', size: 2_184, contentType: 'text/markdown', lastModified: at(40) },
+  const energy: StoredObject[] = [
+    { key: 'README.md', size: 2_184, contentType: 'text/markdown', lastModified: at(40) },
     ...YEARS.map((year, index) => ({
       key: `raw/eco2mix/year=${year}/part-0.zstd.parquet`,
       size: 61_000 + index * 311,
@@ -245,7 +245,7 @@ function seedObjects(): Record<string, StoredObject[]> {
       contentType: 'text/csv',
       lastModified: at(3, 10),
     },
-    // Ce qu'écrit le job de l'acte 3-4 : Spark découpe en parts — assez pour paginer l'explorateur.
+    // What the act 3-4 job writes: Spark splits into parts — enough to paginate the explorer.
     ...Array.from({ length: 24 }, (_, index) => ({
       key: `curated/conso_temperature/year=2024/part-${String(index).padStart(5, '0')}-8f2c.snappy.parquet`,
       size: 14_000 + index * 53,
@@ -257,47 +257,52 @@ function seedObjects(): Record<string, StoredObject[]> {
       size: 0,
       contentType: 'application/octet-stream',
       lastModified: at(0, 90),
-    }, // Ce qu'a publié le run #3 du job sas (`output`, db.ts) : rapports ODS et listing.
+    }, // What run #3 of the sas job published (`output`, db.ts): ODS reports and listing.
     ...(
       [
-        ['rapport.html', 48_211, 'text/html'],
-        ['synthese.xlsx', 9_734, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+        ['report.html', 48_211, 'text/html'],
+        ['summary.xlsx', 9_734, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
         ['regions.csv', 1_206, 'text/csv'],
         ['listing.txt', 3_512, 'text/plain'],
       ] as const
     ).map(([name, size, contentType]) => ({
-      key: `rapports/rapport-energie-sas/run_sas1_3/${name}`,
+      key: `reports/energy-report-sas/run_sas1_3/${name}`,
       size,
       contentType,
       lastModified: at(1),
     })),
   ];
-  // Un exemple de chaque format pour l'aperçu (2026-10-30) ; taille = celle du contenu servi
-  // (`file-preview-fixtures.ts`), sauf l'archive PDF : annoncée à 48 Mo, l'aperçu la refuse SANS la lire.
+  // One example of each format for the preview (2026-10-30); size = that of the served content
+  // (`file-preview-fixtures.ts`), except the PDF archive: announced at 48 MB, the preview refuses it WITHOUT
+  // reading it.
   const sample = (name: string, contentType: string, size?: number): StoredObject => ({
-    key: `rapports/apercus/${name}`,
+    key: `reports/previews/${name}`,
     size: size ?? previewContent(name).length,
     contentType,
     lastModified: at(2),
   });
-  energie.push(
+  energy.push(
     sample('prepare_conso.py', 'text/x-python'),
     sample('agregats.sql', 'application/sql'),
     sample('pipeline.yaml', 'application/yaml'),
     sample('export-rte.xml', 'application/xml'),
     sample('regions-stats.json', 'application/json'),
     sample('regions.csv', 'text/csv'),
-    sample('rapport-janvier.pdf', 'application/pdf'),
+    sample('report-january.pdf', 'application/pdf'),
     sample('archive-2019-2025.pdf', 'application/pdf', 48_318_200),
-    sample('echantillon.snappy.parquet', PARQUET),
-    sample('echantillon.zstd.parquet', PARQUET),
-    // ~40 Mio annoncés, au-delà de ce qu'un backend sans `Range` laissait lire : l'aperçu le lit par plages.
-    sample('mesures-2019-2025.zstd.parquet', PARQUET, previewFile('mesures-2019-2025.zstd.parquet').size),
-    sample('courbe.png', 'image/png'),
-    sample('rapport.html', 'text/html'),
-    sample('synthese.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+    sample('sample.snappy.parquet', PARQUET),
+    sample('sample.zstd.parquet', PARQUET),
+    // ~40 MiB announced, beyond what a backend without `Range` let read: the preview reads it by ranges.
+    sample(
+      'measurements-2019-2025.zstd.parquet',
+      PARQUET,
+      previewFile('measurements-2019-2025.zstd.parquet').size,
+    ),
+    sample('curve.png', 'image/png'),
+    sample('report.html', 'text/html'),
+    sample('summary.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
   );
-  const modeles: StoredObject[] = [
+  const models: StoredObject[] = [
     { key: 'conso-rf/1/MLmodel', size: 412, contentType: 'text/yaml', lastModified: at(12) },
     {
       key: 'conso-rf/1/model.pkl',
@@ -307,52 +312,52 @@ function seedObjects(): Record<string, StoredObject[]> {
     },
     { key: 'conso-rf/1/requirements.txt', size: 96, contentType: 'text/plain', lastModified: at(12) },
   ];
-  return { bkt_energie_demo: energie, bkt_modeles: modeles };
+  return { bkt_energie_demo: energy, bkt_models: models };
 }
 
 const ECO2MIX_FIELDS: [string, string, boolean, string][] = [
-  ['code_insee_region', 'string', false, 'Code INSEE de la région (clé de jointure)'],
-  ['libelle_region', 'string', false, 'Libellé de la région'],
-  ['date', 'date32[day]', false, 'Jour en heure locale (clé de jointure)'],
-  ['nature', 'string', false, 'Données définitives ou consolidées (RTE)'],
-  ['consommation', 'double', true, 'Consommation moyenne du jour, MW'],
-  ['thermique', 'double', true, 'Production thermique moyenne du jour, MW'],
-  ['nucleaire', 'double', true, 'Production nucléaire moyenne du jour, MW'],
-  ['eolien', 'double', true, 'Production éolienne moyenne du jour, MW (ND → nul)'],
-  ['solaire', 'double', true, 'Production solaire moyenne du jour, MW'],
-  ['hydraulique', 'double', true, 'Production hydraulique moyenne du jour, MW'],
-  ['pompage', 'double', true, 'Pompage moyen du jour, MW (négatif)'],
-  ['bioenergies', 'double', true, 'Production bioénergies moyenne du jour, MW'],
-  ['ech_physiques', 'double', true, 'Échanges physiques moyens du jour, MW'],
-  ['nb_mesures', 'int64', false, 'Nombre de pas de 30 min agrégés (48 pour un jour complet)'],
+  ['code_insee_region', 'string', false, 'INSEE region code (join key)'],
+  ['libelle_region', 'string', false, 'Region name'],
+  ['date', 'date32[day]', false, 'Day in local time (join key)'],
+  ['nature', 'string', false, 'Final or consolidated data (RTE)'],
+  ['consommation', 'double', true, 'Average daily consumption, MW'],
+  ['thermique', 'double', true, 'Average daily thermal production, MW'],
+  ['nucleaire', 'double', true, 'Average nuclear production of the day, MW'],
+  ['eolien', 'double', true, 'Average wind production of the day, MW (ND → null)'],
+  ['solaire', 'double', true, 'Average daily solar production, MW'],
+  ['hydraulique', 'double', true, 'Average daily hydro production, MW'],
+  ['pompage', 'double', true, 'Average pumping of the day, MW (negative)'],
+  ['bioenergies', 'double', true, 'Average bioenergy production of the day, MW'],
+  ['ech_physiques', 'double', true, 'Average physical exchanges of the day, MW'],
+  ['nb_mesures', 'int64', false, 'Number of 30-min steps aggregated (48 for a full day)'],
 ];
 const TEMPERATURE_FIELDS: [string, string, boolean, string][] = [
-  ['id', 'string', true, 'Identifiant Weathernews'],
-  ['date', 'date32[day]', false, 'Jour (clé de jointure)'],
-  ['code_insee_region', 'string', false, 'Code INSEE de la région (clé de jointure)'],
-  ['region', 'string', false, 'Libellé de la région'],
-  ['tmin', 'double', true, 'Température minimale du jour, °C'],
-  ['tmax', 'double', true, 'Température maximale du jour, °C'],
-  ['tmoy', 'double', true, 'Température moyenne du jour, °C'],
+  ['id', 'string', true, 'Identifier Weathernews'],
+  ['date', 'date32[day]', false, 'Day (join key)'],
+  ['code_insee_region', 'string', false, 'INSEE region code (join key)'],
+  ['region', 'string', false, 'Region name'],
+  ['tmin', 'double', true, 'Minimum temperature of the day, °C'],
+  ['tmax', 'double', true, 'Maximum temperature of the day, °C'],
+  ['tmoy', 'double', true, 'Average temperature of the day, °C'],
 ];
 const CURATED_FIELDS: [string, string, boolean, string][] = [
-  ['code_insee_region', 'string', false, 'Code INSEE de la région'],
-  ['region', 'string', false, 'Libellé de la région'],
-  ['annee', 'int32', false, 'Année'],
+  ['code_insee_region', 'string', false, 'INSEE region code'],
+  ['region', 'string', false, 'Region name'],
+  ['annee', 'int32', false, 'Year'],
   ['mois', 'int32', false, 'Mois'],
-  ['consommation_mw', 'double', true, 'Consommation moyenne du mois, MW'],
-  ['tmoy', 'double', true, 'Température moyenne du mois, °C'],
+  ['consommation_mw', 'double', true, 'Average monthly consumption, MW'],
+  ['tmoy', 'double', true, 'Average temperature of the month, °C'],
 ];
 
-// --- gouvernance du catalogue (2026-10-19, contrat 929e8437) -----------------
+// --- catalog governance (2026-10-19, contract 929e8437) ----------------------
 
-/** Namespace Iceberg du locataire `energie-demo` : `TenantSchemas` → `t_` + id, `-` → `_`. */
+/** Iceberg namespace of the `energie-demo` tenant: `TenantSchemas` → `t_` + id, `-` → `_`. */
 export const ICEBERG_NAMESPACE = 't_energie_demo';
-/** Identifiants des termes du glossaire de la graine (`catalogue-db.ts`). */
+/** Ids of the glossary terms of the seed (`catalog-db.ts`). */
 export const GLOSSARY_IDS = {
-  consommation: 'gls_consommation',
+  consumption: 'gls_consommation',
   region: 'gls_region',
-  pointLivraison: 'gls_point_livraison',
+  deliveryPoint: 'gls_point_delivery',
 } as const;
 
 const engineOf = (name: string) => ({ catalog: 'iceberg', namespace: ICEBERG_NAMESPACE, name });
@@ -360,7 +365,7 @@ const qualified = (name: string) => `iceberg.${ICEBERG_NAMESPACE}.${name}`;
 const icebergUri = (name: string) => `s3://graal-lake/${ICEBERG_NAMESPACE}/${name}`;
 const ICEBERG_PROPERTIES = { 'format-version': '2', 'write.format.default': 'parquet' };
 
-/** Les tables du catalogue `iceberg` : ce que la synchronisation a recopié du catalogue du moteur. */
+/** The tables of the `iceberg` catalog: what the synchronization copied from the engine catalog. */
 function icebergTables(): MockTable[] {
   const base = (name: string, days: number) => ({
     technical_name: name,
@@ -380,19 +385,19 @@ function icebergTables(): MockTable[] {
       ...base('conso_temperature', 12),
       id: 'd5b0c3e2-8a4f-4b7e-9c21-000000000101',
       description:
-        'Consommation et température moyennes par région et par mois — table de référence du reporting énergie.',
+        'Average consumption and temperature per region and month — reference table for energy reporting.',
       updated: at(0, 45),
       status: 'active',
       owner: { type: 'user', id: 'usr_camille' },
       stewards: [{ type: 'group', id: 'grp_data_team' }],
-      tags: ['energie', 'mensuel', 'reporting'],
+      tags: ['energie', 'monthly', 'reporting'],
       glossary_terms: [
-        { id: GLOSSARY_IDS.consommation, name: 'Consommation' },
+        { id: GLOSSARY_IDS.consumption, name: 'Consommation' },
         { id: GLOSSARY_IDS.region, name: 'Région' },
       ],
       certification: {
         status: 'certified',
-        note: 'Validée pour le reporting mensuel',
+        note: 'Approved for monthly reporting',
         by: 'camille.martin',
         at: at(2),
       },
@@ -402,7 +407,7 @@ function icebergTables(): MockTable[] {
     {
       ...base('temperature_quotidienne', 12),
       id: 'd5b0c3e2-8a4f-4b7e-9c21-000000000102',
-      description: 'Température quotidienne régionale (min, max, moyenne), source ODRÉ.',
+      description: 'Daily regional temperature (min, max, average), source ODRÉ.',
       updated: at(1),
       status: 'active',
       owner: { type: 'group', id: 'grp_data_team' },
@@ -410,16 +415,16 @@ function icebergTables(): MockTable[] {
       glossary_terms: [{ id: GLOSSARY_IDS.region, name: 'Région' }],
     },
     {
-      ...base('releves_compteurs', 30),
+      ...base('meter_readings', 30),
       id: 'd5b0c3e2-8a4f-4b7e-9c21-000000000103',
-      description: 'Relevés d’index des compteurs communicants, par point de livraison.',
+      description: 'Index readings from smart meters, per delivery point.',
       updated: at(6),
       status: 'active',
       owner: { type: 'user', id: 'usr_claire' },
       tags: ['rgpd'],
       certification: {
         status: 'deprecated',
-        note: 'Remplacée par conso_temperature',
+        note: 'Replaced by conso_temperature',
         by: 'camille.martin',
         at: at(6),
       },
@@ -427,7 +432,7 @@ function icebergTables(): MockTable[] {
     {
       ...base('conso_2024_tmp', 40),
       id: 'd5b0c3e2-8a4f-4b7e-9c21-000000000104',
-      description: 'Table de travail de 2024, supprimée du moteur.',
+      description: 'Working table from 2024, dropped from the engine.',
       updated: at(5),
       status: 'dropped',
       dropped_at: at(5),
@@ -436,7 +441,7 @@ function icebergTables(): MockTable[] {
   ];
 }
 
-/** Colonnes : type Iceberg normalisé (`type`), type Trino (`trino_type`), position dans le schéma. */
+/** Columns: normalized Iceberg type (`type`), Trino type (`trino_type`), position in the schema. */
 const ICEBERG_COLUMNS: Record<
   string,
   [string, string, string, boolean, string, FieldGovernance['classification']?, string[]?, MockTermRef[]?][]
@@ -447,48 +452,48 @@ const ICEBERG_COLUMNS: Record<
       'string',
       'varchar',
       false,
-      'Code INSEE de la région',
+      'INSEE region code',
       'public',
-      ['cle'],
+      ['key'],
       [{ id: GLOSSARY_IDS.region, name: 'Région' }],
     ],
-    ['region', 'string', 'varchar', false, 'Libellé de la région', 'public'],
-    ['annee', 'int', 'integer', false, 'Année', 'public'],
+    ['region', 'string', 'varchar', false, 'Region name', 'public'],
+    ['annee', 'int', 'integer', false, 'Year', 'public'],
     ['mois', 'int', 'integer', false, 'Mois', 'public'],
     [
       'consommation_mw',
       'double',
       'double',
       true,
-      'Consommation moyenne du mois, MW',
+      'Average monthly consumption, MW',
       'internal',
-      ['mesure'],
-      [{ id: GLOSSARY_IDS.consommation, name: 'Consommation' }],
+      ['measure'],
+      [{ id: GLOSSARY_IDS.consumption, name: 'Consommation' }],
     ],
-    ['tmoy', 'double', 'double', true, 'Température moyenne du mois, °C', 'public', ['mesure']],
+    ['tmoy', 'double', 'double', true, 'Average temperature of the month, °C', 'public', ['measure']],
   ],
   temperature_quotidienne: [
-    ['code_insee_region', 'string', 'varchar', false, 'Code INSEE de la région', 'public'],
+    ['code_insee_region', 'string', 'varchar', false, 'INSEE region code', 'public'],
     ['date', 'date', 'date', false, 'Jour', 'public'],
-    ['tmin', 'double', 'double', true, 'Température minimale, °C'],
-    ['tmax', 'double', 'double', true, 'Température maximale, °C'],
-    ['tmoy', 'double', 'double', true, 'Température moyenne, °C'],
+    ['tmin', 'double', 'double', true, 'Minimum temperature, °C'],
+    ['tmax', 'double', 'double', true, 'Maximum temperature, °C'],
+    ['tmoy', 'double', 'double', true, 'Average temperature, °C'],
   ],
-  releves_compteurs: [
+  meter_readings: [
     [
-      'point_livraison',
+      'point_delivery',
       'string',
       'varchar',
       false,
-      'Identifiant du point de livraison (PDL)',
+      'Delivery point identifier (PDL)',
       'pii',
       ['rgpd'],
-      [{ id: GLOSSARY_IDS.pointLivraison, name: 'Point de livraison' }],
+      [{ id: GLOSSARY_IDS.deliveryPoint, name: 'Point de livraison' }],
     ],
-    ['date_releve', 'timestamptz', 'timestamp(6) with time zone', false, 'Horodatage du relevé', 'internal'],
-    ['index_kwh', 'long', 'bigint', false, 'Index du compteur, kWh', 'confidential'],
+    ['date_releve', 'timestamptz', 'timestamp(6) with time zone', false, 'Reading timestamp', 'internal'],
+    ['index_kwh', 'long', 'bigint', false, 'Meter index, kWh', 'confidential'],
   ],
-  conso_2024_tmp: [['code_insee_region', 'string', 'varchar', false, 'Code INSEE de la région']],
+  conso_2024_tmp: [['code_insee_region', 'string', 'varchar', false, 'INSEE region code']],
 };
 
 function icebergFields(): MockField[] {
@@ -522,7 +527,7 @@ function seedCatalog() {
       id: '0b6f3a52-6f0e-4c1c-9a57-2f1d7c0e5a11',
       technical_name: 'raw',
       name: 'Raw',
-      description: 'Données brutes déposées par les producteurs',
+      description: 'Raw data uploaded by producers',
       created: at(40),
       updated: at(40),
     },
@@ -530,16 +535,16 @@ function seedCatalog() {
       id: '5d0c8e3b-9a44-4f5b-8d21-7c6b1e2f9a30',
       technical_name: 'curated',
       name: 'Curated',
-      description: 'Données préparées par les pipelines, prêtes à l’analyse',
+      description: 'Data prepared by the pipelines, ready for analysis',
       created: at(40),
       updated: at(0, 90),
     },
     {
-      // Gouvernance (2026-10-19) : le miroir du namespace Iceberg du locataire, synchronisé.
+      // Governance (2026-10-19): the mirror of the tenant's Iceberg namespace, synchronized.
       id: '3c8d1f70-2a6b-4e9c-b1d4-6f0a7e2c9b80',
       technical_name: 'iceberg',
       name: 'Iceberg',
-      description: 'Les tables Iceberg du locataire, telles que Trino, Spark et PyIceberg les lisent',
+      description: 'The tenant’s Iceberg tables, as read by Trino, Spark and PyIceberg',
       created: at(20),
       updated: at(0, 45),
     },
@@ -547,7 +552,7 @@ function seedCatalog() {
       id: '7a3e9c21-4b5d-4f6a-8e10-1c2d3e4f5a60',
       technical_name: 'lineage',
       name: 'Lignage',
-      description: 'Jeux écrits par les runs, versés par le lignage OpenLineage (lot L07)',
+      description: 'Datasets written by runs, fed by OpenLineage lineage (lot L07)',
       created: at(0, 90),
       updated: at(0, 90),
     },
@@ -556,7 +561,7 @@ function seedCatalog() {
     id: `9e1d4b7a-3c2f-4e8a-b6d1-00000000000${index}`,
     technical_name: 'energie_demo',
     name: 'energie-demo',
-    description: 'Jeux ODRÉ de la régie (démo)',
+    description: 'ODRÉ datasets of the utility (demo)',
     created: at(40),
     updated: at(index === 0 ? 3 : 0, 90),
     layer,
@@ -565,7 +570,7 @@ function seedCatalog() {
     id: '9e1d4b7a-3c2f-4e8a-b6d1-000000000008',
     technical_name: ICEBERG_NAMESPACE,
     name: ICEBERG_NAMESPACE,
-    description: 'Namespace Iceberg du locataire energie-demo (schéma Trino)',
+    description: 'Iceberg namespace of tenant energie-demo (Trino schema)',
     created: at(20),
     updated: at(0, 45),
     layer: 'iceberg',
@@ -585,7 +590,7 @@ function seedCatalog() {
       technical_name: 'eco2mix',
       name: 'eco2mix',
       description:
-        'éCO2mix régional, moyenne quotidienne — source ODRÉ (Licence Ouverte v2.0), 4 régions ; couverture MESURÉE 2019-01-01 → 2026-06-30',
+        'Regional éCO2mix, daily average — source ODRÉ (Licence Ouverte v2.0), 4 regions; MEASURED coverage 2019-01-01 → 2026-06-30',
       uri: 's3://energie-demo/raw/eco2mix/',
       type: 'file',
       format: 'parquet',
@@ -595,14 +600,14 @@ function seedCatalog() {
       database: 'energie_demo',
       owner: { type: 'user', id: 'usr_yanis' },
       tags: ['odre', 'open-data'],
-      glossary_terms: [{ id: GLOSSARY_IDS.consommation, name: 'Consommation' }],
+      glossary_terms: [{ id: GLOSSARY_IDS.consumption, name: 'Consommation' }],
     },
     {
       id: 'c4a9e2f1-7b3d-4a6e-9f10-000000000002',
       technical_name: 'temperature',
       name: 'temperature',
       description:
-        'Température quotidienne régionale — source ODRÉ (Licence Ouverte v2.0), 4 régions ; couverture MESURÉE 2019-01-01 → 2026-08-30',
+        'Daily regional temperature — source ODRÉ (Licence Ouverte v2.0), 4 regions; MEASURED coverage 2019-01-01 → 2026-08-30',
       uri: 's3://energie-demo/raw/temperature/',
       type: 'file',
       format: 'parquet',
@@ -615,8 +620,7 @@ function seedCatalog() {
       id: 'c4a9e2f1-7b3d-4a6e-9f10-000000000003',
       technical_name: 'conso_temperature',
       name: 'conso_temperature',
-      description:
-        'Consommation et température par région et par mois — écrite par le job conso-temp (acte 3-4).',
+      description: 'Consumption and temperature per region and month — written by job conso-temp (act 3-4).',
       uri: 's3://energie-demo/curated/conso_temperature/',
       type: 'file',
       format: 'parquet',
@@ -626,13 +630,13 @@ function seedCatalog() {
       database: 'energie_demo',
     },
     ...icebergTables(),
-    // Lot L07 : ce que le lignage verse au catalogue — couche `lineage`, base = namespace OpenLineage,
-    // table = nom du jeu (`LineageManager#catalogName` ne fait que tronquer), statut qualité du run.
+    // Lot L07: what lineage feeds into the catalog — layer `lineage`, database = OpenLineage namespace,
+    // table = dataset name (`LineageManager#catalogName` only truncates), quality status of the run.
     {
       id: 'c4a9e2f1-7b3d-4a6e-9f10-000000000004',
       technical_name: 'curated/conso_temperature',
       name: 'curated/conso_temperature',
-      description: 'Écrit par le job pipeline-qualite-donnees',
+      description: 'Written by job data-quality-pipeline',
       uri: 's3://energie-demo/curated/conso_temperature',
       created: at(0, 90),
       updated: at(0, 90),
@@ -672,7 +676,7 @@ function seedCatalog() {
     ...fieldsOf('curated', 'conso_temperature', CURATED_FIELDS, 0),
     ...fieldsOf('lineage', 'curated/conso_temperature', CURATED_FIELDS, 0).map((field) => ({
       ...field,
-      id: `${field.id}-lignage`,
+      id: `${field.id}-lineage`,
       database: 's3://energie-demo',
     })),
   ];
@@ -684,7 +688,7 @@ const SEED_WAREHOUSES: MockDataWarehouse[] = [
     id: 'dwh_trino_conso',
     name: 'trino-conso',
     type: 'managed',
-    description: 'Entrepôt Trino du tenant : catalogue Iceberg JDBC, tables sur S3 (ADR 0020).',
+    description: 'Tenant’s Trino warehouse: Iceberg JDBC catalog, tables on S3 (ADR 0020).',
     version: '483',
     options: {
       type: 'trino',
@@ -699,13 +703,13 @@ const SEED_WAREHOUSES: MockDataWarehouse[] = [
     status: 'running',
     created: at(20),
     updated: at(2),
-    labels: { domaine: 'energie' },
+    labels: { domain: 'energie' },
   },
   {
     id: 'dwh_trino_bac_a_sable',
     name: 'trino-bac-a-sable',
     type: 'managed',
-    description: 'Essais de requêtes, arrêté en dehors des heures ouvrées.',
+    description: 'Query experiments, stopped outside business hours.',
     version: '483',
     options: { type: 'trino', instance_type: 'Standard_Development_D2_v1', number_workers: 0 },
     owner: 'Yanis Benali',
@@ -714,16 +718,16 @@ const SEED_WAREHOUSES: MockDataWarehouse[] = [
     created: at(9),
     updated: at(1),
   },
-  // ADR 0100 : une base PostgreSQL GÉRÉE, déployée dans le namespace de l'infrastructure privée du locataire.
+  // ADR 0100: a MANAGED PostgreSQL database, deployed in the namespace of the tenant's private infrastructure.
   {
-    id: 'dwh_pg_geree',
+    id: 'dwh_pg_managed',
     name: 'referentiel-pg',
     type: 'managed',
-    description: 'Base PostgreSQL gérée par graal pour le référentiel des sites.',
+    description: 'PostgreSQL database managed by graal for the site reference data.',
     version: '17.6',
     options: {
       type: 'postgresql',
-      host: 'dw-5f1c0a9e2b7d.graal-entrepots.svc',
+      host: 'dw-5f1c0a9e2b7d.graal-warehouses.svc',
       port: 5432,
       database: 'referentiel',
       instance_type: 'Standard_Development_D2_v1',
@@ -732,11 +736,11 @@ const SEED_WAREHOUSES: MockDataWarehouse[] = [
     },
     username: 'graal_reader',
     owner: 'Camille Martin',
-    infrastructure_id: 'inf_entrepots_prives',
+    infrastructure_id: 'inf_private_warehouses',
     status: 'running',
     created: at(6),
     updated: at(1),
-    // ADR 0108 : rattachée au projet de la démo, elle a sa connexion de la plateforme (`l07-db.ts`).
+    // ADR 0108: attached to the demo project, it has its platform connection (`l07-db.ts`).
     labels: { 'graal.systems/project': MOCK_PROJECT_ID },
     connection_id: 'cnx_pg_referentiel',
   },
@@ -751,18 +755,18 @@ const SEED_CHANGES: MockChange[] = [
     type: 'EXECUTED',
     order: 1,
     hash: '8:3f1c2a9d4e',
-    description: 'Création du schéma energie_demo',
+    description: 'Creation of the energie_demo schema',
     tag: 'v1',
   },
   {
     id: 'chg_002',
     author: 'Camille Martin',
-    filename: '002-vue-conso-mensuelle.sql',
+    filename: '002-vue-conso-monthly.sql',
     executed: at(2),
     type: 'EXECUTED',
     order: 2,
     hash: '8:7a2b91c0ff',
-    description: 'Vue conso_mensuelle sur curated.conso_temperature',
+    description: 'conso_monthly view on curated.conso_temperature',
   },
 ];
 
@@ -779,7 +783,7 @@ const WAREHOUSE_LOGS: MockLogEntry[] = [
   level: level ?? 'INFO',
 }));
 
-// --- état -------------------------------------------------------------------
+// --- state ------------------------------------------------------------------
 
 type State = {
   buckets: MockBucket[];
@@ -789,11 +793,11 @@ type State = {
   tables: MockTable[];
   fields: MockField[];
   warehouses: MockDataWarehouse[];
-  /** Base gérée en démarrage : instant de la demande (ms). Elle passe « running » 2 s après, à la lecture. */
+  /** Managed database starting up: instant of the request (ms). It becomes "running" 2 s later, on read. */
   starting: Record<string, number>;
 };
 
-/** Délai simulé du démarrage d'une base gérée (pod prêt). Aucune minuterie : relu à chaque lecture. */
+/** Simulated start delay of a managed database (pod ready). No timer: re-read at each read. */
 export const MANAGED_START_MS = 2_000;
 const MANAGED_PORTS: Record<string, number> = { postgresql: 5432, mysql: 3306, mariadb: 3306 };
 const MANAGED_VERSIONS: Record<string, string> = { postgresql: '17.6', mysql: '8.4.6', mariadb: '11.8.3' };
@@ -819,14 +823,14 @@ export function resetDataDb(): void {
 const empty = (tenant?: string | null) => Boolean(tenant && EMPTY_TENANTS.includes(tenant));
 const byName = (idOrName: string) => (entry: { id: string; technical_name: string }) =>
   entry.technical_name === idOrName || entry.id === idOrName;
-/** Le backend résout chaque segment par `technical_name = :name OR id = :id` (`R2Dbc*RepositoryAdapterImpl`). */
+/** The backend resolves each segment by `technical_name = :name OR id = :id` (`R2Dbc*RepositoryAdapterImpl`). */
 const strip = <T extends Record<string, unknown>>(entry: T, ...keys: string[]) =>
   Object.fromEntries(Object.entries(entry).filter(([key]) => !keys.includes(key)));
 
 let sequence = 0;
 const newId = () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, '0')}`;
 
-/** Normalise un préfixe S3 : `''` pour la racine, sinon terminé par `/`, jamais préfixé par `/`. */
+/** Normalizes an S3 prefix: `''` for the root, otherwise ending with `/`, never starting with `/`. */
 export function prefixOf(path: string | null | undefined): string {
   const trimmed = (path ?? '').replace(/^\/+/u, '');
   if (!trimmed) return '';
@@ -838,9 +842,9 @@ export const dataDb = {
   buckets: (tenant?: string | null): MockBucket[] => (empty(tenant) ? [] : state.buckets),
   bucket: (bucketId: string) => state.buckets.find((bucket) => bucket.id === bucketId),
   /**
-   * `getChildren` du backend : `listObjectsV2(prefix, delimiter '/')`, les OBJETS d'abord puis les
-   * préfixes communs (`S3BucketStorageAdapter`, `Flux.merge(contents, commonPrefixes)`). Un
-   * répertoire a pour `name` son dernier segment AVEC la barre finale, et aucune métadonnée.
+   * The backend's `getChildren`: `listObjectsV2(prefix, delimiter '/')`, the OBJECTS first then the
+   * common prefixes (`S3BucketStorageAdapter`, `Flux.merge(contents, commonPrefixes)`). A
+   * directory has as `name` its last segment WITH the trailing slash, and no metadata.
    */
   children: (bucketId: string, path: string): MockFile[] => {
     const prefix = prefixOf(path);
@@ -876,8 +880,8 @@ export const dataDb = {
     ];
   },
   /**
-   * `createBucket` (2026-10-23) : une `S3Uri` déclarée. Les clés NE sont PAS gardées : le backend les
-   * range dans le coffre et ne garde que les identifiants des secrets, que la console ne lit jamais.
+   * `createBucket` (2026-10-23): a declared `S3Uri`. The keys are NOT kept: the backend stores
+   * them in the vault and keeps only the secret ids, which the console never reads.
    */
   createBucket: (input: {
     name: string;
@@ -907,7 +911,7 @@ export const dataDb = {
     return bucket;
   },
   /**
-   * `updateBucket` : JSON Patch sur une copie. Type d'URI et `uri.path` immuables (400
+   * `updateBucket`: JSON Patch on a copy. URI type and `uri.path` immutable (400
    * `BUCKET_IMMUTABLE`, `BucketManager#checkImmutableUri`).
    */
   patchBucket: (bucketId: string, operations: { op: string; path: string; value?: unknown }[]) => {
@@ -936,7 +940,7 @@ export const dataDb = {
   },
   object: (bucketId: string, path: string) =>
     (state.objects[bucketId] ?? []).find((object) => object.key === path.replace(/^\/+/u, '')),
-  /** `uploadFile` : chaque pièce devient l'objet `<préfixe>/<nom de fichier>`. */
+  /** `uploadFile`: each part becomes the object `<prefix>/<file name>`. */
   upload: (bucketId: string, path: string, files: { name: string; size: number; type: string }[]) => {
     const prefix = prefixOf(path);
     const objects = (state.objects[bucketId] ??= []);
@@ -1048,13 +1052,13 @@ export const dataDb = {
     state.fields.push(field);
     return publicField(field);
   },
-  /** `PATCH` d'une entrée du catalogue : le JSON Patch réduit de `db.ts`, puis `updated`. */
+  /** `PATCH` of a catalog entry: the reduced JSON Patch of `db.ts`, then `updated`. */
   patch: <T extends CatalogBase>(entry: T, operations: { op: string; path: string; value?: unknown }[]) => {
     for (const operation of operations) applyPatch(entry as unknown as Record<string, unknown>, operation);
     entry.updated = new Date().toISOString();
     return entry;
   },
-  /** Suppression en cascade, comme `ON DELETE CASCADE` sur `s_meta` : une couche emporte ses bases. */
+  /** Cascade deletion, like `ON DELETE CASCADE` on `s_meta`: a layer takes its databases with it. */
   deleteLayer: (layer: MockLayer) => {
     state.layers = state.layers.filter((entry) => entry.id !== layer.id);
     state.databases = state.databases.filter((entry) => entry.layer !== layer.technical_name);
@@ -1085,16 +1089,16 @@ export const dataDb = {
   publicDatabase,
   publicTable,
   publicField,
-  /** Toutes les tables et tous les champs, avec leurs clés de rattachement (gouvernance : recherche, glossaire). */
+  /** All the tables and all the fields, with their attachment keys (governance: search, glossary). */
   allTables: (): MockTable[] => state.tables,
   allFields: (): MockField[] => state.fields,
-  // --- entrepôts ------------------------------------------------------------
+  // --- warehouses -----------------------------------------------------------
   warehouses: (
     tenant: string | null | undefined,
     pageNumber: number,
     size: number,
   ): ContractPage<MockDataWarehouse> => {
-    // Une base gérée en démarrage passe « running » à la lecture, dans la liste comme au détail.
+    // A managed database starting up becomes "running" on read, in the list as in the detail.
     for (const warehouse of state.warehouses) dataDb.warehouse(warehouse.id);
     return page(empty(tenant) ? [] : state.warehouses, pageNumber, size);
   },
@@ -1113,9 +1117,9 @@ export const dataDb = {
     return warehouse;
   },
   /**
-   * `createDataWarehouse` d'une base GÉRÉE (ADR 0100) : ce que le serveur pose lui-même — hôte
-   * `dw-<id>.<namespace>.svc`, port du moteur, base `graal` à défaut, volume `10Gi` à défaut, compte en
-   * lecture seule, version de l'image. Elle démarre (`starting`), puis passe « running ».
+   * `createDataWarehouse` of a MANAGED database (ADR 0100): what the server sets itself — host
+   * `dw-<id>.<namespace>.svc`, engine port, database `graal` by default, volume `10Gi` by default, read-only
+   * account, image version. It starts (`starting`), then becomes "running".
    */
   createManagedWarehouse: (
     input: {
@@ -1158,8 +1162,8 @@ export const dataDb = {
     return warehouse;
   },
   /**
-   * Trino DÉDIÉ (ADR 0100 lot 2, ADR 0104) : coordinateur `dw-…` dans le namespace de l'infrastructure, HTTPS
-   * 8443, compte en lecture seule posé par le serveur ; un worker par défaut, comme `workersOf` du backend.
+   * DEDICATED Trino (ADR 0100 lot 2, ADR 0104): coordinator `dw-…` in the namespace of the infrastructure, HTTPS
+   * 8443, read-only account set by the server; one worker by default, like the backend's `workersOf`.
    */
   createDedicatedTrino: (
     input: {
@@ -1198,7 +1202,7 @@ export const dataDb = {
     state.starting[id] = Date.now();
     return warehouse;
   },
-  /** `POST …/start` et `/stop` : réplique 1 (démarrage) ou 0 (arrêt, volume gardé). */
+  /** `POST …/start` and `/stop`: replica 1 (start) or 0 (stop, volume kept). */
   powerWarehouse: (warehouseId: string, start: boolean): 'not-found' | 'not-managed' | 'ok' => {
     const warehouse = dataDb.warehouse(warehouseId);
     if (!warehouse) return 'not-found';
@@ -1216,13 +1220,13 @@ export const dataDb = {
     return 'ok';
   },
   /**
-   * `findTables` de l'entrepôt : les tables que Trino voit dans le namespace Iceberg du locataire
-   * (celles du catalogue `iceberg` encore présentes au moteur), `{name}` seulement au contrat.
+   * The warehouse's `findTables`: the tables Trino sees in the tenant's Iceberg namespace
+   * (those of the `iceberg` catalog still present in the engine), `{name}` only in the contract.
    */
   /**
-   * `createDataWarehouse` : un schéma Trino (version du moteur de la plateforme, en service) ou une base
-   * externe (version `unknown`, comme `DataWarehouseManager`). Le mot de passe n'est PAS gardé : le
-   * backend le range dans le coffre et n'en garde que l'identifiant de secret.
+   * `createDataWarehouse`: a Trino schema (engine version of the platform, in service) or an external
+   * database (version `unknown`, like `DataWarehouseManager`). The password is NOT kept: the
+   * backend stores it in the vault and keeps only the secret id.
    */
   createWarehouse: (input: {
     name: string;
@@ -1250,7 +1254,7 @@ export const dataDb = {
     state.warehouses.push(warehouse);
     return warehouse;
   },
-  /** `updateDataWarehouse` : JSON Patch sur une copie ; `id`, `type` et le moteur ne changent pas. */
+  /** `updateDataWarehouse`: JSON Patch on a copy; `id`, `type` and the engine do not change. */
   patchWarehouse: (warehouseId: string, operations: { op: string; path: string; value?: unknown }[]) => {
     const index = state.warehouses.findIndex((warehouse) => warehouse.id === warehouseId);
     const current = state.warehouses[index];
@@ -1279,8 +1283,8 @@ export const dataDb = {
       ? state.tables
           .filter((table) => table.engine && table.status !== 'dropped')
           .map((table) => ({ name: table.engine!.name }))
-      : warehouseId === 'dwh_pg_geree'
-        ? // Base gérée sans schéma déclaré : le serveur qualifie « schéma.table » (JdbcDataWarehouseSqlAdapter#findTables).
+      : warehouseId === 'dwh_pg_managed'
+        ? // Managed database without a declared schema: the server qualifies "schema.table" (JdbcDataWarehouseSqlAdapter#findTables).
           MANAGED_TABLES.map((table) => ({ name: table }))
         : [],
   warehouseChanges: (warehouseId: string, pageNumber: number, size: number): ContractPage<MockChange> =>
@@ -1288,16 +1292,16 @@ export const dataDb = {
   warehouseLogs: (warehouseId: string): MockLogEntry[] =>
     dataDb.warehouse(warehouseId)?.status === 'running' ? WAREHOUSE_LOGS : [],
   /**
-   * Requête SQL (`queryDataWarehouse`, ADR 0020 §5). Réponse figée : la température moyenne par
-   * région de la table Iceberg de la démo, paginée comme le serveur (`page`, `limit`, `truncated`).
+   * SQL query (`queryDataWarehouse`, ADR 0020 §5). Frozen response: the average temperature per
+   * region of the demo Iceberg table, paginated like the server (`page`, `limit`, `truncated`).
    */
   query: (sql: string, limit: number, pageNumber = 0): MockQueryResult => {
     if (/^\s*show\s+columns\b/iu.test(sql)) {
       const rows: unknown[][] = [
         ['id', 'bigint', 'not null', ''],
         ['libelle', 'text', '', ''],
-        ['valeur', 'double precision', '', ''],
-        ['cree_le', 'timestamp', '', ''],
+        ['value', 'double precision', '', ''],
+        ['created_at', 'timestamp', '', ''],
       ];
       return {
         columns: [
@@ -1314,18 +1318,18 @@ export const dataDb = {
       };
     }
     if (/^\s*select\s+\*\s+from\s+"/iu.test(sql)) {
-      // Aperçu d'une table : 130 lignes, de quoi tourner trois pages de 50.
+      // Preview of a table: 130 rows, enough to go through three pages of 50.
       const total = 130;
       const from = Math.max(0, pageNumber) * Math.max(1, limit);
       const rows: unknown[][] = [];
       for (let id = from + 1; id <= Math.min(total, from + Math.max(0, limit)); id += 1)
-        rows.push([id, `ligne ${id}`, Math.round(id * 3.7 * 100) / 100, '2026-11-05T08:00:00']);
+        rows.push([id, `row ${id}`, Math.round(id * 3.7 * 100) / 100, '2026-11-05T08:00:00']);
       return {
         columns: [
           { name: 'id', type: 'bigint' },
           { name: 'libelle', type: 'text' },
-          { name: 'valeur', type: 'double precision' },
-          { name: 'cree_le', type: 'timestamp' },
+          { name: 'value', type: 'double precision' },
+          { name: 'created_at', type: 'timestamp' },
         ],
         rows,
         truncated: total > from + limit,
@@ -1344,7 +1348,7 @@ export const dataDb = {
     return {
       columns: [
         { name: 'region', type: 'varchar' },
-        { name: 'jours', type: 'bigint' },
+        { name: 'days', type: 'bigint' },
         { name: 'tmoy', type: 'double' },
       ],
       rows: rows.slice(from, from + Math.max(0, limit)),
@@ -1364,7 +1368,7 @@ function catalogEntry(input: Partial<CatalogBase>): Omit<CatalogBase, 'id' | 'cr
   };
 }
 
-/** Les clés de rattachement (`layer`, `database`, `table`) sont internes au mock : jamais rendues. */
+/** The attachment keys (`layer`, `database`, `table`) are internal to the mock: never returned. */
 function publicDatabase(database: MockDatabase) {
   return strip(database, 'layer');
 }

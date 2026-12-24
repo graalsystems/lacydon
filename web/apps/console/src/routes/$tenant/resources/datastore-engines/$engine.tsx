@@ -8,7 +8,7 @@ import {
 } from '@/features/admin/datastore-engines/engine-policy';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Politique d'UN moteur (ADR 0120, D4) : défaut de la plateforme et surcharge du locataire de l'URL. */
+/** Policy of ONE engine (ADR 0120, D4): platform default and override of the URL's tenant. */
 export const Route = createFileRoute('/$tenant/resources/datastore-engines/$engine')({
   validateSearch: (search: Record<string, unknown>): { tab: DataStoreEngineTab } => ({
     tab: isDataStoreEngineTab(search['tab']) ? search['tab'] : 'summary',

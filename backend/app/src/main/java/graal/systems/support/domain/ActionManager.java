@@ -39,12 +39,12 @@ public class ActionManager implements ActionManagerInputPort {
     private final UserRepositoryAdapter userRepositoryAdapter;
     private final MessageSenderAdapter messageSenderAdapter;
     private final RoleAssignmentRepositoryAdapter roleAssignmentRepositoryAdapter;
-    /** Le coffre (ADR 0015) : ouvre l'IBAN d'un mandat SEPA déclaré à l'inscription ({@link SignupSepaMandate}). */
+    /** The vault (ADR 0015): opens the IBAN of a SEPA mandate declared at signup ({@link SignupSepaMandate}). */
     private final graal.systems.core.adapter.TenantSecretStore secrets;
 
     @Override
     public Mono<Action> execute(Ticket ticket, Action action) {
-        // S0 : switch à patrons (avant-première JDK 17) réécrit en instanceof, comportement identique.
+        // S0: pattern switch (JDK 17 preview) rewritten as instanceof, identical behavior.
         if (ticket.getDetails() instanceof SubscriptionDetails e) {
             return doSubscribe(ticket, action, e);
         }
@@ -78,9 +78,9 @@ public class ActionManager implements ActionManagerInputPort {
                             .flatMap(u -> createTenantAdminRoleAssignment(t, u))
                             // create subscription
                             .then(Mono.defer(() -> createSubscription(t, e)))
-                            // create payment method (SEPA : le scellé de l'IBAN quitte le ticket ICI, une fois signé)
+                            // create payment method (SEPA: the IBAN seal leaves the ticket HERE, once signed)
                             .then(Mono.defer(() -> createPaymentMethod(t, e)))
-                            // close ticket : assemblé APRÈS le retrait du scellé, la fermeture écrit le ticket sans lui
+                            // close ticket: assembled AFTER the seal removal, the closure writes the ticket without it
                             .then(Mono.defer(() -> closeTicket(ticket)))
                             .then(sendWelcomeMail(e, t))
                             .thenReturn(action);
@@ -108,11 +108,11 @@ public class ActionManager implements ActionManagerInputPort {
     private Mono<Void> createPaymentMethod(Tenant tenant, SubscriptionDetails e) {
         log.debug("Create method payment {} for tenant {}", e.getPaymentMethod(), tenant);
         if (e.getPaymentMethod() != null && e.getPaymentMethod().getDetails() instanceof graal.systems.core.SepaDetails) {
-            // Mandat déclaré à l'inscription : l'IBAN scellé dans le ticket est ouvert pour le seul appel à billing.
+            // Mandate declared at signup: the IBAN sealed in the ticket is opened for the single call to billing.
             return Mono.defer(() -> {
                 SignupSepaMandate.Opened opened = SignupSepaMandate.open(this.secrets, e.getPaymentMethod());
                 return this.paymentMethodAdapter.declareSepaMandate(tenant, opened.paymentMethod(), opened.evidence())
-                        // Signé, l'IBAN vit scellé sous le coffre du locataire : le ticket fermé ne le garde plus.
+                        // Once signed, the IBAN lives sealed under the tenant's vault: the closed ticket no longer keeps it.
                         .then(Mono.fromRunnable(() -> SignupSepaMandate.forget(e.getPaymentMethod())));
             });
         }
@@ -133,16 +133,16 @@ public class ActionManager implements ActionManagerInputPort {
         User user = new User();
         user.setUsername("admin");
         user.setLocked(true);
-        // Scellé dans le ticket (SubscriptionTicketSecrets) : descellé pour ce seul appel. Un ticket d'avant le
-        // scellement porte encore le clair, rendu tel quel par le coffre.
+        // Sealed in the ticket (SubscriptionTicketSecrets): unsealed for this single call. A ticket from before
+        // sealing still carries the clear value, returned as is by the vault.
         user.setPassword(graal.systems.support.SubscriptionTicketSecrets.openPassword(this.secrets, details.getContact().getPassword()));
         user.setEmail(details.getContact().getEmail());
         user.setFirstname(details.getContact().getFirstName());
         user.setLastname(details.getContact().getLastName());
         log.debug("Create admin user {} for tenant", user);
 
-        // Le scellé quitte le ticket ICI, à l'assemblage, donc avant que closeTicket (assemblé plus loin, sous
-        // Mono.defer) n'écrive le ticket fermé : le ticket fermé ne porte plus aucun mot de passe.
+        // The seal leaves the ticket HERE, at assembly, hence before closeTicket (assembled further down, under
+        // Mono.defer) writes the closed ticket: the closed ticket no longer carries any password.
         details.getContact().setPassword(null);
 
         return this.userRepositoryAdapter.createUser(tenant, user);

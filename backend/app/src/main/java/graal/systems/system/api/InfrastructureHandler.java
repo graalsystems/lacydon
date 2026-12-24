@@ -54,9 +54,9 @@ public class InfrastructureHandler {
     private final graal.systems.security.rbac.RbacService rbacService;
 
     /**
-     * Choisit la vue Internal (cible et kubeconfig compris) : l'administrateur de la PLATEFORME seul
-     * (2026-10-03). Avant, tout jeton du realm {@code admin} — une Application, un client sans
-     * {@code platform-admin} — recevait la vue Internal.
+     * Chooses the Internal view (target and kubeconfig included): the PLATFORM administrator alone
+     * (2026-10-03). Before, any token of the {@code admin} realm — an Application, a client without
+     * {@code platform-admin} — received the Internal view.
      */
     private Mono<Boolean> isAdmin() {
         return this.rbacService.isPlatformAdministrator();
@@ -141,7 +141,7 @@ public class InfrastructureHandler {
                                 ));
     }
 
-    /** Le kubeconfig n'est jamais lu par le patch (KubeconfigPatchGuard, vérification finale du 2026-10-24). */
+    /** The kubeconfig is never read by the patch (KubeconfigPatchGuard, final check of 2026-10-24). */
     private Infrastructure applyPatchToInfrastructure(JsonPatch patch, Infrastructure targetInfrastructure) {
         return KubeconfigPatchGuard.apply(this.objectMapper, patch, targetInfrastructure);
     }
@@ -169,14 +169,14 @@ public class InfrastructureHandler {
                                         )));
     }
 
-    /** {@code ?skip_check=true} : écrire sans vérifier les droits du kubeconfig — administrateur de la plateforme seul (2026-10-23). */
+    /** {@code ?skip_check=true}: write without checking the kubeconfig permissions — platform administrator only (2026-10-23). */
     static boolean skipCheck(ServerRequest request) {
         return request.queryParam("skip_check").map(v -> "true".equalsIgnoreCase(v.trim())).orElse(false);
     }
 
     /**
-     * {@code POST /infrastructures/{infrastructureId}/check} (2026-10-23) : les droits du kubeconfig dans
-     * le namespace d'exécution de l'infrastructure, en JSON. Réservé à qui peut la modifier ; aucun corps.
+     * {@code POST /infrastructures/{infrastructureId}/check} (2026-10-23): the kubeconfig permissions in
+     * the execution namespace of the infrastructure, as JSON. Reserved to whoever can modify it; no body.
      */
     public Mono<ServerResponse> checkInfrastructure(ServerRequest request) {
         String infrastructureId = request.pathVariable("infrastructure_id");

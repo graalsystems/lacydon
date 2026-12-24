@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Parseur ANSI SGR minimal pour le LogViewer : couleurs 16 teintes (+ 256 couleurs ramenées aux 16),
- * gras, atténué, italique, souligné. Les autres séquences (curseur, effacement) sont ignorées.
- * Les couleurs sont rendues via les tokens --color-ansi-* : aucune valeur RGB ici.
+ * Minimal ANSI SGR parser for the LogViewer: 16-hue colors (+ 256 colors mapped back to the 16),
+ * bold, dim, italic, underline. The other sequences (cursor, erase) are ignored.
+ * Colors are rendered through the --color-ansi-* tokens: no RGB value here.
  */
 
 export const ANSI_COLORS = [
@@ -41,7 +41,7 @@ const SEQUENCE = new RegExp(`${ESC}\\[([0-9;]*)([A-Za-z])`, 'g');
 
 function color256(n: number): AnsiColor | undefined {
   if (n >= 0 && n < 16) return ANSI_COLORS[n];
-  return undefined; // palette 216 couleurs / niveaux de gris : ignorés (restent en couleur par défaut)
+  return undefined; // 216-color palette / grayscale: ignored (they stay in the default color)
 }
 
 function applySgr(params: number[], style: AnsiStyle): AnsiStyle {
@@ -71,14 +71,14 @@ function applySgr(params: number[], style: AnsiStyle): AnsiStyle {
         if (mapped) next[code === 38 ? 'fg' : 'bg'] = mapped;
         i += 2;
       } else if (mode === 2) {
-        i += 4; // truecolor : ignoré (pas de couleur hors tokens)
+        i += 4; // truecolor: ignored (no color outside tokens)
       }
     }
   }
   return next;
 }
 
-/** Découpe une ligne en segments stylés. `state` permet de propager un style ouvert d'une ligne à l'autre. */
+/** Cuts a line into styled segments. `state` makes it possible to carry an open style from one line to the next. */
 export function parseAnsi(
   line: string,
   state: AnsiStyle = {},
@@ -141,7 +141,7 @@ const BG: Record<AnsiColor, string> = {
   'bright-white': 'bg-ansi-bright-white/25',
 };
 
-/** Classes Tailwind (tokens) pour un style ANSI. */
+/** Tailwind classes (tokens) for an ANSI style. */
 export function ansiClassName(style: AnsiStyle): string {
   const classes: string[] = [];
   if (style.fg) classes.push(FG[style.fg]);

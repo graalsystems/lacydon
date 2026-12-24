@@ -54,17 +54,17 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Les runtimes : le CATALOGUE de la plateforme (global, écrit par l'administrateur de la plateforme) et, depuis
- * l'ADR 0097 (2026-10-27), les runtimes CONSTRUITS PAR UN LOCATAIRE (une base de la plateforme + des paquets pip),
- * vus de lui seul.
+ * The runtimes: the platform's CATALOG (global, written by the platform administrator) and, since
+ * ADR 0097 (2026-10-27), the runtimes BUILT BY A TENANT (a platform base + pip packages),
+ * seen by that tenant alone.
  */
 @Slf4j
 @Service
 public class RuntimeManager implements RuntimeManagerInputPort, RuntimeBuildResultsPort {
 
-    /** Le nom logique de l'outil de construction dans la table des images ({@code RuntimeImageResolver.IMAGE_BUILDER}). */
+    /** The logical name of the build tool in the image table ({@code RuntimeImageResolver.IMAGE_BUILDER}). */
     static final String IMAGE_BUILDER = "image-builder";
-    /** Le scope du job de construction : hors des listes de jobs d'un projet. */
+    /** The scope of the build job: outside the job lists of a project. */
     static final String BUILD_JOB_SCOPE = "system";
 
     private final RuntimeMetadataRepositoryAdapter runtimeMetadataRepositoryAdapter;
@@ -115,32 +115,33 @@ public class RuntimeManager implements RuntimeManagerInputPort, RuntimeBuildResu
     }
 
     /**
-     * Le catalogue des runtimes est GLOBAL (vu par tous les locataires) : l'écrire est un geste de
-     * l'administrateur de la plateforme. Avant le 2026-10-03, tout jeton dont l'émetteur était le
-     * realm `admin` passait — y compris une Application ou un client sans le rôle `platform-admin`.
+     * The runtimes catalog is GLOBAL (seen by all tenants): writing it is a gesture of the
+     * platform administrator. Before 2026-10-03, any token whose issuer was the
+     * `admin` realm passed — including an Application or a client without the `platform-admin` role.
      */
     private Mono<Boolean> isAdmin() {
         return this.rbacService.isPlatformAdministrator();
     }
 
-    /** Un runtime du LOCATAIRE s'écrit et se construit par son administrateur (403 {@code UNAUTHORIZED} sinon). */
+    /** A TENANT runtime is written and built by its administrator (403 {@code UNAUTHORIZED} otherwise). */
     private <T> Mono<T> asTenantAdmin(Tenant tenant, Mono<T> work) {
         return this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN, work);
     }
 
     /**
-     * 501 {@value RuntimeOptions#BUILD_FEATURE} tant que le locataire n'a ni dépôt de destination ni identifiant
-     * de poussée (métadonnées posées par l'administrateur de la plateforme), ou que la plateforme n'a pas d'index
-     * de paquets : la fonction existe, elle est éteinte pour lui.
+     * 501 {@value RuntimeOptions#BUILD_FEATURE} as long as the tenant has neither a destination repository nor a
+     * push
+     * credential (metadata set by the platform administrator), or the platform has no package
+     * index: the feature exists, it is off for them.
      */
     private Mono<Void> buildsEnabled(Tenant tenant) {
         if (RuntimeBuilds.repository(tenant).isEmpty() || RuntimeBuilds.secretId(tenant).isEmpty()) {
-            log.info("Construction de runtime éteinte pour {} : métadonnées {} et {} à poser par l'administrateur de la plateforme",
+            log.info("Runtime build off for {}: metadata {} and {} to be set by the platform administrator",
                     tenant.getId(), RuntimeBuilds.KEY_REPOSITORY, RuntimeBuilds.KEY_SECRET);
             return Mono.error(() -> new FeatureDisabledException(RuntimeOptions.BUILD_FEATURE));
         }
         if (this.pipIndexUrl.isEmpty()) {
-            log.info("Construction de runtime éteinte : graal.runtime.build.pip-index-url (GRAAL_RUNTIME_BUILD_PIP_INDEX_URL) est vide");
+            log.info("Runtime build off: graal.runtime.build.pip-index-url (GRAAL_RUNTIME_BUILD_PIP_INDEX_URL) is empty");
             return Mono.error(() -> new FeatureDisabledException(RuntimeOptions.BUILD_FEATURE));
         }
         if (!RuntimeBuilds.isRepository(RuntimeBuilds.repository(tenant).get())) {
@@ -160,13 +161,13 @@ public class RuntimeManager implements RuntimeManagerInputPort, RuntimeBuildResu
         return isAdmin()
                 .flatMap(isAdmin -> {
                     if (isAdmin && StringUtils.isBlank(runtime.getBase())) {
-                        // Le catalogue : métadonnées seules, sans construction (la CI construit runtime-images/).
+                        // The catalog: metadata only, without a build (CI builds runtime-images/).
                         runtime.setTenantId(null);
                         runtime.setProjectId(null);
                         return this.runtimeMetadataRepositoryAdapter.createRuntime(tenant, runtime);
                     }
-                    // ADR 0097 : un runtime du LOCATAIRE (base de la plateforme + paquets pip). Le chemin kaniko de la
-                    // dette 53 (Dockerfile libre, job gcr.io/kaniko-project/executor) reste retiré.
+                    // ADR 0097: a TENANT runtime (platform base + pip packages). The kaniko path of
+                    // debt 53 (free-form Dockerfile, gcr.io/kaniko-project/executor job) stays removed.
                     return asTenantAdmin(tenant, buildsEnabled(tenant)
                             .then(Mono.defer(() -> checkTenantRuntime(runtime)))
                             .then(Mono.defer(() -> this.projectManagerInputPort.findProjectById(tenant, runtime.getProjectId())))
@@ -204,7 +205,7 @@ public class RuntimeManager implements RuntimeManagerInputPort, RuntimeBuildResu
 
     @Override
     public Mono<Runtime> updateRuntime(Tenant tenant, Runtime oldRuntime, Runtime newRuntime) {
-        // Ce qu'un PATCH ne change jamais : l'identité, le propriétaire, le projet, la base, le job de construction.
+        // What a PATCH never changes: the identity, the owner, the project, the base, the build job.
         newRuntime.setId(oldRuntime.getId());
         newRuntime.setTenantId(oldRuntime.getTenantId());
         newRuntime.setProjectId(oldRuntime.getProjectId());
@@ -239,15 +240,15 @@ public class RuntimeManager implements RuntimeManagerInputPort, RuntimeBuildResu
                     if (r.getTenantId() == null) {
                         return isAdmin().flatMap(isAdmin -> isAdmin ? delete : Mono.error(StandardErrorCodes.UNAUTHORIZED.wrapAsException()));
                     }
-                    // Un runtime du locataire : son job de construction (et donc ses builds) part avec lui. Les images
-                    // déjà poussées restent dans le registre, sous sa rétention (ADR 0097, « ce qui reste »).
+                    // A tenant runtime: its build job (and hence its builds) goes with it. The images
+                    // already pushed stay in the registry, under its retention (ADR 0097, "what remains").
                     Mono<?> job = StringUtils.isBlank(r.getJobId()) ? Mono.empty()
-                            // Borné : supprimer un job nettoie ses objets sur CHAQUE cluster du locataire, et un
-                            // apiserver injoignable faisait attendre la suppression du runtime plus de 5 min
-                            // (mesuré sur k3d le 2026-10-27). Le runtime part ; le job, s'il reste, est journalisé.
+                            // Bounded: deleting a job cleans up its objects on EACH cluster of the tenant, and an
+                            // unreachable apiserver made the runtime deletion wait more than 5 min
+                            // (measured on k3d on 2026-10-27). The runtime goes; the job, if it stays, is logged.
                             : this.jobManagerInputPort.deleteJobByJobId(tenant, r.getJobId())
                             .timeout(java.time.Duration.ofSeconds(60)).onErrorResume(e -> {
-                                log.warn("Runtime {} : son job de construction {} n'a pas pu être supprimé : {}", id, r.getJobId(), e.getMessage());
+                                log.warn("Runtime {}: its build job {} could not be deleted: {}", id, r.getJobId(), e.getMessage());
                                 return Mono.empty();
                             });
                     return asTenantAdmin(tenant, job.then(delete))
@@ -293,7 +294,7 @@ public class RuntimeManager implements RuntimeManagerInputPort, RuntimeBuildResu
         newRuntimeVersion.setId(oldRuntimeVersion.getId());
         newRuntimeVersion.setUpdated(this.instantFactory.now());
         if (runtime.getTenantId() != null) {
-            // Les dépendances d'une version ne changent pas : une autre liste est une autre version.
+            // The dependencies of a version do not change: another list is another version.
             return asTenantAdmin(tenant, this.runtimeMetadataRepositoryAdapter.updateRuntimeVersion(tenant, runtime, newRuntimeVersion));
         }
         return isAdmin()
@@ -320,7 +321,7 @@ public class RuntimeManager implements RuntimeManagerInputPort, RuntimeBuildResu
                         }));
     }
 
-    /** Les versions d'un runtime VISIBLE de ce locataire (catalogue ou le sien) : sinon rien, jamais celles d'un autre. */
+    /** The versions of a runtime VISIBLE to this tenant (catalog or its own): otherwise nothing, never another's. */
     @Override
     public Flux<RuntimeVersion> findVersionsByRuntimeId(Tenant tenant, String runtimeId) {
         return this.runtimeMetadataRepositoryAdapter.findRuntimeById(tenant, runtimeId)
@@ -353,10 +354,10 @@ public class RuntimeManager implements RuntimeManagerInputPort, RuntimeBuildResu
     }
 
     /**
-     * Construit la version {@code versionId} (la plus récente si absente) d'un runtime DU LOCATAIRE sur
-     * l'infrastructure {@code infrastructureId} (ADR 0097) : un run du job de construction, que l'ordonnanceur
-     * rend en Job PSA {@code restricted} (installation pip dans la base, puis {@code crane append} et poussée).
-     * Le statut et le journal sont ceux du run ; l'image épinglée arrive dans la version à la fin
+     * Builds version {@code versionId} (the latest if absent) of a TENANT runtime on
+     * the infrastructure {@code infrastructureId} (ADR 0097): a run of the build job, which the scheduler
+     * renders as a PSA {@code restricted} Job (pip install into the base, then {@code crane append} and push).
+     * The status and the log are those of the run; the pinned image arrives in the version at the end
      * ({@link #recordBuild}).
      */
     @Override
@@ -377,7 +378,7 @@ public class RuntimeManager implements RuntimeManagerInputPort, RuntimeBuildResu
                                         List<String> requirements = RuntimeBuilds.requirements(dependencies);
                                         String baseImage = this.runtimeImageAdapter.image(runtime.getBase())
                                                 .orElseThrow(() -> new FeatureDisabledException("runtime-image/" + runtime.getBase()));
-                                        // L'outil qui assemble et pousse (runtime-images/image-builder) : 501 AVANT tout run.
+                                        // The tool that assembles and pushes (runtime-images/image-builder): 501 BEFORE any run.
                                         this.runtimeImageAdapter.image(IMAGE_BUILDER)
                                                 .orElseThrow(() -> new FeatureDisabledException("runtime-image/" + IMAGE_BUILDER));
                                         String repository = RuntimeBuilds.target(RuntimeBuilds.repository(tenant).orElseThrow(), runtime.getId());
@@ -401,10 +402,11 @@ public class RuntimeManager implements RuntimeManagerInputPort, RuntimeBuildResu
     }
 
     /**
-     * Le propriétaire du job et du run de construction quand l'appelant est un jeton MACHINE : lui-même ({@code azp}).
-     * {@link JobManager} exige d'un client qu'il se nomme ({@code checkClientOwner}) ; sans cela, toute construction
-     * demandée par une Application ou un agent sortait en 400 {@code MISSING_OWNER} (mesuré sur dev le 2026-11-08,
-     * jeton {@code graal-seed}). Vide pour un utilisateur : {@link JobManager} pose alors son identifiant.
+     * The owner of the build job and run when the caller is a MACHINE token: itself ({@code azp}).
+     * {@link JobManager} requires a client to name itself ({@code checkClientOwner}); without that, any build
+     * requested by an Application or an agent came out as a 400 {@code MISSING_OWNER} (measured on dev on
+     * 2026-11-08,
+     * token {@code graal-seed}). Empty for a user: {@link JobManager} then sets their id.
      */
     static Mono<String> clientOwner() {
         return ReactiveSecurityContextHolder.getContext()
@@ -415,7 +417,7 @@ public class RuntimeManager implements RuntimeManagerInputPort, RuntimeBuildResu
                 .mapNotNull(AbstractRbacService::principalIdOf);
     }
 
-    /** Le job de construction du runtime (un par runtime, dans son projet) ; créé à la première construction. */
+    /** The runtime's build job (one per runtime, in its project); created at the first build. */
     private Mono<Job> buildJob(Tenant tenant, Runtime runtime, String owner) {
         Mono<Job> existing = StringUtils.isBlank(runtime.getJobId()) ? Mono.empty()
                 : this.jobManagerInputPort.findJobByJobId(tenant, runtime.getJobId()).onErrorResume(e -> Mono.empty());
@@ -425,11 +427,11 @@ public class RuntimeManager implements RuntimeManagerInputPort, RuntimeBuildResu
                 .flatMap(project -> {
                     Job job = new Job();
                     job.setName("runtime-build " + runtime.getTechnicalName());
-                    job.setDescription("Construction de l'image du runtime " + runtime.getName() + " (ADR 0097)");
+                    job.setDescription("Build of the image of runtime " + runtime.getName() + " (ADR 0097)");
                     job.setMaxRetries(0);
                     job.setOwner(StringUtils.trimToNull(owner));
-                    // `system`, comme les jobs de script d'un workflow : hors des listes de jobs du projet (scope
-                    // `user`), ses runs n'apparaissent que comme constructions du runtime. Colonne NOT NULL.
+                    // `system`, like the script jobs of a workflow: outside the job lists of the project (scope
+                    // `user`), its runs only appear as builds of the runtime. NOT NULL column.
                     job.setScope(BUILD_JOB_SCOPE);
                     job.setTimeoutSeconds(this.timeoutSeconds);
                     job.setMetadata(new Metadata());
@@ -472,10 +474,10 @@ public class RuntimeManager implements RuntimeManagerInputPort, RuntimeBuildResu
     }
 
     /**
-     * La fin d'un run de construction (appelé par {@code EventManager} sur {@code complete}) : l'image publiée
-     * par le conteneur de poussée, ÉPINGLÉE par digest, part dans la version. Le dépôt est recalculé depuis les
-     * métadonnées du LOCATAIRE et l'id du runtime — jamais lu dans le run : seul le digest vient du journal du
-     * conteneur de la plateforme. Isolé : un échec ici ne change pas le statut du run.
+     * The end of a build run (called by {@code EventManager} on {@code complete}): the image published
+     * by the push container, PINNED by digest, goes into the version. The repository is recomputed from the
+     * TENANT's metadata and the runtime id — never read from the run: only the digest comes from the log of the
+     * platform's container. Isolated: a failure here does not change the run status.
      */
     @Override
     public Mono<Void> recordBuild(Tenant tenant, Job job, JobRun run, Map<String, Object> results) {
@@ -486,18 +488,18 @@ public class RuntimeManager implements RuntimeManagerInputPort, RuntimeBuildResu
         Optional<String> repository = RuntimeBuilds.repository(tenant);
         if (spec.isEmpty() || repository.isEmpty() || !(spec.get().get("runtime_id") instanceof String runtimeId)
                 || !(spec.get().get("version_id") instanceof String versionId)) {
-            log.warn("Construction {} : spécification ou dépôt du locataire absents, aucune image recopiée", run == null ? null : run.getId());
+            log.warn("Build {}: tenant specification or repository missing, no image copied", run == null ? null : run.getId());
             return Mono.empty();
         }
         Map<String, Object> trusted = new java.util.HashMap<>(spec.get());
         trusted.put(RuntimeBuilds.SPEC_TARGET_REPOSITORY, RuntimeBuilds.target(repository.get(), runtimeId));
         Optional<String> image = RuntimeBuilds.builtImage(trusted, results);
         if (image.isEmpty()) {
-            log.warn("Construction {} : aucun digest sha256 publié par le conteneur de poussée", run.getId());
+            log.warn("Build {}: no sha256 digest published by the push container", run.getId());
             return Mono.empty();
         }
         return this.runtimeMetadataRepositoryAdapter.recordVersionImage(tenant, runtimeId, versionId, image.get(), run.getId())
-                .doOnNext(n -> log.info("Construction {} : version {} du runtime {} → {} ({} ligne)", run.getId(), versionId, runtimeId, image.get(), n))
+                .doOnNext(n -> log.info("Build {}: version {} of runtime {} → {} ({} row)", run.getId(), versionId, runtimeId, image.get(), n))
                 .then();
     }
 }

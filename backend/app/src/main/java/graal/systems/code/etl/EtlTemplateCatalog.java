@@ -29,17 +29,19 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * La galerie de gabarits low-code LIVRÉE avec graal-api (2026-10-06) : {@code classpath:lowcode/templates/<nom>/<version>/}
- * porte {@code metadata.json} (description et paramètres) et {@code template.json} (le DAG, avec des
- * emplacements {@code {{ paramètre }}}). Lue une fois, au démarrage, hors boucle d'événements.
+ * The low-code template gallery SHIPPED with graal-api (2026-10-06): {@code
+ * classpath:lowcode/templates/<name>/<version>/}
+ * holds {@code metadata.json} (description and parameters) and {@code template.json} (the DAG, with
+ * placeholders {@code {{ parameter }}}). Read once, at startup, off the event loop.
  *
- * <p>Un gabarit mal formé (nom ou version qui ne suivent pas le dossier, type de paramètre inconnu,
- * emplacement sans paramètre ou paramètre sans emplacement, JSON illisible) est ÉCARTÉ avec une ligne
- * ERROR, sans empêcher l'application de démarrer ; {@code EtlTemplateCatalogTest} exige qu'aucun gabarit
- * livré ne le soit.</p>
+ * <p>A malformed template (name or version that do not follow the folder, unknown parameter type,
+ * placeholder without a parameter or parameter without a placeholder, unreadable JSON) is DISCARDED with an
+ * ERROR line, without preventing the application from starting; {@code EtlTemplateCatalogTest} requires that no
+ * shipped template be.</p>
  *
- * <p>Rangé avec l'interpréteur low-code : la galerie ne sert que des DAG de ce moteur, et coupée avec lui
- * (drapeau {@code graal.code.etl-interpreter.enabled}) ses opérations répondent 501.</p>
+ * <p>Filed with the low-code interpreter: the gallery only serves DAGs of that engine, and when turned off with
+ * it
+ * (flag {@code graal.code.etl-interpreter.enabled}) its operations answer 501.</p>
  */
 @Slf4j
 @Component
@@ -64,7 +66,7 @@ public class EtlTemplateCatalog implements TemplateCatalogAdapter {
         try {
             resources = new PathMatchingResourcePatternResolver(EtlTemplateCatalog.class.getClassLoader()).getResources(location);
         } catch (IOException e) {
-            log.error("Galerie low-code illisible ({}) : aucun gabarit", location, e);
+            log.error("Unreadable low-code gallery ({}): no template", location, e);
             resources = new Resource[0];
         }
         for (Resource metadata : resources) {
@@ -72,12 +74,12 @@ public class EtlTemplateCatalog implements TemplateCatalogAdapter {
                 loaded.add(load(metadata));
             } catch (Exception e) {
                 String where = String.valueOf(metadata.getDescription());
-                this.rejected.add(where + " : " + e.getMessage());
-                log.error("Gabarit low-code écarté ({}) : {}", where, e.getMessage());
+                this.rejected.add(where + ": " + e.getMessage());
+                log.error("Low-code template discarded ({}): {}", where, e.getMessage());
             }
         }
         this.templates = Collections.unmodifiableList(loaded);
-        log.info("Galerie low-code : {} gabarit(s), {} écarté(s)", this.templates.size(), this.rejected.size());
+        log.info("Low-code gallery: {} template(s), {} discarded", this.templates.size(), this.rejected.size());
     }
 
     @Override
@@ -85,7 +87,7 @@ public class EtlTemplateCatalog implements TemplateCatalogAdapter {
         return Flux.fromIterable(this.templates);
     }
 
-    /** Les gabarits écartés au chargement, avec leur motif (vide pour la galerie livrée). */
+    /** The templates discarded at load time, with their reason (empty for the shipped gallery). */
     List<String> rejected() {
         return List.copyOf(this.rejected);
     }
@@ -96,19 +98,19 @@ public class EtlTemplateCatalog implements TemplateCatalogAdapter {
         String version = segments[segments.length - 1];
         String name = segments[segments.length - 2];
         if (!SEGMENT.matcher(name).matches() || !SEGMENT.matcher(version).matches()) {
-            throw new IllegalArgumentException("nom ou version hors de [a-z0-9._-] : " + name + "/" + version);
+            throw new IllegalArgumentException("name or version outside [a-z0-9._-]: " + name + "/" + version);
         }
         JsonNode metadata = read(metadataResource);
         JsonNode dag = read(metadataResource.createRelative("template.json"));
         if (!name.equals(metadata.path("name").asString("")) || !version.equals(metadata.path("version").asString(""))) {
-            throw new IllegalArgumentException("metadata.json ne nomme pas " + name + "/" + version);
+            throw new IllegalArgumentException("metadata.json does not name " + name + "/" + version);
         }
         String description = metadata.path("description").asString("");
         if (description.isBlank()) {
-            throw new IllegalArgumentException("description absente");
+            throw new IllegalArgumentException("missing description");
         }
         if (!dag.isObject() || !dag.path("tasks").isArray()) {
-            throw new IllegalArgumentException("template.json n'est pas un DAG {id, tasks}");
+            throw new IllegalArgumentException("template.json is not a DAG {id, tasks}");
         }
         List<LowCodeTemplate.Parameter> parameters = new ArrayList<>();
         TreeSet<String> declared = new TreeSet<>();
@@ -116,14 +118,14 @@ public class EtlTemplateCatalog implements TemplateCatalogAdapter {
             String parameterName = p.path("name").asString("");
             String type = p.path("type").asString("");
             if (!PLACEHOLDER.matcher("{{" + parameterName + "}}").matches() || !TYPES.contains(type) || !declared.add(parameterName)) {
-                throw new IllegalArgumentException("paramètre invalide ou en double : " + p);
+                throw new IllegalArgumentException("invalid or duplicate parameter: " + p);
             }
             parameters.add(new LowCodeTemplate.Parameter(parameterName, type, p.path("description").asString(""), p.get("example")));
         }
         TreeSet<String> used = new TreeSet<>();
         collect(dag, used);
         if (!used.equals(declared)) {
-            throw new IllegalArgumentException("emplacements " + used + " ≠ paramètres déclarés " + declared);
+            throw new IllegalArgumentException("placeholders " + used + " ≠ declared parameters " + declared);
         }
         return new LowCodeTemplate(name, version, description, List.copyOf(parameters), dag);
     }

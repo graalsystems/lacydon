@@ -35,34 +35,34 @@ import {
 } from './oauth.ts';
 
 /**
- * Transport Streamable HTTP — c'est la forme exigée par la démo (« serveur MCP en HTTP, joignable,
- * `list_projects` en smoke vert au preflight »).
+ * Streamable HTTP transport — it is the shape required by the demo ("MCP server over HTTP, reachable,
+ * `list_projects` smoke test green at preflight").
  *
- * Mode **sans session** : un transport et un serveur sont créés par requête, liés au tenant lu dans
- * l'en-tête `X-Graal-Tenant` (ou `?tenant=`), puis refermés. Conséquence voulue : le tenant est
- * décidé par le porteur de la connexion, jamais par le contenu d'un appel d'outil, et aucune
- * structure n'est partagée entre deux tenants d'une requête à l'autre.
+ * **Sessionless** mode: a transport and a server are created per request, bound to the tenant read from
+ * the `X-Graal-Tenant` header (or `?tenant=`), then closed. Intended consequence: the tenant is
+ * decided by the bearer of the connection, never by the content of a tool call, and no
+ * structure is shared between two tenants from one request to the next.
  *
- * `GET /healthz` répond sans toucher à l'API : c'est le contrôle de vivacité du preflight et des
- * sondes. Il n'est pas authentifié, il ne dit donc RIEN de la configuration : ni les tenants
- * servis (la revue du 2026-09-27 les y a trouvés), ni le mode d'authentification.
+ * `GET /healthz` answers without touching the API: it is the liveness check of the preflight and of the
+ * probes. It is not authenticated, so it says NOTHING about the configuration: neither the tenants
+ * served (the review of 2026-09-27 found them there), nor the authentication mode.
  *
- * Tout le reste passe d'abord par les gardes de `guard.ts` (Host, Origin, taille du corps), avant
- * la moindre ouverture de session.
+ * Everything else first goes through the guards of `guard.ts` (Host, Origin, body size), before
+ * any session is opened.
  */
 export const TENANT_HEADER = 'x-graal-tenant';
 
 /**
- * Deux modes d'authentification, et un seul invariant : **le tenant n'est jamais un argument
- * d'outil**.
+ * Two authentication modes, and a single invariant: **the tenant is never a tool
+ * argument**.
  *
- * 1. *jeton présenté* — l'appelant envoie `Authorization: Bearer <jeton d'agent>`, exactement ce
- *    que propose l'écran « Connecter un agent » de la console. Le serveur relaie ce jeton et
- *    déduit le tenant du **realm** qu'il porte. Il ne détient aucun secret.
- * 2. *Application graal* — le serveur détient les identifiants (client credentials) et le tenant
- *    est choisi par l'en-tête `X-Graal-Tenant`. C'est le mode décrit par le plan (P9), pratique
- *    pour la démo, mais **quiconque atteint le port obtient les droits de l'agent** : il est donc
- *    réservé au loopback, et `GRAAL_MCP_REQUIRE_BEARER=1` l'interdit tout à fait.
+ * 1. *presented token* — the caller sends `Authorization: Bearer <agent token>`, exactly what
+ *    the console's "Connect an agent" screen offers. The server relays that token and
+ *    deduces the tenant from the **realm** it carries. It holds no secret.
+ * 2. *graal Application* — the server holds the credentials (client credentials) and the tenant
+ *    is chosen by the `X-Graal-Tenant` header. This is the mode described by the plan (P9), convenient
+ *    for the demo, but **whoever reaches the port gets the agent's permissions**: it is therefore
+ *    reserved to loopback, and `GRAAL_MCP_REQUIRE_BEARER=1` forbids it altogether.
  */
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
 
@@ -81,37 +81,37 @@ function json(
   res.end(body);
 }
 
-/** Erreur JSON-RPC hors session : même forme que celles du SDK (`id: null`). */
+/** JSON-RPC error outside a session: same shape as the SDK's (`id: null`). */
 function rpcError(code: number, message: string, data?: Record<string, unknown>) {
   return { jsonrpc: '2.0', error: data ? { code, message, data } : { code, message }, id: null };
 }
 
-/** Le détail d'une erreur, pour le journal seulement (jamais pour le client). */
+/** The detail of an error, for the log only (never for the client). */
 const detailOf = (error: unknown) =>
   error instanceof Error ? (error.stack ?? error.message) : String(error);
 
-/** Une valeur d'en-tête choisie par l'appelant ne part au journal qu'échappée. */
+/** A header value chosen by the caller only goes to the log escaped. */
 const quoted = (value: string) => JSON.stringify(value.slice(0, 200));
 
 export type HttpServerHandle = { server: Server; port: number; url: string; close: () => Promise<void> };
 
-/** Le mode « Application graal » a été refusé par configuration. */
+/** The "graal Application" mode has been refused by configuration. */
 export class BearerRequired extends Error {
   constructor() {
     super(
-      'Ce serveur MCP exige le jeton de l’appelant : en-tête `Authorization: Bearer <jeton d’agent>`. ' +
-        'Le geste exact est dans la console, écran « Connecter un agent ».',
+      'This MCP server requires the caller’s token: header `Authorization: Bearer <agent token>`. ' +
+        'The exact step is in the console, "Connect an agent" screen.',
     );
     this.name = 'BearerRequired';
   }
 }
 
-/** Mode 1 : l'appelant présente son jeton ; le tenant vient du realm de ce jeton. */
+/** Mode 1: the caller presents its token; the tenant comes from that token's realm. */
 function openPresentedSession(
   config: ServerConfig,
   bearer: string,
   requested: string | undefined,
-  /** Tenant déjà résolu (et son jeton contrôlé) sur `/t/<tenant>/mcp` : il remplace la liste statique. */
+  /** Tenant already resolved (and its token checked) on `/t/<tenant>/mcp`: it replaces the static list. */
   resolved?: TenantConfig,
   profile?: McpProfile,
   inboundTrace?: TraceContext,
@@ -129,7 +129,7 @@ function openPresentedSession(
   });
 }
 
-/** Mode 2 : le serveur détient les identifiants de l'Application graal du tenant demandé. */
+/** Mode 2: the server holds the credentials of the graal Application of the requested tenant. */
 function openApplicationSession(
   config: ServerConfig,
   tokens: TokenSource,
@@ -149,17 +149,17 @@ export async function startHttp(
 
   const httpServer = createHttpServer((req, res) => {
     void handle(req, res).catch((error: unknown) => {
-      // Le détail (message, pile) peut porter un chemin, une URL interne, un secret : il part au
-      // journal (stderr) sous une référence courte, et le client ne reçoit que cette référence.
+      // The detail (message, stack) may carry a path, an internal URL, a secret: it goes to the
+      // log (stderr) under a short reference, and the client only receives that reference.
       const ref = randomUUID().slice(0, 8);
-      log(`erreur 500 [ref ${ref}] ${req.method ?? ''} ${quoted(req.url ?? '')} : ${detailOf(error)}`);
+      log(`error 500 [ref ${ref}] ${req.method ?? ''} ${quoted(req.url ?? '')} : ${detailOf(error)}`);
       if (!res.headersSent) json(res, 500, rpcError(-32603, 'internal error', { ref }));
       else res.end();
     });
   });
 
-  // Annuaire des tenants de `/t/<tenant>/…` : `GRAAL_MCP_TENANTS` d'abord (surcharge facultative),
-  // sinon graal-api. `/mcp` n'y touche pas : sa liste reste statique.
+  // Tenant directory of `/t/<tenant>/…`: `GRAAL_MCP_TENANTS` first (optional override),
+  // otherwise graal-api. `/mcp` does not touch it: its list stays static.
   const directory = config.oauth
     ? new TenantDirectory(config.apiBaseUrl, config.oauth.clientId, { log })
     : undefined;
@@ -167,13 +167,13 @@ export async function startHttp(
     config.tenants.get(name) ?? (await directory?.find(name));
 
   const unavailable = (res: ServerResponse) =>
-    json(res, 503, { error: 'Annuaire des tenants indisponible, réessayer.' }, { 'Retry-After': '5' });
+    json(res, 503, { error: 'Tenant directory unavailable, retry.' }, { 'Retry-After': '5' });
 
   /**
-   * Métadonnées (RFC 9728, RFC 8414) et inscription (RFC 7591). Publiques et sans effet : l'`Origin`
-   * n'est pas exigé dans la liste des navigateurs admis sur `/mcp` ; `GET` rend des documents publics
-   * (`Access-Control-Allow-Origin: *`), `POST /register` n'accepte un `Origin` que celui de claude.ai /
-   * claude.com. Rien n'est créé nulle part, aucun jeton n'est lu.
+   * Metadata (RFC 9728, RFC 8414) and registration (RFC 7591). Public and without effect: the `Origin`
+   * is not required to be in the list of browsers allowed on `/mcp`; `GET` returns public documents
+   * (`Access-Control-Allow-Origin: *`), `POST /register` only accepts an `Origin` from claude.ai /
+   * claude.com. Nothing is created anywhere, no token is read.
    */
   async function handleOAuthDiscovery(
     req: IncomingMessage,
@@ -191,7 +191,7 @@ export async function startHttp(
       return;
     }
     if (!tenant) {
-      json(res, 404, { error: 'Tenant inconnu de ce serveur MCP.' });
+      json(res, 404, { error: 'Tenant unknown to this MCP server.' });
       return;
     }
     const isRegister = route.kind === 'register';
@@ -225,7 +225,7 @@ export async function startHttp(
         json(
           res,
           405,
-          { error: 'invalid_request', error_description: 'POST attendu.' },
+          { error: 'invalid_request', error_description: 'POST expected.' },
           { ...cors, Allow: 'POST, OPTIONS' },
         );
         return;
@@ -238,25 +238,25 @@ export async function startHttp(
           json(
             res,
             413,
-            { error: 'invalid_client_metadata', error_description: 'Corps trop volumineux.' },
+            { error: 'invalid_client_metadata', error_description: 'Request body too large.' },
             { ...cors, Connection: 'close' },
           );
           return;
         }
         if (error instanceof BodyNotJson) {
-          json(res, 400, { error: 'invalid_client_metadata', error_description: 'JSON attendu.' }, cors);
+          json(res, 400, { error: 'invalid_client_metadata', error_description: 'JSON expected.' }, cors);
           return;
         }
         throw error;
       }
       const result = registerClient(oauth, body);
-      if (result.status === 400) log(`inscription refusée (${route.tenant}) : ${result.body.error}`);
+      if (result.status === 400) log(`registration refused (${route.tenant}): ${result.body.error}`);
       json(res, result.status, result.body, { ...cors, 'Cache-Control': 'no-store' });
       return;
     }
 
     if (req.method !== 'GET' && req.method !== 'HEAD') {
-      json(res, 405, { error: 'GET attendu.' }, { ...cors, Allow: 'GET, OPTIONS' });
+      json(res, 405, { error: 'GET expected.' }, { ...cors, Allow: 'GET, OPTIONS' });
       return;
     }
     json(res, 200, protectedResourceMetadata(oauth, route.tenant, keycloakIssuer(config, tenant.realm)), {
@@ -268,10 +268,10 @@ export async function startHttp(
   const keycloakMetadata = new KeycloakMetadata(config.keycloakInternalUrl, { log });
 
   /**
-   * `GET /.well-known/oauth-authorization-server/realms/<realm>` sur l'hôte d'IDENTITÉ (le VirtualServer de
-   * Keycloak relaie ce seul chemin ici, avec l'en-tête `Host` de ce serveur). Le document est celui de
-   * Keycloak, issuer compris ; pour un realm de tenant connu seul `registration_endpoint` change. Un autre
-   * realm est rendu tel quel (transparent) : les autres clients de Keycloak ne voient aucune différence.
+   * `GET /.well-known/oauth-authorization-server/realms/<realm>` on the IDENTITY host (Keycloak's
+   * VirtualServer relays this path alone here, with this server's `Host` header). The document is
+   * Keycloak's, issuer included; for a known tenant realm only `registration_endpoint` changes. Another
+   * realm is returned as is (transparent): Keycloak's other clients see no difference.
    */
   async function handleKeycloakMetadata(
     req: IncomingMessage,
@@ -291,7 +291,7 @@ export async function startHttp(
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
-      json(res, 405, { error: 'GET attendu.' }, { ...cors, Allow: 'GET, OPTIONS' });
+      json(res, 405, { error: 'GET expected.' }, { ...cors, Allow: 'GET, OPTIONS' });
       return;
     }
     try {
@@ -314,11 +314,11 @@ export async function startHttp(
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    // Base fixe : l'en-tête `Host` est choisi par l'appelant, il ne sert pas à lire le chemin.
+    // Fixed base: the `Host` header is chosen by the caller, it is not used to read the path.
     const url = new URL(req.url ?? '/', 'http://graal-mcp.invalid');
 
     if (url.pathname === '/healthz') {
-      // Rien qui décrive la configuration : ni tenants, ni mode d'authentification.
+      // Nothing that describes the configuration: neither tenants nor authentication mode.
       json(res, 200, {
         status: 'ok',
         server: SERVER_NAME,
@@ -329,18 +329,18 @@ export async function startHttp(
     }
 
     const refuse = (refusal: NonNullable<ReturnType<typeof checkHost>>) => {
-      log(`refus 403 (${refusal.reason}) : ${quoted(refusal.value)} ${req.method ?? ''} ${url.pathname}`);
+      log(`refusal 403 (${refusal.reason}) : ${quoted(refusal.value)} ${req.method ?? ''} ${url.pathname}`);
       json(res, refusal.status, rpcError(-32000, refusal.message));
     };
 
-    // Le nom d'hôte est gardé pour TOUTE route (DNS rebinding).
+    // The host name is guarded for EVERY route (DNS rebinding).
     const hostRefusal = checkHost(config, req.headers);
     if (hostRefusal) {
       refuse(hostRefusal);
       return;
     }
 
-    // Routes OAuth (connecteurs) : seulement si GRAAL_MCP_PUBLIC_URL est posée.
+    // OAuth routes (connectors): only if GRAAL_MCP_PUBLIC_URL is set.
     let resolvedTenant: TenantConfig | undefined;
     const route = config.oauth ? matchOAuthRoute(url.pathname) : undefined;
     if (route && config.oauth) {
@@ -360,12 +360,12 @@ export async function startHttp(
         return;
       }
       if (!resolvedTenant) {
-        json(res, 404, { error: 'Tenant inconnu de ce serveur MCP.' });
+        json(res, 404, { error: 'Tenant unknown to this MCP server.' });
         return;
       }
     }
 
-    // `/mcp` (jeton en en-tête) et `/t/<tenant>/mcp` (connecteur) : mêmes gardes, Origin comprise.
+    // `/mcp` (header token) and `/t/<tenant>/mcp` (connector): same guards, Origin included.
     const originRefusal = checkOrigin(req.headers.origin, config.allowedOrigins);
     if (originRefusal) {
       refuse(originRefusal);
@@ -373,19 +373,19 @@ export async function startHttp(
     }
 
     if (url.pathname !== '/mcp' && route?.kind !== 'mcp') {
-      json(res, 404, { error: 'Point d’entrée MCP : POST /mcp. Vivacité : GET /healthz.' });
+      json(res, 404, { error: 'MCP entry point: POST /mcp. Liveness: GET /healthz.' });
       return;
     }
 
-    // Connecteur : sans jeton valable pour CE tenant, 401 + WWW-Authenticate (RFC 9728 §5.1), avant de
-    // lire le corps. C'est ce qui fait découvrir le serveur d'autorisation au client.
+    // Connector: without a valid token for THIS tenant, 401 + WWW-Authenticate (RFC 9728 §5.1), before
+    // reading the body. It is what makes the client discover the authorization server.
     if (route?.kind === 'mcp' && config.oauth) {
       const presented = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
       const problem =
         presented && resolvedTenant && tokenProblem(presented, resolvedTenant, config.keycloakUrl);
       if (problem && problem.status === 403) {
-        // Un jeton lisible mais d'un autre realm : refus net, sans relancer le flux d'autorisation.
-        log(`refus 403 (jeton d'un autre realm) : /t/${route.tenant}/mcp`);
+        // A readable token but from another realm: flat refusal, without restarting the authorization flow.
+        log(`403 refusal (token from another realm): /t/${route.tenant}/mcp`);
         json(res, 403, {
           jsonrpc: '2.0',
           error: { code: -32001, error: true, kind: 'forbidden', message: problem.description },
@@ -408,7 +408,7 @@ export async function startHttp(
               code: -32001,
               error: true,
               kind: 'unauthorized',
-              message: problem ? problem.description : 'Authentification requise.',
+              message: problem ? problem.description : 'Authentication required.',
             },
             id: null,
           },
@@ -418,24 +418,24 @@ export async function startHttp(
       }
     }
 
-    // `?profile=read` : les seuls outils de lecture. Une valeur inconnue est refusée (400), jamais ignorée.
+    // `?profile=read`: only the read tools. An unknown value is refused (400), never ignored.
     let profile: McpProfile | undefined;
     try {
       profile = parseProfile(url.searchParams.get('profile'));
     } catch (error) {
-      json(res, 400, rpcError(-32602, error instanceof Error ? error.message : 'Profil refusé.'));
+      json(res, 400, rpcError(-32602, error instanceof Error ? error.message : 'Profile refused.'));
       return;
     }
 
-    // Le corps est lu (et borné) avant toute session : un corps refusé ne coûte ni jeton ni appel.
+    // The body is read (and bounded) before any session: a refused body costs neither a token nor a call.
     let body: unknown;
     if (req.method === 'POST') {
       try {
         body = await readJsonBody(req, config.maxBodyBytes);
       } catch (error) {
         if (error instanceof BodyTooLarge) {
-          log(`refus 413 : ${error.message}`);
-          // `Connection: close` : le reste du corps n'est pas lu, la connexion ne sert plus.
+          log(`refusal 413 : ${error.message}`);
+          // `Connection: close`: the rest of the body is not read, the connection is no longer used.
           json(res, 413, rpcError(-32000, error.message), { Connection: 'close' });
           return;
         }
@@ -449,14 +449,14 @@ export async function startHttp(
 
     const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
     const header = req.headers[TENANT_HEADER];
-    // Sur `/t/<tenant>/mcp`, le tenant est celui du chemin : ni l'en-tête ni `?tenant=` ne le changent.
+    // On `/t/<tenant>/mcp`, the tenant is that of the path: neither the header nor `?tenant=` changes it.
     const requested =
       route?.kind === 'mcp'
         ? route.tenant
         : ((Array.isArray(header) ? header[0] : header) ?? url.searchParams.get('tenant') ?? undefined);
 
-    // `traceparent` W3C entrant : s'il est valide, les appels d'outils de cette requête s'inscrivent dans la
-    // trace de l'appelant (le MÊME en-tête part vers graal-api) ; invalide ou absent, trace neuve comme avant.
+    // Incoming W3C `traceparent`: if valid, the tool calls of this request join the
+    // caller's trace (the SAME header goes to graal-api); invalid or absent, a fresh trace as before.
     const traceHeader = req.headers['traceparent'];
     const inboundTrace = parseTraceparent(Array.isArray(traceHeader) ? undefined : traceHeader);
 
@@ -473,20 +473,20 @@ export async function startHttp(
           )
         : openApplicationSession(config, tokens, requested, profile, inboundTrace);
     } catch (error) {
-      // Un tenant inconnu est une erreur de session, pas un résultat d'outil : elle est refusée ici.
+      // An unknown tenant is a session error, not a tool result: it is refused here.
       const status = error instanceof UnknownTenantError ? 403 : error instanceof BearerRequired ? 401 : 500;
       json(
         res,
         status,
         { jsonrpc: '2.0', error: { code: -32001, ...toToolErrorPayload(error) } },
-        // RFC 6750 §3 : un 401 annonce son schéma. Sans `resource_metadata` à dessein : `/mcp` ne dit pas
-        // de quel tenant il s'agit ; le connecteur utilise `/t/<tenant>/mcp`.
+        // RFC 6750 §3: a 401 announces its scheme. Deliberately without `resource_metadata`: `/mcp` does not say
+        // which tenant is concerned; the connector uses `/t/<tenant>/mcp`.
         status === 401 ? { 'WWW-Authenticate': 'Bearer realm="graal-mcp"' } : {},
       );
       return;
     }
 
-    // sessionIdGenerator: undefined => mode sans session (une requête, un serveur, un tenant).
+    // sessionIdGenerator: undefined => sessionless mode (one request, one server, one tenant).
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on('close', () => {
       void transport.close();
@@ -498,18 +498,18 @@ export async function startHttp(
 
   if (!config.requireBearer && !LOOPBACK.has(config.httpHost)) {
     throw new Error(
-      `Refus d'écouter sur ${config.httpHost} avec les identifiants du serveur : ` +
-        'hors loopback, exiger le jeton de l’appelant (GRAAL_MCP_REQUIRE_BEARER=1).',
+      `Refusing to listen on ${config.httpHost} with the server credentials: ` +
+        'outside loopback, require the caller’s token (GRAAL_MCP_REQUIRE_BEARER=1).',
     );
   }
-  // Écouter sur toutes les interfaces, c'est être joint sous un nom que la configuration doit
-  // dire : sans lui, la garde n'admettrait que la boucle locale et refuserait tout le reste en 403.
-  // Échouer ici, au démarrage, plutôt qu'à la première requête d'un client.
+  // Listening on all interfaces means being reached under a name that the configuration must
+  // state: without it, the guard would only allow local loopback and refuse everything else with 403.
+  // Fail here, at startup, rather than on a client's first request.
   if (isWildcardHost(config.httpHost) && !config.allowedHostsDeclared) {
     throw new Error(
-      `Refus d'écouter sur ${config.httpHost} sans GRAAL_MCP_ALLOWED_HOSTS : ` +
-        'déclarer le ou les noms sous lesquels ce serveur est joint (ex. mcp.exemple.fr), ' +
-        'seuls admis dans l’en-tête Host (protection contre le DNS rebinding).',
+      `Refusing to listen on ${config.httpHost} without GRAAL_MCP_ALLOWED_HOSTS: ` +
+        'declare the name or names under which this server is reached (e.g. mcp.example.com), ' +
+        'the only ones accepted in the Host header (protection against DNS rebinding).',
     );
   }
 
@@ -522,10 +522,10 @@ export async function startHttp(
   const port = typeof address === 'object' && address ? address.port : config.httpPort;
   const publicUrl = `http://${config.httpHost}:${port}/mcp`;
   log(
-    `serveur MCP graal sur ${publicUrl} (${exposedTools(config.allowDestructive).length} outils, vivacité : /healthz, ` +
-      `authentification : ${config.requireBearer ? 'jeton de l’appelant exigé' : 'jeton de l’appelant, sinon Application graal'} ; ` +
-      `hôtes admis : ${config.allowedHosts.join(', ')} ; origines admises : ${config.allowedOrigins.join(', ') || 'aucune'} ; ` +
-      `corps ≤ ${config.maxBodyBytes} octets)`,
+    `graal MCP server on ${publicUrl} (${exposedTools(config.allowDestructive).length} tools, liveness: /healthz, ` +
+      `authentication: ${config.requireBearer ? 'caller’s token required' : 'caller’s token, otherwise graal Application'}; ` +
+      `accepted hosts: ${config.allowedHosts.join(', ')}; accepted origins: ${config.allowedOrigins.join(', ') || 'none'}; ` +
+      `body ≤ ${config.maxBodyBytes} bytes)`,
   );
 
   return {

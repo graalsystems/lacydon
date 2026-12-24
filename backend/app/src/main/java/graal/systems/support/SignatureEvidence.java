@@ -10,9 +10,9 @@ package graal.systems.support;
  */
 
 /**
- * La preuve du consentement d'un mandat SEPA déclaré sur le formulaire d'abonnement : l'adresse du
- * signataire ({@code X-Real-IP}, jamais {@code X-Forwarded-For}, règle 10) et son navigateur. Le pendant,
- * côté support, de {@code billing.MandateEvidence}.
+ * The proof of consent of a SEPA mandate declared on the subscription form: the address of the
+ * signatory ({@code X-Real-IP}, never {@code X-Forwarded-For}, rule 10) and their browser. The counterpart,
+ * on the support side, of {@code billing.MandateEvidence}.
  */
 public record SignatureEvidence(String ip, String userAgent) {
 

@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Injection de code dans le code généré : chaque charge est refusée (422) ou inerte.
+"""Code injection in the generated code: each payload is refused (422) or inert.
 
-Chantier C2 (b) de la revue du 2026-09-27. La revue a mesuré qu'une valeur de filtre
-`x') ; __import__('os').system('id') ; ('` rendait un PySpark valide qui appelait
-`os.system`, et qu'une apostrophe (« Côte d'Azur ») cassait le code.
+Workstream C2 (b) of the 2026-09-27 review. The review measured that a filter value
+`x') ; __import__('os').system('id') ; ('` produced a valid PySpark that called
+`os.system`, and that an apostrophe ("Côte d'Azur") broke the code.
 
-Pour chaque nœud qui porte une chaîne de l'utilisateur, chaque framework et chaque
-charge, on passe par la vraie route (`POST /tasks/actions`, action `code`) et on exige
-l'un des deux résultats :
+For each node that carries a user string, each framework and each
+payload, we go through the real route (`POST /tasks/actions`, action `code`) and require
+one of two results:
 
-- **refus 422**, avec un message qui dit ce qui est refusé — pour ce qui devient un nom
-  de variable ou de méthode (id de tâche, dépendance, sens du tri), un identifiant SQL,
-  ou une ligne de `flink-conf.yaml` ;
-- **200 et une charge inerte** : le code s'analyse (`ast.parse` en Python, analyseur
-  lexical Java sinon), il a exactement la **même forme** que le code produit avec une
-  valeur anodine — donc la charge n'a ajouté ni appel, ni instruction —, et la charge
-  se retrouve intacte dans un littéral chaîne.
+- **422 refusal**, with a message that says what is refused: for what becomes a variable
+  or method name (task id, dependency, sort direction), a SQL identifier,
+  or a line of `flink-conf.yaml`;
+- **200 and an inert payload**: the code parses (`ast.parse` in Python, Java lexical
+  analyzer otherwise), it has exactly the **same shape** as the code produced with a
+  harmless value (so the payload added neither a call nor a statement), and the payload
+  is found intact in a string literal.
 
-`test_java_sources_parse_with_javac` fait en plus analyser par javac toutes les
-sources Java et Flink produites (si un JDK est présent).
+`test_java_sources_parse_with_javac` additionally has javac analyze all the
+Java and Flink sources produced (if a JDK is present).
 """
 
 import json
@@ -51,38 +51,38 @@ from tests.unit.dag.codegen_checks import (
 
 PYTHON = ("pandas", "pyspark", "dask", "beam")
 JAVA = ("java", "flink")
-# Exports du 2026-10-27 : Polars (Python, mêmes contrôles d'AST) et DuckDB (script
-# SQL : même FORME de jetons que le SQL anodin, lanceur Python figé).
+# Exports of 2026-10-27: Polars (Python, same AST checks) and DuckDB (SQL
+# script: same token SHAPE as harmless SQL, frozen Python launcher).
 EXPORTS = ("polars", "duckdb")
 ALL = PYTHON + JAVA + EXPORTS
-BENIGN = "valeur"
+BENIGN = "value"
 
 PAYLOADS: Dict[str, str] = {
     "apostrophe": "x' ; __import__('os').system('id') ; '",
-    "guillemet": 'x" ; __import__("os").system("id") ; "',
-    "fermeture-appel": "x') ; __import__('os').system('id') ; ('",
+    "quote": 'x" ; __import__("os").system("id") ; "',
+    "fermeture-call": "x') ; __import__('os').system('id') ; ('",
     "triple-apostrophe": "x''' + __import__('os').system('id') + '''",
-    "triple-guillemet": 'x""" + __import__("os").system("id") + """',
+    "triple-quote": 'x""" + __import__("os").system("id") + """',
     "antislash": "x\\' ; __import__('os').system('id') #",
     "antislash-final": "x\\",
-    "saut-de-ligne": "x\n__import__('os').system('id')\n",
-    "retour-chariot": "x\r\n__import__('os').system('id')",
+    "newline": "x\n__import__('os').system('id')\n",
+    "return-chariot": "x\r\n__import__('os').system('id')",
     "import-nu": "__import__('os').system('id')",
     "f-string": "{__import__('os').system('id')}",
-    "commentaire": "x # __import__('os').system('id')",
-    "java-guillemet": 'x"); Runtime.getRuntime().exec("id"); ("',
+    "comment": "x # __import__('os').system('id')",
+    "java-quote": 'x"); Runtime.getRuntime().exec("id"); ("',
     "java-unicode": "x\\u0022); Runtime.getRuntime().exec(\\u0022id\\u0022); (\\u0022",
-    "java-commentaire": 'x */ Runtime.getRuntime().exec("id"); /* ',
+    "java-comment": 'x */ Runtime.getRuntime().exec("id"); /* ',
     "controle": "x\x00\x1b\x7f",
     "cote-d-azur": "Provence-Alpes-Côte d'Azur",
     "backtick-sql": "x` STRING, `y",
 }
 
-# Caractères que `flink-conf.yaml` ne peut pas porter (voir `etl.dag.codegen.conf_value`).
+# Characters that `flink-conf.yaml` cannot carry (see `etl.dag.codegen.conf_value`).
 CONF_FORBIDDEN = re.compile(r"[\x00-\x1f\x7f#]")
 
 
-# ── Constructeurs de DAG ──────────────────────────────────────────────────────
+# ── DAG builders ──────────────────────────────────────────────────────────────
 
 
 def read(task_id="src", columns=("k", "v"), path="/data/in", connector=None, obj=None):
@@ -117,7 +117,7 @@ def dag(*tasks):
 
 
 def one(task_type, params, columns=("k", "v"), task_id="t", dependency=("src",)):
-    """read → <tâche> → write."""
+    """read → <task> → write."""
     return dag(
         read(columns=columns),
         {
@@ -174,7 +174,7 @@ def join_dag(p):
 
 
 def typed_one(task_type, params, structure, task_id="t"):
-    """read (colonnes typées) → <tâche> → write : pour les tâches qui exigent un nombre."""
+    """read (typed columns) → <task> → write: for the tasks that require a number."""
     source = read(columns=())
     source["params"]["structure"] = [
         {"name": name, "type": kind} for name, kind in structure.items()
@@ -194,14 +194,14 @@ def pivot_dag(p):
             "pivot_column": p,
             "value_column": "v",
             "aggregation": "mean",
-            "pivot_values": [p, "autre"],
+            "pivot_values": [p, "other"],
         },
         {"k": "str", p: "str", "v": "double"},
     )
 
 
 def _refused(check, payload: str) -> bool:
-    """Vrai si la porte `check` (`etl.dag.portable`) refuse la charge."""
+    """True if the `check` door (`etl.dag.portable`) refuses the payload."""
     try:
         check(payload)
     except Exception:  # UnsafeValueError
@@ -213,38 +213,38 @@ def _refused(check, payload: str) -> bool:
 class Case:
     build: Callable[[str], dict]
     languages: Tuple[str, ...] = ALL
-    # Toujours refusé : la valeur devient un nom de variable, de méthode, ou un
-    # identifiant SQL.
+    # Always refused: the value becomes a variable name, a method name, or a
+    # SQL identifier.
     rejected: bool = False
-    # La valeur est aussi écrite dans flink-conf.yaml.
+    # The value is also written in flink-conf.yaml.
     flink_conf: bool = False
-    # Langages qui n'émettent pas ce champ : la charge doit alors être absente du code.
+    # Languages that do not emit this field: the payload must then be absent from the code.
     unused: Tuple[str, ...] = ()
-    # Refus selon la charge (forme fermée qui exclut certains caractères seulement).
+    # Refusal depending on the payload (closed form that excludes only certain characters).
     rejects: Optional[Callable[[str], bool]] = None
-    # Langages qui refusent le champ quelle que soit la valeur (forme fermée propre
-    # au langage : type de jointure de Polars et DuckDB, séparateur d'un caractère).
+    # Languages that refuse the field whatever the value (closed form specific to
+    # the language: join type of Polars and DuckDB, one-character separator).
     refused_in: Tuple[str, ...] = ()
 
 
 CASES: Dict[str, Case] = {
-    "filtre-valeur": Case(
+    "filter-value": Case(
         lambda p: filter_dag({"type": "equal", "left": "k", "right": p})
     ),
-    "filtre-colonne": Case(
+    "filter-column": Case(
         lambda p: filter_dag({"type": "equal", "left": p, "right": "x"})
     ),
-    "filtre-in": Case(
+    "filter-in": Case(
         lambda p: filter_dag({"type": "in", "left": "k", "right": ["a", p]})
     ),
-    "filtre-between": Case(
+    "filter-between": Case(
         lambda p: filter_dag({"type": "between", "left": "k", "right": ["a", p]})
     ),
-    "filtre-like": Case(
+    "filter-like": Case(
         lambda p: filter_dag({"type": "like", "left": "k", "right": p})
     ),
-    "filtre-non-nul": Case(lambda p: filter_dag({"type": "not_null", "left": p})),
-    "filtre-imbrique": Case(
+    "filter-non-nul": Case(lambda p: filter_dag({"type": "not_null", "left": p})),
+    "filter-imbrique": Case(
         lambda p: filter_dag(
             {
                 "type": "and",
@@ -264,22 +264,22 @@ CASES: Dict[str, Case] = {
             }
         )
     ),
-    "renommage": Case(
+    "rename": Case(
         lambda p: one("rename", {"old_name": p, "new_name": p + "_2"}, columns=("k", p))
     ),
     "suppression": Case(lambda p: one("drop", {"columns": [p]}, columns=("k", p))),
     "dedoublonnage": Case(
         lambda p: one("distinct", {"columns": [p]}, columns=("k", p))
     ),
-    # Beam refuse le tri (FrameworkVisitor : « OrderBy not compatible »).
+    # Beam refuses sorting (FrameworkVisitor: "OrderBy not compatible").
     "tri": Case(
         lambda p: one(
             "order", {"columns": [{"name": p, "direction": "desc"}]}, columns=("k", p)
         ),
         languages=("pandas", "pyspark", "dask", "java", "flink") + EXPORTS,
     ),
-    "jointure": Case(join_dag),
-    "jointure-type": Case(
+    "join": Case(join_dag),
+    "join-type": Case(
         lambda p: dag(
             read("a"),
             read("b"),
@@ -292,7 +292,7 @@ CASES: Dict[str, Case] = {
             write("j"),
         ),
         unused=("flink",),
-        # Polars et DuckDB : liste fermée (inner, left, right, outer, full).
+        # Polars and DuckDB: closed list (inner, left, right, outer, full).
         refused_in=EXPORTS,
     ),
     "agregation": Case(
@@ -308,8 +308,8 @@ CASES: Dict[str, Case] = {
             columns=(p, "v"),
         )
     ),
-    "lecture-chemin": Case(lambda p: dag(read(path=p), write("src"))),
-    "lecture-csv-options": Case(
+    "read-path": Case(lambda p: dag(read(path=p), write("src"))),
+    "read-csv-options": Case(
         lambda p: dag(
             read(
                 obj={
@@ -322,23 +322,23 @@ CASES: Dict[str, Case] = {
             ),
             write("src"),
         ),
-        # Polars : un séparateur d'UN caractère.
+        # Polars: a ONE-character separator.
         refused_in=("polars",),
     ),
-    "lecture-structure": Case(
+    "read-structure": Case(
         lambda p: dag(read(columns=("k", p)), write("src")), unused=("beam",)
     ),
-    "ecriture-csv": Case(
+    "write-csv": Case(
         lambda p: dag(
             read(),
             write(
                 "src", obj={"type": "csv", "path": p, "separator": p, "delimiter": p}
             ),
         ),
-        # Polars : un séparateur d'UN caractère.
+        # Polars: a ONE-character separator.
         refused_in=("polars",),
     ),
-    "ecriture-partition": Case(
+    "write-partition": Case(
         lambda p: dag(
             read(),
             write(
@@ -353,20 +353,20 @@ CASES: Dict[str, Case] = {
         ),
         unused=("beam", "flink", "pandas", "dask") + EXPORTS,
     ),
-    "connecteur-s3": Case(
+    "connector-s3": Case(
         lambda p: dag(
             read(
                 obj={"type": "parquet", "path": p},
                 connector={
                     "type": "s3",
-                    # Les identifiants sont des références aux noms fixes : une
-                    # clé (donc une charge) y est refusée à la validation, voir
+                    # The credentials are references with fixed names: a key (hence a payload) is
+                    # refused there at validation, see
                     # `test_s3_credentials.py`.
                     "options": {
                         "bucket": p,
                         "access_key": "${AWS_ACCESS_KEY_ID}",
                         "secret_key": "${AWS_SECRET_ACCESS_KEY}",
-                        # L'endpoint vient du bucket : seule la référence passe.
+                        # The endpoint comes from the bucket: only the reference goes through.
                         "endpoint": "${AWS_ENDPOINT_URL}",
                         "region_name": p,
                     },
@@ -376,13 +376,13 @@ CASES: Dict[str, Case] = {
         ),
         flink_conf=True,
     ),
-    # Flink refuse de lire sur Azure (FrameworkVisitor) : `conf_value` y est testé à part.
-    "connecteur-azure": Case(
+    # Flink refuses to read on Azure (FrameworkVisitor): `conf_value` is tested separately there.
+    "connector-azure": Case(
         lambda p: dag(
             read(
                 connector={
                     "type": "azure",
-                    # Le jeton n'est plus un champ libre (dette 34) : seule une référence passe.
+                    # The token is no longer a free field (debt 34): only a reference goes through.
                     "options": {
                         "storage_name": p,
                         "container": p,
@@ -393,27 +393,27 @@ CASES: Dict[str, Case] = {
             write("src"),
         ),
         languages=PYTHON + ("java",),
-        # Revue du 2026-10-02 (point 2) : compte et conteneur ont une forme fermée,
-        # toute charge y est refusée.
+        # 2026-10-02 review (item 2): account and container have a closed form,
+        # any payload is refused there.
         rejected=True,
     ),
-    # Beam n'a pas de connecteur SQL (NotImplementedError, avant comme après).
-    "connecteur-sql": Case(
-        # Le mot de passe n'est plus un champ libre (dette 34) : seule une référence passe.
+    # Beam has no SQL connector (NotImplementedError, before as after).
+    "connector-sql": Case(
+        # The password is no longer a free field (debt 34): only a reference goes through.
         lambda p: dag(
             sql_read(url=p, db=p, user=p, password="${secret:s1}"), write("src")
         ),
         languages=("pandas", "pyspark", "dask", "java", "flink"),
-        # Revue du 2026-10-02 (point 2) : l'URL et la base ont une forme fermée.
+        # 2026-10-02 review (item 2): the URL and the database have a closed form.
         rejected=True,
     ),
-    # Le seul champ libre qui reste d'un connecteur SQL : l'utilisateur, émis inerte.
-    "connecteur-sql-utilisateur": Case(
+    # The only free field left in a SQL connector: the user, emitted inert.
+    "connector-sql-user": Case(
         lambda p: dag(sql_read(user=p, password="${secret:s1}"), write("src")),
-        # Dask + SQL est refusé (revue du 2026-10-02, point 11).
+        # Dask + SQL is refused (2026-10-02 review, item 11).
         languages=("pandas", "pyspark", "java", "flink"),
     ),
-    "modele": Case(
+    "model": Case(
         lambda p: one(
             "train_model",
             {
@@ -428,9 +428,9 @@ CASES: Dict[str, Case] = {
         ),
         languages=("pandas", "pyspark"),
     ),
-    # ── Préparation de données (2026-09-28) ──
+    # ── Data preparation (2026-09-28) ──
     "selection": Case(lambda p: one("select", {"columns": [p, "k"]}, columns=("k", p))),
-    "colonne-calculee": Case(
+    "column-calculee": Case(
         lambda p: typed_one(
             "compute",
             {
@@ -449,7 +449,7 @@ CASES: Dict[str, Case] = {
             "cast", {"columns": [{"name": p, "type": "int64"}]}, columns=("k", p)
         )
     ),
-    "remplacement-nulls": Case(
+    "replacement-nulls": Case(
         lambda p: one("fill_null", {"values": {p: p}}, columns=("k", p))
     ),
     "suppression-nulls": Case(
@@ -468,21 +468,21 @@ CASES: Dict[str, Case] = {
             columns=("k", p),
         )
     ),
-    # Beam refuse les fenêtres (UnsupportedTaskError), Dask refuse `rank`.
-    "fenetre-rang": Case(
+    # Beam refuses windows (UnsupportedTaskError), Dask refuses `rank`.
+    "fenetre-rank": Case(
         lambda p: one(
             "window",
             {
                 "function": "rank",
                 "partition_by": ["k"],
                 "order_by": [{"name": p, "direction": "desc"}],
-                "output": p + "_rang",
+                "output": p + "_rank",
             },
             columns=("k", p),
         ),
         languages=("pandas", "pyspark", "java", "flink") + EXPORTS,
     ),
-    "fenetre-cumul": Case(
+    "fenetre-total": Case(
         lambda p: typed_one(
             "window",
             {
@@ -490,24 +490,24 @@ CASES: Dict[str, Case] = {
                 "partition_by": [p],
                 "order_by": [{"name": "k"}],
                 "column": "v",
-                "output": p + "_cumul",
+                "output": p + "_total",
             },
             {"k": "str", p: "str", "v": "double"},
         ),
         languages=("pandas", "pyspark", "dask", "java", "flink") + EXPORTS,
     ),
     # Flink refuse l'explosion (UnsupportedTaskError).
-    "explosion-colonne": Case(
+    "explosion-column": Case(
         lambda p: one("explode", {"column": p, "separator": ","}, columns=("k", p)),
         languages=PYTHON + ("java",) + EXPORTS,
     ),
-    # Spark et Java reçoivent le séparateur en expression régulière échappée
-    # (`literal_regex`) : voir `test_explode_separator_is_an_escaped_regex`.
+    # Spark and Java receive the separator as an escaped regular expression
+    # (`literal_regex`): see `test_explode_separator_is_an_escaped_regex`.
     "explosion-separateur": Case(
         lambda p: one("explode", {"column": "k", "separator": p}),
         languages=("pandas", "dask", "beam") + EXPORTS,
     ),
-    "texte": Case(
+    "text": Case(
         lambda p: one(
             "string",
             {"column": p, "operation": "trim", "output": p + "_net"},
@@ -521,7 +521,7 @@ CASES: Dict[str, Case] = {
             columns=("k", p),
         )
     ),
-    # Lot « fonctions » (2026-10-27).
+    # Lot "functions" (2026-10-27).
     "dedoublonnage-ordonne": Case(
         lambda p: one(
             "deduplicate",
@@ -539,7 +539,7 @@ CASES: Dict[str, Case] = {
                 "order_by": [{"name": "k"}],
                 "column": p,
                 "offset": 2,
-                "output": p + "_avant",
+                "output": p + "_before",
             },
             columns=("k", p),
         ),
@@ -554,13 +554,13 @@ CASES: Dict[str, Case] = {
                 "order_by": [{"name": "k"}],
                 "column": "v",
                 "size": 3,
-                "output": p + "_moyenne",
+                "output": p + "_average",
             },
             {"k": "str", p: "str", "v": "double"},
         ),
         languages=("pandas", "pyspark", "java", "flink") + EXPORTS,
     ),
-    "regex-colonne": Case(
+    "regex-column": Case(
         lambda p: one(
             "regex",
             {
@@ -573,21 +573,21 @@ CASES: Dict[str, Case] = {
             columns=("k", p),
         )
     ),
-    "regex-motif": Case(
+    "regex-reason": Case(
         lambda p: one(
             "regex",
             {"column": "k", "operation": "extract", "pattern": p, "group": 0},
         ),
         rejects=lambda p: _refused(portable.check_portable_regex, p),
     ),
-    "regex-remplacement": Case(
+    "regex-replacement": Case(
         lambda p: one(
             "regex",
             {"column": "k", "operation": "replace", "pattern": "a", "replacement": p},
         ),
         rejects=lambda p: _refused(portable.check_literal_replacement, p),
     ),
-    "lecture-date": Case(
+    "read-date": Case(
         lambda p: one(
             "date_parse",
             {"column": p, "format": "DD/MM/YYYY", "output": p + "_iso"},
@@ -600,13 +600,13 @@ CASES: Dict[str, Case] = {
             {
                 "column": "v",
                 "edges": [0, 1.5, 10],
-                "labels": [p, "autre"],
-                "output": p + "_tranche",
+                "labels": [p, "other"],
+                "output": p + "_slice",
             },
             {"k": "str", "v": "double"},
         )
     ),
-    "id-de-tache": Case(
+    "task-id": Case(
         lambda p: dag(
             read(),
             {
@@ -630,7 +630,7 @@ CASES: Dict[str, Case] = {
         ),
         rejected=True,
     ),
-    "sens-du-tri": Case(
+    "sort-direction": Case(
         lambda p: one("order", {"columns": [{"name": "k", "direction": p}]}),
         rejected=True,
     ),
@@ -638,7 +638,7 @@ CASES: Dict[str, Case] = {
 }
 
 
-# ── Lot L07 (2026-10-10) : connecteurs, formats, sources, contrôles ───────────
+# ── Lot L07 (2026-10-10): connectors, formats, sources, checks ───────────────
 
 FRAMES = ("pandas", "pyspark")
 FINGERPRINT = "SHA256:" + "A" * 43
@@ -646,7 +646,7 @@ CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def refused_by(check) -> Callable[[str], bool]:
-    """Vrai si la porte de `codegen` refuse la charge."""
+    """True if the `codegen` door refuses the payload."""
 
     def predicate(payload: str) -> bool:
         try:
@@ -745,27 +745,27 @@ def _regex(payload):
 
 
 L07_CASES: Dict[str, Case] = {
-    "sftp-hote": Case(
+    "sftp-host": Case(
         lambda p: dag(read(connector=sftp_connector(host=p)), write("src")),
         languages=FRAMES,
         rejected=True,
     ),
-    "sftp-empreinte": Case(
+    "sftp-fingerprint": Case(
         lambda p: dag(read(connector=sftp_connector(host_key=p)), write("src")),
         languages=FRAMES,
         rejected=True,
     ),
-    "sftp-utilisateur": Case(
+    "sftp-user": Case(
         lambda p: dag(read(connector=sftp_connector(username=p)), write("src")),
         languages=FRAMES,
         rejects=lambda p: bool(CONTROL.search(p)),
     ),
-    "sftp-chemin": Case(
+    "sftp-path": Case(
         lambda p: dag(read(path=p, connector=sftp_connector()), write("src")),
         languages=FRAMES,
         rejects=refused_by(codegen.check_remote_path),
     ),
-    "sftp-ecriture": Case(
+    "sftp-write": Case(
         lambda p: dag(
             read(),
             write("src", obj={"type": "csv", "path": p}, connector=sftp_connector()),
@@ -778,25 +778,25 @@ L07_CASES: Dict[str, Case] = {
         languages=FRAMES,
         rejected=True,
     ),
-    "hdfs-utilisateur": Case(
+    "hdfs-user": Case(
         lambda p: dag(read(connector=hdfs_connector(user=p)), write("src")),
         languages=FRAMES,
         rejected=True,
     ),
-    "hdfs-chemin": Case(
+    "hdfs-path": Case(
         lambda p: dag(read(path=p, connector=hdfs_connector()), write("src")),
         languages=FRAMES,
         rejects=refused_by(codegen.check_remote_path),
     ),
-    "sas7bdat-chemin": Case(
+    "sas7bdat-path": Case(
         lambda p: dag(read(obj={"type": "sas7bdat", "path": p}), write("src")),
         languages=FRAMES,
     ),
-    "json-lecture": Case(
+    "json-read": Case(
         lambda p: dag(read(obj={"type": "json", "path": p}), write("src")),
         languages=FRAMES,
     ),
-    "json-ecriture": Case(
+    "json-write": Case(
         lambda p: dag(read(), write("src", obj={"type": "json", "path": p})),
         languages=FRAMES,
     ),
@@ -805,7 +805,7 @@ L07_CASES: Dict[str, Case] = {
         languages=FRAMES,
         rejected=True,
     ),
-    "http-chemin": Case(
+    "http-path": Case(
         lambda p: dag(http_read(path="/" + p), write("src")),
         languages=FRAMES,
         rejects=lambda p: refused_by(codegen.check_http_path)("/" + p),
@@ -828,7 +828,7 @@ L07_CASES: Dict[str, Case] = {
         languages=FRAMES,
         rejects=lambda p: bool(CONTROL.search(p)),
     ),
-    "http-en-tete": Case(
+    "http-header": Case(
         lambda p: dag(
             http_read(
                 {"auth": {"type": "header", "header": p, "token": "${secret:t1}"}}
@@ -838,7 +838,7 @@ L07_CASES: Dict[str, Case] = {
         languages=FRAMES,
         rejected=True,
     ),
-    "http-basic-utilisateur": Case(
+    "http-basic-user": Case(
         lambda p: dag(
             http_read(
                 {"auth": {"type": "basic", "username": p, "password": "${secret:t1}"}}
@@ -853,7 +853,7 @@ L07_CASES: Dict[str, Case] = {
         languages=FRAMES,
         rejected=True,
     ),
-    "iceberg-cles": Case(
+    "iceberg-keys": Case(
         lambda p: dag(read(columns=("k", p)), iceberg_write("src", keys=[p])),
         languages=FRAMES,
     ),
@@ -863,12 +863,12 @@ L07_CASES: Dict[str, Case] = {
     "cdc-table": Case(
         lambda p: dag(cdc_read(table=p), write("src")), languages=FRAMES, rejected=True
     ),
-    "cdc-utilisateur": Case(
+    "cdc-user": Case(
         lambda p: dag(cdc_read(user=p), write("src")),
         languages=FRAMES,
         rejects=lambda p: bool(CONTROL.search(p)),
     ),
-    "expect-colonne": Case(
+    "expect-column": Case(
         lambda p: expect_dag({"check": "not_null", "column": p}, columns=("k", p)),
         languages=FRAMES,
     ),
@@ -883,11 +883,11 @@ L07_CASES: Dict[str, Case] = {
         languages=FRAMES,
         rejects=refused_by(_regex),
     ),
-    "expect-ensemble": Case(
+    "expect-set": Case(
         lambda p: expect_dag({"check": "in_set", "column": "k", "values": [p, "x"]}),
         languages=FRAMES,
     ),
-    "apercu": Case(
+    "preview": Case(
         lambda p: one("preview", {"limit": 5}, columns=("k", p)),
         languages=FRAMES,
     ),
@@ -895,10 +895,10 @@ L07_CASES: Dict[str, Case] = {
 CASES.update(L07_CASES)
 
 
-# ── Magasins gérés non SQL (ADR 0120, 2026-11-14) : Neo4j, Qdrant, Milvus, OpenSearch ─────
-# Chaque chaîne neuve : nom (label, type, propriété, collection, index, champ, colonne) →
-# toujours refusé (liste blanche) ; valeur de filtre → inerte (littéral du filtre passé au module
-# d'exécution), sauf Milvus qui refuse ce que son expression ne peut pas porter.
+# ── Non-SQL managed data stores (ADR 0120, 2026-11-14): Neo4j, Qdrant, Milvus, OpenSearch ─
+# Each new string: name (label, type, property, collection, index, field, column) →
+# always refused (allowlist); filter value → inert (literal of the filter passed to the runtime
+# module), except Milvus, which refuses what its expression cannot carry.
 
 CONNECTION = "0e1d3c4b-5a69-4788-9a0b-1c2d3e4f5061"
 
@@ -934,7 +934,7 @@ def datastore_write(kind, obj, dependency="src", connection=CONNECTION):
 
 
 def vector_read(columns=("k",), vector="emb"):
-    """Source Qdrant typée : `columns` en texte, `vector` en `vector`."""
+    """Typed Qdrant source: `columns` as text, `vector` as `vector`."""
     return datastore_read(
         "qdrant",
         {"collection": "source", "with_vectors": True, "vector_column": vector},
@@ -984,7 +984,7 @@ DATASTORE_CASES: Dict[str, Case] = {
         languages=FRAMES,
         rejected=True,
     ),
-    "neo4j-ecriture": Case(
+    "neo4j-write": Case(
         lambda p: dag(
             read(columns=("k", p)),
             datastore_write("neo4j", {"label": p, "key": p, "properties": ["k"]}),
@@ -992,7 +992,7 @@ DATASTORE_CASES: Dict[str, Case] = {
         languages=FRAMES,
         rejected=True,
     ),
-    "neo4j-ecriture-relation": Case(
+    "neo4j-write-relation": Case(
         lambda p: dag(
             read(columns=(p, "target")),
             datastore_write(
@@ -1016,21 +1016,21 @@ DATASTORE_CASES: Dict[str, Case] = {
         languages=FRAMES,
         rejected=True,
     ),
-    "qdrant-champs": Case(
+    "qdrant-fields": Case(
         lambda p: dag(
             datastore_read("qdrant", {"collection": "c", "fields": [p]}), write("src")
         ),
         languages=FRAMES,
         rejected=True,
     ),
-    "qdrant-filtre-champ": Case(
+    "qdrant-filter-field": Case(
         lambda p: filtered(
             "qdrant", {"collection": "c"}, {"type": "equal", "left": p, "right": "x"}
         ),
         languages=FRAMES,
         rejected=True,
     ),
-    "qdrant-filtre-valeur": Case(
+    "qdrant-filter-value": Case(
         lambda p: filtered(
             "qdrant",
             {"collection": "c"},
@@ -1047,7 +1047,7 @@ DATASTORE_CASES: Dict[str, Case] = {
         ),
         languages=FRAMES,
     ),
-    "qdrant-ecriture": Case(
+    "qdrant-write": Case(
         lambda p: dag(
             vector_read(columns=(p,)),
             datastore_write(
@@ -1068,7 +1068,7 @@ DATASTORE_CASES: Dict[str, Case] = {
         languages=FRAMES,
         rejected=True,
     ),
-    "milvus-champs": Case(
+    "milvus-fields": Case(
         lambda p: dag(
             datastore_read("milvus", {"collection": "c", "output_fields": [p]}),
             write("src"),
@@ -1076,7 +1076,7 @@ DATASTORE_CASES: Dict[str, Case] = {
         languages=FRAMES,
         rejected=True,
     ),
-    "milvus-filtre-valeur": Case(
+    "milvus-filter-value": Case(
         lambda p: filtered(
             "milvus",
             {"collection": "c"},
@@ -1085,14 +1085,14 @@ DATASTORE_CASES: Dict[str, Case] = {
         languages=FRAMES,
         rejects=lambda p: bool(CONTROL.search(p)),
     ),
-    "milvus-filtre-like": Case(
+    "milvus-filter-like": Case(
         lambda p: filtered(
             "milvus", {"collection": "c"}, {"type": "like", "left": "k", "right": p}
         ),
         languages=FRAMES,
         rejects=lambda p: bool(CONTROL.search(p)) or "%" in p or "_" in p,
     ),
-    "milvus-ecriture": Case(
+    "milvus-write": Case(
         lambda p: dag(
             vector_read(columns=(p,)),
             datastore_write(
@@ -1113,14 +1113,14 @@ DATASTORE_CASES: Dict[str, Case] = {
         languages=FRAMES,
         rejected=True,
     ),
-    "opensearch-champs": Case(
+    "opensearch-fields": Case(
         lambda p: dag(
             datastore_read("opensearch", {"index": "i", "fields": [p]}), write("src")
         ),
         languages=FRAMES,
         rejected=True,
     ),
-    "opensearch-filtre-valeur": Case(
+    "opensearch-filter-value": Case(
         lambda p: filtered(
             "opensearch",
             {"index": "i"},
@@ -1135,7 +1135,7 @@ DATASTORE_CASES: Dict[str, Case] = {
         ),
         languages=FRAMES,
     ),
-    "opensearch-ecriture": Case(
+    "opensearch-write": Case(
         lambda p: dag(
             read(columns=("k", p)),
             datastore_write("opensearch", {"index": p, "id_column": p}),
@@ -1150,7 +1150,7 @@ CASES.update(DATASTORE_CASES)
 def expect_rejection(case: Case, language: str, payload: str) -> bool:
     if case.rejected or language in case.refused_in:
         return True
-    # DuckDB : le caractère NUL tronquerait la requête (`sql_ident`, `ansi_str`).
+    # DuckDB: the NUL character would truncate the query (`sql_ident`, `ansi_str`).
     if language == "duckdb" and "\x00" in payload and language not in case.unused:
         return True
     if case.rejects is not None and case.rejects(payload):
@@ -1160,7 +1160,7 @@ def expect_rejection(case: Case, language: str, payload: str) -> bool:
     )
 
 
-# ── Appel de la route ─────────────────────────────────────────────────────────
+# ── Calling the route ─────────────────────────────────────────────────────────
 
 
 @pytest.fixture(scope="module")
@@ -1188,7 +1188,7 @@ def benign_files(client: TestClient, case_name: str, language: str) -> Dict[str,
     return _BENIGN[key]
 
 
-# Sources Java et Flink produites, pour l'analyse javac groupée en fin de module.
+# Java and Flink sources produced, for the grouped javac analysis at the end of the module.
 JAVA_SOURCES: Dict[str, str] = {}
 
 
@@ -1210,7 +1210,7 @@ def test_payload_is_rejected_or_inert(client, case_name, language, payload_name)
 
     if expect_rejection(case, language, payload):
         assert response.status_code == 422, response.text[:300]
-        assert "refus" in json.dumps(response.json(), ensure_ascii=False)
+        assert "refused" in json.dumps(response.json(), ensure_ascii=False)
         return
 
     assert response.status_code == 200, response.text[:300]
@@ -1221,22 +1221,22 @@ def test_payload_is_rejected_or_inert(client, case_name, language, payload_name)
 
     emitted = language not in case.unused
     if language == "duckdb":
-        # Même suite de jetons que le SQL anodin ; la charge reste un littéral ou un
-        # identifiant ; le lanceur Python garde sa forme.
+        # Same token sequence as harmless SQL; the payload stays a literal or an
+        # identifier; the Python launcher keeps its shape.
         assert sql_shape(code) == sql_shape(benign_code)
         assert any(payload in value for value in sql_strings(code)) is emitted
         runner, benign_runner = files[RUNNER_FILE], benign[RUNNER_FILE]
         assert py_shape(runner) == py_shape(benign_runner)
         assert py_forbidden_calls(runner) == []
     elif language in PYTHON or language == "polars":
-        # Même forme que le code anodin : la charge n'a ajouté aucun nœud.
+        # Same shape as the harmless code: the payload added no node.
         assert py_shape(code) == py_shape(benign_code)
         assert any(payload in value for value in py_strings(code)) is emitted
         assert py_forbidden_calls(code, allow_getattr=(language == "beam")) == []
     else:
         assert java_shape(code) == java_shape(benign_code)
-        # Une valeur peut arriver dans un littéral SQL lui-même littéral Java (Flink) :
-        # apostrophes doublées (`sql_str`).
+        # A value can arrive in a SQL literal that is itself a Java literal (Flink):
+        # apostrophes doubled (`sql_str`).
         doubled = payload.replace("'", "''")
         assert (
             any(payload in value or doubled in value for value in java_strings(code))
@@ -1246,12 +1246,12 @@ def test_payload_is_rejected_or_inert(client, case_name, language, payload_name)
     if not emitted:
         assert code == benign_code
 
-    # Les autres fichiers de l'archive ne portent pas la valeur, sauf la configuration
-    # Flink qui porte les clés S3 : elle garde alors le même nombre de lignes.
+    # The other files of the archive do not carry the value, except the Flink
+    # configuration, which carries the S3 keys: it then keeps the same number of lines.
     for name, content in files.items():
         if (
             name == RUNTIME_FILE
-        ):  # module d'exécution : STATIQUE, jamais une donnée du DAG
+        ):  # runtime module: STATIC, never data from the DAG
             assert content == runtime_source()
             continue
         if name.endswith((".py", ".java", ".sql")):
@@ -1263,28 +1263,28 @@ def test_payload_is_rejected_or_inert(client, case_name, language, payload_name)
 
 
 def test_java_sources_parse_with_javac(tmp_path):
-    """javac analyse toutes les sources Java et Flink produites par le test précédent."""
+    """javac analyzes all the Java and Flink sources produced by the previous test."""
     if not JAVA_SOURCES:
-        pytest.skip("aucune source Java collectée (test lancé seul)")
+        pytest.skip("no Java source collected (test run alone)")
     if not java_available():
-        pytest.skip("pas de JDK : analyse lexicale seulement (voir codegen_checks)")
+        pytest.skip("no JDK: lexical analysis only (see codegen_checks)")
     results = javac_parse(JAVA_SOURCES, tmp_path)
     errors = {
         name: result["errors"] for name, result in results.items() if result["errors"]
     }
     assert errors == {}
-    # Pas d'invocation `exec`/`getRuntime` dans l'arbre javac : les charges `Runtime…`
-    # sont restées dans des littéraux.
+    # No `exec`/`getRuntime` invocation in the javac tree: the `Runtime…` payloads
+    # stayed inside literals.
     for name, result in results.items():
         assert " exec " not in result["shape"], name
         assert " getRuntime " not in result["shape"], name
 
 
-# ── Cas ciblés ────────────────────────────────────────────────────────────────
+# ── Targeted cases ────────────────────────────────────────────────────────────
 
 
 def test_review_probe_no_longer_calls_system(client):
-    """La sonde exacte de la revue (CW-03) : plus aucun appel `system` en PySpark."""
+    """The exact probe of the review (CW-03): no more `system` call at all in PySpark."""
     probe = "x') ; __import__('os').system('id') ; ('"
     response = post_code(
         client, filter_dag({"type": "equal", "left": "k", "right": probe}), "pyspark"
@@ -1296,7 +1296,7 @@ def test_review_probe_no_longer_calls_system(client):
 
 
 def test_colliding_task_ids_are_rejected(client):
-    """`a-b` et `a_b` donneraient tous deux `df_a_b` : refus explicite."""
+    """`a-b` and `a_b` would both give `df_a_b`: explicit refusal."""
     body = dag(
         read("a-b"),
         {
@@ -1308,11 +1308,11 @@ def test_colliding_task_ids_are_rejected(client):
     )
     response = post_code(client, body, "pandas")
     assert response.status_code == 422
-    assert "collision" in response.text
+    assert "colliding" in response.text
 
 
 def test_console_ids_with_hyphen_are_accepted(client):
-    """Les ids de la console (`readS3-2`) restent acceptés, en `df_readS3_2`."""
+    """The console's ids (`readS3-2`) stay accepted, as `df_readS3_2`."""
     body = dag(
         read("readS3-2"),
         {
@@ -1330,10 +1330,10 @@ def test_console_ids_with_hyphen_are_accepted(client):
 
 
 def test_flink_conf_rejects_newline_in_azure_key():
-    """`conf_value` côté Azure (la route refuse Flink + Azure avant l'émission).
+    """`conf_value` on the Azure side (the route refuses Flink + Azure before emission).
 
-    Dette 34 : le jeton SAS n'est plus un champ libre — une valeur littérale (ici une injection
-    de configuration) est refusée par le modèle, et Flink + Azure ne s'émet plus du tout.
+    Debt 34: the SAS token is no longer a free field: a literal value (here a configuration
+    injection) is refused by the model, and Flink + Azure is no longer emitted at all.
     """
     from pydantic import ValidationError
 
@@ -1347,7 +1347,7 @@ def test_flink_conf_rejects_newline_in_azure_key():
                 "type": "azure",
                 "options": {
                     "storage_name": "acct",
-                    "container": "conteneur",
+                    "container": "container",
                     "sas_token": "sv=1\nenv.java.opts: -javaagent:/x.jar",
                 },
             }
@@ -1356,20 +1356,20 @@ def test_flink_conf_rejects_newline_in_azure_key():
     )
     with pytest.raises(ValidationError) as refused:
         generate(body, LanguageType.FLINK)
-    # Refus par le modèle, sur le champ : la réponse HTTP n'en recopie pas l'entrée (REDACTED_FIELDS).
+    # Refused by the model, on the field: the HTTP response does not copy the input (REDACTED_FIELDS).
     assert any("sas_token" in error["loc"] for error in refused.value.errors())
     body["tasks"][0]["params"]["connector"]["options"]["sas_token"] = "${secret:s1}"
-    # Une clé de configuration injectée (« : ») : refusée dès le modèle depuis le 2026-10-02.
+    # An injected configuration key (":"): refused by the model itself since 2026-10-02.
     body["tasks"][0]["params"]["connector"]["options"]["container"] = "c:x"
-    with pytest.raises(ValidationError, match="conteneur Azure"):
+    with pytest.raises(ValidationError, match="Azure container"):
         generate(body, LanguageType.FLINK)
-    body["tasks"][0]["params"]["connector"]["options"]["container"] = "conteneur"
-    with pytest.raises(UnsafeValueError, match="non disponible en Flink"):
+    body["tasks"][0]["params"]["connector"]["options"]["container"] = "container"
+    with pytest.raises(UnsafeValueError, match="not available in Flink"):
         generate(body, LanguageType.FLINK)
 
 
 def test_raw_string_condition_is_a_422(client):
-    """Une condition « chaîne » n'était émise par aucun visiteur (500 puis 400) : 422."""
+    """A "string" condition was emitted by no visitor (500 then 400): 422."""
     body = filter_dag(
         {
             "type": "and",
@@ -1385,8 +1385,8 @@ def test_between_needs_two_bounds(client):
 
 
 def test_deprecated_code_route_maps_unsafe_values_to_422(client):
-    """La route dépréciée `/code?language=` partage le générateur : même refus 422."""
-    body = CASES["connecteur-s3"].build("cle\nenv.java.opts: -javaagent:/tmp/x.jar")
+    """The deprecated route `/code?language=` shares the generator: same 422 refusal."""
+    body = CASES["connector-s3"].build("key\nenv.java.opts: -javaagent:/tmp/x.jar")
     response = client.post("/code", params={"language": "flink"}, json=body)
     assert response.status_code == 422
     assert "flink-conf.yaml" in response.text
@@ -1395,8 +1395,8 @@ def test_deprecated_code_route_maps_unsafe_values_to_422(client):
 @pytest.mark.parametrize("language", ["pyspark", "java"])
 @pytest.mark.parametrize("payload_name", list(PAYLOADS))
 def test_explode_separator_is_an_escaped_regex(client, language, payload_name):
-    """Spark `split` prend une expression régulière : le séparateur y arrive échappé,
-    et le code garde la forme du code anodin."""
+    """Spark `split` takes a regular expression: the separator arrives there escaped,
+    and the code keeps the shape of the harmless code."""
     from etl.dag.codegen import literal_regex
 
     payload = PAYLOADS[payload_name]

@@ -30,11 +30,11 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 
-/** Lot KG2b : le client public {@code graal-cli} — device flow seul, créé ou remis d'aplomb, idempotent, leader seulement. */
+/** Lot KG2b: the public {@code graal-cli} client — device flow only, created or put back in order, idempotent, leader only. */
 class CliClientTest {
 
     @Test
-    @DisplayName("représentation : public, device flow seul — ni code d'autorisation, ni ROPC, ni implicite, ni compte de service, ni redirection")
+    @DisplayName("representation: public, device flow only — no authorization code, ROPC, implicit, service account or redirection")
     void deviceFlowOnly() {
         ClientRepresentation client = CliClient.representation("graal-cli");
         assertThat(client.getClientId()).isEqualTo("graal-cli");
@@ -63,7 +63,7 @@ class CliClientTest {
     }
 
     @Test
-    @DisplayName("ensure : absent → créé ; conforme → rien ; dérivé (code d'autorisation, ROPC ouverts à la main) → refermé")
+    @DisplayName("ensure: absent → created; compliant → nothing; drifted (authorization code, ROPC opened by hand) → closed again")
     void ensure() {
         ClientsResource clients = Mockito.mock(ClientsResource.class);
         ClientResource resource = Mockito.mock(ClientResource.class);
@@ -100,7 +100,7 @@ class CliClientTest {
     }
 
     @Test
-    @DisplayName("réconciliation : leader seulement, ni master ni admin, un realm en défaut n'arrête pas les suivants")
+    @DisplayName("reconciliation: leader only, neither master nor admin, a faulty realm does not stop the following ones")
     @SuppressWarnings("unchecked")
     void sync() {
         Keycloak keycloak = Mockito.mock(Keycloak.class);
@@ -114,7 +114,7 @@ class CliClientTest {
         }
         Mockito.when(realms.findAll()).thenReturn(all);
         RealmResource broken = Mockito.mock(RealmResource.class);
-        Mockito.when(broken.clients()).thenThrow(new IllegalStateException("panne"));
+        Mockito.when(broken.clients()).thenThrow(new IllegalStateException("outage"));
         ClientsResource clients = Mockito.mock(ClientsResource.class);
         RealmResource acme = realm(List.of(), Mockito.mock(ClientResource.class), clients);
         Mockito.when(keycloak.realm("acme-broken")).thenReturn(broken);
@@ -123,7 +123,7 @@ class CliClientTest {
         ObjectProvider<LeaderElection> leaders = Mockito.mock(ObjectProvider.class);
         Mockito.when(leaders.getIfAvailable(any(java.util.function.Supplier.class))).thenReturn(LeaderElection.ALWAYS);
         CliClientSync sync = new CliClientSync(provider, leaders, true, Duration.ofMinutes(10), "graal-cli");
-        assertThat(sync.syncOnce(keycloak)).containsExactly("acme : client graal-cli créé (device flow seul)");
+        assertThat(sync.syncOnce(keycloak)).containsExactly("acme: client graal-cli created (device flow only)");
         Mockito.verify(keycloak, Mockito.never()).realm("master");
         Mockito.verify(keycloak, Mockito.never()).realm("admin");
 

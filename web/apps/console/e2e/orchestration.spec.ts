@@ -4,12 +4,12 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Smokes de l'orchestration (2026-10-10, ADR 0046) sur mocks (`orchestration-handlers.ts`) :
- *   - les tentatives d'étape d'un run de workflow (une étape reprise) ;
- *   - l'onglet « Backfills » d'un workflow planifié : liste, progression, création, annulation ;
- *   - l'écran « Déclencheurs » d'un projet : liste, création d'un webhook (secret affiché UNE fois,
- *     URL publique, exemple signé), journal des événements, activation.
- * Chaque route se rend sans erreur de console et laisse une capture dans `docs/design/routes/`.
+ * Smoke tests of orchestration (2026-10-10, ADR 0046) on mocks (`orchestration-handlers.ts`):
+ *   - step attempts of a workflow run (one retried step);
+ *   - the "Backfills" tab of a scheduled workflow: list, progress, creation, cancellation;
+ *   - a project's "Triggers" screen: list, creation of a webhook (secret shown ONCE,
+ *     public URL, signed example), event log, activation.
+ * Every route renders without console errors and leaves a capture in `docs/design/routes/`.
  */
 const SHOTS = resolve(import.meta.dirname, '../../../../docs/design/routes');
 const TENANT = 'energie-demo';
@@ -50,21 +50,21 @@ async function signIn(page: Page, target: string) {
 
 test.beforeAll(() => mkdirSync(SHOTS, { recursive: true }));
 
-test('run de workflow : les tentatives d’étape, dont une reprise', async ({ page }) => {
+test('workflow run: the step attempts, including a retry', async ({ page }) => {
   const errors = watchConsole(page);
   await signIn(page, `${PROJECT}/workflows/wf_conso_daily/runs/wfr_conso_42`);
   const attempts = page.getByTestId('workflow-run-attempts');
   await expect(attempts).toBeVisible();
   await expect(attempts).toContainText('ingest');
   await expect(attempts).toContainText('job run failed');
-  // Une condition fausse (2026-10-19) : étape « Ignoré », sans run.
+  // A false condition (2026-10-19): step "Skipped", without a run.
   await expect(attempts.locator('[data-status="skipped"]')).toHaveCount(1);
   await expect(attempts).toContainText('Ignoré');
-  await shoot(page, 'orchestration-workflow-run-tentatives');
+  await shoot(page, 'orchestration-workflow-run-attempts');
   expect(errors).toEqual([]);
 });
 
-test('workflow planifié : onglet Backfills — progression, création, annulation', async ({ page }) => {
+test('scheduled workflow: Backfills tab — progress, creation, cancellation', async ({ page }) => {
   const errors = watchConsole(page);
   await signIn(page, `${PROJECT}/workflows/wf_conso_daily?tab=backfills`);
   const list = page.getByTestId('workflow-backfills');
@@ -76,31 +76,29 @@ test('workflow planifié : onglet Backfills — progression, création, annulati
   expect(errors).toEqual([]);
 });
 
-test('déclencheurs du projet : liste, webhook créé (secret une fois), journal, activation', async ({
-  page,
-}) => {
+test('project triggers: list, webhook created (secret once), log, activation', async ({ page }) => {
   const errors = watchConsole(page);
   await signIn(page, `${PROJECT}/triggers`);
   const list = page.getByTestId('project-triggers');
   await expect(list).toBeVisible();
-  await expect(list).toContainText('apres-ingestion');
+  await expect(list).toContainText('after-ingestion');
   await expect(list).toContainText('ci-deploiement');
-  await shoot(page, 'orchestration-declencheurs');
+  await shoot(page, 'orchestration-triggers');
 
-  // Journal des événements d'un déclencheur.
-  await page.getByTestId('trigger-events-trg_apres_ingestion').click();
+  // Event log of a trigger.
+  await page.getByTestId('trigger-events-trg_after_ingestion').click();
   await expect(page.getByTestId('trigger-events-dialog')).toContainText('run:run_conso_118');
-  await shoot(page, 'orchestration-declencheur-journal');
+  await shoot(page, 'orchestration-trigger-journal');
   await page.keyboard.press('Escape');
 
-  // Activer le webhook coupé.
+  // Activate the disabled webhook.
   await page.getByTestId('trigger-toggle-trg_ci').click();
   await expect(page.getByTestId('trigger-toggle-trg_ci')).toContainText(/Désactiver|Disable/u);
 
-  // Créer un webhook : le secret et l'URL publique s'affichent, une seule fois.
+  // Create a webhook: the secret and the public URL are shown, only once.
   await page.getByRole('button', { name: 'Nouveau déclencheur' }).first().click();
   const form = page.getByTestId('trigger-form');
-  await form.locator('#field-name').fill('ci-nouveau');
+  await form.locator('#field-name').fill('ci-new');
   await form.getByRole('combobox', { name: 'Événement' }).click();
   await page.getByRole('option', { name: 'Webhook signé' }).click();
   await form.getByRole('combobox', { name: 'Job lancé' }).click();
@@ -110,8 +108,8 @@ test('déclencheurs du projet : liste, webhook créé (secret une fois), journal
   await expect(secret).toBeVisible();
   await expect(secret.getByTestId('trigger-secret')).toBeVisible();
   await expect(secret.getByTestId('trigger-webhook-url')).toContainText('/api/v1/triggers/');
-  await shoot(page, 'orchestration-declencheur-webhook-secret');
+  await shoot(page, 'orchestration-trigger-webhook-secret');
   await page.getByTestId('trigger-secret-done').click();
-  await expect(list).toContainText('ci-nouveau');
+  await expect(list).toContainText('ci-new');
   expect(errors).toEqual([]);
 });

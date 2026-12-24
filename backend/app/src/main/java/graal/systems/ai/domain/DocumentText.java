@@ -23,13 +23,13 @@ import java.nio.ByteBuffer;
 import java.util.Locale;
 
 /**
- * Le texte d'un fichier à indexer : PDF (PDFBox, Apache-2.0 — le texte seulement, sans OCR), texte,
- * Markdown, CSV, JSON, HTML (balises retirées). Un autre format est refusé en 400 nommé ; un fichier
- * texte qui n'est pas de l'UTF-8 aussi.
+ * The text of a file to index: PDF (PDFBox, Apache-2.0 — text only, without OCR), text,
+ * Markdown, CSV, JSON, HTML (tags removed). Any other format is refused with an explicit 400; so is a text
+ * file that is not UTF-8.
  */
 public final class DocumentText {
 
-    /** Plafond d'un fichier : 20 Mio. */
+    /** Cap for a file: 20 MiB. */
     public static final int MAX_BYTES = 20 * 1024 * 1024;
 
     private DocumentText() {

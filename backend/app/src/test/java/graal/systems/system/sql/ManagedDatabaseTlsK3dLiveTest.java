@@ -97,7 +97,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @EnabledIfEnvironmentVariable(named = "GRAAL_TEST_K3D_SCHEDULER_KUBECONFIG", matches = ".+")
 class ManagedDatabaseTlsK3dLiveTest {
 
-    private static final String TENANT = "k3d-preuve";
+    private static final String TENANT = "k3d-proof";
     private static final String DATABASE = "graal";
 
     private static String env(String name, String fallback) {
@@ -127,11 +127,11 @@ class ManagedDatabaseTlsK3dLiveTest {
         KubernetesTarget target = new KubernetesTarget();
         target.setNamespace(namespace);
         Infrastructure infrastructure = new Infrastructure();
-        infrastructure.setId("k3d-preuve");
+        infrastructure.setId("k3d-proof");
         infrastructure.setType("private");
         infrastructure.setTarget(target);
         InfrastructureManagerInputPort infrastructures = Mockito.mock(InfrastructureManagerInputPort.class);
-        Mockito.when(infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("k3d-preuve"))).thenReturn(Mono.just(infrastructure));
+        Mockito.when(infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("k3d-proof"))).thenReturn(Mono.just(infrastructure));
         InstanceType small = new InstanceType();
         small.setId("k3d-small");
         small.setCpus(1);
@@ -159,7 +159,7 @@ class ManagedDatabaseTlsK3dLiveTest {
         dw.setId(UUID.randomUUID().toString());
         dw.setName("tls-" + engine);
         dw.setType("managed");
-        dw.setInfrastructureId("k3d-preuve");
+        dw.setInfrastructureId("k3d-proof");
         dw.setOptions(options);
         return dw;
     }
@@ -171,19 +171,19 @@ class ManagedDatabaseTlsK3dLiveTest {
     }
 
     @Test
-    @DisplayName("k3d : PostgreSQL géré en TLS — verify-full épinglé (graal-api et client du cluster), require et disable acceptés, autre certificat refusé, migration du lot 1")
+    @DisplayName("k3d: managed PostgreSQL with TLS — pinned verify-full (graal-api and cluster client), require and disable accepted, other certificate refused, lot 1 migration")
     void postgresql() throws Exception {
         run("postgresql");
     }
 
     @Test
-    @DisplayName("k3d : MySQL géré en TLS — verify-full épinglé (graal-api et client du cluster), require accepté, autre certificat refusé")
+    @DisplayName("k3d: managed MySQL with TLS — pinned verify-full (graal-api and cluster client), require accepted, other certificate refused")
     void mysql() throws Exception {
         run("mysql");
     }
 
     @Test
-    @DisplayName("k3d : MariaDB géré en TLS — verify-full épinglé (graal-api et client du cluster), require accepté, autre certificat refusé")
+    @DisplayName("k3d: managed MariaDB with TLS — pinned verify-full (graal-api and cluster client), require accepted, other certificate refused")
     void mariadb() throws Exception {
         run("mariadb");
     }
@@ -206,44 +206,44 @@ class ManagedDatabaseTlsK3dLiveTest {
             String name = host.substring(0, host.indexOf('.'));
             String pem = options.getTlsCertificate();
             assertThat(pem).startsWith("-----BEGIN CERTIFICATE-----");
-            log.info("k3d : {} géré {} créé dans {}, hôte {}, certificat posé dans la ligne", engine, name, namespace, host);
+            log.info("k3d: managed {} {} created in {}, host {}, certificate set in the row", engine, name, namespace, host);
             try {
                 awaitReady(admin, namespace, name);
                 StatefulSet sts = admin.apps().statefulSets().inNamespace(namespace).withName(name).get();
-                log.info("k3d : {} prêt ; volume tls en {} (octal), fsGroup {}", engine,
+                log.info("k3d: {} ready; tls volume in {} (octal), fsGroup {}", engine,
                         Integer.toOctalString(sts.getSpec().getTemplate().getSpec().getVolumes().stream()
                                 .filter(v -> "tls".equals(v.getName())).findFirst().orElseThrow().getSecret().getDefaultMode()),
                         sts.getSpec().getTemplate().getSpec().getSecurityContext().getFsGroup());
 
                 // 1. graal-api's JDBC path, pinned, through a port-forward.
                 Map<String, String> pinned = throughGraalApi(admin, namespace, name, dw, readOnly, pem);
-                log.info("k3d : {} par le chemin JDBC de graal-api (verify-full épinglé) : {}", engine, pinned);
+                log.info("k3d: {} through the graal-api JDBC path (pinned verify-full): {}", engine, pinned);
                 assertThat(pinned.get("user")).startsWith("graal_ro");
                 assertThat(pinned.get("tls")).isIn("t", "true", "TLS");
                 // Another certificate for the SAME names: refused — the pin is checked, not only the name.
                 // (The Service name first: the CN takes the first name of at most 64 characters, RFC 5280.)
                 String other = SelfSignedCertificate.generate(List.of(name, host, host + ".cluster.local"), Instant.now()).certificatePem();
                 assertThatThrownBy(() -> throughGraalApi(admin, namespace, name, dw, readOnly, other)).isInstanceOf(InternalException.class);
-                log.info("k3d : {} : un autre certificat aux mêmes noms est refusé", engine);
+                log.info("k3d: {}: another certificate with the same names is refused", engine);
 
                 // 1a. The pod's loopback (addendum of 2026-11-12, follow-up): a port-forward lands on 127.0.0.1 in the pod;
                 // without a password, the superuser and graal_ro are refused (PostgreSQL: the platform's pg_hba.conf).
                 String superuser = "postgresql".equals(engine) ? "postgres" : "root";
                 for (String user : List.of(superuser, "graal_ro")) {
                     String outcome = withoutPassword(admin, namespace, name, dw, user);
-                    log.info("k3d : {} : port-forward, {} sans mot de passe : {}", engine, user, outcome);
+                    log.info("k3d: {}: port-forward, {} without password: {}", engine, user, outcome);
                     // An authentication refusal, not a broken forward.
-                    assertThat(outcome).as("%s sans mot de passe par port-forward", user).startsWith("refused").containsAnyOf("password", "Access denied");
+                    assertThat(outcome).as("%s without password through port-forward", user).startsWith("refused").containsAnyOf("password", "Access denied");
                 }
 
                 // 1b. The migration account (ADR 0100, addendum of 2026-11-12), reconciled by the accounts container.
                 Map<String, String> migrate = asMigrationAccount(admin, namespace, name, dw, migration);
-                log.info("k3d : {} : compte de migration posé par le conteneur accounts : {}", engine, migrate);
+                log.info("k3d: {}: migration account set by the accounts container: {}", engine, migrate);
                 assertThat(migrate).containsEntry("user", "graal_migrate").containsEntry("rows", "1").containsEntry("create-role", "refused");
 
                 // 2. In-cluster clients of the engine's own image, labelled as members.
                 Map<String, String> inCluster = inCluster(admin, namespace, name, engine, host, pem);
-                log.info("k3d : {} depuis un pod client du namespace : {}", engine, inCluster);
+                log.info("k3d: {} from a client pod of the namespace: {}", engine, inCluster);
                 if ("postgresql".equals(engine)) {
                     assertThat(inCluster).containsEntry("verify-full", "t").containsEntry("verify-full-cluster-local", "t")
                             .containsEntry("require", "t").containsEntry("disable", "f");
@@ -271,7 +271,7 @@ class ManagedDatabaseTlsK3dLiveTest {
             } finally {
                 adapter.delete(tenant, dw, true).block(Duration.ofMinutes(1));
                 awaitGone(admin, namespace, name);
-                log.info("k3d : démontage : plus aucun objet {} dans {}", name, namespace);
+                log.info("k3d: teardown: no {} object left in {}", name, namespace);
             }
         }
     }
@@ -297,19 +297,19 @@ class ManagedDatabaseTlsK3dLiveTest {
         options.setTlsCertificate(null);
         options.setSslMode("disable");
         Map<String, String> plain = throughGraalApi(admin, namespace, name, dw, readOnly, null);
-        log.info("k3d : entrepôt du lot 1 (sans TLS), chemin de graal-api sans épinglage : {}", plain);
+        log.info("k3d: lot 1 warehouse (without TLS), graal-api path without pinning: {}", plain);
         assertThat(plain.get("tls")).isIn("f", "false");
 
         String pem = adapter.enableTls(tenant, dw).block(Duration.ofMinutes(1));
         options.setTlsCertificate(pem);
         awaitRolledOut(admin, namespace, name);
         Map<String, String> after = throughGraalApi(admin, namespace, name, dw, readOnly, pem);
-        log.info("k3d : après enableTls (le start de la migration) : {}", after);
+        log.info("k3d: after enableTls (the start of the migration): {}", after);
         assertThat(after.get("tls")).isIn("t", "true");
         String volumeAfter = admin.persistentVolumeClaims().inNamespace(namespace).list().getItems().stream()
                 .filter(c -> c.getMetadata().getName().contains(name)).findFirst().orElseThrow().getSpec().getVolumeName();
-        assertThat(volumeAfter).as("le même volume").isEqualTo(volume);
-        log.info("k3d : migration du lot 1 : rollout, même volume {}, verify-full épinglé", volume);
+        assertThat(volumeAfter).as("the same volume").isEqualTo(volume);
+        log.info("k3d: lot 1 migration: rollout, same volume {}, pinned verify-full", volume);
     }
 
     private void adoptMigrationAccount(KubernetesManagedDatabaseSchedulerAdapter adapter, KubernetesClient admin, Tenant tenant, DataWarehouse dw,
@@ -329,7 +329,7 @@ class ManagedDatabaseTlsK3dLiveTest {
         assertThat(kept).isEqualTo(fresh);
         awaitRolledOut(admin, namespace, name);
         Map<String, String> after = asMigrationAccount(admin, namespace, name, dw, fresh);
-        log.info("k3d : base d'avant le compte de migration, après enableMigrationAccount : {}", after);
+        log.info("k3d: database from before the migration account, after enableMigrationAccount: {}", after);
         assertThat(after).containsEntry("user", "graal_migrate");
         // The role existed in the data with the old password: the accounts container re-aligned it on the new Secret.
         if (dw.getOptions() instanceof PostgreSQLOptions) {
@@ -337,7 +337,7 @@ class ManagedDatabaseTlsK3dLiveTest {
             String host = ((ExternalDataWarehouseOptions) dw.getOptions()).getHost();
             String out = probe(admin, namespace, "client-migrate", name, image("postgresql"),
                     psqlAs("new", host, fresh) + psqlAs("old", host, oldPassword), "");
-            log.info("k3d : postgresql, compte de migration depuis un pod du namespace : {}", out.strip().replace('\n', ' '));
+            log.info("k3d: postgresql, migration account from a pod of the namespace: {}", out.strip().replace('\n', ' '));
             assertThat(out).contains("new=graal_migrate").doesNotContain("old=graal_migrate");
         }
         // ...and through the port-forward, which lands on 127.0.0.1 in the pod: before the platform's pg_hba.conf the
@@ -345,8 +345,8 @@ class ManagedDatabaseTlsK3dLiveTest {
         assertThatThrownBy(() -> asMigrationAccount(admin, namespace, name, dw, oldPassword, 1)).isInstanceOf(java.sql.SQLException.class);
         String volumeAfter = admin.persistentVolumeClaims().inNamespace(namespace).list().getItems().stream()
                 .filter(c -> c.getMetadata().getName().contains(name)).findFirst().orElseThrow().getSpec().getVolumeName();
-        assertThat(volumeAfter).as("le même volume").isEqualTo(volume);
-        log.info("k3d : compte de migration posé sur une base d'avant lui : rollout, même volume {}, ancien mot de passe refusé", volume);
+        assertThat(volumeAfter).as("the same volume").isEqualTo(volume);
+        log.info("k3d: migration account set on a database from before it: rollout, same volume {}, old password refused", volume);
     }
 
     /** What the official image's initdb writes (the volume of a database created before the platform's pg_hba.conf). */
@@ -389,8 +389,8 @@ class ManagedDatabaseTlsK3dLiveTest {
         });
         awaitRolledOut(admin, namespace, name);
         String before = withoutPassword(admin, namespace, name, dw, "postgres");
-        log.info("k3d : postgresql d'avant le pg_hba.conf de la plateforme, port-forward, postgres sans mot de passe : {}", before);
-        assertThat(before).as("constat reproduit : la boucle locale du volume fait confiance").isEqualTo("accepted:postgres");
+        log.info("k3d: postgresql from before the platform pg_hba.conf, port-forward, postgres without password: {}", before);
+        assertThat(before).as("finding reproduced: the volume's loopback trusts").isEqualTo("accepted:postgres");
 
         adapter.start(tenant, dw).block(Duration.ofMinutes(1));
         awaitRolledOut(admin, namespace, name);
@@ -399,8 +399,8 @@ class ManagedDatabaseTlsK3dLiveTest {
         assertThat(sts.getSpec().getTemplate().getSpec().getContainers()).extracting(c -> c.getName()).containsExactly("database", "accounts");
         for (String user : List.of("postgres", "graal_ro", "graal_migrate")) {
             String after = withoutPassword(admin, namespace, name, dw, user);
-            log.info("k3d : après le start, port-forward, {} sans mot de passe : {}", user, after);
-            assertThat(after).as("%s sans mot de passe après le start", user).startsWith("refused").contains("password");
+            log.info("k3d: after the start, port-forward, {} without password: {}", user, after);
+            assertThat(after).as("%s without password after the start", user).startsWith("refused").contains("password");
         }
         // With their passwords: the superuser by the port-forward, graal_ro by graal-api's pinned path, TLS kept.
         try (LocalPortForward forward = admin.services().inNamespace(namespace).withName(name).portForward(5432);
@@ -411,13 +411,13 @@ class ManagedDatabaseTlsK3dLiveTest {
             assertThat(single(s, "SELECT count(*) FROM pg_hba_file_rules WHERE auth_method <> 'scram-sha-256' OR error IS NOT NULL")).isEqualTo("0");
         }
         Map<String, String> pinned = throughGraalApi(admin, namespace, name, dw, readOnly, pem);
-        log.info("k3d : après le start, graal_ro par le chemin de graal-api (verify-full épinglé) : {}", pinned);
+        log.info("k3d: after the start, graal_ro through the graal-api path (pinned verify-full): {}", pinned);
         assertThat(pinned.get("user")).isEqualTo("graal_ro");
         assertThat(pinned.get("tls")).isIn("t", "true");
         String volumeAfter = admin.persistentVolumeClaims().inNamespace(namespace).list().getItems().stream()
                 .filter(c -> c.getMetadata().getName().contains(name)).findFirst().orElseThrow().getSpec().getVolumeName();
-        assertThat(volumeAfter).as("le même volume").isEqualTo(volume);
-        log.info("k3d : pg_hba.conf de la plateforme posé par le start sur une base d'avant : rollout, même volume {}, sans mot de passe refusé", volume);
+        assertThat(volumeAfter).as("the same volume").isEqualTo(volume);
+        log.info("k3d: platform pg_hba.conf set by the start on an earlier database: rollout, same volume {}, without password refused", volume);
     }
 
     /** {@code sh -c script _ arg} in a container of the pod (administrator), exit 0 required. */
@@ -427,7 +427,7 @@ class ManagedDatabaseTlsK3dLiveTest {
         try (io.fabric8.kubernetes.client.dsl.ExecWatch watch = admin.pods().inNamespace(namespace).withName(pod).inContainer(container)
                 .writingOutput(out).writingError(err).exec("sh", "-c", script, "_", arg)) {
             Integer code = watch.exitCode().get(60, TimeUnit.SECONDS);
-            assertThat(code).as("exec %s : %s %s", pod, out, err).isZero();
+            assertThat(code).as("exec %s: %s %s", pod, out, err).isZero();
         }
     }
 
@@ -481,7 +481,7 @@ class ManagedDatabaseTlsK3dLiveTest {
             java.sql.SQLException last = null;
             for (int i = 0; i < attempts; i++) {
                 try (Connection c = DriverManager.getConnection(url, "graal_migrate", password); Statement s = c.createStatement()) {
-                    String table = "preuve_" + Long.toHexString(System.nanoTime());
+                    String table = "proof_" + Long.toHexString(System.nanoTime());
                     s.execute("CREATE TABLE " + table + " (id int)");
                     s.execute("INSERT INTO " + table + " VALUES (1)");
                     Map<String, String> out = new LinkedHashMap<>();
@@ -651,7 +651,7 @@ class ManagedDatabaseTlsK3dLiveTest {
             TimeUnit.SECONDS.sleep(3);
         }
         admin.pods().inNamespace(namespace).list().getItems().stream().filter(p -> p.getMetadata().getName().startsWith(name))
-                .forEach(p -> log.error("k3d : pod {} : {}", p.getMetadata().getName(), p.getStatus()));
+                .forEach(p -> log.error("k3d: pod {}: {}", p.getMetadata().getName(), p.getStatus()));
         throw new AssertionError(name + " not ready");
     }
 

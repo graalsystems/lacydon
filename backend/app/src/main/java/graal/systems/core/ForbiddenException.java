@@ -10,11 +10,11 @@ package graal.systems.core;
  */
 
 /**
- * Un refus de POLITIQUE : l'appelant est authentifié et sa demande est valide, mais la politique qui le gouverne
- * (garde-fous de calcul d'une politique d'agent, 2026-12-05) l'interdit. {@code RefusalStatus} la sort en
- * <strong>403</strong> avec le code nommé de l'erreur ({@code AGENT_*}), qui dit quelle borne est en cause.
- * Distinct de {@code UNAUTHORIZED} (droit RBAC manquant) : ce n'est pas un droit qu'on peut se faire accorder en
- * changeant de rôle, c'est une borne que seul l'administrateur de la politique relève.
+ * A POLICY refusal: the caller is authenticated and their request is valid, but the policy that governs them
+ * (compute guardrails of an agent policy, 2026-12-05) forbids it. {@code RefusalStatus} turns it into
+ * <strong>403</strong> with the explicit error code ({@code AGENT_*}), which says which bound is at stake.
+ * Distinct from {@code UNAUTHORIZED} (missing RBAC permission): it is not a permission one can get granted by
+ * changing role, it is a bound that only the policy administrator raises.
  */
 public class ForbiddenException extends InternalException {
 

@@ -21,20 +21,20 @@ import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
 /**
- * L'identifiant d'une requête, UN pour toutes ses traces : l'en-tête de réponse {@value #HEADER}, le
- * {@code traceId} du corps d'une erreur 500/503/504, la colonne {@code request_id} du journal d'audit et le
- * journal d'accès Netty portent la même valeur.
+ * The identifier of a request, ONE for all its traces: the {@value #HEADER} response header, the
+ * {@code traceId} of the body of a 500/503/504 error, the {@code request_id} column of the audit log and the
+ * Netty access log carry the same value.
  *
- * <p>C'est le {@code traceId} OpenTelemetry de la requête (32 caractères hexadécimaux) : il désigne la trace
- * dans Tempo et, dans les journaux structurés, la ligne de chaque événement (MDC {@code traceId}, posé par
- * Micrometer Tracing). Sans trace active, l'identifiant de requête de Reactor Netty le remplace. L'en-tête
- * {@code X-Request-ID} fourni par l'appelant n'est JAMAIS repris : n'importe qui le pose (un appelant
- * pouvait donner à ses lignes d'audit l'identifiant d'une autre requête).</p>
+ * <p>It is the OpenTelemetry {@code traceId} of the request (32 hexadecimal characters): it designates the trace
+ * in Tempo and, in structured logs, the line of each event (MDC {@code traceId}, set by
+ * Micrometer Tracing). Without an active trace, Reactor Netty's request identifier replaces it. The
+ * {@code X-Request-ID} header supplied by the caller is NEVER taken over: anyone can set it (a caller
+ * could give its audit rows the identifier of another request).</p>
  *
- * <p>Ordre {@value #ORDER} : avant la chaîne de sécurité (-100), pour qu'un 401 ou un 403 de la chaîne porte
- * lui aussi l'en-tête. L'observation de la requête, elle, existe déjà : {@code HttpWebHandlerAdapter} la
- * démarre avant tout filtre. L'en-tête est posé au {@code beforeCommit} de la réponse, quel que soit celui
- * qui l'écrit (routeur, gestionnaire d'erreurs, point d'entrée de la sécurité).</p>
+ * <p>Order {@value #ORDER}: before the security chain (-100), so that a 401 or a 403 of the chain also carries
+ * the header. The observation of the request already exists: {@code HttpWebHandlerAdapter} starts
+ * it before any filter. The header is set at the {@code beforeCommit} of the response, whoever
+ * writes it (router, error handler, security entry point).</p>
  */
 @Component
 public class RequestIdWebFilter implements WebFilter, Ordered {
@@ -57,8 +57,8 @@ public class RequestIdWebFilter implements WebFilter, Ordered {
     }
 
     /**
-     * L'identifiant de la requête : celui que ce filtre a posé, sinon le {@code traceId} de son observation,
-     * sinon l'identifiant de Reactor Netty. Jamais {@code null}.
+     * The identifier of the request: the one this filter set, otherwise the {@code traceId} of its observation,
+     * otherwise Reactor Netty's identifier. Never {@code null}.
      */
     public static String requestId(ServerWebExchange exchange) {
         if (exchange.getAttribute(ATTRIBUTE) instanceof String known) {
@@ -68,7 +68,7 @@ public class RequestIdWebFilter implements WebFilter, Ordered {
         return traceId != null ? traceId : exchange.getRequest().getId();
     }
 
-    /** Le {@code traceId} de l'observation HTTP de la requête, ou {@code null} sans trace active. */
+    /** The {@code traceId} of the HTTP observation of the request, or {@code null} without an active trace. */
     static String traceId(ServerWebExchange exchange) {
         return ServerRequestObservationContext.findCurrent(exchange.getAttributes())
                 .map(context -> context.<TracingObservationHandler.TracingContext>get(TracingObservationHandler.TracingContext.class))
@@ -79,7 +79,7 @@ public class RequestIdWebFilter implements WebFilter, Ordered {
                 .orElse(null);
     }
 
-    /** Un traceId W3C : non vide, pas une suite de zéros (le traceur sans effet rend une chaîne vide). */
+    /** A W3C traceId: non-empty, not a string of zeros (the no-op tracer returns an empty string). */
     static boolean isTraceId(String value) {
         return value != null && !value.isBlank() && !value.chars().allMatch(c -> c == '0');
     }

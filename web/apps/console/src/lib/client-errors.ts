@@ -2,30 +2,30 @@
 import { ApiError, apiFetch, getAccessToken, getCurrentTenant } from '@graal/api';
 
 /**
- * Rapport d'erreur de la console vers `POST /client-errors` (`reportClientError`) — l'API **du
- * déploiement lui-même** (first-party), jamais un tiers : graal-api journalise et compte, rien ne part
- * chez l'éditeur. La promesse « aucune télémétrie » du site tient.
+ * Error report from the console to `POST /client-errors` (`reportClientError`) — the API **of the
+ * deployment itself** (first-party), never a third party: graal-api logs and counts, nothing goes
+ * to the vendor. The website's "no telemetry" promise holds.
  *
- * Ce qui part : la sorte (`render` : frontière d'erreur ; `query` / `mutation` : `onError` des caches
- * React Query), un message, la pile, le CHEMIN de la route (jamais la query string ni le fragment), l'agent
- * utilisateur, la référence de corrélation de l'API et la version de la console. **Jamais de donnée
- * saisie** : d'une erreur d'API, seuls le statut et le code partent (`HTTP 500 INTERNAL_ERROR`), pas le
- * message du serveur, qui peut citer une valeur envoyée.
+ * What is sent: the kind (`render`: error boundary; `query` / `mutation`: `onError` of the
+ * React Query caches), a message, the stack, the route PATH (never the query string nor the fragment), the user
+ * agent, the API correlation reference and the console version. **Never any data
+ * typed in**: from an API error, only the status and code are sent (`HTTP 500 INTERNAL_ERROR`), not the
+ * server message, which may quote a value sent.
  *
- * Garde-fous :
- * - rien sans session (le point d'entrée est authentifié) ;
- * - seulement ce qui est une panne : rendu qui lève, 5xx hors 501, échec réseau — pas un refus (4xx),
- *   pas une fonction coupée (501), pas une base occupée (503/504, déjà retentée et affichée) ;
- * - dédoublonnage (même sorte, même message, même première ligne de pile : un seul envoi par session) ;
- * - regroupement : les envois partent `DEBOUNCE_MS` après le dernier signalement, l'un après l'autre ;
- * - plafond par session d'onglet (`MAX_PER_SESSION`, compté dans `sessionStorage`, un rechargement ne le
- *   remet pas à zéro) ;
- * - **jamais en boucle** : l'envoi ne passe pas par React Query (ses échecs n'atteignent aucun `onError`),
- *   ne signale jamais rien lui-même, et s'arrête pour la session au premier 429 ou 501, ou après
- *   `MAX_FAILURES` échecs.
+ * Guardrails:
+ * - nothing without a session (the entry point is authenticated);
+ * - only what is an outage: a render that throws, 5xx other than 501, network failure — not a refusal (4xx),
+ *   not a disabled feature (501), not a busy database (503/504, already retried and shown);
+ * - deduplication (same kind, same message, same first stack line: a single send per session);
+ * - batching: sends go out `DEBOUNCE_MS` after the last report, one after the other;
+ * - cap per tab session (`MAX_PER_SESSION`, counted in `sessionStorage`, a reload does not
+ *   reset it);
+ * - **never in a loop**: the send does not go through React Query (its failures reach no `onError`),
+ *   never reports anything itself, and stops for the session at the first 429 or 501, or after
+ *   `MAX_FAILURES` failures.
  *
- * En mocks MSW, la requête est servie par `src/mocks/client-errors-handlers.ts` : rien ne sort du
- * navigateur.
+ * In MSW mocks, the request is served by `src/mocks/client-errors-handlers.ts`: nothing leaves the
+ * browser.
  */
 export type ClientErrorKind = 'render' | 'query' | 'mutation' | 'other';
 
@@ -52,7 +52,7 @@ type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
 
 export type ReporterOptions = {
   send?: Send;
-  /** Une session authentifiée est-elle publiée vers `@graal/api` ? */
+  /** Is an authenticated session published to `@graal/api`? */
   canSend?: () => boolean;
   storage?: () => Storage | undefined;
   route?: () => string | undefined;
@@ -61,7 +61,7 @@ export type ReporterOptions = {
   debounceMs?: number;
 };
 
-/** Une query string ou un fragment collé à un mot : retiré, le `:ligne:colonne` d'un cadre de pile gardé. */
+/** A query string or a fragment stuck to a word: removed, the `:line:column` of a stack frame kept. */
 const QUERY = /(?<=[\w/.~%-])[?#][^\s'"()<>[\]]+?((?::\d+){1,2})?(?=[\s'"()<>[\]]|$)/gu;
 const TRACE_ID = /^[A-Za-z0-9._:-]{1,128}$/u;
 
@@ -73,16 +73,16 @@ function clip(value: string, max: number): string {
   return value.length <= max ? value : `${value.slice(0, max)}…`;
 }
 
-/** La version au format accepté par l'API (`[A-Za-z0-9._+-]{1,64}`). */
+/** The version in the format accepted by the API (`[A-Za-z0-9._+-]{1,64}`). */
 export function toRelease(version: string): string | undefined {
   const cleaned = version.replace(/[^A-Za-z0-9._+-]/gu, '-').slice(0, 64);
   return cleaned || undefined;
 }
 
-/** Ce qui mérite un rapport : une panne, pas un refus ni une fonction coupée. */
+/** What deserves a report: an outage, not a refusal nor a disabled feature. */
 export function isReportable(kind: ClientErrorKind, error: unknown): boolean {
   if (error instanceof ApiError) return error.status >= 500 && error.status !== 501 && !error.isBusy;
-  // Une requête annulée (navigation, démontage) n'est pas une panne.
+  // A canceled request (navigation, unmount) is not an outage.
   if (error instanceof DOMException && error.name === 'AbortError') return false;
   return kind === 'render' || error instanceof Error;
 }
@@ -125,7 +125,7 @@ export function createClientErrorReporter(options: ReporterOptions = {}) {
     try {
       storage()?.setItem(SENT_KEY, String(sentCount() + 1));
     } catch {
-      // Stockage indisponible (navigation privée) : le plafond ne vaut alors que pour l'onglet.
+      // Storage unavailable (private browsing): the cap then applies only to the tab.
     }
   };
   let sentHere = 0;
@@ -144,7 +144,7 @@ export function createClientErrorReporter(options: ReporterOptions = {}) {
           countSent();
           failures = 0;
         } catch (error) {
-          // Un 429 (débit) ou un 501 (fonction coupée) ne changera pas d'ici la fin de la session.
+          // A 429 (rate) or a 501 (disabled feature) will not change before the end of the session.
           if (error instanceof ApiError && (error.status === 429 || error.status === 501)) stopped = true;
           failures += 1;
           if (failures >= MAX_FAILURES) stopped = true;
@@ -152,7 +152,7 @@ export function createClientErrorReporter(options: ReporterOptions = {}) {
       }
     } finally {
       flushing = false;
-      // Arrêté, plafond atteint ou session perdue : ce qui reste ne partira pas.
+      // Stopped, cap reached or session lost: what remains will not be sent.
       queue.length = 0;
     }
   }
@@ -193,7 +193,7 @@ const safeSessionStorage = (): Storage | undefined => {
 
 let reporter: ReturnType<typeof createClientErrorReporter> | undefined;
 
-/** Le rapporteur de l'application : envoie à graal-api par le mutator (jeton et `X-Tenant` compris). */
+/** The application's reporter: sends to graal-api through the mutator (token and `X-Tenant` included). */
 function appReporter() {
   reporter ??= createClientErrorReporter({
     send: (report) =>
@@ -207,11 +207,11 @@ function appReporter() {
   return reporter;
 }
 
-/** Signale une erreur à graal-api (voir l'en-tête du fichier). Ne lève jamais. */
+/** Reports an error to graal-api (see the file header). Never throws. */
 export function reportClientError(kind: ClientErrorKind, error: unknown): void {
   try {
     appReporter().report(kind, error);
   } catch {
-    // Le rapport d'une erreur ne doit jamais en provoquer une autre.
+    // Reporting an error must never cause another one.
   }
 }

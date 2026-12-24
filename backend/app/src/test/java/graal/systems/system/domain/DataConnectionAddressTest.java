@@ -19,7 +19,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** {@code address} d'une connexion {@code http} (2026-10-27) : une IP littérale, jamais un nom ni une adresse réservée. */
+/** {@code address} of an {@code http} connection (2026-10-27): a literal IP, never a name or a reserved address. */
 class DataConnectionAddressTest {
 
     private static DataConnection http(String baseUrl, String address) {
@@ -32,18 +32,18 @@ class DataConnectionAddressTest {
     }
 
     @Test
-    @DisplayName("IPv4 et IPv6 littérales acceptées et normalisées ; vide = pas d'épinglage")
+    @DisplayName("literal IPv4 and IPv6 accepted and normalized; empty = no pinning")
     void literalAddressesAreKept() {
-        assertThat(DataConnections.validate(http("https://catalog.shared.operateur.com", " 10.0.240.3 ")).getAddress()).isEqualTo("10.0.240.3");
-        assertThat(DataConnections.validate(http("https://catalog.shared.operateur.com", "2001:db8::1")).getAddress()).isEqualTo("2001:db8:0:0:0:0:0:1");
-        assertThat(DataConnections.validate(http("https://catalog.shared.operateur.com", " ")).getAddress()).isNull();
+        assertThat(DataConnections.validate(http("https://catalog.shared.operator.com", " 10.0.240.3 ")).getAddress()).isEqualTo("10.0.240.3");
+        assertThat(DataConnections.validate(http("https://catalog.shared.operator.com", "2001:db8::1")).getAddress()).isEqualTo("2001:db8:0:0:0:0:0:1");
+        assertThat(DataConnections.validate(http("https://catalog.shared.operator.com", " ")).getAddress()).isNull();
     }
 
     @Test
-    @DisplayName("un nom, une adresse réservée, ou un base_url déjà IP ou service du cluster : 400 CONNECTION_INVALID")
+    @DisplayName("a name, a reserved address, or a base_url that is already an IP or a cluster service: 400 CONNECTION_INVALID")
     void otherAddressesAreRefused() {
         for (String address : List.of("catalog.local", "127.0.0.1", "169.254.169.254", "0.0.0.0", "224.0.0.1", "::1", "010.1.1.1", "10.0.0.256")) {
-            assertThatThrownBy(() -> DataConnections.validate(http("https://catalog.shared.operateur.com", address)))
+            assertThatThrownBy(() -> DataConnections.validate(http("https://catalog.shared.operator.com", address)))
                     .as(address).isInstanceOfSatisfying(InternalException.class,
                             e -> assertThat(e.getError().getCode()).isEqualTo("CONNECTION_INVALID"));
         }
@@ -53,7 +53,7 @@ class DataConnectionAddressTest {
     }
 
     @Test
-    @DisplayName("une connexion qui n'est pas http perd son adresse")
+    @DisplayName("a connection that is not http loses its address")
     void addressIsClearedForOtherTypes() {
         DataConnection c = new DataConnection();
         c.setName("pg");

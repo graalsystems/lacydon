@@ -98,14 +98,15 @@ public class R2dbcDataWarehouseRepositoryAdapterImpl implements DataWarehouseRep
                 }))
                 .bind("labels", fromOrEmpty(JsonUtils.toJson(this.objectMapper, dataWarehouse.getLabels(), new TypeReference<>() {
                 }), String.class))
-                // La majeure change à la bascule d'une montée (ADR 0100, addendum) : sans elle, la ligne restait sur l'ancienne.
-                // Absente de l'objet (mise à jour partielle) = gardée telle quelle.
+                // The major version changes at the switchover of an upgrade (ADR 0100, addendum): without it, the row stayed on
+                // the old one.
+                // Absent from the object (partial update) = kept as is.
                 .bind("version", fromOrEmpty(dataWarehouse.getVersion(), String.class))
                 .bind("updated", dataWarehouse.getUpdated())
                 .bind("tenant_id", tenant.getId())
                 .bind("id", dataWarehouse.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne écrite = la ressource n'est plus là (ou hors périmètre) → 404, pas 200.
+                // Debt 29: zero rows written = the resource is no longer there (or out of scope) → 404, not 200.
                 .flatMap(NothingWrittenException.atLeastOne(dataWarehouse, () -> StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.getError(dataWarehouse.getId())))
                 ;
     }
@@ -181,7 +182,7 @@ public class R2dbcDataWarehouseRepositoryAdapterImpl implements DataWarehouseRep
                 .bind("tenant_id", tenant.getId())
                 .bind("id", dataWarehouse.getId())
                 .fetch().rowsUpdated()
-                // Dette 29 : zéro ligne supprimée = rien n'a eu lieu → 404, pas 202.
+                // Debt 29: zero rows deleted = nothing happened → 404, not 202.
                 .flatMap(NothingWrittenException.atLeastOne(() -> StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.getError(dataWarehouse.getId())));
     }
 
@@ -218,7 +219,7 @@ public class R2dbcDataWarehouseRepositoryAdapterImpl implements DataWarehouseRep
                 .all();
     }
 
-    /** ADR 0100 §4 : l'usage des entrepôts gérés en marche (le moteur est filtré par l'appelant). */
+    /** ADR 0100 §4: the usage of running managed warehouses (the engine is filtered by the caller). */
     @Override
     public Flux<DataWarehouse> findRunningManagedDataWarehouses(Tenant tenant) {
         return this.databaseClient

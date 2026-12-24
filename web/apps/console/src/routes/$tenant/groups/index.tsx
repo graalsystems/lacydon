@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { GroupsPage } from '@/features/access/groups/groups-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Les groupes se rejoignent depuis les membres de l'organisation : même entrée de navigation. */
+/** Groups are reached from the organization members: same navigation entry. */
 export const Route = createFileRoute('/$tenant/groups/')({ component: GroupsRoute });
 
 function GroupsRoute() {

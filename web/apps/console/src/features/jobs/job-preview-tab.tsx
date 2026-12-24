@@ -25,7 +25,7 @@ import {
 } from './preview-api';
 import { EntityRef } from '@/features/references/entity-ref';
 
-/** Statut d'un aperçu → celui du run éphémère qui le porte (c'est bien un run : `StatusBadge`). */
+/** Status of a preview → that of the ephemeral run carrying it (it is indeed a run: `StatusBadge`). */
 export const PREVIEW_RUN_STATUS: Record<PreviewStatus, RunStatus> = {
   pending: 'queued',
   running: 'running',
@@ -50,9 +50,9 @@ export const toPreviewInput = (values: FormValues) => ({
 });
 
 /**
- * Panneau « Aperçu » d'un job low-code (lot L07, F2.4) : choisir une étape du DAG
- * (`options.definition.tasks`), lancer (`POST /jobs/{id}/previews`), suivre (relu toutes les 2,5 s),
- * afficher les lignes. Le geste lance un run : gardé comme « Lancer maintenant » (`/job/run`).
+ * "Preview" panel of a low-code job (lot L07, F2.4): choose a DAG step
+ * (`options.definition.tasks`), launch (`POST /jobs/{id}/previews`), follow (read again every 2.5 s),
+ * display the rows. The action launches a run: guarded like "Run now" (`/job/run`).
  */
 export function JobPreviewTab({
   tenantId,

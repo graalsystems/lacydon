@@ -89,9 +89,9 @@ public class R2dbcResourceHistoryMetadataRepositoryAdapterImplIntegrationTests {
                 .containsExactly(
                         getResourceHistory("id10", "job", "1")
                 );
-        // Une ressource revue n'est pas doublée, la plus récente d'abord ; la purge garde les 10 plus
-        // récentes (requête identique au legacy) : 7 ressources distinctes ici. L'attente « 5 » du
-        // legacy ne correspondait à aucun code — le test ne tournait jamais (dette 2).
+        // A resource seen again is not duplicated, the most recent first; the purge keeps the 10 most
+        // recent (query identical to the legacy): 7 distinct resources here. The legacy's expectation
+        // of "5" matched no code — the test never ran (debt 2).
         assertThat(resultsUser1)
                 .extracting(ResourceHistory::getResourceId)
                 .containsExactly("7", "6", "5", "4", "3", "2", "1");

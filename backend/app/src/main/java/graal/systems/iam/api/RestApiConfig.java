@@ -39,9 +39,9 @@ import static org.springframework.web.reactive.function.server.RequestPredicates
 public class RestApiConfig implements WebFluxConfigurer {
 
     /**
-     * S1 : {@code JacksonJsonEncoder}/{@code Decoder} de Spring 7 prennent un {@code JsonMapper}
-     * (Jackson 3) et non plus un {@code ObjectMapper} (Jackson 2). Le bean auto-configuré par
-     * Boot 4 est bien un {@code JsonMapper}.
+     * S1: Spring 7's {@code JacksonJsonEncoder}/{@code Decoder} take a {@code JsonMapper}
+     * (Jackson 3) and no longer an {@code ObjectMapper} (Jackson 2). The bean auto-configured by
+     * Boot 4 is indeed a {@code JsonMapper}.
      */
     private final JsonMapper jsonMapper;
 
@@ -129,13 +129,13 @@ public class RestApiConfig implements WebFluxConfigurer {
                         .path("/auditlogs", api -> api
                                 .GET("", RequestPredicates.accept(Constants.DATA_AUDITLOG), auditlogHandler::getAuditLogs)
                         )
-                        // R2.4 : le journal d'audit des ACTIONS (humaines et d'agents), a cote des connexions.
+                        // R2.4: the audit log of ACTIONS (human and agent), next to the logins.
                         .path("/audit/actions", api -> api
                                 .GET("", RequestPredicates.accept(Constants.DATA_AUDIT_ACTION), auditActionHandler::findAuditActions)
-                                // F8.10 (2026-10-10) : l'export CSV ou JSON, sans predicat d'Accept (un navigateur ou curl).
+                                // F8.10 (2026-10-10): the CSV or JSON export, without an Accept predicate (a browser or curl).
                                 .GET("/export", auditActionHandler::exportAuditActions)
                         )
-                        // F8.8 (2026-10-11) : la politique de double facteur du locataire.
+                        // F8.8 (2026-10-11): the tenant's two-factor policy.
                         .path("/mfa-policy", api -> api
                                 .GET("", RequestPredicates.accept(Constants.DATA_MFA_POLICY), mfaPolicyHandler::findMfaPolicy)
                                 .PUT("", RequestPredicates.contentType(Constants.DATA_MFA_POLICY), mfaPolicyHandler::updateMfaPolicy)
@@ -144,7 +144,7 @@ public class RestApiConfig implements WebFluxConfigurer {
                                 .GET("/{remote_user_id}", RequestPredicates.accept(Constants.DATA_USER), userHandler::findUserByRemoteUserId)
                         )
                         .path("/remote/applications", api -> api
-                                // Le contrat déclare `user+json` (sic) : un client conforme l'envoie en Accept (OpenApiContractCoverageTest).
+                                // The contract declares `user+json` (sic): a compliant client sends it in Accept (OpenApiContractCoverageTest).
                                 .GET("/{remote_application_id}", RequestPredicates.accept(Constants.DATA_APPLICATION, Constants.DATA_USER), applicationHandler::findApplicationByRemoteApplicationId)
                         )
                         .path("/me", api -> api

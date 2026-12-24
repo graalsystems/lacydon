@@ -17,13 +17,14 @@ import graal.systems.system.Workflow;
 import reactor.core.publisher.Mono;
 
 /**
- * L'« apply » par nom (lot L6, 2026-10-21) : {@code PUT} idempotent d'un job, d'un workflow ou d'une connexion
- * d'un projet, adressé par son NOM (le fichier versionné dans git ne connaît pas l'identifiant). Absent : créé ;
- * présent : mis à jour. Tout passe par les managers de création et de mise à jour : mêmes validations, mêmes droits.
+ * "Apply" by name (lot L6, 2026-10-21): idempotent {@code PUT} of a job, workflow or connection
+ * of a project, addressed by its NAME (the file versioned in git does not know the identifier). Absent: created;
+ * present: updated. Everything goes through the creation and update managers: same validations, same
+ * permissions.
  */
 public interface ApplyManagerInputPort {
 
-    /** Le résultat et s'il a été créé (201) ou mis à jour (200). */
+    /** The result and whether it was created (201) or updated (200). */
     record Applied<T>(T value, boolean created) {
     }
 

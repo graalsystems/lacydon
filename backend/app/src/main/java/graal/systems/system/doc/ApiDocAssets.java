@@ -26,16 +26,16 @@ import java.util.Optional;
 import java.util.zip.GZIPOutputStream;
 
 /**
- * Les fichiers de la page de documentation, chargés UNE fois en mémoire (avec leur version gzip et leur
- * empreinte). Liste FERMÉE : un nom absent d'ici est 404, quel que soit le contenu du classpath — pas de
- * {@code RouterFunctions.resources} sur un répertoire, donc ni traversée de chemin ni fichier servi par
- * accident (l'{@code index.html} et le {@code swagger-initializer.js} de la distribution pointent vers
- * {@code petstore.swagger.io} : ils ne sortent jamais).
+ * The files of the documentation page, loaded ONCE into memory (with their gzip version and their
+ * digest). CLOSED list: a name absent from here is 404, whatever the content of the classpath — no
+ * {@code RouterFunctions.resources} on a directory, hence neither path traversal nor file served by
+ * accident (the {@code index.html} and {@code swagger-initializer.js} of the distribution point to
+ * {@code petstore.swagger.io}: they never go out).
  *
- * <p>La distribution Swagger UI vient du webjar {@code org.webjars:swagger-ui} ; son répertoire porte sa
- * version ({@code META-INF/resources/webjars/swagger-ui/<version>/}), lue ici sur le classpath plutôt que
- * recopiée : une montée de version du pom n'a rien d'autre à toucher. Deux versions sur le classpath
- * sont un refus au démarrage du module.</p>
+ * <p>The Swagger UI distribution comes from the {@code org.webjars:swagger-ui} webjar; its directory carries
+ * its version ({@code META-INF/resources/webjars/swagger-ui/<version>/}), read here from the classpath
+ * rather than copied: a version upgrade of the pom has nothing else to touch. Two versions on the classpath
+ * are a refusal at module startup.</p>
  */
 public final class ApiDocAssets {
 
@@ -44,7 +44,7 @@ public final class ApiDocAssets {
     static final MediaType CSS = MediaType.parseMediaType("text/css;charset=UTF-8");
     static final MediaType HTML = MediaType.parseMediaType("text/html;charset=UTF-8");
 
-    /** Un fichier servi : son contenu, sa version gzip, son type, son empreinte (ETag fort). */
+    /** A served file: its content, its gzip version, its type, its digest (strong ETag). */
     public record Asset(byte[] bytes, byte[] gzip, MediaType mediaType, String etag) {
     }
 
@@ -58,13 +58,13 @@ public final class ApiDocAssets {
         this.swaggerUiVersion = swaggerUiVersion;
     }
 
-    /** Lit la distribution et les fichiers de la page sur le classpath. */
+    /** Reads the distribution and the page files from the classpath. */
     public static ApiDocAssets load() {
         try {
             Resource[] bundles = new PathMatchingResourcePatternResolver(ApiDocAssets.class.getClassLoader())
                     .getResources(WEBJAR_PATTERN);
             if (bundles.length != 1) {
-                throw new IllegalStateException("swagger-ui : " + bundles.length + " distribution(s) sur le classpath, une seule attendue ("
+                throw new IllegalStateException("swagger-ui: " + bundles.length + " distribution(s) on the classpath, only one expected ("
                         + WEBJAR_PATTERN + ")");
             }
             Resource bundle = bundles[0];
@@ -123,7 +123,7 @@ public final class ApiDocAssets {
     private static byte[] classpath(String path) throws IOException {
         try (InputStream in = ApiDocAssets.class.getClassLoader().getResourceAsStream(path)) {
             if (in == null) {
-                throw new IllegalStateException(path + " absent du classpath");
+                throw new IllegalStateException(path + " missing from the classpath");
             }
             return in.readAllBytes();
         }

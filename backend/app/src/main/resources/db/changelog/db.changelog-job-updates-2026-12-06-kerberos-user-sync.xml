@@ -5,14 +5,14 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-06-kerberos-user-sync.xml">
 
-    <!-- 2026-12-06, lot DK1 (ADR 0125) : les principaux d'utilisateur du KDC géré créés D'AVANCE pour les personnes du
-         locataire, révoqués à leur désactivation et rétablis à leur réactivation.
-         `retired_reason` : pourquoi un principal d'utilisateur est révoqué — `admin` (le DELETE de l'administrateur),
-         `directory` (personne désactivée, verrouillée ou retirée dans graal : rétabli à sa réactivation), `deleted`
-         (compte disparu de Keycloak). NULL pour un principal actif, et pour un principal révoqué AVANT ce lot : lu comme
-         `admin` (jamais rétabli automatiquement).
-         `users_synced_at` : la fin du dernier tour de synchronisation des utilisateurs avec ce KDC.
-         Colonnes ADDITIVES, nulles par défaut : aucune ligne existante ne change. Rollback : les retirer. -->
+    <!-- 2026-12-06, lot DK1 (ADR 0125): the user principals of the managed KDC created IN ADVANCE for the tenant's
+         people, revoked when they are deactivated and restored when they are reactivated.
+         `retired_reason`: why a user principal is revoked — `admin` (the administrator's DELETE),
+         `directory` (person deactivated, locked or removed in graal: restored on reactivation), `deleted`
+         (account disappeared from Keycloak). NULL for an active principal, and for a principal revoked
+         BEFORE this lot: read as `admin` (never restored automatically).
+         `users_synced_at`: the end of the last user synchronization round with this KDC.
+         ADDITIVE columns, null by default: no existing row changes. Rollback: remove them. -->
     <changeSet author="graal" id="updates-2026-12-06-kerberos-user-sync-columns">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -31,9 +31,10 @@
         </rollback>
     </changeSet>
 
-    <!-- Les personnes qu'un KDC ne publie PAS (nom pris par un autre `sub`, nom invalide, plafond de 500), une ligne par
-         (KDC, `sub`), remplacées à chaque tour par le leader et lues par l'administrateur (GET /kerberos/kdc). Supprimées
-         avec le KDC. Table ADDITIVE. Rollback : la supprimer. -->
+    <!-- The people that a KDC does NOT publish (name taken by another `sub`, invalid name, ceiling of 500), one
+ row per
+         (KDC, `sub`), replaced at each round by the leader and read by the administrator (GET /kerberos/kdc).
+         Deleted with the KDC. ADDITIVE table. Rollback: drop it. -->
     <changeSet author="graal" id="updates-2026-12-06-kerberos-user-issue">
         <preConditions onFail="MARK_RAN">
             <not>

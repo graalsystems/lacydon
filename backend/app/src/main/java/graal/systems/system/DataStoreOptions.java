@@ -12,11 +12,12 @@ package graal.systems.system;
 import java.io.Serializable;
 
 /**
- * Les options propres au moteur d'un magasin géré (ADR 0120), discriminées par {@code engine} (comme le {@code type} des
- * options d'un entrepôt). Absentes à la création : celles par défaut du moteur.
+ * The engine-specific options of a managed store (ADR 0120), discriminated by {@code engine} (like the {@code
+ * type} of
+ * a warehouse's options). Absent at creation: the engine's defaults.
  */
 public abstract class DataStoreOptions implements Serializable {
 
-    /** Le moteur que ces options décrivent ; doit être celui du magasin. */
+    /** The engine that these options describe; must be that of the store. */
     public abstract String engine();
 }

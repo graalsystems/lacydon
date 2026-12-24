@@ -42,11 +42,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 @EnableWebFlux
 @Configuration
 /*
- * Le perimetre : graal.systems.firewall.api, MOINS graal.systems.firewall.api.common. Ce sous-paquet
- * est celui de firewall/extensions/common-rest-api, importe par EngagementModule sous son propre
- * drapeau (graal.firewall.common-rest-api.enabled). Sans l'exclusion, ce balayage le ramassait
- * dans graal-api (tous les jars sur le classpath) et le drapeau ne coupait rien : « debordement »
- * mesure par FeatureFlagsContractTest (C7, 2026-09-28).
+ * The scope: graal.systems.firewall.api, MINUS graal.systems.firewall.api.common. That sub-package
+ * is that of firewall/extensions/common-rest-api, imported by EngagementModule under its own
+ * flag (graal.firewall.common-rest-api.enabled). Without the exclusion, this scan picked it up
+ * in graal-api (all the jars on the classpath) and the flag turned nothing off: "overflow"
+ * measured by FeatureFlagsContractTest (C7, 2026-09-28).
  */
 @ComponentScan(basePackageClasses = RestApiConfig.class,
         excludeFilters = {@ComponentScan.Filter(type = FilterType.REGEX,
@@ -56,9 +56,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 public class RestApiConfig implements WebFluxConfigurer {
 
     /**
-     * S1 : {@code JacksonJsonEncoder}/{@code Decoder} de Spring 7 prennent un {@code JsonMapper}
-     * (Jackson 3) et non plus un {@code ObjectMapper} (Jackson 2). Le bean auto-configuré par
-     * Boot 4 est bien un {@code JsonMapper}.
+     * S1: Spring 7's {@code JacksonJsonEncoder}/{@code Decoder} take a {@code JsonMapper}
+     * (Jackson 3) and no longer an {@code ObjectMapper} (Jackson 2). The bean auto-configured by
+     * Boot 4 is indeed a {@code JsonMapper}.
      */
     private final JsonMapper jsonMapper;
 
@@ -71,10 +71,10 @@ public class RestApiConfig implements WebFluxConfigurer {
     @Bean
     @ConditionalOnMissingBean
     /**
-     * S2 : bean mutualise. La definition canonique est {{@code graal.systems.app.CoreBeans}},
-     * importee avant les modules ; celle-ci ne sert plus que lorsque le module est monte seul
-     * (ses propres tests). {{@code @ConditionalOnMissingBean}} est deterministe ici parce que
-     * {{@code CoreBeans}} est le PREMIER {{@code @Import}} de {{@code GraalApplication}}.
+     * S2: shared bean. The canonical definition is {{@code graal.systems.app.CoreBeans}},
+     * imported before the modules; this one is only used when the module is mounted alone
+     * (its own tests). {{@code @ConditionalOnMissingBean}} is deterministic here because
+     * {{@code CoreBeans}} is the FIRST {{@code @Import}} of {{@code GraalApplication}}.
      */
     public CodecCustomizer codecCustomizer() {
         return (codecs) -> codecs.defaultCodecs().configureDefaultCodec((codec) -> {
@@ -95,10 +95,10 @@ public class RestApiConfig implements WebFluxConfigurer {
     @Bean
     @ConditionalOnMissingBean
     /**
-     * S2 : bean mutualise. La definition canonique est {{@code graal.systems.app.CoreBeans}},
-     * importee avant les modules ; celle-ci ne sert plus que lorsque le module est monte seul
-     * (ses propres tests). {{@code @ConditionalOnMissingBean}} est deterministe ici parce que
-     * {{@code CoreBeans}} est le PREMIER {{@code @Import}} de {{@code GraalApplication}}.
+     * S2: shared bean. The canonical definition is {{@code graal.systems.app.CoreBeans}},
+     * imported before the modules; this one is only used when the module is mounted alone
+     * (its own tests). {{@code @ConditionalOnMissingBean}} is deterministic here because
+     * {{@code CoreBeans}} is the FIRST {{@code @Import}} of {{@code GraalApplication}}.
      */
     public ForwardedHeaderTransformer forwardedHeaderTransformer() {
         return new ForwardedHeaderTransformer();
@@ -106,12 +106,13 @@ public class RestApiConfig implements WebFluxConfigurer {
 
     @Bean
     /**
-     * S2 (CoreBeans, etape 3 de l'ordre anti-casse) : le bean est nomme <strong>firewallApiRouterFunction</strong>
-     * et non plus {@code apiRouterFunction}. Les huit modules REST declaraient le meme nom ; une
-     * fois reunis dans le contexte unique de {@code app}, sept routeurs sur huit auraient disparu
-     * — c'est exactement la panne silencieuse que redoute {@code docs/plan-relance.md}. WebFlux
-     * compose TOUS les beans {@code RouterFunction} du contexte, il suffit donc qu'ils aient des
-     * noms distincts.
+     * S2 (CoreBeans, step 3 of the anti-breakage order): the bean is named
+     * <strong>firewallApiRouterFunction</strong>
+     * and no longer {@code apiRouterFunction}. The eight REST modules declared the same name; once
+     * gathered in the single context of {@code app}, seven routers out of eight would have disappeared
+     * — this is exactly the silent failure that {@code docs/relaunch-plan.md} dreads. WebFlux
+     * composes ALL the {@code RouterFunction} beans of the context, so it is enough for them to have
+     * distinct names.
      */
     public RouterFunction<?> firewallApiRouterFunction(
             FirewallRuleHandler firewallRuleHandler

@@ -1,13 +1,13 @@
-# Entrées directes de l'image python-ml (§3.10, §3.11, §3.13, C16), variante CPU.
-# MÊMES versions que pytorch-gpu et tensorflow-gpu (le résolveur bascule sur l'image
-# GPU quand le job demande un GPU : le code doit s'y comporter pareil). D'où torch 2.13.0 et xgboost
-# 3.3.0, et non 2.14.0 / 3.4.1 : ces deux-là n'existent en GPU qu'en CUDA 13, alors
-# que TensorFlow 2.21 est en CUDA 12 (voir pytorch-gpu/requirements.in).
-# torch vient de l'index CPU de PyTorch (download.pytorch.org/whl/cpu) : la roue PyPI
-# « torch » pour Linux est la variante CUDA et tirerait ~3 Go de bibliothèques NVIDIA.
-# xgboost-cpu : même module `xgboost`, roue sans GPU ; la roue « xgboost » tire
-# nvidia-nccl (licence NVIDIA), inutile ici.
-# Verrou complet avec sha256 : requirements.lock (commande en tête du verrou).
+# Direct inputs of the python-ml image (§3.10, §3.11, §3.13, C16), CPU variant.
+# SAME versions as pytorch-gpu and tensorflow-gpu (the resolver switches to the GPU
+# image when the job asks for a GPU: the code must behave the same there). Hence torch 2.13.0 and xgboost
+# 3.3.0, not 2.14.0 / 3.4.1: on GPU those two only exist for CUDA 13, whereas
+# TensorFlow 2.21 is on CUDA 12 (see pytorch-gpu/requirements.in).
+# torch comes from the PyTorch CPU index (download.pytorch.org/whl/cpu): the PyPI
+# "torch" wheel for Linux is the CUDA variant and would pull ~3 GB of NVIDIA libraries.
+# xgboost-cpu: same `xgboost` module, wheel without GPU; the "xgboost" wheel pulls
+# nvidia-nccl (NVIDIA license), useless here.
+# Complete lock with sha256: requirements.lock (command at the top of the lock).
 tensorflow-cpu==2.21.0
 torch==2.13.0+cpu
 xgboost-cpu==3.3.0

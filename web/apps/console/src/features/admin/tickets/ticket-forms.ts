@@ -16,11 +16,11 @@ import {
 import { TICKET_SEVERITIES, type TicketInput } from './tickets-api';
 
 /**
- * Formulaires du support (lot L5) : nouveau ticket d'incident, définition d'un ticket, demande
- * d'augmentation d'un quota. Purs, testés par `ticket-forms.test.ts`.
+ * Support forms (lot L5): new incident ticket, definition of a ticket, request
+ * to increase a quota. Pure, tested by `ticket-forms.test.ts`.
  */
 
-/** Ressources qu'un incident peut viser (`IssueDetails.resource_type`, chaîne libre au contrat). */
+/** Resources an incident can target (`IssueDetails.resource_type`, free string in the contract). */
 export const TICKET_RESOURCE_TYPES = [
   'job',
   'workflow',
@@ -40,7 +40,7 @@ export const ticketCreateSchema = z
     resourceId: z.unknown().optional(),
   })
   .superRefine((values, context) => {
-    // Une ressource se désigne entièrement ou pas du tout : un type sans identifiant n'aide personne.
+    // A resource is designated entirely or not at all: a type without an id helps nobody.
     if (nonEmpty(values.resourceType) && !nonEmpty(values.resourceId))
       context.addIssue({ code: 'custom', path: ['resourceId'], message: 'required' });
   });
@@ -95,7 +95,7 @@ export function ticketCreateFields(t: TFunction): FieldSpec[] {
   ];
 }
 
-/** Valeurs → `Ticket` (`details.type = issue`). Le statut et les dates sont posés par le backend. */
+/** Values → `Ticket` (`details.type = issue`). The status and dates are set by the backend. */
 export function toTicketPayload(values: FormValues): TicketInput {
   const resourceType = text(values['resourceType']);
   return {
@@ -109,16 +109,16 @@ export function toTicketPayload(values: FormValues): TicketInput {
   };
 }
 
-/** Définition d'un ticket ouvert : titre et description (`PATCH`, JSON Patch). */
+/** Definition of an open ticket: title and description (`PATCH`, JSON Patch). */
 export const ticketEditSchema = z.object({ title: requiredText(), description: optionalText() });
 export const ticketEditFields = (t: TFunction): FieldSpec[] =>
   ticketCreateFields(t).filter((field) => field.name === 'title' || field.name === 'description');
 export const toTicketEditPayload = (entry: Record<string, unknown>, values: FormValues) =>
   edited(entry, values, ['title', 'description']);
 
-// --- demande d'augmentation d'un quota ------------------------------------------------
+// --- request to increase a quota ------------------------------------------------
 
-/** La nouvelle limite doit dépasser l'actuelle : demander moins n'a pas de sens ici. */
+/** The new limit must exceed the current one: asking for less makes no sense here. */
 export function quotaIncreaseSchema(t: TFunction, limit: number) {
   return z.object({
     newValue: z
@@ -151,7 +151,7 @@ export function quotaIncreaseFields(t: TFunction, limit: number): FieldSpec[] {
   ];
 }
 
-/** Ticket `quota` : `QuotaDetails.scope` = la CLÉ du quota, `new_value` = la limite demandée. */
+/** `quota` ticket: `QuotaDetails.scope` = the KEY of the quota, `new_value` = the requested limit. */
 export function toQuotaTicketPayload(quota: ContractQuota, values: FormValues, title: string): TicketInput {
   return {
     title,

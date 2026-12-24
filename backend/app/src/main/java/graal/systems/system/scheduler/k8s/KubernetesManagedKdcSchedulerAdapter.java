@@ -110,9 +110,10 @@ public class KubernetesManagedKdcSchedulerAdapter implements ManagedKdcScheduler
     private String userMaxLife = "";
 
     /**
-     * Revue de DK1 (2026-12-06), {@code graal.kerberos.kdc.user-max-life} ({@code GRAAL_KERBEROS_KDC_USER_MAX_LIFE},
-     * PT1H since the second review of DK1, 2026-12-07; PT8H before) : the longest life of a ticket of a USER principal. A TGT issued before a revocation keeps serving until its
-     * end (MIT does not read the client again at a TGS-REQ): it is the real delay of a revocation. 5 min to 10 h (the
+     * Review of DK1 (2026-12-06), {@code graal.kerberos.kdc.user-max-life} ({@code
+     * GRAAL_KERBEROS_KDC_USER_MAX_LIFE}, PT1H since the second review of DK1, 2026-12-07; PT8H before) : the
+     * longest life of a ticket of a USER principal. A TGT issued before a revocation keeps serving until its end
+     * (MIT does not read the client again at a TGS-REQ): it is the real delay of a revocation. 5 min to 10 h (the
      * realm's {@code max_life}), whole minutes; anything else refuses to start.
      */
     @Autowired(required = false)
@@ -200,9 +201,9 @@ public class KubernetesManagedKdcSchedulerAdapter implements ManagedKdcScheduler
     }
 
     /**
-     * Revue de DK1 (2026-12-06) : {@code |user-maxlife=<GRAAL_KDC_USER_MAXLIFE>} is appended only when the maximum life of
-     * the users' tickets is not the default (8 h), so the fingerprint of every existing KDC is unchanged (no rollout at the
-     * upgrade).
+     * Review of DK1 (2026-12-06): {@code |user-maxlife=<GRAAL_KDC_USER_MAXLIFE>} is appended only when the
+     * maximum life of the users' tickets is not the default (8 h), so the fingerprint of every existing KDC is
+     * unchanged (no rollout at the upgrade).
      */
     static String generation(String realm, String principals, boolean pkinit, String trusts, String userMaxLife) {
         try {
@@ -268,7 +269,7 @@ public class KubernetesManagedKdcSchedulerAdapter implements ManagedKdcScheduler
         String trusts = trusts(kdc);
         root.put("trusts", trusts);
         root.put("generation", generation(kdc.getRealm(), list, kdc.isSsoUsers(), trusts, this.userMaxLife));
-        // Revue de DK1 : the maximum life of the users' tickets, set only when it is not the image's default.
+        // Review of DK1: the maximum life of the users' tickets, set only when it is not the image's default.
         root.put("userMaxLife", this.userMaxLife);
         // PKINIT in the pod (GRAAL_KDC_PKINIT=1): derived from the root key there, nothing more in the Secret (KdcPkinit).
         root.put("pkinit", kdc.isSsoUsers());
@@ -313,7 +314,7 @@ public class KubernetesManagedKdcSchedulerAdapter implements ManagedKdcScheduler
     private Mono<KubernetesTarget> reachableTargetOrNothing(Tenant tenant, ManagedKdc kdc, String gesture) {
         return existingTarget(tenant, kdc)
                 .onErrorResume(InternalException.class, e -> {
-                    log.warn("KDC géré {} : {} sans toucher au cluster, l'infrastructure {} n'est plus admise ({})",
+                    log.warn("Managed KDC {}: {} without touching the cluster, infrastructure {} is no longer allowed ({})",
                             kdc.getId(), gesture, kdc.getInfrastructureId(), e.getMessage());
                     return Mono.empty();
                 });
@@ -383,11 +384,11 @@ public class KubernetesManagedKdcSchedulerAdapter implements ManagedKdcScheduler
 
             scale(client, namespace, id, 1);
         } catch (RuntimeException e) {
-            log.error("KDC géré {} : déploiement incomplet, ses objets sont retirés ({})", id, e.getClass().getSimpleName());
+            log.error("Managed KDC {}: incomplete deployment, its objects are removed ({})", id, e.getClass().getSimpleName());
             try {
                 removeObjects(client, namespace, id);
             } catch (RuntimeException cleanup) {
-                log.error("KDC géré {} : ménage impossible ({})", id, cleanup.getClass().getSimpleName());
+                log.error("Managed KDC {}: cleanup impossible ({})", id, cleanup.getClass().getSimpleName());
             }
             throw e;
         }
@@ -479,7 +480,7 @@ public class KubernetesManagedKdcSchedulerAdapter implements ManagedKdcScheduler
 
     @Override
     public Mono<ManagedKdc> locate(Tenant tenant, ManagedKdc kdc) {
-        return reachableTargetOrNothing(tenant, kdc, "localisation")
+        return reachableTargetOrNothing(tenant, kdc, "location")
                 .map(target -> {
                     kdc.setHost(host(kdc.getId(), NamespaceUtils.targetNamespace(target)));
                     return kdc;
@@ -497,11 +498,11 @@ public class KubernetesManagedKdcSchedulerAdapter implements ManagedKdcScheduler
         if (unavailable() != null) {
             return Mono.empty();
         }
-        return reachableTargetOrNothing(tenant, kdc, "relais KKDCP")
+        return reachableTargetOrNothing(tenant, kdc, "KKDCP relay")
                 .filter(target -> {
                     boolean own = this.kubernetesClientFactory.isPlatformCluster(target);
                     if (!own) {
-                        log.warn("KDC géré {} : relais KKDCP refusé, l'infrastructure {} n'est pas sur le cluster de graal-api",
+                        log.warn("Managed KDC {}: KKDCP relay refused, infrastructure {} is not on graal-api's cluster",
                                 kdc.getId(), kdc.getInfrastructureId());
                     }
                     return own;
@@ -511,7 +512,7 @@ public class KubernetesManagedKdcSchedulerAdapter implements ManagedKdcScheduler
 
     @Override
     public Mono<ManagedKdc> describe(Tenant tenant, ManagedKdc kdc) {
-        return reachableTargetOrNothing(tenant, kdc, "état")
+        return reachableTargetOrNothing(tenant, kdc, "state")
                 .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
                     String namespace = NamespaceUtils.targetNamespace(target);
                     kdc.setHost(host(kdc.getId(), namespace));

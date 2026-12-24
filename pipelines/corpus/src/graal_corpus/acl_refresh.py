@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Étape `acl_refresh` : les permissions seules, la tâche fréquente et bon marché.
+"""Step `acl_refresh`: permissions only, the frequent and cheap task.
 
-Relit les permissions à la source (aucun corps de document), recalcule les ACL, met à jour les
-manifestes et envoie `POST /documents/acl`. C'est elle qui fait disparaître vite un droit révoqué :
-le contenu n'est ni redécoupé ni réencodé. Elle constate aussi les pages disparues (suppression =
-perte d'accès) et rejoue la règle des ACL égales sur les doublons, puisqu'un changement d'ACL peut
-rendre distincts deux documents jusque-là équivalents.
+Rereads the permissions at the source (no document body), recomputes the ACLs, updates the
+manifests and sends `POST /documents/acl`. It is what makes a revoked right disappear quickly:
+the content is neither re-chunked nor re-encoded. It also notices vanished pages (deletion =
+loss of access) and replays the equal-ACL rule on duplicates, since an ACL change can
+make two previously equivalent documents distinct.
 
-Si la source ne répond pas (jeton expiré, erreur), le manifeste n'est pas modifié : l'ACL déjà chargée
-reste celle d'avant, jamais une ACL devinée. L'exécution échoue (code 1) pour que cela se voie.
+If the source does not answer (expired token, error), the manifest is not modified: the ACL already
+loaded stays the previous one, never a guessed ACL. The run fails (code 1) so that it shows.
 """
 
 from __future__ import annotations
@@ -44,8 +44,8 @@ def _refresh(rt: Runtime, client: EcphoriaClient) -> dict[str, Any]:
     now = rt.now_iso()
     checked = changed = removed = 0
     stopped: str | None = None
-    # Lecture complète d'abord : si la source échoue, rien n'est modifié.
-    # Le curseur de `extract` n'est que lu (existence des fichiers SharePoint) : jamais écrit ici.
+    # Full read first: if the source fails, nothing is modified.
+    # The `extract` cursor is only read (existence of the SharePoint files): never written here.
     state = rt.store.read_json(Store.state_key(s.source, s.container), {}) or {}
     results: list[tuple[str, Any]] = []
     for path, layers in source.refresh(

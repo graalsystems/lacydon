@@ -27,12 +27,13 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * La galerie de gabarits low-code et les actions sur un DAG (2026-10-06) — les six opérations du contrat
- * qui répondaient 501 par le repli : {@code findTemplates}, {@code findTemplateVersions},
- * {@code findTemplateMetadata}, {@code GenerateTemplate}, {@code findTasks}, {@code applyTask}. Les formes
- * de réponse sont celles du contrat (et du legacy) : liste de {@code {name, latest_version, description}},
- * liste de versions, métadonnée {@code {name, version, description, parameters}}, DAG rendu en 201.
- * Un gabarit inconnu rend 404 {@code TEMPLATE_NOT_FOUND}, comme les autres ressources de graal-api.
+ * The low-code template gallery and the actions on a DAG (2026-10-06) — the six contract operations
+ * that answered 501 through the fallback: {@code findTemplates}, {@code findTemplateVersions},
+ * {@code findTemplateMetadata}, {@code GenerateTemplate}, {@code findTasks}, {@code applyTask}. The response
+ * shapes are those of the contract (and of the legacy code): list of {@code {name, latest_version,
+ * description}},
+ * list of versions, metadata {@code {name, version, description, parameters}}, rendered DAG as 201.
+ * An unknown template returns 404 {@code TEMPLATE_NOT_FOUND}, like the other resources of graal-api.
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))

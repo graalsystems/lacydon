@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { WarehouseCreatePage } from '@/features/data/warehouses/warehouse-create-page';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouvel entrepôt SQL (porting README #74) : Trino dédié (ADR 0104), base gérée ou base externe. */
+/** New SQL warehouse (porting README #74): dedicated Trino (ADR 0104), managed database or external database. */
 export const Route = createFileRoute('/$tenant/sql/new')({ component: WarehouseCreateRoute });
 
 function WarehouseCreateRoute() {

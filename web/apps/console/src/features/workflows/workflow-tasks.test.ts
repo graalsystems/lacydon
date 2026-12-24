@@ -21,10 +21,10 @@ import { stepTypeLabel } from './graph/step-types';
 const t = ((key: string) => key) as never;
 const schema = tasksSchema(t);
 
-/** Le workflow de l'acte 4 : le job, puis une vérification qui en dépend. */
-function acte4(): FormValues {
+/** The act 4 workflow: the job, then a check that depends on it. */
+function act4(): FormValues {
   const first = addTask({});
-  const values = { name: 'conso-verifie', scheduleType: 'cron', cronExpression: '0 6 * * *', ...first };
+  const values = { name: 'conso-checked', scheduleType: 'cron', cronExpression: '0 6 * * *', ...first };
   return {
     ...values,
     ...addTask(values),
@@ -39,8 +39,8 @@ function acte4(): FormValues {
 const issuesOf = (values: FormValues) =>
   (schema.safeParse(values).error?.issues ?? []).map((issue) => `${String(issue.path[0])}:${issue.message}`);
 
-describe('étape « Tâches » du workflow', () => {
-  it('une ligne neuve lance un job et dépend de la précédente', () => {
+describe('“Tâches” step of the workflow', () => {
+  it('a new line starts a job and depends on the previous one', () => {
     const one = addTask({});
     expect(taskRows(one)).toEqual([1]);
     expect(one[taskKey(1, 'After')]).toBe(NO_DEPENDENCY);
@@ -50,8 +50,8 @@ describe('étape « Tâches » du workflow', () => {
     expect(two[taskKey(2, 'After')]).toBe('1');
   });
 
-  it('produit les `Task` du contrat : JobTask avec ref, ScriptTask avec script, depends par nom', () => {
-    expect(toTasks(acte4())).toEqual([
+  it('produces the contract `Task`s: JobTask with ref, ScriptTask with script, depends by name', () => {
+    expect(toTasks(act4())).toEqual([
       { type: 'job', name: 'ingestion', ref: 'job_8f2c' },
       {
         type: 'script',
@@ -60,20 +60,20 @@ describe('étape « Tâches » du workflow', () => {
         depends: ['ingestion'],
       },
     ]);
-    expect(issuesOf(acte4())).toEqual([]);
+    expect(issuesOf(act4())).toEqual([]);
   });
 
-  it('le workflow produit est conforme au schéma `Workflow` du contrat', () => {
+  it('the produced workflow conforms to the `Workflow` schema of the contract', () => {
     const workflow = contract.components?.schemas?.['Workflow'] as Schema;
-    expect(validate(toWorkflowPayload(acte4()), workflow).join('\n')).toBe('');
+    expect(validate(toWorkflowPayload(act4()), workflow).join('\n')).toBe('');
   });
 
-  it('refuse un workflow sans étape', () => {
+  it('refuses a workflow without a step', () => {
     expect(issuesOf({ taskRows: [] })).toEqual(['taskRows:workflows.tasks.atLeastOne']);
   });
 
-  it('refuse une étape sans nom, un nom invalide ou en double, un job absent, un script vide', () => {
-    const values = acte4();
+  it('refuses a step without a name, an invalid or duplicate name, an absent job, an empty script', () => {
+    const values = act4();
     expect(issuesOf({ ...values, [taskKey(1, 'Name')]: '' })).toContain('task1Name:required');
     expect(issuesOf({ ...values, [taskKey(1, 'Name')]: 'Mon Étape' })).toContain('task1Name:invalidName');
     expect(issuesOf({ ...values, [taskKey(2, 'Name')]: 'ingestion' })).toContain(
@@ -83,26 +83,26 @@ describe('étape « Tâches » du workflow', () => {
     expect(issuesOf({ ...values, [taskKey(2, 'Script')]: ['', ' '] })).toContain('task2Script:required');
   });
 
-  it('une dépendance ne peut désigner qu’une étape antérieure (pas de cycle)', () => {
-    const values = acte4();
+  it('a dependency can only designate an earlier step (no cycle)', () => {
+    const values = act4();
     expect(issuesOf({ ...values, [taskKey(1, 'After')]: '2' })).toContain('task1After:invalid');
     expect(issuesOf({ ...values, [taskKey(2, 'After')]: '2' })).toContain('task2After:invalid');
   });
 
-  it('retirer une étape libère celles qui en dépendaient, sans renuméroter', () => {
-    const values = acte4();
+  it('removing a step frees those that depended on it, without renumbering', () => {
+    const values = act4();
     const patch = removeTask(values, 1);
     expect(patch).toEqual({ taskRows: [2], [taskKey(2, 'After')]: NO_DEPENDENCY });
     const after = { ...values, ...patch };
     expect(toTasks(after)).toEqual([
       { type: 'script', name: 'verification', script: 'test -n "$(ls /workspace)"\necho ok' },
     ]);
-    // La ligne suivante reprend le numéro 3, pas 2 : les dépendances existantes restent justes.
+    // The next row takes number 3, not 2: the existing dependencies stay correct.
     expect(taskRows({ ...after, ...addTask(after) })).toEqual([2, 3]);
   });
 
-  it('ne propose en dépendance que les étapes antérieures, et le job seulement pour un job', () => {
-    const values = acte4();
+  it('only offers earlier steps as dependencies, and the job only for a job', () => {
+    const values = act4();
     const second = taskFields(t, values, 2, [{ value: 'job_8f2c', label: 'eco2mix-ingest' }]);
     const after = second.find((field) => field.name === taskKey(2, 'After'));
     expect(after?.options?.map((option) => option.value)).toEqual([NO_DEPENDENCY, '1']);
@@ -112,9 +112,9 @@ describe('étape « Tâches » du workflow', () => {
     expect(script?.visibleWhen?.(values)).toBe(true);
   });
 
-  /** Une étape de chaque nature (2026-10-19), chacune après la précédente. */
-  function chaqueType(): FormValues {
-    let values: FormValues = { name: 'tous-types', scheduleType: 'once' };
+  /** One step of each kind (2026-10-19), each after the previous one. */
+  function everyType(): FormValues {
+    let values: FormValues = { name: 'all-types', scheduleType: 'once' };
     for (let i = 0; i < 6; i++) values = { ...values, ...addTask(values) };
     return {
       ...values,
@@ -134,14 +134,14 @@ describe('étape « Tâches » du workflow', () => {
       [taskKey(5, 'Workflow')]: 'wf_conso_weekly',
       [taskKey(5, 'Retries')]: 2,
       [taskKey(5, 'RetryDelay')]: 30,
-      [taskKey(6, 'Name')]: 'arret',
+      [taskKey(6, 'Name')]: 'stop',
       [taskKey(6, 'Kind')]: 'error',
       [taskKey(6, 'Message')]: 'volume nul',
     };
   }
 
-  it('crée une étape de chaque nature : job, script, condition, attente, sous-workflow, erreur', () => {
-    const values = chaqueType();
+  it('creates a step of each kind: job, script, condition, wait, sub-workflow, error', () => {
+    const values = everyType();
     expect(issuesOf(values)).toEqual([]);
     expect(toTasks(values)).toEqual([
       { type: 'job', name: 'ingestion', ref: 'job_8f2c' },
@@ -161,29 +161,29 @@ describe('étape « Tâches » du workflow', () => {
         retries: 2,
         retry_delay_seconds: 30,
       },
-      { type: 'error', name: 'arret', message: 'volume nul', depends: ['consolidation'] },
+      { type: 'error', name: 'stop', message: 'volume nul', depends: ['consolidation'] },
     ]);
     const workflow = contract.components?.schemas?.['Workflow'] as Schema;
     expect(validate(toWorkflowPayload(values), workflow).join('\n')).toBe('');
   });
 
-  it('attente : durée OU date, exclusives ; la date est un instant ISO 8601 avec fuseau', () => {
-    const values = chaqueType();
-    const jusqua = {
+  it('wait: duration OR date, exclusive; the date is an ISO 8601 instant with time zone', () => {
+    const values = everyType();
+    const untilValues = {
       ...values,
       [taskKey(4, 'WaitMode')]: 'until',
       [taskKey(4, 'Until')]: '2026-10-20T06:00:00Z',
     };
-    expect(toTasks(jusqua)[3]).toEqual({
+    expect(toTasks(untilValues)[3]).toEqual({
       type: 'time',
       name: 'pause',
       until: '2026-10-20T06:00:00Z',
       depends: ['si-volume'],
     });
-    expect(issuesOf({ ...jusqua, [taskKey(4, 'Until')]: '20/10/2026' })).toContain(
+    expect(issuesOf({ ...untilValues, [taskKey(4, 'Until')]: '20/10/2026' })).toContain(
       'task4Until:workflows.tasks.invalidUntil',
     );
-    expect(issuesOf({ ...jusqua, [taskKey(4, 'Until')]: '2026-10-20T06:00:00' })).toContain(
+    expect(issuesOf({ ...untilValues, [taskKey(4, 'Until')]: '2026-10-20T06:00:00' })).toContain(
       'task4Until:workflows.tasks.invalidUntil',
     );
     expect(issuesOf({ ...values, [taskKey(4, 'Duration')]: -1 })).toContain(
@@ -192,41 +192,41 @@ describe('étape « Tâches » du workflow', () => {
     expect(issuesOf({ ...values, [taskKey(4, 'Duration')]: 604_801 })).toContain(
       'task4Duration:workflows.tasks.invalidDuration',
     );
-    const fields = taskFields(t, jusqua, 4, []);
-    expect(fields.find((f) => f.name === taskKey(4, 'Until'))?.visibleWhen?.(jusqua)).toBe(true);
-    expect(fields.find((f) => f.name === taskKey(4, 'Duration'))?.visibleWhen?.(jusqua)).toBe(false);
+    const fields = taskFields(t, untilValues, 4, []);
+    expect(fields.find((f) => f.name === taskKey(4, 'Until'))?.visibleWhen?.(untilValues)).toBe(true);
+    expect(fields.find((f) => f.name === taskKey(4, 'Duration'))?.visibleWhen?.(untilValues)).toBe(false);
   });
 
-  it('refuse une condition vide, un sous-workflow non choisi ; pas de reprise pour une condition ou une erreur', () => {
-    const values = chaqueType();
+  it('refuses an empty condition, an unchosen sub-workflow; no retry for a condition or an error', () => {
+    const values = everyType();
     expect(issuesOf({ ...values, [taskKey(3, 'Expression')]: ' ' })).toContain('task3Expression:required');
     expect(issuesOf({ ...values, [taskKey(5, 'Workflow')]: '' })).toContain('task5Workflow:required');
-    const conditionAvecReprises = { ...values, [taskKey(3, 'Retries')]: 3 };
-    expect(toTasks(conditionAvecReprises)[2]).not.toHaveProperty('retries');
+    const conditionWithRetries = { ...values, [taskKey(3, 'Retries')]: 3 };
+    expect(toTasks(conditionWithRetries)[2]).not.toHaveProperty('retries');
     const retries = taskFields(t, values, 6, []).find((f) => f.name === taskKey(6, 'Retries'));
     expect(retries?.visibleWhen?.(values)).toBe(false);
   });
 
-  it('la condition cite les étapes en amont dans son aide', () => {
-    const values = chaqueType();
+  it('the condition quotes the upstream steps in its help', () => {
+    const values = everyType();
     const expression = taskFields(t, values, 3, []).find((f) => f.name === taskKey(3, 'Expression'));
     expect(expression?.visibleWhen?.(values)).toBe(true);
     expect(expression?.placeholder).toBe('steps.verification.results.rows > 0');
   });
 
-  it('un sous-workflow se choisit parmi les workflows du projet, jamais le workflow édité', () => {
+  it('a sub-workflow is chosen among the project workflows, never the edited workflow', () => {
     const options = subWorkflowOptions(
-      [{ id: 'wf_a', name: 'a' }, { id: 'wf_b', name: 'b' }, { name: 'sans-id' }],
+      [{ id: 'wf_a', name: 'a' }, { id: 'wf_b', name: 'b' }, { name: 'no-id' }],
       'wf_a',
     );
     expect(options).toEqual([{ value: 'wf_b', label: 'b' }]);
   });
 });
 
-describe('libellé d’un type d’étape', () => {
+describe('label of a step type', () => {
   const t = i18n.getFixedT('fr');
 
-  it('nomme les jalons start / end des anciens workflows, et laisse un type inconnu tel quel', () => {
+  it('names the start / end milestones of old workflows, and leaves an unknown type as is', () => {
     expect(taskKindLabel(t, 'start')).toBe('Début');
     expect(taskKindLabel(t, 'end')).toBe('Fin');
     expect(taskKindLabel(t, 'job')).toBe('Job');

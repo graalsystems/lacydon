@@ -25,10 +25,10 @@ public interface WorkspaceManagerInputPort {
 
     Mono<Workspace> findWorkspaceById(Tenant tenant, String id);
 
-    /** L'espace, sous le droit de LECTURE, sans interroger l'ordonnanceur (pas de statut) — sessions (ADR 0042 §5) et métriques d'usage (ADR 0053). */
+    /** The workspace, under the READ permission, without querying the scheduler (no status) — sessions (ADR 0042 §5) and usage metrics (ADR 0053). */
     Mono<Workspace> readWorkspace(Tenant tenant, String id);
 
-    /** L'espace à ouvrir : {@code /workspace/edit} exigé (ADR 0028). */
+    /** The workspace to open: {@code /workspace/edit} required (ADR 0028). */
     Mono<Workspace> openWorkspace(Tenant tenant, String id);
 
     Mono<Workspace> createWorkspace(Tenant tenant, Workspace workspace);
@@ -39,9 +39,9 @@ public interface WorkspaceManagerInputPort {
 
     Mono<Void> uploadFile(Tenant tenant, Workspace workspace, String path, Flux<Blob> data);
 
-    /** Démarre l'espace (dette 58) : {@code /workspace/edit} sur l'espace, ou {@code /project/edit} sur son projet. */
+    /** Starts the workspace (debt 58): {@code /workspace/edit} on the workspace, or {@code /project/edit} on its project. */
     Mono<Workspace> startWorkspace(Tenant tenant, String id);
 
-    /** Arrête l'espace (dette 58) : même droit que le démarrage. */
+    /** Stops the workspace (debt 58): same permission as starting it. */
     Mono<Workspace> stopWorkspace(Tenant tenant, String id);
 }

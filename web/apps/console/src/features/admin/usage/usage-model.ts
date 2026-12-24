@@ -8,10 +8,10 @@ import type {
 } from './usage-api';
 
 /**
- * Calculs purs de l'écran « Usage et coûts » (lot L5), testés par `usage-model.test.ts`.
+ * Pure computations of the "Usage and costs" screen (lot L5), tested by `usage-model.test.ts`.
  *
- * Période : le backend retient par défaut les 365 derniers jours (`CostHandler` : `from` = now -
- * 365 j). La console propose 30, 90 et 365 jours ; 365 par défaut, comme le backend.
+ * Period: the backend keeps the last 365 days by default (`CostHandler`: `from` = now -
+ * 365 d). The console offers 30, 90 and 365 days; 365 by default, like the backend.
  */
 export const USAGE_PERIODS = [30, 90, 365] as const;
 export type UsagePeriod = (typeof USAGE_PERIODS)[number];
@@ -22,7 +22,7 @@ export const asPeriod = (value: unknown): UsagePeriod =>
 
 const DAY = 86_400_000;
 
-/** Fenêtre `[now - jours, now]` au jour près (minuit UTC) : la clé de cache ne change pas à chaque rendu. */
+/** Window `[now - days, now]` to the day (midnight UTC): the cache key does not change on each render. */
 export function rangeOf(days: UsagePeriod, now: Date): CostRange {
   const end = new Date(now);
   end.setUTCHours(23, 59, 59, 0);
@@ -31,10 +31,10 @@ export function rangeOf(days: UsagePeriod, now: Date): CostRange {
   return { from: start.toISOString(), to: end.toISOString() };
 }
 
-/** Devise par défaut du backend (`Constants.DEFAULT_CURRENCY`). */
+/** Default currency of the backend (`Constants.DEFAULT_CURRENCY`). */
 export const DEFAULT_CURRENCY = 'EUR';
 
-/** Montant total : `total` au contrat, `amount` + `currency` à plat au backend (déduit). */
+/** Total amount: `total` in the contract, `amount` + `currency` flat in the backend (inferred). */
 export function costTotal(stats: ContractCostStats | undefined): { amount: number; currency: string } {
   const amount =
     typeof stats?.total === 'number' ? stats.total : typeof stats?.amount === 'number' ? stats.amount : 0;
@@ -53,10 +53,10 @@ export function formatMoney(amount: number, currency: string, locale: string): s
 
 export type CostBucket = { start: string; value: number };
 
-/** Au-delà de ce nombre de périodes, les barres passent de la journée à la semaine. */
+/** Beyond this number of periods, the bars switch from days to weeks. */
 export const MAX_DAILY_BARS = 62;
 
-/** Lundi (UTC) de la semaine d'une date ISO. */
+/** Monday (UTC) of the week of an ISO date. */
 function weekStart(iso: string): string {
   const date = new Date(iso);
   date.setUTCHours(0, 0, 0, 0);
@@ -65,9 +65,9 @@ function weekStart(iso: string): string {
 }
 
 /**
- * Coût par période (`period[i]` ↔ `budget[i]` : le backend range le coût de chaque période dans
- * `budget`, nom hérité du legacy). Trié par date ; regroupé par semaine au-delà de
- * `MAX_DAILY_BARS` périodes pour que chaque barre reste lisible.
+ * Cost per period (`period[i]` ↔ `budget[i]`: the backend stores each period's cost in
+ * `budget`, a name inherited from the legacy). Sorted by date; grouped by week beyond
+ * `MAX_DAILY_BARS` periods so that each bar stays readable.
  */
 export function costBuckets(stats: ContractCostStats | undefined): {
   unit: 'day' | 'week';
@@ -89,7 +89,7 @@ export function costBuckets(stats: ContractCostStats | undefined): {
   };
 }
 
-/** Unité d'une quantité d'usage selon son type (`CostManager` : instance à la minute, egress et journaux au Go). */
+/** Unit of a usage quantity by type (`CostManager`: instance per minute, egress and logs per GB). */
 export const usageUnit = (type: UsageProductType | undefined): 'minutes' | 'gigabytes' | 'units' =>
   type === 'INSTANCE' ? 'minutes' : type === 'EGRESS' || type === 'LOGS' ? 'gigabytes' : 'units';
 
@@ -99,12 +99,12 @@ export type UsageLine = {
   reference: string;
   quantity: number;
   unit: ReturnType<typeof usageUnit>;
-  /** Jobs distincts qui ont consommé (dimension `job_id`), pour une instance. */
+  /** Distinct jobs that consumed (`job_id` dimension), for an instance. */
   jobs: number;
   last: string | undefined;
 };
 
-/** Regroupe les lignes d'usage par type de produit et référence (type d'instance, `egress`, `logs`). */
+/** Groups usage lines by product type and reference (instance type, `egress`, `logs`). */
 export function aggregateUsages(usages: readonly ContractUsage[]): UsageLine[] {
   const lines = new Map<string, UsageLine & { jobIds: Set<string> }>();
   for (const usage of usages) {
@@ -130,7 +130,7 @@ export function aggregateUsages(usages: readonly ContractUsage[]): UsageLine[] {
   return [...lines.values()].map(({ jobIds, ...line }) => ({ ...line, jobs: jobIds.size }));
 }
 
-/** Ventilation par type de produit (`by_type`), dans un ordre stable et sans les types à zéro. */
+/** Breakdown by product type (`by_type`), in a stable order and without the types at zero. */
 export function costByType(stats: ContractCostStats | undefined): { type: string; amount: number }[] {
   const order = ['INSTANCE', 'EGRESS', 'LOGS', 'SUPPORT'];
   return Object.entries(stats?.by_type ?? {})
@@ -143,24 +143,24 @@ export function costByType(stats: ContractCostStats | undefined): { type: string
     });
 }
 
-/** Une ligne du tableau « Coûts par projet » (`GET /costs/projects`, F8.12). */
+/** A row of the "Costs per project" table (`GET /costs/projects`, F8.12). */
 export type ProjectCostRow = {
-  /** Clé stable : l'identifiant du projet, `''` pour l'usage rattaché à aucun projet. */
+  /** Stable key: the project id, `''` for usage attached to no project. */
   key: string;
   projectId: string | undefined;
-  /** Nom résolu par `GET /projects` quand il est lisible ; sinon `undefined` (l'écran montre l'id). */
+  /** Name resolved by `GET /projects` when it is readable; otherwise `undefined` (the screen shows the id). */
   name: string | undefined;
   amount: number;
   currency: string;
   byType: { type: string; amount: number }[];
   unpriced: string[];
-  /** Taux d'utilisation (ADR 0089) ; `undefined` sans usage d'instance sur la période. */
+  /** Utilization rate (ADR 0089); `undefined` without instance usage over the period. */
   utilization: Utilization | undefined;
 };
 
 /**
- * Le taux d'utilisation d'un projet tel que l'écran le montre (ADR 0089, chantier 4). `cpu` et `memory` sont des
- * rapports (0–1, au-delà de 1 possible) ou `null` quand rien n'a été mesuré — jamais 0 pour « inconnu ».
+ * A project's utilization rate as the screen shows it (ADR 0089, workstream 4). `cpu` and `memory` are
+ * ratios (0–1, above 1 possible) or `null` when nothing was measured — never 0 for "unknown".
  */
 export type Utilization = {
   cpu: number | null;
@@ -169,11 +169,11 @@ export type Utilization = {
   cpuUsed: number | null;
   memoryAllocated: number | null;
   memoryUsed: number | null;
-  /** Part des vCPU × heures alloués qui a une mesure (0–1), `null` si inconnue. */
+  /** Share of the allocated vCPU × hours that has a measurement (0–1), `null` if unknown. */
   coverage: number | null;
 };
 
-/** En deçà, la réservation est surdimensionnée : alerte douce (skill `dataviz` : jamais la couleur seule). */
+/** Below this, the reservation is oversized: soft alert (`dataviz` skill: never color alone). */
 export const LOW_UTILIZATION = 0.3;
 
 export type UtilizationLevel = 'low' | 'normal' | 'unknown';
@@ -186,7 +186,7 @@ export function utilizationLevel(ratio: number | null | undefined): UtilizationL
 const finite = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
 
-/** Le taux d'une ligne du contrat ; `undefined` si elle ne porte aucun alloué (pas d'usage d'instance). */
+/** The rate of a contract row; `undefined` if it carries nothing allocated (no instance usage). */
 export function utilizationOf(cost: ContractProjectCost): Utilization | undefined {
   const cpuAllocated = finite(cost.cpu_allocated_core_hours);
   if (cpuAllocated === null) return undefined;
@@ -201,20 +201,20 @@ export function utilizationOf(cost: ContractProjectCost): Utilization | undefine
   };
 }
 
-/** Un rapport en pourcentage entier (`0.3333` → `33 %`), dans la langue de l'écran. */
+/** A ratio as a whole percentage (`0.3333` → `33%`), in the screen's language. */
 export function formatRatio(ratio: number, locale: string): string {
   return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(ratio);
 }
 
-/** Des heures (vCPU × h, Gio × h) à une décimale au plus. */
+/** Hours (vCPU × h, GiB × h) with at most one decimal. */
 export function formatHours(value: number, locale: string): string {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: value < 10 ? 2 : 1 }).format(value);
 }
 
 /**
- * Lignes du tableau des coûts par projet, dans l'ordre du serveur (du plus cher au moins cher). Le
- * nom d'un projet vient de la liste des projets QUAND elle est lisible : un projet qu'on ne peut pas
- * lire (ou supprimé depuis) garde son identifiant brut, l'usage sans projet n'a ni id ni nom.
+ * Rows of the costs-per-project table, in the server's order (most to least expensive). A
+ * project's name comes from the project list WHEN it is readable: a project one cannot
+ * read (or since deleted) keeps its raw id, usage without a project has neither id nor name.
  */
 export function projectCostRows(
   costs: readonly ContractProjectCost[] | undefined,

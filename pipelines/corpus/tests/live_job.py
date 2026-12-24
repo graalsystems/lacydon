@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Le scénario de `test_live.py` lancé comme un job `dlt` de la plateforme, sur un vrai magasin Ecphoria.
+"""The scenario of `test_live.py` launched as a platform `dlt` job, on a real Ecphoria store.
 
-Seules les sources (Confluence, Graph) sont simulées : le clone, l'image, la liaison du magasin et les cinq
-étapes sont ceux d'un run réel. Le magasin vient de la liaison du job (préfixe `ECPHORIA`, rôle
-`destination`) ; `CORPUS_LIVE_ECPHORIA_SERVICE_KEY` active les assertions de recherche. À lancer sur un
-magasin d'essai. Job : `project_dir: pipelines/corpus`, `python_path: pipelines/corpus/src`,
+Only the sources (Confluence, Graph) are simulated: the clone, the image, the store binding and the five
+steps are those of a real run. The store comes from the job binding (`ECPHORIA` prefix, role
+`destination`); `CORPUS_LIVE_ECPHORIA_SERVICE_KEY` enables the search assertions. To be run on a
+test store. Job: `project_dir: pipelines/corpus`, `python_path: pipelines/corpus/src`,
 `file: tests/live_job.py`.
 """
 
@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 try:
     import pytest  # noqa: F401
 except ModuleNotFoundError:
-    # L'image de production n'a pas pytest ; les modules de test n'en emploient ici que des décorateurs.
+    # The production image has no pytest; the test modules only use decorators from it here.
     shim = types.ModuleType("pytest")
     shim.fixture = lambda f=None, **_: f if f else (lambda g: g)  # type: ignore[attr-defined]
     shim.mark = types.SimpleNamespace(live=None, skipif=lambda *_a, **_k: None)  # type: ignore[attr-defined]
@@ -40,4 +40,4 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         test_end_to_end_against_a_real_ecphoria(Path(tmp))
     asserted = bool(os.environ.get("CORPUS_LIVE_ECPHORIA_SERVICE_KEY"))
-    print(f"corpus live ok, recherche vérifiée : {'oui' if asserted else 'non'}")
+    print(f"corpus live ok, search verified: {'yes' if asserted else 'no'}")

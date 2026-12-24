@@ -12,17 +12,17 @@ package graal.systems.system;
 import java.time.Instant;
 
 /**
- * Un relevé d'usage d'UN pod de {@code graal-run} (ADR 0053) : ce que l'API {@code metrics.k8s.io}
- * mesure pour lui, rattaché à l'unité de graal qui l'a créé — un run, un espace de travail ou un
- * endpoint de serving — par les labels que graal-api pose sur ses pods.
+ * A usage sample of ONE pod of {@code graal-run} (ADR 0053): what the {@code metrics.k8s.io} API
+ * measures for it, attached to the graal unit that created it — a run, a workspace or a
+ * serving endpoint — through the labels that graal-api sets on its pods.
  *
- * @param scopeType     {@link #RUN}, {@link #WORKSPACE} ou {@link #ENDPOINT}
- * @param scopeId       l'identifiant du run, de l'espace ou de l'endpoint
- * @param projectId     le projet, s'il est connu (label {@code project_id})
- * @param jobId         le job d'un run (label {@code job_id})
- * @param at            l'instant du relevé, arrondi au pas de l'échantillonneur
- * @param cpuMillicores la somme des conteneurs du pod, en millicœurs
- * @param memoryBytes   la somme des conteneurs du pod (working set), en octets
+ * @param scopeType     {@link #RUN}, {@link #WORKSPACE} or {@link #ENDPOINT}
+ * @param scopeId       the identifier of the run, workspace or endpoint
+ * @param projectId     the project, if known ({@code project_id} label)
+ * @param jobId         the job of a run ({@code job_id} label)
+ * @param at            the instant of the sample, rounded to the sampler step
+ * @param cpuMillicores the sum of the pod's containers, in millicores
+ * @param memoryBytes   the sum of the pod's containers (working set), in bytes
  */
 public record ResourceUsageSample(String tenantId, String scopeType, String scopeId, String projectId, String jobId,
                                   String pod, Instant at, long cpuMillicores, long memoryBytes) {

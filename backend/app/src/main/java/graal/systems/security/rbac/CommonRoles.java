@@ -12,27 +12,27 @@ package graal.systems.security.rbac;
  */
 
 /**
- * Les identifiants des roles du catalogue seede ({@code s_iam.role}, changelogs
- * {@code db/changelog/data/<contexte>/*-data-role.csv}).
+ * The identifiers of the roles of the seeded catalog ({@code s_iam.role}, changelogs
+ * {@code db/changelog/data/<context>/*-data-role.csv}).
  *
- * <p><strong>Le format est {@code 0000-0000-0000-} suivi de QUATRE caracteres.</strong> Neuf
- * constantes en portaient CINQ — un zero de trop : {@code BUCKET_OWNER}, {@code WORKFLOW_OWNER},
+ * <p><strong>The format is {@code 0000-0000-0000-} followed by FOUR characters.</strong> Nine
+ * constants carried FIVE of them — one zero too many: {@code BUCKET_OWNER}, {@code WORKFLOW_OWNER},
  * {@code STREAM_OWNER}, {@code WORKSPACE_OWNER}, {@code DEVICE_OWNER}, {@code ENROLLMENT_OWNER},
- * {@code DATAWAREHOUSE_OWNER}, {@code ENDPOINT_OWNER}, {@code EXPERIMENT_OWNER}. Ce sont exactement
- * les neuf roles qu'on attribue au createur d'une ressource
- * ({@code RbacService.assignForCurrentUser}), donc les neuf que personne ne verifie ensuite : la
- * ligne partait en base avec un {@code role_id} qui n'existe pas dans {@code s_iam.role}, et
- * aucune contrainte de cle etrangere ne la refusait.
+ * {@code DATAWAREHOUSE_OWNER}, {@code ENDPOINT_OWNER}, {@code EXPERIMENT_OWNER}. They are exactly
+ * the nine roles assigned to the creator of a resource
+ * ({@code RbacService.assignForCurrentUser}), hence the nine that nobody checks afterwards: the
+ * row went into the database with a {@code role_id} that does not exist in {@code s_iam.role}, and
+ * no foreign key constraint refused it.
  *
- * <p>Consequence mesuree le 2026-09-26 sur la base locale : creer une experience posait
- * {@code role_assignment(role_id = "0000-0000-0000-00044")}, puis <strong>toute</strong> requete
- * portant sur cette experience rendait un <strong>500 anonyme</strong> — parce que
- * {@code findPermissionsForPrincipalAndResource} fait un {@code left join} sur
- * {@code s_iam.permission} et emettait donc un element {@code null}
- * ({@code NullPointerException: data} dans {@code PostgresqlResult.map}). Les deux defauts sont
- * corriges : les identifiants ici, l'emission de {@code null} dans
- * {@code R2DbcRoleRepositoryAdapterImpl}. {@code CommonRolesTest} refuse desormais tout
- * identifiant hors format.
+ * <p>Consequence measured on 2026-09-26 on the local database: creating an experiment set
+ * {@code role_assignment(role_id = "0000-0000-0000-00044")}, then <strong>every</strong> request
+ * about this experiment returned an <strong>anonymous 500</strong> — because
+ * {@code findPermissionsForPrincipalAndResource} does a {@code left join} on
+ * {@code s_iam.permission} and therefore emitted a {@code null} element
+ * ({@code NullPointerException: data} in {@code PostgresqlResult.map}). Both defects are
+ * fixed: the identifiers here, the {@code null} emission in
+ * {@code R2DbcRoleRepositoryAdapterImpl}. {@code CommonRolesTest} now refuses any
+ * identifier out of format.
  */
 public class CommonRoles {
 
@@ -87,26 +87,26 @@ public class CommonRoles {
     public static final String EXPERIMENT_CONTRIBUTOR = "0000-0000-0000-0045";
     public static final String EXPERIMENT_READER = "0000-0000-0000-0046";
 
-    /** R2.4 (2026-09-30) : lit le journal d'audit des actions ({@code /audit/read}), sur le locataire. */
+    /** R2.4 (2026-09-30): reads the action audit log ({@code /audit/read}), on the tenant. */
     public static final String AUDIT_READER = "0000-0000-0000-0050";
-    /** {@code /identity/use} seulement, sur UNE identité (iam-updates-1.2). */
+    /** {@code /identity/use} only, on ONE identity (iam-updates-1.2). */
     public static final String IDENTITY_USER = "0000-0000-0000-0051";
     /**
-     * ADR 0096 (2026-10-27) : instancier et déclarer les ressources de données du locataire —
+     * ADR 0096 (2026-10-27): instantiate and declare the tenant's data resources —
      * {@code /stream/create}, {@code /datawarehouse/create}, {@code /bucket/create}, {@code /catalog/create},
-     * sur le LOCATAIRE. Rien d'autre : le Data Engineer devient propriétaire de ce qu'il crée, il ne lit
-     * pas les ressources des autres (iam-updates-1.9-ressources-donnees).
+     * on the TENANT. Nothing else: the Data Engineer becomes owner of what they create, they do not read
+     * other people's resources (iam-updates-1.9-ressources-donnees).
      */
     public static final String DATA_ENGINEER = "0000-0000-0000-0052";
 
-    /** ADR 0120 (2026-11-14) : les rôles d'un magasin géré, comme ceux d'un entrepôt (iam-updates-1.11-magasins). */
+    /** ADR 0120 (2026-11-14): the roles of a managed store, like those of a warehouse (iam-updates-1.11-magasins). */
     public static final String DATASTORE_OWNER = "0000-0000-0000-0053";
     public static final String DATASTORE_CONTRIBUTOR = "0000-0000-0000-0054";
     public static final String DATASTORE_READER = "0000-0000-0000-0055";
 
-    // Catalogue (couches, bases, tables, champs) — RBAC du catalogue, 2026-09-30. Seedés depuis
-    // update-0.6 mais SANS permission jusque-là : les lignes `/catalog/*` pointaient sur les rôles
-    // Experience 0044-0046 (iam-updates-0.9 les rebranche sur une base déjà seedée).
+    // Catalog (layers, databases, tables, fields) — catalog RBAC, 2026-09-30. Seeded since
+    // update-0.6 but WITHOUT permissions until then: the `/catalog/*` rows pointed to the
+    // Experience roles 0044-0046 (iam-updates-0.9 rewires them on an already seeded database).
     public static final String CATALOG_OWNER = "0000-0000-0000-0047";
     public static final String CATALOG_CONTRIBUTOR = "0000-0000-0000-0048";
     public static final String CATALOG_READER = "0000-0000-0000-0049";

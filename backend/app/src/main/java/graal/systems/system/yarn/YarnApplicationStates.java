@@ -16,13 +16,14 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
 /**
- * L'état des applications YARN en mode réparti ({@code s_system.yarn_application_state}, ADR 0054, phase 2) :
- * une ligne par application, créée à la soumission (locataire, job et run fixés par graal-api), dont le pont
- * réécrit l'état (JSON opaque pour graal-api) et le relit après un redémarrage.
+ * The state of YARN applications in distributed mode ({@code s_system.yarn_application_state}, ADR 0054, phase
+ * 2):
+ * one row per application, created at submission (tenant, job and run set by graal-api), whose state the bridge
+ * rewrites (opaque JSON for graal-api) and re-reads after a restart.
  */
 public class YarnApplicationStates {
 
-    /** Une ligne : à quel run l'application appartient, et l'état que le pont y a écrit (peut être null). */
+    /** A row: which run the application belongs to, and the state the bridge wrote there (may be null). */
     public record Row(String applicationId, String tenantId, String jobId, String runId, String state) {
     }
 
@@ -32,7 +33,7 @@ public class YarnApplicationStates {
         this.db = db;
     }
 
-    /** À la soumission : la ligne de l'application (idempotent ; un identifiant déjà pris n'est pas réattribué). */
+    /** At submission: the application's row (idempotent; an ID already taken is not reassigned). */
     public Mono<Void> create(String applicationId, String tenantId, String jobId, String runId) {
         return this.db.sql("""
                         insert into s_system.yarn_application_state (application_id, tenant_id, job_id, run_id, state, updated)
@@ -51,7 +52,7 @@ public class YarnApplicationStates {
                 .one();
     }
 
-    /** L'état écrit par le pont ; {@code false} si l'application n'a pas de ligne (jamais soumise par graal-api). */
+    /** The state written by the bridge; {@code false} if the application has no row (never submitted by graal-api). */
     public Mono<Boolean> save(String applicationId, String state) {
         return this.db.sql("update s_system.yarn_application_state set state = :s, updated = :u where application_id = :a")
                 .bind("s", state).bind("u", OffsetDateTime.now(ZoneOffset.UTC)).bind("a", applicationId)

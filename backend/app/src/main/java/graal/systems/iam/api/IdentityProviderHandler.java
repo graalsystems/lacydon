@@ -100,10 +100,10 @@ public class IdentityProviderHandler {
                                 .flatMap(identity ->
                                         request.bodyToMono(JsonNode.class)
                                                 .flatMap(body -> {
-                                                    // `client_secret` est en écriture seule : `replace /client_secret`
-                                                    // échouait en « no such path », et le report du nouveau secret vers
-                                                    // Keycloak n'était atteignable par AUCUN PATCH (2026-10-05, graal-20
-                                                    // sur k3d). Séparé du patch, posé après ; le retirer : 400 nommé.
+                                                    // `client_secret` is write-only: `replace /client_secret`
+                                                    // failed with "no such path", and carrying the new secret over to
+                                                    // Keycloak was not reachable by ANY PATCH (2026-10-05, graal-20
+                                                    // on k3d). Separated from the patch, set afterwards; removing it: explicit 400.
                                                     JsonUtils.WriteOnlyPatch split = JsonUtils.splitWriteOnly(body, "client_secret");
                                                     if (split.removed()) {
                                                         return Mono.error(StandardErrorCodes.IDENTITY_PROVIDER_INVALID.wrapAsException("its client_secret can be replaced, not removed"));

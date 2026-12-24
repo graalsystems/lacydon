@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Le requirements.txt du code Beam ne demande que ce que l'image beam-python porte (2026-11-09).
+"""The requirements.txt of the Beam code only asks for what the beam-python image ships (2026-11-09).
 
-graal-run n'a pas de sortie réseau : un paquet absent de l'image (`s3fs`, que Beam n'utilise pas)
-coûtait un essai pip perdu à chaque run low-code beam (mesuré sur le banc du binaire, 2026-11-08).
+graal-run has no network egress: a package absent from the image (`s3fs`, which Beam does not use)
+cost one lost pip attempt on every low-code beam run (measured on the binary test bench, 2026-11-08).
 """
 
 import io
@@ -21,7 +21,7 @@ def _requirements(connector: dict, obj_type: str) -> list[str]:
         "id": "beam-req",
         "tasks": [
             {
-                "id": "lire",
+                "id": "read",
                 "type": "read",
                 "params": {
                     "type": "file",
@@ -36,7 +36,7 @@ def _requirements(connector: dict, obj_type: str) -> list[str]:
             {
                 "id": "ecrire",
                 "type": "write",
-                "dependency": ["lire"],
+                "dependency": ["read"],
                 "params": {
                     "type": "file",
                     "object": {"header": True, "type": obj_type, "path": "/out/conso"},

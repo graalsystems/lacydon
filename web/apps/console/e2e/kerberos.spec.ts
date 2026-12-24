@@ -4,14 +4,14 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Smokes du Kerberos géré (ADR 0114, lot KG2e) : la page d'administration `/$tenant/kerberos` (état du KDC, création,
- * suppression, interrupteur `sso_users`, principaux : déclarer un service, sa keytab, une nouvelle clé, révoquer un
- * membre) et la carte « Kerberos » du membre (`/$tenant/me?tab=kerberos` : realm, principal, autorité, krb5.conf,
- * commandes de la CLI `graal` pour ce locataire), avec leurs refus nommés (pas de KDC, SSO fermé, non humain, 501).
- * Tout passe par MSW (`kerberos-handlers.ts`, scénarios `graal.mock.kerberos`).
+ * Smokes of managed Kerberos (ADR 0114, lot KG2e): the administration page `/$tenant/kerberos` (KDC state, creation,
+ * deletion, `sso_users` switch, principals: declare a service, its keytab, a new key, revoke a
+ * member) and the member’s "Kerberos" card (`/$tenant/me?tab=kerberos`: realm, principal, authority, krb5.conf,
+ * `graal` CLI commands for this tenant), with their explicit refusals (no KDC, SSO closed, non-human, 501).
+ * Everything goes through MSW (`kerberos-handlers.ts`, scenarios `graal.mock.kerberos`).
  *
- * Definition of done : chaque route se rend sans une seule erreur de console (les 4xx/5xx VOULUS du mock sont comptés
- * à part, `expected`) et laisse une capture `kg2e-*.png` dans `docs/design/routes/`.
+ * Definition of done: each route renders without a single console error (the mock’s INTENDED 4xx/5xx are counted
+ * separately, `expected`) and leaves a screenshot `kg2e-*.png` in `docs/design/routes/`.
  */
 const SHOTS = resolve(import.meta.dirname, '../../../../docs/design/routes');
 const TENANT = 'energie-demo';
@@ -31,7 +31,7 @@ function watchConsole(page: Page) {
   return { errors, resources };
 }
 
-/** Aucune erreur de console ; `expected` = le nombre de réponses en erreur VOULUES par le scénario. */
+/** No console error; `expected` = the number of error responses INTENDED by the scenario. */
 function clean(watch: ReturnType<typeof watchConsole>, expected = 0) {
   expect(watch.errors).toEqual([]);
   expect(watch.resources).toHaveLength(expected);
@@ -64,8 +64,8 @@ async function scenario(page: Page, values: Record<string, string>) {
 
 test.beforeAll(() => mkdirSync(SHOTS, { recursive: true }));
 
-test.describe('Kerberos géré : administration du locataire (ADR 0114, KG2e)', () => {
-  test('état du KDC, principaux, tickets par SSO, keytab, nouvelle clé, service déclaré, membre révoqué', async ({
+test.describe('managed Kerberos: tenant administration (ADR 0114, KG2e)', () => {
+  test('KDC state, principals, tickets through SSO, keytab, new key, declared service, revoked member', async ({
     page,
   }) => {
     await scenario(page, { 'graal.mock.kerberos': 'demo' });
@@ -86,9 +86,9 @@ test.describe('Kerberos géré : administration du locataire (ADR 0114, KG2e)', 
     await expect(list).toContainText('camille.martin@ENERGIE-DEMO.GRAAL');
     await expect(list).toContainText('hive/metastore.energie.internal@ENERGIE-DEMO.GRAAL');
     await expect(list).toContainText('run/prj_conso@ENERGIE-DEMO.GRAAL');
-    // Un membre est rattaché par son `sub` : son NOM, lien vers sa fiche ; un run, son projet.
+    // A member is attached by their `sub`: their NAME, link to their record; a run, its project.
     await expect(list.getByRole('link', { name: 'Camille Martin' })).toBeVisible();
-    // Aucune keytab de run ni de membre : seulement celles des services.
+    // No run or member keytab: only those of services.
     await expect(page.getByTestId('kerberos-keytab-kp_run')).toHaveCount(0);
     await expect(page.getByTestId('kerberos-keytab-kp_camille')).toHaveCount(0);
     await expect(page.getByTestId('kerberos-revoke-kp_run')).toHaveCount(0);
@@ -105,7 +105,7 @@ test.describe('Kerberos géré : administration du locataire (ADR 0114, KG2e)', 
     await page.getByTestId('kerberos-service-form-submit').click();
     await expect(list).toContainText('nn/namenode.energie.internal@ENERGIE-DEMO.GRAAL');
     await expect(page.locator('#field-name')).toHaveValue('');
-    // Refus avant l'aller-retour : un nom réservé.
+    // Refusal before the round trip: a reserved name.
     await page.locator('#field-name').fill('krbtgt/ENERGIE-DEMO.GRAAL');
     await page.getByTestId('kerberos-service-form-submit').click();
     await expect(page.getByText('Nom réservé')).toBeVisible();
@@ -116,10 +116,10 @@ test.describe('Kerberos géré : administration du locataire (ADR 0114, KG2e)', 
     );
     await page.getByTestId('kerberos-principal-dialog-confirm').click();
     await expect(page.getByText('yanis.benali@ENERGIE-DEMO.GRAAL révoqué')).toBeVisible();
-    // KG2c : le membre révoqué reste listé, marqué, et se RÉTABLIT (même principal, même nom).
+    // KG2c: the revoked member stays listed, marked, and is RESTORED (same principal, same name).
     await expect(page.getByTestId('kerberos-revoke-kp_yanis')).toHaveCount(0);
     await expect(list.locator('[data-retired="true"]')).toHaveCount(1);
-    await shoot(page, 'kg2e-kerberos-revoque');
+    await shoot(page, 'kg2e-kerberos-revoked');
     await page.getByTestId('kerberos-restore-kp_yanis').click();
     await expect(page.getByText('yanis.benali@ENERGIE-DEMO.GRAAL rétabli')).toBeVisible();
     await expect(page.getByTestId('kerberos-revoke-kp_yanis')).toBeVisible();
@@ -134,14 +134,14 @@ test.describe('Kerberos géré : administration du locataire (ADR 0114, KG2e)', 
     clean(watch);
   });
 
-  test('aucun KDC : créer sur l’infrastructure privée (realm refusé avant l’envoi), puis supprimer', async ({
+  test('no KDC: create on the private infrastructure (realm refused before sending), then delete', async ({
     page,
   }) => {
     await scenario(page, { 'graal.mock.kerberos': 'empty' });
     const watch = watchConsole(page);
     await signIn(page, ADMIN);
     await expect(page.getByTestId('kerberos-create')).toContainText('Aucun KDC géré');
-    // Les infrastructures écartées sont nommées avec leur raison.
+    // The discarded infrastructures are named with their reason.
     await expect(page.getByTestId('kerberos-create')).toContainText(
       'graal-run (partagée entre organisations)',
     );
@@ -162,11 +162,11 @@ test.describe('Kerberos géré : administration du locataire (ADR 0114, KG2e)', 
     await expect(page.getByTestId('kerberos-remove-dialog')).toContainText('les keytabs déjà émises cessent');
     await page.getByTestId('kerberos-remove-dialog-confirm').click();
     await expect(page.getByTestId('kerberos-create')).toBeVisible();
-    // Le 404 « aucun KDC » de l'arrivée, puis celui d'après la suppression : voulus.
+    // The "no KDC" 404 on arrival, then the one after deletion: intended.
     clean(watch, 2);
   });
 
-  test('image absente (501) : le geste est refusé par son nom, sans erreur rouge générique', async ({
+  test('image missing (501): the action is refused explicitly, without a generic red error', async ({
     page,
   }) => {
     await scenario(page, { 'graal.mock.kerberos': 'off' });
@@ -178,10 +178,10 @@ test.describe('Kerberos géré : administration du locataire (ADR 0114, KG2e)', 
     clean(watch, 1);
   });
 
-  test('membre ORDINAIRE : entrée masquée, écran « accès refusé »', async ({ page }) => {
+  test('ORDINARY member: entry hidden, “accès refusé” screen', async ({ page }) => {
     await scenario(page, {
       'graal.mock.kerberos': 'demo',
-      'graal.mock.sans-admin': '1',
+      'graal.mock.no-admin': '1',
       'graal.mock.tenants': 'forbidden',
     });
     const watch = watchConsole(page);
@@ -194,8 +194,8 @@ test.describe('Kerberos géré : administration du locataire (ADR 0114, KG2e)', 
   });
 });
 
-test.describe('Kerberos géré : la carte du membre (ADR 0114, KG2e)', () => {
-  test('realm, principal, autorité et krb5.conf, commandes de la CLI pour CE locataire', async ({ page }) => {
+test.describe('managed Kerberos: the member card (ADR 0114, KG2e)', () => {
+  test('realm, principal, authority and krb5.conf, CLI commands for THIS tenant', async ({ page }) => {
     await scenario(page, { 'graal.mock.kerberos': 'demo' });
     const watch = watchConsole(page);
     await signIn(page, CARD, '?tab=kerberos');
@@ -212,7 +212,7 @@ test.describe('Kerberos géré : la carte du membre (ADR 0114, KG2e)', () => {
     await expect(page.getByTestId('kerberos-card-krb5-text')).toContainText(
       'pkinit_anchors = FILE:@GRAAL_PKINIT_ANCHORS@',
     );
-    await shoot(page, 'kg2e-kerberos-carte');
+    await shoot(page, 'kg2e-kerberos-card');
 
     const download = page.waitForEvent('download');
     await page.getByTestId('kerberos-card-ca-download').click();
@@ -220,13 +220,13 @@ test.describe('Kerberos géré : la carte du membre (ADR 0114, KG2e)', () => {
     clean(watch);
   });
 
-  test('SSO fermé : un état nommé, sans commandes', async ({ page }) => {
+  test('SSO closed: an explicit state, without commands', async ({ page }) => {
     await scenario(page, { 'graal.mock.kerberos': 'sso-off' });
     const watch = watchConsole(page);
     await signIn(page, CARD, '?tab=kerberos');
     await expect(page.getByText('Tickets par SSO fermés')).toBeVisible();
     await expect(page.getByTestId('kerberos-card-cli')).toHaveCount(0);
-    await shoot(page, 'kg2e-kerberos-carte-sso-ferme');
+    await shoot(page, 'kg2e-kerberos-card-sso-closed');
     clean(watch, 1);
   });
 
@@ -234,7 +234,7 @@ test.describe('Kerberos géré : la carte du membre (ADR 0114, KG2e)', () => {
     ['me-forbidden', 'Réservé aux membres de l’organisation'],
     ['off', 'Kerberos géré non disponible'],
   ] as const) {
-    test(`refus « ${mode} » : ${text}`, async ({ page }) => {
+    test(`refusal '${mode}': ${text}`, async ({ page }) => {
       await scenario(page, { 'graal.mock.kerberos': mode });
       const watch = watchConsole(page);
       await signIn(page, CARD, '?tab=kerberos');
@@ -244,7 +244,7 @@ test.describe('Kerberos géré : la carte du membre (ADR 0114, KG2e)', () => {
     });
   }
 
-  test('aucun KDC dans l’organisation', async ({ page }) => {
+  test('no KDC in the organization', async ({ page }) => {
     const watch = watchConsole(page);
     await signIn(page, CARD, '?tab=kerberos');
     await expect(page.getByText('Pas de KDC Kerberos')).toBeVisible();

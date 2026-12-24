@@ -6,8 +6,8 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
 /**
- * Une session interactive : son état et ses cellules (ADR 0042 §5). `?code=` préremplit la cellule
- * (« Ouvrir dans un notebook » d'une table du catalogue) ; rien n'est exécuté sans un clic.
+ * An interactive session: its state and its cells (ADR 0042 §5). `?code=` prefills the cell
+ * ("Open in a notebook" of a catalog table); nothing is executed without a click.
  */
 export const Route = createFileRoute('/$tenant/sessions/$sessionId')({
   validateSearch: (search: Record<string, unknown>): { code?: string } => {

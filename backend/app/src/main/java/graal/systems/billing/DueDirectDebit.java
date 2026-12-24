@@ -10,8 +10,8 @@ package graal.systems.billing;
  */
 
 /**
- * Un prélèvement SEPA à présenter (L01 vague 2, ADR 0038) : une transaction {@code pending} du
- * fournisseur manuel, son moyen de paiement SEPA (la référence du mandat) et sa facture impayée.
+ * A SEPA direct debit to be presented (L01 wave 2, ADR 0038): a {@code pending} transaction of the
+ * manual provider, its SEPA payment method (the mandate reference) and its unpaid invoice.
  */
 public record DueDirectDebit(Transaction transaction, String mandateReference) {
 }

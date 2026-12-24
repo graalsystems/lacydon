@@ -3,12 +3,12 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
- * En-tête de page standard : titre, description, actions à droite. Titre en Geist 300 à 24 px
- * (passe « nuit électrique », 2026-10-02) : la taille porte la hiérarchie, pas la graisse.
+ * Standard page header: title, description, actions on the right. Title in Geist 300 at 24 px
+ * ("electric night" pass, 2026-10-02): size carries the hierarchy, not weight.
  *
- * Le titre garde au moins 20rem : quand les actions ne tiennent pas à côté, elles passent sous lui
- * (2026-11-04 : un bouton de plus dans la vue d'ensemble réduisait le `<h1>` à une largeur nulle,
- * invisible, au lieu de renvoyer les actions à la ligne).
+ * The title keeps at least 20rem: when the actions do not fit beside it, they go below it
+ * (2026-11-04: one more button in the overview reduced the `<h1>` to a zero width,
+ * invisible, instead of wrapping the actions).
  */
 export function PageHeader({
   title,

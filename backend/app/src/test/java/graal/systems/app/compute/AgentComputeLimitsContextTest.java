@@ -28,19 +28,19 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Les garde-fous de calcul d'une politique d'agent sur le VRAI {@code graal-api} et une VRAIE PostgreSQL : un jeton
- * machine réel (identité du realm) lance {@code POST /jobs/{id}/runs}, et la politique borne types d'instance et de
- * job, runs simultanés et dépense estimée AVANT toute écriture. Le refus est un 4xx stable au code nommé, écrit au
- * fil des appels de l'agent et au journal d'audit.
+ * The compute guardrails of an agent policy on the REAL {@code graal-api} and a REAL PostgreSQL: a real machine
+ * token (realm identity) starts {@code POST /jobs/{id}/runs}, and the policy bounds instance and job
+ * types, simultaneous runs and estimated spend BEFORE any write. The refusal is a stable 4xx with an explicit
+ * code, written to the agent's call thread and to the audit log.
  *
- * <p>Limite assumée : ce harnais n'a pas d'ordonnanceur ; un lancement permis échoue PLUS LOIN (cible « admin »),
- * jamais sur un code {@code AGENT_*}. L'échéance imposée est prouvée par {@code AgentComputeManagerTest} (verdict) et
- * {@code RunLaunchGuardTest} (elle devient celle du job du run).</p>
+ * <p>Accepted limit: this harness has no scheduler; an allowed launch fails FURTHER ON ("admin" target),
+ * never on an {@code AGENT_*} code. The imposed deadline is proven by {@code AgentComputeManagerTest}
+ * (verdict) and {@code RunLaunchGuardTest} (it becomes that of the run's job).</p>
  */
 class AgentComputeLimitsContextTest extends FullContextTest {
 
     static final String TENANT_A = FullContext.TENANT_A;
-    static final String PROJECT_A = "c7-projet-a";
+    static final String PROJECT_A = "c7-project-a";
     static final MediaType RUN = MediaType.parseMediaType("application/vnd.graal.systems.v1.jobrun+json");
 
     private final ObjectMapper json = new ObjectMapper();
@@ -56,10 +56,10 @@ class AgentComputeLimitsContextTest extends FullContextTest {
         FullContext.sql(
                 "insert into s_system.infrastructure(id, tenant_id, type, location, country, name, description, target, labels, "
                         + "created, updated, allowed_instance_types, metadata, locked) values "
-                        + "('" + this.infra + "', '" + TENANT_A + "', 'private', 'eu-west-3', 'FR', 'Infrastructure garde-fous', "
-                        + "'garde-fous', '{\"type\":\"admin\"}', '{}', now(), now(), '[]', '{}', false)",
+                        + "('" + this.infra + "', '" + TENANT_A + "', 'private', 'eu-west-3', 'FR', 'Infrastructure guard-fous', "
+                        + "'guard-fous', '{\"type\":\"admin\"}', '{}', now(), now(), '[]', '{}', false)",
                 "insert into s_iam.identity(id, tenant_id, type, name, description, secret, created, updated, labels, metadata, locked) values "
-                        + "('" + this.agent + "', '" + TENANT_A + "', 'internal', 'agent de calcul', 'test', 'secret-de-test', now(), now(), '{}', '{}', false)",
+                        + "('" + this.agent + "', '" + TENANT_A + "', 'internal', 'compute agent', 'test', 'test-secret', now(), now(), '{}', '{}', false)",
                 "insert into s_iam.role_assignment(id, tenant_id, role_id, principal_id, principal_type, resource_id, resource_type, created, updated) values "
                         + "('" + UUID.randomUUID() + "', '" + TENANT_A + "', '0000-0000-0000-0001', '" + this.agent + "', 'client', '" + TENANT_A + "', 'tenant', now(), now())");
     }
@@ -104,7 +104,7 @@ class AgentComputeLimitsContextTest extends FullContextTest {
         String name = "cg-job-" + this.suffix + "-" + id;
         FullContext.sql("insert into s_system.job(id, identity_id, scope, tenant_id, project_id, created, description, max_retries, metadata, labels, "
                 + "name, notifications, libraries, secrets, options, parameters, schedule, timeout_seconds, updated, owner, is_continuous) values "
-                + "('" + name + "', null, 'user', '" + TENANT_A + "', '" + PROJECT_A + "', now(), 'garde-fous', 0, '{}', '{}', "
+                + "('" + name + "', null, 'user', '" + TENANT_A + "', '" + PROJECT_A + "', now(), 'guard-fous', 0, '{}', '{}', "
                 + "'" + name + "', '{}', '[]', '[]', '{\"type\":\"" + type + "\",\"instance_type\":\"" + instanceType + "\"}', '[]', null, " + timeout
                 + ", now(), 'c7-user-a', false)");
         return name;
@@ -125,12 +125,12 @@ class AgentComputeLimitsContextTest extends FullContextTest {
     private void activeRun(String id, String jobId, String status) {
         FullContext.sql("insert into s_system.run(id, tenant_id, project_id, job_id, infrastructure_id, created, description, is_continuous, metadata, "
                 + "name, owner, status, updated, parameters) values "
-                + "('" + id + "', '" + TENANT_A + "', '" + PROJECT_A + "', '" + jobId + "', '" + this.infra + "', now(), 'garde-fous', false, '{}', "
+                + "('" + id + "', '" + TENANT_A + "', '" + PROJECT_A + "', '" + jobId + "', '" + this.infra + "', now(), 'guard-fous', false, '{}', "
                 + "'" + id + "', '" + this.agent + "', '" + status + "', now(), '[]')");
     }
 
     @Test
-    @DisplayName("la politique porte ses garde-fous : écrits et relus par l'API, champ inconnu refusé (400), absents = null, vidables")
+    @DisplayName("the policy carries its guardrails: written and read back through the API, unknown field refused (400), absent = null, clearable")
     void policyRoundTrip() {
         String id = policy(Map.of("allowed_instance_types", List.of("Standard_Development_*"), "max_run_duration_seconds", 900,
                 "max_concurrent_runs", 2, "max_run_cost", 1.5, "max_daily_cost", 20));
@@ -142,7 +142,7 @@ class AgentComputeLimitsContextTest extends FullContextTest {
         assertThat(read.path("max_daily_cost").asDouble()).isEqualTo(20);
         assertThat(read.path("allowed_job_types").isNull()).isTrue();
 
-        // Un PUT sans compute_limits ne les touche pas ; avec null, il les retire.
+        // A PUT without compute_limits does not touch them; with null, it removes them.
         assertThat(call(HttpMethod.PUT, "/api/v1/agent-policies/" + id, alice(), Map.of("max_requests_per_hour", 50)).getStatus().value()).isEqualTo(200);
         assertThat(body(call(HttpMethod.GET, "/api/v1/agent-policies/" + id, alice(), null)).path("compute_limits").path("max_concurrent_runs").asInt()).isEqualTo(2);
         Map<String, Object> clear = new java.util.HashMap<>();
@@ -158,14 +158,14 @@ class AgentComputeLimitsContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("type d'instance hors liste : 403 AGENT_INSTANCE_TYPE_NOT_ALLOWED, aucun run écrit, refus au fil des appels et au journal d'audit")
+    @DisplayName("instance type not in the list: 403 AGENT_INSTANCE_TYPE_NOT_ALLOWED, no run written, refusal in the call feed and in the audit log")
     void instanceTypeRefusedBeforeAnyWrite() {
         policy(Map.of("allowed_instance_types", List.of("Standard_Development_D1_v1")));
-        String refused = job("gros", "bash", "Standard_General_G3_v1", 3600);
+        String refused = job("large", "bash", "Standard_General_G3_v1", 3600);
 
         EntityExchangeResult<String> result = launch(refused);
 
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(403);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(403);
         assertThat(result.getResponseBody()).contains("AGENT_INSTANCE_TYPE_NOT_ALLOWED").contains("Standard_General_G3_v1");
         assertThat(runs(refused)).isEqualTo("0");
         JsonNode feed = body(call(HttpMethod.GET, "/api/v1/agent-activity?principal_id=" + this.agent, alice(), null));
@@ -173,13 +173,13 @@ class AgentComputeLimitsContextTest extends FullContextTest {
         assertThat(FullContext.queryString("select result || ' ' || http_status from s_iam.audit_action where principal_id = '" + this.agent
                 + "' and path like '%/runs' order by created desc limit 1")).isEqualTo("DENIED 403");
 
-        // Dans la liste : jamais refusé par un garde-fou (il échoue plus loin, faute d'ordonnanceur dans ce harnais).
-        EntityExchangeResult<String> allowed = launch(job("petit", "bash", "Standard_Development_D1_v1", 3600));
+        // In the list: never refused by a guardrail (it fails further on, for lack of a scheduler in this harness).
+        EntityExchangeResult<String> allowed = launch(job("small", "bash", "Standard_Development_D1_v1", 3600));
         assertThat(allowed.getResponseBody()).doesNotContain("AGENT_");
     }
 
     @Test
-    @DisplayName("type de job hors liste : 403 AGENT_JOB_TYPE_NOT_ALLOWED")
+    @DisplayName("job type not in the list: 403 AGENT_JOB_TYPE_NOT_ALLOWED")
     void jobTypeRefused() {
         policy(Map.of("allowed_job_types", List.of("python")));
         EntityExchangeResult<String> result = launch(job("bash", "bash", "Standard_Development_D1_v1", 3600));
@@ -188,7 +188,7 @@ class AgentComputeLimitsContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("runs simultanés : au plafond 429 AGENT_CONCURRENT_RUNS_EXCEEDED avec Retry-After ; un run fini libère la place")
+    @DisplayName("concurrent runs: at the cap 429 AGENT_CONCURRENT_RUNS_EXCEEDED with Retry-After; a finished run frees the slot")
     void concurrentRunsCap() {
         policy(Map.of("max_concurrent_runs", 2));
         String job = job("conc", "bash", "Standard_Development_D1_v1", 3600);
@@ -196,7 +196,7 @@ class AgentComputeLimitsContextTest extends FullContextTest {
         activeRun("cg-run-" + this.suffix + "-2", job, "pending");
 
         EntityExchangeResult<String> result = launch(job);
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(429);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(429);
         assertThat(result.getResponseHeaders().getFirst("Retry-After")).isEqualTo("60");
         assertThat(result.getResponseBody()).contains("AGENT_CONCURRENT_RUNS_EXCEEDED").contains("2 at a time");
         assertThat(runs(job)).isEqualTo("2");
@@ -206,7 +206,7 @@ class AgentComputeLimitsContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("plafond de dépense : refusé sans prix (AGENT_RUN_COST_UNKNOWN), refusé au-dessus (AGENT_RUN_COST_EXCEEDED), permis dessous ; la durée maximale rend un run cher bornable")
+    @DisplayName("spending cap: refused without a price (AGENT_RUN_COST_UNKNOWN), refused above (AGENT_RUN_COST_EXCEEDED), allowed below; the maximum duration makes an expensive run boundable")
     void costCaps() {
         policy(Map.of("max_run_cost", 5));
         String type = "Standard_Development_D1_v1";
@@ -216,32 +216,32 @@ class AgentComputeLimitsContextTest extends FullContextTest {
         assertThat(unknown.getStatus().value()).isEqualTo(403);
         assertThat(unknown.getResponseBody()).contains("AGENT_RUN_COST_UNKNOWN").contains(type);
 
-        // 43 200 EUR par mois = 1 EUR par minute et par instance : 60 minutes = 60 EUR > 5.
+        // EUR 43,200 per month = EUR 1 per minute and per instance: 60 minutes = EUR 60 > 5.
         FullContext.sql("insert into s_billing.price(id, product_type, product_reference, amount, currency, created) values "
                 + "('cg-price-" + this.suffix + "', 'INSTANCE', '" + type + "', 43200, 'EUR', now())");
         EntityExchangeResult<String> exceeded = launch(job);
-        assertThat(exceeded.getStatus().value()).as("reponse : %s", exceeded.getResponseBody()).isEqualTo(403);
+        assertThat(exceeded.getStatus().value()).as("reponse: %s", exceeded.getResponseBody()).isEqualTo(403);
         assertThat(exceeded.getResponseBody()).contains("AGENT_RUN_COST_EXCEEDED").contains("up to 60 EUR").contains("3600 s");
         assertThat(runs(job)).isEqualTo("0");
 
-        // Le même job, borné à 3 minutes par la politique (3 EUR), passe le plafond.
+        // The same job, bounded to 3 minutes by the policy (EUR 3), passes the cap.
         FullContext.sql("update s_ai.agent_policy set compute_limits = '{\"maxRunCost\":5,\"maxRunDurationSeconds\":180}' where principal_id = '" + this.agent + "'");
         assertThat(launch(job).getResponseBody()).doesNotContain("AGENT_");
     }
 
     @Test
-    @DisplayName("dépense du jour : les runs des dernières 24 h comptent ; au-dessus 429 AGENT_DAILY_COST_EXCEEDED")
+    @DisplayName("spend of the day: the runs of the last 24 h count; above, 429 AGENT_DAILY_COST_EXCEEDED")
     void dailyCostCap() {
         String type = "Standard_Development_D1_v1";
         FullContext.sql("insert into s_billing.price(id, product_type, product_reference, amount, currency, created) values "
                 + "('cg-price-" + this.suffix + "', 'INSTANCE', '" + type + "', 43200, 'EUR', now())");
         policy(Map.of("max_daily_cost", 100));
-        String job = job("jour", "bash", type, 3600);
-        // Un run en cours (échéance 60 min = 60 EUR) + le nouveau (60 EUR) = 120 EUR > 100.
+        String job = job("day", "bash", type, 3600);
+        // A running run (60 min deadline = EUR 60) + the new one (EUR 60) = EUR 120 > 100.
         activeRun("cg-run-" + this.suffix + "-d", job, "running");
 
         EntityExchangeResult<String> result = launch(job);
-        assertThat(result.getStatus().value()).as("reponse : %s", result.getResponseBody()).isEqualTo(429);
+        assertThat(result.getStatus().value()).as("reponse: %s", result.getResponseBody()).isEqualTo(429);
         assertThat(result.getResponseBody()).contains("AGENT_DAILY_COST_EXCEEDED").contains("100 EUR per 24 hours");
 
         FullContext.sql("update s_system.run set status = 'complete', updated = created where id = 'cg-run-" + this.suffix + "-d'");
@@ -249,7 +249,7 @@ class AgentComputeLimitsContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("sans garde-fous : la politique d'avant se comporte comme avant (le lancement n'est refusé par aucun AGENT_*)")
+    @DisplayName("without guardrails: the earlier policy behaves as before (the launch is refused by no AGENT_*)")
     void withoutLimitsNothingChanges() {
         EntityExchangeResult<String> created = call(HttpMethod.POST, "/api/v1/agent-policies", alice(), Map.of("principal_id", this.agent));
         assertThat(created.getStatus().value()).isEqualTo(201);

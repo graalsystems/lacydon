@@ -30,8 +30,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * L'administration SCIM d'un locataire (ADR 0121 §2) : JWT du locataire et {@code X-Tenant} comme toute l'API, droit
- * {@code /tenant/admin} vérifié par le domaine AVANT la lecture du corps. Le jeton n'est rendu qu'à sa création.
+ * The SCIM administration of a tenant (ADR 0121 §2): tenant JWT and {@code X-Tenant} like the whole API,
+ * permission
+ * {@code /tenant/admin} checked by the domain BEFORE the body is read. The token is only returned at creation.
  */
 @Component
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -41,8 +42,8 @@ public class ScimAdminHandler {
     private final TenantManagerInputPort tenants;
 
     /**
-     * L'origine publique de graal-api (même hôte que la console, ADR 0006), pour rendre l'URL complète du serveur SCIM
-     * à coller dans Entra. Vide : seul le chemin est rendu.
+     * The public origin of graal-api (same host as the console, ADR 0006), to return the full URL of the SCIM server
+     * to paste into Entra. Empty: only the path is returned.
      */
     @Value("${graal.iam.scim.public-url:${public.urls.console:}}")
     private String publicUrl;
@@ -53,8 +54,8 @@ public class ScimAdminHandler {
     }
 
     public Mono<ServerResponse> updateConfiguration(ServerRequest request) {
-        // Le droit d'abord (un corps invalide d'un non-administrateur rend 403, pas 400) : le domaine le vérifie,
-        // et la lecture du corps n'a lieu qu'ensuite.
+        // The permission first (an invalid body from a non-administrator returns 403, not 400): the domain checks it,
+        // and the body is only read afterwards.
         return tenant(request).flatMap(tenant -> this.scim.findConfiguration(tenant)
                 .then(request.bodyToMono(JsonNode.class).defaultIfEmpty(tools.jackson.databind.node.JsonNodeFactory.instance.objectNode()))
                 .flatMap(body -> {

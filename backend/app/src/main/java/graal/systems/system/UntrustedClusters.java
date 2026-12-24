@@ -17,19 +17,19 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Ce qui ne part JAMAIS vers un cluster contrôlé par un membre du locataire (ADR 0025 « cluster externe »,
- * ADR 0027, revue sécurité du 2026-10-24) : un device, ou une infrastructure non fiable
- * ({@link Infrastructure#isTrusted()} faux — sa cible a été écrite par un administrateur de locataire).
- * Le Secret et les ConfigMaps d'un run y sont lisibles par lui.
+ * What NEVER leaves for a cluster controlled by a tenant member (ADR 0025 "external cluster",
+ * ADR 0027, security review of 2026-10-24): a device, or an untrusted infrastructure
+ * ({@link Infrastructure#isTrusted()} false — its target was written by a tenant administrator).
+ * The Secret and the ConfigMaps of a run are readable by them there.
  *
- * <p>Partagé par le domaine ({@code JobManager}, refus AVANT le lancement) et l'ordonnanceur (seconde
- * barrière, sur ce que le lancement résout réellement : clés S3, secrets cités, registre, connexion).</p>
+ * <p>Shared by the domain ({@code JobManager}, refusal BEFORE launch) and the scheduler (second
+ * barrier, on what the launch actually resolves: S3 keys, cited secrets, registry, connection).</p>
  *
- * <p><strong>Amende de l'ADR 0088 §4 (ADR 0114, lot K3, 2026-11-25)</strong> : une identité Kerberos
- * {@code cluster-secret} désigne un Secret du namespace de l'infrastructure du run, que graal ne lit JAMAIS (ni
- * coffre, ni API Kubernetes) : le kubelet le monte dans un conteneur de la plateforme. Rien ne PART de graal : elle
- * passe vers une infrastructure non fiable ({@link #keytabLeavesGraal}). Une keytab du coffre, le mot de passe d'un
- * compte ou la keytab du KDC géré, elles, en partent : toujours refusées.</p>
+ * <p><strong>Amendment of ADR 0088 §4 (ADR 0114, lot K3, 2026-11-25)</strong>: a {@code cluster-secret}
+ * Kerberos identity designates a Secret of the namespace of the run's infrastructure, which graal NEVER
+ * reads (neither vault nor Kubernetes API): the kubelet mounts it into a platform container. Nothing LEAVES
+ * graal: it goes to an untrusted infrastructure ({@link #keytabLeavesGraal}). A keytab from the vault, the
+ * password of an account or the keytab of the managed KDC do leave graal: always refused.</p>
  */
 public final class UntrustedClusters {
 
@@ -37,9 +37,9 @@ public final class UntrustedClusters {
     }
 
     /**
-     * ADR 0114, lot K3 : vrai si la clé Kerberos de cette connexion (lue pour un run) PART de graal — keytab du coffre, mot
-     * de passe, KDC géré, connexion d'avant ; faux pour une identité {@code cluster-secret}, dont la clé reste dans un
-     * Secret du cluster du client. Une connexion non kerbérisée : faux.
+     * ADR 0114, lot K3: true if the Kerberos key of this connection (read for a run) LEAVES graal — vault
+     * keytab, password, managed KDC, older connection; false for a {@code cluster-secret} identity, whose key
+     * stays in a Secret of the customer's cluster. A non-kerberized connection: false.
      */
     public static boolean keytabLeavesGraal(DataConnection connection) {
         if (connection == null || !(connection.kerberos() || connection.managedKerberos() || connection.designatesKerberosIdentity())) {
@@ -48,16 +48,16 @@ public final class UntrustedClusters {
         return connection.getKerberosProjection() == null || !connection.getKerberosProjection().clusterSecret();
     }
 
-    /** Vrai pour un cluster contrôlé par le locataire : un device, ou une infrastructure non fiable. */
+    /** True for a cluster controlled by the tenant: a device, or an untrusted infrastructure. */
     public static boolean isUntrusted(WithTargetAndMetadata target) {
         return target instanceof Device || (target instanceof Infrastructure infrastructure && !infrastructure.isTrusted());
     }
 
     /**
-     * Ce qu'un run emporte et qu'un cluster NON fiable ne doit pas recevoir (revue de contrôle du
-     * 2026-10-01, point 3) : l'identité du job (son secret client, Secret du run), le mot de passe de
-     * l'entrepôt d'une migration de base (rendu dans les ConfigMaps du run), les identifiants de
-     * registre d'un job Docker, le mot de passe git d'un projet SAS ou d'un dépôt dlt privé (ADR 0110).
+     * What a run carries with it that an UNtrusted cluster must not receive (control review of
+     * 2026-10-01, item 3): the job identity (its client secret, the run Secret), the password of
+     * the warehouse of a database migration (rendered into the run's ConfigMaps), the registry
+     * credentials of a Docker job, the git password of a SAS project or a private dlt repository (ADR 0110).
      */
     public static boolean carriesSecretsForTrustedTargets(Job job) {
         return !secretsForTrustedTargets(job).isEmpty();
@@ -81,21 +81,21 @@ public final class UntrustedClusters {
     }
 
     /**
-     * Comme {@link #carriesObjectStorageKeys(Job)}, avec le locataire (contre-revue du 2026-10-24, C) : un job
-     * {@code hadoop} dont le locataire a un datalake S3 reçoit ses clés {@code datalake-blob-storage-access-*}
-     * (init-container {@code fetch-job-xml}).
+     * Like {@link #carriesObjectStorageKeys(Job)}, with the tenant (counter-review of 2026-10-24, C): a
+     * {@code hadoop} job whose tenant has an S3 datalake receives its {@code datalake-blob-storage-access-*}
+     * keys (init container {@code fetch-job-xml}).
      */
     public static boolean carriesObjectStorageKeys(Job job, graal.systems.core.Tenant tenant) {
         return carriesObjectStorageKeys(job) || hadoopDatalakeKeys(job, tenant);
     }
 
-    /** Un job hadoop sur un datalake S3 du locataire : ses clés vont au Secret du run. */
+    /** A hadoop job on an S3 datalake of the tenant: its keys go into the run Secret. */
     public static boolean hadoopDatalakeKeys(Job job, graal.systems.core.Tenant tenant) {
         return job.getOptions() instanceof HadoopOptions && tenant != null && tenant.getMetadata() != null
                 && "s3".equalsIgnoreCase(String.valueOf(tenant.getMetadata().any().get("datalake-blob-storage-type")));
     }
 
-    /** Le run demanderait-il les clés du stockage objet du LOCATAIRE (tous ses buckets, en écriture) ? */
+    /** Would the run ask for the TENANT's object storage keys (all its buckets, with write access)? */
     public static boolean carriesObjectStorageKeys(Job job) {
         if (job.getOptions() instanceof LowCodeOptions) {
             return true;
@@ -113,7 +113,7 @@ public final class UntrustedClusters {
         } else if (job.getOptions() instanceof JvmOptions jvm) {
             libraries.add(jvm.getMainLibrary());
         } else if (job.getOptions() instanceof SASOptions sas) {
-            // L'archive du projet (prepare-s3) ; `output` et un LIBNAME S3 reçoivent les clés du bucket du projet.
+            // The project archive (prepare-s3); `output` and an S3 LIBNAME receive the keys of the project's bucket.
             libraries.add(sas.getArchive());
             if (StringUtils.isNotBlank(sas.getOutput()) || !SasPrograms.libnameS3Buckets(sas).isEmpty()) {
                 return true;
@@ -123,8 +123,8 @@ public final class UntrustedClusters {
     }
 
     /**
-     * Le refus NOMMÉ d'un run vers une infrastructure non fiable, plutôt qu'une omission silencieuse :
-     * {@code INFRASTRUCTURE_NOT_TRUSTED} qui dit ce que le job demanderait. Vide si rien n'est retenu.
+     * The EXPLICIT refusal of a run to an untrusted infrastructure, rather than a silent omission:
+     * {@code INFRASTRUCTURE_NOT_TRUSTED} which says what the job would ask for. Empty if nothing is withheld.
      */
     public static Optional<InternalException> infrastructureRunViolation(Infrastructure infrastructure, Job job) {
         return infrastructureRunViolation(infrastructure, job, null);
@@ -135,10 +135,11 @@ public final class UntrustedClusters {
     }
 
     /**
-     * @param scopedTenantStorage vrai quand STS est armé avec {@code graal.storage.sts.allow-untrusted} (ADR 0101) : les
-     *                            bibliothèques fichier et le staging hadoop partent en identifiants TEMPORAIRES bornés à
-     *                            ce que le job nomme, en lecture — ce n'est plus « les clés du locataire ». Restent
-     *                            retenues les clés d'un BUCKET (source S3 low-code, sortie ou LIBNAME S3 d'un run SAS).
+     * @param scopedTenantStorage true when STS is armed with {@code graal.storage.sts.allow-untrusted}
+     *                            (ADR 0101): file libraries and hadoop staging leave as TEMPORARY credentials
+     *                            bounded to what the job names, read-only — these are no longer "the tenant's
+     *                            keys". Still withheld are the keys of a BUCKET (low-code S3 source, output or
+     *                            S3 LIBNAME of a SAS run).
      */
     public static Optional<InternalException> infrastructureRunViolation(Infrastructure infrastructure, Job job, graal.systems.core.Tenant tenant,
                                                                          boolean scopedTenantStorage) {
@@ -154,7 +155,7 @@ public final class UntrustedClusters {
         return refusal(infrastructure, withheld);
     }
 
-    /** Les clés d'un BUCKET nommé (pas celles du locataire) : STS ne les remplace pas (ADR 0101, hors périmètre). */
+    /** The keys of a named BUCKET (not the tenant's): STS does not replace them (ADR 0101, out of scope). */
     static boolean carriesBucketKeys(Job job) {
         if (job.getOptions() instanceof LowCodeOptions) {
             return true;
@@ -163,7 +164,7 @@ public final class UntrustedClusters {
                 && (StringUtils.isNotBlank(sas.getOutput()) || !SasPrograms.libnameS3Buckets(sas).isEmpty());
     }
 
-    /** {@code INFRASTRUCTURE_NOT_TRUSTED} qui liste {@code withheld}, ou vide. */
+    /** {@code INFRASTRUCTURE_NOT_TRUSTED} listing {@code withheld}, or empty. */
     public static Optional<InternalException> refusal(Infrastructure infrastructure, List<String> withheld) {
         if (withheld.isEmpty()) {
             return Optional.empty();

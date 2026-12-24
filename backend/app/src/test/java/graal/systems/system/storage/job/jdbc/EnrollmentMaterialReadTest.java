@@ -15,7 +15,10 @@ import java.util.Date;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Un certificat ou une clé d'enrôlement illisibles se lisent {@code null}, sans lever (R2dbcEnrollmentRepositoryAdapterImpl). */
+/**
+ * An unreadable enrollment certificate or key reads as {@code null}, without raising
+ * (R2dbcEnrollmentRepositoryAdapterImpl).
+ */
 class EnrollmentMaterialReadTest {
 
     static {
@@ -48,9 +51,9 @@ class EnrollmentMaterialReadTest {
 
     @Test
     void unreadableOrMissingMaterialIsNull() {
-        for (String bad : new String[]{"pas-un-certificat", "AAAA", "", null}) {
-            assertThat(R2dbcEnrollmentRepositoryAdapterImpl.readCertificate("e", bad)).as("certificat %s", bad).isNull();
-            assertThat(R2dbcEnrollmentRepositoryAdapterImpl.readPlatformKey("e", bad)).as("clé %s", bad).isNull();
+        for (String bad : new String[]{"not-a-certificate", "AAAA", "", null}) {
+            assertThat(R2dbcEnrollmentRepositoryAdapterImpl.readCertificate("e", bad)).as("certificate %s", bad).isNull();
+            assertThat(R2dbcEnrollmentRepositoryAdapterImpl.readPlatformKey("e", bad)).as("key %s", bad).isNull();
         }
     }
 }

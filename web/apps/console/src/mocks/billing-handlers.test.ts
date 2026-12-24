@@ -5,9 +5,9 @@ import { billingDb, resetBillingDb } from './billing-db';
 import { billingHandlers } from './billing-handlers';
 
 /**
- * Le comportement du mock de facturation (lot L01), au-delà des formes que garde
- * `handlers.contract.test.ts` : ce que l'écran doit montrer dépend de ces règles, qui sont celles
- * du backend (`PaymentMethodManager`, `TransactionManager`, `InvoiceManager`).
+ * The behavior of the billing mock (lot L01), beyond the shapes that
+ * `handlers.contract.test.ts` guards: what the screen must show depends on these rules, which are those
+ * of the backend (`PaymentMethodManager`, `TransactionManager`, `InvoiceManager`).
  */
 const API = 'http://localhost:3000/api/v1';
 const vnd = (resource: string) => `application/vnd.graal.systems.v1.${resource}+json`;
@@ -23,7 +23,7 @@ async function call(method: string, path: string, init: { body?: unknown; conten
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
     }),
   );
-  if (!response) throw new Error(`aucun handler pour ${method} ${path}`);
+  if (!response) throw new Error(`none handler pour ${method} ${path}`);
   const text = await response.text();
   return { status: response.status, body: text ? (JSON.parse(text) as Record<string, unknown>) : undefined };
 }
@@ -31,8 +31,8 @@ async function call(method: string, path: string, init: { body?: unknown; conten
 beforeEach(() => resetBillingDb());
 afterEach(() => sessionStorage.clear());
 
-describe('mock de facturation', () => {
-  it('un mandat SEPA : RUM du serveur, IBAN rendu masqué, signé, valide', async () => {
+describe('billing mock', () => {
+  it('a SEPA mandate: UMR from the server, IBAN returned masked, signed, valid', async () => {
     const setup = await call('POST', '/stripe/create-setup-intent');
     const reference = String(setup.body?.['mandate_reference']);
     expect(reference).toMatch(/^GRAAL-/u);
@@ -53,7 +53,7 @@ describe('mock de facturation', () => {
     expect(JSON.stringify(created.body)).not.toContain('30006000011234567890');
   });
 
-  it('un IBAN faux ou une RUM absente : 400', async () => {
+  it('a wrong IBAN or a missing UMR: 400', async () => {
     const bad = await call('POST', '/paymentmethods', {
       contentType: vnd('paymentmethod'),
       body: {
@@ -69,16 +69,16 @@ describe('mock de facturation', () => {
     expect(noMandate.status).toBe(400);
   });
 
-  it('le favori ne se supprime pas (CAN_NOT_DELETE_FAVORITE) ; un autre, si (202)', async () => {
+  it('the favorite cannot be deleted (CAN_NOT_DELETE_FAVORITE); another one can (202)', async () => {
     const favorite = await call('DELETE', '/paymentmethods/pm_sepa_energie');
     expect(favorite.status).toBe(400);
     expect(favorite.body?.['code']).toBe('CAN_NOT_DELETE_FAVORITE');
-    expect((await call('DELETE', '/paymentmethods/pm_virement')).status).toBe(202);
-    expect(billingDb.paymentMethod('pm_virement')).toBeUndefined();
+    expect((await call('DELETE', '/paymentmethods/pm_transfer')).status).toBe(202);
+    expect(billingDb.paymentMethod('pm_transfer')).toBeUndefined();
   });
 
-  it('changer de favori : un seul favori à la fois', async () => {
-    const patched = await call('PATCH', '/paymentmethods/pm_virement', {
+  it('changing favorite: only one favorite at a time', async () => {
+    const patched = await call('PATCH', '/paymentmethods/pm_transfer', {
       contentType: 'application/json-patch+json;charset=UTF-8',
       body: [{ op: 'replace', path: '/favorite', value: true }],
     });
@@ -88,11 +88,11 @@ describe('mock de facturation', () => {
         .paymentMethods()
         .filter((method) => method.favorite)
         .map((method) => method.id),
-    ).toEqual(['pm_virement']);
+    ).toEqual(['pm_transfer']);
   });
 
-  it('payer : transaction pending, référence = numéro de facture ; solder succeeded marque la facture PAID', async () => {
-    const paid = await call('POST', '/transactions?invoiceId=GS41&paymentMethodId=pm_virement');
+  it('pay: pending transaction, reference = invoice number; settling as succeeded marks the invoice PAID', async () => {
+    const paid = await call('POST', '/transactions?invoiceId=GS41&paymentMethodId=pm_transfer');
     expect(paid.status).toBe(201);
     expect(paid.body).toMatchObject({ status: 'pending', provider: 'manual', payment_reference: 'GS41' });
     const settled = await call('PATCH', `/transactions/${String(paid.body?.['id'])}`, {
@@ -101,7 +101,7 @@ describe('mock de facturation', () => {
     });
     expect(settled.status).toBe(200);
     expect(billingDb.invoice('GS41')?.status).toBe('PAID');
-    // Déjà soldée : 400.
+    // Already settled: 400.
     const again = await call('PATCH', `/transactions/${String(paid.body?.['id'])}`, {
       contentType: 'application/json-patch+json;charset=UTF-8',
       body: [{ op: 'replace', path: '/status', value: 'failed' }],
@@ -109,8 +109,8 @@ describe('mock de facturation', () => {
     expect(again.status).toBe(400);
   });
 
-  it('membre ordinaire : 403 dès la lecture ; non-administrateur de la plateforme : 403 sur générer et solder', async () => {
-    sessionStorage.setItem('graal.mock.sans-admin', '1');
+  it('ordinary member: 403 from the first read; not a platform administrator: 403 on generate and settle', async () => {
+    sessionStorage.setItem('graal.mock.no-admin', '1');
     expect((await call('GET', '/invoices')).status).toBe(403);
     expect((await call('GET', '/paymentmethods')).status).toBe(403);
     sessionStorage.clear();
@@ -126,7 +126,7 @@ describe('mock de facturation', () => {
     ).toBe(403);
   });
 
-  it('une facture par mois (INVOICE_ALREADY_EXISTS), le numéro suit la séquence (GS-<année>-<rang>, D7)', async () => {
+  it('one invoice per month (INVOICE_ALREADY_EXISTS), the number follows the sequence (GS-<year>-<rank>, D7)', async () => {
     expect((await call('POST', '/invoices?month=2026-08')).body?.['code']).toBe('INVOICE_ALREADY_EXISTS');
     const created = await call('POST', '/invoices?month=2026-09');
     expect(created.status).toBe(201);
@@ -137,12 +137,12 @@ describe('mock de facturation', () => {
     });
   });
 
-  it('le fournisseur stripe se signale tel quel (la console n’affiche pas de faux formulaire)', async () => {
+  it('the stripe provider reports itself as is (the console shows no fake form)', async () => {
     sessionStorage.setItem('graal.mock.billing-provider', 'stripe');
     expect((await call('GET', '/stripe/public-key')).body?.['provider']).toBe('stripe');
   });
 
-  it('annuler par un avoir : numéro suivant de la séquence, montants négatifs, facture CANCELLED, paiement ouvert annulé', async () => {
+  it('cancel with a credit note: next number in the sequence, negative amounts, invoice CANCELLED, open payment canceled', async () => {
     const paid = await call('POST', '/transactions?invoiceId=GS41&paymentMethodId=pm_sepa_energie');
     expect(paid.status).toBe(201);
     const credit = await call('POST', '/invoices/GS41/credit-notes');
@@ -156,23 +156,23 @@ describe('mock de facturation', () => {
     });
     expect(billingDb.invoice('GS41')).toMatchObject({ status: 'CANCELLED', credit_note_id: 'GS-2026-0042' });
     expect(billingDb.transaction(String(paid.body?.['id']))?.status).toBe('cancelled');
-    // l'avoir ne s'annule pas, ne se paie pas ; la facture annulée ne s'annule pas deux fois
+    // the credit note cannot be canceled or paid; a canceled invoice cannot be canceled twice
     expect((await call('POST', '/invoices/GS-2026-0042/credit-notes')).body?.['code']).toBe(
       'INVOICE_NOT_PAYABLE',
     );
     expect((await call('POST', '/invoices/GS41/credit-notes')).body?.['code']).toBe('INVOICE_CANCELLED');
     expect(
-      (await call('POST', '/transactions?invoiceId=GS-2026-0042&paymentMethodId=pm_virement')).status,
+      (await call('POST', '/transactions?invoiceId=GS-2026-0042&paymentMethodId=pm_transfer')).status,
     ).toBe(400);
-    // la facture suivante prend le numéro d'après : aucun trou
+    // the next invoice takes the following number: no gap
     expect((await call('POST', '/invoices?month=2026-09')).body?.['id']).toBe('GS-2026-0043');
   });
 
-  it('une facture payée s’annule par un avoir « à rembourser »', async () => {
+  it('a paid invoice is canceled by a credit note "to be refunded"', async () => {
     expect((await call('POST', '/invoices/GS40/credit-notes')).body).toMatchObject({ status: 'REFUND_DUE' });
   });
 
-  it('fichier SEPA : les prélèvements dus passent « engagés », un second fichier est vide (204) ; plateforme seule', async () => {
+  it('SEPA file: due direct debits become "committed", a second file is empty (204); platform only', async () => {
     const paid = await call('POST', '/transactions?invoiceId=GS41&paymentMethodId=pm_sepa_energie');
     const sepa = async () =>
       getResponse(
@@ -188,7 +188,7 @@ describe('mock de facturation', () => {
     expect(xml).toContain('<ReqdColltnDt>2026-10-20</ReqdColltnDt>');
     expect(billingDb.transaction(String(paid.body?.['id']))?.status).toBe('commited');
     expect((await sepa())?.status).toBe(204);
-    // engagée : la plateforme la solde une fois le relevé lu
+    // committed: the platform settles it once the statement is read
     const settled = await call('PATCH', `/transactions/${String(paid.body?.['id'])}`, {
       contentType: 'application/json-patch+json',
       body: [{ op: 'replace', path: '/status', value: 'succeeded' }],
@@ -200,14 +200,14 @@ describe('mock de facturation', () => {
   });
 });
 
-describe('essai et moyens de paiement sous Stripe (2026-11-06)', () => {
+describe('trial and payment methods under Stripe (2026-11-06)', () => {
   const patch = (id: string, value: unknown) =>
     call('PATCH', `/paymentmethods/${id}`, {
       contentType: 'application/json-patch+json',
       body: [{ op: 'replace', path: '/details', value }],
     });
 
-  it('sous Stripe : la configuration porte aussi le virement et le créancier ; ?provider=manual tire une RUM', async () => {
+  it('under Stripe: the configuration also carries bank transfer and creditor; ?provider=manual draws a UMR', async () => {
     sessionStorage.setItem('graal.mock.billing-provider', 'stripe');
     const provider = await call('GET', '/stripe/public-key');
     expect(provider.body).toMatchObject({
@@ -235,7 +235,7 @@ describe('essai et moyens de paiement sous Stripe (2026-11-06)', () => {
     expect(transfer.status).toBe(201);
   });
 
-  it('un essai sans fin : la plateforme le pose ; un administrateur de locataire reçoit 403', async () => {
+  it('an open-ended trial: the platform sets it; a tenant administrator gets 403', async () => {
     const created = await call('POST', '/paymentmethods', {
       contentType: vnd('paymentmethod'),
       body: { details: { type: 'trial', unlimited: true } },
@@ -249,7 +249,7 @@ describe('essai et moyens de paiement sous Stripe (2026-11-06)', () => {
     });
     expect(refused.status).toBe(403);
     expect(refused.body?.['code']).toBe('UNAUTHORIZED');
-    // sans borne demandée : l'essai par défaut, 30 jours et 200 EUR
+    // without a requested limit: the default trial, 30 days and 200 EUR
     const ordinary = await call('POST', '/paymentmethods', {
       contentType: vnd('paymentmethod'),
       body: { details: { type: 'trial' } },
@@ -258,9 +258,9 @@ describe('essai et moyens de paiement sous Stripe (2026-11-06)', () => {
     expect((ordinary.body?.['details'] as Record<string, unknown>)['unlimited']).toBeUndefined();
   });
 
-  it('modifier l’essai : plateforme seule, jamais un changement de type', async () => {
+  it('editing the trial: platform only, never a change of type', async () => {
     billingDb.seedTrial();
-    const bounded = await patch('pm_essai', {
+    const bounded = await patch('pm_trial', {
       type: 'trial',
       expire: '2026-12-31T23:59:59Z',
       amount: { amount: '500.00', currency: 'EUR' },
@@ -268,21 +268,21 @@ describe('essai et moyens de paiement sous Stripe (2026-11-06)', () => {
     expect(bounded.status).toBe(200);
     expect(bounded.body).toMatchObject({ details: { type: 'trial', amount: { amount: '500.00' } } });
     expect((await patch('pm_sepa_energie', { type: 'trial', unlimited: true })).status).toBe(400);
-    expect((await patch('pm_essai', { type: 'sepa' })).status).toBe(400);
+    expect((await patch('pm_trial', { type: 'sepa' })).status).toBe(400);
     sessionStorage.setItem('graal.mock.tenants', 'forbidden');
-    expect((await patch('pm_essai', { type: 'trial', unlimited: true })).status).toBe(403);
+    expect((await patch('pm_trial', { type: 'trial', unlimited: true })).status).toBe(403);
   });
 
-  it('retirer l’essai favori : la plateforme seule ; le favori passe au premier moyen valide restant', async () => {
+  it('removing the favorite trial: platform only; the favorite moves to the first remaining valid method', async () => {
     billingDb.seedTrial();
     sessionStorage.setItem('graal.mock.tenants', 'forbidden');
-    expect((await call('DELETE', '/paymentmethods/pm_essai')).status).toBe(403);
+    expect((await call('DELETE', '/paymentmethods/pm_trial')).status).toBe(403);
     sessionStorage.clear();
-    expect((await call('DELETE', '/paymentmethods/pm_essai')).status).toBe(202);
+    expect((await call('DELETE', '/paymentmethods/pm_trial')).status).toBe(202);
     expect(billingDb.paymentMethod('pm_sepa_energie')?.favorite).toBe(true);
   });
 
-  it('graine « aucun moyen » et « aucun moyen valide » : ce que lit le bandeau', async () => {
+  it('seed "no method" and "no valid method": what the banner reads', async () => {
     sessionStorage.setItem('graal.mock.payment-methods', 'empty');
     resetBillingDb();
     expect((await call('GET', '/paymentmethods')).body).toEqual([]);

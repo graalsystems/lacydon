@@ -19,12 +19,12 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Le namespace d'exécution est <strong>reçu</strong>, jamais créé.
+ * The run namespace is <strong>received</strong>, never created.
  *
- * <p>{@code getOrCreateNamespace} calculait {@code "tenant-" + tenant.getId()} et <strong>créait le
- * Namespace</strong>. Sur le paved road, les trois gestes sont impossibles : {@code Namespace} est
- * cluster-scoped, les droits du scheduler sont bornés au seul {@code graal-run}, et ce namespace ne
- * doit recevoir aucun Secret. Première exécution d'un job : 403 garanti.</p>
+ * <p>{@code getOrCreateNamespace} computed {@code "tenant-" + tenant.getId()} and <strong>created the
+ * Namespace</strong>. On the paved road, all three gestures are impossible: {@code Namespace} is
+ * cluster-scoped, the scheduler's permissions are bounded to {@code graal-run} only, and this namespace
+ * must receive no Secret. First execution of a job: guaranteed 403.</p>
  */
 class RunNamespaceTest {
 
@@ -39,19 +39,19 @@ class RunNamespaceTest {
     }
 
     @Test
-    @DisplayName("le namespace configuré est utilisé tel quel, pour tous les locataires")
+    @DisplayName("the configured namespace is used as is, for all tenants")
     void theConfiguredNamespaceWins() {
         this.namespaceUtils.setRunNamespace("graal-run");
 
         assertThat(this.namespaceUtils.getRunNamespace(this.tenant)).isEqualTo("graal-run");
 
-        Tenant autre = new Tenant();
-        autre.setId("un-autre");
-        assertThat(this.namespaceUtils.getRunNamespace(autre)).isEqualTo("graal-run");
+        Tenant another = new Tenant();
+        another.setId("another");
+        assertThat(this.namespaceUtils.getRunNamespace(another)).isEqualTo("graal-run");
     }
 
     @Test
-    @DisplayName("sans configuration, repli sur le nom du legacy — mais toujours sans le créer")
+    @DisplayName("without configuration, fallback to the legacy name — but still without creating it")
     void withoutConfigurationTheLegacyNameIsUsedButNeverCreated() {
         this.namespaceUtils.setRunNamespace("");
 
@@ -59,13 +59,13 @@ class RunNamespaceTest {
     }
 
     @Test
-    @DisplayName("le watcher d'événements reconnaît le namespace d'exécution configuré")
+    @DisplayName("the event watcher recognizes the configured execution namespace")
     void theEventWatcherRecognisesTheConfiguredNamespace() {
         this.namespaceUtils.setRunNamespace("graal-run");
 
-        // Le filtre historique était `startsWith("tenant-")`. Avec un namespace unique et configuré,
-        // il est faux pour TOUS les événements : le watcher ignorerait tout, et aucun run ne
-        // changerait jamais d'état.
+        // The historical filter was `startsWith("tenant-")`. With a single, configured namespace,
+        // it is false for ALL events: the watcher would ignore everything, and no run would
+        // ever change state.
         assertThat(this.namespaceUtils.isRunNamespace("graal-run")).isTrue();
         assertThat(this.namespaceUtils.isRunNamespace("tenant-energie-demo")).isFalse();
         assertThat(this.namespaceUtils.isRunNamespace("graal")).isFalse();
@@ -73,7 +73,7 @@ class RunNamespaceTest {
     }
 
     @Test
-    @DisplayName("sans configuration, le watcher garde la convention du legacy")
+    @DisplayName("without configuration, the watcher keeps the legacy convention")
     void withoutConfigurationTheWatcherKeepsTheLegacyConvention() {
         this.namespaceUtils.setRunNamespace(null);
 
@@ -81,7 +81,7 @@ class RunNamespaceTest {
         assertThat(this.namespaceUtils.isRunNamespace("graal-run")).isFalse();
     }
 
-    // --- 2026-10-23 : le namespace de la cible -------------------------------------------------
+    // --- 2026-10-23: the target's namespace ----------------------------------------------------
 
     private static KubernetesTarget target(String namespace) {
         KubernetesTarget target = new KubernetesTarget();
@@ -90,37 +90,37 @@ class RunNamespaceTest {
     }
 
     @Test
-    @DisplayName("une cible qui nomme son namespace l'emporte sur graal.run.namespace ; vide ou absente : le configuré")
+    @DisplayName("a target that names its namespace takes precedence over graal.run.namespace; empty or absent: the configured one")
     void theTargetNamespaceWinsWhenSet() {
         this.namespaceUtils.setRunNamespace("graal-run");
 
-        assertThat(this.namespaceUtils.getRunNamespace(this.tenant, target("equipe-data"))).isEqualTo("equipe-data");
-        assertThat(this.namespaceUtils.getRunNamespace(this.tenant, target(" equipe-data "))).isEqualTo("equipe-data");
+        assertThat(this.namespaceUtils.getRunNamespace(this.tenant, target("team-data"))).isEqualTo("team-data");
+        assertThat(this.namespaceUtils.getRunNamespace(this.tenant, target(" team-data "))).isEqualTo("team-data");
         assertThat(this.namespaceUtils.getRunNamespace(this.tenant, target(null))).isEqualTo("graal-run");
         assertThat(this.namespaceUtils.getRunNamespace(this.tenant, target("  "))).isEqualTo("graal-run");
         assertThat(this.namespaceUtils.getRunNamespace(this.tenant, null)).isEqualTo("graal-run");
-        assertThat(this.namespaceUtils.getRunNamespace(null, target("equipe-data"))).isEqualTo("equipe-data");
+        assertThat(this.namespaceUtils.getRunNamespace(null, target("team-data"))).isEqualTo("team-data");
     }
 
     @Test
-    @DisplayName("le watcher d'une cible à namespace n'accepte que CE namespace, pas graal-run")
+    @DisplayName("the watcher of a namespaced target accepts only THAT namespace, not graal-run")
     void theWatcherOfATargetAcceptsOnlyItsNamespace() {
         this.namespaceUtils.setRunNamespace("graal-run");
 
-        assertThat(this.namespaceUtils.isRunNamespace("equipe-data", target("equipe-data"))).isTrue();
-        assertThat(this.namespaceUtils.isRunNamespace("graal-run", target("equipe-data"))).isFalse();
-        assertThat(this.namespaceUtils.isRunNamespace(null, target("equipe-data"))).isFalse();
-        // Sans namespace propre : la règle d'avant.
+        assertThat(this.namespaceUtils.isRunNamespace("team-data", target("team-data"))).isTrue();
+        assertThat(this.namespaceUtils.isRunNamespace("graal-run", target("team-data"))).isFalse();
+        assertThat(this.namespaceUtils.isRunNamespace(null, target("team-data"))).isFalse();
+        // Without its own namespace: the previous rule.
         assertThat(this.namespaceUtils.isRunNamespace("graal-run", target(null))).isTrue();
-        assertThat(this.namespaceUtils.isRunNamespace("equipe-data", target(null))).isFalse();
+        assertThat(this.namespaceUtils.isRunNamespace("team-data", target(null))).isFalse();
     }
 
     @Test
-    @DisplayName("un namespace est un label DNS-1123 de 63 caractères au plus")
+    @DisplayName("a namespace is a DNS-1123 label of at most 63 characters")
     void aNamespaceIsADns1123Label() {
         assertThat(NamespaceUtils.isValidNamespace("graal-run")).isTrue();
         assertThat(NamespaceUtils.isValidNamespace("a")).isTrue();
-        assertThat(NamespaceUtils.isValidNamespace("0equipe-2")).isTrue();
+        assertThat(NamespaceUtils.isValidNamespace("0team-2")).isTrue();
         assertThat(NamespaceUtils.isValidNamespace("a".repeat(63))).isTrue();
 
         assertThat(NamespaceUtils.isValidNamespace("a".repeat(64))).isFalse();

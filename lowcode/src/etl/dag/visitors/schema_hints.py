@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Schémas connus AVANT la génération, pour les exports Polars et DuckDB (2026-10-27).
+"""Schemas known BEFORE generation, for the Polars and DuckDB exports (2026-10-27).
 
-Pandas n'a pas besoin de connaître les colonnes pour émettre `df.assign(...)` ou
-`df.merge(...)` : il les découvre à l'exécution. Une requête SQL, elle, doit les nommer
-(remplacer une colonne en place, éclater une colonne sans changer l'ordre, suffixer
-`_x`/`_y` les colonnes d'une jointure comme Pandas, typer le littéral d'un filtre).
+Pandas does not need to know the columns to emit `df.assign(...)` or
+`df.merge(...)`: it discovers them at run time. A SQL query, however, has to name them
+(replace a column in place, explode a column without changing the order, suffix
+the columns of a join `_x`/`_y` like Pandas, type the literal of a filter).
 
-On rejoue donc `SchemaVisitor` tâche par tâche, en TOLÉRANT les tâches dont le schéma ne
-se calcule pas (lecture sans `structure`) : leur schéma est `None`, et le visiteur
-retombe sur une forme qui ne dépend pas des colonnes (ou refuse en le nommant).
+So `SchemaVisitor` is replayed task by task, TOLERATING the tasks whose schema cannot
+be computed (read without `structure`): their schema is `None`, and the visitor
+falls back to a form that does not depend on the columns (or refuses, naming it).
 """
 
 import copy
@@ -26,7 +26,7 @@ def known_schemas(dag) -> Dict[str, Schema]:
     for task in dag.tasks:
         try:
             task.accept(visitor)
-        except Exception:  # noqa: BLE001 — un schéma incalculable n'est pas une erreur ici
+        except Exception:  # noqa: BLE001, a schema that cannot be computed is not an error here
             visitor.tasks_schema[task.id] = None
         schemas[task.id] = copy.deepcopy(visitor.tasks_schema.get(task.id))
     return schemas
@@ -44,8 +44,8 @@ def family(schema: Schema, column: str) -> Optional[str]:
 
 
 def join_overlap(left: Schema, right: Schema, params) -> List[str]:
-    """Colonnes présentes des deux côtés hors clés de même nom : Pandas les suffixe
-    `_x` (gauche) et `_y` (droite)."""
+    """Columns present on both sides outside same-named keys: Pandas suffixes them
+    `_x` (left) and `_y` (right)."""
     if left is None or right is None:
         return []
     same = {c["left"] for c in params.columns if c["left"] == c["right"]}
@@ -54,8 +54,8 @@ def join_overlap(left: Schema, right: Schema, params) -> List[str]:
 
 
 def case_collision(schema: Schema) -> Optional[tuple]:
-    """Deux colonnes dont les noms ne diffèrent que par la casse (`REGION`, `region`) :
-    DuckDB, dont les identifiants sont insensibles à la casse, n'en verrait qu'une."""
+    """Two columns whose names differ only by case (`REGION`, `region`):
+    DuckDB, whose identifiers are case insensitive, would only see one."""
     seen: Dict[str, str] = {}
     for name in names(schema) or []:
         folded = name.casefold()

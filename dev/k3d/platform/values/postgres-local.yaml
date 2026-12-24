@@ -1,14 +1,14 @@
-# Surcharge LOCALE (k3d) de deploy/postgres — rien de tout ceci ne va dans deploy/.
+# LOCAL (k3d) override of deploy/postgres — none of this goes into deploy/.
 #
-# Ce qui diffère de l'infra cible, et uniquement cela :
-#   1. l'image spilo vient de ghcr.io (amont) et non du proxy-cache Harbor :
-#      k3d n'a ni le pull secret `graal-pull-harbor` ni la route vers Harbor ;
-#   2. le volume est plus petit (2 Gi) : le disque du poste, pas celui d'un nœud ;
-#   3. pas de WAL-G : k3d n'a ni bucket ni Secret `graal-postgres-cluster-walg-<env>` (posé par le
-#      rôle Ansible `postgres-walg-bucket` sur l'infra). values-dev.yaml le nomme depuis 37c9f60e ;
-#      empilé tel quel, le pod restait en CreateContainerConfigError (`secret
-#      "graal-postgres-cluster-walg-dev" not found`, mesuré le 2026-10-03) et graal-api, Keycloak avec.
-# `storageClass: local-path` est déjà le bon nom sur k3d (provisionneur k3s).
+# What differs from the target infrastructure, and only that:
+#   1. the spilo image comes from ghcr.io (upstream) and not from the Harbor proxy cache:
+#      k3d has neither the `graal-pull-harbor` pull secret nor the route to Harbor;
+#   2. the volume is smaller (2 Gi): the workstation disk, not that of a node;
+#   3. no WAL-G: k3d has neither the bucket nor the Secret `graal-postgres-cluster-walg-<env>` (set up
+#      by the Ansible role `postgres-walg-bucket` on the infrastructure). values-dev.yaml names it since
+#      37c9f60e; stacked as is, the pod stayed in CreateContainerConfigError (`secret
+#      "graal-postgres-cluster-walg-dev" not found`, measured on 2026-10-03) and graal-api, Keycloak with it.
+# `storageClass: local-path` is already the right name on k3d (k3s provisioner).
 dockerImage: ghcr.io/zalando/spilo-17:4.0-p3
 volume:
   size: 2Gi

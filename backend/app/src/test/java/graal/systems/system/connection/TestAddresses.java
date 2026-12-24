@@ -16,18 +16,18 @@ import java.net.SocketException;
 import java.util.Collections;
 
 /**
- * Une adresse IPv4 du poste que la politique de destination accepte une fois listée dans
- * {@code graal.connections.allowed-cidrs} : ni boucle locale, ni lien local (refusées quoi qu'il arrive). Pas
- * forcément privée : un poste de CI peut n'avoir qu'une adresse publique ou de documentation (192.0.2.0/24), et
- * {@code docker0} n'est actif que tant qu'un conteneur tourne — un test qui n'acceptait qu'une RFC 1918 se sautait
- * alors en silence.
+ * An IPv4 address of the workstation that the destination policy accepts once listed in
+ * {@code graal.connections.allowed-cidrs}: neither loopback nor link-local (refused whatever happens). Not
+ * necessarily private: a CI machine may only have a public or documentation address (192.0.2.0/24), and
+ * {@code docker0} is only active while a container is running — a test that only accepted RFC 1918 was then
+ * silently skipped.
  */
 final class TestAddresses {
 
     private TestAddresses() {
     }
 
-    /** La première IPv4 joignable d'une interface active, ou {@code null}. */
+    /** The first reachable IPv4 of an active interface, or {@code null}. */
     static String reachableIpv4() {
         try {
             for (NetworkInterface nic : Collections.list(NetworkInterface.getNetworkInterfaces())) {

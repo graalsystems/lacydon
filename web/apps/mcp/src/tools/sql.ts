@@ -6,27 +6,27 @@ import { defineTool, type ToolContext } from './types.ts';
 import { id, items, pick } from './shared.ts';
 
 /**
- * `query_sql` (ADR 0020 §5, ADR 0033 amendée le 2026-10-06) : une requête SQL de LECTURE sur un
- * entrepôt de données du locataire, par `POST /datawarehouses/{id}/queries` (`queryDataWarehouse`).
+ * `query_sql` (ADR 0020 §5, ADR 0033 amended on 2026-10-06): a READ SQL query on a
+ * data warehouse of the tenant, through `POST /datawarehouses/{id}/queries` (`queryDataWarehouse`).
  *
- * Trois barrières, de la moins chère à celle qui fait foi :
- * 1. ici, AVANT le réseau : une seule instruction, qui commence par SELECT, WITH, SHOW, DESCRIBE ou
- *    EXPLAIN (pas EXPLAIN ANALYZE, qui exécute) ;
- * 2. graal-api : même liste blanche, droit `/datawarehouse/read`, et refus de toute table hors de
- *    l'entrepôt (400 `DATAWAREHOUSE_QUERY_FORBIDDEN`, uniforme que l'objet existe ou non) ;
- * 3. le moteur : Trino sur le seul schéma du locataire, ou une connexion JDBC en lecture seule.
+ * Three barriers, from the cheapest to the authoritative one:
+ * 1. here, BEFORE the network: a single statement, starting with SELECT, WITH, SHOW, DESCRIBE or
+ *    EXPLAIN (not EXPLAIN ANALYZE, which executes);
+ * 2. graal-api: same allowlist, `/datawarehouse/read` permission, and refusal of any table outside
+ *    the warehouse (400 `DATAWAREHOUSE_QUERY_FORBIDDEN`, uniform whether the object exists or not);
+ * 3. the engine: Trino on the tenant's schema only, or a read-only JDBC connection.
  *
- * La sortie est taillée pour le contexte d'un modèle : `max_rows` (50 par défaut, 1000 au plus,
- * le plafond du serveur `graal.datawarehouse.query.max-rows`) et des cellules coupées à
- * `max_cell_chars`. Le serveur coupe déjà une cellule à 64 Kio et une page à 8 Mio (`truncated`).
+ * The output is sized for a model's context: `max_rows` (50 by default, 1000 at most,
+ * the server cap `graal.datawarehouse.query.max-rows`) and cells cut at
+ * `max_cell_chars`. The server already cuts a cell at 64 KiB and a page at 8 MiB (`truncated`).
  */
 
-/** Plafond de page de graal-api (`DataWarehouseManager`, `graal.datawarehouse.query.max-rows`). */
+/** Page cap of graal-api (`DataWarehouseManager`, `graal.datawarehouse.query.max-rows`). */
 export const SERVER_MAX_ROWS = 1000;
 
 const READ_KEYWORDS = new Set(['SELECT', 'WITH', 'SHOW', 'DESCRIBE', 'EXPLAIN']);
 
-/** Retire les commentaires SQL de tête (`-- …` et `/* … *\/`) et les blancs. */
+/** Removes leading SQL comments (`-- …` and `/* … *\/`) and whitespace. */
 function stripLeadingComments(sql: string): string {
   let rest = sql;
   for (;;) {
@@ -44,9 +44,9 @@ function stripLeadingComments(sql: string): string {
 }
 
 /**
- * Le motif d'un refus, ou `undefined` si l'instruction est une lecture admise. Volontairement
- * plus strict que le serveur : un `;` suivi d'autre chose qu'un blanc est refusé, même dans une
- * chaîne — l'agent réécrit, il ne contourne pas.
+ * The reason for a refusal, or `undefined` if the statement is an allowed read. Deliberately
+ * stricter than the server: a `;` followed by anything other than whitespace is refused, even inside a
+ * string — the agent rewrites, it does not work around.
  */
 export function readOnlyViolation(sql: string): string | undefined {
   const body = stripLeadingComments(sql);
@@ -75,13 +75,13 @@ type QueryResult = {
 type Warehouse = { id?: string; name?: string; type?: string; options?: { type?: unknown } | null };
 
 /**
- * Rang d'un entrepôt candidat par défaut (plus petit = préféré), `undefined` s'il n'est pas Trino.
- * Le moteur est `options.type` ; le `type` de premier niveau est le MODE (`managed` | `external`),
- * comme le lisent graal-api (`DataWarehouseManager#isPlatformTrino` : `managed` et `TrinoOptions`)
- * et la console (`warehouseEngine(options.type)`, `warehouseKind(type)`). Sur dev (2026-10-15),
- * l'entrepôt de la plateforme est `{ type: 'managed', options: { type: 'trino' } }` : chercher
- * `type === 'trino'` ne le trouvait pas. Le `type: 'trino'` de premier niveau (forme ancienne) reste
- * accepté en dernier recours.
+ * Rank of a default candidate warehouse (lower = preferred), `undefined` if it is not Trino.
+ * The engine is `options.type`; the top-level `type` is the MODE (`managed` | `external`),
+ * as read by graal-api (`DataWarehouseManager#isPlatformTrino`: `managed` and `TrinoOptions`)
+ * and the console (`warehouseEngine(options.type)`, `warehouseKind(type)`). On dev (2026-10-15),
+ * the platform warehouse is `{ type: 'managed', options: { type: 'trino' } }`: looking for
+ * `type === 'trino'` did not find it. The top-level `type: 'trino'` (old shape) is still
+ * accepted as a last resort.
  */
 export function trinoRank(warehouse: Warehouse): number | undefined {
   if (typeof warehouse.id !== 'string' || !warehouse.id) return undefined;
@@ -91,7 +91,7 @@ export function trinoRank(warehouse: Warehouse): number | undefined {
   return undefined;
 }
 
-/** L'entrepôt Trino de la plateforme pour le locataire, quand l'appelant n'en nomme pas. */
+/** The platform's Trino warehouse for the tenant, when the caller does not name one. */
 async function defaultWarehouse(
   context: ToolContext,
 ): Promise<{ id: string; name?: string; type?: string; engine: 'trino' }> {
@@ -110,8 +110,8 @@ async function defaultWarehouse(
   }
   if (!best) {
     throw new PreconditionError(
-      `Le locataire « ${context.tenant.tenant} » n'a aucun entrepôt Trino lisible par l'agent.`,
-      'Nommer un entrepôt (`datawarehouse_id`, voir `list_datawarehouses`), ou demander le rôle /datawarehouse/read sur celui du locataire.',
+      `Tenant "${context.tenant.tenant}" has no Trino warehouse readable by the agent.`,
+      'Name a warehouse (`datawarehouse_id`, see `list_datawarehouses`), or ask for the /datawarehouse/read role on the tenant’s one.',
     );
   }
   const { id, name, type } = best.warehouse;
@@ -162,7 +162,7 @@ export const querySql = defineTool({
       method: 'GET',
       path: '/datawarehouses',
       operationId: 'findDataWarehouses',
-      when: 'datawarehouse_id omis : l’entrepôt Trino du locataire (options.type trino, managed d’abord)',
+      when: 'datawarehouse_id omitted: the tenant’s Trino warehouse (options.type trino, managed first)',
     },
   ],
   async run(context, args) {

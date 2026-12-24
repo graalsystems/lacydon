@@ -8,16 +8,16 @@ function token(claims: Record<string, unknown>): string {
   return `${part({ alg: 'none' })}.${part(claims)}.x`;
 }
 
-describe('principalOf — même règle que graal-api (R2.1, revue du 2026-09-29)', () => {
-  it('un jeton de la console (azp = graal-ui) est un utilisateur : pas de owner', () => {
+describe('principalOf — same rule as graal-api (R2.1, review of 2026-09-29)', () => {
+  it('a console token (azp = graal-ui) is a user: no owner', () => {
     expect(principalOf(token({ azp: 'graal-ui', sub: 'u-1' }))).toBeUndefined();
   });
 
-  it('la comparaison à graal-ui est exacte : GRAAL-UI est un client', () => {
+  it('the comparison with graal-ui is exact: GRAAL-UI is a client', () => {
     expect(principalOf(token({ azp: 'GRAAL-UI', sub: 's' }))).toBe('GRAAL-UI');
   });
 
-  it('une Application qui porte encore la revendication user écrit sous son azp', () => {
-    expect(principalOf(token({ azp: 'agent-mcp', user: 'u-createur' }))).toBe('agent-mcp');
+  it('an Application that still carries the user claim writes under its azp', () => {
+    expect(principalOf(token({ azp: 'agent-mcp', user: 'u-creator' }))).toBe('agent-mcp');
   });
 });

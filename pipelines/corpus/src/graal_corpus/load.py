@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Étape `load` : n'envoie à Ecphoria que ce qui a changé, et sait rejouer à tout moment.
+"""Step `load`: only sends Ecphoria what has changed, and can be replayed at any time.
 
-Le manifeste porte, pour chaque document chargé, trois empreintes (`loaded`) : contenu Markdown,
-ACL, facettes. Le plan d'une exécution se déduit de leur comparaison avec l'état courant :
+The manifest carries, for each loaded document, three fingerprints (`loaded`): Markdown content,
+ACL, facets. The plan of a run is derived from comparing them with the current state:
 
-    contenu ou facettes changés, jamais chargé   POST /documents/batch   (<= 200 documents, <= 8 Mo)
-    ACL seule changée                            POST /documents/acl     (ni découpage ni embeddings)
-    supprimé, ou devenu rejeté                   POST /documents/expire
+    content or facets changed, never loaded     POST /documents/batch   (<= 200 documents, <= 8 MB)
+    ACL only changed                            POST /documents/acl     (no chunking or embeddings)
+    deleted, or now rejected                    POST /documents/expire
 
-Ordre d'exécution : ACL d'abord (une révocation passe avant tout le reste), puis expirations, puis
-contenus. Une erreur par document, dans la réponse d'un lot, est consignée (`load_error`) et rejouée
-à l'exécution suivante ; une requête qui échoue en bloc n'arrête pas les autres lots. Une seconde
-exécution sans changement à la source n'envoie rien.
+Execution order: ACLs first (a revocation goes before everything else), then expirations, then
+contents. A per-document error in a batch response is recorded (`load_error`) and replayed
+on the next run; a request that fails as a whole does not stop the other batches. A second
+run without any change at the source sends nothing.
 """
 
 from __future__ import annotations
@@ -96,7 +96,7 @@ def plan_load(manifest: Manifest) -> Plan:
 
 
 class EcphoriaClient:
-    """Les trois routes d'écriture et les statistiques du contrat C3."""
+    """The three write routes and the statistics of contract C3."""
 
     def __init__(
         self, api: Api, base_url: str, project: str, target_chars: int
@@ -173,7 +173,7 @@ def load_manifest(
     *,
     only: Sequence[str] = ("acl", "expire", "content"),
 ) -> dict[str, Any]:
-    """Applique le plan au magasin et met à jour `loaded` du manifeste (sans l'écrire en fin)."""
+    """Applies the plan to the store and updates `loaded` in the manifest (without writing it at the end)."""
     s = rt.settings
     plan = plan_load(manifest)
     out: dict[str, Any] = {
@@ -211,7 +211,7 @@ def load_manifest(
             return True
         return False
 
-    # 1. ACL seules : une révocation passe avant tout le reste ---------------------------------
+    # 1. ACLs only: a revocation goes before everything else ---------------------------------
     if "acl" in only:
         for start in range(0, len(plan.acl), s.acl_batch):
             if stop():
@@ -230,7 +230,7 @@ def load_manifest(
             for p in paths:
                 entry = manifest.entries[p]
                 if p in unknown:
-                    # Le magasin ne connaît pas ce document : il faut le renvoyer en entier.
+                    # The store does not know this document: it has to be sent again in full.
                     entry["loaded"] = None
                     note_error(p, "unknown_path")
                     continue
@@ -261,7 +261,7 @@ def load_manifest(
             out["expired_documents"] += len(paths)
             checkpoint()
 
-    # 3. Contenus, par lots bornés en nombre et en octets --------------------------------------
+    # 3. Contents, in batches bounded in number and in bytes --------------------------------
     if "content" in only:
         pending = list(plan.content)
         while pending and not stop():
@@ -312,7 +312,7 @@ def load_manifest(
                     entry["load_error"] = None
                     out["sent_documents"] += 1
                 else:
-                    note_error(path, "absent de la réponse du lot")
+                    note_error(path, "missing from the batch response")
             checkpoint()
     checkpoint(force=True)
     for path in plan.content + plan.acl + plan.expire:

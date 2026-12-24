@@ -15,26 +15,26 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Les tables Iceberg du namespace DU LOCATAIRE ({@code t_<locataire>}), lues dans le catalogue JDBC de la
- * plateforme (ADR 0020) pour le catalogue de gouvernance (lot L07, refait le 2026-10-19 : liste, table
- * seule, historique, statistiques). Aucune méthode ne prend de namespace : on ne lit jamais celui d'un
- * autre locataire.
+ * The Iceberg tables of the TENANT's namespace ({@code t_<tenant>}), read in the platform's JDBC catalog
+ * (ADR 0020) for the governance catalog (lot L07, redone on 2026-10-19: list, single table,
+ * history, statistics). No method takes a namespace: we never read that of
+ * another tenant.
  */
 public interface IcebergTableCatalogAdapter {
 
-    /** Faux sans catalogue configuré. */
+    /** False without a configured catalog. */
     default boolean enabled() {
         return true;
     }
 
-    /** Au plus {@code max} tables du namespace du locataire ; vide si le namespace n'existe pas. */
+    /** At most {@code max} tables of the tenant's namespace; empty if the namespace does not exist. */
     Flux<EngineTable> listTables(Tenant tenant, int max);
 
     Mono<EngineTable> loadTable(Tenant tenant, String name);
 
-    /** Les instantanés, du plus récent au plus ancien, au plus {@code limit} ; vide si la table n'existe pas. */
+    /** The snapshots, from newest to oldest, at most {@code limit}; empty if the table does not exist. */
     Flux<TableSnapshot> snapshots(Tenant tenant, String name, int limit);
 
-    /** Statistiques de l'instantané courant ; vide si la table n'existe pas. */
+    /** Statistics of the current snapshot; empty if the table does not exist. */
     Mono<TableStatistics> statistics(Tenant tenant, String name);
 }

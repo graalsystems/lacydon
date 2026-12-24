@@ -60,25 +60,30 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * Le provisionnement SCIM d'un locataire (ADR 0121).
+ * The SCIM provisioning of a tenant (ADR 0121).
  *
- * <p><strong>Administration</strong> : sous {@code /tenant/admin}, comme le coffre externe ou la politique MFA. Le jeton
- * (256 bits aléatoires, préfixe {@value ScimToken#PREFIX}) n'est rendu qu'à sa création ; seule son empreinte SHA-256
- * est gardée.</p>
+ * <p><strong>Administration</strong>: under {@code /tenant/admin}, like the external vault or the MFA policy.
+ * The token
+ * (256 random bits, prefix {@value ScimToken#PREFIX}) is only returned at creation; only its SHA-256 digest
+ * is kept.</p>
  *
- * <p><strong>Serveur</strong> : hors RBAC — l'appelant n'est pas un utilisateur du locataire mais SON annuaire,
- * authentifié par le jeton ({@link #authenticate}). Les écritures passent donc par les ports de stockage et de
- * Keycloak, pas par {@code UserManager}/{@code GroupManager} (qui exigent un droit d'utilisateur), et appliquent
- * les règles de l'ADR :</p>
+ * <p><strong>Server</strong>: outside RBAC — the caller is not a user of the tenant but ITS directory,
+ * authenticated by the token ({@link #authenticate}). Writes therefore go through the storage and
+ * Keycloak ports, not through {@code UserManager}/{@code GroupManager} (which require a user permission), and
+ * apply
+ * the rules of the ADR:</p>
  * <ul>
- *   <li>un utilisateur est un vrai compte du realm, SANS mot de passe, adresse vérifiée, lié par
- *       {@code (alias du fournisseur de liaison, externalId)} : sa première connexion ouvre CE compte ;</li>
- *   <li>un {@code POST /Users} qui désigne un compte existant (même nom ou même adresse, en base puis dans le realm)
- *       l'ADOPTE, sauf s'il est déjà lié à une AUTRE identité du fournisseur de liaison (409 {@code uniqueness}) ;</li>
- *   <li>{@code active: false} désactive le compte et verrouille la fiche ; la suppression retire le compte, la fiche,
- *       ses appartenances et ses affectations ;</li>
- *   <li>un groupe SCIM porte {@code metadata.origin = scim} ; un nom pris par un groupe interne : 409, jamais
- *       d'adoption ; seuls les groupes SCIM sont visibles du serveur SCIM.</li>
+ *   <li>a user is a real account of the realm, WITHOUT a password, address verified, linked by
+ *       {@code (alias of the linking provider, externalId)}: their first login opens THAT account;</li>
+ *   <li>a {@code POST /Users} that designates an existing account (same name or same address, in the database
+ *   then in
+ *       the realm) ADOPTS it, unless it is already linked to ANOTHER identity of the linking provider
+ *       (409 {@code uniqueness});</li>
+ *   <li>{@code active: false} disables the account and locks the record; deletion removes the account, the
+ *   record,
+ *       its memberships and its assignments;</li>
+ *   <li>a SCIM group carries {@code metadata.origin = scim}; a name taken by an internal group: 409, never
+ *       any adoption; only SCIM groups are visible to the SCIM server.</li>
  * </ul>
  */
 @Slf4j
@@ -86,9 +91,9 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
 public class ScimManager implements ScimManagerInputPort {
 
-    /** Un identifiant de locataire plausible : rien d'autre ne part en base. */
+    /** A plausible tenant id: nothing else goes to the database. */
     private static final Pattern TENANT_ID = Pattern.compile("^[\\w-]{1,255}$");
-    /** L'empreinte comparée quand aucune n'existe : le refus coûte le même calcul qu'une vérification. */
+    /** The digest compared when none exists: the refusal costs the same computation as a verification. */
     private static final byte[] NO_HASH = new byte[32];
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final String BEARER = "Bearer ";
@@ -123,7 +128,7 @@ public class ScimManager implements ScimManagerInputPort {
                 })));
     }
 
-    /** Le fournisseur de liaison : un courtier du locataire (OIDC, SAML, social), jamais une fédération LDAP. */
+    /** The linking provider: a broker of the tenant (OIDC, SAML, social), never an LDAP federation. */
     private Mono<Void> bindingProvider(Tenant tenant, String provider) {
         if (provider == null) {
             return Mono.empty();
@@ -148,8 +153,8 @@ public class ScimManager implements ScimManagerInputPort {
                     ScimConfiguration next = new ScimConfiguration(tenant.getId(), HexFormat.of().formatHex(sha256(token)),
                             token.substring(token.length() - 4), current.identityProviderId(),
                             current.created() == null ? now : current.created(), now, now, null);
-                    log.info("Jeton SCIM du locataire {} {} (se termine par {})", tenant.getId(),
-                            current.armed() ? "tourné" : "créé", next.tokenLast4());
+                    log.info("SCIM token of tenant {} {} (ends with {})", tenant.getId(),
+                            current.armed() ? "rotated" : "created", next.tokenLast4());
                     return this.configurations.saveConfiguration(next).map(saved -> new ScimToken(token, saved));
                 })));
     }
@@ -157,7 +162,7 @@ public class ScimManager implements ScimManagerInputPort {
     @Override
     public Mono<Boolean> deleteConfiguration(Tenant tenant) {
         return asAdministrator(tenant, Mono.defer(() -> this.configurations.deleteConfiguration(tenant.getId())
-                .doOnNext(deleted -> log.info("SCIM désarmé pour le locataire {} ({})", tenant.getId(), deleted ? "configuration retirée" : "rien à retirer"))));
+                .doOnNext(deleted -> log.info("SCIM disarmed for tenant {} ({})", tenant.getId(), deleted ? "configuration removed" : "nothing to remove"))));
     }
 
     private <T> Mono<T> asAdministrator(Tenant tenant, Mono<T> action) {
@@ -174,11 +179,11 @@ public class ScimManager implements ScimManagerInputPort {
         try {
             return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 absent de la JVM", e);
+            throw new IllegalStateException("SHA-256 missing from the JVM", e);
         }
     }
 
-    // --- authentification --------------------------------------------------------------------------------------
+    // --- authentication --------------------------------------------------------------------------------------
 
     @Override
     public Mono<Tenant> authenticate(String tenantId, String authorization) {
@@ -191,8 +196,8 @@ public class ScimManager implements ScimManagerInputPort {
                 .defaultIfEmpty(ScimConfiguration.none(null))
                 .flatMap(found -> {
                     byte[] expected = found.armed() ? decode(found.tokenHash()) : NO_HASH;
-                    // Toujours la même comparaison (MessageDigest.isEqual est en temps constant pour des longueurs
-                    // égales, et les deux font 32 octets) ; le résultat ne se décide qu'après.
+                    // Always the same comparison (MessageDigest.isEqual is constant-time for equal
+                    // lengths, and both are 32 bytes); the result is only decided afterwards.
                     boolean equal = MessageDigest.isEqual(expected, presentedHash);
                     if (!(equal & found.armed() & presented.startsWith(ScimToken.PREFIX))) {
                         return Mono.error(ScimException.unauthorized());
@@ -200,9 +205,9 @@ public class ScimManager implements ScimManagerInputPort {
                     return this.tenants.findTenantById(found.tenantId())
                             .switchIfEmpty(Mono.error(ScimException::unauthorized))
                             .flatMap(tenant -> this.configurations.touch(tenant.getId(), this.instantFactory.now())
-                                    // Le dernier usage est une information, jamais une panne de la requête.
+                                    // The last use is a piece of information, never a failure of the request.
                                     .onErrorResume(e -> {
-                                        log.warn("Dernier usage SCIM du locataire {} non noté : {}", tenant.getId(), e.toString());
+                                        log.warn("Last SCIM use of tenant {} not recorded: {}", tenant.getId(), e.toString());
                                         return Mono.empty();
                                     })
                                     .thenReturn(tenant));
@@ -218,7 +223,7 @@ public class ScimManager implements ScimManagerInputPort {
         }
     }
 
-    // --- utilisateurs ------------------------------------------------------------------------------------------
+    // --- users ------------------------------------------------------------------------------------------
 
     @Override
     public Flux<ScimUser> findUsers(Tenant tenant) {
@@ -253,16 +258,16 @@ public class ScimManager implements ScimManagerInputPort {
                             return Mono.error(ScimException.uniqueness("A user with this userName is already provisioned"));
                         }
                         if (existing.isLocked()) {
-                            // Un compte verrouillé (l'administrateur d'une souscription) ne se supprime pas par l'API
-                            // graal : l'annuaire ne doit pas pouvoir l'adopter puis le supprimer.
+                            // A locked account (the administrator of a subscription) is not deleted through the graal
+                            // API: the directory must not be able to adopt it and then delete it.
                             return Mono.error(ScimException.uniqueness("The matching account of the tenant is locked: it can not be adopted"));
                         }
-                        log.info("SCIM : le compte {} du locataire {} est adopté", existing.getId(), tenant.getId());
+                        log.info("SCIM: account {} of tenant {} is adopted", existing.getId(), tenant.getId());
                         return adopt(tenant, existing, input, alias.orElse(null));
                     }
                     return this.remoteUsers.findUserByUsernameOrEmail(tenant, username, email)
                             .flatMap(account -> {
-                                log.info("SCIM : le compte {} du realm du locataire {} est importé et adopté", account.getRemoteUserId(), tenant.getId());
+                                log.info("SCIM: account {} of the realm of tenant {} is imported and adopted", account.getRemoteUserId(), tenant.getId());
                                 return importAccount(tenant, account, input, alias.orElse(null));
                             })
                             .switchIfEmpty(Mono.defer(() -> provision(tenant, input, username, email, alias.orElse(null))));
@@ -271,14 +276,14 @@ public class ScimManager implements ScimManagerInputPort {
                 .onErrorMap(ConflictException.class, ScimManager::uniqueness);
     }
 
-    /** Le fournisseur de liaison du locataire, s'il en a un. */
+    /** The tenant's linking provider, if there is one. */
     private Mono<Optional<String>> bindingAlias(Tenant tenant) {
         return this.configurations.findConfiguration(tenant.getId())
                 .map(c -> Optional.ofNullable(StringUtils.trimToNull(c.identityProviderId())))
                 .defaultIfEmpty(Optional.empty());
     }
 
-    /** Un compte du locataire désigné par ce nom ou cette adresse (sans casse). */
+    /** A tenant account designated by this name or this address (case-insensitive). */
     private static boolean designates(User user, String username, String email) {
         return username.equalsIgnoreCase(user.getUsername())
                 || username.equalsIgnoreCase(user.getEmail())
@@ -286,7 +291,7 @@ public class ScimManager implements ScimManagerInputPort {
                 || (email != null && (email.equalsIgnoreCase(user.getEmail()) || email.equalsIgnoreCase(user.getUsername())));
     }
 
-    /** Un compte neuf : Keycloak (sans mot de passe, lié), puis la fiche graal ; compensé si la suite échoue. */
+    /** A new account: Keycloak (no password, linked), then the graal record; compensated if what follows fails. */
     private Mono<User> provision(Tenant tenant, ScimUser input, String username, String email, String alias) {
         Instant now = this.instantFactory.now();
         boolean active = !Boolean.FALSE.equals(input.active());
@@ -302,19 +307,19 @@ public class ScimManager implements ScimManagerInputPort {
         user.setUpdated(now);
         user.setLocked(!active);
         mark(user, input, active);
-        log.info("SCIM : compte {} provisionné pour le locataire {}", user.getId(), tenant.getId());
+        log.info("SCIM: account {} provisioned for tenant {}", user.getId(), tenant.getId());
         return this.remoteUsers.createProvisionedUser(tenant, user, active)
                 .flatMap(created -> ensureLink(tenant, created.getRemoteUserId(), alias, input.externalId(), input.userName())
                         .then(Mono.defer(() -> this.users.createUser(tenant, created)))
                         .onErrorResume(error -> this.remoteUsers.deleteUser(tenant, created)
                                 .onErrorResume(cleanup -> {
-                                    log.error("SCIM : le compte {} du realm reste orphelin", created.getRemoteUserId(), cleanup);
+                                    log.error("SCIM: realm account {} remains orphaned", created.getRemoteUserId(), cleanup);
                                     return Mono.empty();
                                 })
                                 .then(Mono.error(error))));
     }
 
-    /** Un compte du realm sans fiche graal : la fiche est créée, puis le compte adopté. */
+    /** A realm account without a graal record: the record is created, then the account adopted. */
     private Mono<User> importAccount(Tenant tenant, User account, ScimUser input, String alias) {
         Instant now = this.instantFactory.now();
         account.setId(UUID.randomUUID().toString());
@@ -353,9 +358,9 @@ public class ScimManager implements ScimManagerInputPort {
     }
 
     /**
-     * Pose l'état SCIM sur une fiche existante : marques, profil, état actif. Keycloak d'abord (lien déjà posé par
-     * l'appelant), la fiche ensuite. {@code transitions} faux (adoption) : un {@code active: true} ne déverrouille
-     * pas une fiche verrouillée pour une autre raison (l'administrateur d'une souscription).
+     * Sets the SCIM state on an existing record: marks, profile, active state. Keycloak first (link already set by
+     * the caller), the record next. {@code transitions} false (adoption): an {@code active: true} does not unlock
+     * a record locked for another reason (the administrator of a subscription).
      */
     private Mono<User> apply(Tenant tenant, User user, ScimUser input, String alias, boolean transitions) {
         boolean wasActive = activeOf(user);
@@ -399,7 +404,7 @@ public class ScimManager implements ScimManagerInputPort {
         return next != null && !Objects.equals(StringUtils.trimToNull(current), StringUtils.trimToNull(next));
     }
 
-    /** Les marques SCIM de la fiche ({@link ScimAttributes}). */
+    /** The SCIM marks of the record ({@link ScimAttributes}). */
     private static void mark(User user, ScimUser input, boolean active) {
         Metadata metadata = user.getMetadata();
         if (input.externalId() != null) {
@@ -415,9 +420,11 @@ public class ScimManager implements ScimManagerInputPort {
     }
 
     /**
-     * Le lien {@code (alias, externalId)} du compte : posé s'il manque ; déjà là, il doit désigner la même identité
-     * (sinon 409 {@code uniqueness} : le compte appartient à une autre personne de l'annuaire). Sans fournisseur de
-     * liaison, sans {@code externalId} ou sans compte du realm : rien.
+     * The {@code (alias, externalId)} link of the account: set if missing; if already there, it must designate the
+     * same
+     * identity (otherwise 409 {@code uniqueness}: the account belongs to another person of the directory). Without a
+     * linking
+     * provider, without {@code externalId} or without a realm account: nothing.
      */
     private Mono<Void> ensureLink(Tenant tenant, String remoteUserId, String alias, String externalId, String userName) {
         if (alias == null || StringUtils.isBlank(externalId) || StringUtils.isBlank(remoteUserId)) {
@@ -432,7 +439,7 @@ public class ScimManager implements ScimManagerInputPort {
                                 ? Mono.<Void>empty()
                                 : Mono.<Void>error(ScimException.uniqueness("The account is already linked to another identity of " + alias));
                     }
-                    log.info("SCIM : compte {} lié au fournisseur {} du locataire {}", remoteUserId, alias, tenant.getId());
+                    log.info("SCIM: account {} linked to provider {} of tenant {}", remoteUserId, alias, tenant.getId());
                     return this.remoteUsers.linkFederatedIdentity(tenant, remoteUserId, new FederatedIdentityLink(alias, externalId, userName));
                 });
     }
@@ -441,7 +448,7 @@ public class ScimManager implements ScimManagerInputPort {
     public Mono<Boolean> deleteUser(Tenant tenant, String id) {
         return this.users.findUserById(tenant, id)
                 .flatMap(user -> {
-                    log.info("SCIM : suppression du compte {} du locataire {}", id, tenant.getId());
+                    log.info("SCIM: deletion of account {} of tenant {}", id, tenant.getId());
                     return this.remoteUsers.deleteUser(tenant, user)
                             .then(this.users.deleteUserById(tenant, id))
                             .then(Mono.defer(() -> this.rbacService.forgetPrincipal(tenant, "user", id)))
@@ -465,7 +472,7 @@ public class ScimManager implements ScimManagerInputPort {
         return ScimAttributes.text(user.getMetadata(), ScimAttributes.META_EXTERNAL_ID);
     }
 
-    /** L'état SCIM ; une fiche jamais touchée par SCIM est active. */
+    /** The SCIM state; a record never touched by SCIM is active. */
     private static boolean activeOf(User user) {
         Object value = user.getMetadata() == null ? null : user.getMetadata().any().get(ScimAttributes.META_ACTIVE);
         return value == null || !"false".equalsIgnoreCase(value.toString());
@@ -475,7 +482,7 @@ public class ScimManager implements ScimManagerInputPort {
         return ScimException.uniqueness(conflict.getError() == null ? "Conflict" : conflict.getError().getMessage());
     }
 
-    // --- groupes -----------------------------------------------------------------------------------------------
+    // --- groups -----------------------------------------------------------------------------------------------
 
     @Override
     public Flux<ScimGroup> findGroups(Tenant tenant, boolean members) {
@@ -535,7 +542,7 @@ public class ScimManager implements ScimManagerInputPort {
                         metadata.set(ScimAttributes.META_EXTERNAL_ID, input.externalId());
                     }
                     group.setMetadata(metadata);
-                    log.info("SCIM : groupe {} créé pour le locataire {}", group.getId(), tenant.getId());
+                    log.info("SCIM: group {} created for tenant {}", group.getId(), tenant.getId());
                     return this.groups.createGroup(tenant, group)
                             .flatMap(created -> Flux.fromIterable(members)
                                     .concatMap(userId -> this.groups.addMember(tenant, created.getId(), userId))
@@ -543,7 +550,7 @@ public class ScimManager implements ScimManagerInputPort {
                 })));
     }
 
-    /** 400 {@code invalidValue} si un identifiant ne désigne aucun utilisateur du locataire (jamais un 500). */
+    /** 400 {@code invalidValue} if an id designates no user of the tenant (never a 500). */
     private Mono<Void> knownUsers(Tenant tenant, Set<String> ids) {
         return Flux.fromIterable(ids)
                 .concatMap(id -> StringUtils.isBlank(id)
@@ -603,10 +610,10 @@ public class ScimManager implements ScimManagerInputPort {
 
     @Override
     public Mono<Boolean> deleteGroup(Tenant tenant, String id) {
-        // Le dépôt retire avec le groupe ses appartenances ET les affectations dont il est le principal.
+        // The repository removes with the group its memberships AND the assignments of which it is the principal.
         return scimGroup(tenant, id)
                 .flatMap(group -> {
-                    log.info("SCIM : suppression du groupe {} du locataire {}", id, tenant.getId());
+                    log.info("SCIM: deletion of group {} of tenant {}", id, tenant.getId());
                     return this.groups.deleteGroupById(tenant, id).thenReturn(true);
                 });
     }

@@ -14,7 +14,7 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Configuration;
 
-/** Les serveurs de modèles compatibles OpenAI que la passerelle appelle. */
+/** The OpenAI-compatible model servers that the gateway calls. */
 @Configuration
 @ComponentScan(basePackageClasses = AiUpstreamConfiguration.class,
         excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))

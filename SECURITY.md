@@ -41,7 +41,7 @@ support branch. Upgrading is the fix.
 | Claim | Where to check it |
 | :-- | :-- |
 | Secrets never enter git: gitleaks runs before every commit | `.githooks/pre-commit`, `.gitleaks.toml` |
-| A tenant's secrets are encrypted in the database | `docs/adr/0015-les-secrets-d-un-locataire-sont-chiffres-en-base.md` |
-| Every run gets its own NetworkPolicy | `docs/adr/0019-une-networkpolicy-par-run.md`, `RunNetworkPolicies.java` |
+| A tenant's secrets are encrypted in the database | `docs/adr/0015-tenant-secrets-are-encrypted-in-the-database.md` |
+| Every run gets its own NetworkPolicy | `docs/adr/0019-one-networkpolicy-per-run.md`, `RunNetworkPolicies.java` |
 | Platform pods run non-root, with all capabilities dropped and the RuntimeDefault seccomp profile | `deploy/check-charts.sh`, `TemplateComplianceTest` |
 | Images are signed with cosign | public key `deploy/cosign.pub` |

@@ -23,7 +23,7 @@ class RunLogStreamTest {
 
     private static final Set<String> TERMINAL = JobManager.TERMINAL;
 
-    /** Un run scénarisé : à chaque lecture, le statut et les lignes du tour suivant. */
+    /** A scripted run: on each read, the status and lines of the next round. */
     private static final class Script {
         final Deque<String> statuses = new ArrayDeque<>();
         final Deque<List<String>> pages = new ArrayDeque<>();
@@ -45,7 +45,7 @@ class RunLogStreamTest {
     }
 
     @Test
-    @DisplayName("les lignes nouvelles seulement, le curseur suivi, le statut au changement, puis end après la fin du journal")
+    @DisplayName("new lines only, the cursor followed, the status on change, then end after the end of the log")
     void followsUntilTheEnd() {
         Script run = new Script();
         run.statuses.addAll(List.of("running", "running", "complete"));
@@ -63,11 +63,11 @@ class RunLogStreamTest {
         assertThat(events.get(1).id()).isEqualTo("c1");
         assertThat(events.get(2).data()).isEqualTo(Map.of("status", "complete", "terminal", true));
         assertThat(((List<?>) events.get(3).data())).extracting(e -> ((LogEntry) e).getMessage()).containsExactly("c");
-        assertThat(run.cursorsAsked).as("chaque lecture repart du dernier curseur livré").containsExactly(null, "c1", "c1", "c2");
+        assertThat(run.cursorsAsked).as("each read resumes from the last delivered cursor").containsExactly(null, "c1", "c1", "c2");
     }
 
     @Test
-    @DisplayName("journal calme : la cadence ralentit (1 s puis 3 s), sans jamais fermer un run en cours")
+    @DisplayName("quiet log: the pace slows down (1 s then 3 s), without ever closing a run in progress")
     void slowsDownWhenQuiet() {
         Script run = new Script();
         run.statuses.add("running");
@@ -75,17 +75,17 @@ class RunLogStreamTest {
                 .expectSubscription()
                 .expectNextMatches(e -> e.type().equals("status"))
                 .thenAwait(Duration.ofSeconds(3))
-                // t = 0, 1, 2 : trois lectures vides à 1 s d'écart…
+                // t = 0, 1, 2: three empty reads 1 s apart…
                 .then(() -> assertThat(run.cursorsAsked).hasSize(3))
                 .thenAwait(Duration.ofSeconds(9))
-                // … puis t = 5, 8, 11 : au calme, une lecture toutes les 3 s.
+                // … then t = 5, 8, 11: when quiet, one read every 3 s.
                 .then(() -> assertThat(run.cursorsAsked).hasSize(6))
                 .thenCancel()
                 .verify();
     }
 
     @Test
-    @DisplayName("run supprimé pendant le suivi : end, pas de flux sans fin")
+    @DisplayName("run deleted while being followed: end, no endless stream")
     void deletedRunEnds() {
         Script run = new Script();
         StepVerifier.withVirtualTime(() -> RunLogStream.of(null, run::read, run::status, TERMINAL))
@@ -94,7 +94,7 @@ class RunLogStreamTest {
     }
 
     @Test
-    @DisplayName("lecture en échec (apiserver injoignable) : le flux continue avec le même curseur")
+    @DisplayName("failed read (apiserver unreachable): the stream continues with the same cursor")
     void transientErrorsKeepTheStream() {
         Script run = new Script();
         run.statuses.add("running");

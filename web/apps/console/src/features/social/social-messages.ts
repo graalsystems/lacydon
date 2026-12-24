@@ -3,10 +3,10 @@ import type { TFunction } from 'i18next';
 import { classifyError, errorDetail, problemDescription } from '@/components/patterns';
 
 /**
- * Le message d'un geste social refusé ou échoué (suivre, réagir, commenter) : refus de droit
- * (401/403) et activité ou abonnement disparus (404) dits et TRADUITS, fonction coupée (501)
- * « indisponible », base occupée « réessayez dans N s » ; sinon la raison du contrat. Jamais le
- * `message` anglais d'un 403 (même règle que `access/delete-messages.ts`).
+ * The message of a refused or failed social action (follow, react, comment): permission refusal
+ * (401/403) and vanished activity or subscription (404) said and TRANSLATED, disabled feature (501)
+ * "unavailable", busy database "retry in N s"; otherwise the contract's reason. Never the
+ * English `message` of a 403 (same rule as `access/delete-messages.ts`).
  */
 export type SocialGesture = 'follow' | 'react' | 'comment' | 'editComment' | 'deleteComment';
 

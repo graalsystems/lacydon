@@ -5,13 +5,13 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.20-notification-delivery.xml">
 
-    <!-- 2026-10-19 (chantier P2 « alertes produit ») : les alertes d'un job ou d'un workflow.
-         `notification_delivery` : l'historique d'envoi, une ligne par alerte et par destination (reprises
-         comprises), rétention BORNÉE à l'écriture (graal.notifications.deliveries.retention, 30 jours, et
-         .max-per-source, 200 lignes par job ou workflow). Jamais d'en-tête, de corps ni de requête d'URL.
-         `notification_secret` : le secret HMAC d'un webhook, SCELLÉ par le coffre du locataire (ADR 0015),
-         rendu une seule fois ; jamais dans le JSON du job. Tables ADDITIVES ; rollback : les supprimer.
-         timestamptz d'emblée (ADR 0031). -->
+    <!-- 2026-10-19 (workstream P2 "product alerts"): the alerts of a job or a workflow.
+         `notification_delivery`: the delivery history, one row per alert and per destination (retries
+         included), retention BOUNDED at write time (graal.notifications.deliveries.retention, 30 days, and
+         .max-per-source, 200 rows per job or workflow). Never a header, a body or a URL query.
+         `notification_secret`: the HMAC secret of a webhook, SEALED by the tenant vault (ADR 0015),
+         returned only once; never in the job JSON. ADDITIVE tables; rollback: drop them.
+         timestamptz from the start (ADR 0031). -->
     <changeSet author="graal" id="updates-1.20-notification-delivery-table">
         <preConditions onFail="MARK_RAN">
             <not>

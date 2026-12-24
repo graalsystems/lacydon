@@ -2,10 +2,10 @@
 import { apiFetch } from '@graal/api';
 
 /**
- * Recherche globale — `GET /search?q=` (`search` du contrat), ADR 0043. graal-api lit les tables
- * sources (PostgreSQL plein texte) et ne rend que ce que l'appelant peut LIRE ; jamais un secret, une
- * identité ni un utilisateur. Chaque résultat est un `Result{type, result}` dont `result` est un
- * résumé : `id`, `name`, `description` et les identifiants qui construisent le lien.
+ * Global search — `GET /search?q=` (`search` of the contract), ADR 0043. graal-api reads the source
+ * tables (PostgreSQL full text) and returns only what the caller can READ; never a secret, an
+ * identity or a user. Each result is a `Result{type, result}` whose `result` is a
+ * summary: `id`, `name`, `description` and the ids that build the link.
  */
 export const SEARCH_TYPES = [
   'project',
@@ -29,7 +29,7 @@ export type SearchSummary = {
   updated?: string;
 };
 
-/** Schéma `Result` du contrat, tel que `GET /search` le rend. */
+/** `Result` schema of the contract, as `GET /search` returns it. */
 export type ContractResult = { type?: string; result?: SearchSummary };
 
 export type SearchRow = { type: SearchType; id: string } & SearchSummary;
@@ -37,7 +37,7 @@ export type SearchRow = { type: SearchType; id: string } & SearchSummary;
 export const isSearchType = (value: unknown): value is SearchType =>
   typeof value === 'string' && (SEARCH_TYPES as readonly string[]).includes(value);
 
-/** Les résultats exploitables : un type connu et un identifiant. Le reste est ignoré, jamais affiché vide. */
+/** The usable results: a known type and an id. The rest is ignored, never shown empty. */
 export function toRows(results: ContractResult[] | undefined): SearchRow[] {
   return (results ?? []).flatMap((entry) => {
     const id = entry.result?.id;
@@ -57,7 +57,7 @@ export const searchQuery = (tenantId: string, q: string) => ({
 
 const enc = encodeURIComponent;
 
-/** L'écran de la console d'un résultat ; `undefined` si le résultat ne porte pas de quoi le construire. */
+/** The console screen of a result; `undefined` if the result does not carry what is needed to build it. */
 export function hrefOf(tenantId: string, row: SearchRow): string | undefined {
   const base = `/${enc(tenantId)}`;
   switch (row.type) {

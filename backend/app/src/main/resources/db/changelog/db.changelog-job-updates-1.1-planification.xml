@@ -6,15 +6,15 @@
                    logicalFilePath="db/changelog/db.changelog-job-updates-1.1-planification.xml">
 
     <!--
-    R2.3 (ADR 0018) : la planification des jobs passe DANS graal-api. Une ligne par job planifie,
-    portant sa PROCHAINE echeance. Le planificateur reserve les lignes echues par
-    `SELECT … FOR UPDATE SKIP LOCKED`, avance `next_fire_at`, puis cree le run : deux repliques ne
-    declenchent jamais la meme echeance. Remplace le CronJob Kubernetes `batch/v1beta1`, supprime
-    de l'API depuis Kubernetes 1.25.
+    R2.3 (ADR 0018): job scheduling moves INSIDE graal-api. One row per scheduled job,
+    holding its NEXT due time. The scheduler reserves the due rows with
+    `SELECT … FOR UPDATE SKIP LOCKED`, advances `next_fire_at`, then creates the run: two replicas never
+    trigger the same due time. Replaces the Kubernetes `batch/v1beta1` CronJob, removed
+    from the API since Kubernetes 1.25.
 
-    TIMESTAMP WITH TIME ZONE et non ${timestamp.type} : un `timestamp` nu est converti selon le fuseau
-    de la SESSION, et une échéance relue revenait décalée de 2 h (mesuré, test du 2026-09-30). Les
-    comparaisons restaient justes, la valeur non : pour une table d'échéances, ce n'est pas tolérable.
+    TIMESTAMP WITH TIME ZONE and not ${timestamp.type}: a bare `timestamp` is converted according to the time
+    zone of the SESSION, and a due time read back came back shifted by 2 h (measured, test of 2026-09-30). The
+    comparisons stayed right, the value did not: for a table of due times, this is not tolerable.
     -->
     <changeSet author="Vincent DEVILLERS" id="updates-1.1-job-schedule-1-table">
         <createTable tableName="job_schedule">

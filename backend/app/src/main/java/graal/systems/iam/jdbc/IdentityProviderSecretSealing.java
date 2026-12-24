@@ -19,11 +19,11 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 /**
- * Scelle au démarrage les secrets clients de fournisseurs d'identité écrits EN CLAIR avant le
- * 2026-10-04 (ADR 0015). Idempotent : une valeur déjà scellée n'est pas touchée, et chaque ligne n'est
- * réécrite que si elle porte encore la valeur lue ({@code where client_secret = :old}) — deux répliques
- * qui démarrent ensemble ne scellent pas deux fois, et une écriture concurrente n'est pas écrasée.
- * Ne journalise que des COMPTES, jamais une valeur. Sans coffre (module coupé), ne fait rien.
+ * Seals at startup the identity provider client secrets written IN CLEAR TEXT before
+ * 2026-10-04 (ADR 0015). Idempotent: an already sealed value is not touched, and each row is only
+ * rewritten if it still carries the value read ({@code where client_secret = :old}) — two replicas
+ * starting together do not seal twice, and a concurrent write is not overwritten.
+ * Logs only COUNTS, never a value. Without a vault (module turned off), does nothing.
  */
 @Slf4j
 @Component
@@ -42,14 +42,14 @@ public class IdentityProviderSecretSealing {
         sealPlaintextSecrets().subscribe(
                 count -> {
                     if (count > 0) {
-                        log.info("Secrets clients de fournisseurs d'identité scellés au démarrage : {}", count);
+                        log.info("Identity provider client secrets sealed at startup: {}", count);
                     }
                 },
-                error -> log.error("Scellement des secrets clients de fournisseurs d'identité interrompu ({})",
+                error -> log.error("Sealing of identity provider client secrets interrupted ({})",
                         error.getClass().getSimpleName()));
     }
 
-    /** Scelle les secrets encore en clair ; rend le nombre de lignes réécrites. */
+    /** Seals the secrets still in clear text; returns the number of rows rewritten. */
     public Mono<Long> sealPlaintextSecrets() {
         TenantSecretStore store = this.tenantSecretStoreProvider.getIfAvailable();
         if (store == null) {

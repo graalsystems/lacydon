@@ -13,10 +13,10 @@ import {
 } from './step-io';
 import { toDefinition, type EditorStep } from './workflow-graph';
 
-describe('entrées et sorties des cartes (pastilles)', () => {
+describe('inputs and outputs of the cards (pills)', () => {
   const io = workflowIo(C360_STEPS, C360_JOBS, C360_CONNECTIONS);
 
-  it('chaque extraction lit SA source et écrit la base de dlt ; la transformation lit la base de dbt', () => {
+  it('each extraction reads ITS source and writes the dlt database; the transformation reads the dbt database', () => {
     const boond = io.byStep.get('step-1')!;
     expect(boond.sources.map((pill) => pill.connectionId)).toEqual(['cnx_boond']);
     expect(boond.destinations).toEqual([
@@ -29,14 +29,14 @@ describe('entrées et sorties des cartes (pastilles)', () => {
       },
     ]);
     expect(io.byStep.get('step-10')!.sources.map((pill) => pill.name)).toEqual(['c360-base']);
-    // Condition et politiques : aucune liaison, aucune rangée.
+    // Condition and policies: no binding, no row.
     expect(io.byStep.has('step-9')).toBe(false);
     expect(ioRowsOf(io.byStep.get('step-11'))).toBe(0);
     expect(ioRowsOf(boond)).toBe(2);
     expect(ioRowsOf(io.byStep.get('step-10'))).toBe(1);
   });
 
-  it('le panneau « Données » : une ligne par connexion, ses lecteurs et ses écrivains', () => {
+  it('the “Données” panel: one line per connection, its readers and writers', () => {
     const byId = new Map(io.connections.map((item) => [item.connectionId, item]));
     expect(io.connections).toHaveLength(9);
     expect(byId.get('cnx_base_dlt')).toMatchObject({
@@ -46,21 +46,21 @@ describe('entrées et sorties des cartes (pastilles)', () => {
     expect(byId.get('cnx_boond')).toMatchObject({ readers: ['step-1', 'step-8'], writers: [] });
     expect(byId.get('cnx_base')).toMatchObject({ readers: ['step-10'], writers: [] });
     expect(io.commonPrefix).toBe('c360-');
-    // La mise en évidence suit la même connexion d'une carte à l'autre.
+    // The highlight follows the same connection from one card to the other.
     const users = C360_STEPS.filter((step) => stepUses(io.byStep.get(step.id), 'cnx_boond')).map(
       (step) => step.task.name,
     );
-    expect(users).toEqual(['extract-boondmanager', 'extract-contrats']);
+    expect(users).toEqual(['extract-boondmanager', 'extract-contracts']);
   });
 
-  it('au plus deux pastilles par rangée, puis « +N »', () => {
+  it('at most two pills per row, then “+N”', () => {
     expect(visiblePills(['a'])).toEqual({ shown: ['a'], more: [] });
     expect(visiblePills(['a', 'b'])).toEqual({ shown: ['a', 'b'], more: [] });
     expect(visiblePills(['a', 'b', 'c'])).toEqual({ shown: ['a', 'b'], more: ['c'] });
     expect(visiblePills(['a', 'b', 'c', 'd', 'e']).more).toHaveLength(3);
   });
 
-  it('une même connexion liée deux fois par un job : UNE pastille, ses deux préfixes', () => {
+  it('a same connection bound twice by a job: ONE pill, its two prefixes', () => {
     const steps: EditorStep[] = [{ id: 's-1', task: { name: 'x', type: 'job', ref: 'job_x' } }];
     const jobs = [
       {
@@ -79,11 +79,11 @@ describe('entrées et sorties des cartes (pastilles)', () => {
     const sources = result.byStep.get('s-1')!.sources;
     expect(sources.map((pill) => pill.prefixes)).toEqual([['A', 'A2'], ['B'], ['C']]);
     expect(visiblePills(sources).more.map((pill) => pill.connectionId)).toEqual(['cnx_c']);
-    // Noms inconnus (liste des connexions non chargée) : pas de nom, la carte montre l'identifiant court.
+    // Unknown names (connection list not loaded): no name, the card shows the short id.
     expect(sources[0]!.name).toBeUndefined();
   });
 
-  it('une étape script qui porte ses liaisons les montre ; la définition n’en gagne aucune', () => {
+  it('a script step carrying its bindings shows them; the definition gains none', () => {
     const steps: EditorStep[] = [
       {
         id: 's-1',
@@ -94,7 +94,7 @@ describe('entrées et sorties des cartes (pastilles)', () => {
           connection_bindings: [{ connection_id: 'cnx_a', role: 'destination', prefix: 'OUT' }],
         },
       },
-      { id: 's-2', task: { name: 'run', type: 'job', ref: 'job_inconnu' } },
+      { id: 's-2', task: { name: 'run', type: 'job', ref: 'job_unknown' } },
     ];
     const result = workflowIo(steps, []);
     expect(result.byStep.get('s-1')!.destinations.map((pill) => pill.connectionId)).toEqual(['cnx_a']);
@@ -103,7 +103,7 @@ describe('entrées et sorties des cartes (pastilles)', () => {
   });
 });
 
-describe('nom court d’une connexion', () => {
+describe('short name of a connection', () => {
   it.each([
     ['c360-ui-boondmanager-com', 'boondmanager'],
     ['c360-app-pennylane-com-france', 'pennylane-france'],
@@ -123,19 +123,19 @@ describe('nom court d’une connexion', () => {
     ['pennylane-france', 'pen…france'],
     ['boondmock', 'boondmock'],
     ['microsoftonline', 'micro…line'],
-  ])('deux pastilles sur une rangée : %s → %s (coupé au milieu)', (label, expected) => {
+  ])('two pills on a row: %s → %s (cut in the middle)', (label, expected) => {
     expect(pairLabel(label)).toBe(expected);
     expect(pairLabel(label).length).toBeLessThanOrEqual(10);
   });
 
-  it('une rangée garde ses libellés s’ils tiennent ensemble, sinon coupe au milieu', () => {
+  it('a row keeps its labels if they fit together, otherwise cuts in the middle', () => {
     expect(rowLabels(['referentiel-pg', 'iris'])).toEqual(['referentiel-pg', 'iris']);
     expect(rowLabels(['pennylanemock-lyon', 'pennylanemock-paris'])).toEqual(['penny…lyon', 'penn…paris']);
     expect(rowLabels(['pennylanemock-lyon'])).toEqual(['pennylanemock-lyon']);
     expect(rowLabels(['boondmanager', 'pennylanemock-lyon'])).toEqual(['boond…ager', 'penny…lyon']);
   });
 
-  it('le préfixe commun est retiré seulement s’il est partagé et laisse un nom', () => {
+  it('the common prefix is removed only if shared and it leaves a name', () => {
     expect(commonNamePrefix(['c360-a', 'c360-base'])).toBe('c360-');
     expect(commonNamePrefix(['pg-conso'])).toBe('');
     expect(commonNamePrefix(['pg-conso', 'referentiel-pg'])).toBe('');

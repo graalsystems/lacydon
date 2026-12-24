@@ -1,20 +1,20 @@
 [project]
 name = "graal-edge-agent"
 version = "0.1.0"
-description = "Agent edge de graal : écoute ses ordres sur MQTT 5, les vérifie et les exécute sur le k3s local (ADR 0085, protocole v1)."
+description = "graal edge agent: listens for its orders over MQTT 5, verifies them and executes them on the local k3s (ADR 0085, protocol v1)."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = "Apache-2.0"
 
-# Dépendances de RUNTIME, épinglées à la version exacte (relevées sur PyPI le 2026-10-19, chacune
-# publiée depuis plus de deux semaines). Le reste (outbox, état) est en bibliothèque standard
+# RUNTIME dependencies, pinned to the exact version (taken from PyPI on 2026-10-19, each one
+# published for more than two weeks). The rest (outbox, state) is in the standard library
 # (sqlite3, urllib, json, gzip).
-#  - paho-mqtt : client MQTT 5 (WSS). 2.1.0 est la dernière 2.x ; `mqtt.GraalMqttClient` remplace
-#    une méthode interne pour le tunnel HTTP CONNECT : l'épinglage exact est VOULU (test de garde).
-#  - cryptography : ECDSA P-256, CSR PKCS#10.
-#  - kubernetes : client officiel (36.0.3, 2026-07-13 ; la 37.0.1 a dix jours).
-#  - PyYAML : lecture de edge-agent.yaml et policy.yaml (déjà tirée par kubernetes ; nommée parce
-#    qu'importée directement).
+#  - paho-mqtt: MQTT 5 client (WSS). 2.1.0 is the last 2.x; `mqtt.GraalMqttClient` replaces
+#    an internal method for the HTTP CONNECT tunnel: the exact pinning is INTENDED (guard test).
+#  - cryptography: ECDSA P-256, PKCS#10 CSR.
+#  - kubernetes: official client (36.0.3, 2026-07-13; 37.0.1 is ten days old).
+#  - PyYAML: reading of edge-agent.yaml and policy.yaml (already pulled by kubernetes; named because
+#    imported directly).
 dependencies = [
     "paho-mqtt==2.1.0",
     "cryptography==50.0.2",

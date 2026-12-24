@@ -17,11 +17,11 @@ logger = logging.getLogger(__name__)
 
 
 class AggregationVisitor(AbstractVisitor):
-    """Agrégations nommées, émises dans `.agg(**{"alias": ("colonne", "fonction")})`.
+    """Named aggregations, emitted in `.agg(**{"alias": ("column", "function")})`.
 
-    La forme `**{…}` accepte n'importe quel nom de colonne : l'ancienne forme
-    `mean_{colonne}=(…)` faisait du nom de colonne un nom de paramètre Python,
-    donc du code.
+    The `**{…}` form accepts any column name: the old form
+    `mean_{column}=(…)` turned the column name into a Python parameter name,
+    hence into code.
     """
 
     def __init__(self, task, buffer):

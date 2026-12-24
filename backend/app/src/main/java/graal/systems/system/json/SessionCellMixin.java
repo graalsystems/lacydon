@@ -12,12 +12,12 @@ package graal.systems.system.json;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/** {@code SessionCell} et {@code SessionResult} au contrat (snake_case). */
+/** {@code SessionCell} and {@code SessionResult} in the contract (snake_case). */
 public abstract class SessionCellMixin {
     @JsonProperty("timeout_seconds")
     private Integer timeoutSeconds;
 
-    /** Mixin de {@link graal.systems.system.SessionResult}. */
+    /** Mixin of {@link graal.systems.system.SessionResult}. */
     public abstract static class Result {
         @JsonProperty("execution_count")
         private Integer executionCount;

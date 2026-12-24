@@ -31,8 +31,8 @@ const exitOf = (fn: () => unknown) => {
   return 'none';
 };
 
-describe('rendu du krb5.conf', () => {
-  it("remplace l'ancre PKINIT par le chemin de ca_pem et garde le reste à l'octet près", () => {
+describe('krb5.conf rendering', () => {
+  it('replaces the PKINIT anchor with the ca_pem path and keeps the rest byte for byte', () => {
     const conf = renderKrb5Conf(TEMPLATE, REALM, '/home/alice/.config/graal/kerberos/ACME.GRAAL.TEST/ca.pem');
     expect(conf).not.toContain(ANCHORS_PLACEHOLDER);
     expect(conf).toContain(
@@ -45,7 +45,7 @@ describe('rendu du krb5.conf', () => {
     expect(conf).toContain('udp_preference_limit = 1');
   });
 
-  it('avec proxy_url (KG2c), chaque kdc du realm devient le relais HTTPS', () => {
+  it('with proxy_url (KG2c), each kdc of the realm becomes the HTTPS relay', () => {
     const conf = renderKrb5Conf(
       TEMPLATE,
       REALM,
@@ -56,7 +56,7 @@ describe('rendu du krb5.conf', () => {
     expect(conf).not.toContain('svc.cluster.local');
   });
 
-  it('refuse toute directive hors de la liste blanche (greffon, include, cache, autre realm, autre ancre)', () => {
+  it('refuses any directive outside the allowlist (plugin, include, cache, other realm, other anchor)', () => {
     const hostile: [string, string][] = [
       ['[plugins]', `${TEMPLATE}[plugins]\n    kdcpreauth = {\n        module = evil:/tmp/evil.so\n    }\n`],
       ['include', `include /tmp/evil.conf\n${TEMPLATE}`],
@@ -65,12 +65,12 @@ describe('rendu du krb5.conf', () => {
         'default_ccache_name',
         TEMPLATE.replace('[libdefaults]\n', '[libdefaults]\n    default_ccache_name = FILE:/tmp/x\n'),
       ],
-      ['autre realm', TEMPLATE.replace(`    ${REALM} = {`, '    EVIL.TEST = {')],
+      ['other realm', TEMPLATE.replace(`    ${REALM} = {`, '    EVIL.TEST = {')],
       ['default_realm', TEMPLATE.replace(`default_realm = ${REALM}`, 'default_realm = EVIL.TEST')],
-      ['autre ancre', TEMPLATE.replace('FILE:@GRAAL_PKINIT_ANCHORS@', 'FILE:/tmp/evil-ca.pem')],
+      ['other anchor', TEMPLATE.replace('FILE:@GRAAL_PKINIT_ANCHORS@', 'FILE:/tmp/evil-ca.pem')],
       ['[domain_realm]', `${TEMPLATE}[domain_realm]\n    .example.com = ${REALM}\n`],
-      ['séquence ANSI', TEMPLATE.replace('rdns = false', 'rdns = false\u001b[2J')],
-      ['kdc illisible', TEMPLATE.replace('kdc = kdc-acme', 'kdc = $(evil) kdc-acme')],
+      ['ANSI sequence', TEMPLATE.replace('rdns = false', 'rdns = false\u001b[2J')],
+      ['kdc unreadable', TEMPLATE.replace('kdc = kdc-acme', 'kdc = $(evil) kdc-acme')],
     ];
     for (const [name, conf] of hostile) {
       expect(
@@ -80,7 +80,7 @@ describe('rendu du krb5.conf', () => {
     }
   });
 
-  it('refuse un krb5.conf sans ancre, un chemin relatif ou porteur de retour à la ligne', () => {
+  it('refuses a krb5.conf without an anchor, a relative path or one carrying a newline', () => {
     expect(exitOf(() => renderKrb5Conf('[libdefaults]\n', REALM, '/tmp/ca.pem'))).toBe(EXIT.error);
     expect(exitOf(() => renderKrb5Conf(TEMPLATE, REALM, 'ca.pem'))).toBe(EXIT.error);
     expect(exitOf(() => renderKrb5Conf(TEMPLATE, REALM, '/tmp/x\n    kdc = evil:88'))).toBe(EXIT.error);
@@ -91,7 +91,7 @@ describe('rendu du krb5.conf', () => {
     ).toBe(EXIT.error);
   });
 
-  it("refuse un proxy_url qui sortirait de la ligne du profil, ou qui n'est pas https", () => {
+  it('refuses a proxy_url that would break out of the profile line, or that is not https', () => {
     expect(checkProxyUrl('https://app.example.com/api/v1/kerberos/kdcproxy/abc', {})).toBeTruthy();
     expect(exitOf(() => checkProxyUrl('http://app.example.com/kdcproxy', {}))).toBe(EXIT.error);
     expect(exitOf(() => checkProxyUrl('https://a.example/x\n}\n[realms]', {}))).toBe(EXIT.error);
@@ -100,8 +100,8 @@ describe('rendu du krb5.conf', () => {
   });
 });
 
-describe('ligne de kinit', () => {
-  it('rend un TABLEAU d’arguments : -X X509_user_identity=FILE:cert,key, -c cache, principal', () => {
+describe('kinit line', () => {
+  it('returns an ARRAY of arguments : -X X509_user_identity=FILE:cert,key, -c cache, principal', () => {
     expect(
       kinitArgs({
         certPath: '/tmp/graal-kinit-x/cert.pem',
@@ -118,7 +118,7 @@ describe('ligne de kinit', () => {
     ]);
   });
 
-  it('refuse un principal ou un chemin qui changerait le sens de la ligne', () => {
+  it('refuses a principal or a path that would change the meaning of the line', () => {
     const base = { certPath: '/t/c.pem', keyPath: '/t/k.pem', cache: 'FILE:/tmp/cc' };
     for (const principal of ['-k', `carole@${REALM} -V`, `Carole@${REALM}`, `a/b@${REALM}`, 'carole', '']) {
       expect(
@@ -133,13 +133,13 @@ describe('ligne de kinit', () => {
     expect(exitOf(() => kinitArgs({ ...base, cache: '-V', principal: `c@${REALM}` }))).toBe(EXIT.usage);
   });
 
-  it('principal : seul nom@REALM du realm annoncé', () => {
+  it('principal: only name@REALM of the announced realm', () => {
     expect(checkPrincipal(`alice-acme.fr@${REALM}`, REALM)).toBe(`alice-acme.fr@${REALM}`);
     expect(exitOf(() => checkPrincipal('alice@OTHER.REALM', REALM))).toBe(EXIT.error);
     expect(exitOf(() => checkPrincipal(`krbtgt/${REALM}@${REALM}`, REALM))).toBe(EXIT.error);
   });
 
-  it('cache : KRB5CCNAME, sinon FILE:/tmp/krb5cc_<uid> ; un chemin absolu devient FILE:', () => {
+  it('cache: KRB5CCNAME, otherwise FILE:/tmp/krb5cc_<uid>; an absolute path becomes FILE:', () => {
     expect(defaultCache({ env: {}, uid: 1000 })).toBe('FILE:/tmp/krb5cc_1000');
     expect(defaultCache({ env: { KRB5CCNAME: 'FILE:/run/user/1000/cc' }, uid: 1000 })).toBe(
       'FILE:/run/user/1000/cc',
@@ -148,7 +148,7 @@ describe('ligne de kinit', () => {
     expect(checkCache('DIR:/tmp/ccdir')).toBe('DIR:/tmp/ccdir');
   });
 
-  it('--kinit : chemin absolu ; klist et kdestroy à côté', () => {
+  it('--kinit: absolute path; klist and kdestroy next to it', () => {
     expect(tools(undefined)).toEqual({ kinit: 'kinit', klist: 'klist', kdestroy: 'kdestroy' });
     expect(tools('/opt/krb5/bin/kinit')).toEqual({
       kinit: '/opt/krb5/bin/kinit',
@@ -159,8 +159,8 @@ describe('ligne de kinit', () => {
   });
 });
 
-describe('Kerberos du poste', () => {
-  it('lit la version de MIT', () => {
+describe('workstation Kerberos', () => {
+  it('reads the MIT version', () => {
     expect(parseMitVersion('Kerberos 5 version 1.21.3\n')).toEqual([1, 21]);
     expect(parseMitVersion('klist (Heimdal 1.5.1apple1)')).toBeUndefined();
   });
@@ -197,12 +197,12 @@ describe('Kerberos du poste', () => {
     }
   };
 
-  it('MIT 1.21 avec le greffon PKINIT : accepté', async () => {
+  it('MIT 1.21 with the PKINIT plugin: accepted', async () => {
     const prefix = fakeKrb5();
     expect(await check('Kerberos 5 version 1.21.3', { kinit: join(prefix, 'bin', 'kinit') })).toBe('1.21');
   });
 
-  it('MIT trop ancien, Heimdal, absent, Windows : code 6 et un message qui le dit', async () => {
+  it('MIT too old, Heimdal, missing, Windows: code 6 and a message that says so', async () => {
     const old = (await check('Kerberos 5 version 1.12.1', {
       kinit: join(fakeKrb5(), 'bin', 'kinit'),
     })) as CliError;
@@ -220,10 +220,10 @@ describe('Kerberos du poste', () => {
     expect(windows.message).toContain('Windows');
   });
 
-  it('MIT sans greffon PKINIT : code 6, paquet à installer nommé', async () => {
+  it('MIT without the PKINIT plugin: code 6, package to install named', async () => {
     const prefix = mkdtempSync(join(tmpdir(), 'graal-krb5-nopkinit-'));
     const result = await check('Kerberos 5 version 1.21.3', { kinit: join(prefix, 'bin', 'kinit') });
-    // Sur un poste qui a lui-même le greffon dans /usr/lib, la recherche le trouve : c'est voulu.
+    // On a workstation that itself has the plugin in /usr/lib, the search finds it: that is intended.
     if (typeof result === 'string') return;
     expect(result.exitCode).toBe(EXIT.kerberos);
     expect(result.message).toContain('PKINIT plugin');

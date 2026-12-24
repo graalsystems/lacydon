@@ -8,10 +8,10 @@ import { cn } from '@/lib/utils';
 import { shortReference } from './errors';
 
 /**
- * « Référence : 4bf92f35 » + bouton copier : la référence de corrélation d'un échec serveur, que
- * l'utilisateur transmet au support pour retrouver la requête dans les journaux de graal-api.
- * Affiche les 8 premiers caractères, copie la valeur entière. Pas de télémétrie externe : c'est
- * le seul lien entre ce que voit l'utilisateur et ce que le serveur a journalisé.
+ * "Référence : 4bf92f35" + copy button: the correlation reference of a server failure, which
+ * the user passes to support to find the request in the graal-api logs.
+ * Displays the first 8 characters, copies the whole value. No external telemetry: it is
+ * the only link between what the user sees and what the server logged.
  */
 export function ProblemReference({ traceId, className }: { traceId: string; className?: string }) {
   const { t } = useTranslation();

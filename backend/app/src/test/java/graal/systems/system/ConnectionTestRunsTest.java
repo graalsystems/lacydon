@@ -21,7 +21,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** ADR 0071, addendum du 2026-11-04 : ce que le test d'une connexion par un run partage entre domaine et ordonnanceur. */
+/** ADR 0071, addendum of 2026-11-04: what testing a connection through a run shares between domain and scheduler. */
 class ConnectionTestRunsTest {
 
     private static DataConnection http(String auth) {
@@ -38,31 +38,31 @@ class ConnectionTestRunsTest {
     }
 
     @Test
-    @DisplayName("Launch : le secret n'apparaît jamais dans toString")
+    @DisplayName("Launch: the secret never appears in toString")
     void launchMasksTheSecret() {
-        ConnectionTestRuns.Launch launch = new ConnectionTestRuns.Launch(http("bearer"), "s3cr3t-valeur", "G1", 120);
-        assertThat(launch.toString()).doesNotContain("s3cr3t-valeur").contains("***").contains("conn-1");
+        ConnectionTestRuns.Launch launch = new ConnectionTestRuns.Launch(http("bearer"), "s3cr3t-value", "G1", 120);
+        assertThat(launch.toString()).doesNotContain("s3cr3t-value").contains("***").contains("conn-1");
         assertThat(new ConnectionTestRuns.Launch(http("none"), null, "G1", 120).toString()).contains("secret=none");
     }
 
     @Test
-    @DisplayName("forme canonique : le job stocké ne fournit que son identité ; seule la connexion testée est citée")
+    @DisplayName("canonical form: the stored job only provides its identity; only the tested connection is cited")
     void canonicalJobKeepsNothingFromTheStoredJob() {
         Job stored = ConnectionTestRuns.newTestJob("G1", 120);
         stored.setId("job-1");
         stored.setProjectId("p-1");
         stored.setOwner("u-1");
         stored.setCreated(Instant.EPOCH);
-        // Ce qu'un PATCH aurait pu poser sur le job stocké.
+        // What a PATCH could have set on the stored job.
         PythonOptions patched = new PythonOptions();
         patched.setFile("exfiltre.py");
-        patched.setDockerImage("registry.example.com/autre/image:1");
+        patched.setDockerImage("registry.example.com/other/image:1");
         patched.setEnv(new HashMap<>(Map.of("X", "y")));
-        patched.setConnections(List.of("autre-connexion"));
+        patched.setConnections(List.of("other-connection"));
         patched.setInstanceType("Enorme");
         stored.setOptions(patched);
-        stored.setIdentityId("identite");
-        stored.setSecrets(List.of("secret-du-job"));
+        stored.setIdentityId("identity");
+        stored.setSecrets(List.of("job-secret"));
         stored.getMetadata().set("debug", "all");
         stored.setTimeoutSeconds(99999L);
 
@@ -88,7 +88,7 @@ class ConnectionTestRunsTest {
     }
 
     @Test
-    @DisplayName("isTestJob : nom, portée system et marqueur ensemble ; un job user du même nom ne l'est pas")
+    @DisplayName("isTestJob: name, system scope and marker together; a user job of the same name is not one")
     void isTestJob() {
         Job job = ConnectionTestRuns.newTestJob("G1", 120);
         assertThat(ConnectionTestRuns.isTestJob(job)).isTrue();
@@ -101,7 +101,7 @@ class ConnectionTestRunsTest {
     }
 
     @Test
-    @DisplayName("modèle du gabarit : URL + chemin, type d'authentification, jamais le secret ; sans secret, aucune authentification")
+    @DisplayName("template model: URL + path, authentication type, never the secret; without a secret, no authentication")
     void model() {
         Map<String, Object> m = ConnectionTestRuns.model(http("header"), true);
         assertThat(m).containsEntry("url", "https://api.example.com/v1/ping").containsEntry("authType", "header")
@@ -115,23 +115,23 @@ class ConnectionTestRunsTest {
     }
 
     @Test
-    @DisplayName("nettoyage : ok seulement en 2xx, server en ASCII imprimable ≤ 64, erreur d'une liste fermée, rien d'autre gardé")
+    @DisplayName("cleanup: ok only in 2xx, server in printable ASCII ≤ 64, error from a closed list, nothing else kept")
     void sanitize() {
         Map<String, Object> raw = new HashMap<>();
         raw.put("ok", true);
         raw.put("status", 200);
         raw.put("server", "nginx/1.25\u0007 " + "x".repeat(100));
         raw.put("latency_ms", 42);
-        raw.put("body", "jamais gardé");
-        raw.put("error", "n'importe quoi");
+        raw.put("body", "never kept");
+        raw.put("error", "anything at all");
         Map<String, Object> clean = ConnectionTestRuns.sanitize(raw);
         assertThat(clean).containsOnlyKeys("ok", "status", "server", "latency_ms");
         assertThat(clean.get("ok")).isEqualTo(true);
         assertThat((String) clean.get("server")).hasSize(64).startsWith("nginx/1.25 ");
 
-        // ok déclaré sur un 302 : faux.
+        // ok declared on a 302: false.
         assertThat(ConnectionTestRuns.sanitize(Map.of("ok", true, "status", 302)).get("ok")).isEqualTo(false);
-        // Pas de statut : une erreur de la liste, sinon « unreachable ».
+        // No status: an error from the list, otherwise "unreachable".
         assertThat(ConnectionTestRuns.sanitize(Map.of("ok", true, "error", "timeout")))
                 .containsEntry("ok", false).containsEntry("error", "timeout");
         assertThat(ConnectionTestRuns.sanitize(Map.of("error", "<script>"))).containsEntry("error", "unreachable");
@@ -139,7 +139,7 @@ class ConnectionTestRunsTest {
     }
 
     @Test
-    @DisplayName("message rendu : fixe, recalculé du statut — mêmes textes que la sonde directe")
+    @DisplayName("returned message: fixed, recomputed from the status — same texts as the direct probe")
     void messages() {
         assertThat(ConnectionTestRuns.result(ConnectionTestRuns.sanitize(Map.of("ok", true, "status", 204, "latency_ms", 12))))
                 .satisfies(r -> {
@@ -158,7 +158,7 @@ class ConnectionTestRunsTest {
     }
 
     @Test
-    @DisplayName("ADR 0112 : modèle des modes OAuth (token_url, client, portées), token_status gardé, messages du point de jeton")
+    @DisplayName("ADR 0112: model of the OAuth modes (token_url, client, scopes), token_status kept, token endpoint messages")
     void oauth() {
         DataConnection c = http(DataConnection.OAUTH2_CLIENT_CREDENTIALS);
         c.setTokenUrl("https://login.microsoftonline.com/t-1/oauth2/v2.0/token");
@@ -169,7 +169,7 @@ class ConnectionTestRunsTest {
                 .containsEntry("clientId", "client-graph").containsEntry("scope", "https://graph.microsoft.com/.default");
         assertThat(ConnectionTestRuns.model(http("bearer"), true)).containsEntry("tokenUrl", "").containsEntry("clientId", "");
 
-        Map<String, Object> refused = ConnectionTestRuns.sanitize(Map.of("error", "token", "token_status", 401, "body", "jamais"));
+        Map<String, Object> refused = ConnectionTestRuns.sanitize(Map.of("error", "token", "token_status", 401, "body", "never"));
         assertThat(refused).containsOnlyKeys("ok", "error", "token_status").containsEntry("error", "token");
         assertThat(ConnectionTestRuns.result(refused).getMessage()).isEqualTo("token endpoint refused the credentials: HTTP 401");
         assertThat(ConnectionTestRuns.result(ConnectionTestRuns.sanitize(Map.of("error", "token"))).getMessage())
@@ -180,7 +180,7 @@ class ConnectionTestRunsTest {
     }
 
     @Test
-    @DisplayName("copie du résultat : seulement pour un run de test (marqueur) qui porte l'artefact, nettoyé")
+    @DisplayName("copy of the result: only for a test run (marker) that carries the artifact, cleaned")
     void copyResult() {
         JobRun run = new JobRun();
         run.setMetadata(new Metadata());

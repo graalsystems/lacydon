@@ -24,9 +24,9 @@ public interface UsageManagerInputPort {
     Mono<Usage> createUsage(Tenant tenant, Usage usage);
 
     /**
-     * L'usage d'une période DÉJÀ mesurée par la plateforme (appel interne, BillingBridges ; 2026-10-26) : il
-     * garde sa date — la fin de la période, qui décide du mois facturé —, ramenée à maintenant si elle est
-     * absente ou dans le futur. {@link #createUsage} ({@code POST /usages}) date toujours de maintenant.
+     * The usage of a period ALREADY measured by the platform (internal call, BillingBridges; 2026-10-26): it
+     * keeps its date — the end of the period, which decides the billed month —, brought back to now if it is
+     * absent or in the future. {@link #createUsage} ({@code POST /usages}) always dates from now.
      */
     Mono<Usage> recordUsage(Tenant tenant, Usage usage);
 

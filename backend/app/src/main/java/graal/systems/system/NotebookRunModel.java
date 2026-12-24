@@ -12,10 +12,10 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Le modèle du gabarit {@code notebook.run.sh.ftl} (ADR 0042 §4) : les valeurs de l'utilisateur
- * passent au gabarit déjà ENCODÉES (notebook inline et paramètres en base64, le reste entre
- * apostrophes par {@code shq}). Partagé par l'ordonnanceur Kubernetes et par le chemin edge
- * (ADR 0085), qui rendent le même {@code run.sh}.
+ * The model of the {@code notebook.run.sh.ftl} template (ADR 0042 §4): the user's values
+ * reach the template already ENCODED (inline notebook and parameters in base64, the rest in
+ * single quotes via {@code shq}). Shared by the Kubernetes scheduler and by the edge path
+ * (ADR 0085), which render the same {@code run.sh}.
  */
 public final class NotebookRunModel {
 

@@ -5,7 +5,7 @@ import { validateJsonSchema, type JsonSchema } from '@/test/json-schema';
 import { CONNECTOR_NODES } from './connectors';
 import { CONNECTORS_PIPELINE, SFTP_FINGERPRINT } from './connectors-pipeline';
 import { DagConversionError, toDag, type LowCodeDag } from './dag';
-import connecteurs from './fixtures/connecteurs.dag.json';
+import connectors from './fixtures/connectors.dag.json';
 import lowcodeSchema from './fixtures/lowcode-dag.schema.json';
 import type { GraalNode } from './graph-flow';
 import { NODE_TYPES, type NodeParams, type NodeTypeId } from './node-types';
@@ -25,7 +25,7 @@ const node = (id: string, nodeType: NodeTypeId, params: NodeParams): GraalNode =
 });
 const edge = (source: string, target: string): Edge => ({ id: `${source}-${target}`, source, target });
 
-/** Une source suivie d'une écriture JSON locale : assez pour convertir une boîte de source seule. */
+/** A source followed by a local JSON write: enough to convert a source box alone. */
 const source = (nodeType: NodeTypeId, params: NodeParams) =>
   toDag(
     'x',
@@ -33,7 +33,7 @@ const source = (nodeType: NodeTypeId, params: NodeParams) =>
     [edge('src', 'out')],
   );
 
-/** Une lecture locale typée suivie de la boîte de destination ou de transformation étudiée. */
+/** A typed local read followed by the destination or transformation box under study. */
 const after = (nodeType: NodeTypeId, params: NodeParams, structure = 'id:int64, nom:str') => {
   const nodes = [node('src', 'readJson', { path: '/in/x', structure }), node('t', nodeType, params)];
   const edges = [edge('src', 't')];
@@ -46,7 +46,7 @@ const after = (nodeType: NodeTypeId, params: NodeParams, structure = 'id:int64, 
 
 const paramsOf = (dag: LowCodeDag, id: string) => dag.tasks.find((task) => task.id === id)!.params;
 
-/** La raison et le détail d'un refus, `['accepté']` sinon. */
+/** The reason and detail of a refusal, `['accepté']` otherwise. */
 const refusal = (run: () => unknown): string[] => {
   try {
     run();
@@ -59,23 +59,23 @@ const refusal = (run: () => unknown): string[] => {
 
 const SQL: NodeParams = {
   dbms: 'postgresql',
-  host: 'pg.exemple.internal',
+  host: 'pg.example.internal',
   database: 'conso',
-  table: 'mesures',
-  user: 'lecteur',
+  table: 'measurements',
+  user: 'reader',
   password: '${secret:pg-conso}',
 };
 const SFTP: NodeParams = {
-  host: 'sftp.exemple.fr',
+  host: 'sftp.example.com',
   user: 'graal',
   password: '${secret:sftp}',
   hostKey: SFTP_FINGERPRINT,
   path: '/depot/x.csv',
 };
 
-describe('boîtes de connecteurs (lot L07) — palette et conversion vers le moteur', () => {
-  it('chaque connecteur et la tâche expect ont leur boîte, sa traduction et ses champs', () => {
-    // 22 avec les huit boîtes des magasins gérés (ADR 0120 : lecture et écriture par moteur).
+describe('connector blocks (lot L07) — palette and conversion to the engine', () => {
+  it('each connector and the expect task have their block, its translation and its fields', () => {
+    // 22 with the eight managed store boxes (ADR 0120: read and write per engine).
     expect(CONNECTOR_NODES).toHaveLength(22);
     const t = (key: string) => key;
     for (const id of CONNECTOR_NODES) {
@@ -85,20 +85,20 @@ describe('boîtes de connecteurs (lot L07) — palette et conversion vers le mot
   });
 
   /**
-   * `fixtures/connecteurs.dag.json` est rejouée contre le VRAI moteur par
-   * `scripts/lowcode-dag-check.py` (voir `dag.test.ts`). Si `toDag` change : régénérer la fixture
-   * (le `JSON.stringify(dag, null, 2)` de ce DAG), puis rejouer le script.
+   * `fixtures/connectors.dag.json` is replayed against the REAL engine by
+   * `scripts/lowcode-dag-check.py` (see `dag.test.ts`). If `toDag` changes: regenerate the fixture
+   * (the `JSON.stringify(dag, null, 2)` of this DAG), then rerun the script.
    */
-  it('le pipeline des connecteurs est exactement la fixture rejouée contre le moteur', () => {
-    expect(toDag('connecteurs', CONNECTORS_PIPELINE.nodes, CONNECTORS_PIPELINE.edges)).toEqual(connecteurs);
+  it('the connector pipeline is exactly the fixture replayed against the engine', () => {
+    expect(toDag('connectors', CONNECTORS_PIPELINE.nodes, CONNECTORS_PIPELINE.edges)).toEqual(connectors);
   });
 
-  it('la fixture respecte le schéma pydantic du moteur (instantané JSON Schema)', () => {
-    expect(validateJsonSchema(connecteurs, SCHEMA).join('\n')).toBe('');
+  it('the fixture respects the engine’s pydantic schema (JSON Schema snapshot)', () => {
+    expect(validateJsonSchema(connectors, SCHEMA).join('\n')).toBe('');
   });
 
-  it('la fixture passe par chaque forme nouvelle du moteur', () => {
-    const dag = connecteurs as LowCodeDag;
+  it('the fixture goes through each new form of the engine', () => {
+    const dag = connectors as LowCodeDag;
     const shapes = new Set(
       dag.tasks.map((task) => {
         const params = task.params as {
@@ -131,7 +131,7 @@ describe('boîtes de connecteurs (lot L07) — palette et conversion vers le mot
       'expect',
     ])
       expect(shapes).toContain(shape);
-    // Les sept contrôles du moteur.
+    // The engine's seven checks.
     const checks = dag.tasks
       .filter((task) => task.type === 'expect')
       .flatMap((task) => (task.params['checks'] as { check: string }[]).map((check) => check.check));
@@ -140,7 +140,7 @@ describe('boîtes de connecteurs (lot L07) — palette et conversion vers le mot
     );
   });
 
-  it('aucun secret en clair : chaque champ secret est une référence ${secret:<id>}', () => {
+  it('no clear-text secret: each secret field is a ${secret:<id>} reference', () => {
     const secrets: string[] = [];
     const walk = (value: unknown, key = '') => {
       if (Array.isArray(value)) value.forEach((item) => walk(item));
@@ -148,29 +148,29 @@ describe('boîtes de connecteurs (lot L07) — palette et conversion vers le mot
         Object.entries(value).forEach(([name, item]) => walk(item, name));
       else if (['password', 'private_key', 'token'].includes(key)) secrets.push(String(value));
     };
-    walk(connecteurs);
+    walk(connectors);
     expect(secrets.length).toBeGreaterThanOrEqual(8);
     expect(secrets.every((value) => /^\$\{secret:[a-z0-9][a-z0-9-]{0,63}\}$/u.test(value))).toBe(true);
   });
 });
 
-describe('lecture et écriture SQL — cinq SGBD', () => {
+describe('SQL read and write — five DBMS', () => {
   it.each(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle'])(
-    '%s : url <sgbd>://<hôte>, port et schéma facultatifs, ssl_mode omis par défaut',
+    '%s: url <dbms>://<host>, optional port and schema, ssl_mode omitted by default',
     (dbms) => {
       const object = paramsOf(source('readSql', { ...SQL, dbms }), 'src')['object'];
       expect(object).toEqual({
         type: 'jdbc',
-        url: `${dbms}://pg.exemple.internal`,
+        url: `${dbms}://pg.example.internal`,
         db: 'conso',
-        table: 'mesures',
-        user: 'lecteur',
+        table: 'measurements',
+        user: 'reader',
         password: '${secret:pg-conso}',
       });
     },
   );
 
-  it('port en chaîne (forme du moteur), schéma et TLS quand ils sont donnés ; écriture : mode', () => {
+  it('port as a string (engine shape), schema and TLS when given; write: mode', () => {
     const dag = after('writeTable', {
       ...SQL,
       port: '6432',
@@ -183,12 +183,12 @@ describe('lecture et écriture SQL — cinq SGBD', () => {
       connector: { type: 'sql' },
       object: {
         type: 'jdbc',
-        url: 'postgresql://pg.exemple.internal',
+        url: 'postgresql://pg.example.internal',
         port: '6432',
         db: 'conso',
         schema_db: 'curated',
-        table: 'mesures',
-        user: 'lecteur',
+        table: 'measurements',
+        user: 'reader',
         password: '${secret:pg-conso}',
         ssl_mode: 'verify',
         mode: 'append',
@@ -197,7 +197,7 @@ describe('lecture et écriture SQL — cinq SGBD', () => {
     expect(validateJsonSchema(dag, SCHEMA).join('\n')).toBe('');
   });
 
-  it('un mot de passe en clair est refusé en nommant le CHAMP, jamais la valeur', () => {
+  it('a clear-text password is refused naming the FIELD, never the value', () => {
     const [nodeId, reason, detail] = refusal(() => source('readSql', { ...SQL, password: 'hunter2' }));
     expect([nodeId, reason, detail]).toEqual(['src', 'badSecret', 'password']);
     try {
@@ -207,7 +207,7 @@ describe('lecture et écriture SQL — cinq SGBD', () => {
     }
   });
 
-  it('refuse un hôte, un port, une base, une table hors des formes fermées du moteur', () => {
+  it('refuses a host, port, database, table outside the engine’s closed forms', () => {
     expect(refusal(() => source('readSql', { ...SQL, host: 'pg/../x' }))).toEqual([
       'src',
       'badHost',
@@ -228,8 +228,8 @@ describe('lecture et écriture SQL — cinq SGBD', () => {
   });
 });
 
-describe('SFTP et HDFS', () => {
-  it('SFTP : empreinte obligatoire, exactement un de mot de passe et clé privée', () => {
+describe('SFTP and HDFS', () => {
+  it('SFTP: mandatory fingerprint, exactly one of password and private key', () => {
     expect(refusal(() => source('readSftp', { ...SFTP, hostKey: '' }))).toEqual([
       'src',
       'missingParam',
@@ -245,7 +245,7 @@ describe('SFTP et HDFS', () => {
       'missingParam',
       'password',
     ]);
-    expect(refusal(() => source('readSftp', { ...SFTP, privateKey: '${secret:cle}' }))).toEqual([
+    expect(refusal(() => source('readSftp', { ...SFTP, privateKey: '${secret:key}' }))).toEqual([
       'src',
       'badSecret',
       'privateKey',
@@ -257,12 +257,12 @@ describe('SFTP et HDFS', () => {
     ]);
   });
 
-  it('un chemin distant ne porte ni « .. », ni schéma, ni « ? »', () => {
-    for (const path of ['/depot/../etc/passwd', 'sftp://ailleurs/x', '/x?y', '/x#y'])
+  it('a remote path carries no “..”, scheme or “?”', () => {
+    for (const path of ['/depot/../etc/passwd', 'sftp://elsewhere/x', '/x?y', '/x#y'])
       expect(refusal(() => source('readSftp', { ...SFTP, path }))[1]).toBe('badPath');
   });
 
-  it('formats lus et écrits : JSON (lines), SAS (encodage), Parquet, CSV avec en-tête', () => {
+  it('formats read and written: JSON (lines), SAS (encoding), Parquet, CSV with header', () => {
     expect(
       paramsOf(source('readSftp', { ...SFTP, format: 'sas7bdat', encoding: 'cp1252' }), 'src')['object'],
     ).toEqual({
@@ -272,35 +272,35 @@ describe('SFTP et HDFS', () => {
     });
     expect(
       paramsOf(
-        after('writeHdfs', { namenode: 'nn.exemple', path: '/out', format: 'json', lines: 'false' }),
+        after('writeHdfs', { namenode: 'nn.example', path: '/out', format: 'json', lines: 'false' }),
         't',
       ),
     ).toEqual({
       type: 'file',
-      connector: { type: 'hdfs', options: { namenode: 'nn.exemple', http_port: 9870, rpc_port: 8020 } },
+      connector: { type: 'hdfs', options: { namenode: 'nn.example', http_port: 9870, rpc_port: 8020 } },
       object: { type: 'json', path: '/out', lines: false },
     });
-    // Kerberos (ADR 0105, lot H1) : le run porte le ticket, le nom d'utilisateur n'est pas envoyé.
+    // Kerberos (ADR 0105, lot H1): the run carries the ticket, the user name is not sent.
     expect(
       paramsOf(
         after('writeHdfs', {
-          namenode: 'nn.exemple',
+          namenode: 'nn.example',
           path: '/out',
           format: 'parquet',
           kerberos: 'true',
           user: 'ignore',
-          servicePrincipal: 'nn/_HOST@EXEMPLE.FR',
+          servicePrincipal: 'nn/_HOST@EXAMPLE.COM',
         }),
         't',
       )['connector'],
     ).toEqual({
       type: 'hdfs',
       options: {
-        namenode: 'nn.exemple',
+        namenode: 'nn.example',
         http_port: 9870,
         rpc_port: 8020,
         kerberos: true,
-        service_principal: 'nn/_HOST@EXEMPLE.FR',
+        service_principal: 'nn/_HOST@EXAMPLE.COM',
       },
     });
     expect(
@@ -318,13 +318,13 @@ describe('SFTP et HDFS', () => {
 });
 
 describe('API REST', () => {
-  const HTTP: NodeParams = { baseUrl: 'https://api.exemple.fr', path: '/v1/mesures' };
+  const HTTP: NodeParams = { baseUrl: 'https://api.example.com', path: '/v1/measurements' };
 
-  it('forme minimale : pas d’authentification, pas de pagination, 100 pages au plus', () => {
+  it('minimal form: no authentication, no pagination, 100 pages at most', () => {
     expect(paramsOf(source('readHttp', HTTP), 'src')).toEqual({
       type: 'http',
-      connector: { type: 'http', options: { base_url: 'https://api.exemple.fr', auth: { type: 'none' } } },
-      object: { path: '/v1/mesures', pagination: { type: 'none' }, max_pages: 100 },
+      connector: { type: 'http', options: { base_url: 'https://api.example.com', auth: { type: 'none' } } },
+      object: { path: '/v1/measurements', pagination: { type: 'none' }, max_pages: 100 },
     });
   });
 
@@ -336,8 +336,8 @@ describe('API REST', () => {
     ],
     [
       'cursor',
-      { pageParam: 'apres', cursorPath: 'meta.suivant' },
-      { type: 'cursor', param: 'apres', cursor_path: 'meta.suivant' },
+      { pageParam: 'after', cursorPath: 'meta.next' },
+      { type: 'cursor', param: 'after', cursor_path: 'meta.next' },
     ],
     ['link', {}, { type: 'link' }],
   ])('pagination %s', (pagination, extra, expected) => {
@@ -354,21 +354,21 @@ describe('API REST', () => {
     ],
     [
       'header',
-      { header: 'X-Api-Key', token: '${secret:api-cle}' },
-      { type: 'header', header: 'X-Api-Key', token: '${secret:api-cle}' },
+      { header: 'X-Api-Key', token: '${secret:api-key}' },
+      { type: 'header', header: 'X-Api-Key', token: '${secret:api-key}' },
     ],
-  ])('authentification %s, secret par référence', (auth, extra, expected) => {
+  ])('%s authentication, secret by reference', (auth, extra, expected) => {
     const dag = source('readHttp', { ...HTTP, auth, ...extra });
     const options = (paramsOf(dag, 'src')['connector'] as { options: Record<string, unknown> }).options;
     expect(options['auth']).toEqual(expected);
     expect(validateJsonSchema(dag, SCHEMA).join('\n')).toBe('');
   });
 
-  it('refuse une base_url avec chemin, un chemin « .. », un en-tête de transport, un jeton en clair', () => {
-    expect(refusal(() => source('readHttp', { ...HTTP, baseUrl: 'https://api.exemple.fr/v1' }))[1]).toBe(
+  it('refuses a base_url with a path, a “..” path, a transport header, a clear-text token', () => {
+    expect(refusal(() => source('readHttp', { ...HTTP, baseUrl: 'https://api.example.com/v1' }))[1]).toBe(
       'badUrl',
     );
-    expect(refusal(() => source('readHttp', { ...HTTP, baseUrl: 'https://u:p@api.exemple.fr' }))[1]).toBe(
+    expect(refusal(() => source('readHttp', { ...HTTP, baseUrl: 'https://u:p@api.example.com' }))[1]).toBe(
       'badUrl',
     );
     expect(refusal(() => source('readHttp', { ...HTTP, path: '/v1/../admin' }))[1]).toBe('badPath');
@@ -384,17 +384,17 @@ describe('API REST', () => {
   });
 });
 
-describe('Iceberg, CDC, contrôles qualité', () => {
-  it('Iceberg : `merge` exige des clés connues du schéma ; ailleurs, aucune clé n’est émise', () => {
+describe('Iceberg, CDC, quality checks', () => {
+  it('Iceberg: `merge` requires keys known to the schema; elsewhere, no key is emitted', () => {
     expect(refusal(() => after('writeIceberg', { table: 't', mode: 'merge', keys: '' }))).toEqual([
       't',
       'missingParam',
       'keys',
     ]);
-    expect(refusal(() => after('writeIceberg', { table: 't', mode: 'merge', keys: 'absente' }))).toEqual([
+    expect(refusal(() => after('writeIceberg', { table: 't', mode: 'merge', keys: 'absent' }))).toEqual([
       't',
       'unknownColumn',
-      'absente',
+      'absent',
     ]);
     expect(
       paramsOf(after('writeIceberg', { table: 't', mode: 'append', keys: 'id' }), 't')['object'],
@@ -405,10 +405,10 @@ describe('Iceberg, CDC, contrôles qualité', () => {
     expect(refusal(() => after('writeIceberg', { table: 'a-b' }))).toEqual(['t', 'badIdentifier', 'a-b']);
   });
 
-  it('CDC : le schéma propagé porte les colonnes du changement (_op, _lsn, _commit_ts, _table)', () => {
+  it('CDC: the propagated schema carries the change columns (_op, _lsn, _commit_ts, _table)', () => {
     const nodes = [
       node('cdc', 'readCdc', {
-        host: 'pg.exemple.internal',
+        host: 'pg.example.internal',
         database: 'conso',
         user: 'repl',
         password: '${secret:repl}',
@@ -436,7 +436,7 @@ describe('Iceberg, CDC, contrôles qualité', () => {
     ).toEqual(['cdc', 'badIdentifier', 'a.b.c']);
   });
 
-  it('expect : passe-plat, colonnes citées vérifiées quand le schéma est connu', () => {
+  it('expect: pass-through, quoted columns checked when the schema is known', () => {
     const dag = after('expect', { checks: 'not_null(id)\nunique(id, nom)' });
     expect(paramsOf(dag, 't')).toEqual({
       checks: [
@@ -444,10 +444,10 @@ describe('Iceberg, CDC, contrôles qualité', () => {
         { check: 'unique', columns: ['id', 'nom'] },
       ],
     });
-    expect(refusal(() => after('expect', { checks: 'not_null(absente)' }))).toEqual([
+    expect(refusal(() => after('expect', { checks: 'not_null(absent)' }))).toEqual([
       't',
       'unknownColumn',
-      'absente',
+      'absent',
     ]);
     expect(refusal(() => after('expect', { checks: '' }))).toEqual(['t', 'missingParam', 'checks']);
   });

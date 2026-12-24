@@ -45,9 +45,10 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 
 /**
- * Le coffre externe des secrets d'un locataire (ADR 0095) : le désigner, le vérifier, y déplacer les valeurs et les
- * ramener. Les droits ({@code /tenant/admin} sur le locataire) passent AVANT la lecture du corps et avant tout appel au
- * coffre ({@code RightBeforeValidationTest}).
+ * The external vault of a tenant's secrets (ADR 0095): designate it, verify it, move the values into it and
+ * bring them back. The permissions ({@code /tenant/admin} on the tenant) come BEFORE the body is read and before
+ * any
+ * call to the vault ({@code RightBeforeValidationTest}).
  */
 @Slf4j
 @Service
@@ -85,7 +86,7 @@ public class SecretStoreManager implements SecretStoreManagerInputPort {
         return this.rbac.doIfPermission(tenant, Scope.of(CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN), work);
     }
 
-    // --- lecture -----------------------------------------------------------------------------------
+    // --- read -----------------------------------------------------------------------------------
 
     @Override
     public Mono<Map<String, Object>> find(Tenant tenant) {
@@ -125,7 +126,7 @@ public class SecretStoreManager implements SecretStoreManagerInputPort {
                 });
     }
 
-    // --- désigner, modifier -----------------------------------------------------------------------
+    // --- designate, modify -----------------------------------------------------------------------
 
     @Override
     public Mono<Map<String, Object>> update(Tenant tenant, Mono<Map<String, Object>> body) {
@@ -182,7 +183,7 @@ public class SecretStoreManager implements SecretStoreManagerInputPort {
                             return Mono.error(StandardErrorCodes.SECRET_STORE_IN_USE.conflict(external, c.provider()));
                         }
                         if (c.provider().equals(provider)) {
-                            // un PUT qui ne cite pas un identifiant garde le précédent : rotation d'un seul
+                            // a PUT that does not cite a credential keeps the previous one: rotation of a single one
                             credentials.putAll(this.values.openCredentials(tenant, c));
                         }
                     }
@@ -197,17 +198,17 @@ public class SecretStoreManager implements SecretStoreManagerInputPort {
                         return Mono.error(new FeatureDisabledException("secret-store/ambient-identity"));
                     }
                     Instant now = this.clock.instant();
-                    // vérifié AVANT d'être enregistré : un coffre qui ne répond pas n'est jamais enregistré (502)
+                    // verified BEFORE being saved: a vault that does not answer is never saved (502)
                     return this.values.bounded(adapter.check(connection), provider)
                             .then(Mono.defer(() -> this.repository.save(new SecretStoreSettings(tenant.getId(), provider, writes,
                                     parameters, this.values.sealCredentials(tenant, credentials),
                                     current.map(SecretStoreSettings::created).orElse(now), now))))
-                            .doOnNext(s -> log.info("Locataire {} : coffre externe {} enregistré (écritures : {})", tenant.getId(), provider, writes))
+                            .doOnNext(s -> log.info("Tenant {}: external vault {} registered (writes: {})", tenant.getId(), provider, writes))
                             .then(Mono.defer(() -> view(tenant)));
                 });
     }
 
-    // --- retirer -----------------------------------------------------------------------------------
+    // --- remove ------------------------------------------------------------------------------------
 
     @Override
     public Mono<Boolean> delete(Tenant tenant) {
@@ -219,7 +220,7 @@ public class SecretStoreManager implements SecretStoreManagerInputPort {
                 .filter(Boolean::booleanValue)));
     }
 
-    // --- vérifier ----------------------------------------------------------------------------------
+    // --- verify ----------------------------------------------------------------------------------
 
     @Override
     public Mono<Map<String, Object>> check(Tenant tenant) {
@@ -250,7 +251,7 @@ public class SecretStoreManager implements SecretStoreManagerInputPort {
         return result;
     }
 
-    // --- migrer --------------------------------------------------------------------------------------
+    // --- migrate --------------------------------------------------------------------------------------
 
     @Override
     public Mono<Map<String, Object>> migrate(Tenant tenant, Mono<Map<String, Object>> body) {
@@ -283,7 +284,7 @@ public class SecretStoreManager implements SecretStoreManagerInputPort {
                             .onErrorResume(e -> {
                                 String code = e instanceof InternalException ie && ie.getError() != null ? ie.getError().getCode()
                                         : e instanceof FeatureDisabledException ? FeatureDisabledException.CODE : "UNKNOWN";
-                                log.warn("Locataire {} : le secret {} n'a pas été déplacé vers {} ({})", tenant.getId(), secret.getId(), to, code);
+                                log.warn("Tenant {}: secret {} was not moved to {} ({})", tenant.getId(), secret.getId(), to, code);
                                 synchronized (failures) {
                                     Map<String, Object> failure = new LinkedHashMap<>();
                                     failure.put("secret_id", secret.getId());
@@ -302,13 +303,13 @@ public class SecretStoreManager implements SecretStoreManagerInputPort {
                     result.put("failed", (long) failures.size());
                     result.put("failures", List.copyOf(failures));
                     result.put("values", counts);
-                    log.info("Locataire {} : migration des secrets vers {} : {} déplacé(s), {} sauté(s), {} en échec",
+                    log.info("Tenant {}: migration of secrets to {}: {} moved, {} skipped, {} failed",
                             tenant.getId(), to, moved.get(), skipped.get(), failures.size());
                     return result;
                 });
     }
 
-    /** Vrai si la ligne a été réécrite ; faux si elle avait changé entre-temps (la valeur sera reprise au passage suivant). */
+    /** True if the row was rewritten; false if it had changed in the meantime (the value will be taken up again next pass). */
     private Mono<Boolean> moveOne(Tenant tenant, SecretStoreSettings settings, Secret secret, boolean toExternal) {
         String stored = secret.getData();
         return this.values.open(tenant, secret.getId(), stored)
@@ -319,19 +320,19 @@ public class SecretStoreManager implements SecretStoreManagerInputPort {
                 .flatMap(next -> this.secrets.replaceData(tenant, secret.getId(), stored, next)
                         .flatMap(written -> {
                             if (!written) {
-                                // une écriture concurrente a gagné : la copie qu'on vient de poser ne sert à rien
+                                // a concurrent write won: the copy just put there is useless
                                 return (toExternal ? this.values.forget(tenant, next).onErrorResume(e -> Mono.empty()) : Mono.<Void>empty())
                                         .thenReturn(false);
                             }
-                            // la valeur a quitté le coffre externe : elle n'y reste pas
+                            // the value has left the external vault: it does not stay there
                             return (toExternal ? Mono.<Void>empty() : this.values.forget(tenant, stored).onErrorResume(e -> {
-                                log.warn("Locataire {} : le secret {} est ramené en base mais reste dans le coffre externe", tenant.getId(), secret.getId());
+                                log.warn("Tenant {}: secret {} is brought back into the database but remains in the external vault", tenant.getId(), secret.getId());
                                 return Mono.empty();
                             })).thenReturn(true);
                         }));
     }
 
-    // --- corps ---------------------------------------------------------------------------------------
+    // --- body ---------------------------------------------------------------------------------------
 
     private static String text(Map<String, Object> body, String key) {
         Object value = body.get(key);
@@ -344,7 +345,7 @@ public class SecretStoreManager implements SecretStoreManagerInputPort {
         return s.isBlank() ? null : s.strip();
     }
 
-    /** Une carte de chaînes ; une valeur vide est « non donnée ». */
+    /** A map of strings; an empty value is "not given". */
     private static Map<String, String> strings(Map<String, Object> body, String key, int maxValue) {
         Object value = body.get(key);
         if (value == null) {

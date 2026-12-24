@@ -15,8 +15,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * {@link ReplicaBus} en mémoire, local au processus : correct pour UNE réplique, et pour les tests.
- * Retenu quand la base n'est pas PostgreSQL (aucun {@code LISTEN}/{@code NOTIFY}).
+ * In-memory {@link ReplicaBus}, local to the process: correct for ONE replica, and for tests.
+ * Used when the database is not PostgreSQL (no {@code LISTEN}/{@code NOTIFY}).
  */
 public class LocalReplicaBus implements ReplicaBus {
 

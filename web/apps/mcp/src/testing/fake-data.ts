@@ -3,32 +3,32 @@ import { bearerUser, error, type FakeRequest, type FakeResponse } from './fake-a
 import type { ExtraContext } from './fake-extra.ts';
 
 /**
- * Routes du faux `graal-api` pour les outils du lot L07 (2026-10-10) : connexions de données d'un
- * projet (`/projects/{id}/connections…`), recherche dans le catalogue (`GET /tables`), lignage
- * (`/lineage/…`, `/jobs/{id}/runs/{id}/lineage`), qualité d'un run et aperçu d'une étape low-code
+ * Routes of the fake `graal-api` for the tools of lot L07 (2026-10-10): data connections of a
+ * project (`/projects/{id}/connections…`), catalog search (`GET /tables`), lineage
+ * (`/lineage/…`, `/jobs/{id}/runs/{id}/lineage`), quality of a run and preview of a low-code step
  * (`/jobs/{id}/previews…`).
  *
- * Formes : les schémas `DataConnection`, `ConnectionTestResult`, `ConnectionInspection`,
- * `LineageDataset`, `LineageGraph`, `RunQuality`, `TableSearchResult` et `LowCodePreview` de
- * `merged.yaml` ; refus : ceux de `DataConnectionHandler`, `LineageHandler` et
+ * Shapes: the schemas `DataConnection`, `ConnectionTestResult`, `ConnectionInspection`,
+ * `LineageDataset`, `LineageGraph`, `RunQuality`, `TableSearchResult` and `LowCodePreview` of
+ * `merged.yaml`; refusals: those of `DataConnectionHandler`, `LineageHandler` and
  * `LowCodePreviewManager` (404 `CONNECTION_NOT_FOUND`, 404 `LINEAGE_DATASET_NOT_FOUND`, 404
- * `RUN_NOT_FOUND` d'un run sans rapport, 400 `PREVIEW_INVALID`, 400 `MISSING_PARAMETER`).
+ * `RUN_NOT_FOUND` for a run without a report, 400 `PREVIEW_INVALID`, 400 `MISSING_PARAMETER`).
  *
- * Plusieurs réponses portent **volontairement** des valeurs sensibles hors contrat (un mot de passe
- * de base, une URL JDBC qui en contient un, une URI OpenLineage avec identifiants) : c'est ce qui
- * prouve que la projection des outils ne rend que les champs du contrat, et que le masquage des URI
- * tient.
+ * Several responses **deliberately** carry sensitive values outside the contract (a database
+ * password, a JDBC URL containing one, an OpenLineage URI with credentials): this is what
+ * proves that the tools' projection returns only the contract fields, and that URI masking
+ * holds.
  *
- * Chargé par `fake-extra.ts` (cycle d'import voulu, comme `fake-extra.ts` ↔ `fake-api.ts`) : rien de
- * `fake-extra.ts` n'est lu au chargement de ce module, seulement ses types.
+ * Loaded by `fake-extra.ts` (intentional import cycle, like `fake-extra.ts` ↔ `fake-api.ts`): nothing from
+ * `fake-extra.ts` is read when this module loads, only its types.
  */
 
-/** Valeurs plantées dans les réponses de ce faux : aucune ne doit sortir d'un outil. */
+/** Values planted in the responses of this fake: none must come out of a tool. */
 export const DATA_PLANTED = {
-  connectionPassword: 'mot-de-passe-connexion-ne-doit-pas-sortir',
-  jdbcPassword: 'mot-de-passe-jdbc-ne-doit-pas-sortir',
-  lineagePassword: 'mot-de-passe-uri-lignage-ne-doit-pas-sortir',
-  inspectionPassword: 'mot-de-passe-pilote-ne-doit-pas-sortir',
+  connectionPassword: 'connection-password-must-not-leak',
+  jdbcPassword: 'jdbc-password-must-not-leak',
+  lineagePassword: 'lineage-uri-password-must-not-leak',
+  inspectionPassword: 'driver-password-must-not-leak',
 } as const;
 
 type Route = {
@@ -48,10 +48,10 @@ const ok = (resource: string, body: unknown, status = 200): FakeResponse => ({
   body,
 });
 
-/** Le seul job low-code du faux (les jobs de `fake-api.ts` sont spark et python, et leur nombre est figé par les tests). */
+/** The only low-code job of the fake (the jobs of `fake-api.ts` are spark and python, and their number is fixed by the tests). */
 export const LOWCODE_JOB = {
   id: 'job_lc01',
-  name: 'filtre-conso-grand-est',
+  name: 'filter-conso-grand-est',
   project_id: 'prj_conso',
   owner: 'usr_camille',
   options: {
@@ -59,17 +59,17 @@ export const LOWCODE_JOB = {
     mode: 'pandas',
     definition: {
       tasks: [
-        { id: 'lire', type: 'read', params: { connection: 'cnx_pg' } },
+        { id: 'read', type: 'read', params: { connection: 'cnx_pg' } },
         {
-          id: 'filtrer',
+          id: 'filter',
           type: 'filter',
-          dependency: ['lire'],
+          dependency: ['read'],
           params: { expression: "region == 'Grand Est'" },
         },
         {
           id: 'ecrire',
           type: 'write',
-          dependency: ['filtrer'],
+          dependency: ['filter'],
           params: { path: 's3://gold/grand-est.parquet' },
         },
       ],
@@ -77,17 +77,17 @@ export const LOWCODE_JOB = {
   },
 };
 
-/** L'infrastructure du « dernier run » du job low-code : ce que le backend prend quand rien n'est demandé. */
+/** The infrastructure of the "last run" of the low-code job: what the backend takes when nothing is requested. */
 const LAST_RUN_INFRASTRUCTURE = 'inf_k3d';
 
 type DataState = {
   connections: Connection[];
-  /** Corps reçus par `POST /projects/{id}/connections`, tels quels. */
+  /** Bodies received by `POST /projects/{id}/connections`, as is. */
   createdBodies: unknown[];
-  /** Corps reçus par `POST …/inspect`. */
+  /** Bodies received by `POST …/inspect`. */
   inspections: unknown[];
   previews: Preview[];
-  /** Corps reçus par `POST /jobs/{id}/previews`. */
+  /** Bodies received by `POST /jobs/{id}/previews`. */
   previewBodies: unknown[];
 };
 
@@ -98,32 +98,32 @@ function seedData(): DataState {
       {
         id: 'cnx_pg',
         name: 'pg-ventes',
-        description: 'Base des ventes (lecture).',
+        description: 'Sales database (read).',
         type: 'postgresql',
         project_id: 'prj_conso',
         host: 'pg.ventes.internal',
         port: 5432,
         database: 'ventes',
         schema: 'public',
-        username: 'lecteur',
+        username: 'reader',
         secret_id: 'pg-ventes',
         ssl_mode: 'require',
         owner: 'usr_camille',
         created,
         updated: created,
-        // Hors contrat, planté : la projection doit les laisser derrière.
+        // Outside the contract, planted: the projection must leave them behind.
         password: DATA_PLANTED.connectionPassword,
-        jdbc_url: `jdbc:postgresql://lecteur:${DATA_PLANTED.jdbcPassword}@pg.ventes.internal:5432/ventes`,
+        jdbc_url: `jdbc:postgresql://reader:${DATA_PLANTED.jdbcPassword}@pg.ventes.internal:5432/ventes`,
       },
       {
         id: 'cnx_sftp',
-        name: 'sftp-partenaire',
+        name: 'partner-sftp',
         type: 'sftp',
         project_id: 'prj_conso',
-        host: 'sftp.partenaire.example',
+        host: 'sftp.partner.example',
         port: 22,
         username: 'depot',
-        secret_id: 'sftp-partenaire',
+        secret_id: 'partner-sftp',
         host_key: `SHA256:${'A'.repeat(43)}`,
         path: '/exports',
         owner: 'usr_camille',
@@ -155,7 +155,7 @@ export function resetData(): void {
   data = seedData();
 }
 
-/** Accès des tests à l'état de ces routes. */
+/** Test access to the state of these routes. */
 export const fakeData = {
   connections: () => data.connections,
   createdBodies: () => data.createdBodies,
@@ -181,7 +181,7 @@ function findConnection(projectId: string | undefined, connectionId: string | un
 const connectionNotFound = (connectionId: string | undefined) =>
   error(404, 'CONNECTION_NOT_FOUND', `Connection ${connectionId} doesn't exist`);
 
-/** `DataConnections.validate`, réduit à ce que les tests exercent. */
+/** `DataConnections.validate`, reduced to what the tests exercise. */
 function invalidConnection(body: Record<string, unknown>): FakeResponse | undefined {
   const invalid = (message: string) => error(400, 'CONNECTION_INVALID', message);
   if (typeof body['name'] !== 'string' || !body['name']) return invalid('name is required');
@@ -197,17 +197,17 @@ function invalidConnection(body: Record<string, unknown>): FakeResponse | undefi
   return undefined;
 }
 
-/** Lignage du faux : `prj_conso` lit Postgres, filtre, écrit dans S3. */
+/** Lineage of the fake: `prj_conso` reads Postgres, filters, writes to S3. */
 const PG_NAMESPACE = 'postgres://pg.ventes.internal:5432';
 const S3_NAMESPACE = 's3://gold';
 
 const DATASETS = [
   {
     namespace: PG_NAMESPACE,
-    name: 'ventes.public.commandes',
+    name: 'ventes.public.orders',
     fields: [
       { name: 'region', type: 'text' },
-      { name: 'montant', type: 'numeric' },
+      { name: 'amount', type: 'numeric' },
     ],
     last_seen: '2026-10-09T08:12:00Z',
     last_job_id: LOWCODE_JOB.id,
@@ -220,7 +220,7 @@ const DATASETS = [
     name: 'grand-est.parquet',
     fields: [
       { name: 'region', type: 'string' },
-      { name: 'montant', type: 'double' },
+      { name: 'amount', type: 'double' },
     ],
     last_seen: '2026-10-09T08:12:30Z',
     last_job_id: LOWCODE_JOB.id,
@@ -233,16 +233,16 @@ const DATASETS = [
 function graphOf(namespace: string, name: string) {
   const known = DATASETS.some((dataset) => dataset.namespace === namespace && dataset.name === name);
   if (!known) return undefined;
-  const source = `${PG_NAMESPACE}/ventes.public.commandes`;
+  const source = `${PG_NAMESPACE}/ventes.public.orders`;
   const target = `${S3_NAMESPACE}/grand-est.parquet`;
   return {
     nodes: [
       {
         id: source,
         kind: 'dataset',
-        // Une URI avec identifiants, plantée : `get_lineage` doit la masquer.
+        // A URI with credentials, planted: `get_lineage` must mask it.
         namespace: `postgres://etl:${DATA_PLANTED.lineagePassword}@pg.ventes.internal:5432`,
-        name: 'ventes.public.commandes',
+        name: 'ventes.public.orders',
         project_id: 'prj_conso',
         quality_status: 'passed',
       },
@@ -263,16 +263,16 @@ function graphOf(namespace: string, name: string) {
     columns: [
       {
         from_dataset: source,
-        from_field: 'montant',
+        from_field: 'amount',
         to_dataset: target,
-        to_field: 'montant',
+        to_field: 'amount',
         transformation: 'IDENTITY',
       },
     ],
   };
 }
 
-/** Événements OpenLineage d'un run (forme libre du contrat : `additionalProperties`). */
+/** OpenLineage events of a run (free shape in the contract: `additionalProperties`). */
 function runEvents(runId: string) {
   return [
     {
@@ -283,7 +283,7 @@ function runEvents(runId: string) {
       inputs: [
         {
           namespace: `postgres://etl:${DATA_PLANTED.lineagePassword}@pg.ventes.internal:5432`,
-          name: 'ventes.public.commandes',
+          name: 'ventes.public.orders',
         },
       ],
       outputs: [],
@@ -293,13 +293,13 @@ function runEvents(runId: string) {
       eventTime: '2026-10-09T08:12:30Z',
       run: { runId },
       job: { namespace: 'graal', name: LOWCODE_JOB.name },
-      inputs: [{ namespace: PG_NAMESPACE, name: 'ventes.public.commandes' }],
+      inputs: [{ namespace: PG_NAMESPACE, name: 'ventes.public.orders' }],
       outputs: [{ namespace: S3_NAMESPACE, name: 'grand-est.parquet' }],
     },
   ];
 }
 
-/** Sortie d'un aperçu terminé : les lignes de l'étape, bornées par `limit`. */
+/** Output of a finished preview: the rows of the step, bounded by `limit`. */
 function previewResult(preview: Preview) {
   const limit = typeof preview['limit'] === 'number' ? preview['limit'] : 100;
   const rows = [
@@ -311,7 +311,7 @@ function previewResult(preview: Preview) {
     task_id: preview.task_id,
     columns: [
       { name: 'region', type: 'object' },
-      { name: 'montant', type: 'float64' },
+      { name: 'amount', type: 'float64' },
     ],
     rows: rows.slice(0, limit),
     truncated: rows.length > limit,
@@ -319,7 +319,7 @@ function previewResult(preview: Preview) {
 }
 
 export const DATA_ROUTES: Route[] = [
-  // --- connexions de données -------------------------------------------------------------------
+  // --- data connections ------------------------------------------------------------------------
   {
     method: 'GET',
     pattern: /^\/projects\/([^/]+)\/connections$/,
@@ -352,7 +352,7 @@ export const DATA_ROUTES: Route[] = [
         name: String(body['name']),
         type: String(body['type']),
         project_id: projectId!,
-        // Le backend pose le propriétaire depuis le jeton (`currentUser`), jamais depuis le corps.
+        // The backend sets the owner from the token (`currentUser`), never from the body.
         owner: bearerUser(request.headers) ?? 'agent-mcp',
         created: now,
         updated: now,
@@ -393,8 +393,8 @@ export const DATA_ROUTES: Route[] = [
         latency_ms: 12,
         message: 'Connected',
         server: 'PostgreSQL 16.4',
-        // Hors contrat, planté.
-        driver_url: `jdbc:postgresql://lecteur:${DATA_PLANTED.jdbcPassword}@pg.ventes.internal:5432/ventes`,
+        // Outside the contract, planted.
+        driver_url: `jdbc:postgresql://reader:${DATA_PLANTED.jdbcPassword}@pg.ventes.internal:5432/ventes`,
       });
     },
   },
@@ -411,13 +411,13 @@ export const DATA_ROUTES: Route[] = [
       const limit = body.limit ?? 20;
       if (limit < 1 || limit > 100)
         return error(400, 'CONNECTION_INVALID', 'limit must be between 1 and 100');
-      // Hors contrat, planté sur chaque réponse.
+      // Outside the contract, planted on every response.
       const leak = { driver_properties: { password: DATA_PLANTED.inspectionPassword } };
       if (!body.object) {
         return ok('connection-inspection', {
           objects: [
-            { name: 'public.commandes', kind: 'table' },
-            { name: 'public.v_commandes_2026', kind: 'view' },
+            { name: 'public.orders', kind: 'table' },
+            { name: 'public.v_orders_2026', kind: 'view' },
           ],
           columns: [],
           rows: [],
@@ -426,7 +426,7 @@ export const DATA_ROUTES: Route[] = [
           ...leak,
         });
       }
-      if (body.object !== 'public.commandes') {
+      if (body.object !== 'public.orders') {
         return error(404, 'CONNECTION_OBJECT_NOT_FOUND', `Object ${body.object} doesn't exist`);
       }
       const rows = [
@@ -440,7 +440,7 @@ export const DATA_ROUTES: Route[] = [
         objects: [],
         columns: [
           { name: 'region', type: 'text', nullable: false },
-          { name: 'montant', type: 'numeric', nullable: true },
+          { name: 'amount', type: 'numeric', nullable: true },
         ],
         rows: rows.slice(0, limit),
         truncated: rows.length > limit,
@@ -450,7 +450,7 @@ export const DATA_ROUTES: Route[] = [
     },
   },
 
-  // --- lignage, qualité (la recherche dans le catalogue vit dans `fake-catalog.ts`) -------------------------------------------------------------
+  // --- lineage, quality (catalog search lives in `fake-catalog.ts`) ----------------------------------------------------------------------------
   {
     method: 'GET',
     pattern: /^\/lineage\/datasets$/,
@@ -500,9 +500,9 @@ export const DATA_ROUTES: Route[] = [
     method: 'GET',
     pattern: /^\/jobs\/([^/]+)\/runs\/([^/]+)\/report$/,
     operationId: 'getRunReport',
-    // Lot L4 : servi en `application/json` (`JobHandler#getRunReport`). Le run réussi du job python déclare
-    // un rapport (produit par un script, pas par dbt : le format est celui de la plateforme) ; les autres
-    // runs répondent 200 à listes vides ; un run inconnu, 404 RUN_NOT_FOUND.
+    // Lot L4: served as `application/json` (`JobHandler#getRunReport`). The successful run of the python job
+    // declares a report (produced by a script, not by dbt: the format is the platform's); the other
+    // runs answer 200 with empty lists; an unknown run, 404 RUN_NOT_FOUND.
     handle: (_request, [jobId, runId], context) => {
       const run = context.runs.find((item) => item.id === runId && item.job_id === jobId);
       if (!run) return error(404, 'RUN_NOT_FOUND', `Run ${runId} of job ${jobId} doesn't exist`);
@@ -550,8 +550,8 @@ export const DATA_ROUTES: Route[] = [
     method: 'GET',
     pattern: /^\/jobs\/([^/]+)\/runs\/([^/]+)\/quality$/,
     operationId: 'findRunQuality',
-    // Seul le run réussi du job python a un rapport ; les autres répondent 404 RUN_NOT_FOUND,
-    // comme `LineageHandler.findRunQuality` (le même code pour « pas de rapport »).
+    // Only the successful run of the python job has a report; the others answer 404 RUN_NOT_FOUND,
+    // like `LineageHandler.findRunQuality` (the same code for "no report").
     handle: (_request, [jobId, runId], context) => {
       const run = context.runs.find((item) => item.id === runId && item.job_id === jobId);
       if (!run || run.id !== 'run_1a7e_3310') {
@@ -579,7 +579,7 @@ export const DATA_ROUTES: Route[] = [
     },
   },
 
-  // --- aperçu d'une étape low-code ------------------------------------------------------------
+  // --- preview of a low-code step -------------------------------------------------------------
   {
     method: 'GET',
     pattern: new RegExp(`^/jobs/(${LOWCODE_JOB.id})$`),
@@ -630,7 +630,7 @@ export const DATA_ROUTES: Route[] = [
     handle: (_request, [jobId, previewId]) => {
       const preview = data.previews.find((item) => item.id === previewId && item.job_id === jobId);
       if (!preview) return error(404, 'PREVIEW_NOT_FOUND', `Preview ${previewId} doesn't exist`);
-      // Le faux n'a pas d'horloge : l'aperçu est terminé à la première lecture.
+      // The fake has no clock: the preview is finished at the first read.
       if (preview.status === 'running') {
         preview.status = 'complete';
         preview['result'] = previewResult(preview);

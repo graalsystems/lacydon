@@ -27,7 +27,7 @@ event-2-3;platform-demo-azure;prestop;Cleaning...;run;run-2;2021-05-06T17:42:00;
   "job_id": "job-1",
   "status": "failed"
 }'
-event-2-4;platform-demo-azure;failed;Oups...;run;run-2;2021-05-06T17:43:00;'{
+event-2-4;platform-demo-azure;failed;Oops...;run;run-2;2021-05-06T17:43:00;'{
   "job_id": "job-1",
   "status": "failed"
 }'

@@ -37,14 +37,14 @@ import static org.junit.jupiter.api.Assertions.fail;
         classes = SpringConfig.class)
 public class RbacSecurityTest {
 
-    // Boot 4 : @MockitoBean (org.springframework.boot.test.mock.mockito) a ete supprime,
-    // remplace par @MockitoBean de spring-test (meme reinitialisation apres chaque test).
+    // Boot 4: @MockitoBean (org.springframework.boot.test.mock.mockito) was removed,
+    // replaced by spring-test's @MockitoBean (same reset after each test).
     //
-    // C6 : le simule etait le client Feign PermissionApiClient (clients-iam), supprime avec le
-    // module clients. Ce test n'a jamais verifie le transport HTTP (voir la javadoc de
-    // PermissionClientRbacService) : la source des permissions est desormais une interface de
-    // test, PermissionLookup, avec la meme signature. Le simule AssignmentApiClient, jamais
-    // appele, disparait.
+    // C6: the mock was the Feign client PermissionApiClient (clients-iam), deleted with the
+    // clients module. This test never checked the HTTP transport (see the javadoc of
+    // PermissionClientRbacService): the source of permissions is now a test
+    // interface, PermissionLookup, with the same signature. The AssignmentApiClient mock, never
+    // called, goes away.
     @MockitoBean
     private PermissionLookup permissionApiClient;
 
@@ -163,13 +163,13 @@ public class RbacSecurityTest {
     }
 
     /**
-     * Le service sous test : {@link AbstractRbacService}, dont les permissions viennent du client
-     * simule. Ce test eprouvait la logique d'{@code AbstractRbacService} a travers
-     * {@code RemoteRbacServiceImpl}, supprime au chantier C3 (2026-09-27) : en production il etait
-     * masque par {@code LocalRbacServiceImpl} ({@code @Primary}, iam/domain) et n'etait injecte
-     * nulle part. Le transport HTTP ne faisait pas partie de ce qui est verifie ici.
+     * The service under test: {@link AbstractRbacService}, whose permissions come from the mocked
+     * client. This test exercised the logic of {@code AbstractRbacService} through
+     * {@code RemoteRbacServiceImpl}, deleted in workstream C3 (2026-09-27): in production it was
+     * masked by {@code LocalRbacServiceImpl} ({@code @Primary}, iam/domain) and was injected
+     * nowhere. The HTTP transport was not part of what is checked here.
      */
-    /** La source des permissions simulee : la signature de l'ancien PermissionApiClient#findPermissions. */
+    /** The mocked permission source: the signature of the former PermissionApiClient#findPermissions. */
     interface PermissionLookup {
         List<String> findPermissions(String tenantId, String resourceType, String resourceId,
                                      String principalType, String principalId);
@@ -186,7 +186,7 @@ public class RbacSecurityTest {
         @Override
         public Mono<Void> assign(Tenant tenant, String roleId, String principalType, String principalId,
                                  String resourceType, String resourceId) {
-            return Mono.error(new UnsupportedOperationException("hors du perimetre de ce test"));
+            return Mono.error(new UnsupportedOperationException("outside the scope of this test"));
         }
 
         @Override

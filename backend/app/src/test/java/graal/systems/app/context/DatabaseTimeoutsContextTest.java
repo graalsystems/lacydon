@@ -23,9 +23,9 @@ import java.time.Duration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 2026-10-03 : un verrou long (migration, VACUUM FULL…) ne fige plus l'API. Une requête qui attend un
- * verrou échoue en {@code lock_timeout} : 503 {@code DATABASE_BUSY}, vite ; les autres tables servent
- * normalement. Avant : la requête attendait sans limite en gardant sa connexion.
+ * 2026-10-03: a long lock (migration, VACUUM FULL…) no longer freezes the API. A query that waits for a
+ * lock fails with {@code lock_timeout}: 503 {@code DATABASE_BUSY}, quickly; the other tables are served
+ * normally. Before: the query waited without limit while keeping its connection.
  */
 @TestPropertySource(properties = "graal.db.lock-timeout=1s")
 class DatabaseTimeoutsContextTest extends FullContextTest {
@@ -43,9 +43,9 @@ class DatabaseTimeoutsContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("un VRAI pool, réglé par spring.r2dbc.pool.* ; ses sessions portent lock_timeout et statement_timeout")
+    @DisplayName("a REAL pool, configured by spring.r2dbc.pool.*; its sessions carry lock_timeout and statement_timeout")
     void sessionsCarryTheTimeouts() {
-        // Avant le 2026-10-03 : la fabrique nue de l'URL, sans pool (une connexion par opération).
+        // Before 2026-10-03: the bare factory of the URL, without pool (one connection per operation).
         assertThat(this.connectionFactory).isInstanceOf(io.r2dbc.pool.ConnectionPool.class);
         assertThat(setting("lock_timeout")).isEqualTo("1s");
         assertThat(setting("statement_timeout")).isEqualTo("30s");
@@ -66,7 +66,7 @@ class DatabaseTimeoutsContextTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("table verrouillée : 503 DATABASE_BUSY en ~lock_timeout, avec Retry-After ; une autre table sert normalement")
+    @DisplayName("locked table: 503 DATABASE_BUSY within ~lock_timeout, with Retry-After; another table is served normally")
     void aLockedTableFailsFastAndOthersServe() throws Exception {
         try (Connection holder = FullContext.connection()) {
             holder.setAutoCommit(false);
@@ -75,23 +75,23 @@ class DatabaseTimeoutsContextTest extends FullContextTest {
             }
 
             long start = System.nanoTime();
-            EntityExchangeResult<String> locked = get("/api/v1/projects/c7-projet-a", "application/vnd.graal.systems.v1.project+json");
+            EntityExchangeResult<String> locked = get("/api/v1/projects/c7-project-a", "application/vnd.graal.systems.v1.project+json");
             Duration took = Duration.ofNanos(System.nanoTime() - start);
-            assertThat(locked.getStatus().value()).as("table verrouillée : %s", locked.getResponseBody()).isEqualTo(503);
+            assertThat(locked.getStatus().value()).as("locked table: %s", locked.getResponseBody()).isEqualTo(503);
             assertThat(locked.getResponseBody()).contains("DATABASE_BUSY");
             assertThat(locked.getResponseHeaders().getFirst("Retry-After")).isEqualTo("5");
-            // La référence de la requête, dans le corps ET l'en-tête : le traceId (obs/journaux-structures).
+            // The request reference, in the body AND the header: the traceId (obs/logs-structures).
             assertThat(locked.getResponseHeaders().getFirst("X-Request-Id")).matches("[0-9a-f]{32}");
             assertThat(com.jayway.jsonpath.JsonPath.<String>read(locked.getResponseBody(), "$.traceId"))
                     .isEqualTo(locked.getResponseHeaders().getFirst("X-Request-Id"));
-            assertThat(took).as("échoue vite, pas après une attente sans limite").isLessThan(Duration.ofSeconds(10));
+            assertThat(took).as("fails fast, not after an unbounded wait").isLessThan(Duration.ofSeconds(10));
 
             EntityExchangeResult<String> free = get("/api/v1/groups", "application/vnd.graal.systems.v1.group+json");
-            assertThat(free.getStatus().value()).as("autre table, pendant le verrou : %s", free.getResponseBody()).isEqualTo(200);
+            assertThat(free.getStatus().value()).as("other table, during the lock: %s", free.getResponseBody()).isEqualTo(200);
 
             holder.rollback();
         }
-        assertThat(get("/api/v1/projects/c7-projet-a", "application/vnd.graal.systems.v1.project+json").getStatus().value())
-                .as("verrou levé").isEqualTo(200);
+        assertThat(get("/api/v1/projects/c7-project-a", "application/vnd.graal.systems.v1.project+json").getStatus().value())
+                .as("lock released").isEqualTo(200);
     }
 }

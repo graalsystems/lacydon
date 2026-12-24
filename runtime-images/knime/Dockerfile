@@ -1,46 +1,46 @@
 # SPDX-License-Identifier: Apache-2.0
-# knime — runtime du type `knime` (docs/design/orchestrateur-runs.md §3.14, catalogue §3.27) :
-# KNIME Analytics Platform 5.8.4 (archive Linux officielle, JRE embarqué), en batch sans IHM :
-#   knime -nosplash -reset -nosave -consoleLog -data <espace de travail> \
+# knime — runtime of the `knime` type (docs/design/run-orchestrator.md §3.14, catalog §3.27):
+# KNIME Analytics Platform 5.8.4 (official Linux archive, embedded JRE), in batch mode without a GUI:
+#   knime -nosplash -reset -nosave -consoleLog -data <workspace> \
 #         -application org.knime.product.KNIME_BATCH_APPLICATION \
 #         -workflowFile=/workspace/files/<archive.knwf> -preferences=/opt/graal/run/preferences.epf \
 #         -vmargs -Xmx${GRAAL_HEAP_MB}m
 #
-# VERSION : 5.8.4 est la dernière 5.8.x publiée (5.8.5 absente de download.knime.org, relevé le
-# 2026-09-28) et la dernière série dont l'archive de base livre l'application batch. À partir de
-# 5.9, le batch est une extension séparée que KNIME ne distribue plus (fin annoncée au 13 avril
-# 2026) : la 5.12.0 sortait en 5, « KNIME Batch Executor is not installed ». NE PAS monter en 5.9+
-# sans remplacer le batch. La série 5.8 ne recevra plus de correctifs : version FIGÉE (README).
+# VERSION: 5.8.4 is the last published 5.8.x (5.8.5 absent from download.knime.org, checked on
+# 2026-09-28) and the last series whose base archive ships the batch application. From
+# 5.9 on, batch is a separate extension that KNIME no longer distributes (end announced for April 13,
+# 2026): 5.12.0 exited with 5, "KNIME Batch Executor is not installed". DO NOT upgrade to 5.9+
+# without replacing batch mode. The 5.8 series will get no more fixes: version FROZEN (README).
 #
-# LICENCE : KNIME AP est sous GPLv3 (avec permissions additionnelles, § 7 de la GPL) pour ses
-# greffons cœur, EPL pour la plate-forme Eclipse et des licences propres pour d'autres greffons
-# (LICENSE.TXT et licenses/ de l'archive, conservés dans /opt/knime). Image redistribuée SANS
-# modification du code : seul knime.ini est ajusté (ci-dessous). À signaler dans le README.
+# LICENSE: KNIME AP is under GPLv3 (with additional permissions, § 7 of the GPL) for its
+# core plugins, EPL for the Eclipse platform and specific licenses for other plugins
+# (LICENSE.TXT and licenses/ from the archive, kept in /opt/knime). Image redistributed WITHOUT
+# code modification: only knime.ini is adjusted (below). To be stated in the README.
 #
-# Extensions : celles de l'archive de base seulement. En ajouter demande le directeur p2 contre le
-# site de mise à jour de KNIME au build (réseau, pas de somme de contrôle stable) : non fait ici.
+# Extensions: only those of the base archive. Adding some requires the p2 director against the
+# KNIME update site at build time (network, no stable checksum): not done here.
 #
-# knime.ini, deux ajouts :
-#   --launcher.appendVmargs : sans lui, un `-vmargs -Xmx…` en ligne de commande (la fiche §3.14,
-#     comme T/knime.run.sh.ftl:27) REMPLACE tous les -vmargs de knime.ini, dont les --add-opens
-#     dont KNIME a besoin ; avec lui, ils s'ajoutent (le dernier -Xmx l'emporte).
-#   -Djava.awt.headless=true : pas d'affichage dans un pod.
-#   -Dorg.knime.js.cef.skip_windowless_chromium_initialization=true : sans lui, KNIME 5.8
-#     démarre un Chromium (CEF) « windowless » au chargement du premier workflow, même en batch,
-#     et le batch meurt en UnsatisfiedLinkError (libwayland-client, nss, gtk… absents, mesuré le
-#     2026-09-28). Propriété lue par org.knime.js.cef.InitWindowlessCEF ; les vues JavaScript
-#     n'ont pas de sens en batch. Plutôt que ~20 bibliothèques graphiques dans l'image.
-#   -Dosgi.configuration.area=/tmp/knime-configuration : la zone de configuration d'Equinox, où
-#     OSGi EXTRAIT les bibliothèques natives des greffons (libsnappyjava.so, dont dépend le format
-#     de table par défaut) puis les charge. Par défaut elle est dans ~/.eclipse : sur un HOME
-#     monté noexec, « failed to map segment from shared object » et tout nœud échoue (mesuré le
-#     2026-09-28). /tmp est le seul chemin que les conventions garantissent exécutable.
-# Écritures : l'installation (/opt/knime) est en lecture seule ; zone de configuration dans /tmp
-# (ci-dessus), l'espace de travail va dans -data (HOME ou /workspace), les fichiers temporaires
-# dans /tmp. Compatible readOnlyRootFilesystem.
-# Contrat pod (§6.4) : tini en PID 1, curl, uid/gid 10001.
+# knime.ini, two additions:
+#   --launcher.appendVmargs: without it, a `-vmargs -Xmx…` on the command line (record §3.14,
+#     like T/knime.run.sh.ftl:27) REPLACES all the -vmargs of knime.ini, including the --add-opens
+#     that KNIME needs; with it, they are appended (the last -Xmx wins).
+#   -Djava.awt.headless=true: no display in a pod.
+#   -Dorg.knime.js.cef.skip_windowless_chromium_initialization=true: without it, KNIME 5.8
+#     starts a "windowless" Chromium (CEF) when the first workflow loads, even in batch,
+#     and the batch dies with UnsatisfiedLinkError (libwayland-client, nss, gtk… absent, measured on
+#     2026-09-28). Property read by org.knime.js.cef.InitWindowlessCEF; JavaScript views
+#     are meaningless in batch. Better than ~20 graphics libraries in the image.
+#   -Dosgi.configuration.area=/tmp/knime-configuration: the Equinox configuration area, where
+#     OSGi EXTRACTS the native libraries of plugins (libsnappyjava.so, on which the default table
+#     format depends) and then loads them. By default it is in ~/.eclipse: on a HOME
+#     mounted noexec, "failed to map segment from shared object" and every node fails (measured on
+#     2026-09-28). /tmp is the only path the conventions guarantee to be executable.
+# Writes: the installation (/opt/knime) is read-only; configuration area in /tmp
+# (above), the workspace goes to -data (HOME or /workspace), temporary files
+# to /tmp. Compatible with readOnlyRootFilesystem.
+# Pod contract (§6.4): tini as PID 1, curl, uid/gid 10001.
 
-# --- étape 1 : téléchargement vérifié (sha256 publié par KNIME, knime_5.8.4…tar.gz.sha256) ---
+# --- stage 1: verified download (sha256 published by KNIME, knime_5.8.4…tar.gz.sha256) ---
 FROM eclipse-temurin:17.0.21.1_2-jre-noble@sha256:115348f555cbf3025f5e4815e942538d642038a74976b6236cd6130f3b039004 AS jre17
 FROM ubuntu:24.04@sha256:008173c23f95b170204355c12626cb5a965d779a7e1283b09e9cffbb1bf33ca3 AS fetch
 RUN apt-get update \
@@ -61,29 +61,29 @@ RUN set -eu; \
     echo '-Dosgi.configuration.area=/tmp/knime-configuration' >> /opt/knime/knime.ini; \
     grep -qx -- '--launcher.appendVmargs' /opt/knime/knime.ini
 
-# CVE-2026-114820 (CVSS 9.1, avis OpenJDK du 2026-10-24, JDK-8395690) : les clés de huit intermédiaires
-# eMudhra sont compromises ; une JVM qui fait confiance aux racines emSign accepte un certificat forgé.
-# trivy ne voit pas un JRE posé par archive : aucun rapport ne le signalait. Geste de
-# https://openjdk.org/emudhra, même recette que backend/Dockerfile (#801) : retrait PAR MOTIF (alias ou
-# sujet), puis garde — le build échoue si le magasin est illisible ou s'il y reste une entrée
-# eMudhra/emSign/« AAA Certificate Services ». Le JRE est celui que KNIME livre dans ses greffons
-# (Temurin 17.0.5+8, org.knime.binary.jre.linux.x86_64_17.0.5.20221116) : fait ici, dans l'étape de
-# téléchargement, et recopié tel quel. Le build échoue s'il n'y a pas exactement UN JRE et UN cacerts.
-# Images publiées au 2026-11-11 (sha256:53dc6e00… et 9212840b…) : 144 entrées dont 4 emSign et
-# « AAA Certificate Services » (Comodo) → 139. À retirer quand KNIME livrera un JRE qui porte JDK-8395690.
-# CVE-2026-114938 (CRITICAL, OpenJDK, compilateur JIT sur x86-64 AVX-512 VBMI) : JDK du 2026-11-17 au moins
-# (11.0.33.1, 17.0.21.1, 21.0.13.1, 25.0.5.1). Garde : le build échoue si la JVM n'est pas à cette version.
-# Le JRE des greffons KNIME (Temurin 17.0.5) est remplacé par Temurin 17.0.21.1, même chemin.
+# CVE-2026-114820 (CVSS 9.1, OpenJDK advisory of 2026-10-24, JDK-8395690): the keys of eight eMudhra
+# intermediates are compromised; a JVM that trusts the emSign roots accepts a forged certificate.
+# trivy does not see a JRE installed from an archive: no report flagged it. Procedure from
+# https://openjdk.org/emudhra, same recipe as backend/Dockerfile (#801): removal BY PATTERN (alias or
+# subject), then a guard — the build fails if the store is unreadable or if an
+# eMudhra/emSign/"AAA Certificate Services" entry remains. The JRE is the one KNIME ships in its plugins
+# (Temurin 17.0.5+8, org.knime.binary.jre.linux.x86_64_17.0.5.20221116): done here, in the download
+# stage, and copied as is. The build fails if there is not exactly ONE JRE and ONE cacerts.
+# Images published as of 2026-11-11 (sha256:53dc6e00… and 9212840b…): 144 entries including 4 emSign and
+# "AAA Certificate Services" (Comodo) → 139. To be removed when KNIME ships a JRE carrying JDK-8395690.
+# CVE-2026-114938 (CRITICAL, OpenJDK, JIT compiler on x86-64 AVX-512 VBMI): JDK of 2026-11-17 at least
+# (11.0.33.1, 17.0.21.1, 21.0.13.1, 25.0.5.1). Guard: the build fails if the JVM is not at this version.
+# The JRE of the KNIME plugins (Temurin 17.0.5) is replaced with Temurin 17.0.21.1, same path.
 COPY --from=jre17 /opt/java/openjdk /tmp/jre17
 RUN set -- /opt/knime/plugins/org.knime.binary.jre.linux.x86_64_*/jre; \
-    [ "$#" -eq 1 ] || { echo "JRE de KNIME : $# trouvé(s), 1 attendu" >&2; exit 1; }; \
+    [ "$#" -eq 1 ] || { echo "KNIME JRE: $# found, 1 expected" >&2; exit 1; }; \
     rm -rf "$1" && mv /tmp/jre17 "$1" \
     && "$1/bin/java" -version 2>&1 | grep -q 'version "17\.0\.21\.1' \
-    || { echo "JRE de KNIME : 17.0.21.1 attendu" >&2; exit 1; }
+    || { echo "KNIME JRE: expected 17.0.21.1" >&2; exit 1; }
 RUN set -- /opt/knime/plugins/org.knime.binary.jre.linux.x86_64_*/jre; \
-    [ "$#" -eq 1 ] && [ -x "$1/bin/keytool" ] || { echo "JRE de KNIME : $# trouvé(s), 1 attendu" >&2; exit 1; }; \
+    [ "$#" -eq 1 ] && [ -x "$1/bin/keytool" ] || { echo "KNIME JRE: $# found, 1 expected" >&2; exit 1; }; \
     jre=$1; ks=$jre/lib/security/cacerts; \
-    [ "$(find /opt/knime -name cacerts | wc -l)" -eq 1 ] || { echo "plus d'un cacerts sous /opt/knime" >&2; exit 1; }; \
+    [ "$(find /opt/knime -name cacerts | wc -l)" -eq 1 ] || { echo "more than one cacerts under /opt/knime" >&2; exit 1; }; \
     kt() { "$jre/bin/keytool" -J-Duser.language=en -storepass changeit -keystore "$ks" "$@"; }; \
     kt -list >/dev/null \
     && kt -list -v \
@@ -91,15 +91,15 @@ RUN set -- /opt/knime/plugins/org.knime.binary.jre.linux.x86_64_*/jre; \
        | while IFS= read -r a; do kt -delete -alias "$a" || exit 1; done \
     && ! kt -list -v | grep -iqE 'emudhra|emsign|AAA Certificate Services'
 
-# --- étape 2 : image finale ---
+# --- stage 2: final image ---
 FROM ubuntu:24.04@sha256:008173c23f95b170204355c12626cb5a965d779a7e1283b09e9cffbb1bf33ca3
 
-# Paquets Ubuntu 24.04 épinglés. libx11-6 : la bibliothèque du lanceur natif (eclipse_*.so) y est liée,
-# même en -nosplash ; GTK n'est pas nécessaire en batch.
-# libfreetype6, fontconfig et une police : le JRE de KNIME (libfontmanager.so) en a besoin dès
-# qu'un nœud mesure du texte — l'écriture Excel du workflow du smoke échouait sans libfreetype
-# (mesuré le 2026-09-28).
-# OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
+# Pinned Ubuntu 24.04 packages. libx11-6: the native launcher library (eclipse_*.so) is linked against it,
+# even with -nosplash; GTK is not needed in batch.
+# libfreetype6, fontconfig and a font: the KNIME JRE (libfontmanager.so) needs them as soon as
+# a node measures text — the Excel write of the smoke workflow failed without libfreetype
+# (measured on 2026-09-28).
+# OpenShift (arbitrary UID, GID 0): writable paths as 10001:0, g=u (register F9.5, 2026-10-10).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tini=0.19.0-1 \

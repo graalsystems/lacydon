@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
-// La source de l'outil MCP fait foi : on lit ses arguments déclarés, on ne les recopie pas.
+// The MCP tool source is authoritative: we read its declared arguments, we do not copy them.
 import mcpReadTools from '../../../../mcp/src/tools/read.ts?raw';
 import { findOperation } from '@/test/openapi';
 import { absoluteApiBase, curlSnippet, mcpArguments, mcpSnippet } from './copy-as';
 
 const target = {
   apiBase: absoluteApiBase('/api/v1', 'https://console.graal.example'),
-  tenantId: 'collectivite-nord',
+  tenantId: 'northern-council',
   jobId: 'job_8f2c',
   runId: 'run_01J8Z6K4Q2',
 };
 
-/** Clés de `inputShape` de l'outil `get_run_logs`, et celles qui sont requises (sans `.optional()`). */
+/** `inputShape` keys of the `get_run_logs` tool, and those that are required (without `.optional()`). */
 function mcpToolShape(): { keys: string[]; required: string[] } {
   const start = mcpReadTools.indexOf("name: 'get_run_logs'");
   const block = mcpReadTools.slice(
     mcpReadTools.indexOf('inputShape: {', start),
     mcpReadTools.indexOf('operations:', start),
   );
-  // Un champ s'écrit `z.…` ou via l'aide `id(…)` du serveur MCP (job_id, run_id depuis le catalogue à 50 outils).
+  // A field is written `z.…` or through the MCP server's `id(…)` helper (job_id, run_id since the 50-tool
+  // catalog).
   const entries = [
     ...block.matchAll(/^\s{4}(\w+): ((?:z\b|id\()[\s\S]*?),\n(?=\s{4}\w+: (?:z\b|id\()|\s{2}\},)/gmu),
   ];
@@ -31,8 +32,8 @@ function mcpToolShape(): { keys: string[]; required: string[] } {
   };
 }
 
-describe('Copier en tant que…', () => {
-  it('le curl vise GET /jobs/{jobId}/runs/{runId}/logs sous /api/v1, sur l’hôte réel', () => {
+describe('“Copier en tant que…”', () => {
+  it('the curl targets GET /jobs/{jobId}/runs/{runId}/logs under /api/v1, on the real host', () => {
     const snippet = curlSnippet(target);
     expect(snippet).toContain(
       '"https://console.graal.example/api/v1/jobs/job_8f2c/runs/run_01J8Z6K4Q2/logs"',
@@ -41,22 +42,22 @@ describe('Copier en tant que…', () => {
     expect(findOperation('GET', path)?.operation.operationId).toBe('getLogs');
   });
 
-  it('le curl porte le tenant COURANT, le jeton en variable et le média type du journal', () => {
+  it('the curl carries the CURRENT tenant, the token as a variable and the log media type', () => {
     const snippet = curlSnippet(target);
-    expect(snippet).toContain('-H "X-Tenant: collectivite-nord"');
+    expect(snippet).toContain('-H "X-Tenant: northern-council"');
     expect(snippet).not.toContain('energie-demo');
     expect(snippet).toContain('Bearer $GRAAL_TOKEN');
     expect(snippet).toContain('Accept: application/vnd.graal.systems.v1.log+json');
     expect(snippet).not.toContain('api.graal.systems');
   });
 
-  it('une apiUrl absolue est gardée telle quelle', () => {
+  it('an absolute apiUrl is kept as is', () => {
     expect(absoluteApiBase('https://app.dev.graal.systems/api/v1/', 'http://localhost:5173')).toBe(
       'https://app.dev.graal.systems/api/v1',
     );
   });
 
-  it('l’appel MCP est accepté par get_run_logs : ses arguments requis, et aucun autre', () => {
+  it('the MCP call is accepted by get_run_logs: its required arguments, and no other', () => {
     const shape = mcpToolShape();
     expect(shape.keys).toEqual(['job_id', 'run_id', 'cursor', 'limit', 'wait_seconds']);
     expect(shape.required.sort()).toEqual(['job_id', 'run_id']);

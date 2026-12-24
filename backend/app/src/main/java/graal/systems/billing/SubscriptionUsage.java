@@ -15,23 +15,29 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * La page « Abonnement » d'une installation {@code self-hosted} (ADR 0089, décision 4 et chantier 5) : les vCPU
- * souscrits auprès de l'éditeur, le quota CPU du namespace des runs, et le pic réellement alloué sur la période. Un champ
- * inconnu est rendu {@code null}, jamais 0 : la console dit pourquoi ({@code vcpu_quota_status}, réglage absent).
+ * The "Subscription" page of a {@code self-hosted} installation (ADR 0089, decision 4 and workstream 5): the
+ * vCPUs
+ * subscribed with the vendor, the CPU quota of the runs namespace, and the peak actually allocated over the
+ * period. An
+ * unknown field is returned as {@code null}, never 0: the console says why ({@code vcpu_quota_status}, missing
+ * setting).
  *
- * @param mode                 le modèle de facturation ({@code self-hosted} ; en {@code saas}, l'opération répond 501)
- * @param period               la fenêtre du pic
- * @param vcpuSubscribed       {@code graal.billing.subscription.vcpu} ; {@code null} = non renseigné
- * @param vcpuQuota            le plafond CPU du ResourceQuota du namespace des runs ; {@code null} = voir le statut
- * @param vcpuQuotaStatus      {@code ok}, {@code forbidden}, {@code absent}, {@code no_infrastructure}, {@code error},
+ * @param mode                 the billing model ({@code self-hosted}; in {@code saas}, the operation answers
+ * 501)
+ * @param period               the window of the peak
+ * @param vcpuSubscribed       {@code graal.billing.subscription.vcpu}; {@code null} = not filled in
+ * @param vcpuQuota            the CPU ceiling of the runs namespace ResourceQuota; {@code null} = see the status
+ * @param vcpuQuotaStatus      {@code ok}, {@code forbidden}, {@code absent}, {@code no_infrastructure}, {@code
+ * error},
  *                             {@code unavailable}
- * @param vcpuQuotaKey         la clé du quota qui borne ({@code limits.cpu}, {@code requests.cpu}, {@code cpu})
- * @param runNamespace         le namespace lu
- * @param vcpuInUse            ce que le quota compte comme alloué maintenant ({@code status.used})
- * @param vcpuPeakAllocated    le pic des vCPU alloués sur la période (0 = rien d'alloué ; {@code null} = des usages
- *                             sans taille connue seulement)
- * @param vcpuPeakAt           l'instant du pic
- * @param unsizedInstanceTypes les types d'instance d'usages de la période absents du catalogue (non comptés)
+ * @param vcpuQuotaKey         the quota key that bounds ({@code limits.cpu}, {@code requests.cpu}, {@code cpu})
+ * @param runNamespace         the namespace read
+ * @param vcpuInUse            what the quota counts as allocated now ({@code status.used})
+ * @param vcpuPeakAllocated    the peak of allocated vCPUs over the period (0 = nothing allocated; {@code null} =
+ * only
+ *                             usage of unknown size)
+ * @param vcpuPeakAt           the instant of the peak
+ * @param unsizedInstanceTypes the instance types of the period's usage missing from the catalog (not counted)
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record SubscriptionUsage(
@@ -47,7 +53,7 @@ public record SubscriptionUsage(
         @JsonProperty("vcpu_peak_at") Instant vcpuPeakAt,
         @JsonProperty("unsized_instance_types") List<String> unsizedInstanceTypes) {
 
-    /** La fenêtre {@code [from, to]}. */
+    /** The window {@code [from, to]}. */
     public record Period(Instant from, Instant to) {
     }
 }

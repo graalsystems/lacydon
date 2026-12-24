@@ -19,6 +19,6 @@ public interface TenantBillingAdapter {
 
     Mono<Void> createSubscription(Tenant tenant, SubscriptionDetails s);
 
-    // `deletePaymentMethod(Tenant)` retirée le 2026-10-19 : sans appelant, sans dire QUEL moyen de paiement
-    // supprimer ; la suppression est servie par `DELETE /paymentmethods/{id}` (billing, `/tenant/admin`).
+    // `deletePaymentMethod(Tenant)` removed on 2026-10-19: without a caller, without saying WHICH means of
+    // payment to delete; deletion is served by `DELETE /paymentmethods/{id}` (billing, `/tenant/admin`).
 }

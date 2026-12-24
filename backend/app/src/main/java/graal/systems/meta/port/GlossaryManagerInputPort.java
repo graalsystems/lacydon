@@ -13,7 +13,7 @@ import graal.systems.meta.GlossaryTermAsset;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-/** Le glossaire métier du locataire : lecture {@code /catalog/read}, écriture {@code /catalog/edit}, sur le LOCATAIRE. */
+/** The tenant's business glossary: read {@code /catalog/read}, write {@code /catalog/edit}, on the TENANT. */
 public interface GlossaryManagerInputPort {
 
     Flux<GlossaryTerm> findTerms(Tenant tenant, String search, int limit);
@@ -26,12 +26,12 @@ public interface GlossaryManagerInputPort {
 
     Mono<GlossaryTerm> deleteTerm(Tenant tenant, String id);
 
-    /** Les tables et colonnes rattachées que l'appelant lit (droit de lecture de LEUR couche). */
+    /** The attached tables and columns that the caller reads (read permission of THEIR layer). */
     Flux<GlossaryTermAsset> findAssets(Tenant tenant, String id);
 
     /**
-     * ADR 0105, lot H9 : l'import d'un glossaire Apache Atlas ({@code /catalog/edit} sur le locataire, vérifié AVANT la
-     * lecture du corps). Essai à blanc par défaut ; appliqué, crée les termes absents et garde ceux du même nom.
+     * ADR 0105, lot H9: the import of an Apache Atlas glossary ({@code /catalog/edit} on the tenant, checked BEFORE the
+     * body is read). Dry run by default; applied, creates the missing terms and keeps those with the same name.
      */
     Mono<java.util.Map<String, Object>> importAtlas(Tenant tenant, Mono<tools.jackson.databind.JsonNode> body);
 }

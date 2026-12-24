@@ -36,12 +36,12 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * SFTP (F1.3, lot L07), par sshj (Apache-2.0).
+ * SFTP (F1.3, lot L07), through sshj (Apache-2.0).
  *
- * <p><b>La clé d'hôte avant le mot de passe.</b> Sans empreinte épinglée ({@code host_key}), le test
- * s'arrête après l'échange de clés : il rend l'empreinte OBSERVÉE et n'authentifie pas — le secret ne
- * part pas vers un hôte que personne n'a reconnu. Avec une empreinte, toute autre clé est refusée
- * avant l'authentification ({@link HostKeyVerifier}). Jamais d'« accepter tout ».</p>
+ * <p><b>The host key before the password.</b> Without a pinned fingerprint ({@code host_key}), the test
+ * stops after the key exchange: it returns the OBSERVED fingerprint and does not authenticate — the secret
+ * does not go to a host that nobody has recognized. With a fingerprint, any other key is refused before
+ * authentication ({@link HostKeyVerifier}). Never "accept all".</p>
  */
 @Slf4j
 @Component
@@ -59,7 +59,7 @@ public class SftpConnectionProbe implements ConnectionProbeAdapter {
         return DataConnection.SFTP.equals(type);
     }
 
-    /** {@code SHA256:<base64 sans remplissage>} de la clé publique, comme {@code ssh-keygen -lf}. */
+    /** {@code SHA256:<unpadded base64>} of the public key, like {@code ssh-keygen -lf}. */
     static String fingerprint(PublicKey key) {
         try {
             byte[] blob = new Buffer.PlainBuffer().putPublicKey(key).getCompactData();
@@ -70,7 +70,7 @@ public class SftpConnectionProbe implements ConnectionProbeAdapter {
         }
     }
 
-    /** Un client connecté, clé d'hôte vérifiée, authentifié ; ou une {@link Unpinned} si rien n'est épinglé. */
+    /** A connected client, host key verified, authenticated; or an {@link Unpinned} if nothing is pinned. */
     private SSHClient open(DataConnection c, String secret) throws IOException {
         String host = Probes.checkHost(this.destinations, c.getHost());
         String[] observed = new String[1];
@@ -182,11 +182,11 @@ public class SftpConnectionProbe implements ConnectionProbeAdapter {
         try {
             ssh.close();
         } catch (IOException ignored) {
-            // rien à faire : la connexion est déjà perdue
+            // nothing to do: the connection is already lost
         }
     }
 
-    /** La clé d'hôte n'est pas (ou pas la) clé épinglée : rien n'a été authentifié. */
+    /** The host key is not (or not the) pinned key: nothing was authenticated. */
     static final class Unpinned extends RuntimeException {
         final String observed;
         final boolean mismatch;

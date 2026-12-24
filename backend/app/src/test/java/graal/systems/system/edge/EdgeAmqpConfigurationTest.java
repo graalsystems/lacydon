@@ -23,13 +23,13 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Revue sécurité (2026-10-19) : la file des événements est BORNÉE (livraisons, dead-letter) et la
- * connexion TLS au broker vérifie le nom d'hôte. Sans broker : la configuration seule.
+ * Security review (2026-10-19): the event queue is BOUNDED (deliveries, dead-letter) and the
+ * TLS connection to the broker verifies the host name. Without a broker: the configuration alone.
  */
 class EdgeAmqpConfigurationTest {
 
     @Test
-    @DisplayName("graal.edge.events : quorum, x-delivery-limit, dead-letter par graal.edge.events.dlx vers graal.edge.events.dlq (quorum aussi)")
+    @DisplayName("graal.edge.events: quorum, x-delivery-limit, dead-letter through graal.edge.events.dlx to graal.edge.events.dlq (quorum too)")
     void theEventsQueueIsBounded() {
         EdgeAmqpConfiguration configuration = new EdgeAmqpConfiguration();
         Queue queue = configuration.edgeEventsQueue(7);
@@ -43,23 +43,23 @@ class EdgeAmqpConfigurationTest {
         Queue dlq = configuration.edgeEventsDeadLetterQueue();
         assertThat(dlq.getName()).isEqualTo(EdgeAmqpConfiguration.EVENTS_DLQ);
         assertThat(dlq.getArguments()).containsEntry("x-queue-type", "quorum");
-        assertThat(configuration.edgeEventsQueue(0).getArguments()).as("borne minimale").containsEntry("x-delivery-limit", 1);
+        assertThat(configuration.edgeEventsQueue(0).getArguments()).as("minimum bound").containsEntry("x-delivery-limit", 1);
         Binding binding = configuration.edgeEventsDeadLetterBinding();
         assertThat(binding.getExchange()).isEqualTo(EdgeAmqpConfiguration.EVENTS_DLX);
         assertThat(binding.getDestination()).isEqualTo(EdgeAmqpConfiguration.EVENTS_DLQ);
     }
 
     /**
-     * Copie des droits que {@code deploy/graal/templates/edge-configmap.yaml} accorde à graal-api : tout
-     * ce que graal-api déclare, lie ou désigne en dead-letter doit y tomber. Le 2026-10-19, un
-     * {@code x-dead-letter-exchange=""} exigeait l'écriture sur {@code amq.default} : file jamais déclarée.
-     * Changer l'un sans l'autre fait échouer ce test.
+     * A copy of the permissions that {@code deploy/graal/templates/edge-configmap.yaml} grants graal-api:
+     * everything graal-api declares, binds or designates as dead-letter must fall within them. On 2026-10-19, an
+     * {@code x-dead-letter-exchange=""} required write on {@code amq.default}: queue never declared.
+     * Changing one without the other fails this test.
      */
     private static final Pattern CONFIGURE = Pattern.compile("^(graal\\.edge\\..*|mqtt-subscription-graal-[A-Za-z0-9_-]+qos[01]|mqtt-will-graal-[A-Za-z0-9_-]+)$");
     private static final Pattern WRITE_READ = Pattern.compile("^(amq\\.topic|graal\\.edge\\..*)$");
 
     @Test
-    @DisplayName("Tout ce que graal-api déclare tombe sous les droits AMQP accordés par le chart")
+    @DisplayName("Everything that graal-api declares falls under the AMQP permissions granted by the chart")
     void everythingDeclaredFitsTheChartPermissions() {
         EdgeAmqpConfiguration configuration = new EdgeAmqpConfiguration();
         Queue queue = configuration.edgeEventsQueue(10);
@@ -68,21 +68,21 @@ class EdgeAmqpConfigurationTest {
             assertThat(CONFIGURE.matcher(name).matches()).as("configure %s", name).isTrue();
             assertThat(WRITE_READ.matcher(name).matches()).as("write/read %s", name).isTrue();
         }
-        // Dette 61 : supprimer les files de session MQTT d'un device (ce qui coupe sa connexion) exige configure.
+        // Debt 61: deleting a device's MQTT session queues (which cuts its connection) requires configure.
         for (String session : EdgeBrokerSessions.sessionQueues("1f7999f7-a211-4f9e-bb50-45d6739a45f3")) {
             assertThat(CONFIGURE.matcher(session).matches()).as("configure %s", session).isTrue();
         }
-        assertThat(CONFIGURE.matcher("mqtt-subscription-autre-chose").matches()).as("rien d'autre").isFalse();
+        assertThat(CONFIGURE.matcher("mqtt-subscription-other-chose").matches()).as("nothing else").isFalse();
         String dlx = (String) queue.getArguments().get("x-dead-letter-exchange");
-        assertThat(WRITE_READ.matcher(dlx).matches()).as("écriture sur l'échange de dead-letter « %s »", dlx).isTrue();
+        assertThat(WRITE_READ.matcher(dlx).matches()).as("write on the dead-letter exchange '%s'", dlx).isTrue();
         for (Binding binding : List.of(configuration.edgeEventsBinding(), configuration.edgeEventsDeadLetterBinding())) {
-            assertThat(WRITE_READ.matcher(binding.getExchange()).matches()).as("lecture de %s", binding.getExchange()).isTrue();
-            assertThat(WRITE_READ.matcher(binding.getDestination()).matches()).as("écriture sur %s", binding.getDestination()).isTrue();
+            assertThat(WRITE_READ.matcher(binding.getExchange()).matches()).as("read de %s", binding.getExchange()).isTrue();
+            assertThat(WRITE_READ.matcher(binding.getDestination()).matches()).as("write on %s", binding.getDestination()).isTrue();
         }
     }
 
     @Test
-    @DisplayName("ssl=true : la socket TLS vérifie le nom d'hôte (endpointIdentificationAlgorithm HTTPS)")
+    @DisplayName("ssl=true: the TLS socket verifies the hostname (endpointIdentificationAlgorithm HTTPS)")
     void tlsVerifiesTheHostname() throws Exception {
         CachingConnectionFactory factory = new EdgeAmqpConfiguration().edgeConnectionFactory("broker.graal.test", 5671, "/", "graal-api", "x", true);
         try {

@@ -28,9 +28,9 @@ import reactor.core.publisher.Mono;
 import java.util.List;
 
 /**
- * Le journal d'audit des actions (R2.4). La lecture est reservee a qui porte {@code /tenant/admin}
- * ou {@code /audit/read} sur le locataire ; l'ecriture n'est faite que par le point d'interception
- * unique de l'application.
+ * The audit log of actions (R2.4). Reading is reserved to whoever holds {@code /tenant/admin}
+ * or {@code /audit/read} on the tenant; writing is only done by the application's single
+ * interception point.
  */
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
@@ -73,7 +73,7 @@ public class AuditActionManager implements AuditActionManagerInputPort {
                 .collectList()
                 .map(rows -> {
                     List<AuditAction> actions = rows.stream().limit(limit).map(AuditActionRecord::action).toList();
-                    // Une ligne de plus que la page : sa presence dit qu'il existe une page suivante.
+                    // One row more than the page: its presence says there is a next page.
                     return rows.size() <= limit
                             ? new AuditActionPage(actions, null)
                             : new AuditActionPage(actions, rows.get(limit - 1).position());

@@ -42,17 +42,17 @@ public class IdentityManager implements IdentityManagerInputPort {
     private final LocalIdentityRepositoryAdapter localIdentityRepositoryAdapter;
     private final RemoteIdentityRegistryAdapter remoteIdentityRegistryAdapter;
     private final RbacService rbacService;
-    /** Le coffre (ADR 0015) : le secret du client Keycloak est scelle en base, ouvert pour le domaine. */
+    /** The vault (ADR 0015): the Keycloak client secret is sealed in the database, opened for the domain. */
     private final TenantSecretStore tenantSecretStore;
 
-    /** Cle de scellement du secret d'une identite : liee a SON id, une valeur copiee d'une autre ne s'ouvre pas. */
+    /** Sealing key of an identity's secret: bound to ITS id, a value copied from another does not open. */
     private static String secretKey(Identity identity) {
         return "identity:" + identity.getId();
     }
 
     /**
-     * Ouvre le secret a la lecture. Le scheduler ({@code system}) en a besoin en clair pour ses
-     * jetons {@code client_credentials} ; l'API, elle, ne le rend qu'en vue Internal
+     * Opens the secret on read. The scheduler ({@code system}) needs it in clear text for its
+     * {@code client_credentials} tokens; the API, for its part, only returns it in the Internal view
      * ({@code IdentityMixin}).
      */
     private Identity open(Tenant tenant, Identity identity) {
@@ -91,11 +91,11 @@ public class IdentityManager implements IdentityManagerInputPort {
     }
 
     /**
-     * Balayage des lectures (2026-10-05) : tout membre lisait les comptes de service du locataire. Une
-     * identité se lit par qui peut la lire, l'utiliser (la poser sur un job) ou la modifier — un droit
-     * porté par le locataire (Tenant Member, Tenant Privileged, Tenant Administrator) vaut pour toutes ;
-     * sinon elle n'existe pas pour l'appelant (liste filtrée, 404). Les ponts passent par
-     * {@code InternalCall}, administrateur de la plateforme.
+     * Sweep of the reads (2026-10-05): any member could read the tenant's service accounts. An
+     * identity is read by whoever may read it, use it (put it on a job) or change it — a permission
+     * held at tenant level (Tenant Member, Tenant Privileged, Tenant Administrator) applies to all;
+     * otherwise it does not exist for the caller (filtered list, 404). The bridges go through
+     * {@code InternalCall}, platform administrator.
      */
     private Mono<Boolean> canRead(Tenant tenant, String id) {
         return this.rbacService.hasAnyPermissions(tenant, List.of(
@@ -114,17 +114,17 @@ public class IdentityManager implements IdentityManagerInputPort {
         identity.setId(UUID.randomUUID().toString());
         // TODO Transaction
 
-        // Audit du 2026-10-03 : aucun droit n'était vérifié. /identity/create sur le locataire.
+        // Audit of 2026-10-03: no permission was checked. /identity/create on the tenant.
         return this.rbacService.doIfPermission(tenant, CommonActions.TENANT, tenant.getId(), CommonActions.IDENTITY_CREATE,
                 Mono.defer(() -> this.remoteIdentityRegistryAdapter.createIdentity(tenant, identity)
                 .onErrorStop()
                 .flatMap(remoteIdentity -> {
-                    // Chantier 11 : la ligne en base recoit le secret SCELLE (s_iam.identity.secret
-                    // le portait en clair) ; la reponse, elle, rend le clair — une fois.
+                    // Workstream 11: the row in the database receives the SEALED secret (s_iam.identity.secret
+                    // held it in clear text); the response, for its part, returns the clear text — once.
                     String plaintext = remoteIdentity.getSecret();
                     return this.localIdentityRepositoryAdapter.createIdentity(tenant, sealed(tenant, remoteIdentity))
-                            // Meme defaut que TenantManager (J2 §4bis n°5) : la compensation n'etait pas
-                            // souscrite, le client Keycloak restait orphelin. On souscrit ET on repropage.
+                            // Same defect as TenantManager (J2 §4bis no. 5): the compensation was not
+                            // subscribed, the Keycloak client was left orphaned. We subscribe AND propagate again.
                             .onErrorResume(error -> {
                                 log.error("Local identity {} could not be saved for tenant {}/{}: removing it from Keycloak",
                                         identity.getName(), tenant.getName(), tenant.getId(), error);
@@ -144,32 +144,32 @@ public class IdentityManager implements IdentityManagerInputPort {
 
     @Override
     public Mono<Identity> updateIdentity(Tenant tenant, Identity oldIdentity, Identity newIdentity) {
-        // Un PATCH passe par un aller-retour JSON de l'identite OUVERTE : rescelle avant d'ecrire.
+        // A PATCH goes through a JSON round trip of the OPENED identity: reseal before writing.
         return this.rbacService.doIfPermission(tenant, CommonActions.IDENTITY, oldIdentity.getId(), CommonActions.IDENTITY_EDIT,
                 this.localIdentityRepositoryAdapter.updateIdentity(tenant, sealed(tenant, newIdentity)).map(i -> open(tenant, i))
         );
     }
 
     /**
-     * Rotation du secret d'une identite. Le secret vit a deux endroits — le client Keycloak (dont le
-     * {@code clientId} est l'id de l'identite) et {@code s_iam.identity.secret}, scelle (ADR 0015) —
-     * et un {@code PATCH} ne touche que le second : cette operation garde les deux alignes.
+     * Rotation of an identity's secret. The secret lives in two places — the Keycloak client (whose
+     * {@code clientId} is the identity id) and {@code s_iam.identity.secret}, sealed (ADR 0015) —
+     * and a {@code PATCH} only touches the second: this operation keeps both aligned.
      *
      * <ol>
-     *   <li>l'identite est lue ; inconnue, le resultat est vide (404 cote API) ;</li>
-     *   <li>sous {@code IDENTITY_EDIT} sur l'identite, Keycloak regenere le secret du client —
-     *       l'ancien est refuse des cet instant ;</li>
-     *   <li>la ligne en base recoit le nouveau secret SCELLE ;</li>
-     *   <li>l'identite est rendue avec le nouveau secret EN CLAIR, une seule fois, comme a la
+     *   <li>the identity is read; if unknown, the result is empty (404 on the API side);</li>
+     *   <li>under {@code IDENTITY_EDIT} on the identity, Keycloak regenerates the client secret —
+     *       the old one is refused from that instant;</li>
+     *   <li>the row in the database receives the new SEALED secret;</li>
+     *   <li>the identity is returned with the new secret IN CLEAR TEXT, once only, as at
      *       creation.</li>
      * </ol>
      *
-     * <p><strong>Echec de l'ecriture en base apres la regeneration.</strong> Keycloak ne sait pas
-     * remettre l'ancien secret : il n'y a pas de compensation possible. Le client porte alors le
-     * nouveau secret et la base l'ancien, que Keycloak refuse — les jetons {@code client_credentials}
-     * du scheduler echouent (401) tant que la base n'est pas realignee. L'erreur est journalisee en
-     * ERROR (id de l'identite et du locataire, jamais le secret) puis RENVOYEE a l'appelant : pas de
-     * succes silencieux. Le remede est de rejouer la rotation, qui regenere et reecrit les deux.</p>
+     * <p><strong>Failure of the database write after regeneration.</strong> Keycloak cannot
+     * restore the old secret: there is no possible compensation. The client then carries the
+     * new secret and the database the old one, which Keycloak refuses — the scheduler's {@code client_credentials}
+     * tokens fail (401) until the database is realigned. The error is logged at
+     * ERROR (id of the identity and tenant, never the secret) then RETURNED to the caller: no
+     * silent success. The remedy is to replay the rotation, which regenerates and rewrites both.</p>
      */
     @Override
     public Mono<Identity> rotateIdentitySecret(Tenant tenant, String id) {
@@ -183,20 +183,20 @@ public class IdentityManager implements IdentityManagerInputPort {
                                 }))));
     }
 
-    /** Tentatives de réconciliation base ← Keycloak avant de déclarer l'échec. */
+    /** Database ← Keycloak reconciliation attempts before declaring failure. */
     static final int RECONCILE_ATTEMPTS = 5;
 
     /**
-     * Écrit {@code plaintext} (scellé) en base, puis RELIT le secret dans Keycloak : s'ils diffèrent,
-     * une autre rotation a régénéré entre-temps, et c'est la valeur de Keycloak — la seule que Keycloak
-     * accepte — qui doit finir en base. On recommence jusqu'à ce que l'écriture et la relecture
-     * coïncident, au plus {@code attempts} fois.
+     * Writes {@code plaintext} (sealed) to the database, then READS BACK the secret from Keycloak: if they differ,
+     * another rotation has regenerated in the meantime, and it is Keycloak's value — the only one Keycloak
+     * accepts — that must end up in the database. This is repeated until the write and the re-read
+     * coincide, at most {@code attempts} times.
      *
-     * <p>Pourquoi pas un verrou optimiste sur {@code updated} : la course est dans KEYCLOAK. Deux
-     * rotations A puis B régénèrent ; si A écrit en base en dernier, un verrou ferait échouer B
-     * (409) et laisserait la base sur A pendant que Keycloak porte B — tous les runs en 401, deux
-     * réponses sans alerte. Converger vers Keycloak rend l'état final juste quel que soit l'ordre, et
-     * chaque appelant reçoit la valeur que Keycloak accepte réellement (revue sécurité du 2026-09-29).</p>
+     * <p>Why not an optimistic lock on {@code updated}: the race is in KEYCLOAK. Two
+     * rotations A then B regenerate; if A writes to the database last, a lock would make B fail
+     * (409) and leave the database on A while Keycloak carries B — every run in 401, two
+     * responses without an alert. Converging to Keycloak makes the final state right whatever the order, and
+     * each caller receives the value that Keycloak really accepts (security review of 2026-09-29).</p>
      */
     private Mono<Identity> writeThenReconcile(Tenant tenant, Identity identity, String plaintext, int attempts) {
         identity.setSecret(plaintext);
@@ -228,8 +228,8 @@ public class IdentityManager implements IdentityManagerInputPort {
 
     @Override
     public Mono<Identity> deleteIdentityById(Tenant tenant, String id) {
-        // Audit du 2026-10-03 : AUCUN droit n'était vérifié — tout utilisateur du locataire supprimait
-        // l'identité d'un job (son client Keycloak compris). /identity/delete sur l'identité.
+        // Audit of 2026-10-03: NO permission was checked — any user of the tenant could delete
+        // a job's identity (its Keycloak client included). /identity/delete on the identity.
         return this.localIdentityRepositoryAdapter.findIdentityById(tenant, id)
                 .flatMap(identity -> this.rbacService.doIfPermission(tenant, CommonActions.IDENTITY, identity.getId(), CommonActions.IDENTITY_DELETE,
                         Mono.defer(() -> {
@@ -238,8 +238,8 @@ public class IdentityManager implements IdentityManagerInputPort {
                             }
                             return this.remoteIdentityRegistryAdapter.deleteIdentity(tenant, identity)
                                     .then(this.localIdentityRepositoryAdapter.deleteIdentityById(tenant, id))
-                                    // Dette 17 : ses affectations comme principal (jeton machine : « client »,
-                                    // son id) et celles posées SUR elle (Identity User…), APRÈS la suppression.
+                                    // Debt 17: its assignments as principal (machine token: "client",
+                                    // its id) and those set ON it (Identity User…), AFTER the deletion.
                                     .then(Mono.defer(() -> this.rbacService.forgetPrincipal(tenant, "client", identity.getId())))
                                     .then(Mono.defer(() -> this.rbacService.forgetResource(tenant, CommonActions.IDENTITY, identity.getId())))
                                     .thenReturn(identity);

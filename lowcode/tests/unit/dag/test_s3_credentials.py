@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Aucun identifiant S3 littéral dans le code généré (correctif du 2026-09-29).
+"""No literal S3 credential in the generated code (fix of 2026-09-29).
 
-Avant : `access_key` et `secret_key` du connecteur S3 étaient recopiés dans le code
-(storage_options, s3fs, `.config` Spark, `flink-conf.yaml`, options Beam), donc dans
-l'archive, le pod qui la télécharge et la définition stockée en base.
+Before: `access_key` and `secret_key` of the S3 connector were copied into the code
+(storage_options, s3fs, Spark `.config`, `flink-conf.yaml`, Beam options), hence into
+the archive, the pod that downloads it and the definition stored in the database.
 
-Désormais le connecteur ne porte que des RÉFÉRENCES aux noms fixes
-(`${AWS_ACCESS_KEY_ID}`, `${AWS_SECRET_ACCESS_KEY}`, `${AWS_SESSION_TOKEN}`), et le code
-généré lit l'environnement ; une clé littérale est refusée (422), sans que la réponse la
-recopie. Les valeurs ci-dessous sont des marqueurs inertes, pas des secrets.
+Now the connector only carries REFERENCES with fixed names
+(`${AWS_ACCESS_KEY_ID}`, `${AWS_SECRET_ACCESS_KEY}`, `${AWS_SESSION_TOKEN}`), and the generated
+code reads the environment; a literal key is refused (422), without the response copying
+it. The values below are inert markers, not secrets.
 """
 
 import ast
@@ -21,14 +21,14 @@ from etl.dag.schemas.enums import LanguageType
 from etl.main import app
 from tests.unit.dag.codegen_checks import code_file, java_tokens, unzip
 
-# Un marqueur reconnaissable : s'il réapparaît quelque part, c'est une fuite.
+# A recognizable marker: if it reappears anywhere, it is a leak.
 LITERAL = "PLACEHOLDER-NOT-A-KEY-0123456789"
 REFERENCES = {
     "access_key": "${AWS_ACCESS_KEY_ID}",
     "secret_key": "${AWS_SECRET_ACCESS_KEY}",
     "session_token": "${AWS_SESSION_TOKEN}",
 }
-LANGUAGES = [language.value for language in LanguageType]  # les six gèrent S3
+LANGUAGES = [language.value for language in LanguageType]  # all six handle S3
 
 
 def s3_connector(**options) -> dict:
@@ -45,12 +45,12 @@ def s3_connector(**options) -> dict:
 
 
 def s3_dag(**options) -> dict:
-    """Lecture ET écriture S3 : les deux chemins du code généré."""
+    """S3 read AND write: the two paths of the generated code."""
     return {
         "id": "s3",
         "tasks": [
             {
-                "id": "lire",
+                "id": "read",
                 "type": "read",
                 "params": {
                     "type": "file",
@@ -65,10 +65,10 @@ def s3_dag(**options) -> dict:
             {
                 "id": "ecrire",
                 "type": "write",
-                "dependency": ["lire"],
+                "dependency": ["read"],
                 "params": {
                     "type": "file",
-                    "object": {"type": "parquet", "path": "curated/sortie"},
+                    "object": {"type": "parquet", "path": "curated/output"},
                     "connector": s3_connector(**options),
                 },
             },
@@ -88,7 +88,7 @@ def post_code(client: TestClient, dag: dict, language: str):
 
 
 def env_reads_py(code: str) -> set:
-    """Les noms lus par `os.environ[...]` dans un code Python."""
+    """The names read by `os.environ[...]` in Python code."""
     names = set()
     for node in ast.walk(ast.parse(code)):
         if (
@@ -109,12 +109,12 @@ def test_generated_archive_has_no_literal_credentials(client, language):
     assert response.status_code == 200, response.text[:300]
     files = unzip(response.content)
     everything = "\n".join(files.values())
-    # Ni la référence recopiée telle quelle, ni une clé de configuration de clé.
+    # Neither the reference copied as is, nor a key configuration key.
     assert "${AWS_" not in everything
     assert not re.search(r"s3\.(access|secret)-key", everything)
     code = code_file(files)
     if language == "duckdb":
-        # Le SQL ne porte aucune clé ; le lanceur (figé) les lit dans l'environnement.
+        # The SQL carries no key; the launcher (frozen) reads them from the environment.
         assert "AWS_" not in code
         runner = files["src/code.py"]
         assert "USES_S3 = True" in runner
@@ -122,7 +122,7 @@ def test_generated_archive_has_no_literal_credentials(client, language):
     elif language in ("pandas", "pyspark", "dask", "beam", "polars"):
         assert "import os" in code
         assert {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"} <= env_reads_py(code)
-        # Aucune constante du code n'est un identifiant : les clés sont LUES.
+        # No constant of the code is a credential: the keys are READ.
         constants = [
             node.value
             for node in ast.walk(ast.parse(code))
@@ -135,16 +135,16 @@ def test_generated_archive_has_no_literal_credentials(client, language):
         assert "AWS_ACCESS_KEY_ID" in strings and "AWS_SECRET_ACCESS_KEY" in strings
         assert 'System.getenv("AWS_ACCESS_KEY_ID")' in code
         assert 'System.getenv("AWS_SECRET_ACCESS_KEY")' in code
-    else:  # flink : la configuration n'écrit plus aucune clé, la chaîne AWS lit l'env.
+    else:  # flink: the configuration no longer writes any key, the AWS chain reads the env.
         conf = files["conf/flink-conf.yaml"]
         assert "access-key" not in conf and "secret-key" not in conf
 
 
 def test_flink_pom_has_no_hadoop_dependency(client):
-    """Le pom Flink généré, même avec S3, ne tire ni hadoop-client ni hadoop-aws (2026-10-15).
+    """The generated Flink pom, even with S3, pulls neither hadoop-client nor hadoop-aws (2026-10-15).
 
-    Le code n'emploie que l'API Table ; S3 passe par le greffon flink-s3-fs-hadoop de l'image.
-    Ces dépendances imposaient à jvm-builder un dépôt hors ligne de ~700 Mo et des CVE CRITICAL.
+    The code only uses the Table API; S3 goes through the flink-s3-fs-hadoop plugin of the image.
+    These dependencies forced on jvm-builder an offline repository of ~700 MB and CRITICAL CVEs.
     """
     response = post_code(client, s3_dag(), "flink")
     assert response.status_code == 200, response.text[:300]
@@ -159,13 +159,13 @@ def test_literal_credential_is_refused_without_echo(client, language, field):
     response = post_code(client, s3_dag(**{field: LITERAL}), language)
     assert response.status_code == 422
     assert field in response.text
-    # La réponse ne recopie pas la valeur : elle finirait dans les journaux de graal-api.
+    # The response does not copy the value: it would end up in graal-api's logs.
     assert LITERAL not in response.text
 
 
 @pytest.mark.parametrize("field", ["access_key", "secret_key"])
 def test_another_environment_name_is_refused(client, field):
-    """Les noms sont FIXES : `${GRAAL_IDENTITY_SECRET}` ne lit pas le secret de l'identité."""
+    """The names are FIXED: `${GRAAL_IDENTITY_SECRET}` does not read the identity's secret."""
     response = post_code(
         client, s3_dag(**{field: "${GRAAL_IDENTITY_SECRET}"}), "pandas"
     )
@@ -173,7 +173,7 @@ def test_another_environment_name_is_refused(client, field):
 
 
 def test_references_are_the_default(client):
-    """Un connecteur S3 sans identifiant lit les noms fixes."""
+    """An S3 connector without credentials reads the fixed names."""
     dag = s3_dag()
     for task in dag["tasks"]:
         options = task["params"]["connector"]["options"]
@@ -191,13 +191,13 @@ def test_references_are_the_default(client):
     "endpoint",
     [
         "http://host.k3d.internal:8333",
-        "https://user:pass@attaquant.example",
+        "https://user:pass@attacker.example",
         "${OTHER}",
     ],
 )
 def test_literal_endpoint_is_refused(client, language, endpoint):
-    """L'endpoint vient du bucket : un endpoint choisi par le DAG (celui d'un
-    attaquant, avec ou sans identifiants dans l'URL) est refusé, sans être recopié."""
+    """The endpoint comes from the bucket: an endpoint chosen by the DAG (that of an
+    attacker, with or without credentials in the URL) is refused, without being copied."""
     response = post_code(client, s3_dag(endpoint=endpoint), language)
     assert response.status_code == 422
     assert "endpoint" in response.text
@@ -221,9 +221,9 @@ def test_absent_endpoint_reads_nothing_from_the_dag(client):
 
 
 def test_engine_cannot_read_a_s3_bucket_for_schema_inference(client):
-    """Le moteur n'a que des références : inférer un schéma sur S3 est refusé, nommé."""
+    """The engine only has references: inferring a schema on S3 is refused, explicitly."""
     dag = s3_dag()
     del dag["tasks"][0]["params"]["structure"]
-    response = client.post("/tasks/lire/metadata", json=dag)
+    response = client.post("/tasks/read/metadata", json=dag)
     assert response.status_code in (400, 422), response.text[:300]
-    assert "identifiants" in response.text
+    assert "credentials" in response.text

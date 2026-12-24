@@ -5,13 +5,14 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-05-idempotency-key.xml">
 
-    <!-- 2026-12-05 (calcul délégué par un agent externe) : les clés d'idempotence des créations (`Idempotency-Key` sur
-         POST /jobs/{id}/runs et POST /projects/{id}/jobs). Une ligne = une clé RÉSERVÉE par un appelant (locataire,
-         principal, opération, clé) pour une ressource dont l'identifiant est attribué AVANT la création : un rejeu
-         relit la ressource au lieu d'en créer une seconde, même si la réponse s'est perdue. `fingerprint` : ce que la
-         clé désigne (le job, la référence externe) — la même clé pour autre chose est refusée (409). Aucune valeur
-         sensible : ni corps, ni jeton. Conservation 24 h (IdempotencyKeys.RETENTION) : les lignes plus vieilles sont
-         retirées par la réservation suivante du locataire. Table ADDITIVE ; rollback : la supprimer. -->
+    <!-- 2026-12-05 (compute delegated by an external agent): the idempotency keys of creations (`Idempotency-Key` on
+         POST /jobs/{id}/runs and POST /projects/{id}/jobs). One row = one key RESERVED by a caller (tenant,
+         principal, operation, key) for a resource whose identifier is allocated BEFORE creation: a replay
+         reads the resource back instead of creating a second one, even if the response was lost.
+         `fingerprint`: what the key designates (the job, the external reference) — the same key for
+         something else is refused (409). No sensitive value: no body, no token. Kept 24 h
+         (IdempotencyKeys.RETENTION): older rows are removed by the tenant's next reservation. ADDITIVE
+         table; rollback: drop it. -->
     <changeSet author="graal" id="2026-12-05-idempotency-key-1-table">
         <preConditions onFail="MARK_RAN">
             <not>

@@ -6,17 +6,17 @@ import { descriptionField, oneOf, optionalText, text, withText } from '../shared
 import { FIREWALL_TYPES, type FirewallRuleInput, type FirewallType } from './firewall-api';
 
 /**
- * Formulaires du pare-feu (lot L5) : règle (création, définition) et vérification d'une adresse.
- * Purs, testés par `firewall-forms.test.ts`.
+ * Firewall forms (lot L5): rule (creation, definition) and check of an address.
+ * Pure, tested by `firewall-forms.test.ts`.
  *
- * Une règle ENTRANTE autorise une SOURCE externe (adresse ou bloc CIDR) à joindre une cible de la
- * plateforme ; une règle SORTANTE autorise une cible de la plateforme à joindre une DESTINATION
- * externe. Le côté externe est toujours une adresse IPv4 ou un bloc CIDR (c'est ce que
- * `FirewallRuleHandler#matches` sait comparer) ; le côté plateforme est un nom.
+ * An INBOUND rule allows an external SOURCE (address or CIDR block) to reach a target of the
+ * platform; an OUTBOUND rule allows a target of the platform to reach an external
+ * DESTINATION. The external side is always an IPv4 address or a CIDR block (that is what
+ * `FirewallRuleHandler#matches` can compare); the platform side is a name.
  */
 export const FIREWALL_PROTOCOLS = ['tcp', 'udp', 'any'] as const;
 
-/** Cibles nommées de la plateforme (côté interne d'une règle). */
+/** Named targets of the platform (internal side of a rule). */
 export const PLATFORM_TARGETS = ['console', 'api', 'mcp', 'graal-run'] as const;
 
 const OCTET = '(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
@@ -24,7 +24,7 @@ export const IPV4 = new RegExp(`^${OCTET}(\\.${OCTET}){3}$`, 'u');
 export const CIDR = new RegExp(`^${OCTET}(\\.${OCTET}){3}/(3[0-2]|[12]?\\d)$`, 'u');
 export const isAddress = (value: string) => IPV4.test(value) || CIDR.test(value);
 
-/** `443`, `80,443`, `8000-8080`, `*` — ports valides de 1 à 65535, plage croissante. */
+/** `443`, `80,443`, `8000-8080`, `*` — valid ports from 1 to 65535, ascending range. */
 export function isPortSpec(value: string): boolean {
   if (value === '*') return true;
   return value.split(',').every((part) => {
@@ -36,9 +36,9 @@ export function isPortSpec(value: string): boolean {
 }
 
 /**
- * Le formulaire manipule le côté EXTERNE (`address`, une adresse ou un bloc CIDR) et le côté
- * PLATEFORME (`platform`, un nom) ; `toFirewallRulePayload` les range en `source` / `target` selon
- * le sens. Changer de sens garde donc des valeurs cohérentes, jamais une adresse dans une liste.
+ * The form handles the EXTERNAL side (`address`, an address or a CIDR block) and the PLATFORM
+ * side (`platform`, a name); `toFirewallRulePayload` files them as `source` / `target` according to
+ * the direction. Changing direction therefore keeps consistent values, never an address in a list.
  */
 export function firewallRuleSchema(t: TFunction) {
   return z.object({
@@ -64,7 +64,7 @@ export const firewallDefaults = (): FormValues => ({
   description: '',
 });
 
-/** Valeurs d'une règle existante (édition) : le côté externe est la source d'une entrante. */
+/** Values of an existing rule (editing): the external side is the source of an inbound one. */
 export function firewallValuesOf(rule: {
   type?: string;
   protocol?: string;
@@ -116,7 +116,7 @@ export function firewallRuleFields(t: TFunction): FieldSpec[] {
       required: true,
       placeholder: '443',
     },
-    // Même valeur, libellé selon le sens : source externe d'une entrante, destination d'une sortante.
+    // Same value, label according to direction: external source of an inbound rule, destination of an outbound one.
     {
       name: 'address',
       kind: 'text',
@@ -169,14 +169,14 @@ export function toFirewallRulePayload(values: FormValues): FirewallRuleInput {
   };
 }
 
-/** Objet complet édité : `toJsonPatch` n'émet que les champs changés. Une description vidée est retirée. */
+/** Complete edited object: `toJsonPatch` only emits the changed fields. An emptied description is removed. */
 export function toFirewallRuleEditPayload(entry: Record<string, unknown>, values: FormValues) {
   const next: Record<string, unknown> = { ...entry, ...toFirewallRulePayload(values) };
   if (!text(values['description'])) delete next['description'];
   return next;
 }
 
-// --- vérifier une adresse ---------------------------------------------------------------
+// --- check an address ---------------------------------------------------------------
 
 export function ipCheckSchema(t: TFunction) {
   return z.object({

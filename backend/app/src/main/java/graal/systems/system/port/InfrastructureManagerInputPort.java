@@ -33,8 +33,8 @@ public interface InfrastructureManagerInputPort {
     }
 
     /**
-     * {@code skipCheck} : ne pas vérifier les droits du kubeconfig avant l'écriture
-     * ({@code ?skip_check=true}), réservé à l'administrateur de la plateforme (403 sinon).
+     * {@code skipCheck}: do not check the kubeconfig permissions before writing
+     * ({@code ?skip_check=true}), reserved for the platform administrator (403 otherwise).
      */
     Mono<Infrastructure> createInfrastructure(Tenant tenant, Infrastructure infrastructure, boolean skipCheck);
 
@@ -52,8 +52,8 @@ public interface InfrastructureManagerInputPort {
     Mono<Infrastructure> updateInfrastructure(Tenant tenant, Infrastructure oldInfrastructure, Infrastructure newInfrastructure, boolean skipCheck);
 
     /**
-     * {@code POST /infrastructures/{id}/check} (2026-10-23) : ce que le kubeconfig de l'infrastructure
-     * permet dans son namespace d'exécution. Réservé à qui peut la modifier. Vide si elle n'existe pas.
+     * {@code POST /infrastructures/{id}/check} (2026-10-23): what the infrastructure's kubeconfig
+     * allows in its execution namespace. Reserved for those who can modify it. Empty if it does not exist.
      */
     Mono<InfrastructureCheck> checkInfrastructure(Tenant tenant, String id);
 
@@ -62,9 +62,9 @@ public interface InfrastructureManagerInputPort {
     Mono<Infrastructure> deleteInfrastructureById(Tenant tenant, String id);
 
     /**
-     * À la suppression du locataire ({@code TenantDataPurge}) : ses infrastructures PRIVÉES, kubeconfig scellé compris.
-     * Le dépôt écrit sous le périmètre du locataire ({@code tenant_id} et {@code type = 'private'}) : une globale ne
-     * peut pas partir par ce chemin, quel que soit l'appelant. Rend le nombre de lignes retirées.
+     * When the tenant is deleted ({@code TenantDataPurge}): its PRIVATE infrastructures, sealed kubeconfig included.
+     * The repository writes under the tenant's scope ({@code tenant_id} and {@code type = 'private'}): a global one
+     * cannot go through this path, whoever the caller. Returns the number of rows removed.
      */
     default Mono<Long> deletePrivateInfrastructuresOfTenant(Tenant tenant) {
         return Mono.just(0L);

@@ -24,18 +24,19 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Le volet social (feat/social, 2026-10-06). Règles :
+ * The social panel (feat/social, 2026-10-06). Rules:
  * <ul>
- *   <li>lire, commenter, réagir ou s'abonner exige le droit de LECTURE de la ressource visée — celui
- *       de la route qui la lit ({@code /project/read}, {@code /job/read}, {@code /catalog/read} sur le
- *       catalogue d'une base ou d'une table, {@code /user/read} sur le locataire ou soi-même) ;</li>
- *   <li>une activité se lit si sa cible se lit (ou, cible supprimée, son parent ou son ancêtre) ;</li>
- *   <li>seul l'auteur d'un commentaire le modifie ou le supprime ;</li>
- *   <li>écrire une activité à la main ({@code POST /activities}) est réservé à la plateforme ;</li>
- *   <li>les corps ({@code Mono}) ne sont lus qu'APRÈS le contrôle de droit : un 400 de validation ne
- *       distingue jamais une activité existante d'une inexistante.</li>
+ *   <li>reading, commenting, reacting or subscribing requires the READ permission on the targeted resource —
+ *   that
+ *       of the route that reads it ({@code /project/read}, {@code /job/read}, {@code /catalog/read} on the
+ *       catalog of a database or table, {@code /user/read} on the tenant or oneself);</li>
+ *   <li>an activity is readable if its target is readable (or, target deleted, its parent or ancestor);</li>
+ *   <li>only the author of a comment modifies or deletes it;</li>
+ *   <li>writing an activity by hand ({@code POST /activities}) is reserved for the platform;</li>
+ *   <li>bodies ({@code Mono}) are read only AFTER the permission check: a validation 400 never
+ *       distinguishes an existing activity from a non-existent one.</li>
  * </ul>
- * Une ressource ou une activité introuvable dans le locataire lève {@code SocialNotFoundException} (404).
+ * A resource or activity not found in the tenant throws {@code SocialNotFoundException} (404).
  */
 public interface SocialManagerInputPort {
 

@@ -80,7 +80,7 @@ public class KubernetesDataWarehouseSchedulerAdapter implements DataWarehouseSch
     private String starburstDockerConfigJson;
     @Value("${starburst.meta-proxy-version}")
     private String starburstMetaProxyVersion;
-    // S0 : identifiants du registre Starburst, auparavant en clair dans starburst.config.yaml.ftl
+    // S0: Starburst registry credentials, previously in clear in starburst.config.yaml.ftl
     @Value("${starburst.registry-username}")
     private String starburstRegistryUsername;
     @Value("${starburst.registry-password}")
@@ -144,10 +144,10 @@ public class KubernetesDataWarehouseSchedulerAdapter implements DataWarehouseSch
 
     @Override
     public Mono<DataWarehouse> create(Tenant tenant, DataWarehouse dataWarehouse, Secret adminPassword, List<FirewallRule> rules) {
-        // Dette 53 (2026-10-03) : le déploiement Starburst legacy met dans graal-run un proxy du metastore
-        // Hive par couche tiré de docker.io (graalsystems/meta-proxy, metastore.proxy.container.yaml.ftl),
-        // hors Harbor. Coupé en 501 ici aussi (le domaine refuse déjà avant toute écriture) : aucun
-        // appel ne doit plus atteindre le client Kubernetes par ce chemin.
+        // Debt 53 (2026-10-03): the legacy Starburst deployment puts into graal-run a Hive metastore
+        // proxy per layer pulled from docker.io (graalsystems/meta-proxy, metastore.proxy.container.yaml.ftl),
+        // outside Harbor. Switched off as 501 here too (the domain already refuses before any write): no
+        // call must reach the Kubernetes client through this path anymore.
         if (dataWarehouse.getOptions() instanceof StarburstOptions) {
             return Mono.error(() -> new FeatureDisabledException("datawarehouse.starburst"));
         }
@@ -286,7 +286,7 @@ public class KubernetesDataWarehouseSchedulerAdapter implements DataWarehouseSch
                                     root.put("version", "429-e.1");
                                     root.put("starburstRegistryUsername", this.starburstRegistryUsername);
                                     root.put("starburstRegistryPassword", this.starburstRegistryPassword);
-                                    // S0 : mot de passe de la base insights (in-cluster), auparavant figé dans les templates
+                                    // S0: password of the insights database (in-cluster), previously hard-coded in the templates
                                     root.put("insightsDbPassword", RandomStringUtils.randomAlphanumeric(32));
 
                                     io.fabric8.kubernetes.api.model.Secret starburstDockerconfigjson = new SecretBuilder()
@@ -366,9 +366,9 @@ public class KubernetesDataWarehouseSchedulerAdapter implements DataWarehouseSch
                                     kubernetesClient.services().inNamespace(namespace).resource(workerService).create();
 
                                 } else {
-                                    // ADR 0100, lot 2 : le Trino du legacy (docker.io/trinodb/trino, Ingress, graal-run) est retiré.
-                                    // Un Trino dédié passe par KubernetesManagedSqlEngineSchedulerAdapter ; un trino sans
-                                    // infrastructure est un schéma du Trino de la plateforme. Ce chemin n'est plus appelé.
+                                    // ADR 0100, lot 2: the legacy Trino (docker.io/trinodb/trino, Ingress, graal-run) is removed.
+                                    // A dedicated Trino goes through KubernetesManagedSqlEngineSchedulerAdapter; a trino without
+                                    // infrastructure is a schema of the platform's Trino. This path is no longer called.
                                     throw new FeatureDisabledException("datawarehouse.trino");
                                 }
                                 return dataWarehouse;

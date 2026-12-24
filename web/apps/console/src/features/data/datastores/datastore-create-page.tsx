@@ -60,22 +60,22 @@ import { FINGERPRINT_COMMAND, formatPodLabels, toClientKeys, toExternalClients }
 import { EngineIcon, FootprintPanel } from './datastore-ui';
 
 /**
- * Nouveau magasin géré (ADR 0120) : `POST /datastores` sous `/datastore/create` sur le locataire et
- * `/project/edit` sur son projet. Cinq étapes (`Wizard`) :
+ * New managed store (ADR 0120): `POST /datastores` under `/datastore/create` on the tenant and
+ * `/project/edit` on its project. Five steps (`Wizard`):
  *
- *   1. Moteur — parmi `GET /datastore-engines` : un moteur indisponible (désactivé par la plateforme, pas encore
- *      servi par l'installation) reste VISIBLE, grisé, avec son motif ; Neo4j : l'édition (Enterprise seulement
- *      si la politique du locataire l'autorise, c'est-à-dire avec une licence attestée).
- *   2. Options — propres au moteur : Ecphoria (fournisseur de vecteurs, profil lexical, clés clientes par
- *      empreinte SHA-256, clients externes) ; les autres moteurs n'en ont pas.
- *   3. Placement — projet, infrastructure fiable et privée (les écartées nommées avec leur raison), type
- *      d'instance, volume et classe de stockage.
- *   4. Réplication — réplicas et copies, bornés par la politique effective (min, max, valeurs interdites, copies
- *      ≤ réplicas) ; le COÛT (réplicas × type d'instance) s'affiche avant la création.
- *   5. Récapitulatif.
+ *   1. Engine — among `GET /datastore-engines`: an unavailable engine (disabled by the platform, not yet
+ *      served by the installation) stays VISIBLE, greyed out, with its reason; Neo4j: the edition (Enterprise
+ *      only if the tenant's policy allows it, that is, with an attested license).
+ *   2. Options — specific to the engine: Ecphoria (embeddings provider, lexical profile, client keys by
+ *      SHA-256 fingerprint, external clients); the other engines have none.
+ *   3. Placement — project, reliable and private infrastructure (the discarded ones named with their reason),
+ *      instance type, volume and storage class.
+ *   4. Replication — replicas and copies, bounded by the effective policy (min, max, forbidden values, copies
+ *      ≤ replicas); the COST (replicas × instance type) is displayed before creation.
+ *   5. Summary.
  *
- * Refus du serveur : `DATASTORE_INVALID` nomme le champ (erreur sur le champ + texte dans le bandeau) ; un 501
- * (`datastore.<engine>`, `datastore.neo4j-enterprise`) reste « fonction indisponible », sans rouge.
+ * Server refusals: `DATASTORE_INVALID` names the field (error on the field + text in the banner); a 501
+ * (`datastore.<engine>`, `datastore.neo4j-enterprise`) stays "feature unavailable", without red.
  */
 export function DataStoreCreatePage({ tenantId, projectId }: { tenantId: string; projectId?: string }) {
   const { t } = useTranslation();
@@ -108,7 +108,7 @@ export function DataStoreCreatePage({ tenantId, projectId }: { tenantId: string;
         <ResourceState kind="loading" rows={4} />
       </Frame>
     );
-  // Sans la politique des moteurs, rien ne se choisit : l'état du pattern (501 compris) le dit.
+  // Without the engine policy, nothing can be chosen: the pattern's state (501 included) says so.
   if (engines.error)
     return (
       <Frame>
@@ -189,7 +189,7 @@ function Frame({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Le champ que nomme un 400 du serveur, avec son texte (le bandeau du `Wizard` le dit aussi). */
+/** The field named by a server 400, with its text (the `Wizard` banner says it too). */
 function serverFieldErrors(
   t: TFunction,
   error: ApiError,
@@ -254,9 +254,9 @@ function EngineStep({ form, catalogs }: { form: FormApi; catalogs: CreateCatalog
 }
 
 /**
- * Les options propres au moteur. Ecphoria : fournisseur de vecteurs et profil lexical (fixés à la création),
- * clés clientes saisies par leur EMPREINTE SHA-256 (la plateforme ne détient jamais le secret d'un client) et
- * clients externes (espace de noms + étiquettes de pods). Les autres moteurs n'ont rien à fixer ici.
+ * The engine-specific options. Ecphoria: embeddings provider and lexical profile (fixed at creation),
+ * client keys entered by their SHA-256 FINGERPRINT (the platform never holds a client's secret) and
+ * external clients (namespace + pod labels). The other engines have nothing to set here.
  */
 function OptionsStep({ form }: { form: FormApi }) {
   const { t } = useTranslation();
@@ -343,7 +343,7 @@ function ReplicationStep({ form, catalogs }: { form: FormApi; catalogs: CreateCa
           ...form,
           setValue: (name, value) => {
             form.setValue(name, value);
-            // Moins de réplicas que de copies : les copies redescendent (copies ≤ réplicas).
+            // Fewer replicas than copies: the copies come down (copies ≤ replicas).
             if (name === 'replicas' && Number(form.values['copies']) > Number(value))
               form.setValue('copies', String(value));
           },

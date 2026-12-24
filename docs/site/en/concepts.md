@@ -56,7 +56,7 @@ If you only remember one sentence: **the tenant isolates, the project governs.**
 
 | Term             | What it is                                                                                                                                               |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Notification** | An event addressed to a person. Every write by an AI agent pushes one: that is what lights the « Agent » badge in the console.                           |
+| **Notification** | An event addressed to a person. Every write by an AI agent pushes one: that is what lights the "Agent" badge in the console.                           |
 | **Workspace**    | A Jupyter, VS Code, RStudio, Zeppelin, Superset, Metabase or Grafana started on demand, in the execution namespace, under the same constraints as a job. |
 
 ## The word that comes up most: `501`

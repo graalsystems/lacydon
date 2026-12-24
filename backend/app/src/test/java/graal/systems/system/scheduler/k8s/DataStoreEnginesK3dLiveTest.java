@@ -50,19 +50,22 @@ import java.util.function.Function;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0120, lots 6 à 9, sur un VRAI cluster (k3d, namespace PSA restricted, seul Role {@code graal-scheduler} +
- * statefulsets et persistentvolumeclaims) — lancé par {@code dev/smoke/datastores-k3d.sh --moteurs …}. Chaque cas
- * déploie par le vrai adaptateur, attend {@code running}, puis parle au moteur par un port-forward vers le pod 0 (le nom
- * du Service pointé sur 127.0.0.1 par le fichier hosts de la JVM : le certificat épinglé est vérifié contre CE nom) :
+ * ADR 0120, lots 6 to 9, on a REAL cluster (k3d, PSA restricted namespace, only the {@code graal-scheduler} Role +
+ * statefulsets and persistentvolumeclaims) — launched by {@code dev/smoke/datastores-k3d.sh --engines …}. Each
+ * case deploys through the real adapter, waits for {@code running}, then talks to the engine through a
+ * port-forward to pod 0 (the Service name pointed at 127.0.0.1 by the JVM's hosts file: the pinned certificate
+ * is verified against THIS name):
  * <ul>
- *     <li>OpenSearch 3 nœuds : cluster formé en TLS, droits de graal_ro / graal_rw (index des réplicas = copies − 1),
- *     inspection ; descente 4 → 3 (drainage réel) si {@code scale-down} est demandé ;</li>
- *     <li>Neo4j Community : bolt TLS, Query API, inspection en session Read ;</li>
- *     <li>Milvus standalone : REST TLS, comptes posés par le conteneur accounts (non-root + groupe 0 admis par PSA) ;</li>
- *     <li>Qdrant 3 → 2 : drainage des shards, pair retiré, volume de l'ordinal 2 supprimé, données intactes.</li>
+ *     <li>OpenSearch 3 nodes: cluster formed with TLS, graal_ro / graal_rw permissions (replica indexes = copies −
+ *     1), inspection; scale-down 4 → 3 (real drain) if {@code scale-down} is requested;</li>
+ *     <li>Neo4j Community: bolt TLS, Query API, inspection in a Read session;</li>
+ *     <li>Milvus standalone: REST TLS, accounts set by the accounts container (non-root + group 0 admitted by
+ *     PSA);</li>
+ *     <li>Qdrant 3 → 2: shard drain, peer removed, ordinal 2 volume deleted, data intact.</li>
  * </ul>
- * <b>Écrit le 2026-11-14, NON EXÉCUTÉ</b> : k3d n'est pas faisable sur le poste qui l'a écrit (runc imbriqué). SAUTÉ sans
- * {@code GRAAL_TEST_K3D_SCHEDULER_KUBECONFIG} ; {@code GRAAL_TEST_K3D_DATASTORE_ENGINES} (défaut : tous) choisit les cas.
+ * <b>Written on 2026-11-14, NOT RUN</b>: k3d cannot be run on the workstation that wrote it (nested runc).
+ * SKIPPED without {@code GRAAL_TEST_K3D_SCHEDULER_KUBECONFIG}; {@code GRAAL_TEST_K3D_DATASTORE_ENGINES}
+ * (default: all) chooses the cases.
  */
 @Slf4j
 @EnabledIfEnvironmentVariable(named = "GRAAL_TEST_K3D_SCHEDULER_KUBECONFIG", matches = ".+")
@@ -91,12 +94,12 @@ class DataStoreEnginesK3dLiveTest {
         KubernetesTarget target = new KubernetesTarget();
         target.setNamespace(namespace);
         Infrastructure infrastructure = new Infrastructure();
-        infrastructure.setId("k3d-preuve");
+        infrastructure.setId("k3d-proof");
         infrastructure.setType("private");
         infrastructure.setTrusted(true);
         infrastructure.setTarget(target);
         InfrastructureManagerInputPort infrastructures = Mockito.mock(InfrastructureManagerInputPort.class);
-        Mockito.when(infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("k3d-preuve"))).thenReturn(Mono.just(infrastructure));
+        Mockito.when(infrastructures.findInfrastructureById(ArgumentMatchers.any(), ArgumentMatchers.eq("k3d-proof"))).thenReturn(Mono.just(infrastructure));
         InstanceType medium = new InstanceType();
         medium.setId("k3d-medium");
         medium.setCpus(0.5);
@@ -117,9 +120,9 @@ class DataStoreEnginesK3dLiveTest {
     private static DataStore store(String engine, int replicas, int copies) {
         DataStore d = new DataStore();
         d.setId(UUID.randomUUID().toString());
-        d.setName("preuve-" + engine);
+        d.setName("proof-" + engine);
         d.setEngine(engine);
-        d.setInfrastructureId("k3d-preuve");
+        d.setInfrastructureId("k3d-proof");
         d.setInstanceType("k3d-medium");
         d.setStorageClass(env("GRAAL_TEST_K3D_STORAGE_CLASS", "local-path"));
         d.setStorageSize("1Gi");
@@ -138,10 +141,10 @@ class DataStoreEnginesK3dLiveTest {
             }
             Thread.sleep(5000);
         }
-        assertThat(status).as("état de " + d.getName()).isEqualTo(wanted);
+        assertThat(status).as("state of " + d.getName()).isEqualTo(wanted);
     }
 
-    /** Déploie, attend {@code running}, et fait pointer le nom du Service vers la boucle locale (port-forward). */
+    /** Deploys, waits for {@code running}, and points the Service name at the loopback (port-forward). */
     private static String deploy(KubernetesDataStoreSchedulerAdapter adapter, Tenant tenant, DataStore d, DataStoreCredentials credentials,
                                  String namespace) throws Exception {
         adapter.prepare(tenant, d).block(Duration.ofSeconds(30));
@@ -154,12 +157,12 @@ class DataStoreEnginesK3dLiveTest {
 
     private static Tenant tenant() {
         Tenant tenant = new Tenant();
-        tenant.setId("k3d-preuve");
+        tenant.setId("k3d-proof");
         return tenant;
     }
 
     @Test
-    @DisplayName("k3d : OpenSearch 3 nœuds (TLS, sécurité, droits, inspection) puis descente 4 → 3 par drainage réel")
+    @DisplayName("k3d: OpenSearch 3 nodes (TLS, security, permissions, inspection) then scale-down 4 → 3 by real drain")
     void openSearch() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(wanted("opensearch"));
         String namespace = System.getenv("GRAAL_TEST_K3D_NAMESPACE");
@@ -178,12 +181,12 @@ class DataStoreEnginesK3dLiveTest {
                 Map<String, String> rw = DataStoreHttp.basic("graal_rw", credentials.write());
                 assertThat(DataStoreHttp.get(base + "/_cluster/health", ro, d.getTlsCertificate(), Duration.ofSeconds(10)).body())
                         .contains("\"number_of_nodes\":3");
-                assertThat(DataStoreHttp.send("PUT", base + "/preuve", ro, null, d.getTlsCertificate(), Duration.ofSeconds(10)).status()).isEqualTo(403);
-                assertThat(DataStoreHttp.send("PUT", base + "/preuve", rw, null, d.getTlsCertificate(), Duration.ofSeconds(30)).status()).isEqualTo(200);
-                assertThat(DataStoreHttp.get(base + "/preuve/_settings", rw, d.getTlsCertificate(), Duration.ofSeconds(10)).body())
+                assertThat(DataStoreHttp.send("PUT", base + "/proof", ro, null, d.getTlsCertificate(), Duration.ofSeconds(10)).status()).isEqualTo(403);
+                assertThat(DataStoreHttp.send("PUT", base + "/proof", rw, null, d.getTlsCertificate(), Duration.ofSeconds(30)).status()).isEqualTo(200);
+                assertThat(DataStoreHttp.get(base + "/proof/_settings", rw, d.getTlsCertificate(), Duration.ofSeconds(10)).body())
                         .contains("\"number_of_replicas\":\"1\"");
                 assertThat(OpenSearchEngine.indices(host, forward.getLocalPort(), credentials.read(), d.getTlsCertificate()).getObjects())
-                        .extracting(e -> e.getName()).contains("preuve");
+                        .extracting(e -> e.getName()).contains("proof");
                 if (wanted("scale-down")) {
                     adapter.scale(tenant, d, 4).block(Duration.ofSeconds(30));
                     d.setReplication(new DataStoreReplication(4, 2));
@@ -204,7 +207,7 @@ class DataStoreEnginesK3dLiveTest {
     }
 
     @Test
-    @DisplayName("k3d : Neo4j Community — bolt TLS seul, Query API, inspection Read")
+    @DisplayName("k3d: Neo4j Community — bolt TLS only, Query API, Read inspection")
     void neo4jCommunity() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(wanted("neo4j"));
         String namespace = System.getenv("GRAAL_TEST_K3D_NAMESPACE");
@@ -221,10 +224,10 @@ class DataStoreEnginesK3dLiveTest {
                 Map<String, String> auth = DataStoreHttp.basic("neo4j", credentials.write());
                 assertThat(DataStoreHttp.send("POST", base + "/db/neo4j/query/v2", Map.of(), "{\"statement\":\"RETURN 1\"}",
                         d.getTlsCertificate(), Duration.ofSeconds(10)).status()).isEqualTo(401);
-                assertThat(DataStoreHttp.send("POST", base + "/db/neo4j/query/v2", auth, "{\"statement\":\"CREATE (:Preuve {x: 1})\"}",
+                assertThat(DataStoreHttp.send("POST", base + "/db/neo4j/query/v2", auth, "{\"statement\":\"CREATE (:Proof {x: 1})\"}",
                         d.getTlsCertificate(), Duration.ofSeconds(30)).status()).isBetween(200, 202);
                 assertThat(Neo4jEngine.labels(host, forward.getLocalPort(), "neo4j", credentials.read(), d.getTlsCertificate()).getObjects())
-                        .extracting(e -> e.getName()).contains("Preuve");
+                        .extracting(e -> e.getName()).contains("Proof");
             } finally {
                 adapter.delete(tenant, d, true).block(Duration.ofSeconds(60));
             }
@@ -232,7 +235,7 @@ class DataStoreEnginesK3dLiveTest {
     }
 
     @Test
-    @DisplayName("k3d : Milvus standalone — admis sous PSA restricted (uid 1000 + groupe 0), REST TLS, comptes du conteneur accounts")
+    @DisplayName("k3d: Milvus standalone — admitted under PSA restricted (uid 1000 + group 0), REST TLS, accounts of the accounts container")
     void milvus() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(wanted("milvus"));
         String namespace = System.getenv("GRAAL_TEST_K3D_NAMESPACE");
@@ -249,9 +252,9 @@ class DataStoreEnginesK3dLiveTest {
                 String base = "https://" + host + ":" + forward.getLocalPort() + "/v2/vectordb";
                 Map<String, String> rw = Map.of("Authorization", "Bearer graal_rw:" + credentials.write());
                 Map<String, String> ro = Map.of("Authorization", "Bearer graal_ro:" + credentials.read());
-                assertThat(DataStoreHttp.send("POST", base + "/collections/create", rw, "{\"collectionName\":\"preuve\",\"dimension\":4}",
+                assertThat(DataStoreHttp.send("POST", base + "/collections/create", rw, "{\"collectionName\":\"proof\",\"dimension\":4}",
                         d.getTlsCertificate(), Duration.ofSeconds(30)).body()).contains("\"code\":0");
-                assertThat(DataStoreHttp.send("POST", base + "/collections/create", ro, "{\"collectionName\":\"refus\",\"dimension\":4}",
+                assertThat(DataStoreHttp.send("POST", base + "/collections/create", ro, "{\"collectionName\":\"refusal\",\"dimension\":4}",
                         d.getTlsCertificate(), Duration.ofSeconds(30)).body()).contains("permission deny");
             } finally {
                 adapter.delete(tenant, d, true).block(Duration.ofSeconds(60));
@@ -260,7 +263,7 @@ class DataStoreEnginesK3dLiveTest {
     }
 
     @Test
-    @DisplayName("k3d : Qdrant 3 → 2 — shards drainés, pair retiré du cluster Raft, volume de l'ordinal 2 supprimé, collection intacte")
+    @DisplayName("k3d: Qdrant 3 → 2 — shards drained, peer removed from the Raft cluster, volume of ordinal 2 deleted, collection intact")
     void qdrantScaleDown() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(wanted("scale-down"));
         String namespace = System.getenv("GRAAL_TEST_K3D_NAMESPACE");
@@ -275,10 +278,10 @@ class DataStoreEnginesK3dLiveTest {
             try (LocalPortForward forward = admin.pods().inNamespace(namespace).withName(name + "-0").portForward(QdrantEngine.HTTP_PORT)) {
                 String base = "https://" + host + ":" + forward.getLocalPort();
                 Map<String, String> key = Map.of("api-key", credentials.write());
-                assertThat(DataStoreHttp.send("PUT", base + "/collections/preuve", key,
+                assertThat(DataStoreHttp.send("PUT", base + "/collections/proof", key,
                         "{\"vectors\":{\"size\":4,\"distance\":\"Cosine\"},\"shard_number\":3,\"replication_factor\":1}",
                         d.getTlsCertificate(), Duration.ofSeconds(30)).status()).isEqualTo(200);
-                assertThat(DataStoreHttp.send("PUT", base + "/collections/preuve/points?wait=true", key,
+                assertThat(DataStoreHttp.send("PUT", base + "/collections/proof/points?wait=true", key,
                         "{\"points\":[{\"id\":1,\"vector\":[0.1,0.2,0.3,0.4]},{\"id\":2,\"vector\":[0.4,0.3,0.2,0.1]},{\"id\":3,\"vector\":[0.2,0.2,0.2,0.2]}]}",
                         d.getTlsCertificate(), Duration.ofSeconds(30)).status()).isEqualTo(200);
                 QdrantEngine.drainBlocking(base, credentials.write(), d.getTlsCertificate(), name + "-2", Duration.ofMinutes(5));
@@ -288,7 +291,7 @@ class DataStoreEnginesK3dLiveTest {
                 assertThat(QdrantEngine.peerId(base, key, d.getTlsCertificate(), name + "-2")).isNull();
                 assertThat(admin.persistentVolumeClaims().inNamespace(namespace).withName(KubernetesDataStoreSchedulerAdapter.dataVolumeName(d.getId(), 2)).get())
                         .isNull();
-                assertThat(DataStoreHttp.send("POST", base + "/collections/preuve/points/count", key, "{\"exact\":true}",
+                assertThat(DataStoreHttp.send("POST", base + "/collections/proof/points/count", key, "{\"exact\":true}",
                         d.getTlsCertificate(), Duration.ofSeconds(30)).body()).contains("\"count\":3");
             } finally {
                 adapter.delete(tenant, d, true).block(Duration.ofSeconds(60));

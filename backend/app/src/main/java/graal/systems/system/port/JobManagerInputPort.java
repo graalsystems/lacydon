@@ -36,9 +36,9 @@ public interface JobManagerInputPort {
     Mono<JobRun> createRunForJob(Tenant tenant, String jobId, JobRun jobRun);
 
     /**
-     * Lot L07 (F2.4) : un run d'APERÇU d'un job low-code — le chemin de {@link #createRunForJob}
-     * (droit {@code /run/create}, quotas, secrets, egress, définition figée), avec {@code definition}
-     * et {@code mode} à la place de ceux du job, en mémoire seulement.
+     * Lot L07 (F2.4): a PREVIEW run of a low-code job — the path of {@link #createRunForJob}
+     * (permission {@code /run/create}, quotas, secrets, egress, frozen definition), with {@code definition}
+     * and {@code mode} in place of the job's, in memory only.
      */
     default Mono<JobRun> createPreviewRun(Tenant tenant, String jobId, JobRun jobRun, tools.jackson.databind.JsonNode definition, String mode) {
         return Mono.error(new graal.systems.core.FeatureDisabledException("lowcode.preview"));
@@ -62,7 +62,7 @@ public interface JobManagerInputPort {
         return findLatestRuns(tenant, number, status, Optional.empty());
     }
 
-    /** {@code externalRef} : seulement les runs lancés avec cette référence externe ({@link ExternalRefs}). */
+    /** {@code externalRef}: only the runs launched with this external reference ({@link ExternalRefs}). */
     Flux<RunWithJob> findLatestRuns(Tenant tenant, Integer number, Optional<String> status, Optional<String> externalRef);
 
     Mono<RunStats> getStatsByJobId(Tenant tenant, Job job);

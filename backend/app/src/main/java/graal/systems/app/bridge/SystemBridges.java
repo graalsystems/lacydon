@@ -25,26 +25,26 @@ import java.security.MessageDigest;
 import java.util.Map;
 
 /**
- * Le pont vers le domaine <strong>system</strong> (jobs et runs), lu par {@code code}.
+ * The bridge to the <strong>system</strong> domain (jobs and runs), read by {@code code}.
  *
- * <h2>Pourquoi il existe</h2>
- * <p>Correctif du 2026-09-29 ({@code fix/lowcode-definition}) : l'init-container {@code low-code}
- * collait la définition du DAG — identifiants S3 compris — dans sa commande, lisible par
- * {@code kubectl get pod -o yaml} depuis {@code graal-run}, puis la renvoyait à
- * {@code POST /code?download}. Il n'envoie plus que la référence {@code (job_id, run_id)} de son
- * run ; {@code code} relit ici la définition <strong>stockée</strong> dans le job.</p>
+ * <h2>Why it exists</h2>
+ * <p>Fix of 2026-09-29 ({@code fix/lowcode-definition}): the {@code low-code} init container
+ * pasted the DAG definition — S3 credentials included — into its command, readable through
+ * {@code kubectl get pod -o yaml} from {@code graal-run}, then sent it back to
+ * {@code POST /code?download}. It now only sends the {@code (job_id, run_id)} reference of its
+ * run; {@code code} re-reads here the definition <strong>stored</strong> in the job.</p>
  *
- * <h2>Sémantique</h2>
+ * <h2>Semantics</h2>
  * <ul>
- *   <li><strong>Identité</strong> : celle du jeton interne ({@link InternalCall}), comme tout pont.
- *       Le contrôle d'accès propre à cette lecture est fait par l'appelant
- *       ({@code CodeManager#downloadCodeForRun}) : seule l'identité DU job obtient son code — plus
- *       strict que {@code /job/read}, qu'un utilisateur du projet a aussi ;</li>
- *   <li><strong>Locataire</strong> : relu par le {@link TenantManagerInputPort} de system ;</li>
- *   <li><strong>Run</strong> : il doit appartenir au job ({@code findRunByJobIdAndRunId}) ; un job qui
- *       n'est pas low-code rend vide, donc 404 ;</li>
- *   <li><strong>Définition</strong> : celle FIGÉE dans les métadonnées du run au lancement, avec son
- *       empreinte, son identité et son mode — jamais la définition courante du job.</li>
+ *   <li><strong>Identity</strong>: that of the internal token ({@link InternalCall}), like every bridge.
+ *       The access check specific to this read is done by the caller
+ *       ({@code CodeManager#downloadCodeForRun}): only the identity OF the job gets its code — stricter
+ *       than {@code /job/read}, which a project user also has;</li>
+ *   <li><strong>Tenant</strong>: re-read by system's {@link TenantManagerInputPort};</li>
+ *   <li><strong>Run</strong>: it must belong to the job ({@code findRunByJobIdAndRunId}); a job that
+ *       is not low-code returns empty, hence 404;</li>
+ *   <li><strong>Definition</strong>: the one FROZEN in the run metadata at launch, with its
+ *       digest, its identity and its mode — never the current definition of the job.</li>
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)
@@ -61,10 +61,10 @@ public class SystemBridges {
     }
 
     /**
-     * Le run et sa définition FIGÉE au lancement (revue du 2026-09-30, point 3) : ni la définition
-     * courante du job, ni son identité ou son mode courants. L'empreinte SHA-256 rangée à côté doit
-     * correspondre, et la définition figée est revérifiée ({@link LowCodeCredentials#check}, point 6).
-     * Tout écart rend VIDE : l'appelant répond le même 404 que pour un run inconnu (point 4).
+     * The run and its definition FROZEN at launch (review of 2026-09-30, point 3): neither the current
+     * definition of the job, nor its current identity or mode. The SHA-256 digest stored alongside must
+     * match, and the frozen definition is re-checked ({@link LowCodeCredentials#check}, point 6).
+     * Any discrepancy returns EMPTY: the caller answers the same 404 as for an unknown run (point 4).
      */
     Mono<LowCodeRunRepositoryAdapter.LowCodeRun> findLowCodeRun(Tenant tenant, String jobId, String runId) {
         return this.internalCall.as(tenant.getId(), this.tenants.findTenantById(tenant.getId())
@@ -82,7 +82,7 @@ public class SystemBridges {
                         LowCodeCredentials.sha256(definition).getBytes(StandardCharsets.UTF_8))) {
             return java.util.Optional.empty();
         }
-        // Un run figé avant la règle, ou dont les métadonnées auraient été réécrites : refusé.
+        // A run frozen before the rule, or whose metadata would have been rewritten: refused.
         LowCodeCredentials.check(LowCodeCredentials.parse(definition), "run definition");
         Object identity = m.get(LowCodeCredentials.RUN_IDENTITY);
         Object mode = m.get(LowCodeCredentials.RUN_MODE);

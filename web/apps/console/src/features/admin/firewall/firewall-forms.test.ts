@@ -14,24 +14,24 @@ import {
   toFirewallRulePayload,
 } from './firewall-forms';
 
-describe('règle de pare-feu', () => {
+describe('firewall rule', () => {
   const schema = firewallRuleSchema(t);
 
-  it('ports : un port, une liste, une plage croissante ou *', () => {
+  it('ports: a port, a list, an increasing range or *', () => {
     for (const valid of ['443', '80,443', '8000-8080', '*', '1', '65535'])
       expect(isPortSpec(valid), valid).toBe(true);
     for (const invalid of ['0', '65536', '8080-8000', 'http', '443,', '1-1'])
       expect(isPortSpec(invalid), invalid).toBe(false);
   });
 
-  it('côté externe : une adresse IPv4 ou un bloc CIDR', () => {
+  it('external side: an IPv4 address or a CIDR block', () => {
     for (const valid of ['203.0.113.7', '10.0.0.0/8', '81.250.12.0/24', '0.0.0.0/0'])
       expect(isAddress(valid), valid).toBe(true);
     for (const invalid of ['256.1.1.1', '10.0.0.0/33', 'console', '10.0.0'])
       expect(isAddress(invalid), invalid).toBe(false);
   });
 
-  it('valeurs par défaut incomplètes : l’adresse est exigée, les autres erreurs sont nommées', () => {
+  it('incomplete default values: the address is required, the other errors are explicit', () => {
     expect(issues(schema.safeParse(firewallDefaults()))).toEqual({ address: 'required' });
     expect(
       issues(schema.safeParse({ ...firewallDefaults(), address: 'partout', ports: '99999', platform: 'x' })),
@@ -43,7 +43,7 @@ describe('règle de pare-feu', () => {
     expect(schema.safeParse({ ...firewallDefaults(), address: '203.0.113.0/24' }).success).toBe(true);
   });
 
-  it('entrante : source = l’adresse, cible = la plateforme ; sortante : l’inverse', () => {
+  it('inbound: source = the address, target = the platform; outbound: the reverse', () => {
     const values = { ...firewallDefaults(), address: '203.0.113.0/24', description: ' Agence ' };
     expect(toFirewallRulePayload(values)).toEqual({
       type: 'ingress',
@@ -60,7 +60,7 @@ describe('règle de pare-feu', () => {
     });
   });
 
-  it('les libellés suivent le sens ; un seul champ `address` et un seul `platform` visibles à la fois', () => {
+  it('labels follow the direction; only one `address` field and one `platform` field visible at a time', () => {
     const fields = firewallRuleFields(t);
     const visible = (type: string) =>
       fields
@@ -72,7 +72,7 @@ describe('règle de pare-feu', () => {
     expect(visible('egress').filter((entry) => entry.startsWith('platform:'))).toHaveLength(1);
   });
 
-  it('édition : relit une règle sortante dans le bon sens, et n’émet que ce qui change', () => {
+  it('editing: reads an outbound rule back in the right direction, and only sends what changes', () => {
     const rule = {
       id: 'fw_export',
       type: 'egress',
@@ -93,8 +93,8 @@ describe('règle de pare-feu', () => {
   });
 });
 
-describe('vérifier une adresse', () => {
-  it('une adresse IPv4, pas un bloc', () => {
+describe('check an address', () => {
+  it('an IPv4 address, not a block', () => {
     const schema = ipCheckSchema(t);
     expect(schema.safeParse({ ip: '81.250.12.40' }).success).toBe(true);
     expect(issues(schema.safeParse({ ip: '81.250.12.0/24' }))).toEqual({ ip: 'admin.firewall.errors.ip' });

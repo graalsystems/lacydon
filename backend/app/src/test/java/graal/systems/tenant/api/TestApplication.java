@@ -18,14 +18,14 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 
-// Comme les autres modules depuis C8 : sans la sécurité par défaut de Boot (401 Basic realm).
+// Like the other modules since C8: without Boot's default security (401 Basic realm).
 @ModuleTestApplication
 @Configuration
 public class TestApplication {
 
     /**
-     * S1 : en Jackson 3 l'{@code ObjectMapper} est immuable ; la configuration passe par le
-     * constructeur de mapper, exposé par Boot 4 sous la forme d'un {@code JsonMapperBuilderCustomizer}.
+     * S1: in Jackson 3 the {@code ObjectMapper} is immutable; configuration goes through the
+     * mapper builder, exposed by Boot 4 as a {@code JsonMapperBuilderCustomizer}.
      */
     @Bean
     public JsonMapperBuilderCustomizer graalJsonMapperBuilderCustomizer() {

@@ -23,7 +23,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** ADR 0118 : les règles d'un job {@code dbmate} et d'un projet {@code dbt} tiré de git, refusées en 400 qui nomme le champ. */
+/**
+ * ADR 0118: the rules of a {@code dbmate} job and of a {@code dbt} project pulled from git, refused with a 400
+ * that names the field.
+ */
 class DbmateProgramsTest {
 
     private static ConnectionBinding destination() {
@@ -52,7 +55,7 @@ class DbmateProgramsTest {
     }
 
     @Test
-    @DisplayName("valides : up avec script après ; status ; DATABASE_URL dans env ; dépôt privé ; défauts")
+    @DisplayName("valid: up with a script after; status; DATABASE_URL in env; private repository; defaults")
     void validJobs() {
         assertThatCode(() -> DbmatePrograms.check(options(o -> {
             o.setAfter("database/scripts/apply_role_passwords.py");
@@ -65,7 +68,7 @@ class DbmateProgramsTest {
         }))).doesNotThrowAnyException();
         assertThatCode(() -> DbmatePrograms.check(options(o -> {
             o.getRepository().setUsername("graal-ci");
-            o.getRepository().setPassword("un mot de passe à espaces");
+            o.getRepository().setPassword("a password with spaces");
             o.setMigrationsDir(null);
         }))).doesNotThrowAnyException();
         DbmateOptions defaults = options(o -> o.setMigrationsDir(null));
@@ -74,7 +77,7 @@ class DbmateProgramsTest {
     }
 
     @Test
-    @DisplayName("le dépôt : obligatoire, https sans identifiant dans l'URL, path sans objet")
+    @DisplayName("the repository: mandatory, https without credentials in the URL, path without an object")
     void theRepository() {
         refused(options(o -> o.setRepository(null)), "options.repository");
         refused(options(o -> o.getRepository().setUrl("git@github.com:org/repo.git")), "options.repository.url");
@@ -83,14 +86,14 @@ class DbmateProgramsTest {
         refused(options(o -> o.getRepository().setPath("db")), "options.repository.path");
     }
 
-    @ParameterizedTest(name = "migrations_dir {0} : refusé")
-    @ValueSource(strings = {"/etc", "../autre", "a/../../b", "-x", "a b", "a:b", "src\\x", "a\nb", "a$(x)"})
+    @ParameterizedTest(name = "migrations_dir {0}: refused")
+    @ValueSource(strings = {"/etc", "../other", "a/../../b", "-x", "a b", "a:b", "src\\x", "a\nb", "a$(x)"})
     void hostileMigrationsDir(String path) {
         refused(options(o -> o.setMigrationsDir(path)), "options.migrations_dir");
     }
 
     @Test
-    @DisplayName("command : up, migrate, status, rollback seulement (jamais drop ni create)")
+    @DisplayName("command: up, migrate, status, rollback only (never drop or create)")
     void theCommand() {
         for (String command : List.of("drop", "create", "up; id", "wait", "dump", "load")) {
             refused(options(o -> o.setCommand(command)), "options.command");
@@ -101,7 +104,7 @@ class DbmateProgramsTest {
     }
 
     @Test
-    @DisplayName("after : un .py relatif ; refusé avec status ou rollback ; python_path relatif")
+    @DisplayName("after: a relative .py; refused with status or rollback; relative python_path")
     void theAfterScript() {
         refused(options(o -> o.setAfter("scripts/run.sh")), "options.after");
         refused(options(o -> o.setAfter("../run.py")), "options.after");
@@ -118,7 +121,7 @@ class DbmateProgramsTest {
     }
 
     @Test
-    @DisplayName("un secret DATABASE_URL vise la base ; un mot de passe dans env.DATABASE_URL est refusé")
+    @DisplayName("a DATABASE_URL secret targets the database; a password in env.DATABASE_URL is refused")
     void secretTargetAndEnvPassword() {
         DbmateOptions noTarget = options(o -> o.setConnectionBindings(null));
         DbmatePrograms.check(noTarget, true);
@@ -130,7 +133,7 @@ class DbmateProgramsTest {
     }
 
     @Test
-    @DisplayName("la base visée : une liaison destination ou DATABASE_URL dans env, sinon 400")
+    @DisplayName("the targeted database: a destination binding or DATABASE_URL in env, otherwise 400")
     void theTarget() {
         refused(options(o -> o.setConnectionBindings(null)), "options.connection_bindings");
         refused(options(o -> o.setConnectionBindings(List.of())), "options.connection_bindings");
@@ -150,7 +153,7 @@ class DbmateProgramsTest {
     }
 
     @Test
-    @DisplayName("dbt tiré de git : valide ; sans repository, aucune règle (comportement d'avant)")
+    @DisplayName("dbt pulled from git: valid; without a repository, no rule (previous behavior)")
     void dbtFromGit() {
         assertThatCode(() -> DbtGit.check(dbt(o -> {
         }))).doesNotThrowAnyException();
@@ -164,8 +167,8 @@ class DbmateProgramsTest {
         }))).doesNotThrowAnyException();
     }
 
-    @ParameterizedTest(name = "dbt project_dir {0} : refusé en mode git")
-    @ValueSource(strings = {"/etc", "../autre", "a/../../b", "-x", "a b", "a$(x)"})
+    @ParameterizedTest(name = "dbt project_dir {0}: refused in git mode")
+    @ValueSource(strings = {"/etc", "../other", "a/../../b", "-x", "a b", "a$(x)"})
     void dbtHostileProjectDir(String path) {
         assertThatThrownBy(() -> DbtGit.check(dbt(o -> o.setProjectDir(path)))).isInstanceOf(InternalException.class)
                 .hasMessageContaining("options.project_dir");
@@ -174,7 +177,7 @@ class DbmateProgramsTest {
     }
 
     @Test
-    @DisplayName("dbt tiré de git : dépôt invalide et path sans objet refusés")
+    @DisplayName("dbt pulled from git: invalid repository and path without an object refused")
     void dbtRepository() {
         assertThatThrownBy(() -> DbtGit.check(dbt(o -> o.getRepository().setUrl("http://git.example.com/r.git"))))
                 .isInstanceOf(InternalException.class).hasMessageContaining("options.repository.url");

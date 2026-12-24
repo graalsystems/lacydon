@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Les charges utiles de deploy/ contre les schémas OpenAPI de la plateforme (merged.yaml, lecture seule)."""
+"""The deploy/ payloads against the platform's OpenAPI schemas (merged.yaml, read only)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ RESERVED = {
     "LIQUIBASE", "POD", "NODE", "VIDEO",
 }  # fmt: skip
 
-pytestmark = pytest.mark.skipif(not MERGED.exists(), reason="merged.yaml absent")
+pytestmark = pytest.mark.skipif(not MERGED.exists(), reason="merged.yaml missing")
 
 
 @pytest.fixture(scope="module")
@@ -38,7 +38,7 @@ def validate(schemas: dict[str, Any], instance: Any, name: str) -> None:
 
 
 def properties(schemas: dict[str, Any], name: str) -> set[str]:
-    """Propriétés d'un schéma, `allOf` et `$ref` suivis : l'oreille contre les fautes de frappe."""
+    """Properties of a schema, `allOf` and `$ref` followed: the ear for typos."""
     found: set[str] = set()
 
     def walk(node: dict[str, Any]) -> None:
@@ -54,7 +54,7 @@ def properties(schemas: dict[str, Any], name: str) -> set[str]:
 
 def check_keys(schemas: dict[str, Any], instance: dict[str, Any], name: str) -> None:
     unknown = set(instance) - properties(schemas, name)
-    assert not unknown, f"{name} : champs inconnus {sorted(unknown)}"
+    assert not unknown, f"{name} : unknown fields {sorted(unknown)}"
 
 
 def load(path: Path) -> dict[str, Any]:
@@ -96,7 +96,7 @@ def test_job_payload_matches_the_dlt_job_schema(
 
 @pytest.mark.parametrize("path", JOBS, ids=lambda p: p.stem)
 def test_job_payload_respects_the_dlt_and_binding_rules(path: Path) -> None:
-    """Règles d'écriture de la plateforme (ADR 0109, 0110) que le schéma n'exprime pas."""
+    """Platform writing rules (ADR 0109, 0110) that the schema does not express."""
     options = load(path)["options"]
     relative = re.compile(r"^[A-Za-z0-9._/-]+$")
     for field in ("project_dir", "python_path"):
@@ -115,7 +115,7 @@ def test_job_payload_respects_the_dlt_and_binding_rules(path: Path) -> None:
         assert re.fullmatch(r"[A-Z][A-Z0-9_]{0,47}", prefix)
         assert prefix.split("_")[0] not in RESERVED
         assert not any(o != prefix and o.startswith(prefix + "_") for o in prefixes)
-    # Aucune variable de liaison posée aussi par `env` (refus 400 JOB_INVALID).
+    # No binding variable also set by `env` (400 JOB_INVALID refusal).
     assert not [
         k for k in options["env"] if any(k.startswith(p + "_") for p in prefixes)
     ]
@@ -126,8 +126,8 @@ def test_job_payload_respects_the_dlt_and_binding_rules(path: Path) -> None:
 def test_job_module_exists_in_the_package(path: Path) -> None:
     module = load(path)["options"]["module"]
     assert module.startswith("graal_corpus.")
-    # `python_path` part de la racine du DÉPÔT (contrat, DltOptions), pas de `project_dir` : un run réel du
-    # 2026-12-13 échouait en ModuleNotFoundError avec `src`.
+    # `python_path` starts from the REPOSITORY root (DltOptions contract), no `project_dir`: a real run of
+    # 2026-12-13 failed with ModuleNotFoundError with `src`.
     options = load(path)["options"]
     assert (REPO / options["project_dir"]).samefile(ROOT)
     assert (REPO / options["python_path"] / (module.replace(".", "/") + ".py")).exists()
@@ -135,10 +135,10 @@ def test_job_module_exists_in_the_package(path: Path) -> None:
 
 @pytest.mark.parametrize("path", JOBS, ids=lambda p: p.stem)
 def test_each_job_cites_the_connections_that_open_its_hosts(path: Path) -> None:
-    wanted = ["<ID_CONNEXION_HTTP_DU_DEPOT_GIT>"]
+    wanted = ["<GIT_REPOSITORY_HTTP_CONNECTION_ID>"]
     if path.stem == "extract":
-        # Graph redirige un téléchargement vers l'hôte du site : seul `extract` lit des octets.
-        wanted.append("<ID_CONNEXION_HTTP_DU_SITE_SHAREPOINT>")
+        # Graph redirects a download to the site host: only `extract` reads bytes.
+        wanted.append("<SHAREPOINT_SITE_HTTP_CONNECTION_ID>")
     assert load(path)["options"]["connections"] == wanted
 
 
@@ -153,9 +153,9 @@ def test_each_job_binds_what_its_stage_needs() -> None:
     for path in JOBS:
         got = {b["prefix"] for b in load(path)["options"]["connection_bindings"]}
         assert got == wanted[path.stem], path.stem
-    # Le rôle d'une liaison Ecphoria est le mode d'accès : écriture pour load et acl-refresh, et pour verify, dont
-    # les comptes (`documents`, `restricted`) ne sont entiers qu'avec la clé d'écriture (une clé de lecture seule
-    # ne voit pas les documents restreints).
+    # The role of an Ecphoria binding is the access mode: write for load and acl-refresh, and for verify, whose
+    # counts (`documents`, `restricted`) are only complete with the write key (a read-only key
+    # does not see restricted documents).
     roles = {
         path.stem: {
             b["prefix"]: b["role"] for b in load(path)["options"]["connection_bindings"]
@@ -168,7 +168,7 @@ def test_each_job_binds_what_its_stage_needs() -> None:
         "acl-refresh": "destination",
         "verify": "destination",
     }
-    # Les prefixes sont ceux que lisent les réglages par défaut.
+    # The prefixes are those that the default settings read.
     from graal_corpus.settings import Settings
 
     defaults = Settings.from_env(env={"CORPUS_STORAGE_URL": "file:///x"}).prefixes
@@ -196,7 +196,7 @@ def test_workflow_payload_matches_the_workflow_schema(
 
 @pytest.mark.parametrize("path", WORKFLOWS, ids=lambda p: p.stem)
 def test_workflow_semantics(path: Path) -> None:
-    """Ce que `WorkflowDag.checkWritable` refuse (ADR 0046, 0102) et que le schéma laisse passer."""
+    """What `WorkflowDag.checkWritable` refuses (ADR 0046, 0102) and the schema lets through."""
     body = load(path)
     names = [t["name"] for t in body["tasks"]]
     assert len(set(names)) == len(names)
@@ -210,7 +210,7 @@ def test_workflow_semantics(path: Path) -> None:
     schedule = body["schedule"]
     assert schedule[
         "infrastructure_id"
-    ]  # un cron sans infrastructure est refusé (ADR 0102)
+    ]  # a cron without infrastructure is refused (ADR 0102)
     fields = schedule["cron_expression"].split()
     assert len(fields) == 5
     assert body["max_active_runs"] >= 1 and body["failure_policy"] in (
@@ -247,7 +247,7 @@ def test_target_parameter_of_the_workflow_is_understood_by_the_settings() -> Non
 
 
 def test_every_corpus_variable_is_documented() -> None:
-    """Chaque `CORPUS_*` lu par le code figure au README (et aucune variable fantôme n'y traîne)."""
+    """Each `CORPUS_*` read by the code appears in the README (and no phantom variable lingers there)."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     used: set[str] = set()
     for source in (ROOT / "src").rglob("*.py"):
@@ -256,14 +256,14 @@ def test_every_corpus_variable_is_documented() -> None:
         )
     used -= {"CORPUS_"}
     missing = sorted(v for v in used if v not in readme)
-    assert not missing, f"variables absentes du README : {missing}"
+    assert not missing, f"variables missing from the README: {missing}"
     documented = set(re.findall(r"`(CORPUS_[A-Z0-9_]+)`", readme))
     live = {name for name in documented if name.startswith("CORPUS_LIVE_ECPHORIA_")}
     assert documented - used - live == set()
 
 
 def test_the_validators_reject_a_bad_payload(schemas: dict[str, Any]) -> None:
-    """Garde des gardes : sans elle, un validateur muet ferait passer tous les gabarits."""
+    """Guard of the guards: without it, a silent validator would let all the templates pass."""
     job = load(DEPLOY / "jobs/extract.json")
     broken = json.loads(json.dumps(job))
     broken["options"]["connection_bindings"][0]["prefix"] = 12

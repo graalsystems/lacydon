@@ -11,11 +11,11 @@ package graal.systems.system;
 
 import lombok.Data;
 
-/** Une cellule à exécuter dans une session (ADR 0042 §5). */
+/** A cell to execute in a session (ADR 0042 §5). */
 @Data
 public class SessionCell {
-    /** Le code (Python pour le noyau {@code python3}). */
+    /** The code (Python for the {@code python3} kernel). */
     private String code;
-    /** Délai, en secondes (défaut 60, au plus 3600) ; au-delà, la cellule est interrompue. */
+    /** Timeout, in seconds (default 60, at most 3600); beyond it, the cell is interrupted. */
     private Integer timeoutSeconds;
 }

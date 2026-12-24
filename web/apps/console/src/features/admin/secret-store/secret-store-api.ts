@@ -3,15 +3,15 @@ import { apiFetch } from '@graal/api';
 import { queryOptions } from '@tanstack/react-query';
 
 /**
- * Le coffre des secrets du locataire (ADR 0095) — tag `secret` de `merged.yaml`, opérations
+ * The tenant's secret vault (ADR 0095) — `secret` tag of `merged.yaml`, operations
  * `getSecretStore`, `updateSecretStore`, `deleteSecretStore`, `checkSecretStore`, `migrateSecretStore`.
- * Appels typés locaux sur le contrat, comme le reste de la console (le client orval régénéré est
- * gitignoré et n'est pas exporté par `@graal/api`).
+ * Local typed calls on the contract, like the rest of the console (the regenerated orval client is
+ * gitignored and is not exported by `@graal/api`).
  *
- * Tout passe en `application/json` (aucune `resource`) et exige `/tenant/admin` sur le locataire.
- * Les identifiants de connexion au coffre externe partent une fois, dans le `PUT` : le serveur les
- * scelle en base et ne rend que leurs NOMS (`credentials_set`) — un champ laissé vide garde la valeur
- * précédente.
+ * Everything goes in `application/json` (no `resource`) and requires `/tenant/admin` on the tenant.
+ * The connection credentials to the external vault are sent once, in the `PUT`: the server
+ * seals them in the database and only returns their NAMES (`credentials_set`) — a field left empty keeps the
+ * previous value.
  */
 export const SECRET_STORE_PROVIDERS = ['azure-key-vault', 'hashicorp-vault', 'aws-secrets-manager'] as const;
 export type ExternalProvider = (typeof SECRET_STORE_PROVIDERS)[number];
@@ -20,7 +20,7 @@ export type SecretStoreWrites = 'database' | 'external';
 
 export type SecretStoreValues = { database: number; external: number };
 
-/** Schéma `SecretStore` : jamais une valeur d'identifiant, seulement `credentials_set`. */
+/** `SecretStore` schema: never a credential value, only `credentials_set`. */
 export type SecretStore = {
   provider: SecretStoreProvider;
   writes: SecretStoreWrites;
@@ -33,7 +33,7 @@ export type SecretStore = {
   updated?: string;
 };
 
-/** Schéma `SecretStoreInput` : `credentials` en écriture seule. */
+/** `SecretStoreInput` schema: `credentials` is write-only. */
 export type SecretStoreInput = {
   provider: ExternalProvider;
   writes?: SecretStoreWrites;
@@ -59,7 +59,7 @@ export type SecretStoreMigration = {
   values: SecretStoreValues;
 };
 
-/** Les refus nommés du coffre (ADR 0095 §5) — chacun a son texte traduit (`secretStore.codes.*`). */
+/** The named refusals of the vault (ADR 0095 §5) — each has its translated text (`secretStore.codes.*`). */
 export const SECRET_STORE_CODES = [
   'SECRET_STORE_INVALID',
   'SECRET_STORE_IN_USE',

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
- * Habillage @xyflow/react par les tokens graal : aucune couleur en dur, uniquement des var(--color-*).
- * Importé par flow-canvas.tsx, après la feuille de style de la bibliothèque.
+ * @xyflow/react styling with graal tokens: no hard-coded color, only var(--color-*).
+ * Imported by flow-canvas.tsx, after the library's stylesheet.
  */
 .graal-flow {
   --xy-background-color: var(--color-background);

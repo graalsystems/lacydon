@@ -19,9 +19,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Un jeu de données vu par le lignage (F5.5, lot L07) : son nom OpenLineage ({@code namespace} +
- * {@code name}, convention de nommage d'OpenLineage), son dernier schéma connu, le dernier run qui l'a
- * lu ou écrit, et le statut qualité du dernier run qui l'a ÉCRIT.
+ * A dataset seen by lineage (F5.5, lot L07): its OpenLineage name ({@code namespace} +
+ * {@code name}, OpenLineage naming convention), its last known schema, the last run that read
+ * or wrote it, and the quality status of the last run that WROTE it.
  */
 @Data
 public class LineageDataset implements Serializable {

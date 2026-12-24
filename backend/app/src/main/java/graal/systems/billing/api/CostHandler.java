@@ -36,8 +36,8 @@ public class CostHandler {
     private final InstantFactory instantFactory;
 
     /**
-     * F8.12 (2026-10-10) : {@code GET /costs/projects} — le cout de chaque projet du locataire sur la
-     * fenetre {@code from}/{@code to} (365 derniers jours par defaut), du plus cher au moins cher.
+     * F8.12 (2026-10-10): {@code GET /costs/projects} — the cost of each of the tenant's projects over the
+     * {@code from}/{@code to} window (last 365 days by default), from most to least expensive.
      */
     public Mono<ServerResponse> findCostsByProject(ServerRequest request) {
         Instant from = Instants.param(request, "from").orElse(this.instantFactory.now().minus(365, ChronoUnit.DAYS));
@@ -50,8 +50,8 @@ public class CostHandler {
     public Mono<ServerResponse> findCosts(ServerRequest request) {
         Instant from = Instants.param(request, "from").orElse(this.instantFactory.now().minus(365, ChronoUnit.DAYS));
         Instant to = Instants.param(request, "to").orElse(this.instantFactory.now());
-        // S0 : `case null` dans un switch était une avant-première JDK 17. Le legacy traitait
-        // « paramètre `for` absent » comme « dimension tenant » : c'est écrit ici, à la source.
+        // S0: `case null` in a switch was a JDK 17 preview. The legacy code treated
+        // "`for` parameter absent" as "tenant dimension": it is written here, at the source.
         String dimension = request.queryParam("for").orElse("tenant");
 
         return this.tenantWebArgumentResolver.getTenant(request)

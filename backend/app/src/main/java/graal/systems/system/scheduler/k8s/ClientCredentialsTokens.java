@@ -18,23 +18,23 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 
 /**
- * Obtention d'un jeton d'accès par le flux {@code client_credentials}.
+ * Obtaining an access token through the {@code client_credentials} flow.
  *
- * <p>Remplace {@code org.springframework.security.oauth:spring-security-oauth2}
- * ({@code ClientCredentialsResourceDetails} + {@code OAuth2RestTemplate}), bibliothèque en fin de
- * vie depuis 2022 et incompatible avec Spring Security 7. L'équivalent moderne du seul geste dont
- * les ordonnanceurs ont besoin — « donne-moi un jeton pour ce couple identifiant/secret sur ce
- * point d'émission » — est {@link RestClientClientCredentialsTokenResponseClient}.</p>
+ * <p>Replaces {@code org.springframework.security.oauth:spring-security-oauth2}
+ * ({@code ClientCredentialsResourceDetails} + {@code OAuth2RestTemplate}), a library end-of-life
+ * since 2022 and incompatible with Spring Security 7. The modern equivalent of the only thing
+ * the schedulers need — "give me a token for this id/secret pair at this
+ * token endpoint" — is {@link RestClientClientCredentialsTokenResponseClient}.</p>
  *
- * <p>On ne passe pas par {@code ClientRegistrationRepository} /
- * {@code OAuth2AuthorizedClientManager} comme le fait {@code BaseClientConfiguration} côté clients
- * Feign : ici les identifiants ne viennent pas de la configuration mais du locataire, à
- * l'exécution. Un {@link ClientRegistration} est donc construit à la volée pour chaque appel, et
- * le jeton n'est pas mis en cache — exactement le comportement de l'ancien
- * {@code OAuth2RestTemplate} créé lui aussi à chaque appel.</p>
+ * <p>We do not go through {@code ClientRegistrationRepository} /
+ * {@code OAuth2AuthorizedClientManager} as {@code BaseClientConfiguration} does on the side of the Feign
+ * clients: here the credentials do not come from the configuration but from the tenant, at
+ * runtime. A {@link ClientRegistration} is therefore built on the fly for each call, and
+ * the token is not cached — exactly the behavior of the old
+ * {@code OAuth2RestTemplate}, also created on each call.</p>
  *
- * <p>Le mode d'authentification cliente est {@link ClientAuthenticationMethod#CLIENT_SECRET_BASIC},
- * qui correspond au défaut de l'ancienne bibliothèque ({@code AuthenticationScheme.header}).</p>
+ * <p>The client authentication method is {@link ClientAuthenticationMethod#CLIENT_SECRET_BASIC},
+ * which matches the default of the old library ({@code AuthenticationScheme.header}).</p>
  */
 public final class ClientCredentialsTokens {
 
@@ -45,11 +45,11 @@ public final class ClientCredentialsTokens {
     }
 
     /**
-     * @param registrationId identifiant d'enregistrement, purement technique : il n'est pas envoyé
-     *                       au serveur d'autorisation, il ne sert qu'à tracer l'appel.
-     * @param tokenUri       point d'émission des jetons (par exemple
+     * @param registrationId registration identifier, purely technical: it is not sent
+     *                       to the authorization server, it only serves to trace the call.
+     * @param tokenUri       token endpoint (for example
      *                       {@code <authUrl>/realms/<realm>/protocol/openid-connect/token})
-     * @return la valeur du jeton d'accès
+     * @return the access token value
      */
     public static String accessToken(String registrationId, String tokenUri, String clientId, String clientSecret) {
         ClientRegistration registration = ClientRegistration.withRegistrationId(registrationId)

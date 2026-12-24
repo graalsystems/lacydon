@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class LoggingEnvironmentPostProcessorTest {
 
     @Test
-    @DisplayName("plain, vide ou blanc : rien n'est posé — la boucle locale garde le texte (une valeur vide n'est pas « pas de valeur »)")
+    @DisplayName("plain, empty or blank: nothing is set — the local loop keeps the text (an empty value is not “no value”)")
     void plainOrEmptyLeavesBootAlone() {
         assertThat(LoggingEnvironmentPostProcessor.properties("plain", "")).isEmpty();
         assertThat(LoggingEnvironmentPostProcessor.properties("", null)).isEmpty();
@@ -38,7 +38,7 @@ class LoggingEnvironmentPostProcessorTest {
     }
 
     @Test
-    @DisplayName("ecs, logstash, gelf (casse et blancs ignorés) → logging.structured.format.console")
+    @DisplayName("ecs, logstash, gelf (case and blanks ignored) → logging.structured.format.console")
     void structuredFormats() {
         assertThat(LoggingEnvironmentPostProcessor.properties("ecs", "")).containsExactly(Map.entry("logging.structured.format.console", "ecs"));
         assertThat(LoggingEnvironmentPostProcessor.properties(" Logstash ", "")).containsEntry("logging.structured.format.console", "logstash");
@@ -46,7 +46,7 @@ class LoggingEnvironmentPostProcessorTest {
     }
 
     @Test
-    @DisplayName("niveau racine facultatif ; une valeur inconnue arrête le démarrage en nommant la variable")
+    @DisplayName("optional root level; an unknown value stops startup, naming the variable")
     void levelAndUnknownValues() {
         assertThat(LoggingEnvironmentPostProcessor.properties("plain", "debug")).containsExactly(Map.entry("logging.level.root", "DEBUG"));
         assertThatThrownBy(() -> LoggingEnvironmentPostProcessor.properties("json", ""))
@@ -56,7 +56,7 @@ class LoggingEnvironmentPostProcessorTest {
     }
 
     @Test
-    @DisplayName("sur un environnement : la source passe devant application.yml ; vide = aucune source ajoutée")
+    @DisplayName("on an environment: the source goes before application.yml; empty = no source added")
     void postProcessesAnEnvironment() {
         StandardEnvironment environment = new StandardEnvironment();
         environment.getPropertySources().addLast(new MapPropertySource("application.yml",
@@ -72,9 +72,9 @@ class LoggingEnvironmentPostProcessorTest {
     }
 
     @Test
-    @DisplayName("enregistré dans spring.factories, et passé AVANT l'initialisation des journaux")
+    @DisplayName("registered in spring.factories, and run BEFORE logging initialization")
     void registeredAndRunBeforeLoggingIsInitialized() throws Exception {
-        // Les noms seulement : certains post-processeurs de Boot exigent des arguments de constructeur.
+        // Names only: some Boot post-processors require constructor arguments.
         java.util.List<String> registered = new java.util.ArrayList<>();
         for (java.net.URL url : java.util.Collections.list(getClass().getClassLoader().getResources(SpringFactoriesLoader.FACTORIES_RESOURCE_LOCATION))) {
             java.util.Properties factories = new java.util.Properties();
@@ -86,7 +86,7 @@ class LoggingEnvironmentPostProcessorTest {
             }
         }
         assertThat(registered).contains(LoggingEnvironmentPostProcessor.class.getName());
-        // Les deux écoutent ApplicationEnvironmentPreparedEvent : l'ordre le plus petit passe d'abord.
+        // Both listen to ApplicationEnvironmentPreparedEvent: the lowest order goes first.
         assertThat(EnvironmentPostProcessorApplicationListener.DEFAULT_ORDER).isLessThan(LoggingApplicationListener.DEFAULT_ORDER);
     }
 }

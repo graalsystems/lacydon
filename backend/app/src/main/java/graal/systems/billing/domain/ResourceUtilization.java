@@ -22,51 +22,61 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Le taux d'utilisation d'un projet : ce que ses charges ont CONSOMMÉ (relevé des pods, ADR 0053) divisé par ce qu'elles
- * ont RÉSERVÉ (usages {@code INSTANCE}, l'unité facturée, ADR 0089 décision 2). Calcul pur, testé par
+ * The utilization rate of a project: what its workloads CONSUMED (pod readings, ADR 0053) divided by what they
+ * RESERVED ({@code INSTANCE} usage, the billed unit, ADR 0089 decision 2). Pure computation, tested by
  * {@code ResourceUtilizationTest}.
  *
- * <h2>Rattachement : charge par charge, pas fenêtre contre fenêtre</h2>
- * <p>Une ligne d'usage est datée de la FIN de ce qu'elle facture (fin du run ; fin de la période d'un espace ou d'un
- * endpoint, clôturée à l'arrêt et à chaque changement de mois). Comparer « l'alloué daté dans la fenêtre » au « mesuré
- * dans la fenêtre » mélangerait des choses différentes : un espace qui tourne depuis le 1er est mesuré mais pas encore
- * alloué (taux &gt; 100 %), un run commencé avant la fenêtre est alloué en entier mais mesuré en partie. Chaque ligne est
- * donc mise en regard de la mesure de SA charge :</p>
+ * <h2>Attachment: workload by workload, not window against window</h2>
+ * <p>A usage line is dated at the END of what it bills (end of the run; end of the period of a workspace or an
+ * endpoint, closed at shutdown and at each month change). Comparing "what is allocated and dated in the window"
+ * with
+ * "what is measured in the window" would mix different things: a workspace running since the 1st is measured but
+ * not yet
+ * allocated (rate &gt; 100 %), a run started before the window is allocated in full but measured in part. Each
+ * line is
+ * therefore set against the measurement of ITS workload:</p>
  * <ul>
- *   <li>une ligne qui porte {@code run_id} : la consommation du run sur toute sa vie (le relevé porte le label
- *       {@code run_id} ; plusieurs lignes d'un même run — plusieurs types d'instance — partagent sa mesure) ;</li>
- *   <li>{@code endpoint_id} ou {@code workspace_id} : la consommation de l'endpoint ou de l'espace sur
- *       {@code [fin − durée, fin[}, la période que la ligne facture ;</li>
- *   <li>une autre ligne (flux, entrepôt géré, usage posé à la main) : allouée, jamais mesurée — le relevé ne connaît
- *       que les runs, espaces et endpoints.</li>
+ *   <li>a line carrying {@code run_id}: the consumption of the run over its whole life (the reading carries the
+ *       {@code run_id} label; several lines of the same run — several instance types — share its
+ *       measurement);</li>
+ *   <li>{@code endpoint_id} or {@code workspace_id}: the consumption of the endpoint or workspace over
+ *       {@code [end − duration, end[}, the period that the line bills;</li>
+ *   <li>any other line (stream, managed warehouse, usage entered by hand): allocated, never measured — the
+ *   readings
+ *       only know runs, workspaces and endpoints.</li>
  * </ul>
  *
- * <h2>Ce qui est rendu, par projet</h2>
+ * <h2>What is returned, per project</h2>
  * <ul>
- *   <li><strong>alloué</strong> : vCPU × heures (et Gio × heures) de TOUTES les lignes du projet dont le type d'instance
- *       est au catalogue — le même usage que le montant ;</li>
- *   <li><strong>utilisé</strong> : la consommation mesurée des charges qui ont au moins un relevé ; absent si aucune ;</li>
- *   <li><strong>taux</strong> : utilisé ÷ alloué DE CES MÊMES CHARGES (jamais ÷ l'alloué total : une charge sans relevé
- *       n'est pas une charge à 0 %) ; absent si rien n'est mesuré ;</li>
- *   <li><strong>couverture</strong> : la part des vCPU × heures alloués qui a une mesure. Un taux sur 10 % de l'alloué
- *       se lit autrement qu'un taux sur 100 %.</li>
+ *   <li><strong>allocated</strong>: vCPU × hours (and GiB × hours) of ALL the project's lines whose instance
+ *   type
+ *       is in the catalog — the same usage as the amount;</li>
+ *   <li><strong>used</strong>: the measured consumption of the workloads that have at least one reading; absent
+ *   if
+ *       none;</li>
+ *   <li><strong>rate</strong>: used ÷ allocated OF THOSE SAME WORKLOADS (never ÷ the total allocated: a workload
+ *   without
+ *       a reading is not a workload at 0 %); absent if nothing is measured;</li>
+ *   <li><strong>coverage</strong>: the share of allocated vCPU × hours that has a measurement. A rate over 10 %
+ *   of the
+ *       allocated amount reads differently from a rate over 100 %.</li>
  * </ul>
  *
- * <p>Une ligne dont le type d'instance n'est plus au catalogue n'entre nulle part : sa taille est inconnue, on ne
- * l'invente pas (l'ordonnanceur, lui, prend 1 vCPU / 1 Gio par défaut — {@code RunFootprint}).</p>
+ * <p>A line whose instance type is no longer in the catalog goes nowhere: its size is unknown, it is not
+ * made up (the scheduler, for its part, takes 1 vCPU / 1 GiB by default — {@code RunFootprint}).</p>
  */
 final class ResourceUtilization {
 
     private ResourceUtilization() {
     }
 
-    /** Le taux d'un projet ; chaque champ {@code null} = inconnu. */
+    /** The rate of a project; each {@code null} field = unknown. */
     record Utilization(BigDecimal cpuAllocatedCoreHours, BigDecimal cpuUsedCoreHours, BigDecimal cpuUtilization,
                        BigDecimal memoryAllocatedGbHours, BigDecimal memoryUsedGbHours, BigDecimal memoryUtilization,
                        BigDecimal coverage) {
     }
 
-    /** L'alloué d'une charge (somme de ses lignes) et le projet qui la porte. */
+    /** What is allocated to a workload (sum of its lines) and the project that carries it. */
     private static final class Allocation {
         final String projectId;
         double cpu;
@@ -77,19 +87,19 @@ final class ResourceUtilization {
         }
     }
 
-    /** Le plan d'un calcul : les mesures à demander, puis {@link #result} quand elles sont là. */
+    /** The plan of a computation: the measurements to request, then {@link #result} when they are there. */
     static final class Plan {
         private final Map<MeasureRequest, Allocation> measurable = new LinkedHashMap<>();
-        /** L'alloué de TOUTES les lignes dimensionnées, par projet ({@code null} = sans projet). */
+        /** What is allocated by ALL the sized lines, per project ({@code null} = no project). */
         private final Map<String, double[]> allocated = new HashMap<>();
 
         List<MeasureRequest> requests() {
             return new ArrayList<>(this.measurable.keySet());
         }
 
-        /** Le taux de chaque projet ({@code null} = l'usage sans projet), mesures dans l'ordre de {@link #requests}. */
+        /** The rate of each project ({@code null} = usage without project), measurements in {@link #requests} order. */
         Map<String, Utilization> result(List<Measured> measured) {
-            Map<String, double[]> used = new HashMap<>(); // cpu alloué mesuré, cpu utilisé, mem allouée mesurée, mem utilisée
+            Map<String, double[]> used = new HashMap<>(); // measured allocated cpu, used cpu, measured allocated mem, used mem
             int i = 0;
             for (Allocation allocation : this.measurable.values()) {
                 Measured m = measured != null && i < measured.size() ? measured.get(i) : Measured.NONE;
@@ -120,7 +130,7 @@ final class ResourceUtilization {
         }
     }
 
-    /** Ce qu'il faut mesurer pour ces lignes, et l'alloué de chaque projet. */
+    /** What has to be measured for these lines, and what is allocated to each project. */
     static Plan plan(List<InstanceUsageLine> lines, Map<String, InstanceSize> sizes) {
         Plan plan = new Plan();
         for (InstanceUsageLine line : lines) {
@@ -143,7 +153,7 @@ final class ResourceUtilization {
         return plan;
     }
 
-    /** La mesure qui répond à cette ligne, ou {@code null} si le relevé ne connaît pas sa charge. */
+    /** The measurement that answers this line, or {@code null} if the readings do not know its workload. */
     static MeasureRequest requestFor(InstanceUsageLine line) {
         if (notBlank(line.runId())) {
             return new MeasureRequest(MeasureRequest.RUN, line.runId(), null, null);
@@ -152,7 +162,7 @@ final class ResourceUtilization {
         if (kind == null || line.created() == null) {
             return null;
         }
-        // UsagePeriods date la ligne de la fin de sa période − 1 ms ; la durée est quantity ÷ instances minutes.
+        // UsagePeriods dates the line at the end of its period − 1 ms; the duration is quantity ÷ instances minutes.
         java.time.Instant end = line.created().plusMillis(1);
         java.time.Instant start = end.minus(Duration.ofSeconds(Math.round(line.minutes() * 60d)));
         return new MeasureRequest(kind, MeasureRequest.ENDPOINT.equals(kind) ? line.endpointId() : line.workspaceId(), start, end);

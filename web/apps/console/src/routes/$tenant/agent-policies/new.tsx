@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { PolicyCreatePage } from '@/features/ai/agents/agents-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
-/** Nouvelle politique d’agent. */
+/** New agent policy. */
 export const Route = createFileRoute('/$tenant/agent-policies/new')({ component: PolicyCreateRoute });
 
 function PolicyCreateRoute() {

@@ -52,7 +52,7 @@ public class EnvHandler {
         return this.tenantWebArgumentResolver.getTenant(request)
                 .flatMap(t -> ServerResponse.ok()
                         .contentType(MediaType.APPLICATION_JSON)
-                        // Ordre fixe : Map.of change d'ordre d'une JVM à l'autre (2026-11-04).
+                        // Fixed order: Map.of changes order from one JVM to another (2026-11-04).
                         .bodyValue(endpoints(t.getMetadata().any())))
                 ;
     }

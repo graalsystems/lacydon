@@ -11,13 +11,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.logging.Logger;
 
 /**
- * Le pont YARN de graal (ADR 0054) : un ResourceManager émulé, servi par le serveur RPC de Hadoop lui-même
- * (protobuf, SASL), sur {@code GRAAL_YARN_BRIDGE_PORT} (8032 par défaut).
+ * graal’s YARN bridge (ADR 0054): an emulated ResourceManager, served by Hadoop’s own RPC server
+ * (protobuf, SASL), on {@code GRAAL_YARN_BRIDGE_PORT} (8032 by default).
  *
- * <p>Configuration (environnement, aucune valeur secrète dans les arguments) : {@code GRAAL_YARN_TOKEN_KEY}
- * (obligatoire, ≥ 32 octets, la même que graal-api), {@code GRAAL_API_INTERNAL_URL} (obligatoire),
+ * <p>Configuration (environment, no secret value in the arguments): {@code GRAAL_YARN_TOKEN_KEY}
+ * (mandatory, ≥ 32 bytes, the same as graal-api), {@code GRAAL_API_INTERNAL_URL} (mandatory),
  * {@code GRAAL_YARN_BRIDGE_PORT}, {@code GRAAL_YARN_BRIDGE_HANDLERS} (8), {@code GRAAL_YARN_MAX_MEMORY_MB}
- * (4096) et {@code GRAAL_YARN_MAX_VCORES} (2) — la LimitRange d'un conteneur de run (ADR 0018).</p>
+ * (4096) and {@code GRAAL_YARN_MAX_VCORES} (2) — the LimitRange of a run container (ADR 0018).</p>
  */
 public final class Bridge {
 
@@ -36,7 +36,7 @@ public final class Bridge {
         return v == null || v.isBlank() ? def : v.trim();
     }
 
-    /** Le serveur d'historique MapReduce émulé (voir {@link HistoryService}). */
+    /** The emulated MapReduce history server (see {@link HistoryService}). */
     public static Server startHistory(String apiUrl, String bindHost, int port, int handlers) {
         Configuration conf = new Configuration();
         conf.set("hadoop.security.authentication", "simple");
@@ -46,14 +46,14 @@ public final class Bridge {
                 new HistoryService(new GraalApi(apiUrl)).proxy(), new InetSocketAddress(bindHost, port), conf,
                 new GraalYarnSecretManager(tokens), handlers);
         server.start();
-        LOG.info("historique MapReduce émulé à l'écoute sur " + bindHost + ":" + server.getPort());
+        LOG.info("emulated MapReduce history listening on " + bindHost + ":" + server.getPort());
         return server;
     }
 
     /**
-     * Le mode réparti (ADR 0054, phase 2) : l'ordonnanceur émulé ({@code ApplicationMasterProtocol}, AMRMToken)
-     * et le guichet HTTP des NodeManagers émulés (un par pod du run). Sans clé, ni l'un ni l'autre n'accepte
-     * rien (aucun jeton n'est vérifiable).
+     * The distributed mode (ADR 0054, phase 2): the emulated scheduler ({@code ApplicationMasterProtocol}, AMRMToken)
+     * and the HTTP endpoint of the emulated NodeManagers (one per run pod). Without a key, neither one accepts
+     * anything (no token can be verified).
      */
     public static void startDistributed(String apiUrl, byte[] key, String bindHost, int schedulerPort, int nodesPort,
                                         int handlers, int maxMb, int maxVcores, int maxContainers) throws java.io.IOException {
@@ -67,17 +67,17 @@ public final class Bridge {
         Server server = YarnRPC.create(conf).getServer(org.apache.hadoop.yarn.api.ApplicationMasterProtocol.class,
                 scheduler.proxy(), new InetSocketAddress(bindHost, schedulerPort), conf, amrm, handlers);
         server.start();
-        LOG.info("ordonnanceur émulé (ApplicationMasterProtocol) à l'écoute sur " + bindHost + ":" + server.getPort());
+        LOG.info("emulated scheduler (ApplicationMasterProtocol) listening on " + bindHost + ":" + server.getPort());
         new NodeService(key, amrm, env("GRAAL_YARN_SCHEDULER_ADDRESS", "graal-yarn-bridge:" + schedulerPort))
                 .start(bindHost, nodesPort);
     }
 
-    /** Sans clé : le pont écoute quand même et refuse chaque appel en le disant (pod sain, fonction coupée). */
+    /** Without a key: the bridge listens anyway and refuses every call, saying so (healthy pod, feature off). */
     public static Server start(String apiUrl, byte[] key, String bindHost, int port, int handlers, int maxMb, int maxVcores) {
         tokens = key == null ? null : new BridgeTokens(key);
         Configuration conf = new Configuration();
-        // Le pont n'accepte que des jetons (SIMPLE est refusé par ClientService) ; aucune autorisation de
-        // service Hadoop : c'est graal-api qui décide, sous l'identité du jeton.
+        // The bridge only accepts tokens (SIMPLE is refused by ClientService); no Hadoop service
+        // authorization: graal-api decides, under the identity of the token.
         conf.set("hadoop.security.authentication", "simple");
         conf.setBoolean("hadoop.security.authorization", false);
         conf.setInt("ipc.maximum.data.length", 64 * 1024 * 1024);
@@ -86,7 +86,7 @@ public final class Bridge {
         Server server = rpc.getServer(ApplicationClientProtocol.class, service.proxy(),
                 new InetSocketAddress(bindHost, port), conf, new GraalYarnSecretManager(tokens), handlers);
         server.start();
-        LOG.info("pont YARN de graal à l'écoute sur " + bindHost + ":" + server.getPort() + " → " + apiUrl);
+        LOG.info("graal YARN bridge listening on " + bindHost + ":" + server.getPort() + " → " + apiUrl);
         return server;
     }
 
@@ -95,16 +95,16 @@ public final class Bridge {
         String api = System.getenv("GRAAL_API_INTERNAL_URL");
         byte[] raw = key == null ? null : key.getBytes(StandardCharsets.UTF_8);
         if (raw != null && raw.length > 0 && raw.length < 32) {
-            System.err.println("GRAAL_YARN_TOKEN_KEY trop courte (32 octets au moins) : le pont ne démarre pas.");
+            System.err.println("GRAAL_YARN_TOKEN_KEY too short (32 bytes at least): the bridge does not start.");
             System.exit(2);
         }
         if (raw == null || raw.length == 0) {
-            LOG.severe("GRAAL_YARN_TOKEN_KEY absente : le pont écoute mais REFUSE tout appel (aucun jeton n'est "
-                    + "vérifiable). Poser YARN_BRIDGE_TOKEN_KEY dans le coffre (ADR 0054).");
+            LOG.severe("GRAAL_YARN_TOKEN_KEY missing: the bridge listens but REFUSES every call (no token can be "
+                    + "verified). Set YARN_BRIDGE_TOKEN_KEY in the vault (ADR 0054).");
             raw = null;
         }
         if (api == null || api.isBlank()) {
-            System.err.println("GRAAL_API_INTERNAL_URL absente : le pont ne démarre pas.");
+            System.err.println("GRAAL_API_INTERNAL_URL missing: the bridge does not start.");
             System.exit(2);
         }
         Server server = start(api, raw, env("GRAAL_YARN_BRIDGE_BIND", "0.0.0.0"),

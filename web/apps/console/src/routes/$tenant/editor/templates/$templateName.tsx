@@ -5,8 +5,8 @@ import { TemplateDetailPage } from '@/features/editor/templates/template-pages';
 import { ConsoleShell } from '@/features/shell/console-shell';
 
 /**
- * Un gabarit : ses versions (la version choisie vit dans l'URL, `?version=`), sa description, ses
- * paramètres, et son rendu ouvert comme nouveau graphe dans l'éditeur.
+ * A template: its versions (the chosen version lives in the URL, `?version=`), its description, its
+ * parameters, and its rendering opened as a new graph in the editor.
  */
 export const Route = createFileRoute('/$tenant/editor/templates/$templateName')({
   validateSearch: (search: Record<string, unknown>): { version?: string } =>

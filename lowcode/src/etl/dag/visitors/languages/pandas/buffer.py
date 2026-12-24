@@ -70,7 +70,7 @@ class Buffer(VisitorBuffer):
         ),
         metadata={"filename": "pyproject.toml"},
     )
-    # Lot L07 (2026-10-10) : le module d'exécution, fichier STATIQUE (aucune donnée du DAG).
+    # Lot L07 (2026-10-10): the runtime module, a STATIC file (no data from the DAG).
     runtime: StringBuffer = field(
         default_factory=lambda: StringBuffer(prefix=runtime_source(), unique=True),
         metadata={"filename": RUNTIME_FILENAME},

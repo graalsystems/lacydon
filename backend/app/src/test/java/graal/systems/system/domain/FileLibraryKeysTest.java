@@ -10,8 +10,8 @@ import reactor.test.StepVerifier;
 import java.util.List;
 
 /**
- * Une bibliothèque {@code file} sans clé est refusée à l'écriture du job (400 nommé), pas à son lancement (500
- * « Key cannot be empty » du SDK S3, mesuré le 2026-10-29 avec graalctl contre k3d).
+ * A {@code file} library without a key is refused when the job is written (explicit 400), not when it is launched
+ * (500 "Key cannot be empty" from the S3 SDK, measured on 2026-10-29 with graalctl against k3d).
  */
 class FileLibraryKeysTest {
 

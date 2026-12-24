@@ -23,15 +23,15 @@ public enum StandardErrorCodes {
     TICKET_NOT_FOUND("TICKET_NOT_FOUND", "Ticket %s doesn't exist"),
     MISSING_PARAMETER("MISSING_PARAMETER", "Parameter %s is mandatory"),
     INVALID_CHALLENGE("INVALID_CHALLENGE", "%s"),
-    /** Un moyen de paiement que l'inscription ne sait pas porter (carte, PayPal : après l'inscription, depuis la console). */
+    /** A means of payment that signup cannot carry (card, PayPal: after signup, from the console). */
     PAYMENT_METHOD_NOT_ACCEPTED("PAYMENT_METHOD_NOT_ACCEPTED", "Payment method %s is not accepted at subscription: %s"),
-    /** Un mandat SEPA déclaré à l'inscription qui ne peut pas être signé (IBAN invalide, IBAN perdu). */
+    /** A SEPA mandate declared at signup that cannot be signed (invalid IBAN, lost IBAN). */
     MANDATE_INVALID("MANDATE_INVALID", "Invalid SEPA mandate: %s"),
-    /** {@code POST /client-errors} : corps mal formé, champ inconnu, valeur hors format (2026-10-19). */
+    /** {@code POST /client-errors}: malformed body, unknown field, value out of format (2026-10-19). */
     CLIENT_ERROR_INVALID("CLIENT_ERROR_INVALID", "%s"),
-    /** {@code POST /client-errors} : corps au-delà de la borne (413). */
+    /** {@code POST /client-errors}: body beyond the limit (413). */
     CLIENT_ERROR_TOO_LARGE("CLIENT_ERROR_TOO_LARGE", "Client error report exceeds %s bytes"),
-    /** {@code POST /client-errors} : débit par utilisateur dépassé (429, {@code Retry-After}). */
+    /** {@code POST /client-errors}: per-user rate exceeded (429, {@code Retry-After}). */
     CLIENT_ERROR_RATE_LIMITED("CLIENT_ERROR_RATE_LIMITED", "Too many client error reports, retry after %s seconds"),
     UNKNOWN("UNKNOWN", "Unknown error");
 

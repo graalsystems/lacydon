@@ -41,10 +41,10 @@ import { isModelTab, type ModelTab } from './model-tabs';
 import { EntityName } from '@/features/references/entity-ref';
 
 /**
- * Modèle — détail (net-new, porting README #83). Trois onglets : Versions (`findVersionsForModel`,
- * étape et run d'origine de chacune), Résumé (`findModelById`), Définition (`updateModel`, JSON
- * Patch — sans routeur au backend aujourd'hui, revue DM-08). L'en-tête dit quelle version est en
- * production : c'est la question qu'on pose à un registre.
+ * Model — detail (net-new, README porting #83). Three tabs: Versions (`findVersionsForModel`,
+ * stage and source run of each), Summary (`findModelById`), Definition (`updateModel`, JSON
+ * Patch — with no router in the backend today, review DM-08). The header says which version is in
+ * production: that is the question one asks a registry.
  */
 export function ModelDetailPage({
   tenantId,
@@ -165,8 +165,8 @@ export function ModelDetailPage({
 }
 
 /**
- * Run d'origine d'une version : un lien vers son écran quand la version sait où il vit (projet,
- * expérience, run) ; l'onglet par défaut du run est celui des métriques.
+ * Source run of a version: a link to its screen when the version knows where it lives (project,
+ * experiment, run); the run's default tab is the metrics one.
  */
 export function VersionRunLink({ tenantId, version }: { tenantId: string; version: ContractModelVersion }) {
   const origin = versionOrigin(version);

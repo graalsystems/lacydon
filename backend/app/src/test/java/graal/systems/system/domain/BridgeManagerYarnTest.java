@@ -31,9 +31,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Nommer une identité et un projet dans un pont {@code yarn} (ADR 0054) exige ce que poser cette identité sur
- * un job exige ({@code /identity/use}) et {@code /project/edit} sur le projet : sinon {@code /bridge/create}
- * suffirait pour faire tourner du code sous n'importe quelle identité du locataire.
+ * Naming an identity and a project in a {@code yarn} bridge (ADR 0054) requires what setting that identity on
+ * a job requires ({@code /identity/use}) and {@code /project/edit} on the project: otherwise
+ * {@code /bridge/create} would be enough to run code under any identity of the tenant.
  */
 class BridgeManagerYarnTest {
 
@@ -68,7 +68,7 @@ class BridgeManagerYarnTest {
     }
 
     @Test
-    @DisplayName("un pont d'un autre type n'est pas concerné")
+    @DisplayName("a bridge of another type is not concerned")
     void otherTypes() {
         Bridge b = new Bridge();
         b.setType("kafka");
@@ -77,7 +77,7 @@ class BridgeManagerYarnTest {
     }
 
     @Test
-    @DisplayName("un pont yarn sans identité, projet, infrastructure ou bucket est refusé")
+    @DisplayName("a yarn bridge without identity, project, infrastructure or bucket is refused")
     void metadataIsRequired() {
         StepVerifier.create(asUser(this.manager.checkYarnBridge(this.tenant,
                         yarn(Map.of("project_id", "p-1", "infrastructure_id", "i-1", "bucket", "b")))))
@@ -86,18 +86,18 @@ class BridgeManagerYarnTest {
     }
 
     @Test
-    @DisplayName("ADR 0105, H12 : une table hdfs_mounts hors forme est refusée et nommée, avant tout contrôle de droit")
+    @DisplayName("ADR 0105, H12: a malformed hdfs_mounts table is refused and named, before any permission check")
     void hdfsMountsAreValidated() {
         StepVerifier.create(asUser(this.manager.checkYarnBridge(this.tenant,
                         yarn(Map.of("identity_id", "id-1", "project_id", "p-1", "infrastructure_id", "i-1", "bucket", "b",
-                                "hdfs_mounts", "nn/data=../autre-seau")))))
+                                "hdfs_mounts", "nn/data=../other-seau")))))
                 .expectErrorSatisfies(e -> org.assertj.core.api.Assertions.assertThat(e).hasMessageContaining("hdfs_mounts"))
                 .verify();
         Mockito.verifyNoInteractions(this.rbac);
     }
 
     @Test
-    @DisplayName("sans /identity/use sur l'identité : IDENTITY_NOT_USABLE, et le projet n'est même pas consulté")
+    @DisplayName("without /identity/use on the identity: IDENTITY_NOT_USABLE, and the project is not even consulted")
     void identityUseIsRequired() {
         Mockito.when(this.rbac.hasPermission(eq(this.tenant), any(Scope.class))).thenReturn(Mono.just(false));
         StepVerifier.create(asUser(this.manager.checkYarnBridge(this.tenant, complete())))
@@ -108,14 +108,14 @@ class BridgeManagerYarnTest {
     }
 
     @Test
-    @DisplayName("avec /identity/use, /project/edit sur le projet est exigé ; avec les deux, le pont passe")
+    @DisplayName("with /identity/use, /project/edit on the project is required; with both, the bridge passes")
     @SuppressWarnings("unchecked")
     void projectEditIsRequired() {
         Mockito.when(this.rbac.hasPermission(eq(this.tenant), any(Scope.class))).thenReturn(Mono.just(true));
         Mockito.when(this.rbac.doIfPermission(eq(this.tenant), eq(CommonActions.PROJECT), eq("p-1"), eq(CommonActions.PROJECT_EDIT),
-                any(Mono.class))).thenReturn(Mono.error(new IllegalStateException("refus /project/edit")));
+                any(Mono.class))).thenReturn(Mono.error(new IllegalStateException("refusal /project/edit")));
         StepVerifier.create(asUser(this.manager.checkYarnBridge(this.tenant, complete())))
-                .expectErrorMessage("refus /project/edit").verify();
+                .expectErrorMessage("refusal /project/edit").verify();
 
         Mockito.when(this.rbac.doIfPermission(eq(this.tenant), eq(CommonActions.PROJECT), eq("p-1"), eq(CommonActions.PROJECT_EDIT),
                 any(Mono.class))).thenAnswer(inv -> inv.getArgument(4));
@@ -123,13 +123,13 @@ class BridgeManagerYarnTest {
     }
 
     @Test
-    @DisplayName("GET d'un pont yarn sur un locataire sans métadonnées : configuration du port, pas l'ancien rendu (NPE)")
+    @DisplayName("GET of a yarn bridge on a tenant without metadata: port configuration, not the old rendering (NPE)")
     @SuppressWarnings("unchecked")
     void readingAYarnBridgeUsesTheBridgeClientPort() throws Exception {
         graal.systems.system.adapter.BridgeRepositoryAdapter repo = Mockito.mock(graal.systems.system.adapter.BridgeRepositoryAdapter.class);
         graal.systems.core.date.InstantFactory clock = Mockito.mock(graal.systems.core.date.InstantFactory.class);
         BridgeManager manager = new BridgeManager(repo, null, clock, null, this.rbac);
-        graal.systems.system.port.YarnBridgeClientPort port = (t, b, withToken, withKeys) -> Mono.just(Map.of("yarn-site.xml", "<x/>", "jeton", String.valueOf(withToken)));
+        graal.systems.system.port.YarnBridgeClientPort port = (t, b, withToken, withKeys) -> Mono.just(Map.of("yarn-site.xml", "<x/>", "token", String.valueOf(withToken)));
         java.lang.reflect.Field f = BridgeManager.class.getDeclaredField("yarnBridgeClient");
         f.setAccessible(true);
         f.set(manager, port);
@@ -141,19 +141,19 @@ class BridgeManagerYarnTest {
                 .thenReturn(Mono.just(false));
         StepVerifier.create(asUser(manager.findBridgeById(this.tenant, "br-1")))
                 .assertNext(b -> org.assertj.core.api.Assertions.assertThat(b.getConfiguration())
-                        .containsEntry("yarn-site.xml", "<x/>").containsEntry("jeton", "false"))
+                        .containsEntry("yarn-site.xml", "<x/>").containsEntry("token", "false"))
                 .verifyComplete();
     }
 
     @Test
-    @DisplayName("PATCH qui change le type d'un pont : refusé avant tout droit ni écriture (l'UPDATE ne l'écrirait pas)")
+    @DisplayName("PATCH that changes the type of a bridge: refused before any permission or write (the UPDATE would not write it)")
     void typeCannotChange() {
         graal.systems.system.adapter.BridgeRepositoryAdapter repo = Mockito.mock(graal.systems.system.adapter.BridgeRepositoryAdapter.class);
         BridgeManager manager = new BridgeManager(repo, null, null, null, this.rbac);
         Bridge patched = complete();
         patched.setType("kafka");
-        patched.getMetadata().set("project_id", "projet-sans-droit");
-        patched.setConfiguration(new java.util.HashMap<>(Map.of("graal-s3.env", "AWS_ACCESS_KEY_ID=FACTICE\n")));
+        patched.getMetadata().set("project_id", "project-without-rights");
+        patched.setConfiguration(new java.util.HashMap<>(Map.of("graal-s3.env", "AWS_ACCESS_KEY_ID=DUMMY\n")));
         StepVerifier.create(asUser(manager.updateBridge(this.tenant, complete(), patched)))
                 .expectErrorSatisfies(e -> org.assertj.core.api.Assertions.assertThat(e).hasMessageContaining("type"))
                 .verify();
@@ -161,7 +161,7 @@ class BridgeManagerYarnTest {
     }
 
     @Test
-    @DisplayName("GET d'un pont yarn sans le pont de graal (domaine coupé) : 501 yarn-bridge, plus d'ancien rendu *-site.xml")
+    @DisplayName("GET of a yarn bridge without graal's bridge (domain off): 501 yarn-bridge, no more old *-site.xml rendering")
     @SuppressWarnings("unchecked")
     void yarnBridgeWithoutGraalBridgeIsDisabled() {
         graal.systems.system.adapter.BridgeRepositoryAdapter repo = Mockito.mock(graal.systems.system.adapter.BridgeRepositoryAdapter.class);
@@ -177,7 +177,7 @@ class BridgeManagerYarnTest {
     }
 
     @Test
-    @DisplayName("GET d'un pont yarn : les clés S3 avec le jeton pour un UTILISATEUR, jamais pour un jeton CLIENT (agent, application)")
+    @DisplayName("GET of a yarn bridge: the S3 keys with the token for a USER, never for a CLIENT token (agent, application)")
     @SuppressWarnings("unchecked")
     void s3KeysOnlyForUsers() throws Exception {
         graal.systems.system.adapter.BridgeRepositoryAdapter repo = Mockito.mock(graal.systems.system.adapter.BridgeRepositoryAdapter.class);
@@ -211,7 +211,7 @@ class BridgeManagerYarnTest {
     }
 
     @Test
-    @DisplayName("PATCH d'un pont yarn : la configuration rendue (jeton compris) n'est jamais enregistrée, ni relue par la liste")
+    @DisplayName("PATCH of a yarn bridge: the rendered configuration (token included) is never saved, nor read back by the list")
     @SuppressWarnings("unchecked")
     void renderedConfigurationIsNeverPersisted() {
         graal.systems.system.adapter.BridgeRepositoryAdapter repo = Mockito.mock(graal.systems.system.adapter.BridgeRepositoryAdapter.class);

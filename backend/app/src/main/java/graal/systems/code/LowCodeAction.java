@@ -8,9 +8,9 @@ package graal.systems.code;
  */
 
 /**
- * Une action applicable à un DAG par {@code POST /tasks/actions} : {@code verify} (schéma et
- * compatibilité des frameworks) ou {@code code} (archive du code généré). Ce sont les deux valeurs de
- * l'{@code ActionType} du service low-code.
+ * An action applicable to a DAG through {@code POST /tasks/actions}: {@code verify} (schema and
+ * framework compatibility) or {@code code} (archive of the generated code). These are the two values of
+ * the low-code service's {@code ActionType}.
  */
 public record LowCodeAction(String type, String description) {
 }

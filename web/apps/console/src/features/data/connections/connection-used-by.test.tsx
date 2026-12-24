@@ -41,7 +41,7 @@ const JOBS = {
         ],
       },
     },
-    { id: 'job_c', name: 'sans-liaison', options: { type: 'bash' } },
+    { id: 'job_c', name: 'no-binding', options: { type: 'bash' } },
   ],
   total: 3,
   totalElements: 3,
@@ -50,8 +50,8 @@ const JOBS = {
   size: 200,
 };
 
-describe('« Utilisée par » d’une connexion (ADR 0109)', () => {
-  it('les jobs qui la lient, par leur nom et un lien, avec rôle et préfixe — UNE requête, aucun détail', async () => {
+describe('“Used by” of a connection (ADR 0109)', () => {
+  it('the jobs that bind it, by name and link, with role and prefix — ONE request, no detail', async () => {
     stubFetch([{ match: /\/projects\/prj_conso\/jobs/u, body: JOBS }]);
     renderWithProviders(
       <ConnectionUsedBy tenantId="energie-demo" projectId="prj_conso" connectionId="cnx_pg" />,
@@ -63,13 +63,13 @@ describe('« Utilisée par » d’une connexion (ADR 0109)', () => {
     expect(table.textContent).toContain('SOURCE_PG');
     expect(table.textContent).toContain('DWH');
     expect(table.textContent).not.toContain('LAKE');
-    expect(table.textContent).not.toContain('sans-liaison');
+    expect(table.textContent).not.toContain('no-binding');
     const calls = vi.mocked(fetch).mock.calls.map(([input]) => String(input));
     expect(calls.filter((url) => /\/projects\/prj_conso\/jobs/u.test(url))).toHaveLength(1);
     expect(calls.filter((url) => /\/jobs\/job_/u.test(url))).toHaveLength(0);
   });
 
-  it('aucun job ne la lie : l’état vide du pattern', async () => {
+  it('no job binds it: the pattern’s empty state', async () => {
     stubFetch([{ match: /\/projects\/prj_conso\/jobs/u, body: JOBS }]);
     renderWithProviders(
       <ConnectionUsedBy tenantId="energie-demo" projectId="prj_conso" connectionId="cnx_sftp" />,

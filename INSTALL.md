@@ -1,65 +1,65 @@
-# Installer graal (Lacydon) sur un Kubernetes standard
+# Installing graal (Lacydon) on a standard Kubernetes cluster
 
-Lacydon est le nom du cœur open source de graal Data Platform ; les charts, images et commandes gardent leurs noms `graal-*` et `graalctl`.
+Lacydon is the name of the open-source core of graal Data Platform; the charts, images and commands keep their `graal-*` and `graalctl` names.
 
-Ce guide installe graal **hors de la plateforme de l'exploitant**, sur n'importe quel cluster Kubernetes
-conforme, avec les charts de `deploy/` et leur profil **vanilla**. Il ne suppose ni opérateur
-PostgreSQL Zalando, ni contrôleur NGINX Inc. (CRD `VirtualServer`), ni Kyverno, ni cert-manager, ni
-opérateur Infisical, ni StorageClass `local-path`.
+This guide installs graal **outside the operator's own platform**, on any conformant Kubernetes
+cluster, using the charts in `deploy/` and their **vanilla** profile. It assumes no Zalando
+PostgreSQL operator, no NGINX Inc. controller (`VirtualServer` CRD), no Kyverno, no cert-manager, no
+Infisical operator and no `local-path` StorageClass.
 
-Il a été joué de bout en bout le **2026-10-02** sur un cluster **kind v0.30.0 (Kubernetes 1.34.0)**,
-StorageClass `standard`, contrôleur **ingress-nginx 1.15.1** (chart 4.15.1), PostgreSQL 17 nu, sans
-aucune des CRD citées : les 4 pods `Ready`, `/actuator/health` à 200, la console servie en HTTPS par
-l'Ingress (§6). Ce qui n'a **pas** été vérifié est listé au §8.
+It was run end to end on **2026-10-02** on a **kind v0.30.0 (Kubernetes 1.34.0)** cluster,
+with the `standard` StorageClass, the **ingress-nginx 1.15.1** controller (chart 4.15.1), a bare PostgreSQL 17 and
+none of the CRDs listed above: all 4 pods `Ready`, `/actuator/health` returning 200, the console served over HTTPS by
+the Ingress (§6). What has **not** been verified is listed in §8.
 
-| Fichier | Rôle |
+| File | Purpose |
 |---|---|
-| `deploy/graal/values-vanilla.example.yaml` | valeurs d'exemple du chart applicatif (API, moteur low-code, console) |
-| `deploy/keycloak/values-vanilla.example.yaml` | valeurs d'exemple du chart d'identité (Keycloak dédié, realm `admin`) |
-| `deploy/install/graal-run-rbac.yaml` | le droit de `graal-api` sur le namespace d'exécution — **à appliquer par l'administrateur du cluster** |
-| `deploy/graal/values-openshift.example.yaml`, `deploy/keycloak/values-openshift.example.yaml` | surcouches **OpenShift** (SCC `restricted-v2`, UID arbitraire), à empiler sur le profil vanilla (§10) |
-| `deploy/airgap/` | installation **hors ligne** : `bundle.sh` (charts + images + manifeste de digests), `install.sh` (registre local, surcouche des images) — §11 |
-| `docs/guides/sso-windows-mono-locataire.md` | SSO Windows par Kerberos (SPNEGO) de Keycloak, installation mono-locataire seulement : réglage `global.graal.kerberos` du chart (`deploy/keycloak/values-kerberos.example.yaml`), keytab, `krb5.conf`, navigateurs, risques (parcours **prouvé au banc Docker contre Samba AD** le 2026-11-26, `dev/smoke/sso-spnego.sh` ; AD Windows et navigateurs réels non joués) |
-| `deploy/check-charts.sh` | contrôle des charts ; il rend et vérifie les profils vanilla ET OpenShift à chaque passage |
+| `deploy/graal/values-vanilla.example.yaml` | sample values for the application chart (API, low-code engine, console) |
+| `deploy/keycloak/values-vanilla.example.yaml` | sample values for the identity chart (dedicated Keycloak, `admin` realm) |
+| `deploy/install/graal-run-rbac.yaml` | the permission `graal-api` needs on the execution namespace — **to be applied by the cluster administrator** |
+| `deploy/graal/values-openshift.example.yaml`, `deploy/keycloak/values-openshift.example.yaml` | **OpenShift** overlays (`restricted-v2` SCC, arbitrary UID), to stack on top of the vanilla profile (§10) |
+| `deploy/airgap/` | **air-gapped** installation: `bundle.sh` (charts + images + digest manifest), `install.sh` (local registry, image overlay) — §11 |
+| `docs/guides/sso-windows-single-tenant.md` | Windows SSO through Keycloak's Kerberos (SPNEGO), single-tenant installations only: the chart's `global.graal.kerberos` setting (`deploy/keycloak/values-kerberos.example.yaml`), keytab, `krb5.conf`, browsers, risks (the journey was **proven on the Docker test bench against Samba AD** on 2026-11-26, `dev/smoke/sso-spnego.sh`; Windows AD and real browsers not exercised) |
+| `deploy/check-charts.sh` | chart checks; on every run it renders and verifies both the vanilla AND OpenShift profiles |
 
-`deploy/postgres` (le CR Zalando) **n'est pas utilisé** dans ce profil : la base est fournie par vous.
+`deploy/postgres` (the Zalando CR) **is not used** in this profile: you provide the database.
 
 ---
 
-## 1. Prérequis
+## 1. Prerequisites
 
-| Prérequis | Exigé | Testé le 2026-10-02 | Installation de référence (pour comparaison) |
+| Prerequisite | Required | Tested on 2026-10-02 | Reference installation (for comparison) |
 |---|---|---|---|
-| Kubernetes | ≥ 1.29 (Ingress `networking.k8s.io/v1`, Pod Security Admission) | kind, 1.34.0 | k3s 1.31 |
-| Pod Security Admission | les deux namespaces en `restricted` (§2) ; tous les pods des charts y sont conformes | oui | idem + Kyverno |
-| Contrôleur d'ingress | un contrôleur `networking.k8s.io/v1` et son `IngressClass` | ingress-nginx 1.15.1 | NGINX Inc. (`VirtualServer`) |
-| Certificats TLS | un Secret `kubernetes.io/tls` couvrant `app.<domaine>` et `identity.<domaine>` — **ou** cert-manager (facultatif) | Secret auto-signé fourni | cert-manager, Issuer namespacé dns01 |
-| PostgreSQL | ≥ 15, deux bases (`graal`, `keycloak`) et deux rôles propriétaires (§4.3) | PostgreSQL 17 (StatefulSet nu) | opérateur Zalando |
-| StorageClass | **aucune** pour les charts graal (ils ne créent aucun PVC) ; celle de votre PostgreSQL | `standard` (pour PostgreSQL) | `local-path` |
-| Secrets applicatifs | un Secret Kubernetes créé par vous (§4.2) — kubectl, sealed-secrets, external-secrets, Vault… | `kubectl create secret` | opérateur Infisical |
-| Registre d'images | **`global.imageRegistry` obligatoire** (aucun défaut) : le registre qui sert les images de graal — celui que l'éditeur vous indique, avec ses identifiants, ou **votre** miroir (§11). Les références du chart lui sont relatives, runtime compris ; Keycloak : `keycloakx.image.repository` complet | images chargées par `kind load` | robot Harbor |
-| CRD, droits de cluster | **aucune CRD** et **aucun objet cluster-scoped** rendus par le profil vanilla ; `graal-api` n'a aucun droit de cluster (§3) — prouvé sur k3d le 2026-10-10 (`dev/k3d/platform/checks/sans-crd-ni-cluster-admin.sh`) | — | idem |
+| Kubernetes | ≥ 1.29 (`networking.k8s.io/v1` Ingress, Pod Security Admission) | kind, 1.34.0 | k3s 1.31 |
+| Pod Security Admission | both namespaces in `restricted` (§2); every pod in the charts complies | yes | same + Kyverno |
+| Ingress controller | a `networking.k8s.io/v1` controller and its `IngressClass` | ingress-nginx 1.15.1 | NGINX Inc. (`VirtualServer`) |
+| TLS certificates | a `kubernetes.io/tls` Secret covering `app.<domain>` and `identity.<domain>` — **or** cert-manager (optional) | self-signed Secret provided | cert-manager, namespaced dns01 Issuer |
+| PostgreSQL | ≥ 15, two databases (`graal`, `keycloak`) and two owner roles (§4.3) | PostgreSQL 17 (bare StatefulSet) | Zalando operator |
+| StorageClass | **none** for the graal charts (they create no PVC); whatever your PostgreSQL uses | `standard` (for PostgreSQL) | `local-path` |
+| Application secrets | a Kubernetes Secret that you create (§4.2) — kubectl, sealed-secrets, external-secrets, Vault… | `kubectl create secret` | Infisical operator |
+| Image registry | **`global.imageRegistry` is mandatory** (no default): the registry that serves the graal images — the one your vendor gives you, with its credentials, or **your** mirror (§11). Chart references are relative to it, runtimes included; Keycloak: the full `keycloakx.image.repository` | images loaded with `kind load` | Harbor robot account |
+| CRDs, cluster permissions | **no CRD** and **no cluster-scoped object** rendered by the vanilla profile; `graal-api` has no cluster permission (§3) — proven on k3d on 2026-10-10 (`dev/k3d/platform/checks/no-crd-no-cluster-admin.sh`) | — | same |
 | Helm | ≥ 3.14 | 3.x | ArgoCD |
-| Ressources (namespace `graal`, hors PostgreSQL) | limites 3,7 CPU / 4,1 Gi ; requêtes 0,93 CPU / 2,0 Gi (`deploy/check-quota.py` sur le rendu vanilla) — plus ce que consomment les exécutions dans `graal-run` | — | quota 8 CPU / 16 Gi |
-| CNI appliquant les NetworkPolicy | **recommandé** : `graal-api` pose une NetworkPolicy par exécution dans `graal-run` (isolement entre exécutions) | kindnet (ne les applique pas — §8) | Cilium |
-| Stockage objet S3 | pour **créer un locataire** (pas pour démarrer) : MinIO, Ceph RGW, SeaweedFS… | non | Ceph RGW |
-| Relais SMTP | facultatif | non | SendGrid |
+| Resources (`graal` namespace, excluding PostgreSQL) | limits 3.7 CPU / 4.1 Gi; requests 0.93 CPU / 2.0 Gi (`deploy/check-quota.py` on the vanilla rendering) — plus whatever executions consume in `graal-run` | — | 8 CPU / 16 Gi quota |
+| CNI enforcing NetworkPolicy | **recommended**: `graal-api` sets one NetworkPolicy per execution in `graal-run` (isolation between executions) | kindnet (does not enforce them — §8) | Cilium |
+| S3 object storage | needed to **create a tenant** (not to start): MinIO, Ceph RGW, SeaweedFS… | no | Ceph RGW |
+| SMTP relay | optional | no | SendGrid |
 
-> **ingress-nginx** est le contrôleur testé. Le projet communautaire a annoncé sa mise à la retraite
-> (blog Kubernetes, « Ingress NGINX Retirement », 2025-11-11) : vérifier son statut avant de le
-> retenir. Le profil `ingress` fonctionne avec tout autre contrôleur, à condition de reproduire par
-> `ingress.annotations` les quatre réglages décrits en tête de `deploy/graal/templates/ingress.yaml`
-> (délai de 3600 s sur `/api`, pas de plafond de corps, pas de mise en tampon du flux SSE, redirection
-> HTTP → HTTPS).
+> **ingress-nginx** is the tested controller. The community project has announced its retirement
+> (Kubernetes blog, "Ingress NGINX Retirement", 2025-11-11): check its status before you settle on
+> it. The `ingress` profile works with any other controller, provided you reproduce through
+> `ingress.annotations` the four settings described at the top of `deploy/graal/templates/ingress.yaml`
+> (3600 s timeout on `/api`, no body size cap, no buffering of the SSE stream, HTTP → HTTPS
+> redirect).
 
-## 2. Les deux namespaces
+## 2. The two namespaces
 
-| Namespace | Ce qui y vit | Qui y écrit |
+| Namespace | What lives there | Who writes to it |
 |---|---|---|
-| `graal` | l'API, le moteur low-code, la console, Keycloak, les Secrets que vous fournissez | `helm` (vous) |
-| `graal-run` | les exécutions des utilisateurs (Jobs, espaces de travail) | **`graal-api` seul**, à l'exécution, par le droit du §3. Aucun chart n'y pose rien, et vous n'y mettez **aucun** Secret : le code des utilisateurs y tourne |
+| `graal` | the API, the low-code engine, the console, Keycloak, the Secrets you provide | `helm` (you) |
+| `graal-run` | user executions (Jobs, workspaces) | **`graal-api` alone**, at run time, through the permission in §3. No chart puts anything there, and you put **no** Secret in it: user code runs there |
 
-Les noms sont figés par les charts (`namespace: graal`, `wiring.runNamespace: graal-run`).
+The names are fixed by the charts (`namespace: graal`, `wiring.runNamespace: graal-run`).
 
 ```sh
 for ns in graal graal-run; do
@@ -70,62 +70,62 @@ for ns in graal graal-run; do
 done
 ```
 
-Recommandé (non fourni ici, parce que propre à votre réseau) : un `ResourceQuota` et une
-NetworkPolicy « default-deny » sur `graal-run`, autorisant la sortie vers `graal-api` (port 8080) et
-le DNS.
+Recommended (not provided here, because it is specific to your network): a `ResourceQuota` and a
+"default-deny" NetworkPolicy on `graal-run`, allowing egress to `graal-api` (port 8080) and
+DNS.
 
-## 3. Le droit de `graal-api` sur `graal-run` (administrateur du cluster)
+## 3. The permission `graal-api` needs on `graal-run` (cluster administrator)
 
-`graal-api` crée les Jobs, Deployments, Services, ConfigMaps, Secrets et NetworkPolicy des
-exécutions **dans `graal-run`**. Ce droit est un `Role` dans `graal-run` lié au ServiceAccount
-`graal/graal-api` : la liaison **traverse** les namespaces, c'est donc à l'administrateur du cluster
-de l'accorder, pas aux charts (qui ne rendent ni Role ni RoleBinding).
+`graal-api` creates the Jobs, Deployments, Services, ConfigMaps, Secrets and NetworkPolicies of
+executions **in `graal-run`**. This permission is a `Role` in `graal-run` bound to the ServiceAccount
+`graal/graal-api`: the binding **crosses** namespaces, so it is for the cluster administrator
+to grant it, not the charts (which render neither Role nor RoleBinding).
 
 ```sh
 kubectl apply -f deploy/install/graal-run-rbac.yaml
 ```
 
-Le fichier pose trois objets : le ServiceAccount `graal-runner` (porté par les exécutions, jeton non
-monté), le Role `graal-scheduler` et son RoleBinding. Chaque règle y est commentée. Ce qu'il **n'ouvre
-pas** : aucun joker, rien sur `roles`/`rolebindings`, ni `exec` ni `attach`, rien hors de `graal-run`.
-Ce qu'il **ouvre et qu'il faut savoir** : `get secrets` vaut pour tout `graal-run`.
+The file creates three objects: the `graal-runner` ServiceAccount (used by executions, token not
+mounted), the `graal-scheduler` Role and its RoleBinding. Every rule is commented there. What it does **not
+open**: no wildcard, nothing on `roles`/`rolebindings`, neither `exec` nor `attach`, nothing outside `graal-run`.
+What it **does open, and you should know about**: `get secrets` applies to all of `graal-run`.
 
-C'est une copie fidèle du chart que l'exploitant de référence applique ;
-`deploy/check-charts.sh` vérifie qu'elle n'en a pas dérivé.
+It is a faithful copy of the chart the reference operator applies;
+`deploy/check-charts.sh` verifies that it has not drifted from it.
 
-## 4. Les Secrets que vous fournissez (namespace `graal`)
+## 4. The Secrets you provide (`graal` namespace)
 
-Aucun chart ne crée de Secret. Les noms ci-dessous sont ceux des fichiers d'exemple ; s'ils changent,
-les changer aux deux endroits (valeurs du chart et commande).
+No chart creates a Secret. The names below are those used in the sample files; if you change them,
+change them in both places (chart values and command).
 
-### 4.1 Accès au registre
+### 4.1 Registry access
 
 ```sh
 kubectl -n graal create secret docker-registry graal-registry \
-  --docker-server=<l'hôte de global.imageRegistry> \
-  --docker-username='<robot fourni par l éditeur>' --docker-password='<jeton>'
+  --docker-server=<the host of global.imageRegistry> \
+  --docker-username='<robot account provided by the vendor>' --docker-password='<token>'
 ```
 
-Avec un miroir accessible sans identifiants : `imagePullSecrets: []` (et `keycloakx.imagePullSecrets: []`).
+With a mirror that needs no credentials: `imagePullSecrets: []` (and `keycloakx.imagePullSecrets: []`).
 
-### 4.2 Le Secret applicatif (`existingSecret`)
+### 4.2 The application Secret (`existingSecret`)
 
-Lu par `deploy/graal` **et** par `deploy/keycloak` (c'est le même Secret). Les noms de clés sont ceux
-de `backend/ENV.md`.
+Read by `deploy/graal` **and** by `deploy/keycloak` (it is the same Secret). The key names are those
+in `backend/ENV.md`.
 
-| Clé | Obligatoire | Sens |
+| Key | Required | Meaning |
 |---|---|---|
-| `KEYCLOAK_ADMIN_USERNAME`, `KEYCLOAK_ADMIN_PASSWORD` | oui | compte d'amorçage du realm `master` de Keycloak, **et** compte avec lequel `graal-api` crée les realms des locataires |
-| `PLATFORM_ADMIN_PASSWORD` | oui | mot de passe de `platform-admin`, l'utilisateur d'administration de graal (realm `admin`) |
-| `GRAAL_INTERNAL_CLIENT_SECRET` | oui | secret du client machine `graal-internal` (appels internes) |
-| `GRAAL_SEED_CLIENT_SECRET` | oui | secret du client `graal-seed` (créé seulement si `realm.seedClients: true`) |
-| `KEYCLOAK_FEDERATED_CLIENT_SECRET` | oui | secret du client de fédération des realms tenants |
-| `S3_ADMIN_ACCESS_KEY_ID`, `S3_ADMIN_SECRET_ACCESS_KEY` | oui | compte d'administration du stockage objet (création des buckets des locataires) |
-| `GRAAL_SECRETS_SALT_KEY` | oui — **ne se change que par rotation** | clé racine du chiffrement des secrets des locataires (≥ 32 caractères). La REMPLACER sans rotation rend illisible tout ce qui a été scellé : la générer une fois, la sauvegarder hors du cluster, et ne la changer qu'en gardant l'ancienne dans `GRAAL_SECRETS_PREVIOUS_SALT_KEYS` jusqu'à la fin de la rotation (ADR 0039) |
-| `GRAAL_SECRETS_PREVIOUS_SALT_KEYS` | non | racines PRÉCÉDENTES de `GRAAL_SECRETS_SALT_KEY`, séparées par des virgules, le temps d'une rotation (ADR 0039, format `enc:v2`) : retirées quand `GET /secrets-rotation` rend `complete: true`. Absente = aucune rotation en cours |
-| `KEYCLOAK_PROXY_COOKIE_SECRET` | non | clé de session des espaces de travail (16, 24 ou 32 octets) |
-| `KEYCLOAK_FEDERATED_CLIENT_ID` | non | identifiant du client de fédération |
-| `SMTP_USERNAME`, `SMTP_PASSWORD` | si `api.smtp.auth: "true"` | compte du relais SMTP |
+| `KEYCLOAK_ADMIN_USERNAME`, `KEYCLOAK_ADMIN_PASSWORD` | yes | bootstrap account of Keycloak's `master` realm, **and** the account `graal-api` uses to create tenant realms |
+| `PLATFORM_ADMIN_PASSWORD` | yes | password of `platform-admin`, graal's administration user (`admin` realm) |
+| `GRAAL_INTERNAL_CLIENT_SECRET` | yes | secret of the `graal-internal` machine client (internal calls) |
+| `GRAAL_SEED_CLIENT_SECRET` | yes | secret of the `graal-seed` client (created only if `realm.seedClients: true`) |
+| `KEYCLOAK_FEDERATED_CLIENT_SECRET` | yes | secret of the federation client of the tenant realms |
+| `S3_ADMIN_ACCESS_KEY_ID`, `S3_ADMIN_SECRET_ACCESS_KEY` | yes | object storage administration account (creates the tenant buckets) |
+| `GRAAL_SECRETS_SALT_KEY` | yes — **change it only by rotation** | root key for the encryption of tenant secrets (≥ 32 characters). REPLACING it without a rotation makes everything sealed with it unreadable: generate it once, back it up outside the cluster, and change it only while keeping the old one in `GRAAL_SECRETS_PREVIOUS_SALT_KEYS` until the rotation is complete (ADR 0039) |
+| `GRAAL_SECRETS_PREVIOUS_SALT_KEYS` | no | PREVIOUS roots of `GRAAL_SECRETS_SALT_KEY`, comma-separated, for the duration of a rotation (ADR 0039, `enc:v2` format): removed once `GET /secrets-rotation` returns `complete: true`. Absent = no rotation in progress |
+| `KEYCLOAK_PROXY_COOKIE_SECRET` | no | session key of the workspaces (16, 24 or 32 bytes) |
+| `KEYCLOAK_FEDERATED_CLIENT_ID` | no | id of the federation client |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | if `api.smtp.auth: "true"` | SMTP relay account |
 
 ```sh
 r() { openssl rand -hex 24; }
@@ -136,66 +136,66 @@ kubectl -n graal create secret generic graal-secrets \
   --from-literal=GRAAL_INTERNAL_CLIENT_SECRET="$(r)" \
   --from-literal=GRAAL_SEED_CLIENT_SECRET="$(r)" \
   --from-literal=KEYCLOAK_FEDERATED_CLIENT_SECRET="$(r)" \
-  --from-literal=S3_ADMIN_ACCESS_KEY_ID='<compte admin S3>' \
-  --from-literal=S3_ADMIN_SECRET_ACCESS_KEY='<secret admin S3>' \
+  --from-literal=S3_ADMIN_ACCESS_KEY_ID='<S3 admin account>' \
+  --from-literal=S3_ADMIN_SECRET_ACCESS_KEY='<S3 admin secret>' \
   --from-literal=GRAAL_SECRETS_SALT_KEY="$(openssl rand -hex 16)" \
   --from-literal=KEYCLOAK_PROXY_COOKIE_SECRET="$(openssl rand -hex 16)"
 ```
 
-Une clé obligatoire absente (ou égale à la chaîne `<no value>`) **arrête** le pod `graal-api` en
-`Init:Error` : l'init-container `preflight-secrets` la nomme dans son journal
-(`kubectl -n graal logs deploy/graal-api -c preflight-secrets`), sans jamais en afficher la valeur.
+A missing required key (or one equal to the string `<no value>`) **stops** the `graal-api` pod in
+`Init:Error`: the `preflight-secrets` init container names it in its log
+(`kubectl -n graal logs deploy/graal-api -c preflight-secrets`), without ever printing its value.
 
-### 4.3 La base PostgreSQL et ses deux Secrets
+### 4.3 The PostgreSQL database and its two Secrets
 
-Sur votre serveur PostgreSQL (≥ 15) :
+On your PostgreSQL server (≥ 15):
 
 ```sql
-CREATE ROLE graal LOGIN PASSWORD '<mot de passe graal>';
+CREATE ROLE graal LOGIN PASSWORD '<graal password>';
 CREATE DATABASE graal OWNER graal;
-CREATE ROLE keycloak LOGIN PASSWORD '<mot de passe keycloak>';
+CREATE ROLE keycloak LOGIN PASSWORD '<keycloak password>';
 CREATE DATABASE keycloak OWNER keycloak;
 ```
 
-`graal-api` crée lui-même ses schémas (Liquibase) au premier démarrage : le rôle `graal` doit être
-**propriétaire** de sa base. Puis :
+`graal-api` creates its own schemas (Liquibase) on first start: the `graal` role must **own**
+its database. Then:
 
 ```sh
 kubectl -n graal create secret generic graal-db-graal \
-  --from-literal=username=graal --from-literal=password='<mot de passe graal>'
+  --from-literal=username=graal --from-literal=password='<graal password>'
 kubectl -n graal create secret generic graal-db-keycloak \
-  --from-literal=username=keycloak --from-literal=password='<mot de passe keycloak>'
+  --from-literal=username=keycloak --from-literal=password='<keycloak password>'
 ```
 
-Dans les valeurs : `database.external.host`, `port`, `sslMode` (`require` ou `verify-full` pour une
-base managée, `disable` seulement pour un PostgreSQL sans TLS dans le cluster) côté `deploy/graal` ;
-`global.graal.database.external.host`, `port`, `jdbcParams` (ex. `sslmode=require`) côté
-`deploy/keycloak`.
+In the values: `database.external.host`, `port`, `sslMode` (`require` or `verify-full` for a
+managed database, `disable` only for an in-cluster PostgreSQL without TLS) on the `deploy/graal` side;
+`global.graal.database.external.host`, `port`, `jdbcParams` (e.g. `sslmode=require`) on the
+`deploy/keycloak` side.
 
-### 4.4 Le certificat TLS
+### 4.4 The TLS certificate
 
-**Sans cert-manager** — un Secret couvrant les deux hôtes (certificat SAN ou joker) :
+**Without cert-manager** — one Secret covering both hosts (SAN or wildcard certificate):
 
 ```sh
 kubectl -n graal create secret tls graal-tls --cert=fullchain.pem --key=privkey.pem
 ```
 
-**Avec cert-manager** (facultatif) — dans les deux fichiers de valeurs :
-`ingress.tls.certManager.enabled: true`, `issuerKind: Issuer` ou `ClusterIssuer`, et `tlsIssuer: <nom>` ;
-cert-manager écrit alors lui-même les Secrets (`ingress.tls.secretName` vide côté `deploy/graal` : un
-Secret par hôte, `graal-app-certificate-secret` ; `tlsSecretName` côté `deploy/keycloak`).
+**With cert-manager** (optional) — in both values files:
+`ingress.tls.certManager.enabled: true`, `issuerKind: Issuer` or `ClusterIssuer`, and `tlsIssuer: <name>`;
+cert-manager then writes the Secrets itself (`ingress.tls.secretName` empty on the `deploy/graal` side: one
+Secret per host, `graal-app-certificate-secret`; `tlsSecretName` on the `deploy/keycloak` side).
 
-## 5. Installer
+## 5. Install
 
 ```sh
 cp deploy/graal/values-vanilla.example.yaml    graal.values.yaml
 cp deploy/keycloak/values-vanilla.example.yaml keycloak.values.yaml
-# Éditer les deux : domaine, classe d'ingress, hôte PostgreSQL, noms des Secrets,
-# `api.ingressNamespace` (namespace de VOTRE contrôleur), `console.env.hostingLabel`
-# (le lieu RÉEL de l'hébergement, affiché aux utilisateurs).
+# Edit both: domain, ingress class, PostgreSQL host, Secret names,
+# `api.ingressNamespace` (namespace of YOUR controller), `console.env.hostingLabel`
+# (the ACTUAL hosting location, shown to users).
 
-# Le sous-chart keycloakx est VENDORÉ (deploy/keycloak/charts/keycloakx-7.3.2.tgz) :
-# aucun `helm dependency build`, aucun accès à un dépôt de charts.
+# The keycloakx subchart is VENDORED (deploy/keycloak/charts/keycloakx-7.3.2.tgz):
+# no `helm dependency build`, no access to a chart repository.
 helm upgrade --install graal-keycloak deploy/keycloak -n graal -f keycloak.values.yaml
 
 helm upgrade --install graal deploy/graal -n graal -f graal.values.yaml \
@@ -204,8 +204,8 @@ helm upgrade --install graal deploy/graal -n graal -f graal.values.yaml \
   --set-string console.image.tag=<SHA>
 ```
 
-**Depuis une release publiée** (`vX.Y.Z`, `.github/workflows/release.yml`) : les charts OCI ont déjà
-le registre public et le digest de chaque image ; ni tag à passer, ni identifiants de registre
+**From a published release** (`vX.Y.Z`, `.github/workflows/release.yml`): the OCI charts already carry
+the public registry and the digest of every image; there is no tag to pass and no registry credentials
 (`imagePullSecrets: []`, `keycloakx.imagePullSecrets: []`).
 
 ```sh
@@ -213,111 +213,111 @@ helm upgrade --install graal-keycloak oci://ghcr.io/graalsystems/charts/graal-ke
   -n graal -f keycloak.values.yaml
 helm upgrade --install graal oci://ghcr.io/graalsystems/charts/graal --version X.Y.Z \
   -n graal -f graal.values.yaml
-# Chaque image est signée (cosign, sans clé) par le workflow de release du dépôt :
+# Every image is signed (cosign, keyless) by the repository's release workflow:
 cosign verify ghcr.io/graalsystems/graal/graal-api:X.Y.Z \
   --certificate-identity "https://github.com/graalsystems/lacydon/.github/workflows/release.yml@refs/tags/vX.Y.Z" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-Depuis les sources, les tags sont **obligatoires** (aucun repli sur `latest` : le rendu échoue sans eux). L'éditeur
-fournit les SHA de la version livrée. Un miroir interne se déclare par `<composant>.image.repository`
-(et `keycloakx.image.repository`).
+When installing from source, the tags are **mandatory** (there is no fallback to `latest`: rendering fails without them). The vendor
+provides the SHAs of the delivered version. An internal mirror is declared with `<component>.image.repository`
+(and `keycloakx.image.repository`).
 
-Alignement à tenir entre les deux fichiers : `domain` (graal) ↔ `hostname`, `urls.*`,
-`global.graal.identityUrl` (keycloak). Keycloak fige le schéma et l'hôte de son URL publique dans
-l'émetteur des jetons ; un écart donne un 401 sans cause visible côté API.
+Keep the two files aligned: `domain` (graal) ↔ `hostname`, `urls.*`,
+`global.graal.identityUrl` (keycloak). Keycloak bakes the scheme and host of its public URL into
+the token issuer; a mismatch yields a 401 with no visible cause on the API side.
 
-## 6. Vérifier
+## 6. Verify
 
 ```sh
-kubectl -n graal get pods                       # 4 pods 1/1 Ready : graal-api, graal-lowcode, graal-console, graal-keycloak-0
-kubectl -n graal get ingress                    # graal-app-ingress (app.<domaine>), graal-keycloak-ingress (identity.<domaine>)
-kubectl -n graal logs deploy/graal-api -c preflight-secrets   # « les 9 clés requises sont présentes »
+kubectl -n graal get pods                       # 4 pods 1/1 Ready: graal-api, graal-lowcode, graal-console, graal-keycloak-0
+kubectl -n graal get ingress                    # graal-app-ingress (app.<domain>), graal-keycloak-ingress (identity.<domain>)
+kubectl -n graal logs deploy/graal-api -c preflight-secrets   # "the 9 required keys are present"
 
 kubectl -n graal port-forward svc/graal-api-svc 8088:80 &
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8088/actuator/health          # 200
 
-curl -s -o /dev/null -w '%{http_code}\n' https://app.<domaine>/                          # 200 (console)
-curl -s -o /dev/null -w '%{http_code}\n' "https://app.<domaine>/api/v1/tenants/graal-admin?attribute=realm"  # 200
-curl -s -o /dev/null -w '%{http_code}\n' https://app.<domaine>/api/v1/tenants            # 401 (route privée)
-curl -s -o /dev/null -w '%{http_code}\n' https://identity.<domaine>/                     # 404 (racine non routée)
-curl -s https://identity.<domaine>/realms/admin/.well-known/openid-configuration | grep -o '"issuer":"[^"]*"'
+curl -s -o /dev/null -w '%{http_code}\n' https://app.<domain>/                          # 200 (console)
+curl -s -o /dev/null -w '%{http_code}\n' "https://app.<domain>/api/v1/tenants/graal-admin?attribute=realm"  # 200
+curl -s -o /dev/null -w '%{http_code}\n' https://app.<domain>/api/v1/tenants            # 401 (private route)
+curl -s -o /dev/null -w '%{http_code}\n' https://identity.<domain>/                     # 404 (root not routed)
+curl -s https://identity.<domain>/realms/admin/.well-known/openid-configuration | grep -o '"issuer":"[^"]*"'
 
 kubectl auth can-i create jobs.batch -n graal-run --as=system:serviceaccount:graal:graal-api   # yes
 kubectl auth can-i create pods       -n graal     --as=system:serviceaccount:graal:graal-api   # no
 ```
 
-Mesuré le 2026-10-02 sur le cluster de preuve : les quatre pods `Ready`, `/actuator/health` **200**
-(`r2dbc`, `readinessState`, `livenessState`, `diskSpace`, `ssl` : `UP`), console **200** (`<title>graal</title>`,
-`/env.js` pointant `https://identity.<domaine>`), lookup public **200**, route privée **401**,
-`http://` → **308** vers `https://`, racine d'identité **404**, émetteur
-`https://identity.<domaine>/realms/admin`, droits `yes` / `no` comme ci-dessus.
+Measured on 2026-10-02 on the proof cluster: all four pods `Ready`, `/actuator/health` **200**
+(`r2dbc`, `readinessState`, `livenessState`, `diskSpace`, `ssl`: `UP`), console **200** (`<title>graal</title>`,
+`/env.js` pointing to `https://identity.<domain>`), public lookup **200**, private route **401**,
+`http://` → **308** to `https://`, identity root **404**, issuer
+`https://identity.<domain>/realms/admin`, permissions `yes` / `no` as above.
 
-La première connexion se fait avec `platform-admin` (mot de passe `PLATFORM_ADMIN_PASSWORD`) sur
-`https://app.<domaine>/`.
+The first sign-in uses `platform-admin` (password `PLATFORM_ADMIN_PASSWORD`) on
+`https://app.<domain>/`.
 
-## 7. Désinstaller
+## 7. Uninstall
 
 ```sh
 helm uninstall graal          -n graal
 helm uninstall graal-keycloak -n graal
-kubectl delete -f deploy/install/graal-run-rbac.yaml              # administrateur du cluster
+kubectl delete -f deploy/install/graal-run-rbac.yaml              # cluster administrator
 kubectl -n graal delete secret graal-secrets graal-db-graal graal-db-keycloak graal-tls graal-registry --ignore-not-found
-kubectl delete namespace graal-run graal                          # emporte aussi les exécutions restantes
+kubectl delete namespace graal-run graal                          # also takes any remaining executions with it
 ```
 
-Les données restent dans **votre** PostgreSQL (`DROP DATABASE graal; DROP DATABASE keycloak;` et les
-deux rôles, si vous voulez tout effacer) et dans le stockage objet des locataires. Conserver
-`GRAAL_SECRETS_SALT_KEY` tant que ces données existent : sans elle, les secrets des locataires qu'elles
-contiennent sont illisibles.
+The data stays in **your** PostgreSQL (`DROP DATABASE graal; DROP DATABASE keycloak;` and the
+two roles, if you want to erase everything) and in the tenants' object storage. Keep
+`GRAAL_SECRETS_SALT_KEY` as long as that data exists: without it, the tenant secrets it
+contains cannot be read.
 
-## 8. Ce qui n'est pas vérifié par la preuve du 2026-10-02
+## 8. What the 2026-10-02 proof does not verify
 
-| # | Point | Pourquoi |
+| # | Item | Why |
 |---|---|---|
-| 1 | Création d'un locataire, exécution d'un job dans `graal-run`, espaces de travail | aucun stockage S3 sur le cluster de preuve, ni images de runtime chargées ; la preuve s'arrête à l'installation |
-| 2 | Isolement réseau des exécutions | kindnet n'applique pas les NetworkPolicy ; à vérifier sur un CNI qui les applique (Cilium, Calico) |
-| 3 | Connexion OIDC dans un navigateur | la console est servie et la découverte OIDC répond, mais aucun parcours de connexion n'a été joué |
-| 4 | Contrôleurs autres qu'ingress-nginx | non testés ; voir l'encadré du §1 pour les réglages à reproduire |
-| 5 | cert-manager en profil vanilla (`issuerKind: ClusterIssuer`) | rendu et contrôlé par `deploy/check-charts.sh`, pas appliqué sur un cluster |
-| 6 | Site public, serveur MCP, MLflow | éteints dans le profil vanilla (`enabled: false`) ; ils se rendent avec `ingress.kind: ingress`, mais n'ont pas été installés |
+| 1 | Creating a tenant, running a job in `graal-run`, workspaces | no S3 storage on the proof cluster and no runtime images loaded; the proof stops at installation |
+| 2 | Network isolation of executions | kindnet does not enforce NetworkPolicy; to be verified on a CNI that does (Cilium, Calico) |
+| 3 | OIDC sign-in in a browser | the console is served and OIDC discovery responds, but no sign-in journey was run |
+| 4 | Controllers other than ingress-nginx | not tested; see the callout in §1 for the settings to reproduce |
+| 5 | cert-manager with the vanilla profile (`issuerKind: ClusterIssuer`) | rendered and checked by `deploy/check-charts.sh`, not applied to a cluster |
+| 6 | Public website, MCP server, MLflow | turned off in the vanilla profile (`enabled: false`); they render with `ingress.kind: ingress`, but have not been installed |
 
-## 9. Haute disponibilité (deux répliques)
+## 9. High availability (two replicas)
 
-Les deux profils d'exemple installent **une** réplique de chaque composant : c'est ce qui tient dans un
-cluster d'essai. En production, passer à deux :
+Both sample profiles install **one** replica of each component: that is what fits on a
+trial cluster. In production, move to two:
 
 ```yaml
 # graal.values.yaml
 api:
-  replicaCount: 2          # PodDisruptionBudget (maxUnavailable 1) rendu à partir de 2
+  replicaCount: 2          # PodDisruptionBudget (maxUnavailable 1) rendered from 2 up
 # keycloak.values.yaml
 keycloakx:
   replicas: 2
   podDisruptionBudget:
-    maxUnavailable: 1      # refusé au rendu à moins de deux répliques (templates/garde-ha.yaml)
+    maxUnavailable: 1      # rejected at render time below two replicas (templates/guard-ha.yaml)
 ```
 
-Le cache distribué de Keycloak (Infinispan, `KC_CACHE_STACK=jdbc-ping`) découvre ses membres **par la
-base** : ni droit sur l'API Kubernetes, ni Service à ajouter. Il faut seulement que les pods Keycloak
-se joignent entre eux en TCP **7800** et **57800** (une NetworkPolicy « default-deny » doit laisser
-passer l'intra-namespace). L'anti-affinité est **douce** : deux répliques tiennent sur un cluster à un
-nœud. Prouvé sur k3d le 2026-10-10 (`dev/k3d/platform/checks/keycloak-deux-repliques.sh`) : vue de
-cluster à deux membres, éviction d'un pod acceptée et du second refusée (PDB), **0 échec sur 344**
-demandes de jeton et connexions à travers l'ingress pendant le remplacement des deux pods, et un
-`refresh_token` obtenu avant les évictions encore accepté après.
+Keycloak's distributed cache (Infinispan, `KC_CACHE_STACK=jdbc-ping`) discovers its members **through the
+database**: no permission on the Kubernetes API and no extra Service is needed. The Keycloak pods only need
+to reach one another over TCP **7800** and **57800** (a "default-deny" NetworkPolicy must let
+intra-namespace traffic through). The anti-affinity is **soft**: two replicas fit on a single-node
+cluster. Proven on k3d on 2026-10-10 (`dev/k3d/platform/checks/keycloak-two-replicas.sh`): a
+two-member cluster view, eviction of one pod accepted and of the second refused (PDB), **0 failures out of 344**
+token requests and sign-ins through the ingress while both pods were being replaced, and a
+`refresh_token` obtained before the evictions still accepted afterwards.
 
-> ⚠️ **Passage de 1 à 2 répliques sur un cluster à UN nœud** : le pod Keycloak existant porte encore
-> l'anti-affinité REQUISE du sous-chart (avant 2026-10-10) ; la seconde réplique reste `Pending`
-> (« didn't satisfy existing pods anti-affinity rules ») et le StatefulSet ne met pas l'ancien pod à
-> jour tant que la nouvelle n'est pas prête. Supprimer une fois `graal-keycloak-0` : il revient avec
-> la nouvelle règle. Sans objet sur un cluster à plusieurs nœuds.
+> ⚠️ **Going from 1 to 2 replicas on a SINGLE-node cluster**: the existing Keycloak pod still carries
+> the subchart's REQUIRED anti-affinity (before 2026-10-10); the second replica stays `Pending`
+> ("didn't satisfy existing pods anti-affinity rules") and the StatefulSet does not update the old pod
+> until the new one is ready. Delete `graal-keycloak-0` once: it comes back with
+> the new rule. Not applicable to a multi-node cluster.
 
-## 10. OpenShift (SCC `restricted-v2`, UID arbitraire)
+## 10. OpenShift (`restricted-v2` SCC, arbitrary UID)
 
-OpenShift attribue lui-même un UID et un fsGroup pris dans la plage du namespace, et **refuse** un pod
-qui fixe le sien (`runAsUser: 10001` est hors plage). Les surcouches OpenShift retirent ces champs ;
-runAsNonRoot, seccomp `RuntimeDefault`, `drop: [ALL]` et `allowPrivilegeEscalation: false` restent.
+OpenShift itself assigns a UID and an fsGroup taken from the namespace's range, and **rejects** a pod
+that sets its own (`runAsUser: 10001` is out of range). The OpenShift overlays remove those fields;
+runAsNonRoot, seccomp `RuntimeDefault`, `drop: [ALL]` and `allowPrivilegeEscalation: false` remain.
 
 ```sh
 helm upgrade --install graal-keycloak deploy/keycloak -n graal \
@@ -326,81 +326,81 @@ helm upgrade --install graal deploy/graal -n graal \
   -f graal.values.yaml -f deploy/graal/values-openshift.example.yaml --set-string api.image.tag=<SHA> …
 ```
 
-| Ce que fait la surcouche | Pourquoi |
+| What the overlay does | Why |
 |---|---|
-| `podSecurity.assignIds: false` (graal) | omet runAsUser / runAsGroup / fsGroup de **tous** les pods (API, console, low-code, MCP, site, MLflow, Trino) |
-| `keycloakx.podSecurityContext.runAsUser: null` (keycloak) | l'uid de Keycloak est posé au niveau du pod justement pour qu'une surcouche puisse le retirer : un `null` ne retire PAS une valeur par défaut d'un sous-chart (Helm 3.16, mesuré) |
-| `ingress.className: openshift-default`, annotation `haproxy.router.openshift.io/timeout: 3600s` | OpenShift convertit l'Ingress en Route ; le délai long sert au flux SSE de `/api` |
+| `podSecurity.assignIds: false` (graal) | omits runAsUser / runAsGroup / fsGroup from **all** pods (API, console, low-code, MCP, website, MLflow, Trino) |
+| `keycloakx.podSecurityContext.runAsUser: null` (keycloak) | Keycloak's uid is set at pod level precisely so that an overlay can remove it: a `null` does NOT remove a subchart's default value (Helm 3.16, measured) |
+| `ingress.className: openshift-default`, annotation `haproxy.router.openshift.io/timeout: 3600s` | OpenShift converts the Ingress into a Route; the long timeout is for the `/api` SSE stream |
 
-Les images tournent sous un UID arbitraire et le **GID 0** : fichiers en `10001:0`, chemins inscriptibles
-en `chmod g=u`, `HOME` posé (`runtime-images/README.md`, « UID arbitraire »). Le profil OpenShift est
-rendu et contrôlé par `deploy/check-charts.sh` (`check-rendered.py --sans-identites` refuse toute
-identité fixée).
+The images run under an arbitrary UID and **GID 0**: files owned `10001:0`, writable paths set with
+`chmod g=u`, `HOME` defined (`runtime-images/README.md`, "Arbitrary UID"). The OpenShift profile is
+rendered and checked by `deploy/check-charts.sh` (`check-rendered.py --without-identities` rejects any
+pinned identity).
 
-**Prouvé sur k3d le 2026-10-10** (`dev/k3d/platform/checks/openshift-uid-arbitraire.sh`, UID tiré
-1000700000, namespace PSA `restricted`, l'admission `restricted-v2` jouée par un post-renderer Helm) :
-le rendu vanilla est refusé (12 identités hors plage), le rendu OpenShift passe ; Keycloak, graal-api,
-la console, le moteur low-code et le serveur MCP `Ready` sous cet UID (`id` = `1000700000:0`) ; un job de
-l'image python écrit dans `/workspace`, `$HOME` et `/tmp` ; l'image python d'avant la convention échoue
-(`PermissionError` sur `$HOME`).
+**Proven on k3d on 2026-10-10** (`dev/k3d/platform/checks/openshift-arbitrary-uid.sh`, UID drawn:
+1000700000, PSA `restricted` namespace, `restricted-v2` admission emulated by a Helm post-renderer):
+the vanilla rendering is rejected (12 out-of-range identities), the OpenShift rendering passes; Keycloak, graal-api,
+the console, the low-code engine and the MCP server are `Ready` under that UID (`id` = `1000700000:0`); a job from
+the python image writes to `/workspace`, `$HOME` and `/tmp`; the python image from before the convention fails
+(`PermissionError` on `$HOME`).
 
-**Prouvé sur un VRAI OpenShift le 2026-10-11** (`dev/smoke/openshift-microshift.sh`, **14 verts / 0
-rouge**) : MicroShift 4.20 (OKD, image bootc `ghcr.io/microshift-io/microshift`, Kubernetes 1.33.5)
-démarré dans un conteneur Docker privilégié, les deux charts installés avec les surcouches ci-dessus,
-**sans post-renderer** — c'est l'admission SCC d'OpenShift qui juge. Le Deployment vanilla est refusé
-(« `.containers[0].runAsUser: Invalid value: 10001: must be in the ranges: [1000180000, 1000189999]` ») ;
-le rendu OpenShift est admis sous `openshift.io/scc: restricted-v2`, avec l'UID qu'OpenShift a tiré
-dans la plage du namespace ; Keycloak, graal-api (Liquibase sur un PostgreSQL du namespace), la
-console, le moteur low-code et le serveur MCP `Ready` (`id` = `<uid>:0`) ; les Ingress convertis en
-Routes **admises par le routeur**, qui sert `/env.js`, le lookup public de l'API et la découverte OIDC
-de Keycloak en HTTPS ; un job de l'image python `Complete` sous restricted-v2, l'image d'avant la
-convention `Failed` (`PermissionError`).
+**Proven on a REAL OpenShift on 2026-10-11** (`dev/smoke/openshift-microshift.sh`, **14 green / 0
+red**): MicroShift 4.20 (OKD, bootc image `ghcr.io/microshift-io/microshift`, Kubernetes 1.33.5)
+started in a privileged Docker container, both charts installed with the overlays above,
+**without a post-renderer** — OpenShift's SCC admission is the judge. The vanilla Deployment is rejected
+("`.containers[0].runAsUser: Invalid value: 10001: must be in the ranges: [1000180000, 1000189999]`");
+the OpenShift rendering is admitted under `openshift.io/scc: restricted-v2`, with the UID OpenShift drew
+from the namespace's range; Keycloak, graal-api (Liquibase on a PostgreSQL in the namespace), the
+console, the low-code engine and the MCP server are `Ready` (`id` = `<uid>:0`); the Ingresses are converted into
+Routes **admitted by the router**, which serves `/env.js`, the API's public lookup and Keycloak's OIDC
+discovery over HTTPS; a job from the python image is `Complete` under restricted-v2, while the image from before the
+convention is `Failed` (`PermissionError`).
 
-> ⚠️ **La classe d'ingress n'est pas la même partout** : `openshift-default` sur OpenShift (créée par
-> l'opérateur d'ingress pour l'IngressController par défaut), **`openshift-ingress` sur MicroShift**
-> (mesuré). Prendre celle du contrôleur `openshift.io/ingress-to-route` :
-> `kubectl get ingressclass -o custom-columns=NOM:.metadata.name,CTRL:.spec.controller`, et la poser
-> dans `ingress.className` des deux charts.
+> ⚠️ **The ingress class is not the same everywhere**: `openshift-default` on OpenShift (created by
+> the ingress operator for the default IngressController), **`openshift-ingress` on MicroShift**
+> (measured). Take the one belonging to the `openshift.io/ingress-to-route` controller:
+> `kubectl get ingressclass -o custom-columns=NAME:.metadata.name,CTRL:.spec.controller`, and set it
+> in `ingress.className` in both charts.
 
-Non vérifié : un cluster OpenShift complet (OCP/OKD multi-nœuds, quotas de plage, opérateurs) —
-MicroShift en porte l'admission SCC, le routeur et l'attribution d'UID, pas le reste ; RStudio et
-Hadoop/Spark (nom d'utilisateur requis par `getpwuid`) non éprouvés ; les runs créés PAR graal-api dans
-`graal-run` (le namespace de MicroShift n'a ni S3 ni droits d'ordonnancement : le job python est posé
-directement).
+Not verified: a full OpenShift cluster (multi-node OCP/OKD, range quotas, operators) —
+MicroShift provides its SCC admission, router and UID assignment, not the rest; RStudio and
+Hadoop/Spark (user name required by `getpwuid`) not exercised; runs created BY graal-api in
+`graal-run` (the MicroShift namespace has neither S3 nor scheduling permissions: the python job is applied
+directly).
 
-## 11. Installation hors ligne (sans accès sortant)
+## 11. Air-gapped installation (no outbound access)
 
-`deploy/airgap/` — mode d'emploi complet : [`deploy/airgap/README.md`](deploy/airgap/README.md).
-Côté poste connecté, `bundle.sh` rend les charts avec VOS valeurs, en déduit chaque image (conteneurs,
-init-containers, images de runtime des jobs), les exporte et écrit `manifest.tsv` + `SHA256SUMS`. Côté
-site, `install.sh --etape pousser` vérifie les empreintes, pousse dans votre registre, relit les digests
-et écrit la surcouche (`global.imageRegistry`, tag et digest de chaque composant) ; `--etape helm`
-installe les deux charts. Aucun accès à Harbor, Docker Hub, quay.io ni à un dépôt de charts.
+`deploy/airgap/` — full instructions: [`deploy/airgap/README.md`](deploy/airgap/README.md).
+On the connected workstation, `bundle.sh` renders the charts with YOUR values, derives every image from them (containers,
+init containers, job runtime images), exports them and writes `manifest.tsv` + `SHA256SUMS`. On
+site, `install.sh --step push` verifies the checksums, pushes to your registry, reads the digests back
+and writes the overlay (`global.imageRegistry`, tag and digest of each component); `--step helm`
+installs both charts. No access to Harbor, Docker Hub, quay.io or any chart repository.
 
-## 12. Domaine personnalisé d'un locataire (marque blanche)
+## 12. A tenant's custom domain (white label)
 
-Un locataire peut servir la console sous SON nom d'hôte (`console.client.example`) au lieu de
-`app.<domaine>`. Trois gestes, dans cet ordre — les deux premiers sont ceux de l'exploitant :
+A tenant can serve the console under ITS OWN hostname (`console.client.example`) instead of
+`app.<domain>`. Three actions, in this order — the first two belong to the operator:
 
-1. **DNS** (exploitant ou client) : un enregistrement `CNAME console.client.example → app.<domaine>`
-   (ou un `A` vers l'adresse de l'ingress). Sans lui, ni le certificat ni la console ne répondent.
-2. **Chart** (exploitant) : déclarer l'hôte dans les valeurs de `deploy/graal`, puis `helm upgrade` :
+1. **DNS** (operator or customer): a record `CNAME console.client.example → app.<domain>`
+   (or an `A` record to the ingress address). Without it, neither the certificate nor the console responds.
+2. **Chart** (operator): declare the host in the `deploy/graal` values, then `helm upgrade`:
 
    ```yaml
    # graal.values.yaml
    customDomains:
      - host: console.client.example
-       # tlsSecretName: ""   # vide = certificat demandé à cert-manager (Issuer `tlsIssuer`)
+       # tlsSecretName: ""   # empty = certificate requested from cert-manager (Issuer `tlsIssuer`)
    ```
 
-   Le chart rend, par domaine, un `VirtualServer` (ou une entrée d'`Ingress`, selon
-   `graal.ingressKind`) qui reprend **exactement** les routes de l'hôte applicatif (`/api`, `/push`,
-   la console) et, si cert-manager est présent (`ingress.tls.certManager.enabled`), la demande de
-   certificat sur l'Issuer `tlsIssuer` — HTTP-01 ou DNS-01 selon cet Issuer : le domaine du client
-   doit être joignable par l'un ou l'autre.
+   For each domain, the chart renders a `VirtualServer` (or an `Ingress` entry, depending on
+   `graal.ingressKind`) that carries **exactly** the routes of the application host (`/api`, `/push`,
+   the console) and, if cert-manager is present (`ingress.tls.certManager.enabled`), the certificate
+   request to the `tlsIssuer` Issuer — HTTP-01 or DNS-01 depending on that Issuer: the customer's domain
+   must be reachable by one or the other.
 
-   **Sans cert-manager** : créer vous-même un Secret TLS dans le namespace `graal` (certificat du
-   client, ou émis par votre AC) et le nommer :
+   **Without cert-manager**: create a TLS Secret yourself in the `graal` namespace (the customer's
+   certificate, or one issued by your CA) and name it:
 
    ```sh
    kubectl -n graal create secret tls console-client-example-tls \
@@ -412,88 +412,88 @@ Un locataire peut servir la console sous SON nom d'hôte (`console.client.exampl
        tlsSecretName: console-client-example-tls
    ```
 
-   Le renouvellement est alors à votre charge (le chart ne crée jamais de Secret, règle 4 du dépôt).
-3. **Console** (administrateur du locataire) : « Marque blanche » → « Domaine personnalisé »
-   (`PATCH /api/v1/style`, clé `custom_domain`). graal vérifie le nom (nom d'hôte DNS, ni schéma, ni
-   port, ni joker), refuse un domaine déjà pris par un autre locataire (`400 STYLE_INVALID`), puis
-   **ajoute `https://<domaine>/*` aux redirections et `https://<domaine>` aux origines web du client
-   `graal-ui` du realm du locataire**, AVANT d'écrire : si Keycloak refuse, rien n'est écrit. Changer
-   de domaine retire l'ancien des redirections ; vider le champ le retire.
+   Renewal is then your responsibility (the chart never creates a Secret, rule 4 of the repository).
+3. **Console** (tenant administrator): "White label" → "Custom domain"
+   (`PATCH /api/v1/style`, key `custom_domain`). graal checks the name (DNS hostname, no scheme, no
+   port, no wildcard), rejects a domain already taken by another tenant (`400 STYLE_INVALID`), then
+   **adds `https://<domain>/*` to the redirect URIs and `https://<domain>` to the web origins of the
+   `graal-ui` client in the tenant's realm** BEFORE writing: if Keycloak refuses, nothing is written. Changing
+   the domain removes the old one from the redirects; clearing the field removes it.
 
-Sur ce domaine, la console se place d'elle-même sur le bon locataire : `GET /api/v1/domains/<hôte>`
-(public, comme le lookup `?attribute=realm`) rend `{id, realm, domain}`, et la page d'accueil y mène
-sans passer par le choix de l'organisation. Un domaine déclaré dans la console mais absent du chart
-n'est servi par personne (l'ingress ne le connaît pas) ; un domaine du chart que personne n'a déclaré
-ouvre la console ordinaire (choix de l'organisation).
+On this domain, the console picks the right tenant by itself: `GET /api/v1/domains/<host>`
+(public, like the `?attribute=realm` lookup) returns `{id, realm, domain}`, and the home page leads there
+without going through the organization picker. A domain declared in the console but missing from the chart
+is served by nobody (the ingress does not know it); a domain in the chart that nobody has declared
+opens the ordinary console (organization picker).
 
-**Marque avant la connexion.** Le même lookup rend aussi `brand` (`brand_name`, `primary_color`, `logo_url`),
-et la console l'applique avant son premier rendu : couleur, titre de l'onglet, favicon, logo et nom sur la page de
-connexion. Le logo se **téléverse** dans « Marque blanche » (PNG ou SVG, 256 Kio) : il est servi par la console
-elle-même (`/api/v1/brand/<id>/logo`, route publique sur le même hôte), donc la CSP `img-src 'self'` n'est pas
-modifiée. Une `logo_url` https d'un autre hôte reste acceptée mais n'est pas affichée. Pas de configuration de
-chart en plus : le VirtualServer du domaine expose déjà `/api`. Le thème de la page Keycloak reste `login_theme`.
+**Branding before sign-in.** The same lookup also returns `brand` (`brand_name`, `primary_color`, `logo_url`),
+and the console applies it before its first render: color, tab title, favicon, logo and name on the sign-in
+page. The logo is **uploaded** in "White label" (PNG or SVG, 256 KiB): it is served by the console
+itself (`/api/v1/brand/<id>/logo`, a public route on the same host), so the `img-src 'self'` CSP is not
+changed. An https `logo_url` on another host is still accepted but is not displayed. No extra chart
+configuration: the domain's VirtualServer already exposes `/api`. The Keycloak page theme remains `login_theme`.
 
-## 13. Observabilité (facultatif)
+## 13. Observability (optional)
 
-graal **n'exige** ni Prometheus, ni Grafana, ni collecteur : sans eux, il démarre et sert pareil.
-Ce qu'il expose, en permanence : `/actuator/prometheus` (graal-api), `/metrics` (moteur low-code,
-port `http`), `/metrics` du serveur MCP sur un port à part (`mcp.metrics.port`, s'il est renseigné),
-et des traces OpenTelemetry **exportées seulement** si un collecteur est donné
-(`api.otel.endpoint`, racine OTLP/HTTP).
+graal **requires** neither Prometheus, nor Grafana, nor a collector: without them it starts and serves just the same.
+What it always exposes: `/actuator/prometheus` (graal-api), `/metrics` (low-code engine,
+port `http`), the MCP server's `/metrics` on a separate port (`mcp.metrics.port`, if set),
+and OpenTelemetry traces that are **exported only** if a collector is given
+(`api.otel.endpoint`, OTLP/HTTP root).
 
-### 13.1 Sur un poste (docker compose)
+### 13.1 On a workstation (docker compose)
 
-Une seule image, **`grafana/otel-lgtm`** (Grafana, Prometheus, Tempo, Loki, Pyroscope et un
-collecteur OpenTelemetry), épinglée dans `dev/compose.yaml` par tag et digest (0.35.0). Comptez
-**~0,9 Go à télécharger et 2,7 Go sur disque** ; elle n'est tirée que si on la demande. Empaquetage
-sous licence Apache-2.0 ; Grafana, Loki et Tempo qu'elle contient sont sous AGPL-3.0 — sans
-incidence pour un usage local, mais c'est un outil de **développement**, jamais une brique livrée.
+A single image, **`grafana/otel-lgtm`** (Grafana, Prometheus, Tempo, Loki, Pyroscope and an
+OpenTelemetry collector), pinned in `dev/compose.yaml` by tag and digest (0.35.0). Expect
+**~0.9 GB to download and 2.7 GB on disk**; it is pulled only if you ask for it. The packaging
+is under the Apache-2.0 license; the Grafana, Loki and Tempo it contains are under AGPL-3.0 — of no
+consequence for local use, but this is a **development** tool, never a shipped component.
 
-Activer — deux lignes à décommenter dans `dev/.env` (modèle : `dev/.env.example`) :
+To enable it — two lines to uncomment in `dev/.env` (template: `dev/.env.example`):
 
 ```sh
 COMPOSE_PROFILES=observability
 GRAAL_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318   # + GRAAL_OTEL_TRACES_SAMPLER_RATIO=1.0
 ```
 
-ou, ponctuellement, sans rien changer : `docker compose -f dev/compose.yaml --profile observability up -d lgtm`.
-Ports publiés sur `127.0.0.1` et surchargeables : Grafana `GRAAL_GRAFANA_PORT` (3000), OTLP
-`GRAAL_OTLP_GRPC_PORT` (4317) et `GRAAL_OTLP_HTTP_PORT` (4318). Grafana est en accès anonyme
-administrateur (défaut de l'image) : ne publiez pas ces ports ailleurs que sur la boucle locale.
+or, as a one-off, without changing anything: `docker compose -f dev/compose.yaml --profile observability up -d lgtm`.
+Ports are published on `127.0.0.1` and can be overridden: Grafana `GRAAL_GRAFANA_PORT` (3000), OTLP
+`GRAAL_OTLP_GRPC_PORT` (4317) and `GRAAL_OTLP_HTTP_PORT` (4318). Grafana runs with anonymous
+administrator access (the image's default): do not publish these ports anywhere but the loopback interface.
 
-Ce qu'on y voit (`http://localhost:3000`, dossier **graal**) :
+What you see there (`http://localhost:3000`, folder **graal**):
 
-| Tableau | Contenu |
+| Dashboard | Content |
 |---|---|
-| graal — plateforme | API : débit, part de 5xx (hors 501 `feature_disabled`), p95 par route, pool R2DBC, JVM ; coordination (leader, watches, API Kubernetes) ; audit, relevé d'usage ; moteur low-code |
-| graal — runs | runs lancés / terminés par statut, durée et attente, échecs par type ; workflows ; notifications ; LLM et agents ; appels d'outils MCP |
+| graal — platform | API: throughput, share of 5xx (excluding 501 `feature_disabled`), p95 per route, R2DBC pool, JVM; coordination (leader, watches, Kubernetes API); audit, usage metering; low-code engine |
+| graal — runs | runs started / finished by status, duration and wait, failures by type; workflows; notifications; LLMs and agents; MCP tool calls |
 
-Le collecteur scrape graal-api (`host.docker.internal:8080`), le low-code (`:8000`) et le MCP
-(`:9464`) lancés sur l'hôte (`GRAAL_OBS_*_TARGET` pour d'autres adresses ; le MCP doit écouter sur
-toutes les interfaces : `GRAAL_MCP_HOST=0.0.0.0`). Les traces arrivent dans Tempo (Explore).
-Certains panneaux restent vides tant que la métrique correspondante n'est pas émise : c'est attendu.
+The collector scrapes graal-api (`host.docker.internal:8080`), low-code (`:8000`) and MCP
+(`:9464`) running on the host (`GRAAL_OBS_*_TARGET` for other addresses; MCP must listen on
+all interfaces: `GRAAL_MCP_HOST=0.0.0.0`). Traces land in Tempo (Explore).
+Some panels stay empty as long as the corresponding metric is not emitted: that is expected.
 
-Les tableaux de bord sont **les fichiers du chart** (`deploy/graal/dashboards/*.json`), montés en
-lecture seule : ce qu'on voit sur le poste est ce que le chart livre en cluster.
+The dashboards are **the chart's own files** (`deploy/graal/dashboards/*.json`), mounted
+read-only: what you see on your workstation is what the chart ships to a cluster.
 
-Sur le k3d de développement : `dev/verrou.sh pile-a 25m -- dev/k3d/observability/up.sh` pose la
-même image et les mêmes fichiers dans un namespace `graal-observability` (`--down` pour retirer).
+On the development k3d: `dev/lock.sh stack-a 25m -- dev/k3d/observability/up.sh` deploys the
+same image and the same files in a `graal-observability` namespace (`--down` to remove it).
 
-### 13.2 Sur Kubernetes : votre Prometheus et votre Grafana, ou rien
+### 13.2 On Kubernetes: your Prometheus and your Grafana, or nothing
 
-Le chart ne pose **aucun** composant d'observabilité. Il sait seulement se déclarer auprès de ceux
-que vous avez déjà — chaque objet derrière un drapeau, tous éteints dans
-`values-vanilla.example.yaml` :
+The chart deploys **no** observability component. All it can do is register with the ones
+you already have — each object behind a flag, all turned off in
+`values-vanilla.example.yaml`:
 
-| Vous avez | Valeurs de `deploy/graal` | Ce qui est rendu |
+| You have | `deploy/graal` values | What is rendered |
 |---|---|---|
-| Prometheus Operator (kube-prometheus-stack…) | `monitoring.podMonitor.enabled: true` (+ `labels` qu'attend son `podMonitorSelector`) | un `PodMonitor` par composant : API, low-code, MCP |
-| … et ses règles | `monitoring.rules.enabled: true`, `monitoring.rules.kind: PrometheusRule` (+ `labels` du `ruleSelector`) | les alertes `graal-*` (`deploy/graal/observability/rules.yaml`), chacune avec son `runbook_url` vers `docs/runbooks/observabilite.md` |
-| Opérateur VictoriaMetrics | `{api,lowcode,mcp}.metrics.podScrape.enabled: true` ; `monitoring.rules.kind: VMRule` | des `VMPodScrape` ; les règles en `VMRule` |
-| Grafana avec le sidecar de tableaux de bord | `dashboards.enabled: true` (`label`, `labelValue`, `folderAnnotation`, `folder` selon votre sidecar) | un ConfigMap par tableau de bord |
-| Un collecteur OpenTelemetry | `api.otel.endpoint: http://<collecteur>:4318` | rien : graal-api exporte ses traces |
-| Rien de tout cela | rien | rien — les points de scrape restent servis, personne ne les lit |
+| Prometheus Operator (kube-prometheus-stack…) | `monitoring.podMonitor.enabled: true` (+ the `labels` its `podMonitorSelector` expects) | one `PodMonitor` per component: API, low-code, MCP |
+| … and its rules | `monitoring.rules.enabled: true`, `monitoring.rules.kind: PrometheusRule` (+ the `ruleSelector`'s `labels`) | the `graal-*` alerts (`deploy/graal/observability/rules.yaml`), each with its `runbook_url` pointing to `docs/runbooks/observability.md` |
+| VictoriaMetrics operator | `{api,lowcode,mcp}.metrics.podScrape.enabled: true`; `monitoring.rules.kind: VMRule` | `VMPodScrape` objects; rules as `VMRule` |
+| Grafana with the dashboard sidecar | `dashboards.enabled: true` (`label`, `labelValue`, `folderAnnotation`, `folder` to match your sidecar) | one ConfigMap per dashboard |
+| An OpenTelemetry collector | `api.otel.endpoint: http://<collector>:4318` | nothing: graal-api exports its traces |
+| None of the above | nothing | nothing — the scrape endpoints are still served, nobody reads them |
 
-Votre politique réseau doit admettre votre collecteur de métriques sur les ports des pods
-(graal-api : `http`, ou `management` quand il est séparé ; low-code : 8000 ; MCP : 9464).
+Your network policy must let your metrics collector reach the pod ports
+(graal-api: `http`, or `management` when it is separate; low-code: 8000; MCP: 9464).
 

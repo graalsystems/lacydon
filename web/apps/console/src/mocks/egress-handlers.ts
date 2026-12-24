@@ -10,15 +10,17 @@ import { db } from './db';
 import { connectionDb, type MockConnection } from './l07-db';
 
 /**
- * `GET /connections/egress-flows` (2026-11-06) : calculé depuis les connexions du mock (`l07-db.ts`) et les jobs
- * (`db.ts`, liaisons de `job_4b91` et `job_9c13`), avec les règles de `RunConnections#of` du backend réduites à
- * ce que la graine contient :
- *   - `http` : son nom exact en 443 (https seulement, jamais une adresse IP), ou le namespace d'un service
- *     du cluster ;
- *   - une base, `sftp`, `hdfs` : `hôte:port` (le port RPC aussi pour hdfs), ou `namespace:port` dans le cluster ;
- *   - `s3` : aucune destination propre.
- * Un job ne nomme que les connexions de SON projet. Le mock ne simule pas de droits par projet : le membre
- * des e2e lit tous les projets.
+ * `GET /connections/egress-flows` (2026-11-06): computed from the mock connections (`l07-db.ts`) and jobs
+ * (`db.ts`, bindings of `job_4b91` and `job_9c13`), with the rules of the backend's `RunConnections#of`
+ * reduced to
+ * what the seed contains:
+ *   - `http`: its exact name on 443 (https only, never an IP address), or the namespace of a cluster
+ *     service;
+ *   - a database, `sftp`, `hdfs`: `host:port` (the RPC port too for hdfs), or `namespace:port` within the
+ *     cluster;
+ *   - `s3`: no destination of its own.
+ * A job names only the connections of ITS project. The mock does not simulate per-project permissions: the e2e
+ * member reads all projects.
  */
 const route = (path: string) => `${runtimeEnv().apiUrl.replace(/\/+$/u, '')}${path}`;
 const MEDIA = { 'Content-Type': 'application/vnd.graal.systems.v1.connection+json' };
@@ -39,7 +41,7 @@ function hostPort(host: string, port: number): EgressDestination {
   return cluster ? { kind: 'cluster', namespace: cluster[3] ?? '', port } : { kind: 'host', host, port };
 }
 
-/** Les destinations d'une connexion, ou le refus que rendrait le lancement. */
+/** The destinations of a connection, or the refusal the launch would return. */
 export function egressOf(connection: MockConnection): {
   destinations: EgressDestination[];
   refused?: string;

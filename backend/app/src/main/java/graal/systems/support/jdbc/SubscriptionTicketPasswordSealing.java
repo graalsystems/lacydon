@@ -23,19 +23,19 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Scelle au démarrage les mots de passe de contact écrits EN CLAIR dans les tickets d'abonnement avant le
+ * Seals at startup the contact passwords written IN CLEAR in subscription tickets before
  * 2026-10-19 ({@code details.contact.password}, {@link SubscriptionTicketSecrets}).
  *
- * <p><b>Pourquoi sceller et pas effacer</b> : un ticket ouvert attend encore la création de son locataire,
- * qui a besoin du mot de passe ; l'effacer forcerait l'administrateur à recréer la demande. Liquibase ne
- * peut pas sceller (la clé vient du coffre de l'application, pas de la base) : d'où un traitement au
- * démarrage, comme {@code IdentityProviderSecretSealing}. Les tickets fermés n'en portent plus
- * ({@code ActionManager} l'efface à la création de l'utilisateur) ; s'il en reste, ils sont scellés aussi.</p>
+ * <p><b>Why seal and not erase</b>: an open ticket is still waiting for its tenant to be created,
+ * which needs the password; erasing it would force the administrator to recreate the request. Liquibase
+ * cannot seal (the key comes from the application's vault, not the database): hence a processing at
+ * startup, like {@code IdentityProviderSecretSealing}. Closed tickets no longer carry any
+ * ({@code ActionManager} erases it at user creation); if any remain, they are sealed too.</p>
  *
- * <p>Idempotent : une valeur déjà scellée n'est pas touchée, et chaque ligne n'est réécrite que si elle
- * porte encore le JSON lu ({@code where details = :old}) — deux répliques qui démarrent ensemble ne scellent
- * pas deux fois, une écriture concurrente n'est pas écrasée. Ne journalise que des COMPTES, jamais une
- * valeur. Sans coffre (module coupé), ne fait rien.</p>
+ * <p>Idempotent: an already sealed value is not touched, and each row is only rewritten if it
+ * still carries the JSON read ({@code where details = :old}) — two replicas starting together do not seal
+ * twice, a concurrent write is not overwritten. Only logs COUNTS, never a
+ * value. Without a vault (module off), does nothing.</p>
  */
 @Slf4j
 @Component
@@ -56,14 +56,14 @@ public class SubscriptionTicketPasswordSealing {
         sealPlaintextPasswords().subscribe(
                 count -> {
                     if (count > 0) {
-                        log.info("Mots de passe de tickets d'abonnement scellés au démarrage : {}", count);
+                        log.info("Subscription ticket passwords sealed at startup: {}", count);
                     }
                 },
-                error -> log.error("Scellement des mots de passe des tickets d'abonnement interrompu ({})",
+                error -> log.error("Sealing of the subscription ticket passwords interrupted ({})",
                         error.getClass().getSimpleName()));
     }
 
-    /** Scelle les mots de passe encore en clair ; rend le nombre de lignes réécrites. */
+    /** Seals the passwords still in clear; returns the number of rows rewritten. */
     public Mono<Long> sealPlaintextPasswords() {
         TenantSecretStore store = this.tenantSecretStoreProvider.getIfAvailable();
         if (store == null) {
@@ -91,8 +91,8 @@ public class SubscriptionTicketPasswordSealing {
     }
 
     /**
-     * Le JSON des détails avec {@code contact.password} scellé, ou {@code null} s'il n'y a rien à faire
-     * (pas de mot de passe, déjà scellé, JSON illisible — laissé tel quel, la lecture du ticket en décidera).
+     * The details JSON with {@code contact.password} sealed, or {@code null} if there is nothing to do
+     * (no password, already sealed, unreadable JSON — left as is, the ticket read will decide).
      */
     static String sealDetails(TenantSecretStore store, String details) {
         if (details == null) {

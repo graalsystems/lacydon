@@ -79,13 +79,13 @@ import { billingGuard, offeredPaymentKinds, type NewPaymentKind } from './billin
 import { FavoriteBadge, PaymentMethodStatusBadge } from './billing-status';
 
 /**
- * Moyens de paiement du locataire (lot L01). Lecture et écriture exigent `/tenant/admin`
- * (`PaymentMethodManager#asTenantAdministrator`) : un membre ordinaire reçoit 403 dès la liste,
- * rendue « accès refusé » par le pattern.
+ * The tenant's payment methods (lot L01). Read and write require `/tenant/admin`
+ * (`PaymentMethodManager#asTenantAdministrator`): an ordinary member gets 403 from the list on,
+ * rendered as "access denied" by the pattern.
  *
- * L'essai (2026-11-06) : un essai sans fin ni plafond, ou des bornes choisies, ne se pose, ne se change et
- * ne se retire que par l'administrateur de la PLATEFORME (le backend refuse les autres en 403) ; un
- * administrateur de locataire voit le sien en LECTURE SEULE.
+ * The trial (2026-11-06): a trial without end or cap, or with chosen bounds, can only be set, changed and
+ * removed by the PLATFORM administrator (the backend rejects others with 403); a
+ * tenant administrator sees theirs READ-ONLY.
  */
 function KindIcon({ method }: { method: ContractPaymentMethod }) {
   const kind = paymentKind(method);
@@ -100,7 +100,7 @@ function KindIcon({ method }: { method: ContractPaymentMethod }) {
   return <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />;
 }
 
-/** « Sans fin ni plafond », ou « Jusqu'au … · plafond … » : ce que borne l'essai. */
+/** "No end or cap", or "Until … · cap …": what bounds the trial. */
 function TrialTerm({ method }: { method: ContractPaymentMethod }) {
   const { t, i18n } = useTranslation();
   const trial = trialState(method);
@@ -130,7 +130,7 @@ function TrialTerm({ method }: { method: ContractPaymentMethod }) {
   );
 }
 
-/** Un refus sur un essai, en clair : 403 = réservé à la plateforme, 400 = bornes refusées. */
+/** A refusal on a trial, in plain words: 403 = reserved for the platform, 400 = bounds rejected. */
 function useTrialFailure() {
   const { t } = useTranslation();
   return (error: unknown): string => {
@@ -144,7 +144,7 @@ function useTrialFailure() {
   };
 }
 
-/** Administrateur de la PLATEFORME : rendre l'essai sans fin, ou le borner (`replace /details`). */
+/** PLATFORM administrator: make the trial endless, or bound it (`replace /details`). */
 function TrialEditDialog({
   tenantId,
   method,
@@ -193,7 +193,7 @@ function TrialEditDialog({
   );
 }
 
-/** Les gestes sur un essai : réservés à la plateforme ; un administrateur de locataire le voit en lecture seule. */
+/** The actions on a trial: reserved for the platform; a tenant administrator sees it read-only. */
 function TrialActions({ tenantId, method }: { tenantId: string; method: ContractPaymentMethod }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -286,8 +286,8 @@ function OrdinaryActions({ tenantId, method }: { tenantId: string; method: Contr
       toast.success(t('billing.paymentMethods.deleted', { name: labelOf(method) }));
       await invalidate();
     },
-    // 400 CAN_NOT_DELETE_FAVORITE : dit en clair (« désignez d'abord un autre favori »), pas le texte
-    // anglais du contrat ; 403 et 503/504 : les messages traduits de `DeleteAction`.
+    // 400 CAN_NOT_DELETE_FAVORITE: stated plainly ("first designate another favorite"), not the contract's
+    // English text; 403 and 503/504: the translated messages of `DeleteAction`.
     onError: (error) => toast.error(failureMessage(error, deleteFailureMessage(t, error))),
   });
 
@@ -464,9 +464,9 @@ export function PaymentMethodsPage({ tenantId }: { tenantId: string }) {
   );
 }
 
-// --- ajout -----------------------------------------------------------------------------------
+// --- addition -----------------------------------------------------------------------------------
 
-/** Une ligne « libellé — valeur » d'un encadré (mandat, coordonnées). */
+/** A "label — value" line of a box (mandate, bank details). */
 function Fact({ label, value, testId }: { label: string; value: string | undefined; testId?: string }) {
   const { t } = useTranslation();
   return (
@@ -480,12 +480,12 @@ function Fact({ label, value, testId }: { label: string; value: string | undefin
 }
 
 /**
- * Mandat de prélèvement SEPA (fournisseur `manual`) : le serveur prépare la référence unique de
- * mandat (RUM) par `POST /stripe/create-setup-intent`, la console affiche le texte du mandat,
- * le débiteur saisit titulaire et IBAN et accepte ; la RUM revient en `remote_payment_method_id`.
+ * SEPA direct debit mandate (`manual` provider): the server prepares the unique mandate
+ * reference (UMR) through `POST /stripe/create-setup-intent`, the console displays the mandate text,
+ * the debtor enters holder and IBAN and accepts; the UMR comes back as `remote_payment_method_id`.
  *
- * La préparation est un POST sans corps, lu par `useQuery` (une seule fois par visite, sans
- * nouvelle tentative) : une RUM inutilisée ne coûte rien, une RUM réutilisée serait un défaut.
+ * The preparation is a POST without a body, read by `useQuery` (only once per visit, without
+ * retry): an unused UMR costs nothing, a reused UMR would be a defect.
  */
 function SepaMandate({ tenantId, provider }: { tenantId: string; provider: PaymentProviderConfiguration }) {
   const { t } = useTranslation();
@@ -493,7 +493,7 @@ function SepaMandate({ tenantId, provider }: { tenantId: string; provider: Payme
   const create = useCreatePaymentMethod(tenantId);
   const setup = useQuery({
     queryKey: [...billingKeys.provider(tenantId), 'setup'],
-    // Toujours chez le fournisseur MANUEL : la RUM d'un mandat déclaré, même quand Stripe est en service.
+    // Always at the MANUAL provider: the UMR of a declared mandate, even when Stripe is in service.
     queryFn: () => createPaymentSetup('manual'),
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
@@ -556,7 +556,7 @@ function SepaMandate({ tenantId, provider }: { tenantId: string; provider: Payme
   );
 }
 
-/** Virement bancaire : rien à saisir ; la console montre où virer et quelle référence porter. */
+/** Bank transfer: nothing to enter; the console shows where to transfer and which reference to put. */
 function BankTransfer({ tenantId, provider }: { tenantId: string; provider: PaymentProviderConfiguration }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -596,8 +596,8 @@ function BankTransfer({ tenantId, provider }: { tenantId: string; provider: Paym
 }
 
 /**
- * Administrateur de la PLATEFORME : poser un essai au locataire — sans fin ni plafond (par défaut), ou
- * borné par une date et un plafond. Le backend refuse ces champs à tout autre appelant (403).
+ * PLATFORM administrator: set a trial for the tenant — without end or cap (by default), or
+ * bounded by a date and a cap. The backend rejects these fields from any other caller (403).
  */
 function TrialCreate({ tenantId }: { tenantId: string }) {
   const { t } = useTranslation();
@@ -633,13 +633,13 @@ const KIND_ICONS: Record<NewPaymentKind, LucideIcon> = {
 };
 
 /**
- * Ajouter un moyen de paiement, QUEL QUE SOIT le fournisseur (2026-11-06) :
- *   - le mandat SEPA (RUM tirée chez le fournisseur manuel, `?provider=manual`) et le virement ne dépendent
- *     d'aucun service externe : toujours proposés ;
- *   - la carte, sous Stripe avec une clé publiable : saisie dans l'élément Stripe.js (`StripeCard`, ADR 0038) ;
- *     sous Stripe SANS clé, l'écran le dit et ne propose pas de faux formulaire ;
- *   - l'essai, à l'administrateur de la PLATEFORME seul.
- * Un `?kind=` qui n'est pas offert retombe sur le premier choix.
+ * Add a payment method, WHATEVER the provider (2026-11-06):
+ *   - the SEPA mandate (UMR drawn at the manual provider, `?provider=manual`) and the bank transfer depend
+ *     on no external service: always offered;
+ *   - the card, under Stripe with a publishable key: entered in the Stripe.js element (`StripeCard`, ADR 0038);
+ *     under Stripe WITHOUT a key, the screen says so and does not offer a fake form;
+ *   - the trial, to the PLATFORM administrator only.
+ * A `?kind=` that is not offered falls back to the first choice.
  */
 export function PaymentMethodCreatePage({
   tenantId,

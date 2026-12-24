@@ -25,7 +25,7 @@ public abstract class TrialDetailsMixin {
     private MonetaryAmount amount;
     @JsonView(Views.Public.class)
     private Instant expire;
-    /** Addition du 2026-11-06 : absente tant qu'elle est nulle (contrat additif, NON_EMPTY). */
+    /** Addition of 2026-11-06: absent as long as it is null (additive contract, NON_EMPTY). */
     @JsonView(Views.Public.class)
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Boolean unlimited;

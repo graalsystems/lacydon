@@ -11,10 +11,10 @@ import { ResourceAccess } from '../assignment-lists';
 import { GrantForm } from '../grant-form';
 
 /**
- * Membres d'un projet (porting README #30, « Projet — permissions ») : qui porte un rôle SUR ce
- * projet — utilisateurs, groupes, jetons d'agent. `GET /assignments?resource_type=project&resource_id=`,
- * révocation par ligne (`RevokeButton`, `/project/grant`). Ajouter un membre, c'est lui accorder un
- * rôle sur le projet (`POST /assignments`) : le contrat n'a pas d'autre notion d'appartenance.
+ * Members of a project (porting README #30, "Project — permissions"): who holds a role ON this
+ * project — users, groups, agent tokens. `GET /assignments?resource_type=project&resource_id=`,
+ * revocation per row (`RevokeButton`, `/project/grant`). Adding a member means granting them a
+ * role on the project (`POST /assignments`): the contract has no other notion of membership.
  */
 export function ProjectMembersPage({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   const { t } = useTranslation();

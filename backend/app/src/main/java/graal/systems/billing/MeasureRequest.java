@@ -10,13 +10,14 @@ package graal.systems.billing;
 import java.time.Instant;
 
 /**
- * Ce dont billing demande la consommation MESURÉE (ADR 0053) : un run sur toute sa vie, un espace ou un endpoint sur la
- * période que facture sa ligne d'usage. Voir {@code graal.systems.system.MeasuredScope}.
+ * What billing asks the MEASURED consumption of (ADR 0053): a run over its whole life, a workspace or an
+ * endpoint over
+ * the period billed by its usage line. See {@code graal.systems.system.MeasuredScope}.
  *
- * @param kind {@code run}, {@code workspace} ou {@code endpoint}
- * @param id   son identifiant
- * @param from début inclus ({@code null} : sans borne)
- * @param to   fin exclue ({@code null} : sans borne)
+ * @param kind {@code run}, {@code workspace} or {@code endpoint}
+ * @param id   its id
+ * @param from start, inclusive ({@code null}: unbounded)
+ * @param to   end, exclusive ({@code null}: unbounded)
  */
 public record MeasureRequest(String kind, String id, Instant from, Instant to) {
 

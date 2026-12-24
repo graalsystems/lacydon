@@ -37,9 +37,9 @@ import reactor.core.publisher.Mono;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * ADR 0027 : la signature d'un appareil couvre la requête entière, dans une fenêtre de validité,
- * avec un nonce à usage unique. Le legacy signait {@code "<deviceId>\n"} — constante, rejouable
- * pour toujours et pour n'importe quel corps.
+ * ADR 0027: a device's signature covers the whole request, within a validity window,
+ * with a single-use nonce. The legacy signed {@code "<deviceId>\n"} — constant, replayable
+ * forever and for any body.
  */
 class DeviceRequestVerifierTest {
 
@@ -68,9 +68,9 @@ class DeviceRequestVerifierTest {
     }
 
     /**
-     * Le registre en mémoire des tests unitaires — la même règle que la table : un couple
-     * {@code (device, nonce)} ne passe qu'une fois. La table elle-même est éprouvée, à deux
-     * instances, par {@code DeviceNonceTwoReplicasTest}.
+     * The in-memory register of the unit tests — the same rule as the table: a
+     * {@code (device, nonce)} pair passes only once. The table itself is exercised, with two
+     * instances, by {@code DeviceNonceTwoReplicasTest}.
      */
     static DeviceNonceRepositoryAdapter memoryNonces() {
         Set<String> seen = ConcurrentHashMap.newKeySet();
@@ -81,7 +81,7 @@ class DeviceRequestVerifierTest {
         return this.verifier.verify(device, token).block();
     }
 
-    /** Ce que fait l'agent : signe la chaîne canonique avec la clé privée reçue à l'enrôlement. */
+    /** What the agent does: signs the canonical string with the private key received at enrollment. */
     static SignatureAuthenticationToken signed(KeyPair keys, String method, String path, Instant at, String nonce, String bodySha) throws Exception {
         SignatureAuthenticationToken unsigned = new SignatureAuthenticationToken("x", method, path, "tenant-1",
                 Long.toString(at.getEpochSecond()), nonce, bodySha);
@@ -98,24 +98,24 @@ class DeviceRequestVerifierTest {
     }
 
     @Test
-    @DisplayName("une requête fraîche, signée par l'appareil, est acceptée")
+    @DisplayName("a fresh request, signed by the device, is accepted")
     void freshSignedRequestIsAccepted() throws Exception {
         assertThat(verify(this.device, patch(NOW, "nonce-0000000000000001"))).isEmpty();
     }
 
     @Test
-    @DisplayName("REJEU : la même requête présentée deux fois est refusée la seconde fois")
+    @DisplayName("REPLAY: the same request presented twice is refused the second time")
     void replayIsRefused() throws Exception {
         SignatureAuthenticationToken first = patch(NOW, "nonce-0000000000000002");
         assertThat(verify(this.device, first)).isEmpty();
-        // Une capture rejouée arrive dans une NOUVELLE requête, donc un nouveau jeton, mêmes octets.
+        // A replayed capture arrives in a NEW request, hence a new token, same bytes.
         SignatureAuthenticationToken replay = new SignatureAuthenticationToken(first.getSignature(), first.getMethod(),
                 first.getPath(), first.getTenant(), first.getDate(), first.getNonce(), first.getContentSha256());
         assertThat(verify(this.device, replay)).hasValueSatisfying(r -> assertThat(r).contains("replayed"));
     }
 
     @Test
-    @DisplayName("la même requête relue DANS la même requête HTTP (GET puis PATCH du handler) n'est pas un rejeu")
+    @DisplayName("the same request reread WITHIN the same HTTP request (the handler's GET then PATCH) is not a replay")
     void sameTokenTwiceIsNotAReplay() throws Exception {
         SignatureAuthenticationToken token = patch(NOW, "nonce-0000000000000003");
         assertThat(verify(this.device, token)).isEmpty();
@@ -123,7 +123,7 @@ class DeviceRequestVerifierTest {
     }
 
     @Test
-    @DisplayName("hors de la fenêtre de validité (±5 min) : refusée, dans le passé comme dans le futur")
+    @DisplayName("outside the validity window (±5 min): refused, in the past as in the future")
     void outsideTheWindowIsRefused() throws Exception {
         assertThat(verify(this.device, patch(NOW.minus(Duration.ofMinutes(6)), "nonce-0000000000000004")))
                 .hasValueSatisfying(r -> assertThat(r).contains("validity window"));
@@ -133,7 +133,7 @@ class DeviceRequestVerifierTest {
     }
 
     @Test
-    @DisplayName("la forme du legacy (signature de \"<id>\\n\", sans date ni nonce) est refusée")
+    @DisplayName("the legacy form (signature of \"<id>\\n\", with no date or nonce) is refused")
     void legacySignatureIsRefused() throws Exception {
         Signature signer = Signature.getInstance(CryptoUtils.SIGNATURE_ALGORITHM, CryptoUtils.BC_PROVIDER);
         signer.initSign(this.keys.getPrivate());
@@ -143,28 +143,28 @@ class DeviceRequestVerifierTest {
     }
 
     @Test
-    @DisplayName("la signature couvre la méthode, le chemin, le corps et le nonce : en changer un seul la casse")
+    @DisplayName("the signature covers the method, the path, the body and the nonce: changing any single one breaks it")
     void everySignedElementMatters() throws Exception {
         SignatureAuthenticationToken good = patch(NOW, "nonce-0000000000000007");
         String date = good.getDate();
-        // autre corps annoncé
+        // another announced body
         assertThat(verify(this.device, new SignatureAuthenticationToken(good.getSignature(), "PATCH",
                 good.getPath(), "tenant-1", date, "nonce-0000000000000007", SignatureAuthenticationToken.EMPTY_BODY_SHA256)))
                 .hasValueSatisfying(r -> assertThat(r).contains("does not match"));
-        // autre méthode
+        // another method
         assertThat(verify(this.device, new SignatureAuthenticationToken(good.getSignature(), "GET",
                 good.getPath(), "tenant-1", date, "nonce-0000000000000007", BODY_SHA)))
                 .hasValueSatisfying(r -> assertThat(r).contains("does not match"));
-        // autre nonce
+        // other nonce
         assertThat(verify(this.device, new SignatureAuthenticationToken(good.getSignature(), "PATCH",
                 good.getPath(), "tenant-1", date, "nonce-0000000000000008", BODY_SHA)))
                 .hasValueSatisfying(r -> assertThat(r).contains("does not match"));
-        // la vraie passe encore : les refus ci-dessus n'ont pas « brûlé » son nonce
+        // the real one still passes: the refusals above did not "burn" its nonce
         assertThat(verify(this.device, good)).isEmpty();
     }
 
     @Test
-    @DisplayName("un chemin qui désigne un autre appareil, une autre clé, un nonce mal formé : refusés")
+    @DisplayName("a path that designates another device, another key, a malformed nonce: refused")
     void otherDeviceOtherKeyBadNonce() throws Exception {
         assertThat(verify(this.device, signed(this.keys, "PATCH", "/api/v1/devices/device-2", NOW, "nonce-0000000000000009", BODY_SHA)))
                 .hasValueSatisfying(r -> assertThat(r).contains("path"));
@@ -176,16 +176,16 @@ class DeviceRequestVerifierTest {
     }
 
     @Test
-    @DisplayName("revue point 14 : X-Tenant modifié sous une signature valable → refusé")
+    @DisplayName("review point 14: X-Tenant modified under a valid signature → refused")
     void tenantChangedUnderSignature() throws Exception {
         SignatureAuthenticationToken good = patch(NOW, "nonce-0000000000000020");
-        SignatureAuthenticationToken autreLocataire = new SignatureAuthenticationToken(good.getSignature(), good.getMethod(), good.getPath(),
-                "autre-locataire", good.getDate(), good.getNonce(), good.getContentSha256());
-        assertThat(verify(this.device, autreLocataire)).hasValueSatisfying(r -> assertThat(r).contains("does not match"));
+        SignatureAuthenticationToken otherTenant = new SignatureAuthenticationToken(good.getSignature(), good.getMethod(), good.getPath(),
+                "other-tenant", good.getDate(), good.getNonce(), good.getContentSha256());
+        assertThat(verify(this.device, otherTenant)).hasValueSatisfying(r -> assertThat(r).contains("does not match"));
     }
 
     @Test
-    @DisplayName("revue point 8 : une requête signée qui porte une query est refusée (la query n'est pas signée)")
+    @DisplayName("review point 8: a signed request that carries a query is refused (the query is not signed)")
     void queryIsRefused() throws Exception {
         SignatureAuthenticationToken withQuery = signed(this.keys, "GET", "/api/v1/devices/device-1?attribute=target", NOW,
                 "nonce-0000000000000021", SignatureAuthenticationToken.EMPTY_BODY_SHA256);

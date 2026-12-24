@@ -1,15 +1,15 @@
-# deploy/graal — profil « Kubernetes standard ». EXEMPLE à copier
-# et à adapter : INSTALL.md (racine du dépôt) dit d'où vient chaque valeur.
+# deploy/graal — "standard Kubernetes" profile. EXAMPLE to copy
+# and adapt: INSTALL.md (repository root) says where each value comes from.
 #
-# Ce que ce profil retire, par rapport aux défauts (values.yaml) :
-#   VirtualServer NGINX Inc.  → Ingress networking.k8s.io/v1 (`ingress.kind`)
-#   cert-manager + Issuer     → Secret TLS fourni (`ingress.tls.secretName`)
-#   InfisicalSecret           → Secret fourni (`existingSecret`)
-#   opérateur Zalando         → PostgreSQL fourni (`database.provider: external`)
-#   Kyverno, `local-path`     → rien à poser : ce chart n'en dépend pas
+# What this profile removes, compared with the defaults (values.yaml):
+#   NGINX Inc. VirtualServer  → networking.k8s.io/v1 Ingress (`ingress.kind`)
+#   cert-manager + Issuer     → provided TLS Secret (`ingress.tls.secretName`)
+#   InfisicalSecret           → provided Secret (`existingSecret`)
+#   Zalando operator          → provided PostgreSQL (`database.provider: external`)
+#   Kyverno, `local-path`     → nothing to set up: this chart does not depend on them
 #
-# Rien ici n'est secret : les VALEURS sont dans des Secrets que vous créez dans le
-# namespace (INSTALL.md §4). Ce fichier ne porte que leurs NOMS.
+# Nothing here is secret: the VALUES are in Secrets that you create in the
+# namespace (INSTALL.md §4). This file only carries their NAMES.
 #
 #   helm upgrade --install graal deploy/graal -n graal \
 #     -f deploy/graal/values-vanilla.example.yaml \
@@ -18,91 +18,91 @@
 
 environment: prod
 
-# Hôtes : app.<hostPrefix><domain> (console + API), identity.<…> (deploy/keycloak).
+# Hosts: app.<hostPrefix><domain> (console + API), identity.<…> (deploy/keycloak).
 domain: "graal.example.com"
 hostPrefix: ""
 
 ingress:
   kind: ingress
-  # Classe du contrôleur (`kubectl get ingressclass`). Vide = la classe par défaut.
+  # Controller class (`kubectl get ingressclass`). Empty = the default class.
   className: nginx
   tls:
     enabled: true
-    # Un Secret `kubernetes.io/tls` couvrant app.<domaine> (et identity.<domaine>,
-    # pour deploy/keycloak) : `kubectl -n graal create secret tls graal-tls …`.
+    # A `kubernetes.io/tls` Secret covering app.<domain> (and identity.<domain>,
+    # for deploy/keycloak): `kubectl -n graal create secret tls graal-tls …`.
     secretName: graal-tls
     certManager:
-      # `true` + `issuerKind`/`tlsIssuer` si cert-manager est installé : il
-      # écrira alors lui-même le Secret ci-dessus.
+      # `true` + `issuerKind`/`tlsIssuer` if cert-manager is installed: it
+      # will then write the Secret above itself.
       enabled: false
 
-# Secret applicatif CRÉÉ PAR VOUS (clés : INSTALL.md §4.2). C'est un NOM.
-existingSecret: graal-secrets # nom (example), pas une valeur
-# L'annotation d'auto-reload ne sert qu'à l'opérateur Infisical.
+# Application Secret CREATED BY YOU (keys: INSTALL.md §4.2). This is a NAME.
+existingSecret: graal-secrets # name (example), not a value
+# The auto-reload annotation is only useful with the Infisical operator.
 secretAutoReload: false
 
-# Le registre qui sert les images de graal : celui que l'éditeur vous indique, ou VOTRE
-# miroir (deploy/airgap/). OBLIGATOIRE, aucun défaut. Les images des composants et des
-# runtimes sont relatives à lui (`graal/graal-api`, `graal-runtime/python:…`).
+# The registry that serves graal's images: the one the vendor tells you, or YOUR
+# mirror (deploy/airgap/). MANDATORY, no default. The component and runtime images
+# are relative to it (`graal/graal-api`, `graal-runtime/python:…`).
 global:
   imageRegistry: registry.example.com
 
-# Pull secret du registre d'images (`kubectl create secret docker-registry`).
-# `[]` si les images sont accessibles sans identifiants (miroir interne public).
+# Pull secret of the image registry (`kubectl create secret docker-registry`).
+# `[]` if the images are accessible without credentials (public internal mirror).
 imagePullSecrets:
   - name: graal-registry
 
 database:
   provider: external
   external:
-    # Service ou nom DNS de VOTRE PostgreSQL (≥ 15), vu depuis le namespace `graal`.
+    # Service or DNS name of YOUR PostgreSQL (≥ 15), as seen from the `graal` namespace.
     host: postgres.graal.svc
     port: 5432
     database: graal
-    # `disable` seulement pour un PostgreSQL SANS TLS dans le cluster.
+    # `disable` only for a PostgreSQL WITHOUT TLS in the cluster.
     sslMode: require
-    # Secret créé par vous : clés `username` et `password` du rôle `graal`,
-    # propriétaire de la base `graal`.
-    existingSecret: graal-db-graal # nom (example), pas une valeur
+    # Secret created by you: keys `username` and `password` of the `graal` role,
+    # owner of the `graal` database.
+    existingSecret: graal-db-graal # name (example), not a value
 
 api:
-  # Sans opérateur VictoriaMetrics, pas de VMPodScrape (ADR 0053) : /actuator/prometheus reste servi.
+  # Without the VictoriaMetrics operator, no VMPodScrape (ADR 0053): /actuator/prometheus is still served.
   metrics:
     podScrape:
       enabled: false
   springProfiles: "prod"
-  # Namespace de VOTRE contrôleur d'ingress (ingress-nginx : `ingress-nginx`).
-  # Il entre dans le namespaceSelector des NetworkPolicy que graal-api pose dans
-  # `graal-run` pour joindre un espace de travail.
+  # Namespace of YOUR ingress controller (ingress-nginx: `ingress-nginx`).
+  # It goes into the namespaceSelector of the NetworkPolicies that graal-api creates in
+  # `graal-run` to reach a workspace.
   ingressNamespace: "ingress-nginx"
   keycloak:
     uiDirectAccessGrants: "false"
-  # Stockage objet S3 des locataires (MinIO, Ceph RGW, SeaweedFS…) : requis pour
-  # CRÉER un locataire (`POST /tenants` rend 400 sans lui), pas pour démarrer.
+  # S3 object storage of the tenants (MinIO, Ceph RGW, SeaweedFS…): required to
+  # CREATE a tenant (`POST /tenants` returns 400 without it), not to start.
   s3:
     adminType: "minio"
     endpointInternal: ""
-  # Relais SMTP : vide = fonction non configurée (aucune clé émise).
+  # SMTP relay: empty = feature not configured (no key emitted).
   smtp:
     host: ""
-  # Résolveurs DNS de la vérification d'adresse : la ClusterIP de kube-dns
-  # (`kubectl -n kube-system get svc kube-dns`), sinon le défaut public du code.
+  # DNS resolvers for address verification: the ClusterIP of kube-dns
+  # (`kubectl -n kube-system get svc kube-dns`), otherwise the code's public default.
   dnsResolvers: ""
 
 console:
   env:
-    # Badge « où tourne cette instance », AFFICHÉ à l'utilisateur : le lieu RÉEL
-    # de VOTRE hébergement, jamais une valeur flatteuse (CLAUDE.md règle 6).
+    # "Where this instance runs" badge, DISPLAYED to the user: the REAL location
+    # of YOUR hosting, never a flattering value (CLAUDE.md rule 6).
     hostingLabel: ""
     hostingCountry: ""
 
-# Le moteur low-code : sans opérateur VictoriaMetrics, pas de VMPodScrape (/metrics reste servi).
+# The low-code engine: without the VictoriaMetrics operator, no VMPodScrape (/metrics is still served).
 lowcode:
   metrics:
     podScrape:
       enabled: false
 
-# Composants dont l'image n'est pas encore livrée publiquement.
+# Components whose image is not yet publicly delivered.
 site:
   enabled: false
 mcp:
@@ -113,13 +113,13 @@ mcp:
 mlflow:
   enabled: false
 
-# ── Observabilité : FACULTATIVE (INSTALL.md « Observabilité ») ──────────────────
-# Rien n'est exigé : graal sert sans Prometheus ni Grafana. Avec un Prometheus Operator
-# (kube-prometheus-stack…), passer à `true` ce qui vous sert :
-#   - `monitoring.podMonitor` : un PodMonitor par composant (API, low-code, MCP) ;
-#   - `monitoring.rules` en `PrometheusRule` : les alertes de deploy/graal/observability/rules.yaml ;
-#   - `dashboards` : un ConfigMap par tableau de bord, pour le sidecar de Grafana.
-# `labels` = ce que demandent vos sélecteurs (kube-prometheus-stack : `release: <release>`).
+# ── Observability: OPTIONAL (INSTALL.md "Observability") ──────────────────
+# Nothing is required: graal serves without Prometheus or Grafana. With a Prometheus Operator
+# (kube-prometheus-stack…), set to `true` whatever is useful to you:
+#   - `monitoring.podMonitor`: one PodMonitor per component (API, low-code, MCP);
+#   - `monitoring.rules` as `PrometheusRule`: the alerts of deploy/graal/observability/rules.yaml;
+#   - `dashboards`: one ConfigMap per dashboard, for the Grafana sidecar.
+# `labels` = what your selectors ask for (kube-prometheus-stack: `release: <release>`).
 monitoring:
   podMonitor:
     enabled: false

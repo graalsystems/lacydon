@@ -101,7 +101,7 @@ public class GroupHandler {
                 );
     }
 
-    /** {@code GET /groups/{groupId}/users} : les membres (dette 18). */
+    /** {@code GET /groups/{groupId}/users}: the members (debt 18). */
     public Mono<ServerResponse> findGroupMembers(ServerRequest request) {
         String groupId = request.pathVariable("group_id");
         return this.tenantWebArgumentResolver.getTenant(request)
@@ -131,7 +131,7 @@ public class GroupHandler {
                                 .switchIfEmpty(groupNotFound(groupId)));
     }
 
-    /** {@code DELETE /groups/{groupId}/users/{userId}} : 204, ou 404 si l'utilisateur n'était pas membre. */
+    /** {@code DELETE /groups/{groupId}/users/{userId}}: 204, or 404 if the user was not a member. */
     public Mono<ServerResponse> removeGroupMember(ServerRequest request) {
         String groupId = request.pathVariable("group_id");
         String userId = request.pathVariable("user_id");

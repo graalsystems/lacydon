@@ -51,9 +51,9 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 
 /**
- * Lot KG2c : le relais KKDCP dans le domaine — ordre des refus (débit, 501, 400, puis 404 UNIFORME), isolation entre
- * locataires (un {@code proxyId} ne mène qu'au Service de SON KDC, calculé par l'ordonnanceur, sous l'identité système de
- * SON locataire), puis le rétablissement d'un utilisateur révoqué et le rapprochement quotidien avec Keycloak.
+ * Lot KG2c: the KKDCP relay in the domain — order of refusals (rate, 501, 400, then UNIFORM 404), isolation
+ * between tenants (a {@code proxyId} only leads to the Service of ITS KDC, computed by the scheduler, under the
+ * system identity of ITS tenant), then restoring a revoked user and the daily reconciliation with Keycloak.
  */
 class ManagedKdcProxyTest {
 
@@ -94,7 +94,7 @@ class ManagedKdcProxyTest {
     @SuppressWarnings("unchecked")
     void setUp() {
         this.repository = Mockito.mock(ManagedKdcRepositoryAdapter.class);
-        // Lot KG3 : le verrou du patch par KDC (en base) laisse passer le travail tel quel.
+        // Lot KG3: the per-KDC patch lock (in the database) lets the work through as is.
         Mockito.lenient().when(this.repository.underKdcLock(Mockito.any(), Mockito.any())).thenAnswer(inv -> inv.getArgument(1));
         this.scheduler = Mockito.mock(ManagedKdcSchedulerAdapter.class);
         this.tenants = Mockito.mock(TenantRegistryAdapter.class);
@@ -110,7 +110,7 @@ class ManagedKdcProxyTest {
         this.a = kdc("kdc-a", "tenant-a", "A.GRAAL", PROXY_A);
         this.b = kdc("kdc-b", "tenant-b", "B.GRAAL", PROXY_B);
         Mockito.when(this.repository.findKdcByProxyId(any())).thenReturn(Mono.empty());
-        // Revue de DK1 : no user proxyId in these tests (ManagedKdcUserProxyTest has them).
+        // Review of DK1: no user proxyId in these tests (ManagedKdcUserProxyTest has them).
         Mockito.when(this.repository.findActiveUserPrincipalByProxyId(any())).thenReturn(Mono.empty());
         Mockito.when(this.repository.findKdcByProxyId(PROXY_A)).thenAnswer(inv -> Mono.just(this.a));
         Mockito.when(this.repository.findKdcByProxyId(PROXY_B)).thenAnswer(inv -> Mono.just(this.b));
@@ -135,7 +135,7 @@ class ManagedKdcProxyTest {
     }
 
     @Test
-    @DisplayName("revue de DK1 : le proxyId d'un KDC ne relaie plus AUCUN AS-REQ (le même 404 que tout le reste, rien ne joint le KDC) ; un TGS-REQ passe")
+    @DisplayName("DK1 review: the proxyId of a KDC no longer relays ANY AS-REQ (the same 404 as everything else, nothing contacts the KDC); a TGS-REQ passes")
     void theFormerProxyIdOfAKdcRelaysNoAsReq() {
         byte[] asReq = KdcProxyMessage.encodeRequest(KdcProxyMessage.encodeAsReq("alice", "A.GRAAL"), "A.GRAAL");
         assertThat(code(() -> this.manager.relay(PROXY_A, "192.0.2.200", asReq).block())).isEqualTo("KERBEROS_KDC_PROXY_NOT_FOUND");
@@ -163,7 +163,7 @@ class ManagedKdcProxyTest {
     }
 
     @Test
-    @DisplayName("isolation : le proxyId de A ne joint que le Service du KDC de A (adresse de l'ordonnanceur, sous le système de A), celui de B celui de B")
+    @DisplayName("isolation: A's proxyId only reaches the Service of A's KDC (the scheduler's address, under A's system), B's reaches B's")
     void eachProxyReachesItsOwnKdcOnly() {
         byte[] reply = relay(PROXY_A, "A.GRAAL");
         assertThat(KdcProxyMessage.decodeReply(reply)).isEqualTo(KdcProxyMessage.frame("reply of kdc-kdc-a.tenant-a-ns.svc.cluster.local".getBytes()));
@@ -175,7 +175,7 @@ class ManagedKdcProxyTest {
     }
 
     @Test
-    @DisplayName("404 UNIFORME, aucun KDC joint : proxyId inconnu, mal formé, realm d'un autre locataire, sso_users faux, KDC supprimé, infrastructure plus admise, locataire introuvable")
+    @DisplayName("UNIFORM 404, no KDC contacted: proxyId unknown, malformed, realm of another tenant, sso_users false, KDC deleted, infrastructure no longer accepted, tenant not found")
     void uniformRefusal() {
         List<Runnable> cases = new ArrayList<>();
         cases.add(() -> relay("c".repeat(32), "A.GRAAL"));
@@ -199,7 +199,7 @@ class ManagedKdcProxyTest {
     }
 
     @Test
-    @DisplayName("ordre : enveloppe mal formée → 400 avant toute recherche (même pour un proxyId inconnu) ; fonction coupée → 501 pour tous ; débits → 429")
+    @DisplayName("order: malformed envelope → 400 before any lookup (even for an unknown proxyId); feature disabled → 501 for everyone; rate limits → 429")
     void order() {
         assertThat(code(() -> this.manager.relay("c".repeat(32), "10.0.0.2", new byte[]{1, 2, 3}).block())).isEqualTo("KERBEROS_KDC_PROXY_MESSAGE_INVALID");
         assertThat(code(() -> this.manager.relay(PROXY_A, "10.0.0.2", KdcProxyMessage.encodeRequest(KdcProxyMessage.frame(new byte[]{1}), null)).block()))
@@ -240,7 +240,7 @@ class ManagedKdcProxyTest {
     }
 
     @Test
-    @DisplayName("proxy_url : https://<public>/api/v1/kerberos/kdcproxy/<proxyId> ; URL publique http ou avec requête : absent")
+    @DisplayName("proxy_url: https://<public>/api/v1/kerberos/kdcproxy/<proxyId>; public URL over http or with a query: absent")
     void proxyUrl() {
         assertThat(this.manager.proxyUrl(PROXY_A)).isEqualTo("https://app.graal.test/api/v1/kerberos/kdcproxy/" + PROXY_A);
         this.manager.setProxyPublicUrl("https://app.graal.test/");
@@ -273,7 +273,7 @@ class ManagedKdcProxyTest {
     }
 
     @Test
-    @DisplayName("rétablir : un révoqué revient (sous le plafond, KDC repatché) ; un actif est rendu tel quel ; un service : 400 ; inconnu : 404 ; plafond : 409")
+    @DisplayName("restore: a revoked one comes back (under the cap, KDC repatched); an active one is returned as is; a service: 400; unknown: 404; cap: 409")
     void restore() {
         kdcServed();
         ManagedKdcPrincipal carole = user("p-1", "carole", "sub-c");
@@ -298,7 +298,7 @@ class ManagedKdcProxyTest {
     }
 
     @Test
-    @DisplayName("rapprochement, revue KG2c n° 4 : un realm recréé (tous les sub absents) ne révoque RIEN ; plafond d'un tour = max(5, 1/5 des utilisateurs)")
+    @DisplayName("reconciliation, KG2c review no. 4: a recreated realm (all subs absent) revokes NOTHING; cap per round = max(5, 1/5 of users)")
     void noMassRevocation() {
         kdcServed();
         List<ManagedKdcPrincipal> users = new ArrayList<>();
@@ -317,7 +317,7 @@ class ManagedKdcProxyTest {
     }
 
     @Test
-    @DisplayName("rapprochement : un utilisateur supprimé de Keycloak est révoqué (raison deleted : DK1 ne le rétablit jamais) et son KDC repatché ; idempotent ; annuaire en panne : rien ne change, les autres KDC continuent")
+    @DisplayName("reconciliation: a user deleted from Keycloak is revoked (reason deleted: DK1 never restores it) and its KDC repatched; idempotent; directory down: nothing changes, the other KDCs continue")
     void reconciliation() {
         kdcServed();
         ManagedKdcPrincipal alice = user("p-a", "alice", "sub-a");

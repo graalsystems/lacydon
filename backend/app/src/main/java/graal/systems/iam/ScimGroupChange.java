@@ -12,9 +12,10 @@ package graal.systems.iam;
 import java.util.Set;
 
 /**
- * Ce qu'un {@code PATCH} ou un {@code PUT} SCIM change à un groupe. Un champ {@code null} reste inchangé ;
- * {@code replaceMembers} non nul remplace TOUS les membres ({@code PUT}, {@code replace} de {@code members}), puis
- * {@code removeMembers} et {@code addMembers} s'appliquent.
+ * What a SCIM {@code PATCH} or {@code PUT} changes in a group. A {@code null} field stays unchanged;
+ * a non-null {@code replaceMembers} replaces ALL the members ({@code PUT}, {@code replace} of {@code members}),
+ * then
+ * {@code removeMembers} and {@code addMembers} apply.
  */
 public record ScimGroupChange(String displayName, String externalId, Set<String> replaceMembers,
                               Set<String> addMembers, Set<String> removeMembers) {

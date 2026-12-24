@@ -6,12 +6,12 @@ import type { AgentEvent } from './agents-api';
 export { createSseParser, isTerminalStreamError, reconnectDelay, type SseMessage };
 
 /**
- * Fil des appels d'agents en direct : `GET /agent-activity/stream` (SSE, événements `agent-call`,
- * un JSON d'`AgentEvent` par appel ; commentaires `: connected` puis `: keep-alive` toutes les 20 s,
- * `AgentHandler#stream`). Lecture et découpage : `@/lib/sse`.
+ * Live feed of agent calls: `GET /agent-activity/stream` (SSE, `agent-call` events,
+ * one `AgentEvent` JSON per call; comments `: connected` then `: keep-alive` every 20 s,
+ * `AgentHandler#stream`). Reading and splitting: `@/lib/sse`.
  */
 
-/** Un `agent-call` lisible, ou `undefined` (JSON invalide, autre événement) — jamais une exception. */
+/** A readable `agent-call`, or `undefined` (invalid JSON, other event) — never an exception. */
 export function toAgentEvent(message: SseMessage): AgentEvent | undefined {
   if (message.event !== 'agent-call') return undefined;
   try {
@@ -30,9 +30,9 @@ export const streamUrl = (projectId: string | undefined) => {
 };
 
 /**
- * Ouvre le flux et rend la main QUAND IL SE FERME (fin normale : le serveur a coupé). Lève une
- * `ApiError` si la réponse n'est pas un 2xx (403 sans droit, 501 fonction coupée…), et l'erreur
- * d'annulation quand `signal` est déclenché.
+ * Opens the stream and returns WHEN IT CLOSES (normal end: the server cut it). Throws an
+ * `ApiError` if the response is not a 2xx (403 without permission, 501 feature switched off…), and the
+ * abort error when `signal` is triggered.
  */
 export function readAgentStream({
   projectId,
@@ -59,7 +59,7 @@ export function readAgentStream({
   });
 }
 
-/** Fusion du fil : sans doublon (par `id`), du plus récent au plus ancien, `limit` au plus. */
+/** Feed merge: no duplicates (by `id`), newest to oldest, at most `limit`. */
 export function mergeEvents(
   live: readonly AgentEvent[],
   polled: readonly AgentEvent[],

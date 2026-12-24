@@ -6,8 +6,8 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 import { EntityName } from '@/features/references/entity-ref';
 
 /**
- * Requête SQL sur un entrepôt — `POST /datawarehouses/{id}/queries` (ADR 0020 §5). `?sql=` préremplit
- * la requête (« Requêter dans l'éditeur SQL » d'une table du catalogue) ; rien ne part sans un clic.
+ * SQL query on a warehouse — `POST /datawarehouses/{id}/queries` (ADR 0020 §5). `?sql=` prefills
+ * the query ("Query in the SQL editor" of a catalog table); nothing is sent without a click.
  */
 export const Route = createFileRoute('/$tenant/sql/$warehouseId/query')({
   validateSearch: (search: Record<string, unknown>): { sql?: string } => {

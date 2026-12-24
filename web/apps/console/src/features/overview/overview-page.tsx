@@ -35,28 +35,28 @@ import { cn } from '@/lib/utils';
 import { ProjectContents } from './project-contents-view';
 
 /**
- * Vue d'ensemble d'un projet — brief `docs/porting/vague-1/projet-vue-ensemble.md`
- * (legacy `project/details/project-details.component.ts`, **acte 2 de la démo**).
+ * Overview of a project — brief `docs/porting/wave-1/project-overview.md`
+ * (legacy `project/details/project-details.component.ts`, **act 2 of the demo**).
  *
- * Ce que le portage garde du legacy : les compteurs de runs (`GET /projects/{id}/stats`) et
- * l'activité récente (`GET /projects/{id}/runs`), plus les accès rapides jobs/workflows.
+ * What the port keeps from the legacy: the run counters (`GET /projects/{id}/stats`) and
+ * the recent activity (`GET /projects/{id}/runs`), plus the jobs/workflows quick links.
  *
- * Depuis le 2026-10-06 (volet social, #52) : « Suivre » le projet dans l'en-tête, et « Activité »
- * mène au fil du projet (`/$tenant/projects/$projectId/activity`, réactions et commentaires).
+ * Since 2026-10-06 (social panel, #52): "Follow" the project in the header, and "Activity"
+ * leads to the project feed (`/$tenant/projects/$projectId/activity`, reactions and comments).
  *
- * Depuis le 2026-11-06 (retour de Vincent : « très vide ») : le **contenu du projet**, une section par
- * sorte de charge configurée, avec compteur et « Voir tout » (`project-contents-view.tsx`).
+ * Since 2026-11-06 (feedback from Vincent: "very empty"): the **project contents**, one section per
+ * configured kind of workload, with a counter and "See all" (`project-contents-view.tsx`).
  *
- * Ce qu'il ne porte PAS, et pourquoi :
- *   - indicateurs **devices/edge** et **infrastructure cloud** (`DeviceService`,
- *     `InfrastructureService`) : les deux aires sortent du périmètre v1 (README §2.2, #61-63),
- *     donc pas de jauge de capacité (`findCapacityByInfrastructureById`) ;
- *   - le résumé **coûts** reste sur l'écran Coûts dédié (vague 3) : `GET /costs` répond 501
- *     `feature_disabled`, l'afficher ici mettrait « fonction indisponible » sur l'écran d'arrivée ;
- *   - les **courbes ngx-echarts** : chantier de dataviz à part, signalé dans le rapport.
+ * What it does NOT carry, and why:
+ *   - **devices/edge** and **cloud infrastructure** indicators (`DeviceService`,
+ *     `InfrastructureService`): both areas are out of the v1 scope (README §2.2, #61-63),
+ *     so no capacity gauge (`findCapacityByInfrastructureById`);
+ *   - the **costs** summary stays on the dedicated Costs screen (wave 3): `GET /costs` answers 501
+ *     `feature_disabled`, showing it here would put "feature unavailable" on the landing screen;
+ *   - the **ngx-echarts curves**: a separate dataviz workstream, flagged in the report.
  *
- * Tous les états (chargement, vide, erreur, sans droits) viennent des patterns : cet écran
- * n'écrit ni squelette de liste, ni message d'erreur, ni tableau.
+ * All states (loading, empty, error, no permission) come from the patterns: this screen
+ * writes no list skeleton, error message or table of its own.
  */
 export function OverviewPage({ tenantId, projectId }: { tenantId: string; projectId: string }) {
   return (
@@ -82,7 +82,7 @@ function ProjectOverview({ tenantId, projectId }: { tenantId: string; projectId:
   const runs = useQuery(projectRunsQuery(tenantId, projectId));
   const jobs = useQuery(jobsQuery(tenantId, projectId));
 
-  // Le projet porte l'écran : son échec est l'échec de l'écran (404 lisible, 403, 501, erreur).
+  // The project carries the screen: its failure is the screen's failure (readable 404, 403, 501, error).
   if (project.isPending) return <ResourceState kind="loading" rows={4} />;
   if (project.error)
     return (
@@ -94,16 +94,16 @@ function ProjectOverview({ tenantId, projectId }: { tenantId: string; projectId:
     );
   if (!project.data?.id) return <ResourceState kind="not-found" />;
 
-  // `Link to` est typé sur l'arbre de routes : les cibles construites à l'exécution passent par
-  // une chaîne, comme `rowHref` de `ResourceListPage`.
+  // `Link to` is typed on the route tree: targets built at run time go through
+  // a string, like `rowHref` of `ResourceListPage`.
   const jobsHref: string = `/${tenantId}/projects/${projectId}/jobs`;
-  // ADR 0102 : « Nouveau workflow » ouvre l'éditeur de graphe ; l'assistant pas à pas reste en action secondaire.
+  // ADR 0102: "New workflow" opens the graph editor; the step-by-step wizard stays as a secondary action.
   const newWorkflowHref: string = `/${tenantId}/projects/${projectId}/workflows/editor`;
   const workflowWizardHref: string = `/${tenantId}/projects/${projectId}/workflows/new`;
-  // Lot L4 : qui a accès au projet (affectations de rôles sur le projet).
+  // Lot L4: who has access to the project (role assignments on the project).
   const membersHref: string = `/${tenantId}/projects/${projectId}/members`;
   const activityHref: string = `/${tenantId}/projects/${projectId}/activity`;
-  // 2026-10-23 (écarts avec la console Angular) : métriques CPU/mémoire et réglages du projet.
+  // 2026-10-23 (gaps with the Angular console): CPU/memory metrics and project settings.
   const metricsHref: string = `/${tenantId}/projects/${projectId}/metrics`;
   const settingsHref: string = `/${tenantId}/projects/${projectId}/settings`;
   const jobById = new Map((jobs.data?.items ?? []).map((job) => [job.id ?? '', job]));
@@ -172,8 +172,8 @@ function ProjectOverview({ tenantId, projectId }: { tenantId: string; projectId:
     },
   ];
 
-  // Aucune opération paginée du contrat n'accepte de filtre serveur : le filtre du pattern
-  // travaille en mémoire, sur la page courante (cf. `patterns/CLAUDE.md` §5).
+  // No paginated operation of the contract accepts a server-side filter: the pattern's filter
+  // works in memory, on the current page (see `patterns/CLAUDE.md` §5).
   const filters: ListFilter<ContractRun>[] = [
     {
       id: 'status',
@@ -184,13 +184,13 @@ function ProjectOverview({ tenantId, projectId }: { tenantId: string; projectId:
   ];
 
   return (
-    // La page défile d'un bloc : en-tête, compteurs, contenu du projet, puis l'activité récente (8 lignes
-    // par page, la liste du pattern prend sa hauteur de contenu).
+    // The page scrolls as one block: header, counters, project contents, then recent activity (8 rows
+    // per page, the pattern's list takes its content height).
     <div className="h-full min-h-0 overflow-auto" data-testid="project-overview">
       <div className="space-y-4 px-6 pt-5 pb-1">
         <PageHeader
-          // Le titre reste « Vue d'ensemble » : le projet est nommé par le sélecteur de projet et
-          // dans la description. `/$tenant/overview` redirige ici (dernier projet ouvert).
+          // The title stays "Overview": the project is named by the project selector and
+          // in the description. `/$tenant/overview` redirects here (last opened project).
           title={t('overview.title')}
           description={
             project.data.name
@@ -199,14 +199,14 @@ function ProjectOverview({ tenantId, projectId }: { tenantId: string; projectId:
           }
           meta={
             project.data.description ? (
-              // La description cède la place la première : le titre ne se tronque pas pour elle.
+              // The description gives way first: the title is not truncated for its sake.
               <span className="min-w-0 shrink-[1000] truncate text-control text-muted-foreground">
                 {project.data.description}
               </span>
             ) : undefined
           }
-          // Sept actions : sous 1 280 px, les quatre liens de navigation du projet n'affichent que leur
-          // icône (nom accessible et infobulle gardés) — sinon le titre se tronquait (« Vue d'ens… »).
+          // Seven actions: below 1,280 px, the four navigation links of the project show only their
+          // icon (accessible name and tooltip kept) — otherwise the title was truncated ("Vue d'ens…").
           actions={
             <>
               <FollowButton
@@ -251,7 +251,7 @@ function ProjectOverview({ tenantId, projectId }: { tenantId: string; projectId:
               <Button variant="outline" asChild>
                 <Link
                   to={settingsHref}
-                  data-testid="overview-settings"
+                  data-testid="overoverviewtings"
                   aria-label={t('projectSettings.short')}
                   title={t('projectSettings.short')}
                 >
@@ -297,7 +297,7 @@ function ProjectOverview({ tenantId, projectId }: { tenantId: string; projectId:
         <ProjectContents tenantId={tenantId} projectId={projectId} />
       </div>
 
-      {/* Bloc sans hauteur imposée : le `h-full` du pattern y vaut sa hauteur de contenu (8 lignes au plus). */}
+      {/* Block with no imposed height: the pattern's `h-full` there equals its content height (8 rows at most). */}
       <div>
         <ResourceListPage<ContractRun>
           title={t('overview.recent')}
@@ -322,9 +322,9 @@ function ProjectOverview({ tenantId, projectId }: { tenantId: string; projectId:
 }
 
 /**
- * Tuiles chiffrées. Le pattern `ResourceState` couvre chargement et erreur ; la tuile elle-même
- * reste locale, comme la `StatCard` de l'écran de référence n°2 — une demande de pattern partagé
- * `StatTile` est remontée au propriétaire des patterns (rapport de portage).
+ * Figure tiles. The `ResourceState` pattern covers loading and error; the tile itself
+ * stays local, like the `StatCard` of reference screen no. 2 — a request for a shared `StatTile`
+ * pattern has been raised to the owner of the patterns (porting report).
  */
 function Stats({
   state,

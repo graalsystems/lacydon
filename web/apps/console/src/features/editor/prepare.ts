@@ -21,16 +21,16 @@ import {
 } from './node-types';
 
 /**
- * Boîtes de préparation de données (2026-09-28) : les champs texte d'un nœud → les paramètres
- * d'une tâche du moteur (`lowcode/src/etl/dag/schemas/transforms.py`), et le schéma de sortie.
+ * Data preparation boxes (2026-09-28): a node's text fields → the parameters
+ * of an engine task (`lowcode/src/etl/dag/schemas/transforms.py`), and the output schema.
  *
- * Même règle que `toDag` : ce que le moteur refuserait est refusé ici, en nommant le nœud, et le
- * schéma est propagé comme le fait `SchemaVisitor` (`visitors/visitor_schema.py`) — c'est ce qui
- * permet de vérifier les colonnes des nœuds suivants. Une entrée sans schéma (lecture sans
- * `structure`) est refusée (`missingStructure`), comme le fait le moteur.
+ * Same rule as `toDag`: what the engine would reject is rejected here, naming the node, and the
+ * schema is propagated as `SchemaVisitor` does (`visitors/visitor_schema.py`) — this is what
+ * makes it possible to check the columns of the following nodes. An input without a schema (read without
+ * `structure`) is rejected (`missingStructure`), as the engine does.
  *
- * Aucune valeur n'est interprétée comme du code : l'expression d'une colonne calculée devient un
- * ARBRE (`{type: 'multiply', left, right}`), que le moteur traduit dans chaque langage.
+ * No value is interpreted as code: the expression of a computed column becomes a
+ * TREE (`{type: 'multiply', left, right}`), which the engine translates into each language.
  */
 export type PreparedTask = {
   type: LowCodeTaskType;
@@ -43,7 +43,7 @@ const WIDE_INT: ColumnType[] = ['int64'];
 
 const isNumeric = (type: ColumnType) => NUMERIC.includes(type);
 
-/** Type d'une somme ou d'un produit : `double` s'il y a un décimal, sinon l'entier le plus large. */
+/** Type of a sum or a product: `double` if there is a decimal, otherwise the widest integer. */
 const numericResult = (...types: ColumnType[]): ColumnType =>
   types.includes('double') ? 'double' : types.some((type) => WIDE_INT.includes(type)) ? 'int64' : 'int32';
 
@@ -89,7 +89,7 @@ function order(
   return items;
 }
 
-/** Littéral saisi : nombre, `true`/`false`, sinon texte (guillemets retirés). */
+/** Typed literal: number, `true`/`false`, otherwise text (quotes removed). */
 function scalar(value: string): string | number | boolean {
   const text = value.trim();
   if (/^(['"]).*\1$/u.test(text)) return unquote(text);
@@ -107,7 +107,7 @@ const accepts = (type: ColumnType, value: string | number | boolean): boolean =>
         : type === 'double'
       : type === 'str';
 
-// ── Expression d'une colonne calculée ─────────────────────────────────────────
+// ── Expression of a computed column ───────────────────────────────────────────
 
 export type Expression =
   | { type: 'column'; name: string }
@@ -122,8 +122,8 @@ const OPERATORS: Record<string, 'add' | 'subtract' | 'multiply' | 'divide'> = {
 };
 
 /**
- * `qte * (prix + 1)` → arbre. Grammaire : colonnes, nombres, `+ - * /`, parenthèses ; `*` et `/`
- * avant `+` et `-`, de gauche à droite. Rien d'autre : pas de fonction, pas de texte.
+ * `qte * (price + 1)` → tree. Grammar: columns, numbers, `+ - * /`, parentheses; `*` and `/`
+ * before `+` and `-`, left to right. Nothing else: no functions, no text.
  */
 export function parseExpression(nodeId: string, source: string | undefined): Expression {
   const text = (source ?? '').trim();
@@ -182,16 +182,16 @@ function expressionType(nodeId: string, types: Map<string, ColumnType>, expressi
   return expression.type === 'divide' ? 'double' : numericResult(left, right);
 }
 
-// ── Les nœuds ─────────────────────────────────────────────────────────────────
+// ── The nodes ─────────────────────────────────────────────────────────────────
 
-/** Ajoute la colonne, ou remplace son type à sa place. */
+/** Adds the column, or replaces its type in place. */
 function put(schema: LowCodeColumn[], name: string, type: ColumnType): LowCodeColumn[] {
   return schema.some((item) => item.name === name)
     ? schema.map((item) => (item.name === name ? { name, type } : item))
     : [...schema, { name, type }];
 }
 
-/** Colonnes vérifiées si le schéma est connu. */
+/** Columns checked if the schema is known. */
 function check(nodeId: string, schema: Schema, names: string[]): void {
   if (schema) requireColumns(nodeId, schema, names);
 }
@@ -212,8 +212,8 @@ export function prepareTask(
   params: NodeParams,
   inputs: Schema[],
 ): PreparedTask {
-  // Le moteur refuse une tâche de préparation dont l'entrée n'a pas de schéma
-  // (`SchemaVisitor.input_schema`) : la console aussi, en le disant.
+  // The engine rejects a preparation task whose input has no schema
+  // (`SchemaVisitor.input_schema`): so does the console, and says so.
   if (inputs.some((input) => input === undefined)) throw new DagConversionError(nodeId, 'missingStructure');
   const schema = inputs[0];
   switch (nodeType) {
@@ -407,8 +407,8 @@ export function prepareTask(
       const output = column(nodeId, required(nodeId, 'output', params.output));
       const reads = (WINDOW_WITH_COLUMN as readonly string[]).includes(fn);
       const target = reads ? column(nodeId, required(nodeId, 'column', params.column)) : undefined;
-      // `offset` (lag, lead) : défaut 1 ; `size` (fenêtre glissante) : obligatoire. Bornes du
-      // moteur : 1 à 1 000 lignes (`MAX_WINDOW_ROWS`).
+      // `offset` (lag, lead): default 1; `size` (sliding window): mandatory. Engine
+      // bounds: 1 to 1,000 rows (`MAX_WINDOW_ROWS`).
       const offset = (WINDOW_WITH_OFFSET as readonly string[]).includes(fn)
         ? integer(nodeId, params.offset?.trim() || '1', 1, 1000)
         : undefined;
@@ -466,7 +466,7 @@ export function prepareTask(
         schema: schema ? put(schema, output, 'int32') : undefined,
       };
     }
-    // ── Lot « fonctions » (2026-10-27) ──────────────────────────────────────
+    // ── Lot "functions" (2026-10-27) ──────────────────────────────────────
     case 'deduplicate': {
       const keys = columns(nodeId, params.keys, 'keys');
       const orderBy = order(nodeId, params.orderBy, 'orderBy');
@@ -548,15 +548,15 @@ export function prepareTask(
 }
 
 /**
- * Le sous-ensemble d'expressions régulières commun aux moteurs (`lowcode/src/etl/dag/portable.py`,
- * même règle, refus nommé `badPattern`) ; rend le nombre de groupes capturants. Le moteur revérifie
- * avec la VRAIE grammaire de Python : ce contrôle ne sert qu'à dire tôt ce qu'il refuserait.
+ * The subset of regular expressions common to the engines (`lowcode/src/etl/dag/portable.py`,
+ * same rule, explicit refusal `badPattern`); returns the number of capturing groups. The engine checks again
+ * with Python's REAL grammar: this check only serves to say early what it would reject.
  */
 function portableGroups(nodeId: string, pattern: string): number {
   const fail = (): never => {
     throw new DagConversionError(nodeId, 'badPattern', pattern);
   };
-  // eslint-disable-next-line no-control-regex -- refuser les caractères de contrôle, c'est le but
+  // eslint-disable-next-line no-control-regex -- rejecting control characters is the goal
   if (pattern.length > 256 || /[\u0000-\u001f\u007f]/u.test(pattern)) fail();
   let groups = 0;
   let inClass = false;
@@ -600,7 +600,7 @@ function portableGroups(nodeId: string, pattern: string): number {
   }
   if (inClass) fail();
   try {
-    // Sans le drapeau « u » : il refuserait « \- » hors d'une classe, que les moteurs acceptent.
+    // Without the "u" flag: it would reject "\-" outside a class, which the engines accept.
     new RegExp(pattern);
   } catch {
     fail();

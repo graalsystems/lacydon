@@ -22,22 +22,22 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * L'authentification <strong>système</strong> : ce que le monolithe présente à ses propres managers
- * quand l'appel ne vient d'aucune requête HTTP.
+ * The <strong>system</strong> authentication: what the monolith presents to its own managers
+ * when the call does not come from any HTTP request.
  *
- * <p>C'est le {@code runAsSystem()} que le plan annonce pour le S6 ({@code docs/plan-relance.md},
- * « bridges in-process »). Le legacy n'en avait pas besoin : le watcher d'événements était une
- * application à part ({@code system/jobs/kubernetes-tasks}) qui rappelait l'API par Feign avec un
- * vrai jeton {@code client_credentials} du realm {@code admin}. En monolithe, le watcher tourne dans
- * le même processus que {@code EventManager} : rappeler sa propre API par HTTP pour se donner un
- * jeton serait une boucle de plus (voir {@code graal.systems.app.bridge.TenantRegistryBridges} pour
- * ce que la précédente a coûté).</p>
+ * <p>This is the {@code runAsSystem()} that the plan announces for S6 ({@code docs/relaunch-plan.md},
+ * "in-process bridges"). The legacy code did not need it: the event watcher was a separate
+ * application ({@code system/jobs/kubernetes-tasks}) that called the API back through Feign with a
+ * real {@code client_credentials} token of the {@code admin} realm. In a monolith, the watcher runs in
+ * the same process as {@code EventManager}: calling its own API back over HTTP to give itself a
+ * token would be one more loop (see {@code graal.systems.app.bridge.TenantRegistryBridges} for
+ * what the previous one cost).</p>
  *
- * <p>Ce que {@code EventManager.createEventForObjectTypeAndId} exige, lu dans le code : un
- * {@link AuthenticationType#CLIENT} dont le principal est un {@link Jwt} émis par le realm
- * {@code admin} ({@code iss} finissant par {@code realms/admin}). Le jeton construit ici n'est
- * <strong>jamais signé, jamais émis, jamais accepté</strong> par la chaîne de sécurité HTTP : il
- * n'existe que dans le contexte Reactor de l'appel, et seul le code du processus peut le poser.</p>
+ * <p>What {@code EventManager.createEventForObjectTypeAndId} requires, read from the code: an
+ * {@link AuthenticationType#CLIENT} whose principal is a {@link Jwt} issued by the {@code admin}
+ * realm ({@code iss} ending with {@code realms/admin}). The token built here is
+ * <strong>never signed, never issued, never accepted</strong> by the HTTP security chain: it
+ * only exists in the Reactor context of the call, and only the process's code can set it.</p>
  */
 public final class SystemAuthentications {
 
@@ -48,9 +48,9 @@ public final class SystemAuthentications {
     }
 
     /**
-     * @param tenantId     le locataire au nom duquel l'appel est fait
-     * @param issuerOrigin l'origine de Keycloak ({@code keycloak.issuers}, première entrée) ; vide ⇒
-     *                     {@link #DEFAULT_ISSUER_ORIGIN}. Seule la fin {@code realms/admin} compte.
+     * @param tenantId     the tenant on whose behalf the call is made
+     * @param issuerOrigin the Keycloak origin ({@code keycloak.issuers}, first entry); empty ⇒
+     *                     {@link #DEFAULT_ISSUER_ORIGIN}. Only the {@code realms/admin} ending matters.
      */
     public static InternalAuthentication system(String tenantId, String issuerOrigin) {
         String origin = StringUtils.isBlank(issuerOrigin) ? DEFAULT_ISSUER_ORIGIN : issuerOrigin.split(",")[0].trim();
@@ -68,8 +68,8 @@ public final class SystemAuthentications {
     }
 
     /**
-     * Vrai pour l'authentification posée par {@link #system} : un jeton de valeur {@code graal-system}, jamais signé,
-     * que la chaîne de sécurité HTTP ne peut pas produire (elle ne garde que des JWT vérifiés).
+     * True for the authentication set by {@link #system}: a token of value {@code graal-system}, never signed,
+     * which the HTTP security chain cannot produce (it only keeps verified JWTs).
      */
     public static boolean isSystem(Object authentication) {
         return authentication instanceof InternalAuthentication internal
@@ -78,7 +78,7 @@ public final class SystemAuthentications {
                 && SUBJECT.equals(jwt.getSubject());
     }
 
-    /** Exécute {@code mono} sous l'authentification système du locataire. */
+    /** Runs {@code mono} under the tenant's system authentication. */
     public static <T> Mono<T> runAsSystem(Mono<T> mono, String tenantId, String issuerOrigin) {
         return mono.contextWrite(ReactiveSecurityContextHolder.withAuthentication(system(tenantId, issuerOrigin)));
     }

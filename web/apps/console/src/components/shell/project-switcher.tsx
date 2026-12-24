@@ -13,10 +13,10 @@ import {
 import type { ProjectChoice } from './types';
 
 /**
- * Sélecteur de projet, dans le fil d'Ariane juste après l'organisation (le bloc « Projet » de la barre
- * latérale porte le même, `app-sidebar.tsx`, testid `sidebar-project-switcher`). Le projet courant vit dans
- * l'URL (`/$tenant/projects/$projectId/…`) : choisir un autre projet, c'est changer d'URL — la
- * coquille décide de la cible (même section dans l'autre projet).
+ * Project selector, in the breadcrumb right after the organization (the sidebar "Project" block
+ * carries the same one, `app-sidebar.tsx`, testid `sidebar-project-switcher`). The current project lives in
+ * the URL (`/$tenant/projects/$projectId/…`): choosing another project means changing URL — the
+ * shell decides the target (same section in the other project).
  */
 export function ProjectSwitcher({
   projects,
@@ -40,8 +40,8 @@ export function ProjectSwitcher({
           aria-label={t('topbar.switchProject')}
           data-testid="project-switcher"
         >
-          {/* Pastille d'accent : le projet ouvert se repère dans le fil d'Ariane comme dans la barre latérale
-              (bloc teinté `signal`, règle 22). `signal` sur le fond : 3:1 au moins dans les deux modes. */}
+          {/* Accent chip: the open project is spotted in the breadcrumb as in the sidebar
+              (block tinted `signal`, rule 22). `signal` on the background: at least 3:1 in both modes. */}
           <span
             aria-hidden
             className="size-2 shrink-0 rounded-full bg-signal ring-2 ring-signal/25"

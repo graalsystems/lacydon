@@ -5,16 +5,16 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-25-kerberos-identities.xml">
 
-    <!-- 2026-11-25, lot K2 de l'ADR 0114 (PR des ressources) : les realms Kerberos DÉCLARÉS d'un locataire, les identités
-         Kerberos d'un projet, et l'identité que désigne une connexion. AUCUNE valeur sensible : une identité nomme un
-         secret de la plateforme (`secret_id`) ou un Secret d'une infrastructure (`secret_name`, `secret_key`, lot K3),
-         jamais une clé ni un mot de passe. Le realm du KDC géré n'est pas une ligne (projection du KDC). Aucune donnée
-         migrée : les connexions `kerberos_principal` et `kerberos_managed` existantes cohabitent. Trois changesets
-         ADDITIFS, timestamptz d'emblée (ADR 0031), sautés s'ils sont déjà là (MARK_RAN) ; rollback : les retirer dans
-         l'ordre inverse. -->
+    <!-- 2026-11-25, lot K2 of ADR 0114 (resources PR): a tenant's DECLARED Kerberos realms, a project's
+         Kerberos identities, and the identity that a connection designates. NO sensitive value: an
+         identity names a platform secret (`secret_id`) or a Secret of an infrastructure (`secret_name`,
+         `secret_key`, lot K3), never a key or a password. The managed KDC's realm is not a row (projection
+         of the KDC). No data is migrated: existing `kerberos_principal` and `kerberos_managed` connections
+         coexist. Three ADDITIVE changesets, timestamptz from the start (ADR 0031), skipped if already
+         there (MARK_RAN); rollback: remove them in reverse order. -->
 
-    <!-- 1. Les realms : clé (locataire, nom). Listes jointes par des virgules (KDC, types de chiffrement, domain_realm) et
-         capaths en CIBLE=INTERMÉDIAIRE : leurs éléments validés n'en portent pas. -->
+    <!-- 1. The realms: key (tenant, name). Comma-joined lists (KDC, encryption types, domain_realm) and
+         capaths as TARGET=INTERMEDIATE: their validated elements contain none. -->
     <changeSet author="graal" id="updates-2026-11-25-kerberos-realm">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -54,9 +54,10 @@
         </rollback>
     </changeSet>
 
-    <!-- 2. Les identités d'un projet : nom unique dans le projet ; realm_id déclaré du locataire (nul pour `managed`),
-         jamais supprimé sous une identité (RESTRICT) ; colonnes du lot K3 (infrastructure_id, secret_name, secret_key,
-         content) posées dès maintenant, servies en 501 jusqu'à K3. -->
+    <!-- 2. A project's identities: name unique within the project; realm_id declared by the tenant (null for
+    `managed`),
+         never deleted from under an identity (RESTRICT); the lot K3 columns (infrastructure_id, secret_name,
+         secret_key, content) are added right away, served as 501 until K3. -->
     <changeSet author="graal" id="updates-2026-11-25-kerberos-identity">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -110,8 +111,8 @@
         </rollback>
     </changeSet>
 
-    <!-- 3. L'identité qu'une connexion désigne : nulle pour toutes les connexions existantes (comportement inchangé) ;
-         une identité désignée ne se supprime pas (RESTRICT, et 409 KERBEROS_IDENTITY_IN_USE par l'API). -->
+    <!-- 3. The identity that a connection designates: null for all existing connections (behavior unchanged);
+         a designated identity cannot be deleted (RESTRICT, and 409 KERBEROS_IDENTITY_IN_USE by the API). -->
     <changeSet author="graal" id="updates-2026-11-25-connection-kerberos-identity">
         <preConditions onFail="MARK_RAN">
             <not>

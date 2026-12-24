@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Socle commun des procédures : options de l'en-tête, instructions communes (VAR, BY, WHERE, FORMAT,
-LABEL, TITLE), et le rendu texte d'un tableau pour le listing."""
+"""Common base of the procedures: header options, common statements (VAR, BY, WHERE, FORMAT,
+LABEL, TITLE), and the text rendering of a table for the listing."""
 
 from .. import formats as F
 from .. import values as V
@@ -33,7 +33,7 @@ class Proc:
         while not lx.at_end():
             t = lx.next()
             if t.kind != "NAME":
-                raise SasError(f"PROC {self.name} : option inattendue « {lx._show(t)} »", self.line)
+                raise SasError(f"PROC {self.name}: unexpected option “{lx._show(t)}”", self.line)
             k = t.upper
             if lx.peek().is_op("="):
                 lx.next()
@@ -41,11 +41,11 @@ class Proc:
                     self.dsrefs[k] = parse_dsref(lx, allow_in=False)
                     continue
                 if k not in self.header_values:
-                    raise Unsupported(f"L'option {k}= de PROC {self.name}", self.line)
+                    raise Unsupported(f"The {k}= option of PROC {self.name}", self.line)
                 self.values[k] = self.read_value(lx)
                 continue
             if k not in self.header_flags:
-                raise Unsupported(f"L'option {k} de PROC {self.name}", self.line)
+                raise Unsupported(f"The {k} option of PROC {self.name}", self.line)
             self.flags.add(k)
 
     def read_value(self, lx):
@@ -73,10 +73,10 @@ class Proc:
                     if not depth:
                         break
                 elif x.kind == "EOF":
-                    raise SasError("Parenthèse non fermée", self.line)
+                    raise SasError("Unclosed parenthesis", self.line)
                 out.append(x.value)
             return out
-        raise SasError(f"PROC {self.name} : valeur d'option invalide", self.line)
+        raise SasError(f"PROC {self.name}: invalid option value", self.line)
 
     def add(self, text, line, datalines):
         lx = Lexer(text, line)
@@ -84,10 +84,10 @@ class Proc:
             return
         t = lx.peek()
         if t.kind != "NAME":
-            raise SasError(f"PROC {self.name} : instruction invalide", line)
+            raise SasError(f"PROC {self.name}: invalid statement", line)
         k = t.upper
         if k not in self.statements:
-            raise Unsupported(f"L'instruction {k} de PROC {self.name}", line)
+            raise Unsupported(f"The {k} statement of PROC {self.name}", line)
         lx.next()
         self.stmts.append((k, lx, line, datalines))
 
@@ -99,7 +99,7 @@ class Proc:
         if ref is None:
             last = self.session.last_table
             if last is None:
-                raise SasError(f"PROC {self.name} : aucune table (DATA= absent et aucune table créée)", self.line)
+                raise SasError(f"PROC {self.name}: no table (DATA= missing and no table created)", self.line)
             ref = DsRef(last, {}, self.line)
         t = self.session.get_table(ref.name, self.line)
         t = apply_input_options(t, ref.options, self.session, self.line)
@@ -138,13 +138,13 @@ class Proc:
                     desc = False
                     continue
                 if not table.has(t.value):
-                    raise SasError(f"La variable BY {t.value} n'est pas dans la table.", line)
+                    raise SasError(f"The BY variable {t.value} is not in the table.", line)
                 out.append((table.col(t.value).name, desc))
                 desc = False
         return out
 
     def apply_format_label(self, table):
-        """FORMAT et LABEL dans la procédure : attributs temporaires sur une copie."""
+        """FORMAT and LABEL inside the procedure: temporary attributes on a copy."""
         st_f = self.stmt("FORMAT")
         st_l = self.stmt("LABEL")
         if not st_f and not st_l:
@@ -163,7 +163,7 @@ class Proc:
                     continue
                 v = read_one_var(lx)
                 if v is None:
-                    raise SasError("FORMAT mal formé", line)
+                    raise SasError("Malformed FORMAT", line)
                 pending.append(v)
             for n in expand_varlist(pending, t.columns, line) if pending else []:
                 t.col(n).format = None
@@ -184,14 +184,14 @@ class Proc:
 
 
 def check_sorted_by(table, by, name, session):
-    """SAS exige des tables triées par les variables BY d'une procédure."""
+    """SAS requires tables sorted by the BY variables of a procedure."""
     if not by or not table.nobs:
         return
     keys = sort_keys(table, by)
     prev = None
     for k in keys:
         if prev is not None and k < prev:
-            raise SasError(f"Les variables BY ne sont pas triées correctement dans la table {name.upper()}.")
+            raise SasError(f"BY variables are not sorted properly in table {name.upper()}.")
         prev = k
 
 
@@ -227,7 +227,7 @@ def sort_keys(table, by):
 
 
 def groups_by(table, by):
-    """[(valeurs BY, sous-table)] dans l'ordre de la table."""
+    """[(BY values, sub-table)] in table order."""
     if not by:
         return [((), table)]
     names = [table.col(n).name for n, _ in by]
@@ -260,8 +260,8 @@ def display(v, col):
 
 
 def render_table(headers, rows, aligns, title=None):
-    """Un tableau texte : en-têtes, une ligne de tirets, des colonnes alignées. Encadré de deux repères ODS
-    (retirés du listing) : les destinations HTML, EXCEL, CSV reçoivent le tableau lui-même."""
+    """A text table: headers, a line of dashes, aligned columns. Framed by two ODS markers
+    (removed from the listing): the HTML, EXCEL, CSV destinations receive the table itself."""
     from ..ods import END, OutTable, register
     return [register(OutTable(headers, rows, aligns, title))] + _render_text(headers, rows, aligns, title) + [END]
 

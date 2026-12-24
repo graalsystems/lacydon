@@ -27,10 +27,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Lot KG2c : l'enveloppe DER {@code KDC-PROXY-MESSAGE} (MS-KKDCP §2.2.2), seule structure que graal-api décode. Encodée par
- * BouncyCastle (un encodeur DER indépendant du nôtre), puis les défauts un par un : enveloppe mal formée, trop longue,
- * realm absent ou hors règle, longueur TCP incohérente, octets en trop, BER au lieu de DER, message Kerberos qui n'est ni un
- * AS-REQ ni un TGS-REQ.
+ * Lot KG2c: the DER envelope {@code KDC-PROXY-MESSAGE} (MS-KKDCP §2.2.2), the only structure graal-api decodes.
+ * Encoded by BouncyCastle (a DER encoder independent of ours), then the defects one by one: malformed envelope,
+ * too long, realm absent or breaking the rule, inconsistent TCP length, extra bytes, BER instead of DER, a
+ * Kerberos message that is neither an AS-REQ nor a TGS-REQ.
  */
 class KdcProxyMessageTest {
 
@@ -51,7 +51,7 @@ class KdcProxyMessageTest {
     }
 
     @Test
-    @DisplayName("un message de BouncyCastle (kerb-message + target-domain + dclocator-hint) : décodé, le message Kerberos rendu tel quel, préfixe compris")
+    @DisplayName("a BouncyCastle message (kerb-message + target-domain + dclocator-hint): decoded, the Kerberos message returned as is, prefix included")
     void decodesWhatBouncyCastleEncodes() throws Exception {
         byte[] framed = KdcProxyMessage.frame(AS_REQ);
         KdcProxyMessage.Request request = KdcProxyMessage.decode(bouncyCastle(framed, REALM, 7L));
@@ -63,7 +63,7 @@ class KdcProxyMessageTest {
     }
 
     @Test
-    @DisplayName("la réponse : SEQUENCE { [0] OCTET STRING } en DER, relue à l'identique ; une réponse mal cadrée est refusée")
+    @DisplayName("the response: SEQUENCE { [0] OCTET STRING } in DER, read back identically; a badly framed response is refused")
     void encodesTheReply() throws Exception {
         byte[] reply = KdcProxyMessage.frame(new byte[300]);
         byte[] der = KdcProxyMessage.encodeReply(reply);
@@ -79,7 +79,7 @@ class KdcProxyMessageTest {
     }
 
     @Test
-    @DisplayName("longueur TCP incohérente : trop courte, trop longue, bit réservé, message vide — refus nommé")
+    @DisplayName("inconsistent TCP length: too short, too long, reserved bit, empty message — explicit refusal")
     void tcpLengthMustMatch() throws Exception {
         byte[] framed = KdcProxyMessage.frame(AS_REQ);
         byte[] shorter = framed.clone();
@@ -97,7 +97,7 @@ class KdcProxyMessageTest {
     }
 
     @Test
-    @DisplayName("2026-11-27 : seuls un AS-REQ (0x6a) et un TGS-REQ (0x6c) sont relayés — tout autre message (AP-REQ, KRB-ERROR, AS-REP, octet nul…), que krb5kdc couperait sans réponse, est refusé avec l'enveloppe, sans en citer un octet")
+    @DisplayName("2026-11-27: only an AS-REQ (0x6a) and a TGS-REQ (0x6c) are relayed — any other message (AP-REQ, KRB-ERROR, AS-REP, null byte…), which krb5kdc would cut without answering, is refused with the envelope, without quoting a single byte of it")
     void onlyAsReqAndTgsReq() throws Exception {
         byte[] tgsReq = AS_REQ.clone();
         tgsReq[0] = 0x6c;
@@ -108,7 +108,7 @@ class KdcProxyMessageTest {
             byte[] other = AS_REQ.clone();
             other[0] = (byte) first;
             assertThatThrownBy(() -> KdcProxyMessage.decode(bouncyCastle(KdcProxyMessage.frame(other), REALM, null)))
-                    .as("premier octet 0x%02x", first)
+                    .as("first octet 0x%02x", first)
                     .isInstanceOf(KdcProxyMessage.Invalid.class)
                     .hasMessage("kerb-message is neither an AS-REQ [APPLICATION 10] nor a TGS-REQ [APPLICATION 12]");
         }
@@ -122,7 +122,7 @@ class KdcProxyMessageTest {
     }
 
     @Test
-    @DisplayName("realm : absent → refus ; hors règle (minuscules, caractère non ASCII) → refus, avant toute recherche")
+    @DisplayName("realm: absent → refusal; outside the rule (lowercase, non-ASCII character) → refusal, before any lookup")
     void targetDomain() throws Exception {
         byte[] framed = KdcProxyMessage.frame(AS_REQ);
         assertThatThrownBy(() -> KdcProxyMessage.decode(bouncyCastle(framed, null, null))).hasMessageContaining("target-domain is required");
@@ -137,7 +137,7 @@ class KdcProxyMessageTest {
     }
 
     @Test
-    @DisplayName("trop long : plus de 32 Kio refusé sans être lu")
+    @DisplayName("too long: more than 32 KiB refused without being read")
     void tooLong() {
         byte[] huge = new byte[KdcProxyMessage.MAX_REQUEST + 1];
         huge[0] = 0x30;
@@ -150,7 +150,7 @@ class KdcProxyMessageTest {
     }
 
     @Test
-    @DisplayName("enveloppe mal formée : vide, pas une SEQUENCE, tronquée, octets en trop, longueur indéfinie (BER), longueur non minimale, champ inconnu, ordre faux")
+    @DisplayName("malformed envelope: empty, not a SEQUENCE, truncated, extra bytes, indefinite length (BER), non-minimal length, unknown field, wrong order")
     void malformed() throws Exception {
         byte[] framed = KdcProxyMessage.frame(AS_REQ);
         byte[] good = bouncyCastle(framed, REALM, null);

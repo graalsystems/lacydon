@@ -17,20 +17,20 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Lot L07 : les lignes de journal qu'un run low-code imprime, relues à la fin du Job. */
+/** Lot L07: the log lines a low-code run prints, read back at the end of the Job. */
 class RunArtifactsTest {
 
     @Test
-    @DisplayName("lignage : toutes les lignes (20 au plus) ; qualité et aperçu : la dernière ; le reste ignoré")
+    @DisplayName("lineage: all lines (20 at most); quality and preview: the last one; the rest ignored")
     void parse() {
         String journal = String.join("\n",
-                "INFO démarrage",
+                "INFO startup",
                 "GRAAL_OPENLINEAGE {\"eventType\":\"START\"}",
                 "GRAAL_QUALITY_REPORT {\"status\":\"passed\"}",
                 "2026-10-10 12:00:00 GRAAL_OPENLINEAGE {\"eventType\":\"COMPLETE\"}",
                 "GRAAL_QUALITY_REPORT {\"status\":\"failed\"}",
                 "GRAAL_PREVIEW {\"task_id\":\"f\",\"rows\":[[1]]}",
-                "GRAAL_OPENLINEAGE pas du json",
+                "GRAAL_OPENLINEAGE not json",
                 "GRAAL_QUALITY_REPORT [1,2]",
                 "GRAAL_RUN_RESULTS {\"x\":1}");
         Map<String, Object> a = RunArtifacts.parse(journal);
@@ -44,7 +44,7 @@ class RunArtifactsTest {
     }
 
     @Test
-    @DisplayName("lignage borné en octets, tous événements confondus ; une ligne de lignage au-delà n'est lue comme rien d'autre")
+    @DisplayName("lineage bounded in bytes, all events combined; a lineage line beyond it is not read as anything else")
     void lineageIsBoundedInBytes() {
         String big = "GRAAL_OPENLINEAGE {\"eventType\":\"COMPLETE\",\"pad\":\"" + "x".repeat(900_000) + "\"}\n";
         Map<String, Object> a = RunArtifacts.parse(big.repeat(20) + "GRAAL_QUALITY_REPORT {\"status\":\"passed\"}");
@@ -53,7 +53,7 @@ class RunArtifactsTest {
     }
 
     @Test
-    @DisplayName("la fin de journal conservée perd ses lignes de lignage (rangées ailleurs), rien d'autre")
+    @DisplayName("the kept end of the log loses its lineage lines (stored elsewhere), nothing else")
     void retainedLogWithoutLineage() {
         String journal = "2026-11-04T08:00:00Z dbt run\n2026-11-04T08:00:01Z GRAAL_OPENLINEAGE {}\n2026-11-04T08:00:02Z Exit with status 0";
         assertThat(RunArtifacts.stripLineage(journal)).isEqualTo("2026-11-04T08:00:00Z dbt run\n2026-11-04T08:00:02Z Exit with status 0");
@@ -62,13 +62,13 @@ class RunArtifactsTest {
     }
 
     @Test
-    @DisplayName("GRAAL_PROBE (test de connexion, ADR 0071 addendum) : la dernière ligne, sous sa clé ; illisible ignorée")
+    @DisplayName("GRAAL_PROBE (connection test, ADR 0071 addendum): the last line, under its key; unreadable ignored")
     void probe() {
         String journal = String.join("\n",
-                "1 secret(s) du job exposé(s)",
+                "1 job secret(s) exposed",
                 "GRAAL_PROBE {\"ok\":false,\"status\":null,\"error\":\"timeout\"}",
                 "2026-11-04T10:00:00Z GRAAL_PROBE {\"ok\":true,\"status\":200,\"server\":\"nginx\",\"latency_ms\":12,\"error\":null}",
-                "GRAAL_PROBE pas du json");
+                "GRAAL_PROBE not json");
         Map<String, Object> a = RunArtifacts.parse(journal);
         Map<?, ?> probe = (Map<?, ?>) a.get(graal.systems.system.ConnectionTestRuns.ARTIFACT);
         assertThat(probe.get("status")).isEqualTo(200);

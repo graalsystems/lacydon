@@ -16,10 +16,10 @@ import graal.systems.common.SharedPublicUrlsUtils;
 import graal.systems.core.Tenant;
 
 /**
- * S0 : les {@code switch} à patrons ({@code case XxxOptions o -> ...}) étaient une fonctionnalité
- * en avant-première du JDK 17 et imposaient {@code --enable-preview}. Réécrits ici en chaînes
- * {@code if / else if} avec {@code instanceof} à patron (standard depuis Java 16), à comportement
- * identique : même ordre de test, mêmes valeurs, même {@link IllegalStateException} par défaut.
+ * S0: pattern {@code switch} statements ({@code case XxxOptions o -> ...}) were a preview
+ * feature of JDK 17 and required {@code --enable-preview}. Rewritten here as
+ * {@code if / else if} chains with pattern {@code instanceof} (standard since Java 16), with identical
+ * behavior: same test order, same values, same {@link IllegalStateException} by default.
  */
 public abstract class JdbcUtils {
     public static String getUrl(DataWarehouse dataWarehouse, Tenant tenant, SharedPublicUrlsUtils sharedPublicUrlsUtils) {
@@ -53,23 +53,25 @@ public abstract class JdbcUtils {
     }
 
     /**
-     * MySQL et MariaDB passent par MariaDB Connector/J (LGPL-2.1), le seul pilote de l'image {@code graal-runtime/liquibase}
-     * et de graal-api (ADR 0070) — le Connector/J d'Oracle (GPLv2) n'est dans aucune des deux. Jusqu'au 2026-11-12, MySQL
-     * rendait {@code com.mysql.jdbc.Driver} et {@code jdbc:mysql://} : « Cannot find database driver », toute migration
-     * MySQL échouait (le pilote MariaDB n'accepte {@code jdbc:mysql:} qu'avec {@code permitMysqlScheme}).
+     * MySQL and MariaDB go through MariaDB Connector/J (LGPL-2.1), the only driver of the {@code
+     * graal-runtime/liquibase} image and of graal-api (ADR 0070) — Oracle's Connector/J (GPLv2) is in neither.
+     * Until 2026-11-12, MySQL rendered {@code com.mysql.jdbc.Driver} and {@code jdbc:mysql://}: "Cannot find
+     * database driver", every MySQL migration failed (the MariaDB driver only accepts {@code jdbc:mysql:} with
+     * {@code permitMysqlScheme}).
      *
-     * <p>Chiffrement, même règle que {@code ExternalJdbc} : base GÉRÉE (certificat posé par le serveur, ADR 0100) →
-     * {@code verify-full} épinglé sur CE certificat, passé en ligne ({@code serverSslCert=-----BEGIN…} : le pilote lit le
-     * PEM tel quel, le run n'a aucun fichier à monter) ; sans TLS, l'authentification complète de
-     * {@code caching_sha2_password} (MySQL 8.4) échoue faute de clé RSA. Base externe : son {@code ssl_mode}
-     * ({@code disable} → clé RSA demandée au serveur, {@code require} → {@code trust}, {@code verify} → {@code verify-full}),
-     * absent → défaut du pilote. Le PEM porte des fins de ligne : le gabarit {@code liquibase.properties} les échappe.</p>
+     * <p>Encryption, same rule as {@code ExternalJdbc}: MANAGED database (certificate set by the server, ADR 0100) →
+     * {@code verify-full} pinned on THAT certificate, passed inline ({@code serverSslCert=-----BEGIN…}: the
+     * driver reads the PEM as is, the run has no file to mount); without TLS, the full authentication of
+     * {@code caching_sha2_password} (MySQL 8.4) fails for lack of an RSA key. External database: its {@code
+     * ssl_mode} ({@code disable} → RSA key requested from the server, {@code require} → {@code trust}, {@code
+     * verify} → {@code verify-full}), absent → driver default. The PEM carries line endings: the {@code
+     * liquibase.properties} template escapes them.</p>
      */
     static String mariadbTlsParameters(ExternalDataWarehouseOptions options) {
         String pem = options.getTlsCertificate();
         if (pem != null && !pem.isBlank()) {
             String normalized = pem.strip().replace("\r\n", "\n");
-            // Un PEM n'a ni `&` ni `?` : sinon il ajouterait des paramètres au pilote.
+            // A PEM has neither `&` nor `?`: otherwise it would add parameters to the driver.
             if (!normalized.startsWith("-----BEGIN CERTIFICATE-----") || normalized.indexOf('&') >= 0 || normalized.indexOf('?') >= 0) {
                 throw new IllegalStateException("tls_certificate of data warehouse is not a PEM certificate");
             }
@@ -127,7 +129,7 @@ public abstract class JdbcUtils {
                             table_name;
                     """;
         }
-        // MySQLOptions / MariaDBOptions / DB2Options : non couverts dans le legacy non plus.
+        // MySQLOptions / MariaDBOptions / DB2Options: not covered in legacy either.
         throw new IllegalStateException("Unexpected value: " + dataWarehouse.getOptions().getClass());
     }
 
@@ -147,7 +149,7 @@ public abstract class JdbcUtils {
         } else if (rawOptions instanceof PostgreSQLOptions) {
             return "org.postgresql.Driver";
         } else if (rawOptions instanceof MySQLOptions) {
-            // Le pilote MariaDB, qui parle aussi à MySQL ({@link #mariadbTlsParameters}).
+            // The MariaDB driver, which also talks to MySQL ({@link #mariadbTlsParameters}).
             return "org.mariadb.jdbc.Driver";
         } else if (rawOptions instanceof MariaDBOptions) {
             return "org.mariadb.jdbc.Driver";

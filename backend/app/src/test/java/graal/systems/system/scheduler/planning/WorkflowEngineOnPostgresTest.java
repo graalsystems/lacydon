@@ -44,12 +44,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
 /**
- * Le moteur des workflows contre un VRAI PostgreSQL migré par Liquibase (changelog
- * {@code job-updates-1.18-workflow-steps}) : la table {@code workflow_run_step} tient les deux
- * garanties dont tout dépend — une tentative ne se réserve qu'une fois (huit réservations concurrentes,
- * une gagnante), un run ne se termine qu'une fois — et, de bout en bout, un run REPRIS par un second
- * moteur après l'arrêt du premier, puis DEUX moteurs (deux répliques qui se croient leader, deux pools
- * R2DBC) sur la même base qui ne lancent chaque étape qu'une fois.
+ * The workflow engine against a REAL PostgreSQL migrated by Liquibase (changelog
+ * {@code job-updates-1.18-workflow-steps}): the {@code workflow_run_step} table holds the two
+ * guarantees everything depends on — an attempt is only reserved once (eight concurrent reservations,
+ * one winner), a run only ends once — and, end to end, a run RESUMED by a second
+ * engine after the first stops, then TWO engines (two replicas that believe themselves leader, two R2DBC
+ * pools) on the same database that launch each step only once.
  */
 class WorkflowEngineOnPostgresTest {
 
@@ -61,7 +61,7 @@ class WorkflowEngineOnPostgresTest {
     private WorkflowRepositoryAdapter workflows;
     private TenantRegistryAdapter tenants;
     private EventManagerInputPort events;
-    private final Map<String, String> statuts = new ConcurrentHashMap<>();
+    private final Map<String, String> statuses = new ConcurrentHashMap<>();
     private final List<JobRun> lances = new CopyOnWriteArrayList<>();
     private final AtomicInteger sequence = new AtomicInteger();
 
@@ -98,12 +98,12 @@ class WorkflowEngineOnPostgresTest {
         Mockito.when(this.jobs.findRunByJobIdAndRunId(any(), anyString(), anyString())).thenAnswer(inv -> {
             JobRun found = new JobRun();
             found.setId(inv.getArgument(2));
-            found.setStatus(this.statuts.getOrDefault((String) inv.getArgument(2), "running"));
+            found.setStatus(this.statuses.getOrDefault((String) inv.getArgument(2), "running"));
             return Mono.just(found);
         });
     }
 
-    /** Un workflow et son run `running`, en base (les clés étrangères), et rendus par le dépôt simulé. */
+    /** A workflow and its `running` run, in the database (the foreign keys), and returned by the mock repository. */
     private String given(Workflow wf) throws Exception {
         String wfId = "wf-" + UUID.randomUUID();
         String runId = "wr-" + UUID.randomUUID();
@@ -125,7 +125,7 @@ class WorkflowEngineOnPostgresTest {
         return runId;
     }
 
-    /** Une « réplique » : son propre pool R2DBC sur la base commune. */
+    /** A "replica": its own R2DBC pool on the common database. */
     private WorkflowEngine replica() {
         return new WorkflowEngine(new R2dbcWorkflowRunStepRepositoryAdapterImpl(db.newDatabaseClient()), this.workflows,
                 this.tenants, this.jobs, this.events, LeaderElection.ALWAYS, new LocalReplicaBus(), () -> T0, true,
@@ -137,8 +137,8 @@ class WorkflowEngineOnPostgresTest {
     }
 
     @Test
-    @DisplayName("table : huit réservations CONCURRENTES de la même tentative → une seule gagne ; un run ne se termine qu'une fois")
-    void reservationEtFinUniques() throws Exception {
+    @DisplayName("table: eight CONCURRENT reservations of the same attempt → only one wins; a run finishes only once")
+    void uniqueReservationAndEnd() throws Exception {
         String runId = given(workflow(job("a")));
         R2dbcWorkflowRunStepRepositoryAdapterImpl store = new R2dbcWorkflowRunStepRepositoryAdapterImpl(db.newDatabaseClient());
         List<Boolean> wins = Flux.fromStream(IntStream.range(0, 8).boxed())
@@ -151,51 +151,51 @@ class WorkflowEngineOnPostgresTest {
 
         store.markRunning(runId, "a", 1, "jr-1", T0).block();
         store.markFinished(runId, "a", 1, WorkflowRunStep.SUCCEEDED, null, T0).block();
-        store.markFinished(runId, "a", 1, WorkflowRunStep.FAILED, "trop tard", T0).block();
+        store.markFinished(runId, "a", 1, WorkflowRunStep.FAILED, "too late", T0).block();
         WorkflowRunStep step = store.findSteps(runId).blockFirst();
-        assertThat(step.status()).as("une tentative finie ne change plus").isEqualTo(WorkflowRunStep.SUCCEEDED);
+        assertThat(step.status()).as("a finished attempt no longer changes").isEqualTo(WorkflowRunStep.SUCCEEDED);
         assertThat(step.jobRunId()).isEqualTo("jr-1");
         assertThat(step.created()).isEqualTo(T0);
 
         assertThat(store.findRunning(1000).map(RunningWorkflowRun::runId).collectList().block()).contains(runId);
         assertThat(store.finishRun("t-a", runId, "complete", T0).block()).isTrue();
-        assertThat(store.finishRun("t-a", runId, "failed", T0).block()).as("déjà fini").isFalse();
-        assertThat(store.finishRun("t-b", runId, "failed", T0).block()).as("autre locataire").isFalse();
+        assertThat(store.finishRun("t-a", runId, "failed", T0).block()).as("already finished").isFalse();
+        assertThat(store.finishRun("t-b", runId, "failed", T0).block()).as("another tenant").isFalse();
         assertThat(status(runId)).isEqualTo("complete");
         assertThat(store.findRunning(1000).map(RunningWorkflowRun::runId).collectList().block()).doesNotContain(runId);
     }
 
     @Test
-    @DisplayName("REDÉMARRAGE : la réplique qui a lancé a meurt ; une nouvelle, sur la même base, lance b sans relancer a et finit le run")
-    void repriseApresRedemarrage() throws Exception {
+    @DisplayName("RESTART: the replica that launched a dies; a new one, on the same database, launches b without rerunning a and finishes the run")
+    void resumeAfterRestart() throws Exception {
         String runId = given(workflow(job("a"), job("b", "a")));
-        WorkflowEngine avant = replica();
-        avant.tick(T0).block();
+        WorkflowEngine beforeValue = replica();
+        beforeValue.tick(T0).block();
         assertThat(this.lances).extracting(JobRun::getJobId).containsExactly("job-a");
-        avant.stop();
+        beforeValue.stop();
 
-        this.lances.forEach(r -> this.statuts.put(r.getId(), "complete"));
-        WorkflowEngine apres = replica();
-        apres.tick(T0).block();
+        this.lances.forEach(r -> this.statuses.put(r.getId(), "complete"));
+        WorkflowEngine after = replica();
+        after.tick(T0).block();
         assertThat(this.lances).extracting(JobRun::getJobId).containsExactly("job-a", "job-b");
-        this.lances.forEach(r -> this.statuts.put(r.getId(), "complete"));
-        apres.tick(T0).block();
+        this.lances.forEach(r -> this.statuses.put(r.getId(), "complete"));
+        after.tick(T0).block();
         assertThat(status(runId)).isEqualTo("complete");
     }
 
     @Test
-    @DisplayName("DEUX RÉPLIQUES (deux pools, toutes deux leader) tiquent en même temps sur 5 runs : chaque étape lancée UNE fois, chaque run fini une fois")
-    void deuxRepliques() throws Exception {
+    @DisplayName("TWO REPLICAS (two pools, both leader) tick at the same time on 5 runs: each step launched ONCE, each run finished once")
+    void twoReplicas() throws Exception {
         List<String> runs = new java.util.ArrayList<>();
         for (int i = 0; i < 5; i++) {
             runs.add(given(workflow(job("a"), job("b"), job("c", "a", "b"))));
         }
         WorkflowEngine un = replica();
-        WorkflowEngine deux = replica();
+        WorkflowEngine two = replica();
         for (int i = 0; i < 5; i++) {
-            Flux.merge(un.tick(T0).subscribeOn(Schedulers.parallel()), deux.tick(T0).subscribeOn(Schedulers.parallel()))
+            Flux.merge(un.tick(T0).subscribeOn(Schedulers.parallel()), two.tick(T0).subscribeOn(Schedulers.parallel()))
                     .blockLast(Duration.ofSeconds(30));
-            this.lances.forEach(r -> this.statuts.put(r.getId(), "complete"));
+            this.lances.forEach(r -> this.statuses.put(r.getId(), "complete"));
         }
         assertThat(this.lances).hasSize(15);
         for (String runId : runs) {

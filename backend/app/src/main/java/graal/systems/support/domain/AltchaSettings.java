@@ -16,15 +16,15 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 
 /**
- * Le défi ALTCHA de l'ouverture d'un ticket sans compte (SEC-8, 2026-10-06), à la place de Google
- * reCAPTCHA : preuve de travail auto-hébergée, aucun service tiers (souveraineté, P10).
+ * The ALTCHA challenge for opening a ticket without an account (SEC-8, 2026-10-06), in place of Google
+ * reCAPTCHA: self-hosted proof of work, no third-party service (sovereignty, P10).
  *
  * <ul>
- *   <li>{@code hmacKey} ← {@code GRAAL_ALTCHA_HMAC_KEY} (coffre : {@code ALTCHA_HMAC_KEY}) : signe chaque défi.
- *       Vide : la fonction est coupée (501 {@code feature_disabled}). Moins de 32 caractères :
- *       graal-api refuse de démarrer ;</li>
- *   <li>{@code maxNumber} : borne du nombre à retrouver (coût moyen du travail côté navigateur) ;</li>
- *   <li>{@code expires} : durée de validité d'un défi ; un défi n'est accepté qu'une fois.</li>
+ *   <li>{@code hmacKey} ← {@code GRAAL_ALTCHA_HMAC_KEY} (vault: {@code ALTCHA_HMAC_KEY}): signs each challenge.
+ *       Empty: the feature is off (501 {@code feature_disabled}). Fewer than 32 characters:
+ *       graal-api refuses to start;</li>
+ *   <li>{@code maxNumber}: bound of the number to find (average cost of the work on the browser side);</li>
+ *   <li>{@code expires}: validity period of a challenge; a challenge is only accepted once.</li>
  * </ul>
  */
 @Data

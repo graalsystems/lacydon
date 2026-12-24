@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Onglets du détail d'une expérience (brief `experiences.md` : Summary, Runs, Permissions) et du
- * détail d'un run (brief `experience-run-detail.md`). L'onglet actif vit dans l'URL (`?tab=`).
- * La liste des runs vient en premier : c'est ce qu'on ouvre une expérience pour voir.
+ * Tabs of an experiment's detail (brief `experiences.md`: Summary, Runs, Permissions) and of a
+ * run's detail (brief `experiment-run-detail.md`). The active tab lives in the URL (`?tab=`).
+ * The run list comes first: it is what one opens an experiment to see.
  */
 export const EXPERIMENT_TABS = ['runs', 'summary', 'definition', 'permissions'] as const;
 export type ExperimentTab = (typeof EXPERIMENT_TABS)[number];

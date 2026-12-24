@@ -1,102 +1,102 @@
-# backend/COLLAPSE.md — S2 : l'état réel du collapse
+# backend/COLLAPSE.md — S2: the actual state of the collapse
 
-Suite de [`IMPORT.md`](IMPORT.md) (S0) et [`UPGRADE.md`](UPGRADE.md) (S1).
-Inventaire des drapeaux : [`FLAGS.md`](FLAGS.md).
+Follows [`IMPORT.md`](IMPORT.md) (S0) and [`UPGRADE.md`](UPGRADE.md) (S1).
+Flag inventory: [`FLAGS.md`](FLAGS.md).
 
-## 1. Ce qui est fait, ce qui ne l'est pas
+## 1. What is done and what is not
 
-L'ordre anti-casse du plan (`docs/plan-relance.md` §2) a quatre étapes. **Les quatre sont faites.**
-La fusion des `pom.xml`, longtemps repliée (§2), est **faite depuis le chantier C8 (2026-09-29)** : **3 poms**, voir §6.
+The plan's no-breakage sequence (`docs/relaunch-plan.md` §2) has four steps. **All four are done.**
+The merge of the `pom.xml` files, long held back by the fallback (§2), has been **done since workstream C8 (2026-09-29)**: **3 POMs**, see §6.
 
-| Étape du plan | État | Preuve |
+| Plan step | Status | Proof |
 |---|---|---|
-| 1. Renommer les FQCN dupliqués | **fait** | 0 FQCN dupliqué en `src/main` (sur 1017 classes) |
-| 2. `@Import` explicite par module | **fait** | 95 `.imports` supprimés ; 96 configurations importées une par une par 6 classes de `graal.systems.app.modules` |
-| 3. `CoreBeans` unique | **fait** | `graal.systems.app.CoreBeans` ; `instantFactory` ×9, `forwardedHeaderTransformer` ×8, `codecCustomizer` ×8, `keycloakAdminClient` ×2, `resteasyClient` ×2 réunis ; `apiRouterFunction` ×8 renommés par service |
-| 4. Codec forké dans `app` | **fait** | `GraalInstantCodec` + `GraalCodecRegistrar` + `META-INF/services` déplacés ; `ForkedClassesWinTest` vert dans `app` |
-| Ports sans adaptateur → 501 | **fait** | `graal.systems.app.disabled` ; 4 ports, mesurés par analyse statique (4 interfaces `*Adapter` sans implémentation sur 91) |
-| **Fusion des poms** | **fait (C8, 2026-09-29)** | 3 poms : parent, `protocol`, `app` (134 au S0, 91 après C6) ; §6 |
+| 1. Rename duplicated FQCNs | **done** | 0 duplicated FQCNs in `src/main` (out of 1017 classes) |
+| 2. Explicit `@Import` per module | **done** | 95 `.imports` removed; 96 configurations imported one by one by 6 classes in `graal.systems.app.modules` |
+| 3. A single `CoreBeans` | **done** | `graal.systems.app.CoreBeans`; `instantFactory` ×9, `forwardedHeaderTransformer` ×8, `codecCustomizer` ×8, `keycloakAdminClient` ×2, `resteasyClient` ×2 merged; `apiRouterFunction` ×8 renamed per service |
+| 4. Forked codec in `app` | **done** | `GraalInstantCodec` + `GraalCodecRegistrar` + `META-INF/services` moved; `ForkedClassesWinTest` green in `app` |
+| Ports without an adapter → 501 | **done** | `graal.systems.app.disabled`; 4 ports, measured by static analysis (4 `*Adapter` interfaces without an implementation out of 91) |
+| **POM merge** | **done (C8, 2026-09-29)** | 3 POMs: parent, `protocol`, `app` (134 at S0, 91 after C6); §6 |
 
-## 2. Le repli, et pourquoi il a été pris
+## 2. The fallback, and why it was taken
 
-Le plan prévoit ce repli explicitement (« J2 14:00 · Le collapse ne compile pas · Garder les
-modules par adapter + le nouveau module `app` »). Ce n'est pas un échec de compilation mais un
-arbitrage de séquence, et il est **documenté par des mesures** :
+The plan provides for this fallback explicitly ("D2 14:00 · The collapse does not compile · Keep the
+per-adapter modules + the new `app` module"). This was not a compilation failure but a
+sequencing decision, and it is **documented by measurements**:
 
-1. **Ce qui bloquait tout l'onboarding, c'était l'image, pas les poms.** Aucune image de
-   `graal-api` n'existait, et le chart `deploy/graal` échoue au rendu tant que le tag est vide.
-   L'image a besoin d'**un** module exécutable, pas de huit. `app` suffit, et il existe.
-2. **Fusionner les arbres de sources aurait détruit la mesure.** Les collisions de chemins de
-   ressources, comptées avant de décider : **54 chemins en collision** si l'on fusionne les
-   `src/main/resources` et `src/test/resources` par module cible — dont 4 `db/changelog/db.changelog-master.xml`
-   dans `engagement`, 2 dans `identity`, et les `application.yml`/`logback.xml` de test (×13 pour
-   `workloads`, ×11 pour `engagement`). Chacun demande un arbitrage à la main.
-3. **Les arbres de test portent encore 3 FQCN dupliqués** (`TestApplication` ×2,
-   `ConverterTests` ×6, `RepositoryTestConfiguration` ×4) : sans effet tant que les modules sont
-   séparés, bloquants dès la fusion.
-4. **Le vrai bénéfice du collapse des poms est le temps de build**, pas la justesse. `mvnw -T1C
-   clean verify` tourne en **2 min 11** sur 134 modules : ce n'est pas ce qui coûte aujourd'hui.
+1. **What blocked all onboarding was the image, not the POMs.** No `graal-api` image
+   existed, and the `deploy/graal` chart fails to render as long as the tag is empty.
+   The image needs **one** executable module, not eight. `app` is enough, and it exists.
+2. **Merging the source trees would have destroyed the measurement.** Resource path collisions,
+   counted before deciding: **54 colliding paths** if the
+   `src/main/resources` and `src/test/resources` were merged per target module — including 4 `db/changelog/db.changelog-master.xml`
+   in `engagement`, 2 in `identity`, and the test `application.yml`/`logback.xml` files (×13 for
+   `workloads`, ×11 for `engagement`). Each one needs a manual decision.
+3. **The test trees still carry 3 duplicated FQCNs** (`TestApplication` ×2,
+   `ConverterTests` ×6, `RepositoryTestConfiguration` ×4): harmless as long as the modules are
+   separate, blocking as soon as they are merged.
+4. **The real benefit of collapsing the POMs is build time**, not correctness. `mvnw -T1C
+   clean verify` runs in **2 min 11 s** over 134 modules: that is not what costs us today.
 
-Ce qui reste à faire pour aller à 8 : fusionner les sources par module cible en traitant les 54
-collisions, renommer les changelogs Liquibase `<svc>-*.xml` (étape 5 de
-`.claude/agents/java-merge.md`, non commencée), et dédupliquer les 3 FQCN de test.
+What remains to get to 8: merge the sources per target module, resolving the 54
+collisions, rename the Liquibase changelogs to `<svc>-*.xml` (step 5 of
+`.claude/agents/java-merge.md`, not started), and deduplicate the 3 test FQCNs.
 
-## 3. Ce que le premier démarrage réel a appris
+## 3. What the first real startup taught us
 
-`graal-api` n'avait **jamais** démarré. Il démarre maintenant — en 10 s dans l'image, rootfs en
-lecture seule, uid 10001, `--cap-drop ALL` — et il sert (`/actuator/health/liveness` → 200).
-Le chemin pour y arriver a révélé **six défauts** qu'aucun test ne pouvait voir, puisque aucun test
-ne montait le contexte complet (c'est fait depuis le chantier C7 du 2026-09-28 :
-`app/…/context/GraalApplicationContextTest`, par le `main`, contre un PostgreSQL jetable :
-Testcontainers par défaut — **rejoué le 2026-09-28 à 10:18** sans `GRAAL_TEST_POSTGRES_URL`,
-`postgres:16-alpine` : exécution `gardes` **73 tests, 0 rouge** ; pendant le C7, faute de Docker,
-les verts l'avaient été sur un PostgreSQL 16.15 local désigné par cette variable) :
+`graal-api` had **never** started. It starts now — in 10 s in the image, read-only
+rootfs, uid 10001, `--cap-drop ALL` — and it serves (`/actuator/health/liveness` → 200).
+Getting there revealed **six defects** that no test could see, since no test
+loaded the full context (this is done since workstream C7 of 2026-09-28:
+`app/…/context/GraalApplicationContextTest`, through `main`, against a disposable PostgreSQL:
+Testcontainers by default — **re-run on 2026-09-28 at 10:18** without `GRAAL_TEST_POSTGRES_URL`,
+`postgres:16-alpine`: `guards` execution **73 tests, 0 red**; during C7, for lack of Docker,
+the green runs had been obtained on a local PostgreSQL 16.15 designated by that variable):
 
-| # | Défaut | Correctif |
+| # | Defect | Fix |
 |---|---|---|
-| 1 | Neuf classes nommées `JacksonConfiguration`, `DomainConfiguration`, `RestApiConfig`… → neuf beans de même nom (`ConflictingBeanDefinitionException`) | `FullyQualifiedAnnotationBeanNameGenerator` sur la `SpringApplication` |
-| 2 | Les 57 interfaces clientes Feign générées ont un `contextId = "${x.contextId:${x.name}}"` : placeholder imbriqué sans défaut → `Service id not legal hostname (${catalog.name})` | `feign-loopback.yml`, généré depuis les sources générées — fichier, clients et dépendance Feign supprimés au chantier C6 (2026-09-27), remplacés par les ponts en mémoire de `graal.systems.app.bridge` |
-| 3 | `clients/notification` était le seul des neuf à avoir son `@ConditionalOnProperty` **commenté** (depuis le legacy) : l'intercepteur OIDC était construit sans identifiants et échouait | condition remise en service |
-| 4 | `TimelineConfig` balayait `fr.layer4.data.job.timeline.remote`, paquet **qui n'existe plus** (module écarté au S0) : `ActivityRepositoryAdapter` n'était jamais trouvé | balayage corrigé vers `…timeline.local` |
-| 5 | `system/extensions/api-docs` tire **springdoc-openapi 1.5.8** (ligne Boot 2, ère javax) : `NoClassDefFoundError: LocalVariableTableParameterNameDiscoverer` sous Spring 7 | **coupé par son drapeau** `graal.system.api-docs.enabled=false` — premier usage réel du tableau |
-| 6 | 27 propriétés obligatoires n'existaient plus (elles vivaient dans les `platform-<service>.yml` des anciens serveurs) : une seule manquante fait échouer tout le démarrage | `graal-defaults.yml`, une ligne par propriété, valeurs vides et placeholders `${VAR}` |
+| 1 | Nine classes named `JacksonConfiguration`, `DomainConfiguration`, `RestApiConfig`… → nine beans with the same name (`ConflictingBeanDefinitionException`) | `FullyQualifiedAnnotationBeanNameGenerator` on the `SpringApplication` |
+| 2 | The 57 generated Feign client interfaces have a `contextId = "${x.contextId:${x.name}}"`: a nested placeholder with no default → `Service id not legal hostname (${catalog.name})` | `feign-loopback.yml`, generated from the generated sources — file, clients and Feign dependency removed in workstream C6 (2026-09-27), replaced by the in-memory bridges of `graal.systems.app.bridge` |
+| 3 | `clients/notification` was the only one of the nine with its `@ConditionalOnProperty` **commented out** (since the legacy code): the OIDC interceptor was built without credentials and failed | condition restored |
+| 4 | `TimelineConfig` scanned `fr.layer4.data.job.timeline.remote`, a package that **no longer exists** (module dropped at S0): `ActivityRepositoryAdapter` was never found | scan corrected to `…timeline.local` |
+| 5 | `system/extensions/api-docs` pulls in **springdoc-openapi 1.5.8** (Boot 2 line, javax era): `NoClassDefFoundError: LocalVariableTableParameterNameDiscoverer` under Spring 7 | **switched off by its flag** `graal.system.api-docs.enabled=false` — first real use of the flag table |
+| 6 | 27 mandatory properties no longer existed (they lived in the old servers' `platform-<service>.yml` files): a single missing one makes the whole startup fail | `graal-defaults.yml`, one line per property, empty values and `${VAR}` placeholders |
 
-## 4. Ce qui n'est PAS vérifié
+## 4. What is NOT verified
 
-- **Aucune base, aucun Keycloak.** `/actuator/health` répond **503** (`DOWN`) : c'est le bon
-  comportement, pas un défaut. Liquibase n'a jamais tourné, aucune requête R2DBC n'a été exécutée.
-- **Les routes publiques ne répondent pas encore comme prévu sans base** :
-  `GET /api/v1/tenants/{id}?attribute=realm` rend 401 et non 200, parce que le
-  `TenantBasedReactiveAuthenticationManagerResolver` doit résoudre le locataire en base pour
-  décider ; `POST /api/v1/devices` et `POST /api/v1/tickets` rendent 403. À re-mesurer avec une
-  base seedée, c'est le travail de la boucle locale.
-- **Les 501 `feature_disabled` n'ont jamais été observés sur le fil** : ils demandent une requête
-  authentifiée qui atteigne un des quatre ports bouchonnés.
-- **`wrapper-mlflow` n'est pas monté** dans `app` (son `RestApiConfig` balaie un paquet qui
-  contient aussi son `@SpringBootApplication` et son `@EnableWebFluxSecurity`).
-- **L'image pèse 588 Mo**, le jar 289 Mo pour **577 dépendances**, dont des jars que plus rien ne
-  devrait tirer : `snowflake-jdbc` (30 Mo), `stripe-java` (6,8 Mo), `hadoop-*`, `Saxon-HE`. C'est
-  de l'hygiène de dépendances, pas traité ici.
-- **Rien n'a tourné sur un cluster** : ni PSA restricted réel, ni probes Kubernetes.
+- **No database, no Keycloak.** `/actuator/health` answers **503** (`DOWN`): that is the correct
+  behavior, not a defect. Liquibase has never run, no R2DBC query has been executed.
+- **Public routes do not yet respond as expected without a database**:
+  `GET /api/v1/tenants/{id}?attribute=realm` returns 401 rather than 200, because
+  `TenantBasedReactiveAuthenticationManagerResolver` has to resolve the tenant in the database to
+  decide; `POST /api/v1/devices` and `POST /api/v1/tickets` return 403. To be measured again with a
+  seeded database; that is the job of the local loop.
+- **The 501 `feature_disabled` responses have never been observed on the wire**: they require an
+  authenticated request that reaches one of the four stubbed ports.
+- **`wrapper-mlflow` is not mounted** in `app` (its `RestApiConfig` scans a package that
+  also contains its `@SpringBootApplication` and its `@EnableWebFluxSecurity`).
+- **The image weighs 588 MB**, the jar 289 MB for **577 dependencies**, including jars that nothing
+  should pull in any more: `snowflake-jdbc` (30 MB), `stripe-java` (6.8 MB), `hadoop-*`, `Saxon-HE`. That is
+  dependency hygiene, not addressed here.
+- **Nothing has run on a cluster**: no real restricted PSA, no Kubernetes probes.
 
-## 5. L'image
+## 5. The image
 
-`backend/Dockerfile`, cible `registry.example.com/graal/graal-api:<tag>`. **Rien n'est poussé
-depuis ce dépôt.**
+`backend/Dockerfile`, target `registry.example.com/graal/graal-api:<tag>`. **Nothing is pushed
+from this repository.**
 
-- base `eclipse-temurin:25-jre` **épinglée par digest** (`sha256:bb036ed6…`, OpenJDK 25.0.4+7 LTS,
-  relevé le 2026-09-25) ;
-- `uid 10001`, `runAsNonRoot` compatible (uid numérique, pas de nom) ;
-- **rootfs en lecture seule** : `-Djava.io.tmpdir=/tmp` ET `-XX:-UsePerfData` — sans le second, la
-  JVM écrit `hsperfdata` sous `/tmp` *avant* de lire `java.io.tmpdir` ;
-- **forme mince** : `COPY app/target/graal-api.jar`, conformément au contrat du pipeline CI (quand
-  Kaniko démarre, `backend/` porte déjà les jars de `mvnw verify`). L'étape multi-stage ne compile
-  rien, elle éclate le jar en couches (dépendances / loader / snapshots / application) pour ne pas
-  repousser 290 Mo à chaque commit ;
-- **pas de `.dockerignore`** dans `backend/` : en ajouter un qui exclurait `*/target/` casserait
-  le build CI.
+- `eclipse-temurin:25-jre` base **pinned by digest** (`sha256:bb036ed6…`, OpenJDK 25.0.4+7 LTS,
+  recorded on 2026-09-25);
+- `uid 10001`, compatible with `runAsNonRoot` (numeric uid, not a name);
+- **read-only rootfs**: `-Djava.io.tmpdir=/tmp` AND `-XX:-UsePerfData` — without the latter, the
+  JVM writes `hsperfdata` under `/tmp` *before* reading `java.io.tmpdir`;
+- **thin form**: `COPY app/target/graal-api.jar`, per the CI pipeline contract (by the time
+  Kaniko starts, `backend/` already holds the jars from `mvnw verify`). The multi-stage step compiles
+  nothing; it explodes the jar into layers (dependencies / loader / snapshots / application) so that
+  290 MB are not pushed again on every commit;
+- **no `.dockerignore`** in `backend/`: adding one that excluded `*/target/` would break
+  the CI build.
 
-Vérifié localement :
+Verified locally:
 
 ```
 docker build -t graal-api:s2-local -f backend/Dockerfile backend
@@ -107,49 +107,49 @@ docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=256m \
 # GET /actuator/health/liveness -> 200
 ```
 
-Une seule réplique, stratégie `Recreate` côté chart : websocket, watcher et cron sont en mémoire.
-Rien dans `app` ne suppose plusieurs répliques.
+A single replica, `Recreate` strategy in the chart: websocket, watcher and cron are in memory.
+Nothing in `app` assumes multiple replicas.
 
-## 6. C8 : la fusion en trois poms (2026-09-28 → 29)
+## 6. C8: the merge into three POMs (2026-09-28 → 29)
 
-Cible retenue par la revue du 2026-09-27 : **parent + `protocol` + `app`**, pas huit modules (huit
-poms garderaient le piège `-pl … -am` sans rien apporter que Modulith ne donne). `protocol` garde son
-chemin : `web/apps/mcp/test/contract.test.ts` le lit.
+Target chosen by the review of 2026-09-27: **parent + `protocol` + `app`**, not eight modules (eight
+POMs would keep the `-pl … -am` trap without bringing anything that Modulith does not provide). `protocol` keeps its
+path: `web/apps/mcp/test/contract.test.ts` reads it.
 
-**Méthode.** Un contexte à la fois, dans l'ordre tenant → iam → notification → billing → support →
-meta → code → wrapper-mlflow → system → firewall → shared (un contexte ne part que quand plus rien
-de ce qui reste n'en dépend : chaque étape compile). Par contexte, deux commits : un **move pur**
-(`tools/c8/move.sh`, `git mv` seuls, arrêt sur collision, 11 commits et **1 607 fichiers, tous en
-R100**) puis un commit **pom** (`tools/c8/pom.py` : dépendances externes directes reportées dans
-`app`, scope le plus large, exclusions en intersection, BOM importés, jamais une déclaration plus
-étroite que le scope déjà résolu). Après chaque étape, `tools/c8/check.sh` compare la liste runtime
-externe d'`app` à la base, et un `verify` complet compare la **liste des tests, nom par nom et
-statut par statut** (`tools/c8/tests.py`).
+**Method.** One context at a time, in the order tenant → iam → notification → billing → support →
+meta → code → wrapper-mlflow → system → firewall → shared (a context only moves once nothing left
+behind depends on it: every step compiles). Two commits per context: a **pure move**
+(`tools/c8/move.sh`, `git mv` only, stops on collision, 11 commits and **1,607 files, all
+R100**) then a **pom** commit (`tools/c8/pom.py`: direct external dependencies carried over into
+`app`, broadest scope, intersected exclusions, imported BOMs, never a declaration
+narrower than the scope already resolved). After each step, `tools/c8/check.sh` compares the external
+runtime list of `app` with the baseline, and a full `verify` compares the **test list, name by name and
+status by status** (`tools/c8/tests.py`).
 
-**Ce que la fusion a demandé**, chaque point mesuré à l'étape où il est apparu :
+**What the merge required**, each item measured at the step where it appeared:
 
-| Problème | Correctif |
+| Problem | Fix |
 |---|---|
-| 33 `logback.xml` et 30 `application.yml` de test sur un seul classpath ; un `application.yml` de test aurait masqué celui d'`app/src/main` | un seul `logback.xml` ; les 10 `application.yml` porteurs de configuration deviennent `application-<ctx>-test.yml` + `@ActiveProfiles` (26 tests) |
-| le contexte complet ramassait les configurations de TEST des modules (`RepositoryTestConfiguration` : `instantFactory` en double) | les 50 `@ComponentScan` excluent `TypeExcludeFilter` ; `ModuleTestClassesExclusion` (listener de test, `spring.factories` de test) y enregistre un délégué **pour `GraalApplication` seulement** |
-| JUnit 4 (`migrationsupport`) désarmait le filtrage par tag : l'exécution `gardes` ne trouvait **aucun** test, et les gardes rouges passaient en `default-test` | plus aucun test JUnit 4 ; `migrationsupport` retiré |
-| les tests de handler (`TestApplication`) voyaient `spring-boot-security`, qu'aucun module `rest-api` n'avait : 401/403 partout | `@ModuleTestApplication` (test d'`app`) : un `@SpringBootApplication` qui exclut l'auto-configuration de sécurité |
-| la `TestApplication` de `system.api` ramassait celle de `system.api.admin` | `@ComponentScan` direct qui exclut `admin|common|data`, comme `RestApiConfig` |
-| la médiation Maven (« le plus proche gagne ») change de chemin en aplatissant l'arbre | bloc `C8-MEDIATION` d'`app/pom.xml` : les versions du jar d'avant figées (commons-compress 1.19, jaxb-api 2.3.1, commons-collections4 4.5.0, commons-text 1.15.0) ; liquibase-core, mssql-jdbc et reactor-extra, déclarés en version explicite par des modules, portent la version du jar ; les exclusions posées sur `kubernetes-scheduler` reposées sur les deux `hadoop-*` |
-| `wrapper-mlflow` n'était dans aucun jar : à la racine du classpath, son `logback-spring.xml` serait devenu celui de graal-api | ressources sous `app/src/main/resources/mlflow/` ; `ModularityTest` ignore `graal.systems.mlflow` (non monté, C14) |
+| 33 test `logback.xml` and 30 test `application.yml` files on a single classpath; a test `application.yml` would have masked the one in `app/src/main` | a single `logback.xml`; the 10 `application.yml` files that carried configuration become `application-<ctx>-test.yml` + `@ActiveProfiles` (26 tests) |
+| the full context picked up the modules' TEST configurations (`RepositoryTestConfiguration`: duplicated `instantFactory`) | the 50 `@ComponentScan` annotations exclude `TypeExcludeFilter`; `ModuleTestClassesExclusion` (test listener, test `spring.factories`) registers a delegate there **for `GraalApplication` only** |
+| JUnit 4 (`migrationsupport`) disarmed tag filtering: the `guards` execution found **no** test, and the red guards ran in `default-test` | no JUnit 4 tests left; `migrationsupport` removed |
+| the handler tests (`TestApplication`) saw `spring-boot-security`, which no `rest-api` module had: 401/403 everywhere | `@ModuleTestApplication` (an `app` test): a `@SpringBootApplication` that excludes security auto-configuration |
+| the `TestApplication` of `system.api` picked up that of `system.api.admin` | a direct `@ComponentScan` that excludes `admin|common|data`, like `RestApiConfig` |
+| Maven mediation ("nearest wins") changes path when the tree is flattened | `C8-MEDIATION` block in `app/pom.xml`: versions pinned to those of the previous jar (commons-compress 1.19, jaxb-api 2.3.1, commons-collections4 4.5.0, commons-text 1.15.0); liquibase-core, mssql-jdbc and reactor-extra, declared with explicit versions by modules, carry the jar's version; the exclusions set on `kubernetes-scheduler` set again on the two `hadoop-*` |
+| `wrapper-mlflow` was in no jar: at the root of the classpath, its `logback-spring.xml` would have become graal-api's | resources under `app/src/main/resources/mlflow/`; `ModularityTest` ignores `graal.systems.mlflow` (not mounted, C14) |
 
-**Mesure finale**, contre `main` (`c096d99b`) le même jour, même poste :
+**Final measurement**, against `main` (`c096d99b`) on the same day, same workstation:
 
 | | `main` | C8 |
 |---|---|---|
-| poms | 91 | **3** |
-| tests / rouges / gardes | 628 / 78 / 73 verts | **628 / 78 / 73 verts, 0 écart nom par nom** |
-| dépendances runtime externes | 474 | 475 : **+ `mlflow-client` 2.13.1** (la façade MLflow est compilée dans `app`) |
-| `BOOT-INF/lib` | 531 | 464 : 68 jars internes en moins, aucun jar externe retiré ni changé de version |
-| `graal-api.jar` | 270,4 Mo | 279,1 Mo |
-| `verify -T1C -o` | 5 min 55 | 5 min 56 |
+| POMs | 91 | **3** |
+| tests / red / guards | 628 / 78 / 73 green | **628 / 78 / 73 green, 0 name-by-name differences** |
+| external runtime dependencies | 474 | 475: **+ `mlflow-client` 2.13.1** (the MLflow facade is compiled into `app`) |
+| `BOOT-INF/lib` | 531 | 464: 68 fewer internal jars, no external jar removed or changed in version |
+| `graal-api.jar` | 270.4 MB | 279.1 MB |
+| `verify -T1C -o` | 5 min 55 s | 5 min 56 s |
 
-**Pas fait dans C8** : `surefire forkCount=1C` (paralléliser les forks avec Testcontainers est un
-changement d'exécution à mesurer à part) ; la montée des versions figées par `C8-MEDIATION`
-(commons-compress 1.19 est vulnérable) ; le montage de MLflow (C14).
+**Not done in C8**: `surefire forkCount=1C` (parallelizing forks with Testcontainers is an
+execution change to be measured separately); upgrading the versions pinned by `C8-MEDIATION`
+(commons-compress 1.19 is vulnerable); mounting MLflow (C14).
 

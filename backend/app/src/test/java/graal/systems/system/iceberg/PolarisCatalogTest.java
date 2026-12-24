@@ -38,11 +38,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Ce que graal-api tient dans Polaris (ADR 0087), contre un Polaris en mémoire ({@link FakePolaris}) :
- * catalogue S3 à STS sans clé ni surcharge, droits de la plateforme, namespace et rôles par locataire,
- * PROJECTION du RBAC (écrite à l'usage, RETIRÉE par la réconciliation quand le droit disparaît dans graal,
- * ou quand personne n'aurait dû la poser), enregistrement sans copie et réconciliation inverse sur un vrai
- * PostgreSQL (le catalogue JDBC).
+ * What graal-api holds in Polaris (ADR 0087), against an in-memory Polaris ({@link FakePolaris}):
+ * S3 catalog with STS without a key or override, platform grants, namespace and roles per tenant,
+ * PROJECTION of RBAC (written on use, REMOVED by reconciliation when the permission disappears in graal,
+ * or when nobody should have set it), registration without copy and reverse reconciliation on a real
+ * PostgreSQL (the JDBC catalog).
  */
 class PolarisCatalogTest {
 
@@ -50,8 +50,8 @@ class PolarisCatalogTest {
     private IcebergOidcIssuer issuer;
     private InMemoryRbac rbac;
     private PolarisCatalog catalog;
-    private final Tenant energie = tenant("energie-demo");
-    private final Tenant autre = tenant("autre-locataire");
+    private final Tenant energy = tenant("energie-demo");
+    private final Tenant another = tenant("other-tenant");
 
     static Tenant tenant(String id) {
         Tenant t = new Tenant();
@@ -78,7 +78,7 @@ class PolarisCatalogTest {
         return catalog(jdbc, settings(this.polaris.url(), PolarisSettings.Mode.REST));
     }
 
-    /** Les drapeaux de la bascule (ADR 0084 §5), le reste comme {@link #settings}. */
+    /** The switchover flags (ADR 0084 §5), the rest like {@link #settings}. */
     PolarisSettings flags(PolarisSettings.Mode mode, boolean shadowRegister, boolean facadeFrozen, boolean reverse) {
         PolarisSettings b = settings(this.polaris.url(), mode);
         return new PolarisSettings(mode, b.url(), b.catalog(), b.realm(), shadowRegister, b.reconcileEvery(), b.storage(), facadeFrozen, reverse);
@@ -88,7 +88,7 @@ class PolarisCatalogTest {
         TenantManagerInputPort tenants = new TenantManagerInputPort() {
             @Override
             public Mono<Tenant> findTenantById(String id) {
-                // « fantome » : un locataire SUPPRIMÉ (ou qui n'a jamais existé).
+                // "fantome": a DELETED tenant (or one that never existed).
                 return id.startsWith("fantome") ? Mono.empty() : Mono.just(tenant(id));
             }
 
@@ -145,13 +145,13 @@ class PolarisCatalogTest {
         return this.catalog.projectCurrentPrincipal(tenant).contextWrite(ReactiveSecurityContextHolder.withAuthentication(auth)).block();
     }
 
-    /** Les rôles de principal d'un principal de Polaris. */
+    /** The principal roles of a Polaris principal. */
     List<String> rolesOf(String principal) {
         return new ArrayList<>(this.polaris.principals.getOrDefault(principal, java.util.Set.of()));
     }
 
     @Test
-    @DisplayName("amorce : catalogue INTERNAL à la racine du bucket, S3 à STS sans clé, kmsUnavailable, purge au DROP COUPÉE (ADR 0117) ; Trino : un rôle, un droit")
+    @DisplayName("bootstrap: INTERNAL catalog at the root of the bucket, S3 with STS without a key, kmsUnavailable, purge on DROP DISABLED (ADR 0117); Trino: one role, one permission")
     void prepare() {
         this.catalog.prepare();
         this.catalog.prepare();
@@ -159,7 +159,7 @@ class PolarisCatalogTest {
         JsonNode c = this.polaris.catalog;
         assertThat(c.path("type").asString("")).isEqualTo("INTERNAL");
         assertThat(c.path("properties").path("default-base-location").asString("")).isEqualTo("s3://graal-iceberg/");
-        // ADR 0117 (#446) : Polaris ne purge jamais ; graal-api efface les fichiers lui-même, à débit plafonné.
+        // ADR 0117 (#446): Polaris never purges; graal-api erases the files itself, at a capped rate.
         assertThat(c.path("properties").path("polaris.config.drop-with-purge.enabled").asString("")).isEqualTo("false");
         JsonNode st = c.path("storageConfigInfo");
         assertThat(st.path("storageType").asString("")).isEqualTo("S3");
@@ -171,7 +171,7 @@ class PolarisCatalogTest {
         assertThat(st.path("stsEndpoint").asString("")).isEqualTo("http://rgw.local:7480");
         assertThat(st.path("kmsUnavailable").asBoolean(false)).isTrue();
         assertThat(st.path("pathStyleAccess").asBoolean(false)).isTrue();
-        // Polaris prend les clés S3 de SON environnement : aucune ne part dans la requête.
+        // Polaris takes the S3 keys from ITS environment: none goes into the request.
         assertThat(c.toString()).doesNotContain("AK-POLARIS").doesNotContain("SK-POLARIS");
         assertThat(this.polaris.catalogRoles.get("graal_trino")).containsExactly(FakePolaris.grant("catalog", "", "CATALOG_MANAGE_CONTENT"));
         assertThat(this.polaris.principalRoles.get("graal_trino")).containsExactly("graal_trino");
@@ -179,12 +179,12 @@ class PolarisCatalogTest {
     }
 
     @Test
-    @DisplayName("un catalogue existant : propriétés hors liste blanche retirées (alias historiques compris), droits posés hors de graal retirés")
+    @DisplayName("an existing catalog: properties not on the allowlist removed (historical aliases included), permissions set outside graal removed")
     void driftIsRepaired() {
         this.catalog.prepare();
         ((tools.jackson.databind.node.ObjectNode) this.polaris.catalog.path("properties"))
                 .put("polaris.config.allow.unstructured.table.location", "true").put("polaris.config.drop-with-purge.enabled", "true")
-                // Alias historique sans préfixe (FeatureConfiguration#legacyCatalogConfig de Polaris 1.8.0).
+                // Historical alias without prefix (FeatureConfiguration#legacyCatalogConfig of Polaris 1.8.0).
                 .put("allow.overlapping.table.location", "true");
         this.polaris.catalogRoles.get("graal_trino").add(FakePolaris.grant("catalog", "", "CATALOG_MANAGE_ACCESS"));
         this.polaris.principalRoles.get("graal_trino").add("catalog_admin");
@@ -197,7 +197,7 @@ class PolarisCatalogTest {
         assertThat(props.has("polaris.config.allow.unstructured.table.location")).isFalse();
         assertThat(props.has("allow.overlapping.table.location")).isFalse();
         assertThat(props.size()).isEqualTo(2);
-        // Remise à false : une purge de Polaris rouvrirait #446 pour tous les locataires.
+        // Reset to false: a purge by Polaris would reopen #446 for all tenants.
         assertThat(props.path("polaris.config.drop-with-purge.enabled").asString("")).isEqualTo("false");
         assertThat(props.path("default-base-location").asString("")).isEqualTo("s3://graal-iceberg/");
         assertThat(this.polaris.catalogRoles.get("graal_trino")).containsExactly(FakePolaris.grant("catalog", "", "CATALOG_MANAGE_CONTENT"));
@@ -206,9 +206,9 @@ class PolarisCatalogTest {
     }
 
     @Test
-    @DisplayName("namespace du locataire : t_<id>, emplacement calculé sous la base (reprise sans copie), graal.tenant, trois rôles aux droits exacts")
+    @DisplayName("tenant namespace: t_<id>, location computed under the base (takeover without copy), graal.tenant, three roles with the exact permissions")
     void tenantNamespace() {
-        String ns = this.catalog.ensureTenantNamespace(this.energie).block();
+        String ns = this.catalog.ensureTenantNamespace(this.energy).block();
         assertThat(ns).isEqualTo("t_energie_demo");
         JsonNode n = this.polaris.namespaces.get("t_energie_demo");
         assertThat(n.path("properties").path("location").asString("")).isEqualTo("s3://graal-iceberg/t_energie_demo/");
@@ -223,37 +223,37 @@ class PolarisCatalogTest {
                 FakePolaris.grant("namespace", "t_energie_demo", "TABLE_WRITE_DATA"));
         assertThat(this.polaris.catalogRoles.get("t_energie_demo__delete")).containsExactly(
                 FakePolaris.grant("namespace", "t_energie_demo", "TABLE_DROP"));
-        // Aucun droit de gestion, d'écriture des propriétés du namespace (graal.tenant), de suppression du namespace
-        // ni de VUE (revue de sécurité du lot Polaris, point 1 : une vue redéfinie contournerait le contrôle EXPLAIN).
+        // No management permission, no writing of namespace properties (graal.tenant), no namespace deletion
+        // and no VIEW (security review of the Polaris lot, item 1: a redefined view would bypass the EXPLAIN check).
         assertThat(this.polaris.catalogRoles.entrySet().stream().filter(e -> e.getKey().startsWith("t_")).flatMap(e -> e.getValue().stream()))
                 .noneMatch(g -> g.contains("MANAGE") || g.contains("NAMESPACE_WRITE_PROPERTIES") || g.contains("NAMESPACE_DROP")
                         || g.contains("FULL_METADATA") || g.contains("VIEW_"));
         for (String r : List.of("t_energie_demo__read", "t_energie_demo__edit", "t_energie_demo__delete")) {
             assertThat(this.polaris.principalRoles.get(r)).containsExactly(r);
         }
-        assertThat(this.catalog.ensureTenantNamespace(this.energie).block()).isEqualTo(ns);
+        assertThat(this.catalog.ensureTenantNamespace(this.energy).block()).isEqualTo(ns);
     }
 
     @Test
-    @DisplayName("projection : Reader → lecture, Contributor → lecture+édition, Owner → +suppression, sans droit → aucun rôle ; sujet <locataire>~<id>")
+    @DisplayName("projection: Reader → read, Contributor → read+edit, Owner → +delete, without permission → no role; subject <tenant>~<id>")
     void projection() {
-        this.rbac.grant(this.energie, "u-reader", "/catalog/read");
-        this.rbac.grant(this.energie, "u-contrib", "/catalog/read", "/catalog/edit", "/catalog/create", "/catalog/admin");
-        this.rbac.grant(this.energie, "u-owner", "/catalog/read", "/catalog/edit", "/catalog/delete");
-        assertThat(projectAs(this.energie, user("energie-demo", "u-reader"))).isEqualTo("energie-demo~u-reader");
-        projectAs(this.energie, user("energie-demo", "u-contrib"));
-        projectAs(this.energie, user("energie-demo", "u-owner"));
-        projectAs(this.energie, user("energie-demo", "u-sans-droit"));
+        this.rbac.grant(this.energy, "u-reader", "/catalog/read");
+        this.rbac.grant(this.energy, "u-contrib", "/catalog/read", "/catalog/edit", "/catalog/create", "/catalog/admin");
+        this.rbac.grant(this.energy, "u-owner", "/catalog/read", "/catalog/edit", "/catalog/delete");
+        assertThat(projectAs(this.energy, user("energie-demo", "u-reader"))).isEqualTo("energie-demo~u-reader");
+        projectAs(this.energy, user("energie-demo", "u-contrib"));
+        projectAs(this.energy, user("energie-demo", "u-owner"));
+        projectAs(this.energy, user("energie-demo", "u-without-rights"));
         assertThat(rolesOf("energie-demo~u-reader")).containsExactly("t_energie_demo__read");
         assertThat(rolesOf("energie-demo~u-contrib")).containsExactlyInAnyOrder("t_energie_demo__read", "t_energie_demo__edit");
         assertThat(rolesOf("energie-demo~u-owner")).containsExactlyInAnyOrder("t_energie_demo__read", "t_energie_demo__edit", "t_energie_demo__delete");
-        assertThat(rolesOf("energie-demo~u-sans-droit")).isEmpty();
-        // Un identifiant qui contient le séparateur ne devient jamais un principal (il usurperait un autre locataire).
-        assertThatThrownBy(() -> projectAs(this.energie, user("energie-demo", "autre~x")))
+        assertThat(rolesOf("energie-demo~u-without-rights")).isEmpty();
+        // An id that contains the separator never becomes a principal (it would usurp another tenant).
+        assertThatThrownBy(() -> projectAs(this.energy, user("energie-demo", "other~x")))
                 .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
     }
 
-    /** Les droits « type|chemin|privilège » attendus du rôle d'un moteur sur {@code ns}. */
+    /** The "type|path|privilege" grants expected from an engine's role on {@code ns}. */
     static java.util.Set<String> engineGrants(String ns) {
         java.util.Set<String> out = new java.util.LinkedHashSet<>();
         for (String p : List.of("NAMESPACE_LIST", "NAMESPACE_READ_PROPERTIES", "TABLE_READ_DATA", "TABLE_CREATE", "TABLE_WRITE_DATA", "TABLE_DROP")) {
@@ -263,82 +263,82 @@ class PolarisCatalogTest {
     }
 
     @Test
-    @DisplayName("ADR 0113, suite 1 : le moteur a SON rôle — lire, créer, écrire, TABLE_DROP sur SON espace seulement ; aucun rôle partagé ; supprimé avec l'entrepôt ; la réconciliation le laisse")
+    @DisplayName("ADR 0113, follow-up 1: the engine has ITS OWN role — read, create, write, TABLE_DROP on ITS space only; no shared role; deleted with the warehouse; reconciliation leaves it")
     void enginePrincipal() {
-        this.catalog.createEnginePrincipal(this.energie, "dwh1").block();
+        this.catalog.createEnginePrincipal(this.energy, "dwh1").block();
         String principal = "energie-demo~" + PolarisCatalog.enginePrincipalId("dwh1");
         String role = "t_energie_demo__engine-dwh1";
-        // Son seul rôle de principal : le sien ; aucun des rôles partagés avec les jetons de graal.
+        // Its only principal role: its own; none of the roles shared with graal tokens.
         assertThat(rolesOf(principal)).containsExactly(role);
-        // Son rôle de principal porte son seul rôle de catalogue, aux droits EXACTS, tous sur t_energie_demo.
+        // Its principal role carries its only catalog role, with the EXACT grants, all on t_energie_demo.
         assertThat(this.polaris.principalRoles.get(role)).containsExactly(role);
         assertThat(this.polaris.catalogRoles.get(role)).containsExactlyInAnyOrderElementsOf(engineGrants("t_energie_demo"))
                 .allMatch(g -> g.startsWith("namespace|t_energie_demo|"))
                 .noneMatch(g -> g.contains("CATALOG_") || g.contains("NAMESPACE_CREATE") || g.contains("NAMESPACE_DROP")
                         || g.contains("WRITE_PROPERTIES") || g.contains("MANAGE"));
-        // Les rôles partagés gardent leurs droits : aucun TABLE_DROP n'est entré dans __edit.
+        // The shared roles keep their grants: no TABLE_DROP entered __edit.
         assertThat(this.polaris.catalogRoles.get("t_energie_demo__edit")).noneMatch(g -> g.endsWith("TABLE_DROP"));
-        // Idempotent : rejoué (cache vidé), rien ne change ; un droit en trop posé à la main est retiré.
+        // Idempotent: replayed (cache emptied), nothing changes; an extra grant set by hand is removed.
         this.polaris.catalogRoles.get(role).add(FakePolaris.grant("catalog", "", "CATALOG_MANAGE_CONTENT"));
-        this.polaris.catalogRoles.get(role).add(FakePolaris.grant("namespace", "t_autre_locataire", "TABLE_READ_DATA"));
+        this.polaris.catalogRoles.get(role).add(FakePolaris.grant("namespace", "t_other_tenant", "TABLE_READ_DATA"));
         PolarisCatalog fresh = catalog(null);
-        fresh.createEnginePrincipal(this.energie, "dwh1").block();
-        fresh.createEnginePrincipal(this.energie, "dwh1").block();
+        fresh.createEnginePrincipal(this.energy, "dwh1").block();
+        fresh.createEnginePrincipal(this.energy, "dwh1").block();
         assertThat(this.polaris.catalogRoles.get(role)).containsExactlyInAnyOrderElementsOf(engineGrants("t_energie_demo"));
         assertThat(rolesOf(principal)).containsExactly(role);
 
-        // Un second entrepôt a son principal ET son rôle propres ; un moteur d'un autre locataire n'a rien chez energie.
-        this.catalog.createEnginePrincipal(this.energie, "dwh2").block();
-        this.catalog.createEnginePrincipal(this.autre, "dwh9").block();
+        // A second warehouse has its own principal AND role; an engine of another tenant has nothing at energie.
+        this.catalog.createEnginePrincipal(this.energy, "dwh2").block();
+        this.catalog.createEnginePrincipal(this.another, "dwh9").block();
         assertThat(this.polaris.principals).containsKeys(principal, "energie-demo~engine-dwh2");
         assertThat(rolesOf("energie-demo~engine-dwh2")).containsExactly("t_energie_demo__engine-dwh2");
-        assertThat(rolesOf("autre-locataire~engine-dwh9")).containsExactly("t_autre_locataire__engine-dwh9")
+        assertThat(rolesOf("other-tenant~engine-dwh9")).containsExactly("t_other_tenant__engine-dwh9")
                 .noneMatch(r -> r.startsWith("t_energie_demo"));
-        assertThat(this.polaris.catalogRoles.get("t_autre_locataire__engine-dwh9")).allMatch(g -> g.startsWith("namespace|t_autre_locataire|"));
+        assertThat(this.polaris.catalogRoles.get("t_other_tenant__engine-dwh9")).allMatch(g -> g.startsWith("namespace|t_other_tenant|"));
 
-        // La réconciliation ne retire pas le rôle d'un moteur dont l'entrepôt existe, et ne le nomme pas « étranger ».
+        // Reconciliation does not remove the role of an engine whose warehouse exists, and does not call it "foreign".
         java.util.Set<String> live = new java.util.HashSet<>(java.util.Set.of("dwh1", "dwh2", "dwh9"));
         this.catalog.setEngineDirectory((t, dwh) -> live.contains(dwh) ? Mono.just(0) : Mono.empty());
         this.catalog.reconcile().block();
         assertThat(rolesOf(principal)).containsExactly(role);
-        // Un rôle de moteur posé à la main sur un autre principal lui est retiré.
+        // An engine role set by hand on another principal is removed from it.
         this.polaris.principals.get("energie-demo~engine-dwh2").add(role);
         this.catalog.reconcile().block();
         assertThat(rolesOf("energie-demo~engine-dwh2")).containsExactly("t_energie_demo__engine-dwh2");
-        // Revue ADR 0113 : l'entrepôt disparu (suppression ratée du principal) → rôles vidés, rôle du moteur supprimé.
+        // ADR 0113 review: the warehouse gone (failed deletion of the principal) → roles emptied, engine role deleted.
         live.remove("dwh2");
         this.catalog.reconcile().block();
         assertThat(rolesOf("energie-demo~engine-dwh2")).isEmpty();
         assertThat(this.polaris.catalogRoles).doesNotContainKey("t_energie_demo__engine-dwh2");
         assertThat(this.polaris.principalRoles).doesNotContainKey("t_energie_demo__engine-dwh2");
         assertThat(rolesOf(principal)).containsExactly(role);
-        // Suppression de l'entrepôt : le principal et son rôle disparaissent, l'autre reste ; rejouée, sans effet.
-        this.catalog.deleteEnginePrincipal(this.energie, "dwh1").block();
+        // Deletion of the warehouse: the principal and its role disappear, the other stays; replayed, no effect.
+        this.catalog.deleteEnginePrincipal(this.energy, "dwh1").block();
         assertThat(this.polaris.principals).doesNotContainKey(principal).containsKey("energie-demo~engine-dwh2");
         assertThat(this.polaris.catalogRoles).doesNotContainKey(role);
         assertThat(this.polaris.principalRoles).doesNotContainKey(role);
-        this.catalog.deleteEnginePrincipal(this.energie, "dwh1").block();
+        this.catalog.deleteEnginePrincipal(this.energy, "dwh1").block();
     }
 
     @Test
-    @DisplayName("ADR 0113, suite 1 : un moteur d'AVANT (rôles __read et __edit partagés) passe à son rôle propre à la réconciliation, sans perdre le lac entre les deux")
+    @DisplayName("ADR 0113, follow-up 1: an engine from BEFORE (shared __read and __edit roles) moves to its own role at reconciliation, without losing the lake in between")
     void anEngineHoldingTheSharedRolesIsMigrated() {
         this.catalog.namespaceBlocking("energie-demo");
-        String principal = "energie-demo~engine-ancien";
+        String principal = "energie-demo~engine-old";
         this.polaris.principals.put(principal, new java.util.LinkedHashSet<>(List.of("t_energie_demo__read", "t_energie_demo__edit")));
-        this.catalog.setEngineDirectory((t, dwh) -> "ancien".equals(dwh) ? Mono.just(2) : Mono.empty());
+        this.catalog.setEngineDirectory((t, dwh) -> "old".equals(dwh) ? Mono.just(2) : Mono.empty());
         PolarisCatalog.Report r = this.catalog.reconcile().block();
-        assertThat(rolesOf(principal)).containsExactly("t_energie_demo__engine-ancien");
-        assertThat(this.polaris.catalogRoles.get("t_energie_demo__engine-ancien")).containsExactlyInAnyOrderElementsOf(engineGrants("t_energie_demo"));
+        assertThat(rolesOf(principal)).containsExactly("t_energie_demo__engine-old");
+        assertThat(this.polaris.catalogRoles.get("t_energie_demo__engine-old")).containsExactlyInAnyOrderElementsOf(engineGrants("t_energie_demo"));
         assertThat(r.grantsRemoved()).isEqualTo(2);
-        // Le point de jeton (createEnginePrincipal) fait la même migration sans attendre la réconciliation.
-        this.polaris.principals.put("energie-demo~engine-autre", new java.util.LinkedHashSet<>(List.of("t_energie_demo__read")));
-        this.catalog.createEnginePrincipal(this.energie, "autre").block();
-        assertThat(rolesOf("energie-demo~engine-autre")).containsExactly("t_energie_demo__engine-autre");
+        // The token endpoint (createEnginePrincipal) does the same migration without waiting for reconciliation.
+        this.polaris.principals.put("energie-demo~engine-other", new java.util.LinkedHashSet<>(List.of("t_energie_demo__read")));
+        this.catalog.createEnginePrincipal(this.energy, "other").block();
+        assertThat(rolesOf("energie-demo~engine-other")).containsExactly("t_energie_demo__engine-other");
     }
 
     @Test
-    @DisplayName("ADR 0113, suite 1 : locataire supprimé — les rôles de ses moteurs disparaissent")
+    @DisplayName("ADR 0113, follow-up 1: tenant deleted — the roles of its engines disappear")
     void deletedTenantDropsItsEngineRoles() {
         this.catalog.prepare();
         this.polaris.putNamespace("t_fantome", Map.of("graal.tenant", "fantome"));
@@ -352,126 +352,126 @@ class PolarisCatalogTest {
     }
 
     @Test
-    @DisplayName("un droit retiré dans graal est retiré de Polaris par la réconciliation ; un principal d'un autre locataire perd le rôle ; le cache est vidé")
+    @DisplayName("a permission removed in graal is removed from Polaris by reconciliation; a principal of another tenant loses the role; the cache is cleared")
     void revocation() {
-        this.rbac.grant(this.energie, "u-a", "/catalog/read", "/catalog/edit");
-        this.rbac.grant(this.energie, "u-b", "/catalog/read");
-        this.rbac.grant(this.energie, "job-identity", "/catalog/read");
-        projectAs(this.energie, user("energie-demo", "u-a"));
-        projectAs(this.energie, user("energie-demo", "u-b"));
-        projectAs(this.energie, identity("energie-demo", "job-identity"));
-        // Un rôle que graal n'a pas posé : un principal d'un autre locataire, sur le rôle de lecture de celui-ci.
-        this.polaris.principals.put("autre-locataire~intrus", new java.util.LinkedHashSet<>(List.of("t_energie_demo__read")));
+        this.rbac.grant(this.energy, "u-a", "/catalog/read", "/catalog/edit");
+        this.rbac.grant(this.energy, "u-b", "/catalog/read");
+        this.rbac.grant(this.energy, "job-identity", "/catalog/read");
+        projectAs(this.energy, user("energie-demo", "u-a"));
+        projectAs(this.energy, user("energie-demo", "u-b"));
+        projectAs(this.energy, identity("energie-demo", "job-identity"));
+        // A role that graal did not set: a principal of another tenant, on this one's read role.
+        this.polaris.principals.put("other-tenant~intrus", new java.util.LinkedHashSet<>(List.of("t_energie_demo__read")));
 
-        this.rbac.revoke(this.energie, "u-a", "/catalog/edit");
-        this.rbac.revoke(this.energie, "u-b", "/catalog/read");
+        this.rbac.revoke(this.energy, "u-a", "/catalog/edit");
+        this.rbac.revoke(this.energy, "u-b", "/catalog/read");
         PolarisCatalog.Report r = this.catalog.reconcile().block();
 
         assertThat(r.grantsRemoved()).isEqualTo(3);
         assertThat(rolesOf("energie-demo~u-a")).containsExactly("t_energie_demo__read");
         assertThat(rolesOf("energie-demo~u-b")).isEmpty();
         assertThat(rolesOf("energie-demo~job-identity")).containsExactly("t_energie_demo__read");
-        assertThat(rolesOf("autre-locataire~intrus")).isEmpty();
-        // L'usage suivant ne repose pas un rôle retiré (le cache des droits frais a été vidé).
-        projectAs(this.energie, user("energie-demo", "u-b"));
+        assertThat(rolesOf("other-tenant~intrus")).isEmpty();
+        // The next use does not set a removed role again (the fresh permissions cache was emptied).
+        projectAs(this.energy, user("energie-demo", "u-b"));
         assertThat(rolesOf("energie-demo~u-b")).isEmpty();
     }
 
     @Test
-    @DisplayName("locataire supprimé : ses principaux perdent leurs rôles ; un rôle de catalogue inconnu est NOMMÉ, pas supprimé")
+    @DisplayName("tenant deleted: its principals lose their roles; an unknown catalog role is NAMED, not deleted")
     void deletedTenant() {
         this.catalog.prepare();
-        // La propriété ne dit pas « fantome » : le locataire, disparu, se lit dans le NOM ; le namespace n'est pas adopté.
-        this.polaris.putNamespace("t_fantome", Map.of("graal.tenant", "autre"));
+        // The property does not say "fantome": the tenant, gone, is read in the NAME; the namespace is not adopted.
+        this.polaris.putNamespace("t_fantome", Map.of("graal.tenant", "other"));
         for (String right : List.of("read", "edit", "delete")) {
             this.polaris.catalogRoles.put("t_fantome__" + right, new java.util.LinkedHashSet<>());
             this.polaris.principalRoles.put("t_fantome__" + right, new java.util.LinkedHashSet<>(List.of("t_fantome__" + right)));
         }
         this.polaris.principals.put("fantome~u", new java.util.LinkedHashSet<>(List.of("t_fantome__read", "t_fantome__edit")));
-        this.polaris.catalogRoles.put("role_manuel", new java.util.LinkedHashSet<>());
+        this.polaris.catalogRoles.put("role_manual", new java.util.LinkedHashSet<>());
 
         PolarisCatalog.Report r = this.catalog.reconcile().block();
 
         assertThat(r.failures()).isEmpty();
         assertThat(r.grantsRemoved()).isEqualTo(2);
         assertThat(rolesOf("fantome~u")).isEmpty();
-        assertThat(this.polaris.catalogRoles).containsKey("role_manuel");
-        assertThat(this.polaris.namespaces.get("t_fantome").path("properties").path("graal.tenant").asString("")).isEqualTo("autre");
+        assertThat(this.polaris.catalogRoles).containsKey("role_manual");
+        assertThat(this.polaris.namespaces.get("t_fantome").path("properties").path("graal.tenant").asString("")).isEqualTo("other");
     }
 
     @Test
-    @DisplayName("mode rest : Polaris injoignable → 503 nommé (iceberg.polaris), pas une erreur inconnue")
+    @DisplayName("rest mode: Polaris unreachable → explicit 503 (iceberg.polaris), not an unknown error")
     void unreachablePolarisIsANamedUnavailability() {
-        this.catalog.ensureTenantNamespace(this.energie).block();
+        this.catalog.ensureTenantNamespace(this.energy).block();
         this.polaris.tables.put("t_energie_demo.t", "s3://graal-iceberg/t_energie_demo/t/metadata/1.json");
         IcebergTableListing listing = new IcebergTableListing(
                 new IcebergCatalogs(new IcebergSettings("", "", "", "graal", "s3://graal-iceberg/", "", "", "us-east-1", "", "", "")), this.catalog);
         this.polaris.close();
-        assertThatThrownBy(() -> listing.loadTable(this.energie, "t").block())
+        assertThatThrownBy(() -> listing.loadTable(this.energy, "t").block())
                 .isInstanceOf(graal.systems.core.ServiceUnavailableException.class).hasMessageContaining("iceberg.polaris");
-        assertThatThrownBy(() -> listing.listTables(this.energie, 10).collectList().block())
+        assertThatThrownBy(() -> listing.listTables(this.energy, 10).collectList().block())
                 .isInstanceOf(graal.systems.core.ServiceUnavailableException.class);
     }
 
     @Test
-    @DisplayName("la base du catalogue ou ses emplacements permis déplacés hors de graal : l'amorce est REFUSÉE, aucun jeton émis")
+    @DisplayName("the catalog base or its allowed locations moved outside graal: the bootstrap is REFUSED, no token issued")
     void movedBaseBlocksPrepare() {
         this.catalog.prepare();
-        ((tools.jackson.databind.node.ObjectNode) this.polaris.catalog.path("properties")).put("default-base-location", "s3://graal-iceberg/ailleurs/");
+        ((tools.jackson.databind.node.ObjectNode) this.polaris.catalog.path("properties")).put("default-base-location", "s3://graal-iceberg/elsewhere/");
         PolarisCatalog fresh = catalog(null);
         assertThatThrownBy(fresh::prepare).isInstanceOf(IllegalStateException.class).hasMessageContaining("default-base-location");
         ((tools.jackson.databind.node.ObjectNode) this.polaris.catalog.path("properties")).put("default-base-location", "s3://graal-iceberg/");
-        ((tools.jackson.databind.node.ArrayNode) this.polaris.catalog.path("storageConfigInfo").path("allowedLocations")).add("s3://autre-bucket/");
+        ((tools.jackson.databind.node.ArrayNode) this.polaris.catalog.path("storageConfigInfo").path("allowedLocations")).add("s3://other-bucket/");
         assertThatThrownBy(fresh::prepare).isInstanceOf(IllegalStateException.class).hasMessageContaining("allowedLocations");
     }
 
     @Test
-    @DisplayName("cache des droits : un droit retiré puis remis puis retiré n'est pas gardé par une entrée encore fraîche")
+    @DisplayName("permission cache: a permission removed, restored, then removed is not kept by a still fresh entry")
     void cacheDoesNotKeepARevokedRight() {
-        this.rbac.grant(this.energie, "u-a", "/catalog/read");
-        projectAs(this.energie, user("energie-demo", "u-a"));
-        this.rbac.grant(this.energie, "u-a", "/catalog/edit");
-        projectAs(this.energie, user("energie-demo", "u-a"));
+        this.rbac.grant(this.energy, "u-a", "/catalog/read");
+        projectAs(this.energy, user("energie-demo", "u-a"));
+        this.rbac.grant(this.energy, "u-a", "/catalog/edit");
+        projectAs(this.energy, user("energie-demo", "u-a"));
         assertThat(rolesOf("energie-demo~u-a")).containsExactlyInAnyOrder("t_energie_demo__read", "t_energie_demo__edit");
-        this.rbac.revoke(this.energie, "u-a", "/catalog/edit");
-        projectAs(this.energie, user("energie-demo", "u-a"));
+        this.rbac.revoke(this.energy, "u-a", "/catalog/edit");
+        projectAs(this.energy, user("energie-demo", "u-a"));
         assertThat(rolesOf("energie-demo~u-a")).containsExactly("t_energie_demo__read");
     }
 
     @Test
-    @DisplayName("plus de lecture : les rôles de l'appelant sont retirés tout de suite, sans attendre la réconciliation")
+    @DisplayName("no more read: the caller's roles are removed right away, without waiting for reconciliation")
     void revokeCurrentPrincipal() {
-        this.rbac.grant(this.energie, "u-a", "/catalog/read", "/catalog/edit");
-        projectAs(this.energie, user("energie-demo", "u-a"));
-        this.catalog.revokeCurrentPrincipal(this.energie).contextWrite(ReactiveSecurityContextHolder.withAuthentication(user("energie-demo", "u-a"))).block();
+        this.rbac.grant(this.energy, "u-a", "/catalog/read", "/catalog/edit");
+        projectAs(this.energy, user("energie-demo", "u-a"));
+        this.catalog.revokeCurrentPrincipal(this.energy).contextWrite(ReactiveSecurityContextHolder.withAuthentication(user("energie-demo", "u-a"))).block();
         assertThat(rolesOf("energie-demo~u-a")).isEmpty();
-        // Un principal jamais projeté : rien n'est créé.
-        this.catalog.revokeCurrentPrincipal(this.energie).contextWrite(ReactiveSecurityContextHolder.withAuthentication(user("energie-demo", "inconnu"))).block();
-        assertThat(this.polaris.principals).doesNotContainKey("energie-demo~inconnu");
+        // A principal never projected: nothing is created.
+        this.catalog.revokeCurrentPrincipal(this.energy).contextWrite(ReactiveSecurityContextHolder.withAuthentication(user("energie-demo", "unknown"))).block();
+        assertThat(this.polaris.principals).doesNotContainKey("energie-demo~unknown");
     }
 
     @Test
-    @DisplayName("réconciliation : le locataire se lit dans le NOM du namespace (graal.tenant réécrite est remise) ; un rôle étranger sur un principal de locataire est retiré")
+    @DisplayName("reconciliation: the tenant is read from the NAME of the namespace (a rewritten graal.tenant is restored); a foreign role on a tenant principal is removed")
     void tenantFromNameAndForeignPrincipalRoles() {
-        this.rbac.grant(this.energie, "u-a", "/catalog/read");
-        projectAs(this.energie, user("energie-demo", "u-a"));
-        ((tools.jackson.databind.node.ObjectNode) this.polaris.namespaces.get("t_energie_demo").path("properties")).put("graal.tenant", "autre");
-        this.polaris.principals.get("energie-demo~u-a").addAll(List.of("service_admin", "t_autre_locataire__read"));
+        this.rbac.grant(this.energy, "u-a", "/catalog/read");
+        projectAs(this.energy, user("energie-demo", "u-a"));
+        ((tools.jackson.databind.node.ObjectNode) this.polaris.namespaces.get("t_energie_demo").path("properties")).put("graal.tenant", "other");
+        this.polaris.principals.get("energie-demo~u-a").addAll(List.of("service_admin", "t_other_tenant__read"));
         this.polaris.principalRoles.putIfAbsent("service_admin", new java.util.LinkedHashSet<>());
-        this.polaris.principalRoles.putIfAbsent("t_autre_locataire__read", new java.util.LinkedHashSet<>());
-        this.polaris.principals.put("energie-demo~sans-droit", new java.util.LinkedHashSet<>(List.of("t_energie_demo__edit")));
+        this.polaris.principalRoles.putIfAbsent("t_other_tenant__read", new java.util.LinkedHashSet<>());
+        this.polaris.principals.put("energie-demo~without-rights", new java.util.LinkedHashSet<>(List.of("t_energie_demo__edit")));
 
         PolarisCatalog.Report r = this.catalog.reconcile().block();
 
         assertThat(r.failures()).isEmpty();
         assertThat(this.polaris.namespaces.get("t_energie_demo").path("properties").path("graal.tenant").asString("")).isEqualTo("energie-demo");
         assertThat(rolesOf("energie-demo~u-a")).containsExactly("t_energie_demo__read");
-        assertThat(rolesOf("energie-demo~sans-droit")).isEmpty();
+        assertThat(rolesOf("energie-demo~without-rights")).isEmpty();
         assertThat(r.grantsRemoved()).isEqualTo(3);
     }
 
     @Test
-    @DisplayName("l'enregistrement d'ombre : register sans copie ; un écart n'est écrasé qu'à l'étape 4.2 ; puis la réconciliation inverse")
+    @DisplayName("shadow registration: register without copy; a discrepancy is only overwritten at step 4.2; then the reverse reconciliation")
     void registerAndReverse() throws Exception {
         ReplicaTestDatabase db = ReplicaTestDatabase.create("polaris_catalog_test");
         try (Connection c = ReplicaTestDatabase.DRIVER.connect(db.jdbcUrl, credentials(db)); Statement s = c.createStatement()) {
@@ -479,9 +479,9 @@ class PolarisCatalogTest {
                     + "table_name VARCHAR(255) NOT NULL, metadata_location VARCHAR(1000), previous_metadata_location VARCHAR(1000), "
                     + "iceberg_type VARCHAR(5), PRIMARY KEY (catalog_name, table_namespace, table_name))");
             s.execute("INSERT INTO iceberg_tables VALUES ('graal', 't_energie_demo', 'temperature_quotidienne', 's3://graal-iceberg/t_energie_demo/temperature_quotidienne/metadata/00003-a.metadata.json', null, 'TABLE')");
-            s.execute("INSERT INTO iceberg_tables VALUES ('graal', 't_energie_demo', 'preuve_sts', 's3://graal-iceberg/t_energie_demo/preuve_sts/metadata/00001-b.metadata.json', null, 'TABLE')");
-            s.execute("INSERT INTO iceberg_tables VALUES ('autre', 't_energie_demo', 'pas_le_catalogue', 's3://x/y.json', null, 'TABLE')");
-            // Revue du lot 1, point 12 : un namespace sans locataire existant n'est pas enregistré.
+            s.execute("INSERT INTO iceberg_tables VALUES ('graal', 't_energie_demo', 'proof_sts', 's3://graal-iceberg/t_energie_demo/proof_sts/metadata/00001-b.metadata.json', null, 'TABLE')");
+            s.execute("INSERT INTO iceberg_tables VALUES ('other', 't_energie_demo', 'not_the_catalogue', 's3://x/y.json', null, 'TABLE')");
+            // Review of lot 1, item 12: a namespace without an existing tenant is not registered.
             s.execute("INSERT INTO iceberg_tables VALUES ('graal', 't_fantome', 'x', 's3://graal-iceberg/t_fantome/x/metadata/1.metadata.json', null, 'TABLE')");
         }
         this.catalog = catalog(new IcebergCatalogs(new IcebergSettings(db.jdbcUrl, db.user, db.password, "graal", "s3://graal-iceberg/",
@@ -489,35 +489,35 @@ class PolarisCatalogTest {
 
         PolarisCatalog.Report first = this.catalog.register(false).block();
         assertThat(first.registered()).isEqualTo(2);
-        assertThat(first.failures()).singleElement().asString().contains("t_fantome.x").contains("sans locataire");
+        assertThat(first.failures()).singleElement().asString().contains("t_fantome.x").contains("with no existing tenant");
         assertThat(this.polaris.namespaces).doesNotContainKey("t_fantome");
         assertThat(this.polaris.namespaces.get("t_energie_demo").path("properties").path("graal.tenant").asString("")).isEqualTo("energie-demo");
         assertThat(this.polaris.tables).containsEntry("t_energie_demo.temperature_quotidienne",
                 "s3://graal-iceberg/t_energie_demo/temperature_quotidienne/metadata/00003-a.metadata.json").hasSize(2);
         assertThat(this.catalog.register(false).block().unchanged()).isEqualTo(2);
 
-        // Le JDBC avance (un run écrit encore en mode jdbc) : sans overwrite, l'écart est NOMMÉ, pas écrasé.
-        execute(db, "UPDATE iceberg_tables SET metadata_location = 's3://graal-iceberg/t_energie_demo/preuve_sts/metadata/00002-c.metadata.json' WHERE table_name = 'preuve_sts'");
+        // JDBC is ahead (a run still writes in jdbc mode): without overwrite, the gap is NAMED, not overwritten.
+        execute(db, "UPDATE iceberg_tables SET metadata_location = 's3://graal-iceberg/t_energie_demo/proof_sts/metadata/00002-c.metadata.json' WHERE table_name = 'proof_sts'");
         PolarisCatalog.Report diff = this.catalog.register(false).block();
-        assertThat(diff.failures()).anyMatch(f -> f.contains("preuve_sts")).hasSize(2);
+        assertThat(diff.failures()).anyMatch(f -> f.contains("proof_sts")).hasSize(2);
         assertThat(this.catalog.register(true).block().updated()).isEqualTo(1);
-        assertThat(this.polaris.tables.get("t_energie_demo.preuve_sts")).endsWith("00002-c.metadata.json");
+        assertThat(this.polaris.tables.get("t_energie_demo.proof_sts")).endsWith("00002-c.metadata.json");
 
-        // Retour arrière, sur de VRAIES métadonnées (la réconciliation inverse les lit et les contrôle).
+        // Rollback, on REAL metadata (reverse reconciliation reads and checks them).
         execute(db, "DELETE FROM iceberg_tables WHERE catalog_name = 'graal'");
         this.polaris.tables.clear();
         Reel reel = new Reel();
         String p = "s3://graal-iceberg/t_energie_demo/";
-        List<String> ok = reel.create("reel", null, p + "reel/data/1.parquet");               // [création, ajout]
-        List<String> fuite = reel.create("fuite", null, "s3://graal-iceberg/t_autre/vol.parquet");
-        List<String> ailleurs = reel.create("ailleurs", "s3://graal-iceberg/t_autre/ailleurs");
-        List<String> nee = reel.create("apres_bascule", null, p + "apres_bascule/data/1.parquet");
+        List<String> ok = reel.create("reel", null, p + "reel/data/1.parquet");               // [creation, append]
+        List<String> leak = reel.create("leak", null, "s3://graal-iceberg/t_other/vol.parquet");
+        List<String> elsewhere = reel.create("elsewhere", "s3://graal-iceberg/t_other/elsewhere");
+        List<String> nee = reel.create("after_switchover", null, p + "after_switchover/data/1.parquet");
         execute(db, "INSERT INTO iceberg_tables VALUES ('graal', 't_energie_demo', 'reel', '" + ok.get(0) + "', null, 'TABLE')");
-        execute(db, "INSERT INTO iceberg_tables VALUES ('graal', 't_energie_demo', 'fuite', '" + fuite.get(0) + "', null, 'TABLE')");
+        execute(db, "INSERT INTO iceberg_tables VALUES ('graal', 't_energie_demo', 'leak', '" + leak.get(0) + "', null, 'TABLE')");
         this.polaris.tables.put("t_energie_demo.reel", ok.get(1));
-        this.polaris.tables.put("t_energie_demo.fuite", fuite.get(1));
-        this.polaris.tables.put("t_energie_demo.ailleurs", ailleurs.get(0));
-        this.polaris.tables.put("t_energie_demo.apres_bascule", nee.get(1));
+        this.polaris.tables.put("t_energie_demo.leak", leak.get(1));
+        this.polaris.tables.put("t_energie_demo.elsewhere", elsewhere.get(0));
+        this.polaris.tables.put("t_energie_demo.after_switchover", nee.get(1));
         this.polaris.putNamespace("t_fantome", Map.of("graal.tenant", "fantome"));
         this.polaris.tables.put("t_fantome.x", nee.get(1));
         this.catalog.withFileIO(new org.apache.iceberg.inmemory.InMemoryFileIO());
@@ -525,45 +525,45 @@ class PolarisCatalogTest {
         PolarisCatalog.Report back = this.catalog.reverse().block();
         assertThat(back.updated()).isEqualTo(1);
         assertThat(back.registered()).isEqualTo(1);
-        // Revue du lot 1, point 2 : un fichier de données hors du préfixe dans un snapshot d'après la bascule,
-        // une table placée chez un autre locataire, un namespace sans locataire — en échec, jamais écrits.
+        // Review of lot 1, item 2: a data file outside the prefix in a snapshot from after the switchover,
+        // a table placed at another tenant, a namespace without a tenant — failed, never written.
         assertThat(back.failures()).hasSize(3)
-                .anyMatch(f -> f.startsWith("t_energie_demo.fuite") && f.contains("t_autre/vol.parquet"))
-                .anyMatch(f -> f.startsWith("t_energie_demo.ailleurs") && f.contains("outside"))
-                .anyMatch(f -> f.startsWith("t_fantome") && f.contains("sans locataire"));
+                .anyMatch(f -> f.startsWith("t_energie_demo.leak") && f.contains("t_other/vol.parquet"))
+                .anyMatch(f -> f.startsWith("t_energie_demo.elsewhere") && f.contains("outside"))
+                .anyMatch(f -> f.startsWith("t_fantome") && f.contains("with no existing tenant"));
         Map<String, String[]> rows = rows(db);
         assertThat(rows.get("reel")).containsExactly(ok.get(1), ok.get(0));
-        assertThat(rows.get("fuite")[0]).isEqualTo(fuite.get(0));
-        assertThat(rows).doesNotContainKeys("ailleurs", "x").containsKey("apres_bascule");
-        assertThat(rows.get("apres_bascule")[0]).isEqualTo(nee.get(1));
+        assertThat(rows.get("leak")[0]).isEqualTo(leak.get(0));
+        assertThat(rows).doesNotContainKeys("elsewhere", "x").containsKey("after_switchover");
+        assertThat(rows.get("after_switchover")[0]).isEqualTo(nee.get(1));
         PolarisCatalog.Report again = this.catalog.reverse().block();
         assertThat(again.unchanged()).isEqualTo(2);
         assertThat(again.registered() + again.updated()).isZero();
 
-        // Sans route : la passe périodique joue les tables selon les DRAPEAUX (tables()).
+        // Without a route: the periodic pass handles the tables according to the FLAGS (tables()).
         IcebergCatalogs jdbc = new IcebergCatalogs(new IcebergSettings(db.jdbcUrl, db.user, db.password, "graal", "s3://graal-iceberg/",
                 "", "", "us-east-1", "", "", ""));
         this.polaris.namespaces.remove("t_fantome");
         this.polaris.tables.remove("t_fantome.x");
-        this.polaris.tables.remove("t_energie_demo.ailleurs");
-        this.polaris.tables.put("t_energie_demo.fuite", fuite.get(0));
+        this.polaris.tables.remove("t_energie_demo.elsewhere");
+        this.polaris.tables.put("t_energie_demo.leak", leak.get(0));
         String reel2 = reel.append("reel", p + "reel/data/2.parquet");
         this.polaris.tables.put("t_energie_demo.reel", reel2);
-        // Aucun drapeau : rien.
+        // No flag: nothing.
         PolarisCatalog.Report idle = flagged(jdbc, PolarisSettings.Mode.JDBC, false, false, false).tables().block();
         assertThat(idle.registered() + idle.updated() + idle.unchanged()).isZero();
-        // Étape 2 (enregistrement d'ombre, façade ouverte) : l'écart est NOMMÉ, Polaris n'est pas écrasé.
+        // Step 2 (shadow registration, facade open): the gap is NAMED, Polaris is not overwritten.
         assertThat(flagged(jdbc, PolarisSettings.Mode.JDBC, true, false, false).tables().block().failures())
                 .singleElement().asString().contains("t_energie_demo.reel");
         assertThat(this.polaris.tables.get("t_energie_demo.reel")).isEqualTo(reel2);
-        // Retour arrière : reverse l'emporte sur l'enregistrement d'ombre — le JDBC reçoit reel2.
+        // Rollback: reverse takes precedence over shadow registration — JDBC receives reel2.
         assertThat(flagged(jdbc, PolarisSettings.Mode.JDBC, true, false, true).tables().block().updated()).isEqualTo(1);
         assertThat(rows(db).get("reel")[0]).isEqualTo(reel2);
-        // Étape 4.2 (façade gelée) : le JDBC est la vérité, Polaris est ÉCRASÉ.
+        // Step 4.2 (facade frozen): JDBC is the truth, Polaris is OVERWRITTEN.
         this.polaris.tables.put("t_energie_demo.reel", ok.get(0));
         assertThat(flagged(jdbc, PolarisSettings.Mode.JDBC, true, true, false).tables().block().updated()).isEqualTo(1);
         assertThat(this.polaris.tables.get("t_energie_demo.reel")).isEqualTo(reel2);
-        // Mode rest : Polaris est maître, la passe ne touche aucune table quels que soient les drapeaux.
+        // Rest mode: Polaris is the master, the pass touches no table whatever the flags.
         PolarisCatalog.Report rest = flagged(jdbc, PolarisSettings.Mode.REST, true, true, false).tables().block();
         assertThat(rest.registered() + rest.updated() + rest.unchanged()).isZero();
         assertThat(rest.failures()).isEmpty();
@@ -573,7 +573,7 @@ class PolarisCatalogTest {
         return catalog(jdbc, flags(mode, shadow, frozen, reverse)).withFileIO(new org.apache.iceberg.inmemory.InMemoryFileIO());
     }
 
-    /** De VRAIES tables Iceberg (métadonnées, manifestes) dans le FileIO en mémoire, sous s3://graal-iceberg/t_energie_demo/. */
+    /** REAL Iceberg tables (metadata, manifests) in the in-memory FileIO, under s3://graal-iceberg/t_energie_demo/. */
     static final class Reel {
         private final org.apache.iceberg.inmemory.InMemoryCatalog catalog = new org.apache.iceberg.inmemory.InMemoryCatalog();
         private final Map<String, org.apache.iceberg.Table> tables = new HashMap<>();
@@ -583,7 +583,7 @@ class PolarisCatalogTest {
             this.catalog.createNamespace(org.apache.iceberg.catalog.Namespace.of("t_energie_demo"));
         }
 
-        /** La table créée (à {@code location} si non nul), puis un ajout par fichier : un metadata.json par version. */
+        /** The table created (at {@code location} if non-null), then one append per file: one metadata.json per version. */
         List<String> create(String name, String location, String... files) {
             org.apache.iceberg.Schema schema = new org.apache.iceberg.Schema(
                     org.apache.iceberg.types.Types.NestedField.optional(1, "x", org.apache.iceberg.types.Types.LongType.get()));
@@ -614,13 +614,13 @@ class PolarisCatalogTest {
     }
 
     @Test
-    @DisplayName("le catalogue de graal lit Polaris en mode rest : colonnes par le SchemaParser d'Iceberg, dernier instantané")
+    @DisplayName("graal's catalog reads Polaris in rest mode: columns through Iceberg's SchemaParser, latest snapshot")
     void listingFromPolaris() {
-        this.catalog.ensureTenantNamespace(this.energie).block();
+        this.catalog.ensureTenantNamespace(this.energy).block();
         this.polaris.tables.put("t_energie_demo.temperature_quotidienne", "s3://graal-iceberg/t_energie_demo/t/metadata/1.json");
         IcebergTableListing listing = new IcebergTableListing(
                 new IcebergCatalogs(new IcebergSettings("", "", "", "graal", "s3://graal-iceberg/", "", "", "us-east-1", "", "", "")), this.catalog);
-        List<graal.systems.core.catalog.EngineTable> tables = listing.listTables(this.energie, 10).collectList().block();
+        List<graal.systems.core.catalog.EngineTable> tables = listing.listTables(this.energy, 10).collectList().block();
         assertThat(tables).singleElement().satisfies(t -> {
             assertThat(t.namespace()).isEqualTo("t_energie_demo");
             assertThat(t.name()).isEqualTo("temperature_quotidienne");
@@ -633,16 +633,16 @@ class PolarisCatalogTest {
             assertThat(t.snapshotAt()).isEqualTo(java.time.Instant.ofEpochMilli(1_760_000_000_000L));
             assertThat(t.metadataLocation()).isEqualTo("s3://graal-iceberg/t_energie_demo/t/metadata/1.json");
         });
-        // la borne de la synchronisation (MAX_TABLES + 1) s'applique aussi à Polaris
+        // the synchronization limit (MAX_TABLES + 1) also applies to Polaris
         this.polaris.tables.put("t_energie_demo.consommation", "s3://graal-iceberg/t_energie_demo/c/metadata/1.json");
-        assertThat(listing.listTables(this.energie, 1).collectList().block()).hasSize(1);
-        assertThat(listing.listTables(this.energie, 10).collectList().block()).hasSize(2);
+        assertThat(listing.listTables(this.energy, 1).collectList().block()).hasSize(1);
+        assertThat(listing.listTables(this.energy, 10).collectList().block()).hasSize(2);
     }
 
     @Test
-    @DisplayName("mode rest : fiche, historique et statistiques lus dans la table que Polaris pointe ; ni table ni manifeste hors du préfixe du locataire")
+    @DisplayName("rest mode: record, history and statistics read from the table that Polaris points to; no table or manifest outside the tenant prefix")
     void singleTableFromPolaris() throws Exception {
-        this.catalog.ensureTenantNamespace(this.energie).block();
+        this.catalog.ensureTenantNamespace(this.energy).block();
         this.catalog.withFileIO(new org.apache.iceberg.inmemory.InMemoryFileIO());
         IcebergTableListing listing = new IcebergTableListing(
                 new IcebergCatalogs(new IcebergSettings("", "", "", "graal", "s3://graal-iceberg/", "", "", "us-east-1", "", "", "")), this.catalog);
@@ -651,75 +651,75 @@ class PolarisCatalogTest {
         List<String> ok = reel.create("reel", null, p + "reel/data/1.parquet", p + "reel/data/2.parquet");
         this.polaris.tables.put("t_energie_demo.reel", ok.get(2));
 
-        graal.systems.core.catalog.EngineTable t = listing.loadTable(this.energie, "reel").block();
+        graal.systems.core.catalog.EngineTable t = listing.loadTable(this.energy, "reel").block();
         assertThat(t.metadataLocation()).isEqualTo(ok.get(2));
         assertThat(t.columns()).singleElement().satisfies(c -> assertThat(c.name()).isEqualTo("x"));
-        assertThat(listing.snapshots(this.energie, "reel", 10).collectList().block()).hasSize(2)
+        assertThat(listing.snapshots(this.energy, "reel", 10).collectList().block()).hasSize(2)
                 .first().satisfies(s -> assertThat(s.current()).isTrue());
-        assertThat(listing.statistics(this.energie, "reel").block().recordCount()).isEqualTo(2L);
-        assertThat(listing.loadTable(this.energie, "absente").blockOptional()).isEmpty();
+        assertThat(listing.statistics(this.energy, "reel").block().recordCount()).isEqualTo(2L);
+        assertThat(listing.loadTable(this.energy, "absent").blockOptional()).isEmpty();
 
-        // Un commit passé par Polaris pointe le manifeste d'un AUTRE locataire : ses bornes ne sont jamais relues.
+        // A commit that went through Polaris points to the manifest of ANOTHER tenant: its bounds are never read back.
         org.apache.iceberg.io.OutputFile out = new org.apache.iceberg.inmemory.InMemoryFileIO()
-                .newOutputFile("s3://graal-iceberg/t_autre/vol/metadata/" + java.util.UUID.randomUUID() + "-m0.avro");
+                .newOutputFile("s3://graal-iceberg/t_other/vol/metadata/" + java.util.UUID.randomUUID() + "-m0.avro");
         org.apache.iceberg.ManifestWriter<org.apache.iceberg.DataFile> writer =
                 org.apache.iceberg.ManifestFiles.write(2, org.apache.iceberg.PartitionSpec.unpartitioned(), out, null);
         writer.add(org.apache.iceberg.DataFiles.builder(org.apache.iceberg.PartitionSpec.unpartitioned())
-                .withPath("s3://graal-iceberg/t_autre/vol/data/1.parquet").withFileSizeInBytes(10).withRecordCount(1)
+                .withPath("s3://graal-iceberg/t_other/vol/data/1.parquet").withFileSizeInBytes(10).withRecordCount(1)
                 .withFormat(org.apache.iceberg.FileFormat.PARQUET).build());
         writer.close();
         reel.create("vol", null);
         org.apache.iceberg.Table vol = reel.tables.get("vol");
         vol.newAppend().appendManifest(writer.toManifestFile()).commit();
         this.polaris.tables.put("t_energie_demo.vol", Reel.meta(vol));
-        assertThat(listing.loadTable(this.energie, "vol").block()).isNotNull();
-        assertThatThrownBy(() -> listing.statistics(this.energie, "vol").block())
-                .isInstanceOf(org.apache.iceberg.exceptions.ForbiddenException.class).hasMessageContaining("t_autre/vol/metadata/");
+        assertThat(listing.loadTable(this.energy, "vol").block()).isNotNull();
+        assertThatThrownBy(() -> listing.statistics(this.energy, "vol").block())
+                .isInstanceOf(org.apache.iceberg.exceptions.ForbiddenException.class).hasMessageContaining("t_other/vol/metadata/");
 
-        // Une table placée chez un autre locataire : refusée dès la lecture de ses métadonnées.
-        List<String> ailleurs = reel.create("ailleurs", "s3://graal-iceberg/t_autre/ailleurs");
-        this.polaris.tables.put("t_energie_demo.ailleurs", ailleurs.get(0));
-        assertThatThrownBy(() -> listing.loadTable(this.energie, "ailleurs").block())
-                .isInstanceOf(org.apache.iceberg.exceptions.ForbiddenException.class).hasMessageContaining("t_autre/ailleurs");
+        // A table placed at another tenant: refused as soon as its metadata is read.
+        List<String> elsewhere = reel.create("elsewhere", "s3://graal-iceberg/t_other/elsewhere");
+        this.polaris.tables.put("t_energie_demo.elsewhere", elsewhere.get(0));
+        assertThatThrownBy(() -> listing.loadTable(this.energy, "elsewhere").block())
+                .isInstanceOf(org.apache.iceberg.exceptions.ForbiddenException.class).hasMessageContaining("t_other/elsewhere");
 
-        // Une LISTE de manifestes chez un autre locataire : le commit l'y a écrite (write.metadata.path), puis la
-        // propriété a été retirée — les métadonnées sont revenues sous le préfixe, pas l'instantané courant.
-        reel.create("liste", null, p + "liste/data/1.parquet");
-        org.apache.iceberg.Table liste = reel.tables.get("liste");
-        liste.updateProperties().set("write.metadata.path", "s3://graal-iceberg/t_autre/liste/metadata").commit();
-        liste.newRowDelta().addDeletes(org.apache.iceberg.FileMetadata.deleteFileBuilder(org.apache.iceberg.PartitionSpec.unpartitioned())
-                .ofPositionDeletes().withPath(p + "liste/data/1-deletes.parquet").withFileSizeInBytes(10).withRecordCount(1)
+        // A manifest LIST at another tenant: the commit wrote it there (write.metadata.path), then the
+        // property was removed — the metadata came back under the prefix, not the current snapshot.
+        reel.create("list", null, p + "list/data/1.parquet");
+        org.apache.iceberg.Table items = reel.tables.get("list");
+        items.updateProperties().set("write.metadata.path", "s3://graal-iceberg/t_other/list/metadata").commit();
+        items.newRowDelta().addDeletes(org.apache.iceberg.FileMetadata.deleteFileBuilder(org.apache.iceberg.PartitionSpec.unpartitioned())
+                .ofPositionDeletes().withPath(p + "list/data/1-deletes.parquet").withFileSizeInBytes(10).withRecordCount(1)
                 .withFormat(org.apache.iceberg.FileFormat.PARQUET).build()).commit();
-        liste.updateProperties().remove("write.metadata.path").commit();
-        String foreignList = liste.currentSnapshot().manifestListLocation();
-        assertThat(foreignList).startsWith("s3://graal-iceberg/t_autre/");
-        assertThat(Reel.meta(liste)).startsWith(p);
-        this.polaris.tables.put("t_energie_demo.liste", Reel.meta(liste));
-        assertThat(listing.loadTable(this.energie, "liste").block()).isNotNull();
-        assertThatThrownBy(() -> listing.statistics(this.energie, "liste").block())
+        items.updateProperties().remove("write.metadata.path").commit();
+        String foreignList = items.currentSnapshot().manifestListLocation();
+        assertThat(foreignList).startsWith("s3://graal-iceberg/t_other/");
+        assertThat(Reel.meta(items)).startsWith(p);
+        this.polaris.tables.put("t_energie_demo.list", Reel.meta(items));
+        assertThat(listing.loadTable(this.energy, "list").block()).isNotNull();
+        assertThatThrownBy(() -> listing.statistics(this.energy, "list").block())
                 .isInstanceOf(org.apache.iceberg.exceptions.ForbiddenException.class).hasMessageContaining(foreignList);
 
-        // Un manifeste de SUPPRESSIONS chez un autre locataire, porté par une liste sous le préfixe (ajout suivant).
-        liste.newAppend().appendFile(org.apache.iceberg.DataFiles.builder(org.apache.iceberg.PartitionSpec.unpartitioned())
-                .withPath(p + "liste/data/2.parquet").withFileSizeInBytes(10).withRecordCount(1)
+        // A DELETE manifest at another tenant, carried by a list under the prefix (next append).
+        items.newAppend().appendFile(org.apache.iceberg.DataFiles.builder(org.apache.iceberg.PartitionSpec.unpartitioned())
+                .withPath(p + "list/data/2.parquet").withFileSizeInBytes(10).withRecordCount(1)
                 .withFormat(org.apache.iceberg.FileFormat.PARQUET).build()).commit();
-        assertThat(liste.currentSnapshot().manifestListLocation()).startsWith(p);
-        List<org.apache.iceberg.ManifestFile> deletes = liste.currentSnapshot().deleteManifests(liste.io());
-        assertThat(deletes).singleElement().satisfies(m -> assertThat(m.path()).startsWith("s3://graal-iceberg/t_autre/"));
-        this.polaris.tables.put("t_energie_demo.liste", Reel.meta(liste));
-        assertThatThrownBy(() -> listing.statistics(this.energie, "liste").block())
+        assertThat(items.currentSnapshot().manifestListLocation()).startsWith(p);
+        List<org.apache.iceberg.ManifestFile> deletes = items.currentSnapshot().deleteManifests(items.io());
+        assertThat(deletes).singleElement().satisfies(m -> assertThat(m.path()).startsWith("s3://graal-iceberg/t_other/"));
+        this.polaris.tables.put("t_energie_demo.list", Reel.meta(items));
+        assertThatThrownBy(() -> listing.statistics(this.energy, "list").block())
                 .isInstanceOf(org.apache.iceberg.exceptions.ForbiddenException.class).hasMessageContaining(deletes.get(0).path());
 
-        // s3a:// : la même adresse que s3://, sous le préfixe comme ailleurs.
+        // s3a://: the same address as s3://, under the prefix as elsewhere.
         reel.create("en_s3a", "s3a://graal-iceberg/t_energie_demo/en_s3a", "s3a://graal-iceberg/t_energie_demo/en_s3a/data/1.parquet");
         this.polaris.tables.put("t_energie_demo.en_s3a", Reel.meta(reel.tables.get("en_s3a")));
-        assertThat(listing.statistics(this.energie, "en_s3a").block().recordCount()).isEqualTo(1L);
-        List<String> s3aAilleurs = reel.create("s3a_ailleurs", "s3a://graal-iceberg/t_autre/s3a_ailleurs");
-        this.polaris.tables.put("t_energie_demo.s3a_ailleurs", s3aAilleurs.get(0));
-        assertThatThrownBy(() -> listing.loadTable(this.energie, "s3a_ailleurs").block())
-                .isInstanceOf(org.apache.iceberg.exceptions.ForbiddenException.class).hasMessageContaining("t_autre/s3a_ailleurs");
+        assertThat(listing.statistics(this.energy, "en_s3a").block().recordCount()).isEqualTo(1L);
+        List<String> s3aElsewhere = reel.create("s3a_elsewhere", "s3a://graal-iceberg/t_other/s3a_elsewhere");
+        this.polaris.tables.put("t_energie_demo.s3a_elsewhere", s3aElsewhere.get(0));
+        assertThatThrownBy(() -> listing.loadTable(this.energy, "s3a_elsewhere").block())
+                .isInstanceOf(org.apache.iceberg.exceptions.ForbiddenException.class).hasMessageContaining("t_other/s3a_elsewhere");
 
-        // Préfixe d'un AUTRE locataire dont le nom prolonge le sien : t_energie n'est pas t_energie_demo.
+        // Prefix of ANOTHER tenant whose name extends this one's: t_energie is not t_energie_demo.
         Tenant court = tenant("energie");
         this.catalog.ensureTenantNamespace(court).block();
         this.polaris.tables.put("t_energie.reel", ok.get(2));
@@ -728,45 +728,45 @@ class PolarisCatalogTest {
     }
 
     @Test
-    @DisplayName("mode rest : statistiques refusées au-delà des bornes de la façade (taille de la liste, nombre de manifestes), refus gardé en cache")
+    @DisplayName("rest mode: statistics refused beyond the facade bounds (list size, number of manifests), refusal kept in cache")
     void manifestBounds() {
-        this.catalog.ensureTenantNamespace(this.energie).block();
+        this.catalog.ensureTenantNamespace(this.energy).block();
         this.catalog.withFileIO(new org.apache.iceberg.inmemory.InMemoryFileIO());
         IcebergTableListing listing = new IcebergTableListing(
                 new IcebergCatalogs(new IcebergSettings("", "", "", "graal", "s3://graal-iceberg/", "", "", "us-east-1", "", "", "")), this.catalog);
         Reel reel = new Reel();
         String p = "s3://graal-iceberg/t_energie_demo/";
-        List<String> deux = reel.create("deux", null, p + "deux/data/1.parquet", p + "deux/data/2.parquet"); // deux manifestes
-        this.polaris.tables.put("t_energie_demo.deux", deux.get(2));
-        List<String> une = reel.create("une", null, p + "une/data/1.parquet");
-        this.polaris.tables.put("t_energie_demo.une", une.get(1));
+        List<String> two = reel.create("two", null, p + "two/data/1.parquet", p + "two/data/2.parquet"); // two manifests
+        this.polaris.tables.put("t_energie_demo.two", two.get(2));
+        List<String> oneValue = reel.create("une", null, p + "une/data/1.parquet");
+        this.polaris.tables.put("t_energie_demo.une", oneValue.get(1));
 
         this.catalog.maxManifests = 1;
-        assertThatThrownBy(() -> listing.statistics(this.energie, "deux").block())
+        assertThatThrownBy(() -> listing.statistics(this.energy, "two").block())
                 .isInstanceOf(org.apache.iceberg.exceptions.BadRequestException.class).hasMessageContaining("2 manifests, at most 1");
         this.catalog.maxManifests = IcebergRestHandler.MAX_MANIFESTS_PER_COMMIT;
-        // le même instantané reste refusé sans relire sa liste : le refus est en cache
-        assertThatThrownBy(() -> listing.statistics(this.energie, "deux").block())
+        // the same snapshot remains refused without rereading its list: the refusal is cached
+        assertThatThrownBy(() -> listing.statistics(this.energy, "two").block())
                 .isInstanceOf(org.apache.iceberg.exceptions.BadRequestException.class).hasMessageContaining("2 manifests, at most 1");
 
-        // la taille de la liste est lue AVANT elle
+        // the list's size is read BEFORE it
         this.catalog.maxManifestListBytes = 1;
-        assertThatThrownBy(() -> listing.statistics(this.energie, "une").block())
+        assertThatThrownBy(() -> listing.statistics(this.energy, "une").block())
                 .isInstanceOf(org.apache.iceberg.exceptions.BadRequestException.class).hasMessageContaining("manifest list of");
         this.catalog.maxManifestListBytes = PolarisCatalog.MAX_MANIFEST_LIST_BYTES;
 
-        // un nouvel instantané (nouvelle clé) est recontrôlé, dans les bornes par défaut
-        reel.append("deux", p + "deux/data/3.parquet");
-        this.polaris.tables.put("t_energie_demo.deux", Reel.meta(reel.tables.get("deux")));
-        assertThat(listing.statistics(this.energie, "deux").block().recordCount()).isEqualTo(3L);
+        // a new snapshot (new key) is checked again, within the default bounds
+        reel.append("two", p + "two/data/3.parquet");
+        this.polaris.tables.put("t_energie_demo.two", Reel.meta(reel.tables.get("two")));
+        assertThat(listing.statistics(this.energy, "two").block().recordCount()).isEqualTo(3L);
     }
 
     @Test
-    @DisplayName("une réponse loadTable illisible du catalogue REST reste une table (sans colonnes), jamais une table disparue")
+    @DisplayName("an unreadable loadTable response from the REST catalog remains a table (without columns), never a vanished table")
     void unreadableRestTableIsKept() {
         tools.jackson.databind.node.ObjectNode response = tools.jackson.databind.node.JsonNodeFactory.instance.objectNode()
                 .put("graal-table-name", "abimee");
-        response.putObject("metadata").putArray("schemas").addObject().put("schema-id", 0).put("type", "pas-une-struct");
+        response.putObject("metadata").putArray("schemas").addObject().put("schema-id", 0).put("type", "not-a-struct");
         graal.systems.core.catalog.EngineTable t = IcebergTableListing.fromRestCatalog("t_energie_demo", response);
         assertThat(t.name()).isEqualTo("abimee");
         assertThat(t.columns()).isNull();
@@ -797,7 +797,7 @@ class PolarisCatalogTest {
         return out;
     }
 
-    /** Affectations en mémoire, au LOCATAIRE (comme les rôles Catalog Reader/Contributor/Owner). */
+    /** In-memory assignments, at the TENANT (like the Catalog Reader/Contributor/Owner roles). */
     static final class InMemoryRbac extends AbstractRbacService {
         private final Map<String, List<String>> permissions = new HashMap<>();
 

@@ -35,14 +35,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Les ponts du contexte {@code ai} (ADR 0080) vers {@code system}.
+ * The bridges from the {@code ai} context (ADR 0080) to {@code system}.
  *
- * <h2>Sous l'identité de l'APPELANT, pas de l'appel interne</h2>
- * <p>Contrairement aux autres ponts ({@link InternalCall}), ceux-ci n'élèvent rien : ils appellent le
- * port d'entrée dans le contexte de sécurité de la requête. Le RAG qui indexe une table, ou l'assistant
- * qui documente un jeu de données, lit donc exactement ce que l'utilisateur lirait par
- * {@code POST /datawarehouses/{id}/queries} — mêmes droits ({@code /datawarehouse/read}), même garde
- * « lecture seule », mêmes plafonds de lignes et de cellules.</p>
+ * <h2>Under the CALLER's identity, not that of the internal call</h2>
+ * <p>Unlike the other bridges ({@link InternalCall}), these elevate nothing: they call the
+ * input port in the security context of the request. The RAG that indexes a table, or the assistant
+ * that documents a dataset, therefore reads exactly what the user would read through
+ * {@code POST /datawarehouses/{id}/queries} — same permissions ({@code /datawarehouse/read}), same
+ * "read-only" guard, same row and cell caps.</p>
  */
 @Configuration(proxyBeanMethods = false)
 public class AiBridges {
@@ -64,7 +64,7 @@ public class AiBridges {
             return this.warehouses.findDataWarehouseById(tenant, id)
                     .switchIfEmpty(Mono.error(() -> AiException.notFound("DATAWAREHOUSE_NOT_FOUND", "Data warehouse " + id + " does not exist")));
         }
-        // ADR 0104, lot 2, D3 : sans datawarehouse_id, le Trino du locataire (le plus ancien Trino dédié en marche).
+        // ADR 0104, lot 2, D3: without datawarehouse_id, the tenant's Trino (the oldest running dedicated Trino).
         return this.warehouses.findTenantTrino(tenant)
                 .switchIfEmpty(Mono.error(() -> AiException.badRequest("DATAWAREHOUSE_TRINO_REQUIRED",
                         "This tenant has no running Trino: create a dedicated Trino (a data warehouse of type trino on a trusted infrastructure) and start it, or name datawarehouse_id")));
@@ -89,7 +89,7 @@ public class AiBridges {
         });
     }
 
-    // --- catalogue (meta), sous l'identité de l'appelant -------------------------------------------
+    // --- catalog (meta), under the caller's identity -------------------------------------------
 
     private Mono<Object[]> locate(Tenant tenant, String layerId, String databaseId, String table) {
         return this.meta.findLayerByIdOrName(tenant, layerId)
@@ -145,7 +145,7 @@ public class AiBridges {
         };
     }
 
-    // --- moteur low-code (code), sous l'identité de l'appelant ------------------------------------
+    // --- low-code engine (code), under the caller's identity ------------------------------------
 
     @Bean
     public LowCodeVerifierAdapter aiLowCodeVerifierBridge() {
@@ -154,9 +154,9 @@ public class AiBridges {
             action.put("type", "verify");
             action.put("language", language);
             action.put("dag", dag);
-            // Le moteur rend [schémas par tâche, langages compatibles] pour un DAG valide, et 4xx pour un DAG
-            // refusé (INVALID_DEFINITION, avec son message) : les deux deviennent un rapport {valid, …}.
-            // Toute autre erreur (moteur injoignable, droit) remonte telle quelle.
+            // The engine returns [schemas per task, compatible languages] for a valid DAG, and 4xx for a refused
+            // DAG (INVALID_DEFINITION, with its message): both become a {valid, …} report.
+            // Any other error (engine unreachable, permission) propagates as is.
             return this.lowcode.applyTask(tenant, this.json.valueToTree(action))
                     .flatMap(blob -> blob.toBytes())
                     .map(bytes -> {

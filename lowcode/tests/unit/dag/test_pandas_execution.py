@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Le code Pandas généré S'EXÉCUTE sur des données à apostrophes, et une charge
-d'injection y reste une donnée.
+"""The generated Pandas code RUNS on data with apostrophes, and an injection
+payload stays data in it.
 
-Chantier C2 (b), revue du 2026-09-27. `ast.parse` prouve qu'un code s'analyse ; ce
-test prouve qu'il tourne et rend le bon résultat : lecture CSV → filtre sur
-« Provence-Alpes-Côte d'Azur » (et sur une valeur piégée) → agrégation sur une colonne
-« prix d'achat » → renommage → tri → écriture CSV. Le code est lancé dans un processus
-à part, avec le Python du projet (pandas est une dépendance d'exécution du moteur).
+Workstream C2 (b), 2026-09-27 review. `ast.parse` proves that code parses; this
+test proves that it runs and returns the right result: CSV read → filter on
+"Provence-Alpes-Côte d'Azur" (and on a trapped value) → aggregation on a column
+"price d'achat" → rename → sort → CSV write. The code is run in a separate
+process, with the project's Python (pandas is a runtime dependency of the engine).
 
-PySpark n'est pas une dépendance du projet : son exécution n'est pas couverte ici.
+PySpark is not a dependency of the project: its execution is not covered here.
 """
 
 import csv
@@ -28,8 +28,8 @@ from tests.unit.dag.codegen_checks import (
 )
 
 PACA = "Provence-Alpes-Côte d'Azur"
-PRICE = "prix d'achat"
-RENAMED = 'prix "moyen" \\ TTC'
+PRICE = "price d'achat"
+RENAMED = 'price "medium" \\ incl. tax'
 
 
 def build_dag(folder: Path, trap: str) -> dict:
@@ -42,7 +42,7 @@ def build_dag(folder: Path, trap: str) -> dict:
         "id": "execution-pandas",
         "tasks": [
             {
-                "id": "lecture",
+                "id": "read",
                 "type": "read",
                 "params": {
                     "type": "file",
@@ -51,14 +51,14 @@ def build_dag(folder: Path, trap: str) -> dict:
                     "object": {
                         "type": "csv",
                         "header": True,
-                        "path": str(folder / "entree"),
+                        "path": str(folder / "input"),
                     },
                 },
             },
             {
-                "id": "filtre-paca",
+                "id": "filter-paca",
                 "type": "filter",
-                "dependency": ["lecture"],
+                "dependency": ["read"],
                 "params": {
                     "type": "and",
                     "conditions": [
@@ -68,28 +68,28 @@ def build_dag(folder: Path, trap: str) -> dict:
                 },
             },
             {
-                "id": "moyenne",
+                "id": "average",
                 "type": "aggregation",
-                "dependency": ["filtre-paca"],
+                "dependency": ["filter-paca"],
                 "params": {
                     "group_columns": ["region"],
                     "aggregations": [{"type": "mean", "columns": [PRICE]}],
                 },
             },
             {
-                "id": "renommage",
+                "id": "rename",
                 "type": "rename",
-                "dependency": ["moyenne"],
+                "dependency": ["average"],
                 "params": {"old_name": f"mean_{PRICE}", "new_name": RENAMED},
             },
             {
                 "id": "tri",
                 "type": "order",
-                "dependency": ["renommage"],
+                "dependency": ["rename"],
                 "params": {"columns": [{"name": RENAMED, "direction": "desc"}]},
             },
             {
-                "id": "ecriture",
+                "id": "write",
                 "type": "write",
                 "dependency": ["tri"],
                 "params": {
@@ -98,7 +98,7 @@ def build_dag(folder: Path, trap: str) -> dict:
                     "object": {
                         "type": "csv",
                         "header": True,
-                        "path": str(folder / "sortie"),
+                        "path": str(folder / "output"),
                     },
                 },
             },
@@ -110,7 +110,7 @@ def test_generated_pandas_code_runs_on_apostrophes(tmp_path: Path):
     sentinel = tmp_path / "INJECTION"
     trap = f"x') ; __import__('pathlib').Path({str(sentinel)!r}).touch() ; ('"
 
-    with (tmp_path / "entree.csv").open("w", newline="", encoding="utf-8") as handle:
+    with (tmp_path / "input.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(["region", "ville", PRICE])
         writer.writerow([PACA, "Nice", "10"])
@@ -118,7 +118,7 @@ def test_generated_pandas_code_runs_on_apostrophes(tmp_path: Path):
         writer.writerow([PACA, "L'Isle-sur-la-Sorgue", "6"])
         writer.writerow(
             [PACA, trap, "1000"]
-        )  # la valeur piégée : filtrée, pas exécutée
+        )  # the trapped value: filtered, not executed
         writer.writerow(["Bretagne", "Rennes", "5"])
 
     app = FastAPI()
@@ -145,7 +145,7 @@ def test_generated_pandas_code_runs_on_apostrophes(tmp_path: Path):
     )
     assert completed.returncode == 0, completed.stderr
 
-    assert not sentinel.exists(), "la charge d'injection a été exécutée"
-    with (tmp_path / "sortie.csv").open(encoding="utf-8", newline="") as handle:
+    assert not sentinel.exists(), "the injection payload was executed"
+    with (tmp_path / "output.csv").open(encoding="utf-8", newline="") as handle:
         rows = list(csv.DictReader(handle))
     assert rows == [{"region": PACA, RENAMED: "12.0"}]

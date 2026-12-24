@@ -41,15 +41,15 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * L'administration de la passerelle (F7.6). Les droits passent TOUJOURS avant la validation du corps
- * et avant la lecture de la ressource ({@code RightBeforeValidationTest}) :
+ * Gateway administration (F7.6). Permissions ALWAYS come before body validation
+ * and before reading the resource ({@code RightBeforeValidationTest}):
  *
  * <ul>
- *   <li>fournisseurs, modèles, budgets : {@value #ADMIN} sur le locataire (Tenant Administrator,
- *       Tenant Privileged) ;</li>
- *   <li>clés d'un projet : {@value #ADMIN} sur le projet (Project Owner) ou le locataire ; une clé que
- *       l'appelant ne peut pas gérer est ABSENTE (404), jamais « interdite » ;</li>
- *   <li>budget et journal d'un projet : {@value #READ} sur le projet, ou {@value #ADMIN}.</li>
+ *   <li>providers, models, budgets: {@value #ADMIN} on the tenant (Tenant Administrator,
+ *       Tenant Privileged);</li>
+ *   <li>project keys: {@value #ADMIN} on the project (Project Owner) or the tenant; a key that
+ *       the caller cannot manage is ABSENT (404), never "forbidden";</li>
+ *   <li>budget and log of a project: {@value #READ} on the project, or {@value #ADMIN}.</li>
  * </ul>
  */
 @Service
@@ -83,7 +83,7 @@ public class LlmAdminManager implements LlmAdminInputPort {
         this.clock = clock;
     }
 
-    /** La clé du coffre sous laquelle est scellée la clé d'amont d'un fournisseur (donnée associée AES-GCM). */
+    /** The vault key under which a provider's upstream key is sealed (AES-GCM associated data). */
     static String providerKeyName(String providerId) {
         return "llm-provider:" + providerId + ":api_key";
     }
@@ -96,7 +96,7 @@ public class LlmAdminManager implements LlmAdminInputPort {
         return this.rbac.doIfPermission(tenant, Scope.of(CommonActions.TENANT, tenant.getId(), ADMIN), work);
     }
 
-    // --- fournisseurs ----------------------------------------------------------------------------
+    // --- suppliers ----------------------------------------------------------------------------
 
     @Override
     public Flux<LlmProvider> findProviders(Tenant tenant) {
@@ -180,7 +180,7 @@ public class LlmAdminManager implements LlmAdminInputPort {
         })));
     }
 
-    // --- modèles ---------------------------------------------------------------------------------
+    // --- models ----------------------------------------------------------------------------------
 
     @Override
     public Flux<LlmModel> findModels(Tenant tenant) {
@@ -245,7 +245,7 @@ public class LlmAdminManager implements LlmAdminInputPort {
                 : Mono.error(AiException.notFound("MODEL_NOT_FOUND", "Model " + id + " does not exist")))));
     }
 
-    // --- clés ------------------------------------------------------------------------------------
+    // --- keys ------------------------------------------------------------------------------------
 
     private Mono<Boolean> canManageKeys(Tenant tenant, String projectId) {
         return this.rbac.hasAnyPermissions(tenant, List.of(
@@ -285,7 +285,7 @@ public class LlmAdminManager implements LlmAdminInputPort {
                     Instant now = this.clock.instant();
                     LlmKeys.Generated generated = LlmKeys.generate(tenant.getId());
                     LlmKey key = new LlmKey(generated.keyId(), tenant.getId(), projectId,
-                            name == null ? "clé " + generated.lastFour() : name, generated.secretHash(), generated.lastFour(),
+                            name == null ? "key " + generated.lastFour() : name, generated.secretHash(), generated.lastFour(),
                             AiCallers.principalId(auth), now, days == null ? null : now.plus(Duration.ofDays(days)), null, null);
                     return this.repository.createKey(key).map(saved -> new CreatedKey(saved, generated.token()));
                 });
@@ -448,16 +448,16 @@ public class LlmAdminManager implements LlmAdminInputPort {
 
     static String modelName(String name) {
         if (!MODEL_NAME.matcher(name).matches()) {
-            throw AiException.badRequest("WRONG_TYPE_PARAMETER", "name may only hold letters, digits and . _ : / -");
+            throw AiException.badRequest("WRONG_TYPE_PARAMETER", "name may only hold letters, digits and . _: / -");
         }
         return name;
     }
 
     /**
-     * L'URL de base d'un serveur compatible OpenAI ({@code …/v1}) : {@code http} ou {@code https}, un hôte,
-     * aucun identifiant dans l'URL, ni requête ni fragment. Le réseau privé est permis — c'est là que
-     * tournent les modèles d'un client souverain ; la boucle locale, le lien local et les métadonnées du
-     * nœud sont refusés à l'appel par l'adaptateur.
+     * The base URL of an OpenAI-compatible server ({@code …/v1}): {@code http} or {@code https}, a host,
+     * no credentials in the URL, no query and no fragment. The private network is allowed — that is where
+     * a sovereign customer's models run; loopback, link-local and node metadata are refused at call time by the
+     * adapter.
      */
     static String baseUrl(String url) {
         URI uri;

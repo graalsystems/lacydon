@@ -40,21 +40,24 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * L'exploitation d'un run qui survit à son pod (lots L3 et L4, ADR 0083 §4) : EN BASE, pas dans le bucket
- * du locataire — la base suffit à ce volume, la purge et les droits restent en un seul endroit.
+ * The operational data of a run that survives its pod (lots L3 and L4, ADR 0083 §4): IN THE DATABASE, not in the
+ * tenant's bucket — the database is enough at this volume, purging and permissions stay in one place.
  *
  * <ul>
- *   <li><strong>Journal</strong> : la fin du journal du conteneur principal, {@code graal.system.run-retention.log-max-bytes}
- *       octets au plus (1 Mio par défaut) ; au-delà, le DÉBUT est retiré et une ligne explicite le signale
- *       ({@link #TRUNCATED_NOTICE}). Pour un run de workflow, chaque étape est un run de job : rien de spécial.</li>
- *   <li><strong>Rapport</strong> : le rapport d'exécution déclaré par le run ({@code GRAAL_RUN_REPORT},
- *       {@link RunReport}), borné à {@value #MAX_REPORT_BYTES} octets.</li>
- *   <li><strong>Purge</strong> : {@code graal.system.run-retention.days} (30) ; voir {@code RunRetentionSweeper}.</li>
+ *   <li><strong>Log</strong>: the end of the main container's log, {@code
+ *     graal.system.run-retention.log-max-bytes}
+ *       bytes at most (1 MiB by default); beyond that, the BEGINNING is removed and an explicit line says so
+ *       ({@link #TRUNCATED_NOTICE}). For a workflow run, each step is a job run: nothing special.</li>
+ *   <li><strong>Report</strong>: the execution report declared by the run ({@code GRAAL_RUN_REPORT},
+ *       {@link RunReport}), bounded to {@value #MAX_REPORT_BYTES} bytes.</li>
+ *   <li><strong>Purge</strong>: {@code graal.system.run-retention.days} (30); see {@code
+ *     RunRetentionSweeper}.</li>
  * </ul>
  *
- * <p><strong>Sensibilité</strong> : un journal peut contenir une ligne de données. La lecture exige le droit
- * qu'exige déjà {@code GET .../logs} (lecture du job et du run, vérifiée par la route AVANT d'arriver ici) ;
- * la copie hérite du chiffrement de la base.</p>
+ * <p><strong>Sensitivity</strong>: a log may contain a line of data. Reading requires the permission
+ * already required by {@code GET .../logs} (read on the job and the run, checked by the route BEFORE getting
+ * here);
+ * the copy inherits the database encryption.</p>
  */
 @Slf4j
 @Service
@@ -64,9 +67,9 @@ public class RunRetentionManager implements RunRetentionManagerInputPort {
     public static final int DEFAULT_DAYS = 30;
     public static final int DEFAULT_MEASURES_DAYS = 400;
     static final int MAX_REPORT_BYTES = 1_048_576;
-    /** Réserve pour la ligne de troncature, de sorte que le total reste sous le plafond. */
+    /** Room kept for the truncation line, so that the total stays under the ceiling. */
     static final int NOTICE_RESERVE = 256;
-    static final String TRUNCATED_NOTICE = "[graal] début du journal tronqué : %d octets omis, seuls les %d derniers octets sont conservés";
+    static final String TRUNCATED_NOTICE = "[graal] start of the log truncated: %d bytes omitted, only the last %d bytes are kept";
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -74,7 +77,7 @@ public class RunRetentionManager implements RunRetentionManagerInputPort {
     private final InstantFactory instantFactory;
     private final int logMaxBytes;
     private final int days;
-    /** ADR 0111 : les mesures vivent plus longtemps que le journal (400 jours), pour la courbe d'un job sur l'année. */
+    /** ADR 0111: measurements live longer than the log (400 days), for a job's curve over the year. */
     @Value("${graal.system.run-retention.measures-days:400}")
     private int measuresDays = DEFAULT_MEASURES_DAYS;
 
@@ -88,12 +91,12 @@ public class RunRetentionManager implements RunRetentionManagerInputPort {
         this.days = days;
     }
 
-    /** La durée de conservation ; {@code 0} ou moins coupe la purge (rien n'est supprimé). */
+    /** The retention period; {@code 0} or less disables the purge (nothing is deleted). */
     public Duration retention() {
         return Duration.ofDays(Math.max(days, 0));
     }
 
-    /** Le journal tel qu'il sera rangé : sa fin sous {@code maxBytes} octets (UTF-8), début tronqué signalé. */
+    /** The log as it will be stored: its end within {@code maxBytes} bytes (UTF-8), truncated beginning flagged. */
     public static Truncated truncate(String log, int maxBytes) {
         byte[] bytes = log.getBytes(StandardCharsets.UTF_8);
         if (bytes.length <= maxBytes) {
@@ -101,12 +104,12 @@ public class RunRetentionManager implements RunRetentionManagerInputPort {
         }
         int budget = maxBytes - NOTICE_RESERVE;
         int start = bytes.length - budget;
-        // ne pas couper un caractère UTF-8 en deux : avancer jusqu'à un octet de début de caractère
+        // do not cut a UTF-8 character in two: move forward to a character start byte
         while (start < bytes.length && (bytes[start] & 0xC0) == 0x80) {
             start++;
         }
         String tail = new String(bytes, start, bytes.length - start, StandardCharsets.UTF_8);
-        // commencer sur une ligne entière (la première est coupée, sauf si c'est la seule)
+        // start on a whole line (the first one is cut, unless it is the only one)
         int newline = tail.indexOf('\n');
         if (newline >= 0 && newline < tail.length() - 1) {
             tail = tail.substring(newline + 1);
@@ -116,7 +119,7 @@ public class RunRetentionManager implements RunRetentionManagerInputPort {
         return new Truncated(notice + "\n" + tail, true);
     }
 
-    /** Le journal conservé et si son début a été retiré. */
+    /** The retained log and whether its beginning was removed. */
     public record Truncated(String content, boolean truncated) {
     }
 
@@ -143,10 +146,10 @@ public class RunRetentionManager implements RunRetentionManagerInputPort {
                                 return Mono.empty();
                             });
                 } else {
-                    log.warn("Rapport du run {} ignoré : plus de {} octets", run.getId(), MAX_REPORT_BYTES);
+                    log.warn("Report of run {} ignored: more than {} bytes", run.getId(), MAX_REPORT_BYTES);
                 }
             } catch (JacksonException e) {
-                log.warn("Rapport du run {} ignoré : {}", run.getId(), e.getOriginalMessage());
+                log.warn("Report of run {} ignored: {}", run.getId(), e.getOriginalMessage());
             }
         }
         return logDone.then(reportDone);
@@ -157,7 +160,7 @@ public class RunRetentionManager implements RunRetentionManagerInputPort {
         return this.repository.findLog(tenant, run.getId()).map(content -> toPagedLogs(content, run.getCreated()));
     }
 
-    /** Les lignes conservées au format de l'API ; une ligne sans horodatage prend celui de la précédente. */
+    /** The retained lines in API format; a line without a timestamp takes that of the previous one. */
     static PagedLogs toPagedLogs(String content, Instant fallback) {
         List<LogEntry> entries = new ArrayList<>();
         Instant last = fallback == null ? Instant.EPOCH : fallback;
@@ -254,7 +257,10 @@ public class RunRetentionManager implements RunRetentionManagerInputPort {
         return quiet("tenant " + tenant.getId(), this.repository.deleteForTenant(tenant));
     }
 
-    /** Meilleur effort : une suppression de ressource n'échoue pas parce que sa copie conservée n'a pas pu partir (la purge à 30 jours la reprendra pour un job ou un run). */
+    /**
+     * Best effort: deleting a resource does not fail because its retained copy could not be removed (the 30-day purge
+     * will take it for a job or a run).
+     */
     private Mono<Void> quiet(String what, Mono<Long> deletion) {
         return deletion.doOnNext(n -> log.debug("Retained logs and reports of {} forgotten: {} rows", what, n))
                 .onErrorResume(t -> {

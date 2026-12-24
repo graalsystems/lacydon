@@ -23,13 +23,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Une affectation sur un magasin GÉRÉ (ADR 0120) : {@code POST /assignments} avec {@code resource_type: datastore}.
+ * An assignment on a MANAGED store (ADR 0120): {@code POST /assignments} with {@code resource_type: datastore}.
  *
- * <p>Mesuré le 2026-11-14 par {@code dev/smoke/datastores-bout-en-bout.sh} sur la vraie graal-api : le rôle Data Store
- * Contributor posé sur UN magasin pour l'identité d'un job low-code rendait 400 {@code WRONG_TYPE_PARAMETER}
- * (« resource_type is expected to be one of application, bridge, bucket, …, workspace, got value: datastore ») — alors
- * que le RBAC évalue bien {@code /datastore/*} sur le magasin ({@code DataStoreManager}, liaisons du low-code) et que les
- * rôles 0053-0055 existent. Aucune identité ne pouvait recevoir le droit d'écrire dans UN magasin.</p>
+ * <p>Measured on 2026-11-14 by {@code dev/smoke/datastores-bout-en-bout.sh} on the real graal-api: the Data Store
+ * Contributor role set on ONE store for the identity of a low-code job returned 400 {@code WRONG_TYPE_PARAMETER}
+ * ("resource_type is expected to be one of application, bridge, bucket, …, workspace, got value: datastore") — while
+ * RBAC does evaluate {@code /datastore/*} on the store ({@code DataStoreManager}, low-code bindings) and
+ * roles 0053-0055 exist. No identity could receive the permission to write into ONE store.</p>
  */
 class ResourceRegistryBridgeTest {
 

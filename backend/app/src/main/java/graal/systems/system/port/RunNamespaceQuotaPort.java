@@ -11,9 +11,9 @@ import graal.systems.system.RunNamespaceQuota;
 import reactor.core.publisher.Mono;
 
 /**
- * Le ResourceQuota du namespace des runs de la plateforme ({@code graal.run.namespace}), en LECTURE SEULE (ADR 0089,
- * page « Abonnement »). Implémenté par {@code RunNamespaceQuotas} (ordonnanceur Kubernetes). Ne lève jamais pour un
- * refus ou une absence : la raison est dans {@link RunNamespaceQuota#status()}.
+ * The ResourceQuota of the platform runs namespace ({@code graal.run.namespace}), READ-ONLY (ADR 0089,
+ * "Subscription" page). Implemented by {@code RunNamespaceQuotas} (Kubernetes scheduler). Never throws for a
+ * refusal or an absence: the reason is in {@link RunNamespaceQuota#status()}.
  */
 public interface RunNamespaceQuotaPort {
 

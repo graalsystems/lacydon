@@ -18,7 +18,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
-/** Lot L4 : le rapport d'exécution que le run déclare, quel que soit son outil. */
+/** Lot L4: the execution report that the run declares, whatever its tool. */
 class RunReportTest {
 
     private static final String DOCUMENT = """
@@ -30,11 +30,11 @@ class RunReportTest {
                 "duration_seconds":1.5,"rows_affected":42,"depends_on":["source.p.raw.t"]},
                {"id":"test.p.not_null_stg_id","name":"not_null_stg_id","kind":"test","invocation":"test","status":"fail",
                 "outcome":"failure","duration_seconds":0.3,"failures":3,"message":"Got 3 results, configured to fail if != 0"},
-               {"id":"x","status":"bizarre","outcome":"inventé"}]}
+               {"id":"x","status":"bizarre","outcome":"invented"}]}
             """;
 
     @Test
-    @DisplayName("par étape : issue normalisée, statut brut, durée, lignes touchées, message ; issue inconnue → unknown")
+    @DisplayName("per step: normalized outcome, raw status, duration, affected rows, message; unknown outcome → unknown")
     void parsesPerStep() {
         RunReport report = RunReport.parse("run-1", DOCUMENT);
 
@@ -58,13 +58,13 @@ class RunReportTest {
         assertThat(failed.getFailures()).isEqualTo(3L);
         assertThat(failed.getMessage()).isEqualTo("Got 3 results, configured to fail if != 0");
         assertThat(failed.getRowsAffected()).isNull();
-        // une issue hors vocabulaire ne passe pas dans l'API : elle devient unknown, le mot brut reste dans status
+        // an outcome outside the vocabulary does not get into the API: it becomes unknown, the raw word stays in status
         assertThat(report.getSteps().get(2).getOutcome()).isEqualTo("unknown");
         assertThat(report.getSteps().get(2).getStatus()).isEqualTo("bizarre");
     }
 
     @Test
-    @DisplayName("un producteur quelconque (une image personnalisée) : étapes sans invocation, rapport valide")
+    @DisplayName("any producer (a custom image): steps without invocation, valid report")
     void anyProducer() {
         RunReport report = RunReport.parse("run-2", """
                 {"producer":"extract","steps":[{"id":"source:hubspot","kind":"table","outcome":"failure","message":"HTTP 503"}]}
@@ -75,9 +75,9 @@ class RunReportTest {
     }
 
     @Test
-    @DisplayName("absent, vide ou illisible : rapport VIDE, pas d'erreur")
+    @DisplayName("absent, empty or unreadable: EMPTY report, no error")
     void emptyOrBroken() {
-        for (String document : new String[]{null, "", "  ", "{pas du json"}) {
+        for (String document : new String[]{null, "", "  ", "{not json"}) {
             RunReport report = RunReport.parse("run-1", document);
             assertThat(report.getRunId()).isEqualTo("run-1");
             assertThat(report.isAvailable()).isFalse();
@@ -87,7 +87,7 @@ class RunReportTest {
     }
 
     @Test
-    @DisplayName("la réponse de l'API parle le vocabulaire de la ligne déclarée : snake_case, comme le contrat")
+    @DisplayName("the API response speaks the vocabulary of the declared line: snake_case, like the contract")
     void servedInSnakeCase() {
         tools.jackson.databind.json.JsonMapper.Builder builder = tools.jackson.databind.json.JsonMapper.builder();
         graal.systems.system.json.CoreJacksonConfigurer.configure(builder);
@@ -100,7 +100,7 @@ class RunReportTest {
     }
 
     @Test
-    @DisplayName("isDocument : une carte portant une liste steps, rien d'autre")
+    @DisplayName("isDocument: a map carrying a steps list, nothing else")
     void isDocument() {
         assertThat(RunReport.isDocument(Map.of("steps", List.of()))).isTrue();
         assertThat(RunReport.isDocument(Map.of("commands", List.of()))).isFalse();

@@ -28,36 +28,36 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Le document que montre la documentation interactive ({@code GET /api/v1/docs/openapi.json}) : le
- * contrat {@code merged.yaml} du module {@code protocol} et son {@code common-v100.yaml}, en UN document
- * autonome. Décision D3 du 2026-10-27 (dette 24).
+ * The document that the interactive documentation shows ({@code GET /api/v1/docs/openapi.json}): the
+ * {@code merged.yaml} contract of the {@code protocol} module and its {@code common-v100.yaml}, in ONE
+ * standalone document. Decision D3 of 2026-10-27 (debt 24).
  *
- * <p>Ce qui change par rapport aux deux fichiers, et rien d'autre :</p>
+ * <p>What changes compared with the two files, and nothing else:</p>
  * <ul>
- *   <li>les composants de {@code common-v100.yaml} entrent dans {@code components} et les références
- *       {@code common-v100.yaml#/…} deviennent {@code #/…} : une seule requête, pas de résolution distante
- *       (qui demanderait au navigateur de refaire l'authentification pour un second fichier). Un nom déjà
- *       pris dans {@code merged.yaml} avec un contenu différent entre sous {@code Common<Nom>} (seul cas au
- *       2026-10-27 : {@code Details}), jamais par écrasement ;</li>
- *   <li>{@code servers} = {@code /api/v1} : « Try it out » appelle cette API, sur la même origine ;</li>
- *   <li>les paramètres d'en-tête {@code X-Tenant} des opérations sont retirés, comme le fait le client
- *       généré de la console ({@code web/packages/api/orval/strip-x-tenant.js}) : l'en-tête devient le
- *       schéma de sécurité {@code tenant} (clé d'API en en-tête), que la page renseigne depuis la session
- *       de la console ;</li>
- *   <li>le schéma {@code internal} (OAuth2 {@code clientCredentials} vers {@code http://localhost}, legacy)
- *       devient {@code bearer} (jeton porteur) + {@code tenant} ; une opération publique
- *       ({@code security: []}) le reste.</li>
+ *   <li>the components of {@code common-v100.yaml} go into {@code components} and the
+ *       {@code common-v100.yaml#/…} references become {@code #/…}: a single request, no remote resolution
+ *       (which would require the browser to redo authentication for a second file). A name already taken in
+ *       {@code merged.yaml} with a different content goes in as {@code Common<Name>} (only case as of
+ *       2026-10-27: {@code Details}), never by overwriting;</li>
+ *   <li>{@code servers} = {@code /api/v1}: "Try it out" calls this API, on the same origin;</li>
+ *   <li>the {@code X-Tenant} header parameters of the operations are removed, as the console's generated
+ *       client does ({@code web/packages/api/orval/strip-x-tenant.js}): the header becomes the
+ *       {@code tenant} security scheme (API key in header), which the page fills from the console
+ *       session;</li>
+ *   <li>the {@code internal} scheme (OAuth2 {@code clientCredentials} to {@code http://localhost}, legacy)
+ *       becomes {@code bearer} (bearer token) + {@code tenant}; a public operation
+ *       ({@code security: []}) stays so.</li>
  * </ul>
- * <p>Chemins, opérations, schémas et exemples sont ceux du contrat, tels quels. Les dates ne sont pas
- * réinterprétées : le résolveur YAML n'a pas la règle {@code timestamp} (un {@code 2026-10-27} reste une
- * chaîne, pas un nombre de millisecondes).</p>
+ * <p>Paths, operations, schemas and examples are those of the contract, as they are. Dates are not
+ * reinterpreted: the YAML resolver does not have the {@code timestamp} rule (a {@code 2026-10-27} stays a
+ * string, not a number of milliseconds).</p>
  */
 public final class ApiDocContract {
 
-    /** Le fichier commun que {@code merged.yaml} référence ; lu sur le classpath, comme lui. */
+    /** The common file that {@code merged.yaml} references; read from the classpath, like it. */
     public static final String COMMON = "common-v100.yaml";
     public static final String MERGED = "merged.yaml";
-    /** L'en-tête du locataire, retiré des opérations et porté par le schéma de sécurité {@code tenant}. */
+    /** The tenant header, removed from the operations and carried by the {@code tenant} security scheme. */
     public static final String TENANT_HEADER = "X-Tenant";
 
     private static final String COMMON_REF = COMMON + "#";
@@ -65,12 +65,12 @@ public final class ApiDocContract {
     private ApiDocContract() {
     }
 
-    /** Le document, en JSON, depuis les deux fichiers du classpath. */
+    /** The document, as JSON, from the two classpath files. */
     public static byte[] fromClasspath(String server) {
         ClassLoader loader = ApiDocContract.class.getClassLoader();
         try (InputStream merged = loader.getResourceAsStream(MERGED); InputStream common = loader.getResourceAsStream(COMMON)) {
             if (merged == null || common == null) {
-                throw new IllegalStateException(MERGED + " ou " + COMMON + " absent du classpath : le module protocol n'est pas embarqué");
+                throw new IllegalStateException(MERGED + " or " + COMMON + " missing from the classpath: the protocol module is not bundled");
             }
             return toJson(assemble(load(merged), load(common), server));
         } catch (IOException e) {
@@ -91,7 +91,7 @@ public final class ApiDocContract {
         return (Map<String, Object>) yaml.load(in);
     }
 
-    /** Le document autonome (voir la classe). Ne modifie pas ses arguments. */
+    /** The standalone document (see the class). Does not modify its arguments. */
     @SuppressWarnings("unchecked")
     static Map<String, Object> assemble(Map<String, Object> merged, Map<String, Object> common, String server) {
         Map<String, Object> mergedComponents = (Map<String, Object>) merged.getOrDefault("components", Map.of());
@@ -107,7 +107,7 @@ public final class ApiDocContract {
                 String placed = renames.getOrDefault(section + "/" + name, name);
                 Object existing = target.putIfAbsent(placed, value);
                 if (existing != null && !Objects.equals(existing, value)) {
-                    throw new IllegalStateException("components." + section + "." + placed + " : deux contenus différents");
+                    throw new IllegalStateException("components." + section + "." + placed + ": two different contents");
                 }
             });
         });
@@ -160,9 +160,9 @@ public final class ApiDocContract {
     }
 
     /**
-     * Les composants de {@value #COMMON} dont le nom est déjà pris dans {@value #MERGED} avec un AUTRE contenu
-     * (mesuré le 2026-10-27 : {@code Details}, détail d'un moyen de paiement d'un côté, autre chose de l'autre).
-     * Ils entrent sous {@code Common<Nom>} ({@code CommonDetails}) ; clé {@code section/Nom}.
+     * The components of {@value #COMMON} whose name is already taken in {@value #MERGED} with ANOTHER content
+     * (measured on 2026-10-27: {@code Details}, detail of a payment method on one side, something else on the
+     * other). They go in as {@code Common<Name>} ({@code CommonDetails}); key {@code section/Name}.
      */
     @SuppressWarnings("unchecked")
     static Map<String, String> renames(Map<String, Object> mergedComponents, Map<String, Object> commonComponents) {
@@ -173,8 +173,8 @@ public final class ApiDocContract {
                 if (taken.containsKey(name) && !Objects.equals(taken.get(name), value)) {
                     String renamed = "Common" + name;
                     if (taken.containsKey(renamed) || ((Map<String, Object>) entries).containsKey(renamed)) {
-                        throw new IllegalStateException("components." + section + "." + name + " existe dans " + MERGED
-                                + " ET dans " + COMMON + ", et " + renamed + " est pris aussi");
+                        throw new IllegalStateException("components." + section + "." + name + " exists in " + MERGED
+                                + " AND in " + COMMON + ", and " + renamed + " is taken too");
                     }
                     renames.put(section + "/" + name, renamed);
                 }
@@ -184,9 +184,9 @@ public final class ApiDocContract {
     }
 
     /**
-     * Copie profonde. Chaque référence ({@code $ref}, et les valeurs d'un {@code discriminator.mapping}) vers
-     * {@value #COMMON} devient une référence interne ; une référence interne À {@value #COMMON}
-     * ({@code fromCommon}) désigne un composant de ce fichier : elle suit son renommage éventuel.
+     * Deep copy. Each reference ({@code $ref}, and the values of a {@code discriminator.mapping}) to
+     * {@value #COMMON} becomes an internal reference; an internal reference IN {@value #COMMON}
+     * ({@code fromCommon}) designates a component of that file: it follows its possible renaming.
      */
     private static Object rewrite(Object node, boolean fromCommon, Map<String, String> renames, boolean mapping) {
         if (node instanceof Map<?, ?> map) {
@@ -232,12 +232,12 @@ public final class ApiDocContract {
         return local;
     }
 
-    /** Les seuls booléens de YAML 1.2 : {@code on}, {@code off}, {@code yes}, {@code no} restent des chaînes. */
+    /** The only booleans of YAML 1.2: {@code on}, {@code off}, {@code yes}, {@code no} remain strings. */
     static final java.util.regex.Pattern BOOL_1_2 = java.util.regex.Pattern.compile("^(?:true|True|TRUE|false|False|FALSE)$");
 
     /**
-     * Le résolveur implicite de SnakeYAML, moins la règle {@code timestamp} et avec les booléens de YAML 1.2 :
-     * ce que lisent les outils OpenAPI (js-yaml du client généré, Swagger UI), pas YAML 1.1.
+     * The implicit resolver of SnakeYAML, minus the {@code timestamp} rule and with the YAML 1.2 booleans:
+     * what OpenAPI tools read (js-yaml of the generated client, Swagger UI), not YAML 1.1.
      */
     static final class NoTimestampResolver extends Resolver {
         @Override

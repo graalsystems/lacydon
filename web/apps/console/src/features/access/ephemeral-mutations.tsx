@@ -3,18 +3,18 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import { useEffect, useState, type ReactNode } from 'react';
 
 /**
- * Pour les formulaires qui portent une valeur secrète : valeur d'un secret, mot de passe initial,
- * `client_secret`. `ResourceForm` (pattern gelé) lance sa PROPRE mutation, dont les `variables` — les
- * valeurs saisies — resteraient dans le cache des mutations de l'application le temps du `gcTime`
- * par défaut (5 min) après la fermeture du formulaire. Nos mutations à nous portent déjà `gcTime: 0` ;
- * la sienne ne se règle pas de l'extérieur.
+ * For forms that carry a secret value: value of a secret, initial password,
+ * `client_secret`. `ResourceForm` (frozen pattern) launches its OWN mutation, whose `variables` — the
+ * typed values — would stay in the application's mutation cache for the default `gcTime`
+ * (5 min) after the form closes. Our own mutations already carry `gcTime: 0`;
+ * its one cannot be set from outside.
  *
- * Ici, les mutations de l'arbre vivent dans un cache À PART : `gcTime: 0`, et vidé au démontage.
- * Les REQUÊTES restent celles de l'application — même `QueryCache` (listes, options, permissions :
- * rien n'est rechargé), mêmes options par défaut. Prouvé par `ephemeral-mutations.test.tsx`.
+ * Here, the tree's mutations live in a SEPARATE cache: `gcTime: 0`, and emptied on unmount.
+ * QUERIES remain those of the application — same `QueryCache` (lists, options, permissions:
+ * nothing is reloaded), same default options. Proven by `ephemeral-mutations.test.tsx`.
  *
- * Correctif de fond signalé au propriétaire des patterns : une option `gcTime` (ou « formulaire
- * sensible ») sur la mutation de `ResourceForm`. Quand elle existera, ce fournisseur disparaîtra.
+ * Root fix reported to the owner of the patterns: a `gcTime` option (or "sensitive
+ * form") on the `ResourceForm` mutation. When it exists, this provider will disappear.
  */
 export function EphemeralMutations({ children }: { children: ReactNode }) {
   const parent = useQueryClient();

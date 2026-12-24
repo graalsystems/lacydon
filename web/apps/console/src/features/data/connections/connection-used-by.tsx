@@ -11,10 +11,10 @@ import { shortId } from '@/features/references/reference-kinds';
 type UseRow = { job: ContractJob; role: BindingRole; prefix: string };
 
 /**
- * « Utilisée par » (ADR 0109) : les jobs du projet qui LIENT cette connexion, leur rôle et leur préfixe.
- * Calculé dans la console sur la liste des jobs du projet — UNE requête (`jobsQuery`, page 0 de 200, celle
- * de la page des jobs et des références) : aucun détail de job n'est lu, le nom vient de la même liste.
- * Au-delà de 200 jobs, seule la première page est examinée, et l'écran le dit.
+ * "Used by" (ADR 0109): the project's jobs that BIND this connection, their role and prefix.
+ * Computed in the console from the project's job list — ONE query (`jobsQuery`, page 0 of 200, that
+ * of the jobs and references page): no job detail is read, the name comes from the same list.
+ * Beyond 200 jobs, only the first page is examined, and the screen says so.
  */
 export function ConnectionUsedBy({
   tenantId,
@@ -36,7 +36,7 @@ export function ConnectionUsedBy({
       id: 'job',
       header: t('connectionBindings.usedBy.columns.job'),
       sortValue: (row) => row.job.name ?? '',
-      // Le NOM du job, lu sur la même liste (règle 21) ; le lien est celui de la ligne (`rowHref`).
+      // The job's NAME, read from the same list (rule 21); the link is that of the row (`rowHref`).
       cell: (row) => (
         <span className="font-mono text-xs" title={row.job.id}>
           {row.job.name ?? shortId(row.job.id ?? '')}

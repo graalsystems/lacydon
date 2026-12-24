@@ -6,12 +6,12 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- pulsar (registre §0, lot L04 ; JvmRuntimeMode) : graal démarre un Pulsar STANDALONE dans le pod du
-     run (broker, BookKeeper, métadonnées : un processus, données sous /tmp — rien ne survit au run),
-     attend qu'il réponde, crée les sujets demandés, lance le programme de l'utilisateur
-     (PULSAR_SERVICE_URL, PULSAR_ADMIN_URL, classes clientes de /pulsar/lib), puis arrête le broker. Le
-     broker et le programme se partagent la mémoire du pod (brokerHeapMb + brokerDirectMb + clientHeapMb
-     ≤ 80 %). Valeurs utilisateur : un mot inerte chacune (`shq`, SEC-5). -->
+<#-- pulsar (registry §0, lot L04; JvmRuntimeMode): graal starts a STANDALONE Pulsar in the run's
+     pod (broker, BookKeeper, metadata: one process, data under /tmp — nothing survives the run),
+     waits for it to answer, creates the requested topics, starts the user's program
+     (PULSAR_SERVICE_URL, PULSAR_ADMIN_URL, client classes of /pulsar/lib), then stops the broker. The
+     broker and the program share the pod memory (brokerHeapMb + brokerDirectMb + clientHeapMb
+     ≤ 80%). User values: one inert word each (`shq`, SEC-5). -->
 <#assign jr = jvmRuntime>
 #!/bin/bash
 <#include "debug.sh.ftl">
@@ -33,16 +33,16 @@ trap stop_pulsar EXIT
 DEADLINE=$((SECONDS + 300))
 until curl -sf "$PULSAR_ADMIN_URL/admin/v2/brokers/health" >/dev/null; do
   if ! kill -0 "$PULSAR_PID" 2>/dev/null || [ $SECONDS -ge $DEADLINE ]; then
-    echo "Pulsar standalone n'a pas démarré" >&2
+    echo "Pulsar standalone did not start" >&2
     tail -50 /tmp/pulsar/logs/standalone.log >&2
     exit 4
   fi
   sleep 2
 done
-echo "Pulsar prêt : $PULSAR_SERVICE_URL"
+echo "Pulsar ready: $PULSAR_SERVICE_URL"
 <#list jr.topics as topic>
 /pulsar/bin/pulsar-admin --admin-url "$PULSAR_ADMIN_URL" topics create ${shq(topic)} || exit 5
-echo "Sujet créé : "${shq(topic)}
+echo "Topic created: "${shq(topic)}
 </#list>
 CP=${shq("/workspace/" + main_file.name)}
 <#list (libraries![]) as library>

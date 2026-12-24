@@ -1,5 +1,5 @@
-# Contexte backend/ : le build recompile tout, les sorties d'un build du poste n'ont rien à y faire
-# (plusieurs centaines de Mo de target/ partaient au démon).
+# backend/ context: the build recompiles everything, the outputs of a workstation build have no place in it
+# (several hundred MB of target/ were going to the daemon).
 **/target/
 **/node_modules/
 **/*.iml

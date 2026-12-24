@@ -14,20 +14,20 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
                    logicalFilePath="db/changelog/db.changelog-billing-updates-0.3-paiement-manuel.xml">
 
-    <!-- Lot L01 (2026-10-10, ADR 0036) : le fournisseur de paiement MANUEL, celui qui tourne sans
-         service externe. Tout est ADDITIF : une table neuve, trois colonnes facultatives.
+    <!-- Lot L01 (2026-10-10, ADR 0036): the MANUAL payment provider, the one that runs without
+         an external service. Everything is ADDITIVE: a new table, three optional columns.
 
-         1. `sepa_mandate` : un mandat de prélèvement SEPA déclaré dans la console. La référence
-            unique de mandat (RUM) est tirée par `POST /stripe/create-setup-intent` (statut `pending`),
-            puis signée par `POST /paymentmethods` (statut `active` : titulaire, IBAN SCELLÉ par le
-            coffre du locataire, ADR 0015, quatre derniers caractères en clair pour l'affichage,
-            horodatage, X-Real-IP et User-Agent du signataire — la preuve du consentement), et
-            révoquée quand le moyen de paiement est supprimé (`revoked`, jamais effacée : c'est une
-            pièce). timestamptz d'emblée (ADR 0031).
-         2. `transaction.payment_reference` : la référence à porter en libellé du virement (le numéro
-            de facture), ou celle du mandat pour un prélèvement.
-         3. `invoice_item.total` : le montant de la ligne, que l'adaptateur écrivait et relisait sans
-            que la colonne ait jamais existé (la génération des factures n'avait jamais tourné). -->
+         1. `sepa_mandate`: a SEPA direct debit mandate declared in the console. The unique
+            mandate reference (UMR) is drawn by `POST /stripe/create-setup-intent` (status `pending`),
+            then signed by `POST /paymentmethods` (status `active`: holder, IBAN SEALED by the
+            tenant vault, ADR 0015, last four characters in clear text for display,
+            timestamp, X-Real-IP and User-Agent of the signer — the proof of consent), and
+            revoked when the payment method is deleted (`revoked`, never erased: it is a
+            record). timestamptz from the start (ADR 0031).
+         2. `transaction.payment_reference`: the reference to put in the transfer label (the invoice
+            number), or that of the mandate for a direct debit.
+         3. `invoice_item.total`: the line amount, which the adapter wrote and read back without
+            the column ever having existed (invoice generation had never run). -->
     <changeSet author="graal" id="billing-updates-0.3-sepa-mandate">
         <preConditions onFail="MARK_RAN">
             <not>
@@ -46,7 +46,7 @@
                 <constraints nullable="false"/>
             </column>
             <column name="holder_name" type="TEXT"/>
-            <!-- scellé (enc:v1:…), jamais en clair -->
+            <!-- sealed (enc:v1:…), never in clear text -->
             <column name="iban" type="TEXT"/>
             <column name="iban_last4" type="VARCHAR(4)"/>
             <column name="signed_at" type="TIMESTAMPTZ"/>

@@ -39,7 +39,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Les règles du registre de modèles (ADR 0042) : droits du projet, identifiant, nom, étape, source. */
+/** The model registry rules (ADR 0042): project permissions, id, name, stage, source. */
 class ModelManagerTest {
 
     private final Tenant tenant = new Tenant();
@@ -58,7 +58,7 @@ class ModelManagerTest {
         Mockito.when(rbac.hasPermission(ArgumentMatchers.any(), ArgumentMatchers.any(Scope.class)))
                 .thenAnswer(inv -> Mono.just(allowed(inv.getArgument(1))));
         Mockito.when(rbac.doIfPermission(ArgumentMatchers.any(), ArgumentMatchers.any(Scope.class), ArgumentMatchers.<Mono<Object>>any()))
-                .thenAnswer(inv -> allowed(inv.getArgument(1)) ? inv.getArgument(2) : Mono.error(SharedErrorCodes.UNAUTHORIZED.wrapAsException("refusé")));
+                .thenAnswer(inv -> allowed(inv.getArgument(1)) ? inv.getArgument(2) : Mono.error(SharedErrorCodes.UNAUTHORIZED.wrapAsException("refused")));
         this.manager = new ModelManager(this.registry, rbac, this.projects);
     }
 
@@ -75,7 +75,7 @@ class ModelManagerTest {
     }
 
     @Test
-    @DisplayName("la liste ne garde que les modèles des projets lisibles, filtre par nom et pagine")
+    @DisplayName("the list keeps only the models of readable projects, filters by name and paginates")
     void listIsFilteredByRightThenPaged() {
         this.granted.add("p1:/experiment/read");
         Mockito.when(this.registry.findModels(this.tenant)).thenReturn(Flux.just(
@@ -88,9 +88,9 @@ class ModelManagerTest {
     }
 
     @Test
-    @DisplayName("lecture : un identifiant sans projet ou un projet illisible rend vide (404), sans appeler MLflow")
+    @DisplayName("read: an id without a project or an unreadable project returns empty (404), without calling MLflow")
     void unreadableIsAbsent() {
-        assertThat(this.manager.findModelById(this.tenant, "sans-point").blockOptional()).isEmpty();
+        assertThat(this.manager.findModelById(this.tenant, "without-point").blockOptional()).isEmpty();
         assertThat(this.manager.findModelById(this.tenant, ".x").blockOptional()).isEmpty();
         assertThat(this.manager.findModelById(this.tenant, "p1.x").blockOptional()).isEmpty();
         Mockito.verifyNoInteractions(this.registry);
@@ -100,15 +100,15 @@ class ModelManagerTest {
     }
 
     @Test
-    @DisplayName("création : projet obligatoire, droit d'édition du projet AVANT tout contrôle du nom, nom et étiquettes contrôlés")
+    @DisplayName("creation: project mandatory, edit permission on the project BEFORE any name check, name and tags checked")
     void creation() {
-        // Sans projet : le droit du locataire d'abord (403 sans lui), puis 400.
+        // Without a project: the tenant's permission first (403 without it), then 400.
         assertThatThrownBy(() -> this.manager.createModel(this.tenant, model(null, "m")).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("UNAUTHORIZED");
         this.granted.add("t-a:/experiment/edit");
         assertThatThrownBy(() -> this.manager.createModel(this.tenant, model(null, "m")).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("project_id");
-        // Sans droit, même un nom invalide rend le refus de droit : pas d'oracle.
+        // Without permission, even an invalid name gets the permission refusal: no oracle.
         assertThatThrownBy(() -> this.manager.createModel(this.tenant, model("p1", "a/b")).block())
                 .isInstanceOf(InternalException.class).hasMessageContaining("UNAUTHORIZED");
         this.granted.add("p1:/experiment/edit");
@@ -126,7 +126,7 @@ class ModelManagerTest {
     }
 
     @Test
-    @DisplayName("modification : ni le projet ni l'identifiant ne changent")
+    @DisplayName("update: neither the project nor the id changes")
     void updateKeepsTheProject() {
         this.granted.add("p1:/experiment/edit");
         Model moved = model("p2", "m");
@@ -135,7 +135,7 @@ class ModelManagerTest {
     }
 
     @Test
-    @DisplayName("version : source obligatoire (champ ou metadata.source), étape normalisée, source et run immuables")
+    @DisplayName("version: source mandatory (field or metadata.source), stage normalized, source and run immutable")
     void versions() {
         this.granted.add("p1:/experiment/edit");
         Model model = model("p1", "m");

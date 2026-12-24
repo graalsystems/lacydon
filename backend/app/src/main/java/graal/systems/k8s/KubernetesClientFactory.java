@@ -26,16 +26,16 @@ public interface KubernetesClientFactory {
     Mono<KubernetesClient> getKubernetesClientFromCache(KubernetesTarget target);
 
     /**
-     * Comme {@link #usingKubeClient}, mais avec un client neuf, hors cache, fermé après usage : pour
-     * vérifier une cible pas encore enregistrée. Par défaut (fabriques de test) : {@link #usingKubeClient}.
+     * Like {@link #usingKubeClient}, but with a new client, outside the cache, closed after use: to
+     * check a target not yet registered. By default (test factories): {@link #usingKubeClient}.
      */
     default <T> Mono<T> usingFreshKubeClient(KubernetesTarget target, Function<KubernetesClient, T> toExecute) {
         return usingKubeClient(target, toExecute);
     }
 
     /**
-     * La cible est-elle sur le cluster de graal-api ({@link PlatformCluster}) ? Par défaut (fabriques de test, graal-api
-     * hors d'un pod) : oui, comme avant.
+     * Is the target on the graal-api cluster ({@link PlatformCluster})? By default (test factories, graal-api
+     * outside a pod): yes, as before.
      */
     default boolean isPlatformCluster(KubernetesTarget target) {
         return true;

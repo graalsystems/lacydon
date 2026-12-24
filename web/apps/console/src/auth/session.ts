@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { setAccessToken, setCurrentTenant } from '@graal/api';
 
-/** Utilisateur connecté, tel que l'affichent la top bar et le menu utilisateur. */
+/** Signed-in user, as displayed by the top bar and the user menu. */
 export type SessionUser = { name: string; email: string; initials: string };
 
 export type Session = {
@@ -9,19 +9,19 @@ export type Session = {
   realm: string;
   user: SessionUser;
   accessToken: string;
-  /** Epoch en secondes, tel que le donne `expires_at` d'oidc-client-ts. */
+  /** Epoch in seconds, as given by oidc-client-ts `expires_at`. */
   expiresAt: number;
 };
 
-/** Connexion en cours : posée avant la redirection, relue par /callback (un seul onglet). */
+/** Sign-in in progress: set before the redirect, read back by /callback (a single tab). */
 export type PendingSignIn = {
   tenantId: string;
   realm: string;
   returnTo: string;
   /**
-   * Fournisseur d'identité Keycloak imposé (`kc_idp_hint`). Seul usage : `admin`, la connexion d'un
-   * administrateur de la plateforme à un tenant avec son compte du realm `admin`. Un indice, pas
-   * un droit : le serveur vérifie par l'échange de jeton du broker.
+   * Imposed Keycloak identity provider (`kc_idp_hint`). Only use: `admin`, the sign-in of a
+   * platform administrator to a tenant with their account of the `admin` realm. A hint, not
+   * a permission: the server checks through the broker's token exchange.
    */
   idpHint?: string;
 };
@@ -33,7 +33,7 @@ function safeSession(): Storage | null {
   try {
     return window.sessionStorage;
   } catch {
-    return null; // navigation privée verrouillée : la session ne survivra pas au rechargement
+    return null; // locked-down private browsing: the session will not survive a reload
   }
 }
 
@@ -41,7 +41,7 @@ function safeLocal(): Storage | null {
   try {
     return window.localStorage;
   } catch {
-    return null; // stockage refusé : l'organisation ne sera simplement pas retenue
+    return null; // storage refused: the organization will simply not be remembered
   }
 }
 
@@ -70,15 +70,15 @@ export function takePendingSignIn(): PendingSignIn | null {
 }
 
 /**
- * Dernier tenant utilisé : sert à reprendre la session au rechargement, et à pré-remplir /login. En
- * `localStorage` (2026-12-17, décision du propriétaire) : l'organisation est retenue d'un onglet à l'autre et
- * après un redémarrage du navigateur. Ce n'est qu'un identifiant public (le lookup tenant → realm est
- * public) ; les JETONS restent en `sessionStorage` (oidc.ts) et meurent avec l'onglet. La déconnexion
- * l'oublie (`forgetTenant`).
+ * Last tenant used: used to resume the session on reload, and to prefill /login. In
+ * `localStorage` (2026-12-17, owner's decision): the organization is remembered from one tab to another and
+ * after a browser restart. It is only a public identifier (the tenant → realm lookup is
+ * public); the TOKENS stay in `sessionStorage` (oidc.ts) and die with the tab. Sign-out
+ * forgets it (`forgetTenant`).
  *
- * L'onglet garde aussi SA copie en `sessionStorage`, lue d'abord : deux onglets connectés à deux
- * organisations ne se volent pas leur tenant au rechargement ; un nouvel onglet, qui n'a pas de copie,
- * prend la dernière organisation retenue.
+ * The tab also keeps ITS copy in `sessionStorage`, read first: two tabs signed in to two
+ * organizations do not steal each other's tenant on reload; a new tab, which has no copy,
+ * takes the last remembered organization.
  */
 export function rememberTenant(tenantId: string, realm: string): void {
   const value = JSON.stringify({ tenantId, realm });
@@ -105,7 +105,7 @@ export function forgetTenant(): void {
   safeSession()?.removeItem(PENDING_KEY);
 }
 
-/** Deux initiales au maximum, sans dépendre de la casse ni des accents. */
+/** Two initials at most, regardless of case and accents. */
 export function initialsOf(name: string, fallback: string): string {
   const parts = name
     .trim()
@@ -117,8 +117,8 @@ export function initialsOf(name: string, fallback: string): string {
 }
 
 /**
- * Publie la session vers @graal/api : le mutator pose ensuite `X-Tenant` et `Authorization`
- * sur chaque requête. Aucun appelant ne touche à ces deux en-têtes.
+ * Publishes the session to @graal/api: the mutator then sets `X-Tenant` and `Authorization`
+ * on every request. No caller touches these two headers.
  */
 export function publishSession(session: Session | null): void {
   setCurrentTenant(session?.tenantId ?? '');

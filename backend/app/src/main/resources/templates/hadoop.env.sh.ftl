@@ -6,26 +6,26 @@
  SPDX-License-Identifier: Apache-2.0
  #L%
 -->
-<#-- Hadoop en LOCAL (lot L04) : la configuration de l'image (/opt/hadoop/etc/hadoop, aucun YARN), le
-     MapReduce local (mapreduce.framework.name=local par défaut), tout ce qui s'écrit sous /tmp.
-     fs.defaultFS reste file:/// (chemins relatifs et répertoires de travail locaux) : S3 se nomme en s3a://.
-     S3A (2026-10-19) : si le job ou son run nomme un s3a://<bucket> que son identité peut lire et écrire
-     (HadoopS3Access, règles du low-code), la configuration de l'image est copiée sous /tmp (racine en lecture
-     seule) et son core-site.xml reçoit endpoint, région, style de chemin et le fournisseur d'identifiants de
-     l'ENVIRONNEMENT : les clés viennent du Secret du run par secretKeyRef (AWS_*, job.yaml.ftl, ADR 0025),
-     jamais de ce fichier ni de la ConfigMap. Chaque nom et valeur est un mot inerte (`shq`), validé en Java. -->
+<#-- LOCAL Hadoop (lot L04): the image's configuration (/opt/hadoop/etc/hadoop, no YARN), local
+     MapReduce (mapreduce.framework.name=local by default), everything that is written under /tmp.
+     fs.defaultFS stays file:/// (relative paths and local working directories): S3 is named with s3a://.
+     S3A (2026-10-19): if the job or its run names an s3a://<bucket> that its identity can read and write
+     (HadoopS3Access, low-code rules), the image's configuration is copied under /tmp (read-only
+     root) and its core-site.xml receives endpoint, region, path style and the credentials provider from
+     the ENVIRONMENT: the keys come from the run's Secret by secretKeyRef (AWS_*, job.yaml.ftl, ADR 0025),
+     never from this file or the ConfigMap. Each name and value is an inert word (`shq`), validated in Java. -->
 export HADOOP_CONF_DIR=/opt/hadoop/etc/hadoop
 export HADOOP_LOG_DIR=/tmp/hadoop-log
 export HADOOP_HEAPSIZE_MAX=${jvmRuntime.heapMb?c}m
 export HADOOP_OPTS="-Djava.io.tmpdir=/tmp/graal-tmp -XX:ActiveProcessorCount=${jvmRuntime.cpus?c}"
 mkdir -p /tmp/hadoop-log
-<#-- hadoopConf (ADR 0105, H3) : propriétés du client HDFS calculées en Java depuis une connexion VALIDÉE
-     (authentification Kerberos, principal du namenode), ajoutées au même core-site.xml. -->
+<#-- hadoopConf (ADR 0105, H3): HDFS client properties computed in Java from a VALIDATED connection
+     (Kerberos authentication, namenode principal), added to the same core-site.xml. -->
 <#if hadoopS3?? || (hadoopConf!{})?has_content>
 mkdir -p /tmp/graal-hadoop-conf
 cp -R /opt/hadoop/etc/hadoop/. /tmp/graal-hadoop-conf/
 {
-  printf '%s\n' '<?xml version="1.0"?>' '<!-- Rendu par graal : S3A du run, sans identifiant (Secret du run, environnement). -->' '<configuration>'
+  printf '%s\n' '<?xml version="1.0"?>' '<!-- Rendered by graal: S3A settings of the run, without credentials (Secret of the run, environment). -->' '<configuration>'
 <#list (hadoopS3!{}) as name, value>
   printf '  <property><name>%s</name><value>%s</value></property>\n' ${shq(name)} ${shq(value)}
 </#list>
@@ -38,12 +38,12 @@ export HADOOP_CONF_DIR=/tmp/graal-hadoop-conf
 </#if>
 <#if hadoopS3??>
 if [ -n "${r"${AWS_ACCESS_KEY_ID:-}"}" ] && [ -n "${r"${AWS_SECRET_ACCESS_KEY:-}"}" ]; then
-  echo "S3A : identifiants du bucket du run présents (Secret du run), endpoint "${shq(hadoopS3['fs.s3a.endpoint']!'AWS')}
+  echo "S3A: credentials of the run's bucket present (run's Secret), endpoint "${shq(hadoopS3['fs.s3a.endpoint']!'AWS')}
 else
-  echo "S3A : identifiants du bucket ABSENTS de l'environnement — les chemins s3a:// seront refusés" >&2
+  echo "S3A: bucket credentials ABSENT from the environment — s3a:// paths will be refused" >&2
 fi
 </#if>
-<#-- ADR 0114, K1 (2026-11-23) : avec un ticket, la configuration ci-dessus (image, S3A, hadoopConf) est complétée par
-     hadoop.security.authentication=kerberos et le principal du namenode, sans rien remplacer (kerberos.hadoop.sh.ftl).
-     `hadoop jar` met HADOOP_CONF_DIR sur son classpath. -->
+<#-- ADR 0114, K1 (2026-11-23): with a ticket, the configuration above (image, S3A, hadoopConf) is completed with
+     hadoop.security.authentication=kerberos and the namenode principal, without replacing anything
+     (kerberos.hadoop.sh.ftl). `hadoop jar` puts HADOOP_CONF_DIR on its classpath. -->
 <#include "kerberos.hadoop.sh.ftl">

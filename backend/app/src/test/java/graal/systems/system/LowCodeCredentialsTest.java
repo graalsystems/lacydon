@@ -15,8 +15,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 
 /**
- * fix/lowcode-definition (2026-09-29) : un DAG low-code ne porte que des RÉFÉRENCES d'environnement.
- * Les valeurs « littérales » ci-dessous sont des marqueurs inertes, pas des clés.
+ * fix/lowcode-definition (2026-09-29): a low-code DAG only carries environment REFERENCES.
+ * The "literal" values below are inert markers, not keys.
  */
 class LowCodeCredentialsTest {
 
@@ -26,25 +26,25 @@ class LowCodeCredentialsTest {
     static JsonNode dag(String accessKey, String secretKey) {
         return MAPPER.readTree("""
                 {"id": "dag", "tasks": [
-                  {"id": "lire", "type": "read", "params": {"type": "file",
+                  {"id": "read", "type": "read", "params": {"type": "file",
                     "object": {"type": "parquet", "path": "raw/x"},
                     "connector": {"type": "s3", "options": {"bucket": "energie-demo",
                       "access_key": "%s", "secret_key": "%s", "endpoint": "${AWS_ENDPOINT_URL}"}}}},
-                  {"id": "ecrire", "type": "write", "dependency": ["lire"], "params": {"type": "file",
+                  {"id": "ecrire", "type": "write", "dependency": ["read"], "params": {"type": "file",
                     "object": {"type": "parquet", "path": "curated/x"},
                     "connector": {"type": "s3", "options": {"bucket": "energie-demo"}}}}]}
                 """.formatted(accessKey, secretKey));
     }
 
     @Test
-    @DisplayName("les références aux noms fixes passent, une clé absente aussi (défaut du moteur)")
+    @DisplayName("references to the fixed names pass, an absent key too (engine default)")
     void referencesPass() {
         assertThat(LowCodeCredentials.literalCredentials(dag("${AWS_ACCESS_KEY_ID}", "${AWS_SECRET_ACCESS_KEY}"))).isEmpty();
         assertThatNoException().isThrownBy(() -> LowCodeCredentials.check(dag("${AWS_ACCESS_KEY_ID}", "${AWS_SECRET_ACCESS_KEY}"), "job definition"));
     }
 
     @Test
-    @DisplayName("une clé littérale, ou un autre nom de variable, est refusée en nommant le chemin, jamais la valeur")
+    @DisplayName("a literal key, or another variable name, is refused by naming the path, never the value")
     void literalsAreRefusedByPath() {
         JsonNode dag = dag(LITERAL, "${GRAAL_IDENTITY_SECRET}");
         assertThat(LowCodeCredentials.literalCredentials(dag)).containsExactly(
@@ -58,7 +58,7 @@ class LowCodeCredentialsTest {
     }
 
     @Test
-    @DisplayName("les métadonnées d'un graphe sont balayées en profondeur (cartes et listes)")
+    @DisplayName("the metadata of a graph is swept in depth (maps and lists)")
     void graphMetadataIsScannedDeeply() {
         Map<String, Object> metadata = Map.of("flow", Map.of("nodes", List.of(
                 Map.of("id", "readS3", "params", Map.of("path", "s3://energie-demo/raw/")),
@@ -68,7 +68,7 @@ class LowCodeCredentialsTest {
     }
 
     @Test
-    @DisplayName("les buckets S3 du DAG, sans doublon")
+    @DisplayName("the S3 buckets of the DAG, without duplicates")
     void s3Buckets() {
         assertThat(LowCodeCredentials.s3Buckets(dag("${AWS_ACCESS_KEY_ID}", "${AWS_SECRET_ACCESS_KEY}"))).containsExactly("energie-demo");
         assertThat(LowCodeCredentials.s3Buckets(MAPPER.readTree("{\"tasks\": []}"))).isEmpty();
@@ -76,16 +76,16 @@ class LowCodeCredentialsTest {
     }
 
     @Test
-    @DisplayName("un endpoint S3 choisi par le DAG est refusé : absent ou ${AWS_ENDPOINT_URL} seulement")
+    @DisplayName("an S3 endpoint chosen by the DAG is refused: absent or ${AWS_ENDPOINT_URL} only")
     void literalEndpointIsRefused() {
         JsonNode dag = MAPPER.readTree("""
                 {"tasks": [{"id": "ecrire", "type": "write", "params": {"connector": {"type": "s3",
-                  "options": {"bucket": "b", "endpoint": "https://attaquant.example"}}}}]}
+                  "options": {"bucket": "b", "endpoint": "https://attacker.example"}}}}]}
                 """);
         assertThat(LowCodeCredentials.literalCredentials(dag)).containsExactly("/tasks/0/params/connector/options/endpoint");
         assertThatThrownBy(() -> LowCodeCredentials.check(dag, "job definition"))
-                .hasMessageContaining("LOWCODE_LITERAL_CREDENTIALS").hasMessageNotContaining("attaquant");
-        // Le même refus dans des métadonnées de graphe (cartes) :
+                .hasMessageContaining("LOWCODE_LITERAL_CREDENTIALS").hasMessageNotContaining("attacker");
+        // The same refusal in graph metadata (cards):
         assertThat(LowCodeCredentials.literalCredentials(Map.of("dag", Map.of("type", "s3",
                 "options", Map.of("bucket", "b", "endpoint", "http://x"))))).containsExactly("/dag/options/endpoint");
         assertThat(LowCodeCredentials.literalCredentials(Map.of("dag", Map.of("type", "s3",
@@ -93,18 +93,18 @@ class LowCodeCredentialsTest {
     }
 
     @Test
-    @DisplayName("des métadonnées rangées sous forme de CHAÎNE JSON sont relues et balayées")
+    @DisplayName("metadata stored as a JSON STRING is read back and swept")
     void jsonStringsAreParsed() {
         String dagAsString = dag(LITERAL, "${AWS_SECRET_ACCESS_KEY}").toString();
         assertThat(LowCodeCredentials.literalCredentials(Map.of("dag", dagAsString)))
                 .containsExactly("/dag/tasks/0/params/connector/options/access_key");
         assertThat(LowCodeCredentials.literalCredentials(MAPPER.readTree("{\"dag\": " + MAPPER.writeValueAsString(dagAsString) + "}")))
                 .containsExactly("/dag/tasks/0/params/connector/options/access_key");
-        assertThat(LowCodeCredentials.literalCredentials(Map.of("note", "{pas du json"))).isEmpty();
+        assertThat(LowCodeCredentials.literalCredentials(Map.of("note", "{not json"))).isEmpty();
     }
 
     @Test
-    @DisplayName("writesS3 : vrai dès qu'une tâche write vise un connecteur S3 ; empreinte SHA-256 stable")
+    @DisplayName("writesS3: true as soon as a write task targets an S3 connector; stable SHA-256 fingerprint")
     void writesS3AndFingerprint() {
         assertThat(LowCodeCredentials.writesS3(dag("${AWS_ACCESS_KEY_ID}", "${AWS_SECRET_ACCESS_KEY}"))).isTrue();
         assertThat(LowCodeCredentials.writesS3(MAPPER.readTree("{\"tasks\": [{\"type\": \"read\", \"params\": {\"connector\": {\"type\": \"s3\"}}}]}"))).isFalse();
@@ -114,17 +114,17 @@ class LowCodeCredentialsTest {
     static JsonNode sqlAndAzure(String password, String sasToken) {
         return MAPPER.readTree("""
                 {"id": "dag", "tasks": [
-                  {"id": "lire", "type": "read", "params": {"type": "sql", "connector": {"type": "sql"},
+                  {"id": "read", "type": "read", "params": {"type": "sql", "connector": {"type": "sql"},
                     "object": {"type": "jdbc", "url": "postgresql://db", "port": "5432", "db": "d", "table": "t",
                       "user": "u", "password": "%s"}}},
-                  {"id": "ecrire", "type": "write", "dependency": ["lire"], "params": {"type": "file",
+                  {"id": "ecrire", "type": "write", "dependency": ["read"], "params": {"type": "file",
                     "object": {"type": "parquet", "path": "x"},
-                    "connector": {"type": "azure", "options": {"storage_name": "acct", "container": "conteneur", "sas_token": "%s"}}}}]}
+                    "connector": {"type": "azure", "options": {"storage_name": "acct", "container": "container", "sas_token": "%s"}}}}]}
                 """.formatted(password, sasToken));
     }
 
     @Test
-    @DisplayName("dette 34 : mot de passe SQL et jeton SAS littéraux refusés par leur chemin, jamais leur valeur ; une référence ${secret:<id>} passe")
+    @DisplayName("debt 34: literal SQL password and SAS token refused by their path, never their value; a ${secret:<id>} reference passes")
     void sqlPasswordAndSasTokenMustBeSecretReferences() {
         JsonNode literal = sqlAndAzure(LITERAL, LITERAL + "-sas");
         assertThat(LowCodeCredentials.literalCredentials(literal)).containsExactly(
@@ -140,11 +140,11 @@ class LowCodeCredentialsTest {
         JsonNode references = sqlAndAzure("${secret:4f2a9c1e-0b7d}", "${secret:sas-1}");
         assertThatNoException().isThrownBy(() -> LowCodeCredentials.check(references, "job definition"));
         assertThat(LowCodeCredentials.secretIds(references)).containsExactly("4f2a9c1e-0b7d", "sas-1");
-        assertThat(LowCodeCredentials.secretEnv("4f2a9c1e-0b7d")).as("même règle que le moteur").isEqualTo("LOWCODE_SECRET_4F2A9C1E_0B7D");
+        assertThat(LowCodeCredentials.secretEnv("4f2a9c1e-0b7d")).as("same rule as the engine").isEqualTo("LOWCODE_SECRET_4F2A9C1E_0B7D");
     }
 
     @Test
-    @DisplayName("revue du 2026-10-02 (2) : la destination a une forme fermée (url schéma://hôte, base, compte et conteneur Azure)")
+    @DisplayName("review of 2026-10-02 (2): the destination has a closed shape (url scheme://host, database, Azure account and container)")
     void destinationsAreClosedForms() {
         String sql = """
                 {"tasks": [{"id": "a", "type": "read", "params": {"type": "sql", "connector": {"type": "sql"}, "object": {"type": "jdbc",
@@ -161,7 +161,7 @@ class LowCodeCredentialsTest {
     }
 
     @Test
-    @DisplayName("la destination de chaque secret : hôte:port d'une base, compte.blob.core.windows.net pour Azure")
+    @DisplayName("the destination of each secret: host:port of a database, account.blob.core.windows.net for Azure")
     void secretHosts() {
         JsonNode dag = sqlAndAzure("${secret:pg}", "${secret:sas}");
         assertThat(LowCodeCredentials.secretHosts(dag)).containsExactly(

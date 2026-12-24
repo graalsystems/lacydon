@@ -28,24 +28,24 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Un jeton de run (ADR 0029) n'est accepté que sous {@code /iceberg/} et le proxy MLflow (ADR 0042) : au convertisseur ET au
- * résolveur. Ailleurs, la requête est anonyme (401), même si le jeton est valide.
+ * A run token (ADR 0029) is only accepted under {@code /iceberg/} and the MLflow proxy (ADR 0042): in the
+ * converter AND in the resolver. Elsewhere, the request is anonymous (401), even if the token is valid.
  */
 class RunTokenChainTest {
 
-    // Factice : seul le préfixe compte ici (la signature est vérifiée par RunTokens, testé à part).
-    private static final String RUN_TOKEN = TenantBasedReactiveAuthenticationManagerResolver.RUN_TOKEN_PREFIX + "charge-factice.signature-factice";
+    // Dummy: only the prefix matters here (the signature is checked by RunTokens, tested separately).
+    private static final String RUN_TOKEN = TenantBasedReactiveAuthenticationManagerResolver.RUN_TOKEN_PREFIX + "charge-dummy.signature-dummy";
 
     private static MockServerWebExchange exchange(String path) {
-        // URI.create : le chemin part TEL QUEL (encodé), comme d'un vrai client ; `get(String)` le
-        // ré-encoderait (%2e → %252e).
+        // URI.create: the path is sent AS IS (encoded), as from a real client; `get(String)` would
+        // re-encode it (%2e → %252e).
         return MockServerWebExchange.from(MockServerHttpRequest.method(org.springframework.http.HttpMethod.GET, java.net.URI.create(path))
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + RUN_TOKEN)
                 .header(TenantUtils.X_TENANT_ID, "energie-demo"));
     }
 
     @Test
-    @DisplayName("le convertisseur ne lit un jeton de run que sous /iceberg/")
+    @DisplayName("the converter only reads a run token under /iceberg/")
     void converter() {
         ServerBearerTokenAuthenticationConverter bearer = new ServerBearerTokenAuthenticationConverter();
         StepVerifier.create(GraalSecurityConfig.runToken(exchange("/iceberg/energie-demo/v1/config"), bearer))
@@ -56,7 +56,7 @@ class RunTokenChainTest {
                 "/mlflow/energie-demo/p/api/2.0/mlflow/%2e%2e/x", "/mlflow/energie-demo/api/2.0/mlflow/runs/get"}) {
             StepVerifier.create(GraalSecurityConfig.runToken(exchange(elsewhere), bearer)).as(elsewhere).verifyComplete();
         }
-        // ADR 0042 §2 : le proxy MLflow du projet accepte le jeton de run — depuis le cluster seulement.
+        // ADR 0042 §2: the project's MLflow proxy accepts the run token — from the cluster only.
         for (String mlflow : new String[]{"/mlflow/energie-demo/p/api/2.0/mlflow/runs/create",
                 "/mlflow/energie-demo/p/api/2.0/mlflow-artifacts/artifacts/1/abc/artifacts/model.pkl"}) {
             StepVerifier.create(GraalSecurityConfig.runToken(exchange(mlflow), bearer)).as(mlflow).expectNextCount(1).verifyComplete();
@@ -67,7 +67,7 @@ class RunTokenChainTest {
     }
 
     @Test
-    @DisplayName("chemins encodés, relatifs ou détournés : le jeton de run n'est jamais lu (revue du 2026-10-02, point 9)")
+    @DisplayName("encoded, relative or diverted paths: the run token is never read (review of 2026-10-02, point 9)")
     void encodedAndRelativePaths() {
         ServerBearerTokenAuthenticationConverter bearer = new ServerBearerTokenAuthenticationConverter();
         for (String path : new String[]{
@@ -76,7 +76,7 @@ class RunTokenChainTest {
                 "/iceberg/energie-demo/v1/..%2f..%2fapi/v1/projects",
                 "/iceberg/energie-demo/v1/namespaces%2F..%2F..",
                 "/iceberg/../api/v1/projects",
-                "/iceberg/energie-demo/../autre/v1/config",
+                "/iceberg/energie-demo/../other/v1/config",
                 "/%69ceberg/energie-demo/v1/config",
                 "/iceberg/energie%2Ddemo/v1/config",
                 "/iceberg/energie-demo/v1//config",
@@ -88,17 +88,17 @@ class RunTokenChainTest {
                 "/iceberg//v1/config"}) {
             MockServerWebExchange ex = exchange(path);
             assertThat(TenantBasedReactiveAuthenticationManagerResolver.isRunTokenPath(ex))
-                    .as(path + " (brut : " + ex.getRequest().getURI().getRawPath() + ")").isFalse();
+                    .as(path + " (raw: " + ex.getRequest().getURI().getRawPath() + ")").isFalse();
             StepVerifier.create(GraalSecurityConfig.runToken(ex, bearer)).as(path).verifyComplete();
         }
-        for (String path : new String[]{"/iceberg/energie-demo/v1/config", "/iceberg/energie-demo/v1/namespaces/t_energie_demo/tables/preuve_facade",
+        for (String path : new String[]{"/iceberg/energie-demo/v1/config", "/iceberg/energie-demo/v1/namespaces/t_energie_demo/tables/proof_facade",
                 "/iceberg/energie-demo/v1/namespaces/t_energie_demo/tables/t%24snapshots", "/iceberg/energie-demo/v1/aws/s3/sign"}) {
             StepVerifier.create(GraalSecurityConfig.runToken(exchange(path), bearer)).as(path).expectNextCount(1).verifyComplete();
         }
     }
 
     @Test
-    @DisplayName("/iceberg/** arrivé par un ingress (X-Real-IP, X-Forwarded-For) : 404, avant toute authentification (point 10)")
+    @DisplayName("/iceberg/** arriving through an ingress (X-Real-IP, X-Forwarded-For): 404, before any authentication (point 10)")
     void icebergIsNotServedThroughAnIngress() {
         graal.systems.system.iceberg.IcebergRestConfig config = new graal.systems.system.iceberg.IcebergRestConfig();
         org.springframework.web.server.WebFilter filter = config.icebergTenantHeaderFilter();
@@ -114,7 +114,7 @@ class RunTokenChainTest {
         AtomicReference<String> tenant = new AtomicReference<>();
         filter.filter(internal, e -> { tenant.set(e.getRequest().getHeaders().getFirst(TenantUtils.X_TENANT_ID)); return Mono.empty(); }).block();
         assertThat(tenant.get()).isEqualTo("energie-demo");
-        // Chemin ENCODÉ (`/%69ceberg` = `/iceberg` pour le routeur) : refusé de la même façon.
+        // ENCODED path (`/%69ceberg` = `/iceberg` for the router): refused in the same way.
         for (String encoded : new String[]{"/%69ceberg/energie-demo/v1/config", "/%49CEBERG/energie-demo/v1/config", "/iceberg%2Fenergie-demo/v1/config"}) {
             MockServerWebExchange ex = MockServerWebExchange.from(MockServerHttpRequest.method(org.springframework.http.HttpMethod.GET,
                     java.net.URI.create(encoded)).header("X-Real-IP", "203.0.113.7"));
@@ -123,7 +123,7 @@ class RunTokenChainTest {
             assertThat(p.get()).as(encoded).isFalse();
             assertThat(ex.getResponse().getStatusCode()).as(encoded).isEqualTo(org.springframework.http.HttpStatus.NOT_FOUND);
         }
-        // Le reste de l'API, lui, passe par l'ingress comme avant.
+        // The rest of the API goes through the ingress as before.
         MockServerWebExchange api = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/projects").header("X-Real-IP", "203.0.113.7"));
         AtomicReference<Boolean> apiPassed = new AtomicReference<>(false);
         filter.filter(api, e -> { apiPassed.set(true); return Mono.empty(); }).block();
@@ -131,19 +131,19 @@ class RunTokenChainTest {
     }
 
     @Test
-    @DisplayName("le résolveur confie le jeton de run à la façade, avec le locataire du chemin ; ailleurs, refus")
+    @DisplayName("the resolver hands the run token to the façade, with the tenant of the path; elsewhere, refusal")
     void resolver() {
         AtomicReference<String> seen = new AtomicReference<>();
         TenantBasedReactiveAuthenticationManagerResolver resolver = new TenantBasedReactiveAuthenticationManagerResolver(
                 id -> Mono.empty(), null, null, null, Mono::just);
         resolver.setRunTokenAuthentication((tenant, token) -> {
             seen.set(tenant + "|" + token);
-            return Mono.just(new TestingAuthenticationToken("identite-1", null));
+            return Mono.just(new TestingAuthenticationToken("identity-1", null));
         });
 
         StepVerifier.create(resolver.resolve(exchange("/iceberg/energie-demo/v1/namespaces"))
                         .flatMap(m -> m.authenticate(new BearerTokenAuthenticationToken(RUN_TOKEN))))
-                .assertNext(a -> assertThat(a.getName()).isEqualTo("identite-1"))
+                .assertNext(a -> assertThat(a.getName()).isEqualTo("identity-1"))
                 .verifyComplete();
         assertThat(seen.get()).isEqualTo("energie-demo|" + RUN_TOKEN);
 

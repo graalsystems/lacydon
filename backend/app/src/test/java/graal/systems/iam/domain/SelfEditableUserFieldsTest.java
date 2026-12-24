@@ -25,10 +25,10 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * La liste BLANCHE de {@code PATCH /users/{id}} sur soi-même (revue sécurité du 2026-12-06) : chaque champ de
- * {@link User} est rangé, soit modifiable par l'utilisateur lui-même, soit comparé et refusé sans
- * {@code /user/edit}. Un champ ajouté à {@code User} sans être rangé fait échouer ce test — sinon il serait
- * modifiable par soi-même sans que personne ne l'ait décidé... ou ignoré par la comparaison.
+ * The ALLOW list of {@code PATCH /users/{id}} on oneself (security review of 2026-12-06): each field of
+ * {@link User} is classified, either modifiable by the user themselves, or compared and refused without
+ * {@code /user/edit}. A field added to {@code User} without being classified fails this test — otherwise it
+ * would be self-modifiable without anyone having decided so... or ignored by the comparison.
  */
 class SelfEditableUserFieldsTest {
 
@@ -37,7 +37,7 @@ class SelfEditableUserFieldsTest {
     }
 
     @Test
-    @DisplayName("chaque champ de User est rangé : liste blanche, comparé, ou password (écriture seule)")
+    @DisplayName("each field of User is classified: allow list, compared, or password (write-only)")
     void everyFieldIsClassified() {
         Set<String> fields = Arrays.stream(User.class.getDeclaredFields())
                 .filter(f -> !Modifier.isStatic(f.getModifiers()))
@@ -52,11 +52,11 @@ class SelfEditableUserFieldsTest {
     }
 
     @Test
-    @DisplayName("le profil seul ne change rien d'interdit ; locked, username, email, origin, metadata sont nommés")
+    @DisplayName("the profile alone changes nothing forbidden; locked, username, email, origin, metadata are named")
     void changesAreNamed() {
         User before = user();
         User profile = user();
-        profile.setFirstname("Autre");
+        profile.setFirstname("Other");
         profile.setLastname("Nom");
         profile.setDescription("d");
         profile.setPassword(null);

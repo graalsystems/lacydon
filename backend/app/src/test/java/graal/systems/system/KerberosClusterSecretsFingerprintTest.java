@@ -21,9 +21,10 @@ import java.util.Base64;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Revue sécurité de #954 (ADR 0114, lot K3), mineur 2 : la règle « namespace à cette seule infrastructure » compare le
- * couple (cluster, namespace). Le cluster = l'empreinte en clair de l'URL de l'apiserver du contexte COURANT ; jamais
- * l'URL elle-même ; et le refus ne compte plus les infrastructures d'un autre locataire (oracle).
+ * Security review of #954 (ADR 0114, lot K3), minor 2: the rule "namespace for this infrastructure only"
+ * compares the (cluster, namespace) pair. The cluster = the plaintext fingerprint of the apiserver URL of the
+ * CURRENT context; never the URL itself; and the refusal no longer counts another tenant's infrastructures
+ * (oracle).
  */
 class KerberosClusterSecretsFingerprintTest {
 
@@ -45,7 +46,7 @@ class KerberosClusterSecretsFingerprintTest {
             current-context: ctx-a
             users:
               - name: u
-                user: {token: jeton-factice}
+                user: {token: token-dummy}
             """;
 
     private static KubernetesTarget target(String mode, String kubeconfig, String context) {
@@ -53,26 +54,26 @@ class KerberosClusterSecretsFingerprintTest {
         t.setMode(mode);
         t.setKubeconfig(kubeconfig);
         t.setContext(context);
-        t.setNamespace("equipe-client");
+        t.setNamespace("team-client");
         return t;
     }
 
     @Test
-    @DisplayName("empreinte : in-cluster ; sha256 de l'URL du contexte courant (sans casse ni « / » final), jamais l'URL ; base64 lu")
+    @DisplayName("fingerprint: in-cluster; sha256 of the URL of the current context (ignoring case and trailing “/”), never the URL; base64 read")
     void fingerprint() {
         assertThat(KerberosClusterSecrets.clusterFingerprint(target("in-cluster", null, null))).isEqualTo("in-cluster");
         assertThat(KerberosClusterSecrets.clusterFingerprint(target("frompod", null, null))).isEqualTo("in-cluster");
         String a = KerberosClusterSecrets.clusterFingerprint(target("kubeconfig", KUBECONFIG, null));
         assertThat(a).startsWith("sha256:").hasSize(7 + 64).doesNotContain("client-a");
-        // Même apiserver écrit autrement : même empreinte ; un autre contexte : une autre.
+        // Same apiserver written differently: same fingerprint; another context: another one.
         String sameServer = KUBECONFIG.replace("https://API.Client-A.example:6443/", "https://api.client-a.example:6443");
         assertThat(KerberosClusterSecrets.clusterFingerprint(target("kubeconfig", sameServer, null))).isEqualTo(a);
         String b = KerberosClusterSecrets.clusterFingerprint(target("kubeconfig", KUBECONFIG, "ctx-b"));
         assertThat(b).startsWith("sha256:").isNotEqualTo(a);
         String encoded = "base64:" + Base64.getEncoder().encodeToString(KUBECONFIG.getBytes(StandardCharsets.UTF_8));
         assertThat(KerberosClusterSecrets.clusterFingerprint(target("kubeconfig", encoded, null))).isEqualTo(a);
-        // Illisible, sans kubeconfig, autre cible : inconnue (null), donc « même cluster » par prudence.
-        assertThat(KerberosClusterSecrets.clusterFingerprint(target("kubeconfig", "pas: [du yaml", null))).isNull();
+        // Unreadable, no kubeconfig, other target: unknown (null), hence "same cluster" out of caution.
+        assertThat(KerberosClusterSecrets.clusterFingerprint(target("kubeconfig", "not: [yaml", null))).isNull();
         assertThat(KerberosClusterSecrets.clusterFingerprint(target("kubeconfig", null, null))).isNull();
         assertThat(KerberosClusterSecrets.clusterFingerprint(null)).isNull();
         assertThat(KerberosClusterSecrets.sameCluster(a, a)).isTrue();
@@ -82,7 +83,7 @@ class KerberosClusterSecretsFingerprintTest {
     }
 
     @Test
-    @DisplayName("refus : un autre locataire sur le même (cluster, namespace) → ni compte ni nom ; le même locataire → le compte")
+    @DisplayName("refusal: another tenant on the same (cluster, namespace) → neither account nor name; the same tenant → the account")
     void sharingMessages() {
         Infrastructure infrastructure = new Infrastructure();
         infrastructure.setId("infra-a");

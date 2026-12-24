@@ -4,39 +4,42 @@ import { resolve } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 
 /**
- * Socle des smokes **live** : la console parle à la VRAIE API (`graal-api` de `main`, proxifiée
- * par Vite sur `/api`) et au vrai Keycloak. Rien n'est simulé ; MSW n'est pas chargé.
+ * Foundation of the **live** smoke tests: the console talks to the REAL API (`graal-api` from `main`, proxied
+ * by Vite on `/api`) and to the real Keycloak. Nothing is simulated; MSW is not loaded.
  *
- * Préalables (poste de développement, 2026-09-25) :
- *   - `docker compose -f dev/compose.yaml up -d --wait` puis `dev/keycloak/bootstrap.sh` ;
- *   - `graal-api` sur `http://localhost:8080` (`dev/api-image.sh --build`) ;
- *   - le mot de passe de `platform-admin` dans `GRAAL_KC_PASSWORD` (lu depuis `dev/.env`,
- *     `PLATFORM_ADMIN_PASSWORD`) — jamais écrit dans un fichier suivi ni dans une capture.
+ * Prerequisites (development workstation, 2026-09-25):
+ *   - `docker compose -f dev/compose.yaml up -d --wait` then `dev/keycloak/bootstrap.sh`;
+ *   - `graal-api` on `http://localhost:8080` (`dev/api-image.sh --build`);
+ *   - the `platform-admin` password in `GRAAL_KC_PASSWORD` (read from `dev/.env`,
+ *     `PLATFORM_ADMIN_PASSWORD`) — never written to a tracked file or a capture.
  *
- * Sans `GRAAL_KC_PASSWORD`, chaque spec live se saute : le smoke mock (`pnpm e2e`) reste la CI.
+ * Without `GRAAL_KC_PASSWORD`, each live spec skips itself: the mock smoke test (`pnpm e2e`) remains the CI.
  *
- * **L'origine doit être `localhost`, pas `127.0.0.1`** : le client public `graal-ui` n'autorise
- * que `http://localhost:5173/*`, et Keycloak compare les redirectUris à la lettre.
+ * **The origin must be `localhost`, not `127.0.0.1`**: the public client `graal-ui` only allows
+ * `http://localhost:5173/*`, and Keycloak compares redirectUris to the letter.
  *
- * **La base bouge sous les tests.** Elle est partagée par les cinq chantiers du week-end : un seed
- * rejoué ailleurs supprime puis recrée des projets (mesuré : l'identifiant de `previsions` a changé
- * entre deux exécutions). Un écran qui dépend du premier projet du tenant rend alors un squelette
- * pendant quelques secondes. D'où `LIVE_TIMEOUT` sur les attentes de contenu : c'est de la
- * patience, pas de la complaisance — l'assertion reste la même.
+ * **The database moves under the tests.** It is shared by the five weekend workstreams: a seed
+ * replayed elsewhere deletes then recreates projects (measured: the id of `previsions` changed
+ * between two runs). A screen that depends on the tenant's first project then shows a skeleton
+ * for a few seconds. Hence `LIVE_TIMEOUT` on content waits: it is
+ * patience, not leniency — the assertion stays the same.
  *
- * **Le jeton d'accès dure 300 s** (mesuré : `exp - iat` du realm `admin`). Un test qui cumule
- * plusieurs attentes longues le dépasse, et l'écran reste alors en chargement pendant que la
- * console renouvelle : d'où 10 s et non 20, et des tests courts. Le renouvellement silencieux
- * lui-même est couvert par `login.spec.ts`.
+ * **The access token lasts 300 s** (measured: `exp - iat` of the `admin` realm). A test that accumulates
+ * several long waits exceeds it, and the screen then stays loading while the
+ * console renews: hence 10 s and not 20, and short tests. Silent renewal
+ * itself is covered by `login.spec.ts`.
  */
 export const LIVE_TIMEOUT = 10_000;
 export const SHOTS = resolve(import.meta.dirname, '../../../../../docs/porting/captures');
 export const KC = process.env['GRAAL_KC_URL'] ?? 'http://localhost:8089';
 export const USER = process.env['GRAAL_KC_USER'] ?? 'platform-admin';
 export const PASSWORD = process.env['GRAAL_KC_PASSWORD'];
-/** `GRAAL_LIVE_ORIGIN` : une console servie sur un autre port (poste partagé), déclaré aux redirectUris du realm. */
+/**
+ * `GRAAL_LIVE_ORIGIN`: a console served on another port (shared workstation), declared in the
+ * realm's redirectUris.
+ */
 export const ORIGIN = process.env['GRAAL_LIVE_ORIGIN'] ?? 'http://localhost:5173';
-/** Le realm `admin` correspond au tenant `graal-admin` (dev/keycloak/README.md §1). */
+/** The `admin` realm corresponds to the `graal-admin` tenant (dev/keycloak/README.md §1). */
 export const TENANT = process.env['GRAAL_LIVE_TENANT'] ?? 'graal-admin';
 export const REALM = process.env['GRAAL_LIVE_REALM'] ?? 'admin';
 export const LIVE = Boolean(PASSWORD);
@@ -45,7 +48,7 @@ export function ensureShots(): void {
   mkdirSync(SHOTS, { recursive: true });
 }
 
-/** Sert l'env.js « live » : vraie API sur /api/v1 (proxy Vite), vrai Keycloak, aucun mock. */
+/** Serves the "live" env.js: real API on /api/v1 (Vite proxy), real Keycloak, no mock. */
 export async function serveLiveEnv(page: Page): Promise<void> {
   await page.route('**/env.js', async (route) => {
     await route.fulfill({
@@ -66,9 +69,9 @@ export async function serveLiveEnv(page: Page): Promise<void> {
 }
 
 /**
- * Erreurs de console. Chromium journalise « Failed to load resource … » pour TOUTE réponse
- * 4xx/5xx : on les garde à part, pour distinguer un écran cassé d'une réponse d'erreur attendue
- * (501 sur une fonction coupée, 500 connu du backend sur /costs).
+ * Console errors. Chromium logs "Failed to load resource …" for EVERY
+ * 4xx/5xx response: we keep them apart, to distinguish a broken screen from an expected error response
+ * (501 on a switched-off feature, known backend 500 on /costs).
  */
 export function watchConsole(page: Page): { errors: string[]; resources: string[] } {
   const errors: string[] = [];
@@ -91,7 +94,7 @@ export async function shoot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: `${SHOTS}/${name}.png`, animations: 'disabled' });
 }
 
-/** Connexion RÉELLE : /login → lookup public → Keycloak (formulaire) → /callback → cible. */
+/** REAL sign-in: /login → public lookup → Keycloak (form) → /callback → target. */
 export async function signInLive(page: Page, target: string): Promise<void> {
   await serveLiveEnv(page);
   await page.goto(`${ORIGIN}/login?returnTo=${encodeURIComponent(target)}`);
@@ -100,7 +103,7 @@ export async function signInLive(page: Page, target: string): Promise<void> {
   await page.locator('#username').fill(USER);
   await page.locator('#password').fill(PASSWORD ?? '');
   await page.locator('#kc-login').click();
-  // Les entrées hors projet (`/$tenant/overview|jobs|workflows`) redirigent vers le projet.
+  // Entries outside a project (`/$tenant/overview|jobs|workflows`) redirect to the project.
   const redirects = /^\/[^/]+\/(overview|jobs|workflows)$/u.test(target);
   await page.waitForURL(
     (url) =>
@@ -111,7 +114,7 @@ export async function signInLive(page: Page, target: string): Promise<void> {
   await expect(page.getByRole('navigation', { name: 'Navigation principale' })).toBeVisible();
 }
 
-/** Le jeton de la session courante, pour les mesures `fetch` faites depuis la page. */
+/** The token of the current session, for the `fetch` measurements made from the page. */
 export async function accessToken(page: Page): Promise<string> {
   return page.evaluate(
     ({ kc, realm }) => {

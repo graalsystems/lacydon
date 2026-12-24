@@ -23,7 +23,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Le modèle d'un run kafka-mirror (ADR 0105, lot H10) : configuration MM2, clusters SASL, brokers de l'egress. */
+/** The model of a kafka-mirror run (ADR 0105, lot H10): MM2 configuration, SASL clusters, egress brokers. */
 class KafkaMirrorSourcesTest {
 
     static Stream externalSasl() {
@@ -52,18 +52,18 @@ class KafkaMirrorSourcesTest {
         KafkaMirrorOptions o = new KafkaMirrorOptions();
         o.setSourceStreamId("src");
         o.setTargetStreamId("dst");
-        o.setTopics(List.of("ventes\\..*", "commandes"));
+        o.setTopics(List.of("ventes\\..*", "orders"));
         o.setSourcePasswordEnv("KAFKA_SRC_PASSWORD");
         return o;
     }
 
     @Test
-    @DisplayName("externe SASL vers géré : MM2 en IdentityReplicationPolicy, JAAS laissé au run, seuls les brokers EXTERNES dans l'egress")
+    @DisplayName("external SASL to managed: MM2 in IdentityReplicationPolicy, JAAS left to the run, only the EXTERNAL brokers in the egress")
     @SuppressWarnings("unchecked")
     void externalToManaged() {
         Map<String, Object> model = KafkaMirrorSources.build(options(), externalSasl(), managed());
         List<String> lines = (List<String>) model.get("lines");
-        assertThat(lines).contains("source->target.topics=ventes\\\\..*|commandes",
+        assertThat(lines).contains("source->target.topics=ventes\\\\..*|orders",
                 "source.bootstrap.servers=k1.corp.example:9093,k2.corp.example:9093", "source.security.protocol=SASL_SSL",
                 "source.sasl.mechanism=SCRAM-SHA-512", "target.bootstrap.servers=kafka-abc.graal-run.svc:9092",
                 "replication.policy.class=org.apache.kafka.connect.mirror.IdentityReplicationPolicy");
@@ -71,13 +71,13 @@ class KafkaMirrorSourcesTest {
         assertThat((List<Map<String, Object>>) model.get("sasl")).containsExactly(
                 Map.of("alias", "source", "mechanism", "SCRAM-SHA-512", "username", "etl", "passwordEnv", "KAFKA_SRC_PASSWORD"));
         assertThat(KafkaMirrorSources.destinations(Map.of(KafkaMirrorSources.MODEL, model)))
-                .as("le flux géré passe par ses propres NetworkPolicy, pas par les destinations du run")
+                .as("the managed stream goes through its own NetworkPolicy, not through the run's destinations")
                 .containsExactly("k1.corp.example:9093", "k2.corp.example:9093");
         assertThat(model).containsEntry("durationSeconds", 3600);
     }
 
     @Test
-    @DisplayName("géré vers géré (dev, 2026-11-05) : aucune destination, donc aucun refus du namespace d'exécution au lancement")
+    @DisplayName("managed to managed (dev, 2026-11-05): no destination, hence no refusal from the execution namespace at launch")
     @SuppressWarnings("unchecked")
     void managedToManagedIsNotRefusedAtLaunch() {
         Stream source = managed();
@@ -87,8 +87,8 @@ class KafkaMirrorSourcesTest {
         java.util.Set<String> destinations = new java.util.LinkedHashSet<>(
                 KafkaMirrorSources.destinations(Map.of(KafkaMirrorSources.MODEL, model)));
         assertThat(destinations).isEmpty();
-        // Ce que fait KubernetesJobSchedulerAdapter des destinations : avant, 400 RUN_CONNECTION_INVALID
-        // « A run cannot open a connection to the namespace graal-run ».
+        // What KubernetesJobSchedulerAdapter does with the destinations: before, 400 RUN_CONNECTION_INVALID
+        // "A run cannot open a connection to the namespace graal-run".
         assertThat(graal.systems.system.RunConnections.namespaceRules(
                 graal.systems.system.RunConnections.classify(destinations).clusterPorts(), List.of("graal-run", "graal", "nginx")))
                 .isEmpty();
@@ -97,7 +97,7 @@ class KafkaMirrorSourcesTest {
     }
 
     @Test
-    @DisplayName("refus nommés : SASL sans secret du job, flux Pulsar, flux géré sans adresse")
+    @DisplayName("explicit refusals: SASL without a job secret, Pulsar stream, managed stream without an address")
     void refusals() {
         KafkaMirrorOptions noSecret = options();
         noSecret.setSourcePasswordEnv(null);

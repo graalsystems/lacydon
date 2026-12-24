@@ -23,10 +23,13 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Les moteurs de magasins gérés que graal CONNAÎT (ADR 0120, décision D1), qu'il les sache déployer ou non : leur famille,
- * leurs éditions, ce que chacun peut en réplication ({@link #capability}) et la politique par défaut que le changelog
- * seede ({@link #defaultPolicy}). Constantes du code : un moteur qui n'est pas ici est un 400 nommé, un moteur ici sans
- * bean {@link DataStoreEngine} est un 501 {@code datastore.<engine>}.
+ * The managed store engines that graal KNOWS (ADR 0120, decision D1), whether it can deploy them or not:
+ * their family,
+ * their editions, what each can do for replication ({@link #capability}) and the default policy that the
+ * changelog
+ * seeds ({@link #defaultPolicy}). Code constants: an engine that is not here is an explicit 400, an engine
+ * here without
+ * a {@link DataStoreEngine} bean is a 501 {@code datastore.<engine>}.
  */
 public final class DataStoreEngines {
 
@@ -34,10 +37,10 @@ public final class DataStoreEngines {
     public static final String MILVUS = "milvus";
     public static final String QDRANT = "qdrant";
     public static final String OPENSEARCH = "opensearch";
-    /** Ecphoria (famille {@code search}) : mémoire documentaire à recherche hybride, un seul binaire, Raft en cluster. */
+    /** Ecphoria ({@code search} family): a document memory with hybrid search, a single binary, Raft in a cluster. */
     public static final String ECPHORIA = "ecphoria";
 
-    /** L'ordre du contrat et de {@code GET /datastore-engines}. */
+    /** The order of the contract and of {@code GET /datastore-engines}. */
     public static final List<String> ENGINES = List.of(NEO4J, MILVUS, QDRANT, OPENSEARCH, ECPHORIA);
 
     public static final String GRAPH = "graph";
@@ -51,7 +54,7 @@ public final class DataStoreEngines {
         return engine != null && ENGINES.contains(engine);
     }
 
-    /** Le moteur tel qu'un corps l'écrit, normalisé ; {@code null} s'il est absent. */
+    /** The engine as a body writes it, normalized; {@code null} if absent. */
     public static String normalise(String engine) {
         return engine == null || engine.isBlank() ? null : engine.strip().toLowerCase(Locale.ROOT);
     }
@@ -65,12 +68,12 @@ public final class DataStoreEngines {
         };
     }
 
-    /** Les éditions d'un moteur ; vide quand il n'en a qu'une. */
+    /** The editions of an engine; empty when it has only one. */
     public static List<String> editions(String engine) {
         return NEO4J.equals(engine) ? List.of(Neo4jDataStoreOptions.COMMUNITY, Neo4jDataStoreOptions.ENTERPRISE) : List.of();
     }
 
-    /** L'édition d'un magasin : celle de ses options (Neo4j), sinon {@code null}. */
+    /** The edition of a store: that of its options (Neo4j), otherwise {@code null}. */
     public static String edition(DataStore dataStore) {
         if (!NEO4J.equals(dataStore.getEngine())) {
             return null;
@@ -79,7 +82,7 @@ public final class DataStoreEngines {
         return edition == null || edition.isBlank() ? Neo4jDataStoreOptions.COMMUNITY : edition.strip().toLowerCase(Locale.ROOT);
     }
 
-    /** Des options vides du moteur (ce qu'un magasin créé sans {@code options} reçoit). */
+    /** Empty options of the engine (what a store created without {@code options} receives). */
     public static DataStoreOptions emptyOptions(String engine) {
         return switch (engine) {
             case NEO4J -> {
@@ -95,17 +98,18 @@ public final class DataStoreEngines {
     }
 
     /**
-     * Ce que le MOTEUR sait faire en réplication v1 (ADR 0120 §3, tableau) — la politique ne peut que le restreindre :
+     * What the ENGINE can do in v1 replication (ADR 0120 §3, table) — the policy can only restrict it:
      * <ul>
-     *   <li>Qdrant : pairs Raft, 7 au plus ; copies = {@code replication_factor} des collections ;</li>
-     *   <li>OpenSearch : 1, ou 3 nœuds et plus (2 refusé : pas de quorum de maîtres), copies par
-     *       {@code auto_expand_replicas} ;</li>
-     *   <li>Neo4j Community : une réplique, pas de copies ; Enterprise : 1 ou 3 à 7 serveurs, copies = primaires ;</li>
-     *   <li>Milvus : standalone en v1, une réplique.</li>
+     *   <li>Qdrant: Raft peers, 7 at most; copies = the collections' {@code replication_factor};</li>
+     *   <li>OpenSearch: 1, or 3 nodes and more (2 refused: no master quorum), copies through
+     *       {@code auto_expand_replicas};</li>
+     *   <li>Neo4j Community: one replica, no copies; Enterprise: 1 or 3 to 7 servers, copies = primaries;</li>
+     *   <li>Milvus: standalone in v1, one replica.</li>
      * </ul>
-     * {@code scale_down} (lot 9) : Qdrant (shards déplacés puis pair retiré), OpenSearch (exclusion d'allocation puis de
-     * vote) et Neo4j Enterprise ({@code DEALLOCATE} puis {@code DROP SERVER}) savent retirer un membre ; la politique lue
-     * ne le dit vrai que si le drapeau d'exécution {@code graal.datastore.scale-down.enabled} l'est aussi.
+     * {@code scale_down} (lot 9): Qdrant (shards moved then peer removed), OpenSearch (allocation then voting
+     * exclusion) and Neo4j Enterprise ({@code DEALLOCATE} then {@code DROP SERVER}) know how to remove a member;
+     * the policy
+     * read only says it is true if the {@code graal.datastore.scale-down.enabled} runtime flag is true too.
      */
     public static DataStoreEnginePolicy.Capability capability(String engine, String edition) {
         DataStoreEnginePolicy.Capability c = new DataStoreEnginePolicy.Capability();
@@ -125,9 +129,9 @@ public final class DataStoreEngines {
                 c.setScaleDown(true);
             }
             case ECPHORIA -> {
-                // Raft : un seul groupe, tout nœud porte tout le journal. Pas de copies à choisir (chaque réplique est une
-                // copie) ; 2 refusé (pas de quorum). Pas de descente d'échelle : la composition du groupe est posée au
-                // premier démarrage (voir EcphoriaEngine).
+                // Raft: a single group, every node carries the whole log. No copies to choose (each replica is a
+                // copy); 2 refused (no quorum). No scale-down: the composition of the group is set at the
+                // first startup (see EcphoriaEngine).
                 c.setMaxReplicas(5);
                 c.setForbiddenReplicas(new ArrayList<>(List.of(2)));
                 c.setCopies(false);
@@ -159,15 +163,17 @@ public final class DataStoreEngines {
         return c;
     }
 
-    /** La capacité d'un moteur toutes éditions confondues (Neo4j : celle d'Enterprise), pour borner une politique. */
+    /** The capability of an engine across all editions (Neo4j: that of Enterprise), to bound a policy. */
     public static DataStoreEnginePolicy.Capability capability(String engine) {
         return capability(engine, null);
     }
 
     /**
-     * La politique PAR DÉFAUT (décision D4, seedée par le changelog {@code job-updates-2026-11-14-datastores}, et repli si
-     * la ligne manque) : Qdrant 1..5 (défaut 1), copies ≤ 3 ; OpenSearch 1..5 (2 refusé par la capacité) ; Neo4j 1..1
-     * Community seule (Enterprise : ligne du locataire, licence attestée) ; Milvus 1..1.
+     * The DEFAULT policy (decision D4, seeded by the changelog {@code job-updates-2026-11-14-datastores}, and
+     * fallback if
+     * the row is missing): Qdrant 1..5 (default 1), copies ≤ 3; OpenSearch 1..5 (2 refused by the capability);
+     * Neo4j 1..1
+     * Community only (Enterprise: tenant row, license attested); Milvus 1..1.
      */
     public static DataStoreEnginePolicy defaultPolicy(String engine) {
         DataStoreEnginePolicy p = new DataStoreEnginePolicy();

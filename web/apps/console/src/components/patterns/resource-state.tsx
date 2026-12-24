@@ -17,12 +17,12 @@ import { errorReference } from './errors';
 import { ProblemReference } from './problem-reference';
 
 /**
- * Les six états qu'un écran ne doit JAMAIS réécrire à la main : chargement, vide, aucun résultat
- * après filtrage, sans droits, introuvable, fonction indisponible (501 `feature_disabled`), erreur.
+ * The six states a screen must NEVER rewrite by hand: loading, empty, no results
+ * after filtering, no permission, not found, feature unavailable (501 `feature_disabled`), error.
  *
- * Tous les patterns les rendent par ici : un écran de portage n'a ni squelette ni message d'erreur
- * à écrire. Les couleurs sortent exclusivement des tokens — correct en « Or », « Ultraviolet » et
- * « Signal », en clair comme en sombre.
+ * All patterns render them through here: a porting screen has neither skeleton nor error message
+ * to write. Colors come exclusively from tokens — correct in "Or", "Ultraviolet" and
+ * "Signal", in light as in dark.
  */
 export type ResourceStateKind =
   'loading' | 'empty' | 'no-results' | 'forbidden' | 'not-found' | 'unavailable' | 'busy' | 'error';
@@ -37,14 +37,14 @@ const ICONS: Record<Exclude<ResourceStateKind, 'loading'>, LucideIcon> = {
   error: TriangleAlertIcon,
 };
 
-/** Un 501 n'est pas une panne : ton neutre, pas de rouge, pas de « Réessayer ». */
+/** A 501 is not an outage: neutral tone, no red, no "Try again". */
 const TONES: Record<Exclude<ResourceStateKind, 'loading'>, string> = {
   empty: 'bg-surface-2 text-muted-foreground',
   'no-results': 'bg-surface-2 text-muted-foreground',
   forbidden: 'bg-warning-subtle text-warning-text',
   'not-found': 'bg-surface-2 text-muted-foreground',
   unavailable: 'bg-surface-2 text-muted-foreground',
-  // 503/504 : passager, ni rouge ni neutre — l'avertissement, comme un refus de droit.
+  // 503/504: transient, neither red nor neutral — the warning, like a permission refusal.
   busy: 'bg-warning-subtle text-warning-text',
   error: 'bg-danger-subtle text-danger-text',
 };
@@ -63,8 +63,8 @@ export function ResourceStateSkeleton({ rows = 6, className }: { rows?: number; 
 }
 
 /**
- * `title` / `description` acceptent un nœud déjà traduit ; sans eux, le pattern retombe sur les
- * textes génériques de `patterns.states.*` (fr/en).
+ * `title` / `description` accept an already translated node; without them, the pattern falls back to the
+ * generic texts of `patterns.states.*` (fr/en).
  */
 export function ResourceState({
   kind,
@@ -80,16 +80,16 @@ export function ResourceState({
   title?: ReactNode;
   description?: ReactNode;
   /**
-   * Message brut du serveur (`Error.reason`) : affiché en petit, sous la description — SAUF pour un
-   * refus de droit ou une base occupée, où le texte traduit est seul (même règle que
-   * `problemDescription`) : le `message` du contrat y est de l'anglais technique (« You need at one
-   * of the following action: /tenant/admin »), pas une information pour l'utilisateur.
+   * Raw server message (`Error.reason`): displayed small, under the description — EXCEPT for a
+   * permission refusal or a busy database, where the translated text stands alone (same rule as
+   * `problemDescription`): the contract `message` is technical English there ("You need at one
+   * of the following action: /tenant/admin"), not information for the user.
    */
   detail?: string | undefined;
   /**
-   * L'échec lui-même (facultatif) : sur une erreur serveur (5xx hors 501) qui porte un `traceId`,
-   * l'état affiche « Référence : xxxxxxxx » et un bouton copier (`ProblemReference`). Sans lui, ou
-   * tant que l'API ne pose pas la référence, rien ne change.
+   * The failure itself (optional): on a server error (5xx except 501) that carries a `traceId`,
+   * the state shows "Référence : xxxxxxxx" and a copy button (`ProblemReference`). Without it, or
+   * while the API does not set the reference, nothing changes.
    */
   error?: unknown;
   action?: ReactNode;

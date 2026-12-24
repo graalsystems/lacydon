@@ -83,8 +83,8 @@ public class AgentStepExecutor implements StepExecutor {
      * starts ; this is the last line, for a run already in flight.
      */
     static RuntimeException unknownProvider(AgentTask task) {
-        return StandardErrorCodes.WORKFLOW_INVALID.wrapAsException("étape « " + task.getName() + " » : provider « "
-                + task.getProvider() + " » inconnu (" + String.join(", ", new java.util.TreeSet<>(AgentTask.PROVIDERS)) + ")");
+        return StandardErrorCodes.WORKFLOW_INVALID.wrapAsException("step '" + task.getName() + "': unknown provider '"
+                + task.getProvider() + "' (" + String.join(", ", new java.util.TreeSet<>(AgentTask.PROVIDERS)) + ")");
     }
 
     // ---------------------------------------------------------------- llm

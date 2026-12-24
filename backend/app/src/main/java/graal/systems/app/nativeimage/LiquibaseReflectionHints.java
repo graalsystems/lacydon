@@ -18,14 +18,15 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Les classes que Liquibase REMPLIT PAR RÉFLEXION depuis les changelogs (changements, préconditions, visiteurs SQL) :
- * méthodes et constructeurs publics invocables dans le binaire natif (ADR 0107 « Natif »).
+ * The classes that Liquibase FILLS BY REFLECTION from the changelogs (changes, preconditions, SQL visitors):
+ * public methods and constructors invocable in the native binary (ADR 0107 "Native").
  *
- * <p>Pourquoi pas l'agent de traçage seul : Liquibase choisit le setter PAR SON NOM parmi {@code getMethods()}, dont
- * l'ordre n'est pas garanti. Sur la JVM, l'agent a vu {@code PreconditionContainer.setOnFail(FailOption)} ; le binaire
- * du tour 18 a pris {@code setOnFail(String)}, non enregistrée, et mourait sur sa première base neuve
- * ({@code MissingReflectionRegistrationError}, 2026-11-07 — le binaire du tour 15 était tombé sur la bonne surcharge).
- * Toutes les surcharges publiques des types de ces paquets sont donc déclarées, sans dépendre d'un ordre.</p>
+ * <p>Why not the tracing agent alone: Liquibase picks the setter BY NAME among {@code getMethods()}, whose
+ * order is not guaranteed. On the JVM, the agent saw {@code PreconditionContainer.setOnFail(FailOption)}; the
+ * binary of round 18 took {@code setOnFail(String)}, not registered, and died on its first new database
+ * ({@code MissingReflectionRegistrationError}, 2026-11-07 — the binary of round 15 had landed on the right
+ * overload). All the public overloads of the types of these packages are therefore declared, without depending
+ * on an order.</p>
  */
 public class LiquibaseReflectionHints implements RuntimeHintsRegistrar {
 

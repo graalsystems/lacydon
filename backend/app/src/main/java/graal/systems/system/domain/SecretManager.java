@@ -37,33 +37,35 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Les secrets d'un locataire, scelles par le port {@link TenantSecretStore}
- * (<a href="../../../../../../../../../../docs/adr/0015-les-secrets-d-un-locataire-sont-chiffres-en-base.md">ADR 0015</a>).
+ * A tenant's secrets, sealed by the {@link TenantSecretStore} port
+ * (<a href="../../../../../../../../../../docs/adr/0015-tenant-secrets-are-encrypted-in-the-database.md">ADR 0015</a>).
  *
- * <h2>Ce qui a change le 2026-09-26</h2>
- * <p>Ce gestionnaire ecrivait et lisait dans <strong>HashiCorp Vault</strong>, par
- * {@code VaultRepositoryAdapterFactory}. Vault a ete retire avec l'ancienne plateforme : la
- * fabrique rendait donc <strong>501 {@code feature_disabled / tenant-secret-store}</strong> pour
- * tout locataire, et avec elle <strong>toute la fonction secrets</strong> — {@code POST /secrets},
- * mais aussi {@code POST /buckets}, qui commence par creer deux secrets (les identifiants S3 du
- * bucket). Mesure du 2026-09-26, etape « bucket » du seed de demonstration :
- * {@code 501 feature_disabled : La fonction « tenant-secret-store » n'est pas activee}.</p>
+ * <h2>What changed on 2026-09-26</h2>
+ * <p>This manager wrote to and read from <strong>HashiCorp Vault</strong>, through
+ * {@code VaultRepositoryAdapterFactory}. Vault was removed along with the old platform: the
+ * factory therefore returned <strong>501 {@code feature_disabled / tenant-secret-store}</strong> for
+ * every tenant, and with it <strong>the whole secrets feature</strong> — {@code POST /secrets},
+ * but also {@code POST /buckets}, which starts by creating two secrets (the bucket's S3
+ * credentials). Measurement of 2026-09-26, "bucket" step of the demonstration seed:
+ * {@code 501 feature_disabled: The feature 'tenant-secret-store' is not enabled on this installation}.</p>
  *
- * <p>Le port existait deja et sa valeur par defaut est le chiffrement en base (AES-256-GCM, cle
- * par locataire derivee de {@code GRAAL_SECRETS_SALT_KEY} par HKDF). Il suffisait de l'utiliser :
- * la colonne {@code s_system.secret.data} porte desormais la forme scellee {@code enc:v1:…} au
- * lieu du clair, et {@code open} rend telle quelle une valeur qu'il ne reconnait pas — donc les
- * lignes ecrites <strong>avant</strong> ce changement se lisent encore. Un locataire dont les
- * metadonnees designent un Vault continue de passer par Vault
+ * <p>The port already existed and its default value is encryption in the database (AES-256-GCM, key
+ * per tenant derived from {@code GRAAL_SECRETS_SALT_KEY} by HKDF). It only needed to be used:
+ * the {@code s_system.secret.data} column now carries the sealed form {@code enc:v1:…} instead
+ * of the clear text, and {@code open} returns as is a value it does not recognize — so the
+ * rows written <strong>before</strong> this change can still be read. A tenant whose
+ * metadata designates a Vault keeps going through Vault
  * ({@code RoutingTenantSecretStore}).</p>
  *
- * <p>Le clair ne franchit que deux frontieres : l'appelant qui cree le secret, et l'appelant qui
- * le lit avec la permission {@code /secret/read}. Rien n'est journalise.</p>
+ * <p>The clear text only crosses two borders: the caller who creates the secret, and the caller who
+ * reads it with the {@code /secret/read} permission. Nothing is logged.</p>
  *
- * <h2>Le coffre externe du locataire (ADR 0095, 2026-10-27)</h2>
- * <p>La valeur passe par {@link TenantSecretValues} : dans le coffre externe du locataire s'il en a designe un
- * (la colonne ne garde que la reference {@code ext:v1:…}), scellee en base sinon. Toute ecriture ou lecture du
- * coffre externe a lieu APRES le controle de droit, jamais avant.</p>
+ * <h2>The tenant's external vault (ADR 0095, 2026-10-27)</h2>
+ * <p>The value goes through {@link TenantSecretValues}: into the tenant's external vault if it has designated
+ * one
+ * (the column only keeps the reference {@code ext:v1:…}), sealed in the database otherwise. Every write or read
+ * of the
+ * external vault happens AFTER the permission check, never before.</p>
  */
 @Slf4j
 @Service
@@ -99,19 +101,19 @@ public class SecretManager implements SecretManagerInputPort {
 
     @Override
     public Mono<Secret> updateSecret(Tenant tenant, Secret oldSecret, Secret newSecret) {
-        // Revue de sécurité du 2026-10-02 : les droits étaient vérifiés sur oldSecret, mais l'écriture
-        // visait newSecret.getId(), venu du patch — `replace /id` réécrivait un AUTRE secret, labels
-        // compris. L'id (et la création) restent ceux du secret vérifié, et les labels qui DÉSIGNENT
-        // un secret (son bucket, son projet) ne se changent pas par un PATCH.
+        // Security review of 2026-10-02: the permissions were checked on oldSecret, but the write
+        // targeted newSecret.getId(), coming from the patch — `replace /id` rewrote ANOTHER secret, labels
+        // included. The id (and the creation) stay those of the checked secret, and the labels that DESIGNATE
+        // a secret (its bucket, its project) are not changed by a PATCH.
         keepImmutable(oldSecret, newSecret);
-        // La valeur en clair ne survit pas a l'appel : on scelle AVANT d'ecrire. Une valeur deja
-        // scellee (relecture puis re-ecriture du meme objet) n'est pas scellee deux fois. ADR 0095 : le
-        // scellement peut ECRIRE dans le coffre externe, il a donc lieu APRES le controle de droit.
-        String clair = newSecret.getData();
+        // The clear value does not survive the call: we seal BEFORE writing. An already sealed
+        // value (read then rewrite of the same object) is not sealed twice. ADR 0095: sealing
+        // may WRITE to the external vault, so it happens AFTER the permission check.
+        String clearText = newSecret.getData();
         String previous = oldSecret.getData();
         return this.rbacService.doIfPermission(tenant, CommonActions.SECRET, oldSecret.getId(), CommonActions.SECRET_EDIT,
                 refuseHeld(oldSecret)
-                        .then(refuseManagedValueChange(tenant, oldSecret, clair))
+                        .then(refuseManagedValueChange(tenant, oldSecret, clearText))
                         .then(Mono.defer(() -> seal(tenant, newSecret).map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty())))
                         .flatMap(sealed -> {
                             newSecret.setData(sealed.orElse(null));
@@ -120,7 +122,7 @@ public class SecretManager implements SecretManagerInputPort {
                         })
                         .flatMap(j -> this.searchOperationAdapter.update(tenant, j).thenReturn(j))
                         .map(j -> {
-                            j.setData(clair);
+                            j.setData(clearText);
                             return j;
                         })
         );
@@ -128,7 +130,7 @@ public class SecretManager implements SecretManagerInputPort {
 
     @Override
     public Flux<Secret> findSecretsByIds(Tenant tenant, List<String> ids) {
-        // ADR 0095 : le droit d'abord, la valeur ensuite (l'ouvrir peut appeler le coffre externe).
+        // ADR 0095: the permission first, the value next (opening it may call the external vault).
         return this.secretRepositoryAdapter.findSecretsByIds(tenant, ids)
                 .filterWhen(i -> this.rbacService.hasPermission(tenant, i, CommonActions.SECRET_READ))
                 .concatMap(secret -> refuseHeld(secret).then(Mono.defer(() -> open(tenant, secret))));
@@ -136,9 +138,9 @@ public class SecretManager implements SecretManagerInputPort {
 
     @Override
     public Mono<Secret> createSecret(Tenant tenant, Secret secret) {
-        // Revue de sécurité du 2026-10-02 (6) : rattacher un secret à un projet le rend remissible aux
-        // runs low-code de CE projet ; comme pour un bucket, il faut pouvoir modifier ce projet. Et sa
-        // destination (lowcode-host) a une forme canonique (3, 16) : la comparaison est exacte.
+        // Security review of 2026-10-02 (6): attaching a secret to a project makes it deliverable to the
+        // low-code runs of THAT project; as for a bucket, one must be able to modify that project. And its
+        // destination (lowcode-host) has a canonical form (3, 16): the comparison is exact.
         if (secret.getLabels() != null && secret.getLabels().containsKey(LowCodeCredentials.SECRET_HOST_LABEL)
                 && !LowCodeCredentials.isCanonicalHost(secret.getLabels().get(LowCodeCredentials.SECRET_HOST_LABEL))) {
             return Mono.error(graal.systems.core.SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException(
@@ -154,7 +156,7 @@ public class SecretManager implements SecretManagerInputPort {
         String project = secret.getLabels() == null ? null : secret.getLabels().get(LowCodeCredentials.PROJECT_LABEL);
         Mono<Secret> created = Mono.defer(() -> internalCreateSecret(tenant, secret));
         if (graal.systems.system.HeldSecrets.isHeld(secret)) {
-            // Seule la plateforme pose ce label (ADR 0114) : à la main, il ferait un secret que personne ne lit ni ne retire.
+            // Only the platform sets this label (ADR 0114): by hand, it would make a secret that nobody reads or removes.
             created = ReactiveSecurityContextHolder.getContext()
                     .map(c -> SystemAuthentications.isSystem(c.getAuthentication()))
                     .defaultIfEmpty(false)
@@ -175,13 +177,13 @@ public class SecretManager implements SecretManagerInputPort {
                                 secret.setCreated(now);
                                 secret.setId(UUID.randomUUID().toString());
 
-                                // Le clair est rendu a l'appelant (BucketManager en a besoin pour
-                                // signer ses requetes S3) et ne part PAS en base.
-                                String clair = secret.getData();
+                                // The clear text is returned to the caller (BucketManager needs it to
+                                // sign its S3 requests) and does NOT go into the database.
+                                String clearText = secret.getData();
                                 return seal(tenant, secret).map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty())
                                         .flatMap(sealed -> {
                                             secret.setData(sealed.orElse(null));
-                                            // Une valeur deja ecrite dans le coffre externe ne doit pas y rester orpheline.
+                                            // A value already written to the external vault must not stay there orphaned.
                                             return this.secretRepositoryAdapter.createSecret(tenant, secret)
                                                     .onErrorResume(e -> forgetQuietly(tenant, sealed.orElse(null)).then(Mono.error(e)));
                                         })
@@ -189,7 +191,7 @@ public class SecretManager implements SecretManagerInputPort {
                                         .flatMap(p -> this.searchOperationAdapter.save(tenant, p).thenReturn(p))
                                         .flatMap(p -> this.quotaManagerInputPort.incrementOrDecrementValueForQuota(tenant, Quotas.SECRETS_MAX, 1).thenReturn(p))
                                         .map(p -> {
-                                            p.setData(clair);
+                                            p.setData(clearText);
                                             return p;
                                         });
                             }
@@ -204,8 +206,8 @@ public class SecretManager implements SecretManagerInputPort {
                         .flatMap(s -> refuseHeld(s).thenReturn(s))
                         .flatMap(s -> this.secretRepositoryAdapter.deleteSecret(tenant, s).thenReturn(s))
                         .flatMap(s -> {
-                                    // Sans effet quand la valeur scellee vit en base ; supprime la valeur du
-                                    // coffre externe du locataire (ADR 0095), sans faire echouer la suppression.
+                                    // No effect when the sealed value lives in the database; deletes the value from the
+                                    // tenant's external vault (ADR 0095), without making the deletion fail.
                                     return forgetQuietly(tenant, s.getData())
                                             .thenReturn(s)
                                             .then(this.searchOperationAdapter.delete(tenant, s))
@@ -216,21 +218,22 @@ public class SecretManager implements SecretManagerInputPort {
     }
 
     /**
-     * La cle de scellement d'un secret. Elle doit etre <strong>stable</strong> et
-     * <strong>propre au secret</strong> : le magasin chiffre la lie a la valeur scellee (donnee
-     * additionnelle authentifiee), donc une valeur ne se dechiffre pas sous une autre cle. L'id
-     * convient — le nom, non : il est modifiable par {@code PATCH}.
+     * The sealing key of a secret. It must be <strong>stable</strong> and
+     * <strong>specific to the secret</strong>: the encrypted store binds it to the sealed value (additional
+     * authenticated data), so a value does not decrypt under another key. The id
+     * fits — the name does not: it can be changed by {@code PATCH}.
      */
-    /** Labels posés à la création, qui rattachent un secret à ce qu'il protège : jamais changés par un PATCH. */
+    /** Labels set at creation, which attach a secret to what it protects: never changed by a PATCH. */
     static final java.util.Set<String> IMMUTABLE_LABELS = java.util.Set.of(
             LowCodeCredentials.SECRET_BUCKET_LABEL, LowCodeCredentials.PROJECT_LABEL, "project", LowCodeCredentials.SECRET_HOST_LABEL,
             LowCodeCredentials.SECRET_API_HOST_LABEL, graal.systems.system.HeldSecrets.KDC_ROOT_LABEL,
             graal.systems.system.HeldSecrets.DATAWAREHOUSE_MIGRATION_LABEL,
-            // ADR 0114, lot K2 (PR 3) : le mot de passe d'une identité Kerberos et le realm d'une clé d'identité ne
-            // changent pas de nature sous elle (relus au lancement par LowCodeSecrets#kerberosSecret).
+            // ADR 0114, lot K2 (PR 3): the password of a Kerberos identity and the realm of an identity key do not
+            // change nature under it (read back at launch by LowCodeSecrets#kerberosSecret).
             LowCodeCredentials.SECRET_PASSWORD_LABEL, LowCodeCredentials.SECRET_REALM_LABEL,
-            // Revue sécurité de K2/K4 (2026-11-25, mineur 6) : la keytab aussi. Retiré par PATCH, le label faisait d'une keytab
-            // un secret ordinaire, remis en LOWCODE_SECRET_* (LowCodeSecrets#secret ne refuse une clé Kerberos que par lui).
+            // Security review of K2/K4 (2026-11-25, minor 6): the keytab too. Removed by PATCH, the label turned a keytab
+            // into an ordinary secret, handed over as LOWCODE_SECRET_* (LowCodeSecrets#secret only refuses a Kerberos key
+            // through it).
             LowCodeCredentials.SECRET_KEYTAB_LABEL);
 
     static void keepImmutable(Secret oldSecret, Secret newSecret) {
@@ -249,9 +252,9 @@ public class SecretManager implements SecretManagerInputPort {
     }
 
     /**
-     * Les clés d'un bucket MANAGÉ sont générées par la plateforme et posées sur l'utilisateur S3 qu'elle crée :
-     * en remplacer la valeur ici ferait dériver le secret de l'utilisateur réel, en silence. Refus nommé
-     * (2026-10-05). Les secrets d'un bucket EXTERNE (S3, GCP : les identifiants de l'utilisateur) se remplacent.
+     * The keys of a MANAGED bucket are generated by the platform and set on the S3 user it creates:
+     * replacing their value here would make the secret drift from the real user, silently. Explicit refusal
+     * (2026-10-05). The secrets of an EXTERNAL bucket (S3, GCP: the user's credentials) can be replaced.
      */
     private Mono<Void> refuseManagedValueChange(Tenant tenant, Secret oldSecret, String newValue) {
         String bucketId = oldSecret.getLabels() == null ? null : oldSecret.getLabels().get("bucket");
@@ -264,7 +267,7 @@ public class SecretManager implements SecretManagerInputPort {
                         oldSecret.getId(), "keys of managed bucket " + bucketId)));
     }
 
-    /** Un secret tenu par la plateforme ne s'ouvre, ne se remplace ni ne se retire par les chemins ordinaires. */
+    /** A secret held by the platform is neither opened, replaced nor removed through the ordinary paths. */
     private static Mono<Void> refuseHeld(Secret secret) {
         return graal.systems.system.HeldSecrets.isHeld(secret)
                 ? Mono.error(StandardErrorCodes.SECRET_HELD.wrapAsException(secret.getId(), graal.systems.system.HeldSecrets.holder(secret)))
@@ -289,7 +292,7 @@ public class SecretManager implements SecretManagerInputPort {
                         .thenReturn(s));
     }
 
-    /** La forme stockee de la valeur (scellee en base ou reference externe) ; vide si le secret n'en porte pas. */
+    /** The stored form of the value (sealed in the database or external reference); empty if the secret carries none. */
     private Mono<String> seal(Tenant tenant, Secret secret) {
         String data = secret.getData();
         if (data == null) {
@@ -310,9 +313,9 @@ public class SecretManager implements SecretManagerInputPort {
                 });
     }
 
-    /** L'ancienne valeur externe, remplacee par une autre reference (ou rescellee en base) : elle quitte le coffre. */
+    /** The old external value, replaced by another reference (or resealed in the database): it leaves the vault. */
     private Mono<Void> forgetReplaced(Tenant tenant, String previous, String next) {
-        // next nul : le PATCH ne remplace pas la valeur (la colonne garde l'ancienne, coalesce) — on ne l'oublie surtout pas
+        // next null: the PATCH keeps the old value (coalesce in the column) — above all, do not forget it
         if (next == null || !TenantSecretValues.isExternal(previous) || previous.equals(next)) {
             return Mono.empty();
         }
@@ -322,7 +325,7 @@ public class SecretManager implements SecretManagerInputPort {
     private Mono<Void> forgetQuietly(Tenant tenant, String stored) {
         return this.values.forget(tenant, stored)
                 .onErrorResume(e -> {
-                    log.warn("Locataire {} : une valeur n'a pas pu etre supprimee de son coffre externe ({}) ; elle y reste",
+                    log.warn("Tenant {}: a value could not be deleted from its external vault ({}); it remains there",
                             tenant.getId(), e instanceof graal.systems.core.InternalException ie && ie.getError() != null
                                     ? ie.getError().getCode() : e.getClass().getSimpleName());
                     return Mono.empty();

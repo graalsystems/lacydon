@@ -34,19 +34,19 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Un VRAI stockage S3 (MinIO, Testcontainers) derrière un relais TCP qui COMPTE les octets sortis du stockage.
- * C'est ce compteur qui prouve qu'un téléchargement borné ({@code Range}) ne tire du stockage que la plage
- * demandée, et pas l'objet entier lu puis coupé.
+ * A REAL S3 storage (MinIO, Testcontainers) behind a TCP relay that COUNTS the bytes leaving the storage.
+ * This counter is what proves that a bounded download ({@code Range}) only pulls the requested range
+ * from storage, and not the whole object read and then cut.
  *
- * <p>Le relais recopie les octets tels quels, sans rien réécrire : la signature SigV4 du client (calculée sur
- * l'hôte du relais, qu'il envoie dans {@code Host}) est vérifiée par MinIO sur ce même {@code Host}.
- * Ce qui est compté inclut les en-têtes des réponses (quelques centaines d'octets par requête).</p>
+ * <p>The relay copies bytes as they are, rewriting nothing: the client's SigV4 signature (computed over
+ * the relay's host, which it sends in {@code Host}) is verified by MinIO on that same {@code Host}.
+ * What is counted includes the response headers (a few hundred bytes per request).</p>
  *
- * <p>Image épinglée par son condensé et TIRABLE : {@code cgr.dev/chainguard/minio} (MinIO
- * RELEASE.2026-10-23, relevée le 2026-11-04). L'épingle précédente, {@code minio/minio@sha256:14cea493…} du
- * 2025-09-07, n'existait que dans le cache d'un poste : MinIO ne publie plus d'image sur Docker Hub, et un poste
- * neuf ou la CI sortaient en {@code ContainerFetchException} (404). Surcharge : {@code GRAAL_TEST_MINIO_IMAGE}.
- * Identifiants de TEST, sans portée : le conteneur est jetable.</p>
+ * <p>Image pinned by its digest and PULLABLE: {@code cgr.dev/chainguard/minio} (MinIO
+ * RELEASE.2026-10-23, recorded on 2026-11-04). The previous pin, {@code minio/minio@sha256:14cea493…} of
+ * 2025-09-07, only existed in one workstation's cache: MinIO no longer publishes images on Docker Hub, and a
+ * fresh workstation or CI failed with {@code ContainerFetchException} (404). Override:
+ * {@code GRAAL_TEST_MINIO_IMAGE}. TEST credentials, of no consequence: the container is disposable.</p>
  */
 public final class CountingMinio implements AutoCloseable {
 
@@ -83,23 +83,23 @@ public final class CountingMinio implements AutoCloseable {
         }
     }
 
-    /** Docker Desktop publie les ports sur 127.0.0.1 seulement : « localhost » peut se résoudre en ::1. */
+    /** Docker Desktop publishes ports on 127.0.0.1 only: "localhost" may resolve to ::1. */
     private String host() {
         String host = this.minio.getHost();
         return "localhost".equals(host) ? "127.0.0.1" : host;
     }
 
-    /** L'endpoint À DONNER au code testé : celui du relais qui compte. */
+    /** The endpoint TO GIVE to the code under test: that of the counting relay. */
     public String endpoint() {
         return "http://127.0.0.1:" + this.relay.getLocalPort();
     }
 
-    /** Octets sortis du stockage (corps et en-têtes des réponses) depuis le dernier {@link #reset()}. */
+    /** Bytes that left the storage (response bodies and headers) since the last {@link #reset()}. */
     public long bytesFromStorage() {
         return this.fromStorage.get();
     }
 
-    /** Connexions ouvertes vers le stockage depuis le dernier {@link #reset()}. */
+    /** Connections opened to the storage since the last {@link #reset()}. */
     public long connections() {
         return this.requests.get();
     }
@@ -113,7 +113,7 @@ public final class CountingMinio implements AutoCloseable {
         this.admin.createBucket(CreateBucketRequest.builder().bucket(bucket).build()).join();
     }
 
-    /** Dépose un objet DIRECTEMENT (hors relais : rien n'est compté). */
+    /** Uploads an object DIRECTLY (bypassing the relay: nothing is counted). */
     public void put(String bucket, String key, byte[] content, String contentType, String filename) {
         PutObjectRequest.Builder request = PutObjectRequest.builder().bucket(bucket).key(key).contentType(contentType);
         if (filename != null) {
@@ -159,7 +159,7 @@ public final class CountingMinio implements AutoCloseable {
                 }
             }
         } catch (IOException e) {
-            // connexion fermée d'un côté : on ferme l'autre
+            // connection closed on one side: close the other
         } finally {
             close(from);
             close(to);
@@ -170,7 +170,7 @@ public final class CountingMinio implements AutoCloseable {
         try {
             socket.close();
         } catch (IOException e) {
-            // déjà fermée
+            // already closed
         }
     }
 
@@ -179,13 +179,13 @@ public final class CountingMinio implements AutoCloseable {
         try {
             this.relay.close();
         } catch (IOException e) {
-            // déjà fermé
+            // already closed
         }
         this.admin.close();
         this.minio.stop();
     }
 
-    /** Pour les journaux de test : l'adresse du relais. */
+    /** For test logs: the relay's address. */
     @Override
     public String toString() {
         return "CountingMinio[" + endpoint() + " -> " + new InetSocketAddress(host(), this.minio.getMappedPort(9000)) + "]";

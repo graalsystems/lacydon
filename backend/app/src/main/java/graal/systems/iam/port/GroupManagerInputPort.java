@@ -31,16 +31,16 @@ public interface GroupManagerInputPort {
 
     Mono<Group> deleteGroupById(Tenant tenant, String id);
 
-    /** Les membres du groupe, sous {@code /group/read} sur lui (dette 18). */
+    /** The members of the group, under {@code /group/read} on it (debt 18). */
     Flux<User> findMembers(Tenant tenant, Group group);
 
     /**
-     * Ajoute un utilisateur DU LOCATAIRE au groupe, sous {@code /group/grant} sur lui : être membre,
-     * c'est recevoir toutes les affectations du groupe. Idempotent ; {@code false} si l'utilisateur
-     * n'existe pas dans ce locataire.
+     * Adds a user OF THE TENANT to the group, under {@code /group/grant} on it: being a member
+     * means receiving all the group's assignments. Idempotent; {@code false} if the user
+     * does not exist in this tenant.
      */
     Mono<Boolean> addMember(Tenant tenant, Group group, String userId);
 
-    /** Retire l'appartenance, sous {@code /group/grant} ; {@code false} si l'utilisateur n'était pas membre. */
+    /** Removes the membership, under {@code /group/grant}; {@code false} if the user was not a member. */
     Mono<Boolean> removeMember(Tenant tenant, Group group, String userId);
 }

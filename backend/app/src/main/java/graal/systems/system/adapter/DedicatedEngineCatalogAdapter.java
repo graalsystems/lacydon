@@ -17,22 +17,22 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Port sortant (ADR 0104, lot 2, D2) : le catalogue {@code iceberg} d'un Trino DÉDIÉ, que le moteur lit et écrit à
- * travers le relais de graal-api vers Polaris, sous un principal PROPRE à l'entrepôt. Implémenté par
- * {@code graal.systems.system.iceberg.DedicatedIcebergCatalogs}.
+ * Outbound port (ADR 0104, lot 2, D2): the {@code iceberg} catalog of a DEDICATED Trino, which the engine
+ * reads and writes through graal-api's relay to Polaris, under a principal OWNED by the warehouse.
+ * Implemented by {@code graal.systems.system.iceberg.DedicatedIcebergCatalogs}.
  */
 public interface DedicatedEngineCatalogAdapter {
 
-    /** La clé du Secret du moteur qui porte {@code client_id:client_secret} (base64). */
+    /** The key of the engine Secret that carries {@code client_id:client_secret} (base64). */
     String CREDENTIAL_KEY = "iceberg-credential";
-    /** Le compte d'ÉCRITURE du moteur (sortie {@code table} des jobs SQL), limité à {@code t_<locataire>}. */
+    /** The WRITE account of the engine ({@code table} output of SQL jobs), limited to {@code t_<tenant>}. */
     String WRITER_USER = "graal_writer";
-    /** Le compte de LECTURE interne de graal-api (SELECT seul sur {@code t_<locataire>}), jamais remis à un utilisateur. */
+    /** The internal READ account of graal-api (SELECT only on {@code t_<tenant>}), never handed to a user. */
     String READER_USER = "graal_reader";
 
     /**
-     * Ce que le moteur reçoit : le modèle du gabarit, {@code client_id:client_secret}, le mot de passe du compte d'écriture
-     * et les destinations {@code hôte:port} (le RGW ; le relais est ouvert par pod).
+     * What the engine receives: the template model, {@code client_id:client_secret}, the password of the write
+     * account and the {@code host:port} destinations (the RGW; the relay is opened per pod).
      */
     record Resolved(Map<String, Object> model, String credential, String writerPassword, String readerPassword,
                     Set<String> destinations) {
@@ -42,39 +42,40 @@ public interface DedicatedEngineCatalogAdapter {
         }
     }
 
-    /** Le catalogue résolu, ou vide quand la plateforme ne sert pas le lac par Polaris. */
+    /** The resolved catalog, or empty when the platform does not serve the lake through Polaris. */
     Mono<Optional<Resolved>> resolve(Tenant tenant, String dwhId);
 
     /**
-     * Comme {@link #resolve}, après avoir FAIT MONTER la génération du secret du moteur (revue ADR 0113, point 4) :
-     * l'ancien secret est refusé dès le retour. Appelé à la reprise d'un moteur arrêté. Par défaut, sans rotation.
+     * Like {@link #resolve}, after having RAISED the generation of the engine secret (ADR 0113 review, item 4):
+     * the old secret is refused as soon as this returns. Called when a stopped engine is resumed. By default,
+     * without rotation.
      */
     default Mono<Optional<Resolved>> rotate(Tenant tenant, String dwhId) {
         return resolve(tenant, dwhId);
     }
 
-    /** La génération courante du secret du moteur (relue en base) ; 0 par défaut. */
+    /** The current generation of the engine secret (read back from the database); 0 by default. */
     default Mono<Integer> generation(Tenant tenant, String dwhId) {
         return Mono.just(0);
     }
 
     /**
-     * Comme {@link #rotate(Tenant, String)}, mais SEULEMENT si la génération vaut encore {@code expected} (rotation d'un
-     * moteur EN MARCHE, revue du 2026-11-11) ; sinon 409 {@code DATAWAREHOUSE_ROTATION_IN_PROGRESS} : deux rotations
-     * simultanées ne montent pas la génération deux fois.
+     * Like {@link #rotate(Tenant, String)}, but ONLY if the generation still equals {@code expected} (rotation
+     * of a RUNNING engine, review of 2026-11-11); otherwise 409 {@code DATAWAREHOUSE_ROTATION_IN_PROGRESS}: two
+     * simultaneous rotations do not raise the generation twice.
      */
     default Mono<Optional<Resolved>> rotate(Tenant tenant, String dwhId, int expected) {
         return rotate(tenant, dwhId);
     }
 
-    /** Remet la génération {@code from} à {@code to} (Secret non réécrit après la montée) ; sans effet par défaut. */
+    /** Puts generation {@code from} back to {@code to} (Secret not rewritten after the raise); no effect by default. */
     default Mono<Void> restoreGeneration(Tenant tenant, String dwhId, int from, int to) {
         return Mono.empty();
     }
 
-    /** Crée (ou répare) le principal propre à l'entrepôt ; sans catalogue REST, sans effet. */
+    /** Creates (or repairs) the principal owned by the warehouse; without a REST catalog, no effect. */
     Mono<Void> ensurePrincipal(Tenant tenant, String dwhId);
 
-    /** Supprime le principal avec l'entrepôt ; un échec est journalisé, il n'empêche pas la suppression. */
+    /** Deletes the principal with the warehouse; a failure is logged, it does not prevent the deletion. */
     Mono<Void> dropPrincipal(Tenant tenant, String dwhId);
 }

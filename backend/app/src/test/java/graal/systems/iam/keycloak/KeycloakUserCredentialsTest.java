@@ -23,9 +23,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Le mot de passe est facultatif au contrat (2026-10-29) : Keycloak 26 prend un `credential` SANS valeur pour un
- * hash importé (NPE sur `getHashIterations`, 500), donc `POST /users` sans mot de passe rendait
- * `USER_CREATION_FAILED`. Un `credential` ne part qu'à la création, et seulement avec une valeur.
+ * The password is optional in the contract (2026-10-29): Keycloak 26 takes a `credential` WITHOUT a value for an
+ * imported hash (NPE on `getHashIterations`, 500), so `POST /users` without a password returned
+ * `USER_CREATION_FAILED`. A `credential` is only sent on creation, and only with a value.
  */
 class KeycloakUserCredentialsTest {
 

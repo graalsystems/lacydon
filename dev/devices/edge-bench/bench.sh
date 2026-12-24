@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Lot E0 du chantier « edge événementiel » (ADR 0085) — go/no-go du broker RabbitMQ 4, rejouable de zéro.
+# Lot E0 of the "event-driven edge" workstream (ADR 0085): go/no-go of the RabbitMQ 4 broker, replayable from scratch.
 #
-#   dev/devices/edge-bench/bench.sh [all]   down → up → test → down (défaut) ; code 0 si tout est VERT
-#   dev/devices/edge-bench/bench.sh up      monte le banc (repart de zéro)
-#   dev/devices/edge-bench/bench.sh test    les contrôles 0–8 (environ 15 min, dont la coupure)
-#   dev/devices/edge-bench/bench.sh down    supprime TOUT ce que le banc a créé, et seulement ça
-#   option --garder (avec all) : ne démonte pas à la fin. E0_CUT_S : durée de la coupure (défaut 600).
+#   dev/devices/edge-bench/bench.sh [all]   down → up → test → down (default); code 0 if all is GREEN
+#   dev/devices/edge-bench/bench.sh up      brings up the test bench (starts from zero)
+#   dev/devices/edge-bench/bench.sh test    checks 0–8 (about 15 min, outage included)
+#   dev/devices/edge-bench/bench.sh down    deletes EVERYTHING the bench created, and only that
+#   option --keep (with all): does not tear down at the end. E0_CUT_S: outage duration (default 600).
 #
-#   réseau edge-e0-plat (10.77.40.0/24)                réseau edge-e0-site (10.77.30.0/24, --internal)
+#   network edge-e0-plat (10.77.40.0/24)               network edge-e0-site (10.77.30.0/24, --internal)
 #   ┌───────────────────────────────────────┐          ┌──────────────────────────────────────────────┐
-#   │ edge-e0-platform (pika) ──AMQP 5672─┐ │          │ k3d edge-e0-device (k3s, AUCUN port publié)  │
-#   │ edge-e0-rabbitmq 10.77.40.10 ◄──────┘ │          │   pods python (paho-mqtt 2.1, MQTT 5, WSS)   │
-#   │   broker.edge.graal.internal:443 WSS ◄┼── CONNECT ┼─ edge-e0-squid 10.77.30.20 / 10.77.40.20   │
+#   │ edge-e0-platform (pika) ──AMQP 5672─┐ │          │ k3d edge-e0-device (k3s, NO published port)  │
+#   │ edge-e0-rabbitmq 10.77.40.10 ◄──────┘ │          │   python pods (paho-mqtt 2.1, MQTT 5, WSS)   │
+#   │   broker.edge.graal.internal:443 WSS ◄┼── CONNECT ┼─ edge-e0-squid 10.77.30.20 / 10.77.40.20    │
 #   │   │ auth_backend_http (POST)          │          │   (CONNECT broker.edge.graal.internal:443)   │
-#   │ edge-e0-auth « graal-api »:80, stdlib │          └──────────────────────────────────────────────┘
-#   └───────────────────────────────────────┘
+#   │ edge-e0-auth "graal-api":80, stdlib   │          └──────────────────────────────────────────────┘
+#   └─────────────────────────────────────────────────────────────────────────────────────────────────┘
 #
-# Le site n'a AUCUNE route vers l'extérieur : sa seule sortie est squid, qui n'autorise que
-# CONNECT broker.edge.graal.internal:443. Rien de commun avec les clusters `graal`, `graal-rt` ni la pile A.
-# Variables : E0_WORK (état et secrets générés, 0700, défaut ~/.cache/graal-edge-e0/work, supprimé par
-# down). Aucun secret n'est écrit hors de E0_WORK ; aucun ne passe sur une ligne de commande.
+# The site has NO route to the outside: its only way out is squid, which only allows
+# CONNECT broker.edge.graal.internal:443. Nothing in common with the `graal`, `graal-rt` clusters or stack A.
+# Variables: E0_WORK (generated state and secrets, 0700, default ~/.cache/graal-edge-e0/work, deleted by
+# down). No secret is written outside E0_WORK; none goes on a command line.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../lib/common.sh
@@ -37,11 +37,11 @@ PY_IMAGE="edge-e0/py:$PY_TAG"
 CLUSTER=edge-e0-device
 NODE="k3d-$CLUSTER-server-0"
 NET_SITE=edge-e0-site; SUBNET_SITE=10.77.30.0/24
-NET_PLAT=edge-e0-plat; SUBNET_PLAT=10.77.40.0/24
+NET_PLATFORM=edge-e0-plat; SUBNET_PLATFORM=10.77.40.0/24
 RABBIT=edge-e0-rabbitmq; RABBIT_IP=10.77.40.10; BROKER_HOST=broker.edge.graal.internal
 AUTH=edge-e0-auth; AUTH_IP=10.77.40.11; AUTH_HOST=graal-api
 PLATFORM=edge-e0-platform; PLATFORM_IP=10.77.40.12
-SQUID=edge-e0-squid; SQUID_PLAT_IP=10.77.40.20; SQUID_SITE_IP=10.77.30.20
+SQUID=edge-e0-squid; SQUID_PLATFORM_IP=10.77.40.20; SQUID_SITE_IP=10.77.30.20
 TENANT=t-e0bench
 NS=graal-edge
 DEVICES=(dev-a dev-b dev-w dev-c dev-p dev-x)
@@ -49,15 +49,15 @@ SWARM_N=20
 E0_CUT_S="${E0_CUT_S:-600}"
 E0_WORK="${E0_WORK:-${XDG_CACHE_HOME:-$HOME/.cache}/graal-edge-e0/work}"
 
-K()  { docker exec "$NODE" kubectl "$@"; }      # kubectl SUR le device (jamais -i sans redirection)
-Ki() { docker exec -i "$NODE" kubectl "$@"; }   # manifeste sur stdin
-plat() { docker exec "$PLATFORM" python3 -I /code/plat.py "$@" 2>>"$E0_WORK/plat.err"; }
+K()  { docker exec "$NODE" kubectl "$@"; }      # kubectl ON the device (never -i without redirection)
+Ki() { docker exec -i "$NODE" kubectl "$@"; }   # manifest on stdin
+platform_net() { docker exec "$PLATFORM" python3 -I /code/plat.py "$@" 2>>"$E0_WORK/plat.err"; }
 dev() { K -n "$NS" exec edge-tools -- python3 -I /code/device.py "$@" 2>>"$E0_WORK/device.err"; }
-now_ms() { echo $(( $(date +%s%N) / 1000000 )); }   # %3N : ignoré par le `date` (uutils) du poste
+now_ms() { echo $(( $(date +%s%N) / 1000000 )); }   # %3N: ignored by the workstation's (uutils) `date`
 
-ok() { printf '| %s | %s | VERT | %s |\n' "$1" "$2" "$3"; }
-ko() { printf '| %s | %s | ROUGE | %s |\n' "$1" "$2" "$3"; ECHECS=$((ECHECS + 1)); }
-ECHECS=0
+ok() { printf '| %s | %s | GREEN | %s |\n' "$1" "$2" "$3"; }
+ko() { printf '| %s | %s | RED | %s |\n' "$1" "$2" "$3"; FAILURES=$((FAILURES + 1)); }
+FAILURES=0
 
 all_devices() { local i; printf '%s\n' "${DEVICES[@]}"; for i in $(seq -w 1 "$SWARM_N"); do printf 'sw-%s\n' "$i"; done; }
 
@@ -67,21 +67,21 @@ cmd_down() {
   if k3d cluster list -o json 2>/dev/null | jq -e --arg c "$CLUSTER" 'any(.[]; .name == $c)' >/dev/null; then
     k3d cluster delete "$CLUSTER" >/dev/null 2>&1
   fi
-  docker network rm "$NET_SITE" "$NET_PLAT" >/dev/null 2>&1 || true
+  docker network rm "$NET_SITE" "$NET_PLATFORM" >/dev/null 2>&1 || true
   rm -rf "$E0_WORK"
-  log "banc démonté (cluster $CLUSTER, $RABBIT, $AUTH, $PLATFORM, $SQUID, réseaux, $E0_WORK)"
+  log "test bench torn down (cluster $CLUSTER, $RABBIT, $AUTH, $PLATFORM, $SQUID, networks, $E0_WORK)"
 }
 
 # --------------------------------------------------------------------------------------------- up
 build_py() {
   docker image inspect "$PY_IMAGE" >/dev/null 2>&1 && return 0
-  # Pas de `docker build` (verrou « lourd » du poste, file d'attente de plusieurs verify Maven) : un
-  # pip install de quatre roues dans un conteneur jetable, puis `docker commit`. Mêmes versions que
-  # py.Dockerfile (qui reste la recette de référence, et dont l'empreinte fait l'étiquette).
+  # No `docker build` (the workstation's "heavy" lock, queue of several Maven verifies): a
+  # pip install of four wheels in a disposable container, then `docker commit`. Same versions as
+  # py.Dockerfile (which remains the reference recipe, and whose fingerprint makes the tag).
   local pins; pins="$(sed -n 's/^RUN pip install --no-cache-dir //p' "$HERE/py.Dockerfile")"
-  [ -n "$pins" ] || die "py.Dockerfile : ligne pip install introuvable"
+  [ -n "$pins" ] || die "py.Dockerfile: pip install line not found"
   docker rm -f edge-e0-py-build >/dev/null 2>&1 || true
-  # shellcheck disable=SC2086  # liste de paquets épinglés, découpage voulu
+  # shellcheck disable=SC2086  # list of pinned packages, splitting intended
   docker run --name edge-e0-py-build "$PY_BASE" pip install -q --no-cache-dir --root-user-action=ignore --disable-pip-version-check $pins >/dev/null
   docker commit --change 'USER 65532:65532' --change 'CMD ["python3"]' edge-e0-py-build "$PY_IMAGE" >/dev/null
   docker rm -f edge-e0-py-build >/dev/null
@@ -90,7 +90,7 @@ build_py() {
 gen_secrets() {
   local d k="$E0_WORK/keys" t="$E0_WORK/pki/tls"
   mkdir -p "$k/priv" "$k/pub" "$t"
-  # PKI du banc : CA jetable, certificat du broker au nom broker.edge.graal.internal (vérifié par le device).
+  # Test bench PKI: disposable CA, broker certificate named broker.edge.graal.internal (verified by the device).
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj '/CN=edge-e0 bench CA' \
     -keyout "$E0_WORK/pki/ca.key" -out "$t/ca.crt" 2>/dev/null
   openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=$BROKER_HOST" \
@@ -98,16 +98,16 @@ gen_secrets() {
   printf 'subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\n' "$BROKER_HOST" > "$E0_WORK/pki/ext.cnf"
   openssl x509 -req -in "$E0_WORK/pki/broker.csr" -CA "$t/ca.crt" -CAkey "$E0_WORK/pki/ca.key" -CAcreateserial \
     -days 2 -extfile "$E0_WORK/pki/ext.cnf" -out "$t/broker.crt" 2>/dev/null
-  # Lisibles par l'utilisateur rabbitmq (uid 999) du conteneur ; E0_WORK reste 0700 sur l'hôte.
+  # Readable by the rabbitmq user (uid 999) of the container; E0_WORK stays 0700 on the host.
   chmod 755 "$E0_WORK/pki" "$t"; chmod 644 "$t"/*
-  # Clés P-256 : la plateforme (signe les commandes) et chaque device (jeton broker, événements).
+  # P-256 keys: the platform (signs the commands) and each device (broker token, events).
   openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$k/platform.pem" 2>/dev/null
   openssl pkey -in "$k/platform.pem" -pubout -out "$k/platform.pub.pem" 2>/dev/null
   while read -r d; do
     openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$k/priv/$d.pem" 2>/dev/null
     openssl pkey -in "$k/priv/$d.pem" -pubout -out "$k/pub/$d.pub.pem" 2>/dev/null
   done < <(all_devices)
-  # Registre du serveur d'auth (clés PUBLIQUES seulement), comme la table des devices de graal-api.
+  # Registry of the auth server (PUBLIC keys only), like graal-api's devices table.
   while read -r d; do
     jq -n --arg d "$d" --arg t "$TENANT" --rawfile p "$k/pub/$d.pub.pem" '{($d): {tenant: $t, public_key_pem: $p}}'
   done < <(all_devices) | jq -s '{devices: add}' > "$E0_WORK/registry.json"
@@ -121,10 +121,10 @@ wait_rabbit() {
     sleep 2
   done
   docker logs --tail 40 "$RABBIT" >&2 || true
-  die "RabbitMQ ne s'est pas mis à écouter sur 443"
+  die "RabbitMQ did not start listening on 443"
 }
 
-pod_json() { # <nom> [<mode et arguments de device.py…>] ; sans argument : pod outil (sleep)
+pod_json() { # <name> [<device.py mode and arguments…>]; without argument: tool pod (sleep)
   local name=$1; shift
   jq -nc --arg n "$name" --arg ns "$NS" --arg img "$PY_IMAGE" --arg t "$TENANT" --arg bh "$BROKER_HOST" \
     --arg bip "$RABBIT_IP" --arg px "$SQUID_SITE_IP:3128" '$ARGS.positional as $a | {
@@ -153,7 +153,7 @@ cmd_up() {
   mkdir -p "$E0_WORK"; chmod 700 "$E0_WORK"
   umask 077
 
-  log "images (RabbitMQ 4.3.6, squid, k3s, python du banc $PY_IMAGE)"
+  log "images (RabbitMQ 4.3.6, squid, k3s, bench python $PY_IMAGE)"
   local img
   for img in "${AIRGAP_IMAGES[@]}" "$RABBIT_IMAGE" "$SQUID_IMAGE" "$K3S_IMAGE" "$PY_BASE"; do
     docker image inspect "$img" >/dev/null 2>&1 || docker pull -q "$img" >/dev/null
@@ -163,29 +163,29 @@ cmd_up() {
   docker save -o "$E0_WORK/images/e0.tar" "${AIRGAP_IMAGES[@]}" "$PY_IMAGE"
   chmod 755 "$E0_WORK/images"; chmod 644 "$E0_WORK/images/e0.tar"
 
-  log "secrets du banc (générés, dans $E0_WORK seulement)"
+  log "test bench secrets (generated, in $E0_WORK only)"
   gen_secrets
 
-  log "réseaux : $NET_PLAT (plateforme), $NET_SITE (site, interne)"
-  docker network create --label edge-e0 --subnet "$SUBNET_PLAT" "$NET_PLAT" >/dev/null
+  log "networks: $NET_PLATFORM (platform), $NET_SITE (site, internal)"
+  docker network create --label edge-e0 --subnet "$SUBNET_PLATFORM" "$NET_PLATFORM" >/dev/null
   docker network create --label edge-e0 --internal --subnet "$SUBNET_SITE" "$NET_SITE" >/dev/null
 
-  log "serveur d'auth HTTP ($AUTH_HOST:80 = route interne de graal-api, bibliothèque standard, image python de base)"
-  docker run -d --name "$AUTH" --label edge-e0 --network "$NET_PLAT" --ip "$AUTH_IP" --network-alias "$AUTH_HOST" \
+  log "HTTP auth server ($AUTH_HOST:80 = internal route of graal-api, standard library, base python image)"
+  docker run -d --name "$AUTH" --label edge-e0 --network "$NET_PLATFORM" --ip "$AUTH_IP" --network-alias "$AUTH_HOST" \
     --user "$(id -u):$(id -g)" --read-only --cap-drop ALL --security-opt no-new-privileges \
     -v "$HERE/authsrv.py:/app/authsrv.py:ro" -v "$E0_WORK/registry.json:/etc/edge/devices.json:ro" \
     "$PY_BASE" python3 -I -u /app/authsrv.py /etc/edge/devices.json 80 >/dev/null
 
   log "RabbitMQ ($BROKER_HOST : AMQP 5672, WSS 443 /mqtt)"
-  docker run -d --name "$RABBIT" --label edge-e0 --hostname "$RABBIT" --network "$NET_PLAT" --ip "$RABBIT_IP" \
+  docker run -d --name "$RABBIT" --label edge-e0 --hostname "$RABBIT" --network "$NET_PLATFORM" --ip "$RABBIT_IP" \
     --network-alias "$BROKER_HOST" \
     -v "$HERE/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro" -v "$HERE/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro" \
     -v "$E0_WORK/pki/tls:/etc/rabbitmq/tls:ro" "$RABBIT_IMAGE" >/dev/null
   wait_rabbit
   docker exec -u rabbitmq "$RABBIT" rabbitmqctl -q delete_user guest >/dev/null 2>&1 || true
-  # Compte interne graal-api (§5 : jamais délégué). `add_user` sans mot de passe attend un TTY : on
-  # importe des définitions par stdin, avec l'empreinte rabbit_password_hashing_sha256
-  # (base64(sel 4 octets ‖ SHA-256(sel ‖ mot de passe))) — le mot de passe ne passe sur aucune ligne de commande.
+  # Internal graal-api account (§5: never delegated). `add_user` without a password expects a TTY: we
+  # import definitions through stdin, with the rabbit_password_hashing_sha256 hash
+  # (base64(4-byte salt ‖ SHA-256(salt ‖ password))): the password goes on no command line.
   python3 -I -c 'import base64,hashlib,os,sys; p=open(sys.argv[1],"rb").read().strip(); s=os.urandom(4)
 print(base64.b64encode(s+hashlib.sha256(s+p).digest()).decode(), end="")' "$E0_WORK/amqp.pw" > "$E0_WORK/amqp.hash"
   jq -n --rawfile h "$E0_WORK/amqp.hash" '{
@@ -193,33 +193,33 @@ print(base64.b64encode(s+hashlib.sha256(s+p).digest()).decode(), end="")' "$E0_W
       permissions: [{user: "graal-api", vhost: "/", configure: "^graal\\.edge\\.",
                      write: "^(amq\\.topic|graal\\.edge\\..*)$", read: "^(amq\\.topic|graal\\.edge\\..*)$"}]}' \
     | docker exec -i -u rabbitmq "$RABBIT" rabbitmqctl import_definitions >/dev/null
-  # ⚠️ `rabbitmqctl -q` + lecture de stdin ne rend JAMAIS la main (4.3.6, mesuré) ; l'import est asynchrone.
+  # ⚠️ `rabbitmqctl -q` + reading stdin NEVER returns (4.3.6, measured); the import is asynchronous.
   local i
   for i in $(seq 1 30); do
     docker exec -u rabbitmq "$RABBIT" rabbitmqctl -q list_users --formatter json | jq -e 'any(.[]; .user == "graal-api")' >/dev/null && break
     sleep 1
   done
 
-  log "plateforme ($PLATFORM : pika, clé de signature des commandes, clés publiques des devices)"
+  log "platform ($PLATFORM: pika, command signing key, device public keys)"
   mkdir -p "$E0_WORK/plat"
   cp "$E0_WORK/amqp.pw" "$E0_WORK/keys/platform.pem" "$E0_WORK/plat/"
   cp -r "$E0_WORK/keys/pub" "$E0_WORK/plat/pubs"
-  docker run -d --name "$PLATFORM" --label edge-e0 --network "$NET_PLAT" --ip "$PLATFORM_IP" \
+  docker run -d --name "$PLATFORM" --label edge-e0 --network "$NET_PLATFORM" --ip "$PLATFORM_IP" \
     --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
     -v "$HERE:/code:ro" -v "$E0_WORK/plat:/plat:ro" \
     -e EDGE_TENANT="$TENANT" -e EDGE_AMQP_HOST="$BROKER_HOST" -e EDGE_AMQP_PASSWORD_FILE=/plat/amqp.pw \
     -e EDGE_PLATFORM_KEY=/plat/platform.pem -e EDGE_DEVICE_PUBS=/plat/pubs \
     "$PY_IMAGE" sleep infinity >/dev/null
-  plat setup >/dev/null
+  platform_net setup >/dev/null
 
-  log "squid du site (CONNECT $BROKER_HOST:443 seulement)"
-  docker run -d --name "$SQUID" --label edge-e0 --network "$NET_PLAT" --ip "$SQUID_PLAT_IP" \
+  log "site squid (CONNECT $BROKER_HOST:443 only)"
+  docker run -d --name "$SQUID" --label edge-e0 --network "$NET_PLATFORM" --ip "$SQUID_PLATFORM_IP" \
     -v "$HERE/squid.conf:/etc/squid/squid.conf:ro" "$SQUID_IMAGE" >/dev/null
   docker network connect --ip "$SQUID_SITE_IP" "$NET_SITE" "$SQUID"
 
-  log "device : k3d $CLUSTER sur le réseau interne"
-  # Réseau interne = aucune passerelle ; k3s refuse de démarrer sans route par défaut. Les scripts
-  # /bin/k3d-entrypoint-*.sh passent avant k3s : route par défaut SANS passerelle (on-link).
+  log "device: k3d $CLUSTER on the internal network"
+  # Internal network = no gateway; k3s refuses to start without a default route. The
+  # /bin/k3d-entrypoint-*.sh scripts run before k3s: default route WITHOUT a gateway (on-link).
   printf '#!/bin/sh\nip route show default | grep -q . || ip route add default dev eth0\n' > "$E0_WORK/k3d-entrypoint-e0route.sh"
   chmod 755 "$E0_WORK/k3d-entrypoint-e0route.sh"
   k3d cluster create "$CLUSTER" --image "$K3S_IMAGE" --network "$NET_SITE" --no-lb --servers 1 --agents 0 \
@@ -231,7 +231,7 @@ print(base64.b64encode(s+hashlib.sha256(s+p).digest()).decode(), end="")' "$E0_W
   for i in $(seq 1 60); do K get sa default -n default >/dev/null 2>&1 && break; sleep 2; done
   K wait --for=condition=Ready node --all --timeout=120s >/dev/null
 
-  log "device : namespace $NS (PSA restricted), code, clés privées des devices, pod outil"
+  log "device: namespace $NS (PSA restricted), code, device private keys, tool pod"
   Ki apply -f - >/dev/null <<EOF
 apiVersion: v1
 kind: Namespace
@@ -247,18 +247,18 @@ EOF
     '{apiVersion: "v1", kind: "ConfigMap", metadata: {name: "edge-code", namespace: $ns},
       data: {"device.py": $dev, "edgelib.py": $lib, "ca.crt": $ca, "platform.pub.pem": $pp}}' \
     | Ki apply -f - >/dev/null
-  # Les clés privées ne passent ni par la ligne de commande ni par un fichier du dépôt : jq compose le Secret.
+  # The private keys go neither on the command line nor through a repository file: jq composes the Secret.
   while read -r d; do args+=(--rawfile "$d.pem" "$E0_WORK/keys/priv/$d.pem"); done < <(all_devices)
   jq -n "${args[@]}" --arg ns "$NS" \
     '{apiVersion: "v1", kind: "Secret", metadata: {name: "edge-keys", namespace: $ns}, stringData: ($ARGS.named | del(.ns))}' \
     | Ki apply -f - >/dev/null
   pod_json edge-tools | Ki apply -f - >/dev/null
   K -n "$NS" wait --for=condition=Ready pod/edge-tools --timeout=120s >/dev/null
-  log "banc prêt"
+  log "test bench ready"
 }
 
 # ------------------------------------------------------------------------------------- utilitaires
-hold_start() { # <device> [<keep alive s> [<durée du jeton s>]]
+hold_start() { # <device> [<keep alive s> [<token lifetime s>]]
   K -n "$NS" delete pod "edge-hold-$1" --ignore-not-found --wait=true >/dev/null
   pod_json "edge-hold-$1" hold "$1" | jq --arg ka "${2:-60}" --arg ttl "${3:-900}" \
       '.spec.containers[0].env += [{name: "EDGE_KEEPALIVE", value: $ka}, {name: "EDGE_TOKEN_TTL", value: $ttl}]' \
@@ -266,7 +266,7 @@ hold_start() { # <device> [<keep alive s> [<durée du jeton s>]]
   K -n "$NS" wait --for=condition=Ready "pod/edge-hold-$1" --timeout=60s >/dev/null
 }
 hold_logs() { K -n "$NS" logs "edge-hold-$1" 2>/dev/null | grep '^{' || true; }
-wait_hold() { # <device> <filtre jq> <timeout s> : attend une ligne du pod hold qui satisfait le filtre
+wait_hold() { # <device> <jq filter> <timeout s>: waits for a line of the hold pod that satisfies the filter
   local i l
   for i in $(seq 1 "$3"); do
     l="$(hold_logs "$1" | jq -c "select($2)" 2>/dev/null | head -1)"
@@ -275,9 +275,9 @@ wait_hold() { # <device> <filtre jq> <timeout s> : attend une ligne du pod hold 
   done
   return 1
 }
-# Un consommateur AMQP lancé AVANT l'événement (détaché dans le conteneur plateforme) : son heure de
-# réception est celle de la livraison, pas celle d'une lecture tardive.
-waiter_start() { # <nom> <args de plat.py wait…>
+# An AMQP consumer started BEFORE the event (detached in the platform container): its reception
+# time is that of delivery, not that of a late read.
+waiter_start() { # <name> <args of plat.py wait…>
   local n=$1; shift
   docker exec -d "$PLATFORM" sh -c 'n=$1; shift; exec python3 -I /code/plat.py wait "$@" > "/tmp/$n.json" 2>&1' sh "$n" "$@"
   local i
@@ -285,9 +285,9 @@ waiter_start() { # <nom> <args de plat.py wait…>
     docker exec "$PLATFORM" grep -qE "READY|\"found\"" "/tmp/$n.json" 2>/dev/null && return 0
     sleep 0.5
   done
-  die "consommateur AMQP $n pas prêt"
+  die "AMQP consumer $n not ready"
 }
-waiter_result() { # <nom> <timeout s>
+waiter_result() { # <name> <timeout s>
   local i l
   for i in $(seq 1 "$2"); do
     l="$(docker exec "$PLATFORM" cat "/tmp/$1.json" 2>/dev/null | grep '^{' | tail -1 || true)"
@@ -296,80 +296,80 @@ waiter_result() { # <nom> <timeout s>
   done
   return 1
 }
-rabbit_sample() { # moyenne CPU %, mémoire (Mio) du conteneur sur 5 relevés
+rabbit_sample() { # average CPU %, memory (MiB) of the container over 5 readings
   local i
   for i in 1 2 3 4 5; do
     docker stats --no-stream --format '{{.CPUPerc}} {{.MemUsage}}' "$RABBIT"
     sleep 1
   done | awk '{gsub("%","",$1); c+=$1; m=$2; u=m; gsub("[0-9.]","",u); gsub("[A-Za-z]","",m); if (u=="GiB") m*=1024; s+=m}
-              END {printf "CPU %.1f %% · mémoire %.0f Mio", c/NR, s/NR}'
+              END {printf "CPU %.1f %% · memory %.0f MiB", c/NR, s/NR}'
 }
 squid_tunnels() { docker exec "$SQUID" cat /var/log/squid/access.log 2>/dev/null | grep -c "CONNECT $BROKER_HOST:443" || true; }
 ms_between() { jq -rn --argjson a "$1" --argjson b "$2" '(($a - $b) | floor)'; }   # <ms> <ms>
 
 # ------------------------------------------------------------------------------------------- test
 cmd_test() {
-  [ -f "$E0_WORK/registry.json" ] || die "banc absent : $0 up"
+  [ -f "$E0_WORK/registry.json" ] || die "test bench missing: $0 up"
   : > "$E0_WORK/plat.err"; : > "$E0_WORK/device.err"
   echo
-  echo "| # | Contrôle | Résultat | Preuve |"
+  echo "| # | Check | Result | Proof |"
   echo "|---|---|---|---|"
   local out x y
 
-  # ---- 0. réseau du site
+  # ---- 0. site network
   local ports; ports="$(docker port "$NODE" 2>/dev/null || true)"
   out="$(dev probe)"
-  if [ -z "$ports" ] && jq -e '(.direct | startswith("fermé")) and .connect_broker_443 == "200" and .connect_broker_5672 == "403" and .connect_internet == "403"' <<<"$out" >/dev/null; then
-    ok 0 "Site isolé : aucun port publié, broker injoignable en direct, squid ne permet que CONNECT broker:443" \
+  if [ -z "$ports" ] && jq -e '(.direct | startswith("closed")) and .connect_broker_443 == "200" and .connect_broker_5672 == "403" and .connect_internet == "403"' <<<"$out" >/dev/null; then
+    ok 0 "Isolated site: no published port, broker unreachable directly, squid only allows CONNECT broker:443" \
       "$(jq -r '"direct \(.direct) ; CONNECT broker:443 → \(.connect_broker_443), broker:5672 → \(.connect_broker_5672), 1.1.1.1:443 → \(.connect_internet)"' <<<"$out")"
-  else ko 0 "Site isolé" "ports=[$ports] $out"; fi
+  else ko 0 "Isolated site" "ports=[$ports] $out"; fi
 
-  # ---- 8a. broker au repos (avant toute connexion device)
+  # ---- 8a. broker at rest (before any device connection)
   local rest; rest="$(rabbit_sample)"
 
-  # ---- 1. connexion
+  # ---- 1. connection
   local c res="" bad=0 why
   for c in valid badsig expired toolong otherdev clientid anonymous unknown; do
     out="$(dev connect "$c" | tail -1)"
     x="$(jq -r '.connected' <<<"$out")"
     why="$(docker logs "$AUTH" 2>&1 | jq -r 'select(.route=="user") | .why' 2>/dev/null | tail -1)"
     [ "$c" = anonymous ] && why="—"
-    res+="$c → $( [ "$x" = true ] && echo connecté || echo refusé) ($(jq -r '.reason' <<<"$out" | cut -c1-48) ; auth : $why) ; "
+    res+="$c → $( [ "$x" = true ] && echo connected || echo refused) ($(jq -r '.reason' <<<"$out" | cut -c1-48); auth: $why); "
     if [ "$c" = valid ]; then [ "$x" = true ] || bad=1; else [ "$x" = false ] || bad=1; fi
   done
   local tunnels; tunnels="$(squid_tunnels)"
-  if [ "$bad" -eq 0 ] && [ "$tunnels" -ge 1 ]; then ok 1 "MQTT 5 sur WSS via squid, TLS vérifié : jeton valide accepté, tous les autres refusés" "$res squid : $tunnels tunnel(s) CONNECT $BROKER_HOST:443"
-  else ko 1 "Connexion et refus" "$res squid=$tunnels"; fi
+  if [ "$bad" -eq 0 ] && [ "$tunnels" -ge 1 ]; then ok 1 "MQTT 5 over WSS through squid, TLS verified: valid token accepted, all others refused" "$res squid: $tunnels CONNECT tunnel(s) $BROKER_HOST:443"
+  else ko 1 "Connection and refusals" "$res squid=$tunnels"; fi
 
-  # ---- 2. ACL par sujet (+ une Will posée sur le sujet d'un autre device, puis coupure brutale)
-  plat purge >/dev/null
+  # ---- 2. per-topic ACL (+ a Will set on another device's topic, then abrupt cut)
+  platform_net purge >/dev/null
   out="$(dev acl)"
-  local will_b; will_b="$(plat count "graal.v1.$TENANT.dev-b.evt" 5 | jq -r '.count')"
+  local will_b; will_b="$(platform_net count "graal.v1.$TENANT.dev-b.evt" 5 | jq -r '.count')"
   local will_deny; will_deny="$(docker logs "$AUTH" 2>&1 | jq -r --arg rk "graal.v1.$TENANT.dev-b.evt" 'select(.route=="topic" and .routing_key==$rk and .decision=="deny") | .permission' | sort | uniq -c | tr -s ' ' | tr '\n' ' ')"
-  x="$(jq -rs 'map(select(.op != "subscribe propre cmd" and .op != "publish propre evt") | select(.outcome == "accordé")) | length' <<<"$out")"
-  y="$(jq -rs 'map(select(.op == "subscribe propre cmd" or .op == "publish propre evt") | select(.outcome == "accordé")) | length' <<<"$out")"
+  x="$(jq -rs 'map(select(.op != "subscribe own cmd" and .op != "publish own evt") | select(.outcome == "granted")) | length' <<<"$out")"
+  y="$(jq -rs 'map(select(.op == "subscribe own cmd" or .op == "publish own evt") | select(.outcome == "granted")) | length' <<<"$out")"
   if [ "$x" = 0 ] && [ "$y" = 2 ] && [ "$will_b" = 0 ]; then
-    ok 2 "ACL : seuls subscribe <t>/<d>/cmd et publish <t>/<d>/evt passent ; une Will sur le sujet d'un autre n'est pas publiée" \
-      "$(jq -rs 'map("\(.op) → \(.outcome)") | join(" ; ")' <<<"$out") ; messages arrivés sur la clé de dev-b : $will_b ; refus topic du backend sur cette clé : ${will_deny:-aucun}"
-  else ko 2 "ACL par sujet" "$(jq -rs 'map("\(.op) → \(.outcome)") | join(" ; ")' <<<"$out") ; will sur dev-b : $will_b"; fi
+    ok 2 "ACL: only subscribe <t>/<d>/cmd and publish <t>/<d>/evt go through; a Will on another's topic is not published" \
+      "$(jq -rs 'map("\(.op) → \(.outcome)") | join("; ")' <<<"$out"); messages received on dev-b's key: $will_b; backend topic refusals on that key: ${will_deny:-none}"
+  else ko 2 "Per-topic ACL" "$(jq -rs 'map("\(.op) → \(.outcome)") | join("; ")' <<<"$out"); will on dev-b: $will_b"; fi
 
   # ---- 3. MQTT evt → file quorum ; AMQP cmd → device
-  plat purge >/dev/null
+  platform_net purge >/dev/null
   out="$(dev publish-evt dev-a 1)"
   local evt_id; evt_id="$(jq -r '.sent[0].id' <<<"$out")"
-  y="$(plat wait dev-a run 20 || true)"
+  y="$(platform_net wait dev-a run 20 || true)"
   local qtype; qtype="$(docker exec -u rabbitmq "$RABBIT" rabbitmqctl -q list_queues name type --formatter json | jq -r '.[] | select(.name=="graal.edge.events") | .type')"
   hold_start dev-w
   wait_hold dev-w '.event=="suback"' 30 >/dev/null || true
-  out="$(plat publish dev-w 1 86400000)"
+  out="$(platform_net publish dev-w 1 86400000)"
   local cmd_id t_pub; cmd_id="$(jq -r '.ids[0]' <<<"$out")"; t_pub="$(jq -r '.t_pub[0] * 1000' <<<"$out")"
   x="$(wait_hold dev-w ".event==\"message\" and .id==\"$cmd_id\"" 20 || true)"
   if [ "$(jq -r '.id' <<<"$y" 2>/dev/null)" = "$evt_id" ] && [ "$qtype" = quorum ] && [ -n "$x" ] && [ "$(jq -r .sig <<<"$x")" = ok ]; then
     ok 3 "evt MQTT QoS1 → file quorum AMQP ; cmd AMQP → device" \
-      "evt ${evt_id:0:8} reçu sur $(jq -r .routing_key <<<"$y") (file $qtype, signature device vérifiée) ; cmd ${cmd_id:0:8} livrée en $(ms_between "$(jq '.recv * 1000' <<<"$x")" "$t_pub") ms, QoS $(jq -r .qos <<<"$x"), signature plateforme vérifiée, MessageExpiryInterval=$(jq -c '.props.MessageExpiryInterval // "absent"' <<<"$x") (expiration AMQP 86400000 ms)"
+      "evt ${evt_id:0:8} received on $(jq -r .routing_key <<<"$y") (queue $qtype, device signature verified); cmd ${cmd_id:0:8} delivered in $(ms_between "$(jq '.recv * 1000' <<<"$x")" "$t_pub") ms, QoS $(jq -r .qos <<<"$x"), platform signature verified, MessageExpiryInterval=$(jq -c '.props.MessageExpiryInterval // "absent"' <<<"$x") (AMQP expiration 86400000 ms)"
   else ko 3 "evt → AMQP, cmd → device" "evt=[$y] file=$qtype cmd=[$x]"; fi
 
-  # ---- 4a. Will sur kill -9 de l'agent (aucun DISCONNECT MQTT)
+  # ---- 4a. Will on kill -9 of the agent (no MQTT DISCONNECT)
   waiter_start w4a dev-w presence 60 online=false
   local cid pid t_kill
   cid="$(docker exec "$NODE" crictl ps -q --name d --label io.kubernetes.pod.name=edge-hold-dev-w | head -1)"
@@ -378,30 +378,30 @@ cmd_test() {
   x="$(waiter_result w4a 70 || true)"
   local closed; closed="$(docker logs --since "$(( t_kill / 1000 - 1 ))" "$RABBIT" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -m1 'Web MQTT closing connection' | cut -c12-23 || true)"
   if [ "$(jq -r '.found' <<<"$x" 2>/dev/null)" = true ]; then
-    ok 4a "Will sur kill -9 du processus de l'agent → presence online:false dans la file AMQP" \
-      "délai kill → livraison AMQP : $(ms_between "$(jq '.recv * 1000' <<<"$x")" "$t_kill") ms (kill à $(date -u -d "@$(( t_kill / 1000 ))" +%T).$(printf '%03d' $(( t_kill % 1000 ))) UTC, « Web MQTT closing connection » à ${closed:-?}) ; will signée par le device (vérifiée)"
-  else ko 4a "Will sur kill -9" "$x"; fi
+    ok 4a "Will on kill -9 of the agent process → presence online:false in the AMQP queue" \
+      "kill → AMQP delivery delay: $(ms_between "$(jq '.recv * 1000' <<<"$x")" "$t_kill") ms (kill at $(date -u -d "@$(( t_kill / 1000 ))" +%T).$(printf '%03d' $(( t_kill % 1000 ))) UTC, \"Web MQTT closing connection\" at ${closed:-?}); will signed by the device (verified)"
+  else ko 4a "Will on kill -9" "$x"; fi
   K -n "$NS" delete pod edge-hold-dev-w --ignore-not-found --wait=false >/dev/null
 
   # ---- 5. session persistante
   dev session-sub dev-p >/dev/null
-  out="$(plat publish dev-p 3 86400000)"
+  out="$(platform_net publish dev-p 3 86400000)"
   local ids; ids="$(jq -c '.ids' <<<"$out")"
   x="$(dev session-recv dev-p 20 3)"
   y="$(dev session-recv dev-p 6)"
   dev session-end dev-p >/dev/null
   if [ "$(jq -c '[.messages[].id]' <<<"$x")" = "$ids" ] && [ "$(jq -r '[.messages[] | select(.dup)] | length' <<<"$x")" = 0 ] \
      && [ "$(jq -r '.session_present' <<<"$x")" = true ] && [ "$(jq -r '.messages | length' <<<"$y")" = 0 ]; then
-    ok 5 "Session persistante (clean_start=false, expiry 7 j) : 3 commandes hors ligne reçues dans l'ordre, une fois" \
-      "session_present=true ; reçus $(jq -c '[.messages[] | .id[0:8]]' <<<"$x") = publiés $(jq -c 'map(.[0:8])' <<<"$ids") ; 0 dup ; 2e reconnexion : 0 message"
-  else ko 5 "Session persistante" "publiés=$ids reçus=$x puis=$y"; fi
+    ok 5 "Persistent session (clean_start=false, expiry 7 d): 3 offline commands received in order, once" \
+      "session_present=true; received $(jq -c '[.messages[] | .id[0:8]]' <<<"$x") = published $(jq -c 'map(.[0:8])' <<<"$ids"); 0 dup; 2nd reconnection: 0 messages"
+  else ko 5 "Persistent session" "published=$ids received=$x then=$y"; fi
 
   # ---- 6. expiration
   dev session-sub dev-x >/dev/null
   local l1 s1 l2
-  l1="$(plat publish dev-x 1 120000 | jq -r '.ids[0]')"
-  s1="$(plat publish dev-x 1 3000 | jq -r '.ids[0]')"
-  l2="$(plat publish dev-x 1 120000 | jq -r '.ids[0]')"
+  l1="$(platform_net publish dev-x 1 120000 | jq -r '.ids[0]')"
+  s1="$(platform_net publish dev-x 1 3000 | jq -r '.ids[0]')"
+  l2="$(platform_net publish dev-x 1 120000 | jq -r '.ids[0]')"
   sleep 10
   x="$(dev session-recv dev-x 10 2)"
   dev session-end dev-x >/dev/null
@@ -409,11 +409,11 @@ cmd_test() {
   got="$(jq -c '[.messages[].id]' <<<"$x")"
   mei="$(jq -c '[.messages[] | .props.MessageExpiryInterval // "absent"]' <<<"$x")"
   if [ "$got" = "$(jq -nc --arg a "$l1" --arg b "$l2" '[$a,$b]')" ]; then
-    ok 6 "Expiration : commande AMQP expiration=3000 ms (entre deux à 120 s) non livrée après 10 s hors ligne" \
-      "reçus $(jq -c 'map(.[0:8])' <<<"$got") ; ${s1:0:8} (3 s) jamais livrée ; MessageExpiryInterval vu par le device : $mei (publiées avec 120 s, lues 10 s plus tard)"
-  else ko 6 "Expiration" "L1=$l1 S=$s1 L2=$l2 reçus=$x"; fi
+    ok 6 "Expiration: AMQP command expiration=3000 ms (between two at 120 s) not delivered after 10 s offline" \
+      "received $(jq -c 'map(.[0:8])' <<<"$got"); ${s1:0:8} (3 s) never delivered; MessageExpiryInterval seen by the device: $mei (published with 120 s, read 10 s later)"
+  else ko 6 "Expiration" "L1=$l1 S=$s1 L2=$l2 received=$x"; fi
 
-  # ---- 8b. 20 devices simulés connectés (une seule pod, 20 clients, chacun sa clé et sa session)
+  # ---- 8b. 20 simulated devices connected (a single pod, 20 clients, each with its key and session)
   K -n "$NS" delete pod edge-swarm --ignore-not-found --wait=true >/dev/null
   pod_json edge-swarm swarm sw "$SWARM_N" 90 | jq '.spec.containers[0].resources.limits.cpu = "1"' | Ki apply -f - >/dev/null
   local i n_conn=0
@@ -422,43 +422,43 @@ cmd_test() {
   done
   sleep 10
   local busy; busy="$(rabbit_sample)"
-  # ⚠️ list_mqtt_connections / list_connections ne listent PAS les connexions web_mqtt (4.3.6, mesuré) :
-  # le compte vient de `status` (Connection count).
+  # ⚠️ list_mqtt_connections / list_connections do NOT list web_mqtt connections (4.3.6, measured):
+  # the count comes from `status` (Connection count).
   n_conn="$(docker exec -u rabbitmq "$RABBIT" rabbitmq-diagnostics -q status 2>/dev/null | sed -n 's/^Connection count: //p')"
   local nq; nq="$(docker exec -u rabbitmq "$RABBIT" rabbitmqctl -q list_queues name --formatter json | jq '[.[] | select(.name | startswith("mqtt-subscription-graal-sw-"))] | length')"
   K -n "$NS" delete pod edge-swarm --ignore-not-found --wait=false >/dev/null
   if [ "${n_conn:-0}" -ge "$SWARM_N" ]; then
-    ok 8 "Charge du broker (docker stats, moyenne de 5 relevés)" "au repos : $rest ; $n_conn connexions MQTT/WSS ($nq files de session QoS1) : $busy"
-  else ko 8 "Charge avec $SWARM_N devices" "connexions=$n_conn ; repos : $rest ; charge : $busy ; $(K -n "$NS" logs edge-swarm 2>&1 | tail -3)"; fi
+    ok 8 "Broker load (docker stats, average of 5 readings)" "at rest: $rest; $n_conn MQTT/WSS connections ($nq QoS1 session queues): $busy"
+  else ko 8 "Load with $SWARM_N devices" "connections=$n_conn; rest: $rest; load: $busy; $(K -n "$NS" logs edge-swarm 2>&1 | tail -3)"; fi
 
-  # ---- 7. (+ 4b) coupure réseau du device, commandes en attente, livraison au retour
+  # ---- 7. (+ 4b) network outage of the device, pending commands, delivery on return
   hold_start dev-c
-  # Témoin : keep alive 90 s (au-delà du délai d'inactivité WebSocket par défaut, ~60 s) et jeton de 60 s
-  # (une connexion ouverte survit-elle à l'échéance de son jeton ?).
+  # Control: keep alive 90 s (beyond the default WebSocket idle timeout, ~60 s) and a 60 s token
+  # (does an open connection survive the expiry of its token?).
   hold_start dev-b 90 60
   wait_hold dev-c '.event=="suback"' 30 >/dev/null || true
-  log "7 : 150 s de connexion inactive (keep alive 60 s, et 90 s pour le témoin dev-b) avant la coupure"
+  log "7: 150 s of idle connection (keep alive 60 s, and 90 s for the dev-b control) before the outage"
   sleep 150
   local idle_disc; idle_disc="$(hold_logs dev-c | jq -s '[.[] | select(.event=="disconnected")] | length')"
   local idle_b; idle_b="$(hold_logs dev-b | jq -s '[.[] | select(.event=="disconnected")] | length')"
   K -n "$NS" delete pod edge-hold-dev-b --ignore-not-found --wait=false >/dev/null
   if [ "$idle_disc" = 0 ] && [ "$idle_b" = 0 ]; then
-    ok 7a "Connexion inactive tenue 150 s (WebSocket idle_timeout 180 s > keep alive) ; le jeton n'est vérifié qu'au CONNECT" "déconnexions : keep alive 60 s → $idle_disc ; keep alive 90 s avec un jeton de 60 s (échu depuis 90 s) → $idle_b"
-  else ko 7a "Connexion inactive tenue 150 s" "déconnexions : keep alive 60 s → $idle_disc, keep alive 90 s → $idle_b (web_mqtt.ws_opts.idle_timeout ?)"; fi
+    ok 7a "Idle connection held 150 s (WebSocket idle_timeout 180 s > keep alive); the token is only checked at CONNECT" "disconnections: keep alive 60 s → $idle_disc; keep alive 90 s with a 60 s token (expired 90 s ago) → $idle_b"
+  else ko 7a "Idle connection held 150 s" "disconnections: keep alive 60 s → $idle_disc, keep alive 90 s → $idle_b (web_mqtt.ws_opts.idle_timeout ?)"; fi
   local ip; ip="$(K -n "$NS" get pod edge-hold-dev-c -o jsonpath='{.status.podIP}')"
   waiter_start w4b dev-c presence 300 online=false
   local t_cut t_restore
   t_cut="$(now_ms)"
   docker exec "$NODE" iptables -I FORWARD 1 -s "$ip" -j DROP
   docker exec "$NODE" iptables -I FORWARD 1 -d "$ip" -j DROP
-  log "7 : coupure de $E0_CUT_S s du pod $ip (iptables FORWARD DROP sur le nœud) ; 3 commandes pendant la coupure"
+  log "7: $E0_CUT_S s outage of pod $ip (iptables FORWARD DROP on the node); 3 commands during the outage"
   x="$(waiter_result w4b 300 || true)"
-  local will_ms="absente"
+  local will_ms="absent"
   [ "$(jq -r '.found' <<<"$x" 2>/dev/null)" = true ] && will_ms="$(ms_between "$(jq '.recv * 1000' <<<"$x")" "$t_cut")"
   local cut_ids=() k
   for k in 1 2 3; do
     while [ $(( $(now_ms) - t_cut )) -lt $(( k * E0_CUT_S * 1000 / 4 )) ]; do sleep 2; done
-    cut_ids+=("$(plat publish dev-c 1 86400000 | jq -r '.ids[0]')")
+    cut_ids+=("$(platform_net publish dev-c 1 86400000 | jq -r '.ids[0]')")
   done
   while [ $(( $(now_ms) - t_cut )) -lt $(( E0_CUT_S * 1000 )) ]; do sleep 2; done
   waiter_start w7on dev-c presence 180 online=true
@@ -471,49 +471,49 @@ cmd_test() {
   local want; want="$(printf '%s\n' "${cut_ids[@]}" | jq -Rsc 'split("\n") | map(select(length > 0))')"
   local deliv_ms="—"
   [ -n "$y" ] && deliv_ms="$(ms_between "$(jq '.recv * 1000' <<<"$y")" "$t_restore")"
-  if [ "$will_ms" != absente ]; then
-    ok 4b "Will sur coupure réseau (paquets jetés, aucun FIN) → presence online:false" "délai coupure → livraison AMQP : $will_ms ms (keep alive 60 s)"
-  else ko 4b "Will sur coupure réseau" "$x"; fi
+  if [ "$will_ms" != absent ]; then
+    ok 4b "Will on network outage (packets dropped, no END_TIME) → presence online:false" "outage → AMQP delivery delay: $will_ms ms (keep alive 60 s)"
+  else ko 4b "Will on network outage" "$x"; fi
   if [ "$recvd" = "$want" ] && [ "$(jq -r '.found' <<<"$on" 2>/dev/null)" = true ]; then
-    ok 7 "Coupure de $E0_CUT_S s : commandes en attente livrées au retour, dans l'ordre, une fois" \
-      "publiées à +$((E0_CUT_S / 4)), +$((E0_CUT_S / 2)), +$((3 * E0_CUT_S / 4)) s ; reçues $(jq -c 'map(.[0:8])' <<<"$recvd") ; dernière livrée $deliv_ms ms après le retour du lien ; presence online:true revue ; $(hold_logs dev-c | jq -rs '[.[] | select(.event=="connected")] | "\(length) CONNACK, session_present \(map(.session_present))"')"
-  else ko 7 "Coupure de $E0_CUT_S s" "attendues=$want reçues=$recvd online=[$on]"; fi
+    ok 7 "Outage of $E0_CUT_S s: pending commands delivered on return, in order, once" \
+      "published at +$((E0_CUT_S / 4)), +$((E0_CUT_S / 2)), +$((3 * E0_CUT_S / 4)) s; received $(jq -c 'map(.[0:8])' <<<"$recvd"); last one delivered $deliv_ms ms after the link returned; presence online:true seen again; $(hold_logs dev-c | jq -rs '[.[] | select(.event=="connected")] | "\(length) CONNACK, session_present \(map(.session_present))"')"
+  else ko 7 "Outage of $E0_CUT_S s" "expected=$want received=$recvd online=[$on]"; fi
   K -n "$NS" delete pod edge-hold-dev-c --ignore-not-found --wait=false >/dev/null
 
-  # ---- ce que RabbitMQ demande au backend HTTP (le contrat réel de /internal/edge/broker/*)
+  # ---- what RabbitMQ asks of the HTTP backend (the real contract of /internal/edge/broker/*)
   echo
-  echo "Requêtes accordées par le backend HTTP (distinctes) :"
+  echo "Requests granted by the HTTP backend (distinct):"
   docker logs "$AUTH" 2>&1 | jq -r 'select(.route != "start" and .decision == "allow") |
       [.route, (.resource // ""), (.permission // ""),
        ((.name // "") | sub("graal-[a-z0-9-]+?(?<q>qos[01])$"; "graal-<d>\(.q)")),
        ((.routing_key // "") | sub("\\.(dev|sw)-[a-z0-9-]+\\."; ".<d>."))] | join(" ")' \
     | sort | uniq -c | sed 's/^/  /'
-  echo "Paramètres reçus par route : $(docker logs "$AUTH" 2>&1 | jq -sc 'map(select(.route != "start")) | group_by(.route) | map({(.[0].route): (map(keys) | add | unique - ["t","decision","why","route"])}) | add')"
+  echo "Parameters received per route: $(docker logs "$AUTH" 2>&1 | jq -sc 'map(select(.route != "start")) | group_by(.route) | map({(.[0].route): (map(keys) | add | unique - ["t","decision","why","route"])}) | add')"
   if [ -s "$E0_WORK/device.err" ] || [ -s "$E0_WORK/plat.err" ]; then
-    warn "stderr non vide : $E0_WORK/device.err, $E0_WORK/plat.err"
+    warn "stderr not empty: $E0_WORK/device.err, $E0_WORK/plat.err"
   fi
 }
 
 # ------------------------------------------------------------------------------------------ main
-GARDER=0; CMD=all
+KEEP=0; CMD=all
 for a in "$@"; do
   case "$a" in
-    --garder) GARDER=1 ;;
+    --keep) KEEP=1 ;;
     up|test|down|all) CMD=$a ;;
     -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
-    *) die "argument inconnu : $a" ;;
+    *) die "unknown argument: $a" ;;
   esac
 done
 
 case "$CMD" in
   up) cmd_up ;;
   down) cmd_down ;;
-  test) cmd_test; exit $((ECHECS > 0)) ;;
+  test) cmd_test; exit $((FAILURES > 0)) ;;
   all)
-    [ "$GARDER" -eq 1 ] || trap cmd_down EXIT
+    [ "$KEEP" -eq 1 ] || trap cmd_down EXIT
     cmd_up
     cmd_test
     echo
-    if [ "$ECHECS" -eq 0 ]; then log "E0 : tout est VERT"; else log "E0 : $ECHECS ligne(s) ROUGE(S)"; fi
-    exit $((ECHECS > 0)) ;;
+    if [ "$FAILURES" -eq 0 ]; then log "E0: all is GREEN"; else log "E0: $FAILURES RED line(s)"; fi
+    exit $((FAILURES > 0)) ;;
 esac

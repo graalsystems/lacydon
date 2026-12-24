@@ -2,31 +2,31 @@
 import { describe, expect, it } from 'vitest';
 import { renderTemplate, TEMPLATES } from '@/mocks/lowcode-db';
 import { toDag } from './dag';
-import acte3 from './fixtures/acte3.dag.json';
-import connecteurs from './fixtures/connecteurs.dag.json';
-import mockConso from './fixtures/mock-conso.dag.json';
+import act3 from './fixtures/acte3.dag.json';
+import connectors from './fixtures/connectors.dag.json';
+import mockConsumption from './fixtures/mock-conso.dag.json';
 import { DagImportError, fromDag } from './from-dag';
 import { checkFlow } from './graph-flow';
 
-/** Les valeurs d'exemple d'un gabarit (celles que le formulaire propose d'office). */
+/** The example values of a template (those the form offers by default). */
 const examples = (name: string, version: string) => {
   const template = TEMPLATES.find((item) => item.name === name && item.version === version)!;
   return { template, values: Object.fromEntries(template.parameters.map((p) => [p.name, p.example])) };
 };
 
-describe('fromDag : un DAG du moteur → le canevas', () => {
+describe('fromDag: an engine DAG → the canvas', () => {
   it.each([
-    ['acte3', 'conso-regionale', acte3],
-    ['mock-conso', 'conso-regionale', mockConso],
-    ['connecteurs (lot L07)', 'connecteurs', connecteurs],
-  ])('%s : toDag(fromDag(dag)) rend le même DAG', (_name, id, dag) => {
+    ['acte3', 'conso-regionale', act3],
+    ['mock-conso', 'conso-regionale', mockConsumption],
+    ['connectors (lot L07)', 'connectors', connectors],
+  ])('%s: toDag(fromDag(dag)) returns the same DAG', (_name, id, dag) => {
     const { nodes, edges } = fromDag(dag);
     expect(checkFlow(nodes, edges)).toBeNull();
     expect(toDag(id, nodes, edges)).toEqual(dag);
   });
 
-  it('les paramètres sont réécrits dans la syntaxe que relit toDag', () => {
-    const { nodes, edges } = fromDag(acte3);
+  it('parameters are rewritten in the syntax that toDag reads back', () => {
+    const { nodes, edges } = fromDag(act3);
     const params = Object.fromEntries(nodes.map((node) => [node.id, node.data.params]));
     expect(params['conso']).toMatchObject({
       path: 's3://energie-demo/raw/eco2mix/',
@@ -34,34 +34,34 @@ describe('fromDag : un DAG du moteur → le canevas', () => {
       structure: 'code_insee_region:str, date:str, consommation:double, eolien:str, nature:str',
     });
     expect(params['temperature']?.format).toBe('csv');
-    expect(params['filtre']?.condition).toBe("eolien != 'ND' and nature == 'Données définitives'");
-    expect(params['jointure']).toMatchObject({ on: 'code_insee_region, date', how: 'inner' });
+    expect(params['filter']?.condition).toBe("eolien != 'ND' and nature == 'Données définitives'");
+    expect(params['join']).toMatchObject({ on: 'code_insee_region, date', how: 'inner' });
     expect(params['agregat']).toMatchObject({
       groupBy: 'code_insee_region, date',
       aggregations: 'mean(consommation), mean(tmoy)',
     });
     expect(params['curated']).toMatchObject({ partitionBy: 'code_insee_region', mode: 'overwrite' });
-    // Une arête par dépendance, dans l'ordre des dépendances (celui des entrées de la jointure).
-    expect(edges.filter((edge) => edge.target === 'jointure').map((edge) => edge.source)).toEqual([
-      'filtre',
+    // One edge per dependency, in the order of the dependencies (that of the join inputs).
+    expect(edges.filter((edge) => edge.target === 'join').map((edge) => edge.source)).toEqual([
+      'filter',
       'temperature',
     ]);
   });
 
-  it('les nœuds sont rangés en colonnes par profondeur, sans chevauchement', () => {
-    const { nodes } = fromDag(acte3);
+  it('nodes are arranged in columns by depth, without overlap', () => {
+    const { nodes } = fromDag(act3);
     const at = Object.fromEntries(nodes.map((node) => [node.id, node.position]));
     expect(at['conso']!.x).toBe(at['temperature']!.x);
     expect(at['conso']!.y).not.toBe(at['temperature']!.y);
-    expect(at['filtre']!.x).toBeGreaterThan(at['conso']!.x);
+    expect(at['filter']!.x).toBeGreaterThan(at['conso']!.x);
     expect(at['curated']!.x).toBeGreaterThan(at['agregat']!.x);
   });
 
   it.each([
-    ['filtrer-parquet-s3', '1.0.0'],
-    ['moyenne-par-groupe-s3', '1.0.0'],
-    ['moyenne-par-groupe-s3', '0.9.0'],
-  ])('le gabarit %s %s, rendu, s’ouvre et repasse par toDag', (name, version) => {
+    ['filter-parquet-s3', '1.0.0'],
+    ['average-per-group-s3', '1.0.0'],
+    ['average-per-group-s3', '0.9.0'],
+  ])('template %s %s, rendered, opens and goes back through toDag', (name, version) => {
     const { template, values } = examples(name, version);
     const outcome = renderTemplate(template, values);
     expect('dag' in outcome).toBe(true);
@@ -72,12 +72,12 @@ describe('fromDag : un DAG du moteur → le canevas', () => {
     expect(again.tasks.map((task) => [task.id, task.type])).toEqual(
       dag.tasks.map((task) => [task.id, task.type]),
     );
-    // Les références S3, jamais des valeurs.
+    // The S3 references, never values.
     expect(JSON.stringify(again)).toContain('${AWS_ACCESS_KEY_ID}');
   });
 
-  it('une tâche sans boîte, une clé littérale, une dépendance inconnue : refus nommé', () => {
-    const read = (acte3 as { tasks: unknown[] }).tasks[0];
+  it('a task without a block, a literal key, an unknown dependency: explicit refusal', () => {
+    const read = (act3 as { tasks: unknown[] }).tasks[0];
     const reject = (dag: unknown) => {
       try {
         fromDag(dag);
@@ -91,7 +91,7 @@ describe('fromDag : un DAG du moteur → le canevas', () => {
       reject({ tasks: [read, { id: 'tri', type: 'order', dependency: ['conso'], params: {} }] }),
     ).toEqual(['tri', 'unsupportedTask', 'order']);
     const literal = structuredClone(read) as { params: { connector: { options: Record<string, string> } } };
-    literal.params.connector.options['access_key'] = 'AKIA-FAUX';
+    literal.params.connector.options['access_key'] = 'AKIA-FAKE';
     expect(reject({ tasks: [literal] })).toEqual(['conso', 'literalCredentials', 'access_key']);
     expect(reject({ tasks: [{ id: 'f', type: 'filter', dependency: ['absent'], params: {} }] })).toEqual([
       'f',
@@ -100,24 +100,24 @@ describe('fromDag : un DAG du moteur → le canevas', () => {
     ]);
   });
 
-  it('connecteurs : chaque boîte retrouvée, et un secret littéral refusé en nommant le champ', () => {
-    const { nodes } = fromDag(connecteurs);
+  it('connectors: each block found again, and a literal secret refused naming the field', () => {
+    const { nodes } = fromDag(connectors);
     const types = Object.fromEntries(nodes.map((node) => [node.id, node.data.nodeType]));
     expect(types).toMatchObject({
       clients: 'readSql',
-      qualite: 'expect',
-      entrepot: 'writeTable',
+      quality: 'expect',
+      warehouse: 'writeTable',
       depot: 'readSftp',
       lac: 'writeHdfs',
       archives: 'readHdfs',
       export_sftp: 'writeSftp',
       api: 'readHttp',
       sas_s3: 'readSas',
-      evenements: 'readJson',
-      mesures: 'writeJson',
+      events: 'readJson',
+      measurements: 'writeJson',
       cdc_clients: 'readCdc',
-      lecture_iceberg: 'readIceberg',
-      miroir: 'writeIceberg',
+      read_iceberg: 'readIceberg',
+      mirror: 'writeIceberg',
     });
     const reject = (dag: unknown) => {
       try {
@@ -129,9 +129,9 @@ describe('fromDag : un DAG du moteur → le canevas', () => {
     };
     type Task = { id: string; params: { object: Record<string, unknown> } };
     const taskOf = (id: string): Task =>
-      structuredClone((connecteurs as unknown as { tasks: Task[] }).tasks.find((task) => task.id === id)!);
+      structuredClone((connectors as unknown as { tasks: Task[] }).tasks.find((task) => task.id === id)!);
     const sql = taskOf('clients');
-    sql.params.object['password'] = 'mot-de-passe-en-clair';
+    sql.params.object['password'] = 'cleartext-password';
     expect(reject({ tasks: [sql] })).toEqual(['clients', 'literalCredentials', 'password']);
     const csvWithoutHeader = taskOf('depot');
     delete csvWithoutHeader.params.object['header'];

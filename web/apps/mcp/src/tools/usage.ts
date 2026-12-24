@@ -4,11 +4,11 @@ import { id, isoDate } from './shared.ts';
 import { assertProjectAllowed, defineTool } from './types.ts';
 
 /**
- * `get_usage_metrics` (ADR 0053) : l'usage CPU (cœurs) et mémoire (Mio) d'un run, d'un job, d'un
- * projet, d'un espace de travail ou d'un endpoint, relevé par graal-api sur l'API `metrics.k8s.io`
- * toutes les 30 s ; au-delà de 7 jours, des moyennes horaires gardées 90 jours. Une seule opération du contrat par périmètre ; le droit de lecture est celui de
- * l'objet (graal-api). La sortie est résumée pour un modèle : dernière valeur, min, max, moyenne,
- * et les points (120 au plus, les plus récents).
+ * `get_usage_metrics` (ADR 0053): the CPU (cores) and memory (MiB) usage of a run, a job, a
+ * project, a workspace or an endpoint, read by graal-api from the `metrics.k8s.io` API
+ * every 30 s; beyond 7 days, hourly averages kept for 90 days. A single contract operation per scope; the read
+ * permission is that of the object (graal-api). The output is summarized for a model: last value, min, max,
+ * mean, and the points (120 at most, the most recent).
  */
 const MAX_POINTS = 120;
 

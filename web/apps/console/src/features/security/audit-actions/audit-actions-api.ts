@@ -2,30 +2,30 @@
 import { ApiError, apiRequest } from '@graal/api';
 
 /**
- * `GET /audit/actions` (`findAuditActions`, R2.4 du 2026-09-30) — le journal d'audit des ACTIONS,
- * humaines et d'agents, écrit par `graal-api` lui-même : une ligne par écriture de l'API et par
- * refus du RBAC. Appel typé local, strictement sur `packages/api/contract/merged.yaml` (même
- * décision que `src/api/contract.ts` : la console n'importe pas le client orval, gitignoré).
+ * `GET /audit/actions` (`findAuditActions`, R2.4 of 2026-09-30) — the audit log of ACTIONS,
+ * human and agent, written by `graal-api` itself: one row per API write and per
+ * RBAC refusal. Local typed call, strictly on `packages/api/contract/merged.yaml` (same
+ * decision as `src/api/contract.ts`: the console does not import the orval client, gitignored).
  *
- * Pagination par curseur, comme les journaux d'un run : le curseur de la page suivante voyage en
- * en-tête `X-Cursor`, absent sur la dernière page.
+ * Cursor pagination, like the logs of a run: the cursor of the next page travels in the
+ * `X-Cursor` header, absent on the last page.
  */
-/** ADR 0121 : `SCIM` = l'annuaire du locataire, par son serveur SCIM (jeton SCIM, aucun JWT). */
+/** ADR 0121: `SCIM` = the tenant directory, through its SCIM server (SCIM token, no JWT). */
 export const AUDIT_PRINCIPAL_TYPES = ['USER', 'CLIENT', 'DEVICE', 'SCIM'] as const;
 export type AuditPrincipalType = (typeof AUDIT_PRINCIPAL_TYPES)[number];
 export const AUDIT_RESULTS = ['ALLOWED', 'DENIED'] as const;
 export type AuditResult = (typeof AUDIT_RESULTS)[number];
 /**
- * F8.10 (2026-10-10) : qui a agi, déduit du jeton VÉRIFIÉ — humain, agent (jeton client), appareil ; depuis l'ADR
- * 0121, `SCIM` = l'annuaire du locataire (Entra) écrivant par son serveur SCIM.
+ * F8.10 (2026-10-10): who acted, derived from the VERIFIED token — human, agent (client token),
+ * device; since ADR 0121, `SCIM` = the tenant directory (Entra) writing through its SCIM server.
  */
 export const AUDIT_ACTORS = ['HUMAN', 'AGENT', 'DEVICE', 'SCIM'] as const;
 export type AuditActor = (typeof AUDIT_ACTORS)[number];
-/** F8.10 : les lectures authentifiées (GET, HEAD) sont journalisées aussi ; tout le reste est une écriture. */
+/** F8.10: authenticated reads (GET, HEAD) are logged too; everything else is a write. */
 export const AUDIT_KINDS = ['READ', 'WRITE'] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
-/** Schéma `AuditAction` du contrat. Aucun corps de requête, aucun secret, aucun jeton. */
+/** `AuditAction` schema of the contract. No request body, no secret, no token. */
 export type ContractAuditAction = {
   id?: string;
   tenant_id?: string;
@@ -49,7 +49,7 @@ export type ContractAuditAction = {
   kind?: AuditKind;
 };
 
-/** Les filtres SERVEUR de l'opération (tous facultatifs). */
+/** The SERVER-side filters of the operation (all optional). */
 export type AuditActionFilters = {
   from?: string;
   to?: string;
@@ -66,7 +66,7 @@ export const AUDIT_PAGE_SIZE = 50;
 
 export type AuditActionPage = { items: ContractAuditAction[]; cursor: string | undefined };
 
-/** Retire les filtres vides : l'URL ne porte que ce qui filtre vraiment. */
+/** Drops empty filters: the URL carries only what really filters. */
 export function auditParams(
   filters: AuditActionFilters,
   cursor: string | undefined,
@@ -96,9 +96,9 @@ export async function findAuditActions(
 }
 
 /**
- * L'acteur d'une ligne : `actor` du backend (F8.10, déduit du jeton vérifié) ; à défaut (ligne écrite
- * avant le 2026-10-10), le type de principal — `CLIENT` = tout jeton machine (agent MCP, Application,
- * identité), `DEVICE` = un appareil signé, `SCIM` = l’annuaire du locataire, `USER` = un humain.
+ * The actor of a row: the backend's `actor` (F8.10, derived from the verified token); failing that (row
+ * written before 2026-10-10), the principal type — `CLIENT` = any machine token (MCP agent,
+ * Application, identity), `DEVICE` = a signed device, `SCIM` = the tenant directory, `USER` = a human.
  */
 export function actorOf(action: ContractAuditAction): AuditActor {
   if (action.actor) return action.actor;
@@ -108,14 +108,14 @@ export function actorOf(action: ContractAuditAction): AuditActor {
   return 'HUMAN';
 }
 
-/** Une lecture (GET, HEAD) ou une écriture : `kind` du backend, à défaut la méthode. */
+/** A read (GET, HEAD) or a write: the backend's `kind`, failing that the method. */
 export function kindOf(action: ContractAuditAction): AuditKind {
   if (action.kind) return action.kind;
   const method = (action.method ?? '').toUpperCase();
   return method === 'GET' || method === 'HEAD' ? 'READ' : 'WRITE';
 }
 
-/** Un humain agit par la console ; tout autre jeton (agent MCP, Application, identité) est une machine. */
+/** A human acts through the console; any other token (MCP agent, Application, identity) is a machine. */
 export const isAgentAction = (action: ContractAuditAction): boolean => actorOf(action) === 'AGENT';
 
 // --- export (F8.10) ------------------------------------------------------------------
@@ -123,7 +123,7 @@ export const isAgentAction = (action: ContractAuditAction): boolean => actorOf(a
 export const EXPORT_FORMATS = ['csv', 'json'] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
-/** Les filtres de l'export : ceux de la liste, sans curseur ni taille, et le format. */
+/** The export filters: those of the list, without cursor or size, plus the format. */
 export function exportParams(filters: AuditActionFilters, format: ExportFormat): Record<string, string> {
   const params: Record<string, string> = {};
   for (const [key, value] of Object.entries(filters)) {
@@ -134,9 +134,9 @@ export function exportParams(filters: AuditActionFilters, format: ExportFormat):
 }
 
 /**
- * Nom du fichier : `filename*=` (RFC 5987) puis `filename=` de `Content-Disposition` — c'est le
- * backend qui le choisit (`audit-<tenant>-<date>.csv|json`). Le chemin éventuel est retiré (un
- * nom de fichier n'est jamais un chemin), et à défaut on en compose un.
+ * File name: `filename*=` (RFC 5987) then `filename=` of `Content-Disposition` — the backend
+ * chooses it (`audit-<tenant>-<date>.csv|json`). Any path is removed (a file name is never
+ * a path), and failing that one is composed.
  */
 export function filenameFromDisposition(header: string | null, fallback: string): string {
   if (!header) return fallback;
@@ -155,12 +155,12 @@ export function filenameFromDisposition(header: string | null, fallback: string)
 }
 
 /**
- * `GET /audit/actions/export` (`exportAuditActions`, F8.10) : toutes les lignes qui passent les
- * filtres, en pièce jointe CSV ou JSON. L'appel passe par le mutator (jeton, `X-Tenant`) et rend le
- * corps entier en `Blob` — jamais un `window.open` : l'URL porterait le jeton, ou ne l'enverrait pas.
+ * `GET /audit/actions/export` (`exportAuditActions`, F8.10): all the rows that pass the
+ * filters, as a CSV or JSON attachment. The call goes through the mutator (token, `X-Tenant`) and returns
+ * the whole body as a `Blob` — never a `window.open`: the URL would carry the token, or not send it.
  *
- * En `responseType: 'blob'`, le mutator rend AUSSI le corps d'une erreur en `Blob` : il est relu ici,
- * pour qu'un 403 ou un 501 garde son `code` (et soit classé comme tel, pas comme une panne).
+ * With `responseType: 'blob'`, the mutator ALSO returns the body of an error as a `Blob`: it is re-read
+ * here, so that a 403 or a 501 keeps its `code` (and is classified as such, not as an outage).
  */
 export async function exportAuditActions(
   filters: AuditActionFilters,
@@ -197,7 +197,7 @@ async function rereadBlobError(error: unknown): Promise<unknown> {
   return new ApiError(error.status, body, error.message, error.retryAfterSeconds);
 }
 
-/** Début de la période, en ISO-8601, pour un choix « dernières 24 h / 7 j / 30 j ». */
+/** Start of the period, in ISO-8601, for a "last 24 h / 7 d / 30 d" choice. */
 export const PERIODS = ['24h', '7d', '30d', 'all'] as const;
 export type AuditPeriod = (typeof PERIODS)[number];
 const PERIOD_HOURS: Record<Exclude<AuditPeriod, 'all'>, number> = { '24h': 24, '7d': 24 * 7, '30d': 24 * 30 };
@@ -208,9 +208,9 @@ export function periodStart(period: AuditPeriod, now: Date): string | undefined 
 }
 
 /**
- * Ce que la barre de filtres tient (`audit-actions-filters.tsx`). La période est convertie en
- * instant au moment où on la CHOISIT (`from`), pas à chaque rendu : sinon la clé de requête
- * changerait à chaque seconde.
+ * What the filter bar holds (`audit-actions-filters.tsx`). The period is converted to an
+ * instant at the time it is CHOSEN (`from`), not at each render: otherwise the query key
+ * would change every second.
  */
 export type AuditFilterValues = {
   period: AuditPeriod;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Périodes de l'écran Métriques d'un projet, en minutes. Le backend borne la fenêtre à 31 jours et à
- * 500 points (`ResourceMetrics`) ; au-delà de 7 jours de relevés fins il lit le cumul horaire.
+ * Periods of the Metrics screen of a project, in minutes. The backend caps the window at 31 days and at
+ * 500 points (`ResourceMetrics`); beyond 7 days of fine-grained readings it reads the hourly rollup.
  */
 export const METRIC_WINDOWS = { hour: 60, day: 24 * 60, week: 7 * 24 * 60 } as const;
 export type MetricWindow = keyof typeof METRIC_WINDOWS;

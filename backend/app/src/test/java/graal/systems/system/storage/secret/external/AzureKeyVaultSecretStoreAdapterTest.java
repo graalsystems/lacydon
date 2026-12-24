@@ -38,9 +38,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Azure Key Vault (ADR 0095) par le VRAI SDK ({@code SecretAsyncClient}) contre un DOUBLE du service : un client HTTP
- * qui répond comme Key Vault (défi d'authentification 401, secrets, suppression douce, restauration) et une identité
- * qui rend un jeton de test. La preuve contre un vrai coffre est {@code AzureKeyVaultSecretStoreLiveTest}.
+ * Azure Key Vault (ADR 0095) through the REAL SDK ({@code SecretAsyncClient}) against a DOUBLE of the service: an HTTP
+ * client that answers like Key Vault (401 authentication challenge, secrets, soft delete, restore) and an identity
+ * that returns a test token. The proof against a real vault is {@code AzureKeyVaultSecretStoreLiveTest}.
  */
 class AzureKeyVaultSecretStoreAdapterTest {
 
@@ -49,7 +49,7 @@ class AzureKeyVaultSecretStoreAdapterTest {
     static final String CLIENT_ID = "85193b3e-a345-439d-a0db-000000000000";
     static final JsonMapper JSON = JsonMapper.builder().build();
 
-    /** Le faux Key Vault : secrets vivants, secrets supprimés (rétention), statut forcé, requêtes vues. */
+    /** The fake Key Vault: live secrets, deleted secrets (retention), forced status, requests seen. */
     static final class FakeKeyVault implements HttpClient {
         final Map<String, String> secrets = new ConcurrentHashMap<>();
         final Map<String, String> deleted = new ConcurrentHashMap<>();
@@ -67,7 +67,7 @@ class AzureKeyVaultSecretStoreAdapterTest {
                 return Mono.just(new Response(request, 401, Map.of("WWW-Authenticate",
                         "Bearer authorization=\"https://login.microsoftonline.com/" + TENANT_ID + "\", resource=\"https://vault.azure.net\""), "{}"));
             }
-            assertThat(auth).isEqualTo("Bearer jeton-de-test");
+            assertThat(auth).isEqualTo("Bearer test-token");
             String path = request.getUrl().getPath();
             synchronized (this.requests) {
                 this.requests.add(request.getHttpMethod() + " " + path);
@@ -181,7 +181,7 @@ class AzureKeyVaultSecretStoreAdapterTest {
     }
 
     final FakeKeyVault fake = new FakeKeyVault();
-    final TokenCredential credential = request -> Mono.just(new AccessToken("jeton-de-test", OffsetDateTime.now().plusHours(1)));
+    final TokenCredential credential = request -> Mono.just(new AccessToken("test-token", OffsetDateTime.now().plusHours(1)));
     final AzureKeyVaultSecretStoreAdapter adapter = new AzureKeyVaultSecretStoreAdapter(c -> new SecretClientBuilder()
             .vaultUrl(c.parameter("vault_url"))
             .credential(this.credential)
@@ -192,7 +192,7 @@ class AzureKeyVaultSecretStoreAdapterTest {
     static SecretStoreConnection connection(Map<String, String> extra) {
         Map<String, String> params = new java.util.HashMap<>(Map.of("vault_url", VAULT, "tenant_id", TENANT_ID, "client_id", CLIENT_ID));
         params.putAll(extra);
-        return new SecretStoreConnection("azure-key-vault", "energie-demo", params, Map.of("client_secret", "secret-du-principal"));
+        return new SecretStoreConnection("azure-key-vault", "energie-demo", params, Map.of("client_secret", "principal-secret"));
     }
 
     static String code(Throwable e) {
@@ -200,43 +200,43 @@ class AzureKeyVaultSecretStoreAdapterTest {
     }
 
     @Test
-    @DisplayName("écrire, relire, remplacer, supprimer par le SDK : le nom est <name_prefix>-<id du secret>")
+    @DisplayName("write, read back, replace, delete through the SDK: the name is <name_prefix>-<secret id>")
     void roundTrip() {
         SecretStoreConnection c = connection(Map.of());
         adapter.validate(c);
-        String ref = adapter.write(c, "4f1c2d3e-0000-4000-8000-000000000001", "valeur-1").block();
+        String ref = adapter.write(c, "4f1c2d3e-0000-4000-8000-000000000001", "value-1").block();
         assertThat(ref).isEqualTo("graal-4f1c2d3e-0000-4000-8000-000000000001");
-        assertThat(fake.secrets).containsEntry(ref, "valeur-1");
-        assertThat(adapter.read(c, ref).block()).isEqualTo("valeur-1");
-        adapter.write(c, "4f1c2d3e-0000-4000-8000-000000000001", "valeur-2").block();
-        assertThat(adapter.read(c, ref).block()).isEqualTo("valeur-2");
+        assertThat(fake.secrets).containsEntry(ref, "value-1");
+        assertThat(adapter.read(c, ref).block()).isEqualTo("value-1");
+        adapter.write(c, "4f1c2d3e-0000-4000-8000-000000000001", "value-2").block();
+        assertThat(adapter.read(c, ref).block()).isEqualTo("value-2");
         adapter.delete(c, ref).block();
         assertThat(fake.secrets).doesNotContainKey(ref);
         assertThat(fake.deleted).containsKey(ref);
         assertThatThrownBy(() -> adapter.read(c, ref).block()).satisfies(e -> assertThat(code(e)).isEqualTo("SECRET_STORE_VALUE_MISSING"));
-        adapter.delete(c, ref).block(); // déjà absent : pas une erreur
+        adapter.delete(c, ref).block(); // already absent: not an error
     }
 
     @Test
-    @DisplayName("réécrire un nom supprimé (rétention) : restauré d'abord, puis écrit — la migration aller, retour, aller passe")
+    @DisplayName("rewriting a deleted name (retention): restored first, then written — the forward, back, forward migration passes")
     void rewriteRecoversADeletedName() {
-        SecretStoreConnection c = connection(Map.of("name_prefix", "equipe-data"));
+        SecretStoreConnection c = connection(Map.of("name_prefix", "team-data"));
         String ref = adapter.write(c, "s1", "v1").block();
         adapter.delete(c, ref).block();
-        assertThat(adapter.write(c, "s1", "v2").block()).isEqualTo("equipe-data-s1");
-        assertThat(fake.secrets).containsEntry("equipe-data-s1", "v2");
-        assertThat(fake.requests).anyMatch(r -> r.endsWith("/deletedsecrets/equipe-data-s1/recover"));
+        assertThat(adapter.write(c, "s1", "v2").block()).isEqualTo("team-data-s1");
+        assertThat(fake.secrets).containsEntry("team-data-s1", "v2");
+        assertThat(fake.requests).anyMatch(r -> r.endsWith("/deletedsecrets/team-data-s1/recover"));
     }
 
     @Test
-    @DisplayName("la sonde écrit puis relit <name_prefix>-check, et le garde")
+    @DisplayName("the probe writes then reads back <name_prefix>-check, and keeps it")
     void checkKeepsTheProbe() {
         adapter.check(connection(Map.of())).block();
         assertThat(fake.secrets).containsKey("graal-check");
     }
 
     @Test
-    @DisplayName("403 du coffre → SECRET_STORE_DENIED (502) ; réseau coupé → SECRET_STORE_UNAVAILABLE (502) ; jamais le message du SDK")
+    @DisplayName("403 from the vault → SECRET_STORE_DENIED (502); network cut → SECRET_STORE_UNAVAILABLE (502); never the SDK message")
     void failuresAreNamed() {
         SecretStoreConnection c = connection(Map.of());
         fake.forcedStatus = 403;
@@ -258,14 +258,14 @@ class AzureKeyVaultSecretStoreAdapterTest {
     }
 
     @Test
-    @DisplayName("validation : seuls les domaines de Key Vault d'Azure, GUID, identifiant requis, identité managée = ambiante")
+    @DisplayName("validation: only the Azure Key Vault domains, GUID, id required, managed identity = ambient")
     void validation() {
         for (String wrong : List.of("https://evil.example", "http://graal-test-kv.vault.azure.net", "https://graal-test-kv.vault.azure.net.evil.example",
                 "https://graal-test-kv.vault.azure.net/secrets", "https://ab.vault.azure.net")) {
             assertThatThrownBy(() -> adapter.validate(connection(Map.of("vault_url", wrong)))).as(wrong)
                     .satisfies(e -> assertThat(code(e)).isEqualTo("SECRET_STORE_INVALID"));
         }
-        assertThatThrownBy(() -> adapter.validate(connection(Map.of("tenant_id", "pas-un-guid")))).hasMessageContaining("GUID");
+        assertThatThrownBy(() -> adapter.validate(connection(Map.of("tenant_id", "not-a-guid")))).hasMessageContaining("GUID");
         assertThatThrownBy(() -> adapter.validate(new SecretStoreConnection("azure-key-vault", "t",
                 Map.of("vault_url", VAULT, "tenant_id", TENANT_ID, "client_id", CLIENT_ID), Map.of()))).hasMessageContaining("client_secret");
         assertThatThrownBy(() -> adapter.validate(connection(Map.of("endpoint", "x")))).hasMessageContaining("unknown parameter endpoint");
@@ -275,11 +275,11 @@ class AzureKeyVaultSecretStoreAdapterTest {
         assertThat(adapter.usesAmbientIdentity(connection(Map.of()))).isFalse();
         assertThat(AzureKeyVaultSecretStoreAdapter.authorityHost("https://x-kv.vault.azure.cn")).isEqualTo(AzureAuthorityHosts.AZURE_CHINA);
         assertThat(AzureKeyVaultSecretStoreAdapter.authorityHost(VAULT)).isEqualTo(AzureAuthorityHosts.AZURE_PUBLIC_CLOUD);
-        assertThat(connection(Map.of()).toString()).doesNotContain("secret-du-principal");
+        assertThat(connection(Map.of()).toString()).doesNotContain("principal-secret");
     }
 
     @Test
-    @DisplayName("le client du SDK se construit sans réseau (service principal) : le chemin de production compile et s'assemble")
+    @DisplayName("the SDK client is built without network (service principal): the production path compiles and assembles")
     void productionClientBuilds() {
         SecretAsyncClient client = AzureKeyVaultSecretStoreAdapter.sdkClient(connection(Map.of()));
         assertThat(client.getVaultUrl()).isEqualTo(VAULT);

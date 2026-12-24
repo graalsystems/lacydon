@@ -15,10 +15,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 
 /**
- * Les noms du contrat ({@code merged.yaml}, {@code RayOptions}) : {@code package_name},
- * {@code module_name}… L'ancien mixin nommait un champ {@code module} que {@code RayOptions} n'a pas :
- * Jackson l'ignorait, les propriétés du contrat (inconnues sous leur nom snake_case) étaient
- * ignorées aussi, et un job ray créé par l'API n'avait jamais de module à lancer (D1, v1.1).
+ * The contract names ({@code merged.yaml}, {@code RayOptions}): {@code package_name},
+ * {@code module_name}… The old mixin named a field {@code module} that {@code RayOptions} does not have:
+ * Jackson ignored it, the contract properties (unknown under their snake_case name) were
+ * ignored too, and a ray job created through the API never had a module to run (D1, v1.1).
  */
 @JsonTypeName("ray")
 public abstract class RayOptionsMixin {

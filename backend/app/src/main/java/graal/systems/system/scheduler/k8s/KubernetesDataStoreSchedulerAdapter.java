@@ -64,28 +64,30 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Les magasins GÉRÉS non SQL (ADR 0120 §2) : un StatefulSet multi-réplicas rendu par graal (ni opérateur ni CRD, ADR 0018)
- * dans le namespace de l'infrastructure FIABLE et privée au locataire — la règle de lieu d'un entrepôt géré (ADR 0100),
- * {@link RelayedWorkloads#managedRefusal} avec le kind {@link RelayedWorkloads#MANAGED_DATASTORE}.
+ * The MANAGED non-SQL data stores (ADR 0120 §2): a multi-replica StatefulSet rendered by graal (neither
+ * operator nor CRD, ADR 0018) in the namespace of the infrastructure that is TRUSTED and private to the
+ * tenant — the place rule of a managed warehouse (ADR 0100), {@link RelayedWorkloads#managedRefusal} with the
+ * kind {@link RelayedWorkloads#MANAGED_DATASTORE}.
  *
- * <p>Ordre de rendu repris du Trino dédié : StatefulSet à ZÉRO réplique, puis Service ClusterIP, Service headless
- * ({@code publishNotReadyAddresses}), NetworkPolicy et Secrets, tous possédés par le StatefulSet ; puis montée à
- * {@code replication.replicas}. Aucun pod n'existe sans sa politique réseau. Ce qui est propre au moteur (image, ports,
- * gabarit du StatefulSet, secrets, adresses) vient de son {@link DataStoreEngine}. Réutilise sans les toucher les
- * utilitaires de {@link KubernetesManagedDatabaseSchedulerAdapter} ({@code cpu}, {@code memoryMi}, {@code ownerOf},
- * {@code editWithRetry}, motifs de stockage).</p>
+ * <p>Rendering order taken from the dedicated Trino: StatefulSet at ZERO replicas, then ClusterIP Service,
+ * headless Service ({@code publishNotReadyAddresses}), NetworkPolicy and Secrets, all owned by the
+ * StatefulSet; then scale up to {@code replication.replicas}. No pod exists without its network policy. What
+ * is specific to the engine (image, ports, StatefulSet template, secrets, addresses) comes from its {@link
+ * DataStoreEngine}. Reuses without touching them the utilities of {@link
+ * KubernetesManagedDatabaseSchedulerAdapter} ({@code cpu}, {@code memoryMi}, {@code ownerOf}, {@code
+ * editWithRetry}, storage patterns).</p>
  */
 @Slf4j
 @org.springframework.stereotype.Service
 public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAdapter {
 
     static final String DEFAULT_STORAGE_SIZE = "10Gi";
-    /** Le label d'appartenance : un pod du locataire qui le porte avec le nom du magasin le joint sur ses ports clients. */
+    /** The membership label: a tenant pod that carries it with the data store's name reaches it on its client ports. */
     static final String CLIENT_LABEL = "graal.systems/datastore-client";
     static final String DATASTORE_ID = "datastore_id";
-    /** Où le moteur lit son certificat et sa clé (volume en lecture seule). */
+    /** Where the engine reads its certificate and key (read-only volume). */
     static final String TLS_PATH = "/etc/graal-tls";
-    /** Lignes de journal lues par pod. */
+    /** Log lines read per pod. */
     static final int LOG_LINES = 200;
 
     private static final Set<String> FAILED_REASONS = Set.of(
@@ -97,7 +99,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
     private final InstanceTypeManagerInputPort instanceTypeManagerInputPort;
     private final NamespaceUtils namespaceUtils;
     private final RunNetworkPolicies runNetworkPolicies;
-    /** Les moteurs implémentés (un bean {@link DataStoreEngine} chacun), sans dépendre du domaine (coupé par son drapeau). */
+    /** The implemented engines (one {@link DataStoreEngine} bean each), without depending on the domain (off by its flag). */
     private final Map<String, DataStoreEngine> engines = new LinkedHashMap<>();
     private String maxStorage = "1Ti";
 
@@ -124,12 +126,12 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
             try {
                 this.engines.put(engine.id(), engine);
             } catch (RuntimeException e) {
-                // bouchon 501 d'un module coupé : rien à enregistrer
+                // 501 stub of a switched-off module: nothing to register
             }
         }
     }
 
-    /** Le moteur s'il sert (bean présent, image Harbor) ; sinon 501 {@code datastore.<engine>}. */
+    /** The engine if it is usable (bean present, Harbor image); otherwise 501 {@code datastore.<engine>}. */
     DataStoreEngine require(String engine) {
         DataStoreEngine e = engine == null ? null : this.engines.get(engine);
         if (e == null || e.unavailable() != null) {
@@ -138,7 +140,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
         return e;
     }
 
-    /** Le moteur de CE magasin s'il le sert (Neo4j Enterprise sans image : 501 {@code datastore.neo4j-enterprise}). */
+    /** The engine of THIS data store if it serves it (Neo4j Enterprise without an image: 501 {@code datastore.neo4j-enterprise}). */
     DataStoreEngine require(DataStore dataStore) {
         DataStoreEngine e = require(dataStore.getEngine());
         String feature = e.unavailableFeature(dataStore);
@@ -148,15 +150,15 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
         return e;
     }
 
-    /** Plafond de {@code storage_size} (quantité Kubernetes), {@code graal.datastore.max-storage}. */
+    /** Cap on {@code storage_size} (Kubernetes quantity), {@code graal.datastore.max-storage}. */
     @Value("${graal.datastore.max-storage:1Ti}")
     void setMaxStorage(String maxStorage) {
         this.maxStorage = maxStorage;
     }
 
-    // --- les noms ----------------------------------------------------------------------------------
+    // --- names -------------------------------------------------------------------------------------
 
-    /** Le nom du StatefulSet, du Service et de la NetworkPolicy : une lettre d'abord (DNS-1035), 43 caractères. */
+    /** The name of the StatefulSet, Service and NetworkPolicy: a letter first (DNS-1035), 43 characters. */
     static String resourceName(String dataStoreId) {
         return "ds-" + Utils.sig40(dataStoreId);
     }
@@ -180,14 +182,15 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
         return labels;
     }
 
-    /** {@code <service>.<namespace>.svc} : l'hôte par lequel graal-api et les runs joignent le magasin. */
+    /** {@code <service>.<namespace>.svc}: the host through which graal-api and runs reach the data store. */
     static String host(String dataStoreId, String namespace) {
         return resourceName(dataStoreId) + "." + namespace + ".svc";
     }
 
     /**
-     * Les noms du certificat : ceux du Service ({@code <svc>.<ns>.svc} d'abord, l'hôte de graal-api), ceux du Service
-     * headless, et {@code *.<headless>.<ns>.svc} — le nom de CHAQUE membre, par lequel les pairs se joignent en TLS.
+     * The names of the certificate: those of the Service ({@code <svc>.<ns>.svc} first, graal-api's host), those
+     * of the headless Service, and {@code *.<headless>.<ns>.svc} — the name of EACH member, by which peers reach
+     * each other in TLS.
      */
     static List<String> dnsNames(String dataStoreId, String namespace) {
         String name = resourceName(dataStoreId);
@@ -199,7 +202,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
         return names;
     }
 
-    // --- le modèle -------------------------------------------------------------------------------------
+    // --- the model -------------------------------------------------------------------------------------
 
     Map<String, Object> model(Tenant tenant, DataStore dataStore, DataStoreEngine engine, InstanceType instanceType, String namespace,
                               int replicas) {
@@ -213,7 +216,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
         root.put("replicas", replicas);
         root.put("copies", dataStore.wantedCopies());
         root.put("image", engine.image(dataStore));
-        // Le sujet du certificat du magasin (RFC 2253) : OpenSearch y reconnaît ses nœuds (plugins.security.nodes_dn).
+        // The subject of the data store's certificate (RFC 2253): OpenSearch recognizes its nodes by it (plugins.security.nodes_dn).
         root.put("certificateSubject", SelfSignedCertificate.subjectDn(dnsNames(dataStore.getId(), namespace)));
         root.put("supplementalGroups", engine.supplementalGroups());
         root.put("secretName", secretName(dataStore.getId()));
@@ -242,7 +245,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
         root.put("peerPorts", peer);
         root.put("allPorts", all);
         root.put("clientLabel", CLIENT_LABEL);
-        // Les RUNS du locataire tournent dans graal.run.namespace, pas dans le namespace du magasin.
+        // The tenant's RUNS run in graal.run.namespace, not in the data store's namespace.
         root.put("runNamespace", this.namespaceUtils.getRunNamespace(tenant));
         root.put("platformNamespace", this.runNetworkPolicies.platformNamespace());
         root.put("platformApiLabels", this.runNetworkPolicies.platformApiLabels());
@@ -250,22 +253,22 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
         return root;
     }
 
-    /** Pour les tests : le modèle, sans cluster. */
+    /** For tests: the model, without a cluster. */
     Map<String, Object> modelFor(Tenant tenant, DataStore dataStore, InstanceType instanceType, String namespace, int replicas) {
         return model(tenant, dataStore, require(dataStore), instanceType, namespace, replicas);
     }
 
-    /** Le nom du volume de données de l'ordinal {@code ordinal} ({@code volumeClaimTemplates} {@code data}). */
+    /** The name of the data volume of ordinal {@code ordinal} ({@code volumeClaimTemplates} {@code data}). */
     static String dataVolumeName(String dataStoreId, int ordinal) {
         return "data-" + resourceName(dataStoreId) + "-" + ordinal;
     }
 
-    /** Le nom du membre {@code ordinal} : le pod {@code <statefulset>-<ordinal>}, nom de nœud ou de pair du moteur. */
+    /** The name of member {@code ordinal}: the pod {@code <statefulset>-<ordinal>}, the engine's node or peer name. */
     public static String memberName(String dataStoreId, int ordinal) {
         return resourceName(dataStoreId) + "-" + ordinal;
     }
 
-    // --- le lieu -----------------------------------------------------------------------------------------
+    // --- the place ---------------------------------------------------------------------------------------
 
     private Mono<KubernetesTarget> deployableTarget(Tenant tenant, DataStore dataStore) {
         if (StringUtils.isBlank(dataStore.getInfrastructureId())) {
@@ -280,7 +283,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
                 });
     }
 
-    /** La règle de création REJOUÉE avant tout appel au cluster d'un magasin existant ; vide sans infrastructure. */
+    /** The creation rule REPLAYED before any call to the cluster of an existing data store; empty without infrastructure. */
     private Mono<KubernetesTarget> existingTarget(Tenant tenant, DataStore dataStore) {
         if (StringUtils.isBlank(dataStore.getInfrastructureId())) {
             return Mono.empty();
@@ -293,17 +296,17 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
                 });
     }
 
-    /** Supprimer ou lire un état ne joint jamais un cluster que la règle refuse désormais : dit une fois en WARN. */
+    /** Deleting or reading a state never reaches a cluster that the rule now refuses: said once in WARN. */
     private Mono<KubernetesTarget> reachableTargetOrNothing(Tenant tenant, DataStore dataStore, String gesture) {
         return existingTarget(tenant, dataStore)
                 .onErrorResume(InternalException.class, e -> {
-                    log.warn("Magasin {} : {} sans toucher au cluster, l'infrastructure {} n'est plus admise ({})",
+                    log.warn("Data store {}: {} without touching the cluster, infrastructure {} is no longer allowed ({})",
                             dataStore.getId(), gesture, dataStore.getInfrastructureId(), e.getMessage());
                     return Mono.empty();
                 });
     }
 
-    // --- le port ----------------------------------------------------------------------------------------
+    // --- the port ---------------------------------------------------------------------------------------
 
     @Override
     public Mono<Void> prepare(Tenant tenant, DataStore dataStore) {
@@ -325,14 +328,14 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
             return Mono.error(e);
         }
         if (!this.runNetworkPolicies.isEnabled()) {
-            // Sans NetworkPolicy, rien n'isole les pods du magasin : refus (501) plutôt qu'un déploiement ouvert.
+            // Without a NetworkPolicy, nothing isolates the data store's pods: refusal (501) rather than an open deployment.
             return Mono.error(new FeatureDisabledException("datastore.network-policy"));
         }
         String instanceType = StringUtils.trimToNull(dataStore.getInstanceType());
         if (instanceType == null) {
             return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("instance_type"));
         }
-        // Volumes sur Ceph RBD, jamais sur le disque du nœud : la classe de stockage est exigée (comme un entrepôt géré).
+        // Volumes on Ceph RBD, never on the node's disk: the storage class is required (like a managed warehouse).
         if (StringUtils.trimToNull(dataStore.getStorageClass()) == null) {
             return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("storage_class"));
         }
@@ -378,7 +381,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
                         SelfSignedCertificate certificate = SelfSignedCertificate.generate(dnsNames(dataStore.getId(), namespace), Instant.now(),
                                 engine.mutualTls());
                         deploy(client, namespace, tenant, dataStore, engine, type, credentials, certificate);
-                        // Public : graal-api l'épingle, un client du locataire aussi.
+                        // Public: graal-api pins it, a tenant client does too.
                         dataStore.setTlsCertificate(certificate.certificatePem());
                         dataStore.setEndpoints(new ArrayList<>(engine.endpoints(dataStore, host(dataStore.getId(), namespace))));
                         return dataStore;
@@ -387,9 +390,9 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
     }
 
     /**
-     * StatefulSet à ZÉRO réplique ; Service, Service headless, NetworkPolicy et Secrets possédés par lui (son uid n'existe
-     * qu'après sa création) ; puis {@code replication.replicas}. Un échec retire tout ce qui porte les labels du magasin,
-     * volumes compris : rien n'a encore de données.
+     * StatefulSet at ZERO replicas; Service, headless Service, NetworkPolicy and Secrets owned by it (its uid
+     * only exists after its creation); then {@code replication.replicas}. A failure removes everything carrying
+     * the data store's labels, volumes included: nothing has any data yet.
      */
     void deploy(KubernetesClient client, String namespace, Tenant tenant, DataStore dataStore, DataStoreEngine engine, InstanceType type,
                 DataStoreCredentials credentials, SelfSignedCertificate certificate) {
@@ -431,11 +434,11 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
                         return s;
                     });
         } catch (RuntimeException e) {
-            log.error("Magasin géré {} : déploiement incomplet, ses objets sont retirés", dataStore.getId(), e);
+            log.error("Managed data store {}: incomplete deployment, its objects are removed", dataStore.getId(), e);
             try {
                 removeObjects(client, namespace, dataStore.getId(), labels(tenant, dataStore), true);
             } catch (RuntimeException cleanup) {
-                log.error("Magasin géré {} : ménage impossible", dataStore.getId(), cleanup);
+                log.error("Managed data store {}: cleanup impossible", dataStore.getId(), cleanup);
             }
             throw e;
         }
@@ -453,9 +456,9 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
     }
 
     /**
-     * Retire ce qui porte les labels du magasin ; les volumes seulement si {@code purge}. Listés par label puis supprimés
-     * PAR NOM (le Role {@code graal-scheduler} n'accorde pas {@code deletecollection}) ; les Secrets par nom seulement (pas
-     * de {@code list secrets}) — ils partent aussi avec le StatefulSet qui les possède.
+     * Removes what carries the data store's labels; volumes only if {@code purge}. Listed by label then deleted
+     * BY NAME (the {@code graal-scheduler} Role does not grant {@code deletecollection}); Secrets by name only (no
+     * {@code list secrets}) — they also go with the StatefulSet that owns them.
      */
     static void removeObjects(KubernetesClient client, String namespace, String dataStoreId, Map<String, String> labels, boolean purge) {
         for (StatefulSet s : client.apps().statefulSets().inNamespace(namespace).withLabels(labels).list().getItems()) {
@@ -479,8 +482,9 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
     }
 
     /**
-     * L'annotation du gabarit de pod qui porte l'empreinte des clés ({@code gateway-api-keys}) lues au démarrage : une clé
-     * ajoutée ou retirée la change, et le StatefulSet relance ses pods (variable d'environnement lue au démarrage seulement).
+     * The pod template annotation that carries the fingerprint of the keys ({@code gateway-api-keys}) read at
+     * startup: a key added or removed changes it, and the StatefulSet restarts its pods (environment variable
+     * read at startup only).
      */
     static final String KEYS_CHECKSUM_ANNOTATION = "graal.systems/keys-checksum";
 
@@ -490,9 +494,10 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
     }
 
     /**
-     * Les clés clientes et les clients externes d'un magasin existant (ADR 0126) : le Secret des empreintes et la
-     * NetworkPolicy sont re-rendus depuis les nouvelles options ; le StatefulSet ne change (et les pods ne redémarrent)
-     * que si les empreintes ont changé. Rejoué à l'identique, il ne touche à rien. Seul Ecphoria porte des clés clientes.
+     * The client keys and external clients of an existing data store (ADR 0126): the fingerprints Secret and the
+     * NetworkPolicy are re-rendered from the new options; the StatefulSet changes (and the pods restart)
+     * only if the fingerprints have changed. Replayed identically, it touches nothing. Only Ecphoria carries
+     * client keys.
      */
     @Override
     public Mono<Void> updateAccess(Tenant tenant, DataStore dataStore, DataStoreCredentials credentials) {
@@ -524,7 +529,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
                 .then();
     }
 
-    /** Le geste de {@link #updateAccess}, sur un client donné (les tests le jouent contre un apiserver simulé). */
+    /** The action of {@link #updateAccess}, on a given client (tests play it against a simulated apiserver). */
     void reconfigure(KubernetesClient client, String namespace, Tenant tenant, DataStore dataStore, DataStoreEngine engine, InstanceType type,
                      DataStoreCredentials credentials) {
         String name = resourceName(dataStore.getId());
@@ -535,7 +540,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
         OwnerReference owner = KubernetesManagedDatabaseSchedulerAdapter.ownerOf(statefulSet);
         Map<String, Object> root = model(tenant, dataStore, engine, type, namespace, dataStore.wantedReplicas());
 
-        // 1. La NetworkPolicy : re-rendue, possédée par le StatefulSet comme à la création. Créée si elle manquait.
+        // 1. The NetworkPolicy: re-rendered, owned by the StatefulSet as at creation. Created if it was missing.
         NetworkPolicy policy = Serialization.unmarshal(
                 this.freemarkerRenderer.renderFromTemplateAsString("datastore.network-policy.yaml.ftl", root), NetworkPolicy.class);
         policy.getMetadata().setOwnerReferences(List.of(owner));
@@ -549,7 +554,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
             });
         }
 
-        // 2. Le Secret des empreintes (seule la valeur qui change est réécrite).
+        // 2. The fingerprints Secret (only the value that changes is rewritten).
         Map<String, String> wanted = new LinkedHashMap<>();
         engine.secretData(dataStore, credentials).forEach((k, v) -> wanted.put(k, Base64.getEncoder().encodeToString(v.getBytes(StandardCharsets.UTF_8))));
         Secret existingSecret = client.secrets().inNamespace(namespace).withName(secretName(dataStore.getId())).get();
@@ -568,8 +573,10 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
             });
         }
 
-        // 3. Les pods relisent les clés au démarrage : l'annotation du gabarit change avec les empreintes, le StatefulSet les
-        // relance (RollingUpdate). Absente sur un magasin d'avant cette annotation : posée seulement si les clés ont changé.
+        // 3. The pods re-read the keys at startup: the template annotation changes with the fingerprints, the
+        //    StatefulSet
+        // restarts them (RollingUpdate). Absent on a data store from before this annotation: set only if the keys
+        // have changed.
         String checksum = keysChecksum(engine.secretData(dataStore, credentials));
         String current = statefulSet.getSpec().getTemplate().getMetadata() == null
                 || statefulSet.getSpec().getTemplate().getMetadata().getAnnotations() == null ? null
@@ -583,7 +590,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
                 meta.setAnnotations(annotations);
                 return set;
             });
-            log.info("Magasin {} : clés clientes modifiées, ses pods redémarrent pour les relire", dataStore.getId());
+            log.info("Data store {}: client keys changed, its pods restart to read them again", dataStore.getId());
         }
     }
 
@@ -593,7 +600,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
                 .switchIfEmpty(Mono.error(StandardErrorCodes.DATASTORE_NOT_FOUND.wrapAsException(dataStore.getId())))
                 .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
                     String namespace = NamespaceUtils.targetNamespace(target);
-                    // Par NOM, pas par l'élément listé : celui-ci rejouerait la version lue au listage (409 pendant un rollout).
+                    // By NAME, not by the listed element: the latter would replay the version read at listing (409 during a rollout).
                     return client.apps().statefulSets().inNamespace(namespace).withLabels(labels(tenant, dataStore))
                             .list().getItems().stream()
                             .map(s -> KubernetesManagedDatabaseSchedulerAdapter.editWithRetry(
@@ -631,7 +638,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
 
     @Override
     public Mono<String> findStatus(Tenant tenant, DataStore dataStore) {
-        return reachableTargetOrNothing(tenant, dataStore, "état")
+        return reachableTargetOrNothing(tenant, dataStore, "state")
                 .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
                     String namespace = NamespaceUtils.targetNamespace(target);
                     List<StatefulSet> sets = client.apps().statefulSets().inNamespace(namespace).withLabels(labels(tenant, dataStore)).list().getItems();
@@ -645,9 +652,9 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
     }
 
     /**
-     * {@code stopped} (0 voulue), {@code failed} (image introuvable, boucle de redémarrage, Secret absent), {@code running}
-     * (toutes prêtes), {@code starting} (aucune prête), {@code degraded} (certaines prêtes, pas toutes : le magasin sert,
-     * sans toutes ses copies).
+     * {@code stopped} (0 wanted), {@code failed} (image not found, restart loop, missing Secret), {@code running}
+     * (all ready), {@code starting} (none ready), {@code degraded} (some ready, not all: the data store serves,
+     * without all its copies).
      */
     static String status(StatefulSet statefulSet, List<Pod> pods) {
         int wanted = statefulSet.getSpec() == null || statefulSet.getSpec().getReplicas() == null ? 1 : statefulSet.getSpec().getReplicas();
@@ -673,9 +680,9 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
                 }
             }
         }
-        // Mesuré sur k3s le 2026-11-14 : juste après un start (0 → N), readyReplicas est encore celui de la génération
-        // précédente — le magasin passait « running » pendant que ses pods se recréaient. Le compte ne vaut que si le
-        // contrôleur a vu la spec courante, et seulement pour des pods réellement prêts et non en cours de suppression.
+        // Measured on k3s on 2026-11-14: right after a start (0 → N), readyReplicas is still that of the previous
+        // generation — the data store went "running" while its pods were being recreated. The count only holds if the
+        // controller has seen the current spec, and only for pods actually ready and not being deleted.
         Long generation = statefulSet.getMetadata() == null ? null : statefulSet.getMetadata().getGeneration();
         Long observed = statefulSet.getStatus() == null ? null : statefulSet.getStatus().getObservedGeneration();
         if (generation != null && (observed == null || observed < generation)) {
@@ -689,7 +696,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
         return ready == 0 ? DataStore.STARTING : DataStore.DEGRADED;
     }
 
-    /** Un pod prêt (condition Ready vraie) et qui n'est pas en cours de suppression. */
+    /** A ready pod (Ready condition true) that is not being deleted. */
     static boolean readyAndLive(Pod pod) {
         if (pod.getMetadata() != null && pod.getMetadata().getDeletionTimestamp() != null) {
             return false;
@@ -698,14 +705,14 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
                 .anyMatch(c -> "Ready".equals(c.getType()) && "True".equals(c.getStatus()));
     }
 
-    /** Intervalle entre deux lectures du pod retiré. */
+    /** Interval between two reads of the removed pod. */
     static final java.time.Duration RETIRE_POLL = java.time.Duration.ofSeconds(2);
 
     /**
-     * Lot 9 : le pod de l'ordinal retiré est parti (lu par NOM, {@code get pods}), puis son volume est supprimé par NOM
-     * ({@code delete persistentvolumeclaims}) — la politique {@code whenScaled: Retain} le garderait, et une montée
-     * suivante rendrait au nouveau membre un vieil état de cluster. Un pod encore là après {@code timeout} : 503-like
-     * {@code DATASTORE_INVALID} nommé, rien supprimé.
+     * Lot 9: the pod of the removed ordinal is gone (read by NAME, {@code get pods}), then its volume is deleted
+     * by NAME ({@code delete persistentvolumeclaims}) — the {@code whenScaled: Retain} policy would keep it, and
+     * a later scale-up would give the new member an old cluster state. A pod still there after {@code timeout}:
+     * explicit 503-like {@code DATASTORE_INVALID}, nothing deleted.
      */
     @Override
     public Mono<Void> retire(Tenant tenant, DataStore dataStore, int ordinal, java.time.Duration timeout) {
@@ -737,15 +744,16 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
         client.persistentVolumeClaims().inNamespace(namespace).withName(dataVolumeName(dataStoreId, ordinal)).delete();
     }
 
-    /** L'annotation que les gabarits à plusieurs conteneurs posent sur le moteur (Milvus, Neo4j). */
+    /** The annotation that multi-container templates put on the engine (Milvus, Neo4j). */
     static final String DEFAULT_CONTAINER_ANNOTATION = "kubectl.kubernetes.io/default-container";
 
     /**
-     * Le conteneur dont {@link #getLogs} lit le journal, TOUJOURS nommé : celui de l'annotation
-     * {@value #DEFAULT_CONTAINER_ANNOTATION} s'il est dans le pod, sinon le premier. L'apiserver refuse {@code pods/log} sans
-     * conteneur sur un pod qui en a plusieurs (400 « a container name must be specified ») et ne lit pas l'annotation —
-     * {@code kubectl} la lit côté client, fabric8 8.0.0 non pour {@code getLog()}. Mesuré le 2026-11-16 sur k3s : un Milvus
-     * {@code running} (conteneurs {@code milvus} et {@code accounts}) rendait une liste vide. {@code null} : pod sans conteneur.
+     * The container whose log {@link #getLogs} reads, ALWAYS named: that of the annotation
+     * {@value #DEFAULT_CONTAINER_ANNOTATION} if it is in the pod, otherwise the first one. The apiserver refuses
+     * {@code pods/log} without a container on a pod that has several (400 "a container name must be specified")
+     * and does not read the annotation — {@code kubectl} reads it on the client side, fabric8 8.0.0 does not for
+     * {@code getLog()}. Measured on 2026-11-16 on k3s: a {@code running} Milvus (containers {@code milvus} and
+     * {@code accounts}) returned an empty list. {@code null}: pod without a container.
      */
     static String logContainer(Pod pod) {
         List<String> names = pod.getSpec() == null || pod.getSpec().getContainers() == null ? List.of()
@@ -760,7 +768,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
 
     @Override
     public Mono<PagedLogs> getLogs(Tenant tenant, DataStore dataStore, String cursor) {
-        return reachableTargetOrNothing(tenant, dataStore, "journaux")
+        return reachableTargetOrNothing(tenant, dataStore, "logs")
                 .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
                     String namespace = NamespaceUtils.targetNamespace(target);
                     List<LogEntry> entries = new ArrayList<>();
@@ -773,7 +781,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
                                     ? client.pods().inNamespace(namespace).withName(name).tailingLines(LOG_LINES).getLog()
                                     : client.pods().inNamespace(namespace).withName(name).inContainer(container).tailingLines(LOG_LINES).getLog();
                         } catch (RuntimeException e) {
-                            log.warn("Magasin {} : journal du pod {} illisible ({})", dataStore.getId(), name, e.getClass().getSimpleName());
+                            log.warn("Data store {}: log of pod {} unreadable ({})", dataStore.getId(), name, e.getClass().getSimpleName());
                             continue;
                         }
                         for (String line : StringUtils.defaultString(text).split("\n")) {

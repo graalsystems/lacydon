@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
-import acte3 from '@/features/editor/fixtures/acte3.dag.json';
+import act3 from '@/features/editor/fixtures/acte3.dag.json';
 import { en } from '@/i18n/locales/en';
 import { fr } from '@/i18n/locales/fr';
 import { contract, findOperation, requestSchema, validate, type Schema } from '@/test/openapi';
@@ -29,13 +29,13 @@ import {
 import { PROVEN_JOB_TYPES, type JobType } from './types';
 
 /**
- * Ce que le legacy n'avait pas : une validation par type. Les `Validators.required` y étaient
- * dispersés dans 994 lignes de TypeScript et ne couvraient pas tous les types.
+ * What the legacy did not have: validation per type. The `Validators.required` there were
+ * scattered in 994 lines of TypeScript and did not cover all types.
  *
- * Un bloc `describe` PAR DESCRIPTEUR (registre §7 : « un test unitaire par descripteur de type ») :
- * son schéma zod refuse le vide et chaque champ requis manquant, accepte un job complet, et le
- * `Job` qu'il produit est conforme au contrat du backend — écarts déclarés mis à part, et chacun
- * de ces écarts vérifié comme réel.
+ * One `describe` block PER DESCRIPTOR (registry §7: "one unit test per type descriptor"):
+ * its zod schema rejects emptiness and each missing required field, accepts a complete job, and the
+ * `Job` it produces conforms to the backend contract — declared gaps set aside, and each
+ * of these gaps checked as real.
  */
 const CATALOGS: JobTypeCatalogs = {
   instanceTypes: [{ value: 'Standard_General_D4_v1', label: 'Standard_General_D4_v1' }],
@@ -44,26 +44,26 @@ const CATALOGS: JobTypeCatalogs = {
 };
 const identity = ((key: string) => key) as never;
 
-/** Une valeur plausible par champ requis : ce qu'un utilisateur aurait saisi. */
+/** A plausible value per required field: what a user would have typed. */
 const SAMPLES: Record<string, unknown> = {
   module: 'ingest',
   lines: ['echo ok'],
   mainLibrary: 'libs/app.jar',
   definition: 'gph_conso',
   mode: 'pyspark',
-  image: 'harbor.exemple.fr/projet/traitement:1.0.0',
+  image: 'harbor.example.com/project/processing:1.0.0',
   command: 'dbt build',
   adapter: 'trino',
   moduleName: 'pipeline.main',
   workflow: 'conso',
   archive: 'libs/conso.knwf',
   datawarehouseId: 'dwh_conso',
-  repositoryUrl: 'https://git.exemple.fr/data/migrations.git',
-  dagId: 'conso_quotidienne',
+  repositoryUrl: 'https://git.example.com/data/migrations.git',
+  dagId: 'conso_daily',
   statement: 'SELECT region, count(*) FROM conso GROUP BY region',
   runner: 'direct',
-  // Champs facultatifs, renseignés aussi : le contrat doit tenir avec TOUT ce qui peut partir.
-  mainClassName: 'fr.exemple.Main',
+  // Optional fields, filled too: the contract must hold with EVERYTHING that can be sent.
+  mainClassName: 'com.example.Main',
   pyFiles: ['libs/extra.py'],
   conf: { 'spark.executor.memory': '2g' },
   packageName: 'pipeline',
@@ -73,28 +73,28 @@ const SAMPLES: Record<string, unknown> = {
   port: '8080',
   preferences: ['/instance/org.knime.workbench/logging=INFO'],
   repositoryPath: 'changelog.yaml',
-  // Job notebook (ADR 0042 §4) : le chemin d'un .ipynb, des paramètres JSON.
-  notebook: 'analyse.ipynb',
+  // Notebook job (ADR 0042 §4): the path of a .ipynb, JSON parameters.
+  notebook: 'analysis.ipynb',
   notebookParameters: '{"n": 7}',
   experiment: 'notebooks-conso',
-  // Évaluation Hadoop (ADR 0105, H6) : au moins une source, ici deux.
+  // Hadoop assessment (ADR 0105, H6): at least one source, here two.
   resourceManagerConnectionId: 'cnx-rm',
   hdfsConnectionId: 'cnx-nn',
   hdfsPaths: ['/data'],
-  // Copie HDFS → S3 (ADR 0105, H3).
+  // Copy HDFS → S3 (ADR 0105, H3).
   copyHdfsConnectionId: 'cnx-nn',
   copySources: ['/data/raw'],
-  copyTarget: 's3a://lac-projet/hdfs',
+  copyTarget: 's3a://lake-project/hdfs',
   // Conversion Hive → Iceberg (ADR 0105, H4).
   migrationMetastoreConnectionId: 'cnx-hms',
-  migrationTables: ['ventes.commandes'],
-  compareLeft: 'graal:lac.commandes',
-  compareRight: 'graal:lac.commandes_copie',
-  // Réplication Kafka (ADR 0105, H10).
+  migrationTables: ['ventes.orders'],
+  compareLeft: 'graal:lac.orders',
+  compareRight: 'graal:lac.orders_copy',
+  // Kafka replication (ADR 0105, H10).
   mirrorSourceStreamId: 'str-source',
-  mirrorTargetStreamId: 'str-cible',
+  mirrorTargetStreamId: 'str-target',
   mirrorTopics: ['ventes'],
-  // Pipeline dlt tiré de git (ADR 0110) : un module, et tout le reste renseigné.
+  // dlt pipeline pulled from git (ADR 0110): a module, and everything else filled in.
   dltProjectDir: 'extract',
   dltPythonPath: 'extract/src',
   dltModule: 'pipelines.entra',
@@ -104,10 +104,10 @@ const SAMPLES: Record<string, unknown> = {
 
 function complete(type: JobType) {
   const descriptor = JOB_TYPE_REGISTRY[type];
-  const values: Record<string, unknown> = { ...jobDefaults(type), name: `essai-${type}` };
+  const values: Record<string, unknown> = { ...jobDefaults(type), name: `trial-${type}` };
   for (const field of descriptor.fields(identity, CATALOGS))
     if (field.name in SAMPLES) values[field.name] = SAMPLES[field.name];
-  if (type === 'lowcode') values[LOWCODE_DAG_KEY] = acte3;
+  if (type === 'lowcode') values[LOWCODE_DAG_KEY] = act3;
   return values;
 }
 
@@ -119,7 +119,7 @@ const jobRequest = requestSchema(
   'application/vnd.graal.systems.v1.job+json',
 )!;
 
-/** Clés propres d'un schéma `*Options` du contrat (branche `allOf` hors `Options`). */
+/** Own keys of a `*Options` schema of the contract (`allOf` branch other than `Options`). */
 function contractKeys(schemaName: string): string[] {
   const schema = contract.components?.schemas?.[schemaName] as Schema | undefined;
   return (schema?.allOf ?? []).flatMap((part) => Object.keys(part.properties ?? {}));
@@ -132,14 +132,14 @@ const withoutGaps = (payload: Record<string, unknown>, gaps: readonly string[]) 
   ),
 });
 
-describe('registre des types de job', () => {
-  it('couvre les 35 types : les 26 du registre §0, notebook (ADR 0042 §4), le job SQL (F3.3), hadoop-assess, hdfs-copy, iceberg-migration, compare et kafka-mirror (ADR 0105, H6, H3, H4, H8 et H10), dlt (ADR 0110), dbmate (ADR 0118), chacun avec son descripteur', () => {
+describe('job type registry', () => {
+  it('covers the 35 types: the 26 of the §0 registry, notebook (ADR 0042 §4), the SQL job (F3.3), hadoop-assess, hdfs-copy, iceberg-migration, compare and kafka-mirror (ADR 0105, H6, H3, H4, H8 and H10), dlt (ADR 0110), dbmate (ADR 0118), each with its descriptor', () => {
     expect(JOB_TYPES).toHaveLength(35);
     expect(Object.keys(JOB_TYPE_REGISTRY).sort()).toEqual([...JOB_TYPES].sort());
     for (const type of JOB_TYPES) expect(JOB_TYPE_REGISTRY[type].type).toBe(type);
   });
 
-  it('les types prouvés en cluster (registre §0) sont créables ; les autres portent « bientôt » (aucun depuis le 2026-11-04)', () => {
+  it('types proven in a cluster (§0 registry) can be created; the others carry “bientôt” (none since 2026-11-04)', () => {
     const proven = [
       'python',
       'bash',
@@ -169,7 +169,7 @@ describe('registre des types de job', () => {
       'akka-data-pipeline',
       'pulsar',
       'notebook',
-      // 2026-11-05 : banc des types de plateforme de l'ADR 0105 (dev/smoke/types-plateforme-banc.sh).
+      // 2026-11-05: test bench of the platform types of ADR 0105 (dev/smoke/types-plateforme-banc.sh).
       'hadoop-assess',
       'hdfs-copy',
       'iceberg-migration',
@@ -181,12 +181,12 @@ describe('registre des types de job', () => {
     expect(JOB_TYPES.filter((type) => JOB_TYPE_REGISTRY[type].proven).sort()).toEqual([...proven].sort());
   });
 
-  it('chaque type appartient à un groupe de la roue, et chaque groupe a au moins un type', () => {
+  it('each type belongs to a group of the wheel, and each group has at least one type', () => {
     for (const group of JOB_TYPE_GROUPS)
       expect(JOB_TYPES.some((type) => JOB_TYPE_REGISTRY[type].group === group)).toBe(true);
   });
 
-  it('une clé partagée entre types a la même valeur initiale partout (changer de type ne perd rien)', () => {
+  it('a key shared between types has the same initial value everywhere (changing type loses nothing)', () => {
     const seen = new Map<string, string>();
     for (const type of JOB_TYPES) {
       for (const [key, value] of Object.entries(JOB_TYPE_REGISTRY[type].defaults)) {
@@ -198,14 +198,14 @@ describe('registre des types de job', () => {
     expect(Object.keys(allJobDefaults())).toEqual(expect.arrayContaining([...seen.keys()]));
   });
 
-  it('les types sans schéma au contrat sont exactement ceux que le discriminant `Options` ignore', () => {
+  it('types without a schema in the contract are exactly those the `Options` discriminator ignores', () => {
     const mapped = Object.keys(optionsSchema.discriminator.mapping);
     expect(JOB_TYPES.filter((type) => JOB_TYPE_REGISTRY[type].contract === null)).toEqual(
       JOB_TYPES.filter((type) => !mapped.includes(type)),
     );
   });
 
-  it('chaque libellé, aide, type et description de type existe en fr ET en en', () => {
+  it('each label, help, type and type description exists in fr AND in en', () => {
     const lookup = (tree: object, path: string) =>
       path.split('.').reduce<unknown>((node, key) => (node as Record<string, unknown>)?.[key], tree);
     const keys = new Set<string>();
@@ -226,25 +226,25 @@ describe('registre des types de job', () => {
   });
 });
 
-describe.each(JOB_TYPES)('descripteur « %s »', (type) => {
+describe.each(JOB_TYPES)("descriptor '%s'", (type) => {
   const descriptor = JOB_TYPE_REGISTRY[type];
   const fields = descriptor.fields(identity, CATALOGS);
-  // Un champ conditionnel masqué (fichier d'un pipeline Beam Python pour un job Java) n'est pas requis.
+  // A hidden conditional field (file of a Python Beam pipeline for a Java job) is not required.
   const required = fields
     .filter((field) => field.required && (!field.visibleWhen || field.visibleWhen(complete(type))))
     .map((field) => field.name);
 
-  it('expose au moins un champ requis, et son schéma refuse un payload vide', () => {
+  it('exposes at least one required field, and its schema refuses an empty payload', () => {
     expect(required.length).toBeGreaterThan(0);
     expect(descriptor.schema.safeParse({}).success).toBe(false);
   });
 
-  it('accepte un job complet', () => {
+  it('accepts a complete job', () => {
     const result = descriptor.schema.safeParse(complete(type));
     expect(result.success, JSON.stringify(result.error?.issues)).toBe(true);
   });
 
-  it.each(required)('refuse le job quand « %s » manque', (name) => {
+  it.each(required)('refuses the job when “%s” is missing', (name) => {
     const values = complete(type);
     values[name] = Array.isArray(values[name]) ? [] : typeof values[name] === 'number' ? 0 : '';
     const result = descriptor.schema.safeParse(values);
@@ -252,44 +252,44 @@ describe.each(JOB_TYPES)('descripteur « %s »', (type) => {
     expect(result.error?.issues.map((issue) => issue.path[0])).toContain(name);
   });
 
-  it('produit un Job conforme au contrat (hors écarts déclarés), discriminant compris', () => {
+  it('produces a Job conforming to the contract (apart from declared gaps), discriminator included', () => {
     const payload = toJobPayload('prj_1', complete(type));
     expect((payload['options'] as { type: string }).type).toBe(type);
     const problems = validate(withoutGaps(payload, descriptor.contractGaps), jobRequest, '$job');
     expect(problems.join('\n')).toBe('');
   });
 
-  it('chaque écart déclaré est un vrai écart du contrat, et il est bien émis', () => {
+  it('each declared gap is a real gap in the contract, and it is indeed emitted', () => {
     const options = toJobPayload('prj_1', complete(type))['options'] as Record<string, unknown>;
     const known = descriptor.contract ? contractKeys(descriptor.contract) : [];
     for (const gap of descriptor.contractGaps) {
-      expect(known, `${gap} est au contrat : retirer l'écart`).not.toContain(gap);
-      expect(options, `${gap} déclaré mais jamais émis`).toHaveProperty(gap);
+      expect(known, `${gap} is in the contract: remove the gap`).not.toContain(gap);
+      expect(options, `${gap} declared but never emitted`).toHaveProperty(gap);
     }
     if (descriptor.contract) {
       expect(optionsSchema.discriminator.mapping[type]).toBe(`#/components/schemas/${descriptor.contract}`);
     } else {
       expect(
         optionsSchema.discriminator.mapping[type],
-        `${type} est au contrat : le déclarer`,
+        `${type} is in the contract: declare it`,
       ).toBeUndefined();
     }
   });
 
-  it('se duplique : Job → valeurs → Job à l’identique (le nom mis à part)', () => {
+  it('duplicates: Job → values → identical Job (name apart)', () => {
     const payload = toJobPayload('prj_1', complete(type));
     const again = toJobPayload('prj_1', {
       ...allJobDefaults(),
       ...fromJob(payload),
-      name: `essai-${type}`,
-      ...(type === 'lowcode' ? { definition: 'gph_conso', [LOWCODE_DAG_KEY]: acte3 } : {}),
+      name: `trial-${type}`,
+      ...(type === 'lowcode' ? { definition: 'gph_conso', [LOWCODE_DAG_KEY]: act3 } : {}),
     });
     expect(again).toEqual(payload);
   });
 });
 
-describe('règles propres à un type', () => {
-  it('dask et ray refusent un maximum de workers inférieur au minimum', () => {
+describe('type-specific rules', () => {
+  it('dask and ray refuse a maximum of workers lower than the minimum', () => {
     for (const type of ['dask', 'ray'] as const) {
       const values = { ...complete(type), numberWorkers: 4, numberWorkersMax: 2 };
       const result = JOB_TYPE_REGISTRY[type].schema.safeParse(values);
@@ -297,48 +297,48 @@ describe('règles propres à un type', () => {
     }
   });
 
-  it('spark exige un nombre d’exécuteurs entier et positif', () => {
+  it('spark requires a positive integer number of executors', () => {
     const base = complete('spark');
     expect(JOB_TYPE_REGISTRY.spark.schema.safeParse({ ...base, numberExecutors: 0 }).success).toBe(false);
     expect(JOB_TYPE_REGISTRY.spark.schema.safeParse({ ...base, numberExecutors: 1.5 }).success).toBe(false);
     expect(JOB_TYPE_REGISTRY.spark.schema.safeParse({ ...base, numberExecutors: 4 }).success).toBe(true);
   });
 
-  it('bash refuse un script entièrement vide', () => {
+  it('bash refuses an entirely empty script', () => {
     expect(JOB_TYPE_REGISTRY.bash.schema.safeParse({ ...complete('bash'), lines: ['', '  '] }).success).toBe(
       false,
     );
   });
 
-  it('docker refuse une référence d’image avec espace, et un port non numérique', () => {
+  it('docker refuses an image reference with a space, and a non-numeric port', () => {
     const base = complete('docker');
     expect(JOB_TYPE_REGISTRY.docker.schema.safeParse({ ...base, image: 'mon image' }).success).toBe(false);
     expect(JOB_TYPE_REGISTRY.docker.schema.safeParse({ ...base, port: 'http' }).success).toBe(false);
     expect(JOB_TYPE_REGISTRY.docker.schema.safeParse({ ...base, port: '8080' }).success).toBe(true);
   });
 
-  it('une migration exige un dépôt Git joignable (https, ssh ou git@)', () => {
+  it('a migration requires a reachable Git repository (https, ssh or git@)', () => {
     const base = complete('database-migration');
     const schema = JOB_TYPE_REGISTRY['database-migration'].schema;
     expect(schema.safeParse({ ...base, repositoryUrl: 'ftp://x' }).success).toBe(false);
-    expect(schema.safeParse({ ...base, repositoryUrl: 'git@git.exemple.fr:data/m.git' }).success).toBe(true);
+    expect(schema.safeParse({ ...base, repositoryUrl: 'git@git.example.com:data/m.git' }).success).toBe(true);
     const options = toJobPayload('prj_1', base)['options'];
     expect(options).toMatchObject({
       repository: {
         type: 'git',
-        url: 'https://git.exemple.fr/data/migrations.git',
+        url: 'https://git.example.com/data/migrations.git',
         revision: 'main',
       },
     });
   });
 
-  it('un job low-code porte le DAG (un objet), jamais l’identifiant du graphe', () => {
+  it('a low-code job carries the DAG (an object), never the graph id', () => {
     const options = toJobPayload('prj_1', complete('lowcode'))['options'] as Record<string, unknown>;
-    expect(options['definition']).toEqual(acte3);
+    expect(options['definition']).toEqual(act3);
     expect(JSON.stringify(options)).not.toContain('gph_conso');
   });
 
-  it('spark émet ses bibliothèques en `FileLibrary`, comme le contrat', () => {
+  it('spark emits its libraries as `FileLibrary`, like the contract', () => {
     const options = toJobPayload('prj_1', { ...complete('spark'), pyFiles: ['libs/a.py'] })['options'];
     expect(options).toMatchObject({
       main_library: { type: 'file', key: 'libs/app.jar' },
@@ -347,8 +347,8 @@ describe('règles propres à un type', () => {
   });
 });
 
-describe('descripteur « hadoop-assess » : au moins une source (ADR 0105, H6)', () => {
-  it('refuse un job sans aucune source, et « non lue » ne compte pas', () => {
+describe('“hadoop-assess” descriptor: at least one source (ADR 0105, H6)', () => {
+  it('refuses a job without any source, and “non read” does not count', () => {
     const values = {
       ...complete('hadoop-assess'),
       resourceManagerConnectionId: NO_CHOICE,
@@ -362,7 +362,7 @@ describe('descripteur « hadoop-assess » : au moins une source (ADR 0105, H6)',
     ).toBe(true);
   });
 
-  it('émet les *_connection_id du contrat, jamais une source « non lue »', () => {
+  it('emits the *_connection_id of the contract, never a “non read” source', () => {
     const options = JOB_TYPE_REGISTRY['hadoop-assess'].toOptions(complete('hadoop-assess'));
     expect(options).toMatchObject({
       type: 'hadoop-assess',
@@ -376,13 +376,13 @@ describe('descripteur « hadoop-assess » : au moins une source (ADR 0105, H6)',
   });
 });
 
-describe('descripteur « apachesqoop » : connexion du projet (ADR 0071) ou --connect sur la ligne', () => {
+describe('“apachesqoop” descriptor: project connection (ADR 0071) or --connect on the line', () => {
   const sqoop = (values: Record<string, unknown>) => ({ ...complete('apachesqoop'), ...values });
   const options = (values: Record<string, unknown>) =>
     toJobPayload('prj_1', sqoop(values))['options'] as Record<string, unknown>;
   const WITH_CONNECTION = 'import --table conso --target-dir s3a://<bucket>/sqoop/conso';
 
-  it('propose « aucune » puis les connexions du catalogue ; « aucune » par défaut', () => {
+  it('offers “none” then the connections of the catalog; “none” by default', () => {
     const field = JOB_TYPE_REGISTRY.apachesqoop
       .fields(identity, CATALOGS)
       .find((f) => f.name === 'connectionId');
@@ -394,14 +394,14 @@ describe('descripteur « apachesqoop » : connexion du projet (ADR 0071) ou --co
     expect(jobDefaults('apachesqoop')['connectionId']).toBe(NO_CHOICE);
   });
 
-  it('l’exemple de ligne est traduit (placeholder i18n), sans --connect', () => {
+  it('the example line is translated (i18n placeholder), without --connect', () => {
     const field = JOB_TYPE_REGISTRY.apachesqoop.fields(identity, CATALOGS).find((f) => f.name === 'command');
     expect(field?.placeholder).toBe('jobs.fields.sqoopCommandPlaceholder');
     expect(fr.jobs.fields.sqoopCommandPlaceholder).toBe(WITH_CONNECTION);
     expect(en.jobs.fields.sqoopCommandPlaceholder).toBe(WITH_CONNECTION);
   });
 
-  it('une connexion choisie part en `connection_id` ; « aucune » ne part jamais', () => {
+  it('a chosen connection is sent as `connection_id`; “none” is never sent', () => {
     expect(options({ command: WITH_CONNECTION, connectionId: 'cnx_pg_conso' })).toMatchObject({
       type: 'apachesqoop',
       command: WITH_CONNECTION,
@@ -420,7 +420,7 @@ describe('descripteur « apachesqoop » : connexion du projet (ADR 0071) ou --co
     expect(JSON.stringify(legacy)).not.toContain(NO_CHOICE);
   });
 
-  it('avec connexion : ni --connect, ni --username sur la ligne, ni password_env', () => {
+  it('with a connection: neither --connect nor --username on the line, nor password_env', () => {
     expect(sqoopFormProblems(sqoop({ command: WITH_CONNECTION, connectionId: 'cnx_pg_conso' }))).toEqual([]);
     expect(
       sqoopFormProblems(
@@ -444,12 +444,12 @@ describe('descripteur « apachesqoop » : connexion du projet (ADR 0071) ou --co
     ]);
     expect(
       sqoopFormProblems(
-        sqoop({ command: 'import --username=lecteur --table conso', connectionId: 'cnx_pg_conso' }),
+        sqoop({ command: 'import --username=reader --table conso', connectionId: 'cnx_pg_conso' }),
       ),
     ).toEqual([{ path: 'command', problem: 'lineHasConnection' }]);
   });
 
-  it('sans connexion : --connect est requis sur la ligne', () => {
+  it('without a connection: --connect is required on the line', () => {
     expect(sqoopFormProblems(sqoop({ command: WITH_CONNECTION, connectionId: NO_CHOICE }))).toEqual([
       { path: 'command', problem: 'missingConnect' },
     ]);
@@ -460,7 +460,7 @@ describe('descripteur « apachesqoop » : connexion du projet (ADR 0071) ou --co
     ).toEqual([]);
   });
 
-  it('chaque refus a son message en fr ET en en', () => {
+  it('each refusal has its message in fr AND in en', () => {
     for (const problem of ['lineHasConnection', 'passwordEnvWithConnection', 'missingConnect'] as const) {
       expect(typeof fr.jobs.wizard.sqoop[problem]).toBe('string');
       expect(typeof en.jobs.wizard.sqoop[problem]).toBe('string');
@@ -471,13 +471,13 @@ describe('descripteur « apachesqoop » : connexion du projet (ADR 0071) ou --co
 });
 
 describe('champs communs', () => {
-  it('impose un nom utilisable comme identifiant', () => {
+  it('imposes a name usable as an identifier', () => {
     expect(jobBasicsSchema.safeParse({ name: 'conso-daily' }).success).toBe(true);
     expect(jobBasicsSchema.safeParse({ name: 'Conso Daily' }).success).toBe(false);
     expect(jobBasicsSchema.safeParse({ name: '-conso' }).success).toBe(false);
   });
 
-  it('n’exige un cron et une infrastructure que si la planification est « cron », et valide le cron', () => {
+  it('requires a cron and an infrastructure only if the schedule is “cron”, and validates the cron', () => {
     expect(jobScheduleSchema.safeParse({ scheduleType: 'once' }).success).toBe(true);
     const cron = { scheduleType: 'cron', infrastructureId: 'inf_graal_run' };
     expect(jobScheduleSchema.safeParse({ ...cron, cronExpression: '' }).success).toBe(false);
@@ -490,19 +490,19 @@ describe('champs communs', () => {
     expect(noInfrastructure.error?.issues.map((issue) => issue.path[0])).toEqual(['infrastructureId']);
   });
 
-  it('refuse un délai nul et un nombre de tentatives négatif', () => {
+  it('refuses a zero delay and a negative number of attempts', () => {
     expect(jobAdvancedSchema.safeParse({ timeoutSeconds: 0, maxRetries: 0 }).success).toBe(false);
     expect(jobAdvancedSchema.safeParse({ timeoutSeconds: 60, maxRetries: -1 }).success).toBe(false);
     expect(jobAdvancedSchema.safeParse({ timeoutSeconds: 60, maxRetries: 0 }).success).toBe(true);
   });
 });
 
-describe('bibliothèques d’un job (fichiers du projet SAS, jar Hadoop)', () => {
+describe('libraries of a job (SAS project files, Hadoop jar)', () => {
   const t = ((key: string) => key) as unknown as Parameters<typeof jobAdvancedFields>[0];
   const libraries = (options?: { value: string; label: string }[]) =>
     jobAdvancedFields(t, [], options).find((field) => field.name === 'libraries');
 
-  it('propose les fichiers déposés, par leur nom, quand il y en a', () => {
+  it('offers the uploaded files, by name, when there are any', () => {
     const options = [
       { value: 'k-cdc', label: 'cdc-source-code.sas' },
       { value: 'k-demo', label: 'DEMO_J.xpt' },
@@ -511,7 +511,7 @@ describe('bibliothèques d’un job (fichiers du projet SAS, jar Hadoop)', () =>
     expect(libraries()).not.toHaveProperty('options');
   });
 
-  it('envoie les clés choisies en FileLibrary, et les relit depuis un job', () => {
+  it('sends the chosen keys as FileLibrary, and reads them back from a job', () => {
     const values = { ...complete('sas'), libraries: ['k-cdc', 'k-demo'] };
     const payload = toJobPayload('prj_1', values);
     expect(payload['libraries']).toEqual([
@@ -523,7 +523,7 @@ describe('bibliothèques d’un job (fichiers du projet SAS, jar Hadoop)', () =>
 });
 
 describe('toJobPayload', () => {
-  it('produit la forme du contrat pour un job python planifié', () => {
+  it('produces the contract shape for a scheduled python job', () => {
     const values = {
       ...jobDefaults('python'),
       name: 'conso-daily',
@@ -557,21 +557,21 @@ describe('toJobPayload', () => {
     });
   });
 
-  it('n’écrit jamais `continuous`', () => {
+  it('never writes `continuous`', () => {
     expect(toJobPayload('prj_1', complete('bash'))).not.toHaveProperty('continuous');
   });
 
-  it('retombe sur `once` quand la planification n’est pas cron', () => {
+  it('falls back to `once` when the schedule is not cron', () => {
     const payload = toJobPayload('prj_1', complete('spark'));
     expect(payload['schedule']).toEqual({ type: 'once' });
     expect(payload['options']).toMatchObject({ type: 'spark', number_executors: 2 });
   });
 });
 
-describe('descripteur « notebook » : chemin OU contenu, paramètres en objet JSON', () => {
+describe('“notebook” descriptor: path OR content, parameters as a JSON object', () => {
   const descriptor = JOB_TYPE_REGISTRY['notebook'];
-  const base = { ...jobDefaults('notebook'), name: 'essai-notebook', instanceType: 'Standard_General_D4_v1' };
-  it('exige exactement l’un du chemin et du contenu', () => {
+  const base = { ...jobDefaults('notebook'), name: 'trial-notebook', instanceType: 'Standard_General_D4_v1' };
+  it('requires exactly one of path and content', () => {
     expect(descriptor.schema.safeParse({ ...base, notebook: 'a.ipynb' }).success).toBe(true);
     expect(descriptor.schema.safeParse({ ...base, notebookSource: '{"cells":[]}' }).success).toBe(true);
     expect(descriptor.schema.safeParse({ ...base }).success).toBe(false);
@@ -579,7 +579,7 @@ describe('descripteur « notebook » : chemin OU contenu, paramètres en objet J
       false,
     );
   });
-  it('refuse des paramètres qui ne sont pas un objet JSON, et les envoie en objet', () => {
+  it('refuses parameters that are not a JSON object, and sends them as an object', () => {
     expect(
       descriptor.schema.safeParse({ ...base, notebook: 'a.ipynb', notebookParameters: '[1]' }).success,
     ).toBe(false);
@@ -591,18 +591,18 @@ describe('descripteur « notebook » : chemin OU contenu, paramètres en objet J
   });
 });
 
-describe('job dbmate : les migrations SQL d’un dépôt git (ADR 0118)', () => {
+describe('dbmate job: the SQL migrations of a git repository (ADR 0118)', () => {
   const descriptor = JOB_TYPE_REGISTRY.dbmate;
   const base = {
     ...jobDefaults('dbmate'),
     name: 'migrations-c360',
     instanceType: 'Standard_General_D4_v1',
-    repositoryUrl: 'https://git.exemple.fr/data/client360.git',
+    repositoryUrl: 'https://git.example.com/data/client360.git',
   };
   const issues = (values: Record<string, unknown>) =>
     descriptor.schema.safeParse(values).error?.issues.map((issue) => issue.path[0]) ?? [];
 
-  it('émet repository, migrations_dir, command et le script after', () => {
+  it('emits repository, migrations_dir, command and the after script', () => {
     const payload = toJobPayload('prj_1', {
       ...base,
       dbmateMigrationsDir: 'database/migrations',
@@ -610,14 +610,14 @@ describe('job dbmate : les migrations SQL d’un dépôt git (ADR 0118)', () => 
     });
     expect(payload['options']).toMatchObject({
       type: 'dbmate',
-      repository: { type: 'git', url: 'https://git.exemple.fr/data/client360.git' },
+      repository: { type: 'git', url: 'https://git.example.com/data/client360.git' },
       migrations_dir: 'database/migrations',
       command: 'up',
       after: 'database/scripts/apply_role_passwords.py',
     });
   });
 
-  it('refuse un chemin qui sort du dépôt, et after avec status ou rollback', () => {
+  it('refuses a path leaving the repository, and after with status or rollback', () => {
     expect(issues({ ...base, dbmateMigrationsDir: '../x' })).toContain('dbmateMigrationsDir');
     expect(issues({ ...base, dbmateAfter: 'a.sh' })).toContain('dbmateAfter');
     expect(issues({ ...base, dbmateCommand: 'status', dbmateAfter: 'a.py' })).toContain('dbmateAfter');
@@ -625,7 +625,7 @@ describe('job dbmate : les migrations SQL d’un dépôt git (ADR 0118)', () => 
   });
 });
 
-describe('job dbt : projet tiré d’un dépôt git (ADR 0118, #861)', () => {
+describe('dbt job: project pulled from a git repository (ADR 0118, #861)', () => {
   const descriptor = JOB_TYPE_REGISTRY.dbt;
   const base = {
     ...jobDefaults('dbt'),
@@ -636,43 +636,43 @@ describe('job dbt : projet tiré d’un dépôt git (ADR 0118, #861)', () => {
   const issues = (values: Record<string, unknown>) =>
     descriptor.schema.safeParse(values).error?.issues.map((issue) => issue.path[0]) ?? [];
 
-  it('émet repository (avec mot de passe saisi) et des chemins relatifs', () => {
+  it('emits repository (with typed password) and relative paths', () => {
     const payload = toJobPayload('prj_1', {
       ...base,
-      repositoryUrl: 'https://git.exemple.fr/data/dbt.git',
-      repositoryPassword: 'jeton',
-      projectDir: 'projet',
+      repositoryUrl: 'https://git.example.com/data/dbt.git',
+      repositoryPassword: 'token',
+      projectDir: 'project',
       profile: 'profiles',
     });
     expect(payload['options']).toMatchObject({
       type: 'dbt',
       repository: {
         type: 'git',
-        url: 'https://git.exemple.fr/data/dbt.git',
+        url: 'https://git.example.com/data/dbt.git',
         revision: 'main',
-        password: 'jeton',
+        password: 'token',
       },
-      project_dir: 'projet',
+      project_dir: 'project',
       profile: 'profiles',
     });
   });
 
-  it('sans dépôt : pas de repository, project_dir absolu', () => {
-    const payload = toJobPayload('prj_1', { ...base, projectDir: '/opt/dbt/projet' });
+  it('without a repository: no repository, absolute project_dir', () => {
+    const payload = toJobPayload('prj_1', { ...base, projectDir: '/opt/dbt/project' });
     expect((payload['options'] as Record<string, unknown>)['repository']).toBeUndefined();
-    expect(issues({ ...base, projectDir: 'relatif' })).toContain('projectDir');
-    expect(issues({ ...base, projectDir: '/opt/dbt/projet' })).toEqual([]);
+    expect(issues({ ...base, projectDir: 'relative' })).toContain('projectDir');
+    expect(issues({ ...base, projectDir: '/opt/dbt/project' })).toEqual([]);
   });
 
-  it('en mode git : relatif sans « .. », url https', () => {
-    const git = { ...base, repositoryUrl: 'https://git.exemple.fr/data/dbt.git' };
+  it('in git mode: relative without “..”, https url', () => {
+    const git = { ...base, repositoryUrl: 'https://git.example.com/data/dbt.git' };
     expect(issues({ ...git, projectDir: '/abs' })).toContain('projectDir');
     expect(issues({ ...git, projectDir: '../x' })).toContain('projectDir');
-    expect(issues({ ...git, projectDir: 'projet' })).toEqual([]);
+    expect(issues({ ...git, projectDir: 'project' })).toEqual([]);
     expect(issues({ ...base, repositoryUrl: 'ssh://x/y.git' })).toContain('repositoryUrl');
   });
 
-  it('relit le dépôt à l’édition, mot de passe à ressaisir', () => {
+  it('reads the repository back on edit, password to be typed again', () => {
     expect(
       fromJob({
         options: { type: 'dbt', repository: { type: 'git', url: 'https://g/x.git', password: 'seal' } },
@@ -681,34 +681,34 @@ describe('job dbt : projet tiré d’un dépôt git (ADR 0118, #861)', () => {
   });
 });
 
-describe('job dlt : un pipeline tiré d’un dépôt git (ADR 0110)', () => {
+describe('dlt job: a pipeline pulled from a git repository (ADR 0110)', () => {
   const descriptor = JOB_TYPE_REGISTRY.dlt;
   const base = {
     ...jobDefaults('dlt'),
     name: 'entra-users',
     instanceType: 'Standard_General_D4_v1',
-    repositoryUrl: 'https://git.exemple.fr/data/client360.git',
+    repositoryUrl: 'https://git.example.com/data/client360.git',
   };
   const issues = (values: Record<string, unknown>) =>
     descriptor.schema.safeParse(values).error?.issues.map((issue) => issue.path[0]) ?? [];
 
-  it('est prouvé (run réel sur dev, 2026-11-09) : créable, sans badge « bientôt »', () => {
+  it('is proven (real run on dev, 2026-11-09): can be created, without a “bientôt” badge', () => {
     expect(descriptor.proven).toBe(true);
     expect(PROVEN_JOB_TYPES).toContain('dlt');
     expect(descriptor.group).toBe('data');
   });
 
-  it('un point d’entrée, et un seul : module OU fichier', () => {
+  it('one entry point, and only one: module OR file', () => {
     expect(issues(base)).toContain('dltModule');
     expect(issues({ ...base, dltModule: 'pipelines.entra', dltFile: 'main.py' })).toContain('dltModule');
     expect(issues({ ...base, dltModule: 'pipelines.entra' })).toEqual([]);
     expect(issues({ ...base, dltFile: 'pipelines/entra_pipeline.py' })).toEqual([]);
   });
 
-  it('les règles de DltPrograms : https, chemins relatifs sans .., module pointé, fichier .py, nom de pipeline', () => {
+  it('the DltPrograms rules: https, relative paths without .., dotted module, .py file, pipeline name', () => {
     const ok = { ...base, dltModule: 'pipelines.entra' };
-    expect(issues({ ...ok, repositoryUrl: 'git@git.exemple.fr:data/p.git' })).toContain('repositoryUrl');
-    for (const path of ['/etc', '../autre', 'a/../../b', '-x', 'a b'])
+    expect(issues({ ...ok, repositoryUrl: 'git@git.example.com:data/p.git' })).toContain('repositoryUrl');
+    for (const path of ['/etc', '../other', 'a/../../b', '-x', 'a b'])
       expect(issues({ ...ok, dltProjectDir: path, dltPythonPath: path }), path).toEqual(
         expect.arrayContaining(['dltProjectDir', 'dltPythonPath']),
       );
@@ -718,12 +718,12 @@ describe('job dlt : un pipeline tiré d’un dépôt git (ADR 0110)', () => {
     expect(issues({ ...ok, dltPipelineName: 'a b' })).toContain('dltPipelineName');
   });
 
-  it('émet repository (GitLibrary, mot de passe saisi), project_dir, python_path, module, pipeline_name, connections', () => {
+  it('emits repository (GitLibrary, typed password), project_dir, python_path, module, pipeline_name, connections', () => {
     const payload = toJobPayload('prj_1', {
       ...base,
       repositoryRevision: 'v2',
       repositoryUsername: 'graal-ci',
-      repositoryPassword: 'jeton-saisi',
+      repositoryPassword: 'typed-token',
       dltProjectDir: 'extract',
       dltPythonPath: 'extract/src',
       dltModule: 'pipelines.entra',
@@ -735,10 +735,10 @@ describe('job dlt : un pipeline tiré d’un dépôt git (ADR 0110)', () => {
       instance_type: 'Standard_General_D4_v1',
       repository: {
         type: 'git',
-        url: 'https://git.exemple.fr/data/client360.git',
+        url: 'https://git.example.com/data/client360.git',
         revision: 'v2',
         username: 'graal-ci',
-        password: 'jeton-saisi',
+        password: 'typed-token',
       },
       project_dir: 'extract',
       python_path: 'extract/src',
@@ -749,25 +749,29 @@ describe('job dlt : un pipeline tiré d’un dépôt git (ADR 0110)', () => {
     expect(validate(payload, jobRequest, '$job').join('\n')).toBe('');
   });
 
-  it('dupliquer ne reprend jamais le mot de passe scellé de l’original (comme sas)', () => {
+  it('duplicating never takes the original’s sealed password (like sas)', () => {
     const job = {
       name: 'entra',
       options: {
         type: 'dlt',
         instance_type: 'Standard_General_D4_v1',
         module: 'pipelines.entra',
-        repository: { type: 'git', url: 'https://git.exemple.fr/p.git', password: 'enc:v1:Zm9v' },
+        repository: { type: 'git', url: 'https://git.example.com/p.git', password: 'enc:v1:Zm9v' },
       },
     };
-    const values: Record<string, unknown> = { ...allJobDefaults(), ...fromJob(job), name: 'copie' };
+    const values: Record<string, unknown> = { ...allJobDefaults(), ...fromJob(job), name: 'copy' };
     expect(values['repositoryPassword']).toBe('');
     expect(values[SAS_PASSWORD_TO_REENTER]).toBe(true);
     const copied = toJobPayload('prj_1', values)['options'] as { repository: Record<string, unknown> };
-    expect(copied.repository).toEqual({ type: 'git', url: 'https://git.exemple.fr/p.git', revision: 'main' });
+    expect(copied.repository).toEqual({
+      type: 'git',
+      url: 'https://git.example.com/p.git',
+      revision: 'main',
+    });
     expect(JSON.stringify(copied)).not.toContain('enc:v1');
   });
 
-  it('le mot de passe est un champ secret ; les liaisons de connexions ont leur champ, intactes elles repartent telles quelles', () => {
+  it('the password is a secret field; connection bindings have their field, untouched they are sent back as is', () => {
     expect(
       descriptor.fields(identity, CATALOGS).find((item) => item.name === 'repositoryPassword')?.kind,
     ).toBe('secret');
@@ -777,13 +781,13 @@ describe('job dlt : un pipeline tiré d’un dépôt git (ADR 0110)', () => {
       module: 'pipelines.entra',
       repository: {
         type: 'git',
-        url: 'https://git.exemple.fr/p.git',
+        url: 'https://git.example.com/p.git',
         revision: 'main',
         password: 'enc:v1:Zm9v',
       },
       connection_bindings: [{ connection_id: 'cnx-pg', role: 'destination', prefix: 'DWH' }],
     });
-    // ADR 0109 : un champ à elles (`BINDINGS_KEY`), plus une clé lue en JSON.
+    // ADR 0109: a field of their own (`BINDINGS_KEY`), plus a key read as JSON.
     expect(editor.unedited).not.toContain('connection_bindings');
     expect(editor.values[BINDINGS_KEY]).toEqual([
       { connection_id: 'cnx-pg', role: 'destination', prefix: 'DWH' },
@@ -797,111 +801,111 @@ describe('job dlt : un pipeline tiré d’un dépôt git (ADR 0110)', () => {
   });
 });
 
-describe('job sas : un vrai projet (archive ou dépôt), publication des sorties', () => {
+describe('sas job: a real project (archive or repository), publication of outputs', () => {
   const descriptor = JOB_TYPE_REGISTRY.sas;
   const base = {
     ...jobDefaults('sas'),
-    name: 'rapport-energie',
+    name: 'energy-report',
     instanceType: 'Standard_General_D4_v1',
     lines: [''],
   };
   const issues = (values: Record<string, unknown>) =>
     descriptor.schema.safeParse(values).error?.issues.map((issue) => issue.path[0]) ?? [];
 
-  it('lines OU programme principal ; un programme principal sans projet est valide (/workspace)', () => {
+  it('lines OR main program; a main program without a project is valid (/workspace)', () => {
     expect(issues(base)).toContain('lines');
-    // Sans archive ni dépôt, graal-sas le cherche dans /workspace (les Bibliothèques du job).
+    // Without archive or repository, graal-sas looks for it in /workspace (the job's Libraries).
     expect(issues({ ...base, sasMainProgram: 'main.sas' })).toEqual([]);
     expect(issues({ ...base, sasMainProgram: 'main.sas', sasArchive: 'k-zip' })).toEqual([]);
     expect(issues({ ...base, lines: ['%let x = 1;'] })).toEqual([]);
   });
 
-  it('refuse un chemin hors du projet, une URL non https et une publication hors s3://', () => {
+  it('refuses a path outside the project, a non-https URL and a publication outside s3://', () => {
     const project = { ...base, sasArchive: 'k-zip' };
     for (const program of ['/etc/passwd.sas', '../x.sas', 'a/../../x.sas', '-x.sas', 'main.py'])
       expect(issues({ ...project, sasMainProgram: program }), program).toContain('sasMainProgram');
-    expect(issues({ ...base, lines: ['x;'], repositoryUrl: 'git@git.exemple.fr:a/b.git' })).toContain(
+    expect(issues({ ...base, lines: ['x;'], repositoryUrl: 'git@git.example.com:a/b.git' })).toContain(
       'repositoryUrl',
     );
-    expect(issues({ ...base, lines: ['x;'], sasOutput: 'https://bucket/rapports' })).toContain('sasOutput');
+    expect(issues({ ...base, lines: ['x;'], sasOutput: 'https://bucket/reports' })).toContain('sasOutput');
     expect(issues({ ...base, lines: ['x;'], sasOutput: 's3://Majuscules/r' })).toContain('sasOutput');
-    expect(issues({ ...base, lines: ['x;'], sasOutput: 's3://energie-demo/rapports' })).toEqual([]);
+    expect(issues({ ...base, lines: ['x;'], sasOutput: 's3://energie-demo/reports' })).toEqual([]);
   });
 
-  it('archive et dépôt s’excluent ; « aucune » archive n’émet rien', () => {
+  it('archive and repository are exclusive; a “none” archive emits nothing', () => {
     expect(
-      issues({ ...base, lines: ['x;'], sasArchive: 'k-zip', repositoryUrl: 'https://git.exemple.fr/p.git' }),
+      issues({ ...base, lines: ['x;'], sasArchive: 'k-zip', repositoryUrl: 'https://git.example.com/p.git' }),
     ).toContain('sasArchive');
     const options = toJobPayload('prj_1', { ...base, lines: ['x;'], sasArchive: NO_CHOICE })['options'];
     expect(options).not.toHaveProperty('archive');
   });
 
-  it('envoie programme, archive (FileLibrary) et publication, sans lines vides', () => {
+  it('sends program, archive (FileLibrary) and publication, without empty lines', () => {
     const payload = toJobPayload('prj_1', {
       ...base,
-      sasMainProgram: 'programmes/rapport.sas',
+      sasMainProgram: 'programs/report.sas',
       sasArchive: 'k-zip',
-      sasOutput: 's3://energie-demo/rapports',
+      sasOutput: 's3://energie-demo/reports',
       env: { REGION: 'Bretagne' },
     });
     expect(payload['options']).toEqual({
       type: 'sas',
       instance_type: 'Standard_General_D4_v1',
-      program: 'programmes/rapport.sas',
+      program: 'programs/report.sas',
       archive: { type: 'file', key: 'k-zip' },
-      output: 's3://energie-demo/rapports',
+      output: 's3://energie-demo/reports',
       env: { REGION: 'Bretagne' },
     });
     const problems = validate(payload, jobRequest, '$job');
     expect(problems.join('\n')).toBe('');
   });
 
-  it('dépôt : url, révision, sous-dossier, utilisateur et mot de passe saisi', () => {
+  it('repository: url, revision, subfolder, user and typed password', () => {
     const options = toJobPayload('prj_1', {
       ...base,
       sasMainProgram: 'main.sas',
-      repositoryUrl: 'https://git.exemple.fr/equipe/sas.git',
+      repositoryUrl: 'https://git.example.com/team/sas.git',
       repositoryRevision: 'v1.2',
       repositoryPath: 'sas',
-      repositoryUsername: 'lecteur',
-      repositoryPassword: 'jeton-saisi',
+      repositoryUsername: 'reader',
+      repositoryPassword: 'typed-token',
     })['options'];
     expect(options).toMatchObject({
       program: 'main.sas',
       repository: {
         type: 'git',
-        url: 'https://git.exemple.fr/equipe/sas.git',
+        url: 'https://git.example.com/team/sas.git',
         revision: 'v1.2',
         path: 'sas',
-        username: 'lecteur',
-        password: 'jeton-saisi',
+        username: 'reader',
+        password: 'typed-token',
       },
     });
     expect(options).not.toHaveProperty('archive');
   });
 
-  it('dupliquer ne reprend jamais le mot de passe scellé de l’original : champ vide, à ressaisir', () => {
+  it('duplicating never takes the original’s sealed password: empty field, to be typed again', () => {
     const job = {
-      name: 'rapport',
+      name: 'report',
       options: {
         type: 'sas',
         instance_type: 'Standard_General_D4_v1',
         program: 'main.sas',
-        repository: { type: 'git', url: 'https://git.exemple.fr/p.git', password: 'enc:v1:Zm9v' },
+        repository: { type: 'git', url: 'https://git.example.com/p.git', password: 'enc:v1:Zm9v' },
       },
     };
-    const values: Record<string, unknown> = { ...allJobDefaults(), ...fromJob(job), name: 'copie' };
+    const values: Record<string, unknown> = { ...allJobDefaults(), ...fromJob(job), name: 'copy' };
     expect(values['repositoryPassword']).toBe('');
     expect(values[SAS_PASSWORD_TO_REENTER]).toBe(true);
     expect(JSON.stringify(values)).not.toContain('enc:v1');
     const copied = toJobPayload('prj_1', values)['options'] as { repository: { password?: string } };
     expect(copied.repository).not.toHaveProperty('password');
     expect(JSON.stringify(copied)).not.toContain('enc:v1');
-    const reentered = toJobPayload('prj_1', { ...values, repositoryPassword: 'nouveau' })['options'] as {
+    const reentered = toJobPayload('prj_1', { ...values, repositoryPassword: 'new' })['options'] as {
       repository: { password?: string };
     };
-    expect(reentered.repository.password).toBe('nouveau');
-    // Un original sans mot de passe : rien à ressaisir.
+    expect(reentered.repository.password).toBe('new');
+    // An original without a password: nothing to type again.
     const plain = fromJob({
       ...job,
       options: { ...job.options, repository: { type: 'git', url: 'https://g/p.git' } },
@@ -909,15 +913,15 @@ describe('job sas : un vrai projet (archive ou dépôt), publication des sorties
     expect(plain).not.toHaveProperty(SAS_PASSWORD_TO_REENTER);
   });
 
-  it('archives : les .zip de Bibliothèques par leur nom, plus la clé déjà choisie absente de la liste', () => {
+  it('archives: the .zip files of Libraries by name, plus the already chosen key absent from the list', () => {
     const libraries = [
-      { value: 'k-zip', label: 'projet-energie.zip' },
+      { value: 'k-zip', label: 'energy-project.zip' },
       { value: 'k-xpt', label: 'DEMO_J.xpt' },
     ];
-    expect(archiveOptions(libraries, '')).toEqual([{ value: 'k-zip', label: 'projet-energie.zip' }]);
-    expect(archiveOptions(libraries, 'k-ancien')).toEqual([
-      { value: 'k-zip', label: 'projet-energie.zip' },
-      { value: 'k-ancien', label: 'k-ancien' },
+    expect(archiveOptions(libraries, '')).toEqual([{ value: 'k-zip', label: 'energy-project.zip' }]);
+    expect(archiveOptions(libraries, 'k-old')).toEqual([
+      { value: 'k-zip', label: 'energy-project.zip' },
+      { value: 'k-old', label: 'k-old' },
     ]);
     const field = descriptor
       .fields(identity, { ...CATALOGS, archives: archiveOptions(libraries, '') })
@@ -925,13 +929,13 @@ describe('job sas : un vrai projet (archive ou dépôt), publication des sorties
     expect(field?.options?.map((option) => option.value)).toEqual([NO_CHOICE, 'k-zip']);
   });
 
-  it('le mot de passe est un champ secret', () => {
+  it('the password is a secret field', () => {
     const field = descriptor.fields(identity, CATALOGS).find((item) => item.name === 'repositoryPassword');
     expect(field?.kind).toBe('secret');
   });
 });
 
-describe('descripteur « beam » : pipeline Java ou Python (§3.22)', () => {
+describe("descriptor 'beam': Java or Python pipeline (§3.22)", () => {
   const beam = (values: Record<string, unknown>) => ({ ...complete('beam'), ...values });
   const options = (values: Record<string, unknown>) =>
     toJobPayload('prj_1', beam(values))['options'] as Record<string, unknown>;
@@ -940,14 +944,14 @@ describe('descripteur « beam » : pipeline Java ou Python (§3.22)', () => {
       .fields(identity, CATALOGS)
       .filter((field) => !field.visibleWhen || field.visibleWhen(beam(values)))
       .map((field) => field.name);
-  const PYTHON_FILE = { beamLanguage: 'python', beamEntryPoint: 'file', beamFile: 'pipelines/comptage.py' };
+  const PYTHON_FILE = { beamLanguage: 'python', beamEntryPoint: 'file', beamFile: 'pipelines/count.py' };
   const PYTHON_MODULE = {
     beamLanguage: 'python',
     beamEntryPoint: 'module',
-    beamModule: 'pipelines.comptage',
+    beamModule: 'pipelines.count',
   };
 
-  it('Java par défaut : les champs du jar ; Python : le point d’entrée, sans jar, classe ni -D', () => {
+  it('Java by default: the jar fields; Python: the entry point, without jar, class or -D', () => {
     expect(jobDefaults('beam')['beamLanguage']).toBe('java');
     const java = visible({});
     expect(java).toEqual(expect.arrayContaining(['mainLibrary', 'mainClassName', 'properties']));
@@ -960,7 +964,7 @@ describe('descripteur « beam » : pipeline Java ou Python (§3.22)', () => {
     expect(visible(PYTHON_MODULE)).not.toContain('beamFile');
   });
 
-  it('le langage se choisit par libellé traduit ; les messages de refus existent en fr et en en', () => {
+  it('the language is chosen by translated label; refusal messages exist in fr and en', () => {
     const field = JOB_TYPE_REGISTRY.beam.fields(identity, CATALOGS).find((f) => f.name === 'beamLanguage');
     expect(field?.options).toEqual([
       { value: 'java', label: 'jobs.fields.beamLanguageJava' },
@@ -978,8 +982,8 @@ describe('descripteur « beam » : pipeline Java ou Python (§3.22)', () => {
         expect(typeof (locale.jobs.wizard.beam as Record<string, unknown>)[problem]).toBe('string');
   });
 
-  it('Java : la charge d’avant, sans `language`, `file` ni `module`', () => {
-    const java = options({ beamFile: 'oublie.py', beamModule: 'oublie' });
+  it('Java: the previous payload, without `language`, `file` or `module`', () => {
+    const java = options({ beamFile: 'forgotten.py', beamModule: 'oublie' });
     expect(java).toMatchObject({
       type: 'beam',
       main_library: { type: 'file', key: 'libs/app.jar' },
@@ -988,24 +992,24 @@ describe('descripteur « beam » : pipeline Java ou Python (§3.22)', () => {
     for (const key of ['language', 'file', 'module']) expect(java).not.toHaveProperty(key);
   });
 
-  it('Python par fichier : `language: python` et `file`, jamais le jar, la classe ni les -D', () => {
+  it('Python by file: `language: python` and `file`, never the jar, class or -D', () => {
     const python = options({ ...PYTHON_FILE, beamModule: 'oublie', properties: { a: 'b' } });
-    expect(python).toMatchObject({ type: 'beam', language: 'python', file: 'pipelines/comptage.py' });
+    expect(python).toMatchObject({ type: 'beam', language: 'python', file: 'pipelines/count.py' });
     for (const key of ['main_library', 'main_class_name', 'properties', 'module'])
       expect(python).not.toHaveProperty(key);
     expect(validate(toJobPayload('prj_1', beam(PYTHON_FILE)), jobRequest, '$job').join('\n')).toBe('');
   });
 
-  it('Python par module : `module`, pas `file` ; se duplique à l’identique', () => {
-    const payload = toJobPayload('prj_1', beam({ ...PYTHON_MODULE, beamFile: 'oublie.py' }));
+  it('Python by module: `module`, not `file`; duplicates identically', () => {
+    const payload = toJobPayload('prj_1', beam({ ...PYTHON_MODULE, beamFile: 'forgotten.py' }));
     const python = payload['options'] as Record<string, unknown>;
-    expect(python).toMatchObject({ language: 'python', module: 'pipelines.comptage' });
+    expect(python).toMatchObject({ language: 'python', module: 'pipelines.count' });
     expect(python).not.toHaveProperty('file');
-    const again = toJobPayload('prj_1', { ...allJobDefaults(), ...fromJob(payload), name: 'essai-beam' });
+    const again = toJobPayload('prj_1', { ...allJobDefaults(), ...fromJob(payload), name: 'trial-beam' });
     expect(again).toEqual(payload);
   });
 
-  it('le cluster Flink ne part qu’avec le FlinkRunner', () => {
+  it('the Flink cluster is only sent with the FlinkRunner', () => {
     const direct = options({ jobManagerInstanceType: 'Standard_General_D4_v1' });
     expect(direct).not.toHaveProperty('job_manager_instance_type');
     expect(direct).not.toHaveProperty('number_task_managers');
@@ -1017,7 +1021,7 @@ describe('descripteur « beam » : pipeline Java ou Python (§3.22)', () => {
     });
   });
 
-  it('le schéma n’exige le jar qu’en Java, et le fichier ou le module qu’en Python', () => {
+  it('the schema requires the jar only in Java, and the file or module only in Python', () => {
     const paths = (values: Record<string, unknown>) =>
       JOB_TYPE_REGISTRY.beam.schema.safeParse(beam(values)).error?.issues.map((issue) => issue.path[0]) ?? [];
     expect(paths({ ...PYTHON_FILE, mainLibrary: '' })).toEqual([]);
@@ -1026,7 +1030,7 @@ describe('descripteur « beam » : pipeline Java ou Python (§3.22)', () => {
     expect(paths({ mainLibrary: '' })).toEqual(['mainLibrary']);
   });
 
-  it('mêmes refus que JobManager.checkBeamLanguage : jar, fichier relatif sans « .. », module pointé', () => {
+  it('same refusals as JobManager.checkBeamLanguage: jar, relative file without “..”, dotted module', () => {
     const problems = (values: Record<string, unknown>) => beamFormProblems(beam(values));
     expect(problems({})).toEqual([]);
     expect(problems({ mainLibrary: '' })).toEqual([{ path: 'mainLibrary', problem: 'mainLibraryRequired' }]);
@@ -1044,7 +1048,7 @@ describe('descripteur « beam » : pipeline Java ou Python (§3.22)', () => {
     expect(problems({ ...PYTHON_MODULE, beamModule: '' })).toEqual([
       { path: 'beamModule', problem: 'moduleRequired' },
     ]);
-    for (const module of ['pipelines.', '1pipeline', 'pipelines.comptage; echo', 'a..b', 'a-b'])
+    for (const module of ['pipelines.', '1pipeline', 'pipelines.count; echo', 'a..b', 'a-b'])
       expect(problems({ ...PYTHON_MODULE, beamModule: module }), module).toEqual([
         { path: 'beamModule', problem: 'moduleInvalid' },
       ]);
@@ -1052,8 +1056,8 @@ describe('descripteur « beam » : pipeline Java ou Python (§3.22)', () => {
   });
 });
 
-describe('port d’un job docker : aucune URL publique (décision B du 2026-11-26)', () => {
-  it('le champ dit où le service est joignable, sans promettre d’exposition', () => {
+describe('port of a docker job: no public URL (decision B of 2026-11-26)', () => {
+  it('the field says where the service is reachable, without promising exposure', () => {
     const field = JOB_TYPE_REGISTRY.docker.fields(identity, CATALOGS).find((f) => f.name === 'port');
     expect(field?.label).toBe('jobs.fields.port');
     expect(field?.description).toBe('jobs.fields.dockerPortHelp');

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Onglets du détail d'un workflow (« Backfills » depuis le 2026-10-10, « Historique » des définitions
- * depuis le 2026-11-04, ADR 0102 §6).
- * Le legacy (`workflow-details.component.html`) n'a pas d'onglet Définition séparé — étapes et
- * planification vivent dans le résumé. L'onglet actif vit dans l'URL (`?tab=`).
+ * Tabs of the detail view of a workflow ("Backfills" since 2026-10-10, "History" of definitions
+ * since 2026-11-04, ADR 0102 §6).
+ * The legacy (`workflow-details.component.html`) has no separate Definition tab — steps and
+ * schedule live in the summary. The active tab lives in the URL (`?tab=`).
  */
 export const WORKFLOW_TABS = [
   'summary',

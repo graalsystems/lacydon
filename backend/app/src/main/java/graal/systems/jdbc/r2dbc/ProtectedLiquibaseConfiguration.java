@@ -37,23 +37,23 @@ import javax.sql.DataSource;
 import java.util.List;
 
 /**
- * Double du {@code SpringLiquibase} de Boot, avec un garde-fou : si {@code drop-first} est vrai
- * alors qu'un profil {@code dev}, {@code beta} ou {@code prod} est actif, l'application s'arrête
- * au lieu de purger la base.
+ * A double of Boot's {@code SpringLiquibase}, with a guardrail: if {@code drop-first} is true
+ * while a {@code dev}, {@code beta} or {@code prod} profile is active, the application stops
+ * instead of purging the database.
  * <p>
- * S1 : recalé sur l'API Boot 4.1.1. Trois écarts avec la version Boot 2.6 :
+ * S1: realigned with the Boot 4.1.1 API. Three differences from the Boot 2.6 version:
  * <ul>
- *   <li>{@code LiquibaseProperties.getContexts()} et {@code getLabelFilter()} renvoient maintenant
- *       des {@code List<String>} et non plus des {@code String} ; {@code SpringLiquibase} attend
- *       toujours une chaîne séparée par des virgules ;</li>
- *   <li>{@code setLabels(...)} est devenu {@code setLabelFilter(...)} ;</li>
- *   <li>{@code LiquibaseAutoConfiguration.LiquibaseConfiguration} est de visibilité paquet en
- *       Boot 4 : on ne peut plus la citer dans {@code @AutoConfigureBefore}. Se placer avant
- *       {@code LiquibaseAutoConfiguration} suffit, la classe interne en fait partie.</li>
+ *   <li>{@code LiquibaseProperties.getContexts()} and {@code getLabelFilter()} now return
+ *       {@code List<String>} and no longer {@code String}; {@code SpringLiquibase} still expects
+ *       a comma-separated string;</li>
+ *   <li>{@code setLabels(...)} became {@code setLabelFilter(...)};</li>
+ *   <li>{@code LiquibaseAutoConfiguration.LiquibaseConfiguration} is package-private in
+ *       Boot 4: it can no longer be named in {@code @AutoConfigureBefore}. Being placed before
+ *       {@code LiquibaseAutoConfiguration} is enough, the inner class is part of it.</li>
  * </ul>
- * Non repris volontairement, parce que la configuration du projet ne les pose pas :
+ * Deliberately not taken over, because the project configuration does not set them:
  * {@code showSummary}, {@code showSummaryOutput}, {@code uiService}, {@code analyticsEnabled},
- * {@code licenseKey} (options Liquibase 4.27+/5.x).
+ * {@code licenseKey} (Liquibase 4.27+/5.x options).
  */
 @Slf4j
 @Configuration(proxyBeanMethods = false)

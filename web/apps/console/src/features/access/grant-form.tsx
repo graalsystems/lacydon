@@ -15,12 +15,12 @@ import {
 } from './access-forms';
 
 /**
- * Accorder un rôle sur une ressource (`POST /assignments`) : à un utilisateur, un groupe ou un jeton
- * (agent ou API). Sert aux membres d'un projet et à l'accès d'un secret. Le droit d'accorder est
- * celui du legacy, `/<type>/grant` sur la ressource — le même que la révocation (`RevokeButton`).
+ * Grant a role on a resource (`POST /assignments`): to a user, a group or a token
+ * (agent or API). Used for a project's members and access to a secret. The permission to grant is
+ * that of the legacy, `/<type>/grant` on the resource — the same as revocation (`RevokeButton`).
  *
- * Les listes de principaux viennent du contrat (`/users`, `/groups`, `/identities`,
- * `/applications`). Une liste qui échoue laisse son sélecteur vide sans bloquer les autres.
+ * The principal lists come from the contract (`/users`, `/groups`, `/identities`,
+ * `/applications`). A list that fails leaves its selector empty without blocking the others.
  */
 export function GrantForm({
   tenantId,
@@ -34,7 +34,7 @@ export function GrantForm({
   tenantId: string;
   resource: { type: string; id: string };
   defaultPrincipalType?: GrantPrincipalType;
-  /** Principal présélectionné (ex. `{ principalClient: <id> }` depuis le détail d'un jeton). */
+  /** Preselected principal (e.g. `{ principalClient: <id> }` from a token detail). */
   initial?: FormValues;
   onDone: () => void;
   onCancel?: () => void;
