@@ -2004,6 +2004,7 @@ export const en: DeepStrings<typeof fr> = {
         job: 'Job',
         workflow: 'Workflow',
         secret: 'Secret',
+        catalog: 'Catalog',
       },
       filters: { principalType: 'Principal', resourceType: 'Resource' },
       revoke: 'Revoke',

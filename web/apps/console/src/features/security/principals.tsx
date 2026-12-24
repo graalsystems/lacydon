@@ -22,7 +22,7 @@ export type PrincipalType = (typeof PRINCIPAL_TYPES)[number];
 export const asPrincipalType = (value: unknown): PrincipalType =>
   PRINCIPAL_TYPES.find((type) => type === value) ?? 'user';
 
-export const RESOURCE_TYPES = ['tenant', 'project', 'job', 'workflow', 'secret'] as const;
+export const RESOURCE_TYPES = ['tenant', 'project', 'job', 'workflow', 'secret', 'catalog'] as const;
 export type KnownResourceType = (typeof RESOURCE_TYPES)[number];
 export const asResourceType = (value: unknown): KnownResourceType | undefined =>
   RESOURCE_TYPES.find((type) => type === value);

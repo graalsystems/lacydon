@@ -2038,6 +2038,7 @@ export const fr = {
         job: 'Job',
         workflow: 'Workflow',
         secret: 'Secret',
+        catalog: 'Catalogue',
       },
       filters: { principalType: 'Principal', resourceType: 'Ressource' },
       revoke: 'Révoquer',
