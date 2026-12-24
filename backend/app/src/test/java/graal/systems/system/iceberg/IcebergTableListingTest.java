@@ -116,6 +116,7 @@ class IcebergTableListingTest {
         assertThat(t.name()).isEqualTo("ventes");
         assertThat(t.format()).isEqualTo("parquet");
         assertThat(t.metadataLocation()).isNotBlank();
+        assertThat(t.uuid()).as("what a rename keeps").isEqualTo(java.util.UUID.fromString(t.uuid()).toString());
         assertThat(t.properties()).containsEntry("write.format.default", "parquet");
         assertThat(t.columns()).extracting(EngineColumn::name).containsExactly("id", "region", "amount", "day", "vu_a", "tags", "address");
         assertThat(t.columns()).extracting(EngineColumn::type)

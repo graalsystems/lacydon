@@ -41,6 +41,8 @@ public class Field {
     private Instant droppedAt;
     private String trinoType;
     private Integer position;
+    /** Internal: the Iceberg field id, by which a renamed column is recognized (never serialized). */
+    private Integer engineFieldId;
 
     public static final java.util.Set<String> CLASSIFICATIONS = java.util.Set.of("public", "internal", "confidential", "sensitive", "pii");
 }

@@ -60,6 +60,7 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
         field.setDroppedAt(row.get("dropped_at", Instant.class));
         field.setTrinoType(row.get("trino_type", String.class));
         field.setPosition(row.get("position", Integer.class));
+        field.setEngineFieldId(row.get("engine_field_id", Integer.class));
         if (meta.contains("tags_json")) {
             String tags = row.get("tags_json", String.class);
             field.setTags(tags == null ? null : JsonUtils.parseJson(getObjectMapper(), tags, new TypeReference<java.util.List<String>>() {
@@ -105,7 +106,8 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
                             status,
                             dropped_at,
                             trino_type,
-                            position
+                            position,
+                            engine_field_id
                         ) values (
                             :id, 
                             :tenant_id, 
@@ -122,7 +124,8 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
                             :status,
                             :dropped_at,
                             :trino_type,
-                            :position
+                            :position,
+                            :engine_field_id
                         )
                         """)
                 .bind("id", field.getId())
@@ -142,6 +145,7 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
                 .bind("dropped_at", fromOrEmpty(field.getDroppedAt(), Instant.class))
                 .bind("trino_type", fromOrEmpty(field.getTrinoType(), String.class))
                 .bind("position", fromOrEmpty(field.getPosition(), Integer.class))
+                .bind("engine_field_id", fromOrEmpty(field.getEngineFieldId(), Integer.class))
                 .then()
                 .then(writeLinks(tenant, field))
                 .thenReturn(field);
@@ -180,6 +184,7 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
                         trino_type = :trino_type,
                         nullable = :nullable,
                         position = :position,
+                        engine_field_id = :engine_field_id,
                         status = :status,
                         dropped_at = :dropped_at,
                         updated = :updated
@@ -189,6 +194,7 @@ public class R2DbcFieldRepositoryAdapterImpl implements FieldRepositoryAdapter {
                 .bind("trino_type", fromOrEmpty(field.getTrinoType(), String.class))
                 .bind("nullable", field.getNullable() == null ? Boolean.TRUE : field.getNullable())
                 .bind("position", fromOrEmpty(field.getPosition(), Integer.class))
+                .bind("engine_field_id", fromOrEmpty(field.getEngineFieldId(), Integer.class))
                 .bind("status", field.getStatus() == null ? "active" : field.getStatus())
                 .bind("dropped_at", fromOrEmpty(field.getDroppedAt(), Instant.class))
                 .bind("updated", field.getUpdated())

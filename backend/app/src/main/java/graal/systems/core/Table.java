@@ -49,6 +49,8 @@ public class Table {
     private Map<String, String> properties;
     /** Internal: the Iceberg metadata file seen at the last synchronization (never serialized). */
     private String engineMetadataLocation;
+    /** Internal: the Iceberg table UUID, by which a renamed table is recognized (never serialized). */
+    private String engineUuid;
     private String qualityStatus;
 
     private CatalogPrincipal owner;

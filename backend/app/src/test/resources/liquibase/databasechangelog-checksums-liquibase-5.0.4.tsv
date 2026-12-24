@@ -128,6 +128,8 @@ s_meta	init-table-3-constraint-2	Vincent DEVILLERS	db/changelog/db.changelog-met
 s_meta	meta-0.1-catalog-sync	graal	db/changelog/db.changelog-meta-updates-0.1-gouvernance.xml	9:f28b97fbf26d1ca7a6da5da8a64ef3a4	EXECUTED
 s_meta	meta-0.1-drop-partition	graal	db/changelog/db.changelog-meta-updates-0.1-gouvernance.xml	9:5817691729c3702b945a063ccf131c8c	EXECUTED
 s_meta	meta-0.1-engine-column-policy	graal	db/changelog/db.changelog-meta-updates-0.1-gouvernance.xml	9:17e9e74b824cc0168df1d563deca43a1	EXECUTED
+s_meta	meta-0.1-engine-column-policy-identity	graal	db/changelog/db.changelog-meta-updates-0.1-gouvernance.xml	9:4d30bd2faf58a728c0aa8ece8b32ca32	EXECUTED
+s_meta	meta-0.1-engine-identity	graal	db/changelog/db.changelog-meta-updates-0.1-gouvernance.xml	9:00ea3743017228da9798b406d790d93e	EXECUTED
 s_meta	meta-0.1-field-classification-check	graal	db/changelog/db.changelog-meta-updates-0.1-gouvernance.xml	9:33c3a3445336f6eec1f0dc3f17802e6a	EXECUTED
 s_meta	meta-0.1-field-glossary-term	graal	db/changelog/db.changelog-meta-updates-0.1-gouvernance.xml	9:c04835a17757cdcf167d52fc76382a5f	EXECUTED
 s_meta	meta-0.1-field-gouvernance	graal	db/changelog/db.changelog-meta-updates-0.1-gouvernance.xml	9:60aa89b014ec258c862bced2105c1286	EXECUTED

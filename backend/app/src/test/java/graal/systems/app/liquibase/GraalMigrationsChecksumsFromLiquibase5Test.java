@@ -81,7 +81,8 @@ class GraalMigrationsChecksumsFromLiquibase5Test {
         // kerberos-kdc-proxy-id-until) — no earlier checksum changes.
         // 2026-12-11: workflow.failure_policy and iam-updates-1.14-workflows-projet (2 changesets).
         // 2026-12-12: ecphoria engine, default policy row (1 changeset).
-        assertThat(expected).hasSize(399);
+        // 2026-12-24: meta-0.1-engine-identity and meta-0.1-engine-column-policy-identity (2 changesets).
+        assertThat(expected).hasSize(401);
 
         ReplicaTestDatabase db = ReplicaTestDatabase.create("migrations_checksums_from_5");
         migrate(db);

@@ -377,6 +377,10 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
         table.setQualifiedName(engine.qualifiedName());
         table.setProperties(et.properties() == null || et.properties().isEmpty() ? null : Map.copyOf(et.properties()));
         table.setEngineMetadataLocation(et.metadataLocation());
+        // an unreadable table keeps the identity it was last seen with
+        if (et.uuid() != null) {
+            table.setEngineUuid(et.uuid());
+        }
         table.setStatus("active");
         table.setDroppedAt(null);
         Metadata metadata = table.getMetadata() == null ? new Metadata() : table.getMetadata();
@@ -413,7 +417,9 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                     .doOnSuccess(v -> counts.created.incrementAndGet());
         }
         if ("active".equals(known.getStatus()) && et.metadataLocation() != null
-                && Objects.equals(et.metadataLocation(), known.getEngineMetadataLocation()) && engine.equals(known.getEngine())) {
+                && Objects.equals(et.metadataLocation(), known.getEngineMetadataLocation()) && engine.equals(known.getEngine())
+                // a row from before the identities were kept is read once, to receive them
+                && (et.uuid() == null || et.uuid().equals(known.getEngineUuid()))) {
             counts.unchanged.incrementAndGet();
             return Mono.empty();
         }
@@ -425,6 +431,8 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
 
     /** The columns: added, retyped, or marked dropped; description, classification, tags and terms untouched. */
     private Mono<Void> columns(Tenant tenant, Layer layer, Database database, Table table, List<EngineColumn> columns, Counts counts, Instant now) {
+        // Iceberg only: elsewhere the field id is a position, which says nothing about identity.
+        boolean identified = table.getEngineUuid() != null;
         return this.fields.findFields(tenant, layer, database, table).collectMap(f -> f.getTechnicalName() == null ? f.getName() : f.getTechnicalName())
                 .flatMap(known -> {
                     Set<String> seen = new HashSet<>();
@@ -445,6 +453,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                             field.setTrinoType(c.trinoType());
                             field.setNullable(!c.required());
                             field.setPosition(c.position());
+                            field.setEngineFieldId(identified ? c.fieldId() : null);
                             field.setDescription(c.doc());
                             field.setStatus("active");
                             field.setCreated(now);
@@ -453,6 +462,7 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                         }
                         boolean same = Objects.equals(old.getType(), c.type()) && Objects.equals(old.getTrinoType(), c.trinoType())
                                 && Objects.equals(old.getNullable(), !c.required()) && Objects.equals(old.getPosition(), c.position())
+                                && (!identified || Objects.equals(old.getEngineFieldId(), c.fieldId()))
                                 && "active".equals(old.getStatus());
                         if (same) {
                             return Mono.just(old);
@@ -461,6 +471,9 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
                         old.setTrinoType(c.trinoType());
                         old.setNullable(!c.required());
                         old.setPosition(c.position());
+                        if (identified) {
+                            old.setEngineFieldId(c.fieldId());
+                        }
                         old.setStatus("active");
                         old.setDroppedAt(null);
                         old.setUpdated(now);
