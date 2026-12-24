@@ -90,6 +90,10 @@ const QUERY_ERRORS: Record<string, { kind: ToolErrorKind; hint: string }> = {
     kind: 'query_refused',
     hint: 'The query reads outside the warehouse (other schema, other catalog, other tenant): read only the tables that `SHOW TABLES` returns. Do not retry as is.',
   },
+  DATAWAREHOUSE_TABLE_FORBIDDEN: {
+    kind: 'query_refused',
+    hint: 'You cannot read one of the tables, or it does not exist: use a table the catalogue lists, or ask its owner for access. Do not retry as is.',
+  },
   DATAWAREHOUSE_QUERY_FAILED: {
     kind: 'query_failed',
     hint: 'The engine refused the query (syntax, unknown column or table): read `message`, fix it, retry.',

@@ -11,6 +11,7 @@ package graal.systems.system.sql;
  * #L%
  */
 
+import graal.systems.core.catalog.TableEngine;
 import graal.systems.core.net.DestinationPolicy;
 import graal.systems.core.FeatureDisabledException;
 import graal.systems.core.InternalException;
@@ -276,6 +277,103 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         return Blocking.call(() -> queryExternal(dataWarehouse, password, statement, page, size));
     }
 
+
+    @Override
+    public Mono<DataWarehouseQueryResult> queryRestricted(Tenant tenant, DataWarehouse dataWarehouse, Secret password,
+                                                          SqlStatement statement, int page, int size, Set<TableEngine> readable) {
+        if (!DataWarehouseEngines.isDedicatedTrino(dataWarehouse)) {
+            return Mono.error(unreadableTable());
+        }
+        if (statement.kind() == SqlStatement.Kind.SHOW_TABLES) {
+            // From the catalog: the engine is not asked, it knows nothing of the caller.
+            return Mono.fromSupplier(() -> showReadableTables(statement.like(), readable, page, size));
+        }
+        // BEFORE anything of the engine: it never sees a statement that names another table, so neither its
+        // answer nor its error messages can tell about one.
+        return Blocking.call(() -> switch (statement.kind()) {
+            case SELECT, EXPLAIN -> {
+                checkNamedTables(statement.sql(), readable);
+                yield statement.sql();
+            }
+            case SHOW_COLUMNS, SHOW_TABLES -> showColumnsOf(statement.table(), readable);
+        }).flatMap(sql -> lakeReaders(tenant, dataWarehouse).flatMap(readers -> Blocking.call(() -> {
+            long start = System.nanoTime();
+            try {
+                return onLake(dataWarehouse, password, this.timeoutSeconds, readers, c -> {
+                    if (statement.kind() != SqlStatement.Kind.SHOW_COLUMNS) {
+                        // Second barrier: what the engine really reads, views unfolded.
+                        checkReadPlan(c, statement.kind() == SqlStatement.Kind.EXPLAIN ? statement.inner() : statement.sql(), readable);
+                    }
+                    return page(c, sql, page, size, start);
+                });
+            } catch (SQLException e) {
+                throw dedicatedFailure(dataWarehouse, e);
+            }
+        })));
+    }
+
+    /** Every table named by the statement is a readable table of the lake, written {@code catalog.schema.table}. */
+    void checkNamedTables(String sql, Set<TableEngine> readable) {
+        List<List<String>> names;
+        try {
+            names = ReadTables.of(sql);
+        } catch (ReadTables.Unreadable e) {
+            throw forbidden(e.getMessage());
+        }
+        for (List<String> name : names) {
+            if (name.size() != 3 || !isReadable(readable, name.get(0), name.get(1), name.get(2))) {
+                throw unreadableTable();
+            }
+        }
+    }
+
+    /** A metadata table ({@code t$files}) follows its table. */
+    private boolean isReadable(Set<TableEngine> readable, String catalog, String schema, String table) {
+        int metadata = table.indexOf('$');
+        return this.trinoCatalog.equals(catalog)
+                && readable.contains(new TableEngine(catalog, schema, metadata > 0 ? table.substring(0, metadata) : table));
+    }
+
+    private String showColumnsOf(List<String> table, Set<TableEngine> readable) {
+        if (table.size() != 3 || !isReadable(readable, table.get(0), table.get(1), table.get(2))) {
+            throw unreadableTable();
+        }
+        return "SHOW COLUMNS FROM " + quote(table.get(0)) + "." + quote(table.get(1)) + "." + quote(table.get(2));
+    }
+
+    private DataWarehouseQueryResult showReadableTables(String like, Set<TableEngine> readable, int page, int size) {
+        java.util.regex.Pattern pattern = like == null ? null : likePattern(like);
+        List<List<Object>> rows = readable.stream()
+                .filter(t -> this.trinoCatalog.equals(t.catalog()) && (pattern == null || pattern.matcher(t.name()).matches()))
+                .sorted(java.util.Comparator.comparing(TableEngine::namespace).thenComparing(TableEngine::name))
+                .map(t -> List.<Object>of(t.name(), t.namespace()))
+                .toList();
+        return fromRows(List.of(new DataWarehouseQueryResult.Column("Table", "varchar"),
+                new DataWarehouseQueryResult.Column("Schema", "varchar")), rows, page, size, System.nanoTime());
+    }
+
+    /** A SQL {@code LIKE} pattern without an escape character, as Trino reads it. */
+    static java.util.regex.Pattern likePattern(String like) {
+        StringBuilder regex = new StringBuilder();
+        for (char ch : like.toCharArray()) {
+            regex.append(switch (ch) {
+                case '%' -> ".*";
+                case '_' -> ".";
+                default -> java.util.regex.Pattern.quote(String.valueOf(ch));
+            });
+        }
+        return java.util.regex.Pattern.compile(regex.toString(), java.util.regex.Pattern.DOTALL);
+    }
+
+    /** {@link #checkTablesRead} with a set of tables instead of a schema. */
+    private void checkReadPlan(Connection c, String sql, Set<TableEngine> readable) throws SQLException {
+        String plan = explainIo(c, sql);
+        checkPlan(plan, (catalog, schema, table) -> isReadable(readable, catalog, schema, table),
+                JdbcDataWarehouseSqlAdapter::unreadableTable);
+        checkOutputOrigins(outputOrigins(c, sql), (catalog, schema, table) -> isReadable(readable, catalog, schema, table),
+                JdbcDataWarehouseSqlAdapter::unreadableTable);
+    }
+
     @Override
     public Mono<DataWarehouseQueryResult> queryForJob(Tenant tenant, DataWarehouse dataWarehouse, Secret password,
                                                       SqlStatement statement, int maxRows, int timeoutSeconds) {
@@ -527,15 +625,24 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
      * </ol>
      */
     void checkTablesRead(Connection c, String sql, String schema) throws SQLException {
-        String plan;
+        String plan = explainIo(c, sql);
+        checkPlan(plan, this.trinoCatalog, schema);
+        checkOutputOrigins(outputOrigins(c, sql), this.trinoCatalog, schema);
+    }
+
+    private String explainIo(Connection c, String sql) throws SQLException {
         try (Statement s = c.createStatement()) {
             s.setQueryTimeout(this.timeoutSeconds);
             try (ResultSet rs = s.executeQuery("EXPLAIN (TYPE IO, FORMAT JSON) " + sql)) {
-                plan = rs.next() ? rs.getString(1) : null;
+                return rs.next() ? rs.getString(1) : null;
             }
         }
-        checkPlan(plan, this.trinoCatalog, schema);
-        checkOutputOrigins(outputOrigins(c, sql), this.trinoCatalog, schema);
+    }
+
+    /** Is this table, as the engine names it, one the query may read? */
+    @FunctionalInterface
+    interface TableRule {
+        boolean allows(String catalog, String schema, String table);
     }
 
     private List<ColumnOrigin> outputOrigins(Connection c, String sql) throws SQLException {
@@ -567,6 +674,12 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
      * tenant, refused for another one.</p>
      */
     static void checkPlan(String planJson, String catalog, String schema) {
+        checkPlan(planJson, (c, s, t) -> catalog.equals(c) && schema.equals(s),
+                () -> forbidden("the query reads a table outside this data warehouse"));
+    }
+
+    /** The same check under any rule on the tables read; {@code refusal}: what a table it rejects throws. */
+    static void checkPlan(String planJson, TableRule rule, java.util.function.Supplier<RuntimeException> refusal) {
         JsonNode plan = readPlan(planJson);
         for (String field : plan.propertyNames()) {
             if (!PLAN_FIELDS.contains(field)) {
@@ -590,8 +703,8 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
             if (inCatalog == null || inSchema == null || inTable == null) {
                 throw forbidden("the query plan names a table without its catalog, schema or name");
             }
-            if (!catalog.equals(inCatalog) || !schema.equals(inSchema)) {
-                throw forbidden("the query reads a table outside this data warehouse");
+            if (!rule.allows(inCatalog, inSchema, inTable)) {
+                throw refusal.get();
             }
         }
     }
@@ -611,6 +724,11 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
      * access rules (session user per schema), outside this adapter.</p>
      */
     static void checkOutputOrigins(List<ColumnOrigin> origins, String catalog, String schema) {
+        checkOutputOrigins(origins, (c, s, t) -> catalog.equals(c) && schema.equals(s),
+                () -> forbidden("the query reads a table outside this data warehouse"));
+    }
+
+    static void checkOutputOrigins(List<ColumnOrigin> origins, TableRule rule, java.util.function.Supplier<RuntimeException> refusal) {
         for (ColumnOrigin o : origins) {
             boolean noCatalog = StringUtils.isBlank(o.catalog());
             boolean noSchema = StringUtils.isBlank(o.schema());
@@ -618,8 +736,8 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
             if (noCatalog && noSchema && noTable) {
                 continue;
             }
-            if (noCatalog || noSchema || noTable || !catalog.equals(o.catalog()) || !schema.equals(o.schema())) {
-                throw forbidden("the query reads a table outside this data warehouse");
+            if (noCatalog || noSchema || noTable || !rule.allows(o.catalog(), o.schema(), o.table())) {
+                throw refusal.get();
             }
         }
     }
@@ -644,6 +762,11 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
     private static String text(JsonNode parent, String field) {
         JsonNode node = parent != null && parent.isObject() ? parent.get(field) : null;
         return node != null && node.isString() && !node.stringValue().isBlank() ? node.stringValue() : null;
+    }
+
+    /** One refusal for a table the caller cannot read and for one that does not exist; it names neither (ADR 0131). */
+    static RuntimeException unreadableTable() {
+        return new graal.systems.core.ForbiddenException(StandardErrorCodes.DATAWAREHOUSE_TABLE_FORBIDDEN.getError());
     }
 
     private static RuntimeException forbidden(String reason) {

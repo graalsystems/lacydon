@@ -60,6 +60,7 @@ describe('toToolErrorPayload', () => {
       [
         'DATAWAREHOUSE_QUERY_INVALID',
         'DATAWAREHOUSE_QUERY_FORBIDDEN',
+        'DATAWAREHOUSE_TABLE_FORBIDDEN',
         'DATAWAREHOUSE_QUERY_FAILED',
         'DATAWAREHOUSE_QUERY_TIMEOUT',
       ].map((code) => [code, toToolErrorPayload(new ApiError(400, { code, message: 'm' })).kind]),
@@ -67,6 +68,7 @@ describe('toToolErrorPayload', () => {
     expect(kinds).toEqual({
       DATAWAREHOUSE_QUERY_INVALID: 'query_refused',
       DATAWAREHOUSE_QUERY_FORBIDDEN: 'query_refused',
+      DATAWAREHOUSE_TABLE_FORBIDDEN: 'query_refused',
       DATAWAREHOUSE_QUERY_FAILED: 'query_failed',
       DATAWAREHOUSE_QUERY_TIMEOUT: 'query_failed',
     });
