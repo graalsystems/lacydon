@@ -1179,14 +1179,20 @@ folder if upstream is fixed, and go back to the direct copy.
 `polaris.image`), placed here for the same reason as `trino`: this is the pipeline that rebuilds, scans,
 signs and publishes (`graal-runtime/polaris:<SHA>`). Derived from the byte-for-byte copy
 `graal/polaris:1.8.0` (since 2026-11-11; the CI mirror check refuses an out-of-sync `FROM`). Departure from ADR 0087 §1 decided by
-Vincent on 2026-11-11 ("Clarification of 2026-11-11" in the ADR). A single difference from upstream, TLS
-trust:
+Vincent on 2026-11-11 ("Clarification of 2026-11-11" in the ADR). Two differences from upstream, TLS trust and
+(since 2026-12-24) two libraries:
 
 | What | Upstream 1.8.0 | Derived image |
 |---|---|---|
 | `ca-certificates` (UBI 9, `ubi-9-baseos-rpms`) | 2025.2.80_v9.0.305-91.el9 — CVE-2026-114406, CRITICAL | **2026.2.92_v9.0.319-90.3.el9_8**, exact version, checked at build time |
 | eMudhra / emSign anchors of the system store (`trust list --filter=ca-anchors`) | 6 | **0** (5 on the blocklist `/etc/pki/ca-trust/source/blocklist/`) |
 | eMudhra roots in the JRE cacerts (link to `/etc/pki/ca-trust/extracted/java/cacerts`, produced by `update-ca-trust`) | 4 out of 146 entries | **0** out of 117 |
+| `httpclient5` | 5.6.3 — CVE-2026-71290, CRITICAL | **5.6.4** |
+| `kafka-clients` | 4.2.1 — CVE-2026-110985, CVE-2026-111108, CVE-2026-111115, CRITICAL | **4.2.2** |
+
+The two jars are replaced IN PLACE, under upstream's file name: Quarkus loads the jars listed in its build-time
+index. Content checked by SHA-256 at build time and by `smoke.sh`. Why not Polaris 1.9.1: it still ships
+`kafka-clients` 4.2.1 (Trivy, 2026-12-24) and requires a migration of the database schema.
 
 The fixed package alone is not enough: it keeps five emSign anchors, including "emSign Root CA - G1"
 in `tls-ca-bundle.pem` and in the Java cacerts (measured on 2026-11-11). Same move as
@@ -1212,7 +1218,7 @@ successfully", then "1 realm(s) already bootstrapped"), server with external aut
 upstream: nothing else changes). The smoke on the upstream image fails, as expected, on the package
 version. To go back to the direct copy: delete this folder and its Trigger, and put back
 `VALUES=deploy/graal/values.yaml:polaris.image` in `polaris.env`, when an upstream version > 1.8.0
-carries a fixed `ca-certificates` and no eMudhra anchor.
+carries a fixed `ca-certificates`, no eMudhra anchor, and the two fixed libraries.
 
 ### polaris-admin-tool
 
@@ -1220,7 +1226,8 @@ carries a fixed `ca-certificates` and no eMudhra anchor.
 `polaris.adminToolImage`), which creates the schema and the realm's `root` principal. [ADR 0116](../docs/adr/0116-derived-images-for-tls-trust.md)
 (Vincent's decision of 2026-11-12). The `polaris` Dockerfile, except for the base: the copy
 `graal/polaris-admin-tool:1.8.0` at the same digest (since 2026-11-12). Same table as `polaris`: `ca-certificates` 2025.2.80 →
-**2026.2.92**, eMudhra anchors of the system store → **0** (5 on the blocklist), JRE cacerts **0** out of 117.
+**2026.2.92**, eMudhra anchors of the system store → **0** (5 on the blocklist), JRE cacerts **0** out of 117,
+and `httpclient5` 5.6.3 → **5.6.4** (since 2026-12-24; the tool ships no `kafka-clients`).
 
 Measured on 2026-11-12 (base `apache/polaris-admin-tool@sha256:34dde19b…`, same amd64 manifest as the copy):
 `docker build` green (guard passed); `smoke.sh` green — uid 10000:10001 by default, package, 0 eMudhra everywhere,

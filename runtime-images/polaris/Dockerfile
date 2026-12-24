@@ -5,7 +5,7 @@
 # 2026-11-11" of the ADR. First CI build: the `graal-runtime-polaris-trigger` Trigger arrived in the same
 # commit as this file (#812) and did not exist yet at push time; the next commit is the one that launches it.
 #
-# ONE single intended difference from upstream: TLS trust.
+# Two intended differences from upstream: TLS trust (1 to 3) and the CRITICAL libraries (4).
 #   1. `ca-certificates` 2025.2.80 (upstream UBI 9 base) → 2026.2.92, EXACT version, from the
 #      UBI 9 repositories the image already declares (ubi-9-baseos-rpms): CVE-2026-114406, distrust of
 #      compromised eMudhra intermediates (same matter as CVE-2026-114820, openjdk.org/emudhra).
@@ -21,6 +21,13 @@
 #   3. Build GUARD: the build FAILS if the ca-certificates version is not the pinned one, or
 #      if a single eMudhra/emSign anchor remains in the system store, in the PEM bundles served
 #      to clients (tls, email, objsign) or in the JRE cacerts.
+#   4. CRITICAL libraries of the 1.8.0 server, replaced by the patch release that fixes them (2026-12-24;
+#      upstream 1.9.1 still ships kafka-clients 4.2.1 and requires a schema migration):
+#        httpclient5 5.6.3 → 5.6.4 (CVE-2026-71290);
+#        kafka-clients 4.2.1 → 4.2.2 (CVE-2026-110985, CVE-2026-111108, CVE-2026-111115).
+#      Same Java packages (kafka-clients only asks for a newer lz4-java, 1.11.2; the base has 1.11.1). The FILE NAME keeps the upstream version: Quarkus reads the
+#      jars at the paths of its build-time index (quarkus/quarkus-application.dat). The content is the one of the fixed
+#      version: SHA-256 checked by the build and by smoke.sh.
 #
 # We keep the upstream identity, command (/opt/jboss/container/java/run/run-java.sh), directory and
 # layout. `USER 10000:10001` = upstream `polaris` (uid=10000 gid=10001, measured),
@@ -73,5 +80,20 @@ RUN set -eu; \
       || { echo "eMudhra root left in the JRE cacerts" >&2; exit 1; }; \
     [ "$(readlink -f /usr/lib/jvm/jre/lib/security/cacerts)" = /etc/pki/ca-trust/extracted/java/cacerts ] \
       || { echo "the JRE cacerts is no longer the one from update-ca-trust" >&2; exit 1; }
+# The CRITICAL libraries (point 4). `replace` refuses a file the base no longer ships: a new base forces a review.
+RUN set -eu; \
+    m2=https://repo1.maven.org/maven2; lib=/deployments/lib/main; \
+    replace() { \
+      [ -f "$lib/$1" ] || { echo "$1 is no longer in the base: review this step" >&2; exit 1; }; \
+      curl -fsSL --retry 3 -o /tmp/new.jar "$m2/$2"; \
+      echo "$3  /tmp/new.jar" | sha256sum -c -; \
+      cat /tmp/new.jar > "$lib/$1"; rm /tmp/new.jar; \
+    }; \
+    replace org.apache.httpcomponents.client5.httpclient5-5.6.3.jar \
+      org/apache/httpcomponents/client5/httpclient5/5.6.4/httpclient5-5.6.4.jar \
+      bdef5f8841145cd76c4c605ff301bc840eea0d5292332b7b892a93316c0d8ee1; \
+    replace org.apache.kafka.kafka-clients-4.2.1.jar \
+      org/apache/kafka/kafka-clients/4.2.2/kafka-clients-4.2.2.jar \
+      109b6c65c134fd65a424563c8377510f4d42e278e9fef0961d0450173e65496a
 
 USER 10000:10001
