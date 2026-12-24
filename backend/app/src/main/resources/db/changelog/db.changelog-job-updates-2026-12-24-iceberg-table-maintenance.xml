@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-24-iceberg-table-maintenance.xml">
+
+    <!-- ADR 0135: the queue and history of lake table maintenance. At most one queued or running row per table
+         (partial unique index). ADDITIVE table, timestamptz from the start (ADR 0031). Rollback: drop the table
+         (the history is lost, the lake is not touched). -->
+    <changeSet author="graal" id="updates-2026-12-24-iceberg-table-maintenance">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="iceberg_table_maintenance"/>
+            </not>
+        </preConditions>
+        <createTable tableName="iceberg_table_maintenance">
+            <column name="id" type="VARCHAR(36)">
+                <constraints primaryKey="true" primaryKeyName="pk_iceberg_table_maintenance" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="table_name" type="VARCHAR(1024)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="operations" type="VARCHAR(80)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="done_operations" type="VARCHAR(80)"/>
+            <column name="retention_days" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="target_file_size_mb" type="INT"/>
+            <column name="state" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="requested_by" type="VARCHAR(255)"/>
+            <column name="requested_at" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="started_at" type="TIMESTAMPTZ"/>
+            <column name="finished_at" type="TIMESTAMPTZ"/>
+            <column name="next_attempt_at" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="lease_until" type="TIMESTAMPTZ"/>
+            <column name="holder" type="VARCHAR(36)"/>
+            <column name="takeovers" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="waiting_engine" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="before_data_files" type="BIGINT"/>
+            <column name="before_total_bytes" type="BIGINT"/>
+            <column name="before_snapshots" type="BIGINT"/>
+            <column name="after_data_files" type="BIGINT"/>
+            <column name="after_total_bytes" type="BIGINT"/>
+            <column name="after_snapshots" type="BIGINT"/>
+            <column name="last_error" type="VARCHAR(1024)"/>
+        </createTable>
+        <sql>create unique index if not exists ux_iceberg_table_maintenance_active on ${database.defaultSchemaName}.iceberg_table_maintenance (tenant_id, table_name) where state in ('queued', 'running')</sql>
+        <createIndex tableName="iceberg_table_maintenance" indexName="ix_iceberg_table_maintenance_history">
+            <column name="tenant_id"/>
+            <column name="table_name"/>
+            <column name="requested_at"/>
+        </createIndex>
+        <createIndex tableName="iceberg_table_maintenance" indexName="ix_iceberg_table_maintenance_due">
+            <column name="state"/>
+            <column name="next_attempt_at"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="iceberg_table_maintenance"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

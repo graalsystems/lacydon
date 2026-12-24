@@ -171,6 +171,10 @@ public enum StandardErrorCodes {
     DEVICE_IDENTITY_UNSUPPORTED("DEVICE_IDENTITY_UNSUPPORTED", "Device %s is an edge agent: in v1 no job identity, secret or registry credential is ever sent to a device (ADR 0085); %s"),
     DEVICE_SPEC_TOO_LARGE("DEVICE_SPEC_TOO_LARGE", "Device %s: the run command would weigh %s bytes, %s at most (code and files travel inside the signed command)"),
     INVALID_DEFINITION("INVALID_DEFINITION", "%s"),
+    // ADR 0135: maintenance of lake tables.
+    TABLE_MAINTENANCE_ACTIVE("TABLE_MAINTENANCE_ACTIVE", "A maintenance of table %s is already queued or running"),
+    TABLE_MAINTENANCE_STARTED("TABLE_MAINTENANCE_STARTED", "Only a queued maintenance can be cancelled; this one is %s"),
+    TABLE_MAINTENANCE_NOT_FOUND("TABLE_MAINTENANCE_NOT_FOUND", "Maintenance %s doesn't exist"),
     INVALID_LOG_CURSOR("INVALID_LOG_CURSOR", "Log cursor is invalid: %s"),
     LOG_STREAM_LIMIT("LOG_STREAM_LIMIT", "Too many live log streams open (%s), retry later or read the logs with a cursor"),
     // Lot L05 (F4.2, F4.3, 2026-10-10): CLEAN refusals, before any Kubernetes object.
