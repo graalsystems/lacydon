@@ -105,13 +105,14 @@ public class VerificationManager implements VerificationManagerInputPort {
         return verification
                 .flatMap(e -> {
 
+                    // Out of attempts: the code is dead, the right one included.
+                    if (e.getRemainingAttempts() <= 0) {
+                        return Mono.just(VerificationStatus.UPPER_LIMIT);
+                    }
                     // Check value
                     if (!e.getCode().equals(code)) {
-                        if (e.getRemainingAttempts() < 2) {
-                            return this.verificationRepositoryAdapter.decrementRemainingAttemptsByCode(type, value, code)
-                                    .thenReturn(VerificationStatus.UPPER_LIMIT);
-                        }
-                        return Mono.just(VerificationStatus.WRONG);
+                        return this.verificationRepositoryAdapter.decrementRemainingAttempts(type, value)
+                                .thenReturn(e.getRemainingAttempts() < 2 ? VerificationStatus.UPPER_LIMIT : VerificationStatus.WRONG);
                     }
 
                     // Check if expired (more than 20 minutes)

@@ -133,10 +133,11 @@ public class R2dbcVerificationRepositoryAdapterImpl implements VerificationRepos
     }
 
     @Override
-    public Mono<Void> decrementRemainingAttemptsByCode(VerificationType type, String value, String code) {
+    public Mono<Void> decrementRemainingAttempts(VerificationType type, String value) {
+        // by type and value: a wrong code designates no row
         return this.databaseClient
-                .sql("update s_notification.verification set remaining_attempts = remaining_attempts - 1 where type = :type and value = :value and code = :code")
-                .bind("code", code)
+                .sql("update s_notification.verification set remaining_attempts = remaining_attempts - 1 "
+                        + "where type = :type and value = :value and remaining_attempts > 0")
                 .bind("type", type.getType().toLowerCase(Locale.ROOT))
                 .bind("value", value)
                 .then();

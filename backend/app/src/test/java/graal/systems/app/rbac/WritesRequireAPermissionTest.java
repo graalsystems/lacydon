@@ -106,8 +106,8 @@ class WritesRequireAPermissionTest extends FullContextTest {
                 contentType = String.valueOf(content.keySet().iterator().next());
             }
             String accept = "*/*";
-            // a DELETE names what it deletes in its query string
-            String query = "delete".equals(method) ? requiredQuery(merged, (Map<String, Object>) item, op) : "";
+            // without its required parameters a request does not reach its route
+            String query = requiredQuery(merged, (Map<String, Object>) item, op);
             if (op.get("responses") instanceof Map<?, ?> responses) {
                 for (Map.Entry<?, ?> e : responses.entrySet()) {
                     String code = String.valueOf(e.getKey());
@@ -191,9 +191,8 @@ class WritesRequireAPermissionTest extends FullContextTest {
         WebTestClient.RequestBodySpec spec = this.client.method(HttpMethod.valueOf(op.method())).uri(withQuery(concrete(op.path()), op.query()))
                 .header("X-Tenant", TENANT_A)
                 .header("Authorization", "Bearer " + token)
-                // an upload route matches on `Accept: multipart/form-data`: */* reaches it when no 2xx body is declared
-                .accept(!"*/*".equals(op.accept()) ? MediaType.parseMediaType(op.accept())
-                        : String.valueOf(op.contentType()).startsWith("multipart/") ? MediaType.ALL : MediaType.APPLICATION_JSON);
+                // `*/*` when no 2xx body is declared: a route that matches on its Accept is reached
+                .accept("*/*".equals(op.accept()) ? MediaType.ALL : MediaType.parseMediaType(op.accept()));
         EntityExchangeResult<String> result;
         if (op.hasBody()) {
             String type = op.contentType();

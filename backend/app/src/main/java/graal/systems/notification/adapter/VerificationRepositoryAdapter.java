@@ -27,7 +27,7 @@ public interface VerificationRepositoryAdapter {
 
     Mono<Void> deleteVerificationByCode(VerificationType type, String value, String code);
 
-    Mono<Void> decrementRemainingAttemptsByCode(VerificationType type, String value, String code);
+    Mono<Void> decrementRemainingAttempts(VerificationType type, String value);
 
 //    Mono<Void> updateCodeByTypeAndValue(VerificationType type, String value, String code);
 }
