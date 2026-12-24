@@ -8,7 +8,7 @@
 # measured on 2026-11-12). The tool only talks to PostgreSQL, without TLS to a public CA: the exposure is
 # low, but it was the only image of the catalog that still justified the .trivyignore.yaml exception.
 #
-# ONE single intended difference from upstream, TLS trust — the three points of runtime-images/polaris:
+# Two intended differences from upstream, TLS trust and a CRITICAL library — the points of runtime-images/polaris:
 #   1. `ca-certificates` → 2026.2.92, EXACT version, from the UBI 9 repositories the image already declares
 #      (ubi-9-baseos-rpms); its %post regenerates the system store AND the JRE cacerts
 #      (/usr/lib/jvm/jre/lib/security/cacerts → /etc/pki/java/cacerts → /etc/pki/ca-trust/extracted/java/cacerts).
@@ -16,6 +16,8 @@
 #      update-ca-trust.
 #   3. Build GUARD: package version, no eMudhra anchor in the system store, the PEM bundles or the
 #      JRE cacerts, and the JRE cacerts still the one from update-ca-trust.
+#   4. httpclient5 5.6.3 → 5.6.4 (CVE-2026-71290, CRITICAL), as in runtime-images/polaris (2026-12-24). The tool
+#      ships no kafka-clients. The FILE NAME keeps the upstream version (index of Quarkus).
 #
 # We keep the upstream identity, command (/opt/jboss/container/java/run/run-java.sh), directory (/home/polaris)
 # and layout. `USER 10000:10001` = upstream `polaris`, in numeric form; the chart already sets
@@ -68,5 +70,17 @@ RUN set -eu; \
       || { echo "eMudhra root left in the JRE cacerts" >&2; exit 1; }; \
     [ "$(readlink -f /usr/lib/jvm/jre/lib/security/cacerts)" = /etc/pki/ca-trust/extracted/java/cacerts ] \
       || { echo "the JRE cacerts is no longer the one from update-ca-trust" >&2; exit 1; }
+# The CRITICAL libraries (point 4). `replace` refuses a file the base no longer ships: a new base forces a review.
+RUN set -eu; \
+    m2=https://repo1.maven.org/maven2; lib=/deployments/lib/main; \
+    replace() { \
+      [ -f "$lib/$1" ] || { echo "$1 is no longer in the base: review this step" >&2; exit 1; }; \
+      curl -fsSL --retry 3 -o /tmp/new.jar "$m2/$2"; \
+      echo "$3  /tmp/new.jar" | sha256sum -c -; \
+      cat /tmp/new.jar > "$lib/$1"; rm /tmp/new.jar; \
+    }; \
+    replace org.apache.httpcomponents.client5.httpclient5-5.6.3.jar \
+      org/apache/httpcomponents/client5/httpclient5/5.6.4/httpclient5-5.6.4.jar \
+      bdef5f8841145cd76c4c605ff301bc840eea0d5292332b7b892a93316c0d8ee1
 
 USER 10000:10001
