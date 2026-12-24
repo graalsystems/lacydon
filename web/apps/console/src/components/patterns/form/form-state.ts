@@ -11,7 +11,7 @@
  * that rebuilds the contract shape. A single rule to remember, and readable zod
  * schemas.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ZodType } from 'zod';
 
 export type FormValues = Record<string, unknown>;
@@ -38,6 +38,10 @@ export type FormApi = {
  */
 export function useResourceForm(schema: ZodType, initialValues: FormValues): FormApi {
   const [values, setValues] = useState<FormValues>(initialValues);
+  // What was typed last, for the checks. A list sets its value and loses the focus in the same
+  // gesture, before any render: `values` still holds the former value there, and the check would
+  // call a choice that was just made missing.
+  const latest = useRef<FormValues>(initialValues);
   // Comparison reference for `isDirty`, serialized: a `useRef` would be read during render.
   const [baseline, setBaseline] = useState(() => JSON.stringify(initialValues));
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
@@ -48,7 +52,8 @@ export function useResourceForm(schema: ZodType, initialValues: FormValues): For
   const errors = useMemo(() => ({ ...clientErrors, ...serverErrors }), [clientErrors, serverErrors]);
 
   const setValue = useCallback((name: string, value: unknown) => {
-    setValues((current) => ({ ...current, [name]: value }));
+    latest.current = { ...latest.current, [name]: value };
+    setValues(latest.current);
     // An error (server OR client) on a field disappears as soon as the field is touched.
     // Two reasons: a server error that sticks after correction suggests nothing has
     // changed; and a client error that only clears on `blur` makes the layout jump
@@ -74,22 +79,23 @@ export function useResourceForm(schema: ZodType, initialValues: FormValues): For
   const blur = useCallback(
     (name: string) => {
       setTouched((current) => ({ ...current, [name]: true }));
-      setClientErrors(validate(values));
+      setClientErrors(validate(latest.current));
     },
-    [validate, values],
+    [validate],
   );
 
   const submit = useCallback(() => {
     setAttempted(true);
-    const found = validate(values);
+    const found = validate(latest.current);
     setClientErrors(found);
-    return { ok: Object.keys(found).length === 0, values };
-  }, [validate, values]);
+    return { ok: Object.keys(found).length === 0, values: latest.current };
+  }, [validate]);
 
   const reset = useCallback(
     (next?: FormValues) => {
       const target = next ?? initialValues;
       setBaseline(JSON.stringify(target));
+      latest.current = target;
       setValues(target);
       setClientErrors({});
       setServerErrors({});
