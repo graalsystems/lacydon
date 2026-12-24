@@ -517,12 +517,16 @@ public abstract class AbstractRbacService implements RbacService {
         }
     }
 
+    /**
+     * A pattern is either the permission itself or {@code <prefix>/*}. The slash stays in the prefix: without it
+     * {@code /identity/*} also opened {@code /identity-provider/…}.
+     */
     protected static boolean checkPermissions(String permission, List<String> permissions) {
         return Objects.requireNonNull(permissions)
                 .stream()
                 .map(p -> {
-                    if (p.endsWith("*")) {
-                        return permission.startsWith(p.substring(0, p.length() - 2));
+                    if (p.endsWith("/*")) {
+                        return permission.startsWith(p.substring(0, p.length() - 1));
                     }
                     return permission.equals(p);
                 })
