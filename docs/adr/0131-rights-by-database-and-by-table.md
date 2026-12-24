@@ -36,8 +36,14 @@ organization. The documentation said rights went down to the table.
      whether the table exists or not. It names the first such table of the text, as the caller wrote it; a table the
      text does not name (behind a view) is never named;
    - `SHOW TABLES`, `SHOW COLUMNS` and `GET /datawarehouses/{id}/tables` answer with the readable tables only.
-6. Previews, snapshots and statistics of a table follow the right on the table.
-7. **The engine asks the catalog** through an input port of the catalog context (`TableAccessInputPort`): may
+6. **Listing the lake works for whoever reads the whole of it.** It failed on a dedicated engine: the account that
+   reads the lake has no right on the `system` catalog, where the driver's metadata calls look. Tables and columns
+   are listed by statements instead, and `GET /datawarehouses/{id}/tables` gives everybody the name a query writes,
+   `catalog.schema.table`. Such a reader's session starts in the tenant's schema, so `SELECT * FROM sales` works as
+   it does in a `CREATE TABLE AS`. A restricted session keeps no default: a name the check misread would reach
+   nothing.
+7. Previews, snapshots and statistics of a table follow the right on the table.
+8. **The engine asks the catalog** through an input port of the catalog context (`TableAccessInputPort`): may
    this principal read this engine table, and which engine tables may it read. Other contexts reach it through a
    bridge.
 
@@ -45,7 +51,8 @@ organization. The documentation said rights went down to the table.
 
 SQL jobs, `CREATE TABLE AS`, Spark, Python, notebooks and low-code pipelines run with storage access that is not
 divided by table: they read the whole lake or nothing, with the right on the organization. The REST catalog is
-not told about database and table rights. Lineage stays visible by layer.
+not told about database and table rights. Lineage stays visible by layer. The schemas that remain on the former
+shared Trino keep their rule, the right on the data warehouse.
 
 ## Consequences
 

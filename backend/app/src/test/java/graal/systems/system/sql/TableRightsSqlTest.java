@@ -14,24 +14,36 @@ import graal.systems.core.InternalException;
 import graal.systems.core.Tenant;
 import graal.systems.core.catalog.TableEngine;
 import graal.systems.system.DataWarehouse;
+import graal.systems.system.DataWarehouseQueryResult;
+import graal.systems.system.Table;
 import graal.systems.system.TrinoOptions;
+import graal.systems.system.adapter.EngineWriterCredentialsAdapter;
 import graal.systems.system.domain.sql.ReadOnlySqlClassifier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
+import org.mockito.Mockito;
+import org.springframework.beans.factory.ObjectProvider;
+import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 
 /**
  * SQL under rights by table (ADR 0131). The {@code t-*} fixtures of {@code sql/trino-483/explain-io} were captured
@@ -158,9 +170,69 @@ class TableRightsSqlTest {
         TableEngine other = new TableEngine("iceberg", "t_x", "zz_archive");
         StepVerifier.create(this.adapter.queryRestricted(tenant(), dedicated(), null, ReadOnlySqlClassifier.classify(sql), 0, 10,
                         Set.of(ORDERS, other, new TableEngine("hive", "h", "elsewhere"))))
-                .assertNext(r -> assertThat(r.getRows()).extracting(row -> row.getFirst().toString())
-                        .containsExactly(expected.split(",")))
+                .assertNext(r -> {
+                    assertThat(r.getColumns()).extracting(DataWarehouseQueryResult.Column::getName).containsExactly("Table", "Schema", "Catalog");
+                    assertThat(r.getRows()).containsExactlyElementsOf(java.util.Arrays.stream(expected.split(","))
+                            .map(name -> List.<Object>of(name, "t_x", "iceberg")).toList());
+                })
                 .verifyComplete();
+    }
+
+    /**
+     * Played on 2026-12-24 on {@code trinodb/trino:483} with the access rules of the chart: the account that reads the
+     * lake is refused the {@code system} catalog, where the driver's own metadata calls look, and answers these.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "SELECT * FROM orders|SELECT * FROM orders",
+            "SHOW TABLES|SELECT table_name AS \"Table\", table_schema AS \"Schema\", table_catalog AS \"Catalog\" "
+                    + "FROM \"iceberg\".information_schema.tables WHERE table_schema = 't_x' ORDER BY table_name",
+            "SHOW TABLES LIKE 'ord%'|SELECT table_name AS \"Table\", table_schema AS \"Schema\", table_catalog AS \"Catalog\" "
+                    + "FROM \"iceberg\".information_schema.tables WHERE table_schema = 't_x' AND table_name LIKE 'ord%' ORDER BY table_name",
+            "SHOW COLUMNS FROM orders|SHOW COLUMNS FROM \"orders\"",
+            "DESCRIBE iceberg.t_x.orders|SHOW COLUMNS FROM \"iceberg\".\"t_x\".\"orders\""})
+    @DisplayName("a reader of the whole lake: the session starts in the tenant's schema, and the lake is listed by statements")
+    void theSessionOfTheWholeLake(String sql, String sent) throws Exception {
+        Connection connection = Mockito.mock(Connection.class, Mockito.RETURNS_DEEP_STUBS);
+        JdbcDataWarehouseSqlAdapter lake = Mockito.spy(this.adapter);
+        // What the REST catalog of a dedicated engine brings: an account that reads the lake.
+        EngineWriterCredentialsAdapter accounts = Mockito.mock(EngineWriterCredentialsAdapter.class);
+        Mockito.when(accounts.readerUser()).thenReturn("graal_reader");
+        Mockito.when(accounts.readerPasswords(any(), any())).thenReturn(Mono.just(List.of("xxxxxxxx")));
+        ObjectProvider<EngineWriterCredentialsAdapter> provider = Mockito.mock();
+        Mockito.when(provider.getIfAvailable()).thenReturn(accounts);
+        lake.setWriterCredentials(provider);
+        Mockito.doReturn(connection).when(lake).dedicatedConnection(any(), eq("graal_reader"), any(), anyInt());
+
+        StepVerifier.create(lake.query(tenant(), dedicated(), null, ReadOnlySqlClassifier.classify(sql), 0, 10)).expectNextCount(1).verifyComplete();
+
+        InOrder order = Mockito.inOrder(connection);
+        order.verify(connection).setCatalog("iceberg");
+        order.verify(connection).setSchema("t_x");
+        order.verify(connection).createStatement();
+        Mockito.verify(connection.createStatement()).executeQuery(sent);
+        Mockito.verify(connection, Mockito.never()).getMetaData();
+    }
+
+    @Test
+    @DisplayName("SHOW TABLES LIKE on the lake: the pattern stays one literal")
+    void thePatternIsALiteral() {
+        assertThat(this.adapter.lakeTables(tenant(), "o'r%")).contains(" AND table_name LIKE 'o''r%' ");
+    }
+
+    @Test
+    @DisplayName("GET /tables gives the name to write in a query: the catalog and the schema in front when the engine says them")
+    void namesToWriteInAQuery() {
+        JdbcDataWarehouseSqlAdapter listing = Mockito.spy(this.adapter);
+        for (var expected : Map.of(List.<Object>of("orders", "t_x", "iceberg"), "iceberg.t_x.orders",
+                List.<Object>of("events", "raw"), "raw.events", List.<Object>of("events"), "events").entrySet()) {
+            DataWarehouseQueryResult result = new DataWarehouseQueryResult();
+            result.setRows(List.of(expected.getKey()));
+            Mockito.doReturn(Mono.just(result)).when(listing).query(any(), any(), any(), any(), anyInt(), anyInt());
+
+            StepVerifier.create(listing.findTables(tenant(), dedicated(), null).map(Table::getName))
+                    .expectNext(expected.getValue()).verifyComplete();
+        }
     }
 
     @Test

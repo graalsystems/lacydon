@@ -78,8 +78,8 @@ right away.
   on its database or above.
 - The owner of a layer can share the layer, one of its databases or one of its tables.
 - In SQL, on your organization's dedicated warehouse, a query runs when you can read **every** table it names.
-  Without the right on the whole organization, write tables as `iceberg.schema.table` (`SHOW TABLES` lists
-  them in that form's parts).
+  Without the right on the whole organization, write tables as `iceberg.schema.table`: `SHOW TABLES` gives
+  the three parts.
 - Jobs, `CREATE TABLE AS`, Spark, Python, notebooks and low-code pipelines read the whole lake or nothing:
   they require the catalog read right on the organization.
 

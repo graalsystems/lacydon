@@ -169,7 +169,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 .sorted(java.util.Comparator.comparing(TableEngine::namespace).thenComparing(TableEngine::name))
                 .map(t -> {
                     Table table = new Table();
-                    table.setName(t.namespace() + "." + t.name());
+                    table.setName(t.catalog() + "." + t.namespace() + "." + t.name());
                     return table;
                 })
                 .toList()))

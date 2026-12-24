@@ -36,6 +36,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.time.Instant;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * The SQL engines of a warehouse, over JDBC (ADR 0020, ADR 0021 D-O12).
@@ -256,9 +257,15 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
                 .flatMapMany(r -> Flux.fromIterable(r.getRows()))
                 .map(row -> {
                     Table table = new Table();
-                    // With a 2nd column (undeclared schema), the name is "schema.table".
-                    String schema = row.size() > 1 && row.get(1) != null ? String.valueOf(row.get(1)) : null;
-                    table.setName(schema == null ? String.valueOf(row.get(0)) : schema + "." + row.get(0));
+                    // The name to write in a query: "schema.table" with a 2nd column (undeclared schema),
+                    // "catalog.schema.table" with a 3rd one (the lake of a dedicated Trino).
+                    StringBuilder name = new StringBuilder(String.valueOf(row.get(0)));
+                    for (Object container : row.subList(1, row.size())) {
+                        if (container != null) {
+                            name.insert(0, container + ".");
+                        }
+                    }
+                    table.setName(name.toString());
                     return table;
                 });
     }
@@ -338,7 +345,11 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         if (table.size() != 3 || !isReadable(readable, table.get(0), table.get(1), table.get(2))) {
             throw unreadableTable(table);
         }
-        return "SHOW COLUMNS FROM " + quote(table.get(0)) + "." + quote(table.get(1)) + "." + quote(table.get(2));
+        return showColumnsFrom(table);
+    }
+
+    private static String showColumnsFrom(List<String> table) {
+        return "SHOW COLUMNS FROM " + table.stream().map(JdbcDataWarehouseSqlAdapter::quote).collect(Collectors.joining("."));
     }
 
     private DataWarehouseQueryResult showReadableTables(String like, Set<TableEngine> readable, int page, int size) {
@@ -346,10 +357,11 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
         List<List<Object>> rows = readable.stream()
                 .filter(t -> this.trinoCatalog.equals(t.catalog()) && (pattern == null || pattern.matcher(t.name()).matches()))
                 .sorted(java.util.Comparator.comparing(TableEngine::namespace).thenComparing(TableEngine::name))
-                .map(t -> List.<Object>of(t.name(), t.namespace()))
+                .map(t -> List.<Object>of(t.name(), t.namespace(), t.catalog()))
                 .toList();
         return fromRows(List.of(new DataWarehouseQueryResult.Column("Table", "varchar"),
-                new DataWarehouseQueryResult.Column("Schema", "varchar")), rows, page, size, System.nanoTime());
+                new DataWarehouseQueryResult.Column("Schema", "varchar"),
+                new DataWarehouseQueryResult.Column("Catalog", "varchar")), rows, page, size, System.nanoTime());
     }
 
     /** A SQL {@code LIKE} pattern without an escape character, as Trino reads it. */
@@ -385,8 +397,10 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
             return lakeReaders(tenant, dataWarehouse).flatMap(readers -> Blocking.call(() -> {
                 long start = System.nanoTime();
                 try {
-                    return onLake(dataWarehouse, password, timeout, readers,
-                            c -> page(c, statement.sql(), 0, maxRows, start, MAX_CELL_CHARS, JOB_MAX_CHARS, timeout));
+                    return onLake(dataWarehouse, password, timeout, readers, c -> {
+                        startInLake(c, tenant, readers);
+                        return page(c, statement.sql(), 0, maxRows, start, MAX_CELL_CHARS, JOB_MAX_CHARS, timeout);
+                    });
                 } catch (SQLException e) {
                     throw dedicatedFailure(dataWarehouse, e);
                 }
@@ -836,14 +850,43 @@ public class JdbcDataWarehouseSqlAdapter implements DataWarehouseSqlAdapter {
                                                     int page, int size, List<String> readers) {
         long start = System.nanoTime();
         try {
-            return onLake(dataWarehouse, password, this.timeoutSeconds, readers, c -> switch (statement.kind()) {
-                case SELECT, EXPLAIN -> page(c, statement.sql(), page, size, start);
-                case SHOW_TABLES -> metadataTables(c, dataWarehouse.getOptions(), statement.like(), page, size, start);
-                case SHOW_COLUMNS -> metadataColumns(c, dataWarehouse.getOptions(), statement.table(), page, size, start);
+            return onLake(dataWarehouse, password, this.timeoutSeconds, readers, c -> {
+                boolean lake = startInLake(c, tenant, readers);
+                // The account that reads the lake has no right on the "system" catalog, where the driver's own
+                // metadata calls look ("Cannot access catalog system"): the lake is listed by statements.
+                return switch (statement.kind()) {
+                    case SELECT, EXPLAIN -> page(c, statement.sql(), page, size, start);
+                    case SHOW_TABLES -> lake ? page(c, lakeTables(tenant, statement.like()), page, size, start)
+                            : metadataTables(c, dataWarehouse.getOptions(), statement.like(), page, size, start);
+                    case SHOW_COLUMNS -> lake ? page(c, showColumnsFrom(statement.table()), page, size, start)
+                            : metadataColumns(c, dataWarehouse.getOptions(), statement.table(), page, size, start);
+                };
             });
         } catch (SQLException e) {
             throw dedicatedFailure(dataWarehouse, e);
         }
+    }
+
+    /**
+     * The session of a reader of the WHOLE lake starts in the tenant's schema: a short name is one of its tables, as on
+     * the platform Trino and in a {@code CREATE TABLE AS}. It opens nothing, the read account reaches nothing else. A
+     * restricted reader's session has no default: one more guard on what its statement names (ADR 0131).
+     *
+     * @return whether the session reads the lake
+     */
+    private boolean startInLake(Connection c, Tenant tenant, List<String> readers) throws SQLException {
+        if (readers.isEmpty()) {
+            return false;
+        }
+        c.setCatalog(this.trinoCatalog);
+        c.setSchema(tenantSchema(tenant));
+        return true;
+    }
+
+    String lakeTables(Tenant tenant, String like) {
+        return "SELECT table_name AS \"Table\", table_schema AS \"Schema\", table_catalog AS \"Catalog\" FROM "
+                + quote(this.trinoCatalog) + ".information_schema.tables WHERE table_schema = " + literal(tenantSchema(tenant))
+                + (like == null ? "" : " AND table_name LIKE " + literal(like)) + " ORDER BY table_name";
     }
 
     /**
