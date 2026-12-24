@@ -23,7 +23,7 @@ export function CallbackPage({ state, onRetry }: { state: CallbackState; onRetry
 
   return (
     <div className="flex min-h-svh flex-col items-center justify-center gap-6 bg-background px-6">
-      <Wordmark className="h-7 text-foreground" />
+      <Wordmark withTagline className="h-9 text-foreground" />
       <div
         className="flex min-h-24 w-full max-w-90 flex-col items-center gap-3 rounded-xl border bg-surface-1 p-6 text-center"
         role="status"
