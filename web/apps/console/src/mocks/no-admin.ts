@@ -15,3 +15,10 @@ export const forbiddenFor = (actions: string) =>
     { code: 'UNAUTHORIZED', message: `You need at one of the following action: ${actions}` },
     { status: 403, headers: { 'Content-Type': 'application/vnd.graal.systems.v1.error+json' } },
   );
+
+/**
+ * `sessionStorage['graal.mock.lake-read'] = 'refused'` (e2e, mocks only): a caller without the right to
+ * read the table they query, in the SQL editor and in the previews.
+ */
+export const lakeReadRefused = () =>
+  typeof sessionStorage !== 'undefined' && sessionStorage.getItem('graal.mock.lake-read') === 'refused';
