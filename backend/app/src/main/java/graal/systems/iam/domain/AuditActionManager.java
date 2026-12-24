@@ -45,7 +45,8 @@ public class AuditActionManager implements AuditActionManagerInputPort {
     }
 
     @Override
-    public Mono<Flux<AuditAction>> exportAuditActions(Tenant tenant, AuditActionQuery query) {
+    public Mono<Flux<AuditAction>> exportAuditActions(Tenant tenant, AuditActionQuery asked) {
+        AuditActionQuery query = ofThisTenant(tenant, asked);
         int page = AuditActionQuery.EXPORT_PAGE;
         Flux<AuditAction> rows = Flux.defer(() -> this.auditActionRepositoryAdapter.find(tenant.getId(), query.withAfter(null), page)
                         .collectList()
@@ -60,6 +61,11 @@ public class AuditActionManager implements AuditActionManagerInputPort {
         return this.rbacService.doIfAnyPermissions(tenant, readScopes(tenant), Mono.just(rows));
     }
 
+    /** The log is append-only: its rows outlive their organization. */
+    private static AuditActionQuery ofThisTenant(Tenant tenant, AuditActionQuery query) {
+        return query.withFrom(tenant.sinceItsCreation(query.from()));
+    }
+
     private static List<Scope> readScopes(Tenant tenant) {
         return List.of(
                 Scope.of(CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN),
@@ -69,7 +75,7 @@ public class AuditActionManager implements AuditActionManagerInputPort {
     @Override
     public Mono<AuditActionPage> findAuditActions(Tenant tenant, AuditActionQuery query) {
         int limit = Math.clamp(query.limit(), 1, AuditActionQuery.MAX_LIMIT);
-        Mono<AuditActionPage> page = this.auditActionRepositoryAdapter.find(tenant.getId(), query, limit + 1)
+        Mono<AuditActionPage> page = this.auditActionRepositoryAdapter.find(tenant.getId(), ofThisTenant(tenant, query), limit + 1)
                 .collectList()
                 .map(rows -> {
                     List<AuditAction> actions = rows.stream().limit(limit).map(AuditActionRecord::action).toList();

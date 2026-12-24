@@ -363,8 +363,8 @@ public final class FullContext {
         }
         sql(
                 "insert into s_tenant.tenant(id, type, name, realm, sku, email, description, metadata, created, updated) values "
-                        + "('" + TENANT_A + "', 'standard', 'Tenant A', '" + REALM_A + "', 'free', 'a@graal.test', 'A', '{}', now(), now()), "
-                        + "('" + TENANT_B + "', 'standard', 'Tenant B', '" + REALM_B + "', 'free', 'b@graal.test', 'B', '{}', now(), now()) "
+                        + "('" + TENANT_A + "', 'standard', 'Tenant A', '" + REALM_A + "', 'free', 'a@graal.test', 'A', '{}', timestamp '2020-01-01', now()), "
+                        + "('" + TENANT_B + "', 'standard', 'Tenant B', '" + REALM_B + "', 'free', 'b@graal.test', 'B', '{}', timestamp '2020-01-01', now()) "
                         + "on conflict do nothing",
                 "insert into s_iam.\"user\"(id, tenant_id, remote_user_id, username, password, email, locked, created, updated) values "
                         + "('c7-user-a', '" + TENANT_A + "', 'sub-a', 'alice', '***************', 'alice@graal.test', false, now(), now()), "

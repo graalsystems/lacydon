@@ -58,4 +58,12 @@ public class Tenant implements Serializable {
      * A raw bucket containing all the specific properties of the tenant.
      */
     private Metadata metadata;
+
+    /**
+     * {@code from}, or the creation of this organization when that is later. Some logs outlive their organization: one
+     * created later under the same id starts at its own creation. Nothing is bounded when that date is unknown.
+     */
+    public Instant sinceItsCreation(Instant from) {
+        return this.created == null || (from != null && from.isAfter(this.created)) ? from : this.created;
+    }
 }

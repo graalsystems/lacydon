@@ -366,7 +366,7 @@ public class LlmAdminManager implements LlmAdminInputPort {
     @Override
     public Flux<LlmUsage> findUsages(Tenant tenant, String projectId, Instant since, int limit) {
         int bounded = Math.max(1, Math.min(limit, 1000));
-        Instant from = since == null ? this.clock.instant().minus(Duration.ofDays(30)) : since;
+        Instant from = tenant.sinceItsCreation(since == null ? this.clock.instant().minus(Duration.ofDays(30)) : since);
         if (StringUtils.isBlank(projectId)) {
             return asTenantAdmin(tenant, Flux.defer(() -> this.repository.findUsages(tenant.getId(), null, from, bounded)));
         }

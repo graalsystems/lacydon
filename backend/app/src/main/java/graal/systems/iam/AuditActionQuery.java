@@ -37,6 +37,11 @@ public record AuditActionQuery(
 
     public static final int DEFAULT_LIMIT = 50;
 
+    /** The same query, from {@code start} on (null: from the first row). */
+    public AuditActionQuery withFrom(Instant start) {
+        return new AuditActionQuery(start, to, principalType, principalId, projectId, action, result, actor, kind, externalRef, after, limit);
+    }
+
     /** The same query, resumed after {@code cursor} (null: from the beginning). */
     public AuditActionQuery withAfter(AuditActionCursor cursor) {
         return new AuditActionQuery(from, to, principalType, principalId, projectId, action, result, actor, kind, externalRef, cursor, limit);

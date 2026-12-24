@@ -514,7 +514,7 @@ public class AgentGovernanceManager implements AgentGovernanceInputPort, AgentAd
         Instant now = this.clock.instant();
         return this.rbac.doIfAnyPermissions(tenant, List.of(onTenant(tenant, AGENT_READ), onTenant(tenant, AGENT_ADMIN)), Flux.defer(() ->
                 Mono.zip(this.repository.findPolicies(tenant.getId()).collectList(),
-                                this.repository.findEvents(tenant.getId(), null, null, now.minus(Duration.ofHours(24)), 5000).collectList(),
+                                this.repository.findEvents(tenant.getId(), null, null, tenant.sinceItsCreation(now.minus(Duration.ofHours(24))), 5000).collectList(),
                                 this.repository.findApprovals(tenant.getId(), "pending", null, 1000).collectList())
                         .flatMapMany(t -> {
                             Map<String, AgentPolicy> policies = new LinkedHashMap<>();
@@ -623,7 +623,7 @@ public class AgentGovernanceManager implements AgentGovernanceInputPort, AgentAd
 
     @Override
     public Flux<AgentEvent> findEvents(Tenant tenant, String principalId, String projectId, Instant since, int limit) {
-        Instant from = since == null ? this.clock.instant().minus(Duration.ofDays(7)) : since;
+        Instant from = tenant.sinceItsCreation(since == null ? this.clock.instant().minus(Duration.ofDays(7)) : since);
         int bounded = Math.max(1, Math.min(limit, 1000));
         return canReadFeed(tenant, projectId).flatMapMany(ok -> ok
                 ? this.repository.findEvents(tenant.getId(), StringUtils.trimToNull(principalId), StringUtils.trimToNull(projectId), from, bounded)
