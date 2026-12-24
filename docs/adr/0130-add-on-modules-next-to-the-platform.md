@@ -45,6 +45,13 @@ Three facts of the code decided the shape:
    restrictions without a word: every query would just return more. The operator who really removes the module
    names it in `graal.modules.removed` for one rollout. A module that is installed and still named there is also
    refused, so that a leftover of that setting does not switch the check off.
+8. **The data of a module goes with the organization.** The identifiers of organizations are reused: a row left
+   behind would be inherited by the next one of the same name. A module that keeps rows per organization declares a
+   `TenantDataOwner`, called when an organization is deleted, after the platform erased its own data.
+9. **The secrets of a module follow the root key.** A module seals its secrets with `TenantSecretStore` and keeps
+   them in its own tables, which the rotation of the root (ADR 0039) cannot know. It declares a `SealedValueOwner`,
+   and the rotation takes its values over. A module that fails to hand them over keeps the rotation incomplete:
+   the operator must not be told that the old root can go.
 
 ## Rejected
 

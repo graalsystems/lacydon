@@ -10,6 +10,7 @@ package graal.systems.app.bridge;
  */
 
 import graal.systems.core.Tenant;
+import graal.systems.core.extension.TenantDataOwner;
 import graal.systems.iam.adapter.LocalGroupRepositoryAdapter;
 import graal.systems.iam.adapter.LocalIdentityProviderRepositoryAdapter;
 import graal.systems.iam.adapter.LocalIdentityRepositoryAdapter;
@@ -60,12 +61,15 @@ class TenantDataPurgeRunRetentionTest {
     }
 
     @SuppressWarnings("unchecked")
-    private TenantDataPurge purge(RunRetentionManagerInputPort port) {
+    private TenantDataPurge purge(RunRetentionManagerInputPort port, TenantDataOwner... modules) {
         ObjectProvider<RunRetentionManagerInputPort> provider = Mockito.mock(ObjectProvider.class);
         Mockito.when(provider.getIfAvailable()).thenReturn(port);
         ObjectProvider<ScimConfigurationRepositoryAdapter> scimProvider = Mockito.mock(ObjectProvider.class);
         Mockito.when(scimProvider.getIfAvailable()).thenReturn(this.scim);
-        return new TenantDataPurge(this.users, this.groups, this.identities, this.providers, this.roles, this.resources, provider, scimProvider);
+        ObjectProvider<TenantDataOwner> moduleProvider = Mockito.mock(ObjectProvider.class);
+        Mockito.when(moduleProvider.orderedStream()).thenAnswer(call -> java.util.stream.Stream.of(modules));
+        return new TenantDataPurge(this.users, this.groups, this.identities, this.providers, this.roles, this.resources, provider, scimProvider,
+                moduleProvider);
     }
 
     @Test
@@ -84,6 +88,22 @@ class TenantDataPurgeRunRetentionTest {
         StepVerifier.create(purge(this.retention).purge(this.tenant)).verifyComplete();
 
         Mockito.verify(this.retention).forgetTenant(this.tenant);
+    }
+
+    @Test
+    @DisplayName("ADR 0130: every add-on module forgets the tenant, last; one that fails, even at once, stops neither the others nor the deletion")
+    void addOnModulesForgetTheTenant() {
+        java.util.List<String> forgotten = new java.util.ArrayList<>();
+        Mockito.when(this.retention.forgetTenant(this.tenant)).thenReturn(Mono.fromRunnable(() -> forgotten.add("platform")));
+
+        StepVerifier.create(purge(this.retention,
+                t -> Mono.error(new IllegalStateException("base unavailable")),
+                t -> {
+                    throw new IllegalStateException("bug");
+                },
+                t -> Mono.fromRunnable(() -> forgotten.add("module of " + t.getId()))).purge(this.tenant)).verifyComplete();
+
+        org.assertj.core.api.Assertions.assertThat(forgotten).containsExactly("platform", "module of t-1");
     }
 
     @Test

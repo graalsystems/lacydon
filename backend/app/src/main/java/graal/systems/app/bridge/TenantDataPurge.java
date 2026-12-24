@@ -10,6 +10,7 @@ package graal.systems.app.bridge;
  */
 
 import graal.systems.core.Tenant;
+import graal.systems.core.extension.TenantDataOwner;
 import graal.systems.iam.adapter.LocalGroupRepositoryAdapter;
 import graal.systems.iam.adapter.LocalIdentityProviderRepositoryAdapter;
 import graal.systems.iam.adapter.LocalIdentityRepositoryAdapter;
@@ -22,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
@@ -57,6 +59,8 @@ public class TenantDataPurge implements TenantDataPurgeAdapter {
      * a token that is still accepted. Optional, like retention: IAM storage can be switched off by its flag.
      */
     private final ObjectProvider<ScimConfigurationRepositoryAdapter> scimConfigurations;
+    /** ADR 0130: what the add-on modules keep about the tenant. */
+    private final ObjectProvider<TenantDataOwner> modules;
 
     @Override
     public Mono<Void> purge(Tenant tenant) {
@@ -77,7 +81,11 @@ public class TenantDataPurge implements TenantDataPurgeAdapter {
                     RunRetentionManagerInputPort retention = this.runRetention.getIfAvailable();
                     return retention == null ? Mono.<Void>empty()
                             : erase(tenant, "run logs and reports", retention.forgetTenant(tenant));
-                }));
+                }))
+                .thenMany(Flux.fromStream(this.modules::orderedStream))
+                .concatMap(module -> erase(tenant, "data of the module class " + module.getClass().getName(),
+                        Mono.defer(() -> module.forget(tenant))))
+                .then();
     }
 
     private Mono<Void> erase(Tenant tenant, String what, Mono<Void> action) {
