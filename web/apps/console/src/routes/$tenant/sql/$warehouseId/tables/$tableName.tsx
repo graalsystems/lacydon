@@ -7,7 +7,8 @@ import { ConsoleShell } from '@/features/shell/console-shell';
 
 /**
  * A table of a warehouse: columns and paginated preview, via `POST /datawarehouses/{id}/queries`.
- * `tableName` is `schema.table` (warehouse without a declared schema) or the name alone.
+ * `tableName` is the name `GET /datawarehouses/{id}/tables` gives: `catalog.schema.table`, `schema.table` or the
+ * name alone (table-identifier.ts).
  */
 export const Route = createFileRoute('/$tenant/sql/$warehouseId/tables/$tableName')({
   component: WarehouseTableRoute,
