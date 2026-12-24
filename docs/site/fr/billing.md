@@ -91,7 +91,10 @@ plateforme. Elle montre :
 
 - les **vCPU souscrits** (valeur `billing.subscription.vcpu` du chart) ;
 - le **quota CPU** de l'espace d'exécution, lu dans le `ResourceQuota` de son namespace ;
-- le **pic de vCPU réellement alloués** sur la période, calculé à partir des usages d'instance.
+- le **pic de vCPU réellement alloués** sur la période, calculé à partir des usages d'instance ;
+- le **relevé mensuel** : le pic de chaque mois (UTC), à télécharger dans un fichier CSV. Un run compte dans
+  chaque mois qu'il a traversé, et son usage est écrit à sa fin : le dernier mois peut donc encore monter
+  tant qu'un run commencé dans ce mois n'est pas fini.
 
 Le vCPU compté par la licence est ce quota : vous le fixez vous-même, il est plafonné et
 vérifiable. Les utilisateurs sont illimités.

@@ -55,6 +55,17 @@ export type SubscriptionView = {
   peakOverSubscribed: boolean;
   /** The cluster quota allows more than the subscription (both known). */
   quotaOverSubscribed: boolean;
+  /** The months of the period, the latest first. */
+  months: SubscriptionMonth[];
+};
+
+export type SubscriptionMonth = {
+  month: string;
+  complete: boolean;
+  peak: number | null;
+  peakAt: string | null;
+  unsized: string[];
+  overSubscribed: boolean;
 };
 
 export function subscriptionView(usage: ContractSubscriptionUsage): SubscriptionView {
@@ -73,7 +84,54 @@ export function subscriptionView(usage: ContractSubscriptionUsage): Subscription
     unsized: [...new Set(usage.unsized_instance_types ?? [])].sort(),
     peakOverSubscribed: subscribed !== null && peak !== null && peak > subscribed,
     quotaOverSubscribed: subscribed !== null && quota !== null && quota > subscribed,
+    months: (usage.months ?? [])
+      .map((month) => {
+        const monthPeak = known(month.vcpu_peak_allocated);
+        return {
+          month: month.month,
+          complete: month.complete,
+          peak: monthPeak,
+          peakAt: month.vcpu_peak_at ?? null,
+          unsized: [...new Set(month.unsized_instance_types ?? [])].sort(),
+          overSubscribed: subscribed !== null && monthPeak !== null && monthPeak > subscribed,
+        };
+      })
+      .sort((a, b) => b.month.localeCompare(a.month)),
   };
+}
+
+/** A CSV field (RFC 4180); one that a spreadsheet would read as a formula is preceded by an apostrophe. */
+function csvField(value: string): string {
+  const inert = /^[=+\-@\t\r]/u.test(value) ? `'${value}` : value;
+  return /[",\r\n]/u.test(inert) ? `"${inert.replaceAll('"', '""')}"` : inert;
+}
+
+/**
+ * The monthly statement, the oldest month first. An unknown peak is an empty field, never 0. The subscribed vCPUs are
+ * today's setting, for every line: the platform does not keep their history.
+ */
+export function statementCsv(view: SubscriptionView): string {
+  const lines = [
+    [
+      'month',
+      'complete',
+      'vcpu_peak_allocated',
+      'vcpu_peak_at',
+      'vcpu_subscribed_now',
+      'unsized_instance_types',
+    ],
+    ...[...view.months]
+      .reverse()
+      .map((month) => [
+        month.month,
+        String(month.complete),
+        month.peak === null ? '' : String(month.peak),
+        month.peakAt ?? '',
+        view.subscribed === null ? '' : String(view.subscribed),
+        month.unsized.join(' '),
+      ]),
+  ];
+  return lines.map((fields) => `${fields.map(csvField).join(',')}\r\n`).join('');
 }
 
 /** A number of vCPU (at most 3 decimals, without useless zeros). */

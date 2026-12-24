@@ -26,6 +26,8 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
+import java.time.YearMonth;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -110,6 +112,51 @@ class SubscriptionUsageManagerTest {
         Mockito.when(this.measures.runQuota()).thenReturn(Mono.error(new FeatureDisabledException("kubernetes-scheduler")));
         assertThat(manager(BillingMode.SELF_HOSTED, null).getSubscriptionUsage(this.tenant, FROM, NOW).block().vcpuQuotaStatus())
                 .isEqualTo(RunQuota.UNAVAILABLE);
+    }
+
+    @Test
+    @DisplayName("the monthly statement: one peak per UTC month, a run counted in each month it crossed, the current month open")
+    void months() {
+        Mockito.when(this.measures.runQuota()).thenReturn(Mono.just(new RunQuota("graal-run", "ok", "limits.cpu", 48d, 6d)));
+        Mockito.when(this.usages.findInstanceUsageLines(isNull(), any(), isNull())).thenReturn(Flux.just(
+                // 23:00 on 31 August to 01:00 on 1 September, two instances of 4 vCPU.
+                new InstanceUsageLine("a", "p", "r1", null, null, "m.large", 240, 2, Instant.parse("2026-09-01T01:00:00Z")),
+                new InstanceUsageLine("a", "p", "r2", null, null, "m.large", 60, 1, Instant.parse("2026-09-10T12:00:00Z")),
+                new InstanceUsageLine("a", "p", "r3", null, null, "retired", 60, 1, Instant.parse("2026-07-20T12:00:00Z"))));
+        SubscriptionUsage usage = manager(BillingMode.SELF_HOSTED, "64")
+                .getSubscriptionUsage(this.tenant, Instant.parse("2026-06-15T00:00:00Z"), Instant.parse("2026-10-26T23:59:59Z")).block();
+
+        assertThat(usage.months()).extracting(SubscriptionUsage.Month::month)
+                .containsExactly("2026-06", "2026-07", "2026-08", "2026-09", "2026-10");
+        assertThat(usage.months()).extracting(SubscriptionUsage.Month::complete)
+                .as("June starts before the period, October is not over").containsExactly(false, true, true, true, false);
+        SubscriptionUsage.Month june = usage.months().get(0);
+        assertThat(june.vcpuPeakAllocated()).as("nothing allocated").isEqualByComparingTo("0");
+        assertThat(june.unsizedInstanceTypes()).as("the unknown type of July is July's").isEmpty();
+        SubscriptionUsage.Month july = usage.months().get(1);
+        assertThat(july.vcpuPeakAllocated()).as("only an unknown size: unknown, not zero").isNull();
+        assertThat(july.unsizedInstanceTypes()).containsExactly("retired");
+        SubscriptionUsage.Month august = usage.months().get(2);
+        assertThat(august.vcpuPeakAllocated()).isEqualByComparingTo("8");
+        assertThat(august.vcpuPeakAt()).isEqualTo(Instant.parse("2026-08-31T23:00:00Z"));
+        SubscriptionUsage.Month september = usage.months().get(3);
+        assertThat(september.vcpuPeakAllocated()).isEqualByComparingTo("8");
+        assertThat(september.vcpuPeakAt()).isEqualTo(Instant.parse("2026-09-01T00:00:00Z"));
+        SubscriptionUsage.Month october = usage.months().get(4);
+        assertThat(october.vcpuPeakAllocated()).as("what runs now has no usage line yet").isEqualByComparingTo("6");
+        assertThat(october.vcpuPeakAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    @DisplayName("months: none after the current one, a period that ends on the 1st at midnight stops at the month before, 36 at most")
+    void monthsOfAPeriod() {
+        assertThat(SubscriptionUsageManager.monthsOf(Instant.parse("2026-08-01T00:00:00Z"), Instant.parse("2026-09-01T00:00:00Z"), NOW))
+                .isEqualTo(List.of(YearMonth.of(2026, 8)));
+        assertThat(SubscriptionUsageManager.monthsOf(FROM, Instant.parse("2027-03-01T00:00:00Z"), NOW))
+                .isEqualTo(List.of(YearMonth.of(2026, 10)));
+        assertThat(SubscriptionUsageManager.monthsOf(NOW, FROM, NOW)).isEmpty();
+        assertThat(SubscriptionUsageManager.monthsOf(Instant.EPOCH, NOW, NOW)).hasSize(SubscriptionUsageManager.MAX_MONTHS)
+                .startsWith(YearMonth.of(2023, 11)).endsWith(YearMonth.of(2026, 10));
     }
 
     @Test

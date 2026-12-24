@@ -22,6 +22,18 @@ export type ContractSubscriptionUsage = {
   vcpu_peak_allocated?: number | null;
   vcpu_peak_at?: string | null;
   unsized_instance_types?: string[];
+  /** One entry per UTC calendar month of the period, the oldest first. Absent from an older graal-api. */
+  months?: ContractSubscriptionMonth[];
+};
+
+export type ContractSubscriptionMonth = {
+  /** `yyyy-MM`. */
+  month: string;
+  /** The month is over and entirely in the period. */
+  complete: boolean;
+  vcpu_peak_allocated?: number | null;
+  vcpu_peak_at?: string | null;
+  unsized_instance_types?: string[];
 };
 
 export const getSubscriptionUsage = (range: CostRange, signal?: AbortSignal) =>

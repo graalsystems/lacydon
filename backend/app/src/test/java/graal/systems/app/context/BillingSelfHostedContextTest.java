@@ -230,6 +230,13 @@ class BillingSelfHostedContextTest {
             assertThat(new java.math.BigDecimal(usage.path("vcpu_peak_allocated").asString()))
                     .as("at least the overlap of the two runs: %s", usage).isGreaterThanOrEqualTo(new java.math.BigDecimal("12"));
             assertThat(usage.path("period").has("from")).isTrue();
+            // The monthly statement: 365 days by default, so thirteen months, the current one last and open.
+            assertThat(usage.path("months").size()).as("%s", usage.path("months")).isBetween(12, 13);
+            tools.jackson.databind.JsonNode current = usage.path("months").get(usage.path("months").size() - 1);
+            assertThat(current.path("month").asString())
+                    .isEqualTo(java.time.YearMonth.now(java.time.ZoneOffset.UTC).toString());
+            assertThat(current.path("complete").asBoolean()).isFalse();
+            assertThat(current.has("vcpu_peak_allocated")).isTrue();
 
             // A TENANT administrator has no access to it: the quota and the peak cover the whole installation.
             assertThat(call(HttpMethod.GET, "/api/v1/subscription-usage", FullContext.userToken(FullContext.REALM_A, "sub-a"),

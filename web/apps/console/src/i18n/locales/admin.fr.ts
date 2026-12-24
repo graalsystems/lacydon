@@ -140,7 +140,7 @@ export const adminFr = {
     subscribed: {
       label: 'vCPU souscrits',
       unknown: 'Non renseigné : GRAAL_BILLING_SUBSCRIPTION_VCPU (valeur du chart billing.subscription.vcpu).',
-      hint: 'L’abonnement annuel au vCPU, facturé par l’éditeur hors de la plateforme.',
+      hint: 'La licence annuelle, au forfait par taille en vCPU, facturée par l’éditeur hors de la plateforme.',
     },
     quota: {
       label: 'Quota du namespace des runs',
@@ -163,6 +163,18 @@ export const adminFr = {
       meter: 'Pic rapporté aux vCPU souscrits',
       inUse: 'Alloué en ce moment : {{value}} vCPU (selon le quota).',
       overSubscribed: 'Le pic dépasse les vCPU souscrits.',
+    },
+    statement: {
+      title: 'Relevé mensuel',
+      description:
+        'Le pic de vCPU alloués de chaque mois (UTC). Le dernier mois peut encore monter tant qu’un run commencé dans ce mois n’est pas fini.',
+      download: 'Télécharger (CSV)',
+      month: 'Mois',
+      peak: 'Pic alloué',
+      at: 'Atteint le',
+      partial: 'partiel',
+      over: 'au-dessus des vCPU souscrits aujourd’hui',
+      unsized: 'Types non comptés : {{types}}',
     },
     unsized_one: 'Type d’instance absent du catalogue, non compté dans le pic : {{types}}.',
     unsized_other: 'Types d’instance absents du catalogue, non comptés dans le pic : {{types}}.',
