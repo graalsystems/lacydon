@@ -66,11 +66,28 @@ copier l'extrait de code pour Trino, Spark, Python, Dask, DuckDB ou JDBC.
 - **Glossaire** : des termes métier, qu'on rattache à des tables et à des colonnes, et dont on retrouve les
   actifs liés.
 - **Recherche à facettes** : par couche, format, étiquette, propriétaire, certification, qualité,
-  classification ou nom de colonne. Les résultats respectent vos droits : une table d'une couche que vous ne
-  pouvez pas lire n'apparaît ni dans la liste ni dans les compteurs.
+  classification ou nom de colonne. Les résultats respectent vos droits : une table que vous ne pouvez pas lire
+  n'apparaît ni dans la liste ni dans les compteurs.
 
-Les droits de lecture et de modification se posent par couche, avec les rôles de la plateforme (voir
-[rôles et permissions](/docs/data-platform/roles-and-permissions)). Chaque modification est tracée au journal d'audit.
+## Droits par couche, base et table
+
+Les droits du catalogue se donnent avec les rôles de la plateforme (voir
+[rôles et permissions](/docs/data-platform/roles-and-permissions)) sur toute l'organisation, sur une couche,
+sur une base ou sur une seule table. Le droit sur une table est la réunion de ces quatre niveaux ; rien ne
+retire un droit.
+
+- Les listes et les recherches montrent ce que vous pouvez lire. Une couche ou une base apparaît dès que vous
+  pouvez la lire, elle ou un élément qu'elle contient.
+- Modifier ou supprimer une table demande le droit de modification sur la table ou plus haut ; créer une table
+  demande le droit sur sa base ou plus haut.
+- Le propriétaire d'une couche peut partager la couche, l'une de ses bases ou l'une de ses tables.
+- En SQL, sur l'entrepôt dédié de votre organisation, une requête s'exécute quand vous pouvez lire **toutes**
+  les tables qu'elle nomme. Sans droit sur toute l'organisation, écrivez les tables sous la forme
+  `iceberg.schema.table`.
+- Les jobs, `CREATE TABLE AS`, Spark, Python, les notebooks et les pipelines low-code lisent tout le lac ou
+  rien : ils demandent le droit de lecture du catalogue sur l'organisation.
+
+Chaque modification est tracée au journal d'audit.
 
 La recherche se fait aussi par l'API, avec les mêmes facettes (`search`, `layer`, `format`, `tag`,
 `owner`, `certification`, `quality`, `classification`, `column`) :
@@ -96,9 +113,8 @@ certification, synchronisation). Le chemin d'un agent va de la recherche à la r
 
 Le catalogue Iceberg est un **catalogue REST standard**, [Apache Polaris](https://polaris.apache.org/),
 adossé à la base PostgreSQL de la plateforme. Il fournit à chaque requête des **identifiants de stockage limités
-à la table** visée et applique les droits du catalogue jusque dans Trino : plus aucune clé de stockage partagée
-entre organisations, et un refus décidé par le moteur lui-même. Les droits que vous posez dans la console sont
-projetés dans le catalogue. Un moteur compatible avec le protocole REST d'Iceberg s'y branche avec les mêmes
+à la table** visée : aucune clé de stockage n'est partagée entre organisations. Les droits par base et par table
+sont vérifiés par la plateforme : dans les pages du catalogue, l'API et les requêtes SQL de l'entrepôt dédié. Un moteur compatible avec le protocole REST d'Iceberg s'y branche avec les mêmes
 noms de tables.
 
 ## Pour aller plus loin

@@ -62,11 +62,28 @@ snippet for Trino, Spark, Python, Dask, DuckDB or JDBC.
 - **Column classification**: public, internal, confidential, sensitive or personal data.
 - **Glossary**: business terms, attached to tables and columns, with the linked assets one click away.
 - **Faceted search**: by layer, format, tag, owner, certification, quality, classification or column name.
-  Results respect your rights: a table in a layer you cannot read appears neither in the list nor in the
+  Results respect your rights: a table you cannot read appears neither in the list nor in the
   counts.
 
-Read and edit rights are set per layer, with the platform's roles (see
-[roles and permissions](/en/docs/data-platform/roles-and-permissions)). Every change is recorded in the audit log.
+## Rights by layer, database and table
+
+Catalog rights are given with the platform's roles (see
+[roles and permissions](/en/docs/data-platform/roles-and-permissions)) on the whole organization, on a layer,
+on a database or on a single table. A right on a table is the union of those four levels; nothing takes a
+right away.
+
+- Lists and searches show what you can read. A layer or a database appears when you can read it or something
+  inside it.
+- Editing or deleting a table takes the edit right on the table or above it; creating a table takes the right
+  on its database or above.
+- The owner of a layer can share the layer, one of its databases or one of its tables.
+- In SQL, on your organization's dedicated warehouse, a query runs when you can read **every** table it names.
+  Without the right on the whole organization, write tables as `iceberg.schema.table` (`SHOW TABLES` lists
+  them in that form's parts).
+- Jobs, `CREATE TABLE AS`, Spark, Python, notebooks and low-code pipelines read the whole lake or nothing:
+  they require the catalog read right on the organization.
+
+Every change is recorded in the audit log.
 
 Search also works through the API, with the same facets (`search`, `layer`, `format`, `tag`,
 `owner`, `certification`, `quality`, `classification`, `column`):
@@ -91,9 +108,8 @@ tags, classification, certification, synchronization). An agent's path runs from
 
 The Iceberg catalog is a **standard REST catalog**, [Apache Polaris](https://polaris.apache.org/),
 backed by the platform's PostgreSQL database. For each request it provides **storage credentials limited to
-the table** concerned, and it applies the catalog's rights all the way into Trino: no storage key shared
-between organizations, and a refusal decided by the engine itself. The rights you set in the console are
-projected into the catalog. An engine that speaks the Iceberg REST protocol connects to it with the same
+the table** concerned: there is no storage key shared between organizations. Rights by database and by table
+are checked by the platform, in the catalog pages, the API and the SQL queries of the dedicated warehouse. An engine that speaks the Iceberg REST protocol connects to it with the same
 table names.
 
 ## Going further

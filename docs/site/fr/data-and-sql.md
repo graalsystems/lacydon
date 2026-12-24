@@ -29,7 +29,9 @@ droit**, projet par projet. La connaissance des données ne reste pas dans la t�
 les a déposées.
 
 Les droits se posent par couche, par base et par table, avec les mêmes rôles et affectations que
-le reste de la plateforme (voir [rôles et permissions](/docs/data-platform/roles-and-permissions)).
+le reste de la plateforme (voir [rôles et permissions](/docs/data-platform/roles-and-permissions) et les
+[droits dans le catalogue](/docs/data-platform/catalog)). Les jobs et les notebooks font exception : ils
+lisent tout le lac ou rien, avec le droit de lecture du catalogue sur l'organisation.
 
 ## Tables Apache Iceberg
 
@@ -94,7 +96,8 @@ curl -s -X POST "$GRAAL_API/datawarehouses/$WAREHOUSE_ID/queries" \
 
 L'opération n'accepte qu'**une instruction de lecture** (`SELECT`, `WITH`, `VALUES`, `SHOW`,
 `DESCRIBE`, `EXPLAIN` sans `ANALYZE`) ; `limit` est la taille de page, `page` commence à 0 et
-`truncated` dit qu'il reste des lignes. Le parcours complet, du fichier CSV à la requête, est dans le
+`truncated` dit qu'il reste des lignes. Avec des droits sur quelques bases ou tables seulement, une requête
+s'exécute quand vous pouvez lire toutes les tables qu'elle nomme, écrites `iceberg.schema.table`. Le parcours complet, du fichier CSV à la requête, est dans le
 guide [Ingérer un CSV et l'interroger en SQL](/docs/data-platform/guides/csv-to-sql).
 
 ## Magasins gérés : graphe, vecteurs, recherche

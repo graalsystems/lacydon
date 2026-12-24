@@ -28,7 +28,9 @@ touch it**, project by project. Knowledge of the data does not stay in the head 
 it.
 
 Rights are set per layer, per database and per table, with the same roles and assignments as the
-rest of the platform (see [roles and permissions](/en/docs/data-platform/roles-and-permissions)).
+rest of the platform (see [roles and permissions](/en/docs/data-platform/roles-and-permissions) and
+[rights in the catalog](/en/docs/data-platform/catalog)). Jobs and notebooks are the exception: they read the
+whole lake or nothing, with the catalog read right on the organization.
 
 ## Apache Iceberg tables
 
@@ -92,7 +94,8 @@ curl -s -X POST "$GRAAL_API/datawarehouses/$WAREHOUSE_ID/queries" \
 
 The operation accepts **one read statement** only (`SELECT`, `WITH`, `VALUES`, `SHOW`, `DESCRIBE`,
 `EXPLAIN` without `ANALYZE`); `limit` is the page size, `page` starts at 0 and `truncated` says more
-rows follow. The full walkthrough, from a CSV file to the query, is in the guide
+rows follow. With rights on some databases or tables only, a query runs when you can read every table
+it names, written `iceberg.schema.table`. The full walkthrough, from a CSV file to the query, is in the guide
 [Ingest a CSV and query it in SQL](/en/docs/data-platform/guides/csv-to-sql).
 
 ## Managed stores: graph, vectors, search
