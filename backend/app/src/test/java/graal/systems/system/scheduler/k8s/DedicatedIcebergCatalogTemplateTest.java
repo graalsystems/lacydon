@@ -87,6 +87,8 @@ class DedicatedIcebergCatalogTemplateTest {
                 "\"user\": \"graal_reader\", \"catalog\": \"iceberg\", \"schema\": \"t_acme\", \"privileges\": [\"SELECT\"]");
         assertThat(rules).doesNotContain("\"user\": \"graal_reader\", \"catalog\": \"iceberg\", \"schema\": \"t_acme\", \"privileges\": [\"SELECT\", ");
         assertThat(config).doesNotContain(CREDENTIAL_PLAIN).doesNotContain(WRITER_PLAIN);
+        // ADR 0135: nobody lowers the engine's 7-day floor of expire_snapshots and remove_orphan_files
+        assertThat(rules).contains("\"property\": \"(expire_snapshots_min_retention|remove_orphan_files_min_retention)\", \"allow\": false");
     }
 
     @Test
