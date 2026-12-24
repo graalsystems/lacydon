@@ -448,22 +448,19 @@ public class RoleManager implements RoleManagerInputPort {
     public Flux<String> findPermissionsForPrincipalAndResource(Tenant tenant, String principalType, String principalId, String resourceType, String resourceId) {
         // Asked about THEMSELVES, the caller gets what the enforcement would grant them, groups included and, for a
         // catalog table, what is held above it (ADR 0131), and for what a project contains, what the checks accept
-        // from that project (ProjectHeldPermissions); about another principal, its own assignments alone.
-        return ReactiveSecurityContextHolder.getContext()
-                .map(context -> context.getAuthentication() instanceof InternalAuthentication authentication
-                        && authentication.getType().toString().toLowerCase(Locale.ROOT).equals(principalType)
-                        && principalId.equals(AbstractRbacService.principalIdOf(authentication)))
-                .defaultIfEmpty(false)
-                .flatMapMany(self -> self
-                        ? this.resourceRegistryAdapter.ancestors(tenant, resourceType, resourceId)
-                                .startWith(resourceId)
-                                // Read in full first: no cursor stays open while the assignments are read.
-                                .collectList()
-                                .flatMapIterable(ids -> ids)
-                                .concatMap(id -> this.rbacService.effectivePermissions(tenant, principalType, principalId, resourceType, id))
-                                .concatWith(throughProject(tenant, resourceType, resourceId))
-                                .distinct()
-                        : this.roleRepositoryAdapter.findPermissionsForPrincipalAndResource(tenant, principalType, principalId, resourceType, resourceId));
+        // from that project (ProjectHeldPermissions); about another principal, its own assignments alone, and only
+        // for whoever sees the assignments of the resource (GET /assignments).
+        return isSelf(principalType, principalId).flatMapMany(self -> self
+                ? this.resourceRegistryAdapter.ancestors(tenant, resourceType, resourceId)
+                        .startWith(resourceId)
+                        // Read in full first: no cursor stays open while the assignments are read.
+                        .collectList()
+                        .flatMapIterable(ids -> ids)
+                        .concatMap(id -> this.rbacService.effectivePermissions(tenant, principalType, principalId, resourceType, id))
+                        .concatWith(throughProject(tenant, resourceType, resourceId))
+                        .distinct()
+                : ifMaySeeAssignments(tenant, resourceType, resourceId, this.roleRepositoryAdapter
+                        .findPermissionsForPrincipalAndResource(tenant, principalType, principalId, resourceType, resourceId)));
     }
 
     /** What the caller may do on this resource through its project, asked of the enforcement itself. */
@@ -608,6 +605,23 @@ public class RoleManager implements RoleManagerInputPort {
     private static <T> Mono<T> refusedShare(RoleAssignment assignment, String permission, graal.systems.core.Error error) {
         return AuditTrail.markDenied(List.of(Scope.of(assignment.getResourceType(), assignment.getResourceId(), permission)))
                 .then(Mono.error(() -> new ForbiddenException(error)));
+    }
+
+    /** What whoever may share the resource reads of it; the refusal names the resource asked for, never what contains it. */
+    private <T> Flux<T> ifMaySeeAssignments(Tenant tenant, String type, String id, Flux<T> work) {
+        return canGrant(tenant, type, id).flatMapMany(may -> may ? work : this.rbacService.doIfAnyPermissions(tenant, List.of(
+                Scope.of(CommonActions.TENANT, tenant.getId(), CommonActions.TENANT_ADMIN),
+                Scope.of(type, id, CommonActions.S + type + CommonActions.S + CommonActions.GRANT)), work));
+    }
+
+    /** Is the principal asked about the caller (user, or machine token under its client id)? */
+    private static Mono<Boolean> isSelf(String principalType, String principalId) {
+        return ReactiveSecurityContextHolder.getContext()
+                .map(SecurityContext::getAuthentication)
+                .map(a -> a instanceof InternalAuthentication internal
+                        && internal.getType().toString().toLowerCase(Locale.ROOT).equals(principalType)
+                        && principalId.equals(AbstractRbacService.principalIdOf(internal)))
+                .defaultIfEmpty(false);
     }
 
     /** Does the assignment concern the caller themselves (user)? */
