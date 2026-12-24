@@ -43,6 +43,15 @@ public interface RoleRepositoryAdapter {
 
     Flux<String> findPermissionsForPrincipalAndResource(Tenant tenant, String principalType, String principalId, String resourceType, String resourceId);
 
+    /**
+     * Every permission of a principal on the resources of one type, and on the tenant: the set form of
+     * {@link #findPermissionsForPrincipalAndResource}, which must apply the same conditions.
+     */
+    default Flux<graal.systems.security.rbac.ResourceGrant> findGrantsForPrincipal(Tenant tenant, String principalType,
+                                                                                   String principalId, String resourceType) {
+        return Flux.empty();
+    }
+
     /** R2.1: the groups the user is a member of ({@code s_iam.group_member}). */
     default Flux<String> findGroupIdsForUser(Tenant tenant, String userId) {
         return Flux.empty();

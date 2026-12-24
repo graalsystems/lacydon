@@ -59,6 +59,14 @@ public abstract class AbstractRbacService implements RbacService {
     }
 
     /**
+     * Every permission a principal holds on the resources of one type, or on the tenant itself. None by default;
+     * {@code LocalRbacServiceImpl} reads {@code s_iam.role_assignment}.
+     */
+    protected Flux<ResourceGrant> grantsOf(Tenant tenant, String principalType, String principalId, String resourceType) {
+        return Flux.empty();
+    }
+
+    /**
      * Realm role required on the <strong>machine</strong> tokens of the platform realm ({@code admin})
      * for them to be treated as omnipotent internal calls. Empty = no role required
      * (legacy behavior). Realm contract: {@code dev/keycloak/README.md} §3.
@@ -272,6 +280,41 @@ public abstract class AbstractRbacService implements RbacService {
                                 }
                             });
                         });
+    }
+
+    @Override
+    public Mono<GrantedResources> grantedResources(Tenant tenant, String resourceType, String permission) {
+        return ReactiveSecurityContextHolder.getContext()
+                .map(SecurityContext::getAuthentication)
+                .flatMap(a -> {
+                    InternalAuthentication authentication = (InternalAuthentication) a;
+                    if (authentication.isAdmin()
+                            || (AuthenticationType.CLIENT.equals(authentication.getType()) && isInternalPlatformToken(authentication))) {
+                        return Mono.just(GrantedResources.ALL);
+                    }
+                    String principalId = principalId(authentication);
+                    if (principalId == null) {
+                        log.warn("Nothing granted for '{}' on {}: no identifiable principal in tenant {}",
+                                permission, resourceType, tenant.getId());
+                        return Mono.just(GrantedResources.NONE);
+                    }
+                    return grantedResources(tenant, resourceType, permission, principalType(authentication), principalId);
+                });
+    }
+
+    @Override
+    public Mono<GrantedResources> grantedResources(Tenant tenant, String resourceType, String permission,
+                                                   String principalType, String principalId) {
+        Flux<ResourceGrant> own = grantsOf(tenant, principalType, principalId, resourceType);
+        Flux<ResourceGrant> inherited = PRINCIPAL_TYPE_USER.equals(principalType)
+                ? groupsOf(tenant, principalId).concatMap(group -> grantsOf(tenant, PRINCIPAL_TYPE_GROUP, group, resourceType))
+                : Flux.empty();
+        return own.concatWith(inherited)
+                .filter(grant -> checkPermissions(permission, List.of(grant.permission())))
+                .collectList()
+                .map(grants -> grants.stream().anyMatch(g -> "tenant".equals(g.resourceType()) || tenant.getId().equals(g.resourceId()))
+                        ? GrantedResources.ALL
+                        : GrantedResources.of(grants.stream().map(ResourceGrant::resourceId).collect(Collectors.toSet())));
     }
 
     @Override
