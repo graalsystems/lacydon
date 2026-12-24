@@ -84,6 +84,14 @@ class GrantedResourcesTest {
     }
 
     @Test
+    @DisplayName("an assignment of type catalog whose id is the tenant's: not ALL, as hasPermission")
+    void catalogAssignmentNamedAfterTheTenant() {
+        AbstractRbacService rbac = rbac(Map.of("user/u1", List.of(new ResourceGrant("catalog", "t1", "/catalog/read"))), List.of());
+
+        assertThat(as(user("u1", false), rbac.grantedResources(this.tenant, "catalog", "/catalog/read")).block().all()).isFalse();
+    }
+
+    @Test
     @DisplayName("a platform administrator: everything, without a query")
     void platformAdministrator() {
         AbstractRbacService rbac = rbac(Map.of(), List.of());

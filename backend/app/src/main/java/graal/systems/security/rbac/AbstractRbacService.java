@@ -312,7 +312,8 @@ public abstract class AbstractRbacService implements RbacService {
         return own.concatWith(inherited)
                 .filter(grant -> checkPermissions(permission, List.of(grant.permission())))
                 .collectList()
-                .map(grants -> grants.stream().anyMatch(g -> "tenant".equals(g.resourceType()) || tenant.getId().equals(g.resourceId()))
+                // By type only, as hasPermission: the query bounds the id of a `tenant` assignment to this tenant.
+                .map(grants -> grants.stream().anyMatch(g -> "tenant".equals(g.resourceType()))
                         ? GrantedResources.ALL
                         : GrantedResources.of(grants.stream().map(ResourceGrant::resourceId).collect(Collectors.toSet())));
     }
