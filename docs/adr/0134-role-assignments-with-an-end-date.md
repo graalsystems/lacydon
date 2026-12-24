@@ -31,8 +31,9 @@ after its reason was gone. There is no cache of rights: every decision reads `s_
    out.
 6. **The last permanent administrator**: nothing protects the revocation of the last Tenant Administrator
    today, so the rule is narrow: an end date on an administrator assignment is refused
-   (`ASSIGNMENT_LAST_ADMINISTRATOR`) unless another permanent one remains, held by a user or by a group with
-   members. The check is made under an advisory lock of the tenant.
+   (`ASSIGNMENT_LAST_ADMINISTRATOR`) unless another permanent one remains, held by a user or by a group with a
+   member; an account locked, as the directory leaves it when somebody goes, counts for nobody. The check is
+   made under an advisory lock of the tenant.
 7. **What is derived from rights**:
    - two-factor list of the administrators, sent to the identity server on writes only: the leader sweep
      (`graal.iam.assignments.sweep-interval`, 1 min) applies it again when an administrator assignment ended;

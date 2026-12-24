@@ -315,8 +315,14 @@ class AssignmentExpiryContextTest extends FullContextTest {
         // A dated administrator besides is fine, and does not count as the other permanent one.
         created(administrator("user", this.user, in(1, ChronoUnit.DAYS)));
         refused(administrator("user", "c7-user-a", in(1, ChronoUnit.DAYS)), "ASSIGNMENT_LAST_ADMINISTRATOR");
-        // A group with a member counts.
+        // A permanent one whose account the directory closed cannot sign in: it does not count either, alone or in a group.
+        created(administrator("user", this.user, null));
         created(administrator("group", this.group, null));
+        FullContext.sql("update s_iam.\"user\" set locked = true where id = '" + this.user + "'");
+        refused(administrator("user", "c7-user-a", in(1, ChronoUnit.DAYS)), "ASSIGNMENT_LAST_ADMINISTRATOR");
+        FullContext.sql("update s_iam.\"user\" set locked = false where id = '" + this.user + "'",
+                "delete from s_iam.role_assignment where principal_type = 'user' and principal_id = '" + this.user + "'");
+        // A group with a member who can sign in counts.
         created(administrator("user", "c7-user-a", in(1, ChronoUnit.DAYS)));
         // ... and it is then the last one.
         refused(administrator("group", this.group, in(1, ChronoUnit.DAYS)), "ASSIGNMENT_LAST_ADMINISTRATOR");

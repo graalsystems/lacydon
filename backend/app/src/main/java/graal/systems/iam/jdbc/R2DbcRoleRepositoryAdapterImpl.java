@@ -333,7 +333,8 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
     @Transactional(readOnly = true)
     @Override
     public Mono<Boolean> hasPermanentAdministratorBesides(Tenant tenant, String principalType, String principalId) {
-        // An assignment that designates nobody (vanished user, empty group, machine token) does not count.
+        // An assignment that designates nobody who can sign in does not count: vanished user, account locked because
+        // the directory closed it (SCIM), empty group, machine token.
         return this.databaseClient
                 .sql("""
                         select exists (
@@ -344,8 +345,9 @@ public class R2DbcRoleRepositoryAdapterImpl implements RoleRepositoryAdapter {
                             and not (ra.principal_type = :principal_type and ra.principal_id = :principal_id)
                             and (
                                 (ra.principal_type = 'user' and exists (select 1 from s_iam."user" u
-                                    where u.tenant_id = :tenant_id and u.id = ra.principal_id))
+                                    where u.tenant_id = :tenant_id and u.id = ra.principal_id and not u.locked))
                                 or (ra.principal_type = 'group' and exists (select 1 from s_iam.group_member gm
+                                    join s_iam."user" u on u.tenant_id = gm.tenant_id and u.id = gm.user_id and not u.locked
                                     where gm.tenant_id = :tenant_id and gm.group_id = ra.principal_id))
                             )
                         ) as res
