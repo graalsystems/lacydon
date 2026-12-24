@@ -547,7 +547,9 @@ public class CatalogSyncManager implements CatalogSyncInputPort {
         if (former.isEmpty()) {
             return Mono.empty();
         }
-        return this.fields.findFields(tenant, layer, database, table)
+        // Read whole before the first write: both are on the one connection of the transaction, and a write that waits behind
+        // rows nobody asks for any more never comes back (it did, from the 33rd column).
+        return this.fields.findFields(tenant, layer, database, table).collectList().flatMapMany(Flux::fromIterable)
                 .concatMap(field -> {
                     Former was = field.getEngineFieldId() == null || "dropped".equals(field.getStatus()) ? null
                             : former.get(field.getEngineFieldId());

@@ -23,6 +23,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -35,6 +36,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static graal.systems.meta.domain.CatalogGovernanceDatabaseTest.NOW;
 import static graal.systems.meta.domain.CatalogGovernanceDatabaseTest.block;
@@ -255,6 +257,21 @@ class CatalogRenameDatabaseTest {
         assertThat(row("a").getId()).isEqualTo(a);
         assertThat(column(row("a"), "email").getClassification()).isEqualTo("pii");
         assertThat(row("b").getStatus()).isEqualTo("dropped");
+    }
+
+    @Test
+    @Timeout(60)
+    @DisplayName("a table of many columns: they are read whole before the first one is written, in one connection")
+    void manyColumns() {
+        EngineColumn[] wide = IntStream.rangeClosed(1, 120).mapToObj(i -> column(i, "c" + i, "string")).toArray(EngineColumn[]::new);
+        String b = uuid();
+        pass(table("a", uuid(), "m1", wide), table("b", b, "m2", wide));
+        block(client.sql("update s_meta.field set classification = 'pii' where tenant_id = :t and table_id = :b")
+                .bind("t", this.tenant.getId()).bind("b", row("b").getId()).fetch().rowsUpdated());
+
+        pass(table("a", b, "m2", wide));
+
+        assertThat(columns(row("a"))).hasSize(120).allMatch(f -> "pii".equals(f.getClassification()));
     }
 
     @Test
