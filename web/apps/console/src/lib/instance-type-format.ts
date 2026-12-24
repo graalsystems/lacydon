@@ -21,7 +21,7 @@ const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte', 'pet
 const PREFIXES = ['', 'K', 'M', 'G', 'T', 'P'] as const;
 const DATA_SIZE = /^\s*(\d+(?:[.,]\d+)?)\s*([kmgtp]?)(i?)(b?)\s*$/iu;
 
-const currentLocale = (): string => i18next.language || 'fr';
+const currentLocale = (): string => i18next.language || 'en';
 
 /** A size (Spring `DataSize`, Kubernetes quantity or number of bytes) → bytes; unreadable → `undefined`. */
 export function parseDataSize(value: string | number | null | undefined): number | undefined {

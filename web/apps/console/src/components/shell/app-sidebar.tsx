@@ -55,7 +55,7 @@ function BrandHeader({ brand, collapsed }: { brand: SidebarBrand | undefined; co
   const logo = brand?.logoUrl && failed !== brand.logoUrl ? brand.logoUrl : undefined;
   const name = brand?.name;
   if (!logo && !name)
-    return collapsed ? <Sigle className="h-4" /> : <Wordmark className="h-7 text-foreground" />;
+    return collapsed ? <Sigle className="h-4" /> : <Wordmark withTagline className="h-9 text-foreground" />;
   const mark = logo ? (
     <img
       src={logo}
@@ -68,7 +68,7 @@ function BrandHeader({ brand, collapsed }: { brand: SidebarBrand | undefined; co
   ) : (
     <Sigle className="h-4" />
   );
-  if (collapsed || !name) return logo ? mark : <Wordmark className="h-7 text-foreground" />;
+  if (collapsed || !name) return logo ? mark : <Wordmark withTagline className="h-9 text-foreground" />;
   return (
     <span className="inline-flex min-w-0 items-center gap-2" data-testid="brand-header">
       {mark}
