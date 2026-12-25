@@ -47,6 +47,19 @@ const TYPES = [
 const catalog = managedCatalog(INFRASTRUCTURES, TYPES);
 
 describe('infrastructures of a managed database (ADR 0100)', () => {
+  // The public view of the API: no `target` (the platform administrator alone receives it).
+  it('says a shared infrastructure is shared, and leaves a target it is not shown to the server', () => {
+    const hidden = managedCatalog(
+      [
+        { id: 'inf_shared', name: 'demo', type: 'shared', trusted: true },
+        { id: 'inf_own', name: 'own', type: 'private', trusted: true },
+      ],
+      TYPES,
+    );
+    expect(hidden.refused).toEqual([{ id: 'inf_shared', name: 'demo', reason: 'shared' }]);
+    expect(hidden.selectable.map((item) => item.id)).toEqual(['inf_own']);
+  });
+
   it('only trusted, private Kubernetes infrastructures with their own namespace are offered', () => {
     expect(catalog.selectable.map((item) => item.id)).toEqual(['inf_private', 'inf_all']);
     expect(catalog.refused).toEqual([
@@ -68,8 +81,9 @@ describe('infrastructures of a managed database (ADR 0100)', () => {
     expect(catalog.selectable[1]?.instanceTypes.map((option) => option.value)).toEqual(['S_D2', 'S_D4']);
   });
 
-  it('one reason per refusal, trust before sharing', () => {
-    expect(managedRefusal({ type: 'kubernetes', trusted: false, target: k8s('x') })).toBe('untrusted');
+  it('one reason per refusal, sharing before trust', () => {
+    expect(managedRefusal({ type: 'kubernetes', trusted: false, target: k8s('x') })).toBe('shared');
+    expect(managedRefusal({ type: 'private', trusted: false, target: k8s('x') })).toBe('untrusted');
     expect(managedRefusal({ type: 'private', trusted: true, target: k8s('x') })).toBeUndefined();
   });
 });

@@ -193,6 +193,8 @@ export const kerberosK2En: DeepStrings<typeof kerberosK2Fr> = {
         'The namespace of this infrastructure holds the Secret; the runs of the identity run there, and only there. You need the right to edit it (/infrastructure/edit).',
       infrastructureOption: '{{name}} — namespace {{namespace}}',
       infrastructureOptionUntrusted: '{{name}} — namespace {{namespace}} (untrusted)',
+      infrastructureOptionNamed: '{{name}}',
+      infrastructureOptionNamedUntrusted: '{{name}} (untrusted)',
       noInfrastructure:
         'No private Kubernetes infrastructure with a namespace of its own: an administrator registers it in Resources → Infrastructures.',
       infrastructureRefused: 'Not offered: {{list}}.',

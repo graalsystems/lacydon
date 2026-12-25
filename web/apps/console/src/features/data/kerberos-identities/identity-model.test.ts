@@ -217,6 +217,16 @@ describe('Kerberos identities — form by source', () => {
     ]);
   });
 
+  // The public view of the API: no `target` (the platform administrator alone receives it).
+  it('says a shared cluster is shared, and leaves a target it is not shown to the server', () => {
+    const hidden = clusterSecretCatalog([
+      { id: 'g', name: 'demo', type: 'shared', trusted: true },
+      { id: 'o', name: 'own', type: 'private', trusted: true },
+    ]);
+    expect(hidden.refused).toEqual([{ id: 'g', name: 'demo', reason: 'shared' }]);
+    expect(hidden.selectable.map((item) => item.id)).toEqual(['o']);
+  });
+
   it('managed KDC: the name only; without a managed KDC, refused before sending', () => {
     expect(identityIssues('managed', { ...identityValues(), name: 'run-project' }, context)).toEqual([]);
     expect(

@@ -63,11 +63,16 @@ export const EMPTY_MANAGED_CATALOG: ManagedCatalog = { selectable: [], refused: 
 
 /** The first reason an infrastructure is rejected for a managed warehouse, or `undefined`. */
 export function managedRefusal(infrastructure: ContractInfrastructureFull): ManagedRefusal | undefined {
-  if ((infrastructure.target?.type ?? '').toLowerCase() !== 'kubernetes') return 'notKubernetes';
+  // First, what every reader is told. A shared infrastructure is refused whatever it is made of.
+  if (infrastructure.type !== 'private') return 'shared';
   // `trusted` is always returned by this server (primitive boolean, true by default on the backend side).
   if (infrastructure.trusted === false) return 'untrusted';
-  if (infrastructure.type !== 'private') return 'shared';
-  if (!infrastructure.target?.namespace?.trim()) return 'noNamespace';
+  // The API shows the target to the platform administrator only (`InfrastructureMixin`): when it is
+  // absent nothing is known of it, the infrastructure is offered and the server judges.
+  const target = infrastructure.target;
+  if (!target) return undefined;
+  if ((target.type ?? '').toLowerCase() !== 'kubernetes') return 'notKubernetes';
+  if (!target.namespace?.trim()) return 'noNamespace';
   return undefined;
 }
 

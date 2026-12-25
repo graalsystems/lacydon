@@ -261,10 +261,15 @@ function useIdentityCatalogs(tenantId: string, projectId: string) {
     passwordSecrets: labelledSecrets(secrets.data ?? [], projectId, secretLabelOf('password')),
     infrastructures: cluster.selectable.map((infrastructure) => ({
       value: infrastructure.id,
+      // The namespace is part of the target, which not everybody is shown.
       label: t(
-        infrastructure.trusted
-          ? 'kerberosK2.identities.form.infrastructureOption'
-          : 'kerberosK2.identities.form.infrastructureOptionUntrusted',
+        !infrastructure.namespace
+          ? infrastructure.trusted
+            ? 'kerberosK2.identities.form.infrastructureOptionNamed'
+            : 'kerberosK2.identities.form.infrastructureOptionNamedUntrusted'
+          : infrastructure.trusted
+            ? 'kerberosK2.identities.form.infrastructureOption'
+            : 'kerberosK2.identities.form.infrastructureOptionUntrusted',
         { name: infrastructure.name, namespace: infrastructure.namespace },
       ),
     })),

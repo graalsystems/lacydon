@@ -318,10 +318,12 @@ function managedFields(t: TFunction, catalog: ManagedCatalog): FieldSpec[] {
       required: true,
       options: catalog.selectable.map((infrastructure) => ({
         value: infrastructure.id,
-        label: t('managedWarehouse.infrastructureOption', {
-          name: infrastructure.name,
-          namespace: infrastructure.namespace,
-        }),
+        label: infrastructure.namespace
+          ? t('managedWarehouse.infrastructureOption', {
+              name: infrastructure.name,
+              namespace: infrastructure.namespace,
+            })
+          : infrastructure.name,
       })),
       visibleWhen: needsInfrastructure,
       wide: true,

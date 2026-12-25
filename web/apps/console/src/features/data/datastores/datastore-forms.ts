@@ -222,10 +222,12 @@ export function placementFields(t: TFunction, catalogs: CreateCatalogs): FieldSp
       wide: true,
       options: catalog.selectable.map((infrastructure) => ({
         value: infrastructure.id,
-        label: t('managedWarehouse.infrastructureOption', {
-          name: infrastructure.name,
-          namespace: infrastructure.namespace,
-        }),
+        label: infrastructure.namespace
+          ? t('managedWarehouse.infrastructureOption', {
+              name: infrastructure.name,
+              namespace: infrastructure.namespace,
+            })
+          : infrastructure.name,
       })),
     },
     ...catalog.selectable.map((infrastructure, index): FieldSpec => ({

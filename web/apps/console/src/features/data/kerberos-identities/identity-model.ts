@@ -65,9 +65,12 @@ export type ClusterSecretRefusal = 'notKubernetes' | 'shared' | 'noNamespace';
 export function clusterSecretRefusal(
   infrastructure: ContractInfrastructureFull,
 ): ClusterSecretRefusal | undefined {
-  if ((infrastructure.target?.type ?? '').toLowerCase() !== 'kubernetes') return 'notKubernetes';
   if (infrastructure.type !== 'private') return 'shared';
-  if (!infrastructure.target?.namespace?.trim()) return 'noNamespace';
+  // The target is shown to the platform administrator only: absent, the server judges.
+  const target = infrastructure.target;
+  if (!target) return undefined;
+  if ((target.type ?? '').toLowerCase() !== 'kubernetes') return 'notKubernetes';
+  if (!target.namespace?.trim()) return 'noNamespace';
   return undefined;
 }
 
