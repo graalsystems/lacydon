@@ -24,7 +24,7 @@ export type FormApi = {
   errorFor: (name: string) => string | undefined;
   setValue: (name: string, value: unknown) => void;
   blur: (name: string) => void;
-  /** Validates against the given schema; marks everything as "attempted" and returns the verdict. */
+  /** Validates against the given schema, shows what it refuses and returns the verdict. */
   submit: () => { ok: boolean; values: FormValues };
   setFieldErrors: (errors: FieldErrors) => void;
   reset: (values?: FormValues) => void;
@@ -47,7 +47,6 @@ export function useResourceForm(schema: ZodType, initialValues: FormValues): For
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
   const [serverErrors, setServerErrors] = useState<FieldErrors>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const [attempted, setAttempted] = useState(false);
 
   const errors = useMemo(() => ({ ...clientErrors, ...serverErrors }), [clientErrors, serverErrors]);
 
@@ -85,8 +84,13 @@ export function useResourceForm(schema: ZodType, initialValues: FormValues): For
   );
 
   const submit = useCallback(() => {
-    setAttempted(true);
     const found = validate(latest.current);
+    // Shown on what was refused, not on what comes next: the fields of the following step of a wizard,
+    // or those another choice brings, have not been tried yet.
+    setTouched((current) => ({
+      ...current,
+      ...Object.fromEntries(Object.keys(found).map((name) => [name, true])),
+    }));
     setClientErrors(found);
     return { ok: Object.keys(found).length === 0, values: latest.current };
   }, [validate]);
@@ -100,14 +104,13 @@ export function useResourceForm(schema: ZodType, initialValues: FormValues): For
       setClientErrors({});
       setServerErrors({});
       setTouched({});
-      setAttempted(false);
     },
     [initialValues],
   );
 
   const errorFor = useCallback(
-    (name: string) => (attempted || touched[name] || name in serverErrors ? errors[name] : undefined),
-    [attempted, touched, serverErrors, errors],
+    (name: string) => (touched[name] || name in serverErrors ? errors[name] : undefined),
+    [touched, serverErrors, errors],
   );
 
   const isDirty = useMemo(() => JSON.stringify(values) !== baseline, [values, baseline]);
