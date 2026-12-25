@@ -27,6 +27,7 @@ within the namespace `t_<tenant>`.
 4. **Writing** (`CREATE TABLE AS` of a SQL job): the engine's `graal_writer` account, whose file-based rules bound
    writing to the schema `t_<tenant>`.
 5. **Network**: engine egress = graal-api relay + RGW as `/32`, plus the existing DNS and intra-engine, nothing else.
+   Since 2026-12-25 the addresses of the storage follow its name (follow-up 4).
 
 ## Consequences
 
@@ -75,6 +76,27 @@ within the namespace `t_<tenant>`.
    `datawarehouse.trino-iceberg` without a served lake. Generation raised, Secret rewritten, coordinator (Recreate) and workers
    (RollingUpdate) restarted by the `kubectl.kubernetes.io/restartedAt` annotation of their template: `patch` on
    Deployments, which the Role already grants (scaling). The console client is not regenerated in this lot.
+
+### Follow-up done on 2026-12-25
+
+4. **The addresses of the storage follow its name.** The policy of an engine named the addresses the storage had on the day
+   the engine was created, and nothing ever wrote it again: once the storage answered elsewhere (its pod created again,
+   another machine, a failover), every read of the lake ended in `DATAWAREHOUSE_QUERY_TIMEOUT` until the engine was
+   recreated, and nothing said why.
+   - The policy that ISOLATES the engine names no address of the storage any more and never changes. The addresses are in
+     policies of their own, `<engine>-storage-<suffix given by the cluster>`: egress only, for the pods of this engine only.
+   - Every minute (`GRAAL_DATAWAREHOUSE_MANAGED_STORAGE_RECONCILIATION_INTERVAL`), the leader resolves the name again for each
+     running engine and opens what it gives now by one more policy; a policy is deleted one hour after the next one was
+     created, so that a name that gives its addresses in turn keeps them open. `start` does it too, before the pods exist.
+   - No new right: the Role creates and deletes NetworkPolicies, it modifies none ([ADR 0019](0019-one-networkpolicy-per-run.md)).
+     Policies add up, so there is no instant without isolation, whatever two replicas do at the same moment.
+   - The name comes from the settings of the platform, never from the objects of the engine: whoever can write its ConfigMap
+     opens nothing. An engine set up for another storage than today's keeps the rules it has: recreate it.
+   - Limits. An engine created before keeps, in the policy that isolates it, the addresses of its creation, until it is
+     recreated. The addresses of a `hive` catalog
+     ([ADR 0106](0106-the-hive-metastore-is-read-by-a-minimal-thrift-client.md)) stay those of the creation, like the rest of its
+     configuration. A storage whose name gives other addresses at every answer (the public endpoint of a large cloud) is not
+     followed fast enough: open its ranges with a NetworkPolicy of yours, they add up.
 
 ### What remains
 

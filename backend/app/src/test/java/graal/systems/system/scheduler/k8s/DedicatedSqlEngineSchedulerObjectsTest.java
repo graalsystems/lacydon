@@ -23,6 +23,7 @@ import graal.systems.system.port.InfrastructureManagerInputPort;
 import graal.systems.system.port.InstanceTypeManagerInputPort;
 import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
+import io.fabric8.kubernetes.api.model.networking.v1.NetworkPolicy;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.server.mock.KubernetesCrudDispatcher;
 import io.fabric8.kubernetes.client.server.mock.KubernetesMockServer;
@@ -43,8 +44,11 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -264,6 +268,113 @@ class DedicatedSqlEngineSchedulerObjectsTest {
         assertThat(this.client.secrets().inNamespace(NS).list().getItems()).isEmpty();
         assertThat(this.client.network().v1().networkPolicies().inNamespace(NS).list().getItems()).isEmpty();
         StepVerifier.create(adapter.findStatus(TemplateModels.tenant(), dw)).expectNext("unknown").verifyComplete();
+    }
+
+    /** The policies of an engine: the one that isolates it, by its name, then those of its storage, by age. */
+    private List<NetworkPolicy> policies(DataWarehouse dw) {
+        return this.client.network().v1().networkPolicies().inNamespace(NS).withLabel("datawarehouse_id", dw.getId()).list().getItems().stream()
+                .sorted(Comparator.comparing((NetworkPolicy p) -> p.getMetadata().getName().contains("-storage-"))
+                        .thenComparing(p -> Long.valueOf(p.getMetadata().getResourceVersion())))
+                .toList();
+    }
+
+    private static List<String> addresses(NetworkPolicy policy) {
+        return policy.getSpec().getEgress().stream()
+                .flatMap(rule -> rule.getTo().stream().filter(to -> to.getIpBlock() != null)
+                        .map(to -> to.getIpBlock().getCidr() + " " + rule.getPorts().getFirst().getPort().getIntVal()))
+                .toList();
+    }
+
+    private DataWarehouse createdWith(KubernetesManagedSqlEngineSchedulerAdapter adapter) {
+        DataWarehouse dw = prepared(adapter, "trino");
+        StepVerifier.create(adapter.create(TemplateModels.tenant(), dw, RO_PASSWORD)).expectNextCount(1).verifyComplete();
+        return dw;
+    }
+
+    @Test
+    @DisplayName("ADR 0113, point 5: the policy that isolates the engine names no address; the storage has its own, for these pods alone")
+    void theStorageHasItsOwnPolicy() {
+        KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter();
+        adapter.setIcebergCatalogs(new DedicatedEngineRotationTest.FakeLake());
+        DataWarehouse dw = createdWith(adapter);
+
+        assertThat(policies(dw)).hasSize(2);
+        assertThat(addresses(policies(dw).getFirst())).isEmpty();
+        NetworkPolicy storage = policies(dw).getLast();
+        assertThat(addresses(storage)).containsExactly("192.0.2.20/32 443");
+        assertThat(storage.getSpec().getPolicyTypes()).containsExactly("Egress");
+        assertThat(storage.getSpec().getPodSelector().getMatchLabels())
+                .isEqualTo(Map.of("app", KubernetesManagedSqlEngineSchedulerAdapter.resourceName(dw.getId())));
+        assertThat(storage.getMetadata().getOwnerReferences()).singleElement()
+                .satisfies(o -> assertThat(o.getUid()).isEqualTo(deployment(dw, "coordinator").getMetadata().getUid()));
+
+        StepVerifier.create(adapter.delete(TemplateModels.tenant(), dw)).verifyComplete();
+        assertThat(policies(dw)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("ADR 0113, point 5: the storage answers elsewhere: one more policy opens it, the one that isolates the engine is not touched")
+    void theEngineFollowsItsStorage() {
+        KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter();
+        DedicatedEngineRotationTest.FakeLake lake = new DedicatedEngineRotationTest.FakeLake();
+        adapter.setIcebergCatalogs(lake);
+        DataWarehouse dw = createdWith(adapter);
+        NetworkPolicy isolation = policies(dw).getFirst();
+        StepVerifier.create(adapter.followStorage(TemplateModels.tenant(), dw)).expectNext(false).verifyComplete();
+
+        lake.s3Address = "192.0.2.21:443";
+        StepVerifier.create(adapter.followStorage(TemplateModels.tenant(), dw)).expectNext(true).verifyComplete();
+        assertThat(policies(dw)).hasSize(3);
+        assertThat(policies(dw).getFirst()).isEqualTo(isolation);
+        assertThat(addresses(policies(dw).getLast())).containsExactly("192.0.2.21/32 443");
+        StepVerifier.create(adapter.followStorage(TemplateModels.tenant(), dw)).expectNext(false).verifyComplete();
+        assertThat(policies(dw)).hasSize(3);
+
+        // two hours later: the former address is closed, the present one and the isolation stay
+        NetworkPolicy present = policies(dw).getLast();
+        assertThat(KubernetesManagedSqlEngineSchedulerAdapter.followStorage(this.client, NS, TemplateModels.tenant(), dw,
+                lake.resolve(TemplateModels.tenant(), dw.getId()).block().orElseThrow(), Instant.now().plus(Duration.ofHours(2)))).isFalse();
+        assertThat(policies(dw)).containsExactly(isolation, present);
+    }
+
+    @Test
+    @DisplayName("ADR 0113, point 5: an engine without the lake, or set up for another storage than today's, keeps the rules it has")
+    void anEngineThatDoesNotReadThisStorageIsLeftAlone() {
+        KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter();
+        DataWarehouse without = createdWith(adapter);
+        DedicatedEngineRotationTest.FakeLake lake = new DedicatedEngineRotationTest.FakeLake();
+        adapter.setIcebergCatalogs(lake);
+        StepVerifier.create(adapter.followStorage(TemplateModels.tenant(), without)).expectNext(false).verifyComplete();
+        assertThat(policies(without)).hasSize(1);
+        StepVerifier.create(adapter.delete(TemplateModels.tenant(), without)).verifyComplete();
+
+        DataWarehouse with = createdWith(adapter);
+        lake.s3Endpoint = "https://another.example.org";
+        lake.s3Address = "192.0.2.31:443";
+        StepVerifier.create(adapter.followStorage(TemplateModels.tenant(), with)).expectNext(false).verifyComplete();
+        assertThat(policies(with)).hasSize(2);
+        assertThat(addresses(policies(with).getLast())).containsExactly("192.0.2.20/32 443");
+    }
+
+    @Test
+    @DisplayName("ADR 0113, point 5: a stopped engine starts opened to the present address; an address it cannot have does not keep it stopped")
+    void aStoppedEngineStartsWithThePresentAddress() {
+        KubernetesManagedSqlEngineSchedulerAdapter adapter = adapter();
+        DedicatedEngineRotationTest.FakeLake lake = new DedicatedEngineRotationTest.FakeLake();
+        adapter.setIcebergCatalogs(lake);
+        DataWarehouse dw = createdWith(adapter);
+        StepVerifier.create(adapter.stop(TemplateModels.tenant(), dw)).verifyComplete();
+        lake.s3Address = "192.0.2.21:443";
+        StepVerifier.create(adapter.start(TemplateModels.tenant(), dw, Mono.just(RO_PASSWORD))).verifyComplete();
+        assertThat(addresses(policies(dw).getLast())).containsExactly("192.0.2.21/32 443");
+
+        StepVerifier.create(adapter.stop(TemplateModels.tenant(), dw)).verifyComplete();
+        lake.s3Address = "127.0.0.1:443";
+        StepVerifier.create(adapter.followStorage(TemplateModels.tenant(), dw))
+                .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("DATAWAREHOUSE_INVALID").hasMessageContaining("refused address"));
+        StepVerifier.create(adapter.start(TemplateModels.tenant(), dw, Mono.just(RO_PASSWORD))).verifyComplete();
+        assertThat(deployment(dw, "coordinator").getSpec().getReplicas()).isEqualTo(1);
+        assertThat(policies(dw)).hasSize(3);
     }
 
     @Test

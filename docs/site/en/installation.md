@@ -100,6 +100,18 @@ Finish with `POST /infrastructures/{id}/check`. It asks the cluster, one right a
 namespace. The rights marked `required: false` are the ones a namespace for runs does without: here, `patch secrets` and
 the `statefulsets` must be allowed too.
 
+A dedicated engine connected to the lake reads the files of its tables at the address of the object storage
+(`polaris.storage.endpoint` in the values of the platform, by default `api.s3.endpointInternal`), and its network rules open
+that address only. The API resolves the name again every minute: a storage that moves is followed without a restart. Two cases
+need a hand:
+
+- **a storage inside the cluster**: a network rule by address matches the pods with some network plugins, the address of the
+  Service with others. If the queries of the engine end in `DATAWAREHOUSE_QUERY_TIMEOUT`, put the storage behind a headless
+  Service (`clusterIP: None`), whose name gives the addresses of the pods, or add a NetworkPolicy of yours that lets the
+  namespace of the engine reach them: policies add up;
+- **a storage whose name gives other addresses at every answer**, like the public endpoint of a large cloud: open its ranges
+  with a NetworkPolicy of yours.
+
 Practical consequence: **the Data Platform cannot be installed with a cluster-admin account by accident**, and an
 audit of your permissions does not have to trust our documentation — the rendered chart can be read.
 

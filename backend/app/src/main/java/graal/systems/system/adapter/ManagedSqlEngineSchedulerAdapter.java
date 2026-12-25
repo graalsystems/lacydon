@@ -62,6 +62,14 @@ public interface ManagedSqlEngineSchedulerAdapter {
         return Mono.error(new graal.systems.core.FeatureDisabledException("datawarehouse.engine-rotation"));
     }
 
+    /**
+     * ADR 0113, point 5: the network rules of an engine name the ADDRESSES of the object storage, which is known by a name.
+     * Opens the addresses the name gives now, closes those it no longer gives. True when an address was opened.
+     */
+    default Mono<Boolean> followStorage(Tenant tenant, DataWarehouse dataWarehouse) {
+        return Mono.just(false);
+    }
+
     /** Zero replica everywhere; nothing is lost (the engine keeps no data of its own). */
     Mono<Void> stop(Tenant tenant, DataWarehouse dataWarehouse);
 

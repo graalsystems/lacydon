@@ -574,6 +574,10 @@ graal:
       # remains.
       engine-rotation:
         enabled: ${GRAAL_DATAWAREHOUSE_MANAGED_ENGINE_ROTATION_ENABLED:true}
+      # ADR 0113, point 5 — how often the network rules of the running dedicated engines follow the address of the object
+      # storage. 0: only when an engine is created or started.
+      storage-reconciliation:
+        interval: ${GRAAL_DATAWAREHOUSE_MANAGED_STORAGE_RECONCILIATION_INTERVAL:PT1M}
       # ADR 0119 — adoption of an existing Zalando PostgreSQL cluster (standby from the WAL-G archive, then
       # promotion). False (default): 501 `datawarehouse.adopted-cluster` (creation and promotion).
       adopted-cluster:

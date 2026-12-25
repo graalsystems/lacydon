@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The rendered {@code iceberg} catalog of a DEDICATED Trino (ADR 0104, lot 2, D2): bounds of the reader account and
- * the writer account on the tenant's schema, no clear-text secret in the manifests, egress = graal-api relay + RGW as /32.
+ * the writer account on the tenant's schema, no clear-text secret in the manifests, egress = graal-api relay, no address.
  */
 class DedicatedIcebergCatalogTemplateTest {
 
@@ -102,18 +102,17 @@ class DedicatedIcebergCatalogTemplateTest {
     }
 
     @Test
-    @DisplayName("iceberg: NetworkPolicy = DNS + engine + graal-api relay + RGW as /32, nothing else")
+    @DisplayName("iceberg: the NetworkPolicy that isolates = DNS + engine + graal-api relay, no address: the storage has its own policies")
     @SuppressWarnings("unchecked")
-    void egressIsTheRelayAndTheS3EndpointOnly() {
+    void egressIsTheRelayOnly() {
         Map<String, Object> root = icebergModel("coordinator");
         root.put("platformApiLabels", Map.of("app", "graal-api"));
         root.put("platformNamespace", "graal");
         Map<String, Object> policy = load(this.renderer.renderFromTemplateAsString("dwh.network-policies.yaml.ftl", root));
         List<Map<String, Object>> egress = (List<Map<String, Object>>) at(policy, "spec").get("egress");
-        assertThat(egress).hasSize(4);
+        assertThat(egress).hasSize(3);
         assertThat(egress.get(2).toString()).contains("app=graal-api").contains("port=8080");
-        assertThat(egress.get(3).toString()).contains("cidr=192.0.2.20/32").contains("port=443");
-        assertThat(policy.toString()).doesNotContain("0.0.0.0");
+        assertThat(policy.toString()).doesNotContain("ipBlock").doesNotContain("0.0.0.0");
     }
 
     @Test
