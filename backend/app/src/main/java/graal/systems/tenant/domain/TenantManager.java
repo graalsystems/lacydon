@@ -373,7 +373,10 @@ public class TenantManager implements TenantManagerInputPort {
                         // └───────────────────────────────────────────────────────────────────────┘
                         .then(Mono.defer(() -> invalidate(t.getId())))
                         .thenReturn(t))
-                ;
+                .doOnError(error -> log.error("Deletion of tenant {} failed, a second deletion resumes it", tenantId, error))
+                // A caller that hangs up (or a gateway that times out) cancels its subscription: `cache` never
+                // cancels its source, so the deletion goes to its end instead of stopping in the middle.
+                .cache();
     }
 
     private Mono<Void> deleteResources(Tenant tenant) {
