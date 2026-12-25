@@ -16,6 +16,7 @@ import { runtimeEnv } from '@/lib/env';
 import { useBranding } from '@/features/branding/use-branding';
 import { brandBehind } from '@/features/branding/deployment-theme';
 import { useDeploymentBrand } from '@/features/branding/use-deployment-brand';
+import { useModuleNavEntries } from '@/modules/use-module-nav';
 import { isScreen, withStepLinks } from './crumb-links';
 import {
   projectHref,
@@ -45,6 +46,7 @@ export function ConsoleShell({
   tenantId,
   projectId,
   activeItem,
+  activeModulePage,
   crumbs,
   children,
 }: {
@@ -52,6 +54,8 @@ export function ConsoleShell({
   /** Project of the URL (`/$tenant/projects/$projectId/…`): activates the project selector. */
   projectId?: string;
   activeItem?: NavItemId;
+  /** Entry of an add-on module shown as active (`<module>/<page path>`). */
+  activeModulePage?: string;
   crumbs: Crumb[];
   children: ReactNode;
 }) {
@@ -103,12 +107,14 @@ export function ConsoleShell({
       ? undefined
       : navTarget(tenantId, projectId, id);
 
+  const moduleEntries = useModuleNavEntries(tenantId, activeModulePage);
   const router = useRouter();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const steps = withStepLinks(crumbs, pathname, activeItem && hrefFor(activeItem), isScreen(router));
 
   const paletteRouting: PaletteRouting = {
     hrefFor,
+    contributed: moduleEntries,
     // A target carrying a query (`/search?q=`) goes through `href`: `to` only takes a path.
     onNavigate: (href) => void (href.includes('?') ? navigate({ href }) : navigate({ to: href })),
     newProjectHref: `/${tenantId}/projects/new`,
@@ -173,6 +179,7 @@ export function ConsoleShell({
         now={now}
         {...(activeItem ? { activeItem } : {})}
         navHrefFor={hrefFor}
+        navContributed={moduleEntries}
         // Lot L08: an entry that requires a permission on the tenant (gateway, policies) is hidden without it.
         // ADR 0089: a `self-hosted-platform` entry is hidden outside that case (nothing is rendered).
         navGuard={(item, node) =>

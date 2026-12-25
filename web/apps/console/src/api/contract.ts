@@ -169,6 +169,22 @@ export function toUiRun(run: ContractRun, jobName: string, project: string): Run
 
 // --- calls -----------------------------------------------------------------
 
+/** `GET /modules` (ADR 0130): the add-on modules the server has loaded. */
+export type ContractPlatformModules = {
+  extension_api: number;
+  modules: { id: string; name: string; version: string; features: string[] }[];
+};
+
+/** A server from before ADR 0130 (404) has no module, like one that switches the operation off (501). */
+export const listPlatformModules = (signal?: AbortSignal) =>
+  apiFetch<ContractPlatformModules>({ url: '/modules', method: 'GET', signal }).catch(
+    (error: unknown): ContractPlatformModules => {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 501))
+        return { extension_api: 0, modules: [] };
+      throw error;
+    },
+  );
+
 export const listTenants = (signal?: AbortSignal) =>
   apiFetch<ContractTenant[]>({ url: '/tenants', method: 'GET', signal });
 

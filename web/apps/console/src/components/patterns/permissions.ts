@@ -60,8 +60,19 @@ export function usePermission(
   permission: string | undefined,
   resource: ResourceRef | undefined,
 ): PermissionVerdict {
+  return usePermissions(resource, Boolean(permission))(permission);
+}
+
+/**
+ * The same for a list whose length a component does not know: the verdict of each permission on ONE
+ * resource, from one request. `wanted` false: nothing to check, no request.
+ */
+export function usePermissions(
+  resource: ResourceRef | undefined,
+  wanted: boolean,
+): (permission: string | undefined) => PermissionVerdict {
   const context = useContext(PermissionsContext);
-  const enabled = Boolean(permission && resource && context?.principalId);
+  const enabled = Boolean(wanted && resource && context?.principalId);
   const query = useQuery({
     ...permissionsQuery(
       context?.tenantId ?? '',
@@ -75,15 +86,17 @@ export function usePermission(
     staleTime: 60_000,
   });
 
-  if (!permission || !resource) return ALLOWED;
-  if (!context) return DENIED;
-  if (context.failed) return DENIED;
-  if (context.pending || !context.principalId) return PENDING;
-  if (query.isError) return isFeatureDisabled(query.error) ? UNENFORCED : DENIED;
-  if (query.isPending) return PENDING;
+  return (permission) => {
+    if (!permission || !resource) return ALLOWED;
+    if (!context) return DENIED;
+    if (context.failed) return DENIED;
+    if (context.pending || !context.principalId) return PENDING;
+    if (query.isError) return isFeatureDisabled(query.error) ? UNENFORCED : DENIED;
+    if (query.isPending) return PENDING;
 
-  const allowed = matchesPermission(query.data ?? [], permission);
-  return { allowed, pending: false, unenforced: false, failed: false };
+    const allowed = matchesPermission(query.data ?? [], permission);
+    return { allowed, pending: false, unenforced: false, failed: false };
+  };
 }
 
 /**

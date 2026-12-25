@@ -8,7 +8,7 @@ import { useTheme } from '@/theme/theme-provider';
 import { AgentsPanel } from './agents-panel';
 import { AppSidebar, type SidebarBrand } from './app-sidebar';
 import { CommandPalette, type PaletteRecent, type PaletteRouting } from './command-palette';
-import type { NavItem, NavItemId } from './nav';
+import type { ContributedNavEntry, NavItem, NavItemId } from './nav';
 import { TopBar, type TopBarProps } from './top-bar';
 import type { AgentConnection, AgentEvent } from './types';
 
@@ -21,6 +21,8 @@ export type AppShellProps = Omit<
   navHrefFor?: (id: NavItemId) => string | undefined;
   /** Tenant white labeling (F9.11); absent = the graal brand (design lab). */
   brand?: SidebarBrand;
+  /** Entries of the add-on modules; the ⌘K palette takes its own through `paletteRouting`. */
+  navContributed?: readonly ContributedNavEntry[];
   /** Guard of entries subject to a permission (lot L08); absent in the design lab. */
   navGuard?: (item: NavItem, node: ReactNode) => ReactNode;
   sidebarOpen: boolean;
@@ -50,6 +52,7 @@ export function AppShell({
   navHrefFor,
   brand,
   navGuard,
+  navContributed,
   sidebarOpen,
   onSidebarOpenChange,
   paletteOpen,
@@ -80,6 +83,7 @@ export function AppShell({
         {...(navHrefFor ? { hrefFor: navHrefFor } : {})}
         {...(brand ? { brand } : {})}
         {...(navGuard ? { guard: navGuard } : {})}
+        contributed={navContributed}
         // The same tenant and the same projects as the breadcrumb: the "Project" block and the
         // "Organization" header of the sidebar (Vincent's feedback of 2026-11-04).
         tenant={topBar.tenant}

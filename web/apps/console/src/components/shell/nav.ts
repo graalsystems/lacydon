@@ -55,6 +55,7 @@ import {
   ZapIcon,
   type LucideIcon,
 } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 /**
  * Two scopes (Vincent's feedback of 2026-11-04: "it is hard to see that we are in a project"):
@@ -153,6 +154,24 @@ export type NavItem = {
    */
   scope?: 'self-hosted-platform' | 'platform';
 };
+/** The groups an add-on module can add an entry to: those of the organisation. */
+export type ContributedNavGroupId = Exclude<NavGroupId, 'project'>;
+
+/**
+ * An entry brought by an add-on module (`src/modules`), already filtered on what the server offers,
+ * translated and routed. Not a `NavItem`: `NavItemId` stays the closed list of the core.
+ */
+export type ContributedNavEntry = {
+  key: string;
+  group: ContributedNavGroupId;
+  icon: LucideIcon;
+  label: string;
+  href: string;
+  active: boolean;
+  /** Hides the entry from who lacks its permission. */
+  gate: (node: ReactNode) => ReactNode;
+};
+
 /** `labelled: false`: the group has no label of its own — the header of its scope stands for it. */
 export type NavGroup = { id: NavGroupId; scope: NavScope; labelled?: false; items: NavItem[] };
 

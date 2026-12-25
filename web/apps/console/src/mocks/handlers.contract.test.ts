@@ -108,6 +108,7 @@ const CASES: Case[] = [
   { name: 'lookup tenant', method: 'GET', path: '/tenants/energie-demo', status: 200 },
   { name: 'lookup unknown tenant', method: 'GET', path: '/tenants/unknown', status: 404 },
   { name: 'tenants', method: 'GET', path: '/tenants', status: 200 },
+  { name: 'add-on modules', method: 'GET', path: '/modules', status: 200 },
   { name: 'me', method: 'GET', path: '/me', status: 200 },
   {
     name: 'permissions',

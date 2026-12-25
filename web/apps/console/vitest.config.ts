@@ -2,7 +2,8 @@
 import { fileURLToPath, URL } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { searchForWorkspaceRoot } from 'vite';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
+import { consoleModules } from './modules.config.ts';
 
 /**
  * The authoritative contract lives outside `web/` (`backend/protocol/src/main/resources`): the mock
@@ -19,18 +20,32 @@ const CHANGELOG_DIR = fileURLToPath(
   new URL('../../../backend/app/src/main/resources/db/changelog', import.meta.url),
 );
 
+const modules = consoleModules();
+
 export default defineConfig({
   plugins: [react()],
   define: { __APP_VERSION__: JSON.stringify('0.0.0-test') },
-  resolve: {
-    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
-  },
+  resolve: { alias: modules.alias, dedupe: modules.dedupe },
   server: {
-    fs: { allow: [searchForWorkspaceRoot(process.cwd()), CONTRACT_DIR, PRICE_GRID_DIR, CHANGELOG_DIR] },
+    fs: {
+      allow: [
+        searchForWorkspaceRoot(process.cwd()),
+        CONTRACT_DIR,
+        PRICE_GRID_DIR,
+        CHANGELOG_DIR,
+        ...(modules.directory ? [modules.directory] : []),
+      ],
+    },
   },
   test: {
     environment: 'jsdom',
-    include: ['src/**/*.test.{ts,tsx}'],
+    // With GRAAL_CONSOLE_MODULES, the tests of the module: those of the console are its repository's business.
+    include: [`${modules.directory ?? 'src'}/**/*.test.{ts,tsx}`],
+    // The defaults are read from the console's folder: they do not cover the packages of a module kept elsewhere.
+    exclude: [
+      ...configDefaults.exclude,
+      ...(modules.directory ? [`${modules.directory}/**/node_modules/**`] : []),
+    ],
     setupFiles: ['./src/test/setup.ts'],
     // Above `asyncUtilTimeout` (setup.ts), or the test would end before its own wait.
     testTimeout: 30_000,
