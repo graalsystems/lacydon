@@ -475,6 +475,16 @@ api:
   audit:
     reads: true
 
+  # ── Personal tokens (ADR 0138) ───────────────────────────────────────────
+  # A person creates, in the console, a password reserved to the SQL connection. `enabled: false` (the default of
+  # application.yml): the routes answer 501 and no token is accepted. `maxLifetime` is an ISO-8601 duration of at least
+  # one day (90 days if empty), `maxPerUser` the number of usable tokens of one person (10 if empty).
+  # GRAAL_PERSONAL_TOKENS_ENABLED / _MAX_LIFETIME / _MAX_PER_USER. An empty value is not emitted (rule 2bis).
+  personalTokens:
+    enabled: false
+    maxLifetime: ""
+    maxPerUser: ""
+
   # ── Add-on modules (ADR 0130) ─────────────────────────────────────
   # GRAAL_MODULES_REMOVED. The database remembers the modules it has run with; graal-api refuses to start when one
   # that restricts access to data is missing from the image. `removed`: list of identifiers, for the rollout that

@@ -546,6 +546,18 @@ data:
   GRAAL_AUDIT_READS: {{ .reads | quote }}
   {{- end }}
   {{- end }}
+  {{- with .Values.api.personalTokens }}
+  {{- if .enabled }}
+  # Personal tokens (ADR 0138): `graal.personal-tokens.*`.
+  GRAAL_PERSONAL_TOKENS_ENABLED: "true"
+  {{- with .maxLifetime }}
+  GRAAL_PERSONAL_TOKENS_MAX_LIFETIME: {{ . | quote }}
+  {{- end }}
+  {{- with .maxPerUser }}
+  GRAAL_PERSONAL_TOKENS_MAX_PER_USER: {{ . | quote }}
+  {{- end }}
+  {{- end }}
+  {{- end }}
   {{- with .Values.api.modules }}
   {{- with .removed }}
   # Add-on modules removed on purpose (ADR 0130): `graal.modules.removed`.
