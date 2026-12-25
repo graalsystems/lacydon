@@ -35,7 +35,9 @@ import reactor.core.scheduler.Schedulers;
 
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * S3 resources of a tenant on a MinIO-compatible endpoint: three buckets
@@ -96,38 +98,61 @@ public class MinioTenantPlatformAdapter implements TenantPlatformAdapter {
     record Credentials(String accessKey, String secretKey, boolean isolated) {
     }
 
+    /**
+     * Each storage on its own: a bucket that cannot be removed (MinIO refuses one that is not empty) keeps neither the
+     * others nor the users. What remains is named in the error, once everything has been tried.
+     */
     @Override
     public Mono<Tenant> deleteTenantResources(Tenant tenant) {
         return Blocking.call(() -> {
+            Map<String, Exception> remaining = new LinkedHashMap<>();
             for (String prefix : BUCKET_PREFIXES) {
                 String bucket = tenant.getId() + "-" + prefix;
-                String endpoint = endpointFor(prefix);
-                MinioClient minioClient = minioClient(endpoint);
                 try {
-                    minioClient.removeBucket(RemoveBucketArgs.builder().bucket(bucket).build());
-                } catch (ErrorResponseException e) {
-                    if (!"NoSuchBucket".equals(e.errorResponse().code())) {
-                        throw e;
-                    }
-                    log.info("Bucket {} already absent for tenant {}", bucket, tenant.getId());
-                }
-                // User and policy per bucket: best effort. Absent on an endpoint without an administration
-                // API (SeaweedFS), or if creation had already fallen back to the
-                // administration credentials.
-                MinioAdminClient admin = adminClient(endpoint);
-                try {
-                    admin.deleteUser(bucket);
+                    String endpoint = endpointFor(prefix);
+                    // The user first: its keys must not outlive the organization with a bucket that stays.
+                    deleteUser(endpoint, bucket);
+                    deleteBucket(endpoint, bucket, tenant);
                 } catch (Exception e) {
-                    log.debug("No per-tenant user {} to remove ({})", bucket, e.getMessage());
+                    remaining.put(bucket, e);
                 }
-                try {
-                    admin.removeCannedPolicy(bucket + "-policy");
-                } catch (Exception e) {
-                    log.debug("No per-tenant policy {}-policy to remove ({})", bucket, e.getMessage());
-                }
+            }
+            if (!remaining.isEmpty()) {
+                IllegalStateException failure = new IllegalStateException("Buckets not removed: " + String.join(", ", remaining.keySet()));
+                remaining.values().forEach(failure::addSuppressed);
+                throw failure;
             }
             return tenant;
         }).subscribeOn(Schedulers.boundedElastic());
+    }
+
+    private void deleteBucket(String endpoint, String bucket, Tenant tenant) throws Exception {
+        try {
+            minioClient(endpoint).removeBucket(RemoveBucketArgs.builder().bucket(bucket).build());
+        } catch (ErrorResponseException e) {
+            if (!"NoSuchBucket".equals(e.errorResponse().code())) {
+                throw e;
+            }
+            log.info("Bucket {} already absent for tenant {}", bucket, tenant.getId());
+        }
+    }
+
+    /**
+     * User and policy of a bucket: best effort. Absent on an endpoint without an administration API (SeaweedFS), or if
+     * creation had already fallen back to the administration credentials.
+     */
+    private void deleteUser(String endpoint, String bucket) {
+        MinioAdminClient admin = adminClient(endpoint);
+        try {
+            admin.deleteUser(bucket);
+        } catch (Exception e) {
+            log.debug("No per-tenant user {} to remove ({})", bucket, e.getMessage());
+        }
+        try {
+            admin.removeCannedPolicy(bucket + "-policy");
+        } catch (Exception e) {
+            log.debug("No per-tenant policy {}-policy to remove ({})", bucket, e.getMessage());
+        }
     }
 
     @Override
