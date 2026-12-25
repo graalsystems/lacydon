@@ -74,6 +74,15 @@ Recommended (not provided here, because it is specific to your network): a `Reso
 "default-deny" NetworkPolicy on `graal-run`, allowing egress to `graal-api` (port 8080) and
 DNS.
 
+**Open your object storage to the executions.** `graal-api` gives each execution its own NetworkPolicy, which
+reaches DNS, the platform and its own pods, nothing else. If your network plugin enforces NetworkPolicies, an
+execution cannot read its files until you open the storage, in one of two ways:
+
+- a storage **outside** the cluster: its addresses in the values of `deploy/graal`,
+  `api.runEgressCidrs: "10.0.40.0/24:443"` (comma-separated, `+` between two ports);
+- a storage **inside** the cluster: a NetworkPolicy of yours on `graal-run` (policies add up). Whether a rule by
+  address matches a Service, its pods or neither depends on the plugin.
+
 ## 3. The permission `graal-api` needs on `graal-run` (cluster administrator)
 
 `graal-api` creates the Jobs, Deployments, Services, ConfigMaps, Secrets and NetworkPolicies of
@@ -222,6 +231,15 @@ cosign verify ghcr.io/graalsystems/graal/graal-api:X.Y.Z \
 When installing from source, the tags are **mandatory** (there is no fallback to `latest`: rendering fails without them). The vendor
 provides the SHAs of the delivered version. An internal mirror is declared with `<component>.image.repository`
 (and `keycloakx.image.repository`).
+
+**Databases on a private address.** graal-api refuses to connect to a private address until you open its range. The chart has no
+value of its own for this: like any setting of `backend/ENV.md` in that case, it goes through `api.extraEnv`.
+
+```yaml
+api:
+  extraEnv:
+    GRAAL_CONNECTIONS_ALLOWED_CIDRS: "10.20.0.0/16,192.168.10.0/24"
+```
 
 Keep the two files aligned: `domain` (graal) ↔ `hostname`, `urls.*`,
 `global.graal.identityUrl` (keycloak). Keycloak bakes the scheme and host of its public URL into
