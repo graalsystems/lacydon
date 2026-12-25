@@ -164,10 +164,11 @@ data:
   # ${GRAAL_LOWCODE_URL}. Without a path (ADR 0009, docs/handoff/J2 §2ter).
   {{- if .Values.lowcode.enabled }}
   GRAAL_LOWCODE_URL: {{ printf "http://%s-lowcode-svc" (include "graal.fullname" .) | quote }}
+  {{- end }}
   {{- with .Values.api.runEgressCidrs }}
+
   # Address-based egress of each run's NetworkPolicy (S3 outside the cluster) — see values.yaml.
   GRAAL_RUN_NETWORK_POLICY_EGRESS_CIDRS: {{ . | quote }}
-  {{- end }}
   {{- end }}
 
   # ── Platform Trino (ADR 0020 §3) ───────────────────────────────────

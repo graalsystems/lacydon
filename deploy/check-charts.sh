@@ -54,6 +54,7 @@
 #      of 2026-11-27: the LDAPS authority of an AD): certificates rendered as a ConfigMap, or the operator's ConfigMap
 #      or Secret; read-only mount IN ADDITION to the realm, theme and Kerberos, exact KC_TRUSTSTORE_PATHS, no Secret
 #      rendered, thirteen explicit refusals (two sources, invalid name, private key…).
+#  16. `api.runEgressCidrs` reaches graal-api with and without the low-code engine.
 #
 # TWO PROFILES, each rendered and checked (audit 2026-09-28 §1.13, R3.3):
 #   - operator: `values-dev.yaml`, `values-prod.yaml` (VirtualServer,
@@ -900,6 +901,26 @@ for line in ("default data.client.example;", "app.graal.example.com app.graal.ex
       || { printf '%s\n' "${output}" | tail -n 2 >&2; fail "graal/host: refusal without the pattern '${reason}' (${g#*|})"; }
   done
   echo "  guards: alias = canonical host, alias = default host, duplicate alias, URL instead of a host, Ingress profile (×2) → ${#guard_aliases[@]} explicit refusals"
+fi
+# ── 16th layer: `api.runEgressCidrs` reaches graal-api whatever components are on (2026-12-25) ──────────────
+# The variable sat inside the low-code block: without that engine, the setting was ignored and no execution reached
+# the object storage, with nothing to say so.
+if [[ " ${CHARTS[*]} " == *" graal "* ]]; then
+  echo "══ graal: the addresses an execution may reach (api.runEgressCidrs)"
+  mapfile -t sets < <(graal_sets_for deploy/graal/values-vanilla.example.yaml)
+  egress_of() { # <helm options…>: the value graal-api receives, "absent" without the variable
+    helm template graal deploy/graal --namespace graal -f deploy/graal/values-vanilla.example.yaml "${sets[@]}" "$@" | python3 -c '
+import sys, yaml
+data = [d.get("data") or {} for d in yaml.safe_load_all(sys.stdin) if d and d["kind"] == "ConfigMap" and d["metadata"]["name"] == "graal-api-config"]
+print(data[0].get("GRAAL_RUN_NETWORK_POLICY_EGRESS_CIDRS", "absent") if data else "no graal-api-config")'
+  }
+  egress_cidr=10.0.40.0/24:443+9000
+  for lowcode in true false; do
+    seen="$(egress_of --set "lowcode.enabled=${lowcode}" --set-string "api.runEgressCidrs=${egress_cidr}")"
+    [[ "${seen}" == "${egress_cidr}" ]] || fail "graal: with lowcode.enabled=${lowcode}, graal-api receives '${seen}' for api.runEgressCidrs, expected ${egress_cidr}"
+  done
+  seen="$(egress_of)"; [[ "${seen}" == absent ]] || fail "graal: without api.runEgressCidrs, graal-api receives '${seen}'"
+  echo "  rendered with and without the low-code engine; absent when empty"
 fi
 if [[ " ${CHARTS[*]} " == *" keycloak "* ]]; then
   echo "══ keycloak: additional console URLs of the admin realm (urls.consoleAliases)"

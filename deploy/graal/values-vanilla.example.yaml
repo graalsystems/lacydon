@@ -82,6 +82,10 @@ api:
   s3:
     adminType: "minio"
     endpointInternal: ""
+  # The addresses of that storage, as `<cidr>:<port>` (comma-separated): each execution has its own
+  # NetworkPolicy, which reaches DNS and the platform only. Empty, on a network that enforces
+  # NetworkPolicies: an execution cannot read its files, unless a policy of yours opens them (INSTALL.md §2).
+  runEgressCidrs: ""
   # SMTP relay: empty = feature not configured (no key emitted).
   smtp:
     host: ""

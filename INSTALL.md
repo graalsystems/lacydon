@@ -74,6 +74,15 @@ Recommended (not provided here, because it is specific to your network): a `Reso
 "default-deny" NetworkPolicy on `graal-run`, allowing egress to `graal-api` (port 8080) and
 DNS.
 
+**Open your object storage to the executions.** `graal-api` gives each execution its own NetworkPolicy, which
+reaches DNS, the platform and its own pods, nothing else. If your network plugin enforces NetworkPolicies, an
+execution cannot read its files until you open the storage, in one of two ways:
+
+- a storage **outside** the cluster: its addresses in the values of `deploy/graal`,
+  `api.runEgressCidrs: "10.0.40.0/24:443"` (comma-separated, `+` between two ports);
+- a storage **inside** the cluster: a NetworkPolicy of yours on `graal-run` (policies add up). Whether a rule by
+  address matches a Service, its pods or neither depends on the plugin.
+
 ## 3. The permission `graal-api` needs on `graal-run` (cluster administrator)
 
 `graal-api` creates the Jobs, Deployments, Services, ConfigMaps, Secrets and NetworkPolicies of
