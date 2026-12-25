@@ -16,6 +16,30 @@ un utilisateur, une bibliothèque n'est pas une dépendance Python.
 
 Si vous ne deviez retenir qu'une phrase : **le locataire isole, le projet gouverne.**
 
+## Supprimer un locataire
+
+Un administrateur de la plateforme supprime un locataire avec `DELETE /tenants/{id}`. L'opération est définitive.
+
+- **Ce qui tourne ou vit hors de la base est retiré d'abord**, comme si chaque objet était supprimé à la main :
+  déclencheurs, workflows, jobs, endpoints, flux, espaces de travail, devices, bases et entrepôts managés **avec
+  leurs volumes**, modèles et expériences, buckets managés, connexions, projets (verrouillés compris), Kerberos,
+  secrets et infrastructures privées. Puis les buckets propres au locataire et son domaine d'authentification.
+- **Ensuite, toutes les lignes du locataire** sont effacées de la base de la plateforme.
+- **Ce qui est conservé** : le journal d'audit, en ajout seul ; la comptabilité (consommation, factures,
+  abonnements, paiements et leurs mandats, consommation de la passerelle de modèles) ; et la file des tables
+  supprimées dont les fichiers restent à effacer.
+
+Ce qui reste à faire à la main :
+
+- les buckets du locataire que le stockage objet refuse de supprimer parce qu'ils ne sont pas vides ;
+- ce que le journal du serveur signale comme non retiré (_not removed_), par exemple sur un cluster injoignable.
+  Sa ligne est effacée avec les autres : relevez-le dans le journal, les objets Kubernetes portent l'identifiant du
+  locataire dans leurs labels ;
+- les tables que les modules complémentaires gardent dans leurs propres schémas, sauf si le module les efface.
+
+La suppression continue si l'appelant se déconnecte. Si elle a été interrompue (redémarrage du serveur),
+relancez-la tant que le locataire existe.
+
 ## Ce qui exécute
 
 | Terme               | Ce que c'est                                                                                                                                                                                                                                                                      |

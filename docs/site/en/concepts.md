@@ -16,6 +16,29 @@ library is not a Python dependency.
 
 If you only remember one sentence: **the tenant isolates, the project governs.**
 
+## Deleting a tenant
+
+A platform administrator deletes a tenant with `DELETE /tenants/{id}`. It cannot be undone.
+
+- **What runs or lives outside the database is removed first**, as if each object were deleted by hand: triggers,
+  workflows, jobs, endpoints, streams, workspaces, devices, managed data stores and warehouses **with their
+  volumes**, models and experiments, managed buckets, connections, projects (locked ones included), Kerberos,
+  secrets and private infrastructures. Then the tenant's own buckets and its authentication realm.
+- **Then every row of the tenant** is erased from the platform's database.
+- **What is kept**: the audit log, which is append-only; the accounting (usage, invoices, subscriptions,
+  payments and their mandates, consumption of the model gateway); and the queue of dropped tables whose files are
+  still to be erased.
+
+What remains to do by hand:
+
+- the tenant's buckets that the object storage refuses to delete because they are not empty;
+- anything the server log reports as _not removed_ (an unreachable cluster, for instance). Its row is erased with
+  the others, so note it from the log: the Kubernetes objects carry the tenant's identifier in their labels;
+- the tables that add-on modules keep in their own schemas, unless the module erases them.
+
+The deletion goes on if the caller disconnects. If it was interrupted (a server restart), call it again while the
+tenant still exists.
+
 ## What executes
 
 | Term               | What it is                                                                                                                                                                                                                                           |
