@@ -51,7 +51,12 @@ export type AgentEvent = {
  * A breadcrumb level. `label` accepts a node: the last level of a detail page is the
  * NAME of the object, resolved by `EntityName` (`features/references/`), never its raw id.
  */
-export type Crumb = { label: ReactNode; mono?: boolean };
+export type Crumb = {
+  label: ReactNode;
+  mono?: boolean;
+  /** Address of the step, for the "…" menu of a folded path; absent on the current page. */
+  href?: string;
+};
 
 /** A project as the top bar selector shows it. */
 export type ProjectChoice = {

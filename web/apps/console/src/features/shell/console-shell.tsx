@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotificationsPush } from '@/api/push';
@@ -16,6 +16,7 @@ import { runtimeEnv } from '@/lib/env';
 import { useBranding } from '@/features/branding/use-branding';
 import { brandBehind } from '@/features/branding/deployment-theme';
 import { useDeploymentBrand } from '@/features/branding/use-deployment-brand';
+import { isScreen, withStepLinks } from './crumb-links';
 import {
   projectHref,
   recallProject,
@@ -102,6 +103,10 @@ export function ConsoleShell({
       ? undefined
       : navTarget(tenantId, projectId, id);
 
+  const router = useRouter();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const steps = withStepLinks(crumbs, pathname, activeItem && hrefFor(activeItem), isScreen(router));
+
   const paletteRouting: PaletteRouting = {
     hrefFor,
     // A target carrying a query (`/search?q=`) goes through `href`: `to` only takes a path.
@@ -158,7 +163,7 @@ export function ConsoleShell({
     <PermissionsProvider tenantId={tenantId}>
       <AppShell
         brand={brandBehind(branding, deployed)}
-        crumbs={crumbs}
+        crumbs={steps}
         tenants={known.length > 0 ? known : [current]}
         tenant={current}
         project={projectSwitch}

@@ -334,6 +334,7 @@ export const en: DeepStrings<typeof fr> = {
     switchTenant: 'Switch organization',
     project: 'Project',
     switchProject: 'Switch project',
+    showHiddenSteps: 'Show the hidden steps',
     allProjects: 'All projects',
     manageTenants: 'Manage organizations',
     userMenu: 'User menu',

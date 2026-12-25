@@ -66,15 +66,18 @@ export function ProjectContents({ tenantId, projectId }: { tenantId: string; pro
       <h2 id="project-contents-title" className="text-caption text-muted-foreground uppercase">
         {t('projectContents.title')}
       </h2>
-      <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4">
-        <JobsSection tenantId={tenantId} projectId={projectId} />
-        <WorkflowsSection tenantId={tenantId} projectId={projectId} />
-        <TriggersSection tenantId={tenantId} projectId={projectId} />
-        <ConnectionsSection tenantId={tenantId} projectId={projectId} />
-        <WarehousesSection tenantId={tenantId} projectId={projectId} />
-        <StreamsSection tenantId={tenantId} projectId={projectId} />
-        <WorkspacesSection tenantId={tenantId} projectId={projectId} />
-        <EndpointsSection tenantId={tenantId} projectId={projectId} />
+      {/* By the room of the page, not of the window: beside the sidebar, two cards need 48rem. */}
+      <div className="@container">
+        <div className="grid gap-3 @3xl:grid-cols-2 2xl:@3xl:grid-cols-4">
+          <JobsSection tenantId={tenantId} projectId={projectId} />
+          <WorkflowsSection tenantId={tenantId} projectId={projectId} />
+          <TriggersSection tenantId={tenantId} projectId={projectId} />
+          <ConnectionsSection tenantId={tenantId} projectId={projectId} />
+          <WarehousesSection tenantId={tenantId} projectId={projectId} />
+          <StreamsSection tenantId={tenantId} projectId={projectId} />
+          <WorkspacesSection tenantId={tenantId} projectId={projectId} />
+          <EndpointsSection tenantId={tenantId} projectId={projectId} />
+        </div>
       </div>
     </section>
   );
@@ -138,12 +141,14 @@ function ContentSection({ id, icon: Icon, allHref, state, rows, total, partial, 
             {row.href ? (
               <Link
                 to={row.href}
-                className="truncate font-medium text-foreground underline decoration-muted-foreground/60 underline-offset-2 hover:text-signal-text hover:decoration-signal-text"
+                className="truncate font-medium text-foreground underline decoration-muted-foreground/60 underline-offset-2 hover:text-signal-text hover:decoration-signal-text @max-sm:wrap-anywhere @max-sm:whitespace-normal"
               >
                 {row.name}
               </Link>
             ) : (
-              <span className="truncate font-medium text-foreground">{row.name}</span>
+              <span className="truncate font-medium text-foreground @max-sm:wrap-anywhere @max-sm:whitespace-normal">
+                {row.name}
+              </span>
             )}
             {row.meta && <span className="truncate text-xs text-muted-foreground">{row.meta}</span>}
           </span>
@@ -156,7 +161,7 @@ function ContentSection({ id, icon: Icon, allHref, state, rows, total, partial, 
   return (
     <section
       aria-labelledby={`project-contents-${id}-title`}
-      className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-surface-1"
+      className="@container flex min-w-0 flex-col overflow-hidden rounded-xl border bg-surface-1"
       data-testid={`project-contents-${id}`}
     >
       <header className="flex h-11 items-center gap-2 border-b px-3">
