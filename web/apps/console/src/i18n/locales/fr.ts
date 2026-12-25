@@ -11,6 +11,7 @@ import { secretStoreFr } from './secret-store.fr';
 import { kerberosFr } from './kerberos.fr';
 import { kerberosK2Fr } from './kerberos-k2.fr';
 import { scimFr } from './scim.fr';
+import { personalTokensFr } from './personal-tokens.fr';
 import { billingFr } from './billing.fr';
 import { catalogAccessFr, catalogTableFr, glossaryFr } from './catalog.fr';
 import { catalogSearchFr, connectionsFr, lineageFr, previewFr, qualityFr } from './data.fr';
@@ -3178,6 +3179,7 @@ export const fr = {
   social: socialFr,
   // 2026-10-10 — lot L01, billing (invoices, transactions, payment methods): `billing.fr.ts`.
   billing: billingFr,
+  personalTokens: personalTokensFr,
   gallery: galleryFr,
   // 2026-10-10: global search (ADR 0043): `search.fr.ts`.
   search: searchFr,

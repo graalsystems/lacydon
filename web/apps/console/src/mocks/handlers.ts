@@ -33,6 +33,7 @@ import { secretStoreHandlers } from './secret-store-handlers';
 import { kerberosHandlers } from './kerberos-handlers';
 import { kerberosK2Handlers } from './kerberos-k2-handlers';
 import { scimHandlers } from './scim-handlers';
+import { personalTokenHandlers } from './personal-tokens-handlers';
 import { mfaHandlers } from './mfa-handlers';
 import { catalogueHandlers } from './catalog-handlers';
 import { datastoreHandlers } from './datastore-handlers';
@@ -1098,6 +1099,8 @@ export function handlers() {
     ...kerberosK2Handlers(),
     // ADR 0121: the administration of the tenant's SCIM provisioning (`/scim/configuration…`).
     ...scimHandlers(),
+    // ADR 0138: personal tokens (`/me/tokens`, `/users/{id}/tokens`), off unless asked for.
+    ...personalTokenHandlers(),
     ...mfaHandlers(),
     // Orchestration (2026-10-10): step attempts, backfills, triggers.
     ...orchestrationHandlers(),

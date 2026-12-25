@@ -32,6 +32,7 @@ import { memberEditSchema, memberFields, toMemberEditPayload } from '../access-f
 import { MEMBER_TABS, type MemberTab } from '../access-tabs';
 import { PrincipalRights } from '../assignment-lists';
 import { DeleteAction } from '../delete-action';
+import { UserTokensSection } from '../personal-tokens/user-tokens-section';
 import { isScimMember } from '../scim/scim-api';
 import { ScimBadge } from '../scim/scim-badge';
 
@@ -61,7 +62,12 @@ export function MemberDetailPage({
     {
       id: 'summary',
       label: t('access.members.detail.tabs.summary'),
-      content: () => <SummaryTab member={member.data} />,
+      content: () => (
+        <div className="space-y-6">
+          <SummaryTab member={member.data} />
+          <UserTokensSection tenantId={tenantId} userId={userId} />
+        </div>
+      ),
     },
     {
       id: 'definition',

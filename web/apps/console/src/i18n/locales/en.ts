@@ -8,6 +8,7 @@ import { secretStoreEn } from './secret-store.en';
 import { kerberosEn } from './kerberos.en';
 import { kerberosK2En } from './kerberos-k2.en';
 import { scimEn } from './scim.en';
+import { personalTokensEn } from './personal-tokens.en';
 import { billingEn } from './billing.en';
 import { catalogAccessEn, catalogTableEn, glossaryEn } from './catalog.en';
 import { catalogSearchEn, connectionsEn, lineageEn, previewEn, qualityEn } from './data.en';
@@ -3098,6 +3099,7 @@ export const en: DeepStrings<typeof fr> = {
   social: socialEn,
   // 2026-10-10 — lot L01, billing (invoices, transactions, payment methods): `billing.en.ts`.
   billing: billingEn,
+  personalTokens: personalTokensEn,
   gallery: galleryEn,
   // 2026-10-10 — global search (ADR 0043): `search.en.ts`.
   search: searchEn,

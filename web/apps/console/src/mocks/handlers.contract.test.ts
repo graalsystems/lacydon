@@ -25,6 +25,8 @@ import { kerberosK2Cases } from './handlers.contract.kerberos-k2';
 import { resetKerberosK2Db } from './kerberos-k2-handlers';
 import { resetScimDb } from './scim-handlers';
 import { scimCases } from './handlers.contract.scim';
+import { resetPersonalTokensDb } from './personal-tokens-handlers';
+import { personalTokenCases } from './handlers.contract.personal-tokens';
 import { resetMfaDb } from './mfa-handlers';
 import { l5Cases, L5_CONTRACT_DEFECTS } from './handlers.contract.l5';
 import { l07Cases, L07_CONTRACT_DEFECTS } from './handlers.contract.l07';
@@ -1270,6 +1272,7 @@ const CASES: Case[] = [
   // ADR 0114 (lot K2) — tenant realms, project identities, `kerberos_identity_id` of a connection.
   ...kerberosK2Cases(),
   ...scimCases(),
+  ...personalTokenCases(),
   // Lot L07: connections, lineage, quality, catalog search, per-step preview.
   ...l07Cases(),
   // Firewall (2026-11-06): the outbound flows opened by the connections of all the projects read.
@@ -1687,6 +1690,7 @@ describe('MSW mocks ↔ backend contract', () => {
     resetKerberosK2Db();
     sessionStorage.removeItem('graal.mock.kerberos-k2');
     resetScimDb();
+    resetPersonalTokensDb();
     resetMfaDb();
     resetOrchestrationMock();
     resetAlertsMock();
