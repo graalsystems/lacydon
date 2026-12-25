@@ -91,7 +91,10 @@ export function TopBar({
     <div className="@container shrink-0">
       <header className="rule-aurora flex h-12 items-center gap-2 border-b bg-background px-2.5 @max-xl:gap-1">
         <SidebarTrigger className="text-muted-foreground" />
-        <Separator orientation="vertical" className="mx-0.5 data-[orientation=vertical]:h-4 @max-xl:hidden" />
+        <Separator
+          orientation="vertical"
+          className="mx-0.5 data-[orientation=vertical]:h-4 @max-xl:hidden data-vertical:self-center"
+        />
         <Breadcrumb ref={pathRef} aria-label={t('topbar.breadcrumb')} className="group/path min-w-0 flex-1">
           <BreadcrumbList className="flex-nowrap gap-1 text-control whitespace-nowrap sm:gap-1">
             <BreadcrumbItem className="shrink-0">
@@ -202,7 +205,7 @@ export function TopBar({
 
           <Separator
             orientation="vertical"
-            className="mx-0.5 data-[orientation=vertical]:h-4 @max-xl:hidden"
+            className="mx-0.5 data-[orientation=vertical]:h-4 @max-xl:hidden data-vertical:self-center"
           />
           <NotificationsMenu
             notifications={notifications}

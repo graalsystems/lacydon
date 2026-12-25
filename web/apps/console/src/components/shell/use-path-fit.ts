@@ -12,8 +12,7 @@ const READABLE = 64;
  * at which the path fits, and the styles do the rest (`data-fold`):
  * 0, every step; 1, the middle steps go behind the "…" button; 2, the organisation shrinks to its avatar
  * too; 3, the project to its chip, and the last step is truncated (`data-cut` when it is). If that leaves it
- * unreadable
- * (`data-squeeze`), the slashes and the project's chevrons give it their room.
+ * unreadable (`data-squeeze`), the slashes and the project's chevrons give it their room.
  *
  * Measured rather than set by a width: whether a path fits depends on its names, some of which arrive
  * after the page. Attributes rather than state, so that a wrong layout is never painted.

@@ -300,3 +300,89 @@ test('the icon buttons are named in English too', async ({ page }) => {
   }
   expect(await defects(page)).toEqual([]);
 });
+
+const RUN = `${PROJECT}/jobs/job_8f2c/runs/run_01J8Z6K4Q2`;
+
+test('the separators of the bar are centred in it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await signIn(page, `${PROJECT}/jobs`);
+  await settle(page);
+  const offsets = await bar(page).evaluate((header) => {
+    const middle = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return box.top + box.height / 2;
+    };
+    return [...header.querySelectorAll('[data-slot="separator"]')].map((separator) =>
+      Math.abs(middle(separator) - middle(header)),
+    );
+  });
+  expect(offsets).toHaveLength(2);
+  for (const offset of offsets) expect(offset).toBeLessThanOrEqual(1);
+});
+
+test('the project home cards keep the names of jobs and workflows whole', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 844 });
+  await signIn(page, PROJECT);
+  for (const width of [390, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(page.getByTestId('project-contents-workflows-rows')).toBeVisible();
+    await settle(page);
+    const cut = await page
+      .locator('[data-testid="project-contents-jobs-rows"], [data-testid="project-contents-workflows-rows"]')
+      .locator('a')
+      .evaluateAll((names) =>
+        names.filter((name) => name.scrollWidth > name.clientWidth).map((name) => name.textContent),
+      );
+    expect(cut, `${width}px`).toEqual([]);
+    if (SHOTS && width !== 1024) {
+      await page.getByTestId('project-contents').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${SHOTS}/project-home-contents-${width}.png` });
+    }
+  }
+  // Two cards side by side where the page holds them.
+  const [jobs, workflows] = await Promise.all(
+    ['jobs', 'workflows'].map((id) => page.getByTestId(`project-contents-${id}`).boundingBox()),
+  );
+  expect(workflows!.y).toBe(jobs!.y);
+});
+
+test('every control of a run log is within reach', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, RUN);
+  for (const width of [390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const log = page.getByRole('log');
+    await expect(log).toBeVisible();
+    await settle(page);
+    const { out, controls, sideways } = await log.evaluate((region) => {
+      const panel = region.parentElement!.parentElement!;
+      const frame = panel.getBoundingClientRect();
+      const all = [...panel.firstElementChild!.querySelectorAll<HTMLElement>('button, input')];
+      return {
+        controls: all.length,
+        out: all
+          .filter((control) => {
+            const box = control.getBoundingClientRect();
+            return (
+              box.left < frame.left - 0.5 ||
+              box.right > Math.min(frame.right, window.innerWidth) + 0.5 ||
+              box.width < 24 ||
+              box.height < 24
+            );
+          })
+          .map((control) => control.getAttribute('aria-label') ?? control.textContent),
+        sideways: [...document.querySelectorAll('main')].some((main) => main.scrollWidth > main.clientWidth),
+      };
+    });
+    // Search, previous, next, wrap, follow, download.
+    expect(controls, `${width}px`).toBeGreaterThanOrEqual(6);
+    expect(out, `${width}px`).toEqual([]);
+    expect(sideways, `${width}px`).toBe(false);
+    // Two rows at most: the third one would be taken from the log.
+    const height = await log.evaluate(
+      (region) => region.parentElement!.parentElement!.firstElementChild!.getBoundingClientRect().height,
+    );
+    expect(height, `${width}px`).toBeLessThanOrEqual(84);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/run-log-${width}.png` });
+  }
+});

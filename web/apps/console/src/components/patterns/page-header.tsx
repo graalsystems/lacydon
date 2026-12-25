@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils';
  * (2026-11-04: one more button in the overview reduced the `<h1>` to a zero width,
  * invisible, instead of wrapping the actions).
  *
- * Under `lg` (a phone, or a tablet beside the sidebar) the title has the whole width, on two lines if need be; `meta` goes under it, then the actions.
+ * Under `lg` (a phone, or a tablet beside the sidebar) the title has the whole width, on two lines if need
+ * be; `meta` goes under it, then the actions.
  */
 export function PageHeader({
   title,
