@@ -1,0 +1,29 @@
+{
+  "inputTableColumnInfos" : [ {
+    "table" : {
+      "catalog" : "iceberg",
+      "schemaTable" : {
+        "schema" : "t_x",
+        "table" : "clients"
+      }
+    },
+    "constraint" : {
+      "none" : false,
+      "columnConstraints" : [ ]
+    },
+    "estimate" : {
+      "outputRowCount" : 20.0,
+      "outputSizeInBytes" : 6040.0,
+      "cpuCost" : 6040.0,
+      "maxMemory" : 0.0,
+      "networkCost" : 0.0
+    }
+  } ],
+  "estimate" : {
+    "outputRowCount" : 20.0,
+    "outputSizeInBytes" : 6040.0,
+    "cpuCost" : 6040.0,
+    "maxMemory" : 0.0,
+    "networkCost" : 0.0
+  }
+}

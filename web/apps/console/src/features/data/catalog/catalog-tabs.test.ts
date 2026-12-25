@@ -10,7 +10,7 @@ import {
 import { catalogSearch, defaultCatalogTab, resolveCatalogTab, tabsFor } from './catalog-tabs';
 
 describe('catalog tabs', () => {
-  it('a table has the eight standard tabs, “Vue d’ensemble” by default', () => {
+  it('a table has its nine tabs, “Vue d’ensemble” by default', () => {
     expect(tabsFor('table')).toEqual([
       'overview',
       'schema',
@@ -19,10 +19,11 @@ describe('catalog tabs', () => {
       'history',
       'lineage',
       'usage',
+      'access',
       'definition',
     ]);
     expect(defaultCatalogTab('table')).toBe('overview');
-    expect(tabsFor('layer')).toEqual(['content', 'summary', 'definition']);
+    expect(tabsFor('layer')).toEqual(['content', 'summary', 'access', 'definition']);
     expect(tabsFor('field')).toEqual(['summary', 'definition']);
   });
 

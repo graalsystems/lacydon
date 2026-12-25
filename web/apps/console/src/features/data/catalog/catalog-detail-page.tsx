@@ -37,6 +37,7 @@ import {
   type ContractCatalogField,
   type ContractCatalogTable,
 } from './catalog-api';
+import { CatalogAccessTab } from './catalog-access-tab';
 import { editDefaults, editFields, editSchema, toEditPayload } from './catalog-forms';
 import { CertificationBadge } from './catalog-governance-view';
 import { CatalogChildrenList } from './catalog-list';
@@ -58,9 +59,9 @@ type Entry = ContractCatalogTable & ContractCatalogField;
 /**
  * Catalog — detail of an entry (catalog, database, table or field). Brief:
  * `docs/porting/wave-2/catalogue.md`, then the governance of 2026-10-19 (contract 929e8437).
- *   - catalog and database: **Contents** (the children), **Summary**, **Definition** (JSON Patch, the technical
+ *   - catalog and database: **Contents** (the children), **Summary**, **Access**, **Definition** (JSON Patch, the technical
  *     name is not editable); the `iceberg` catalog also shows its synchronization;
- *   - table: Overview, Schema, Preview, Statistics, History, Lineage, Usages, Definition
+ *   - table: Overview, Schema, Preview, Statistics, History, Lineage, Usages, Access, Definition
  *     (`catalog-table-tabs.tsx`), and the actions Query / notebook / snippets / governance;
  *   - field: Summary, Definition.
  *
@@ -155,6 +156,11 @@ export function CatalogDetailPage({
             content: () => <TableUsageTab tenantId={tenantId} path={path} />,
           },
           {
+            id: 'access',
+            label: t('catalogAccess.tab'),
+            content: () => <CatalogAccessTab tenantId={tenantId} path={path} entryId={data?.id} />,
+          },
+          {
             id: 'definition',
             label: t('data.catalog.detail.tabs.definition'),
             content: () => <DefinitionTab tenantId={tenantId} path={path} entry={data} />,
@@ -186,6 +192,15 @@ export function CatalogDetailPage({
             label: t('data.catalog.detail.tabs.summary'),
             content: () => <SummaryTab path={path} entry={data} />,
           },
+          ...(path.level === 'field'
+            ? []
+            : [
+                {
+                  id: 'access',
+                  label: t('catalogAccess.tab'),
+                  content: () => <CatalogAccessTab tenantId={tenantId} path={path} entryId={data?.id} />,
+                },
+              ]),
           {
             id: 'definition',
             label: t('data.catalog.detail.tabs.definition'),

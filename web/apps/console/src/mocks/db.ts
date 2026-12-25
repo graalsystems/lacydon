@@ -1366,7 +1366,7 @@ const PERMISSIONS: Record<string, string[]> = {
   workflow: ['/workflow/read', '/workflow/run', '/workflow/update', '/run/create'],
   // Legacy chains (`init-data-permission.csv`, `CommonActions`): `/catalog/delete` guards the
   // deletion of a catalog entry, like `catalog-details.component.html`.
-  catalog: ['/catalog/read', '/catalog/edit', '/catalog/delete'],
+  catalog: ['/catalog/read', '/catalog/edit', '/catalog/delete', '/catalog/grant'],
   bucket: ['/bucket/read', '/bucket/edit', '/bucket/delete'],
   // `/datawarehouse/delete` present since 2026-10-23: deletion goes through an explicit
   // confirmation (`DeleteAction`), like that of a bucket or a project.
@@ -1529,6 +1529,31 @@ const SEED_ROLES: ContractRole[] = [
     created: daysAgo(400),
     updated: daysAgo(400),
   },
+  // The seeded catalog roles, with the ids of the backend.
+  {
+    id: '0000-0000-0000-0047',
+    name: 'Catalog Owner',
+    type: 'internal',
+    description: 'All permissions on a catalog, a database or a table.',
+    created: daysAgo(400),
+    updated: daysAgo(400),
+  },
+  {
+    id: '0000-0000-0000-0048',
+    name: 'Catalog Contributor',
+    type: 'internal',
+    description: 'Read and edit data in the catalog.',
+    created: daysAgo(400),
+    updated: daysAgo(400),
+  },
+  {
+    id: '0000-0000-0000-0049',
+    name: 'Catalog Reader',
+    type: 'internal',
+    description: 'Read data in the catalog.',
+    created: daysAgo(400),
+    updated: daysAgo(400),
+  },
 ];
 
 /** A few entries of `GET /permissions/catalog`: enough to tick and to group. */
@@ -1558,6 +1583,9 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   ],
   rol_project_reader: ['/project/read', '/job/read', '/workflow/read'],
   rol_job_reader: ['/job/read'],
+  '0000-0000-0000-0047': ['/catalog/*'],
+  '0000-0000-0000-0048': ['/catalog/read', '/catalog/edit'],
+  '0000-0000-0000-0049': ['/catalog/read'],
 };
 
 export const OTHER_USERS: ContractUser[] = [
@@ -1714,6 +1742,47 @@ const SEED_ASSIGNMENTS: ContractRoleAssignment[] = [
     role_id: 'rol_project_reader',
     created: daysAgo(30),
     updated: daysAgo(30),
+  },
+  // Rights on the `iceberg` catalog, its database and one table (ids of `data-db.ts`).
+  {
+    id: 'asg_iceberg_owner',
+    resource_type: 'catalog',
+    resource_id: '3c8d1f70-2a6b-4e9c-b1d4-6f0a7e2c9b80',
+    principal_type: 'user',
+    principal_id: CURRENT_USER.id,
+    role_id: '0000-0000-0000-0047',
+    created: daysAgo(20),
+    updated: daysAgo(20),
+  },
+  {
+    id: 'asg_namespace_contributor',
+    resource_type: 'catalog',
+    resource_id: '9e1d4b7a-3c2f-4e8a-b6d1-000000000008',
+    principal_type: 'group',
+    principal_id: 'grp_data_team',
+    role_id: '0000-0000-0000-0048',
+    created: daysAgo(12),
+    updated: daysAgo(12),
+  },
+  {
+    id: 'asg_conso_claire',
+    resource_type: 'catalog',
+    resource_id: 'd5b0c3e2-8a4f-4b7e-9c21-000000000101',
+    principal_type: 'user',
+    principal_id: 'usr_claire',
+    role_id: '0000-0000-0000-0049',
+    created: daysAgo(4),
+    updated: daysAgo(4),
+  },
+  {
+    id: 'asg_conso_camille',
+    resource_type: 'catalog',
+    resource_id: 'd5b0c3e2-8a4f-4b7e-9c21-000000000101',
+    principal_type: 'user',
+    principal_id: CURRENT_USER.id,
+    role_id: '0000-0000-0000-0049',
+    created: daysAgo(2),
+    updated: daysAgo(2),
   },
 ];
 

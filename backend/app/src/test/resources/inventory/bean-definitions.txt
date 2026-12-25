@@ -87,6 +87,7 @@ BuildProperties <- ProjectInfoAutoConfiguration#buildProperties
 CachingMetadataReaderFactory
 CachingOperationInvokerAdvisor <- EndpointAutoConfiguration#endpointCachingOperationInvokerAdvisor
 CapacityHandler
+CatalogAccessBridges
 CatalogAdapter <- AiBridges#aiCatalogBridge
 CatalogBridges
 CatalogGovernanceHandler
@@ -825,6 +826,7 @@ ReactorNettyConfigurations.ReactorResourceFactoryConfiguration
 ReactorNettyProperties
 ReactorProperties
 ReactorResourceFactory <- ReactorNettyConfigurations.ReactorResourceFactoryConfiguration#reactorResourceFactory
+ReadableTablesAdapter <- CatalogAccessBridges#systemReadableTablesBridge
 ReadinessStateHealthIndicator <- AvailabilityHealthContributorAutoConfiguration#readinessStateHealthIndicator
 RefreshAutoConfiguration
 RefreshAutoConfiguration.RefreshProperties

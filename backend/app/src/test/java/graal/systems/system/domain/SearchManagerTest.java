@@ -39,8 +39,9 @@ class SearchManagerTest {
         assertThat(SearchManager.readScopes(hit(SearchHit.ENDPOINT, "p", null))).containsExactly(
                 Scope.of(CommonActions.PROJECT, "p", CommonActions.ENDPOINT_READ),
                 Scope.of(CommonActions.ENDPOINT, "id-1", CommonActions.ENDPOINT_READ));
-        assertThat(SearchManager.readScopes(hit(SearchHit.TABLE, null, "cat")))
-                .containsExactly(Scope.of(CommonActions.CATALOG, "cat", CommonActions.CATALOG_READ));
+        assertThat(SearchManager.readScopes(hit(SearchHit.TABLE, null, "cat"))).containsExactly(
+                Scope.of(CommonActions.CATALOG, "id-1", CommonActions.CATALOG_READ),
+                Scope.of(CommonActions.CATALOG, "cat", CommonActions.CATALOG_READ));
         assertThat(SearchManager.readScopes(hit(SearchHit.TABLE, null, null))).as("table without a catalog: nobody").isEmpty();
         assertThat(SearchManager.readScopes(hit("secret", null, null))).isEmpty();
         assertThat(SearchManager.readScopes(hit("user", null, null))).isEmpty();

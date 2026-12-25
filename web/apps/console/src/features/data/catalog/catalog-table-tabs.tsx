@@ -11,6 +11,7 @@ import {
   classifyError,
   errorCode,
   errorDetail,
+  isDataReadRefusal,
   ResourceListPage,
   ResourceState,
   type ListColumn,
@@ -397,6 +398,14 @@ export function TablePreviewTab({
   if (!table) return <ResourceState kind="loading" rows={4} />;
   if (!engine) return <NoEngine />;
   if (preview.isPending) return <ResourceState kind="loading" rows={6} />;
+  if (isDataReadRefusal(preview.error))
+    return (
+      <ResourceState
+        kind="forbidden"
+        title={t('catalogAccess.refusal.title')}
+        description={t('catalogAccess.refusal.table')}
+      />
+    );
   if (preview.error)
     return (
       <TabError

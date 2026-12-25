@@ -32,5 +32,7 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test/setup.ts'],
+    // Above `asyncUtilTimeout` (setup.ts), or the test would end before its own wait.
+    testTimeout: 30_000,
   },
 });

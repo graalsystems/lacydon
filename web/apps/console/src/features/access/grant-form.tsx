@@ -27,6 +27,9 @@ export function GrantForm({
   resource,
   defaultPrincipalType = 'user',
   initial,
+  roleIds,
+  roleHelp,
+  permissionOn = resource,
   onDone,
   onCancel,
   testId = 'grant-form',
@@ -36,6 +39,12 @@ export function GrantForm({
   defaultPrincipalType?: GrantPrincipalType;
   /** Preselected principal (e.g. `{ principalClient: <id> }` from a token detail). */
   initial?: FormValues;
+  /** Restricts the roles offered to those that make sense on this resource; all of them without it. */
+  roleIds?: readonly string[];
+  /** Replaces the help under the role, where "this resource only" would be wrong. */
+  roleHelp?: string;
+  /** Where the caller holds `/<type>/grant`, when the right comes from a parent of the resource. */
+  permissionOn?: { type: string; id: string };
   onDone: () => void;
   onCancel?: () => void;
   testId?: string;
@@ -78,7 +87,9 @@ export function GrantForm({
         ),
       ),
     ],
-    roles: (roles.data ?? []).flatMap((role) => option(role.id, role.name)),
+    roles: (roles.data ?? [])
+      .filter((role) => !roleIds || roleIds.includes(role.id ?? ''))
+      .flatMap((role) => option(role.id, role.name)),
   };
 
   const grant = useMutation({
@@ -94,13 +105,15 @@ export function GrantForm({
     <ResourceForm
       mode="create"
       schema={grantSchema}
-      fields={grantFields(t, options)}
+      fields={grantFields(t, options).map((field) =>
+        roleHelp && field.name === 'roleId' ? { ...field, description: roleHelp } : field,
+      )}
       initialValues={{ ...grantDefaults(defaultPrincipalType), ...initial }}
       toPayload={(values) => toGrantPayload(resource, values)}
       onCreate={(payload) => grant.mutateAsync(payload as ReturnType<typeof toGrantPayload>)}
       submitLabel={t('access.grant.submit')}
       {...(onCancel ? { onCancel } : {})}
-      permission={{ permission: `/${resource.type}/grant`, resource }}
+      permission={{ permission: `/${resource.type}/grant`, resource: permissionOn }}
       testId={testId}
     />
   );

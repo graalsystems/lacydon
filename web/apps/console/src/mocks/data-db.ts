@@ -1280,9 +1280,10 @@ export const dataDb = {
   },
   warehouseTables: (warehouseId: string): { name: string }[] =>
     warehouseId === 'dwh_trino_conso'
-      ? state.tables
+      ? // Dedicated Trino serving the lake: the server gives the name to write in a query, catalog in front.
+        state.tables
           .filter((table) => table.engine && table.status !== 'dropped')
-          .map((table) => ({ name: table.engine!.name }))
+          .map(({ engine }) => ({ name: `${engine!.catalog}.${engine!.namespace}.${engine!.name}` }))
       : warehouseId === 'dwh_pg_managed'
         ? // Managed database without a declared schema: the server qualifies "schema.table" (JdbcDataWarehouseSqlAdapter#findTables).
           MANAGED_TABLES.map((table) => ({ name: table }))

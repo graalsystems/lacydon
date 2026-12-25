@@ -11,6 +11,10 @@ package graal.systems.meta.domain;
  * #L%
  */
 
+import graal.systems.core.catalog.TableEngine;
+import graal.systems.meta.port.TableAccessInputPort;
+import java.util.List;
+import graal.systems.security.rbac.GrantedResources;
 import graal.systems.core.*;
 import graal.systems.core.date.InstantFactory;
 import graal.systems.meta.StandardErrorCodes;
@@ -38,15 +42,17 @@ import java.util.function.Supplier;
  *
  * <h2>RBAC (2026-09-30, review of 28/09 §1.6)</h2>
  * <p>This manager NEVER called {@code rbacService}: any valid token of a tenant read,
- * created and deleted its whole catalog. The protected resource is now the LAYER
- * ({@code catalog/<layer id>}); databases, tables and fields inherit the permission on their layer:</p>
+ * created and deleted its whole catalog. The protected resource is {@code catalog/<id>}, where the id is a
+ * layer, a database or a table (ADR 0131); a right on a table is the union tenant, layer, database, table, and
+ * there is no "deny". A field inherits the right on its table.</p>
  * <ul>
- *   <li>read: {@code /catalog/read} on the layer (the Catalog Reader role grants it on the whole tenant; Tenant
- *       Member no longer has it since 2026-10-02);</li>
+ *   <li>read: {@code /catalog/read}. A layer or a database also appears, in lists and by id, to whoever reads
+ *       something inside it (the path to the table);</li>
  *   <li>create a layer: {@code /catalog/create} on the tenant; the creator receives
  *       {@code Catalog Owner} on the layer;</li>
- *   <li>create, modify, delete a database, a table, a field, or modify the layer:
- *       {@code /catalog/edit} on the layer;</li>
+ *   <li>modify the layer, create a database: {@code /catalog/edit} on the layer;</li>
+ *   <li>modify or delete a database, create a table: {@code /catalog/edit} on the database or its layer;</li>
+ *   <li>modify or delete a table, write its fields: {@code /catalog/edit} on the table, its database or its layer;</li>
  *   <li>delete a layer: {@code /catalog/delete} on the layer.</li>
  * </ul>
  * <p>An assignment at TENANT level applies to all its layers (permission query,
@@ -74,7 +80,7 @@ import java.util.function.Supplier;
 @Slf4j
 @Service
 @RequiredArgsConstructor(onConstructor = @__(@Autowired))
-public class MetaManager implements MetaManagerInputPort {
+public class MetaManager implements MetaManagerInputPort, TableAccessInputPort {
 
     public static final String DEFAULT = "default";
     private final LayerRepositoryAdapter layerRepositoryAdapter;
@@ -93,18 +99,75 @@ public class MetaManager implements MetaManagerInputPort {
         return this.rbacService.doIfPermission(tenant, CommonActions.CATALOG, layer.getId(), permission, Mono.defer(work));
     }
 
-    private <T> Flux<T> onLayerMany(Tenant tenant, Layer layer, String permission, Supplier<Flux<T>> work) {
-        return this.rbacService.doIfPermission(tenant, CommonActions.CATALOG, layer.getId(), permission, Flux.defer(work));
+    /** The work if the permission is held on the database or above. */
+    private <T> Mono<T> onDatabase(Tenant tenant, Layer layer, Database database, String permission, Supplier<Mono<T>> work) {
+        return granted(tenant, permission).flatMap(granted -> granted.covers(layer.getId(), database.getId())
+                ? work.get() : refuse(tenant, layer, permission));
+    }
+
+    /** The work if the permission is held on the table or above. */
+    private <T> Mono<T> onTable(Tenant tenant, Layer layer, Database database, Table table, String permission, Supplier<Mono<T>> work) {
+        return granted(tenant, permission).flatMap(granted -> granted.covers(layer.getId(), database.getId(), table.getId())
+                ? work.get() : refuse(tenant, layer, permission));
+    }
+
+    private Mono<GrantedResources> granted(Tenant tenant, String permission) {
+        return this.rbacService.grantedResources(tenant, CommonActions.CATALOG, permission);
+    }
+
+    /**
+     * The refusal, the same for a resource that exists and one that does not: it names the layer of the path
+     * only. Called once the grant is known not to cover the resource, hence not the layer either.
+     */
+    private <T> Mono<T> refuse(Tenant tenant, Layer layer, String permission) {
+        return this.rbacService.doIfPermission(tenant, CommonActions.CATALOG, layer.getId(), permission, Mono.empty());
+    }
+
+    private static boolean designates(String idOrName, String id, String technicalName) {
+        return idOrName != null && (idOrName.equals(id) || idOrName.equals(technicalName));
+    }
+
+    @Override
+    public Mono<Boolean> mayRead(Tenant tenant, String principalType, String principalId, TableEngine table) {
+        return this.rbacService.grantedResources(tenant, CommonActions.CATALOG, CommonActions.CATALOG_READ, principalType, principalId)
+                .flatMap(granted -> this.tableRepositoryAdapter.existsEngineTable(tenant, table, granted));
+    }
+
+    @Override
+    public Flux<TableEngine> readableEngineTables(Tenant tenant, String principalType, String principalId) {
+        return this.rbacService.grantedResources(tenant, CommonActions.CATALOG, CommonActions.CATALOG_READ, principalType, principalId)
+                .flatMapMany(granted -> this.tableRepositoryAdapter.findEngineTables(tenant, granted));
+    }
+
+    @Override
+    public Flux<TableEngine> readableEngineTables(Tenant tenant) {
+        return granted(tenant, CommonActions.CATALOG_READ)
+                .flatMapMany(granted -> this.tableRepositoryAdapter.findEngineTables(tenant, granted));
     }
 
     @Override
     public Flux<Table> findTables(Tenant tenant, Layer layer, Database database) {
-        return onLayerMany(tenant, layer, CommonActions.CATALOG_READ, () -> this.tableRepositoryAdapter.findTables(tenant, layer, database));
+        return granted(tenant, CommonActions.CATALOG_READ).flatMapMany(granted -> {
+            if (granted.covers(layer.getId(), database.getId())) {
+                return this.tableRepositoryAdapter.findTables(tenant, layer, database);
+            }
+            // Nothing readable inside: the database is not the caller's, and the answer is a refusal.
+            return this.tableRepositoryAdapter.findVisibleTables(tenant, layer, database, granted.ids())
+                    .switchIfEmpty(refuse(tenant, layer, CommonActions.CATALOG_READ));
+        });
     }
 
     @Override
     public Mono<Table> findTableByIdOrName(Tenant tenant, Layer layer, Database database, String idOrName) {
-        return onLayer(tenant, layer, CommonActions.CATALOG_READ, () -> this.tableRepositoryAdapter.findTableByIdOrName(tenant, layer, database, idOrName));
+        return granted(tenant, CommonActions.CATALOG_READ).flatMap(granted -> {
+            if (granted.covers(layer.getId(), database.getId())) {
+                return this.tableRepositoryAdapter.findTableByIdOrName(tenant, layer, database, idOrName);
+            }
+            return this.tableRepositoryAdapter.findVisibleTables(tenant, layer, database, granted.ids())
+                    .filter(t -> designates(idOrName, t.getId(), t.getTechnicalName()))
+                    .next()
+                    .switchIfEmpty(refuse(tenant, layer, CommonActions.CATALOG_READ));
+        });
     }
 
     @Override
@@ -113,7 +176,7 @@ public class MetaManager implements MetaManagerInputPort {
         table.setCreated(now);
         table.setUpdated(now);
         table.setId(UUID.randomUUID().toString());
-        return onLayer(tenant, layer, CommonActions.CATALOG_EDIT, () -> CatalogGovernance.table(this.glossaryRepositoryAdapter, tenant, null, table, now)
+        return onDatabase(tenant, layer, database, CommonActions.CATALOG_EDIT, () -> CatalogGovernance.table(this.glossaryRepositoryAdapter, tenant, null, table, now)
                 .flatMap(t -> this.tableRepositoryAdapter.createTable(tenant, layer, database, t)));
     }
 
@@ -122,23 +185,46 @@ public class MetaManager implements MetaManagerInputPort {
         newTable.setId(oldTable.getId());
         newTable.setCreated(oldTable.getCreated());
         newTable.setUpdated(this.instantFactory.now());
-        return onLayer(tenant, layer, CommonActions.CATALOG_EDIT, () -> CatalogGovernance.table(this.glossaryRepositoryAdapter, tenant, oldTable, newTable,
+        return onTable(tenant, layer, database, oldTable, CommonActions.CATALOG_EDIT, () -> CatalogGovernance.table(this.glossaryRepositoryAdapter, tenant, oldTable, newTable,
                         newTable.getUpdated())
                 .flatMap(t -> this.tableRepositoryAdapter.updateTable(tenant, layer, database, t)));
     }
 
     @Override
     public Mono<Table> deleteTableByIdOrName(Tenant tenant, Layer layer, Database database, String tableId) {
-        return onLayer(tenant, layer, CommonActions.CATALOG_EDIT, () -> this.findTableByIdOrName(tenant, layer, database, tableId)
-                .flatMap(t -> this.tableRepositoryAdapter.deleteTableByIdOrName(tenant, layer, database, t.getId())
-                        .thenReturn(t)));
+        return this.tableRepositoryAdapter.findTableByIdOrName(tenant, layer, database, tableId)
+                .map(java.util.Optional::of)
+                .defaultIfEmpty(java.util.Optional.empty())
+                .flatMap(found -> found
+                        .map(t -> onTable(tenant, layer, database, t, CommonActions.CATALOG_EDIT,
+                                () -> this.tableRepositoryAdapter.deleteTableByIdOrName(tenant, layer, database, t.getId())
+                                        .then(forget(tenant, List.of(t.getId())))
+                                        .thenReturn(t)))
+                        // Unknown table: not found for who edits the database, a refusal for anybody else.
+                        .orElseGet(() -> onDatabase(tenant, layer, database, CommonActions.CATALOG_EDIT, Mono::empty)));
+    }
+
+    /** Debt 17: the assignments carried by a resource go with it, as do those of what it contained. */
+    private Mono<Void> forget(Tenant tenant, List<String> resourceIds) {
+        return Flux.fromIterable(resourceIds)
+                .concatMap(id -> this.rbacService.forgetResource(tenant, CommonActions.CATALOG, id))
+                .then();
+    }
+
+    /** The ids of a database and of its tables, read before the deletion cascades. */
+    private Mono<List<String>> contentIds(Tenant tenant, Layer layer, Database database) {
+        return this.tableRepositoryAdapter.findTables(tenant, layer, database)
+                .map(Table::getId)
+                .startWith(database.getId())
+                .collectList();
     }
 
     @Override
     public Flux<Layer> findLayers(Tenant tenant) {
-        // A list does not refuse: it only shows the readable layers.
-        return this.layerRepositoryAdapter.findLayers(tenant)
-                .filterWhen(l -> this.rbacService.hasPermission(tenant, CommonActions.CATALOG, l.getId(), CommonActions.CATALOG_READ));
+        // A list does not refuse: it only shows the readable layers and the path to what is readable.
+        return granted(tenant, CommonActions.CATALOG_READ).flatMapMany(granted -> granted.all()
+                ? this.layerRepositoryAdapter.findLayers(tenant)
+                : this.layerRepositoryAdapter.findVisibleLayers(tenant, granted.ids()));
     }
 
     @Override
@@ -147,7 +233,15 @@ public class MetaManager implements MetaManagerInputPort {
         // /layers/default, under the caller's /catalog/create — a GET that could write. No caller
         // in graal used it (console, MCP, seed, bridges: re-read on 2026-10-19); it is created by POST.
         return this.layerRepositoryAdapter.findLayerByIdOrName(tenant, idOrName)
-                .flatMap(l -> onLayer(tenant, l, CommonActions.CATALOG_READ, () -> Mono.just(l)));
+                .flatMap(layer -> granted(tenant, CommonActions.CATALOG_READ).flatMap(granted -> {
+                    if (granted.covers(layer.getId())) {
+                        return Mono.just(layer);
+                    }
+                    return this.layerRepositoryAdapter.findVisibleLayers(tenant, granted.ids())
+                            .filter(l -> l.getId().equals(layer.getId()))
+                            .next()
+                            .switchIfEmpty(refuse(tenant, layer, CommonActions.CATALOG_READ));
+                }));
     }
 
     /**
@@ -202,20 +296,39 @@ public class MetaManager implements MetaManagerInputPort {
     public Mono<Layer> deleteLayerByIdOrName(Tenant tenant, String layerId) {
         return this.layerRepositoryAdapter.findLayerByIdOrName(tenant, layerId)
                 .flatMap(t -> onLayer(tenant, t, CommonActions.CATALOG_DELETE,
-                        () -> this.layerRepositoryAdapter.deleteLayerByIdOrName(tenant, t.getId()).thenReturn(t)))
-                // Debt 17: the assignments carried by the resource go with it.
-                .flatMap(deleted -> this.rbacService.forgetResource(tenant, CommonActions.CATALOG, deleted.getId()).thenReturn(deleted));
+                        () -> this.databaseRepositoryAdapter.findDatabases(tenant, t)
+                                .concatMap(database -> contentIds(tenant, t, database))
+                                .flatMapIterable(ids -> ids)
+                                .startWith(t.getId())
+                                .collectList()
+                                .flatMap(ids -> this.layerRepositoryAdapter.deleteLayerByIdOrName(tenant, t.getId())
+                                        .then(forget(tenant, ids)))
+                                .thenReturn(t)));
     }
 
     @Override
     public Flux<Database> findDatabases(Tenant tenant, Layer layer) {
-        return onLayerMany(tenant, layer, CommonActions.CATALOG_READ, () -> this.databaseRepositoryAdapter.findDatabases(tenant, layer));
+        return granted(tenant, CommonActions.CATALOG_READ).flatMapMany(granted -> {
+            if (granted.covers(layer.getId())) {
+                return this.databaseRepositoryAdapter.findDatabases(tenant, layer);
+            }
+            return this.databaseRepositoryAdapter.findVisibleDatabases(tenant, layer, granted.ids())
+                    .switchIfEmpty(refuse(tenant, layer, CommonActions.CATALOG_READ));
+        });
     }
 
     @Override
     public Mono<Database> findDatabaseByIdOrName(Tenant tenant, Layer layer, String idOrName) {
         // As for the layer: the "default" database is no longer created by a read (2026-10-19).
-        return onLayer(tenant, layer, CommonActions.CATALOG_READ, () -> this.databaseRepositoryAdapter.findDatabaseByIdOrName(tenant, layer, idOrName));
+        return granted(tenant, CommonActions.CATALOG_READ).flatMap(granted -> {
+            if (granted.covers(layer.getId())) {
+                return this.databaseRepositoryAdapter.findDatabaseByIdOrName(tenant, layer, idOrName);
+            }
+            return this.databaseRepositoryAdapter.findVisibleDatabases(tenant, layer, granted.ids())
+                    .filter(d -> designates(idOrName, d.getId(), d.getTechnicalName()))
+                    .next()
+                    .switchIfEmpty(refuse(tenant, layer, CommonActions.CATALOG_READ));
+        });
     }
 
     @Override
@@ -232,24 +345,34 @@ public class MetaManager implements MetaManagerInputPort {
         newDatabase.setId(oldDatabase.getId());
         newDatabase.setCreated(oldDatabase.getCreated());
         newDatabase.setUpdated(this.instantFactory.now());
-        return onLayer(tenant, layer, CommonActions.CATALOG_EDIT, () -> (this.databaseRepositoryAdapter.updateDatabase(tenant, layer, newDatabase)));
+        return onDatabase(tenant, layer, oldDatabase, CommonActions.CATALOG_EDIT,
+                () -> this.databaseRepositoryAdapter.updateDatabase(tenant, layer, newDatabase));
     }
 
     @Override
     public Mono<Database> deleteDatabaseByIdOrName(Tenant tenant, Layer layer, String databaseId) {
-        return onLayer(tenant, layer, CommonActions.CATALOG_EDIT, () -> this.databaseRepositoryAdapter.findDatabaseByIdOrName(tenant, layer, databaseId)
-                .flatMap(t -> this.databaseRepositoryAdapter.deleteDatabaseById(tenant, layer, t.getId())
-                        .thenReturn(t)));
+        return this.databaseRepositoryAdapter.findDatabaseByIdOrName(tenant, layer, databaseId)
+                .map(java.util.Optional::of)
+                .defaultIfEmpty(java.util.Optional.empty())
+                .flatMap(found -> found
+                        .map(d -> onDatabase(tenant, layer, d, CommonActions.CATALOG_EDIT,
+                                () -> contentIds(tenant, layer, d)
+                                        .flatMap(ids -> this.databaseRepositoryAdapter.deleteDatabaseById(tenant, layer, d.getId())
+                                                .then(forget(tenant, ids)))
+                                        .thenReturn(d)))
+                        .orElseGet(() -> onLayer(tenant, layer, CommonActions.CATALOG_EDIT, Mono::empty)));
     }
 
     @Override
     public Flux<Field> findFields(Tenant tenant, Layer layer, Database database, Table table) {
-        return onLayerMany(tenant, layer, CommonActions.CATALOG_READ, () -> this.fieldRepositoryAdapter.findFields(tenant, layer, database, table));
+        return onTable(tenant, layer, database, table, CommonActions.CATALOG_READ, () -> Mono.just(true))
+                .thenMany(Flux.defer(() -> this.fieldRepositoryAdapter.findFields(tenant, layer, database, table)));
     }
 
     @Override
     public Mono<Field> findFieldByIdOrName(Tenant tenant, Layer layer, Database database, Table table, String idOrName) {
-        return onLayer(tenant, layer, CommonActions.CATALOG_READ, () -> this.fieldRepositoryAdapter.findFieldByIdOrName(tenant, layer, database, table, idOrName));
+        return onTable(tenant, layer, database, table, CommonActions.CATALOG_READ,
+                () -> this.fieldRepositoryAdapter.findFieldByIdOrName(tenant, layer, database, table, idOrName));
     }
 
     @Override
@@ -258,7 +381,7 @@ public class MetaManager implements MetaManagerInputPort {
         field.setCreated(now);
         field.setUpdated(now);
         field.setId(UUID.randomUUID().toString());
-        return onLayer(tenant, layer, CommonActions.CATALOG_EDIT, () -> CatalogGovernance.field(this.glossaryRepositoryAdapter, tenant, null, field)
+        return onTable(tenant, layer, database, table, CommonActions.CATALOG_EDIT, () -> CatalogGovernance.field(this.glossaryRepositoryAdapter, tenant, null, field)
                 .flatMap(f -> this.fieldRepositoryAdapter.createField(tenant, layer, database, table, f)));
     }
 
@@ -267,36 +390,33 @@ public class MetaManager implements MetaManagerInputPort {
         newField.setId(oldField.getId());
         newField.setCreated(oldField.getCreated());
         newField.setUpdated(this.instantFactory.now());
-        return onLayer(tenant, layer, CommonActions.CATALOG_EDIT, () -> CatalogGovernance.field(this.glossaryRepositoryAdapter, tenant, oldField, newField)
+        return onTable(tenant, layer, database, table, CommonActions.CATALOG_EDIT, () -> CatalogGovernance.field(this.glossaryRepositoryAdapter, tenant, oldField, newField)
                 .flatMap(f -> this.fieldRepositoryAdapter.updateField(tenant, layer, database, table, f)));
     }
 
     @Override
     public Mono<Field> deleteFieldByIdOrName(Tenant tenant, Layer layer, Database database, Table table, String fieldId) {
-        return onLayer(tenant, layer, CommonActions.CATALOG_EDIT, () -> this.fieldRepositoryAdapter.findFieldByIdOrName(tenant, layer, database, table, fieldId)
+        return onTable(tenant, layer, database, table, CommonActions.CATALOG_EDIT, () -> this.fieldRepositoryAdapter.findFieldByIdOrName(tenant, layer, database, table, fieldId)
                 .flatMap(t -> this.fieldRepositoryAdapter.deleteFieldByIdOrName(tenant, layer, database, table, fieldId)
                         .thenReturn(t)));
     }
 
     /**
      * F5.3 (lot L07), redone on 2026-10-19: the catalog search. A table is only returned if
-     * the caller reads its layer ({@code /catalog/read}) — and this filter is applied BEFORE the limit: the
-     * readable layers go into the SQL query. Before, the database returned {@code limit} tables then the
+     * the caller reads it ({@code /catalog/read}) — and this filter is applied BEFORE the limit: what is
+     * granted goes into the SQL query. Before, the database returned {@code limit} tables then the
      * domain removed the unreadable ones: a reader with partial permissions got a silently truncated list.
      */
     @Override
     public Flux<graal.systems.meta.TableSearchResult> searchTables(Tenant tenant, graal.systems.meta.TableSearchQuery query, int limit) {
         int bounded = Math.min(Math.max(limit, 1), 200);
-        return readableLayerIds(tenant).flatMapMany(ids -> this.tableRepositoryAdapter.searchTables(tenant, query.withReadableLayers(ids), bounded));
+        return granted(tenant, CommonActions.CATALOG_READ)
+                .flatMapMany(granted -> this.tableRepositoryAdapter.searchTables(tenant, query.withReadable(granted), bounded));
     }
 
     @Override
     public Mono<graal.systems.meta.TableSearchFacets> findTableFacets(Tenant tenant, graal.systems.meta.TableSearchQuery query) {
-        return readableLayerIds(tenant).flatMap(ids -> this.tableRepositoryAdapter.facets(tenant, query.withReadableLayers(ids)));
-    }
-
-    /** The layers the caller reads: the same filter as {@code GET /layers}. */
-    private Mono<java.util.List<String>> readableLayerIds(Tenant tenant) {
-        return findLayers(tenant).map(Layer::getId).collectList();
+        return granted(tenant, CommonActions.CATALOG_READ)
+                .flatMap(granted -> this.tableRepositoryAdapter.facets(tenant, query.withReadable(granted)));
     }
 }

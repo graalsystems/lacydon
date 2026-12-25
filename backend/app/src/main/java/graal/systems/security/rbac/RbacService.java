@@ -27,6 +27,25 @@ public interface RbacService {
 
     Mono<Boolean> hasPermission(Tenant tenant, String type, String id, String permission);
 
+    /**
+     * What the caller holds for {@code permission} on the resources of one type, in one query per principal (the
+     * user and each of their groups, or the machine client): the question of a LIST, which {@link #hasPermission}
+     * would ask once per row. Same principals and same wildcard rule as {@link #hasPermission(Tenant, Scope)}.
+     * Nothing by default.
+     */
+    default Mono<GrantedResources> grantedResources(Tenant tenant, String resourceType, String permission) {
+        return Mono.just(GrantedResources.NONE);
+    }
+
+    /**
+     * The same for a named principal, groups included for a user: for a component that acts on behalf of
+     * someone else than the caller. A platform administrator is not recognized here (no token to read).
+     */
+    default Mono<GrantedResources> grantedResources(Tenant tenant, String resourceType, String permission,
+                                                    String principalType, String principalId) {
+        return Mono.just(GrantedResources.NONE);
+    }
+
     Mono<Void> assign(Tenant tenant, String roleId, String principalType, String principalId, String resourceType, String resourceId);
 
     Mono<Void> assignForCurrentUser(Tenant tenant, String roleId, String resourceType, String resourceId);

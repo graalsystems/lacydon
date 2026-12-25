@@ -2,6 +2,7 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PermissionsProvider } from '@/components/patterns';
+import i18n from '@/i18n';
 import { resetRuntimeEnv } from '@/lib/env';
 import { createTestQueryClient, renderWithProviders, seedPermissions, stubFetch } from '@/test/render';
 import { SqlQueryPage } from './sql-query-page';
@@ -83,5 +84,23 @@ describe('SQL screen — POST /datawarehouses/{id}/queries (ADR 0020 §5)', () =
       sql: 'SELECT region, tmoy FROM curated.conso_temperature',
       limit: 100,
     });
+  });
+
+  it('a refusal to read a table says so, not that the query is broken', async () => {
+    stubFetch([
+      {
+        match: /\/queries$/u,
+        status: 403,
+        body: { code: 'UNAUTHORIZED', message: 'You are not authorized' },
+      },
+      ...ROUTES.filter((route) => !route.match.test('/queries')),
+    ]);
+    const { container } = render();
+    fireEvent.change(container.querySelector('#field-sql')!, { target: { value: 'SELECT * FROM orders' } });
+    fireEvent.click(screen.getByTestId('sql-query-form-submit'));
+
+    const banner = await screen.findByTestId('sql-query-form-error');
+    expect(banner.getAttribute('data-kind')).toBe('forbidden');
+    expect(banner.textContent).toContain(i18n.t('catalogAccess.refusal.query'));
   });
 });

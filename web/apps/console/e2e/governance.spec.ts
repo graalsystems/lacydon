@@ -47,7 +47,7 @@ test('/$tenant/roles — list of roles, navigation entry, filter by type', async
   await signIn(page, `/${TENANT}/roles`);
 
   await expect(page.getByTestId('roles-list')).toBeVisible();
-  await expect(page.getByTestId('roles-list-range')).toContainText('5');
+  await expect(page.getByTestId('roles-list-range')).toContainText('8');
   // The navigation entry exists and leads here.
   await expect(page.getByRole('link', { name: 'Rôles et affectations' })).toHaveAttribute(
     'href',
@@ -137,7 +137,7 @@ test('/$tenant/roles/assignments — overview, permissions on demand, revocation
   await signIn(page, `/${TENANT}/roles/assignments`);
 
   await expect(page.getByTestId('assignments-list')).toBeVisible();
-  await expect(page.getByTestId('assignments-list-range')).toContainText('4');
+  await expect(page.getByTestId('assignments-list-range')).toContainText('8');
   const agentRow = page.getByRole('row', { name: /agent-mcp/ });
   await expect(agentRow.locator('[data-principal-type="identity"]')).toBeVisible();
   await shoot(page, 'wave2-assignments');
@@ -155,13 +155,13 @@ test('/$tenant/roles/assignments — overview, permissions on demand, revocation
   // the filter’s reset option.
   await page.getByRole('combobox', { name: 'Principal' }).click();
   await page.getByRole('option', { name: 'Tous : Principal' }).click();
-  await expect(page.getByTestId('assignments-list-range')).toContainText('4');
+  await expect(page.getByTestId('assignments-list-range')).toContainText('8');
 
   await page.getByTestId('revoke-asg_agent_mcp').click();
   await expect(page.getByTestId('revoke-dialog')).toContainText('agent-mcp');
   await page.getByTestId('revoke-dialog-confirm').click();
   await expect(page.getByRole('row', { name: /agent-mcp/ })).toHaveCount(0);
-  await expect(page.getByTestId('assignments-list-range')).toContainText('3');
+  await expect(page.getByTestId('assignments-list-range')).toContainText('7');
   await shoot(page, 'wave2-assignments-revocation');
 
   expect(errors).toEqual([]);

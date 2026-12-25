@@ -9,7 +9,7 @@ import { kerberosEn } from './kerberos.en';
 import { kerberosK2En } from './kerberos-k2.en';
 import { scimEn } from './scim.en';
 import { billingEn } from './billing.en';
-import { catalogTableEn, glossaryEn } from './catalog.en';
+import { catalogAccessEn, catalogTableEn, glossaryEn } from './catalog.en';
 import { catalogSearchEn, connectionsEn, lineageEn, previewEn, qualityEn } from './data.en';
 import { galleryEn, socialEn } from './social.en';
 import { searchEn } from './search.en';
@@ -2057,6 +2057,7 @@ export const en: DeepStrings<typeof fr> = {
         job: 'Job',
         workflow: 'Workflow',
         secret: 'Secret',
+        catalog: 'Catalog',
       },
       filters: { principalType: 'Principal', resourceType: 'Resource' },
       revoke: 'Revoke',
@@ -2743,7 +2744,7 @@ export const en: DeepStrings<typeof fr> = {
       title: 'SQL query',
       subtitle: 'Read-only on the {{name}} warehouse: one read statement, at most {{limit}} rows.',
       scopeTenant:
-        'This Trino warehouse covers the whole tenant: it reads every Iceberg table of the tenant, whatever the project. Catalog read access comes from the Catalog Reader role.',
+        'This Trino warehouse covers the whole tenant, whatever the project. You can only query the tables you have the right to read.',
       fields: {
         sql: 'Query',
         sqlHelp: 'A single SELECT, WITH, SHOW TABLES, DESCRIBE or EXPLAIN statement; writes are refused.',
@@ -3087,6 +3088,7 @@ export const en: DeepStrings<typeof fr> = {
   quality: qualityEn,
   preview: previewEn,
   catalogSearch: catalogSearchEn,
+  catalogAccess: catalogAccessEn,
   catalogTable: catalogTableEn,
   glossary: glossaryEn,
   // 2026-10-23 — gaps with the Angular console: `gestures.en.ts`.

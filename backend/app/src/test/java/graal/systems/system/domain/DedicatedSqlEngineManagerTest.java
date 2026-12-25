@@ -78,6 +78,7 @@ class DedicatedSqlEngineManagerTest {
                 .thenAnswer(i -> i.getArgument(4));
         Mockito.when(this.rbac.doIfAnyPermissions(any(Tenant.class), Mockito.anyList(), any(Mono.class)))
                 .thenAnswer(i -> i.getArgument(2));
+        Mockito.when(this.rbac.hasPermission(any(Tenant.class), anyString(), anyString(), anyString())).thenReturn(Mono.just(true));
         Mockito.when(this.rbac.assignForCurrentUser(any(), anyString(), anyString(), anyString())).thenReturn(Mono.empty());
         Mockito.when(this.rbac.forgetResource(any(), anyString(), anyString())).thenReturn(Mono.empty());
         Mockito.when(this.quota.canUpdateQuota(any(), anyString(), anyInt())).thenReturn(Mono.just(Tuples.of(true, 0, 0, 0)));
@@ -503,6 +504,8 @@ class DedicatedSqlEngineManagerTest {
     void aDedicatedTrinoQueryNeedsTheCallersCatalogRead() {
         DataWarehouse dw = stored(trino("infra-1"));
         Mockito.when(this.secrets.findSecretById(any(), eq("secret-1"))).thenReturn(Mono.just(new Secret()));
+        Mockito.when(this.rbac.hasPermission(any(Tenant.class), anyString(), anyString(),
+                eq(graal.systems.security.rbac.CommonActions.CATALOG_READ))).thenReturn(Mono.just(false));
         Mockito.when(this.rbac.doIfPermission(any(Tenant.class), anyString(), anyString(),
                 eq(graal.systems.security.rbac.CommonActions.CATALOG_READ), any(Mono.class)))
                 .thenReturn(Mono.error(new org.springframework.security.access.AccessDeniedException("denied")));
@@ -512,5 +515,50 @@ class DedicatedSqlEngineManagerTest {
         StepVerifier.create(this.manager.queryDataWarehouse(this.tenant, dw, query))
                 .verifyError(org.springframework.security.access.AccessDeniedException.class);
         Mockito.verify(this.sql, Mockito.never()).query(any(), any(), any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    @DisplayName("ADR 0131: with the catalog right on the organization, one permission check and nothing else: the readable tables are not asked for")
+    void aTenantReaderCostsNoExtraQuery() {
+        DataWarehouse dw = stored(trino("infra-1"));
+        Mockito.when(this.secrets.findSecretById(any(), eq("secret-1"))).thenReturn(Mono.just(new Secret()));
+        graal.systems.system.adapter.ReadableTablesAdapter readable = Mockito.mock(graal.systems.system.adapter.ReadableTablesAdapter.class);
+        this.manager.setReadableTables(readable);
+        DataWarehouseQuery query = new DataWarehouseQuery();
+        query.setSql("SELECT * FROM iceberg.t_energie_demo.x");
+        Mockito.when(this.sql.query(any(), any(), any(), any(), anyInt(), anyInt())).thenReturn(Mono.empty());
+        Mockito.clearInvocations(this.rbac);
+
+        StepVerifier.create(this.manager.queryDataWarehouse(this.tenant, dw, query)).verifyComplete();
+
+        Mockito.verifyNoInteractions(readable);
+        Mockito.verify(this.rbac).hasPermission(any(Tenant.class), anyString(), anyString(),
+                eq(graal.systems.security.rbac.CommonActions.CATALOG_READ));
+        Mockito.verify(this.rbac, Mockito.never()).grantedResources(any(Tenant.class), anyString(), anyString());
+        Mockito.verify(this.sql, Mockito.never()).queryRestricted(any(), any(), any(), any(), anyInt(), anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("ADR 0131: without it, the statement goes to the restricted path with the readable tables")
+    void aPartialReaderGoesThroughTheRestrictedPath() {
+        DataWarehouse dw = stored(trino("infra-1"));
+        Mockito.when(this.secrets.findSecretById(any(), eq("secret-1"))).thenReturn(Mono.just(new Secret()));
+        Mockito.when(this.rbac.hasPermission(any(Tenant.class), anyString(), anyString(),
+                eq(graal.systems.security.rbac.CommonActions.CATALOG_READ))).thenReturn(Mono.just(false));
+        java.util.Set<graal.systems.core.catalog.TableEngine> tables = java.util.Set.of(new graal.systems.core.catalog.TableEngine("iceberg", "t_energie_demo", "x"));
+        this.manager.setReadableTables(tenant -> Mono.just(tables));
+        DataWarehouseQuery query = new DataWarehouseQuery();
+        query.setSql("SELECT * FROM iceberg.t_energie_demo.x");
+        Mockito.when(this.sql.queryRestricted(any(), any(), any(), any(), anyInt(), anyInt(), eq(tables))).thenReturn(Mono.empty());
+
+        StepVerifier.create(this.manager.queryDataWarehouse(this.tenant, dw, query)).verifyComplete();
+
+        Mockito.verify(this.sql).queryRestricted(any(), any(), any(), any(), anyInt(), anyInt(), eq(tables));
+        Mockito.verify(this.sql, Mockito.never()).query(any(), any(), any(), any(), anyInt(), anyInt());
+
+        // The list of tables: the same ones, under the name that a query of theirs must write, without asking the engine.
+        StepVerifier.create(this.manager.findTablesForDataWarehouse(this.tenant, dw).map(graal.systems.system.Table::getName))
+                .expectNext("iceberg.t_energie_demo.x").verifyComplete();
+        Mockito.verify(this.sql, Mockito.never()).findTables(any(), any(), any());
     }
 }

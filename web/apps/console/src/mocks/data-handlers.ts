@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { lakeReadRefused } from './no-admin';
 import { http, HttpResponse } from 'msw';
 import { runtimeEnv } from '@/lib/env';
 import { adminDb } from './admin-db';
@@ -638,6 +639,11 @@ export function dataHandlers() {
         /^explain\s+analyze\b/iu.test(sql)
       )
         return badRequest('DATAWAREHOUSE_QUERY_FORBIDDEN', 'Only reads are allowed.');
+      if (lakeReadRefused())
+        return HttpResponse.json(
+          { code: 'DATAWAREHOUSE_TABLE_FORBIDDEN', message: 'A table of this query cannot be read.' },
+          { status: 403, headers: MEDIA('error') },
+        );
       const limit = typeof input.limit === 'number' ? input.limit : 100;
       const pageNumber = typeof input.page === 'number' ? input.page : 0;
       return HttpResponse.json(dataDb.query(sql, limit, pageNumber), { headers: MEDIA('query') });
