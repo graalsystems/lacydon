@@ -58,6 +58,13 @@ Public host of a service: the explicit override wins, otherwise
 {{- end -}}
 
 {{/*
+Host of the SQL endpoint for BI tools (ADR 0139): `sql.<hostPrefix><domain>` unless overridden.
+*/}}
+{{- define "graal.sqlEndpointHost" -}}
+{{- include "graal.host" (dict "ctx" . "prefix" .Values.sqlEndpoint.prefix "override" .Values.sqlEndpoint.host) -}}
+{{- end -}}
+
+{{/*
 Domain of the workspaces (ADR 0028): `ws.<hostPrefix><domain>` unless overridden. Each workspace
 is served on `<id>.<ce domain>`.
 */}}

@@ -137,6 +137,40 @@ spec:
             backend:
               service: { name: {{ include "graal.fullname" . }}-site-svc, port: { number: 80 } }
 {{- end }}
+{{- if .Values.sqlEndpoint.enabled }}
+{{- /* ADR 0139: the two paths of the Trino protocol, nothing else of graal-api on this host. */}}
+{{- $sqlHost := include "graal.sqlEndpointHost" . }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "graal.fullname" . }}-sql-ingress
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "sql-endpoint") | nindent 4 }}
+  {{- include "graal.ingressAnnotations" (dict "ctx" . "nginx" (dict "proxy-buffering" "off" "proxy-buffer-size" "32k" "proxy-body-size" "1m" "proxy-read-timeout" "120" "proxy-send-timeout" "120")) | trim | nindent 2 }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts: [{{ $sqlHost | quote }}]
+      secretName: {{ include "graal.tlsSecret" (dict "ctx" . "component" "sql") }}
+  {{- end }}
+  rules:
+    - host: {{ $sqlHost | quote }}
+      http:
+        paths:
+          - path: "/v1/statement"
+            pathType: Prefix
+            backend:
+              service: { name: {{ include "graal.fullname" . }}-api-svc, port: { number: 80 } }
+          - path: "/v1/info"
+            pathType: Exact
+            backend:
+              service: { name: {{ include "graal.fullname" . }}-api-svc, port: { number: 80 } }
+{{- end }}
 {{- if .Values.mcp.enabled }}
 {{- $mcpHost := include "graal.host" (dict "ctx" . "prefix" "mcp" "override" .Values.mcp.ingress.host) }}
 {{- $mcpTimeout := .Values.mcp.ingress.readTimeout | toString | trimSuffix "s" }}

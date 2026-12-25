@@ -1452,6 +1452,22 @@ console:
     requests: { cpu: 25m, memory: 32Mi }
     limits: { cpu: 200m, memory: 128Mi }
 
+
+# SQL endpoint for BI tools (ADR 0139): graal-api speaks the Trino client protocol on a host of its own,
+# `sql.<hostPrefix><domain>`, which serves nothing else. Off by default. Needs personal tokens, the only passwords it
+# accepts (`api.personalTokens.enabled`), TLS (`ingress.tls.enabled`), the Iceberg REST catalog
+# (`trino.catalog.type: rest`; without it graal-api logs an error and answers 501 on this host), and a DNS record for the
+# host (outside the chart). On, every dedicated SQL engine that reads the lake asks graal-api before each read: an engine
+# started before must be restarted.
+sqlEndpoint:
+  enabled: false
+  prefix: sql
+  host: ""                        # full override of the host name
+  maxRunningPerUser: 10           # statements running at once
+  maxRunningPerOrganization: 50
+  maxDuration: PT1H
+  idleTimeout: PT5M               # a statement nobody asks a page of is cancelled
+
 # ── MCP server (web/apps/mcp) ───────────────────────────────────────────────
 # SEPARATE host `mcp.<hostPrefix><domain>` (templates/virtualserver-mcp.yaml), "presented
 # token" mode FROZEN (`GRAAL_MCP_REQUIRE_BEARER=1` in the template, not as a value): the server

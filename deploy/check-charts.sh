@@ -118,6 +118,9 @@ graal_sets_for() { # <values file>
   # Same reason for the MCP server (`mcp.enabled: false` as long as graal/graal-mcp has no
   # image): its three objects and its 200 m of CPU must be checked BEFORE it is enabled.
   out+=(--set "mcp.enabled=true")
+  # Same reason for the SQL endpoint for BI tools (ADR 0139, off by default): its host and its two paths. Its passwords
+  # are the personal tokens (ADR 0138): one without the other is refused, see the 18th layer.
+  out+=(--set "sqlEndpoint.enabled=true" --set "api.personalTokens.enabled=true")
   # Same reason for the platform's Trino: its 1 CPU of limits is counted everywhere, prod
   # included since 2026-10-05 (the operator's quota exemption; the quota check
   # below copies it).
@@ -981,6 +984,17 @@ print("env=" + ",".join(env), "required=" + ",".join(required), "added=" + ",".j
   [[ "$(chart_notes --set api.saltKeyFrom=external)" == *"Something else must give graal-api"* ]] || fail "graal: with an external root, the notes do not say who provides it"
   [[ "$(chart_notes)" == 'notes: ""' ]] || fail "graal: the notes of an ordinary installation are not empty: $(chart_notes)"
   echo "  Secret by default; external: neither mounted nor required; anything else refused; volumes added; notes"
+fi
+# ── 18th layer: what the SQL endpoint for BI tools cannot do without (ADR 0139) ──────────────────────────────
+if [[ " ${CHARTS[*]} " == *" graal "* ]]; then
+  echo "══ graal: the SQL endpoint without what it needs"
+  mapfile -t sets < <(graal_sets_for deploy/graal/values-vanilla.example.yaml)
+  for needed in ingress.tls.enabled api.personalTokens.enabled; do
+    seen="$(helm template graal deploy/graal --namespace graal -f deploy/graal/values-vanilla.example.yaml "${sets[@]}" --set "${needed}=false" 2>&1 >/dev/null)" \
+      && fail "graal: sqlEndpoint.enabled is rendered with ${needed}=false"
+    [[ "${seen}" == *"sqlEndpoint.enabled needs ${needed}"* ]] || fail "graal: the SQL endpoint with ${needed}=false: ${seen}"
+  done
+  echo "  refused in clear, and without the personal tokens that are its passwords"
 fi
 if [[ " ${CHARTS[*]} " == *" keycloak "* ]]; then
   echo "══ keycloak: additional console URLs of the admin realm (urls.consoleAliases)"
