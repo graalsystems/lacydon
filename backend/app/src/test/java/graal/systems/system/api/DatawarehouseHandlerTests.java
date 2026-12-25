@@ -317,6 +317,23 @@ public class DatawarehouseHandlerTests extends BaseHanderTests {
     }
 
     @Test
+    @DisplayName("Start a data warehouse on a cluster that refuses: 400 naming the missing right, not a 500")
+    public void startDataWarehouseRefusedByItsCluster() {
+        when(this.dataWarehouseManagerInputPort.startDataWarehouse(this.tenant, "dataWarehouse1")).thenReturn(Mono.error(
+                new IllegalStateException("start", new io.fabric8.kubernetes.client.KubernetesClientException("secrets \"dw-1\" is forbidden: User \"u\" "
+                        + "cannot patch resource \"secrets\" in API group \"\" in the namespace \"runs\"", 403, null))));
+
+        this.webTestClient.post().uri(getBase() + "/datawarehouses/dataWarehouse1/start").exchange()
+                .expectStatus().isBadRequest()
+                .expectBody()
+                .jsonPath("$.code").isEqualTo("INFRASTRUCTURE_CONFIGURATION_ERROR")
+                .jsonPath("$.message").value(String.class, message ->
+                        org.assertj.core.api.Assertions.assertThat(message).contains("may not patch secrets in the namespace runs"))
+                .jsonPath("$.traceId").isNotEmpty();
+        Mockito.verify(this.dataWarehouseManagerInputPort).startDataWarehouse(this.tenant, "dataWarehouse1");
+    }
+
+    @Test
     @DisplayName("Find all data warehouses, as JSON")
     public void findDataWarehouses_json() {
 

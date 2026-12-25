@@ -72,6 +72,36 @@ qui autorise l'API à y créer, pour chaque run, ses jobs et pods, ses services,
 secrets éphémères et sa `NetworkPolicy`, puis à les supprimer avec lui. L'API ne crée ni
 `ServiceAccount` ni `RoleBinding`.
 
+### Un namespace pour les bases et les moteurs SQL dédiés
+
+Une base managée, ou le moteur SQL dédié à une organisation, tourne des mois à côté de ses données. Il ne
+tourne jamais dans le namespace d'exécution, où les utilisateurs exécutent leur code : l'API l'y refuse. Donnez à
+chaque organisation qui en a besoin son propre namespace, préparé avec le même chart et deux options de plus (et
+`platformNamespace` quand l'API ne vit pas dans `graal`) :
+
+```bash
+helm upgrade --install graal-runtime-acme deploy/graal-runtime --namespace acme \
+  --set runNamespace=acme \
+  --set managedDatabases=true \
+  --set managedSqlEngines=true
+```
+
+- `managedDatabases` ajoute les StatefulSets et leurs volumes ;
+- `managedSqlEngines` ajoute `patch` sur les Secrets : sans lui, un moteur dédié qui a été arrêté **ne redémarre
+  pas**, parce que ses identifiants sont renouvelés à chaque démarrage.
+
+Ces charges passent le niveau de sécurité des pods `restricted` : vous pouvez l'imposer au namespace. Les images des
+bases viennent de votre registre (`api.managedDatabaseImages.postgresql`, `.mysql`, `.mariadb` dans les valeurs de la
+plateforme) ; il n'y a pas de valeur par défaut, et un moteur sans image répond 501.
+
+Ensuite, en administrateur de la plateforme, déclarez une infrastructure qui vise ce namespace et qui est **privée** à
+l'organisation (`POST /infrastructures?private_tenant_id=<organisation>`). Sans ce paramètre, elle est partagée par
+toutes les organisations, et l'API refuse d'y poser une base ou un moteur dédié.
+
+Terminez par `POST /infrastructures/{id}/check`. Il demande au cluster, droit par droit, ce que l'API peut faire dans ce
+namespace. Les droits marqués `required: false` sont ceux dont un namespace de runs se passe : ici, `patch secrets` et
+les `statefulsets` doivent être accordés aussi.
+
 Conséquence pratique : **la Data Platform ne peut pas s'installer avec un compte cluster-admin par accident**,
 et un audit de vos habilitations n'a pas à faire confiance à notre documentation — le rendu du chart
 se relit.

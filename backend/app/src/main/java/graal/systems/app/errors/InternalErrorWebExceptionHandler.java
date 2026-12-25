@@ -98,6 +98,15 @@ public class InternalErrorWebExceptionHandler extends AbstractErrorWebExceptionH
                     .contentType(DATA_ERROR)
                     .bodyValue(verdict.code().getError(verdict.reason()).withTraceId(RequestIdWebFilter.requestId(request.exchange())));
         }
+        // The cluster of an infrastructure refused: a 400 that says what is missing there, no longer a 500 UNKNOWN (ClusterRefusal).
+        java.util.Optional<ClusterRefusal.Verdict> cluster = ClusterRefusal.of(error);
+        if (cluster.isPresent()) {
+            RequestContextWebFilter.withMdc(request.exchange(), () ->
+                    log.warn("{} {}: refused by the cluster of the infrastructure: {}", request.method(), request.path(), cluster.get().detail()));
+            return ServerResponse.status(HttpStatus.BAD_REQUEST)
+                    .contentType(DATA_ERROR)
+                    .bodyValue(cluster.get().error().withTraceId(RequestIdWebFilter.requestId(request.exchange())));
+        }
         // The request reference: the same as the X-Request-Id header, the trace in Tempo, the
         // log lines (traceId) and the audit row (request_id). It is what a user quotes.
         return ServerResponse.status(HttpStatus.INTERNAL_SERVER_ERROR)

@@ -132,7 +132,7 @@ class KubernetesInfrastructureAccessCheckTest {
                     assertThat(c.required()).isFalse();
                 });
         assertThat(untrusted.checks()).filteredOn(c -> "secrets".equals(c.resource()) && !"get".equals(c.verb()))
-                .extracting(c -> c.verb() + ":" + c.required()).containsExactlyInAnyOrder("create:true", "delete:true");
+                .extracting(c -> c.verb() + ":" + c.required()).containsExactlyInAnyOrder("create:true", "delete:true", "patch:false");
 
         this.target.setUntrusted(false);
         InfrastructureCheck trusted = run();
@@ -200,6 +200,20 @@ class KubernetesInfrastructureAccessCheckTest {
                         "secrets:create", "secrets:get", "secrets:delete");
         assertThat(result.checks()).filteredOn(c -> "statefulsets".equals(c.resource()) || "persistentvolumeclaims".equals(c.resource()))
                 .isNotEmpty().allSatisfy(c -> assertThat(c.required()).isFalse());
+    }
+
+    @Test
+    @DisplayName("ADR 0113: patch on secrets (a stopped engine that starts again) and on jobs (a run born suspended) are asked, indicative")
+    void theRightToStartAnEngineAgainIsAsked() {
+        serviceAccountExists();
+        this.granted = a -> !"patch".equals(a.getVerb());
+
+        InfrastructureCheck result = run();
+
+        assertThat(result.ready()).isTrue();
+        assertThat(result.checks()).filteredOn(c -> "patch".equals(c.verb()) && !c.allowed())
+                .extracting(c -> c.resource() + ":" + c.required())
+                .contains("secrets:false", "jobs:false");
     }
 
     @Test

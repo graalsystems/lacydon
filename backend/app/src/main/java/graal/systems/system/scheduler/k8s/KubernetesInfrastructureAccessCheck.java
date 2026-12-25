@@ -44,9 +44,10 @@ import java.util.List;
  * the Secrets of its runs, by name — the reference Role does not grant them).</p>
  *
  * <p>Indicative ({@code required: false}): the Deployments (workspaces, endpoints, streams, continuous
- * jobs) and the ResourceQuota ({@code GET /capacity}). The ServiceAccount of the run pods
- * ({@code graal.run.service-account}) is looked up with a real {@code GET}: absent, the first run
- * would fail at admission.</p>
+ * jobs), what the managed warehouses need (StatefulSets, volumes, {@code patch secrets}) and the ResourceQuota
+ * ({@code GET /capacity}): an infrastructure without them runs programs, and only that service fails on it. The
+ * ServiceAccount of the run pods ({@code graal.run.service-account}) is looked up with a real {@code GET}: absent,
+ * the first run would fail at admission.</p>
  *
  * <p>A NEW client per check ({@link KubernetesClientFactory#usingFreshKubeClient}): the target
  * may not be registered yet, and the client cache is eternal.</p>
@@ -78,6 +79,11 @@ public class KubernetesInfrastructureAccessCheck implements InfrastructureAccess
         add(rights, "apps", "statefulsets", false, "create", "get", "list", "patch", "delete");
         add(rights, "", "persistentvolumeclaims", false, "get", "list", "delete");
         add(rights, "", "resourcequotas", false, "list");
+        // Indicative too. ADR 0113: a dedicated SQL engine that was stopped starts again with a rewritten Secret (option
+        // `managedSqlEngines` of the chart). And a run born suspended is resumed by a patch (`graal.run.suspend-until-secrets`,
+        // kerberized members).
+        add(rights, "", "secrets", false, "patch");
+        add(rights, "batch", "jobs", false, "patch");
         return List.copyOf(rights);
     }
 
