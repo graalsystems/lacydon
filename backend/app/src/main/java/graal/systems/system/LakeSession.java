@@ -54,6 +54,13 @@ public record LakeSession(Use use, Principal principal, String id) {
     /** No {@code ~}, no space, nothing that has a meaning in a header or in a rule of the engine. */
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9._@:-]{1,200}");
 
+    /**
+     * The property every plan is opened with, always {@code false}: the engine then plans without the statistics of the
+     * tables of the lake. They count and bound every row, also the ones hidden from the reader, and a plan shows what the
+     * engine deduced from them.
+     */
+    public static final String PLAN_STATISTICS = "iceberg.statistics_enabled";
+
     /** The maintenance of the tables: the only session of the platform itself that writes. */
     public static final LakeSession MAINTENANCE = new LakeSession(Use.WRITE, Principal.SYSTEM, "maintenance");
 

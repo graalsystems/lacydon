@@ -146,6 +146,17 @@ class LakeSessionSqlAdapterTest {
     }
 
     @Test
+    @DisplayName("a plan is made without the statistics of the tables, a read with them")
+    void plansWithoutStatistics() throws SQLException {
+        calledBy("user", "u1", false, false);
+        query(dedicated(true), "SELECT 1").block();
+        verify(this.engine, never()).setSessionProperty(anyString(), anyString());
+
+        query(dedicated(true), "EXPLAIN SELECT 1").block();
+        verify(this.engine).setSessionProperty("iceberg.statistics_enabled", "false");
+    }
+
+    @Test
     @DisplayName("the maintenance of a table says its name to an engine that asks, and is the account to one that does not")
     void theMaintenanceSaysItsName() throws SQLException {
         DataWarehouseManagerInputPort warehouses = mock(DataWarehouseManagerInputPort.class);

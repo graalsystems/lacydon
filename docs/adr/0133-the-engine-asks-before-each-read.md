@@ -19,7 +19,9 @@ with it was measured on a running engine:
 - masks and row filters apply to aggregates, predicates, joins, time travel and copies;
 - an answer to the row filters **without a `result`** returns every row; every other kind of broken answer refuses;
 - an engine refuses to rewrite a table it gets a mask for (`INSERT`, `ALTER TABLE … EXECUTE`);
-- `SHOW STATS` computes its bounds on all the rows; `EXPLAIN (TYPE IO)` lists no table when a mask empties the plan.
+- `SHOW STATS` computes its bounds on all the rows; `EXPLAIN (TYPE IO)` lists no table when a mask empties the plan;
+- the estimates of `EXPLAIN` come from the same bounds: they fall to zero one step above the highest value of the
+  whole table, whoever asks.
 
 ## Decision
 
@@ -65,5 +67,8 @@ with it was measured on a running engine:
 - On an engine that asks, table functions (`table_changes`…) and any operation not listed in `LakeDecisions` are
   refused, also to someone who may read everything.
 - `SHOW STATS` is not a statement graal-api accepts from anyone.
+- `EXPLAIN`, on an engine that asks, plans without the statistics of the tables (`iceberg.statistics_enabled`, set by
+  graal-api on every plan and accepted from a plan only): it shows no estimate, and may differ from the plan of the
+  query when it runs.
 - The plan of a statement (`EXPLAIN (TYPE IO)`) can only hold it to the schema of the organization: what a person
   may read is decided by the questions of the engine, never deduced from the plan.

@@ -9,6 +9,7 @@ package graal.systems.system.lake;
  * #L%
  */
 
+import graal.systems.system.LakeSession;
 import graal.systems.system.adapter.EngineDecisionKeysAdapter;
 import graal.systems.system.port.TenantManagerInputPort;
 import graal.systems.system.scheduler.k8s.LakeEngineFiles;
@@ -286,6 +287,40 @@ class LakeEngineContainersTest {
 
     @Test
     @Order(6)
+    @DisplayName("a plan tells nothing of the rows hidden from its reader: neither how many there are, nor their bounds")
+    void plansSayNothingOfHiddenRows() throws SQLException {
+        // u1 sees the row 1 only. An estimate that falls to zero above 2 would say that there is a row 2.
+        for (String statement : List.of("EXPLAIN ", "EXPLAIN (FORMAT JSON) ", "EXPLAIN (TYPE IO, FORMAT JSON) ")) {
+            String last = statement + "SELECT country FROM iceberg.t_1.people WHERE id >= 2";
+            String none = statement + "SELECT country FROM iceberg.t_1.people WHERE id >= 3";
+            assertThat(estimates(plan("lake~user~u1", false, last))).as("with the statistics, %s", statement)
+                    .isNotEqualTo(estimates(plan("lake~user~u1", false, none)));
+            assertThat(estimates(plan("plan~user~u1", true, last))).as("without, %s", statement).isNotEmpty().doesNotContainPattern("[0-9]");
+            assertThat(estimates(plan("plan~user~u1", true, none))).isEqualTo(estimates(plan("plan~user~u1", true, last)));
+        }
+        assertThatThrownBy(() -> plan("lake~user~u1", true, "EXPLAIN SELECT 1")).hasMessageContaining("Access Denied");
+    }
+
+    private static String plan(String session, boolean withoutStatistics, String sql) throws SQLException {
+        try (Connection c = connect("graal_reader", READER, session)) {
+            if (withoutStatistics) {
+                c.unwrap(io.trino.jdbc.TrinoConnection.class).setSessionProperty(LakeSession.PLAN_STATISTICS, "false");
+            }
+            try (Statement s = c.createStatement(); ResultSet r = s.executeQuery(sql)) {
+                assertThat(r.next()).isTrue();
+                return r.getString(1);
+            }
+        }
+    }
+
+    /** What the plan says of the rows of the table, whatever its format. */
+    private static String estimates(String plan) {
+        return java.util.regex.Pattern.compile("(?:rows: |\"outputRowCount\" : )[^,}\\s]+").matcher(plan).results()
+                .map(java.util.regex.MatchResult::group).collect(java.util.stream.Collectors.joining("; "));
+    }
+
+    @Test
+    @Order(7)
     @DisplayName("a module that fails, or a server that is gone: no row, never every row")
     void failures() {
         LAKE.policyFails = new IllegalStateException("the module is down");
